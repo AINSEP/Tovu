@@ -535,3 +535,13 @@ test("registered Cancel Import forwards only the fixed cancellation reason to ma
   await f.invoke({ channel: "runner:sites:cancel-import", payload: { reason: "quit", path: "/not-owned" } });
   assert.deepEqual(stops, [[{}, { reason: "cancel" }]]);
 });
+
+test("registered importArchive forwards the renderer payload, not the event, to the archive importer", async (t) => {
+  const f = fixture({ t });
+  const asked: unknown[] = [];
+  f.deps.importSiteArchive = async (input) => { asked.push(input); return null; };
+  assert.equal(await f.invoke({ channel: SITE_IPC_CHANNELS.importArchive, payload: { url: "https://example.test/s/abc" } }), null);
+  assert.deepEqual(asked, [{ source: { url: "https://example.test/s/abc" }, repoRoot: f.deps.repoRoot, cliMode: "source" }]);
+  await assert.rejects(async () => f.invoke({ channel: SITE_IPC_CHANNELS.importArchive, payload: {} }), /needs a file or a share link/);
+  assert.equal(asked.length, 1, "an input without a source never reaches the importer");
+});
