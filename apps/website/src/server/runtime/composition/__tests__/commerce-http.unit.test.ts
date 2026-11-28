@@ -3,30 +3,45 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import type { RouteDeps } from '#src/server/routes/types';
-import { registerCommerceHttp } from '../commerce-http.js';
+import { dispatchHttpRequest } from '#src/server/__tests__/helpers/in-process-http';
+import { portFake } from '#src/server/__tests__/helpers/port-fake';
+import { UNAVAILABLE_ERROR_ID } from '@jini-ai/core/errors/reporter';
+import { registerCommerceHttp, registerCommerceWebhooks } from '../commerce-http.js';
 
-test('storefront readiness failure returns its redacted incident reference', async t => {
-  const logs: unknown[][] = [];
-  t.mock.method(console, 'error', (...args: unknown[]) => { logs.push(args); });
+function storefrontGuard({ storefrontStatus }: { storefrontStatus: () => Promise<unknown> }) {
   let handler: ((req: unknown, res: unknown, next: () => void) => Promise<void>) | undefined;
   const app = { use: (route: typeof handler) => { handler = route; } } as unknown as express.Express;
-  registerCommerceHttp({ app, deps: { workspaceId: 'workspace', clock: { nowMs: () => 0, nowIso: () => '2026-11-05T00:00:00.000Z' }, commerce: {
-    storefrontStatus: async () => { throw new Error('boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET'); },
-  } } as unknown as RouteDeps });
+  registerCommerceHttp({ app, deps: { workspaceId: 'workspace', clock: { nowMs: () => 0, nowIso: () => '2026-11-05T00:00:00.000Z' }, commerce: { storefrontStatus } } as unknown as RouteDeps });
   assert.ok(handler, 'the storefront guard is registered');
+  return handler;
+}
+
+// why: the storefront incident goes through the request's bound failure reporter (admin-failure.ts);
+// redaction of the diagnostic is that reporter's job, so this pins what commerce-http owns: the exact
+// error and operation it reports, and that the visitor sees only the reporter's reference.
+test('storefront readiness failure reports through the bound reporter and returns only its incident reference', async () => {
+  const thrown = new Error('boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET');
+  const handler = storefrontGuard({ storefrontStatus: async () => { throw thrown; } });
+  const recorded: unknown[][] = [];
+  const failureReporter = { record: (...args: unknown[]) => { recorded.push(args); return { errorId: 'ERR-AAAA-BBBB-CCCC-DDDD' }; } };
+  let status = 0; let body = '';
+  const res = { locals: { failureReporter }, status(code: number) { status = code; return res; }, type() { return res; }, send(value: string) { body = value; return res; } };
+  await handler({ path: '/products' }, res, () => assert.fail('the failure must be answered'));
+  assert.equal(status, 503);
+  assert.equal(body, '<h1>The shop catalog is temporarily unavailable.</h1><p>Please try again shortly.</p><p>Reference: ERR-AAAA-BBBB-CCCC-DDDD</p>');
+  assert.deepEqual(recorded, [[{ error: thrown, step: 'commerce:storefront', operation: 'commerce:storefront' }, {}]]);
+});
+
+test('storefront readiness failure with no bound reporter still answers 503 with the unavailable reference', async t => {
+  const logs: unknown[][] = [];
+  t.mock.method(console, 'error', (...args: unknown[]) => { logs.push(args); });
+  const handler = storefrontGuard({ storefrontStatus: async () => { throw new Error('boom'); } });
   let status = 0; let body = '';
   const res = { locals: {}, status(code: number) { status = code; return res; }, type() { return res; }, send(value: string) { body = value; return res; } };
   await handler({ path: '/products' }, res, () => assert.fail('the failure must be answered'));
   assert.equal(status, 503);
-  assert.match(body, /The shop catalog is temporarily unavailable/);
-  const match = /Reference: (ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4})/.exec(body); assert.ok(match, 'the visitor receives an incident reference');
-  assert.doesNotMatch(body, /boom|SECRETSECRETSECRETSECRET/);
-  const entry = logs.find(args => args[0] === '[commerce:storefront]'); assert.ok(entry, 'the incident is logged');
-  const detail = entry[1] as { errorId: string; diagnostic: string };
-  assert.equal(detail.errorId, match[1]);
-  assert.match(detail.diagnostic, /boom/);
-  assert.match(detail.diagnostic, /commerce-http\.unit\.test\.ts/);
-  assert.doesNotMatch(detail.diagnostic, /SECRETSECRETSECRETSECRET/);
+  assert.equal(body, `<h1>The shop catalog is temporarily unavailable.</h1><p>Please try again shortly.</p><p>Reference: ${UNAVAILABLE_ERROR_ID}</p>`);
+  assert.deepEqual(logs, [['[admin-failure] reporter unavailable', { operation: 'commerce:storefront' }]]);
 });
 
 test('disabled commerce lets published product and commerce paths reach the CMS', async t => {
@@ -42,6 +57,25 @@ test('disabled commerce lets published product and commerce paths reach the CMS'
     const response: Response = await fetch(`http://127.0.0.1:${address.port}${path}`);
     assert.equal(response.status, 200); assert.equal(await response.text(), 'Published CMS page');
   }
+});
+
+test('an active shop with unavailable checkout answers product pages without reading or rendering the catalog', async () => {
+  const app = express();
+  const reads: string[] = [];
+  const deps = portFake<RouteDeps>({
+    workspaceId: 'shop', clock: { nowMs: () => 0, nowIso: () => '2026-11-05T00:00:00.000Z' },
+    commerce: { storefrontStatus: async () => { reads.push('status'); return { active: true, ready: false, reason: 'configure payment' }; } },
+    commerceCatalog: { listProducts: async () => { reads.push('list'); return []; }, findProduct: async () => { reads.push('find'); return null; } },
+  });
+  registerCommerceHttp({ app, deps });
+  app.use((_req, res) => { res.status(418).send('CMS fallback'); });
+  for (const url of ['/products', '/products/notebook']) {
+    const reply = await dispatchHttpRequest({ app, method: 'GET', url });
+    assert.equal(reply.status, 404);
+    assert.match(String(reply.headers['content-type']), /^text\/html/);
+    assert.equal(reply.body, '<h1>This shop is not accepting purchases.</h1>');
+  }
+  assert.deepEqual(reads, ['status', 'status']);
 });
 
 test('a product request shares readiness and configured origin through guard, point lookup and controls', async t => {
@@ -180,4 +214,84 @@ test('case variants reach commerce handlers instead of a published CMS fallback'
       assert.equal(variant.status, plain.status, path);
     }
   }
+});
+
+const WEBHOOK_URL = '/api/payments/webhooks/site-1/acme-pay/endpoint-9';
+
+test('payment webhooks: without commerce no webhook route is mounted', async () => {
+  const app = express();
+  registerCommerceWebhooks({ app, deps: portFake<RouteDeps>({}) });
+  app.use((_req, res) => { res.status(418).send('not mounted'); });
+  const response = await dispatchHttpRequest({ app, method: 'POST', url: WEBHOOK_URL });
+  assert.deepEqual([response.status, response.body], [418, 'not mounted']);
+});
+
+test('payment webhooks: the commerce receiver is read per request and gets the webhook path segments', async () => {
+  const app = express();
+  const paths: unknown[] = [];
+  const receiver = { resolveEndpoint: async ({ path }: { path: unknown }) => { paths.push(path); return { ok: false, response: { status: 404, body: { code: 'ENDPOINT_UNKNOWN' } } }; } };
+  let current: typeof receiver | undefined = receiver;
+  const deps = { commerce: { resolveReceiver: () => current } } as unknown as RouteDeps;
+  registerCommerceWebhooks({ app, deps });
+
+  const known = await dispatchHttpRequest({ app, method: 'POST', url: WEBHOOK_URL });
+  assert.deepEqual([known.status, JSON.parse(known.body)], [404, { code: 'ENDPOINT_UNKNOWN' }]);
+  assert.deepEqual(paths, [{ siteId: 'site-1', providerId: 'acme-pay', endpointId: 'endpoint-9' }]);
+
+  // A receiver that went away (undefined) reads as "not configured", and so does commerce itself going away.
+  current = undefined;
+  const gone = await dispatchHttpRequest({ app, method: 'POST', url: WEBHOOK_URL });
+  assert.deepEqual([gone.status, JSON.parse(gone.body).code], [503, 'PAYMENTS_UNAVAILABLE']);
+  (deps as { commerce?: unknown }).commerce = undefined;
+  const off = await dispatchHttpRequest({ app, method: 'POST', url: WEBHOOK_URL });
+  assert.deepEqual([off.status, JSON.parse(off.body).code], [503, 'PAYMENTS_UNAVAILABLE']);
+  assert.equal(paths.length, 1);
+});
+
+test('storefront: an install without commerce mounts no storefront, and a path outside the shop never reads its status', async () => {
+  const off = express();
+  registerCommerceHttp({ app: off, deps: portFake<RouteDeps>({}) });
+  off.use((_req, res) => { res.status(418).send('CMS fallback'); });
+  const checkout = await dispatchHttpRequest({ app: off, method: 'GET', url: '/commerce/checkout.js' });
+  assert.deepEqual([checkout.status, checkout.body], [418, 'CMS fallback']);
+
+  let reads = 0;
+  const on = express();
+  registerCommerceHttp({ app: on, deps: { workspaceId: 'workspace', clock: { nowMs: () => 0, nowIso: () => '2026-11-05T00:00:00.000Z' },
+    commerce: { storefrontStatus: async () => { reads += 1; return { active: true, ready: true, reason: null }; } } } as unknown as RouteDeps });
+  on.use((_req, res) => { res.status(418).send('CMS fallback'); });
+  const about = await dispatchHttpRequest({ app: on, method: 'GET', url: '/about' });
+  assert.deepEqual([about.status, about.body, reads], [418, 'CMS fallback', 0]);
+});
+
+test('signed-out payment return with no theme installed still answers in the bare page shell', async () => {
+  const { createRouteDeps } = await import('#src/server/runtime/composition/app');
+  const app = express();
+  registerCommerceHttp({ app, deps: { ...createRouteDeps(), themes: [], commerce: {
+    storefrontStatus: async () => ({ active: true, ready: true, reason: null }),
+    status: async () => ({ active: true, ready: true, reason: null }),
+  } } as unknown as RouteDeps });
+  const response = await dispatchHttpRequest({ app, method: 'GET', url: '/commerce/return?orderId=order' });
+  assert.equal(response.status, 401);
+  assert.match(response.body, /Sign in/);
+  assert.doesNotMatch(response.body, /data-theme=/);
+});
+
+test('signed-out payment return on a site that chose "No theme" skips the installed themes and answers in the bare shell', async () => {
+  const { createRouteDeps } = await import('#src/server/runtime/composition/app');
+  const deps = createRouteDeps();
+  const theme = deps.themes.find(item => item.manifest.id === 'fashion-modern');
+  assert.ok(theme, 'an installed valid theme the resolver would otherwise fall back to');
+  const app = express();
+  registerCommerceHttp({ app, deps: { ...deps, themes: [theme],
+    presentationRepo: { findByWorkspaceId: async () => ({ workspaceId: deps.workspaceId, activeThemeId: 'none' }) },
+    commerce: {
+      storefrontStatus: async () => ({ active: true, ready: true, reason: null }),
+      status: async () => ({ active: true, ready: true, reason: null }),
+    } } as unknown as RouteDeps });
+  const response = await dispatchHttpRequest({ app, method: 'GET', url: '/commerce/return?orderId=order' });
+  assert.equal(response.status, 401);
+  assert.match(response.body, /Sign in/);
+  assert.doesNotMatch(response.body, /data-theme=/);
+  assert.ok(!response.body.includes(theme.css), 'the installed theme stylesheet is not applied');
 });

@@ -135,6 +135,22 @@ test("attempt lookup carries live authority without copying the answer event log
   assert.equal("attemptBase" in head!, false);
 });
 
+test("clearing a daemon session over RPC removes only the matching server-owned locator", async t => {
+  const { core, server } = await fixture(t);
+  const runId = "daemon-test-run";
+  const locator = { conversationId: "chat", agentId: "codex" };
+  await server.agentSessions.setSessionId({ ...locator, sessionId: "running-session" });
+  const otherLocator = { conversationId: "chat", agentId: "claude" };
+  await server.agentSessions.setSessionId({ ...otherLocator, sessionId: "other-agent-session" });
+  assert.equal(await core.getSessionForAttempt({ runId }), "running-session");
+
+  await core.chatRunLedger.durable.clearSession({ runId, sessionId: "stale-session" }, {});
+  assert.equal(await core.getSessionForAttempt({ runId }), "running-session");
+  await core.chatRunLedger.durable.clearSession({ runId, sessionId: "running-session" }, {});
+  assert.equal(await core.getSessionForAttempt({ runId }), null);
+  assert.equal(await server.agentSessions.getSessionId(otherLocator), "other-agent-session");
+});
+
 test("the next daemon run reads live provider capture policy from its site authority", async t => {
   let capture: import("@jini-ai/core/contracts/ai-trace").AiContentCapture = "metadata";
   const f = await fixture(t, { aiTraceSink: { get capture() { return capture; }, record() {} } });
@@ -145,4 +161,31 @@ test("the next daemon run reads live provider capture policy from its site autho
   capture = "off";
   await f.core.chatRunLedger.durable.find({ runId: "daemon-test-run" }, {});
   assert.equal(f.core.aiTraceSink?.capture, "off");
+});
+
+test("a daemon settings read naming another workspace is refused at the site before any setting is resolved", async t => {
+  const { server, token } = await fixture(t);
+  let resolved = 0;
+  const deps = { ...server, getEffective: ((...args: Parameters<typeof server.getEffective>) => { resolved++; return server.getEffective(...args); }) as typeof server.getEffective };
+  const failures: unknown[] = [];
+  const app = express();
+  app.use(express.json());
+  registerAgentDaemonCoreRoutes({ router: app, deps });
+  app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => { failures.push(error); res.status(503).json({ error: "refused" }); });
+  const url = `${await startTestServer(app, t)}/internal/agent-daemon-core`;
+  const read = (workspaceId: string) => fetch(url, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify({ operation: "getEffective", input: { namespace: "core.interface", key: "language", scopeContext: { workspaceId } } }) });
+
+  const foreign = await read("foreign-workspace");
+  assert.equal(foreign.status, 503);
+  assert.equal(failures.length, 1);
+  assert.ok(failures[0] instanceof Error);
+  assert.equal(failures[0].name, "DaemonCoreError");
+  assert.equal(failures[0].message, "foreign settings workspace");
+  assert.equal(resolved, 0);
+
+  const own = await read(server.workspaceId);
+  assert.equal(own.status, 200);
+  assert.equal(failures.length, 1);
+  assert.equal(resolved, 1);
 });

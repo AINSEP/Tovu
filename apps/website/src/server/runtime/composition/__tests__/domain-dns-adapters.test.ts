@@ -4,6 +4,7 @@ import path from "node:path";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ToolInputError } from "@jini-ai/core";
+import type { DomainDnsChecks } from "@jini-ai/diagnostics/domain-dns";
 import { EgressRefusedError, type HttpRequest } from "#src/platform/http/index";
 import type { PublishHistoryEntry } from "@jini-ai/devops/deploy/site/static-publish/publish-history";
 import type { PublishContentPeerRecord } from "@jini-ai/cms/publish/content/peer-registry";
@@ -12,7 +13,7 @@ let resolvedAddress = "8.8.8.8";
 let dnsLookups = 0;
 const dns = { resolve: async () => { dnsLookups++; return [resolvedAddress]; } };
 const { createHttpClient } = await import("#src/platform/http/client");
-const { readBundledPublicDnsResolverUrl, createPublicDnsResolver: resolverFromDeclaration, createTlsProbe, listSavedHostingHosts, DOMAIN_DNS_EGRESS_POLICY } = await import("../domain-dns-adapters.js");
+const { readBundledPublicDnsResolverUrl, createPublicDnsResolver: resolverFromDeclaration, createTlsProbe, listSavedHostingHosts, bindDomainDnsChecks, DOMAIN_DNS_EGRESS_POLICY } = await import("../domain-dns-adapters.js");
 
 const createPublicDnsResolver = (client: Parameters<typeof resolverFromDeclaration>[0]["client"], options: Parameters<typeof resolverFromDeclaration>[1] = {}) =>
   resolverFromDeclaration({ client, url: "https://resolver.example.test/dns-query" }, options);
@@ -251,4 +252,44 @@ test("portable resolver metadata takes precedence and malformed portable data ca
     writeFileSync(manifestPath, JSON.stringify({ extensions: { jini, tovu: legacy } }));
     assert.throws(() => readBundledPublicDnsResolverUrl({ sourceRoot: root }), { name: "ToolInputError" });
   }
+});
+
+test("a resolver reply that is not JSON refuses instead of claiming no records", async () => {
+  const client = { send: async () => ({ status: 200, headers: {}, bodyText: "<html>busy</html>", bodyTruncated: false }) };
+  await assert.rejects(createPublicDnsResolver(client).query({ domain: "example.com", type: "A" }), { name: "ToolInputError", message: "domain_lookup_dns: the public DNS resolver could not answer. Try again later; no DNS conclusion was reached." });
+});
+
+test("known hosting addresses drop saved HTTPS URLs that carry a port or only a password", async () => {
+  const deps = {
+    workspaceId: "ws", publishContentPeerRepo: { listByWorkspace: async () => [savedPeer("https://ported.example-host.dev:8443"), savedPeer("https://:pw@pass.example-host.dev"), savedPeer("https://kept.example-host.dev")] },
+    publishHistoryStore: { list: async () => [] },
+  };
+  assert.deepEqual(await listSavedHostingHosts(deps), ["kept.example-host.dev"]);
+});
+
+test("known hosting addresses skip saved values that are not URLs or name no public domain, keeping the rest", async () => {
+  const deps = {
+    workspaceId: "ws", publishContentPeerRepo: { listByWorkspace: async () => [savedPeer("not a url"), savedPeer("https://intranet"), savedPeer("https://127.0.0.1"), savedPeer("https://kept.example-host.dev")] },
+    publishHistoryStore: { list: async () => [] },
+  };
+  assert.deepEqual(await listSavedHostingHosts(deps), ["kept.example-host.dev"]);
+});
+
+test("the bound domain checks authorize each operation, then run this host's TLS probe and saved-host list", async () => {
+  const authorized: unknown[] = [], probed: unknown[] = [], listed: unknown[] = [];
+  const resolver = { query: async () => { throw new Error("no DNS query expected without saved hosts"); } };
+  const createChecks = bindDomainDnsChecks({
+    resolver: resolver as unknown as Parameters<typeof bindDomainDnsChecks>[0]["resolver"],
+    probeTls: async (input) => { probed.push(input); return { status: "verified" as const, httpStatus: 200 }; },
+    listExpectedHosts: async (required) => { listed.push(required); return []; },
+  });
+  // The tool deps type the checks loosely; the binding returns the diagnostics package's own checks.
+  const checks = createChecks({ authorize: (async (input: unknown) => { authorized.push(input); }) as never }) as DomainDnsChecks;
+  const tls = await checks.tlsStatus({ domain: "Example.com" });
+  assert.deepEqual([tls.domain, tls.status, tls.httpStatus], ["example.com", "verified", 200]);
+  assert.deepEqual(probed, [{ domain: "example.com" }]);
+  const dns = await checks.checkDns({ domain: "example.com" });
+  assert.deepEqual([dns.status, dns.expectedHost], ["unknown", null]);
+  assert.deepEqual(listed, [{}]);
+  assert.deepEqual(authorized, [{ operation: "tls-status" }, { operation: "check-dns" }]);
 });

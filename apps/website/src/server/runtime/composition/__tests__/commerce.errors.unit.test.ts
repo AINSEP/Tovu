@@ -4,6 +4,8 @@ import { InMemorySettingsRepo } from '@jini-ai/core/settings';
 import { openMemorySqliteKernel } from '#src/platform/db/kernel/drivers/sqlite';
 
 const failure = () => Object.assign(new Error('boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET'), { code: 'EIO' });
+let paymentMigrations = 0; let paymentMigrationFailures = 0;
+let workerRun: (() => Promise<void>) | undefined;
 let activeFailure = false; let probeFailure = false; let configFailure = false; let ledgerFailure = false; let storageExists = false;
 const database = await import('@jini-ai/db/kernel');
 mock.module('@jini-ai/db/kernel', { namedExports: { ...database, tableExists: async () => { if (probeFailure) throw failure(); return storageExists; } } });
@@ -15,17 +17,24 @@ mock.module('@jini-ai/commerce/repo', { namedExports: { ...repo, commerceStorefr
 }) } });
 const sql = await import('@jini-ai/commerce/payments/ledger/sql');
 mock.module('@jini-ai/commerce/payments/ledger/sql', { namedExports: { ...sql,
-  migrateCommercePayments: async () => {}, sqlPaymentsLedger: () => ({ transaction: async () => { if (ledgerFailure) throw failure(); return false; } }),
+  migrateCommercePayments: async () => { paymentMigrations += 1; if (paymentMigrationFailures > 0) { paymentMigrationFailures -= 1; throw failure(); } }, sqlPaymentsLedger: () => ({ transaction: async () => { if (ledgerFailure) throw failure(); return false; } }),
 } });
 const drain = await import('../commerce-drain.js');
 mock.module(new URL('../commerce-drain.js', import.meta.url).href, { namedExports: { ...drain, readCommerceDrain: async () => null } });
 const worker = await import('../commerce-worker.js');
-mock.module(new URL('../commerce-worker.js', import.meta.url).href, { namedExports: { ...worker, createCommerceWorker: () => ({ kick: async () => {}, close: async () => {} }) } });
+mock.module(new URL('../commerce-worker.js', import.meta.url).href, { namedExports: { ...worker, createCommerceWorker: (options: { run: () => Promise<void> }) => { workerRun = options.run; return { kick: async () => {}, close: async () => {} }; } } });
 const settings = await import('@jini-ai/commerce');
 mock.module('@jini-ai/commerce', { namedExports: { ...settings, readCommerceConfiguration: async () => { if (configFailure) throw failure(); return null; } } });
+const paymentsKernel = await import('@jini-ai/commerce/payments/kernel');
+type InboxWorkerArgs = Parameters<typeof paymentsKernel.createInboxWorker>;
+let capturedAlerts: NonNullable<InboxWorkerArgs[1]>['alerts'] | undefined;
+mock.module('@jini-ai/commerce/payments/kernel', { namedExports: { ...paymentsKernel, createInboxWorker: (...args: InboxWorkerArgs) => {
+  capturedAlerts = args[1]?.alerts; return paymentsKernel.createInboxWorker(...args);
+} } });
+const capturedAlertPort = () => capturedAlerts;
 const { composeCommerce } = await import('../commerce.js');
 
-function reset() { activeFailure = false; probeFailure = false; configFailure = false; ledgerFailure = false; storageExists = false; }
+function reset() { paymentMigrations = 0; paymentMigrationFailures = 0; workerRun = undefined; activeFailure = false; probeFailure = false; configFailure = false; ledgerFailure = false; storageExists = false; }
 function fixture(t: TestContext) {
   const kernel = openMemorySqliteKernel<unknown>();
   const warnings: string[] = [];
@@ -88,4 +97,43 @@ test('attention scan failure retains the status refusal and a safe diagnostic', 
   const entry = logs.mock.calls.find(call => String(call.arguments[0]).includes('Commerce status could not be read'));
   assert.ok(entry, 'attention scan failure is logged'); assert.match(String(entry.arguments[1]), /Error.*EIO/);
   assert.doesNotMatch(JSON.stringify(entry.arguments), /boom|SECRETSECRETSECRETSECRET/);
+});
+
+test('payment alerts are warned once per payment and the dedupe memory forgets only the oldest past 1000 entries', async t => {
+  reset(); capturedAlerts = undefined; const { warnings } = fixture(t); await settled();
+  const alerts = capturedAlertPort(); assert.ok(alerts, 'the composition hands its alert port to the inbox worker');
+  const raise = (n: number) => alerts.raise({ alert: { kind: 'unknown-aged', workspaceId: 'ws', mode: 'test', paymentId: `pay-${n}`, detail: 'aged' } });
+  const settlement = () => warnings.filter(line => line.startsWith('Payment settlement needs attention: '));
+  await raise(1); await raise(1);
+  assert.deepEqual(settlement(), ['Payment settlement needs attention: {"kind":"unknown-aged","workspaceId":"ws","mode":"test","paymentId":"pay-1","detail":"aged"}']);
+  for (let n = 2; n <= 1000; n += 1) await raise(n);
+  assert.equal(settlement().length, 1000);
+  await raise(1001); // the 1001st distinct alert evicts pay-1, the longest-held entry
+  await raise(2); await raise(1000); await raise(1001);
+  assert.equal(settlement().length, 1001, 'pay-2, pay-1000 and pay-1001 are still remembered');
+  await raise(1);
+  assert.equal(settlement().length, 1002);
+  assert.equal(settlement().at(-1), 'Payment settlement needs attention: {"kind":"unknown-aged","workspaceId":"ws","mode":"test","paymentId":"pay-1","detail":"aged"}');
+});
+
+test('a payment migration that fails during warmup is retried on the next worker cycle instead of replaying the old failure', async t => {
+  reset(); storageExists = true; paymentMigrationFailures = 1;
+  const { warnings } = fixture(t); await settled(); await settled();
+  redacted(warnings.find(line => line.includes('Commerce is unavailable; the rest of the site remains online.')));
+  assert.equal(paymentMigrations, 1);
+  const run = workerRun; assert.ok(run, 'the composition hands its cycle to the settlement worker');
+  // The stubbed ledger cannot serve the inbox step that follows, so the cycle may still fail there; it must not fail on the old migration error.
+  const outcome = await run().then(() => 'completed', (error: unknown) => String(error));
+  assert.equal(paymentMigrations, 2, 'the failed migration is attempted again');
+  assert.doesNotMatch(outcome, /boom/);
+});
+
+test('a payment alert with no payment id is de-duplicated by its kind and detail', async t => {
+  reset(); capturedAlerts = undefined; const { warnings } = fixture(t); await settled();
+  const alerts = capturedAlertPort(); assert.ok(alerts, 'the composition hands its alert port to the inbox worker');
+  const raise = (kind: 'inbox-dead-letter' | 'quarantine', detail: string) => alerts.raise({ alert: { kind, workspaceId: 'ws', mode: 'live', paymentId: null, detail } });
+  await raise('inbox-dead-letter', 'row-a'); await raise('inbox-dead-letter', 'row-a');
+  await raise('inbox-dead-letter', 'row-b'); await raise('quarantine', 'row-a');
+  assert.deepEqual(warnings.filter(line => line.startsWith('Payment settlement needs attention: ')).map(line => JSON.parse(line.slice('Payment settlement needs attention: '.length)) as { kind: string; detail: string })
+    .map(({ kind, detail }) => `${kind}/${detail}`), ['inbox-dead-letter/row-a', 'inbox-dead-letter/row-b', 'quarantine/row-a']);
 });

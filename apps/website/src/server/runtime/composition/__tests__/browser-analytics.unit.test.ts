@@ -2,9 +2,12 @@ import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Express, Request, RequestHandler, Response } from 'express';
+import { gzipSync } from 'node:zlib';
+import express, { type Express, type Request, type RequestHandler, type Response } from 'express';
 import { InMemorySettingsRepo } from '@jini-ai/core/settings';
 import type { RouteDeps } from '#src/server/routes/types';
+import { dispatchHttpRequest } from '#src/server/__tests__/helpers/in-process-http';
+import { startTestServer } from '#src/server/__tests__/helpers/http-test-server';
 import { applyAdminBrowserAnalytics } from '../browser-analytics.js';
 import { TELEMETRY_CONSENT } from '../telemetry-consent.js';
 
@@ -62,4 +65,88 @@ test('live configuration check exposes only current opaque revisions, including 
   attached = false;
   handler({ query: { surface: 'site' } } as unknown as Request, res, () => {});
   assert.deepEqual(body, []);
+});
+
+test('configuration requests select the admin surface and tolerate missing configuration', async () => {
+  const deps = createRouteDeps();
+  const app = express();
+  applyAdminBrowserAnalytics({ app, deps });
+  const url = '/_jini/browser-analytics?surface=admin';
+  const absent = await dispatchHttpRequest({ app, method: 'GET', url });
+  assert.equal(absent.status, 200);
+  assert.equal(absent.headers['cache-control'], 'no-store');
+  assert.deepEqual(JSON.parse(absent.body), []);
+
+  deps.browserAnalytics = ({ surface }) => [
+    { source: 'never send this asset source', origins: [], supportsStatic: false },
+    { source: 'never send this other source', origins: [], supportsStatic: false,
+      configuration: { url, revision: surface === 'admin' ? 'admin-rev-38' : 'site-rev-11' } },
+  ];
+  const admin = await dispatchHttpRequest({ app, method: 'GET', url });
+  assert.equal(admin.status, 200);
+  assert.deepEqual(JSON.parse(admin.body), ['admin-rev-38']);
+  const defaultSurface = await dispatchHttpRequest({ app, method: 'GET', url: '/_jini/browser-analytics' });
+  assert.equal(defaultSurface.status, 200);
+  assert.deepEqual(JSON.parse(defaultSurface.body), ['site-rev-11']);
+});
+
+test('error and already compressed admin pages are served without analytics or rewritten cache headers', async t => {
+  const deps = createRouteDeps();
+  const app = express();
+  const calls: string[] = [];
+  deps.browserAnalytics = ({ surface }) => {
+    calls.push(surface);
+    return [{ source: 'function(){return function(){};}', origins: [], supportsStatic: false }];
+  };
+  applyAdminBrowserAnalytics({ app, deps });
+  const html = '<html><body>admin status</body></html>';
+  app.get('/admin/status-page', (req, res) => {
+    res.type('html').set('Cache-Control', 'no-cache');
+    if (req.query.variant === 'compressed') {
+      res.set('Content-Encoding', 'gzip').end(gzipSync(html));
+      return;
+    }
+    res.status(503).end(html);
+  });
+  const baseUrl = await startTestServer(app, t);
+  for (const [variant, status, encoding] of [['error', 503, null], ['compressed', 200, 'gzip']] as const) {
+    const response = await fetch(`${baseUrl}/admin/status-page?variant=${variant}`);
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get('cache-control'), 'no-cache');
+    assert.equal(response.headers.get('content-encoding'), encoding);
+    assert.equal(await response.text(), html);
+  }
+  assert.deepEqual(calls, []);
+});
+
+test('without a browser-analytics port, admin pages pass through with their own body and cache headers', async t => {
+  const deps = createRouteDeps();
+  assert.equal(deps.browserAnalytics, undefined);
+  const app = express();
+  applyAdminBrowserAnalytics({ app, deps });
+  const html = '<html><body>plain admin</body></html>';
+  app.get('/admin/plain', (_req, res) => { res.type('html').set('Cache-Control', 'no-cache').set('ETag', '"v1"').end(html); });
+  const response = await fetch(`${await startTestServer(app, t)}/admin/plain`);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-cache');
+  assert.equal(response.headers.get('etag'), '"v1"');
+  assert.equal(await response.text(), html);
+});
+
+test('an undeclared or unreadable metrics setting never enables admin browser telemetry, and the page still renders', async t => {
+  const html = '<html><body>admin</body></html>';
+  const unreadable = new Proxy(new InMemorySettingsRepo(), { get: () => async () => { throw new Error('settings store offline'); } });
+  for (const [label, settingsRepo] of [['undeclared', new InMemorySettingsRepo()], ['unreadable', unreadable]] as const) {
+    const deps = { ...createRouteDeps(), workspaceId: 'workspace-1', settingsRepo,
+      browserAnalytics: () => [{ source: 'function(){return function(){};}', origins: [], supportsStatic: false }] };
+    const app = express();
+    applyAdminBrowserAnalytics({ app, deps });
+    app.get('/admin/page', (_req, res) => { res.type('html').end(html); });
+    const response = await fetch(`${await startTestServer(app, t)}/admin/page`);
+    assert.equal(response.status, 200, label);
+    assert.equal(response.headers.get('cache-control'), 'private, no-store', label);
+    const body = await response.text();
+    assert.ok(body.includes('"hasChoice":false,"analytics":false'), `${label}: consent stays off`);
+    assert.equal(body.split('data-jini-browser-analytics').length, 2, `${label}: the contribution is injected once`);
+  }
 });
