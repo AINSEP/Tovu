@@ -194,6 +194,19 @@ test('telemetry keeps raw RSS when the display switches between footprint and fa
   f.memory.dispose();
 });
 
+test('a process row with no raw RSS reading falls back to its displayed RSS', async () => {
+  const f = fixture();
+  const snapshot = await f.monitor.get({ panelOpen: true });
+  snapshot.app.processes = snapshot.app.processes.map(({ rawRssBytes: _raw, ...row }) => ({ ...row, rssBytes: row.pid * MB }));
+  const projected = projectMemoryProcesses({ snapshot, desktopPid: 1, rendererPids: new Set([2, 3]), heapUsedBytes: 7 });
+  assert.deepEqual(projected.filter(row => row.id < 10), [
+    { id: 1, kind: 'main', rssBytes: 1 * MB, heapUsedBytes: 7 },
+    { id: 2, kind: 'renderer', rssBytes: 2 * MB },
+    { id: 3, kind: 'renderer', rssBytes: 3 * MB },
+  ]);
+  f.memory.dispose();
+});
+
 test('sampling failures log once per streak, reset on success, and redact the cause', async (t) => {
   const f = fixture();
   const snapshot = await f.monitor.get({ panelOpen: false });
