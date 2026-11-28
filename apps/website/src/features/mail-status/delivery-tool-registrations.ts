@@ -16,7 +16,7 @@ export function buildMailDeliveryRegistrations(
   { deps, surfaces, collaborators }: { deps: MailDeliveryToolDeps; surfaces: AssistantSurfaceDeps; collaborators: MailDeliveryToolCollaborators },
   _optional: Record<string, never> = {},
 ): ReturnType<typeof build> {
-  return build(deps, surfaces, { ...collaborators, approvalToolHandler, deps: { getMailActivity, listMailActivity, listMailSuppressions, MailActivityForbiddenError, MailActivityUnavailableError, MailSuppressionsUnavailableError, planMailSuppressionRemoval, readMailActivityId, readMailActivityQuery, readMailSuppressionQuery, readMailSuppressionRemoval, runMailSuppressionRemoval, readMailFeedbackSetup, mailUseReadinessDepsFrom, readMailUseReadiness } });
+  return build({ deps, surfaces, collaborators: { ...collaborators, approvalToolHandler, deps: { getMailActivity, listMailActivity, listMailSuppressions, MailActivityForbiddenError, MailActivityUnavailableError, MailSuppressionsUnavailableError, planMailSuppressionRemoval, readMailActivityId, readMailActivityQuery, readMailSuppressionQuery, readMailSuppressionRemoval, runMailSuppressionRemoval, readMailFeedbackSetup, mailUseReadinessDepsFrom, readMailUseReadiness } } });
 }
 
 export function contributeMailDeliveryTools(collaborators: MailDeliveryToolCollaborators, _optional = {}): ToolContributor<MailDeliveryToolDeps, AssistantSurfaceDeps> {
