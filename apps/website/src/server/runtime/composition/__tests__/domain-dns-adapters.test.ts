@@ -114,7 +114,7 @@ test("known hosting addresses are workspace scoped, credential-free HTTPS URLs f
   const calls: unknown[] = [];
   const deps = {
     workspaceId: "ws", publishContentPeerRepo: { listByWorkspace: async (input: unknown) => { calls.push(input); return [savedPeer("https://app.example-host.dev"), savedPeer("http://private.local"), savedPeer("https://user:secret@leak.com")]; } },
-    publishHistoryStore: { list: async (input: unknown) => { calls.push(input); return [publishRow("example-host", "https://new.example-host.dev", true), publishRow("example-host", "https://old.example-host.dev", true), publishRow("example-store", "https://unverified.com", false)]; } },
+    publishHistoryStore: { listDestinationHistory: async () => [], list: async (input: unknown) => { calls.push(input); return [publishRow("example-host", "https://new.example-host.dev", true), publishRow("example-host", "https://old.example-host.dev", true), publishRow("example-store", "https://unverified.com", false)]; } },
   };
   assert.deepEqual(await listSavedHostingHosts(deps), ["app.example-host.dev", "new.example-host.dev"]);
   assert.deepEqual(calls, [{ workspaceId: "ws" }, { workspaceId: "ws", limit: 100 }]);
@@ -122,7 +122,7 @@ test("known hosting addresses are workspace scoped, credential-free HTTPS URLs f
 test("an unconfirmed upload cannot erase the last confirmed hosting address", async () => {
   const deps = {
     workspaceId: "ws", publishContentPeerRepo: { listByWorkspace: async () => [] },
-    publishHistoryStore: { list: async () => [
+    publishHistoryStore: { listDestinationHistory: async () => [], list: async () => [
       publishRow("example-store", "https://unconfirmed.host.com", false),
       publishRow("example-store", "https://confirmed.host.com", true),
       publishRow("example-store", "https://older.host.com", true),
@@ -262,7 +262,7 @@ test("a resolver reply that is not JSON refuses instead of claiming no records",
 test("known hosting addresses drop saved HTTPS URLs that carry a port or only a password", async () => {
   const deps = {
     workspaceId: "ws", publishContentPeerRepo: { listByWorkspace: async () => [savedPeer("https://ported.example-host.dev:8443"), savedPeer("https://:pw@pass.example-host.dev"), savedPeer("https://kept.example-host.dev")] },
-    publishHistoryStore: { list: async () => [] },
+    publishHistoryStore: { listDestinationHistory: async () => [], list: async () => [] },
   };
   assert.deepEqual(await listSavedHostingHosts(deps), ["kept.example-host.dev"]);
 });
@@ -270,7 +270,7 @@ test("known hosting addresses drop saved HTTPS URLs that carry a port or only a 
 test("known hosting addresses skip saved values that are not URLs or name no public domain, keeping the rest", async () => {
   const deps = {
     workspaceId: "ws", publishContentPeerRepo: { listByWorkspace: async () => [savedPeer("not a url"), savedPeer("https://intranet"), savedPeer("https://127.0.0.1"), savedPeer("https://kept.example-host.dev")] },
-    publishHistoryStore: { list: async () => [] },
+    publishHistoryStore: { listDestinationHistory: async () => [], list: async () => [] },
   };
   assert.deepEqual(await listSavedHostingHosts(deps), ["kept.example-host.dev"]);
 });

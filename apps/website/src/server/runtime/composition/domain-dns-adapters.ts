@@ -134,14 +134,17 @@ function hostingHostname({ value }: { value: string }, _optional = {}): string |
 }
 type SavedHostingDeps = Pick<RouteDeps, "workspaceId"> & {
   publishContentPeerRepo: Pick<RouteDeps["publishContentPeerRepo"], "listByWorkspace">;
-  publishHistoryStore: Pick<RouteDeps["publishHistoryStore"], "list">;
+  publishHistoryStore: Pick<RouteDeps["publishHistoryStore"], "list" | "listDestinationHistory">;
 };
 /** Reads only workspace-scoped peer URLs and the latest confirmed publish per target in a bounded history window. O(r log r) time and O(r) space for r saved URLs. */
 export async function listSavedHostingHosts(deps: SavedHostingDeps): Promise<string[]> {
   const peers = await deps.publishContentPeerRepo.listByWorkspace({ workspaceId: deps.workspaceId });
   const history = await deps.publishHistoryStore.list({ workspaceId: deps.workspaceId, limit: 100 });
+  // The window alone lets frequent publishes to one target push another target's last host out of it.
+  const destinations = await deps.publishHistoryStore.listDestinationHistory({ workspaceId: deps.workspaceId });
   const seen = new Set<string>();
   const urls = peers.map(peer => peer.baseUrl);
+  for (const row of destinations) if (row.reachable) urls.push(row.url);
   for (const row of history) {
     if (!row.reachable || seen.has(row.target)) continue;
     seen.add(row.target);
