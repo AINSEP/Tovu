@@ -1,4 +1,5 @@
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { assertReporterDiagnostics, recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 import { isReservedThemePreviewPath } from "#src/features/theme/preview-policy";
 import { requestThemePreviewRefresh } from "@jini-ai/cms/themes/preview/refresh";
 /** Spec/ADR: ADS-memory/.local-artifacts/theme-preview-refresh/design.md */
@@ -6,7 +7,7 @@ import "../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home
 import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
-import { createCapturingResponse } from "#src/server/__tests__/helpers/http-test-server";
+import { createCapturingResponse, startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 import { freshThemePreviewHtml } from "@jini-ai/cms/public-http/middleware/theme-preview-refresh";
 import { createThemePreviewMiddleware } from "../theme-preview-refresh.js";
 
@@ -176,6 +177,32 @@ test("authenticated preview CSS versions absolute local fonts, images and import
   assert.equal(sent, css);
 });
 
+test("an undecodable authenticated preview asset path falls through without serving or caching a stylesheet", async t => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { registerThemeStaticAssets } = await import("../theme-static-assets.js");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "preview-undecodable-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "test", "css"), { recursive: true });
+  fs.writeFileSync(path.join(root, "test", "css", "main.css"), 'body{background:url(/theme-assets/test/paper.png)}');
+  const app = express();
+  registerThemeStaticAssets({ app, themeRoots: [root] }, {
+    isAuthenticatedPreviewRevision: ({ revision }) => revision === "rev-1",
+  });
+  app.use((_req, res) => { res.status(404).type("text").send("No matching theme asset"); });
+  const url = `${await startTestServer(app, t)}/theme-preview-assets/rev-1/test/css`;
+
+  const malformed = await fetch(`${url}/bad%.css`);
+  assert.equal(malformed.status, 404);
+  assert.equal(malformed.headers.get("cache-control"), "no-store");
+  assert.equal(await malformed.text(), "No matching theme asset");
+
+  const valid = await fetch(`${url}/main.css`);
+  assert.equal(valid.status, 200);
+  assert.equal(await valid.text(), 'body{background:url(/theme-preview-assets/rev-1/test/paper.png)}');
+});
+
 /** A minimal valid declarative theme folder (same fixture shape as `theme-trash.test.ts`). */
 function writeDeclarativeTheme(fs: typeof import("node:fs"), dir: string, id: string): void {
   fs.mkdirSync(`${dir}/templates`, { recursive: true });
@@ -341,8 +368,7 @@ test("an authenticated preview asset request remembers the revision, skips the r
 });
 
 test("preview reload writes a fresh refresh frame, and a themes path that cannot hold the marker answers 500", async (t) => {
-  const logs: unknown[][] = [];
-  t.mock.method(console, "error", (...args: unknown[]) => { logs.push(args); });
+  const { reporter, records } = recordingComposedReporter();
   const { fs, path, themesDir, reload, deps } = await bootServerRoster(t);
   const ok = createCapturingResponse();
   ok.res.locals.principal = { id: "owner" };
@@ -356,14 +382,15 @@ test("preview reload writes a fresh refresh frame, and a themes path that cannot
   (deps as { themesDir: string }).themesDir = blocker;
   const failed = createCapturingResponse();
   failed.res.locals.principal = { id: "owner" };
+  failed.res.locals.failureReporter = reporter;
   await reload({ params: { workspaceId: "ws" } }, failed.res);
   assert.equal(failed.capture.statusCode, 500);
   const body = failed.capture.jsonBody as { error: string; errorId: string };
   assert.match(body.error, /The preview could not be reloaded/);
   assert.match(body.errorId, /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/);
   assert.doesNotMatch(JSON.stringify(body), /SECRETSECRETSECRETSECRET/);
-  const entry = logs.find(args => args[0] === "[theme-preview:refresh]"); assert.ok(entry, "the failure is logged");
-  const detail = entry[1] as { errorId: string; diagnostic: string };
+  assertReporterDiagnostics({ records, operation: "theme-preview:refresh", diagnostics: [/boom/] });
+  const detail = (records[0]![1] as { meta: { errorId: string; diagnostic: string } }).meta;
   assert.equal(detail.errorId, body.errorId);
   assert.match(detail.diagnostic, /boom/);
   // The native stack is kept. The handler resumes after an await, so no frame of this test file is on it any

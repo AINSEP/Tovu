@@ -209,6 +209,38 @@ test("admin errors with statusCode 413 are delegated unchanged before a response
   assert.equal(logged.mock.callCount(), 0);
 });
 
+test("a valid admin error status takes precedence over a conflicting statusCode", async t => {
+  const publicRefusal = Object.assign(new Error("required field missing"), { status: 422, statusCode: 500 });
+  const privateFailure = Object.assign(new Error("private backend detail"), { status: 503, statusCode: 422 });
+  const delegated: unknown[] = [];
+  const incidents: unknown[] = [];
+  const app = express();
+  app.locals.failureReporter = {
+    record(input: unknown) { incidents.push(input); return { errorId: "ERR-1000-2000-3000-4000" }; },
+  };
+  app.get("/api/admin/v1/client-refusal", (_req, _res, next) => next(publicRefusal));
+  app.get("/api/admin/v1/server-failure", (_req, _res, next) => next(privateFailure));
+  app.use(captureRouteError);
+  const writeDelegated: express.ErrorRequestHandler = (error, _req, res, _next) => {
+    delegated.push(error);
+    res.status(error.status).json({ code: "EDIT_REFUSED" });
+  };
+  app.use(writeDelegated);
+  const base = await startTestServer(app, t);
+
+  const invalid = await fetch(`${base}/api/admin/v1/client-refusal`);
+  assert.equal(invalid.status, 422);
+  assert.deepEqual(await invalid.json(), { code: "EDIT_REFUSED" });
+  assert.deepEqual(delegated, [publicRefusal]);
+  assert.deepEqual(incidents, []);
+
+  const fault = await fetch(`${base}/api/admin/v1/server-failure`);
+  assert.equal(fault.status, 500);
+  assert.equal((await fault.json() as { errorId: string }).errorId, "ERR-1000-2000-3000-4000");
+  assert.deepEqual(delegated, [publicRefusal]);
+  assert.equal(incidents.length, 1);
+});
+
 /** The bound host shape `createApp` installs: one site reporter over the request's real tracker, on `res.locals`. */
 async function bootWithReporter(t: test.TestContext, routes: (app: express.Express, tracker: ReturnType<typeof createTracker>, reporter: ReturnType<typeof createTovuErrorReporter>) => void) {
   const { port, reports } = recording();
@@ -343,4 +375,27 @@ test("two site compositions do not share incident ownership", async t => {
   assert.equal(siteB.hostRecords.length, 1);
   assert.ok(idB && JSON.stringify(siteB.hostRecords[0]).includes(idB));
   assert.equal(siteA.hostRecords.length, 1);
+});
+
+test("a non-Error value passed to next() on an admin route still gets the redacted 500 envelope", async t => {
+  const { port, reports } = recording();
+  const tracker = createTracker({ observability: port });
+  const reporter = createTovuErrorReporter({ logger: { warn: () => {}, error: () => {} }, tracker, clock: { nowMs: () => 0 }, versions: { app: "1", jini: "1" } });
+  const app = express();
+  app.locals.failureReporter = reporter;
+  applyRequestTracking({ app, deps: { tracker, env: { TOVU_LOG_REQUESTS: undefined, TOVU_LOG_SLOW_REQUESTS: undefined } } });
+  // A thrown string carries no status, so it can never pass as an expected 4xx.
+  app.get("/api/admin/v1/pages", (_req, _res, next) => { next("PRIVATE_STRING_FAILURE"); });
+  app.use(captureRouteError);
+  const baseUrl = await startTestServer(app, t);
+
+  const response = await fetch(`${baseUrl}/api/admin/v1/pages`);
+
+  assert.equal(response.status, 500);
+  const body = await response.json() as { code: string; errorId: string; error: string };
+  assert.equal(body.code, "INTERNAL_ERROR");
+  assert.match(body.error, new RegExp(body.errorId));
+  assert.equal(JSON.stringify(body).includes("PRIVATE_STRING_FAILURE"), false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(reports.map(report => report.context.attributes?.incidentId), [body.errorId]);
 });

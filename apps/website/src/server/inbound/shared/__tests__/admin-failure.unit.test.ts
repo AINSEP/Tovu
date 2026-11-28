@@ -14,7 +14,7 @@ import { createTovuErrorReporter } from "#src/server/runtime/composition/error-r
 import { adminFailureResponse, reportServerFailure, sendAdminFailure } from "../admin-failure.js";
 import type { Request, Response } from "express";
 import { captureRouteError } from "../observability-middleware.js";
-import { createRequestReportScope } from "../request-admissions.js";
+import { createRequestReportScope, wasAdmittedInRequest } from "../request-admissions.js";
 
 const ERR_ID = /^ERR-[0-9a-f]{4}(?:-[0-9a-f]{4}){3}$/i;
 const UNAVAILABLE = "ERR-0000-0000-0000-0000";
@@ -102,6 +102,31 @@ test("an unrelated earlier report in the request does not skip this failure's tr
   assert.equal(calls[0]!.optional?.tracker, undefined);
 });
 
+test("one request recognizes admissions from distinct trackers without treating similar errors as the same failure", () => {
+  const makeTracker = (reports: ErrorReport[]) => createTracker({
+    observability: { ...createNoopObservabilityPort({}), reportError: report => { reports.push(report); } },
+  });
+  const firstReports: ErrorReport[] = [];
+  const secondReports: ErrorReport[] = [];
+  const first = makeTracker(firstReports);
+  const second = makeTracker(secondReports);
+  const scope = createRequestReportScope({});
+  const one = new Error("load failed");
+  const two = new Error("load failed");
+  runWithErrorReportScope({ scope, work: () => {
+    first.error({ error: one });
+    second.error({ error: two });
+  } });
+
+  assert.deepEqual(firstReports.map(report => (report.error as Error).message), ["load failed"]);
+  assert.deepEqual(secondReports.map(report => (report.error as Error).message), ["load failed"]);
+  assert.equal(wasAdmittedInRequest({ scope, error: one }), true);
+  assert.equal(wasAdmittedInRequest({ scope, error: two }), true);
+  assert.equal(wasAdmittedInRequest({ scope, error: new Error("load failed") }), false);
+  assert.equal(wasAdmittedInRequest({ scope, error: "load failed" }), false);
+  assert.equal(wasAdmittedInRequest({ scope: createRequestReportScope({}), error: one }), false);
+});
+
 test("a throwing reporter answers with the unavailable id and writes no console line", t => {
   const consoleLines = t.mock.method(console, "error", () => {});
   const reporter: Pick<ErrorReporter, "record"> = { record: () => { throw new Error("reporter breach with PRIVATE_DETAIL"); } };
@@ -135,6 +160,17 @@ test("an approved-cause id the reporter accepts stays the one id", () => {
   const { body } = adminFailureResponse({ error: new Error("export failed"), reporter }, { operation: "export:write", failure });
   assert.equal(body.errorId, causeId);
   assert.match(body.details!.failure.cause, new RegExp(causeId));
+});
+
+test("an approved failure keeps the caller's own timestamp and version metadata in the reply and Copy details", () => {
+  const { reporter } = fakeReporter({ errorId: "ERR-dddd-dddd-dddd-dddd" });
+  const time = "2026-01-02T03:04:05.000Z";
+  const failure = { action: "Export the site", step: "export:write", cause: "The export tool failed.", metadata: { time, appVersion: "9.8.7" } };
+  const { body } = adminFailureResponse({ error: new Error("export failed"), reporter }, { operation: "export:write", failure });
+  assert.equal(body.details?.failure.time, time, "the boundary's recorded time is not replaced by the formatting clock");
+  assert.equal(body.details?.failure.appVersion, "9.8.7");
+  assert.match(body.details!.failure.copyText, new RegExp(`Time: ${time.replaceAll(".", "\\.")}`));
+  assert.match(body.details!.failure.copyText, /App version: 9\.8\.7/);
 });
 
 test("an unbound admin request returns an unavailable reference and one wiring diagnostic", t => {
