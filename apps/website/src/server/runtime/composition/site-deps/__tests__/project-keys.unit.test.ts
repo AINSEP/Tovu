@@ -40,7 +40,7 @@ function rig(options: { siteId?: string; inventory?: Row[]; vaultRows?: Row[]; b
   };
   const required = {
     resolvedSiteBinding: { name: "Bakery", dir: "/nonexistent/bakery" },
-    kernel: contentKernel({ store: openContentDb(":memory:") }),
+    kernel: contentKernel({ store: openContentDb({ filePath: ":memory:" }) }),
     clock: { nowIso: () => "2031-02-03T04:05:06.000Z" },
     projectKeyReferences: { set: async ({ credentialId }: { credentialId: string }) => { calls.push(`ref:${credentialId}`); } },
     projectSiteId: options.siteId ?? "site-7",

@@ -207,7 +207,7 @@ test("workspaceIdOverride supplied: a composition failure AFTER validation close
   const failure = new Error("compose-failed");
   const composedFor: Array<string | undefined> = [];
   try {
-    const seedDb = openContentDb(dbPath);
+    const seedDb = openContentDb({ filePath: dbPath });
     seedDb.insert(workspaces).values({ id: "ws-compose-fails", name: "Compose Fails", slug: "compose-fails", createdAt: "2026-01-01T00:00:00.000Z" }).run();
     seedDb.$client.close();
     const composeWithPorts = compileDepsFunction<typeof createSiteRouteDepsForWorkspace>("createSiteRouteDepsForWorkspace", {

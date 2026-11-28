@@ -17,7 +17,7 @@ type Layout = Parameters<typeof composeStoreBasics>[0]["agentPluginLayout"];
 test("a failing boot backfill is logged with its message and postSearchBackfillReady still resolves", async (t) => {
   const errors = mock.method(console, "error", () => {});
   t.after(() => errors.mock.restore());
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const kernel = contentKernel({ store: db });
   db.$client.close();
   const basics = composeStoreBasics({ kernel, workspaceId: "site-7", agentPluginLayout: layout as unknown as Layout });
@@ -29,7 +29,7 @@ test("a failing boot backfill is logged with its message and postSearchBackfillR
 });
 
 test("reportToolAuditError logs the redacted diagnostic under [tool-audit] with the returned error id", async (t) => {
-  const kernel = contentKernel({ store: openContentDb(":memory:") });
+  const kernel = contentKernel({ store: openContentDb({ filePath: ":memory:" }) });
   const basics = composeStoreBasics({ kernel, workspaceId: "site-7", agentPluginLayout: layout as unknown as Layout });
   await basics.postSearchBackfillReady;
   const errors = mock.method(console, "error", () => {});

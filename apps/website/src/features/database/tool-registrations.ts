@@ -48,7 +48,7 @@ const MIGRATE_FORWARD_DIALOG_COPY = {
 };
 export function buildDatabaseRegistrations(
   { routeDeps, mutationActor }: { routeDeps: DatabaseToolDeps; readonly mutationActor: DatabaseMutationActorBinding },
-  { surfaces = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) }: { surfaces?: AssistantSurfaceDeps } = {},
+  { surfaces = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) } }: { surfaces?: AssistantSurfaceDeps } = {},
 ): ToolRegistration[] {
   return buildWithPorts({ ...routeDeps, surfaces, mutationActor,
     catalog: getDatabaseAgentToolCatalog(), messages: TOVU_DATABASE_MESSAGES, migrateForwardDialog: MIGRATE_FORWARD_DIALOG_COPY,

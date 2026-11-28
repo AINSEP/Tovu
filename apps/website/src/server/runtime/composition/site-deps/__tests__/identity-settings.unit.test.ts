@@ -27,7 +27,7 @@ function siteFolder(t: TestContext, config: Record<string, unknown> | undefined)
 }
 
 function compose(t: TestContext, { dbPath = ":memory:", overrides = {} }: { dbPath?: string; overrides?: Required["overrides"] } = {}) {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   db.$client.prepare("INSERT INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)").run("site-7", "site-7", "site-7", "2031-01-01T00:00:00.000Z");
   const kernel = contentKernel({ store: db });
   const restorePoints: unknown[] = [];
@@ -102,7 +102,7 @@ test("the boot password reset logs its failure when owner recovery storage is go
   withResetPassword(t);
   const errors = captureErrors(t);
   const { deps, restorePoints } = compose(t);
-  delete deps.identity.recoveryCodes;
+  Reflect.deleteProperty(deps.identity, "recoveryCodes");
   await deps.adminPasswordResetReady;
   const logged = errors.filter(line => line.includes("[admin-password-reset]"));
   assert.equal(logged.length, 1);

@@ -28,7 +28,7 @@ for (const adapter of eachDialect({ tables: ["blob_gc_journal", "asset_blobs"], 
 }
 
 test("journal refuses an unspecified blob kind even when the purge reason is valid", async t => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => closeSqliteConnection({ source: db }));
   const kernel = sqliteKernel<unknown>({ source: db });
   await kernel.execute(sql`INSERT INTO asset_blobs (id, workspace_id, sha256, storage_key, created_by_principal, created_at, status)

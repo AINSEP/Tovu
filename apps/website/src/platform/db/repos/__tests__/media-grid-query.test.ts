@@ -11,7 +11,7 @@ const WORKSPACE = "grid-test";
 const NOW = "2026-01-01T00:00:00.000Z";
 
 test("an empty alphabetical grid and an exact miss report numeric zero counts", async t => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => closeSqliteConnection({ source: db }));
   const kernel = contentKernel({ store: db });
   const scope = { kernel, workspaceId: WORKSPACE, tab: "all" } as const;
@@ -23,7 +23,7 @@ test("an empty alphabetical grid and an exact miss report numeric zero counts", 
 });
 
 test("alphabetical paging uses the saved cursor position after deletion and ignores another workspace's MIME", async t => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => closeSqliteConnection({ source: db }));
   const kernel = contentKernel({ store: db });
   for (const [id, title, source] of [
@@ -51,7 +51,7 @@ test("alphabetical paging uses the saved cursor position after deletion and igno
 });
 
 test("grid Trash deadlines match only requested media ids in the workspace", async t => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => closeSqliteConnection({ source: db }));
   const kernel = contentKernel({ store: db });
   const deadline = "2026-02-01T00:00:00.000Z";

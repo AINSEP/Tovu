@@ -52,7 +52,7 @@ function rig(options: { verdicts?: Verdict[]; posts?: Array<Record<string, unkno
     resolvedSiteBinding: { name: "Bakery", dir: "/nonexistent/bakery" },
     agentPluginLayout: { forWorkspace: ({ workspaceId: id }: { workspaceId: string }) => ({ root: `/roots/${id}` }) },
     agentPluginLifecycle,
-    kernel: contentKernel({ store: openContentDb(":memory:") }),
+    kernel: contentKernel({ store: openContentDb({ filePath: ":memory:" }) }),
     clock: { nowIso: () => "2031-02-03T04:05:06.000Z" },
     idGen: { next: () => "id-1" },
     siteAssistantSecretKeyring: {},

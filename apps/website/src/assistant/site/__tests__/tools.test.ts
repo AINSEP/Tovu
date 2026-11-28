@@ -290,6 +290,8 @@ it("quarantines malformed membership fields without silently dropping neighborin
 it("a failed workspace read is not reported to callers as an empty site", async () => {
   const deps = makeDeps({ postRepo: { list: async () => { throw new Error("published catalog unavailable"); } } as never });
   await assert.rejects(readAnonymousPublishedPosts({ deps }), { name: "Error", message: "published catalog unavailable" });
+});
+
 it("caps nested document text at 4000 characters including the separators", async () => {
   // The inserted space must count toward the model-facing text cap, not just the stored text.
   const prefix = "a".repeat(3997);

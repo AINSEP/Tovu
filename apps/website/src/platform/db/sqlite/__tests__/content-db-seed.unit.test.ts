@@ -169,7 +169,7 @@ test("seeds multiple posts in the order given", async () => {
 });
 
 test("first boot stores portable entries with their JSON fields and reopening keeps an operator edit", async t => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => closeSqliteConnection({ source: db }));
   const now = "2026-08-21T00:00:00.000Z";
   const seed = seedData({

@@ -23,7 +23,7 @@ test("every boot data step that fails is logged with its own name and the chains
   // The seed "uploads" folder is a file, so listing it fails with something other than "not found".
   fs.mkdirSync(path.join(seedRoot, "site-b"));
   fs.writeFileSync(path.join(seedRoot, "site-b", "uploads"), "not a folder");
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const kernel = contentKernel({ store: db });
   closeSqliteConnection({ source: db });
   const logged: string[] = [];

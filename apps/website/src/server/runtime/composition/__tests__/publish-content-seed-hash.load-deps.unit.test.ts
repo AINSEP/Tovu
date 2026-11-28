@@ -88,7 +88,7 @@ test("the seed copy's post repo reports a rollback failure to the operator log w
   const dir = mkdtempSync(join(tmpdir(), "seed-hash-rollback-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const seedDbPath = join(dir, "content.seed.db");
-  openContentDb(seedDbPath).$client.close();
+  openContentDb({ filePath: seedDbPath }).$client.close();
   const deps = loadSqliteSeedDeps({ seedDbPath, workspaceId: "ws", clock, idGen, redirectsWriteDeps: {} as never });
   assert.ok(deps, "the seed lookup must load the fixture");
   const logged = t.mock.method(console, "error", () => {});

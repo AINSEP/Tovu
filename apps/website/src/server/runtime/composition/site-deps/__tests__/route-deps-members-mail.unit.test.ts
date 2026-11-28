@@ -14,7 +14,7 @@ type Required = Parameters<typeof routeDepsMailFormsNewsletter>[0];
 type Registry = ReturnType<Required["formCollectionProviders"]>;
 
 test("formCollectionProviders asks the injected getter at call time and returns the registry it gives then", async t => {
-  const kernel = contentKernel({ store: openContentDb(":memory:") });
+  const kernel = contentKernel({ store: openContentDb({ filePath: ":memory:" }) });
   t.after(() => kernel.close());
   const registries = [{ marker: "registry-a" }, { marker: "registry-b" }] as unknown as Registry[];
   let reads = 0;

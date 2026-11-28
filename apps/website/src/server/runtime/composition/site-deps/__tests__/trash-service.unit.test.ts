@@ -28,7 +28,7 @@ function adapter(entityType: string, hide: TrashAdapter["hide"], unhides: unknow
 }
 
 function rig(options: { hide?: TrashAdapter["hide"] } = {}) {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   for (const ws of ["site-7", "site-8"]) {
     db.$client.prepare("INSERT INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)").run(ws, ws, ws, "2031-01-01T00:00:00.000Z");
   }

@@ -130,7 +130,7 @@ test("the backup's product version is \"unknown\" when package.json has no strin
 });
 
 test("provider analytics: applies-at forwards to provider plugins, legacy keys are found by label, analytics credentials resolve with the site sealer", async t => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => closeSqliteConnection({ source: db }));
   const calls: unknown[][] = [];
   credentialCalls.length = 0;

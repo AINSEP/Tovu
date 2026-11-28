@@ -214,6 +214,8 @@ test("an unreadable identity at erase time deletes the site but records no proof
   assert.deepEqual(readTrackedSites({ projectsPath: f.projectsPath }), []);
   const read = f.ledger.readStrict({});
   assert.deepEqual(read.state === "ok" ? read.records : read, []);
+});
+
 test("the add-site writer invalidates only the re-added folder's pending sign-in retirement", async (t) => {
   const f = fixture();
   t.after(() => fs.rmSync(f.root, { recursive: true, force: true }));

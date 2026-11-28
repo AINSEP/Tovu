@@ -14,7 +14,7 @@ import { routeDepsChatAgents } from "../route-deps-content-chat.js";
 type Required = Parameters<typeof routeDepsChatAgents>[0];
 
 function deps() {
-  const kernel = contentKernel({ store: openContentDb(":memory:") });
+  const kernel = contentKernel({ store: openContentDb({ filePath: ":memory:" }) });
   return routeDepsChatAgents({
     kernel, chat: kernel, clock: { nowMs: () => 0 }, outbox: {}, entryRefsRepo: {}, entryRepo: {},
     tracker: {}, postRepo: {}, pluginExports: { validateHtml: async () => [] },

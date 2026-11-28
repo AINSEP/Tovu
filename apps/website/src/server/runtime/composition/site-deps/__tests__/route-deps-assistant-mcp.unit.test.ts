@@ -31,7 +31,7 @@ const { routeDepsAssistantSettings, routeDepsExecutionPlugins, routeDepsExternal
  */
 
 function kernelWithWorkspace() {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   db.$client.prepare("INSERT INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)").run("site-7", "site-7", "site-7", "2031-01-01T00:00:00.000Z");
   return contentKernel({ store: db });
 }

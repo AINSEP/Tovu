@@ -163,6 +163,8 @@ test('the default desktop runtime serves the real tracked inventory until shutdo
   await runtime.close({});
   closed = true;
   assert.deepEqual(await runtime.environment({}), {});
+});
+
 test('a reveal aborted while queued never reaches the shell and does not block later calls', { timeout: 2000 }, async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-mcp-cancel-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));

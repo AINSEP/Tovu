@@ -48,7 +48,7 @@ function wire() {
   const routeDeps: Record<string, unknown> = { formDefinitionRepo: {}, formSubmissionRepo: {}, memberSessionRepo: { s: 1 }, memberSubscriptionRepo: { s: 2 }, memberTierRepo: { s: 3 } };
   const result = wireFormsAndSearch({
     siteTitleReady: Promise.resolve(), menuBindingsReady: Promise.reject(new Error("menus")), mediaTransformReady: Promise.resolve(),
-    routeDeps, workspaceId: "site-7", kernel: contentKernel({ store: openContentDb(":memory:") }), outbox: {}, bus: {}, clock: { nowMs: () => 7 }, idGen: {},
+    routeDeps, workspaceId: "site-7", kernel: contentKernel({ store: openContentDb({ filePath: ":memory:" }) }), outbox: {}, bus: {}, clock: { nowMs: () => 7 }, idGen: {},
     customCredentialSetRepo, siteAssistantSecretSealer, siteAssistantSecretKeyring: {}, agentPluginLifecycle: lifecycle, settingsRepo: {},
     observability: undefined, formDeliveryRepo: {}, agentPluginConnections: { apiConnections: {} }, identity: { authorize: async () => ({ allowed: true }) },
     settingsPrincipals: {}, agentPluginLayout: { forWorkspace: () => ({ root: "/roots/site-7" }) },

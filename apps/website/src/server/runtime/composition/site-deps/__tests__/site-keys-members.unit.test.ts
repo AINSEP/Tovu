@@ -24,7 +24,7 @@ function compose(t: test.TestContext, { dbPath, mode, siteDir }: { dbPath: strin
   if (mode === undefined) delete process.env.TOVU_RUNTIME_MODE; else process.env.TOVU_RUNTIME_MODE = mode;
   t.after(() => { if (previous === undefined) delete process.env.TOVU_RUNTIME_MODE; else process.env.TOVU_RUNTIME_MODE = previous; });
   keyrings.length = 0;
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => closeSqliteConnection({ source: db }));
   const composed = composeSiteKeysMembers({ dbPath, overrides: siteDir === undefined ? {} : { siteBinding: { dir: siteDir, name: "bound" } }, kernel: contentKernel({ store: db }) } as unknown as Required);
   return { composed, newsletter: (composed.newsletterKeyring as unknown as { sources: unknown }).sources, assistant: (composed.siteAssistantSecretKeyring as unknown as { sources: unknown }).sources };

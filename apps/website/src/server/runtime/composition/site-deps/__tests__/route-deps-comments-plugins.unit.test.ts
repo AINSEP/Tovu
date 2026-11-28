@@ -30,7 +30,7 @@ type Deps = Record<string, unknown>;
 
 function rig() {
   const calls: string[] = [];
-  const kernel = contentKernel({ store: openContentDb(":memory:") });
+  const kernel = contentKernel({ store: openContentDb({ filePath: ":memory:" }) });
   let current: Deps = {};
   const pluginRuntime = {
     onPluginEnabled: async (id: string) => { calls.push(`runtime:${id}`); },
@@ -108,7 +108,7 @@ test("runExportSite hands its options to the export engine and returns its resul
 });
 
 test("a tool-attempt audit write that fails is reported as a tool_audit error and records no tool-use event", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const kernel = contentKernel({ store: db });
   const reports: unknown[] = [];
   const captured: unknown[] = [];

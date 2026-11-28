@@ -28,7 +28,7 @@ function compose(over: Partial<Record<"observability" | "agentPluginLifecycle" |
     agentPluginLifecycle: {},
     settingsRepo: () => ({}),
     ...over,
-    store: { sqliteDb: openContentDb(":memory:") },
+    store: { sqliteDb: openContentDb({ filePath: ":memory:" }) },
     dbPath: ":memory:",
   } as unknown as Required);
 }

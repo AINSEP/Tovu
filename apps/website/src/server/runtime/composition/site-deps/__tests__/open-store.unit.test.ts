@@ -82,10 +82,10 @@ test("a supplied database is not overwritten by the site's stock seed", async t 
   process.env.TOVU_STOCK_CONTENT_SEED_DIR = seedRoot;
   t.after(() => { if (previousSeed === undefined) delete process.env.TOVU_STOCK_CONTENT_SEED_DIR; else process.env.TOVU_STOCK_CONTENT_SEED_DIR = previousSeed; });
   fs.mkdirSync(path.join(seedRoot, "site-h"));
-  closeSqliteConnection({ source: openContentDb(path.join(seedRoot, "site-h", "content.seed.db")) });
+  closeSqliteConnection({ source: openContentDb({ filePath: path.join(seedRoot, "site-h", "content.seed.db") }) });
   const dbPath = path.join(siteDir(t), "site-h", "content.db");
   fs.mkdirSync(path.dirname(dbPath));
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const { release } = await openCompositionStore({ dbPath }, { overrides: { db, storeRole: "client" } });
   t.after(async () => { await release(); closeSqliteConnection({ source: db }); });
   assert.equal(fs.existsSync(dbPath), false, "the stock seed was copied to the database path");

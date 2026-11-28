@@ -116,6 +116,8 @@ test("a stale backup id blocks readiness before the candidate receives any artif
     reason: "The backup this update needs could not be found, so the new version was not tried or installed. Nothing was changed.",
   });
   assert.deepEqual(calls, ["resolve"]);
+});
+
 test("the JSON getter sends one GET with the release-feed headers and forwards the caller's abort signal only when given", async () => {
   const requests: unknown[] = [];
   const client = { send: async ({ request }: { request: unknown }) => { requests.push(request); return { status: 200, headers: {}, bodyText: "{\"b\":2}" }; } };

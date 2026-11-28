@@ -52,8 +52,7 @@ function buildSite() {
   return { siteDir, themesDir, held };
 }
 
-function buildApp(options: { allowed?: (permission: string) => boolean; activeThemeId?: string; explain?: typeof explainThemeTree; presentationMissing?: boolean } = {}) {
-function buildApp(options: { allowed?: (permission: string) => boolean; activeThemeId?: string; explain?: typeof explainThemeTree; viaModule?: boolean } = {}) {
+function buildApp(options: { allowed?: (permission: string) => boolean; activeThemeId?: string; explain?: typeof explainThemeTree; presentationMissing?: boolean; viaModule?: boolean } = {}) {
   const routeErrors = createRouteIncidentReporter().errors;
   const site = buildSite();
   const themes = discoverAllBuiltInThemes({ dir: site.themesDir, source: "built-in" });

@@ -16,7 +16,7 @@ const ENV = ["TOVU_PUBLIC_URL", "TOVU_RUNTIME_MODE", "TOVU_SITE_LISTENER_ORIGIN"
 function boot(t: test.TestContext, env: Partial<Record<(typeof ENV)[number], string>>) {
   const previous = Object.fromEntries(ENV.map(key => [key, process.env[key]]));
   for (const key of ENV) if (env[key] === undefined) delete process.env[key]; else process.env[key] = env[key];
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => {
     closeSqliteConnection({ source: db });
     for (const key of ENV) if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key];

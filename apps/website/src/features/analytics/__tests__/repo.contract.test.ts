@@ -115,7 +115,7 @@ test("SqliteBufferSink reports durable: true, LocalBufferSink reports durable: f
 });
 
 test("SQL sink limits reads to the newest 50 by default and clamps requests to 1–500", async t => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => closeSqliteConnection({ source: db }));
   const kernel = contentKernel({ store: db });
   const sink = new SqlBufferSink({ kernel, workspaceId: WORKSPACE_ID });

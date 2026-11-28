@@ -10,7 +10,6 @@ import express from "express";
 import { createCapturingResponse, startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 import { freshThemePreviewHtml } from "@jini-ai/cms/public-http/middleware/theme-preview-refresh";
 import { createThemePreviewMiddleware } from "../theme-preview-refresh.js";
-import { assertReporterDiagnostics, recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 
 test("preview assets get a unique directory, preserving relative imports and existing queries", () => {
   const html =
@@ -369,7 +368,8 @@ test("an authenticated preview asset request remembers the revision, skips the r
 });
 
 test("preview reload writes a fresh refresh frame, and a themes path that cannot hold the marker answers 500", async (t) => {
-  const { reporter, records } = recordingComposedReporter();
+  const logs: unknown[][] = [];
+  t.mock.method(console, "error", (...args: unknown[]) => { logs.push(args); });
   const { fs, path, themesDir, reload, deps } = await bootServerRoster(t);
   const { reporter, records, reports } = recordingComposedReporter();
   const ok = createCapturingResponse();

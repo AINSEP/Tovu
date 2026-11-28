@@ -43,7 +43,7 @@ function trashRig() {
   const deps = routeDepsContentTrash({
     ...shared,
     resolvedSiteBinding: { dir: "/nonexistent/site-7", name: "site-7" },
-    kernel: contentKernel({ store: openContentDb(":memory:") }),
+    kernel: contentKernel({ store: openContentDb({ filePath: ":memory:" }) }),
     workspaceId: "site-7",
     postSearchBackfillReady: Promise.resolve(),
     trashRegistry: shared.registry,
@@ -144,7 +144,7 @@ test("chatBulkDeletionFor reads the clock on every preview: a chat kept as recov
   t.after(() => chat.close());
   seedRecoverableChat(chat);
   let nowMs = 1_000;
-  const kernel = contentKernel({ store: openContentDb(":memory:") });
+  const kernel = contentKernel({ store: openContentDb({ filePath: ":memory:" }) });
   const assembled = routeDepsChatAgents({ kernel, chat, clock: { nowMs: () => nowMs, nowIso: () => "2031-02-03T04:05:06.000Z" }, outbox: {}, entryRefsRepo: {}, entryRepo: {},
     tracker: {}, postRepo: {}, pluginExports: { validateHtml: async () => [] } } as unknown as ChatRequired);
   const { chatBulkDeletionFor } = assembled;

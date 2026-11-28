@@ -53,7 +53,7 @@ function compose(routeDeps: Record<string, unknown> = {}) {
     routeDeps: counted(() => routeDeps),
   };
   const result = composeContentResolversComments({
-    kernel: contentKernel({ store: openContentDb(":memory:") }),
+    kernel: contentKernel({ store: openContentDb({ filePath: ":memory:" }) }),
     siteTimeZone: undefined,
     entryRepo: { findById: async (query: unknown) => { calls.entries.push(query); return null; } },
     transformDefinitionRepo: {},
