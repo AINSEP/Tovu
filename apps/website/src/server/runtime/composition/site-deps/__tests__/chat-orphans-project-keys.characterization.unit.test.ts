@@ -29,7 +29,7 @@ test("H1: the calls keep their place and the root declares none of the functions
   const body = bodyOf(parse(DEPS), "composeSiteRouteDeps");
   assert.deepEqual(body.filter((s) => ts.isFunctionDeclaration(s)).map((s) => (s as ts.FunctionDeclaration).name?.text).filter((n) => ["warnCompositionChatOrphans","compositionProjectKeys"].includes(n ?? "")), []);
   { const at = body.findIndex((s) => firstLine(s).startsWith("await warnCompositionChatOrphans({")); assert.ok(at > 0, "warnCompositionChatOrphans call missing"); assert.ok(firstLine(body[at - 1]).startsWith("const chat = store.chat;")); }
-  { const at = body.findIndex((s) => firstLine(s).startsWith("const projectKeys = compositionProjectKeys({")); assert.ok(at > 0, "compositionProjectKeys call missing"); assert.ok(firstLine(body[at - 1]).startsWith("let bindSharedApiOAuth: ((input: { keyId: string; use: boolean }) => Promise<void>) | undefined;")); }
+  { const phase = bodyOf(parse(new URL("../boot-phases.ts", import.meta.url)), "composeProviderLifecyclePhase"); const at = phase.findIndex((s) => firstLine(s).startsWith("const projectKeys = compositionProjectKeys({")); assert.ok(at > 0, "compositionProjectKeys call missing"); assert.ok(firstLine(phase[at - 1]).startsWith("onStoreClose({ registration: async () => {")); }
 });
 
 test("H1: each function is a module function whose first statement destructures its inputs", () => {

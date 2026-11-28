@@ -28,7 +28,7 @@ const FILES: Record<string, string> = {"configureSiteImports":"../site-imports.t
 test("H4: the calls keep their place and the root declares none of the functions", () => {
   const body = bodyOf(parse(DEPS), "composeSiteRouteDeps");
   assert.deepEqual(body.filter((s) => ts.isFunctionDeclaration(s)).map((s) => (s as ts.FunctionDeclaration).name?.text).filter((n) => ["configureSiteImports"].includes(n ?? "")), []);
-  { const at = body.findIndex((s) => firstLine(s).startsWith("configureSiteImports({")); assert.ok(at > 0, "configureSiteImports call missing"); assert.ok(firstLine(body[at - 1]).startsWith("function configureSiteSharing(_required: Record<string, never>, _options = {}): void {")); }
+  { const phase = bodyOf(parse(new URL("../assembly-phases.ts", import.meta.url)), "finishRouteDepsPhase"); const at = phase.findIndex((s) => firstLine(s).startsWith("configureSiteImports({")); assert.ok(at > 0, "configureSiteImports call missing"); assert.ok(firstLine(phase[at - 1]).startsWith("configureSiteSharing({")); }
 });
 
 test("H4: each function is a module function whose first statement destructures its inputs", () => {

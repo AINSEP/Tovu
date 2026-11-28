@@ -28,7 +28,7 @@ const FILES: Record<string, string> = {"compositionSharedOAuth":"../shared-oauth
 test("H2: the calls keep their place and the root declares none of the functions", () => {
   const body = bodyOf(parse(DEPS), "composeSiteRouteDeps");
   assert.deepEqual(body.filter((s) => ts.isFunctionDeclaration(s)).map((s) => (s as ts.FunctionDeclaration).name?.text).filter((n) => ["compositionSharedOAuth","compositionCommerce"].includes(n ?? "")), []);
-  { const at = body.findIndex((s) => firstLine(s).startsWith("const commerceBinding = compositionCommerce({")); assert.ok(at > 0, "compositionCommerce call missing"); assert.ok(firstLine(body[at - 1]).startsWith("const { widgetAdoptionReady } = wireFormsAndSearch(")); }
+  { const phase = bodyOf(parse(new URL("../assembly-phases.ts", import.meta.url)), "assembleRouteDepsPhase"); const at = phase.findIndex((s) => firstLine(s).startsWith("const commerceBinding = compositionCommerce({")); assert.ok(at > 0, "compositionCommerce call missing"); assert.ok(firstLine(phase[at - 1]).startsWith("routeDeps.siteUpdateRuntime = bindSiteUpdateRuntime({")); }
 });
 
 test("H2: each function is a module function whose first statement destructures its inputs", () => {
