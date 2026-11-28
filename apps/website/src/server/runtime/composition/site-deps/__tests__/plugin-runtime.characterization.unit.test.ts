@@ -5,7 +5,7 @@ import ts from "typescript";
 
 // Pins what this slice must not change: its call sits where the moved statements sat, the moved
 // statements keep their order, and inputs that are built later are only read lazily.
-const DEPS = new URL("../../deps.ts", import.meta.url);
+const DEPS = new URL("../boot-phases.ts", import.meta.url);
 const SLICE = new URL("../plugin-runtime.ts", import.meta.url);
 const parse = (url: URL): ts.SourceFile => ts.createSourceFile(url.pathname, fs.readFileSync(url, "utf8"), ts.ScriptTarget.Latest, true);
 const firstLine = (node: ts.Node): string => node.getText().split("\n")[0].trim();
@@ -15,11 +15,11 @@ function bodyOf(file: ts.SourceFile, name: string): readonly ts.Statement[] {
   return found.body.statements;
 }
 
-test("B04: the call keeps the moved statements' place in composeSiteRouteDeps", () => {
-  const body = bodyOf(parse(DEPS), "composeSiteRouteDeps");
+test("B04: the call keeps the moved statements' place in composeSiteServicesPhase", () => {
+  const body = bodyOf(parse(DEPS), "composeSiteServicesPhase");
   const at = body.findIndex((s) => ts.isVariableStatement(s) && s.declarationList.declarations.some((d) => d.initializer && ts.isCallExpression(d.initializer) && d.initializer.expression.getText() === "composeSitePluginRuntime"));
   assert.ok(at > 0, "slice call missing");
-  assert.equal(firstLine(body[at - 1]), "let routeDepsBuiltForPluginHost: { readonly pluginHost?: RouteDeps[\"pluginHost\"] } | undefined;");
+  assert.equal(firstLine(body[at - 1]), "const { postSearchBackfillReady, clock, idGen, reportToolAuditError, pluginActivationRepo } = composeStoreBasics({ kernel, workspaceId, agentPluginLayout });");
 });
 
 test("B04: the moved statements keep their order", () => {
