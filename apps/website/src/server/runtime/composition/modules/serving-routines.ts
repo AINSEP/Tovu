@@ -126,6 +126,10 @@ export function ownerChatRunHandler({ routeDeps, access }: { routeDeps: ServingR
   }) };
 }
 
+function routineStorePorts({ hooks }: { hooks: ReturnType<typeof siteStoreHooksFor> }): Pick<ComposeAssistantRoutinesRequired, "contentDbPath" | "beforeStoreClose" | "onStoreClose"> {
+  return { contentDbPath: hooks?.dbPath ?? "", beforeStoreClose: hooks?.beforeStoreClose ?? (() => {}), onStoreClose: hooks?.onStoreClose ?? (() => {}) };
+}
+
 /** Composes routines for one serving boot. No owning store (in-memory/static) is never eligible. */
 export function startServingRoutines(required: ServingRoutinesRequired, optional: ServingRoutinesOptional = {}): ServingRoutines {
   const { routeDeps, router, releaseEnabled } = required;
@@ -140,8 +144,8 @@ export function startServingRoutines(required: ServingRoutinesRequired, optional
   const mountAdminRoute: MountRoutineAdminRoute = ({ spec, deps }, { sessionCredentialOnly }) =>
     mountAdminJsonRoute({ errors: required.errors, app: router as unknown as Express, spec: spec as never, deps: { ...deps, authorize: routeDeps.authorize } }, { sessionCredentialOnly });
   const ready = composeAssistantRoutines({
-    launch: { desktopEligible }, workspaceId: routeDeps.workspaceId, contentDbPath: hooks?.dbPath ?? "", openSqlite: openNativeSqlite,
-    beforeStoreClose: hooks?.beforeStoreClose ?? (() => {}), onStoreClose: hooks?.onStoreClose ?? (() => {}),
+    launch: { desktopEligible }, workspaceId: routeDeps.workspaceId, openSqlite: openNativeSqlite,
+    ...routineStorePorts({ hooks }),
     assistantEnabled: routeDeps.adminAssistantEnabled, onAssistantToggle: () => () => {},
     runStarter: optional.runStarter ?? createRoutinesNotReadyStarter(),
     mountAdminRoute, now: Date.now, newId: randomUUID, timers: nodeRoutineTimers, log: logRoutineEvent, writeBeacon: writeRoutineBeaconAtomically,

@@ -27,7 +27,7 @@ test("the host owns one trash retention window: 30 days", () => {
 });
 
 test("deleting through the composed trash service stamps purgeAfter = deletedAt + 30 days", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const client = db.$client;
   client.prepare("INSERT INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)").run(WS, WS, WS, AT);
   client.prepare(`INSERT INTO members (id, workspace_id, email, status, fields_json, created_at, updated_at, version)

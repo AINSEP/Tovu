@@ -749,7 +749,7 @@ test("ADR-046 Phase 1: media + asset_blobs + asset_renditions + transform_regist
   const dir = mkdtempSync(join(tmpdir(), "tovu-media-restart-test-"));
   const dbPath = join(dir, "content.db");
   try {
-    const db1 = openContentDb(dbPath);
+    const db1 = openContentDb({ filePath: dbPath });
     const media = makeMedia({ width: 1280, height: 720, cssClass: "restart-video", htmlAttributes: 'poster="/m/poster/original"' });
     await new SqliteMediaRepo({ store: db1 }).save(media);
     await new SqliteAssetBlobRepo({ store: db1 }).save(makeAssetBlob());
@@ -759,7 +759,7 @@ test("ADR-046 Phase 1: media + asset_blobs + asset_renditions + transform_regist
     db1.$client.close();
     // "Restart": brand-new content.db handles against the SAME on-disk file — the in-memory
     // adapters this replaces would have lost all four rows entirely.
-    const db2 = openContentDb(dbPath);
+    const db2 = openContentDb({ filePath: dbPath });
     assert.deepEqual(await new SqliteMediaRepo({ store: db2 }).findById({ workspaceId: WORKSPACE_ID, id: "media-1" }), media);
     assert.deepEqual(await new SqliteAssetBlobRepo({ store: db2 }).findByHash({ workspaceId: WORKSPACE_ID, sha256: "b".repeat(64) }), makeAssetBlob());
     assert.deepEqual(await new SqliteAssetRenditionRepo({ store: db2 }).findOne({ workspaceId: WORKSPACE_ID, assetId: "blob-1", transformName: "thumb", version: 1 }), makeRendition());

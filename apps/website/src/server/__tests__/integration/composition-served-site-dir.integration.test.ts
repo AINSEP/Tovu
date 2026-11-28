@@ -237,7 +237,7 @@ test("stock seed: blob hydration and the publish-content seed hash read the SERV
   fs.mkdirSync(path.dirname(blobPath), { recursive: true });
   fs.writeFileSync(blobPath, bytes);
 
-  const seedDb = openContentDb(path.join(stockRoot, siteName, "content.seed.db"));
+  const seedDb = openContentDb({ filePath: path.join(stockRoot, siteName, "content.seed.db") });
   const now = "2026-01-01T00:00:00.000Z";
   seedDb
     .insert(redirects)
@@ -260,7 +260,7 @@ test("stock seed: blob hydration and the publish-content seed hash read the SERV
     .run();
   seedDb.$client.close();
 
-  const liveDb = openContentDb(":memory:");
+  const liveDb = openContentDb({ filePath: ":memory:" });
   liveDb.insert(workspaces).values({ id: workspaceId, name: "Served", slug: "served", createdAt: now }).run();
 
   let deps: Awaited<ReturnType<typeof createSiteRouteDeps>> | undefined;
@@ -300,7 +300,7 @@ test("stock seed: a first boot with no content.db hydrates it from the SERVED si
   const siteA = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-served-site-hydrate-"));
   const stockRoot = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-served-site-stock-"));
   fs.mkdirSync(path.join(stockRoot, path.basename(siteA)));
-  const seedDb = openContentDb(path.join(stockRoot, path.basename(siteA), "content.seed.db"));
+  const seedDb = openContentDb({ filePath: path.join(stockRoot, path.basename(siteA), "content.seed.db") });
   seedDb.insert(workspaces).values({ id: "served-seed-marker", name: "Served Seed Marker", slug: "served-seed-marker", createdAt: "2026-01-01T00:00:00.000Z" }).run();
   seedDb.$client.close();
 

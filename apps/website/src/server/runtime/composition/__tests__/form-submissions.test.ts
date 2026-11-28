@@ -32,7 +32,7 @@ const page = (ids: string[], slug = "waitlist"): FormDestinationPage => ({ hasMo
 const openStores: Parameters<typeof closeSqliteConnection>[0][] = [];
 after(() => { for (const store of openStores) closeSqliteConnection(store); });
 function realLeases(): SqlFormPullLeaseRepo {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   openStores.push({ source: db });
   return new SqlFormPullLeaseRepo({ kernel: schemaErasedKernel({ store: sqliteKernel({ source: db }) }), table: "form_receiver_pulls" });
 }

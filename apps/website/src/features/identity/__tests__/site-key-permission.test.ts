@@ -28,7 +28,7 @@ function counterIdGen(prefix: string) {
 
 test("real identityReady boot restores token-management access in a workspace lacking the integrations anchor", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "site-key-boot-"));
-  const db = openContentDb(join(dir, "content.db"));
+  const db = openContentDb({ filePath: join(dir, "content.db") });
   t.after(() => { db.$client.close(); rmSync(dir, { recursive: true, force: true }); });
   const idGen = counterIdGen("boot");
   const setup = createSqliteIdentityRouteDeps({ ownerCredentials: DEFAULT_OWNER_CREDENTIALS, permissionGrants: createAppPermissionGrants({}), db: contentKernel({ store: db }), workspaceId: WORKSPACE, clock, idGen, reconcileGrantsOnBoot: false });

@@ -1,10 +1,7 @@
-import { createPublishJobStore } from '@jini-ai/devops/deploy';
-import type { StaticPublishOutcome } from '@jini-ai/devops/deploy/site/static-publish/types';
 import { getPublishRunSnapshot as snapshotWithPorts, getPublishJobSnapshot as jobWithPorts,
   startPublishRun as startWithPorts } from '@jini-ai/devops/deploy/site/static-publish/publish-run';
 import { staticPublishPorts, type StaticPublishDeps } from './adapter.js';
-
-export const publishJobs = createPublishJobStore<StaticPublishOutcome>({});
+import { publishJobs } from './publish-jobs.js';
 
 export function getPublishRunSnapshot() {
   return snapshotWithPorts({ publishJobs });

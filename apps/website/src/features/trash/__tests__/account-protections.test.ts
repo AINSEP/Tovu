@@ -13,7 +13,7 @@ import { createUser, assignRole } from "@jini-ai/user-management/server";
 import { OwnerRequiredError } from "@jini-ai/user-management";
 
 for (const action of ["hide", "purge"] as const) test(`user adapter ${action}: injected target guard refuses before any writes`, async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   try {
     db.$client.prepare("INSERT INTO workspaces (id,name,slug,created_at) VALUES ('w','w','w','now')").run();
     db.$client.prepare("INSERT INTO principals (id,workspace_id,kind,display_name,status,created_at) VALUES ('u','w','user','admin','disabled','now')").run();

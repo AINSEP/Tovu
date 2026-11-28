@@ -45,7 +45,7 @@ function tmpDir(prefix: string): string {
  *  three tables before seeding rows, modeling a PRE-split install whose content.db still carries
  *  real chat rows. */
 function seedContentDbFixture(dbPath: string): void {
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   db.insert(workspaces).values({ id: "ws-1", name: "Workspace One", slug: "workspace-one", createdAt: "2026-09-01T00:00:00.000Z" }).run();
   db.$client.close();
 
@@ -134,7 +134,7 @@ test("applyChatSplit: copies all 3 tables into chat.db, empties them in content.
     seedContentDbFixture(contentDbPath);
 
     const beforeRows = chatRows(contentDbPath);
-    const contentDb = openContentDb(contentDbPath);
+    const contentDb = openContentDb({ filePath: contentDbPath });
     const chatDb = openChatDb({ filePath: chatDbPath });
     const result = applyChatSplit({ contentDb: contentDb.$client, chatDb, log: () => {} });
     chatDb.close();
@@ -174,13 +174,13 @@ test("applyChatSplit: re-running after a full migration is a no-op — reports n
     const chatDbPath = path.join(dir, "chat.db");
     seedContentDbFixture(contentDbPath);
 
-    const contentDb1 = openContentDb(contentDbPath);
+    const contentDb1 = openContentDb({ filePath: contentDbPath });
     const chatDb1 = openChatDb({ filePath: chatDbPath });
     applyChatSplit({ contentDb: contentDb1.$client, chatDb: chatDb1, log: () => {} });
     chatDb1.close();
     contentDb1.$client.close();
 
-    const contentDb2 = openContentDb(contentDbPath);
+    const contentDb2 = openContentDb({ filePath: contentDbPath });
     const chatDb2 = openChatDb({ filePath: chatDbPath });
     const secondRun = applyChatSplit({ contentDb: contentDb2.$client, chatDb: chatDb2, log: () => {} });
     chatDb2.close();
@@ -211,7 +211,7 @@ test("applyChatSplit: a conflicting pre-existing destination row aborts the ENTI
       .run();
     chatDbPre.close();
 
-    const contentDb = openContentDb(contentDbPath);
+    const contentDb = openContentDb({ filePath: contentDbPath });
     const chatDb = openChatDb({ filePath: chatDbPath });
     assert.throws(
       () => applyChatSplit({ contentDb: contentDb.$client, chatDb, log: () => {} }),
@@ -242,7 +242,7 @@ test("readChatSplitPlan: an empty content.db (no chat rows) reports zero across 
   const dir = tmpDir("chat-split-empty-");
   try {
     const contentDbPath = path.join(dir, "content.db");
-    const db = openContentDb(contentDbPath);
+    const db = openContentDb({ filePath: contentDbPath });
     const plan = readChatSplitPlan(db.$client);
     db.$client.close();
 

@@ -51,7 +51,7 @@ interface Harness {
 }
 
 function harness(): Harness {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   db.$client
     .prepare(`INSERT OR IGNORE INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)`)
     .run(WS, WS, WS, "2026-01-01T00:00:00.000Z");

@@ -129,7 +129,7 @@ test("identity wiring adapts an ISO-only host clock and keeps in-memory deletion
 });
 
 test("read-only identity wiring uses the verified owner without seeding or credential repository construction", async (t) => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => db.$client.close());
   const apiKeyRepo = new InMemoryApiKeyRepo();
   const required = { db: contentKernel({ store: db }), ownerCredentials: DEFAULT_OWNER_CREDENTIALS,
@@ -261,7 +261,7 @@ test("createSqliteIdentityRouteDeps: a session survives a simulated restart (fre
     const ws = "workspace-restart-test";
 
     // "First boot."
-    const db1 = openContentDb(dbPath);
+    const db1 = openContentDb({ filePath: dbPath });
     const first = createSqliteIdentityRouteDeps({ ownerCredentials: DEFAULT_OWNER_CREDENTIALS, permissionGrants: createAppPermissionGrants({}), db: contentKernel({ store: db1 }), workspaceId: ws, clock: fixedClock, idGen: counterIdGen() });
     await first.identityReady;
 
@@ -279,7 +279,7 @@ test("createSqliteIdentityRouteDeps: a session survives a simulated restart (fre
 
     // "Restart": a brand-new content.db handle + a brand-new createSqliteIdentityRouteDeps call
     // against the SAME on-disk file — this is exactly what `tsx watch` does to the real process.
-    const db2 = openContentDb(dbPath);
+    const db2 = openContentDb({ filePath: dbPath });
     const second = createSqliteIdentityRouteDeps({ ownerCredentials: DEFAULT_OWNER_CREDENTIALS, permissionGrants: createAppPermissionGrants({}), db: contentKernel({ store: db2 }), workspaceId: ws, clock: fixedClock, idGen: counterIdGen() });
     await second.identityReady;
 
@@ -465,7 +465,7 @@ test("createSqliteIdentityRouteDeps: identityReady grants pages.edit_html to adm
   const dbPath = join(dir, "content.db");
   const workspaceId = "workspace-pre-theme-edit-builtin-role-grant";
   const idGen = counterIdGen();
-  const setupDb = openContentDb(dbPath);
+  const setupDb = openContentDb({ filePath: dbPath });
   let bootDb: ReturnType<typeof openContentDb> | undefined;
   try {
     const setup = createSqliteIdentityRouteDeps({ ownerCredentials: DEFAULT_OWNER_CREDENTIALS, permissionGrants: createAppPermissionGrants({}), db: contentKernel({ store: setupDb }), workspaceId, clock: fixedClock, idGen, reconcileGrantsOnBoot: false });
@@ -477,7 +477,7 @@ test("createSqliteIdentityRouteDeps: identityReady grants pages.edit_html to adm
     assert.ok(!before.some((row) => row.permission === "theme.edit" || row.permission === PAGES_EDIT_HTML_PERMISSION));
     setupDb.$client.close();
 
-    bootDb = openContentDb(dbPath);
+    bootDb = openContentDb({ filePath: dbPath });
     const boot = createSqliteIdentityRouteDeps({ ownerCredentials: DEFAULT_OWNER_CREDENTIALS, permissionGrants: createAppPermissionGrants({}), db: contentKernel({ store: bootDb }), workspaceId, clock: fixedClock, idGen });
     await boot.identityReady;
     const permissionsOfPolicyNamed = async (name: string) => {
@@ -505,7 +505,7 @@ test("createSqliteIdentityRouteDeps: a second identityReady adds no duplicate pa
   const dbPath = join(dir, "content.db");
   const workspaceId = "workspace-builtin-role-grant-idempotent";
   const idGen = counterIdGen();
-  const firstDb = openContentDb(dbPath);
+  const firstDb = openContentDb({ filePath: dbPath });
   let secondDb: ReturnType<typeof openContentDb> | undefined;
   try {
     const first = createSqliteIdentityRouteDeps({ ownerCredentials: DEFAULT_OWNER_CREDENTIALS, permissionGrants: createAppPermissionGrants({}), db: contentKernel({ store: firstDb }), workspaceId, clock: fixedClock, idGen });
@@ -516,7 +516,7 @@ test("createSqliteIdentityRouteDeps: a second identityReady adds no duplicate pa
     assert.equal(before.filter((row) => row.permission === PAGES_EDIT_HTML_PERMISSION).length, 1);
     firstDb.$client.close();
 
-    secondDb = openContentDb(dbPath);
+    secondDb = openContentDb({ filePath: dbPath });
     const second = createSqliteIdentityRouteDeps({ ownerCredentials: DEFAULT_OWNER_CREDENTIALS, permissionGrants: createAppPermissionGrants({}), db: contentKernel({ store: secondDb }), workspaceId, clock: fixedClock, idGen });
     await second.identityReady;
     const after = await second.policyPermissionRepo.listByPolicyId({ workspaceId, policyId: policy.id });
@@ -594,7 +594,7 @@ test("createSqliteIdentityRouteDeps: reconcileGrantsOnBoot: false avoids the rea
   const dbPath = join(dir, "content.db");
   const workspaceId = "workspace-reconcile-flag-sqlite-readonly";
   try {
-    const setupDb = openContentDb(dbPath);
+    const setupDb = openContentDb({ filePath: dbPath });
     const setup = createSqliteIdentityRouteDeps({ ownerCredentials: DEFAULT_OWNER_CREDENTIALS, permissionGrants: createAppPermissionGrants({}), db: contentKernel({ store: setupDb }), workspaceId, clock: fixedClock, idGen: counterIdGen() });
     await setup.identityReady;
     await dropAdminPagesEditHtml(setup, workspaceId);
@@ -666,9 +666,9 @@ test("G7-1: an existing owner is never refused, even if a server boot has no TOV
   try {
     const dbPath = join(dir, "content.db");
     const base = { permissionGrants: createAppPermissionGrants({}), workspaceId: WORKSPACE, clock: fixedClock, idGen: counterIdGen() };
-    const first = createSqliteIdentityRouteDeps({ ...base, ownerCredentials: DEFAULT_OWNER_CREDENTIALS, db: contentKernel({ store: openContentDb(dbPath) }) });
+    const first = createSqliteIdentityRouteDeps({ ...base, ownerCredentials: DEFAULT_OWNER_CREDENTIALS, db: contentKernel({ store: openContentDb({ filePath: dbPath }) }) });
     await first.identityReady;
-    const second = createSqliteIdentityRouteDeps({ ...base, ownerCredentials: resolveOwnerCredentials({ env: SERVER_ENV }), ownerEnv: SERVER_ENV, db: contentKernel({ store: openContentDb(dbPath) }) });
+    const second = createSqliteIdentityRouteDeps({ ...base, ownerCredentials: resolveOwnerCredentials({ env: SERVER_ENV }), ownerEnv: SERVER_ENV, db: contentKernel({ store: openContentDb({ filePath: dbPath }) }) });
     await second.identityReady;
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

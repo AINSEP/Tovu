@@ -96,7 +96,7 @@ test("data migration: a pre-existing html Page with template_choice = '' becomes
   const dbPath = tempDbPath(t);
   migrateToBeforeEmptyTemplateChoiceMigration(dbPath, insertFullMatrix);
 
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   try {
     assert.deepEqual(templateChoiceRows(db), [
       { id: "doc-page-empty", kind: "page", body_format: "doc", template_choice: "" },
@@ -125,11 +125,11 @@ test("data migration: running it twice (idempotent WHERE clause) leaves the alre
   const dbPath = tempDbPath(t);
   migrateToBeforeEmptyTemplateChoiceMigration(dbPath, insertFullMatrix);
 
-  const first = openContentDb(dbPath);
+  const first = openContentDb({ filePath: dbPath });
   const afterFirst = completeRows(first);
   first.$client.close();
 
-  const second = openContentDb(dbPath);
+  const second = openContentDb({ filePath: dbPath });
   try {
     assert.deepEqual(completeRows(second), afterFirst, "re-opening (no pending migrations left) must not change any row again");
     second.$client.exec(migrationSql());

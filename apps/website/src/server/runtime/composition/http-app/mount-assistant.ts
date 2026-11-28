@@ -27,26 +27,7 @@ import { ROUTINES_RELEASE_ENABLED } from "@tovu/contracts/routines";
 export function mountAssistant({ app, routeDeps, errors, internalRouter, bootWorkByDeps, reporter }: ErrorBoundMountInput & { internalRouter: Router; bootWorkByDeps: typeof siteAppBootWorkByDeps; reporter: ErrorReporter },
   options: Pick<CreateAppOptions, "assistantToolSurface" | "activateAssistantFederation" | "recoverAssistantChatRuns" | "assistantRoutineBoot" | "onBootWork" | "onShutdown" | "mountAssistantRoutines"
     | "routines" | "routinesReleaseEnabled" | "routineApprovalReceiptsFor" | "siteStorage"> = {}): void {
-  // Serving composition supplies the bound routine commands (`modules/serving-routine-tools.ts`); absent or flag off, no routine tool exists.
-  const routines = (options.routinesReleaseEnabled ?? ROUTINES_RELEASE_ENABLED) ? options.routines : undefined;
-  // Built ONCE, by calling `createAssistantByokModule` here (rather than at its original position
-  // below) so its returned `.toolSurface` can be handed to `createAssistantModule` immediately after
-  // — never folded into `routeDeps` (that bag already carries 53 back-edges into this file, a
-  // tracked architectural metric; see `npm run check:architecture`). Deliberately NOT
-  // `createByokToolSurface(routeDeps)` called directly here: that would add a new edge from this
-  // file straight to `byok-tool-surface.ts`, and measuring with `check:architecture` showed that one
-  // edge alone regresses the "core size" metric (it flips ~17 files into the core classification,
-  // both fan-in and fan-out above the graph median) — this file already transitively reaches that
-  // module THROUGH `createAssistantByokModule`, so reading the value off its return object is free.
-  // See `AssistantByokModuleHandle`'s own doc for the full trace.
-  const byokAssistantModule = createAssistantByokModule({ routeDeps, reporter }, { toolSurface: options.assistantToolSurface, siteStorage: options.siteStorage, ...(routines ? { routines } : {}),
-    ...(options.routineApprovalReceiptsFor ? { routineApprovalReceiptsFor: options.routineApprovalReceiptsFor } : {}) });
-  trackByokBootWork({ routeDeps, byokAssistantModule, bootWorkByDeps }, options);
-  // Through the handle, not a direct import, for the same zero-new-edge reason as `toolSurface` above.
-  byokAssistantModule.registerToolExecRoutes({ router: internalRouter });
-
-  // Export/inspection apps keep federation cold; only serving composition binds process listeners.
-  if (options.activateAssistantFederation) byokAssistantModule.activateServerFederation({ router: internalRouter }, {});
+  const byokAssistantModule = bootAssistantByok({ routeDeps, internalRouter, bootWorkByDeps, reporter }, options);
 
   // `TOVU_ADMIN_ASSISTANT=off` — a real disable: the four admin-assistant route modules below are
   // never mounted, matching ADR-054's visitor-assistant posture (no endpoint, not a hidden widget).
@@ -74,10 +55,7 @@ export function mountAssistant({ app, routeDeps, errors, internalRouter, bootWor
   if (adminAssistantEnabled) {
     mountRoutes({ app, errors, mod: createAssistantModule({ routeDeps, byokSurfaceExchanges: byokAssistantModule.toolSurface.surfaceExchanges }, { approvals: adminAgUiApprovals }) });
 
-    // Durable transcripts for that same assistant, in `content.db` rather than the daemon. Separate
-    // module because nothing here is proxied: run execution belongs to the daemon (that is where run
-    // state lives), while history belongs to Tovu's own database, where backups, snapshots, and
-    // workspace scoping already work. The daemon can restart or be replaced without touching it.
+    // Durable transcripts live in the site's storage, separate from the daemon's run execution.
     mountRoutes({ app, errors, mod: createAssistantChatsModule(routeDeps, {
       recoverInterrupted: options.recoverAssistantChatRuns,
       onBootWork: options.onBootWork,
@@ -113,4 +91,36 @@ export function mountAssistant({ app, routeDeps, errors, internalRouter, bootWor
     // not touched by, either existing execution path. See `modules/assistant-ag-ui.ts`'s header.
     mountRoutes({ app, errors, mod: createAssistantAgUiModule(routeDeps, { reporter, approvals: adminAgUiApprovals }) });
   }
+}
+
+/** Build the tool surface once, track its boot and bind its internal routes. */
+function bootAssistantByok(
+  { routeDeps, internalRouter, bootWorkByDeps, reporter }: Pick<ErrorBoundMountInput, "routeDeps"> & {
+    internalRouter: Router; bootWorkByDeps: typeof siteAppBootWorkByDeps; reporter: ErrorReporter;
+  },
+  options: Pick<CreateAppOptions, "assistantToolSurface" | "siteStorage" | "routinesReleaseEnabled" | "routines"
+    | "routineApprovalReceiptsFor" | "activateAssistantFederation" | "onBootWork">,
+) {
+  // Serving composition supplies the bound routine commands (`modules/serving-routine-tools.ts`); absent or flag off, no routine tool exists.
+  const routines = (options.routinesReleaseEnabled ?? ROUTINES_RELEASE_ENABLED) ? options.routines : undefined;
+  // Built ONCE, by calling `createAssistantByokModule` here (rather than at its original position
+  // below) so its returned `.toolSurface` can be handed to `createAssistantModule` immediately after
+  // — never folded into `routeDeps` (that bag already carries 53 back-edges into this file, a
+  // tracked architectural metric; see `npm run check:architecture`). Deliberately NOT
+  // `createByokToolSurface(routeDeps)` called directly here: that would add a new edge from this
+  // file straight to `byok-tool-surface.ts`, and measuring with `check:architecture` showed that one
+  // edge alone regresses the "core size" metric (it flips ~17 files into the core classification,
+  // both fan-in and fan-out above the graph median) — this file already transitively reaches that
+  // module THROUGH `createAssistantByokModule`, so reading the value off its return object is free.
+  // See `AssistantByokModuleHandle`'s own doc for the full trace.
+  const byokAssistantModule = createAssistantByokModule({ routeDeps, reporter }, { toolSurface: options.assistantToolSurface, siteStorage: options.siteStorage, ...(routines ? { routines } : {}),
+    ...(options.routineApprovalReceiptsFor ? { routineApprovalReceiptsFor: options.routineApprovalReceiptsFor } : {}) });
+  trackByokBootWork({ routeDeps, byokAssistantModule, bootWorkByDeps }, options);
+  // Through the handle, not a direct import, for the same zero-new-edge reason as `toolSurface` above.
+  byokAssistantModule.registerToolExecRoutes({ router: internalRouter });
+
+  // Export/inspection apps keep federation cold; only serving composition binds process listeners.
+  if (options.activateAssistantFederation) byokAssistantModule.activateServerFederation({ router: internalRouter }, {});
+
+  return byokAssistantModule;
 }

@@ -52,7 +52,7 @@ export function buildAnalyticsProviders(
   // takes effect within the TTL; a failed lookup is not cached (the next beacon retries).
   const credentials = new Map<string, { at: number; value: Promise<AnalyticsForwarderCredential | null> }>();
   return {
-    load: cacheAnalyticsProviders({ load: () => loadAnalyticsProviders({ workspaceId, loadContributions, analytics: analyticsProviderPorts }), clock, warn: warnAnalytics }),
+    load: cacheAnalyticsProviders({ load: () => loadAnalyticsProviders({ workspaceId, loadContributions, analytics: analyticsProviderPorts }), clock, warn: (message) => warnAnalytics({ message }) }),
     resolveCredential: ({ label }) => {
       const now = clock.nowMs();
       const hit = credentials.get(label);
@@ -91,9 +91,9 @@ export function analyticsProviderRouteDeps(
       consentAllowsAnalytics: async ({ request }) => (await readSiteVisitorConsent({ deps: routeDeps, req: request as Request })).analyticsLevel === 'full',
       resolveCredential: providers.resolveCredential,
       httpClient: providers.httpClient,
-      warn: warnAnalytics,
+      warn: (message) => warnAnalytics({ message }),
     }),
-    hooks: createPluginAnalyticsHooks({ loadProviders: providers.load, warn: warnAnalytics }),
+    hooks: createPluginAnalyticsHooks({ loadProviders: providers.load, warn: (message) => warnAnalytics({ message }) }),
     vendorHooksAllowed: async ({ request }) => (await readSiteVisitorConsent({ deps: routeDeps, req: request })).analyticsLevel === 'full',
   };
 }

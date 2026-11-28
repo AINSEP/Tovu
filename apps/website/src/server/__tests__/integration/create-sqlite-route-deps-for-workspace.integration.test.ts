@@ -74,7 +74,7 @@ test("workspaceIdOverride undefined: behaves byte-identical to createSiteRouteDe
 test("workspaceIdOverride supplied: resolves to the NAMED workspace, not the default oldest row — proves real propagation, not a passthrough that happens to agree with the default", async () => {
   const dbPath = mkTempDbPath();
   try {
-    const seedDb = openContentDb(dbPath);
+    const seedDb = openContentDb({ filePath: dbPath });
     // `ws-oldest`'s earlier createdAt is what the no-override default path resolves to — pinned
     // and exercised on its own by the two "legacy default" tests in the sibling
     // `create-sqlite-route-deps-overrides.integration.test.ts` file and by this file's own first
@@ -97,7 +97,7 @@ test("workspaceIdOverride supplied: resolves to the NAMED workspace, not the def
 test("workspaceIdOverride names a workspace that does not exist: throws loudly rather than silently falling back to the default — the exact failure mode this fix exists to prevent", async () => {
   const dbPath = mkTempDbPath();
   try {
-    const seedDb = openContentDb(dbPath);
+    const seedDb = openContentDb({ filePath: dbPath });
     seedDb.insert(workspaces).values({ id: "ws-real", name: "Real", slug: "real", createdAt: "2026-01-01T00:00:00.000Z" }).run();
     seedDb.$client.close();
 
@@ -121,7 +121,7 @@ test("workspaceIdOverride supplied: the db opened for validation is the SAME han
   let store: SiteStore | undefined;
   let deps: Awaited<ReturnType<typeof createSiteRouteDeps>> | undefined;
   try {
-    const seedDb = openContentDb(dbPath);
+    const seedDb = openContentDb({ filePath: dbPath });
     seedDb.insert(workspaces).values({ id: "ws-shared-handle", name: "Shared Handle", slug: "shared-handle", createdAt: "2026-01-01T00:00:00.000Z" }).run();
     seedDb.$client.close();
 

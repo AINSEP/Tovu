@@ -21,7 +21,7 @@ test("SqliteChangeSetRepo: an applied change set (header + items) survives a sim
     const workspaceId = "workspace-restart-test";
 
     // "First boot": apply a mutation and record its change set.
-    const db1 = openContentDb(dbPath);
+    const db1 = openContentDb({ filePath: dbPath });
     const repo1 = new SqliteChangeSetRepo({ store: db1 });
     await repo1.insert({ record: {
         id: "cs-restart-1",
@@ -49,7 +49,7 @@ test("SqliteChangeSetRepo: an applied change set (header + items) survives a sim
 
     // "Restart": a brand-new content.db handle + a brand-new SqliteChangeSetRepo against the
     // SAME on-disk file — the in-memory adapter this replaces would have lost everything here.
-    const db2 = openContentDb(dbPath);
+    const db2 = openContentDb({ filePath: dbPath });
     const repo2 = new SqliteChangeSetRepo({ store: db2 });
 
     const found = await repo2.findById({ workspaceId, id: "cs-restart-1" });
@@ -65,7 +65,7 @@ test("SqliteChangeSetRepo: an applied change set (header + items) survives a sim
     // Revert, then confirm the status transition itself survives a SECOND restart.
     await repo2.save({ ...found!.changeSet, status: "reverted", revertedAt: "2026-07-16T01:00:00.000Z" });
 
-    const db3 = openContentDb(dbPath);
+    const db3 = openContentDb({ filePath: dbPath });
     const repo3 = new SqliteChangeSetRepo({ store: db3 });
     const afterRevert = await repo3.findById({ workspaceId, id: "cs-restart-1" });
     assert.equal(afterRevert?.changeSet.status, "reverted");

@@ -36,7 +36,7 @@ function assertCreatorColumn(db: ContentDb): void {
 }
 
 test("fresh in-memory openContentDb includes media.created_by and supports Drizzle inserts without attribution", () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   try {
     assertCreatorColumn(db);
     seedMedia(db);
@@ -49,7 +49,7 @@ test("fresh in-memory openContentDb includes media.created_by and supports Drizz
 });
 
 test("fresh synchronous content databases match every declared table's columns and the real TS migration head", async () => {
-  const sync = openContentDb(":memory:");
+  const sync = openContentDb({ filePath: ":memory:" });
   const asyncDb = openSqliteContentConnection({ filePath: ":memory:" });
   try {
     const actual = await readSchemaShape({ kernel: sqliteKernel<unknown>({ source: sync }) }, { exclude: BOOKKEEPING });
@@ -84,13 +84,13 @@ test("fresh file openContentDb preserves creator attribution on reopen and needs
   let db: ContentDb | undefined;
   try {
     const file = path.join(dir, "content.db");
-    db = openContentDb(file);
+    db = openContentDb({ filePath: file });
     assertCreatorColumn(db);
     seedMedia(db);
     db.update(media).set({ createdBy: "user:owner" }).run();
     db.$client.close();
     db = undefined;
-    db = openContentDb(file);
+    db = openContentDb({ filePath: file });
     assert.equal(db.select({ createdBy: media.createdBy }).from(media).get()?.createdBy, "user:owner");
     const report = await migrateContentDatabase({ kernel: sqliteKernel<unknown>({ source: db }) });
     assert.deepEqual(report.applied, []);
@@ -103,7 +103,7 @@ test("fresh file openContentDb preserves creator attribution on reopen and needs
 
 /** Explicit head contract: parity alone could miss an object absent from both constructors. */
 test("fresh openContentDb creates the publish audit table, both complete indexes and its direction CHECK", () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   try {
     const columns = db.$client.prepare("PRAGMA table_info(publish_backstop_log)").all() as Array<{ name: string; type: string; notnull: number }>;
     assert.deepEqual(columns.map(column => column.name), [
@@ -140,7 +140,7 @@ test("fresh openContentDb creates the publish audit table, both complete indexes
 });
 
 test("fresh vault head enforces metadata, singleton and MCP pointer contracts before first boot", () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   try {
     db.insert(workspaces).values({ id: "ws", name: "Workspace", slug: "ws", createdAt: NOW }).run();
     const put = db.$client.prepare(`INSERT INTO secrets_vault

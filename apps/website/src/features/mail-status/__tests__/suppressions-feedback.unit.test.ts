@@ -152,7 +152,7 @@ function tools(list = ["*"], removed: unknown[] = [], overrides: Partial<MailDel
     ...feedbackDeps(), ownerPrincipalId: Promise.resolve("owner"), workspaceId: "ws", authorize: grants.authorize, mailer: { capabilities: () => ({ driver: "smtp" }) } as unknown as MailerPort,
     mailSuppressionAdmin: memoryRepo([entry("a@x.test", 1, { reason: "complained", scope: "bulk" }), entry("z@x.test", 0)], removed), ...overrides,
   } as MailDeliveryToolDeps;
-  const registrations = buildMailDeliveryRegistrations(d, { surfaceExchanges: store }, { planCaptureClear: planMailDeliveryCaptureClear });
+  const registrations = buildMailDeliveryRegistrations({ deps: d, surfaces: { surfaceExchanges: store }, collaborators: { planCaptureClear: planMailDeliveryCaptureClear } });
   const call = (name: string, input: unknown = {}, options: ToolExecutionOptions = {}) => registrations.find((r) => r.descriptor.id === name)!.handler({ ...ctx, input }, options);
   return { call, answer, cards, revoke: (permission: string) => grants.allowed.delete(permission) };
 }

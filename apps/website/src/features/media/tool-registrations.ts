@@ -170,9 +170,11 @@ function buildMediaTrashHandler(
  * constant, not a per-request value.
  */
 export function buildMediaRegistrationsForTovu(
-  routeDeps: MediaToolDeps & MediaPublicUrlDeps & MediaTrashToolDeps & { imageCodec?: ImageCodecPort },
-  surfaces: AssistantSurfaceDeps,
-  { transcoder }: MediaConversionPorts = {}
+  { routeDeps }: {
+    routeDeps: MediaToolDeps & MediaPublicUrlDeps & MediaTrashToolDeps & { imageCodec?: ImageCodecPort };
+    surfaces: AssistantSurfaceDeps;
+  },
+  { transcoder }: MediaConversionPorts = {},
 ): ToolRegistration[] {
   // Jini binds creation attribution to each invocation's authenticated principal, so parallel
   // agent/user uploads and chat promotions never share mutable actor state.
@@ -217,5 +219,5 @@ export function contributeMediaTools(ports: MediaConversionPorts = {}): ToolCont
   // `media_convert_video` is wired exactly when a transcoder is injected, so it is classified exactly
   // then: it writes a new derived asset (Jini's own classification of the same handler).
   const risk = ports.transcoder ? new Map([...mediaDerivedRisk, [CONVERT_VIDEO_TOOL_ID, "mutates-durable-state" as const]]) : mediaDerivedRisk;
-  return { domain: "media", build: (routeDeps, surfaces) => buildMediaRegistrationsForTovu(routeDeps, surfaces, ports), risk };
+  return { domain: "media", build: (routeDeps, surfaces) => buildMediaRegistrationsForTovu({ routeDeps, surfaces }, ports), risk };
 }

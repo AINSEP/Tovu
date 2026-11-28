@@ -45,13 +45,20 @@ async function persistedTurnMatches(ports: RoutineAdmissionPorts, scope: { princ
   return turns.some((t) => t.role === "user" && t.id === expected);
 }
 
+function runMatchesTurn({ run, turn, ports, messageId }: {
+  run: NonNullable<Awaited<ReturnType<RoutineAdmissionPorts["store"]["load"]>>>;
+  turn: InterruptedChatTurn; ports: Pick<RoutineAdmissionPorts, "workspaceId">; messageId: string;
+}): boolean {
+  return run.principalId === turn.principalId && run.workspaceId === ports.workspaceId
+    && run.conversationId === turn.conversationId && run.messageId === messageId;
+}
+
 export function createRoutineRecoveryAdmission(ports: RoutineAdmissionPorts, _optional = {}): RoutineAdmission {
   return async ({ turn }) => {
     const messageId = turn.message.id;
     // By the stable assistant message id: a crash before the attempt id was saved still finds the request.
     const run = await ports.store.load({ messageId }, { includeTranscriptEvents: false });
-    if (!run || turn.principalId === null || run.principalId !== turn.principalId || run.workspaceId !== ports.workspaceId
-      || run.conversationId !== turn.conversationId || run.messageId !== messageId) return "recover";
+    if (!run || turn.principalId === null || !runMatchesTurn({ run, turn, ports, messageId })) return "recover";
     const marker = storedMarker({ contextRef: run.request.contextRef });
     // The routine handler mints `routine-<runId>`; a marker that disagrees with its own conversation is not trusted.
     if (!marker || run.conversationId !== `routine-${marker.runId}`) return "recover";

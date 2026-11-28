@@ -17,7 +17,7 @@ import { set, type SettingDefinitionRecord, type SettingValueRecord } from "@jin
  * cannot prove.
  */
 function openTestDb() {
-  return openContentDb(":memory:");
+  return openContentDb({ filePath: ":memory:" });
 }
 
 /** `setting_values_workspace`/`_user` carry a real FK to `workspaces` (schema.sqlite.ts) — seed one row per id a test references. */

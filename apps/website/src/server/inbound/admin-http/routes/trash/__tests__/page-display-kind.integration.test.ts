@@ -37,7 +37,7 @@ const outbox: OutboxPort = {
 
 function harness(t: { after(fn: () => Promise<void>): void }) {
   const routeErrors = createRouteIncidentReporter().errors;
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   db.$client.prepare("INSERT OR IGNORE INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)").run(WS, WS, WS, AT);
   const kernel = contentKernel({ store: db });
   t.after(() => kernel.close());

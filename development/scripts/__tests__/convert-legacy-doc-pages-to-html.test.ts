@@ -99,7 +99,7 @@ test("convert-legacy-doc-pages-to-html: dry run preserves authored pages; apply 
   const scratch = tmpDir("convert-legacy-doc-pages-content-");
   const dbPath = path.join(scratch, "content.db");
   try {
-    const db = openContentDb(dbPath);
+    const db = openContentDb({ filePath: dbPath });
     const now = "2026-09-30T00:00:00.000Z";
     db.insert(workspaces).values({ id: "ws-test", name: "Test", slug: "test", createdAt: now }).run();
     const doc = JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Hello & goodbye" }] }] });

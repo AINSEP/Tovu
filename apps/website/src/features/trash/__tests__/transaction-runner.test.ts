@@ -14,7 +14,7 @@ import { createContentDbTransactionRunner } from "../repo.sqlite.js";
  */
 
 function fixture() {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const client = (db as unknown as { $client: Database.Database }).$client;
   client.exec("CREATE TABLE probe (v TEXT NOT NULL)");
   const values = () => (client.prepare("SELECT v FROM probe ORDER BY v").all() as { v: string }[]).map((row) => row.v);

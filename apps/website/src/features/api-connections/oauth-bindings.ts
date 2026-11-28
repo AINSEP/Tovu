@@ -8,7 +8,7 @@ import type { ApiConnectionCallbackFieldRules, ApiConnectionOAuthCapabilities } 
 
 /** The loopback receiver's callback-field rules, passed to every `parseApiConnectionDescriptor` call. */
 export const apiConnectionCallbackFieldRules: ApiConnectionCallbackFieldRules = {
-  maxFields: MAX_CALLBACK_FIELDS, maxLength: MAX_CALLBACK_FIELD_LENGTH, acceptsName: isCallbackFieldName,
+  maxFields: MAX_CALLBACK_FIELDS, maxLength: MAX_CALLBACK_FIELD_LENGTH, acceptsName: name => isCallbackFieldName({ name }),
 };
 
 /** The one set of real OAuth capabilities every Tovu API-connection host shares (see the contract's notes). */

@@ -813,7 +813,7 @@ interface RaceRepos {
 }
 
 async function makeSqliteRaceRepos(): Promise<RaceRepos> {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   await installNewsletterDataModule({ publisher: FIRST_PARTY_PUBLISHER, declareDataModule,
     db: contentKernel({ store: (db as unknown as { $client: import("better-sqlite3").Database }).$client }),
     dbPath: ":memory:",

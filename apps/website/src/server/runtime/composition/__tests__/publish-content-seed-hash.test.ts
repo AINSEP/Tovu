@@ -40,7 +40,7 @@ async function hydrateLive(t: { after(fn: () => void): void }) {
     rmSync(dir, { recursive: true, force: true });
   });
   const seedPath = join(dir, "content.seed.db");
-  const seedDb = openContentDb(seedPath);
+  const seedDb = openContentDb({ filePath: seedPath });
   try {
     const page = seededPosts.find((post) => post.id === "post-themes");
     assert.ok(page, "the source seed contains post-themes");
@@ -58,7 +58,7 @@ async function hydrateLive(t: { after(fn: () => void): void }) {
   }
   const livePath = join(dir, "content.db");
   copyFileSync(seedPath, livePath);
-  const db = liveDb = openContentDb(livePath);
+  const db = liveDb = openContentDb({ filePath: livePath });
   const menuRepo = new SqlMenuRepo({ kernel: schemaErasedKernel({ store: db }), tables: NAVIGATION_TABLES }, {});
   const liveDeps: PublishContentDeps = {
     workspaceId: WORKSPACE,

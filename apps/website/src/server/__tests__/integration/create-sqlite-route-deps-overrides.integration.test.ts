@@ -90,7 +90,7 @@ test("new overrides path: a pre-opened db + explicit workspaceId is honored verb
   // A ':memory:' db is a fresh, wholly isolated instance per open — if createSiteRouteDeps
   // incorrectly opened its OWN second db instead of reusing `overrides.db`, this pre-inserted row
   // (which lives ONLY in this exact in-memory instance) would be invisible through `deps`.
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   let closeStore: (() => Promise<void>) | undefined;
   t.after(async () => {
     try {
@@ -149,7 +149,7 @@ test("overrides.themesDir is honored verbatim — the install-dir-relative theme
 });
 
 test("overrides.db supplied without overrides.workspaceId -> throws (must be supplied together or not at all)", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   await assert.rejects(
     () => createSiteRouteDeps({}, { dbPath: undefined, overrides: { db } }),
     /overrides/i,
@@ -169,7 +169,7 @@ test("B1 regression: legacy default path (no overrides) with a pre-existing 2nd 
   const dbPath = mkTempDbPath();
   let deps: Awaited<ReturnType<typeof createSiteRouteDeps>> | undefined;
   try {
-    const seedDb = openContentDb(dbPath);
+    const seedDb = openContentDb({ filePath: dbPath });
     seedDb.insert(workspaces).values({ id: "ws-original", name: "Original", slug: "original", createdAt: "2026-01-01T00:00:00.000Z" }).run();
     seedDb.insert(workspaces).values({ id: "ws-added-later", name: "Added Later", slug: "added-later", createdAt: "2026-01-02T00:00:00.000Z" }).run();
     seedDb.$client.close();

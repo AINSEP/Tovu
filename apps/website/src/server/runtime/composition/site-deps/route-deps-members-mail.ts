@@ -185,6 +185,28 @@ export function routeDepsMailFormsNewsletter(required: RouteDepsMailFormsNewslet
     transformDefinitionRepo,
     imageTransformer: new SharpImageTransformer(),
     imageCodec: new SharpImageTransformer(),
+    ...newsletterRouteDeps({ kernel, newsletterReady, newsletterListRepo, newsletterSubscriberDirectory, newsletterKeyring, newsletterHooks }),
+    // SPEC-010 (Forms, Tier-1 sample plugin, ADR-PIPE-010): the real SQLite rule-of-two adapters
+    // (unlike the several "no SQLite adapter yet" libraries noted above — Forms' C-012 ports both
+    // ship one). `formsRateLimiter` is one process-lifetime counter store, matching
+    // `apps/website/src/server/runtime/composition/app.ts`'s hermetic-test composition's identical construction.
+    formDefinitionRepo,
+    formCollectionProviders: () => formCollectionProviders(),
+    formSubmissionRepo,
+    formSubmissionAttempts: formSubmissionAttemptsFor({ submissionRepo: formSubmissionRepo }),
+    removeFormSubmission: removeEntityWithoutBlocker({ remove: bindRemoveEntity({
+      trash: trash,
+      entityType: "form_submission"
+    }) }),
+    executeCommand,
+    formsRateLimiter: createRateLimiter({ profile: FORMS_SUBMIT_PROFILE, clock }),
+  };
+}
+
+function newsletterRouteDeps({ kernel, newsletterReady, newsletterListRepo, newsletterSubscriberDirectory, newsletterKeyring, newsletterHooks }: Pick<RouteDepsMailFormsNewsletterRequired,
+  "kernel" | "newsletterReady" | "newsletterListRepo" | "newsletterSubscriberDirectory" | "newsletterKeyring" | "newsletterHooks"
+>) {
+  return {
     // SPEC-011 (Newsletter): real SQLite adapters for all 6 repo ports (the campaign pair is
     // Drizzle-backed; the 5 `p_newsletter__*` tables are raw-SQL, `declareDataModule()`-created —
     // see `newsletterReady` above). `membersConsentCapability` stays `null` (unbound) — Members has
@@ -202,19 +224,5 @@ export function routeDepsMailFormsNewsletter(required: RouteDepsMailFormsNewslet
     newsletterSubscriberDirectory,
     newsletterKeyring,
     newsletterHooks,
-    // SPEC-010 (Forms, Tier-1 sample plugin, ADR-PIPE-010): the real SQLite rule-of-two adapters
-    // (unlike the several "no SQLite adapter yet" libraries noted above — Forms' C-012 ports both
-    // ship one). `formsRateLimiter` is one process-lifetime counter store, matching
-    // `apps/website/src/server/runtime/composition/app.ts`'s hermetic-test composition's identical construction.
-    formDefinitionRepo,
-    formCollectionProviders: () => formCollectionProviders(),
-    formSubmissionRepo,
-    formSubmissionAttempts: formSubmissionAttemptsFor({ submissionRepo: formSubmissionRepo }),
-    removeFormSubmission: removeEntityWithoutBlocker({ remove: bindRemoveEntity({
-      trash: trash,
-      entityType: "form_submission"
-    }) }),
-    executeCommand,
-    formsRateLimiter: createRateLimiter({ profile: FORMS_SUBMIT_PROFILE, clock }),
   };
 }

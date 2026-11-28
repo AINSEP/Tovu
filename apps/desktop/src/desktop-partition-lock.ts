@@ -151,7 +151,7 @@ export function partitionWriterLock(
   };
 }
 
-const dirsToPartitions = (siteDirs: readonly string[]) => siteDirs.map((siteDir) => partitionDirName(sitePartition({ siteDir })));
+const dirsToPartitions = (siteDirs: readonly string[]) => siteDirs.map((siteDir) => partitionDirName({ partition: sitePartition({ siteDir }) }));
 
 /** Strict tracked list: only a file this app could have written is an answer; missing or damaged is unknown. */
 function trackedClaimSource({ projectsPath }: { projectsPath: string }): PartitionClaimSource {
@@ -240,7 +240,7 @@ export function bindDesktopPartitions<S>(required: DesktopPartitionsRequired<S>,
     },
     /** The tracked-list writer's required effect: runs inside the projects lock, before the durable write. */
     beforeAddedRows: ({ rows }: { rows: readonly { siteDir: string }[] }, _opt: Record<string, never> = {}): void => {
-      for (const { siteDir } of rows) retirement.invalidateSync({ partition: partitionDirName(sitePartition({ siteDir })), subjectDir: siteDir, reason: "tracked-again" });
+      for (const { siteDir } of rows) retirement.invalidateSync({ partition: partitionDirName({ partition: sitePartition({ siteDir }) }), subjectDir: siteDir, reason: "tracked-again" });
     },
     /**
      * Cache maintenance (ST-1/ST-3) and the boot partition pass (ST-2c) read holders, managed names and

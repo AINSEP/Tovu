@@ -66,7 +66,7 @@ const { AesGcmSecretSealer } = await load("features/webhooks/secret-sealer.aesgc
 const { SITE_KEY_ENV_VAR_NAME } = await load("features/webhooks/site-key-read-bindings.ts");
 
 async function open(filePath) {
-  const db = openContentDb(filePath);
+  const db = openContentDb({ filePath });
   const kernel = contentKernel(db);
   await ensureVaultRepoFixture({ kernel });
   return { db, kernel };

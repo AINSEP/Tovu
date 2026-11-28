@@ -149,6 +149,14 @@ export function routeDepsSiteThemesTelemetry(required: RouteDepsSiteThemesTeleme
     siteStoragePaths: resolveSiteStoragePaths({ contentDbPath: dbPath, siteDir: resolvedSiteBinding.dir, uploadsDir: resolvedUploadsDir }),
     outbox,
     bus,
+    ...siteTelemetryProviderDeps({ observability, tracker, providerPlugins, aiTraceSink, providerConfigSource }),
+  };
+}
+
+function siteTelemetryProviderDeps({ observability, tracker, providerPlugins, aiTraceSink, providerConfigSource }: Pick<RouteDepsSiteThemesTelemetryRequired,
+  "observability" | "tracker" | "providerPlugins" | "aiTraceSink" | "providerConfigSource"
+>): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "observability" | "tracker" | "visitorTracker" | "observabilityEnabled" | "flushTelemetry" | "browserAnalytics" | "consentAdapters" | "telemetryStatus" | "sendTelemetryTest" | "aiTraceSink" | "providerConfig" | "reapplyProvider"> {
+  return {
     // From provider plugins (see `providerPlugins` above for the rule-of-two it follows).
     observability,
     tracker,

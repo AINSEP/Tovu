@@ -9,7 +9,8 @@ const CAPABILITY_NAMES: PinnedCapabilityNames = { url: "TOVU_DESKTOP_MCP_URL", t
 export interface DesktopMcpCapability { readonly url: string; readonly token: string }
 
 /** Strict loopback endpoint contract; canonical spelling also scopes the bearer supplier. O(1). */
-export function isDesktopMcpCapability(value: unknown, _options = {}): value is DesktopMcpCapability {
+export function isDesktopMcpCapability(required: { value: unknown }, _options = {}): required is { value: DesktopMcpCapability } {
+  const { value } = required;
   if (typeof value !== "object" || value === null) return false;
   if (!("url" in value) || !("token" in value)) return false;
   if (typeof value.url !== "string" || typeof value.token !== "string") return false;
@@ -41,7 +42,7 @@ export interface DesktopMcpRuntime {
  * @complexity O(1) time/state; one fixed three-tool host preset.
  */
 export function createDesktopMcpRuntime({ env }: { env: NodeJS.ProcessEnv }, _options = {}): DesktopMcpRuntime {
-  const pinned = createPinnedCapabilityRuntime({ env, names: CAPABILITY_NAMES, isCapability: isDesktopMcpCapability });
+  const pinned = createPinnedCapabilityRuntime({ env, names: CAPABILITY_NAMES, isCapability: (value: unknown): value is DesktopMcpCapability => isDesktopMcpCapability({ value }) });
   return {
     handoffToken: pinned.handoffToken,
     owned: pinned.owned,

@@ -64,7 +64,7 @@ interface Harness {
 }
 
 function harness(hooks: TrashFollowUpHooks, entry: TrashEntry = buildEntry()): Harness {
-  const db: ContentDb = openContentDb(":memory:");
+  const db: ContentDb = openContentDb({ filePath: ":memory:" });
   const client = (db as unknown as { $client: Database.Database }).$client;
   client
     .prepare(`INSERT OR IGNORE INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)`)

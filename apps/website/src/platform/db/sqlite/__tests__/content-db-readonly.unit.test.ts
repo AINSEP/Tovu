@@ -118,7 +118,7 @@ test("openContentDbReadOnly: never advances a database sitting one migration beh
 
   // --- Control: plain openContentDb (still used by every `--apply` path, unchanged) DOES advance
   // it — proves the fixture and assertions above would have caught the bug if it were still there. ---
-  const migratingDb = openContentDb(dbPath);
+  const migratingDb = openContentDb({ filePath: dbPath });
   assert.equal(hasColumn(dbPath, NEWEST_MIGRATION_ADDS.table, NEWEST_MIGRATION_ADDS.column), true);
   assert.equal(appliedMigrationCount(dbPath), migrationsBefore + 1);
   migratingDb.$client.close();
@@ -129,7 +129,7 @@ test("openContentDbReadOnly: never advances a database sitting one migration beh
 test("openContentDbReadOnly: rejects a write at the driver level, not just by this module's own discipline", () => {
   const scratch = tmpDir("content-db-readonly-write-");
   const dbPath = path.join(scratch, "content.db");
-  openContentDb(dbPath).$client.close(); // Fully migrated fixture, closed before reopening read-only.
+  openContentDb({ filePath: dbPath }).$client.close(); // Fully migrated fixture, closed before reopening read-only.
 
   const db = openContentDbReadOnly({ filePath: dbPath });
   assert.throws(() => {

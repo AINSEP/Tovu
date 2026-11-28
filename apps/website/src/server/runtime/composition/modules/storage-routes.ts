@@ -63,13 +63,22 @@ const invalid = (error: string): never => rejectRoute({ status: 400, code: "INVA
 export function parseCleanupBody({ body }: { body: unknown }, _optional: Record<string, never> = {}): CleanupInput {
   if (body !== undefined && (typeof body !== "object" || body === null || Array.isArray(body))) invalid("Send the cleanup options as a JSON object.");
   const { dryRun: rawDryRun, classes, previewToken } = (body ?? {}) as NonNullable<Body>;
-  const dryRun = rawDryRun === undefined ? true : typeof rawDryRun === "boolean" ? rawDryRun : invalid("Say dryRun: true to preview or dryRun: false to clean up.");
+  const dryRun = parseCleanupDryRun({ value: rawDryRun });
   if (previewToken !== undefined && typeof previewToken !== "string") invalid("Send the preview's token as it was given.");
   const grant = previewToken === undefined ? {} : { previewToken: previewToken as string };
   if (classes === undefined) return { dryRun, ...grant };
+  return { dryRun, classes: parseCleanupClasses({ classes }), ...grant };
+}
+
+function parseCleanupDryRun({ value }: { value: unknown }): boolean {
+  if (value === undefined) return true;
+  return typeof value === "boolean" ? value : invalid("Say dryRun: true to preview or dryRun: false to clean up.");
+}
+
+function parseCleanupClasses({ classes }: { classes: unknown }): string[] {
   if (!Array.isArray(classes) || classes.some(kind => typeof kind !== "string")) invalid("List the kinds of storage to clean up as words.");
   if ((classes as string[]).some(kind => PROTECTED_CLASSES.has(kind))) rejectRoute({ status: 400, code: "PROTECTED_CONTENT", error: PROTECTED_CONTENT_MESSAGE });
-  return { dryRun, classes: classes as string[], ...grant };
+  return classes as string[];
 }
 
 type CleanupInput = { dryRun: boolean; classes?: string[]; previewToken?: string };

@@ -145,7 +145,7 @@ test("delegate indexing skips absent tools, preserves delegate precedence and fo
 
 for (const state of ["live", "missing", "denied"] as const) {
   test(`generic trash_item ${state} pins the shared live snapshot read and permission-before-read contract`, async (t) => {
-    const db = openContentDb(":memory:");
+    const db = openContentDb({ filePath: ":memory:" });
     t.after(() => db.$client.close());
     const workspaceId = "l128-generic";
     const at = "2026-10-20T12:00:00.000Z";

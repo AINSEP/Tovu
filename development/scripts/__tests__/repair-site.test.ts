@@ -21,7 +21,7 @@ const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 
 function mkSiteDir(): string {
   const dir = fs.mkdtempSync(path.join(isolatedCatalogHome, "tovu-repair-site-script-"));
-  const db = openContentDb(path.join(dir, "content.db"));
+  const db = openContentDb({ filePath: path.join(dir, "content.db") });
   db.$client.close();
   return dir;
 }

@@ -18,7 +18,7 @@ import { resolveLibraryTabId } from "@jini-ai/admin/screens/library/Library.hook
 import { createApiLibraryPort, type LibraryApiClient, type LibraryFetch } from "@jini-ai/admin/screens/library/hooks/library-api-port.hooks";
 import { defaultLibraryPort } from "../hooks/library-dependencies.hooks";
 import { createFakeLibraryPort, fakeDocument } from "./library-port.fixture";
-import { renderMarkdownToSafeHtml } from "@jini-ai/ui/renderers";
+import { renderMarkdownToSafeHtml as renderMarkdown } from "@jini-ai/ui/renderers";
 import { useLibrary, type LibraryController, type LibraryPreviewState, type LibraryUploadRow } from "@jini-ai/admin/screens/library/hooks/use-library.hooks";
 import { describeApiError } from "@/lib/admin-http/request";
 import { readFileAsBase64 } from "@jini-ai/admin/screens/media/rules";
@@ -39,6 +39,7 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 const english = (key: string) => key;
+const renderMarkdownToSafeHtml = (markdown: string): string => renderMarkdown({ markdown });
 
 function renderLibraryHook(port: ReturnType<typeof createFakeLibraryPort>) {
   return renderHook(() => useLibrary({ port, locale: "en", t: english, describeApiError, readFileAsBase64, renderMarkdownToSafeHtml, useContentRefreshSubscription }), { wrapper });

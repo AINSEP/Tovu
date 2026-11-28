@@ -90,7 +90,7 @@ test("under tsx, importPluginModule unwraps a default export that carries __esMo
   try {
     const entry = path.join(dir, "index.mjs");
     await writeFile(entry, `export default { __esModule: true, default: "inner" };\n`);
-    const imported = (await importPluginModule(pathToFileURL(entry).href)) as { default?: unknown };
+    const imported = (await importPluginModule({ entryPath: pathToFileURL(entry).href })) as { default?: unknown };
     assert.equal(imported.default, "inner");
   } finally {
     await rm(dir, { recursive: true, force: true });

@@ -4,7 +4,7 @@ import { resolveClientIp } from "#src/contracts/core/rate-limit/rate-limit";
 import { rejectUnlessSessionCredential } from "#src/server/inbound/admin-http/dev-auth";
 import type { Express, RequestHandler } from "express";
 import type { JsonRouteSpec } from "@jini-ai/http-kit";
-import { isSameOriginBrowserWrite, type OriginContext, type RouteErrorPorts, type RouteHostContext } from "@jini-ai/core/contracts/server";
+import { isSameOriginBrowserWrite, type OriginContext } from "@jini-ai/core/contracts/server";
 import { asyncRoute, type AsyncRouteHandler } from "#src/platform/express/async-route";
 
 /** Header-only reads, because http-kit hands the policy the raw Node request (no Express `req.get`). */
@@ -56,33 +56,6 @@ export function registeringThroughAsyncRoute(
   return { [method]: register } as unknown as Express;
 }
 
-/** The origin policy of a bound mount whose spec never consults one: refuses every request, so a
- *  later `requireSameOrigin` flag without the host's policy fails closed instead of open. */
-const denyUnboundOrigin: OriginContext = { originPolicy: { isSameOrigin: () => false } };
-
-/** Refuse, at registration, a wrapper mount without the site's route error reporter (T-GATE). The
- *  type already requires `errors`; this guards an untyped caller (JS, `as never`) before Express is
- *  touched, so an unbound mount can never fall back to the kit's own reporterless incident path.
- * @throws Error naming the path when `errors` is absent.
- * @complexity O(1). */
-export function requireRouteErrors(
-  { path, errors }: { path: string; errors: RouteErrorPorts | undefined },
-  _optional: Record<string, never> = {},
-): RouteErrorPorts {
-  if (!errors) throw new Error(`route ${path}: mount needs the site's route error reporter — pass \`errors\` (RouteErrorPorts) to the mount`);
-  return errors;
-}
-
-/** The kit adapter for a bound wrapper mount: the site's error ports, plus the given origin policy
- *  or the fail-closed {@link denyUnboundOrigin}.
- * @complexity O(1). */
-export function routeAdapterFor(
-  { origin, errors }: { origin: OriginContext | undefined; errors: RouteErrorPorts },
-  _optional: Record<string, never> = {},
-): { adapter: RouteHostContext & { errors: RouteErrorPorts } } {
-  return { adapter: { ...(origin ?? denyUnboundOrigin), errors } };
-}
-
 export function registeringWithOAuthAdmission(
   { app, method, limiter, before }: { app: Express; method: JsonRouteSpec<unknown, unknown, unknown>["method"]; limiter: RateLimiter; before?: Parameters<Parameters<typeof registerExternalMcpOAuthConnectRoutes>[0]["mountRaw"]>[0]["before"] },
   _optional = {},
@@ -102,3 +75,5 @@ export function registeringWithOAuthAdmission(
   } }));
   return { [method]: register } as unknown as Express;
 }
+
+export { requireRouteErrors, routeAdapterFor } from "./route-mount-support.js";

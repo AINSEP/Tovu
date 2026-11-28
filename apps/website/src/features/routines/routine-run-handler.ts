@@ -67,9 +67,13 @@ function checkExplicit({ agent, id, model, policy }: { agent: AgentSummary | und
   if (id === "codex" && !policy.allowCodex) throw new Error(CODEX_ROUTINE_REFUSAL);
   if (!agent || agent.available === false) throw new Error(`The agent "${agent?.name ?? id}" isn't available right now. Choose another agent.`);
   if (agent.authStatus === "missing") throw new Error(`The agent "${agent.name}" isn't signed in. Sign in or choose another agent.`);
-  const known = (agent.models ?? []).some((entry) => entry.id === model);
-  if (model !== null && !known && !agent.supportsCustomModel) throw new Error(`The model "${model}" isn't available for ${agent.name}. Choose another model.`);
+  if (!acceptsExplicitModel({ agent, model })) throw new Error(`The model "${model}" isn't available for ${agent.name}. Choose another model.`);
   return { agentId: id, model };
+}
+
+function acceptsExplicitModel({ agent, model }: { agent: AgentSummary; model: string | null }): boolean {
+  const known = (agent.models ?? []).some((entry) => entry.id === model);
+  return model === null || known || Boolean(agent.supportsCustomModel);
 }
 
 /** The routine's pinned agent/model, or the default eligible local CLI when none was pinned. */

@@ -28,7 +28,7 @@ const WORKSPACE = "workspace-1";
 const NOW = "2026-09-28T00:00:00.000Z";
 
 function openSeededDb() {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   db.insert(workspaces).values({ id: WORKSPACE, name: WORKSPACE, slug: WORKSPACE, createdAt: NOW }).run();
   return db;
 }

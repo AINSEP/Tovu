@@ -47,7 +47,7 @@ export const TIER2_IMPORT_POLICY: Tier2ImportPolicy = {
  * Exported only so a test can pin tsx's dev-only rewrite of `import()`: under tsx a module whose
  * default export carries `__esModule` is unwrapped to that default (CJS interop), which a compiled
  * build never does. */
-export function importPluginModule(entryPath: string): Promise<unknown> {
+export function importPluginModule({ entryPath }: { entryPath: string }, _optional: Record<string, never> = {}): Promise<unknown> {
   return import(entryPath);
 }
 
@@ -62,7 +62,7 @@ export function importPluginModule(entryPath: string): Promise<unknown> {
  */
 export async function main(required: Tier2WorkerMainRequired, optional: Tier2WorkerMainOptional = {}): Promise<void> {
   return startTier2Worker(
-    { ...required, binding: pluginHostBinding, registerSdkResolver: registerPluginSdkResolver, realImport: importPluginModule },
+    { ...required, binding: pluginHostBinding, registerSdkResolver: registerPluginSdkResolver, realImport: (entryPath) => importPluginModule({ entryPath }) },
     // Optional in Jini (older hosts run without one), so Tovu always passes it explicitly: dropping it
     // would silently run every plugin with no import policy. Jini then requires the request's
     // `plugin.packageRoot` (the root registered for this entry) and refuses the import without it.

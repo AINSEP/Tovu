@@ -22,7 +22,7 @@ function buildApp(postRepo: TaxonomyRouteDeps["postRepo"], jsonBodies: unknown[]
   const routeErrors = createRouteIncidentReporter().errors;
   // The same SQLite adapters `createRouteDeps` composes (the CMS package's in-memory taxonomy/term
   // repos lack the host's `findForTrash`/`findAnyById` reads `TaxonomyRouteDeps` requires).
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   // Composed defaults for every seam the trashed-post refusal never reaches (outbox, revisions,
   // removers, entry/content-type repos); the seams it does read are overridden below.
   const deps: TaxonomyRouteDeps = {

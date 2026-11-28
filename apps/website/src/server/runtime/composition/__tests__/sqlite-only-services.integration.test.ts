@@ -24,7 +24,7 @@ import { sqliteOnlyServices } from "../sqlite-only-services.js";
 test("each SQLite-bound service works on the handle and file it was given", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-sqlite-only-services-"));
   const dbPath = path.join(dir, "content.db");
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   try {
     await prepareContentStore({ kernel: contentKernel({ store: db }) });
     const services = sqliteOnlyServices({ db, dbPath });

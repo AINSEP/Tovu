@@ -27,7 +27,7 @@ import { TRASH_RETENTION_DAYS } from "#src/server/runtime/composition/trash-rete
 
 
 async function setup() {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const workspaceId = "purge-protections";
   const clock = { nowMs: () => Date.parse("2026-10-07T00:00:00Z"), nowIso: () => "2026-10-07T00:00:00.000Z" };
   let n = 0;

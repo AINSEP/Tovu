@@ -71,7 +71,7 @@ async function makeDeps(posts: PostRecord[]) {
  * before this change. `:memory:` DB only; nothing here touches a real site's content.db.
  */
 async function sitemapFromRegisteredOrigin(configuredUrl: string | undefined) {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const configured = resolveConfiguredOrigin(
     { now: "2026-09-18T00:00:00.000Z" },
     { env: configuredUrl === undefined ? {} : { TOVU_PUBLIC_URL: configuredUrl }, warn: () => {} }

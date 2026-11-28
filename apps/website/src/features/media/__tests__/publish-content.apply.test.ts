@@ -470,7 +470,7 @@ function gateBlobGets(store: InMemoryBlobStore, expected: number) {
 }
 
 for (const [label, makeRepo] of [
-  ["sqlite", () => new SqliteMediaRepo({ store: openContentDb(":memory:") })],
+  ["sqlite", () => new SqliteMediaRepo({ store: openContentDb({ filePath: ":memory:" }) })],
   ["memory", () => new InMemoryVersionedMediaRepo({})],
 ] as const) {
   test(`[${label}] apply(): two concurrent updates planned against the same version cannot both land — one wins, the other is a conflict`, async () => {
@@ -648,9 +648,9 @@ test("ordinary uploaded media retains its content hash after publishing", async 
 test("bug 44: video and poster published between disposable SQLite sites immediately re-plan unchanged", async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "media-publish-roundtrip-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const sourceDb = openContentDb(path.join(root, "source.db"));
+  const sourceDb = openContentDb({ filePath: path.join(root, "source.db") });
   t.after(() => closeSqliteConnection({ source: sourceDb }));
-  const destinationDb = openContentDb(path.join(root, "destination.db"));
+  const destinationDb = openContentDb({ filePath: path.join(root, "destination.db") });
   t.after(() => closeSqliteConnection({ source: destinationDb }));
   resetPublishContentContributorsForTests();
   t.after(resetPublishContentContributorsForTests);

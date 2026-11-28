@@ -233,7 +233,7 @@ async function resumeFrom({ required, entry }: { required: ResumeCompactionResto
   const { fs, journal } = required;
   const mainIdentity = await fs.identity(entry.mainPath);
   const mainIsOld = mainIdentity === entry.oldMainIdentity;
-  if (entry.step === "staging" || (entry.step === "staged" && mainIsOld)) {
+  if (canRollBackStaging({ step: entry.step, mainIsOld })) {
     await fs.removeOwn(entry.stagedPath);
     await journal.clear();
     return refuse("verify-failed", ROLLED_BACK);
@@ -249,6 +249,10 @@ async function resumeFrom({ required, entry }: { required: ResumeCompactionResto
     return verifyPublished({ required, entry });
   }
   return refuse("journal-pending", `The restore needs a person: compare ${entry.mainPath}, ${entry.preservedPath} and ${entry.recoveryCopyPath}. Nothing was changed.`);
+}
+
+function canRollBackStaging({ step, mainIsOld }: { step: RestoreJournalEntry["step"]; mainIsOld: boolean }): boolean {
+  return step === "staging" || (step === "staged" && mainIsOld);
 }
 
 async function identityOrMissing({ fs, file }: { fs: RestoreFs; file: string }): Promise<string | undefined> {

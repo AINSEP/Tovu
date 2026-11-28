@@ -61,6 +61,19 @@ const TERMINAL: Readonly<Record<string, SettlementStatus>> = { succeeded: "compl
 
 type SavedMessage = { runStatus?: unknown; content?: unknown; events?: unknown };
 
+/** The observer sees the last saved events before the same message's terminal verdict is read. */
+function observeSettlement({ message, options }: { message: SavedMessage; options: { onEvents?: (events: readonly unknown[]) => void } }): OwnerChatSettlement | undefined {
+  options.onEvents?.(Array.isArray(message.events) ? message.events : []);
+  const status = typeof message.runStatus === "string" ? TERMINAL[message.runStatus] : undefined;
+  if (status) return { status, text: typeof message.content === "string" ? message.content : "" };
+  return undefined;
+}
+
+/** Pass the cancellation signal only when the observer supplied one for this poll. */
+function settlementPollWait({ delay, options }: { delay: number; options: { signal?: AbortSignal } }): { ms: number; signal?: AbortSignal } {
+  return { ms: delay, ...(options.signal ? { signal: options.signal } : {}) };
+}
+
 /** One owner-scoped read: the durable poll, or a scope-checked head when the store has no poll. */
 async function readOwned(store: DurableRunStore, scope: OwnerScope, cursor: string | undefined): Promise<{ cursor?: string; message?: SavedMessage } | null> {
   if (store.poll) {
@@ -76,9 +89,10 @@ async function readOwned(store: DurableRunStore, scope: OwnerScope, cursor: stri
 /** Cancels this owner's run for `messageId` (by the saved assistant message, scoped to the current attempt),
  * or returns false when it is not theirs / not accepted. Shared by `cancelChatRun` and boot admission. */
 export async function cancelOwnedRun(
-  ports: { store: DurableRunStore; recover: OwnerChatAcceptancePorts["recover"] },
-  required: OwnerScope & { conversationId: string }, optional: { reason?: string } = {},
+  required: OwnerScope & { conversationId: string; ports: Pick<OwnerChatAcceptancePorts, "store" | "recover"> },
+  optional: { reason?: string } = {},
 ): Promise<boolean> {
+  const { ports } = required;
   const head = await (ports.store.head ?? ports.store.load)({ messageId: required.messageId }, {});
   if (!head || head.principalId !== required.principalId || head.workspaceId !== required.workspaceId) return false;
   await ports.store.cancel({ runId: head.runId, reason: optional.reason ?? "user-stop" }, {});
@@ -110,17 +124,16 @@ export function createOwnerChatAcceptance(ports: OwnerChatAcceptancePorts, _opti
       if (read.message) {
         cursor = read.cursor ?? cursor;
         delay = BACKOFF_START_MS;
-        optional.onEvents?.(Array.isArray(read.message.events) ? read.message.events : []);
-        const status = typeof read.message.runStatus === "string" ? TERMINAL[read.message.runStatus] : undefined;
-        if (status) return { status, text: typeof read.message.content === "string" ? read.message.content : "" };
+        const settlement = observeSettlement({ message: read.message, options: optional });
+        if (settlement) return settlement;
       }
-      await ports.sleep({ ms: delay, ...(optional.signal ? { signal: optional.signal } : {}) }, {});
+      await ports.sleep(settlementPollWait({ delay, options: optional }), {});
       delay = Math.min(delay * 2, BACKOFF_MAX_MS);
     }
   }
 
   const cancelChatRun = (required: OwnerScope & { conversationId: string }, optional: { reason?: string } = {}) =>
-    cancelOwnedRun({ store: ports.store, recover: ports.recover }, required, optional);
+    cancelOwnedRun({ ...required, ports: { store: ports.store, recover: ports.recover } }, optional);
 
   return { acceptOwnerChatRun, watchSettlement, cancelChatRun };
 }

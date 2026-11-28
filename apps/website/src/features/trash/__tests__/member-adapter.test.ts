@@ -40,7 +40,7 @@ const AT = "2026-10-09T12:00:00.000Z";
 const LATER = "2026-10-09T12:01:00.000Z";
 
 function harness() {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const client = db.$client;
   client.prepare("INSERT INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)").run(WS, WS, WS, AT);
   const kernel = contentKernel({ store: db });

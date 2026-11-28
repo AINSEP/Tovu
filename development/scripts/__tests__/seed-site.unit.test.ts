@@ -68,7 +68,7 @@ test("seed:site entrypoint publishes from data.nosync and preserves the live dat
     mkdirSync(join(liveDbPath, ".."), { recursive: true });
     writeFileSync(join(liveDir, "config.json"), '{"name":"Selected"}');
     writeFileSync(join(liveDir, ".site-meta.json"), '{"siteId":"seed-cli-entrypoint"}');
-    const db = openContentDb(liveDbPath).$client;
+    const db = openContentDb({ filePath: liveDbPath }).$client;
     try {
       db.exec("INSERT INTO workspaces (id, name, slug, created_at) VALUES ('cli-witness', 'CLI witness', 'cli-witness', '2026-10-13')");
     } finally { db.close(); }
@@ -407,7 +407,7 @@ test("seedSite: succeeds against a live db that has never chatted, with explicit
   try {
     runGit(liveDir, ["-c", "init.defaultBranch=main", "init", "-q"]);
     const liveDbPath = join(liveDir, "content.db");
-    const db = openContentDb(liveDbPath).$client;
+    const db = openContentDb({ filePath: liveDbPath }).$client;
     db.exec(`
       DROP TABLE IF EXISTS ai_chat_messages;
       DROP TABLE IF EXISTS assistant_agent_sessions;
@@ -461,7 +461,7 @@ test("seedSite: missing and untracked blobs refuse publication and preserve an e
     runGit(liveDir, ["-c", "init.defaultBranch=main", "init", "-q"]);
     const liveDbPath = join(liveDir, "content.db");
     const seedDbPath = join(liveDir, "content.seed.db");
-    const db = openContentDb(liveDbPath).$client;
+    const db = openContentDb({ filePath: liveDbPath }).$client;
     const untracked = writeUploadFile(liveDir, { workspaceId: "ws-test", bytes: "valid untracked bytes" });
     const missing = { storageKey: "ws/ws-test/blobs/ff/" + "f".repeat(64), sha256: "f".repeat(64) };
     const insert = db.prepare("INSERT INTO asset_blobs (id, workspace_id, storage_key, sha256, created_by_principal, created_at, status) VALUES (?, 'ws-test', ?, ?, 'synthetic-user', '2026-09-30', 'active')");

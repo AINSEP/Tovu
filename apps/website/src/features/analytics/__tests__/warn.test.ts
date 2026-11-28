@@ -33,11 +33,11 @@ test("warnAnalytics writes the pre-extraction console lines for every forwarding
   t.mock.method(console, "warn", (...args: unknown[]) => { logged.push(args); });
   const resolve = createAnalyticsForwarding<string>({
     workspaceId: "ws-1", config: { get: async () => siteConfig("x") }, loadProviders: async () => providerSet(),
-    consentAllowsAnalytics: async () => true, resolveCredential: async () => null, httpClient, warn: warnAnalytics,
+    consentAllowsAnalytics: async () => true, resolveCredential: async () => null, httpClient, warn: (message) => warnAnalytics({ message }),
   });
   assert.deepEqual(await resolve({ request: "r" }), []);
-  await createPluginAnalyticsHooks({ loadProviders: async () => providerSet([throwingHook]), warn: warnAnalytics }).beforeIngest({ hit: hit() });
-  await cacheAnalyticsProviders({ load: async () => providerSet([], ["refused one"]), clock: { nowMs: () => 0 }, warn: warnAnalytics })();
+  await createPluginAnalyticsHooks({ loadProviders: async () => providerSet([throwingHook]), warn: (message) => warnAnalytics({ message }) }).beforeIngest({ hit: hit() });
+  await cacheAnalyticsProviders({ load: async () => providerSet([], ["refused one"]), clock: { nowMs: () => 0 }, warn: (message) => warnAnalytics({ message }) })();
   assert.deepEqual(logged, [
     ["[analytics] analytics sink 'x' is not installed; hits stay in the built-in sink only"],
     ["[analytics] beforeIngest hook #0 failed and was skipped: beforeIngest handler threw"],

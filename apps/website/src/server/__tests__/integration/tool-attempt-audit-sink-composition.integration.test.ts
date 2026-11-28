@@ -59,7 +59,7 @@ test("createSiteRouteDeps composes the SQLite audit sink itself, over the SAME c
     // through the composed port landing in this content.db proves the root built the sink itself.
     await deps.toolAttemptAuditSink.append(APPENDED_EVENT);
 
-    const rows = openContentDb(dbPath).select().from(agentToolAttempts).all();
+    const rows = openContentDb({ filePath: dbPath }).select().from(agentToolAttempts).all();
     assert.equal(rows.length, 1, "the appended attempt must land in the database this root opened");
     assert.equal(rows[0]?.attemptId, APPENDED_EVENT.attemptId);
     assert.equal(rows[0]?.toolId, "workspace_get");
@@ -90,7 +90,7 @@ test("the SQLite audit sink follows the root's OWN ContentDb HANDLE, not its dbP
     // already opened and migrated the handle), and in that branch `dbPath` is never opened at all.
     // So a sink built from `openContentDb(dbPath)` instead of from the handle would write to — and
     // create — a DIFFERENT file. That is what distinguishes injecting the port from threading a path.
-    const handle = openContentDb(handleDbPath);
+    const handle = openContentDb({ filePath: handleDbPath });
     deps = await createSiteRouteDeps({}, { dbPath: neverOpenedDbPath, overrides: { db: handle, workspaceId: "workspace-local" } });
 
     await deps.toolAttemptAuditSink.append(APPENDED_EVENT);

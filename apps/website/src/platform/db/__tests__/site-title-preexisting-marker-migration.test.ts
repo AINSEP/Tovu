@@ -47,7 +47,7 @@ test("NC-3 (REQ-06, EC-02): every workspace row present when the migration runs 
     insertWorkspace(db, "workspace-second");
   });
 
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   try {
     assert.deepEqual(markerRows(db), [
       { workspace_id: "workspace-local", preserved_at: null },
@@ -62,11 +62,11 @@ test("NC-3 (REQ-06): the marker applies once per database, so a workspace create
   const dbPath = tempDbPath(t);
   await migrateToBeforeSiteTitleMarker(dbPath, (db) => insertWorkspace(db, "workspace-local"));
 
-  const first = openContentDb(dbPath);
+  const first = openContentDb({ filePath: dbPath });
   insertWorkspace(first, "workspace-created-later");
   first.$client.close();
 
-  const second = openContentDb(dbPath);
+  const second = openContentDb({ filePath: dbPath });
   try {
     assert.deepEqual(markerRows(second), [{ workspace_id: "workspace-local", preserved_at: null }]);
   } finally {
@@ -78,7 +78,7 @@ test("NC-3 (REQ-05): a fresh database, migrated then seeded the way tovu init do
   const dbPath = tempDbPath(t);
   const { seed } = readTemplate({ templateId: "starter" });
 
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   try {
     await prepareContentStore({ kernel: contentKernel({ store: db }) }, { seed });
     const { n } = db.$client.prepare("SELECT count(*) AS n FROM workspaces").get() as { n: number };

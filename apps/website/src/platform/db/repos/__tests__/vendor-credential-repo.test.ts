@@ -51,7 +51,7 @@ function seedSqliteWorkspaces(db: ReturnType<typeof openContentDb>, ids: string[
 }
 
 async function openSeededDb() {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   seedSqliteWorkspaces(db, [WORKSPACE, OTHER_WORKSPACE]);
   await ensureVaultRepoFixture({ kernel: contentKernel({ store: db }) });
   return db;

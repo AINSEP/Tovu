@@ -36,7 +36,7 @@ import type { PostSearchScratch } from "@jini-ai/cms/posts/search-index.memory";
  */
 
 export function openPostSearchScratch(_required: Record<string, never>, _optional: Record<string, never> = {}): PostSearchScratch {
-  const kernel = contentKernel({ store: openContentDb(":memory:") });
+  const kernel = contentKernel({ store: openContentDb({ filePath: ":memory:" }) });
   return {
     transaction: ({ run }) => kernel.transaction(run),
     clearProjection: async () => { await kernel.run((db) => db.withTables<SearchProjectionTables>().deleteFrom("post_search_document").execute()); },

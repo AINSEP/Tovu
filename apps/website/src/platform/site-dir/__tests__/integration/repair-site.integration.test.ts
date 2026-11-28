@@ -33,7 +33,7 @@ function mkTempDir(): string {
 /** A real, fully-migrated content.db — the happy-path fixture. `openContentDb` on a fresh tmp path
  *  creates + migrates + closes cleanly, exactly like a real site's db that was never given markers. */
 function writeMigratedDb(dir: string): void {
-  const db = openContentDb(path.join(dir, "content.db"));
+  const db = openContentDb({ filePath: path.join(dir, "content.db") });
   db.$client.close();
 }
 
@@ -50,7 +50,7 @@ function writeUnmigratedDb(dir: string): void {
  *  `content-db-schema-guard.unit.test.ts` already certifies for the sibling boot guard. */
 function writeDivergedDb(dir: string): void {
   const dbPath = path.join(dir, "content.db");
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   db.$client.exec(`INSERT INTO __drizzle_migrations (hash, created_at) VALUES ('fabricated-hash', 9999999999999)`);
   db.$client.close();
 }

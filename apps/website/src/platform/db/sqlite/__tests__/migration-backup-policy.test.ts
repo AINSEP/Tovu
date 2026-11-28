@@ -12,7 +12,7 @@ import { testCopyPorts } from "./helpers/copy-ports.js";
 function fixture(t: { after(fn: () => void): void }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "migration-backup-policy-"));
   const file = path.join(dir, "content.db");
-  const db = openContentDb(file);
+  const db = openContentDb({ filePath: file });
   // Restore the actual pre-0037 state, so boot must run a real pending migration.
   db.$client.exec("ALTER TABLE media DROP COLUMN source_metadata_json; DELETE FROM tovu_migrations WHERE id = '0037_media_source_metadata'");
   t.after(() => { db.$client.close(); fs.rmSync(dir, { recursive: true, force: true }); });

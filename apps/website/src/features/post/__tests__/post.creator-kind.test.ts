@@ -77,7 +77,7 @@ function runCreatorKindContract(name: string, withRepo: () => { repo: PostRepoPo
 runCreatorKindContract("InMemoryPostRepo", () => ({ repo: new InMemoryPostRepo({}, { initialRows: [] }), teardown: () => {} }));
 runCreatorKindContract("SqlitePostRepo", () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "post-creator-kind-"));
-  const repo = new SqlitePostRepo({ store: openContentDb(path.join(tmpDir, "content.db")), mediaAccessEvidence: createMediaAccessEvidence() });
+  const repo = new SqlitePostRepo({ store: openContentDb({ filePath: path.join(tmpDir, "content.db") }), mediaAccessEvidence: createMediaAccessEvidence() });
   return { repo, teardown: () => fs.rmSync(tmpDir, { recursive: true, force: true }) };
 });
 runCreatorKindContract("PglitePostRepo", () => makePglitePostRepo());

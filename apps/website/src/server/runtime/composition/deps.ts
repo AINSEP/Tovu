@@ -152,12 +152,7 @@ async function composeSiteRouteDeps(
       vault: createApiConnectionVault({ repo: new SqlSecretsVaultRepo({ kernel: kernel as unknown as KyselyKernel<SecretsVaultDatabase> }), keyring: siteAssistantSecretKeyring, sealer: siteAssistantSecretSealer, clock, workspaceId }) }) }) });
   const { providerConfigSource, customCredentialSetRepo } = composeProviderConfigSource({ savedProviderConfig, pluginRuntime, projectVault, kernel, projectStore });
   const providerPlugins = await providerPluginBoot({ overrides })({
-    processRole: overrides.storeRole === 'client' ? 'daemon' : 'server',
-    runtime: pluginRuntime,
-    config: providerConfigSource,
-    serviceName: "tovu",
-    site: siteIdentityFor({ workspaceId, binding: resolvedSiteBinding, runtimeMode, projectId }),
-    ...createTelemetryConsent({ settingsRepo, workspaceId }),
+    ...siteProviderBootArgs({ overrides, runtime: pluginRuntime, config: providerConfigSource, workspaceId, binding: resolvedSiteBinding, runtimeMode, projectId, settingsRepo }),
   });
   const { projectKeys, observability, tracker, aiTraceSink } = composeProviderLifecyclePhase({ onStoreClose, bindSharedApiOAuth: () => bindSharedApiOAuth, resolvedSiteBinding, kernel, workspaceId, clock, pluginRuntime, projectKeyReferences, projectSiteId, projectStore, providerConfigSource, providerPlugins });
   formCollectionProviders = () => providerPlugins.formCollectionProviders?.() ?? createFormCollectionRegistry({});
@@ -177,6 +172,22 @@ async function composeSiteRouteDeps(
   registerSiteStoreHooks({ routeDeps, hooks: { dbPath, beforeStoreClose: opened.beforeStoreClose, onStoreClose: opened.onStoreClose } });
   await registerContentAnalytics({ deps: { bus, tracker, workspaceId } });
   return routeDeps;
+}
+
+/** Bind this site's provider runtime, identity and telemetry consent before booting providers. */
+function siteProviderBootArgs({ overrides, runtime, config, workspaceId, binding, runtimeMode, projectId, settingsRepo }: Parameters<typeof siteIdentityFor>[0] &
+  Pick<Parameters<ReturnType<typeof providerPluginBoot>>[0], "runtime" | "config"> & {
+    overrides: Partial<CreateSiteRouteDepsOverrides>;
+    settingsRepo: Parameters<typeof createTelemetryConsent>[0]["settingsRepo"];
+  }): Parameters<ReturnType<typeof providerPluginBoot>>[0] {
+  return {
+    processRole: overrides.storeRole === 'client' ? 'daemon' : 'server',
+    runtime,
+    config,
+    serviceName: "tovu",
+    site: siteIdentityFor({ workspaceId, binding, runtimeMode, projectId }),
+    ...createTelemetryConsent({ settingsRepo, workspaceId }),
+  };
 }
 
 interface WarnCompositionChatOrphansRequired {

@@ -277,7 +277,7 @@ test("confirmConsent refuses revoked consent without changing the value or ledge
 });
 
 test("requestConsent rolls back its durable value when revision insertion fails", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   try {
     const consents = new SqliteMemberConsentRepo({ store: db });
     const deps = makeDeps({ consents });

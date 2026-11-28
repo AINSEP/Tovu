@@ -43,7 +43,7 @@ export function composeMemoryRepos({ mediaAccessEvidence }: { mediaAccessEvidenc
   const entryRepo = new TrashAwareInMemoryEntryRepo({ onWriteSettled: ({ repo }) => mediaAccessEvidence.invalidate({ owner: repo }) });
   const workspaceId = seededWorkspace.id;
   // Lazy so a root that never touches taxonomy or consent never opens this `:memory:` content db.
-  const taxonomyDb = createLazyProxy<ContentDb>({ factory: () => openContentDb(":memory:") });
+  const taxonomyDb = createLazyProxy<ContentDb>({ factory: () => openContentDb({ filePath: ":memory:" }) });
   const sqliteTrashDb = createLazyProxy<TrashDb>({ factory: () => contentKernel({ store: taxonomyDb }) });
   return { taxonomyDb, workspaceId, outbox, redirectRepo, commentRepo, mediaRepo, formSubmissionRepo, entryRepo, sqliteTrashDb, bus, redirectHitSink, assetRenditionRepo, restorePointsRepo };
 }

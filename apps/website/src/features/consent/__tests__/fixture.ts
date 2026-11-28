@@ -10,7 +10,7 @@ import { SITE_CONSENT_DEFAULTS } from '@jini-ai/cookie-consent/site/config';
 import { onTeardown } from '#src/__tests__/fixtures/teardown';
 
 export function consentFixture({ t }: { t: TestContext }, _options = {}) {
-  const db = openContentDb(':memory:');
+  const db = openContentDb({ filePath: ':memory:' });
   onTeardown({ t, step: () => closeSqliteConnection({ source: db }) });
   const store = createSiteConsentStore({ tables: { revisions: "site_consent_revisions", heads: "site_consent_heads" }, kernel: contentKernel({ store: db }), workspaceId: 'ws' });
   let allowed = true;

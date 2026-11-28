@@ -145,10 +145,14 @@ export function classifySiteDatabaseDir(
   // A symlinked `databases/` parent would redirect the remove to wherever it points.
   const parent = io.lstatSync(databases, { throwIfNoEntry: false });
   if (!parent) return { kind: "absent" };
-  if (parent.isSymbolicLink() || !parent.isDirectory()) return { kind: "unsafe", dir };
+  if (!isPlainDatabaseDirectory({ stat: parent })) return { kind: "unsafe", dir };
   const stat = io.lstatSync(dir, { throwIfNoEntry: false });
   if (!stat) return { kind: "absent" };
   // A symlink would make the recursive remove act on whatever it points at.
-  if (stat.isSymbolicLink() || !stat.isDirectory()) return { kind: "unsafe", dir };
+  if (!isPlainDatabaseDirectory({ stat })) return { kind: "unsafe", dir };
   return { kind: "appData", dir };
+}
+
+function isPlainDatabaseDirectory({ stat }: { stat: fs.Stats }): boolean {
+  return !stat.isSymbolicLink() && stat.isDirectory();
 }

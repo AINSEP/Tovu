@@ -125,7 +125,7 @@ interface SqliteFormHarness {
 
 function sqliteFormHarness(options: { deny?: boolean } = {}): SqliteFormHarness {
   const workspaceId = "ws-trash-item-generic";
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   db.$client
     .prepare(`INSERT OR IGNORE INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)`)
     .run(workspaceId, workspaceId, workspaceId, NOW);

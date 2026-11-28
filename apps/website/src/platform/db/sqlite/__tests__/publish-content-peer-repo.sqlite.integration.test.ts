@@ -39,7 +39,7 @@ const API_KEY = "tovu_live_0123456789abcdef";
 async function createFreshContentDbInTempDir(): Promise<{ readonly dir: string; readonly dbPath: string }> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "publish-content-peer-repo-test-"));
   const dbPath = path.join(dir, "content.db");
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   db.insert(workspaces)
     .values({ id: WORKSPACE_ID, name: WORKSPACE_ID, slug: WORKSPACE_ID, createdAt: "2026-09-18T00:00:00.000Z" })
     .run();
@@ -52,7 +52,7 @@ function makeDeps(dbPath: string, idPrefix: string) {
   let n = 0;
   const keyring = new InMemoryKeyring();
   return {
-    repo: new SqlitePublishContentPeerRepo(contentKernel({ store: openContentDb(dbPath) })),
+    repo: new SqlitePublishContentPeerRepo(contentKernel({ store: openContentDb({ filePath: dbPath }) })),
     sealer: new AesGcmSecretSealer({ keyring }),
     keyring,
     clock: { nowMs: () => Date.parse("2026-09-18T00:00:00.000Z") },
@@ -177,7 +177,7 @@ test("update and delete hit the real table by (workspace_id, id)", async () => {
 
 test("credential rotation and moving or removing a connected destination preserve the unrelated outgoing peer", async () => {
   const { dir, dbPath } = await createFreshContentDbInTempDir();
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   let nextId = 0;
   const keyring = new InMemoryKeyring();
   const deps = {

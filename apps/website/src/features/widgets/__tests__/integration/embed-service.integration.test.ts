@@ -565,7 +565,7 @@ test("insertWidgetEmbed into a host whose body is 5000 levels deep saves instead
 
 // F1542: host and reference writes share the real SQLite transaction, even after refs were changed.
 test("insertWidgetEmbed rolls back document, version, refs and revision when ref persistence fails", async (t) => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => db.$client.close());
   const entryRepo = entryRepoFor({ store: db, mediaAccessEvidence: createMediaAccessEvidence() });
   const contentTypeRepo = contentTypeRepoFor({ store: db });

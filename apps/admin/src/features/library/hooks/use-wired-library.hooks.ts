@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
-import { renderMarkdownToSafeHtml } from "@jini-ai/ui/renderers";
+import { renderMarkdownToSafeHtml as renderMarkdown } from "@jini-ai/ui/renderers";
 import { useLibrary, type LibraryController } from "@jini-ai/admin/screens/library/hooks/use-library.hooks";
 import { MAX_UPLOAD_BYTES } from "@tovu/contracts/upload-limits";
 import { describeApiError } from "@/lib/admin-http/request";
@@ -10,6 +10,8 @@ import { libraryFileProblem } from "@jini-ai/admin/screens/library/rules";
 import { fileSizeRefusal, sizeRefusalFromError } from "@/features/media/upload-size-copy";
 import { t as translate } from "../library-i18n";
 import { defaultLibraryPort } from "./library-dependencies.hooks";
+
+const renderMarkdownToSafeHtml = (markdown: string): string => renderMarkdown({ markdown });
 
 /**
  * @file Host binding for the Library screen's state hook: the admin locale, the Library dictionary,

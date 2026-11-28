@@ -251,7 +251,7 @@ class ThrowingAppendRevisionRepo implements NewsletterCampaignRepoPort {
 }
 
 test("saveCampaign: AC-08 — a forced mid-tx failure at the REAL SQLite adapter leaves zero campaign rows and zero revision rows (INV-01)", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const realCampaignRepo = new SqliteNewsletterCampaignRepo({ store: db });
   const memoryListRepo = new InMemoryNewsletterListRepo({}, { initialRows: [
     { id: "list-1", workspaceId: WS, name: "All", slug: "all", isDefault: true, status: "active" as const, createdAt: clock.nowIso(), updatedAt: clock.nowIso() },
@@ -275,7 +275,7 @@ test("saveCampaign: AC-08 — a forced mid-tx failure at the REAL SQLite adapter
 });
 
 test("saveCampaign: at the REAL SQLite adapter, a successful save writes exactly 1 campaign row + 1 revision row in the same tx", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const memoryListRepo = new InMemoryNewsletterListRepo({}, { initialRows: [
     { id: "list-1", workspaceId: WS, name: "All", slug: "all", isDefault: true, status: "active" as const, createdAt: clock.nowIso(), updatedAt: clock.nowIso() },
   ] });

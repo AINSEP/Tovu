@@ -25,7 +25,7 @@ test("SqliteMemberRepo + SqliteMemberSessionRepo: a member and its session survi
     const workspaceId = "workspace-restart-test";
 
     // "First boot": create a member and a live session.
-    const db1 = openContentDb(dbPath);
+    const db1 = openContentDb({ filePath: dbPath });
     handles.push(db1);
     const memberRepo1 = new SqliteMemberRepo({ store: db1 });
     const sessionRepo1 = new SqliteMemberSessionRepo({ store: db1 });
@@ -51,7 +51,7 @@ test("SqliteMemberRepo + SqliteMemberSessionRepo: a member and its session survi
     // "Restart": brand-new content.db handles against the SAME on-disk file — the in-memory
     // adapters this replaces would have lost both rows entirely.
     db1.$client.close();
-    const db2 = openContentDb(dbPath);
+    const db2 = openContentDb({ filePath: dbPath });
     handles.push(db2);
     const memberRepo2 = new SqliteMemberRepo({ store: db2 });
     const sessionRepo2 = new SqliteMemberSessionRepo({ store: db2 });
@@ -74,7 +74,7 @@ test("SqliteMemberRepo + SqliteMemberSessionRepo: a member and its session survi
     await sessionRepo2.revoke({ workspaceId, id: "session-restart-1", revokedAt: "2026-07-16T01:00:00.000Z" });
 
     db2.$client.close();
-    const db3 = openContentDb(dbPath);
+    const db3 = openContentDb({ filePath: dbPath });
     handles.push(db3);
     const sessionRepo3 = new SqliteMemberSessionRepo({ store: db3 });
     const afterRevoke = await sessionRepo3.findByTokenHash({ workspaceId, tokenHash });

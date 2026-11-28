@@ -262,14 +262,14 @@ test("ADR-046 Phase 1: SqliteOriginSettingRepo persists across a simulated proce
   const dir = mkdtempSync(join(tmpdir(), "tovu-origin-restart-test-"));
   const dbPath = join(dir, "content.db");
   try {
-    const db1 = openContentDb(dbPath);
+    const db1 = openContentDb({ filePath: dbPath });
     await seedDevCapabilityOrigin({ db: db1, seed: { workspaceId: WORKSPACE_ID, origin: seedOrigin(), egressAllowlist: ["api.example.com"] } });
 
     // "Restart": a brand-new content.db handle + a brand-new repo instance against the SAME
     // on-disk file — the in-memory adapter this replaces would have re-seeded from scratch
     // (behaviorally similar today since it's a hardcoded dev-capability seed, but a future real
     // verified origin would have been lost entirely).
-    const db2 = openContentDb(dbPath);
+    const db2 = openContentDb({ filePath: dbPath });
     const repo2 = new SqliteOriginSettingRepo({ store: db2 });
     const found = await repo2.findByWorkspaceId({ workspaceId: WORKSPACE_ID });
     assert.ok(found, "the origin must survive a restart");

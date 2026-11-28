@@ -47,20 +47,20 @@ test("the REAL guarded client refuses non-public DNS answers and a rebound redir
   } } }, { dns: { resolve: async () => addresses } });
   for (const [address, range] of [['169.254.169.254', 'link-local'], ['127.0.0.1', 'loopback'], ['10.0.0.1', 'private'], ['::1', 'loopback'], ['0:0:0:0:0:0:0:1', 'loopback'], ['0:0:0:0:0:0:0:0', 'reserved'], ['fc00::1', 'private'], ['fd00::1', 'private'], ['100.64.0.1', 'private'], ['224.0.0.1', 'reserved'], ['fe80::1', 'link-local'], ['ff00::1', 'reserved']] as const) {
     addresses = [address];
-    await assert.rejects(fetchLiveUrl({ ...hostPolicy, listKnownOrigins: async () => [origin], httpClient: client }, { path: '/' }), { message: `fetch_live_url: egress to 'site.example' rejected: resolved address is ${range}` }); assert.deepEqual(connected, []);
+    await assert.rejects(fetchLiveUrl({ deps: { ...hostPolicy, listKnownOrigins: async () => [origin], httpClient: client }, input: { path: '/' } }), { message: `fetch_live_url: egress to 'site.example' rejected: resolved address is ${range}` }); assert.deepEqual(connected, []);
   }
   addresses = ['8.8.8.8', '10.0.0.1'];
-  await assert.rejects(fetchLiveUrl({ ...hostPolicy, listKnownOrigins: async () => [origin], httpClient: client }, { path: '/' }), { message: "fetch_live_url: egress to 'site.example' rejected: resolved address is private" });
+  await assert.rejects(fetchLiveUrl({ deps: { ...hostPolicy, listKnownOrigins: async () => [origin], httpClient: client }, input: { path: '/' } }), { message: "fetch_live_url: egress to 'site.example' rejected: resolved address is private" });
   assert.deepEqual(connected, []);
   addresses = ['8.8.8.8'];
-  await assert.rejects(fetchLiveUrl({ ...hostPolicy, listKnownOrigins: async () => [origin], httpClient: client }, { path: '/' }), { message: "fetch_live_url: egress to 'site.example' rejected: resolved address is private" });
+  await assert.rejects(fetchLiveUrl({ deps: { ...hostPolicy, listKnownOrigins: async () => [origin], httpClient: client }, input: { path: '/' } }), { message: "fetch_live_url: egress to 'site.example' rejected: resolved address is private" });
   assert.deepEqual(connected, ['8.8.8.8']);
 });
 test("the production publish-history adapter retains old live URLs beyond the list cap", async () => {
   const { openContentDb } = await import('#src/platform/db/sqlite/content-db');
   const { workspaces } = await import('#src/platform/db/schema.sqlite');
   const { SqlitePublishHistoryStore } = await import('#src/platform/db/sqlite/publish-history-repo.sqlite');
-  const db = openContentDb(':memory:');
+  const db = openContentDb({ filePath: ':memory:' });
   for (const id of ['w', 'other']) db.insert(workspaces).values({ id, name: id, slug: id, createdAt: '2026-10-01' }).run();
   const history = new SqlitePublishHistoryStore({ store: db });
   const entry = { target: 'github-pages' as const, url: 'https://old.example', reachable: true, status: 'ready', projectName: 'test', publishedAt: '2026-10-01', triggeredBy: 'agent_tool' as const };

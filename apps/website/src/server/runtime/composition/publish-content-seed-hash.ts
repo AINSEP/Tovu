@@ -84,7 +84,7 @@ export function loadSqliteSeedDeps(input: CreateSqlitePublishContentSeedHashInpu
   // complete, checkpointed file; Jini forces rollback mode at header bytes 18/19 on a private
   // buffer copy, as sqlite3_deserialize documents. Never rewrite the stock artifact on disk.
   const seedBytes = inMemoryReadableBytes({ bytes: readFileSync(input.seedDbPath) }, {});
-  const seedDb = openContentDb(":memory:", { open: (_file, options) => openNativeSqlite(seedBytes, options) });
+  const seedDb = openContentDb({ filePath: ":memory:" }, { open: (_file, options) => openNativeSqlite(seedBytes, options) });
   const redirectRepo = SqliteRedirectRepo({ store: seedDb }, {});
   // A throwaway in-memory seed copy that never serves media: its repos get their own private evidence store, not the site's.
   const seedEvidence = createMediaAccessEvidence();

@@ -50,6 +50,36 @@ export function composeSiteImportBackend(
   const directory = join(workspace.config({}).appData, "site-imports", required.workspaceId);
   const clock = { nowMs: () => Date.now() };
   const payloadFs = createSiteImportPayloadFs({});
+  const { authority, backfill } = bindImportHistory({ directory, clock, payloadFs });
+  // Binds Jini's site import registry to this host's node durable-JSON files and file lock.
+  const registry = new SiteImportRegistry({ directory, history: authority.history, payload: {
+    fs: payloadFs, clock, lock: { withFileLock },
+    // Typed here: the published registry types its `payload` as an index into a private member,
+    // which declaration emit erases (NEEDS-JINI: export the payload-ports type by name).
+    readJsonAt: ({ file }: { file: string }, _optional = {}) => createDurableJsonFile({ ...createNodeDurableJsonPorts({}), filePath: file, notices: { prefix: "Site imports", lockTimeout: () => "Import registry is busy." } }).read({}),
+    writeJsonAt: ({ file, value }: { file: string; value: unknown }, _optional = {}) => createDurableJsonFile({ ...createNodeDurableJsonPorts({}), filePath: file, notices: { prefix: "Site imports", lockTimeout: () => "Import registry is busy." } }).write({ value }),
+  } });
+  const args: Parameters<typeof createSiteImportBackend>[0] & { backfill: ReturnType<typeof bindSiteImportBackfill> } = {
+    registry, backfill, authority,
+    workspace, createSite, startSite,
+    restoreStagedImport: (input, options) => restoreStagedImport({ ...input, savedKeys }, options),
+    reader: createShareArchiveReader({ yauzl }),
+    http: createDefaultHttpClient({ policy: SITE_IMPORT_EGRESS_POLICY }, { observability: optional.observability }),
+    sanitize: rebuildImportDatabase,
+    schema: runtimeSchemaVersion(),
+    themeChecks: THEME_PLACEMENT_CHECKS,
+    ...(optional.tracker ? { tracker: optional.tracker } : {}),
+    ...(optional.setupBase ? { setupBase: optional.setupBase } : {}),
+  };
+  return createSiteImportBackend(args, optional.report ? { report: optional.report } : {});
+}
+
+/** Bind fresh history sessions, backfill and the opener to one policy and integrity memo. */
+function bindImportHistory({ directory, clock, payloadFs }: {
+  directory: string;
+  clock: { nowMs: () => number };
+  payloadFs: ReturnType<typeof createSiteImportPayloadFs>;
+}) {
   const policy: ImportHistoryPolicy = { cutoverPolicy: "rollback", historyVisibleMs: 2_592_000_000, replayFenceMs: 31_536_000_000, legacyRetireMs: 2_592_000_000, sweepOnClockRollback: false };
   const open = ({ file, options }: { file: string; options: { readonly?: boolean; fileMustExist?: boolean } }, _optional: Record<string, never> = {}) => openNativeSqlite(file, options);
   const checkIntegrity = ({ db }: { db: SqliteSyncClient; file: string }, _optional: Record<string, never> = {}) => {
@@ -74,25 +104,5 @@ export function composeSiteImportBackend(
   const authority = bindSiteImportIndexState({ directory, policy, clock, fs, open, backfill, checkIntegrity,
     log: ({ message }, _optional = {}) => console.warn("[site-backup]", message),
   });
-  // Binds Jini's site import registry to this host's node durable-JSON files and file lock.
-  const registry = new SiteImportRegistry({ directory, history: authority.history, payload: {
-    fs: payloadFs, clock, lock: { withFileLock },
-    // Typed here: the published registry types its `payload` as an index into a private member,
-    // which declaration emit erases (NEEDS-JINI: export the payload-ports type by name).
-    readJsonAt: ({ file }: { file: string }, _optional = {}) => createDurableJsonFile({ ...createNodeDurableJsonPorts({}), filePath: file, notices: { prefix: "Site imports", lockTimeout: () => "Import registry is busy." } }).read({}),
-    writeJsonAt: ({ file, value }: { file: string; value: unknown }, _optional = {}) => createDurableJsonFile({ ...createNodeDurableJsonPorts({}), filePath: file, notices: { prefix: "Site imports", lockTimeout: () => "Import registry is busy." } }).write({ value }),
-  } });
-  const args: Parameters<typeof createSiteImportBackend>[0] & { backfill: ReturnType<typeof bindSiteImportBackfill> } = {
-    registry, backfill, authority,
-    workspace, createSite, startSite,
-    restoreStagedImport: (input, options) => restoreStagedImport({ ...input, savedKeys }, options),
-    reader: createShareArchiveReader({ yauzl }),
-    http: createDefaultHttpClient({ policy: SITE_IMPORT_EGRESS_POLICY }, { observability: optional.observability }),
-    sanitize: rebuildImportDatabase,
-    schema: runtimeSchemaVersion(),
-    themeChecks: THEME_PLACEMENT_CHECKS,
-    ...(optional.tracker ? { tracker: optional.tracker } : {}),
-    ...(optional.setupBase ? { setupBase: optional.setupBase } : {}),
-  };
-  return createSiteImportBackend(args, optional.report ? { report: optional.report } : {});
+  return { authority, backfill };
 }

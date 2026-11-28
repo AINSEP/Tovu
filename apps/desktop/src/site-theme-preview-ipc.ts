@@ -29,13 +29,8 @@ export function registerSiteThemePreviewIpc(
     sender.removeListener('destroyed', owner.destroy);
     for (const off of owner.claims.values()) off();
   };
-  const inputId = ({ input }: { input: unknown }, _optional = {}) => {
-    if (!input || typeof input !== 'object' || !('subscriptionId' in input)) return undefined;
-    const { subscriptionId } = input;
-    return typeof subscriptionId === 'string' && /^[\w-]{1,100}$/.test(subscriptionId) ? subscriptionId : undefined;
-  };
   ipcMain.handle(channels.watch, ({ sender, senderFrame }, input) => {
-    const id = inputId({ input });
+    const id = previewSubscriptionId({ input });
     // An iframe inside the trusted window shares its sender, so only a top-level frame may claim a
     // stream (B115) — the admission `owner-store-ipc.ts` applies. A missing frame is unknown origin.
     if (!senderFrame || senderFrame.parent !== null) return;
@@ -54,7 +49,7 @@ export function registerSiteThemePreviewIpc(
     } }));
   });
   ipcMain.handle(channels.unwatch, ({ sender }, input) => {
-    const id = inputId({ input });
+    const id = previewSubscriptionId({ input });
     if (!id) return;
     const owner = owners.get(sender);
     owner?.claims.get(id)?.(); owner?.claims.delete(id);
@@ -64,6 +59,12 @@ export function registerSiteThemePreviewIpc(
     for (const [sender, owner] of owners) release({ sender, owner });
     ipcMain.removeHandler(channels.watch); ipcMain.removeHandler(channels.unwatch);
   };
+}
+
+function previewSubscriptionId({ input }: { input: unknown }): string | undefined {
+  if (!input || typeof input !== 'object' || !('subscriptionId' in input)) return undefined;
+  const { subscriptionId } = input;
+  return typeof subscriptionId === 'string' && /^[\w-]{1,100}$/.test(subscriptionId) ? subscriptionId : undefined;
 }
 
 /** Read only a string directory from a watch claim; leave sender trust checks at the boundary.

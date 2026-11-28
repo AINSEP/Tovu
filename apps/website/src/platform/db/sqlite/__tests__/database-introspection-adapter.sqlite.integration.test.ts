@@ -57,7 +57,7 @@ function writeSiteMeta(dir: string, snapshot: { schemaVersion: number; schemaTag
 function openRealContentDb(): { dir: string; dbPath: string; db: ContentDb } {
   const dir = tmpDir("database-adapter-real-");
   const dbPath = path.join(dir, "content.db");
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   return { dir, dbPath, db };
 }
 
@@ -124,7 +124,7 @@ test("real runner: an adopted SQLite baseline ignores rewritten legacy timestamp
   try {
     const report = await migrateSqliteContentFile({ db, filePath: dbPath, ...testCopyPorts({ filePath: dbPath }) });
     assert.deepEqual(report.applied, CONTENT_MIGRATIONS.map((step) => step.id));
-    const chain = readFrozenChain();
+    const chain = readFrozenChain({});
     const entry = chain[67];
     assert.ok(entry);
     const rewrittenTimestamp = Math.max(...chain.map((step) => step.when)) + 1;

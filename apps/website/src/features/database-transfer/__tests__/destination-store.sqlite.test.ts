@@ -34,7 +34,7 @@ const DESTINATION: SavedDatabaseDestination = {
 
 async function fixture(t: test.TestContext): Promise<{ db: ContentDb; keyring: InMemoryKeyring; open: () => SealedDatabaseDestinationStore; reopen: () => void }> {
   const dir = mkdtempSync(path.join(tmpdir(), "tovu-destination-"));
-  let db = openContentDb(path.join(dir, "content.db"));
+  let db = openContentDb({ filePath: path.join(dir, "content.db") });
   t.after(() => {
     db.$client.close();
     rmSync(dir, { recursive: true, force: true });
@@ -46,7 +46,7 @@ async function fixture(t: test.TestContext): Promise<{ db: ContentDb; keyring: I
   // together, what a restart does.
   const reopen = () => {
     db.$client.close();
-    db = openContentDb(path.join(dir, "content.db"));
+    db = openContentDb({ filePath: path.join(dir, "content.db") });
   };
   const open = () => new SealedDatabaseDestinationStore({ repo: new DatabaseDestinationRepo(contentKernel({ store: db })), sealer: new AesGcmSecretSealer({ keyring }), keyring });
   return { get db() { return db; }, keyring, open, reopen };

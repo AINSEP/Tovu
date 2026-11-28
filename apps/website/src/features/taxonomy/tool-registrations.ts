@@ -160,11 +160,10 @@ function toPackageDeps({ routeDeps }: { routeDeps: TaxonomyToolDeps }, { mutatio
 }
 
 export function buildTaxonomyRegistrations(
-  routeDeps: TaxonomyToolDeps,
-  surfaces: AssistantSurfaceDeps = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) },
-  channel: TaxonomyToolChannel = {},
+  { routeDeps }: { routeDeps: TaxonomyToolDeps },
+  { surfaces = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) }, mutationActor }: TaxonomyToolChannel & { surfaces?: AssistantSurfaceDeps } = {},
 ): ToolRegistration[] {
-  return withToolMetadata({ registrations: buildTaxonomyToolRegistrations({ deps: toPackageDeps({ routeDeps }, channel), surfaces, catalog: taxonomyAgentToolCatalog }, { hostReads: contentReadVocabulary }), metadata: toolMetadata });
+  return withToolMetadata({ registrations: buildTaxonomyToolRegistrations({ deps: toPackageDeps({ routeDeps }, { mutationActor }), surfaces, catalog: taxonomyAgentToolCatalog }, { hostReads: contentReadVocabulary }), metadata: toolMetadata });
 }
 
 /**
@@ -176,5 +175,5 @@ export function buildTaxonomyRegistrations(
  * one-directional `taxonomy -> assistant` call closes no new cycle).
  */
 export function contributeTaxonomyTools(_required: Record<string, never> = {}, channel: TaxonomyToolChannel = {}): ToolContributor<TaxonomyToolDeps, AssistantSurfaceDeps> {
-  return { domain: "taxonomy", build: (routeDeps, surfaces) => buildTaxonomyRegistrations(routeDeps, surfaces, channel), risk: taxonomyDerivedRisk };
+  return { domain: "taxonomy", build: (routeDeps, surfaces) => buildTaxonomyRegistrations({ routeDeps }, { surfaces, mutationActor: channel.mutationActor }), risk: taxonomyDerivedRisk };
 }

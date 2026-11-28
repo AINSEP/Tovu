@@ -69,7 +69,7 @@ test("retention cleanup cannot turn a save into an error, and an unlink failure 
 
 test("in-flight publish runs keep their restore points; finished runs do not pin theirs forever", async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "backup-inflight-"));
-  const content = openContentDb(path.join(dir, "content.db"));
+  const content = openContentDb({ filePath: path.join(dir, "content.db") });
   const journal = journalKernel({ filePath: path.join(dir, "journal.db") });
   t.after(async () => { await journal.close(); content.$client.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   const runs = new SqlPublishContentRunRepo(contentKernel({ store: content }));

@@ -131,7 +131,7 @@ test("independent SQLite connections race for one OAuth lease and persist exactl
   let second: ReturnType<typeof openSqliteContentConnection> | undefined;
   try {
     const file = path.join(dir, "content.db");
-    first = openContentDb(file);
+    first = openContentDb({ filePath: file });
     first.$client.prepare("INSERT INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)").run(WORKSPACE, WORKSPACE, WORKSPACE, NOW);
     await prepareVault(contentKernel({ store: first }));
     second = openSqliteContentConnection({ filePath: file });
@@ -417,7 +417,7 @@ describeEachDialect("ExternalMcpServerRepoPort", { tables: ["workspaces", "exter
  *  overlays `patch` on every joined row. The JOIN itself never returns a foreign or malformed
  *  payload, so this is the only way to reach the read path's defensive refusals. */
 async function readTampered(patch: Record<string, unknown>): Promise<ExternalMcpServerRecord | null> {
-  const store = openContentDb(":memory:");
+  const store = openContentDb({ filePath: ":memory:" });
   const kernel = contentKernel({ store });
   try {
     await kernel.run((db) => db.insertInto("workspaces").values({ id: WORKSPACE, name: WORKSPACE, slug: WORKSPACE, created_at: NOW }).execute());

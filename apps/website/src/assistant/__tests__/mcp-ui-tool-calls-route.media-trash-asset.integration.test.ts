@@ -45,7 +45,7 @@ function buildRealMediaToolExecutor(surfaceExchanges: SurfaceExchangeStore) {
   };
 
   const registry = createToolRegistry({});
-  for (const registration of buildMediaRegistrationsForTovu(deps, { surfaceExchanges })) {
+  for (const registration of buildMediaRegistrationsForTovu({ routeDeps: deps, surfaces: { surfaceExchanges } })) {
     registry.register(registration);
   }
   const toolExecutor = createToolExecutor({ registry });

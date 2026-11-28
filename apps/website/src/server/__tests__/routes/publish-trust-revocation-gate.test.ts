@@ -78,7 +78,7 @@ function grantDocument(publicKeyB64u: string): string {
 async function freshContentDb(): Promise<{ dir: string; db: ContentDb }> {
   const dir = await mkdtemp(join(tmpdir(), "tovu-publish-trust-db-"));
   const dbPath = join(dir, "content.db");
-  return { dir, db: openContentDb(dbPath) };
+  return { dir, db: openContentDb({ filePath: dbPath }) };
 }
 
 interface SocketResponse {
@@ -232,7 +232,7 @@ test("a disconnect row survives reopening the fresh site content database", asyn
     assert.equal(written.ok, true, written.ok ? "" : written.reason);
     db.$client.close();
 
-    reopened = openContentDb(join(dir, "content.db"));
+    reopened = openContentDb({ filePath: join(dir, "content.db") });
     const reread = await (await publishTrustRevocationStoreFor({ kernel: contentKernel({ store: reopened }) })).list();
     assert.deepEqual(reread, {
       ok: true,

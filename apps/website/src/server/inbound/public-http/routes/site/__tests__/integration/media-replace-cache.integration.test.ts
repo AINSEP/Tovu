@@ -12,7 +12,7 @@ import { createApp, createRouteDeps } from "#src/server/runtime/composition/app"
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 
 async function fixture(t: test.TestContext) {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => db.$client.close());
   const deps = createRouteDeps();
   Object.assign(deps, { mediaRepo: new SqliteMediaRepo({ store: db }), assetBlobRepo: new SqliteAssetBlobRepo({ store: db }),

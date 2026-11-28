@@ -395,14 +395,14 @@ function createAskChoiceToolFactory(pendingQuestions: ReturnType<typeof createAs
  * Typed prose returns as `freeText`, never as a fabricated selection; an explicit empty checklist
  * is a real answer. Cancel must post back so the held-open call is not stranded until expiry.
  *
- * @param _routeDeps - Unused; present because domain builders share one signature.
- * @param surfaces - The exchange store shared with the callback route.
+ * @param required._routeDeps - Unused; present because domain builders share one signature.
+ * @param required.surfaces - The exchange store shared with the callback route.
  * @returns A single registration.
  * @complexity O(1) wiring; rendering/validation scales with offered options and schema size.
  */
 export function buildAskChoiceRegistrations(
-  _routeDeps: unknown,
-  surfaces: AssistantSurfaceDeps,
+  { surfaces }: { _routeDeps: unknown; surfaces: AssistantSurfaceDeps },
+  _optional: Record<string, never> = {},
 ): ToolRegistration[] {
   // Boot-owned and shared across calls, never across registration builds or daemon restarts.
   const pendingQuestions = createAskChoiceAnswerTicketStore({

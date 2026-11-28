@@ -116,7 +116,7 @@ test("cleanup-stale-owner-sessions: dry run is read-only, deletes nothing, lists
   const scratch = tmpDir("cleanup-stale-owner-sessions-");
   const dbPath = path.join(scratch, "content.db");
 
-  const seedDb = openContentDb(dbPath);
+  const seedDb = openContentDb({ filePath: dbPath });
   seedDb
     .insert(sessions)
     .values([
@@ -146,7 +146,7 @@ test("cleanup-stale-owner-sessions: dry run is read-only, deletes nothing, lists
   afterReader.close();
   assert.deepEqual(fs.readFileSync(dbPath), beforeBytes, "dry run must preserve all database bytes");
 
-  const afterDryRun = openContentDb(dbPath);
+  const afterDryRun = openContentDb({ filePath: dbPath });
   assert.equal(afterDryRun.select().from(sessions).all().length, 4, "dry run must be genuinely read-only — all 4 rows must still be there");
   afterDryRun.$client.close();
 
@@ -157,7 +157,7 @@ test("cleanup-stale-owner-sessions: --apply captures a restore point, deletes on
   const scratch = tmpDir("cleanup-stale-owner-sessions-apply-");
   const dbPath = path.join(scratch, "content.db");
 
-  const seedDb = openContentDb(dbPath);
+  const seedDb = openContentDb({ filePath: dbPath });
   seedDb
     .insert(sessions)
     .values([
@@ -175,7 +175,7 @@ test("cleanup-stale-owner-sessions: --apply captures a restore point, deletes on
   assert.match(applyOutput, /DELETING: id=revoked-1/);
   assert.match(applyOutput, /Done: 2 row\(s\) deleted\. 4 total before, 2 total after\./);
 
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   const remaining = db.select().from(sessions).all().map((r) => r.id).sort();
   assert.deepEqual(remaining, ["live-1", "live-2"], "only the two live sessions must survive");
   db.$client.close();

@@ -132,17 +132,20 @@ function outcomeLine({ outcome }: { outcome: RetentionPolicyOutcome }): string {
   return `  ${outcome.id}: kept for now. ${outcome.message}`;
 }
 
-function print({ result, stdout, json }: { result: StorageCleanResult; stdout: Stdout; json: boolean }): void {
-  if (json) { stdout.write(`${JSON.stringify(result)}\n`); return; }
+function cleanResultLines({ result }: { result: StorageCleanResult }): string[] {
   const lines: string[] = [];
   if (result.message) lines.push(result.message);
-  if (result.status === "done" || result.status === "partial") {
-    if (result.dryRun) lines.push("Nothing was deleted (dry run).");
-    else lines.push(result.status === "done" ? "Clean finished." : "Clean finished; some items were kept and will be retried next time.");
-    if (result.policies.length === 0 && !result.message) lines.push("  Nothing to clean.");
-    for (const outcome of result.policies) lines.push(outcomeLine({ outcome }));
-  }
-  for (const line of lines) stdout.write(`${line}\n`);
+  if (result.status !== "done" && result.status !== "partial") return lines;
+  if (result.dryRun) lines.push("Nothing was deleted (dry run).");
+  else lines.push(result.status === "done" ? "Clean finished." : "Clean finished; some items were kept and will be retried next time.");
+  if (result.policies.length === 0 && !result.message) lines.push("  Nothing to clean.");
+  for (const outcome of result.policies) lines.push(outcomeLine({ outcome }));
+  return lines;
+}
+
+function print({ result, stdout, json }: { result: StorageCleanResult; stdout: Stdout; json: boolean }): void {
+  if (json) { stdout.write(`${JSON.stringify(result)}\n`); return; }
+  for (const line of cleanResultLines({ result })) stdout.write(`${line}\n`);
 }
 
 /** The storage operations this build can actually run; `compact` only once its port is connected. */
@@ -213,10 +216,16 @@ function parseConfirmation({ action, database, confirm }: { action: string; data
   if ((action !== "restore-copy" && action !== "keep-current") || !isDatabase(database) || confirm === undefined) return undefined;
   let shown: unknown;
   try { shown = JSON.parse(confirm); } catch { return undefined; }
+  const marker = readConfirmationMarker({ shown });
+  if (marker === undefined) return undefined;
+  return { action, database, ...marker };
+}
+
+function readConfirmationMarker({ shown }: { shown: unknown }): Omit<RestoreConfirmation, "action" | "database"> | undefined {
   if (typeof shown !== "object" || shown === null) return undefined;
   const { markerAt, recoveryCopyPath, mainIdentity } = shown as Record<string, unknown>;
   if (typeof markerAt !== "number" || !Number.isFinite(markerAt) || typeof recoveryCopyPath !== "string" || typeof mainIdentity !== "string") return undefined;
-  return { action, database, markerAt, recoveryCopyPath, mainIdentity };
+  return { markerAt, recoveryCopyPath, mainIdentity };
 }
 
 /** Today's stopped-site handle is the share catalog folder, if this site ever made one; it is never created here. */

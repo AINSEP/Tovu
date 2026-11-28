@@ -59,7 +59,7 @@ const ADAPTERS: Array<{ name: string; make: (rows: PostRecord[]) => Promise<Post
   {
     name: "SqlitePostRepo",
     make: async (rows) => {
-      const db = openContentDb(":memory:");
+      const db = openContentDb({ filePath: ":memory:" });
       (db as unknown as { $client: Database.Database }).$client
         .prepare(`INSERT OR IGNORE INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)`)
         .run(WS, WS, WS, "2026-01-01T00:00:00.000Z");
@@ -181,7 +181,7 @@ test("updatePost onto a LIVE holder's slug still conflicts", async () => {
 /** A SQLite post repo wired to the REAL Trash service (its stored-version check is what a version
  * bump would break), plus the `remove` port `deletePost`/`retirePostForReplacement` are handed. */
 function openRealTrash() {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const client = (db as unknown as { $client: Database.Database }).$client;
   client
     .prepare(`INSERT OR IGNORE INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)`)

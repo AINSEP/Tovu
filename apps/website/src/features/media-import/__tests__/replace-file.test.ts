@@ -19,7 +19,7 @@ const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 const replacement = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
 
 async function fixture(t: test.TestContext) {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-replace-tool-"));
   t.after(() => { db.$client.close(); fs.rmSync(root, { recursive: true, force: true }); });
   let ids = 0;

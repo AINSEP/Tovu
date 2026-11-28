@@ -76,7 +76,7 @@ function pick<K extends string>(source: unknown, keys: readonly K[]): Partial<Re
 }
 
 /** Public run summary: an allowlist, so holder, approval exchange ref and anything added later stay private. */
-export function toRunSummary(run: RoutineRun | Readonly<Record<string, unknown>>): RoutineRunSummary {
+export function toRunSummary({ run }: { run: RoutineRun | Readonly<Record<string, unknown>> }, _optional: Record<string, never> = {}): RoutineRunSummary {
   const record = run as Record<string, unknown>;
   const summary = pick({ ...record, runId: record["runId"] ?? record["id"] }, SUMMARY_FIELDS);
   // The shared contract types these as optional non-null; a stored null means "absent".
@@ -89,7 +89,7 @@ export function toRoutineRow(routine: Routine): RoutineRow {
   const { context: _context, lastRun, ...rest } = routine;
   const row = pick(rest, ["id", "name", "prompt", "schedule", "target", "skillId", "agentId", "model", "creatorId", "enabled",
     "nextRunAt", "revision", "createdAt", "updatedAt"]);
-  return { ...row, lastRun: lastRun ? toRunSummary(lastRun as Record<string, unknown>) : null } as unknown as RoutineRow;
+  return { ...row, lastRun: lastRun ? toRunSummary({ run: lastRun as Record<string, unknown> }) : null } as unknown as RoutineRow;
 }
 
 type CommandLog = NonNullable<RoutineCommandsOptional["log"]>;
@@ -144,7 +144,7 @@ function makeReadCommands({ store, service, gate }: Pick<RoutineCommandsRequired
       if (refusal) return refusal;
       if (!(await store.get({ id }, {}))) return NOT_FOUND;
       const page = await store.listRuns({ routineId: id }, { cursor, limit });
-      return { ok: true as const, runs: page.items.map(toRunSummary), nextCursor: page.nextCursor };
+      return { ok: true as const, runs: page.items.map((run) => toRunSummary({ run })), nextCursor: page.nextCursor };
     },
   };
 }

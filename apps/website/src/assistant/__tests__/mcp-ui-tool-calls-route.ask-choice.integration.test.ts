@@ -44,7 +44,7 @@ const PRINCIPAL = "principal-admin-1";
  *  mocks) over the real `assistant_ask_choice` handler. */
 function buildRealAskChoiceToolExecutor(surfaceExchanges: SurfaceExchangeStore) {
   const registry = createToolRegistry({});
-  for (const registration of buildAskChoiceRegistrations(undefined, { surfaceExchanges })) {
+  for (const registration of buildAskChoiceRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } })) {
     registry.register(registration);
   }
   // Same construction as `agent-daemon-server.ts`'s own `createToolExecutor({ registry })` call —

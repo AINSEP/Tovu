@@ -323,7 +323,7 @@ test("importMediaEntity: a brand-new blob IS stamped with the supplied blobCreat
 });
 
 test("importMediaEntity translates a slug acquired during the write window into a typed block", async (t) => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => db.$client.close());
   const mediaRepo = new SqliteMediaRepo({ store: db });
   const deps = makeDeps({ mediaRepo });
