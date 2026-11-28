@@ -96,6 +96,15 @@ test("resolver output requires both bridge entries, preserving their command/arg
   assert.throws(() => parseJiniEntries({ stdout: "not json" }), { name: "Error", message: "invalid packaged Jini entries: not json" });
 });
 
+test("each resolver entry must be an object with a non-empty command and string argv", () => {
+  const site = { command: "/Tovu", args: ["/site/serve.js"], env: { ELECTRON_RUN_AS_NODE: "1", JINI_RUN_ID: "release-smoke" } };
+  const malformed = [null, ["/Tovu"], "/Tovu", { ...site, command: "" }, { ...site, command: 7 }, { ...site, args: "/site/serve.js" }];
+  for (const desktop of malformed) {
+    assert.throws(() => parseJiniEntries({ stdout: JSON.stringify({ desktopHttp: true, entries: [site, desktop] }) }),
+      { name: "Error", message: "malformed packaged Jini entry" }, JSON.stringify(desktop));
+  }
+});
+
 test("packaged desktop smoke exercises authenticated HTTP without a launcher or keyring", () => {
   const script = buildJiniEntryScript({ resourcesDir: '/bundle/Resources', executablePath: '/bundle/Tovu' });
   assert.ok(script.includes('startDesktopMcpHttp'));
@@ -270,4 +279,16 @@ test("the packaged smoke's failed HTTP call preserves its response status", asyn
     async () => new Response(null, { status: 502 }), { url: "http://127.0.0.1/mcp", token: "smoke" },
   );
   await assert.rejects(send("initialize"), { message: "Desktop tools smoke call returned HTTP 502." });
+});
+
+test("the packaged resolver must attest desktop HTTP even when both bridge commands are valid", () => {
+  const env = { ELECTRON_RUN_AS_NODE: "1", JINI_RUN_ID: "release-smoke" };
+  const entries = [{ command: "/Tovu", args: ["/site/serve.js"], env }, { command: "/Tovu", args: ["/desktop/serve.js"], env }];
+  for (const desktopHttp of [false, undefined, "true"]) {
+    assert.throws(() => parseJiniEntries({ stdout: JSON.stringify({ desktopHttp, entries }) }), {
+      message: "packaged desktop HTTP smoke did not complete",
+    });
+  }
+  assert.deepEqual(parseJiniEntries({ stdout: JSON.stringify({ desktopHttp: true, entries }) }).map(({ args }) => args),
+    [["/site/serve.js"], ["/desktop/serve.js"]]);
 });

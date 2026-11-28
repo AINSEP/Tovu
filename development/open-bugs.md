@@ -2468,3 +2468,4 @@ Fixed unless marked OPEN.
   (5) `workspace-chat-ipc.ts:90-91,137-214`: dormant IPC accepts any top frame on some channels; subscription IDs are process-global (a second sender can detach a first one's subscription); renderer attachment paths become extra directory grants.
   (6) `desktop-chat-main.ts:71` + `workspace-chat-ipc.ts:167-170`: boot failure logged as a raw exception, and `daemonOnline` reports true even when binding failed.
   (7) Jini `packages/server/src/kernel-base.ts:241-258`: if native-runtime/executor construction fails after storage is acquired, the already-owned handles are not closed.
+

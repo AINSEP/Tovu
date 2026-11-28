@@ -166,3 +166,122 @@ test("M18 a renderer-supplied target, path or confirmed flag is never what main 
   assert.deepEqual(h.calls.removed, [{ partition: "persist:site-x", confirmed: true, evidence: "owner-dialog" }], "main's own partition, never the smuggled one");
   assert.deepEqual(h.calls.trashed, ["/sites/old"], "main's own folder, never the smuggled path");
 });
+
+test("a folder changed after confirmation is reported as kept and its confirmation cannot be replayed", async () => {
+  const asked: unknown[] = [];
+  const trashed: unknown[] = [];
+  const h = harness({
+    confirmDialog: async (request) => { asked.push(request); return true; },
+    trashFolder: async (request) => { trashed.push(request); return { state: "kept", reason: "changed" }; },
+  });
+  const id = (await list(h)).otherFolders[0]!.id;
+  const preview = await h.call(STORAGE_SHEET_CHANNELS.preview, { id, action: "trash-folder" }) as { confirmationId: string };
+  assert.deepEqual(await h.call(STORAGE_SHEET_CHANNELS.act, { confirmationId: preview.confirmationId }), { state: "kept", reason: "changed" });
+  assert.deepEqual(await h.call(STORAGE_SHEET_CHANNELS.act, { confirmationId: preview.confirmationId }), { state: "relist" });
+  assert.deepEqual(asked, [{ action: "trash-folder", label: "Old site" }]);
+  assert.deepEqual(trashed, [{ dir: "/sites/old" }]);
+  assert.deepEqual(h.calls.removed, []);
+});
+
+test("a dismissed folder stays on disk when the OS refuses to trash it", async (t) => {
+  const root = tmp();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, "old");
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, "content.db"), "preserve these bytes");
+  const attempts: string[] = [];
+  const trash = bindTrashDismissedFolder(trashDeps(root, {
+    trashItem: async (target) => { attempts.push(target); throw new Error("Trash on this volume is unavailable"); },
+  }));
+  assert.deepEqual(await trash({ dir }), { state: "kept", reason: "unknown" });
+  assert.deepEqual(attempts, [dir]);
+  assert.equal(fs.readFileSync(path.join(dir, "content.db"), "utf8"), "preserve these bytes");
+});
+
+test("a folder above a protected root is kept even when dismissed and stopped", async (t) => {
+  const root = tmp();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "profile"));
+  const deps = trashDeps(root, { readTrackedStrict: async () => ({ state: "ok", tracked: [], dismissed: [root] }) });
+  assert.deepEqual(await bindTrashDismissedFolder(deps)({ dir: root }), { state: "kept", reason: "changed" });
+  assert.deepEqual(deps.trashed, []);
+});
+
+test("an inconsistent registry entry cannot turn a listed website into a Trash target", async () => {
+  let sequence = 0;
+  const itemIds = createStorageItemIds<StorageTarget>({ randomId: () => `opaque-${++sequence}`, now: () => 0 });
+  const h = harness({ itemIds });
+  // Simulate a main-side producer attaching the wrong kind to a real registry entry.
+  // The wire still carries only opaque IDs, so the handler must fail closed on the target's tag.
+  const id = itemIds.issue({ senderId: 1, kind: "folder", target: { kind: "site", dir: "/sites/current", label: "Current site" } });
+  const shown = await h.call(STORAGE_SHEET_CHANNELS.preview, { id, action: "trash-folder" }) as { confirmationId: string; state: string };
+  assert.equal(shown.state, "ready");
+  assert.deepEqual(await h.call(STORAGE_SHEET_CHANNELS.act, { confirmationId: shown.confirmationId }), { state: "relist" });
+  assert.deepEqual(h.calls.trashed, []);
+  assert.deepEqual(h.calls.removed, []);
+});
+
+/** The opaque ID is not under test here; the size fields are. */
+const siteId = (view: View) => (view.sites[0] as { id: string }).id;
+
+test("a site whose report cannot be read lists unknown sizes; a report without an automatic class lists no automatic bytes", async () => {
+  const unread = await list(harness({ runReport: async () => ({ state: "unknown" }) }));
+  assert.deepEqual(unread.sites, [{ id: siteId(unread), label: "Site A", totalBytes: null, automaticBytes: null, files: 0 }]);
+  const ownerOnly = await list(harness({ runReport: async () => ({ state: "ok", report: { totalBytes: 6, knownBytes: 6, classes: { "owner-data": { bytes: 6, files: 3 } } } }) }));
+  assert.deepEqual(ownerOnly.sites, [{ id: siteId(ownerOnly), label: "Site A", totalBytes: 6, automaticBytes: null, files: 3 }]);
+});
+
+test("a sign-in kept for a reason other than busy is reported as unknown, not in use", async () => {
+  const h = harness({ removePartition: async () => ({ state: "kept", reason: "protected" }) });
+  const view = await list(h);
+  assert.deepEqual(await removeSignIn(h, view.signIns.items[0]!.id), { state: "kept", reason: "unknown" });
+});
+
+test("a payload that is not an object is relisted without resolving anything", async () => {
+  const h = harness();
+  assert.deepEqual(await h.call(STORAGE_SHEET_CHANNELS.preview, null), { state: "relist" });
+  assert.deepEqual(await h.call(STORAGE_SHEET_CHANNELS.act, "confirmation"), { state: "relist" });
+  assert.equal(h.calls.dialogs, 0);
+});
+
+test("a handler that throws reports the error in main and answers with the refusal, never the error text", async () => {
+  const reported: { where: string; error: unknown }[] = [];
+  const failure = new Error("registry unreadable at /sites");
+  const h = harness({ listStrict: async () => { throw failure; }, reportError: (entry) => { reported.push(entry); } });
+  assert.equal(await h.call(STORAGE_SHEET_CHANNELS.list), null);
+  assert.deepEqual(reported, [{ where: "list", error: failure }]);
+});
+
+test("a listed item that expires while its confirmation is still live is relisted without a dialog or removal", async () => {
+  let clock = 0;
+  let sequence = 0;
+  const errors: string[] = [];
+  const itemIds = createStorageItemIds<StorageTarget>({ randomId: () => `opaque-${++sequence}`, now: () => clock }, { itemTtlMs: 1_000 });
+  const h = harness({ itemIds, reportError: ({ where }) => { errors.push(where); } });
+  const id = (await list(h)).signIns.items[0]!.id; // item lives until t=1000
+  clock = 600;
+  const preview = await h.call(STORAGE_SHEET_CHANNELS.preview, { id, action: "remove-sign-in" }) as { state: string; confirmationId: string };
+  assert.equal(preview.state, "ready"); // confirmation lives until t=1600
+  clock = 1_200; // the item is gone, the confirmation is not
+  assert.deepEqual(await h.call(STORAGE_SHEET_CHANNELS.act, { confirmationId: preview.confirmationId }), { state: "relist" });
+  assert.deepEqual(h.calls, { removed: [], trashed: [], dialogs: 0 });
+  assert.deepEqual(errors, [], "the missing target is an answered relist, not a caught exception");
+});
+
+test("a dismissed folder that no longer exists is kept as changed, and nothing is trashed", async (t) => {
+  const root = tmp();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const deps = trashDeps(root); // "old" is dismissed but was never created on disk
+  assert.deepEqual(await bindTrashDismissedFolder(deps)({ dir: path.join(root, "old") }), { state: "kept", reason: "changed" });
+  assert.deepEqual(deps.trashed, []);
+});
+
+test("a damaged tracked list keeps the folder as unknown without touching the disk", async (t) => {
+  const root = tmp();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "old"));
+  const deps = trashDeps(root, { readTrackedStrict: async () => ({ state: "unknown" }) });
+  assert.deepEqual(await bindTrashDismissedFolder(deps)({ dir: path.join(root, "old") }), { state: "kept", reason: "unknown" });
+  assert.deepEqual(deps.trashed, []);
+  assert.equal(fs.existsSync(path.join(root, "old")), true);
+});

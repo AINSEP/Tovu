@@ -339,11 +339,16 @@ test("resolveSiteDir remembers what the user picked, so the next launch does not
   assert.deepEqual(JSON.parse(fs.readFileSync(statePath, "utf8")), { recentSiteDirs: [picked] });
 });
 
-test("resolveSiteDir reports a cancelled picker as a cancellation, not a failure", async () => {
-  await assert.rejects(
-    resolveSiteDir({ statePath: tempStatePath(), repoRoot: fakeRepoRoot(), pickDir: () => null }),
-    SiteDirSelectionCancelled,
-  );
+test("resolveSiteDir reports a cancelled picker (null or no value) as a cancellation, not a failure, and remembers nothing", async () => {
+  for (const cancelled of [null, undefined]) {
+    const statePath = tempStatePath();
+    await assert.rejects(
+      resolveSiteDir({ statePath, repoRoot: fakeRepoRoot(), pickDir: async () => cancelled }),
+      SiteDirSelectionCancelled,
+      String(cancelled),
+    );
+    assert.equal(fs.existsSync(statePath), false, String(cancelled));
+  }
 });
 
 test('resolveOrInitSiteDir returns an already-valid site unchanged under either policy', async () => {
@@ -761,4 +766,19 @@ test("with shared settings, remembering a folder imports the old MRU once and re
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("initializing an empty folder without a repository root is refused before any spawn or write", async (t) => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "desktop-init-no-repo-"));
+  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+  const dir = path.join(parent, "empty");
+  const statePath = path.join(parent, "desktop-state.json");
+  fs.mkdirSync(dir);
+  let spawns = 0;
+  await assert.rejects(adoptSiteDir({ dir, statePath, spawnFn: () => { spawns++; throw new Error("unexpected spawn"); } }), {
+    message: "site initialization has no repository root",
+  });
+  assert.equal(spawns, 0);
+  assert.deepEqual(fs.readdirSync(dir), []);
+  assert.equal(fs.existsSync(statePath), false);
 });

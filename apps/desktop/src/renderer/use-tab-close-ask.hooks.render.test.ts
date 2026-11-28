@@ -159,3 +159,110 @@ test('Keep running waits for main and preserves the tab with a reason when main 
   assert.equal(h.hook.current().error, 'This site is no longer tracked.');
   assert.equal(h.hook.current().stopping, false);
 });
+
+test('a stale preload cannot hold a site, and a tab missing from inventory closes without prompting', async (t) => {
+  const closed: { id: string }[] = [];
+  const updated: SiteRecord[] = [];
+  const hook = renderHook(t, () => useTabCloseAsk({
+    projects: [site()],
+    closeTab: (input) => closed.push(input),
+    onSiteUpdated: (record) => updated.push(record),
+  }));
+  act(() => hook.current().requestClose({ id: 'gone' }));
+  assert.deepEqual(closed, [{ id: 'gone' }]);
+  assert.equal(hook.current().asking, null);
+
+  act(() => hook.current().requestClose({ id: 'a' }));
+  await act(() => hook.current().keepRunning());
+  assert.equal(hook.current().asking?.id, 'a');
+  assert.equal(hook.current().stopping, false);
+  assert.equal(hook.current().error, 'Could not keep the site running: the desktop connection is unavailable. The tab is still open.');
+  assert.deepEqual(closed, [{ id: 'gone' }]);
+  assert.deepEqual(updated, []);
+});
+
+test('Keep running surfaces a non-Error refusal and accepts a retry for the same site', async (t) => {
+  let attempts = 0;
+  const h = harness(t, { keepSiteRunning: async () => {
+    if (++attempts === 1) throw 'The idle hold was refused.';
+  } });
+  act(() => h.hook.current().requestClose({ id: 'a' }));
+  await act(() => h.hook.current().keepRunning());
+  assert.equal(h.hook.current().error, 'The idle hold was refused.');
+  assert.equal(h.hook.current().asking?.id, 'a');
+  assert.deepEqual(h.closed, []);
+
+  await act(() => h.hook.current().keepRunning());
+  assert.deepEqual(h.keptRunning, ['a', 'a']);
+  assert.deepEqual(h.stops, []);
+  assert.deepEqual(h.closed, ['a']);
+  assert.equal(h.hook.current().asking, null);
+  assert.equal(h.hook.current().error, null);
+});
+
+test('with no ask open, Keep running and Stop site do nothing at all', async (t) => {
+  const h = harness(t);
+  await act(() => h.hook.current().keepRunning());
+  await act(() => h.hook.current().stopAndClose());
+  assert.deepEqual(h.keptRunning, []);
+  assert.deepEqual(h.stops, []);
+  assert.deepEqual(h.closed, []);
+  assert.equal(h.hook.current().asking, null);
+});
+
+test('a second press while an answer is in flight is ignored: one hold, one stop', async (t) => {
+  // Second presses are not awaited: a missing in-flight guard must fail the count, not hang the test.
+  const hold = deferred<void>();
+  const kept = harness(t, { keepSiteRunning: () => hold.promise });
+  act(() => kept.hook.current().requestClose({ id: 'a' }));
+  const holding: Promise<void>[] = [];
+  act(() => { holding.push(kept.hook.current().keepRunning()); });
+  act(() => { holding.push(kept.hook.current().keepRunning(), kept.hook.current().stopAndClose()); });
+  assert.deepEqual(kept.keptRunning, ['a']);
+  assert.deepEqual(kept.stops, []);
+  hold.resolve();
+  await act(() => Promise.all(holding).then(() => undefined));
+  assert.deepEqual(kept.closed, ['a']);
+
+  const slow = deferred<SiteRecord>();
+  const stopped = harness(t, { stopSite: () => slow.promise });
+  act(() => stopped.hook.current().requestClose({ id: 'a' }));
+  const stopping: Promise<void>[] = [];
+  act(() => { stopping.push(stopped.hook.current().stopAndClose()); });
+  act(() => { stopping.push(stopped.hook.current().stopAndClose(), stopped.hook.current().keepRunning()); });
+  assert.deepEqual(stopped.stops, ['a']);
+  assert.deepEqual(stopped.keptRunning, []);
+  slow.resolve(site({ status: 'stopped' }));
+  await act(() => Promise.all(stopping).then(() => undefined));
+  assert.deepEqual(stopped.closed, ['a']);
+});
+
+test('A Keep running answer closes A but leaves B newer prompt open, unanswered', async (t) => {
+  const hold = deferred<void>();
+  const h = harness(t, { projects: [site(), site({ id: 'b' })], keepSiteRunning: () => hold.promise });
+  act(() => h.hook.current().requestClose({ id: 'a' }));
+  let done!: Promise<void>;
+  act(() => { done = h.hook.current().keepRunning(); });
+  act(() => h.hook.current().requestClose({ id: 'b' }));
+  hold.resolve();
+  await act(() => done);
+  assert.deepEqual(h.closed, ['a']);
+  assert.equal(h.hook.current().asking?.id, 'b');
+  assert.equal(h.hook.current().stopping, false);
+  assert.equal(h.hook.current().error, null);
+});
+
+test('A Keep running refusal cannot replace B newer prompt with A reason', async (t) => {
+  const hold = deferred<void>();
+  const h = harness(t, { projects: [site(), site({ id: 'b' })], keepSiteRunning: () => hold.promise });
+  act(() => h.hook.current().requestClose({ id: 'a' }));
+  let done!: Promise<void>;
+  act(() => { done = h.hook.current().keepRunning(); });
+  act(() => h.hook.current().requestClose({ id: 'b' }));
+  hold.reject(new Error('A could not be held'));
+  await act(() => done);
+  assert.deepEqual(h.closed, []);
+  assert.equal(h.hook.current().asking?.id, 'b');
+  assert.equal(h.hook.current().error, null);
+  assert.equal(h.hook.current().stopping, false);
+});
