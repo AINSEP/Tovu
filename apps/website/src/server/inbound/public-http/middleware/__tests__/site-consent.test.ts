@@ -164,7 +164,8 @@ test('bound readiness counts site receipts and reports unavailable storage witho
 });
 
 test('a receipt write failure issues no cookie; foreign Origin is refused before storage work', async t => {
-  const { reporter, records } = recordingComposedReporter();
+  const errors = t.mock.method(console, 'error', () => undefined);
+  const { reporter, records, reports } = recordingComposedReporter();
   const f = await policyFixture({ t });
   const blocker = path.join(f.directory, 'blocked-site');
   await fs.writeFile(blocker, 'not a directory');
@@ -187,8 +188,11 @@ test('a receipt write failure issues no cookie; foreign Origin is refused before
   const body = JSON.parse(failed.body) as { error: string; errorId: string };
   assert.equal(body.error, 'Your choice could not be saved. Try again.');
   assert.match(body.errorId, /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/);
+  // The composed reporter is the save failure's one sink (host record + tracker report); no legacy console line.
   assertReporterDiagnostics({ records, operation: 'consent:save', diagnostics: [/ENOTDIR|EEXIST|not a directory/] });
-  assert.equal((records[0]![1] as { meta: { errorId: string } }).meta.errorId, body.errorId, 'the reply carries the recorded incident id');
+  assert.equal((records[0]![1] as { meta: { errorId: string } }).meta.errorId, body.errorId);
+  assert.equal(reports.length, 1, 'the save failure is reported once to the tracker');
+  assert.ok(!JSON.stringify(errors.mock.calls.map(call => call.arguments)).includes(body.errorId), 'no legacy console sink line for this incident');
 });
 
 test('an explicit US grant without a valid durable receipt remains denied', async t => {

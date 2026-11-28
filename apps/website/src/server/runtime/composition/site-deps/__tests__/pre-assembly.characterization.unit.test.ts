@@ -5,7 +5,7 @@ import ts from "typescript";
 
 // Pins what this slice must not change: its call sits where the moved statements sat, the moved
 // statements keep their order, and inputs that are built later are only read lazily.
-const DEPS = new URL("../../deps.ts", import.meta.url);
+const DEPS = new URL("../assembly-phases.ts", import.meta.url);
 const SLICE = new URL("../pre-assembly.ts", import.meta.url);
 const parse = (url: URL): ts.SourceFile => ts.createSourceFile(url.pathname, fs.readFileSync(url, "utf8"), ts.ScriptTarget.Latest, true);
 const firstLine = (node: ts.Node): string => node.getText().split("\n")[0].trim();
@@ -15,11 +15,11 @@ function bodyOf(file: ts.SourceFile, name: string): readonly ts.Statement[] {
   return found.body.statements;
 }
 
-test("B24: the call keeps the moved statements' place in composeSiteRouteDeps", () => {
-  const body = bodyOf(parse(DEPS), "composeSiteRouteDeps");
+test("B24: the call keeps the moved statements' place in assembleRouteDepsPhase", () => {
+  const body = bodyOf(parse(DEPS), "assembleRouteDepsPhase");
   const at = body.findIndex((s) => ts.isVariableStatement(s) && s.declarationList.declarations.some((d) => d.initializer && ts.isCallExpression(d.initializer) && d.initializer.expression.getText() === "composePreAssembly"));
   assert.ok(at > 0, "slice call missing");
-  assert.equal(firstLine(body[at - 1]), "bindSharedApiOAuth = agentPluginConnections.apiConnections.host.sharedOAuth?.bind;");
+  assert.equal(firstLine(body[at - 1]), "const { mediaAccessEvidence, dbPath, overrides, onStoreClose, formCollectionProviders, agentPluginLayout, agentPluginLifecycle, assistantAgentInventory, federatedMcpPresetRegistry, resolvedSiteBinding, resolvedThemesDir, skillLayout, kernel, blobStore, isMediaRemote, mediaIsRemoteByEnv, resolvedUploadsDir, workspaceId, publishTrustRevocations, chat, mediaProviders, clock, idGen, pluginActivationRepo, postSearchBackfillReady, reportToolAuditError, pluginRuntime, adminPasswordResetReady, analyticsSettingsReady, assistantSettingsReady, commentsSettingsReady, executionSettingsReady, identity, presentationRepo, seoReady, settingsPrincipals, settingsReady, settingsRepo, settingsUiTabsReady, siteDisplayName, siteSettingsReady, siteTimeZone, siteTitlePreservationStore, siteTitleReady, siteTitleSettingsDeps, blobHydrationReady, commentsReady, mediaTransformReady, menuBindingsReady, menuRepo, navLocationBindingRepo, newsletterListRepo, newsletterReady, transformDefinitionRepo, assetRenditionRepo, bus, originRegistry, outbox, redirectHitSink, redirectRepo, formDeliveryRepo, sqliteTrashDb, trashRegistry, trashRepo, trashAdapters, isInTrash, removePlugin, removeUser, trash, trashTransaction, redirectsWriteDeps, databaseIntrospection, databaseLedgerRepo, dbOps, migrationRunsRepo, publishContentRunRepo, restorePointsRepo, entryRefsRepo, entryRepo, formDefinitionRepo, sqliteEntryTermRepo, stampWatermark, taxonomyRepo, taxonomyRevisionRepo, termRepo, widgetBindingRepo, commentsCapability, commentsModule, contentTypeIndexProvisioner, contentTypeRepo, formSubmissionRepo, memberRepo, newsletterHooks, newsletterKeyring, newsletterSubscriberDirectory, runtimeMode, siteAssistantSecretKeyring, siteAssistantSecretSealer, externalMcpOAuthDevices, externalMcpServerRepo, siteAssistantCredentialRepo, siteReferenceRepo, projectSiteId, projectStore, projectVault, customCredentialSetRepo, providerConfigSource, providerPlugins, projectKeys, aiTraceSink, observability, tracker, customCredentialsHttpClient, mailDurableOutboxReady, mediaImportHttpClient, outboundTestOrigins, publishContentPeerHttpClient, resolvedMailer, siteBackupHttpClient, assetBlobRepo, mediaRepo, postRepo, mediaContentTypeStore, publishContentBaselineRepo, publishContentBundleRepo, publishContentFileBlobIndex, publishContentPeerRepo, publishContentSeedHash, removeTheme, siteThemes, publishContentApplyPort, agentPluginConnections, derivedPublicOrigin, externalMcpOAuthHttpPorts, guardedOutboundHttpClient, consoleLogger } = required;");
   assert.equal(firstLine(body[at + 1]), "const routeDeps: NewsletterRouteDeps & ByokToolSurfaceDeps = {");
 });
 

@@ -63,8 +63,7 @@ function selectedCapabilities({ keys }: { keys: readonly string[] }): Partial<Re
 
 
 function staleOrEnded({ error, ended }: { error: unknown; ended: Error }): boolean {
-  // A writer may reject with a non-object (even null); that is never a stale revision and must propagate as-is.
-  if (error === ended) return true;
-  if (typeof error !== 'object' || error === null) return false;
-  return (error as { code?: string }).code === 'REVISION_CONFLICT' || (error as Error).name === 'SettingsRevisionConflictError';
+  // A thrown null/undefined is not a conflict; reading its fields must not replace it with a TypeError.
+  const fields = (error ?? {}) as { code?: string; name?: string };
+  return error === ended || fields.code === 'REVISION_CONFLICT' || fields.name === 'SettingsRevisionConflictError';
 }

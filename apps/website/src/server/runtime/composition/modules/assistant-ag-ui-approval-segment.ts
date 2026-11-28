@@ -51,6 +51,7 @@ function expiryField({ meta }: { meta: Record<string, unknown> }, _optional = {}
   return typeof expiresAtMs === "number" && Number.isFinite(expiresAtMs) ? { expiresAtMs } : {};
 }
 
+// Lookahead, not a consumed `\n`: adjacent `id:` lines each need the preceding newline as their anchor.
 const ID_LINE = /(?:^|\n)id:[ ]?([^\n\r]*)(?=\r?\n)/g;
 
 /**

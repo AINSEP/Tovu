@@ -25,7 +25,7 @@ function eagerReads(statements: readonly ts.Node[], getters: readonly string[]):
   return eager;
 }
 function literalItems(): string[] {
-  const statement = bodyOf(parse(DEPS), "composeSiteRouteDeps").find((s) => ts.isVariableStatement(s) && s.declarationList.declarations[0]?.name.getText() === "routeDeps");
+  const statement = bodyOf(parse(new URL("../assembly-phases.ts", import.meta.url)), "assembleRouteDepsPhase").find((s) => ts.isVariableStatement(s) && s.declarationList.declarations[0]?.name.getText() === "routeDeps");
   assert.ok(statement && ts.isVariableStatement(statement));
   const literal = statement.declarationList.declarations[0].initializer;
   assert.ok(literal && ts.isObjectLiteralExpression(literal));
@@ -37,13 +37,13 @@ test("L4: the run calls sit where their entries sat", () => {
   const at = items.findIndex((t) => t.startsWith("...routeDepsMembersMail("));
   assert.ok(at >= 0, "first run call missing");
   assert.ok(items[at - 1].startsWith("...identity"));
-  const expected: readonly string[] = ["...routeDepsMembersMail(","...resolvedMailer.operations","...routeDepsMailFormsNewsletter(","siteAssistantRateLimiter: createRateLimiter({ profile: SITE_ASSISTANT_PER_IP, clock })"];
+  const expected: readonly string[] = ["...routeDepsMembersMail(","...resolvedMailer.operations","...routeDepsMailFormsNewsletter(","...routeDepsTaxonomyComments("];
   expected.forEach((prefix, i) => assert.ok(items[at + i]?.startsWith(prefix), `item ${at + i}: ${items[at + i]}`));
 });
 
 test("L4: each run returns its keys in tip order", () => {
   const file = parse(RUNS);
-  const keys: Record<string, readonly string[]> = {"routeDepsMembersMail":["principalRepo","removeUser","isInTrash","redirectRepo","redirectHitSink","originRegistry","redirectsWriteDeps","memberRepo","removeMember","memberTierRepo","memberSubscriptionRepo","memberSessionRepo","magicLinkRepo","mailer","settleMailer","mailStatus","setAgentPluginEnabled","mailProviderControl","mailDomainRequirements","membersMailTransport"],"routeDepsMailFormsNewsletter":["mailActivity","mailSuppressionAdmin","listCustomCredentials","mailWebhookSecretLabels","evaluateNewsletterLaunchGate","menuRepo","navLocationBindingRepo","removeMenu","webhookSubscriptionRepo","webhookDeliveryRepo","webhookSigner","mediaRepo","assetBlobRepo","assetRenditionRepo","mediaContentTypeStore","blobStore","documentTextExtractors","blobHydrationReady","adminPasswordResetReady","transformDefinitionRepo","imageTransformer","imageCodec","newsletterReady","newsletterCampaignRepo","newsletterListRepo","newsletterSubscriptionRepo","newsletterAudienceSnapshotRepo","newsletterSendRepo","newsletterConfirmationTokenRepo","membersConsentCapability","newsletterSubscriberDirectory","newsletterKeyring","newsletterHooks","formDefinitionRepo","formCollectionProviders","formSubmissionRepo","formSubmissionAttempts","removeFormSubmission","executeCommand","formsRateLimiter"]};
+  const keys: Record<string, readonly string[]> = {"routeDepsMembersMail":["principalRepo","removeUser","isInTrash","redirectRepo","redirectHitSink","originRegistry","redirectsWriteDeps","memberRepo","removeMember","memberTierRepo","memberSubscriptionRepo","memberSessionRepo","magicLinkRepo","membersMailTransport","mailer","settleMailer","mailStatus","setAgentPluginEnabled","mailProviderControl","mailDomainRequirements"],"routeDepsMailFormsNewsletter":["mailActivity","mailSuppressionAdmin","listCustomCredentials","mailWebhookSecretLabels","evaluateNewsletterLaunchGate","menuRepo","navLocationBindingRepo","removeMenu","webhookSubscriptionRepo","webhookDeliveryRepo","webhookSigner","mediaRepo","assetBlobRepo","assetRenditionRepo","mediaContentTypeStore","blobStore","documentTextExtractors","blobHydrationReady","adminPasswordResetReady","transformDefinitionRepo","imageTransformer","imageCodec","newsletterReady","newsletterCampaignRepo","newsletterListRepo","newsletterSubscriptionRepo","newsletterAudienceSnapshotRepo","newsletterSendRepo","newsletterConfirmationTokenRepo","membersConsentCapability","newsletterSubscriberDirectory","newsletterKeyring","newsletterHooks","formDefinitionRepo","formCollectionProviders","formSubmissionRepo","formSubmissionAttempts","removeFormSubmission","executeCommand","formsRateLimiter"]};
   for (const [name, expected] of Object.entries(keys)) {
     const ret = bodyOf(file, name).find((s): s is ts.ReturnStatement => ts.isReturnStatement(s));
     assert.ok(ret?.expression && ts.isObjectLiteralExpression(ret.expression), name);

@@ -30,6 +30,7 @@ const fileOf = (name: string): URL => (["assembleRouteDepsPhase","finishRouteDep
 test("R: the root is its fixed points and the phase calls, in order", () => {
   const expected: readonly string[] = [
     "const { store, onStoreClose } = opened;",
+    "const mediaAccessEvidence = createMediaAccessEvidence();",
     "const pendingLifecycleEvents: Array<Parameters<RouteDeps['tracker']['capture']>> = [];",
     "let lifecycleTracker: Pick<RouteDeps['tracker'], 'capture'> = { capture: (input, options =",
     "let routeDepsBuiltForPluginHost: { readonly pluginHost?: RouteDeps[\"pluginHost\"] } | undef",
@@ -59,6 +60,7 @@ test("R: the root is its fixed points and the phase calls, in order", () => {
     "const { adminSurfaceHandlersReady, siteAppBootWork, routeDeps, widgetAdoptionReady } = ass",
     "routeDepsBuiltForPluginHost = routeDeps;",
     "finishRouteDepsPhase({ dbPath, opened, agentPluginLayout, resolvedSiteBinding, resolvedThe",
+    "registerSiteStoreHooks({ routeDeps, hooks: { dbPath, beforeStoreClose: opened.beforeStoreClose,",
     "await registerContentAnalytics({ deps: { bus, tracker, workspaceId } });",
     "return routeDeps;"
   ];
@@ -102,7 +104,7 @@ test("R: each phase holds its root statements in root order", () => {
       "instrumentStorageKernel({ kernel, observability });",
       "instrumentStorageKernel({ kernel: chat, observability });",
       "const { resolvedMailer, mailDurableOutboxReady, customCredentialsHttpClient, siteBackupHttpClient, o",
-      "const { postRepo, changeSets, mediaRepo, assetBlobRepo } = composeContentStores({ kernel });"
+      "const { postRepo, changeSets, mediaRepo, assetBlobRepo } = composeContentStores({ kernel, mediaAccessEvidence, clock, prepareOutboxEvent: "
     ],
     "composePublishingPhase": [
       "const { mediaContentTypeStore, publishContentBundleRepo, publishContentBaselineRepo, publishContentF",
@@ -112,8 +114,10 @@ test("R: each phase holds its root statements in root order", () => {
     "assembleRouteDepsPhase": [
       "const { adminSurfaceHandlersReady, siteAppBootWork, seoDeps, sitemapService, resolveRouteDeps, siteC",
       "const routeDeps: NewsletterRouteDeps & ByokToolSurfaceDeps = {",
+      "registerPageHtmlReverter({ editPermission: PAGES_EDIT_HTML_PERMISSION, registry: routeDeps.revertRe",
       "resolveRouteDeps(routeDeps);",
       "const { widgetAdoptionReady } = wireFormsAndSearch({ siteTitleReady, menuBindingsReady, mediaTransfo",
+      "routeDeps.siteUpdateRuntime = bindSiteUpdateRuntime({",
       "const commerceBinding = compositionCommerce({ dbPath, overrides, resolvedSiteBinding, agentPluginLay",
       "routeDeps.commerce = commerceBinding.commerce;",
       "routeDeps.commerceCatalog = commerceBinding.commerceCatalog;",
