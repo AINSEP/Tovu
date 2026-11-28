@@ -44,7 +44,7 @@ function post(overrides: Partial<PostRecord> = {}): PostRecord {
 
 const ADAPTERS: { name: string; make: () => PostRepoPort }[] = [
   { name: "InMemoryPostRepo", make: () => new InMemoryPostRepo({}) },
-  { name: "SqlitePostRepo", make: () => new SqlitePostRepo({ store: openContentDb(":memory:"), mediaAccessEvidence: createMediaAccessEvidence() }) },
+  { name: "SqlitePostRepo", make: () => new SqlitePostRepo({ store: openContentDb({ filePath: ":memory:" }), mediaAccessEvidence: createMediaAccessEvidence() }) },
   { name: "PglitePostRepo", make: () => makePglitePostRepo().repo },
 ];
 

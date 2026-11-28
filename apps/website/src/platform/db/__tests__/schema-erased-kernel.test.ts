@@ -14,17 +14,17 @@ import { openContentDb } from "../sqlite/content-db.js";
 
 describe("schemaErasedKernel", () => {
   test("returns the kernel contentKernel returns for the same content db handle", () => {
-    const db = openContentDb(":memory:");
+    const db = openContentDb({ filePath: ":memory:" });
     assert.equal(schemaErasedKernel({ store: db }), contentKernel({ store: db }));
   });
 
   test("returns a kernel passed as the store unchanged", () => {
-    const kernel = contentKernel({ store: openContentDb(":memory:") });
+    const kernel = contentKernel({ store: openContentDb({ filePath: ":memory:" }) });
     assert.equal(schemaErasedKernel({ store: kernel }), kernel);
   });
 
   test("a transaction opened through one view is joined by the other and rolls back both writes", async () => {
-    const db = openContentDb(":memory:");
+    const db = openContentDb({ filePath: ":memory:" });
     const erased = schemaErasedKernel({ store: db });
     const typed = contentKernel({ store: db });
     await typed.execute(sql`CREATE TABLE erased_probe (id INTEGER PRIMARY KEY)`);

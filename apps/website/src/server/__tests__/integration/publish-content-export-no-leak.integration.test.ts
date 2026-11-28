@@ -277,7 +277,7 @@ test("GET .../publish-content/export never leaks a row from any sensitive table,
   });
 
   const siteDir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-publish-no-leak-"));
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   let closeStore: (() => Promise<void>) | undefined;
   let server: ReturnType<typeof createServer> | undefined;
   t.after(async () => {

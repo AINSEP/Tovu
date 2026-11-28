@@ -92,7 +92,7 @@ test("U-004-B1 (symlink at the target, serve path): bootSiteDir's .site-meta.jso
 
   fs.writeFileSync(path.join(realDestination, "config.json"), JSON.stringify({ name: "Symlinked Serve", domain: null, port: null }));
   const dbPath = path.join(realDestination, "content.db");
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   db.insert(workspaces).values({ id: "ws-symlink", name: "Symlink WS", slug: "symlink-ws", createdAt: "2026-01-01T00:00:00.000Z" }).run();
   db.$client.close();
   const runtime = runtimeSchemaVersion();

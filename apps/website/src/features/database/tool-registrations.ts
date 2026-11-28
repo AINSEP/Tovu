@@ -47,9 +47,8 @@ const MIGRATE_FORWARD_DIALOG_COPY = {
   confirmLabel: "Update database",
 };
 export function buildDatabaseRegistrations(
-  routeDeps: DatabaseToolDeps,
-  surfaces: AssistantSurfaceDeps = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) },
-  { mutationActor }: { readonly mutationActor: DatabaseMutationActorBinding },
+  { routeDeps, mutationActor }: { routeDeps: DatabaseToolDeps; readonly mutationActor: DatabaseMutationActorBinding },
+  { surfaces = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) }: { surfaces?: AssistantSurfaceDeps } = {},
 ): ToolRegistration[] {
   return buildWithPorts({ ...routeDeps, surfaces, mutationActor,
     catalog: getDatabaseAgentToolCatalog(), messages: TOVU_DATABASE_MESSAGES, migrateForwardDialog: MIGRATE_FORWARD_DIALOG_COPY,
@@ -60,5 +59,5 @@ export function buildDatabaseRegistrations(
 }
 
 export function contributeDatabaseTools({ mutationActor }: { mutationActor: DatabaseMutationActorBinding }, _optional = {}): ToolContributor<DatabaseToolDeps, AssistantSurfaceDeps> {
-  return { domain: 'database', build: (deps, surfaces) => buildDatabaseRegistrations(deps, surfaces, { mutationActor }), risk: databaseDerivedRisk };
+  return { domain: 'database', build: (routeDeps, surfaces) => buildDatabaseRegistrations({ routeDeps, mutationActor }, { surfaces }), risk: databaseDerivedRisk };
 }

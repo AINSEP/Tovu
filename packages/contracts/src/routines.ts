@@ -41,7 +41,11 @@ export const ROUTINE_BEACON_MAX_BYTES = 4096;
 export type RoutineReconcileMessage = Readonly<{ type: "routines.reconcile"; reason: "wake" }>;
 
 /** Exact-shape check for {@link RoutineReconcileMessage}: any other key or value is ignored by the child. */
-export function isRoutineReconcileMessage(value: unknown): value is RoutineReconcileMessage {
+export function isRoutineReconcileMessage(
+  required: { value: unknown },
+  _optional: Record<string, never> = {},
+): required is { value: RoutineReconcileMessage } {
+  const { value } = required;
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
   return Object.keys(record).length === 2 && record["type"] === "routines.reconcile" && record["reason"] === "wake";
@@ -82,7 +86,15 @@ export function parseRoutineRunMarker({ value }: { value: unknown }, _optional =
   const keys = Object.keys(marker).sort().join(",");
   if (keys !== "catchUp,routineId,runId,slotAt") return null;
   const { routineId, runId, catchUp, slotAt } = marker;
-  const slotOk = slotAt === null || (typeof slotAt === "number" && Number.isFinite(slotAt));
-  if (typeof routineId !== "string" || routineId === "" || typeof runId !== "string" || runId === "" || typeof catchUp !== "boolean" || !slotOk) return null;
-  return { routineId, runId, catchUp, slotAt: slotAt as number | null };
+  if (!isMarkerSlot(slotAt)) return null;
+  if (!isMarkerId(routineId) || !isMarkerId(runId) || typeof catchUp !== "boolean") return null;
+  return { routineId, runId, catchUp, slotAt };
+}
+
+function isMarkerId(value: unknown): value is string {
+  return typeof value === "string" && value !== "";
+}
+
+function isMarkerSlot(value: unknown): value is number | null {
+  return value === null || (typeof value === "number" && Number.isFinite(value));
 }

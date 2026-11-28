@@ -49,7 +49,7 @@ function siteDir(t: TestContext): string {
 async function siteWithSealedKey(t: TestContext, hex: string): Promise<string> {
   const dir = siteDir(t);
   const dbPath = path.join(dir, CONTENT_DB_FILENAME);
-  openContentDb(dbPath).$client.close();
+  openContentDb({ filePath: dbPath }).$client.close();
   const kernel = openSqliteFileKernel<ContentDatabase>({ filePath: dbPath }) as unknown as ContentKernel;
   try {
     await seedPrincipals(kernel, WS, ["principal-1"]);

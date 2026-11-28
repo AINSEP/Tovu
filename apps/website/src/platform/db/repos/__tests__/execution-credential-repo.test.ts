@@ -57,7 +57,7 @@ function seedIdentities(db: ReturnType<typeof openContentDb>, ids: { workspaceId
 }
 
 function openSeededDb() {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   seedIdentities(db, { workspaceIds: [WORKSPACE, OTHER_WORKSPACE], principalIds: [ADMIN_A, ADMIN_B] });
   return db;
 }

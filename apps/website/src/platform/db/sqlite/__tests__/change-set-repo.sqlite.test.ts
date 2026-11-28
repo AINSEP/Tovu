@@ -62,13 +62,13 @@ function item(overrides: Partial<ChangeSetItemRecord> = {}): ChangeSetItemRecord
 }
 
 function openRepo(): SqliteChangeSetRepo {
-  return new SqliteChangeSetRepo({ store: openContentDb(":memory:") });
+  return new SqliteChangeSetRepo({ store: openContentDb({ filePath: ":memory:" }) });
 }
 
 /** A change set written before provenance was recorded: new inserts must name an actor, so the
  *  actor-less historical row is seeded at the read-fixture boundary rather than cast past the insert contract. */
 async function seedHistoricalActorless(): Promise<SqliteChangeSetRepo> {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const repo = new SqliteChangeSetRepo({ store: db });
   await repo.insert({ record: record(), items: [item()] });
   db.$client.prepare("UPDATE change_sets SET actor_id = NULL, actor_kind = NULL WHERE id = 'cs-1'").run();

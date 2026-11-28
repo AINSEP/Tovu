@@ -59,7 +59,7 @@ test("exact names only: plugin tables and look-alikes keep the generic rules", (
 
 test("every table in the real migrated schema is classified: denied, or on the reviewed sendable list", async (t) => {
   const { openContentDb } = await import("#src/platform/db/sqlite/content-db");
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const client = (db as unknown as { $client: { prepare(sql: string): { all(): Array<{ name: string }> }; close(): void } }).$client;
   t.after(() => client.close());
   const sendable: string[] = [];

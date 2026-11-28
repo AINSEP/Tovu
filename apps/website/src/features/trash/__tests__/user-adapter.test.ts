@@ -47,7 +47,7 @@ interface Fixture {
  *  below passes a fixed one on purpose. Distinct from the identity library's own `{newId()}`
  *  generator ({@link counterIdGenNew}) — the two ports use different method names. */
 async function setup(workspaceId: string, idGen: { next(): string } = counterIdGen()): Promise<Fixture> {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   // `trashed_items.workspace_id` FKs to `workspaces` (see `form-trash-flow.test.ts`'s identical setup).
   db.$client
     .prepare(`INSERT OR IGNORE INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)`)

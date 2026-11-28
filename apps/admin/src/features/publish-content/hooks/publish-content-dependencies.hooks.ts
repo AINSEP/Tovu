@@ -143,6 +143,68 @@ function fakePublishPlanIdentity({ options, idSuffix }: { options: FakePublishCo
     planHash: `${options.planHash ?? "fake-plan-hash"}${idSuffix}`, bundleId: `${options.bundleId ?? "fake-bundle"}${idSuffix}` };
 }
 
+function fakeConnectedDestination(
+  { options, input }: { options: FakePublishContentPortOptions; input: { siteUrl?: string } },
+): AdminPublishDestinationView {
+  // Default success shape: connects to whatever candidate `destination` (or its own default)
+  // offered, as one peer — matching the real route's `201` response.
+  const candidateUrl = options.destination?.candidateUrl ?? DEFAULT_DESTINATION.candidateUrl;
+  const baseUrl = input.siteUrl ?? candidateUrl ?? "https://example.test";
+  const site: PublishContentPeerView = {
+    id: "peer-connected",
+    label: new URL(baseUrl).host,
+    baseUrl,
+    remoteWorkspaceId: "workspace-local",
+    masked: null,
+    hasCredential: false,
+  };
+  return {
+    connected: true,
+    site,
+    candidateUrl: null,
+    message: `This computer publishes to ${site.label}.`,
+    nextStep: null,
+  };
+}
+
+function fakePublishPlanResult(
+  { options, input }: { options: FakePublishContentPortOptions; input: Parameters<PublishContentPort["planPublish"]>[0] },
+): PublishContentPlanResult {
+  const report = options.report ?? { refused: false, refusalReason: null, applyOrder: [], rows: [] };
+  const liveCanOverwrite = options.liveCanOverwrite ?? true;
+  const { rows, idSuffix } = stageFakeReport({ report, input });
+  return {
+    ...fakePublishPlanIdentity({ options, idSuffix }),
+    details: idSuffix === "" ? report : { ...report, rows },
+    liveCanOverwrite,
+    ...(options.notSupportedByLive === undefined ? {} : { notSupportedByLive: options.notSupportedByLive }),
+    ...(input.overwriteEntityKeys === undefined ? {} : { overwriteEntityKeys: input.overwriteEntityKeys }),
+  };
+}
+
+function fakePublishExecution(
+  { calls, options }: { calls: FakePublishContentPortCalls; options: FakePublishContentPortOptions },
+): Pick<PublishContentPort, "confirmPublish" | "executePublish"> {
+  return {
+    async confirmPublish(input): Promise<PublishContentConfirmResult> {
+      calls.confirmPublish.push(input);
+      if (options.confirmError) throw options.confirmError;
+      return { confirmationToken: options.confirmationToken ?? "fake-token" };
+    },
+    async executePublish(input): Promise<PublishContentExecuteResult> {
+      calls.executePublish.push(input);
+      if (options.executeError) throw options.executeError;
+      return (
+        options.executeResult ?? {
+          restorePointId: "fake-restore-point",
+          runId: "fake-run",
+          changeSetIds: ["fake-change-set"],
+        }
+      );
+    },
+  };
+}
+
 /**
  * An in-memory {@link PublishContentPort} for tests — "every port gets a fake" (see
  * `dashboard-dependencies.hooks.ts`). Also the reason this dialog could be built and tested against
@@ -178,57 +240,13 @@ export function createFakePublishContentPort(
       calls.connectDestination.push(input);
       if (options.connectError) throw options.connectError;
       if (options.connectResult) return options.connectResult;
-      // Default success shape: connects to whatever candidate `destination` (or its own default)
-      // offered, as one peer — matching the real route's `201` response.
-      const candidateUrl = options.destination?.candidateUrl ?? DEFAULT_DESTINATION.candidateUrl;
-      const baseUrl = input.siteUrl ?? candidateUrl ?? "https://example.test";
-      const site: PublishContentPeerView = {
-        id: "peer-connected",
-        label: new URL(baseUrl).host,
-        baseUrl,
-        remoteWorkspaceId: "workspace-local",
-        masked: null,
-        hasCredential: false,
-      };
-      return {
-        connected: true,
-        site,
-        candidateUrl: null,
-        message: `This computer publishes to ${site.label}.`,
-        nextStep: null,
-      };
+      return fakeConnectedDestination({ options, input });
     },
     async planPublish(input): Promise<PublishContentPlanResult> {
       calls.planPublish.push(input);
       if (options.planError) throw options.planError;
-      const report = options.report ?? { refused: false, refusalReason: null, applyOrder: [], rows: [] };
-      const liveCanOverwrite = options.liveCanOverwrite ?? true;
-
-      const { rows, idSuffix } = stageFakeReport({ report, input });
-
-      return {
-        ...fakePublishPlanIdentity({ options, idSuffix }),
-        details: idSuffix === "" ? report : { ...report, rows },
-        liveCanOverwrite,
-        ...(options.notSupportedByLive === undefined ? {} : { notSupportedByLive: options.notSupportedByLive }),
-        ...(input.overwriteEntityKeys === undefined ? {} : { overwriteEntityKeys: input.overwriteEntityKeys }),
-      };
+      return fakePublishPlanResult({ options, input });
     },
-    async confirmPublish(input): Promise<PublishContentConfirmResult> {
-      calls.confirmPublish.push(input);
-      if (options.confirmError) throw options.confirmError;
-      return { confirmationToken: options.confirmationToken ?? "fake-token" };
-    },
-    async executePublish(input): Promise<PublishContentExecuteResult> {
-      calls.executePublish.push(input);
-      if (options.executeError) throw options.executeError;
-      return (
-        options.executeResult ?? {
-          restorePointId: "fake-restore-point",
-          runId: "fake-run",
-          changeSetIds: ["fake-change-set"],
-        }
-      );
-    },
+    ...fakePublishExecution({ calls, options }),
   };
 }

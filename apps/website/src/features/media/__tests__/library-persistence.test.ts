@@ -57,13 +57,13 @@ for (const adapter of eachDialect({ tables: ['media_slug_history', 'asset_rendit
 test('Library: document metadata and original bytes survive a real SQLite and filesystem restart', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'library-restart-')); t.after(() => rm(dir, { recursive: true, force: true }));
   const { deps: memory } = libraryFixture();
-  const filename = join(dir, 'content.db'); let db = openContentDb(filename);
+  const filename = join(dir, 'content.db'); let db = openContentDb({ filePath: filename });
   const makeDeps = () => ({ ...memory, createHash, mediaRepo: new SqliteMediaRepo({ store: db }), blobRepo: new SqliteAssetBlobRepo({ store: db }),
     renditionRepo: new SqliteAssetRenditionRepo({ store: db }), blobStore: new LocalFsBlobStore({ rootDir: join(dir, 'uploads') }) });
   const first = makeDeps();
   const { media } = await uploadMedia({ deps: first, input: { workspaceId: 'site-a', kind: 'document', filename: 'restart.md',
     contentType: 'text/markdown', bytes: Buffer.from('Persistent source'), createdByPrincipal: 'uploader' } });
-  db.$client.close(); db = openContentDb(filename);
+  db.$client.close(); db = openContentDb({ filePath: filename });
   try {
     const later = makeDeps();
     assert.equal((await later.blobRepo.findByHash({ workspaceId: 'site-a', sha256: media.source.sha256 }))?.documentOwned, true);

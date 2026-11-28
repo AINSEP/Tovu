@@ -64,7 +64,7 @@ function nextRecord(from: PostRecord, text: string): PostRecord {
 
 function openTempSqliteRepo() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "post-save-if-version-sqlite-"));
-  const db = openContentDb(path.join(tmpDir, "content.db"));
+  const db = openContentDb({ filePath: path.join(tmpDir, "content.db") });
   return { db, repo: new SqlitePostRepo({ store: db, mediaAccessEvidence: createMediaAccessEvidence() }), cleanup: () => fs.rmSync(tmpDir, { recursive: true, force: true }) };
 }
 

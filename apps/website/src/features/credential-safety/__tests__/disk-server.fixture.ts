@@ -12,7 +12,7 @@ import { createNoopObservabilityPort } from '@jini-ai/core/contracts/observabili
 import { registerAdminExternalMcpListRoute, registerAdminExternalMcpPutRoute } from '#src/server/runtime/composition/modules/external-mcp';
 import { registerAdminExternalMcpProbeRoute, type ExternalMcpProbeRouteDeps } from '#src/server/runtime/composition/modules/external-mcp';
 
-const db = openContentDb(process.argv[2]!);
+const db = openContentDb({ filePath: process.argv[2]! });
 db.$client.pragma('journal_mode = WAL');
 db.$client.pragma('wal_autocheckpoint = 0');
 const workspaceId = 'credential-safety';

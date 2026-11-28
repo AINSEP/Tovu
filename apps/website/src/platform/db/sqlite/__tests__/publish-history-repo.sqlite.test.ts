@@ -44,7 +44,7 @@ function seedWorkspaces(db: ReturnType<typeof openContentDb>, ids: string[]): vo
 }
 
 function openSeededDb() {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   seedWorkspaces(db, [WORKSPACE, OTHER_WORKSPACE]);
   return db;
 }

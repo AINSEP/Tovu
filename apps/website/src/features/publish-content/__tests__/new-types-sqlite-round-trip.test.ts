@@ -38,7 +38,7 @@ import { applyReport, makeSite, packAll, plan, registerOnly, roundTrip, WORKSPAC
 const at = "2026-09-01T00:00:00.000Z";
 
 function instance(name: string) {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const repos = {
     forms: formDefinitionRepoFor({ kernel: schemaErasedKernel({ store: db }), tables: FORMS_TABLES }),
     contentTypes: contentTypeRepoFor({ store: db }),

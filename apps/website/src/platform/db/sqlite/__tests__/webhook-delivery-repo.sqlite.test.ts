@@ -353,10 +353,10 @@ runContractSuite("InMemory", () => {
   });
 });
 
-runContractSuite("SqliteWebhookDeliveryRepo", () => new SqliteWebhookDeliveryRepo({ store: openContentDb(":memory:") }));
+runContractSuite("SqliteWebhookDeliveryRepo", () => new SqliteWebhookDeliveryRepo({ store: openContentDb({ filePath: ":memory:" }) }));
 
 test("ADR-046 fold-in item 5 (GAP-05/GAP-12): SqliteWebhookDeliveryRepo.enqueue()'s optional envelope argument is durably readable BEFORE any separate save() call ever runs", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const repo = new SqliteWebhookDeliveryRepo({ store: db });
 
   // The envelope rides into enqueue() itself — save() is never called in this test at all. If
@@ -372,13 +372,13 @@ test("SqliteWebhookDeliveryRepo: a fresh repo instance against the same underlyi
   const dir = mkdtempSync(join(tmpdir(), "tovu-deliveries-restart-"));
   const dbPath = join(dir, "content.db");
   try {
-    const writer = openContentDb(dbPath);
+    const writer = openContentDb({ filePath: dbPath });
     try {
       const first = new SqliteWebhookDeliveryRepo({ store: writer });
       await first.enqueue({ record: makeDelivery() });
       await first.save({ deliveryId: "delivery-1", envelope: makeEnvelope() });
     } finally { writer.$client.close(); }
-    const reader = openContentDb(dbPath);
+    const reader = openContentDb({ filePath: dbPath });
     try {
       const rehydrated = new SqliteWebhookDeliveryRepo({ store: reader });
       assert.deepEqual(await rehydrated.findById({ workspaceId: "workspace-1", id: "delivery-1" }), makeDelivery());
@@ -403,7 +403,7 @@ async function prepareWebhookReplay() {
   const signer = createFixedSecretSigner({ secrets: new Map([
     ["sub-1", Buffer.from("shared-secret")], ["sub-2", Buffer.from("shared-secret")],
   ]) });
-  return { dir, dbPath, store: openContentDb(dbPath), time, clock, subscriptionRepo, signer };
+  return { dir, dbPath, store: openContentDb({ filePath: dbPath }), time, clock, subscriptionRepo, signer };
 }
 
 test("an accepted webhook POST replays after lost settlement with a stable ID and fenced attempts", async t => {
@@ -431,7 +431,7 @@ test("an accepted webhook POST replays after lost settlement with a stable ID an
       assert.deepEqual(await repo.findById({ workspaceId: "workspace-1", id: "delivery-1" }),
         makeDelivery({ status: "delivering", attempts: 1, nextAttemptAt: "2026-07-10T00:00:01.000Z" }), "the accepted attempt remains leased and unsettled");
     } finally { rig.store.$client.close(); }
-    const store = openContentDb(rig.dbPath);
+    const store = openContentDb({ filePath: rig.dbPath });
     try {
       repo = new SqliteWebhookDeliveryRepo({ store }); deps.deliveryRepo = repo; deps.envelopeStore = repo;
       rig.time.iso = "2026-07-10T00:00:01.000Z";
@@ -459,7 +459,7 @@ test("an accepted webhook POST replays after lost settlement with a stable ID an
  * contract-suite idempotency test uses, and must be a silent no-op too.
  */
 test("SqliteWebhookDeliveryRepo.enqueue: a colliding id (PRIMARY KEY, not the unique index) is also a silent no-op", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const repo = new SqliteWebhookDeliveryRepo({ store: db });
   await repo.enqueue({ record: makeDelivery() });
 
@@ -474,7 +474,7 @@ test("SqliteWebhookDeliveryRepo.enqueue: a colliding id (PRIMARY KEY, not the un
 /** The other side: a constraint failure that is NOT a uniqueness violation at all (here, a NOT
  *  NULL failure on `topic`) must propagate, not be swallowed as "already enqueued". */
 test("SqliteWebhookDeliveryRepo.enqueue: a non-uniqueness constraint violation (NOT NULL) is rethrown, not swallowed", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const repo = new SqliteWebhookDeliveryRepo({ store: db });
 
   // `topic` is `NOT NULL` in the schema; `WebhookTopic` itself disallows null, so this cast is the

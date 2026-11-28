@@ -44,7 +44,7 @@ function buildDevSite(opts: { metaText?: string; config?: boolean; db?: boolean 
     fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ name: "Dev Site", domain: null, port: null }));
   }
   if (opts.db !== false) {
-    const db = openContentDb(path.join(dir, "content.db"));
+    const db = openContentDb({ filePath: path.join(dir, "content.db") });
     db.insert(workspaces).values({ id: "ws-dev", name: "Dev", slug: "dev", createdAt: "2026-01-01T00:00:00.000Z" }).run();
     db.$client.close();
   }
@@ -237,7 +237,7 @@ test("ensureSiteKeyForBoot: with no content.db yet it mints the key-only shape (
     const keyOnly = readMeta(dir);
     assert.deepEqual(Object.keys(keyOnly), ["siteKeyId", "siteKeyFingerprint"], "key-only: the minted id plus the fingerprint ensureSiteKey stamps");
 
-    const db = openContentDb(path.join(dir, "content.db"));
+    const db = openContentDb({ filePath: path.join(dir, "content.db") });
     db.insert(workspaces).values({ id: "ws-dev", name: "Dev", slug: "dev", createdAt: "2026-01-01T00:00:00.000Z" }).run();
     db.$client.close();
     await completeKeyOnlySiteMeta({ dir });

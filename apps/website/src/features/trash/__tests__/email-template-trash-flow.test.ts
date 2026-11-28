@@ -30,7 +30,7 @@ const ACTOR = { principalId: "admin-1", pluginId: null };
 
 /** Build the production registry/adapter wiring over a migrated, disposable SQLite database. */
 function harness(_required = {}, _options = {}) {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   db.$client.prepare("INSERT OR IGNORE INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)").run(WS, WS, WS, AT);
   const kernel = contentKernel({ store: db });
   const clock = createFakeClock({ startIso: AT });

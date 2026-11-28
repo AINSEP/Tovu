@@ -38,7 +38,7 @@ function delivery(id: string): WebhookDeliveryRecord {
 
 /** Opens the site store at `path` and binds the serving worker's deps to it at a settable time. */
 function openSite(path: string) {
-  const db = openContentDb(path);
+  const db = openContentDb({ filePath: path });
   let now = T0;
   const deps = {
     webhookDeliveryRepo: new SqliteWebhookDeliveryRepo({ store: db }),

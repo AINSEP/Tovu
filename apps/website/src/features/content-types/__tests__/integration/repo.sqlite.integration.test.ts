@@ -26,7 +26,7 @@ function alwaysAllow() {
 function openTempContentDb() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "content-types-sqlite-"));
   const filePath = path.join(tmpDir, "content.db");
-  const db = openContentDb(filePath);
+  const db = openContentDb({ filePath });
   return { db, filePath, tmpDir };
 }
 
@@ -53,7 +53,7 @@ test("create -> restart-simulated (fresh repo instance against the same file) ->
     // "Restart": open a brand-new ContentDb handle against the SAME file path, construct a fresh
     // repo instance, and confirm the row survives — proving real filesystem persistence, not an
     // in-process cache.
-    const dbAfterRestart = openContentDb(filePath);
+    const dbAfterRestart = openContentDb({ filePath });
     const repoAfterRestart = contentTypeRepoFor({ store: dbAfterRestart });
     const found = await repoAfterRestart.findByKey({ workspaceId: "ws-1", key: "recipe" });
     assert.ok(found);
@@ -105,7 +105,7 @@ test("revision/audit trail actually persists: register + field-change + deprecat
 
     // Restart, read revisions directly via a raw query against the real file — proves the
     // append-only ledger survives independent of the in-process repo instance.
-    const dbAfterRestart = openContentDb(filePath);
+    const dbAfterRestart = openContentDb({ filePath });
     const rows = dbAfterRestart.$client.prepare("SELECT op, content_type_key, workspace_id, state_json FROM content_type_revisions ORDER BY seq ASC").all() as Array<{
       op: string;
       content_type_key: string;
@@ -159,7 +159,7 @@ test("audit provenance persists: principal_kind distinguishes a human write from
       input: { workspaceId: "ws-1", actorId: "principal-7", key: "recipe", expectedVersion: 2 },
     });
 
-    const dbAfterRestart = openContentDb(filePath);
+    const dbAfterRestart = openContentDb({ filePath });
     const rows = dbAfterRestart.$client
       .prepare("SELECT actor_id, principal_kind FROM content_type_revisions ORDER BY seq ASC")
       .all() as Array<{ actor_id: string; principal_kind: string | null }>;

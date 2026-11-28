@@ -73,7 +73,7 @@ interface SeedRow {
 }
 
 function seedDb(dbPath: string, rows: SeedRow[]): void {
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   const insert = db.$client.prepare(
     `INSERT INTO posts (id, workspace_id, title, slug, body_json, status, kind, body_format, updated_at, version, overrides_theme_page)
      VALUES (?, ?, ?, ?, '{}', 'published', 'post', 'doc', '2026-01-01T00:00:00.000Z', 1, ?)`
@@ -85,7 +85,7 @@ function seedDb(dbPath: string, rows: SeedRow[]): void {
 }
 
 function readOverrides(dbPath: string): Record<string, 0 | 1 | null> {
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   const rows = db.$client.prepare("SELECT id, overrides_theme_page AS v FROM posts").all() as Array<{ id: string; v: 0 | 1 | null }>;
   db.$client.close();
   return Object.fromEntries(rows.map((r) => [r.id, r.v]));

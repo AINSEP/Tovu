@@ -22,7 +22,7 @@ import { purgeTenantSettings } from "@jini-ai/core/settings";
 const NOW = "2026-07-12T00:00:00.000Z";
 
 function openTestDb(): ContentDb {
-  return openContentDb(":memory:");
+  return openContentDb({ filePath: ":memory:" });
 }
 
 function seedWorkspace(db: ContentDb, id: string): void {

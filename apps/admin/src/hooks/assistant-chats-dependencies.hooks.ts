@@ -116,6 +116,50 @@ export interface FakeAssistantChatsPortOptions {
   onSaveMessage?: (conversationId: string, message: ChatMessage, attempt: number) => void;
 }
 
+function fakeConversation({ created, firstMessage }: { created: number; firstMessage: string | undefined }): AssistantConversation {
+  return {
+    id: `fake-${created}`,
+    // The real POST derives its title here, but the hook's create and lazy adoption have no seed.
+    // For those calls, append-time naming in saveMessage is what matters.
+    title: firstMessage ? deriveContentConversationTitle({ prompt: firstMessage, deriveFallback: deriveConversationTitle }) || null : null,
+    titleSource: "fallback",
+    messageCount: 0,
+    createdAt: created,
+    updatedAt: created,
+  };
+}
+
+function requireFakeConversationIndex(
+  { conversations, conversationId }: { conversations: AssistantConversation[]; conversationId: string },
+): number {
+  const index = conversations.findIndex((conversation) => conversation.id === conversationId);
+  if (index < 0) throw new HttpError({ status: 404, statusText: "Not Found" });
+  return index;
+}
+
+function persistFakeAssistantMessage(
+  { conversations, conversationId, index, messages, saved, message }: {
+    conversations: AssistantConversation[]; conversationId: string; index: number;
+    messages: Map<string, ChatMessage[]>; saved: Map<string, ChatMessage[]>; message: ChatMessage;
+  },
+): void {
+  // Upsert IN PLACE, preserving first-insert order — see {@link upsertMessage}.
+  const existing = messages.get(conversationId) ?? [];
+  const at = existing.findIndex((m) => m.id === message.id);
+  messages.set(conversationId, upsertMessage(existing, message));
+  const written = saved.get(conversationId) ?? [];
+  saved.set(conversationId, upsertMessage(written, message));
+
+  conversations[index] = withDerivedTitle(conversations[index], message);
+  // `messageCount`/`updatedAt` are list-visible after a write on the real route too.
+  const current = conversations[index];
+  conversations[index] = {
+    ...current,
+    messageCount: at >= 0 ? current.messageCount : current.messageCount + 1,
+    updatedAt: current.updatedAt + 1,
+  };
+}
+
 /**
  * An in-memory {@link AssistantChatsPort} for tests and demos.
  *
@@ -159,18 +203,7 @@ export function createFakeAssistantChatsPort(options: FakeAssistantChatsPortOpti
 
     async createConversation(_required, { firstMessage } = {}) {
       created += 1;
-      const conversation: AssistantConversation = {
-        id: `fake-${created}`,
-        // Same derivation the real POST route uses, so the fake cannot disagree with production
-        // about what counts as a title. Note this path is unused by the hook: both `create()` and
-        // lazy adoption call with no `firstMessage`, which is exactly why append-time naming
-        // (in `saveMessage` below) is the mechanism that actually matters here.
-        title: firstMessage ? deriveContentConversationTitle({ prompt: firstMessage, deriveFallback: deriveConversationTitle }) || null : null,
-        titleSource: "fallback",
-        messageCount: 0,
-        createdAt: created,
-        updatedAt: created,
-      };
+      const conversation = fakeConversation({ created, firstMessage });
       conversations.unshift(conversation);
       return conversation;
     },
@@ -214,31 +247,13 @@ export function createFakeAssistantChatsPort(options: FakeAssistantChatsPortOpti
        * "landed on a live conversation" from "landed on a dead one", and an external review found a
        * real `remove()` race that this fake was actively hiding.
        */
-      let index = conversations.findIndex((conversation) => conversation.id === conversationId);
-      if (index < 0) throw new HttpError({ status: 404, statusText: "Not Found" });
+      requireFakeConversationIndex({ conversations, conversationId });
       // Before recording, so a throwing hook leaves the fake's durable state untouched — which is
       // exactly what a real failed `PUT` does, and what makes "was it actually persisted?" a
       // meaningful question to ask this fake afterwards.
       options.onSaveMessage?.(conversationId, message, attempts);
-      index = conversations.findIndex((conversation) => conversation.id === conversationId);
-      if (index < 0) throw new HttpError({ status: 404, statusText: "Not Found" });
-
-      // Upsert IN PLACE, preserving first-insert order — see {@link upsertMessage}.
-      const existing = messages.get(conversationId) ?? [];
-      const at = existing.findIndex((m) => m.id === message.id);
-      messages.set(conversationId, upsertMessage(existing, message));
-      const written = saved.get(conversationId) ?? [];
-      saved.set(conversationId, upsertMessage(written, message));
-
-      // See {@link withDerivedTitle} for the naming rule this applies.
-      conversations[index] = withDerivedTitle(conversations[index], message);
-      // `messageCount`/`updatedAt` are list-visible after a write on the real route too.
-      const current = conversations[index];
-      conversations[index] = {
-        ...current,
-        messageCount: at >= 0 ? current.messageCount : current.messageCount + 1,
-        updatedAt: current.updatedAt + 1,
-      };
+      const index = requireFakeConversationIndex({ conversations, conversationId });
+      persistFakeAssistantMessage({ conversations, conversationId, index, messages, saved, message });
     },
   };
 }

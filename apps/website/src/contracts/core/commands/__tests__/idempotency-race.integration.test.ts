@@ -44,7 +44,7 @@ function racingMutation(
 }
 
 test("concurrent executeCommand calls sharing an idempotency key: one wins, the loser gets DuplicateCommandError (not the raw driver error) and is rolled back", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const changeSets = new SqliteChangeSetRepo({ store: db });
 
   const rolledBackA = { count: 0 };

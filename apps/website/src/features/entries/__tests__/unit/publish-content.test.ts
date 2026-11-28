@@ -41,7 +41,7 @@ function entry(overrides: Partial<EntryRecord> & { id: string; slug: string }): 
 }
 
 async function instance() {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const entries = entryRepoFor({ store: db, mediaAccessEvidence: createMediaAccessEvidence() });
   const contentTypes = new InMemoryContentTypeRepo();
   await contentTypes.save({

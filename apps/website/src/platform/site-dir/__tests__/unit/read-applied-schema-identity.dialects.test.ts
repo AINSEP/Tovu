@@ -27,7 +27,7 @@ after(async () => {
 test("sqlite: current identity reports the content head; the file wrapper retains the legacy stamp", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-applied-identity-"));
   const dbPath = path.join(dir, "content.db");
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   const runtime = runtimeSchemaVersion();
   try {
     assert.deepEqual(await readAppliedSchemaIdentity(sqliteKernel({ source: db })), { idx: CONTENT_MIGRATIONS.length - 1, tag: CONTENT_MIGRATIONS.at(-1)!.id });
@@ -39,7 +39,7 @@ test("sqlite: current identity reports the content head; the file wrapper retain
 });
 
 test("sqlite: no ledger is 'none'; a latest created_at the journal lacks is 'diverged'", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   try {
     const kernel = sqliteKernel({ source: db });
     // Model a pre-adoption file; adopted databases deliberately ignore the frozen ledger.
@@ -56,7 +56,7 @@ test("sqlite: no ledger is 'none'; a latest created_at the journal lacks is 'div
 test("sqlite: an existing empty ledger is none through both kernel and file readers", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-empty-ledger-"));
   const dbPath = path.join(dir, "content.db");
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   try {
     db.$client.exec("DROP TABLE tovu_migrations");
     db.$client.exec("DELETE FROM __drizzle_migrations");

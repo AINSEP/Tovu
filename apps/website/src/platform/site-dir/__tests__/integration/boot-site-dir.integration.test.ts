@@ -42,7 +42,7 @@ function buildFixtureDir(opts: {
   fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ name: opts.configName ?? "Fixture Site", domain: null, port: null }));
 
   const dbPath = path.join(dir, "content.db");
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   const rows = opts.workspaceRows ?? [{ id: "ws-fixture", name: "Fixture", slug: "fixture", createdAt: "2026-01-01T00:00:00.000Z" }];
   for (const row of rows) {
     db.insert(workspaces).values(row).run();
@@ -201,7 +201,7 @@ test("AC-07/INV-05: an older schemaVersion migrates forward, both schemaVersion+
     const older = openSqliteContentConnection({ filePath: dbPath });
     try {
       const kernel = sqliteKernel<unknown>({ source: older });
-      await kernel.transaction(() => applyLegacyEntries({ kernel, entries: readFrozenChain().slice(0, -1) }));
+      await kernel.transaction(() => applyLegacyEntries({ kernel, entries: readFrozenChain({}).slice(0, -1) }));
       // Raw insert on purpose: this database holds only the frozen chain, which predates migration 0042's
       // `workspaces.version` column that the current Drizzle schema (`workspaces`) now writes.
       older.$client.prepare("INSERT INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)")

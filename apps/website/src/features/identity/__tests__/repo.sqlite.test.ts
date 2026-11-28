@@ -7,7 +7,7 @@ import { SqliteApiKeyRepo } from "../repo.sqlite.js";
 
 for (const mode of ["handle", "kernel"] as const) {
   test(`SQLite API keys use the supplied ${mode} for reads, updates and workspace isolation`, async (t) => {
-    const db = openContentDb(":memory:");
+    const db = openContentDb({ filePath: ":memory:" });
     t.after(() => db.$client.close());
     const kernel = contentKernel({ store: db });
     await kernel.run(async (q) => {

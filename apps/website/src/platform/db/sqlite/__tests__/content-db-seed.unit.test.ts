@@ -40,7 +40,7 @@ function seedData(overrides: Partial<ContentDbSeedData> = {}): ContentDbSeedData
 }
 
 test("seeds the workspace, every post, and the presentation row on an empty db", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
 
   await seedContentDb({ db, seed: seedData() });
 
@@ -59,7 +59,7 @@ test("seeds the workspace, every post, and the presentation row on an empty db",
 });
 
 test("a post's ext defaults to '{}' when the seed data omits it", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
 
   await seedContentDb({ db, seed: seedData() });
 
@@ -68,7 +68,7 @@ test("a post's ext defaults to '{}' when the seed data omits it", async () => {
 });
 
 test("a post's ext is serialized verbatim when the seed data supplies one", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
 
   await seedContentDb({
     db,
@@ -94,7 +94,7 @@ test("a post's ext is serialized verbatim when the seed data supplies one", asyn
 });
 
 test("never re-seeds (or overwrites) once a workspace with the same slug already exists", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
 
   await seedContentDb({ db, seed: seedData() });
   // A second call with the SAME slug but different content -- must be a no-op, so an operator's
@@ -130,7 +130,7 @@ test("never re-seeds (or overwrites) once a workspace with the same slug already
 });
 
 test("seeds multiple posts in the order given", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
 
   await seedContentDb({
     db,

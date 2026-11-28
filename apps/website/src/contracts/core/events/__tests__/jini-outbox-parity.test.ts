@@ -28,7 +28,7 @@ function deferred() {
 // Unfenced persisted claims remain at-least-once; changing that would require a storage decision.
 for (const storage of ["memory", "sqlite"] as const) {
   test(`${storage}: competing drains execute the full event once within its live lease`, async (t) => {
-    const db = storage === "sqlite" ? openContentDb(":memory:") : undefined;
+    const db = storage === "sqlite" ? openContentDb({ filePath: ":memory:" }) : undefined;
     if (db) t.after(() => db.$client.close());
     const outbox: OutboxPort = db ? new SqliteOutboxAdapter({ store: db }) : new InMemoryOutbox();
     const bus = new InMemoryEventBus();
@@ -57,7 +57,7 @@ for (const storage of ["memory", "sqlite"] as const) {
 }
 
 test("persisted legacy bytes survive the daemon boundary, failure backoff, and serving delivery", async (t) => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => db.$client.close());
   // Seed pre-existing bytes, rather than round-tripping through JSON.stringify: a new adapter
   // must not normalize whitespace, reorder properties, or invent a fencing field on adoption.
@@ -96,7 +96,7 @@ test("persisted legacy bytes survive the daemon boundary, failure backoff, and s
 });
 
 test("persisted poison rows get exactly six attempts with the historical retry times and terminal status", async (t) => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => db.$client.close());
   const outbox = new SqliteOutboxAdapter({ store: db });
   const bus = new InMemoryEventBus();

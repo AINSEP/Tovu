@@ -8,7 +8,7 @@ import { createNoopTracker } from '@jini-ai/diagnostics/observability';
 import { rewriteFormActions } from '@jini-ai/cms/forms/destinations/rewrite-actions';
 import { firstExportFailure } from '#src/features/site-export/export-failure-summary';
 import { redactSecretShapes } from '@tovu/contracts/secret-redaction';
-import { publishJobs } from './publish-run.js';
+import { publishJobs } from './publish-jobs.js';
 
 export const staticPublishPorts = {
   get publishJobs() { return publishJobs; }, redactSecretShapes, createNoopTracker, createDeployHostKit,

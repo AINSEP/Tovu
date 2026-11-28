@@ -77,7 +77,7 @@ function makeContractCampaign(overrides: Partial<CampaignRecord> = {}): Campaign
 }
 
 async function makeSqliteDb(): Promise<ContentDb> {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   await installNewsletterDataModule({ publisher: FIRST_PARTY_PUBLISHER, declareDataModule,
     db: contentKernel({ store: (db as unknown as { $client: import("better-sqlite3").Database }).$client }),
     dbPath: ":memory:",

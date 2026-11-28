@@ -24,7 +24,7 @@ test("ports no inspect() reads throw a labelled error on first touch, including 
   const dir = mkdtempSync(join(tmpdir(), "seed-hash-load-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const seedDbPath = join(dir, "content.seed.db");
-  openContentDb(seedDbPath).$client.close();
+  openContentDb({ filePath: seedDbPath }).$client.close();
   const deps = loadSqliteSeedDeps({ seedDbPath, workspaceId: "ws", clock, idGen, redirectsWriteDeps: {} as never });
   assert.ok(deps, "the seed lookup must load the fixture");
   assert.equal(deps.workspaceId, "ws");
@@ -45,7 +45,7 @@ for (const valid of [true, false]) {
     const seedDbPath = join(dir, "content.seed.db");
     const bodyJson = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Stock seed content" }] }] };
     if (valid) {
-      const db = openContentDb(seedDbPath);
+      const db = openContentDb({ filePath: seedDbPath });
       try {
         assert.equal(db.$client.pragma("journal_mode", { simple: true }), "wal", "exercise the WAL mode used by shipped content seeds");
         db.insert(posts).values({ id: "seed-post", workspaceId: "ws", title: "Stock post", slug: "stock-post",

@@ -22,7 +22,7 @@ const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
 const digest = (value: Uint8Array) => createHash("sha256").update(value).digest("hex");
 
 async function fixture(t: TestContext, { privateSource = false }: { privateSource?: boolean } = {}) {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => db.$client.close());
   const repo = new SqliteMediaRepo({ store: db });
   const assetBlobRepo = new SqliteAssetBlobRepo({ store: db });

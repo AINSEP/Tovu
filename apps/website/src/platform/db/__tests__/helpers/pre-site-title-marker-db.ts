@@ -63,7 +63,7 @@ export async function copyRowsIntoOlderSchema(required: {
   tables: readonly string[];
   populate: (current: ContentDb) => void | Promise<void>;
 }): Promise<void> {
-  const current = openContentDb(":memory:");
+  const current = openContentDb({ filePath: ":memory:" });
   try {
     await required.populate(current);
     for (const table of required.tables) {

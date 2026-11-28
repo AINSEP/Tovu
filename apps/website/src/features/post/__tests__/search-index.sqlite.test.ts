@@ -60,7 +60,7 @@ interface Harness {
 }
 
 function harness(): Harness {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const repo = new SqlitePostRepo({ store: db, mediaAccessEvidence: createMediaAccessEvidence() });
   const search = new SqlitePostSearchIndex({ kernel: schemaErasedKernel({ store: db }), config: POST_SEARCH_HOST });
 

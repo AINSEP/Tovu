@@ -65,7 +65,7 @@ function buildMenuEntry(): TrashEntry {
 }
 
 function harness(): Harness {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const client = (db as unknown as { $client: Database.Database }).$client;
   client
     .prepare(`INSERT OR IGNORE INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)`)

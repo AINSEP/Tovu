@@ -293,7 +293,7 @@ test("createSiteRouteDeps emits the orphan warning with this isolated site's cou
   t.mock.method(console, "error", (message: unknown) => logged.push(String(message)));
   const { openContentDb } = await import("../content-db.js");
   const { createSiteRouteDeps } = await import("#src/server/runtime/composition/deps");
-  const db = openContentDb(contentDbPath);
+  const db = openContentDb({ filePath: contentDbPath });
   let store: import("#src/server/runtime/composition/open-site-store").SiteStore | undefined;
   try {
     db.$client.prepare("INSERT INTO workspaces (id, name, slug, created_at) VALUES ('ws-1', 'Orphan Test', 'orphan-test', '2026-09-10T00:00:00.000Z')").run();

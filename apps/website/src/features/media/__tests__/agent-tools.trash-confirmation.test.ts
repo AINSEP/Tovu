@@ -54,7 +54,7 @@ function makeDeps(options: { allow?: boolean; allowedPermissions?: string[]; med
 }
 
 function buildRegistrations(deps: MediaToolDeps & MediaPublicUrlDeps & MediaTrashToolDeps, surfaceExchanges: SurfaceExchangeStore): Map<string, ToolRegistration> {
-  return new Map(buildMediaRegistrationsForTovu(deps, { surfaceExchanges }).map((r) => [r.descriptor.id, r]));
+  return new Map(buildMediaRegistrationsForTovu({ routeDeps: deps, surfaces: { surfaceExchanges } }).map((r) => [r.descriptor.id, r]));
 }
 
 function tool(registrations: Map<string, ToolRegistration>, id: string): ToolRegistration {

@@ -131,7 +131,7 @@ function unused<T extends object>(label: string): T {
 /** One SQLite `content.db` in memory with its repos, and the factory ports every real root builds
  *  from them (`buildContentPublishPorts`), plus `post`. Widget/entry-ref ports are not wired. */
 export function sqliteContentSite() {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const workspaceId = WORKSPACE_ID;
   const repos = {
     db,

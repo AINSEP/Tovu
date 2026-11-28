@@ -11,7 +11,7 @@ import { SqlitePrincipalRepo, SqliteUserRepo, SqliteSessionRepo, SqliteRoleRepo,
 for (const mode of ["handle", "kernel"] as const) {
   // REGRESSION: fails if createIdentityTransactions executes outside the repositories' kernel transaction.
   test(`identity ${mode} transaction rolls back repository writes on rejection`, async (t) => {
-    const db = openContentDb(":memory:");
+    const db = openContentDb({ filePath: ":memory:" });
     t.after(() => db.$client.close());
     const kernel = contentKernel({ store: db });
     const repo = new SqliteRoleRepo({ store: mode === "handle" ? db : kernel, assertVersionedWrite });
@@ -26,7 +26,7 @@ for (const mode of ["handle", "kernel"] as const) {
 
   test(`identity adapters on a supplied ${mode} persist a session and both direct and role authority in that database`, async (t) => {
     // F2.6/F6.4: a wrapper using a different store must fail independent SQL and real authorization.
-    const db = openContentDb(":memory:");
+    const db = openContentDb({ filePath: ":memory:" });
     t.after(() => db.$client.close());
     const kernel = contentKernel({ store: db });
     const store = mode === "handle" ? db : kernel;

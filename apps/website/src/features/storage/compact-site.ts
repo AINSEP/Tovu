@@ -31,7 +31,7 @@ export async function compactStoppedSite(
       if (!databases.includes(name)) continue;
       const filePath = paths[`${name}DbPath`];
       const stat = await fs.lstat(filePath);
-      if (!stat.isFile() || stat.nlink !== 1 || await fs.realpath(filePath) !== path.resolve(filePath)) {
+      if (!isSingleLinkRegularFile({ stat }) || await fs.realpath(filePath) !== path.resolve(filePath)) {
         results.push({ name, outcome: { status: "deferred", reason: "needs-attention", message: "The database file is linked or is not a plain file; nothing was changed." } });
         continue;
       }
@@ -42,4 +42,8 @@ export async function compactStoppedSite(
     }
     return { status: results.some(result => result.outcome.status === "deferred") ? "partial" : "done", databases: results };
   } finally { lease.release(); }
+}
+
+function isSingleLinkRegularFile({ stat }: { stat: { isFile(): boolean; nlink: number } }): boolean {
+  return stat.isFile() && stat.nlink === 1;
 }

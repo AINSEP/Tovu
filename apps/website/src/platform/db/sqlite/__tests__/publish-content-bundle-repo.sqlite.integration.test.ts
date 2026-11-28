@@ -12,7 +12,7 @@ import { workspaces } from "#src/platform/db/schema.sqlite";
 function createFreshContentDbInTempDir(): { readonly dir: string; readonly dbPath: string } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "publish-content-bundle-repo-test-"));
   const dbPath = path.join(dir, "content.db");
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   try {
     db.insert(workspaces).values({ id: "workspace-local", name: "Bundle test workspace", slug: "bundle-test", createdAt: "2026-09-18T00:00:00.000Z" }).run();
   } finally { db.$client.close(); }
@@ -21,7 +21,7 @@ function createFreshContentDbInTempDir(): { readonly dir: string; readonly dbPat
 
 test("SQLite staging sweeps rows strictly older than the staging clock", async () => {
   const { dir, dbPath } = createFreshContentDbInTempDir();
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   try {
     const repo = new SqlitePublishContentBundleRepo({ store: db });
     const input = {

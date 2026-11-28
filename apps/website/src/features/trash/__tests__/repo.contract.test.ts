@@ -192,7 +192,7 @@ function runSuite(adapterName: string, makeRepo: () => TrashRepoPort) {
 test("overlapping claims on independent SQLite connections lease disjoint batches", async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "trash-overlap-"));
   const file = path.join(root, "content.db");
-  const db = openContentDb(file);
+  const db = openContentDb({ filePath: file });
   const a = (db as unknown as { $client: Database.Database }).$client;
   const b = new Database(file);
   t.after(() => { b.close(); a.close(); fs.rmSync(root, { recursive: true, force: true }); });
@@ -233,7 +233,7 @@ test("overlapping claims on independent SQLite connections lease disjoint batche
 });
 
 runSuite("SqliteTrashRepo", () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const client = (db as unknown as { $client: Database.Database }).$client;
   seedWorkspaces(client);
   return new SqliteTrashRepo({ store: client });

@@ -176,12 +176,7 @@ function registerWorkspaceChatIpc(deps: WorkspaceChatIpcDeps): { activeSubscript
   // The daemon is in-process: if this handler answers, it is online.
   deps.ipcMain.handle(AGENT_INVENTORY_IPC.daemonOnline, topFrameOnly(() => true));
 
-  deps.ipcMain.handle(CONVERSATION_IPC.list, topFrameOnly(() => deps.conversations.list()));
-  deps.ipcMain.handle(CONVERSATION_IPC.create, topFrameOnly(() => deps.conversations.create()));
-  deps.ipcMain.handle(CONVERSATION_IPC.rename, topFrameOnly((_event, input: RenameConversationInput) => deps.conversations.rename(input)));
-  deps.ipcMain.handle(CONVERSATION_IPC.delete, topFrameOnly((_event, { id }: { id: string }) => deps.conversations.remove({ id })));
-  deps.ipcMain.handle(CONVERSATION_IPC.loadMessages, topFrameOnly((_event, { conversationId }: { conversationId: string }) => deps.conversations.loadMessages({ conversationId })));
-  deps.ipcMain.handle(CONVERSATION_IPC.saveMessage, topFrameOnly((_event, input: SaveConversationMessageInput) => deps.conversations.saveMessage(input)));
+  registerConversationHandlers(deps);
 
   deps.ipcMain.handle(WORKING_DIRECTORY_IPC.pick, topFrameOnly((_event, currentDirectory?: string) => deps.pickDirectory({}, { currentDirectory })));
   deps.ipcMain.handle(WORKING_DIRECTORY_IPC.recent, topFrameOnly(() => []));
@@ -189,6 +184,15 @@ function registerWorkspaceChatIpc(deps: WorkspaceChatIpcDeps): { activeSubscript
   deps.ipcMain.handle(WORKING_DIRECTORY_IPC.normalize, topFrameOnly((_event, directory: string) => (isDirectory({ directory }) ? path.resolve(directory) : null)));
 
   return { activeSubscriptions: () => subscriptions.size };
+}
+
+function registerConversationHandlers(deps: Pick<WorkspaceChatIpcDeps, "ipcMain" | "conversations">): void {
+  deps.ipcMain.handle(CONVERSATION_IPC.list, topFrameOnly(() => deps.conversations.list()));
+  deps.ipcMain.handle(CONVERSATION_IPC.create, topFrameOnly(() => deps.conversations.create()));
+  deps.ipcMain.handle(CONVERSATION_IPC.rename, topFrameOnly((_event, input: RenameConversationInput) => deps.conversations.rename(input)));
+  deps.ipcMain.handle(CONVERSATION_IPC.delete, topFrameOnly((_event, { id }: { id: string }) => deps.conversations.remove({ id })));
+  deps.ipcMain.handle(CONVERSATION_IPC.loadMessages, topFrameOnly((_event, { conversationId }: { conversationId: string }) => deps.conversations.loadMessages({ conversationId })));
+  deps.ipcMain.handle(CONVERSATION_IPC.saveMessage, topFrameOnly((_event, input: SaveConversationMessageInput) => deps.conversations.saveMessage(input)));
 }
 
 function createWorkspaceRunSubscriber(detach: ({ subscriptionId }: { subscriptionId: string; }, _options?: {}) => void, lifecycleOf: () => Promise<Awaited<WorkspaceChatIpcDeps["runtime"]>["lifecycle"]>, subscriptions: Map<string, () => void>) {

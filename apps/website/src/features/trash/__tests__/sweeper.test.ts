@@ -174,7 +174,7 @@ const REAL_AT = "2026-07-01T00:00:00.000Z";
 const REAL_DUE = "2026-10-01T00:00:00.000Z";
 
 test("the sweeper purges a real, overdue menu through the real table adapter — its location bindings go with it, in one transaction", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const client = (db as unknown as { $client: import("better-sqlite3").Database }).$client;
   client
     .prepare(`INSERT OR IGNORE INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)`)
@@ -236,7 +236,7 @@ test("the sweeper purges a real, overdue menu through the real table adapter —
 });
 
 test("a thrown adapter error rolls back its purge, leaves the batch leased, and reaches onError", async (t) => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const client = (db as unknown as { $client: import("better-sqlite3").Database }).$client;
   t.after(() => client.close());
   client.prepare("INSERT INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)").run(REAL_WS, REAL_WS, REAL_WS, REAL_AT);
@@ -299,7 +299,7 @@ test("a thrown adapter error rolls back its purge, leaves the batch leased, and 
 test("a row stamped under the old 60-day window keeps its stamped purgeAfter: the sweep does not clamp it to the current window", async () => {
   // Rule (write-service `computePurgeAfter` + trash-retention.ts): purgeAfter is stamped at trash time and the sweep
   // claims only rows whose stamp is due, so shortening the window never shortens what a row was already promised.
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const client = (db as unknown as { $client: import("better-sqlite3").Database }).$client;
   const day = 24 * 60 * 60 * 1000;
   const trashedAt = new Date(Date.parse(REAL_DUE) - 40 * day).toISOString();

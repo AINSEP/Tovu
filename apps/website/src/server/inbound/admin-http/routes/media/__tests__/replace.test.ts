@@ -24,7 +24,7 @@ const body = { filename: 'replacement.png', contentType: 'image/png', dataBase64
 const hash = createHash('sha256').update(replacement).digest('hex');
 
 async function fixture(t: test.TestContext) {
-  const db = openContentDb(':memory:'); t.after(() => db.$client.close());
+  const db = openContentDb({ filePath: ':memory:' }); t.after(() => db.$client.close());
   let sequence = 0;
   const deps = {
     workspaceId: 'workspace-local', authorize: async () => ({ allowed: true, reason: 'matched' }),

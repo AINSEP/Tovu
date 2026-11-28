@@ -59,7 +59,7 @@ test("checkContentDbSchema(): a __drizzle_migrations table that exists but is EM
 
 test("checkContentDbSchema(): a db already migrated by THIS runtime returns 'ok' — the same db openContentDb() would happily reopen", async () => {
   const dbPath = mkTempDbPath();
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   db.$client.close();
 
   const result = await checkContentDbSchema({ dbPath });
@@ -68,7 +68,7 @@ test("checkContentDbSchema(): a db already migrated by THIS runtime returns 'ok'
 
 test("checkContentDbSchema(): a db whose latest applied migration matches no entry in this runtime's bundled journal returns 'refuse' — REFUSE, not a silent migrate, on a divergent lineage this function cannot safely interpret", async () => {
   const dbPath = mkTempDbPath();
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   // Fabricates the exact shape a db migrated forward by a DIFFERENT runtime (a newer checkout, or a
   // different branch's migration set) would have: a `__drizzle_migrations` row whose `created_at`
   // matches no `when` value in this runtime's own `db/drizzle/meta/_journal.json` — the same
@@ -91,7 +91,7 @@ test("checkContentDbSchema(): divergent migration lineage returns a refusal with
   // Same fixture as the divergent-lineage test above; asserted from a different angle: whatever
   // divergent-lineage refusal is returned, so a caller can decide what it means without a catch.
   const dbPath = mkTempDbPath();
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   // `created_at` must be LARGER than every real applied row's epoch-millis timestamp so
   // `ORDER BY created_at DESC LIMIT 1` actually selects this fabricated row as "latest" — a small
   // value here would silently sort behind the real migration history and never exercise this path.
@@ -118,7 +118,7 @@ test("checkContentDbSchema(): an older real migration is safe to migrate forward
 test("checkContentDbSchema(): a site newer than this runtime becomes a 'refuse' carrying the policy's own message", async (t) => {
   const dbPath = mkTempDbPath();
   t.after(() => fs.rmSync(path.dirname(dbPath), { recursive: true, force: true }));
-  openContentDb(dbPath).$client.close();
+  openContentDb({ filePath: dbPath }).$client.close();
   const seen: Array<{ schemaVersion: number; schemaTag: string }> = [];
   const result = await checkContentDbSchema({ dbPath }, {
     compare: (required) => { seen.push(required); throw new SiteNewerThanRuntimeError({ message: "site schema (v99) is newer — upgrade tovu" }); },
@@ -131,7 +131,7 @@ test("checkContentDbSchema(): a site newer than this runtime becomes a 'refuse' 
 test("checkContentDbSchema(): any other policy failure propagates instead of being masked as a refusal", async (t) => {
   const dbPath = mkTempDbPath();
   t.after(() => fs.rmSync(path.dirname(dbPath), { recursive: true, force: true }));
-  openContentDb(dbPath).$client.close();
+  openContentDb({ filePath: dbPath }).$client.close();
   await assert.rejects(
     () => checkContentDbSchema({ dbPath }, { compare: () => { throw new TypeError("journal unreadable"); } }),
     { name: "TypeError", message: "journal unreadable" },

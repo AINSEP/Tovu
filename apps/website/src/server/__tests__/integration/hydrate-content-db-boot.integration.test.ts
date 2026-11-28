@@ -57,7 +57,7 @@ function makeIsolatedSite(): { siteDir: string; siteName: string; stockRoot: str
 /** Builds a real, migrated content.db at `seedDbPath` carrying one distinctive marker workspace. */
 function buildStockSeedDb(seedDbPath: string): void {
   fs.mkdirSync(path.dirname(seedDbPath), { recursive: true });
-  const seedDb = openContentDb(seedDbPath);
+  const seedDb = openContentDb({ filePath: seedDbPath });
   seedDb
     .insert(workspaces)
     .values({ id: "seed-marker-workspace", name: "Seed Marker", slug: "seed-marker", createdAt: "2026-01-01T00:00:00.000Z" })
@@ -122,7 +122,7 @@ test("REGRESSION: a second boot against an already-hydrated site never re-copies
     assert.ok(fs.existsSync(dbPath));
 
     // Simulates real production activity after the first boot: a workspace the seed never had.
-    const liveDb = openContentDb(dbPath);
+    const liveDb = openContentDb({ filePath: dbPath });
     liveDb
       .insert(workspaces)
       .values({ id: "post-boot-production-workspace", name: "Written After Boot", slug: "post-boot", createdAt: "2026-02-02T00:00:00.000Z" })

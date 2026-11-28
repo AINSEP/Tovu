@@ -267,7 +267,7 @@ function tools(overrides: Partial<MailDeliveryToolDeps> = {}, granted = ["*"]) {
   const { newsletterLaunchGate: _gate, ...host } = readinessDeps();
   const deps: MailDeliveryToolDeps = { ...host, authorize: grants(granted), mailActivity: memoryActivity([record("a", 1)]), listCustomCredentials, mailWebhookSecretLabels, ...overrides };
   // No card is shown by these read-only tools; the removal card is exercised in suppressions-feedback.unit.test.ts.
-  const registrations = buildMailDeliveryRegistrations(deps, {} as never, { planCaptureClear: planMailDeliveryCaptureClear });
+  const registrations = buildMailDeliveryRegistrations({ deps, surfaces: {} as never, collaborators: { planCaptureClear: planMailDeliveryCaptureClear } });
   return { registrations, call: (name: string, input: unknown = {}) => registrations.find((r) => r.descriptor.id === name)!.handler({ ...ctx, input }) };
 }
 

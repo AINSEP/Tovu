@@ -313,7 +313,7 @@ async function main(): Promise<void> {
 
   // A dry run must never migrate the schema — which `openContentDb` does unconditionally. Only
   // `--apply` gets the read-write, migrating open; every dry run opens strictly read-only.
-  const db = args.apply ? openContentDb(dbPath) : openContentDbReadOnly({ filePath: dbPath });
+  const db = args.apply ? openContentDb({ filePath: dbPath }) : openContentDbReadOnly({ filePath: dbPath });
   const plans = planRows(db);
   const changed = plans.filter((p) => p.after !== p.before);
   const blockedCount = plans.reduce((n, p) => n + p.planned.filter((m) => m.blocked !== undefined).length, 0);

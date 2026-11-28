@@ -61,7 +61,7 @@ test("trash list normalizes filters and cursor and clamps/defaults limits withou
   }
 });
 test("trash list projects exact snapshot fields, actor lookup, and rounded days remaining", async (t) => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => db.$client.close());
   const invoke = harness({ db: contentKernel({ store: db }), trash: { list: async () => ({ items: [{
     id: "trash-9", workspaceId: "ws-7", entityType: "post", entityId: "post-8", displayTitle: "Deleted title", displaySubtitle: "deleted-slug",
@@ -105,7 +105,7 @@ test("purge accepts 200 ids, preserves duplicates, and returns every port outcom
   assert.equal(writes, 1);
 });
 test("purge returns 200 for referenced media and continues purging later selected rows", async (t) => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const client = db.$client;
   t.after(() => client.close());
   client.prepare("INSERT INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)").run("ws-7", "Site", "site", now);
@@ -156,7 +156,7 @@ test("move-to-trash rejects malformed type/id and identifies an unknown type", a
 });
 // F3.4: moveToTrash stays real; only the race-prone marker write port is injected.
 test("move-to-trash maps a marker race to 409 TRASH_VERSION_CHANGED, leaving the live row intact", async (t) => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => db.$client.close());
   db.$client.prepare("INSERT INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)").run("ws-7", "Site", "site", now);
   db.$client.prepare(`INSERT INTO form_definitions (id, workspace_id, name, slug, fields_json, notify_json, status, created_at, updated_at, deleted_at, version)

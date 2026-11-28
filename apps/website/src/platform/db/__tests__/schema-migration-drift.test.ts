@@ -267,7 +267,7 @@ function assertBusyIndex({ sqlite, name, table, columns, partial, query, args }:
 }
 
 test("0038 newsletter busy index matches on fresh and migrated content databases and covers the probe", async () => {
-  const fresh = openContentDb(":memory:");
+  const fresh = openContentDb({ filePath: ":memory:" });
   const migrated = openSqliteContentConnection({ filePath: ":memory:" });
   try {
     await migrateContentDatabase({ kernel: sqliteKernel<unknown>({ source: migrated }) });

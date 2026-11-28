@@ -25,7 +25,7 @@ const clock = { nowMs: () => Date.parse("2026-09-18T00:00:00.000Z") };
 function openTestDb() {
   // ADR-042 item 3: openContentDb no longer auto-seeds demo content (that was an infra->server
   // layer violation) - each test builds its own fixture row via the repo instead.
-  return openContentDb(":memory:");
+  return openContentDb({ filePath: ":memory:" });
 }
 
 test("setEntrySeoOverrides: PUT-then-GET round trip persists into posts.seo_ext_json via the real SQLite adapter", async () => {

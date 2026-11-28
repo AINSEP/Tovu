@@ -48,8 +48,8 @@ function insertWorkspace(db: ContentDb, id: string): void {
 
 test("THE FIX (device grant) — a device authorization begun through one store instance is read through a SECOND, independently-constructed instance sharing the same content.db", async () => {
   const dbPath = tmpDbPath();
-  const dbProcessA = openContentDb(dbPath);
-  const dbProcessB = openContentDb(dbPath);
+  const dbProcessA = openContentDb({ filePath: dbPath });
+  const dbProcessB = openContentDb({ filePath: dbPath });
   const workspaceId = randomUUID();
   insertWorkspace(dbProcessA, workspaceId);
   const keyring = new InMemoryKeyring();
@@ -81,7 +81,7 @@ test("THE FIX (device grant) — a device authorization begun through one store 
 
 test("deviceCode is sealed at rest — the raw row never carries the plaintext device code", async () => {
   const dbPath = tmpDbPath();
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   const workspaceId = randomUUID();
   insertWorkspace(db, workspaceId);
   const keyring = new InMemoryKeyring();
@@ -111,7 +111,7 @@ test("deviceCode is sealed at rest — the raw row never carries the plaintext d
 
 test("device store put() overwrites a connection's own previous attempt, matching the in-memory adapter's Map.set semantics", async () => {
   const dbPath = tmpDbPath();
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   const workspaceId = randomUUID();
   insertWorkspace(db, workspaceId);
   const keyring = new InMemoryKeyring();
@@ -151,7 +151,7 @@ test("device store put() overwrites a connection's own previous attempt, matchin
 });
 
 test("device get/delete isolate the same server id in two workspaces", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const workspaceA = randomUUID();
   const workspaceB = randomUUID();
   insertWorkspace(db, workspaceA);
@@ -177,7 +177,7 @@ test("device get/delete isolate the same server id in two workspaces", async () 
 });
 
 test("device ciphertext transplanted across workspace or server identity fails authentication", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const workspaceA = randomUUID();
   const workspaceB = randomUUID();
   insertWorkspace(db, workspaceA);

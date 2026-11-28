@@ -161,7 +161,7 @@ describeEachDialect("SiteAssistantCredentialRepoPort", { tables: ["workspaces"],
 });
 
 test("the vault CHECK constraint rejects a half-sealed row written outside this adapter", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   await prepareVault(contentKernel({ store: db }));
   await seedWorkspaces(contentKernel({ store: db }), [WORKSPACE]);
   assert.throws(() => {

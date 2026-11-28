@@ -165,8 +165,7 @@ export function siteMigrationCopyPorts({ filePath }: { filePath: string }, { jou
  * ones, step `0002`). Site boot uses the migration runner instead
  * (`server/runtime/composition/open-site-content-db.ts`, `site-dir/boot-site-dir.ts`).
  */
-export function openContentDb(required: string | { filePath: string }, options: ContentDbOpenOptions = {}): ContentDb {
-  const filePath = typeof required === "string" ? required : required.filePath;
+export function openContentDb({ filePath }: { filePath: string }, options: ContentDbOpenOptions = {}): ContentDb {
   const db = openSqliteContentConnection({ filePath }, options);
   try {
     if (!bootstrapFreshContentDb({ db })) migrate(db, { migrationsFolder: MIGRATIONS_DIR });

@@ -67,7 +67,7 @@ export async function peerFixture(t: TestContext, placement: 'inSite' | 'appData
     workspace.registry({}).merge({ entries: [{ id: name, path: dir, name, createdBy: 'peer-test', lastOpened: null }] });
     const paths = resolveSiteDatabasePaths({ dir }, { workspace, placement, reserveIdentity: false });
     fs.mkdirSync(path.dirname(paths.contentDbPath), { recursive: true });
-    const db = openContentDb(paths.contentDbPath), kernel = contentKernel({ store: db });
+    const db = openContentDb({ filePath: paths.contentDbPath }), kernel = contentKernel({ store: db });
     close.push(() => { db.$client.close(); });
     const workspaceId = `${name}-workspace`, at = '2026-10-16T00:00:00.000Z';
     db.$client.prepare('INSERT INTO workspaces(id,name,slug,created_at) VALUES(?,?,?,?)').run(workspaceId, name, name, at);

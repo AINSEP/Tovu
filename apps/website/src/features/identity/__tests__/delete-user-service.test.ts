@@ -53,7 +53,7 @@ interface Fixture {
 }
 
 async function setup(workspaceId: string): Promise<Fixture> {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   // `trashed_items.workspace_id` FKs to `workspaces` (same setup as `trash/__tests__/user-adapter.test.ts`).
   db.$client
     .prepare(`INSERT OR IGNORE INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)`)

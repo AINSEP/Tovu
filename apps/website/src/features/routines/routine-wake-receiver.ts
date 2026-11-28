@@ -41,7 +41,7 @@ export function installRoutineWakeReceiver(
 ): () => void {
   if (!eligible || channel === undefined) return () => {};
   const onMessage = (message: unknown): void => {
-    if (!isRoutineReconcileMessage(message)) return;
+    if (!isRoutineReconcileMessage({ value: message })) return;
     const fail = (error: unknown): void => { log({ event: "routine-wake-reconcile-failed", error: errorText(error) }); };
     try {
       reconcile({ reason: "wake" }, {}).catch(fail);

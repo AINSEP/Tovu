@@ -118,7 +118,7 @@ interface Site { kernel: ContentKernel; counts: Counts; vault: VaultRepoPort; de
 /** A fresh head-schema content database holding exactly the frozen rows, read by the production
  * SQL facade (indexed `findByLabel` included) behind counting wrappers. */
 async function openSite(optional: { project?: CustomCredentialProjectScope; before?: (name: string) => Promise<void>; keyring?: KeyringPort; ids?: string[] } = {}): Promise<Site> {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const kernel = contentKernel({ store: db });
   const fixtureKernel = sqliteKernel<unknown>({ source: db });
   await insertFixture(fixtureKernel, "workspaces", { id: WS, name: WS, slug: WS, created_at: KEY.clock });

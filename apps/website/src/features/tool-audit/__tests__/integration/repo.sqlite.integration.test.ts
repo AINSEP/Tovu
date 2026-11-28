@@ -27,7 +27,7 @@ import type { ToolAttemptEvent } from "@jini-ai/core/contracts/site/daemon-tool-
 function openTempContentDb() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "tool-audit-sqlite-"));
   const filePath = path.join(tmpDir, "content.db");
-  return { db: openContentDb(filePath), filePath, tmpDir };
+  return { db: openContentDb({ filePath }), filePath, tmpDir };
 }
 
 function event(overrides: Partial<ToolAttemptEvent> = {}): ToolAttemptEvent {
@@ -59,7 +59,7 @@ test("an appended attempt survives closing and reopening the database — the wh
 
   db.$client.close();
   assert.equal(db.$client.open, false);
-  reopened = openContentDb(filePath);
+  reopened = openContentDb({ filePath });
   const rows = reopened.select().from(agentToolAttempts).all();
   assert.deepEqual(rows.map(({ id, ...persisted }) => persisted), [
     event(), event({ phase: "completed", detail: null }),

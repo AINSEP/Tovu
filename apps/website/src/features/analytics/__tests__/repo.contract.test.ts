@@ -106,7 +106,7 @@ describeEachDialect("AnalyticsSinkPort (SQL)", { tables: ["analytics_events"], m
 });
 
 test("SqliteBufferSink reports durable: true, LocalBufferSink reports durable: false", () => {
-  const sqlite = new SqliteBufferSink({ db: openContentDb(":memory:"), workspaceId: WORKSPACE_ID });
+  const sqlite = new SqliteBufferSink({ db: openContentDb({ filePath: ":memory:" }), workspaceId: WORKSPACE_ID });
   const memory = createLocalAnalyticsSink({});
   assert.equal(sqlite.capabilities().durable, true);
   assert.equal(memory.capabilities().durable, false);
@@ -116,12 +116,12 @@ test("ADR-046 Phase 1: analytics_events survives a simulated process restart (re
   const dir = mkdtempSync(join(tmpdir(), "tovu-analytics-restart-test-"));
   const dbPath = join(dir, "content.db");
   try {
-    const db1 = openContentDb(dbPath);
+    const db1 = openContentDb({ filePath: dbPath });
     await new SqliteBufferSink({ db: db1, workspaceId: WORKSPACE_ID }).accept({ hit: makeHit({ path: "/restart-check" }) });
 
     // "Restart": a brand-new content.db handle against the SAME on-disk file — the
     // process-local array this replaces would have lost the row entirely.
-    const db2 = openContentDb(dbPath);
+    const db2 = openContentDb({ filePath: dbPath });
     const found = await new SqliteBufferSink({ db: db2, workspaceId: WORKSPACE_ID }).list({});
     assert.equal(found.length, 1);
     assert.equal(found[0].path, "/restart-check");

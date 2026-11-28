@@ -29,7 +29,7 @@ function harness(
   hideResult: TrashMarkerResult,
   onUnhide: (required: { priorMarker?: string | null }) => void = () => {}
 ): { trash: TrashPort; client: Database.Database } {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const client = (db as unknown as { $client: Database.Database }).$client;
   client
     .prepare(`INSERT OR IGNORE INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)`)

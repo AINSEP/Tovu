@@ -446,19 +446,19 @@ function runMemberConsentRepoContractSuite(adapterName: string, makeRepo: () => 
 }
 
 runMemberRepoContractSuite("InMemoryMemberRepo", () => new InMemoryMemberRepo());
-runMemberRepoContractSuite("SqliteMemberRepo", () => new SqliteMemberRepo({ store: openContentDb(":memory:") }));
+runMemberRepoContractSuite("SqliteMemberRepo", () => new SqliteMemberRepo({ store: openContentDb({ filePath: ":memory:" }) }));
 
 runMemberTierRepoContractSuite("InMemoryMemberTierRepo", () => new InMemoryMemberTierRepo());
-runMemberTierRepoContractSuite("SqliteMemberTierRepo", () => new SqliteMemberTierRepo({ store: openContentDb(":memory:") }));
+runMemberTierRepoContractSuite("SqliteMemberTierRepo", () => new SqliteMemberTierRepo({ store: openContentDb({ filePath: ":memory:" }) }));
 
 runMemberSubscriptionRepoContractSuite("InMemoryMemberSubscriptionRepo", () => new InMemoryMemberSubscriptionRepo());
-runMemberSubscriptionRepoContractSuite("SqliteMemberSubscriptionRepo", () => new SqliteMemberSubscriptionRepo({ store: openContentDb(":memory:") }));
+runMemberSubscriptionRepoContractSuite("SqliteMemberSubscriptionRepo", () => new SqliteMemberSubscriptionRepo({ store: openContentDb({ filePath: ":memory:" }) }));
 
 runMemberSessionRepoContractSuite("InMemoryMemberSessionRepo", () => new InMemoryMemberSessionRepo());
-runMemberSessionRepoContractSuite("SqliteMemberSessionRepo", () => new SqliteMemberSessionRepo({ store: openContentDb(":memory:") }));
+runMemberSessionRepoContractSuite("SqliteMemberSessionRepo", () => new SqliteMemberSessionRepo({ store: openContentDb({ filePath: ":memory:" }) }));
 
 runMagicLinkTokenRepoContractSuite("InMemoryMagicLinkTokenRepo", () => new InMemoryMagicLinkTokenRepo());
-runMagicLinkTokenRepoContractSuite("SqliteMagicLinkTokenRepo", () => new SqliteMagicLinkTokenRepo({ store: openContentDb(":memory:") }));
+runMagicLinkTokenRepoContractSuite("SqliteMagicLinkTokenRepo", () => new SqliteMagicLinkTokenRepo({ store: openContentDb({ filePath: ":memory:" }) }));
 
 runMemberConsentRepoContractSuite("InMemoryMemberConsentRepo", () => new InMemoryMemberConsentRepo());
-runMemberConsentRepoContractSuite("SqliteMemberConsentRepo", () => new SqliteMemberConsentRepo({ store: openContentDb(":memory:") }));
+runMemberConsentRepoContractSuite("SqliteMemberConsentRepo", () => new SqliteMemberConsentRepo({ store: openContentDb({ filePath: ":memory:" }) }));

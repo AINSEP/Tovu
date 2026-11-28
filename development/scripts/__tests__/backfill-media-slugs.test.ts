@@ -51,7 +51,7 @@ interface SeedRow {
 }
 
 function seedDb(dbPath: string, rows: SeedRow[]): void {
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   const insert = db.$client.prepare(
     `INSERT INTO media (id, workspace_id, title, alt, caption, credit, source_sha256, status, created_at, updated_at, version, slug)
      VALUES (?, ?, ?, '', '', '', 'deadbeef', 'active', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 1, ?)`
@@ -63,7 +63,7 @@ function seedDb(dbPath: string, rows: SeedRow[]): void {
 }
 
 function readSlugs(dbPath: string): Record<string, string | null> {
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   const rows = db.$client.prepare("SELECT id, slug FROM media").all() as Array<{ id: string; slug: string | null }>;
   db.$client.close();
   return Object.fromEntries(rows.map((r) => [r.id, r.slug]));

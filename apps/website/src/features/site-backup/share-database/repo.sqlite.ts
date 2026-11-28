@@ -14,7 +14,7 @@ import { SHARE_TABLES, SHARE_LEGACY_PRIVATE_TABLES, SHARE_LIMITS } from "#src/fe
 import { computeBlobStorageKey, documentContentType } from "#src/features/media/index";
 import { openSqliteFileKernel } from "../../../platform/db/kernel/drivers/sqlite.js";
 import { CHAT_TABLE_NAMES } from "../../../platform/db/sqlite/chat-orphan-check.js";
-import { openContentDb } from "../../../platform/db/sqlite/content-db.js";
+import { openContentDb, type ContentDbOpenOptions } from "../../../platform/db/sqlite/content-db.js";
 
 const host: ShareProjectionHost = {
   deps: {
@@ -31,7 +31,10 @@ const host: ShareProjectionHost = {
   computeBlobStorageKey, documentContentType, redactSecretShapes,
   tempRoot: siteTempRoot({ prefix: SITE_TEMP_PREFIXES.shareProjection }),
   statfs, writeFile,
-  openSqliteFileKernel: (required, optional) => openSqliteFileKernel<Record<string, Record<string, unknown>>>(required, optional), openContentDb, backfillPostSearchIndex, sql,
+  openSqliteFileKernel: (required, optional) => openSqliteFileKernel<Record<string, Record<string, unknown>>>(required, optional),
+  openContentDb: (required: string | { filePath: string }, options?: ContentDbOpenOptions) =>
+    openContentDb(typeof required === "string" ? { filePath: required } : required, options),
+  backfillPostSearchIndex, sql,
   schemaErasedKernel: ({ store }) => schemaErasedKernel({ store: store as Parameters<typeof schemaErasedKernel>[0]["store"] }),
 };
 

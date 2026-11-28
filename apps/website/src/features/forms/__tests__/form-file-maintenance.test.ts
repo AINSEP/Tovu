@@ -13,7 +13,7 @@ import { runFormFileMaintenance } from '../form-file-maintenance.js';
 
 const at = '2026-11-04T00:00:00.000Z';
 async function fixture(dbPath = ':memory:') {
-  const db = openContentDb(dbPath); const kernel = contentKernel({ store: db });
+  const db = openContentDb({ filePath: dbPath }); const kernel = contentKernel({ store: db });
   db.$client.prepare('INSERT OR IGNORE INTO workspaces (id,name,slug,created_at) VALUES (?,?,?,?)').run('w','w','w',at);
   const mediaRepo = new SqlMediaRepo(kernel), blobRepo = new SqlAssetBlobRepo(kernel), renditionRepo = new SqlAssetRenditionRepo(kernel);
   const outbox = outboxOn({ kernel }), clock = { nowMs: () => Date.parse(at) };
@@ -144,7 +144,7 @@ test('command parses explicit apply/cursor and previews an existing SQLite file 
   try {
     const preview = await runFormsMaintenanceCommand({ database, workspace: 'w' });
     assert.equal(preview.results[0]!.outcome, 'eligible');
-    const inspect = openContentDb(database);
+    const inspect = openContentDb({ filePath: database });
     assert.deepEqual(inspect.$client.prepare('SELECT source_metadata_json FROM media').get(), before); inspect.$client.close();
     await assert.rejects(runFormsMaintenanceCommand({ database, workspace: 'other' }), /absent/);
     await assert.rejects(runFormsMaintenanceCommand({ database: join(dir, 'absent.db'), workspace: 'w' }));

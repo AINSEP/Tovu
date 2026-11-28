@@ -22,7 +22,7 @@ import { SqlitePresentationSettingsRepo } from "../../repo.sqlite.js";
 function openTempContentDb() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "presentation-sqlite-"));
   const filePath = path.join(tmpDir, "content.db");
-  const db = openContentDb(filePath);
+  const db = openContentDb({ filePath });
   return { db, filePath, tmpDir };
 }
 
@@ -32,7 +32,7 @@ test("save (insert) -> restart-simulated (fresh repo instance against the same f
     const repo = new SqlitePresentationSettingsRepo({ store: db });
     await repo.save({ workspaceId: "ws-1", activeThemeId: "paper", updatedAt: "2026-07-15T00:00:00.000Z" });
 
-    const dbAfterRestart = openContentDb(filePath);
+    const dbAfterRestart = openContentDb({ filePath });
     const repoAfterRestart = new SqlitePresentationSettingsRepo({ store: dbAfterRestart });
     const found = await repoAfterRestart.findByWorkspaceId({ workspaceId: "ws-1" });
     assert.ok(found);

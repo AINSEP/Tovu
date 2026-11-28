@@ -205,7 +205,7 @@ function insertRawPost(db: ContentDb, overrides: Partial<Record<string, unknown>
 }
 
 test("posts_body_format_shape CHECK: rejects a body_format value that is neither 'doc' nor 'html'", () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   assert.throws(
     () => insertRawPost(db, { body_format: "markdown" }),
     /CHECK constraint failed: posts_body_format_shape/,
@@ -214,7 +214,7 @@ test("posts_body_format_shape CHECK: rejects a body_format value that is neither
 });
 
 test("posts_body_format_shape CHECK: rejects a 'doc' row that also carries body_html", () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   assert.throws(
     () => insertRawPost(db, { body_format: "doc", body_html: "<p>x</p>" }),
     /CHECK constraint failed: posts_body_format_shape/
@@ -222,7 +222,7 @@ test("posts_body_format_shape CHECK: rejects a 'doc' row that also carries body_
 });
 
 test("posts_body_format_shape CHECK: rejects an 'html' row that still carries body_json", () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   assert.throws(
     () =>
       insertRawPost(db, {
@@ -235,7 +235,7 @@ test("posts_body_format_shape CHECK: rejects an 'html' row that still carries bo
 });
 
 test("posts_body_format_shape CHECK: rejects an 'html' row with no body_html at all", () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   assert.throws(
     () => insertRawPost(db, { body_format: "html", body_html: null, body_json: null }),
     /CHECK constraint failed: posts_body_format_shape/
@@ -243,7 +243,7 @@ test("posts_body_format_shape CHECK: rejects an 'html' row with no body_html at 
 });
 
 test("posts_body_format_shape CHECK: accepts a valid 'doc' row and a valid 'html' row, and both round-trip", () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const client = db.$client as InstanceType<typeof Database>;
 
   assert.doesNotThrow(() =>

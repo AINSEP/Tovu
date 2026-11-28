@@ -25,7 +25,7 @@ function alwaysAllow() {
 function openTempContentDb() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "entries-sqlite-"));
   const filePath = path.join(tmpDir, "content.db");
-  const db = openContentDb(filePath);
+  const db = openContentDb({ filePath });
   return { db, filePath, tmpDir };
 }
 
@@ -62,7 +62,7 @@ test("create -> restart-simulated (fresh repo instance against the same file) ->
     });
     assert.equal(created.ok, true);
 
-    const dbAfterRestart = openContentDb(filePath);
+    const dbAfterRestart = openContentDb({ filePath });
     const repoAfterRestart = entryRepoFor({ store: dbAfterRestart, mediaAccessEvidence: createMediaAccessEvidence() });
     const found = await repoAfterRestart.findBySlug({ workspaceId: "ws-1", type: "recipe", slug: "banana-bread" });
     assert.ok(found);

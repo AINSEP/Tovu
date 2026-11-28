@@ -35,12 +35,16 @@ export function bundledPublicConfigNames(
   const names = new Set<string>();
   for (const pluginId of required.pluginIds) {
     const surfaces = (required.readManifest({ pluginId }) as { surfaces?: unknown } | null)?.surfaces;
-    for (const surface of Array.isArray(surfaces) ? surfaces : []) {
-      const declared = (surface as { publicConfig?: unknown })?.publicConfig;
-      for (const name of Array.isArray(declared) ? declared : []) if (typeof name === "string") names.add(name);
-    }
+    if (!Array.isArray(surfaces)) continue;
+    for (const surface of surfaces) collectPublicConfigNames({ surface, names });
   }
   return [...names];
+}
+
+function collectPublicConfigNames({ surface, names }: { surface: unknown; names: Set<string> }): void {
+  const declared = (surface as { publicConfig?: unknown })?.publicConfig;
+  if (!Array.isArray(declared)) return;
+  for (const name of declared) if (typeof name === "string") names.add(name);
 }
 
 /** @complexity O(n) once per build for the declared names, O(1) per read. */

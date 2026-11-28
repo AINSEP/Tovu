@@ -415,7 +415,7 @@ async function main(): Promise<void> {
   console.log(`content.db: ${dbPath}`);
   console.log(`chat.db:    ${chatDbPath}`);
 
-  const contentDb = openContentDb(dbPath);
+  const contentDb = openContentDb({ filePath: dbPath });
   const chatDb = openChatDb({ filePath: chatDbPath });
   try {
     applyChatSplit({ contentDb: contentDb.$client, chatDb });

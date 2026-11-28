@@ -294,8 +294,15 @@ function bindCredentialSets(routeDeps: CustomCredentialsToolDeps, writeDeps: (in
     };
 }
 
-
-
+function bindCredentialCardForms(): CredentialToolOperations["credentialCardForms"] {
+  return {
+    buildPlugin: buildPluginCredentialForm, applyPlugin: applyPluginCredentialCard,
+    create: required => buildCreateForm({ ...required, app: tovuCredentialCardIdentity.appNames.create, categories: CUSTOM_CREDENTIAL_CATEGORIES, suggestWorksFor: suggestCredentialWorksFor, baseUrlHint: "The provider's API base URL, e.g. 'https://api.example.test'." }),
+    createOutcome: required => buildCreateOutcome({ ...required, app: tovuCredentialCardIdentity.appNames.createOutcome }),
+    rotate: required => setTokenForm({ ...required, app: tovuCredentialCardIdentity.appNames.setToken, secretField: SECRET_FORM_CARD_DEFINITIONS.credential_save?.secretField }),
+    rotateOutcome: required => setTokenOutcome({ ...required, app: tovuCredentialCardIdentity.appNames.setTokenOutcome }),
+  };
+}
 
 /**
  * Tovu's compatibility binding for the consumer-only operations. No implementation moves in C2.
@@ -323,13 +330,7 @@ export function bindTovuCredentialToolOperations({ routeDeps, surfaces }: { rout
       find: required => findPluginCredentialCard({ ...required, loadCards: routeDeps.loadPluginCredentialCards }),
       readValues: readPluginCredentialValues,
     },
-    credentialCardForms: {
-      buildPlugin: buildPluginCredentialForm, applyPlugin: applyPluginCredentialCard,
-      create: required => buildCreateForm({ ...required, app: tovuCredentialCardIdentity.appNames.create, categories: CUSTOM_CREDENTIAL_CATEGORIES, suggestWorksFor: suggestCredentialWorksFor, baseUrlHint: "The provider's API base URL, e.g. 'https://api.example.test'." }),
-      createOutcome: required => buildCreateOutcome({ ...required, app: tovuCredentialCardIdentity.appNames.createOutcome }),
-      rotate: required => setTokenForm({ ...required, app: tovuCredentialCardIdentity.appNames.setToken, secretField: SECRET_FORM_CARD_DEFINITIONS.credential_save?.secretField }),
-      rotateOutcome: required => setTokenOutcome({ ...required, app: tovuCredentialCardIdentity.appNames.setTokenOutcome }),
-    },
+    credentialCardForms: bindCredentialCardForms(),
     recovery: { withSetup: (required, optional) => withCustomCredentialSetup({ ...required, issueCredentialSetup }, optional) },
     publish: {
       loadProviders: () => loadCreateCredentialProviders({ routeDeps }),

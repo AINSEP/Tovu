@@ -8,7 +8,7 @@ import * as schema from '../../db/schema.sqlite.js';
 import { parseWidgetInstancePayload } from '@jini-ai/cms/widgets';
 
 test('a new starter site stores one empty Gallery in content.db and a restart preserves edits/deletion', async () => {
-  const db = openContentDb(':memory:');
+  const db = openContentDb({ filePath: ':memory:' });
   try {
     const seed = readTemplate({ templateId: 'starter' }).seed;
     assert.deepEqual(seed.posts.map((entry) => entry.id), ['page-blog']);

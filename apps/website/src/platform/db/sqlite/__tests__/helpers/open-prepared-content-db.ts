@@ -8,7 +8,7 @@ import { closeSqliteConnection } from "../../../kernel/drivers/sqlite.js";
  * singleton): `openContentDb` + `prepareContentStore`, for suites that stamp or read the watermark.
  */
 export async function openPreparedContentDb(filePath: string): Promise<ContentDb> {
-  const db = openContentDb(filePath);
+  const db = openContentDb({ filePath });
   try {
     await prepareContentStore({ kernel: contentKernel({ store: db }) });
     return db;

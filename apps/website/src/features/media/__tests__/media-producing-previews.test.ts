@@ -38,7 +38,7 @@ test("every registered media-producing tool returns the same inline image previe
   t.after(() => rm(root, { recursive: true, force: true }));
   const bytes = await sharp({ create: { width: 640, height: 400, channels: 3, background: "red" } }).png().toBuffer();
   await writeFile(path.join(root, "preview.png"), bytes);
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => db.$client.close());
   let ids = 0;
   const idGen = { newId: () => `preview-${++ids}` };
@@ -64,9 +64,9 @@ test("every registered media-producing tool returns the same inline image previe
   const { media } = await uploadMedia({ deps: { ...deps, blobRepo: deps.assetBlobRepo, renditionRepo: deps.assetRenditionRepo },
     input: { workspaceId: deps.workspaceId, filename: "preview.png", contentType: "image/png", bytes, createdByPrincipal: "owner" } });
   const registrations = [
-    ...buildMediaRegistrationsForTovu(deps, { surfaceExchanges: createSurfaceExchangeStore({
+    ...buildMediaRegistrationsForTovu({ routeDeps: deps, surfaces: { surfaceExchanges: createSurfaceExchangeStore({
       scheduler: createTimeoutScheduler({}), clock: deps.clock, idGenerator: deps.idGen, defaultChannel: "mcp-ui",
-    }) }),
+    }) } }),
     ...buildMediaGenerationRegistrations(deps, { resolvePublicUrls: resolveMediaPublicUrls }),
     ...buildMediaImportRegistrations({ deps, resolvePublicUrls: resolveMediaPublicUrls }, {}),
   ];

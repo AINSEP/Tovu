@@ -37,7 +37,7 @@ interface Harness {
 }
 
 function harness(): Harness {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const client = (db as unknown as { $client: { prepare(sql: string): { run(...args: unknown[]): unknown } } }).$client;
   client
     .prepare(`INSERT OR IGNORE INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)`)

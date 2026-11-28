@@ -51,7 +51,7 @@ interface Harness {
 /** The widget adapter the way `deps.ts` builds it: the generic table adapter, plus the widgets
  *  domain's follow-up that brings back an adopted widget's recorded status on restore. */
 function harness(options: { widgetRestoreFollowUp?: UnhideFollowUp } = {}): Harness {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   db.$client
     .prepare(`INSERT OR IGNORE INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)`)
     .run(WS, WS, WS, "2026-01-01T00:00:00.000Z");

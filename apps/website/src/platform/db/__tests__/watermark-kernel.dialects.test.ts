@@ -118,7 +118,7 @@ describe("watermark: dialect-free cases", () => {
   test("EC-01 (SQLite): a second connection cannot open a write transaction while a stamping one is open", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-watermark-kernel-"));
     const file = path.join(dir, "content.db");
-    const db = openContentDb(file);
+    const db = openContentDb({ filePath: file });
     const kernel = contentKernel({ store: db });
     await prepareContentStore({ kernel });
     const other = new Database(file);

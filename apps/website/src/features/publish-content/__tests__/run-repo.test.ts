@@ -60,7 +60,7 @@ test("InMemoryPublishContentRunRepo.findById: an unknown id returns null regardl
 
 for (const adapter of ["memory", "sqlite"] as const) {
   test(`${adapter}: status decodes the full saved report, progress and retired change sets within its workspace`, async t => {
-    const db = adapter === "sqlite" ? openContentDb(":memory:") : null;
+    const db = adapter === "sqlite" ? openContentDb({ filePath: ":memory:" }) : null;
     if (db) t.after(() => db.$client.close());
     const repo = db ? new SqlitePublishContentRunRepo({ store: db }) : new InMemoryPublishContentRunRepo();
     const report = { refused: false, refusalReason: null, applyOrder: ["post"], rows: [

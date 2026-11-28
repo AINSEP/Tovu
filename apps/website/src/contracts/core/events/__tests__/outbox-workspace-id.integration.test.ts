@@ -60,7 +60,7 @@ import {
  */
 
 function makeOutbox() {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const outbox = new SqliteOutboxAdapter({ store: db });
   return { db, outbox };
 }

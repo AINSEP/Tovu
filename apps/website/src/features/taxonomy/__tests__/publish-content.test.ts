@@ -12,7 +12,7 @@ import { contributeTaxonomyPublish, contributeTermPublish } from "@jini-ai/cms/t
 import { repoPublishBindings } from "#src/server/runtime/composition/publish-content-manifest";
 import { buildPublishContentCatalog } from "#src/features/publish-content/type-registry";
 function ports(): TaxonomyPublishPorts & { taxonomies: SqlTaxonomyRepo; terms: SqlTermRepo } {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   return {
     taxonomies: new SqlTaxonomyRepo({ kernel: schemaErasedKernel({ store: db }), tables: TAXONOMY_TABLES, workspaceId: WORKSPACE_ID }, {}),
     terms: new SqlTermRepo({ kernel: schemaErasedKernel({ store: db }), tables: TAXONOMY_TABLES, workspaceId: WORKSPACE_ID }, {}),

@@ -28,7 +28,7 @@ function counterIdGen(prefix: string) {
 async function createSeededContentDb(): Promise<{ dir: string; dbPath: string }> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "publish-content-perm-boot-test-"));
   const dbPath = path.join(dir, "content.db");
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   try {
     const setup = createSqliteIdentityRouteDeps({ ownerCredentials: DEFAULT_OWNER_CREDENTIALS, permissionGrants: createAppPermissionGrants({}), db: contentKernel({ store: db }), workspaceId: WORKSPACE_ID,
       clock: fixedClock, idGen: counterIdGen("seed"), reconcileGrantsOnBoot: false });
@@ -54,7 +54,7 @@ async function createSeededContentDb(): Promise<{ dir: string; dbPath: string }>
 }
 
 async function bootSeededContentDb(dbPath: string, idPrefix: string) {
-  const db = openContentDb(dbPath);
+  const db = openContentDb({ filePath: dbPath });
   const deps = createSqliteIdentityRouteDeps({ ownerCredentials: DEFAULT_OWNER_CREDENTIALS, permissionGrants: createAppPermissionGrants({}), db: contentKernel({ store: db }), workspaceId: WORKSPACE_ID,
     clock: fixedClock, idGen: counterIdGen(idPrefix) });
   try {

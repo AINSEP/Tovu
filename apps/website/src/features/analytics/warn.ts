@@ -10,10 +10,10 @@ import type { AnalyticsForwardReport } from "@jini-ai/analytics";
 
 /**
  * Writes one analytics warning to the host console, prefixed `[analytics] `.
- * @param message - A plain package message (never key material; the package builds it from fixed text).
+ * @param required.message - A plain package message (never key material; the package builds it from fixed text).
  * @complexity O(1).
  */
-export function warnAnalytics(message: string): void {
+export function warnAnalytics({ message }: { message: string }, _optional: Record<string, never> = {}): void {
   console.warn(`[analytics] ${message}`);
 }
 

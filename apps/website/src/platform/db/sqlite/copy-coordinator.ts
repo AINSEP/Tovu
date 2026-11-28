@@ -116,7 +116,7 @@ export async function pruneMigrationCopies(
   const none = { removed: 0, freedBytes: 0 };
   const copies = await listMigrationCopies({ opsDir, fs });
   const newest = copies[0];
-  if (!newest || (justWritten !== undefined && path.resolve(justWritten) !== newest.filePath)) return none;
+  if (!newest || !isPublishedAnchor({ newest, justWritten })) return none;
   // Age is not recoverability evidence: the newest copy can be torn (disk full mid-copy, a crash before
   // fsync) and still carry the latest timestamp. Pruning older copies against it would spend the only
   // good recovery window, so the anchor must pass a read-only quick_check first.
@@ -125,14 +125,32 @@ export async function pruneMigrationCopies(
   const victims = selectCopies({ copies, verifiedNewest: newest.filePath }, { keep, protectedPaths }).slice(0, limit);
   let result = none;
   for (const victim of victims) {
-    if (signal?.aborted || held().has(victim.filePath)) continue;
+    if (isCopyPruningBlocked({ copy: victim, signal, held })) continue;
     const bytes = (victim as ListedCopy).bytes ?? 0;
-    for (const file of [victim.filePath, ...COPY_SIDECARS.map(suffix => `${victim.filePath}${suffix}`)]) {
-      await fs.unlink(file).catch((error: NodeJS.ErrnoException) => { if (error.code !== "ENOENT") throw error; });
+    for (const file of migrationCopyFiles({ copy: victim })) {
+      await fs.unlink(file).catch(ignoreMissingCopyFile);
     }
     result = { removed: result.removed + 1, freedBytes: result.freedBytes + bytes };
   }
   return result;
+}
+
+function isPublishedAnchor({ newest, justWritten }: { newest: DatabaseCopy; justWritten: string | undefined }): boolean {
+  return justWritten === undefined || path.resolve(justWritten) === newest.filePath;
+}
+
+function isCopyPruningBlocked(
+  { copy, signal, held }: { copy: DatabaseCopy; signal: AbortSignal | undefined; held: PruneMigrationCopiesRequired["held"] },
+): boolean {
+  return signal?.aborted || held().has(copy.filePath);
+}
+
+function migrationCopyFiles({ copy }: { copy: DatabaseCopy }): string[] {
+  return [copy.filePath, ...COPY_SIDECARS.map(suffix => `${copy.filePath}${suffix}`)];
+}
+
+function ignoreMissingCopyFile(error: NodeJS.ErrnoException): void {
+  if (error.code !== "ENOENT") throw error;
 }
 
 /** The one coordinator a serving process composes: boot migration, `dbOps` and the retention pass all inject it. */

@@ -19,7 +19,7 @@ import type { TaxonomyRouteDeps } from "../deps.js";
  *  package's `InMemoryTaxonomyRepo`/`InMemoryTermRepo` lack the host's trash/publish reads —
  *  `findForTrash`/`findAnyById` — so they no longer satisfy `TaxonomyRouteDeps`.) */
 function createTaxonomyRepos(): Pick<TaxonomyRouteDeps, "taxonomyRepo" | "termRepo"> {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   return {
     taxonomyRepo: new SqlTaxonomyRepo({ kernel: schemaErasedKernel({ store: db }), tables: TAXONOMY_TABLES, workspaceId: "ws-1" }, {}),
     termRepo: new SqlTermRepo({ kernel: schemaErasedKernel({ store: db }), tables: TAXONOMY_TABLES, workspaceId: "ws-1" }, {}),

@@ -16,7 +16,7 @@ import { startTestServer } from '#src/server/__tests__/helpers/http-test-server'
 import { registerMediaRenditionRoute, registerMediaOriginalVideoRoute } from '../../media-rendition.js';
 
 async function fixture(t: test.TestContext, storage: 'memory' | 'sqlite' = 'memory') {
-  const db = storage === 'sqlite' ? openContentDb(':memory:') : null;
+  const db = storage === 'sqlite' ? openContentDb({ filePath: ':memory:' }) : null;
   if (db) t.after(() => db.$client.close());
   let now = 1_800_000_000_000;
   // One evidence store shared by the repos that invalidate it and the route that reads it, as site composition wires it.

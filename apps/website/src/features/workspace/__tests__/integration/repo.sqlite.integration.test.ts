@@ -23,7 +23,7 @@ import { schemaErasedKernel } from "#src/platform/db/content-kernel";
 function openTempContentDb() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "workspace-sqlite-"));
   const filePath = path.join(tmpDir, "content.db");
-  const db = openContentDb(filePath);
+  const db = openContentDb({ filePath });
   return { db, filePath, tmpDir };
 }
 
@@ -33,7 +33,7 @@ test("insert -> restart-simulated (fresh repo instance against the same file) ->
     const repo = new SqliteWorkspaceRepo({ store: db, kernelFor: schemaErasedKernel });
     await repo.insert({ id: "ws-1", name: "Acme", slug: "acme", createdAt: "2026-07-15T00:00:00.000Z", version: 1 });
 
-    const dbAfterRestart = openContentDb(filePath);
+    const dbAfterRestart = openContentDb({ filePath });
     const repoAfterRestart = new SqliteWorkspaceRepo({ store: dbAfterRestart, kernelFor: schemaErasedKernel });
     const found = await repoAfterRestart.findById({ id: "ws-1" });
     assert.ok(found);
@@ -117,7 +117,7 @@ test("delete() removes only the targeted row from real SQLite, leaving a sibling
 
     // Query a FRESH handle against the same file — proves the row is actually gone from disk, not
     // merely absent from an in-process cache.
-    const dbAfterRestart = openContentDb(filePath);
+    const dbAfterRestart = openContentDb({ filePath });
     const repoAfterRestart = new SqliteWorkspaceRepo({ store: dbAfterRestart, kernelFor: schemaErasedKernel });
     assert.equal(await repoAfterRestart.findById({ id: "ws-1" }), null, "the deleted row must not survive a restart");
     const sibling = await repoAfterRestart.findById({ id: "ws-2" });

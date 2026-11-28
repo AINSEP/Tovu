@@ -117,7 +117,7 @@ test("resolvePublishHistoryListLimit: defaults when omitted, clamps below 1 and 
 });
 
 test("both publish-history adapters return newest recorded first, even when publishedAt is out of order", async (t) => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => db.$client.close());
   db.insert(workspaces).values({ id: WORKSPACE_A, name: WORKSPACE_A, slug: WORKSPACE_A, createdAt: "2026-08-16T00:00:00.000Z" }).run();
   for (const store of [new InMemoryPublishHistoryStore({ peerKind: PEER_KIND, resolvePublishHistoryListLimit }), new SqlitePublishHistoryStore({ store: db })]) {
@@ -132,7 +132,7 @@ test("both publish-history adapters return newest recorded first, even when publ
 });
 
 test("Publish destinations: both adapters retain latest successful project across full ledger, isolate workspaces, and omit partial/legacy runs", async t => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => db.$client.close());
   for (const id of [WORKSPACE_A, WORKSPACE_B]) {
     db.insert(workspaces).values({ id, name: id, slug: id, createdAt: "2026-10-18T00:00:00Z" }).run();
@@ -199,7 +199,7 @@ test("Publish destinations: over 200 distinct destinations refuses instead of si
 
 
 test("mixed destination kinds group independently, retain latest successes, and omit removed/never-pushed peers in both adapters", async t => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => db.$client.close());
   for (const id of [WORKSPACE_A, WORKSPACE_B]) db.insert(workspaces).values({ id, name: id, slug: id, createdAt: "2026-10-18T00:00:00Z" }).run();
   const registry = await loadBundledDeployTargets();
@@ -227,7 +227,7 @@ test("mixed destination kinds group independently, retain latest successes, and 
 });
 
 test("both adapters expose accepted deploys only as pending, including legacy reachable started rows", async t => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   t.after(() => db.$client.close());
   db.insert(workspaces).values({ id: WORKSPACE_A, name: WORKSPACE_A, slug: WORKSPACE_A, createdAt: "2026-10-18T00:00:00Z" }).run();
   const registry = await loadBundledDeployTargets();

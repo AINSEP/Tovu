@@ -34,7 +34,7 @@ import { resolveWorkspace } from "../../resolve-workspace.js";
  */
 
 test("zero workspace rows: resolveWorkspace throws a SiteCorruptError naming zero rows", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   await assert.rejects(
     resolveWorkspace({ kernel: contentKernel({ store: db }) }),
     (err: unknown) => {
@@ -47,7 +47,7 @@ test("zero workspace rows: resolveWorkspace throws a SiteCorruptError naming zer
 });
 
 test("exactly one workspace row: resolveWorkspace returns that row's WorkspaceRecord unchanged", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   const record = { id: "ws-only-one", name: "Only Workspace", slug: "only-workspace", createdAt: "2026-07-28T00:00:00.000Z", version: 7 };
   db.insert(workspaces).values(record).run();
 
@@ -56,7 +56,7 @@ test("exactly one workspace row: resolveWorkspace returns that row's WorkspaceRe
 });
 
 test("multiple workspace rows, no selector: resolveWorkspace returns the OLDEST row by createdAt (B1 fix) and logs a warning naming it", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   db.insert(workspaces).values({ id: "ws-newer", name: "Newer", slug: "newer", createdAt: "2026-07-28T00:00:01.000Z" }).run();
   db.insert(workspaces).values({ id: "ws-older", name: "Older", slug: "older", createdAt: "2026-07-28T00:00:00.000Z" }).run();
 
@@ -79,7 +79,7 @@ test("multiple workspace rows, no selector: resolveWorkspace returns the OLDEST 
 });
 
 test("multiple workspace rows, tie in createdAt: resolveWorkspace breaks ties by id", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   db.insert(workspaces).values({ id: "ws-z", name: "Z", slug: "z", createdAt: "2026-07-28T00:00:00.000Z" }).run();
   db.insert(workspaces).values({ id: "ws-a", name: "A", slug: "a", createdAt: "2026-07-28T00:00:00.000Z" }).run();
 
@@ -94,7 +94,7 @@ test("multiple workspace rows, tie in createdAt: resolveWorkspace breaks ties by
 });
 
 test("multiple workspace rows, explicit workspaceId: resolveWorkspace returns the matching row even when it is not the oldest", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   db.insert(workspaces).values({ id: "ws-older", name: "Older", slug: "older", createdAt: "2026-07-28T00:00:00.000Z" }).run();
   db.insert(workspaces).values({ id: "ws-newer", name: "Newer", slug: "newer", createdAt: "2026-07-28T00:00:01.000Z" }).run();
 
@@ -103,7 +103,7 @@ test("multiple workspace rows, explicit workspaceId: resolveWorkspace returns th
 });
 
 test("explicit workspaceId matching no row: resolveWorkspace throws a ValidationError naming the missing id", async () => {
-  const db = openContentDb(":memory:");
+  const db = openContentDb({ filePath: ":memory:" });
   db.insert(workspaces).values({ id: "ws-a", name: "A", slug: "a", createdAt: "2026-07-28T00:00:00.000Z" }).run();
 
   await assert.rejects(

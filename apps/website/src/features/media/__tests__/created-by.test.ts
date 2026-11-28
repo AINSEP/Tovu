@@ -86,7 +86,7 @@ test("one registered upload handler isolates attribution between concurrent acto
     blobStore: new InMemoryBlobStore(), authorize: async () => ({ allowed: true, reason: "matched" }),
     removeMedia: async () => { assert.fail("unexpected removal"); },
   };
-  const upload = buildMediaRegistrationsForTovu(deps, { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) })
+  const upload = buildMediaRegistrationsForTovu({ routeDeps: deps, surfaces: { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) } })
     .find(tool => tool.descriptor.id === "media_upload_asset");
   assert.ok(upload);
   await Promise.all(["owner", "plugin-agent"].map(async actor => {

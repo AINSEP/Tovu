@@ -74,7 +74,7 @@ test("the real pre-publish SQLite capture reaches HTTP 507 before writing, inclu
   t.mock.method(console, "error", () => {});
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "publish-disk-budget-"));
   const filePath = path.join(dir, "content.db");
-  const db = openContentDb(filePath);
+  const db = openContentDb({ filePath });
   t.after(() => { db.$client.close(); fs.rmSync(dir, { recursive: true, force: true }); });
   const directory = path.join(dir, "copies");
   fs.mkdirSync(directory);
