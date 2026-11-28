@@ -20,6 +20,8 @@ import * as core from "../../../runtime/composition/agent-daemon-core-deps.js";
 import * as policy from "../assistant-run-tool-policy.js";
 import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
 import { resolveNativeToolPolicy } from "@jini-ai/agent-runtime/native-tool-policy";
+import { publishJobRecoveryMessage } from "@jini-ai/devops/deploy";
+import { constrainPrincipalToReadOnlyTools } from "#src/assistant/read-only-tool-constraint";
 import type { PromptAugmenter } from "@jini-ai/core/contracts/agents";
 
 function gate() {
@@ -42,9 +44,24 @@ const controls = {
   execution: undefined as ReturnType<typeof gate> | undefined,
   overlay: undefined as ReturnType<typeof gate> | undefined,
   dispatchError: undefined as Error | undefined,
+  rehydrateError: undefined as Error | undefined,
   credential: undefined as ((token: string) => ReturnType<ReturnType<typeof access.createRunScopedCredentials>["resolveCaller"]>) | undefined,
   memory: true,
+  /** The scope's real run-credential registry, so a test can mint the token a bridge would carry. */
+  runCredentials: undefined as ReturnType<typeof access.createRunScopedCredentials> | undefined,
+  /** The bridge injection the scope hands its agent executor (whose launch mints each run's credential). */
+  injection: undefined as NonNullable<Parameters<typeof daemon.createAgentExecutor>[1]>["mcpJsonInjection"],
   deps: undefined as core.AgentDaemonCoreDeps | undefined,
+  /** The real host deps the scope hands Jini's delegated route list (the route list itself is stubbed). */
+  delegatedDeps: undefined as Parameters<typeof http.delegatedToolRoutes>[0]["deps"] | undefined,
+  /** The site's `/internal/component-catalog` answer; unset, the harness host has no such route (404). */
+  componentCatalog: undefined as unknown,
+  /** Startup-unwind seams: the agent inventory's dispose and the retained store's close may fail. */
+  inventoryDisposals: 0,
+  inventoryDisposeError: undefined as Error | undefined,
+  storeCloseError: undefined as Error | undefined,
+  /** The site's settings read may fail at run start (custom instructions fail open). */
+  getEffectiveError: undefined as Error | undefined,
 };
 
 async function until(predicate: () => boolean) {
@@ -53,7 +70,7 @@ async function until(predicate: () => boolean) {
 }
 
 mock.module("@jini-ai/daemon/http", { namedExports: { ...http,
-  delegatedToolRoutes: () => delegatedRoutes,
+  delegatedToolRoutes: (input: Parameters<typeof http.delegatedToolRoutes>[0]) => { controls.delegatedDeps = input.deps; return delegatedRoutes; },
 } });
 mock.module("../../../../platform/express/jini-routes.js", { namedExports: { ...mounting,
   mountJiniRoutes: (required: Parameters<typeof mounting.mountJiniRoutes>[0], optional: Parameters<typeof mounting.mountJiniRoutes>[1]) => {
@@ -79,12 +96,18 @@ mock.module("@jini-ai/agent-runtime", { namedExports: { ...runtime,
 mock.module("#src/assistant/agents", { namedExports: { ...agents,
   createAssistantAgentInventory: (...args: Parameters<typeof agents.createAssistantAgentInventory>) => {
     const actual = agents.createAssistantAgentInventory(...args);
-    return { ...actual, listAssistantAgents: async () => [{ id: "claude", name: "Claude", available: true, authStatus: "unknown" as const }] };
+    return { ...actual, listAssistantAgents: async () => [{ id: "claude", name: "Claude", available: true, authStatus: "unknown" as const }],
+      dispose: async (...input: Parameters<typeof actual.dispose>) => {
+        controls.inventoryDisposals += 1;
+        if (controls.inventoryDisposeError) throw controls.inventoryDisposeError;
+        return actual.dispose(...input);
+      } };
   },
 } });
 mock.module("#src/assistant/daemon-access", { namedExports: { ...access,
   createRunScopedCredentials: (...args: Parameters<typeof access.createRunScopedCredentials>) => {
     const actual = access.createRunScopedCredentials(...args);
+    controls.runCredentials = actual;
     return { ...actual, resolveCaller: (input: Parameters<typeof actual.resolveCaller>[0]) => controls.credential ? controls.credential(input.token) : actual.resolveCaller(input) };
   },
   createRunOwnerRegistry: (...args: Parameters<typeof access.createRunOwnerRegistry>) => {
@@ -115,10 +138,16 @@ mock.module("@jini-ai/agent-runtime/custom-instructions", { namedExports: { ...i
   },
 } });
 mock.module("../../../runtime/composition/agent-daemon-core-deps.js", { namedExports: { ...core,
-  createAgentDaemonCoreDeps: async (...args: Parameters<typeof core.createAgentDaemonCoreDeps>) => {
-    const actual = await core.createAgentDaemonCoreDeps(...args);
+  createAgentDaemonCoreDeps: async (required: Parameters<typeof core.createAgentDaemonCoreDeps>[0], optional: core.AgentDaemonCoreOptions = {}) => {
+    const actual = await core.createAgentDaemonCoreDeps(required, { ...optional, onStoreOpened: ({ resource }) => optional.onStoreOpened?.({ resource: {
+      close: async () => { await resource.close(); if (controls.storeCloseError) throw controls.storeCloseError; },
+    } }) });
     const store = actual.agentSessions;
-    controls.deps = { ...actual, agentSessions: { ...store,
+    const getEffective: typeof actual.getEffective = async (...input) => {
+      if (controls.getEffectiveError) throw controls.getEffectiveError;
+      return actual.getEffective(...input);
+    };
+    controls.deps = { ...actual, getEffective, agentSessions: { ...store,
       getSessionId: async input => { controls.note("read"); return store.getSessionId(input); },
       setSessionId: async input => { controls.note("write"); await controls.write?.promise; return store.setSessionId(input); },
       clearSessionId: async input => { controls.note(`clear:${input.conversationId}:${input.agentId}`); return store.clearSessionId(input); },
@@ -141,12 +170,21 @@ mock.module("@jini-ai/daemon", { namedExports: { ...daemon,
   createRunLifecycle: (...args: Parameters<typeof daemon.createRunLifecycle>) => {
     const actual = daemon.createRunLifecycle(...args);
     return { ...actual,
+      rehydrate: async (...input: Parameters<typeof actual.rehydrate>) => {
+        if (controls.rehydrateError) throw controls.rehydrateError;
+        return actual.rehydrate(...input);
+      },
       stream: (...input: Parameters<typeof actual.stream>) => { controls.note("subscribe"); return actual.stream(...input); },
-      waitForTerminal: (...input: Parameters<typeof actual.waitForTerminal>) => { controls.note(`terminal:${input[0].runId}`); return actual.waitForTerminal(...input); },
+      waitForTerminal: (...input: Parameters<typeof actual.waitForTerminal>) => {
+        controls.note(`terminal:${input[0].runId}`);
+        if (input[1]?.signal) controls.note(`cleanup-wait:${input[0].runId}`);
+        return actual.waitForTerminal(...input);
+      },
     };
   },
   createAgentExecutor: (_required: Parameters<typeof daemon.createAgentExecutor>[0], optional: Parameters<typeof daemon.createAgentExecutor>[1]) => {
     const augmenter: PromptAugmenter | undefined = optional?.promptAugmenter;
+    controls.injection = optional?.mcpJsonInjection;
     return { run: async (required: daemon.AgentExecutorRunInput, options: Partial<daemon.AgentExecutorRunInput> = {}) => {
       controls.launches.push({ ...required, ...options }); controls.note("dispatch");
       await controls.overlay?.promise;
@@ -161,13 +199,16 @@ mock.module("@jini-ai/daemon", { namedExports: { ...daemon,
 
 const { createSiteScope } = await import("../agent-daemon-scope.js");
 
-async function harness() {
+async function harness({ rehydrateError }: { rehydrateError?: Error } = {}) {
   controls.events = []; controls.handlers = []; controls.launches = []; controls.failures = []; controls.overlays.clear();
   controls.refresh = undefined; controls.write = undefined; controls.execution = undefined; controls.overlay = undefined;
-  controls.dispatchError = undefined; controls.credential = undefined; controls.memory = true; controls.deps = undefined;
+  controls.dispatchError = undefined; controls.credential = undefined; controls.memory = true; controls.deps = undefined; controls.delegatedDeps = undefined; controls.componentCatalog = undefined;
+  controls.inventoryDisposals = 0; controls.inventoryDisposeError = undefined; controls.storeCloseError = undefined; controls.getEffectiveError = undefined;
+  controls.rehydrateError = rehydrateError;
   const dir = await mkdtemp(join(tmpdir(), "scope-behavior-"));
   const host = express();
   host.get("/internal/tool-catalog", (_req, res) => res.json({ tools: [] }));
+  host.get("/internal/component-catalog", (_req, res, next) => { if (controls.componentCatalog === undefined) next(); else res.json(controls.componentCatalog); });
   host.post("/internal/agent-plugin-preflight", (_req, res) => res.json({ prefix: "", refusalPrefix: "", pluginIds: [] }));
   const server = host.listen(0, "127.0.0.1");
   await new Promise<void>(resolve => server.once("listening", resolve));
@@ -206,6 +247,23 @@ async function harness() {
     },
   };
 }
+
+test("scope stays available after run rehydration fails and records the bootstrap fault", async t => {
+  const fault = new Error("retained attempts could not be loaded");
+  const errors = t.mock.method(console, "error", () => {});
+  const h = await harness({ rehydrateError: fault });
+  try {
+    const response = await fetch(`${h.url}/api/runs`, { headers: {
+      authorization: `Bearer ${h.token}`, "x-tovu-principal-id": "owner",
+    } });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.deepEqual(body, { runs: [] });
+    assert.equal(errors.mock.calls.filter(call => call.arguments[0] === "[agent-daemon] lifecycle.rehydrate() failed").length, 1);
+    assert.deepEqual(errors.mock.calls.find(call => call.arguments[0] === "[agent-daemon] lifecycle.rehydrate() failed")?.arguments,
+      ["[agent-daemon] lifecycle.rehydrate() failed", fault]);
+  } finally { await h.close(); }
+});
 
 // Mutation: mounting the JSON parser before authentication returns 400 instead of 401.
 test("HTTP rejects malformed anonymous JSON before parsing", async () => {
@@ -254,6 +312,43 @@ test("run admission registers ownership and subscribes while refresh is blocked"
     const owned = await fetch(`${h.url}/api/runs/${runId}`, { headers: { authorization: `Bearer ${h.token}`, "x-tovu-principal-id": "owner" } });
     assert.equal(owned.status, 200); await owned.body?.cancel();
     assert.deepEqual(controls.launches, []);
+  } finally { await h.close(); }
+});
+
+test("lowering tool access notifies and cancels the affected run before confirming cleanup", { timeout: 10_000 }, async () => {
+  const h = await harness();
+  try {
+    controls.execution = gate();
+    const runId = await h.start("lowering");
+    await until(() => controls.launches.length === 1);
+    let cancellations = 0;
+    const unsubscribe = h.scope.lifecycle.onCancelRequested({ runId, listener: () => { cancellations++; } });
+    const lower = () => fetch(`${h.url}/api/tool-access/lower`, {
+      method: "POST", headers: { authorization: `Bearer ${h.token}`, "content-type": "application/json" },
+      body: JSON.stringify({ agentIds: ["claude"] }),
+    });
+    let answered = false;
+    const response = lower().then(reply => { answered = true; return reply; });
+    await until(() => controls.events.includes(`cleanup-wait:${runId}`));
+    assert.equal(answered, false);
+    assert.equal(cancellations, 1);
+    unsubscribe();
+    const notices: unknown[] = [];
+    const replay = await h.scope.lifecycle.stream({ runId, onEvent: event => {
+      if (event.kind === "agent") notices.push(event.payload);
+    } });
+    if (replay.kind !== "ok") assert.fail("the live run's notice stream must be readable");
+    replay.unsubscribe();
+    assert.ok(notices.some(value => typeof value === "object" && value !== null
+      && "label" in value && value.label === "tool_access_changed"
+      && "detail" in value && value.detail === "Stopped because tool access changed."));
+    assert.ok(notices.some(value => typeof value === "object" && value !== null
+      && "type" in value && value.type === "text_delta"
+      && "delta" in value && value.delta === "\n\nStopped because tool access changed."));
+    await h.scope.lifecycle.finish({ runId, status: "cancelled", code: null, signal: null, resumable: false });
+    const reply = await response;
+    assert.equal(reply.status, 200);
+    assert.deepEqual(await reply.json(), { ok: true, stoppedRunIds: [runId], failedRunIds: [] });
   } finally { await h.close(); }
 });
 
@@ -355,5 +450,321 @@ test("dispatch failure retains its error object and CLI execution stage", async 
     await h.scope.lifecycle.waitForTerminal({ runId }, { signal: AbortSignal.timeout(2_000) });
     assert.strictEqual(controls.failures.at(-1)?.startup?.error, sentinel);
     assert.equal(controls.failures.at(-1)?.startup?.stage, "CLI execution");
+  } finally { await h.close(); }
+});
+
+// Mutation: the claim gate admits a bearer that names no live run credential.
+test("the message-claim route refuses a caller without a live run credential before parsing", async () => {
+  const h = await harness();
+  try {
+    const missing = await fetch(`${h.url}/api/runs/any-run/messages/claim`, { method: "POST", headers: { "content-type": "application/json" }, body: "{" });
+    const stale = await fetch(`${h.url}/api/runs/any-run/messages/claim`, { method: "POST", headers: { authorization: "Bearer gone-token", "content-type": "application/json" }, body: "{" });
+    const expected = { error: { code: "UNAUTHENTICATED", message: "a live run credential is required" } };
+    assert.deepEqual([missing.status, await missing.json(), stale.status, await stale.json()], [401, expected, 401, expected]);
+  } finally { await h.close(); }
+});
+
+// Mutation: principalOfLiveRun answers no principal for a live run. (After the run ends the 401 also comes
+// from terminal cleanup revoking the credential itself, so that half does not isolate principalOfLiveRun.)
+test("a bridge credential minted for a live run admits its claim calls until the run ends", async () => {
+  const h = await harness();
+  try {
+    controls.execution = gate();
+    const runId = await h.start("live-credential");
+    await until(() => controls.launches.length === 1);
+    const token = controls.runCredentials!.mint({ runId }, {});
+    const claim = () => fetch(`${h.url}/api/runs/${runId}/messages/claim`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: "{}" });
+    const live = await claim();
+    // Past the credential gate: the body check answers, not the 401.
+    assert.deepEqual([live.status, await live.json()], [400, { error: { code: "BAD_REQUEST", message: "body must contain only via: tool-result or check_messages" } }]);
+    await h.scope.lifecycle.finish({ runId, status: "cancelled", code: null, signal: null, resumable: false });
+    await h.flush();
+    const ended = await claim();
+    assert.deepEqual([ended.status, await ended.json()], [401, { error: { code: "UNAUTHENTICATED", message: "a live run credential is required" } }]);
+  } finally { await h.close(); }
+});
+
+// Mutations: drop the revoked-run check from principalOfLiveRun; mint through a fixed run id instead of the launch's.
+// (Lowering revokes the run's existing token itself, so only a credential minted after it isolates the check.)
+test("the bridge credential the executor mints for a run is admitted until tool access is lowered, then cannot be re-minted", { timeout: 10_000 }, async () => {
+  const h = await harness();
+  try {
+    controls.execution = gate();
+    const runId = await h.start("bridge-revoked");
+    await until(() => controls.launches.length === 1);
+    const credential = controls.injection?.credential;
+    assert.equal(typeof credential, "function");
+    const token = credential!({ runId });
+    const claim = () => fetch(`${h.url}/api/runs/${runId}/messages/claim`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: "{}" });
+    const live = await claim();
+    assert.deepEqual([live.status, await live.json()], [400, { error: { code: "BAD_REQUEST", message: "body must contain only via: tool-result or check_messages" } }]);
+    const lowered = fetch(`${h.url}/api/tool-access/lower`, { method: "POST", headers: { authorization: `Bearer ${h.token}`, "content-type": "application/json" }, body: JSON.stringify({ agentIds: ["claude"] }) });
+    // The run has not ended (its cleanup wait is pending), so only the revocation can refuse it.
+    await until(() => controls.events.includes(`cleanup-wait:${runId}`));
+    const revoked = await claim();
+    assert.deepEqual([revoked.status, await revoked.json()], [401, { error: { code: "UNAUTHENTICATED", message: "a live run credential is required" } }]);
+    assert.throws(() => credential!({ runId }), { message: `cannot mint a credential for run "${runId}": it is not live` });
+    await h.scope.lifecycle.finish({ runId, status: "cancelled", code: null, signal: null, resumable: false });
+    assert.equal((await lowered).status, 200);
+  } finally { await h.close(); }
+});
+
+// Mutation: drop the disposed-scope check from principalOfLiveRun. Disposal revokes only the tokens that exist
+// when it lists the runs, so a credential minted after the fence but before the run ends isolates the check.
+test("once the scope starts disposing, the executor can no longer mint a credential for a still-live run", { timeout: 10_000 }, async () => {
+  const h = await harness();
+  try {
+    controls.execution = gate();
+    const runId = await h.start("bridge-disposed");
+    await until(() => controls.launches.length === 1);
+    const credential = controls.injection!.credential;
+    assert.equal(typeof credential!({ runId }), "string");
+    // Synchronously after the fence: the run cannot have ended yet, so its principal is still tracked.
+    const disposing = h.scope.dispose({}, {});
+    assert.throws(() => credential!({ runId }), { message: `cannot mint a credential for run "${runId}": it is not live` });
+    // Disposal drains accepted work, so let the held executor return before waiting on it.
+    controls.execution!.release();
+    await h.scope.lifecycle.finish({ runId, status: "cancelled", code: null, signal: null, resumable: false });
+    await disposing;
+  } finally { await h.close(); }
+});
+
+// Mutations: readSnapshot ignores the principal; ignores revocation.
+test("chat_settings_get answers the run's launch snapshot to its own principal only, and nothing once tool access is lowered", { timeout: 10_000 }, async () => {
+  const h = await harness();
+  try {
+    controls.execution = gate();
+    const runId = await h.start("settings-read");
+    await until(() => controls.launches.length === 1);
+    const executor = controls.delegatedDeps!.toolExecutor;
+    const read = (principalId: string) => executor.execute({ principal: { id: principalId }, run: { id: runId }, toolId: "chat_settings_get", input: {} });
+    const own = await read("owner");
+    assert.equal(own.status, "completed");
+    const snapshot = own.output as { agent: string; verdict: string; capabilities: { subagents: boolean }; toolIds: string[] };
+    // The harness policy grants subagents to "owner" only, so this snapshot is the owner's launch facts.
+    assert.deepEqual([snapshot.agent, snapshot.verdict, snapshot.capabilities.subagents], ["claude", "RUN", true]);
+    assert.ok(snapshot.toolIds.includes("chat_settings_get"));
+    assert.equal((await read("intruder")).status, "denied");
+    const lowered = fetch(`${h.url}/api/tool-access/lower`, { method: "POST", headers: { authorization: `Bearer ${h.token}`, "content-type": "application/json" }, body: JSON.stringify({ agentIds: ["claude"] }) });
+    await until(() => controls.events.includes(`cleanup-wait:${runId}`));
+    // Still before the run ends: only the revocation hides the snapshot.
+    assert.equal((await read("owner")).status, "denied");
+    await h.scope.lifecycle.finish({ runId, status: "cancelled", code: null, signal: null, resumable: false });
+    assert.equal((await lowered).status, 200);
+  } finally { await h.close(); }
+});
+
+// Mutation: the run's attachment resolver reads no store (getAttachmentStore returns undefined), which fails the
+// run with "attachments are not ready yet" instead of reaching the opened store's claim.
+test("a run naming an attachment the opened store never registered fails before launch as an unreadable file", { timeout: 10_000 }, async () => {
+  const h = await harness();
+  try {
+    const response = await fetch(`${h.url}/api/runs`, { method: "POST", headers: {
+      authorization: `Bearer ${h.token}`, "x-tovu-principal-id": "owner", "content-type": "application/json",
+    }, body: JSON.stringify({ agentId: "claude", contextRef: JSON.stringify({ prompt: "hello", principalId: "owner", conversationId: "attachment-missing", attachmentIds: ["att-missing"] }) }) });
+    assert.equal(response.status, 201);
+    const runId = ((await response.json()) as { run: { id: string } }).run.id;
+    await until(() => controls.failures.length === 1);
+    assert.deepEqual(controls.failures.map(failure => [failure.runId, failure.message]), [[runId, "The assistant could not start: an attached file could not be read."]]);
+    assert.equal(controls.launches.length, 0);
+    assert.equal((await h.scope.lifecycle.get({ runId }))?.state, "failed");
+  } finally { await h.close(); }
+});
+
+// Mutations: page approval reads the view through something other than the scope's own executor (the closure
+// answers directly, so no audited page.find_elements attempt exists); hasExchanges reports a parked exchange that is not there.
+test("an opaque click with no admin tab reads the view through the scope's audited executor, then refuses without parking", { timeout: 10_000 }, async () => {
+  const h = await harness();
+  try {
+    controls.execution = gate();
+    const runId = await h.start("click-without-tab");
+    await until(() => controls.launches.length === 1);
+    const result = await controls.delegatedDeps!.toolExecutor.execute({ principal: { id: "owner" }, run: { id: runId }, toolId: "page.click", input: { handle: "btn-1" } });
+    assert.deepEqual([result.status, result.status === "failed" ? result.error : undefined],
+      ["failed", "The admin tab could not verify the current view for this click, so nothing was changed. Retry the action on the current view."]);
+    // The memory-mode sink keeps its rows readable; the view read is the click's own nested, audited attempt.
+    const sink = controls.deps!.toolAttemptAuditSink as { events?: readonly { runId: string; toolId: string; principalId: string; phase: string; detail: string | null }[] };
+    assert.deepEqual(sink.events?.filter(event => event.runId === runId).map(event => [event.toolId, event.principalId, event.phase, event.detail?.startsWith("errorId=") ? "errorId" : event.detail]), [
+      ["page.click", "owner", "requested", "keys: handle"],
+      ["page.find_elements", "owner", "requested", "keys: query"],
+      ["page.find_elements", "owner", "failed", "errorId"],
+      ["page.click", "owner", "failed", null],
+    ]);
+    assert.equal(h.scope.hasExchanges(), false);
+  } finally { await h.close(); }
+});
+
+// Mutations: fabricate a principal for an untracked run; ignore `requireReadOnly`; attenuate every call.
+test("delegated calls resolve the run's tracked principal, attenuated only for a read-only request", async () => {
+  const h = await harness();
+  try {
+    controls.execution = gate();
+    const runId = await h.start("delegated-principal");
+    await until(() => controls.launches.length === 1);
+    const resolve = controls.delegatedDeps?.resolvePrincipal;
+    assert.equal(typeof resolve, "function");
+    const tracked = await resolve!({ request: { runId, toolId: "content_read", toolUseId: "use-1", input: {} } });
+    assert.equal(tracked.id, "owner");
+    assert.deepEqual(await resolve!({ request: { runId, toolId: "content_read", toolUseId: "use-2", input: {}, requireReadOnly: true } }), constrainPrincipalToReadOnlyTools(tracked));
+    assert.notDeepEqual(constrainPrincipalToReadOnlyTools(tracked), tracked);
+    assert.throws(() => resolve!({ request: { runId: "untracked-run", toolId: "content_read", toolUseId: "use-3", input: {} } }), { message: 'no principal is tracked for run "untracked-run"' });
+  } finally { await h.close(); }
+});
+
+// Mutations: recover every interrupted tool; return undefined (or the raw failure) when the status read cannot confirm a publish.
+test("an interrupted static publish recovers with the unconfirmed-status guidance; other tools are not recovered", async () => {
+  const h = await harness();
+  try {
+    const recover = controls.delegatedDeps?.recoverInterruptedTool;
+    assert.equal(typeof recover, "function");
+    const principal = { id: "owner" };
+    const result: daemon.ToolExecutionResult = { executionId: "exec-lost", status: "failed", error: "response lost" };
+    assert.equal(await recover!({ principal, runId: "run-1", toolId: "content_read", result }), undefined);
+    assert.equal(await recover!({ principal, runId: "run-1", toolId: "deployment_execute_static_publish", result }),
+      publishJobRecoveryMessage({ statusToolId: "deployment_get_static_publish_status" }));
+  } finally { await h.close(); }
+});
+
+// Mutation: let component discovery proceed (or 500) when the site's component catalog cannot be read.
+test("component discovery for a live run answers 503 when the site catalog cannot be read", async () => {
+  const h = await harness();
+  try {
+    controls.execution = gate();
+    const runId = await h.start("components");
+    await until(() => controls.launches.length === 1);
+    controls.credential = token => token === "run-token" ? { runId, principalId: "owner" } : undefined;
+    const response = await fetch(`${h.url}/api/components/search?q=chart`, { headers: { authorization: "Bearer run-token" } });
+    assert.deepEqual([response.status, await response.json()], [503, { error: "component catalog is unavailable", code: "COMPONENT_CATALOG_UNAVAILABLE" }]);
+  } finally { await h.close(); }
+});
+
+// Mutation: answer discovery from a stale or unscoped catalog instead of the refreshed site snapshot.
+test("component discovery for a live run searches the site's refreshed chart catalog", async () => {
+  const h = await harness();
+  try {
+    controls.execution = gate();
+    const runId = await h.start("components-ok");
+    await until(() => controls.launches.length === 1);
+    controls.componentCatalog = { snapshot: { generation: "gen-1", siteProvider: "fixture-charts", providers: [
+      { id: "fixture-charts", kinds: ["bar"], javascript: "export const render = () => null;" },
+    ] } };
+    controls.credential = token => token === "run-token" ? { runId, principalId: "owner" } : undefined;
+    const response = await fetch(`${h.url}/api/components/search?q=bar`, { headers: { authorization: "Bearer run-token" } });
+    const body = await response.json() as { hits: { id: string; provider: string }[] };
+    assert.equal(response.status, 200);
+    assert.equal(body.hits[0]?.id, "fixture-charts.bar-chart");
+    assert.deepEqual([...new Set(body.hits.map(hit => hit.provider))], ["fixture-charts"]);
+  } finally { await h.close(); }
+});
+
+// Mutation: call next() without binding the caller's run (siteTools.withRun), so a dead run's call reaches the catalog.
+// (Removing only the try/catch stays green: Express itself turns a synchronous middleware throw into the same 500.)
+test("discovery for a credential whose run is not live fails without reaching the catalog", async () => {
+  const h = await harness();
+  try {
+    controls.credential = token => token === "run-token" ? { runId: "ghost-run", principalId: "owner" } : undefined;
+    const response = await fetch(`${h.url}/api/components/search?q=bar`, { headers: { authorization: "Bearer run-token" } });
+    const text = await response.text();
+    assert.equal(response.status, 500);
+    assert.match(text, /a live run is required for site discovery/);
+  } finally { await h.close(); }
+});
+
+/** A scope configuration that passes every startup check; each case below removes one piece. */
+function scopeEnv(dir: string): NodeJS.ProcessEnv {
+  return { PATH: "", HOME: dir, TOVU_SITE_DIR: dir, TOVU_DB: "memory", TOVU_SITE_LISTENER_ORIGIN: "http://127.0.0.1:9",
+    TOVU_AGENT_DAEMON_TOKEN: "tok-a", JINI_AGENT_DAEMON_URL: "http://127.0.0.1:9", TOVU_AGENT_DAEMON_IDLE_MINUTES: "0" };
+}
+
+/** The site server's bootstrap answer for `dir`, bound to `workspaceId`; every call is counted. */
+function bootstrapFor(dir: string, workspaceId = "unwind") {
+  const calls: string[] = [];
+  const fetch: NonNullable<core.AgentDaemonCoreOptions["fetch"]> = async (_input, init) => {
+    const request = JSON.parse(String(init?.body)) as { operation: string };
+    calls.push(request.operation);
+    return Response.json({ value: request.operation === "bootstrap" ? {
+      workspaceId, ownerPrincipalId: "owner", siteBinding: { dir, name: "unwind" },
+      siteStoragePaths: { contentDbPath: join(dir, "content.db"), mediaUploadsDir: join(dir, "uploads"), chatAttachmentsDir: join(dir, "attachments") },
+      traceCapture: "off", traceEnabled: false,
+    } : null });
+  };
+  return { fetch, calls };
+}
+
+// Mutations: drop either operand of the directory/credential check, or of the endpoint/credential
+// check (each case below breaks exactly one of the four).
+for (const [missing, edit, message] of [
+  ["the site directory", (env: NodeJS.ProcessEnv) => { delete env.TOVU_SITE_DIR; return "rpc-a"; }, "site daemon requires an explicit directory and RPC credential"],
+  ["the site RPC credential", () => "", "site daemon requires an explicit directory and RPC credential"],
+  ["the daemon endpoint", (env: NodeJS.ProcessEnv) => { delete env.JINI_AGENT_DAEMON_URL; return "rpc-a"; }, "site daemon endpoint and credential are required"],
+  ["the proxy credential", (env: NodeJS.ProcessEnv) => { delete env.TOVU_AGENT_DAEMON_TOKEN; return "rpc-a"; }, "site daemon endpoint and credential are required"],
+] as const) {
+  test(`a scope without ${missing} is refused before it contacts its site server`, async () => {
+    controls.inventoryDisposals = 0;
+    const dir = await mkdtemp(join(tmpdir(), "scope-config-"));
+    try {
+      const env = scopeEnv(dir);
+      const token = edit(env);
+      const site = bootstrapFor(dir);
+      // A scope that wrongly starts is disposed at once, so the failed case cannot leak its resources.
+      const outcome = await createSiteScope({ siteId: "unwind", env, token }, { probeBridge: async () => {}, coreOptions: { fetch: site.fetch } })
+        .then(async scope => { await scope.dispose({}, {}); return "started"; }, (error: unknown) => error instanceof Error ? error.message : String(error));
+      assert.equal(outcome, message);
+      assert.deepEqual(site.calls, []);
+      assert.equal(controls.inventoryDisposals, 0);
+    } finally { await rm(dir, { recursive: true, force: true }); }
+  });
+}
+
+// Mutation: drop the inventory dispose from the startup unwind.
+test("a scope whose site server answers for another workspace releases the agent inventory and rethrows the refusal", async t => {
+  const errors = t.mock.method(console, "error", () => {});
+  controls.inventoryDisposals = 0; controls.inventoryDisposeError = undefined; controls.storeCloseError = undefined;
+  const dir = await mkdtemp(join(tmpdir(), "scope-unwind-"));
+  try {
+    const site = bootstrapFor(dir, "someone-else");
+    await assert.rejects(createSiteScope({ siteId: "unwind", env: scopeEnv(dir), token: "rpc-a" }, { probeBridge: async () => {}, coreOptions: { fetch: site.fetch } }),
+      (error: unknown) => error instanceof Error && error.message.includes("the daemon workspace does not match its site server"));
+    assert.deepEqual(site.calls, ["bootstrap"]);
+    assert.equal(controls.inventoryDisposals, 1);
+    assert.deepEqual(errors.mock.calls.filter(call => String(call.arguments[0]).includes("after startup failed")), []);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+// Mutations: let either cleanup failure replace the startup error; drop either cleanup log.
+test("a scope that fails its last startup step reports both failed cleanups and rethrows the startup error itself", async t => {
+  const errors = t.mock.method(console, "error", () => {});
+  const fault = new Error("bridge probe refused");
+  controls.inventoryDisposals = 0;
+  controls.inventoryDisposeError = Object.assign(new Error("inventory busy"), { code: "EBUSY" });
+  controls.storeCloseError = Object.assign(new Error("store busy"), { code: "SQLITE_BUSY" });
+  const dir = await mkdtemp(join(tmpdir(), "scope-unwind-"));
+  try {
+    const site = bootstrapFor(dir);
+    await assert.rejects(createSiteScope({ siteId: "unwind", env: scopeEnv(dir), token: "rpc-a" }, { probeBridge: async () => { throw fault; }, coreOptions: { fetch: site.fetch } }),
+      (error: unknown) => error === fault);
+    assert.equal(controls.inventoryDisposals, 1);
+    assert.deepEqual(errors.mock.calls.filter(call => String(call.arguments[0]).includes("after startup failed")).map(call => call.arguments), [
+      ["[agent-daemon] Could not dispose the agent inventory after startup failed:", "Error(EBUSY)"],
+      ["[agent-daemon] Could not close the daemon store after startup failed:", "Error(SQLITE_BUSY)"],
+    ]);
+  } finally {
+    controls.inventoryDisposeError = undefined; controls.storeCloseError = undefined;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+// Mutation: make the custom-instructions warn port a no-op.
+test("a site settings read that fails at run start is reported and the run still launches", async t => {
+  const errors = t.mock.method(console, "error", () => {});
+  const h = await harness();
+  try {
+    const fault = new Error("settings store offline");
+    controls.getEffectiveError = fault;
+    const runId = await h.start("instructions-offline");
+    await until(() => controls.overlays.has(runId));
+    assert.deepEqual(errors.mock.calls.filter(call => String(call.arguments[0]).startsWith("[assistant]")).map(call => call.arguments),
+      [["[assistant] resolveCustomInstructions failed; treating as unset", fault]]);
+    assert.deepEqual(controls.launches.map(run => run.runId), [runId]);
   } finally { await h.close(); }
 });
