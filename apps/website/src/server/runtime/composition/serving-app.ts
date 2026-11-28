@@ -93,6 +93,18 @@ function outboxQueueMetrics({ routeDeps }: { routeDeps: Pick<NonNullable<Paramet
   } };
 }
 
+type ServingRouteDeps = NonNullable<Parameters<typeof createApp>[0]>;
+type ServingAppOptions = {
+  runningLease?: ReturnType<typeof claimSiteRunning>;
+  stopForIdle?: CreateAppOptions["stopForIdle"];
+  outboxDrainIntervalMs?: number;
+  trashSweepIntervalMs?: number;
+  webhookDeliveryIntervalMs?: number;
+  domainBindingSweepIntervalMs?: number;
+  dbFreePages?: (signal: AbortSignal) => FreePagesWork | undefined;
+  routines?: { desktopEligible: boolean; releaseEnabled: boolean; runStarter?: RoutineRunHandler };
+};
+
 /**
  * Builds the site app and starts its background loops.
  *
@@ -112,9 +124,36 @@ function outboxQueueMetrics({ routeDeps }: { routeDeps: Pick<NonNullable<Paramet
  * @complexity O(1) beyond `createApp`.
  */
 export function createServingApp(
-  routeDeps: NonNullable<Parameters<typeof createApp>[0]>,
-  optional: { runningLease?: ReturnType<typeof claimSiteRunning>; stopForIdle?: CreateAppOptions["stopForIdle"]; outboxDrainIntervalMs?: number; trashSweepIntervalMs?: number; webhookDeliveryIntervalMs?: number; domainBindingSweepIntervalMs?: number; dbFreePages?: (signal: AbortSignal) => FreePagesWork | undefined; routines?: { desktopEligible: boolean; releaseEnabled: boolean; runStarter?: RoutineRunHandler } } = {}
+  routeDeps: ServingRouteDeps,
+  optional: ServingAppOptions = {}
 ): { routines: ServingRoutines; siteRetention?: ReturnType<typeof startSiteRetention>; app: Express; outboxDrainer: OutboxDrainer; trashSweeper: TrashSweeper; themeWatcher: ReturnType<typeof startThemeWatcher>; formPullTrigger: { stop(): Promise<void> }; postGoLiveSweep: { stop(): Promise<void> }; webhookDeliveryWorker: WebhookDeliveryWorker; domainBindingSweeper: DomainBindingSweeper; siteSearchMaintenance: SiteSearchMaintenance; bootWork: Promise<void>[]; releaseOnShutdown: () => void } {
+  const { siteRetention, siteStorage } = startServingStorage({ routeDeps }, optional);
+  const bootWork: Promise<void>[] = [];
+  const shutdownReleases: Array<() => void> = [];
+  const formPull = createServingFormPullTrigger({ autoPull: routeDeps.formSubmissionsAutoPull, workspaceId: routeDeps.workspaceId });
+  // Routines (P3-T1a.T): the slot is placed inside createApp's admin routes; the host composes into it
+  // after createApp returns. Absent `optional.routines` (tests, hermetic roots) means ineligible and dark.
+  const routineRouter = Router();
+  // The routines handle exists only after createApp returns, so chat repair waits on a deferred barrier:
+  // only when routines can run at all, and then only while this boot's routine lease owner is interrupting.
+  let bindRoutines: (ready: ServingRoutines["ready"]) => void = () => {};
+  const routinesReady = new Promise<ServingRoutines["ready"]>((resolve) => { bindRoutines = resolve; });
+  const routinesCanRun = (optional.routines?.desktopEligible ?? false) && (optional.routines?.releaseEnabled ?? false);
+  const assistantRoutineBoot = { isLeaseOwner: () => routinesCanRun, whenInterrupted: async () => {
+    await routinesReady;
+  } };
+  const errors = { reporter: siteFailureReporter({ routeDeps }, {}), observability: NO_OPERATION_TRACKING };
+  const app = mountServingApp({ routeDeps, errors, assistantRoutineBoot, siteStorage, formPull, bootWork, shutdownReleases, routineRouter, routinesReady, routinesCanRun }, optional);
+  // `siteFailureReporter` is memoized per routeDeps, so routines record through the reporter `createApp` bound above.
+  const routines = startServingRoutineHost({ routeDeps, errors, routineRouter }, optional);
+  bindRoutines(routines.ready);
+  const background = startServingBackgroundWork({ routeDeps, formPull }, optional);
+  return { app, routines, siteRetention, ...background, bootWork,
+    releaseOnShutdown: () => { for (const release of shutdownReleases) release(); } };
+}
+
+/** Retention and its shared HTTP/tool cleanup grant store exist only for the owning serve. */
+function startServingStorage({ routeDeps }: { routeDeps: ServingRouteDeps }, optional: Pick<ServingAppOptions, "runningLease" | "dbFreePages">) {
   const reportRetentionError = ({ error }: { error: Error }, _optional: Record<string, never>) => console.warn(formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS));
   // Exporter, daemon, attached serve and memory-only roots do not own this runner.
   const siteRetention = optional.runningLease && !optional.runningLease.attached
@@ -136,22 +175,26 @@ export function createServingApp(
     // One grant store for the HTTP cleanup route and the assistant tool (Codex FIX 5).
     cleanupPreviews: createCleanupPreviewStore({ randomToken: ({ bytes }) => randomBytes(bytes).toString("base64url"), mono: () => performance.now() }),
   };
-  const bootWork: Promise<void>[] = [];
-  const shutdownReleases: Array<() => void> = [];
-  const formPull = createServingFormPullTrigger({ autoPull: routeDeps.formSubmissionsAutoPull, workspaceId: routeDeps.workspaceId });
-  // Routines (P3-T1a.T): the slot is placed inside createApp's admin routes; the host composes into it
-  // after createApp returns. Absent `optional.routines` (tests, hermetic roots) means ineligible and dark.
-  const routineRouter = Router();
-  // The routines handle exists only after createApp returns, so chat repair waits on a deferred barrier:
-  // only when routines can run at all, and then only while this boot's routine lease owner is interrupting.
-  let bindRoutines: (ready: ServingRoutines["ready"]) => void = () => {};
-  const routinesReady = new Promise<ServingRoutines["ready"]>((resolve) => { bindRoutines = resolve; });
-  const routinesCanRun = (optional.routines?.desktopEligible ?? false) && (optional.routines?.releaseEnabled ?? false);
-  const assistantRoutineBoot = { isLeaseOwner: () => routinesCanRun, whenInterrupted: async () => {
-    await routinesReady;
-  } };
-  const errors = { reporter: siteFailureReporter({ routeDeps }, {}), observability: NO_OPERATION_TRACKING };
-  const app = createApp(routeDeps, { errorReporter: errors.reporter, assistantRoutineBoot, stopForIdle: optional.stopForIdle, activateAssistantFederation: true, recoverAssistantChatRuns: true, onBootWork: ({ work }) => bootWork.push(work), onAdminSignIn: formPull.signIn,
+  return { siteRetention, siteStorage };
+}
+
+/** Bind Express routes before the routines and content workers can produce events. */
+function mountServingApp(
+  { routeDeps, errors, assistantRoutineBoot, siteStorage, formPull, bootWork, shutdownReleases, routineRouter, routinesReady, routinesCanRun }: {
+    routeDeps: ServingRouteDeps;
+    errors: Parameters<typeof startServingRoutines>[0]["errors"];
+    assistantRoutineBoot: NonNullable<CreateAppOptions["assistantRoutineBoot"]>;
+    siteStorage: SiteStoragePort | undefined;
+    formPull: ReturnType<typeof createServingFormPullTrigger>;
+    bootWork: Promise<void>[];
+    shutdownReleases: Array<() => void>;
+    routineRouter: ReturnType<typeof Router>;
+    routinesReady: Promise<ServingRoutines["ready"]>;
+    routinesCanRun: boolean;
+  },
+  optional: Pick<ServingAppOptions, "routines" | "stopForIdle">,
+): Express {
+  return createApp(routeDeps, { errorReporter: errors.reporter, assistantRoutineBoot, stopForIdle: optional.stopForIdle, activateAssistantFederation: true, recoverAssistantChatRuns: true, onBootWork: ({ work }) => bootWork.push(work), onAdminSignIn: formPull.signIn,
     ...(siteStorage ? { siteStorage } : {}),
     onShutdown: ({ shutdown }) => { shutdownReleases.push(shutdown); },
     mountAssistantRoutines: ({ app: routed }) => { routed.use(routineRouter); },
@@ -159,10 +202,26 @@ export function createServingApp(
     ...servingRoutineToolOptions({ canRun: routinesCanRun, releaseEnabled: optional.routines?.releaseEnabled ?? false,
       ready: () => routinesReady.then((ready) => ready), access: ownerAccessFor(routeDeps), workspaceId: routeDeps.workspaceId },
       routeDeps.settingsRepo ? { localeFor: settingsLocaleFor({ settingsRepo: routeDeps.settingsRepo, workspaceId: routeDeps.workspaceId }) } : {}) });
-  // `siteFailureReporter` is memoized per routeDeps, so routines record through the reporter `createApp` bound above.
-  const routines = startServingRoutines({ routeDeps, errors, router: routineRouter, desktopEligible: optional.routines?.desktopEligible ?? false,
+}
+
+/** Bind the serving routes and either the caller's starter or the durable acceptance deps. */
+function startServingRoutineHost(
+  { routeDeps, errors, routineRouter }: {
+    routeDeps: ServingRouteDeps;
+    errors: Parameters<typeof startServingRoutines>[0]["errors"];
+    routineRouter: ReturnType<typeof Router>;
+  },
+  optional: Pick<ServingAppOptions, "routines">,
+): ServingRoutines {
+  return startServingRoutines({ routeDeps, errors, router: routineRouter, desktopEligible: optional.routines?.desktopEligible ?? false,
     releaseEnabled: optional.routines?.releaseEnabled ?? false, reporter: errors.reporter }, optional.routines?.runStarter ? { runStarter: optional.routines.runStarter } : { acceptanceDeps: routeDeps });
-  bindRoutines(routines.ready);
+}
+
+/** Start content and delivery workers only after their Express subscribers are mounted. */
+function startServingBackgroundWork(
+  { routeDeps, formPull }: { routeDeps: ServingRouteDeps; formPull: ReturnType<typeof createServingFormPullTrigger> },
+  optional: Pick<ServingAppOptions, "outboxDrainIntervalMs" | "trashSweepIntervalMs" | "webhookDeliveryIntervalMs" | "domainBindingSweepIntervalMs">,
+) {
   const outboxDrainer = startOutboxDrainer(
     { outbox: routeDeps.outbox, bus: routeDeps.bus, clock: routeDeps.clock },
     { intervalMs: optional.outboxDrainIntervalMs, tracker: routeDeps.tracker, ...outboxQueueMetrics({ routeDeps }) }
@@ -203,6 +262,5 @@ export function createServingApp(
   // yet). Serving-only for the sweeper's reason: it writes to search backends on a schedule, which only
   // the process serving the site may do. A no-op handle when the composition has no search runtime.
   const siteSearchMaintenance = startSiteSearchMaintenance({ runtime: routeDeps.siteSearch });
-  return { app, routines, siteRetention, outboxDrainer, trashSweeper, themeWatcher, formPullTrigger: { stop: formPull.stop }, postGoLiveSweep, webhookDeliveryWorker, domainBindingSweeper, siteSearchMaintenance, bootWork,
-    releaseOnShutdown: () => { for (const release of shutdownReleases) release(); } };
+  return { outboxDrainer, trashSweeper, themeWatcher, formPullTrigger: { stop: formPull.stop }, postGoLiveSweep, webhookDeliveryWorker, domainBindingSweeper, siteSearchMaintenance };
 }

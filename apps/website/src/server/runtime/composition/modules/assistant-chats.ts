@@ -130,7 +130,7 @@ function routineAdmissionFor({ deps, getFinalizer }: { deps: RouteDeps; getFinal
   return createRoutineRecoveryAdmission({ store: durable, workspaceId: deps.workspaceId,
     persistedTurns: ({ principalId, conversationId }) => deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: principalId })
       .messages({ conversationId }, { includeEvents: false }),
-    cancel: (required, optional) => cancelOwnedRun({ store: durable, recover: ({ messageId }) => getFinalizer().recover({ messageId, trigger: "browser" }, {}) }, required, optional),
+    cancel: (required, optional) => cancelOwnedRun({ ...required, ports: { store: durable, recover: ({ messageId }) => getFinalizer().recover({ messageId, trigger: "browser" }, {}) } }, optional),
     log: ({ event, error }) => console.error(`[assistant-chats] ${event}`, error) }, {});
 }
 
@@ -222,7 +222,7 @@ function parseRenameTitle({ body }: { body: Record<string, unknown> }): { title:
  * @complexity O(title length).
  */
 function readChatPatch({ body }: { body: unknown }, _optional = {}): { title?: string; pinned?: boolean; source?: "manual" | "generated" } {
-  const fields = body !== null && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+  const fields = chatPatchFields({ body });
   const { pinned } = fields;
   if (pinned !== undefined && typeof pinned !== "boolean") rejectRoute({ status: 400, error: "'pinned' must be true or false", code: "VALIDATION_ERROR" });
   if (typeof pinned === "boolean" && fields.title === undefined) return { pinned };
@@ -232,6 +232,10 @@ function readChatPatch({ body }: { body: unknown }, _optional = {}): { title?: s
   // agent-produced title, which the store then refuses to apply over a manual rename.
   const source = fields.source === "generated" ? ("generated" as const) : ("manual" as const);
   return { title: parsed.title, source, ...(typeof pinned === "boolean" ? { pinned } : {}) };
+}
+
+function chatPatchFields({ body }: { body: unknown }): Record<string, unknown> {
+  return body !== null && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
 }
 
 /** Who a cleanup/patch request acts for. */

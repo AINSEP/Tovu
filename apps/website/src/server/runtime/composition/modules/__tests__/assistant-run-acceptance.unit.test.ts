@@ -128,7 +128,7 @@ test("Stop from the owner-chat seam reaches the SAME run the AG-UI entry accepte
   const h = harness();
   const run = await acceptOwnedAssistantRun({ ...base, request: { contextRef: "{}" }, ports: agUiPorts(h) }, {});
   const store = { head: async () => run, cancel: async (input: { runId: string; reason: string }) => { h.cancels.push(input); } };
-  assert.equal(await cancelOwnedRun({ store: store as never, recover: async ({ messageId }) => { h.recovered.push(messageId); } }, { ...base }), true);
+  assert.equal(await cancelOwnedRun({ ...base, ports: { store: store as never, recover: async ({ messageId }) => { h.recovered.push(messageId); } } }), true);
   assert.deepEqual(h.cancels, [{ runId: run!.runId, reason: "user-stop" }]);
   assert.deepEqual(h.recovered, ["m1"]);
 });
@@ -138,7 +138,7 @@ test("durable ownership is authorized before Stop: another principal or workspac
     const h = harness();
     const run = await acceptOwnedAssistantRun({ ...base, request: { contextRef: "{}" }, ports: agUiPorts(h) }, {});
     const store = { head: async () => run, cancel: async (input: { runId: string; reason: string }) => { h.cancels.push(input); } };
-    assert.equal(await cancelOwnedRun({ store: store as never, recover: async () => {} }, scope), false, name);
+    assert.equal(await cancelOwnedRun({ ...scope, ports: { store: store as never, recover: async () => {} } }), false, name);
     assert.deepEqual(h.cancels, [], name);
   }
 });

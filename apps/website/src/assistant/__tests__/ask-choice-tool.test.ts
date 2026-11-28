@@ -26,7 +26,7 @@ import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
  */
 
 function buildHandler(surfaceExchanges: SurfaceExchangeStore) {
-  const registrations: ToolRegistration[] = buildAskChoiceRegistrations(undefined, { surfaceExchanges });
+  const registrations: ToolRegistration[] = buildAskChoiceRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } });
   const registration = registrations.find((r) => r.descriptor.id === ASK_CHOICE_TOOL_ID);
   assert.ok(registration, "the tool must be wired");
   return registration.handler;
@@ -369,7 +369,7 @@ test("rejects a call with neither singleSelect nor multiSelect", async () => {
 });
 
 test("registers unconditionally, publishing its own catalog schema", () => {
-  const registrations = buildAskChoiceRegistrations(undefined, { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) });
+  const registrations = buildAskChoiceRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) } });
   const registration = registrations.find((r) => r.descriptor.id === ASK_CHOICE_TOOL_ID);
   assert.ok(registration, "the tool must register");
   assert.ok(registration.descriptor.inputSchema, "the tool must publish an inputSchema");
@@ -422,7 +422,7 @@ test("registers unconditionally, publishing its own catalog schema", () => {
 test('normalization: real flat mingjie choice succeeds and mixed select shapes fail precisely', async () => {
   const { executeRegisteredTool } = await import('./fixtures/execute-registered-tool.js');
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: 'mcp-ui' });
-  const registration = buildAskChoiceRegistrations(undefined, { surfaceExchanges })[0]!;
+  const registration = buildAskChoiceRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } })[0]!;
   const input = { title: 'Site "mingjie" is created. Switch to it now?', options: [
     { value: 'switch', label: 'Switch to mingjie now' }, { value: 'stay', label: 'Stay on the current site' },
   ] };
@@ -439,7 +439,7 @@ test('chat-input regression: option id aliases accept descriptions and remain th
   const { executeRegisteredTool } = await import('./fixtures/execute-registered-tool.js');
   for (const shape of ['legacy-flat', 'flat', 'singleSelect', 'multiSelect']) {
     const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: 'mcp-ui' });
-    const registration = buildAskChoiceRegistrations(undefined, { surfaceExchanges })[0]!;
+    const registration = buildAskChoiceRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } })[0]!;
     const options = [{ id: 'publish', label: 'Publish now', description: 'Make the site available.' }, { label: 'Later', description: 'Keep working locally.' }];
     const input = shape === 'legacy-flat' ? { title: 'Next step?', options }
       : shape === 'flat' ? { question: 'Next step?', options }
@@ -462,7 +462,7 @@ test('chat-input regression: option id aliases accept descriptions and remain th
 test('chat-input regression: conflicting option ids fail before showing a form and unknown keys list accepted properties', async () => {
   const { executeRegisteredTool } = await import('./fixtures/execute-registered-tool.js');
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: 'mcp-ui' });
-  const registration = buildAskChoiceRegistrations(undefined, { surfaceExchanges })[0]!;
+  const registration = buildAskChoiceRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } })[0]!;
   for (const value of ['publish', 'other']) {
     const result = await executeRegisteredTool({ registration, input: { title: 'Next?', options: [{ id: 'publish', value, label: 'Publish' }] } });
     assert.equal(result.errorKind, 'validation');
@@ -478,7 +478,7 @@ test('chat-input regression: conflicting option ids fail before showing a form a
 test('normalization: fallback answer tickets survive the closed input schema and still bind answers', async () => {
   const { executeRegisteredTool } = await import('./fixtures/execute-registered-tool.js');
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: 'mcp-ui' });
-  const registration = buildAskChoiceRegistrations(undefined, { surfaceExchanges })[0]!;
+  const registration = buildAskChoiceRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } })[0]!;
   const input = { title: 'Site "mingjie" is created. Switch to it now?', options: [
     { value: 'switch', label: 'Switch to mingjie now' }, { value: 'stay', label: 'Stay on the current site' },
   ] };
@@ -495,7 +495,7 @@ test('normalization: fallback answer tickets survive the closed input schema and
 test('delegated normalization: human fallback tickets survive transport and remain single use', async () => {
   const { executeRegisteredTool, executeDelegatedRegisteredTool, delegatedText } = await import('./fixtures/execute-registered-tool.js');
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: 'mcp-ui' });
-  const registration = buildAskChoiceRegistrations(undefined, { surfaceExchanges })[0]!;
+  const registration = buildAskChoiceRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } })[0]!;
   // A headless renderer minted the ticket; its actual human callback enters through MCP.
   const pending = await executeRegisteredTool({ registration, input: {
     title: 'Site "mingjie" is created. Switch to it now?', options: [
@@ -527,7 +527,7 @@ test('delegated normalization: flat choice travels through the bridge, waits for
       assert.deepEqual(store.deliver({ exchangeId, principalId: 'caller', params: { [SURFACE_EXCHANGE_ID_PARAM]: exchangeId, choice: 'stay' } }, { toolId: ASK_CHOICE_TOOL_ID }), { ok: true });
     } }),
   };
-  const registration = buildAskChoiceRegistrations(undefined, { surfaceExchanges })[0]!;
+  const registration = buildAskChoiceRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } })[0]!;
   const input = { title: 'Switch to mingjie now?', options: [{ value: 'switch', label: 'Switch to mingjie now' }, { value: 'stay', label: 'Stay here' }] };
   const reply = await executeDelegatedRegisteredTool({ registration, input });
   assert.equal(reply.isError, undefined, delegatedText(reply));
@@ -549,7 +549,7 @@ test('canonical flat questions use the catalog compatibility schema and keep aut
   const { ASK_CHOICE_INPUT_SCHEMA } = await import('@jini-ai/mcp/tools/ask-choice');
   const { executeRegisteredTool } = await import('./fixtures/execute-registered-tool.js');
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: 'mcp-ui' });
-  const registration = buildAskChoiceRegistrations(undefined, { surfaceExchanges })[0]!;
+  const registration = buildAskChoiceRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } })[0]!;
   assert.deepEqual(registration.descriptor.inputSchema, askChoiceAgentToolCatalog[0]!.inputSchema);
   const schema = registration.descriptor.inputSchema as { properties: Record<string, unknown> };
   assert.deepEqual(schema.properties.question, ASK_CHOICE_INPUT_SCHEMA.properties.question);

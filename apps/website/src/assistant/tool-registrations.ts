@@ -244,7 +244,7 @@ const DOMAIN_SLICES: readonly ToolContributor[] = [
   { domain: "component-catalog", build: (routeDeps) => buildComponentCatalogRegistrations({ readChartSnapshot: () => readSiteChartSnapshot({ routeDeps }) }), risk: componentCatalogDerivedRisk },
   // Production choices accept the model's title/options; demo-choices uses a fixed sample.
   // See `ask-choice-tool.ts` for the separate contracts.
-  { domain: "ask-choice", build: buildAskChoiceRegistrations, risk: askChoiceDerivedRisk },
+  { domain: "ask-choice", build: (_routeDeps, surfaces) => buildAskChoiceRegistrations({ _routeDeps, surfaces }), risk: askChoiceDerivedRisk },
   // Re-auth notices point to Settings' authorize flow; see `external-mcp-reauth-tool.ts`
   // for the cross-process and sandbox constraints against calling beginConnect here.
   { domain: "external-mcp-reauth", build: (routeDeps, surfaces) => buildExternalMcpReauthRegistrations({

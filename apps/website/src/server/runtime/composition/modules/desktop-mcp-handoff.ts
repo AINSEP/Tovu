@@ -17,8 +17,9 @@ export function registerDesktopMcpHandoff({ router, runtime, reload }: {
   };
   const receiveCapability: RequestHandler = (req, res, next) => {
     const body: unknown = req.body;
-    if (!isDesktopMcpCapability(body)) { res.sendStatus(400); return; }
-    if (!runtime.accept(body)) { res.sendStatus(409); return; }
+    const capability = { value: body };
+    if (!isDesktopMcpCapability(capability)) { res.sendStatus(400); return; }
+    if (!runtime.accept(capability.value)) { res.sendStatus(409); return; }
     void reload().then(admitted => { res.sendStatus(admitted === false ? 503 : 204); }, next);
   };
   router.post("/internal/desktop-mcp-capability", rejectBrowser,

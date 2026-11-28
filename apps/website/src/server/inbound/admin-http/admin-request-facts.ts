@@ -1,11 +1,10 @@
 import type { Request, Response } from "express";
-import type { RouteRequestFacts } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
-import { captureRequestFacts } from "#src/platform/express/request-facts";
-import { servingOriginFor } from "#src/server/inbound/shared/serving-origin";
+export { routeRequestFactsFor } from "../shared/route-mount-support.js";
 
-import { getAuthedCredentialKind, type AuthCredentialKind, type CredentialKindForbiddenBody, type OperatorPrincipalRecord } from "./dev-auth.js";
+import { getAuthedCredentialKind } from "./admin-request-auth.js";
+import type { AuthCredentialKind, CredentialKindForbiddenBody, OperatorPrincipalRecord } from "./dev-auth.js";
 import { getPublishTrustContext, type PublishTrustContext } from "./publish-trust-auth.js";
 import { isLocalAdminRequest } from "./local-admin-request.js";
 
@@ -82,21 +81,4 @@ export function refuseUnlessSessionCredential({ res, gate }: { res: Response; ga
   if (getAuthedCredentialKind(res) === "session") return;
   const body: CredentialKindForbiddenBody = { error: gate.message, code: "FORBIDDEN", details: { permission: gate.permission, reason: "credential_kind_not_permitted" } };
   throw new RouteRefusalError({ status: 403, body });
-}
-
-/** The host's `requestFacts` port, bound on every Tovu mount (admin and public, JSON and raw) and
- * consulted only for a spec that opts in. `clientAddress` is the same trust-proxy answer the Jini
- * frontend hooks get (`captureRequestFacts` → `resolveClientIp`); `host` is `req.get("host")` as
- * publish-trust's `originOf` reads it, and `protocol` is `req.protocol` (trust-proxy aware) for the same
- * origin. An absent header leaves its key out. `servingOrigin` is the origin the request was served from
- * (`servingOriginFor`: trust-proxy aware, forwarded host only from a trusted peer); it is computed only when read and is
- * not enumerable, like `localAdmin`, so a spec that answers its facts as JSON keeps its wire, and it is absent
- * (`undefined`) when the Host cannot form an origin.
- * @complexity O(1).
- */
-export function routeRequestFactsFor({ req }: { req: Request }, _optional: Record<string, never> = {}): RouteRequestFacts {
-  const userAgent = req.get("user-agent");
-  const host = req.get("host");
-  const facts = { clientAddress: captureRequestFacts({ req }).clientAddress, ...(userAgent === undefined ? {} : { userAgent }), ...(host === undefined ? {} : { host }), protocol: req.protocol };
-  return Object.defineProperty(facts, "servingOrigin", { enumerable: false, get: () => servingOriginFor({ req }) }) as RouteRequestFacts;
 }

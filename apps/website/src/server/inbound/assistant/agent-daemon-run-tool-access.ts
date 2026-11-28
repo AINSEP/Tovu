@@ -52,9 +52,7 @@ async function prepareAgentToolChoice(ports: RunPorts, { selected }: { selected:
   
   const snapshot = await resolveRunNativePolicy({ agentId: selected });
   const inventory = await assistantInventory.listAssistantAgents();
-  const detected = inventory.find(agent => agent.id === selected);
-  const plan = assistantRunPlan({ snapshot, installed: !!snapshot.def && !!resolveAgentLaunch({ def: snapshot.def }).launchPath,
-    ...(detected?.authStatus ? { auth: detected.authStatus } : {}) });
+  const plan = planForSelectedAgent({ snapshot, selected, inventory, resolveAgentLaunch });
   if (plan.verdict === 'RUN') return true;
   // Strict routine branch, before ANY interactive alternative or consent card: nobody is watching.
   if (ports.routine) return prepareRoutineToolChoice(ports, { selected, snapshot, plan });
@@ -65,6 +63,17 @@ async function prepareAgentToolChoice(ports: RunPorts, { selected }: { selected:
   if (result.status === 'alternative') return result.agentId;
   if (result.status === 'allowed') return selected;
   await runLifecycle.finish({ runId: run.id, status: 'cancelled', code: null, signal: null, resumable: false }); return null;
+}
+
+function planForSelectedAgent({ snapshot, selected, inventory, resolveAgentLaunch }: {
+  snapshot: Awaited<ReturnType<typeof readAssistantRunToolPolicy>>;
+  selected: string;
+  inventory: Awaited<ReturnType<RunPorts["assistantInventory"]["listAssistantAgents"]>>;
+  resolveAgentLaunch: RunPorts["resolveAgentLaunch"];
+}): ReturnType<typeof assistantRunPlan> {
+  const detected = inventory.find(agent => agent.id === selected);
+  return assistantRunPlan({ snapshot, installed: !!snapshot.def && !!resolveAgentLaunch({ def: snapshot.def }).launchPath,
+    ...(detected?.authStatus ? { auth: detected.authStatus } : {}) });
 }
 
 /** An unattended routine run never opens a card or offers another agent. Only no-card read-only grants

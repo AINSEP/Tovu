@@ -392,13 +392,11 @@ export function resolveProviderFromCredential(
  * the gates themselves are unchanged, only where they live.
  */
 export async function runSiteAssistantPreflight(
-  req: Request,
-  res: Response,
-  deps: RouteDeps,
-  env: NodeJS.ProcessEnv,
-  _resolution: SiteAssistantModeResolution,
-  reportError: SiteAssistantErrorReporter,
-  wire: VisitorChatWire,
+  { req, res, deps, env, reportError, wire }: {
+    req: Request; res: Response; deps: RouteDeps; env: NodeJS.ProcessEnv; _resolution: SiteAssistantModeResolution;
+    reportError: SiteAssistantErrorReporter; wire: VisitorChatWire;
+  },
+  _optional: Record<string, never> = {},
 ): Promise<SiteAssistantPreflight> {
   const guard = await guardMessageAndRateLimit(req, res, deps, reportError, wire);
   if (!guard.ok) return { ok: false };

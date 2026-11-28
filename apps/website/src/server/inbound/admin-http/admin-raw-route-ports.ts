@@ -5,7 +5,9 @@ import { mountRawRoute, type RawRouteSpec, type RouteDepsSource } from "@jini-ai
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
 import type { OperatorPrincipalRecord } from "./dev-auth.js";
-import { adminPortsFor, requireRouteErrors, routeAdapterFor, createPublicJsonRoutePorts, preflightReadHeaders, routeMountOptionsFor, type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type PublicRouteFailure, type PublicRouteMountOptions, type RequestDepsMountOption } from "./admin-json-route-ports.js";
+import type { PublicRouteMountOptions } from "./admin-json-route-ports.js";
+import { adminPortsFor, type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type RequestDepsMountOption } from "./admin-request-ports.js";
+import { requireRouteErrors, routeAdapterFor, createPublicJsonRoutePorts, preflightReadHeaders, routeMountOptionsFor, type PublicRouteFailure } from "../shared/route-mount-support.js";
 
 /**
  * @file Raw (non-JSON) Jini route specs — HTML, XML/text, streams, downloads, `express.raw` uploads,

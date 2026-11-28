@@ -96,10 +96,7 @@ function executeRun(ports: LaunchPorts, _optional = {}) {
     ...(nativeCapabilities.userSettings ? {} : { settingSources: ASSISTANT_SETTING_SOURCES }),
     // Site runs retain the host's auto-memory/no-system-search policy rather than user hooks; Full CLI cannot omit it.
     settings: resolveAssistantRunSettings({ homeDir: (env.HOME ?? env.USERPROFILE ?? homedir()), fileExists: existsSync }),
-    ...(model !== undefined ? { model } : {}),
-    // Same spread shape as `model` immediately above: `AgentExecutor.run()` passes it into the
-    // def's own `buildArgs` options, which is where it becomes real argv.
-    ...(reasoning !== undefined ? { reasoning } : {}),
+    ...runModelOptions({ model, reasoning }),
     ...attachmentRunFields,
     ...(pickedFolder ? { readOnlyExtraDirs: [pickedFolder] } : {}),
     // Both session fields at once — `resolveResumeSessionField(effectiveResumeSessionId)` for a
@@ -113,6 +110,11 @@ function executeRun(ports: LaunchPorts, _optional = {}) {
     // runtime, nothing otherwise. Every deny above still applies; see `assistant-runtime-guidance.ts`.
     ...runtimeLaunch.runOptions,
   });
+}
+
+/** Only explicitly chosen model controls reach the agent's argv builder. */
+function runModelOptions({ model, reasoning }: Pick<LaunchPorts, "model" | "reasoning">) {
+  return { ...(model !== undefined ? { model } : {}), ...(reasoning !== undefined ? { reasoning } : {}) };
 }
 
 async function dispatchRun(ports: LaunchPorts, _optional = {}) {

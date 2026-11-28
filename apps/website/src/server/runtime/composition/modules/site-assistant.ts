@@ -238,7 +238,7 @@ function handleSiteAssistantRequest({ req, res, context, resumePorts }: {
 
 async function handleChat(req: Request, res: Response, context: ReturnType<typeof createSiteAssistantContext> & { reportError: SiteAssistantErrorReporter; secrets: string[]; stream: VisitorTurnStream }): Promise<void> {
         const { deps, env, resolution, frontend, reportError, secrets } = context;
-        const preflight = await runSiteAssistantPreflight(req, res, deps, env, resolution, reportError, context.stream.wire);
+        const preflight = await runSiteAssistantPreflight({ req, res, deps, env, _resolution: resolution, reportError, wire: context.stream.wire });
         if (!preflight.ok) return;
         const { message, priorTurns, provider, turnId, wireIds } = preflight;
         // Owner decision 2026-11-23: a widget retry carries the SAME turnId, and the server must not

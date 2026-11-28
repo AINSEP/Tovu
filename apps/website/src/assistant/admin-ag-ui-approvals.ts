@@ -64,12 +64,7 @@ export function createAdminAgUiApprovals(
   const store = createAgUiPauseStore({ caps: { global: MAX_PARKED, perScope: MAX_PARKED_PER_OWNER }, nowMs });
   const parked = new Map<string, Parked>();
 
-  const release = ({ interruptId }: { interruptId: string }): Parked | undefined => {
-    const entry = parked.get(interruptId);
-    parked.delete(interruptId);
-    entry?.cancelTimer();
-    return entry;
-  };
+  const { release, settleAdminApprovalsOnStop, shutdownAdminApprovals } = createAdminApprovalCleanup({ store, parked });
 
   return {
     /** Park BEFORE the interrupt is written, so an answer can never arrive for an unknown pause.
@@ -116,6 +111,25 @@ export function createAdminAgUiApprovals(
       return answered ? "resumed" : "expired";
     },
 
+    settleAdminApprovalsOnStop,
+    shutdownAdminApprovals,
+  };
+}
+
+/** Expiry, Stop and shutdown forget the park and cancel its timer without answering it. */
+function createAdminApprovalCleanup({ store, parked }: {
+  store: ReturnType<typeof createAgUiPauseStore>;
+  parked: Map<string, Parked>;
+}) {
+  const release = ({ interruptId }: { interruptId: string }): Parked | undefined => {
+    const entry = parked.get(interruptId);
+    parked.delete(interruptId);
+    entry?.cancelTimer();
+    return entry;
+  };
+
+  return {
+    release,
     /** The owned Stop of a daemon run settles its parked approvals: after this, no resume can claim
      *  them. The daemon's own cancel closes the held exchange; nothing is answered here. */
     settleAdminApprovalsOnStop({ owner, daemonRunId }: { owner: string; daemonRunId: string }, _optional = {}): number {

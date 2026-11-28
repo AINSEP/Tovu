@@ -14,12 +14,12 @@ import { executeRegisteredTool } from './fixtures/execute-registered-tool.js';
  * No emitter is supplied: the real fallback renderer/ticket lifecycle needs no timers or processes.
  */
 function createTypedChoiceFixture(_required: Record<string, never>, _options = {}) {
-  const registration = buildAskChoiceRegistrations(undefined, { surfaceExchanges: {
+  const registration = buildAskChoiceRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges: {
     open: () => assert.fail('fallback calls must not open an exchange'),
     deliver: () => assert.fail('fallback calls must redeem their answer ticket'),
     findTypedAnswerTarget: () => undefined,
     size: () => 0,
-  } })[0]!;
+  } } })[0]!;
   const gateInputs: unknown[] = [];
   const tool: McpToolDef = {
     name: ASK_CHOICE_TOOL_ID,

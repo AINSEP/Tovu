@@ -56,7 +56,7 @@ const PRINCIPAL = "principal-admin-1";
  *  `mcp-ui-tool-calls-route.ask-choice.integration.test.ts`'s own helper exactly. */
 function buildRealAskChoiceToolExecutor(surfaceExchanges: SurfaceExchangeStore) {
   const registry = createToolRegistry({});
-  for (const registration of buildAskChoiceRegistrations(undefined, { surfaceExchanges })) {
+  for (const registration of buildAskChoiceRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } })) {
     registry.register(registration);
   }
   return createToolExecutor({ registry });

@@ -82,6 +82,31 @@ export function routeDepsContentTrash(required: RouteDepsContentTrashRequired, _
     peerSiteReads: createPeerSiteReads({ currentSiteDir: resolvedSiteBinding.dir }, {}),
     workspaceRepo: new SqliteWorkspaceRepo({ store: kernel, kernelFor: schemaErasedKernel }),
     trash,
+    ...contentTrashRemovalPorts({ trash, trashRepo }),
+    // A14: widget embeds on a post/page host write through the live editor's own chokepoints.
+    widgetPostWrites: { updatePost: (required, optional) => updatePost({ ...required, deps: { ...required.deps, reservedSegments: RESERVED_SEGMENTS, postPublicPath, isDeepStrictEqual, } }, optional), restorePostForward },
+    // The 60-day backstop's one pass. `createServingApp` owns the timer that calls it, so it runs
+    // only in a site-serving process — never in the exporter or the agent daemon.
+    sweepTrash: createTrashSweep({
+      repo: trashRepo,
+      adapters: trashAdapters,
+      transaction: ({ work }) => trashTransaction(work),
+      entityPolicy: ({ entityType }) => (trashAdapters).has(entityType)
+    }),
+    // Read on every call; see `TrashDeps.isTrashableEntityType`.
+    isTrashableEntityType: ({ entityType }) => trashAdapters.has(entityType),
+    // `TrashDeps.registry`/`db` — read by `moveToTrash` (`POST .../trash/items`) and by
+    // `permissions.ts`'s registry-based permission lookup, both via this same `routeDeps` object.
+    registry: trashRegistry,
+    db: sqliteTrashDb,
+    postRepo,
+    postGoLiveCandidates: postRepo,
+    postSearch: postSearchIndexFor({ kernel: schemaErasedKernel({ store: kernel }), config: POST_SEARCH_HOST }, { ready: postSearchBackfillReady }),
+  };
+}
+
+function contentTrashRemovalPorts({ trash, trashRepo }: Pick<RouteDepsContentTrashRequired, "trash" | "trashRepo">) {
+  return {
     // Pre-bound per domain. A delete path receives exactly one of these and therefore cannot reach
     // another domain's entities by passing the wrong string.
     removePost: removeEntityWithoutBlocker({ remove: bindRemoveEntity({
@@ -109,25 +134,6 @@ export function routeDepsContentTrash(required: RouteDepsContentTrashRequired, _
       repo: trashRepo,
       entityType: POST_ENTITY_TYPE
     }),
-    // A14: widget embeds on a post/page host write through the live editor's own chokepoints.
-    widgetPostWrites: { updatePost: (required, optional) => updatePost({ ...required, deps: { ...required.deps, reservedSegments: RESERVED_SEGMENTS, postPublicPath, isDeepStrictEqual, } }, optional), restorePostForward },
-    // The 60-day backstop's one pass. `createServingApp` owns the timer that calls it, so it runs
-    // only in a site-serving process — never in the exporter or the agent daemon.
-    sweepTrash: createTrashSweep({
-      repo: trashRepo,
-      adapters: trashAdapters,
-      transaction: ({ work }) => trashTransaction(work),
-      entityPolicy: ({ entityType }) => (trashAdapters).has(entityType)
-    }),
-    // Read on every call; see `TrashDeps.isTrashableEntityType`.
-    isTrashableEntityType: ({ entityType }) => trashAdapters.has(entityType),
-    // `TrashDeps.registry`/`db` — read by `moveToTrash` (`POST .../trash/items`) and by
-    // `permissions.ts`'s registry-based permission lookup, both via this same `routeDeps` object.
-    registry: trashRegistry,
-    db: sqliteTrashDb,
-    postRepo,
-    postGoLiveCandidates: postRepo,
-    postSearch: postSearchIndexFor({ kernel: schemaErasedKernel({ store: kernel }), config: POST_SEARCH_HOST }, { ready: postSearchBackfillReady }),
   };
 }
 

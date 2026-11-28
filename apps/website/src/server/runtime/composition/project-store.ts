@@ -232,16 +232,20 @@ function attachmentSqlPort({ kernel }: { kernel: KyselyKernel<SecretsVaultDataba
   };
 }
 
+function assertProjectStoreOutsideSites({ sitesHome, dbPath }: { sitesHome: string; dbPath: string }): void {
+  const relative = path.relative(canonicalRoot({ root: path.resolve(sitesHome) }), canonicalRoot({ root: path.dirname(dbPath) }));
+  if (relative === "" || (!relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative))) {
+    throw new Error("Shared Keys must stay outside site folders. Choose a separate app-data folder, then restart Tovu. Details: P25_OWNER_STORE_INSIDE_SITES.");
+  }
+}
+
 export async function openProjectStore(
   required: { sitesHome: string; home: string; appDataDir?: string },
   optional: { clock?: { nowMs(): number } } = {},
 ): Promise<ProjectStore> {
   const projectId = projectIdFor(required);
   const dbPath = projectDbPath(required);
-  const relative = path.relative(canonicalRoot({ root: path.resolve(required.sitesHome) }), canonicalRoot({ root: path.dirname(dbPath) }));
-  if (relative === "" || (!relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative))) {
-    throw new Error("Shared Keys must stay outside site folders. Choose a separate app-data folder, then restart Tovu. Details: P25_OWNER_STORE_INSIDE_SITES.");
-  }
+  assertProjectStoreOutsideSites({ sitesHome: required.sitesHome, dbPath });
   // 0700: the folder holds the key; `recursive` applies the mode to every folder it creates.
   fs.mkdirSync(path.dirname(dbPath), { recursive: true, mode: 0o700 });
   // The key first: no database is created beside a key that is refused.

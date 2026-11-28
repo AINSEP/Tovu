@@ -139,7 +139,7 @@ function commandPortsFor(commands: RoutineCommands, actor: RoutineActor, service
     // Projected: the raw run row carries the lease holder and the approval exchange ref.
     getLatestRun: async ({ routineId }: { routineId: string }) => {
       const run = store ? await store.getLatestRun({ routineId }) : null;
-      return run ? toRunSummary(run) : null;
+      return run ? toRunSummary({ run }) : null;
     },
   };
   const scheduler = {
@@ -237,18 +237,27 @@ export async function composeAssistantRoutines(required: ComposeAssistantRoutine
     const { errorId } = reportServerFailure({ error: openError, operation: "routines:store-open" }, { reporter: required.reporter });
     return mountRefusal(required, "error", { errorId });
   }
+  const { service, approvals } = bindRoutineService({ sidecar, holderId, workspaceId, now, newId, timers, log, runStarter: () => required.runStarter }, optional);
+  const handle = await startRoutineHost(required, { service, sidecar, holderId });
+  return { ...handle, approvalBindingFor: approvals.bindingFor };
+}
+
+type OpenSidecar = Extract<Awaited<ReturnType<typeof openRoutineSidecar>>, { ok: true }>;
+
+/** Bind the service and its in-process approval projection over the open sidecar. */
+function bindRoutineService(
+  { sidecar, holderId, workspaceId, now, newId, timers, log, runStarter }: Pick<ComposeAssistantRoutinesRequired, "workspaceId" | "now" | "newId" | "timers" | "log"> & { sidecar: OpenSidecar; holderId: string; runStarter: () => RoutineRunHandler },
+  optional: Pick<ComposeAssistantRoutinesOptional, "monotonicNow" | "createService" | "createRunHandler">,
+) {
   const { monotonicNow = () => performance.now() } = optional;
   const createService = optional.createService ?? (({ persistence, holderId: holder }) => new RoutineService({ persistence },
     { now, monotonicNow, newId, timers, holderId: holder, log: (code, detail) => log({ event: code, error: detail }) }));
   const service = createService({ persistence: sidecar.persistence, holderId });
   // In-process projection: receipts arrive through `onReceipt`, so the watcher read hook has nothing to add.
   const approvals = createRoutineApprovalObserver({ persistence: sidecar.store, now, readRunEvents: async () => [], policy: { workspaceId } }, { log });
-  service.setRunHandler({ handler: optional.createRunHandler?.({ approvals, updateRun: (args) => sidecar.persistence.updateRun(args) }) ?? required.runStarter });
-  const handle = await startRoutineHost(required, { service, sidecar, holderId });
-  return { ...handle, approvalBindingFor: approvals.bindingFor };
+  service.setRunHandler({ handler: optional.createRunHandler?.({ approvals, updateRun: (args) => sidecar.persistence.updateRun(args) }) ?? runStarter() });
+  return { service, approvals };
 }
-
-type OpenSidecar = Extract<Awaited<ReturnType<typeof openRoutineSidecar>>, { ok: true }>;
 
 /** Wires the open host: close hooks first (so a later throw still closes), commands, routes, then the switch. */
 async function startRoutineHost(required: ComposeAssistantRoutinesRequired, { service, sidecar, holderId }: { service: RoutineService; sidecar: OpenSidecar; holderId: string }) {

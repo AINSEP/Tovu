@@ -83,6 +83,29 @@ function startFreePageSchedule(
   };
 }
 
+/** Accumulates the runner's latest report, after the host's measure-only policies finish. */
+function createRetentionReports({ signal, reportOnlyForSignal, reportError, log }: {
+  signal: AbortSignal;
+  reportOnlyForSignal: ((signal: AbortSignal) => readonly ReportOnlyRetentionPolicy[]) | undefined;
+  reportError: ReportErrorHook;
+  log: (line: string) => void;
+}) {
+  let report: RetentionReport | undefined;
+  let reported: Promise<RetentionReport> | undefined;
+  const policies = reportOnlyForSignal?.(signal) ?? [];
+  return {
+    onReport(value: RetentionReport) {
+      reported = withReportOnly({ value, policies, reportError }, {}).then(full => {
+        report = full;
+        log(`[storage-retention] ${JSON.stringify(full)}`);
+        return full;
+      });
+    },
+    pending: () => reported,
+    lastReport: () => report,
+  };
+}
+
 export function startSiteRetention(
   { createRunner, policiesForSignal, reportOnlyForSignal, freePagesForSignal, clock, scheduler, reportError, log }: {
     createRunner: typeof createRetentionRunner;
@@ -98,23 +121,15 @@ export function startSiteRetention(
   { bootDelayMs = 300000, intervalMs = 86400000, scheduledDryRun = true, freePagesDelayMs = 600000, freePagesIntervalMs = 86400000 } = {},
 ) {
   const controller = new AbortController();
-  let report: RetentionReport | undefined;
-  let reported: Promise<RetentionReport> | undefined;
   let timer: unknown;
-  const reportOnly = reportOnlyForSignal?.(controller.signal) ?? [];
+  const reports = createRetentionReports({ signal: controller.signal, reportOnlyForSignal, reportError, log });
   const freePagesWork = freePagesForSignal?.(controller.signal);
   const freePages = freePagesWork && startFreePageSchedule({ work: freePagesWork, scheduler, signal: controller.signal, reportError }, { delayMs: freePagesDelayMs, intervalMs: freePagesIntervalMs });
   let ready = false;
   const runner = createRunner({
     policies: policiesForSignal(controller.signal), clock, scheduler,
     reportError: (error, { policyId }) => reportError({ error, policyId }, {}),
-  }, { intervalMs, scheduledDryRun, onReport: value => {
-    reported = withReportOnly({ value, policies: reportOnly, reportError }, {}).then(full => {
-      report = full;
-      log(`[storage-retention] ${JSON.stringify(full)}`);
-      return full;
-    });
-  } });
+  }, { intervalMs, scheduledDryRun, onReport: reports.onReport });
   return {
     listenerReady() {
       if (ready || controller.signal.aborted) return;
@@ -124,14 +139,16 @@ export function startSiteRetention(
     },
     async runOnce(input: Parameters<typeof runner.runOnce>[0]): Promise<RetentionReport> {
       const result = await runner.runOnce(input);
-      return result.status === "completed" && reported ? await reported : result;
+      if (result.status !== "completed") return result;
+      const reported = reports.pending();
+      return reported ? await reported : result;
     },
-    lastReport: () => report,
+    lastReport: reports.lastReport,
     async stop() {
       scheduler.clearTimeout(timer);
       controller.abort();
       await runner.stop();
-      await reported;
+      await reports.pending();
       // Last before the caller closes the store: no free-page pragma may run on a closing connection.
       await freePages?.stop();
     },
