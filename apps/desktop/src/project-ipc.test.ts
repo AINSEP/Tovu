@@ -1850,6 +1850,16 @@ test("handleRename skips a destroyed own-server window", () => {
   assert.deepEqual(titles, [], "setTitle must never run on a destroyed window");
 });
 
+test("handleRename names the missing method when an open window seam lacks isDestroyed or setTitle", () => {
+  const deps = renameDeps();
+  const dir = writeSite(path.join(path.dirname(deps.projectsPath), "partial-window-site"), "id-a");
+  trackSite({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, siteDir: dir }, { origin: SITE_ORIGIN.adopted });
+  deps.openSites.set(dir, { server: { port: 4321 }, window: { setTitle: () => assert.fail("unreachable") } });
+  assert.throws(() => handleRename({ id: dir, name: "First" }, deps), { message: `Cannot retitle ${dir}: its window has no isDestroyed method.` });
+  deps.openSites.set(dir, { server: { port: 4321 }, window: { isDestroyed: () => false } });
+  assert.throws(() => handleRename({ id: dir, name: "Second" }, deps), { message: `Cannot retitle ${dir}: its window has no setTitle method.` });
+});
+
 test("handleRename survives the usual case, where there is no window at all", () => {
   // A card opens its site as a `<webview>` tab inside the sites home window; `openSiteServer` is
   // spawn-only and sets no `window`. That is the COMMON shape, so an unguarded `.setTitle` here
