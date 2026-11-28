@@ -694,6 +694,19 @@ test("handleDelete stops a sites-home-opened (embedded-tab) entry that carries n
   assert.equal(deps.openSites.has(siteDir), false);
 });
 
+test("handleDelete names the missing method when an open window seam lacks isDestroyed or destroy", async () => {
+  for (const [window, method] of [[{}, "isDestroyed"], [{ isDestroyed: () => false }, "destroy"]] as const) {
+    const siteDir = path.join(tempDir(), `partial-window-${method}`);
+    fs.mkdirSync(siteDir);
+    const deps = baseDeps();
+    trackSite({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, siteDir }, { origin: SITE_ORIGIN.adopted });
+    let stopped = false;
+    deps.openSites.set(siteDir, { server: { stop: async () => { stopped = true; } }, window });
+    await assert.rejects(() => handleDelete({ id: siteDir, deps }), { message: `Cannot close ${siteDir}: its window has no ${method} method.` });
+    assert.equal(stopped, true, "the server is stopped before the window is closed");
+  }
+});
+
 test("handleDelete drops the cached preview for a project it ERASES", async () => {
   const siteDir = writeSite(path.join(tempDir(), "erased-with-preview"), "site-erase");
   const deleted: string[] = [];
