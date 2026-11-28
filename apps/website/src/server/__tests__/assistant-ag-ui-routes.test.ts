@@ -51,7 +51,7 @@ let recorded: RecordedRequest[] = [];
  *  to point a later test at a differently-configured daemon instance. These two flags are how tests
  *  steer that one daemon's behavior instead: each test sets what it needs right after `bootAgUi`
  *  (which resets both to their defaults), the daemon handler below reads them per-request. */
-type StartRunBehavior = "ok" | "http-failure" | "delayed-ok" | "refusal-with-canary";
+type StartRunBehavior = "ok" | "http-failure" | "delayed-ok" | "refusal-with-canary" | "refusal-plain-text" | "refusal-prose-code" | "refusal-body-cut" | "ok-then-daemon-fails";
 type EventsBehavior =
   | "normal"
   | "http-failure"
@@ -241,6 +241,28 @@ async function startStandInDaemon(): Promise<{ origin: string; server: Server }>
         if (startRunBehavior === "refusal-with-canary") {
           res.writeHead(409, { "content-type": "application/json" });
           res.end(JSON.stringify({ error: `slot busy: ${PRIVATE_CANARY}`, code: "CHAT_RUN_BUSY", detail: PRIVATE_CANARY }));
+          return;
+        }
+        if (startRunBehavior === "refusal-plain-text") {
+          res.writeHead(503, { "content-type": "text/plain" });
+          res.end(`daemon restarting, see ${PRIVATE_CANARY}`);
+          return;
+        }
+        if (startRunBehavior === "refusal-body-cut") {
+          // Headers promise a longer body than ever arrives: reading the refusal body fails mid-way.
+          res.writeHead(503, { "content-type": "application/json", "content-length": "200" });
+          res.write('{"code":"CHAT_RUN_BUSY","detail":"');
+          setImmediate(() => res.socket?.destroy());
+          return;
+        }
+        if (startRunBehavior === "ok-then-daemon-fails") {
+          // The run is accepted, then the daemon is latched failed before the route subscribes.
+          recordAssistantDaemonFailure({ reasonCode: "agent daemon exited after accepting a run" });
+          resetAssistantDaemonSingletonForTests();
+        }
+        if (startRunBehavior === "refusal-prose-code") {
+          res.writeHead(409, { "content-type": "application/json" });
+          res.end(JSON.stringify({ error: "slot busy", code: `busy at ${PRIVATE_CANARY}` }));
           return;
         }
         if (startRunBehavior === "delayed-ok") {
@@ -618,6 +640,25 @@ test("a non-ok daemon response to the events subscribe request surfaces as a 502
   assert.equal(res.status, 502);
   const payload = (await res.json()) as { code: string };
   assert.equal(payload.code, "BAD_GATEWAY");
+});
+
+test("a daemon that fails between accepting the run and the events subscribe answers the subscribe's own 503, never an AG-UI stream", async (t) => {
+  const { baseUrl, cookie } = await bootAgUi(t);
+  startRunBehavior = "ok-then-daemon-fails";
+  t.after(() => clearAssistantDaemonFailure());
+
+  const res = await fetch(`${baseUrl}/api/admin/v1/assistant/ag-ui-run`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie },
+    body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }),
+  });
+
+  assert.equal(res.status, 503);
+  assert.match(res.headers.get("content-type") ?? "", /application\/json/);
+  const payload = (await res.json()) as { code: string };
+  assert.equal(payload.code, "AGENT_DAEMON_KNOWN_FAILED");
+  const calls = recorded.map((r) => `${r.method} ${r.url}`);
+  assert.ok(!calls.some((call) => call.includes("/events")), `the events endpoint must never be reached; recorded: ${JSON.stringify(calls)}`);
 });
 
 test("a stdout frame renders as RAW, and an unrecognized frame kind (e.g. a heartbeat) is silently skipped", async (t) => {
@@ -1200,4 +1241,45 @@ test("admin AG-UI refusals, failures, disconnects and no reply each leave one ac
     const events = assertOneTerminalOutcome({ wire: await (await post(session)).text(), label });
     assert.equal(events.at(-1)?.message, "The assistant’s response was interrupted. Send your request again.", label);
   }
+});
+
+test("a daemon refusal without a bare refusal code keeps its status and report reference but names no reason", { timeout: 60_000 }, async (t) => {
+  const reported: unknown[] = [];
+  const session = await bootAgUi(t, undefined, (deps) => {
+    const base = deps.tracker;
+    deps.tracker = { ...base, error: (input, options) => { reported.push(options?.context?.attributes?.["tovu.report_id"]); base.error(input, options); } };
+  });
+  for (const [behavior, status] of [["refusal-plain-text", 503], ["refusal-prose-code", 409]] as const) {
+    startRunBehavior = behavior;
+    const response = await fetch(`${session.baseUrl}/api/admin/v1/assistant/ag-ui-run`, {
+      method: "POST", headers: { "content-type": "application/json", cookie: session.cookie }, body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }),
+    });
+    const text = await response.text();
+    assert.equal(response.status, status, `${behavior}: the daemon's status is kept`);
+    assert.ok(!text.includes("PRIVATE-DIAGNOSTIC-CANARY"), `${behavior}: the refusal body leaked the daemon's private detail: ${text}`);
+    const refusal = JSON.parse(text) as Record<string, unknown>;
+    assert.deepEqual(Object.keys(refusal).sort(), ["code", "error", "reportId"], `${behavior}: no reason field for a non-code refusal`);
+    assert.equal(refusal.code, "DAEMON_START_FAILED");
+    assert.equal(refusal.error, "The assistant could not start that request. Send it again; if it keeps failing, restart the site.");
+    assert.equal(reported.at(-1), refusal.reportId, `${behavior}: the host reporter holds the same reference`);
+  }
+  startRunBehavior = "ok";
+});
+
+test("a daemon refusal whose body cannot be read still answers with the daemon's status and a report reference, naming no reason", { timeout: 60_000 }, async (t) => {
+  const reported: Array<{ message: string; reportId: unknown }> = [];
+  const session = await bootAgUi(t, undefined, (deps) => {
+    const base = deps.tracker;
+    deps.tracker = { ...base, error: (input, options) => { reported.push({ message: input.error.message, reportId: options?.context?.attributes?.["tovu.report_id"] }); base.error(input, options); } };
+  });
+  startRunBehavior = "refusal-body-cut";
+  t.after(() => { startRunBehavior = "ok"; });
+  const response = await fetch(`${session.baseUrl}/api/admin/v1/assistant/ag-ui-run`, {
+    method: "POST", headers: { "content-type": "application/json", cookie: session.cookie }, body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }),
+  });
+  assert.equal(response.status, 503);
+  const refusal = await response.json() as Record<string, unknown>;
+  assert.deepEqual(Object.keys(refusal).sort(), ["code", "error", "reportId"], "a partial body never yields a refusal reason");
+  assert.equal(refusal.code, "DAEMON_START_FAILED");
+  assert.deepEqual(reported, [{ message: "AG-UI daemon start refused: HTTP 503; ", reportId: refusal.reportId }]);
 });

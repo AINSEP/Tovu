@@ -247,3 +247,193 @@ test("composed owner keyring cannot derive for the site", async () => {
     assert.equal(derivations, 0, "no derivation reaches the owner keyring");
   } finally { await f.close(); }
 });
+
+test("different secrets with matching display hints and source row IDs get distinct shared records", async () => {
+  const f = await fixture();
+  try {
+    const c = await f.c();
+    const firstToken = "fake-demo-secret-east-1234";
+    const secondToken = "fake-demo-secret-west-1234";
+    await f.save(f.a, "same-source-row", "Deploy", firstToken);
+    await f.save(c, "same-source-row", "Deploy", secondToken);
+    const choices = await f.keysOnB.listChoices({});
+    const first = await f.keysOnB.use({ keyId: siteRow(choices, "Vercel, Deploy, site-a").keyId, use: true });
+    const second = await f.keysOnB.use({ keyId: siteRow(choices, "Vercel, Deploy, site-c").keyId, use: true });
+    assert.equal(first.keyId, "same-source-row");
+    assert.match(second.keyId, /^same-source-row-[a-f0-9]{8}$/);
+    assert.deepEqual(
+      (await f.projectRows()).map(({ id, label }) => [id, label]).sort(),
+      [[first.keyId, "Deploy"], [second.keyId, "Deploy (site-c)"]].sort(),
+    );
+    assert.equal(await projectToken(f, first.keyId), firstToken);
+    assert.equal(await projectToken(f, second.keyId), secondToken);
+  } finally { await f.close(); }
+});
+
+test("the permission lookup reads one source row's metadata, and a row removed from its site reads as missing", async () => {
+  const f = await fixture();
+  try {
+    await f.save(f.a, "vercel-a", "Deploy");
+    await f.save(f.a, "vercel-gone", "Old");
+    const choices = await f.siteKeys.list({});
+    const keyId = siteRow(choices, "Vercel, Deploy, site-a").keyId;
+    assert.equal(keyId, "saved-on-site:site-a:vercel-a");
+    assert.deepEqual(await f.siteKeys.find({ keyId }), {
+      workspaceId: "project", id: "vercel-a", kind: "vendor", label: "Deploy", ownerKey: "tovu", principalId: null, binding: null,
+      provider: "vercel", isDefault: false, revision: 1, sealed: null, last4: null, tokenLength: null, meta: vendorMeta, createdAt: "", updatedAt: "",
+    }, "metadata only: no sealed payload, no token hint");
+    const goneId = siteRow(choices, "Vercel, Old, site-a").keyId;
+    await f.a.service.delete({ workspaceId: f.a.id, id: "vercel-gone", kind: "vendor", ownerKey: "tovu", principalId: null, binding: null, expectedRevision: 1 });
+    assert.equal(await f.siteKeys.find({ keyId: goneId }), null);
+    assert.deepEqual(await f.projectRows(), [], "a lookup never writes the owner store");
+  } finally { await f.close(); }
+});
+
+test("a source site that cannot be read while listing becomes one locked row and other sites stay listed", async () => {
+  const f = await fixture();
+  try {
+    await f.save(f.a, "vercel-a", "Deploy");
+    await f.save(f.b, "vercel-b", "Preview");
+    for (const suffix of ["-wal", "-shm"]) fs.rmSync(`${f.a.dbPath}${suffix}`, { force: true });
+    fs.writeFileSync(f.a.dbPath, "this is not a database file at all, only some text");
+    const choices = await f.siteKeys.list({});
+    const broken = siteRow(choices, "Keys saved on site-a");
+    assert.deepEqual(broken, { keyId: "saved-on-site:site-a:", kind: "vendor", name: "Keys saved on site-a", siteName: "site-a",
+      locked: "site-a can't be read right now. Open it in Tovu, then try again. Details: P25_SITE_KEYS_UNREADABLE; secret values omitted." });
+    const own = siteRow(choices, "Vercel, Preview, this site");
+    assert.equal(own.locked, undefined, "this site's own key stays usable");
+    assert.deepEqual(choices.map(row => row.siteName).sort(), ["site-a", "site-b"]);
+  } finally { await f.close(); }
+});
+
+test("a key id without the saved-on-site prefix, or without a site before its separator, is refused in plain words", async () => {
+  const f = await fixture();
+  try {
+    await f.save(f.a, "vercel-a", "Deploy");
+    for (const keyId of ["vercel-a", "saved-on-site:site-a", "saved-on-site::vercel-a", "saved-on-site:site-gone:vercel-a"]) {
+      await assert.rejects(f.siteKeys.find({ keyId }), (error: Error) => {
+        assert.equal(error.name, "ToolInputError", keyId);
+        assert.equal(error.message, "This saved key is no longer on any site here. Open Use a saved key again.", keyId);
+        return true;
+      });
+    }
+  } finally { await f.close(); }
+});
+
+test("a site whose database has no vault table offers no keys and no locked row", async () => {
+  const f = await fixture();
+  try {
+    await f.save(f.b, "vercel-b", "Preview");
+    const c = await f.c();
+    await c.kernel.execute(sql`DROP TABLE secrets_vault`);
+    const choices = await f.siteKeys.list({});
+    assert.deepEqual(choices.map(row => row.name), ["Vercel, Preview, this site"]);
+  } finally { await f.close(); }
+});
+
+test("a saved key whose sealed value was damaged on its site is refused with the unlock help and adds nothing", async () => {
+  const f = await fixture();
+  try {
+    await f.save(f.a, "vercel-a", "Deploy");
+    await f.a.kernel.execute(sql`UPDATE secrets_vault SET sealed_ciphertext = 'AAAA' WHERE id = 'vercel-a'`);
+    const row = siteRow(await f.keysOnB.listChoices({}), "Vercel, Deploy, site-a");
+    assert.equal(row.locked, undefined, "metadata alone cannot tell the value is damaged");
+    await assert.rejects(f.keysOnB.use({ keyId: row.keyId, use: true }), (error: Error) => {
+      assert.equal(error.message, "site-a's keys can't be unlocked on this computer. Open site-a in Tovu and recover its key, then try again. Details: P25_SITE_KEY_LOCKED.");
+      assert.doesNotMatch(error.message, /AAAA|cipher|decrypt/i);
+      return true;
+    });
+    assert.deepEqual(await f.projectRows(), []);
+  } finally { await f.close(); }
+});
+
+test("a key whose label and site-qualified label are both taken in Shared Keys gets the site label plus a site suffix", async () => {
+  const f = await fixture();
+  try {
+    const c = await f.c();
+    await f.save(f.a, "deploy-a", "Deploy", "fake-deploy-one-1111");
+    await f.save(f.a, "deploy-a2", "Deploy (site-c)", "fake-deploy-two-2222");
+    await f.save(c, "deploy-c", "Deploy", "fake-deploy-three-3333");
+    const ids = [];
+    for (const keyId of ["saved-on-site:site-a:deploy-a", "saved-on-site:site-a:deploy-a2", "saved-on-site:site-c:deploy-c"]) {
+      ids.push((await f.siteKeys.adopt({ keyId })).keyId);
+    }
+    assert.deepEqual(ids, ["deploy-a", "deploy-a2", "deploy-c"], "free source ids are kept");
+    const labels = new Map((await f.projectRows()).map(({ id, label }) => [id, label]));
+    assert.equal(labels.get("deploy-a"), "Deploy");
+    assert.equal(labels.get("deploy-a2"), "Deploy (site-c)");
+    assert.match(labels.get("deploy-c") ?? "", /^Deploy \(site-c\) [a-f0-9]{8}$/);
+    assert.equal(await projectToken(f, "deploy-c"), "fake-deploy-three-3333");
+  } finally { await f.close(); }
+});
+
+test("a saved key whose provider column is empty is named by its label and site alone", async () => {
+  const f = await fixture();
+  try {
+    await f.save(f.a, "vercel-a", "Deploy");
+    await f.a.kernel.execute(sql`UPDATE secrets_vault SET provider = NULL WHERE id = ${"vercel-a"}`);
+    const choices = await f.siteKeys.list({});
+    const row = choices.find(item => item.siteName === "site-a");
+    assert.ok(row, `expected a site-a row, got ${choices.map(item => item.name).join(" | ")}`);
+    assert.equal(row.name, "Deploy, site-a");
+    assert.equal(row.keyId.endsWith(":vercel-a"), true);
+  } finally { await f.close(); }
+});
+
+test("a source site whose meta file moves it off SQLite is not opened as SQLite: one locked row, and its key id is refused", async () => {
+  const f = await fixture();
+  try {
+    await f.save(f.a, "vercel-a", "Deploy");
+    const metaPath = path.join(f.a.dir, ".site-meta.json");
+    const meta = JSON.parse(fs.readFileSync(metaPath, "utf8")) as Record<string, unknown>;
+    fs.writeFileSync(metaPath, JSON.stringify({ ...meta, storage: { kind: "pglite" } }));
+    // A readable SQLite vault, holding the key, stays where a non-SQLite site's paths point.
+    await f.a.kernel.execute(sql`PRAGMA wal_checkpoint(TRUNCATE)`);
+    fs.copyFileSync(f.a.dbPath, path.join(f.a.dir, "content.db"));
+    const unreadable = "site-a can't be read right now. Open it in Tovu, then try again. Details: P25_SITE_KEYS_UNREADABLE; secret values omitted.";
+    const choices = await f.siteKeys.list({});
+    assert.deepEqual(choices.filter(row => row.siteName === "site-a"),
+      [{ keyId: "saved-on-site:site-a:", kind: "vendor", name: "Keys saved on site-a", siteName: "site-a", locked: unreadable }],
+      "the SQLite file left in the site folder is not read");
+    await assert.rejects(f.siteKeys.adopt({ keyId: "saved-on-site:site-a:vercel-a" }), (error: Error) => {
+      assert.equal(error.name, "ToolInputError");
+      assert.equal(error.message, unreadable);
+      return true;
+    });
+    assert.deepEqual(await f.projectRows(), []);
+  } finally { await f.close(); }
+});
+
+test("a saved key with no stored value is listed but refused on adopt as empty, adding nothing", async () => {
+  const f = await fixture();
+  try {
+    await f.a.service.put({ workspaceId: f.a.id, kind: "vendor", ownerKey: "tovu", principalId: null, binding: null, id: "vercel-empty", expectedRevision: null,
+      provider: "vercel", label: "Deploy", meta: vendorMeta, payload: null });
+    const row = siteRow(await f.siteKeys.list({}), "Vercel, Deploy, site-a");
+    assert.equal(row.locked, undefined, "metadata alone cannot tell the value is missing");
+    await assert.rejects(f.siteKeys.adopt({ keyId: row.keyId }), (error: Error) => {
+      assert.equal(error.name, "ToolInputError");
+      assert.equal(error.message, "This saved key on site-a is empty. Save it there again, then try again. Details: P25_SITE_KEY_EMPTY.");
+      return true;
+    });
+    assert.deepEqual(await f.projectRows(), []);
+  } finally { await f.close(); }
+});
+
+test("a key whose value has no token field is adopted without a hint and never merged into an empty Shared Key with the same hints", async () => {
+  const f = await fixture();
+  try {
+    await f.project.put({ workspaceId: "project", kind: "vendor", ownerKey: "tovu", principalId: null, binding: null, id: "deploy-empty", expectedRevision: null,
+      provider: "vercel", label: "Deploy", meta: vendorMeta, payload: null });
+    const payload = { vendorId: "vercel", apiKey: "fake-one" };
+    await f.a.service.put({ workspaceId: f.a.id, kind: "vendor", ownerKey: "tovu", principalId: null, binding: null, id: "deploy-a", expectedRevision: null,
+      provider: "vercel", label: "Deploy", meta: vendorMeta, payload });
+    const adopted = await f.siteKeys.adopt({ keyId: "saved-on-site:site-a:deploy-a" });
+    assert.equal(adopted.keyId, "deploy-a", "a new Shared Key, not the empty one whose hints also read null");
+    const stored = await f.project.get({ workspaceId: "project", id: "deploy-a", kind: "vendor", ownerKey: "tovu", principalId: null, binding: null });
+    assert.deepEqual(stored?.payload, payload);
+    assert.deepEqual([stored?.summary.label, stored?.summary.last4, stored?.summary.tokenLength], ["Deploy (site-a)", null, null]);
+    const empty = await f.project.get({ workspaceId: "project", id: "deploy-empty", kind: "vendor", ownerKey: "tovu", principalId: null, binding: null });
+    assert.equal(empty?.payload, null, "the empty Shared Key is left empty");
+  } finally { await f.close(); }
+});

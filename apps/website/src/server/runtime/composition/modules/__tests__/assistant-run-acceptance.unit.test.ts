@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { ROUTINES_RELEASE_ENABLED } from "@tovu/contracts/routines";
-import { acceptOwnedAssistantRun, cancelOwnedRun, createOwnerChatAcceptance, sanitizeBrowserRunContext } from "../assistant-run-acceptance.js";
+import { acceptOwnedAssistantRun, assistantRunAcceptancePorts, cancelOwnedRun, createOwnerChatAcceptance, ownerChatAcceptanceFor, sanitizeBrowserRunContext, type AssistantAcceptanceRouteDeps } from "../assistant-run-acceptance.js";
+import { assistantRunFinalizerFor } from "../run-finalizer/shared.js";
 
 /**
  * @file Owner-chat acceptance seam. The marker tests are the security-relevant ones: a routine marker
@@ -145,4 +146,135 @@ test("durable ownership is authorized before Stop: another principal or workspac
 
 test("Codex FIX 3: routines stay dark — the release flag is off at the host root", () => {
   assert.equal(ROUTINES_RELEASE_ENABLED, false);
+});
+
+test("settlement without a polling port reads a scoped saved message by id", async () => {
+  const calls: unknown[] = [];
+  const sleepCalls: number[] = [];
+  const message = { runStatus: "succeeded", content: "Retained reply", events: [{ type: "text_delta", delta: "Retained reply" }] };
+  const scope = { principalId: "owner", workspaceId: "ws", messageId: "m1" };
+  const store = { load: async (...args: unknown[]) => {
+    calls.push(args);
+    return { ...base, message };
+  } };
+  const acceptance = createOwnerChatAcceptance({
+    store: store as unknown as Parameters<typeof createOwnerChatAcceptance>[0]["store"], now: () => 5, mintRunId: () => "attempt-4",
+    launch: async () => assert.fail("settlement must not launch"), attach: () => assert.fail("settlement must not attach"),
+    recover: async () => assert.fail("settlement must not recover"), sleep: async ({ ms }) => { sleepCalls.push(ms); },
+  });
+  const events: unknown[] = [];
+  assert.deepEqual(await acceptance.watchSettlement(scope, { onEvents: (batch) => { events.push(...batch); } }), { status: "completed", text: "Retained reply" });
+  assert.deepEqual(events, [{ type: "text_delta", delta: "Retained reply" }]);
+  assert.deepEqual(await acceptance.watchSettlement({ ...scope, workspaceId: "foreign" }, { onEvents: () => assert.fail("foreign events") }), { status: "failed", text: "" });
+  assert.deepEqual(await acceptance.watchSettlement({ ...scope, principalId: "foreign" }, { onEvents: () => assert.fail("foreign events") }), { status: "failed", text: "" });
+  assert.deepEqual(calls, [[{ messageId: "m1" }, {}], [{ messageId: "m1" }, {}], [{ messageId: "m1" }, {}]]);
+  assert.deepEqual(sleepCalls, []);
+});
+
+test("the AG-UI entry accepts malformed or non-object stored context only as an empty envelope", async () => {
+  for (const contextRef of ["{corrupt", "null", '["array"]', "42"]) {
+    const h = harness();
+    await acceptOwnedAssistantRun({ ...base, request: { agentId: "claude", contextRef }, ports: agUiPorts(h) }, {});
+    assert.deepEqual(h.accepted.map(({ request }) => request), [{ agentId: "claude", contextRef: "{}" }], contextRef);
+    assert.deepEqual(h.launched, ["m1"], contextRef);
+  }
+});
+
+/** Production-assembly deps: only the ledger, tracker and observability ports the assemblers read. */
+function productionDeps({ durable, captures }: { durable?: unknown; captures?: unknown[][] }) {
+  const tracker = { capture: (...args: unknown[]) => { captures?.push(args); }, error: () => {} };
+  return { chatRunLedger: durable === undefined ? {} : { durable }, tracker, observability: {} } as unknown as AssistantAcceptanceRouteDeps;
+}
+
+test("without a durable ledger store both production assemblers decline, so the caller keeps its legacy start", () => {
+  const deps = productionDeps({});
+  assert.equal(ownerChatAcceptanceFor({ deps }), undefined);
+  assert.equal(assistantRunAcceptancePorts({ deps, principalId: "owner-7" }), null);
+});
+
+test("the production start capture names the verified principal and the accepted message", () => {
+  const captures: unknown[][] = [];
+  const store = { accept: async () => null, poll: async () => null, cancel: async () => {} };
+  const ports = assistantRunAcceptancePorts({ deps: productionDeps({ durable: store, captures }), principalId: "owner-7" });
+  assert.equal(ports?.store, store, "the ledger's own durable store is the acceptance store");
+  ports!.onAccepted({ run: { messageId: "msg-42", principalId: "someone-else" } } as never, {});
+  assert.deepEqual(captures, [[{ name: "assistant_run_started", userId: "owner-7" },
+    { properties: { chatSurface: "admin", logicalRunId: "msg-42", eventId: "assistant-start:msg-42" } }]]);
+});
+
+test("the production settlement back-off wakes as soon as the request is aborted instead of waiting out its delay", async () => {
+  const store = { poll: async () => ({ cursor: "c", messageJson: JSON.stringify({ runStatus: "running", content: "" }) }), cancel: async () => {} };
+  const acceptance = ownerChatAcceptanceFor({ deps: productionDeps({ durable: store }) });
+  const controller = new AbortController();
+  const started = Date.now();
+  setTimeout(() => controller.abort(), 20);
+  const result = await acceptance!.watchSettlement({ principalId: "owner", workspaceId: "ws", messageId: "m1" }, { signal: controller.signal });
+  assert.equal(result.status, "canceled");
+  assert.ok(Date.now() - started < 800, `the 1 s back-off was cut short by the abort (took ${Date.now() - started} ms)`);
+});
+
+test("the production owner-chat acceptance captures the run's own principal and dispatches each queued run through the daemon client", async () => {
+  const captures: unknown[][] = [];
+  const readyCalls: string[] = [];
+  const runFor = (input: { runId: string; messageId: string; conversationId: string; request: unknown }, principalId: string | null) => ({
+    runId: input.runId, messageId: input.messageId, conversationId: input.conversationId, workspaceId: "ws", principalId,
+    request: input.request, recoveryCount: 0, cancelReason: null, message: { id: input.messageId, role: "assistant", content: "", runStatus: "queued" },
+  });
+  // The owner of each accepted row is decided by the store, not the caller: m-anon is a principal-less (legacy) row.
+  const store = {
+    accept: async (input: { runId: string; messageId: string; conversationId: string; request: unknown }) => runFor(input, input.messageId === "m-anon" ? null : "owner-9"),
+    poll: async () => null, cancel: async () => {},
+  };
+  const deps = {
+    ...productionDeps({ durable: store, captures }),
+    assistantDaemonDemand: { ensureReady: async () => { readyCalls.push("ensure"); throw new Error("daemon parked"); }, isReady: () => false },
+  } as unknown as AssistantAcceptanceRouteDeps;
+  const acceptance = ownerChatAcceptanceFor({ deps })!;
+
+  const anon = await acceptance.acceptOwnerChatRun({ principalId: "caller", workspaceId: "ws", conversationId: "c1", messageId: "m-anon", context: {} });
+  assert.equal(anon?.principalId, null);
+  assert.deepEqual(readyCalls, [], "a principal-less run is refused by the client before it wakes the daemon");
+  assert.deepEqual(captures, [[{ name: "assistant_run_started", userId: "" },
+    { properties: { chatSurface: "admin", logicalRunId: "m-anon", eventId: "assistant-start:m-anon" } }]]);
+
+  captures.length = 0;
+  const owned = await acceptance.acceptOwnerChatRun({ principalId: "caller", workspaceId: "ws", conversationId: "c1", messageId: "m-own", context: {} });
+  assert.equal(owned?.messageId, "m-own", "a lost launch leaves the committed run accepted");
+  assert.deepEqual(readyCalls, ["ensure"], "the queued owned run is launched through the HTTP daemon client, which wakes the daemon first");
+  assert.deepEqual(captures, [[{ name: "assistant_run_started", userId: "owner-9" },
+    { properties: { chatSurface: "admin", logicalRunId: "m-own", eventId: "assistant-start:m-own" } }]]);
+});
+
+test("settlement reads past an unknown status and malformed events, settling with empty text when the saved content is not a string", async () => {
+  const odd = JSON.stringify({ runStatus: 7, content: "partial", events: "not-a-list" });
+  const done = JSON.stringify({ runStatus: "succeeded", content: 42 });
+  const h = harness({ polls: [{ cursor: "a", messageJson: odd }, { cursor: "b", messageJson: done }] });
+  const seen: unknown[][] = [];
+  const result = await h.acceptance.watchSettlement({ principalId: "owner", workspaceId: "ws", messageId: "m1" }, { onEvents: (events) => { seen.push([...events]); } });
+  assert.deepEqual(result, { status: "completed", text: "" });
+  assert.deepEqual(seen, [[], []], "a non-array events field is observed as no events");
+  assert.deepEqual(h.sleeps, [1000], "a numeric status is not terminal, so it waits once");
+
+  const quiet = harness({ polls: [{ cursor: "c", messageJson: JSON.stringify({ runStatus: "failed", content: "boom" }) }] });
+  assert.deepEqual(await quiet.acceptance.watchSettlement({ principalId: "owner", workspaceId: "ws", messageId: "m1" }), { status: "failed", text: "boom" },
+    "no event observer is needed to settle");
+});
+
+test("the production owner-chat cancel reads a head-less store by load and recovers through the shared finalizer", async () => {
+  const cancels: unknown[] = [];
+  const store = {
+    load: async (input: unknown) => (input as { messageId: string }).messageId === "m1"
+      ? { runId: "run-9", messageId: "m1", conversationId: "c1", principalId: "owner", workspaceId: "ws" } : null,
+    cancel: async (input: unknown) => { cancels.push(input); },
+    poll: async () => null,
+  };
+  const deps = productionDeps({ durable: store });
+  const recovered: unknown[] = [];
+  assistantRunFinalizerFor({ ledger: deps.chatRunLedger }, {}).recover = async (...args: unknown[]) => { recovered.push(args); return "finalized"; };
+  const acceptance = ownerChatAcceptanceFor({ deps })!;
+  assert.equal(await acceptance.cancelChatRun({ principalId: "owner", workspaceId: "ws", messageId: "m1", conversationId: "c1" }), true);
+  assert.deepEqual(cancels, [{ runId: "run-9", reason: "user-stop" }]);
+  assert.deepEqual(recovered, [[{ messageId: "m1", trigger: "browser" }, {}]]);
+  assert.equal(await acceptance.cancelChatRun({ principalId: "owner", workspaceId: "ws", messageId: "m-gone", conversationId: "c1" }), false);
+  assert.equal(cancels.length, 1);
 });

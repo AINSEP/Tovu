@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { ensureSettingDefinitions, InMemorySettingsRepo, type AuthorizeFn } from "@jini-ai/core/settings";
 import { InMemoryPrincipalRepo } from "@jini-ai/user-management/server";
-import { createSearchProviderRegistry, searchIndexName, type SearchDocument, type SearchDocumentSource, type SearchProviderContext, type SearchSourceRecord, type SearchStatus } from "@jini-ai/search";
+import { createSearchProviderRegistry, encodeSearchKey, searchIndexName, type SearchDocument, type SearchDocumentSource, type SearchProviderContext, type SearchSourceRecord, type SearchStatus } from "@jini-ai/search";
 import type { SearchProvider } from "@jini-ai/core/contracts/site/search";
 import { createInMemorySearchProvider, createInMemorySearchState, createStaticAccessPort } from "@jini-ai/search/testkit";
 
@@ -12,6 +12,13 @@ import type { LoadPluginContributions } from "#src/features/agent-plugins/lifecy
 import { createSettingsPrincipalLookup } from "#src/features/settings/index";
 import { ensureSearchProviderSetting } from "@jini-ai/search/site/settings";
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
+import type { MediaRecord } from "@jini-ai/cms/media";
+import { freshSqliteContentKernel } from "#src/platform/db/kernel/__tests__/dialect-matrix";
+import { SqliteMediaRepo } from "#src/platform/db/sqlite/media-repo.sqlite";
+import { SqlitePostRepo } from "#src/features/post/index";
+import { createPost } from "@jini-ai/cms/posts/post-create";
+import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
+import { createMediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
 import type { ContentKernel } from "#src/platform/db/content-kernel";
 import type { HttpRequest, HttpResponse } from "#src/platform/http/index";
 import {
@@ -560,4 +567,96 @@ test("bindSiteSearchPorts wires the CMS sources, the SQL stores, the vault, memb
   assert.equal(await ports.readProviderSetting(), "meilisearch");
   assert.deepEqual(await ports.loadPluginProviders(), { items: [], refusals: [] });
   assert.equal((contributionCalls[0] as { workspaceId: string }).workspaceId, WS);
+});
+
+test("bound media search pages use stable ids and give raster and SVG hits their correct URL variants", async (t) => {
+  const kernel = freshSqliteContentKernel();
+  t.after(() => kernel.close());
+  const repo = new SqliteMediaRepo({ store: kernel });
+  const rows = [
+    { id: "z-svg", slug: "map-overlay", mime: "image/svg+xml", sha: "f6".repeat(32) },
+    { id: "a-raster", slug: "lake-photo", mime: "image/png", sha: "ab".repeat(32) },
+  ];
+  for (const row of rows) {
+    const record: MediaRecord = {
+      kind: "media", originalFilename: null, id: row.id, workspaceId: WS,
+      title: row.slug, slug: row.slug, alt: "", caption: "", credit: "", source: { sha256: row.sha, contentType: row.mime },
+      status: "active", createdAt: new Date(NOW).toISOString(), updatedAt: new Date(NOW).toISOString(), version: 1,
+      width: null, height: null, cssClass: null, htmlAttributes: null,
+    };
+    await repo.save(record);
+  }
+  const settingsRepo = new InMemorySettingsRepo();
+  const ports = bindSiteSearchPorts({
+    workspaceId: WS, kernel, now: () => NOW, settingsRepo,
+    settingsWriteDeps: {
+      repo: settingsRepo, clock: { nowMs: () => NOW },
+      ids: { newId: () => "setting-id" }, authorize: async () => ({ allowed: true, reason: "test" }),
+      principals: createSettingsPrincipalLookup({ repo: new InMemoryPrincipalRepo({}) }),
+    },
+    keyring: {
+      activeKey: async () => assert.fail("local media scan must not open a key"),
+      deriveSigningSecret: async () => assert.fail("local media scan must not derive signing secrets"),
+      derive: async () => assert.fail("local media scan must not derive keys"),
+    },
+    resolveCredentialByLabel: async () => assert.fail("local media scan must not resolve credentials"),
+    resolveMemberContext: async () => assert.fail("local media scan must not resolve member sessions"),
+    httpClient: { send: async () => assert.fail("local media scan must not make network requests") },
+    loadContributions: async () => assert.fail("local media scan must not load plugins"),
+    isPluginActive: async () => assert.fail("local media scan must not probe plugin activity"),
+  });
+  const source = ports.sources.find((item) => item.collection === "media_image");
+  assert.ok(source, "a media image source is available");
+  const scope = { siteId: WS, workspaceId: WS, limit: 1 };
+  const first = await source.scan(scope);
+  assert.equal(first.nextCursor, "a-raster");
+  assert.deepEqual(first.records.map((row) => [row.key.documentId, row.document?.url]), [
+    ["a-raster", "/m/lake-photo/public.v1/image.webp?v=abababababab"],
+  ]);
+  const last = await source.scan(scope, { cursor: first.nextCursor });
+  assert.equal(last.nextCursor, undefined);
+  assert.deepEqual(last.records.map((row) => [row.key.documentId, row.document?.url]), [
+    ["z-svg", "/m/map-overlay/original.svg?v=f6f6f6f6f6f6"],
+  ]);
+});
+
+test("bound sources load one published post's text and one stored image by id; access shows only the public image key", async (t) => {
+  const kernel = freshSqliteContentKernel();
+  t.after(() => kernel.close());
+  const at = new Date(NOW - 60_000).toISOString();
+  const postRepo = new SqlitePostRepo({ store: kernel, mediaAccessEvidence: createMediaAccessEvidence() });
+  await createPost({ deps: { reservedSegments: RESERVED_SEGMENTS, repo: postRepo, clock: { nowMs: () => NOW - 60_000 } },
+    input: { workspaceId: WS, id: "harbor", title: "Harbor walk at dawn", status: "published", actorId: "owner-1" } });
+  const media = new SqliteMediaRepo({ store: kernel });
+  for (const [id, contentType] of [["photo", "image/png"], ["brochure", "application/pdf"]] as const) {
+    await media.save({ kind: "media", originalFilename: null, id, workspaceId: WS, title: id, slug: id, alt: "", caption: "", credit: "",
+      source: { sha256: (id === "photo" ? "ab" : "cd").repeat(32), contentType }, status: "active", createdAt: at, updatedAt: at, version: 1,
+      width: null, height: null, cssClass: null, htmlAttributes: null });
+  }
+  const settingsRepo = new InMemorySettingsRepo();
+  const refuse = async () => assert.fail("loading local documents must not reach the vault, members, network or plugins");
+  const ports = bindSiteSearchPorts({
+    workspaceId: WS, kernel, now: () => NOW, settingsRepo,
+    settingsWriteDeps: {
+      repo: settingsRepo, clock: { nowMs: () => NOW }, ids: { newId: () => "setting-id" },
+      authorize: async () => ({ allowed: true, reason: "test" }), principals: createSettingsPrincipalLookup({ repo: new InMemoryPrincipalRepo({}) }),
+    },
+    keyring: { activeKey: refuse, deriveSigningSecret: refuse, derive: refuse },
+    resolveCredentialByLabel: refuse, resolveMemberContext: refuse, httpClient: { send: refuse }, loadContributions: refuse, isPluginActive: refuse,
+  });
+  const source = (collection: string) => {
+    const found = ports.sources.find(item => item.collection === collection);
+    assert.ok(found, `${collection} source is bound`);
+    return found;
+  };
+  const scope = { siteId: WS, workspaceId: WS, occurredAtMs: NOW };
+  const post = await source("post").load({ ...scope, documentId: "harbor" });
+  assert.equal(post.key.documentId, "harbor");
+  assert.match(JSON.stringify(post.document), /Harbor walk at dawn/);
+  const photo = await source("media_image").load({ ...scope, documentId: "photo" });
+  assert.equal(photo.document?.url, "/m/photo/public.v1/image.webp?v=abababababab");
+  const brochure = await source("media_image").load({ ...scope, documentId: "brochure" });
+  assert.equal(brochure.document, null, "a non-image row is not a search document");
+  const visible = await ports.access.visibleKeys({ siteId: WS, keys: [photo.key, brochure.key], audiences: [] });
+  assert.deepEqual([...visible], [encodeSearchKey({ key: photo.key })]);
 });

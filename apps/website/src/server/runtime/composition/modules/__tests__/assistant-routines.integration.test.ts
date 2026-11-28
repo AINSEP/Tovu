@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { RoutineService } from "@jini-ai/daemon";
 import { migrateJiniRoutines } from "@jini-ai/daemon/routines/sqlite";
 import { runMigrations } from "@jini-ai/db/migrate";
 import { openNativeSqlite, type NativeSqliteDatabase } from "#src/platform/db/kernel/drivers/sqlite";
@@ -289,4 +290,262 @@ test("passive profile: a second window never runs a routine slot while the owner
   assert.equal(passiveHost.availability(), "other-window");
   await passive.close();
   await owner.close();
+});
+
+test("the routines route refuses a missing id and pages persisted runs without exposing private fields", async (t) => {
+  const contentDbPath = tempSite(t);
+  const routineId = await seedRoutine(contentDbPath);
+  const h = harness(t, { contentDbPath });
+  try {
+    await h.compose();
+    const missing = await h.call(`get ${ROUTINE_ROUTE_BASE}/:id`, { params: { id: "missing-routine" } });
+    assert.equal(missing.ok, false);
+    if (missing.ok) assert.fail("a missing id must have an error");
+    assert.equal(missing.error.code, "NOT_FOUND");
+
+    await h.clock.advance(2 * 60 * 60_000);
+    const saved = await readRuns(contentDbPath, routineId);
+    assert.equal(saved.length, 2);
+    const first = await h.call(`get ${ROUTINE_ROUTE_BASE}/:id/runs`, { params: { id: routineId }, query: { limit: "1" } });
+    if (!first.ok) assert.fail(JSON.stringify(first.error));
+    const page = first.value as { runs: Array<{ runId: string; status: string }>; nextCursor: string | null };
+    assert.equal(typeof page.nextCursor, "string");
+    assert.deepEqual(page.runs.map(({ runId, status }) => [runId, status]), [[saved[0]!.id, "succeeded"]]);
+    assert.doesNotMatch(JSON.stringify(page.runs), /holderId|exchangeId|approvalExchangeRef/);
+
+    const second = await h.call(`get ${ROUTINE_ROUTE_BASE}/:id/runs`, {
+      params: { id: routineId }, query: { limit: "1", cursor: page.nextCursor },
+    });
+    if (!second.ok) assert.fail(JSON.stringify(second.error));
+    const next = second.value as typeof page;
+    assert.equal(next.nextCursor, null);
+    assert.deepEqual(next.runs.map(({ runId, status }) => [runId, status]), [[saved[1]!.id, "succeeded"]]);
+  } finally { await h.close(); }
+});
+
+test("update, run-now and delete reach the owner command gate; a missing routine answers the factory's own 404", async (t) => {
+  const h = harness(t);
+  try {
+    await h.compose();
+    const created = await h.call(`post ${ROUTINE_ROUTE_BASE}`, { body: { name: "Daily", prompt: "Summarize", schedule: { kind: "hourly", minute: 5 } } });
+    if (!created.ok) assert.fail(JSON.stringify(created.error));
+    const routine = (created.value as { routine: { id: string; revision: number } }).routine;
+
+    const updated = await h.call(`patch ${ROUTINE_ROUTE_BASE}/:id`, { params: { id: routine.id }, body: { name: "Renamed", expectedRevision: routine.revision } });
+    if (!updated.ok) assert.fail(JSON.stringify(updated.error));
+    const renamed = (updated.value as { routine: { id: string; name: string; revision: number } }).routine;
+    assert.deepEqual([renamed.id, renamed.name], [routine.id, "Renamed"]);
+    assert.ok(renamed.revision > routine.revision, "the update committed a new revision");
+    const missingUpdate = await h.call(`patch ${ROUTINE_ROUTE_BASE}/:id`, { params: { id: "missing-routine" }, body: { name: "Other" } });
+    if (missingUpdate.ok) assert.fail("updating a missing routine must refuse");
+    assert.equal(missingUpdate.error.code, "NOT_FOUND");
+
+    const ran = await h.call(`post ${ROUTINE_ROUTE_BASE}/:id/run`, { params: { id: routine.id } });
+    if (!ran.ok) assert.fail(JSON.stringify(ran.error));
+    const started = ran.value as { projectId: string; conversationId: string; agentRunId: string; run: { trigger: string } | null; routine: { name: string } | null };
+    assert.deepEqual([started.projectId, started.conversationId, started.agentRunId], ["p-1", "c-1", "a-1"], "the starter's own run ids come back");
+    assert.deepEqual(h.starts, [{ trigger: "manual", routineId: routine.id }]);
+    assert.deepEqual([started.run?.trigger, started.routine?.name], ["manual", "Renamed"], "the latest persisted run and the routine are read back");
+
+    const removed = await h.call(`delete ${ROUTINE_ROUTE_BASE}/:id`, { params: { id: routine.id } });
+    if (!removed.ok) assert.fail(JSON.stringify(removed.error));
+    assert.deepEqual(removed.value, { ok: true });
+    const listed = await h.call(`get ${ROUTINE_ROUTE_BASE}`);
+    if (!listed.ok) assert.fail(JSON.stringify(listed.error));
+    assert.deepEqual((listed.value as { routines: unknown[] }).routines, [], "the deleted routine is gone from the list");
+    const missingDelete = await h.call(`delete ${ROUTINE_ROUTE_BASE}/:id`, { params: { id: routine.id } });
+    if (missingDelete.ok) assert.fail("deleting a missing routine must refuse");
+    assert.equal(missingDelete.error.code, "NOT_FOUND");
+  } finally { await h.close(); }
+});
+
+test("turning the assistant off drains, disarms every timer and releases the lease; the beacon then counts no live routine", async (t) => {
+  const contentDbPath = tempSite(t);
+  await seedRoutine(contentDbPath);
+  const beacons: number[] = [];
+  const h = harness(t, { contentDbPath, writeBeacon: async ({ enabled }) => { beacons.push(enabled); return { ok: true }; } });
+  try {
+    const host = await h.compose();
+    assert.equal(host.availability(), "ready");
+    assert.equal(host.bootInterruption.isLeaseOwner(), true);
+    assert.ok(h.clock.pending.size > 0, "timers are armed while the assistant is on");
+    assert.deepEqual(beacons, [1]);
+    h.toggle(false);
+    await h.clock.advance(5_000);
+    assert.equal(host.availability(), "assistant-off");
+    assert.equal(h.clock.pending.size, 0, "the stop fences every scheduler and lease timer");
+    assert.deepEqual(beacons, [1, 0]);
+    // A second window can now take the lease the first one released.
+    const other = harness(t, { contentDbPath, now: h.clock.now, timers: h.clock.timers });
+    const otherHost = await composeAssistantRoutines(other.required, { monotonicNow: h.clock.now, holderId: "window-2" });
+    assert.equal(otherHost.availability(), "ready");
+    await other.close();
+  } finally { await h.close(); }
+});
+
+test("a failing beacon write is logged and never fails boot or a command", async (t) => {
+  const logged: Array<{ event: string; error: unknown }> = [];
+  const failure = new Error("beacon disk full");
+  const h = harness(t, { writeBeacon: async () => { throw failure; }, log: (entry) => { logged.push(entry); } });
+  try {
+    const host = await h.compose();
+    assert.equal(host.availability(), "ready");
+    const created = await h.call(`post ${ROUTINE_ROUTE_BASE}`, { body: { name: "Daily", prompt: "Summarize", schedule: { kind: "hourly", minute: 5 } } });
+    assert.equal(created.ok, true);
+    await flush();
+    const beaconFailures = logged.filter(({ event }) => event === "routine-beacon-failed");
+    assert.equal(beaconFailures.length, 2, "boot and the committed create each tried the beacon once");
+    assert.ok(beaconFailures.every(({ error }) => error === failure));
+  } finally { await h.close(); }
+});
+
+test("the refusal host and a closed host expose inert boot, wake and approval ports", async (t) => {
+  const refused = harness(t, { launch: { desktopEligible: false } });
+  const refusalHost = await refused.compose();
+  assert.equal(refusalHost.bootInterruption.isLeaseOwner(), false);
+  assert.equal(await refusalHost.bootInterruption.whenInterrupted(), undefined);
+  assert.equal(await refusalHost.reconcile({ reason: "wake" }), undefined);
+  assert.equal(refusalHost.approvalBindingFor({ runId: "run-1" } as never), undefined);
+
+  const h = harness(t);
+  const host = await h.compose();
+  assert.equal(host.bootInterruption.isLeaseOwner(), true);
+  assert.equal(await host.bootInterruption.whenInterrupted(), undefined, "boot repair finished");
+  // From the first synchronous step of the drain, before the lease is released, the host stops claiming it.
+  const closing = h.close();
+  assert.equal(host.availability(), "error");
+  assert.equal(host.bootInterruption.isLeaseOwner(), false, "a closing host never claims the lease");
+  await closing;
+  assert.equal(await host.reconcile({ reason: "wake" }), undefined);
+});
+
+test("a signed-in non-owner is refused FORBIDDEN with its reason, a non-object create body reaches the factory's 400, and a repeated toggle is a no-op", async (t) => {
+  const beacons: number[] = [];
+  const h = harness(t, { writeBeacon: async ({ enabled }) => { beacons.push(enabled); return { ok: true }; } });
+  try {
+    await h.compose();
+    const denied = await h.call(`get ${ROUTINE_ROUTE_BASE}`, { context: { id: "someone-else", workspaceId: "ws-1" } });
+    if (denied.ok) assert.fail("a non-owner must be refused");
+    assert.equal(denied.error.code, "FORBIDDEN");
+    assert.equal((denied.error.details as { reason: string }).reason, "ROUTINES_FORBIDDEN");
+    const arrayBody = await h.call(`post ${ROUTINE_ROUTE_BASE}`, { body: [{ name: "Daily" }] });
+    if (arrayBody.ok) assert.fail("an array body is not a routine draft");
+    assert.deepEqual([arrayBody.error.code, arrayBody.error.message], ["BAD_REQUEST", "body must be a JSON object"], "the body is passed through untouched, not spread into an object");
+    const before = beacons.length;
+    h.toggle(true);
+    await flush();
+    assert.equal(beacons.length, before, "re-announcing the current state neither restarts the host nor rewrites the beacon");
+  } finally { await h.close(); }
+});
+
+test("a toggle after close is ignored and re-enabling during the drain keeps the lease", async (t) => {
+  const beacons: number[] = [];
+  const logged: string[] = [];
+  let listener: (enabled: boolean) => void = () => {};
+  const h = harness(t, { writeBeacon: async ({ enabled }) => { beacons.push(enabled); return { ok: true }; }, log: ({ event }) => { logged.push(event); },
+    onAssistantToggle: (next) => { listener = next; return () => {}; } });
+  const host = await h.compose();
+  // Off then on before the drain settles: the host must not stop or release the lease.
+  listener(false);
+  listener(true);
+  await h.clock.advance(5_000);
+  assert.equal(host.availability(), "ready");
+  assert.equal(host.bootInterruption.isLeaseOwner(), true, "the re-enabled host kept its lease");
+  assert.ok(h.clock.pending.size > 0, "the re-enabled host kept its timers");
+
+  listener(false);
+  await h.clock.advance(5_000);
+  assert.equal(host.availability(), "assistant-off");
+  assert.equal(h.clock.pending.size, 0);
+
+  await h.close();
+  const written = beacons.length;
+  const events = logged.length;
+  listener(true);
+  await flush();
+  assert.equal(host.availability(), "error", "a closed host stays closed");
+  assert.equal(beacons.length, written, "a toggle after close neither restarts nor rewrites the beacon");
+  assert.deepEqual(logged.slice(events), [], "a toggle after close never touches the closed service or store");
+});
+
+test("a failing assistant-off drain is logged as a toggle failure and the beacon is still written", async (t) => {
+  const logged: Array<{ event: string; error: unknown }> = [];
+  const beacons: number[] = [];
+  const failure = new Error("drain failed");
+  const h = harness(t, { log: (entry) => { logged.push(entry); }, writeBeacon: async ({ enabled }) => { beacons.push(enabled); return { ok: true }; } });
+  let id = 0;
+  const host = await composeAssistantRoutines(h.required, {
+    createService: ({ persistence, holderId }) => Object.assign(new RoutineService({ persistence }, {
+      now: h.clock.now, monotonicNow: h.clock.now, newId: () => `svc-${++id}`, timers: h.clock.timers, holderId, log: quiet,
+    }), { drainActive: async () => { throw failure; } }),
+  });
+  try {
+    h.toggle(false);
+    await h.clock.advance(5_000);
+    assert.deepEqual(logged.filter(({ event }) => event === "routine-toggle-failed").map(({ error }) => error), [failure]);
+    assert.equal(host.availability(), "assistant-off");
+    assert.deepEqual(beacons, [0, 0], "boot and the failed toggle each wrote the beacon");
+  } finally { await h.close(); }
+});
+
+test("an injected run handler builder wins over the composed starter", async (t) => {
+  const handled: string[] = [];
+  const h = harness(t);
+  const host = await composeAssistantRoutines(h.required, {
+    createRunHandler: ({ approvals }) => {
+      assert.equal(typeof approvals.track, "function");
+      return async ({ routine, trigger }) => {
+        handled.push(`${trigger}:${routine.id}`);
+        return { projectId: "p-2", conversationId: "c-2", agentRunId: "a-own", completion: Promise.resolve({ status: "succeeded" as const }) };
+      };
+    },
+  });
+  try {
+    assert.equal(host.availability(), "ready");
+    const created = await h.call(`post ${ROUTINE_ROUTE_BASE}`, { body: { name: "Daily", prompt: "Summarize", schedule: { kind: "hourly", minute: 5 } } });
+    if (!created.ok) assert.fail(JSON.stringify(created.error));
+    const routineId = (created.value as { routine: { id: string } }).routine.id;
+    const ran = await h.call(`post ${ROUTINE_ROUTE_BASE}/:id/run`, { params: { id: routineId } });
+    if (!ran.ok) assert.fail(JSON.stringify(ran.error));
+    assert.equal((ran.value as { agentRunId: string }).agentRunId, "a-own");
+    assert.deepEqual(handled, [`manual:${routineId}`]);
+    assert.deepEqual(h.starts, [], "the composed starter is not used when a handler builder is injected");
+  } finally { await h.close(); }
+});
+
+test("an injected run handler records onto its own run row through the composed updateRun port", async (t) => {
+  const contentDbPath = tempSite(t);
+  const h = harness(t, { contentDbPath });
+  const host = await composeAssistantRoutines(h.required, {
+    // As the composed starter does, the handler records onto the run row once it is claimed (`prepare`).
+    createRunHandler: ({ updateRun }) => async () => ({ projectId: "p-3", conversationId: "c-3", agentRunId: "a-3",
+      prepare: async (run: { id: string }) => { updateRun({ id: run.id, patch: { agentId: "agent-x", model: "model-x" } }); },
+      completion: Promise.resolve({ status: "succeeded" as const }) }),
+  });
+  let routineId = "";
+  try {
+    assert.equal(host.availability(), "ready");
+    const created = await h.call(`post ${ROUTINE_ROUTE_BASE}`, { body: { name: "Daily", prompt: "Summarize", schedule: { kind: "hourly", minute: 5 } } });
+    if (!created.ok) assert.fail(JSON.stringify(created.error));
+    routineId = (created.value as { routine: { id: string } }).routine.id;
+    const ran = await h.call(`post ${ROUTINE_ROUTE_BASE}/:id/run`, { params: { id: routineId } });
+    if (!ran.ok) assert.fail(JSON.stringify(ran.error));
+  } finally { await h.close(); }
+  const runs = await readRuns(contentDbPath, routineId);
+  assert.equal(runs.length, 1);
+  assert.deepEqual([runs[0]!.agentId, runs[0]!.model, runs[0]!.status], ["agent-x", "model-x", "succeeded"], "the handler's patch reached the persisted run row");
+});
+
+test("a scheduled slot whose starter throws is reported through the composed log under the scheduler's code and the error type only", async (t) => {
+  const contentDbPath = tempSite(t);
+  await seedRoutine(contentDbPath);
+  const logged: Array<{ event: string; error: unknown }> = [];
+  const h = harness(t, { contentDbPath, log: (entry) => { logged.push(entry); }, runStarter: async () => { throw new Error("starter down"); } });
+  try {
+    await h.compose();
+    await h.clock.advance(2 * 60 * 60_000);
+    assert.ok(logged.length >= 1, "the failed slot was logged");
+    assert.deepEqual([...new Set(logged.map((entry) => JSON.stringify(entry)))], [JSON.stringify({ event: "ROUTINE_RUN_FAILED", error: "Error" })]);
+    assert.doesNotMatch(JSON.stringify(logged), /starter down/, "only the error's type reaches the log");
+  } finally { await h.close(); }
 });
