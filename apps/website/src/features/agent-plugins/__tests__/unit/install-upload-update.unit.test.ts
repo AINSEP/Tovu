@@ -291,7 +291,9 @@ test("update: a host without MCP effects is refused as a wiring fault and the ol
   });
 });
 
-test("retired package cleanup failure keeps the published update and redacts its diagnostic", async t => {
+// Only an explicit replacement retires the old package tree through warnCleanup; the update path's
+// rollback journal lives in the lifecycle owner instead.
+test("retired package cleanup failure keeps the published replacement and redacts its diagnostic", async t => {
   const lifecycle = await import("../../lifecycle.js");
   t.mock.module(new URL("../../lifecycle.ts", import.meta.url).href, { namedExports: {
     ...lifecycle, removeFrozenPackageTree: async () => { throw new Error("retired cleanup context password=RETIRED_CANARY"); },
@@ -301,9 +303,9 @@ test("retired package cleanup failure keeps the published update and redacts its
   const warnings: string[] = [];
   t.mock.method(console, "warn", (...args: unknown[]) => warnings.push(args.join(" ")));
   await withLayout(async layout => {
-    const old = await installFirst(layout, await packageZip("1.0.0"));
+    await installFirst(layout, await packageZip("1.0.0"));
     const archive = await packageZip("1.1.0");
-    const result = await install({ archive, expectedSha256: sha(archive), workspaceId: WORKSPACE, actor: "owner", update: { pluginId: PLUGIN, expectedOldDigest: old.archiveDigest } }, { layout, mcpProvisioning: recordingMcp().port });
+    const result = await install({ archive, expectedSha256: sha(archive), workspaceId: WORKSPACE, actor: "owner", replace: true }, { layout });
     assert.equal(result.plugin.version, "1.1.0");
     assert.deepEqual(await liveDigests(layout), [result.plugin.archiveDigest]);
     assert.match(warnings.join(" "), /retired package cleanup pending.*retired cleanup context/);
