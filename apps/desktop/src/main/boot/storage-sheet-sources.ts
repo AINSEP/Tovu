@@ -81,7 +81,7 @@ function labelFor(required: StorageSheetSourcesRequired, partition: string): str
   const file = required.readProjects({ projectsPath: required.projectsPath });
   if (file.state !== "ok") return undefined;
   const known = [...file.rows.map((row) => row.siteDir), ...file.dismissed];
-  const match = known.find((dir) => partitionDirName(sitePartition({ siteDir: dir })) === partition);
+  const match = known.find((dir) => partitionDirName({ partition: sitePartition({ siteDir: dir }) }) === partition);
   if (match) return folderLabel(match);
   const ledger = required.ledger.readStrict({}, {});
   if (ledger.state !== "ok") return undefined;

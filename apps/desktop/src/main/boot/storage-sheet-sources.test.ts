@@ -30,7 +30,7 @@ function fakeChild(stdout: string): ChildProcess {
   return child as unknown as ChildProcess;
 }
 
-const partitionOf = (siteDir: string) => partitionDirName(sitePartition({ siteDir }));
+const partitionOf = (siteDir: string) => partitionDirName({ partition: sitePartition({ siteDir }) });
 
 function world({ catalog = { listSiteDirs: () => [] as readonly string[] }, activity = {} }: {
   catalog?: { listSiteDirs(): readonly string[] }; activity?: Record<string, SiteActivity>;

@@ -50,7 +50,7 @@ function fixture({ sessionData }: { sessionData?: string } = {}) {
     JSON.stringify({ projects: siteDirs.map((siteDir) => ({ siteDir, createdAt: "2026-11-01T00:00:00.000Z" })), dismissed: [] }));
   /** A site's partition folder holding a sign-in store (`Cookies`) and a cache folder. */
   const partitionFor = (siteDir: string) => {
-    const dir = path.join(partitionsRoot, partitionDirName(sitePartition({ siteDir })));
+    const dir = path.join(partitionsRoot, partitionDirName({ partition: sitePartition({ siteDir }) }));
     fs.mkdirSync(path.join(dir, "Cache"), { recursive: true });
     fs.writeFileSync(path.join(dir, "Cookies"), "session=owner");
     return dir;
