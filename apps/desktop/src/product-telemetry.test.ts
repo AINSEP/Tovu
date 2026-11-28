@@ -150,3 +150,31 @@ test('desktop launch forwards the explicit or default export policy into shared 
     await product.dispose();
   }
 });
+
+test('usage consent without an installation id does not consume the one launch event', async (t) => {
+  const f = fixture();
+  const unbound: ProductConsent = { crashes: false, usage: true, installationId: null };
+  f.consent(unbound);
+  const product = await bootDesktopProductTelemetry({ launch, readConsent: f.readConsent, crashReporter: f.crashReporter }, { boot: f.boot });
+  t.after(() => product.dispose());
+  product.consentChanged(unbound);
+  assert.deepEqual(f.events, []);
+  const bound = { ...unbound, installationId: 'installation-test' };
+  f.consent(bound);
+  product.consentChanged(bound);
+  product.consentChanged(bound);
+  assert.deepEqual(f.events, [{ name: 'app_started', userId: 'system', properties: { launchMode: 'fresh' } }]);
+  assert.deepEqual(f.starts, []);
+});
+
+test('a signal-only server exit reports the signal and no code', () => {
+  const reports: { error: Error; context: unknown }[] = [];
+  const tracker: Tracker = { ...createNoopTracker({}), error: ({ error }, { context } = {}) => { reports.push({ error, context }); } };
+  reportDesktopServerExit({ tracker, code: null, signal: 'SIGKILL' });
+  reportDesktopServerExit({ tracker, code: 0, signal: 'SIGTERM' });
+  assert.deepEqual(reports.map(({ error }) => error.message), ['site server exited', 'site server exited']);
+  assert.deepEqual(reports.map(({ context }) => context), [
+    { operation: 'desktop.server_exit', attributes: { signal: 'SIGKILL' } },
+    { operation: 'desktop.server_exit', attributes: { code: 0, signal: 'SIGTERM' } },
+  ]);
+});

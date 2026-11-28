@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { act } from 'react';
 import { renderHookWithView as renderHook, settle } from './app-hooks.test-support.js';
-import { importPageError, useImportWebsite } from './use-import-website.hooks.js';
+import { createOpenImported, createOpenImportPage, importPageError, useImportWebsite } from './use-import-website.hooks.js';
 import { copyableDetails } from '@jini-ai/ui/app-shell';
 import { site } from './app-render-harness.js';
 import type { SiteAdminPage } from './import-site-entry.js';
@@ -179,4 +179,90 @@ test('useImportWebsite: a changed .tovu.zip says it looks damaged and offers a f
 test('copyableDetails: a share timeout identifies only the origin and elapsed wait', () => {
   const error = new FetchTimeoutError('https://provider.example/share/sample-share-code/site.tovu.zip?download=sample-query', 120000);
   assert.equal(copyableDetails({ error }), 'fetch timed out after 120000ms: https://provider.example');
+});
+
+test('opening Import clears stale folder and live errors before opening the tab', () => {
+  const state = { folder: 'Old folder error', live: 'Old address error' };
+  const opened: typeof state[] = [];
+  const open = createOpenImportPage({
+    clearAddError: () => { state.folder = ''; },
+    liveImport: { clearFailure: () => { state.live = ''; } },
+    startImporting: () => { opened.push({ ...state }); },
+  });
+  assert.deepEqual(opened, []);
+  open();
+  assert.deepEqual(opened, [{ folder: '', live: '' }]);
+});
+
+test('opening an imported site opens its tab (with any admin page) and only then closes the Import tab', () => {
+  const calls: unknown[] = [];
+  const openImported = createOpenImported({
+    openProjectTab: ({ id }, { adminPage } = {}) => { calls.push(['open', id, adminPage]); },
+    stopImporting: () => { calls.push(['stop']); },
+  });
+  openImported({ id: 'imported' }, { adminPage: { page: 'import', liveAddress: 'https://www.example.com/' } });
+  openImported({ id: 'plain' });
+  assert.deepEqual(calls, [
+    ['open', 'imported', { page: 'import', liveAddress: 'https://www.example.com/' }], ['stop'],
+    ['open', 'plain', undefined], ['stop'],
+  ]);
+});
+
+test('useImportWebsite: a failure with nothing to copy after leaving the page toasts with no empty note', async (t) => {
+  const h = archiveSetup(t);
+  const close = h.hook.current().pageOpened();
+  let run!: Promise<void>;
+  act(() => { run = h.hook.current().importArchive({ file: '/a.zip' }); });
+  close();
+  await act(async () => { h.fail(new Error('')); await run; });
+  assert.deepEqual(h.toasts, [{ message: "Couldn't import that website. No website was created." }]);
+});
+
+test('useImportWebsite: Cancel with no preload bridge at all changes nothing', async (t) => {
+  const hook = renderHook(t, () => useImportWebsite({ createSite: async () => undefined, openSite: () => {}, onArchiveImported: () => {}, onFailureWhileClosed: () => {} },
+    { getBridge: () => undefined }));
+  await act(async () => { await hook.current().cancelArchive(); });
+  assert.equal(hook.current().archiveRun, 'none');
+  assert.equal(hook.current().importing, false);
+  assert.equal(hook.current().failure, null);
+});
+
+test('useImportWebsite: an archive with no import call on the preload says to update, and starts nothing', async (t) => {
+  const hook = renderHook(t, () => useImportWebsite({ createSite: async () => undefined, openSite: () => {}, onArchiveImported: () => {}, onFailureWhileClosed: () => {} },
+    { getBridge: () => ({}) as never }));
+  await act(async () => { await hook.current().importArchive({ file: '/a.zip' }); });
+  assert.deepEqual(hook.current().failure, { message: "This version of the app can't import that. Update Tovu and try again.", details: '' });
+  assert.equal(hook.current().importing, false);
+  assert.equal(hook.current().archiveRun, 'none');
+});
+
+test('useImportWebsite: a typed share link (.zip address) is imported as an archive, not made into a new site', async (t) => {
+  const sources: unknown[] = [], made: string[] = [], imported: string[] = [];
+  const hook = renderHook(t, () => useImportWebsite(
+    { createSite: async ({ displayName }) => { made.push(displayName); return undefined; }, openSite: () => {}, onArchiveImported: ({ site: done }) => { imported.push(done.id); }, onFailureWhileClosed: () => {} },
+    { getBridge: () => ({ importSiteArchive: async (source: unknown) => { sources.push(source); return { ...site({ id: 'shared' }), warnings: [] }; } }) as never }));
+  act(() => hook.current().setAddress('https://share.example.test/s/site.tovu.zip'));
+  await act(async () => { await hook.current().importLive(); });
+  assert.deepEqual(sources, [{ url: 'https://share.example.test/s/site.tovu.zip' }]);
+  assert.deepEqual(made, []);
+  assert.deepEqual(imported, ['shared']);
+  assert.equal(hook.current().address, '');
+});
+
+test('useImportWebsite: a create that makes no site keeps the address and opens nothing', async (t) => {
+  const { hook, opened } = setup(t, async () => undefined);
+  act(() => hook.current().setAddress('example.com'));
+  await act(async () => { await hook.current().importLive(); });
+  assert.deepEqual(opened, []);
+  assert.equal(hook.current().address, 'example.com');
+  assert.equal(hook.current().importing, false);
+  assert.equal(hook.current().failure, null);
+});
+
+test('useImportWebsite: refuse shows the page\'s own sentence with nothing to copy, and clearFailure removes it', async (t) => {
+  const { hook } = setup(t, async () => undefined);
+  act(() => hook.current().refuse('Drop one file at a time.'));
+  assert.deepEqual(hook.current().failure, { message: 'Drop one file at a time.', details: '' });
+  act(() => hook.current().clearFailure());
+  assert.equal(hook.current().failure, null);
 });
