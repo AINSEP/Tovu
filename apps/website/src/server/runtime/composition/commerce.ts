@@ -361,6 +361,18 @@ async function quarantinedOrder({ tx, scope, row }: { tx: LedgerTx; scope: Ledge
   } catch { return null; }
 }
 
+/** This site's unknown-payment references, paging past other sites' rows so they cannot use up the ten-row budget. */
+async function siteUnknownReferences({ tx, scope, unconfirmedBefore }: { tx: LedgerTx; scope: LedgerKeyScope; unconfirmedBefore: number }, required: Pick<ComposeCommerceRequired, "siteId">): Promise<string[]> {
+  const found: string[] = [];
+  for (let after: { updatedAt: number; id: string } | undefined; ;) {
+    const page = await tx.listUnknownPayments({ updatedBefore: Number.MAX_SAFE_INTEGER, unconfirmedBefore, limit: 10 }, after ? { scope, after } : { scope });
+    for (const row of page) if (row.siteId === required.siteId) found.push(row.reference);
+    const last = page.at(-1);
+    if (found.length >= 10 || page.length < 10 || !last) return found.slice(0, 10);
+    after = { updatedAt: last.updatedAt, id: last.id };
+  }
+}
+
 function createCommerceAttentionReader(required: ComposeCommerceRequired, { storage, ledger, sharedDeps }: {
   storage: ReturnType<typeof createCommerceStorage>; ledger: ReturnType<typeof sqlPaymentsLedger>;
   sharedDeps: ReturnType<typeof createCommerceSharedDeps>;
@@ -372,9 +384,8 @@ function createCommerceAttentionReader(required: ComposeCommerceRequired, { stor
     await ledger.transaction({ fn: async tx => {
       for (const mode of ['test', 'live'] as const) {
         const scope = { workspaceId: required.workspaceId, mode };
-        const payments = await tx.listUnknownPayments({ updatedBefore: Number.MAX_SAFE_INTEGER,
-          unconfirmedBefore: sharedDeps.now() - 25 * 60 * 60_000, limit: 10 }, { scope });
-        payments.filter(row => row.siteId === required.siteId).forEach(row => result.add(row.reference));
+        const references = await siteUnknownReferences({ tx, scope, unconfirmedBefore: sharedDeps.now() - 25 * 60 * 60_000 }, required);
+        references.forEach(reference => result.add(reference));
         const quarantine = await tx.listQuarantine(scope, { unresolvedOnly: true, limit: 10 });
         for (const row of quarantine) {
           const orderId = await quarantinedOrder({ tx, scope, row }, required);
