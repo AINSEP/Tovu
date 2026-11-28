@@ -16,7 +16,7 @@ export function buildSiteInspectionRegistrations(routeDeps: SiteInspectionToolDe
   return build({ workspaceId: routeDeps.workspaceId, authorize: routeDeps.authorize, catalog: siteInspectionAgentToolCatalog, readPermission: SITE_INSPECTION_READ_PERMISSION,
     reservedSegments: RESERVED_SEGMENTS, trackFetch, publishedPageDeps: () => routeDeps,
     toSiteProfileDeps: () => toSiteProfileDeps(routeDeps), toSiteCapabilitiesDeps: () => toSiteCapabilitiesDeps(routeDeps),
-    readPageBodyOptions, fetchLiveUrl, fetchPublishedPage, isEgressRefusal: (error): error is EgressRefusedError => error instanceof EgressRefusedError,
+    readPageBodyOptions, fetchLiveUrl: (deps, input) => fetchLiveUrl({ deps, input }), fetchPublishedPage, isEgressRefusal: (error): error is EgressRefusedError => error instanceof EgressRefusedError,
     isPublishedPagePathError: error => error instanceof PublishedPagePathError,
   }, liveDeps);
 }
