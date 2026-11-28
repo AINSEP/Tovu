@@ -81,7 +81,7 @@ export const adminKit = {
     readableTextColor, canAcceptRefresh, mergeSaveStates, SAVE_DEBOUNCE_MS, startVisibleInterval, nextConfigForAgentSelect, nextConfigForAgentModel,
     nextConfigForAgentReasoning, resolveSelectedPreset, createExecutionHttpAdapter, requireExecutionResponseData, retryWhileUnreachable, createBrowserViewerClipboard,
     folderPathsFromDataTransfer, findEditorBlockOpening, isEditorSourceError, resolveAccentColor, normalizeAccentColor, resolveSelectTriggerLabel,
-    infoTipBubbleStyle, renderMarkdownToSafeHtml, sourceDisplayLabel },
+    infoTipBubbleStyle, renderMarkdownToSafeHtml: (markdown: string) => renderMarkdownToSafeHtml({ markdown }), sourceDisplayLabel },
   // The chat library's own translator (its locale context, not ui's) and its run posters; callers keep
   // passing the host route, cookie fetch, tool id and redaction callback in the factories' two arg objects.
   chat: { useT: useChatT, createMidRunMessagePoster, createTypedAnswerPoster, createA2uiActionPoster,
