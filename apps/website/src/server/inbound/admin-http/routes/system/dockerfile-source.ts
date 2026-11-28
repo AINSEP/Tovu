@@ -3,7 +3,8 @@ import type { Express } from "express";
 
 import { dockerfileReadRoute, dockerfileWriteRoute } from "@jini-ai/cms/admin-http/routes/system/dockerfile-source";
 import { readDockerfileSource, writeDockerfileSourceWithIfMatch } from "@jini-ai/devops/deploy/site/dockerfile";
-import { mountAdminJsonRoute, type AdminJsonRouteMountOptions } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { type AdminJsonRouteMountOptions } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteDeps } from "#src/server/routes/types";
 
 /**

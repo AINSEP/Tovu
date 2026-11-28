@@ -37,11 +37,12 @@ import type { PublishCredentialSummary } from "@jini-ai/devops/deploy/site/publi
 import { createAccountLabelHealScheduler, idsNeedingAccountLabelHeal } from "@jini-ai/devops/deploy/site/publish-credentials/account-label-heal-scheduler";
 import { canYieldAccountLabel, type PublishCredentialVerificationResult } from "@jini-ai/devops/deploy/site/static-publish/verify";
 import { verifyPublishCredentialById } from "#src/features/deployments/static-publish/verify";
-import { mountAdminJsonRoute, type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { getAuthedCredentialKind } from "#src/server/inbound/admin-http/dev-auth";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-request-ports";
+import { getAuthedCredentialKind } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
 import { registerPublishCredentialsListRoute } from "@jini-ai/cms/admin-http/routes/system/publish-credentials/list";
-import { getAuthedPrincipal } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { rejectForeignWorkspace } from "#src/server/inbound/shared/route-guards";
 import { authorizeDirectOrRespond } from "#src/server/inbound/admin-http/authorize-guard";
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";

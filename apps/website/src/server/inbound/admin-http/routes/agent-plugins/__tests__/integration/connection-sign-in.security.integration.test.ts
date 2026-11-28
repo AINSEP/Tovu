@@ -5,7 +5,8 @@ import { test } from "node:test";
 import express from "express";
 
 import { createRouteDeps } from "#src/server/runtime/composition/app";
-import { getAuthedPrincipal, registerAuthRoutes, requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
+import { registerAuthRoutes, requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { bootAuthenticated, loginAsBarePrincipal } from "#src/server/__tests__/helpers/http-test-server";
 import { startAcmeHarness, ACME_PLUGIN } from "#src/features/api-connections/__tests__/support/acme-harness";
 import { API_CONNECTION_BINDING_COOKIE, API_CONNECTION_OAUTH_CALLBACK_PATH, hostedSignInLink } from "#src/features/api-connections/browser-binding";

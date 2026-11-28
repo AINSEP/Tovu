@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
-import { createAdminJsonRoutePorts, mountAdminJsonRoute } from "../admin-json-route-ports.js";
+import { mountAdminJsonRoute } from "../admin-json-route-ports.js";
+import { createAdminJsonRoutePorts } from "../admin-request-ports.js";
 import { fakeAdminApp } from "./fixtures/port-harness.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 

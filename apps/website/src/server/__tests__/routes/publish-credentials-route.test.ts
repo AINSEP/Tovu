@@ -10,7 +10,7 @@ import type { KeyringPort } from "@jini-ai/core/contracts/vault";
 import { createPublishCredential, resolveForPublish, listPublishCredentials } from "#src/features/deployments/publish-credentials/store";
 import type { VendorCredentialSetRepoPort } from "@jini-ai/core/contracts/site/vendor-credentials";
 import { registerPublishCredentialsListRoute } from "@jini-ai/cms/admin-http/routes/system/publish-credentials/list";
-import { getAuthedPrincipal } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { rejectForeignWorkspace } from "#src/server/inbound/shared/route-guards";
 import { authorizeDirectOrRespond } from "#src/server/inbound/admin-http/authorize-guard";
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";

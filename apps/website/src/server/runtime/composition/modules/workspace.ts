@@ -8,7 +8,8 @@ import { processOutbox } from "#src/contracts/core/events/outbox-worker";
 import type { Express } from "express";
 
 import type { RouteDeps } from "#src/server/routes/types";
-import { mountAdminJsonRoute, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 
 /**

@@ -13,7 +13,8 @@ import { createStorageRoutes } from "@jini-ai/platform/retention/routes";
 import { createStorageCleanupGate, type StorageCleanupGate } from "#src/features/storage/cleanup-gate";
 import type { SiteStoragePath, SiteStorageReport } from "#src/features/storage/measure";
 import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
-import type { AdminJsonRouteMountOptions, AdminJsonRoutePortDeps, mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import type { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import type { AdminJsonRouteMountOptions, AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 
 /**
  * @file The owner-only storage endpoints over the serving process's retention runner (ST-15b):
@@ -64,10 +65,14 @@ export function parseCleanupBody({ body }: { body: unknown }, _optional: Record<
   if (body !== undefined && (typeof body !== "object" || body === null || Array.isArray(body))) invalid("Send the cleanup options as a JSON object.");
   const { dryRun: rawDryRun, classes, previewToken } = (body ?? {}) as NonNullable<Body>;
   const dryRun = parseCleanupDryRun({ value: rawDryRun });
-  if (previewToken !== undefined && typeof previewToken !== "string") invalid("Send the preview's token as it was given.");
-  const grant = previewToken === undefined ? {} : { previewToken: previewToken as string };
+  const grant = parsePreviewGrant({ value: previewToken });
   if (classes === undefined) return { dryRun, ...grant };
   return { dryRun, classes: parseCleanupClasses({ classes }), ...grant };
+}
+
+function parsePreviewGrant({ value }: { value: unknown }): { previewToken?: string } {
+  if (value === undefined) return {};
+  return typeof value === "string" ? { previewToken: value } : invalid("Send the preview's token as it was given.");
 }
 
 function parseCleanupDryRun({ value }: { value: unknown }): boolean {

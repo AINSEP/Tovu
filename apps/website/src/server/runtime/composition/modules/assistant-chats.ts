@@ -30,7 +30,8 @@ import { deriveContentConversationTitle } from "@tovu/contracts/content-chat-tit
 import { MAX_CONVERSATION_TITLE_LENGTH, deriveConversationTitle, redactUserMessage, redactUserText } from "@jini-ai/chat/core";
 import type { ChatHistoryStore, ChatMessage } from "@jini-ai/chat/core";
 
-import { getAuthedPrincipal, requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
+import { requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
 import { runEventsForSave } from "#src/contracts/core/assistant-run-events";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
@@ -47,7 +48,9 @@ import { createChatCleanupRoutes } from "@jini-ai/chat/server/chat-cleanup-route
 import type { ChatOwnerScope, ChatStore } from "@jini-ai/chat/store";
 import { createCleanupPreviewStore } from "@jini-ai/platform/retention";
 import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
-import { adminSameOriginWrites, mountAdminJsonRoute, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { adminSameOriginWrites } from "#src/server/inbound/shared/admin-route-mount-support";
+import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { ChatBulkDeletion, OpenConversations } from "#src/assistant/persistence/store-factory";
 
 /** Preserve a standalone resource name (including skill slugs) verbatim. Prose still follows

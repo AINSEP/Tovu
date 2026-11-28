@@ -7,14 +7,8 @@ import express, { type Request, type Response } from "express";
 
 import { createCapturingResponse, extractRouteHandler, startTestServer } from "../../../__tests__/helpers/http-test-server.js";
 import { createRouteDeps } from "../../../runtime/composition/app.js";
-import {
-  currentCredential,
-  getAuthedCredentialKind,
-  getAuthedPrincipal,
-  registerAuthRoutes,
-  requireAdminSession,
-  type OperatorPrincipalRecord,
-} from "../dev-auth.js";
+import { currentCredential, registerAuthRoutes, requireAdminSession, type OperatorPrincipalRecord } from "../dev-auth.js";
+import { getAuthedCredentialKind, getAuthedPrincipal } from "../admin-request-auth.js";
 
 // Pins dev-auth.ts:307 — a missing principal is a route-wiring error.
 test("getAuthedPrincipal throws the wiring error when absent and returns the attached record unchanged", () => {

@@ -32,7 +32,8 @@ import {
   type DiscoveredTheme,
   type ThemeFileWriteScope,
 } from "#src/features/theme/index";
-import { mountAdminJsonRoute, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { describeMovedThemeFile, describeThemeDetailFiles, isPutWritable, originalSourceFor, reloadTheme, renameThemeFileOrRefusal } from "#src/server/inbound/admin-http/routes/themes/explore";
 import type { ContentRouteDeps, ContentRouteRegistrar } from "./content.js";
 

@@ -16,13 +16,14 @@ import { setAgentPluginEnabled } from "#src/features/agent-plugins/set-enabled";
 import { AgentPluginLinkedError } from "#src/features/agent-plugins/provider-plugin-link";
 import { AgentPluginNotReadyError } from "@jini-ai/agent-plugins/site/soon-lock";
 import { loadAgentPluginSearchCandidates } from "#src/features/agent-plugins/tool-registrations";
-import { mountAdminJsonRoute, type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { AgentPluginsRouteDeps, AgentPluginsRouteRegistrar } from "#src/server/inbound/admin-http/routes/agent-plugins/deps";
 import { apiConnectionSignInRoute } from "@jini-ai/cms/admin-http/routes/agent-plugins/connection-sign-in";
 import type { Express, Response as ExpressResponse } from "express";
 import type { ApiConnectionHost } from "#src/features/api-connections/host";
 import { API_CONNECTION_SIGN_IN_PATH, browserBindingCookie } from "#src/features/api-connections/browser-binding";
-import { getAuthedCredentialKind, getAuthedPrincipal } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedCredentialKind, getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { API_CONNECTION_CALLBACK_MESSAGE_TYPE, renderOAuthCallbackPage } from "#src/server/inbound/public-http/routes/oauth/callback-page";
 import { expressSendResponse, mountJiniRouteInPlace, type InPlaceResponseWriter } from "../../../../platform/express/jini-routes.js";
 

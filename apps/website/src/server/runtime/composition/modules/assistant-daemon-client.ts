@@ -28,7 +28,7 @@ import type { Request, Response } from "express";
 import { RUN_PRINCIPAL_HEADER } from "#src/assistant/index";
 import { ensureAssistantDaemonReady, isAssistantDaemonReady } from "../../lifecycle/daemon-supervisor.js";
 import { fetchWithDaemonParkRecovery } from "../../lifecycle/daemon-demand-fetch.js";
-import { getAuthedPrincipal } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { getAssistantDaemonFailureReasonCode, isAssistantDaemonKnownFailed } from "../../lifecycle/readiness-state.js";
 import { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
 import { trackFetch } from "@jini-ai/diagnostics/observability";

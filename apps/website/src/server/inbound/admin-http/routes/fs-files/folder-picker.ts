@@ -2,7 +2,7 @@ import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
 
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { getAuthedCredentialKind } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedCredentialKind } from "#src/server/inbound/admin-http/admin-request-auth";
 import { isLocalAdminRequest } from "#src/server/inbound/admin-http/local-admin-request";
 import { createFsFolderPickerRoutes, type FsFolderPickerRouteDeps } from "@jini-ai/cms/admin-http/routes/fs-files/folder-picker";
 import { FS_FILES_CUSTOM_ROOT_MANAGE_PERMISSION } from "@jini-ai/cms/fs-files/custom-root-permission";

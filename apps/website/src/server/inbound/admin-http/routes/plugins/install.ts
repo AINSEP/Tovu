@@ -6,7 +6,7 @@ import { raw, type Express } from "express";
 import { registerPluginInstallRoutes as registerInstall } from "@jini-ai/cms/admin-http/routes/plugins/install";
 import { mountAdminJsonRoute } from "../../admin-json-route-ports.js";
 import { mountAdminRawRoute } from "../../admin-raw-route-ports.js";
-import { getAuthedPrincipal } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { PluginsRouteDeps } from "#src/server/runtime/composition/modules/plugins";
 import { localPluginInstaller, type LocalInstallerDeps } from "./local-installer.js";
 

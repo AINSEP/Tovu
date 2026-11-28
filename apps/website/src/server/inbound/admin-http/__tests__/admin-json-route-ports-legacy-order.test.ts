@@ -4,7 +4,8 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { defineRawRoute } from "@jini-ai/http-kit";
 
-import { mountAdminJsonRoute, type AdminJsonRouteMountOptions, type AdminMountPreflight } from "../admin-json-route-ports.js";
+import { mountAdminJsonRoute } from "../admin-json-route-ports.js";
+import { type AdminJsonRouteMountOptions, type AdminMountPreflight } from "../admin-request-ports.js";
 import { mountAdminRawRoute } from "../admin-raw-route-ports.js";
 import { fakeAdminApp, listen } from "./fixtures/port-harness.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";

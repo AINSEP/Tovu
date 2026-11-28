@@ -18,7 +18,8 @@ import { DEFAULT_OWNER_PASSWORD } from "#src/features/identity/wiring";
 import { inspectSiteKeyMaterial, type SiteKeyStatus } from "#src/features/webhooks/keyring.env";
 import { siteKeySources } from "#src/features/webhooks/site-key-read-bindings";
 import { startupSecretEnvironment } from "#src/platform/secrets/startup-secrets";
-import { mountAdminJsonRoute, type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-request-ports";
 import {
   createPublishSiteContext, publishPreviewFor, publishTargetsFor, registerAdminPublishDestinationsRoute, registerAdminPublishTriggerRoute,
 } from "#src/server/inbound/admin-http/routes/system/publish-site";

@@ -5,7 +5,7 @@ import { chartProviderAsset, chartProviderMetadata } from "@jini-ai/cms/admin-ht
 import { CHART_TABLE_PROVIDER } from "@jini-ai/ui/charts";
 import { ADMIN_ASSISTANT_PERMISSION } from "#src/assistant/index";
 import { authorizeOrRespond } from "#src/server/inbound/admin-http/authorize-guard";
-import { getAuthedPrincipal } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
 import { rejectForeignWorkspace } from "#src/server/inbound/shared/route-guards";
 type ChartRouteDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "pluginRuntimeReady" | "siteTitleReady" | "browserProviders" | "chartProviderSnapshot">;

@@ -123,7 +123,15 @@ export async function pruneMigrationCopies(
   if (!(await verify({ path: newest.filePath }).catch(() => false))) return none;
   const protectedPaths = new Set([...(await listProtected()).map(file => path.resolve(file)), ...held()]);
   const victims = selectCopies({ copies, verifiedNewest: newest.filePath }, { keep, protectedPaths }).slice(0, limit);
-  let result = none;
+  return removeMigrationCopies({ victims, fs, held }, { signal });
+}
+
+/** Unlinks each victim and its sidecars in order, skipping any copy that became held or once aborted. */
+async function removeMigrationCopies(
+  { victims, fs, held }: { victims: readonly DatabaseCopy[]; fs: DatabaseCopyFs; held: PruneMigrationCopiesRequired["held"] },
+  { signal }: { signal?: AbortSignal },
+): Promise<{ removed: number; freedBytes: number }> {
+  let result = { removed: 0, freedBytes: 0 };
   for (const victim of victims) {
     if (isCopyPruningBlocked({ copy: victim, signal, held })) continue;
     const bytes = (victim as ListedCopy).bytes ?? 0;

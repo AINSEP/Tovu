@@ -10,7 +10,7 @@ import { authorizeChangeFeed } from "@jini-ai/cms/admin-http/routes/settings/pre
 import { createThemePreviewFeed, readThemePreviewRefresh } from "@jini-ai/cms/themes/preview/refresh";
 import { isReservedThemePreviewPath } from "#src/features/theme/preview-policy";
 import { collectChangedNamespaces } from "#src/features/settings/index";
-import { getAuthedPrincipal } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { asyncRoute } from "#src/platform/express/async-route";
 import { rejectForeignWorkspace } from "#src/server/inbound/shared/route-guards";
@@ -19,7 +19,8 @@ import type { SettingsRouteDeps, SettingsRouteRegistrar } from "#src/server/inbo
 import {
   CROSS_PRINCIPAL_SETTINGS_READ_PERMISSION, SETTINGS_WRITE_FENCE, createTovuSettingsService, resolveUserLayerReadTarget, toWriteServiceDeps,
 } from "#src/server/inbound/admin-http/routes/settings/shared";
-import { mountAdminJsonRoute, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 
 /**

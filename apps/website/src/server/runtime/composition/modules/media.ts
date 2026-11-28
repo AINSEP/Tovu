@@ -40,7 +40,8 @@ import { applyMediaProviderChanges } from "@jini-ai/cms/media/site/provider-cred
 import { fetchImage } from "#src/features/media-import/fetch-image";
 import { EgressRefusedError } from "#src/platform/http/index";
 import { resolveMediaPublicUrls } from "#src/features/media/public-urls";
-import { mountAdminJsonRoute, type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-request-ports";
 import { resolveMediaByteSizes } from "@jini-ai/cms/admin-http/routes/media/byte-size";
 import { mediaWhereUsedRoute } from "@jini-ai/cms/admin-http/routes/media/where-used";
 import { mediaGridRoute, type MediaGridRouteDeps } from "@jini-ai/cms/admin-http/routes/media/grid";

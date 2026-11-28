@@ -6,13 +6,6 @@ import { adminBrowserWriteOrigin, registeringThroughAsyncRoute } from "../shared
 import { adminPortsFor, type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type RequestDepsMountOption } from "./admin-request-ports.js";
 import { createPublicJsonRoutePorts, preflightReadHeaders, requireRouteErrors, routeAdapterFor, routeMountOptionsFor, type PublicRouteFailure } from "../shared/route-mount-support.js";
 
-export { adminBrowserWriteOrigin, adminSameOriginWrites } from "../shared/admin-route-mount-support.js";
-export { createPublicJsonRoutePorts, preflightReadHeaders, requireRouteErrors, routeAdapterFor, routeMountOptionsFor, type PublicRouteFailure } from "../shared/route-mount-support.js";
-export {
-  adminJsonRoutePorts, adminPortsFor, createAdminJsonRoutePorts,
-  type AdminForbiddenArgs, type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type AdminMountPreflight,
-  type AdminPreflightArgs, type AdminRouteAuthorization, type AdminWorkspaceRefusalArgs, type AdminWorkspaceRefusalReply, type RequestDepsMountOption,
-} from "./admin-request-ports.js";
 
 /** Mount a Jini admin route spec behind the admin ports. `deps` is the route's own small deps type
  * plus the two port fields — built from `RouteDeps` at registration, never passed whole.

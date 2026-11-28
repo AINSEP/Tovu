@@ -3,7 +3,8 @@ import { themesListRoute } from "@jini-ai/cms/admin-http/routes/themes/list";
 import { requestThemePreviewRefresh } from "@jini-ai/cms/themes/preview/refresh";
 import { DuplicateThemeError, duplicateDiscoveredTheme, findStoredTheme, validThemeIds } from "#src/features/theme/index";
 import { isReservedThemePreviewPath } from "#src/features/theme/preview-policy";
-import { mountAdminJsonRoute, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { ContentRouteDeps, ContentRouteRegistrar } from "./content.js";
 
 /**

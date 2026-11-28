@@ -3,7 +3,7 @@ import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/
 import { sendSiteShareFailure } from "@jini-ai/cms/admin-http/routes/system/site-share-password";
 import express, { type Express, type Request, type Response } from "express";
 import type { RouteDeps } from "#src/server/routes/types";
-import { getAuthedPrincipal } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { getPublishTrustContext, publishTrustAuthorizeFor } from "#src/server/inbound/admin-http/publish-trust-auth";
 import { authorizeOrRespond } from "#src/server/inbound/admin-http/authorize-guard";
 import { parseStaticExportInput } from "#src/features/site-backup/static-export-selection";

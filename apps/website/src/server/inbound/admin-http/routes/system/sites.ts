@@ -15,7 +15,7 @@ import {
 } from "#src/platform/site-dir/index";
 import type { DevRestartPort } from "@jini-ai/core/contracts/site/dev-supervisor-dev-restart";
 import { authorizeOrRespond } from "#src/server/inbound/admin-http/authorize-guard";
-import { getAuthedPrincipal } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { rejectForeignWorkspace } from "#src/server/inbound/shared/route-guards";
 import type { AdminSitesDeps } from "#src/server/runtime/composition/modules/sites";
 

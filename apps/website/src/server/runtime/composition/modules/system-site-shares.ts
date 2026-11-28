@@ -1,5 +1,6 @@
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
-import { getAuthedPrincipal, rejectUnlessSessionCredential } from "#src/server/inbound/admin-http/dev-auth";
+import { rejectUnlessSessionCredential } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { getPublishTrustContext } from "#src/server/inbound/admin-http/publish-trust-auth";
 import { SiteShareExportFailure } from "@jini-ai/devops/backup/site/share-export-failure";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
@@ -12,7 +13,7 @@ import {
 import type { RouteBodyRefusal } from "@jini-ai/core/contracts/server";
 import type { RouteDeps } from "#src/server/routes/types";
 import { mountAdminRawRoute } from "#src/server/inbound/admin-http/admin-raw-route-ports";
-import type { AdminJsonRouteMountOptions } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import type { AdminJsonRouteMountOptions } from "#src/server/inbound/admin-http/admin-request-ports";
 import { adminPublishTrustFor } from "#src/server/inbound/admin-http/admin-request-facts";
 import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
 import { readShareInput, readStaticShareInput, registerAdminSiteShareArtifactUploadRoute, registerAdminSiteShareDownloadRoute } from "#src/server/inbound/admin-http/routes/system/site-shares";

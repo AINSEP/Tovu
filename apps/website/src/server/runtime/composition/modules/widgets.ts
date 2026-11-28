@@ -19,7 +19,8 @@ import { widgetRegionsListRoute } from "@jini-ai/cms/admin-http/routes/widgets/r
 import { widgetTrashRoute } from "@jini-ai/cms/admin-http/routes/widgets/trash";
 import { widgetUpdateRoute } from "@jini-ai/cms/admin-http/routes/widgets/update";
 import { buildWidgetsDeps, buildWidgetsRegionDeps } from "#src/features/widgets/deps";
-import { createAdminJsonRoutePorts, mountAdminJsonRoute, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { createAdminJsonRoutePorts, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
 import { knownWidgetErrorToResponse, mapWidgetErrorToResponse, widgetErrorToResponse } from "#src/server/inbound/admin-http/http/widgets";
 import { widgetPreviewRoute } from "@jini-ai/cms/admin-http/routes/widgets/preview";

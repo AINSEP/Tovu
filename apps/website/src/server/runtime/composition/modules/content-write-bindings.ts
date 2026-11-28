@@ -12,7 +12,7 @@ import { getAdminPostByIdOrSlug } from "#src/features/post/index";
 import { updatePost, type UpdatePostInput } from "@jini-ai/cms/posts/post-update";
 import { toAdminPostResponse } from "@jini-ai/cms/admin-http/http/posts";
 import { rejectPluginHookFailure } from "#src/server/inbound/admin-http/http/plugin-hook-error";
-import type { AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import type { AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { ContentRouteDeps } from "./content.js";
 import { actorForMutation } from "../mutation-actor.js";
 

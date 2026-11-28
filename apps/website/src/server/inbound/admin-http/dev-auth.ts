@@ -5,7 +5,6 @@ import { registerOwnerRecoveryRoutes } from "./owner-recovery-routes.js";
 import { readRequestCookie } from "#src/server/http/request-cookie";
 import type { Express, NextFunction, Request, Response } from "express";
 import { getAuthedCredentialKind } from "./admin-request-auth.js";
-export { getAuthedCredentialKind, getAuthedPrincipal } from "./admin-request-auth.js";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { mountJsonRoute } from "@jini-ai/http-kit";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";

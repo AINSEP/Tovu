@@ -16,7 +16,7 @@ import { type StaticPublishConfig, type PublishCredentialSource } from "@jini-ai
 import { registerPublishTriggerRoute } from "@jini-ai/cms/admin-http/routes/system/publish-site/trigger";
 import { registerPublishDestinationsRoute } from "@jini-ai/cms/admin-http/routes/system/publish-site/destinations";
 import { mountAdminJsonRoute } from "../../admin-json-route-ports.js";
-import { getAuthedPrincipal } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
 
 /** The publish-history row kind the peer transport records (matches the composed `publishHistoryStore`'s `peerKind`). */

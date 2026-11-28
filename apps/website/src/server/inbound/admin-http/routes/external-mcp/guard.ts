@@ -1,7 +1,7 @@
 import type { Response } from "express";
 
 import { authorizeDirectOrRespond } from "#src/server/inbound/admin-http/authorize-guard";
-import { getAuthedPrincipal } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { ExternalMcpRouteDeps } from "./deps.js";
 
 /**

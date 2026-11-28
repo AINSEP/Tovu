@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { adminBrowserWriteOrigin, adminSameOriginWrites, requireRouteErrors, routeAdapterFor } from "../admin-route-mount-support.js";
+import { adminBrowserWriteOrigin, adminSameOriginWrites } from "../admin-route-mount-support.js";
+import { requireRouteErrors, routeAdapterFor } from "../route-mount-support.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 
 type Headers = Record<string, unknown>;

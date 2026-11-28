@@ -9,7 +9,8 @@ import type { ChatOwnerScope } from "@jini-ai/chat/store";
 import { openChatDb } from "#src/platform/db/sqlite/chat-db";
 import { chatKernel } from "#src/platform/db/chat-kernel";
 import { createChatHistoryStore } from "#src/assistant/persistence/chat-history-store";
-import { adminSameOriginWrites, mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { adminSameOriginWrites } from "#src/server/inbound/shared/admin-route-mount-support";
 import { mountChatCleanup, ownerFromSession } from "../assistant-chats.js";
 
 const WS = "ws";

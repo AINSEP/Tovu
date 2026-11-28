@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { ADMIN_ASSISTANT_PERMISSION } from "#src/assistant/index";
-import { getAuthedCredentialKind, getAuthedPrincipal, requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
+import { requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedCredentialKind, getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
 import { renderSiteChatComparisonFrame, renderSiteChatComparisonPage } from "./chat-comparison-html.js";
 

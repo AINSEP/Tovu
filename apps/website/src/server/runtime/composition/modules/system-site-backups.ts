@@ -4,7 +4,7 @@ import { ForbiddenError } from "@jini-ai/cms/core";
 import { ToolInputError } from "@jini-ai/core";
 import { PUSH_POLL_WAIT_MS, siteBackupPlanRoute, siteBackupPushRoute, type SiteBackupRouteDeps } from "@jini-ai/cms/admin-http/routes/system/site-backups";
 import { mountAdminRawRoute } from "#src/server/inbound/admin-http/admin-raw-route-ports";
-import type { AdminJsonRouteMountOptions } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import type { AdminJsonRouteMountOptions } from "#src/server/inbound/admin-http/admin-request-ports";
 import { adminPublishTrustFor } from "#src/server/inbound/admin-http/admin-request-facts";
 import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
 import { CustomCredentialValidationError } from "#src/features/custom-credentials/index";

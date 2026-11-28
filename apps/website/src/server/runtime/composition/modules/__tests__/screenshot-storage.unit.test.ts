@@ -12,7 +12,8 @@ import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 import { captureRootFor } from "@jini-ai/integrations/web-screenshot/capture-files";
 import { createCleanupPreviewStore } from "@jini-ai/platform/retention";
 import { bindCaptureRetention } from "@jini-ai/integrations/web-screenshot/capture-retention";
-import { adminSameOriginWrites, mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { adminSameOriginWrites } from "#src/server/inbound/shared/admin-route-mount-support";
 import { captureWriterFence, createScreenshotStorageModule, mountScreenshotCleanup, refusalForCleanupError, screenshotOwnerFrom } from "../screenshot-storage.js";
 
 const WS = "ws";

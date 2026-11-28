@@ -1,7 +1,6 @@
 import type { Request, Response } from "express";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
-export { routeRequestFactsFor } from "../shared/route-mount-support.js";
 
 import { getAuthedCredentialKind } from "./admin-request-auth.js";
 import type { AuthCredentialKind, CredentialKindForbiddenBody, OperatorPrincipalRecord } from "./dev-auth.js";

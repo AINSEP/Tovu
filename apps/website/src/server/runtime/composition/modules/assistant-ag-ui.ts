@@ -65,7 +65,8 @@ import {
 } from "@jini-ai/chat/core/ag-ui";
 
 import { RUN_NOTICES } from "#src/contracts/core/assistant-run-events";
-import { getAuthedPrincipal, requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
+import { requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
 import { cancelDaemonRunBestEffort, fetchAgentDaemon, fetchAgentDaemonEventStream, type DaemonCallOptions } from "./assistant-daemon-client.js";
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";

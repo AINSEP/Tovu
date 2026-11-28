@@ -8,7 +8,8 @@ import { commentsPutSettingsRoute } from "@jini-ai/cms/admin-http/routes/comment
 import type { CommentRepoPort, CommentWriteService } from "@jini-ai/cms/comments";
 import { getCommentsSettings, setCommentsSettings } from "@jini-ai/cms/comments/site/settings";
 import { createSettingsPrincipalLookup } from "#src/features/settings/index";
-import { mountAdminJsonRoute, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 

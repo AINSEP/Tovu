@@ -19,7 +19,8 @@ import { readServerAdmissions } from "#src/features/external-mcp/external-mcp-ho
 import { ExternalMcpReauthRequiredError } from "#src/features/external-mcp/external-mcp-oauth";
 import { deleteExternalMcpServer, ExternalMcpSecretStoreUnconfiguredError, ExternalMcpValidationError } from "@jini-ai/mcp/federation/hosted";
 import { listExternalMcpServerViews, saveExternalMcpServer } from "#src/features/external-mcp/external-mcp-store";
-import { mountAdminJsonRoute, type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { ExternalMcpRouteDeps, ExternalMcpRouteRegistrar, ExternalMcpOAuthRouteDeps } from "#src/server/inbound/admin-http/routes/external-mcp/deps";
 import {
   registerAdminExternalMcpOAuthConnectRoute,

@@ -11,7 +11,8 @@ import { CONTENT_ENTRY_MAX_BODY_BYTES } from "@jini-ai/cms/admin-http/limits";
 
 import { rejectOversizedJsonBody } from "#src/server/inbound/shared/body-size-limit";
 import { authorizeOrRespond } from "../authorize-guard.js";
-import { adminJsonRoutePorts, adminPortsFor, createAdminJsonRoutePorts, mountAdminJsonRoute, mountPublicJsonRoute } from "../admin-json-route-ports.js";
+import { mountAdminJsonRoute, mountPublicJsonRoute } from "../admin-json-route-ports.js";
+import { adminJsonRoutePorts, adminPortsFor, createAdminJsonRoutePorts } from "../admin-request-ports.js";
 import { captureRes, listen } from "./fixtures/port-harness.js";
 
 /**

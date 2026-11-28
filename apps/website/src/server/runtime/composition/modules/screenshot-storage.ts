@@ -14,7 +14,9 @@ import { captureRootFor, type CaptureRootLock } from "@jini-ai/integrations/web-
 import { createCaptureRootFileLock } from "@jini-ai/integrations/web-screenshot/capture-root-file-lock";
 import { bindCaptureRetention, type CaptureRetentionBinding } from "@jini-ai/integrations/web-screenshot/capture-retention";
 import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
-import { adminSameOriginWrites, mountAdminJsonRoute, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { adminSameOriginWrites } from "#src/server/inbound/shared/admin-route-mount-support";
+import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 

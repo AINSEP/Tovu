@@ -11,7 +11,8 @@ import { recoveryRestorePointsListRoute } from "@jini-ai/cms/admin-http/routes/r
 import { recoveryDisclosureRoute } from "@jini-ai/cms/admin-http/routes/recovery/disclosure";
 import { recoveryDeepLinkRoute } from "@jini-ai/cms/admin-http/routes/recovery/deep-link";
 import type { Express } from "express";
-import { mountAdminJsonRoute, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { recoveryStatusRoute } from "@jini-ai/cms/admin-http/routes/recovery/status";
 import { resolveDegradedBanner } from "@jini-ai/db/recovery/degraded-banners";
 import { isOperationInFlight } from "#src/contracts/core/operation-lock";

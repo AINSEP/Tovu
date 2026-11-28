@@ -18,14 +18,14 @@ import { registerThemePagePreview } from "../inbound/public-http/middleware/them
 import { registerFederationReloadRoute, FEDERATION_RELOAD_PATH } from "../inbound/assistant/federation-reload-route.js";
 import { respondToSignInError, reportMemberDeliveryFailure } from "../inbound/public-http/routes/members/sign-in.js";
 import { sendMemberAuthError } from "../inbound/public-http/routes/members/complete-sign-in.js";
-import { createPublicJsonRoutePorts } from "../inbound/admin-http/admin-json-route-ports.js";
+import { createPublicJsonRoutePorts } from "../inbound/shared/route-mount-support.js";
 import { registerAdminSiteUpdateStatusRoute } from "../runtime/composition/http-app/mount-admin-system.js";
 import { registerAdminSiteShareRoutes } from "../runtime/composition/modules/system-site-shares.js";
 import { registerPublicNewsletterConfirmRoute } from "../inbound/public-http/routes/site/newsletter-confirm.js";
 import { registerPublicNewsletterUnsubscribeRoute } from "../inbound/public-http/routes/site/newsletter-unsubscribe.js";
 import type { NewsletterPublicRouteDeps } from "../inbound/public-http/routes/site/newsletter-deps.js";
 import type { RouteDeps } from "#src/server/routes/types";
-import { createAdminJsonRoutePorts } from "../inbound/admin-http/admin-json-route-ports.js";
+import { createAdminJsonRoutePorts } from "../inbound/admin-http/admin-request-ports.js";
 import { registerAdminAnalyticsRecentHitsRoute, type AdminAnalyticsRecentHitsDeps } from "../inbound/admin-http/routes/analytics/recent-hits.js";
 import { registerAdminPostTemplatePreviewRoute } from "../inbound/admin-http/routes/posts/template-preview.js";
 import { mapWidgetErrorToResponse } from "../inbound/admin-http/http/widgets.js";

@@ -13,7 +13,8 @@ import { type TrashAuthorizeFn } from "@jini-ai/core/contracts/site/cms-trash";
 import { filterVisibleTrashItems, mayActOnEntityType, TRASH_READ_PERMISSION, type TrashDb } from "#src/features/trash/index";
 import { moveToTrash } from "@jini-ai/cms/trash/site/move-to-trash";
 import { type TrashKindMover } from "@jini-ai/core/contracts/site/cms-trash";
-import { mountAdminJsonRoute, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 import { TRASH_RETENTION_DAYS } from "#src/server/runtime/composition/trash-retention";
 

@@ -1,7 +1,7 @@
 import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import { decideMediaOriginalForAsset, lookupMediaOriginalBlob } from "@jini-ai/cms/media";
 import { parseRangeHeader } from "@jini-ai/http-kit/range";
-import { getAuthedPrincipal } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { MediaRouteRegistrar } from "./deps.js";
 import { readRouteParam, rejectForeignWorkspace } from "#src/server/inbound/shared/route-guards";
 import { authorizeDirectOrRespond } from "#src/server/inbound/admin-http/authorize-guard";

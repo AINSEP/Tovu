@@ -4,7 +4,7 @@ import type { Response } from "express";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { PrincipalRecord } from "@jini-ai/core/contracts/site/user-management";
 import { authorizeDirectOrRespond } from "#src/server/inbound/admin-http/authorize-guard";
-import { getAuthedPrincipal } from "../dev-auth.js";
+import { getAuthedPrincipal } from "../admin-request-auth.js";
 import { PluginHookFailedError } from "@jini-ai/plugins/host";
 import { pluginHookFailedBody } from "./plugin-hook-error.js";
 import { widgetDomainErrorToResponse, type WidgetErrorResponse } from "@jini-ai/cms/admin-http/http/widgets";

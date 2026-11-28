@@ -2,7 +2,8 @@ import { agentPluginMemoryGetRoute, agentPluginMemoryPutRoute, type AgentPluginM
 import { DEFAULT_PLUGIN_MEMORY_LIMITS } from "@jini-ai/agent-plugins/persistent-state";
 import { containAgentPluginStatePath, listInstalledPlugins } from "#src/features/agent-plugins/lifecycle";
 import { pluginMemory } from "#src/features/agent-plugins/memory";
-import { mountAdminJsonRoute, type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { AgentPluginsRouteDeps, AgentPluginsRouteRegistrar } from "#src/server/inbound/admin-http/routes/agent-plugins/deps";
 
 /**

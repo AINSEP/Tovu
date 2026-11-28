@@ -13,7 +13,8 @@ import {
 import { assertUserAccountAction, SelfDeleteError, UserInTrashError, userAccountProtection } from "@jini-ai/user-management/identity/delete-user-service";
 import { trashUser } from "#src/features/identity/trash-user-binding";
 import { UserDeleteUnsupportedError } from "@jini-ai/user-management/identity/user-purge-types";
-import { mountAdminJsonRoute, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { identityServiceDepsFrom, type UsersRouteDeps, type UsersRouteRegistrar } from "#src/server/inbound/admin-http/routes/users/deps";
 import {
   registerAdminPolicyCreateRoute, registerAdminPolicyDeleteRoute, registerAdminPolicyListRoute, registerAdminPolicyPermissionListRoute,

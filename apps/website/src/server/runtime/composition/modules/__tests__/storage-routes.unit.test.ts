@@ -5,7 +5,8 @@ import path from "node:path";
 import type { AddressInfo } from "node:net";
 import express from "express";
 import { createCleanupPreviewStore, type RetentionPassResult } from "@jini-ai/platform/retention";
-import { adminSameOriginWrites, mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { adminSameOriginWrites } from "#src/server/inbound/shared/admin-route-mount-support";
 import type { SiteStorageReport } from "#src/features/storage/measure";
 import { STORAGE_ROUTE_PATHS, mountStorageRoutes, parseCleanupBody, passView, servingStoragePaths, storageOwnerFrom, storageToolPorts, type SiteStoragePort } from "../storage-routes.js";
 

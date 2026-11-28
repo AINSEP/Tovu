@@ -16,7 +16,8 @@ import { parseSiteImportInput } from "@jini-ai/devops/backup/site/import-backend
 import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
 import { SHARE_LIMITS } from "#src/features/site-backup/share-policy";
 import { formatByteSize } from "@jini-ai/devops/backup/site/sources";
-import { getAuthedPrincipal, rejectUnlessSessionCredential } from "#src/server/inbound/admin-http/dev-auth";
+import { rejectUnlessSessionCredential } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { authorizeOrRespond } from "#src/server/inbound/admin-http/authorize-guard";
 import express from "express";
 import { registerAdminSiteBackupRoutes } from "#src/server/runtime/composition/modules/system-site-backups";
@@ -64,7 +65,7 @@ import { mountRoutes, startModule } from "./module-handles.js";
 import type { ErrorBoundMountInput } from "./module-handles.js";
 import type { CreateAppOptions } from "../create-app-options.js";
 import { mountStorageRoutes, storageOwnerFrom, type SiteStoragePort } from "../modules/storage-routes.js";
-import { adminSameOriginWrites } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { adminSameOriginWrites } from "#src/server/inbound/shared/admin-route-mount-support";
 
 /** `GET .../system/module-status` (Jini spec) over this process's boot readiness snapshot; direct
  * authorization and the route's own failure copy, as the hand-written route answered.

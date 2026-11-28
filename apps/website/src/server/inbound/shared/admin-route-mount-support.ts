@@ -76,4 +76,3 @@ export function registeringWithOAuthAdmission(
   return { [method]: register } as unknown as Express;
 }
 
-export { requireRouteErrors, routeAdapterFor } from "./route-mount-support.js";

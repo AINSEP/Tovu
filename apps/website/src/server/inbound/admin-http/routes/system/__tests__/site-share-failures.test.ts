@@ -1,5 +1,6 @@
 import { savedKeysSameOrigin } from "@jini-ai/cms/admin-http/routes/system/site-share-password";
-import { getAuthedPrincipal, rejectUnlessSessionCredential } from "#src/server/inbound/admin-http/dev-auth";
+import { rejectUnlessSessionCredential } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { getPublishTrustContext } from "#src/server/inbound/admin-http/publish-trust-auth";
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";

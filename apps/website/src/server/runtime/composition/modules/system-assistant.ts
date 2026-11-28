@@ -13,7 +13,8 @@ import { assistantCliPermissions, fullCliEnvLock, isHostedAssistantRuntime, reso
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_CLI_PERMISSIONS_KEY, ASSISTANT_SUBAGENTS_WRITE_REASON, ASSISTANT_CLI_CAPABILITIES, type AssistantCliCapability, type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import { set } from "#src/features/settings/index";
 import { SETTINGS_WRITE_FENCE, toWriteServiceDeps } from "#src/server/inbound/admin-http/routes/settings/shared";
-import { mountAdminJsonRoute, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { lowerAssistantToolAccess } from "#src/server/runtime/composition/modules/assistant-tool-access-lowering";
 import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
 import type { RouteDeps } from "#src/server/routes/types";

@@ -5,7 +5,7 @@ import type { ExecutionCredentialPort, RequestSuppliedProviderConfig as RequestS
 import type { ProviderChatMessage } from "@jini-ai/agent-runtime/providers/tool-turn";
 import { formatCustomInstructionsOverlay, resolveCustomInstructions } from "@jini-ai/agent-runtime/custom-instructions";
 import { readPickedFolders, readRunPageContext, withPageContextBlock } from "#src/assistant/run-page-context";
-import { getAuthedPrincipal } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
 import { ASSISTANT_CONTENT_EDIT_GUIDANCE } from "@tovu/contracts/assistant-content-guidance";
 import { PERMANENT_DELETE_GUIDANCE } from "#src/contracts/headless/index";

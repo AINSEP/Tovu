@@ -16,7 +16,8 @@ import { installSkill, listManagedSkills, setSkillEnabled, uninstallSkill } from
 import { SkillInputError } from "@jini-ai/agentic/skills/install";
 import { SKILL_STATE_FILE_NAME } from "@jini-ai/agentic/skills/install";
 import { buildSkillToolRegistrations, loadInstalledSkillToolSources } from "@jini-ai/agentic/skills/site/tool-registrations";
-import { mountAdminJsonRoute, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 

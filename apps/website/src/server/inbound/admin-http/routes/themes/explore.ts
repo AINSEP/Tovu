@@ -41,7 +41,7 @@ export { fileExtension };
 import { ROOT_SLUG, type PostRecord } from "@jini-ai/cms/posts/post";
 import { type PostKind } from "@jini-ai/core/contracts/site/post-kind";
 import { isTrashed } from "@jini-ai/core/contracts/site/soft-delete";
-import { getAuthedPrincipal } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { authorizeDirectOrRespond } from "#src/server/inbound/admin-http/authorize-guard";
 import type { ContentRouteDeps } from "#src/server/runtime/composition/modules/content";
 

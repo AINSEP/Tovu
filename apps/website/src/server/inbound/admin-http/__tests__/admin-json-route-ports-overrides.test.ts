@@ -4,7 +4,8 @@ import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import { adminFailureResponse } from "#src/server/inbound/shared/admin-failure";
 import { rejectUnlessSessionCredential } from "../dev-auth.js";
-import { mountAdminJsonRoute, type AdminJsonRouteMountOptions } from "../admin-json-route-ports.js";
+import { mountAdminJsonRoute } from "../admin-json-route-ports.js";
+import { type AdminJsonRouteMountOptions } from "../admin-request-ports.js";
 import { captureRes, fakeAdminApp, listen } from "./fixtures/port-harness.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 

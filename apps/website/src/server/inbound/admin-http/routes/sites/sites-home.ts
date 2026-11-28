@@ -19,7 +19,8 @@ import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { UUID } from "@jini-ai/core/primitives";
 import { DirectoryUserConfigRefusal, validateDirectoryUserConfig } from "@jini-ai/platform/fs";
 import { SITES_SETTINGS_DISABLED_MESSAGE, sitesConfigSaveRoute, type SitesDirectoryProbe } from "@jini-ai/cms/admin-http/routes/sites/sites-home";
-import { mountAdminJsonRoute, type AdminJsonRoutePortDeps } from "../../admin-json-route-ports.js";
+import { mountAdminJsonRoute } from "../../admin-json-route-ports.js";
+import { type AdminJsonRoutePortDeps } from "../../admin-request-ports.js";
 import type { SitesWorkspace } from "#src/platform/site-dir/index";
 
 /** What the settings routes read. */

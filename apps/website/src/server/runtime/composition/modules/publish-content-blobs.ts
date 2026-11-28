@@ -8,7 +8,8 @@ import { createHostBlobWriteBindings } from "@jini-ai/cms/media/site/blob-write-
 import { createCompositePeerBlobSource } from "@jini-ai/cms/publish/content/composite-blob-source";
 import { buildPublishContentCatalog } from "#src/features/publish-content/type-registry";
 import { packAuthorizedEntities } from "@jini-ai/cms/publish/content/export-bundle";
-import { mountAdminJsonRoute, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { mountAdminRawRoute } from "#src/server/inbound/admin-http/admin-raw-route-ports";
 import { adminPublishTrustFor } from "#src/server/inbound/admin-http/admin-request-facts";
 import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";

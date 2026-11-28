@@ -17,7 +17,8 @@ import { ROUTINE_ROUTE_BASE } from "#src/server/runtime/composition/modules/assi
 import { registerOwnerRecoveryRoutes } from "../owner-recovery-routes.js";
 import { registerPublicMemberSignOutRoute } from "#src/server/runtime/composition/modules/public-members";
 import { registerHealthRoute } from "#src/server/runtime/composition/modules/core";
-import { adminSameOriginWrites, mountAdminJsonRoute, mountPublicJsonRoute } from "../admin-json-route-ports.js";
+import { mountAdminJsonRoute, mountPublicJsonRoute } from "../admin-json-route-ports.js";
+import { adminSameOriginWrites } from "../../shared/admin-route-mount-support.js";
 import { mountAdminRawRoute, mountPublicRawRoute } from "../admin-raw-route-ports.js";
 import { fakeAdminApp, listen } from "./fixtures/port-harness.js";
 

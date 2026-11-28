@@ -13,7 +13,8 @@ import { SqliteChangeSetRepo } from "#src/platform/db/sqlite/change-set-repo.sql
 import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
-import { adminSameOriginWrites, mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
+import { adminSameOriginWrites } from "#src/server/inbound/shared/admin-route-mount-support";
 import { composeRevisionThinning, mountRevisionThinning, refusalForThinningError } from "../revision-thinning-routes.js";
 
 /**

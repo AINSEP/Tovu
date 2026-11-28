@@ -72,7 +72,8 @@ import {
   SURFACE_EXCHANGE_ID_PARAM,
   type SurfaceExchangeStore,
 } from "@jini-ai/daemon/surface-exchanges";
-import { getAuthedPrincipal, rejectUnlessSessionCredential, requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
+import { rejectUnlessSessionCredential, requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
+import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { registerAdminChatAttachmentReadRoute } from "./assistant-attachment-read.js";
 import type { RouteDeps } from "#src/server/routes/types";
 
