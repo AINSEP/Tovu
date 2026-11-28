@@ -25,7 +25,7 @@ function eagerReads(statements: readonly ts.Node[], getters: readonly string[]):
   return eager;
 }
 function literalItems(): string[] {
-  const statement = bodyOf(parse(DEPS), "composeSiteRouteDeps").find((s) => ts.isVariableStatement(s) && s.declarationList.declarations[0]?.name.getText() === "routeDeps");
+  const statement = bodyOf(parse(new URL("../assembly-phases.ts", import.meta.url)), "assembleRouteDepsPhase").find((s) => ts.isVariableStatement(s) && s.declarationList.declarations[0]?.name.getText() === "routeDeps");
   assert.ok(statement && ts.isVariableStatement(statement));
   const literal = statement.declarationList.declarations[0].initializer;
   assert.ok(literal && ts.isObjectLiteralExpression(literal));
@@ -36,14 +36,15 @@ test("L1: the run calls sit where their entries sat", () => {
   const items = literalItems();
   const at = items.findIndex((t) => t.startsWith("...routeDepsContentTrash("));
   assert.ok(at >= 0, "first run call missing");
-  assert.equal(at, 0);
+  assert.equal(at, 1);
+  assert.ok(items[0].startsWith("createHash"), "the literal opens with createHash");
   const expected: readonly string[] = ["...routeDepsContentTrash(","...routeDepsChatAgents(","...compositionApprovalOverrides({ overrides })"];
   expected.forEach((prefix, i) => assert.ok(items[at + i]?.startsWith(prefix), `item ${at + i}: ${items[at + i]}`));
 });
 
 test("L1: each run returns its keys in tip order", () => {
   const file = parse(RUNS);
-  const keys: Record<string, readonly string[]> = {"routeDepsContentTrash":["siteBackupSanitize","pluginExports","assistantAgentInventory","workspaceId","peerSiteReads","workspaceRepo","trash","removePost","removeComment","removeMedia","removeRedirect","removeWidget","forgetRemovedMedia","forgetRemovedPost","sweepTrash","isTrashableEntityType","registry","db","postRepo","postGoLiveCandidates","postSearch"],"routeDepsChatAgents":["slugChangeCapture","docBodyAsPageHtml","pagesHtmlStore","chatHistory","chatRunLedger","agentSessions","conversationToolApprovals"]};
+  const keys: Record<string, readonly string[]> = {"routeDepsContentTrash":["siteBackupSanitize","mediaAccessEvidence","pluginExports","assistantAgentInventory","workspaceId","peerSiteReads","workspaceRepo","trash","removePost","removeComment","removeMedia","removeRedirect","removeWidget","forgetRemovedMedia","forgetRemovedPost","widgetPostWrites","sweepTrash","isTrashableEntityType","registry","db","postRepo","postGoLiveCandidates","postSearch"],"routeDepsChatAgents":["slugChangeCapture","docBodyAsPageHtml","pagesHtmlStore","recordedHtmlWrites","chatHistory","chatBulkDeletionFor","chatRunLedger","agentSessions","conversationToolApprovals"]};
   for (const [name, expected] of Object.entries(keys)) {
     const ret = bodyOf(file, name).find((s): s is ts.ReturnStatement => ts.isReturnStatement(s));
     assert.ok(ret?.expression && ts.isObjectLiteralExpression(ret.expression), name);

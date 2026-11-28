@@ -25,7 +25,7 @@ function eagerReads(statements: readonly ts.Node[], getters: readonly string[]):
   return eager;
 }
 function literalItems(): string[] {
-  const statement = bodyOf(parse(DEPS), "composeSiteRouteDeps").find((s) => ts.isVariableStatement(s) && s.declarationList.declarations[0]?.name.getText() === "routeDeps");
+  const statement = bodyOf(parse(new URL("../assembly-phases.ts", import.meta.url)), "assembleRouteDepsPhase").find((s) => ts.isVariableStatement(s) && s.declarationList.declarations[0]?.name.getText() === "routeDeps");
   assert.ok(statement && ts.isVariableStatement(statement));
   const literal = statement.declarationList.declarations[0].initializer;
   assert.ok(literal && ts.isObjectLiteralExpression(literal));
@@ -37,7 +37,7 @@ test("L5: the run calls sit where their entries sat", () => {
   const at = items.findIndex((t) => t.startsWith("...routeDepsTaxonomyComments("));
   assert.ok(at >= 0, "first run call missing");
   assert.ok(items[at - 1].startsWith("...routeDepsMailFormsNewsletter("));
-  const expected: readonly string[] = ["...routeDepsTaxonomyComments(","...routeDepsPluginsSiteApp(","listPublishedPosts: () =>"];
+  const expected: readonly string[] = ["...routeDepsTaxonomyComments(","...routeDepsPluginsSiteApp(","...routeDepsPublishCredentials("];
   expected.forEach((prefix, i) => assert.ok(items[at + i]?.startsWith(prefix), `item ${at + i}: ${items[at + i]}`));
 });
 
