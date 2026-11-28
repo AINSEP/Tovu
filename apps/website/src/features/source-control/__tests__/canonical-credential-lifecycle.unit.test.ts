@@ -18,7 +18,7 @@ import { CustomCredentialVaultRepo } from "#src/features/custom-credentials/vaul
 import { InMemoryKeyring } from "../../webhooks/keyring.env.js";
 import type { LoadSourceControlProviders } from "../provider-registry.js";
 import { InMemorySourceControlCredentialSetRepo } from "../repo.memory.js";
-import { deleteSourceControlCredential, listSourceControlCredentials, resolveDefaultForSourceControl, SourceControlCredentialNotFoundError } from "@jini-ai/devops/source-control/site/store";
+import { deleteSourceControlCredential, listSourceControlCredentials, resolveDefaultForSourceControl, SourceControlCredentialDuplicateLabelError, SourceControlCredentialNotFoundError } from "@jini-ai/devops/source-control/site/store";
 import { createSourceControlCredential, updateSourceControlCredential, type SourceControlCredentialWriteDeps } from "../store.js";
 import { exampleRegistry } from "./fixtures/example-provider.js";
 import { githubFromSource } from "./fixtures/github-from-source.js";
@@ -144,4 +144,77 @@ test("a canonical Source Control key refuses a host move or a paired field and k
   await assert.rejects(updateSourceControlCredential({ deps, input: { workspaceId: SITE_A, id: created.id, connection: { providerId: "example-git", token: secret("moved") } } }), refusal);
   await assert.rejects(updateSourceControlCredential({ deps, input: { workspaceId: SITE_A, id: created.id, connection: { token: secret("paired"), owner: "someone" } } }), refusal);
   assert.equal((await resolveDefaultForSourceControl({ ...deps, deps: SOURCE_CONTROL_CREDENTIAL_DEPS }, { workspaceId: SITE_A, providerId: "github" }))?.connection.token, secret("kept"));
+});
+
+// Mutations: drop the duplicate-label translation; skip the provider-availability check; describe
+// a provider that declares no saved key label instead of refusing it.
+test("the canonical binding describes by the declared label, refuses an unavailable host and keeps the duplicate-label identity", async () => {
+  const keys = sourceControlKeyBinding({ credentials: customDeps({ opens: { count: 0 } }), loadProviders: providers });
+  const create = keys.create;
+  assert.ok(create, "the canonical binding saves keys");
+  assert.equal(await keys.describe({ workspaceId: SITE_A, providerId: "github" }), null);
+  await assert.rejects(keys.describe({ workspaceId: SITE_A, providerId: "example-git" }), { message: "source control provider example-git has no saved key label" });
+  await assert.rejects(create({ workspaceId: SITE_A, connection: { providerId: "no-such-host", token: secret("orphan") } }),
+    { message: "The source control provider is unavailable. Turn it on and open its key card again." });
+  const created = await create({ workspaceId: SITE_A, connection: { providerId: "github", token: secret("first") } });
+  assert.deepEqual(await keys.describe({ workspaceId: SITE_A, providerId: "github" }), { id: created.id, label: created.label, providerId: "github" });
+  await assert.rejects(create({ workspaceId: SITE_A, connection: { providerId: "github", token: secret("second") } }),
+    error => error instanceof SourceControlCredentialDuplicateLabelError);
+  assert.equal((await keys.resolve({ workspaceId: SITE_A, providerId: "github" }))?.connection.token, secret("first"));
+});
+
+// Mutations: create ignores `options.signal`; a blank token or omitted connection rotates the key anyway;
+// the connection-shape or token-type guards are dropped.
+test("the canonical binding honours a cancelled save, keeps a key on a blank edit and refuses malformed connections", async () => {
+  const clock = createFakeClock({ startIso: "2026-11-25T00:00:00.000Z" });
+  const keys = sourceControlKeyBinding({ credentials: { ...customDeps({ opens: { count: 0 } }), clock }, loadProviders: providers });
+  const create = keys.create;
+  assert.ok(create, "the canonical binding saves keys");
+  const cancelled = new AbortController();
+  const stop = new Error("save cancelled");
+  cancelled.abort(stop);
+  await assert.rejects(create({ workspaceId: SITE_A, connection: { providerId: "github", token: secret("cancel") } }, { signal: cancelled.signal }), error => error === stop);
+  assert.equal(await keys.describe({ workspaceId: SITE_A, providerId: "github" }), null, "a cancelled save stores nothing");
+
+  const created = await create({ workspaceId: SITE_A, connection: { providerId: "github", token: secret("kept") } });
+  clock.advanceMs(60_000); // a rewrite would carry the later time
+  for (const patch of [{ label: created.label }, { connection: { token: "" } }, { connection: { providerId: "github" } }]) {
+    const kept = await keys.update({ workspaceId: SITE_A, id: created.id, patch });
+    assert.deepEqual(kept.owned && [kept.summary.id, kept.summary.providerId, kept.summary.updatedAt], [created.id, "github", created.updatedAt]);
+  }
+  for (const [connection, message] of [["token-text", "connection must be an object"], [null, "connection must be an object"], [[secret("array")], "connection must be an object"], [{ token: 42 }, "token must be a string"]] as const) {
+    await assert.rejects(keys.update({ workspaceId: SITE_A, id: created.id, patch: { connection } }),
+      error => error instanceof SourceControlCredentialValidationError && error.message === message);
+  }
+  assert.equal((await keys.resolve({ workspaceId: SITE_A, providerId: "github" }))?.connection.token, secret("kept"));
+});
+
+/** The real canonical store with one method replaced: a key deleted or a vault failing after the
+ *  binding's ownership listing already showed the row. */
+function lateFailingRepo(real: CustomCredentialWriteDeps["repo"], late: Partial<Record<"findById" | "delete" | "listByWorkspace", unknown>>): CustomCredentialWriteDeps["repo"] {
+  return Object.assign(Object.create(real) as CustomCredentialWriteDeps["repo"], late);
+}
+
+// Mutations: `translated` drops the NotFound translation (l.107) or swallows other errors instead of rethrowing (l.108).
+test("a canonical key that vanishes or fails after the ownership listing keeps Source Control's error identity", async () => {
+  const credentials = customDeps({ opens: { count: 0 } });
+  const keys = sourceControlKeyBinding({ credentials, loadProviders: providers });
+  const created = await keys.create!({ workspaceId: SITE_A, connection: { providerId: "github", token: secret("race") } });
+  const vanished = sourceControlKeyBinding({ credentials: { ...credentials, repo: lateFailingRepo(credentials.repo, { findById: async () => null }) }, loadProviders: providers });
+  await assert.rejects(vanished.update({ workspaceId: SITE_A, id: created.id, patch: { connection: { token: secret("next") } } }),
+    error => error instanceof SourceControlCredentialNotFoundError && error.message === `no custom credential '${created.id}' in this workspace`);
+  const offline = new Error("vault-offline-3");
+  const failing = sourceControlKeyBinding({ credentials: { ...credentials, repo: lateFailingRepo(credentials.repo, { delete: async () => { throw offline; } }) }, loadProviders: providers });
+  await assert.rejects(failing.remove({ workspaceId: SITE_A, id: created.id }), error => error === offline);
+  assert.equal((await keys.resolve({ workspaceId: SITE_A, providerId: "github" }))?.connection.token, secret("race"), "neither failure changed the saved key");
+});
+
+// Mutation: `tokenHint: row.tokenHint ?? null` -> `?? { length: 0, last4: null }` (a hintless row lists a made-up hint).
+test("a canonical key stored without a token hint lists a null hint, never a sealed value", async () => {
+  const credentials = customDeps({ opens: { count: 0 } });
+  const created = await sourceControlKeyBinding({ credentials, loadProviders: providers }).create!({ workspaceId: SITE_A, connection: { providerId: "github", token: secret("hintless") } });
+  const real = credentials.repo;
+  const hintless = lateFailingRepo(real, { listByWorkspace: async (input: { workspaceId: string }) => (await real.listByWorkspace(input)).map(record => ({ ...record, vaultRecord: record.vaultRecord && { ...record.vaultRecord, tokenLength: null } })) });
+  const listed = await sourceControlKeyBinding({ credentials: { ...credentials, repo: hintless }, loadProviders: providers }).list({ workspaceId: SITE_A });
+  assert.deepEqual(listed.map(row => [row.id, row.providerId, row.tokenHint]), [[created.id, "github", null]]);
 });

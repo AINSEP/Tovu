@@ -9,7 +9,7 @@ import type { SiteGuideEngine } from "#src/features/site-guide/index";
 import { buildBaseSystemOverlay } from "#src/server/inbound/assistant/assistant-system-overlay";
 import { SYSTEM_PREAMBLE } from "../modules/assistant-byok-preflight.js";
 import { SITE_GUIDE_POINTER } from "#src/assistant/site-guide-pointer";
-import { buildSiteGuideRegistrations, readSiteGuideInput, siteGuideDerivedRisk } from "../site-guide-tools.js";
+import { buildSiteGuideRegistrations, contributeSiteGuideTools, readSiteGuideInput, siteGuideDerivedRisk } from "../site-guide-tools.js";
 import { nativeToolMetadata, siteGuideToolMetadata as toolMetadata } from "#src/contracts/core/tool-metadata/index";
 import { createTovuAgentPluginLifecycle } from "#src/features/agent-plugins/lifecycle";
 import { createPluginContributionLoader } from "@jini-ai/agent-plugins/lifecycle";
@@ -84,6 +84,15 @@ test("hidden-topic errors retain their exact message and classify as tool input 
     createSiteGuide: () => ({ run: async () => { const error = new Error(message); error.name = "SiteGuideInputError"; throw error; } }),
   };
   await assert.rejects(buildSiteGuideRegistrations({ deps: deps() }, { engine })[0]!.handler(context({ operation: "explain", topic: "plugins" })), error => error instanceof ToolInputError && error.message === message);
+});
+test("any other guide failure propagates unchanged and is never reclassified as caller input", async () => {
+  for (const failure of [new Error("facts store offline"), "a thrown string"]) {
+    const engine: SiteGuideEngine = {
+      parseGuideTopics: () => ({ ok: true, descriptors: [] }),
+      createSiteGuide: () => ({ run: async () => { throw failure; } }),
+    };
+    await assert.rejects(buildSiteGuideRegistrations({ deps: deps() }, { engine })[0]!.handler(context({ operation: "overview" })), error => error === failure);
+  }
 });
 test("every admin execution path receives the same vendor-neutral learning pointer", () => {
   for (const overlay of [buildBaseSystemOverlay({ bashProhibitionEnabled: false }), buildBaseSystemOverlay({ bashProhibitionEnabled: true }), SYSTEM_PREAMBLE]) assert.ok(overlay.startsWith(SITE_GUIDE_POINTER));
@@ -179,4 +188,26 @@ test("backup guide gates source-control pointers and private-backup workflow wit
   for (const tool of ["source_control_get_capabilities", "site_backup_plan", "site_backup_push"]) assert.ok(allowed.includes(tool));
   assert.match(allowed, /private.*full-site|full-site.*private/);
   assert.match(allowed, /rendered static output/i);
+});
+
+// `target-scope` calls a registration's `normalizeInput` hook on the raw input, before the shared
+// schema walk has renamed aliases, so the hook's own alias handling is the contract on that path.
+test("the site_guide input hook renames the query alias, refuses a query+topic pair, and unwraps a one-item array", async () => {
+  const registration = buildSiteGuideRegistrations({ deps: deps() })[0]!;
+  const normalize = registration.normalizeInput!;
+  assert.deepEqual(await normalize({ input: { operation: "search", query: "forms" } }), { input: { operation: "search", topic: "forms" }, notes: ["query→topic"] });
+  assert.deepEqual(await normalize({ input: { operation: "explain", query: ["forms"] } }), { input: { operation: "explain", topic: "forms" }, notes: ["query→topic", "topic: one-item string array→string"] });
+  assert.deepEqual(await normalize({ input: { operation: "overview" } }), { input: { operation: "overview" }, notes: [] });
+  await assert.rejects(async () => normalize({ input: { operation: "search", query: "forms", topic: "seo" } }),
+    (error: unknown) => error instanceof ToolInputError && error.message === "Conflicting inputs 'query' and 'topic'. Send only 'topic'.");
+});
+
+test("the manifest contributor builds the same site_guide tool on the engine it was given", async () => {
+  const engine: SiteGuideEngine = { parseGuideTopics: () => ({ ok: true, descriptors: [] }), createSiteGuide: () => ({ run: async input => ({ via: "contributed", topic: input.topic }) }) };
+  const contributor = contributeSiteGuideTools({}, { engine });
+  assert.equal(contributor.domain, "site-guide");
+  assert.equal(contributor.risk, siteGuideDerivedRisk);
+  const registrations = contributor.build(deps(), {});
+  assert.deepEqual(registrations.map(registration => registration.descriptor.id), ["site_guide"]);
+  assert.deepEqual(await registrations[0]!.handler(context({ operation: "explain", topic: "forms" })), { via: "contributed", topic: "forms" });
 });

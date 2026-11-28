@@ -350,6 +350,12 @@ async function standaloneFixture() {
         sdk.providers.register({ contract: ${JSON.stringify(entry.contract.id)}, id: 'fixture', contractVersion: 1,
           factory(input, options = {}) {
             if (input.fail) throw new Error('PRIVATE_INIT_FAILURE');
+            if (input.probeHost) {
+              let denied;
+              try { sdk.content.read(); } catch (error) { denied = error.message; }
+              options.info('fixture info');
+              write({ type: 'probe', id: ${JSON.stringify(entry.id)}, denied });
+            }
             write({ type: 'init', id: ${JSON.stringify(entry.id)}, input, exportEnabled: options.exportEnabled });
             return { port: ${entry.contract.id === 'observability' ? `{
               trackRequest() {}, trackDbQuery() {}, trackOutboundCall() {}, trackAgentRun() {}, trackOperation() {},
@@ -365,7 +371,7 @@ async function standaloneFixture() {
     await writeFile(entryPath, source);
     await writeFile(path.join(artifactRoot, 'jini.plugin.json'), JSON.stringify({
       id: entry.id, name: entry.id, version: '0.7.0', sdkRange: '^0.1.0 || ^1.0.0', engine: 1, tier: 'tier-3',
-      extensions: { tovu: { id: `fixture/${entry.id}` } }, capabilities: ['providers.register'], hooks: [], fields: [],
+      extensions: { tovu: { id: `fixture/${entry.id}` } }, capabilities: ['providers.register', 'content.read'], hooks: [], fields: [],
       contributes: { providers: [{ contract: entry.contract.id, id: 'fixture', contractVersion: 1 }] },
       integrity: { 'server/index.mjs': `sha256-${createHash('sha256').update(source).digest('hex')}` },
     }));
@@ -419,6 +425,33 @@ test('shared distribution resolves only configured artifacts; real provider port
     }
     await product.dispose();
     assert.deepEqual((await f.signals()).filter(signal => signal.type === 'dispose').map(signal => signal.id).sort(), ['fake-errors', 'fake-usage']);
+  } finally { await f.close(); }
+});
+
+test('a product provider has no site context to read and its info messages stay silent', async (t) => {
+  const info = t.mock.method(console, 'info', () => {});
+  const f = await standaloneFixture();
+  try {
+    await writeFile(f.required.configPath, JSON.stringify({ observability: { ...CONFIG.observability, input: { probeHost: true } } }));
+    const product = await bootProductTelemetry(f.required, { loadProviders: f.loadProviders, warn: () => assert.fail('boot must succeed') });
+    assert.equal(product.active, true);
+    assert.deepEqual((await f.signals()).filter(signal => signal.type === 'probe'), [{ type: 'probe', id: 'fake-errors', denied: 'ProductProviderHasNoSiteContext' }]);
+    assert.equal(info.mock.callCount(), 0);
+    await product.dispose();
+  } finally { await f.close(); }
+});
+
+test('without an injected loader, boot resolves the bundled catalog and installed provider distribution', async () => {
+  const f = await fixture();
+  try {
+    // Export stays off, so the real OpenTelemetry provider initializes without sending anything.
+    await writeFile(f.required.configPath, JSON.stringify({ observability: { plugin: 'observability-opentelemetry',
+      input: { serviceName: 'tovu-desktop', endpoint: 'http://127.0.0.1:9/otlp', auth: 'bearer', token: 'tok-a' } } }));
+    const product = await bootProductTelemetry({ ...f.required, observabilityExportEnabled: false }, { readConsent: () => granted, warn: message => assert.fail(message) });
+    try {
+      assert.equal(product.active, true);
+      assert.equal(isNoopObservabilityPort(product.observability), false);
+    } finally { await product.dispose(); }
   } finally { await f.close(); }
 });
 
@@ -550,4 +583,50 @@ test('child launch environment determines product eligibility before provider lo
       await debug!.dispose();
     }
   } finally { await f.close(); }
+});
+
+test('a thrown non-Error value and a stackless error still reach the provider as plain Errors with a defined stack', async () => {
+  const f = await fixture();
+  try {
+    const product = await bootProductTelemetry(f.required, { ...f.options, readConsent: () => granted });
+    product.observability.reportError({ error: 'plain failure text', context: { operation: 'fake.operation' } });
+    const stackless = new Error('no frames');
+    stackless.stack = undefined;
+    product.observability.reportError({ error: stackless, context: { operation: 'fake.operation' } });
+    assert.deepEqual(f.errors.map(sent => { const error = sent.error as Error; return { isError: error instanceof Error, name: error.name, message: error.message }; }),
+      [{ isError: true, name: 'Error', message: 'plain failure text' }, { isError: true, name: 'Error', message: 'no frames' }]);
+    assert.equal((f.errors[1]!.error as Error).stack, '');
+  } finally { await f.close(); }
+});
+
+test('a provider whose cleanup also fails still leaves boot with noops and one warning on the default console sink', async t => {
+  const f = await fixture();
+  const warned = t.mock.method(console, 'warn', () => {});
+  try {
+    f.raw.observability.crashUpload = () => { throw new Error('fake capability failure'); };
+    f.raw.dispose = async () => { throw new Error('fake cleanup failure'); };
+    const product = await bootProductTelemetry(f.required, f.options);
+    assert.equal(isNoopObservabilityPort(product.observability), true);
+    assert.equal(isNoopProductAnalytics({ port: product.productAnalytics }), true);
+    assert.deepEqual(warned.mock.calls.map(call => call.arguments), [['[product-telemetry] unavailable; product reporting is disabled']]);
+  } finally { await f.close(); }
+});
+
+test('without an explicit export decision the boot asks this launch environment, and only an export-enabled boot offers crash upload', async () => {
+  const f = await fixture();
+  const saved = process.env.TOVU_TELEMETRY_FORCE_ENABLE;
+  try {
+    const { observabilityExportEnabled: _decided, ...undecided } = f.required;
+    process.env.TOVU_TELEMETRY_FORCE_ENABLE = '1';
+    const forced = await bootProductTelemetry(undecided, { ...f.options, readConsent: () => granted });
+    delete process.env.TOVU_TELEMETRY_FORCE_ENABLE;
+    // node:test sets NODE_TEST_CONTEXT, so this is a development launch: export stays off unless forced.
+    const development = await bootProductTelemetry(undecided, { ...f.options, readConsent: () => granted });
+    assert.deepEqual(f.inputs.map(input => input.observabilityExportEnabled), [true, false]);
+    assert.deepEqual(forced.crashUpload, { submitURL: 'https://crash.example.test/upload', globalExtra: { release: 'tovu-desktop@0.0.0-test' } });
+    assert.equal(development.crashUpload, undefined);
+  } finally {
+    if (saved === undefined) delete process.env.TOVU_TELEMETRY_FORCE_ENABLE; else process.env.TOVU_TELEMETRY_FORCE_ENABLE = saved;
+    await f.close();
+  }
 });

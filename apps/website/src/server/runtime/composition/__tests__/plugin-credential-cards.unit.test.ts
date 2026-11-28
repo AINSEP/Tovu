@@ -3,6 +3,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { agentPluginSourceDir } from '../../../../../../../development/test-support/agent-plugin-source.mjs';
 import type { AgentPluginLayout } from '@jini-ai/core/contracts/headless/plugin-host';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { createTempSiteLayoutFixture } from '#src/__tests__/fixtures/site-layout-context';
 import { createPluginCredentialCardsLoader } from '../plugin-credential-cards.js';
 import type { PluginCredentialCard } from "@jini-ai/core/contracts/credentials";
 
@@ -13,12 +15,12 @@ const declaredCard = { target: 'owner-key', label: 'Owner API key', ownedApiLabe
 const source = ({ pluginId, cards }: { pluginId: string; cards: readonly unknown[] }, _options = {}) => ({ pluginId, raw: JSON.stringify({ extensions: { tovu: { credentialCards: cards } } }) });
 
 /** Fake only trusted discovery/I/O; exercise the supplied real parser, ownership gate and merge. */
-async function loadDeclaredCards({ sources, mailCards = [] }: { sources: readonly { pluginId: string; raw: string }[]; mailCards?: readonly PluginCredentialCard[] }, _options = {}) {
+async function loadDeclaredCards({ sources, mailCards = [], descriptorFiles = {} }: { sources: readonly { pluginId: string; raw: string }[]; mailCards?: readonly PluginCredentialCard[]; descriptorFiles?: Record<string, Record<string, string>> }, _options = {}) {
   const refusals: string[] = [];
   const load = createPluginCredentialCardsLoader({ agentPluginLayout: {} as AgentPluginLayout, loadMailCards: async () => mailCards }, {
     readFile: async ({ plugin, filename }) => {
       assert.ok(['plugin.json', 'jini-deploy-targets.json', 'jini-source-control.json', 'jini-mail-adapters.json'].includes(filename));
-      return filename === 'plugin.json' ? sources.find(entry => entry.pluginId === plugin.pluginId)?.raw ?? '{}' : '{}';
+      return filename === 'plugin.json' ? sources.find(entry => entry.pluginId === plugin.pluginId)?.raw ?? '{}' : descriptorFiles[plugin.pluginId]?.[filename] ?? '{}';
     },
     onRefusal: message => refusals.push(message),
     loadContributions: async ({ definition }, options) => {
@@ -55,6 +57,17 @@ test('declaring an API label does not authorize another plugin saveTarget', asyn
   assert.deepEqual(result.cards, []);
   assert.equal(result.refusals.length, 1);
   assert.match(result.refusals[0]!, /destination is not owned/);
+});
+
+test('a mail adapter descriptor grants its plugin the declared credential label; a plugin without it is refused', async () => {
+  const mailAdapters = JSON.stringify({ schemaVersion: 1, adapters: [{ id: 'relay', label: 'Relay', module: 'mail.mjs', credentialLabel: 'Relay key' }] });
+  const relayCard = { ...declaredCard, target: 'relay-card', label: 'Relay key', ownedApiLabel: undefined };
+  const result = await loadDeclaredCards({
+    sources: [source({ pluginId: 'mailer', cards: [relayCard] }), source({ pluginId: 'other', cards: [{ ...relayCard, target: 'other-card' }] })],
+    descriptorFiles: { mailer: { 'jini-mail-adapters.json': mailAdapters } },
+  });
+  assert.deepEqual(result.cards.map(card => [card.providerId, card.pluginId, card.label]), [['relay-card', 'mailer', 'Relay key']]);
+  assert.deepEqual(result.refusals, ["credential card 'other-card' from 'other' was refused: destination is not owned by this plugin"]);
 });
 
 const providerCard = { target: 'metrics', label: 'Metrics', category: 'ops', title: 'Connect metrics', intro: 'Send metrics.', keyHint: 'Paste the project key.', saveKind: 'provider-settings', saveTarget: 'metrics-provider' };
@@ -213,4 +226,74 @@ test('a fixed probe requires an API card and a fixed declared base origin', asyn
     assert.deepEqual(result.cards, []);
     assert.equal(result.refusals.length, 1);
   }
+});
+
+test('unreadable descriptors and an unreadable manifest grant no ownership beyond the plugin id', async () => {
+  const refusals: string[] = [];
+  const reads: string[] = [];
+  const declarations = [
+    { ...providerCard, providerId: 'metrics' },
+    { ...manifest, providerId: 'own-dns', saveKind: 'publish-host' as const },
+    { ...manifest, providerId: 'owner', saveKind: 'api' as const, label: 'owner' },
+  ];
+  const load = createPluginCredentialCardsLoader({ agentPluginLayout: {} as AgentPluginLayout, loadMailCards: async () => [] }, {
+    readFile: async ({ filename }) => { reads.push(filename); throw Object.assign(new Error('permission denied'), { code: 'EACCES' }); },
+    loadContributions: async ({ definition }) => {
+      const items = [];
+      for (const descriptor of declarations) {
+        const loaded = await definition.load({ plugin: { pluginId: 'owner', packageRoot: '/unused' }, descriptor: descriptor as never, importModule: async () => assert.fail('data only') });
+        if (typeof loaded === 'string') refusals.push(loaded); else items.push(loaded);
+      }
+      return { items, refusals: [] };
+    },
+  });
+  const cards = await load('workspace');
+  assert.deepEqual(cards.map(card => [card.providerId, card.pluginId]), [['owner', 'owner']]);
+  assert.deepEqual(refusals, [
+    "credential card 'metrics' from 'owner' was refused: destination is not owned by this plugin",
+    "credential card 'own-dns' from 'owner' was refused: destination is not owned by this plugin",
+  ]);
+  // The provider card reads only the manifest; each other card reads the three descriptor files.
+  assert.deepEqual(reads, ['plugin.json', ...Array(2).fill(['jini-deploy-targets.json', 'jini-source-control.json', 'jini-mail-adapters.json']).flat()]);
+});
+
+test('without a refusal sink, refusals go to the console under the module prefix', async (t) => {
+  const warned = t.mock.method(console, 'warn', () => {});
+  const load = createPluginCredentialCardsLoader({ agentPluginLayout: {} as AgentPluginLayout, loadMailCards: async () => [mail] }, {
+    loadContributions: async () => ({ items: [], refusals: ['card refused for a test'] }),
+  });
+  assert.deepEqual(await load('workspace'), [mail]);
+  assert.deepEqual(warned.mock.calls.map(call => call.arguments), [['[plugin-credential-cards] card refused for a test']]);
+});
+
+/** Materializes an enabled bundled plugin package in the fixture's real agent-plugin layout. */
+async function installEnabledPlugin({ layout, workspaceId, pluginId, digest, files }: { layout: AgentPluginLayout; workspaceId: string; pluginId: string; digest: string; files: Record<string, unknown> }, _options = {}) {
+  const workspace = layout.forWorkspace({ workspaceId });
+  const pluginDir = path.join(workspace.pluginPackagesDir({ pluginId }), digest);
+  await mkdir(pluginDir, { recursive: true });
+  for (const [name, body] of Object.entries(files)) await writeFile(path.join(pluginDir, name), JSON.stringify(body));
+  return workspace.root;
+}
+
+// Mutations: the default `loadContributions` ignores the lifecycle (`?? (async () => ({ items: [], refusals: [] }))`, l.52);
+// the default `readFile` returns '{}' instead of reading the trusted package (l.44).
+test('with no injected ports, the lifecycle over the site layout supplies active plugin cards and the files that prove ownership', async (t) => {
+  const fixture = createTempSiteLayoutFixture({}); t.after(fixture.cleanup);
+  const layout = fixture.deps.agentPluginLayout;
+  const relayCard = { ...declaredCard, target: 'relay-card', label: 'Relay key', ownedApiLabel: undefined };
+  const plugins = { 'relay-mail': 'b'.repeat(64), 'relay-other': 'c'.repeat(64) };
+  const plugin = (pluginId: string, card: unknown) => ({ $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', name: pluginId, version: '1.0.0', extensions: { tovu: { id: `test/${pluginId}`, credentialCards: [card] } } });
+  await installEnabledPlugin({ layout, workspaceId: 'ws-cards', pluginId: 'relay-mail', digest: plugins['relay-mail'], files: {
+    'plugin.json': plugin('relay-mail', relayCard),
+    'jini-mail-adapters.json': { schemaVersion: 1, adapters: [{ id: 'relay', label: 'Relay', module: 'mail.mjs', credentialLabel: 'Relay key' }] },
+  } });
+  const root = await installEnabledPlugin({ layout, workspaceId: 'ws-cards', pluginId: 'relay-other', digest: plugins['relay-other'], files: { 'plugin.json': plugin('relay-other', { ...relayCard, target: 'other-card' }) } });
+  const enabled = { enabled: true, origin: 'bundled', updatedAt: '2026-11-20T00:00:00Z', updatedBy: 'owner' };
+  await writeFile(path.join(root, 'bundled-digests.json'), JSON.stringify({ schemaVersion: 1, plugins: Object.fromEntries(Object.entries(plugins).map(([id, archiveDigest]) => [id, { archiveDigest }])) }));
+  await writeFile(path.join(root, 'activations.json'), JSON.stringify({ schemaVersion: 1, plugins: { 'relay-mail': enabled, 'relay-other': enabled } }));
+  const refusals: string[] = [];
+  const load = createPluginCredentialCardsLoader({ agentPluginLayout: layout, loadMailCards: async () => [mail] }, { onRefusal: message => refusals.push(message) });
+  const cards = await load('ws-cards');
+  assert.deepEqual(cards.map(card => [card.providerId, card.pluginId, card.label]), [['mail', undefined, 'Mail'], ['relay-card', 'relay-mail', 'Relay key']]);
+  assert.deepEqual(refusals, ["credential card 'other-card' from 'relay-other' was refused: destination is not owned by this plugin"]);
 });

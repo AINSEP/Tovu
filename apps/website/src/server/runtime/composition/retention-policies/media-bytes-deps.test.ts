@@ -6,7 +6,10 @@ import type { BlobStorePort, VersionedMediaRepoPort } from "@jini-ai/cms/media";
 import { eachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 import { createBlobGcJournal } from "#src/platform/db/repos/blob-gc-journal";
 import { createMediaBytesPolicy } from "./media-bytes.js";
-import { mediaBytesDeps } from "./media-bytes-deps.js";
+import { mediaBytesDeps, servingRecoveryArtifacts } from "./media-bytes-deps.js";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 10, 25);
@@ -17,7 +20,7 @@ const MEDIA_ID = "11111111-1111-4111-8111-111111111111";
 const iso = (ms: number) => new Date(ms).toISOString();
 
 type Kernel = KyselyKernel<unknown>;
-type Extra = Partial<Pick<Parameters<typeof mediaBytesDeps>[0], "shareTransfers" | "recoveryArtifacts">>;
+type Extra = Partial<Pick<Parameters<typeof mediaBytesDeps>[0], "shareTransfers" | "recoveryArtifacts" | "mediaRepo">>;
 
 /** The production deps on a real migrated kernel; only the media repo and blob sizes are stubbed. */
 async function reportOn(kernel: Kernel, extra: Extra = {}) {
@@ -64,6 +67,31 @@ for (const adapter of eachDialect({ tables: TABLES, make: kernel => kernel as Ke
     assert.deepEqual(await reportOn(kernel), { eligible: [], kept: ["forms"] }, "a trashed submission can be restored with its attachment");
   });
 
+  test(`[${adapter.name}] a media row holds the bytes only with the same sha256 and the probe's own status`, async t => {
+    const kernel = fresh(t);
+    const repo = (rows: Array<{ sha256: string; status: string }>) =>
+      ({ list: async () => rows.map(row => ({ source: { sha256: row.sha256 }, status: row.status })) }) as unknown as VersionedMediaRepoPort;
+    const OTHER = "b".repeat(64);
+    assert.deepEqual(await reportOn(kernel, { mediaRepo: repo([{ sha256: OTHER, status: "active" }, { sha256: OTHER, status: "trashed" }, { sha256: SHA, status: "trashed" }]) }), { eligible: [], kept: ["trashed"] });
+    assert.deepEqual(await reportOn(kernel, { mediaRepo: repo([{ sha256: OTHER, status: "trashed" }, { sha256: SHA, status: "active" }]) }), { eligible: [], kept: ["live"] });
+    assert.deepEqual(await reportOn(kernel, { mediaRepo: repo([{ sha256: OTHER, status: "active" }, { sha256: SHA, status: "draft" }]) }), { eligible: [KEY], kept: [] }, "neither a different file nor another status holds it");
+  });
+
+  test(`[${adapter.name}] a form clean-up job naming the storage key holds it; an unreadable job keeps it as unknown`, async t => {
+    const kernel = fresh(t);
+    const job = (payload: unknown) => kernel.execute(sql`INSERT INTO outbox_events (id, workspace_id, event_json, status, attempts, next_attempt_at, created_at) VALUES (${`forms:file:cleanup:${WS}:${MEDIA_ID}`}, ${WS}, ${JSON.stringify({ name: "form.attachment.cleanup", ...(payload === undefined ? {} : { payload }) })}, 'pending', 0, ${iso(NOW)}, ${iso(NOW)})`);
+    await job({ workspaceId: WS, sha256: "c".repeat(64), storageKeys: ["media/other", KEY] });
+    assert.deepEqual(await reportOn(kernel), { eligible: [], kept: ["forms"] });
+    await kernel.execute(sql`DELETE FROM outbox_events`);
+    await job({ workspaceId: WS, sha256: "c".repeat(64), storageKeys: `${KEY}.old` });
+    assert.deepEqual(await reportOn(kernel), { eligible: [KEY], kept: [] }, "only a list of storage keys names files; a string containing the key does not");
+    for (const payload of [undefined, "forms-file-cleanup"]) {
+      await kernel.execute(sql`DELETE FROM outbox_events`);
+      await job(payload);
+      assert.deepEqual(await reportOn(kernel), { eligible: [], kept: ["unknown"] }, `a job whose payload is ${String(payload)} is never read as releasing the file`);
+    }
+  });
+
   test(`[${adapter.name}] in-flight transfer keeps bytes`, async t => {
     const kernel = fresh(t);
     await kernel.execute(sql`INSERT INTO publish_content_runs (id, workspace_id, direction, peer_principal_id, phase, actor_id, started_at) VALUES ('run-1', ${WS}, 'import', 'peer', 'applying', 'owner', ${iso(NOW)})`);
@@ -93,3 +121,44 @@ for (const adapter of eachDialect({ tables: TABLES, make: kernel => kernel as Ke
     assert.deepEqual(bound, ["forms", "live", "recovery", "rendition", "transfer", "trashed"]);
   });
 }
+
+test("recovery artifacts are the journal's restore points plus the pre-migration copies (with sidecars) beside the content database", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "recovery-artifacts-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const ops = path.join(dir, "ops");
+  fs.mkdirSync(ops);
+  const older = path.join(ops, "pre-migrations-2026-11-01T10-00-00-000Z.db");
+  const newer = path.join(ops, "pre-migrations-2026-11-02T10-00-00-000Z.db");
+  fs.writeFileSync(older, "a".repeat(3));
+  fs.writeFileSync(newer, "b".repeat(5));
+  fs.writeFileSync(`${newer}-wal`, "w".repeat(7));
+  fs.writeFileSync(path.join(ops, "notes.txt"), "not a copy");
+  const restorePoint = { filePath: path.join(dir, "journal-point.db"), createdAt: 1, bytes: 11 };
+  const list = servingRecoveryArtifacts({ restorePoints: { list: async () => [restorePoint] }, contentDbPath: path.join(dir, "content.db") });
+  assert.deepEqual(await list(), [
+    restorePoint,
+    { filePath: newer, createdAt: Date.UTC(2026, 10, 2, 10), bytes: 12 },
+    { filePath: older, createdAt: Date.UTC(2026, 10, 1, 10), bytes: 3 },
+  ]);
+  // Listing is read-only: every copy is still on disk.
+  assert.deepEqual(fs.readdirSync(ops).sort(), [path.basename(older), path.basename(newer), `${path.basename(newer)}-wal`, "notes.txt"].sort());
+});
+
+test("a memory-only site lists only its restore points", async () => {
+  const restorePoint = { filePath: "/journal/point.db", createdAt: 2, bytes: 1 };
+  const list = servingRecoveryArtifacts({ restorePoints: { list: async () => [restorePoint] }, contentDbPath: ":memory:" });
+  assert.deepEqual(await list(), [restorePoint]);
+});
+
+test("stat reports a size only when the blob store returns a number", async () => {
+  const depsWith = (blobStore: BlobStorePort) => mediaBytesDeps({
+    workspaceId: WS, kernel: {} as Kernel, signal: new AbortController().signal, clock: { nowMs: () => NOW },
+    mediaRepo: { list: async () => [] } as unknown as VersionedMediaRepoPort, blobStore,
+    shareTransfers: undefined, recoveryArtifacts: async () => [],
+  }, {});
+  const asked: unknown[] = [];
+  assert.deepEqual(await depsWith({ sizeOf: async (input: unknown) => { asked.push(input); return 7; } } as unknown as BlobStorePort).stat(KEY), { size: 7 });
+  assert.deepEqual(asked, [{ storageKey: KEY }]);
+  assert.equal(await depsWith({ sizeOf: async () => undefined } as unknown as BlobStorePort).stat(KEY), null);
+  assert.equal(await depsWith({} as BlobStorePort).stat(KEY), null, "a store that cannot size files reports unknown");
+});
