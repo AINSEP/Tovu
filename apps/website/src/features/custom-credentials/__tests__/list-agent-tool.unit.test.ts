@@ -11,7 +11,7 @@ import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 import { InMemoryCustomCredentialSetRepo } from "../repo.memory.js";
 import { createCustomCredential, type CustomCredentialWriteDeps } from "../store.js";
 import { customCredentialsAgentToolCatalog } from "../agent-tools.js";
-import { buildCustomCredentialsRegistrations, type CustomCredentialsToolDeps } from "../tool-registrations.js";
+import { buildCustomCredentialsRegistrations, contributeCustomCredentialsTools, customCredentialsDerivedRisk, type CustomCredentialsToolDeps } from "../tool-registrations.js";
 import type { HttpClientPort, HttpRequest, HttpResponse } from "../../../platform/http/index.js";
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
@@ -448,4 +448,12 @@ test("discovery exposes explicit worksFor independently of the label", async () 
   assert.equal(row.label, "example-host.io");
   assert.equal(row.credentialType, "custom");
   assert.deepEqual(row.worksFor, ["vercel"]);
+});
+
+test("contributeCustomCredentialsTools hands the catalog installer this domain's builder and a derived risk for every catalog tool", () => {
+  const contribution = contributeCustomCredentialsTools();
+  assert.equal(contribution.domain, "custom-credentials");
+  assert.equal(contribution.build, buildCustomCredentialsRegistrations);
+  assert.equal(contribution.risk, customCredentialsDerivedRisk);
+  assert.deepEqual(customCredentialsAgentToolCatalog.map(tool => tool.name).filter(name => !customCredentialsDerivedRisk.has(name)), []);
 });
