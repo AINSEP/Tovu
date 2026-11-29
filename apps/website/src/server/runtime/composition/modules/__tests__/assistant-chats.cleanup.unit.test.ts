@@ -46,6 +46,14 @@ async function harness() {
   return { call, own, advance: (ms: number) => { clock += ms; }, close: () => new Promise<void>(resolve => server.close(() => { store.close(); resolve(); })) };
 }
 
+test("ownerFromSession refuses a request with no session principal, and scopes a present one to the site workspace", () => {
+  const refusal = /chat cleanup: no session principal — requireAdminSession must run first/;
+  assert.throws(() => ownerFromSession({ context: undefined, workspaceId: WS }), refusal);
+  assert.throws(() => ownerFromSession({ context: { id: "" } as never, workspaceId: WS }), refusal);
+  assert.deepEqual(ownerFromSession({ context: { id: "alice" } as never, workspaceId: WS }),
+    { principal: "alice", scope: { scopeId: WS, ownerKind: "user", ownerId: "alice" } });
+});
+
 test("rename still works with no pinned field", async () => {
   const h = await harness();
   try {

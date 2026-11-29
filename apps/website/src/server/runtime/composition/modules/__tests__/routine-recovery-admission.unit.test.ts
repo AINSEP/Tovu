@@ -141,6 +141,19 @@ test("ordinary repair with no routine is unchanged: the turn is recovered", asyn
   assert.deepEqual(seen.cancelled, []);
 });
 
+test("a composition with no durable run store has no admission: an interrupted routine-shaped turn goes to ordinary recovery", async (t) => {
+  t.mock.method(console, "log", () => {});
+  const { ledger, seen } = ledgerWith(durableRun(), [turn()]);
+  const history = historyWith();
+  const work: Promise<void>[] = [];
+  const { durable: _durable, ...withoutDurable } = ledger;
+  createAssistantChatsModule({ workspaceId: "ws-1", chatRunLedger: withoutDurable, chatHistory: history.factory } as never, { recoverInterrupted: true, onBootWork: ({ work: w }) => { work.push(w); } }).registerRoutes!({ errors: createRouteIncidentReporter().errors, app: fakeApp() });
+  await work[0];
+  assert.deepEqual(seen.recovered, ["m1"], "with nothing to read the marker from, the turn is not reserved");
+  assert.deepEqual(history.scopes, [], "no persisted-turn read without an admission");
+  assert.deepEqual(seen.cancelled, []);
+});
+
 test("the finalizer forwards admit beside recover", async () => {
   const captured: Array<Record<string, unknown>> = [];
   const admit = async () => "leave-owned" as const;
