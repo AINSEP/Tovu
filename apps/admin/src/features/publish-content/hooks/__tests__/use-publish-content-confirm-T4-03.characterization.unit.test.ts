@@ -81,7 +81,7 @@ describe("T4-03 destination offer characterization", () => {
   it("shows a peer-read error without offering connection or discovering a destination", async () => {
     const port = createFakePublishContentPort({ listPeersError: new Error("Peer read failed"), destination });
     const { result } = renderHook(() => usePublishContentConfirm({ onCancel: () => {}, t, port }));
-    await waitFor(() => expect(result.current.errorMessage).toBe("Peer read failed"));
+    await waitFor(() => expect(result.current.errorMessage).toBe("Could not load publish targets."));
     expect(result.current.connectOffer).toBeNull();
     expect(port.calls.getDestination).toBe(0);
   });
@@ -89,7 +89,7 @@ describe("T4-03 destination offer characterization", () => {
   it("shows a destination-read error without offering connection", async () => {
     const port = createFakePublishContentPort({ destinationError: new Error("Destination read failed") });
     const { result } = renderHook(() => usePublishContentConfirm({ onCancel: () => {}, t, port }));
-    await waitFor(() => expect(result.current.errorMessage).toBe("Destination read failed"));
+    await waitFor(() => expect(result.current.errorMessage).toBe("Could not check whether this install can publish yet."));
     expect(result.current.connectOffer).toBeNull();
     expect(port.calls.getDestination).toBe(1);
   });

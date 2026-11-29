@@ -250,7 +250,7 @@ describe("PublishContentDialog — execute is gated on a confirmed plan", () => 
     const user = await planFrom(port);
 
     await user.click(primaryButton());
-    await screen.findByText("principal 'user-1' is not authorized for 'publish_content.apply'");
+    await screen.findByText("Could not publish.");
 
     expect(port.calls.confirmPublish).toHaveLength(1);
     expect(port.calls.executePublish).toHaveLength(0);
@@ -265,7 +265,7 @@ describe("PublishContentDialog — execute is gated on a confirmed plan", () => 
     await user.click(primaryButton());
     await screen.findByRole("table");
     await user.click(primaryButton());
-    expect(await screen.findByRole("alert")).toHaveTextContent("Live publish failed");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not publish.");
     expect(port.calls.executePublish).toHaveLength(1);
     expect(screen.queryByText("Publishing…")).not.toBeInTheDocument();
     expect(screen.queryByText(/Published \d+ changes\./)).not.toBeInTheDocument();
@@ -405,7 +405,7 @@ describe("PublishContentDialog — the rest of the surface", () => {
     await screen.findByText("Publish to tovu.dev?");
     await user.click(primaryButton());
 
-    await screen.findByText("could not reach tovu.dev");
+    await screen.findByText("Could not connect.");
     expect(primaryButton().disabled).toBe(false);
     expect(primaryButton().textContent).toBe("Connect");
     expect(port.calls.planPublish).toHaveLength(0);
@@ -418,7 +418,7 @@ describe("PublishContentDialog — the rest of the surface", () => {
     await waitFor(() => expect(port.calls.listPeers).toBe(1));
 
     await user.click(primaryButton());
-    await screen.findByText("PLAN_STALE");
+    await screen.findByText("Could not work out what would be published.");
     expect(primaryButton().disabled).toBe(false);
   });
 });
@@ -738,7 +738,7 @@ describe("PublishContentDialog — a failure's own words reach the operator", ()
     // instruction for fixing the problem, so nothing between here and the screen may rewrite it.
     const port = createFakePublishContentPort({
       peers: ONE_PEER,
-      planError: new Error("this peer's host resolves to a private address; add it to devHostAllowlist (TOVU_DEV_HOST_ALLOWLIST) to reach it"),
+      planError: new ApiError({ message: "this peer's host resolves to a private address; add it to devHostAllowlist (TOVU_DEV_HOST_ALLOWLIST) to reach it", status: 502 }, { code: "EGRESS_REFUSED" }),
     });
     const user = userEvent.setup();
     renderDialog(port);
@@ -1975,7 +1975,7 @@ describe("PublishContentDialog — destination reads and incomplete connections"
   it("reports a peer-list failure without offering an unrelated connect action", async () => {
     const port = createFakePublishContentPort({ listPeersError: new Error("Targets are unavailable") });
     renderDialog(port);
-    await screen.findByText("Targets are unavailable");
+    await screen.findByText("Could not load publish targets.");
     expect(port.calls.getDestination).toBe(0);
     expect(port.calls.planPublish).toEqual([]);
     expect(primaryButton()).toBeDisabled();
@@ -1984,7 +1984,7 @@ describe("PublishContentDialog — destination reads and incomplete connections"
   it("reports a destination-check failure and sends no plan", async () => {
     const port = createFakePublishContentPort({ destinationError: new Error("Destination is unavailable") });
     renderDialog(port);
-    await screen.findByText("Destination is unavailable");
+    await screen.findByText("Could not check whether this install can publish yet.");
     expect(port.calls.getDestination).toBe(1);
     expect(primaryButton()).toBeDisabled();
     expect(port.calls.planPublish).toEqual([]);
@@ -2113,7 +2113,7 @@ describe("PublishContentDialog — narrowed confirmation and stale work", () => 
     await waitFor(() => expect(result.current.phase.kind).toBe("planned"));
     act(() => result.current.onToggleRow({ key: `post:${ABOUT_US}` }));
     await act(async () => result.current.onPrimary());
-    expect(result.current.errorMessage).toBe("Narrowed bundle unavailable");
+    expect(result.current.errorMessage).toBe("Could not publish.");
     expect(result.current.phase.kind).toBe("failed");
     expect(result.current.dismissible).toBe(true);
     expect(base.calls.confirmPublish).toEqual([]);

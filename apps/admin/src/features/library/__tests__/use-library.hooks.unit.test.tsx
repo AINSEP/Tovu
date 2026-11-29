@@ -130,7 +130,7 @@ describe("useLibrary previews", () => {
     port.readDocumentText = async () => { throw new Error("text unavailable"); };
     const { result } = renderController(port);
     act(() => result.current.openPreview(fakeDocument({ filename: "a.txt" })));
-    await waitFor(() => expect(result.current.preview).toMatchObject({ loading: false, error: "text unavailable" }));
+    await waitFor(() => expect(result.current.preview).toMatchObject({ loading: false, error: "Preview failed." }));
   });
 
   it("does not repaint a text preview that was closed before its text arrived", async () => {
@@ -201,7 +201,7 @@ describe("useLibrary rename", () => {
     act(() => result.current.rename.start(result.current.documents![0]!));
     act(() => result.current.rename.setDraft("Other"));
     await act(() => result.current.rename.save());
-    expect(result.current.rowError).toBe("name taken");
+    expect(result.current.rowError).toBe("Rename failed.");
     expect(result.current.rename.editingId).toBe("doc-notes.md");
   });
 
@@ -245,7 +245,7 @@ describe("useLibrary Trash", () => {
     const { result } = renderController(port);
     await waitFor(() => expect(result.current.documents).toHaveLength(1));
     await act(() => result.current.trash(result.current.documents![0]!));
-    expect(result.current.rowError).toBe("locked");
+    expect(result.current.rowError).toBe("Move to Trash failed.");
     expect(result.current.notice).toBeNull();
     expect(result.current.trashingId).toBeNull();
   });
@@ -293,7 +293,7 @@ describe("useLibrary list, uploaders and refresh", () => {
     const port = createFakeLibraryPort();
     port.listDocuments = async () => { throw new Error("offline"); };
     const { result } = renderController(port);
-    await waitFor(() => expect(result.current.listError).toBe("offline"));
+    await waitFor(() => expect(result.current.listError).toBe("Couldn't load documents."));
     expect(result.current.documents).toBeUndefined();
   });
 

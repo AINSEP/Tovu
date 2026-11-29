@@ -22,7 +22,7 @@ import { defaultLibraryPort } from "../hooks/library-dependencies.hooks";
 import { createFakeLibraryPort, fakeDocument } from "./library-port.fixture";
 import { renderMarkdownToSafeHtml as renderMarkdown } from "@jini-ai/ui/renderers";
 import { useLibrary, type LibraryController, type LibraryPreviewState, type LibraryUploadRow } from "@jini-ai/admin/screens/library/hooks/use-library.hooks";
-import { describeApiError } from "@/lib/admin-http/request";
+import { ApiError, describeApiError } from "@/lib/admin-http/request";
 import { readFileAsBase64 } from "@jini-ai/admin/screens/media/rules";
 import { t as libraryT } from "../library-i18n";
 import { libraryFileProblem, LIBRARY_ACCEPT, LIBRARY_MAX_BYTES } from "@jini-ai/admin/screens/library/rules";
@@ -182,10 +182,20 @@ describe("Library upload", () => {
 
   it("shows a server refusal on that file's row", async () => {
     const port = createFakeLibraryPort();
-    port.uploadDocument = async () => { throw new Error("document bytes do not have a PDF signature"); };
+    // A server refusal reaches the client as an ApiError; its message is the operator copy.
+    port.uploadDocument = async () => { throw new ApiError({ message: "document bytes do not have a PDF signature", status: 422 }); };
     const { result } = renderLibraryHook(port);
     act(() => result.current.addFiles([new File(["nope"], "fake.pdf")]));
     await waitFor(() => expect(result.current.uploads[0]).toMatchObject({ status: "failed", error: "document bytes do not have a PDF signature" }));
+  });
+
+  it("shows the generic upload failure, not the raw message, when the upload throws a non-API error", async () => {
+    // describeApiError redacts a plain Error's message (f4b1a253): only server copy reaches the operator.
+    const port = createFakeLibraryPort();
+    port.uploadDocument = async () => { throw new Error("socket hang up"); };
+    const { result } = renderLibraryHook(port);
+    act(() => result.current.addFiles([new File(["nope"], "fake.pdf")]));
+    await waitFor(() => expect(result.current.uploads[0]).toMatchObject({ status: "failed", error: "Upload failed." }));
   });
 
   it("offers View in Documents after an upload", async () => {
