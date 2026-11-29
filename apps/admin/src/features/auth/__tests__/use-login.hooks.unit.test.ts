@@ -218,3 +218,21 @@ it("sends the MFA proof and code together to the sign-in completion endpoint", a
     vi.unstubAllGlobals();
   }
 });
+
+it("posts the typed username and password once to the admin sign-in endpoint", async () => {
+  const session = { user: { id: "owner-3", username: "Owner" } };
+  const fetchLogin = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    if (String(url) !== "/api/admin/v1/auth/login" || init?.method !== "POST") {
+      return new Response(null, { status: 404 });
+    }
+    return new Response(JSON.stringify(session), { headers: { "content-type": "application/json" } });
+  });
+  vi.stubGlobal("fetch", fetchLogin);
+  try {
+    await expect(defaultLoginPort.login({ username: "owner", password: "pw-a" })).resolves.toEqual(session);
+    expect(fetchLogin).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(fetchLogin.mock.calls[0]?.[1]?.body))).toEqual({ username: "owner", password: "pw-a" });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
