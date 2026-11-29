@@ -249,7 +249,7 @@ test('Cancel replacement withdraws the replacement form without saving anything'
     put: async () => assert.fail('cancelling a replacement must not save'),
   } as unknown as OwnerStoreBridge;
   const { host } = mount(t, bridge); await settle();
-  const toggle = () => [...host.querySelectorAll('article button')].find(b => /Replace key|Cancel replacement/.test(b.textContent!))!;
+  const toggle = () => [...host.querySelectorAll<HTMLButtonElement>('article button')].find(b => /Replace key|Cancel replacement/.test(b.textContent!))!;
   act(() => toggle().click());
   assert.equal(toggle().textContent, 'Cancel replacement');
   assert.notEqual(host.querySelector('article form'), null);
