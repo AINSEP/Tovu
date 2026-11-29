@@ -240,6 +240,14 @@ test("a continuing pass that rejects records one failed report and never rejects
   assert.deepEqual(f.logs, [{ event: "pass-continuing", detail: "after 37 ms" }, { event: "pass-failed", detail: "EIO" }]);
 });
 
+test("a pass that throws a bare value with no code or message reports that value as the reason", async (t) => {
+  const f = fixture();
+  t.after(() => fs.rmSync(f.base, { recursive: true, force: true }));
+  const run = await f.run({ mono: () => 100, partitionPass: () => { throw "lock lost"; } });
+  assert.deepEqual(await run.settled, { result: "failed", reason: "lock lost", removed: [], cacheCleared: [], restored: [], kept: [], skipped: [] });
+  assert.deepEqual(f.logs, [{ event: "pass-failed", detail: "lock lost" }]);
+});
+
 test("a pass implementation throwing before it returns is reported as finished and failed", async (t) => {
   const f = fixture();
   t.after(() => fs.rmSync(f.base, { recursive: true, force: true }));
