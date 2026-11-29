@@ -6,7 +6,8 @@ import { toolCatalogRoutes } from "@jini-ai/daemon/http";
 import { daemonRouteHost, mountJiniRoutes } from "../../website/src/platform/express/jini-routes.ts";
 import { createDesktopExpressBridge } from "./desktop-agent-express.ts";
 
-async function bridge(t: TestContext) {
+/** Each lease is closed exactly once: the Jini host's own close is memoized, so the adapter is not. */
+async function openBridge() {
   const app = createDesktopExpressBridge({ hostEnv: {}, express, daemonRouteHost, mountJiniRoutes });
   const { reporter } = createRecordingReporter({ iso: "2026-11-28T00:00:00Z", ids: [] });
   const prepared = await app.prepare({ reporter, authenticate: ({ authorization }) => authorization === "Bearer test-token"
@@ -16,7 +17,11 @@ async function bridge(t: TestContext) {
     host: prepared.routeHost,
     deps: { unscoped: true, catalog: { search: () => [], describe: () => null } },
   }) });
-  const lease = await prepared.listen({ host: "127.0.0.1", port: 0 });
+  return prepared.listen({ host: "127.0.0.1", port: 0 });
+}
+
+async function bridge(t: TestContext) {
+  const lease = await openBridge();
   t.after(() => lease.close({}));
   return lease;
 }
@@ -55,8 +60,8 @@ test("the Express bridge applies the bound origin to the routes and leaves other
   }
 });
 
-test("an expired shutdown deadline still releases the Express listener", async (t) => {
-  const lease = await bridge(t);
+test("an expired shutdown deadline still releases the Express listener", async () => {
+  const lease = await openBridge();
   const controller = new AbortController();
   controller.abort();
   await lease.close({}, { signal: controller.signal });

@@ -62,8 +62,14 @@ test("desktop chat detection and executor receive the same app runtime across li
   t.after(() => runtime.dispose({}));
   const launches: string[] = [];
   const probes: string[] = [];
+  // The real runtime binds a fresh def per lookup; a stable one makes reference equality prove delegation to `owned`.
+  const ownedDefs = new Map<string, ReturnType<typeof runtime.getAgentDef>>();
   const owned: NativeAgentRuntime = {
     ...runtime,
+    getAgentDef: ({ id }: Parameters<typeof runtime.getAgentDef>[0]) => {
+      if (!ownedDefs.has(id)) ownedDefs.set(id, runtime.getAgentDef({ id }));
+      return ownedDefs.get(id)!;
+    },
     resolveAgentLaunch: ({ def }: Parameters<typeof runtime.resolveAgentLaunch>[0]) => {
       launches.push(def.id);
       return {
@@ -87,6 +93,7 @@ test("desktop chat detection and executor receive the same app runtime across li
   }, {
     createHost: async ({ run }) => {
       assert.equal(run.hostEnv, owned.hostEnv);
+      assert.ok(owned.getAgentDef({ id: "codex" }));
       assert.equal(run.agentRuntime.defs.get({ id: "codex" }), owned.getAgentDef({ id: "codex" }));
       return {
         lifecycle: createRunLifecycle({ eventLog: createInMemoryEventLog({}) }),
