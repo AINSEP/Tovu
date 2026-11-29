@@ -545,12 +545,12 @@ describe("Library production port (createApiLibraryPort)", () => {
     const owner = { user: { id: "owner-1", username: "Owner" } };
     const me = vi.spyOn(authApi, "me").mockResolvedValue(owner as Awaited<ReturnType<typeof authApi.me>>);
     const users = { users: [{ id: "owner-1", username: "Owner" }] };
-    const listUsers = vi.spyOn(usersApi, "listUsers").mockResolvedValue(users as Awaited<ReturnType<typeof usersApi.listUsers>>);
+    const listUsers = vi.spyOn(usersApi, "listUsers").mockResolvedValue(users as unknown as Awaited<ReturnType<typeof usersApi.listUsers>>);
     await expect(defaultLibraryPort.uploadDocument(input)).resolves.toBe(uploaded);
     expect(upload).toHaveBeenCalledExactlyOnceWith(input);
     await expect(defaultLibraryPort.me()).resolves.toBe(owner);
     expect(me).toHaveBeenCalledExactlyOnceWith();
-    await expect(defaultLibraryPort.listUsers()).resolves.toBe(users);
+    await expect(defaultLibraryPort.listUsers?.()).resolves.toBe(users);
     expect(listUsers).toHaveBeenCalledExactlyOnceWith();
     for (const spy of [upload, me, listUsers]) spy.mockRestore();
   });

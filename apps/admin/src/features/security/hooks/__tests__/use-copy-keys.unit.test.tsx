@@ -94,8 +94,8 @@ it("invalidates only access tokens after a shared key is granted", () => {
 
 it("the wired controller reads and grants Shared Keys through the live security API, then refreshes access tokens", async () => {
   const fake = fakeCopyKeysPort();
-  const list = vi.spyOn(securityApi, "listCredentialCopySources").mockImplementation(fake.listCredentialCopySources);
-  const grant = vi.spyOn(securityApi, "copyCredentials").mockImplementation(fake.copyCredentials);
+  const list = vi.spyOn(securityApi, "listCredentialCopySources").mockImplementation((required) => fake.listCredentialCopySources(required));
+  const grant = vi.spyOn(securityApi, "copyCredentials").mockImplementation((required) => fake.copyCredentials(required));
   const listener = vi.fn();
   const dispose = subscribeToContentRefresh({ listener });
   try {

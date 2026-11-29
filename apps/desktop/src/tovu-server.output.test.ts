@@ -48,6 +48,7 @@ test("the boot output sink redacts across chunks before mirroring to its own str
     stream: "stderr", state, mirror: { stdout: stdout.stream, stderr: stderr.stream },
     redactOutput: ({ text }) => text.replaceAll("tok-a", "[redacted]"),
   });
+  assert.ok(sink instanceof Writable, "the boot sink is a node Writable");
   sink.write("boot to");
   sink.write(`k-a ready\n${"x".repeat(2_500)}\n`);
   await new Promise<void>((resolve) => sink.end(resolve));
@@ -63,6 +64,7 @@ test("the boot output sink keeps only the latest 16 KiB of its redacted tail", a
     stream: "stdout", state, mirror: { stdout: collector().stream, stderr: collector().stream },
     redactOutput: ({ text }) => text,
   });
+  assert.ok(sink instanceof Writable, "the boot sink is a node Writable");
   const line = `${"y".repeat(999)}\n`;
   for (let index = 0; index < 33; index += 1) sink.write(line);
   sink.write("last\n");
