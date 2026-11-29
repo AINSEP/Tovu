@@ -159,6 +159,22 @@ it("announces a missing conversation from the assistant URL while preserving its
   expect(notice).toHaveAttribute("role", "status");
 });
 
+it("opens the assistant dock for an owned conversation link from the assistant URL", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    const body = new URL(String(url), "http://localhost").pathname === "/api/assistant/chats"
+      ? { conversations: [{ id: "c-owned", title: "Owned", createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" }] }
+      : shellBody(String(url));
+    return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+  }));
+  window.history.replaceState(null, "", "/admin/ai-assistant?conversation=c-owned");
+  const { container } = render(<App useAdminLocaleHook={useAdminLocaleHook} useSession={() => session} />);
+  const dock = container.querySelector("aside.admin-chat-dock");
+  expect(dock).toHaveAttribute("hidden");
+  await waitFor(() => expect(dock).toHaveClass("is-open"));
+  expect(dock).not.toHaveAttribute("hidden");
+  expect(within(dock as HTMLElement).queryByText("This conversation is no longer available.")).toBeNull();
+});
+
 it("does not apply the assistant conversation query on an unrelated panel", async () => {
   window.history.replaceState(null, "", "/admin/import-export?conversation=not-owned");
   const { container } = render(<App useAdminLocaleHook={useAdminLocaleHook} useSession={() => session} />);
