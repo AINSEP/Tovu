@@ -4,7 +4,7 @@ import { useFetchMutation, useFetchQuery, useInvalidate } from "@jini-ai/ui/fetc
 import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
 import { readFileAsBase64 } from "@jini-ai/admin/screens/media/rules";
 import { sizeRefusalFromError } from "../upload-size-copy";
-import { describeApiError } from "@/lib/admin-http/request";
+import { ApiError, describeApiError } from "@/lib/admin-http/request";
 import { useMediaTabs } from "@jini-ai/admin/screens/media/hooks/use-media-tabs.hooks";
 import { useWiredMediaPreview } from "@/features/media/hooks/use-media-preview.hooks";
 import { useWiredEditMediaPanel } from "@/features/media/hooks/use-edit-media-panel.hooks";
@@ -136,9 +136,9 @@ describe("Media copy reaches the active locale", () => {
       expect(upload).not.toHaveBeenCalled();
     });
 
-    it(`${copy.locale}: preserves an upload service's specific Error diagnostic`, async () => {
+    it(`${copy.locale}: preserves an upload service's specific server diagnostic`, async () => {
       const { port, translate } = await renderLocalizedMedia();
-      vi.spyOn(port, "uploadMedia").mockRejectedValueOnce(new Error("Storage quota reached"));
+      vi.spyOn(port, "uploadMedia").mockRejectedValueOnce(new ApiError({ message: "Storage quota reached", status: 507 }));
       fireEvent.click(await screen.findByRole("button", { name: translate("Upload image or video") }));
       fireEvent.change(screen.getByLabelText(translate("File to upload")), { target: { files: [new File(["pixel"], "photo.png", { type: "image/png" })] } });
       fireEvent.click(screen.getByRole("button", { name: translate("Upload") }));
