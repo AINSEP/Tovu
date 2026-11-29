@@ -43,16 +43,40 @@ function lastDeclaration(rule: string, property: string): string | undefined {
  * Check the more-specific capture-wrapper rule too: its shorthand wins over the pane rule.
  * These are declaration guards; jsdom cannot prove desktop/375px scroll geometry. */
 describe("chat dock composer stays at the bottom", () => {
-  it("the cleanup panel is anchored to the dock header and its controls can wrap", () => {
-    expect(lastDeclaration(ruleFor(".admin-chat-dock .jini-chat-pane__header"), "position")).toBe("relative");
-    const panel = ruleFor(".admin-chat-dock .assistant-chat-cleanup__panel");
-    expect(lastDeclaration(panel, "position")).toBe("absolute");
-    expect(lastDeclaration(panel, "top")).toBe("calc(100% + 4px)");
-    expect(lastDeclaration(panel, "right")).toBe("8px");
-    expect(lastDeclaration(panel, "max-width")).toBe("calc(100% - 16px)");
-    expect(lastDeclaration(panel, "display")).toBe("flex");
-    expect(lastDeclaration(panel, "flex-wrap")).toBe("wrap");
-    expect(lastDeclaration(ruleFor(".admin-chat-dock .assistant-chat-cleanup__panel > label"), "flex-wrap")).toBe("wrap");
+  // Owner, 2026-11-29: the cleanup moved from a header-anchored panel into the More settings dialog,
+  // and the row pin, the select tick and the selection foot drew as the admin's filled bare-button
+  // look. These guard the icon/quiet treatment that replaces it.
+  it("drops the header-anchored cleanup panel the More settings dialog replaced", () => {
+    expect(ruleFor(".admin-chat-dock .assistant-chat-cleanup__panel")).toBe("");
+  });
+
+  it("draws the row pin as a 22px transparent icon beside rename and delete, kept visible once pinned", () => {
+    const pin = ruleFor(".jini-conv-item-pin");
+    expect(lastDeclaration(pin, "width")).toBe("22px");
+    expect(lastDeclaration(pin, "height")).toBe("22px");
+    expect(lastDeclaration(pin, "padding")).toBe("0");
+    expect(lastDeclaration(pin, "border")).toBe("0");
+    expect(lastDeclaration(pin, "background")).toBe("transparent");
+    // Hidden at rest in the rename/delete group itself (the touch media query shows it again, so the
+    // last-declaration helper cannot read the at-rest value).
+    expect(stylesheet).toMatch(/\.jini-conv-item-rename,\s*\.jini-conv-item-pin\s*\{[^}]*opacity:\s*0;/);
+    expect(lastDeclaration(ruleFor(".jini-conv-item:hover .jini-conv-item-pin"), "opacity")).toBe("1");
+    expect(lastDeclaration(ruleFor(".jini-conv-item-pin--pinned"), "opacity")).toBe("1");
+  });
+
+  it("draws the select tick as an outlined box, not a filled button", () => {
+    const check = ruleFor(".jini-conv-item-check");
+    expect(lastDeclaration(check, "width")).toBe("16px");
+    expect(lastDeclaration(check, "padding")).toBe("0");
+    expect(lastDeclaration(check, "background")).toBe("transparent");
+    expect(lastDeclaration(check, "border")).toBe("1px solid var(--border)");
+    expect(lastDeclaration(ruleFor('.jini-conv-item-check[aria-checked="true"]'), "border-color")).toBe("var(--accent-text)");
+  });
+
+  it("sets the selection actions apart as a footer row under the list", () => {
+    const foot = ruleFor(".jini-conv-selection-actions");
+    expect(lastDeclaration(foot, "display")).toBe("flex");
+    expect(lastDeclaration(foot, "border-top")).toBe("var(--jini-border-width, 1px) solid var(--border)");
   });
 
   it("keeps a zero length flex basis through the capture wrapper instead of overriding it with flex: 1", () => {

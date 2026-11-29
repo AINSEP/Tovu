@@ -283,7 +283,13 @@ export function useWiredChatCleanup({ client, kit, copy, clock }: { client: Chat
   const { togglePin, hide, visibleConversations } = useChatListOverlay({ client, onError });
   const useDialog = useCleanupPreview({ client, copy, clock, olderThanDays, hide, onError });
   const { selectedIds, select, deleteSelected } = useSelectedDeletion({ client, copy, hide, onError, clearError });
-  return { listHooks: defaultConversationListHooks, kit, copy, open, setOpen, olderThanDays, setOlderThanDays, selectedIds, select, togglePin, visibleConversations, useDialog, deleteSelected, error };
+  // Leaving ticking mode ("Done", or the broom again) drops the ticks: otherwise the next cleanup
+  // reopened with old rows already ticked and counted in "Delete selected" (Chrome check, 2026-11-29).
+  const setCleanupOpen = useCallback((next: boolean) => {
+    if (!next) select({ ids: [] });
+    setOpen(next);
+  }, [select]);
+  return { listHooks: defaultConversationListHooks, kit, copy, open, setOpen: setCleanupOpen, olderThanDays, setOlderThanDays, selectedIds, select, togglePin, visibleConversations, useDialog, deleteSelected, error };
 }
 
 /** `DockHeader`'s `useChatCleanup`: the real client, the admin kit, the dock's copy and the wall clock. */
