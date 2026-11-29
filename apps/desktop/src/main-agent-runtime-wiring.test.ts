@@ -52,6 +52,23 @@ test("main binds chat to the exact live sites-home window and its loaded shell p
   assert.deepEqual(sent, [["workspace:chat:navigate", "projects"]]);
 });
 
+test("sites home stays on the runner stubs unless TOVU_DESKTOP_EMBEDDED_CHAT is exactly 1", async () => {
+  // Shipping default (owner amendment 3): the embedded host is opt-in only. The chat module is
+  // never loaded on this path, so a stray dynamic import would itself fail inside the VM seam.
+  for (const env of [{}, { TOVU_DESKTOP_EMBEDDED_CHAT: "0" }, { TOVU_DESKTOP_EMBEDDED_CHAT: "true" }]) {
+    const boots: { optional: unknown }[] = [];
+    const boot = sourceFunction({ source, name: "bootSitesHomeMode" }, { bindings: {
+      DESKTOP_BOOT_ENV: env, quitPhase: "idle", sitesHomeCtx: () => ({ projectsPath: "/profile/projects.json" }),
+      runSitesHomeBoot: (_required: unknown, optional: unknown) => { boots.push({ optional }); },
+      startSitesHomeChat: () => assert.fail("chat host started without the opt-in"),
+      settleLegacyOwnerStoreOnStart: () => {}, registerGuestNavigationPolicy: () => {}, installAppWideMenu: () => {},
+      singleWindowPorts: () => ({}),
+    } });
+    await boot();
+    assert.deepEqual(boots, [{ optional: {} }], JSON.stringify(env));
+  }
+});
+
 test("desktop app creates one runtime outside window/site callbacks", async () => {
   const declarations = source.match(/^const desktopAgentRuntime = createNativeAgentRuntime\(.+\);$/gm) ?? [];
   assert.equal(declarations.length, 1);
