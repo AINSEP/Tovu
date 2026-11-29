@@ -85,3 +85,16 @@ test('stale preload offers an unavailable state without any operation', async t 
   const hook = renderHook({ t, useHook: () => useSharedKeys() }); await settle();
   assert.equal(hook.current().available, false); assert.equal(hook.current().busy, false);
 });
+
+test('import feedback pluralises several keys, and an unrecognised failure code gets the fixed generic copy', async t => {
+  const f = fixture();
+  const hook = renderHook({ t, useHook: () => useSharedKeys({ bridge: f.bridge }) }); await settle();
+  const item = (id: string) => ({ id, label: entry.label, kind: 'vendor' as const, provider: 'hosting', status: 'imported' as const });
+  await act(async () => { await hook.current().run({ action: async () => ({ version: 1, ok: true, action: 'import',
+    data: { applied: true, pending: [], items: [item('a'), item('b')] } }) }); });
+  assert.equal(hook.current().message, 'Imported 2 keys.');
+  await act(async () => { await hook.current().run({ action: async () => ({ version: 1, ok: false, action: 'put',
+    error: { code: 'disk-on-fire', message: 'tok-a' } }) }); });
+  assert.equal(hook.current().error, 'Shared Keys could not finish the request. Refresh the key list and submit the secure form again. Details: OWNER_STORE_OPERATION_FAILED; secret values omitted.');
+  assert.equal(JSON.stringify(hook.current()).includes('tok-a'), false);
+});
