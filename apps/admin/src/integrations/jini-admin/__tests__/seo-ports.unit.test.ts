@@ -72,7 +72,8 @@ describe('SEO host ports', () => {
     const transport: SeoTransportPort = { request: async () => { throw error; }, url: ({ path }) => path };
     await expect(createSeoHostPorts({ transport }).seoApi.listSeoPosts({})).rejects.toBe(error);
     expect(describeSeoHostError({ error, fallback: 'failed to load entries' })).toBe('failed to load entries');
-    expect(describeSeoHostError({ error: new Error('network failed'), fallback: 'fallback' })).toBe('network failed');
+    // A plain Error is not a server message: describeApiError redacts it to the fallback (owner 2026-11-28).
+    expect(describeSeoHostError({ error: new Error('network failed'), fallback: 'fallback' })).toBe('fallback');
   });
 
   it('uses the feature/common dictionaries, variables and English fallback', () => {

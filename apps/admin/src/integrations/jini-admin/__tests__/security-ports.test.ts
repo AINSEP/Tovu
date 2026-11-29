@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createSecurityHostPorts, createSecurityTranslator, securityApi, securitySessionGrants, describeSecurityError, onSecurityCredentialsChanged, securityRefreshSignal } from '../security-ports';
+import { ApiError } from '../../../lib/admin-http/request';
 import { tSecurity as translateSecurity } from "../../../lib/i18n-common";
 import { publishContentRefresh, resetContentRefreshBus, subscribeToContentRefresh } from '@jini-ai/admin/shell/lib/content-refresh-bus';
 
@@ -87,8 +88,10 @@ describe('security host ports', () => {
   });
 
   it('describes a credential failure from the server message, never a submitted secret', () => {
-    const text = describeSecurityError({ error: new Error('DUPLICATE_LABEL') });
+    const text = describeSecurityError({ error: new ApiError({ message: 'DUPLICATE_LABEL', status: 409 }) });
     expect(text).toBe('DUPLICATE_LABEL');
+    // A plain Error is not a server message: describeApiError redacts it, so fixed copy shows (owner 2026-11-28).
+    expect(describeSecurityError({ error: new Error('DUPLICATE_LABEL') })).toBeUndefined();
     // A thrown non-Error (for example a raw value) carries no server message: fixed copy shows instead.
     expect(describeSecurityError({ error: 'fixture-secret-value' })).toBeUndefined();
   });
