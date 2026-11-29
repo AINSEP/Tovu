@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { PostgresDbOpsAdapter, RestorePointsUnavailableError } from "../db-ops-adapter.js";
+import { evaluatePostgresRestoreCapability, PostgresDbOpsAdapter, RestorePointsUnavailableError } from "../db-ops-adapter.js";
 
 test("the Postgres adapter advertises no managed restore point and refuses capture and restore", async () => {
   const adapter = new PostgresDbOpsAdapter();
@@ -18,5 +18,18 @@ test("the Postgres adapter advertises no managed restore point and refuses captu
       assert.equal(error.message, `restore points are not available on this site's storage (Postgres/PGlite); cannot ${action} one`);
       return true;
     });
+  }
+});
+
+test("restore capability: working dump tooling beats external PITR, and any missing dump fact falls back", () => {
+  const ready = { pgDumpBinaryPath: "/bin/pg_dump", credentialsPresent: true, targetParametersValid: true, externalPitrConfigured: true };
+  assert.deepEqual(evaluatePostgresRestoreCapability(ready), { costClass: "expensive", kind: "logical-dump" });
+  for (const broken of [{ pgDumpBinaryPath: null }, { credentialsPresent: false }, { targetParametersValid: false }]) {
+    assert.deepEqual(evaluatePostgresRestoreCapability({ ...ready, ...broken }), { costClass: "unavailable", kind: "external" }, JSON.stringify(broken));
+    assert.deepEqual(
+      evaluatePostgresRestoreCapability({ ...ready, ...broken, externalPitrConfigured: false }),
+      { costClass: "unavailable", kind: "logical-dump" },
+      JSON.stringify(broken),
+    );
   }
 });
