@@ -46,12 +46,6 @@
     "JINI_AGENT_DAEMON_URL::apps/website/src/server/runtime/lifecycle/local-site-host.ts": {
       "count": 2
     },
-    "JINI_ALLOWED_ORIGINS::apps/desktop/src/desktop-agent.ts": {
-      "count": 1
-    },
-    "JINI_BIND_HOST::apps/desktop/src/desktop-agent.ts": {
-      "count": 1
-    },
     "JINI_DESKTOP_RENDER_TOKEN::apps/desktop/src/tovu-server.ts": {
       "count": 1
     },
@@ -59,9 +53,6 @@
       "count": 1
     },
     "JINI_STOP_ON_STDIN_EOF::apps/website/src/server/inbound/assistant/agent-daemon-server.ts": {
-      "count": 1
-    },
-    "JINI_WEB_PORT::apps/desktop/src/desktop-agent.ts": {
       "count": 1
     },
     "KUBERNETES_SERVICE_HOST::apps/website/src/server/runtime/boot/boot-readiness-warnings.ts": {
