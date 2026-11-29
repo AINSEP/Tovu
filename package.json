@@ -142,7 +142,7 @@
     "@jini-ai/chat": "^0.7.3-next.3",
     "@jini-ai/cli": "^0.7.3-next.3",
     "@jini-ai/cms": "^0.7.3-next.3",
-    "@jini-ai/commerce": "^0.7.3-next.2",
+    "@jini-ai/commerce": "^0.7.3-next.3",
     "@jini-ai/cookie-consent": "^0.7.3-next.3",
     "@jini-ai/core": "^0.7.3-next.3",
     "@jini-ai/daemon": "^0.7.3-next.3",
