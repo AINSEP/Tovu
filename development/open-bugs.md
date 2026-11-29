@@ -2087,3 +2087,52 @@ From `development/coverage-ledger-2026-11-28.md` (Codex 6.2 read-only pass over 
 - J-B06 `core/src/registration-kit.ts:371–372`: Schema decoration appends a second period to already punctuated refusal text.
 - J-B07 `admin/src/security/host/hooks/access-token-actions.ts:83–87`: Public hook can seed a blank draft name before stores arrive, masking the saved name after load.
 - J-B47 `devops/src/backup/site/static-download-layout.ts:70–78`: Removing a missing `srcset` URL leaves its descriptor as a separate candidate.
+
+## 2026-11-28 ~10:50 PM PT — desktop 0.1.33 release blocked (Desktop Release run 46234393320, tag on 937dbd77aa)
+
+### `R0133-packaged-init-empty-stdin`
+
+The packaged Tovu.app's `tovu init --create-input-stdin` fails with "VALIDATION: init: --create-input-stdin expects a JSON object on stdin". It broke both assistant-gate journeys (`two-sites-assistant`, `shared-agent-daemon`).
+`apps/desktop/src/site-dir-store.ts` always writes `JSON.stringify({adminPassword, agentPluginTokens})` to the child's stdin, so the CLI side is reading empty or partial stdin.
+CAUSE (found 11-28 ~11:10 PM PT): a test-fixture bug, not a product bug. In packaged mode, `development/e2e/desktop/_fixtures.ts` `makeSite` spawned init with `stdio: ["ignore", "pipe", "pipe"]`, and its comment said "this fixture never sends plugin tokens". `initSiteDir` now always sends `--create-input-stdin` with the password JSON, so stdin was closed and init read nothing. The real app pipes stdin, so users are not affected. Fixed in the fixture: it keeps initSiteDir's piped stdio.
+Follow-up idea: `deliverTokens` in `site-dir-store.ts` silently skips the write when `child.stdin` is null. It should fail with a plain message, so this shows up as "init stdin is not a pipe" instead of a JSON error.
+
+### `R0133-gates-node-test-fail`
+
+The `gates` job's `npm run gates` reports "the test suite itself did not pass (node=1, tsx=0)": one node-runner test file fails.
+The gates script truncates test output ("… [truncated]"), so the failing file's name is missing from the CI log. That truncation is a bug too: a failing gate must name its failing test.
+CAUSE (found 11-28 ~11:40 PM PT): `src/desktop-agent.test.ts:82` ("the bound desktop host executes a scoped tool…") got a 500 where a 403 refusal was expected. apps/desktop has its OWN `@jini-ai/core` install (a second copy next to the root one).
+The desktop daemon throws the desktop copy's `ClientFacingError`, but `desktop-chat-main.ts` built its reporter with the website's `createTovuErrorReporter`, which uses the ROOT copy. The `instanceof` failed, so the refusal became an incident.
+Linked Jini has a single copy, which is why check-1128 passed. In the product this only affects the opt-in desktop host, which is off by default.
+Fixed: `createTovuErrorReporter` takes injectable `createReporter` / `createCatalog`, and the desktop passes its own copy's.
+Bug class: any `instanceof` across the root ↔ apps/desktop install boundary breaks against published Jini. Hardening idea for Jini: brand ClientFacingError with `Symbol.for` plus `Symbol.hasInstance`, so the check works across copies.
+
+### `R0133-prepush-gates-wrong-tree`
+
+The pre-push hook runs the desktop gates on the LIVE working tree, not on the commit being pushed. The live tree was at old main c91a325, so both failures above passed locally and failed in CI.
+
+### `R0133-react-missing-from-app-asar` (fixed 11-29 ~12:30 AM PT, Tovu 3f09f69bfc)
+
+The mac/win builds of Desktop Release run 46238301818 failed the staged-closure check: 956 imports of `react` / `react-dom` from `@jini-ai/ui` were missing inside app.asar.
+`@jini-ai/ui` 0.7.3-next.3 declares react as a REQUIRED peer. apps/desktop listed react only under devDependencies, and electron-builder packs production dependencies only.
+Fixed by moving react / react-dom to desktop `dependencies`. A new regression test in `apps/desktop/src/jini-mcp-peers.test.ts` fails when any required peer of a packaged Jini package is not a desktop production dependency.
+Same bug class as the 10-14 optional-peers incident: the checkout resolves the package, the packaged app does not.
+
+### `R0133-e2e-fixture-typecheck` (fixed in 3f09f69bfc)
+
+0d5e718915 broke "Jini Published Typecheck" (so the Fly deploy was skipped): the fixture's spawn without explicit `stdio` returns a nullable-stdin `ChildProcess`, which doesn't match `InitSpawnFn`.
+The desktop gates don't typecheck `development/e2e`; run `npm run typecheck:e2e` when touching e2e fixtures.
+
+### `R0133-windows-invalid-paths` (fixed 11-29 ~12:50 AM PT, Tovu 8f6739ea9e)
+
+The win-x64 build of Desktop Release run 46242365252 failed at checkout: "invalid path 'cloud-results/st-ready-raw/gates-base/check:architecture.txt'".
+Commit b68efb79c8 had added 16 gate-output files with `:` in their names. They are renamed to `-`.
+New guard: `development/scripts/__tests__/windows-safe-paths.test.ts` fails on any tracked path with a Windows-reserved character or name.
+
+### `R0133-shared-daemon-journey-flake` (open)
+
+Desktop Release run 46245335067 (8f6739ea9e): assistant-gate `shared-agent-daemon.desktop.ts` "five chatting sites use one daemon" failed after 2.8 min with "electronApplication.evaluate: Execution context was destroyed, most likely because of a navigation."
+It passed on 3f09f69bfc one run earlier, and the only change in between was file renames, so this looks like a flake (the step runs with --retries=0). Not fixed.
+UPDATE 11-29 ~1:40 AM PT: it failed again on the rerun and on da88e39739. da88e39739 made the guest-URL poll tolerate a destroyed context, and the failure moved to `openSiteTab`'s `isLoading` poll (`_fixtures.ts:327`).
+Every `electronApplication.evaluate` in this journey can hit "Execution context was destroyed". Passes: 0d5e718915, 3f09f69bfc. Fails: 8f6739ea9e ×2, da88e39739 ×1. The only code change between the last pass and the first fail was file renames.
+After 2 fix rounds on the same class, this needs a root-cause look (why does the MAIN-process evaluate context get destroyed? app relaunch? Playwright Electron inspector?), not more per-call patches.
