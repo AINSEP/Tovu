@@ -298,7 +298,8 @@ function buildChatStartPayload({ subscriptionId, agentId, input }: { subscriptio
     ...(input.context?.['reasoning'] === undefined ? {} : { reasoning: String(input.context['reasoning']) }),
     // `StartRunInput.attachments` is `ChatPane`'s own record of this turn's staged `+` files
     // (`chat-attachments.ts` populated their `.path` when `uploadAttachments` ran) — only their
-    // paths cross into main, which is the only part `apps/desktop/src/desktop-agent.ts` forwards on to the agent.
+    // paths cross into main. `workspace-chat-ipc.ts` does not forward renderer paths to the agent
+    // (they never become directory grants) until a trusted attachment save exists.
     ...(input.attachments === undefined || input.attachments.length === 0
       ? {}
       : { attachmentPaths: input.attachments.map((attachment) => attachment.path) }),

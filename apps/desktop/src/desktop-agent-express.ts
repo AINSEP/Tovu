@@ -1,4 +1,5 @@
 import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import type express from "express";
 import { createLocalSameOriginPolicy } from "@jini-ai/core/contracts/server";
 import type { AssistantBridgeAppPort } from "@jini-ai/daemon/host";
@@ -10,13 +11,6 @@ type Prepared = Awaited<ReturnType<AssistantBridgeAppPort["prepare"]>>;
 type Lease = Awaited<ReturnType<Prepared["listen"]>>;
 
 const JSON_LIMIT_BYTES = 4 * 1024 * 1024;
-
-class DesktopBridgeAddressError extends Error {
-  constructor(_required: Pad, _optional: Pad = {}) {
-    super("The desktop assistant bridge did not bind a TCP address.");
-    this.name = "DesktopBridgeAddressError";
-  }
-}
 
 function closeServer({ server }: { server: Server }, { signal }: { signal?: AbortSignal } = {}): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -43,17 +37,11 @@ function listenOnLoopback(
     };
     const onBound = () => {
       server.removeListener("error", onError);
-      const address = server.address();
-      if (address === null || typeof address === "string") {
-        const error = new DesktopBridgeAddressError({});
-        void closeServer({ server }).then(() => reject(error), () => reject(error));
-        return;
-      }
-      onListening({ port: address.port });
-      let closing: Promise<void> | undefined;
+      const { port: boundPort } = server.address() as AddressInfo;
+      onListening({ port: boundPort });
       resolve({
-        url: `http://${host}:${address.port}`,
-        close: (_required, options = {}) => (closing ??= closeServer({ server }, options)),
+        url: `http://${host}:${boundPort}`,
+        close: (_required, options = {}) => closeServer({ server }, options),
       });
     };
     server.once("error", onError);

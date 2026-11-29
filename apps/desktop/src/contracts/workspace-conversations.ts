@@ -3,7 +3,6 @@
  * Conversation identity is independent of live runs and their app-wide context reference.
  */
 import type { ChatMessage } from "@jini-ai/chat/core";
-import type { ConversationSummary } from "@jini-ai/daemon/host";
 
 export const WORKSPACE_CONVERSATION_CHANNELS = {
   /** Most-recently-active first. */
@@ -17,7 +16,14 @@ export const WORKSPACE_CONVERSATION_CHANNELS = {
   saveMessage: 'workspace:conversations:save-message',
 } as const;
 
-export type WorkspaceConversationSummary = ConversationSummary;
+export interface WorkspaceConversationSummary {
+  id: string;
+  /** `null` until a first user turn auto-titles it, or the operator renames it. */
+  title: string | null;
+  messageCount: number;
+  createdAt: number;
+  updatedAt: number;
+}
 
 export interface RenameConversationInput {
   id: string;
