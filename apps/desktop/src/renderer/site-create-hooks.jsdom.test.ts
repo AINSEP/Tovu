@@ -81,6 +81,31 @@ test('useAddSite: pending while the picker is open, then the new card first and 
   assert.deepEqual(list.current().map((site) => site.id), ['/sites/new', '/sites/old']);
 });
 
+test('useAddSite: a dropped folder is added through its own bridge call and announced to onAdded', async (t) => {
+  const list = projectList([siteRecord('/sites/old')]);
+  const dropped: unknown[] = [];
+  const announced: unknown[] = [];
+  const bridge = {
+    addSite: async () => assert.fail('a drop must not open the picker'),
+    addDroppedSite: async (input: { folder: string }) => { dropped.push(input); return siteRecord('/sites/dropped'); },
+  };
+  const hook = renderHook(t, () => useAddSite({ setProjects: list.setProjects }, { getBridge: reader(bridge), onAdded: (event) => announced.push(event) }));
+  await act(() => hook.current().addDroppedFolder({ folder: '/sites/dropped' }));
+  assert.deepEqual(dropped, [{ folder: '/sites/dropped' }]);
+  assert.deepEqual(announced, [{ added: siteRecord('/sites/dropped') }]);
+  assert.deepEqual(list.current().map((site) => site.id), ['/sites/dropped', '/sites/old']);
+  assert.deepEqual([hook.current().adding, hook.current().addError, hook.current().addNotice], [false, null, null]);
+});
+
+test('useAddSite: a preload without the drop call adds nothing and says nothing', async (t) => {
+  const list = projectList([siteRecord('/sites/old')]);
+  const bridge = { addSite: async () => assert.fail('a drop must not open the picker') };
+  const hook = renderHook(t, () => useAddSite({ setProjects: list.setProjects }, { getBridge: reader(bridge), onAdded: () => assert.fail('nothing was added') }));
+  await act(() => hook.current().addDroppedFolder({ folder: '/sites/dropped' }));
+  assert.deepEqual(list.current().map((site) => site.id), ['/sites/old']);
+  assert.deepEqual([hook.current().adding, hook.current().addError, hook.current().addNotice], [false, null, null]);
+});
+
 test('useAddSite: a duplicate keeps one card, says so for that site, and opens its tab', async (t) => {
   const list = projectList([siteRecord('/sites/a'), siteRecord('/sites/b')]);
   const opened: string[] = [];
