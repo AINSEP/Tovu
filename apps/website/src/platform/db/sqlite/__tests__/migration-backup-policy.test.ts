@@ -5,8 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import Database from "better-sqlite3";
-import { createCopyCoordinator, sqliteCopyPorts } from "../copy-coordinator.js";
-import { migrateSqliteContentFile, openContentDb } from "../content-db.js";
+import { createCopyCoordinator, processCopyCoordinator, sqliteCopyPorts } from "../copy-coordinator.js";
+import { migrateSqliteContentFile, openContentDb, siteMigrationCopyPorts } from "../content-db.js";
+import { openNativeSqlite, type NativeSqliteDatabase } from "../../kernel/drivers/sqlite.js";
 import { testCopyPorts } from "./helpers/copy-ports.js";
 
 function fixture(t: { after(fn: () => void): void }) {
@@ -131,4 +132,64 @@ test("a present journal missing the protection table fails closed and releases i
   });
   await assert.rejects(listProtected(), { code: "SQLITE_ERROR", message: "no such table: restore_points" });
   assert.equal(db.open, false);
+});
+
+test("a backup failure that is not disk-full refuses the boot instead of skipping the copy", async t => {
+  const { file, db } = fixture(t);
+  t.mock.method(db.$client, "backup", async () => { throw Object.assign(new Error("permission denied"), { code: "EACCES" }); });
+  await assert.rejects(migrateSqliteContentFile({ db, filePath: file, ...testCopyPorts({ filePath: file }) }), { code: "EACCES" });
+  assert.equal(db.$client.prepare("SELECT count(*) AS n FROM tovu_migrations WHERE id = '0037_media_source_metadata'").get()?.n, 0);
+});
+
+test("a disk-full backup failure that is not an Error is logged by its string form", async t => {
+  const { dir, file, db } = fixture(t);
+  t.mock.method(db.$client, "backup", async () => { throw { code: "SQLITE_FULL", toString: () => "plain disk-full" }; });
+  const warnings = t.mock.method(console, "warn", () => {});
+  const report = await migrateSqliteContentFile({ db, filePath: file, ...testCopyPorts({ filePath: file }) });
+  assert.ok(report.applied.includes("0037_media_source_metadata"));
+  assert.ok(warnings.mock.calls.some(c => c.arguments[0] === "[migrations] Skipping pre-migration backup: plain disk-full"));
+  assert.deepEqual(fs.readdirSync(path.join(dir, "ops")).filter(n => n.startsWith("pre-migrations-")), []);
+});
+
+test("an in-memory database publishes on the :memory: lane and writes no copy", async t => {
+  const db = openContentDb({ filePath: ":memory:" });
+  t.after(() => db.$client.close());
+  const lanes: string[] = [];
+  const copies = { withCopyPublication: <T>({ opsDir, work }: { opsDir: string; work: () => Promise<T> }) => { lanes.push(opsDir); return work(); }, held: () => new Set<string>() };
+  const report = await migrateSqliteContentFile({ db, filePath: ":memory:", copies, verify: async () => true, listProtected: async () => [] });
+  assert.deepEqual([lanes, report.applied], [[":memory:"], []]);
+});
+
+test("site migration ports use the process coordinator and the site's journal unless another is named", async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "site-migration-ports-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "content.db");
+  const writeJournal = (journal: string, ref: string) => {
+    fs.mkdirSync(path.dirname(journal), { recursive: true });
+    const handle = new Database(journal);
+    handle.exec("CREATE TABLE restore_points (artifact_ref TEXT NOT NULL)");
+    handle.prepare("INSERT INTO restore_points VALUES (?)").run(ref);
+    handle.close();
+  };
+  const ports = siteMigrationCopyPorts({ filePath: file });
+  assert.equal(ports.copies, processCopyCoordinator);
+  assert.deepEqual(await ports.listProtected(), [], "no journal yet protects nothing");
+  writeJournal(path.join(dir, "ops", "database-journal.db"), "/copies/site.db");
+  assert.deepEqual(await ports.listProtected(), ["/copies/site.db"]);
+  const other = path.join(dir, "elsewhere", "journal.db");
+  writeJournal(other, "/copies/named.db");
+  assert.deepEqual(await siteMigrationCopyPorts({ filePath: file }, { journalPath: other }).listProtected(), ["/copies/named.db"]);
+});
+
+test("openContentDb closes its connection when an existing file cannot be brought to head", async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "content-db-refused-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "content.db");
+  const seed = new Database(file);
+  seed.exec("CREATE TABLE media (unrelated TEXT)");
+  seed.close();
+  let opened: NativeSqliteDatabase | undefined;
+  const open: typeof openNativeSqlite = (filePath, options) => (opened = openNativeSqlite(filePath, options));
+  assert.throws(() => openContentDb({ filePath: file }, { open }), /Failed to run the query[^]*CREATE TABLE `media`/);
+  assert.equal(opened?.open, false);
 });
