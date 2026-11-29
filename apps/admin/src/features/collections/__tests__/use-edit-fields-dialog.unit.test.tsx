@@ -259,7 +259,7 @@ describe("injected port (useWiredX conversion coverage)", () => {
     // `waitFor`, not a bare synchronous read (2026-08-12, `@jini-ai/ui/fetch-query` migration): `error` is
     // now derived from `useFetchMutation`'s own `.error`, which can land one render after `submit()`
     // itself resolves — see `use-merge-term-section.unit.test.tsx`'s identical note in `taxonomy`.
-    await waitFor(() => expect(result.current.error).toBe("network down"));
+    await waitFor(() => expect(result.current.error).toBe("Failed to update fields"));
     expect(onSaved).not.toHaveBeenCalled();
   });
 });

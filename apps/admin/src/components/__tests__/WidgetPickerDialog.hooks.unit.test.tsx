@@ -75,7 +75,7 @@ describe("useExistingInstances", () => {
     fetchMock.mockRejectedValue(new Error("network down"));
     const { result } = renderHook(() => useExistingInstances({ widgetType: "text" }));
 
-    await waitFor(() => expect(result.current.error).toBe("network down"));
+    await waitFor(() => expect(result.current.error).toBe("failed to load existing widgets"));
     expect(result.current.instances).toBeNull();
   });
 });
@@ -356,7 +356,7 @@ describe("useExistingInstances / useWidgetPickerDialog / useWidgetAddControl —
       await result.current.handleCreateNew({ title: "Hero", config: { body: "" } });
     });
 
-    expect(result.current.error).toBe("quota exceeded");
+    expect(result.current.error).toBe("failed to create widget");
     expect(result.current.pickerType).toBe("text");
     expect(props.onResolved).not.toHaveBeenCalled();
   });

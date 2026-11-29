@@ -278,7 +278,8 @@ describe("reset", () => {
     if (failure === "execute") {
       await act(async () => { await result.current.doExecute(); });
     }
-    await waitFor(() => expect(result.current.error).toBe(`${failure} failed`));
+    // A plain Error is redacted to the step's own fallback (f4b1a253).
+    await waitFor(() => expect(result.current.error).toBe(`Failed to ${failure} the forward migration`));
 
     act(() => result.current.reset());
 
@@ -352,7 +353,7 @@ describe("injected port (2026-08-14, Orc-BASH pass)", () => {
       await result.current.startPlan();
     });
 
-    await waitFor(() => expect(result.current.error).toBe("boom from fake"));
+    await waitFor(() => expect(result.current.error).toBe("Failed to plan the forward migration"));
     expect(result.current.step).toBe("idle");
   });
 });
@@ -431,7 +432,7 @@ describe("re-reads what a migration changes", () => {
 
     await runFullCeremony(result);
 
-    await waitFor(() => expect(result.current.migrate.error).toBe("connection reset"));
+    await waitFor(() => expect(result.current.migrate.error).toBe("Failed to execute the forward migration"));
     expect(result.current.migrate.step).toBe("confirmed");
     await waitFor(() => expect(schemaPort.getDatabaseSchemaState).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(timelinePort.calls.length).toBe(2));

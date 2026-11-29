@@ -384,7 +384,7 @@ describe("injected port (2026-08-14, Orc-BASH pass)", () => {
   it("surfaces a load failure from the fake port's rejected getDatabaseTimeline", async () => {
     const port = createFakeTimelineSectionPort({ getDatabaseTimelineError: new Error("boom from fake") });
     const { result } = renderHook(() => useTimelineSection({ port, host: TIMELINE_SECTION_HOST }), { wrapper });
-    await waitFor(() => expect(result.current.error).toBe("boom from fake"));
+    await waitFor(() => expect(result.current.error).toBe("failed to load the Database Timeline"));
     expect(result.current.rows).toBeNull();
   });
 });

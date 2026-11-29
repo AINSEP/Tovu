@@ -245,8 +245,9 @@ describe("describeEditFieldsError", () => {
     expect(describeEditFieldsError({ e: "not an Error instance" })).toBe("Failed to update fields");
   });
 
-  it("uses a plain Error's own message rather than the fallback", () => {
-    expect(describeEditFieldsError({ e: new Error("network down") })).toBe("network down");
+  // Inverted 2026-11-29 (owner decision 1, f4b1a253): a plain Error's message is not operator copy.
+  it("uses the fallback rather than a plain Error's own message", () => {
+    expect(describeEditFieldsError({ e: new Error("network down") })).toBe("Failed to update fields");
   });
 });
 
