@@ -70,6 +70,8 @@ function makeContractCampaign(overrides: Partial<CampaignRecord> = {}): Campaign
     counters: { recipients: 0, delivered: 0, failed: 0, bounced: 0, complained: 0, unsubscribed: 0 },
     version: 1,
     createdByPrincipal: "actor-1",
+    // The write service always stamps a creator kind; SQL stores "person" for an absent one.
+    createdByKind: "person",
     createdAt: NOW,
     updatedAt: NOW,
     ...overrides,
@@ -109,6 +111,7 @@ for (const [name, makeRepo] of campaignAdapters) {
       counters: { recipients: 0, delivered: 0, failed: 0, bounced: 0, complained: 0, unsubscribed: 0 },
       version: 1,
       createdByPrincipal: "actor-1",
+      createdByKind: "person",
       createdAt: NOW,
       updatedAt: NOW,
     };

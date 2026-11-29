@@ -114,7 +114,12 @@ function runSessionRepoSuite(adapterName: string, makeRepo: () => SessionRepoPor
     const cleared = { ...row, ip: undefined, userAgent: undefined, revokedAt: undefined };
     await repo.save(cleared);
     // Revocation is one-way: the later save drops the client metadata but cannot restore the revoked session.
-    assert.deepEqual(await repo.findById({ workspaceId: WS, id: row.id }), { ...cleared, revokedAt: row.revokedAt });
+    // A dropped optional field reads back absent (SQL) or undefined (memory) — the same thing for an
+    // optional property, so undefined-valued keys are dropped before the exact comparison.
+    const { ip: _ip, userAgent: _userAgent, ...withoutClient } = row;
+    const found = await repo.findById({ workspaceId: WS, id: row.id });
+    assert.ok(found);
+    assert.deepEqual(Object.fromEntries(Object.entries(found).filter(([, value]) => value !== undefined)), withoutClient);
   });
 
   test(`[${adapterName}] SessionRepoPort: save + findById/findByTokenHash round-trip, revoke sets revokedAt`, async () => {
