@@ -1,5 +1,5 @@
 import { tIntegrations } from "@/lib/i18n-common";
-import { describeApiError } from "@/lib/admin-http/request";
+import { ApiError, describeApiError } from "@/lib/admin-http/request";
 import { VIEWER_TIME_ZONE } from "@jini-ai/admin/shell/lib/viewer-time-zone";
 import { describe, expect, it, vi } from "vitest";
 
@@ -30,15 +30,16 @@ const SUBSCRIPTION: AdminWebhookSubscriptionResponse = {
 describe("visibleIntegrationsError", () => {
   it("prioritizes a toggle failure over delete and initial load failures", () => {
     expect(visibleIntegrationsError({ translate: tIntegrations, describeApiError,
-      toggleError: new Error("toggle denied"), deleteError: new Error("delete denied"),
-      listError: new Error("load failed"), hasSubscriptions: false, locale: "en",
+      // Distinct server messages (ApiError) keep the priority observable; plain Errors all redact.
+      toggleError: new ApiError({ message: "toggle denied", status: 403 }), deleteError: new ApiError({ message: "delete denied", status: 403 }),
+      listError: new ApiError({ message: "load failed", status: 500 }), hasSubscriptions: false, locale: "en",
     })).toBe("toggle denied");
   });
 
   it("prioritizes a delete failure over an initial load failure", () => {
     expect(visibleIntegrationsError({ translate: tIntegrations, describeApiError,
-      toggleError: null, deleteError: new Error("delete denied"),
-      listError: new Error("load failed"), hasSubscriptions: false, locale: "en",
+      toggleError: null, deleteError: new ApiError({ message: "delete denied", status: 403 }),
+      listError: new ApiError({ message: "load failed", status: 500 }), hasSubscriptions: false, locale: "en",
     })).toBe("delete denied");
   });
 

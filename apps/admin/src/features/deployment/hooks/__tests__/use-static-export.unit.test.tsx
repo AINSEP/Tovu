@@ -65,7 +65,7 @@ describe("useStaticExport — initial load", () => {
 
     await waitFor(() => expect(result.current.loadError).not.toBeNull());
     expect(result.current.loadError).toContain("Could not load the export status");
-    expect(result.current.loadError).toContain("disk error");
+    expect(result.current.loadError).toBe("Could not load the export status (unknown error).");
   });
 });
 
@@ -137,7 +137,7 @@ describe("useStaticExport — trigger", () => {
     });
 
     expect(result.current.triggerError).toContain("Could not start the export");
-    expect(result.current.triggerError).toContain("an export is already running");
+    expect(result.current.triggerError).toBe("Could not start the export (unknown error).");
     expect(result.current.run).toEqual(IDLE_RUN);
     expect(result.current.triggering).toBe(false);
   });
@@ -351,7 +351,7 @@ describe("useStaticExport — poll loop", () => {
     // itself was never touched or faked to force this, only a separate gate — the run's own status
     // is still exactly what the last successful read reported.
     expect(result.current.pollError).toContain("Lost track of this export's status");
-    expect(result.current.pollError).toContain("ECONNREFUSED");
+    expect(result.current.pollError).toBe("Lost track of this export's status and stopped checking (unknown error). It may still be running — try again in a moment.");
     expect(result.current.isRunning).toBe(false);
     expect(result.current.run?.status).toBe("running");
 

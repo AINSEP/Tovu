@@ -188,7 +188,7 @@ describe("useSourceControlCredentials", () => {
     const { result } = renderHook(() => useSourceControlCredentials({ port: port, t: T, locale: "en" }), { wrapper });
 
     await waitFor(() => expect(result.current.loadError).not.toBeNull());
-    expect(result.current.loadError).toContain("network down");
+    expect(result.current.loadError).toBe("Could not load source control connections (unknown error).");
   });
 
   it("setToken/setField update only the targeted row's own draft state", async () => {
@@ -272,7 +272,7 @@ describe("useSourceControlCredentials", () => {
   });
 
   it.each([
-    [new Error("server exploded"), "Could not save this connection (server exploded)."],
+    [new Error("server exploded"), "Could not save this connection (unknown error)."],
     [new ApiError({ message: "duplicate", status: 409 }, { code: "DUPLICATE_LABEL" }), "This connection was already saved — reload the page and try again."],
     [new ApiError({ message: "bad request", status: 400 }, { code: "VALIDATION", body: { detail: "token is required" } }), "Could not save this connection (token is required)."],
     [new ApiError({ message: "server exploded", status: 500 }), "Could not save this connection (server exploded)."],

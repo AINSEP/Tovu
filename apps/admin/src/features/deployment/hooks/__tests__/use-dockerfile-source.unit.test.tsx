@@ -79,7 +79,7 @@ describe("useDockerfileSource — load", () => {
 
     await waitFor(() => expect(result.current.error).not.toBeNull());
     expect(result.current.error).toContain("Could not load the Dockerfile");
-    expect(result.current.error).toContain("disk error");
+    expect(result.current.error).toBe("Could not load the Dockerfile (unknown error).");
   });
 });
 
@@ -326,7 +326,7 @@ describe("useDockerfileSource — save", () => {
     await waitFor(() => expect(result.current.saveError).not.toBeNull());
 
     expect(result.current.saveError).toContain("Could not save the Dockerfile");
-    expect(result.current.saveError).toContain("disk full");
+    expect(result.current.saveError).toBe("Could not save the Dockerfile (unknown error).");
     expect(result.current.error).toBeNull();
     expect(result.current.saveConflict).toBeNull();
     // The failed write must not have clobbered the in-progress edit.
