@@ -549,7 +549,7 @@ describe("injected port (useWiredX conversion coverage)", () => {
       await result.current.save();
     });
 
-    expect(result.current.error).toBe("save exploded");
+    expect(result.current.error).toBe("save failed");
   });
 
   it("shows the translated conflict copy, not the raw server message, when a save loses the compare-and-set", async () => {
@@ -634,7 +634,7 @@ describe("injected port (useWiredX conversion coverage)", () => {
     });
 
     expect(port.entries[0]!.status).toBe("draft");
-    expect(result.current.error).toBe("save exploded");
+    expect(result.current.error).toBe("save failed");
   });
 });
 

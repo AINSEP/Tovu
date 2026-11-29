@@ -100,7 +100,7 @@ describe("useStaticPublish — field state", () => {
     const { result } = renderHook(() => useStaticPublish({ hooks, deps: { ...deps, setTimeout, clearTimeout }, port, t: fakeT, locale: fakeLocale }), { wrapper });
     expect(result.current.target).toBe("");
     expect(result.current.selectedTarget).toBeUndefined();
-    await waitFor(() => expect(result.current.targetsError).toContain("boom"));
+    await waitFor(() => expect(result.current.targetsError).toBe("Could not load the publish status (The publish service returned no explanation. Check publish status before trying again, and report this message if the problem continues.)."));
     expect(result.current.canPreview).toBe(false);
   });
 
@@ -480,7 +480,7 @@ describe("useStaticPublish — preview", () => {
       await result.current.checkPreview();
     });
     expect(result.current.previewError).toContain("Could not check this target");
-    expect(result.current.previewError).toContain("boom");
+    expect(result.current.previewError).toBe("Could not check this target (The publish service returned no explanation. Check publish status before trying again, and report this message if the problem continues.).");
   });
 });
 
@@ -625,7 +625,7 @@ describe("useStaticPublish — publish trigger and poll", () => {
     });
 
     expect(result.current.publishError).toContain("Could not start the publish");
-    expect(result.current.publishError).toContain("a publish is already running");
+    expect(result.current.publishError).toBe("Could not start the publish (The publish service returned no explanation. Check publish status before trying again, and report this message if the problem continues.).");
   });
 
   it("explains a publish rejection without a message and retains copyable redacted evidence", async () => {
@@ -769,7 +769,7 @@ describe("useStaticPublish — publish trigger and poll", () => {
     // itself was never touched or faked to force this, only a separate gate — the run's own status
     // is still exactly what the last successful read reported.
     expect(result.current.pollError).toContain("Lost track of this publish's status");
-    expect(result.current.pollError).toContain("ECONNREFUSED");
+    expect(result.current.pollError).toBe("Lost track of this publish's status and stopped checking (The publish service returned no explanation. Check publish status before trying again, and report this message if the problem continues.). It may still be running — try again in a moment.");
     expect(result.current.isPublishing).toBe(false);
     expect(result.current.run?.status).toBe("running");
 
@@ -908,7 +908,7 @@ describe("useStaticPublish — initial load", () => {
     const { result } = renderHook(() => useStaticPublish({ hooks, deps: { ...deps, setTimeout, clearTimeout }, port, t: fakeT, locale: fakeLocale }), { wrapper });
     await waitFor(() => expect(result.current.loadError).not.toBeNull());
     expect(result.current.loadError).toContain("Could not load the publish status");
-    expect(result.current.loadError).toContain("disk error");
+    expect(result.current.loadError).toBe("Could not load the publish status (The publish service returned no explanation. Check publish status before trying again, and report this message if the problem continues.).");
   });
 });
 
