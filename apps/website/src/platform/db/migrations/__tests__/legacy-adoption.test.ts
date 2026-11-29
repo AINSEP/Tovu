@@ -169,3 +169,24 @@ describe("0000_legacy_baseline on SQLite", () => {
     }
   });
 });
+
+test("readFrozenChain refuses a drizzle journal that no longer matches the freeze, by length or by last tag", () => {
+  const journalDir = (entries: Array<{ idx: number; tag: string; when: number }>) => {
+    const dir = fs.mkdtempSync(path.join(tmp, "journal-"));
+    fs.mkdirSync(path.join(dir, "meta"));
+    fs.writeFileSync(path.join(dir, "meta", "_journal.json"), JSON.stringify({ entries }));
+    return dir;
+  };
+  const frozen = `the legacy drizzle chain is frozen at ${FROZEN_CHAIN.length} entries ending ${FROZEN_CHAIN.lastTag}`;
+  const sameLength = chain.map(entry => ({ idx: entry.index, tag: entry.tag, when: entry.when }));
+  sameLength[sameLength.length - 1] = { ...sameLength[sameLength.length - 1]!, tag: "0077_renamed" };
+  assert.throws(() => readFrozenChain({}, { dir: journalDir(sameLength) }), {
+    message: `${frozen}; found ${FROZEN_CHAIN.length} ending 0077_renamed. Schema changes are TS steps in platform/db/migrations (ADR-066).`,
+  });
+  assert.throws(() => readFrozenChain({}, { dir: journalDir([{ idx: 0, tag: FROZEN_CHAIN.lastTag, when: 0 }]) }), {
+    message: `${frozen}; found 1 ending ${FROZEN_CHAIN.lastTag}. Schema changes are TS steps in platform/db/migrations (ADR-066).`,
+  });
+  assert.throws(() => readFrozenChain({}, { dir: journalDir([]) }), {
+    message: `${frozen}; found 0 ending undefined. Schema changes are TS steps in platform/db/migrations (ADR-066).`,
+  });
+});
