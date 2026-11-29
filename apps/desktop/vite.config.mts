@@ -37,10 +37,11 @@ export default defineConfig({
     port: 5175,
     strictPort: true,
     // Runner also allowed a sibling `../Jini` checkout here, because it consumed Jini through
-    // `file:` dependencies. This package resolves `@jini-ai/chat` from the registry into its own
-    // `node_modules`, so there is no out-of-tree path to allow.
+    // `file:` dependencies. This package resolves `@jini-ai/chat` from the registry, so no
+    // out-of-tree checkout is allowed. The root node_modules IS allowed: apps/desktop is a root npm
+    // workspace (2026-11-29), so npm hoists `@jini-ai/chat` and the rest there, outside `here`.
     fs: {
-      allow: [here],
+      allow: [here, path.join(here, '..', '..', 'node_modules')],
     },
   },
 });

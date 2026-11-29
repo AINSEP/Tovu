@@ -19,7 +19,10 @@ test("the renderer dev server may serve @jini-ai/chat from wherever npm installe
   const entry = createRequire(path.join(DESKTOP_DIR, "package.json")).resolve("@jini-ai/chat/react");
   const marker = `${path.sep}node_modules${path.sep}@jini-ai${path.sep}chat${path.sep}`;
   // A linked Jini checkout resolves to its own real path, outside any install; not this rule's case.
-  if (!entry.includes(marker)) return t.skip("@jini-ai/chat is linked to a Jini checkout");
+  if (!entry.includes(marker)) {
+    t.skip("@jini-ai/chat is linked to a Jini checkout");
+    return;
+  }
   const installed = entry.slice(0, entry.indexOf(marker) + marker.length);
   const allow = config.server?.fs?.allow ?? [];
   assert.ok(allow.some((dir) => installed.startsWith(fs.realpathSync(dir) + path.sep)), `${installed} is outside ${allow.join(", ")}`);
