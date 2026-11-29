@@ -221,8 +221,10 @@ function sitesHomePorts(overrides: Partial<SitesHomeBootPorts<{ id: string }>> =
 }
 
 test("sites home registers everything in order, installs the menu, then opens its one window", () => {
-  const s = sitesHomePorts();
+  const choices: string[] = [];
+  const s = sitesHomePorts({ registerRunnerIpcStubs: ({ workspaceChat }) => { choices.push(workspaceChat); s.calls.push("registerRunnerIpcStubs"); } });
   runSitesHomeBoot({ ports: s.ports });
+  assert.deepEqual(choices, ["stubbed"]);
   assert.deepEqual(s.calls, [
     "settleDevFallbackRows", "buildProjectDeps", "registerSiteIpcHandlers", "startSiteDiscovery",
     "registerAppVersionIpc", "registerResourcesIpc", "registerOwnerStoreIpc", "settleLegacyOwnerStore",
@@ -251,6 +253,27 @@ test("the real site handlers claim their channels before the runner stubs", () =
   const s = sitesHomePorts();
   runSitesHomeBoot({ ports: s.ports });
   assert.ok(s.calls.indexOf("registerSiteIpcHandlers") < s.calls.indexOf("registerRunnerIpcStubs"));
+});
+
+test("sites home only claims real chat on explicit opt-in and does so once before the window", () => {
+  const choices: string[] = [];
+  const s = sitesHomePorts({ registerRunnerIpcStubs: ({ workspaceChat }) => { choices.push(workspaceChat); } });
+  runSitesHomeBoot({ ports: s.ports }, { registerWorkspaceChat: () => { s.calls.push("registerWorkspaceChat"); } });
+  s.activate();
+  assert.deepEqual(choices, ["embedded"]);
+  assert.equal(s.calls.filter(call => call === "registerWorkspaceChat").length, 1);
+  assert.ok(s.calls.indexOf("registerWorkspaceChat") < s.calls.indexOf("open"));
+});
+
+test("attach and own-server never enter the sites-home chat selection", async () => {
+  const optedIn = sitesHomePorts();
+  for (const mode of [{ kind: "attach", url: "http://127.0.0.1:8080" }, { kind: "own-server" }] as const) {
+    const { ports } = desktopPorts(mode, {
+      bootSitesHomeMode: () => runSitesHomeBoot({ ports: optedIn.ports }, { registerWorkspaceChat: () => assert.fail("not sites home") }),
+    });
+    await runDesktopBoot({ ports });
+  }
+  assert.deepEqual(optedIn.calls, []);
 });
 
 test("sites home under self-test installs the tracker after the menu and before the window", () => {

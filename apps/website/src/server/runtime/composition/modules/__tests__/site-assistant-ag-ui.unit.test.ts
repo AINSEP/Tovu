@@ -1,28 +1,34 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createVisitorAgUiWriter, readVisitorChatInput, selectVisitorChatWire } from "../site-assistant-ag-ui.js";
+import { createAgUiSseWriter, createAgUiTextSegment } from "@jini-ai/chat/server/ag-ui";
+import { readVisitorChatInput, selectVisitorChatWire, VISITOR_DIRECTIVE_EVENT } from "../site-assistant-ag-ui.js";
+
+const segment = {
+  ids: { next: ({ prefix, ordinal }: { prefix: string; ordinal: number }) => `${prefix}-${ordinal}` },
+  customEventNames: { usage: "usage", status: "status", extensionPrefix: "ext." },
+  threadId: "visitor-thread", runId: "visitor-run",
+  copy: { noReply: "the assistant sent no reply", interrupted: "the reply was interrupted" },
+};
 
 function writerFixture() {
   const chunks: string[] = [];
-  const writer = createVisitorAgUiWriter({
-    ids: { next: ({ prefix, ordinal }) => `${prefix}-${ordinal}` },
-    encode: (event) => JSON.stringify(event), write: (chunk) => { chunks.push(chunk); },
-    threadId: "visitor-thread", runId: "visitor-run",
-    copy: { noReply: "No answer was available.", interrupted: "The answer was interrupted." },
+  const { writeEvent } = createAgUiSseWriter({
+    encoder: { getContentType: () => "text/event-stream", encodeSSE: (event) => JSON.stringify(event) },
+    write: ({ chunk }) => { chunks.push(chunk); },
   });
-  return { writer, events: () => chunks.map((chunk) => JSON.parse(chunk) as { type: string }) };
+  return { writer: createAgUiTextSegment({ ...segment, writeEvent }), events: () => chunks.map((chunk) => JSON.parse(chunk) as { type: string }) };
 }
 
 test("the visitor writer forwards directives until interrupt, then suppresses output from the old segment", () => {
   const { writer, events } = writerFixture();
-  writer.start();
-  writer.directive({ value: { type: "display", text: "Approval controls" } });
+  writer.start({});
+  writer.custom({ name: VISITOR_DIRECTIVE_EVENT, value: { type: "display", text: "Approval controls" } });
   writer.interrupt({ interrupt: { id: "approval-2", reason: "confirmation", message: "Approve this action?" } });
-  writer.directive({ value: { type: "display", text: "Late controls" } });
+  writer.custom({ name: VISITOR_DIRECTIVE_EVENT, value: { type: "display", text: "Late controls" } });
   writer.text({ delta: "Late reply" });
   writer.finish({ outcome: { kind: "ok", reason: "stop" } });
-  writer.settle();
+  writer.settle({});
 
   assert.deepEqual(events(), [
     { type: "RUN_STARTED", threadId: "visitor-thread", runId: "visitor-run" },
@@ -32,9 +38,9 @@ test("the visitor writer forwards directives until interrupt, then suppresses ou
   ]);
 });
 
-test("only an explicit, non-zero-quality agui=1 event-stream range selects the AG-UI wire", () => {
+test("only explicit positive-quality AG-UI negotiation selects the new writer", () => {
   const cases: [string | undefined, string][] = [
-    [undefined, "legacy"], ["", "legacy"],
+    [undefined, "legacy"], ["", "legacy"], ["*/*; agui=1", "legacy"], ["text/*; agui=1", "legacy"],
     ["text/event-stream", "legacy"], ["text/event-stream; agui=2", "legacy"], ["application/json; agui=1", "legacy"],
     ["text/event-stream; agui=1; q=0", "legacy"],
     ["text/event-stream; agui=1", "ag-ui"], ["TEXT/Event-Stream ; AGUI = 1 ; q=0.5", "ag-ui"],
@@ -63,7 +69,7 @@ test("an AG-UI body is read to one visitor turn, or refused before any spend", (
 
 test("the visitor writer holds leading whitespace, nests a page action under the open message, and ends once", () => {
   const { writer, events } = writerFixture();
-  writer.start();
+  writer.start({});
   writer.toolCall({ toolCallId: "call-0", toolCallName: "page.scroll", args: "{}" });
   writer.text({ delta: "  " });
   writer.text({ delta: "Hi" });
@@ -71,7 +77,7 @@ test("the visitor writer holds leading whitespace, nests a page action under the
   writer.toolCall({ toolCallId: "call-1", toolCallName: "page.highlight", args: "{\"id\":\"a\"}" });
   writer.finish({ outcome: { kind: "error", message: "Public failure." } });
   writer.toolCall({ toolCallId: "call-2", toolCallName: "page.scroll", args: "{}" });
-  writer.settle();
+  writer.settle({});
   const all = events() as { type: string; delta?: string; messageId?: string; parentMessageId?: string; toolCallId?: string; message?: string; code?: string }[];
   const opened = all.find((event) => event.type === "TEXT_MESSAGE_START")?.messageId;
   assert.equal(typeof opened, "string");
@@ -85,15 +91,15 @@ test("the visitor writer holds leading whitespace, nests a page action under the
 
 test("a whitespace-only reply ends as the no-reply error, and a turn that never finishes settles as interrupted", () => {
   const silent = writerFixture();
-  silent.writer.start();
+  silent.writer.start({});
   silent.writer.text({ delta: "   " });
   silent.writer.finish({ outcome: { kind: "ok", reason: "stop" } });
-  assert.deepEqual(silent.events().filter((event) => event.type !== "RUN_STARTED"), [{ type: "RUN_ERROR", message: "No answer was available.", code: "NO_REPLY" }]);
+  assert.deepEqual(silent.events().filter((event) => event.type !== "RUN_STARTED"), [{ type: "RUN_ERROR", message: "the assistant sent no reply", code: "NO_REPLY" }]);
 
   const dropped = writerFixture();
-  dropped.writer.start();
-  dropped.writer.settle();
-  assert.deepEqual(dropped.events().at(-1), { type: "RUN_ERROR", message: "The answer was interrupted.", code: "INTERRUPTED" });
+  dropped.writer.start({});
+  dropped.writer.settle({});
+  assert.deepEqual(dropped.events().at(-1), { type: "RUN_ERROR", message: "the reply was interrupted", code: "INTERRUPTED" });
 
   const coded = writerFixture();
   coded.writer.text({ delta: "Partial" });
@@ -103,9 +109,11 @@ test("a whitespace-only reply ends as the no-reply error, and a turn that never 
 
 test("optional AG-UI fields are absent, not undefined, on the events handed to the encoder", () => {
   const raw: Record<string, unknown>[] = [];
-  const writer = createVisitorAgUiWriter({ ids: { next: ({ prefix, ordinal }) => `${prefix}-${ordinal}` },
-    encode: (event) => { raw.push(event as unknown as Record<string, unknown>); return ""; }, write: () => {},
-    threadId: "visitor-thread", runId: "visitor-run", copy: { noReply: "none", interrupted: "cut" } });
+  const { writeEvent } = createAgUiSseWriter({
+    encoder: { getContentType: () => "text/event-stream", encodeSSE: (event) => { raw.push({ ...event }); return ""; } },
+    write: () => {},
+  });
+  const writer = createAgUiTextSegment({ ...segment, writeEvent });
   writer.toolCall({ toolCallId: "call-0", toolCallName: "page.scroll", args: "{}" });
   writer.text({ delta: "Hi" });
   writer.finish({ outcome: { kind: "error", message: "Public failure." } });

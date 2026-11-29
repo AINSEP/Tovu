@@ -71,10 +71,11 @@ test("expired resume is refused in plain words", async () => {
   h.park();
   h.clock.now += 60_001; // past the deadline, timer not yet fired: the claim itself must check time
   assert.equal(await h.coordinator.resumeVisitorApproval({ input: resumeInput(), owner: OWNER, attachResponse }), "expired");
-  assert.equal(h.confirms.length, 0);
   assert.equal(VISITOR_APPROVAL_EXPIRED, "This request expired. Ask again.");
+  // The late claim itself discovers expiry; a later timer callback cannot deny or abort twice.
+  assert.deepEqual(h.events, ["settle:false", "cleanup:expired"]);
   h.fireDue();
-  // Expiry abandons through the shared cleanup: the parked call is denied, never allowed.
+  assert.deepEqual(h.confirms, [{ challengeId: CHALLENGE, allow: false, owner: OWNER }]);
   assert.deepEqual(h.events, ["settle:false", "cleanup:expired"]);
 });
 
@@ -199,6 +200,16 @@ test("a bound exchange that already ended cleans up the attached segment without
   h.clock.now += 120_000;
   h.fireDue();
   assert.deepEqual(h.events, ["attach:segment:run-2", "settle:true", "cleanup:expired"]);
+});
+
+test("a refused cancellation denial still cleans up once", async () => {
+  const h = harness({ settle: async () => false });
+  assert.equal(h.park(), true);
+  const input = resumeInput({ status: "cancelled", payload: undefined });
+  assert.equal(await h.coordinator.resumeVisitorApproval({ input, owner: OWNER, attachResponse }), "stopped");
+  h.coordinator.shutdownVisitorApprovals();
+  assert.deepEqual(h.events, ["settle:false", "cleanup:stopped"]);
+  assert.deepEqual(h.confirms, [{ challengeId: CHALLENGE, allow: false, owner: OWNER }]);
 });
 
 test("a failed shutdown denial is reported while the parked execution is still cleaned up", async () => {

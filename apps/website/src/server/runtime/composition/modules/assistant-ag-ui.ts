@@ -26,7 +26,7 @@ import type { AgentRunTrackingOutcome } from "@jini-ai/core/contracts/observabil
  * not either backend's raw wire format" — one shared pivot, not two adapters that could drift:
  * Jini's `translateRunFrame` (`@jini-ai/chat/core/run-events`) is the ONE reading of a daemon SSE
  * frame (`agent`, `stdout`, `stderr`, `error`, `end`) into `AgentEvent`s plus the run's ending,
- * shared with the browser and the run finalizer, and {@link translateAgentEventToAgUi} maps that
+ * shared with the browser and the run finalizer, and Jini’s AG-UI drain maps that
  * shared `AgentEvent` shape onward into AG-UI events. Tovu supplies only the notice words
  * (`RUN_NOTICES`).
  *
@@ -48,27 +48,26 @@ import { randomUUID } from "node:crypto";
 
 import type { Express, NextFunction, Request, Response } from "express";
 
-import { EventType } from "@ag-ui/core";
+import { EventType, type Interrupt } from "@ag-ui/core";
 import { EventEncoder } from "@ag-ui/encoder";
 
-import { readAgUiLaunchFields, type AgUiLaunchFields } from "./assistant-ag-ui-launch.js";
-import { resolveAgUiRunInput, type AgUiChatMessage, type AgUiRunBody, type AgUiRunInput } from "@jini-ai/chat/server/ag-ui/run-input";
+import { createAgUiSseWriter, type AgUiSseWriter } from "@jini-ai/chat/server/ag-ui";
+import { readAgUiApprovalCard } from "@jini-ai/chat/server/ag-ui/resume";
+import { readAgUiLaunchFields, resolveAgUiRunInput, type AgUiLaunchFields, type AgUiChatMessage, type AgUiRunBody, type AgUiRunInput } from "@jini-ai/chat/server/ag-ui/run-input";
 import {
-  closeAgUiRun,
-  confirmationInterrupt,
   createAgUiTranslationState,
   drainRunFramesToAgUi,
-  readConfirmationResume,
   type AgUiEvent,
   type CustomEventNames,
   type EventIdGenerator,
 } from "@jini-ai/chat/core/ag-ui";
 
+import { readRunPageContext, type RunPageContext } from "#src/assistant/run-page-context";
 import { RUN_NOTICES } from "#src/contracts/core/assistant-run-events";
 import { requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
-import { cancelDaemonRunBestEffort, fetchAgentDaemon, fetchAgentDaemonEventStream, type DaemonCallOptions } from "./assistant-daemon-client.js";
+import { cancelDaemonRunBestEffort, fetchAgentDaemon, fetchAgentDaemonEventStream, type DaemonCallOptions, type DaemonEventStreamOptions } from "./assistant-daemon-client.js";
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
 import { assistantDaemonToken } from "../../lifecycle/assistant-daemon-connection.js";
 import type { ServerModuleHandle } from "./types.js";
@@ -76,9 +75,8 @@ import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { acceptOwnedAssistantRun, assistantRunAcceptancePorts, type AssistantRunAcceptancePorts } from "./assistant-run-acceptance.js";
 import { SURFACE_EXCHANGE_ID_PARAM } from "@jini-ai/daemon/surface-exchanges";
 import { MCP_UI_TOOL_CALLS_PATH, RUN_PRINCIPAL_HEADER } from "#src/assistant/index";
-import { ADMIN_APPROVAL_EXPIRED, type AdminAgUiApprovals, type AdminApprovalCheckpoint, type AnswerAdminExchange } from "#src/assistant/admin-ag-ui-approvals";
+import { ADMIN_APPROVAL_EXPIRED, type AdminAgUiApprovals, type AnswerAdminExchange } from "#src/assistant/admin-ag-ui-approvals";
 import { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
-import { readAdminApprovalCard, tapSseCursor } from "./assistant-ag-ui-approval-segment.js";
 
 export const AG_UI_RUN_PATH = "/api/admin/v1/assistant/ag-ui-run";
 
@@ -137,17 +135,14 @@ export const AG_UI_TRANSLATION: { readonly ids: EventIdGenerator; readonly custo
  *  is safe because `EventEncoder` holds no per-request state beyond that fixed flag. */
 const agUiEncoder = new EventEncoder();
 
-/** AG-UI's documented wire format: `data: <json>\n\n` — no `event:` field, unlike Tovu's own
- *  internal `sse()` helper in `assistant-byok.ts`. Delegates the actual framing to
- *  `@ag-ui/encoder`'s `EventEncoder.encodeSSE` rather than hand-formatting it, so this route's wire
- *  output tracks the package's own encoding, not a manually-kept-in-sync copy of it. */
-function writeAgUiEvent(res: Response, event: AgUiEvent): void {
-  res.write(agUiEncoder.encodeSSE(event));
+function createAdminWire({ res }: { res: Response }, _optional = {}): AgUiSseWriter {
+  return createAgUiSseWriter({ encoder: agUiEncoder, write: ({ chunk }) => { res.write(chunk); } });
 }
 
-function beginAgUiStream(req: Request, res: Response, requestId: string): void {
+function beginAgUiStream({ req, res, requestId }: { req: Request; res: Response; requestId: string }, _optional = {}): AgUiSseWriter {
+  const wire = createAdminWire({ res });
   res.status(200).set({
-    "content-type": agUiEncoder.getContentType(),
+    "content-type": wire.contentType,
     "cache-control": "no-cache, no-transform",
     // Same reasoning as `site-assistant.ts`'s identical guard: HTTP/2 throws
     // `ERR_HTTP2_INVALID_CONNECTION_HEADER` on a `connection` header, and dropping it changes
@@ -161,11 +156,12 @@ function beginAgUiStream(req: Request, res: Response, requestId: string): void {
     "x-tovu-request-id": requestId,
   });
   res.flushHeaders?.();
+  return wire;
 }
 
 /** The durable identity a durable-aware client sends in `forwardedProps.durableRun`: the
  *  conversation and the assistant message it already created. Bounded here, before acceptance. */
-interface AgUiDurableIdentity { readonly conversationId: string; readonly assistantMessageId: string; readonly launch: AgUiLaunchFields }
+interface AgUiDurableIdentity { readonly conversationId: string; readonly assistantMessageId: string; readonly launch: AgUiLaunchFields<RunPageContext> }
 const DURABLE_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 
 function readDurableIdentity({ body }: { body: AgUiRunBody }, _optional = {}): AgUiDurableIdentity | undefined {
@@ -174,7 +170,7 @@ function readDurableIdentity({ body }: { body: AgUiRunBody }, _optional = {}): A
   if (typeof durable !== "object" || durable === null) return undefined;
   const { conversationId, assistantMessageId } = durable as Record<string, unknown>;
   if (typeof conversationId !== "string" || typeof assistantMessageId !== "string") return undefined;
-  return DURABLE_ID.test(conversationId) && DURABLE_ID.test(assistantMessageId) ? { conversationId, assistantMessageId, launch: readAgUiLaunchFields({ durable }, {}) } : undefined;
+  return DURABLE_ID.test(conversationId) && DURABLE_ID.test(assistantMessageId) ? { conversationId, assistantMessageId, launch: readAgUiLaunchFields({ durable, readPageContext: readRunPageContext }) } : undefined;
 }
 
 /** The daemon context, built only from server-parsed fields: the verified principal is stamped
@@ -215,68 +211,58 @@ async function handleDurableAgUiRun(
     owner: principalId, observability: deps.observability, ...(approvals ? { approvals } : {}) }, {});
 }
 
-/** One AG-UI segment of an owned daemon run: subscribe (from `cursor`, when resuming), then drain.
- *  Closing this response detaches the reader only; the run is never cancelled here.
- * @complexity O(n) in the drained run frames. */
+type AdminSegmentIds = { threadId: string; runId: string; daemonRunId: string; owner: string };
+
+/** Park with the card's own record cursor before sending its interrupt. Refused parks flow as ordinary cards. */
+function createAdminPauseHook(
+  { approvals, segment }: { approvals: AdminAgUiApprovals; segment: AdminSegmentIds },
+  _optional = {},
+): (required: { event: AgUiEvent; cursor: string | undefined }, optional?: Record<string, never>) => Interrupt | undefined {
+  return ({ event, cursor }, _optional = {}) => {
+    const card = readAgUiApprovalCard({ event, extensionPrefix: AG_UI_TRANSLATION.customEventNames.extensionPrefix,
+      fallbackMessage: "Approve this action?" });
+    if (!card) return undefined;
+    const interruptId = approvals.parkAdminApproval({ ...segment, card, ...(cursor ? { cursor } : {}) });
+    if (!interruptId) return undefined;
+    // The browser uses the exchange ID to match the already-rendered card, never as authority.
+    return { id: interruptId, reason: "confirmation", message: card.message, metadata: { exchangeId: card.exchangeId } };
+  };
+}
+
+/** One segment of an owned daemon run. HTTP close detaches this subscriber without stopping the run. */
 async function followDaemonRun(
-  { req, res, requestId, threadId, runId, daemonRunId, owner, observability, approvals, parentRunId }: {
-    req: Request; res: Response; requestId: string; threadId: string; runId: string; daemonRunId: string; owner: string;
+  { req, res, requestId, threadId, runId, daemonRunId, owner, observability, approvals, parentRunId }: AdminSegmentIds & {
+    req: Request; res: Response; requestId: string;
     observability: AgUiRouteDeps["observability"]; approvals?: AdminAgUiApprovals; parentRunId?: string;
   },
-  _optional = {},
+  { cursorOverride }: { cursorOverride?: string | null } = {},
 ): Promise<void> {
+  if (res.destroyed) return;
   let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   let detached = false;
   res.on("close", () => { detached = true; reader?.cancel().catch(() => undefined); });
-  const subscribed = await subscribeToDaemonEvents(req, res, daemonRunId, { observability });
+  const subscribed = await subscribeToDaemonEvents(req, res, daemonRunId, { observability, cursorOverride });
   if (!subscribed) return;
-  if (detached) { await subscribed.cancel().catch(() => undefined); return; }
+  if (detached) { await releaseUndrainedReader({ reader: subscribed }); return; }
   reader = subscribed;
-  beginAgUiStream(req, res, requestId);
-  writeAgUiEvent(res, { type: EventType.RUN_STARTED, threadId, runId, ...(parentRunId ? { parentRunId } : {}) });
-  await drainAdminSegment({ res, reader: subscribed, threadId, runId, daemonRunId, owner, ...(approvals ? { approvals } : {}) }, {});
+  const { writeEvent } = beginAgUiStream({ req, res, requestId });
+  writeEvent({ event: { type: EventType.RUN_STARTED, threadId, runId, ...(parentRunId ? { parentRunId } : {}) } });
+  const pauseOn = approvals && createAdminPauseHook({ approvals, segment: { threadId, runId, daemonRunId, owner } });
+  await drainRunFramesToAgUi({ reader, threadId, runId, state: createAgUiTranslationState(AG_UI_TRANSLATION),
+    notices: RUN_NOTICES, write: (event) => { if (!detached) writeEvent({ event }); } }, {
+    interruptionMessage: AG_UI_INTERRUPTION_MESSAGE, failureMessage: AG_UI_FAILURE_MESSAGE,
+    pauseOn: (frame) => detached ? undefined : pauseOn?.(frame),
+  });
+  reader = null; // The drain owns cancellation and lock release once it has the reader.
+  if (!detached) res.end();
 }
 
-/**
- * Drains one segment. With the resume path composed, an identified approval card parks FIRST (owner,
- * thread, this segment's run id, daemon run, exchange, stream cursor, deadline); then the card itself
- * streams exactly as on the ordinary path (the existing approval card renders unchanged), and the
- * segment ends with the AG-UI interrupt (`RUN_FINISHED`, `outcome.type: "interrupt"`) naming that
- * card's exchange, so the client routes THAT card's decision to the AG-UI resume.
- * Without it — or when the caps refuse the park — the card streams as an ordinary card, as before.
- * @complexity O(n) in the drained run frames. */
-async function drainAdminSegment(
-  { res, reader, threadId, runId, daemonRunId, owner, approvals }: {
-    res: Response; reader: ReadableStreamDefaultReader<Uint8Array>; threadId: string; runId: string; daemonRunId: string; owner: string; approvals?: AdminAgUiApprovals;
-  },
-  _optional = {},
+/** The response closed before the reader could be handed to Jini's drain. */
+async function releaseUndrainedReader(
+  { reader }: { reader: ReadableStreamDefaultReader<Uint8Array> }, _optional = {},
 ): Promise<void> {
-  const tap = approvals ? tapSseCursor({ reader }) : { reader, cursor: (): string | undefined => undefined };
-  const state = createAgUiTranslationState(AG_UI_TRANSLATION);
-  let parked = false;
-  const write = (event: AgUiEvent): void => {
-    // After the interrupt this segment is over; the drain's own words for the detached stream
-    // (an "interrupted" RUN_ERROR) describe our deliberate close, not the turn, so they are dropped.
-    if (parked) return;
-    const card = approvals ? readAdminApprovalCard({ event, extensionPrefix: AG_UI_TRANSLATION.customEventNames.extensionPrefix }) : undefined;
-    const cursor = tap.cursor();
-    const interruptId = card ? approvals?.parkAdminApproval({ owner, threadId, runId, daemonRunId, card, ...(cursor ? { cursor } : {}) }) : undefined;
-    writeAgUiEvent(res, event);
-    if (!card || !interruptId) return;
-    parked = true;
-    for (const closing of closeAgUiRun({ state })) writeAgUiEvent(res, closing);
-    // `metadata.exchangeId` only tells the client which rendered card this interrupt is; it is not
-    // authority. The exchange id already rides inside the card HTML today, the resume body never
-    // supplies it (the parked record does), and the daemon checks the run principal on every
-    // exchange answer — so knowing it lets nobody answer someone else's approval.
-    writeAgUiEvent(res, confirmationInterrupt({ threadId, runId,
-      interrupt: { id: interruptId, reason: "confirmation", message: card.message, metadata: { exchangeId: card.exchangeId } } }));
-    // Detach, never Stop: the held tool call keeps waiting in the daemon for the resume.
-    void reader.cancel().catch(() => undefined);
-  };
-  await drainRunFramesToAgUi({ reader: tap.reader, threadId, runId, state, notices: RUN_NOTICES, write },
-    { interruptionMessage: AG_UI_INTERRUPTION_MESSAGE, failureMessage: AG_UI_FAILURE_MESSAGE });
-  res.end();
+  await reader.cancel().catch(() => undefined);
+  reader.releaseLock();
 }
 
 /** The daemon's existing guarded answer for one exchange (`mcp-ui/tool-calls`, exchange delivery),
@@ -291,30 +277,6 @@ export const answerDaemonApprovalExchange: AnswerAdminExchange = async ({ owner,
   return response?.ok === true;
 };
 
-const MAX_WIRE_ID_CHARS = 128;
-
-/** Only the addressing fields of an untrusted resume: one entry, bounded ids. The decision is read
- *  later by Jini against the parked binding. */
-function addressedAdminResume({ body }: { body: unknown }, _optional = {}): { interruptId: string; runId: string } | undefined {
-  const { resume, runId } = (body ?? {}) as { resume?: unknown; runId?: unknown };
-  if (!Array.isArray(resume) || resume.length !== 1) return undefined;
-  const interruptId = (resume[0] as { interruptId?: unknown } | null)?.interruptId;
-  const bounded = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= MAX_WIRE_ID_CHARS;
-  return bounded(interruptId) && bounded(runId) ? { interruptId, runId } : undefined;
-}
-
-/** Validates a resume against its parked record before anything is consumed: the session owner (never
- *  a body field), thread, parent run, interrupt id, a fresh run id and a recognized decision. */
-function validAdminResume(
-  { body, owner, approvals }: { body: unknown; owner: string; approvals: AdminAgUiApprovals }, _optional = {},
-): { parked: AdminApprovalCheckpoint; interruptId: string; runId: string; decision: "allow" | "deny" } | undefined {
-  const addressed = addressedAdminResume({ body });
-  const parked = addressed ? approvals.peekAdminApproval({ interruptId: addressed.interruptId }) : undefined;
-  if (!addressed || !parked || parked.owner !== owner || addressed.runId === parked.parentRunId) return undefined;
-  const answer = readConfirmationResume({ input: body, threadId: parked.threadId, runId: parked.parentRunId, interruptId: addressed.interruptId });
-  return answer ? { parked, ...addressed, decision: answer.decision } : undefined;
-}
-
 /**
  * The resume branch of the AG-UI route, before any run start or acceptance. The approval owner is
  * the authenticated admin session (the route's session gate ran first; there is no ownerless
@@ -328,15 +290,12 @@ export async function handleAdminAgUiResume(
 ): Promise<void> {
   res.setHeader("Cache-Control", "no-store");
   const owner = getAuthedPrincipal(res).id;
-  const valid = validAdminResume({ body: req.body, owner, approvals: ports.approvals });
-  const result = valid ? await ports.approvals.redeemAgUiApproval({ owner, threadId: valid.parked.threadId, parentRunId: valid.parked.parentRunId,
-    interruptId: valid.interruptId, decision: valid.decision }) : "expired";
-  if (!valid || result === "expired") { if (!res.headersSent) res.status(400).json({ error: ADMIN_APPROVAL_EXPIRED }); return; }
-  // The reconnect cursor is the park checkpoint, never a browser-chosen `Last-Event-ID`.
-  delete req.headers["last-event-id"];
-  if (valid.parked.cursor) req.headers["last-event-id"] = valid.parked.cursor;
-  await followDaemonRun({ req, res, requestId: randomUUID(), threadId: valid.parked.threadId, runId: valid.runId, parentRunId: valid.parked.parentRunId,
-    daemonRunId: valid.parked.daemonRunId, owner, observability: ports.observability, approvals: ports.approvals }, {});
+  const result = await ports.approvals.redeemAgUiApproval({ input: req.body, owner });
+  if (result === "expired") { if (!res.headersSent) res.status(400).json({ error: ADMIN_APPROVAL_EXPIRED }); return; }
+  const { checkpoint, runId } = result;
+  await followDaemonRun({ req, res, requestId: randomUUID(), threadId: checkpoint.threadId, runId, parentRunId: checkpoint.parentRunId,
+    daemonRunId: checkpoint.daemonRunId, owner, observability: ports.observability, approvals: ports.approvals },
+    { cursorOverride: checkpoint.cursor ?? null });
 }
 
 /** A Stop that beat acceptance (by message id) leaves a terminal tombstone the acceptance replays
@@ -347,9 +306,9 @@ export async function handleAdminAgUiResume(
 function answerStoppedAgUiRun(
   { req, res, run, accepted }: { req: Request; res: Response; run: AgUiRunInput; accepted: { runId: string; conversationId: string } }, _optional = {},
 ): void {
-  beginAgUiStream(req, res, run.requestId);
-  writeAgUiEvent(res, { type: EventType.RUN_STARTED, threadId: accepted.conversationId, runId: accepted.runId });
-  writeAgUiEvent(res, { type: EventType.RUN_FINISHED, threadId: accepted.conversationId, runId: accepted.runId });
+  const { writeEvent } = beginAgUiStream({ req, res, requestId: run.requestId });
+  writeEvent({ event: { type: EventType.RUN_STARTED, threadId: accepted.conversationId, runId: accepted.runId } });
+  writeEvent({ event: { type: EventType.RUN_FINISHED, threadId: accepted.conversationId, runId: accepted.runId } });
   res.end();
 }
 
@@ -420,7 +379,7 @@ async function refuseDaemonStart(
  * own doc for why this specific stream needs `node:http`'s no-default-timeout transport: a parked
  * tool call can leave the daemon silent well past `fetch`'s default idle-body timeout, which is not a
  * stall on this endpoint, it's the normal shape of a human-in-the-loop wait. */
-async function subscribeToDaemonEvents(req: Request, res: Response, daemonRunId: string, daemon: DaemonCallOptions): Promise<ReadableStreamDefaultReader<Uint8Array> | null> {
+async function subscribeToDaemonEvents(req: Request, res: Response, daemonRunId: string, daemon: DaemonEventStreamOptions): Promise<ReadableStreamDefaultReader<Uint8Array> | null> {
   const eventsUpstream = await fetchAgentDaemonEventStream({ req, res, path: `/api/runs/${encodeURIComponent(daemonRunId)}/events` }, daemon);
   if (!eventsUpstream) return null; // fetchAgentDaemonEventStream already wrote a 503/502.
   if (eventsUpstream.statusCode < 200 || eventsUpstream.statusCode >= 300) {
@@ -510,13 +469,13 @@ function armLegacyCancelOnClose(
   { req, res, state, daemon }: { req: Request; res: Response; state: LegacyAgUiRunState; daemon: LegacyDaemonCall }, _optional = {},
 ): void {
   res.on("close", () => {
-    // Closing the response already ends this reader; cancellation is best-effort cleanup.
-    state.reader?.cancel().catch(() => undefined);
     if (state.runFinished) return;
+    state.closedEarly = true;
+    state.reader?.cancel().catch(() => undefined);
     if (state.daemonRunId) {
       state.runTracker.setOutcome({ status: "canceled" });
       cancelDaemonRunBestEffort({ req, res, daemonRunId: state.daemonRunId }, daemon);
-    } else state.closedEarly = true;
+    }
   });
 }
 
@@ -536,7 +495,6 @@ async function handleLegacyAgUiRun(
   const principal = getAuthedPrincipal(res);
   const started = await startDaemonRun(req, res, run, principal.id, daemon);
   if (!started.ok) return undefined;
-  state.daemonRunId = started.daemonRunId;
   return deps.tracker.trace({ name: "assistant.run",
     run: (span) => streamLegacyDaemonRun({ req, res, run, daemonRunId: started.daemonRunId, span, state, daemon }, {}) },
   { agent: { runId: started.daemonRunId, conversationId: run.threadId, agentName: run.agentId } });
@@ -549,6 +507,8 @@ async function streamLegacyDaemonRun(
   { req: Request; res: Response; run: AgUiRunInput; daemonRunId: string; span: TrackerSpan<AgentRunTrackingOutcome>; state: LegacyAgUiRunState; daemon: LegacyDaemonCall },
   _optional = {},
 ): Promise<void> {
+  // Publish the run and its span together so only one close path sends Stop.
+  state.daemonRunId = daemonRunId;
   state.runTracker = span;
   if (state.closedEarly) {
     span.setOutcome({ status: "canceled" });
@@ -558,18 +518,22 @@ async function streamLegacyDaemonRun(
 
   const subscribedReader = await subscribeToDaemonEvents(req, res, daemonRunId, daemon);
   if (!subscribedReader) {
-    span.setOutcome({ status: "failed" });
+    if (!state.closedEarly) span.setOutcome({ status: "failed" });
     return;
   }
+  if (state.closedEarly) { await releaseUndrainedReader({ reader: subscribedReader }); return; }
   state.reader = subscribedReader;
 
-  beginAgUiStream(req, res, run.requestId);
-  writeAgUiEvent(res, { type: EventType.RUN_STARTED, threadId: run.threadId, runId: run.runId });
+  const { writeEvent } = beginAgUiStream({ req, res, requestId: run.requestId });
+  writeEvent({ event: { type: EventType.RUN_STARTED, threadId: run.threadId, runId: run.runId } });
 
   const translation = createAgUiTranslationState(AG_UI_TRANSLATION);
   const outcome = await drainRunFramesToAgUi({ reader: subscribedReader, threadId: run.threadId, runId: run.runId, state: translation,
-    notices: RUN_NOTICES, write: (event) => writeAgUiEvent(res, event) }, { interruptionMessage: AG_UI_INTERRUPTION_MESSAGE, failureMessage: AG_UI_FAILURE_MESSAGE });
+    notices: RUN_NOTICES, write: (event) => { if (!state.closedEarly) writeEvent({ event }); } },
+    { interruptionMessage: AG_UI_INTERRUPTION_MESSAGE, failureMessage: AG_UI_FAILURE_MESSAGE });
+  state.reader = null;
   state.runFinished = true;
+  if (state.closedEarly) return;
   res.end();
   span.setOutcome(outcome);
 }
@@ -599,7 +563,7 @@ export function createAssistantAgUiModule(routeDeps: RouteDeps & AgUiRouteDeps, 
         void handleAgUiRun(req, res, routeDeps, approvals ? { approvals } : {}).catch((error: unknown) => {
           reporter.record({ error, step: "assistant-ag-ui", operation: "assistant.run" }, {});
           if (res.headersSent) {
-            writeAgUiEvent(res, { type: EventType.RUN_ERROR, message: AG_UI_FAILURE_MESSAGE });
+            createAdminWire({ res }).writeEvent({ event: { type: EventType.RUN_ERROR, message: AG_UI_FAILURE_MESSAGE } });
             res.end();
           } else {
             next(error);

@@ -31,7 +31,8 @@ import { resolveClientIp } from "#src/contracts/core/rate-limit/rate-limit";
 import { listPublishedPosts } from "#src/features/post/index";
 import type { RouteDeps } from "#src/server/routes/types";
 import { EventEncoder } from "@ag-ui/encoder";
-import { createVisitorAgUiWriter, type VisitorAgUiCopy, type VisitorAgUiWriter, type VisitorChatWire, type VisitorTurnWriter } from "./site-assistant-ag-ui.js";
+import { createAgUiSseWriter, createAgUiTextSegment } from "@jini-ai/chat/server/ag-ui";
+import { VISITOR_DIRECTIVE_EVENT, type VisitorAgUiWriter, type VisitorChatWire, type VisitorTurnWriter } from "./site-assistant-ag-ui.js";
 import type { SiteAssistantTurnContext } from "./site-assistant.js";
 import type { SiteAssistantProviderConfig } from "./site-assistant-preflight.js";
 
@@ -85,7 +86,7 @@ export function createVisitorLegacyWriter({ res }: { res: Response }, _optional 
 /** Fixed visitor copy for AG-UI terminals the server writes itself. `noReply` is the widget's own
  *  no-reply reason (`apps/site-chat/src/site-assistant-errors.ts` `NO_REPLY_REASON`), so both wires
  *  render the same sentence. */
-const VISITOR_AG_UI_COPY: VisitorAgUiCopy = { noReply: "the assistant sent no reply", interrupted: "the reply was interrupted" };
+const VISITOR_AG_UI_COPY = { noReply: "the assistant sent no reply", interrupted: "the reply was interrupted" };
 /** Stateless beyond a fixed flag, so one instance serves every request (as in `assistant-ag-ui.ts`). */
 const visitorAgUiEncoder = new EventEncoder();
 
@@ -97,9 +98,25 @@ export function createVisitorTurnWriter({ res, deps, stream, wireIds }: { res: R
   return createVisitorAgUiSegmentWriter({ res, deps, wireIds });
 }
 
-export function createVisitorAgUiSegmentWriter({ res, deps, wireIds }: { res: Response; deps: RouteDeps; wireIds: { threadId: string; runId: string } }): VisitorAgUiWriter {
-  return createVisitorAgUiWriter({ ids: { next: ({ prefix }) => `${prefix}_${deps.idGen.newId()}` }, encode: (event) => visitorAgUiEncoder.encodeSSE(event),
-    write: (chunk) => { res.write(chunk); }, threadId: wireIds.threadId, runId: wireIds.runId, copy: VISITOR_AG_UI_COPY });
+/** Bind the shared AG-UI segment to the current visitor response, leaving HTTP lifetime to the route. */
+export function createVisitorAgUiSegmentWriter(
+  { res, deps, wireIds }: { res: Response; deps: RouteDeps; wireIds: { threadId: string; runId: string } }, _optional = {},
+): VisitorAgUiWriter {
+  const { writeEvent } = createAgUiSseWriter({ encoder: visitorAgUiEncoder, write: ({ chunk }) => { res.write(chunk); } });
+  const segment = createAgUiTextSegment({
+    ...wireIds, writeEvent, copy: VISITOR_AG_UI_COPY,
+    ids: { next: ({ prefix }) => `${prefix}_${deps.idGen.newId()}` },
+    customEventNames: { usage: "usage", status: "status", extensionPrefix: "ext." },
+  });
+  return {
+    start: (required = {}, optional = {}) => { segment.start(required, optional); },
+    text: segment.text,
+    directive: ({ value }, optional = {}) => { segment.custom({ name: VISITOR_DIRECTIVE_EVENT, value }, optional); },
+    finish: segment.finish,
+    interrupt: segment.interrupt,
+    toolCall: segment.toolCall,
+    settle: (required = {}, optional = {}) => { segment.settle(required, optional); },
+  };
 }
 
 export function beginStream(req: Request, res: Response): void {

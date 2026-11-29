@@ -11,7 +11,6 @@ import {
   AG_UI_RUN_PATH,
   agUiRunClient,
   createAdminAgUiRunClient,
-  guardTerminalOutcome,
   type AdminAgUiDurablePorts,
   isAgUiTransportEnabled,
 } from "../assistant-transport-ag-ui";
@@ -246,14 +245,14 @@ describe("handleAgUiEvent — event dispatch", () => {
     expect(finish).not.toHaveBeenCalled();
   });
 
-  test("RUN_ERROR reports via onError without calling finish", () => {
+  test("RUN_ERROR reports via onError and calls finish", () => {
     const h = handlers();
     const finish = vi.fn();
 
     agUiRunClient.handleAgUiEvent({ event: { type: EventType.RUN_ERROR, message: "provider overloaded" }, ctx: { collected: [], handlers: h, state: createAgUiToAgentTranslationState({ customEventNames: CUSTOM_EVENT_NAMES }, {}), finish } }, {});
 
     expect(h.errors.map((e) => e.message)).toEqual(["provider overloaded"]);
-    expect(finish).not.toHaveBeenCalled();
+    expect(finish).toHaveBeenCalledOnce();
   });
 
   test("RUN_ERROR with no message falls back to a generic AG-UI failure message", () => {
@@ -456,19 +455,15 @@ describe("startAgUiRun — request shape", () => {
     expect(result.runId).toMatch(/^agui:\d+-[a-z0-9]+$/);
   });
 
-  test("aborting the caller's input signal aborts the underlying fetch request", () => {
-    const stream = new ReadableStream<Uint8Array>({
-      pull() {
-        // never resolves on its own — only the abort propagates. Not awaiting `startAgUiRun`
-        // below: under the real-package contract it only resolves once the first event arrives,
-        // which this stream deliberately never sends — the fetch call itself is still synchronous.
-      },
-    });
-    fetchMock = vi.fn(async () => new Response(stream, { status: 200 }));
+  test("aborting the caller's input signal aborts the underlying fetch request", async () => {
+    fetchMock = vi.fn((_url: string, { signal }: RequestInit) => new Promise<Response>((_resolve, reject) => {
+      signal!.addEventListener("abort", () => reject(new DOMException("Aborted before headers", "AbortError")), { once: true });
+    }));
     vi.stubGlobal("fetch", fetchMock);
     const inputController = new AbortController();
+    const { rec, recorder } = terminalRecorder();
 
-    void agUiRunClient.startAgUiRun({ input: { history: HISTORY, signal: inputController.signal }, handlers: handlers() }, {});
+    const started = agUiRunClient.startAgUiRun({ input: { history: HISTORY, signal: inputController.signal }, handlers: recorder }, {});
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     const requestSignal = init.signal as AbortSignal;
     expect(requestSignal.aborted).toBe(false);
@@ -476,6 +471,8 @@ describe("startAgUiRun — request shape", () => {
     inputController.abort();
 
     expect(requestSignal.aborted).toBe(true);
+    await expect(started).rejects.toHaveProperty("name", "AbortError");
+    expect(rec).toEqual({ events: [], errors: [], dones: [] });
   });
 });
 
@@ -503,10 +500,12 @@ describe("startAgUiRun — SSE frame streaming end to end", () => {
     expect(h.done).toEqual(h.events);
   });
 
-  test("RUN_ERROR mid-stream reports via onError without ending the run early", async () => {
+  test("RUN_ERROR mid-stream keeps prior text and drops frames after the terminal", async () => {
     const stream = streamFromChunks([
+      frame({ type: EventType.RUN_STARTED, threadId: "t", runId: "r" }),
+      frame({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: "m1", delta: "partial reply" }),
       frame({ type: EventType.RUN_ERROR, message: "model overloaded" }),
-      frame({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: "m1", delta: "still here" }),
+      frame({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: "m1", delta: "late reply" }),
       frame({ type: EventType.RUN_FINISHED, threadId: "t", runId: "r" }),
     ]);
     fetchMock = vi.fn(async () => new Response(stream, { status: 200 }));
@@ -518,7 +517,8 @@ describe("startAgUiRun — SSE frame streaming end to end", () => {
     await flushMicrotasks();
 
     expect(h.errors.map((e) => e.message)).toEqual(["model overloaded"]);
-    expect(h.events).toEqual([{ kind: "text", text: "still here" }]);
+    expect(h.events).toEqual([{ kind: "text", text: "partial reply" }]);
+    expect(h.done).toEqual(h.events);
   });
 
   test("a transport failure after the run started reports the error AND still hands onDone the events collected before it", async () => {
@@ -928,6 +928,22 @@ describe("admin AG-UI refusals, failures, disconnects and no reply each leave on
     expect(rec.errors.length + rec.dones.length, "a refused start fires no stream callbacks on top of the rejection").toBe(0);
   });
 
+  test("an empty admin POST stream rejects with the P26 retry sentence", async () => {
+    fetchMock = vi.fn(async () => new Response(streamFromChunks([]), {
+      status: 200, headers: { "Content-Type": "text/event-stream" },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { rec, recorder } = terminalRecorder();
+    const started = agUiRunClient.startAgUiRun({
+      input: { history: HISTORY, signal: new AbortController().signal }, handlers: recorder,
+    }, {});
+
+    await expect(started).rejects.toHaveProperty("message", "The assistant stopped before replying. Send your message again.");
+    await flushMicrotasks();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(rec).toEqual({ events: [], errors: [], dones: [] });
+  });
+
   test("a daemon or provider failure (RUN_ERROR) reports one plain error and completes once", async () => {
     const message = "The assistant stopped before finishing. Send your message again.";
     fetchMock = vi.fn(async () => new Response(streamFromChunks([
@@ -955,6 +971,21 @@ describe("admin AG-UI refusals, failures, disconnects and no reply each leave on
 
     expect(rec.errors.length, "no reply is surfaced as one error the person can act on").toBe(1);
     expect(rec.errors[0]!.message).not.toMatch(/undefined|\[object/);
+  });
+
+  test("a completed admin stream with an empty transcript keeps the dock's no-reply copy", async () => {
+    fetchMock = vi.fn(async () => new Response(streamFromChunks([
+      frame({ type: EventType.RUN_STARTED, threadId: "t", runId: "r" }),
+      frame({ type: EventType.RUN_FINISHED, threadId: "t", runId: "r" }),
+    ])));
+    vi.stubGlobal("fetch", fetchMock);
+    const { rec, recorder } = terminalRecorder();
+
+    await agUiRunClient.startAgUiRun({ input: { history: HISTORY, signal: new AbortController().signal }, handlers: recorder }, {});
+    await flushMicrotasks();
+
+    expect(rec.errors.map(({ message }) => message)).toEqual(["The assistant did not reply. Send your message again."]);
+    expect(rec.dones).toEqual([[]]);
   });
 
   test("a dropped durable stream follows the same run again instead of starting a new one", async () => {
@@ -1042,41 +1073,3 @@ describe("an AG-UI attachment reaches the selected agent (client wire)", () => {
   });
 });
 
-describe("terminal outcomes at the AG-UI adapter", () => {
-  test("reports actionable copy when a run finishes without any reply", () => {
-    const { rec, recorder } = terminalRecorder();
-    const guarded = guardTerminalOutcome({ handlers: recorder, intentionalStop: () => false });
-    guarded.onDone([]);
-    expect(rec.errors.map(({ message }) => message)).toEqual(["The assistant did not reply. Send your message again."]);
-    expect(rec.dones).toEqual([[]]);
-  });
-
-  test("does not turn an intentional Stop into a missing-reply error", () => {
-    const { rec, recorder } = terminalRecorder();
-    const canceled = new AbortController();
-    const guarded = guardTerminalOutcome({ handlers: recorder, intentionalStop: () => canceled.signal.aborted });
-    canceled.abort();
-    guarded.onDone([]);
-    expect(rec.errors).toEqual([]);
-    expect(rec.dones).toEqual([[]]);
-  });
-
-  test("accepts a canonical final reply even without a live event", () => {
-    const { rec, recorder } = terminalRecorder();
-    const final: AgentEvent[] = [{ kind: "text", text: "Recovered from checkpoint." }];
-    guardTerminalOutcome({ handlers: recorder, intentionalStop: () => false }).onDone(final);
-    expect(rec.errors).toEqual([]);
-    expect(rec.dones).toEqual([final]);
-  });
-
-  test("does not duplicate the first error or replace it with generic missing-reply copy", () => {
-    const { rec, recorder } = terminalRecorder();
-    const guarded = guardTerminalOutcome({ handlers: recorder, intentionalStop: () => false });
-    const first = new Error("Assistant connection expired.");
-    guarded.onError(first);
-    guarded.onError(new Error("Second copy from the same attempt."));
-    guarded.onDone([]);
-    expect(rec.errors).toEqual([first]);
-    expect(rec.dones).toEqual([[]]);
-  });
-});

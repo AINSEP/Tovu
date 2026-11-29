@@ -26,6 +26,7 @@ import { handleStop } from "./project-ipc.server.ts";
 import { createKeyedSerializer } from "@jini-ai/sidecar/supervisor";
 import { sitesFilePath, trackSite } from "./tracked-sites.ts";
 import { sourceFunction } from "./renderer/source-test-harness.ts";
+import { disposeDesktopAgentRuntime } from "./main/boot/boot-sequence.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -108,6 +109,7 @@ test("before-quit waits on in-flight teardowns, not only on openSites", async ()
       product: { dispose: () => { shutdownOrder.push("product"); return productDisposal.promise; } } },
     siteThemePreviews: { dispose: () => { shutdownOrder.push("previews"); } },
     desktopAgentRuntime: { dispose: async () => { shutdownOrder.push("runtime"); } },
+    desktopChatHost: undefined, disposeDesktopAgentRuntime,
     desktopMcpHttp: { close: async () => { shutdownOrder.push("mcp"); } },
     stopRunningImports: async () => { shutdownOrder.push("imports"); },
     desktopAgentService: { shutdown: async () => { shutdownOrder.push("agent-service"); } },
@@ -174,6 +176,7 @@ test("Quit during a card Stop waits for its tracked teardown after openSites bec
       exit: () => assert.fail("Stop must settle before the quit deadline"),
     },
     siteThemePreviews: { dispose: () => {} }, desktopAgentRuntime: { dispose: async () => {} },
+    desktopChatHost: undefined, disposeDesktopAgentRuntime,
     desktopMcpHttp: { close: async () => {} }, desktopAgentService: { shutdown: async () => {} },
     stopRunningImports: async () => { imports++; },
     productState: { disposers: [() => { shutdownOrder.push("product-listeners"); }],
@@ -262,6 +265,7 @@ test("a failed agent-service shutdown still waits for every tracked teardown bef
     productState: { disposers: [], product: { dispose: async () => {} } },
     siteThemePreviews: { dispose: () => {} },
     desktopAgentRuntime: { dispose: async () => {} },
+    desktopChatHost: undefined, disposeDesktopAgentRuntime,
     desktopMcpHttp: { close: async () => {} },
     stopRunningImports: async () => {},
     desktopAgentService: { shutdown: async () => { throw new Error("agent service stuck"); } },

@@ -1,26 +1,59 @@
 /**
- * @file Composition root for the desktop chat's main-process half (boot wiring is owner-paused).
+ * @file Composition root for the optionally enabled desktop chat's main-process half.
  *
  * Kept out of `main.ts` so that file's hunk stays one line, and so the wiring itself (which tracked
  * site a renderer-reported `activeSiteDir` resolves to, where the agent's cwd and transcript live) is
  * testable without Electron: every Electron-owned effect arrives as a port.
  */
+import { randomUUID } from "node:crypto";
+import { statSync } from "node:fs";
+import { mkdir } from "node:fs/promises";
+import { homedir } from "node:os";
 import path from "node:path";
+import express from "express";
 import { AGENT_DEFS, runtimeSupportsExternalTools, type NativeAgentRuntime } from "@jini-ai/agent-runtime";
-import { createDesktopAgentRuntime, type DesktopAgentRuntime } from "./desktop-agent.ts";
-import { buildDesktopAgentTools, UNBUILT_SITE_TOOL_GATEWAY, type SiteToolGateway, type TurnAddressee } from "./desktop-agent-tools.ts";
 import { createAgentInventory } from "@jini-ai/agent-runtime/inventory";
+import type { ChatMessage } from "@jini-ai/chat/core";
+import type { Principal } from "@jini-ai/core";
 import { orFallback } from "@jini-ai/core/errors/idioms";
-import { createConversationStore } from "./workspace-conversation-store.ts";
-import { registerWorkspaceChatIpc, WORKSPACE_CHAT_IPC, type ChatIpcMain } from "./workspace-chat-ipc.ts";
+import { createConsoleLogger, type Clock } from "@jini-ai/core/primitives";
+import { createAssistantHost, type AssistantHost, type AssistantHostRequired } from "@jini-ai/daemon/host";
+import { createJsonConversationStore } from "@jini-ai/daemon/host/store/json";
+import { createNodeCredentialCrypto } from "@jini-ai/daemon/run-credentials";
+import { installOwnedJsonAgent } from "@jini-ai/mcp";
+import { readLoginShellEnvironment } from "@jini-ai/platform/child-environment";
+import { createSystemClock } from "@jini-ai/platform/system";
+import { buildToolCatalogQuery, createMemoryCatalogStoreFactory } from "@jini-ai/registry/tool-catalog-builder";
+import type { HostSignals } from "@tovu/contracts/host-signals";
+import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
+import { daemonRouteHost, mountJiniRoutes } from "../../website/src/platform/express/jini-routes.ts";
+import { processBuildConstants } from "../../website/src/server/runtime/composition/build-constants.ts";
+import { createTovuErrorReporter } from "../../website/src/server/runtime/composition/error-reporter.ts";
+import { createDesktopExpressBridge } from "./desktop-agent-express.ts";
+import { bindDesktopExecution, bindDesktopShutdown } from "./desktop-agent-runtime.ts";
+import { buildDesktopAgentTools, UNBUILT_SITE_TOOL_GATEWAY, type SiteToolGateway, type TurnAddressee } from "./desktop-agent-tools.ts";
+import { bindDesktopTurnPolicy } from "./desktop-agent-turn-policy.ts";
+import { resolveDesktopHostSignals } from "./desktop-host-signals.ts";
+import { desktopJsonFile } from "./durable-json-file.ts";
+import { registerWorkspaceChatIpc, WORKSPACE_CHAT_IPC, type ChatIpcMain, type WorkspaceChatIpcDeps } from "./workspace-chat-ipc.ts";
 import { readTrackedSites } from "./tracked-sites.ts";
+
+type Pad = Record<string, never>;
+type DesktopHost = AssistantHost<TurnAddressee>;
+type DesktopHostRequired = AssistantHostRequired<TurnAddressee, HostSignals, ChatMessage>;
+type DesktopHostOptions = NonNullable<Parameters<typeof createAssistantHost>[1]>;
+
+const DESKTOP_OPERATOR: Principal = Object.freeze({ id: "desktop-operator", roles: Object.freeze(["owner"]) });
+const DESKTOP_CHAT_CONTEXT = "desktop-chat";
+const AUDIT_LIST_DESCRIPTION = "List recent owner tool gaps and native tool use (type tool_gap or native_tool_used): Bash, file edits, agents, workflows and external MCP, with time, site, chat id, provider, tool, redacted command/path summary and Tool gap line if present. Read-only.";
 
 interface DesktopChatMainDeps {
   /** Optional site-settings binding; standalone desktop uses the same environment/default policy. */
-  readFullCliAccess?: (input: { addressee: TurnAddressee | null }, options?: {}) => Promise<boolean | import("@tovu/contracts/assistant-subagents-policy").AssistantCliPermissions>;
+  readFullCliAccess?: Parameters<typeof bindDesktopTurnPolicy>[0]["readFullCliAccess"];
   /** Created once at app boot, shared by detection and execution, disposed by app shutdown. */
   agentRuntime: NativeAgentRuntime;
   ipcMain: ChatIpcMain;
+  allowedSender: WorkspaceChatIpcDeps["allowedSender"];
   userDataDir: string;
   projectsPath: string;
   /** The tracked-list writer's required effect (`tracked-sites.ts` `BeforeAddedRows`), for the agent's add-site tool. */
@@ -47,33 +80,93 @@ function resolveTrackedAddressee(
   return tracked ? { siteDir: resolved, name: ports.readSiteName({ siteDir: resolved }) } : null;
 }
 
-/**
- * Starts the desktop agent and registers every chat channel. Handlers are registered synchronously;
- * the runtime binds its loopback listener in the background and handlers await it.
- *
- * @param deps Electron-owned effects as ports.
- * @param optional Site-tool gateway (unbuilt-route default) and an injectable chat factory.
- * @returns the runtime promise, for shutdown and for the tool-list evidence the report needs.
- * @complexity O(1) beyond the runtime's own startup.
- */
-function startDesktopChat(deps: DesktopChatMainDeps, optional: { siteTools?: SiteToolGateway; createDesktopAgentRuntime?: typeof createDesktopAgentRuntime } = {}): Promise<DesktopAgentRuntime> {
-  const conversations = createConversationStore({ filePath: path.join(deps.userDataDir, "desktop-chat-conversations.json") });
-  const runtime = (optional.createDesktopAgentRuntime ?? createDesktopAgentRuntime)({
-    agentRuntime: deps.agentRuntime,
-    workDir: path.join(deps.userDataDir, "desktop-agent"),
-    buildTools: ({ addresseeOf }) => buildDesktopAgentTools({
-      sitesToolContext: { userDataDir: deps.userDataDir, projectsPath: deps.projectsPath, beforeAddedRows: deps.beforeAddedRows, revealPath: ({ target }) => deps.revealPath({ target }) },
-      addresseeOf,
-      siteTools: optional.siteTools ?? UNBUILT_SITE_TOOL_GATEWAY,
+interface DesktopChatMainOptions {
+  siteTools?: SiteToolGateway;
+  createHost?: (required: DesktopHostRequired, optional?: DesktopHostOptions) => Promise<DesktopHost>;
+  mcpServeScript?: string;
+  installConnector?: typeof installOwnedJsonAgent;
+}
+
+function bindDesktopTools(
+  { deps, siteTools, clock }: { deps: DesktopChatMainDeps; siteTools: SiteToolGateway; clock: Clock },
+  _optional: Pad = {},
+): DesktopHostRequired["tools"] {
+  return {
+    build: ({ scopeOf }, _optional = {}) => buildDesktopAgentTools({
+      sitesToolContext: { userDataDir: deps.userDataDir, projectsPath: deps.projectsPath, beforeAddedRows: deps.beforeAddedRows, revealPath: deps.revealPath },
+      addresseeOf: scopeOf,
+      siteTools,
       navigate: ({ section }) => deps.broadcast({ channel: WORKSPACE_CHAT_IPC.navigate, payload: section }),
     }),
-  }, { toolGapStore: conversations, ...(deps.readFullCliAccess ? { readFullCliAccess: deps.readFullCliAccess } : {}) });
-  runtime.catch((error: unknown) => console.error("tovu-desktop: the desktop chat agent did not start", error));
+    catalog: ({ registry }, _optional = {}) => buildToolCatalogQuery({
+      source: { list: () => registry.list({}) },
+      classifier: { classify: () => "desktop" },
+      enricher: { authoredDescription: ({ description }) => description, indexedDescription: ({ description }) => description },
+      storeFactory: createMemoryCatalogStoreFactory({}),
+      clock,
+    }, { includeSearchKeywords: false, includeDoc2query: false }),
+    executorOptions: { now: clock.nowMs },
+    auditListDescription: AUDIT_LIST_DESCRIPTION,
+  };
+}
+
+function desktopHostBindings(
+  { deps, clock, conversations, versions, reporter }: {
+    deps: DesktopChatMainDeps; clock: Clock; conversations: DesktopHostRequired["conversations"];
+    versions: DesktopHostRequired["diagnostics"]["versions"];
+    reporter: ReturnType<typeof createTovuErrorReporter>;
+  },
+  { mcpServeScript, installConnector = installOwnedJsonAgent, siteTools = UNBUILT_SITE_TOOL_GATEWAY }: DesktopChatMainOptions = {},
+): DesktopHostRequired {
+  const { agentRuntime, readFullCliAccess } = deps;
+  const { hostEnv } = agentRuntime;
+  return {
+    app: createDesktopExpressBridge({ hostEnv, express, daemonRouteHost, mountJiniRoutes }),
+    identity: { principal: DESKTOP_OPERATOR, contextRef: DESKTOP_CHAT_CONTEXT, auditWorkspaceId: DESKTOP_CHAT_CONTEXT },
+    ...bindDesktopExecution({
+      agentRuntime, workDir: path.join(deps.userDataDir, "desktop-agent"),
+      ensureDirectory: async ({ path: dir }, _optional = {}) => { await mkdir(dir, { recursive: true }); },
+      execPath: process.execPath, platform: process.platform, homeDirectory: homedir, installConnector,
+      resolveMcpEntry: () => import.meta.resolve("@jini-ai/mcp"),
+    }, { mcpServeScript }),
+    tools: bindDesktopTools({ deps, siteTools, clock }),
+    conversations,
+    credentials: createNodeCredentialCrypto({}),
+    turn: bindDesktopTurnPolicy({ hostEnv, readFullCliAccess, readLoginShellEnvironment, resolveSignals: resolveDesktopHostSignals }),
+    diagnostics: {
+      versions,
+      createReporter: (_required, _optional = {}) => reporter,
+      redact: ({ text }, _optional = {}) => redactSecretShapes({ text }).text,
+      startFailureMessage: "The desktop assistant could not start this turn.",
+    },
+    shutdown: bindDesktopShutdown({ setTimer: setTimeout, clearTimer: clearTimeout }),
+  };
+}
+
+/** Register handlers immediately, then bind one host over the same transcript store used by IPC. */
+function startDesktopChat(deps: DesktopChatMainDeps, optional: DesktopChatMainOptions = {}): Promise<DesktopHost> {
+  const clock = createSystemClock();
+  const versions = processBuildConstants();
+  const reporter = createTovuErrorReporter({
+    logger: createConsoleLogger({ prefix: "" }), tracker: { error: () => undefined }, clock, versions,
+  });
+  const conversations = createJsonConversationStore<ChatMessage>({
+    file: desktopJsonFile({ filePath: path.join(deps.userDataDir, "desktop-chat-conversations.json") }),
+    now: clock.nowMs,
+    newId: (_required, _optional = {}) => randomUUID(),
+  });
+  const createHost = optional.createHost ?? createAssistantHost;
+  const runtime = Promise.resolve().then(() => createHost(desktopHostBindings({ deps, clock, conversations, versions, reporter }, optional)));
+  void runtime.catch((error: unknown) => {
+    reporter.record({ error, step: "Start desktop chat", operation: "desktop-chat.boot" });
+  });
   registerWorkspaceChatIpc({
     ipcMain: deps.ipcMain,
+    allowedSender: deps.allowedSender,
+    statDirectory: ({ directory }) => statSync(directory).isDirectory(),
     runtime,
     conversations,
-    resolveAddressee: ({ siteDir }, _options = {}) => resolveTrackedAddressee({
+    resolveAddressee: ({ siteDir }, _optional = {}) => resolveTrackedAddressee({
       siteDir,
       ports: {
         readTracked: () => readTrackedSites({ projectsPath: deps.projectsPath }),
@@ -93,4 +186,4 @@ function startDesktopChat(deps: DesktopChatMainDeps, optional: { siteTools?: Sit
 }
 
 export { startDesktopChat, resolveTrackedAddressee };
-export type { DesktopChatMainDeps };
+export type { DesktopChatMainDeps, DesktopChatMainOptions };

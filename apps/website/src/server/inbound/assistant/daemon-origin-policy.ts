@@ -12,7 +12,7 @@ import { createLocalSameOriginPolicy, type SameOriginPolicyPort } from "@jini-ai
 
 // These are the environment names the previously imported http-kit origin guard read.
 // Preserve that deployed contract when supplying the now-explicit origin configuration.
-const DAEMON_ORIGIN_CONFIG = { allowedOriginsEnvVar: "JINI_ALLOWED_ORIGINS", webPortEnvVar: "JINI_WEB_PORT", bindHostEnvVar: "JINI_BIND_HOST" };
+export const DAEMON_ORIGIN_CONFIG = Object.freeze({ allowedOriginsEnvVar: "JINI_ALLOWED_ORIGINS", webPortEnvVar: "JINI_WEB_PORT", bindHostEnvVar: "JINI_BIND_HOST" });
 
 /**
  * The resolved website listener's port, or `undefined` for a standalone daemon (no pinned listener).

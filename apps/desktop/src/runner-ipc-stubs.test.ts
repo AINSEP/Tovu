@@ -26,6 +26,20 @@ import { ZOOM_COMMAND_CHANNEL } from "./contracts/zoom.ts";
 import { registerRunnerIpcStubs, notPortedError, RUNNER_STUB_CHANNELS, RUNNER_MAIN_NOT_PORTED } from "./runner-ipc-stubs.ts";
 import type { RunnerNotPortedError } from "./runner-ipc-stubs.ts";
 import { RUNNER_APP_VERSION_CHANNEL } from "./contracts/app-version.ts";
+import { DESKTOP_CHAT_INVOKE_CHANNELS } from "./workspace-chat-ipc.ts";
+
+test("embedded chat leaves only the unimplemented attachment save stub", () => {
+  const handlers = new Map<string, () => never>();
+  const ipcMain = { handle: (channel: string, handler: () => never) => {
+    assert.ok(!handlers.has(channel), `duplicate handler for ${channel}`);
+    handlers.set(channel, handler);
+  } };
+  for (const channel of DESKTOP_CHAT_INVOKE_CHANNELS) ipcMain.handle(channel, () => assert.fail("unexpected invocation"));
+  const attachmentSave = RUNNER_CHAT_ATTACHMENT_CHANNELS.save;
+  assert.deepEqual(registerRunnerIpcStubs({ ipcMain }, { workspaceChat: "embedded" }), [attachmentSave]);
+  assert.deepEqual([...handlers.keys()].sort(), [...RUNNER_STUB_CHANNELS].sort());
+  assert.throws(handlers.get(attachmentSave)!, { code: RUNNER_MAIN_NOT_PORTED });
+});
 
 /**
  * Channels declared by `src/contracts/*.ts`, minus the push-only ones.

@@ -55,6 +55,7 @@ const TOVU_ENV_GROUPS = {
   // listener, so it gets the website's fixed-port range; there is no zero sentinel here.
   desktop: defineEnvSchema({ vars: {
     TOVU_DESKTOP_SELFTEST: optionalText({ description: "turns on the desktop self-test when '1'." }),
+    TOVU_DESKTOP_EMBEDDED_CHAT: optionalText({ description: "opts sites home into the embedded chat host when '1'." }),
     TOVU_DESKTOP_USER_DATA_DIR: optionalText({ description: "is the desktop profile directory override." }),
     TOVU_DESKTOP_PORT: optionalPort({ description: "must be a whole number from 1 to 65535 when set (the first desktop site's port).", allowZero: false }),
     TOVU_DESKTOP_CLI_MODE: optionalText({ description: "is 'source' or 'compiled'; any other value keeps the default." }),

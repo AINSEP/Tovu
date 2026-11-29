@@ -1,7 +1,8 @@
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import assert from "node:assert/strict";
-import test, { type TestContext } from "node:test";
+import { EventEmitter, once } from "node:events";
+import test, { mock, type TestContext } from "node:test";
 
 import express from "express";
 import { set as setLegacySetting } from "@jini-ai/core/settings";
@@ -11,7 +12,6 @@ import { setPublicAssistantSettings, setSiteAssistantCredential } from "../../as
 import { VISITOR_TOOLS_HOST, SETTINGS_WRITE_POLICIES } from "#src/features/settings/settings-write-policies";
 import { VISITOR_APPROVAL_EXPIRED } from "#src/assistant/site/visitor-ag-ui-resume";
 import { createRouteDeps } from "../runtime/composition/app.js";
-import { createSiteAssistantModule } from "../runtime/composition/modules/site-assistant.js";
 import { startTestServer } from "./helpers/http-test-server.js";
 import { startStubProviderServer, type StubProviderReply } from "./helpers/stub-provider-server.js";
 
@@ -21,6 +21,22 @@ import { startStubProviderServer, type StubProviderReply } from "./helpers/stub-
  * requests are counted: a resume must continue the held call, never start a fresh provider run.
  */
 
+const confirmationsUrl = new URL("../../assistant/site/visitor-confirmations.ts", import.meta.url).href;
+const realConfirmations: typeof import("../../assistant/site/visitor-confirmations.js") = await import(confirmationsUrl);
+type Confirmation = Parameters<import("../../assistant/site/visitor-confirmations.js").VisitorConfirmations["confirm"]>[0];
+const confirmationAttempts = new EventEmitter();
+mock.module(confirmationsUrl, { namedExports: {
+  ...realConfirmations,
+  createVisitorConfirmations: ((...args) => {
+    const confirmations = realConfirmations.createVisitorConfirmations(...args);
+    return { ...confirmations, confirm: (required, optional) => {
+      confirmationAttempts.emit("answer", required);
+      return confirmations.confirm(required, optional);
+    } };
+  }) satisfies typeof realConfirmations.createVisitorConfirmations,
+} });
+const { createSiteAssistantModule } = await import("../runtime/composition/modules/site-assistant.js");
+
 const alwaysAllow = async () => ({ allowed: true, reason: "test" });
 const AG_UI_ACCEPT = "text/event-stream; agui=1";
 const chunk = (payload: Record<string, unknown>) => `data: ${JSON.stringify(payload)}\n\n`;
@@ -29,7 +45,7 @@ const functionCall = (name: string, id: string): StubProviderReply => ({ status:
 const text = (reply: string): StubProviderReply => ({ status: 200,
   body: chunk({ candidates: [{ content: { role: "model", parts: [{ text: reply }] }, finishReason: "STOP", index: 0 }] }) });
 
-async function boot({ t, ask }: { t: TestContext; ask: boolean }, { clockFails = () => false }: { clockFails?: () => boolean } = {}) {
+async function boot({ t, ask }: { t: TestContext; ask: boolean }, { clockFails = () => false, onLog }: { clockFails?: () => boolean; onLog?: (entry: { code: string; diagnostic: unknown }) => void } = {}) {
   const requests: Record<string, unknown>[] = [];
   const logged: Array<{ code: string; diagnostic: unknown }> = [];
   const deps = createRouteDeps();
@@ -54,7 +70,7 @@ async function boot({ t, ask }: { t: TestContext; ask: boolean }, { clockFails =
   { workspaceId: deps.workspaceId, apiKey: "test-fake-key-not-real", model: "gemini-flash-latest", baseUrl: providerUrl });
   const app = express();
   app.use(express.json());
-  const handle = createSiteAssistantModule({ deps: { ...deps, clock, siteAssistantErrorLog: (entry: { code: string; diagnostic: unknown }) => { logged.push(entry); } } as typeof deps, reporter: createRouteIncidentReporter().reporter },
+  const handle = createSiteAssistantModule({ deps: { ...deps, clock, siteAssistantErrorLog: (entry: { code: string; diagnostic: unknown }) => { logged.push(entry); onLog?.(entry); } } as typeof deps, reporter: createRouteIncidentReporter().reporter },
     { env: { ...process.env, GEMINI_API_KEY: "test-fake-key-not-real", TOVU_SITE_ASSISTANT_BASE_URL: providerUrl, TOVU_VISITOR_TOOLS_POLICY: "on" } });
   handle.registerRoutes?.({ app });
   const baseUrl = await startTestServer(app, t);
@@ -161,17 +177,30 @@ test("ordinary non-approval cards still render", { timeout: 10_000 }, async (t) 
   assert.ok(toolResultSeen(requests[1]));
 });
 
-test("visitor Stop while an approval is parked sends one cancelled resume and runs nothing", { timeout: 10_000 }, async (t) => {
-  const { baseUrl, requests } = await boot({ t, ask: true });
+test("visitor Stop and a late answer cannot both settle the held call", { timeout: 10_000 }, async (t) => {
+  const logs = new EventEmitter();
+  const { baseUrl, requests, logged } = await boot({ t, ask: true }, { onLog: (entry) => { logs.emit(entry.code); } });
   const tab = await guestTab(baseUrl);
   const interruptId = await interruptOf(await start(baseUrl, tab));
-  const stopped = await cancelResume(baseUrl, tab, interruptId);
-  assert.equal(stopped.status, 204, "Stop gets no segment: there is nothing more to stream");
-  await new Promise((resolve) => setTimeout(resolve, 100));
-  assert.equal(requests.length, 1, "the held call ended: the model gets no continuation, so nothing runs");
-  const late = await resume(baseUrl, tab, interruptId, "allow");
-  assert.deepEqual([late.status, (await late.json() as { error: string }).error], [400, VISITOR_APPROVAL_EXPIRED]);
-  assert.equal(requests.length, 1);
+  const attempts: Array<Pick<Confirmation, "challengeId" | "allow">> = [];
+  const record = ({ challengeId, allow }: Confirmation) => { attempts.push({ challengeId, allow }); };
+  confirmationAttempts.on("answer", record);
+  t.after(() => { confirmationAttempts.off("answer", record); });
+  const denialStarted = once(confirmationAttempts, "answer");
+  const aborted = once(logs, "provider_error");
+  const stopRequest = cancelResume(baseUrl, tab, interruptId);
+  await denialStarted;
+  const lateRequest = resume(baseUrl, tab, interruptId, "allow", "run-3");
+  const [stopped, late] = await Promise.all([stopRequest, lateRequest]);
+
+  assert.equal(stopped.status, 204);
+  assert.equal(stopped.headers.get("content-type"), null, "a cancelled resume never opens an SSE segment");
+  assert.equal(await stopped.text(), "");
+  assert.deepEqual([late.status, await late.json()], [400, { error: VISITOR_APPROVAL_EXPIRED }]);
+  await aborted;
+  assert.deepEqual(attempts, [{ challengeId: interruptId, allow: false }]);
+  assert.deepEqual(logged.map((entry) => [entry.code, String(entry.diagnostic)]), [["provider_error", "The operation was aborted"]]);
+  assert.equal(requests.length, 1, "the held call neither continued nor started over");
 });
 
 test("a visitor resume with new messages, multiple answers or a foreign origin does not consume the held call", { timeout: 10_000 }, async (t) => {

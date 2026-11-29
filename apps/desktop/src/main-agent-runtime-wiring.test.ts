@@ -8,10 +8,49 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
 import { stripTypeScriptTypes } from "node:module";
+import { pathToFileURL } from "node:url";
 import { createNativeAgentRuntime } from "@jini-ai/agent-runtime";
 import { createShutdownTracker, decideBeforeQuit } from "@jini-ai/desktop-host/shutdown";
+import { disposeDesktopAgentRuntime } from "./main/boot/boot-sequence.ts";
+import { isSitesHomeMainFrame } from "./main/boot/storage-sheet-binding.ts";
+import { sourceFunction } from "./renderer/source-test-harness.ts";
+import type { DesktopChatMainDeps } from "./desktop-chat-main.ts";
 
 const source = fs.readFileSync(new URL("./main/index.ts", import.meta.url), "utf8");
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(complete => { resolve = complete; });
+  return { promise, resolve };
+}
+
+test("main binds chat to the exact live sites-home window and its loaded shell page", () => {
+  const renderer = "/fixture/sites-home.html";
+  const shellUrl = pathToFileURL(renderer).href;
+  const sent: unknown[][] = [];
+  const makeWindow = () => ({ getURL: () => shellUrl, getType: () => "window", isDestroyed: () => false,
+    send: (...args: unknown[]) => { sent.push(args); } });
+  const original = makeWindow();
+  let current = original;
+  const native = {};
+  let captured: DesktopChatMainDeps | undefined;
+  const bind = sourceFunction({ source, name: "startSitesHomeChat" }, { bindings: {
+    SITES_RENDERER_PATH: renderer, pathToFileURL, isSitesHomeMainFrame, desktopAgentRuntime: native, ipcMain: {},
+    app: { getPath: () => "/profile" }, desktopPartitions: { beforeAddedRows: () => {} }, readSiteName: () => "site",
+    quitPhase: "idle", shell: {}, dialog: {},
+  } });
+  bind({ projectsPath: "/profile/projects.json", readSender: () => current, start: (deps: DesktopChatMainDeps) => { captured = deps; } });
+  assert.ok(captured);
+  assert.equal(captured.agentRuntime, native);
+  assert.equal(captured.allowedSender({ sender: original, frameUrl: shellUrl }), true);
+  assert.equal(captured.allowedSender({ sender: original, frameUrl: shellUrl + "#other" }), false);
+  assert.equal(captured.allowedSender({ sender: makeWindow(), frameUrl: shellUrl }), false);
+  current = makeWindow();
+  assert.equal(captured.allowedSender({ sender: original, frameUrl: shellUrl }), false);
+  assert.equal(captured.allowedSender({ sender: current, frameUrl: shellUrl }), true);
+  captured.broadcast({ channel: "workspace:chat:navigate", payload: "projects" });
+  assert.deepEqual(sent, [["workspace:chat:navigate", "projects"]]);
+});
 
 test("desktop app creates one runtime outside window/site callbacks", async () => {
   const declarations = source.match(/^const desktopAgentRuntime = createNativeAgentRuntime\(.+\);$/gm) ?? [];
@@ -43,6 +82,8 @@ test("quit waits for owned runtime disposal even without sites and disposes once
   assert.notEqual(end, -1);
   let finishDisposal!: () => void;
   const disposal = new Promise<void>((resolve) => { finishDisposal = resolve; });
+  const hostBoot = deferred<{ close: () => Promise<void> }>();
+  const hostClose = deferred<void>();
   let finishProductDisposal!: () => void;
   const productDisposal = new Promise<void>((resolve) => { finishProductDisposal = resolve; });
   let finishMcpClose!: () => void;
@@ -69,6 +110,7 @@ test("quit waits for owned runtime disposal even without sites and disposes once
     disposeDesktopRoutines: () => {},
     quitPhase: "idle", openSites: new Map(),
     pendingTeardowns: createShutdownTracker({}), decideBeforeQuit,
+    desktopChatHost: hostBoot.promise, disposeDesktopAgentRuntime,
     productState: { disposers: [() => { shutdownOrder.push("product-listeners"); }, () => { shutdownOrder.push("product-memory"); }],
       product: { dispose: () => { shutdownOrder.push("product"); return productDisposal; } } },
     desktopAgentRuntime: { dispose: () => { shutdownOrder.push("runtime"); disposals++; return disposal; } },
@@ -94,9 +136,9 @@ test("quit waits for owned runtime disposal even without sites and disposes once
   onQuit(event);
   assert.equal(prevented, 2);
   assert.equal(quitNotifications, 2, 'each quit attempt revokes pending last-window confirmation');
-  assert.equal(disposals, 1);
+  assert.equal(disposals, 0, "runtime must remain alive while host boot is pending");
   assert.equal(lifecycleStops, 2, 'each quit attempt revokes automatic site work before draining');
-  assert.deepEqual(shutdownOrder, ["product-listeners", "product-memory", "product", "runtime", "mcp", "imports", "previews"]);
+  assert.deepEqual(shutdownOrder, ["product-listeners", "product-memory", "product", "mcp", "imports", "previews"]);
   assert.equal(vm.runInContext("quitPhase", context), "draining");
   await new Promise<void>((resolve) => setImmediate(resolve));
   assert.equal(finalQuits, 0);
@@ -105,8 +147,14 @@ test("quit waits for owned runtime disposal even without sites and disposes once
   finishAgentShutdown();
   finishMcpClose();
   finishProductDisposal();
+  hostBoot.resolve({ close: () => { shutdownOrder.push("host"); return hostClose.promise; } });
   await new Promise<void>((resolve) => setImmediate(resolve));
-  assert.equal(finalQuits, 0, "runtime disposal must still finish after product telemetry has drained");
+  assert.equal(finalQuits, 0, "quit awaits the host while it closes");
+  assert.equal(disposals, 0);
+  hostClose.resolve(undefined);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(disposals, 1);
+  assert.equal(finalQuits, 0, "quit then awaits runtime disposal");
   finishDisposal();
   await quitCompleted;
   assert.equal(quitNotifications, 3, 'the final quit also notifies the controller');
@@ -118,5 +166,15 @@ test("quit waits for owned runtime disposal even without sites and disposes once
   assert.equal(prevented, 2);
   assert.equal(lifecycleStops, 3, 'the final reentrant quit also revokes lifecycle work');
   assert.equal(vm.runInContext("quitPhase", context), "drained");
-  assert.deepEqual(shutdownOrder, ["product-listeners", "product-memory", "product", "runtime", "mcp", "imports", "previews", "agent-service", "quit"]);
+  assert.deepEqual(shutdownOrder, ["product-listeners", "product-memory", "product", "mcp", "imports", "previews", "agent-service", "host", "runtime", "quit"]);
+});
+
+test("a rejected host boot or failed close does not skip disposing the native runtime", async () => {
+  const calls: string[] = [];
+  const runtime = { dispose: async () => { calls.push("dispose"); } };
+  await disposeDesktopAgentRuntime({ host: Promise.reject(new Error("failed to bind")), runtime });
+  assert.deepEqual(calls, ["dispose"]);
+  const host = Promise.resolve({ close: async () => { calls.push("close"); throw new Error("failed to close"); } });
+  await assert.rejects(disposeDesktopAgentRuntime({ host, runtime }), /failed to close/);
+  assert.deepEqual(calls, ["dispose", "close", "dispose"]);
 });

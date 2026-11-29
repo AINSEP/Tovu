@@ -31,7 +31,7 @@ import { RUNNER_WORKING_DIRECTORY_CHANNELS } from "./contracts/working-directory
 import type { WorkspaceChatEventMessage } from "./contracts/workspace-chat.ts";
 import type { StreamSubscribeResult } from "@jini-ai/daemon";
 
-type Handler = (event: { sender: EventSink; senderFrame?: { parent: unknown } | null }, ...args: unknown[]) => unknown;
+type Handler = (event: { sender: EventSink; senderFrame?: { parent: unknown; url: string } | null }, ...args: unknown[]) => unknown;
 const TOP_FRAME = { url: "file:///sites-home.html", parent: null };
 /** Jini's real `RunLifecycle.stream` result, so a fake cannot model an outcome the daemon never returns. */
 type StreamResult = StreamSubscribeResult;
@@ -56,7 +56,7 @@ const ev = (kind: string): RunProtocolEvent => ({ kind } as unknown as RunProtoc
  * The whole fixture. `streamBehaviour` decides what `lifecycle.stream` does for a run: replay some
  * events synchronously, then answer one of Jini's real `StreamSubscribeResult`s, or throw.
  */
-function setup({ stream }: { stream?: (input: { runId: string; onEvent: (event: RunProtocolEvent) => void }, options: { afterCursor: string | null }) => Promise<StreamResult> } = {}) {
+function setup({ stream, ready, allowedSender = () => true }: { ready?: Promise<void>; allowedSender?: (input: { sender: EventSink }) => boolean; stream?: (input: { runId: string; onEvent: (event: RunProtocolEvent) => void }, options: { afterCursor: string | null }) => Promise<StreamResult> } = {}) {
   const handlers = new Map<string, Handler>();
   const calls: Record<string, unknown[]> = { startTurn: [], stream: [], cancel: [], get: [], unsubscribe: [], listAgents: [], pick: [], resolve: [] };
   const store = {
@@ -84,7 +84,9 @@ function setup({ stream }: { stream?: (input: { runId: string; onEvent: (event: 
   };
   const deps = {
     ipcMain: { handle: (channel: string, listener: Handler) => { assert.ok(!handlers.has(channel), `duplicate ${channel}`); handlers.set(channel, listener); } },
-    runtime: Promise.resolve(runtime),
+    runtime: (ready ?? Promise.resolve()).then(() => runtime),
+    allowedSender,
+    statDirectory: ({ directory }: { directory: string }) => fs.statSync(directory).isDirectory(),
     conversations: store,
     resolveAddressee: ({ siteDir }: { siteDir: string }, _options = {}) => { calls.resolve!.push(siteDir); return siteDir === "/tracked" ? { siteDir, name: "Tracked" } : null; },
     listAgents: async (required: { rescan: boolean }) => { calls.listAgents!.push(required); return []; },
@@ -98,10 +100,21 @@ function setup({ stream }: { stream?: (input: { runId: string; onEvent: (event: 
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
-test("workspace chat auxiliary invokes require a top-level sender frame", async () => {
-  const { handlers, calls } = setup();
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(complete => { resolve = complete; });
+  return { promise, resolve };
+}
+
+test("every workspace invoke refuses a foreign top frame and an absent or nested shell frame", async () => {
   const { sender } = fakeSender();
+  const foreign = fakeSender().sender;
+  const { handlers, calls } = setup({ allowedSender: ({ sender: candidate }) => candidate === sender });
   const cases: [string, unknown?][] = [
+    [WORKSPACE_CHAT_IPC.start, { subscriptionId: "s1", prompt: "hi", agentId: "claude" }],
+    [WORKSPACE_CHAT_IPC.reattach, { subscriptionId: "s1", runId: "known" }],
+    [WORKSPACE_CHAT_IPC.detach, { subscriptionId: "s1" }],
+    [WORKSPACE_CHAT_IPC.stop, { runId: "known" }], [WORKSPACE_CHAT_IPC.status, { runId: "known" }],
     [AGENT_INVENTORY_IPC.list], [AGENT_INVENTORY_IPC.rescan], [AGENT_INVENTORY_IPC.daemonOnline],
     [CONVERSATION_IPC.list], [CONVERSATION_IPC.create],
     [CONVERSATION_IPC.rename, { id: "c1", title: "Renamed" }], [CONVERSATION_IPC.delete, { id: "c1" }],
@@ -110,9 +123,10 @@ test("workspace chat auxiliary invokes require a top-level sender frame", async 
     [WORKING_DIRECTORY_IPC.pick, "/current"], [WORKING_DIRECTORY_IPC.recent],
     [WORKING_DIRECTORY_IPC.exists, "/current"], [WORKING_DIRECTORY_IPC.normalize, "/current"],
   ];
-  for (const senderFrame of [undefined, null, { parent: TOP_FRAME }]) {
+  assert.deepEqual(cases.map(([channel]) => channel).sort(), [...handlers.keys()].sort());
+  for (const event of [{ sender: foreign, senderFrame: TOP_FRAME }, ...[undefined, null, { url: TOP_FRAME.url, parent: TOP_FRAME }].map(senderFrame => ({ sender, senderFrame }))]) {
     for (const [channel, input] of cases) {
-      await assert.rejects(async () => handlers.get(channel)!({ sender, senderFrame }, input), /Chat is only available in the main window\./);
+      await assert.rejects(async () => handlers.get(channel)!(event, input), /Chat is only available in the main window\./);
     }
   }
   assert.deepEqual(calls, { startTurn: [], stream: [], cancel: [], get: [], unsubscribe: [], listAgents: [], pick: [], resolve: [] });
@@ -141,7 +155,7 @@ test("addresseeForStart trusts only a tracked site, never a bare renderer-report
   }
 });
 
-test("start forwards only the options the pane set, attaches the stream before resolving, and returns the run id", async () => {
+test("start forwards allowed turn fields, does not forward renderer paths, and attaches before returning", async () => {
   const { invoke, calls, activeSubscriptions } = setup();
   const { sender } = fakeSender();
 
@@ -149,14 +163,16 @@ test("start forwards only the options the pane set, attaches the stream before r
   const full = await invoke(WORKSPACE_CHAT_IPC.start, sender, {
     subscriptionId: "s2", prompt: "hi", agentId: "claude", conversationId: "c1", model: "haiku", reasoning: "low",
     attachmentPaths: ["/a.png"], activeSiteDir: "/tracked",
+    attachments: { imagePaths: ["/etc/private.png"], extraAllowedDirs: ["/etc"], uploadRoot: "/" },
+    extraAllowedDirs: ["/etc"], cwd: "/etc",
   });
 
   assert.deepEqual(minimal, { runId: "run-1" });
   assert.deepEqual(full, { runId: "run-1" });
   assert.deepEqual(calls.startTurn, [
-    { required: { prompt: "hi", agentId: "claude" }, optional: { addressee: null } },
+    { required: { prompt: "hi", agentId: "claude" }, optional: { scope: null } },
     { required: { prompt: "hi", agentId: "claude" },
-      optional: { chatId: "c1", model: "haiku", reasoning: "low", attachmentPaths: ["/a.png"], addressee: { siteDir: "/tracked", name: "Tracked" } } },
+      optional: { conversationId: "c1", model: "haiku", reasoning: "low", scope: { siteDir: "/tracked", name: "Tracked" } } },
   ]);
   assert.deepEqual(calls.stream, [{ runId: "run-1", afterCursor: null }, { runId: "run-1", afterCursor: null }]);
   assert.equal(activeSubscriptions(), 2);
@@ -246,6 +262,98 @@ test("detach unsubscribes and is a no-op for an unknown subscription", async () 
   assert.equal(activeSubscriptions(), 0);
 });
 
+test("only the owning sender can detach; neither sender can replace an active subscription", async () => {
+  const events: ((event: RunProtocolEvent) => void)[] = [];
+  const released: string[] = [];
+  const { invoke, calls, activeSubscriptions } = setup({ stream: async ({ onEvent, runId }) => {
+    events.push(onEvent);
+    return { kind: "ok", unsubscribe: () => released.push(runId) };
+  } });
+  const first = fakeSender();
+  const second = fakeSender();
+  await invoke(WORKSPACE_CHAT_IPC.reattach, first.sender, { subscriptionId: "s1", runId: "first" });
+  await invoke(WORKSPACE_CHAT_IPC.detach, second.sender, { subscriptionId: "s1" });
+  for (const { sender } of [first, second]) {
+    await assert.rejects(async () => invoke(WORKSPACE_CHAT_IPC.reattach, sender, { subscriptionId: "s1", runId: "other" }), /subscription ID is already in use/);
+    await assert.rejects(async () => invoke(WORKSPACE_CHAT_IPC.start, sender, { subscriptionId: "s1", prompt: "hi", agentId: "claude" }), /subscription ID is already in use/);
+  }
+  assert.deepEqual(calls.startTurn, []);
+  assert.deepEqual(calls.stream, [{ runId: "first", afterCursor: null }]);
+  assert.deepEqual(released, []);
+  events[0]!(ev("text"));
+  assert.deepEqual(first.sent, [{ kind: "event", subscriptionId: "s1", event: ev("text") }]);
+  assert.deepEqual(second.sent, []);
+  await invoke(WORKSPACE_CHAT_IPC.detach, first.sender, { subscriptionId: "s1" });
+  assert.deepEqual(released, ["first"]);
+  assert.equal(activeSubscriptions(), 0);
+});
+
+test("detach during stream setup releases the late handle and cannot drop a replacement", async () => {
+  const late = deferred<StreamResult>();
+  const entered = deferred<void>();
+  const released: string[] = [];
+  const events = new Map<string, (event: RunProtocolEvent) => void>();
+  const { invoke, activeSubscriptions } = setup({ stream: async ({ runId, onEvent }) => {
+    events.set(runId, onEvent);
+    if (runId !== "late") return { kind: "ok", unsubscribe: () => released.push(runId) };
+    entered.resolve(undefined);
+    return late.promise;
+  } });
+  const { sender, sent } = fakeSender();
+  const attaching = invoke(WORKSPACE_CHAT_IPC.reattach, sender, { subscriptionId: "s1", runId: "late" });
+  await entered.promise;
+  await assert.rejects(async () => invoke(WORKSPACE_CHAT_IPC.reattach, sender, { subscriptionId: "s1", runId: "replacement" }), /subscription ID is already in use/);
+  await invoke(WORKSPACE_CHAT_IPC.detach, sender, { subscriptionId: "s1" });
+  await invoke(WORKSPACE_CHAT_IPC.reattach, sender, { subscriptionId: "s1", runId: "replacement" });
+  events.get("late")!(ev("end"));
+  late.resolve({ kind: "ok", unsubscribe: () => released.push("late") });
+  await attaching;
+  assert.deepEqual(sent, []);
+  assert.deepEqual(released, ["late"]);
+  assert.equal(activeSubscriptions(), 1);
+  events.get("replacement")!(ev("text"));
+  assert.deepEqual(sent, [{ kind: "event", subscriptionId: "s1", event: ev("text") }]);
+});
+
+test("invalid subscription IDs are refused before starting a turn or opening a stream", async () => {
+  const { invoke, calls, activeSubscriptions } = setup();
+  const { sender } = fakeSender();
+  for (const subscriptionId of [null, "", {}, 1]) {
+    await assert.rejects(async () => invoke(WORKSPACE_CHAT_IPC.start, sender, { subscriptionId, prompt: "hi", agentId: "claude" }), /valid subscription ID/);
+    await assert.rejects(async () => invoke(WORKSPACE_CHAT_IPC.reattach, sender, { subscriptionId, runId: "known" }), /valid subscription ID/);
+  }
+  assert.deepEqual([calls.startTurn, calls.stream, activeSubscriptions()], [[], [], 0]);
+});
+
+test("a shell that loses admission during boot cannot launch its queued turn", async () => {
+  const ready = deferred<void>();
+  let allowed = true;
+  const { invoke, calls, activeSubscriptions } = setup({ ready: ready.promise, allowedSender: () => allowed });
+  const { sender } = fakeSender();
+  const waiting = invoke(WORKSPACE_CHAT_IPC.start, sender, { subscriptionId: "s1", prompt: "hi", agentId: "claude" });
+  allowed = false;
+  ready.resolve(undefined);
+  await assert.rejects(async () => waiting, /Chat is only available in the main window/);
+  assert.deepEqual([calls.startTurn, calls.stream, activeSubscriptions()], [[], [], 0]);
+});
+
+test("a live stream stops pushing after its sender loses admission", async () => {
+  let admitted = true;
+  let push!: (event: RunProtocolEvent) => void;
+  let released = false;
+  const { invoke, activeSubscriptions } = setup({ allowedSender: () => admitted, stream: async ({ onEvent }) => {
+    push = onEvent;
+    return { kind: "ok", unsubscribe: () => { released = true; } };
+  } });
+  const { sender, sent } = fakeSender();
+  await invoke(WORKSPACE_CHAT_IPC.reattach, sender, { subscriptionId: "s1", runId: "known" });
+  admitted = false;
+  push(ev("text"));
+  assert.deepEqual(sent, []);
+  assert.equal(released, true);
+  assert.equal(activeSubscriptions(), 0);
+});
+
 test("a destroyed window stops receiving pushes and its subscription is dropped", async () => {
   let onEvent!: (event: RunProtocolEvent) => void;
   const { invoke, calls, activeSubscriptions } = setup({
@@ -272,13 +380,24 @@ test("stop cancels the run with the operator reason; status maps a known run and
   assert.equal(await invoke(WORKSPACE_CHAT_IPC.status, sender, { runId: "missing" }), null);
 });
 
-test("agent inventory: list and rescan differ only in the rescan flag; the in-process daemon is always online", async () => {
+test("agent inventory: list and rescan differ only in the rescan flag; the bound in-process daemon is online", async () => {
   const { invoke, calls } = setup();
   const { sender } = fakeSender();
   assert.deepEqual(await invoke(AGENT_INVENTORY_IPC.list, sender), []);
   assert.deepEqual(await invoke(AGENT_INVENTORY_IPC.rescan, sender), []);
   assert.equal(await invoke(AGENT_INVENTORY_IPC.daemonOnline, sender), true);
   assert.deepEqual(calls.listAgents, [{ rescan: false }, { rescan: true }]);
+});
+
+test("daemon readiness stays false during startup, then becomes true after bind", async () => {
+  let complete!: () => void;
+  const ready = new Promise<void>(resolve => { complete = resolve; });
+  const { invoke } = setup({ ready });
+  const { sender } = fakeSender();
+  assert.equal(await invoke(AGENT_INVENTORY_IPC.daemonOnline, sender), false);
+  complete();
+  await tick();
+  assert.equal(await invoke(AGENT_INVENTORY_IPC.daemonOnline, sender), true);
 });
 
 test("conversation channels delegate to the store with the renderer's input", async () => {
@@ -318,15 +437,13 @@ test("working directory: pick delegates, recent is empty, exists/normalize accep
 });
 
 test("a non-top-frame chat invocation does not reach the runtime", async () => {
-  // Repro: invoke WORKSPACE_CHAT_IPC.start with a synthetic event whose senderFrame has a parent
-  // (the repo's non-top-frame idiom, see owner-store-ipc.ts) — startTurn is still called once.
   const { handlers, calls } = setup();
   const { sender } = fakeSender();
   const subframe = { url: "file:///sites-home.html", parent: { url: "file:///sites-home.html", parent: null } };
   const start = handlers.get(WORKSPACE_CHAT_IPC.start)! as (event: unknown, input: unknown) => unknown;
-  await Promise.resolve(start({ sender, senderFrame: subframe }, { subscriptionId: "s-frame", prompt: "hi", agentId: "claude" })).catch(() => undefined);
+  await assert.rejects(async () => start({ sender, senderFrame: subframe }, { subscriptionId: "s-frame", prompt: "hi", agentId: "claude" }), /only available in the main window/);
   // A frame torn down mid-flight arrives with no senderFrame at all: unknown origin, same refusal.
-  await Promise.resolve(start({ sender, senderFrame: null }, { subscriptionId: "s-gone", prompt: "hi", agentId: "claude" })).catch(() => undefined);
+  await assert.rejects(async () => start({ sender, senderFrame: null }, { subscriptionId: "s-gone", prompt: "hi", agentId: "claude" }), /only available in the main window/);
   assert.equal(calls.startTurn!.length, 0, "a subframe must not start an agent turn");
   assert.equal(calls.stream!.length, 0, "a subframe must not attach a run stream");
 });

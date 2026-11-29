@@ -1,5 +1,5 @@
 import type { FrontendSessionOwner } from "@jini-ai/core/contracts/site/daemon";
-import { createAgUiPauseStore, readConfirmationResume } from "@jini-ai/chat/core/ag-ui";
+import { createAgUiResumeRegistry, type AgUiResumeRecord } from "@jini-ai/chat/server/ag-ui/resume";
 import type { SchedulerPort } from "@jini-ai/daemon/scheduler";
 
 /**
@@ -35,154 +35,89 @@ export type ConfirmVisitorApproval = (
   required: { challengeId: string; allow: boolean; owner: FrontendSessionOwner }, optional?: Record<string, never>,
 ) => Promise<boolean>;
 
-interface Parked<Segment> {
+interface ParkedVisitorApproval<Segment> {
   readonly owner: FrontendSessionOwner;
-  readonly threadId: string;
-  readonly runId: string;
   readonly held: HeldVisitorApproval<Segment>;
-  readonly cancelTimer: () => void;
+}
+
+type Empty = Record<string, never>;
+type ReportError = (required: { error: unknown }, optional?: Empty) => void;
+type SegmentIds = { threadId: string; parentRunId: string; runId: string };
+
+export interface VisitorAgUiResume<Segment> {
+  parkVisitorApproval(required: {
+    owner: FrontendSessionOwner; threadId: string; runId: string; interruptId: string;
+    held: HeldVisitorApproval<Segment>; abandonAtMs: number;
+  }, optional?: Empty): boolean;
+  resumeVisitorApproval(required: {
+    input: unknown; owner: FrontendSessionOwner | null; attachResponse: (required: SegmentIds) => Segment;
+  }, optional?: Empty): Promise<"resumed" | "stopped" | "expired">;
+  abandonVisitorApproval(required: { interruptId: string; reason: VisitorApprovalEnd }, optional?: Empty): void;
+  shutdownVisitorApprovals(required?: Empty, optional?: Empty): void;
 }
 
 const MAX_HELD = 20;
 const MAX_HELD_PER_QUOTA_KEY = 2;
-const MAX_WIRE_ID_CHARS = 128;
 
-/** Unambiguous key for the pause store's string owner comparison (no separator collisions). */
-function ownerKey({ owner }: { owner: FrontendSessionOwner }): string {
+/** Unambiguous key for the signed guest/tab identity. The IP is only a quota key. */
+function ownerKey({ owner }: { owner: FrontendSessionOwner }, _optional = {}): string {
   return JSON.stringify([owner.workspaceId, owner.principalId, owner.tabId]);
 }
 
-/** Pulls only the addressing fields out of an untrusted body; the decision is read later by Jini. */
-function addressedResume({ input }: { input: unknown }): { interruptId: string; runId: string; cancelled: boolean } | undefined {
-  if (!input || typeof input !== "object") return undefined;
-  const { resume, runId } = input as { resume?: unknown; runId?: unknown };
-  if (!Array.isArray(resume) || resume.length !== 1) return undefined;
-  const entry = resume[0] as { interruptId?: unknown; status?: unknown } | null;
-  const interruptId = entry?.interruptId;
-  const bounded = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= MAX_WIRE_ID_CHARS;
-  return bounded(interruptId) && bounded(runId) ? { interruptId, runId, cancelled: entry?.status === "cancelled" } : undefined;
-}
-
-/**
- * One host-created coordinator. Resume, expiry, Stop and shutdown all leave through the same
- * synchronous claim of the pause-store record, so exactly one of them owns a parked call.
- * @complexity O(n) park (cap sweep over at most 20 records); O(1) resume/abandon.
- */
-export function createVisitorAgUiResume<Segment>(
-  { nowMs, scheduler, confirm, reportError }: {
-    nowMs: () => number; scheduler: SchedulerPort; confirm: ConfirmVisitorApproval;
-    reportError: (required: { error: unknown }, optional?: Record<string, never>) => void;
+async function denyVisitorApproval(
+  { confirm, challengeId, owner, reportError }: {
+    confirm: ConfirmVisitorApproval; challengeId: string; owner: FrontendSessionOwner; reportError: ReportError;
   },
   _optional = {},
-) {
-  const store = createAgUiPauseStore({ caps: { global: MAX_HELD, perScope: MAX_HELD_PER_QUOTA_KEY }, nowMs });
-  const parked = new Map<string, Parked<Segment>>();
+): Promise<void> {
+  try {
+    await confirm({ challengeId, allow: false, owner });
+  } catch (error) {
+    reportError({ error });
+  }
+}
 
-  const { release, denyAndEnd, abandonVisitorApproval } = createVisitorApprovalExit({ store, parked, confirm, reportError });
+/** Bind one-use claims to a held provider call, without opening a new turn on resume. */
+export function createVisitorAgUiResume<Segment>(
+  { nowMs, scheduler, confirm, reportError }: {
+    nowMs: () => number; scheduler: SchedulerPort; confirm: ConfirmVisitorApproval; reportError: ReportError;
+  },
+  _optional = {},
+): VisitorAgUiResume<Segment> {
+  const denyAndEnd = ({ entry, reason }: { entry: AgUiResumeRecord<ParkedVisitorApproval<Segment>>; reason: VisitorApprovalEnd }): void => {
+    const { owner, held } = entry.state;
+    // Request the denial once, then abort without waiting. An exchange refusal or failure must
+    // neither leave the provider held nor let it continue on a cancelled delivery.
+    void denyVisitorApproval({ confirm, challengeId: entry.interruptId, owner, reportError });
+    held.cleanup({ reason });
+  };
+  const registry = createAgUiResumeRegistry<ParkedVisitorApproval<Segment>>({
+    caps: { global: MAX_HELD, perScope: MAX_HELD_PER_QUOTA_KEY }, nowMs,
+    schedule: (required) => scheduler.schedule(required), onAbandon: denyAndEnd,
+  });
 
   return {
-    /** Park BEFORE the interrupt is written, so an answer can never arrive for an unknown pause. */
-    parkVisitorApproval(
-      { owner, threadId, runId, interruptId, held, abandonAtMs }: {
-        owner: FrontendSessionOwner; threadId: string; runId: string; interruptId: string; held: HeldVisitorApproval<Segment>; abandonAtMs: number;
-      },
-      _optional = {},
-    ): boolean {
-      const accepted = store.park({ owner: ownerKey({ owner }), threadId, runId, interruptId, state: null, scopeKey: held.quotaKey, abandonAtMs });
-      if (!accepted) return false;
-      const cancelTimer = scheduler.schedule({ delayMs: Math.max(0, abandonAtMs - nowMs()), callback: () => { abandonVisitorApproval({ interruptId, reason: "expired" }); } });
-      parked.set(interruptId, { owner, threadId, runId, held, cancelTimer });
-      return true;
+    parkVisitorApproval({ owner, threadId, runId, interruptId, held, abandonAtMs }, _optional = {}): boolean {
+      return registry.park({ ownerKey: ownerKey({ owner }), scopeKey: held.quotaKey, threadId, parentRunId: runId,
+        interruptId, expiresAtMs: abandonAtMs, state: { owner, held } });
     },
 
-    /**
-     * Validate, claim synchronously, attach the replacement writer, then settle the existing
-     * exchange. Invalid answers cannot consume the legitimate owner's claim: an ownerless request,
-     * a foreign owner, a mismatched thread/parent run/challenge or an unreadable decision all
-     * return before `store.claim`.
-     */
-    async resumeVisitorApproval(
-      { input, owner, attachResponse }: {
-        input: unknown; owner: FrontendSessionOwner | null;
-        attachResponse: (required: { threadId: string; parentRunId: string; runId: string }) => Segment;
-      },
-      _optional = {},
-    ): Promise<"resumed" | "stopped" | "expired"> {
-      const valid = validateResume({ input, owner, parked });
-      if (!valid) return "expired";
-      const { owner: claimant, addressed, entry, answer } = valid;
-      // Claimed synchronously right after validation, before any await, so no second answer can
-      // interleave between the checks and the claim.
-      const claimed = store.claim({ owner: ownerKey({ owner: claimant }), threadId: entry.threadId, runId: entry.runId, interruptId: addressed.interruptId });
+    async resumeVisitorApproval({ input, owner, attachResponse }, _optional = {}): Promise<"resumed" | "stopped" | "expired"> {
+      if (!owner) return "expired";
+      const claimed = registry.claim({ input, ownerKey: ownerKey({ owner }) });
       if (!claimed) return "expired";
-      release({ interruptId: addressed.interruptId });
-      // Stop is the owner's answer: deny, never a silent leak until expiry. It is claimed like any
-      // answer (same owner, thread and parent run), but it ends the held call instead of continuing
-      // it, so no writer is attached and the model gets no turn to act on the refusal.
-      if (addressed.cancelled) { denyAndEnd({ interruptId: addressed.interruptId, entry, reason: "stopped" }); return "stopped"; }
-      entry.held.attach({ segment: attachResponse({ threadId: entry.threadId, parentRunId: entry.runId, runId: addressed.runId }) });
-      const settled = await confirm({ challengeId: addressed.interruptId, allow: answer.decision === "allow", owner: entry.owner });
-      // The underlying exchange already ended (its own deadline): the attached segment would never
-      // receive output, so the held call is cleaned up instead of left hanging.
-      if (!settled) { entry.held.cleanup({ reason: "expired" }); return "expired"; }
-      return "resumed";
+      const { entry, runId, decision } = claimed;
+      if (decision === "cancelled") { denyAndEnd({ entry, reason: "stopped" }); return "stopped"; }
+      const { threadId, parentRunId, interruptId, state } = entry;
+      state.held.attach({ segment: attachResponse({ threadId, parentRunId, runId }) });
+      const settled = await confirm({ challengeId: interruptId, allow: decision === "allow", owner: state.owner });
+      if (settled) return "resumed";
+      // The bound exchange already ended. The new segment will not receive provider output.
+      state.held.cleanup({ reason: "expired" });
+      return "expired";
     },
 
-    abandonVisitorApproval,
-
-    /** Process shutdown: every parked call is denied and cleaned up through the same exit. */
-    shutdownVisitorApprovals(_required: Record<string, never> = {}, _optional = {}): void {
-      for (const interruptId of [...parked.keys()]) abandonVisitorApproval({ interruptId, reason: "shutdown" });
-    },
+    abandonVisitorApproval(required, _optional = {}): void { registry.abandon(required); },
+    shutdownVisitorApprovals(_required = {}, _optional = {}): void { registry.shutdown({}); },
   };
 }
-
-/**
- * Every pre-claim check of a resume, in order, with no side effects and no await: the addressed
- * pause, its parked entry and the readable answer, or undefined when any check refuses.
- * @complexity O(1).
- */
-function validateResume<Segment>({ input, owner, parked }: { input: unknown; owner: FrontendSessionOwner | null; parked: Map<string, Parked<Segment>> }) {
-  // No authenticated owner means no claim attempt at all — not an ownerless confirmation.
-  if (!owner) return undefined;
-  const addressed = addressedResume({ input });
-  const entry = addressed ? parked.get(addressed.interruptId) : undefined;
-  if (!addressed || !entry || addressed.runId === entry.runId) return undefined;
-  const answer = readConfirmationResume({ input, threadId: entry.threadId, runId: entry.runId, interruptId: addressed.interruptId });
-  // `owner` is returned narrowed, so the claim below keys on the same authenticated owner.
-  return answer ? { owner, addressed, entry, answer } : undefined;
-}
-
-/** The synchronous exit shared by resume, expiry, Stop and shutdown. */
-function createVisitorApprovalExit<Segment>({ store, parked, confirm, reportError }: {
-  store: ReturnType<typeof createAgUiPauseStore>;
-  parked: Map<string, Parked<Segment>>;
-  confirm: ConfirmVisitorApproval;
-  reportError: (required: { error: unknown }, optional?: Record<string, never>) => void;
-}) {
-  /** The shared exit: forget the record and its timer. Callers decide what the held call gets. */
-  const release = ({ interruptId }: { interruptId: string }): Parked<Segment> | undefined => {
-    const entry = parked.get(interruptId);
-    parked.delete(interruptId);
-    entry?.cancelTimer();
-    return entry;
-  };
-
-  /** Deny the exact challenge once and end the held call: nobody will ever answer it now. */
-  const denyAndEnd = ({ interruptId, entry, reason }: { interruptId: string; entry: Parked<Segment>; reason: VisitorApprovalEnd }): void => {
-    void confirm({ challengeId: interruptId, allow: false, owner: entry.owner }).catch((error: unknown) => { reportError({ error }); });
-    entry.held.cleanup({ reason });
-  };
-
-  const abandonVisitorApproval = ({ interruptId, reason }: { interruptId: string; reason: VisitorApprovalEnd }, _optional = {}): void => {
-    // Stop and Allow race on this one entry; whoever loses it does nothing at all. A resume releases
-    // the entry in the same synchronous step as its store claim, so a present entry means nobody
-    // claimed it — even when the store already dropped the record on a late claim attempt.
-    store.remove({ interruptId });
-    const entry = release({ interruptId });
-    if (entry) denyAndEnd({ interruptId, entry, reason });
-  };
-  return { release, denyAndEnd, abandonVisitorApproval };
-}
-
-export type VisitorAgUiResume<Segment> = ReturnType<typeof createVisitorAgUiResume<Segment>>;
