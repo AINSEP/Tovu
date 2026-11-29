@@ -4,7 +4,7 @@ import test from 'node:test';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import fs, { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -85,6 +85,21 @@ test('S3 argv is only the fixed action and --json; no --site or request value ev
     assert.deepEqual(f.calls[0]!.args.slice(-3), ['owner-store', action, '--json']);
     assert.equal(f.calls[0]!.args.includes('--site'), false);
   }
+});
+
+test('a scratch dir that cannot be removed never turns a completed reply into a failure', async (t) => {
+  const removed: string[] = [];
+  const realRmSync = fs.rmSync;
+  t.mock.method(fs, 'rmSync', (target: string, options: fs.RmOptions) => {
+    removed.push(target);
+    realRmSync(target, options);
+    throw new Error('EBUSY');
+  });
+  const f = fixture({ output: success({ action: 'list', data: { entries: [] } }) });
+  const result = await runOwnerStoreCli({ repoRoot, userDataDir, action: 'list', fields: {} }, f.options);
+  assert.deepEqual(result, success({ action: 'list', data: { entries: [] } }));
+  assert.deepEqual(removed, [f.calls[0]!.env.TOVU_SITE_DIR]);
+  assert.match(removed[0]!, /tovu-owner-store-/);
 });
 
 test('status and import replies keep only the published fields, including an optional reason', async () => {
