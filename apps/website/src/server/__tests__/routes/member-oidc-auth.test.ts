@@ -281,6 +281,15 @@ test("S3 signed-in connect binds to that member on both legs and /me rejects dup
   assert.equal(duplicate.status, 401);
 });
 
+test("/me answers a session-store outage with the redacted member-auth 500, not a login refusal or the raw cause", async t => {
+  const f = fixture(); const member = await f.seed();
+  const memberCookie = await f.memberCookie(member), base = await startTestServer(f.app, t);
+  f.members.memberSessionRepo.findByTokenHash = async () => { throw new Error("PRIVATE_SESSION_STORE_DOWN"); };
+  const response = await fetch(`${base}${BASE}/me`, { headers: { cookie: memberCookie } });
+  assert.equal(response.status, 500);
+  assert.deepEqual(await response.json(), { error: "The site couldn’t complete sign-in. Try the original action again and report this error ID if it keeps happening.", errorId: "ERR-7E57-0000-0000-0000" });
+});
+
 async function emailContinuation(f: ReturnType<typeof fixture>, base: string) {
   const start = await f.start(base), response = await callback(base, start.params, start.binding);
   assert.equal(response.status, 303);
