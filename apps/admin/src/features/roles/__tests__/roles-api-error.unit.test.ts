@@ -44,8 +44,9 @@ describe("describeApiError", () => {
     expect(describeApiError({ e: err, fallback: "Could not load roles", locale: "es" })).toBe("Role service unavailable");
   });
 
-  it("defers to the shared default translation for a plain Error", () => {
-    expect(describeApiError({ e: new Error("network down"), fallback: "fallback", locale: "en" })).toBe("network down");
+  // Inverted 2026-11-29 (owner decision 1, f4b1a253): the shared default redacts a plain Error.
+  it("defers to the shared default, which redacts a plain Error to the fallback", () => {
+    expect(describeApiError({ e: new Error("network down"), fallback: "fallback", locale: "en" })).toBe("fallback");
   });
 
   it("uses the fallback for a non-Error, non-ApiError thrown value", () => {

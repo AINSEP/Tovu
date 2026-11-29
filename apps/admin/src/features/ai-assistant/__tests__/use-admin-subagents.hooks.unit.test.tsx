@@ -157,7 +157,7 @@ describe("dock agent permissions", () => {
     const { result } = dock(f.port);
     await waitFor(() => expect(result.current.canEdit).toBe(true));
     act(() => result.current.onChange({ key: "shell", enabled: false }));
-    await waitFor(() => expect(result.current.error).toBe("Permission save failed"));
+    await waitFor(() => expect(result.current.error).toBe("es:failed to save subagent access"));
     f.failRead("Settings are unavailable.");
     act(() => publishSettingsRefresh([SUBAGENTS_NAMESPACE]));
     await waitFor(() => expect(result.current.error).toBe("Settings are unavailable."));

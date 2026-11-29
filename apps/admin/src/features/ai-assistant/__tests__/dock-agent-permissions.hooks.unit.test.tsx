@@ -94,7 +94,7 @@ describe("dock permission port", () => {
     const { result } = renderHook(() => useDockAgentPermissions({ t: key => key, port: f.port }));
     await waitFor(() => expect(result.current.canEdit).toBe(true));
     act(() => result.current.onChange({ key: "shell", enabled: false }));
-    await waitFor(() => expect(result.current.error).toBe("Permission save failed"));
+    await waitFor(() => expect(result.current.error).toBe("failed to save subagent access"));
     expect(result.current.capabilities.find(item => item.key === "shell")?.enabled).toBe(true);
   });
 });

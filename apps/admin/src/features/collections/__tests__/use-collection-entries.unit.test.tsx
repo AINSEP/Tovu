@@ -62,7 +62,7 @@ describe("useCollectionEntries", () => {
     await expect(port.listEntries({ type: "recipe" })).rejects.toBe(error);
     const { result } = renderHook(() => useCollectionEntries({ contentTypeKey: "recipe", kit: collectionsHostKit, port, locale: "en", t: ({ key: k }, _optional = {}) => k }), { wrapper });
 
-    await waitFor(() => expect(result.current.error).toBe("entries unavailable"));
+    await waitFor(() => expect(result.current.error).toBe("failed to load entries"));
     expect(result.current.entries).toBeNull();
     expect(result.current.contentType).toBeUndefined();
   });
@@ -127,6 +127,6 @@ describe("useCollectionEntries", () => {
     const { result } = renderHook(() => useCollectionEntries({ contentTypeKey: "recipe", kit: collectionsHostKit, port, locale: "en", t: ({ key: k }, _optional = {}) => k }), { wrapper });
 
     await waitFor(() => expect(result.current.error).not.toBeNull());
-    expect(result.current.error).toBe("boom");
+    expect(result.current.error).toBe("failed to load entries");
   });
 });

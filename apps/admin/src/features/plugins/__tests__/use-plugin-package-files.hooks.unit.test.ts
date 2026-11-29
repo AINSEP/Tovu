@@ -120,7 +120,7 @@ describe("usePluginPackageFiles", () => {
     port.getPluginFiles = () => Promise.reject(new Error("network down"));
     const { result } = renderHook(() => usePluginPackageFiles({ rules: pluginRules, pluginId: "p", port, t: identity }));
 
-    await waitFor(() => expect(result.current.status).toEqual({ text: "network down", role: "alert" }));
+    await waitFor(() => expect(result.current.status).toEqual({ text: "failed to load package files", role: "alert" }));
     expect(result.current.listNotice).toBeNull();
   });
 });
