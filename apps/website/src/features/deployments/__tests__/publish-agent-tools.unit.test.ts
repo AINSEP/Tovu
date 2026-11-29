@@ -2202,7 +2202,9 @@ for (const status of [401, 503]) test(`publish-host replacement HTTP ${status} k
   await first.pending;
   const before = await deps.vendorCredentialSetRepo.listByWorkspace({ workspaceId: deps.workspaceId });
   deps.fetchFn = async () => new Response('SECRET-vendor-response', { status });
-  const second = await raiseCredentialForm(proposeTool);
+  // Registrations capture their deps when built, so the replacement form comes from a fresh build
+  // that sees this status; reusing `proposeTool` would silently keep the fixture's default 401.
+  const second = await raiseCredentialForm(tool(buildRegistrations(deps, surfaceExchanges), 'credential_save'));
   surfaceExchanges.deliver({ exchangeId: second.exchangeId, principalId: PRINCIPAL_ID, params: { ...VALID_FORM_SUBMISSION, secretAccessKey: 'SECRET-replacement' } }, { toolId: 'credential_save' });
   const result = await second.pending as { saved: boolean; message: string };
   assert.equal(result.saved, false);

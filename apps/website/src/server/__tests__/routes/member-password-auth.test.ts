@@ -455,7 +455,9 @@ test("challenge CAS rejection is 401 but database outage surfaces as 500", async
   assert.equal(invalid.status, 401); assert.deepEqual(await invalid.json(), INVALID);
   h.deps.magicLinkRepo.consume = async () => { throw new Error("database connection lost"); };
   const unavailable = await post(base, "sign-in/complete", { token: challenge.token });
-  assert.equal(unavailable.status, 500); assert.deepEqual(await unavailable.json(), { error: "internal error" });
+  // An outage answers the redacted member-auth 500 (copy + report ID), never the raw cause.
+  assert.equal(unavailable.status, 500);
+  assert.deepEqual(await unavailable.json(), { error: "The site couldn’t complete sign-in. Try the original action again and report this error ID if it keeps happening.", errorId: "ERR-7E57-0000-0000-0000" });
 });
 
 

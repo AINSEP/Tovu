@@ -8,7 +8,8 @@ const workspaceId = "replacement-workspace";
 const prior: MediaRecord = { id: "photo", workspaceId, kind: "media", originalFilename: "original.jpg", createdBy: "creator",
   title: "Before", slug: "before", alt: "", caption: "", credit: "", source: { sha256: "a".repeat(64) },
   version: 3, status: "active", createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z",
-  width: 10, height: 20, cssClass: null, htmlAttributes: null };
+  // Both dialects read "no captions" back as `null` (media-service.ts: the stored row's shape).
+  width: 10, height: 20, cssClass: null, htmlAttributes: null, captions: null };
 const input: MediaFileReplacementInput = { workspaceId, id: "photo", ifVersion: 3, sha256: "b".repeat(64), storageKey: "new-blob",
   originalRenditionId: "original", updatedAt: "2026-11-04T00:00:00.000Z", contentType: "image/jpeg", provenance: { kind: "upload" },
   metadata: { title: "After", slug: "after", alt: "New alt", caption: "New caption", credit: "New credit", width: 100,

@@ -257,7 +257,7 @@ test("a vanished legacy member is refused with the uniform 401", async (t) => {
   assert.deepEqual(await res.json(), { error: "invalid credentials", code: "INVALID_CREDENTIALS" });
 });
 
-test("a session-repo failure surfaces as a 500 internal error, past a valid token", async (t) => {
+test("a session-repo failure surfaces as the redacted member-auth 500, past a valid token", async (t) => {
   const { app, deps } = buildPublicApp();
   const baseUrl = await startTestServer(app, t);
   const token = await requestAndExtractToken(baseUrl, deps, "session-save-failure@example.com");
@@ -272,7 +272,9 @@ test("a session-repo failure surfaces as a 500 internal error, past a valid toke
   });
   assert.equal(res.status, 500);
   const body = (await res.json()) as { error: string };
-  assert.equal(body.error, "internal error");
+  // The redacted member-auth copy, never the raw cause.
+  assert.equal(body.error, "The site couldn’t complete sign-in. Try the original action again and report this error ID if it keeps happening.");
+  assert.equal(JSON.stringify(body).includes("session store unavailable"), false);
 });
 
 test("no user-agent header at all leaves the session's userAgent field unset", async (t) => {
