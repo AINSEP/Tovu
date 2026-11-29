@@ -109,7 +109,7 @@ describe("useAdminExecutionCredential — host error copy", () => {
     [new FakeApiError({ message: "Use a supported model.", status: 400 }, { code: "EXECUTION_CREDENTIAL_VALIDATION_ERROR" }), "Use a supported model."],
     [new FakeApiError({ message: "", status: 400 }, { code: "EXECUTION_CREDENTIAL_VALIDATION_ERROR" }), "That value was rejected."],
     [new FakeApiError({ message: "unrecognized failure", status: 409 }, { code: "OTHER_CODE" }), "unrecognized failure"],
-    [new Error("credential storage unavailable"), "credential storage unavailable"],
+    [new Error("credential storage unavailable"), "failed to save the key"], // plain Error redacted (f4b1a253)
     [null, "failed to save the key"],
   ])("preserves or supplies the operator message for %s", async (error, message) => {
     const port = createFakeAdminExecutionCredentialPort({ onSave: () => { throw error; } });

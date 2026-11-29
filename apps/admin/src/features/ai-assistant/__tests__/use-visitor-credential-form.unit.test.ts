@@ -142,7 +142,7 @@ describe("useVisitorCredentialForm — hydration", () => {
     const { result } = renderHook(() => useWiredVisitorCredentialForm());
     expect(result.current.loadState).toEqual({ status: "loading" });
     await act(async () => { rejectRead(new Error("Credential store unavailable")); });
-    expect(result.current.loadState).toEqual({ status: "error", message: "Credential store unavailable" });
+    expect(result.current.loadState).toEqual({ status: "error", message: "Could not load saved settings." });
     expect(result.current.dirty).toBe(false);
     expect(write).not.toHaveBeenCalled();
   });
@@ -1077,7 +1077,7 @@ describe("visitor credential form with an injected probe transport", () => {
     await act(async () => { await Promise.resolve(); });
     act(() => result.current.editConfig({ ...result.current.config, model: "edited-model" }));
     await act(async () => { await result.current.saveSettings(); });
-    expect(result.current.settingsSaveState).toEqual({ status: "error", message: "Settings store unavailable" });
+    expect(result.current.settingsSaveState).toEqual({ status: "error", message: "failed to save the settings" });
     expect(result.current.config.model).toBe("edited-model");
     expect(result.current.dirty).toBe(true);
     expect(result.current.stored).toEqual(initial);

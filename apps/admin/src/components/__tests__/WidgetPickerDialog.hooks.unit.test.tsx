@@ -373,7 +373,7 @@ describe("useExistingInstances / useWidgetPickerDialog / useWidgetAddControl —
 
     expect(port.widgets.map((w) => w.title)).toEqual(["Hero"]);
     expect(result.current.error).toBe(
-      'Widget "Hero" was created but not placed (region write failed). Choose it under Use existing to try again.',
+      'Widget "Hero" was created but not placed (failed to place widget). Choose it under Use existing to try again.',
     );
   });
 
@@ -388,7 +388,7 @@ describe("useExistingInstances / useWidgetPickerDialog / useWidgetAddControl —
     });
 
     expect(props.onResolved).toHaveBeenCalledWith("w1");
-    expect(result.current.error).toBe("region write failed");
+    expect(result.current.error).toBe("failed to place widget");
   });
 
   it("a parent picker starts open and can retry creation at its selected type after placement fails", async () => {
@@ -405,7 +405,7 @@ describe("useExistingInstances / useWidgetPickerDialog / useWidgetAddControl —
     await act(async () => { await result.current.handleCreateNew({ title: "Footer", config: { links: [] } }); });
     expect(result.current.pickerType).toBeNull();
     expect(result.current.error).toBe(
-      'Widget "Footer" was created but not placed (placement failed). Choose it under Use existing to try again.',
+      'Widget "Footer" was created but not placed (failed to place widget). Choose it under Use existing to try again.',
     );
     await act(async () => { await result.current.handleCreateNew({ title: "Second footer", config: { links: [] } }); });
     expect(port.widgets.map(({ title, widgetType }) => ({ title, widgetType }))).toEqual([
