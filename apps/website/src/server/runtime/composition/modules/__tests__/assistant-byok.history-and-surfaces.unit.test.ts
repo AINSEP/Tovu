@@ -20,6 +20,21 @@ test("history keeps only well-formed user/assistant turns with non-empty text, g
   ]);
 });
 
+test("only the latest user turn carries the credential notice; an earlier flagged turn is guarded without it", () => {
+  const earlier = "my key was pasted here before";
+  const latest = "now publish the post";
+  const resolved = resolveMessages({ raw: [
+    { role: "user", content: earlier, secretRedacted: true }, { role: "assistant", content: "Noted." }, { role: "user", content: latest },
+  ] });
+  assert.deepEqual(resolved, [
+    { role: "user", content: guardUserText({ text: earlier }, { modelNote: "", secretRedacted: true }) },
+    { role: "assistant", content: "Noted." },
+    { role: "user", content: guardUserText({ text: latest }, { modelNote: CREDENTIAL_PASTE_MODEL_NOTE, secretRedacted: false }) },
+  ]);
+  assert.notDeepEqual(resolved[0], { role: "user", content: guardUserText({ text: earlier }, { modelNote: CREDENTIAL_PASTE_MODEL_NOTE, secretRedacted: true }) },
+    "the historical flag must not turn this request into another rotation warning");
+});
+
 test("a non-array history is empty and a long one keeps only the newest 40 turns", () => {
   assert.deepEqual(resolveMessages({ raw: { role: "user", content: "x" } }), []);
   const many = Array.from({ length: 45 }, (_, index) => ({ role: "assistant", content: `turn ${index}` }));
