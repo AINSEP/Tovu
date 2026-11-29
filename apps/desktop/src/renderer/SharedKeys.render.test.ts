@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import React, { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
-import { SharedKeys } from './SharedKeys.js';
+import { SharedKeys, SharedKeysLauncher } from './SharedKeys.js';
 import { installDom, settle } from './dom-hook-harness.js';
 import type { OwnerStoreBridge, OwnerStoreEntry, OwnerStoreInput } from '../contracts/owner-store.js';
 
@@ -13,7 +13,7 @@ const entry: OwnerStoreEntry = { id: 'saved-a', kind: 'vendor', label: 'Deployme
   configured: true, revision: 7, isDefault: false, worksFor: ['hosting'] };
 
 /** Native dialog capability is supplied by Electron in production; jsdom receives a DOM fake. */
-function mount(t: { after: (run: () => void) => void }, bridge: OwnerStoreBridge) {
+function mount(t: { after: (run: () => void) => void }, bridge: OwnerStoreBridge | undefined) {
   const dom = installDom();
   const priorFormData = globalThis.FormData;
   const prototype = dom.HTMLDialogElement.prototype;
@@ -194,6 +194,9 @@ test('provider replacement refuses non-text secrets, then clears a valid draft b
   submit();
   assert.equal(field.validationMessage, 'Enter a JSON object with secret field names and their new text values.');
   assert.deepEqual(sent, []);
+  // Typing again clears the refusal, so the browser does not block the corrected submit.
+  act(() => { field.dispatchEvent(new dom.Event('input', { bubbles: true })); });
+  assert.equal(field.validationMessage, '');
 
   field.value = '{"apiKey":"fixture-payment-secret"}';
   submit();
@@ -206,4 +209,75 @@ test('provider replacement refuses non-text secrets, then clears a valid draft b
   } }]);
   assert.equal(host.querySelector('[role="status"]')?.textContent, 'Saved to your project. Site usage is unavailable in this version.');
   assert.doesNotMatch(host.textContent ?? '', /fixture-payment-secret/);
+});
+
+test('the sites-home launcher opens the dialog on the preload bridge and Close unmounts it', async t => {
+  const dom = installDom();
+  const prototype = dom.HTMLDialogElement.prototype;
+  const showModal = prototype.showModal;
+  const close = prototype.close;
+  const modal: string[] = [];
+  prototype.showModal = function () { this.open = true; modal.push('show'); };
+  prototype.close = function () { this.open = false; modal.push('close'); };
+  const listed: unknown[] = [];
+  const bridge = { list: async (input: unknown) => { listed.push(input); return { version: 1, ok: true, action: 'list', data: { entries: [entry] } }; } } as unknown as OwnerStoreBridge;
+  const priorBridge = dom.tovuOwnerStore;
+  dom.tovuOwnerStore = bridge;
+  const host = dom.document.body.appendChild(dom.document.createElement('div'));
+  const root = createRoot(host);
+  t.after(() => {
+    act(() => root.unmount()); host.remove();
+    prototype.showModal = showModal; prototype.close = close; dom.tovuOwnerStore = priorBridge;
+  });
+  act(() => root.render(createElement(SharedKeysLauncher)));
+  const launcher = host.querySelector<HTMLButtonElement>('button[aria-label="Shared keys"]')!;
+  assert.equal(launcher.getAttribute('aria-haspopup'), 'dialog');
+  assert.equal(host.querySelector('dialog'), null);
+  act(() => launcher.click()); await settle();
+  assert.equal(host.querySelector('dialog')!.open, true);
+  assert.deepEqual(modal, ['show']);
+  assert.equal(listed.length, 1);
+  assert.ok(host.textContent!.includes('Deployment key'));
+  act(() => [...host.querySelectorAll('button')].find(b => b.textContent === 'Close')!.click());
+  assert.equal(host.querySelector('dialog'), null);
+  assert.deepEqual(modal, ['show', 'close']);
+});
+
+test('Cancel replacement withdraws the replacement form without saving anything', async t => {
+  const bridge = {
+    list: async () => ({ version: 1, ok: true, action: 'list', data: { entries: [entry] } }),
+    put: async () => assert.fail('cancelling a replacement must not save'),
+  } as unknown as OwnerStoreBridge;
+  const { host } = mount(t, bridge); await settle();
+  const toggle = () => [...host.querySelectorAll('article button')].find(b => /Replace key|Cancel replacement/.test(b.textContent!))!;
+  act(() => toggle().click());
+  assert.equal(toggle().textContent, 'Cancel replacement');
+  assert.notEqual(host.querySelector('article form'), null);
+  act(() => toggle().click());
+  assert.equal(toggle().textContent, 'Replace key');
+  assert.equal(host.querySelector('article form'), null);
+});
+
+test('shared OAuth rows name a pending revocation, an unknown status and no granted sites, and stay inert without a disconnect bridge', async t => {
+  const pending: OwnerStoreEntry = { ...entry, id: 'pending', label: 'Pending', kind: 'api-connection', sharedOAuth: true, status: 'revocation-pending', usedBy: [] };
+  const unknown: OwnerStoreEntry = { ...entry, id: 'unknown', label: 'Unknown', kind: 'api-connection', sharedOAuth: true };
+  const bridge = {
+    list: async () => ({ version: 1, ok: true, action: 'list', data: { entries: [pending, unknown] } }),
+  } as unknown as OwnerStoreBridge;
+  const { host } = mount(t, bridge); await settle();
+  const [pendingRow, unknownRow] = [...host.querySelectorAll('article')];
+  assert.equal(pendingRow!.querySelector('p')!.textContent, 'Shared connection · Stopped here; provider revocation pending · No sites');
+  assert.equal(pendingRow!.querySelector('button')!.textContent, 'Retry disconnect everywhere');
+  assert.equal(pendingRow!.querySelector('button')!.disabled, true);
+  assert.equal(unknownRow!.querySelector('p')!.textContent, 'Shared connection · Status unavailable · No sites');
+  assert.equal(unknownRow!.querySelector('button')!.textContent, 'Disconnect this shared connection from every site on this Mac');
+});
+
+test('without the owner-store preload the dialog says shared keys are unavailable', async t => {
+  const dom = installDom();
+  const priorBridge = dom.tovuOwnerStore;
+  dom.tovuOwnerStore = undefined;
+  t.after(() => { dom.tovuOwnerStore = priorBridge; });
+  const { host } = mount(t, undefined); await settle();
+  assert.equal(host.querySelector('[role="alert"]')!.textContent, 'Shared keys are unavailable. Update or restart the desktop app.');
 });
