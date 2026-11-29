@@ -45,8 +45,14 @@ async function openSites({ launch, names }: { launch: DesktopLaunch; names: read
     const source = await launch.win.locator('webview').getAttribute('src');
     expect(source).toBeTruthy();
     const origin = new URL(source!).origin;
+    // A navigating guest can destroy the evaluate's context mid-call (0.1.33 CI, 2 of 3 runs); that is
+    // "not there yet", so the poll retries until its own deadline instead of failing on the first throw.
     await expect.poll(() => launch.app.evaluate(({ webContents }, expected) =>
-      webContents.getAllWebContents().some((contents: GuestContents) => contents.getType() === 'webview' && contents.getURL().startsWith(`${expected}/`)), origin)).toBe(true);
+      webContents.getAllWebContents().some((contents: GuestContents) => contents.getType() === 'webview' && contents.getURL().startsWith(`${expected}/`)), origin)
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.message.includes('Execution context was destroyed')) return false;
+        throw error;
+      })).toBe(true);
     await launch.app.evaluate(({ webContents }, expected) => {
       const guest = webContents.getAllWebContents().find((contents: GuestContents) => contents.getType() === 'webview' && contents.getURL().startsWith(`${expected}/`));
       if (!guest) throw new Error('The selected site has no authenticated guest. Inspect the desktop trace.');
