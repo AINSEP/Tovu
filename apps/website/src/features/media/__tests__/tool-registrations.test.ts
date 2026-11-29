@@ -229,6 +229,26 @@ test("media_upload_asset attributes analytics to each caller even when bytes are
   assert.ok(captures.every(([event]) => event.name === "media_uploaded"));
 });
 
+test("media_upload_asset reports each upload's analytics kind from its sniffed family, captions as other", async () => {
+  const { deps, captures } = fakeRouteDeps();
+  const upload = wired("media_upload_asset", deps).handler;
+  const files = [
+    { filename: "a.png", contentType: "image/png", bytes: PNG_BYTES },
+    { filename: "a.wav", contentType: "audio/wav", bytes: Buffer.from("RIFF\0\0\0\0WAVEfmt ", "latin1") },
+    { filename: "a.webm", contentType: "video/webm", bytes: Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x02]) },
+    { filename: "a.vtt", contentType: "text/vtt", bytes: Buffer.from("WEBVTT\n\n00:00.000 --> 00:01.000\nhi\n", "utf8") },
+  ];
+  for (const { filename, contentType, bytes } of files) {
+    await upload(executionContext({ dataBase64: bytes.toString("base64"), filename, contentType }));
+  }
+  assert.deepEqual(captures.map(([event, optional]) => [event.name, event.userId, optional?.properties?.kind, optional?.properties?.source]), [
+    ["media_uploaded", PRINCIPAL_ID, "image", "assistant"],
+    ["media_uploaded", PRINCIPAL_ID, "audio", "assistant"],
+    ["media_uploaded", PRINCIPAL_ID, "video", "assistant"],
+    ["media_uploaded", PRINCIPAL_ID, "other", "assistant"],
+  ]);
+});
+
 /** A212: an agent holding a video over its own ~10 MB inline-upload channel is pointed at the local file import. */
 test("the registered media_upload_asset routes a video over 10 MB to the local file import path", () => {
   const { deps } = fakeRouteDeps();
