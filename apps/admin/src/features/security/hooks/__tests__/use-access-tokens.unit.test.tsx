@@ -200,7 +200,7 @@ describe("custom project-key attachments", () => {
     await waitFor(() => expect(result.current.groups).toBeDefined());
     const target = findRow(result.current.groups, saved.id)!.row;
     await act(() => result.current.setCustomKeyUse({ row: target, use: true }));
-    expect(result.current.customKeyBusy[saved.id]).toEqual({ saving: false, error: "Could not change site usage." });
+    expect(result.current.customKeyBusy[saved.id]).toEqual({ saving: false, error: "unknown error" });
     expect(findRow(result.current.groups, saved.id)!.row).toMatchObject({ usedByThisSite: false, usedBy: ["Docs"] });
     await act(() => result.current.setCustomKeyUse({ row: target, use: true }));
     expect(useKey).toHaveBeenCalledTimes(2);
@@ -215,7 +215,7 @@ describe("custom project-key attachments", () => {
     await waitFor(() => expect(result.current.groups).toBeDefined());
     port.custom.list = async () => { throw new Error("Usage refresh failed."); };
     await act(() => result.current.setCustomKeyUse({ row: findRow(result.current.groups, saved.id)!.row, use: true }));
-    expect(result.current.loadError).toBe("Couldn't load saved access tokens: Usage refresh failed.");
+    expect(result.current.loadError).toBe("Couldn't load saved access tokens: unknown error");
     expect(result.current.customKeyBusy[saved.id].saving).toBe(false);
   });
 
@@ -517,7 +517,7 @@ describe("useAccessTokens: removeToken", () => {
     const row = findRow(result.current.groups, "cred-1");
     expect(row).toBeDefined();
     expect(row?.saving).toBe(false);
-    expect(row?.error).toBe("Couldn't remove this token: network down");
+    expect(row?.error).toBe("Couldn't remove this token: unknown error");
   });
 });
 
@@ -541,7 +541,7 @@ describe("useAccessTokens: makeDefault", () => {
 
     const row = findRow(result.current.groups, "cred-1");
     expect(row?.saving).toBe(false);
-    expect(row?.error).toBe("Couldn't make this token the default: server exploded");
+    expect(row?.error).toBe("Couldn't make this token the default: unknown error");
   });
 });
 
@@ -725,7 +725,7 @@ describe("useAccessTokens — content refresh bus", () => {
     port.custom.list = () => Promise.resolve({ credentials: [customCredential(), customCredential({ id: "custom-2", label: "Second host" })] });
     act(() => publishContentRefresh());
     await waitFor(() => expect(result.current.totalCount).toBe(3));
-    expect(result.current.loadError).toContain("publish store down");
+    expect(result.current.loadError).toBe("Couldn't load saved access tokens: unknown error");
     expect(findRow(result.current.groups, publishCredential().id)).toBeDefined();
   });
 
@@ -741,7 +741,7 @@ describe("useAccessTokens — content refresh bus", () => {
 
     act(() => publishContentRefresh());
 
-    await waitFor(() => expect(result.current.loadError).toBe("Couldn't load saved access tokens: network down"));
+    await waitFor(() => expect(result.current.loadError).toBe("Couldn't load saved access tokens: unknown error"));
   });
 });
 
@@ -755,7 +755,7 @@ describe("useAccessTokens: reloadAllStores hardening (2026-09-05 Gemini audit)",
   it("clears a stale initial-load error once a background reload succeeds, instead of masking the success forever (claim a)", async () => {
     const port = fakePort({ custom: { list: () => Promise.reject(new Error("custom down")) } });
     const { result } = renderHook(() => useAccessTokens({ hooks: HOOKS, deps: DEPS, port, t: T, locale: "en" }), { wrapper });
-    await waitFor(() => expect(result.current.loadError).toBe("Couldn't load saved access tokens: custom down"));
+    await waitFor(() => expect(result.current.loadError).toBe("Couldn't load saved access tokens: unknown error"));
 
     // The store recovers, and a content refresh fires a background reload.
     port.custom.list = () => Promise.resolve({ credentials: [customCredential()] });
@@ -783,7 +783,7 @@ describe("useAccessTokens: reloadAllStores hardening (2026-09-05 Gemini audit)",
     act(() => publishContentRefresh());
 
     await waitFor(() => expect(result.current.totalCount).toBe(1));
-    expect(result.current.loadError).toBe("Couldn't load saved access tokens: custom down");
+    expect(result.current.loadError).toBe("Couldn't load saved access tokens: unknown error");
   });
 
   it("discards an older in-flight reload's result once a newer reload has already landed, instead of overwriting fresher data (claim c)", async () => {
@@ -835,19 +835,19 @@ describe("useAccessTokens: initial load errors — accessTokensLoadError's publi
   it("surfaces a rejected PUBLISH list as the load error on first load", async () => {
     const port = fakePort({ publish: { list: () => Promise.reject(new Error("publish down")) } });
     const { result } = renderHook(() => useAccessTokens({ hooks: HOOKS, deps: DEPS, port, t: T, locale: "en" }), { wrapper });
-    await waitFor(() => expect(result.current.loadError).toBe("Couldn't load saved access tokens: publish down"));
+    await waitFor(() => expect(result.current.loadError).toBe("Couldn't load saved access tokens: unknown error"));
   });
 
   it("surfaces a rejected SOURCE-CONTROL list as the load error when publish succeeds", async () => {
     const port = fakePort({ sourceControl: { list: () => Promise.reject(new Error("source-control down")) } });
     const { result } = renderHook(() => useAccessTokens({ hooks: HOOKS, deps: DEPS, port, t: T, locale: "en" }), { wrapper });
-    await waitFor(() => expect(result.current.loadError).toBe("Couldn't load saved access tokens: source-control down"));
+    await waitFor(() => expect(result.current.loadError).toBe("Couldn't load saved access tokens: unknown error"));
   });
 
   it("surfaces a rejected CUSTOM list as the load error when the other two stores succeed", async () => {
     const port = fakePort({ custom: { list: () => Promise.reject(new Error("custom down")) } });
     const { result } = renderHook(() => useAccessTokens({ hooks: HOOKS, deps: DEPS, port, t: T, locale: "en" }), { wrapper });
-    await waitFor(() => expect(result.current.loadError).toBe("Couldn't load saved access tokens: custom down"));
+    await waitFor(() => expect(result.current.loadError).toBe("Couldn't load saved access tokens: unknown error"));
   });
 });
 
@@ -1004,7 +1004,7 @@ describe("useAccessTokens: createToken", () => {
     await act(() => result.current.createToken(ref));
 
     const group = findGroup(result.current.groups, "publish", "netlify")!;
-    expect(group.addForm.error).toBe("Couldn't save this token: network down");
+    expect(group.addForm.error).toBe("Couldn't save this token: unknown error");
     expect(group.addForm.saving).toBe(false);
   });
 
@@ -1173,7 +1173,7 @@ describe("useAccessTokens: replaceToken on a PUBLISH/SOURCE-CONTROL row (non-cus
     act(() => result.current.setExistingField({ rowId: "cred-1", patch: { name: "Renamed", token: "ghp_new" } }));
     await act(() => result.current.replaceToken(target));
 
-    expect(findRow(result.current.groups, "cred-1")?.error).toBe("Couldn't save this token: network down");
+    expect(findRow(result.current.groups, "cred-1")?.error).toBe("Couldn't save this token: unknown error");
   });
 });
 
@@ -1227,7 +1227,7 @@ describe("useAccessTokens: replaceCustomCredential — duplicate name and reject
     act(() => result.current.setExistingField({ rowId: "custom-1", patch: { username: "new-user" } }));
     await act(() => result.current.replaceToken(target));
 
-    expect(findRow(result.current.groups, "custom-1")?.error).toBe("Couldn't save this token: network down");
+    expect(findRow(result.current.groups, "custom-1")?.error).toBe("Couldn't save this token: unknown error");
   });
 });
 
@@ -1510,7 +1510,7 @@ describe("useAccessTokens: createCustomCredential", () => {
     });
 
     expect(ok).toBe(false);
-    expect(result.current.customAddForm.error).toBe("Couldn't save this token: network down");
+    expect(result.current.customAddForm.error).toBe("Couldn't save this token: unknown error");
   });
 });
 

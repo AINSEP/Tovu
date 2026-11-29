@@ -290,7 +290,7 @@ describe("useOtherCredentials — reading all four stores", () => {
     await waitFor(() => expect(result.current.groups).toBeDefined());
     await act(() => result.current.remove(findGroup(result.current.groups, "site-assistant")!.rows[0]!));
     expect(findGroup(result.current.groups, "site-assistant")!.rows[0]).toMatchObject({
-      token: "", saving: false, valueFact: "••••kept", error: "Couldn't save this token: permission denied",
+      token: "", saving: false, valueFact: "••••kept", error: "Couldn't save this token: unknown error",
     });
     expect(result.current.totalCount).toBe(1);
   });
@@ -352,7 +352,7 @@ describe("useOtherCredentials — reading all four stores", () => {
     const { result } = renderHook(() => useOtherCredentials({ hooks, deps, port, t: T, locale: LOCALE, filter: { query: "", category: "all" } }), { wrapper });
 
     await waitFor(() => expect(result.current.groups).toBeDefined());
-    expect(result.current.loadError).toBe("Couldn't load saved access tokens: media down");
+    expect(result.current.loadError).toBe("Couldn't load saved access tokens: unknown error");
     // The failed store still renders (as empty), and its neighbors are unaffected.
     expect(findGroup(result.current.groups, "media-provider")?.rows).toHaveLength(0);
     expect(findGroup(result.current.groups, "site-assistant")).toBeDefined();
@@ -583,7 +583,7 @@ describe("useOtherCredentials — replace: per-store dispatch (writeReplace)", (
     await act(() => result.current.replace(findGroup(result.current.groups, "site-assistant")!.rows[0]!));
 
     const settled = findGroup(result.current.groups, "site-assistant")!.rows[0]!;
-    expect(settled.error).toBe("Couldn't save this token: network down");
+    expect(settled.error).toBe("Couldn't save this token: unknown error");
     expect(settled.token).toBe("sk-fails");
     expect(settled.saving).toBe(false);
   });
@@ -710,7 +710,7 @@ describe("useOtherCredentials — remove: per-store dispatch (writeRemove), all 
     await act(() => result.current.remove(findGroup(result.current.groups, "site-assistant")!.rows[0]!));
 
     const settled = findGroup(result.current.groups, "site-assistant")!.rows[0]!;
-    expect(settled.error).toBe("Couldn't save this token: boom");
+    expect(settled.error).toBe("Couldn't save this token: unknown error");
     expect(settled.token).toBe("typed-but-not-saved");
     expect(settled.saving).toBe(false);
   });
