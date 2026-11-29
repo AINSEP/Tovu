@@ -66,6 +66,14 @@ describe("admin subagents controller", () => {
     expect(f.writes).toEqual([]);
   });
 
+  it("a personal-MCP change before the grant loads writes nothing", async () => {
+    const f = fakePort();
+    const port: AssistantSubagentsPort = { ...f.port, read: () => new Promise<AssistantSubagentsSettings>(() => {}) };
+    const { result } = renderHook(() => useAdminSubagents({ port }));
+    await act(async () => { await result.current.setAgentMcp({ agentId: "claude", enabled: false }); });
+    expect(f.writes).toEqual([]);
+  });
+
   it("a capability change keeps the master and every other capability", async () => {
     const f = fakePort({ ...assistantCliPermissions({ enabled: false, capabilities: { web: true } }), canEdit: true });
     const { result } = renderHook(() => useAdminSubagents({ port: f.port }));
