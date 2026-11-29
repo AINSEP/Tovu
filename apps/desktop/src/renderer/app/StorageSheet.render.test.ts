@@ -184,3 +184,34 @@ test('Storage reports failed preview and act as refreshed lists without exposing
   assert.equal(view.container.querySelector('[role="status"]')?.textContent, 'The list changed. It has been refreshed.');
   assert.doesNotMatch(view.container.textContent ?? '', /internal (preview|act) failure/);
 });
+
+test('a preview main no longer offers refreshes the list instead of asking, and a failed list shows the loading state', async (t) => {
+  let listings = 0;
+  const actions: unknown[] = [];
+  const bridge: StorageSheetBridge = {
+    list: async () => { listings += 1; if (listings === 2) throw new Error('internal list failure'); return VIEW; },
+    preview: async () => ({ state: 'relist' }),
+    act: async (input) => { actions.push(input); return { state: 'done' }; },
+  };
+  const slot = storageSheetSlot({ enabled: true, bridge });
+  assert.ok(slot);
+  const view = mount({ t, element: createElement(StorageSheet, { ...slot, onClose: () => {} }) });
+  await settle();
+  assert.match(view.container.textContent ?? '', /Unknown website/);
+  const remove = [...view.container.querySelectorAll('button')].find((node) => node.textContent === 'Remove sign-in');
+  assert.ok(remove);
+  await view.click({ el: remove });
+  await settle();
+  assert.equal(view.container.querySelector('.storage-sheet__confirm'), null);
+  assert.equal(view.container.querySelector('[role="status"]')?.textContent, 'The list changed. It has been refreshed.');
+  assert.equal(listings, 2);
+  assert.match(view.container.textContent ?? '', /Checking storage…/);
+  assert.doesNotMatch(view.container.textContent ?? '', /internal list failure|Unknown website/);
+  assert.deepEqual(actions, []);
+});
+
+test('the confirmation names the action and item for anything but a sign-in removal', () => {
+  const ready = (action: 'trash-folder' | 'clean' | 'compact', label: string) => ({ state: 'ready' as const, confirmationId: 'c1', action, label });
+  assert.equal(STORAGE_SHEET_COPY.confirmDetail({ preview: ready('trash-folder', 'Old blog') }), 'Move to Trash: Old blog?');
+  assert.equal(STORAGE_SHEET_COPY.confirmDetail({ preview: ready('compact', 'Bakery') }), 'Compact: Bakery?');
+});
