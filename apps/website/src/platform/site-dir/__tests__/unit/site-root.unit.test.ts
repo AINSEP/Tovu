@@ -72,3 +72,11 @@ test("with no arguments the process environment decides, and an explicit TOVU_SI
     }
   }
 });
+
+test("pinDefaultSiteRoot pins an unselected default into the injected env with the internal marker, then keeps that pin", () => {
+  const env: NodeJS.ProcessEnv = { TOVU_SITES_HOME: "/__tovu_path_tests__/sites" };
+  const expected = path.resolve("/srv/tovu/sites", DEFAULT_SITE_NAME);
+  assert.equal(pinDefaultSiteRoot({}, { cwd: "/srv/tovu", env, homeDir: "/__tovu_path_tests__" }), expected);
+  assert.deepEqual(env, { TOVU_SITES_HOME: "/__tovu_path_tests__/sites", TOVU_SITE_DIR: expected, [SITE_SELECTION_PINNED_ENV]: "1" });
+  assert.equal(pinDefaultSiteRoot({}, { cwd: "/elsewhere", env, homeDir: "/__tovu_path_tests__" }), expected, "a later call reads the pin, not the new cwd");
+});
