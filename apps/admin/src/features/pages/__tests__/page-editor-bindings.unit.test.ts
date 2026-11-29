@@ -18,6 +18,7 @@ import { unchangedSaveHandlers } from "@jini-ai/admin/shell/lib/unchanged-save-w
 import { PageEditor } from "../PageEditor";
 import { useWiredPageEditor } from "../hooks/use-page-editor.hooks";
 import { pagePickerValue } from "../rules";
+import * as router from "@jini-ai/admin/shell/lib/router";
 
 vi.mock("@jini-ai/admin/pages/PageEditor", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@jini-ai/admin/pages/PageEditor")>();
@@ -77,5 +78,20 @@ describe("Page editor host bindings", () => {
         pageUnchangedSaveMessage,
       }),
     }));
+  });
+
+  it("forwards the editor's navigate to the admin router, passing options only when the editor gave them", () => {
+    const routerNavigate = vi.spyOn(router, "navigate").mockImplementation(() => undefined);
+    const { navigate } = vi.mocked(bindPageEditorHooks).mock.calls[0]![0].deps;
+    try {
+      navigate("/pages");
+      navigate("/pages/new-slug", { replace: true });
+      expect(routerNavigate.mock.calls).toEqual([
+        [{ routePath: "/pages" }],
+        [{ routePath: "/pages/new-slug" }, { replace: true }],
+      ]);
+    } finally {
+      routerNavigate.mockRestore();
+    }
   });
 });
