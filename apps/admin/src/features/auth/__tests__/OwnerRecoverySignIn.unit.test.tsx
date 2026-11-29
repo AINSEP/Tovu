@@ -65,3 +65,14 @@ it('shows the error ID without Copy details for an anonymous recovery failure', 
   expect(screen.getByRole('alert'), 'Anonymous recovery failures show the error ID').toHaveTextContent('recovery-incident — Report this error ID.');
   expect(screen.queryByText('Copy details'), 'Anonymous recovery failures do not offer Copy details').toBeNull();
 });
+
+it('binds the owner passkey client to the passkey button and passes the login step through', async () => {
+  const { OwnerPasskeySignIn } = await import('../auth-host-binding');
+  const { PasskeySignIn } = await import('@jini-ai/user-management/react');
+  const { ownerPasskeySignInPort } = await import('../../../lib/owner-clients');
+  const onComplete = vi.fn();
+  const translate = (text: string) => text;
+  const element = OwnerPasskeySignIn({ pendingToken: 'pending-a', translate, onComplete });
+  expect(element.type).toBe(PasskeySignIn);
+  expect(element.props).toEqual({ port: ownerPasskeySignInPort, pendingToken: 'pending-a', translate, onComplete });
+});
