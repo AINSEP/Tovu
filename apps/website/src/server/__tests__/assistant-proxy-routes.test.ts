@@ -680,6 +680,43 @@ test("a known-failed daemon also short-circuits the SSE run-events route", async
   assert.equal(recorded.length, 0);
 });
 
+test("a known-failed daemon short-circuits run start and chat activation to the same 503, with nothing relayed after it", async (t) => {
+  const { buildApp } = await harness();
+  recorded = [];
+  demandOverride = undefined;
+  activeRefusal = undefined;
+  // A trailing error handler: after the 503 the route must stop, not hand a missing upstream on.
+  const routeErrors: unknown[] = [];
+  const app = buildApp();
+  app.use((error: unknown, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    routeErrors.push(error);
+    if (res.headersSent) return;
+    next(error);
+  });
+  const baseUrl = await startTestServer(app, t);
+  const cookie = await loginAsOwner(baseUrl);
+  recordAssistantDaemonFailure({ reasonCode: "agent daemon could not bind 127.0.0.1:4319 — address already in use" });
+  t.after(() => clearAssistantDaemonFailure());
+  const expected = {
+    error: "The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.",
+    detail: "controlled readiness failure",
+    code: "AGENT_DAEMON_KNOWN_FAILED",
+    reasonCode: "agent daemon could not bind 127.0.0.1:4319 — address already in use",
+  };
+
+  const start = await fetch(`${baseUrl}/api/runs`, {
+    method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ agentId: "claude", contextRef: "{}" }),
+  });
+  assert.equal(start.status, 503);
+  assert.deepEqual(await start.json(), expected);
+
+  const activate = await fetch(`${baseUrl}/api/frontend-sessions/activate`, { method: "POST", headers: { cookie } });
+  assert.equal(activate.status, 503);
+  assert.deepEqual(await activate.json(), expected);
+  assert.deepEqual(recorded, [], "neither route reaches the daemon's port");
+  assert.deepEqual(routeErrors, [], "both routes end at the 503 without raising after it");
+});
+
 test("a known-failed daemon short-circuits the dedicated attachment-upload proxy too, which has its own fetch path", async (t) => {
   const { baseUrl, cookie } = await bootProxy(t);
   recordAssistantDaemonFailure({ reasonCode: "agent daemon could not bind 127.0.0.1:4319 — address already in use" });
