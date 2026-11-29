@@ -119,7 +119,7 @@
     "complexity:strict": "npm run check:complexity"
   },
   "overrides": {
-    "@jini-ai/chat@^0.7.3-next.3": {
+    "@jini-ai/chat@^0.7.3-next.4": {
       "@jini-ai/ui": "^0.7.3-next.3"
     },
     "@jini-ai/http-kit": {
@@ -140,7 +140,7 @@
     "@jini-ai/agentic": "^0.7.3-next.3",
     "@jini-ai/analytics": "^0.7.3-next.3",
     "@jini-ai/capability-providers": "^0.7.3-next.3",
-    "@jini-ai/chat": "^0.7.3-next.3",
+    "@jini-ai/chat": "^0.7.3-next.4",
     "@jini-ai/cli": "^0.7.3-next.3",
     "@jini-ai/cms": "^0.7.3-next.3",
     "@jini-ai/commerce": "^0.7.3-next.3",

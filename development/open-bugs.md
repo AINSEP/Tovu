@@ -2143,3 +2143,10 @@ Every `electronApplication.evaluate` in this journey can hit "Execution context 
 After 2 fix rounds on the same class, this needs a root-cause look (why does the MAIN-process evaluate context get destroyed? app relaunch? Playwright Electron inspector?), not more per-call patches.
 ROOT CAUSE (11-29, Playwright protocol log, debug run 46292138604: 2 of 4 failed): CDP answered the Electron main-process `Runtime.callFunctionOn` with "Promise was collected". V8 collected Playwright's pending promise under load, a known Electron 27+ issue, and Playwright reports it as "Execution context was destroyed". Nothing navigated, and it hit even the synchronous `takeProblems` read.
 FIX: `retryTransientEvaluate` in `development/e2e/desktop/_fixtures.ts` retries only those two messages, and only around read-only or idempotent evaluates. takeProblems now uses a cursor instead of read-and-clear. Verified in run 46294051716: 4 of 4 passed, and the log shows the retry absorbed one collected promise.
+
+## 2026-11-29 ~1:20 PM PT — assistant dock: "Pin" and "Clean up chats" rendered as filled brown text buttons (owner, desktop 0.1.33)
+- **`dock-pin-text-button` (fixed):** each conversation row showed a "Pin"/"Unpin" text button. It is now a pin icon in the rename/delete column (outline; filled and always visible when pinned) with a Pin/Unpin tooltip in 21 locales. Jini 3406a4a55 / f95d9c65f, published as @jini-ai/chat + @jini-ai/admin 0.7.3-next.4.
+- **`dock-cleanup-header-button` (fixed):** "Clean up chats" sat in the dock header as a filled accent button. It moved into Chat settings ("More settings…") as a broom toggle with a tooltip. "Delete selected (n)" and "Done" now sit at the foot of the conversation list while chats are ticked.
+- **`dock-cleanup-done-keeps-ticks` (fixed, found by the visual check):** "Done" left chats ticked, so the next cleanup reopened with old rows counted in "Delete selected". useWiredChatCleanup now clears the ticks on close.
+- **Not fixed:** in dark theme the conversation row's hover background is nearly invisible.
+- These reach the desktop app with 0.1.34.
