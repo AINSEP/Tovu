@@ -19,7 +19,7 @@ function assertDedicatedVisitorStore() {
   const filename = new URL("../../server/runtime/composition/modules/site-assistant.ts", import.meta.url);
   const source = ts.createSourceFile(filename.pathname, readFileSync(filename, "utf8"), ts.ScriptTarget.Latest, true);
   const factory = source.statements.find((node): node is ts.FunctionDeclaration =>
-    ts.isFunctionDeclaration(node) && node.name?.text === "createSiteAssistantModule");
+    ts.isFunctionDeclaration(node) && node.name?.text === "createSiteAssistantContext");
   assert.ok(factory?.body);
   const confirmations = factory.body.statements.filter(ts.isVariableStatement)
     .flatMap(node => [...node.declarationList.declarations])
