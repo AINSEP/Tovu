@@ -116,3 +116,12 @@ it("keeps the server's custom-root failure code without treating non-text payloa
   expect(folderDropDeps.readFailure(error)).toEqual({ code: "INVALID_PATH", message: "" });
   expect(folderDropDeps.readFailure(new Error("network unavailable"))).toBeNull();
 });
+
+it("passes the server's text custom-root failure message through, and reads a missing body as no message", () => {
+  const withText = new ApiError({ message: "Invalid path", status: 400 }, {
+    code: "INVALID_PATH", body: { error: "Folder is outside your home folder" },
+  });
+  expect(folderDropDeps.readFailure(withText)).toEqual({ code: "INVALID_PATH", message: "Folder is outside your home folder" });
+  const noBody = new ApiError({ message: "Invalid path", status: 400 }, { code: "INVALID_PATH" });
+  expect(folderDropDeps.readFailure(noBody)).toEqual({ code: "INVALID_PATH", message: "" });
+});
