@@ -77,6 +77,11 @@ type MenuItemLike = {
   submenu?: { items: MenuItemLike[] };
   click: () => void;
 };
+// These callbacks must typecheck both with electron installed (the desktop gates: real Electron
+// types, where MenuItem.click is `Function` and fromId may return undefined) and without it (the
+// website-only CI install, where `import('electron')` is any). Hence the `as unknown as` narrowing
+// to the shapes used and the `?.` / guard on fromId.
+type MenuLike = { items: MenuItemLike[]; closePopup(): void };
 
 /**
  * Launches the shell with a disposable `TOVU_DESKTOP_USER_DATA_DIR` on every call, then verifies —
@@ -248,11 +253,11 @@ test.describe("apps/desktop shell", () => {
         const guest = webContents.getAllWebContents().find((contents: { getType(): string; getURL(): string }) => contents.getType() === "webview" && /\/admin\//.test(contents.getURL()));
         if (!guest) throw new Error("admin guest not found");
         // Observe the actual native menu; preserve its construction, popup and replacement calls.
-        const state = globalThis as typeof globalThis & { __spellMenu?: { items: MenuItemLike[]; closePopup(): void }; __misspelledWord?: string };
+        const state = globalThis as typeof globalThis & { __spellMenu?: MenuLike; __misspelledWord?: string };
         const build = Menu.buildFromTemplate.bind(Menu);
-        Menu.buildFromTemplate = (template: unknown[]) => {
+        Menu.buildFromTemplate = (template: Parameters<typeof build>[0]) => {
           const menu = build(template);
-          state.__spellMenu = menu;
+          state.__spellMenu = menu as unknown as MenuLike;
           return menu;
         };
         guest.on("context-menu", (_event: unknown, params: { misspelledWord: string }) => { state.__misspelledWord = params.misspelledWord; });
@@ -266,10 +271,11 @@ test.describe("apps/desktop shell", () => {
         await guest.insertText("teh ");
         return guest.id;
       });
-      await expect.poll(() => app.evaluate(({ webContents }, id) => webContents.fromId(id).executeJavaScript("document.querySelector('#e2e-spelling-editor').value"), guestId)).toBe("teh ");
-      await expect.poll(() => app.evaluate(({ webContents }, id) => webContents.fromId(id).session.isWordMisspelled("teh"), guestId)).toBe(true);
+      await expect.poll(() => app.evaluate(({ webContents }, id) => webContents.fromId(id)?.executeJavaScript("document.querySelector('#e2e-spelling-editor').value"), guestId)).toBe("teh ");
+      await expect.poll(() => app.evaluate(({ webContents }, id) => (webContents.fromId(id)?.session as unknown as { isWordMisspelled(word: string): boolean } | undefined)?.isWordMisspelled("teh"), guestId)).toBe(true);
       await app.evaluate(({ webContents }, id) => {
         const guest = webContents.fromId(id);
+        if (!guest) throw new Error("admin guest closed");
         guest.sendInputEvent({ type: "mouseDown", button: "right", x: 28, y: 28, clickCount: 1 });
         guest.sendInputEvent({ type: "mouseUp", button: "right", x: 28, y: 28, clickCount: 1 });
       }, guestId);
@@ -278,14 +284,14 @@ test.describe("apps/desktop shell", () => {
         return { word: state.__misspelledWord, offersThe: state.__spellMenu?.items.some(item => item.label === "the") ?? false };
       })).toEqual({ word: "teh", offersThe: true });
       await app.evaluate(() => {
-        const menu = (globalThis as typeof globalThis & { __spellMenu?: { items: MenuItemLike[]; closePopup(): void } }).__spellMenu;
+        const menu = (globalThis as typeof globalThis & { __spellMenu?: MenuLike }).__spellMenu;
         const suggestion = menu?.items.find(item => item.label === "the");
         if (!suggestion) throw new Error("native spelling menu omitted 'the'");
         suggestion.click();
         menu!.closePopup();
       });
       // F2.1: the native replacement must change the focused editor, not merely call a port.
-      await expect.poll(() => app.evaluate(({ webContents }, id) => webContents.fromId(id).executeJavaScript("document.querySelector('#e2e-spelling-editor').value"), guestId)).toBe("the ");
+      await expect.poll(() => app.evaluate(({ webContents }, id) => webContents.fromId(id)?.executeJavaScript("document.querySelector('#e2e-spelling-editor').value"), guestId)).toBe("the ");
     } finally {
       await app.close();
     }
@@ -314,7 +320,7 @@ test.describe("apps/desktop shell", () => {
 
       await app.evaluate(async ({ dialog, Menu }, chosen) => {
         dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [chosen] });
-        const items: MenuItemLike[] | undefined = Menu.getApplicationMenu()?.items;
+        const items = Menu.getApplicationMenu()?.items as unknown as MenuItemLike[] | undefined;
         const item = items
           ?.find((i) => i.label === "File")
           ?.submenu?.items.find((i) => i.label === "Open Site…");

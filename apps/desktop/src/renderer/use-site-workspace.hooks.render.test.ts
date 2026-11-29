@@ -141,7 +141,10 @@ test('a replacement guest takes over the navigation listeners and the visible ta
   } as unknown as RunnerInventoryBridge;
   /** A guest with fixed history that records its steps and counts its live navigation listeners. */
   function recordingGuest(history: { canGoBack: boolean; canGoForward: boolean }) {
-    const node = window.document.createElement('webview');
+    // Typed as a plain element: electron is now hoisted to the root install, so playwright-core's
+    // `import 'electron'` resolves and electron.d.ts's global `createElement('webview')` returns a
+    // WebviewTag, whose 37 listener overloads reject the generic wrapper below.
+    const node: HTMLElement = window.document.createElement('webview');
     const add = node.addEventListener.bind(node);
     const remove = node.removeEventListener.bind(node);
     const navigation = new Set<unknown>();

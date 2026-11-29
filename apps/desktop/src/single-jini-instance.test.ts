@@ -50,7 +50,7 @@ function desktopSpecifiers(packages: string[]): Record<string, string[]> {
   const pattern = /from\s+["'](@(?:jini-ai|tovu)\/[^"']+)["']/g;
   for (const file of fs.readdirSync(path.join(DESKTOP_DIR, "src"), { recursive: true, encoding: "utf8" })) {
     if (!/\.tsx?$/.test(file)) continue;
-    for (const [, specifier] of fs.readFileSync(path.join(DESKTOP_DIR, "src", file), "utf8").matchAll(pattern)) {
+    for (const [, specifier = ""] of fs.readFileSync(path.join(DESKTOP_DIR, "src", file), "utf8").matchAll(pattern)) {
       const name = specifier.split("/").slice(0, 2).join("/");
       found[name]?.add(specifier);
     }
