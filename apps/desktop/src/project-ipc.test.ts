@@ -914,6 +914,15 @@ test("handleStop refuses an id this shell is not tracking", async () => {
   await assert.rejects(() => handleStop({ id: "/sites/unknown", deps }), /Unknown project/);
 });
 
+test("handleStop names the missing method and keeps the entry when the open server seam has no stop", async () => {
+  const deps = baseDeps();
+  trackSite({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, siteDir: "/sites/a" });
+  const entry = { server: { port: 4321 } };
+  deps.openSites.set("/sites/a", entry);
+  await assert.rejects(() => handleStop({ id: "/sites/a", deps }), { message: "Cannot stop /sites/a: its running server has no stop method." });
+  assert.equal(deps.openSites.get("/sites/a"), entry, "a refused stop leaves the site tracked as open");
+});
+
 test("P1: Stop/Restart cancels a pending preview before the site's graceful drain", async () => {
   const order: string[] = [];
   const deps = baseDeps({
