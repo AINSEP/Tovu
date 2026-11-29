@@ -224,6 +224,20 @@ test("tools outside the CMS target families, or without a target key, are return
   }
 });
 
+test("a CMS-family tool the composed catalogs do not list is refused before any target lookup, never authorized under a guessed permission", async () => {
+  const { deps, repo } = bareDeps();
+  const authorized: unknown[] = [];
+  repo.findById = repo.findBySlug = async () => assert.fail("an uncatalogued tool must not look up its target");
+  const sink: { input?: unknown } = {};
+  const [registration] = withContentTargets({ deps: { ...deps, authorize: async (input: unknown) => { authorized.push(input); return { allowed: true, reason: "test" }; } },
+    registrations: [synthetic("content_post_uncatalogued", { id: {} }, sink)] });
+  const result = await executeRegisteredTool({ registration: registration!, input: { id: "hello" } });
+  assert.notEqual(result.status, "completed");
+  assert.match(result.error!, /content_post_uncatalogued: target permission is unavailable\./);
+  assert.deepEqual(authorized, []);
+  assert.equal(sink.input, undefined, "the tool's own handler never runs");
+});
+
 test("each target key is recognised, in its priority order", async () => {
   for (const key of ["id", "mediaId", "postId", "documentId", "entryId"]) {
     const { deps } = recordingDeps();
