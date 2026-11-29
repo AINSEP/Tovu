@@ -204,3 +204,18 @@ test.each([
     vi.unstubAllGlobals();
   }
 });
+
+test("loads a conversation's transcript through the real history read", async () => {
+  const saved = [message("m1", "hello")];
+  const api = vi.fn(async (url: RequestInfo | URL, init?: RequestInit) =>
+    String(url) === "/api/assistant/chats/topic%2F42/messages" && init?.method === "GET"
+      ? Response.json({ messages: saved })
+      : Response.json({ error: "Wrong chat endpoint" }, { status: 404 }));
+  vi.stubGlobal("fetch", api);
+  try {
+    await expect(defaultAssistantChatsPort.loadMessages({ conversationId: "topic/42" })).resolves.toEqual(saved);
+    expect(api).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

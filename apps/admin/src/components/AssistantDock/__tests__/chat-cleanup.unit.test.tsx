@@ -103,6 +103,17 @@ describe("chat cleanup", () => {
     expect(client.deleteSelected).toHaveBeenCalledWith({ ids: ["a", "b"], confirm: true });
   });
 
+  it("names a refused selected delete as unconfigured in the panel's alert", async () => {
+    const refused = new HttpError({ status: 503, statusText: "Service Unavailable" }, { code: "NOT_CONFIGURED" });
+    const client = fakeClient({ deleteSelected: vi.fn(async () => { throw refused; }) });
+    render(<Harness client={client} confirm={vi.fn(async () => true)} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Clean up chats" }));
+    await user.click(screen.getByRole("button", { name: "pick" }));
+    await user.click(screen.getByRole("button", { name: "Delete selected (2)" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(COPY.errors.notConfigured);
+  });
+
   it("uses injected hooks", async () => {
     const useConversationListView = vi.fn(defaultConversationListHooks.useConversationListView);
     const togglePin = vi.fn();
