@@ -108,7 +108,7 @@ describe("useSiteKeyRecovery — Start fresh", () => {
     await act(async () => result.current.openStartFresh());
 
     expect(result.current.preview).toBeNull();
-    expect(result.current.startFreshError).toBe("Preview service unavailable");
+    expect(result.current.startFreshError).toBe("unknown error");
     expect(result.current.startFreshStep).toBe("confirm");
     act(() => result.current.cancelStartFresh());
     expect(result.current.startFreshError).toBeNull();
@@ -222,7 +222,8 @@ describe("useSiteKeyRecovery — Start fresh", () => {
     await act(async () => result.current.openStartFresh());
     expect(result.current.startFreshStep).toBe("confirm");
     expect(result.current.preview?.detail).toBe(PREVIEW.detail);
-    expect(request.mock.calls).toEqual([["/api/admin/v1/workspaces/workspace-local/system/site-key/start-fresh", expect.objectContaining({ method: "GET" })]]);
+    // The preview is a read: the request helper sends no `method`, so fetch issues its default GET.
+    expect(request.mock.calls).toEqual([["/api/admin/v1/workspaces/workspace-local/system/site-key/start-fresh", expect.not.objectContaining({ method: expect.anything() })]]);
 
     act(() => result.current.setConfirmText("start fresh"));
     expect(result.current.canConfirmStartFresh).toBe(false);

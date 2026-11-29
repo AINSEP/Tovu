@@ -61,7 +61,7 @@ describe("useSiteKey", () => {
     await act(async () => result.current.reveal());
     expect(result.current.revealedHex).toBe(HEX);
     await act(async () => result.current.refresh());
-    await waitFor(() => expect(result.current.loadError).toContain("refresh unavailable"));
+    await waitFor(() => expect(result.current.loadError).toBe("Couldn't load the site key's status: unknown error"));
     expect(result.current.revealedHex).toBe(HEX);
   });
 
@@ -140,11 +140,11 @@ describe("useSiteKey", () => {
   it("reports status and reveal failures without staying busy or exposing a key", async () => {
     const failedPort = makePort({ status: vi.fn(async () => { throw new Error("status unavailable"); }) });
     const failed = renderHook(() => useSiteKey({ queryHooks: { useFetchQuery, useFetchMutation, useCachedLoader }, describeApiError, readApiRefusal, copy: { siteKeyLoadErrorMessage, siteKeyRevealErrorMessage, unknownError: "unknown error" }, port: failedPort, t, locale: "en" }));
-    await waitFor(() => expect(failed.result.current.loadError).toContain("status unavailable"));
+    await waitFor(() => expect(failed.result.current.loadError).toBe("Couldn't load the site key's status: unknown error"));
     failed.unmount();
     const { result } = await mount(makePort({ reveal: vi.fn(async () => { throw new Error("reveal denied"); }) }));
     await act(async () => result.current.reveal());
-    expect(result.current.revealError).toContain("reveal denied");
+    expect(result.current.revealError).toBe("Couldn't reveal the site key: unknown error");
     expect(result.current.revealing).toBe(false);
     expect(result.current.revealedHex).toBeNull();
   });

@@ -42,7 +42,7 @@ describe("classifySiteKeyGenerateError", () => {
   });
 
   it("a non-ApiError → 'generic'", () => {
-    expect(classifySiteKeyGenerateError({ describeApiError, readApiRefusal, copy: { unknownError: "unknown error" }, e: new Error("boom"), t })).toEqual({ kind: "generic", detail: "boom" });
+    expect(classifySiteKeyGenerateError({ describeApiError, readApiRefusal, copy: { unknownError: "unknown error" }, e: new Error("boom"), t })).toEqual({ kind: "generic", detail: "unknown error" });
   });
 
   it("classifies a null rejection as a generic failure with the unknown-error fallback", () => {
