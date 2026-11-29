@@ -1,0 +1,55 @@
+name: Website Image Dry Run (no push)
+
+# DRY-RUN ONLY. Builds the production website image from this branch and NEVER pushes it: no
+# registry login, `push: false`, and no `permissions` beyond reading the repo. It exists to prove the
+# desktop single-install branch (apps/desktop as a root npm workspace, 2026-11-29) before merge,
+# because deploy is a push to main and the image copies its whole build tree:
+#   1. the image builds with BuildKit (needed: only BuildKit reads Dockerfile.dockerignore, which
+#      keeps sites/ out of the context);
+#   2. no desktop-only package (electron, electron-builder, node-pty, ...) is anywhere in the final
+#      image;
+#   3. the server boots against an empty, throwaway sites folder and answers /healthz.
+# publish-image.yml is NOT a dry run (its manual run pushes a public :latest image): never use it for
+# this. Delete this workflow once the single install has merged.
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: ["feat/desktop-single-install"]
+permissions: { contents: read }
+concurrency: { group: "image-dryrun-${{ github.ref }}", cancel-in-progress: true }
+
+jobs:
+  image-dryrun:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      # load: true puts the image in the runner's local docker only; push: false never sends it.
+      - name: Build the website image (BuildKit, not pushed)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          build-args: |
+            TOVU_BUILD_SHA=${{ github.sha }}
+            TOVU_INSTALL_BROWSER=0
+          tags: tovu-image-dryrun:local
+      - name: No desktop-only package anywhere in the final image
+        run: |
+          leaks="$(docker run --rm --entrypoint sh tovu-image-dryrun:local -c \
+            "find / -xdev -type d -path '*/node_modules/*' \( -name electron -o -name electron-builder -o -name app-builder-lib -o -name electron-updater -o -name node-pty -o -name tovu-desktop \) 2>/dev/null")"
+          if [ -n "$leaks" ]; then echo "::error::desktop packages in the website image:"; echo "$leaks"; exit 1; fi
+          echo "no desktop packages in the final image" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: The server boots on an empty throwaway sites folder and answers /healthz
+        run: |
+          docker run -d --name tovu-dryrun -p 3000:3000 --tmpfs /workspace/Tovu/sites:uid=1000,gid=1000 tovu-image-dryrun:local
+          if curl --fail --silent --show-error --max-time 5 --retry 36 --retry-delay 5 --retry-all-errors http://127.0.0.1:3000/healthz; then
+            echo; echo "healthz OK; readyz: $(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/readyz)" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::error::server did not answer /healthz within 3 minutes"; docker logs tovu-dryrun | tail -100; exit 1
+          fi
+      - if: always()
+        run: docker rm -f tovu-dryrun || true

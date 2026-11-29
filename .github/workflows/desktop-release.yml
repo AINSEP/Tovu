@@ -196,6 +196,37 @@ jobs:
       - name: verify-package (unpacked build)
         working-directory: apps/desktop
         run: node scripts/verify-package.ts --asar "${{ matrix.asar }}"
+      # One install, one module instance (2026-11-29): the shipped app.asar holds exactly ONE copy of
+      # every @jini-ai/* package (a nested copy would be a second instance and break `instanceof`
+      # across packages). Resources/website still inlines its own copies: Phase 2, open-bugs.md.
+      - name: app.asar holds one copy of every @jini-ai/* package
+        working-directory: apps/desktop
+        env: { ASAR: "${{ matrix.asar }}" }
+        run: |
+          node <<'EOF'
+          const asar = require("@electron/asar");
+          const manifest = /\/node_modules\/(@jini-ai\/[^/]+)\/package\.json$/;
+          const counts = {};
+          for (const entry of asar.listPackage(process.env.ASAR, { isPack: false })) {
+            const match = manifest.exec(entry.replaceAll("\\", "/"));
+            if (match) counts[match[1]] = (counts[match[1]] ?? 0) + 1;
+          }
+          const lines = Object.entries(counts).sort().map(([name, n]) => `${name}: ${n}`);
+          console.log(lines.join("\n"));
+          require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### app.asar @jini-ai copies\n\n${lines.join("  \n")}\n`);
+          const extra = Object.entries(counts).filter(([, n]) => n !== 1);
+          if (counts["@jini-ai/core"] !== 1 || extra.length > 0) {
+            console.error(`::error::app.asar must hold exactly one copy of every @jini-ai/* package; core=${counts["@jini-ai/core"] ?? 0}, more than one: ${extra.map(([name]) => name).join(", ") || "none"}`);
+            process.exit(1);
+          }
+          EOF
+      # 0.1.33 shipped WITHOUT these on all three builds: electron-builder only logged "file source
+      # doesn't exist" for node_modules/electron/dist/LICENSE*. Staging now copies them; prove they ship.
+      - name: Electron's license notices ship in Resources/licenses
+        working-directory: apps/desktop
+        run: |
+          dir="$(dirname "${{ matrix.asar }}")/licenses"
+          test -s "$dir/LICENSE.electron.txt" && test -s "$dir/LICENSES.chromium.html" && ls -l "$dir"
       - name: Native-module + entry-imports smoke (runs the shipped binary on this CPU)
         working-directory: apps/desktop
         run: node scripts/smoke-native.ts --platform-dir release
