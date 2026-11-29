@@ -52,6 +52,8 @@ interface StageSteps {
   assertDistImportsDeclared: typeof assertDistImportsDeclared;
   stageBundledNpm: typeof lib.stageBundledNpm;
   ensurePtyHelpersExecutable: typeof lib.ensurePtyHelpersExecutable;
+  findPackageDir: typeof lib.findPackageDir;
+  installElectronDist: typeof lib.installElectronDist;
   diskBytes: typeof lib.diskBytes;
   newestMtime: typeof lib.newestMtime;
 }
@@ -349,7 +351,7 @@ function asRefusal<T>({ step }: { step: () => T }, _options = {}): T {
     return step();
   } catch (err) {
     // `as`: assertClosureComplete, assertDistImportsDeclared, pruneNativePrebuilds,
-    // stageBundledNpm and ensurePtyHelpersExecutable only ever throw a plain Error.
+    // stageBundledNpm, ensurePtyHelpersExecutable and installElectronDist only ever throw a plain Error.
     return fail({ message: (err as Error).message });
   }
 }
@@ -394,6 +396,35 @@ function assertStagedTree({ layout, ports, manifest }: { layout: StageLayout; po
 }
 
 /**
+ * Where one of apps/desktop's own packages is installed. apps/desktop is a root npm workspace
+ * (2026-11-29 single-install plan), so npm hoists most of them to the root `node_modules` and nests
+ * only a conflicting version under apps/desktop; this walks up exactly as Node's resolver does.
+ */
+function desktopPackageDir({ layout, ports, depName }: { layout: StageLayout; ports: StagePorts; depName: string }, _options = {}): string {
+  const found = ports.steps.findPackageDir({ fromDir: layout.desktopDir, depName });
+  if (found) return found;
+  return fail({ message: `${depName} is not installed for apps/desktop: no node_modules/${depName} in ${layout.desktopDir} or any folder above it. Run \`npm ci\` at the repository root.` });
+}
+
+/** The pinned devDependency version, read from apps/desktop's own manifest. */
+function pinnedDesktopVersion({ layout, ports, depName }: { layout: StageLayout; ports: StagePorts; depName: string }, _options = {}): string {
+  const manifest = JSON.parse(String(ports.fs.readFileSync(path.join(layout.desktopDir, "package.json"), "utf8")));
+  return manifest.devDependencies?.[depName] ?? manifest.dependencies?.[depName];
+}
+
+/**
+ * The npm a hoisted install resolves must be the one apps/desktop pins: with npm in the root
+ * `node_modules`, a different version there (another workspace's, or a stale tree) would otherwise
+ * ship silently as the app's bundled npm.
+ */
+function assertPinnedNpm({ layout, ports, npmSrc }: { layout: StageLayout; ports: StagePorts; npmSrc: string }, _options = {}): void {
+  const { version } = JSON.parse(String(ports.fs.readFileSync(path.join(npmSrc, "package.json"), "utf8")));
+  const pinned = pinnedDesktopVersion({ layout, ports, depName: "npm" });
+  if (version === pinned) return;
+  fail({ message: `the npm staging would bundle is ${version} (${npmSrc}), but apps/desktop/package.json pins ${pinned}. Run \`npm ci\` at the repository root.` });
+}
+
+/**
  * The bundled npm package (plan-desktop-bundled-npx-2026-09-24.md §5, §6 S5) — staged into its own
  * `staging/npm` tree, a SIBLING of `outDir` (`staging/tovu-payload`), not inside it: `npm` is a
  * devDependency of apps/desktop itself (package.json), never a runtime dependency of the Tovu
@@ -401,7 +432,8 @@ function assertStagedTree({ layout, ports, manifest }: { layout: StageLayout; po
  * ships it via its own pair of `extraResources` entries at `Contents/Resources/npm/`.
  */
 function stageNpm({ layout, ports }: { layout: StageLayout; ports: StagePorts }, _options = {}): void {
-  const npmSrc = path.join(layout.desktopDir, "node_modules", "npm");
+  const npmSrc = desktopPackageDir({ layout, ports, depName: "npm" });
+  assertPinnedNpm({ layout, ports, npmSrc });
   const npmStagingDir = path.join(layout.desktopDir, "staging", "npm");
   const npmStaged = asRefusal({ step: () => ports.steps.stageBundledNpm({ npmSrc, outDir: npmStagingDir }) });
   ports.stdout.write(`stage-payload: staged bundled npm -> ${npmStagingDir} (${npmStaged.fileCount} files, ${megabytes({ bytes: npmStaged.bytes })} MB)\n`);
@@ -411,8 +443,34 @@ function stageNpm({ layout, ports }: { layout: StageLayout; ports: StagePorts },
  *  unpacks into `app.asar.unpacked` with whatever mode it finds there. See
  *  `ensurePtyHelpersExecutable` for why the install leaves them unexecutable. */
 function stagePtyHelpers({ layout, ports }: { layout: StageLayout; ports: StagePorts }, _options = {}): void {
-  const changed = asRefusal({ step: () => ports.steps.ensurePtyHelpersExecutable({ ptyDir: path.join(layout.desktopDir, "node_modules", "node-pty") }) });
+  const ptyDir = desktopPackageDir({ layout, ports, depName: "node-pty" });
+  const changed = asRefusal({ step: () => ports.steps.ensurePtyHelpersExecutable({ ptyDir }) });
   if (changed.length > 0) ports.stdout.write(`stage-payload: set the execute bits on ${changed.length} node-pty spawn-helper(s): ${changed.join(", ")}\n`);
+}
+
+/** The notices electron-builder's macOS branding strips from the Electron distribution, and their
+ *  names under `staging/licenses/` (electron-builder.yml ships that folder as `Resources/licenses`). */
+const ELECTRON_NOTICES = [["LICENSE", "LICENSE.electron.txt"], ["LICENSES.chromium.html", "LICENSES.chromium.html"]] as const;
+
+/**
+ * Copy Electron's license notices into `staging/licenses/`, so electron-builder.yml names a staged
+ * folder instead of assuming where npm installed electron. Downloads the Electron dist first when
+ * it is missing (see `installElectronDist`), and refuses rather than ship without the notices.
+ */
+function stageElectronLicenses({ layout, ports }: { layout: StageLayout; ports: StagePorts }, _options = {}): void {
+  const electronDir = desktopPackageDir({ layout, ports, depName: "electron" });
+  const dist = path.join(electronDir, "dist");
+  const missing = () => ELECTRON_NOTICES.filter(([name]) => !ports.fs.existsSync(path.join(dist, name)));
+  if (missing().length > 0) asRefusal({ step: () => ports.steps.installElectronDist({ electronDir }) });
+  if (missing().length > 0) {
+    fail({ message: `Electron's license notices are missing from ${dist} (${missing().map(([name]) => name).join(", ")}), even after running its install.js. The packaged app must ship them.` });
+  }
+  const outDir = path.join(layout.desktopDir, "staging", "licenses");
+  ports.fs.rmSync(outDir, { recursive: true, force: true });
+  ports.fs.mkdirSync(outDir, { recursive: true });
+  for (const [from, to] of ELECTRON_NOTICES) ports.fs.cpSync(path.join(dist, from), path.join(outDir, to));
+  const { version } = JSON.parse(String(ports.fs.readFileSync(path.join(electronDir, "package.json"), "utf8")));
+  ports.stdout.write(`stage-payload: staged Electron ${version}'s license notices -> ${outDir}\n`);
 }
 
 /**
@@ -434,6 +492,7 @@ export function runStagePayload({ repoRoot, desktopDir }: { repoRoot: string; de
   assertStagedTree({ layout, ports, manifest });
   stageNpm({ layout, ports });
   stagePtyHelpers({ layout, ports });
+  stageElectronLicenses({ layout, ports });
 
   // `diskBytes`, not `du -sh`: `du` does not exist on Windows, and diskBytes already walks the same
   // on-disk block accounting the strip/prune tallies below use, so all three sizes stay comparable.

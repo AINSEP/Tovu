@@ -38,7 +38,8 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             apps/admin/package-lock.json
-      - run: npm ci
+      # Website-only: keeps apps/desktop's packages (one shared root lockfile) out of the server soak.
+      - run: node development/scripts/install-without-desktop.mjs ci
       - run: npm ci --prefix apps/admin
       - run: npm run build
       - run: npm run admin:build
@@ -64,10 +65,9 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             apps/admin/package-lock.json
-            apps/desktop/package-lock.json
+      # One install: apps/desktop is a root npm workspace, so this also installs the desktop's packages.
       - run: npm ci
       - run: npm ci --prefix apps/admin
-      - run: npm ci --prefix apps/desktop
       - run: npm run build
       - run: npm run admin:build
       - run: npm run test:soak:desktop

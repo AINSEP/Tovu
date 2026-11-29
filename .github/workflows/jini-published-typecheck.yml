@@ -53,7 +53,9 @@ jobs:
       # check-jini-registry-drift.mjs, which has to shadow node_modules to get this same effect on
       # a developer's machine where the symlinks already exist).
       - name: Install root dependencies (registry-only)
-        run: npm ci
+        # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
+        # (electron, node-pty, ...) must not enter this install; see the script's header.
+        run: node development/scripts/install-without-desktop.mjs ci
 
       # `packages/sdk` (`@tovu/sdk`) is a REAL npm workspace, not a `@jini-ai/*` registry package --
       # `npm ci` above already links it via the root `workspaces` field, but its `dist/` is

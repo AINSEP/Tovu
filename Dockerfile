@@ -41,7 +41,12 @@ COPY . .
 # NODE_ENV is deliberately NOT set to production anywhere in this stage:
 # typescript, vite and the rest of the build chain are devDependencies, and
 # `npm install` under NODE_ENV=production would skip all of them.
-RUN npm install
+# Website-only: apps/desktop is a root npm workspace sharing package-lock.json (2026-11-29), and this
+# image copies its whole build tree, so electron, node-pty and the rest must never be installed here.
+# The script parks the desktop manifest, runs `npm ci` (exactly the pre-workspace root tree) and fails
+# on any desktop-only package; see its header for why npm's --workspace filters were not enough.
+RUN node development/scripts/install-without-desktop.mjs ci \
+    && test ! -e node_modules/electron && test ! -e node_modules/electron-builder
 
 # The two browser apps build to static assets served by the Node process. They
 # have their own `node_modules`.

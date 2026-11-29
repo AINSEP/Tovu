@@ -63,7 +63,9 @@ jobs:
       - name: Install root dependencies
         # @jini-ai/* deps resolve straight from the npm registry (see this file's header,
         # `daa74a65`) -- no sibling Jini checkout, no pnpm, no build step needed first.
-        run: npm ci
+        # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
+        # (electron, node-pty, ...) must not enter this install; see the script's header.
+        run: node development/scripts/install-without-desktop.mjs ci
 
       - name: Route tests + coverage (src/server-scoped)
         # Writes development/coverage/lcov.info AND development/coverage/test-results.tap in the

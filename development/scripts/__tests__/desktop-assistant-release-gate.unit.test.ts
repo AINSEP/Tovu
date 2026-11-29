@@ -12,7 +12,9 @@ test('release and release-branch pushes require the packaged two-site gate', () 
   assert.equal(gate['runs-on'], 'macos-15');
   assert.ok(gate['timeout-minutes'] <= 20, 'gate must have a finite CI budget');
   const commands = gate.steps.map((step: any) => step.run ?? '').join('\n');
-  assert.match(commands, /electron-builder --mac --arm64 --dir --publish never/);
+  // `npm run dist` (= electron-builder): apps/desktop is a root workspace, so the binary lives in an
+  // ancestor node_modules/.bin, which `npm run` adds deterministically.
+  assert.match(commands, /npm run dist -- --mac --arm64 --dir --publish never/);
   assert.match(commands, /e2e:desktop:app.*two-sites-assistant\.desktop\.ts.*shared-agent-daemon\.desktop\.ts/);
   assert.match(commands, /quality:site-identity/);
   assert.ok(workflow.jobs.build.needs.includes('assistant-gate'), 'release builds must wait for the packaged gate');
@@ -54,4 +56,29 @@ test('every site-chat build in the release workflow runs the full npm build (all
     .filter((line: string) => line.includes('apps/site-chat'));
   assert.ok(lines.length >= 3, 'expected the gate, matrix and Windows builds to build site-chat');
   for (const line of lines) assert.match(line, /\(cd apps\/site-chat && npm ci && npm run build\)/, line);
+});
+
+// 2026-11-29: build_only proves a candidate (all rows signed and verified, manifests merged,
+// checksums checked) from any branch without creating a release, draft or tag.
+test('build_only runs every job and check but skips only the draft-release step', () => {
+  const input = workflow.on.workflow_dispatch.inputs.build_only;
+  assert.equal(input.type, 'boolean');
+  assert.equal(input.default, false, 'a manual release must still draft by default');
+  for (const job of Object.values(workflow.jobs) as any[]) assert.doesNotMatch(String(job.if ?? ''), /build_only/, 'no job may be skipped by build_only');
+  const steps = workflow.jobs.release.steps;
+  const draft = steps.find((step: any) => step.name === 'Draft release');
+  assert.equal(draft.if, '${{ !inputs.build_only }}');
+  const mutating = steps.filter((step: any) => /gh release|gh api|git tag|git push/.test(String(step.run ?? '')));
+  assert.deepEqual(mutating.map((step: any) => step.name), ['Draft release'], 'only the gated draft step may touch releases or tags');
+  const checks = steps.filter((step: any) => /merge-latest-mac|sha256sum -c/.test(String(step.run ?? '')));
+  assert.equal(checks.length, 2, 'the manifest merge and checksum checks run in build_only too');
+  for (const step of checks) assert.equal(step.if, undefined);
+});
+
+test('no release job installs apps/desktop on its own: it is a root workspace with one lockfile', () => {
+  const runs = Object.values(workflow.jobs).flatMap((job: any) => job.steps ?? []).map((step: any) => String(step.run ?? '')).join('\n');
+  assert.doesNotMatch(runs, /--prefix apps\/desktop/);
+  assert.doesNotMatch(runs, /npx electron-builder/);
+  const setups = Object.values(workflow.jobs).flatMap((job: any) => job.steps ?? []).map((step: any) => String(step.with?.['cache-dependency-path'] ?? ''));
+  for (const paths of setups) assert.doesNotMatch(paths, /apps\/desktop\/package-lock/);
 });

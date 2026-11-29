@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
 import { getFileMatchers, copyFiles } from "app-builder-lib/out/fileMatcher.js";
 
-import { STAGED_SHELLS, stageDir, stagePayloadFiles, stageTransitiveDependencies, assertClosureComplete, declaredDependencies } from "./stage-payload-lib.ts";
+import { STAGED_SHELLS, stageDir, stagePayloadFiles, stageTransitiveDependencies, assertClosureComplete, declaredDependencies, findPackageDir } from "./stage-payload-lib.ts";
 import { resolveStageRoot, runStagePayload, stagePayloadCli, StagePayloadError } from "./stage-payload-run.ts";
 import type { ShellEntry, StagePorts, StageSteps } from "./stage-payload-run.ts";
 
@@ -28,6 +28,16 @@ const MB = 1048576;
 function write(file: string, content = ""): void {
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, content);
+}
+
+/** The desktop's own packages staging copies from: npm, node-pty, and electron with its notices. */
+function installDesktopPackages({ modules }: { modules: string }, { npmVersion = "11.20.0", electronDist = true } = {}): void {
+  write(path.join(modules, "npm", "package.json"), JSON.stringify({ name: "npm", version: npmVersion }));
+  write(path.join(modules, "node-pty", "package.json"), JSON.stringify({ name: "node-pty" }));
+  write(path.join(modules, "electron", "package.json"), JSON.stringify({ name: "electron", version: "43.8.6" }));
+  if (!electronDist) return;
+  write(path.join(modules, "electron", "dist", "LICENSE"), "electron license");
+  write(path.join(modules, "electron", "dist", "LICENSES.chromium.html"), "chromium notices");
 }
 
 /** A complete, stageable checkout under `<tmp>/repo`, a Jini tree under `<tmp>/jini`, and `<tmp>/desktop`. */
@@ -67,6 +77,8 @@ function fixture() {
   symlinkSync(path.join(tmp, "jini", "packages", "platform"), path.join(tmp, "jini", "node_modules", "@jini-ai", "platform"));
   // An outward link and a dangling link, as a transitive copy can leave them.
   write(path.join(tmp, "elsewhere", "linked-pkg", "index.js"), "linked");
+  write(path.join(desktop, "package.json"), JSON.stringify({ devDependencies: { npm: "11.20.0", electron: "43.8.6" } }));
+  installDesktopPackages({ modules: path.join(desktop, "node_modules") });
   const outDir = path.join(desktop, "staging", "tovu-payload");
   return { tmp, repo, desktop, outDir, cleanup: () => rmSync(tmp, { recursive: true, force: true }) };
 }
@@ -94,6 +106,8 @@ function harness(fx: Fixture, overrides: { steps?: Partial<StageSteps>; ports?: 
     assertDistImportsDeclared: (input) => { record("imports", input); },
     stageBundledNpm: (input) => { record("npm", input); return { fileCount: 1962, bytes: 5 * MB }; },
     ensurePtyHelpersExecutable: (input) => { record("pty", input); return [path.join(input.ptyDir, "prebuilds/darwin-arm64/spawn-helper")]; },
+    findPackageDir,
+    installElectronDist: (input) => { record("electron", input); },
     diskBytes: () => 10 * MB,
     newestMtime: ({ abs }) => (abs.endsWith(".html") || abs.endsWith(".js") ? 200 : 100),
     ...overrides.steps,
@@ -160,9 +174,13 @@ test("stages the payload, the dependency closure and the Jini packages, and repo
   assert.deepEqual(calls.npm, [{ npmSrc: path.join(fx.desktop, "node_modules/npm"), outDir: path.join(fx.desktop, "staging/npm") }]);
   // The shell's own node-pty, the copy electron-builder unpacks: its spawn-helper must be executable.
   assert.deepEqual(calls.pty, [{ ptyDir: path.join(fx.desktop, "node_modules/node-pty") }]);
+  assert.equal(calls.electron, undefined, "an Electron that already has its dist is never downloaded again");
+  assert.equal(readFileSync(path.join(fx.desktop, "staging/licenses/LICENSE.electron.txt"), "utf8"), "electron license");
+  assert.equal(readFileSync(path.join(fx.desktop, "staging/licenses/LICENSES.chromium.html"), "utf8"), "chromium notices");
   assert.deepEqual(out, [
     `stage-payload: staged bundled npm -> ${path.join(fx.desktop, "staging/npm")} (1962 files, 5.0 MB)\n`,
     `stage-payload: set the execute bits on 1 node-pty spawn-helper(s): ${path.join(fx.desktop, "node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper")}\n`,
+    `stage-payload: staged Electron 43.8.6's license notices -> ${path.join(fx.desktop, "staging/licenses")}\n`,
     // sdk + dep-a + better-sqlite3 + playwright + core + required platform + 2 fake transitive.
     // (dep-a's nested package ships inside dep-a; it used to be counted again as a top-level copy.)
     `stage-payload: staged 8 packages, materialized 1 symlinks -> ${fx.outDir} (10.0 MB)\n`,
@@ -495,4 +513,65 @@ test("a declared dependency already staged as a workspace package is not copied 
   harness(fx).run();
   const staged = JSON.parse(readFileSync(path.join(fx.outDir, "node_modules", "@tovu", "sdk", "package.json"), "utf8"));
   assert.deepEqual(staged, { name: "@tovu/sdk" }, "the workspace package staged first wins");
+});
+
+// 2026-11-29 single install: apps/desktop is a root workspace, so npm hoists its packages to an
+// ANCESTOR node_modules. Staging must find them the way Node does, not at apps/desktop/node_modules.
+test("npm, node-pty and electron installed only in an ancestor node_modules are still staged", (t) => {
+  const fx = fixture();
+  t.after(fx.cleanup);
+  rmSync(path.join(fx.desktop, "node_modules"), { recursive: true, force: true });
+  installDesktopPackages({ modules: path.join(fx.tmp, "node_modules") });
+  const { calls, run } = harness(fx);
+  run();
+  assert.deepEqual(calls.npm, [{ npmSrc: path.join(fx.tmp, "node_modules/npm"), outDir: path.join(fx.desktop, "staging/npm") }]);
+  assert.deepEqual(calls.pty, [{ ptyDir: path.join(fx.tmp, "node_modules/node-pty") }]);
+  assert.equal(readFileSync(path.join(fx.desktop, "staging/licenses/LICENSE.electron.txt"), "utf8"), "electron license");
+});
+
+for (const missing of ["npm", "node-pty", "electron"]) {
+  test(`staging refuses in plain words when ${missing} is not installed anywhere above apps/desktop`, (t) => {
+    const fx = fixture();
+    t.after(fx.cleanup);
+    rmSync(path.join(fx.desktop, "node_modules", missing), { recursive: true, force: true });
+    refusal(harness(fx).run, `${missing} is not installed for apps/desktop: no node_modules/${missing} in ${fx.desktop} or any folder above it. Run \`npm ci\` at the repository root.`);
+  });
+}
+
+test("a different npm shadowing the pinned devDependency is refused, never shipped", (t) => {
+  const fx = fixture();
+  t.after(fx.cleanup);
+  installDesktopPackages({ modules: path.join(fx.desktop, "node_modules") }, { npmVersion: "10.9.0" });
+  refusal(harness(fx).run, `the npm staging would bundle is 10.9.0 (${path.join(fx.desktop, "node_modules/npm")}), but apps/desktop/package.json pins 11.20.0. Run \`npm ci\` at the repository root.`);
+});
+
+test("an Electron without its downloaded dist is fetched once so its license notices ship", (t) => {
+  const fx = fixture();
+  t.after(fx.cleanup);
+  const modules = path.join(fx.desktop, "node_modules");
+  rmSync(path.join(modules, "electron", "dist"), { recursive: true, force: true });
+  const electronDir = path.join(modules, "electron");
+  const { calls, run } = harness(fx, { steps: { installElectronDist: (input) => {
+    (calls.electron ??= []).push(input);
+    installDesktopPackages({ modules });
+  } } });
+  run();
+  assert.deepEqual(calls.electron, [{ electronDir }]);
+  assert.equal(readFileSync(path.join(fx.desktop, "staging/licenses/LICENSES.chromium.html"), "utf8"), "chromium notices");
+});
+
+test("an Electron whose download still leaves no notices is refused", (t) => {
+  const fx = fixture();
+  t.after(fx.cleanup);
+  const electronDir = path.join(fx.desktop, "node_modules", "electron");
+  rmSync(path.join(electronDir, "dist"), { recursive: true, force: true });
+  refusal(harness(fx).run, `Electron's license notices are missing from ${path.join(electronDir, "dist")} (LICENSE, LICENSES.chromium.html), even after running its install.js. The packaged app must ship them.`);
+});
+
+test("a failed Electron download is a staging refusal", (t) => {
+  const fx = fixture();
+  t.after(fx.cleanup);
+  rmSync(path.join(fx.desktop, "node_modules", "electron", "dist"), { recursive: true, force: true });
+  const h = harness(fx, { steps: { installElectronDist: () => { throw new Error("offline"); } } });
+  refusal(h.run, "offline");
 });

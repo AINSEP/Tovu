@@ -44,16 +44,15 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            apps/desktop/package-lock.json
+          cache-dependency-path: package-lock.json
 
-      # Root deps as well as desktop's own: the complexity gate re-lints through the repo-root
-      # `eslint.config.mjs`, whose desktop block is what registers the sonarjs plugin for
-      # `.js`/`.mjs`/`.cjs`. Without root `node_modules` that gate exits 2, not 1 — and exit 2 is a
-      # crash with empty stdout, which `src/complexity-debt.js` refuses rather than reading as a
-      # pass.
-      - name: Install root dependencies
+      # ONE install for the root and apps/desktop: apps/desktop is a root npm workspace (2026-11-29),
+      # so its dependencies live in the root package-lock.json. The complexity gate also needs the
+      # root ones: it re-lints through the repo-root `eslint.config.mjs`, whose desktop block is what
+      # registers the sonarjs plugin for `.js`/`.mjs`/`.cjs`. Without root `node_modules` that gate
+      # exits 2, not 1 — and exit 2 is a crash with empty stdout, which `src/complexity-debt.js`
+      # refuses rather than reading as a pass.
+      - name: Install root and desktop dependencies
         run: npm ci
 
       # Vendored Jini tarballs (vendor/jini/, removed) used to be installed here to get unpublished
@@ -65,12 +64,8 @@ jobs:
       - name: Build Tovu's CLI
         run: npm run build
 
-      - name: Install desktop dependencies
-        run: npm ci --prefix apps/desktop
-
       - name: Dependency audit (desktop)
-        working-directory: apps/desktop
-        run: npm audit --package-lock-only
+        run: npm audit --package-lock-only --workspace apps/desktop
         continue-on-error: true
 
       # The renderer layout tests (src/renderer/websites-width.test.ts) launch real headless

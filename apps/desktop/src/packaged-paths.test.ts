@@ -141,10 +141,32 @@ test("resolveDesktopRoots reads no ambient state — same inputs, same answer", 
   }
 });
 
-test("dev mode finds the bundled npm devDependency inside this app's own node_modules", () => {
-  // Not the workspace root's node_modules: the design (plan-desktop-bundled-npx-2026-09-24.md §6
-  // S3) scopes npm to apps/desktop precisely so a root install can never unlink the local Jini.
-  assert.equal(devRoots().npmRoot, path.join(REPO_ROOT, "apps", "desktop", "node_modules", "npm"));
+test("dev mode takes the bundled npm devDependency from wherever npm installed it for apps/desktop", () => {
+  // apps/desktop is a root workspace (2026-11-29), so npm hoists its pinned npm to the root
+  // node_modules, or nests it under apps/desktop on a version conflict. The lookup decides, not a path.
+  const asked: unknown[] = [];
+  const roots = resolveDesktopRoots({ isPackaged: false, resourcesPath: RESOURCES, repoRoot: REPO_ROOT, documentsDir: DOCUMENTS, appDataDir: APP_DATA },
+    { findPackageDir: (input) => { asked.push(input); return "/Users/someone/Programming/Tovu/node_modules/npm"; } });
+  assert.deepEqual(asked, [{ fromDir: path.join(REPO_ROOT, "apps", "desktop"), depName: "npm" }]);
+  assert.equal(roots.npmRoot, "/Users/someone/Programming/Tovu/node_modules/npm");
+});
+
+test("dev mode without an installed npm points at the root install, where a workspace install puts it", () => {
+  const roots = resolveDesktopRoots({ isPackaged: false, resourcesPath: RESOURCES, repoRoot: REPO_ROOT, documentsDir: DOCUMENTS, appDataDir: APP_DATA },
+    { findPackageDir: () => undefined });
+  assert.equal(roots.npmRoot, path.join(REPO_ROOT, "node_modules", "npm"));
+});
+
+test("the default lookup finds this checkout's real npm the way Node resolves it", () => {
+  const checkout = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+  const roots = resolveDesktopRoots({ isPackaged: false, resourcesPath: RESOURCES, repoRoot: checkout, documentsDir: DOCUMENTS, appDataDir: APP_DATA });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(roots.npmRoot, "package.json"), "utf8")).name, "npm");
+});
+
+test("a packaged app never looks npm up in an install", () => {
+  const roots = resolveDesktopRoots({ isPackaged: true, resourcesPath: RESOURCES, repoRoot: REPO_ROOT, documentsDir: DOCUMENTS, appDataDir: APP_DATA },
+    { findPackageDir: () => assert.fail("packaged mode must not consult node_modules") });
+  assert.equal(roots.npmRoot, path.join(RESOURCES, "npm"));
 });
 
 test("a packaged app finds npm staged next to the payload, not inside node_modules", () => {

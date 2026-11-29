@@ -6,7 +6,8 @@
   "description": "Tovu — the website product: CMS runtime (public site + per-site admin + content model).",
   "type": "module",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/desktop"
   ],
   "engines": {
     "node": ">=24.0.0"

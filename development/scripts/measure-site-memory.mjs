@@ -78,7 +78,10 @@ import { deriveDistImports } from "./emit-dist-package-json.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const WEBSITE_SRC = path.join(REPO_ROOT, "apps/website/src");
-const ELECTRON_BIN = path.join(REPO_ROOT, "apps/desktop/node_modules/electron/dist/Electron.app/Contents/MacOS/Electron");
+// Resolved like Node would from apps/desktop: electron is hoisted to the root install since
+// apps/desktop became a workspace (2026-11-29), so a fixed apps/desktop/node_modules path is wrong.
+const ELECTRON_DIR = path.dirname(createRequire(path.join(REPO_ROOT, "apps/desktop/package.json")).resolve("electron/package.json"));
+const ELECTRON_BIN = path.join(ELECTRON_DIR, "dist/Electron.app/Contents/MacOS/Electron");
 const repoRequire = createRequire(path.join(REPO_ROOT, "package.json"));
 /** `cli/commands/serve.ts`'s documented startup line (also parsed by `apps/desktop/src/tovu-server.ts`). */
 const BOOT_LINE = /^tovu serve: dir=.+ port=(\d+) /m;

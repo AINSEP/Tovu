@@ -57,7 +57,9 @@ jobs:
             apps/site-chat/package-lock.json
 
       - name: Install root dependencies
-        run: npm ci
+        # Website-only: apps/desktop is a root workspace sharing package-lock.json, and its packages
+        # (electron, node-pty, ...) must not enter this install; see the script's header.
+        run: node development/scripts/install-without-desktop.mjs ci
 
       - name: Build packages/sdk (workspace prerequisite for typecheck)
         run: npm run build --workspace=packages/sdk

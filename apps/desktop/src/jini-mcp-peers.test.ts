@@ -81,19 +81,26 @@ test("packaged peer discovery follows transitive and required peer edges, but no
     ["required", "transitive"].map((name) => fs.realpathSync(path.join(root, "node_modules", "@jini-ai", name))).sort());
 });
 
+/** apps/desktop's entry in the ROOT lockfile: it is a root npm workspace since 2026-11-29. */
+const desktopLockEntry = () => JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package-lock.json'), 'utf8')).packages['apps/desktop'];
+
+/** The locked copy apps/desktop resolves: nested under apps/desktop on a conflict, else hoisted. */
+function lockedForDesktop({ name }: { name: string }): { version: string } {
+  const packages = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package-lock.json'), 'utf8')).packages;
+  return packages[`apps/desktop/node_modules/${name}`] ?? packages[`node_modules/${name}`];
+}
+
 test('desktop model discovery declares its integrations runtime library', () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'apps', 'desktop', 'package.json'), 'utf8'));
-  const lock = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'apps', 'desktop', 'package-lock.json'), 'utf8'));
   assert.ok(manifest.dependencies['@jini-ai/integrations']);
-  assert.equal(lock.packages[''].dependencies['@jini-ai/integrations'], manifest.dependencies['@jini-ai/integrations']);
+  assert.equal(desktopLockEntry().dependencies['@jini-ai/integrations'], manifest.dependencies['@jini-ai/integrations']);
 });
 
 test('the packaged desktop can load its shared agent daemon supervisor without the site payload', (t) => {
   const directory = path.join(REPO_ROOT, 'apps', 'desktop');
   const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'package.json'), 'utf8'));
-  const lock = JSON.parse(fs.readFileSync(path.join(directory, 'package-lock.json'), 'utf8'));
   assert.ok(manifest.dependencies['@jini-ai/sidecar']);
-  assert.equal(lock.packages[''].dependencies['@jini-ai/sidecar'], manifest.dependencies['@jini-ai/sidecar']);
+  assert.equal(desktopLockEntry().dependencies['@jini-ai/sidecar'], manifest.dependencies['@jini-ai/sidecar']);
   const sidecar = findPackageDir({ fromDir: directory, depName: '@jini-ai/sidecar' });
   assert.ok(sidecar, 'the desktop must resolve its daemon supervisor without the site payload');
   // `npm run link:jini` points this at a Jini checkout outside the repository, whose version is
@@ -104,7 +111,7 @@ test('the packaged desktop can load its shared agent daemon supervisor without t
     return;
   }
   const sidecarManifest = JSON.parse(fs.readFileSync(path.join(sidecar, 'package.json'), 'utf8'));
-  assert.equal(lock.packages['node_modules/@jini-ai/sidecar'].version, sidecarManifest.version);
+  assert.equal(lockedForDesktop({ name: '@jini-ai/sidecar' }).version, sidecarManifest.version);
 });
 
 /** Source inputs only: build output, tests and fixtures are not shipped runtime modules. */

@@ -38,6 +38,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 
 import yaml from "js-yaml";
 import os from "node:os";
@@ -209,8 +210,10 @@ test("production extraResources copies Electron notices, npm CLIs, dependencies 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-builder-fixture-"));
   const output = path.join(root, "resources");
   const required: Array<readonly [string, string]> = [
-    ["node_modules/electron/dist/LICENSE", "licenses/LICENSE.electron.txt"],
-    ["node_modules/electron/dist/LICENSES.chromium.html", "licenses/LICENSES.chromium.html"],
+    // Staged by stage-payload from wherever npm installed electron (the root, since apps/desktop
+    // became a workspace), so the config no longer assumes apps/desktop/node_modules.
+    ["staging/licenses/LICENSE.electron.txt", "licenses/LICENSE.electron.txt"],
+    ["staging/licenses/LICENSES.chromium.html", "licenses/LICENSES.chromium.html"],
     ["staging/npm/bin/npx-cli.js", "npm/bin/npx-cli.js"],
     ["staging/npm/bin/npm-cli.js", "npm/bin/npm-cli.js"],
     ["staging/npm/package.json", "npm/package.json"],
@@ -244,4 +247,16 @@ test("production files includes every shell runtime entry point", () => {
     "dist/preload/preload.mjs", "dist/speech/preload-speech.cjs", "dist/contracts/project.js", "dist/renderer/index.html"]) {
     assert.equal(shipsPath(configuredFilePatterns(), filename), true, `${filename} must ship`);
   }
+});
+
+// Since apps/desktop is a root workspace (2026-11-29), npm hoists electron to the root node_modules.
+// electron-builder's getElectronVersionFromInstalled looks only in apps/desktop/node_modules, finds
+// nothing, falls back to the package.json range and throws "version is not fixed" for a caret range.
+// An exact pin is the one source of truth; this makes an un-pin a gate failure, not a release failure.
+test("electron is pinned to an exact version, and that version is the one installed", () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(DESKTOP_ROOT, "package.json"), "utf8"));
+  const pinned: string = manifest.devDependencies.electron;
+  assert.match(pinned, /^\d+\.\d+\.\d+$/, `apps/desktop/package.json pins electron as "${pinned}"; it must be an exact version`);
+  const installed = createRequire(path.join(DESKTOP_ROOT, "package.json"))("electron/package.json").version;
+  assert.equal(installed, pinned, "the installed electron differs from the pin; run `npm ci` at the repository root");
 });

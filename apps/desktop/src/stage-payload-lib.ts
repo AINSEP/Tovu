@@ -15,6 +15,7 @@
  */
 import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync } from "node:fs";
 import type { Dirent } from "node:fs";
+import { spawnSync, type StdioOptions } from "node:child_process";
 import path from "node:path";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 
@@ -124,6 +125,21 @@ export function declaredDependencies({ packageDir }: { packageDir: string }, _op
     .filter((name) => !manifest.peerDependenciesMeta?.[name]?.optional);
   const installed = Object.keys(optional).filter((name) => findPackageDir({ fromDir: packageDir, depName: name }) !== undefined);
   return [...new Set([...required, ...peers, ...installed])];
+}
+
+/**
+ * Run the installed electron package's own `install.js`, which downloads (or reuses the cached) Electron
+ * zip for this host and extracts it into `<electronDir>/dist`.
+ *
+ * Why staging needs it: Electron 43 has no postinstall, so `dist/` appears only on a first launch. A
+ * fresh CI install never launches it, so `dist/LICENSE` and `dist/LICENSES.chromium.html` were absent
+ * and electron-builder skipped those extraResources with only "file source doesn't exist" (every
+ * 0.1.33 row). The notices are identical for every arch, so the host's download is the right one.
+ */
+export function installElectronDist({ electronDir }: { electronDir: string }, { stdio = "inherit" as StdioOptions } = {}): void {
+  const result = spawnSync(process.execPath, [path.join(electronDir, "install.js")], { stdio });
+  if (result.status === 0) return;
+  throw new Error(`Electron's install.js exited with ${result.status ?? result.signal}, so the Electron runtime could not be downloaded into ${path.join(electronDir, "dist")}. Check the network, then stage again.`);
 }
 
 /** Node's own upward `node_modules` walk — the only way to find a package in pnpm's store. */

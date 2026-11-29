@@ -58,6 +58,8 @@ import {
   declaredDependencies,
   diskBytes,
   ensurePtyHelpersExecutable,
+  findPackageDir,
+  installElectronDist,
   newestMtime,
   pruneNativePrebuilds,
   STAGED_SHELLS,
@@ -75,7 +77,8 @@ process.exitCode = stagePayloadCli({ argv: process.argv.slice(2), desktopDir, po
   fs: { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, unlinkSync },
   steps: {
     declaredDependencies, stagePayloadFiles, stageDir, stageTransitiveDependencies, stripNonRuntimeFiles, pruneNativePrebuilds,
-    assertClosureComplete, assertDistImportsDeclared, stageBundledNpm, ensurePtyHelpersExecutable, diskBytes, newestMtime,
+    assertClosureComplete, assertDistImportsDeclared, stageBundledNpm, ensurePtyHelpersExecutable,
+    findPackageDir, installElectronDist, diskBytes, newestMtime,
   },
   shells: STAGED_SHELLS,
   env: process.env,

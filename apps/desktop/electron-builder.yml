@@ -60,9 +60,12 @@ files:
 extraResources:
   # electron-builder's macOS branding removes these from the extracted Electron distribution.
   # Copy the installed runtime's originals into Resources so upgrades ship matching notices.
-  - from: node_modules/electron/dist/LICENSE
+  # `npm run stage` copies them from wherever npm installed electron (the repository root since
+  # apps/desktop became a workspace) and refuses to continue without them; before that, these
+  # entries read apps/desktop/node_modules/electron/dist, which a CI install never had.
+  - from: staging/licenses/LICENSE.electron.txt
     to: licenses/LICENSE.electron.txt
-  - from: node_modules/electron/dist/LICENSES.chromium.html
+  - from: staging/licenses/LICENSES.chromium.html
     to: licenses/LICENSES.chromium.html
   - from: staging/tovu-payload/dist
     to: tovu/dist

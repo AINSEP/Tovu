@@ -41,12 +41,20 @@ name: Desktop Release
 #
 # `uses:` steps are pinned to commit SHAs (resolved from each action's `v4` tag on 2026-09-23),
 # not floating version tags.
+#
+# build_only (dispatch input): proves a candidate on any branch WITHOUT releasing it. Every job runs
+# (gates, assistant-gate, all three build rows, the Store job when its secrets exist, and the release
+# job's download, mac manifest merge and checksum checks); only the draft-release step is skipped, so
+# no release, draft or tag is created and nothing is published. Pass the tag the candidate's
+# apps/desktop/package.json version would get (the gates job checks they match); it is never created.
+# One install since 2026-11-29: apps/desktop is a root npm workspace, so a root `npm ci` installs it.
 
 on:
   workflow_dispatch:
     inputs:
       tag: { description: "Release tag, e.g. desktop-v0.1.0", required: true, type: string }
       dry_run: { description: "Run unsigned release checks only", type: boolean, default: false }
+      build_only: { description: "Build, sign and verify everything, but create no release, draft or tag", type: boolean, default: false }
   push:
     tags: ["desktop-v*"]
     branches: ["release/*"]
@@ -66,11 +74,9 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with: { node-version: 24, cache: npm, cache-dependency-path: "package-lock.json\napps/desktop/package-lock.json" }
-      - name: Install release inputs
-        run: |
-          npm ci
-          npm ci --prefix apps/desktop
+        with: { node-version: 24, cache: npm, cache-dependency-path: package-lock.json }
+      - name: Install release inputs (root and apps/desktop, one workspace install)
+        run: npm ci
       - name: Site identity guard and release-wiring regression tests
         run: |
           npm run quality:site-identity
@@ -86,7 +92,7 @@ jobs:
         run: |
           npm run build
           TOVU_TARGET_ARCH=arm64 npm run stage
-          npx electron-builder --mac --arm64 --dir --publish never
+          npm run dist -- --mac --arm64 --dir --publish never
       - name: Two default-ID assistants and shared-daemon ownership (no model key)
         env:
           TOVU_E2E_DESKTOP_APP: ${{ github.workspace }}/apps/desktop/release/mac-arm64/Tovu.app
@@ -109,12 +115,12 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with: { node-version: 24, cache: npm, cache-dependency-path: "package-lock.json\napps/desktop/package-lock.json" }
+        with: { node-version: 24, cache: npm, cache-dependency-path: package-lock.json }
       # `npm run build` at the root: the desktop suite's initSiteDir integration test spawns Tovu's
       # real CLI (`bin.tovu` -> dist/src/cli/main.js), which a fresh checkout does not have.
       # Vendored Jini tarballs (vendor/jini/, removed) used to be installed here to get unpublished
       # Jini APIs; the registry `@jini-ai/*` pins now cover them, so `npm ci` alone is enough.
-      - run: npm ci && npm run build && npm ci --prefix apps/desktop
+      - run: npm ci && npm run build
       # The renderer layout tests (src/renderer/websites-width.test.ts) launch real headless
       # Chromium through the root `playwright`; a fresh runner has no browser.
       - run: npx playwright install --with-deps --only-shell chromium
@@ -157,7 +163,6 @@ jobs:
           npm ci && npm run build   # registry @jini-ai/* pins cover what vendor/jini used to add
           (cd apps/admin && npm ci && npx vite build)
           (cd apps/site-chat && npm ci && npm run build)
-          npm ci --prefix apps/desktop
       - name: Build + stage desktop
         working-directory: apps/desktop
         run: npm run build && TOVU_TARGET_ARCH=${{ matrix.arch }} npm run stage
@@ -187,7 +192,7 @@ jobs:
         # xcrun-retry shim routes that `xcrun stapler` through scripts/stapler-retry.sh.
         run: |
           if [ "$RUNNER_OS" = macOS ]; then export PATH="$PWD/scripts/xcrun-retry:$PATH"; fi
-          npx electron-builder ${{ matrix.eb }} --publish never
+          npm run dist -- ${{ matrix.eb }} --publish never
       - name: verify-package (unpacked build)
         working-directory: apps/desktop
         run: node scripts/verify-package.ts --asar "${{ matrix.asar }}"
@@ -378,7 +383,10 @@ jobs:
         env: { ID: "${{ secrets.MS_STORE_IDENTITY_NAME }}", PUB: "${{ secrets.MS_STORE_PUBLISHER }}", DISP: "${{ secrets.MS_STORE_PUBLISHER_DISPLAY_NAME }}" }
         run: |
           if [ -n "$ID" ] && [ -n "$PUB" ] && [ -n "$DISP" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"
-          else echo "::notice::Microsoft Store identity secrets not set; skipping the Store package"; echo "ready=false" >> "$GITHUB_OUTPUT"; fi
+          else
+            echo "::notice::Microsoft Store identity secrets not set; skipping the Store package"; echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "### win-x64-store: SKIPPED (Microsoft Store identity secrets are not set)" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   win-x64-store:                            # Store package; never part of the GitHub release
     needs: [gates, store-identity]
@@ -401,7 +409,6 @@ jobs:
           npm ci && npm run build   # registry @jini-ai/* pins cover what vendor/jini used to add
           (cd apps/admin && npm ci && npx vite build)
           (cd apps/site-chat && npm ci && npm run build)
-          npm ci --prefix apps/desktop
       - name: Build + stage desktop
         working-directory: apps/desktop
         run: npm run build && TOVU_TARGET_ARCH=x64 npm run stage
@@ -409,7 +416,7 @@ jobs:
         working-directory: apps/desktop
         env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
         run: >-
-          npx electron-builder --win appx --x64 --publish never
+          npm run dist -- --win appx --x64 --publish never
           "-c.appx.identityName=$MS_STORE_IDENTITY_NAME"
           "-c.appx.publisher=$MS_STORE_PUBLISHER"
           "-c.appx.publisherDisplayName=$MS_STORE_PUBLISHER_DISPLAY_NAME"
@@ -441,10 +448,12 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with: { node-version: 24, cache: npm, cache-dependency-path: apps/desktop/package-lock.json }
+        with: { node-version: 24, cache: npm, cache-dependency-path: package-lock.json }
       # For js-yaml (electron-updater's manifest parser) and the Jini manifest merger, lockfile-pinned.
+      # apps/desktop is a root workspace: `--workspace` limits the install to its dependencies (js-yaml
+      # 4 stays nested under apps/desktop/node_modules, where merge-latest-mac.ts resolves it).
       # --ignore-scripts: nothing here needs Electron's binary download or any other install script.
-      - run: npm ci --ignore-scripts --prefix apps/desktop
+      - run: npm ci --ignore-scripts --workspace apps/desktop
       # Only the three release rows: the Store job's package goes to Partner Center, never here.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with: { path: dist, pattern: "{mac-arm64,mac-x64,win-x64}", merge-multiple: true }
@@ -455,7 +464,19 @@ jobs:
           done; true
       - name: Merge the two mac update manifests into one latest-mac.yml
         run: node apps/desktop/scripts/merge-latest-mac.ts dist/latest-mac.yml dist/latest-mac-arm64.yml dist/latest-mac-x64.yml
+      - name: Every installer matches its checksum and the merged manifest names both mac zips
+        run: |
+          cd dist
+          for f in *.sha256; do sha256sum -c "$f"; done
+          grep -q "url: Tovu-mac-arm64.zip" latest-mac.yml
+          grep -q "url: Tovu-mac-x64.zip" latest-mac.yml
+          grep -q "url: Tovu-windows-x64-setup.exe" latest.yml
+      - if: ${{ inputs.build_only }}
+        name: build_only, so no release, draft or tag
+        run: |
+          echo "### build_only: every artifact built and verified; the draft release for $TAG was NOT created" >> "$GITHUB_STEP_SUMMARY"
       - name: Draft release
+        if: ${{ !inputs.build_only }}
         env: { GH_TOKEN: "${{ github.token }}", GH_REPO: "${{ github.repository }}" }
         # dist/Tovu-windows-x64-setup.exe now exists — the win-x64 matrix row builds it and
         # electron-builder.yml's nsis.artifactName names it exactly this.

@@ -29,6 +29,7 @@ import {
   ensurePtyHelpersExecutable,
   findPackageDir,
   hasNativeBinaryMagic,
+  installElectronDist,
   newestMtime,
   parseNpmLsPaths,
   prebuildTarget,
@@ -1075,4 +1076,21 @@ test("pruning tolerates a vanished native prebuild without removing a usable sib
   pruneNativePrebuilds({ outDir, targets: [{ platform: "darwin", arch: "arm64" }] });
   assert.equal(fs.readFileSync(path.join(sqlitePrebuilds, "darwin-arm64.node"), "utf8"), "x".repeat(64));
   assert.equal(fs.existsSync(path.join(modulesDir, "argon2", "prebuilds", "darwin-x64")), false);
+});
+
+test("installElectronDist runs the installed electron's own install.js with this node", t => {
+  const electronDir = fs.mkdtempSync(path.join(os.tmpdir(), "electron-dist-"));
+  t.after(() => fs.rmSync(electronDir, { recursive: true, force: true }));
+  // Stands in for electron's install.js: it proves it ran by writing the notice it would extract.
+  fs.writeFileSync(path.join(electronDir, "install.js"), `require("node:fs").mkdirSync(__dirname + "/dist"); require("node:fs").writeFileSync(__dirname + "/dist/LICENSE", "ok");`);
+  installElectronDist({ electronDir }, { stdio: "ignore" });
+  assert.equal(fs.readFileSync(path.join(electronDir, "dist", "LICENSE"), "utf8"), "ok");
+});
+
+test("installElectronDist names the folder it could not fill when the download fails", t => {
+  const electronDir = fs.mkdtempSync(path.join(os.tmpdir(), "electron-dist-"));
+  t.after(() => fs.rmSync(electronDir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(electronDir, "install.js"), "process.exit(3);");
+  assert.throws(() => installElectronDist({ electronDir }, { stdio: "ignore" }),
+    { message: `Electron's install.js exited with 3, so the Electron runtime could not be downloaded into ${path.join(electronDir, "dist")}. Check the network, then stage again.` });
 });

@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import path from "node:path";
 
 import { DESKTOP_APP_NAME } from "./desktop-user-data-dir.ts";
@@ -14,6 +15,27 @@ interface DesktopRootsInput {
   documentsDir: string;
   appDataDir: string;
 }
+
+/** Finds an installed package's folder from `fromDir` the way Node's resolver does, or `undefined`. */
+type FindPackageDir = (input: { fromDir: string; depName: string }) => string | undefined;
+
+/** {@link resolveDesktopRoots}'s injectable lookups (dev mode only). */
+interface DesktopRootsOptions {
+  findPackageDir?: FindPackageDir;
+}
+
+/**
+ * The default {@link FindPackageDir}: `require.resolve` of `<name>/package.json` from `fromDir`.
+ * A missing package is `undefined`, not a throw, so a dev checkout without npm installed still
+ * boots and only the bundled-npx feature reports the missing folder, as before.
+ */
+const findInstalledPackageDir: FindPackageDir = ({ fromDir, depName }) => {
+  try {
+    return path.dirname(createRequire(path.join(fromDir, "package.json")).resolve(`${depName}/package.json`));
+  } catch {
+    return undefined;
+  }
+};
 
 /** The roots {@link resolveDesktopRoots} decides. */
 interface DesktopRoots {
@@ -78,10 +100,12 @@ interface DesktopRoots {
  * @param input.repoRoot the checkout root, as `main.ts` derives it from `__dirname`.
  * @param input.documentsDir `app.getPath("documents")`. Read only when `isPackaged`.
  * @param input.appDataDir `app.getPath("appData")`, the per-user root `userDataDir` is joined under.
+ * @param options.findPackageDir dev-mode package lookup; defaults to Node's own resolution.
  * @complexity O(1).
  */
-function resolveDesktopRoots(input: DesktopRootsInput): DesktopRoots {
+function resolveDesktopRoots(input: DesktopRootsInput, { findPackageDir = findInstalledPackageDir }: DesktopRootsOptions = {}): DesktopRoots {
   if (!input.isPackaged) {
+    const desktopDir = path.join(input.repoRoot, "apps", "desktop");
     return {
       payloadRoot: input.repoRoot,
       devFallbackSiteDir: path.join(input.repoRoot, "sites", "tovu-dev"),
@@ -90,9 +114,10 @@ function resolveDesktopRoots(input: DesktopRootsInput): DesktopRoots {
       // `npm run build`, which is why source mode exists at all (see `resolveDevCliEntry`).
       defaultCliMode: "source",
       userDataDir: path.join(input.appDataDir, DESKTOP_APP_NAME),
-      // Scoped to `apps/desktop`'s own devDependency, not the workspace root's `node_modules` —
-      // a root `npm install` would unlink the local Jini link, so npm is installed here instead.
-      npmRoot: path.join(input.repoRoot, "apps", "desktop", "node_modules", "npm"),
+      // apps/desktop's own pinned npm devDependency. Since apps/desktop became a root workspace
+      // (2026-11-29), npm hoists it to the root `node_modules` (or nests it under apps/desktop on a
+      // version conflict), so it is looked up like Node would; the fallback is the hoisted spot.
+      npmRoot: findPackageDir({ fromDir: desktopDir, depName: "npm" }) ?? path.join(input.repoRoot, "node_modules", "npm"),
     };
   }
 
@@ -121,4 +146,4 @@ function resolveDesktopRoots(input: DesktopRootsInput): DesktopRoots {
 }
 
 export { resolveDesktopRoots };
-export type { DesktopRoots, DesktopRootsInput };
+export type { DesktopRoots, DesktopRootsInput, DesktopRootsOptions };
