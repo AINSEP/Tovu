@@ -60,6 +60,15 @@ export async function resolveDesktopTurnAccess(
   return { nativeCapabilities, nativeToolAccess, parityEnv };
 }
 
+/** Native access works in the on-screen site; otherwise the run stays in the host work dir. */
+function turnLocation(
+  { scope, workDir, nativeToolAccess }: { scope: TurnAddressee | null; workDir: string; nativeToolAccess: boolean },
+  _optional: Pad = {},
+): { cwd: string; auditLocation: string } {
+  const siteDir = scope?.siteDir;
+  return { cwd: nativeToolAccess ? siteDir ?? workDir : workDir, auditLocation: siteDir ?? "desktop" };
+}
+
 function planTurn(
   { input, scope, signals, workDir, hostEnv, access }: {
     input: TurnInput; scope: TurnAddressee | null; signals: HostSignals; workDir: string; hostEnv: HostEnv;
@@ -70,8 +79,7 @@ function planTurn(
   const { nativeCapabilities, nativeToolAccess, parityEnv } = access;
   return {
     prompt: turnPrompt({ prompt: input.prompt, addressee: scope }),
-    cwd: nativeToolAccess ? scope?.siteDir ?? workDir : workDir,
-    auditLocation: scope?.siteDir ?? "desktop",
+    ...turnLocation({ scope, workDir, nativeToolAccess }),
     allowPersonalMcpSetup: nativeCapabilities.userMcp,
     runOptions: {
       permissionMode: isHostedAssistantRuntime({ env: hostEnv }, { hostSignals: signals }) ? "restricted" : "bypass",
