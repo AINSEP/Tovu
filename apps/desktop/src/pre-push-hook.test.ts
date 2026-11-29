@@ -60,14 +60,14 @@ function makeRepo(): { work: string; cleanup: () => void } {
 }
 
 /** Runs the real hook in `work` with `stdin` as git's ref lines; status is read off the child directly. */
-function runHook(work: string, stdin: string): { status: number | null; stdout: string } {
+function runHook(work: string, stdin: string): { status: number | null; stdout: string; stderr: string } {
   const result = spawnSync("bash", [HOOK, "origin", path.join(work, "..", "origin.git")], {
     cwd: work,
     input: stdin,
     encoding: "utf8",
     env: childEnv,
   });
-  return { status: result.status, stdout: result.stdout ?? "" };
+  return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
 }
 
 test("a NEW branch with no apps/desktop changes skips the gates", () => {
@@ -159,6 +159,23 @@ test("a failing gate still aborts the push with a non-zero exit", () => {
     const sha = git(work, "rev-parse", "HEAD");
     const { status } = runHook(work, `refs/heads/lot-5 ${sha} refs/heads/lot-5 ${ZERO}\n`);
     assert.equal(status, 1);
+  } finally {
+    cleanup();
+  }
+});
+
+// 2026-11-28: tovu-2a pushed 937dbd77aa from a checkout at c91a325. The hook gated the checked-out
+// tree, passed, and CI's gates then failed on the pushed commit. Gating a different tree proves nothing.
+test("pushing gated changes from a commit other than the checked-out HEAD refuses instead of gating the wrong tree", () => {
+  const { work, cleanup } = makeRepo();
+  try {
+    git(work, "checkout", "-q", "-b", "lot-6");
+    const sha = commitFile(work, "apps/desktop/src/y.ts", "export {};\n");
+    git(work, "checkout", "-q", "main");
+    const { status, stdout, stderr } = runHook(work, `refs/heads/lot-6 ${sha} refs/heads/lot-6 ${ZERO}\n`);
+    assert.equal(status, 1);
+    assert.doesNotMatch(stdout, new RegExp(GATES_RAN));
+    assert.match(stderr, new RegExp(`pushed commit ${sha.slice(0, 10)} is not the checked-out HEAD`));
   } finally {
     cleanup();
   }

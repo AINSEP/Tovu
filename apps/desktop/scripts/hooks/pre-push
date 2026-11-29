@@ -53,13 +53,14 @@ push_skips_gates() {
 # That is the canonical description of the push — HEAD is not necessarily what is being pushed.
 needs_gates=0
 saw_ref=0
+gated_shas=()
 if [ ! -t 0 ]; then
   while read -r _local_ref local_sha _remote_ref remote_sha; do
     [ -n "${local_sha:-}" ] || continue
     saw_ref=1
     # A branch delete pushes no code.
     is_zero_sha "$local_sha" && continue
-    push_skips_gates "$local_sha" "${remote_sha:-0}" || needs_gates=1
+    push_skips_gates "$local_sha" "${remote_sha:-0}" || { needs_gates=1; gated_shas+=("$local_sha"); }
   done
 fi
 # Run by hand with no ref lines: fall back to comparing HEAD with its push target.
@@ -72,6 +73,18 @@ if [ "$needs_gates" = 0 ]; then
   echo "pre-push: no apps/desktop changes in this push — skipping desktop gates."
   exit 0
 fi
+
+# The gates run on this checkout's files. When the pushed commit is not the checked-out HEAD (a
+# `git push origin <sha>:main` from another branch), passing them would vouch for a tree nobody pushed:
+# on 2026-11-28 that let 937dbd77aa reach CI, where its gates failed. Refuse rather than test the wrong code.
+head_sha="$(git rev-parse HEAD 2>/dev/null)"
+for sha in ${gated_shas[@]+"${gated_shas[@]}"}; do
+  if [ "$sha" != "$head_sha" ]; then
+    echo "pre-push: pushed commit ${sha:0:10} is not the checked-out HEAD ${head_sha:0:10}, so the desktop gates here would test the wrong files." >&2
+    echo "pre-push: check out ${sha:0:10} and push again, or push from a checkout of it. Bypass with --no-verify only when CI is the check you want." >&2
+    exit 1
+  fi
+done
 
 echo "pre-push: running apps/desktop quality gates (bypass with --no-verify)"
 

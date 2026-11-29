@@ -33,6 +33,7 @@ import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { redactLocalText } from "@jini-ai/diagnostics/local-text";
 import { sanitizeUntrustedText } from "@jini-ai/core/text";
+import { gateOutputExcerpt } from "../src/gate-output.ts";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -76,8 +77,8 @@ function todayIso(): string {
 function runGate(gate: GateEntry & { id: string; run: string }): GateExitCode {
   process.stdout.write(`\n${"=".repeat(66)}\n>>> GATE: ${gate.id}\n${"=".repeat(66)}\n`);
   const result = spawnSync(gate.run, { cwd: DESKTOP_ROOT, shell: true, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", maxBuffer: 1_000_000 });
-  if (result.stdout) process.stdout.write(sanitizeUntrustedText({ text: redactLocalText({ text: result.stdout }) }, { maxLength: 2_000 }) + "\n");
-  if (result.stderr) process.stderr.write(sanitizeUntrustedText({ text: redactLocalText({ text: result.stderr }) }, { maxLength: 2_000 }) + "\n");
+  if (result.stdout) process.stdout.write(sanitizeUntrustedText({ text: redactLocalText({ text: gateOutputExcerpt({ text: result.stdout, failed: result.status !== 0 }) }) }, { maxLength: 12_000 }) + "\n");
+  if (result.stderr) process.stderr.write(sanitizeUntrustedText({ text: redactLocalText({ text: gateOutputExcerpt({ text: result.stderr, failed: result.status !== 0 }) }) }, { maxLength: 12_000 }) + "\n");
   if (result.error) {
     process.stderr.write(`check-gates: gate "${gate.id}" could not be spawned: ${sanitizeUntrustedText({ text: redactLocalText({ text: result.error.message }) }, { maxLength: 2_000 })}\n`);
     return null;

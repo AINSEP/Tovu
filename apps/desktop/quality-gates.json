@@ -20,6 +20,12 @@
       "enabled": true
     },
     {
+      "id": "typecheck-e2e",
+      "run": "npm --prefix ../.. run -s typecheck:e2e",
+      "enabled": true,
+      "_comment": "2026-11-29: the desktop journeys in development/e2e import apps/desktop source (site-dir-store's initSiteDir), so a desktop change can break their types. A 0.1.33 fixture edit passed every gate here and failed CI's published typecheck, which skipped the website deploy."
+    },
+    {
       "id": "coverage",
       "run": "node scripts/check-coverage.ts",
       "enabled": true

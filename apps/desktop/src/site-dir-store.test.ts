@@ -488,11 +488,21 @@ test("initSiteDir hands the successful init's output to onInitOutput before reso
   assert.deepEqual(seen, [{ output: "agent-plugin-tokens: none\n" }]);
 });
 
-test("initSiteDir resolves without writing anything when the spawned child has no stdin", async () => {
+// 0.1.33: a spawn with stdin ignored made init fail with "expects a JSON object on stdin", which
+// sent the release down the wrong path. Init always needs its create credentials, so say what broke.
+test("initSiteDir refuses with a plain message when the spawned child has no stdin to send its credentials on", async () => {
   const child = Object.assign(fakeInitChild(0), { stdin: null });
-  assert.equal(
-    await initSiteDir({ repoRoot: fakeRepoRoot(), dir: "/a/new/site", baseEnv: {}, spawnFn: () => child }),
-    "/a/new/site",
+  await assert.rejects(
+    initSiteDir({ repoRoot: fakeRepoRoot(), dir: "/a/new/site", baseEnv: {}, spawnFn: () => child }),
+    { message: "tovu init for /a/new/site could not receive its Agent Plugin tokens: its stdin is not a pipe" },
+  );
+});
+
+test("initSiteDir names the missing stdin pipe, not init's own stdin complaint, when init exits non-zero without one", async () => {
+  const child = Object.assign(fakeInitChild(1, "tovu: VALIDATION: init: --create-input-stdin expects a JSON object on stdin\n"), { stdin: null });
+  await assert.rejects(
+    initSiteDir({ repoRoot: fakeRepoRoot(), dir: "/a/new/site", adminPassword: "pw-1234567890", baseEnv: {}, spawnFn: () => child }),
+    { message: "tovu init for /a/new/site could not receive its create credentials: its stdin is not a pipe" },
   );
 });
 

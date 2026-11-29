@@ -271,7 +271,8 @@ function initSiteDir(input: InitSiteDirInput): Promise<string> {
     child.stderr.on("data", (chunk) => (output += chunk));
     child.once("error", reject);
     child.once("exit", (code) => {
-      if (code !== 0) {
+      // Without a pipe, init's own complaint ("expects a JSON object on stdin") hides the real cause.
+      if (code !== 0 && child.stdin) {
         const cliError = parseCliErrorLine({ text: output });
         const detail = cliError === null ? output.trim() : `${cliError.code}: ${cliError.message}`;
         reject(new Error(`tovu init failed for ${input.dir}: ${detail}`));
@@ -320,8 +321,9 @@ function initStdinPayload(
  *
  * @complexity O(1) beyond the write itself.
  */
-function deliverTokens({ stdin, payload }: { stdin: Writable | null | undefined; payload: string | null }, _options: Record<string, never> = {}): Promise<Error | null> {
-  if (payload === null || !stdin) return Promise.resolve(null);
+function deliverTokens({ stdin, payload }: { stdin: Writable | null | undefined; payload: string }, _options: Record<string, never> = {}): Promise<Error | null> {
+  // Init always reads its create credentials from stdin; a child spawned without a pipe cannot get them.
+  if (!stdin) return Promise.resolve(new Error("its stdin is not a pipe"));
   const delivered = new Promise<Error | null>((resolve) => finished(stdin, { readable: false }, (error) => resolve(error ?? null)));
   stdin.end(payload);
   return delivered;

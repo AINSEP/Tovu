@@ -202,12 +202,15 @@ test("gate output is bounded and redacted while a failing child still fails the 
   const encoded = Buffer.from(code).toString("base64");
   const result = runWith({ gates: [{ id: "redacted", run: `node -e "eval(Buffer.from('${encoded}','base64').toString())"` }] });
   assert.equal(result.status, 1);
-  assert.match(result.stdout, /gate diagnostic/);
+  // A failing gate prints its output's tail (src/gate-output.ts): the short stderr line survives whole,
+  // the 7,000-character stdout line keeps only its end, and both stay bounded.
+  assert.match(result.stderr, /gate diagnostic/);
+  assert.match(result.stdout, /earlier characters dropped\]\n.* detail$/m);
   assert.match(result.stdout, /FAIL.*redacted/);
   for (const output of [result.stdout, result.stderr]) {
     assert.ok(!output.includes(secret));
     assert.ok(!output.includes(homePath));
-    assert.ok(output.length < 3_000);
+    assert.ok(output.length < 6_500);
   }
 });
 

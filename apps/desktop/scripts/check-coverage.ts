@@ -51,6 +51,7 @@ import { globSync, mkdtempSync, readFileSync, readdirSync, rmSync, existsSync } 
 import os from "node:os";
 import { redactLocalText } from "@jini-ai/diagnostics/local-text";
 import { sanitizeUntrustedText } from "@jini-ai/core/text";
+import { gateOutputExcerpt } from "../src/gate-output.ts";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -180,8 +181,8 @@ function runSuite({ pass, includes, lcovPath, ctx }: { pass: TestPass; includes:
     ...pass.globs,
   ];
   const result = ctx.spawn(process.execPath, args, { cwd: ctx.root, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", maxBuffer: 1_000_000 });
-  if (result.stdout) ctx.out(sanitizeUntrustedText({ text: redactLocalText({ text: result.stdout }) }, { maxLength: 2_000 }) + "\n");
-  if (result.stderr) ctx.err(sanitizeUntrustedText({ text: redactLocalText({ text: result.stderr }) }, { maxLength: 2_000 }) + "\n");
+  if (result.stdout) ctx.out(sanitizeUntrustedText({ text: redactLocalText({ text: gateOutputExcerpt({ text: result.stdout, failed: result.status !== 0 }) }) }, { maxLength: 12_000 }) + "\n");
+  if (result.stderr) ctx.err(sanitizeUntrustedText({ text: redactLocalText({ text: gateOutputExcerpt({ text: result.stderr, failed: result.status !== 0 }) }) }, { maxLength: 12_000 }) + "\n");
   if (result.error) return { status: null, message: sanitizeUntrustedText({ text: redactLocalText({ text: result.error.message }) }, { maxLength: 2_000 }) };
   return { status: result.signal ? null : result.status };
 }
