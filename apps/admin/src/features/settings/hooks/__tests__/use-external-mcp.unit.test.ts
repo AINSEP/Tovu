@@ -129,7 +129,7 @@ describe("useExternalMcp — saved-server verification", () => {
         id: "remote", transport: "streamable_http", url: "https://mcp.example.com", authMode: "static_env", accessToken: "test-token",
       } });
     });
-    expect(outcome).toMatchObject({ ok: true, source: { statusMessage: "Access token set · The server rejected this token." } });
+    expect(outcome).toMatchObject({ ok: true, source: { statusMessage: "Access token set · Could not reach the server." } });
     expect(probeExternalMcpServer).toHaveBeenCalledExactlyOnceWith({ serverId: "remote" });
     expect(result.current.restartRequired).toBe(true);
     // The verified row is also the merge base for later edits, including failed ones.
@@ -467,7 +467,7 @@ describe("useExternalMcp — addSource", () => {
       fields: { id: "dup", command: "npx", args: "", allowedToolNames: "", env: "" },
     });
 
-    expect(outcome).toEqual({ ok: false, message: "duplicate id" });
+    expect(outcome).toEqual({ ok: false, message: "That server could not be saved." });
   });
 });
 
@@ -545,7 +545,7 @@ describe("useExternalMcp — updateSource", () => {
 
     const outcome = await result.current.dependencies.port.updateSource!("local-fs", { enabled: false });
 
-    expect(outcome).toEqual({ ...previous, statusMessage: "network down" });
+    expect(outcome).toEqual({ ...previous, statusMessage: "That server could not be saved." });
     expect(saveExternalMcpServer).toHaveBeenCalledTimes(1);
   });
 
@@ -822,7 +822,7 @@ describe("useExternalMcp — testSource (D-5: wired to the probe route)", () => 
 
     const outcome = await result.current.dependencies.port.testSource!("local-fs");
 
-    expect(outcome).toEqual({ ok: false, message: "could not connect: ECONNREFUSED" });
+    expect(outcome).toEqual({ ok: false, message: "Could not reach the server." });
   });
 
   it("falls back to the shared credential unreachable-server copy when the rejection carries no message", async () => {
