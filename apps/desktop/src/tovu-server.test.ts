@@ -1044,6 +1044,49 @@ test("forced Stop stays pending after SIGKILL until the delayed exit event", asy
   assert.equal(forced.length, 1);
 });
 
+/** A booted fake child whose pid disappears before Stop — e.g. reaped between ready and the click. */
+function pidlessAfterBoot(): Omit<FakeChild, "pid"> & { pid: number | undefined } {
+  return fakeChild();
+}
+
+test("posix forced Stop of a child that lost its pid names the missing pid as the timeout's cause", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const child = pidlessAfterBoot();
+  const started = startTovuServer({ repoRoot: makeTempRepo(), siteDir: "/tmp/site", port: 3601,
+    baseEnv: {}, mirror: silentMirror(), spawnFn: () => child, platform: "linux", stopGraceMs: 100 });
+  child.stdout.write(REAL_BOOT_LINE);
+  const handle = await started;
+  child.pid = undefined;
+  const rejected = assert.rejects(handle.stop(), (error: Error) => {
+    assert.equal(error.message, "tovu serve (pid undefined) did not exit within 100ms after forced Stop.");
+    assert.equal((error.cause as Error).message, "tovu serve has no process id for forced stop");
+    return true;
+  });
+  t.mock.timers.tick(100);
+  t.mock.timers.tick(100);
+  await rejected;
+  assert.deepEqual(child.killed, ["SIGTERM"]);
+});
+
+test("win32 Stop without a stdin pipe or a pid names the missing pid for the tree stop as the timeout's cause", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const child = pidlessAfterBoot();
+  const started = startTovuServer({ repoRoot: makeTempRepo(), siteDir: "/tmp/site", port: 3601,
+    baseEnv: {}, mirror: silentMirror(), spawnFn: () => child, platform: "win32", stopGraceMs: 100,
+    killTree: () => assert.fail("a pidless child cannot be tree-killed") });
+  child.stdout.write(REAL_BOOT_LINE);
+  const handle = await started;
+  child.pid = undefined;
+  const rejected = assert.rejects(handle.stop(), (error: Error) => {
+    assert.equal((error.cause as Error).message, "tovu serve has no process id for Windows tree stop");
+    return true;
+  });
+  t.mock.timers.tick(100);
+  t.mock.timers.tick(100);
+  await rejected;
+  assert.deepEqual(child.killed, []);
+});
+
 test("forced Stop reports a bounded failure if the child never exits", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.mock.method(process, "kill", () => true);
