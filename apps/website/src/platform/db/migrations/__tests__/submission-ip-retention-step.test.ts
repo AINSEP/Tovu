@@ -58,3 +58,33 @@ for (const scenario of cases) {
     assert.deepEqual(await kernel.query(sql`SELECT id, data_json FROM form_submissions`), [{ id: "s1", data_json: data }]);
   });
 }
+
+for (const siteObjects of [false, true]) {
+  test(`0006 rebuilds a NOT NULL source_ip table ${siteObjects ? "re-creating its site-added index and trigger" : "that has no indexes or triggers"}`, async t => {
+    const kernel = openMemorySqliteKernel<unknown>();
+    t.after(() => kernel.close());
+    await kernel.execute(sql`CREATE TABLE form_definitions (id TEXT PRIMARY KEY)`);
+    await kernel.execute(sql`INSERT INTO form_definitions VALUES ('contact')`);
+    await kernel.execute(sql`CREATE TABLE form_submissions (
+      id TEXT PRIMARY KEY NOT NULL, workspace_id TEXT NOT NULL,
+      form_definition_id TEXT NOT NULL REFERENCES form_definitions(id) ON DELETE RESTRICT,
+      data_json TEXT NOT NULL, source_ip TEXT NOT NULL, submitted_at TEXT NOT NULL, deleted_at TEXT, version INTEGER NOT NULL DEFAULT 1
+    )`);
+    if (siteObjects) {
+      await kernel.execute(sql`CREATE INDEX site_submissions_by_ws ON form_submissions(workspace_id)`);
+      await kernel.execute(sql`CREATE TRIGGER site_submissions_touch AFTER UPDATE ON form_submissions BEGIN SELECT 1; END`);
+    }
+    await kernel.execute(sql`INSERT INTO form_submissions (id, workspace_id, form_definition_id, data_json, source_ip, submitted_at)
+      VALUES ('s1', 'w1', 'contact', '{}', '203.0.113.8', '2026-01-01T00:00:00.000Z')`);
+    const step = submissionIpRetentionMigration({ checksum: "a".repeat(64) });
+    await kernel.transaction(() => step.up(kernel, { note() {} }));
+    const ip = (await kernel.query<{ name: string; notnull: number }>(sql`PRAGMA table_info(form_submissions)`)).find(c => c.name === "source_ip");
+    assert.equal(ip?.notnull, 0);
+    const objects = await kernel.query<{ type: string; name: string }>(sql`SELECT type, name FROM sqlite_schema WHERE tbl_name = 'form_submissions' AND type IN ('index', 'trigger') AND sql IS NOT NULL ORDER BY name`);
+    assert.deepEqual(objects, [
+      { type: "index", name: "idx_form_submissions_ip_retention" },
+      ...(siteObjects ? [{ type: "index", name: "site_submissions_by_ws" }, { type: "trigger", name: "site_submissions_touch" }] : []),
+    ]);
+    assert.deepEqual(await kernel.query(sql`SELECT id, source_ip, version FROM form_submissions`), [{ id: "s1", source_ip: "203.0.113.8", version: 1 }]);
+  });
+}
