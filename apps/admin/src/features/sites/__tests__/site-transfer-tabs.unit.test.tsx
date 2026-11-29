@@ -661,6 +661,11 @@ it.each(["needs-owner", "ready"] as const)("shows edited-code warnings on the wa
   expect(screen.getByText(warning).closest(".site-transfer-notice-tip")).toBeTruthy();
 });
 
+it("shows a failed load-more of the import history as an error notice below the list", () => {
+  render(<SiteImportTab t={t} useImport={() => importController({ imports: [siteImport({ state: "ready" })], moreError: "could not load more imports" })} />);
+  expect(screen.getByText("could not load more imports").className).toBe("notice error");
+});
+
 describe("export row notices", () => {
   it("shows every notice of an export once in its detail line, not on the Status column", () => {
     const notice = "No domain was given, so sitemap.xml and feed.xml were left out.";
