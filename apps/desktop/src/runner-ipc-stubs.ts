@@ -29,6 +29,8 @@
 /** The marker every stub rejects with. Named so a renderer-side error message, a log line, or a
  *  test can identify the cause without matching on prose. */
 const RUNNER_MAIN_NOT_PORTED = "RUNNER_MAIN_NOT_PORTED";
+const ATTACHMENT_SAVE_CHANNEL = "runner:chat-attachments:save";
+export type WorkspaceChatSelection = "stubbed" | "embedded";
 
 /** The error one stubbed channel rejects with: an `Error` carrying {@link RUNNER_MAIN_NOT_PORTED} and its channel. */
 interface RunnerNotPortedError extends Error {
@@ -66,7 +68,7 @@ const RUNNER_STUB_CHANNELS = Object.freeze([
   "runner:working-directory:exists",
   "runner:working-directory:normalize",
   // contracts/chat-attachments.ts
-  "runner:chat-attachments:save",
+  ATTACHMENT_SAVE_CHANNEL,
   // contracts/workspace-conversations.ts
   "workspace:conversations:list",
   "workspace:conversations:create",
@@ -92,25 +94,29 @@ function notPortedError({ channel }: { channel: string }, _options: Record<strin
 }
 
 /**
- * Registers one throwing handler per channel in {@link RUNNER_STUB_CHANNELS}.
+ * Registers the throwing handlers the selected boot mode still needs.
  *
  * Callers must not call this for a channel phase 2 has already implemented — Electron's
  * `ipcMain.handle` throws on a duplicate registration, which is the desired failure: a real
  * handler and a stub for the same verb is a bug, not a fallback. Removing a name from the list
- * above is therefore part of implementing it.
+ * above is therefore part of implementing it. The embedded mode only stubs attachment save.
  *
  * @param deps `ipcMain`, injected rather than `require("electron")`'d so this is testable under plain `node --test`.
  * @returns the channels registered, in list order.
  * @complexity O(n) in the channel count (18, fixed — 24 total minus the 6 real handlers in
  *   `project-ipc.ts`).
  */
-function registerRunnerIpcStubs({ ipcMain }: { ipcMain: StubIpcMain }): readonly string[] {
-  for (const channel of RUNNER_STUB_CHANNELS) {
+function registerRunnerIpcStubs(
+  { ipcMain }: { ipcMain: StubIpcMain },
+  { workspaceChat = "stubbed" }: { workspaceChat?: WorkspaceChatSelection } = {},
+): readonly string[] {
+  const channels = workspaceChat === "embedded" ? [ATTACHMENT_SAVE_CHANNEL] : RUNNER_STUB_CHANNELS;
+  for (const channel of channels) {
     ipcMain.handle(channel, () => {
       throw notPortedError({ channel });
     });
   }
-  return RUNNER_STUB_CHANNELS;
+  return channels;
 }
 
 export { registerRunnerIpcStubs, notPortedError, RUNNER_STUB_CHANNELS, RUNNER_MAIN_NOT_PORTED };

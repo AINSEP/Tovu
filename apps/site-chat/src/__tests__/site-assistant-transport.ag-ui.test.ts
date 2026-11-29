@@ -56,6 +56,13 @@ const text = (delta: string) =>
   + frame({ type: "TEXT_MESSAGE_CONTENT", messageId: "m1", delta })
   + frame({ type: "TEXT_MESSAGE_END", messageId: "m1" });
 
+const toolStart = (id: string, name = "tovu.page_action") =>
+  frame({ type: "TOOL_CALL_START", toolCallId: id, toolCallName: name });
+const toolArgs = (id: string, delta: string) => frame({ type: "TOOL_CALL_ARGS", toolCallId: id, delta });
+const toolEnd = (id: string) => frame({ type: "TOOL_CALL_END", toolCallId: id });
+const actionArgs = (invocationId: string, runId = "logical-run") =>
+  JSON.stringify({ runId, invocationId, capabilityId: "open-page", input: { path: "/docs" } });
+
 // Let the reader finish its pending reads while the response remains open.
 const flush = async () => { for (let i = 0; i < 20; i += 1) await new Promise<void>((resolve) => setImmediate(resolve)); };
 
@@ -213,6 +220,49 @@ describe("visitor AG-UI transport", () => {
     assert.deepEqual(saved.slice(0, 1), history);
     assert.equal(saved[1]!.role, "assistant");
     assert.equal(saved[1]!.content, "Opening About.");
+  });
+
+  it("visitor tool arguments are bounded across deltas and never enter chat history", async () => {
+    const delivered: unknown[] = [];
+    const saved: ChatMessage[][] = [];
+    const frontend = {
+      headers: async () => ({}),
+      acceptBrowserInvocation: (invocation: unknown) => { delivered.push(invocation); },
+      finish: ({ messages }: { messages?: ChatMessage[] }) => { if (messages) saved.push(messages); },
+    };
+    const server = controlledServer();
+    const run = makeHandlers();
+    const history = [userMessage("open the docs")];
+    await createSiteAssistantTransport({}, { fetch: server.fetch, frontend }).startRun(baseInput(history), run.handlers);
+    await flush();
+    server.answer();
+
+    const allowed = actionArgs("allowed").padEnd(96_000, " ");
+    const oversized = actionArgs("oversized").padEnd(96_000, " ");
+    server.send(frame({ type: "RUN_STARTED", threadId: server.sent().threadId, runId: "foreign-segment" })
+      + toolStart("unstarted") + toolArgs("unstarted", actionArgs("unstarted")) + toolEnd("unstarted")
+      + server.started()
+      + toolStart("allowed") + toolArgs("allowed", allowed.slice(0, 50_000))
+      + toolStart("oversized") + toolArgs("oversized", oversized.slice(0, 50_000)));
+    server.send(toolArgs("oversized", oversized.slice(50_000) + " ") + toolEnd("oversized")
+      + toolArgs("allowed", allowed.slice(50_000)) + toolEnd("allowed") + toolEnd("allowed")
+      + toolStart("malformed") + toolArgs("malformed", "{") + toolEnd("malformed")
+      + toolStart("wrong-id") + toolArgs("wrong-id", actionArgs("other-id")) + toolEnd("wrong-id")
+      + toolStart("not-allowlisted", "other.tool") + toolArgs("not-allowlisted", actionArgs("not-allowlisted")) + toolEnd("not-allowlisted")
+      + toolStart("foreign") + toolArgs("foreign", actionArgs("foreign", "another-run")) + toolEnd("foreign")
+      + frame({ type: "RUN_FINISHED", threadId: server.sent().threadId, runId: "foreign-segment" })
+      + text("Later reply.") + server.finished());
+    server.close();
+    await run.donePromise;
+
+    assert.deepEqual(delivered, [{ runId: "logical-run", action: { invocationId: "allowed", capabilityId: "open-page", input: { path: "/docs" } } }]);
+    assert.deepEqual(run.events, [{ kind: "text", text: "Later reply." }]);
+    assert.deepEqual(run.errors, []);
+    assert.equal(run.doneCount(), 1);
+    assert.equal(saved.length, 1);
+    assert.deepEqual(saved[0]!.slice(0, 1), history);
+    assert.equal(saved[0]![1]!.content, "Later reply.");
+    assert.deepEqual(saved[0]![1]!.events, run.events);
   });
 
   // Sheet C refusal witness, rerun against the AG-UI request: refusal behavior is unchanged.

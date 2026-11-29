@@ -61,7 +61,9 @@ export { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
  * @complexity O(1).
  * @overallScore 100
  */
-export function outboundHeaders(req: Request, res: Response): Record<string, string> {
+export function outboundHeaders(
+  req: Request, res: Response, { cursorOverride }: { cursorOverride?: string | null | undefined } = {},
+): Record<string, string> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
 
   const token = assistantDaemonToken({}, {});
@@ -78,7 +80,7 @@ export function outboundHeaders(req: Request, res: Response): Record<string, str
 
   // Reconnect cursor for an SSE stream. The browser's `EventSource` sets this itself on every
   // automatic reconnect; without it the daemon replays the run from event 0.
-  const lastEventId = req.get("last-event-id");
+  const lastEventId = cursorOverride === undefined ? req.get("last-event-id") : cursorOverride;
   if (lastEventId) headers["Last-Event-ID"] = lastEventId;
 
   return headers;
@@ -315,6 +317,9 @@ function requestDaemonEventStream(
   });
 }
 
+/** Omitted follows the browser, a string follows the checkpoint, and null sends no cursor. */
+export type DaemonEventStreamOptions = DaemonCallOptions & { readonly cursorOverride?: string | null | undefined };
+
 /**
  * {@link fetchAgentDaemon}'s events-stream-specific sibling — GET only, and deliberately built on
  * `node:http` instead of the global `fetch`.
@@ -334,11 +339,12 @@ function requestDaemonEventStream(
  */
 export async function fetchAgentDaemonEventStream(
   { req, res, path }: { req: Request; res: Response; path: string },
-  optional: DaemonCallOptions = {},
+  optional: DaemonEventStreamOptions = {},
 ): Promise<{ statusCode: number; body: ReadableStream<Uint8Array> } | null> {
   if (!(await awaitDaemonForResponse({ res }, optional))) return null;
   const target = `${getAgentDaemonUrl()}${path}`;
-  const headers = outboundHeaders(req, res);
+  // The resumed segment supplies its server checkpoint (null explicitly suppresses the header).
+  const headers = outboundHeaders(req, res, { cursorOverride: optional.cursorOverride });
   const deadline = Date.now() + DAEMON_CONNECT_RETRY_MS;
   const observability = optional.observability ?? UNTRACED;
 

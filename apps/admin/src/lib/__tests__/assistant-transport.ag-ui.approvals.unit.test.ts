@@ -37,14 +37,18 @@ function recorder() {
   return { rec, handlers };
 }
 
+type PostBody = Record<string, unknown> & { runId: string };
+type ServerResponse = (body: PostBody) => Response;
+
 /** A server that queues one response per AG-UI POST and records every request it saw. */
-function server(responses: Array<() => Response>) {
-  const posts: Array<{ url: string; body: Record<string, unknown> }> = [];
+function server(responses: ServerResponse[]) {
+  const posts: Array<{ url: string; body: PostBody }> = [];
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
-    posts.push({ url, body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown> });
+    const body = JSON.parse(String(init?.body ?? "{}")) as PostBody;
+    posts.push({ url, body });
     const next = responses.shift();
     if (!next) throw new Error("unexpected request");
-    return next();
+    return next(body);
   });
   vi.stubGlobal("fetch", fetchMock);
   return { posts };
@@ -89,16 +93,21 @@ const goldenFinished = JSON.parse(golden.firstSegment.body.trim().split("\n\n").
 const FORM_CALL = { name: "forms.fill", arguments: { __exchangeId: "ex-form", decision: "submit" } };
 const APPROVE_CALL = { name: "posts.delete", arguments: { __exchangeId: "ex-1", decision: "confirm" } };
 
-/** A delivery-only turn on the recorded thread, so the segment frames themselves reach the dock. */
+/** The golden starts with canonical acceptance, so its transcript belongs to the follower. */
 async function replayedTurn(responses: Array<() => Response>) {
   const { posts } = server(responses);
-  const client = createAdminAgUiRunClient({ durable: durablePorts().ports }, {});
+  const followed: string[] = [];
+  const client = createAdminAgUiRunClient({ durable: {
+    ...durablePorts().ports,
+    followRun: ({ runId }) => { followed.push(runId); },
+  } }, {});
   const { rec, handlers } = recorder();
   await client.startAgUiRun({ input: { history: [{ id: "1", role: "user", content: "delete it" }], conversationId: goldenFinished.threadId,
-    signal: new AbortController().signal }, handlers }, {});
+    signal: new AbortController().signal }, handlers,
+    durable: { launch: { ...LAUNCH, conversationId: goldenFinished.threadId }, bindRun: () => undefined } }, {});
   await flush();
   const fallback = vi.fn(async () => ({ routed: "mcp-ui" }));
-  return { posts, rec, fallback, route: routeApprovalToolCall({ approvals: client.approvals, fallback, copy: { sent: "Answer sent.", notSent: "Answer not sent." } }, {}) };
+  return { posts, rec, followed, fallback, route: routeApprovalToolCall({ approvals: client.approvals, fallback, copy: { sent: "Answer sent.", notSent: "Answer not sent." } }, {}) };
 }
 const cardUris = (events: AgentEvent[]) => events.flatMap((event) => (event.kind === "ext" && event.name === "mcp-ui"
   ? [(event.data as { resource: { uri: string } }).resource.uri] : []));
@@ -129,11 +138,11 @@ describe("admin AG-UI approvals (P6-T2.T step 4, P6-T4.T Approvals gate)", () =>
     const usage = (outputTokens: number) => ({ type: EventType.CUSTOM, name: "tovu.usage", value: { kind: "usage", outputTokens } });
     const text = (messageId: string, delta: string) => [{ type: EventType.TEXT_MESSAGE_START, messageId, role: "assistant" },
       { type: EventType.TEXT_MESSAGE_CONTENT, messageId, delta }, { type: EventType.TEXT_MESSAGE_END, messageId }];
-    server([
-      () => sse([{ type: EventType.RUN_STARTED, threadId: "conv-2", runId: "seg-1" }, ...text("m1", "Checking."), usage(3), CARD,
-        interrupt({ threadId: "conv-2", runId: "seg-1", exchangeId: "ex-2" })]),
-      () => sse([{ type: EventType.RUN_STARTED, threadId: "conv-2", runId: "seg-2", parentRunId: "seg-1" }, ...text("m2", "Deleted."), usage(7),
-        { type: EventType.RUN_FINISHED, threadId: "conv-2", runId: "seg-2" }]),
+    const { posts } = server([
+      ({ runId }) => sse([{ type: EventType.RUN_STARTED, threadId: "conv-2", runId }, ...text("m1", "Checking."), usage(3), CARD,
+        interrupt({ threadId: "conv-2", runId, exchangeId: "ex-2" })]),
+      ({ runId }) => sse([{ type: EventType.RUN_STARTED, threadId: "conv-2", runId, parentRunId: posts[0]!.body.runId },
+        ...text("m2", "Deleted."), usage(7), { type: EventType.RUN_FINISHED, threadId: "conv-2", runId }]),
     ]);
     const client = createAdminAgUiRunClient({ durable: durablePorts().ports }, {});
     const { rec, handlers } = recorder();
@@ -147,8 +156,10 @@ describe("admin AG-UI approvals (P6-T2.T step 4, P6-T4.T Approvals gate)", () =>
     expect(rec.errors).toEqual([]);
     expect(rec.dones).toHaveLength(1);
     const final = rec.dones[0]!;
-    expect(final.filter((event) => event.kind === "text").map((event) => (event as { text: string }).text).join("")).toContain("Checking.");
-    expect(final.filter((event) => event.kind === "text").map((event) => (event as { text: string }).text).join("")).toContain("Deleted.");
+    expect(texts(rec.events).join("")).toBe("Checking.Deleted.");
+    expect(texts(final).join("")).toBe("Checking.Deleted.");
+    expect(cardUris(rec.events)).toEqual(["ui://confirm"]);
+    expect(cardUris(final)).toEqual(["ui://confirm"]);
     expect(final.filter((event) => event.kind === "usage")).toEqual([{ kind: "usage", outputTokens: 7 }]);
   });
 
@@ -205,7 +216,7 @@ describe("admin AG-UI approvals (P6-T2.T step 4, P6-T4.T Approvals gate)", () =>
   });
 
   test("an expired resume of a delivery-only turn shows the plain refusal once and ends the turn once", async () => {
-    server([() => sse([{ type: EventType.RUN_STARTED, threadId: "conv-3", runId: "seg-1" }, CARD, interrupt({ threadId: "conv-3", runId: "seg-1", exchangeId: "ex-3" })]),
+    server([({ runId }) => sse([{ type: EventType.RUN_STARTED, threadId: "conv-3", runId }, CARD, interrupt({ threadId: "conv-3", runId, exchangeId: "ex-3" })]),
       () => new Response("HTTP 400 RAW-DAEMON-CANARY", { status: 400 })]);
     const client = createAdminAgUiRunClient({ durable: durablePorts().ports }, {});
     const { rec, handlers } = recorder();
@@ -224,13 +235,14 @@ describe("admin AG-UI approvals (P6-T2.T step 4, P6-T4.T Approvals gate)", () =>
    * deny, expiry/shutdown, a foreign owner or run, and replay live in that same file and are not
    * repeated here; this test proves the client accepts what that server actually emits.
    */
-  test("admin AG-UI resumes a real parked approval and still renders ordinary cards", async () => {
+  test("the parked exchange and an ordinary card still use different answer routes", async () => {
     const turn = await replayedTurn([replay(golden.firstSegment), replay(golden.resumeSegment)]);
-    expect(cardUris(turn.rec.events), "the existing card renders for both cards").toEqual(["ui://tovu/forms.fill/ex-form", "ui://tovu/posts.delete/ex-1"]);
+    expect(turn.followed).toEqual([goldenFinished.runId]);
     expect(turn.rec.dones, "the interrupt segment end is not completion").toEqual([]);
 
     await expect(turn.route(FORM_CALL)).resolves.toEqual({ routed: "mcp-ui" });
     expect(turn.fallback.mock.calls, "the ordinary card's decision keeps its own mcp-ui route").toEqual([[FORM_CALL]]);
+    expect(turn.posts, "the ordinary card did not use the resume route").toHaveLength(1);
     const results = await Promise.all([turn.route(APPROVE_CALL), turn.route(APPROVE_CALL)]);
     await flush();
     expect(turn.fallback).toHaveBeenCalledTimes(1);
@@ -240,11 +252,8 @@ describe("admin AG-UI approvals (P6-T2.T step 4, P6-T4.T Approvals gate)", () =>
       resume: [{ interruptId: goldenFinished.outcome.interrupts[0]!.id, status: "resolved", payload: "allow" }] });
 
     expect(turn.rec.errors).toEqual([]);
-    expect(turn.rec.dones, "the logical turn settles once").toHaveLength(1);
-    expect(texts(turn.rec.events).join(""), "no delta repeats across the two segments").toBe("Checking.Deleted.");
-    expect(cardUris(turn.rec.events), "no card repeats").toHaveLength(2);
-    expect(texts(turn.rec.dones[0]!).join("")).toBe("Checking.Deleted.");
-    expect(cardUris(turn.rec.dones[0]!)).toHaveLength(2);
+    expect(turn.rec.events, "delivery frames do not duplicate the canonical transcript").toEqual([]);
+    expect(turn.rec.dones, "the follower still owns completion").toEqual([]);
 
     const refused = await replayedTurn([replay(golden.firstSegment), replay(golden.refusal)]);
     await refused.route(APPROVE_CALL);
@@ -252,7 +261,8 @@ describe("admin AG-UI approvals (P6-T2.T step 4, P6-T4.T Approvals gate)", () =>
     await flush();
     expect(JSON.parse(golden.refusal.body), "the server's refusal is the sentence the dock shows").toEqual({ error: EXPIRED_APPROVAL_MESSAGE });
     expect(refused.rec.errors.map((error) => error.message), "the refusal shows the plain sentence once").toEqual([EXPIRED_APPROVAL_MESSAGE]);
-    expect(refused.rec.dones).toHaveLength(1);
+    expect(refused.posts).toHaveLength(2);
+    expect(refused.rec.dones, "a refused resume cannot settle the canonical run").toEqual([]);
   });
 
   test("Stop while an approval is parked cancels the owned run once", async () => {

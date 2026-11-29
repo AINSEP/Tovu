@@ -32,6 +32,9 @@ import { assistantContentFromEvents, latestUserPromptFromHistory } from "@jini-a
 import type { ChatMessage } from "@jini-ai/chat/core";
 import { createAgUiToAgentTranslationState, translateAgUiEventToAgentEvent } from "@jini-ai/chat/core/ag-ui/reduction";
 import type { AgUiToAgentTranslationState } from "@jini-ai/chat/core/ag-ui/reduction";
+import {
+  createAgUiAnswerOnce, createAgUiResumeInput, readAgUiConfirmationInterrupt, type AgUiConfirmationInterrupt,
+} from "@jini-ai/chat/core/assistant-client/ag-ui-approval-relay";
 import type { ChatPaneAgentToolAction, ChatTransport, RunHandlers, StartRunInput } from "@jini-ai/chat/react";
 import { createAgUiFetchAgent } from "@jini-ai/chat/transports/ag-ui";
 
@@ -120,10 +123,6 @@ function createVisitorThreadIds({ newId }: { newId: () => string }, _optional = 
   };
 }
 
-/** Tracks the one in-flight fetch per `runId` so `stopRun` can cancel it. Module-scope: the
- *  transport itself is stateless per call, but a cancellation has to reach a specific earlier call. */
-const activeRuns = new Map<string, AbortController>();
-
 /** The optional page channel of this document (`createVisitorPageControl`), injected by the host. */
 export interface VisitorFrontend {
   /** All-or-nothing page binding headers for one turn's run; rejects when attach or rebind failed. */
@@ -185,54 +184,69 @@ function consumeToolConfirmation({ data, settled, receive }: {
 }
 
 type Options = SiteAssistantTransportOptions;
-/** One live approval's correlators and its single answer. Memory only: the pause is a one-use
- *  right to answer an already-running call, and the challenge addresses that decision but cannot
- *  authenticate it, so it never enters events, persisted messages, provider history or storage. */
-interface ParkedApproval { readonly ctx: EventContext; answer?: Promise<boolean> }
+type ApprovalDecision = "allow" | "deny" | "cancelled";
+/** A live answer right, kept out of events, persistence, and provider history. */
+type ParkedApproval = ReturnType<typeof createAgUiAnswerOnce<ApprovalDecision, boolean>> & { readonly challengeId: string };
 /** Host-scoped (one per transport), keyed by challenge id. */
 type Approvals = Map<string, ParkedApproval>;
-/** `turnId` is minted once in `startRun`, so every POST made for this run (a retry included) reuses it. */
-type RunArgs = { input: StartRunInput; handlers: RunHandlers; options: Options; runId: string; turnId: string; controller: AbortController; idleTimeoutMs: number; fetchChat: typeof fetch; approvals: Approvals; pageRun: PageRunPin };
+type RunArgs = {
+  input: StartRunInput; handlers: RunHandlers; options: Options; runId: string; controller: AbortController;
+  idleTimeoutMs: number; fetchChat: typeof fetch; mintId: () => string;
+  activeRuns: Map<string, AbortController>; approvals: Approvals; pageRun: PageRunPin;
+};
 /** The server's logical run for this visitor turn, pinned by its first delivered page action. */
 type PageRunPin = { runId: string | undefined };
 
 /** Run bookkeeping: one settle, one error at most, and the idle timer. Settled runs stay silent. */
-function createRunLifecycle({ input, handlers, options, runId, controller, idleTimeoutMs, approvals }: RunArgs, _options = {}) {
+function createRunLifecycle({ input, handlers, options, runId, controller, idleTimeoutMs, activeRuns, approvals }: RunArgs, _options = {}) {
   const collected: AgentEvent[] = [];
   const flags = { settled: false, failed: false, replied: false, timedOut: false };
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
-  // `input.signal` closes the browser-side subscription (component unmount, pane reset). This
-  // backend has no host-side continuation once that happens — the whole run IS this fetch — so
-  // unlike the admin transport's `signal` doc, here that also means stopping the run for real.
+  let parked: ParkedApproval | undefined;
+  const clearApproval = (): void => {
+    if (parked && approvals.get(parked.challengeId) === parked) approvals.delete(parked.challengeId);
+    parked = undefined;
+  };
+  const setApproval = ({ approval }: { approval: ParkedApproval }, _optional = {}): void => {
+    clearApproval();
+    parked = approval;
+    approvals.set(approval.challengeId, approval);
+  };
+  // Unlike admin detach, closing a visitor subscription stops the provider turn.
   const abort = () => controller.abort();
-  const armIdleTimer = () => {
-    // The response can keep delivering bytes after its terminal frame.
+  const armIdleTimer = (): void => {
     if (flags.settled) return;
     clearTimeout(idleTimer);
     idleTimer = setTimeout(() => { flags.timedOut = true; controller.abort(); }, idleTimeoutMs);
   };
-  // Settled runs stay silent: an error after `end` (a late frame, a reset socket) must not
-  // paint a failure under a reply the visitor already has.
-  const fail = ({ error }: { error: unknown }, _failOptions = {}) => {
-    if (flags.settled) return;
+  const fail = ({ error }: { error: unknown }, _failOptions = {}): void => {
+    if (flags.settled || flags.failed) return;
     flags.failed = true;
     handlers.onError(visitorFacingError({ error }));
   };
-  // `expectReply: false` only for an abort: a visitor's own Stop is not a missing reply.
-  const finish = ({ expectReply = true }: { expectReply?: boolean } = {}) => {
+  const finish = ({ expectReply = true }: { expectReply?: boolean } = {}): void => {
     if (flags.settled) return;
-    if (expectReply && !flags.failed && !flags.replied) fail({ error: NO_REPLY_REASON });
+    const noReply = expectReply && !flags.failed && !flags.replied;
     flags.settled = true;
-    options.onToolConfirmation?.({ directive: null });
     clearTimeout(idleTimer);
     input.signal.removeEventListener("abort", abort);
+    controller.signal.removeEventListener("abort", onAbort);
     activeRuns.delete(runId);
-    // A settled turn has nothing left to answer: drop its live approvals with it.
-    for (const [id, parked] of approvals) if (parked.ctx.args.runId === runId) approvals.delete(id);
+    clearApproval();
+    if (noReply) handlers.onError(visitorFacingError({ error: NO_REPLY_REASON }));
+    options.onToolConfirmation?.({ directive: null });
     handlers.onDone(collected);
   };
-  input.signal.addEventListener("abort", abort);
-  return { collected, flags, armIdleTimer, fail, finish };
+  const onAbort = (): void => {
+    // Stop competes for the current interrupt only. An answer already in flight keeps its choice.
+    void parked?.answer({ choice: "cancelled" }, {});
+    if (flags.timedOut) fail({ error: TIMEOUT_REASON });
+    finish({ expectReply: false });
+  };
+  controller.signal.addEventListener("abort", onAbort, { once: true });
+  if (input.signal.aborted) abort();
+  else input.signal.addEventListener("abort", abort, { once: true });
+  return { collected, flags, armIdleTimer, fail, finish, setApproval };
 }
 type RunLifecycle = ReturnType<typeof createRunLifecycle>;
 
@@ -246,8 +260,6 @@ interface VisitorWire {
   streaming: boolean;
   /** This segment ended with an approval interrupt: its body closing is not a lost terminal. */
   interrupted: boolean;
-  /** `tovu.page_action` calls opened on this segment, by tool call id, with their arguments so far. */
-  readonly toolCalls: Map<string, string>;
 }
 /** `accepted` reports whether a resume segment's POST was taken; the first report wins. */
 type EventContext = { life: RunLifecycle; args: RunArgs; wire: VisitorWire; accepted?: (ok: boolean) => void };
@@ -268,64 +280,43 @@ function handleTextEvent({ event, ctx }: { event: AGUIEvent; ctx: EventContext }
   }
 }
 
-/**
- * The standard AG-UI interrupt outcome for a visitor approval, as the live card's directive.
- * `undefined` means an ordinary terminal; `{ directive: null }` an interrupt this page cannot answer.
- */
-function readApprovalInterrupt({ event }: { event: Extract<AGUIEvent, { type: EventType.RUN_FINISHED }> }, _options = {}): { directive: ToolConfirmationDirective | null } | undefined {
-  const outcome = (event as { outcome?: { type?: unknown; interrupts?: unknown } }).outcome;
-  if (outcome?.type !== "interrupt") return undefined;
-  const interrupts = Array.isArray(outcome.interrupts) ? outcome.interrupts as { id?: unknown; reason?: unknown; message?: unknown }[] : [];
-  const first = interrupts.find((interrupt) => interrupt?.reason === "confirmation");
+/** Render a standard confirmation as the visitor's bounded, live card. */
+function approvalDirective({ interrupt }: { interrupt: AgUiConfirmationInterrupt }, _optional = {}): ToolConfirmationDirective | null {
   // The server words the interrupt as "title: summary"; the card shows them as two parts.
-  const message = typeof first?.message === "string" ? first.message : "";
+  const message = interrupt.message ?? "";
   const split = message.indexOf(": ");
   const [title, summary] = split < 0 ? [message, ""] : [message.slice(0, split), message.slice(split + 2)];
-  return { directive: parseToolConfirmation({ value: { kind: "tool_confirmation", challengeId: first?.id, title, summary } }) };
+  return parseToolConfirmation({ value: { kind: "tool_confirmation", challengeId: interrupt.interruptId, title, summary } });
 }
 
 /** Park the turn on a live approval: the logical turn stays busy across segments until a resume
  *  segment settles it, Stop/unmount/idle aborts it, or the server refuses the answer. */
-function parkApproval({ directive, ctx }: { directive: ToolConfirmationDirective; ctx: EventContext }, _options = {}) {
+function parkApproval({ directive, ctx }: { directive: ToolConfirmationDirective; ctx: EventContext }, _options = {}): void {
   const { args, life } = ctx;
+  const challengeId = directive.challengeId;
   ctx.wire.interrupted = true;
-  const parked: ParkedApproval = { ctx };
-  args.approvals.set(directive.challengeId, parked);
-  // No request is in flight while the visitor decides, so nothing else would settle an abort
-  // (Stop, unmount, or the idle timer still armed from the last byte) until they answer.
-  args.controller.signal.addEventListener("abort", () => {
-    if (parked.answer) return;
-    // Stop is the owner's answer: deny, never a silent leak until expiry. Claiming `answer` first
-    // makes this the approval's one answer, so a late click cannot post a second resume.
-    parked.answer = Promise.resolve(false);
-    sendCancelledResume({ ctx, challengeId: directive.challengeId });
-    if (life.flags.timedOut) life.fail({ error: TIMEOUT_REASON });
-    life.finish({ expectReply: false });
-  }, { once: true });
+  ctx.wire.reduction.toolCalls.clear();
+  const answer = createAgUiAnswerOnce<ApprovalDecision, boolean>({
+    submit: ({ choice }) => resumeApproval({ ctx, challengeId, decision: choice }),
+  }, {});
+  life.setApproval({ approval: { challengeId, ...answer } });
   args.options.onToolConfirmation?.({ directive });
 }
 
 /**
  * The parked approval's `cancelled` resume: the same chat route and in-memory correlators as an
- * answer, sent once and not awaited. It cannot ride the turn's fetch agent, whose controller is the
+ * answer, sent once and not awaited by the turn. It cannot ride the fetch agent, whose controller is the
  * one this Stop just aborted. Failures are dropped: the visitor already stopped, and the server's
  * own expiry still denies the call if this never arrives.
  */
-function sendCancelledResume({ ctx, challengeId }: { ctx: EventContext; challengeId: string }, _options = {}): void {
-  const { args, wire } = ctx;
-  const input: RunAgentInput = {
-    threadId: wire.threadId, runId: crypto.randomUUID(), parentRunId: wire.runId, state: null, messages: [], tools: [], context: [],
-    resume: [{ interruptId: challengeId, status: "cancelled" }],
-  };
-  void (async () => {
-    // The tab identity that owns the approval; a fresh call, since the turn's signal is aborted.
-    const frontendHeaders = await (args.options.frontend?.headers() ?? Promise.resolve({})).catch(() => ({}));
-    const response = await args.fetchChat(CHAT_URL, {
-      method: "POST", headers: { "Content-Type": "application/json", ...frontendHeaders, Accept: VISITOR_AG_UI_ACCEPT },
-      credentials: "same-origin", mode: "same-origin", redirect: "error", keepalive: true, body: JSON.stringify(input),
-    });
-    await response.body?.cancel();
-  })().catch(() => {});
+async function sendCancelledResume({ args, input }: { args: RunArgs; input: RunAgentInput }, _optional = {}): Promise<void> {
+  // The tab identity that owns the approval; a fresh call, since the turn's signal is aborted.
+  const frontendHeaders = await args.options.frontend?.headers().catch(() => ({}));
+  const response = await args.fetchChat(CHAT_URL, {
+    method: "POST", headers: { "Content-Type": "application/json", ...frontendHeaders, Accept: VISITOR_AG_UI_ACCEPT },
+    credentials: "same-origin", mode: "same-origin", redirect: "error", keepalive: true, body: JSON.stringify(input),
+  });
+  await response.body?.cancel();
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -337,9 +328,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * a model call id is not a capability. `runId` is the server's logical run (the frontend registry's
  * binding key), not this segment's AG-UI run id, which the client chose and a resume replaces.
  */
-function readPageAction({ toolCallId, json }: { toolCallId: string; json: string }, _options = {}): { runId: string; action: ChatPaneAgentToolAction } | undefined {
-  let value: unknown;
-  try { value = JSON.parse(json); } catch { return undefined; }
+function readPageAction({ toolCallId, value }: { toolCallId: string; value: unknown }, _options = {}): { runId: string; action: ChatPaneAgentToolAction } | undefined {
   if (!isRecord(value) || value.invocationId !== toolCallId || typeof value.runId !== "string") return undefined;
   if (typeof value.capabilityId !== "string" || !isRecord(value.input)) return undefined;
   return { runId: value.runId, action: { invocationId: toolCallId, capabilityId: value.capabilityId, input: value.input } };
@@ -352,12 +341,6 @@ function deliverPageAction({ delivered, ctx }: { delivered: { runId: string; act
   ctx.args.options.frontend?.acceptBrowserInvocation({ runId: pinned, action: delivered.action });
 }
 
-/** An oversized call is dropped whole: a truncated action must never reach the page. */
-function appendToolCallArgs({ wire, toolCallId, next }: { wire: VisitorWire; toolCallId: string; next: string }, _options = {}) {
-  if (next.length > MAX_PAGE_ACTION_ARGS_CHARS) wire.toolCalls.delete(toolCallId);
-  else wire.toolCalls.set(toolCallId, next);
-}
-
 type ToolCallEvent = Extract<AGUIEvent, { type: EventType.TOOL_CALL_START | EventType.TOOL_CALL_ARGS | EventType.TOOL_CALL_END }>;
 
 /**
@@ -365,21 +348,12 @@ type ToolCallEvent = Extract<AGUIEvent, { type: EventType.TOOL_CALL_START | Even
  * server projected onto this validated segment reaches the page control, under the server's logical run
  * id it names, and as live-only data — it never enters events, the transcript or storage.
  */
-function handleToolCallEvent({ event, ctx }: { event: ToolCallEvent; ctx: EventContext }, _options = {}) {
+function handleToolCallEvent({ event, ctx }: { event: ToolCallEvent; ctx: EventContext }, _options = {}): void {
   const { wire } = ctx;
-  if (!wire.started || wire.interrupted) return;
-  if (event.type === EventType.TOOL_CALL_START) {
-    if (event.toolCallName === PAGE_ACTION_TOOL_NAME) wire.toolCalls.set(event.toolCallId, "");
-    return;
-  }
-  const soFar = wire.toolCalls.get(event.toolCallId);
-  if (soFar === undefined) return;
-  if (event.type === EventType.TOOL_CALL_ARGS) {
-    appendToolCallArgs({ wire, toolCallId: event.toolCallId, next: soFar + event.delta });
-    return;
-  }
-  wire.toolCalls.delete(event.toolCallId);
-  const delivered = readPageAction({ toolCallId: event.toolCallId, json: soFar });
+  if (!wire.started) return;
+  const [tool] = translateAgUiEventToAgentEvent({ event, state: wire.reduction }, {});
+  if (tool?.kind !== "tool_use") return;
+  const delivered = readPageAction({ toolCallId: tool.id, value: tool.input });
   if (delivered) deliverPageAction({ delivered, ctx });
 }
 
@@ -388,9 +362,12 @@ function handleRunFinished({ event, ctx }: { event: Extract<AGUIEvent, { type: E
   const { input, options, runId } = ctx.args;
   const { life } = ctx;
   // Handled before ordinary terminal processing: an interrupt is a pause, not a completed reply.
-  const interrupt = readApprovalInterrupt({ event });
-  if (interrupt?.directive) return parkApproval({ directive: interrupt.directive, ctx });
-  if (interrupt) life.fail({ error: UNCLASSIFIED_FAILURE_REASON });
+  if (event.outcome?.type === "interrupt") {
+    const interrupt = readAgUiConfirmationInterrupt({ event }, {});
+    const directive = interrupt && approvalDirective({ interrupt });
+    if (directive) return parkApproval({ directive, ctx });
+    life.fail({ error: UNCLASSIFIED_FAILURE_REASON });
+  }
   life.finish();
   // Only "navigation" releases the deferred page action; any other reason is server telemetry.
   const navigation = (event.result as { reason?: unknown } | undefined)?.reason === "navigation";
@@ -431,8 +408,8 @@ const EVENT_HANDLERS: Partial<Record<EventType, EventHandler>> = {
 
 /** Machine events are intercepted before reduction and never enter the transcript. */
 function handleAgUiEvent({ event, ctx }: { event: AGUIEvent; ctx: EventContext }, _options = {}) {
-  // End is terminal even for frames coalesced into the same response chunk.
-  if (ctx.life.flags.settled) return;
+  // End and pause are terminal for this delivery segment, even in a coalesced chunk.
+  if (ctx.life.flags.settled || ctx.wire.interrupted) return;
   // Ignore event kinds outside this transport's protocol.
   (EVENT_HANDLERS[event.type] as ((args: { event: AGUIEvent; ctx: EventContext }) => void) | undefined)?.({ event, ctx });
 }
@@ -478,18 +455,10 @@ function createVisitorRequest({ ctx }: { ctx: EventContext }, _options = {}) {
   };
 }
 
-function handleStreamFailure({ error, ctx }: { error: unknown; ctx: EventContext }, _options = {}) {
-  const { life, args, wire } = ctx;
+function handleStreamFailure({ error, ctx }: { error: unknown; ctx: EventContext }, _options = {}): void {
+  const { life, wire } = ctx;
   ctx.accepted?.(false);
-  // An abort we caused ourselves (stopRun, or the pane unmounting) is not a failure to
-  // report — it is the requested outcome, and `res.on("close")` server-side already turned
-  // it into a clean upstream cancellation rather than a wasted completed generation. The
-  // idle timer's abort is the exception: the visitor asked nothing to stop, so say why.
-  if (args.controller.signal.aborted) {
-    if (life.flags.timedOut) life.fail({ error: TIMEOUT_REASON });
-    life.finish({ expectReply: false });
-    return;
-  }
+  if (wire.interrupted || life.flags.settled) return;
   // Before the body streams, failures are classified (network, refusal body); a broken or
   // invalid stream gets the fixed recovery wording and keeps its cause privately.
   life.fail({ error: wire.streaming ? new Error(UNCLASSIFIED_FAILURE_REASON, { cause: error }) : error });
@@ -497,14 +466,26 @@ function handleStreamFailure({ error, ctx }: { error: unknown; ctx: EventContext
 }
 
 /** One chat turn end to end: POST, read the AG-UI body, and always settle the run exactly once. */
-async function performRun({ args, life, runInput }: { args: RunArgs; life: RunLifecycle; runInput: RunAgentInput }, { accepted }: { accepted?: (ok: boolean) => void } = {}) {
+async function performRun(
+  { args, life, runInput }: { args: RunArgs; life: RunLifecycle; runInput: RunAgentInput },
+  { accepted }: { accepted?: (ok: boolean) => void } = {},
+): Promise<void> {
+  if (life.flags.settled) { accepted?.(false); return; }
   // Armed before headers: a server that never answers is as stuck as one that stops mid-reply.
   life.armIdleTimer();
-  const wire: VisitorWire = { threadId: runInput.threadId, runId: runInput.runId, started: false, streaming: false, interrupted: false, toolCalls: new Map(),
-    reduction: createAgUiToAgentTranslationState({ customEventNames: UNCONSULTED_CUSTOM_EVENT_NAMES }) };
+  const wire: VisitorWire = {
+    threadId: runInput.threadId, runId: runInput.runId, started: false, streaming: false, interrupted: false,
+    reduction: createAgUiToAgentTranslationState({ customEventNames: UNCONSULTED_CUSTOM_EVENT_NAMES }, {
+      acceptToolCall: ({ toolCallName }) => toolCallName === PAGE_ACTION_TOOL_NAME,
+      maxToolArgsChars: MAX_PAGE_ACTION_ARGS_CHARS,
+    }),
+  };
   const ctx: EventContext = accepted ? { life, args, wire, accepted } : { life, args, wire };
   // Any received bytes (a heartbeat or half a frame) restart the idle timer, not only whole events.
-  const agent = createAgUiFetchAgent({ request: createVisitorRequest({ ctx }) }, { abortController: args.controller, onBytes: life.armIdleTimer });
+  const agent = createAgUiFetchAgent({ request: createVisitorRequest({ ctx }) }, {
+    abortController: args.controller,
+    onBytes: () => { if (!wire.interrupted) life.armIdleTimer(); },
+  });
   await agent.run(runInput).subscribe({
     next: (event) => handleAgUiEvent({ event, ctx }),
     error: (error) => handleStreamFailure({ error, ctx }),
@@ -524,12 +505,19 @@ async function performRun({ args, life, runInput }: { args: RunArgs; life: RunLi
  * parent, and nothing else the server could mistake for a new turn. Read with the same fetch agent
  * and lifecycle, so the resumed segment continues and settles the same logical turn.
  */
-function resumeApproval({ parked, challengeId, allow }: { parked: ParkedApproval; challengeId: string; allow: boolean }, _options = {}): Promise<boolean> {
-  const { args, life, wire } = parked.ctx;
-  const runInput: RunAgentInput = {
-    threadId: wire.threadId, runId: crypto.randomUUID(), parentRunId: wire.runId, state: null, messages: [], tools: [], context: [],
-    resume: [{ interruptId: challengeId, status: "resolved", payload: allow ? "allow" : "deny" }],
-  };
+function resumeApproval(
+  { ctx, challengeId, decision }: { ctx: EventContext; challengeId: string; decision: ApprovalDecision },
+  _options = {},
+): Promise<boolean> {
+  const { args, life, wire } = ctx;
+  const runInput = createAgUiResumeInput({
+    threadId: wire.threadId, runId: args.mintId(), parentRunId: wire.runId, interruptId: challengeId, decision,
+  }, {});
+  if (decision === "cancelled") {
+    // Best effort: expiry denies the held call if this independent POST never arrives.
+    void sendCancelledResume({ args, input: runInput }).catch(() => {});
+    return Promise.resolve(false);
+  }
   return new Promise<boolean>((resolve) => { void performRun({ args, life, runInput }, { accepted: resolve }); });
 }
 
@@ -547,41 +535,34 @@ export interface SiteAssistantTransport extends ChatTransport {
 export function createSiteAssistantTransport(_required: Record<string, never> = {}, options: SiteAssistantTransportOptions = {}): SiteAssistantTransport {
   const fetchChat: typeof fetch = options.fetch ?? ((...args) => globalThis.fetch(...args));
   const idleTimeoutMs = options.idleTimeoutMs ?? IDLE_TIMEOUT_MS;
-  const newTurnId = options.newTurnId ?? (() => crypto.randomUUID());
-  const threadIdFor = createVisitorThreadIds({ newId: () => crypto.randomUUID() });
+  const mintId = () => crypto.randomUUID();
+  const newTurnId = options.newTurnId ?? mintId;
+  const threadIdFor = createVisitorThreadIds({ newId: mintId });
+  const activeRuns = new Map<string, AbortController>();
   const approvals: Approvals = new Map();
   return {
     /** Unknown, settled or already-answered challenges post nothing new: a double click shares
      *  the first answer's one resume, and there is no automatic retry of an approval. */
     answerApproval({ challengeId, allow }, _optional = {}) {
       const parked = approvals.get(challengeId);
-      if (!parked || parked.ctx.life.flags.settled) return Promise.resolve(false);
-      parked.answer ??= resumeApproval({ parked, challengeId, allow });
-      return parked.answer;
+      if (!parked) return Promise.resolve(false);
+      return parked.answer({ choice: allow ? "allow" : "deny" }, {});
     },
 
     async startRun(input: StartRunInput, handlers: RunHandlers): Promise<{ runId: string }> {
       const message = latestUserPromptFromHistory({ history: input.history as ChatMessage[] });
       if (!message) throw new Error("no user message to send");
 
-      const runId = crypto.randomUUID();
+      const runId = mintId();
       const controller = new AbortController();
       activeRuns.set(runId, controller);
-      const args: RunArgs = { input, handlers, options, runId, turnId: newTurnId(), controller, idleTimeoutMs, fetchChat, approvals, pageRun: { runId: undefined } };
-      const runInput = buildVisitorRunInput({ input, threadId: threadIdFor({ input }), runId, turnId: args.turnId });
+      const args: RunArgs = { input, handlers, options, runId, controller, idleTimeoutMs, fetchChat, mintId, activeRuns, approvals, pageRun: { runId: undefined } };
+      const runInput = buildVisitorRunInput({ input, threadId: threadIdFor({ input }), runId, turnId: newTurnId() });
       void performRun({ args, life: createRunLifecycle(args), runInput });
       return { runId };
     },
 
-    /**
-     * There is nothing to reattach to: this backend persists no run state once a fetch completes or
-     * is aborted (see this file's header). In practice this is never called — the widget never
-     * hands `ChatPane` an `initialMessages` entry with a run still "in progress" (no conversation is
-     * ever persisted across a page load), which is the only case `ChatPane` calls this for. Resolves
-     * immediately with an empty event log rather than throwing, so a call that does happen (a future
-     * caller relying on a different assumption) degrades to "nothing more arrived" instead of an
-     * unhandled rejection.
-     */
+    /** Once the fetch closes, there is no server-run state to reattach to. */
     async reattachRun(_runId: string, handlers: RunHandlers): Promise<void> {
       handlers.onDone([]);
     },

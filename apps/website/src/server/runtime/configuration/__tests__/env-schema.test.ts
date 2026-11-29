@@ -64,7 +64,7 @@ it("the boot inventory exposes distinct website, desktop and daemon listener var
   const names = declaredTovuEnvNames();
   assert.deepEqual(Object.fromEntries(Object.entries(names).map(([scope, vars]) => [scope, [...vars].sort()])), {
     website: ["PORT", "TOVU_CHAT_DB", "TOVU_CONTENT_DB", "TOVU_DB", "TOVU_HOST", "TOVU_PLUGINS_DIR", "TOVU_RUNNING_APP", "TOVU_START_AUTO_PORT"],
-    desktop: ["TOVU_DESKTOP_CLI_MODE", "TOVU_DESKTOP_PORT", "TOVU_DESKTOP_SELFTEST", "TOVU_DESKTOP_SITE_DIR", "TOVU_DESKTOP_SITE_DIRS", "TOVU_DESKTOP_UI", "TOVU_DESKTOP_URL", "TOVU_DESKTOP_USER_DATA_DIR"],
+    desktop: ["TOVU_DESKTOP_CLI_MODE", "TOVU_DESKTOP_EMBEDDED_CHAT", "TOVU_DESKTOP_PORT", "TOVU_DESKTOP_SELFTEST", "TOVU_DESKTOP_SITE_DIR", "TOVU_DESKTOP_SITE_DIRS", "TOVU_DESKTOP_UI", "TOVU_DESKTOP_URL", "TOVU_DESKTOP_USER_DATA_DIR"],
     daemon: ["JINI_AGENT_DAEMON_PORT", "JINI_ALLOWED_ORIGINS", "JINI_BIND_HOST", "JINI_WEB_PORT", "TOVU_AGENT_DAEMON_REGISTRY_PATH", "TOVU_AGENT_DAEMON_STANDALONE", "TOVU_SITE_LISTENER_ORIGIN"],
   });
   const { warn, messages } = collectWarnings();

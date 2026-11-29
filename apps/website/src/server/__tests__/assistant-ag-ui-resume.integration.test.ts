@@ -47,7 +47,7 @@ let lastEventIds: Array<string | undefined> = [];
 let openEventStreams = 0;
 /** Held (never-ending) streams, ended as a stopped run after each test so no subscriber outlives it. */
 const heldStreams = new Set<{ runId: string; res: import("node:http").ServerResponse }>();
-let mode: "approval" | "ordinary" | "mixed" = "approval";
+let mode: "approval" | "ordinary" | "mixed" | "coalesced" | "reset" = "approval";
 
 function frame(runId: string, id: number, kind: string, payload: unknown): string {
   return `id: ${id}\nevent: ${kind}\ndata: ${JSON.stringify({ runId, eventId: `e${id}`, opaqueCursor: String(id), protocolVersion: 1, ts: 0, kind, payload, durability: "durable" })}\n\n`;
@@ -79,7 +79,8 @@ function writeEvents(req: IncomingMessage, res: import("node:http").ServerRespon
   // Two Tovu subscribers follow a durable run: the AG-UI segment (`node:http`, no user agent) and the
   // durable transcript watch (`run-daemon-http-client.ts` `openEvents`, global fetch, UA "node"),
   // which rightly stays attached to a live run. Only the segment's subscriptions are under test.
-  if (req.headers["user-agent"] !== "node") {
+  const isSegment = req.headers["user-agent"] !== "node";
+  if (isSegment) {
     lastEventIds.push(lastEventId);
     openEventStreams++;
     // `res`, not `req`: an IncomingMessage closes once its body is read, not when the subscriber drops.
@@ -96,6 +97,23 @@ function writeEvents(req: IncomingMessage, res: import("node:http").ServerRespon
   if (lastEventId === "2") {
     res.write(frame(runId, 3, "agent", { type: "text_delta", delta: "After approval." }));
     res.end(frame(runId, 4, "end", { reason: "stop", status: "succeeded" }));
+    return;
+  }
+  if (mode === "reset" && isSegment && answers.length > 0 && lastEventId === undefined) {
+    res.write(frame(runId, 3, "agent", { type: "text_delta", delta: "After approval." }));
+    res.end(frame(runId, 4, "end", { reason: "stop", status: "succeeded" }));
+    return;
+  }
+  if (mode === "coalesced" || mode === "reset") {
+    if (isSegment && answers.length > 0) {
+      res.end(frame(runId, 5, "error", { message: "Unexpected reconnect cursor" }));
+      return;
+    }
+    const approval = frame(runId, 2, "agent", card(runId, ["confirm", "cancel"]));
+    res.write(frame(runId, 1, "agent", { type: "text_delta", delta: "Before card." }) +
+      (mode === "reset" ? approval.replace("id: 2", "id:") : approval) +
+      frame(runId, 3, "agent", { type: "text_delta", delta: "Not part of the parked segment." }));
+    holdStream(runId, res);
     return;
   }
   // The held run: the card is the last frame until the human answers, so the stream stays open.
@@ -224,8 +242,9 @@ function resumeBody({ conversationId, parentRunId, interruptId, payload = "allow
     resume: [{ interruptId, status: "resolved", payload }], forwardedProps: { agentId: "claude" }, ...extra });
 }
 
-async function resume({ baseUrl, cookie, body }: { baseUrl: string; cookie: string; body: string }) {
-  const res = await fetch(`${baseUrl}${RUN_PATH}`, { method: "POST", headers: { "content-type": "application/json", cookie }, body });
+async function resume({ baseUrl, cookie, body, browserCursor }: { baseUrl: string; cookie: string; body: string; browserCursor?: string }) {
+  const res = await fetch(`${baseUrl}${RUN_PATH}`, { method: "POST",
+    headers: { "content-type": "application/json", cookie, ...(browserCursor ? { "last-event-id": browserCursor } : {}) }, body });
   return { status: res.status, text: await res.text() };
 }
 
@@ -256,6 +275,35 @@ test("admin resume answers the parked card exactly once through the daemon's gua
   // Only the final reconnect is behavior; how many warm-up subscriptions preceded it is not.
   assert.equal(lastEventIds.at(-1), "2");
 });
+
+async function assertAdminRecordResume(t: import("node:test").TestContext, streamMode: "coalesced" | "reset") {
+  const { baseUrl, cookie, conversationId, ownerId } = await boot(t);
+  mode = streamMode;
+  const first = await startTurn({ baseUrl, cookie, conversationId });
+  assert.ok(first.finished.outcome);
+  assert.equal(first.finished.outcome.type, "interrupt");
+  assert.deepEqual(first.events.filter((event) => event.type === "TEXT_MESSAGE_CONTENT").map((event) => event.delta), ["Before card."]);
+  const interruptId = first.finished.outcome.interrupts[0]!.id;
+  const continued = await resume({ baseUrl, cookie, browserCursor: "99",
+    body: resumeBody({ conversationId, parentRunId: first.runId, interruptId }) });
+
+  assert.equal(continued.status, 200, continued.text);
+  const events = parse(continued.text);
+  assert.deepEqual(events.map((event) => event.type), [
+    "RUN_STARTED", "TEXT_MESSAGE_START", "TEXT_MESSAGE_CONTENT", "TEXT_MESSAGE_END", "RUN_FINISHED",
+  ], "the resumed segment does not replay the approval card");
+  assert.equal(events[2]?.delta, "After approval.");
+  assert.equal(lastEventIds.at(-1), streamMode === "coalesced" ? "2" : undefined);
+  assert.deepEqual(answers, [{ principal: ownerId, body: { toolName: "posts.delete", params: { __exchangeId: "ex-1", decision: "confirm" } } }]);
+  assert.deepEqual(answerBearers, [`Bearer ${TOKEN}`]);
+  assert.deepEqual(launches, [first.runId]);
+}
+
+test("admin resumes from the approval record in a coalesced daemon read", { timeout: 60_000 }, (t) =>
+  assertAdminRecordResume(t, "coalesced"));
+
+test("an empty approval record ID clears the cursor rather than forwarding the browser cursor", { timeout: 60_000 }, (t) =>
+  assertAdminRecordResume(t, "reset"));
 
 test("admin decline runs nothing", { timeout: 60_000 }, async (t) => {
   const { baseUrl, cookie, conversationId } = await boot(t);

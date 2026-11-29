@@ -13,9 +13,11 @@ import { createInMemoryEventLog, createRunLifecycle } from "@jini-ai/daemon";
 import type { ToolExecutionContext } from "@jini-ai/core";
 
 import { resolveTrackedAddressee, startDesktopChat } from "./desktop-chat-main.ts";
-import type { createDesktopAgentRuntime, DesktopTurnOptions } from "./desktop-agent.ts";
+import type { TurnOptions } from "@jini-ai/daemon/host";
+import type { TurnAddressee } from "./desktop-agent-tools.ts";
+import type { DesktopChatMainOptions } from "./desktop-chat-main.ts";
 import { SITE_ORIGIN, trackSite } from "./tracked-sites.ts";
-import { WORKSPACE_CHAT_IPC, type ChatIpcMain } from "./workspace-chat-ipc.ts";
+import { AGENT_INVENTORY_IPC, CONVERSATION_IPC, WORKSPACE_CHAT_IPC, type ChatIpcMain } from "./workspace-chat-ipc.ts";
 
 test("a renderer-reported folder resolves only to a tracked site, normalized, with its display name", () => {
   const ports = { readTracked: () => [{ siteDir: "/sites/alpha" }], readSiteName: ({ siteDir: dir }: { siteDir: string }) => `name of ${dir}` };
@@ -26,23 +28,21 @@ test("a renderer-reported folder resolves only to a tracked site, normalized, wi
     "a relative report is anchored at the filesystem root, never at this process's cwd");
 });
 
-type Factory = typeof createDesktopAgentRuntime;
+type Factory = NonNullable<DesktopChatMainOptions["createHost"]>;
 
 function setup(t: TestContext, extra: { readFullCliAccess?: () => Promise<boolean>; factory?: Factory | null; revealPath?: (input: { target: string }) => Promise<void> } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "desktop-chat-main-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const agentRuntime = createNativeAgentRuntime({ env: {} });
-  t.after(() => agentRuntime.dispose({}));
   const projectsPath = path.join(dir, "projects.json");
   const handlers = new Map<string, Parameters<ChatIpcMain["handle"]>[1]>();
   const broadcasts: unknown[][] = [];
-  const turns: DesktopTurnOptions[] = [];
+  const turns: TurnOptions<TurnAddressee>[] = [];
   let captured: { required: Parameters<Factory>[0]; optional: Parameters<Factory>[1] } | undefined;
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const factory: Factory | undefined = extra.factory === null ? undefined : extra.factory ?? (async (required, optional) => {
     captured = { required, optional };
     return {
-      lifecycle, daemonUrl: "http://127.0.0.1:1", addresseeOf: () => null, toolIds: () => [],
+      lifecycle, daemonUrl: "http://127.0.0.1:1", scopeOf: () => null, toolIds: () => [],
       startTurn: async (_input, options = {}) => {
         turns.push(options);
         const { run } = await lifecycle.start({ contextRef: "desktop-chat" }, {});
@@ -54,37 +54,62 @@ function setup(t: TestContext, extra: { readFullCliAccess?: () => Promise<boolea
   const runtime = startDesktopChat({
     agentRuntime, userDataDir: dir, beforeAddedRows: () => {}, projectsPath,
     ipcMain: { handle: (channel, listener) => { handlers.set(channel, listener); } },
+    allowedSender: () => true,
     revealPath: extra.revealPath ?? (async () => {}), pickDirectory: async () => null,
     broadcast: ({ channel, payload }) => broadcasts.push([channel, payload]),
     readSiteName: ({ siteDir }) => `Site ${path.basename(siteDir)}`,
     ...(extra.readFullCliAccess ? { readFullCliAccess: extra.readFullCliAccess } : {}),
-  }, factory === undefined ? {} : { createDesktopAgentRuntime: factory });
+  }, factory === undefined ? {} : { createHost: factory });
+  t.after(async () => {
+    try {
+      const host = await runtime.catch(() => undefined);
+      await host?.close({});
+    } finally {
+      await agentRuntime.dispose({});
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
   return { dir, projectsPath, handlers, broadcasts, turns, runtime, captured: () => captured! };
 }
 
 test("the agent runtime gets its work dir under userData, the conversation store for gaps, and the owner setting", async (t) => {
-  const readFullCliAccess = async () => true;
+  const readFullCliAccess = async () => false;
   const s = setup(t, { readFullCliAccess });
   await s.runtime;
-  const { required, optional } = s.captured();
-  assert.equal(required.workDir, path.join(s.dir, "desktop-agent"));
-  assert.ok(optional?.toolGapStore, "tool gaps land in the same conversation store");
-  assert.equal(optional?.readFullCliAccess, readFullCliAccess);
+  const { required } = s.captured();
+  assert.equal(required.run.workDir, path.join(s.dir, "desktop-agent"));
+  const event = { sender: { send: () => {}, isDestroyed: () => false }, senderFrame: { parent: null, url: "file:///sites-home.html" } };
+  const create = t.mock.method(required.conversations, "create");
+  const created = await s.handlers.get(CONVERSATION_IPC.create)!(event) as { id: string };
+  assert.equal(create.mock.callCount(), 1, "the IPC handler uses the exact store bound to the host");
+  const rows = await required.conversations.list({});
+  assert.equal(rows[0]?.id, created.id, "host and IPC share the conversation store");
+  assert.ok(fs.existsSync(path.join(s.dir, "desktop-chat-conversations.json")));
+  const plan = await required.turn.plan({
+    input: { agentId: "codex", prompt: "hi" }, scope: null,
+    signals: { hosted: false, nativeToolsRestricted: false, labels: [] }, workDir: required.run.workDir,
+  });
+  assert.equal(plan.runOptions.nativeToolAccess, false);
   for (const channel of Object.values(WORKSPACE_CHAT_IPC).filter((name) => !["workspace:chat:event", "workspace:chat:navigate"].includes(name))) {
     assert.ok(s.handlers.has(channel), `${channel} is registered`);
   }
 });
 
-test("without an owner setting the runtime uses the environment default (no reader is passed)", async (t) => {
+test("without an owner setting the local host uses the environment default", async (t) => {
   const s = setup(t);
   await s.runtime;
-  assert.equal("readFullCliAccess" in (s.captured().optional ?? {}), false);
+  const { required } = s.captured();
+  const plan = await required.turn.plan({
+    input: { agentId: "codex", prompt: "hi" }, scope: null,
+    signals: { hosted: false, nativeToolsRestricted: false, labels: [] }, workDir: required.run.workDir,
+  });
+  assert.equal(plan.runOptions.nativeToolAccess, true);
 });
 
 test("the built tools navigate the shell by broadcast and reach the unbuilt site gateway by default", async (t) => {
   const s = setup(t);
   await s.runtime;
-  const tools = s.captured().required.buildTools({ addresseeOf: () => ({ siteDir: "/sites/a", name: "A" }) });
+  const tools = s.captured().required.tools.build({ scopeOf: () => ({ siteDir: "/sites/a", name: "A" }) });
   const ctx = (input: unknown): ToolExecutionContext => ({ executionId: "e", principal: { id: "p" }, run: { id: "r" }, input, signal: new AbortController().signal });
   await tools.find((tool) => tool.descriptor.id === "desktop.navigate")!.handler(ctx({ section: "projects" }));
   assert.deepEqual(s.broadcasts, [[WORKSPACE_CHAT_IPC.navigate, "projects"]]);
@@ -98,26 +123,38 @@ test("a start's reported site becomes the turn's addressee only when this app tr
   const tracked = path.join(s.dir, "tracked-site");
   trackSite({ beforeAddedRows: () => {}, projectsPath: s.projectsPath, siteDir: tracked }, { origin: SITE_ORIGIN.adopted });
   const start = s.handlers.get(WORKSPACE_CHAT_IPC.start)!;
-  const event = { sender: { send: () => {}, isDestroyed: () => false }, senderFrame: { parent: null } };
+  const event = { sender: { send: () => {}, isDestroyed: () => false }, senderFrame: { parent: null, url: "file:///sites-home.html" } };
   await start(event, { prompt: "hi", agentId: "codex", subscriptionId: "s1", activeSiteDir: tracked });
   await start(event, { prompt: "hi", agentId: "codex", subscriptionId: "s2", activeSiteDir: path.join(s.dir, "elsewhere") });
-  assert.deepEqual(s.turns.map((turn) => turn.addressee), [{ siteDir: tracked, name: "Site tracked-site" }, null]);
+  assert.deepEqual(s.turns.map((turn) => turn.scope), [{ siteDir: tracked, name: "Site tracked-site" }, null]);
 });
 
-test("a runtime that fails to start is reported on the console instead of crashing main", async (t) => {
-  const failure = new Error("listener refused");
+test("a rejected host boot is reported once, redacted, and stays offline", async (t) => {
+  // Built in pieces so no secret-shaped literal sits in the source (same convention as redactor-bindings.test.ts).
+  const secret = `tovu_ak_${["0123456789ab", "abcdef0123456789abcdef0123456789"].join(".")}`;
+  const failure = new Error(`listener refused: ${secret}`);
   const logged = t.mock.method(console, "error", () => {});
   const s = setup(t, { factory: async () => { throw failure; } });
   await assert.rejects(s.runtime, failure);
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(logged.mock.calls.map((entry) => entry.arguments), [["tovu-desktop: the desktop chat agent did not start", failure]]);
+  const online = s.handlers.get(AGENT_INVENTORY_IPC.daemonOnline)!;
+  const event = { sender: { send: () => {}, isDestroyed: () => false }, senderFrame: { parent: null, url: "file:///sites-home.html" } };
+  assert.equal(await online(event), false);
+  const args = { runId: "unknown", prompt: "hi", agentId: "claude", subscriptionId: "s1" };
+  for (const channel of [WORKSPACE_CHAT_IPC.start, WORKSPACE_CHAT_IPC.reattach, WORKSPACE_CHAT_IPC.stop, WORKSPACE_CHAT_IPC.status]) {
+    await assert.rejects(async () => s.handlers.get(channel)!(event, args), { message: "The desktop assistant is offline." });
+  }
+  assert.equal(logged.mock.calls.length, 1);
+  const record = JSON.stringify(logged.mock.calls[0]!.arguments);
+  assert.match(record, /ERR-[A-Z0-9-]+/);
+  assert.match(record, /Start desktop chat/);
+  assert.ok(!record.includes(secret));
+  assert.ok(!logged.mock.calls[0]!.arguments.includes(failure));
 });
 
 test("by default the real desktop agent runtime starts with every built tool registered", async (t) => {
   const s = setup(t, { factory: null });
   const runtime = await s.runtime;
-  t.after(() => runtime.close());
-  const ids = runtime.toolIds();
+  const ids = runtime.toolIds({});
   for (const id of ["desktop.list_sites", "desktop.navigate", "site.list_tools", "site.call_tool", "tool_gaps_list"]) assert.ok(ids.includes(id), id);
   assert.equal(new URL(runtime.daemonUrl).hostname, "127.0.0.1");
 });
@@ -128,7 +165,7 @@ test("the desktop reveal tool passes the tracked folder to the native reveal por
   await s.runtime;
   const siteDir = path.join(s.dir, "catalog");
   trackSite({ beforeAddedRows: () => {}, projectsPath: s.projectsPath, siteDir }, { origin: SITE_ORIGIN.adopted });
-  const tools = s.captured().required.buildTools({ addresseeOf: () => null });
+  const tools = s.captured().required.tools.build({ scopeOf: () => null });
   const reveal = tools.find((tool) => tool.descriptor.id === "desktop.reveal_site_folder");
   assert.ok(reveal);
   await reveal.handler({ executionId: "reveal", principal: { id: "owner" }, run: { id: "r" }, input: { siteDir }, signal: new AbortController().signal });

@@ -35,7 +35,9 @@ it("the live approval posts a resume to chat and keeps its nonce out of storage"
       return sse(frame({ type: "RUN_STARTED", threadId: body.threadId, runId: body.runId })
         + text("m1", "Checking. ")
         + frame({ type: "RUN_FINISHED", threadId: body.threadId, runId: body.runId,
-          outcome: { type: "interrupt", interrupts: [{ id: CHALLENGE, reason: "confirmation", message: "Open the page: Go to /docs" }] } }));
+          outcome: { type: "interrupt", interrupts: [{ id: CHALLENGE, reason: "confirmation", message: "Open the page: Go to /docs" }] } })
+        + text("m-late", "Do not append after a pause.")
+        + frame({ type: "RUN_ERROR", message: "Do not settle the parked turn." }));
     }
     return sse(frame({ type: "RUN_STARTED", threadId: body.threadId, runId: body.runId })
       + text("m2", "Opened it.")
@@ -101,32 +103,56 @@ it("the live approval posts a resume to chat and keeps its nonce out of storage"
   assert.ok(!persisted.includes("Open the page"), "the prompt text stays in the live card only");
 });
 
-it("visitor Stop while an approval is parked sends one cancelled resume and runs nothing", async () => {
-  const calls: { url: string; body: Record<string, unknown>; headers: Record<string, string> }[] = [];
+it("visitor cancel uses a fresh request and wins once against a late click", { timeout: 3_000 }, async () => {
+  const calls: { url: string; body: Record<string, unknown>; init: RequestInit }[] = [];
+  let show!: () => void;
+  const visible = new Promise<void>(resolve => { show = resolve; });
+  let releaseHeaders!: () => void;
+  const freshHeaders = new Promise<void>(resolve => { releaseHeaders = resolve; });
+  let postCancel!: () => void;
+  const cancellationPosted = new Promise<void>(resolve => { postCancel = resolve; });
   const fetch = (async (url: string, init: RequestInit) => {
     const body = JSON.parse(String(init.body)) as Record<string, unknown> & { threadId: string; runId: string };
-    calls.push({ url, body, headers: init.headers as Record<string, string> });
+    calls.push({ url, body, init });
     if (calls.length === 1) {
       return sse(frame({ type: "RUN_STARTED", threadId: body.threadId, runId: body.runId })
+        + text("m1", "Checking.")
         + frame({ type: "RUN_FINISHED", threadId: body.threadId, runId: body.runId,
           outcome: { type: "interrupt", interrupts: [{ id: CHALLENGE, reason: "confirmation", message: "Open the page: Go to /docs" }] } }));
     }
+    postCancel();
     return new Response(null, { status: 204 });
   }) as typeof globalThis.fetch;
   const shown: (ToolConfirmationDirective | null)[] = [];
-  const frontend = { headers: async () => ({ "x-frontend-tab": "tab-cred" }), acceptBrowserInvocation: () => {}, finish: () => {} };
-  const transport = createSiteAssistantTransport({}, { fetch, frontend, onToolConfirmation: ({ directive }) => { shown.push(directive); } });
+  const headerSignals: (AbortSignal | undefined)[] = [];
+  const frontend = {
+    headers: async (required?: { signal?: AbortSignal }) => {
+      headerSignals.push(required?.signal);
+      if (headerSignals.length === 1) return { "x-frontend-tab": "initial-cred" };
+      await freshHeaders;
+      return { "x-frontend-tab": "fresh-cred" };
+    },
+    acceptBrowserInvocation: () => {},
+    finish: () => {},
+  };
+  const transport = createSiteAssistantTransport({}, { fetch, frontend, onToolConfirmation: ({ directive }) => {
+    shown.push(directive);
+    if (directive) show();
+  } });
   const errors: Error[] = [];
-  let doneCount = 0;
-  const handlers: RunHandlers = { onEvent: () => {}, onError: (err) => errors.push(err), onDone: () => { doneCount += 1; } };
+  const live: AgentEvent[] = [];
+  const completed: AgentEvent[][] = [];
+  const handlers: RunHandlers = { onEvent: ev => live.push(ev), onError: err => errors.push(err), onDone: events => completed.push(events) };
   const { runId } = await transport.startRun({ history: [{ id: "u1", role: "user", content: "open the docs" }], signal: new AbortController().signal }, handlers);
-  for (let i = 0; i < 50 && shown.length === 0; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
-  assert.equal(shown.length, 1, "the approval is parked");
+  await visible;
+  assert.equal(shown[0]?.challengeId, CHALLENGE);
 
   await transport.stopRun(runId);
+  assert.equal(await transport.answerApproval({ challengeId: CHALLENGE, allow: true }), false, "a late click loses even before the cancel POST");
   await transport.stopRun(runId);
-  for (let i = 0; i < 50 && calls.length < 2; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
-  for (let i = 0; i < 10; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(calls.length, 1, "the cancellation waits for fresh credentials");
+  releaseHeaders();
+  await cancellationPosted;
 
   // Stop is the owner's answer: one deny on the same correlators, never a silent wait for expiry.
   assert.equal(calls.length, 2, "exactly one cancelled resume");
@@ -138,11 +164,15 @@ it("visitor Stop while an approval is parked sends one cancelled resume and runs
     resume: [{ interruptId: CHALLENGE, status: "cancelled" }],
   });
   assert.notEqual(cancelled.body.runId, start.body.runId);
-  assert.equal(cancelled.headers["x-frontend-tab"], "tab-cred", "the tab identity that owns the approval travels with the answer");
+  assert.equal(start.init.signal?.aborted, true);
+  assert.deepEqual(headerSignals, [start.init.signal, undefined], "refresh credentials without the aborted request signal");
+  assert.equal(new Headers(cancelled.init.headers).get("x-frontend-tab"), "fresh-cred");
+  assert.equal(cancelled.init.signal, undefined);
+  assert.equal(cancelled.init.keepalive, true);
   assert.deepEqual(errors, [], "a visitor's own Stop is not an error");
-  assert.equal(doneCount, 1);
-  assert.equal(await transport.answerApproval({ challengeId: CHALLENGE, allow: true }), false, "a stopped approval cannot be allowed afterwards");
-  assert.equal(calls.length, 2);
+  assert.deepEqual(live, [{ kind: "text", text: "Checking." }]);
+  assert.deepEqual(completed, [live], "the challenge never enters the transcript");
+  assert.equal(shown.at(-1), null);
 });
 
 it("idle expiry cancels a parked approval and reports one timeout while disposing the resume response", { timeout: 3_000 }, async t => {

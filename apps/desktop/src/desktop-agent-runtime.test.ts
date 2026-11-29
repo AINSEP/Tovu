@@ -1,171 +1,58 @@
-/** Coupling audit #5: the desktop executor and picker use the app's owned Jini runtime. */
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createNativeAgentRuntime, getAgentDef, AGENT_DEFS, type NativeAgentRuntime } from "@jini-ai/agent-runtime";
+import { createNativeAgentRuntime, AGENT_DEFS, type NativeAgentRuntime } from "@jini-ai/agent-runtime";
 import { createRunLifecycle, createInMemoryEventLog, type createAgentExecutor } from "@jini-ai/daemon";
-import { createDesktopAgentRuntime, resolveDesktopTurnAccess } from "./desktop-agent.ts";
+import { createAssistantHost } from "@jini-ai/daemon/host";
+import { installOwnedJsonAgent } from "@jini-ai/mcp";
 import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
-import { startDesktopChat } from "./desktop-chat-main.ts";
+import { startDesktopChat, type DesktopChatMainOptions } from "./desktop-chat-main.ts";
 import { AGENT_INVENTORY_IPC, type ChatIpcMain } from "./workspace-chat-ipc.ts";
 
-test("desktop turn access defaults on locally and passes host exclusions to the login reader", async () => {
-  const hostEnv = { PATH: "/desktop-only", TOVU_ROOT_KEY: "private" };
-  const parityEnv = { PATH: "/operator/bin" };
-  let loginReads = 0;
-  const access = await resolveDesktopTurnAccess({ addressee: null, hostEnv }, {
-    readLoginShellEnvironment: async (required, optional) => {
-      loginReads++;
-      assert.equal(required.baseEnv, hostEnv);
-      assert.deepEqual(required.excludedPrefixes, ["TOVU_", "JINI_"]);
-      assert.deepEqual(required.excludedKeys, ["DATABASE_URL"]);
-      assert.deepEqual(required.excludedSuffixes, ["_ROOT_KEY"]);
-      assert.deepEqual(optional, {});
-      return parityEnv;
-    },
-  });
-  assert.deepEqual(access, {
-    nativeCapabilities: assistantCliPermissions({ enabled: true }).capabilities,
-    nativeToolAccess: true,
-    parityEnv,
-  });
-  assert.equal(access.parityEnv, parityEnv);
-  assert.equal(access.nativeCapabilities.userMcp, true, 'personal MCP defaults ON for the local owner (2026-11-10)');
-  assert.equal(loginReads, 1);
-});
-
-test("desktop turn access re-reads boolean grants with the captured addressee each turn", async () => {
-  const addressee = { siteDir: "/sites/active", name: "Active site" };
-  let enabled = false;
-  let settingReads = 0;
-  let loginReads = 0;
-  const options = {
-    readFullCliAccess: async (required: { addressee: typeof addressee | null }, optional = {}) => {
-      settingReads++;
-      assert.equal(required.addressee, addressee);
-      assert.deepEqual(optional, {});
-      return enabled;
-    },
-    readLoginShellEnvironment: async () => { loginReads++; return { PATH: "/operator/bin" }; },
-  };
-  for (const grant of [false, true, false]) {
-    enabled = grant;
-    const access = await resolveDesktopTurnAccess({ addressee, hostEnv: {} }, options);
-    assert.deepEqual(access.nativeCapabilities, assistantCliPermissions({ enabled: grant }).capabilities);
-    assert.equal(access.nativeToolAccess, grant);
-    assert.deepEqual(access.parityEnv, grant ? { PATH: "/operator/bin" } : undefined);
-  }
-  assert.equal(settingReads, 3);
-  assert.equal(loginReads, 1);
-});
-
-test("desktop turn access preserves granular overrides without reading a disabled login environment", async () => {
-  const settings = assistantCliPermissions({ enabled: false, capabilities: { shell: true } });
-  const access = await resolveDesktopTurnAccess({ addressee: null, hostEnv: {} }, {
-    readFullCliAccess: async ({ addressee }) => {
-      assert.equal(addressee, null);
-      return settings;
-    },
-    readLoginShellEnvironment: async () => assert.fail("disabled login environment must not be read"),
-  });
-  assert.deepEqual(access, { nativeCapabilities: settings.capabilities, nativeToolAccess: true, parityEnv: undefined });
-});
-
-test("desktop turn access derives the native grant from capabilities rather than the master default", async () => {
-  const settings = assistantCliPermissions({ enabled: false });
-  settings.enabled = true;
-  const access = await resolveDesktopTurnAccess({ addressee: null, hostEnv: {} }, {
-    readFullCliAccess: async () => settings,
-    readLoginShellEnvironment: async () => assert.fail("all capabilities are disabled"),
-  });
-  assert.deepEqual(access, { nativeCapabilities: settings.capabilities, nativeToolAccess: false, parityEnv: undefined });
-});
-
-test("desktop turn access skips settings and login reads when the host denies full CLI access", async () => {
-  const denied = {
-    nativeCapabilities: assistantCliPermissions({ enabled: false }).capabilities,
-    nativeToolAccess: false,
-    parityEnv: undefined,
-  };
-  for (const hostEnv of [{ TOVU_HOSTED: "1" }, { TOVU_AGENT_FULL_CLI_ACCESS: "0" }]) {
-    assert.deepEqual(await resolveDesktopTurnAccess({ addressee: null, hostEnv }, {
-      readFullCliAccess: async () => assert.fail("host lock must skip settings"),
-      readLoginShellEnvironment: async () => assert.fail("host lock must skip login environment"),
-    }), denied);
-  }
-  assert.deepEqual(await resolveDesktopTurnAccess({ addressee: null, hostEnv: { TOVU_HOSTED: "1" } }), denied);
-});
-
-test("a desktop turn uses declared host facts while a packaged local runtime keeps CLI access", async () => {
-  const hostEnv = { NODE_ENV: "production", ELECTRON_RUN_AS_NODE: "1", TOVU_DESKTOP_OWNER_PID: "42" };
-  const denied = await resolveDesktopTurnAccess({ addressee: null, hostEnv,
-    hostSignals: { hosted: false, nativeToolsRestricted: true, labels: [] },
-  }, {
-    readFullCliAccess: async () => assert.fail("a declared restriction must precede settings"),
-    readLoginShellEnvironment: async () => assert.fail("a declared restriction must precede login reads"),
-  });
-  assert.equal(denied.nativeToolAccess, false);
-  const local = await resolveDesktopTurnAccess({ addressee: null, hostEnv,
-    hostSignals: { hosted: false, nativeToolsRestricted: false, labels: [] },
-  }, { readLoginShellEnvironment: async () => ({ PATH: "/local/bin" }) });
-  assert.equal(local.nativeToolAccess, true);
-});
-
-test("desktop turn access propagates a settings read failure without reading the login environment", async () => {
-  const failure = new Error("settings unavailable");
-  await assert.rejects(resolveDesktopTurnAccess({ addressee: null, hostEnv: {} }, {
-    readFullCliAccess: async () => { throw failure; },
-    readLoginShellEnvironment: async () => assert.fail("settings failure must stop access resolution"),
-  }), error => error === failure);
-});
-
-test("desktop turn access propagates a login environment read failure", async () => {
-  const failure = new Error("login environment unavailable");
-  await assert.rejects(resolveDesktopTurnAccess({ addressee: null, hostEnv: {} }, {
-    readFullCliAccess: async () => true,
-    readLoginShellEnvironment: async () => { throw failure; },
-  }), error => error === failure);
-});
-
-test("desktop executor receives the supplied runtime as one bound port", async (t) => {
+function setup(t: TestContext, options: DesktopChatMainOptions & {
+  env?: NodeJS.ProcessEnv;
+  readFullCliAccess?: NonNullable<Parameters<typeof startDesktopChat>[0]["readFullCliAccess"]>;
+} = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "desktop-executor-runtime-"));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const runtime = createNativeAgentRuntime({ env: { PATH: "/desktop-only", CODEX_DISABLE_PLUGINS: "1", PI_GRACEFUL_SHUTDOWN_MS: "1234" } });
-  t.after(() => runtime.dispose({}));
-  let created = 0;
-  let executorRequired: Parameters<typeof createAgentExecutor>[0] | undefined;
-  let executorOptions: Parameters<typeof createAgentExecutor>[1];
-  const run = async () => {};
-  const chat = await createDesktopAgentRuntime({ workDir: dir, buildTools: () => [], agentRuntime: runtime }, {
-    mcpServeScript: "/fixture/jini-mcp.js",
-    createAgentExecutor: (required, options) => {
-      created++;
-      executorRequired = required;
-      executorOptions = options;
-      return { run };
-    },
+  const agentRuntime = createNativeAgentRuntime({ env: options.env ?? {} });
+  const host = startDesktopChat({
+    agentRuntime, userDataDir: dir, projectsPath: path.join(dir, "projects.json"), ipcMain: { handle() {} },
+    allowedSender: () => false,
+    beforeAddedRows() {}, revealPath: async () => {}, pickDirectory: async () => null,
+    broadcast() {}, readSiteName: () => "Fixture", readFullCliAccess: options.readFullCliAccess ?? (async () => false),
+  }, options);
+  t.after(async () => {
+    try { await (await host).close({}); }
+    finally { await agentRuntime.dispose({}); fs.rmSync(dir, { recursive: true, force: true }); }
   });
-  t.after(() => chat.close());
-  assert.equal(created, 1);
-  assert.ok(executorOptions);
-  assert.ok(executorRequired);
-  assert.equal(executorRequired.hostEnv, runtime.hostEnv);
-  // The daemon has no default for any OS-facing port: the desktop host states all five.
-  assert.deepEqual(Object.keys(executorRequired.runtime).sort(), ["commandShell", "fileLock", "processes", "spawn", "writer"]);
-  assert.equal(executorRequired.runtime.commandShell.platform, process.platform);
-  // The runtime reaches the executor only as the bound port: none of the per-member options the executor used to take.
-  const port = executorRequired.agentRuntime;
-  for (const removed of ["getAgentDef", "resolveAgentLaunch", "runtimeState", "codexDisablePlugins", "piGracefulShutdownMs"]) {
-    assert.equal(removed in executorOptions, false, `${removed} is no longer an executor option`);
-  }
-  assert.equal(port.defs.get({ id: "codex" })?.id, runtime.getAgentDef({ id: "codex" })?.id);
-  // The state's own names, then the env keys the runtime's bound CLI strategies read (the daemon no longer lists them).
-  assert.deepEqual(port.launch.hostEnvNames(), [...Object.values(runtime.state.executable.envNames), "VELA_OPENCODE_BIN", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]);
+  return { dir, agentRuntime, host };
+}
+
+test("desktop executor receives one bound port over the supplied app runtime and native effects", async (t) => {
+  const captured: Parameters<typeof createAgentExecutor>[0][] = [];
+  const fixture = setup(t, {
+    env: { PATH: "/desktop-only", CODEX_DISABLE_PLUGINS: "1", PI_GRACEFUL_SHUTDOWN_MS: "1234" },
+    createHost: required => createAssistantHost(required, {
+      makeAgentExecutor: args => {
+        captured.push(args);
+        return { run: async () => {}, sendUserMessage: async () => "not-running", claimUserMessages: () => [] };
+      },
+    }),
+  });
+  await fixture.host;
+  assert.equal(captured.length, 1);
+  const bound = captured[0]!;
+  const runtime = fixture.agentRuntime;
+  assert.equal(bound.hostEnv, runtime.hostEnv);
+  assert.deepEqual(Object.keys(bound.runtime).sort(), ["commandShell", "fileLock", "processes", "spawn", "writer"]);
+  assert.equal(bound.runtime.commandShell.platform, process.platform);
+  assert.equal(bound.agentRuntime.defs.get({ id: "codex" })?.id, runtime.getAgentDef({ id: "codex" })?.id);
+  assert.deepEqual(bound.agentRuntime.launch.hostEnvNames(),
+    [...Object.values(runtime.state.executable.envNames), "VELA_OPENCODE_BIN", "CLAUDE_CONFIG_DIR", "CODEX_HOME"]);
   runtime.state.capabilities.set("codex", { fixtureFlag: true });
-  assert.deepEqual(port.defs.capabilities({ defId: "codex" }), { fixtureFlag: true });
-  assert.equal(new URL(chat.daemonUrl).hostname, "127.0.0.1");
+  assert.deepEqual(bound.agentRuntime.defs.capabilities({ defId: "codex" }), { fixtureFlag: true });
 });
 
 test("desktop chat detection and executor receive the same app runtime across list and rescan", async (t) => {
@@ -193,21 +80,23 @@ test("desktop chat detection and executor receive the same app runtime across li
   const chat = await startDesktopChat({
     agentRuntime: owned,
     ipcMain: { handle: (channel, listener) => { handlers.set(channel, listener); } },
+    allowedSender: () => true,
     userDataDir: dir, beforeAddedRows: () => {}, projectsPath: path.join(dir, "projects.json"),
     revealPath: async () => {}, pickDirectory: async () => null,
     broadcast: () => {}, readSiteName: () => "Fixture site",
   }, {
-    createDesktopAgentRuntime: async (required) => {
-      assert.equal(required.agentRuntime, owned);
+    createHost: async ({ run }) => {
+      assert.equal(run.hostEnv, owned.hostEnv);
+      assert.equal(run.agentRuntime.defs.get({ id: "codex" }), owned.getAgentDef({ id: "codex" }));
       return {
         lifecycle: createRunLifecycle({ eventLog: createInMemoryEventLog({}) }),
-        daemonUrl: "http://127.0.0.1:4319", addresseeOf: () => null,
+        daemonUrl: "http://127.0.0.1:4319", scopeOf: () => null,
         toolIds: () => [], startTurn: async () => ({ runId: "fixture-run" }), close: async () => {},
       };
     },
   });
-  t.after(() => chat.close());
-  const event = { sender: { send: () => {}, isDestroyed: () => false }, senderFrame: { parent: null } };
+  t.after(() => chat.close({}));
+  const event = { sender: { send: () => {}, isDestroyed: () => false }, senderFrame: { parent: null, url: "file:///sites-home.html" } };
   const list = handlers.get(AGENT_INVENTORY_IPC.list)!;
   const rescan = handlers.get(AGENT_INVENTORY_IPC.rescan)!;
   const first = await list(event) as { id: string; available: boolean; models: unknown }[];
@@ -224,42 +113,64 @@ test("desktop chat detection and executor receive the same app runtime across li
   assert.deepEqual(probes, launches);
 });
 
-test('desktop owner setting and environment control the same provider grant and scoped cwd on each turn', async t => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'desktop-full-cli-'));
-  const siteDir = path.join(dir, 'site');
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const runtime = createNativeAgentRuntime({ env: {} });
-  t.after(() => runtime.dispose({}));
-  let settings = assistantCliPermissions({ enabled: false }); let loginReads = 0;
-  const captured: {
-    cliParity?: boolean; nativeToolAccess?: boolean; cwd: string; disallowedTools?: readonly string[];
-    nativeCapabilities?: Record<string, boolean>; env?: NodeJS.ProcessEnv;
-  }[] = [];
-  const chat = await createDesktopAgentRuntime({ workDir: dir, buildTools: () => [], agentRuntime: runtime }, {
-    readFullCliAccess: async () => settings,
-    readLoginShellEnvironment: async () => { loginReads++; return { PATH: '/operator/bin' }; },
-    createAgentExecutor: ({ lifecycle }) => ({ run: async (required, options = {}) => {
-      captured.push({ ...required, ...options });
-      await lifecycle.finish({ runId: required.runId, status: 'succeeded', code: 0, signal: null, resumable: false });
-    } }),
+test("Antigravity installs its static Electron connector before dispatch and refuses a per-provider denial", async (t) => {
+  const installed: Parameters<typeof installOwnedJsonAgent>[0][] = [];
+  const dispatched: string[] = [];
+  let allowAntigravity = false;
+  const fixture = setup(t, {
+    env: { USERPROFILE: "/fixture-profile" },
+    mcpServeScript: "/app/bridge.js",
+    readFullCliAccess: async () => assistantCliPermissions({ enabled: true, capabilities: { loginEnvironment: false },
+      byAgent: { antigravity: { capabilities: { userMcp: allowAntigravity } } },
+    }),
+    installConnector: async input => {
+      installed.push(input);
+      if (!input.allowed) throw new Error("Personal MCP access has not been approved.");
+    },
+    createHost: required => createAssistantHost(required, {
+      makeAgentExecutor: ({ lifecycle }) => ({
+        run: async ({ agentId, runId }) => {
+          if (agentId === "antigravity") assert.equal(installed.at(-1)?.allowed, true);
+          dispatched.push(agentId);
+          await lifecycle.finish({ runId, status: "succeeded", code: 0, signal: null, resumable: false });
+        },
+        sendUserMessage: async () => "not-running",
+        claimUserMessages: () => [],
+      }),
+    }),
   });
-  t.after(() => chat.close());
-  for (const [grant, userMcp] of [[false, undefined], [true, undefined], [true, false], [true, true], [false, undefined]] as const) {
-    settings = assistantCliPermissions({ enabled: grant, ...(userMcp === undefined ? {} : { capabilities: { userMcp } }) });
-    const { runId } = await chat.startTurn({ prompt: 'Use Task', agentId: 'claude' }, { addressee: { siteDir, name: 'site' } });
-    await chat.lifecycle.waitForTerminal({ runId });
-    const input = captured.at(-1)!;
-    assert.equal(input.cliParity, grant); assert.equal(input.nativeToolAccess, grant);
-    assert.deepEqual(input.nativeCapabilities, settings.capabilities);
-    assert.equal(input.nativeCapabilities?.userMcp, userMcp ?? grant);
-    const args = getAgentDef({ id: 'claude' })!.buildArgs({ prompt: '', imagePaths: [] }, {
-      options: input, runtimeContext: { mcpJsonPath: '/staged/desktop-mcp.json' },
-    });
-    assert.equal(args.includes('--strict-mcp-config'), !(userMcp ?? grant), 'desktop honors the owner MCP choice; the master supplies the default');
-    assert.equal(args[args.indexOf('--mcp-config') + 1], '/staged/desktop-mcp.json');
-    assert.deepEqual(input.env, grant ? { PATH: '/operator/bin' } : undefined);
-    for (const tool of ['Bash', 'Edit', 'Write', 'Task', 'Workflow']) assert.equal(input.disallowedTools?.includes(tool), !grant);
-    assert.equal(input.cwd, grant ? siteDir : dir);
-  }
-  assert.equal(loginReads, 3);
+  const host = await fixture.host;
+  const codex = await host.startTurn({ prompt: "hi", agentId: "codex" });
+  await host.lifecycle.waitForTerminal(codex);
+  assert.deepEqual(installed, [], "argv-injected providers do not need personal registry setup");
+  await assert.rejects(host.startTurn({ prompt: "hi", agentId: "antigravity" }), /not been approved/);
+  assert.deepEqual(dispatched, ["codex"]);
+  allowAntigravity = true;
+  const allowed = await host.startTurn({ prompt: "hi", agentId: "antigravity" });
+  await host.lifecycle.waitForTerminal(allowed);
+  assert.deepEqual(dispatched, ["codex", "antigravity"]);
+  assert.deepEqual(installed.map(input => input.allowed), [false, true]);
+  assert.deepEqual(installed[1]?.ctx, { home: "/fixture-profile", platform: process.platform, serverName: "jini" });
+  assert.deepEqual(installed[1]?.spec, { command: process.execPath, args: ["/app/bridge.js"], env: { ELECTRON_RUN_AS_NODE: "1" } });
+  assert.doesNotMatch(JSON.stringify(installed), /JINI_DAEMON_TOKEN|JINI_RUN_ID|JINI_DAEMON_URL/);
+});
+
+test("the real installer writes the static bridge under HOME, without a run secret", async (t) => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "desktop-agent-home-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const { host } = setup(t, {
+    env: { HOME: home, USERPROFILE: "/ignored" }, mcpServeScript: "/app/bridge.js",
+    readFullCliAccess: async () => assistantCliPermissions({ enabled: true, capabilities: { loginEnvironment: false } }),
+    createHost: async required => {
+      await required.mcp.prepare({ agentId: "antigravity", allowed: true });
+      return createAssistantHost(required);
+    },
+  });
+  await host;
+  const configs = fs.readdirSync(home, { recursive: true }).map(rel => path.join(home, String(rel)))
+    .filter(file => fs.statSync(file).isFile()).map(file => fs.readFileSync(file, "utf8"))
+    .filter(text => text.includes("/app/bridge.js"));
+  assert.equal(configs.length, 1);
+  assert.match(configs[0]!, /"jini"/);
+  assert.doesNotMatch(configs[0]!, /JINI_DAEMON_TOKEN|JINI_RUN_ID|JINI_DAEMON_URL/);
 });

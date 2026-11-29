@@ -100,6 +100,7 @@ import { createSitesWorkspace, rememberSharedSiteOpen, attachRunningSite } from 
  *   self-allocates (two sites must never collide).
  * - `TOVU_DESKTOP_CLI_MODE`  — `"source"` (default) or `"compiled"`; see the schema-skew note above.
  * - `TOVU_DESKTOP_SELFTEST`  — `1` to verify and exit rather than staying open.
+ * - `TOVU_DESKTOP_EMBEDDED_CHAT` — `1` to wire the embedded chat IPC in sites-home mode only.
  * - `TOVU_DESKTOP_USER_DATA_DIR` — E2E-only. Overrides `app.getPath("userData")`. Unset in every
  *   real launch — see the constant's own doc for why this exists instead of scoping `HOME`.
  */
@@ -144,6 +145,7 @@ import { registerFindInPageIpc, relayFindResults } from "../find-in-page-ipc.ts"
 import { registerHandoffForwarding } from "@jini-ai/desktop-host/electron/handoff";
 import { IMPORT_HANDOFF_CHANNELS, IMPORT_HANDOFF_SENDER_REFUSED, importHandoffRequest } from "../contracts/import-handoff.ts";
 import { registerRunnerIpcStubs } from "../runner-ipc-stubs.ts";
+import type { startDesktopChat } from "../desktop-chat-main.ts";
 import { registerAppVersionIpc } from "../app-version-ipc.ts";
 import { createDesktopResources } from "../desktop-resources.ts";
 import { reportDesktopServerExit } from '../product-telemetry.ts';
@@ -220,7 +222,7 @@ import { reportBootFailure as reportBootFailureIn, buildSelftestTracker as build
 import { resolveStartupSiteDirs as resolveStartupSiteDirsIn, reconcileOrphansOnBoot as reconcileOrphansOnBootIn, bootOwnServerMode as bootOwnServerModeIn } from "./boot/own-server-boot.ts";
 import { applyUserDataDir, chooseBootMode, prepareNodeToolchainEnv, settleDevFallbackRows, settleLegacyOwnerStoreOnStart as settleLegacyOwnerStoreOnStartIn } from "./boot/boot-steps.ts";
 import { createSiteDiscoveryLanes } from "@jini-ai/desktop-host/node-toolchain";
-import { appWideMenuTemplate, openSingleWindow, runDesktopBoot, runSitesHomeBoot, type SingleWindowPorts } from "./boot/boot-sequence.ts";
+import { appWideMenuTemplate, disposeDesktopAgentRuntime, openSingleWindow, runDesktopBoot, runSitesHomeBoot, type SingleWindowPorts } from "./boot/boot-sequence.ts";
 
 /** `apps/desktop` (the `.asar` root when packaged). This file lives two levels below it, in
  *  `src/main/`; every bundled path below — preloads, renderer, icon, MCP bridge — is resolved from here. */
@@ -552,8 +554,9 @@ const siteTransitions = createChildTransitions({});
 // if its crash-safety row was already removed, the next launch cannot discover that orphan.
 const pendingTeardowns = createShutdownTracker({});
 
-/** One app-owned Jini runtime, shared with desktop chat when its paused boot wiring is enabled. */
+/** One app-owned Jini runtime, shared with desktop chat when its opt-in is enabled. */
 const desktopAgentRuntime = createNativeAgentRuntime({ env: process.env });
+let desktopChatHost: ReturnType<typeof startDesktopChat> | undefined;
 // Electron partitions live for the process; every site's bridge must share their FIFO leases.
 const capturePool = createElectronUrlCapturePool({});
 
@@ -1169,9 +1172,44 @@ function stopSiteLifecycle(): void {
   recoveringSiteWindows.clear();
 }
 
+/** Bind embedded chat to this launch's actual shell window and the application-owned runtime. */
+function startSitesHomeChat(
+  { start, projectsPath, readSender }: { start: typeof startDesktopChat; projectsPath: string; readSender: () => WebContents | undefined },
+  _optional = {},
+): ReturnType<typeof startDesktopChat> {
+  const shellUrl = pathToFileURL(SITES_RENDERER_PATH).href;
+  return start({
+    agentRuntime: desktopAgentRuntime, ipcMain, projectsPath, userDataDir: app.getPath("userData"),
+    beforeAddedRows: desktopPartitions.beforeAddedRows, readSiteName,
+    allowedSender: ({ sender, frameUrl }) => {
+      const current = readSender();
+      if (quitPhase !== "idle" || !current || current !== sender) return false;
+      return frameUrl === shellUrl && isSitesHomeMainFrame({ sender: current, shellUrl });
+    },
+    broadcast: ({ channel, payload }) => {
+      const sender = readSender();
+      if (quitPhase === "idle" && sender && isSitesHomeMainFrame({ sender, shellUrl })) sender.send(channel, payload);
+    },
+    revealPath: async ({ target }) => { shell.showItemInFolder(target); },
+    pickDirectory: async (_required, { currentDirectory } = {}) => {
+      const selection = await dialog.showOpenDialog({ properties: ["openDirectory"],
+        ...(typeof currentDirectory === "string" ? { defaultPath: currentDirectory } : {}) });
+      return selection.canceled ? null : selection.filePaths[0] ?? null;
+    },
+  });
+}
+
 /** Boot mode 1 — sites home — see `boot-sequence.ts`'s `runSitesHomeBoot` for the step order. */
-function bootSitesHomeMode(): void {
+async function bootSitesHomeMode(): Promise<void> {
+  let chat: typeof import("../desktop-chat-main.ts") | undefined;
+  if (DESKTOP_BOOT_ENV.TOVU_DESKTOP_EMBEDDED_CHAT === "1") chat = await import("../desktop-chat-main.ts");
+  if (quitPhase !== "idle") return;
   const sitesCtx = sitesHomeCtx();
+  let chatSender: WebContents | undefined;
+  const startChat = chat?.startDesktopChat;
+  const registerWorkspaceChat = startChat && (() => {
+    desktopChatHost = startSitesHomeChat({ start: startChat, projectsPath: sitesCtx.projectsPath, readSender: () => chatSender });
+  });
   runSitesHomeBoot({ ports: {
     settleDevFallbackRows: () => settleDevFallbackRows({ projectsPath: sitesCtx.projectsPath, beforeAddedRows: desktopPartitions.beforeAddedRows, devFallbackDir: DEV_FALLBACK_SITE_DIR,
       classifySiteDir: classifySiteDirSafely, migrateLegacyDismissals, seedDevFallbackSite, retireDevFallbackSite }),
@@ -1189,11 +1227,11 @@ function bootSitesHomeMode(): void {
     }),
     settleLegacyOwnerStore: settleLegacyOwnerStoreOnStart,
     registerUpdateCheckIpc: () => registerHostUpdateCheckIpc({ ipcMain, checkNow: updateCheck.checkNow }),
-    registerRunnerIpcStubs: () => registerRunnerIpcStubs({ ipcMain }),
+    registerRunnerIpcStubs: ({ workspaceChat }) => registerRunnerIpcStubs({ ipcMain }, { workspaceChat }),
     registerGuestNavigationPolicy,
     installMenu: installAppWideMenu,
-    ...singleWindowPorts({ openWindow: () => { openSitesHomeWindow(); } }),
-  } });
+    ...singleWindowPorts({ openWindow: () => { chatSender = openSitesHomeWindow()?.webContents; } }),
+  } }, registerWorkspaceChat ? { registerWorkspaceChat } : {});
 }
 
 /** Boot mode 3 — attach to an already-running site at `TOVU_DESKTOP_URL`. Always exactly one window. */
@@ -1286,7 +1324,7 @@ app.on("before-quit", (event) => {
   if (quitPhase === "idle") {
     for (const dispose of productState.disposers) dispose();
     pendingTeardowns.track({ promise: productState.product.dispose() });
-    pendingTeardowns.track({ promise: desktopAgentRuntime.dispose({}) });
+    pendingTeardowns.track({ promise: disposeDesktopAgentRuntime({ host: desktopChatHost, runtime: desktopAgentRuntime }) });
     pendingTeardowns.track({ promise: desktopMcpHttp.close({}) });
     // An import in progress would otherwise finish creating its site after the app is gone.
     pendingTeardowns.track({ promise: stopRunningImports() });

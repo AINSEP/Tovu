@@ -12,10 +12,11 @@ import { FIND_TOGGLE_CHANNEL } from "../../contracts/find-in-page.ts";
 import { zoomMenuItems, type ZoomMenuItem } from "../../zoom-menu.ts";
 import type { BootMode } from "./boot-steps.ts";
 import { shouldReopenOnActivate } from "./own-server-boot.ts";
+import type { WorkspaceChatSelection } from "../../runner-ipc-stubs.ts";
 
 /** The three boot modes' entry points — `boot-steps.ts`'s `chooseBootMode` picks one. */
 export interface BootModePorts {
-  bootSitesHomeMode: () => void;
+  bootSitesHomeMode: () => void | Promise<void>;
   bootAttachMode: (input: { url: string }) => void;
   bootOwnServerMode: () => Promise<void>;
 }
@@ -86,7 +87,7 @@ export async function runDesktopBoot({ ports }: { ports: DesktopBootPorts }, _op
 export async function bootInMode({ mode, ports }: { mode: BootMode; ports: BootModePorts }, _optional = {}): Promise<void> {
   switch (mode.kind) {
     case "sites-home":
-      ports.bootSitesHomeMode();
+      await ports.bootSitesHomeMode();
       return;
     case "attach":
       ports.bootAttachMode({ url: mode.url });
@@ -152,7 +153,7 @@ export interface SitesHomeBootPorts<Deps> extends SingleWindowPorts {
   registerOwnerStoreIpc: () => void;
   settleLegacyOwnerStore: () => void;
   registerUpdateCheckIpc: () => void;
-  registerRunnerIpcStubs: () => void;
+  registerRunnerIpcStubs: (required: { workspaceChat: WorkspaceChatSelection }) => void;
   registerGuestNavigationPolicy: () => void;
   installMenu: () => void;
 }
@@ -163,7 +164,10 @@ export interface SitesHomeBootPorts<Deps> extends SingleWindowPorts {
  * counterpart of the `openSiteWindow` own-server mode uses).
  * @complexity O(1).
  */
-export function runSitesHomeBoot<Deps>({ ports }: { ports: SitesHomeBootPorts<Deps> }, _optional = {}): void {
+export function runSitesHomeBoot<Deps>(
+  { ports }: { ports: SitesHomeBootPorts<Deps> },
+  { registerWorkspaceChat }: { registerWorkspaceChat?: () => void } = {},
+): void {
   // Migrate legacy dismissals, then seed and retire the dev-fallback card — see `settleDevFallbackRows`.
   ports.settleDevFallbackRows();
   // Built once and shared: `rescanSites` needs the same `deps` the handlers get, and a second
@@ -184,11 +188,30 @@ export function runSitesHomeBoot<Deps>({ ports }: { ports: SitesHomeBootPorts<De
   // After the shared-key IPC is registered, so the import its notice offers has a handler.
   ports.settleLegacyOwnerStore();
   ports.registerUpdateCheckIpc();
-  ports.registerRunnerIpcStubs();
+  ports.registerRunnerIpcStubs({ workspaceChat: registerWorkspaceChat ? "embedded" : "stubbed" });
+  registerWorkspaceChat?.();
   // Global, not per-window: see `registerGuestNavigationPolicy`'s own doc for why one
   // registration covers every project tab's `<webview>` guest.
   ports.registerGuestNavigationPolicy();
   // Before the window opens — see `appWideMenuTemplate`.
   ports.installMenu();
   openSingleWindow({ ports });
+}
+
+/** Close the optional host (even when quit races its boot) before disposing its borrowed runtime. */
+export async function disposeDesktopAgentRuntime(
+  { host, runtime }: {
+    host: Promise<{ close(required: Record<string, never>): Promise<void> }> | undefined;
+    runtime: { dispose(required: Record<string, never>): Promise<void> };
+  },
+  _optional: Record<string, never> = {},
+): Promise<void> {
+  try {
+    if (host) {
+      const bound = await host.catch(() => undefined); // The boot owner already reported the failure.
+      await bound?.close({});
+    }
+  } finally {
+    await runtime.dispose({});
+  }
 }

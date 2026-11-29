@@ -1,9 +1,8 @@
-import { EventType } from "@ag-ui/core";
-import { closeAgUiRun, confirmationInterrupt, createAgUiTranslationState, translateAgentEventToAgUi, type AgUiEvent, type EventIdGenerator } from "@jini-ai/chat/core/ag-ui";
+import type { Interrupt } from "@ag-ui/core";
 
 /**
  * @file Negotiated wire construction for the PUBLIC site chat (P6-T1.T): which wire a visitor
- * request asked for, how its body normalizes to one turn, and the AG-UI writer for that turn.
+ * request asked for and how its body normalizes to one turn.
  *
  * Both wires share one POST and one gate order in `site-assistant.ts`; this file only decides
  * shape. A widget bundle already running in an open tab keeps posting the legacy body and reading
@@ -104,75 +103,7 @@ export interface VisitorTurnWriter {
 /** The AG-UI writer adds the one standard pause terminal; the legacy wire has no equivalent. */
 export interface VisitorAgUiWriter extends VisitorTurnWriter {
   /** Ends this segment with `RUN_FINISHED` `outcome.type: "interrupt"`. A pause is not a success. */
-  interrupt(required: { interrupt: Parameters<typeof confirmationInterrupt>[0]["interrupt"] }, optional?: Record<string, never>): void;
+  interrupt(required: { interrupt: Interrupt }, optional?: Record<string, never>): void;
   /** One registry-delivered page action as TOOL_CALL_START/ARGS/END, under the open text message when there is one. */
   toolCall(required: { toolCallId: string; toolCallName: string; args: string }, optional?: Record<string, never>): void;
-}
-
-export interface VisitorAgUiCopy {
-  /** The turn ended with no visible reply. Matches the widget's existing no-reply wording. */
-  readonly noReply: string;
-  /** The turn stopped without a terminal (dropped delivery). */
-  readonly interrupted: string;
-}
-
-/** Remembers which text message is open, so a page action can name it as its parent. */
-function trackOpenMessage({ event, message }: { event: AgUiEvent; message: { open?: string } }): void {
-  if (event.type === EventType.TEXT_MESSAGE_START) message.open = event.messageId;
-  else if (event.type === EventType.TEXT_MESSAGE_END) message.open = undefined;
-}
-
-/**
- * The AG-UI writer for one visitor turn. One terminal latch spans the provider callback, the
- * navigation branch and the route's outer error boundary: whichever finishes first writes the only
- * `RUN_FINISHED` or `RUN_ERROR`, after closing open text. A turn that ends with no visible text is
- * a `RUN_ERROR` carrying the no-reply copy — never a success. Error messages are the reporter's
- * public message (which already carries the safe incident reference); provider detail never
- * reaches this function.
- */
-export function createVisitorAgUiWriter(
-  { ids, encode, write, threadId, runId, copy }: {
-    ids: EventIdGenerator; encode: (event: AgUiEvent) => string; write: (chunk: string) => void;
-    threadId: string; runId: string; copy: VisitorAgUiCopy;
-  },
-  _optional = {},
-): VisitorAgUiWriter {
-  const state = createAgUiTranslationState({ ids, customEventNames: { usage: "usage", status: "status", extensionPrefix: "ext." } });
-  const turn = { terminal: false, visible: false, pendingWhitespace: "" };
-  const message: { open?: string } = {};
-  const emit = (events: AgUiEvent[]) => { for (const event of events) { trackOpenMessage({ event, message }); write(encode(event)); } };
-  const terminate = (event: AgUiEvent) => { turn.terminal = true; emit([...closeAgUiRun({ state }), event]); };
-  return {
-    start: () => { emit([{ type: EventType.RUN_STARTED, threadId, runId }]); },
-    text: ({ delta }) => {
-      if (turn.terminal) return;
-      // Whitespace before any visible text is held back, so a whitespace-only reply opens no
-      // message and ends as the no-reply error rather than an empty success.
-      if (!turn.visible && delta.trim().length === 0) { turn.pendingWhitespace += delta; return; }
-      const text = turn.visible ? delta : turn.pendingWhitespace + delta;
-      turn.visible = true;
-      emit(translateAgentEventToAgUi({ event: { kind: "text", text }, state }));
-    },
-    directive: ({ value }) => {
-      if (turn.terminal) return;
-      emit([{ type: EventType.CUSTOM, name: VISITOR_DIRECTIVE_EVENT, value }]);
-    },
-    finish: ({ outcome }) => {
-      if (turn.terminal) return;
-      if (outcome.kind === "error") terminate({ type: EventType.RUN_ERROR, message: outcome.message, ...(outcome.code ? { code: outcome.code } : {}) });
-      else if (!turn.visible) terminate({ type: EventType.RUN_ERROR, message: copy.noReply, code: "NO_REPLY" });
-      else terminate({ type: EventType.RUN_FINISHED, threadId, runId, result: { reason: outcome.reason } });
-    },
-    toolCall: ({ toolCallId, toolCallName, args }) => {
-      if (turn.terminal) return;
-      emit([{ type: EventType.TOOL_CALL_START, toolCallId, toolCallName, ...(message.open ? { parentMessageId: message.open } : {}) },
-        { type: EventType.TOOL_CALL_ARGS, toolCallId, delta: args }, { type: EventType.TOOL_CALL_END, toolCallId }]);
-    },
-    interrupt: ({ interrupt }) => {
-      if (!turn.terminal) terminate(confirmationInterrupt({ threadId, runId, interrupt }));
-    },
-    settle: () => {
-      if (!turn.terminal) terminate({ type: EventType.RUN_ERROR, message: copy.interrupted, code: "INTERRUPTED" });
-    },
-  };
 }

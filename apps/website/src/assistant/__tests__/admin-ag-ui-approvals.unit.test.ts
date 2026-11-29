@@ -5,6 +5,7 @@ import { createAdminAgUiApprovals, type AnswerAdminExchange } from "../admin-ag-
 const CARD = { exchangeId: "exchange-73", toolId: "content_post_delete", message: "Move the draft to trash?" };
 const RUN = { owner: "owner-4", threadId: "thread-2", runId: "segment-6", daemonRunId: "daemon-9" };
 const RESUME = { owner: "owner-4", threadId: "thread-2", parentRunId: "segment-6", decision: "deny" as const };
+const CHECKPOINT = { threadId: "thread-2", parentRunId: "segment-6", daemonRunId: "daemon-9" };
 
 function fixture({ accepted = true }: { accepted?: boolean } = {}) {
   let now = 1_000;
@@ -34,7 +35,13 @@ function fixture({ accepted = true }: { accepted?: boolean } = {}) {
       timer.callback();
     }
   };
-  return { ...approvals, advanceTo, answers, deadlines: () => [...timers.values()].map(timer => timer.at) };
+  function redeem({ owner, threadId, parentRunId, interruptId, decision }: Omit<typeof RESUME, "decision"> & {
+    interruptId: string; decision: "allow" | "deny";
+  }) {
+    return approvals.redeemAgUiApproval({ owner, input: { runId: "resume-segment", threadId, parentRunId,
+      messages: [], state: {}, tools: [], context: [], forwardedProps: {}, resume: [{ interruptId, status: "resolved", payload: decision }] } });
+  }
+  return { ...approvals, redeem, advanceTo, answers, deadlines: () => [...timers.values()].map(timer => timer.at) };
 }
 
 test("the card's earlier deadline removes its checkpoint without answering the daemon", async () => {
@@ -42,13 +49,21 @@ test("the card's earlier deadline removes its checkpoint without answering the d
   assert.equal(f.parkAdminApproval({ ...RUN, cursor: "evt-17", card: { ...CARD, expiresAtMs: 1_250 } }), "interrupt-1");
   const key = { interruptId: "interrupt-1" };
   f.advanceTo(1_249);
-  assert.deepEqual(f.peekAdminApproval(key), {
-    owner: "owner-4", threadId: "thread-2", parentRunId: "segment-6", daemonRunId: "daemon-9", cursor: "evt-17",
-  });
-  f.advanceTo(1_250);
-  assert.equal(f.peekAdminApproval(key), undefined);
-  assert.equal(await f.redeemAgUiApproval({ ...RESUME, ...key }), "expired");
+  assert.deepEqual(f.deadlines(), [1_250]);
   assert.deepEqual(f.answers, []);
+  f.advanceTo(1_250);
+  assert.equal(await f.redeem({ ...RESUME, ...key }), "expired");
+  assert.deepEqual(f.answers, []);
+});
+
+test("redemption returns the parked server checkpoint, not the resume segment address", async () => {
+  const f = fixture();
+  const interruptId = f.parkAdminApproval({ ...RUN, cursor: "evt-17", card: CARD });
+  assert.ok(interruptId);
+  assert.deepEqual(await f.redeem({ ...RESUME, interruptId }), {
+    kind: "resumed", checkpoint: { ...CHECKPOINT, owner: RUN.owner, cursor: "evt-17" }, runId: "resume-segment",
+  });
+  assert.deepEqual(f.deadlines(), []);
 });
 
 test("one owner cannot fill another owner's slots and expiry reopens a slot", () => {
@@ -60,7 +75,6 @@ test("one owner cannot fill another owner's slots and expiry reopens a slot", ()
   assert.equal(f.parkAdminApproval({ ...RUN, owner: "owner-5", card: CARD }), "interrupt-6");
   assert.deepEqual(f.deadlines(), Array(5).fill(901_000), "caps do not allocate timers, and cards without a deadline get fifteen minutes");
   f.advanceTo(901_000);
-  assert.equal(f.peekAdminApproval({ interruptId: "interrupt-1" }), undefined);
   assert.equal(f.parkAdminApproval({ ...RUN, card: CARD }), "interrupt-7");
   assert.deepEqual(f.answers, []);
 });
@@ -69,13 +83,9 @@ test("a daemon refusal consumes the approval, clears its timer and cannot be ret
   const f = fixture({ accepted: false });
   const key = { interruptId: "interrupt-1" };
   assert.equal(f.parkAdminApproval({ ...RUN, card: CARD }), key.interruptId);
-  assert.deepEqual(f.peekAdminApproval(key), {
-    owner: "owner-4", threadId: "thread-2", parentRunId: "segment-6", daemonRunId: "daemon-9",
-  });
-  assert.equal(await f.redeemAgUiApproval({ ...RESUME, ...key }), "expired");
-  assert.equal(f.peekAdminApproval(key), undefined);
+  assert.equal(await f.redeem({ ...RESUME, ...key }), "expired");
   assert.deepEqual(f.deadlines(), []);
-  assert.equal(await f.redeemAgUiApproval({ ...RESUME, ...key, decision: "allow" }), "expired");
+  assert.equal(await f.redeem({ ...RESUME, ...key, decision: "allow" }), "expired");
   assert.deepEqual(f.answers, [{ owner: "owner-4", toolId: "content_post_delete", exchangeId: "exchange-73", allow: false }]);
 });
 
@@ -86,10 +96,14 @@ test("Stop removes only the approval for the supplied owner and daemon run", asy
   assert.equal(f.parkAdminApproval({ ...RUN, runId: "segment-7", daemonRunId: "daemon-10", card: { ...CARD, exchangeId: "exchange-75" } }), "interrupt-3");
 
   assert.equal(f.settleAdminApprovalsOnStop({ owner: RUN.owner, daemonRunId: RUN.daemonRunId }), 1);
-  assert.equal(await f.redeemAgUiApproval({ ...RESUME, interruptId: "interrupt-1" }), "expired");
+  assert.equal(await f.redeem({ ...RESUME, interruptId: "interrupt-1" }), "expired");
   assert.deepEqual(f.answers, []);
-  assert.equal(await f.redeemAgUiApproval({ ...RESUME, owner: "owner-5", interruptId: "interrupt-2" }), "resumed");
-  assert.equal(await f.redeemAgUiApproval({ ...RESUME, parentRunId: "segment-7", interruptId: "interrupt-3", decision: "allow" }), "resumed");
+  assert.deepEqual(await f.redeem({ ...RESUME, owner: "owner-5", interruptId: "interrupt-2" }), {
+    kind: "resumed", checkpoint: { ...CHECKPOINT, owner: "owner-5" }, runId: "resume-segment",
+  });
+  assert.deepEqual(await f.redeem({ ...RESUME, parentRunId: "segment-7", interruptId: "interrupt-3", decision: "allow" }), {
+    kind: "resumed", checkpoint: { ...CHECKPOINT, owner: RUN.owner, parentRunId: "segment-7", daemonRunId: "daemon-10" }, runId: "resume-segment",
+  });
   assert.deepEqual(f.answers, [
     { owner: "owner-5", toolId: "content_post_delete", exchangeId: "exchange-74", allow: false },
     { owner: "owner-4", toolId: "content_post_delete", exchangeId: "exchange-75", allow: true },
@@ -106,9 +120,6 @@ test("the process-wide approval cap is shared across owners and Stop frees a slo
   assert.equal(f.deadlines().length, 50);
   assert.equal(f.settleAdminApprovalsOnStop({ owner: "owner-1", daemonRunId: "daemon-9" }), 1);
   assert.equal(f.parkAdminApproval({ ...RUN, owner: "pending-owner", card: CARD }), "interrupt-52");
-  assert.deepEqual(f.peekAdminApproval({ interruptId: "interrupt-52" }), {
-    owner: "pending-owner", threadId: "thread-2", parentRunId: "segment-6", daemonRunId: "daemon-9",
-  });
   assert.equal(f.deadlines().length, 50);
   assert.deepEqual(f.answers, []);
 });
