@@ -203,10 +203,17 @@ function pluginDependencyOffenders(file: string, source: string): ModuleEdge[] {
   });
 }
 
+const NESTED_PLUGIN_ANCHORS = ["agent-plugins/admin-surfaces/surfaces.ts", "plugin-runtime/built-ins/word-count/index.ts"];
+
 test("plugin production services cross feature boundaries only through injected ports", () => {
   const files: string[] = [];
   for (const name of ["agent-plugins", "plugin-runtime"]) collectProductionFiles(path.join(SRC_ROOT, "features", name), files);
-  assert.ok(files.length > 75, `expected both production subtrees, found ${files.length}`);
+  // Both subtrees, top level and nested, must be in the scan (a raw file-count floor went stale as
+  // services moved into Jini, and never proved plugin-runtime was walked at all).
+  const scanned = new Set(files.map(file => path.relative(path.join(SRC_ROOT, "features"), file)));
+  for (const anchor of ["agent-plugins/enable-access.ts", "plugin-runtime/install.ts", ...NESTED_PLUGIN_ANCHORS]) {
+    assert.ok(scanned.has(anchor), `expected the plugin scan to include ${anchor}; found ${files.length} files`);
+  }
   const offenders = files.flatMap(file => pluginDependencyOffenders(file, fs.readFileSync(file, "utf8"))
     .map(edge => `${path.relative(SRC_ROOT, file)} -> ${edge.specifier}${edge.typeOnly ? " (type)" : " (value)"}`));
   assert.deepEqual(offenders.sort(), [], `Plugin services must be injected by composition:\n${offenders.join("\n")}`);

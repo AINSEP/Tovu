@@ -127,7 +127,8 @@ import { contributeDeploymentsTools } from "#src/features/deployments/tool-regis
 import { contributeEntriesTools } from "@jini-ai/cms/entries/site/tool-registrations";
 import { contributeExternalMcpTools } from "#src/features/external-mcp/tool-registrations";
 import { contributeExternalMcpOperationsTools } from "@jini-ai/mcp/external/operations-tools";
-import { externalMcpOperationsHost, probeExternalMcpServer, readServerAdmissions } from "#src/features/external-mcp/external-mcp-host-copy";
+import { externalMcpOperationsHost, readServerAdmissions } from "#src/features/external-mcp/external-mcp-host-copy";
+import { probeExternalMcpServer } from "#src/server/runtime/composition/external-mcp-probe";
 import type { ExternalMcpOperations } from "@jini-ai/mcp/external/operations-tools";
 import { contributeFilesCopyTools, buildFilesCopyAgentToolCatalog } from "@jini-ai/cms/asset-transfer/copy-tool";
 import { bindAssetHost, bindFilesCopyToolDeps, bindAssetDestinationDeps } from "./asset-tool-host.js";

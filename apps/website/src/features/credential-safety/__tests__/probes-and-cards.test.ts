@@ -5,7 +5,7 @@ import { InMemoryKeyring } from '../../webhooks/keyring.env.js';
 import { AesGcmSecretSealer } from '@jini-ai/platform/secrets';
 import { InMemoryExternalMcpServerRepo } from "../../external-mcp/external-mcp-store.memory.js";
 import { saveExternalMcpServer, readEnabledExternalMcpConfigs } from "../../external-mcp/external-mcp-store.js";
-import { probeExternalMcpServer } from '../../external-mcp/external-mcp-host-copy.js';
+import { probeExternalMcpServer } from '../../../server/runtime/composition/external-mcp-probe.js';
 import { buildExternalMcpRegistrations } from '../../external-mcp/tool-registrations.js';
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { InMemoryVaultRepo } from '@jini-ai/platform/secrets/credential-sets';

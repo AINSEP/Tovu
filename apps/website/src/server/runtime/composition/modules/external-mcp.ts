@@ -28,7 +28,8 @@ import {
 } from "#src/server/inbound/admin-http/routes/external-mcp/oauth";
 import { registerExternalMcpProbeRoute } from "@jini-ai/cms/admin-http/routes/external-mcp/probe";
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
-import { probeExternalMcpServer, type ExternalMcpProbeServiceDeps } from "#src/features/external-mcp/external-mcp-host-copy";
+import type { ExternalMcpProbeServiceDeps } from "#src/features/external-mcp/external-mcp-host-copy";
+import { probeExternalMcpServer } from "#src/server/runtime/composition/external-mcp-probe";
 import { OUTBOUND_CALL_PER_IP, resolveClientIp, type RateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
 import { asyncRoute } from "#src/platform/express/async-route";
 import type { Express, RequestHandler } from "express";

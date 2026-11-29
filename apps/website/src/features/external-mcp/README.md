@@ -43,14 +43,15 @@ MCP-UI app name (`appName: "tovu-external-mcp-save"`) at the card registration i
 
 ## Wiring (saved-server probe)
 
-The probe body lives in `@jini-ai/mcp/federation/external-mcp-probe`. `external-mcp-host-copy.ts` binds it once with
-`createExternalMcpProbe<ExternalMcpProbeServiceDeps>({ host })`: `readEnabledExternalMcpConfigs` over this host's
-deps (`externalMcpServerRepo`, `siteAssistantSecretSealer`, `externalMcpOAuth?.tokenResolver`), the assistant's
-`connectMcpHttpSession` (Tovu's MCP client identity), `createExternalMcpReauthRequiredError`,
-`externalMcpSettingsDeepLink`, the `EXTERNAL_MCP_REAUTH_REQUIRED` code and `credentialText` from
-`@tovu/contracts/credential-copy`. `ExternalMcpProbeServiceDeps` is declared there too; the probe route
-(`server/runtime/composition/modules/external-mcp.ts`), `tool-catalog-manifest.ts` and the tests import the
-bound `probeExternalMcpServer` and that type from the host-copy module.
+The probe body lives in `@jini-ai/mcp/federation/external-mcp-probe`. `external-mcp-host-copy.ts`'s
+`createProbeExternalMcpServer({ connectHttpSession })` binds `createExternalMcpProbe<ExternalMcpProbeServiceDeps>({ host })`:
+`readEnabledExternalMcpConfigs` over this host's deps (`externalMcpServerRepo`, `siteAssistantSecretSealer`,
+`externalMcpOAuth?.tokenResolver`), `createExternalMcpReauthRequiredError`, `externalMcpSettingsDeepLink`, the
+`EXTERNAL_MCP_REAUTH_REQUIRED` code and `credentialText` from `@tovu/contracts/credential-copy`. The session factory
+is injected: `server/runtime/composition/external-mcp-probe.ts` passes the assistant's `connectMcpHttpSession` (Tovu's
+MCP client identity), since a feature may not value-import `src/assistant`. The probe route
+(`server/runtime/composition/modules/external-mcp.ts`), `tool-catalog-manifest.ts` and the tests import that bound
+`probeExternalMcpServer`; `ExternalMcpProbeServiceDeps` stays declared in the host-copy module.
 
 ## Wiring (admissions report and probe reauth copy)
 

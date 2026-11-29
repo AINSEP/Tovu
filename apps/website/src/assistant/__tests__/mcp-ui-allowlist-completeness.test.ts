@@ -42,6 +42,9 @@ const PARAMETERISED_EXCHANGE_TOOL_IDS = new Set<string>([
   // the host binds this id; Jini opens the exchange
   "deployment_ops_set_secret",
   "agent_plugin_connect", // the host binds this id; Jini opens the exchange
+  // The host injects defineSecretCardTool; Jini's registrations (@jini-ai/mcp/external,
+  // @jini-ai/user-management/identity) open the exchange under their own tool-id constants.
+  "external_mcp_save", "identity_user_create",
   // The host binds this synthetic ID through tool-recovery-preset.ts; Jini opens the exchange.
   "assistant_tool_failure_recovery",
   // Settings shares a confirmWrite adapter for the set/clear handlers; the behavioral tests
@@ -375,8 +378,7 @@ test("the scan finds the known exchange openers (guards against a scan that sile
     "webhooks_delete_subscription",
     "assistant_ask_choice",
     "credential_save",
-    "external_mcp_save",
-    "identity_user_create",
+    // external_mcp_save and identity_user_create now open inside Jini: see PARAMETERISED_EXCHANGE_TOOL_IDS.
     "database_transfer_set_destination",
     // The identity dialog carries the tool ID built by prepare, rather than an inline spec.
     "deployment_execute_static_publish",

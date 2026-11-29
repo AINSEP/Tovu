@@ -15,8 +15,7 @@ import { createServerAdmissionsReader } from "@jini-ai/mcp/federation/external-m
 import { createRateLimiter, OUTBOUND_CALL_PER_IP } from "#src/contracts/core/rate-limit/rate-limit";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { credentialText } from "@tovu/contracts/credential-copy";
-import { connectMcpHttpSession } from "../../assistant/index.js";
-import { createExternalMcpProbe } from "@jini-ai/mcp/federation/external-mcp-probe";
+import { createExternalMcpProbe, type ExternalMcpProbeHost } from "@jini-ai/mcp/federation/external-mcp-probe";
 import type { ExternalMcpProbeSessionFactory } from "@jini-ai/mcp/federation/hosted";
 import { createExternalMcpReauthRequiredError, externalMcpSettingsDeepLink } from "./external-mcp-oauth.js";
 import { readEnabledExternalMcpConfigs } from "./external-mcp-store.js";
@@ -53,13 +52,16 @@ export type ExternalMcpProbeServiceDeps = Pick<ExternalMcpToolDeps, "workspaceId
   readonly connect?: ExternalMcpProbeSessionFactory;
 };
 
-/** The saved-server probe the admin route and assistant tools call: Tovu's store read, HTTP session identity,
- *  reauthorization error, settings link and credential copy, bound once. */
-export const probeExternalMcpServer = createExternalMcpProbe<ExternalMcpProbeServiceDeps>({
+/** The saved-server probe the admin route and assistant tools call: Tovu's store read, reauthorization
+ *  error, settings link and credential copy. Composition injects the HTTP session identity
+ *  (`assistant/mcp-federation`), which a feature module must not value-import. */
+export const createProbeExternalMcpServer = (
+  { connectHttpSession }: Pick<ExternalMcpProbeHost<ExternalMcpProbeServiceDeps>, "connectHttpSession">, _optional: Record<string, never> = {},
+) => createExternalMcpProbe<ExternalMcpProbeServiceDeps>({
   host: {
     readEnabledConfigs: ({ deps, workspaceId }) => readEnabledExternalMcpConfigs(
       { deps: { repo: deps.externalMcpServerRepo, sealer: deps.siteAssistantSecretSealer, oauth: deps.externalMcpOAuth?.tokenResolver }, workspaceId }),
-    connectHttpSession: connectMcpHttpSession,
+    connectHttpSession,
     reauthRequired: createExternalMcpReauthRequiredError,
     // The 409's outward text is this host's copy: the reauthorization error class's own message.
     reauthResponseText: input => createExternalMcpReauthRequiredError(input).message,
