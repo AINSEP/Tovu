@@ -2129,10 +2129,12 @@ The win-x64 build of Desktop Release run 46242365252 failed at checkout: "invali
 Commit b68efb79c8 had added 16 gate-output files with `:` in their names. They are renamed to `-`.
 New guard: `development/scripts/__tests__/windows-safe-paths.test.ts` fails on any tracked path with a Windows-reserved character or name.
 
-### `R0133-shared-daemon-journey-flake` (open)
+### `R0133-shared-daemon-journey-flake` (fixed 11-29 ~10:35 AM PT)
 
 Desktop Release run 46245335067 (8f6739ea9e): assistant-gate `shared-agent-daemon.desktop.ts` "five chatting sites use one daemon" failed after 2.8 min with "electronApplication.evaluate: Execution context was destroyed, most likely because of a navigation."
 It passed on 3f09f69bfc one run earlier, and the only change in between was file renames, so this looks like a flake (the step runs with --retries=0). Not fixed.
 UPDATE 11-29 ~1:40 AM PT: it failed again on the rerun and on da88e39739. da88e39739 made the guest-URL poll tolerate a destroyed context, and the failure moved to `openSiteTab`'s `isLoading` poll (`_fixtures.ts:327`).
 Every `electronApplication.evaluate` in this journey can hit "Execution context was destroyed". Passes: 0d5e718915, 3f09f69bfc. Fails: 8f6739ea9e ×2, da88e39739 ×1. The only code change between the last pass and the first fail was file renames.
 After 2 fix rounds on the same class, this needs a root-cause look (why does the MAIN-process evaluate context get destroyed? app relaunch? Playwright Electron inspector?), not more per-call patches.
+ROOT CAUSE (11-29, Playwright protocol log, debug run 46292138604: 2 of 4 failed): CDP answered the Electron main-process `Runtime.callFunctionOn` with "Promise was collected". V8 collected Playwright's pending promise under load, a known Electron 27+ issue, and Playwright reports it as "Execution context was destroyed". Nothing navigated, and it hit even the synchronous `takeProblems` read.
+FIX: `retryTransientEvaluate` in `development/e2e/desktop/_fixtures.ts` retries only those two messages, and only around read-only or idempotent evaluates. takeProblems now uses a cursor instead of read-and-clear. Verified in run 46294051716: 4 of 4 passed, and the log shows the retry absorbed one collected promise.
