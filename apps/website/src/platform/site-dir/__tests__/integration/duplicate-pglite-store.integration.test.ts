@@ -7,7 +7,7 @@ import test, { type TestContext } from "node:test";
 import { sql } from "kysely";
 
 import { openPgliteKernel } from "../../../db/kernel/drivers/pglite.js";
-import { OWNER_LOCK_FILE } from "../../../db/kernel/drivers/pglite-owner.js";
+import { OWNER_LOCK_FILE, startPgliteOwner } from "../../../db/kernel/drivers/pglite-owner.js";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { duplicatePgliteStore } from "../../duplicate-pglite-store.js";
 import { InternalError, ValidationError } from "../../errors.js";
@@ -187,4 +187,47 @@ test("T38: a synchronous source-open failure releases the owner lock", async (t)
     fault.mock.restore();
     syncBuiltinESMExports();
   }
+});
+
+test("a source served by a live owner in this process is copied through that owner, which keeps serving and holding its lock", async (t) => {
+  const root = fixture(t);
+  const sourceDataDir = path.join(root, "served-source");
+  const targetDataDir = path.join(root, "served-copy");
+  await seedLedger(sourceDataDir);
+  await read(sourceDataDir, async (db) => {
+    await db.execute(sql`CREATE TABLE posts (id text PRIMARY KEY, body text)`);
+    await db.execute(sql`INSERT INTO posts VALUES ('post-one', 'served content')`);
+  });
+  const owner = await startPgliteOwner({ dataDir: sourceDataDir });
+  t.after(() => owner.close());
+  await duplicatePgliteStore({ sourceDataDir, targetDataDir });
+  assert.equal(fs.existsSync(path.join(sourceDataDir, OWNER_LOCK_FILE)), true);
+  assert.equal(fs.existsSync(path.join(targetDataDir, OWNER_LOCK_FILE)), false);
+  await owner.close();
+  await read(targetDataDir, async (db) => {
+    assert.deepEqual(await db.query(sql`SELECT id, body FROM posts`), [{ id: "post-one", body: "served content" }]);
+    assert.deepEqual(await db.query(sql`SELECT id FROM tovu_migrations`), [{ id: "fixture-migration" }]);
+  });
+});
+
+test("a purge the driver refuses (a content row still references a chat row) is an InternalError keeping the driver's message", async (t) => {
+  const root = fixture(t);
+  const sourceDataDir = path.join(root, "referenced-source");
+  const targetDataDir = path.join(root, "referenced-copy");
+  await seedLedger(sourceDataDir);
+  await read(sourceDataDir, async (db) => {
+    await db.execute(sql`CREATE SCHEMA ai_chat`);
+    await db.execute(sql`CREATE TABLE ai_chat.ai_chats (id text PRIMARY KEY)`);
+    await db.execute(sql`INSERT INTO ai_chat.ai_chats VALUES ('chat-one')`);
+    await db.execute(sql`CREATE TABLE chat_links (chat_id text REFERENCES ai_chat.ai_chats (id))`);
+    await db.execute(sql`INSERT INTO chat_links VALUES ('chat-one')`);
+  });
+  await assert.rejects(duplicatePgliteStore({ sourceDataDir, targetDataDir }), (err: unknown) => {
+    assert.ok(err instanceof InternalError, `expected InternalError, got ${String(err)}`);
+    assert.match(err.message, /^duplicatePgliteStore: .*foreign key/);
+    return true;
+  });
+  await read(targetDataDir, async (db) => {
+    assert.deepEqual(await db.query(sql`SELECT id FROM ai_chat.ai_chats`), [{ id: "chat-one" }]);
+  });
 });

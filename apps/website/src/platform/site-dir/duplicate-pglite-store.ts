@@ -3,7 +3,7 @@ import { sql } from "kysely";
 import type { ContentKernel } from "../db/content-kernel.js";
 import { openPgliteKernel } from "../db/kernel/drivers/pglite.js";
 import { acquireOwnerLock, PgliteOwnerLockedError, runningPgliteOwner } from "../db/kernel/drivers/pglite-owner.js";
-import { copyServedPgliteTo, StorageOpError, storageOps } from "../db/kernel/ops.js";
+import { copyServedPgliteTo, storageOps } from "../db/kernel/ops.js";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { copyPgliteSourceTo } from "@jini-ai/db/pglite";
 import { CHAT_LEDGER_TABLE } from "../db/migrations/index.js";
@@ -79,8 +79,8 @@ export async function duplicatePgliteStore(required: { sourceDataDir: string; ta
     await resetLegacySiteTitlePin({ db: target as ContentKernel });
     await storageOps({ kernel: target }).compactAndVerify();
   } catch (err) {
-    if (err instanceof StorageOpError) throw new InternalError({ message: `duplicatePgliteStore: ${err.message}` });
-    throw err;
+    // The purge and the title-pin reset fail with raw driver errors, verification with StorageOpError: all are this contract's InternalError.
+    throw new InternalError({ message: `duplicatePgliteStore: ${(err as Error).message}` });
   } finally {
     await target.close();
   }
