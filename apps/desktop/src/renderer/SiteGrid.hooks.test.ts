@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { cardOpenClass, databaseLabel, isCardOpenable, siteCardTone } from "./SiteGrid.hooks.js";
+import { cardOpenClass, databaseLabel, isCardOpenable, siteCardParentFolder, siteCardTone } from "./SiteGrid.hooks.js";
 import { isCardOpenKey, cardOpenProps, closeMenuThen, duplicateDisplayNames } from "@jini-ai/ui/site-card";
 import type { SiteRecord } from "../contracts/project.js";
 
@@ -120,4 +120,20 @@ test("duplicateDisplayNames: only names more than one site has", () => {
   const projects = ["Bakery", "Cafe", "Bakery", "Bakery"].map((displayName) => ({ displayName }));
   assert.deepEqual([...duplicateDisplayNames({ projects })], ["Bakery"]);
   assert.deepEqual([...duplicateDisplayNames({ projects: [] })], []);
+});
+
+test("siteCardParentFolder shows the parent folder in the saved spelling, ignoring trailing separators", () => {
+  const parent = (installDir: string) => siteCardParentFolder({ installDir });
+  assert.equal(parent("/Users/me/Sites/blog"), "/Users/me/Sites");
+  assert.equal(parent("/Users/me/Sites/blog//"), "/Users/me/Sites");
+  assert.equal(parent("//Users//me//blog"), "//Users//me");
+  assert.equal(parent("C:\\Sites\\blog\\"), "C:\\Sites");
+  assert.equal(parent("/blog"), "/");
+});
+
+test("siteCardParentFolder keeps a bare folder name, and shows the root for an empty or root path", () => {
+  const parent = (installDir: string) => siteCardParentFolder({ installDir });
+  assert.equal(parent("blog"), "blog");
+  assert.equal(parent(""), "/");
+  assert.equal(parent("/"), "/");
 });
