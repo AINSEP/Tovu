@@ -74,3 +74,53 @@ test("grid Trash deadlines match only requested media ids in the workspace", asy
   );
   assert.deepEqual(await listGridTrashDeadlines({ ...scope, ids: [] }), new Map());
 });
+
+test("newest-first paging breaks same-instant ties by id, keeps the cursor pair strict and filters the video and Trash tabs", async t => {
+  const db = openContentDb({ filePath: ":memory:" });
+  t.after(() => closeSqliteConnection({ source: db }));
+  const kernel = contentKernel({ store: db });
+  const LATER = "2026-03-01T00:00:00.000Z";
+  for (const [id, kind, source, status, createdAt] of [
+    ["old-a", "media", "video-sha", "active", NOW],
+    ["old-b", "media", "video-sha", "active", NOW],
+    ["new", "media", "image-sha", "active", LATER],
+    ["binned", "media", "video-sha", "trashed", LATER],
+    ["handbook", "document", "video-sha", "active", LATER],
+  ] as const) {
+    await kernel.execute(sql`INSERT INTO media (id, workspace_id, kind, title, slug, alt, caption, credit, source_sha256, status, created_at, updated_at, version)
+      VALUES (${id}, ${WORKSPACE}, ${kind}, ${id}, ${id}, '', '', '', ${source}, ${status}, ${createdAt}, ${createdAt}, 1)`);
+  }
+  await kernel.execute(sql`INSERT INTO asset_blobs (id, workspace_id, sha256, storage_key, created_by_principal, created_at, status, content_type)
+    VALUES ('video-blob', ${WORKSPACE}, 'video-sha', 'videos/v', 'owner', ${NOW}, 'active', 'video/mp4'),
+           ('image-blob', ${WORKSPACE}, 'image-sha', 'images/i', 'owner', ${NOW}, 'active', 'image/png')`);
+  const all = { kernel, workspaceId: WORKSPACE, orderBy: "created", tab: "all", limit: 1 } as const;
+  const first = await readMediaGridPage(all);
+  assert.deepEqual(first.rows.map(row => row.id), ["new", "old-b"]);
+  assert.deepEqual(first.counts, { all: 3, images: 1, videos: 2, trash: 1 });
+  assert.equal(first.hasUntypedActive, false);
+  const second = await readMediaGridPage(all, { after: { id: "old-b", sortValue: NOW } });
+  assert.deepEqual(second.rows.map(row => row.id), ["old-a"]);
+  const videos = await readMediaGridPage({ ...all, tab: "videos", limit: 5 }, { after: { id: "new", sortValue: LATER } });
+  assert.deepEqual(videos.rows.map(row => row.id), ["old-b", "old-a"]);
+  assert.deepEqual((await readMediaGridPage({ ...all, tab: "trash", limit: 5 })).rows.map(row => row.id), ["binned"]);
+  const item = await readMediaGridItem({ kernel, workspaceId: WORKSPACE, tab: "videos", id: "old-a" });
+  assert.equal(item.row?.id, "old-a");
+  assert.equal(item.row?.createdAt, NOW);
+  assert.equal((await readMediaGridItem({ kernel, workspaceId: WORKSPACE, tab: "images", id: "old-a" })).row, null);
+  assert.equal((await readMediaGridItem({ kernel, workspaceId: WORKSPACE, tab: "all", id: "handbook" })).row, null);
+});
+
+test("an alphabetical cursor whose own row still exists starts strictly after it", async t => {
+  const db = openContentDb({ filePath: ":memory:" });
+  t.after(() => closeSqliteConnection({ source: db }));
+  const kernel = contentKernel({ store: db });
+  for (const [id, title] of [["b-row", "Mango"], ["a-row", "mango"], ["c-row", "kiwi"]] as const) {
+    await kernel.execute(sql`INSERT INTO media (id, workspace_id, title, slug, alt, caption, credit, source_sha256, status, created_at, updated_at, version)
+      VALUES (${id}, ${WORKSPACE}, ${title}, ${id}, '', '', '', 'blob', 'active', ${NOW}, ${NOW}, 1)`);
+  }
+  const request = { kernel, workspaceId: WORKSPACE, orderBy: "alphabetical", tab: "all", limit: 5 } as const;
+  assert.deepEqual((await readMediaGridPage(request)).rows.map(row => row.id), ["c-row", "a-row", "b-row"]);
+  const after = await readMediaGridPage(request, { after: { id: "a-row", sortValue: "mango" } });
+  assert.deepEqual(after.rows.map(row => row.id), ["b-row"]);
+  assert.deepEqual((await readMediaGridPage(request, { after: { id: "b-row", sortValue: "mango" } })).rows, []);
+});
