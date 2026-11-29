@@ -1,0 +1,34 @@
+diff --git a/packages/daemon/src/core/__tests__/tool-gaps.test.ts b/packages/daemon/src/core/__tests__/tool-gaps.test.ts
+index dd49a21c6..44002493a 100644
+--- a/packages/daemon/src/core/__tests__/tool-gaps.test.ts
++++ b/packages/daemon/src/core/__tests__/tool-gaps.test.ts
+@@ -30,6 +30,15 @@ describe('automatic tool gap auditing', () => {
+     expect(JSON.parse(rows[1]!.detail)).toMatchObject({ type: 'native_tool_used', toolUsed: 'mcp__vendor__Bash', gapLine: null });
+     expect(JSON.stringify(rows)).not.toContain('supersecret');
+   });
++  it('does not audit a registered tool the delegated bridge executed as a native tool', async () => {
++    const { audit, rows } = collector();
++    audit.observe({ event: event({ type: 'tool_use', id: 'b', name: 'probe.whoami', input: {}, toolOrigin: 'bridge' }) });
++    audit.observe({ event: event({ type: 'tool_use', id: 'n', name: 'probe.whoami', input: {} }) });
++    await audit.flush();
++    expect(rows).toHaveLength(1);
++    expect(JSON.parse(rows[0]!.detail)).toMatchObject({ type: 'native_tool_used', toolUsed: 'probe.whoami' });
++  });
++
+   it('captures an explanation split across text chunks and attaches a later explanation as a revision', async () => {
+     const { audit, rows } = collector();
+     audit.observe({ event: event({ type: 'text_delta', delta: 'Tool ga' }) });
+diff --git a/packages/daemon/src/core/tool-gaps.ts b/packages/daemon/src/core/tool-gaps.ts
+index e19bb7dcc..c43ca8982 100644
+--- a/packages/daemon/src/core/tool-gaps.ts
++++ b/packages/daemon/src/core/tool-gaps.ts
+@@ -245,7 +245,8 @@ export function createToolGapCollector(required: {
+       if (event.kind !== 'agent') return;
+       const payload = event.payload;
+       if (payload.type === 'text_delta') state = afterDelta({ state, delta: payload.delta, safe });
+-      if (payload.type === 'tool_use') recordToolUse(payload, event.ts);
++      // A bridge-origin tool_use is a registered tool the delegated bridge already executed and audited.
++      if (payload.type === 'tool_use' && payload.toolOrigin !== 'bridge') recordToolUse(payload, event.ts);
+     },
+     /** Await outstanding audit writes during graceful shutdown/tests. */
+     flush: () => pending,
