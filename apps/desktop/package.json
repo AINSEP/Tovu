@@ -59,6 +59,8 @@
     "express": "^5.2.1",
     "jszip": "^3.10.2",
     "node-pty": "^1.1.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
     "undici": "^7.30.1",
     "zod": "^4.6.6"
   },
@@ -82,8 +84,6 @@
     "micromark": "^4.0.0",
     "micromark-extension-gfm": "^3.0.0",
     "npm": "11.20.0",
-    "react": "^19.2.8",
-    "react-dom": "^19.2.8",
     "shiki": "^1.24.4",
     "tailwind-merge": "^2.6.0",
     "tsx": "^4.19.3",

@@ -152,3 +152,17 @@ test('desktop terminal opt-in enters the required packaged dependency closure wi
   };
   assert.ok(config.asarUnpack.includes('**/node-pty/**'), 'PTY helper executables must be real disk files too');
 });
+
+// electron-builder puts only production `dependencies` into app.asar. Unlike the payload stager it
+// never follows peer edges, so a required peer the desktop holds only as a devDependency (react for
+// @jini-ai/ui, 0.1.33) resolves in the checkout and is missing from the packaged app.
+test('every required peer of a packaged Jini package is a production dependency of the desktop app', () => {
+  const desktop = path.join(REPO_ROOT, 'apps', 'desktop');
+  const manifestOf = (directory: string) => JSON.parse(fs.readFileSync(path.join(directory, 'package.json'), 'utf8'));
+  const jini = packagedJiniDirectories({ hostDirectory: desktop }).map(manifestOf);
+  const provided = new Set([manifestOf(desktop), ...jini].flatMap(manifest => Object.keys(manifest.dependencies ?? {})));
+  const missing = jini.flatMap(manifest => Object.keys(manifest.peerDependencies ?? {})
+    .filter(name => !manifest.peerDependenciesMeta?.[name]?.optional && !name.startsWith('@jini-ai/') && !provided.has(name))
+    .map(name => `${manifest.name} needs ${name}`));
+  assert.deepEqual([...new Set(missing)].sort(), [], 'declare these in apps/desktop dependencies, not devDependencies');
+});
