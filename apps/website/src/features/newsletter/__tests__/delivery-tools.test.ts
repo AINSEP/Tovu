@@ -41,9 +41,18 @@ async function fixture(driver = "smtp", status = "draft") {
   await deps.newsletterListRepo.save({ id: "list", workspaceId: "ws", name: "Readers", slug: "readers", isDefault: false, status: "active", createdAt: NOW, updatedAt: NOW });
   await deps.newsletterCampaignRepo.saveCampaignRow({ id: "campaign", workspaceId: "ws", status: status as "draft", subject: "October news", preheader: "Preview", fromName: "Editor", fromEmail: "sender@example.com", replyTo: "reply@example.com", listId: "list", scheduledAt: null, sendStartedAt: null, audienceSnapshotId: null, counters: { recipients: 0, delivered: 0, failed: 0, bounced: 0, complained: 0, unsubscribed: 0 }, version: 1, createdByPrincipal: "owner", createdAt: NOW, updatedAt: NOW });
   const store = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
-  const tools = new Map(buildNewsletterDeliveryRegistrations(deps, { surfaceExchanges: store }).map((tool) => [tool.descriptor.id, tool]));
+  // The host builder spreads its deps (3ba1492e), so built tools hold a snapshot. Tests swap deps
+  // fields to model live state (a permission revoked while a card is open, sending switched on), so
+  // each call builds from a view whose functions forward to the CURRENT deps: a swap made before the
+  // call or mid-exchange reaches the tools the way live state does in production.
+  const current = deps as unknown as Record<string, unknown>;
+  const liveDeps = () => Object.fromEntries(Object.entries(current).map(([key, value]) => [key,
+    typeof value === "function" ? (...args: unknown[]) => (current[key] as (...a: unknown[]) => unknown)(...args) : value])) as unknown as NewsletterDeliveryToolDeps;
+  const build = () => new Map(buildNewsletterDeliveryRegistrations(liveDeps(), { surfaceExchanges: store }).map((tool) => [tool.descriptor.id, tool]));
+  const tools = build();
   const call = (toolId: string, input: unknown = { campaignId: "campaign" }, extra: Partial<ToolExecutionContext> & ToolExecutionOptions = {}) => {
-    const tool = tools.get(toolId);
+    // Tests may add other domains' tools to `tools`; delivery tools always come from a fresh build.
+    const tool = build().get(toolId) ?? tools.get(toolId);
     assert.ok(tool, `expected ${toolId} to be registered`);
     const { emitSurface, ...context } = extra;
     return tool.handler({ executionId: "exec", principal: { id: "operator" }, run: { id: "run" }, input, signal: new AbortController().signal, ...context }, { emitSurface });
