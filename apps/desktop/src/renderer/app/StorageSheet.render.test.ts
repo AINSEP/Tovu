@@ -70,6 +70,15 @@ test('T-18.7 no capability means no Clean or Compact (renderer)', async (t) => {
   const cleanOnly = await renderSheet(t, { ...VIEW, tidy: { actions: ['clean'] } });
   assert.ok(cleanOnly.button('Clean'));
   assert.equal(cleanOnly.button('Compact'), undefined, 'a capability main did not report is never a dead button');
+  await cleanOnly.click('Clean');
+  assert.deepEqual(cleanOnly.calls, ['ask:clean:s1'], 'a tidy action asks for its own site, never acts');
+});
+
+test('a dismissed folder asks main to preview moving that folder to the Trash', async (t) => {
+  const view = await renderSheet(t);
+  await view.click('Move to Trash');
+  assert.deepEqual(view.calls, ['ask:trash-folder:f1']);
+  assert.match(view.container.querySelector('.storage-sheet__confirm')?.textContent ?? '', /Move to Trash: Unknown website\?/);
 });
 
 test('unknown sign-in state offers no sign-in action', async (t) => {
