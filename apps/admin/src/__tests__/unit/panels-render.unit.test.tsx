@@ -1,5 +1,6 @@
 import { Suspense, type ReactElement } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
 import { buildAgentPageMap, buildNav } from "@jini-ai/admin/core";
 import { Members } from "@jini-ai/user-management/react";
 import { membersScreenProps } from "../../features/members";
@@ -102,6 +103,14 @@ const useAdminLocaleHook = useHostAdminLocale;
 function ctx(overrides: Partial<PanelRouteContext> = {}): PanelRouteContext {
   return { view: null, params: {}, query: new URLSearchParams(), Placeholder, useAdminLocaleHook, ...overrides };
 }
+
+it("shows the translated route loading status as every panel's Suspense fallback, read through the context's locale hook", () => {
+  const localeHook = vi.fn(() => "en");
+  const boundary = ADMIN_PANELS[0]!.render(ctx({ useAdminLocaleHook: localeHook })) as ReactElement<{ fallback: ReactElement }>;
+  render(boundary.props.fallback);
+  expect(screen.getByRole("status")).toHaveTextContent("Loading Tovu…");
+  expect(localeHook).toHaveBeenCalledWith({}, {});
+});
 
 describe("ADMIN_PANELS — manifest shape", () => {
   // 48 as of 2026-10-17: Admin UI adds one panel. The three former presentation ids stay
