@@ -40,9 +40,10 @@ jobs:
       - name: No desktop-only package anywhere in the final image
         run: |
           # As root, so no unreadable directory hides a copy; find's exit status is ignored because only
-          # its output (any match) decides.
+          # its output (any match) decides. Matches package roots (node_modules/<name>) only: packages
+          # such as playwright-core and @jini-ai/devops have their own `electron` SUBdirectories.
           leaks="$(docker run --rm --user root --entrypoint sh tovu-image-dryrun:local -c \
-            "find / -xdev -type d -path '*/node_modules/*' \( -name electron -o -name electron-builder -o -name app-builder-lib -o -name electron-updater -o -name node-pty -o -name tovu-desktop \) -print || true")"
+            "find / -xdev \\( -path '*/node_modules/electron' -o -path '*/node_modules/electron-builder' -o -path '*/node_modules/app-builder-lib' -o -path '*/node_modules/electron-updater' -o -path '*/node_modules/node-pty' -o -path '*/node_modules/tovu-desktop' \\) -print || true")"
           if [ -n "$leaks" ]; then echo "::error::desktop packages in the website image:"; echo "$leaks"; exit 1; fi
           echo "no desktop packages in the final image" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: The server boots on an empty throwaway sites folder and answers /healthz

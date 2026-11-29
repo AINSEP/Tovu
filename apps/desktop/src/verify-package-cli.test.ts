@@ -19,6 +19,7 @@ import type { AsarVerification } from "./asar-verify.ts";
 
 const ROOT = "/desk";
 const DESKTOP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const REPO_ROOT = path.resolve(DESKTOP_ROOT, "..", "..");
 
 /** A fake tree: directories (with their children) and files (with an mtime). Unknown paths throw on read. */
 function fakeFs({ dirs = {}, files = {}, unreadable = [] }: {
@@ -211,7 +212,10 @@ test("archive closure and byte verification select the same newest archive", () 
 
 /** A real desktop-shaped archive and real verification scripts; only their data/install tree is a fixture. */
 function closureArchiveFixture(scratch: string) {
-  const desktop = path.join(scratch, 'desktop');
+  // The install mirrors the real one: apps/desktop is a root npm workspace, so the copied scripts
+  // find nested packages in desktop/node_modules and hoisted ones in the parent's node_modules.
+  // The archive tree and Resources sit OUTSIDE that parent, so they never see the repo's packages.
+  const desktop = path.join(scratch, 'install', 'desktop');
   const tree = path.join(scratch, 'tree');
   const resources = path.join(scratch, 'Resources');
   function write(file: string, value: unknown): void {
@@ -224,13 +228,14 @@ function closureArchiveFixture(scratch: string) {
     copyFileSync(path.join(DESKTOP_ROOT, file), path.join(desktop, file));
   }
   symlinkSync(path.join(DESKTOP_ROOT, 'node_modules'), path.join(desktop, 'node_modules'), 'junction');
-  write('desktop/package.json', { type: 'module' });
+  symlinkSync(path.join(REPO_ROOT, 'node_modules'), path.join(scratch, 'install', 'node_modules'), 'junction');
+  write('install/desktop/package.json', { type: 'module' });
   // The Electron entry, `package.json`'s `main`: both verifiers name it (`VERIFIED_PREFIXES` as a checked
   // prefix, `verify-staged-closure.ts` as the closure's scan root), so the archive and its source must both ship it.
-  write('desktop/src/main/index.ts', "import '@jini-ai/daemon';");
+  write('install/desktop/src/main/index.ts', "import '@jini-ai/daemon';");
   write('tree/src/main/index.ts', "import '@jini-ai/daemon';");
   for (const file of ['src/check.ts', 'bin/check.js', 'dist/check.js']) {
-    write(`desktop/${file}`, 'export const ok = true;');
+    write(`install/desktop/${file}`, 'export const ok = true;');
     write(`tree/${file}`, 'export const ok = true;');
   }
   write('tree/package.json', { name: 'shell', type: 'module' });
@@ -245,7 +250,8 @@ function closureArchiveFixture(scratch: string) {
   // installed-peer test continues to fail visibly until those new exports are built/published.
   // A linked Jini checkout has that source; the npm-published package ships only dist/ (release
   // run 41393413091 failed on the missing src/ entry.ts), so then the published exports load as-is.
-  const jiniSource = path.join(realpathSync(path.join(DESKTOP_ROOT, 'node_modules/@jini-ai/devops')), 'src/packaging/electron/');
+  const devops = [DESKTOP_ROOT, REPO_ROOT].map((dir) => path.join(dir, 'node_modules/@jini-ai/devops')).find((dir) => existsSync(dir));
+  const jiniSource = path.join(realpathSync(devops ?? path.join(REPO_ROOT, 'node_modules/@jini-ai/devops')), 'src/packaging/electron/');
   const jini = pathToFileURL(jiniSource);
   const fromSource = existsSync(path.join(jiniSource, 'entry.ts'));
   const hook = path.join(scratch, 'source-hooks.mjs');
