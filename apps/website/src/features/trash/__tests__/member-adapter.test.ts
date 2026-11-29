@@ -92,7 +92,7 @@ for (const status of ["active", "pending", "disabled"]) {
     const page = await h.trash.list({ workspaceId: WS, now: AT, limit: 50 });
     assert.equal(page.items.length, 1);
     assert.equal(page.items[0]!.priorMarker, status);
-    assert.equal(page.items[0]!.purgeAfter, "2026-12-08T12:00:00.000Z", "60-day backstop");
+    assert.equal(page.items[0]!.purgeAfter, "2026-11-08T12:00:00.000Z", "30-day backstop (TRASH_RETENTION_DAYS, owner decision G7-4)");
     assert.equal(page.items[0]!.actorPluginId, "assistant");
     const listed = await h.invoke("trash_list_items", {}) as { items: { entityType: string }[] };
     assert.equal(listed.items[0]!.entityType, "member");
