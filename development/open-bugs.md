@@ -2389,3 +2389,14 @@ Fixed unless marked OPEN.
 - **FIXED (test, Codex):** Tovu admin `folder-zip-port` wiring assertion rendered `useWiredPlugins` without the AdminKit provider tree.
 - **OPEN (pre-existing, red on merge-27 too; production-pointing):** github overlay `source-control-credential.test.mjs` imports `resolveDefaultForSourceControl`, which `store.ts` does not export (SyntaxError on import); `form-file-cleanup-wiring` throws `paths[0] is undefined` (delayed form cleanup gets no path); `site-chat-selection` hits `InMemorySettingsRepo.transaction is not reentrant`; railway overlay `deploy-config` `line.includes is not a function`; `no-raw-sqlite` ratchet red (new raw SQLite outside the kernel).
 - **OPEN:** chat P26 test still asserts `{ runId: "ag:empty" }` while production now rejects an empty AG-UI stream with "The assistant stopped before replying. Send your message again." (also `ag-ui/interrupts.test.ts`).
+
+## MERGE-30 run MJ (2026-11-28, Jini `integ/merge-30-2026-11-28` @ ec2029ce6; full report `cloud-results/merge-30-MJ.md`)
+- OPEN (Q-JB03-1/2, red test): Jini user-management `members/repo.ts` SqlMemberSubscriptionRepo.save / SqlMemberConsentRepo.save upsert with no version predicate; a stale status / consent write silently overwrites (re-grants a revoked consent). ~20-line CAS fix conflicts with `repo.tiers-consents.sqlite.test.ts:62` (owner decision).
+- OPEN (Q-JB03-3/4, red test): Jini user-management `newsletter/repo-subscribers.ts` saveList / subscription save write the whole prior-read row: a rename un-archives a list; a confirmation re-subscribes after a concurrent unsubscribe. Needs a version column or a locked read-modify-write.
+- OPEN (Q-JB02-8, red test): Jini cms `publish/content` baseline upsert lets a delayed import replace a newer run's baseline (no ordering key).
+- OPEN (Q-JB04-6, red test): Jini cms `renameTerm` builds the new row from the narrow `findById`, resetting parent/status (SQL + memory repos).
+- OPEN (coverage test red, pre-existing behaviour): Jini devops static-site-download srcset rewrite leaves `"... 1x, "` when a candidate's media was not exported.
+- OPEN (coverage test red, pre-existing): Jini integrations vault-adapter put path never re-opens/verifies the sealed value (seal, put instead of seal, verify, put).
+- OPEN: Jini admin unsaved-changes prompt is never localized — widget-instance editor, menu editor and page-editor recovery pass `translate: key => key` to `useDirtyGuard`.
+- OPEN (test bug): Jini cms `widgets/site/__tests__/publish-content.test.ts:52` port fake lacks `findByKey` (from 93a34bfd4, UNTESTED).
+- FIXED this run: 20 lane bug tests (Q-JB01/02/04/05, see report); cms publish-trust handshake origin `"://host"` (404625777); mcp hosted store-input refusal always said "8192-character limit" (3c917b09d); newsletter "[diagnostic unavailable]" guard restored after the J-R19 dead-code cut (5322996d0).
