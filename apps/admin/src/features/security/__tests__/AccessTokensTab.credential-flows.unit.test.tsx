@@ -227,10 +227,13 @@ describe("AccessTokensTab — loading and error states", () => {
     expect(screen.getByText("Loading access tokens…")).toBeInTheDocument();
   });
 
-  it("shows the access-tokens load error and renders nothing else", () => {
+  // One store's load failure no longer blanks the page (Jini 643621126, bug-adminj): the notice sits
+  // ABOVE the stores that did load, so the operator still sees and can act on them.
+  it("shows the access-tokens load error above the rest of the page", () => {
     renderTab({ loadError: "Couldn't load saved access tokens: network down" });
-    expect(screen.getByText("Couldn't load saved access tokens: network down")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Search access tokens")).not.toBeInTheDocument();
+    const notice = screen.getByText("Couldn't load saved access tokens: network down");
+    expect(notice).toHaveAttribute("role", "status");
+    expect(notice.compareDocumentPosition(screen.getByLabelText("Search access tokens")) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it("shows the other-credentials load error even when access tokens loaded fine", () => {
@@ -925,7 +928,10 @@ describe("AccessTokensTab — default hook resolution", () => {
       useOtherCredentialsHook={kind === "other" ? useWiredOtherCredentials : () => makeOtherCredentials()}
     /></FetchQueryProvider>);
     expect(screen.getByText("Loading access tokens…")).toBeInTheDocument();
-    expect(await screen.findByRole("status")).toHaveTextContent("credential read failed");
+    // The store notice renders first; the loaded page's own search-count status may follow it.
+    const [notice] = await screen.findAllByRole("status");
+    expect(notice).toHaveClass("notice", "error");
+    expect(notice).toHaveTextContent("credential read failed");
     expect(screen.queryByText("Loading access tokens…")).not.toBeInTheDocument();
   });
 });
