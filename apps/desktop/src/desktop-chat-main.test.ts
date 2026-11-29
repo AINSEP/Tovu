@@ -133,7 +133,7 @@ test("a rejected host boot is reported once, redacted, and stays offline", async
   // Built in pieces so no secret-shaped literal sits in the source (same convention as redactor-bindings.test.ts).
   const secret = `tovu_ak_${["0123456789ab", "abcdef0123456789abcdef0123456789"].join(".")}`;
   const failure = new Error(`listener refused: ${secret}`);
-  const logged = t.mock.method(console, "error", () => {});
+  const logged = t.mock.method(console, "error", (..._args: unknown[]) => {});
   const s = setup(t, { factory: async () => { throw failure; } });
   await assert.rejects(s.runtime, failure);
   const online = s.handlers.get(AGENT_INVENTORY_IPC.daemonOnline)!;

@@ -149,7 +149,7 @@ test("Antigravity installs its static Electron connector before dispatch and ref
   const host = await fixture.host;
   const codex = await host.startTurn({ prompt: "hi", agentId: "codex" });
   await host.lifecycle.waitForTerminal(codex);
-  assert.deepEqual(installed, [], "argv-injected providers do not need personal registry setup");
+  assert.equal(installed.length, 0, "argv-injected providers do not need personal registry setup");
   await assert.rejects(host.startTurn({ prompt: "hi", agentId: "antigravity" }), /not been approved/);
   assert.deepEqual(dispatched, ["codex"]);
   allowAntigravity = true;
