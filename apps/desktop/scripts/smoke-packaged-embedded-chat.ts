@@ -39,7 +39,7 @@ async function smoke({ executablePath, directory }: { executablePath: string; di
   const bin = path.join(home, "bin");
   await mkdir(bin, { recursive: true });
   const quote = (value: string) => `'${value.replaceAll("'", `'"'"'`)}'`;
-  const fixture = fileURLToPath(new URL("./fixtures/embedded-chat-claude.mjs", import.meta.url));
+  const fixture = fileURLToPath(new URL("./fixtures/embedded-chat-claude.ts", import.meta.url));
   await writeFile(path.join(bin, "claude"), `#!/bin/sh\nexec ${quote(process.execPath)} ${quote(fixture)} ${quote(home)} "$@"\n`, { mode: 0o700 });
   const env = { HOME: home, PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, TOVU_DESKTOP_USER_DATA_DIR: path.join(home, "profile"),
     TOVU_DESKTOP_EMBEDDED_CHAT: "1", TOVU_AGENT_FULL_CLI_ACCESS: "0", TOVU_DESKTOP_DISABLE_UPDATER: "1" };
