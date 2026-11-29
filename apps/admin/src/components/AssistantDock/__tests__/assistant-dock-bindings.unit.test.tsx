@@ -4,7 +4,6 @@ import type { ChatAttachment } from "@jini-ai/chat/core";
 import { cleanup, render, screen } from "@/__tests__/render-with-jini-kits";
 import { afterEach, expect, it, vi } from "vitest";
 import { ConversationTitle } from "@jini-ai/chat/react";
-import { ChatCleanupPanel } from "@jini-ai/chat/react/chat-cleanup/ChatCleanupPanel";
 import { bindAssistantDockState } from "@jini-ai/admin/shell/components/AssistantDock/AssistantDock.state.hooks";
 import { bindDockChatPane } from "@jini-ai/admin/shell/components/AssistantDock/DockChatPane";
 import { DockHeader } from "@jini-ai/admin/shell/components/AssistantDock/DockHeader";
@@ -46,19 +45,33 @@ it("binds the failure cards' provider and the original pane components and prefe
 });
 
 it("prebinds the original DockHeader without forwarding its binding field", () => {
-  // The production kit's cleanup panel: it adapts the dock's cleanup controller to the chat package's panel props.
-  const { kit: { DockCleanupHeader, ChatCleanupPanel: BoundCleanupPanel } } = vi.mocked(bindDockChatPane).mock.calls[0][0];
-  render(<DockCleanupHeader ChatCleanupPanel={BoundCleanupPanel}
+  // The production kit's list half of the cleanup: it adapts the dock's cleanup controller to the chat package's props.
+  const { kit: { DockCleanupHeader, ChatCleanupSelectionActions } } = vi.mocked(bindDockChatPane).mock.calls[0][0];
+  const chatCleanup = renderHook(() => useDockChatCleanup({ t: ({ key }) => key, locale: "en", untitled: "Untitled" })).result.current;
+  render(<DockCleanupHeader ChatCleanupSelectionActions={ChatCleanupSelectionActions} chatCleanup={chatCleanup}
     chats={{ conversations: [], activeId: null, select: vi.fn(), create: vi.fn(), remove: vi.fn(), rename: vi.fn() }}
     activeTitle="Tovu assistant" mode="local-cli" agentId="claude" locale="en" t={({ key }) => key}
     chatI18n={createChatI18nAdapter({ ...CHAT_I18N_HOST_FIELDS, locale: "en" })} conversationDelete={{ confirm: vi.fn(async () => true) }}
     chatDisplay={{ preferences: DEFAULT_CHAT_DISPLAY, update: vi.fn(), saveFailed: false }} agentPlugins={{ mode: "auto", update: vi.fn(), saveFailed: false }}
-    onMoreSettings={undefined} empty={false} useChatCleanup={useDockChatCleanup}
+    onMoreSettings={undefined} empty={false}
     toolCallOptions={CHAT_TOOL_CALL_OPTIONS} replyLengthOptions={REPLY_LENGTH_OPTIONS} translateAiAssistant={({ key }) => key}
     useSubagentsSettingsHook={() => ({ tooltipKey: null })} ConversationTitle={ConversationTitle} />);
   expect(DockHeader).toHaveBeenCalled();
   expect(vi.mocked(DockHeader).mock.calls[0][0]).not.toHaveProperty("DockHeader");
-  expect(screen.getByRole("button", { name: "Clean up chats" })).toBeTruthy();
+  // Owner, 2026-11-29: the cleanup toggle lives in More settings, never in the header row.
+  expect(screen.queryByRole("button", { name: "Clean up chats" })).toBeNull();
+});
+
+it("binds both halves of the chat cleanup: the settings broom and the list's Delete selected and Done", () => {
+  const { kit: { ChatCleanupPanel, ChatCleanupSelectionActions } } = vi.mocked(bindDockChatPane).mock.calls[0][0];
+  const chatCleanup = renderHook(() => useDockChatCleanup({ t: ({ key }) => key, locale: "en", untitled: "Untitled" })).result.current;
+  render(<>
+    <ChatCleanupPanel cleanup={chatCleanup} confirm={vi.fn(async () => true)} />
+    <ChatCleanupSelectionActions cleanup={chatCleanup} confirm={vi.fn(async () => true)} />
+  </>);
+  expect(screen.getByRole("button", { name: "Clean up chats" }).querySelector("svg")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Delete selected (0)" })).toHaveAttribute("data-jini-variant", "danger");
+  expect(screen.getByRole("button", { name: "Done" })).toHaveAttribute("data-jini-variant", "ghost");
 });
 
 it("probes saved dock attachments through the current browser fetch and restores only live ones", async () => {

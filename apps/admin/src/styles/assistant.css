@@ -1484,32 +1484,6 @@ button.jini-composer-leading,
   max-width: calc(100% - 16px);
 }
 
-.admin-chat-dock .assistant-chat-cleanup__panel {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 8px;
-  z-index: 40;
-  width: max-content;
-  max-width: calc(100% - 16px);
-  box-sizing: border-box;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 14px;
-  background: var(--tovu-admin-elevated-bg);
-  border: var(--jini-border-width, 1px) solid var(--border);
-  border-radius: 12px;
-  box-shadow: var(--jini-overlay-menu-shadow);
-}
-
-.admin-chat-dock .assistant-chat-cleanup__panel > label {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
 .jini-conv-head {
   display: flex;
   align-items: center;
@@ -1681,9 +1655,11 @@ button.jini-composer-leading,
 
 /* Hidden until the row is hovered or the button itself is focused. Keeping the focus-visible
    case is what stops this being keyboard-inaccessible — a delete you can tab to but never see
-   is worse than no delete at all. */
+   is worse than no delete at all. The pin joins the same column (owner, 2026-11-29: unstyled, the
+   bare `button` rule in styles.css painted it as a full filled accent "Pin" button on every row). */
 .jini-conv-item-delete,
-.jini-conv-item-rename {
+.jini-conv-item-rename,
+.jini-conv-item-pin {
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -1702,8 +1678,22 @@ button.jini-composer-leading,
 .jini-conv-item:hover .jini-conv-item-delete,
 .jini-conv-item-delete:focus-visible,
 .jini-conv-item:hover .jini-conv-item-rename,
-.jini-conv-item:focus-within .jini-conv-item-rename {
+.jini-conv-item:focus-within .jini-conv-item-rename,
+.jini-conv-item:hover .jini-conv-item-pin,
+.jini-conv-item:focus-within .jini-conv-item-pin {
   opacity: 1;
+}
+
+/* A pinned row says so at rest: the filled pin stays visible, which is the only place the list
+   shows why that chat sorts first. */
+.jini-conv-item-pin--pinned {
+  opacity: 1;
+  color: var(--muted);
+}
+
+.jini-conv-item-pin:hover {
+  background: var(--surface);
+  color: var(--fg);
 }
 
 .jini-conv-item-delete:hover {
@@ -1717,7 +1707,71 @@ button.jini-composer-leading,
 }
 
 @media (hover: none), (pointer: coarse), (max-width: 640px) {
-  .jini-conv-item-rename { opacity: 1; }
+  .jini-conv-item-rename,
+  .jini-conv-item-pin { opacity: 1; }
+}
+
+/* The cleanup's row tick: an empty `role="checkbox"` button, so it must draw its own box or the
+   bare `button` rule paints it as a filled accent pill. Outlined like the switcher's search field;
+   ticked shows an accent check, never a filled block. */
+.jini-conv-item-check {
+  flex: none;
+  position: relative;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.jini-conv-item-check:hover {
+  border-color: var(--muted);
+  opacity: 1;
+}
+
+.jini-conv-item-check[aria-checked="true"] {
+  border-color: var(--accent-text);
+}
+
+.jini-conv-item-check[aria-checked="true"]::after {
+  content: "";
+  position: absolute;
+  left: 4.5px;
+  top: 1.5px;
+  width: 4px;
+  height: 8px;
+  border: solid var(--accent-text);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+
+/* "Delete selected" and "Done" under the ticks they act on (`ConversationList`'s
+   `selectionActions`), set off from the scrolling list by the menu's own border. */
+.jini-conv-selection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: var(--jini-border-width, 1px) solid var(--border);
+}
+
+/* The kit buttons keep their variant colours but take the switcher's compact size (the "New" pill's
+   12px type), so the foot does not outweigh the 40px rows above it (Chrome check, 2026-11-29). */
+.jini-conv-selection-actions > .jini-btn {
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.jini-conv-selection-actions > .jini-chat-cleanup-error {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12px;
+  color: var(--danger);
 }
 
 .jini-conv-title-button {
