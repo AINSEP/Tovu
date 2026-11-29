@@ -8,6 +8,7 @@
  * `app/SiteWorkspace.render.test.ts`.
  */
 import assert from 'node:assert/strict';
+import { describeErrorForLog } from '@jini-ai/core/model-facing-tool-errors';
 import test from 'node:test';
 
 import {
@@ -52,6 +53,8 @@ interface FakeGuestOptions {
   notReady?: boolean;
   /** Models `loadURL` rejecting because a newer navigation aborted it. */
   abortLoad?: boolean;
+  /** Models `loadURL` rejecting for any other reason. */
+  loadError?: unknown;
 }
 
 /** A `<webview>` stand-in that records every imperative call and holds its listeners by event name. */
@@ -89,6 +92,7 @@ function fakeGuest(options: FakeGuestOptions = {}) {
     loadURL: (url: string) => {
       ready();
       calls.push(`loadURL ${url}`);
+      if ('loadError' in options) return Promise.reject(options.loadError);
       return options.abortLoad ? Promise.reject(new Error('ERR_ABORTED (-3)')) : Promise.resolve();
     },
     addEventListener: (event: string, listener: NavigationListener) => {
@@ -353,6 +357,19 @@ test('after Back crossed to the other surface, choosing the requested one loads 
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(fake.calls, ['loadURL http://127.0.0.1:4100/admin/']);
   assert.deepEqual(dispatched, [{ type: 'select-view', view: 'admin' }, { type: 'soft-load' }]);
+});
+
+test('an imperative load that fails for any reason but an abort is logged once, whatever was thrown', async (t) => {
+  const errors = t.mock.method(console, 'error', () => {});
+  const state = { ...initialSiteWorkspaceState, view: 'admin' as const, liveUrl: 'http://127.0.0.1:4100/about' };
+  for (const loadError of [new Error('ERR_CONNECTION_REFUSED (-102)'), 'ERR_ABORTED as a bare string']) {
+    actionsFor({ guest: fakeGuest({ loadError }).guest, state, dispatch: recorder().dispatch }).selectView({ option: 'admin' });
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.deepEqual(errors.mock.calls.map((call) => call.arguments), [
+    ['[workspace] Could not load the site', describeErrorForLog({ err: new Error('ERR_CONNECTION_REFUSED (-102)') })],
+    ['[workspace] Could not load the site', describeErrorForLog({ err: 'ERR_ABORTED as a bare string' })],
+  ]);
 });
 
 test('that imperative load falls back to a remount when the guest cannot take it', () => {
