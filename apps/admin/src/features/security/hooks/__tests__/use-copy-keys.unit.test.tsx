@@ -4,8 +4,9 @@ import { act, renderHook, waitFor } from '@/__tests__/fetch-query-render';
 import type { ChangeEvent } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { useCopyKeys } from '@jini-ai/admin/security/host/hooks/use-copy-keys.hooks';
-import { copyKeysHostPolicy, notifyCopyKeysGranted } from '../copy-keys-dependencies.hooks';
-import { fakeCopyKeysPort, t } from '../../__tests__/copy-keys.fixture';
+import { copyKeysHostPolicy, notifyCopyKeysGranted, useWiredCopyKeys } from '../copy-keys-dependencies.hooks';
+import { securityApi } from '@/features/security/security-host-ports';
+import { COPY_SOURCES, fakeCopyKeysPort, t } from '../../__tests__/copy-keys.fixture';
 
 const check = (id: string) => ({ currentTarget: { value: id, checked: true } }) as ChangeEvent<HTMLInputElement>;
 async function open(port = fakeCopyKeysPort()) {
@@ -88,5 +89,27 @@ it("invalidates only access tokens after a shared key is granted", () => {
     expect(listener).toHaveBeenCalledExactlyOnceWith([ACCESS_TOKENS_RESOURCE]);
   } finally {
     dispose();
+  }
+});
+
+it("the wired controller reads and grants Shared Keys through the live security API, then refreshes access tokens", async () => {
+  const fake = fakeCopyKeysPort();
+  const list = vi.spyOn(securityApi, "listCredentialCopySources").mockImplementation(fake.listCredentialCopySources);
+  const grant = vi.spyOn(securityApi, "copyCredentials").mockImplementation(fake.copyCredentials);
+  const listener = vi.fn();
+  const dispose = subscribeToContentRefresh({ listener });
+  try {
+    const { result } = renderHook(() => useWiredCopyKeys({ t }));
+    await act(async () => { result.current.show({ currentTarget: document.createElement('button') }); });
+    await waitFor(() => expect(result.current.keys.map(key => key.id)).toEqual(COPY_SOURCES[0]?.keys.map(key => key.id)));
+    expect(list).toHaveBeenCalledTimes(1);
+    act(() => { result.current.changeKey(check('one')); });
+    await act(async () => { await result.current.submit({ preventDefault() {} }); });
+    expect(grant.mock.calls[0]?.[0]).toEqual({ sourceSiteId: 'shared-keys', ids: ['one'], overwrite: false });
+    expect(listener).toHaveBeenCalledExactlyOnceWith([ACCESS_TOKENS_RESOURCE]);
+  } finally {
+    dispose();
+    list.mockRestore();
+    grant.mockRestore();
   }
 });
