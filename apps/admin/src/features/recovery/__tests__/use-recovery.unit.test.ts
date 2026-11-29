@@ -216,7 +216,7 @@ describe("createRestorePoint — injected port (2026-08-14 Orc-BASH pass convent
       await result.current.createRestorePoint();
     });
 
-    await waitFor(() => expect(result.current.error).toBe("boom from fake"));
+    await waitFor(() => expect(result.current.error).toBe("Failed to create restore point"));
   });
 });
 
@@ -388,7 +388,7 @@ describe("injected port (2026-08-14, Orc-BASH pass)", () => {
   it("surfaces a load failure from the fake port's rejected calls", async () => {
     const port = createFakeRecoveryPort({ loadError: new Error("boom from fake") });
     const { result } = renderHook(() => useRecovery({ port, host: RECOVERY_HOST }));
-    await waitFor(() => expect(result.current.error).toBe("boom from fake"));
+    await waitFor(() => expect(result.current.error).toBe("failed to load Recovery"));
     expect(result.current.status).toBeNull();
   });
 
@@ -518,13 +518,13 @@ describe("useRecovery — content refresh bus", () => {
     const port = createFakeRecoveryPort({ status: STATUS, points: [POINT] });
     const list = vi.spyOn(port, "listRecoveryRestorePoints").mockRejectedValueOnce(new Error("offline"));
     const { result } = renderHook(() => useRecovery({ port, host: RECOVERY_HOST }));
-    await waitFor(() => expect(result.current.error).toBe("offline"));
+    await waitFor(() => expect(result.current.error).toBe("failed to load Recovery"));
     let release!: (value: { items: AdminRestorePoint[] }) => void;
     list.mockImplementationOnce(() => new Promise((resolve) => { release = resolve; }));
     act(() => publishContentRefresh());
     await waitFor(() => expect(release).toBeTypeOf("function"));
     // Shared query errors remain visible until recovery is confirmed by a successful read.
-    expect(result.current.error).toBe("offline");
+    expect(result.current.error).toBe("failed to load Recovery");
     await act(async () => { release({ items: [POINT] }); });
     await waitFor(() => expect(result.current.points).toEqual([POINT]));
     expect(result.current.error).toBeNull();

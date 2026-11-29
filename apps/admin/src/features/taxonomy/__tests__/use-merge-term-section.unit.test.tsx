@@ -409,7 +409,7 @@ describe("useMergeTermSection — injected port", () => {
     });
 
     expect(result.current.step).toBe("idle");
-    await waitFor(() => expect(result.current.error).toBe("cycle detected"));
+    await waitFor(() => expect(result.current.error).toBe("Failed to plan the merge"));
   });
 
   it("keeps the plan available when the fake rejects confirmation", async () => {
@@ -420,7 +420,7 @@ describe("useMergeTermSection — injected port", () => {
     await act(async () => { await result.current.startPlan(); });
     await act(async () => { await result.current.doConfirm(); });
 
-    await waitFor(() => expect(result.current.error).toBe("plan expired"));
+    await waitFor(() => expect(result.current.error).toBe("Failed to confirm the merge"));
     expect(result.current.step).toBe("planned");
     expect(result.current.plan).toEqual({ planId: "fake-plan-1", planHash: "fake-hash-1", overlappingContentCount: 0 });
     expect(result.current.confirmationToken).toBeNull();
@@ -437,7 +437,7 @@ describe("useMergeTermSection — injected port", () => {
     await act(async () => { await result.current.doConfirm(); });
     await act(async () => { await result.current.doExecute(); });
 
-    await waitFor(() => expect(result.current.error).toBe("merge refused"));
+    await waitFor(() => expect(result.current.error).toBe("Failed to execute the merge"));
     expect(result.current.step).toBe("confirmed");
     expect(result.current.confirmationToken).toBe("fake-confirmation-token");
     expect(result.current.busy).toBe(false);

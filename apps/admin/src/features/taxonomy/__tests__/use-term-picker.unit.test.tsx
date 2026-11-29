@@ -8,6 +8,7 @@ import { useWiredTermPicker } from "../taxonomy-wired.hooks";
 import type { TermPickerPort } from "@jini-ai/admin/screens/taxonomy/hooks/term-picker-port.hooks";
 import type { AdminTaxonomyWithTerms } from "@jini-ai/admin/screens/taxonomy/api/taxonomy-api.types";
 import { taxonomyHostKit } from "../taxonomy-host-ports";
+import { ApiError } from "@/lib/admin-http/request";
 
 /**
  * @file `useTermPicker` — `TermPicker`'s taxonomy list, its ticked set loaded from the content's own
@@ -62,10 +63,10 @@ describe("loading the entry's terms", () => {
     await waitFor(() => expect(result.current.loading).toBe(false));
   });
 
-  it("a failed read is reported with its own message", async () => {
+  it("a failed read is reported with the load fallback (plain Error redacted)", async () => {
     const port = createFakeTermPickerPort({ loadError: new Error("read exploded") });
     const { result } = renderHook(() => useTermPicker({ target: { contentType: "recipe", contentId: "e1" }, port, locale: "en", kit: taxonomyHostKit }), { wrapper });
-    await waitFor(() => expect(result.current.error).toBe("read exploded"));
+    await waitFor(() => expect(result.current.error).toBe("Failed to load categories & tags"));
   });
 });
 
@@ -88,22 +89,23 @@ describe("the taxonomy list and the tagged content", () => {
     await waitFor(() => expect(hook.result.current.hidden).toBe(true));
   });
 
-  it("a failed taxonomy list read is reported with its own message", async () => {
+  it("a failed taxonomy list read is reported with the load fallback (plain Error redacted)", async () => {
     const port = createFakeTermPickerPort({ taxonomiesError: new Error("list exploded") });
     const { result } = renderHook(() => useTermPicker({ target: { contentType: "recipe", contentId: "e1" }, port, locale: "en", kit: taxonomyHostKit }), { wrapper });
-    await waitFor(() => expect(result.current.error).toBe("list exploded"));
+    await waitFor(() => expect(result.current.error).toBe("Failed to load categories & tags"));
     expect(result.current.hidden).toBe(false);
   });
 
   it("when both reads fail, the content's own terms read is the one reported", async () => {
-    const port = createFakeTermPickerPort({ loadError: new Error("read exploded"), taxonomiesError: new Error("list exploded") });
+    // Distinct server messages (ApiError) keep the priority observable; plain Errors all redact.
+    const port = createFakeTermPickerPort({ loadError: new ApiError({ message: "read exploded", status: 500 }), taxonomiesError: new ApiError({ message: "list exploded", status: 500 }) });
     const { result } = renderHook(() => useTermPicker({ target: { contentType: "recipe", contentId: "e1" }, port, locale: "en", kit: taxonomyHostKit }), { wrapper });
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.error).toBe("read exploded");
   });
 
   it("a failed save is reported in place of an earlier failed list read", async () => {
-    const port = createFakeTermPickerPort({ taxonomiesError: new Error("list exploded"), saveError: new Error("server exploded") });
+    const port = createFakeTermPickerPort({ taxonomiesError: new ApiError({ message: "list exploded", status: 500 }), saveError: new ApiError({ message: "server exploded", status: 500 }) });
     const { result } = renderHook(() => useTermPicker({ target: { contentType: "recipe", contentId: "e1" }, port, locale: "en", kit: taxonomyHostKit }), { wrapper });
     await waitFor(() => expect(result.current.error).toBe("list exploded"));
     act(() => result.current.toggle("t1"));
@@ -206,7 +208,7 @@ describe("save", () => {
       await result.current.save();
     });
     // `describeApiError` returns a plain `Error`'s own `.message` verbatim.
-    expect(result.current.error).toBe("server exploded");
+    expect(result.current.error).toBe("Failed to save categories & tags");
     expect(result.current.message).toBeNull();
     expect(result.current.selected.has("t1")).toBe(true);
     expect(result.current.dirty).toBe(true);
@@ -332,7 +334,7 @@ describe("adding a term by name", () => {
     expect(result.current.selected).toEqual(new Set(["new-first"]));
     expect(result.current.dirty).toBe(true);
     expect(result.current.newTermName("tax1")).toBe("Mystery, Noir");
-    expect(result.current.createError("tax1")).toBe("second create failed");
+    expect(result.current.createError("tax1")).toBe("Failed to create term");
   });
 
   it("re-reads the new content's assignments and resets its draft when the target changes", async () => {
@@ -437,7 +439,7 @@ describe("adding a term by name", () => {
     await act(async () => {
       await result.current.addTerm("tax1");
     });
-    expect(result.current.createError("tax1")).toBe("create exploded");
+    expect(result.current.createError("tax1")).toBe("Failed to create term");
     expect(result.current.createError("tax2")).toBeNull();
     expect(result.current.newTermName("tax1")).toBe("Mystery");
     expect(result.current.dirty).toBe(false);

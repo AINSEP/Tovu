@@ -156,6 +156,6 @@ describe("useNewTaxonomyForm — injected port", () => {
       await result.current.submit(formEvent());
     });
 
-    expect(result.current.error).toBe("name already exists");
+    expect(result.current.error).toBe("Failed to create taxonomy");
   });
 });

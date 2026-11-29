@@ -237,10 +237,12 @@ describe("describeTrashError", () => {
   // instanceof Error ? e.message : fallback`), even when that message is `""`. The assertion was
   // simply wrong for the code it was testing; split into the two real behaviors below rather than
   // patched to expect `""`, since a passing-but-misleading test name is worse than two accurate ones.
-  it("surfaces a plain Error's own message unconditionally — describeApiError never substitutes the fallback for a non-ApiError", () => {
+  // Inverted 2026-11-29 (owner decision 1, f4b1a253): a plain Error's message is internal detail,
+  // so describeApiError substitutes the fallback rather than showing it.
+  it("shows the fallback, not a plain Error's own message — describeApiError redacts non-ApiErrors", () => {
     expect(describeTrashError({ errors: taxonomyHostKit, e: new Error("Failed to fetch"), fallback: "failed to delete" })).toEqual({
       alreadyGone: false,
-      message: "Failed to fetch",
+      message: "failed to delete",
     });
   });
 
@@ -266,20 +268,22 @@ describe("visibleTaxonomyError", () => {
   };
 
   it("skips a term delete that has no message (no error, or already gone) and shows the taxonomy delete failure", () => {
-    expect(visibleTaxonomyError({ errors: taxonomyHostKit, ...base, deleteTaxonomyError: new Error("taxonomy locked") })).toBe("taxonomy locked");
+    // Server refusals (ApiError) keep their own words; a plain Error would be redacted (f4b1a253).
+    expect(visibleTaxonomyError({ errors: taxonomyHostKit, ...base, deleteTaxonomyError: new ApiError({ message: "taxonomy locked", status: 409 }) })).toBe("taxonomy locked");
     expect(visibleTaxonomyError({ errors: taxonomyHostKit,
       ...base,
       deleteTermError: new ApiError({ message: "gone", status: 404 }, { code: "NOT_FOUND" }),
-      deleteTaxonomyError: new Error("taxonomy locked"),
+      deleteTaxonomyError: new ApiError({ message: "taxonomy locked", status: 409 }),
     })).toBe("taxonomy locked");
   });
 
   it("prefers a term delete failure over the taxonomy one and the list read", () => {
     expect(visibleTaxonomyError({ errors: taxonomyHostKit,
       ...base,
-      deleteTermError: new Error("term in use"),
-      deleteTaxonomyError: new Error("taxonomy locked"),
-      listError: new Error("list down"),
+      // Distinct server messages keep the priority observable (plain Errors would all redact).
+      deleteTermError: new ApiError({ message: "term in use", status: 409 }),
+      deleteTaxonomyError: new ApiError({ message: "taxonomy locked", status: 409 }),
+      listError: new ApiError({ message: "list down", status: 503 }),
     })).toBe("term in use");
   });
 
@@ -291,7 +295,7 @@ describe("visibleTaxonomyError", () => {
       deleteTaxonomyBlocked: true,
       deleteTaxonomyError: new Error("taxonomy locked"),
       listError: new Error("list down"),
-    })).toBe("list down");
+    })).toBe("Could not load taxonomies.");
     expect(visibleTaxonomyError({ errors: taxonomyHostKit, ...base })).toBeNull();
   });
 });

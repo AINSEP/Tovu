@@ -238,6 +238,6 @@ describe("useNewTermForm — injected port", () => {
       await result.current.submit(formEvent());
     });
 
-    expect(result.current.error).toBe("duplicate name");
+    expect(result.current.error).toBe("Failed to create term");
   });
 });

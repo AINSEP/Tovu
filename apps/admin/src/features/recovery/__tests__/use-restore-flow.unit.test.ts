@@ -401,17 +401,17 @@ describe("injected port (2026-08-14, Orc-BASH pass)", () => {
   });
 
   it.each([
-    ["planError", "idle"],
-    ["confirmError", "planned"],
-    ["executeError", "confirmed"],
-  ] as const)("a fake's %s reports its message and retains the last successful ceremony step", async (failure, step) => {
+    ["planError", "idle", "Failed to plan the restore"],
+    ["confirmError", "planned", "Failed to confirm the restore"],
+    ["executeError", "confirmed", "Failed to execute the restore"],
+  ] as const)("a fake's %s reports its step's fallback (plain Error redacted) and retains the last successful ceremony step", async (failure, step, message) => {
     const port = createFakeRestoreFlowPort({ [failure]: new Error("restore storage unavailable") });
     const { result } = renderHook(() => useRestoreFlow({ point: POINT, port, host: RESTORE_FLOW_HOST }));
     await waitFor(() => expect(result.current.disclosure).not.toBeNull());
     await act(() => result.current.startPlan());
     if (failure !== "planError") await act(() => result.current.doConfirm());
     if (failure === "executeError") await act(() => result.current.doExecute());
-    expect(result.current.ceremonyError).toBe("restore storage unavailable");
+    expect(result.current.ceremonyError).toBe(message);
     expect(result.current.step).toBe(step);
     expect(result.current.busy).toBe(false);
     expect(result.current.result).toBeNull();
@@ -453,7 +453,7 @@ describe("injected port (2026-08-14, Orc-BASH pass)", () => {
   it("surfaces a disclosure failure from the fake port's rejected computeRecoveryDisclosure", async () => {
     const port = createFakeRestoreFlowPort({ disclosureError: new Error("boom from fake") });
     const { result } = renderHook(() => useRestoreFlow({ point: POINT, port, host: RESTORE_FLOW_HOST }));
-    await waitFor(() => expect(result.current.error).toBe("boom from fake"));
+    await waitFor(() => expect(result.current.error).toBe("Failed to compute the discarded-write-window disclosure"));
     expect(result.current.disclosure).toBeNull();
   });
 });
