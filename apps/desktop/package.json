@@ -1,6 +1,6 @@
 {
   "name": "tovu-desktop",
-  "version": "0.1.33",
+  "version": "0.1.34",
   "private": true,
   "type": "module",
   "description": "Electron shell around the same Tovu the web mode serves. Additive: nothing outside imports it; it is a root npm workspace sharing the root install.",
