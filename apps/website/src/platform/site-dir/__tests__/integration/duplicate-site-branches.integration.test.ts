@@ -94,6 +94,20 @@ test("a source written before siteKeyId existed hands its siteId to the duplicat
   } finally { f.cleanup(); }
 });
 
+test("a source config written before timezone existed gives the duplicate a config with no timezone key", async () => {
+  const f = await fixture();
+  try {
+    const configPath = path.join(f.sourceDir, "config.json");
+    const { timezone, ...legacy } = JSON.parse(fs.readFileSync(configPath, "utf8")) as Record<string, unknown>;
+    assert.equal(typeof timezone, "string", "initSite writes a detected timezone, so the fixture really removes one");
+    fs.writeFileSync(configPath, JSON.stringify({ ...legacy, domain: "source.example", port: 4100 }));
+    await duplicateSite({ sourceDir: f.sourceDir, targetDir: f.targetDir });
+    const copied = JSON.parse(fs.readFileSync(path.join(f.targetDir, "config.json"), "utf8")) as Record<string, unknown>;
+    assert.deepEqual(Object.keys(copied).sort(), ["domain", "name", "port"]);
+    assert.deepEqual([copied.domain, copied.port], [null, null]);
+  } finally { f.cleanup(); }
+});
+
 test("an unlistable source directory is surfaced, not copied as empty", async (t) => {
   const f = await fixture();
   try {
