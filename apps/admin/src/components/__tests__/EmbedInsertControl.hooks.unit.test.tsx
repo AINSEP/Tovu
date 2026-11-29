@@ -170,6 +170,21 @@ describe("useEmbedInsertControl — formControl / menuControl are independent pi
   });
 });
 
+it("routes widget creation through an injected widgetPort and embeds the created widget", async () => {
+  const editor = fakeEditor();
+  const createWidget = vi.fn(async () => ({ widget: { id: "wid-new" } as never }));
+  const widgetPort = { listWidgets: vi.fn(async () => ({ widgets: [] })), createWidget };
+  const { result } = renderHook(() => useEmbedInsertControl({ editor }, { widgetPort, mintPlacementId: () => "pl-1" }));
+
+  act(() => result.current.formControl.setPickerType({ next: "contact-form" }));
+  await act(async () => {
+    await result.current.formControl.handleCreateNew({ title: "Signup", config: { a: 1 } });
+  });
+
+  expect(createWidget).toHaveBeenCalledExactlyOnceWith({ widgetType: "contact-form", title: "Signup", config: { a: 1 } });
+  expect(editor.commands.insertWidgetEmbed).toHaveBeenCalledExactlyOnceWith({ widgetEntryId: "wid-new", placementId: "pl-1" });
+});
+
 it("binds embed control copy to the caller's locale and keeps an unknown key readable", () => {
   const translate = createEmbedInsertControlTranslator({ locale: "es" });
   expect(translate({ key: "Media" })).toBe("Multimedia");
