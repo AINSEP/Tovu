@@ -33,6 +33,7 @@ import {
 
 import { importMediaEntity, type ImportMediaEntityDeps } from "@jini-ai/cms/media/site/import-media-entity";
 import { bytesMatchSha256, isValidSha256Hex } from "@jini-ai/cms/publish/transfer/blob-staging";
+import { createHostBlobWriteBindings } from "@jini-ai/cms/media/site/blob-write-bindings";
 
 const WORKSPACE_ID = "11111111-1111-1111-1111-111111111111";
 
@@ -92,15 +93,21 @@ function makeMediaRecord(overrides: Partial<MediaRecord> = {}): MediaRecord {
   };
 }
 
-function makeDeps(overrides: Partial<ImportMediaEntityDeps> = {}): ImportMediaEntityDeps & {
+function makeDeps(overrides: Partial<Omit<ImportMediaEntityDeps, "blobStore">> = {}): ImportMediaEntityDeps & {
   mediaRepo: InMemoryVersionedMediaRepo;
   assetBlobRepo: InMemoryAssetBlobRepo;
   blobStore: InMemoryBlobStore;
 } {
+  // Not overridable: the blob-write bindings below verify against THIS store.
+  const blobStore = new InMemoryBlobStore();
   return {
     mediaRepo: new InMemoryVersionedMediaRepo({}),
     assetBlobRepo: new InMemoryAssetBlobRepo({}),
-    blobStore: new InMemoryBlobStore(),
+    blobStore,
+    // The fence, canonical key and stored-byte verification Jini now requires — the same host
+    // bindings production uses (`features/media/publish-content.ts`), over this fixture's store.
+    createHash,
+    ...createHostBlobWriteBindings({ blobStore, bytesMatchSha256 }),
     clock: makeClock(),
     idGen: makeIdGen(),
     sha256: { isValidSha256Hex, bytesMatchSha256 },
@@ -334,8 +341,8 @@ test("importMediaEntity translates a slug acquired during the write window into 
   const result = await importMediaEntity({ deps, input: { workspaceId: WORKSPACE_ID, record: incoming, bytes: HELLO_BYTES, blobCreatedByPrincipal: "importer", baseVersion: null } });
   assert.deepEqual(result, { status: "blocked", code: "slug-taken", reason: "slug 'racing-slug' is already held by a different media ('racing-holder')" });
   assert.equal(await mediaRepo.findById({ workspaceId: WORKSPACE_ID, id: incoming.id }), null);
-  // The SQLite adapter materializes the Library columns' legacy defaults on read.
-  assert.deepEqual(await mediaRepo.findBySlug({ workspaceId: WORKSPACE_ID, slug: incoming.slug }), { ...holder, kind: "media", originalFilename: null });
+  // The SQLite adapter materializes the Library columns' legacy defaults, and "no captions" as null, on read.
+  assert.deepEqual(await mediaRepo.findBySlug({ workspaceId: WORKSPACE_ID, slug: incoming.slug }), { ...holder, kind: "media", originalFilename: null, captions: null });
   const blob = await deps.assetBlobRepo.findByHash({ workspaceId: WORKSPACE_ID, sha256: HELLO_SHA256 });
   assert.ok(blob, "append-only blobs written before the slug race remain reclaimable");
   assert.deepEqual(await deps.blobStore.get({ storageKey: blob.storageKey }), HELLO_BYTES);
