@@ -13,7 +13,7 @@ import { openFsFileForRead, resolveFsFilePath } from "../fs-files/fs-files.js";
 import { resolvePickedFolder } from "../fs-files/tool-registrations.js";
 
 import type { AssetTheme } from '@jini-ai/core/contracts/site/asset-transfer-tool-ports';
-import type { DocumentArchiveReaderPort } from '@jini-ai/cms/media';
+import type { DocumentArchiveReaderPort, VersionedMediaRepoPort } from '@jini-ai/cms/media';
 import type { FsFilesToolDeps } from '../fs-files/tool-registrations.js';
 import type { MediaImportToolDeps } from '@jini-ai/cms/media/site-import/bindings';
 import type { HttpClientPort } from '#src/platform/http/index';
@@ -36,7 +36,8 @@ export interface AssetHostPort<T extends AssetTheme = AssetTheme> {
   isThemeShapeRejection(required: { error: unknown }): boolean;
   saveLibraryDocument(required: { bytes: Uint8Array; name: string; principalId: string }, optional: { archiveReader?: DocumentArchiveReaderPort }): Promise<{ document: unknown }>;
 }
-export type AssetToolDeps = FsFilesToolDeps & MediaImportToolDeps & { mediaImportHttpClient: HttpClientPort; assetHost: AssetHostPort; documentArchiveReader?: DocumentArchiveReaderPort; resolveImportedMediaUrls: Parameters<typeof persistImportedMedia>[0]["resolvePublicUrls"] };
+/** The media tools edit metadata compare-and-set, so the shared repo also carries `saveIfVersion`. */
+export type AssetToolDeps = FsFilesToolDeps & MediaImportToolDeps & { mediaRepo: MediaImportToolDeps["mediaRepo"] & Pick<VersionedMediaRepoPort, "saveIfVersion">; mediaImportHttpClient: HttpClientPort; assetHost: AssetHostPort; documentArchiveReader?: DocumentArchiveReaderPort; resolveImportedMediaUrls: Parameters<typeof persistImportedMedia>[0]["resolvePublicUrls"] };
 
 export const ASSET_SOURCE_SCHEMA = { type: "object", additionalProperties: false, required: ["root", "path"], properties: {
   root: { type: "string", enum: ["site", "picked", "theme", "media"] },

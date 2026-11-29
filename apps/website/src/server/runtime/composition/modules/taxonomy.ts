@@ -96,7 +96,7 @@ export const registerAdminTaxonomyCreateTermRoute: TaxonomyRouteRegistrar = ({ e
 
 export const registerAdminTaxonomyRenameTermRoute: TaxonomyRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute(
-    { errors, app, spec: taxonomyRenameTermRoute, deps: { ...taxonomyWriteDeps({ deps }), taxonomyRepo: deps.taxonomyRepo } },
+    { errors, app, spec: taxonomyRenameTermRoute, deps: { ...taxonomyWriteDeps({ deps }), taxonomyRepo: deps.taxonomyRepo, termRepo: deps.termRepo } },
     { authorization: "direct", failure: { operation: "routes/taxonomy/rename-term", code: "INTERNAL_ERROR" } },
   );
 };
