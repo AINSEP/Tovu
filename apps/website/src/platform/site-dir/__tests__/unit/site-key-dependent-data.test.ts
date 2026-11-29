@@ -137,3 +137,8 @@ test("findSiteKeyDependentData: Postgres site — sealed secretRef without its f
   assert.equal(await findSiteKeyDependentData({ siteDir: dir }, { env: {} }), true);
   assert.equal(await findSiteKeyDependentData({ siteDir: dir }, { env: { TOVU_TEST_UNSET_PG_URL: "   " } }), true, "a blank connection string has nothing to connect with");
 });
+
+test("findSiteKeyDependentData: Postgres site — a connection string the server refuses is scanned and fails closed", async (t) => {
+  const dir = siteWithMeta(t, { storage: { kind: "postgres", secretRef: { env: "TOVU_TEST_REFUSED_PG_URL" } } });
+  assert.equal(await findSiteKeyDependentData({ siteDir: dir }, { env: { TOVU_TEST_REFUSED_PG_URL: "postgres://user-a:pw-a@127.0.0.1:1/none" } }), true);
+});
