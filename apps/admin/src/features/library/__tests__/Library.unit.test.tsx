@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
 import { mediaApi } from "@/features/media/api/media-api";
+import { authApi } from "@/features/auth/api/auth-api";
+import { usersApi } from "@/features/users/api/users-api";
 import { ADMIN_PANELS } from "@/panels";
 import { Library as LibraryRoute } from "@/panel-pages";
 import { Placeholder } from "@/components/Placeholder";
@@ -534,6 +536,23 @@ describe("Library production port (createApiLibraryPort)", () => {
     await expect(defaultLibraryPort.listDocuments()).resolves.toEqual({ media: [] });
     expect(replacement).toHaveBeenCalledTimes(1);
     replacement.mockRestore();
+  });
+
+  it("the live port sends uploads, the signed-in owner read and the user list to their own feature clients", async () => {
+    const input = { filename: "plan.md", dataBase64: "IyBQbGFu" };
+    const uploaded = { media: fakeDocument({ filename: "plan.md" }) };
+    const upload = vi.spyOn(mediaApi, "uploadDocument").mockResolvedValue(uploaded);
+    const owner = { user: { id: "owner-1", username: "Owner" } };
+    const me = vi.spyOn(authApi, "me").mockResolvedValue(owner as Awaited<ReturnType<typeof authApi.me>>);
+    const users = { users: [{ id: "owner-1", username: "Owner" }] };
+    const listUsers = vi.spyOn(usersApi, "listUsers").mockResolvedValue(users as Awaited<ReturnType<typeof usersApi.listUsers>>);
+    await expect(defaultLibraryPort.uploadDocument(input)).resolves.toBe(uploaded);
+    expect(upload).toHaveBeenCalledExactlyOnceWith(input);
+    await expect(defaultLibraryPort.me()).resolves.toBe(owner);
+    expect(me).toHaveBeenCalledExactlyOnceWith();
+    await expect(defaultLibraryPort.listUsers()).resolves.toBe(users);
+    expect(listUsers).toHaveBeenCalledExactlyOnceWith();
+    for (const spy of [upload, me, listUsers]) spy.mockRestore();
   });
 });
 
