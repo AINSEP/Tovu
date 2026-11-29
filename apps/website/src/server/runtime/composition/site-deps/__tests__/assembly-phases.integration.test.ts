@@ -58,6 +58,12 @@ test("without those overrides, and with a blank consent region header, the route
   for (const key of ["nativeApprovalMemory", "approvalIdentityForRun", "outboundTestOrigins", "consentTrustedRegionHeader"] as const) assert.equal(deps[key], undefined, key);
 });
 
+test("with no consent region header in the environment, the route deps carry no trusted region header", async t => {
+  withConsentHeader(t, undefined);
+  const { deps } = await bootSite(t);
+  assert.equal(deps.consentTrustedRegionHeader, undefined);
+});
+
 test("the late-bound ports read the finished deps: static-copy label, active theme, published posts and saved keys", async t => {
   const { deps, site } = await bootSite(t);
   assert.equal(await deps.resolveActiveThemeId(), "tovu-starter");
