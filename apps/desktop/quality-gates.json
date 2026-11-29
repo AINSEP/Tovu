@@ -10,6 +10,12 @@
       "_comment": "The PRIMARY half of the packaging safety gate (2026-09-12): refuses to let `npm run package` proceed while apps/desktop is still being written to. It runs first in this list on purpose — a dirty-tree refusal is cheap and should catch nearly everything before the expensive build/stage/electron-builder steps even start. The BACKSTOP half — byte-for-byte verification of the finished app.asar against source — cannot live in this manifest at all: `npm run gates` runs before `electron-builder` in the `package` script, so there is no artifact yet for a gate here to inspect. That half is `scripts/verify-package.ts`, appended as the final step of `package.json`'s `package` script instead. See ADS-memory/reports/2026-09-12-packaging-asar-corruption.md and scripts/check-tree-quiet.ts's header (predicate: @jini-ai/devops/packaging/electron treeQuietProblems) for the full mechanism this protects against."
     },
     {
+      "id": "single-jini",
+      "run": "node scripts/check-single-jini.ts",
+      "enabled": true,
+      "_comment": "2026-11-29: apps/desktop became a root npm workspace so desktop and website code load ONE copy of every @jini-ai/* package (two copies broke `instanceof ClientFacingError` across that boundary, 0d5e718915). This gate fails when any @jini-ai/* package exists at two real paths across the root install and its workspace members, e.g. a stale apps/desktop/node_modules from before the switch. apps/admin and apps/site-chat keep separate installs on purpose and are not scanned."
+    },
+    {
       "id": "tests",
       "run": "npm test",
       "enabled": true
