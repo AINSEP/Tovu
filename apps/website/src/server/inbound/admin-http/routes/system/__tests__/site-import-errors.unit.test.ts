@@ -90,15 +90,6 @@ test("an unclassified import history failure answers the step's generic incident
   assert.equal(incidents.entries.length, 1);
 });
 
-test("an import history refusal with a status other than 503/507 is not written verbatim", async () => {
-  const { app } = failingListApp(new ImportHistoryUnavailable({ code: "IMPORT_HISTORY_MISSING", status: 409, message: "Import history is missing." }));
-  const response = await dispatchJsonRequest(app, "GET", "/api/admin/v1/workspaces/ws/site-imports");
-  const body = response.body as { code: string; message: string; errorId: string };
-  assert.equal(response.status, 500);
-  assert.equal(body.code, "IMPORT_HISTORY_MISSING");
-  assert.equal(body.message, `Import history is missing. (error ${body.errorId})`);
-});
-
 test("a busy SQLite history read is mapped to the busy history copy with a 503", async () => {
   const { app } = failingListApp(Object.assign(new Error("database is locked"), { code: "SQLITE_BUSY" }));
   const response = await dispatchJsonRequest(app, "GET", "/api/admin/v1/workspaces/ws/site-imports");

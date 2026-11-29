@@ -110,6 +110,7 @@ test("workspaceIdOverride supplied: the store handed to onStoreOpened closes the
     assert.ok(store);
     assert.ok(deps.contentKernel);
     const validationConnection = sqliteConnectionOf({ kernel: deps.contentKernel });
+    assert.ok(validationConnection, "the content kernel exposes its SQLite validation connection");
     await settle(deps);
     assert.equal(validationConnection.open, true);
     await store.close();
