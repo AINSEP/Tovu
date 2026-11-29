@@ -8,7 +8,8 @@ import { loadPluginContributionsFromSource, type LoadPluginContributions } from 
 import { loadMediaProviderRegistry, parseMediaProvidersFile } from "@jini-ai/cms/media/site-generation/media-provider-registry";
 import { contributeProviders, defineProviderContribution, type ProviderContributionDescriptor } from "@jini-ai/agent-plugins/lifecycle";
 import { MEDIA_PROVIDER_CONTRACT, type MediaProviderContribution } from "@jini-ai/integrations/media-providers";
-import { buildNoCredentialError, createHostMediaProviderRegistry, hostMediaProviderRegistryId } from "../host-media-providers.js";
+import type { HttpClientPort, HttpRequest } from "@jini-ai/core/primitives";
+import { buildNoCredentialError, createHostMediaProviderRegistry, defaultGenerateMedia, hostMediaProviderRegistryId } from "../host-media-providers.js";
 
 /** Host binding, as in composition `deps.ts`: Tovu names the manifest file and supplies the cross-package seams. */
 const MEDIA_PROVIDERS_FILENAME = "tovu-media-providers.json";
@@ -220,3 +221,46 @@ test("a credential diagnostic for an unlisted vendor retains the vendor id and i
     "counterpart for generation vendors) then retry this tool once with the same model. " +
     "this will not resolve without that credential being added.");
 });
+
+/** A host HTTP client double: records each request and answers the acme vendor's one generation call. */
+function recordingHttpClient(sent: HttpRequest[]): HttpClientPort {
+  return { send: async ({ request }) => {
+    sent.push(request);
+    return { status: 200, headers: { "content-type": "image/png" }, bodyText: "", bodyBytes: new Uint8Array([7, 8, 9]), bodyTruncated: false, bodyBytesTruncated: false, finalUrl: request.url };
+  } };
+}
+
+/** The acme vendor loaded into the host registry, its adapter returning the response bytes as the image. */
+async function acmeRegistry(t: test.TestContext) {
+  const vendor = `export default {
+  provider: { id: "acme-media", label: "Acme Media", hint: "plugin vendor", integrated: true },
+  models: [{ id: "acme-image-1", label: "acme-image-1", hint: "", provider: "acme-media", caps: ["t2i"], surface: "image" }],
+  adapters: { image: {
+    buildRequest: ({ credentials }) => ({ url: "https://api.acme.example/v1/images", init: { method: "POST", headers: { authorization: "Bearer " + credentials.apiKey } }, meta: undefined }),
+    parseResponse: async ({ resp }) => ({ bytes: new Uint8Array(await resp.arrayBuffer()), providerNote: "acme" }),
+  } },
+};
+`;
+  const loadContributions = await pluginSource(t, { [MEDIA_PROVIDERS_FILENAME]: manifest([{ id: "acme_media", module: "acme.mjs" }]), "acme.mjs": vendor });
+  const { registry, refusals } = await loadMediaProviderRegistry({ workspaceId: "ws", loadContributions, ...mediaProviderPorts });
+  assert.deepEqual(refusals, []);
+  return registry;
+}
+
+for (const withSignal of [false, true]) {
+  test(`defaultGenerateMedia generates through the host HTTP client ${withSignal ? "forwarding" : "without"} a caller abort signal`, async (t) => {
+    const registry = await acmeRegistry(t);
+    const sent: HttpRequest[] = [];
+    const signal = new AbortController().signal;
+    const required = {
+      request: { surface: "image" as const, model: "acme-image-1", prompt: "a red bicycle" },
+      credentials: { apiKey: "tok-a" },
+      options: { providerId: "acme-media", allowStubFallback: false, httpClient: recordingHttpClient(sent), registry },
+    };
+    const result = withSignal ? await defaultGenerateMedia(required, { signal }) : await defaultGenerateMedia(required);
+    assert.deepEqual([...result.bytes], [7, 8, 9]);
+    assert.deepEqual([result.providerId, result.providerNote, result.usedStubFallback], ["acme-media", "acme", false]);
+    assert.deepEqual(sent.map(request => [request.method, request.url, request.headers.authorization]), [["POST", "https://api.acme.example/v1/images", "Bearer tok-a"]]);
+    assert.equal(sent[0]!.signal === signal, withSignal);
+  });
+}
