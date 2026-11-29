@@ -94,6 +94,31 @@ test("workspaceIdOverride supplied: resolves to the NAMED workspace, not the def
   }
 });
 
+test("workspaceIdOverride supplied: the store handed to onStoreOpened closes the composition store, then the borrowed validation connection", async () => {
+  const dbPath = mkTempDbPath();
+  const opened: SiteStore[] = [];
+  let deps: Awaited<ReturnType<typeof createSiteRouteDepsForWorkspace>> | undefined;
+  try {
+    const seedDb = openContentDb({ filePath: dbPath });
+    seedDb.insert(workspaces).values({ id: "ws-hooked", name: "Hooked", slug: "hooked", createdAt: "2026-01-01T00:00:00.000Z" }).run();
+    seedDb.$client.close();
+
+    deps = await createSiteRouteDepsForWorkspace({ workspaceIdOverride: "ws-hooked" }, { dbPath, onStoreOpened: ({ store }, _optional = {}) => { opened.push(store); } });
+    assert.equal(deps.workspaceId, "ws-hooked");
+    assert.equal(opened.length, 1, "the caller's hook receives exactly one owning store");
+    const [store] = opened;
+    assert.ok(store);
+    assert.ok(deps.contentKernel);
+    const validationConnection = sqliteConnectionOf({ kernel: deps.contentKernel });
+    await settle(deps);
+    assert.equal(validationConnection.open, true);
+    await store.close();
+    assert.equal(validationConnection.open, false, "the wrapper's close releases the borrowed validation connection after the store");
+  } finally {
+    fs.rmSync(path.dirname(dbPath), { recursive: true, force: true });
+  }
+});
+
 test("workspaceIdOverride names a workspace that does not exist: throws loudly rather than silently falling back to the default — the exact failure mode this fix exists to prevent", async () => {
   const dbPath = mkTempDbPath();
   try {
