@@ -214,5 +214,17 @@ test("import: a pinned boot inside the sites home can create sibling sites witho
     // The switcher's own base still wins when it is enabled for a switchable binding.
     const switchable = { ...pinned, switcherCompatible: true, switcherBase: path.join(root, "repo") };
     assert.equal(siteCreationBaseForBinding({ binding: switchable }, { ...options, env: { ...options.env, TOVU_ENABLE_SITE_SWITCHER: "1" } }), path.join(root, "repo"));
+    // No cwd anywhere: the process's own cwd is the base a sibling is created from.
+    assert.equal(siteCreationBaseForBinding({ binding: pinned }, { homeDir: root, env: options.env }), process.cwd());
+    // No env: the process environment decides, both where the sites home is and whether this is production.
+    const saved = { home: process.env.TOVU_SITES_HOME, nodeEnv: process.env.NODE_ENV };
+    const restore = (key: "TOVU_SITES_HOME" | "NODE_ENV", value: string | undefined) => { if (value === undefined) delete process.env[key]; else process.env[key] = value; };
+    try {
+      process.env.TOVU_SITES_HOME = home;
+      delete process.env.NODE_ENV;
+      assert.equal(siteCreationBaseForBinding({ binding: pinned }, { cwd, homeDir: root }), cwd);
+      process.env.NODE_ENV = "production";
+      assert.equal(siteCreationBaseForBinding({ binding: pinned }, { cwd, homeDir: root }), null);
+    } finally { restore("TOVU_SITES_HOME", saved.home); restore("NODE_ENV", saved.nodeEnv); }
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });

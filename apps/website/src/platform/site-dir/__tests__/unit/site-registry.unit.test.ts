@@ -9,7 +9,7 @@ import test from "node:test";
 import { openContentDbReadOnly } from "../../../db/sqlite/content-db.js";
 import { posts as postsTable } from "../../../db/schema.sqlite.js";
 import { ValidationError } from "../../errors.js";
-import { describeSiteBinding as describeSiteBindingReal, includeServingSite, listSites as listSitesReal, listSitesForBinding, SITE_BINDING_NOT_SWITCHABLE_ENV, SITE_NAME_PATTERN, switcherBaseForBinding } from "../../site-registry.js";
+import { describeSiteBinding as describeSiteBindingReal, describeSiteBindingForDir, includeServingSite, listSites as listSitesReal, listSitesForBinding, SITE_BINDING_NOT_SWITCHABLE_ENV, SITE_NAME_PATTERN, switcherBaseForBinding } from "../../site-registry.js";
 import { createSite as createSiteReal } from "#src/server/runtime/composition/site-dir";
 
 /** Existing switcher characterizations deliberately configure their checkout fixture as home.
@@ -156,6 +156,17 @@ test("describeSiteBinding: TOVU_SITE_DIR is reported as an override, because it 
   assert.equal(binding.dir, path.resolve("/elsewhere/my-site"));
   assert.equal(binding.name, "my-site");
   assert.equal(binding.dirOverridden, true);
+});
+
+test("describeSiteBindingForDir: the process's own folder keeps its binding; any other folder gets a pinned, non-switchable one", () => {
+  const options = isolatedOptions({ cwd: "/repo", env: {} });
+  const own = describeSiteBinding({ cwd: "/repo", env: {} });
+  assert.deepEqual(describeSiteBindingForDir({ dir: `${own.dir}${path.sep}` }, options), own);
+  assert.equal(own.switcherCompatible, true);
+  const other = path.join("/tmp", "scratch", "disposable-site");
+  assert.deepEqual(describeSiteBindingForDir({ dir: other }, options), {
+    dir: other, name: "disposable-site", dirOverridden: false, switcherBase: path.join("/tmp", "scratch"), switcherCompatible: false,
+  });
 });
 
 test("describeSiteBinding: switcherCompatible stays true for every binding that really is <cwd>/sites-relative", async () => {
