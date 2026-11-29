@@ -99,3 +99,16 @@ it("uses the host's fallback error when the connect port throws an untyped error
   expect(connect).toHaveBeenCalledExactlyOnceWith({ serverId: "research" });
   expect(onConnected).not.toHaveBeenCalled();
 });
+
+it("without host overrides opens the real browser popup and shows the shared default sign-in error", async () => {
+  const windowOpen = vi.spyOn(window, "open").mockReturnValue(null);
+  const connect = vi.spyOn(integrationsApi, "connectExternalMcpOAuth").mockRejectedValue(new Error("offline"));
+  const onConnected = vi.fn();
+  const { result } = renderHook(() => useHostExternalMcpOAuthConnect({ serverId: "research", grant: "authorization_code", onConnected }));
+
+  await act(() => result.current.connect());
+  expect(result.current.state).toEqual({ phase: "idle", error: "Sign-in could not start." });
+  expect(windowOpen).toHaveBeenCalledExactlyOnceWith("about:blank", "_blank", "popup,width=520,height=720");
+  expect(connect).toHaveBeenCalledExactlyOnceWith({ serverId: "research" });
+  expect(onConnected).not.toHaveBeenCalled();
+});
