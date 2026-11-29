@@ -47,11 +47,11 @@ describe("media error presentation", () => {
   it("uses the supplied fallback for empty API errors and non-Error failures", () => {
     expect(describeApiError({ e: new ApiError({ message: "", status: 503 }, { code: "UNAVAILABLE" }), fallback: "Try again" })).toBe("Try again");
     expect(describeApiError({ e: "unstructured failure", fallback: "Try again" })).toBe("Try again");
-    expect(describeApiError({ e: new Error("network unavailable"), fallback: "Try again" })).toBe("network unavailable");
+    expect(describeApiError({ e: new Error("network unavailable"), fallback: "Try again" })).toBe("Try again"); // plain Error redacted (f4b1a253)
   });
 
   it("prioritizes trash over purge and list failures even after media has loaded", () => {
-    expect(visibleMediaError({ trashError: new Error("Trash refused"), purgeError: new Error("Purge refused"), restoreError: null, restoreFallback: "Restore failed",
+    expect(visibleMediaError({ trashError: new ApiError({ message: "Trash refused", status: 409 }), purgeError: new ApiError({ message: "Purge refused", status: 409 }), restoreError: null, restoreFallback: "Restore failed",
       listError: new Error("Refresh failed"), hasMedia: true, deleteFallback: "Delete failed", listFallback: "Load failed" })).toBe("Trash refused");
   });
 
@@ -62,7 +62,7 @@ describe("media error presentation", () => {
 
   it("shows an initial list failure but keeps a background refresh failure off loaded media", () => {
     const input = { trashError: null, purgeError: null, restoreError: null, restoreFallback: "Restore failed", listError: new Error("Offline"), deleteFallback: "Delete failed", listFallback: "Load failed" };
-    expect(visibleMediaError({ ...input, hasMedia: false })).toBe("Offline");
+    expect(visibleMediaError({ ...input, hasMedia: false })).toBe("Load failed");
     expect(visibleMediaError({ ...input, hasMedia: true })).toBeNull();
     expect(visibleMediaError({ ...input, listError: null, hasMedia: false })).toBeNull();
   });
@@ -70,7 +70,7 @@ describe("media error presentation", () => {
   it("shows a restore failure (fallback when empty) ahead of a loaded list's refresh error", () => {
     const input = { trashError: null, purgeError: null, restoreFallback: "Restore failed", listError: new Error("Offline"), deleteFallback: "Delete failed", listFallback: "Load failed", hasMedia: true };
     expect(visibleMediaError({ ...input, restoreError: new ApiError({ message: "", status: 409 }, { code: "CONFLICT" }) })).toBe("Restore failed");
-    expect(visibleMediaError({ ...input, restoreError: new Error("Restore refused") })).toBe("Restore refused");
+    expect(visibleMediaError({ ...input, restoreError: new ApiError({ message: "Restore refused", status: 409 }) })).toBe("Restore refused");
   });
 });
 
@@ -226,7 +226,7 @@ describe("useMedia — injected port (no fetch stub)", () => {
     await act(async () => { await result.current.upload(); });
     expect(result.current.uploading).toBe(false);
     // Upload failures show in the upload dialog, which stays open; the page banner stays clear.
-    expect(result.current.uploadError).toBe("Upload unavailable");
+    expect(result.current.uploadError).toBe("upload failed");
     expect(result.current.error).toBeNull();
     expect(result.current.uploadOpen).toBe(true);
     await act(async () => { await result.current.upload(); });
@@ -250,7 +250,7 @@ describe("useMedia — injected port (no fetch stub)", () => {
     Object.defineProperty(input, "files", { value: [new File(["pixel"], "pixel.png", { type: "image/png" })] });
     result.current.fileInputRef.current = input;
     await act(async () => { await result.current.upload(); });
-    expect(result.current.uploadError).toBe("File could not be read");
+    expect(result.current.uploadError).toBe("upload failed");
     expect(result.current.uploading).toBe(false);
     expect(uploadSpy).not.toHaveBeenCalled();
   });
