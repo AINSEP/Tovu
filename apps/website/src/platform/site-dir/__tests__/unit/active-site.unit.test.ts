@@ -277,3 +277,18 @@ test("readPersistedActiveSite: sibling — a non-ENOENT read error propagates, n
     fs.rmSync(cwd, { recursive: true, force: true });
   }
 });
+
+test("persistActiveSite and readPersistedActiveSite: a .env that is a directory (EISDIR) propagates under any user and is left in place", () => {
+  const cwd = mkRepoRootFixture();
+  const envPath = path.join(cwd, ".env");
+  try {
+    fs.mkdirSync(envPath);
+    fs.writeFileSync(path.join(envPath, "keep"), "x");
+    assert.throws(() => persistActiveSite({ name: "new-site" }, { cwd }), { code: "EISDIR", syscall: "read" });
+    assert.throws(() => readPersistedActiveSite({ cwd }), { code: "EISDIR" });
+    assert.equal(fs.statSync(envPath).isDirectory(), true);
+    assert.deepEqual(fs.readdirSync(envPath), ["keep"]);
+  } finally {
+    fs.rmSync(cwd, { recursive: true, force: true });
+  }
+});
