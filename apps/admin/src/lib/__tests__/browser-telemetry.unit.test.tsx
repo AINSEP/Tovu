@@ -100,3 +100,32 @@ it("posts only the settled pageview using the live host's cookie and keepalive s
     body: JSON.stringify({ type: "pageview", route: "/admin/pages/:slug" }),
   }));
 });
+
+it("caps live error posts per wall-clock minute, reopening the window once a minute passes", async () => {
+  vi.useFakeTimers({ now: Date.UTC(2026, 0, 1) });
+  vi.resetModules();
+  vi.stubEnv("MODE", "production");
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({}));
+  vi.stubGlobal("fetch", fetch);
+  const { adminTelemetry } = await import("../browser-telemetry");
+  adminTelemetry.setSignedIn(true);
+  for (let n = 0; n < 11; n += 1) adminTelemetry.reportError({ error: new Error(`boom ${n}`) });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fetch).toHaveBeenCalledTimes(10);
+  await vi.advanceTimersByTimeAsync(60_001);
+  adminTelemetry.reportError({ error: new Error("boom later") });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fetch).toHaveBeenCalledTimes(11);
+  expect(JSON.parse(String(fetch.mock.calls[10]?.[1]?.body))).toMatchObject({ type: "error", message: "boom later" });
+});
+
+it("under Vitest the shared instance accepts a signed-in error without any network request", async () => {
+  vi.resetModules();
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({}));
+  vi.stubGlobal("fetch", fetch);
+  const { adminTelemetry } = await import("../browser-telemetry");
+  adminTelemetry.setSignedIn(true);
+  expect(() => adminTelemetry.reportError({ error: new Error("boom in test") })).not.toThrow();
+  await Promise.resolve();
+  expect(fetch).not.toHaveBeenCalled();
+});
