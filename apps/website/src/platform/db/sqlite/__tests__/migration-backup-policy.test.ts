@@ -138,7 +138,7 @@ test("a backup failure that is not disk-full refuses the boot instead of skippin
   const { file, db } = fixture(t);
   t.mock.method(db.$client, "backup", async () => { throw Object.assign(new Error("permission denied"), { code: "EACCES" }); });
   await assert.rejects(migrateSqliteContentFile({ db, filePath: file, ...testCopyPorts({ filePath: file }) }), { code: "EACCES" });
-  assert.equal(db.$client.prepare("SELECT count(*) AS n FROM tovu_migrations WHERE id = '0037_media_source_metadata'").get()?.n, 0);
+  assert.equal((db.$client.prepare("SELECT count(*) AS n FROM tovu_migrations WHERE id = '0037_media_source_metadata'").get() as { n: number } | undefined)?.n, 0);
 });
 
 test("a disk-full backup failure that is not an Error is logged by its string form", async t => {
