@@ -72,7 +72,7 @@ describe("usePublishCredentials — initial load", () => {
 
     await waitFor(() => expect(result.current.loadError).not.toBeNull());
     expect(result.current.loadError).toContain("Could not load publish credentials");
-    expect(result.current.loadError).toContain("disk error");
+    expect(result.current.loadError).toBe("Could not load publish credentials (unknown error).");
     expect(result.current.rows).toBeUndefined();
     expect(result.current.executionMode).toBeUndefined();
   });
@@ -603,7 +603,7 @@ describe("usePublishCredentials — a credential change must be observable until
     });
 
     const row = githubRow(result.current.rows);
-    expect(row.selectError).toBe("Could not switch the publishing token (network down). Publishing still uses the one shown.");
+    expect(row.selectError).toBe("Could not switch the publishing token (unknown error). Publishing still uses the one shown.");
     expect(row.saved?.id).toBe("cred-1");
     expect(row.selectingCredentialId).toBeNull();
     expect(result.current.credentialChangePending).toBe(false);
@@ -779,7 +779,7 @@ describe("usePublishCredentials — verify (the 'hit verify on the token' button
 
     const row = result.current.rows!.find((r) => r.providerId === "github-pages")!;
     expect(row.verifyError).toContain("Could not verify this token");
-    expect(row.verifyError).toContain("network down");
+    expect(row.verifyError).toBe("Could not verify this token (unknown error).");
     expect(row.verifying).toBe(false);
     expect(row.verification).toBeUndefined();
   });
@@ -801,7 +801,7 @@ describe("usePublishCredentials — verify (the 'hit verify on the token' button
     const row = result.current.rows!.find((r) => r.providerId === "github-pages")!;
     expect(row.verification).toEqual(verification);
     expect(row.verifyError).toContain("Could not verify this token");
-    expect(row.verifyError).toContain("network down");
+    expect(row.verifyError).toBe("Could not verify this token (unknown error).");
     expect(row.verifying).toBe(false);
     expect(verifyCredential).toHaveBeenCalledTimes(2);
   });
@@ -848,7 +848,7 @@ describe("usePublishCredentials — save, error handling", () => {
 
     const row = result.current.rows!.find((r) => r.providerId === "vercel")!;
     expect(row.error).toContain("Could not save this token");
-    expect(row.error).toContain("network down");
+    expect(row.error).toBe("Could not save this token (Unknown error).");
     expect(row.values.token ?? "").toBe("vc_abc"); // never discarded on failure — the operator should not have to retype it
     expect(row.saving).toBe(false);
   });

@@ -620,7 +620,7 @@ describe("injected port (useX(dependencies) / useWiredX() conversion coverage)",
     await act(async () => {
       await result.current.onCreatePolicy({ preventDefault: () => {} } as unknown as React.FormEvent);
     });
-    await waitFor(() => expect(result.current.policyError).toBe("create denied"));
+    await waitFor(() => expect(result.current.policyError).toBe("failed to create policy"));
     expect(result.current.policyName).toBe("New Policy");
     expect(result.current.policyDescription).toBe("Limits posts");
     expect(result.current.policySaving).toBe(false);
@@ -668,7 +668,7 @@ describe("injected port (useX(dependencies) / useWiredX() conversion coverage)",
       result.current.setEditingPolicyDescription("Updated description");
     });
     await act(async () => result.current.onSavePolicy({ policyId: POLICY.id }));
-    expect(result.current.rowError).toBe("update denied");
+    expect(result.current.rowError).toBe("failed to update policy");
     expect(result.current.editingPolicyId).toBe(POLICY.id);
     expect(result.current.editingPolicyName).toBe("Renamed Policy");
     expect(result.current.editingPolicyDescription).toBe("Updated description");
@@ -772,7 +772,7 @@ describe("injected port (useX(dependencies) / useWiredX() conversion coverage)",
       await result.current.onRemovePermission({ policyId: POLICY.id, policyPermissionId: PERMISSION_ROW.id });
     });
 
-    expect(result.current.rowError).toBe("boom");
+    expect(result.current.rowError).toBe("failed to remove permission");
     expect(port.policyPermissions).toEqual([PERMISSION_ROW]);
     expect(result.current.removingPermissionId).toBeNull();
   });
@@ -791,7 +791,7 @@ describe("injected port (useX(dependencies) / useWiredX() conversion coverage)",
       await result.current.onWritePermission({ policyId: POLICY.id });
     });
 
-    expect(result.current.rowError).toBe("boom");
+    expect(result.current.rowError).toBe("failed to add permission");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -866,7 +866,7 @@ describe("injected port (useX(dependencies) / useWiredX() conversion coverage)",
         await result.current.onConfirmRemovePermission();
       });
 
-      expect(result.current.rowError).toBe("boom");
+      expect(result.current.rowError).toBe("failed to remove permission");
       expect(result.current.pendingPermissionRemove).toBeNull();
       expect(port.policyPermissions).toEqual([PERMISSION_ROW]);
     });
