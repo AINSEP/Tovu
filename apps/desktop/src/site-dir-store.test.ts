@@ -332,6 +332,15 @@ test("resolveSiteDir passes null to pickDir when there is nothing to reject (no 
   assert.equal(received, null);
 });
 
+test("resolveSiteDir fails with a specific reason when nothing is remembered and there is no folder picker", async () => {
+  const statePath = tempStatePath();
+  await assert.rejects(
+    resolveSiteDir({ statePath, repoRoot: fakeRepoRoot() }),
+    { message: "site directory selection has no folder picker" },
+  );
+  assert.equal(fs.existsSync(statePath), false);
+});
+
 test("resolveSiteDir remembers what the user picked, so the next launch does not ask", async () => {
   const statePath = tempStatePath();
   const picked = fakeSiteDir();
@@ -452,6 +461,41 @@ test("initSiteDir surfaces Tovu's own error code when init fails", async () => {
   );
 });
 
+test("initSiteDir reports the raw trimmed output when a failed init prints no `tovu: CODE:` line", async () => {
+  await assert.rejects(
+    initSiteDir({
+      repoRoot: fakeRepoRoot(),
+      dir: "/somewhere",
+      baseEnv: {},
+      spawnFn: () => fakeInitChild(1, "  Segmentation fault  \n"),
+    }),
+    { message: "tovu init failed for /somewhere: Segmentation fault" },
+  );
+});
+
+test("initSiteDir hands the successful init's output to onInitOutput before resolving the dir", async () => {
+  const seen: Array<{ output: string }> = [];
+  const child = fakeInitChild(0);
+  child.stdout.write("agent-plugin-tokens: none\n");
+  const dir = await initSiteDir({
+    repoRoot: fakeRepoRoot(),
+    dir: "/a/new/site",
+    baseEnv: {},
+    spawnFn: () => child,
+    onInitOutput: (event) => { seen.push(event); },
+  });
+  assert.equal(dir, "/a/new/site");
+  assert.deepEqual(seen, [{ output: "agent-plugin-tokens: none\n" }]);
+});
+
+test("initSiteDir resolves without writing anything when the spawned child has no stdin", async () => {
+  const child = Object.assign(fakeInitChild(0), { stdin: null });
+  assert.equal(
+    await initSiteDir({ repoRoot: fakeRepoRoot(), dir: "/a/new/site", baseEnv: {}, spawnFn: () => child }),
+    "/a/new/site",
+  );
+});
+
 // Regression: `tovu init`'s import chain reaches the SAME module-load-time `createApp()` `tovu
 // serve` does (`program.ts` statically imports both `init.js` and `serve.js`), so a spawned `tovu
 // init` with no `TOVU_SITE_DIR` crashes from a cwd with no `sites/tovu-com` exactly the way `serve`
@@ -552,6 +596,20 @@ test("initSiteDir: tokens that never reached the child fail the create even when
   });
   assert.deepEqual(uncaught.map((error) => error.message), []);
   assert.equal(result, "tovu init for /a/new/site could not receive its Agent Plugin tokens: write EPIPE");
+});
+
+test("initSiteDir names the create credentials, not the tokens, when a chosen password never reached the child", async () => {
+  const child = Object.assign(fakeInitChild(0), { stdin: new Writable({ write: (_chunk, _encoding, callback) => callback(Object.assign(new Error("write EPIPE"), { code: "EPIPE" })) }) });
+  const stdinClosed = new Promise(resolve => child.stdin.once("close", resolve));
+  const result = await initSiteDir({
+    repoRoot: fakeRepoRoot(),
+    dir: "/a/new/site",
+    baseEnv: {},
+    adminPassword: "pw-a",
+    spawnFn: () => child,
+  }).then(() => "resolved", (error: Error) => error.message);
+  await stdinClosed;
+  assert.equal(result, "tovu init for /a/new/site could not receive its create credentials: write EPIPE");
 });
 
 test("initSiteDir creates a complete blank site with the requested name through Tovu's actual CLI", async (t) => {
