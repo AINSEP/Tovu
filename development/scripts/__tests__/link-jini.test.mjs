@@ -21,15 +21,15 @@ function writeJson({ file, value }) {
   fs.writeFileSync(file, JSON.stringify(value));
 }
 
-function buildFixture() {
+function buildFixture({ workspaces } = {}) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "link-jini-")));
   const repo = path.join(root, "repo");
   const jini = path.join(root, "Jini", "packages");
   fs.mkdirSync(path.join(repo, "development", "scripts"), { recursive: true });
-  for (const name of ["link-jini.mjs", "jini-links.mjs"]) {
+  for (const name of ["link-jini.mjs", "jini-links.mjs", "unlink-jini.mjs"]) {
     fs.copyFileSync(path.join(scriptsDir, name), path.join(repo, "development", "scripts", name));
   }
-  writeJson({ file: path.join(repo, "package.json"), value: { dependencies: { "@jini-ai/core": "^0.7.0" } } });
+  writeJson({ file: path.join(repo, "package.json"), value: { workspaces, dependencies: { "@jini-ai/core": "^0.7.0" } } });
   const apps = { admin: ["core"], desktop: ["core", "platform"], "site-chat": ["core"], "later-app": ["platform"], "no-jini-app": [] };
   for (const [app, names] of Object.entries(apps)) {
     const dependencies = Object.fromEntries(names.map((name) => [`@jini-ai/${name}`, "^0.7.0"]));
@@ -42,8 +42,8 @@ function buildFixture() {
   return { root, repo, jini };
 }
 
-function runLink({ repo, jini }, args = []) {
-  return execFileSync(process.execPath, [path.join(repo, "development", "scripts", "link-jini.mjs"), ...args], {
+function runLink({ repo, jini }, args = [], script = "link-jini.mjs") {
+  return execFileSync(process.execPath, [path.join(repo, "development", "scripts", script), ...args], {
     env: { ...process.env, JINI_PACKAGES_DIR: jini },
     encoding: "utf8",
   });
@@ -82,5 +82,26 @@ test("link-jini --dry-run changes nothing and a second run is a no-op", () => {
     assert.equal(fs.existsSync(path.join(fixture.repo, "development", ".jini-link-state.json")), false);
     runLink(fixture);
     assert.match(runLink(fixture), /\(0 link\(s\) changed\)/);
+  } finally { fs.rmSync(fixture.root, { recursive: true, force: true }); }
+});
+
+/*
+ * apps/desktop is a root workspace member: its @jini-ai/* deps are hoisted into the ROOT
+ * node_modules, so linking them again under apps/desktop/node_modules would recreate the second
+ * module instance the single install removed, and `npm install` inside a member is a second root
+ * install. A package npm had to NEST under the member (a version conflict) is still linked there,
+ * so a linked checkout never leaves a nested registry copy behind.
+ */
+test("link-jini links a workspace member's direct deps at the root and only its nested copies in the member", () => {
+  const fixture = buildFixture({ workspaces: ["packages/*", "apps/desktop"] });
+  try {
+    runLink(fixture);
+    assert.equal(linkTarget({ repo: fixture.repo, app: ["."], name: "platform" }), path.join(fixture.jini, "platform"));
+    assert.equal(linkTarget({ repo: fixture.repo, app: ["apps", "desktop"], name: "core" }), null);
+    assert.equal(linkTarget({ repo: fixture.repo, app: ["apps", "desktop"], name: "platform" }), path.join(fixture.jini, "platform"));
+    const unlinkPlan = runLink(fixture, ["--dry-run"], "unlink-jini.mjs");
+    assert.match(unlinkPlan, /would run npm install in \.\n/);
+    assert.doesNotMatch(unlinkPlan, /npm install in apps\/desktop/);
+    assert.match(unlinkPlan, /would unlink platform/);
   } finally { fs.rmSync(fixture.root, { recursive: true, force: true }); }
 });
