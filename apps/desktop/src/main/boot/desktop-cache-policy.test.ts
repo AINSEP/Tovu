@@ -288,6 +288,23 @@ test("with version inference off, a fresh launch preserves code cache until an e
   assert.equal(fs.readFileSync(path.join(dir, "Cookies"), "utf8"), "cookie-jar");
 });
 
+test("with version inference off, a profile with no recorded launch version treats its first launch as an update", async (t) => {
+  const { userData, name, dir } = profileWithPartition();
+  t.after(() => fs.rmSync(userData, { recursive: true, force: true }));
+  const marker = desktopMaintenanceMarker({ userDataDir: userData, fs });
+  const { writer, cacheFs } = bootDeps({ userData });
+  const codeCache = bindDesktopCodeCache({
+    appVersion: "2.0.0", argv: [], launchMode: () => "fresh", marker, fs: cacheFs, evidence: GO,
+    interlock: { readHoldersStrict: unheld, newToken, isManaged: (candidate) => candidate === name, clock: noClock },
+    measure: async () => assert.fail("boot does not measure code cache"), sessionDataDir: userData,
+  }, { versionChangeIsUpdate: false });
+  assert.deepEqual((await marker.readCodeCache()), { state: "ok", lastLaunchVersion: null, forVersion: null, pending: [] });
+  assert.deepEqual(await codeCache.bootMaintenance({ partition: name, path: dir, classification: "tracked", writer }),
+    { state: "ran", update: true, cleared: [name], kept: [] });
+  assert.equal(fs.existsSync(path.join(dir, "Code Cache", "js")), false);
+  assert.equal(fs.readFileSync(path.join(dir, "Cookies"), "utf8"), "cookie-jar");
+});
+
 test("one partition pass runs the code-cache update once, however many partitions ask", async (t) => {
   const { userData, name, dir } = profileWithPartition();
   t.after(() => fs.rmSync(userData, { recursive: true, force: true }));
