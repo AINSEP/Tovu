@@ -3,6 +3,17 @@ import { Button } from "@jini-ai/ui-kit/react";
 
 import type { ChatCleanupKit } from "@jini-ai/chat/react/chat-cleanup/chat-cleanup.hooks";
 
+const KIT_VARIANTS = ["secondary", "danger", "ghost"] as const;
+
+/**
+ * The kit look a cleanup caller asked for with `data-variant`, or the kit default for anything else.
+ * Why: the cleanup's actions sit in the settings dialog and the chat list, where every button as the
+ * kit's filled default made "Preview" and "Done" shout as loud as the deletes (owner, 2026-11-29).
+ */
+function kitVariant({ requested }: { requested: unknown }, _optional = {}): (typeof KIT_VARIANTS)[number] | undefined {
+  return KIT_VARIANTS.find((variant) => variant === requested);
+}
+
 /**
  * The cleanup controls' button: `@jini-ai/ui-kit`'s `Button` behind the native-button shape that
  * `ChatCleanupPanel` and `@jini-ai/chat/react`'s `ChatCleanupDialog` call it with.
@@ -15,10 +26,11 @@ import type { ChatCleanupKit } from "@jini-ai/chat/react/chat-cleanup/chat-clean
  *
  * @complexity O(1).
  */
-function ChatCleanupKitButton({ onClick, type, disabled, children, "aria-expanded": expanded }: ButtonHTMLAttributes<HTMLButtonElement>) {
+function ChatCleanupKitButton({ onClick, type, disabled, children, "aria-expanded": expanded, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
   const press = onClick as (() => void) | undefined;
   return (
     <Button type={type} disabled={disabled} attrs={expanded === undefined ? undefined : { "aria-expanded": expanded }}
+      variant={kitVariant({ requested: (rest as Record<string, unknown>)["data-variant"] })}
       onPress={press ? () => press() : undefined}>
       {children}
     </Button>

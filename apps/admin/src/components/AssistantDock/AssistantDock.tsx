@@ -32,7 +32,7 @@ import { REPLY_LENGTH_OPTIONS, visibleAssistantRuntimePreferences } from "@jini-
 import { SkillInstallConfirmation } from "@jini-ai/admin/screens/skills/SkillInstallConfirmation";
 import { VOICE_INPUT_ENABLED } from "@jini-ai/admin/screens/voice-input/voice-input-config";
 import { useAssistantPromptRequests } from "@jini-ai/admin/shell/lib/assistant-prompt-bus";
-import { ChatCleanupPanel } from "@jini-ai/chat/react/chat-cleanup/ChatCleanupPanel";
+import { ChatCleanupPanel, ChatCleanupSelectionActions } from "@jini-ai/chat/react/chat-cleanup/ChatCleanupPanel";
 import { nativeFolderPickerDeps } from "../../features/fs-files/api/fs-files-api";
 import { useChatDisplayPreferences } from "./chat-display-preferences.adapter";
 import { useChatAgentPluginsPreference } from "./chat-agent-plugin-preferences.adapter";
@@ -156,7 +156,10 @@ const DockChatPane = bindDockChatPane({
     ChatSettingsDialog,
     ConversationTitle,
     DockCleanupHeader: (props, _optional = {}) => <DockCleanupHeader {...props} DockHeader={DockHeader} />,
+    // The settings-dialog half (broom toggle, age cleanup) and the chat-list half (delete selected,
+    // done) of the one cleanup DockChatPane wires; the admin package types the cleanup structurally.
     ChatCleanupPanel: (props) => <ChatCleanupPanel {...props} cleanup={props.cleanup as ReturnType<typeof useDockChatCleanup>} />,
+    ChatCleanupSelectionActions: (props) => <ChatCleanupSelectionActions {...props} cleanup={props.cleanup as ReturnType<typeof useDockChatCleanup>} />,
     SkillInstallConfirmation,
     ConfirmDialog,
     PushToTalkMicButton,

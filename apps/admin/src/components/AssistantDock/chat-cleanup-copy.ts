@@ -10,6 +10,8 @@ export type DockTranslate = (input: { key: string }, options?: Record<string, ne
 export interface ChatCleanupCopy {
   dialog: { preview: string; confirm: string; expired: string; choose: string; partial: string; count: (required: { count: number; bytes: number }) => string };
   open: string;
+  /** Leaves row ticking from the chat list's selection actions. */
+  done: string;
   olderThan: string;
   deleteSelected: (required: { count: number }) => string;
   deleteSelectedBody: string;
@@ -44,6 +46,7 @@ export function chatCleanupCopy({ t, locale, untitled }: { t: DockTranslate; loc
       count: ({ count, bytes }) => `${tr("Chats to delete")}: ${count} (${size.format(bytes)})`,
     },
     open: tr("Clean up chats"),
+    done: tr("Done"),
     olderThan: tr("Delete chats older than this many days"),
     deleteSelected: ({ count }) => `${tr("Delete selected")} (${count})`,
     deleteSelectedBody: tr("Delete the selected chats? This cannot be undone."),

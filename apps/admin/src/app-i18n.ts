@@ -305,6 +305,7 @@ const ASSISTANT_DOCK_HOST_I18N: Record<string, Record<string, string>> = {
   es: {
     "Tovu assistant": "Asistente de Tovu",
     "Clean up chats": "Limpiar chats",
+    "Done": "Listo",
     "Delete chats older than this many days": "Eliminar chats con más de estos días",
     "Show what would be deleted": "Ver qué se eliminaría",
     "Delete these chats": "Eliminar estos chats",
@@ -327,6 +328,7 @@ const ASSISTANT_DOCK_HOST_I18N: Record<string, Record<string, string>> = {
   id: {
     "Tovu assistant": "Asisten Tovu",
     "Clean up chats": "Bersihkan obrolan",
+    "Done": "Selesai",
     "Delete chats older than this many days": "Hapus obrolan yang lebih lama dari jumlah hari ini",
     "Show what would be deleted": "Lihat apa yang akan dihapus",
     "Delete these chats": "Hapus obrolan ini",
@@ -349,6 +351,7 @@ const ASSISTANT_DOCK_HOST_I18N: Record<string, Record<string, string>> = {
   de: {
     "Tovu assistant": "Tovu-Assistent",
     "Clean up chats": "Chats aufräumen",
+    "Done": "Fertig",
     "Delete chats older than this many days": "Chats löschen, die älter als so viele Tage sind",
     "Show what would be deleted": "Anzeigen, was gelöscht würde",
     "Delete these chats": "Diese Chats löschen",
@@ -371,6 +374,7 @@ const ASSISTANT_DOCK_HOST_I18N: Record<string, Record<string, string>> = {
   "zh-CN": {
     "Tovu assistant": "Tovu 助手",
     "Clean up chats": "清理聊天",
+    "Done": "完成",
     "Delete chats older than this many days": "删除早于此天数的聊天",
     "Show what would be deleted": "查看将删除的内容",
     "Delete these chats": "删除这些聊天",
@@ -393,6 +397,7 @@ const ASSISTANT_DOCK_HOST_I18N: Record<string, Record<string, string>> = {
   "zh-TW": {
     "Tovu assistant": "Tovu 助理",
     "Clean up chats": "清理聊天",
+    "Done": "完成",
     "Delete chats older than this many days": "刪除早於此天數的聊天",
     "Show what would be deleted": "查看將刪除的內容",
     "Delete these chats": "刪除這些聊天",
@@ -415,6 +420,7 @@ const ASSISTANT_DOCK_HOST_I18N: Record<string, Record<string, string>> = {
   "pt-BR": {
     "Tovu assistant": "Assistente Tovu",
     "Clean up chats": "Limpar conversas",
+    "Done": "Concluído",
     "Delete chats older than this many days": "Excluir conversas mais antigas que este número de dias",
     "Show what would be deleted": "Ver o que seria excluído",
     "Delete these chats": "Excluir estas conversas",
@@ -437,6 +443,7 @@ const ASSISTANT_DOCK_HOST_I18N: Record<string, Record<string, string>> = {
   ru: {
     "Tovu assistant": "Ассистент Tovu",
     "Clean up chats": "Очистить чаты",
+    "Done": "Готово",
     "Delete chats older than this many days": "Удалить чаты старше этого числа дней",
     "Show what would be deleted": "Показать, что будет удалено",
     "Delete these chats": "Удалить эти чаты",
@@ -459,6 +466,7 @@ const ASSISTANT_DOCK_HOST_I18N: Record<string, Record<string, string>> = {
   fa: {
     "Tovu assistant": "دستیار Tovu",
     "Clean up chats": "پاک‌سازی گفتگوها",
+    "Done": "تمام",
     "Delete chats older than this many days": "حذف گفتگوهای قدیمی‌تر از این تعداد روز",
     "Show what would be deleted": "نمایش آنچه حذف می‌شود",
     "Delete these chats": "حذف این گفتگوها",
@@ -481,6 +489,7 @@ const ASSISTANT_DOCK_HOST_I18N: Record<string, Record<string, string>> = {
   ar: {
     "Tovu assistant": "مساعد Tovu",
     "Clean up chats": "تنظيف المحادثات",
+    "Done": "تم",
     "Delete chats older than this many days": "حذف المحادثات الأقدم من هذا العدد من الأيام",
     "Show what would be deleted": "عرض ما سيتم حذفه",
     "Delete these chats": "حذف هذه المحادثات",
@@ -503,6 +512,7 @@ const ASSISTANT_DOCK_HOST_I18N: Record<string, Record<string, string>> = {
   ja: {
     "Tovu assistant": "Tovuアシスタント",
     "Clean up chats": "チャットを整理",
+    "Done": "完了",
     "Delete chats older than this many days": "この日数より古いチャットを削除",
     "Show what would be deleted": "削除される内容を表示",
     "Delete these chats": "これらのチャットを削除",
@@ -525,6 +535,7 @@ const ASSISTANT_DOCK_HOST_I18N: Record<string, Record<string, string>> = {
   ko: {
     "Tovu assistant": "Tovu 어시스턴트",
     "Clean up chats": "채팅 정리",
+    "Done": "완료",
     "Delete chats older than this many days": "이 일수보다 오래된 채팅 삭제",
     "Show what would be deleted": "삭제될 항목 보기",
     "Delete these chats": "이 채팅 삭제",
@@ -547,6 +558,7 @@ const ASSISTANT_DOCK_HOST_I18N: Record<string, Record<string, string>> = {
   pl: {
     "Tovu assistant": "Asystent Tovu",
     "Clean up chats": "Wyczyść czaty",
+    "Done": "Gotowe",
     "Delete chats older than this many days": "Usuń czaty starsze niż ta liczba dni",
     "Show what would be deleted": "Pokaż, co zostanie usunięte",
     "Delete these chats": "Usuń te czaty",
@@ -569,6 +581,7 @@ const ASSISTANT_DOCK_HOST_I18N: Record<string, Record<string, string>> = {
   hu: {
     "Tovu assistant": "Tovu asszisztens",
     "Clean up chats": "Csevegések tisztítása",
+    "Done": "Kész",
     "Delete chats older than this many days": "Ennyi napnál régebbi csevegések törlése",
     "Show what would be deleted": "Mutasd, mi törlődne",
     "Delete these chats": "Ezen csevegések törlése",
@@ -591,6 +604,7 @@ const ASSISTANT_DOCK_HOST_I18N: Record<string, Record<string, string>> = {
   fr: {
     "Tovu assistant": "Assistant Tovu",
     "Clean up chats": "Nettoyer les discussions",
+    "Done": "Terminé",
     "Delete chats older than this many days": "Supprimer les discussions plus anciennes que ce nombre de jours",
     "Show what would be deleted": "Voir ce qui serait supprimé",
     "Delete these chats": "Supprimer ces discussions",
@@ -613,6 +627,7 @@ const ASSISTANT_DOCK_HOST_I18N: Record<string, Record<string, string>> = {
   uk: {
     "Tovu assistant": "Асистент Tovu",
     "Clean up chats": "Очистити чати",
+    "Done": "Готово",
     "Delete chats older than this many days": "Видалити чати, старші за цю кількість днів",
     "Show what would be deleted": "Показати, що буде видалено",
     "Delete these chats": "Видалити ці чати",
@@ -635,6 +650,7 @@ const ASSISTANT_DOCK_HOST_I18N: Record<string, Record<string, string>> = {
   tr: {
     "Tovu assistant": "Tovu Asistanı",
     "Clean up chats": "Sohbetleri temizle",
+    "Done": "Bitti",
     "Delete chats older than this many days": "Bu gün sayısından eski sohbetleri sil",
     "Show what would be deleted": "Nelerin silineceğini göster",
     "Delete these chats": "Bu sohbetleri sil",
@@ -657,6 +673,7 @@ const ASSISTANT_DOCK_HOST_I18N: Record<string, Record<string, string>> = {
   th: {
     "Tovu assistant": "ผู้ช่วย Tovu",
     "Clean up chats": "ล้างแชท",
+    "Done": "เสร็จสิ้น",
     "Delete chats older than this many days": "ลบแชทที่เก่ากว่าจำนวนวันนี้",
     "Show what would be deleted": "แสดงสิ่งที่จะถูกลบ",
     "Delete these chats": "ลบแชทเหล่านี้",
@@ -679,6 +696,7 @@ const ASSISTANT_DOCK_HOST_I18N: Record<string, Record<string, string>> = {
   it: {
     "Tovu assistant": "Assistente Tovu",
     "Clean up chats": "Pulisci chat",
+    "Done": "Fine",
     "Delete chats older than this many days": "Elimina le chat più vecchie di questo numero di giorni",
     "Show what would be deleted": "Mostra cosa verrebbe eliminato",
     "Delete these chats": "Elimina queste chat",
@@ -701,6 +719,7 @@ const ASSISTANT_DOCK_HOST_I18N: Record<string, Record<string, string>> = {
   hi: {
     "Tovu assistant": "Tovu सहायक",
     "Clean up chats": "चैट साफ़ करें",
+    "Done": "हो गया",
     "Delete chats older than this many days": "इतने दिनों से पुरानी चैट हटाएँ",
     "Show what would be deleted": "दिखाएँ कि क्या हटाया जाएगा",
     "Delete these chats": "ये चैट हटाएँ",
@@ -723,6 +742,7 @@ const ASSISTANT_DOCK_HOST_I18N: Record<string, Record<string, string>> = {
   ur: {
     "Tovu assistant": "Tovu اسسٹنٹ",
     "Clean up chats": "چیٹس صاف کریں",
+    "Done": "ہو گیا",
     "Delete chats older than this many days": "اتنے دنوں سے پرانی چیٹس حذف کریں",
     "Show what would be deleted": "دکھائیں کہ کیا حذف ہوگا",
     "Delete these chats": "یہ چیٹس حذف کریں",
@@ -745,6 +765,7 @@ const ASSISTANT_DOCK_HOST_I18N: Record<string, Record<string, string>> = {
   bn: {
     "Tovu assistant": "Tovu সহকারী",
     "Clean up chats": "চ্যাট পরিষ্কার করুন",
+    "Done": "সম্পন্ন",
     "Delete chats older than this many days": "এত দিনের চেয়ে পুরোনো চ্যাট মুছুন",
     "Show what would be deleted": "কী মুছে যাবে দেখান",
     "Delete these chats": "এই চ্যাটগুলো মুছুন",
