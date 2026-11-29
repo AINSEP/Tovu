@@ -11,7 +11,6 @@ import { writeVisitorTools } from "@jini-ai/cms/settings/site/visitor-tools-writ
 import { setPublicAssistantSettings, setSiteAssistantCredential } from "../../assistant/index.js";
 import { VISITOR_TOOLS_HOST, SETTINGS_WRITE_POLICIES } from "#src/features/settings/settings-write-policies";
 import { VISITOR_APPROVAL_EXPIRED } from "#src/assistant/site/visitor-ag-ui-resume";
-import { createRouteDeps } from "../runtime/composition/app.js";
 import { startTestServer } from "./helpers/http-test-server.js";
 import { startStubProviderServer, type StubProviderReply } from "./helpers/stub-provider-server.js";
 
@@ -35,6 +34,9 @@ mock.module(confirmationsUrl, { namedExports: {
     } };
   }) satisfies typeof realConfirmations.createVisitorConfirmations,
 } });
+// The composition root loads site-assistant.js (and so visitor-confirmations) transitively, so it
+// is imported only after the mock is registered; a static import would bind the real module.
+const { createRouteDeps } = await import("../runtime/composition/app.js");
 const { createSiteAssistantModule } = await import("../runtime/composition/modules/site-assistant.js");
 
 const alwaysAllow = async () => ({ allowed: true, reason: "test" });
