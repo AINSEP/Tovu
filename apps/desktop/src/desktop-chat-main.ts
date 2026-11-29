@@ -16,6 +16,8 @@ import { createAgentInventory } from "@jini-ai/agent-runtime/inventory";
 import type { ChatMessage } from "@jini-ai/chat/core";
 import type { Principal } from "@jini-ai/core";
 import { orFallback } from "@jini-ai/core/errors/idioms";
+import { createErrorCatalog } from "@jini-ai/core/errors/catalog";
+import { createErrorReporter } from "@jini-ai/core/errors/reporter";
 import { createConsoleLogger, type Clock } from "@jini-ai/core/primitives";
 import { createAssistantHost, type AssistantHost, type AssistantHostRequired } from "@jini-ai/daemon/host";
 import { createJsonConversationStore } from "@jini-ai/daemon/host/store/json";
@@ -147,9 +149,10 @@ function desktopHostBindings(
 function startDesktopChat(deps: DesktopChatMainDeps, optional: DesktopChatMainOptions = {}): Promise<DesktopHost> {
   const clock = createSystemClock();
   const versions = processBuildConstants();
+  // This app's own core factories: its daemon throws this copy's ClientFacingError (see createTovuErrorReporter).
   const reporter = createTovuErrorReporter({
     logger: createConsoleLogger({ prefix: "" }), tracker: { error: () => undefined }, clock, versions,
-  });
+  }, { createReporter: createErrorReporter, createCatalog: createErrorCatalog });
   const conversations = createJsonConversationStore<ChatMessage>({
     file: desktopJsonFile({ filePath: path.join(deps.userDataDir, "desktop-chat-conversations.json") }),
     now: clock.nowMs,

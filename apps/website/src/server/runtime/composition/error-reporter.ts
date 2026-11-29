@@ -105,13 +105,21 @@ export function trackerReportPort({ tracker }: { tracker: Pick<Tracker, "error">
  * The site's error reporter. Its catalog carries empty `admin`, `http` and `ipc` scopes because the
  * host already owns its refusals at those boundaries (C115 disk-space, auth); every other value the
  * reporter sees is an incident.
+ * @param optional.createReporter / optional.createCatalog Core's factories. Why injectable: the
+ *   desktop app has its own `@jini-ai/core` install, so its daemon throws ITS `ClientFacingError`.
+ *   A reporter built from this file's copy fails that `instanceof` and turns a 403 refusal into a
+ *   500 incident. The desktop passes its own copy's factories.
  * @complexity O(1) to build; see `createErrorReporter` per call.
  */
-export function createTovuErrorReporter(required: TovuErrorReporterPorts, _optional: Record<string, never> = {}): ErrorReporter {
+export function createTovuErrorReporter(
+  required: TovuErrorReporterPorts,
+  optional: { createReporter?: typeof createErrorReporter; createCatalog?: typeof createErrorCatalog } = {},
+): ErrorReporter {
   const { logger, tracker, clock, versions } = required;
-  const catalog = createErrorCatalog({ sentences: [], scopes: [{ scope: "admin", bindings: [] }, { scope: "http", bindings: [] }, { scope: "ipc", bindings: [] }] });
+  const { createReporter = createErrorReporter, createCatalog = createErrorCatalog } = optional;
+  const catalog = createCatalog({ sentences: [], scopes: [{ scope: "admin", bindings: [] }, { scope: "http", bindings: [] }, { scope: "ipc", bindings: [] }] });
   const ids = { newId: () => mintToolErrorId({ randomHex: ({ bytes }) => randomBytes(bytes).toString("hex") }) };
-  return createErrorReporter(
+  return createReporter(
     { ids, clock, logger, observability: trackerReportPort({ tracker }), catalog, versions },
     { redaction: TOVU_ERROR_REDACTION_OPTIONS },
   );

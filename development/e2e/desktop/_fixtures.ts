@@ -139,8 +139,9 @@ export async function makeSite(root: string, name: string): Promise<string> {
       name,
       cliMode: "compiled",
       baseEnv: { ...scrubbedEnv(), HOME: home, TOVU_SITE_DIR: dir, TOVU_SITE_KEY: FAKE_SITE_KEY, TOVU_DISABLE_DEV_TLS: "1" },
-      // initSiteDir supplies ELECTRON_RUN_AS_NODE=1; this fixture never sends plugin tokens.
-      spawnFn: (_command, args, options) => spawn(packagedApp.executablePath, args, { ...options, cwd: home, stdio: ["ignore", "pipe", "pipe"] }),
+      // initSiteDir supplies ELECTRON_RUN_AS_NODE=1 and its own piped stdio. Keep stdin piped: init
+      // always reads the admin password as JSON from `--create-input-stdin`, so an ignored stdin fails init.
+      spawnFn: (_command, args, options) => spawn(packagedApp.executablePath, args, { ...options, cwd: home }),
     });
   } else {
     await initSiteDir({ repoRoot: REPO_ROOT, dir, name, cliMode: "source", baseEnv: { ...scrubbedEnv(), TOVU_SITE_DIR: dir } });
