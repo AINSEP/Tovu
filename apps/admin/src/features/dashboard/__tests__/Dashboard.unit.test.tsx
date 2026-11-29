@@ -37,8 +37,11 @@ function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
+/** An endpoint the server refused with its own reason. A plain network rejection is redacted to the
+ *  card's fallback copy by `describeApiError` (owner decision 2026-11-28), so a distinct reason per
+ *  card must come from a server `ApiError` body. */
 function rejected(message: string): () => Promise<Response> {
-  return () => Promise.reject(new Error(message));
+  return () => Promise.resolve(jsonResponse({ error: message }, 500));
 }
 
 /** Routes a mocked `fetch` call to a handler keyed by a distinguishing substring of the request
@@ -182,7 +185,7 @@ it("renders every stat card's real value and the merged, sorted activity panel w
   expect(await screen.findByText("editorial")).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(screen.queryByText("…")).not.toBeInTheDocument();
-  expect(container.querySelectorAll(".is-error")).toHaveLength(0);
+  expect(container.querySelectorAll(".jini-dash-is-error")).toHaveLength(0);
 
   await waitFor(() => expect(activityTitles(container)).toEqual(MERGED_TITLES));
 });
@@ -313,8 +316,18 @@ describe("a single failing endpoint shows its own reason and stops reading '…'
     expect(await within(statCard(container, "Pages")).findByText("2")).toBeInTheDocument();
     expect(await within(statCard(container, "Media")).findByText("2")).toBeInTheDocument();
     expect(await within(statCard(container, "Comments")).findByText("4")).toBeInTheDocument();
-    expect(container.querySelectorAll(".jini-dash-stat-value.is-error")).toHaveLength(0);
+    expect(container.querySelectorAll(".jini-dash-stat-value.jini-dash-is-error")).toHaveLength(0);
   });
+});
+
+it("a network failure shows the card's own fallback copy, never the raw error text", async () => {
+  fetchMock.mockImplementation(routeFetch({ ...successRoutes(), "/posts": () => Promise.reject(new Error("socket hang up at 10.0.0.7")) }));
+  const { container } = render(<Dashboard />);
+
+  const postsCard = statCard(container, "Posts");
+  expect(await within(postsCard).findByText("failed to load posts")).toBeInTheDocument();
+  expect(container.textContent).not.toContain("socket hang up");
+  expect(await within(statCard(container, "Pages")).findByText("2")).toBeInTheDocument();
 });
 
 it("shows an independent error reason on every card when all 5 fetches fail simultaneously", async () => {
@@ -337,7 +350,7 @@ it("shows an independent error reason on every card when all 5 fetches fail simu
   expect(screen.getByText("presentation failed")).toBeInTheDocument();
 
   expect(screen.queryByText("…")).not.toBeInTheDocument();
-  expect(container.querySelectorAll(".jini-dash-stat-value.is-error")).toHaveLength(4); // posts, pages, media, comments
+  expect(container.querySelectorAll(".jini-dash-stat-value.jini-dash-is-error")).toHaveLength(4); // posts, pages, media, comments
 
   // Posts and pages are both among the 5 failures here, so the activity panel must show its own
   // error state too, not sit stuck on "Loading…" (see the dedicated describe block below).
@@ -496,7 +509,7 @@ describe("Recently updated accordion (owner 2026-10-13)", () => {
     const body = container.querySelector(`#${CSS.escape(toggle.getAttribute("aria-controls") ?? "")}`) as HTMLElement;
     expect(body).not.toBeNull();
     expect(body.hidden).toBe(true);
-    expect(toggle.closest(".jini-dash-panel")).toHaveClass("is-collapsed");
+    expect(toggle.closest(".jini-dash-panel")).toHaveClass("jini-dash-is-collapsed");
     expect(screen.getByRole("link", { name: "All posts" })).toHaveAttribute("href", "/admin/posts");
 
     await userEvent.click(toggle);
