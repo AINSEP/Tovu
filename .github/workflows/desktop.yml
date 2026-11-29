@@ -18,10 +18,10 @@ name: Desktop Gates
 #
 # ## This job is cheap
 #
-# No Postgres service, no Jini clone, no admin build. `apps/desktop` is nearly self-contained: its
-# suite is plain `node --test` plus a `tsx` pass, and the one thing it needs from outside is the root
-# `npm run build` (one integration test runs Tovu's real CLI). That is deliberate — a gate people
-# wait on is a gate people route around.
+# No Postgres service, no Jini clone, no admin build. Its suite is plain `node --test` plus a `tsx`
+# pass. It needs one root `npm ci` (apps/desktop is a root npm workspace since 2026-11-29, so its
+# dependencies live in the root lockfile) and the root `npm run build` (one integration test runs
+# Tovu's real CLI). That is deliberate — a gate people wait on is a gate people route around.
 #
 # ## One definition of "the desktop gates"
 #

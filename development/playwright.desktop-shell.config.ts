@@ -17,9 +17,10 @@ import { defineConfig } from "@playwright/test";
  *    over the automation channel, not through `screencapture` (which returns bare wallpaper on this
  *    machine, and whose `-l<windowid>` form fails outright, because Terminal has not been granted
  *    that permission).
- * 3. **Electron lives in `apps/desktop/node_modules`, not the repo root.** Playwright's default
- *    resolution looks for a root-level `electron` and reports "executablePath not found"; the specs
- *    pass an explicit path. Do not "fix" that by installing electron at the root — see the no-installs
+ * 3. **Electron is a desktop dependency, resolved from `apps/desktop/package.json`.** Since
+ *    apps/desktop became a root workspace (2026-11-29) npm hoists it to the root install, but the
+ *    specs still pass an explicit executablePath resolved from the desktop package, so they never
+ *    depend on where npm placed it. Do not add electron to the root manifest — see the no-installs
  *    rule below.
  *
  * `fullyParallel` is OFF and `workers` is 1 deliberately. Each spec launches a real Electron app

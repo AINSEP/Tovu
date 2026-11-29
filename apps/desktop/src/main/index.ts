@@ -5,10 +5,12 @@ import { createSitesWorkspace, rememberSharedSiteOpen, attachRunningSite } from 
  * @file `apps/desktop` — an Electron shell around the SAME Tovu that `npm run dev` boots, now
  * multi-site: several sites can be open, each in its own window, each spawning its own `tovu serve`.
  *
- * This directory is deliberately additive and self-contained. Nothing outside it imports it,
- * nothing outside it references it, and `development/scripts/dev.mjs` is untouched — deleting
- * `apps/desktop/` returns the repo to exactly its previous state. That is the whole point: the
- * desktop mode is a second CONSUMER of the existing product, never a fork of it.
+ * This directory is deliberately additive: nothing outside it imports it, and it is a second
+ * CONSUMER of the existing product, never a fork of it. It is no longer self-contained on disk:
+ * since 2026-11-29 it is a root npm workspace and shares the root install and lockfile, so desktop
+ * and website code load ONE copy of every `@jini-ai/*` package (two copies broke `instanceof`
+ * across that boundary, 0d5e718915). The root `prepare` hook, `eslint.config.mjs`, `knip.json`
+ * and the CI workflows reference it too.
  *
  * Three boot modes, one product:
  *

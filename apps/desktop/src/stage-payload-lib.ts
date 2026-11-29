@@ -610,7 +610,8 @@ function assertNoNativeBinaries({ root }: { root: string }, { dir = root }: { di
 }
 
 /**
- * Stages the bundled npm package (`apps/desktop/node_modules/npm`) into `outDir` (`staging/npm`,
+ * Stages the bundled npm package (the pinned `npm` devDependency, resolved like Node does: hoisted
+ * to the root `node_modules/npm` since apps/desktop became a root workspace) into `outDir` (`staging/npm`,
  * sibling to `staging/tovu-payload`), for `electron-builder.yml`'s `extraResources` to ship as
  * `Contents/Resources/npm/`. See `plan-desktop-bundled-npx-2026-09-24.md` §5 and §6 S5.
  *

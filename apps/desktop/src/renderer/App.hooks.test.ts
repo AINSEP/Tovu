@@ -15,8 +15,8 @@
  * `tsx` is this package's OWN devDependency, declared at the same `^4.19.3` the repo root declares.
  * It briefly was not: the script worked only because Node resolves a bare specifier by walking up to
  * the root's `node_modules` — an undeclared dependency on the parent tree, in a package whose own
- * header calls itself self-contained. Declared here, `require.resolve` answers
- * `apps/desktop/node_modules/tsx` and the package stands on its own.
+ * header calls itself additive. Declared here it stays a desktop dependency even though, since
+ * apps/desktop became a root workspace (2026-11-29), npm hoists it to the root `node_modules/tsx`.
  *
  * Co-located `*.test.ts` beside the unit it covers, matching this package's existing `*.test.cjs`
  * convention rather than the repo-wide `__tests__/unit/` layout.

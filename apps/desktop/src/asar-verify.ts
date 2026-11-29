@@ -34,14 +34,9 @@
  *
  * ## Dependency note
  *
- * `@electron/asar` is NOT yet an explicit entry in `package.json` — it is only present today as a
- * transitive dependency of `electron-builder` (already resolved at 3.4.1 in `package-lock.json`).
- * It should be added explicitly, but that edit was deliberately deferred: adding it to
- * `devDependencies` without also running `npm install` to regenerate the lockfile risks a
- * package.json/package-lock.json mismatch that `npm ci` (used by `.github/workflows/desktop.yml`)
- * would refuse, and running `npm install` while other agents have `apps/desktop` open was judged
- * riskier than the gap. Add `"@electron/asar": "^3.4.1"` to `devDependencies` and run
- * `npm install --prefix apps/desktop` once the tree is quiet.
+ * `@electron/asar` is an explicit `devDependencies` entry of `apps/desktop/package.json`. Since
+ * 2026-11-29 apps/desktop is a root npm workspace, so it is locked in the ROOT `package-lock.json`
+ * and installed by the root `npm ci`; there is no desktop-only lockfile or install any more.
  */
 import path from "node:path";
 import * as asar from "@electron/asar";

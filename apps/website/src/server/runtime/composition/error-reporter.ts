@@ -105,10 +105,12 @@ export function trackerReportPort({ tracker }: { tracker: Pick<Tracker, "error">
  * The site's error reporter. Its catalog carries empty `admin`, `http` and `ipc` scopes because the
  * host already owns its refusals at those boundaries (C115 disk-space, auth); every other value the
  * reporter sees is an incident.
- * @param optional.createReporter / optional.createCatalog Core's factories. Why injectable: the
- *   desktop app has its own `@jini-ai/core` install, so its daemon throws ITS `ClientFacingError`.
- *   A reporter built from this file's copy fails that `instanceof` and turns a 403 refusal into a
- *   500 incident. The desktop passes its own copy's factories.
+ * @param optional.createReporter / optional.createCatalog Core's factories, injected per house rule.
+ *   Why it still matters: the PACKAGED desktop app ships this file in an esbuild bundle with
+ *   `@jini-ai/*` inlined (Resources/website, open bug "Phase 2"), so its daemon throws a different
+ *   `ClientFacingError` class than this copy; a reporter built from this copy would fail that
+ *   `instanceof` and turn a 403 refusal into a 500 incident. The desktop passes its own factories.
+ *   In dev and tests there is one copy since apps/desktop became a root workspace (2026-11-29).
  * @complexity O(1) to build; see `createErrorReporter` per call.
  */
 export function createTovuErrorReporter(

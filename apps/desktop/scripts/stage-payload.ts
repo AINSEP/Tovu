@@ -5,10 +5,9 @@
  *
  * ## Why it lives here and not in `development/scripts/`
  *
- * `main.ts`'s own header states the invariant: "`apps/desktop` is deliberately additive and
- * self-contained. Nothing outside it imports it, nothing outside it references it… deleting
- * `apps/desktop/` returns the repo to exactly its previous state." A staging script in the repo's
- * shared `development/scripts/` would be the first thing to break that. Everything packaging-related
+ * `main.ts`'s own header states the invariant: "`apps/desktop` is deliberately additive: nothing
+ * outside it imports it." (It shares the root install as a workspace since 2026-11-29.) A staging
+ * script in the repo's shared `development/scripts/` would be the first thing to break that. Everything packaging-related
  * therefore stays under `apps/desktop/`, and this script reaches UP into the repo for its inputs
  * rather than the repo reaching down for it.
  *

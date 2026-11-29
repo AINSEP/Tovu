@@ -132,6 +132,32 @@ release chain, this is the `smoke` step after package/notarize and before the dr
 Keep it local; CI runners have no logged-in Claude. This does not replace the artifact journeys
 or either earlier smoke layer.
 
+## One install (since 2026-11-29)
+
+`apps/desktop` is a root npm workspace. Its dependencies are locked in the ROOT
+`package-lock.json`; there is no `apps/desktop/package-lock.json` any more (do not restore it when
+rebasing an older branch: re-apply its dependency change with `npm install <pkg> -w apps/desktop`
+at the repo root instead).
+
+- `npm install` run inside `apps/desktop` is a ROOT install. It rewrites the root `node_modules`
+  and unlinks a linked Jini (run `npm run link:jini` again afterwards).
+- After pulling this change, delete the old desktop install once: `rm -rf apps/desktop/node_modules`
+  and run `npm install` at the root. The `single-jini` desktop gate fails while a second copy of
+  any `@jini-ai/*` package exists and names the stale paths.
+- electron is pinned EXACTLY in `apps/desktop/package.json`: electron-builder cannot read a
+  hoisted electron's version and refuses a range ("version is not fixed").
+- The bundled npm (the pinned `npm` devDependency, staged into `Resources/npm`) is hoisted to the
+  root `node_modules/.bin/npm` and `npx`, so every root `npm run` script that shells out to `npm`
+  runs that pinned version instead of the system npm. Staging checks the staged copy equals the
+  pinned version.
+- Website-only installs (Dockerfile, ci.yml and the other website workflows) run
+  `development/scripts/install-without-desktop.mjs`, which keeps electron, electron-builder and
+  node-pty out of the server image. `npm ci --workspace` filters are not enough: desktop packages
+  still arrive through optional-peer edges.
+- To prove a release candidate without creating a draft, run the release workflow with
+  `build_only=true` and the current `desktop-vX.Y.Z` tag (the version in `package.json`): every
+  build row, the checksums and the merged Mac manifest are checked, and nothing is published.
+
 ## Corrupt-build warning
 
 A build made while the working tree kept changing during packaging can produce a `.dmg` that is

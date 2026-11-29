@@ -65,9 +65,8 @@ const REAL_USER_DATA_DIR = path.join(os.homedir(), "Library", "Application Suppo
  * The slice of Electron's own `MenuItem` that the "Open Site…" menu walk below actually reads.
  *
  * Declared by hand rather than imported: Playwright types `app.evaluate`'s first callback argument
- * as `typeof import("electron")`, but `electron` is installed only under
- * `apps/desktop/node_modules` and does NOT resolve from `development/e2e/` (this suite typechecks
- * under `development/tsconfig.e2e.json`, whose module resolution never reaches that directory), so
+ * as `typeof import("electron")`. electron is a desktop dependency: the full install hoists it to
+ * the root (apps/desktop is a root workspace), but the website-only CI install has none, so there
  * `Menu` arrives as `any` and every callback parameter off it was an implicit `any`. Naming the
  * shape here restores real checking on the walk instead of only silencing the parameters. Erased
  * at compile time, so nothing crosses into the Electron main process where the callback runs.
