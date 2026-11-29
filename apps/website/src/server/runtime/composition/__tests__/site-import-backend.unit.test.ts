@@ -5,7 +5,7 @@ import test, { mock } from "node:test";
 import { leaveSavedKeysOut } from "@jini-ai/devops/backup/site/saved-keys";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import { openNativeSqlite } from "#src/platform/db/kernel/drivers/sqlite";
-import { importFixture } from "#src/features/site-backup/__tests__/import.fixture";
+import { importFixture, MEDIA, OWNER_PASSWORD, STORAGE_KEY } from "#src/features/site-backup/__tests__/import.fixture";
 import type { createSiteImportBackend } from "#src/features/site-backup/import-backend";
 import type { bindSiteImportBackfill } from "../site-import-backfill.js";
 import { IMPORT_INDEX_STATE_SCHEMA } from "@jini-ai/devops/backup/site/import-index/mode";
@@ -124,4 +124,18 @@ test("under the shipped rollback policy an already-indexed history stays in use 
   assert.equal(pending.status, "needs-owner");
   const logged = warn.mock.calls.map(call => call.arguments);
   assert.deepEqual(new Set(logged.map(args => JSON.stringify(args))), new Set([JSON.stringify(["[site-backup]", "Rollback is not possible after the first indexed import write; the index-aware store stays in use."])]));
+});
+
+test("the owner step restores the staged archive through the composed restore and leaves the imported site ready", async t => {
+  const { h, compose } = await composed(t);
+  const { backend } = compose("restore");
+  const upload = await backend.upload({ principalId: "owner", archive: h.archive });
+  const pending = await backend.importBackup({ principalId: "owner", source: upload, requestId: "request-restore" });
+  assert.equal(pending.status, "needs-owner");
+  const ready = await backend.completeOwner({ principalId: "owner", importId: pending.importId, adminPassword: OWNER_PASSWORD });
+  assert.equal(ready.status, "ready");
+  const entry = h.workspace.registry({}).list({}).find(site => site.id === ready.newSiteId)!;
+  // Only the restore writes the archive's media and owner identity into the new site's own files.
+  assert.deepEqual(fs.readFileSync(path.join(entry.path, "uploads", STORAGE_KEY)), MEDIA);
+  await h.assertOwnerLogin({ dir: entry.path, rejectedPassword: "source-password" });
 });
