@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { resolveAppDistDir, resolveCheckoutRoot, resolveProductRoot, workerProductRoot, type ThreadContext } from "../../product-root.js";
+import { bundledAgentPluginsDir, resolveAppDistDir, resolveCheckoutRoot, resolveProductRoot, stockThemesDir, workerProductRoot, type ThreadContext } from "../../product-root.js";
 
 /**
  * @file Regression coverage for the two path-offset bugs found in `read-template.ts`'s
@@ -283,4 +283,23 @@ test("resolveProductRoot, inside a worker given an absolute productRoot, returns
   const thread: ThreadContext = { isMainThread: false, workerData: { productRoot: "/opt/tovu/product" } };
   assert.equal(resolveProductRoot({}, { thread }), "/opt/tovu/product");
   assert.throws(() => resolveProductRoot({}, { thread: { isMainThread: false, workerData: { productRoot: "relative/root" } } }), /must be an absolute path/);
+});
+
+test("bundledAgentPluginsDir is the env override when set, else content/agent-plugins under the real product root", (t) => {
+  const root = resolveProductRoot({});
+  const saved = process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR;
+  t.after(() => { if (saved === undefined) delete process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR; else process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR = saved; });
+  process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR = "/srv/process-plugins";
+  assert.equal(bundledAgentPluginsDir(), "/srv/process-plugins", "defaults to this process's environment");
+  assert.equal(bundledAgentPluginsDir({}, { env: { TOVU_BUNDLED_AGENT_PLUGINS_DIR: "/srv/plugins" } }), "/srv/plugins");
+  assert.equal(bundledAgentPluginsDir({}, { env: {} }), path.join(root, "content", "agent-plugins"));
+});
+
+test("stockThemesDir is TOVU_STOCK_THEMES_DIR when set, else content/themes under the real product root", (t) => {
+  const saved = process.env.TOVU_STOCK_THEMES_DIR;
+  t.after(() => { if (saved === undefined) delete process.env.TOVU_STOCK_THEMES_DIR; else process.env.TOVU_STOCK_THEMES_DIR = saved; });
+  process.env.TOVU_STOCK_THEMES_DIR = "/srv/themes";
+  assert.equal(stockThemesDir(), "/srv/themes");
+  delete process.env.TOVU_STOCK_THEMES_DIR;
+  assert.equal(stockThemesDir(), path.join(resolveProductRoot({}), "content", "themes"));
 });
