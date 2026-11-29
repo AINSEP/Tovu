@@ -130,3 +130,19 @@ it('shows a loading status while the Security module scope is not ready', () => 
   expect(screen.getByRole('status').textContent).toBe('Loading credentials…');
   expect(locale).toHaveBeenCalledWith({}, {});
 });
+
+it('Copy on a revealed site key writes exactly that key to the browser clipboard', async () => {
+  const writeText = vi.fn(async (_text: string) => undefined);
+  vi.stubGlobal('navigator', { ...globalThis.navigator, clipboard: { writeText } });
+  try {
+    const ports = { ...securityPorts(), rootKey: createMemoryRootKey({ status: { active: true, source: 'file', state: 'ok', keyFilePath: '/memory/key', runtimeMode: 'local' }, revealHex: 'abcd1234' }) };
+    const runtime = createHostAdminScope({ permissions: ['*'], useAdminLocaleHook: () => 'en' }, { securityPorts: ports, securityOwnerPorts: ownerPorts(), grantsReady: true });
+    disposers.push(() => { runtime.admin.dispose(); runtime.overlays.dispose(); });
+    render(<KitProvider kit={tovuKit}><AdminModulesProvider useAdminLocaleHook={() => 'en'} permissions={['*']} grantsReady useAdminModulesHook={() => runtime}><SecurityModulePanel tabId="site-key" useAdminLocaleHook={useAdminLocaleHook} /></AdminModulesProvider></KitProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: /reveal/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^copy/i }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith('abcd1234'));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
