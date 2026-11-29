@@ -6,7 +6,7 @@ import { expect, type ElectronApplication } from '@playwright/test';
 import { listProcessSnapshots, waitForProcessExit } from '@jini-ai/platform';
 import { collectProcessTreePids } from '@jini-ai/core/contracts/runtime';
 import { closeDesktop, launchDesktop, makeSite, openSiteTab, removeScratchTree, scratchDir, siteContentDb, startSite,
-  type DesktopLaunch } from './_fixtures.js';
+  retryTransientEvaluate, type DesktopLaunch } from './_fixtures.js';
 import { fiveSitesExecuting } from './_shared-daemon-evidence.js';
 
 // Structural, not import('electron'): the root install (published-typecheck CI) has no electron package.
@@ -45,21 +45,17 @@ async function openSites({ launch, names }: { launch: DesktopLaunch; names: read
     const source = await launch.win.locator('webview').getAttribute('src');
     expect(source).toBeTruthy();
     const origin = new URL(source!).origin;
-    // A navigating guest can destroy the evaluate's context mid-call (0.1.33 CI, 2 of 3 runs); that is
-    // "not there yet", so the poll retries until its own deadline instead of failing on the first throw.
-    await expect.poll(() => launch.app.evaluate(({ webContents }, expected) =>
-      webContents.getAllWebContents().some((contents: GuestContents) => contents.getType() === 'webview' && contents.getURL().startsWith(`${expected}/`)), origin)
-      .catch((error: unknown) => {
-        if (error instanceof Error && error.message.includes('Execution context was destroyed')) return false;
-        throw error;
-      })).toBe(true);
-    await launch.app.evaluate(({ webContents }, expected) => {
+    await expect.poll(() => retryTransientEvaluate(() => launch.app.evaluate(({ webContents }, expected) =>
+      webContents.getAllWebContents().some((contents: GuestContents) => contents.getType() === 'webview' && contents.getURL().startsWith(`${expected}/`)), origin))).toBe(true);
+    // Idempotent (one entry per origin), so it may retry a transient evaluate failure.
+    await retryTransientEvaluate(() => launch.app.evaluate(({ webContents }, expected) => {
       const guest = webContents.getAllWebContents().find((contents: GuestContents) => contents.getType() === 'webview' && contents.getURL().startsWith(`${expected}/`));
       if (!guest) throw new Error('The selected site has no authenticated guest. Inspect the desktop trace.');
       const state = globalThis as ExecutionState;
       state.__assistantGateSites ??= [];
-      state.__assistantGateSites.push({ origin: new URL(guest.getURL()).origin, session: guest.session });
-    }, origin);
+      const guestOrigin = new URL(guest.getURL()).origin;
+      if (!state.__assistantGateSites.some(site => site.origin === guestOrigin)) state.__assistantGateSites.push({ origin: guestOrigin, session: guest.session });
+    }, origin));
     await launch.win.getByRole('tablist', { name: 'Open websites' }).getByRole('tab', { name: 'All', exact: true }).click();
   }
 }
@@ -105,7 +101,8 @@ type Frame = { kind?: string; payload?: { type?: string; childPid?: number; sess
 
 
 export async function executionEvidence({ app }: { app: ElectronApplication }, _optional = {}): Promise<Evidence[]> {
-  return app.evaluate(readExecutionEvidence);
+  // Read-only (one SSE read per run), so it may retry a transient evaluate failure.
+  return retryTransientEvaluate(() => app.evaluate(readExecutionEvidence));
 }
 
 async function readExecutionEvidence() {
@@ -205,11 +202,11 @@ export async function checkAssistantSites({ names }: { names: readonly string[] 
     owned = processEvidence.owned;
     if (names.length === 5) {
       // One status read per site, after CLI evidence; acceptance's synthetic running state is insufficient.
-      const states = await launch.app.evaluate(async () => Promise.all(((globalThis as ExecutionState).__assistantGateSites ?? []).map(async site => {
+      const states = await retryTransientEvaluate(() => launch.app.evaluate(async () => Promise.all(((globalThis as ExecutionState).__assistantGateSites ?? []).map(async site => {
         const response = await site.session.fetch(`${site.origin}/api/runs/${encodeURIComponent(site.runId!)}`, { credentials: 'include', signal: AbortSignal.timeout(10_000) });
         if (!response.ok) throw new Error(`Run status returned HTTP ${response.status}. Inspect the desktop trace.`);
         return (await response.json() as { run: { state: string } }).run.state;
-      })));
+      }))));
       expect(fiveSitesExecuting({ samples: accepted.map((row, index) => ({ origin: row.origin, runId: row.runId!, childPid: childPids[index]!, state: states[index]! })),
         processes: processEvidence.snapshots }, {})).toBe(true);
     }

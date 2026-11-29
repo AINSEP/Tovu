@@ -212,7 +212,7 @@ export async function launchDesktop(options: LaunchOptions = {}, { electronArgs 
     },
     timeout: 150_000,
   });
-  const resolved = await app.evaluate(({ app: electronApp }) => electronApp.getPath("userData"));
+  const resolved = await retryTransientEvaluate(() => app.evaluate(({ app: electronApp }) => electronApp.getPath("userData")));
   try {
     refuseRealUserData(resolved);
     if (PACKAGED_APP && canonicalPath(resolved) !== canonicalPath(userDataDir)) {
@@ -232,10 +232,28 @@ export async function launchDesktop(options: LaunchOptions = {}, { electronArgs 
 
 type Problems = string[];
 
+/** Chromium can answer a main-process `app.evaluate` with "Promise was collected": V8 collected
+ * Playwright's pending promise under load (Electron 27+), and Playwright reports it as "Execution
+ * context was destroyed". 0.1.33 CI hit it in 5 of 9 shared-daemon runs, on reads as plain as
+ * `takeProblems`. The function may already have run, so ONLY read-only or idempotent calls may use this.
+ * @complexity O(attempts) calls. */
+export async function retryTransientEvaluate<T>(call: () => Promise<T>, { attempts = 3 }: { attempts?: number } = {}): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await call();
+    } catch (error) {
+      const transient = error instanceof Error && /Execution context was destroyed|Promise was collected/.test(error.message);
+      if (!transient || attempt >= attempts) throw error;
+    }
+  }
+}
+
 /** Main-process hooks on every current and future webContents; findings land in `globalThis.__journeyProblems`. */
 async function installBlankWindowGuards(app: ElectronApplication): Promise<void> {
-  await app.evaluate(({ app: electronApp, webContents }) => {
+  // Idempotent (installs once), so a transient evaluate failure may retry it.
+  await retryTransientEvaluate(() => app.evaluate(({ app: electronApp, webContents }) => {
     const state = globalThis as typeof globalThis & { __journeyProblems?: string[] };
+    if (state.__journeyProblems) return;
     state.__journeyProblems = [];
     const watch = (contents: {
       getType(): string;
@@ -257,7 +275,7 @@ async function installBlankWindowGuards(app: ElectronApplication): Promise<void>
     };
     for (const contents of webContents.getAllWebContents()) watch(contents);
     electronApp.on("web-contents-created", (_event: unknown, contents: Parameters<typeof watch>[0]) => watch(contents));
-  });
+  }));
 }
 
 /** Catches a stale preload: the bridge object is missing or a known method is undefined. */
@@ -270,14 +288,18 @@ export async function expectPreloadBridge(win: Page): Promise<void> {
   expect(bridge!.listSites).toBe("function");
 }
 
-/** Reads and clears the blank-window findings. */
+/** Returns the blank-window findings not yet taken. Read, then move a cursor to a fixed index:
+ * both steps are idempotent, so a transient evaluate failure can retry either without losing or
+ * repeating a finding (the old read-and-clear lost them when its result was dropped). */
 export async function takeProblems(app: ElectronApplication): Promise<Problems> {
-  return app.evaluate(() => {
-    const state = globalThis as typeof globalThis & { __journeyProblems?: string[] };
-    const found = [...(state.__journeyProblems ?? [])];
-    state.__journeyProblems = [];
-    return found;
-  });
+  type ProblemState = typeof globalThis & { __journeyProblems?: string[]; __journeyProblemsTaken?: number };
+  const { found, end } = await retryTransientEvaluate(() => app.evaluate(() => {
+    const state = globalThis as ProblemState;
+    const all = state.__journeyProblems ?? [];
+    return { found: all.slice(state.__journeyProblemsTaken ?? 0), end: all.length };
+  }));
+  await retryTransientEvaluate(() => app.evaluate((_electron, taken) => { (globalThis as ProblemState).__journeyProblemsTaken = taken; }, end));
+  return found;
 }
 
 /** Asserts the window is still drawn and nothing blanked it, then closes the app.
@@ -324,18 +346,18 @@ export async function openSiteTab(app: ElectronApplication, win: Page, name: str
   await siteCard(win, name).locator(".jini-site-card__name").click();
   await expect(win.locator("webview")).toBeVisible();
   await expect.poll(() => guestUrl(app), { timeout: 60_000 }).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/admin\//);
-  await expect.poll(() => app.evaluate(({ webContents }) => {
+  await expect.poll(() => retryTransientEvaluate(() => app.evaluate(({ webContents }) => {
     const guest = webContents.getAllWebContents().find((c: { getType(): string }) => c.getType() === "webview");
     return guest ? (guest as { isLoading(): boolean }).isLoading() : null;
-  }), { timeout: 60_000 }).toBe(false);
+  })), { timeout: 60_000 }).toBe(false);
 }
 
 /** The first `<webview>` guest's URL, or null. Journeys open one site tab at a time. */
 export async function guestUrl(app: ElectronApplication): Promise<string | null> {
-  return app.evaluate(({ webContents }) => {
+  return retryTransientEvaluate(() => app.evaluate(({ webContents }) => {
     const guest = webContents.getAllWebContents().find((c: { getType(): string }) => c.getType() === "webview");
     return guest ? (guest as { getURL(): string }).getURL() : null;
-  });
+  }));
 }
 
 /** Runs `code` in the first `<webview>` guest (the site's own page) and returns its result. */
