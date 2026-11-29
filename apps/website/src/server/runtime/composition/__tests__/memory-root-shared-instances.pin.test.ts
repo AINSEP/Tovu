@@ -19,6 +19,9 @@ import { join } from "node:path";
 
 import { InMemoryPresentationSettingsRepo } from "#src/features/presentation/index";
 import { seededPresentation } from "../../configuration/seed.js";
+import type { RememberedApprovalPort } from "@jini-ai/core";
+import { getSlugChangeCapture } from "#src/platform/routing/adapter";
+import { InMemoryPagesHtmlDocumentStore } from "@jini-ai/cms/pages/html-document-store.memory";
 
 const { createRouteDeps } = await import("../app.js");
 
@@ -153,4 +156,52 @@ test("memory root: resolveStorefrontProducts reads the commerce catalog that is 
   deps.commerceCatalog = { listProducts(this: unknown, required: unknown) { asked.push([this === deps.commerceCatalog, required]); return Promise.resolve([product]); } };
   assert.deepEqual(await deps.resolveStorefrontProducts(), [product]);
   assert.deepEqual(asked, [[true, {}]], "the catalog is called once, bound to itself, with an empty request");
+});
+
+test("memory root: the form trash mover refuses an unknown form and parks a known one at its version", async () => {
+  const deps: any = createRouteDeps();
+  const workspaceId = deps.workspaceId as string;
+  const mover = deps.trashMovers.get("form");
+  const actor = { principalId: "owner" };
+  assert.deepEqual(await mover.move({ workspaceId, entityId: "no-such-form", actor }), { ok: false, reason: "not-found" });
+  await deps.formDefinitionRepo.create({ id: "mover-form", workspaceId, name: "Mover", slug: "mover-form", status: "active", version: 1,
+    createdAt: AT, updatedAt: AT, fields: [], notify: { enabled: false, recipients: [] } });
+  assert.deepEqual(await mover.move({ workspaceId, entityId: "mover-form", actor }), { ok: true, version: 2 });
+  assert.deepEqual(await mover.move({ workspaceId, entityId: "mover-form", actor }), { ok: false, reason: "not-found" },
+    "a trashed form is no longer live, so a second move finds nothing to park");
+  const rows = (await deps.trash.list({ workspaceId, now: AT, limit: 50 })).items;
+  assert.deepEqual(rows.map((row: { entityType: string; entityId: string }) => [row.entityType, row.entityId]), [["form", "mover-form"]]);
+});
+
+test("memory root: the hermetic pass-through closures answer without a site directory or rollback boundary", async () => {
+  const deps: any = createRouteDeps();
+  assert.equal(deps.siteDisplayName.read(), undefined, "no site directory: the title falls back to the workspace name");
+  assert.equal(await deps.revertTransaction({ work: async () => "worked" }), "worked");
+  assert.equal(deps.slugChangeCapture(), getSlugChangeCapture({}), "the capture bound in routing's slot at call time is the one handed out");
+  const store = deps.pagesHtmlStore({ workspaceId: deps.workspaceId });
+  assert.ok(store instanceof InMemoryPagesHtmlDocumentStore);
+  assert.deepEqual(await deps.consentStore.read(), { draft: null, published: null }, "the lazy consent store opens over the memory content db");
+  const targets = (await deps.loadDeployTargets()).list().map((target: { pluginId: string }) => target.pluginId);
+  assert.deepEqual([...new Set(targets)].sort(), ["cloudflare", "github-pages", "netlify", "s3-compatible", "vercel"], "the bundled plugins' deploy targets are loaded");
+});
+
+test("memory root: native approval memory and the run approval identity are forwarded only when supplied", () => {
+  const nativeApprovalMemory: RememberedApprovalPort = { has: async () => false, grant: async () => {} };
+  const approvalIdentityForRun = async () => ({ key: "run-key", label: "Run" });
+  const supplied: any = createRouteDeps({ nativeApprovalMemory, approvalIdentityForRun });
+  assert.equal(supplied.nativeApprovalMemory, nativeApprovalMemory);
+  assert.equal(supplied.approvalIdentityForRun, approvalIdentityForRun);
+  const omitted: any = createRouteDeps();
+  assert.equal("nativeApprovalMemory" in omitted, false);
+  assert.equal("approvalIdentityForRun" in omitted, false);
+});
+
+test("memory root: the media credential repo stores the tovu-owned meta's base URL and model and reads them back", async () => {
+  const deps: any = createRouteDeps();
+  const workspaceId = deps.workspaceId as string;
+  await deps.mediaProviderCredentialRepo.upsert({ workspaceId, providerId: "grok", baseUrl: "https://media.example", model: "img-1",
+    sealed: null, keyTail: null, aadVersion: 0, createdAt: AT, updatedAt: AT });
+  const [row] = await deps.mediaProviderCredentialRepo.listByWorkspaceId({ workspaceId });
+  assert.deepEqual({ providerId: row.providerId, baseUrl: row.baseUrl, model: row.model, sealed: row.sealed },
+    { providerId: "grok", baseUrl: "https://media.example", model: "img-1", sealed: null });
 });
