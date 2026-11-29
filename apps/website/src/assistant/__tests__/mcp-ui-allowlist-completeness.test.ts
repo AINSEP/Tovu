@@ -378,18 +378,16 @@ test("the scan finds the known exchange openers (guards against a scan that sile
     "webhooks_delete_subscription",
     "assistant_ask_choice",
     "credential_save",
-    // external_mcp_save and identity_user_create now open inside Jini: see PARAMETERISED_EXCHANGE_TOOL_IDS.
+    // These now open inside Jini, so the source scan cannot see them: external_mcp_save and
+    // identity_user_create (see PARAMETERISED_EXCHANGE_TOOL_IDS); deployment_execute_static_publish,
+    // database_execute_migrate_forward, backup_execute_restore and publish_content_execute_pull
+    // (POLICY_CONFIRMATION_TOOL_IDS). The imported-constant path publish_content_execute_pull used to
+    // exercise stays pinned by "a tool id imported from a Jini package resolves only through ...".
     "database_transfer_set_destination",
-    // The identity dialog carries the tool ID built by prepare, rather than an inline spec.
-    "deployment_execute_static_publish",
     // assistant_render_ui is NOT a Tovu-source opener any more: 5b8586fa2 moved its exchange open into
     // Jini (`renderA2uiSurface`, @jini-ai/agentic/render-surface). The test below pins that opener.
     // Through `humanConfirmedToolHandler`'s `dialog:` spec, not a direct call.
     "taxonomy_execute_merge_term",
-    "database_execute_migrate_forward",
-    "backup_execute_restore",
-    // Through a tool-id constant imported from a Jini package, resolved from its real export.
-    "publish_content_execute_pull",
     // Routine writers open their own card inside the handler (P3-T4.T), through the injected requireHumanConfirm.
     "routine_create", "routine_set_enabled", "routine_delete",
   ]) {
