@@ -10,7 +10,7 @@ import { captureRequestFacts } from "#src/platform/express/request-facts";
 import { createRecordingObservability, createRecordingReporter } from "@jini-ai/core/errors/testing";
 import { agentRoutes } from "@jini-ai/daemon/http";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
-import { daemonRouteHost, expressSendResponse, mountJiniPostRoutesInPlace, mountJiniRouteInPlace, mountJiniRoutes, NO_OPERATION_TRACKING } from "../jini-routes.js";
+import { daemonRouteHost, expressSendResponse, mountJiniPostRoutesInPlace, mountJiniRouteInPlace, mountJiniRoutes, NO_OPERATION_TRACKING, nodeSessionTimer } from "../jini-routes.js";
 
 /** @file `mountJiniRoutes` on a real Express app and socket, and the host object the daemon scope hands Jini's route groups. */
 
@@ -302,4 +302,98 @@ test("one site's route incident never reaches the other site's tracker", async t
   assert.equal(await errorIdOf(await fetch(`${siteB.origin}/api/agents`)), "ERR-000B-0000-0000-0001");
   assert.deepEqual([recordedIds(siteB.entries), siteB.reports.length], [["ERR-000B-0000-0000-0001"], 1]);
   assert.deepEqual([recordedIds(siteA.entries), siteA.reports.length], [["ERR-000A-0000-0000-0001"], 1]);
+});
+
+/** Hides the socket's peer address from the route layer, as a socket that already closed reports none. */
+const hidePeerAddress: express.RequestHandler = (req, _res, next) => {
+  Object.defineProperty(req, "socket", { value: { remoteAddress: undefined }, configurable: true });
+  next();
+};
+const echoClient: ServerRoute["handler"] = async ({ request, client }) =>
+  jsonResponse({ status: 200, body: { method: request.method, url: request.url, client: client ?? "none" } });
+const lastRouteHandlerName = (app: express.Express): string => {
+  const stack = (app as unknown as { _router: { stack: Array<{ route?: { stack: Array<{ handle: { name: string } }> } }> } })._router.stack;
+  const handle = stack.at(-1)?.route?.stack[0]?.handle;
+  assert.ok(handle, "the mount added a route row");
+  return handle.name;
+};
+
+test("an in-place DELETE is a delete row, anonymous on request, and passes the peer address as the client only when the socket has one", async t => {
+  const named = express();
+  mountJiniRouteInPlace({ app: named, route: { method: "DELETE", path: "/notes/:id", handler: echoClient } });
+  const anonymous = express();
+  anonymous.use(hidePeerAddress);
+  mountJiniRouteInPlace({ app: anonymous, route: { method: "DELETE", path: "/notes/:id", handler: echoClient } }, { anonymous: true });
+  assert.notEqual(lastRouteHandlerName(named), "");
+  assert.equal(lastRouteHandlerName(anonymous), "");
+  const withPeer = await fetch(`${await listen(t, named)}/notes/7?force=1`, { method: "DELETE" });
+  assert.deepEqual(await withPeer.json(), { method: "DELETE", url: "http://localhost/notes/7?force=1", client: { address: "127.0.0.1" } });
+  const withoutPeer = await fetch(`${await listen(t, anonymous)}/notes/7`, { method: "DELETE" });
+  assert.deepEqual(await withoutPeer.json(), { method: "DELETE", url: "http://localhost/notes/7", client: "none" });
+});
+
+test("an in-place POST with no parsed body and no peer address hands the route an empty body and no client, on a named row", async t => {
+  const app = express();
+  app.use(hidePeerAddress);
+  mountJiniPostRoutesInPlace({ app, routes: [{ method: "POST", path: "/ping", handler: async ({ request, client }) =>
+    jsonResponse({ status: 200, body: { body: await request.text(), client: client ?? "none" } }) }] });
+  assert.notEqual(lastRouteHandlerName(app), "");
+  const response = await fetch(`${await listen(t, app)}/ping`, { method: "POST" });
+  assert.deepEqual(await response.json(), { body: "", client: "none" });
+});
+
+test("an in-place POST answer that is not JSON keeps the bridge's streaming writer: no ETag, the bytes as built", async t => {
+  const app = express();
+  app.use(express.json());
+  mountJiniPostRoutesInPlace({ app, routes: [
+    { method: "POST", path: "/text", handler: () => new Response("plain words", { status: 201, headers: { "content-type": "text/plain" } }) },
+    { method: "POST", path: "/bytes", handler: () => new Response(new Uint8Array([1, 2, 3]), { status: 200 }) },
+    { method: "POST", path: "/empty", handler: () => new Response(null, { status: 204, headers: { "content-type": "application/json" } }) },
+  ] });
+  const origin = await listen(t, app);
+  const text = await fetch(`${origin}/text`, { method: "POST" });
+  assert.deepEqual([text.status, text.headers.get("etag"), await text.text()], [201, null, "plain words"]);
+  const bytes = await fetch(`${origin}/bytes`, { method: "POST" });
+  assert.deepEqual([bytes.status, bytes.headers.get("etag"), bytes.headers.get("content-type"), [...new Uint8Array(await bytes.arrayBuffer())]], [200, null, null, [1, 2, 3]]);
+  const empty = await fetch(`${origin}/empty`, { method: "POST" });
+  assert.deepEqual([empty.status, empty.headers.get("etag"), await empty.text()], [204, null, ""]);
+});
+
+test("an in-place POST whose lenient parser produced a JSON null hands the route no body at all", async t => {
+  const app = express();
+  app.use(express.json({ strict: false }));
+  mountJiniPostRoutesInPlace({ app, routes: [{ method: "POST", path: "/null", handler: async ({ request }) =>
+    jsonResponse({ status: 200, body: { body: await request.text(), length: request.headers.get("content-length") } }) }] });
+  const response = await fetch(`${await listen(t, app)}/null`, { method: "POST", headers: { "content-type": "application/json" }, body: "null" });
+  assert.deepEqual(await response.json(), { body: "", length: "4" });
+});
+
+test("nodeSessionTimer fires its callback once after the delay, unref'd, and a cancelled timer never fires", async () => {
+  const fired: string[] = [];
+  const kept = nodeSessionTimer({ callback: () => fired.push("kept"), delayMs: 1 });
+  const cancelled = nodeSessionTimer({ callback: () => fired.push("cancelled"), delayMs: 1 });
+  cancelled.cancel();
+  await new Promise<void>(resolve => { setTimeout(resolve, 30); });
+  assert.deepEqual(fired, ["kept"]);
+  kept.cancel();
+});
+
+test("an in-place POST route sees its request signal abort when the client leaves before the answer finished", async t => {
+  const app = express();
+  app.use(express.json());
+  let entered!: () => void;
+  const inRoute = new Promise<void>(resolve => { entered = resolve; });
+  const aborted = new Promise<string>(resolve => {
+    mountJiniPostRoutesInPlace({ app, routes: [{ method: "POST", path: "/slow", handler: ({ request }) => new Promise<Response>(() => {
+      request.signal.addEventListener("abort", () => resolve("aborted"));
+      entered();
+    }) }] });
+  });
+  const client = new AbortController();
+  const call = fetch(`${await listen(t, app)}/slow`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}", signal: client.signal });
+  await inRoute;
+  client.abort();
+  await assert.rejects(call);
+  const timedOut = new Promise<string>(resolve => { setTimeout(() => resolve("still waiting"), 2_000).unref(); });
+  assert.equal(await Promise.race([aborted, timedOut]), "aborted");
 });
