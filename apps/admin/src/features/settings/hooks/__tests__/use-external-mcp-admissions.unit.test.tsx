@@ -85,7 +85,7 @@ it("a rejected restart reports its error without starting a watch", async () => 
   const { result } = renderHook(() => useExternalMcpAdmissions({ ...engineDeps, setTimeout, clearTimeout, port, savedAllowedToolNamesById: SAVED }), { wrapper });
   await waitFor(() => expect(result.current.connections).toHaveLength(1));
   await act(async () => { result.current.restart(); });
-  await waitFor(() => expect(result.current.restartError).toBe("restart permission revoked"));
+  await waitFor(() => expect(result.current.restartError).toBe("Could not restart the assistant."));
   expect(result.current.restartAccepted).toBe(false);
   expect(result.current.restarting).toBe(false);
 });

@@ -329,7 +329,7 @@ describe("useEditMediaPanel — injected port (no fetch stub)", () => {
     });
 
     await waitFor(() => expect(result.current.error).toBeTruthy());
-    expect(result.current.error).toBe("save route down");
+    expect(result.current.error).toBe("failed to save media metadata");
     expect(onSaved).not.toHaveBeenCalled();
   });
 });

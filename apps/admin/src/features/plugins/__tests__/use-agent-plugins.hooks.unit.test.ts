@@ -85,7 +85,7 @@ describe("useAgentPlugins — injected port (no fetch stub, no api spy)", () => 
 
     await waitFor(() => expect(result.current.error).not.toBeNull());
     expect(result.current.agentPlugins).toBeNull();
-    expect(result.current.error).toBe("boom");
+    expect(result.current.error).toBe("failed to load agent plugins");
   });
 
   it("expands and collapses each row independently", async () => {
@@ -199,7 +199,7 @@ describe("useAgentPlugins — onToggleEnabled", () => {
     });
 
     expect(result.current.agentPlugins?.[0]?.enabled).toBe(true);
-    expect(result.current.toggleError).toBe("forbidden");
+    expect(result.current.toggleError).toBe("failed to update agent plugin");
     expect(result.current.error).toBeNull();
     expect(result.current.togglingIds.size).toBe(0);
   });

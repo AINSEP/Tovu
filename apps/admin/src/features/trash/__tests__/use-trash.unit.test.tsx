@@ -591,7 +591,7 @@ describe("useTrash — Load more paging (2026-09-21)", () => {
     act(() => { void result.current.loadMore(); });
     expect(result.current.loadingMore).toBe(true);
     await act(async () => { cursorCalls[0]!.reject(new Error("next page unavailable")); });
-    expect(result.current.error).toBe("next page unavailable");
+    expect(result.current.error).toBe("failed to load the Trash");
     expect(result.current.items).toEqual([item()]);
     expect(result.current.nextCursor).toBe("c2");
     expect(result.current.loadingMore).toBe(false);

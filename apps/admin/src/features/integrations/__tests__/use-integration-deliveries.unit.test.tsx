@@ -75,7 +75,7 @@ describe("useIntegrationDeliveries — injected port", () => {
 
     const { result } = renderHook(() => useIntegrationDeliveries({ queryHooks: { useFetchQuery }, describeApiError, subscriptionId: "sub1", port: port, t: fakeT }), { wrapper });
 
-    await waitFor(() => expect(result.current.error).toBe("deliveries table locked"));
+    await waitFor(() => expect(result.current.error).toBe("failed to load deliveries"));
     expect(result.current.deliveries).toBeNull();
   });
 

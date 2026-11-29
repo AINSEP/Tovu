@@ -74,7 +74,7 @@ describe("useSkills", () => {
     expect(result.current.install.error).toBeNull();
     expect(result.current.install.busy).toBe(false);
     expect(result.current.activeTabId).toBe("skills");
-    expect(result.current.error).toBe("Refresh unavailable");
+    expect(result.current.error).toBe("Could not load skills.");
     expect(result.current.skills).toEqual([skill]);
   });
 
@@ -91,7 +91,7 @@ describe("useSkills", () => {
     await waitFor(() => expect(result.current.busy).toBe(false));
     expect(installed).toEqual([]);
     expect(result.current.removing).toBeNull();
-    expect(result.current.error).toBe("Refresh unavailable");
+    expect(result.current.error).toBe("Could not load skills.");
   });
 
   it("does not navigate when an install completes after the screen unmounts", async () => {
@@ -259,7 +259,7 @@ describe("useSkills", () => {
     const { result, unmount } = renderHook(() => useSkills());
     await waitFor(() => expect(result.current.rows).toHaveLength(1));
     await act(async () => { await result.current.reload(); });
-    expect(result.current.error).toBe("Offline");
+    expect(result.current.error).toBe("Could not load skills.");
     expect(result.current.skills).toEqual([skill]);
     unmount();
     window.dispatchEvent(new Event(SKILLS_CHANGED_EVENT));

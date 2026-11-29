@@ -51,7 +51,7 @@ describe("visibleIntegrationsError", () => {
   it("shows an initial load failure when no subscriptions have loaded", () => {
     expect(visibleIntegrationsError({ translate: tIntegrations, describeApiError,
       toggleError: null, deleteError: null, listError: new Error("load failed"), hasSubscriptions: false, locale: "en",
-    })).toBe("load failed");
+    })).toBe("failed to load integrations");
   });
 
   it("has no banner while an initial load is pending without errors", () => {

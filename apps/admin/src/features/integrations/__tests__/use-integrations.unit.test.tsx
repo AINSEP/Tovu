@@ -127,7 +127,7 @@ describe("useIntegrations — injected port", () => {
 
     await act(async () => result.current.onCreate({ preventDefault: () => {} } as React.FormEvent));
 
-    await waitFor(() => expect(result.current.formError).toBe("creation denied"));
+    await waitFor(() => expect(result.current.formError).toBe("failed to create subscription"));
     expect(result.current.formOpen).toBe(true);
     expect(result.current.label).toBe("Draft hook");
     expect(result.current.targetUrl).toBe("https://example.com/draft");

@@ -520,7 +520,7 @@ describe("usePlugins — expanders, single-flight toggles and failed refreshes",
     await act(async () => { await result.current.onRemovePlugin(PLUGIN); });
     expect(port.plugins).toEqual([]);
     expect(result.current.rowError).toBeNull();
-    await waitFor(() => expect(result.current.error).toBe("list offline"));
+    await waitFor(() => expect(result.current.error).toBe("failed to load plugins"));
   });
 
   it("swallows a failed refresh-bus reload, leaving the read error to the query", async () => {
@@ -530,7 +530,7 @@ describe("usePlugins — expanders, single-flight toggles and failed refreshes",
       await waitFor(() => expect(result.current.plugins).toHaveLength(1));
       port.listPlugins = async () => { throw new Error("refresh offline"); };
       act(() => publishContentRefresh({ resources: ["plugins"] }));
-      await waitFor(() => expect(result.current.error).toBe("refresh offline"));
+      await waitFor(() => expect(result.current.error).toBe("failed to load plugins"));
     } finally {
       resetContentRefreshBus();
     }

@@ -40,7 +40,7 @@ it("the injected test action exposes pending, accepted, failure and refreshed de
   port.sendTestError = () => Promise.reject(new Error("Telemetry diagnostic unavailable"));
   await act(async () => { await result.current.sendTestError!(); });
   expect(result.current.testResult).toBeNull();
-  expect(result.current.testError).toBe("Telemetry diagnostic unavailable");
+  expect(result.current.testError).toBe("Failed to send test error");
 });
 
 describe("useObservabilityStatus — injected port (no fetch stub, no api spy)", () => {
@@ -87,7 +87,7 @@ describe("useObservabilityStatus — injected port (no fetch stub, no api spy)",
 
     await waitFor(() => expect(result.current.error).not.toBeNull());
     expect(result.current.status).toBeNull();
-    expect(result.current.error).toBe("boom");
+    expect(result.current.error).toBe("failed to load observability status");
   });
 });
 
