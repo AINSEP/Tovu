@@ -100,3 +100,7 @@ Next: full verification pass (scripts vitest + node, all touched packages serial
 ## 2026-11-30T07:56:58Z — PROGRESS
 
 Verification pass: rebuild exit 0. FAILURE pnpm guard exit 1 — 1 violation: R6-internal-leak packages/plugins/src/host/__tests__/unit/capability-tools.extract-s6.unit.test.ts value-imports @jini-ai/core/composition outside packages/daemon. Pre-existing on origin/main (file from ad0ea4298a, untouched by this branch); not a failing test in scope, left for owner. Typecheck/tests running.
+
+## 2026-11-30T08:02:15Z — PROGRESS
+
+Verification: typecheck exit 0; scripts vitest exit 0 (all 70 files green); test:scripts:node 48/51 — only the 3 infra-retirement REAL BUG tests (deliberately red). Per-package re-runs in progress.
