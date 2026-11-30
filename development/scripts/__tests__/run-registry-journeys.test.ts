@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { registryStages, selectRegistryStages } from "../../e2e/support/registry-journey-policy.js";
+import { packagedDesktopStage, registryStages, selectRegistryStages } from "../../e2e/support/registry-journey-policy.js";
 import { runRegistryJourneys, type LaunchRegistryStage } from "../run-registry-journeys.js";
 
 function workspace({ t }: { t: { after: (cleanup: () => void) => void } }, _optional = {}) {
@@ -106,4 +106,50 @@ test("each invocation uses new evidence paths so an earlier green report cannot 
   assert.notEqual(next.outputDir, prior.outputDir);
   assert.equal(prior.passed, true);
   assert.equal(next.passed, false);
+});
+
+const packagedBundle = { format: "tovu-app-tree-sha256-v1", version: "0.1.13", bundleName: "Tovu.app",
+  executable: "Contents/MacOS/Tovu", bundleSha256: "a".repeat(64), files: 3, bytes: 123 };
+
+test("packaged registry selects D1-D7, pins the public app target and retains bundle identity in its summary", (t) => {
+  const root = workspace({ t });
+  assert.deepEqual(selectRegistryStages({ target: "packaged-desktop" }), [packagedDesktopStage]);
+  assert.deepEqual(packagedDesktopStage.files, registryStages[2].files);
+  const env = { TOVU_E2E_DESKTOP_APP: "/download with spaces/Tovu.app", TOVU_DESKTOP_E2E_APP: "/wrong/Tovu.app",
+    TOVU_E2E_ASSISTANT_AGENT: "codex-cli", TOVU_E2E_REAL_SERVICES: "1", TOVU_E2E_ISOLATED_JOURNEYS: "foreign sites" };
+  const launch: LaunchRegistryStage = (request) => {
+    assert.equal(request.env.TOVU_DESKTOP_E2E_APP, env.TOVU_E2E_DESKTOP_APP);
+    assert.equal(request.env.TOVU_E2E_ASSISTANT_AGENT, undefined);
+    assert.equal(request.env.TOVU_E2E_ISOLATED_JOURNEYS, undefined);
+    assert.equal(request.env.TOVU_E2E_REAL_SERVICES, "0");
+    assert.ok(request.args.includes("--forbid-only"));
+    assert.ok(request.args.includes("--retries=0"));
+    assert.equal(request.args.filter((arg) => arg.startsWith("(?:^|")).length, 7);
+    writeFileSync(request.env.TOVU_E2E_REGISTRY_EVIDENCE!, JSON.stringify({ stage: "packaged-desktop", passed: true, bundle: packagedBundle }));
+    return { status: 0, signal: null };
+  };
+  const result = runRegistryJourneys({ root, target: "packaged-desktop", env }, { launch });
+  assert.equal(result.passed, true);
+  const persisted = JSON.parse(readFileSync(path.join(result.outputDir, "summary.json"), "utf8"));
+  assert.deepEqual(persisted.stages[0].bundle, packagedBundle);
+  assert.equal(JSON.stringify(persisted).includes(env.TOVU_E2E_DESKTOP_APP), false);
+  assert.equal(env.TOVU_DESKTOP_E2E_APP, "/wrong/Tovu.app");
+});
+
+test("packaged registry refuses source fallback and missing or malformed bundle identity", (t) => {
+  const root = workspace({ t });
+  for (const app of [undefined, "", "   "]) {
+    assert.throws(() => runRegistryJourneys({ root, target: "packaged-desktop", env: { TOVU_E2E_DESKTOP_APP: app } },
+      { launch: () => assert.fail("a missing release must not launch the source harness") }), /TOVU_E2E_DESKTOP_APP/);
+  }
+  for (const bundle of [undefined, null, { ...packagedBundle, bundleSha256: "invalid" }, { ...packagedBundle, bytes: -1 }]) {
+    const result = runRegistryJourneys({ root, target: "packaged-desktop", env: { TOVU_E2E_DESKTOP_APP: "/Tovu.app" } }, {
+      launch: ({ env }) => {
+        writeFileSync(env.TOVU_E2E_REGISTRY_EVIDENCE!, JSON.stringify({ stage: "packaged-desktop", passed: true, bundle }));
+        return { status: 0, signal: null };
+      },
+    });
+    assert.equal(result.passed, false);
+    assert.match(result.stages[0].problem!, /bundle identity/i);
+  }
 });

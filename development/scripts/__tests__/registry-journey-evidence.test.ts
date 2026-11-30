@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import type { FullConfig, Suite, TestCase, TestResult } from "@playwright/test/reporter";
 import RegistryJourneyReporter, { evaluateRegistryEvidence, registryDiagnosticPaths, registryEvidenceReporter } from "../../e2e/support/registry-journey-reporter.js";
-import { registryStages, type RegistryStage } from "../../e2e/support/registry-journey-policy.js";
+import { packagedDesktopStage, registryStages, type RegistryStage } from "../../e2e/support/registry-journey-policy.js";
 
 const stage: RegistryStage = {
   id: "web", config: "development/playwright.journeys.config.ts", projects: ["chromium"],
@@ -119,4 +119,59 @@ test("registry stages retain separate diagnostics while ordinary journey output 
     assert.deepEqual(registryDiagnosticPaths(defaults, { env: { TOVU_E2E_REGISTRY_ARTIFACTS: artifacts } }),
       { resultsDir: path.join(artifacts, "test-results"), reportDir: path.join(artifacts, "html-report") });
   }
+});
+
+function packagedRows(_required: Record<string, never>, _optional = {}) {
+  return [...packagedDesktopStage.files.map((file, index) => row({ file, id: `d-${index}`, project: "electron" })),
+    ...packagedDesktopStage.allowedSkips!.map(({ file, title }, index) => row({ file, title, id: `source-${index}`,
+      project: "electron", expectedStatus: "skipped", attempts: ["skipped"] }))];
+}
+
+test("packaged manifest accounts for exactly the two source-only D1 skips and still requires D1 execution", () => {
+  const tests = packagedRows({});
+  const evaluate = ({ rows }: { rows: typeof tests }, _optional = {}) =>
+    evaluateRegistryEvidence({ stage: packagedDesktopStage, tests: rows, status: "passed", errors: 0 });
+  assert.equal(packagedDesktopStage.allowedSkips!.length, 2);
+  assert.equal(evaluate({ rows: tests }).passed, true);
+  assert.equal(evaluate({ rows: tests.slice(0, -1) }).passed, false, "a missing source-only title must be reconciled");
+  assert.equal(evaluate({ rows: [...tests, tests.at(-1)!] }).passed, false, "duplicate exclusions fail");
+  assert.equal(evaluate({ rows: tests.slice(1) }).passed, false, "D1 must execute a release-safe body");
+  for (const override of [{ title: "renamed source-only test" }, { file: packagedDesktopStage.files[1] },
+    { attempts: [] }, { attempts: ["passed"] }, { attempts: ["skipped", "skipped"] }, { expectedStatus: "failed" }]) {
+    const changed = tests.map((entry, index) => index === tests.length - 1 ? { ...entry, ...override } : entry);
+    assert.equal(evaluate({ rows: changed }).passed, false, JSON.stringify(override));
+  }
+  const extraSkip = row({ file: packagedDesktopStage.files[1], project: "electron", attempts: ["skipped"] });
+  assert.equal(evaluate({ rows: [...tests, extraSkip] }).passed, false);
+  assert.equal(evaluateRegistryEvidence({ stage: registryStages[2], tests, status: "passed", errors: 0 }).passed, false);
+});
+
+const bundleIdentity = { format: "tovu-app-tree-sha256-v1", version: "0.1.13", bundleName: "Tovu.app",
+  executable: "Contents/MacOS/Tovu", bundleSha256: "a".repeat(64), files: 3, bytes: 123 };
+
+test("packaged reporter requires global setup bundle identity and includes explicit source-only exclusions", (t) => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "tovu-packaged-reporter-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const output = path.join(root, "packaged-desktop.json");
+  const reporter = new RegistryJourneyReporter({ stage: "packaged-desktop", root, output });
+  const rows = packagedRows({});
+  const cases = rows.map((entry) => ({ ...entry, location: { file: path.join(root, entry.file) },
+    parent: { project: () => ({ name: "electron" }) } } as unknown as TestCase));
+  reporter.onBegin({} as FullConfig, { allTests: () => cases } as Suite);
+  cases.forEach((entry, index) => reporter.onTestEnd(entry, { status: rows[index].attempts[0] } as TestResult));
+  const result = { status: "passed" as const, duration: 1, startTime: new Date() };
+  for (const invalid of [undefined, "{", "null", JSON.stringify({ version: "0.1.13" })]) {
+    if (invalid !== undefined) writeFileSync(path.join(root, "packaged-bundle.json"), invalid);
+    assert.deepEqual(reporter.onEnd(result), { status: "failed" });
+    assert.equal(JSON.parse(readFileSync(output, "utf8")).passed, false);
+  }
+  writeFileSync(path.join(root, "packaged-bundle.json"), JSON.stringify({ ...bundleIdentity,
+    privatePath: root, secret: "PRIVATE_BUNDLE_CANARY" }));
+  assert.equal(reporter.onEnd(result), undefined);
+  const evidence = JSON.parse(readFileSync(output, "utf8"));
+  assert.deepEqual(evidence.bundle, bundleIdentity);
+  assert.deepEqual(evidence.exclusions, packagedDesktopStage.allowedSkips);
+  assert.equal(evidence.tests.filter((entry: { attempts: string[] }) => entry.attempts[0] === "skipped").length, 2);
+  assert.equal(readFileSync(output, "utf8").includes(root), false);
+  assert.equal(readFileSync(output, "utf8").includes("PRIVATE_BUNDLE_CANARY"), false);
 });

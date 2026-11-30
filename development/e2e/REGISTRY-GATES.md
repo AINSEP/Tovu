@@ -13,8 +13,9 @@ npm run e2e:registry -- desktop
 
 `npm run e2e:registry` runs both targets sequentially, continuing to gather the next stage's
 evidence if an earlier stage fails. The final exit is nonzero if any selected stage fails.
-The runner accepts only `all`, `web`, or `desktop`; filters, snapshot updates and retries cannot
-be appended to this gate. Use the existing `e2e:journeys`/`e2e:desktop` commands to investigate
+The source targets are `all`, `web`, and `desktop`; `all` runs only source stages. The separate
+`packaged-desktop` target requires a downloaded app (see below). Filters, snapshot updates and retries
+cannot be appended to this gate. Use the existing `e2e:journeys`/`e2e:desktop` commands to investigate
 an individual failure, then rerun the complete relevant registry target.
 
 The cloud coordinator must prepare the locked dependencies, Playwright Chromium, and a fresh
@@ -31,6 +32,7 @@ not install dependencies. Allow enough job time for real server boot/relaunch jo
 | `web` | 15 registry files: W1–W12, scripted tool-call, `site-import.journey.ts`, `release-0113-ui.journey.ts` | Chromium plus the existing separate SQLite media project; no paid/live tests |
 | `pages-pin` (part of `web`) | The exact `[unrun-edit] HTML written in the editor is saved and rendered in the sandboxed preview` test in `pages.pins.journey.ts` | Successor of deleted `development/e2e/pages-editor.spec.ts`; its HTML rendering and exact sandbox assertions remain intact |
 | `desktop` | D1–D7: smoke, add-site, site-webview, global-chat, site-lifecycle, settings, multi-instance | Source Electron build, scratch profiles/sites, existing process/bridge guards |
+| `packaged-desktop` (explicit target) | The same seven D1–D7 files, with the two exact source-contract D1 exclusions recorded | Downloaded macOS `.app`, bundled CLI/admin, fresh profiles/sites, bundle identity |
 
 The Pages pin runs as a separate stage because that consolidated file also contains an
 intentionally retired same-origin preview scroll-memory test. That test is outside the historical
@@ -55,7 +57,7 @@ Retain the entire directory, including Playwright reports/traces, in cloud artif
 GitHub Actions, record the tested revision alongside these artifacts (`revision` is otherwise null).
 
 A passing stage requires every selected file to be collected, the named Pages pin when applicable,
-and exactly one passing attempt for every collected test. Missing files, missing bodies, skips,
+and exactly one passing attempt for every collected test (apart from the two packaged exclusions below). Missing files, missing bodies, other skips,
 expected failures, retries, unexpected files/projects, setup errors, timeouts and interruption fail.
 The coordinator also requires a zero Playwright exit; missing, malformed, negative or mismatched
 evidence fails even when that exit is zero. The evidence reporter is additive and never returns
@@ -66,17 +68,55 @@ error bodies, environment values and attachments; use the existing diagnostic re
 Unit tests for the runner use injected process ports and real temporary evidence files:
 
 ```sh
-node --import tsx --test development/scripts/__tests__/registry-journey-evidence.test.ts development/scripts/__tests__/run-registry-journeys.test.ts
+node --import tsx --test development/scripts/__tests__/registry-journey-evidence.test.ts development/scripts/__tests__/run-registry-journeys.test.ts development/scripts/__tests__/packaged-registry-evidence.test.ts development/scripts/__tests__/run-packaged-desktop.test.mjs
 ```
 
-## Separate release and live acceptance
+## Packaged registry acceptance
 
-This source registry gate does not certify an installed release. Continue the packaged journeys
-in `apps/desktop/RELEASING.md`, including
-`TOVU_E2E_DESKTOP_APP="/path/to/Tovu.app" npm run e2e:desktop:app` on each target machine.
-The existing packaged harness deliberately skips two source-contract D1 checks; defining separate
-strict packaged evidence is a follow-up. Two-site/shared-daemon release gates and the model-backed
-packaged-chat smoke also remain separate acceptance evidence.
+On a prepared Mac with a downloaded and unpacked release, run either equivalent command:
+
+```sh
+TOVU_E2E_DESKTOP_APP="/path/to/Tovu.app" npm run e2e:desktop:app -- --registry
+TOVU_E2E_DESKTOP_APP="/path/to/Tovu.app" npm run e2e:registry -- packaged-desktop
+```
+
+The existing resolver also accepts the bundle's `Contents/MacOS` executable. The public variable
+above is required; an inherited internal target cannot replace it. This gate never falls back to
+a source app or builds renderer/admin assets. It uses the existing bundled CLI fixture path,
+scrubbed child environment, fresh profiles and shutdown guards. Dependencies and a desktop session
+must already be available. The resolver currently supports macOS `.app` bundles only; this command
+does not certify Windows installers. Run both downloaded Mac architectures on their matching machines.
+
+The packaged manifest requires these exact `smoke.desktop.ts` titles to be collected once and
+skipped once, and records their reasons as `exclusions`:
+
+- `launch lands on Websites with every section present and the tracked site's card`
+- `clicking every inert section and the Settings gear keeps the Websites screen drawn`
+
+Both compare the checkout's section definitions with the app, so they remain source checks.
+Renaming/removing either title, executing either unexpectedly, or skipping any other body fails
+certification. Smoke must still execute its reload/bridge and narrow-window bodies. All seven
+files require release-safe executed tests; exclusion rows alone cannot satisfy a file.
+
+Global setup writes `packaged-bundle.json` beside `packaged-desktop.json`. Its version, bundle
+name, relative executable, file count, byte count and `bundleSha256` are copied into the test
+certificate and `summary.json`. Missing or malformed identity fails even with a zero child exit.
+The `tovu-app-tree-sha256-v1` digest covers a sorted traversal of the entire `.app`: relative
+entry names, file/directory permission bits, file sizes/content hashes and symlink target text.
+Symlinks are not traversed (macOS frameworks contain cycles). One shared 1 MiB buffer bounds
+file-reading memory. Absolute bundle paths, timestamps and extended attributes are excluded.
+The digest identifies the unpacked app; it is not the downloaded installer checksum or a signing
+attestation. Preserve the original release asset/checksums alongside this evidence, and keep the
+bundle unchanged throughout the run. `revision` identifies the harness checkout, while `bundle`
+identifies the downloaded app. Hashing the complete bundle adds disk I/O before journeys start.
+
+Retain the entire new `registry-gates/run-*` directory, including packaged diagnostics. For
+individual investigations, the ordinary `e2e:desktop:app` command still accepts Playwright filters;
+only its explicit `--registry` mode produces the complete D1–D7 packaged certificate. Additional
+desktop files such as spellcheck, two-site/shared-daemon gates and model-backed packaged-chat smoke
+retain their separate commands and acceptance evidence.
+
+## Separate live acceptance
 
 Real Supabase SQL/DCR, provider-key switching and other `@live`/`@real-service` journeys still need
 explicit live-account dispatch. The owner decisions about running paid suites on request and
