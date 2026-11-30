@@ -277,3 +277,30 @@ test("SQLite refuses to rebuild an MCP parent with unknown plugin children rathe
     assert.equal((await listTables({ kernel })).includes("secrets_vault"), false);
   } finally { await kernel.close(); }
 });
+
+test("SQLite migrates both MCP envelopes when the optional approvals table is absent", async t => {
+  const { kernel } = await vaultFixture("sqlite");
+  t.after(() => kernel.close());
+  const before = await kernel.query(sql`SELECT workspace_id,server_id,label,url FROM external_mcp_servers`);
+  const envelopes = await kernel.query(sql`SELECT sealed_ciphertext AS env,oauth_sealed_ciphertext AS auth
+    FROM external_mcp_servers WHERE workspace_id='ws' AND server_id='server'`);
+  assert.equal(envelopes.length, 1);
+  await kernel.execute(sql`DROP TABLE external_mcp_tool_approvals`);
+
+  await kernel.transaction(() => vaultStep.up(kernel, { note() {} }));
+
+  assert.deepEqual(await kernel.query(sql`SELECT workspace_id,server_id,label,url FROM external_mcp_servers`), before);
+  assert.deepEqual(await kernel.query(sql`SELECT env.sealed_ciphertext AS env,auth.sealed_ciphertext AS auth
+    FROM external_mcp_servers AS server
+    JOIN secrets_vault AS env ON env.workspace_id=server.workspace_id AND env.id=server.env_secret_id
+    JOIN secrets_vault AS auth ON auth.workspace_id=server.workspace_id AND auth.id=server.oauth_secret_id
+    WHERE server.workspace_id='ws' AND server.server_id='server'
+      AND env.kind='mcp-env' AND auth.kind='mcp-auth'
+      AND env.owner_key=server.server_id AND auth.owner_key=server.server_id`), envelopes);
+  assert.deepEqual(await kernel.query(sql`SELECT name FROM sqlite_schema
+    WHERE name IN ('external_mcp_tool_approvals', '_vault_mcp_approvals', '_vault_mcp_new')`), []);
+  await assert.rejects(kernel.execute(sql`UPDATE external_mcp_servers SET oauth_secret_id=env_secret_id
+    WHERE workspace_id='ws' AND server_id='server'`), /invalid vault MCP pointer/);
+  await assert.rejects(kernel.execute(sql`DELETE FROM secrets_vault
+    WHERE workspace_id='ws' AND kind='mcp-env'`), /FOREIGN KEY constraint failed/);
+});

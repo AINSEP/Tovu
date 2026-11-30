@@ -59,6 +59,40 @@ for (const scenario of cases) {
   });
 }
 
+test("0006 leaves an already-nullable site schema and its incoming references intact while indexing retained IPs", async t => {
+  const kernel = openMemorySqliteKernel<unknown>();
+  t.after(() => kernel.close());
+  await kernel.execute(sql`CREATE TABLE form_submissions (
+    id TEXT PRIMARY KEY NOT NULL, workspace_id TEXT NOT NULL, form_definition_id TEXT NOT NULL,
+    data_json TEXT NOT NULL, source_ip TEXT, submitted_at TEXT NOT NULL, deleted_at TEXT,
+    version INTEGER NOT NULL DEFAULT 1, site_label TEXT NOT NULL
+  )`);
+  await kernel.execute(sql`CREATE TABLE submission_receipts (
+    id TEXT PRIMARY KEY, submission_id TEXT NOT NULL REFERENCES form_submissions(id) ON DELETE RESTRICT
+  )`);
+  await kernel.execute(sql`INSERT INTO form_submissions VALUES
+    ('retained', 'w1', 'contact', '{"message":"keep"}', '203.0.113.9', '2026-01-02', NULL, 7, 'custom'),
+    ('cleared', 'w1', 'contact', '{}', NULL, '2026-01-01', NULL, 3, 'private')`);
+  await kernel.execute(sql`INSERT INTO submission_receipts VALUES ('receipt', 'retained')`);
+  const before = await kernel.query(sql`SELECT * FROM form_submissions ORDER BY id`);
+  const step = submissionIpRetentionMigration({ checksum: "d".repeat(64) });
+
+  await kernel.transaction(() => step.up(kernel, { note() {} }));
+
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM form_submissions ORDER BY id`), before);
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM submission_receipts`), [{ id: "receipt", submission_id: "retained" }]);
+  assert.deepEqual(await kernel.query(sql`SELECT name FROM pragma_index_info('idx_form_submissions_ip_retention') ORDER BY seqno`),
+    [{ name: "submitted_at" }, { name: "id" }]);
+  assert.deepEqual(await kernel.query(sql`SELECT id FROM form_submissions INDEXED BY idx_form_submissions_ip_retention
+    WHERE source_ip IS NOT NULL ORDER BY submitted_at, id`), [{ id: "retained" }]);
+  await kernel.execute(sql`UPDATE form_submissions SET source_ip = NULL WHERE id = 'retained'`);
+  await step.up(kernel, { note() {} });
+  assert.deepEqual(await kernel.query(sql`SELECT id, source_ip, version, site_label FROM form_submissions ORDER BY id`), [
+    { id: "cleared", source_ip: null, version: 3, site_label: "private" },
+    { id: "retained", source_ip: null, version: 7, site_label: "custom" },
+  ]);
+});
+
 for (const siteObjects of [false, true]) {
   test(`0006 rebuilds a NOT NULL source_ip table ${siteObjects ? "re-creating its site-added index and trigger" : "that has no indexes or triggers"}`, async t => {
     const kernel = openMemorySqliteKernel<unknown>();

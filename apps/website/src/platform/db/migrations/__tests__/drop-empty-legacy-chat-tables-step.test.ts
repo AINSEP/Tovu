@@ -7,7 +7,7 @@ import { listTables } from "@jini-ai/db/kernel";
 import { openPgliteKernel } from "../../kernel/drivers/pglite.js";
 import { openMemorySqliteKernel, sqliteKernel } from "../../kernel/drivers/sqlite.js";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
-import { DROP_EMPTY_LEGACY_CHAT_TABLES_ID } from "../0002_drop_empty_legacy_chat_tables.js";
+import { DROP_EMPTY_LEGACY_CHAT_TABLES_ID, dropEmptyLegacyChatTables } from "../0002_drop_empty_legacy_chat_tables.js";
 import { migrateContentDatabase } from "../index.js";
 import { openLegacyContentDb } from "./legacy-content-db.fixture.js";
 
@@ -23,6 +23,32 @@ const opened: KyselyKernel<unknown>[] = [];
 after(async () => {
   for (const kernel of opened) await kernel.close();
 });
+
+for (const scenario of [
+  { missing: "ai_chats", kept: "ai_chat_messages", empty: "assistant_agent_sessions" },
+  { missing: "ai_chat_messages", kept: "assistant_agent_sessions", empty: "ai_chats" },
+  { missing: "assistant_agent_sessions", kept: "ai_chats", empty: "ai_chat_messages" },
+]) {
+  test(`SQLite: partially retired chat schema skips missing ${scenario.missing} and preserves populated siblings`, async t => {
+    const kernel = openMemorySqliteKernel<unknown>();
+    t.after(() => kernel.close());
+    await kernel.execute(sql`CREATE TABLE ${sql.table(scenario.kept)} (id text PRIMARY KEY, body text NOT NULL)`);
+    await kernel.execute(sql`CREATE TABLE ${sql.table(scenario.empty)} (id text PRIMARY KEY, body text NOT NULL)`);
+    await kernel.execute(sql`INSERT INTO ${sql.table(scenario.kept)} VALUES ('history', 'Keep my conversation')`);
+    const notes: string[] = [];
+    const step = dropEmptyLegacyChatTables("c".repeat(64));
+
+    await step.up(kernel, { note: note => notes.push(note) });
+
+    assert.deepEqual(await legacyChatTablesIn(kernel), [scenario.kept]);
+    assert.deepEqual(await kernel.query(sql`SELECT id, body FROM ${sql.table(scenario.kept)}`),
+      [{ id: "history", body: "Keep my conversation" }]);
+    assert.deepEqual(notes, [`kept legacy chat table ${scenario.kept}: it has rows`]);
+    await step.up(kernel, { note: note => notes.push(note) });
+    assert.deepEqual(await legacyChatTablesIn(kernel), [scenario.kept]);
+    assert.deepEqual(notes, Array(2).fill(`kept legacy chat table ${scenario.kept}: it has rows`));
+  });
+}
 
 /** A content database at the legacy chain's head (drizzle's migrator), not yet adopted. */
 function legacyContentKernel(): KyselyKernel<unknown> {
