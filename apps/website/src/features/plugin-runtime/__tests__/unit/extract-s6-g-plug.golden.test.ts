@@ -17,7 +17,8 @@ import { observeAdminDto, observeCapabilityTools, observeDeclarativeEnable, obse
  */
 
 const FIXTURE = new URL("./extract-s6-g-plug.golden.json", import.meta.url);
-const FIXTURE_SHA256 = "6fd502d4676ca2eaa0c873ba55f2f3d5268db72e3b218d38290c088d060b347a";
+// a6a49c29f4 reviewed four description-only changes in the recorded fixture; pin those committed bytes.
+const FIXTURE_SHA256 = "804769cb0fd3d164a1fd2074a3af62bc9931602628054c96bdf00725d0de7deb";
 const frozenBytes = readFileSync(FIXTURE, "utf8");
 const frozen = JSON.parse(frozenBytes) as Record<string, unknown>;
 

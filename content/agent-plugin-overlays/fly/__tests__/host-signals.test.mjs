@@ -35,8 +35,13 @@ test("Fly's host declaration is plain manifest data, synchronously readable befo
     { env: "FLY_ALLOC_ID", facts: { nativeToolsRestricted: true } },
   ]);
   const declaration = readBundledHostSignalDeclaration({ sourceRoot, sources: bundledContributionSources }, TOVU_AGENT_PLUGIN_IDENTITY_READ);
-  assert.deepEqual(declaration.signals, extension.hostSignals);
-  assert.equal(declaration.deploymentAdvice, "Set TOVU_RUNTIME_MODE=production (fly.toml and docker-compose.yml already do).");
+  // The portable manifest supplies facts; the product owns deployment instructions.
+  assert.deepEqual(declaration, { signals: extension.hostSignals });
+  assert.deepEqual(collectBootReadinessWarnings({ env: { FLY_APP_NAME: "fixture" }, mode: "local",
+    deploymentSignals: ["Fly.io (FLY_APP_NAME)"], agentPermissionMode: "restricted",
+  }, { hostSignals: evaluateHostSignals({ env: { FLY_APP_NAME: "fixture" }, declaration }) }), [
+    '[boot-readiness] WARNING: this server looks deployed (Fly.io (FLY_APP_NAME)) but TOVU_RUNTIME_MODE is not "production": production boot checks are off. Set TOVU_RUNTIME_MODE=production (fly.toml and docker-compose.yml already do).',
+  ]);
 });
 
 for (const app of [undefined, "", " ", "0", "app"]) for (const machine of [undefined, "", " ", "0", "machine"]) for (const alloc of [undefined, "", " ", "0", "alloc"]) {

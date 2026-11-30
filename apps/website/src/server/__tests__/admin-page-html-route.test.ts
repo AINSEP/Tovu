@@ -191,7 +191,7 @@ for (const converted of [false, true]) {
     } else {
       const response = await fetch(`${baseUrl}/api/admin/v1/workspaces/${WS}/pages/${pageId}`, {
         method: "PUT", headers: { "content-type": "application/json", cookie },
-        body: JSON.stringify({ title: "First writer", slug: first.slug, status: "draft", expectedVersion: first.version }),
+        body: JSON.stringify({ title: "First writer", slug: first.slug, status: "draft", bodyJson: first.bodyJson, expectedVersion: first.version }),
       });
       assert.equal(response.status, 200, await response.text());
     }

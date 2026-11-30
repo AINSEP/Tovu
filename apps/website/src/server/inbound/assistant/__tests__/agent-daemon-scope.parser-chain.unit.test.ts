@@ -7,6 +7,7 @@ import express from "express";
 import { bearerTokenFromHeader } from "@jini-ai/core/contracts/server";
 import { AGENT_DAEMON_TOKEN_ENV_VAR, DELEGATED_TOOL_CALLS_PATH, requireAgentDaemonToken } from "#src/assistant/daemon-access";
 import { statementsFor, evaluateDaemonStatements } from "./helpers/daemon-source.js";
+import { createRouteIncidentReporter } from "../../../__tests__/helpers/route-incident-reporter.js";
 
 /**
  * @file The chain every request to the daemon scope passes before a route sees its body, recorded
@@ -44,6 +45,7 @@ async function harness(t: TestContext) {
   ], "token gate, parser, a site-owned route, the per-run re-resolve and the delegated re-check, in this order");
   await evaluateDaemonStatements(chain, {
     app, express, bearerTokenFromHeader, runCredentials, DELEGATED_TOOL_CALLS_PATH, resolveDiscoveryCaller,
+    reporter: createRouteIncidentReporter().reporter,
     toolAccessRuns: new Map(), revokedToolRuns: new Set(), lifecycle: {}, cleanupFailures: new Set(),
     requireAgentDaemonToken: (input: Parameters<typeof requireAgentDaemonToken>[0], options: {}) => requireAgentDaemonToken({ ...input, env: { [AGENT_DAEMON_TOKEN_ENV_VAR]: PROXY_TOKEN } }, options),
     siteTools: { withRun: ({ runId, fn }: { runId: string; fn: () => void }) => { runsEntered.push(runId); fn(); } },

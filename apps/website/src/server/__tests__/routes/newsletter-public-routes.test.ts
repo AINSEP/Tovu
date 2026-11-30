@@ -24,15 +24,8 @@ import { buildUnsubscribeLink } from "@jini-ai/user-management/newsletter/unsubs
  * object is wired into the test app — `requireAdminSession`/`registerAuthRoutes` are never even
  * registered, so there is no session machinery in this app instance at all to accidentally rely on.
  *
- * DISCLOSED (found while testing, not fixed): `CONFIRM_SUBSCRIPTION`'s real success path
- * (`consumeConfirmationToken` flipping a subscription to `subscribed`) is structurally unreachable
- * in either composition root today — `MembersConsentCapability` is always unbound (`null`,
- * ADR-PIPE-011 Risks item 3; same disclosed-by-design gap class as the Launch Gate's mailer-adapter
- * block), and `consumeConfirmationToken` throws a plain (non-`NewsletterConfirmTokenInvalidError`)
- * `Error` the instant it reaches that check — surfacing here as a 500, not the 400 "invalid token"
- * page. The test below exercises exactly that real, current behavior (a well-formed, unexpired,
- * unconsumed token still fails, honestly reported) rather than asserting a 200 this composition
- * cannot produce.
+ * The composed consent capability confirms pending subscriptions. Success, invalid links and
+ * storage failures all retain the public routes' cookie-free contract.
  */
 
 function buildPublicApp(consentCapability?: MembersConsentCapability): { app: express.Express; deps: NewsletterRouteDeps } {
@@ -227,66 +220,35 @@ test("CONFIRM_SUBSCRIPTION: an invalid/unknown token is rejected 400 (HTML), nev
   assert.match(body, /invalid/i);
 });
 
-test("CONFIRM_SUBSCRIPTION: a well-formed, unexpired, unconsumed token still fails today (MembersConsentCapability is unbound, disclosed gap) — but never touches a cookie either way", async (t) => {
+test("CONFIRM_SUBSCRIPTION: a well-formed, unexpired, unconsumed token confirms the subscription without touching a cookie", async (t) => {
   const { app, deps } = buildPublicApp();
   const baseUrl = await startTestServer(app, t);
   await deps.newsletterReady;
-
+  const { subscriptionId } = await seedConfirmedSubscription(deps);
+  const subscription = await deps.newsletterSubscriptionRepo.findById({ workspaceId: deps.workspaceId, id: subscriptionId });
+  assert.ok(subscription);
+  // A pending subscription is the real confirmation precondition; the composed capability is bound.
+  await deps.newsletterSubscriptionRepo.save({ ...subscription, status: "pending", subscribedAt: null, consentRevisionIdAtSubscribe: null });
   const now = deps.clock.nowIso();
-  const listId = deps.idGen.newId();
-  await deps.newsletterListRepo.save({
-    id: listId,
-    workspaceId: deps.workspaceId,
-    name: "Confirm test list",
-    slug: `confirm-test-${listId}`,
-    isDefault: false,
-    status: "active",
-    createdAt: now,
-    updatedAt: now,
-  });
-  const subscriberId = deps.idGen.newId();
-  await deps.memberRepo.save({
-    id: subscriberId,
-    workspaceId: deps.workspaceId,
-    email: `confirm-route-${subscriberId}@example.com`,
-    status: "active",
-    createdAt: now,
-    updatedAt: now,
-    version: 1,
-  });
-  const subscriptionId = deps.idGen.newId();
-  await deps.newsletterSubscriptionRepo.save({
-    id: subscriptionId,
-    workspaceId: deps.workspaceId,
-    listId,
-    subscriberId,
-    status: "pending",
-    source: "admin",
-    consentRevisionIdAtSubscribe: null,
-    subscribedAt: null,
-    unsubscribedAt: null,
-    createdAt: now,
-    updatedAt: now,
-  });
-
   const rawToken = randomBytes(32).toString("hex");
   const tokenHash = createHash("sha256").update(rawToken).digest("hex");
+  const tokenId = deps.idGen.newId();
   await deps.newsletterConfirmationTokenRepo.save({
-    id: deps.idGen.newId(),
-    workspaceId: deps.workspaceId,
-    subscriptionId,
-    tokenHash,
-    purpose: "newsletter_subscription_confirm",
-    createdAt: now,
-    expiresAt: new Date(Date.now() + 60_000).toISOString(),
-    consumedAt: null,
+    id: tokenId, workspaceId: deps.workspaceId, subscriptionId, tokenHash,
+    purpose: "newsletter_subscription_confirm", createdAt: now,
+    expiresAt: new Date(Date.parse(now) + 60_000).toISOString(), consumedAt: null,
   });
-
   const res = await fetch(`${baseUrl}/newsletter/confirm?token=${rawToken}`);
-  // Real, current, disclosed behavior: 500, not the 400 "invalid" page — see file header.
-  assert.equal(res.status, 500, await res.clone().text());
-  assert.equal(res.headers.get("set-cookie"), null, "even a 500 must never set a session cookie");
+  assert.equal(res.status, 200, await res.clone().text());
+  assert.equal(res.headers.get("set-cookie"), null, "confirmation must never set a session cookie");
   assert.match(res.headers.get("content-type") ?? "", /html/);
+  assert.match(await res.text(), /<h1>Subscription confirmed<\/h1>/);
+  const confirmed = await deps.newsletterSubscriptionRepo.findById({ workspaceId: deps.workspaceId, id: subscriptionId });
+  assert.equal(confirmed?.status, "subscribed");
+  assert.ok(confirmed?.subscribedAt);
+  assert.ok(confirmed?.consentRevisionIdAtSubscribe);
+  const consumed = await deps.newsletterConfirmationTokenRepo.findById({ workspaceId: deps.workspaceId, id: tokenId });
+  assert.ok(consumed?.consumedAt, "successful confirmation consumes its token");
 });
 
 test("both public routes are reachable directly at /newsletter/* — never under /api/admin", async (t) => {
@@ -383,7 +345,10 @@ test("UNSUBSCRIBE: an unexpected storage failure behind a validly signed token r
   assert.equal(res.status, 500);
   assert.match(res.headers.get("content-type") ?? "", /html/);
   const body = await res.text();
-  assert.match(body, /Unexpected server error/);
+  assert.match(body, /<h1>Unsubscription unavailable<\/h1>/);
+  assert.match(body, /The site couldn’t complete unsubscription\./);
+  assert.match(body, /Error ID: ERR-7E57-0000-0000-0000/);
+  assert.equal(res.headers.get("set-cookie"), null);
   assert.doesNotMatch(body, /storage offline/);
 });
 

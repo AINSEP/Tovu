@@ -183,7 +183,7 @@ for (const surface of ["posts", "pages"] as const) {
     );
     assert.deepEqual(persistedEvents.map(({ name, aggregateId, workspaceId, payload }) => ({ name, aggregateId, workspaceId, payload })), [
       { name: "entry.published", aggregateId: current.id, workspaceId: WS, payload: { entryId: current.id, contentType: surface === "pages" ? "page" : "post", actorId, source: "admin" } },
-      { name: "entry.unpublished", aggregateId: current.id, workspaceId: WS, payload: { entryId: current.id, contentType: surface === "pages" ? "page" : "post" } },
+      { name: "entry.unpublished", aggregateId: current.id, workspaceId: WS, payload: { entryId: current.id, contentType: surface === "pages" ? "page" : "post", actorId } },
     ]);
   });
 }
