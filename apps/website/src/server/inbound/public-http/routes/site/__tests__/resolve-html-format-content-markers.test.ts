@@ -299,3 +299,24 @@ test("GUARD 3: nested branches share the recursive splice budget", async () => {
   assert.equal((result.match(/widget-placeholder/g) ?? []).length, 2 * width - (MAX_CONTENT_EMBED_FETCHES - 2));
   assert.equal(callCount(), 2 + 2 * width);
 });
+
+test("content-marker reads preserve authored HTML and inline scripts by either id or slug", async () => {
+  const html = '<section>Authored content</section><script>window.carouselReady = true;</script>';
+  const repo = new InMemoryPostRepo({}, { initialRows: [postRecord({ id: "html-id", slug: "html-slug", bodyHtml: html })] });
+  const ports = contentMarkerPorts({ deps: deps(repo) });
+  assert.equal(await ports.readPublishedHtml({ ref: { by: "id", id: "html-id" } }), html);
+  assert.equal(await ports.readPublishedHtml({ ref: { by: "slug", slug: "html-slug" } }), html);
+});
+
+test("content-marker reads cannot splice drafts, another workspace's HTML, doc bodies or missing records", async () => {
+  const repo = new InMemoryPostRepo({}, { initialRows: [
+    postRecord({ id: "draft-id", slug: "draft-slug", status: "draft", bodyHtml: "<p>Private draft</p>" }),
+    postRecord({ id: "foreign-id", slug: "foreign-slug", workspaceId: "another-workspace", bodyHtml: "<p>Private workspace</p>" }),
+    postRecord({ id: "doc-id", slug: "doc-slug", bodyFormat: "doc", bodyHtml: "<p>Stale HTML</p>" }),
+  ] });
+  const ports = contentMarkerPorts({ deps: deps(repo) });
+  for (const [id, slug] of [["draft-id", "draft-slug"], ["foreign-id", "foreign-slug"], ["doc-id", "doc-slug"], ["missing-id", "missing-slug"]]) {
+    assert.equal(await ports.readPublishedHtml({ ref: { by: "id", id } }), undefined, id);
+    assert.equal(await ports.readPublishedHtml({ ref: { by: "slug", slug } }), undefined, slug);
+  }
+});
