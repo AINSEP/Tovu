@@ -3,7 +3,6 @@ import type { ContentDb } from "../../platform/db/sqlite/content-db.js";
 import { keepStoredRevocation } from "../../platform/db/keep-stored-revocation.js";
 import {
   SqlMemberConsentRepo,
-  SqlMemberExternalIdentityRepo,
   SqlMemberRepo,
   SqlMemberSubscriptionRepo,
   SqlMemberTierRepo,
@@ -40,15 +39,6 @@ export function memberSqlDeps({ store }: { store: ContentKernel | ContentDb }, _
     // MEMBER_TABLES.memberSessions is the only table these repos pass to the rule.
     keepStoredRevocation: ({ table }) => keepStoredRevocation({ table: table as "member_sessions" }),
   };
-}
-
-/** Same identity queries on SQLite; accepts the existing handle or its kernel.
- * @example new SqliteMemberExternalIdentityRepo({ store })
- */
-export class SqliteMemberExternalIdentityRepo extends SqlMemberExternalIdentityRepo {
-  constructor(required: { store: ContentKernel | ContentDb }, _options: Record<string, never> = {}) {
-    super(memberSqlDeps({ store: required.store }));
-  }
 }
 
 /**

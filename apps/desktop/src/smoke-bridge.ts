@@ -202,7 +202,8 @@ type HandshakeSteps = { start: () => void; acceptLine: (required: { line: string
  */
 function createHandshakeSteps({ entry, send }: { entry: BridgeCommand; send: (message: object) => void }, _options = {}): HandshakeSteps {
   let id = 1;
-  let initialize: Record<string, unknown> | undefined;
+  // The only transition to id 2 stores the validated initialize reply before sending again.
+  let initialize!: Record<string, unknown>;
   return {
     start: () => send({ jsonrpc: "2.0", id, method: "initialize", params: {
       protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "release-smoke", version: "0" },
@@ -217,7 +218,6 @@ function createHandshakeSteps({ entry, send }: { entry: BridgeCommand; send: (me
         send({ jsonrpc: "2.0", id, method: "tools/list", params: {} });
         return false;
       }
-      if (!initialize) throw new Error('MCP bridge tools reply arrived without an initialize reply');
       assertBridgeReplies({ initialize, tools: reply, serverName: entry.serverName, toolName: entry.toolName });
       return true;
     },

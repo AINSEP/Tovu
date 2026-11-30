@@ -272,8 +272,8 @@ function writeDuplicateFolder({ source, target, resolvedName, sourceConfig, prog
   progress.wroteAnything = true;
 
   // config.json — new display name, domain/port reset (see this file's own header).
-  const config: ConfigJson = { name: resolvedName, domain: null, port: null,
-    ...(sourceConfig.timezone === undefined ? {} : { timezone: sourceConfig.timezone }) };
+  // The JSON writer omits an undefined property for legacy configs without a timezone.
+  const config: ConfigJson = { name: resolvedName, domain: null, port: null, timezone: sourceConfig.timezone };
   writeJsonFileAtomic({ filePath: path.join(target, "config.json"), data: config, fs: createNodeAtomicFilesystem({}, {}) }, {});
 }
 

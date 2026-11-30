@@ -102,7 +102,7 @@ test("host shutdown during an in-flight spawn reaps the late child instead of st
 });
 
 /** A controllable process port: every child, scheduled probe and cancellation is observable. */
-function controllable(overrides: Partial<LocalSiteProcessPort> = {}, options: { maxConcurrent?: number; readyAttempts?: number } = {}) {
+function controllable(overrides: Partial<LocalSiteProcessPort> = {}, options: Parameters<typeof createLocalSiteSupervisor>[1] = {}) {
   const jobs: Array<{ run: () => void; delayMs: number }> = [];
   const children: Array<{ exit: () => void; terminated: number; killed: boolean }> = [];
   const control = { ready: async (): Promise<boolean> => true, terminate: async (): Promise<void> => {}, cancels: 0, disposed: 0 };
@@ -122,6 +122,35 @@ function controllable(overrides: Partial<LocalSiteProcessPort> = {}, options: { 
   return { supervisor, jobs, children, control, settle, runNext: async () => { jobs.shift()?.run(); await settle(); await settle(); } };
 }
 const foreignState = (name: string): LocalSiteState => ({ name, status: "running", pid: 77, port: 3900, daemonPort: 3901, adminUrl: "http://localhost:3900/admin/", app: "Desktop", external: true });
+
+test("omitted supervisor options retain a three-site cap and bounded readiness", async t => {
+  const f = controllable();
+  t.after(() => f.supervisor.shutdown());
+  for (const name of ["a", "b", "c"]) await f.supervisor.start({ name });
+  await assert.rejects(f.supervisor.start({ name: "d" }), { message: "SITE_LIMIT" });
+  assert.equal(f.children.length, 3);
+  f.control.ready = async () => false;
+  for (let round = 0; round < 239; round++) for (let site = 0; site < 3; site++) await f.runNext();
+  assert.deepEqual(f.supervisor.list().map(site => site.status), ["starting", "starting", "starting"]);
+  for (let site = 0; site < 3; site++) await f.runNext();
+  assert.deepEqual(f.supervisor.list().map(site => site.status), ["crashed", "crashed", "crashed"]);
+  assert.ok(f.children.every(child => child.terminated === 1));
+});
+
+test("supervisor options carry excluded ports and a custom readiness budget", async t => {
+  const launched: Array<{ name: string; port: number; daemonPort: number }> = [];
+  const f = controllable({ launch: async input => {
+    launched.push(input);
+    return { pid: 7, onExit() {}, ready: async () => false, terminate: async () => {}, killNow() {} };
+  } }, { maxConcurrent: 1, excludedPorts: [3101, 3102], readyAttempts: 2 });
+  t.after(() => f.supervisor.shutdown());
+  await f.supervisor.start({ name: "a" });
+  assert.deepEqual(launched, [{ name: "a", port: 3103, daemonPort: 3104 }]);
+  await f.runNext();
+  assert.equal(f.supervisor.list()[0]?.status, "starting");
+  await f.runNext();
+  assert.equal(f.supervisor.list()[0]?.status, "crashed");
+});
 
 test("T47/site-dir-1#2: a crash queued behind Stop cannot overwrite the stopped state", async () => {
   const f = controllable();

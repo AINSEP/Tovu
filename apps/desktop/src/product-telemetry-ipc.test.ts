@@ -49,6 +49,21 @@ test('IPC drops wrong sender, subframe, unknown kind/id, extra keys, wrong types
   assert.deepEqual(f.errors, []); assert.deepEqual(f.events, []);
 });
 
+test('catalog lookup keeps action and screen vocabularies separate', t => {
+  const f = fixture();
+  t.after(f.dispose);
+  for (const input of [
+    { kind: 'action', id: 'open_admin' }, { kind: 'screen', id: 'projects' },
+    { kind: 'action', id: 'projects' }, { kind: 'screen', id: 'open_admin' },
+    { kind: 'action', id: 'constructor' }, { kind: 'screen', id: '__proto__' },
+  ]) f.send(input);
+  assert.deepEqual(f.events, [
+    { name: 'desktop_action', userId: 'system', properties: { action: 'open_admin' } },
+    { name: 'desktop_screen_viewed', userId: 'system', properties: { screen: 'projects' } },
+  ]);
+  assert.deepEqual(f.errors, []);
+});
+
 test('IPC permits bounded catalog payloads and only ten errors in a rolling minute; actions do not consume budget', () => {
   const f = fixture();
   const error = { kind: 'error', message: 'x'.repeat(1000), stack: 's'.repeat(8000) };

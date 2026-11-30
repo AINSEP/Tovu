@@ -553,6 +553,18 @@ test("a duplicated name pointing past the end of the file is foreign; anonymous 
 const lcovImage = (lines: string[]) => readLcovImage({ record: ["SF:src/contracts/sections.ts", ...lines].join("\n") });
 const counted = (a: string[], b: string[]) => imageCounters({ image: unionLcovImages({ a: lcovImage(a), b: lcovImage(b) }) });
 
+test("lcov parser keeps captured names, ordinals and never-taken branches without summary counters", () => {
+  const image = lcovImage([
+    "FN:1,  cut  ", "FN:20,cut", "FN:3,", "FNDA:5, cut ", "FNDA:0,cut", "FNDA:9,",
+    "DA:1,3", "DA:x,9", "BRDA:2,0,0,-", "BRDA:2,0,1,4", "BRDA:x,0,0,9",
+  ]);
+  assert.deepEqual([...image.funcs.entries], [["cut#1", 5], ["cut#2", 0]]);
+  assert.deepEqual([...image.line.entries], [["1", 3]]);
+  assert.deepEqual([...image.branch.entries], [["2#1", 0], ["2#2", 4]]);
+  assert.deepEqual(imageCounters({ image }), { lf: 0, lh: 0, brf: 0, brh: 0, fnf: 0, fnh: 0 });
+  assert.deepEqual(foreignImageFunctions({ record: "FN:1, cut\nFN:20,cut", sourceLines: ["function cut() {}"] }), ["cut"]);
+});
+
 test("a line, function or branch either image ran counts as run in the union", () => {
   const nodeImage = ["FN:1,sectionLabel", "FN:3,isSection", "FNDA:2,sectionLabel", "FNDA:0,isSection", "FNF:2", "FNH:1",
     "BRDA:2,0,0,1", "BRDA:2,1,0,0", "BRF:2", "BRH:1", "DA:1,2", "DA:2,2", "DA:3,0", "DA:4,0", "LF:4", "LH:2"];

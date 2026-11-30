@@ -71,6 +71,25 @@ test("a long live tail survives eviction before and after compaction", () => {
     Array.from({ length: 2_048 }, (_, i) => [2_953 + i, String(2_952 + i)]));
 });
 
+test("byte accounting survives compaction, copied snapshots and reentrant subscribers", () => {
+  const buffer = createLogBuffer({ redact: identity }, { maxEntries: 3, maxBytes: 6, now: fixedClock });
+  for (let i = 0; i < 2_100; i += 1) buffer.append({ level: "info", source: "server", message: "aa" });
+  const snapshot = buffer.entries() as unknown[];
+  snapshot.length = 0;
+  const seen: string[] = [];
+  buffer.subscribe({ listener: entry => {
+    seen.push(entry.message);
+    if (entry.message === "outer") buffer.append({ level: "warn", source: "server", message: "inner" });
+  } });
+  buffer.append({ level: "info", source: "server", message: "outer" });
+  assert.deepEqual(seen, ["outer", "inner"]);
+  assert.deepEqual(buffer.entries().map(entry => [entry.seq, entry.message]), [[2_102, "inner"]]);
+  buffer.append({ level: "info", source: "server", message: "x" });
+  assert.deepEqual(buffer.entries().map(entry => entry.message), ["inner", "x"]);
+  buffer.append({ level: "info", source: "server", message: "yz" });
+  assert.deepEqual(buffer.entries().map(entry => entry.message), ["x", "yz"]);
+});
+
 test("omitting options uses the current clock and the default retention and message limits", t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-10-05T12:00:00.000Z") });
   const buffer = createLogBuffer({ redact: identity });

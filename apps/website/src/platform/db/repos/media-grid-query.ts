@@ -116,7 +116,8 @@ async function readAlphabeticalRows(
   if (ids.length === 0) return [];
   const rows = await db.selectFrom("media").selectAll("media").where("media.workspace_id", "=", workspaceId).where("media.id", "in", ids).execute();
   const place = new Map(ids.map((id, index) => [id, index] as const));
-  return rows.sort((left, right) => (place.get(left.id) ?? 0) - (place.get(right.id) ?? 0)).map((row) => toMediaRecord(row));
+  // The IN query can lose deleted IDs, but every returned row still belongs to this rank map.
+  return rows.sort((left, right) => place.get(left.id)! - place.get(right.id)!).map((row) => toMediaRecord(row));
 }
 
 /** One newest-first page: SQL-ordered `(created_at, id)` descending, strictly after the cursor's pair. @complexity One indexed read of `limit + 1` rows. */

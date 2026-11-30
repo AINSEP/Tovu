@@ -16,8 +16,8 @@ function errorPayload({ record }: { record: Record<string, unknown> }, _options 
 /** Catalog ownership stays in the shared product map, including screens and actions. O(c) for c catalog IDs. */
 function catalogAllowsId({ kind, id }: { kind: 'action' | 'screen'; id: string }, _options = {}): boolean {
   const eventName = kind === 'action' ? 'desktop_action' : 'desktop_screen_viewed';
-  const event = PRODUCT_EVENTS[eventName];
-  if (!event) throw new Error(`desktop telemetry catalog is missing ${eventName}`);
+  // Both literal events are present in the catalog frozen by the product composition.
+  const event = PRODUCT_EVENTS[eventName]!;
   const rules = kind === 'action' ? event.action : event.screen;
   return Array.isArray(rules) && rules.includes(id);
 }

@@ -311,6 +311,24 @@ const hidePeerAddress: express.RequestHandler = (req, _res, next) => {
 };
 const echoClient: ServerRoute["handler"] = async ({ request, client }) =>
   jsonResponse({ status: 200, body: { method: request.method, url: request.url, client: client ?? "none" } });
+
+for (const [target, expected] of [
+  ["", "http://localhost/"],
+  ["#ignored?lost=yes", "http://localhost/"],
+  ["/notes/%23tag?value=a%23b&repeat=1&repeat=2#ignored?lost=yes", "http://localhost/notes/%23tag?value=a%23b&repeat=1&repeat=2"],
+  ["//untrusted.example/path?next=/notes", "http://localhost//untrusted.example/path?next=/notes"],
+] as const) {
+  test(`an in-place route preserves target semantics for ${JSON.stringify(target)}`, async t => {
+    const app = express();
+    // Express routing still uses /probe; this exercises the original target handed to the bridge.
+    app.use((req, _res, next) => { req.originalUrl = target; next(); });
+    mountJiniRouteInPlace({ app, route: { method: "GET", path: "/probe", handler: echoClient } });
+    const response = await fetch(`${await listen(t, app)}/probe`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { method: "GET", url: expected, client: { address: "127.0.0.1" } });
+  });
+}
+
 const lastRouteHandlerName = (app: express.Express): string => {
   const stack = (app as unknown as { _router: { stack: Array<{ route?: { stack: Array<{ handle: { name: string } }> } }> } })._router.stack;
   const handle = stack.at(-1)?.route?.stack[0]?.handle;

@@ -808,7 +808,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     description: "Connect integrations and configure provider access.",
     allowedQueryParams: {"tab": null},
     // Every tab that reads anything — External MCP (the landing tab), Always allow, Webhooks — checks
-    // `admin.integrations.manage` (`routes/external-mcp/guard.ts`, `routes/integrations/*.ts`); MCP
+    // `admin.integrations.manage` (Jini's external-mcp/shared and integrations/shared routes); MCP
     // Server is a coming-soon placeholder. Without this an editor saw the row and landed on a 403.
     anyOfPermissions: ["admin.integrations.manage"],
     // `?tab=<id>` picks the initially-active tab and stays in sync as the operator switches tabs —
