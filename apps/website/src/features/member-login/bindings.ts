@@ -19,7 +19,7 @@ import { RENAMED_TO_JINI } from "../../contracts/core/renamed-bundled-plugin-ids
 /** Whether a bundled manifest's publisher-qualified id is one this build ships for the local plugin id:
  * the pre-rename `tovu/<id>`, or `jini/<id>` for the packages @jini-ai/agent-plugins 0.7.3 moved to
  * publisher `jini` (google-login among them). Any other publisher is refused. */
-function isBundledManifestId(id: string | undefined, pluginId: string): boolean {
+function isBundledManifestId(id: unknown, pluginId: string): boolean {
   if (id === `tovu/${pluginId}`) return true;
   return (RENAMED_TO_JINI as readonly string[]).includes(pluginId) && id === `jini/${pluginId}`;
 }
