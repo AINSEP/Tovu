@@ -1,6 +1,6 @@
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
@@ -134,6 +134,129 @@ test("resealFrom moves the sealed row and the storage secret from the previous k
   assert.deepEqual(await siteKeyRecovery.resealFrom({ siteDir: dir, hex: B, previousHex: A }), { resealed: 2, unreadable: 0 });
   assert.deepEqual(await siteKeyRecovery.checkKey({ siteDir: dir, hex: B }), { sealed: 1, opens: 1, storageSecret: "opens", metadataOnly: 0, legacy: 0 });
   assert.equal(await readSealedConnectionString({ siteDir: dir }, { sealer: keyed(B).sealer }), "postgres://site");
+});
+
+for (const useRunningKernel of [false, true]) {
+  test(`a rejected connection write rolls back credential reseals and allows retry (${useRunningKernel ? "running" : "opened"} kernel)`, async t => {
+    const dir = await siteWithSealedKey(t, A);
+    await writeStorageSecret(dir, A);
+    const storagePath = path.join(dir, ".storage-secret.json");
+    const storageBefore = readFileSync(storagePath);
+    const kernel = openSqliteFileKernel<ContentDatabase>({ filePath: path.join(dir, CONTENT_DB_FILENAME) });
+    t.after(() => kernel.close());
+    const repo = vaultRepo(kernel);
+    const before = await repo.find({ workspaceId: WS, id: "media-fal" });
+    assert.ok(before);
+    const input = { siteDir: dir, hex: B, previousHex: A, ...(useRunningKernel ? { contentKernel: kernel } : {}) };
+    const failure = Object.assign(new Error("Connection file cannot be replaced (EACCES)"), { code: "EACCES" });
+    let writes = 0;
+
+    await assert.rejects(siteKeyRecovery.resealFrom(input, { writeConnectionString: async required => {
+      writes += 1;
+      assert.equal(required.siteDir, dir);
+      assert.equal(required.connectionString, "postgres://site");
+      if (useRunningKernel) {
+        const moved = (await repo.find(before))!;
+        assert.equal(moved.revision, before.revision + 1, "the failure happens after resealing");
+        assert.notDeepEqual(moved.sealed, before.sealed);
+      }
+      throw failure;
+    } }), error => error === failure);
+
+    assert.equal(writes, 1);
+    assert.deepEqual(await repo.find(before), before, "rollback preserves envelope, revision, metadata and default status");
+    assert.deepEqual(readFileSync(storagePath), storageBefore);
+    assert.equal(await readSealedConnectionString({ siteDir: dir }, keyed(A)), "postgres://site");
+    assert.deepEqual(await siteKeyRecovery.checkKey({ siteDir: dir, hex: A, contentKernel: kernel }),
+      { sealed: 1, opens: 1, storageSecret: "opens", metadataOnly: 0, legacy: 0 });
+    assert.deepEqual(await siteKeyRecovery.resealFrom(input), { resealed: 2, unreadable: 0 });
+    assert.deepEqual(await siteKeyRecovery.checkKey({ siteDir: dir, hex: B, contentKernel: kernel }),
+      { sealed: 1, opens: 1, storageSecret: "opens", metadataOnly: 0, legacy: 0 });
+    await assert.rejects(readSealedConnectionString({ siteDir: dir }, keyed(A)));
+  });
+}
+
+test("a rejected connection write rolls back legacy normalization along with ordinary reseals", async t => {
+  const dir = await siteWithSealedKey(t, A);
+  await writeStorageSecret(dir, A);
+  const kernel = openSqliteFileKernel<ContentDatabase>({ filePath: path.join(dir, CONTENT_DB_FILENAME) });
+  t.after(() => kernel.close());
+  const repo = vaultRepo(kernel);
+  const ordinary = (await repo.find({ workspaceId: WS, id: "media-fal" }))!;
+  const legacyAad = { table: "media_provider_credentials", workspaceId: WS, id: "legacy", principalId: null, provider: "legacy", serverId: null, aadVersion: 1 };
+  const source = keyed(A);
+  const sealed = await source.sealer.seal({ plaintext: "legacy-media-key", key: await source.keyring.activeKey(),
+    aad: buildMediaProviderCredentialAad({ workspaceId: WS, providerId: "legacy" }) });
+  const legacy: VaultRecord = { ...ordinary, id: "media-legacy", provider: "legacy", isDefault: false, sealed,
+    meta: { ...ordinary.meta, legacyAad, migration: { ...legacyAad, mappedId: "media-legacy" } } };
+  await repo.put({ record: legacy, expectedRevision: null });
+  const before = await repo.find(legacy);
+  assert.ok(before);
+  const failure = new Error("Connection file cannot be replaced (ENOSPC)");
+  let writes = 0;
+
+  await assert.rejects(siteKeyRecovery.resealFrom({ siteDir: dir, contentKernel: kernel, hex: B, previousHex: A }, {
+    writeConnectionString: async () => {
+      writes += 1;
+      assert.equal((await repo.find(legacy))!.meta.legacyAad, undefined);
+      assert.notDeepEqual((await repo.find(ordinary))!.sealed, ordinary.sealed);
+      throw failure;
+    },
+  }), error => error === failure);
+
+  assert.equal(writes, 1);
+  assert.deepEqual(await repo.find(ordinary), ordinary);
+  assert.deepEqual(await repo.find(legacy), before, "failed publication must not remove historical recovery context");
+  assert.deepEqual(await siteKeyRecovery.checkKey({ siteDir: dir, contentKernel: kernel, hex: A }),
+    { sealed: 2, opens: 2, storageSecret: "opens", metadataOnly: 0, legacy: 1 });
+  assert.equal(await readSealedConnectionString({ siteDir: dir }, source), "postgres://site");
+});
+
+test("a connection-only site preserves its connection when publication rejects and can retry", async t => {
+  const dir = siteDir(t);
+  await writeStorageSecret(dir, A);
+  const before = readFileSync(path.join(dir, ".storage-secret.json"));
+  const failure = new Error("Connection file cannot be replaced (EACCES)");
+  let writes = 0;
+  const input = { siteDir: dir, hex: B, previousHex: A };
+
+  await assert.rejects(siteKeyRecovery.resealFrom(input, {
+    writeConnectionString: async () => { writes += 1; throw failure; },
+  }), error => error === failure);
+
+  assert.equal(writes, 1);
+  assert.deepEqual(readFileSync(path.join(dir, ".storage-secret.json")), before);
+  assert.equal(await readSealedConnectionString({ siteDir: dir }, keyed(A)), "postgres://site");
+  assert.deepEqual(await siteKeyRecovery.resealFrom(input), { resealed: 1, unreadable: 0 });
+  assert.equal(await readSealedConnectionString({ siteDir: dir }, keyed(B)), "postgres://site");
+});
+
+test("a connection write that reports failure after replacement rolls back rows and remains recoverable by retry", async t => {
+  const dir = await siteWithSealedKey(t, A);
+  await writeStorageSecret(dir, A);
+  const kernel = openSqliteFileKernel<ContentDatabase>({ filePath: path.join(dir, CONTENT_DB_FILENAME) });
+  t.after(() => kernel.close());
+  const repo = vaultRepo(kernel);
+  const before = (await repo.find({ workspaceId: WS, id: "media-fal" }))!;
+  const failure = new Error("Connection directory could not be synced (EIO)");
+  const input = { siteDir: dir, contentKernel: kernel, hex: B, previousHex: A };
+  let writes = 0;
+
+  // Atomic writers can rename successfully and then reject while flushing the parent directory.
+  await assert.rejects(siteKeyRecovery.resealFrom(input, {
+    writeConnectionString: async (required, optional) => {
+      writes += 1;
+      await writeSealedConnectionString(required, optional);
+      throw failure;
+    },
+  }), error => error === failure);
+
+  assert.equal(writes, 1);
+  assert.deepEqual(await repo.find(before), before);
+  assert.equal(await readSealedConnectionString({ siteDir: dir }, keyed(B)), "postgres://site");
+  assert.deepEqual(await siteKeyRecovery.resealFrom(input), { resealed: 1, unreadable: 0 });
+  assert.deepEqual(await siteKeyRecovery.checkKey({ siteDir: dir, hex: B, contentKernel: kernel }),
+    { sealed: 1, opens: 1, storageSecret: "opens", metadataOnly: 0, legacy: 0 });
 });
 
 test("the sealer binding recovery hands to the vault service opens what it seals and refuses another binding", async () => {

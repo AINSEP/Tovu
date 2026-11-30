@@ -82,17 +82,37 @@ export interface SiteKeyResealInput extends SiteKeyRecoveryInput {
   readonly previousHex: string;
 }
 
+interface ResealCounts { resealed: number; unreadable: number }
+
 /** Moves every sealed value (and `.storage-secret.json`) that opens under `previousHex` but not
  *  under `hex` onto `hex`, so switching to `hex` strands nothing. The caller takes a restore point
- *  first. @complexity {@link resealVaultCredentialsOpeningUnder}'s cost plus one small file rewrite. */
-async function resealFrom(input: SiteKeyResealInput): Promise<{ resealed: number; unreadable: number }> {
+ *  first. A rejected connection-file write rolls back the database reseals too.
+ *  @complexity {@link resealVaultCredentialsOpeningUnder}'s cost plus one small file rewrite. */
+async function resealFrom(input: SiteKeyResealInput,
+  { writeConnectionString = writeSealedConnectionString }: { writeConnectionString?: typeof writeSealedConnectionString } = {},
+): Promise<ResealCounts> {
   const keyring = new FixedSiteKeyKeyring({ hex: input.hex });
   const sealer = new AesGcmSecretSealer({ keyring });
   const previous = new AesGcmSecretSealer({ keyring: new FixedSiteKeyKeyring({ hex: input.previousHex }) });
   const key = await keyring.activeKey();
-  const counts = await withSiteKernel({ input, use: (kernel) => resealVaultCredentialsOpeningUnder({ kernel, sealer, key, previous, aadFor: recoveryAad,
+  const moveConnection = ({ counts }: { counts: ResealCounts }, _optional = {}) => resealStorageSecret({ input, sealer, previous, keyring, counts, writeConnectionString });
+  // Vault lifecycle transactions join this outer transaction. A connection-file write refusal must
+  // not strand committed rows under a token the route has not installed. This does not make a file
+  // rename and a database commit atomic: interruption/commit-failure recovery still needs a journal.
+  const counts = await withSiteKernel<ResealCounts | undefined>({ input, use: kernel => kernel.transaction(async () => {
+    const moved = await resealVaultCredentialsOpeningUnder({ kernel, sealer, key, previous, aadFor: recoveryAad,
       resealRecord: ({ record, previous }) => resealRecord({ kernel, siteDir: input.siteDir, keyring, sealer, record, previous }),
-    }), empty: { resealed: 0, unreadable: 0 } });
+    });
+    return moveConnection({ counts: moved });
+  }), empty: undefined });
+  // A connection-only site still has work even without a database transaction to join.
+  return counts ?? moveConnection({ counts: { resealed: 0, unreadable: 0 } });
+}
+
+async function resealStorageSecret({ input, sealer, previous, keyring, counts, writeConnectionString }: {
+  input: SiteKeyResealInput; sealer: AesGcmSecretSealer; previous: AesGcmSecretSealer;
+  keyring: FixedSiteKeyKeyring; counts: ResealCounts; writeConnectionString: typeof writeSealedConnectionString;
+}, _optional = {}): Promise<ResealCounts> {
   if ((await checkStorageSecret({ siteDir: input.siteDir, sealer })) !== "locked") return counts;
   let connectionString: string;
   try {
@@ -100,7 +120,7 @@ async function resealFrom(input: SiteKeyResealInput): Promise<{ resealed: number
   } catch {
     return { ...counts, unreadable: counts.unreadable + 1 };
   }
-  await writeSealedConnectionString({ siteDir: input.siteDir, connectionString }, { sealer, keyring });
+  await writeConnectionString({ siteDir: input.siteDir, connectionString }, { sealer, keyring });
   return { ...counts, resealed: counts.resealed + 1 };
 }
 
