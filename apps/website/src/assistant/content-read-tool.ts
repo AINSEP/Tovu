@@ -32,7 +32,8 @@ import { indexedDescriptionFor, KEYWORD_MARKER } from "./tool-search-keywords.js
  * handler's result filtered to the matching item — so its permission check, visibility rules and
  * view shape are the list's own, with no second per-resource reader to drift from it. A paginated
  * or status-filtered list (comment moderation queue) cannot answer "does id X exist" from one
- * page, so those cards get no lookup. A card never carries both: a hand-written get always wins.
+ * page. Such a queue gets no lookup; existing page-backed cards must report a partial miss honestly.
+ * A card never carries both: a hand-written get always wins.
  */
 
 /** One card's real, statically-known permission plus which of its (at most two) member tools it
@@ -46,7 +47,7 @@ interface ContentReadCard {
   readonly get?: { readonly toolId: string; readonly idProperty?: string };
   readonly list?: { readonly toolId: string };
   /** Read-one through the list member (see this file's header). Only for a list that returns the
-   *  whole set; a list that reports `truncated: true` makes a miss inconclusive, and says so. */
+   *  whole set or declares its page boundary; a partial list makes a miss inconclusive. */
   readonly listLookup?: ListLookup;
 }
 
@@ -81,7 +82,8 @@ const CONTENT_READ_CARDS: readonly ContentReadCard[] = [
   { resource: "content_post", permission: "content.read", get: { toolId: "content_post_get", idProperty: "id" }, list: { toolId: "content_post_list" } },
   { resource: "custom_credential", permission: "custom-credentials.read", list: { toolId: "custom_credential_list" }, listLookup: lookupIn({ idProperty: "label", itemsKey: "credentials" }, { idField: "label" }) },
   { resource: "database_pending_migration", permission: "database.read", list: { toolId: "database_list_pending_migrations" } },
-  { resource: "database_restore_point", permission: "database.read", list: { toolId: "database_list_restore_points" } },
+  // Database and Recovery read the same site-bound restore-point store, under their own gates.
+  { resource: "database_restore_point", permission: "database.read", list: { toolId: "database_list_restore_points" }, listLookup: lookupIn({ idProperty: "restorePointId", itemsKey: "items" }) },
   { resource: "external_mcp", permission: "admin.integrations.manage", list: { toolId: "external_mcp_list" }, listLookup: lookupIn({ idProperty: "id", itemsKey: "servers" }, { idField: "serverId" }) },
   { resource: "form_definition", permission: "admin.forms.manage", list: { toolId: "forms_list_definitions" }, listLookup: lookupIn({ idProperty: "formId", itemsKey: "definitions" }) },
   { resource: "identity_policy", permission: "role.manage", list: { toolId: "identity_policy_list" }, listLookup: lookupIn({ idProperty: "policyId", itemsKey: "policies" }) },
@@ -94,7 +96,7 @@ const CONTENT_READ_CARDS: readonly ContentReadCard[] = [
     // identity_user_list caps at 200 and reports `truncated`; a miss past the cap says so.
     listLookup: lookupIn({ idProperty: "principalId", itemsKey: "users" }, { idField: "principalId" }),
   },
-  // MOVE: media_list_assets returns the complete workspace media set, including trashed assets.
+  // Media's reader owns filters, pagination and trash visibility; a page miss is inconclusive.
   { resource: "media_asset", permission: "media.read", list: { toolId: "media_list_assets" }, listLookup: lookupIn({ idProperty: "mediaId", itemsKey: "media" }) },
   { resource: "member", permission: "member.manage", get: { toolId: "members_get_by_id", idProperty: "memberId" }, list: { toolId: "members_list" } },
   { resource: "menu", permission: "admin.menus.read", get: { toolId: "menus_get_menu", idProperty: "menuId" }, list: { toolId: "menus_list_menus" } },
@@ -105,7 +107,8 @@ const CONTENT_READ_CARDS: readonly ContentReadCard[] = [
     list: { toolId: "newsletter_list_campaigns" },
   },
   // See this file's header for the ruling on this card's key (the disclosed `resourceKeyOf` misfire).
-  { resource: "newsletter_list", permission: "admin.newsletter.read", list: { toolId: "newsletter_list_lists" } },
+  // The list owner returns the complete workspace set; listId is its existing write selector.
+  { resource: "newsletter_list", permission: "admin.newsletter.read", list: { toolId: "newsletter_list_lists" }, listLookup: lookupIn({ idProperty: "listId", itemsKey: "lists" }) },
   {
     resource: "plugin",
     permission: "admin.plugins.read",
@@ -287,7 +290,7 @@ function sourceRegistration({ byId, toolId }: { byId: ReadonlyMap<string, ToolRe
  * honest if two families both match (plugins_list).
  *
  * @throws {ToolInputError} when the id is not a non-empty string, or when nothing matches (the
- *         message names how to list valid ids, or that a truncated list makes the miss inconclusive).
+ *         message names how to list valid ids, or that pagination/truncation makes the miss inconclusive).
  * @throws {Error} when the list result lacks a declared source array — a shape drift in the list
  *         reader, which must not read as "not found".
  * @complexity O(n) in the listed items; one list call, no per-item I/O of its own.
@@ -299,13 +302,13 @@ function lookupInList(required: { resource: string; listToolId: string; lookup: 
     const input = requireInputRecord({ input: ctx.input });
     const id = requireString({ input, key: lookup.idProperty });
     const listInput = Object.fromEntries(Object.entries(input).filter(([key]) => key !== lookup.idProperty));
-    const listed = { value: await list({ ...ctx, input: listInput }) };
+    const listed = await list({ ...ctx, input: listInput });
     if (!isRecord(listed)) throw new Error(`content-read-tool.ts: '${listToolId}' returned a non-object result`);
 
     const filtered: Record<string, unknown[]> = {};
     let matches = 0;
     for (const source of lookup.sources) {
-      const items = listed.value[source.itemsKey];
+      const items = listed[source.itemsKey];
       if (!Array.isArray(items)) {
         throw new Error(`content-read-tool.ts: '${listToolId}' result has no '${source.itemsKey}' array — the ${cardId} lookup is out of date`);
       }
@@ -315,17 +318,27 @@ function lookupInList(required: { resource: string; listToolId: string; lookup: 
     }
     if (matches > 0) {
       const context = Object.fromEntries((lookup.contextKeys ?? [])
-        .filter(key => Object.hasOwn(listed.value, key)).map(key => [key, listed.value[key]]));
+        .filter(key => Object.hasOwn(listed, key)).map(key => [key, listed[key]]));
       return { ...context, ...filtered };
     }
 
-    throw new ToolInputError({
-      message:
-        listed.value.truncated === true
-          ? `${resource} '${id}' was not found among the listed items, but ${cardId}'s list is truncated, so it may still exist`
-          : `${resource} '${id}' was not found — call ${cardId} without id to list valid ids`,
-    });
+    throw lookupMiss({ resource, id, cardId, listed, listInput });
   };
+}
+
+/** This host's merged-card reply must not turn a bounded page into proof of absence.
+ * A supplied cursor still limits coverage on the final page. Leave traversal explicit so every
+ * page keeps its source owner's input validation, permission check and cancellation context.
+ */
+function lookupMiss({ resource, id, cardId, listed, listInput }: {
+  resource: string; id: string; cardId: string; listed: Record<string, unknown>; listInput: Record<string, unknown>;
+}, _optional = {}): ToolInputError {
+  if ((typeof listed.nextCursor === "string" && listed.nextCursor.length > 0) || Object.hasOwn(listInput, "cursor")) {
+    return new ToolInputError({ message: `${resource} '${id}' was not found on this page, so it may still exist. Call ${cardId} without id and cursor, keep the same filters, and follow nextCursor until null; retry the id with the matching page's cursor.` });
+  }
+  return new ToolInputError({ message: listed.truncated === true
+    ? `${resource} '${id}' was not found among the listed items, but ${cardId}'s list is truncated, so it may still exist`
+    : `${resource} '${id}' was not found — call ${cardId} without id to list valid ids` });
 }
 
 /** The synthetic get-side schema a {@link ListLookup} card feeds {@link unionInputSchema}. */
