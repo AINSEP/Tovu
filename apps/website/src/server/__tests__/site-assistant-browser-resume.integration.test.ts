@@ -19,6 +19,7 @@ import { createSiteAssistantTransport } from '../../../../site-chat/src/site-ass
 import { startTestServer } from './helpers/http-test-server.js';
 import { startStubProviderServer } from './helpers/stub-provider-server.js';
 import { createRouteIncidentReporter } from './helpers/route-incident-reporter.js';
+import { holdVisitorTerminal } from './helpers/visitor-terminal-gate.js';
 
 /** Real visitor routes, admission, confirmations, registry, AG-UI client, bridge and DOM driver.
  * Only the provider HTTP reply and browser cookie/origin handling are supplied by the fixture. */
@@ -97,7 +98,10 @@ function installDom({ dom }: { dom: JSDOM }, _optional = {}) {
 }
 
 type EdgeRequest = { path: string; body: Record<string, unknown>; headers: Headers; answer: unknown; status: number };
-type BrowserHttpOptions = { beginGate?: Promise<void>; responseGate?: Promise<void>; loseResponse?: boolean; refuseBegin?: boolean };
+type BrowserHttpOptions = {
+  beginGate?: Promise<void>; responseGate?: Promise<void>; terminalGate?: Promise<void>;
+  loseResponse?: boolean; loseResponseBeforeAcceptance?: boolean; refuseBegin?: boolean;
+};
 
 /** Observe actual replies, including bodyless cancellation and plain-text owner refusals. */
 async function edgeAnswer({ response, path }: { response: Response; path: string }, _optional = {}): Promise<unknown> {
@@ -112,6 +116,7 @@ function browserObservations({ beginGate, responseGate, loseResponse }: BrowserH
   const begun = deferred<void>();
   const responded = deferred<void>();
   const responseReturned = deferred<void>();
+  const responseRead = deferred<void>();
   const cancelled = deferred<number>();
   const duplicateAnswered = deferred<void>();
   const record = async ({ path, body, headers, response }: Omit<EdgeRequest, 'answer' | 'status'> & { response: Response }, _optional = {}) => {
@@ -121,6 +126,9 @@ function browserObservations({ beginGate, responseGate, loseResponse }: BrowserH
     if (Array.isArray(body.resume) && body.resume.some(entry => entry.status === 'cancelled')) cancelled.resolve(response.status);
     if (path.endsWith('/begin')) { begun.resolve(); await beginGate; }
     if (path.endsWith('/responses') && body.ok === true) {
+      // Observe the bridge reading the actual acknowledgement, rather than just fetch resolving.
+      const read = response.json.bind(response);
+      response.json = async () => { const result = await read(); responseRead.resolve(); return result; };
       responded.resolve();
       await responseGate;
       responseReturned.resolve();
@@ -128,13 +136,47 @@ function browserObservations({ beginGate, responseGate, loseResponse }: BrowserH
     }
   };
   return { record, duplicateAnswered: duplicateAnswered.promise, posts,
-    begun: begun.promise, responded: responded.promise, responseReturned: responseReturned.promise, cancelled: cancelled.promise };
+    begun: begun.promise, responded: responded.promise, responseReturned: responseReturned.promise,
+    responseRead: responseRead.promise, cancelled: cancelled.promise };
+}
+
+/** Drop a real HTTP stream; retirement means the bridge observed failure and closed its owner. */
+function frontendStreamDrops(_required = {}, _optional = {}) {
+  const streams: { drop: () => void; retired: Promise<void> }[] = [];
+  return { streams, request({ target, init }: { target: URL; init: RequestInit }, _options = {}): RequestInit {
+    if (!target.pathname.endsWith('/stream')) return init;
+    if (!init.signal) throw new Error('The frontend stream request needs its bridge cancellation signal');
+    const retired = deferred<void>();
+    const dropped = new AbortController();
+    init.signal.addEventListener('abort', () => retired.resolve(), { once: true });
+    streams.push({ drop: () => dropped.abort(), retired: retired.promise });
+    return { ...init, signal: AbortSignal.any([init.signal, dropped.signal]) };
+  } };
+}
+
+function loseUnsentResult({ path, body, enabled, lost }: {
+  path: string; body: Record<string, unknown>; enabled: boolean | undefined;
+  lost: (request: { path: string; body: Record<string, unknown> }) => void;
+}, _optional = {}) {
+  if (!enabled || !path.endsWith('/responses') || body.ok !== true) return;
+  lost({ path, body });
+  throw new TypeError('The browser lost the page result before it reached the server');
+}
+
+function gateResumedTerminal({ response, path, body, release, held }: {
+  response: Response; path: string; body: Record<string, unknown>; release: Promise<void> | undefined; held: () => void;
+}, _optional = {}) {
+  if (!release || !path.endsWith('/chat') || !Array.isArray(body.resume) || !response.ok || response.status === 204) return response;
+  return holdVisitorTerminal({ response, release, held });
 }
 
 /** Real HTTP cookie jar. No fixture replaces an admission, confirmation, claim or result verdict. */
 function browserHttp({ baseUrl }: { baseUrl: string }, options: BrowserHttpOptions = {}) {
   let cookie = '';
   const observations = browserObservations(options);
+  const terminalHeld = deferred<void>();
+  const responseLost = deferred<{ path: string; body: Record<string, unknown> }>();
+  const streamDrops = frontendStreamDrops();
   const send: typeof fetch = async (url, init = {}) => {
     const target = new URL(String(url), baseUrl);
     const headers = new Headers(init.headers);
@@ -144,13 +186,14 @@ function browserHttp({ baseUrl }: { baseUrl: string }, options: BrowserHttpOptio
     const body = typeof init.body === 'string' ? JSON.parse(init.body) as Record<string, unknown> : {};
     // An in-flight duplicate arrives before begin, so its refusal cannot settle the real effect.
     if (target.pathname.endsWith('/begin')) await observations.duplicateAnswered;
-    const response = await fetch(target, { ...init, headers });
+    loseUnsentResult({ path: target.pathname, body, enabled: options.loseResponseBeforeAcceptance, lost: responseLost.resolve });
+    const response = await fetch(target, streamDrops.request({ target, init: { ...init, headers } }));
     const issuedCookie = response.headers.get('set-cookie');
     if (issuedCookie) cookie = issuedCookie.split(';')[0]!;
     if (init.method === 'POST') await observations.record({ path: target.pathname, body, headers, response });
-    return response;
+    return gateResumedTerminal({ response, path: target.pathname, body, release: options.terminalGate, held: () => terminalHeld.resolve() });
   };
-  return { send, ...observations };
+  return { send, ...observations, streams: streamDrops.streams, terminalHeld: terminalHeld.promise, responseLost: responseLost.promise };
 }
 
 /** Observe native effects without replacing the real DOM driver's implementation. */
@@ -201,8 +244,8 @@ function browserPage({ t, server, http }: { t: TestContext; server: Awaited<Retu
   return { ...effects, document: dom.window.document, control, transport, deliveries, approval: approval.promise, done: done.promise, errors, handlers };
 }
 
-async function startParked({ t, server, http }: { t: TestContext; server: Awaited<ReturnType<typeof boot>>; http: ReturnType<typeof browserHttp> }, _optional = {}) {
-  const page = browserPage({ t, server, http });
+async function startParked({ t, server, http }: { t: TestContext; server: Awaited<ReturnType<typeof boot>>; http: ReturnType<typeof browserHttp> },
+  { page = browserPage({ t, server, http }) }: { page?: ReturnType<typeof browserPage> } = {}) {
   const { runId } = await page.transport.startRun({ history: [{ id: 'user-menu', role: 'user', content: `Please ${server.action.name}` }], signal: new AbortController().signal }, page.handlers);
   t.after(() => page.transport.stopRun(runId));
   const challengeId = await page.approval;
@@ -387,6 +430,42 @@ for (const action of [NAVIGATE, SUBMIT]) {
   });
 }
 
+test('a real frontend stream detach rebinds before the next visitor turn without extra provider spend', { timeout: 20_000 }, async t => {
+  const server = await boot({ t });
+  const http = browserHttp(server);
+  const page = browserPage({ t, server, http });
+  const previous = await page.control.headers();
+  assert.ok(previous['x-frontend-bind-token']);
+  assert.equal(http.streams.length, 1);
+  assert.equal(server.requests.length, 0, 'attaching the document does not start a provider turn');
+  http.streams[0]!.drop();
+  await http.streams[0]!.retired;
+  assert.equal(page.control.currentHeaders()['x-frontend-bind-token'], '', 'the dead token is cleared before another send');
+  const parked = await startParked({ t, server, http }, { page });
+  const recovered = page.control.currentHeaders();
+  assert.equal(http.streams.length, 2);
+  assert.ok(recovered['x-frontend-bind-token']);
+  assert.notEqual(recovered['x-frontend-bind-token'], previous['x-frontend-bind-token']);
+  assert.equal(recovered['x-frontend-tab'], previous['x-frontend-tab'], 'reconnect keeps the visitor tab identity');
+  assert.equal(recovered['x-visitor-publication'], previous['x-visitor-publication']);
+  assert.equal(http.posts.filter(post => post.path.endsWith('/credentials')).length, 1);
+  assert.equal(await page.transport.answerApproval({ challengeId: parked.challengeId, allow: true }), true);
+  await page.done;
+  assert.deepEqual(page.errors, []);
+  assert.equal(page.clicks(), 1);
+  assertJoinedSuccess({ page: parked, http, server, providerRequests: 2 });
+  const begin = http.posts.find(post => post.path.endsWith('/begin'))!;
+  assert.equal(begin.headers.get('x-frontend-bind-token'), recovered['x-frontend-bind-token']);
+  const stale = await http.send(`${server.baseUrl}${begin.path}`, { method: 'POST',
+    headers: { ...recovered, 'content-type': 'application/json', 'x-frontend-bind-token': previous['x-frontend-bind-token']! },
+    body: JSON.stringify(begin.body) });
+  assert.equal(stale.status, 403, 'the real owner gate refuses the retired binding');
+  assert.equal(await stale.text(), 'Forbidden');
+  assert.equal(page.clicks(), 1);
+  await refuseDuplicateTurn({ http, server });
+  assert.equal(server.requests.length, 2);
+});
+
 test('a lost native submission acknowledgement never submits or replays the admitted turn', { timeout: 20_000 }, async t => {
   const server = await boot({ t }, { action: SUBMIT });
   const acknowledgement = deferred<void>();
@@ -458,3 +537,91 @@ test('document replacement after the real begin prevents a resumed field edit', 
   await refuseDuplicateTurn({ http, server });
   assert.equal(server.requests.length, 2);
 });
+
+for (const action of [NAVIGATE, SUBMIT]) {
+  test(`approved visitor ${action.name} waits for terminal after acknowledgement and acts once`, { timeout: 20_000 }, async t => {
+    const server = await boot({ t }, { action });
+    const terminal = deferred<void>();
+    t.after(() => terminal.resolve());
+    const http = browserHttp(server, { terminalGate: terminal.promise });
+    const page = await startParked({ t, server, http });
+    assert.equal(await page.transport.answerApproval({ challengeId: page.challengeId, allow: true }), true);
+    await http.terminalHeld;
+    await http.responseRead;
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.deepEqual(page.log, ['prepare'], 'an acknowledged intent still waits for the terminal transcript');
+    assert.equal(page.submissions(), 0);
+    assert.deepEqual(page.assigned, []);
+    assert.deepEqual(page.persisted, [undefined]);
+    assertJoinedSuccess({ page, http, server, providerRequests: 1 });
+    terminal.resolve();
+    await page.done;
+    await page.effect;
+    assert.deepEqual(page.errors, []);
+    assert.deepEqual(page.log, ['prepare', 'terminal', 'persist', action.name]);
+    assert.equal(page.persisted.at(-1)?.at(-1)?.content, action.terminalText);
+    assert.equal(page.persisted.at(-1)?.at(-1)?.runStatus, 'succeeded');
+    assert.doesNotMatch(JSON.stringify(page.persisted), /tovu.page_action|__visitorPage|x-frontend|model-action/);
+    assert.ok(!JSON.stringify(page.persisted).includes(page.challengeId));
+    page.control.finish({ navigation: true, messages: page.persisted.at(-1) });
+    assert.equal(page.submissions(), action === SUBMIT ? 1 : 0);
+    assert.deepEqual(page.assigned, action === NAVIGATE ? ['/about'] : []);
+    await refuseDuplicateTurn({ http, server });
+    assert.equal(server.requests.length, 1);
+  });
+
+  test(`document replacement after ${action.name} acknowledgement revokes the deferred effect at terminal`, { timeout: 20_000 }, async t => {
+    const server = await boot({ t }, { action });
+    const terminal = deferred<void>();
+    t.after(() => terminal.resolve());
+    const http = browserHttp(server, { terminalGate: terminal.promise });
+    const page = await startParked({ t, server, http });
+    assert.equal(await page.transport.answerApproval({ challengeId: page.challengeId, allow: true }), true);
+    await http.terminalHeld;
+    await http.responseRead;
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assertJoinedSuccess({ page, http, server, providerRequests: 1 });
+    assert.deepEqual(page.log, ['prepare']);
+    const root = page.document.querySelector('[data-visitor-page-root]')!;
+    root.replaceWith(root.cloneNode(true));
+    terminal.resolve();
+    await page.done;
+    await new Promise<void>(resolve => setImmediate(resolve));
+    page.control.finish({ navigation: true, messages: [] });
+    assert.equal(page.submissions(), 0, 'the old form cannot submit into a replacement document');
+    assert.deepEqual(page.assigned, [], 'the old navigation cannot replace the new document');
+    assert.deepEqual(page.persisted, [undefined], 'a revoked effect never persists a successful handoff');
+    assert.deepEqual(page.log, ['prepare', 'terminal']);
+    assert.deepEqual(page.errors, []);
+    await refuseDuplicateTurn({ http, server });
+    assert.equal(server.requests.length, 1);
+  });
+
+  test(`losing ${action.name} response before server acceptance prevents a handoff and provider replay`, { timeout: 20_000 }, async t => {
+    const server = await boot({ t }, { action });
+    const http = browserHttp(server, { loseResponseBeforeAcceptance: true });
+    const page = await startParked({ t, server, http });
+    assert.equal(await page.transport.answerApproval({ challengeId: page.challengeId, allow: true }), true);
+    const lost = await http.responseLost;
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(lost.body.invocationId, page.deliveries[0]!.action.invocationId);
+    assert.equal(lost.body.ok, true, 'the bridge attempted its prepared result');
+    assert.equal(http.posts.some(post => post.path.endsWith('/responses') && post.body.ok === true), false,
+      'the successful result never reached the server');
+    assert.deepEqual(http.posts.filter(post => post.path.endsWith('/begin')).map(post => post.answer), [{ begun: true }]);
+    assert.deepEqual(page.log, ['prepare'], 'without settlement the real server is still waiting');
+    assert.equal(page.submissions(), 0);
+    assert.deepEqual(page.assigned, []);
+    await page.transport.stopRun(page.runId);
+    await page.done;
+    await server.aborted;
+    page.control.finish({ navigation: true, messages: [] });
+    assert.equal(page.submissions(), 0);
+    assert.deepEqual(page.assigned, []);
+    assert.deepEqual(page.persisted, [undefined]);
+    assert.deepEqual(page.control.currentHeaders(), {});
+    assert.deepEqual(page.errors, []);
+    await refuseDuplicateTurn({ http, server });
+    assert.equal(server.requests.length, 1, 'Stop retires the pending result without a continuation or admitted replay');
+  });
+}
