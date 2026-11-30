@@ -175,7 +175,11 @@ test("default preview capture returns a placeholder when neither browser can lau
   assert.equal(await port.capture({ url: "https://localhost:3101/" }), null);
   assert.deepEqual(launches.map(options => options?.channel), [undefined, "chrome"]);
   assert.equal(logs.length, 1);
-  assert.match(logs[0]!, /no browser installed/);
+  // The launch reason names the failure by error class only (describeErrorForLog never quotes a
+  // caught message, which could carry a secret), so the raw "no browser installed" text is absent.
+  assert.match(logs[0]!, /could not capture https:\/\/localhost:3101\/: Neither bundled Chromium nor system Chrome could be launched/);
+  assert.match(logs[0]!, /launch failed with Error\)/);
+  assert.doesNotMatch(logs[0]!, /no browser installed/);
 });
 
 test("a host with no desktop render bridge configured captures through headless Chromium", async () => {
