@@ -103,3 +103,10 @@ Dispatched g12. Running: g09, g10, g12.
 - REAL BUG: http/site/__tests__/worker-import-graph.test.ts :: public page requests do not load feature-wide barrels — pages/response.ts + pages/pre-consent-cache.ts import CONFIG_ID/CONSENT_COOKIE from @jini-ai/cookie-consent root (9957b33601, after the 11-20 rule). Needs a Jini ./contract subpath export or a test allowlist entry. Owner.
 - Commits 346b07d093..d44e1ec63f (12).
 Dispatched a01 (admin). Running: g10, g12, a01.
+
+## 2026-11-30T08:30:22Z — PROGRESS (g10 done)
+
+**g10** (16 files): all pass alone. Code fix: composition/site-deps/route-deps-assistant-mcp.ts — assistant pause-hold promise branched off the boot settings chain with no handler, so a settings failure became an unhandled rejection; now marked observed (callers still get the rejection). Stale: plugin-catalog pin ^0.7.3-next.3 (fdb37824e3), bootEnv/serve-listen split, mail preview console.info + re-recorded mail golden, kuinetic default-on (owner 2026-11-19), publish credential revision, .site-meta.json id before project store (b17df641c5), lockKey fake, memory-root deps snapshot re-recorded (new keys only), recovery journal in prune test, daemon split locations.
+- PASSES-LOCALLY: recharts-package-pin (8/8), static-publish publish-run (18/18 — g03's REAL BUG is resolved by g08's pin), browser-provider.integration, memory-root-shared-instances.pin (15/15 twice). assistant-off-artifacts: 0 fails (3 deliberate todos, P3 gap).
+- Commits 07d2b59a48..a2fc5f7fea (11).
+Dispatched a02. Running: g12, a01, a02.
