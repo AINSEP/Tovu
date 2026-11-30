@@ -129,6 +129,7 @@ interface AllowlistEntry {
 // header.
 // History scanning also reads deleted files: retain reviewed exemptions while their blobs remain
 // reachable. Being absent from `git ls-files` does not make a historical exemption obsolete.
+// owner decision 2026-11-30: keep the reviewed localhost-key exemption for history scans.
 const ALLOWLIST: readonly AllowlistEntry[] = [
   {
     file: "apps/admin/.certs.disabled/localhost-key.pem",

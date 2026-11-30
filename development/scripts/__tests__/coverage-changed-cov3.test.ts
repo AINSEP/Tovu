@@ -22,8 +22,8 @@ function harness({ timeout = false, durationMs }: { timeout?: boolean; durationM
     [path.join(repo, unrelated), "export const value = 1;"],
     [path.join(repo, unrelatedTest), "import '../value.js';"],
     ["/repo/job.md", `CHANGED FILES:\n${sources.join("\n")}\nTESTS TO RUN:\n${tests.join("\n")}\n`],
-    ["/repo/ADS-memory/.local-artifacts/test-slots/run-gated.sh", "gate"],
-    ["/repo/ADS-memory/.local-artifacts/codex-waves/features-2026-10-04/common.md", "## Hard rules\nDo NOT run tests."],
+    ["/repo/development/scripts/run-gated.mjs", "gate"],
+    ["/repo/development/scripts/coverage-changed-rules.md", "## Hard rules\nDo NOT run tests."],
   ]);
   const inventory = [...sources, ...tests, unrelated, unrelatedTest].join("\0") + "\0";
   const commands: TestCommand[] = [];

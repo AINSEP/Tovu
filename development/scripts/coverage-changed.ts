@@ -31,8 +31,9 @@ export interface CoveragePorts {
   run: (required: { command: TestCommand }) => { status: number | null; signal: string | null; error?: string };
   print: (required: { text: string }) => void;
 }
-const GATE = "ADS-memory/.local-artifacts/test-slots/run-gated.sh";
-const COMMON = "ADS-memory/.local-artifacts/codex-waves/features-2026-10-04/common.md";
+// owner decision 2026-11-30: gate and prompt rules must ship with every checkout.
+const GATE = "development/scripts/run-gated.mjs";
+const COMMON = "development/scripts/coverage-changed-rules.md";
 
 export function parseCli({ args }: { args: readonly string[] }, _optional: Optional = {}): { input: string; out?: string; cap: number; totalCap?: number } {
   const usage = "usage: coverage-changed.sh <git-ref | job-report.md> [--out <dir>] [--max-tests <1..200 per file>] [--max-total-tests <1..2000>]";
@@ -108,7 +109,7 @@ export function buildTestCommand({ repo, runner, tests, changed, directory }: {
   const lcov = path.join(directory, "lcov.info"), log = path.join(directory, "test.log");
   const args = ["-u", "TOVU_ADMIN_PASSWORD", "-u", "NODE_V8_COVERAGE", "-u", "TSX_TSCONFIG_PATH"];
   if (runner === "node") args.push(`TSX_TSCONFIG_PATH=${path.join(repo, "apps/site-chat/tsconfig.json")}`);
-  args.push("bash", path.join(repo, GATE), "--timeout", String(timeoutSeconds));
+  args.push(process.execPath, path.join(repo, GATE), "--timeout", String(timeoutSeconds));
   if (runner === "admin") {
     const configFile = path.join(directory, "vitest.config.mjs"), resultFile = path.join(directory, "vitest-results.json");
     const options = {
