@@ -138,6 +138,17 @@ describe("useAdminThemeDocument", () => {
     unmount();
     expect(addEventListener).not.toHaveBeenCalled();
   });
+
+  it("paints system from a read-only media port with no change subscription", async () => {
+    const env: AdminThemeDocumentEnv = {
+      root: document.createElement("html"),
+      matchMedia: () => ({ matches: true, removeEventListener: () => {} }),
+    };
+    const { unmount } = renderHook(() => useAdminThemeDocument({}, { port: fakePort({ theme: "system" }), env }));
+    await waitFor(() => expect(env.root.getAttribute("data-color-scheme")).toBe("dark"));
+    expect(env.root.getAttribute("data-admin-theme")).toBe("classic");
+    unmount();
+  });
 });
 
 describe("useAdminThemePicker", () => {

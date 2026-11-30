@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MAX_UPLOAD_BATCH_BYTES, MAX_UPLOAD_BYTES, VIDEO_UPLOAD_LIMIT_BYTES } from "@tovu/contracts/upload-limits";
 import { ApiError } from "../../../lib/admin-http/request";
 import { COMMON_I18N } from "../../../lib/i18n-common";
@@ -36,3 +36,14 @@ it("does not guess a size ceiling for a typed refusal with no response body", ()
   const error = new ApiError({ message: "Size limit exceeded.", status: 413 }, { code: "MEDIA_UPLOAD_TOO_LARGE" });
   expect(sizeRefusalFromError({ t: (key) => key, error })).toBeNull();
 });
+
+it.each([undefined, null, "52428800", {}, false])(
+  "leaves a typed size refusal to the caller when limitBytes is not numeric (%j)", (limitBytes) => {
+    const t = vi.fn(() => "Translated size refusal");
+    const error = new ApiError({ message: "The server refused this file.", status: 413 }, {
+      code: "MEDIA_UPLOAD_TOO_LARGE", body: { limitBytes },
+    });
+    expect(sizeRefusalFromError({ t, error })).toBeNull();
+    expect(t).not.toHaveBeenCalled();
+  },
+);

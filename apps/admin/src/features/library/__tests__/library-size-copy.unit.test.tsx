@@ -6,9 +6,29 @@ import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper
 
 vi.mock("@/hooks/use-admin-locale.hooks", () => ({ useAdminLocale: () => "es" }));
 
-import { useWiredLibrary } from "../hooks/use-wired-library.hooks";
+import { translateLibrarySizeRefusals, useWiredLibrary } from "../hooks/use-wired-library.hooks";
 
 const SPANISH_50_MB = "Este archivo supera los 50 MB. Elige un archivo más pequeño o pide al asistente que lo convierta.";
+
+it("translates only oversized failed rows that carry an error", () => {
+  const uploads: Parameters<typeof translateLibrarySizeRefusals>[0]["uploads"] = [
+    { key: "no-error", name: "unexplained.pdf", size: MAX_UPLOAD_BYTES + 1, status: "failed", error: null },
+    { key: "pending", name: "pending.pdf", size: MAX_UPLOAD_BYTES + 1, status: "uploading", error: null },
+    { key: "other-error", name: "small.pdf", size: MAX_UPLOAD_BYTES, status: "failed", error: "Storage unavailable" },
+    { key: "oversize", name: "large.pdf", size: MAX_UPLOAD_BYTES + 1, status: "failed", error: "File too large" },
+  ];
+  const t = vi.fn(() => SPANISH_50_MB);
+  const translated = translateLibrarySizeRefusals({ uploads, t, maxBytes: MAX_UPLOAD_BYTES });
+  expect(translated.map(row => row.error)).toEqual([null, null, "Storage unavailable", SPANISH_50_MB]);
+  expect(translated[0]).toBe(uploads[0]);
+  expect(translated[1]).toBe(uploads[1]);
+  expect(translated[2]).toBe(uploads[2]);
+  expect(translated[3]).toEqual({
+    key: "oversize", name: "large.pdf", size: MAX_UPLOAD_BYTES + 1, status: "failed", error: SPANISH_50_MB,
+  });
+  expect(uploads[3]?.error).toBe("File too large");
+  expect(t).toHaveBeenCalledExactlyOnceWith("This file is larger than 50 MB. Choose a smaller file or ask the assistant to convert it.");
+});
 
 function wrapper({ children }: { children: ReactNode }) {
   return <FetchQueryProvider>{children}</FetchQueryProvider>;
