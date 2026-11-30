@@ -7,7 +7,7 @@ import test, { type TestContext } from "node:test";
 import { githubFromSource } from "#src/features/source-control/__tests__/fixtures/github-from-source";
 import { resolveDefaultForSourceControl } from "@jini-ai/devops/source-control/site/store";
 import { loadBundledDeployTargets } from "#src/features/deployments/deploy-targets/__tests__/bundled-deploy-targets.fixture";
-import { bootSite, expectJson, send, SITE_DIALECTS, type BootedSite } from "../helpers/unrun-site-boot.js";
+import { bootSite, expectJson, send, SITE_DIALECTS, type BootedSite, type SiteDeps } from "../helpers/unrun-site-boot.js";
 
 /**
  * @file Gap #11 of ADS-memory/reports/2026-10-04-integration-test-gaps.md — the sealed credential
@@ -26,6 +26,8 @@ import { bootSite, expectJson, send, SITE_DIALECTS, type BootedSite } from "../h
  * shell's own key cannot conflict), and the publish host's verification endpoint (`globalThis.fetch`
  * for any URL that is not this test's own server — the same discipline
  * `publish-credentials-route.test.ts`'s `stubVerificationFetch` documents).
+ * The source-control account probe carries its token through the guarded `customCredentialsHttpClient`
+ * instead, so that case fakes that client at the same edge.
  */
 
 const SITE_KEY_HEX = "a1".repeat(32);
@@ -66,6 +68,19 @@ function captureProviderCalls(t: TestContext, site: BootedSite): Array<{ url: st
     globalThis.fetch = original;
   });
   return calls;
+}
+
+/** The guarded outbound client the source-control save-time account probe now uses (never native
+ *  `fetch`, since the probe carries the token): records each URL + Authorization, answering 401. */
+function captureGuardedProviderCalls(): { calls: Array<{ url: string; authorization: string | null }>; httpClient: SiteDeps["customCredentialsHttpClient"] } {
+  const calls: Array<{ url: string; authorization: string | null }> = [];
+  const httpClient: SiteDeps["customCredentialsHttpClient"] = {
+    send: async (request) => {
+      calls.push({ url: request.url, authorization: request.headers.Authorization ?? request.headers.authorization ?? null });
+      return { status: 401, headers: {}, bodyText: "" };
+    },
+  };
+  return { calls, httpClient };
 }
 
 // b6c11b876 moved default saves to the project; f05250f80 attaches them after a non-default create.
@@ -122,8 +137,9 @@ for (const dialect of SITE_DIALECTS) {
     useSiteKey(t);
     // 4d8a35a03 moved providers to plugins; load the real bundled module at its existing port.
     // This case targets named vault entries, rather than GitHub's canonical shared-key owner.
-    const site = await bootSite(t, dialect, { configureDeps: (deps) => { deps.loadSourceControlProviders = namedProviderFromSource; } });
-    const calls = captureProviderCalls(t, site);
+    const { calls, httpClient } = captureGuardedProviderCalls();
+    const site = await bootSite(t, dialect, { configureDeps: (deps) => { deps.loadSourceControlProviders = namedProviderFromSource; deps.customCredentialsHttpClient = httpClient; } });
+    const nativeCalls = captureProviderCalls(t, site);
     const base = `${site.ws}/system/source-control/credentials`;
     const resolveNamedProvider = () =>
       resolveDefaultForSourceControl(
@@ -141,6 +157,7 @@ for (const dialect of SITE_DIALECTS) {
     );
     assert.equal(JSON.stringify(created).includes("ghp_unrun_secret"), false);
     assert.deepEqual(calls, [{ url: "https://api.github.com/user", authorization: "Bearer ghp_unrun_secret" }], "the real module probes only through the captured HTTP edge");
+    assert.deepEqual(nativeCalls, [], "the token-bearing probe never goes through native fetch");
     assert.deepEqual((await resolveNamedProvider())?.connection, { providerId: NAMED_PROVIDER_ID, token: "ghp_unrun_secret" });
 
     const renamed = await expectJson<{ credential: { id: string; label: string } }>(await send(site, "PUT", `${base}/${created.credential.id}`, { label: "renamed" }), 200);
