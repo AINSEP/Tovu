@@ -16,6 +16,7 @@ import { partitionDirName } from "@jini-ai/desktop-host/electron/partitions";
 import { sitePartition } from "../../desktop-auth.ts";
 import { bindDesktopPartitions, nodePartitionFs } from "../../desktop-partition-lock.ts";
 import { readProjectsFile } from "../../tracked-sites.ts";
+import { createSitesWorkspace } from "../../shared-sites.ts";
 import { STORAGE_SHEET_CHANNELS } from "../../contracts/storage-sheet.ts";
 import { createStorageItemIds } from "../../storage/storage-item-ids.ts";
 import { registerStorageSheetIpc, type StorageIpcEvent, type StorageTarget } from "../../storage/storage-sheet-ipc.ts";
@@ -41,6 +42,7 @@ function world({ catalog = { listSiteDirs: () => [] as readonly string[] }, acti
   const dir = (name: string) => path.join(sites, name);
   for (const name of ["a", "old", "live", "starting", "target"]) fs.mkdirSync(dir(name), { recursive: true });
   fs.mkdirSync(userData);
+  const workspace = createSitesWorkspace({}, { homeDir: root, appDataDir: userData, env: {}, cwd: root, sourceRoots: [] });
   fs.symlinkSync(dir("target"), dir("link"));
   const projectsPath = path.join(userData, "projects.json");
   const writeProjects = (tracked: string[], dismissed: string[]) => fs.writeFileSync(projectsPath, JSON.stringify({
@@ -72,6 +74,7 @@ function world({ catalog = { listSiteDirs: () => [] as readonly string[] }, acti
         if (state instanceof Error) throw state;
         return state ?? "idle";
       },
+      runningLease: ({ dir: site }) => workspace.running({ path: site }).peek({}),
       withAddOpenFence: ({ dir: site, run }) => { calls.fenced.push(site); return run(); },
       trashItem: async (target) => { calls.trashed.push(target); fs.rmSync(target, { recursive: true }); },
     },
@@ -86,7 +89,7 @@ function world({ catalog = { listSiteDirs: () => [] as readonly string[] }, acti
   const frame = {};
   const call = (channel: string, payload: unknown = {}) =>
     handlers.get(channel)!({ sender: { id: 1, mainFrame: frame, isDestroyed: () => false, getURL: () => "" }, senderFrame: frame }, payload);
-  return { root, dir, userData, partitionsRoot, projectsPath, stranger, writeProjects, sources, calls, call };
+  return { root, dir, userData, partitionsRoot, projectsPath, stranger, writeProjects, sources, calls, call, workspace };
 }
 
 type View = { sites: { label: string; totalBytes: number | null }[]; signIns: { state: string; items?: { id: string; label: string }[] }; otherFolders: { id: string; label: string }[] };
@@ -133,6 +136,31 @@ test("T-18.6 running or starting site is refused", async () => {
   assert.deepEqual(await w.sources.trashFolder({ dir: w.dir("old") }), { state: "trashed" });
   assert.deepEqual(w.calls.trashed, [w.dir("old")]);
   assert.deepEqual(w.calls.fenced, [w.dir("live"), w.dir("starting"), w.dir("old")]);
+});
+
+test("Trash rechecks a maintenance lease acquired after its confirmation preview", async (t) => {
+  const w = world();
+  t.after(() => fs.rmSync(w.root, { recursive: true, force: true }));
+  const view = await list(w);
+  const id = view.otherFolders.find((folder) => folder.label === "old")!.id;
+  const preview = await w.call(STORAGE_SHEET_CHANNELS.preview, { id, action: "trash-folder" }) as { state: string; confirmationId: string };
+  assert.equal(preview.state, "ready");
+  const claim = w.workspace.claim({ path: w.dir("old"), app: "Tovu", purpose: "maintenance" });
+  assert.equal(claim.acquired, true);
+  assert.deepEqual(await w.call(STORAGE_SHEET_CHANNELS.act, { confirmationId: preview.confirmationId }), { state: "kept", reason: "in-use" });
+  assert.deepEqual(w.calls.trashed, []);
+  assert.ok(fs.existsSync(w.dir("old")));
+  w.workspace.running({ path: w.dir("old") }).release({ token: claim.record.token });
+  assert.deepEqual(await w.sources.trashFolder({ dir: w.dir("old") }), { state: "trashed" });
+});
+
+test("an unreadable shared running lease keeps a dismissed folder", async (t) => {
+  const w = world();
+  t.after(() => fs.rmSync(w.root, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(w.dir("old"), ".tovu-running.json"), "{");
+  assert.deepEqual(await w.sources.trashFolder({ dir: w.dir("old") }), { state: "kept", reason: "unknown" });
+  assert.deepEqual(w.calls.trashed, []);
+  assert.ok(fs.existsSync(w.dir("old")));
 });
 
 test("broken catalog gives unknown and no sign-in action", async () => {

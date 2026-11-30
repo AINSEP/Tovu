@@ -802,6 +802,7 @@ function siteOpenPorts(ctx: SiteOpenCtx): SiteOpenActionPorts {
     refreshAppMenu: () => refreshAppMenu(ctx),
     promptForSiteDir: () => promptForSiteDir({ rejectedDefault: null }),
     showErrorBox: ({ title, message }) => dialog.showErrorBox(title, message),
+    withFolderFence: ({ dir, run }) => serializer.run({ key: dir, fn: run }),
   };
 }
 async function adoptAndOpenSite({ dir, ctx }: { dir: string; ctx: SiteOpenCtx }, _optional = {}): Promise<void> { await adoptAndOpenSiteWith({ dir, ports: siteOpenPorts(ctx) }); }
@@ -818,7 +819,7 @@ function buildAppMenu(ctx: SiteOpenCtx): Menu {
   return Menu.buildFromTemplate(ownServerMenuTemplate({ platform: process.platform,
     recents: existingRecentSiteDirs({ statePath: ctx.statePath }, { workspace: sharedSites }), settings: desktopUpdateSettingsMenu(),
     openNewSite: () => void serializer.run({ key: "__open_new__", fn: () => promptAndOpenNewSite(ctx) }),
-    openRecent: ({ dir }) => void serializer.run({ key: dir, fn: () => adoptAndOpenSite({ dir, ctx }) }) }));
+    openRecent: ({ dir }) => void adoptAndOpenSite({ dir, ctx }) }));
 }
 
 function refreshAppMenu(ctx: SiteOpenCtx): void {
@@ -996,6 +997,7 @@ function desktopStorageSheetDeps(): StorageSheetRequired {
       trash: { protectedRoots: [PAYLOAD_ROOT, app.getAppPath(), app.getPath("userData"), app.getPath("sessionData")],
         fs: { lstat: (target) => fs.promises.lstat(target), realpath: (target) => fs.promises.realpath(target) },
         siteActivity: ({ dir }) => (openSites.get(dir) ? "live" : siteTransitions.get({ key: dir }) ?? "idle"),
+        runningLease: ({ dir }) => sharedSites.running({ path: dir }).peek({}),
         withAddOpenFence: ({ dir, run }) => serializer.run({ key: dir, fn: run }), trashItem: (target) => shell.trashItem(target) },
     }),
     tidyActions: async () => [],

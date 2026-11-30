@@ -17,6 +17,8 @@ interface SiteOpenActionPorts {
   /** The site-folder picker (`site-folder-prompt.ts`) with nothing rejected; `null` when cancelled. */
   promptForSiteDir: () => Promise<string | null>;
   showErrorBox: (required: { title: string; message: string }) => void;
+  /** The same per-folder serializer used by start, delete and Storage's OS Trash action. */
+  withFolderFence: (required: { dir: string; run: () => Promise<void> }) => Promise<void>;
 }
 
 /**
@@ -28,8 +30,11 @@ interface SiteOpenActionPorts {
  */
 async function adoptAndOpenSite({ dir, ports }: { dir: string; ports: SiteOpenActionPorts }, _optional = {}): Promise<void> {
   try {
-    const adopted = await ports.adoptSiteDir({ dir });
-    await ports.openSiteWindow({ siteDir: adopted });
+    // The picker has no folder key until it returns; fence adoption too, since it can create files.
+    await ports.withFolderFence({ dir, run: async () => {
+      const adopted = await ports.adoptSiteDir({ dir });
+      await ports.openSiteWindow({ siteDir: adopted });
+    } });
   } catch (error) {
     ports.showErrorBox({ title: "Tovu could not open that site", message: (error as Error).message });
     return;

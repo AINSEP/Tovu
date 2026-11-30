@@ -52,6 +52,8 @@ export interface StorageSheetSourcesRequired {
     readonly protectedRoots: readonly string[];
     readonly fs: TrashFolderFs;
     readonly siteActivity: (required: { dir: string }) => SiteActivity;
+    /** Read-only shared lease peek; observes CLI maintenance and other desktop instances. */
+    readonly runningLease: (required: { dir: string }) => { readonly purpose?: "serve" | "maintenance" } | null;
     /** The host's add/open serialization for this exact folder (`serializer.run({ key: dir })`). */
     readonly withAddOpenFence: <T>(required: { dir: string; run: () => Promise<T> }) => Promise<T>;
     /** Electron `shell.trashItem`: the only way an owner folder leaves. */
@@ -104,20 +106,24 @@ async function readInventory(required: StorageSheetSourcesRequired): ReturnType<
 }
 
 /** Live/starting/stopping/maintenance read at action time; a throw is unknown. */
-function runtimeState(siteActivity: StorageSheetSourcesRequired["trash"]["siteActivity"], dir: string): SiteRuntimeState {
-  try { return siteActivity({ dir }) === "idle" ? "stopped" : "running"; } catch { return "unknown"; }
+function runtimeState({ trash, dir }: { trash: StorageSheetSourcesRequired["trash"]; dir: string }, _optional = {}): SiteRuntimeState {
+  try {
+    if (trash.siteActivity({ dir }) !== "idle") return "running";
+    // A stopped local window says nothing about another process's portless maintenance owner.
+    return trash.runningLease({ dir }) === null ? "stopped" : "running";
+  } catch { return "unknown"; }
 }
 
 /** Dismissed-folder OS Trash, re-checked inside the add/open fence for that folder. */
 function bindTrash(required: StorageSheetSourcesRequired): StorageSheetSources["trashFolder"] {
-  const { protectedRoots, fs, siteActivity, withAddOpenFence, trashItem } = required.trash;
+  const { protectedRoots, fs, withAddOpenFence, trashItem } = required.trash;
   const readTrackedStrict = async () => {
     const file = required.readProjects({ projectsPath: required.projectsPath });
     return file.state === "ok" ? { state: "ok" as const, tracked: file.rows.map((row) => row.siteDir), dismissed: [...file.dismissed] } : { state: "unknown" as const };
   };
   return ({ dir }) => bindTrashDismissedFolder({
     readTrackedStrict, protectedRoots, fs, trashItem,
-    siteState: async ({ dir: site }) => runtimeState(siteActivity, site),
+    siteState: async ({ dir: site }) => runtimeState({ trash: required.trash, dir: site }),
     withAddOpenFence: (run) => withAddOpenFence({ dir, run }),
   })({ dir });
 }

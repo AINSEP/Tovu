@@ -104,3 +104,33 @@ test("overlapping site selection cannot launch two compaction children", async (
   assert.deepEqual(await Promise.all([first, second]), ["ran", "skipped"]);
   assert.deepEqual(spawns, [{ dir: "/sites/a" }]);
 });
+
+test("idle compaction rechecks power, idle time, windows and cooldown after site measurement", async () => {
+  for (const change of ["power", "idle", "window", "cooldown"] as const) {
+    let measuring!: () => void, finish!: (bytes: number) => void;
+    const started = new Promise<void>((resolve) => { measuring = resolve; });
+    const bytes = new Promise<number>((resolve) => { finish = resolve; });
+    let changed = false;
+    const attempts: string[] = [];
+    const { d, spawned } = deps({
+      onAcPower: () => !(changed && change === "power"),
+      idleSeconds: () => changed && change === "idle" ? 0 : 900,
+      windowOpenOrTransitioning: () => changed && change === "window",
+      siteBytes: () => { measuring(); return bytes; },
+      lastAttempt: () => changed && change === "cooldown" ? 1_000_000_000 : undefined,
+      recordAttempt: ({ dir }) => { attempts.push(dir); },
+    });
+    const trigger = createStorageIdleCompaction(d)!;
+    const tick = trigger.tick();
+    await started;
+    changed = true;
+    finish(1024);
+    assert.equal(await tick, "skipped", change);
+    assert.deepEqual(spawned, [], change);
+    assert.deepEqual(attempts, [], "a stale selection must not consume the cooldown");
+    changed = false;
+    assert.equal(await trigger.tick(), "ran", "a skipped selection releases the child slot");
+    assert.deepEqual(spawned, ["/sites/a"]);
+    trigger.dispose();
+  }
+});
