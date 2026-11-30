@@ -37,3 +37,9 @@ The prior TODO statement that these stages never ran is incorrect. Their histori
 [CLI JSON diagnostic remediation note](../../code-review/T46-cli-json-diagnostics-2026-11-30.md): SEC-003-05's parser-message disclosure now has a code fix and six regression cases covering both site JSON files, direct reads and symlink targets, and the existing CLI exit-3 mapping. Tests were written first but were not executed in this dispatch; cloud execution is owed.
 
 SEC-003-05 remains PARTIAL because the separate terminal-control provenance warning is unresolved. No historical result, spec/hash, coverage decision, human sign-off or accepted inspection/security status is changed by this note.
+
+## Bounded continuation evidence — 2026-11-30 (T46 round 2)
+
+[CLI terminal-output remediation and finding triage](../../code-review/T46-cli-terminal-output-2026-11-30.md): both provenance warning call sites now quote metadata/path data and use the existing Jini control filter. Twelve tests were written first (SQLite plus two injected store-opener choices); execution is pending. Three starter-silence cases preserve existing behavior; nine encoding cases fail the prior raw interpolation by source reasoning. Round 1's JSON redaction is retained.
+
+The preceding round 1 note describes its historical stopping point. Both originally reported SEC-003-05 paths now have source remediations, but independent closure and cloud results remain owed. The continuation also records current source pointers for the remaining CLI findings, including the unresolved pre-migration dataModule recovery and paired-override validation. It does not mark any inspection/security gate accepted, amend a spec/hash, replace the July review results, or reopen the accepted CJS coverage decision.

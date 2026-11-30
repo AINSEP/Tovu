@@ -1,4 +1,5 @@
 import { createConsoleLogger } from "@jini-ai/core/primitives";
+import { stripControlSequences } from "@jini-ai/core/text";
 import type { BootSiteDirDeps } from "./ports.js";
 import type { SiteStore } from "./site-store.js";
 import type { SitesWorkspace } from "./sites-home.js";
@@ -120,7 +121,6 @@ export async function closeSiteDirBoot(boot: BootSiteDirResult, { composed }: { 
 export async function bootSiteDir(required: BootSiteDirRequired, options: BootSiteDirOptions = {}): Promise<BootSiteDirResult> {
   const { dir, deps } = required;
   const target = resolveDirectoryTarget({ dirArg: dir });
-
   // A dev site's `.site-meta.json` may hold only its site-key fields (`npm run dev` mints that
   // shape); complete it from the db first, or `readSiteDir` refuses a site that serves fine in dev.
   // Every folder boot (`serve`, `export`, `plugin install`, the desktop) comes through here.
@@ -130,7 +130,6 @@ export async function bootSiteDir(required: BootSiteDirRequired, options: BootSi
   const { config, meta } = readSiteDir({ dir: target });
   const storage = parseSiteStorage({ value: meta.storage });
   if (storage.kind !== "sqlite") return bootStoreSiteDir({ deps, target, storage, config, meta }, options);
-
   const dbPath = resolveSiteDatabasePaths({ dir: target, siteId: meta.siteId }, { workspace: options.workspace }).contentDbPath;
   if (!fs.existsSync(dbPath)) {
     throw new SiteDirInvalidError({ message: `bootSiteDir: content.db is missing at ${dbPath}` });
@@ -150,23 +149,7 @@ export async function bootSiteDir(required: BootSiteDirRequired, options: BootSi
   }
 
   try {
-    await migrateSqliteContentFile({ db, filePath: dbPath, ...siteMigrationCopyPorts({ filePath: dbPath }) });
-
-    // The watermark singleton row every content store carries.
-    await prepareContentStore({ kernel: contentKernel({ store: db }) });
-    // The stored-data repairs every other store opener runs. The CLI hands this handle to the
-    // composition as `overrides.db`, which skips `openSiteContentDb` (where SQLite runs them), so
-    // without this `tovu serve <dir>`/`tovu export <dir>` never repaired a SQLite install.
-    await deps.runBootDataRepairs({ kernel: contentKernel({ store: db }) });
-
-    // BR-05 step 5 / BR-06 / CIC U-002-B2/ORD1: the stamp rewrite happens ONLY when a migration
-    // was actually needed, both fields together, in one atomic operation, and only AFTER
-    // `migrateSqliteContentFile` above has returned successfully.
-    if (decision === "migrate") {
-      const runtime = runtimeSchemaVersion();
-      const updatedMeta: SiteMetaJson = { ...meta, schemaVersion: runtime.index, schemaTag: runtime.tag };
-      writeJsonFileAtomic({ filePath: path.join(target, ".site-meta.json"), data: updatedMeta, fs: options.metadataFilesystem ?? createNodeAtomicFilesystem({}, {}) }, {});
-    }
+    await prepareSqliteSiteBoot({ deps, db, dbPath, target, decision, meta }, options);
 
     // BR-05 step 6 / CIC U-002-ORD2: workspace resolution is the final gate before the caller
     // may bind a listener — this must run AFTER the stamp write above, not before.
@@ -177,14 +160,39 @@ export async function bootSiteDir(required: BootSiteDirRequired, options: BootSi
       clock: { nowMs: () => Date.now() } });
 
     // EC-07: an unrecognized templateId is provenance-only — warn, never block serving.
-    if (meta.templateId !== "starter") {
-      consoleLogger.warn({ message: `bootSiteDir: unrecognized .site-meta.json templateId "${meta.templateId}" at ${target} — proceeding (provenance only)` });
-    }
+    warnSiteTemplateProvenance({ templateId: meta.templateId, target });
 
     return { storage, db, workspaceId: workspace.id, config };
   } catch (err) {
     closeSqliteConnection({ source: db });
     throw err;
+  }
+}
+
+/** Migrate, prepare and stamp the opened SQLite site before resolving a workspace. */
+async function prepareSqliteSiteBoot(
+  { deps, db, dbPath, target, decision, meta }: {
+    deps: BootSiteDirDeps; db: ContentDb; dbPath: string; target: string;
+    decision: "migrate" | "compatible"; meta: SiteMetaJson;
+  },
+  options: BootSiteDirOptions = {},
+): Promise<void> {
+  await migrateSqliteContentFile({ db, filePath: dbPath, ...siteMigrationCopyPorts({ filePath: dbPath }) });
+
+  // The watermark singleton row every content store carries.
+  await prepareContentStore({ kernel: contentKernel({ store: db }) });
+  // The stored-data repairs every other store opener runs. The CLI hands this handle to the
+  // composition as `overrides.db`, which skips `openSiteContentDb` (where SQLite runs them), so
+  // without this `tovu serve <dir>`/`tovu export <dir>` never repaired a SQLite install.
+  await deps.runBootDataRepairs({ kernel: contentKernel({ store: db }) });
+
+  // BR-05 step 5 / BR-06 / CIC U-002-B2/ORD1: the stamp rewrite happens ONLY when a migration
+  // was actually needed, both fields together, in one atomic operation, and only AFTER
+  // `migrateSqliteContentFile` above has returned successfully.
+  if (decision === "migrate") {
+    const runtime = runtimeSchemaVersion();
+    const updatedMeta: SiteMetaJson = { ...meta, schemaVersion: runtime.index, schemaTag: runtime.tag };
+    writeJsonFileAtomic({ filePath: path.join(target, ".site-meta.json"), data: updatedMeta, fs: options.metadataFilesystem ?? createNodeAtomicFilesystem({}, {}) }, {});
   }
 }
 
@@ -200,7 +208,7 @@ export async function bootSiteDir(required: BootSiteDirRequired, options: BootSi
  */
 async function bootStoreSiteDir(
   required: { deps: BootSiteDirDeps; target: string; storage: StoreSiteDirBoot["storage"]; config: ConfigJson; meta: SiteMetaJson },
-  options: BootSiteDirOptions
+  options: BootSiteDirOptions = {}
 ): Promise<StoreSiteDirBoot> {
   const { deps, target, storage, config, meta } = required;
   const store = await deps.openSiteStore({
@@ -213,12 +221,20 @@ async function bootStoreSiteDir(
     const workspace = await resolveWorkspace({ kernel: store.content }, { workspaceId: options.workspaceId });
     await deps.normalizeSiteVaultAtBoot({ kernel: store.content, workspaceId: workspace.id, siteDir: target,
       clock: { nowMs: () => Date.now() } });
-    if (meta.templateId !== "starter") {
-      consoleLogger.warn({ message: `bootSiteDir: unrecognized .site-meta.json templateId "${meta.templateId}" at ${target} — proceeding (provenance only)` });
-    }
+    warnSiteTemplateProvenance({ templateId: meta.templateId, target });
     return { storage, store, workspaceId: workspace.id, config };
   } catch (err) {
     await store.close();
     throw err;
   }
+}
+
+/** EC-07 / SEC-003-05: provenance is diagnostic only, including on store-backed sites. */
+function warnSiteTemplateProvenance({ templateId, target }: { templateId: string; target: string }, _optional = {}): void {
+  if (templateId === "starter") return;
+  // Quote before Jini's control filter: CR/LF/tab must render literally, not forge log lines.
+  // Apply the same boundary to the resolved path, whose filename bytes can also be untrusted.
+  const templateLabel = stripControlSequences({ text: JSON.stringify(templateId) });
+  const targetLabel = stripControlSequences({ text: JSON.stringify(target) });
+  consoleLogger.warn({ message: `bootSiteDir: unrecognized .site-meta.json templateId ${templateLabel} at ${targetLabel} — proceeding (provenance only)` });
 }
