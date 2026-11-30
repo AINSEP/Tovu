@@ -70,3 +70,10 @@ Group D (cms) DONE (subagent; SHAs 8a2c08663f, b4400bb98e).
 - REAL BUG: packages/cms/src/publish/content/__tests__/sql-baseline-repo.bug-1128b.test.ts :: Q-JB02-8 — baseline write is unconditional, table has no version column; CAS needs port-contract/version-column decision (Tovu has its own sqlite adapter of the same port).
 - cms forms package-boundary: already green after f9c734caae.
 Concern: relabelling 3 cms subpaths universal->node is a consumer-visible manifest metadata change; owner should glance.
+
+## 2026-11-30T07:43:15Z — PROGRESS
+
+Serial per-package run so far: exit 0 for chat, admin, agent-plugins, commerce, daemon, devops, mcp, node-adapters, search, server. exit 1: cms (handled, Group D), user-management (only the known newsletter REAL BUG), provider-plugins (9 tests / 7 files). examples/* still running.
+Dispatched Group E: provider-plugins — 4 observability OTel/Sentry 5s timeouts + 5 distribution tests now seeing runtime deps {@jini-ai/core, @jini-ai/protocol ^0.7.3-next.3}.
+Dispatched Group F: CI-only reds that do not reproduce as root here — EACCES unlink in sealed package-store temp cleanup (examples/neutral-host 8 tests, agent-plugins y5m-plugin-memory + memory.integration; CI runs non-root), health-boot `pnpm pack --json` stdout polluted by prepack output (JSON.parse at scripts/lib/pack-jini-packages.ts:165), reference-web e2e "Cannot find package 'playwright'".
+ASSUMPTION: agent-plugins tests passing locally as root does not clear them; treated as real non-root failures.
