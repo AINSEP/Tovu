@@ -4,25 +4,13 @@ import { computeBlobStorageKey } from "@jini-ai/cms/media";
 import { LocalFsBlobStore } from "@jini-ai/cms/media/node";
 import type { PeerHttpClient } from "@jini-ai/cms/publish/content/peer-transport";
 import { pullBlobsFromPeer, pullBundleFromPeer } from "#src/features/publish-content/peer-transport-binding";
-import { createDefaultHttpClient } from "#src/platform/http/client";
-import { createPublishContentPeerEgressPolicy } from "#src/platform/http/egress-policies";
 import { ValidationError } from "#src/platform/site-dir/index";
-import { contentExportCredential, contentExportServer } from "./content-export-input.js";
+import { contentExportCredential, contentExportServer, contentTransferHttpClient } from "./content-export-input.js";
 
 // The export store is portable: neither a remote workspace nor a credential becomes a disk path.
 const EXPORT_WORKSPACE = "content-export";
 type Envelope = Awaited<ReturnType<typeof pullBundleFromPeer>>;
 type Peer = Parameters<typeof pullBundleFromPeer>[0];
-
-/** Bind the existing guarded transport to the operator's explicit origin, without redirects. */
-function exportHttpClient({ server }: { server: URL }, _optional = {}): PeerHttpClient {
-  return createDefaultHttpClient({ policy: {
-    ...createPublishContentPeerEgressPolicy([]),
-    allowedSchemes: [server.protocol.slice(0, -1)],
-    // This is an operator-invoked CLI, so the explicit loopback origin is its local capability.
-    loopbackOriginAllowlist: [server.origin],
-  } });
-}
 
 /** A filesystem export must never resolve peer-provided path fragments as blob keys. */
 function checkExportManifest({ envelope }: { envelope: Envelope }, _optional = {}): void {
@@ -82,7 +70,7 @@ export async function runContentExportCommand(
   try {
     const apiKey = await contentExportCredential({ readRequest: optional.readRequest });
     const peer = { credential: { id: "content-export", label: "Content export", baseUrl: server.origin,
-      remoteWorkspaceId: required.workspaceId, apiKey }, httpClient: optional.httpClient ?? exportHttpClient({ server }) };
+      remoteWorkspaceId: required.workspaceId, apiKey }, httpClient: optional.httpClient ?? contentTransferHttpClient({ server }) };
     const envelope = await pullBundleFromPeer(peer);
     checkExportManifest({ envelope });
     await downloadExportBlobs({ peer, envelope, outputDir });

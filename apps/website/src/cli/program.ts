@@ -295,7 +295,8 @@ export function createProgram(): Command {
 
 /** Logical content portability uses the same authenticated Publish Content routes as the app. */
 function registerContentCommands({ program }: { program: Command }, _optional = {}): void {
-  program.command("content").description("move logical content through Publish Content")
+  const content = program.command("content").description("move logical content through Publish Content");
+  content
     .command("export").description("export Publish Content bundle.json and verified blobs; reads {authorization} JSON from stdin; source must be running")
     .requiredOption("--server <origin>", "running admin server origin (HTTPS or HTTP loopback IP)")
     .requiredOption("--workspace <id>", "source workspace to export")
@@ -303,6 +304,14 @@ function registerContentCommands({ program }: { program: Command }, _optional = 
     .action(async (options: { server: string; workspace: string; out: string }) => {
       const { runContentExportCommand } = await import("./commands/content-export.js");
       console.log(JSON.stringify(await runContentExportCommand({ server: options.server, workspaceId: options.workspace, out: options.out })));
+    });
+  content.command("import-plan").description("upload a content export folder and review its Publish Content import plan; reads {authorization} JSON from stdin; destination must be running; confirmation is separate")
+    .requiredOption("--server <origin>", "running destination admin server origin (HTTPS or HTTP loopback IP)")
+    .requiredOption("--workspace <id>", "destination workspace to plan the import into")
+    .requiredOption("--from <dir>", "completed content export folder containing bundle.json and blobs")
+    .action(async (options: { server: string; workspace: string; from: string }) => {
+      const { runContentImportPlanCommand } = await import("./commands/content-import-plan.js");
+      console.log(JSON.stringify(await runContentImportPlanCommand({ server: options.server, workspaceId: options.workspace, from: options.from })));
     });
 }
 

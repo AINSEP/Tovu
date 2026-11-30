@@ -32,11 +32,14 @@ tovu content export --server http://127.0.0.1:3000 --workspace workspace-local -
 ```
 
 The parent directory must exist. A successful command prints only
-`{outputDir,entityCount,blobCount}`. To transfer the result with existing APIs, upload each blob
-from `ws/content-export/blobs/<shard>/<sha256>` to the destination's Publish Content blob route,
-stage `bundle.json` through its bundles route, then use the existing plan/confirm/execute ceremony.
+`{outputDir,entityCount,blobCount}`. To transfer the result, run
+`tovu content import-plan --server <destination-origin> --workspace <destination-id> --from <export-dir>`
+with the destination's authorization object on stdin. It uploads missing bytes and stages the bundle
+through existing Publish Content APIs, returning the destination's plan for human review. See
+[content-import-plan.spec.md](./content-import-plan.spec.md) for the existing confirmation and
+execution steps and the shared push driver's current 2,000-blob limit.
 This directory is not a `.tovu.zip` whole-site archive and is not input to `tovu import-local`.
 
-This slice is an export facility, not a transactional whole-site backup. A write fence, offline
-content import, local-project picker, credential re-sealing and plugin/skill publishers remain
-separate slices. Concurrent source edits retain the existing export endpoint's semantics.
+This slice is an export facility, not a transactional whole-site backup. A write fence, folder-import
+UI and confirmation controls, local-project picker, credential portability and plugin/skill
+publishers remain separate slices. Concurrent source edits retain the existing export endpoint's semantics.
