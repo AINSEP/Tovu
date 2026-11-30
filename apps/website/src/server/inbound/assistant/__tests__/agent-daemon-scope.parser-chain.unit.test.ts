@@ -1,3 +1,4 @@
+import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { daemonFunction, evaluateDaemonExpression } from "./helpers/daemon-source.js";
 import assert from "node:assert/strict";
 import { once } from "node:events";

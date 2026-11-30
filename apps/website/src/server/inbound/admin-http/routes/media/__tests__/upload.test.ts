@@ -157,16 +157,16 @@ test("upload: a normal alt string value is stored trimmed", async (t) => {
   assert.equal(json.media.alt, "A single pixel");
 });
 
-// Owner-directed 2026-09-21: the Tovu media-upload cap is 50 MiB. The bytes start with an MP4
-// `ftyp` box so they pass the route's content sniff and reach uploadMedia's own size check.
+// Images retain the 50 MiB ceiling; videos have a separate 500 MiB ceiling (2026-11-24).
+// A real PNG prefix reaches the non-video size check rather than type rejection.
 test("upload: a file one byte over TOVU_MAX_UPLOAD_BYTES (50 MiB) is rejected with the new cap in the message", async (t) => {
   const app = buildApp();
   assert.equal(TOVU_MAX_UPLOAD_BYTES, 50 * 1024 * 1024);
   const oversized = Buffer.alloc(50 * 1024 * 1024 + 1);
-  MP4_FTYP_HEADER.copy(oversized);
+  Buffer.from(ONE_PIXEL_PNG_BASE64, "base64").copy(oversized);
   const { status, json } = await upload(t, app, {
-    filename: "clip.mp4",
-    contentType: "video/mp4",
+    filename: "oversized.png",
+    contentType: "image/png",
     dataBase64: oversized.toString("base64"),
   });
   assert.equal(status, 400);

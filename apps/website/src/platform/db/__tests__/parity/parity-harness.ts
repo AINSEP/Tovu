@@ -1,10 +1,7 @@
-import { createHash } from "node:crypto";
-import { CredentialInputError, CREDENTIAL_MESSAGES, normalizeCredentialToken } from "@jini-ai/platform/secrets/credential-token";
-import { assertCredentialFreeField } from "#src/contracts/core/credential-token";
-import { MEDIA_PROVIDERS } from "@jini-ai/integrations/media-providers/catalog";
-import { createTovuStoreVault } from "#src/platform/secrets/vault-kinds";
 import { schemaErasedKernel } from "#src/platform/db/content-kernel";
-import { parseTovuStoreMeta } from "#src/platform/secrets/vault-kinds";
+import { loadCurrentParityModules, MEDIA_CREDENTIAL_BINDINGS, MEDIA_CREDENTIAL_POLICY } from "./current-parity-modules.js";
+import { SOURCE_CONTROL_CREDENTIAL_DEPS } from "#src/features/source-control/store";
+import { externalMcpVaultPorts } from "#src/features/external-mcp/external-mcp-vault";
 import { exampleRegistry } from "#src/features/source-control/__tests__/fixtures/example-provider";
 import { createCoreTableCatalog } from "#src/server/runtime/composition/database-transfer-adapters";
 import { openSqliteSnapshot } from "#src/platform/db/kernel/drivers/sqlite";
@@ -33,20 +30,6 @@ import { InMemorySourceControlCredentialSetRepo } from "#src/features/source-con
 import { VaultPublishContentPeerRepo } from "#src/features/publish-content/peers";
 import { SealedDatabaseDestinationStore } from "#src/features/database-transfer/destination-store-host";
 
-const MEDIA_CREDENTIAL_POLICY = { ownerKey: "tovu", legacyIds: { grok: ["xai-grok-imagine"] },
-  parseMeta: ({ meta }: { meta: unknown }) => parseTovuStoreMeta({ kind: "media-provider", meta }) as { baseUrl: string | null; model: string | null } };
-
-
-// The extracted media store takes host credential policy explicitly, just as composition does.
-const MEDIA_CREDENTIAL_BINDINGS = { vaultPolicy: MEDIA_CREDENTIAL_POLICY,
-  credentialPolicy: { assertCredentialFreeField, normalizeCredentialToken },
-  builtInProviderIds: new Set(MEDIA_PROVIDERS.map(provider => provider.id)),
-  credentialInputMessage: ({ error }: { error: unknown }) => error instanceof CredentialInputError ? error.message : undefined,
-  storageMessage: CREDENTIAL_MESSAGES.storage,
-  sha256Hex: ({ text }: { text: string }) => createHash("sha256").update(text).digest("hex"),
-  createVault: (required: Omit<Parameters<typeof createTovuStoreVault>[0], "kind">) => createTovuStoreVault({ ...required, kind: "media-provider" }),
-};
-
 /**
  * @file Query-parity harness (DBMERGE-PLAN §2b/§2d). The pre-vault stores and repos are gone from
  * the tree, so ONE scripted transcript runs against either code generation: `loadParityModules`
@@ -69,30 +52,31 @@ export const GOLDEN_PATH = join(import.meta.dirname, "__fixtures__/vault-parity.
 
 /** Every module the transcripts touch, imported from `root` (an `apps/website/src` tree). */
 export async function loadParityModules(root: string): Promise<ParityModules> {
+  if (root === CURRENT_SRC) return loadCurrentParityModules();
   const load = (path: string) => import(pathToFileURL(join(root, path)).href);
-  const loadRepo = (relative: string) => load(root === CURRENT_SRC ? relative : `platform/db/repos/${basename(relative)}`);
+  const loadRepo = (relative: string) => load(`platform/db/repos/${basename(relative)}`);
   const site = await load("assistant/site-credential-store.ts");
   const exec = await load("assistant/execution-credential-store.ts");
   const peers = await load("features/publish-content/peers.ts");
   return {
-    current: root === CURRENT_SRC,
-    site: root === CURRENT_SRC ? site : {
+    current: false,
+    site: {
       ...site,
       resolveSiteAssistantApiKey: ({ deps, input }: { deps: unknown; input: unknown }, { onDecryptFailure }: { onDecryptFailure?: (required: { error: unknown }, optional?: Record<string, never>) => void } = {}) =>
         // The old snapshot's callback is positional; adapt it to the object-shaped callback.
         site.resolveSiteAssistantApiKey(deps, input, onDecryptFailure && ((error: unknown) => onDecryptFailure({ error }))),
     },
-    exec: root === CURRENT_SRC ? exec : {
+    exec: {
       ...exec,
       resolveExecutionCredential: ({ deps, input }: { deps: unknown; input: unknown }, { onDecryptFailure }: { onDecryptFailure?: (required: { error: unknown }, optional?: Record<string, never>) => void } = {}) =>
         exec.resolveExecutionCredential(deps, input, onDecryptFailure && ((error: unknown) => onDecryptFailure({ error }))),
     },
-    media: await loadMediaParityModule({ root, load }),
+    media: legacyMediaModule({ media: await load("features/media/provider-credential-store.ts") }),
     custom: await load("features/custom-credentials/store.ts"),
-    peers: root === CURRENT_SRC ? peers : Object.fromEntries(Object.entries(peers).map(([name, fn]) =>
+    peers: Object.fromEntries(Object.entries(peers).map(([name, fn]) =>
       // The archived peer store is positional (deps, input); adapt it to the current { deps, input } shape.
       [name, typeof fn === "function" ? ({ deps, input }: Loose) => fn(deps, input) : fn])),
-    destination: await load(root === CURRENT_SRC ? "features/database-transfer/destination-store-host.ts" : "features/database-transfer/destination-store.ts"),
+    destination: await load("features/database-transfer/destination-store.ts"),
     destinationRepo: await load("features/database-transfer/destination-repo.ts"),
     source: await load("features/source-control/store.ts"),
     publish: await load("features/deployments/publish-credentials/store.ts"),
@@ -104,27 +88,12 @@ export async function loadParityModules(root: string): Promise<ParityModules> {
     vendorRepo: await loadRepo("features/vendor-credentials/vendor-credential-repo.ts"),
     sourceRepo: await loadRepo("features/source-control/source-control-credential-repo.ts"),
     peerRepo: await loadRepo("features/publish-content/publish-content-peer-repo.ts"),
-    mcpRepo: await (root === CURRENT_SRC ? load("features/external-mcp/external-mcp-repo.sqlite.ts") : loadRepo("features/external-mcp/external-mcp-repo.ts")),
-    userPurge: root === CURRENT_SRC
-      ? { SqlUserPurge: (await import("@jini-ai/user-management/identity/sql/kernel-user-purge")).KernelUserPurge }
-      : await load("features/identity/user-purge.ts"),
+    mcpRepo: await loadRepo("features/external-mcp/external-mcp-repo.ts"),
+    userPurge: await load("features/identity/user-purge.ts"),
     tableCatalog: await load("features/database-transfer/table-catalog.ts"),
-    snapshotSource: root === CURRENT_SRC ? await import("@jini-ai/db/transfer") : await load("features/database-transfer/sqlite-source.ts"),
+    snapshotSource: await load("features/database-transfer/sqlite-source.ts"),
     exclusions: await load("features/database-transfer/exclusions.ts"),
     keyDependent: await load("platform/db/key-dependent-data.ts"),
-  };
-}
-
-/** Keep the archived positional ABI at its boundary; transcripts use the current object contract. */
-async function loadMediaParityModule({ root, load }: {
-  root: string; load: (file: string) => Promise<ParityModules>;
-}, _optional = {}): Promise<ParityModules> {
-  if (root === CURRENT_SRC) return import("@jini-ai/cms/media/site/provider-credential-store");
-  const media = await load("features/media/provider-credential-store.ts");
-  return { ...media,
-    getMediaProviderCredentials: ({ deps, ...input }: { deps: unknown; workspaceId: string }, _options = {}) => media.getMediaProviderCredentials(deps, input),
-    resolveMediaProviderCredential: ({ deps, ...input }: { deps: unknown; workspaceId: string; providerId: string }, _options = {}) => media.resolveMediaProviderCredential(deps, input),
-    saveMediaProviderCredentials: ({ deps, input }: { deps: unknown; input: unknown }, _options = {}) => media.saveMediaProviderCredentials(deps, input),
   };
 }
 
@@ -198,12 +167,17 @@ export function parityDeps(mods: ParityModules, ctx: ParityContext) {
   return {
     site: { ...base, repo: new mods.siteRepo.SqlSiteAssistantCredentialRepo(kernel) },
     exec: { ...base, repo: new mods.execRepo.SqlAdminExecutionCredentialRepo(kernel) },
-    media: { ...base, ...MEDIA_CREDENTIAL_BINDINGS, repo: new mods.mediaRepo.SqlMediaProviderCredentialRepo(mods.current ? { kernel, idGen: base.idGen } : kernel) },
+    media: { ...base, ...(mods.current ? MEDIA_CREDENTIAL_BINDINGS : {}), repo: mods.current
+      ? new mods.mediaRepo.SqlMediaProviderCredentialRepo({ kernel, idGen: base.idGen })
+      : new mods.mediaRepo.SqlMediaProviderCredentialRepo(kernel) },
     custom: { ...base, repo: new mods.customRepo.SqlCustomCredentialSetRepo(kernel) },
     vendor: { ...base, repo: new mods.vendorRepo.SqlVendorCredentialSetRepo(kernel) },
-    source: { ...base, loadSourceControlProviders: async () => exampleRegistry({ probe: false, ids: ["github"] }), repo: new mods.sourceRepo.SqlSourceControlCredentialSetRepo(kernel) },
+    source: { ...base, ...(mods.current ? { deps: SOURCE_CONTROL_CREDENTIAL_DEPS } : {}), loadSourceControlProviders: async () => exampleRegistry({ probe: false, ids: ["github"] }), repo: new mods.sourceRepo.SqlSourceControlCredentialSetRepo(kernel) },
     peer: { ...base, repo: new mods.peerRepo.SqlPublishContentPeerRepo(kernel) },
-    mcp: { ...base, repo: mods.current ? new mods.mcpRepo.SqliteExternalMcpServerRepo({ store: kernel }) : new mods.mcpRepo.SqlExternalMcpServerRepo(kernel) },
+    mcp: { ...base, repo: mods.current ? new mods.mcpRepo.SqlExternalMcpServerRepo({ kernel: schemaErasedKernel({ store: kernel }),
+      vaultRepo: new SqlSecretsVaultRepo({ kernel: kernel as KyselyKernel<SecretsVaultDatabase> }),
+      tables: { servers: "external_mcp_servers", vault: "secrets_vault" }, vaultErrors: externalMcpVaultPorts.vaultErrors,
+    }) : new mods.mcpRepo.SqlExternalMcpServerRepo(kernel) },
     destination: new mods.destination.SealedDatabaseDestinationStore({ ...base, repo: new mods.destinationRepo.DatabaseDestinationRepo(kernel) }),
   };
 }
@@ -309,7 +283,7 @@ export async function memoryParityDeps(mods: ParityModules, ctx: ParityContext):
     media: { ...base, ...MEDIA_CREDENTIAL_BINDINGS, repo: new MediaProviderCredentialVaultRepo({ vault, policy: MEDIA_CREDENTIAL_POLICY, idGen: base.idGen }) },
     custom: { ...base, repo: new CustomCredentialVaultRepo({ vault }) },
     vendor: { ...base, repo: new InMemoryVendorCredentialSetRepo({ vault }) },
-    source: { ...base, loadSourceControlProviders: async () => exampleRegistry({ probe: false, ids: ["github"] }), repo: new InMemorySourceControlCredentialSetRepo({ vault }) },
+    source: { ...base, ...(mods.current ? { deps: SOURCE_CONTROL_CREDENTIAL_DEPS } : {}), loadSourceControlProviders: async () => exampleRegistry({ probe: false, ids: ["github"] }), repo: new InMemorySourceControlCredentialSetRepo({ vault }) },
     peer: { ...base, repo: new VaultPublishContentPeerRepo({ vault }) },
     destination: new SealedDatabaseDestinationStore({ sealer: base.sealer, keyring: base.keyring as never, repo: vault as never }),
   } as ParityDeps;
@@ -527,7 +501,9 @@ async function rawOutcome(call: () => Promise<unknown>): Promise<Outcome> {
 export async function cascadeTranscript(mods: ParityModules, ctx: ParityContext): Promise<Transcript> {
   const d = parityDeps(mods, ctx);
   const t: Transcript = {};
-  const purge = new mods.userPurge.SqlUserPurge(mods.current ? { kernel: schemaErasedKernel({ store: ctx.kernel }), eventValues: outboxEventValues } : ctx.kernel);
+  const purge = mods.current
+    ? new mods.userPurge.KernelUserPurge({ kernel: schemaErasedKernel({ store: ctx.kernel }), eventValues: outboxEventValues })
+    : new mods.userPurge.SqlUserPurge(ctx.kernel);
   t["purge.1.user-p2"] = await outcome(() => purge.purgeUser({ workspaceId: "ws", principalId: "p2",
     buildEvent: (input: unknown) => ({ id: "purge-event", name: "identity.user.deleted", occurredAt: stamp, aggregateId: "p2",
       workspaceId: "ws", actorId: "parity", payload: { principalId: "p2", removed: mods.current ? (input as { removed: unknown }).removed : input } }) }));
@@ -657,4 +633,14 @@ export function unordered(value: unknown): unknown {
 
 export function knownIssue(transcript: "read" | "write", key: string): KnownParityIssue | undefined {
   return KNOWN_PARITY_ISSUES.find(issue => issue.transcript === transcript && issue.keys.test(key));
+}
+
+/** The archived store predates the one-object media API; only the capture adapter is positional. */
+function legacyMediaModule({ media }: { media: ParityModules["media"] }, _optional = {}) {
+  return {
+    ...media,
+    getMediaProviderCredentials: ({ deps, ...input }: { deps: unknown; workspaceId: string }, _options = {}) => media.getMediaProviderCredentials(deps, input),
+    resolveMediaProviderCredential: ({ deps, ...input }: { deps: unknown; workspaceId: string; providerId: string }, _options = {}) => media.resolveMediaProviderCredential(deps, input),
+    saveMediaProviderCredentials: ({ deps, input }: { deps: unknown; input: unknown }, _options = {}) => media.saveMediaProviderCredentials(deps, input),
+  };
 }

@@ -109,10 +109,6 @@ for (const [entry, expectedPins, compositionCount] of [
     { scheme: 'devTls.active ? "https" : "http"', host: 'bindHost', port: 'port' },
     { scheme: 'devTls.active ? "https" : "http"', host: 'bindHost', port: 'address.port' },
   ], 2],
-  [path.resolve(import.meta.dirname, '../../../../cli/commands/serve.ts'), [
-    { scheme: '"http"', host: 'host', port: 'port' },
-    { scheme: '"http"', host: 'host', port: '(server.address() as import("node:net").AddressInfo).port' },
-  ], 1],
 ] as const) {
   test(`${path.basename(entry)} pins composition, callback and actual listener origins in their owning boot phases`, () => {
     const ast = ts.createSourceFile(entry, fs.readFileSync(entry, 'utf8'), ts.ScriptTarget.Latest, true);
@@ -147,3 +143,48 @@ for (const [entry, expectedPins, compositionCount] of [
     assert.ok(actual.pos < daemons[0]!.pos, 'daemon must consume the actual listener pin');
   });
 }
+
+// Serve's listener phase moved into serve-listen.ts; compare order within the owning functions.
+function functionSource({ ast, name }: { ast: ts.SourceFile; name: string }, _optional = {}): ts.SourceFile {
+  const owner = ast.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === name);
+  assert.ok(owner && ts.isFunctionDeclaration(owner) && owner.body, name);
+  return ts.createSourceFile(ast.fileName, owner.body.getText(ast), ts.ScriptTarget.Latest, true);
+}
+
+test('serve.ts pins composition, callback and actual listener origins in their owning boot phases', () => {
+  const read = ({ file }: { file: string }) => ts.createSourceFile(file, fs.readFileSync(path.resolve(import.meta.dirname, '../../../../cli/commands', file), 'utf8'), ts.ScriptTarget.Latest, true);
+  const bootAst = read({ file: 'serve.ts' }), listenAst = read({ file: 'serve-listen.ts' });
+  const boot = functionSource({ ast: bootAst, name: 'serveBootedSite' });
+  const listening = functionSource({ ast: listenAst, name: 'onListening' });
+  const binding = functionSource({ ast: listenAst, name: 'listenOnce' });
+  const calls = ({ ast, name }: { ast: ts.SourceFile; name: string }) => callsMatching(ast, call => call.expression.getText(ast) === name);
+  assert.equal(callsMatching(bootAst, call => ['createRouteDeps', 'createSiteRouteDeps'].includes(call.expression.getText(bootAst))).length, 1);
+  assert.equal(calls({ ast: bootAst, name: 'pinSiteListenerOrigin' }).length + calls({ ast: listenAst, name: 'pinSiteListenerOrigin' }).length, 2);
+  const initial = calls({ ast: boot, name: 'pinSiteListenerOrigin' });
+  assert.equal(initial.length, 1);
+  assert.equal(initial[0]!.arguments[0]!.getText(boot), '{ scheme: "http", host, port }');
+  for (const name of ['createServeRouteDeps', 'serveListening']) {
+    const consumer = calls({ ast: boot, name: name });
+    assert.equal(consumer.length, 1);
+    assert.ok(initial[0]!.pos < consumer[0]!.pos, `${name} consumes the configured origin`);
+  }
+  const actual = calls({ ast: listening, name: 'pinSiteListenerOrigin' });
+  assert.equal(actual.length, 1);
+  assert.equal(actual[0]!.arguments[0]!.getText(listening), '{ scheme: "http", host, port: (server.address() as import("node:net").AddressInfo).port }');
+  for (const name of ['startSiteDaemonListener', 'launchAssistantDaemon']) {
+    const consumer = calls({ ast: listening, name: name });
+    assert.equal(consumer.length, 1);
+    assert.ok(actual[0]!.pos < consumer[0]!.pos, `${name} consumes the actual origin`);
+    assert.match(consumer[0]!.getText(listening), /siteApiOrigin/);
+  }
+  const listeners = callsMatching(binding, call => ts.isPropertyAccessExpression(call.expression) && call.expression.name.text === 'listen');
+  assert.equal(listeners.length, 2);
+  const onListening = calls({ ast: binding, name: 'onListening' });
+  assert.equal(onListening.length, 1);
+  for (const listener of listeners) assert.ok(listener.pos < onListening[0]!.pos);
+  assert.equal(callsMatching(bootAst, call => ts.isPropertyAccessExpression(call.expression) && call.expression.name.text === 'listen').length, 0);
+  const launch = functionSource({ ast: listenAst, name: 'launchAssistantDaemon' });
+  const daemon = calls({ ast: launch, name: 'startAssistantDaemon' });
+  assert.equal(daemon.length, 1);
+  assert.match(daemon[0]!.arguments[0]!.getText(launch), /siteApiOrigin/);
+});
