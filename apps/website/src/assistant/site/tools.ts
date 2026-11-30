@@ -49,6 +49,7 @@
 import type { PostRecord, PostRepoPort } from "@jini-ai/cms/posts/post";
 import { listTaxonomiesWithTerms, type TaxonomyListPort, type TermListPort } from "@jini-ai/cms/taxonomy";
 import { htmlToText } from "@jini-ai/platform/web";
+import { decodeListCursor, listPageForModel, pageFromArray, parseListPageRequest } from "@jini-ai/core/list-page";
 import { readAnonymousPublishedPosts, type AnonymousPublishedPostDeps, type ListPublishedPosts } from "./public-content.js";
 
 /**
@@ -200,7 +201,10 @@ export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options =
      * it does substring matching is fine as long as this comment exists. If it needs to be better,
      * that is a real feature, not a tweak here.
      */
-    async search_published_entries(input: { query?: unknown }, _optional = {}): Promise<{ entries: readonly PublicEntrySummary[]; truncated: boolean; more?: string }> {
+    async search_published_entries(input: { query?: unknown; cursor?: unknown }, _optional = {}): Promise<{ entries: readonly PublicEntrySummary[]; truncated: boolean; nextCursor: string | null; more?: string }> {
+      const request = parseListPageRequest({ value: { cursor: input?.cursor } }, { defaultLimit: limit, maxLimit: limit });
+      // Refuse malformed positions before reading content, even on an empty site.
+      if (request.cursor !== null) decodeListCursor({ cursor: request.cursor, shape: ["string"] });
       const query = typeof input?.query === "string" ? input.query.trim().toLowerCase() : "";
       const entries = await readPublished();
       const matched = query.length === 0
@@ -208,13 +212,16 @@ export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options =
         : entries.filter(
             (e) => e.title.toLowerCase().includes(query) || e.slug.toLowerCase().includes(query),
           );
-      // An anonymous count must use the same visibility decision as returned rows.
-      const truncated = matched.length > limit;
-      const results = matched.slice(0, limit).map(toSummary);
+      // Slugs are public and workspace-unique. Page only summaries so neither rows nor internal
+      // ids can escape in the model envelope or cursor; a removed boundary still resumes by position.
+      const page = pageFromArray({ rows: matched.map(toSummary), ...request, shape: ["string"], positionOf: entry => [entry.slug] });
+      const { items, nextCursor, more } = listPageForModel({ page, toolId: "search_published_entries" });
       return {
-        entries: results,
-        truncated,
-        ...(truncated ? { more: `Showing ${results.length} of ${matched.length} matching published entries. Narrow the search to see a different set.` } : {}),
+        entries: items,
+        truncated: nextCursor !== null,
+        nextCursor,
+        // An anonymous count must use the same visibility decision as returned rows.
+        ...(more ? { more: `Showing ${items.length} of ${matched.length} matching published entries. ${more}` } : {}),
       };
     },
 
@@ -264,10 +271,13 @@ export const SITE_ASSISTANT_TOOL_SCHEMAS = [
   {
     name: "search_published_entries",
     description:
-      "Search this site's published posts and pages by title or slug. Returns summaries only, at most 20 by default; when truncated, more reports the matching published count and asks you to narrow the search. Omit query to list published entries.",
+      "Search this site's published posts and pages by title or slug in ascending slug order. Returns summaries only, at most 20 per page by default. Omit query to list published entries. When truncated, more reports the matching published count; call again with the same query and cursor set to nextCursor to continue. nextCursor is null on the last page. Each page uses the live public visibility rules and consumes a tool call; do not claim the list is complete while nextCursor is present.",
     parameters: {
       type: "object",
-      properties: { query: { type: "string", description: "Text to match against title or slug." } },
+      properties: {
+        query: { type: "string", description: "Text to match against title or slug. Keep the same query when continuing." },
+        cursor: { type: "string", minLength: 1, description: "The previous response's nextCursor, unchanged. Omit for the first page." },
+      },
     },
   },
   {

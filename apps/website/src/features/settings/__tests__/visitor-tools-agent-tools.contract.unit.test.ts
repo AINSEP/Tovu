@@ -39,3 +39,11 @@ test("the configure tool id pattern is anchored: a valid id passes, look-alikes 
     "page.navigate", "page.select_option", `a.${"b".repeat(126)}`, `a.${"b".repeat(127)}`, ".page", "page/Navigate"].map((id) => pattern.test(id)),
     [true, true, true, false, false, false, false, false, false, true, true, true, false, false, false]);
 });
+
+test("configure guidance describes live visitor Ask confirmation separately from owner policy approval", () => {
+  const description = visitorToolsAgentCatalog.find(tool => tool.name === "visitor_tool_configure")!.description;
+  assert.match(description, /needs a fresh human card every time/);
+  assert.match(description, /Ask executes only after the visitor clicks Allow for that call/);
+  assert.match(description, /Without a visitor confirmation channel, Ask calls are refused/);
+  assert.doesNotMatch(description, /does not execute until T3|Ask is stored but/);
+});

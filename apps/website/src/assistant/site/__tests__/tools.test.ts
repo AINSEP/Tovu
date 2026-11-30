@@ -154,11 +154,13 @@ describe("site assistant tools", () => {
         row({ slug: "unrelated", status: "published" }),
       ]).port as never }));
       const result = await tools.search_published_entries({ query: "match-" });
-      assert.deepEqual(result.entries.map(entry => entry.slug), visible.slice(0, 20).map(entry => entry.slug));
+      assert.deepEqual(result.entries.map(entry => entry.slug), visible.map(entry => entry.slug).sort().slice(0, 20));
       assert.equal(result.truncated, true);
-      assert.equal(result.more, "Showing 20 of 101 matching published entries. Narrow the search to see a different set.");
+      assert.equal(typeof result.nextCursor, "string");
+      assert.equal(result.more, "Showing 20 of 101 matching published entries. This is NOT the full list: 20 shown and more exist. To see the rest, call search_published_entries again with the same filters and cursor set to nextCursor. Do not tell the person this is everything.");
       const complete = await tools.search_published_entries({ query: "unrelated" });
       assert.equal(complete.truncated, false);
+      assert.equal(complete.nextCursor, null);
       assert.equal("more" in complete, false);
     });
 
@@ -179,7 +181,7 @@ describe("site assistant tools", () => {
       assert.deepEqual((await tools.search_published_entries({ query: "PAGE" })).entries.map((e) => e.slug), ["public-page"], "title matching is case insensitive");
       assert.deepEqual((await tools.search_published_entries({ query: "UNIQUE HEADING" })).entries.map((e) => e.slug), ["opaque-slug"], "the title match is preserved in the envelope");
       assert.deepEqual((await tools.search_published_entries({ query: "UNIQUE-ADDRESS" })).entries.map((e) => e.slug), ["unique-address"], "slug matching is case insensitive");
-      assert.deepEqual(await tools.search_published_entries({ query: "no matching content" }), { entries: [], truncated: false }, "no matches return a complete empty envelope");
+      assert.deepEqual(await tools.search_published_entries({ query: "no matching content" }), { entries: [], truncated: false, nextCursor: null }, "no matches return a complete empty envelope");
     });
 
     it("returns plain text from a Tiptap body, not the document tree", async () => {
@@ -246,7 +248,7 @@ describe("site assistant tools", () => {
       const tools = createSiteAssistantTools(makeDeps({ postRepo: fakePort(many).port as never, maxResults: 2 }));
       const results = await tools.search_published_entries({});
       assert.equal(results.entries.length, 2, "search respects maxResults");
-      assert.deepEqual(results.entries.map((e) => e.slug), ["p0", "p1"], "search preserves the first matching entries");
+      assert.deepEqual(results.entries.map((e) => e.slug), ["p0", "p1"], "search returns the first matching slugs in order");
       assert.equal(results.truncated, true, "matches above the cap report truncation");
       const tailMatches = createSiteAssistantTools(makeDeps({ postRepo: fakePort([
         ...many,
@@ -258,7 +260,7 @@ describe("site assistant tools", () => {
       assert.deepEqual(atCap.entries.map((e) => e.slug), ["title-one", "title-three"], "filtering happens before the result cap");
       assert.equal(atCap.truncated, false, "exactly maxResults matches after filtering are complete");
       assert.deepEqual((await tailMatches.search_published_entries({ query: "tail-match" })).entries.map((e) => e.slug), ["tail-match-two"], "slug matches survive filtering");
-      assert.deepEqual(await tailMatches.search_published_entries({ query: "absent" }), { entries: [], truncated: false }, "an absent query match returns a complete empty envelope");
+      assert.deepEqual(await tailMatches.search_published_entries({ query: "absent" }), { entries: [], truncated: false, nextCursor: null }, "an absent query match returns a complete empty envelope");
     });
 
     it("does not cap list_categories or get_published_entry, only the search list", async () => {
