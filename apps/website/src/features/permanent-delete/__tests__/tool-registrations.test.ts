@@ -39,12 +39,14 @@ function harness(id: string, input: unknown, permission: string) {
       };
     },
   };
-  const registration = buildPermanentDeleteRegistrations(deps, { surfaceExchanges: store, assertChatDeleteAllowed: async () => {} }).find(r => r.descriptor.id === id)!;
+  // Built on each read: the host wrapper copies deps when it builds (as production composition does once),
+  // so a case that swaps `h.deps.authorize`/`h.deps.prepare` must build after the swap to reach the handler.
+  const build = () => buildPermanentDeleteRegistrations(deps, { surfaceExchanges: store, assertChatDeleteAllowed: async () => {} }).find(r => r.descriptor.id === id)!;
   const controller = new AbortController();
   const ctx: ToolExecutionContext = { executionId: "e-1", principal: { id: "owner" }, run: { id: "r-1" }, input, signal: controller.signal };
   // Mutable here so each case can install its own emitter; `ToolExecutionOptions` itself is readonly.
   const options: { emitSurface?: SurfaceEmitter } = {};
-  return { deps, options, store, writes, permissions, permission, registration, ctx, controller, setAllowed: (v: boolean) => { allowed = v; }, setExists: (v: boolean) => { exists = v; } };
+  return { deps, options, store, writes, permissions, permission, get registration() { return build(); }, ctx, controller, setAllowed: (v: boolean) => { allowed = v; }, setExists: (v: boolean) => { exists = v; } };
 }
 
 for (const [id, input, permission] of CASES) {
