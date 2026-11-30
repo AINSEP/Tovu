@@ -46,7 +46,7 @@ test("T01: app.db imports the update choice without touching desktop or site cha
   assert.equal(fs.existsSync(path.join(f.userDataDir, "chats.db")), false);
   assert.equal(f.clients[0]!.name, path.join(f.userDataDir, "app.db"));
   const tables = f.clients[0]!.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all();
-  assert.deepEqual(tables.map(row => (row as { name: string }).name).sort(), [DESKTOP_APP_LEDGER, "tovu_desktop_settings", "tovu_desktop_site_view_settings"].sort());
+  assert.deepEqual(tables.map(row => (row as { name: string }).name).sort(), [DESKTOP_APP_LEDGER, "tovu_desktop_settings", "tovu_desktop_site_view_settings", "tovu_desktop_product_consent", "tovu_desktop_window_bounds"].sort());
   await store.close({});
   assert.equal(f.clients[0]!.open, false);
 });
@@ -368,4 +368,122 @@ test("T01: Loaded sites menu and shell IPC share SQLite and restore the menu aft
   assert.ok(!errors[0]!.includes("private detail"));
   assert.equal(fs.readFileSync(f.legacyPath, "utf8"), '{"maximumLiveSiteViews":2,"idleSiteSleepMinutes":0}');
   await settings.close({});
+});
+
+test('T01: telemetry imports identity and decision once and observes independent SQL saves', async t => {
+  const consent = { crashes: true, usage: false, installationId: 'existing-install', decidedAt: '2026-10-01T00:00:00Z' };
+  const legacy = JSON.stringify({ automaticUpdates: false, productTelemetry: consent });
+  const f = fixture({ t, legacy });
+  const first = await openDesktopAppDatabase(f);
+  const second = await openDesktopAppDatabase(f);
+  assert.deepEqual(first.readProductTelemetry({}), consent);
+  assert.equal(fs.readFileSync(f.legacyPath, "utf8"), legacy);
+  second.writeProductTelemetry({ patch: { usage: true } });
+  assert.deepEqual(first.readProductTelemetry({}), { ...consent, usage: true, decidedAt: second.readProductTelemetry({}).decidedAt });
+  first.writeProductTelemetry({ patch: { crashes: false } });
+  assert.equal(second.readProductTelemetry({}).usage, true);
+  assert.equal(second.readProductTelemetry({}).installationId, 'existing-install');
+  second.writeProductTelemetry({ patch: { usage: false } });
+  assert.equal(first.readProductTelemetry({}).installationId, null);
+  first.close({}); second.close({});
+  fs.writeFileSync(f.legacyPath, '{broken stale consent');
+  const restarted = await openDesktopAppDatabase(f);
+  assert.equal(restarted.readProductTelemetry({}).crashes, false);
+  assert.equal(restarted.readProductTelemetry({}).usage, false);
+  assert.equal(restarted.readAutomaticUpdates({}), false);
+  assert.ok(restarted.readProductTelemetry({}).decidedAt);
+});
+
+test('T01: telemetry defaults deny sharing and malformed switches cannot grant permission', async t => {
+  for (const productTelemetry of [undefined, null, [], { crashes: 'true', usage: 1, installationId: 7, decidedAt: false }]) {
+    const f = fixture({ t, legacy: JSON.stringify({ productTelemetry }) });
+    const store = await openDesktopAppDatabase(f);
+    assert.deepEqual(store.readProductTelemetry({}), { crashes: false, usage: false, installationId: null, decidedAt: null });
+    const saved = store.writeProductTelemetry({ patch: { usage: true } });
+    assert.equal(saved.usage, true);
+    assert.ok(saved.installationId);
+    assert.ok(saved.decidedAt);
+    assert.equal(store.writeProductTelemetry({ patch: { crashes: true } }).installationId, saved.installationId);
+    assert.equal(fs.readFileSync(f.legacyPath, 'utf8'), JSON.stringify({ productTelemetry }));
+  }
+});
+
+async function roundThreeProfile({ f }: { f: ReturnType<typeof fixture> }, _optional = {}) {
+  const { runMigrations } = await import('@jini-ai/db/migrate');
+  const { sqliteKernel } = await import('@jini-ai/db/kernel/sqlite');
+  const client = f.open(path.join(f.userDataDir, 'app.db'), {});
+  await runMigrations({ kernel: sqliteKernel<unknown>({ source: client }), steps: DESKTOP_APP_MIGRATIONS.slice(0, 2) },
+    { ledgerTable: DESKTOP_APP_LEDGER, appName: 'Tovu' });
+  client.exec('INSERT INTO tovu_desktop_settings VALUES (1, 0); INSERT INTO tovu_desktop_site_view_settings VALUES (1, 4, 30)');
+  client.close();
+}
+
+test('T01: round-three consent import retries atomically after interruption without resetting SQL settings', async t => {
+  const consent = { crashes: true, usage: true, installationId: 'preserved', decidedAt: 'earlier' };
+  const legacy = JSON.stringify({ automaticUpdates: true, maximumLiveSiteViews: 1, productTelemetry: consent });
+  const f = fixture({ t, legacy });
+  await roundThreeProfile({ f });
+  fs.writeFileSync(f.legacyPath, '{broken');
+  await assert.rejects(openDesktopAppDatabase(f), /desktop-preferences\.json/);
+  assert.equal(f.clients.at(-1)!.open, false);
+  fs.writeFileSync(f.legacyPath, legacy);
+  await assert.rejects(openDesktopAppDatabase(f, { readLegacy: () => {
+    f.clients.at(-1)!.exec("CREATE TEMP TRIGGER interrupt_consent BEFORE INSERT ON tovu_desktop_product_consent BEGIN SELECT RAISE(ABORT, 'private detail'); END");
+    return { state: 'ok', value: JSON.parse(legacy) };
+  } }), /app\.db/);
+  assert.equal(f.clients.at(-1)!.open, false);
+  const recovered = await openDesktopAppDatabase(f);
+  assert.deepEqual(recovered.readProductTelemetry({}), consent);
+  assert.equal(recovered.readAutomaticUpdates({}), false);
+  assert.equal(recovered.readMaximumLiveSiteViews({}), 4);
+  assert.equal(recovered.readIdleSiteSleepMinutes({}), 30);
+  assert.equal(fs.readFileSync(f.legacyPath, 'utf8'), legacy);
+});
+
+test('T01: telemetry SQL failures preserve consent and redact driver details', async t => {
+  const f = fixture({ t });
+  const store = await openDesktopAppDatabase(f);
+  const original = store.readProductTelemetry({});
+  for (const patch of [false, null, [], { usage: 'yes' }, { usage: null }, { secret: true }]) {
+    assert.throws(() => store.writeProductTelemetry({ patch: patch as unknown as { usage: boolean } }));
+  }
+  f.clients[0]!.exec("CREATE TEMP TRIGGER reject_consent BEFORE UPDATE ON tovu_desktop_product_consent BEGIN SELECT RAISE(ABORT, 'private consent detail'); END");
+  assert.throws(() => store.writeProductTelemetry({ patch: { crashes: true } }), error => {
+    assert.ok(error instanceof Error);
+    assert.match(error.message, /sharing|consent/i);
+    assert.match(error.message, /app\.db/);
+    assert.doesNotMatch(error.message, /private consent detail/);
+    return true;
+  });
+  assert.deepEqual(store.readProductTelemetry({}), original);
+  store.close({});
+  assert.throws(() => store.readProductTelemetry({}));
+});
+
+test('T01: native sharing menu persists SQL, rolls back failed saves and retains legacy bytes', async t => {
+  const legacy = JSON.stringify({ productTelemetry: { crashes: false, usage: false, installationId: null, decidedAt: 'before' } });
+  const f = fixture({ t, legacy });
+  const settings = createDesktopAppDatabaseBinding({ userDataDir: () => f.userDataDir, locale: () => 'en', openSqlite: f.open });
+  await settings.initialize({});
+  t.after(() => settings.close({}));
+  const changed: unknown[] = [], errors: unknown[] = [];
+  const menu = desktopSettingsMenu({ locale: 'en', preferencePath: f.legacyPath,
+    product: { launch: {}, consentChanged: value => { changed.push(value); } },
+    setAutomaticUpdates() {}, showErrorBox: value => { errors.push(value); },
+  }, { readAutomatic: () => settings.readAutomaticUpdates({}), readViewMaximum: () => settings.readMaximumLiveSiteViews({}),
+    readSharing: () => settings.readProductTelemetry({}), writeSharing: ({ patch }) => settings.writeProductTelemetry({ patch }),
+  });
+  const usage = menu.submenu[2] as { click(item: { checked: boolean }): void };
+  usage.click({ checked: true });
+  assert.equal(settings.readProductTelemetry({}).usage, true);
+  assert.equal(changed.length, 1);
+  f.clients[0]!.exec("CREATE TEMP TRIGGER reject_menu_consent BEFORE UPDATE ON tovu_desktop_product_consent BEGIN SELECT RAISE(ABORT, 'private menu detail'); END");
+  const checkbox = { checked: false };
+  usage.click(checkbox);
+  assert.equal(checkbox.checked, true);
+  assert.equal(settings.readProductTelemetry({}).usage, true);
+  assert.equal(changed.length, 1);
+  assert.equal(errors.length, 1);
+  assert.doesNotMatch(JSON.stringify(errors), /private menu detail/);
+  assert.equal(fs.readFileSync(f.legacyPath, 'utf8'), legacy);
 });

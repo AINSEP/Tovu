@@ -178,3 +178,27 @@ test('a signal-only server exit reports the signal and no code', () => {
     { operation: 'desktop.server_exit', attributes: { code: 0, signal: 'SIGTERM' } },
   ]);
 });
+
+test('T01: native uploads observe SQL revocation or read failure from another instance and stop polling on disposal', async () => {
+  for (const readFailure of [false, true]) {
+    const f = fixture(); f.consent(on);
+    let tick: (() => void) | undefined;
+    let stopped = 0, fail = false;
+    const product = await bootDesktopProductTelemetry({ launch: { ...launch, appDatabasePath: '/fake/app.db' },
+      readConsent: () => { if (fail) throw new Error('private SQL read'); return f.readConsent(); },
+      observabilityExportEnabled: true, crashReporter: f.crashReporter }, {
+      boot: f.boot,
+      scheduleConsent: ({ tick: callback, ms }) => { assert.equal(ms, 1000); tick = callback; return () => { stopped++; }; },
+    });
+    assert.ok(tick);
+    assert.equal(f.starts.length, 1);
+    fail = readFailure;
+    if (!readFailure) f.consent(off);
+    tick();
+    assert.deepEqual(f.uploads, [false]);
+    fail = false; f.consent(on); tick();
+    assert.deepEqual(f.uploads, [false], 'a later grant still requires restart for native collection');
+    await product.dispose();
+    assert.equal(stopped, 1);
+  }
+});

@@ -1,7 +1,9 @@
 /** Electron owns one app.db connection; the updater and menu receive only its settings ports. */
 import { openDesktopAppDatabase, type DesktopAppDatabase } from "../../desktop-app-database.ts";
+import type { DesktopProductTelemetrySettings } from "../../product-telemetry-preference.ts";
 import { desktopCopy } from "../../desktop-i18n.ts";
 import type { SqliteSyncOpener } from "@jini-ai/core/contracts/storage";
+import type { WindowBounds } from "@jini-ai/desktop-host/electron/usability";
 
 /** Closing also fences an in-flight initialization, so Quit cannot resume a half-finished launch. */
 export function createDesktopAppDatabaseBinding(
@@ -25,10 +27,14 @@ export function createDesktopAppDatabaseBinding(
     },
     readAutomaticUpdates: (_required: Record<string, never>, _optional = {}) => current().readAutomaticUpdates({}),
     writeAutomaticUpdates: (required: { enabled: boolean }, _optional = {}) => current().writeAutomaticUpdates(required),
+    readWindowBounds: (_required: Record<string, never>, _optional = {}) => current().readWindowBounds({}),
+    writeWindowBounds: (required: { bounds: WindowBounds }, _optional = {}) => current().writeWindowBounds(required),
     readMaximumLiveSiteViews: (_required: Record<string, never>, _optional = {}) => current().readMaximumLiveSiteViews({}),
     writeMaximumLiveSiteViews: (required: { maximumLiveSiteViews: number }, _optional = {}) => current().writeMaximumLiveSiteViews(required),
     readIdleSiteSleepMinutes: (_required: Record<string, never>, _optional = {}) => current().readIdleSiteSleepMinutes({}),
     writeIdleSiteSleepMinutes: (required: { idleSiteSleepMinutes: number }, _optional = {}) => current().writeIdleSiteSleepMinutes(required),
+    readProductTelemetry: (_required: Record<string, never>, _optional = {}) => current().readProductTelemetry({}),
+    writeProductTelemetry: (required: Parameters<DesktopProductTelemetrySettings["writeProductTelemetry"]>[0], _optional = {}) => current().writeProductTelemetry(required),
     close: (_required: Record<string, never>, _optional = {}): Promise<void> => {
       // Rejected opens already close their acquired handle; retain that original error at boot.
       if (!closing && store) {

@@ -235,7 +235,7 @@ class FakeWindow extends EventEmitter {
 const UNDECIDED: ProductTelemetryPreference = { crashes: false, usage: false, installationId: null, decidedAt: null };
 
 function consentHarness(options: {
-  response?: number; decided?: boolean; launch?: DesktopProductTelemetry["launch"]; failWrite?: boolean; failDialog?: boolean;
+  response?: number; decided?: boolean; launch?: DesktopProductTelemetry["launch"]; failWrite?: boolean; failDialog?: boolean; failRead?: boolean; sharingSaveError?: string;
 } = {}) {
   const { response = 0, decided = false, failWrite = false, failDialog = false } = options;
   // An explicit `launch: undefined` is the inactive product; a destructuring default would swap LAUNCH back in.
@@ -260,9 +260,10 @@ function consentHarness(options: {
     },
     menu: { getApplicationMenu: () => ({ items: [{ submenu: { items: sharing } }] }) },
     preferencePath: "/ud/desktop-preferences.json",
+    sharingSaveError: options.sharingSaveError,
     state,
   }, {
-    readSharing: () => stored,
+    readSharing: () => { if (options.failRead) throw new Error("private SQL read"); return stored; },
     writeSharing: ({ patch }) => {
       if (failWrite) throw new Error("DESKTOP_PREFERENCES_UNREADABLE");
       writes.push(patch);
@@ -361,4 +362,41 @@ test("a failed save or a failed dialog shows the sharing error and changes nothi
     assert.deepEqual(h.consents, []);
     assert.deepEqual(h.sharing.map(item => item.checked), [false, false]);
   }
+});
+
+test('T01: desktop boot and memory gates share injected SQL consent and fail closed on read failure', async () => {
+  const h = bootHarness({ launch: LAUNCH });
+  let fail = false;
+  let preference: ProductTelemetryPreference = { crashes: true, usage: true, installationId: 'sql-install', decidedAt: 'before' };
+  await initializeDesktopProductTelemetry({ ...h.args, appDatabasePath: '/ud/app.db',
+    readSharing: () => { if (fail) throw new Error('private SQL error'); return preference; } }, h.options);
+  assert.equal(h.bootInputs[0]!.launch?.appDatabasePath, '/ud/app.db');
+  assert.deepEqual(h.bootInputs[0]!.readConsent(), { crashes: true, usage: true, installationId: 'sql-install' });
+  preference = { ...preference, usage: false };
+  assert.equal(h.memoryInputs[0]!.readConsent().usage, false);
+  fail = true;
+  assert.deepEqual(h.bootInputs[0]!.readConsent(), { crashes: false, usage: false, installationId: null });
+});
+
+
+test('T01: first-run consent read failure shows safe localized copy and never opens a grant dialog', async () => {
+  const h = consentHarness({ failRead: true, sharingSaveError: 'Localized app.db sharing error' });
+  h.openWindow({ visible: true }).emit('show');
+  await settle();
+  assert.deepEqual(h.errorBoxes, [['Tovu', 'Localized app.db sharing error']]);
+  assert.equal(h.shown.length, 0);
+  assert.deepEqual(h.writes, []);
+  assert.deepEqual(h.consents, []);
+});
+
+test('T01: an SQL launch without its owned consent port denies sharing instead of reading legacy JSON', async t => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'boot-consent-port-'));
+  t.after(() => fs.rmSync(userDataDir, { recursive: true, force: true }));
+  const preferencePath = path.join(userDataDir, 'desktop-preferences.json');
+  fs.writeFileSync(preferencePath, JSON.stringify({ productTelemetry: { usage: true, crashes: true, installationId: 'stale-json' } }));
+  const h = bootHarness();
+  await initializeDesktopProductTelemetry({ ...h.args, preferencePath, appDatabasePath: path.join(userDataDir, 'app.db') }, h.options);
+  assert.deepEqual(h.bootInputs[0]!.readConsent(), { crashes: false, usage: false, installationId: null });
 });

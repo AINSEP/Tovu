@@ -3,13 +3,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createDesktopAppDatabaseBinding } from "./app-database-binding.ts";
 import type { DesktopAppDatabase } from "../../desktop-app-database.ts";
+import type { WindowBounds } from "@jini-ai/desktop-host/electron/usability";
 
 function fixture(_required = {}, _optional = {}) {
   let enabled = false;
   let closes = 0;
   let maximum = 1;
   let sleep: 0 | 5 | 10 | 30 = 10;
+  let bounds: WindowBounds | null = null;
   const store: DesktopAppDatabase = {
+    readWindowBounds: () => bounds,
+    writeWindowBounds: ({ bounds: value }) => { bounds = value; },
     readAutomaticUpdates: () => enabled,
     writeAutomaticUpdates: ({ enabled: value }) => { enabled = value; },
     readMaximumLiveSiteViews: () => maximum,
@@ -19,6 +23,8 @@ function fixture(_required = {}, _optional = {}) {
       if (idleSiteSleepMinutes !== 0 && idleSiteSleepMinutes !== 5 && idleSiteSleepMinutes !== 10 && idleSiteSleepMinutes !== 30) throw new Error("Invalid test sleep choice");
       sleep = idleSiteSleepMinutes; return sleep;
     },
+    readProductTelemetry: () => ({ crashes: false, usage: false, installationId: null, decidedAt: null }),
+    writeProductTelemetry: ({ patch }) => ({ crashes: false, usage: false, installationId: null, decidedAt: null, ...patch }),
     close: () => { closes++; },
   };
   let resolve!: (store: DesktopAppDatabase) => void;
@@ -94,4 +100,35 @@ test('T01: site-view binding uses the owned app connection and fences every port
   assert.throws(() => f.binding.writeMaximumLiveSiteViews({ maximumLiveSiteViews: 2 }));
   assert.throws(() => f.binding.writeIdleSiteSleepMinutes({ idleSiteSleepMinutes: 5 }));
   assert.equal(f.closes(), 1);
+});
+
+test('T01: telemetry binding borrows the app connection and fences reads and saves after shutdown', async () => {
+  const f = fixture();
+  let preference = { crashes: false, usage: false, installationId: null, decidedAt: null };
+  f.store.readProductTelemetry = () => preference;
+  f.store.writeProductTelemetry = ({ patch }) => { preference = { ...preference, ...patch }; return preference; };
+  assert.throws(() => f.binding.readProductTelemetry({}));
+  const starting = f.binding.initialize({}); f.resolve(); await starting;
+  assert.deepEqual(f.binding.readProductTelemetry({}), preference);
+  assert.equal(f.binding.writeProductTelemetry({ patch: { usage: true } }).usage, true);
+  assert.equal(f.binding.readProductTelemetry({}).usage, true);
+  await f.binding.close({});
+  assert.throws(() => f.binding.readProductTelemetry({}));
+  assert.throws(() => f.binding.writeProductTelemetry({ patch: { usage: false } }));
+});
+
+test("T01: window bounds borrow the app connection and are fenced before boot and after quit", async () => {
+  const f = fixture();
+  const bounds = { x: 100, y: 80, width: 1000, height: 700 };
+  assert.throws(() => f.binding.readWindowBounds({}));
+  assert.throws(() => f.binding.writeWindowBounds({ bounds }));
+  const starting = f.binding.initialize({}); f.resolve(); await starting;
+  assert.equal(f.binding.readWindowBounds({}), null);
+  f.binding.writeWindowBounds({ bounds });
+  assert.deepEqual(f.store.readWindowBounds({}), bounds);
+  assert.deepEqual(f.binding.readWindowBounds({}), bounds);
+  await f.binding.close({});
+  assert.equal(f.closes(), 1);
+  assert.throws(() => f.binding.readWindowBounds({}));
+  assert.throws(() => f.binding.writeWindowBounds({ bounds }));
 });

@@ -84,6 +84,8 @@ export interface ProductTelemetryBootArgs {
   webContents: { getAllWebContents(): { getOSProcessId(): number }[] };
   windows: { getFocusedWindow(): unknown };
   preferencePath: string;
+  appDatabasePath?: string;
+  readSharing?: typeof readProductTelemetryPreference;
   /** The shell-page predicate speech uses; product IPC narrows it to `file:` pages. */
   isShellPage: (required: { url: string }) => boolean;
   monitor: Parameters<typeof startProductMemoryTelemetry>[0]["monitor"];
@@ -142,9 +144,15 @@ function startMemorySampling({ args, readConsent }: { args: ProductTelemetryBoot
 export async function initializeDesktopProductTelemetry(args: ProductTelemetryBootArgs, options: ProductTelemetryBootOptions = {}): Promise<void> {
   const { app, processInfo, crashReporter, preferencePath, state, armConsent } = args;
   const { boot = bootDesktopProductTelemetry, observabilityExport = resolveTovuObservabilityExport } = options;
-  const readConsent = createProductConsentReader({ preferencePath });
+  const readSharing = args.readSharing;
+  const readConsent = readSharing ? () => {
+    try {
+      const { crashes, usage, installationId } = readSharing({ preferencePath });
+      return { crashes, usage, installationId };
+    } catch { return { crashes: false, usage: false, installationId: null }; }
+  } : args.appDatabasePath ? () => ({ crashes: false, usage: false, installationId: null }) : createProductConsentReader({ preferencePath });
   const launch = desktopProductLaunch({ isPackaged: app.isPackaged, resourcesPath: processInfo.resourcesPath,
-    preferencePath, version: app.getVersion(), env: processInfo.env });
+    preferencePath, appDatabasePath: args.appDatabasePath, version: app.getVersion(), env: processInfo.env });
   state.product = await boot({ launch, readConsent, crashReporter,
     observabilityExportEnabled: observabilityExport({ env: processInfo.env, packagedDesktop: app.isPackaged }),
     launchMode: desktopLaunchMode({ argv: processInfo.argv }) });
@@ -176,9 +184,9 @@ export interface ConsentDialogPort<W> {
  * Asked at most once per launch; closing the dialog records nothing and asks again next launch.
  * @complexity O(1) per window event.
  */
-export function armFirstProductConsent<W extends ConsentWindow>({ app, dialog, menu, preferencePath, state }: {
+export function armFirstProductConsent<W extends ConsentWindow>({ app, dialog, menu, preferencePath, state, sharingSaveError = SHARING_SAVE_ERROR }: {
   app: ConsentAppPort<W>; dialog: ConsentDialogPort<W>; menu: ApplicationMenuPort;
-  preferencePath: string; state: Pick<DesktopProductState, "product">;
+  preferencePath: string; state: Pick<DesktopProductState, "product">; sharingSaveError?: string;
 }, {
   readSharing = readProductTelemetryPreference,
   writeSharing = writeProductTelemetryPreference,
@@ -192,7 +200,7 @@ export function armFirstProductConsent<W extends ConsentWindow>({ app, dialog, m
       if (offered || !window.isVisible()) return;
       offered = true;
       app.off("browser-window-created", onWindow);
-      void offerProductTelemetryConsent({ active: Boolean(state.product.launch),
+      void Promise.resolve().then(() => offerProductTelemetryConsent({ active: Boolean(state.product.launch),
         preference: readSharing({ preferencePath }),
         show: ({ options }) => dialog.showMessageBox(window, options),
         save: ({ patch }) => {
@@ -200,7 +208,7 @@ export function armFirstProductConsent<W extends ConsentWindow>({ app, dialog, m
           state.product.consentChanged(saved);
           refreshProductMenu({ menu, preferencePath }, { readSharing });
         },
-      }).catch(() => dialog.showErrorBox("Tovu", SHARING_SAVE_ERROR));
+      })).catch(() => dialog.showErrorBox("Tovu", sharingSaveError));
     };
     window.once("show", offer);
     window.webContents.once("did-finish-load", offer);

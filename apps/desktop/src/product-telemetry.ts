@@ -7,7 +7,7 @@ import { createTracker } from '@jini-ai/diagnostics/observability/node';
 import { bootProductTelemetry } from '../../website/src/server/runtime/composition/product-telemetry.ts';
 import type { ProductTelemetry, ProductConsent } from '@tovu/contracts/product-telemetry';
 import { TOVU_ERROR_REDACTION_OPTIONS } from '@tovu/contracts/secret-redaction';
-export interface DesktopProductLaunch { configPath: string; preferencePath: string; release: string }
+export interface DesktopProductLaunch { configPath: string; preferencePath: string; appDatabasePath?: string; release: string }
 export interface DesktopProductTelemetry {
   tracker: Tracker; launch: DesktopProductLaunch | undefined;
   consentChanged(preference: ProductConsent): void;
@@ -32,11 +32,11 @@ function startNativeReporting({ active, product, readConsent, crashReporter, obs
 /** Development has no implicit product config; an explicit path enables boot, not export permission.
  * @returns Paths and release only, or undefined. No reads. @complexity O(n) path length.
  */
-export function desktopProductLaunch({ isPackaged, resourcesPath, preferencePath, version, env }: {
-  isPackaged: boolean; resourcesPath: string; preferencePath: string; version: string; env: NodeJS.ProcessEnv;
+export function desktopProductLaunch({ isPackaged, resourcesPath, preferencePath, appDatabasePath, version, env }: {
+  isPackaged: boolean; resourcesPath: string; preferencePath: string; appDatabasePath?: string; version: string; env: NodeJS.ProcessEnv;
 }, _options = {}): DesktopProductLaunch | undefined {
   const configPath = env.TOVU_PRODUCT_TELEMETRY_CONFIG || (isPackaged ? path.join(resourcesPath, 'product-telemetry.json') : undefined);
-  return configPath ? { configPath, preferencePath, release: `tovu-desktop@${version}` } : undefined;
+  return configPath ? { configPath, preferencePath, ...(appDatabasePath ? { appDatabasePath } : {}), release: `tovu-desktop@${version}` } : undefined;
 }
 
 /** Without a launch config there is no product telemetry to boot. O(1) here; boot delegates. */
@@ -47,17 +47,43 @@ async function bootLaunchProduct({ launch, observabilityExportEnabled, readConse
   return boot({ ...launch, observabilityExportEnabled, processRole: 'desktop-main' }, { readConsent });
 }
 
+interface ConsentSchedule { (required: { tick: () => void; ms: number }): () => void }
+
+/** Native uploads run outside event gates. Poll SQL even when every app window is idle. */
+function scheduleConsentPoll({ tick, ms }: Parameters<ConsentSchedule>[0], _optional = {}): () => void {
+  const timer = setInterval(tick, ms);
+  timer.unref();
+  return () => clearInterval(timer);
+}
+
+/** Revocation (including a failed read) is permanent for this launch, as in the native menu. */
+function watchNativeConsent({ readConsent, crashReporter }: {
+  readConsent: () => ProductConsent; crashReporter: CrashReporter;
+}, { schedule }: { schedule: ConsentSchedule }): () => void {
+  let enabled = true;
+  return schedule({ ms: 1000, tick: () => {
+    if (!enabled) return;
+    let granted = false;
+    try { granted = readConsent().crashes === true; } catch { /* A failed SQL read is revoked consent. */ }
+    if (granted) return;
+    enabled = false;
+    crashReporter.setUploadToServer(false);
+  } });
+}
+
 /** Boot before children/windows; failed config stays inactive, with no dialog or child env.
  * Native dumps start only with launch-time consent. Enabling later cannot start collection.
  * @returns A tracker and owned disposal even in dev. @complexity Delegates to shared boot.
  */
 export async function bootDesktopProductTelemetry({ launch, readConsent, crashReporter, observabilityExportEnabled = false, launchMode = 'fresh' }: {
   observabilityExportEnabled?: boolean; launch: DesktopProductLaunch | undefined; readConsent: () => ProductConsent; crashReporter: CrashReporter; launchMode?: 'fresh' | 'update';
-}, { boot = bootProductTelemetry, warn = console.warn }: { boot?: typeof bootProductTelemetry; warn?: (message: string) => void } = {}): Promise<DesktopProductTelemetry> {
+}, { boot = bootProductTelemetry, warn = console.warn, scheduleConsent = scheduleConsentPoll }: { boot?: typeof bootProductTelemetry; warn?: (message: string) => void; scheduleConsent?: ConsentSchedule } = {}): Promise<DesktopProductTelemetry> {
   const product = await bootLaunchProduct({ launch, observabilityExportEnabled, readConsent }, { boot });
   const active = product?.active === true;
   const tracker = product ? createTracker(product) : createNoopTracker({});
   const nativeStarted = startNativeReporting({ active, product, readConsent, crashReporter, observabilityExportEnabled }, { warn });
+  const stopConsent = nativeStarted && launch?.appDatabasePath
+    ? watchNativeConsent({ readConsent, crashReporter }, { schedule: scheduleConsent }) : () => {};
   let started = false;
   const captureStarted = () => {
     const consent = readConsent();
@@ -71,7 +97,7 @@ export async function bootDesktopProductTelemetry({ launch, readConsent, crashRe
       if (nativeStarted && !crashes) crashReporter.setUploadToServer(false);
       captureStarted();
     },
-    async dispose() { await product?.dispose(); },
+    async dispose() { stopConsent(); await product?.dispose(); },
   };
 }
 

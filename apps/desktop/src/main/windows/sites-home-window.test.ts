@@ -4,6 +4,13 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { openNativeSqlite } from "../../../../website/src/platform/db/kernel/drivers/sqlite.ts";
+import { openDesktopAppDatabase } from "../../desktop-app-database.ts";
+import { desktopCopy } from "../../desktop-i18n.ts";
+import { bindSitesHomeWindowBounds } from "./window-bounds-app-store.ts";
 import { pathToFileURL } from "node:url";
 
 import { openSitesHomeWindow, sitesHomeWindowOptions } from "./sites-home-window.ts";
@@ -72,6 +79,7 @@ function fakeHome(overrides: Partial<SitesHomePorts<FakeHomeWindow>> = {}) {
     getAllDisplays: () => [DISPLAY],
     readWindowBounds: () => null,
     writeWindowBounds: (args) => { writes.push(args); },
+    boundsSaveError: desktopCopy({ locale: "en" }).appDatabase.saveWindowBounds,
     isSupervisedGuestUrl: ({ url }) => url === SUPERVISED,
     admitGuestPartition: ({ partition }) => partition !== "persist:unheld",
     openExternal: ({ url }) => { opened.push(url); },
@@ -174,6 +182,43 @@ test("close remembers the bounds, except for a destroyed or full-screen window",
     const expected = state.destroyed || state.fullScreen ? [] : [{ boundsPath: "/user-data/window-bounds.json", bounds: home.window.getBounds() }];
     assert.deepEqual(home.writes, expected, JSON.stringify(state));
   }
+});
+
+test("T01: sites-home creation and close use SQL while display and full-screen rules remain intact", async t => {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "sites-home-sql-bounds-"));
+  const boundsPath = path.join(userDataDir, "window-bounds.json");
+  const legacy = '{"x":200,"y":150,"width":900,"height":700}';
+  fs.writeFileSync(boundsPath, legacy);
+  const settings = await openDesktopAppDatabase({ userDataDir, locale: "en", open: openNativeSqlite });
+  t.after(() => { settings.close({}); fs.rmSync(userDataDir, { recursive: true, force: true }); });
+  const ports = bindSitesHomeWindowBounds({ settings });
+  const home = fakeHome({ ...ports, userDataDir });
+  openSitesHomeWindow({ ports: home.ports });
+  assert.deepEqual([home.created[0]?.x, home.created[0]?.y, home.created[0]?.width, home.created[0]?.height], [200, 150, 900, 700]);
+  (home.window.handlers.get("close") as () => void)();
+  assert.deepEqual(settings.readWindowBounds({}), home.window.getBounds());
+  assert.equal(fs.readFileSync(boundsPath, "utf8"), legacy);
+  settings.writeWindowBounds({ bounds: { x: 5000, y: 0, width: 900, height: 700 } });
+  const unplugged = fakeHome({ ...ports, userDataDir });
+  openSitesHomeWindow({ ports: unplugged.ports });
+  assert.equal(unplugged.created[0]?.x, undefined);
+  assert.equal(unplugged.created[0]?.width, 1360);
+  assert.equal(unplugged.created[0]?.height, 900);
+  for (const state of [{ destroyed: false, fullScreen: true }, { destroyed: true, fullScreen: false }]) {
+    home.window.state = state;
+    (home.window.handlers.get("close") as () => void)();
+    assert.deepEqual(settings.readWindowBounds({}), { x: 5000, y: 0, width: 900, height: 700 });
+  }
+  assert.equal(fs.readFileSync(boundsPath, "utf8"), legacy);
+});
+
+test("T01: a rejected bounds save reports safe copy and lets the window close", () => {
+  const message = desktopCopy({ locale: "de" }).appDatabase.saveWindowBounds;
+  const home = fakeHome({ boundsSaveError: message, writeWindowBounds: () => { throw new Error("private SQL driver detail"); } });
+  openSitesHomeWindow({ ports: home.ports });
+  assert.doesNotThrow(() => (home.window.handlers.get("close") as () => void)());
+  assert.deepEqual(home.errors, [message]);
+  assert.deepEqual(home.dialogs, [["Tovu", message]]);
 });
 
 test("a supervised guest attaches with the speech preload and Node off, whatever the page asked for", () => {

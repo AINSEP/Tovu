@@ -1,12 +1,12 @@
 import { resolveSystemLocale } from '@jini-ai/ui/core';
-import { APP_DATABASE_COPY } from './desktop-app-database-copy.ts';
+import { APP_DATABASE_COPY, APP_DATABASE_SHARING_COPY, APP_DATABASE_WINDOW_BOUNDS_COPY } from './desktop-app-database-copy.ts';
 
 /** Copy for this desktop feature, in every locale supported by Tovu's admin. */
 export interface DesktopCopy {
   settings: string;
   automaticUpdates: string;
   saveUpdateError: string;
-  appDatabase: { open: string; import: string; saveSiteViews: string };
+  appDatabase: { open: string; import: string; saveSiteViews: string; saveSharing: string; saveWindowBounds: string };
   restart: string;
   restarting: string;
   siteErrors: { invalid: string; empty: string; incomplete: string; unreadable: string; add: string; start: string };
@@ -180,7 +180,7 @@ export function desktopCopy({ locale }: { locale: string }, _optionalArgs = {}):
   const [title, devBody, otherBody, confirm, confirming] = STOP_CONFIRM_COPY[key] ?? STOP_CONFIRM_COPY.en;
   const [quitOne, quitMany, keepsOne, keepsMany, quit, cancel] = LAST_WINDOW_QUIT_COPY[key] ?? LAST_WINDOW_QUIT_COPY.en;
   const [stopToo, keepRunning, keepInBackground] = KEEP_RUNNING_COPY[key] ?? KEEP_RUNNING_COPY.en;
-  return { settings, automaticUpdates, saveUpdateError, appDatabase: { open: openAppDatabase, import: importAppSettings, saveSiteViews }, restart, restarting, siteErrors: { invalid, empty, incomplete, unreadable, add, start },
+  return { settings, automaticUpdates, saveUpdateError, appDatabase: { open: openAppDatabase, import: importAppSettings, saveSiteViews, saveSharing: APP_DATABASE_SHARING_COPY[key] ?? APP_DATABASE_SHARING_COPY.en, saveWindowBounds: APP_DATABASE_WINDOW_BOUNDS_COPY[key] ?? APP_DATABASE_WINDOW_BOUNDS_COPY.en }, restart, restarting, siteErrors: { invalid, empty, incomplete, unreadable, add, start },
     stopConfirm: { title, devBody, otherBody, confirm, confirming },
     lastWindowQuit: { quitOne, quitMany, keepsOne, keepsMany, quit, keepInBackground, cancel },
     tabClose: { stopToo, keepRunning } };

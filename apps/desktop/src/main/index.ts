@@ -189,7 +189,7 @@ import { addSitePointer } from "../add-site-pointer.ts";
 import { importSiteArchive, stopRunningImports, tidyInterruptedImports } from "../site-archive-import.ts";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolveDesktopRoots } from "../packaged-paths.ts";
-import { readWindowBounds, writeWindowBounds } from "./windows/window-bounds-json-store.ts";
+import { bindSitesHomeWindowBounds } from "./windows/window-bounds-app-store.ts";
 import { registerSpellCheckContextMenu } from "@jini-ai/desktop-host/shell/spellcheck-menu";
 import { SPELLCHECK_MENU_LABELS } from "./spellcheck-labels.ts";
 import { createDesktopAppDatabaseBinding } from "./boot/app-database-binding.ts";
@@ -521,8 +521,14 @@ const desktopResources = createDesktopResources({ desktopPid: process.pid, platf
 async function initializeDesktopProductTelemetry(): Promise<void> {
   const preferencePath = desktopPreferencesPath();
   await initializeProductTelemetryIn({ app, processInfo: process, crashReporter, ipcMain, webContents, windows: BrowserWindow,
-    preferencePath, isShellPage: ({ url }) => isShellPage({ raw: url }), monitor: desktopResources, state: productState,
-    armConsent: () => armFirstProductConsent<BrowserWindow>({ app, dialog, menu: Menu, preferencePath, state: productState }) });
+    preferencePath, appDatabasePath: path.join(app.getPath("userData"), "app.db"),
+    readSharing: () => desktopAppSettings.readProductTelemetry({}),
+    isShellPage: ({ url }) => isShellPage({ raw: url }), monitor: desktopResources, state: productState,
+    armConsent: () => armFirstProductConsent<BrowserWindow>({ app, dialog, menu: Menu, preferencePath, state: productState,
+      sharingSaveError: desktopCopy({ locale: app.getLocale() }).appDatabase.saveSharing }, {
+      readSharing: () => desktopAppSettings.readProductTelemetry({}),
+      writeSharing: ({ patch }) => desktopAppSettings.writeProductTelemetry({ patch }),
+    }) });
 }
 
 /** Main owns the authenticated transport; tabs hold disposable claims, never credentials. */
@@ -656,7 +662,9 @@ function openSitesHomeWindow(): BrowserWindow | null {
     userDataDir: app.getPath("userData"), fileExists: ({ filePath }) => fs.existsSync(filePath),
     createBrowserWindow: (options) => new BrowserWindow(options), getAllDisplays: () => screen.getAllDisplays(),
     admitGuestPartition: ({ partition }) => desktopPartitions.admitGuestPartition({ partition }),
-    readWindowBounds, writeWindowBounds, isSupervisedGuestUrl: ({ url }) => isSupervisedGuestUrl({ raw: url }),
+    ...bindSitesHomeWindowBounds({ settings: desktopAppSettings }),
+    boundsSaveError: desktopCopy({ locale: app.getLocale() }).appDatabase.saveWindowBounds,
+    isSupervisedGuestUrl: ({ url }) => isSupervisedGuestUrl({ raw: url }),
     registerPreviewGuest: ({ window, webContents: contents }) => livePreviewGuests.register({ owner: window, guest: contents as WebContents }),
     openExternal: ({ url }) => void shell.openExternal(url),
     relayFindResults, registerSpellCheck: ({ webContents }) => registerSpellCheckContextMenu({ labels: SPELLCHECK_MENU_LABELS, webContents, menuBuilder: Menu }),
@@ -933,8 +941,11 @@ function desktopUpdateSettingsMenu(): MenuItemConstructorOptions {
   return desktopSettingsMenu({ locale: app.getLocale(), preferencePath: desktopPreferencesPath(), product: productState.product,
     setAutomaticUpdates: desktopUpdater.setAutomaticUpdates,
     setMaximumLiveSiteViews: saveMaximumLiveSiteViews,
+    sharingSaveError: desktopCopy({ locale: app.getLocale() }).appDatabase.saveSharing,
     showErrorBox: ({ title, content }) => dialog.showErrorBox(title, content) }, {
     readAutomatic: () => desktopAppSettings.readAutomaticUpdates({}),
+    readSharing: () => desktopAppSettings.readProductTelemetry({}),
+    writeSharing: ({ patch }) => desktopAppSettings.writeProductTelemetry({ patch }),
     readViewMaximum: () => desktopAppSettings.readMaximumLiveSiteViews({}),
   });
 }

@@ -357,7 +357,7 @@ interface DesktopCredential {
 interface BuildServeEnvInput {
   /** Electron main supplies app.isPackaged independently of product telemetry configuration. */
   isPackaged?: boolean;
-  productTelemetry?: { configPath: string; preferencePath: string; release: string };
+  productTelemetry?: { configPath: string; preferencePath: string; appDatabasePath?: string; release: string };
   repoRoot: string;
   siteDir?: string;
   baseEnv?: NodeJS.ProcessEnv;
@@ -380,11 +380,13 @@ function applyProductTelemetryEnv({ env, productTelemetry }: {
 }, _options = {}): void {
   delete env.TOVU_PRODUCT_TELEMETRY_CONFIG;
   delete env.TOVU_PRODUCT_TELEMETRY_PREFS;
+  delete env.TOVU_PRODUCT_TELEMETRY_APP_DB;
   delete env.TOVU_PRODUCT_RELEASE;
   if (productTelemetry) {
     env.TOVU_PRODUCT_TELEMETRY_CONFIG = productTelemetry.configPath;
     env.TOVU_PRODUCT_TELEMETRY_PREFS = productTelemetry.preferencePath;
     env.TOVU_PRODUCT_RELEASE = productTelemetry.release;
+    if (productTelemetry.appDatabasePath) env.TOVU_PRODUCT_TELEMETRY_APP_DB = productTelemetry.appDatabasePath;
   }
 }
 

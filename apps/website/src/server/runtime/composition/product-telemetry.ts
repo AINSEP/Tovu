@@ -1,4 +1,6 @@
 /** Install-level telemetry for Tovu's desktop processes, independent of every site's providers. */
+import { createDesktopProductConsentReader } from '#src/server/runtime/composition/desktop-product-consent';
+import type { SqliteSyncOpener } from '@jini-ai/core/contracts/storage';
 import { readFileSync, statSync } from 'node:fs';
 import { TOVU_SITE_PLUGIN_MANIFEST_READ } from '#src/features/plugin-runtime/site-plugin-vocabulary';
 import { readFile } from 'node:fs/promises';
@@ -22,12 +24,13 @@ import type { ProductConsent, ProductTelemetry } from '@tovu/contracts/product-t
 export type { ProductConsent, ProductTelemetry } from '@tovu/contracts/product-telemetry';
 interface ConfigEntry { plugin: string; input: Readonly<Record<string, unknown>>; }
 export interface ProductTelemetryConfig { observability?: ConfigEntry; productAnalytics?: ConfigEntry; }
-export interface ProductTelemetryRequired { observabilityExportEnabled?: boolean; configPath: string; preferencePath: string; processRole: 'server' | 'daemon' | 'desktop-main'; release: string; }
+export interface ProductTelemetryRequired { observabilityExportEnabled?: boolean; configPath: string; preferencePath: string; appDatabasePath?: string; processRole: 'server' | 'daemon' | 'desktop-main'; release: string; }
 export interface ProductProviderInput { observabilityExportEnabled: boolean; config: ProductTelemetryConfig; attribution: { attributes: Record<string, string>; groups: Record<string, string> }; release: string; }
 interface ProductProviderCatalogEntry { kind: string; id: string; packageName: string; contract: { id: string }; }
 export interface ProductTelemetryOptions {
   loadProviders?: (required: ProductProviderInput) => Promise<ProductTelemetry>;
   readConsent?: () => ProductConsent;
+  openSqlite?: SqliteSyncOpener;
   warn?: (message: string) => void;
 }
 const OFF: ProductConsent = Object.freeze({ crashes: false, usage: false, installationId: null });
@@ -241,29 +244,38 @@ async function failedProductBoot({ providers, warn }: { providers?: ProductTelem
  */
 export async function bootProductTelemetry(required: ProductTelemetryRequired, options: ProductTelemetryOptions = {}): Promise<ProductTelemetry> {
   let providers: ProductTelemetry | undefined;
+  let consentDatabase: ReturnType<typeof createDesktopProductConsentReader> | undefined;
   try {
     const observabilityExportEnabled = required.observabilityExportEnabled ?? resolveTovuObservabilityExport({});
     const config = configOf({ value: JSON.parse(await readFile(required.configPath, 'utf8')) });
     providers = await (options.loadProviders ?? loadProductProviders)({ config, observabilityExportEnabled, release: required.release,
       attribution: { attributes: { source: 'desktop', release: required.release, environment: 'desktop',
         'service.version': required.release, 'deployment.environment': 'desktop', os: process.platform, arch: process.arch, process: required.processRole }, groups: {} } });
-    const readConsent = options.readConsent ?? createProductConsentReader({ preferencePath: required.preferencePath });
+    if (required.appDatabasePath && !options.readConsent) {
+      // Desktop main supplies its owned reader; only site children need to load a native driver.
+      const open = options.openSqlite ?? (await import('#src/platform/db/kernel/drivers/sqlite')).openNativeSqlite;
+      consentDatabase = createDesktopProductConsentReader({ filePath: required.appDatabasePath, open });
+    }
+    const readConsent = options.readConsent ?? consentDatabase?.read ?? createProductConsentReader({ preferencePath: required.preferencePath });
     const crashUpload = observabilityExportEnabled ? providers.observability.crashUpload?.({ release: required.release, environment: 'desktop' }) : undefined;
     return { active: true, observability: productObservability({ inner: providers.observability, readConsent }),
       productAnalytics: productAnalytics({ inner: providers.productAnalytics, readConsent }),
-      ...(crashUpload ? { crashUpload } : {}), dispose: providers.dispose };
+      ...(crashUpload ? { crashUpload } : {}),
+      dispose: async () => { try { await providers?.dispose(); } finally { consentDatabase?.close({}); } } };
   } catch {
+    consentDatabase?.close({});
     return failedProductBoot({ providers, warn: options.warn });
   }
 }
 
-/** Children opt in only when main supplied both paths. No env means no file reads, warnings or
+/** Children opt in only when main supplied config and a consent store path. No env means no file reads, warnings or
  * provider loads; ordinary web/dev composition retains its existing ports and tracker behavior.
  * @returns Undefined without an active launch configuration. @complexity O(1) beyond boot.
  */
 export async function bootProductTelemetryFromEnv({ env = process.env, processRole = 'server' }: { env?: NodeJS.ProcessEnv; processRole?: 'server' | 'daemon' }, options: ProductTelemetryOptions = {}): Promise<ProductTelemetry | undefined> {
   const configPath = env.TOVU_PRODUCT_TELEMETRY_CONFIG;
   const preferencePath = env.TOVU_PRODUCT_TELEMETRY_PREFS;
-  if (!configPath || !preferencePath) return undefined;
-  return bootProductTelemetry({ configPath, preferencePath, processRole, observabilityExportEnabled: resolveTovuObservabilityExport({ env }), release: env.TOVU_PRODUCT_RELEASE || processBuildRelease({}) }, options);
+  const appDatabasePath = env.TOVU_PRODUCT_TELEMETRY_APP_DB;
+  if (!configPath || (!preferencePath && !appDatabasePath)) return undefined;
+  return bootProductTelemetry({ configPath, preferencePath: preferencePath ?? "", ...(appDatabasePath ? { appDatabasePath } : {}), processRole, observabilityExportEnabled: resolveTovuObservabilityExport({ env }), release: env.TOVU_PRODUCT_RELEASE || processBuildRelease({}) }, options);
 }

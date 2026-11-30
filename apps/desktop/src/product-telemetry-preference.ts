@@ -1,4 +1,4 @@
-/** Install consent shares the existing durable desktop preferences, never site settings. */
+/** Install consent controls and legacy JSON compatibility; Electron binds app.db, never site settings. */
 import { randomUUID } from 'node:crypto';
 import { readJsonFile, withFileLock, writeJsonFileAtomic } from './durable-json-file.ts';
 import { createProductConsentReader } from '../../website/src/server/runtime/composition/product-telemetry.ts';
@@ -6,6 +6,10 @@ import type { ProductConsent } from '@tovu/contracts/product-telemetry';
 
 export { createProductConsentReader };
 export interface ProductTelemetryPreference extends ProductConsent { decidedAt: string | null }
+export interface DesktopProductTelemetrySettings {
+  readProductTelemetry(required: Record<string, never>, optional?: {}): ProductTelemetryPreference;
+  writeProductTelemetry(required: { patch: Partial<Pick<ProductConsent, 'crashes' | 'usage'>> }, optional?: {}): ProductTelemetryPreference;
+}
 interface ConsentMenuItem { type: 'checkbox'; label: string; checked: boolean; toolTip: string; click(item: { checked: boolean }): void }
 const OFF: ProductTelemetryPreference = Object.freeze({ crashes: false, usage: false, installationId: null, decidedAt: null });
 
@@ -15,7 +19,7 @@ function preferenceSettings({ value }: { value: unknown }, _options = {}): Recor
 }
 
 /** Malformed consent never grants permission. O(1) fields, no effects. */
-function preferenceOf({ settings }: { settings: Record<string, unknown> }, _options = {}): ProductTelemetryPreference {
+export function productTelemetryPreferenceOf({ settings }: { settings: Record<string, unknown> }, _options = {}): ProductTelemetryPreference {
   const value = settings.productTelemetry as Partial<ProductTelemetryPreference> | null | undefined;
   return { crashes: value?.crashes === true, usage: value?.usage === true,
     installationId: typeof value?.installationId === 'string' ? value.installationId : null,
@@ -25,7 +29,7 @@ function preferenceOf({ settings }: { settings: Record<string, unknown> }, _opti
 /** Missing, unreadable and malformed consent never grants permission. O(1) fields, O(n) file read. */
 export function readProductTelemetryPreference({ preferencePath }: { preferencePath: string }, _options = {}): ProductTelemetryPreference {
   const read = readJsonFile({ filePath: preferencePath });
-  return read.state === 'ok' ? preferenceOf({ settings: preferenceSettings({ value: read.value }) }) : { ...OFF };
+  return read.state === 'ok' ? productTelemetryPreferenceOf({ settings: preferenceSettings({ value: read.value }) }) : { ...OFF };
 }
 
 /** Locked read/modify/write preserves sibling settings and the other instance's latest switch.
@@ -39,7 +43,7 @@ export function writeProductTelemetryPreference({ preferencePath, patch }: {
     const read = readJsonFile({ filePath: preferencePath });
     if (read.state === 'unreadable') throw new Error('DESKTOP_PREFERENCES_UNREADABLE');
     const settings = preferenceSettings({ value: read.state === 'ok' ? read.value : undefined });
-    const current = preferenceOf({ settings });
+    const current = productTelemetryPreferenceOf({ settings });
     const crashes = patch.crashes ?? current.crashes;
     const usage = patch.usage ?? current.usage;
     const next = { crashes, usage, installationId: crashes || usage ? current.installationId ?? uuid() : null, decidedAt: now() };

@@ -4,6 +4,8 @@
  * unreadable or malformed entry as "nothing remembered"; `resolveWindowBounds` rejects a spot no
  * current display covers); this file owns only where the rectangle lives and how it is written.
  * The filename keeps the one earlier launches wrote, so an upgrade still restores the saved spot.
+ * Electron now reads this snapshot once into app.db and uses its owned SQL bounds port thereafter.
+ * These JSON APIs remain available for independent legacy hosts; the snapshot is not a SQL mirror.
  */
 import fs from "node:fs";
 import path from "node:path";

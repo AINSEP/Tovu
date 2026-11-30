@@ -36,8 +36,9 @@ export interface ProductMenuSource {
  * Every checkbox persists before it applies; a failed save shows a native error box.
  * @complexity O(1) plus the preference reads.
  */
-export function desktopSettingsMenu({ locale, preferencePath, product, setAutomaticUpdates, setMaximumLiveSiteViews, showErrorBox }: {
+export function desktopSettingsMenu({ locale, preferencePath, product, setAutomaticUpdates, setMaximumLiveSiteViews, showErrorBox, sharingSaveError = SHARING_SAVE_ERROR }: {
   locale: string;
+  sharingSaveError?: string;
   preferencePath: string;
   product: ProductMenuSource;
   setAutomaticUpdates: (args: { enabled: boolean }) => void;
@@ -66,7 +67,7 @@ export function desktopSettingsMenu({ locale, preferencePath, product, setAutoma
     preference: readSharing({ preferencePath }),
     save: ({ patch }) => writeSharing({ preferencePath, patch }),
     changed: ({ preference }) => product.consentChanged(preference),
-    onError: () => showErrorBox({ title: "Tovu", content: SHARING_SAVE_ERROR }),
+    onError: () => showErrorBox({ title: "Tovu", content: sharingSaveError }),
   }));
   submenu.push(maximumLiveSiteViewsMenu({
     maximumLiveSiteViews: readViewMaximum({ preferencePath }),
