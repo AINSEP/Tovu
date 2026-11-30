@@ -19,7 +19,8 @@ export const visitorToolsAgentCatalog: AgentToolDefinition[] = [
   { name: "visitor_tool_configure", sideEffects: "mutates-durable-state", authorization: { permission: VISITOR_TOOLS_PERMISSION },
     description: "Change visitor tool mode (auto, ask, off) and/or limits using the latest visitor_tools_list revisionSeq as expectedRevisionSeq. toolId is a listed id or site for all currently available tools. Returns the same complete view as visitor_tools_list. Off, reductions and built-in public read modes run directly; increasing mode rank (off < ask < auto) on plugin/created or non-read tools, or raising limits above defaults, needs a fresh human card every time. Auto to Ask reduces exposure and runs directly. If policyState is invalid, only site mode off (without limits) can reset it, with no card. Stale revisions require a new list and retry, including a new card when applicable. Ask is stored but does not execute until T3. Requires visitor-tools.manage. Unknown ids/fields and invalid limits are refused.",
     inputSchema: { type: "object", additionalProperties: false, required: ["toolId", "expectedRevisionSeq"], properties: {
-      toolId: { type: "string", pattern: "^[a-z][a-z0-9_]{0,127}$" }, expectedRevisionSeq: { type: "integer", minimum: 0 },
+      // Page capabilities use dotted ids; match the management parser so listed tools remain callable.
+      toolId: { type: "string", pattern: "^[a-z][a-z0-9_.]{0,127}$" }, expectedRevisionSeq: { type: "integer", minimum: 0 },
       mode: { type: "string", enum: ["auto", "ask", "off"] },
       limits: { type: "object", additionalProperties: false, minProperties: 1, properties: {
         perIpPerHour: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
