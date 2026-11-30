@@ -97,3 +97,123 @@ test('the publication cache drops the oldest live document only when its capacit
   assert.equal(readVisitorPagePublication({ revision: second, workspaceId })?.path, '/cache/1');
   assert.equal(readVisitorPagePublication({ revision: newest, workspaceId })?.path, '/cache/512');
 });
+
+test('scoped main-menu links publish sorted mobile identities and escaped accessible metadata', () => {
+  const label = 'Docs & "help" <today>';
+  const html = publishVisitorPage({
+    path: '/docs', workspaceId: 'menu-metadata-site',
+    html: `<body><nav class="site main-nav extra" data-visitor-scope><div>
+      <a href="/docs" data-toolname="docs" data-tooldescription="Docs &amp; &quot;help&quot; &lt;today&gt;" data-tool-action="navigate">Docs</a>
+      </div></nav><div id="tovu-site-assistant-root"></div></body>`,
+  });
+  const { revision } = publicationFrom(html);
+  assert.deepEqual(readVisitorPagePublication({ revision, workspaceId: 'menu-metadata-site' }), {
+    revision, path: '/docs', workspaceId: 'menu-metadata-site', elements: [
+      { handle: 'visitor-docs', label, action: 'navigate', href: '/docs' },
+      { handle: 'visitor-docs-mobile', label, action: 'navigate', href: '/docs' },
+      { handle: 'visitor-docs-submenu', label: `${label} submenu`, action: 'menu' },
+    ],
+  });
+  assert.match(html, /data-visitor-mobile-handle="visitor-docs-mobile" data-visitor-submenu-handle="visitor-docs-submenu"/);
+  assert.match(html, /data-agent-element="visitor-docs" data-agent-label="Docs &amp; &quot;help&quot; &lt;today&gt;" data-agent-role="link"/);
+  assert.match(html, /"label":"Docs & \\"help\\" \\u003ctoday>"/);
+});
+
+test('publication requires scope, complete declarations and eligible action hosts, excluding private subtrees', () => {
+  const html = publishVisitorPage({
+    workspaceId: 'eligibility-site',
+    html: `<body>
+      <p data-toolname="unscoped" data-tooldescription="Unscoped" data-tool-action="read">Outside</p>
+      <main data-visitor-scope>
+        <section data-toolname="valid" data-tooldescription="Readable" data-tool-action="read">Public</section>
+        <button data-toolname="implicit" data-tooldescription="Implicit submit" data-tool-action="menu">Menu</button>
+        <div data-toolname="wrong-host" data-tooldescription="Wrong" data-tool-action="navigate"></div>
+        <button type="button" data-toolname="unknown" data-tooldescription="Unknown" data-tool-action="erase">Erase</button>
+        <p data-toolname="no-description" data-tool-action="read">Incomplete</p>
+        <p data-toolname="no-action" data-tooldescription="No action">Incomplete</p>
+        <aside data-agent-private><p data-toolname="private" data-tooldescription="Private" data-tool-action="read">Secret</p></aside>
+        <aside data-agent-personalized><p data-toolname="personal" data-tooldescription="Personal" data-tool-action="read">Secret</p></aside>
+        <nav data-member-nav><p data-toolname="member" data-tooldescription="Member" data-tool-action="read">Secret</p></nav>
+        <template><p data-toolname="inert" data-tooldescription="Inert" data-tool-action="read">Hidden</p></template>
+      </main><div id="tovu-site-assistant-root"></div></body>`,
+  });
+  const { revision } = publicationFrom(html);
+  assert.deepEqual(readVisitorPagePublication({ revision, workspaceId: 'eligibility-site' })?.elements, [
+    { handle: 'visitor-valid', label: 'Readable', action: 'read' },
+  ]);
+  assert.deepEqual([...html.matchAll(/data-agent-element="([^"]+)"/g)].map(match => match[1]), ['visitor-valid']);
+});
+
+test('submit publication uses the page path and GET defaults but refuses unowned or unsafe targets', () => {
+  const html = publishVisitorPage({ workspaceId: 'submit-defaults-site', path: '/search', html: `<body><main data-visitor-scope>
+    <form><div><button data-toolname="search" data-tooldescription="Search" data-tool-action="submit">Search</button></div></form>
+    <button data-toolname="orphan" data-tooldescription="Orphan" data-tool-action="submit">No form</button>
+    <form action="https://other.example/send"><button data-toolname="external" data-tooldescription="External" data-tool-action="submit">Send</button></form>
+    <form action="/search#private"><button data-toolname="fragment" data-tooldescription="Fragment" data-tool-action="submit">Send</button></form>
+    <form action="/admin"><button data-toolname="admin" data-tooldescription="Admin" data-tool-action="submit">Send</button></form>
+    </main><div id="tovu-site-assistant-root"></div></body>` });
+  const { revision } = publicationFrom(html);
+  assert.deepEqual(readVisitorPagePublication({ revision, workspaceId: 'submit-defaults-site' })?.elements, [
+    { handle: 'visitor-search', label: 'Search', action: 'submit', target: { action: '/search', method: 'get' } },
+  ]);
+});
+
+test('pages without an assistant and pages already published are returned byte-for-byte', () => {
+  const unmounted = '<body><main data-visitor-scope data-toolname="read" data-tooldescription="Read" data-tool-action="read">Page</main></body>';
+  assert.equal(publishVisitorPage({ html: unmounted }), unmounted);
+  const first = publishVisitorPage({ html: '<body><div id="tovu-site-assistant-root"></div></body>' });
+  assert.equal(publishVisitorPage({ html: first }), first);
+});
+
+test('button actions, accordions and public fields publish their action and accessible role', () => {
+  const controls = [
+    { name: 'accordion-button', label: 'Toggle details', action: 'accordion', role: 'button', tag: 'button' },
+    { name: 'accordion-summary', label: 'Open details', action: 'accordion', role: 'button', tag: 'summary' },
+    { name: 'carousel', label: 'Next slide', action: 'carousel', role: 'button', tag: 'button' },
+    { name: 'field', label: 'Email', action: 'fill', role: 'field', tag: 'textarea' },
+    { name: 'media', label: 'Play video', action: 'media', role: 'button', tag: 'button' },
+    { name: 'menu', label: 'Open menu', action: 'menu', role: 'button', tag: 'button' },
+    { name: 'select', label: 'Topic', action: 'select', role: 'field', tag: 'select' },
+    { name: 'tab', label: 'Details tab', action: 'tab', role: 'button', tag: 'button' },
+  ];
+  const valid = controls.map(({ name, label, action, tag }) =>
+    `<${tag} type="button" data-toolname="${name}" data-tooldescription="${label}" data-tool-action="${action}"></${tag}>`).join('');
+  const invalid = ['accordion', 'carousel', 'media', 'menu', 'tab'].map(action =>
+    `<div type="button" data-toolname="bad-${action}" data-tooldescription="Invalid host" data-tool-action="${action}"></div>`).join('');
+  const html = publishVisitorPage({ workspaceId: 'action-host-site', html: `<body><main data-visitor-scope>${valid}${invalid}</main><div id="tovu-site-assistant-root"></div></body>` });
+  const { revision } = publicationFrom(html);
+  assert.deepEqual(readVisitorPagePublication({ revision, workspaceId: 'action-host-site' })?.elements,
+    controls.map(({ name, label, action }) => ({ handle: `visitor-${name}`, label, action })));
+  for (const { name, label, role } of controls) {
+    assert.equal(html.includes(`data-agent-element="visitor-${name}" data-agent-label="${label}" data-agent-role="${role}"`), true);
+  }
+});
+
+test('publication without a closing body tag appends JSON and truncates long labels to 240 characters', () => {
+  const html = publishVisitorPage({ workspaceId: 'fragment-site', html: `<body>
+    <main data-visitor-scope data-toolname="long" data-tooldescription="${'x'.repeat(241)}" data-tool-action="read">Page</main>
+    <div id="tovu-site-assistant-root"></div>` });
+  const { revision } = publicationFrom(html);
+  assert.deepEqual(readVisitorPagePublication({ revision, workspaceId: 'fragment-site' })?.elements, [
+    { handle: 'visitor-long', label: 'x'.repeat(240), action: 'read' },
+  ]);
+  assert.match(html, /<\/div><script type="application\/json" id="tovu-visitor-publication">[^<]+<\/script>$/);
+});
+
+for (const { count, expectedCount } of [{ count: 255, expectedCount: 255 }, { count: 256, expectedCount: 256 }, { count: 257, expectedCount: 256 }]) {
+  test(`publication reviews at most 256 annotations (${count} source controls)`, () => {
+    const declarations = Array.from({ length: count }, (_, index) => ({ name: `item-${index}`, label: `Read item ${index}` }));
+    const html = publishVisitorPage({ workspaceId: 'annotation-limit-site', html: `<body><main data-visitor-scope>${declarations.map(
+      ({ name, label }) => `<p data-toolname="${name}" data-tooldescription="${label}" data-tool-action="read">${label}</p>`
+    ).join('')}</main><div id="tovu-site-assistant-root"></div></body>` });
+    const { revision } = publicationFrom(html);
+    const publication = readVisitorPagePublication({ revision, workspaceId: 'annotation-limit-site' });
+    assert.ok(publication);
+    assert.equal(publication.elements.length, expectedCount);
+    const expected = new Map(declarations.map(({ name, label }) => [`visitor-${name}`, { handle: `visitor-${name}`, label, action: 'read' }]));
+    for (const element of publication.elements) assert.deepEqual(element, expected.get(element.handle));
+    const projected = [...html.matchAll(/data-agent-element="([^"]+)"/g)].map(match => match[1]).sort();
+    assert.deepEqual(projected, publication.elements.map(element => element.handle).sort());
+    assert.equal(new Set(projected).size, expectedCount);
+  });
+}

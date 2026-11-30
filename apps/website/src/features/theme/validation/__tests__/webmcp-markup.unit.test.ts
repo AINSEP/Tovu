@@ -134,3 +134,36 @@ test('templated form actions and anchor names are accepted without grammar check
   assert.deepEqual(rules('<form toolname="x" tooldescription="d" action="{{ url }}"></form>'), []);
   assert.deepEqual(rules('<a href="/" data-toolname="{{ n }}" data-tooldescription="d"></a><a href="/" data-toolname="{{ n }}" data-tooldescription="d"></a>'), []);
 });
+
+test('read publications accept region hosts and reject a heading as their host', () => {
+  for (const tag of ['main', 'section', 'article', 'aside', 'div', 'span', 'nav']) {
+    assert.deepEqual(checkWebMcpMarkup({ relativePath: PATH, content:
+      `<${tag} data-toolname="content" data-tooldescription="Read content" data-tool-action="read"></${tag}>` }), [], tag);
+  }
+  assert.deepEqual(checkWebMcpMarkup({ relativePath: PATH, content:
+    '<h1 data-toolname="content" data-tooldescription="Read content" data-tool-action="read">Title</h1>' }), [{
+    ruleId: 'markup-webmcp-placement', path: PATH,
+    message: `'${PATH}': data-tool* actions require anchors or explicit button[type=button]; native forms own submission`,
+  }]);
+});
+
+test('accordion, field, select and submit publications enforce their native host shapes', () => {
+  const valid = [
+    '<details><summary data-toolname="details" data-tooldescription="Details" data-tool-action="accordion">Open</summary></details>',
+    '<textarea data-toolname="message" data-tooldescription="Message" data-tool-action="fill"></textarea>',
+    '<input type="text" data-toolname="query" data-tooldescription="Query" data-tool-action="fill">',
+    '<select data-toolname="topic" data-tooldescription="Topic" data-tool-action="select"></select>',
+    '<button type="submit" data-toolname="send" data-tooldescription="Send" data-tool-action="submit">Send</button>',
+  ];
+  for (const content of valid) assert.deepEqual(checkWebMcpMarkup({ relativePath: PATH, content }), [], content);
+  const invalid = [
+    '<div data-toolname="details" data-tooldescription="Details" data-tool-action="accordion"></div>',
+    ...['hidden', 'password', 'file'].map(type => `<input type="${type}" data-toolname="field" data-tooldescription="Field" data-tool-action="fill">`),
+    '<div data-toolname="topic" data-tooldescription="Topic" data-tool-action="select"></div>',
+    '<button type="reset" data-toolname="send" data-tooldescription="Send" data-tool-action="submit">Send</button>',
+  ];
+  for (const content of invalid) assert.deepEqual(checkWebMcpMarkup({ relativePath: PATH, content }), [{
+    ruleId: 'markup-webmcp-placement', path: PATH,
+    message: `'${PATH}': data-tool* actions require anchors or explicit button[type=button]; native forms own submission`,
+  }], content);
+});

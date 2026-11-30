@@ -248,3 +248,23 @@ test("a defaultMode listed in modes loads valid — the positive side of the sam
   assert.equal(theme.status, "valid");
   assert.equal(theme.manifest.defaultMode, "light");
 });
+
+test("custom slot sources load explicit and conventional variants while ignoring unrelated files", (t) => {
+  const dir = makeStaticThemeDir({
+    "pages/index.html": "<html>Home</html>",
+    "rail.html": "<aside>Base</aside>",
+    "rail-compact.html": "<aside>Compact</aside>",
+    "special.html": "<aside>Explicit</aside>",
+    "rail.txt": "not HTML",
+    "railroad.html": "unrelated prefix",
+    "nav.html": "undeclared default slot",
+    "tokens.light.json": '{"--opacity":0.5,"--enabled":true,"--nothing":null}',
+  }, "static", { slots: { sidebar: { source: "rail.html", variants: { wide: "special.html" } } } });
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const theme = loadTheme({ themeDir: dir, id: "t", source: "site" }, { packageThemesDir: null });
+  assert.equal(theme.status, "valid", theme.errors.join("; "));
+  assert.deepEqual(theme.partials, {
+    rail: "<aside>Base</aside>", "rail-compact": "<aside>Compact</aside>", special: "<aside>Explicit</aside>",
+  });
+  assert.deepEqual(theme.tokensLight, { "--opacity": "0.5", "--enabled": "true", "--nothing": "null" });
+});
