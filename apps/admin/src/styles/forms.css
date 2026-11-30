@@ -98,9 +98,12 @@
    length), and here the select gives back padding: the global select reserves 47px of side padding
    for one 14px chevron. */
 .form-fields-table select {
-  padding-left: 0.5rem;
-  padding-right: 1.6rem;
+  padding-inline-start: 0.5rem;
+  padding-inline-end: 1.6rem;
   background-position: right 0.45rem center;
+}
+.form-fields-table select:dir(rtl) {
+  background-position: left 0.45rem center;
 }
 
 /* Phone card for one field (owner, iPhone SE, 2026-10-13: Remove crooked beside the ID, "MORE" ⋮
