@@ -1260,7 +1260,7 @@ describe("publish toggle — the selected page's publish state", () => {
       renderExplore({ selected: "pages/404.html" });
       expect(screen.queryByLabelText(PUBLISH_INFO_LABEL)).not.toBeInTheDocument();
       const row = screen.getByText("Publish").closest(".theme-explore-publish-toggle") as HTMLElement;
-      expect(row.querySelectorAll(".info-tip-icon")).toHaveLength(1);
+      expect(row.querySelectorAll(".jini-ui-info-tip-icon")).toHaveLength(1);
       expect(within(row).getByLabelText("Always published — error page")).toBeInTheDocument();
     });
 
