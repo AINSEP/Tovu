@@ -155,7 +155,9 @@ it("disables export during roster loading or failure and explains the problem in
   expect(screen.getByText("Loading sites…")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Export static site" }).hasAttribute("disabled")).toBe(true);
   await waitFor(() => expect(fail).toBeTypeOf("function"));
-  await act(async () => fail(new Error("Roster unavailable")));
+  // An ApiError, as the real port throws for a server refusal: a plain Error now gets the
+  // call site's fallback instead of its message (describeApiError, f4b1a25333).
+  await act(async () => fail(new ApiError({ message: "Roster unavailable", status: 503 })));
   await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("Roster unavailable"));
   expect(screen.getByRole("button", { name: "Export static site" }).hasAttribute("disabled")).toBe(true);
 });
