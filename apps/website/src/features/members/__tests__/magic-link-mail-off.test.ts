@@ -9,7 +9,7 @@ import { buildMembersRegistrations, type MembersToolDeps } from "../tool-registr
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 
 const NOW = "2026-10-01T00:00:00Z";
-function harness(driver = "console", allowed = true) {
+function harness(driver = "console", allowed = true, overrides: Partial<MembersToolDeps> = {}) {
   let next = 0;
   const sent: string[] = [];
   const deps: MembersToolDeps = { workspaceId: "ws", clock: createFakeClock({ startIso: NOW }), idGen: { newId: () => `m${++next}` }, memberRepo: new InMemoryMemberRepo(), memberTierRepo: new InMemoryMemberTierRepo(), memberSubscriptionRepo: new InMemoryMemberSubscriptionRepo(), memberSessionRepo: new InMemoryMemberSessionRepo(), magicLinkRepo: new InMemoryMagicLinkTokenRepo(), principalRepo: new InMemoryPrincipalRepo({}),
@@ -18,6 +18,7 @@ function harness(driver = "console", allowed = true) {
     // A delivering driver needs the site's configured sender (`platform/mail/sender-identity.ts`).
     originRegistry: { canonicalOrigin: async () => ({ scheme: "https", host: "localhost", port: 3000, verifiedAt: NOW, source: "dev-capability" }), isAllowedRedirectTarget: async () => false, isAllowedEgressTarget: async () => false },
     mailSenderIdentity: { resolve: async () => ({ email: "hello@example.com", name: "Example Site" }) },
+    ...overrides,
   };
   const tool = buildMembersRegistrations(deps).find((r) => r.descriptor.id === "members_request_magic_link")!;
   const call = (email: string) => tool.handler({ executionId: "e", principal: { id: "owner" }, run: { id: "r" }, input: { email }, signal: new AbortController().signal } satisfies ToolExecutionContext);
@@ -64,14 +65,15 @@ test("unsettled console configuration never uses a send to discover availability
 test("lazy configuration is settled even for disabled members without sending them mail", async () => {
   const responses = [];
   for (const email of ["disabled@example.com", "existing@example.com", "missing@example.com"]) {
-    const { deps, call, sent } = harness();
-    await deps.memberRepo.save({ id: "disabled", workspaceId: "ws", email: "disabled@example.com", status: "disabled", createdAt: NOW, updatedAt: NOW, version: 1 });
-    await deps.memberRepo.save({ id: "existing", workspaceId: "ws", email: "existing@example.com", status: "active", createdAt: NOW, updatedAt: NOW, version: 1 });
     let resolved = false;
     let settlements = 0;
+    // settleMailer is passed in before the tool is built: the host wrapper copies deps at build time,
+    // as production composition does, so a later `deps.settleMailer =` would never reach the handler.
+    const { deps, call, sent } = harness("console", true, { settleMailer: async () => { settlements++; resolved = true; } });
+    await deps.memberRepo.save({ id: "disabled", workspaceId: "ws", email: "disabled@example.com", status: "disabled", createdAt: NOW, updatedAt: NOW, version: 1 });
+    await deps.memberRepo.save({ id: "existing", workspaceId: "ws", email: "existing@example.com", status: "active", createdAt: NOW, updatedAt: NOW, version: 1 });
     const capabilities = deps.mailer.capabilities();
     deps.mailer.capabilities = () => ({ ...capabilities, driver: resolved ? "smtp" : "console" });
-    deps.settleMailer = async () => { settlements++; resolved = true; };
     responses.push(await call(email));
     assert.equal(settlements, 1);
     assert.deepEqual(sent, email === "disabled@example.com" ? [] : [email]);
