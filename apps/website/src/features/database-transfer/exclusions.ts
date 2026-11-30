@@ -9,7 +9,7 @@
  * silently.
  */
 
-export type TransferExclusionReason = "login" | "saved-key" | "temporary" | "secret-setting" | "running-lock";
+export type TransferExclusionReason = "login" | "saved-key" | "temporary" | "secret-setting" | "running-lock" | "local-housekeeping";
 
 export const TRANSFER_EXCLUSION_REASON_TEXT: Readonly<Record<TransferExclusionReason, string>> = {
   login: "logins (password hashes, sessions and sign-in links) are not copied",
@@ -17,6 +17,7 @@ export const TRANSFER_EXCLUSION_REASON_TEXT: Readonly<Record<TransferExclusionRe
   temporary: "short-lived confirmation data is not copied",
   "secret-setting": "settings marked secret, and their history, are not copied",
   "running-lock": "locks held by the running site are not copied",
+  "local-housekeeping": "housekeeping for the source storage is not copied",
 };
 
 /** SQL table name -> why it is left out. */
@@ -65,6 +66,9 @@ export const EXCLUDED_CORE_TABLES: Readonly<Record<string, TransferExclusionReas
   // live counterpart of the hashed `member_magic_tokens`), so a copy must not carry them. Losing it
   // loses only the operator's preview list; the other mail ledgers ARE copied (suppression must follow the site).
   mail_capture: "temporary",
+  // why: owner decision 2026-11-30 — pending blob deletions belong to the source storage only.
+  // agent_pause_holds deliberately stays copied: a durable pause must survive a site move.
+  blob_gc_journal: "local-housekeeping",
 };
 
 /** A column name that holds (or seals) a secret: `sealed_*`, `*_sealed_*`, `password*`, `*_token_hash`, `key_hash`. */
