@@ -31,6 +31,19 @@ test("long names collapse to a complete action, not a partial or mid-word title"
   }
 });
 
+test("a complete curly CMS title replaces an unfinished straight quote, with or without a title introducer", () => {
+  for (const prompt of [
+    'Update the page "unfinished “Help & Support”',
+    'Update the page titled "unfinished “Help & Support”',
+    'Edit the theme called "unfinished “Night Sky”',
+  ]) {
+    const expected = prompt.includes("theme") ? "Theme: Night Sky" : "Page: Help & Support";
+    assert.equal(deriveContentConversationTitle({ prompt,
+      deriveFallback: () => assert.fail("a complete curly title must not fall back"),
+    }), expected, prompt);
+  }
+});
+
 test("generic requests delegate the normalized prompt and dangling CMS introducers are removed only from the final line", () => {
   const calls: Array<{ prompt: string }> = [];
   const fallback = (input: { prompt: string }) => { calls.push(input); return "Review release notes"; };

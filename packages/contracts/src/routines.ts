@@ -52,7 +52,7 @@ export function isRoutineReconcileMessage(
 }
 
 /** Parses a beacon file's text; null for anything malformed, oversize or of an unknown version. */
-export function parseRoutineBeacon({ text }: { text: string }, _optional = {}): RoutineBeacon | null {
+export function parseRoutineBeacon({ text }: { text: string }, _optional: Record<string, never> = {}): RoutineBeacon | null {
   // Match the desktop file reader's byte budget even when an ignored field contains multibyte text.
   if (text.length > ROUTINE_BEACON_MAX_BYTES || new TextEncoder().encode(text).byteLength > ROUTINE_BEACON_MAX_BYTES) return null;
   let value: unknown;

@@ -541,11 +541,40 @@ export interface StartAssistantDaemonOptions {
   nativeSpawn?: NodeDaemonProcessOptions["spawn"];
 }
 
+/** One demand at a time may register this site's desktop scope; withdrawal is terminal. */
+function delegatedDaemonReadiness({ input, channel, config, onReady }: {
+  input: Parameters<typeof startAssistantDaemon>[0]; channel: ReturnType<typeof createNodeIpcChannel>;
+  config: ReturnType<typeof delegatedDaemonConfig>; onReady: () => void;
+}, options: StartAssistantDaemonOptions = {}): () => Promise<void> {
+  let pending: Promise<void> | undefined;
+  return () => pending ??= (async () => {
+    await options.beforeStart?.();
+    // Shutdown may withdraw this scope while boot prerequisites are still running.
+    if (shutdownRequested) throw new Error("shutting down");
+    if (!config.token) throw new Error("site tool credential is unavailable");
+    try {
+      const connection = daemonConnection.parse(await channel.request({ payload: { operation: "register", ...config } }, {}));
+      if (shutdownRequested) throw new Error("shutting down");
+      setAssistantDaemonConnection({ connection }, {}); onReady();
+      clearAssistantDaemonFailure();
+    } catch (error) {
+      // Withdrawal disposes pending IPC requests; that is not a reason to launch a local child.
+      if (shutdownRequested) throw new Error("shutting down");
+      if (!(error instanceof Error) || !/^IPC (disconnected|request timed out|send failed)$/.test(error.message)) throw error;
+      console.warn("[daemon-supervisor] desktop connection lost; using local agent supervision");
+      channel.dispose({}); delegated = undefined;
+      setAssistantDaemonConnection({ connection: undefined }, {});
+      startAssistantDaemon(input, { ...options, parentIpc: false, registerProcessSignalHandlers: false });
+      await ensureAssistantDaemonReady({}, {});
+    }
+  })().finally(() => { pending = undefined; });
+}
+
 /** Bind one site's inherited parent channel; local supervision remains the fallback owner.
  * @complexity O(e) configuration snapshot and O(1) bounded/single-flight control work.
  */
 function registerDelegatedDaemon({ input, parent }: {
-  input: { workspaceId: string; siteDir: string; pgSocketPath?: string; siteApiOrigin?: string; siteCallbackOrigin?: string }; parent: NodeIpcPeer;
+  input: Parameters<typeof startAssistantDaemon>[0]; parent: NodeIpcPeer;
 }, options: StartAssistantDaemonOptions = {}): void {
   let ready = false;
   const channel = createNodeIpcChannel({ peer: parent }, { handle: async payload => {
@@ -555,30 +584,11 @@ function registerDelegatedDaemon({ input, parent }: {
     if (delegatedAssistantDaemonConnection({}, {})?.pid === notice.pid) ready = false;
     return {};
   } });
-  let pending: Promise<void> | undefined;
-  const config: { siteId: string; token: string | undefined; env: NodeJS.ProcessEnv } = delegatedDaemonConfig(input);
+  const config = delegatedDaemonConfig(input);
   // The private credential is a separate IPC field, never inherited by a later CLI child.
   delete config.env[TOOL_EXEC_TOKEN_ENV_VAR];
   delegated = {
-    ready() {
-      return pending ??= (async () => {
-        await options.beforeStart?.();
-        if (!config.token) throw new Error("site tool credential is unavailable");
-        try {
-          const connection = daemonConnection.parse(await channel.request({ payload: { operation: "register", ...config } }, {}));
-          if (shutdownRequested) throw new Error("shutting down");
-          setAssistantDaemonConnection({ connection }, {}); ready = true;
-          clearAssistantDaemonFailure();
-        } catch (error) {
-          if (!(error instanceof Error) || !/^IPC (disconnected|request timed out|send failed)$/.test(error.message)) throw error;
-          console.warn("[daemon-supervisor] desktop connection lost; using local agent supervision");
-          channel.dispose({}); delegated = undefined;
-          setAssistantDaemonConnection({ connection: undefined }, {});
-          startAssistantDaemon(input, { ...options, parentIpc: false, registerProcessSignalHandlers: false });
-          await ensureAssistantDaemonReady({}, {});
-        }
-      })().finally(() => { pending = undefined; });
-    },
+    ready: delegatedDaemonReadiness({ input, channel, config, onReady: () => { ready = true; } }, options),
     isReady: () => ready && parent.connected === true,
     parking({ pid }, _optional = {}) {
       ready = false;
@@ -708,11 +718,11 @@ export type RestartAssistantDaemonResult = DaemonSupervisorActionResult;
  * shutting down; see `DaemonSupervisor.restart()`'s own doc for why that second case must refuse).
  */
 export function restartAssistantDaemon(): RestartAssistantDaemonResult {
+  if (shutdownRequested) return { ok: false, reason: "shutting down" };
   if (delegated) return ensureAssistantDaemonStarted();
   if (singleton === undefined) {
     return { ok: false, reason: "the assistant daemon was never started this process boot" };
   }
-  if (shutdownRequested) return { ok: false, reason: "shutting down" };
   const supervisor = singleton;
   void prepareStart?.().then(async () => { supervisor.restart(); await supervisor.ensureReady({}, {}); }).catch((error: unknown) => recordAssistantDaemonFailure({ reasonCode: String(error) }));
   return { ok: true };
@@ -729,14 +739,14 @@ export type EnsureAssistantDaemonStartedResult = DaemonSupervisorActionResult;
  * just the first one.
  */
 export function ensureAssistantDaemonStarted(): EnsureAssistantDaemonStartedResult {
-  if (delegated && !shutdownRequested) {
+  if (shutdownRequested) return { ok: false, reason: "shutting down" };
+  if (delegated) {
     void delegated.ready().catch((error: unknown) => recordAssistantDaemonFailure({ reasonCode: String(error) }));
     return { ok: true };
   }
   if (singleton === undefined) {
     return { ok: false, reason: "the assistant daemon was never started this process boot" };
   }
-  if (shutdownRequested) return { ok: false, reason: "shutting down" };
   const supervisor = singleton;
   void prepareStart?.().then(() => supervisor.ensureReady({}, {})).catch((error: unknown) => recordAssistantDaemonFailure({ reasonCode: String(error) }));
   return { ok: true };
