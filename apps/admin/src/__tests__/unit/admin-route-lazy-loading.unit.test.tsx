@@ -20,32 +20,37 @@ const ROUTE_FEATURES = [
   { modulePath: "../../features/dashboard", moduleId: "dashboard", exports: ["Dashboard"] },
   { modulePath: "../../features/import-export", moduleId: "import-export", exports: ["ImportExport"] },
   { modulePath: "../../integrations/jini-admin/consent-screen", moduleId: "consent", exports: ["CookieConsent"] },
-  { modulePath: "../../features/posts", moduleId: "posts", exports: ["PostEditor", "Posts"] },
-  { modulePath: "../../features/pages", moduleId: "pages", exports: ["PageEditor", "Pages"] },
+  // panel-pages.ts imports some pages from their own module rather than the feature barrel; each
+  // entry here mirrors the specifier its adapter actually imports.
+  { modulePath: "../../features/posts", moduleId: "posts", exports: ["PostEditor"] },
+  { modulePath: "../../features/posts/Posts", moduleId: "posts", exports: ["Posts"] },
+  { modulePath: "../../features/pages", moduleId: "pages", exports: ["Pages"] },
+  { modulePath: "../../features/pages/PageEditor", moduleId: "pages", exports: ["PageEditor"] },
   { modulePath: "@jini-ai/user-management/react", moduleId: "members", exports: ["Members"] },
   { modulePath: "@jini-ai/admin/screens/comments", moduleId: "comments", exports: ["Comments"] },
   { modulePath: "../../integrations/jini-admin/analytics-page", moduleId: "analytics", exports: ["Analytics"] },
   { modulePath: "../../features/library", moduleId: "library", exports: ["Library"] },
   { modulePath: "../../features/menus", moduleId: "menus", exports: ["Menus", "MenuEditor"] },
-  { modulePath: "../../features/providers", moduleId: "providers", exports: ["Providers"] },
+  { modulePath: "../../features/providers/Providers", moduleId: "providers", exports: ["Providers"] },
   { modulePath: "../../features/users", moduleId: "users", exports: ["Users"] },
   { modulePath: "../../features/authentication", moduleId: "authentication", exports: ["Authentication"] },
   { modulePath: "../../features/roles", moduleId: "roles", exports: ["Roles"] },
-  { modulePath: "../../features/settings", moduleId: "settings", exports: ["SettingsUi"] },
+  { modulePath: "../../features/settings/SettingsUi", moduleId: "settings", exports: ["SettingsUi"] },
   { modulePath: "@jini-ai/admin/screens/seo", moduleId: "seo", exports: ["Seo"] },
   { modulePath: "@jini-ai/admin/screens/redirects", moduleId: "redirects", exports: ["Redirects"] },
-  { modulePath: "../../features/plugins", moduleId: "plugins", exports: ["Plugins", "AgentPlugins"] },
+  { modulePath: "../../features/plugins/Plugins", moduleId: "plugins", exports: ["Plugins"] },
+  { modulePath: "../../features/plugins/AgentPlugins", moduleId: "plugins", exports: ["AgentPlugins"] },
   { modulePath: "@jini-ai/admin/screens/forms", moduleId: "forms", exports: ["FormsList", "FormEditor"] },
   { modulePath: "../../features/collections", moduleId: "collections", exports: ["Collections", "CollectionEntries"] },
   { modulePath: "../../features/collections/collection-entry-panel", moduleId: "collections", exports: ["CollectionEntryEditor"] },
   { modulePath: "../../features/taxonomy", moduleId: "taxonomy", exports: ["Taxonomy"] },
   { modulePath: "../../features/trash", moduleId: "trash", exports: ["Trash"] },
-  { modulePath: "../../features/email", moduleId: "email", exports: ["Email", "EmailTemplateEditor"] },
+  { modulePath: "../../features/email/email-panel", moduleId: "email", exports: ["EmailPanel", "EmailTemplateEditorPanel"] },
   { modulePath: "../../features/database", moduleId: "database", exports: ["Database"] },
   { modulePath: "../../features/recovery/recovery-panel", moduleId: "recovery", exports: ["Recovery"] },
   { modulePath: "../../features/deployment/deployment-panel", moduleId: "deployment", exports: ["Deployment"] },
   { modulePath: "../../features/source-control/source-control-panel", moduleId: "source-control", exports: ["SourceControl"] },
-  { modulePath: "../../features/security", moduleId: "security", exports: ["Security"] },
+  { modulePath: "../../features/security/Security", moduleId: "security", exports: ["Security"] },
   { modulePath: "../../features/observability", moduleId: "observability", exports: ["Observability"] },
   { modulePath: "@jini-ai/admin/screens/widgets", moduleId: "widgets", exports: ["WidgetsLibrary", "WidgetInstanceEditor", "WidgetRegions", "WidgetRegionEditor"] },
   { modulePath: "../../features/ai-assistant", moduleId: "ai-assistant", exports: ["AiAssistant"] },
@@ -138,7 +143,9 @@ describe("admin routes load only the page being visited", () => {
     await screen.findByRole("heading", { name: "Settings interface" });
     expect([...loaded].sort()).toEqual([...EAGER_MODULES, "posts", "settings"].sort());
     expect([...loadedPages]).toEqual([]);
-  });
+    // The first case transforms the admin's whole eager module graph cold (~12s on a loaded
+    // 4-CPU runner); later cases reuse the transforms and take well under a second.
+  }, 30_000);
 
   it.each([
     ["/comments", "Comments"],
@@ -193,7 +200,7 @@ describe("admin routes load only the page being visited", () => {
     ["/collections", "Collections list", "collections"],
     ["/taxonomy", "Taxonomy", "taxonomy"],
     ["/trash", "Trash", "trash"],
-    ["/email", "Email", "email"],
+    ["/email", "EmailPanel", "email"],
     ["/database", "Database", "database"],
     ["/recovery", "Recovery", "recovery"],
     ["/deployment", "Deployment", "deployment"],
