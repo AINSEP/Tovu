@@ -10,6 +10,10 @@ test("wcmp: page selection reads the site choice, retains off, and leaves static
   const deps = createRouteDeps();
   await deps.identityReady;
   await deps.siteTitleReady;
+  // Boot registers every settings namespace's definitions in its own transaction on the one settings
+  // repo; the in-memory repo is not reentrant, so wait for them as the settings routes do before writing.
+  await Promise.all([deps.settingsReady, deps.seoReady, deps.assistantSettingsReady, deps.commentsSettingsReady,
+    deps.executionSettingsReady, deps.settingsUiTabsReady, deps.analyticsSettingsReady]);
   await setSiteAssistantCredential({ repo: deps.siteAssistantCredentialRepo, sealer: deps.siteAssistantSecretSealer,
     keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
   { workspaceId: deps.workspaceId, apiKey: "visitorai-test-key", model: "saved-model" });
