@@ -1,8 +1,8 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError } from "@/lib/admin-http/request";
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
+import { ApiError } from "@/lib/admin-http/request";
 import { useDeploymentOverview } from "../use-deployment-overview.hooks";
 import { createFakeDeploymentOverviewPort } from "../deployment-overview-dependencies.hooks";
 import type { AdminDeploymentOverview } from "@jini-ai/admin/deployment/api/deployment-api.types";
@@ -58,6 +58,7 @@ describe("useDeploymentOverview — injected port", () => {
   });
 
   it("surfaces a rejected port as a translated, formatted error message rather than throwing", async () => {
+    // Only typed API refusals carry public server copy; ordinary errors use the safe fallback.
     const port = createFakeDeploymentOverviewPort({ snapshot: () => Promise.reject(new ApiError({ message: "boom", status: 503 })) });
 
     const { result } = renderHook(() => useDeploymentOverview({ port, t: fakeT, locale: fakeLocale }), { wrapper });
@@ -66,6 +67,30 @@ describe("useDeploymentOverview — injected port", () => {
     expect(result.current.snapshot).toBeUndefined();
     expect(result.current.error).toContain("Could not load deployment status");
     expect(result.current.error).toContain("boom");
+    expect(result.current.error).toBe("Could not load deployment status (boom).");
+  });
+
+  it.each([
+    { kind: "ordinary Error", error: new Error("password=DEPLOYMENT_STATUS_CANARY") },
+    { kind: "non-Error rejection", error: "password=DEPLOYMENT_STATUS_CANARY" },
+    { kind: "empty API refusal", error: new ApiError({ message: "", status: 503 }) },
+  ])("redacts a $kind to the load fallback without inventing a snapshot", async ({ error }) => {
+    const port = createFakeDeploymentOverviewPort({ snapshot: () => Promise.reject(error) });
+    const { result } = renderHook(() => useDeploymentOverview({ port, t: fakeT, locale: fakeLocale }), { wrapper });
+
+    await waitFor(() => expect(result.current.error).toBe("Could not load deployment status (unknown error)."));
+    expect(result.current.snapshot).toBeUndefined();
+    expect(result.current.error).not.toContain("DEPLOYMENT_STATUS_CANARY");
+  });
+
+  it("formats an API refusal using the injected locale", async () => {
+    const port = createFakeDeploymentOverviewPort({
+      snapshot: () => Promise.reject(new ApiError({ message: "Status read refused", status: 403 })),
+    });
+    const { result } = renderHook(() => useDeploymentOverview({ port, t: fakeT, locale: "es" }), { wrapper });
+
+    await waitFor(() => expect(result.current.error).toBe("No se pudo cargar el estado del despliegue (Status read refused)."));
+    expect(result.current.snapshot).toBeUndefined();
   });
 
   it("returns the injected t unchanged, proving the value isn't built internally", () => {
