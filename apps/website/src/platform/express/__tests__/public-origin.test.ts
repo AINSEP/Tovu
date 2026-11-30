@@ -41,6 +41,10 @@ test("resolveProtocol: a plain string X-Forwarded-Proto: https is honored", () =
   assert.equal(resolveProtocol(req), "https");
 });
 
+test("resolveProtocol: an explicit forwarded http overrides an https connection", () => {
+  assert.equal(resolveProtocol(fakeRequest({ forwardedProto: " HTTP , https", protocol: "https" })), "http");
+});
+
 test("resolveProtocol: an array-valued header (Node lowercases repeated headers into an array) uses the first entry", () => {
   const req = fakeRequest({ forwardedProto: ["https", "http"], protocol: "http" });
   assert.equal(resolveProtocol(req), "https");
@@ -82,6 +86,17 @@ test("resolvePublicOrigin: TOVU_PUBLIC_URL, when configured, wins over the reque
   try {
     const req = fakeRequest({ forwardedProto: "http", protocol: "http", host: "attacker.example.com" });
     assert.equal(resolvePublicOrigin(req), "https://pinned.example.com:8443");
+  } finally {
+    if (original === undefined) delete process.env.TOVU_PUBLIC_URL;
+    else process.env.TOVU_PUBLIC_URL = original;
+  }
+});
+
+test("resolvePublicOrigin: a configured http origin is trimmed and retains its port without the path or query", () => {
+  const original = process.env.TOVU_PUBLIC_URL;
+  process.env.TOVU_PUBLIC_URL = "  http://pinned.example.com:8081/base?source=config#section  ";
+  try {
+    assert.equal(resolvePublicOrigin(fakeRequest({ protocol: "https", host: "attacker.example.com" })), "http://pinned.example.com:8081");
   } finally {
     if (original === undefined) delete process.env.TOVU_PUBLIC_URL;
     else process.env.TOVU_PUBLIC_URL = original;
