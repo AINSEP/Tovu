@@ -115,7 +115,13 @@ test("a transfer carries durable pause holds and leaves the source blob GC journ
   assert.equal(copied.has("blob_gc_journal"), false);
   assert.equal(source.countRows("agent_pause_holds"), 1);
   assert.equal(source.countRows("blob_gc_journal"), 1);
-  const plan = planSnapshotTables({ source, catalog });
+  // The planner includes every declared core table, even absent ones, to detect incomplete copies.
+  // Match this two-table snapshot's catalog while keeping the real schemas and exclusion policy.
+  const fixtureCatalog = { ...catalog,
+    schema: { agentPauseHolds: catalog.schema.agentPauseHolds, blobGcJournal: catalog.schema.blobGcJournal },
+    copyOrder: () => ["agentPauseHolds", "blobGcJournal"],
+  };
+  const plan = planSnapshotTables({ source, catalog: fixtureCatalog });
   assert.deepEqual(plan.tables.map(table => table.name), ["agent_pause_holds"]);
   assert.deepEqual(plan.leftOut, [{ table: "blob_gc_journal", reason: "housekeeping for the source storage is not copied" }]);
 });

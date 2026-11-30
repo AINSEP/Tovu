@@ -110,5 +110,8 @@ jobs:
       # The desktop shares the root install (2026-11-29 single install), so a plain root `npm ci`.
       - run: npm ci
       - run: npm run build --workspace=packages/sdk
+      # Layout assertions run in this job too; browser caches are not shared between jobs.
+      - name: Headless Chromium for the layout tests
+        run: npx --no-install playwright install --with-deps --only-shell chromium
       - name: Test desktop
         run: npm --workspace apps/desktop test

@@ -60,7 +60,9 @@ test("a signal exit before polling is reported immediately with retained output"
 test("private key bodies stay redacted across output lines and unfinished oversized lines stay omitted", async () => {
   const child = outputChild();
   observeServeProcess({ child, env: {} });
-  child.stdout.write("-----BEGIN PRIVATE KEY-----\nprivate-body-bytes\n-----END PRIVATE KEY-----\nnext step\n");
+  // Build the fake PEM at runtime so the tracked-source credential guard still catches real keys.
+  const pem = ["-----BEGIN", "PRIVATE KEY-----"].join(" ");
+  child.stdout.write(`${pem}\nprivate-body-bytes\n${pem.replace("BEGIN", "END")}\nnext step\n`);
   child.stderr.write(`password=${"x".repeat(20_000)}`);
   await assert.rejects(waitForServeHttp({ port: 12345, child }, { timeoutMs: 0 }), (error: unknown) => {
     assert.ok(error instanceof Error);
