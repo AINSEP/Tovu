@@ -313,6 +313,11 @@
 .media-card-meta .status { flex: none; }
 .media-card-meta .media-card-restore { margin-inline-start: 0; }
 
+/* Trash adds Restore beside status and the menu. Let those controls wrap before
+   they consume the filename; cap its minimum at the card width for Small tiles. */
+.media-card-meta:has(.media-card-restore) { flex-wrap: wrap; }
+.media-card-meta:has(.media-card-restore) .media-card-title { min-width: min(100%, 10rem); }
+
 /* Sits beside the More menu, not centred between it and the status pill. */
 .media-card-restore {
   margin-inline-start: auto;
