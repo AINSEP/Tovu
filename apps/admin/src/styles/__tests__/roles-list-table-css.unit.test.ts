@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -11,8 +12,10 @@ import { describe, expect, it } from "vitest";
  */
 const here = dirname(fileURLToPath(import.meta.url));
 const css = readFileSync(resolve(here, "../../styles.css"), "utf8");
-const markup = readFileSync(resolve(here, "../../../node_modules/@jini-ai/admin/src/roles/PoliciesSection.tsx"), "utf8");
-const tableClass = /<table className="([^"]+)"/.exec(markup)?.[1] ?? "";
+// Resolve the same published build as Roles; npm packages do not ship their src tree.
+const rolesEntry = createRequire(import.meta.url).resolve("@jini-ai/admin/roles/Roles");
+const markup = readFileSync(resolve(dirname(rolesEntry), "PoliciesSection.js"), "utf8");
+const tableClass = /\b_jsxs?\("table",\s*\{\s*className:\s*"([^"]+)"/.exec(markup)?.[1] ?? "";
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Whether some rule's selector list (the text before `{`) names this selector. */
 const hasSelector = (selector: string) => new RegExp(`(^|[,}/]\\s*|\\n\\s*)${escape(selector)}\\s*[,{]`).test(css);

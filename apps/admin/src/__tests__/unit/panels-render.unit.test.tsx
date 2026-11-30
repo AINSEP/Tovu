@@ -112,6 +112,16 @@ it("shows the translated route loading status as every panel's Suspense fallback
   expect(localeHook).toHaveBeenCalledWith({}, {});
 });
 
+it.each([
+  ["ai-assistant", ["useAdminLocaleHook", "useWiredAdminLocaleHook"]],
+  ["database", ["useAdminLocaleHook"]],
+] as const)("%s reads every screen locale through the supplied shell hook", (id, props) => {
+  const localeHook = vi.fn(() => "ja");
+  const element = panel(id).render(ctx({ useAdminLocaleHook: localeHook })) as ReactElement<Record<string, () => string>>;
+  for (const prop of props) expect(element.props[prop]()).toBe("ja");
+  expect(localeHook.mock.calls).toEqual(props.map(() => [{}, {}]));
+});
+
 describe("ADMIN_PANELS — manifest shape", () => {
   // 48 as of 2026-10-17: Admin UI adds one panel. The three former presentation ids stay
   // as nav-less redirects, so bookmarks remain valid without duplicate navigation entries.

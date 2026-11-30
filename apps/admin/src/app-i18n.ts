@@ -64,6 +64,8 @@ const APP_DICT: Record<string, Record<string, string>> = {
     "Ask the site owner if you need this section.": "Bitten Sie den Websiteinhaber um Zugriff, wenn Sie diesen Bereich benötigen.",
   },
   "zh-CN": {
+    "Version {latest} of the site software is available. This site runs {runningVersion}.": "网站软件版本 {latest} 已可用。此网站正在运行 {runningVersion}。",
+    "What changed": "更新内容",
     "Scroll to top": "滚动到顶部", "Scroll to bottom": "滚动到底部",
     Dismiss: "关闭",
     "Email is not set up: sign-in links, confirmations and form notifications are not sent.": "电子邮件尚未设置：不会发送登录链接、确认邮件和表单通知。",
@@ -75,6 +77,8 @@ const APP_DICT: Record<string, Record<string, string>> = {
     "Ask the site owner if you need this section.": "如需使用此部分，请联系网站所有者。",
   },
   "zh-TW": {
+    "Version {latest} of the site software is available. This site runs {runningVersion}.": "網站軟體版本 {latest} 已可用。此網站正在執行 {runningVersion}。",
+    "What changed": "更新內容",
     "Scroll to top": "捲動至頂端", "Scroll to bottom": "捲動至底部",
     Dismiss: "關閉",
     "Email is not set up: sign-in links, confirmations and form notifications are not sent.": "電子郵件尚未設定：不會傳送登入連結、確認信和表單通知。",
@@ -86,6 +90,8 @@ const APP_DICT: Record<string, Record<string, string>> = {
     "Ask the site owner if you need this section.": "如需使用此區段，請聯絡網站擁有者。",
   },
   "pt-BR": {
+    "Version {latest} of the site software is available. This site runs {runningVersion}.": "A versão {latest} do software do site está disponível. Este site usa a versão {runningVersion}.",
+    "What changed": "O que mudou",
     "Scroll to top": "Ir para o topo", "Scroll to bottom": "Ir para o final",
     Dismiss: "Dispensar",
     "Email is not set up: sign-in links, confirmations and form notifications are not sent.": "O e-mail não está configurado: links de login, confirmações e notificações de formulários não são enviados.",

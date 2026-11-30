@@ -14,6 +14,7 @@ import { expect, it } from "vitest";
  */
 
 // Dialog rules are shipped by Jini; dock help-target rules remain host-owned.
+// Jini's shared InfoTip now renders jini-ui-info-tip(-icon); the dock still owns its legacy class.
 const sharedCss = createRequire(import.meta.url).resolve("@jini-ai/chat/react/styles/chat-settings.css");
 const css = readFileSync(resolve(process.cwd(), "src/styles/assistant.css"), "utf8") + readFileSync(sharedCss, "utf8");
 
@@ -32,14 +33,14 @@ function declarationsIn(params: string, selector: string): Record<string, string
 const MEDIA = "(pointer: coarse), (max-width: 640px)";
 
 it.each([
-  ".jini-dialog .jini-chat-settings-legend .info-tip-icon[role=\"button\"]",
-  ".jini-dialog .jini-chat-settings-label-row > .info-tip .info-tip-icon[role=\"button\"]",
+  ".jini-dialog .jini-chat-settings-legend .jini-ui-info-tip-icon[role=\"button\"]",
+  ".jini-dialog .jini-chat-settings-label-row > .jini-ui-info-tip .jini-ui-info-tip-icon[role=\"button\"]",
 ])("lifts the 44px phone floor off %s", (selector) => {
   expect(declarationsIn(MEDIA, selector)).toEqual({ "min-width": "0", "min-height": "0" });
 });
 
 it.each([
-  ".jini-chat-settings-legend .info-tip-icon::before",
+  ".jini-chat-settings-legend .jini-ui-info-tip-icon::before",
   ".jini-dock-settings-menu-heading-row .info-tip-icon::before",
 ])("keeps the invisible 44px hit area on %s at phone width, not only on coarse pointers", (selector) => {
   expect(declarationsIn(MEDIA, selector)).toMatchObject({ inset: "-13px" });

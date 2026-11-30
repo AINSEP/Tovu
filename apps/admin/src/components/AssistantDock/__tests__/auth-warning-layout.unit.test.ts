@@ -1,8 +1,12 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, resolve } from "node:path";
 import { afterEach, expect, test } from "vitest";
 
 const hostCss = readFileSync("src/styles/assistant.css", "utf8");
-const packageSource = readFileSync("node_modules/@jini-ai/chat/src/react/features/chat-pane/styles.ts", "utf8");
+// Follow ChatPane's published entry instead of requiring a linked Jini source checkout.
+const chatEntry = createRequire(import.meta.url).resolve("@jini-ai/chat/react/chat-pane");
+const packageSource = readFileSync(resolve(dirname(chatEntry), "features/chat-pane/styles.js"), "utf8");
 // Injected after the host CSS in production: equal specificity would lose here too.
 const packageCss = packageSource.slice(packageSource.indexOf(".jini-chat-pane .jini-composer-leading {"), packageSource.indexOf("@media (prefers-reduced-motion: reduce)", packageSource.indexOf(".jini-chat-pane .jini-composer-leading {")));
 

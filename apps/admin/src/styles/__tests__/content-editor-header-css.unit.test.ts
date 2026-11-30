@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { parse } from "postcss";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -33,10 +34,14 @@ function atRuleBlocks(prelude: string): string {
   }
 }
 
-/** The declarations of `selector`'s rule inside `block` (exact selector text), or "". */
+/** Read each selector in a grouped rule too: Jini aliases share the same declarations. */
 function declarations(block: string, selector: string): string {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
-  return new RegExp(`(?:^|[}\\s])${escaped}\\s*\\{([^}]*)\\}`).exec(block)?.[1] ?? "";
+  const values = new Map<string, string>();
+  parse(block).walkRules(rule => {
+    if (!rule.selectors.includes(selector)) return;
+    rule.walkDecls(decl => { values.set(decl.prop, decl.value); });
+  });
+  return [...values].map(([property, value]) => `${property}: ${value};`).join(" ");
 }
 
 describe("phone pane: the settings gear stays on the action row", () => {
@@ -54,9 +59,11 @@ describe("phone pane: the settings gear stays on the action row", () => {
   });
 
   it("puts the Saved / error message on its own line above the buttons so it never splits the group from the gear", () => {
-    const message = declarations(phone, ".content-action-row > .save-ok, .content-action-row > .save-error");
-    expect(message).toMatch(/order:\s*-1/);
-    expect(message).toMatch(/flex-basis:\s*100%/);
+    for (const selector of [".save-ok", ".save-error", ".jini-save-ok", ".jini-save-error"]) {
+      const message = declarations(phone, `.content-action-row > ${selector}`);
+      expect(message).toMatch(/order:\s*-1/);
+      expect(message).toMatch(/flex-basis:\s*100%/);
+    }
   });
 
   it("keeps the gear on the group's last line, where the collapsed Preview control sits", () => {
