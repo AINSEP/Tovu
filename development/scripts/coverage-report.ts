@@ -4,11 +4,14 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { areaOwns, isProductionSource, readLcovImage, unionLcovImages } from '../../apps/desktop/src/coverage-floors.js';
 import type { CoverageArea, LcovImage } from '../../apps/desktop/src/coverage-floors.js';
+import { coverageSourceArea, trackedCoverageInventory } from './coverage-report-inventory.js';
+import type { InventoryOptions, SourceExclusion } from './coverage-report-inventory.js';
 
 type Options = Record<string, never>;
 export interface Shard { id: string; suite: string; outcome: string; text: string }
 interface Row { file: string; image?: LcovImage }
 const AXES = ['line', 'branch', 'funcs'] as const;
+interface ReportInput { shards: Shard[]; repo: string; inventory?: string[]; excluded?: SourceExclusion[] }
 
 /** Runner-relative SF paths need a package prefix; absolute paths stay checkout-relative. */
 export function coveragePath({ file, suite, repo }: { file: string; suite: string; repo: string }, _options: Options = {}): string {
@@ -93,25 +96,74 @@ function table({ rows }: { rows: Row[] }, _options: Options = {}): string[] {
     ...rows.map(row => `${escapeCell({ text: row.file })} | ${percentages({ row }).map(value => value === 100 ? '100.0' : value.toFixed(2)).join(' | ')} | ${escapeCell({ text: gaps({ row }) })}`)];
 }
 
+/** An explicit census is authoritative even when empty. Loaded-only rendering is legacy input. */
+function reportRows({ shards, repo, inventory }: ReportInput, _optional: Options = {}) {
+  const { rows: measured, warnings } = mergeShards({ shards, repo });
+  if (inventory === undefined) return { rows: measured, warnings, ignoredCoverage: [] as string[] };
+  const images = new Map(measured.map(row => [row.file, row.image]));
+  const files = new Set(inventory);
+  return { rows: [...files].map(file => ({ file, image: images.get(file) })), warnings,
+    ignoredCoverage: measured.filter(row => !files.has(row.file)).map(row => row.file).sort() };
+}
+
+/** Missing executable counters stay unknown; zero-hit include records are still measured. */
+function inventoryFile({ row }: { row: Row }, _optional: Options = {}) {
+  const axis = ({ name }: { name: typeof AXES[number] }, _unused: Options = {}) => {
+    if (!row.image) return null;
+    const { found, hit } = row.image[name];
+    return { found, hit, pct: found === 0 ? 100 : hit * 100 / found };
+  };
+  return { file: row.file, area: coverageSourceArea({ file: row.file }) ?? 'outside census',
+    status: row.image ? 'MEASURED' : 'ABSENT-FROM-LCOV',
+    coverage: { line: axis({ name: 'line' }), branch: axis({ name: 'branch' }), funcs: axis({ name: 'funcs' }) },
+    uncovered: gaps({ row }) };
+}
+
+/** A status file alone does not prove usable coverage, and a truncated record is not coverage. */
+function hasCoverage({ text }: { text: string }, _optional: Options = {}): boolean {
+  return /^SF:[^\r\n]+\r?\n[\s\S]*?^end_of_record\s*$/m.test(text);
+}
+
+function inventoryEvidence({ rows, shards, excluded, ignoredCoverage, warnings }: {
+  rows: Row[]; shards: Shard[]; excluded: SourceExclusion[]; ignoredCoverage: string[]; warnings: string[];
+}, _optional: Options = {}) {
+  const files = [...rows].sort((a, b) => a.file.localeCompare(b.file)).map(row => inventoryFile({ row }));
+  const areas = [...new Set(files.map(row => row.area))].sort().map(area => {
+    const owned = files.filter(row => row.area === area);
+    return { area, files: owned.length, absent: owned.filter(row => row.status === 'ABSENT-FROM-LCOV').length };
+  });
+  const outcomes = shards.map(({ id, suite, outcome, text }) => ({ id, suite, outcome, coverageAvailable: hasCoverage({ text }) }));
+  return { complete: outcomes.length > 0 && warnings.length === 0 && outcomes.every(row => row.outcome === 'success' && row.coverageAvailable),
+    files, areas, excluded, ignoredCoverage, warnings, shards: outcomes };
+}
+
+function censusNotes({ excluded, ignoredCoverage }: { excluded: SourceExclusion[]; ignoredCoverage: string[] }, _optional: Options = {}): string[] {
+  return ['', '## Tracked source exclusions', '', 'path | reason', '---|---',
+    ...excluded.map(row => `${escapeCell({ text: row.file })} | ${escapeCell({ text: row.reason })}`),
+    '', '## LCOV paths outside the census', '', ...ignoredCoverage.map(text => `- ${escapeCell({ text })}`), ''];
+}
+
 /** Exact percentages decide membership; display rounding must not hide a remaining gap. */
-export function renderCoverageReport({ shards, repo, inventory = [] }: { shards: Shard[]; repo: string; inventory?: string[] }, _options: Options = {}): { markdown: string; summary: string } {
-  const { rows, warnings } = mergeShards({ shards, repo });
-  const known = new Set(rows.map(row => row.file));
-  rows.push(...inventory.filter(file => !known.has(file)).map(file => ({ file })));
+export function renderCoverageReport({ shards, repo, inventory, excluded = [] }: ReportInput, _options: Options = {}) {
+  const { rows, warnings, ignoredCoverage } = reportRows({ shards, repo, inventory });
+  const evidence = inventoryEvidence({ rows, shards, excluded, ignoredCoverage, warnings });
   const below = rows.filter(row => percentages({ row }).some(value => value < 100));
   const under99 = rows.filter(row => percentages({ row }).some(value => value < 99));
   const failed = shards.filter(shard => shard.outcome === 'failure').length;
-  const unavailable = shards.filter(shard => !['success', 'failure'].includes(shard.outcome) || !shard.text.trim()).length;
+  const unavailable = evidence.shards.filter(shard => !['success', 'failure'].includes(shard.outcome) || !shard.coverageAvailable).length;
   const header = ['# Tovu per-file cloud coverage', '',
     `Files at 100/100/100: **${rows.length - below.length}/${rows.length}**. Files below 99% on any axis: **${under99.length}**.`, '',
     `**${failed} shards had failing tests**. ${unavailable} shards unavailable, skipped, or missing coverage (of ${shards.length} expected).`, '',
     'Partial/red runs are informative lower bounds. Missing coverage is not evidence of passing tests.', '',
-    'Admin retains Vitest coverage.include zero-hit files. Desktop includes every disk-owned coverage area file; never-loaded counts are unknown. Root follows npm test:cov filtering (loaded files only).', '',
+    inventory === undefined ? 'Legacy loaded-record view; no tracked-source census was supplied.' : 'The tracked-source census owns the denominator across website, admin, desktop, site-chat, contracts, SDK, tooling and bundled content.', '',
+    'Absent LCOV files display 0% as unresolved gaps; executable counters are unknown (null in JSON). Zero-hit include records remain measured. Type-only files and barrels need individual exception review. Non-LCOV tooling is listed under exclusions and still needs its own measurement.', '',
+    `Shard evidence complete: **${evidence.complete ? 'yes' : 'no'}**. This describes runner artifacts, not full coverage or failure triage.`, '',
     'Node counts comments/blanks; Vitest uses a different denominator. Compare each file with its own runner. tsx indices may differ from source lines; branch lines are instrumented indices. Union reuses desktop hit identities (functions by name/ordinal, branches by line/ordinal); different instrumentation layouts may not correspond.', '',
     ...warnings.map(warning => `- ${warning}`), ''];
   const worst = [...below].sort((a, b) => Math.min(...percentages({ row: a })) - Math.min(...percentages({ row: b })) || a.file.localeCompare(b.file)).slice(0, 40);
-  return { markdown: [...header, ...table({ rows: below.sort((a, b) => a.file.localeCompare(b.file)) }), ''].join('\n'),
-    summary: [...header, 'Worst 40 files (lowest axis first):', '', ...table({ rows: worst }), ''].join('\n') };
+  return { markdown: [...header, ...table({ rows: below.sort((a, b) => a.file.localeCompare(b.file)) }),
+    ...censusNotes({ excluded, ignoredCoverage })].join('\n'),
+    summary: [...header, 'Worst 40 files (lowest axis first):', '', ...table({ rows: worst }), ''].join('\n'), inventory: evidence };
 }
 
 /** Expected identities make missing/failed setup artifacts visible, even when no tests started. */
@@ -129,12 +181,14 @@ export function readShards({ directory, layout }: { directory: string; layout: s
 }
 
 /** No test outcome changes this report's exit status; infrastructure errors still surface. */
-export function writeCoverageReport({ directory, layout, out, repo }: { directory: string; layout: string; out: string; repo: string }, _options: Options = {}): void {
+export function writeCoverageReport({ directory, layout, out, repo }: { directory: string; layout: string; out: string; repo: string }, options: InventoryOptions = {}): void {
   const shards = readShards({ directory, layout });
-  const { markdown, summary } = renderCoverageReport({ shards, repo, inventory: desktopInventory({ repo }) });
+  const { files, excluded } = trackedCoverageInventory({ repo }, options);
+  const { markdown, summary, inventory } = renderCoverageReport({ shards, repo, inventory: files, excluded });
   mkdirSync(out, { recursive: true });
   writeFileSync(path.join(out, 'coverage-report.md'), markdown);
   writeFileSync(path.join(out, 'coverage-summary.md'), summary);
+  writeFileSync(path.join(out, 'coverage-inventory.json'), JSON.stringify(inventory, null, 2) + '\n');
   if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, summary, { flag: 'a' });
 }
 
