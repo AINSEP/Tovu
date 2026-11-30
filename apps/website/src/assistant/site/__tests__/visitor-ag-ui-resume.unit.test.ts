@@ -224,3 +224,63 @@ test("a failed shutdown denial is reported while the parked execution is still c
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(h.reports, [error]);
 });
+
+test("a failed resume response or attachment denies and cleans up the claimed approval once", async () => {
+  for (const failureAt of ["response", "attachment"]) {
+    const error = new Error(`visitor ${failureAt} closed`);
+    const h = harness();
+    const held = h.held();
+    assert.equal(h.park({ held: { ...held, attach: (required: { segment: string }) => {
+      held.attach(required);
+      if (failureAt === "attachment") throw error;
+    } } }), true);
+    await assert.rejects(h.coordinator.resumeVisitorApproval({ input: resumeInput(), owner: OWNER,
+      attachResponse: (ids) => {
+        if (failureAt === "response") throw error;
+        return attachResponse(ids);
+      } }), (caught: unknown) => caught === error);
+    assert.deepEqual(h.events, [
+      ...(failureAt === "attachment" ? ["attach:segment:run-2"] : []), "settle:false", "cleanup:expired",
+    ]);
+    assert.deepEqual(h.confirms, [{ challengeId: CHALLENGE, allow: false, owner: OWNER }]);
+    assert.equal(await h.coordinator.resumeVisitorApproval({ input: resumeInput(), owner: OWNER, attachResponse }), "expired");
+    const ended = [...h.events];
+    h.clock.now += 120_000;
+    h.fireDue();
+    h.coordinator.shutdownVisitorApprovals();
+    assert.deepEqual(h.events, ended, "a consumed claim has no later expiry or shutdown cleanup");
+  }
+});
+
+test("a failed resume denial is reported without hiding the attachment failure or preventing cleanup", async () => {
+  const attachmentError = new Error("visitor response closed");
+  const denialError = new Error("confirmation backend closed");
+  const h = harness({ settle: async () => { throw denialError; } });
+  assert.equal(h.park(), true);
+  await assert.rejects(h.coordinator.resumeVisitorApproval({ input: resumeInput(), owner: OWNER,
+    attachResponse: () => { throw attachmentError; } }), (caught: unknown) => caught === attachmentError);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.deepEqual(h.events, ["settle:false", "cleanup:expired"]);
+  assert.deepEqual(h.reports, [denialError]);
+});
+
+test("a rejected confirmation aborts the claimed turn without submitting a second decision", async () => {
+  for (const payload of ["allow", "deny"]) {
+    const error = new Error("confirmation backend closed");
+    let rejectConfirmation!: (error: Error) => void;
+    const h = harness({ settle: () => new Promise<boolean>((_resolve, reject) => { rejectConfirmation = reject; }) });
+    assert.equal(h.park(), true);
+    const resuming = h.coordinator.resumeVisitorApproval({ input: resumeInput({ payload }), owner: OWNER, attachResponse });
+    const rejected = assert.rejects(resuming, (caught: unknown) => caught === error);
+    assert.equal(await h.coordinator.resumeVisitorApproval({ input: resumeInput(), owner: OWNER, attachResponse }), "expired");
+    assert.deepEqual(h.events, ["attach:segment:run-2", `settle:${payload === "allow"}`]);
+    rejectConfirmation(error);
+    await rejected;
+    h.clock.now += 120_000;
+    h.fireDue();
+    h.coordinator.shutdownVisitorApprovals();
+    assert.deepEqual(h.confirms, [{ challengeId: CHALLENGE, allow: payload === "allow", owner: OWNER }]);
+    assert.deepEqual(h.events, ["attach:segment:run-2", `settle:${payload === "allow"}`, "cleanup:expired"]);
+    assert.deepEqual(h.reports, [], "the route receives the original rejection for incident reporting");
+  }
+});
