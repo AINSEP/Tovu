@@ -178,7 +178,7 @@ jobs:
       - name: Test admin
         id: gate-admin-test
         continue-on-error: true
-        run: npm --prefix apps/admin test -- --maxWorkers=2 --minWorkers=1
+        run: npm --prefix apps/admin test -- --maxWorkers=2
 
       - name: Lint
         # No lint tool existed in this repo before this workflow. Added Biome (single
