@@ -40,6 +40,10 @@ export type ImportThemeFileToolDeps = ThemeToolDeps &
   Pick<MediaImportToolDeps, "mediaImportHttpClient" | "outboundTestOrigins" | "mediaImportEgressRefusalLog" | "siteBinding" | "resolveRoots"> &
   { mediaImportHttpClient: HttpClientPort };
 
+const THEME_BINARY_UNDO_GUIDANCE = " A replacement returns previousRevision with the retained path and undo instructions. " +
+  "To undo, use theme_trash_file on the current asset, then theme_restore_trashed_file on that revision with the same themeId. " +
+  "This preserves both versions byte for byte, including files over the text-read limit. A newly created file has no previousRevision.";
+
 const IMPORT_THEME_FILE_CATALOG: AgentToolDefinition = {
   name: "theme_import_file_from_url",
   description:
@@ -47,7 +51,7 @@ const IMPORT_THEME_FILE_CATALOG: AgentToolDefinition = {
     "into a theme's folder at the given path, e.g. assets/fonts/display.woff2 — then reference it from the theme's CSS " +
     "(`@font-face { src: url(\"../assets/fonts/display.woff2\") }`) or markup. The file's type is read from its bytes and must match the " +
     `path's extension. Replaces a file already at that path. Max ${THEME_IMPORT_MAX_BYTES / 1_000_000} MB. ` +
-    "SVG and other text files: use web_fetch_page + theme_write_file. To put an image in the media library instead, use media_import_from_url." + THEME_FILE_REPLACEMENT_GUIDANCE,
+    "SVG and other text files: use web_fetch_page + theme_write_file. To put an image in the media library instead, use media_import_from_url." + THEME_BINARY_UNDO_GUIDANCE + THEME_FILE_REPLACEMENT_GUIDANCE,
   sideEffects: "mutates-durable-state",
   authorization: { permission: THEME_WRITE_PERMISSION },
   inputSchema: {
@@ -82,8 +86,8 @@ export const importThemeFileAgentToolCatalog: AgentToolDefinition[] = [IMPORT_TH
     "Uses the same owner-selected roots and denied-file rules as fs_read_file. The tool cannot choose or widen a root. " +
     "Requires theme.edit; refuses generated/trash/compiled output, unsafe paths, unsupported or mismatched bytes. " +
     "Replaces the destination atomically and reloads the theme. Max 10 MB. " +
-    "Returns {themeId,path,contentType,bytes,sourcePath,status,errors}. For editable content images use media_import_local_file. " +
-    "SVG/text: fs_read_file then theme_write_file. For an https source use theme_import_file_from_url." + THEME_FILE_REPLACEMENT_GUIDANCE,
+    "Returns {themeId,path,contentType,bytes,sourcePath,status,errors} and previousRevision when replacing an asset. For editable content images use media_import_local_file. " +
+    "SVG/text: fs_read_file then theme_write_file. For an https source use theme_import_file_from_url." + THEME_BINARY_UNDO_GUIDANCE + THEME_FILE_REPLACEMENT_GUIDANCE,
   sideEffects: "mutates-durable-state",
   authorization: { permission: THEME_WRITE_PERMISSION },
   inputSchema: {

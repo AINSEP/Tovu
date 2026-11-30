@@ -18,7 +18,7 @@ import type {
   ThemeExploreSlugCollision,
   ThemeFileGroup,
 } from "./theme-explore-port.hooks";
-import { isOpenFileLoaded, keepsOpenFileSelected } from "./theme-explore-open-file.hooks";
+import { isOpenFileLoaded, keepsOpenFileSelected, reconcilePendingThemeExploreSelection } from "./theme-explore-open-file.hooks";
 import {
   resolveRequestedThemeExploreSelection,
   writeThemeExploreSelectionToUrl,
@@ -931,8 +931,10 @@ export function useThemeExplore(
   const [loadedFile, setLoadedFile] = useState<{ themeId: string; path: string } | null>(null);
   // A click, or a `?file=`/`?page=` change, that `select` or the initial-load effect is holding
   // (see `shouldAwaitFileText`), keyed by theme. Cleared when that read settles, or when another
-  // action sets the selection itself (a load, copy, rename or delete).
+  // action sets the selection itself (a load or copy), or the target disappears. Renames move it.
   const [pendingSelection, setPendingSelection] = useState<{ themeId: string; path: string } | null>(null);
+  // Updated with openFileRef during commit so delayed mutation replies see later clicks.
+  const pendingSelectionRef = useRef(pendingSelection);
   // Bumped by every `select` and by every start of the initial-load effect, so that effect can tell a
   // click landed after it started and must not be overridden (see `requestedSelectionMove`).
   const selectionGeneration = useSettlementGeneration();
@@ -993,6 +995,7 @@ export function useThemeExplore(
   const openFileRef = useRef<SelectionHoldSnapshot>({ themeId, selected, source, savedSource, loadedFile, view });
   useLayoutEffect(() => {
     openFileRef.current = { themeId, selected, source, savedSource, loadedFile, view };
+    pendingSelectionRef.current = pendingSelection;
   });
 
   useEffect(() => {
@@ -1166,15 +1169,21 @@ export function useThemeExplore(
       }
       setDetail(nextDetail);
       setFiles(serverFiles);
-      if (keepsOpenFileSelected({ serverFiles, open: openFileRef.current, themeId })) return serverFiles;
-      const path = defaultSelectedPath({ files: serverFiles, apiVersion: nextDetail.apiVersion });
-      setPendingSelection(null);
+      const open = openFileRef.current;
+      const pending = reconcilePendingThemeExploreSelection({ pending: pendingSelectionRef.current, themeId, files: serverFiles });
+      const keepOpen = keepsOpenFileSelected({ serverFiles, open, themeId });
+      const path = keepOpen ? open.selected : defaultSelectedPath({ files: serverFiles, apiVersion: nextDetail.apiVersion });
+      // Cancel a removed target before its delayed text can reopen it. A surviving target owns the URL.
+      if (pending !== pendingSelectionRef.current || !keepOpen) {
+        const file = serverFiles.find(entry => entry.path === (pending?.path ?? path));
+        if (file) writeThemeExploreSelectionToUrl(file);
+      }
+      setPendingSelection(pending);
+      if (keepOpen) return serverFiles;
       setSelected(path);
       setLoadedFile(null);
       setSource("");
       setSavedSource("");
-      const file = serverFiles.find((entry) => entry.path === path);
-      if (file) writeThemeExploreSelectionToUrl(file);
       return serverFiles;
     } catch (e) {
       if (!stillCurrent()) return null;
@@ -1320,6 +1329,30 @@ export function useThemeExplore(
     }
   }, [themeId, port, modifiedRefreshSettlement]);
 
+  const reconcileRenamedSelection = useCallback((
+    { nextFiles, from, to }: { nextFiles: ThemeExploreFile[]; from: string; to: string }, _optional = {},
+  ) => {
+    // Functional: the operator may have opened another file while this rename was in flight, and
+    // the selection and the loaded-file marker must follow the same current state. A rename of the
+    // open file keeps its text loaded (see `loadedFileAfterRename`), so the editor never renders
+    // unloaded and no re-read discards unsaved edits.
+    const renamed = nextFiles.find(file => file.path === to);
+    const pending = reconcilePendingThemeExploreSelection(
+      { pending: pendingSelectionRef.current, themeId, files: nextFiles },
+      { rename: { from, to } },
+    );
+    // The open file's old `?page=`/`?file=` would name nothing on a reload or a copied link.
+    // A newer held click owns the URL even while the renamed file remains open underneath it.
+    if (pending !== pendingSelectionRef.current || openFileRef.current.selected === from) {
+      const path = pending?.path ?? renamedPath({ path: openFileRef.current.selected, from, to });
+      const file = nextFiles.find(entry => entry.path === path);
+      if (file) writeThemeExploreSelectionToUrl(file);
+    }
+    setSelected(current => renamedPath({ path: current, from, to }));
+    setLoadedFile(current => loadedFileAfterRename({ loaded: current, rename: { themeId, from, to, renamed } }));
+    setPendingSelection(pending);
+  }, [themeId]);
+
   /**
    * Actually perform a rename against the server and reconcile local state — the one place both the
    * inline-edit fast path and the page-URL-change confirm dialog end up, so the two entry points
@@ -1334,7 +1367,7 @@ export function useThemeExplore(
    * The open file keeps its text through a rename: see `loadedFileAfterRename`.
    */
   const performRename = useCallback(
-    async (sourcePath: string, name: string) => {
+    async ({ sourcePath, name }: { sourcePath: string; name: string }, _optional = {}) => {
       const generation = renameSettlement.next();
       setRenaming(true);
       setError(null);
@@ -1357,16 +1390,7 @@ export function useThemeExplore(
         const { detail: nextDetail, files: nextFiles } = refetched;
         setDetail(nextDetail);
         setFiles(nextFiles);
-        // Functional: the operator may have opened another file while this rename was in flight, and
-        // the selection and the loaded-file marker must follow the same current state. A rename of the
-        // open file keeps its text loaded (see `loadedFileAfterRename`), so the editor never renders
-        // unloaded and no re-read discards unsaved edits.
-        const renamed = nextFiles.find((f) => f.path === r.path);
-        // The open file's old `?page=`/`?file=` would name nothing on a reload or a copied link.
-        if (renamed && openFileRef.current.selected === sourcePath) writeThemeExploreSelectionToUrl(renamed);
-        setSelected((current) => renamedPath({ path: current, from: sourcePath, to: r.path }));
-        setLoadedFile((current) => loadedFileAfterRename({ loaded: current, rename: { themeId, from: sourcePath, to: r.path, renamed } }));
-        setPendingSelection(null);
+        reconcileRenamedSelection({ nextFiles, from: sourcePath, to: r.path });
       } catch (e) {
         if (!renameSettlement.isCurrent({ generation })) return;
         setError(renameErrorMessage({ e, name, t: tRef.current }));
@@ -1377,7 +1401,7 @@ export function useThemeExplore(
         setRenameDraft("");
       }
     },
-    [themeId, port, renameSettlement, modifiedRefreshSettlement]
+    [themeId, port, renameSettlement, modifiedRefreshSettlement, reconcileRenamedSelection]
   );
 
   const startRename = useCallback(
@@ -1433,14 +1457,14 @@ export function useThemeExplore(
     }
 
     setRenamingPath(null);
-    void performRename(sourcePath, name);
+    void performRename({ sourcePath, name });
   }, [renamingPath, renameDraft, files, performRename, cancelRename]);
 
   const confirmPageRename = useCallback(async () => {
     if (!pageRenameWarning) return;
     const { path, name } = pageRenameWarning;
     setPageRenameWarning(null);
-    await performRename(path, name);
+    await performRename({ sourcePath: path, name });
   }, [pageRenameWarning, performRename]);
 
   const cancelPageRenameWarning = useCallback(() => setPageRenameWarning(null), []);
@@ -1542,7 +1566,6 @@ export function useThemeExplore(
       // dialog closes and the notice says so; a failed re-read drops the file from the list locally
       // (the one change a delete makes to it) and is reported as its own error.
       setDeleteTarget(null);
-      setPendingSelection(null);
       setNotice(translateWith({ t: tRef.current, key: "Deleted {file}", token: "file", value: path }));
       const refetched = await refetchAfterMutation({ themeId, port: cachedReads, t: tRef.current });
       const next = refetched.ok ? refetched : { detail, files: files.filter((f) => f.path !== path) };
@@ -1552,8 +1575,14 @@ export function useThemeExplore(
       // Deleting the open file falls back to the default one; the address bar follows it, the same
       // way the external-removal path in `refreshModifiedState` already does.
       const fallbackPath = defaultSelectedPath({ files: next.files, apiVersion: next.detail?.apiVersion });
-      const fallback = openFileRef.current.selected === path ? next.files.find((f) => f.path === fallbackPath) : undefined;
-      if (fallback) writeThemeExploreSelectionToUrl(fallback);
+      const pending = reconcilePendingThemeExploreSelection({ pending: pendingSelectionRef.current, themeId, files: next.files });
+      const open = openFileRef.current.selected;
+      if (pending !== pendingSelectionRef.current || open === path) {
+        const target = pending?.path ?? (open === path ? fallbackPath : open);
+        const file = next.files.find(entry => entry.path === target);
+        if (file) writeThemeExploreSelectionToUrl(file);
+      }
+      setPendingSelection(pending);
       setSelected((current) => (current === path ? fallbackPath : current));
     } catch (e) {
       setError(e instanceof Error ? e.message : tRef.current("failed to delete file"));

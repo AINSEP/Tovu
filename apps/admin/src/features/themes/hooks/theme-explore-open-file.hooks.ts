@@ -17,6 +17,21 @@ export function isOpenFileLoaded(
   return loaded !== null && loaded.themeId === themeId && loaded.path === selected;
 }
 
+/** A held HTML selection survives unrelated mutations, follows a known rename, and stops on removal. */
+export function reconcilePendingThemeExploreSelection(
+  { pending, themeId, files }: {
+    pending: { themeId: string; path: string } | null;
+    themeId: string;
+    files: ReadonlyArray<{ path: string }>;
+  },
+  { rename }: { rename?: { from: string; to: string } } = {},
+): { themeId: string; path: string } | null {
+  if (pending === null || pending.themeId !== themeId) return null;
+  const path = rename && pending.path === rename.from ? rename.to : pending.path;
+  if (!files.some(file => file.path === path)) return null;
+  return path === pending.path ? pending : { themeId, path };
+}
+
 /**
  * Whether a list-reconciling refresh leaves the open file selected: it is still listed, or its
  * loaded buffer holds unsaved text. A removed clean file gives way to the ordinary default; a removed

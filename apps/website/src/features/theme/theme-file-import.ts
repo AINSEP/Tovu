@@ -24,7 +24,7 @@ import type { HttpClientPort } from "#src/platform/http/index";
 import { sniffContentType } from "../media/index.js";
 import { fetchImage } from "../media-import/fetch-image.js";
 import { openFsFileForRead } from "../fs-files/fs-files.js";
-import { fileExtension } from "./file-identity-lock.js";
+import { fileExtension, originalPathFromTrashedPath } from "./file-identity-lock.js";
 import { MAX_THEME_FILE_BYTES, resolveThemeFilePath, ThemePathError } from "./theme-files.js";
 import { writeThemeBinaryFile } from "./theme-file-writing.js";
 
@@ -91,6 +91,7 @@ export interface ImportedThemeFile {
   contentType: string;
   bytes: number;
   sourceUrl: string;
+  previousRevision?: { trashedPath: string; note: string };
 }
 
 type ThemeImportDestination = { themeDir: string; themesRoot: string; relativePath: string };
@@ -129,8 +130,16 @@ function persistThemeImport(
       message: `'${source}' is ${contentType}, so '${relativePath}' needs a ${allowed.join(" or ")} extension. Nothing was saved.`,
     });
   }
-  writeThemeBinaryFile(required);
-  return { path: relativePath, contentType, bytes: bytes.byteLength };
+  let previousRevision: ImportedThemeFile['previousRevision'];
+  writeThemeBinaryFile(required, { onRevision: ({ trashedPath }, _optional = {}) => {
+    // Reading a font/image as text would corrupt invalid UTF-8, and large assets exceed that cap.
+    // Move the replacement aside first: restore refuses occupied destinations and keeps both versions.
+    // Identity operations require canonical paths even when import accepted dot segments.
+    const restorePath = originalPathFromTrashedPath({ trashedPath }) ?? relativePath;
+    previousRevision = { trashedPath,
+      note: `To undo, use theme_trash_file at '${restorePath}', then theme_restore_trashed_file with trashedPath '${trashedPath}', using the same themeId for both calls. This preserves both versions byte for byte.` };
+  } });
+  return { path: relativePath, contentType, bytes: bytes.byteLength, ...(previousRevision ? { previousRevision } : {}) };
 }
 
 /**
