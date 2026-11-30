@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SHARED_COMPONENTS_DICT } from "@jini-ai/admin/shell/components/shared-components-i18n";
 import { COMMON_I18N } from "../../lib/i18n-common";
 import { readFileSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import ts from "typescript";
 
@@ -261,11 +262,18 @@ describe("SHARED_COMPONENTS_DICT: cross-locale key parity", () => {
 
   it("covers literal t() keys read from the components and hooks that use this dictionary", () => {
     const used = new Set<string>();
-    for (const directory of ["Select", "WidgetPickerDialog", "WidgetConfigFields", "MediaPickerDialog", "EmbedInsertControl"]) {
-      const dir = path.resolve(__dirname, "..", directory);
-      for (const file of readdirSync(dir).filter((name) => /\.tsx?$/.test(name))) {
+    // The picker/placement components moved to `@jini-ai/cms` and only thin host bindings remain
+    // here, so the scan also reads the installed package's compiled call sites.
+    const cmsModule = (specifier: string) => path.dirname(createRequire(import.meta.url).resolve(`@jini-ai/cms/react/${specifier}`));
+    const dirs = [
+      ...["Select", "WidgetPickerDialog", "WidgetConfigFields", "MediaPickerDialog", "EmbedInsertControl"].map((directory) => path.resolve(__dirname, "..", directory)),
+      cmsModule("widgets/WidgetPickerDialog/WidgetPickerDialog"), cmsModule("widgets/WidgetConfigFields/WidgetConfigFields"),
+      cmsModule("widgets/EmbedInsertControl/EmbedInsertControl"), cmsModule("media/MediaPickerDialog/MediaPickerDialog"),
+    ];
+    for (const dir of dirs) {
+      for (const file of readdirSync(dir).filter((name) => /\.(tsx?|js)$/.test(name) && !name.endsWith(".d.ts"))) {
         const source = ts.createSourceFile(file, readFileSync(path.join(dir, file), "utf8"), ts.ScriptTarget.Latest, true,
-          file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+          file.endsWith(".tsx") ? ts.ScriptKind.TSX : file.endsWith(".js") ? ts.ScriptKind.JS : ts.ScriptKind.TS);
         const visit = (node: ts.Node) => {
           if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "t"
             && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) used.add(node.arguments[0].text);
