@@ -3,8 +3,6 @@ import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-conte
 import { createContributionRegistry } from "@jini-ai/core";
 import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "#src/assistant/index";
 import assert from "node:assert/strict";
-import childProcess from "node:child_process";
-import { syncBuiltinESMExports } from "node:module";
 import test from "node:test";
 
 import { ToolInputError, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
@@ -30,6 +28,7 @@ import { onExternalMcpRosterChanged, resetExternalMcpRosterChangeListenersForTes
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { probeExternalMcpServer } from "../../server/runtime/composition/external-mcp-probe.js";
 
 
 const contributions = {
@@ -503,7 +502,7 @@ test("an invalid submission (a stdio server with no command) is reported as { sa
 });
 
 // ---------------------------------------------------------------------------
-// 7. external_mcp_test_connection — readiness only, never connects
+// 7. external_mcp_test_connection — live probe of a saved hosted server
 // ---------------------------------------------------------------------------
 
 test("external_mcp_test_connection: unknown id reports ok:false with a named reason, does not throw", async () => {
@@ -552,60 +551,35 @@ test("external_mcp_test_connection: a disabled server reports ok:false without d
   assert.deepEqual(out, { ok: false, reason: "this server is disabled" });
 });
 
-test("external_mcp_test_connection: an enabled, resolvable server reports ok:true, and never launches or connects", async (t) => {
-  const { deps, repo } = fakeDeps();
-  await repo.upsert({
-    version: 1,
-    workspaceId: WORKSPACE_ID,
-    serverId: "ready-one",
-    label: null,
-    provisionedByPluginId: null,
-    transport: "streamable_http",
-    authMode: "none",
-    enabled: true,
-    command: null,
-    url: "https://example.test/mcp",
-    args: null,
-    allowedToolNames: null,
-    writeAllowedToolNames: null,
-    writeGrantsUpdatedByPrincipalId: null,
-    writeGrantsUpdatedAt: null,
-    envNames: null,
-    sealedEnv: null,
-    oauthProviderId: null,
-    oauthGrant: null,
-    oauthClientId: null,
-    oauthEndpointsJson: null,
-    oauthScopesJson: null,
-    oauthStatus: null,
-    oauthExpiresAt: null,
-    oauthTokenEnvName: null,
-    oauthRefreshLeaseUntil: null,
-    sealedOAuth: null,
-    aadVersion: 1,
-    oauthAadVersion: 1,
-    createdAt: NOW,
-    updatedAt: NOW,
-  });
+test("external_mcp_test_connection: a saved hosted server connects, lists tools and closes", async () => {
+  const { deps } = fakeDeps();
+  await connectedGrantSource({ deps, serverId: "ready-one", url: "https://example.test/mcp", names: ["read"] });
+  const calls: string[] = [];
+  deps.externalMcpProbe = ({ serverId }) => probeExternalMcpServer({ deps: { ...deps, connect: async ({ spec }) => {
+    assert.equal(spec.url, "https://example.test/mcp");
+    calls.push("connect");
+    return { listTools: async () => { calls.push("list"); return [{ name: "read", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }]; },
+      callTool: async () => assert.fail("Test connection must not invoke remote tools"), close: async () => { calls.push("close"); } };
+  } }, serverId });
+  const probe = tool(externalMcpRegistrations(deps), "external_mcp_test_connection");
+  const result = await call(probe, { input: { id: "ready-one" } }) as { ok: boolean; body: { tools: { remoteName: string }[]; probedAt: string } };
+  assert.equal(result.ok, true);
+  assert.equal(result.body.probedAt, NOW);
+  assert.deepEqual(result.body.tools.map(entry => entry.remoteName), ["read"]);
+  assert.deepEqual(calls, ["connect", "list", "close"]);
+});
 
+test("external_mcp_test_connection: a saved local command reports that live probing is unsupported", async () => {
+  const { deps, repo } = fakeDeps();
   await saveExternalMcpServer({ repo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: deps.clock }, {
     workspaceId: WORKSPACE_ID, serverId: "ready-stdio", transport: "stdio", command: "node", args: "", allowedToolNames: "", writeAllowedToolNames: "", enabled: true, principalId: PRINCIPAL_ID,
   });
-  const fetched = t.mock.method(globalThis, "fetch", async () => { throw new Error("a configuration probe must not connect"); });
-  const spawned = t.mock.method(childProcess, "spawn", () => { throw new Error("a configuration probe must not launch a process"); });
-  syncBuiltinESMExports();
-  try {
-    const probe = tool(externalMcpRegistrations(deps), "external_mcp_test_connection");
-    const out = await call(probe, { input: { id: "ready-one" } });
-    assert.deepEqual(out, { ok: true });
-    assert.deepEqual(await call(probe, { input: { id: "ready-stdio" } }), { ok: true });
-    assert.equal(fetched.mock.callCount(), 0);
-    assert.equal(spawned.mock.callCount(), 0);
-  } finally {
-    spawned.mock.restore();
-    fetched.mock.restore();
-    syncBuiltinESMExports();
-  }
+  deps.externalMcpProbe = ({ serverId }) => probeExternalMcpServer({ deps: { ...deps,
+    connect: async () => assert.fail("local commands cannot open a hosted probe session") }, serverId });
+  assert.deepEqual(await call(tool(externalMcpRegistrations(deps), "external_mcp_test_connection"), { input: { id: "ready-stdio" } }), {
+    ok: false, status: 400, body: { error: "probe is not available for local-command servers yet — type tool names directly instead",
+      code: "PROBE_UNSUPPORTED_TRANSPORT", details: { field: "transport" } },
+  });
 });
 
 // ---------------------------------------------------------------------------

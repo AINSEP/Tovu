@@ -15,6 +15,8 @@ import { externalMcpAgentToolCatalog } from "../../external-mcp-host-copy.js";
 import { buildExternalMcpSaveFormFields, mergeExternalMcpSavePrefill } from "@jini-ai/mcp/external/save-form";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { probeExternalMcpServer } from "../../../../server/runtime/composition/external-mcp-probe.js";
+import type { ExternalMcpProbeSessionFactory } from "@jini-ai/mcp/federation/hosted";
 
 
 for (const transport of ["streamable_http", "stdio"]) test(`static ${transport} token has a human-only secret field`, () => {
@@ -163,6 +165,13 @@ function cardFixture(repo = new InMemoryExternalMcpServerRepo()) {
     expire: () => { clock.advanceMs(6 * 60 * 1000); for (const callback of [...timers]) callback(); } };
 }
 
+/** Use the production saved-server probe; inject only the remote session, never a readiness result. */
+function wireLiveProbe({ fixture, connect = async () => assert.fail("invalid saved configuration must not open a session") }: {
+  fixture: ReturnType<typeof cardFixture>; connect?: ExternalMcpProbeSessionFactory;
+}, _optional = {}) {
+  fixture.deps.externalMcpProbe = ({ serverId }) => probeExternalMcpServer({ deps: { ...fixture.deps, connect }, serverId });
+}
+
 for (const [name, probe, code, message] of [
   ["connected", async () => ({ ok: true, body: {} }), "connected", "Connected."],
   ["authentication", async () => ({ ok: false, body: { code: "MCP_AUTH_REJECTED" } }), "MCP_AUTH_REJECTED", "The server rejected this token."],
@@ -259,7 +268,9 @@ test("an enabled connection that fails resolution returns the resolver's actiona
     url: "https://hosted.example/mcp", command: "", args: "", allowedToolNames: "", writeAllowedToolNames: "", accessToken: "test-static-token",
   });
   f.deps.siteAssistantSecretSealer = new AesGcmSecretSealer({ keyring: new InMemoryKeyring() });
-  assert.deepEqual(await f.call("external_mcp_test_connection", { id: "broken" }), { ok: false, reason: "its stored access token could not be decrypted — re-enter it in Settings → External MCP" });
+  wireLiveProbe({ fixture: f });
+  assert.deepEqual(await f.call("external_mcp_test_connection", { id: "broken" }), { ok: false, status: 502,
+    body: { error: "its stored access token could not be decrypted — re-enter it in Settings → External MCP", code: "MCP_SERVER_UNREACHABLE" } });
 });
 
 test("a connection deleted during configuration resolution returns the fallback reason", async () => {
@@ -277,7 +288,9 @@ test("a connection deleted during configuration resolution returns the fallback 
     url: "https://hosted.example/mcp", command: "", args: "", allowedToolNames: "", writeAllowedToolNames: "",
   });
   repo.armed = true;
-  assert.deepEqual(await f.call("external_mcp_test_connection", { id: "gone" }), { ok: false, reason: "this server's connection could not be resolved" });
+  wireLiveProbe({ fixture: f });
+  assert.deepEqual(await f.call("external_mcp_test_connection", { id: "gone" }), { ok: false, status: 502,
+    body: { error: "this server's connection could not be resolved", code: "MCP_SERVER_UNREACHABLE" } });
   assert.equal(await repo.findByServerId({ workspaceId: f.deps.workspaceId, serverId: "gone" }), null);
 });
 
@@ -300,7 +313,7 @@ for (const probe of [
   assert.deepEqual(await registration.handler({ executionId: "exec", principal: { id: "owner" }, run: { id: "run" }, input: { id: "public" }, signal: f.controller.signal }), probe);
 });
 
-test("the contributor without a live probe retains the configuration-only connection check", async () => {
+test("an unknown server is refused even when the contributor has no live probe", async () => {
   const f = cardFixture();
   const contributor = contributeExternalMcpTools({}, {});
   const registration = contributor.build(f.deps as never, { surfaceExchanges: f.surfaces }).find(r => r.descriptor.id === "external_mcp_test_connection")!;
@@ -334,7 +347,7 @@ test("omitting the model auth mode saves with the store's static-token default",
   assert.deepEqual(resolved.configs[0]!.target, { kind: "streamable_http", url: "https://hosted.example/mcp", headers: { authorization: "Bearer default-static-token" } });
 });
 
-test("a configuration check resolves an OAuth token through its injected service without disclosing it", async () => {
+test("a live connection test resolves an OAuth token, uses it and closes without disclosing it", async () => {
   const f = cardFixture();
   await saveExternalMcpServer({ repo: f.repo, sealer: f.sealer, keyring: f.deps.siteAssistantSecretKeyring, clock: f.clock }, {
     workspaceId: f.deps.workspaceId, principalId: "owner", serverId: "oauth", transport: "streamable_http", authMode: "oauth", enabled: true,
@@ -349,10 +362,18 @@ test("a configuration check resolves an OAuth token through its injected service
     resolveAccessToken: async input => { resolutions.push(input); return "private-oauth-token"; },
   } };
   f.deps.externalMcpOAuth = oauth as NonNullable<ExternalMcpToolDeps["externalMcpOAuth"]>;
+  const calls: string[] = [];
+  wireLiveProbe({ fixture: f, connect: async ({ spec }) => {
+    assert.equal(spec.headers?.authorization, "Bearer private-oauth-token");
+    calls.push("connect");
+    return { listTools: async () => { calls.push("list"); return []; },
+      callTool: async () => assert.fail("Test connection must not invoke tools"), close: async () => { calls.push("close"); } };
+  } });
   const result = await f.call("external_mcp_test_connection", { id: "oauth" });
-  assert.deepEqual(result, { ok: true });
+  assert.deepEqual(result, { ok: true, body: { tools: [], probedAt: f.clock.nowIso() } });
   assert.doesNotMatch(JSON.stringify({ result, emissions: f.emissions }), /private-oauth-token/);
   assert.deepEqual(resolutions, [{ serverId: "oauth" }]);
+  assert.deepEqual(calls, ["connect", "list", "close"]);
 });
 
 // L155 pins, written against the old handler before separating save/probe decisions.
