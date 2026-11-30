@@ -63,7 +63,7 @@ export type BootReadiness = Pick<
  *  `legacyPublishCredentialsReady` included: it is the composition's detached boot tail (widget
  *  adoption, then the legacy publish-credential copy), and closing under it logged "The database
  *  connection is not open" on every teardown. */
-export async function drainBootReadiness(deps: BootReadiness): Promise<void> {
+export async function drainBootReadiness(deps: BootReadiness, _optional = {}): Promise<void> {
   const results = await Promise.allSettled([
     deps.identityReady,
     deps.settingsReady,
@@ -78,8 +78,10 @@ export async function drainBootReadiness(deps: BootReadiness): Promise<void> {
     deps.legacyPublishCredentialsReady,
   ]);
   // A failed pass must not let teardown close beneath its still-running siblings.
-  const failed = results.find(result => result.status === "rejected");
-  if (failed?.status === "rejected") throw failed.reason;
+  // Retain every rejection so cloud triage sees the full boot failure.
+  const errors = results.flatMap(result => result.status === "rejected" ? [result.reason] : []);
+  if (errors.length === 1) throw errors[0];
+  if (errors.length > 1) throw new AggregateError(errors, "Site boot readiness passes failed", { cause: errors[0] });
 }
 
 /** Boots a fresh site of `dialect` and registers its teardown on `t`. */

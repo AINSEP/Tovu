@@ -14,8 +14,16 @@ node --import tsx --test development/scripts/__tests__/real-composition-registry
 Before the boot domain, run the fixture lifecycle regressions with the normal website preload:
 
 ```sh
-TSX_TSCONFIG_PATH=apps/site-chat/tsconfig.json node --import tsx --import ./development/test-support/composed-bundle-env.ts --test --test-concurrency=1 apps/website/src/server/__tests__/site-shutdown.unit.test.ts apps/website/src/server/__tests__/helper-teardown.unit.test.ts
+TSX_TSCONFIG_PATH=apps/site-chat/tsconfig.json node --import tsx --import ./development/test-support/composed-bundle-env.ts --test --test-concurrency=1 apps/website/src/server/__tests__/unrun-site-boot-readiness.test.ts apps/website/src/server/__tests__/site-shutdown.unit.test.ts apps/website/src/server/__tests__/helper-teardown.unit.test.ts
 ```
+
+Boot-readiness diagnostic contract (T33 round 3): wait for every declared readiness promise;
+rethrow a single rejection unchanged; retain multiple rejection values in declaration order in an
+`AggregateError`, with the first rejection as its cause. A failed readiness drain must still release
+the store through the existing shutdown queue. This extends the fixture's current all-settled
+pattern; it does not change application boot policy or introduce a new lifecycle abstraction.
+The readiness suite checks the actual helper and shutdown queue with controlled promises. Cloud
+must supply the runtime result; inspect all aggregate members when triaging a boot failure.
 
 The teardown tests inject filesystem/database/HTTP effects into the actual fixture declarations;
 their child processes deliberately fail for each injected fault. The parent suite must pass and

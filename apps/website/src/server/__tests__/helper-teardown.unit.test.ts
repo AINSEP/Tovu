@@ -74,7 +74,7 @@ for (const failure of ["prepare", "kernel", "none"]) {
   });
 }
 
-test("readiness rejection waits for every sibling before rethrowing the first listed error", async () => {
+test("readiness rejection waits for every sibling and retains all errors in declaration order", async () => {
   const drain = helper("drainBootReadiness", "./helpers/unrun-site-boot.ts", {});
   const first = new Error("first readiness failed"), second = new Error("second readiness failed");
   let release!: () => void;
@@ -87,7 +87,12 @@ test("readiness rejection waits for every sibling before rethrowing the first li
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(settled, false, "rejected while another boot write was still pending");
   } finally { release(); }
-  assert.equal(await draining, first);
+  const error = await draining;
+  assert.ok(error instanceof AggregateError);
+  assert.deepEqual(error.errors, [first, second]);
+  assert.equal(error.errors[0], first);
+  assert.equal(error.errors[1], second);
+  assert.equal(error.cause, first, "the first listed failure remains the primary cause");
 });
 
 test("reboot fixture reports background boot failure after closing HTTP and its store", async () => {
