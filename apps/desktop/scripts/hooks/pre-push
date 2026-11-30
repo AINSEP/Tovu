@@ -77,7 +77,10 @@ fi
 # The gates run on this checkout's files. When the pushed commit is not the checked-out HEAD (a
 # `git push origin <sha>:main` from another branch), passing them would vouch for a tree nobody pushed:
 # on 2026-11-28 that let 937dbd77aa reach CI, where its gates failed. Refuse rather than test the wrong code.
-head_sha="$(git rev-parse HEAD 2>/dev/null)"
+head_sha="$(git -C "$repo_root" rev-parse --verify HEAD 2>/dev/null)" || {
+  echo "pre-push: could not read the checked-out HEAD; desktop gates cannot verify the pushed commit." >&2
+  exit 1
+}
 for sha in ${gated_shas[@]+"${gated_shas[@]}"}; do
   if [ "$sha" != "$head_sha" ]; then
     echo "pre-push: pushed commit ${sha:0:10} is not the checked-out HEAD ${head_sha:0:10}, so the desktop gates here would test the wrong files." >&2
@@ -86,11 +89,39 @@ for sha in ${gated_shas[@]+"${gated_shas[@]}"}; do
   fi
 done
 
+# Comparing commit IDs alone misses local fixes to gate scripts, manifests and shared inputs.
+# Inspect the whole checkout: desktop gates also read root e2e types and website dependencies.
+# Repeat after gates so a successful command cannot approve files edited or committed mid-run.
+checkout_matches_gated_head() {
+  local observed_head checkout_status
+  observed_head="$(git -C "$repo_root" rev-parse --verify HEAD 2>/dev/null)" || {
+    echo "pre-push: could not read the checked-out HEAD; desktop gate evidence cannot be verified." >&2
+    return 1
+  }
+  if [ "$observed_head" != "$head_sha" ]; then
+    echo "pre-push: HEAD changed while desktop gates ran; check out the pushed commit and run the push again." >&2
+    return 1
+  fi
+  checkout_status="$(git -C "$repo_root" status --porcelain=v1 --untracked-files=all --ignore-submodules=none 2>/dev/null)" || {
+    echo "pre-push: could not inspect checkout cleanliness; git status failed. Run 'git status --short' to diagnose the checkout before retrying." >&2
+    return 1
+  }
+  if [ -n "$checkout_status" ]; then
+    echo "pre-push: checkout has uncommitted files; desktop gates would test files outside the pushed commit." >&2
+    echo "pre-push: commit or stash the changes, then push again from a clean checkout." >&2
+    return 1
+  fi
+  return 0
+}
+
+checkout_matches_gated_head || exit 1
+
 echo "pre-push: running apps/desktop quality gates (bypass with --no-verify)"
 
 # No pipe. A status read through a pipe is the PIPE's status, which is how `npm run admin:build` was
 # reported as "exits 0 while blocked" when it exits 1 correctly.
 if ( cd "$repo_root/apps/desktop" && npm run --silent gates ); then
+  checkout_matches_gated_head || exit 1
   exit 0
 fi
 
