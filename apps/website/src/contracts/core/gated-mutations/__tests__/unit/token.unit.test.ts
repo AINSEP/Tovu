@@ -228,3 +228,11 @@ test('expireToken reports missing atomic expiry without changing the minted toke
   });
   assert.deepEqual(await store.findByToken({ token: minted.confirmationToken }), minted);
 });
+
+test("an explicit token TTL overrides the host default and retains the ctok UUID wire format", () => {
+  const record = mintToken(baseMintParams({ ttlSeconds: 37 }));
+  assert.equal(record.createdAt, "2026-07-15T00:00:00.000Z");
+  assert.equal(record.expiresAt, "2026-07-15T00:00:37.000Z");
+  assert.equal(record.status, "minted");
+  assert.match(record.confirmationToken, /^ctok_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});

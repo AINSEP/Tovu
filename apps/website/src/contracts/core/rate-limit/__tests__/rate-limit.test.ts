@@ -15,6 +15,7 @@ import {
   ADMIN_SURFACE_FILES_PER_IP,
 } from "../rate-limit.js";
 import type { RateLimitProfile } from "@jini-ai/core/contracts/site/http-kit-rate-limit";
+import { createMemoryCounterStore } from "@jini-ai/http-kit/rate-limit";
 
 /**
  * @file Unit coverage for the REQ-14/AC-18 `LOGIN_STRICT` rate-limit
@@ -361,3 +362,36 @@ for (const [name, profile] of [["OUTBOUND_CALL_PER_IP", OUTBOUND_CALL_PER_IP], [
     assert.equal((await limiter.check({ key: "ip-2" })).allowed, true, "another IP has its own budget");
   });
 }
+
+test("a live maximum uses the supplied store without resetting already consumed requests", async () => {
+  const store = createMemoryCounterStore({});
+  const nowMs = Date.parse("2026-11-28T12:00:00.000Z");
+  await store.set({ key: "operator-42", state: { windowStartMs: nowMs, count: 1 } });
+  let max = 1;
+  const calls: unknown[] = [];
+  const limiter = createRateLimiter({ profile: LOGIN_STRICT, clock: { nowMs: () => nowMs } }, {
+    store, getMax: async (required, optional) => { calls.push([required, optional]); return max; },
+  });
+  assert.deepEqual(await limiter.check({ key: "operator-42" }), { allowed: false, retryAfterSeconds: 60 });
+  max = 3;
+  assert.deepEqual(await limiter.check({ key: "operator-42" }), { allowed: true });
+  assert.deepEqual(await limiter.check({ key: "operator-42" }), { allowed: true });
+  assert.deepEqual(await limiter.check({ key: "operator-42" }), { allowed: false, retryAfterSeconds: 60 });
+  assert.deepEqual(await store.get({ key: "operator-42" }), { windowStartMs: nowMs, count: 3 });
+  assert.deepEqual(calls, Array.from({ length: 4 }, () => [{ key: "operator-42" }, {}]));
+});
+
+test("a failed live maximum rejects without consuming budget and a later check can recover", async () => {
+  const store = createMemoryCounterStore({});
+  const failure = new Error("policy unavailable");
+  let fail = true;
+  const limiter = createRateLimiter({ profile: LOGIN_STRICT, clock: { nowMs: () => 0 } }, {
+    store, getMax: async () => { if (fail) throw failure; return 1; },
+  });
+  await assert.rejects(limiter.check({ key: "operator-42" }), error => error === failure);
+  assert.equal(await store.size({}), 0);
+  fail = false;
+  assert.deepEqual(await limiter.check({ key: "operator-42" }), { allowed: true });
+  assert.deepEqual(await limiter.check({ key: "operator-42" }), { allowed: false, retryAfterSeconds: 60 });
+  assert.deepEqual(await store.get({ key: "operator-42" }), { windowStartMs: 0, count: 1 });
+});

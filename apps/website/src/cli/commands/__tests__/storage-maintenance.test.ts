@@ -328,3 +328,219 @@ test("Commander clean defaults to preview, and --dry-run overrides --apply", asy
     lease.release();
   }
 });
+
+test("an empty clean prints a completed preview with nothing to clean", async t => {
+  const run = traced(await site(t));
+  assert.deepEqual(await runStorageCleanCommand(run.required), {
+    exitCode: 0, status: "done", dryRun: true, policies: [],
+  });
+  assert.equal(run.text(), "Nothing was deleted (dry run).\n  Nothing to clean.\n");
+});
+
+test("preview sizes distinguish unknown bytes, bytes below a megabyte, and megabytes", async t => {
+  const policies: RetentionPolicy[] = [
+    { id: "unknown", kind: "old-copy", measure: async () => ({ bytes: null }), sweep: async () => assert.fail("preview must not sweep") },
+    { id: "small", kind: "old-copy", measure: async () => ({ bytes: 1048575, items: 0 }), sweep: async () => assert.fail("preview must not sweep") },
+    { id: "large", kind: "old-copy", measure: async () => ({ bytes: 1048576, items: 3 }), sweep: async () => assert.fail("preview must not sweep") },
+  ];
+  const run = traced(await site(t), { policies });
+  assert.equal((await runStorageCleanCommand(run.required)).exitCode, 0);
+  assert.equal(run.text(), "Nothing was deleted (dry run).\n" +
+    "  unknown: could free an unknown amount\n  small: could free 1048575 B (0 item(s))\n  large: could free 1.0 MB (3 item(s))\n");
+});
+
+for (const failedAt of [0, 1, 2]) {
+  test(`a failed policy at position ${failedAt} keeps a mixed clean partial and names the retained items`, async t => {
+    const policies: RetentionPolicy[] = [0, 1, 2].map(index => ({
+      id: `copy-${index}`, kind: "old-copy", measure: async () => ({ bytes: 7 }),
+      sweep: async () => {
+        if (index === failedAt) throw new Error("Copy is in use.");
+        return { freedBytes: 7, removed: 2 };
+      },
+    }));
+    const run = traced(await site(t), { policies });
+    const result = await runStorageCleanCommand(run.required, { dryRun: false });
+    assert.equal(result.status, "partial");
+    assert.equal(result.exitCode, 2);
+    const expected = [0, 1, 2].map(index => index === failedAt
+      ? `  copy-${index}: kept for now. Copy is in use.`
+      : `  copy-${index}: freed 7 B, removed 2`);
+    assert.equal(run.text(), ["Clean finished; some items were kept and will be retried next time.", ...expected].join("\n") + "\n");
+  });
+}
+
+test("a stopped retention pass reports partial and preserves the interruption message", async t => {
+  const run = traced(await site(t));
+  run.required.createRunner = () => ({
+    runOnce: async ({ dryRun }) => ({ status: "stopped", dryRun }),
+    stop: async () => { run.trace.push("drain"); },
+  });
+  assert.deepEqual(await runStorageCleanCommand(run.required, { dryRun: false }), {
+    exitCode: 2, status: "partial", dryRun: false, policies: [],
+    message: "The clean stopped before it finished; nothing more was removed.",
+  });
+  assert.equal(run.text(), "The clean stopped before it finished; nothing more was removed.\n" +
+    "Clean finished; some items were kept and will be retried next time.\n");
+  assert.deepEqual(run.trace.slice(-3), ["drain", "close", "release"]);
+});
+
+for (const stage of ["open", "run", "stop", "close"] as const) {
+  test(`a ${stage} failure still releases the owned lease and prints only the incident id`, async t => {
+    const run = traced(await site(t));
+    const failure = new Error("private/path/secret");
+    const calls: unknown[] = [];
+    run.required.reportError = (required, optional) => { calls.push([required, optional]); return { errorId: "ERR-TEST" }; };
+    if (stage === "open") run.required.openExisting = async () => { run.trace.push("open"); throw failure; };
+    else {
+      run.required.openExisting = async () => ({ close: async () => { run.trace.push("close"); if (stage === "close") throw failure; } });
+      run.required.createRunner = () => ({
+        runOnce: async ({ dryRun }) => {
+          run.trace.push("run");
+          if (stage === "run") throw failure;
+          return { status: "completed", dryRun, startedAt: 0, finishedAt: 0, policies: [] };
+        },
+        stop: async () => { run.trace.push("stop"); if (stage === "stop") throw failure; },
+      });
+    }
+    assert.deepEqual(await runStorageCleanCommand(run.required), {
+      exitCode: 1, status: "error", dryRun: true, policies: [], message: "Could not clean this website (ERR-TEST).",
+    });
+    assert.deepEqual(calls, [[{ error: failure }, {}]]);
+    assert.equal(run.text(), "Could not clean this website (ERR-TEST).\n");
+    assert.deepEqual(run.trace.filter(item => ["open", "run", "stop", "close", "release"].includes(item)),
+      stage === "open" ? ["open", "release"] : ["run", "stop", "close", "release"]);
+  });
+}
+
+test("runner errors retain their policy context and the policy signal is aborted after draining", async t => {
+  const run = traced(await site(t));
+  const errors: unknown[] = [];
+  const failure = new Error("unreadable copy");
+  let signal: AbortSignal | undefined;
+  run.required.reportError = (required, optional) => { errors.push([required, optional]); return { errorId: "ERR-POLICY" }; };
+  run.required.policyFactory = required => { signal = required.signal; return []; };
+  run.required.createRunner = ({ reportError }) => ({
+    runOnce: async ({ dryRun }) => {
+      assert.equal(signal?.aborted, false);
+      reportError(failure, {});
+      reportError(failure, { policyId: "share-files" });
+      return { status: "completed", dryRun, startedAt: 0, finishedAt: 0, policies: [] };
+    },
+    stop: async () => { assert.equal(signal?.aborted, false); },
+  });
+  assert.equal((await runStorageCleanCommand(run.required)).exitCode, 0);
+  assert.deepEqual(errors, [[{ error: failure }, {}], [{ error: failure, policyId: "share-files" }, {}]]);
+  assert.equal(signal?.aborted, true);
+});
+
+test("a non-Error clean failure is normalized for the reporter without leaking its text", async t => {
+  const run = traced(await site(t));
+  run.required.claim = () => { throw "private failure"; };
+  const errors: unknown[] = [];
+  run.required.reportError = ({ error }) => { errors.push([error.name, error.message]); return { errorId: "ERR-STRING" }; };
+  assert.equal((await runStorageCleanCommand(run.required)).exitCode, 1);
+  assert.deepEqual(errors, [["Error", "private failure"]]);
+  assert.equal(run.text(), "Could not clean this website (ERR-STRING).\n");
+  assert.deepEqual(run.trace, []);
+});
+
+test("plain capabilities return and print exactly the bound operation list", () => {
+  const out = capture();
+  assert.deepEqual(runStorageCapabilitiesCommand({ stdout: out.stdout, compactStoppedSite: undefined }), ["report", "move", "clean"]);
+  assert.equal(out.text(), "Storage operations: report, move, clean\n");
+});
+
+const validMarker = { markerAt: 17, recoveryCopyPath: "/site/recovery.db", mainIdentity: "dev:ino" };
+for (const confirm of ["{", "null", "7", "true", '"marker"', "[]", "{}",
+  JSON.stringify({ ...validMarker, markerAt: "17" }),
+  '{"markerAt":1e400,"recoveryCopyPath":"/site/recovery.db","mainIdentity":"dev:ino"}',
+  JSON.stringify({ ...validMarker, recoveryCopyPath: null }),
+  JSON.stringify({ ...validMarker, mainIdentity: 5 }),
+]) {
+  test(`compact refuses malformed confirmation ${confirm} before calling the binding`, async t => {
+    const dir = await site(t);
+    const out = capture();
+    const { binding, calls } = fakeBinding();
+    assert.equal(await runStorageCompactCommand({ dir, stdout: out.stdout, binding }, {
+      resolve: "restore-copy", database: "content", confirm, json: true,
+    }), 1);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(JSON.parse(out.text()), { status: "refused",
+      message: "A decision needs --database content|chat and --confirm with the marker the storage panel showed; nothing was changed.",
+    });
+  });
+}
+
+test("a confirmed restore-copy takes precedence over resume and drops unreviewed marker fields", async t => {
+  const dir = await site(t);
+  const out = capture();
+  const { binding, calls, confirmations } = fakeBinding();
+  assert.equal(await runStorageCompactCommand({ dir, stdout: out.stdout, binding }, {
+    resolve: "restore-copy", database: "content", resume: true,
+    confirm: JSON.stringify({ ...validMarker, action: "keep-current", database: "chat", extra: "unreviewed" }),
+  }), 0);
+  assert.deepEqual(calls, [`resolve:${dir}`]);
+  assert.deepEqual(confirmations, [{ action: "restore-copy", database: "content", markerAt: 17, recoveryCopyPath: "/site/recovery.db", mainIdentity: "dev:ino" }]);
+  assert.equal(out.text(), "Kept.\n");
+});
+
+test("compact hides non-Error failures and explains an empty resume", async t => {
+  const dir = await site(t);
+  const { binding } = fakeBinding();
+  const failure = capture();
+  assert.equal(await runStorageCompactCommand({ dir, stdout: failure.stdout, binding: {
+    ...binding, compact: async () => { throw "private path"; },
+  } }, { json: true }), 1);
+  assert.deepEqual(JSON.parse(failure.text()), { status: "error", message: "Could not compact this website (Error)." });
+  const resumed = capture();
+  assert.equal(await runStorageCompactCommand({ dir, stdout: resumed.stdout, binding }, { resume: true }), 0);
+  assert.equal(resumed.text(), "No interrupted restore to finish.\n");
+});
+
+test("Commander storage report uses the supplied environment and writes one JSON document", async t => {
+  const dir = await site(t);
+  await writeFile(path.join(dir, ".site-meta.json"), JSON.stringify({ siteId: "report-fixture", storage: { kind: "pglite" } }));
+  await mkdir(path.join(dir, "custom-media"));
+  await writeFile(path.join(dir, "custom-media", "photo.jpg"), Buffer.alloc(37));
+  const out = capture();
+  const exits: number[] = [];
+  const program = new Command("tovu").exitOverride();
+  registerStorageCommands({ program, stdout: out.stdout, env: { TOVU_MEDIA_UPLOADS_DIR: path.join(dir, "custom-media") }, setExitCode: code => { exits.push(code); } });
+  await program.parseAsync(["storage", "report", dir, "--json"], { from: "user" });
+  const report = JSON.parse(out.text());
+  assert.equal(report.siteDir, dir);
+  assert.equal(report.categories.uploads.bytes, 37);
+  assert.deepEqual(report.elsewhere, []);
+  assert.equal(out.text().split("\n").length, 2);
+  assert.deepEqual(exits, []);
+});
+
+test("opening clean handles without a share catalog never creates one or reserves an identity", async t => {
+  const dir = await site(t);
+  const calls: unknown[] = [];
+  const ports = storageCleanPorts({
+    claim: () => assert.fail("opening handles must not claim a lease itself"),
+    resolvePaths: (required, optional) => {
+      calls.push([required, optional]);
+      return { contentDbPath: path.join(dir, "content.db"), chatDbPath: path.join(dir, "chat.db") };
+    },
+  });
+  const handles = await ports.openExisting({ siteDir: dir }, { writable: false });
+  assert.equal(handles.registry, undefined);
+  await handles.close();
+  assert.deepEqual(calls, [[{ dir }, { reserveIdentity: false }]]);
+  assert.equal(existsSync(path.join(dir, "ops")), false);
+  assert.equal(existsSync(path.join(dir, "content.db")), false);
+  assert.equal(existsSync(path.join(dir, "chat.db")), false);
+});
+
+for (const code of [undefined, 7, "EACCES /private/file", "A".repeat(33), "bad-code"]) {
+  test(`clean diagnostics omit unsafe errno ${String(code)} and absent policy context`, t => {
+    const calls: unknown[] = [];
+    t.mock.method(console, "error", (...args: unknown[]) => { calls.push(args); });
+    const ports = storageCleanPorts({ claim: () => assert.fail("unused"), resolvePaths: () => assert.fail("unused") });
+    const { errorId } = ports.reportError({ error: Object.assign(new TypeError("private secret"), { code }) }, {});
+    assert.match(errorId, /^ERR-/);
+    assert.deepEqual(calls, [["[storage-clean]", { errorId, diagnostic: { name: "TypeError" } }]]);
+  });
+}
