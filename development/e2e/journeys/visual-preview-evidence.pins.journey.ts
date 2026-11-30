@@ -2,11 +2,47 @@
 import { test, expect } from "../support/bug-pin-fixtures.js";
 import { createAdminChatDriver } from "../support/admin-chat-driver.js";
 import { createPreviewImage, expectDecodedPreview, attachVisualEvidence } from "../support/visual-preview-evidence.js";
+import { installVisualPreviewRun } from "../support/visual-preview-run.js";
+import { createSentPreviewFiles, expectSentPreview, expectSavedPreviewTurn, reloadPreviewTurn } from "../support/visual-sent-preview-evidence.js";
+import { assistantJourneyApi, putExecutionSetting } from "../support/assistant-journey-state.js";
 
 test.use({
   browserName: "chromium", headless: true,
   locale: "en-US", timezoneId: "UTC", colorScheme: "light",
   deviceScaleFactor: 1, reducedMotion: "reduce",
+});
+
+test.describe("T30 attachment preview browser evidence — sent and reloaded", () => {
+  for (const width of [1280, 390]) {
+    for (const kind of ["gallery", "text", "unsupported"] as const) {
+      test(`sent ${kind} previews and reload metadata retain the same attachments at ${width}px`, async ({ page, browser }, testInfo) => {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        const run = await installVisualPreviewRun({ page });
+        const chat = createAdminChatDriver({ page });
+        await chat.open();
+        await putExecutionSetting({ api: assistantJourneyApi({ page }), key: "mode", valueJson: "local-cli" });
+        await chat.open({ navigate: true });
+        const conversationId = await chat.newConversation();
+        const files = await createSentPreviewFiles({ page, kind });
+        // Separate picker batches also prove the sent gallery retains the first upload.
+        for (const { file } of files) await chat.attach({ files: [file] }, { via: "picker" });
+        await expect(chat.ui.attachmentChips).toHaveCount(files.length);
+        await chat.send({ text: "T30 sent attachment preview evidence" });
+        await chat.waitForAnswer({ outcome: "succeeded" });
+        expect(run.starts).toHaveLength(1);
+        const submitted = run.starts[0];
+        expect(submitted.conversationId).toBe(conversationId);
+        await expect(chat.ui.attachmentChips).toHaveCount(0);
+        await expectSavedPreviewTurn({ page, chat, submitted, files });
+        await expectSentPreview({ page, browser, testInfo, chat, files, messageId: submitted.userMessage.id, reloaded: false });
+        await reloadPreviewTurn({ page, chat, submitted, files });
+        await expectSentPreview({ page, browser, testInfo, chat, files, messageId: submitted.userMessage.id, reloaded: true });
+        expect(run.starts, "Reload and opening previews must never start another run").toHaveLength(1);
+        await expect(chat.ui.errors).toHaveCount(0);
+        await expect(chat.ui.messageErrors).toHaveCount(0);
+      });
+    }
+  }
 });
 
 test.describe("T30 attachment preview browser evidence", () => {

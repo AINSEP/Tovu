@@ -50,7 +50,41 @@ and no horizontal overflow. It attaches evidence without creating another baseli
 
 Attachment evidence also covers gallery buttons and arrow keys with two images whose
 left/right pixel colors are reversed, plus a UTF-8 text preview and an opaque file's
-honest metadata at phone width. All use the real picker/upload pipeline without a
-model turn. Sent-message persistence and reopening after reload remain a later slice;
-the current Jini preview contract intentionally falls back to metadata when its
-session-only byte cache is gone.
+honest metadata at phone width. These staged checks use the real picker/upload pipeline
+without a model turn.
+
+The sent/reloaded matrix adds gallery, UTF-8 text and opaque files at 1280 and 390
+pixels, with the dock open. It uses the real picker, uploads, Send action and chat
+history API. `visual-preview-run.ts` intercepts run admission and completion; it
+writes the exact submitted user message (with its pending flag cleared) and a fixed
+terminal assistant reply through the real chat API. Its injected writer is tested
+with an in-memory transcript in `development/scripts/__tests__/visual-preview-run.test.ts`.
+No upload, attachment read or history endpoint is intercepted. Alternative BYOK and
+AG-UI starts are refused by the fixture, so a mode change cannot contact a model.
+This proves the preview and stored-transcript browser path; it does not prove real
+daemon admission, attachment claim, atomic acceptance or durable run recovery.
+
+Before reload, both gallery images must decode to their own pixels and sent text
+must match the complete UTF-8 fixture. After an actual document reload (without
+re-uploading), every sent attachment must show filename/type/size metadata and the
+explicit unavailable-preview notice, with no broken image or empty text pane. This
+is the current Jini session-only cache contract, not a promise to retain preview
+bytes. Assertions retain the conversation/user-message IDs and exact attachment
+references, names, kinds and byte counts, exercise button/keyboard gallery navigation
+in both states, and check dismissal, focus restoration and composer/message errors.
+Each state attaches images and environment JSON without approving a baseline.
+
+Cloud checks for this slice:
+
+```sh
+node --import tsx --test development/scripts/__tests__/visual-preview-run.test.ts
+npx tsc --project development/tsconfig.e2e.json
+npx playwright test --config=development/playwright.journeys.config.ts --project=chromium --update-snapshots=none visual-preview-evidence.pins.journey.ts --grep 'sent and reloaded'
+```
+
+The pinned capture runner already selects this suite and includes these six tests.
+None of these commands was run during the edit-only dispatch. Confirm the published
+Jini package's submitted-message and checkpoint contracts in cloud, then review the
+16 new sent/reloaded screenshot records and their environment JSON. Review existing
+target evidence before refreshing any theme baseline or repeating a visitor daemon
+exchange; browser transport fixtures do not establish that exchange.
