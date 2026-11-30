@@ -9,3 +9,10 @@ Next: install Node 24 + pnpm, build Jini, run script tests + pnpm -r test to re-
 ## 2026-11-30T07:15:18Z — PROGRESS
 
 Setup OK: Node v24.22.3, pnpm install OK, pnpm --no-bail -r build exit 0. Script vitest (scripts/__tests__): 11 failed files / 59 passed — matches CI log count. 4 of them are 5s/10s timeouts (likely load-only; will re-run with longer timeout). pnpm -r test running in background.
+
+## 2026-11-30T07:17:23Z — PROGRESS
+
+Dispatched 2 subagents on scripts/__tests__ (disjoint files):
+- Group A: check-package-layers.injection, extract-s3-source-contracts, optional-peer-contract, plugin-release-consistency, check-why-comments (vitest "No test suite found" — node:test file), connection-card.packed.
+- Group B: 4 real-tree-scan timeouts (check-env-access, check-error-disclosure-callers, fetch-query-isolation, leaf-import-closures — all pass with 120s timeout) + coupling-isolation (hook timeout masking 5 real reachability-set assertion failures).
+Workspace run (pnpm -r --no-bail test) still in progress; failures so far: agent-runtime loads-without-integrations (6), core provider-neutral (3), db loads-without-driver (2), http-kit http-error-log-redaction (1), integrations vault-adapter (1), plugin-fixture-provider package.test (1).
