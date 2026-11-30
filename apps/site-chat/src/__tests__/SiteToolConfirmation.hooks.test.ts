@@ -84,3 +84,28 @@ for (const replacement of [false, true]) test(`late React failure cannot revive 
   assert.equal(control.pending, replacement ? next : null, 'late failure preserves the replacement or expired prompt');
   assert.equal(control.sendFailed, false, 'late failure cannot add a notice');
 });
+
+test('a rejected React decision shows failure and releases the send lock for an explicit retry', async t => {
+  const { dom, restore } = installDom();
+  const root = createRoot(dom.window.document.getElementById('root')!);
+  let control!: ReturnType<typeof useSiteToolConfirmation>;
+  let sends = 0;
+  const confirm = async () => {
+    if (++sends === 1) throw new TypeError('approval connection closed');
+    return true;
+  };
+  function Host() {
+    control = useSiteToolConfirmation({ confirm });
+    return null;
+  }
+  t.after(async () => { await act(async () => root.unmount()); restore(); });
+  await act(async () => root.render(React.createElement(Host)));
+  act(() => control.receive({ directive }));
+  await act(async () => { await control.decide({ allow: true }); });
+  assert.equal(control.pending, directive);
+  assert.equal(control.sendFailed, true);
+  assert.equal(sends, 1, 'rejection never retries automatically');
+  await act(async () => { await control.decide({ allow: true }); });
+  assert.equal(sends, 2);
+  assert.equal(control.pending, null);
+});

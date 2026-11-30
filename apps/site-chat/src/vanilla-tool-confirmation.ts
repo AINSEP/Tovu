@@ -10,6 +10,23 @@ function toolConfirmationStrip({ element }: { element: HTMLElement }, _options =
   return { strip, label, allow };
 }
 
+/** Only the live card may change after an answer settles; rejected sends use the same retry notice. */
+function createVanillaDecision({ confirm, directive, active, clear, failed }: {
+  confirm: AnswerToolConfirmation; directive: ToolConfirmationDirective; active: () => boolean;
+  clear: () => void; failed: () => void;
+}, _optional = {}) {
+  let sending = false;
+  return async ({ allow }: { allow: boolean }, _options = {}) => {
+    if (sending) return;
+    sending = true;
+    let ok = false;
+    try { ok = await confirm({ challengeId: directive.challengeId, allow }); }
+    catch { ok = false; }
+    finally { sending = false; }
+    if (active()) { if (ok) clear(); else failed(); }
+  };
+}
+
 function bindVanillaToolConfirmation(required: {
   element: HTMLElement; document: Document; strip: HTMLElement; label: HTMLSpanElement; allow: HTMLButtonElement; cancel: HTMLButtonElement; labelText: () => string;
   original: { text: string | null; go: string | null; hidden: boolean }; previous: HTMLElement | null; render: () => void; decide: (required: { allow: boolean }) => void; clear: () => void;
@@ -73,7 +90,7 @@ export function createVanillaToolConfirmation({ element, document, confirm }: { 
     strip.setAttribute('aria-label', directive.title);
     label.setAttribute('role', 'status');
     let active = true;
-    let sending = false, sendFailed = false;
+    let sendFailed = false;
     const labelText = () => sendFailed ? `${directive.title} ${directive.summary} ${sendFailureText}` : `${directive.title} ${directive.summary}`;
     const render = () => {
       if (!active) return;
@@ -81,15 +98,8 @@ export function createVanillaToolConfirmation({ element, document, confirm }: { 
       label.textContent = labelText();
       allow.textContent = 'Allow';
     };
-    const decide = async ({ allow: accepted }: { allow: boolean }) => {
-      if (sending) return;
-      sending = true;
-      const ok = await confirm({ challengeId: directive.challengeId, allow: accepted });
-      sending = false;
-      if (!active) return;
-      if (ok) clear();
-      else { sendFailed = true; render(); }
-    };
+    const decide = createVanillaDecision({ confirm, directive, active: () => active,
+      clear: () => clear(), failed: () => { sendFailed = true; render(); } });
     const unbind = bindVanillaToolConfirmation({ element, document, strip, label, allow, cancel, labelText, original, previous, render, decide, clear: () => clear() });
     clear = () => {
       active = false;

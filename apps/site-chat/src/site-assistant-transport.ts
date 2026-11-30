@@ -53,6 +53,8 @@ const UNCONSULTED_CUSTOM_EVENT_NAMES = { usage: "usage", status: "status", exten
  *  "Replying…". The server sends no keep-alive frames, and a reply can pause while it searches
  *  content, so this is generous; any received chunk restarts it. */
 const IDLE_TIMEOUT_MS = 90_000;
+/** Match the visitor card and server confirmation window; waiting for a human is not stream idle. */
+const APPROVAL_WAIT_MS = 60_000;
 const TIMEOUT_REASON = "the site took too long to respond";
 /** Oldest-dropped-first turn cap and per-turn character cap for the `history` sent alongside a
  *  message — matches `assistant/site/history.ts`'s server-side defaults in VALUE only (the server is
@@ -216,13 +218,29 @@ type RunArgs = {
 /** The server's logical run for this visitor turn, pinned by its first delivered page action. */
 type PageRunPin = { runId: string | undefined };
 
+/** A parked card has its own deadline. Failed answer I/O cannot renew that approval window. */
+function createVisitorRunTimers({ controller, flags, idleTimeoutMs }: {
+  controller: AbortController; flags: { settled: boolean; timedOut: boolean }; idleTimeoutMs: number;
+}, _optional = {}) {
+  let idle: ReturnType<typeof setTimeout> | undefined;
+  let approval: ReturnType<typeof setTimeout> | undefined;
+  const expire = () => { flags.timedOut = true; controller.abort(); };
+  return {
+    armIdle: () => { if (!flags.settled) { clearTimeout(idle); idle = setTimeout(expire, idleTimeoutMs); } },
+    park: () => { clearTimeout(idle); approval = setTimeout(expire, Math.min(APPROVAL_WAIT_MS, idleTimeoutMs)); },
+    clearApproval: () => { clearTimeout(approval); },
+    clear: () => { clearTimeout(idle); clearTimeout(approval); },
+  };
+}
+
 /** Run bookkeeping: one settle, one error at most, and the idle timer. Settled runs stay silent. */
 function createRunLifecycle({ input, handlers, options, runId, controller, idleTimeoutMs, activeRuns, approvals }: RunArgs, _options = {}) {
   const collected: AgentEvent[] = [];
   const flags = { settled: false, failed: false, replied: false, timedOut: false };
-  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  const timers = createVisitorRunTimers({ controller, flags, idleTimeoutMs });
   let parked: ParkedApproval | undefined;
   const clearApproval = (): void => {
+    timers.clearApproval();
     if (parked && approvals.get(parked.challengeId) === parked) approvals.delete(parked.challengeId);
     parked = undefined;
   };
@@ -230,14 +248,10 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
     clearApproval();
     parked = approval;
     approvals.set(approval.challengeId, approval);
+    timers.park();
   };
   // Unlike admin detach, closing a visitor subscription stops the provider turn.
   const abort = () => controller.abort();
-  const armIdleTimer = (): void => {
-    if (flags.settled) return;
-    clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => { flags.timedOut = true; controller.abort(); }, idleTimeoutMs);
-  };
   const fail = ({ error }: { error: unknown }, _failOptions = {}): void => {
     if (flags.settled || flags.failed) return;
     flags.failed = true;
@@ -247,7 +261,7 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
     if (flags.settled) return;
     const noReply = expectReply && !flags.failed && !flags.replied;
     flags.settled = true;
-    clearTimeout(idleTimer);
+    timers.clear();
     input.signal.removeEventListener("abort", abort);
     controller.signal.removeEventListener("abort", onAbort);
     activeRuns.delete(runId);
@@ -265,7 +279,7 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
   controller.signal.addEventListener("abort", onAbort, { once: true });
   if (input.signal.aborted) abort();
   else input.signal.addEventListener("abort", abort, { once: true });
-  return { collected, flags, armIdleTimer, fail, finish, setApproval };
+  return { collected, flags, armIdleTimer: timers.armIdle, fail, finish, setApproval, clearApproval };
 }
 type RunLifecycle = ReturnType<typeof createRunLifecycle>;
 
@@ -276,6 +290,7 @@ interface VisitorWire {
   readonly runId: string;
   readonly reduction: AgUiToAgentTranslationState;
   started: boolean;
+  responded: boolean;
   streaming: boolean;
   /** This segment ended with an approval interrupt: its body closing is not a lost terminal. */
   interrupted: boolean;
@@ -315,10 +330,15 @@ function parkApproval({ directive, ctx }: { directive: ToolConfirmationDirective
   const challengeId = directive.challengeId;
   ctx.wire.interrupted = true;
   ctx.wire.reduction.toolCalls.clear();
-  const answer = createAgUiAnswerOnce<ApprovalDecision, boolean>({
-    submit: ({ choice }) => resumeApproval({ ctx, challengeId, decision: choice }),
-  }, {});
-  life.setApproval({ approval: { challengeId, ...answer } });
+  const submit = async ({ choice }: { choice: ApprovalDecision }): Promise<boolean> => {
+    const ok = await resumeApproval({ ctx, challengeId, decision: choice });
+    // Only an unaccepted connection failure stays retryable. HTTP refusals and accepted streams
+    // settle or consume the right; the server's one-use claim also protects an ambiguous delivery.
+    if (!ok && !life.flags.settled) answer = createAgUiAnswerOnce({ submit }, {});
+    return ok;
+  };
+  let answer = createAgUiAnswerOnce({ submit }, {});
+  life.setApproval({ approval: { challengeId, answer: (required, optional) => answer.answer(required, optional) } });
   args.options.onToolConfirmation?.({ directive });
 }
 
@@ -462,13 +482,15 @@ function createVisitorRequest({ ctx }: { ctx: EventContext }, _options = {}) {
       body: JSON.stringify(input),
       signal,
     });
+    wire.responded = true;
     if (!response.ok) {
-      ctx.accepted?.(false);
       await failOnRefusal({ response, life });
+      ctx.accepted?.(false);
       // The run is already settled with the refusal; this only stops the agent from reading a body.
       throw new Error("refused before streaming");
     }
     wire.streaming = true;
+    if (ctx.accepted) life.clearApproval();
     ctx.accepted?.(true);
     return response;
   };
@@ -478,6 +500,9 @@ function handleStreamFailure({ error, ctx }: { error: unknown; ctx: EventContext
   const { life, wire } = ctx;
   ctx.accepted?.(false);
   if (wire.interrupted || life.flags.settled) return;
+  // No response means the visitor can explicitly resend this still-live card. Its original
+  // deadline remains armed; an accepted segment or an HTTP refusal follows the terminal path.
+  if (ctx.accepted && !wire.responded) return;
   // Before the body streams, failures are classified (network, refusal body); a broken or
   // invalid stream gets the fixed recovery wording and keeps its cause privately.
   life.fail({ error: wire.streaming ? new Error(UNCLASSIFIED_FAILURE_REASON, { cause: error }) : error });
@@ -493,7 +518,7 @@ async function performRun(
   // Armed before headers: a server that never answers is as stuck as one that stops mid-reply.
   life.armIdleTimer();
   const wire: VisitorWire = {
-    threadId: runInput.threadId, runId: runInput.runId, started: false, streaming: false, interrupted: false,
+    threadId: runInput.threadId, runId: runInput.runId, started: false, responded: false, streaming: false, interrupted: false,
     reduction: createAgUiToAgentTranslationState({ customEventNames: UNCONSULTED_CUSTOM_EVENT_NAMES }, {
       acceptToolCall: ({ toolCallName }) => toolCallName === PAGE_ACTION_TOOL_NAME,
       maxToolArgsChars: MAX_PAGE_ACTION_ARGS_CHARS,
