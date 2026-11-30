@@ -7,6 +7,7 @@ import type { AgentSessionStore } from "@jini-ai/daemon/store/agent-sessions";
 import { CONCURRENT_RUN_REFUSAL_MESSAGE } from "../../../../assistant/agent-session-preset.js";
 import { createLiveRunTracker } from "@jini-ai/daemon/session-coordination";
 import { captureDaemonRun } from "./helpers/daemon-source.js";
+import { SITE_GUIDE_POINTER } from "../../../../assistant/site-guide-pointer.js";
 
 /**
  * @file Behaviour pins for every branch of `onStarted`'s async continuation and its
@@ -17,6 +18,18 @@ import { captureDaemonRun } from "./helpers/daemon-source.js";
 
 const CONVERSATION = "conv-pinned";
 const OTHER_RUN = "other-live-run";
+
+test("child runs receive the main site's build guidance even when the parent has no pinned plugins", async () => {
+  const input = await captureDaemonRun({ prompt: "Redesign this site" });
+  assert.deepEqual(input.subagentStartContext?.ids, []);
+  const instructions = input.subagentStartContext?.instructions ?? "";
+  assert.ok(instructions.includes(SITE_GUIDE_POINTER));
+  assert.match(instructions, /search_agent_plugin_local/);
+  assert.match(instructions, /load_agent_plugin\(\{"pluginId":"ui-ux-design"\}\)/);
+  assert.match(instructions, /load_agent_plugin\(\{"pluginId":"tovu-theme"\}\)/);
+  assert.match(instructions, /every parent plugin/);
+  assert.doesNotMatch(instructions, /<<SUBAGENT_DISPATCH>>/);
+});
 
 type DurableAttempt = Pick<DurableRun, "cancelReason"> & { readonly message: Pick<DurableRun["message"], "runStatus"> };
 type DurablePort = Pick<DurableRunStore, "captureSession"> & {
@@ -409,6 +422,24 @@ describe("onStarted — argv-bound adapters receive offered plugin guidance as p
       return def ? { ...def, argvPromptPosition: "last" as const, mcpIsolation: { perRun: "fixture@2026-11-05" } } : def;
     };
   };
+
+  test("deferred guidance keeps child design instructions without dispatch placeholders or false delivery claims", async () => {
+    const commits: unknown[] = [];
+    const input = await captureDaemonRun({ prompt: "Redesign this site" }, { bindings: {
+      getAgentDef: await argvLastClaude(),
+      siteTools: { start: async () => {}, withRun: ({ fn }: { fn: () => unknown }) => fn(), finish() {},
+        offerPluginGuidance: async () => ({ prefix: "", refusalPrefix: "", pluginIds: [], offer }),
+        commitPluginGuidance: async (required: unknown) => { commits.push(required); } },
+    } });
+    const selection = input.argvPromptVariants;
+    assert.ok(selection);
+    assert.deepEqual(selection.candidates.map(candidate => candidate.id), ["full", "catalog", "pointer", "base"]);
+    for (const candidate of selection.candidates) assert.doesNotMatch(candidate.prompt, /<<SUBAGENT_DISPATCH>>/);
+    assert.deepEqual(input.subagentStartContext?.ids, []);
+    assert.ok(input.subagentStartContext?.instructions.includes(SITE_GUIDE_POINTER));
+    await selection.onSelected({ runId: "daemon-test-run", id: "catalog" });
+    assert.deepEqual(commits, [{ runId: "daemon-test-run", offerId: "offer-1", deliveredIds: [] }]);
+  });
 
   test("the pinned prefix leads the prompt, every variant keeps it, and only the full variant commits the offered ids", async () => {
     const offers: unknown[] = [];

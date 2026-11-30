@@ -11,6 +11,7 @@ import { ASSISTANT_SETTING_SOURCES } from "./assistant-system-overlay.js";
 import { resolveAssistantRuntimeLaunch, type AssistantRuntimeGuidanceInput } from "./assistant-runtime-guidance.js";
 import { getCustomFsRoot } from "@jini-ai/cms/fs-files/custom-root-store";
 import { pluginPromptSelection } from "./agent-plugin-prompt-variants.js";
+import { SITE_GUIDE_POINTER } from "#src/assistant/site-guide-pointer";
 import { claimBrowserForRun, releaseBrowserForRun } from "./assistant-browser-lease.js";
 import { createAtomicWriterPort, createFileLockPort } from "@jini-ai/node-adapters/fs";
 import { backupOriginalOnce, withFileLock, writeFileAtomicAsync, writeJsonFileAtomicAsync } from "@jini-ai/platform/fs";
@@ -84,7 +85,8 @@ function executeRun(ports: LaunchPorts, _optional = {}) {
     nativeToolAccess,
     nativeCapabilities,
     ...(argvPromptVariants ? { argvPromptVariants } : {}),
-    subagentStartContext: { ids: pluginIds, instructions: 'Before you start, call load_agent_plugin for every parent plugin and follow it. Discover Tovu tools with search_tools, describe before executing, honor approvals, and keep file searches inside the site.' },
+    // Children also need first-turn discovery when the parent's optional guidance was deferred.
+    subagentStartContext: { ids: pluginIds, instructions: SITE_GUIDE_POINTER + 'Before you start, call load_agent_plugin for every parent plugin and follow it. Discover Tovu tools with search_tools, describe before executing, honor approvals, and keep file searches inside the site.' },
     cliParity: nativeToolAccess,
     ...(parityEnv ? { env: parityEnv } : {}),
     // Explicit capability denies are applied by the runtime after this legacy native grant.
