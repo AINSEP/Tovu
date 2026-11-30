@@ -190,6 +190,9 @@ return function validAction(exchangeId: string) {
 }
 
 // Migrated from surface-abuse.spec.ts; original pin intent and why comments follow.
+// Current live-exchange binding, anonymous-delivery and terminal-replay coverage lives in
+// assistant-approval-abuse.journey.ts (@live, Claude Code or Codex). Keep the historical token
+// cases below retired: a passing live-exchange journey does not revive that removed protocol.
 test.describe("Bug pin: surface-abuse", () => {
 const validAction = createSurfaceAbuseValidAction();
 /**
