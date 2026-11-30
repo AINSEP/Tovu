@@ -26,7 +26,9 @@ const SCANNED_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".mjs", ".js", ".json
 /**
  * The generic seam files and folders (repo-relative). Folders are scanned recursively. The admin's
  * `AgentPluginSurfaceFrame` and `use-agent-plugin-surfaces` hook moved into `@jini-ai/admin`
- * (`screens/plugins`) with the admin extraction, so they are no longer Tovu files to scan here.
+ * (`screens/plugins`) with the admin extraction, so they are no longer Tovu files to scan here. Likewise
+ * `AgentPluginDetailsModal` moved to `@jini-ai/agent-plugins/react`; `AgentPlugins.tsx` is the Tovu
+ * file that now mounts it with the host's surface frame and surfaces port, so it is scanned instead.
  */
 const SEAMS = [
   "apps/website/src/features/agent-plugins",
@@ -38,7 +40,7 @@ const SEAMS = [
   "apps/website/src/server/runtime/composition/agent-plugin-connections.ts",
   "apps/website/src/server/runtime/composition/modules/agent-plugins.ts",
   "apps/website/src/server/runtime/composition/__tests__/agent-plugin-connections.vertical-slice.test.ts",
-  "apps/admin/src/features/plugins/AgentPluginDetailsModal.tsx",
+  "apps/admin/src/features/plugins/AgentPlugins.tsx",
   "apps/admin/src/features/plugins/hooks/use-host-admin-surface-frame.hooks.ts",
   "apps/admin/src/features/plugins/hooks/agent-plugin-surfaces-dependencies.hooks.ts",
   "apps/admin/src/features/plugins/__tests__/agent-plugin-surface-frame.unit.test.tsx",
