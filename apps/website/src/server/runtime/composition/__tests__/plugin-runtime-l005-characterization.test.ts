@@ -3,8 +3,8 @@ import test, { type TestContext } from 'node:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { InMemoryPluginActivationRepo, createPluginSourcePolicy, pluginCapabilitySet, setPluginEnabled } from '@jini-ai/plugins/host';
-import { definePlugin } from '@tovu/sdk';
+import { InMemoryPluginActivationRepo, PluginHookFailedError, createPluginSourcePolicy, pluginCapabilitySet, setPluginEnabled } from '@jini-ai/plugins/host';
+import { definePlugin, HOOK_CONTENT_ENTRY_BEFORE_SAVE } from '@tovu/sdk';
 import { WORD_COUNT_MANIFEST } from '#src/features/plugin-runtime/built-ins/word-count/index';
 import { composePluginRuntime, type PluginRuntimeSource } from '../plugin-runtime.js';
 
@@ -57,6 +57,39 @@ test('L005: an unavailable boot conflict inventory detaches previously loaded pl
   t.mock.method(repo, 'listAll', async () => { calls++; if (calls === 2) throw new Error('inventory unavailable'); return list(); });
   await runtime.attachEnabledPluginsAtBoot();
   assert.equal(runtime.pluginLoadedVersion({ id: 'pin' }), undefined);
+});
+
+test('hook quarantine emits the Tovu lifecycle event once at the failure threshold and detaches the plugin', async t => {
+  t.mock.method(console, 'warn', () => {});
+  const repo = new InMemoryPluginActivationRepo();
+  const captures: unknown[][] = [];
+  const source: PluginRuntimeSource = { source: 'built-in', entryPath: 'built-in:pin',
+    manifest: { ...manifest, capabilities: ['hooks.attach'], hooks: [HOOK_CONTENT_ENTRY_BEFORE_SAVE] },
+    importModule: async () => ({ default: definePlugin({ setup(sdk) {
+      sdk.addFilter(HOOK_CONTENT_ENTRY_BEFORE_SAVE, async () => { throw new Error('fixture hook failure'); });
+    } }) }),
+  };
+  const runtime = composePluginRuntime({ workspaceId: 'ws', clock, activationRepo: repo, sources: [source], failureThreshold: 2,
+    productTracker: () => ({ capture: (...args) => { captures.push(args); } }),
+  });
+  await repo.save({ workspaceId: 'ws', pluginId: 'pin', version: manifest.version, enabled: true, updatedAt: '1970-01-01T00:00:00.000Z' });
+  await runtime.onPluginEnabled('pin');
+  t.after(() => runtime.onPluginDisabled('pin'));
+  const entry = { id: 'draft-7', workspaceId: 'ws', title: 'Draft', slug: 'draft', status: 'draft' as const, bodyJson: {}, ext: {} };
+  await assert.rejects(runtime.beforeSaveHook(entry), PluginHookFailedError);
+  assert.deepEqual(captures, []);
+  assert.equal((await repo.getActivation({ workspaceId: 'ws', pluginId: 'pin' }))?.enabled, true);
+  await assert.rejects(runtime.beforeSaveHook(entry), PluginHookFailedError);
+  assert.deepEqual(captures, [[
+    { name: 'plugin_quarantined', userId: 'system' },
+    { properties: { pluginId: 'pin', pluginKind: 'cms', reasonClass: 'lifecycle' } },
+  ]]);
+  const quarantined = await repo.getActivation({ workspaceId: 'ws', pluginId: 'pin' });
+  assert.equal(quarantined?.enabled, false);
+  assert.equal(quarantined?.quarantineFailureCount, 2);
+  assert.equal(quarantined?.quarantinedAt, '1970-01-01T00:00:00.000Z');
+  assert.deepEqual(await runtime.beforeSaveHook(entry), {});
+  assert.equal(captures.length, 1, 'the detached hook neither fails nor reports another quarantine');
 });
 
 test('L005: source reload with no enabled activations publishes without attaching code', async t => {

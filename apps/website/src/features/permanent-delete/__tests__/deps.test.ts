@@ -11,6 +11,8 @@ import { buildPermanentDeleteDeps } from "#src/server/runtime/composition/perman
 import { InMemoryPrincipalRepo, InMemoryPrincipalRoleRepo, InMemoryPrincipalPolicyRepo, InMemoryRoleRepo,
   InMemoryRolePolicyRepo, InMemoryPolicyPermissionRepo } from "@jini-ai/user-management/server";
 import type { PrincipalRecord } from "@jini-ai/core/contracts/site/user-management";
+import { ToolInputError } from "@jini-ai/core";
+import { portFake } from "#src/server/__tests__/helpers/port-fake";
 
 const row = (id: string, entityType = "post", entityId = `entity-${id}`): TrashItem => ({
   id, workspaceId: "ws", entityType, entityId, trashedAt: "2026-10-01T00:00:00Z", purgeAfter: "2026-12-01T00:00:00Z",
@@ -297,4 +299,54 @@ test("media purge rechecks references after confirmation and refuses lookup fail
   h.setMediaReferences(new Error("reference lookup failed"));
   await assert.rejects(plan.execute(), /reference lookup failed/);
   assert.deepEqual(h.effects, []);
+});
+
+test("MCP deletion snapshots nested credential bytes so an in-place rotation invalidates old consent", async () => {
+  const h = harness();
+  const record = { serverId: "target", label: "Reviewed server", sealed: { ciphertext: "first-ciphertext" } };
+  h.setRecord(record);
+  const plan = await h.deps.prepare("external_mcp_delete", "target", "owner");
+  assert.deepEqual(plan.details, [{ label: "Count", value: "1" }, { label: "Item", value: "Reviewed server (target)" }]);
+  record.sealed.ciphertext = "rotated-ciphertext";
+  await assert.rejects(plan.execute(), { name: "ToolInputError", message: "external_mcp_delete: item changed while confirmation was open. Request a new confirmation; nothing was deleted." });
+  assert.deepEqual(h.effects, []);
+  const reviewedAgain = await h.deps.prepare("external_mcp_delete", "target", "owner");
+  assert.deepEqual(await reviewedAgain.execute(), { removed: true, id: "target", restartRequired: true });
+  assert.deepEqual(h.effects, [{ serverDeleted: { workspaceId: "ws", serverId: "target" } }]);
+});
+
+test("a comment purge that loses its target after the snapshot returns the specific not-found refusal", async () => {
+  const calls: unknown[] = [];
+  const record = { id: "comment-7", authorName: "Reviewed author", body: "Reviewed body" };
+  const deps = buildPermanentDeleteDeps(portFake<Parameters<typeof buildPermanentDeleteDeps>[0]>({
+    workspaceId: "workspace-7",
+    commentRepo: { findById: async (input: unknown) => { calls.push({ read: input }); return record; } },
+    commentWriteService: { purge: async (input: unknown) => { calls.push({ purge: input }); return { ok: false }; } },
+  }));
+  const plan = await deps.prepare("comments_purge_comment", "comment-7", "reviewing-owner");
+  assert.deepEqual(plan.details, [{ label: "Count", value: "1" }, { label: "Item", value: "Comment by Reviewed author (comment-7)" }]);
+  await assert.rejects(plan.execute(), error => {
+    assert.ok(error instanceof ToolInputError);
+    assert.equal(error.message, "comments_purge_comment: item was not found. List the resource and check its id.");
+    return true;
+  });
+  assert.deepEqual(calls, [
+    { read: { workspaceId: "workspace-7", id: "comment-7" } },
+    { read: { workspaceId: "workspace-7", id: "comment-7" } },
+    { purge: { workspaceId: "workspace-7", id: "comment-7", actorPrincipalId: "reviewing-owner", note: null } },
+  ]);
+});
+
+test("built-in MCP deletion is refused before looking up or deleting saved configuration", async () => {
+  const calls: unknown[] = [];
+  const deps = buildPermanentDeleteDeps(portFake<Parameters<typeof buildPermanentDeleteDeps>[0]>({ workspaceId: "workspace-7", builtInExternalMcpServerIds: ["host-tools"],
+    externalMcpServerRepo: {
+      findByServerId: async (input: unknown) => { calls.push({ read: input }); return null; },
+      deleteByServerId: async (input: unknown) => { calls.push({ delete: input }); return true; },
+    },
+  }));
+  await assert.rejects(deps.prepare("external_mcp_delete", "host-tools", "reviewing-owner"), {
+    name: "ToolInputError", message: "built-in MCP connections cannot be removed",
+  });
+  assert.deepEqual(calls, []);
 });
