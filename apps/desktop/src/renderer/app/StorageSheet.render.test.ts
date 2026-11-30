@@ -224,3 +224,119 @@ test('the confirmation names the action and item for anything but a sign-in remo
   assert.equal(STORAGE_SHEET_COPY.confirmDetail({ preview: ready('trash-folder', 'Old blog') }), 'Move to Trash: Old blog?');
   assert.equal(STORAGE_SHEET_COPY.confirmDetail({ preview: ready('compact', 'Bakery') }), 'Compact: Bakery?');
 });
+
+test('Storage sizes use binary units, retain small fractions, and stop scaling at TB', () => {
+  const examples: readonly (readonly [number, string])[] = [
+    [0, '0 B'], [1, '1 B'], [1023, '1023 B'],
+    [1024, '1 KB'], [1025, '1 KB'], [1536, '1.5 KB'],
+    [9 * 1024, '9 KB'], [9.5 * 1024, '9.5 KB'], [10 * 1024, '10 KB'], [10.5 * 1024, '11 KB'],
+    [1024 ** 2, '1 MB'], [1.5 * 1024 ** 2, '1.5 MB'],
+    [1024 ** 3, '1 GB'], [1024 ** 4, '1 TB'], [1024 ** 5, '1024 TB'],
+  ];
+  for (const [bytes, expected] of examples) {
+    assert.equal(STORAGE_SHEET_COPY.bytes({ bytes }), expected, `${bytes} bytes`);
+  }
+});
+
+test('the Storage launcher closes an open sheet on a second press without asking for an action', async (t) => {
+  const calls: string[] = [];
+  const slot = { useStorageSheet: fakeHook(VIEW, calls), copy: STORAGE_SHEET_COPY, components: { Button: StorageButton } };
+  const view = mount({ t, element: createElement(StorageSheetLauncher, { slot }) });
+  const sheet = () => view.container.querySelector('section[aria-label="Storage"]');
+  const launcher = view.container.querySelector<HTMLButtonElement>('button.topnav__storage');
+  assert.equal(launcher?.textContent, 'Storage');
+  assert.equal(sheet(), null);
+  await view.click({ el: launcher });
+  assert.equal(sheet()?.querySelector('h2')?.textContent, 'Storage');
+  assert.match(sheet()?.textContent ?? '', /Bakery/);
+  await view.click({ el: launcher });
+  assert.equal(sheet(), null);
+  assert.deepEqual(calls, []);
+});
+
+test('Clean and Compact preview the selected site in a multi-site list', async (t) => {
+  const view = await renderSheet(t, {
+    ...VIEW,
+    sites: [
+      { id: 's-bakery', label: 'Bakery', totalBytes: 0, automaticBytes: 0, files: 0 },
+      { id: 's-cafe', label: 'Cafe', totalBytes: 1536, automaticBytes: 1024, files: 2 },
+      { id: 's-deli', label: 'Deli', totalBytes: null, automaticBytes: null, files: 1 },
+    ],
+    tidy: { actions: ['clean', 'compact'] },
+  });
+  const rows = [...view.container.querySelectorAll('.storage-sheet__sites li')];
+  assert.deepEqual(rows.map((row) => row.querySelector('span')?.textContent), ['Bakery', 'Cafe', 'Deli']);
+  const cafe = rows.find((row) => row.querySelector('span')?.textContent === 'Cafe');
+  assert.ok(cafe);
+  assert.match(cafe.textContent ?? '', /1\.5 KB/);
+  const buttons = [...cafe.querySelectorAll('button')];
+  assert.deepEqual(buttons.map((button) => button.textContent), ['Clean', 'Compact']);
+  await act(async () => { buttons[0]!.click(); });
+  assert.deepEqual(view.calls, ['ask:clean:s-cafe']);
+  assert.equal(view.container.querySelector('[role="alertdialog"]')?.getAttribute('aria-label'), 'Clean');
+  await view.click('Cancel');
+  await act(async () => { buttons[1]!.click(); });
+  assert.deepEqual(view.calls, ['ask:clean:s-cafe', 'cancel', 'ask:compact:s-cafe']);
+  assert.equal(view.container.querySelector('[role="alertdialog"]')?.getAttribute('aria-label'), 'Compact');
+});
+
+test('only a dismissed folder with an issued ID offers Move to Trash', async (t) => {
+  const view = await renderSheet(t, {
+    ...VIEW,
+    otherFolders: [
+      { id: 'backup-kept', label: 'Backups', kind: 'backups', bytes: 0 },
+      { id: 'folder-trash', label: 'Old blog', kind: 'dismissed-site', bytes: 1024 },
+      { id: null, label: 'Unidentified site', kind: 'dismissed-site', bytes: null },
+    ],
+  });
+  const rows = [...view.container.querySelectorAll('.storage-sheet__folders li')];
+  assert.deepEqual(rows.map((row) => [row.querySelector('span')?.textContent,
+    [...row.querySelectorAll('button')].map((button) => button.textContent)]), [
+    ['Backups', []], ['Old blog', ['Move to Trash']], ['Unidentified site', []],
+  ]);
+  await view.click('Move to Trash');
+  assert.deepEqual(view.calls, ['ask:trash-folder:folder-trash']);
+  assert.equal(view.container.querySelector('[role="alertdialog"]')?.getAttribute('aria-label'), 'Move to Trash');
+});
+
+for (const [result, message] of [
+  [{ state: 'declined' }, 'Nothing was changed.'],
+  [{ state: 'kept', reason: 'in-use' }, 'Kept: it is in use or changed. Nothing was removed.'],
+] as const) {
+  const { state } = result;
+  test(`Storage displays ${state}, refreshes unchanged items, and clears the message on the next request`, async (t) => {
+    const calls: unknown[][] = [];
+    let listings = 0;
+    const bridge: StorageSheetBridge = {
+      list: async () => {
+        calls.push(['list']);
+        return { ...VIEW, sites: [{ ...VIEW.sites[0]!, label: `Bakery revision ${++listings}` }] };
+      },
+      preview: async (input) => {
+        calls.push(['preview', input]);
+        return { state: 'ready', confirmationId: 'review-g1', action: 'remove-sign-in', label: 'Unknown website' };
+      },
+      act: async (input) => { calls.push(['act', input]); return result; },
+    };
+    const slot = storageSheetSlot({ enabled: true, bridge });
+    assert.ok(slot);
+    const view = mount({ t, element: createElement(StorageSheet, { ...slot, onClose: () => {} }) });
+    await settle();
+    assert.equal(view.container.querySelector('.storage-sheet__sites li > span')?.textContent, 'Bakery revision 1');
+    await view.click({ el: view.byText({ text: 'Remove sign-in' }) });
+    assert.equal(view.container.querySelector('[role="alertdialog"]')?.getAttribute('aria-label'), 'Remove sign-in');
+    assert.deepEqual(calls, [['list'], ['preview', { id: 'g1', action: 'remove-sign-in' }]]);
+    await view.click({ el: view.byText({ text: 'Confirm' }) });
+    assert.equal(view.container.querySelector('[role="status"]')?.textContent, message);
+    assert.equal(view.container.querySelector('[role="alertdialog"]'), null);
+    assert.equal(view.container.querySelector('.storage-sheet__sites li > span')?.textContent, 'Bakery revision 2');
+    assert.match(view.container.querySelector('.storage-sheet__sign-ins')?.textContent ?? '', /Unknown website/);
+    assert.deepEqual(calls, [['list'], ['preview', { id: 'g1', action: 'remove-sign-in' }],
+      ['act', { confirmationId: 'review-g1' }], ['list']]);
+    await view.click({ el: view.byText({ text: 'Remove sign-in' }) });
+    assert.equal(view.container.querySelector('[role="status"]'), null, 'the previous outcome is no longer current');
+    assert.equal(view.container.querySelector('[role="alertdialog"]')?.getAttribute('aria-label'), 'Remove sign-in');
+    assert.deepEqual(calls, [['list'], ['preview', { id: 'g1', action: 'remove-sign-in' }],
+      ['act', { confirmationId: 'review-g1' }], ['list'], ['preview', { id: 'g1', action: 'remove-sign-in' }]]);
+  });
+}
