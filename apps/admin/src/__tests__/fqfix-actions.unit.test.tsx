@@ -8,9 +8,13 @@ import { createFakePluginsPort } from '@/features/plugins/hooks/plugins-dependen
 import { useSkills } from '@/features/skills/skills-host.hooks';
 import { useInvalidate } from '@jini-ai/ui/fetch-query';
 import type { InstalledSkill } from '@jini-ai/core/contracts/site/installed-skill';
+import { ApiError } from '@/lib/admin-http/request';
 
 beforeEach(() => vi.stubGlobal('fetch', async () => Response.json({ data: [] })));
 afterEach(() => { vi.unstubAllGlobals(); sessionStorage.clear(); });
+/** A server-side failure the screens may quote. A plain `Error`'s text is redacted to the call
+ *  site's fallback since B259 (f4b1a25333), so the distinct messages below come as ApiErrors. */
+const serverError = (message: string) => new ApiError({ message, status: 500 });
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>(done => { resolve = done; });
@@ -22,7 +26,7 @@ describe('fq action completion', () => {
     const port = createFakeRecoveryPort({ status: { costClass: 'cheap', banner: null }, points: [] });
     const { result } = renderHook(() => useRecovery({ port, host: RECOVERY_HOST }));
     await waitFor(() => expect(result.current.points).toEqual([]));
-    port.createRestorePoint = async () => { throw new Error('Capture refused'); };
+    port.createRestorePoint = async () => { throw serverError('Capture refused'); };
     await act(async () => { await result.current.createRestorePoint(); });
     expect(result.current.error).toBe('Capture refused');
     port.createRestorePoint = async () => ({ restorePoint: { id: 'rp-new', costClass: 'cheap', kind: 'full' } });
@@ -70,7 +74,7 @@ describe('fq action completion', () => {
     const refresh = deferred<InstalledSkill[]>();
     let refreshStarted = false;
     const port = { listSkills: async () => [skill], removeSkill: async () => {}, enableSkill: async () => {
-      if (fail) throw new Error('Skill refused');
+      if (fail) throw serverError('Skill refused');
     } };
     const { result } = renderHook(() => useSkills({ port }));
     await waitFor(() => expect(result.current.rows).toHaveLength(1));
@@ -148,7 +152,7 @@ describe('accepted writes with failed refreshes', () => {
     let writes = 0;
     const create = port.createRestorePoint;
     port.createRestorePoint = async (input, options) => { writes++; return create(input, options); };
-    port.listRecoveryRestorePoints = async () => { throw new Error('Recovery refresh failed'); };
+    port.listRecoveryRestorePoints = async () => { throw serverError('Recovery refresh failed'); };
     await act(async () => { await result.current.recovery.createRestorePoint(); });
     await waitFor(() => expect(result.current.recovery.error).toBe('Recovery refresh failed'));
     expect(result.current.recovery.creating).toBe(false);
@@ -168,7 +172,7 @@ describe('accepted writes with failed refreshes', () => {
     const port = createFakePluginsPort({ plugins: [plugin] });
     const { result } = renderHook(() => usePlugins({ ...HOST_PLUGINS, port, locale: 'en', t: key => key }));
     await waitFor(() => expect(result.current.plugins).toEqual([plugin]));
-    port.listPlugins = async () => { throw new Error('Plugin roster refresh failed'); };
+    port.listPlugins = async () => { throw serverError('Plugin roster refresh failed'); };
     await act(async () => { await (kind === 'toggle' ? result.current.onToggleEnabled(plugin) : result.current.onRemovePlugin(plugin)); });
     await waitFor(() => expect(result.current.error).toBe('Plugin roster refresh failed'));
     expect(result.current.rowError).toBeNull();
@@ -182,7 +186,7 @@ describe('accepted writes with failed refreshes', () => {
     const port = { listSkills: async () => [skill], removeSkill: async () => { writes++; }, enableSkill: async () => { writes++; } };
     const { result } = renderHook(() => ({ skills: useSkills({ port }), invalidate: useInvalidate() }));
     await waitFor(() => expect(result.current.skills.rows).toHaveLength(1));
-    port.listSkills = async () => { throw new Error('Skill roster refresh failed'); };
+    port.listSkills = async () => { throw serverError('Skill roster refresh failed'); };
     if (kind === 'remove') {
       act(() => result.current.skills.rows[0]!.onRemove());
       act(() => result.current.skills.onConfirmRemove());
@@ -208,7 +212,7 @@ describe('accepted writes with failed refreshes', () => {
     await waitFor(() => expect(result.current.plugins).toEqual([]));
     act(() => result.current.install!.setFolder({ value: '/example' }));
     await act(async () => { await result.current.install!.review(); });
-    port.listPlugins = async () => { throw new Error('Installed plugin roster refresh failed'); };
+    port.listPlugins = async () => { throw serverError('Installed plugin roster refresh failed'); };
     await act(async () => { await result.current.install!.install(); });
     expect(result.current.install!.installedMessage).toBe('Example is installed and switched off. Turn it on in Downloaded.');
     expect(result.current.install!.error).toBeNull();
@@ -222,7 +226,7 @@ describe('accepted writes with failed refreshes', () => {
     await waitFor(() => expect(result.current.skills).toEqual([]));
     act(() => result.current.onShowAdd());
     await waitFor(() => expect(result.current.activeTabId).toBe('add'));
-    port.listSkills = async () => { throw new Error('Installed skill roster refresh failed'); };
+    port.listSkills = async () => { throw serverError('Installed skill roster refresh failed'); };
     let writes = 0;
     vi.stubGlobal('fetch', async () => { writes++; return Response.json({ installed: true }); });
     act(() => result.current.install.propose({ githubUrl: 'https://example.com/skill' }));
