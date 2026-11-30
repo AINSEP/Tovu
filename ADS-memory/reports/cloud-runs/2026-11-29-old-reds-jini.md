@@ -77,3 +77,7 @@ Serial per-package run so far: exit 0 for chat, admin, agent-plugins, commerce, 
 Dispatched Group E: provider-plugins — 4 observability OTel/Sentry 5s timeouts + 5 distribution tests now seeing runtime deps {@jini-ai/core, @jini-ai/protocol ^0.7.3-next.3}.
 Dispatched Group F: CI-only reds that do not reproduce as root here — EACCES unlink in sealed package-store temp cleanup (examples/neutral-host 8 tests, agent-plugins y5m-plugin-memory + memory.integration; CI runs non-root), health-boot `pnpm pack --json` stdout polluted by prepack output (JSON.parse at scripts/lib/pack-jini-packages.ts:165), reference-web e2e "Cannot find package 'playwright'".
 ASSUMPTION: agent-plugins tests passing locally as root does not clear them; treated as real non-root failures.
+
+## 2026-11-30T07:45:25Z — PROGRESS
+
+Serial run finished. examples: neutral-host/nlweb-demo/notes-app/reference-desktop pass (as root); minimal-host health-boot fails locally too (same pack JSON parse); reference-web: 3 node:test e2e tests fail on missing 'playwright' package (chat-layout, composer-hit-targets, settings stylesheet). All already in Group F scope. Work list is now complete: everything outstanding is in Groups E and F.
