@@ -123,6 +123,18 @@ test('unknown capability keys keep their raw label and Full CLI access shows the
   ] });
 });
 
+for (const externalMcpInjection of ['opencode-env-content', 'mimo-env-content'] as const) {
+  test(`${externalMcpInjection} consent discloses the inherited run key without claiming a personal-settings write`, () => {
+    const card = buildAssistantToolConsentSpec({ def: { id: 'selected-cli', name: 'Selected CLI', externalMcpInjection },
+      keys: ['userMcp'], snapshot: { permissions: { enabled: true, capabilities: { userMcp: true } }, revisionSeq: 9, allowed: true }, scope, stale: false });
+    assert.equal(card.title, "Selected CLI can't hide its own tools.");
+    assert.equal(card.description, 'Only the owner can allow this additional access.');
+    assert.equal(card.warning, "It also loads MCP servers set up in Selected CLI or this project. Tovu doesn't approve or log those. Those servers can see this chat's run key while it runs. This choice also applies to Selected CLI's other chats on this site.");
+    assert.deepEqual(card.access, { resources: [{ id: 'selected-cli:userMcp', label: 'Personal MCP servers', scope,
+      revision: '9', previous: true, proposed: true }] });
+  });
+}
+
 test('a consent card answered with an offered agent returns that agent instead of allowing', async () => {
   const { requestAssistantToolConsent } = await import('../assistant-tool-consent.js');
   const offered: unknown[] = [];

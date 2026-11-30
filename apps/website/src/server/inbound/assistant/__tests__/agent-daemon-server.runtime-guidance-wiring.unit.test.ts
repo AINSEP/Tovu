@@ -7,7 +7,7 @@ import test from "node:test";
 
 import { buildAssistantSubagentsOverlay, buildBaseSystemOverlay } from "../assistant-system-overlay.js";
 import { CLAUDE_IN_CHROME_ALLOWED_TOOLS, CLAUDE_IN_CHROME_GUIDANCE, PREFER_SUBAGENTS_GUIDANCE, SHORT_REPLY_GUIDANCE, DETAILED_REPLY_GUIDANCE, buildAssistantRuntimeGuidance, type AssistantRuntimeGuidanceInput } from "../assistant-runtime-guidance.js";
-import { createScopeBridge, createScopePromptAugmenter } from "../agent-daemon-scope-runtime.js";
+import { createScopeBridge, createScopePromptAugmenter, createScopeRuntime } from "../agent-daemon-scope-runtime.js";
 import { createToolRegistry } from "@jini-ai/core";
 import { agentCapabilities, getAgentDef } from "@jini-ai/agent-runtime";
 import type { AgentExecutorRunInput } from "@jini-ai/daemon";
@@ -55,6 +55,79 @@ test("bridge startup gives admitted theme files priority without adding unadmitt
   assert.deepEqual(bridge.startupToolIds({ runId: "run-7" }), ["theme_list_files", "theme_read_file", "other_tool", "second_tool"]);
   assert.deepEqual(bridge.diagnosticToolIds(), ["theme_write_file"]);
 });
+
+test("bridge publication reads the live visible catalog on each launch and mints for the requested run", () => {
+  const registry = createToolRegistry({});
+  const visibleRegistry = createToolRegistry({});
+  const minted: string[] = [];
+  const bridge = createScopeBridge({ daemonUrl: "http://127.0.0.1:4319/s/site-a", env: {}, registry, visibleRegistry,
+    mintRunCredential: runId => { minted.push(runId); return `private-${runId}`; } });
+  assert.deepEqual(bridge.startupToolIds({ runId: "first" }), []);
+  for (const id of ["ordinary", "theme_write_file", "theme_edit_file", "theme_read_file", "theme_list_files"]) {
+    visibleRegistry.register({ descriptor: { id, readOnly: true }, handler: async () => ({}), policy: { authorize: () => "allow" } });
+  }
+  registry.register({ descriptor: { id: "local_only", readOnly: true }, handler: async () => ({}), policy: { authorize: () => "allow" } });
+  assert.deepEqual(bridge.startupToolIds({ runId: "second" }), ["theme_list_files", "theme_read_file", "theme_edit_file", "theme_write_file", "ordinary"]);
+  assert.deepEqual(bridge.diagnosticToolIds(), ["local_only"]);
+  assert.equal(bridge.toolApprovalOwner, "host");
+  assert.equal(bridge.daemonUrl, "http://127.0.0.1:4319/s/site-a");
+  if (typeof bridge.credential !== "function") assert.fail("the bridge requires a per-run credential factory");
+  assert.equal(bridge.credential({ runId: "first" }), "private-first");
+  assert.equal(bridge.credential({ runId: "second" }), "private-second");
+  assert.deepEqual(minted, ["first", "second"]);
+});
+
+test("the prompt augmenter preserves user bytes and unknown agents receive no message-relay promise", async () => {
+  const lookups: { id: string }[] = [];
+  const augmenter = createScopePromptAugmenter({
+    getAgentDef: input => { lookups.push(input); return null; }, bashProhibitionEnabled: false,
+    assistantRuntimeGuidanceContext: new AsyncLocalStorage<AssistantRuntimeGuidanceInput>(),
+    assistantNativeToolsContext: new AsyncLocalStorage<boolean>(),
+    assistantCliCapabilitiesContext: new AsyncLocalStorage<ReturnType<typeof assistantCliPermissions>["capabilities"]>(),
+    customInstructionsCache: { readOverlay: () => null },
+  });
+  assert.deepEqual(augmenter.contextKinds(), []);
+  const prompt = "  Keep résumé bytes\n\nUSER_REQUEST  ";
+  assert.equal(await augmenter.augmentUserRequest({ basePrompt: prompt, selection: { items: [] }, agentId: "unknown", hasPriorAssistantTurn: true }), prompt);
+  const overlay = augmenter.systemOverlay?.({ agentId: "unknown", turnIndex: 3 });
+  assert.equal(typeof overlay, "string");
+  assert.match(overlay ?? "", /Native agents\/subagents\/Task are unavailable for this chat\./);
+  assert.match(overlay ?? "", /Bash is unavailable because it is disabled for this assistant\./);
+  assert.doesNotMatch(overlay ?? "", /When `check_messages` is available/);
+  assert.deepEqual(lookups, [{ id: "unknown" }]);
+});
+
+test("scope runtime adopts its site credential before snapshotting the CLI environment and warns once for stale selections", async t => {
+  const warnings = t.mock.method(console, "warn", () => {});
+  const env: NodeJS.ProcessEnv = { PATH: "", TOVU_TOOL_EXEC_TOKEN: "site-only-secret" };
+  const holder: NodeJS.ProcessEnv = {};
+  const scope = createScopeRuntime({ env, toolExecTokenHolder: holder });
+  try {
+    assert.equal(scope.siteToolToken, "site-only-secret");
+    assert.equal(holder.TOVU_TOOL_EXEC_TOKEN, "site-only-secret");
+    assert.equal(env.TOVU_TOOL_EXEC_TOKEN, undefined);
+    assert.equal(scope.assistantRuntime.hostEnv.TOVU_TOOL_EXEC_TOKEN, undefined);
+    assert.equal(scope.resolveAssistantAgentId({}), "claude");
+    assert.equal(scope.resolveAssistantAgentId({ agentId: "codex" }), "codex");
+    assert.equal(scope.resolveAssistantAgentId({ agentId: "retired-test-cli" }), "claude");
+    assert.equal(scope.resolveAssistantAgentId({ agentId: "another-retired-cli" }), "claude");
+    assert.deepEqual(warnings.mock.calls.map(call => call.arguments),
+      [['[agent-daemon] unknown agent "retired-test-cli"; using default "claude"']]);
+  } finally { await scope.assistantInventory.dispose({}); }
+});
+
+for (const [label, env, expected] of [
+  ["local development", {}, "bypass"],
+  ["local production", { TOVU_RUNTIME_MODE: "production" }, "restricted"],
+  ["an explicit local restriction", { TOVU_AGENT_PERMISSION_MODE: "restricted" }, "restricted"],
+  ["a hosted bypass request", { TOVU_HOSTED: "1", TOVU_AGENT_PERMISSION_MODE: "bypass" }, "restricted"],
+] as const) {
+  test(`scope permission mode follows its injected environment for ${label}`, async () => {
+    const scope = createScopeRuntime({ env: { ...env, PATH: "", TOVU_TOOL_EXEC_TOKEN: "site-only-secret" }, toolExecTokenHolder: {} });
+    try { assert.equal(scope.resolvePermissionMode(), expected); }
+    finally { await scope.assistantInventory.dispose({}); }
+  });
+}
 
 async function launchOverlay({ enabled, agentId, preferSubagents, useClaudeInChrome = false, replyLength = "normal", owner = "daemon-test-principal", chromeProbed = true }: { enabled: boolean; agentId: string; preferSubagents: unknown; useClaudeInChrome?: boolean; replyLength?: unknown; owner?: string; chromeProbed?: boolean }) {
   const stored: Record<string, unknown> = { preferSubagents, useClaudeInChrome, replyLength };

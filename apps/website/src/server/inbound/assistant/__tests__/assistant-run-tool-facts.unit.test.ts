@@ -52,3 +52,22 @@ test('a host lock takes precedence over stored per-agent preferences in run fact
     toolIds: [], servers: [], truncated: false,
   });
 });
+
+test('a no-client runtime reports default permission sources without claiming personal MCP isolation', () => {
+  const registered = getAgentDef({ id: 'claude' });
+  assert.ok(registered);
+  const def = { ...registered, mcpIsolation: 'no-client' as const };
+  const effective = assistantCliPermissions({ enabled: true });
+  const result = assistantRunToolFacts({ agentId: 'claude',
+    snapshot: { def, effective, isOwner: true, settings: effective, settingsSource: 'default', lock: undefined,
+      nativeCapabilities: effective.capabilities, policy: resolveNativeToolPolicy({ def, policy: {} }) },
+    plan: { verdict: 'RUN', bridged: false, loadsOwn: false }, tools: [{ id: 'local_read', metadata: {} }],
+  });
+  assert.equal(result.isolation, 'no-client');
+  assert.deepEqual(result.sources, { enabled: 'default', shell: 'default', fileWrite: 'default', userMcp: 'default',
+    subagents: 'default', userSettings: 'default', web: 'default', workflows: 'default', loginEnvironment: 'default' });
+  assert.deepEqual(result.toolIds, ['local_read']);
+  assert.deepEqual(result.servers, []);
+  assert.equal(result.model, null);
+  assert.equal(result.effort, null);
+});

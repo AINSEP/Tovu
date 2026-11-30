@@ -41,3 +41,13 @@ test('a non-owner whose agent definition is missing gets SETUP not_installed wit
   assert.equal(snapshot.policy.nativeToolAccess, false);
   assert.deepEqual(assistantRunPlan({ snapshot, installed: true, auth: 'ok' }), { verdict: 'SETUP', reason: 'not_installed' });
 });
+
+test('the launch planner distinguishes a missing installation from a missing sign-in', async () => {
+  const { getAgentDef } = await import('@jini-ai/agent-runtime');
+  const snapshot = await readAssistantRunToolPolicy({
+    deps: { ownerPrincipalId: Promise.resolve('owner') } as AssistantRunToolPolicyInput['deps'],
+    principalId: 'guest', agentId: 'claude', env: {}, getDef: getAgentDef,
+  });
+  assert.deepEqual(assistantRunPlan({ snapshot, installed: false }), { verdict: 'SETUP', reason: 'not_installed' });
+  assert.deepEqual(assistantRunPlan({ snapshot, installed: true, auth: 'missing' }), { verdict: 'SETUP', reason: 'not_signed_in' });
+});
