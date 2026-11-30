@@ -130,6 +130,29 @@ for (const each of eachDialect({ tables: ["workspaces"], make: kernel => kernel 
     assert.deepEqual(await fx.repo.find(legacy), legacy);
   });
 
+  test(`a credential deleted after snapshot is not passed to the reseal port [${each.name}]`, async t => {
+    const fx = await fixture(each.make());
+    if (each.dialect === "sqlite") t.after(() => fx.kernel.close());
+    const record = await fx.put({ id: "deleted-after-snapshot", key: fx.wrong });
+    let opens = 0;
+    const deleted: boolean[] = [];
+    const sealer = { seal: fx.right.sealer.seal.bind(fx.right.sealer),
+      open: async (...args: Parameters<typeof fx.right.sealer.open>) => {
+        if (++opens === 1) {
+          deleted.push(await fx.repo.delete({ workspaceId: WS, id: record.id, expectedRevision: record.revision }));
+        }
+        return fx.right.sealer.open(...args);
+      } };
+    // The real delete occurs after the inventory read but before the recovery transaction's revision recheck.
+    assert.deepEqual(await resealVaultCredentialsOpeningUnder({ kernel: fx.kernel, sealer,
+      key: await fx.right.keyring.activeKey(), previous: fx.wrong.sealer,
+      resealRecord: async () => assert.fail("a deleted credential must not be passed to the reseal port"),
+    }), { resealed: 0, unreadable: 0 });
+    assert.deepEqual(deleted, [true]);
+    assert.equal(opens, 1);
+    assert.equal(await fx.repo.find({ workspaceId: WS, id: record.id }), null);
+  });
+
   for (const action of ["discard", "reseal"] as const) {
     test(`a metadata revision change after snapshot survives ${action} [${each.name}]`, async () => {
       const fx = await fixture(each.make());

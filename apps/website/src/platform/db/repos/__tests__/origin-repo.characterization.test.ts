@@ -7,6 +7,8 @@ import { recordingKernel } from "#src/__tests__/lane-su-pins/support/recording-k
 import { sql } from "kysely";
 import type { ContentKernel } from "../../content-kernel.js";
 import { registerConfiguredOrigin, SqliteOriginSettingRepo } from "../../sqlite/origin-repo.sqlite.js";
+import { seedDevCapabilityOriginOn } from "../origin-repo.js";
+import { describeEachDialect } from "../../kernel/__tests__/dialect-matrix.js";
 
 /**
  * @file S5c T0: the verified-origin repo and the configured-origin writer on the unmoved code, before they move to
@@ -95,4 +97,30 @@ test("OriginRegistry over the real repo: an unconfigured workspace refuses every
   assert.equal(await registry.isAllowedEgressTarget({ context: { workspaceId: "ws-none" }, url: "https://egress-a.example.com/hook" }), false);
   assert.equal(await registry.isAllowedEgressTarget({ context: { workspaceId: "ws-none" }, url: "https://example.com/" }), false);
   assert.equal((await registry.canonicalOrigin({ workspaceId: "ws-a" })).host, "a.example.com");
+});
+
+describeEachDialect("dev origin refresh", { tables: ["origin_settings"], make: kernel => kernel }, (makeKernel, dialect) => {
+  test("removing a listener port preserves the stored base path and normalized owner allowlists", async t => {
+    const kernel = makeKernel();
+    if (dialect === "sqlite") t.after(() => kernel.close());
+    const first = createVerifiedOrigin({ scheme: "http", host: "localhost", port: 3180,
+      basePath: "/owner", source: "dev-capability", verifiedAt: STAMP });
+    await seedDevCapabilityOriginOn({ kernel, workspaceId: "ws-dev", origin: first }, {
+      redirectAllowlist: [" Redirect.Example ", "SECOND.example"], egressAllowlist: [" Api.Example "],
+    });
+    const listener = createVerifiedOrigin({ scheme: "http", host: "localhost", basePath: "/ignored",
+      source: "dev-capability", verifiedAt: "2026-11-19T00:00:00.000Z" });
+    await seedDevCapabilityOriginOn({ kernel, workspaceId: "ws-dev", origin: listener });
+    const read = (_required: Record<string, never>, _optional: Record<string, never> = {}) => kernel.run(db => db.selectFrom("origin_settings").selectAll()
+      .where("workspace_id", "=", "ws-dev").executeTakeFirstOrThrow());
+    const stored = await read({});
+    assert.deepEqual({ port: stored.port, basePath: stored.base_path, stamp: stored.verified_at,
+      redirect: JSON.parse(stored.redirect_allowlist_json), egress: JSON.parse(stored.egress_allowlist_json) }, {
+      port: null, basePath: "/owner", stamp: "2026-11-19T00:00:00.000Z",
+      redirect: ["redirect.example", "second.example"], egress: ["api.example"],
+    });
+    await seedDevCapabilityOriginOn({ kernel, workspaceId: "ws-dev",
+      origin: { ...listener, verifiedAt: "2026-11-20T00:00:00.000Z" } });
+    assert.deepEqual(await read({}), stored, "a NULL port compared with NULL must not churn the verification stamp");
+  });
 });
