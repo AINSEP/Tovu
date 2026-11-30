@@ -34,10 +34,11 @@ not install dependencies. Allow enough job time for real server boot/relaunch jo
 | `desktop` | D1–D7: smoke, add-site, site-webview, global-chat, site-lifecycle, settings, multi-instance | Source Electron build, scratch profiles/sites, existing process/bridge guards |
 | `packaged-desktop` (explicit target) | The same seven D1–D7 files, with the two exact source-contract D1 exclusions recorded | Downloaded macOS `.app`, bundled CLI/admin, fresh profiles/sites, bundle identity |
 
-The Pages pin runs as a separate stage because that consolidated file also contains an
-intentionally retired same-origin preview scroll-memory test. That test is outside the historical
-registry row; its existing skip and all existing assertions are unchanged. The current sandbox
-pin requires `allow-forms allow-popups allow-scripts`, without `allow-same-origin` or top navigation.
+The Pages pin remains a separate stage to preserve the historical registry row's exact boundary.
+The consolidated file's retired same-origin scroll-memory check has a new executable opaque-preview
+remount regression; it is outside this stage's exact title selection. The current sandbox pin
+requires `allow-forms allow-popups allow-scripts`, without `allow-same-origin` or top navigation.
+See [pin reconciliation](PIN-RECONCILIATION.md) for its history, focused cloud commands and remaining drift.
 
 The 0.1.13 A1/A8 tests remain durable regressions even though their filenames describe an old
 release. A1's scripted local-model flow is included; its `@live` model-choice variant is excluded

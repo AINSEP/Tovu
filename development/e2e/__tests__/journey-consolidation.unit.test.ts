@@ -4,6 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import ts from "typescript";
 import { createHash } from "node:crypto";
+import { inspectBugPinDeclarations } from "./support/bug-pin-declarations.js";
 
 const root = path.resolve(import.meta.dirname, "../../..");
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
@@ -46,35 +47,36 @@ interface OriginalPin {
     originalTitles?: string[];
     whyComments?: Array<{ hash: string; comment: string }>;
   };
+  reconciled?: {
+    reference: string;
+    originalTitles: string[];
+  };
 }
 const intents = JSON.parse(read("development/e2e/__tests__/fixtures/bug-pin-intents.json")) as OriginalPin[];
 
-function registeredTitles(node: ts.Node, ast: ts.SourceFile): string[] {
-  const result: string[] = [];
-  function visit(current: ts.Node) {
-    if (ts.isCallExpression(current) && /^test(?:\.(?:skip|fixme|only))?$/.test(current.expression.getText(ast)) && current.arguments.length > 1) {
-      const last = current.arguments.at(-1)!;
-      if (ts.isArrowFunction(last) || ts.isFunctionExpression(last)) result.push(current.arguments[0].getText(ast));
-    }
-    ts.forEachChild(current, visit);
-  }
-  visit(node);
-  return result;
-}
+test("Pages scroll pin exercises the opaque preview instead of permanently skipping a retired contract", () => {
+  const source = read("development/e2e/journeys/pages.pins.journey.ts");
+  const pin = inspectBugPinDeclarations({ source, name: "pages-editor-scroll-flush.spec.ts" });
+  assert.equal(pin.wrappers, 1);
+  assert.deepEqual(pin.titles, [
+    JSON.stringify("restores a populated HTML textarea's actual scroll position after a tab remount"),
+    JSON.stringify("an opaque preview remount reloads saved HTML at the top without admin access"),
+    JSON.stringify("Save flushes text still being edited in the real Interactive canvas"),
+  ]);
+  assert.doesNotMatch(source, /test\.skip\(true/);
+});
 
 test("migration retains all pins, reviewed declaration revisions and why comments", () => {
   // Static review corrected intentionally superseded UI contracts after migration. Pin the
   // reviewed replacement text as strictly as the original, retaining historical why text too.
-  assert.equal(intents.reduce((count, pin) => count + (pin.superseded?.originalTitles ?? pin.titles).length, 0), 282);
+  assert.equal(intents.reduce((count, pin) => count + (pin.reconciled?.originalTitles ?? pin.superseded?.originalTitles ?? pin.titles).length, 0), 282);
   assert.equal(intents.reduce((count, pin) => count + pin.titles.length, 0), 285);
   for (const pin of intents) {
     const source = read(`development/e2e/journeys/${pin.destination}`);
     const ast = ts.createSourceFile(pin.destination, source, ts.ScriptTarget.Latest, true);
-    const wrappers = ast.statements.filter((statement) => ts.isExpressionStatement(statement)
-      && ts.isCallExpression(statement.expression)
-      && statement.expression.arguments[0]?.getText(ast) === JSON.stringify(`Bug pin: ${pin.name.replace(".spec.ts", "")}`));
-    assert.equal(wrappers.length, 1, `Exactly one registration for ${pin.name}`);
-    assert.deepEqual(registeredTitles(wrappers[0], ast), pin.titles, `All reviewed test declarations in ${pin.name}`);
+    const declarations = inspectBugPinDeclarations({ source, name: pin.name });
+    assert.equal(declarations.wrappers, 1, `Exactly one registration for ${pin.name}`);
+    assert.deepEqual(declarations.titles, pin.titles, `All reviewed test declarations in ${pin.name}`);
     const hashes = new Set<string>();
     function comments(node: ts.Node) {
       const ranges = [...(ts.getLeadingCommentRanges(source, node.pos) ?? []), ...(ts.getTrailingCommentRanges(source, node.end) ?? [])];
@@ -88,6 +90,15 @@ test("migration retains all pins, reviewed declaration revisions and why comment
       for (const { hash, comment } of pin.superseded.whyComments ?? []) {
         assert.equal(createHash("sha256").update(comment).digest("hex"), hash, `Historical why text changed in ${pin.name}`);
       }
+    }
+    if (pin.reconciled) {
+      assert.equal(pin.name, "pages-editor-scroll-flush.spec.ts");
+      assert.equal(pin.reconciled.reference, "development/e2e/PIN-RECONCILIATION.md#pages-preview-scroll");
+      assert.deepEqual(pin.reconciled.originalTitles, [
+        JSON.stringify("restores a populated HTML textarea's actual scroll position after a tab remount"),
+        JSON.stringify("restores the same-origin preview window after its document loads again"),
+        JSON.stringify("Save flushes text still being edited in the real Interactive canvas"),
+      ]);
     }
   }
 });

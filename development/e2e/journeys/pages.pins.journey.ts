@@ -72,29 +72,43 @@ function registerScrollRestorationTests() {
     await expect.poll(() => source.evaluate((node) => node.scrollTop)).toBe(480);
   });
 
-  test("restores the same-origin preview window after its document loads again", async ({ page }) => {
+  registerPreviewRemountPin();
+}
+
+function registerPreviewRemountPin() {
+  test("an opaque preview remount reloads saved HTML at the top without admin access", async ({ page }) => {
     // STALE PIN 2026-10-07: f65fb186a (2026-10-05) moved the preview into an opaque origin and
     // documented "per-tab preview scroll memory no longer works" as an accepted cost on
     // PAGE_PREVIEW_IFRAME_SANDBOX, so the behaviour this pinned was removed on purpose.
-    test.skip(true, "Preview scroll memory was dropped on purpose by f65fb186a (opaque-origin preview)");
+    // Reconcile that retired assertion with the current security contract: a fresh preview
+    // document resets scroll, preserves saved content, and cannot read the parent admin DOM.
     await page.getByRole("textbox", { name: "Page HTML" }).fill(
       '<h1>Scrollable preview</h1><div style="height: 5000px">Long body</div>'
     );
+    await page.getByRole("button", { name: /^Save/ }).click();
+    await expect(page.getByText("Saved", { exact: true })).toBeVisible();
     await page.getByRole("tab", { name: "Preview" }).click();
+    const iframe = page.locator('iframe[title="Page preview"]');
     const preview = page.frameLocator('iframe[title="Page preview"]');
     await expect(preview.getByRole("heading", { name: "Scrollable preview" })).toBeVisible();
-    await preview.locator("body").evaluate((body) => new Promise<void>((resolve) => {
-      const win = body.ownerDocument.defaultView!;
-      win.addEventListener("scroll", () => resolve(), { once: true });
-      win.scrollTo(0, 480);
-    }));
+    expect((await iframe.getAttribute("sandbox"))?.split(/\s+/).sort()).toEqual(["allow-forms", "allow-popups", "allow-scripts"]);
+    await preview.locator("body").evaluate((body) => body.ownerDocument.defaultView!.scrollTo(0, 480));
     const scrollY = () => preview.locator("body").evaluate((body) => body.ownerDocument.defaultView!.scrollY);
     await expect.poll(scrollY).toBe(480);
     await page.getByRole("tab", { name: "HTML" }).click();
-    await expect(page.locator('iframe[title="Page preview"]')).toHaveCount(0);
+    await expect(iframe).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: "Page HTML" })).toHaveValue(/Scrollable preview/);
     await page.getByRole("tab", { name: "Preview" }).click();
     await expect(preview.getByRole("heading", { name: "Scrollable preview" })).toBeVisible();
-    await expect.poll(scrollY).toBe(480);
+    await expect.poll(scrollY).toBe(0);
+    expect((await iframe.getAttribute("sandbox"))?.split(/\s+/).sort()).toEqual(["allow-forms", "allow-popups", "allow-scripts"]);
+    const isolation = await preview.locator("body").evaluate((body) => {
+      const win = body.ownerDocument.defaultView!;
+      let parentBlocked = false;
+      try { void win.parent.document; } catch { parentBlocked = true; }
+      return { origin: win.origin, parentBlocked };
+    });
+    expect(isolation).toEqual({ origin: "null", parentBlocked: true });
   });
 }
 

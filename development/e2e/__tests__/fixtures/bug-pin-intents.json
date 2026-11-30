@@ -2135,14 +2135,22 @@
     "destination": "pages.pins.journey.ts",
     "titles": [
       "\"restores a populated HTML textarea's actual scroll position after a tab remount\"",
-      "\"restores the same-origin preview window after its document loads again\"",
+      "\"an opaque preview remount reloads saved HTML at the top without admin access\"",
       "\"Save flushes text still being edited in the real Interactive canvas\""
     ],
     "comments": [
       "13f812cc7e28bf01295ae30b9aa25e9219496a7b83107690c888948ade7a0215",
       "dff3217739c3c06440c35ba5ca411c4278f28f6b98cfaedf790e47ae20e941d0",
       "3e4982a7357d925f9f0fa811c42ca2c9c1b8e27cb56d0e69ea350a318c30428f"
-    ]
+    ],
+    "reconciled": {
+      "reference": "development/e2e/PIN-RECONCILIATION.md#pages-preview-scroll",
+      "originalTitles": [
+        "\"restores a populated HTML textarea's actual scroll position after a tab remount\"",
+        "\"restores the same-origin preview window after its document loads again\"",
+        "\"Save flushes text still being edited in the real Interactive canvas\""
+      ]
+    }
   },
   {
     "name": "pages-editor.spec.ts",
