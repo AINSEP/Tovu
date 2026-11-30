@@ -20,11 +20,27 @@ interface ControlState {
 }
 type PagePlan = { revision: string; approved: boolean; path?: string; pages: { id: string; label: string }[] };
 
+/** The reviewed publication belongs to these DOM nodes, even if their replacements look alike. */
+function currentPagePublication(
+  { document, config, root, revision }: { document: Document; config: HTMLElement; root: HTMLElement; revision: string },
+  _options = {},
+): () => boolean {
+  const manifest = config.textContent;
+  return () => root.isConnected && document.querySelector('[data-visitor-page-root]') === root
+    && document.getElementById('tovu-visitor-publication') === config && config.textContent === manifest
+    && root.getAttribute('data-agent-publication') === revision;
+}
+
+function assertCurrentPage({ isCurrentPage }: { isCurrentPage: () => boolean }, _options = {}): void {
+  if (!isCurrentPage()) throw new Error('The page changed. Ask again on this page.');
+}
+
 function preparePageInput(
-  { action, publication, pages, state }: { action: { input: Record<string, unknown> }; publication: PagePublication; pages: Record<string, DomPageDriverPage>; state: ControlState },
+  { action, publication, pages, state, isCurrentPage }: { action: { input: Record<string, unknown> }; publication: PagePublication; pages: Record<string, DomPageDriverPage>; state: ControlState; isCurrentPage: () => boolean },
   _options = {},
 ) {
   state.deferredSubmission = undefined;
+  assertCurrentPage({ isCurrentPage });
   const { __visitorPage, ...input } = structuredClone(action.input);
   const plan = __visitorPage as PagePlan;
   if (!plan || plan.revision !== publication.revision || plan.approved !== true) throw new Error('Page action unavailable');
@@ -40,16 +56,18 @@ function preparePageInput(
 }
 
 function createResponseHooks(
-  { state, beforeNavigate, navigateWhenReady }: { state: ControlState; beforeNavigate: (args: { messages?: ChatMessage[] }) => void; navigateWhenReady: () => void },
+  { state, beforeNavigate, navigateWhenReady, isCurrentPage }: { state: ControlState; beforeNavigate: (args: { messages?: ChatMessage[] }) => void; navigateWhenReady: () => void; isCurrentPage: () => boolean },
   _options = {},
 ): Pick<FrontendSessionBridgeOptions, 'onBeforeResponse' | 'onAfterResponse'> {
   return {
     onBeforeResponse({ action }) {
+      assertCurrentPage({ isCurrentPage });
       if (state.deferredSubmission) { beforeNavigate({}); return { accepted: true, terminalSubmission: true }; }
       if (action.capabilityId === 'page.navigate') beforeNavigate({});
       return undefined;
     },
     onAfterResponse({ action, output }) {
+      assertCurrentPage({ isCurrentPage });
       if (state.deferredSubmission) { state.acceptedSubmission = state.deferredSubmission; state.deferredSubmission = undefined; navigateWhenReady(); return; }
       if (action.capabilityId !== 'page.navigate') return;
       const path = (output as { path?: unknown }).path;
@@ -60,11 +78,13 @@ function createResponseHooks(
 }
 
 function flushTerminalNavigation(
-  { state, beforeNavigate, assign, close }: { state: ControlState; beforeNavigate: (args: { messages?: ChatMessage[] }) => void; assign: (args: { path: string }) => void; close: () => void },
+  { state, beforeNavigate, assign, close, isCurrentPage }: { state: ControlState; beforeNavigate: (args: { messages?: ChatMessage[] }) => void; assign: (args: { path: string }) => void; close: () => void; isCurrentPage: () => boolean },
   _options = {},
 ) {
   if (!state.terminal) return;
   if (!state.acceptedPath && !state.acceptedSubmission) return;
+  // An acknowledgement can precede a page replacement; the later terminal must not act on it.
+  if (!isCurrentPage()) { resetTurn({ state }); close(); return; }
   // Flush synchronously before the browser tears down this document. Rehydrating a transcript
   // must never repeat the old effect (the former directive replay caused an infinite reload).
   beforeNavigate({ messages: state.terminalMessages });
@@ -87,6 +107,7 @@ function bridgeReadyWithin10s({ bridge }: { bridge: { ready: Promise<unknown>; c
 interface PageBinding {
   /** All-or-nothing: the tab credential, publication revision and the bind token live right now. */
   headers(): Record<string, string>;
+  isCurrentPage(): boolean;
   rebind(): Promise<{ sessionId: string }>;
   accept(required: { runId: string; action: ChatPaneAgentToolAction }): void;
   close(): void;
@@ -119,6 +140,7 @@ async function attachPage({ document, send, signal, state, beforeNavigate, navig
   const root = document.querySelector<HTMLElement>('[data-visitor-page-root]');
   if (!config || !root || signal.aborted) return undefined;
   const publication = JSON.parse(config.textContent ?? '') as PagePublication;
+  const isCurrentPage = currentPagePublication({ document, config, root, revision: publication.revision });
   const response = await send('/api/site-assistant/frontend-sessions/credentials', { method: 'POST', mode: 'same-origin', redirect: 'error', credentials: 'same-origin', signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });
   if (!response.ok || signal.aborted) return undefined;
   const { tabCredential } = await response.json();
@@ -130,11 +152,12 @@ async function attachPage({ document, send, signal, state, beforeNavigate, navig
   const bridge = createFrontendSessionBridge({ baseUrl: '', endpointPrefix: '/api/site-assistant/frontend-sessions', fetch: send,
     headers: credentials, openStream: ({ url }) => openFetchFrontendStream({ url, headers: credentials }, { fetch: send }) }, {
     maxResponseBytes: 96_000, page: createDriverPagePort({ driver }), capabilityIds: PAGE_CAPABILITIES.map(capability => capability.id),
-    preparePageInput: ({ action }) => preparePageInput({ action, publication, pages, state }),
-    ...createResponseHooks({ state, beforeNavigate, navigateWhenReady }),
+    preparePageInput: ({ action }) => preparePageInput({ action, publication, pages, state, isCurrentPage }),
+    ...createResponseHooks({ state, beforeNavigate, navigateWhenReady, isCurrentPage }),
     runInvocations: { begin: ({ runId, invocationId, signal: claim }) => beginInvocation({ send, sessionId: () => sessionId, headers: binding.headers, runId, invocationId, signal: claim }) },
   });
   const binding: PageBinding = {
+    isCurrentPage,
     headers: () => ({ ...credentials(), 'x-frontend-bind-token': bridge.bindToken() ?? '' }),
     // ready records only the first attachment. A disconnected/parked stream needs a fresh bind
     // before a later send can give the run authority to execute page actions in this document.
@@ -163,7 +186,7 @@ export function createVisitorPageControl({ document, beforeNavigate }: { documen
   // True between a turn's successful headers and that binding's end; actions outside it are dropped.
   let turnBound = false;
   const state: ControlState = { acceptedPath: undefined, terminal: false, terminalMessages: undefined, deferredSubmission: undefined, acceptedSubmission: undefined };
-  const navigateWhenReady = () => flushTerminalNavigation({ state, beforeNavigate, assign, close: () => binding?.close() });
+  const navigateWhenReady = () => flushTerminalNavigation({ state, beforeNavigate, assign, close: () => binding?.close(), isCurrentPage: () => binding?.isCurrentPage() ?? false });
   // A failed attach or rebind closes the stale binding and forgets it, so its token never travels
   // again and the next turn starts a fresh attachment instead of waiting on a dead one.
   const invalidate = () => { attaching = undefined; turnBound = false; binding?.close(); binding = undefined; };
