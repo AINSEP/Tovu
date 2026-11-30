@@ -307,11 +307,11 @@ export const LINE_ACCURATE_PASS_ID = "node";
  * @complexity O(f) in the record's FN entries.
  */
 export function foreignImageFunctions({ record, sourceLines }: { record: string; sourceLines: readonly string[] }, _options = {}): string[] {
-  const fns = [...record.matchAll(/^FN:(\d+),(.+)$/gm)].map((m) => ({ line: Number(m[1]), name: (m[2] ?? "").trim() }));
+  const fns = [...record.matchAll(/^FN:(\d+),(.+)$/gm)].map((m) => ({ line: Number(m[1]), name: m[2]!.trim() }));
   const counts = new Map<string, number>();
   for (const { name } of fns) counts.set(name, (counts.get(name) ?? 0) + 1);
   const foreign = fns.filter(({ line, name }) =>
-    (counts.get(name) ?? 0) > 1 && !name.startsWith("anonymous_") && !(sourceLines[line - 1] ?? "").includes(name));
+    counts.get(name)! > 1 && !name.startsWith("anonymous_") && !(sourceLines[line - 1] ?? "").includes(name));
   return [...new Set(foreign.map((fn) => fn.name))].sort();
 }
 
@@ -348,9 +348,9 @@ function ordinalKey({ seen, base }: { seen: Map<string, number>; base: string },
 function functionEntries({ record }: { record: string }, _options = {}): Map<string, number> {
   const entries = new Map<string, number>();
   const declared = new Map<string, number>();
-  for (const m of record.matchAll(/^FN:\d+,(.+)$/gm)) entries.set(ordinalKey({ seen: declared, base: (m[1] ?? "").trim() }), 0);
+  for (const m of record.matchAll(/^FN:\d+,(.+)$/gm)) entries.set(ordinalKey({ seen: declared, base: m[1]!.trim() }), 0);
   const counted = new Map<string, number>();
-  for (const m of record.matchAll(/^FNDA:(\d+),(.+)$/gm)) entries.set(ordinalKey({ seen: counted, base: (m[2] ?? "").trim() }), Number(m[1]));
+  for (const m of record.matchAll(/^FNDA:(\d+),(.+)$/gm)) entries.set(ordinalKey({ seen: counted, base: m[2]!.trim() }), Number(m[1]));
   return entries;
 }
 
@@ -362,8 +362,8 @@ export function readLcovImage({ record }: { record: string }): LcovImage {
   const num = ({ key }: { key: string }, _options = {}): number => Number(new RegExp(`^${key}:(\\d+)$`, "m").exec(record)?.[1] ?? 0);
   const branchSeen = new Map<string, number>();
   return {
-    line: { found: num({ key: "LF" }), hit: num({ key: "LH" }), entries: countedEntries({ record, pattern: /^DA:(\d+),(\d+)/gm, keyOf: ({ match: m }) => m[1] ?? "", countAt: 2 }) },
-    branch: { found: num({ key: "BRF" }), hit: num({ key: "BRH" }), entries: countedEntries({ record, pattern: /^BRDA:(\d+),[^,\n]*,[^,\n]*,(\d+|-)$/gm, keyOf: ({ match: m }) => ordinalKey({ seen: branchSeen, base: m[1] ?? "" }), countAt: 2 }) },
+    line: { found: num({ key: "LF" }), hit: num({ key: "LH" }), entries: countedEntries({ record, pattern: /^DA:(\d+),(\d+)/gm, keyOf: ({ match: m }) => m[1]!, countAt: 2 }) },
+    branch: { found: num({ key: "BRF" }), hit: num({ key: "BRH" }), entries: countedEntries({ record, pattern: /^BRDA:(\d+),[^,\n]*,[^,\n]*,(\d+|-)$/gm, keyOf: ({ match: m }) => ordinalKey({ seen: branchSeen, base: m[1]! }), countAt: 2 }) },
     funcs: { found: num({ key: "FNF" }), hit: num({ key: "FNH" }), entries: functionEntries({ record }) },
   };
 }

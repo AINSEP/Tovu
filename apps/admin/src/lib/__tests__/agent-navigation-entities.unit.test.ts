@@ -68,9 +68,9 @@ it("propagates a denied menu read rather than constructing a destination from th
     .rejects.toMatchObject({ status: 403, code: "FORBIDDEN", message: "Read access denied." });
 });
 
-it("does not resolve inherited property names as entity types", async () => {
+it.each(["constructor", "__proto__", "toString", "missing-type"])("does not resolve %s as an entity type", async type => {
   const fetch = vi.fn<typeof globalThis.fetch>();
   vi.stubGlobal("fetch", fetch);
-  await expect(lookupAdminNavigationEntity({ page: "pages", type: "constructor", id: "page-17" })).resolves.toBeNull();
+  await expect(lookupAdminNavigationEntity({ page: "pages", type, id: "page-17" })).resolves.toBeNull();
   expect(fetch).not.toHaveBeenCalled();
 });

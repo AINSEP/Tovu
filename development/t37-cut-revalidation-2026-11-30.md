@@ -1,5 +1,18 @@
 # T37: current-source cut reconciliation
 
+## Round 2 execution overlay
+
+Base: `02025ccdc6`, branch `codex/todo-T37-2`. This overlay supersedes the round 1 dispatch queue below; the row tables retain round 1's evidence and anchors for review.
+
+- **T-R04 witness repaired:** the identity-settings unit test now drives a real SQLite recovery-code DELETE refusal through the required store. It pins one failure log, password redaction, the pre-write restore point, credential rollback and preservation of the prior recovery kit. The retired missing-field diagnostic is not restored.
+- **T-R13 APPLIED:** the admin providers permission pin resolves `external-mcp/list`'s installed `shared.js` through the existing `cmsRoute` helper. The orphan host guard is deleted; active route auth, error and redaction assertions remain unchanged.
+- **M24, M33, M37, M40, M43, M06, M11, M32 and M35 APPLIED**, in that order, within each row's exact boundary. The media-grid change sorts only returned rows; a real SQLite/Kysely interleaving witness deletes a selected row between the two reads. Public supervisor defaults and the post-await port/lifecycle guards remain.
+- **T-R24/M01 APPLIED once:** mandatory captures and the second-pass count lookup use assertions. First-pass map initialization, missing source lines, missing summaries, floors and coverage policy are unchanged.
+
+No round 1 QUEUE item remains unimplemented. HOLD/RETAIN rows were not promoted to cuts. Tests were authored before their production edits, and existing member-identity/duplicate-site/auth witnesses were preserved. These are no-behavior cuts: the preservation tests are expected to pass before the refactor too, with no fabricated red/green claim. No tests, installs, builds or typechecks ran. See [the round 2 report](../CODEX-REPORT.md) for test names, cloud checks and every held follow-up.
+
+## Round 1 baseline evidence
+
 Base: `12dcf4ecc9`. Static source review only; no tests, builds, installs or typechecks ran. This records the 24 pinned `T-R` rows and all 44 `REFACTOR` observations in `development/coverage-exceptions.md`. It does not certify coverage or approve deleting failure handling because a test missed it. Historical ledgers remain unchanged.
 
 Paths: `W = apps/website/src`, `C = W/server/runtime/composition`, `I = W/server/inbound`, `D = apps/desktop/src`, `A = apps/admin/src`, `K = packages/contracts/src`. Anchors refer to this checkout; the two-line coordinator cut shifts its later source anchors by two lines.

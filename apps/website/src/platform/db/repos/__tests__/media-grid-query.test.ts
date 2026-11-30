@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { sql } from "kysely";
+import { sql, type KyselyPlugin } from "kysely";
 
 import { contentKernel } from "../../content-kernel.js";
 import { closeSqliteConnection } from "../../kernel/drivers/sqlite.js";
@@ -48,6 +48,32 @@ test("alphabetical paging uses the saved cursor position after deletion and igno
   const second = await readMediaGridPage(request, { after: { id: "same-a", sortValue: "apple" } });
   assert.deepEqual(second.rows.map(row => row.id), ["same-b", "later"]);
   assert.deepEqual(second.counts, { all: 3, images: 2, videos: 0, trash: 0 });
+});
+
+test("alphabetical paging keeps the ordered surviving subset after deletion between its two reads", async t => {
+  const db = openContentDb({ filePath: ":memory:" });
+  t.after(() => closeSqliteConnection({ source: db }));
+  const kernel = contentKernel({ store: db });
+  for (const [id, title] of [["z-first", "apple"], ["b-middle", "mango"], ["a-last", "zebra"]]) {
+    await kernel.execute(sql`INSERT INTO media (id, workspace_id, title, slug, alt, caption, credit, source_sha256, status, created_at, updated_at, version)
+      VALUES (${id}, ${WORKSPACE}, ${title}, ${id}, '', '', '', 'blob', 'active', ${NOW}, ${NOW}, 1)`);
+  }
+  let reads = 0;
+  let deleted = 0;
+  const betweenReads: KyselyPlugin = {
+    transformQuery: ({ node }) => node,
+    transformResult: async ({ result }) => {
+      // Keep the first SELECT's real result, then remove a row before the full-row SELECT runs.
+      if (++reads === 1) deleted = db.$client.prepare("DELETE FROM media WHERE id = ?").run("z-first").changes;
+      return result;
+    },
+  };
+  const run: typeof kernel.run = work => kernel.run(handle => work(handle.withPlugin(betweenReads)));
+  const interleaved = { ...kernel, run };
+  const page = await readMediaGridPage({ kernel: interleaved, workspaceId: WORKSPACE, tab: "all", orderBy: "alphabetical", limit: 2 });
+  assert.equal(deleted, 1, "the fixture deleted a row selected by the key read");
+  assert.deepEqual(page.rows.map(row => [row.id, row.title]), [["b-middle", "mango"], ["a-last", "zebra"]]);
+  assert.deepEqual(page.counts, { all: 2, images: 0, videos: 0, trash: 0 });
 });
 
 test("grid Trash deadlines match only requested media ids in the workspace", async t => {

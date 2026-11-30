@@ -13,7 +13,7 @@ import { composeIdentitySettings } from "../identity-settings.js";
  * lookup's `list`/`save` reach the identity principal repo; the site display name and creation time
  * zone come from the bound site folder (never for `:memory:`); and the opt-in boot password reset
  * does nothing when the caller supplied its own database, and logs its failure when owner
- * recovery storage fails once identity is ready.
+ * recovery storage refuses a write after identity is ready, without exposing the reset password.
  */
 
 type Required = Parameters<typeof composeIdentitySettings>[0];
@@ -26,7 +26,9 @@ function siteFolder(t: TestContext, config: Record<string, unknown> | undefined)
   return dir;
 }
 
-function compose(t: TestContext, { dbPath = ":memory:", overrides = {} }: { dbPath?: string; overrides?: Required["overrides"] } = {}) {
+function compose(t: TestContext, { dbPath = ":memory:", overrides = {}, beforeReset }: {
+  dbPath?: string; overrides?: Required["overrides"]; beforeReset?: () => Promise<void>;
+} = {}) {
   const db = openContentDb({ filePath: ":memory:" });
   db.$client.prepare("INSERT INTO workspaces (id, name, slug, created_at) VALUES (?, ?, ?, ?)").run("site-7", "site-7", "site-7", "2031-01-01T00:00:00.000Z");
   const kernel = contentKernel({ store: db });
@@ -35,17 +37,22 @@ function compose(t: TestContext, { dbPath = ":memory:", overrides = {} }: { dbPa
   const deps = composeIdentitySettings({
     kernel, workspaceId: "site-7", clock: { nowMs: () => NOW, nowIso: () => new Date(NOW).toISOString() },
     idGen: { newId: () => `00000000-0000-4000-8000-${String(++ids).padStart(12, "0")}` },
-    storeBound: { dbOps: { captureRestorePoint: async (input: unknown) => { restorePoints.push(input); } } },
+    storeBound: { dbOps: { captureRestorePoint: async (input: unknown) => { restorePoints.push(input); await beforeReset?.(); } } },
     overrides, dbPath,
   } as unknown as Required);
   t.after(async () => { await deps.siteTitleReady.catch(() => undefined); await deps.adminPasswordResetReady; await kernel.close(); });
-  return { deps, restorePoints };
+  return { db, deps, restorePoints };
 }
 
 function withResetPassword(t: TestContext) {
   const before = process.env.TOVU_ADMIN_RESET_PASSWORD;
-  process.env.TOVU_ADMIN_RESET_PASSWORD = "pw-reset-7";
-  t.after(() => { if (before === undefined) delete process.env.TOVU_ADMIN_RESET_PASSWORD; else process.env.TOVU_ADMIN_RESET_PASSWORD = before; });
+  const beforeSeed = process.env.TOVU_ADMIN_PASSWORD;
+  process.env.TOVU_ADMIN_RESET_PASSWORD = "pw-reset-7-for-recovery";
+  process.env.TOVU_ADMIN_PASSWORD = "pw-before-reset-7";
+  t.after(() => {
+    if (before === undefined) delete process.env.TOVU_ADMIN_RESET_PASSWORD; else process.env.TOVU_ADMIN_RESET_PASSWORD = before;
+    if (beforeSeed === undefined) delete process.env.TOVU_ADMIN_PASSWORD; else process.env.TOVU_ADMIN_PASSWORD = beforeSeed;
+  });
 }
 
 function captureErrors(t: TestContext) {
@@ -113,4 +120,34 @@ test("the boot password reset logs its failure when owner recovery storage fails
   assert.match(logged[0] ?? "", /^\[admin-password-reset\] FAILED: the owner password could not be reset\./);
   assert.match(logged[0] ?? "", /Owner recovery storage refused the write/);
   assert.deepEqual(restorePoints, [{ scopeId: "boot-admin-password-reset" }], "the backup is taken before the write that then failed");
+});
+
+test("the boot password reset logs a recovery-store failure, redacts the password and rolls back the credential", async t => {
+  withResetPassword(t);
+  const errors = captureErrors(t);
+  let originalHash: string | undefined;
+  const { db, deps, restorePoints } = compose(t, { beforeReset: async () => {
+    const scope = { workspaceId: "site-7", principalId: await deps.identity.ownerPrincipalId };
+    originalHash = (await deps.identity.userRepo.findByPrincipalId(scope))?.passwordHash;
+    // The backup port runs after seeding and before any reset write; no timing race with boot.
+    await deps.identity.recoveryCodes.replace({ ...scope, hashes: ["recovery-hash-7"] });
+    // A real SQLite refusal reaches the bound store without breaking its required-field contract.
+    db.$client.exec(`CREATE TRIGGER refuse_recovery_clear BEFORE DELETE ON owner_recovery_codes
+      BEGIN SELECT RAISE(ABORT, 'recovery store refused pw-reset-7-for-recovery'); END`);
+  } });
+  await deps.adminPasswordResetReady;
+  const principalId = await deps.identity.ownerPrincipalId;
+  const scope = { workspaceId: "site-7", principalId };
+  const logged = errors.filter(line => line.includes("[admin-password-reset]"));
+  assert.equal(logged.length, 1);
+  assert.match(logged[0] ?? "", /^\[admin-password-reset\] FAILED: the owner password could not be reset\./);
+  assert.match(logged[0] ?? "", /recovery store refused/);
+  assert.ok(!errors.join("\n").includes("pw-reset-7"), "even a prefix of the configured password never reaches logs");
+  assert.deepEqual(restorePoints, [{ scopeId: "boot-admin-password-reset" }]);
+  const owner = await deps.identity.userRepo.findByPrincipalId(scope);
+  assert.ok(owner);
+  assert.equal(typeof originalHash, "string");
+  assert.equal(owner.passwordHash, originalHash, "the failed clear rolls back the password write");
+  assert.equal(await deps.identity.passwordHasher.verify({ hash: owner.passwordHash, password: "pw-reset-7-for-recovery" }), false);
+  assert.equal(await deps.identity.recoveryCodes.contains({ ...scope, hash: "recovery-hash-7" }), true);
 });

@@ -205,6 +205,36 @@ test("handshake sends initialize, initialized, tools/list in order and kills the
     stdio: ["pipe", "pipe", "pipe"], cwd: "/isolated/gate" });
 });
 
+test("fragmented handshake ignores early tools and stale initialize replies", async () => {
+  const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough() });
+  const sent: Record<string, unknown>[] = [];
+  const reply = ({ id, result }: { id: number; result: object }, _optional = {}) => JSON.stringify({ jsonrpc: "2.0", id, result });
+  child.stdin.on("data", (bytes: Buffer) => {
+    const message = JSON.parse(bytes.toString()) as Record<string, unknown>;
+    sent.push(message);
+    queueMicrotask(() => {
+      const lines = message.method === "initialize"
+        ? [reply({ id: 2, result: { tools: [] } }), reply({ id: 1, result: { serverInfo: { name: "jini-mcp" } } })]
+        : message.method === "tools/list"
+          ? [reply({ id: 1, result: { serverInfo: { name: "stale" } } }), reply({ id: 2, result: { tools: [{ name: "execute_delegated_tool" }] } })]
+          : [];
+      if (!lines.length) return;
+      const output = `${lines.join("\n")}\n`;
+      child.stdout.write(output.slice(0, 7));
+      child.stdout.write(output.slice(7));
+    });
+  });
+  const signals: (NodeJS.Signals | number | undefined)[] = [];
+  const spawnBridge = (() => Object.assign(child, { kill: (signal?: NodeJS.Signals | number) => {
+    signals.push(signal); queueMicrotask(() => child.emit("close", null, signal)); return true;
+  } })) as unknown as typeof spawn;
+  await smokeBridge({ entry, hostEnv: {} }, { spawnBridge });
+  assert.deepEqual(sent.map(message => [message.method, message.id]), [
+    ["initialize", 1], ["notifications/initialized", undefined], ["tools/list", 2],
+  ]);
+  assert.deepEqual(signals, ["SIGKILL"]);
+});
+
 test("failed roster, close, spawn, framing and watchdog all fail and kill the child", async () => {
   for (const [mode, expected] of [
     ["bad-tool", /tools\/list did not include execute_delegated_tool/],
