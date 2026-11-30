@@ -32,3 +32,19 @@ for (const [host, expected] of [
 test("readSiteListenerOrigin throws on an invalid pinned origin instead of falling back", () => {
   assert.throws(() => readSiteListenerOrigin({ fallbackScheme: "http" }, { env: { TOVU_SITE_LISTENER_ORIGIN: "not a url" } }), TypeError);
 });
+
+test("default listener ports publish to process.env and read its pinned origin before PORT", t => {
+  const saved = { PORT: process.env.PORT, TOVU_SITE_LISTENER_ORIGIN: process.env.TOVU_SITE_LISTENER_ORIGIN };
+  t.after(() => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  });
+  process.env.PORT = "8123";
+  process.env.TOVU_SITE_LISTENER_ORIGIN = "https://stale.example:99";
+  assert.equal(pinSiteListenerOrigin({ scheme: "http", host: "127.0.0.1", port: 4567 }), "http://127.0.0.1:4567");
+  assert.equal(process.env.TOVU_SITE_LISTENER_ORIGIN, "http://127.0.0.1:4567");
+  assert.equal(readSiteListenerOrigin({ fallbackScheme: "https" }).origin, "http://127.0.0.1:4567");
+  delete process.env.TOVU_SITE_LISTENER_ORIGIN;
+  assert.equal(readSiteListenerOrigin({ fallbackScheme: "https" }).origin, "https://localhost:8123");
+});
