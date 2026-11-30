@@ -51,6 +51,9 @@ test("deep-import rules exempt tests and current composition, retaining other pr
   fs.writeFileSync(path.join(scratch, "package.json"), '{"type":"module"}');
   fs.writeFileSync(path.join(scratch, "tsconfig.json"), '{"compilerOptions":{"module":"NodeNext","moduleResolution":"NodeNext"}}');
   fs.copyFileSync(path.join(REPO_ROOT, ".dependency-cruiser.mjs"), path.join(scratch, ".dependency-cruiser.mjs"));
+  // The config reads the feature ranks at load, as in the test above.
+  fs.mkdirSync(path.join(scratch, "development/boundaries"), { recursive: true });
+  fs.copyFileSync(path.join(REPO_ROOT, "development/boundaries/feature-ranks.json"), path.join(scratch, "development/boundaries/feature-ranks.json"));
   const src = path.join(scratch, "apps/website/src");
   const modules = ["platform/site-dir", "features/post", "features/theme", "features/media", "features/deployments"];
   for (const mod of modules) {
