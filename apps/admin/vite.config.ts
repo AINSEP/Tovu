@@ -150,7 +150,10 @@ export default defineConfig({
     // context, including when a coordinator links a locally built Jini package.
     // `@jini-ai/ui` too: the fetch-query binding is one React context, so a published
     // (non-symlinked) install with nested copies would give hooks a context no provider fills.
-    dedupe: ["react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime", "@tanstack/react-query", "@tanstack/query-core", "@jini-ai/ui"],
+    // `@jini-ai/cms` too: `@tovu/publish-content-ui` (apps/website/src) resolves it from the repo-root
+    // node_modules while admin's hooks resolve admin's own copy, so a `PublishPlanDriftError` thrown
+    // by one copy failed the other's `instanceof` and the drift sentence became "Could not publish."
+    dedupe: ["react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime", "@tanstack/react-query", "@tanstack/query-core", "@jini-ai/ui", "@jini-ai/cms"],
     alias: {
       "@": path.resolve(__dirname, "src"),
       "@tovu/headless": path.resolve(__dirname, "../website/src/contracts/headless"),
