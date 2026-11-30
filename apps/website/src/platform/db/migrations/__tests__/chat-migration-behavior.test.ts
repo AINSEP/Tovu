@@ -8,6 +8,7 @@ import { openMemorySqliteKernel } from "../../kernel/drivers/sqlite.js";
 import { activeRunIndex } from "../chat/0003_active_run_index.js";
 import { chatBaseline } from "../chat/0000_chat_baseline.js";
 import { sqliteChatTables } from "../chat/0001_sqlite_chat_tables.js";
+import { durableRunAttempts } from "../chat/0002_durable_run_attempts.js";
 import type { MigrationContext } from "@jini-ai/core/contracts/storage";
 
 /** These steps take no backup and report nothing, so the runner's context is inert here. */
@@ -148,6 +149,42 @@ test("SQLite chat migration propagates an incompatible existing table error with
 });
 
 for (const fixture of cases) {
+  test(`${fixture.name} durable attempts retain defaults and millisecond timestamps and cascade only with their message`, async t => {
+    const kernel: KyselyKernel<unknown> = fixture.open();
+    t.after(() => kernel.close());
+    const chats = sql.table(`${fixture.prefix}ai_chats`);
+    const messages = sql.table(`${fixture.prefix}ai_chat_messages`);
+    const attempts = sql.table(`${fixture.prefix}assistant_run_attempts`);
+    await fixture.step.up(kernel, migrationContext);
+    const step = durableRunAttempts({ checksum: "attempt-checksum" }, {});
+    await step.up(kernel, migrationContext);
+    await kernel.execute(sql`INSERT INTO ${chats} (id, scope_id, owner_kind, owner_id, created_at, updated_at)
+      VALUES ('parent', 'scope-a', 'user', 'owner-a', 1790000000000, 1790000000000),
+        ('sibling', 'scope-b', 'guest', 'owner-b', 1790000000000, 1790000000000)`);
+    await kernel.execute(sql`INSERT INTO ${messages} (id, conversation_id, role, content, position, created_at)
+      VALUES ('attempt-a', 'parent', 'assistant', 'First', 0, 1790000000000),
+        ('attempt-b', 'sibling', 'assistant', 'Second', 0, 1790000000000)`);
+    await kernel.execute(sql`INSERT INTO ${attempts} (message_id, engine, accepted_json, attempt_started_at, last_progress_at)
+      VALUES ('attempt-a', 'engine-a', '{"prompt":"first"}', 1790000000123, 1790000000456),
+        ('attempt-b', 'engine-b', '{"prompt":"second"}', 1790000000789, 1790000000999)`);
+    await assert.rejects(kernel.execute(sql`INSERT INTO ${attempts}
+      (message_id, engine, accepted_json, attempt_started_at, last_progress_at)
+      VALUES ('missing-message', 'engine-a', '{}', 1790000000123, 1790000000456)`), {
+      code: fixture.name === "SQLite" ? "SQLITE_CONSTRAINT_FOREIGNKEY" : "23503",
+      message: /(?:FOREIGN KEY constraint failed|violates foreign key constraint)/,
+    });
+    await step.up(kernel, migrationContext);
+    assert.deepEqual(await kernel.query(sql`SELECT * FROM ${attempts} WHERE message_id = 'attempt-a'`), [{
+      message_id: "attempt-a", engine: "engine-a", accepted_json: '{"prompt":"first"}', recovery_count: 0,
+      recovery_deadline: null, recovery_elapsed_ms: 0, attempt_started_at: 1790000000123, last_progress_at: 1790000000456,
+      cancel_reason: null, session_id: null, session_confirmed: 0, child_pid: null, child_started_at: null, attempt_base_json: "[]",
+    }]);
+    await kernel.execute(sql`DELETE FROM ${chats} WHERE id = 'parent'`);
+    assert.deepEqual(await kernel.query(sql`SELECT message_id, engine, accepted_json, attempt_started_at, last_progress_at
+      FROM ${attempts}`), [{ message_id: "attempt-b", engine: "engine-b", accepted_json: '{"prompt":"second"}',
+      attempt_started_at: 1790000000789, last_progress_at: 1790000000999 }]);
+  });
+
   test(`${fixture.name} active-run index is added idempotently through the migration step`, async () => {
     const kernel: KyselyKernel<unknown> = fixture.open();
     try {
