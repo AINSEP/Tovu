@@ -64,3 +64,20 @@ test("a saved BYO secret without a username names the missing client ID", async 
   assert.equal(result.code, "descriptor-invalid");
   assert.equal(result.message, 'Acme Office cannot use your own OAuth client: the saved credential "acme-office/account OAuth client" has no client ID: save the OAuth client ID as its username. Edit it under Admin > Access Tokens, then retry.');
 });
+
+test("a readable BYO client on another origin is refused with the required token origin and no secret", async () => {
+  const repo = new InMemoryCustomCredentialSetRepo();
+  const keyring = new InMemoryKeyring({}, { keyId: "v1" });
+  const sealer = new AesGcmSecretSealer({ keyring });
+  await createCustomCredential({
+    repo, keyring, sealer, clock: { nowMs: () => 0 }, idGen: { newId: () => "00000000-0000-4000-8000-0000000000c5" },
+  }, {
+    workspaceId: "ws-1", label: "acme-office/account OAuth client", category: "general",
+    baseUrl: "https://other.acme.test/token", connection: { token: secret, username: "byo-client-id" },
+  });
+  const result = await resolveByoClient({ credentials: { repo, keyring, sealer }, workspaceId: "ws-1", connection: await fixtureConnection() });
+  assert.ok(result instanceof ApiConnectionError);
+  assert.equal(result.code, "descriptor-invalid");
+  assert.equal(result.message, 'Acme Office cannot use your own OAuth client: the saved credential "acme-office/account OAuth client" has the wrong base URL: its base URL must be on https://auth.acme.test. Edit it under Admin > Access Tokens, then retry.');
+  assert.equal(result.message.includes(secret), false);
+});

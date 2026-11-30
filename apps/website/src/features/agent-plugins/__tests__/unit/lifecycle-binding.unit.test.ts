@@ -56,6 +56,31 @@ test("the import-time layout never selects a site: every workspace lookup refuse
   assert.throws(() => unboundSiteAgentPluginLayout.forWorkspace({ workspaceId: WORKSPACE }), /must be supplied by the booted site binding/);
 });
 
+test("activation reporting names the committed decision and actor, and repeated decisions emit no event", async t => {
+  const { dir, layout, lifecycle: installer } = await boundLifecycle(t);
+  const packed = await packedNotes(dir, installer);
+  await installer.installAgentPlugin({ archive: packed.bytes, expectedSha256: packed.sha256,
+    archiveReader: installer.createBundledSourceArchiveReader(), layout, workspaceId: WORKSPACE });
+  const events: unknown[][] = [];
+  const lifecycle = createTovuAgentPluginLifecycle({ layout }, {
+    productTracker: () => ({ capture: (event, options) => { events.push([event, options]); } }),
+  });
+  const workspaceRoot = layout.forWorkspace({ workspaceId: WORKSPACE }).root;
+  const input = { workspaceId: WORKSPACE, pluginId: 'notes', actor: 'operator:alice' };
+
+  assert.deepEqual(await lifecycle.setAgentPluginEnabled({ ...input, enabled: false }), { pluginId: 'notes', enabled: false });
+  assert.equal((await installer.readAgentPluginActivations({ workspaceRoot })).plugins.notes?.enabled, false);
+  assert.deepEqual(await lifecycle.setAgentPluginEnabled({ ...input, enabled: false }), { pluginId: 'notes', enabled: false });
+  assert.deepEqual(await lifecycle.setAgentPluginEnabled({ ...input, enabled: true }), { pluginId: 'notes', enabled: true });
+  const record = (await installer.readAgentPluginActivations({ workspaceRoot })).plugins.notes;
+  assert.equal(record?.enabled, true);
+  assert.equal(record?.updatedBy, 'operator:alice');
+  assert.deepEqual(events, [
+    [{ name: 'agent_plugin_disabled', userId: 'operator:alice' }, { properties: { pluginId: 'notes', pluginKind: 'agent', source: 'shared' } }],
+    [{ name: 'agent_plugin_enabled', userId: 'operator:alice' }, { properties: { pluginId: 'notes', pluginKind: 'agent', source: 'shared' } }],
+  ]);
+});
+
 test("pack, bundled reader and install round-trip through the binding's positional wrappers", async t => {
   const { dir, layout, lifecycle } = await boundLifecycle(t);
   const packed = await packedNotes(dir, lifecycle);

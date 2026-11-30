@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
-import { API_CONNECTION_BINDING_COOKIE, browserBindingCookie, clearedBrowserBindingCookie, createSignInHandoffs, hostedSignInLink, readBrowserBinding } from "../browser-binding.js";
+import { API_CONNECTION_BINDING_COOKIE, browserBindingCookie, clearedBrowserBindingCookie, createSignInHandoffs, hostedMcpSignInLink, hostedSignInLink, readBrowserBinding } from "../browser-binding.js";
 import { isHostedSignInLinkPath } from "@tovu/contracts/hosted-sign-in-links";
 
 test("MCP reuses browser cookies with an isolated name and callback scope", () => {
@@ -61,4 +61,11 @@ test("F1: host links expose only an opaque handoff; path recognition rejects tra
   assert.equal(isHostedSignInLinkPath({ pathname: link.pathname }), true);
   assert.equal(isHostedSignInLinkPath({ pathname: link.pathname + "/more" }), false);
   assert.equal(isHostedSignInLinkPath({ pathname: "/authorize" }), false);
+});
+
+test("MCP host links encode each identity as one path segment and discard callback query and fragment", () => {
+  assert.equal(hostedMcpSignInLink({
+    callbackUrl: "https://site.acme.test/api/mcp-servers/oauth/callback?state=private-state#private-proof",
+    workspaceId: "team/a b", serverId: "remote/x?next=outside#fragment",
+  }), "https://site.acme.test/api/admin/v1/workspaces/team%2Fa%20b/mcp-servers/remote%2Fx%3Fnext%3Doutside%23fragment/oauth/sign-in");
 });
