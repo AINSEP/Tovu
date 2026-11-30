@@ -12,6 +12,7 @@ export {
 export {
   createNodemailerSmtpTransport,
   type CreateNodemailerSmtpTransportConfig,
+  type CreateNodemailerSmtpTransportOptional,
   type SmtpTransport,
 } from "./adapters/smtp.nodemailer.js";
 
