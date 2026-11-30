@@ -72,7 +72,7 @@ import { sniffContentType, type SniffedContentType } from "../media/index.js";
 import { VIDEO_UPLOAD_LIMIT_BYTES } from "@tovu/contracts/upload-limits";
 
 /**
- * The still-image and video types this tool will import, decided by magic bytes rather than by any
+ * The still-image, video and caption types this tool will import, decided by magic bytes rather than by any
  * header — the SAME set `@jini-ai/cms/media`'s `DEFAULT_ALLOWED_MIME_TYPES` accepts, which is the
  * ceiling `uploadMedia` enforces on the very next call regardless of what this tool lets through.
  *
@@ -88,9 +88,10 @@ import { VIDEO_UPLOAD_LIMIT_BYTES } from "@tovu/contracts/upload-limits";
  * `video/`-prefixed — so accepting a video HERE adds no new capability the assistant could not
  * already reach one hop earlier (fetch the bytes itself, base64-encode them, call
  * `media_upload_asset`); it only removes the pointless detour. SVG is accepted because `uploadMedia` sanitizes it before hashing or storing it.
+ * WebVTT has a mandatory byte signature and is served as caption text on the original-byte path.
  */
 export const IMPORTABLE_CONTENT_TYPES: ReadonlySet<string> = new Set<SniffedContentType>([
-  "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/svg+xml", "video/mp4", "video/webm", "video/quicktime", "video/x-m4v",
+  "image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/svg+xml", "text/vtt", "video/mp4", "video/webm", "video/quicktime", "video/x-m4v",
 ]);
 /**
  * Largest payload this tool will import. Not an independent number: it IS `contracts/core/upload-limits.ts`'s
@@ -147,14 +148,14 @@ function plainHttpTwin({ url, origins }: { url: string; origins: readonly string
  * @param optional.policy - Byte cap, accepted sniffed types and sniffer; defaults to this tool's
  * media policy. `theme_import_file_from_url` passes its own (fonts + still images, smaller cap) so
  * it shares this transport path, harness twin and backstop instead of copying them.
- * @param optional.accept - The request's `Accept` header; defaults to images and video.
+ * @param optional.accept - The request's `Accept` header; defaults to images, video and WebVTT captions.
  * @returns Validated bytes/type/source URL; package and guarded transport errors propagate.
  * @complexity One bounded GET plus redirects, fixed-window content sniffing.
  * @example await fetchImage({ deps: { httpClient }, url: "https://example.com/image.png" });
  */
 export function fetchImage(
   { deps, url }: { deps: FetchImageDeps; url: string },
-  { policy = MEDIA_IMPORT_POLICY, accept = "image/*, video/*", signal }: { policy?: ImageImportPolicy; accept?: string; signal?: AbortSignal | undefined } = {},
+  { policy = MEDIA_IMPORT_POLICY, accept = "image/*, video/*, text/vtt", signal }: { policy?: ImageImportPolicy; accept?: string; signal?: AbortSignal | undefined } = {},
 ): Promise<FetchedImage> {
   const twin = plainHttpTwin({ url, origins: deps.plainHttpTestOrigins });
   const fetched = fetchPackageImage({
@@ -162,9 +163,9 @@ export function fetchImage(
     url: twin.packageUrl,
     httpClient: {
       send: ({ request }) => {
-        // Keep Tovu's independent transport backstop (60 MiB) above its accept limit (50 MiB).
-        // The package's request cap would collapse the two; byte validation still rejects every
-        // over-limit or clipped payload, with the existing feature-specific refusal wording.
+        // Keep Tovu's transport policy in charge of download bounds. The package's request cap
+        // would replace it; byte validation still rejects every over-limit or clipped payload,
+        // and storage applies the separate 50 MiB non-video / 500 MiB video limits.
         const { maxResponseBytes: _packageResponseCap, ...hostRequest } = request;
         return deps.httpClient.send({
           ...hostRequest,

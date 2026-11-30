@@ -8,6 +8,7 @@ import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 import { EgressRefusedError, type HttpClientPort, type HttpResponse } from "#src/platform/http/index";
 import { registerAdminMediaImportUrlRoute, type VideoImportOptions } from "#src/server/runtime/composition/modules/media";
+import { registerMediaOriginalVideoRoute } from "#src/server/inbound/public-http/routes/site/media-rendition";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
 
@@ -26,6 +27,7 @@ async function harness(t: TestContext, options: { allowed?: boolean; response?: 
   app.use(express.json());
   app.use((_req, res, next) => { res.locals.principal = { id: "import-owner" }; next(); });
   registerAdminMediaImportUrlRoute({ errors: routeErrors, app, deps }, { logEgressRefusal: (line) => logs.push(line), ...(options.videoImport ? { videoImport: options.videoImport } : {}) });
+  registerMediaOriginalVideoRoute({ app, deps });
   const origin = await startTestServer(app, t);
   const post = async (body: unknown, workspace = base.workspaceId) => {
     const response = await fetch(`${origin}/api/admin/v1/workspaces/${workspace}/media/import-url`, {
@@ -33,7 +35,7 @@ async function harness(t: TestContext, options: { allowed?: boolean; response?: 
     });
     return { status: response.status, json: await response.json() };
   };
-  return { deps, calls, logs, post };
+  return { deps, calls, logs, post, origin };
 }
 
 test("admin URL import stores exact downloaded bytes and returns a complete admin media DTO", async (t) => {
@@ -50,6 +52,23 @@ test("admin URL import stores exact downloaded bytes and returns a complete admi
   const blob = await deps.assetBlobRepo.findByHash({ workspaceId: deps.workspaceId, sha256: json.media.sha256 });
   assert.ok(blob);
   assert.deepEqual(Buffer.from((await deps.blobStore.get({ storageKey: blob.storageKey }))!), PNG);
+});
+
+test("admin URL import accepts WebVTT captions despite a misleading response header and serves the exact bytes", async (t) => {
+  const bytes = Buffer.from("WEBVTT\n\n00:00.000 --> 00:01.000\nHello, captions.\n");
+  const { deps, post, origin } = await harness(t, { response: { bodyBytes: bytes } });
+  const { status, json } = await post({ url: "https://cdn.example/captions.vtt" });
+  assert.equal(status, 201);
+  assert.equal(json.media.contentType, "text/vtt");
+  const blob = await deps.assetBlobRepo.findByHash({ workspaceId: deps.workspaceId, sha256: json.media.sha256 });
+  assert.ok(blob);
+  assert.deepEqual(Buffer.from(await deps.blobStore.get({ storageKey: blob.storageKey })), bytes);
+  // A caption track uses the original-byte path; the general media DTO's URL resolver is separate.
+  const response = await fetch(`${origin}/m/${json.media.slug}/original.vtt?v=${json.media.sha256.slice(0, 12)}`);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type")?.split(";")[0], "text/vtt");
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
 });
 
 test("workspace mismatch and denied media.upload perform no outbound request", async (t) => {
