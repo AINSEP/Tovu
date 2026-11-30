@@ -73,3 +73,37 @@ test("content-header byline is a span on the date line, never the theme's paragr
   // A byline the theme placed outside the content header owns its own placement: no header credit.
   assert.equal(postAuthorForContentHeader({ html: marker + content(""), post }), "");
 });
+
+test("content-header author selection uses the current id before a conflicting slug", () => {
+  const post = { id: "current", slug: "current-slug" };
+  const html =
+    `<div data-embed-config='{"type":"content","id":"other","slug":"current-slug"}'>` +
+    `<p class="wrong" data-embed-config='{"type":"post-author"}'>Other header</p></div>` +
+    `<div data-embed-config='{"type":"content","id":"current","slug":"other-slug"}'>` +
+    `<p class="selected" data-embed-config='{"type":"post-author"}'>Current header</p></div>` +
+    `<div data-embed-config='{"type":"content","slug":"current-slug"}'>` +
+    `<p class="later" data-embed-config='{"type":"post-author"}'>Later header</p></div>`;
+
+  assert.equal(postAuthorForContentHeader({ html, post }),
+    `<span class="selected" data-embed-config='{"type":"post-author"}'>Current header</span>`);
+});
+
+test("a header-local author token retains the fallback byline even with an external author token", () => {
+  const post = { id: "current", slug: "current-slug" };
+  const content = `<div data-embed-config='{"type":"content","id":"current"}'>{{author}}</div>`;
+  const fallback = postAuthorForContentHeader({ html: `<footer>{{author}}</footer>${content}`, post });
+  assert.equal(fallback, `<span class="post-author" data-embed-config='{"type":"post-author"}'></span>`);
+  assert.equal(injectPostAuthor({ html: fallback, post: { author: "Jo & Lee", showAuthor: true } }),
+    '<span class="post-author">By Jo &amp; Lee</span>');
+  assert.equal(postAuthorForContentHeader({
+    html: `<footer>{{author}}</footer><div data-embed-config='{"type":"content","id":"current"}'></div>`, post,
+  }), "");
+});
+
+test("author credits preserve token-like saved text and the authored date separator", () => {
+  const html = `<span data-post-author-separator="true" data-embed-config='{"type":"post-author"}'>fallback</span>`;
+  const post = { author: "{{author}} & Writer", showAuthor: true };
+  assert.equal(injectPostAuthor({ html: `<header>{{author}}</header>${html}`, post }),
+    '<header>By {{author}} &amp; Writer</header><span data-post-author-separator="true"> · By {{author}} &amp; Writer</span>');
+  assert.equal(injectPostAuthor({ html, post: { ...post, showAuthor: false } }), "");
+});
