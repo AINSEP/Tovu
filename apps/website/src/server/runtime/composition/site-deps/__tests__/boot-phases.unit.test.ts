@@ -11,6 +11,7 @@ import { readOutboxTraceParent } from "../../../../../contracts/core/events/outb
  */
 
 const seen = new Map<string, Record<string, unknown>>();
+const options = new Map<string, Record<string, unknown>>();
 const parts = new Map<string, object>();
 /** The stable stand-in for output `key` of `composer`, so identity checks can name where a value came from. */
 const part = (composer: string, key: string): object => {
@@ -18,8 +19,9 @@ const part = (composer: string, key: string): object => {
   if (!parts.has(id)) parts.set(id, { part: id });
   return parts.get(id) as object;
 };
-const recorder = (composer: string) => (required: Record<string, unknown>) => {
+const recorder = (composer: string) => (required: Record<string, unknown>, optional: Record<string, unknown> = {}) => {
   seen.set(composer, required);
+  options.set(composer, optional);
   return new Proxy({}, { get: (_target, key) => typeof key === "string" ? part(composer, key) : undefined });
 };
 const required = (composer: string): Record<string, unknown> => {
@@ -28,7 +30,7 @@ const required = (composer: string): Record<string, unknown> => {
   return value;
 };
 /** Each phase call starts with no recorded inputs, so a test never reads a previous test's composition. */
-const resetRecorders = (): void => { seen.clear(); };
+const resetRecorders = (): void => { seen.clear(); options.clear(); };
 const call = (composer: string, key: string): unknown => (required(composer)[key] as () => unknown)();
 
 const SIBLINGS: Record<string, string> = {
@@ -125,6 +127,23 @@ test("composeSiteServicesPhase logs each media provider refusal and hands siblin
 test("composeSiteServicesPhase's outbox trace parent is absent while the chosen observability has no active trace reader", t => {
   composeServices(t, () => ({}));
   assert.equal(call("composeEventsOrigin", "activeTraceparent"), undefined);
+});
+
+test("form and Trash writers receive a late trace reader rather than a boot-time parent", t => {
+  let reads = 0;
+  let parent: string | undefined;
+  composeServices(t, () => { reads += 1; return { activeTraceparent: () => parent }; });
+  assert.equal(reads, 0, "provider selection happens after the writers are constructed");
+  for (const name of ["composeTrashStores", "composeTrashAdapters"]) {
+    const reader = options.get(name)?.activeTraceparent;
+    assert.equal(typeof reader, "function");
+    const active = reader as () => string | undefined;
+    parent = TRACEPARENT;
+    assert.equal(active(), TRACEPARENT);
+    parent = undefined;
+    assert.equal(active(), undefined);
+  }
+  assert.equal(reads, 4);
 });
 
 function composeLifecycle({ projectStore }: { projectStore: unknown }) {

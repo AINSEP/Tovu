@@ -12,7 +12,7 @@ interface ComposeContentStoresRequired {
   kernel: SiteStore["content"];
   mediaAccessEvidence: MediaAccessEvidence;
   clock: { nowIso(): string };
-  /** Stamps the co-persisted change-set event with its producer's trace parent, inside the insert. */
+  /** Stamps change-set and media-search events with their producer's trace parent, inside the write. */
   prepareOutboxEvent: NonNullable<OutboxEventPreparation["prepareOutboxEvent"]>;
 }
 
@@ -40,7 +40,7 @@ export function composeContentStores(required: ComposeContentStoresRequired, _op
   // Committed media writes (description, trash, restore, purge) enqueue a site-search change event
   // through the same kernel-bound outbox INSIDE the write's transaction, so the event commits or
   // rolls back with the write.
-  const mediaRepo = new SqliteMediaRepo({ store: kernel }, { changes: createMediaSearchChangeSink({ outbox: new SqliteOutboxAdapter({ store: kernel }), nowIso: () => clock.nowIso() }) });
+  const mediaRepo = new SqliteMediaRepo({ store: kernel }, { changes: createMediaSearchChangeSink({ outbox: new SqliteOutboxAdapter({ store: kernel }, { prepareOutboxEvent }), nowIso: () => clock.nowIso() }) });
   const assetBlobRepo = new SqliteAssetBlobRepo({ store: kernel });
   return { postRepo, changeSets, mediaRepo, assetBlobRepo };
 }
