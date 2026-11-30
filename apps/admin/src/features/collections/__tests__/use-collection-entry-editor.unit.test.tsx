@@ -166,6 +166,16 @@ describe("initial load — new entry (entryId null)", () => {
 });
 
 describe("initial load — editing (entryId set)", () => {
+  it("replaces an entry's UUID bookmark with its slug through the host router", async () => {
+    const id = "b7e6c8a0-1f2d-4e3a-9c5b-6a7d8e9f0a1b";
+    const entry = { ...ENTRY, id, slug: "weeknight-recipe" };
+    const { result } = await mountLoaded({ entryId: id, entries: [entry] });
+    expect(result.current.entry).toEqual(entry);
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(
+      { routePath: "/collections/recipe/weeknight-recipe" }, { replace: true },
+    );
+  });
+
   it("finds the matching entry, seeds title/slug/extFields from it", async () => {
     const { result } = await mountLoaded({ entryId: "e1", entries: [ENTRY_WITH_BODY] });
     expect(result.current.entry).toEqual(ENTRY_WITH_BODY);

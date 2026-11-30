@@ -98,6 +98,29 @@ afterEach(() => {
   confirmSpy?.mockRestore();
 });
 
+it("replaces a menu's UUID bookmark with its slug without adding a history entry", async () => {
+  const originalUrl = window.location.href;
+  const id = "b7e6c8a0-1f2d-4e3a-9c5b-6a7d8e9f0a1b";
+  window.history.replaceState(null, "", `/admin/menus/${id}`);
+  const push = vi.spyOn(window.history, "pushState");
+  const replace = vi.spyOn(window.history, "replaceState");
+  fetchMock.mockResolvedValueOnce(jsonResponse({
+    menu: { ...MENU_WITH_NESTED_CHILD.menu, id, slug: "footer-links" },
+  }));
+  try {
+    render(<MenuEditor menuId={id} useMenuEditorHook={useWiredMenuEditor} />);
+    expect(await screen.findByDisplayValue("Main Menu")).toBeInTheDocument();
+    await waitFor(() => expect(window.location.pathname).toBe("/admin/menus/footer-links"));
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(push).not.toHaveBeenCalled();
+  } finally {
+    cleanup();
+    replace.mockRestore();
+    push.mockRestore();
+    window.history.replaceState(null, "", originalUrl);
+  }
+});
+
 describe("removing an item with nested children", () => {
   it("asks for confirmation naming the descendant count, and does nothing on cancel", async () => {
     const user = userEvent.setup();
