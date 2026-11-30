@@ -235,6 +235,13 @@ test("pin: replacing an unstamped per-site file writes the stamped key and keeps
 // ensureSiteKey — race branches of the move-aside and atomic-create primitives
 // ---------------------------------------------------------------------------
 
+/**
+ * Patched reads of the per-site file before the move-aside's own read. Zero: reconciliation's first
+ * read goes through `site-key-read-bindings.ts`, whose `{ existsSync, readFileSync }` pair is captured
+ * at module load and so never sees this patch; the move-aside's read is the first one patched.
+ */
+const MOVE_ASIDE_READ = 0;
+
 /** Lets the first `count` reads of `file` through, then runs `onRead` before every later one. */
 function onLaterReads(t: TestContext, file: string, count: number, onRead: () => void): void {
   const realRead: ReadFileSync = fsNative.readFileSync;
@@ -248,7 +255,7 @@ function onLaterReads(t: TestContext, file: string, count: number, onRead: () =>
 test("pin: the wrong per-site file vanishing before the move (another instance moved it) is not an error", async (t) => {
   const { rightHex, perSite } = wrongPerSiteWithStampedLegacy();
   let removed = false;
-  onLaterReads(t, perSite, 1, () => {
+  onLaterReads(t, perSite, MOVE_ASIDE_READ, () => {
     if (!removed) rmSync(perSite);
     removed = true;
   });
@@ -260,7 +267,7 @@ test("pin: the wrong per-site file vanishing before the move (another instance m
 
 test("pin: a read failure other than ENOENT during the move propagates and moves nothing", async (t) => {
   const { wrongHex, perSite } = wrongPerSiteWithStampedLegacy();
-  onLaterReads(t, perSite, 1, () => {
+  onLaterReads(t, perSite, MOVE_ASIDE_READ, () => {
     throw codedError("EACCES");
   });
   await assert.rejects(ensureSiteKey({ siteDir, siteKeyId: "site-1", mode: "local", env: bareEnv(), home, findSiteKeyDependentData: hasKeyData }), {
@@ -275,7 +282,7 @@ test("pin: a read failure other than ENOENT during the move propagates and moves
 test("pin: a per-site file another instance already fixed is not moved aside; its key is read back", async (t) => {
   const { rightHex, perSite } = wrongPerSiteWithStampedLegacy();
   let fixed = false;
-  onLaterReads(t, perSite, 1, () => {
+  onLaterReads(t, perSite, MOVE_ASIDE_READ, () => {
     if (!fixed) writeFileSync(perSite, rightHex);
     fixed = true;
   });
