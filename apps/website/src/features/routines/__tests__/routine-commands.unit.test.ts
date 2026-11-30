@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { RoutineActor, RoutineAvailability, RoutineTarget } from "@tovu/contracts/routines";
-import { createRoutineCommands, ROUTINE_AVAILABILITY_REFUSALS } from "../routine-commands.js";
+import { createRoutineCommands, ROUTINE_AVAILABILITY_REFUSALS, toRunSummary } from "../routine-commands.js";
 
 /**
  * @file `createRoutineCommands`: the owner command gate. Proves permission is re-checked per command,
@@ -90,7 +90,7 @@ function makeHarness(options: { allow?: boolean; availability?: RoutineAvailabil
     rows.set(row.id, row);
     return row;
   };
-  return { commands, events, calls, accessCalls, seed, rows };
+  return { commands, events, calls, accessCalls, seed, rows, store, service };
 }
 
 test("create stamps the creator from the trusted actor and ignores any owner in the body", async () => {
@@ -244,4 +244,57 @@ test("runNow starts the run and returns only the run's public ids", async () => 
   const result = await h.commands.runNow({ actor: OWNER, id: "r1" });
   assert.deepEqual(result, { ok: true, run: { projectId: "p", conversationId: "c", agentRunId: "a" } });
   assert.deepEqual(h.events, ["runNow:r1"]);
+});
+
+test("a rejected asynchronous commit hook diagnoses the failure while the saved routine remains readable", async () => {
+  const h = makeHarness();
+  const failure = new Error("beacon promise rejected");
+  const logs: unknown[] = [];
+  const commands = createRoutineCommands({
+    store: h.store as never, service: h.service as never, access: async () => true,
+    availability: () => "ready", target: { mode: "create_each_run" },
+    onCommandCommitted: () => Promise.reject(failure),
+  }, { log: entry => { logs.push(entry); } });
+  const result = await commands.create({ actor: OWNER, draft: { name: "Saved despite beacon failure", prompt: "Review", schedule: SCHEDULE } });
+  assert.equal(result.ok, true);
+  assert.deepEqual(logs, [{ event: "routine-commit-hook-failed", error: failure, routineId: "r-new" }]);
+  const read = await commands.get({ actor: OWNER, id: "r-new" });
+  assert.equal(read.ok, true);
+  if (!read.ok) assert.fail(read.message);
+  assert.equal(read.routine.name, "Saved despite beacon failure");
+  assert.deepEqual(h.events, ["commit:create", "reschedule:r-new"]);
+});
+
+test("the default post-commit logger reports scheduling failure without changing the successful write", async t => {
+  const h = makeHarness();
+  const failure = new Error("scheduler disconnected");
+  const warnings = t.mock.method(console, "warn", () => {});
+  const commands = createRoutineCommands({
+    store: h.store as never, service: { ...h.service, rescheduleOne: () => { throw failure; } } as never,
+    access: async () => true, availability: () => "ready", target: { mode: "create_each_run" },
+    onCommandCommitted: () => {},
+  });
+  assert.equal((await commands.create({ actor: OWNER, draft: { name: "Kept", prompt: "Review", schedule: SCHEDULE } })).ok, true);
+  assert.equal(h.rows.get("r-new")?.name, "Kept");
+  assert.deepEqual(warnings.mock.calls.map(call => call.arguments), [["[routines]", "routine-schedule-after-commit-failed", failure]]);
+});
+
+test("missing run-history and enable targets return not-found without scheduling or reading history", async () => {
+  const h = makeHarness();
+  const expected = { ok: false, status: 404, reason: "ROUTINE_NOT_FOUND", message: "That routine no longer exists." };
+  assert.deepEqual(await h.commands.listRuns({ actor: OWNER, id: "missing" }), expected);
+  assert.deepEqual(await h.commands.setEnabled({ actor: OWNER, id: "missing", enabled: false }), expected);
+  assert.deepEqual(h.calls.listRuns, []);
+  assert.deepEqual(h.events, []);
+});
+
+test("run summaries retain explicit public ids and values while omitting only nullable absent fields", () => {
+  assert.deepEqual(toRunSummary({ run: {
+    id: "private-storage-id", runId: "public-run-id", status: "failed", completedAt: 0,
+    summary: "", error: "interrupted", errorCode: "RUN_INTERRUPTED", approvalState: "expired",
+    approvalSince: 0, approvalRef: "secret-exchange", holderId: "secret-holder", context: { secret: true },
+  } }), { runId: "public-run-id", status: "failed", completedAt: 0, summary: "", error: "interrupted",
+    errorCode: "RUN_INTERRUPTED", approvalState: "expired", approvalSince: 0 });
+  assert.deepEqual(toRunSummary({ run: { id: "stored-run-id", completedAt: null, summary: null, error: null, errorCode: null } }),
+    { runId: "stored-run-id" });
 });

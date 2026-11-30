@@ -195,3 +195,48 @@ test("the default beacon filesystem writes a readable beacon and removes its tem
   assert.equal(readFileSync(child, "utf8"), "untouched");
   assert.equal(existsSync(`${occupied}.tmp`), false);
 });
+
+test("a successful sidecar transfers connection ownership to its returned close callback", async () => {
+  const closed: unknown[] = [];
+  const handle = { pragma: () => {}, close: () => assert.fail("the injected connection closer owns successful shutdown") };
+  const store = {}, persistence = {};
+  const opened = await openRoutineSidecar({
+    contentDbPath: "/site/content.db", openSqlite: () => handle as never, runMigrations: {},
+    migrate: async () => {}, scope: "ws", holderId: "boot", now: () => 1, newId: () => "id",
+  }, { mkdir: () => {}, kernelOf: () => ({}), createStore: () => ({ store, persistence }) as never,
+    closeConnection: connection => { closed.push(connection); } });
+  assert.equal(opened.ok, true);
+  if (!opened.ok) assert.fail("the migrated sidecar must open");
+  assert.equal(opened.store, store);
+  assert.equal(opened.persistence, persistence);
+  assert.deepEqual(closed, []);
+  opened.close();
+  assert.deepEqual(closed, [handle]);
+});
+
+test("shutdown with no runs owned by this boot releases the lease without interrupting a peer", async () => {
+  const h = closeHarness();
+  const cleared: unknown[] = [];
+  await closeRoutineHost({
+    service: h.service as never,
+    persistence: { listInFlight: () => [{ id: "peer-run", holderId: "peer" }],
+      markInterrupted: () => assert.fail("a passive boot must never interrupt a peer's run") } as never,
+    holderId: "passive", now: () => 71, drainTimeoutMs: 37, close: () => { h.order.push("close"); },
+  }, { timers: { setTimeout: (_callback, delay) => { assert.equal(delay, 37); return "drain-timer"; },
+    clearTimeout: timer => { cleared.push(timer); } }, log: quiet });
+  assert.deepEqual(h.order, ["quiesce", "drain:37", "stop:release=true", "close"]);
+  assert.deepEqual(cleared, ["drain-timer"]);
+});
+
+test("beacon cleanup failure cannot turn a refused replacement into an unhandled rejection", async t => {
+  const failure = new Error("rename refused");
+  const removed: string[] = [];
+  const warnings = t.mock.method(console, "warn", () => {});
+  const result = await writeRoutineBeacon({ path: "/site/ops/beacon.json", enabled: 4, now: () => 903, fs: {
+    mkdir: async () => {}, writeFile: async () => {}, rename: async () => { throw failure; },
+    rm: async file => { removed.push(file); throw new Error("cleanup refused"); },
+  } });
+  assert.deepEqual(result, { ok: false });
+  assert.deepEqual(removed, ["/site/ops/beacon.json.tmp"]);
+  assert.deepEqual(warnings.mock.calls.map(call => call.arguments), [["[routines]", "routine-beacon-write-failed", failure]]);
+});

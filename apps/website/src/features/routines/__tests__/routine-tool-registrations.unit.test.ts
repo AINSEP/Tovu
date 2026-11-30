@@ -28,18 +28,22 @@ type Overrides = {
   owners?: (RoutineActor | null)[];
   writeError?: unknown;
   rowRevision?: number;
+  refusal?: "list" | "get" | "create" | "setEnabled" | "delete";
+  scheduleError?: unknown;
 };
 
 function rig(overrides: Overrides = {}) {
   const events: string[] = [];
   const owners = [...(overrides.owners ?? [OWNER, OWNER, OWNER])];
   const row = { ...ROW, revision: overrides.rowRevision ?? ROW.revision };
+  const refusal = { ok: false as const, status: 503, reason: "ROUTINES_STORE_OPEN_FAILED", message: "Routine storage became unavailable." };
+  const commandCalls: unknown[] = [];
   const commands = {
-    list: async () => { events.push("list"); return { ok: true as const, routines: [row], availability: "ready" as const }; },
-    get: async () => { events.push("get"); return { ok: true as const, routine: row }; },
-    create: async ({ draft }: { draft: unknown }) => { events.push("create"); return { ok: true as const, routine: { ...row, ...(draft as object) } }; },
-    setEnabled: async ({ enabled }: { enabled: boolean }) => { events.push("setEnabled"); if (overrides.writeError) throw overrides.writeError; return { ok: true as const, routine: { ...row, enabled } }; },
-    delete: async () => { events.push("delete"); if (overrides.writeError) throw overrides.writeError; return { ok: true as const }; },
+    list: async (...args: unknown[]) => { events.push("list"); commandCalls.push(["list", ...args]); return overrides.refusal === "list" ? refusal : { ok: true as const, routines: [row], availability: "ready" as const }; },
+    get: async (...args: unknown[]) => { events.push("get"); commandCalls.push(["get", ...args]); return overrides.refusal === "get" ? refusal : { ok: true as const, routine: row }; },
+    create: async (required: { draft: unknown }, optional: unknown) => { events.push("create"); commandCalls.push(["create", required, optional]); return overrides.refusal === "create" ? refusal : { ok: true as const, routine: { ...row, ...(required.draft as object) } }; },
+    setEnabled: async (required: { enabled: boolean }, optional: unknown) => { events.push("setEnabled"); commandCalls.push(["setEnabled", required, optional]); if (overrides.writeError) throw overrides.writeError; return overrides.refusal === "setEnabled" ? refusal : { ok: true as const, routine: { ...row, enabled: required.enabled } }; },
+    delete: async (...args: unknown[]) => { events.push("delete"); commandCalls.push(["delete", ...args]); if (overrides.writeError) throw overrides.writeError; return overrides.refusal === "delete" ? refusal : { ok: true as const }; },
   };
   const cards: string[] = [];
   const cardSpecs: HumanConfirmSpec[] = [];
@@ -49,7 +53,7 @@ function rig(overrides: Overrides = {}) {
   };
   const host = {
     commands: commands as never,
-    validateSchedule: ({ schedule }: { schedule: unknown }) => { if ((schedule as { kind?: string }).kind === "daily" && !(schedule as { timezone?: string }).timezone) throw new Error("timezone is required"); },
+    validateSchedule: ({ schedule }: { schedule: unknown }) => { if ("scheduleError" in overrides) throw overrides.scheduleError; if ((schedule as { kind?: string }).kind === "daily" && !(schedule as { timezone?: string }).timezone) throw new Error("timezone is required"); },
     resolveOwnerActor: async () => owners.length > 0 ? owners.shift()! : null,
     availability: () => overrides.availability ?? "ready",
     copy: ROUTINE_TOOL_COPY,
@@ -58,7 +62,7 @@ function rig(overrides: Overrides = {}) {
   const registrations = contributor.build({ workspaceId: "ws-1", authorize: async () => ({ allowed: true }) } as never, {} as never);
   const call = (id: string, input: unknown, principalId: string | null = OWNER.principalId) => registrations.find(r => r.descriptor.id === id)!.handler(
     { input, principal: principalId === null ? undefined : { id: principalId }, signal: new AbortController().signal } as never, { emitSurface: () => {} } as never) as Promise<Record<string, unknown>>;
-  return { events, cards, cardSpecs, call, registrations, contributor, host };
+  return { events, cards, cardSpecs, call, registrations, contributor, host, commandCalls };
 }
 
 const CREATE_INPUT = { name: "Digest", prompt: "Summarise", schedule: { kind: "hourly", minute: 5 } };
@@ -297,4 +301,89 @@ test("unexpected confirmation and storage errors reach the caller instead of bec
   const write = rig({ writeError: storeError });
   await assert.rejects(() => write.call("routine_delete", { id: "r1", revision: 3 }), (error: unknown) => error === storeError);
   assert.deepEqual(write.events, ["get", "card", "delete"]);
+});
+
+test("command refusals are preserved by list and all three writers", async () => {
+  for (const [refusal, id, input, expected] of [
+    ["list", "routine_list", {}, { error: "Routine storage became unavailable." }],
+    ["create", "routine_create", CREATE_INPUT, { created: false, error: "Routine storage became unavailable." }],
+    ["setEnabled", "routine_set_enabled", { id: "r1", revision: 3, enabled: false }, { changed: false, error: "Routine storage became unavailable." }],
+    ["delete", "routine_delete", { id: "r1", revision: 3 }, { deleted: false, error: "Routine storage became unavailable." }],
+  ] as const) {
+    const h = rig({ refusal });
+    assert.deepEqual(await h.call(id, input), expected);
+    assert.deepEqual(h.events, refusal === "list" ? ["list"] : refusal === "create" ? ["card", "create"] : ["get", "card", refusal]);
+  }
+});
+
+test("a refused row read stops pause and delete before opening a confirmation card", async () => {
+  for (const [id, input, flag] of [
+    ["routine_set_enabled", { id: "r1", revision: 3, enabled: false }, "changed"],
+    ["routine_delete", { id: "r1", revision: 3 }, "deleted"],
+  ] as const) {
+    const h = rig({ refusal: "get" });
+    assert.deepEqual(await h.call(id, input), { [flag]: false, error: "Routine storage became unavailable." });
+    assert.deepEqual(h.events, ["get"]);
+    assert.deepEqual(h.commandCalls, [["get", { actor: OWNER, id: "r1" }, {}]]);
+  }
+});
+
+test("confirmed writers forward the trusted actor, reviewed revision and requested values exactly", async () => {
+  for (const [id, input, expected] of [
+    ["routine_create", { ...CREATE_INPUT, agentId: " ", model: 17 },
+      ["create", { actor: OWNER, draft: { ...CREATE_INPUT, agentId: undefined, model: undefined } }, {}]],
+    ["routine_set_enabled", { id: "r1", revision: 3, enabled: false },
+      ["setEnabled", { actor: OWNER, id: "r1", enabled: false }, { expectedRevision: 3 }]],
+    ["routine_delete", { id: "r1", revision: 3 }, ["delete", { actor: OWNER, id: "r1" }, { expectedRevision: 3 }]],
+  ] as const) {
+    const h = rig();
+    const result = await h.call(id, input);
+    assert.equal(result.error, undefined);
+    assert.deepEqual(h.commandCalls.at(-1), expected);
+    assert.deepEqual(h.cards, [id]);
+  }
+});
+
+test("a schedule validator throwing a non-Error refuses creation with actionable fallback text", async () => {
+  const h = rig({ scheduleError: "untrusted scheduler failure" });
+  assert.deepEqual(await h.call("routine_create", CREATE_INPUT), {
+    created: false, error: "That schedule is not valid: check the time and timezone.",
+  });
+  assert.deepEqual(h.events, []);
+  assert.deepEqual(h.commandCalls, []);
+});
+
+test("readiness lost during confirmation prevents every write after the card", async () => {
+  for (const [id, input, flag] of [
+    ["routine_create", CREATE_INPUT, "created"],
+    ["routine_set_enabled", { id: "r1", revision: 3, enabled: true }, "changed"],
+    ["routine_delete", { id: "r1", revision: 3 }, "deleted"],
+  ] as const) {
+    const overrides: Overrides = { confirm: async () => { overrides.availability = "other-window"; return { confirmed: true }; } };
+    const h = rig(overrides);
+    assert.deepEqual(await h.call(id, input), { [flag]: false, cancelled: false,
+      note: "Routines for this site are running in another Tovu window. Nothing was changed." });
+    assert.deepEqual(h.events, id === "routine_create" ? ["card"] : ["get", "card"]);
+  }
+});
+
+test("non-owner writer calls disclose no row and open no card", async () => {
+  for (const [id, input, flag] of [
+    ["routine_set_enabled", { id: "r1", revision: 3, enabled: true }, "changed"],
+    ["routine_delete", { id: "r1", revision: 3 }, "deleted"],
+  ] as const) {
+    const h = rig({ owners: [] });
+    assert.deepEqual(await h.call(id, input), { [flag]: false, error: "Only the site owner can manage routines." });
+    assert.deepEqual(h.events, []);
+  }
+});
+
+test("unexpected pause write errors and non-Error confirmation failures propagate unchanged", async () => {
+  const failure = new Error("pause transaction failed");
+  const write = rig({ writeError: failure });
+  await assert.rejects(() => write.call("routine_set_enabled", { id: "r1", enabled: false, revision: 3 }), error => error === failure);
+  assert.deepEqual(write.events, ["get", "card", "setEnabled"]);
+  const card = rig({ confirm: async () => { throw "confirmation transport failed"; } });
+  await assert.rejects(() => card.call("routine_create", CREATE_INPUT), error => error === "confirmation transport failed");
+  assert.deepEqual(card.events, ["card"]);
 });

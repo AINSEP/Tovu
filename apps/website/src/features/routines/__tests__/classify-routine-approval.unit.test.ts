@@ -47,3 +47,12 @@ test("answers and closed exchanges settle the matching approval without implying
     }), { kind: "settled", routineRunId: "routine-row-4", expectedRef: "approval-23", state });
   }
 });
+
+test("primitive events and unknown receipt kinds never become approvals", () => {
+  for (const value of [undefined, "yes", 0, true, [], {}]) {
+    assert.equal(classifyApprovalEvent({ event: value, expectedRun }), null);
+  }
+  for (const receipt of [undefined, [], {}, { kind: "tool_result", exchangeId: "approval-23", confirmed: true }]) {
+    assert.equal(classifyApprovalEvent({ event: { ...event, receipt }, expectedRun }), null);
+  }
+});

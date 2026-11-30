@@ -12,7 +12,8 @@ import test, { type TestContext } from "node:test";
 
 import { zipFolderFiles } from "@jini-ai/agent-plugins/folder-zip";
 import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
-import { SHARE_EXPIRY_DAYS, isShareExpired, isShareExpiryChoice, requireOwnFolder, shareExpiresAt, type ShareExpiryCopy } from "../share-expiry.js";
+import { SHARE_EXPIRY_DAYS, SHARE_EXPIRY_HOST, isShareExpired, isShareExpiryChoice, requireOwnFolder, shareExpiresAt, type ShareExpiryCopy } from "../share-expiry.js";
+import { isOwnShareFolder } from "../share-own-folder.js";
 import { SiteShareRegistry } from "../share-registry.js";
 import { newShareIdentity } from "@jini-ai/devops/backup/site/share-registry";
 import { createSiteShare, receiveSiteShareArtifact } from "../share-service.js";
@@ -193,4 +194,23 @@ test("expiry choice detection does not coerce form strings or treat Never as a d
   for (const days of [null, "7", 6, 8, 29, 31, 89, 91]) {
     assert.equal(isShareExpiryChoice({ days }), false, JSON.stringify(days));
   }
+});
+
+test("expired-link copy includes the recorded calendar date only when the row has one", async t => {
+  const registry = await registryAt(t, { now: 0 });
+  const row = await createSiteShare({ registry, site: "ws", name: "Shop", archive: ZIP });
+  const expiredMessage = SHARE_EXPIRY_HOST.expiredMessage;
+  assert.ok(expiredMessage);
+  assert.equal(expiredMessage({ row }), "This link expired and its file was removed.");
+  assert.equal(expiredMessage({ row: { ...row, expiresAt: "2026-12-08T23:59:59.000Z" } }),
+    "This link expired on 2026-12-08 and its file was removed.");
+});
+
+test("own-folder classification requires the local provider and an absolute catalog binding independently", () => {
+  const absolute = path.resolve("moved-catalog", "shares");
+  assert.equal(isOwnShareFolder({ storage: { provider: "tovu-server", binding: absolute } }), true);
+  for (const storage of [
+    { provider: "s3", binding: absolute }, { provider: "tovu-server" },
+    { provider: "tovu-server", binding: "relative/shares" }, { provider: "tovu-server", binding: "https://peer.example/shares" },
+  ]) assert.equal(isOwnShareFolder({ storage }), false, JSON.stringify(storage));
 });
