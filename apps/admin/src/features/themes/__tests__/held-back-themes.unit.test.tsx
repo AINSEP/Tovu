@@ -39,6 +39,33 @@ async function renderReady(port: HeldBackThemesPort, onRestored?: () => void) {
 }
 
 describe("held back on import: section", () => {
+  it.each([
+    [1024 * 1024 - 1, "1024 KB"],
+    [1024 * 1024, "1.0 MB"],
+    [1536 * 1024, "1.5 MB"],
+  ])("held back on import: formats a %i-byte archive as %s", async (bytes, size) => {
+    await renderReady(createFakeHeldBackThemesPort({ themes: [{ ...FOO, bytes }] }));
+    const row = screen.getByRole("heading", { name: "Foo Theme" }).closest("li")!;
+    expect(within(row).getByText(`Static · 12 files, ${size}`)).toBeInTheDocument();
+  });
+
+  it("held back on import: a list failure without an incident id shows its reason and recovers on Retry", async () => {
+    const backing = createFakeHeldBackThemesPort({ themes: [FOO] });
+    let failed = false;
+    const port: HeldBackThemesPort = { ...backing, list: async () => {
+      if (!failed) {
+        failed = true;
+        throw heldBackApiError({ status: 409, code: "BUSY", message: "Import scan is still running." });
+      }
+      return backing.list();
+    } };
+    const { user } = await renderReady(port);
+    expect(screen.getByRole("alert").textContent).toBe("Import scan is still running.");
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("heading", { name: "Foo Theme" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("held back on import: lists the held-back themes", async () => {
     await renderReady(createFakeHeldBackThemesPort({ themes: [BAR, FOO] }));
     const section = screen.getByRole("region", { name: "Held back on import" });

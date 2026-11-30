@@ -100,3 +100,12 @@ it("preserves a native bridge rejection when it is delivered as a string", async
   expect(result.current.error).toBe("Couldn't open Tovu's Import tab: The home window closed.");
   expect(result.current.opening).toBe(false);
 });
+
+it("reports no desktop import capability when there is no browser window", () => {
+  vi.stubGlobal("window", undefined);
+  try {
+    expect(getImportHandoffPort({ targetWindow: undefined })).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

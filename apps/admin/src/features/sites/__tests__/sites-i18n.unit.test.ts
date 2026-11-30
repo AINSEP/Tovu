@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { t } from "../sites-i18n";
 import { SITE_TRANSFER_DICT } from "../site-transfer-i18n";
+import { COMMON_I18N } from "@/lib/i18n-common";
 
 // Author Checklist / F4.1: literal language expectations; no expected values derived from t.
 describe("Sites assembled dictionary", () => {
@@ -145,5 +146,17 @@ it("preserves the site-name placeholder in the import password prompt in every l
     const value = dictionary[key];
     expect(value, locale).not.toBe(key);
     expect(value?.match(/\{[^{}]+\}/g), locale).toEqual(["{name}"]);
+  }
+});
+
+it("provides nonempty transfer copy with every source placeholder in each supported locale", () => {
+  expect(Object.keys(SITE_TRANSFER_DICT).sort()).toEqual(Object.keys(COMMON_I18N).sort());
+  for (const [locale, dictionary] of Object.entries(SITE_TRANSFER_DICT)) {
+    expect(Object.keys(dictionary)).toContain("Expires after {days} days");
+    for (const [source, translated] of Object.entries(dictionary)) {
+      expect(translated.trim(), `${locale}: ${source}`).not.toBe("");
+      expect([...new Set(translated.match(/\{[^{}]+\}/g) ?? [])].sort(), `${locale}: ${source}`)
+        .toEqual([...new Set(source.match(/\{[^{}]+\}/g) ?? [])].sort());
+    }
   }
 });
