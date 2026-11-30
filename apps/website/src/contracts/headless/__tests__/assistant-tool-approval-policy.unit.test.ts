@@ -81,6 +81,20 @@ test("every reviewed plugin-add page handle clicks directly", () => {
   for (const handle of REVIEWED_DIRECT_PAGE_HANDLES) assert.equal(directPageAction({ capabilityId: "page.click", input: { handle } }), true, handle);
 });
 
+test("plugin row details and inspect controls run directly for lowercase, numeric and hyphenated ids", () => {
+  for (const handle of ["agent-plugin-row-a-details", "agent-plugin-row-7-inspect", "agent-plugin-row-acme-office-2-details", "agent-plugin-row-acme-office-2-inspect"]) {
+    assert.equal(directPageAction({ capabilityId: "page.click", input: { handle } }), true, handle);
+  }
+});
+
+test("row controls outside the reviewed id and action grammar still require approval", () => {
+  for (const handle of ["agent-plugin-row--details", "agent-plugin-row-A-details", "agent-plugin-row-a_b-details",
+    "agent-plugin-row-a.b-inspect", "prefix-agent-plugin-row-a-details", "agent-plugin-row-a-details-extra",
+    "agent-plugin-row-a-delete", "agent-plugin-row-a-enable", "agent-plugin-row-a-detail", "agent-plugin-row-a-Inspect"]) {
+    assert.equal(directPageAction({ capabilityId: "page.click", input: { handle } }), false, handle);
+  }
+});
+
 test("look-alike and destructive page handles still ask", () => {
   for (const handle of ["plugins-install-confirm ", "Plugins-install-confirm", "plugins-install", "plugins-uninstall-confirm",
     "skills-delete-confirm", "agent-plugin-remove", "", "plugins-install-confirm\n"]) {

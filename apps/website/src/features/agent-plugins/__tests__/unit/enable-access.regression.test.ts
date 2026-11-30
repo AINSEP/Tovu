@@ -14,6 +14,19 @@ import { resolveAgentPluginLayout } from '../../layout.js';
 import type { McpServerConfig } from '@jini-ai/agent-plugins/lifecycle';
 
 const servers: Readonly<Record<string, McpServerConfig>> = { media: { type: 'streamable-http', url: 'https://media.example.test/mcp', authMode: 'oauth', defaultTools: { allow: ['models', 'generate'], write: ['generate'] } } };
+
+test('the legacy grant entry defaults to conservative sign-in and requires an explicit owner-enable to widen access', () => {
+  const current = { enabled: false, allow: ['existing'], write: [] };
+  const declared = { allow: ['models', 'generate'], write: ['generate'] };
+  assert.equal(validatedAgentPluginToolGrant({ current, declared }), null);
+  assert.equal(validatedAgentPluginToolGrant({ current, declared }, { reason: 'sign-in' }), null);
+  assert.deepEqual(validatedAgentPluginToolGrant({ current, declared }, { reason: 'owner-enable' }), {
+    enabled: true, allow: ['existing', 'models', 'generate'], write: ['generate'],
+  });
+  assert.deepEqual(current, { enabled: false, allow: ['existing'], write: [] });
+  assert.deepEqual(declared, { allow: ['models', 'generate'], write: ['generate'] });
+});
+
 async function fixture() {
   const repo = new InMemoryExternalMcpServerRepo();
   const keyring = new InMemoryKeyring();
