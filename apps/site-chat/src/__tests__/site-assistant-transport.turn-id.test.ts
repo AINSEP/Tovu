@@ -68,6 +68,33 @@ describe("site assistant transport — stable turn id", () => {
     assert.deepEqual(bodies.map(turnIdOf), ["turn-0000000001", "turn-0000000002"]);
   });
 
+  it("retrying a user message keeps its turn and thread IDs but uses a fresh run ID", async () => {
+    const { bodies, fetchChat } = recordingFetch();
+    let minted = 0;
+    const transport = createSiteAssistantTransport({}, {
+      fetch: fetchChat, newTurnId: () => `turn-${String(++minted).padStart(10, "0")}`,
+    });
+    await runToCompletion(transport, [user("u1", "hello")]);
+    // Retry rebuilds history and the assistant message, preserving only the user's message ID.
+    await runToCompletion(transport, [user("u1", "hello")]);
+    assert.equal(turnIdOf(bodies[1]!), turnIdOf(bodies[0]!));
+    assert.equal(bodies[1]!.threadId, bodies[0]!.threadId);
+    assert.notEqual(bodies[1]!.runId, bodies[0]!.runId);
+    assert.equal(minted, 1);
+  });
+
+  it("retrying an earlier message retains its own turn ID; identical new text is a new turn", async () => {
+    const { bodies, fetchChat } = recordingFetch();
+    let minted = 0;
+    const transport = createSiteAssistantTransport({}, {
+      fetch: fetchChat, newTurnId: () => `turn-${String(++minted).padStart(10, "0")}`,
+    });
+    await runToCompletion(transport, [user("u1", "hello")]);
+    await runToCompletion(transport, [user("u2", "hello")]);
+    await runToCompletion(transport, [user("u1", "hello")]);
+    assert.deepEqual(bodies.map(turnIdOf), ["turn-0000000001", "turn-0000000002", "turn-0000000001"]);
+  });
+
   it("mints the turn id once per message, not once per POST", async () => {
     const { bodies, fetchChat } = recordingFetch();
     let minted = 0;

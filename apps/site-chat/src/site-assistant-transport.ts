@@ -38,8 +38,8 @@ import {
 import type { ChatPaneAgentToolAction, ChatTransport, RunHandlers, StartRunInput } from "@jini-ai/chat/react";
 import { createAgUiFetchAgent } from "@jini-ai/chat/transports/ag-ui";
 
-import { NO_REPLY_REASON, UNCLASSIFIED_FAILURE_REASON, visitorFacingError } from "./site-assistant-errors";
-import { parseToolConfirmation } from "./tool-confirmation";
+import { NO_REPLY_REASON, UNCLASSIFIED_FAILURE_REASON, visitorFacingError } from "./site-assistant-errors.js";
+import { parseToolConfirmation } from "./tool-confirmation.js";
 import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
@@ -123,6 +123,25 @@ function createVisitorThreadIds({ newId }: { newId: () => string }, _optional = 
   };
 }
 
+/** Retry replaces the assistant message, but preserves the user's message ID. Keep its admission
+ *  identity across startRun calls, including a lost response after the server spent the turn.
+ *  Bound transport-lifetime storage to the server dedupe store's 10,000-turn capacity. */
+function createVisitorTurnIds({ newTurnId, threadIdFor }: {
+  newTurnId: () => string; threadIdFor: (required: { input: StartRunInput }) => string;
+}, _optional = {}) {
+  const turns = new Map<string, { turnId: string; threadId: string }>();
+  return ({ input }: { input: StartRunInput }) => {
+    const history = input.history as ChatMessage[];
+    const messageId = history[latestUserTurnIndex({ history })]!.id;
+    const existing = turns.get(messageId);
+    if (existing) return existing;
+    const ids = { turnId: newTurnId(), threadId: threadIdFor({ input }) };
+    if (turns.size >= 10_000) turns.delete(turns.keys().next().value!);
+    turns.set(messageId, ids);
+    return ids;
+  };
+}
+
 /** The optional page channel of this document (`createVisitorPageControl`), injected by the host. */
 export interface VisitorFrontend {
   /** All-or-nothing page binding headers for one turn's run; rejects when attach or rebind failed. */
@@ -161,7 +180,7 @@ export interface SiteAssistantTransportOptions {
   readonly frontend?: VisitorFrontend;
   /** Live UI only: challenges never enter events, persisted messages or provider history. */
   readonly onToolConfirmation?: (required: { directive: ToolConfirmationDirective | null }, optional?: Record<string, never>) => void;
-  /** Mints the one turn id a visitor message keeps across every automatic retry of its POST, so the
+  /** Mints the one turn id a visitor message keeps across retries of its POST, so the
    *  server can refuse a retry of a turn it already admitted (`visitor-turn-dedupe.ts`). Defaults to
    *  `crypto.randomUUID`. */
   readonly newTurnId?: () => string;
@@ -538,6 +557,7 @@ export function createSiteAssistantTransport(_required: Record<string, never> = 
   const mintId = () => crypto.randomUUID();
   const newTurnId = options.newTurnId ?? mintId;
   const threadIdFor = createVisitorThreadIds({ newId: mintId });
+  const idsFor = createVisitorTurnIds({ newTurnId, threadIdFor });
   const activeRuns = new Map<string, AbortController>();
   const approvals: Approvals = new Map();
   return {
@@ -557,7 +577,7 @@ export function createSiteAssistantTransport(_required: Record<string, never> = 
       const controller = new AbortController();
       activeRuns.set(runId, controller);
       const args: RunArgs = { input, handlers, options, runId, controller, idleTimeoutMs, fetchChat, mintId, activeRuns, approvals, pageRun: { runId: undefined } };
-      const runInput = buildVisitorRunInput({ input, threadId: threadIdFor({ input }), runId, turnId: newTurnId() });
+      const runInput = buildVisitorRunInput({ input, ...idsFor({ input }), runId });
       void performRun({ args, life: createRunLifecycle(args), runInput });
       return { runId };
     },

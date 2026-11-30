@@ -19,6 +19,9 @@ import { writeVisitorTools } from "@jini-ai/cms/settings/site/visitor-tools-writ
 import { VISITOR_TOOLS_HOST, SETTINGS_WRITE_POLICIES } from "#src/features/settings/settings-write-policies";
 import type { InMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { createSiteAssistantTransport } from "../../../../site-chat/src/site-assistant-transport.js";
+import type { RunHandlers } from "@jini-ai/chat/react";
+import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 /**
  * @file `POST /api/site-assistant/chat` (ADR-054) — coverage for the master on/off switch
@@ -715,3 +718,58 @@ test("old and new visitor clients share gates and turn dedupe", async (t) => {
   }
   assert.equal(providerStarts, 1);
 });
+
+/** Exercise the browser Retry contract against the actual HTTP admission and provider wiring. */
+function retryVisitorMessage({ transport }: { transport: ReturnType<typeof createSiteAssistantTransport> }, _optional = {}) {
+  const errors: Error[] = [];
+  const events: AgentEvent[] = [];
+  return new Promise<{ errors: Error[]; events: AgentEvent[] }>((resolve, reject) => {
+    const handlers: RunHandlers = {
+      onEvent: event => events.push(event), onError: error => errors.push(error),
+      onDone: () => resolve({ errors, events }),
+    };
+    void transport.startRun({ history: [{ id: "visitor-message-1", role: "user", content: "List all posts." }],
+      signal: new AbortController().signal }, handlers).catch(reject);
+  });
+}
+
+for (const failure of ["before admission", "lost reply", "truncated stream"] as const) {
+  test(`visitor Retry after ${failure} keeps one turn and spends at most one provider run`, { timeout: 8_000 }, async t => {
+    const deps = createRouteDeps();
+    await deps.siteTitleReady;
+    await setPublicAssistantSettings({ settingsRepo: deps.settingsRepo, getEffective: deps.getEffective, set: setLegacySetting,
+      clock: deps.clock, ids: deps.idGen, authorize: alwaysAllow, principals: deps.principalRepo },
+    { workspaceId: deps.workspaceId, patch: { publicEnabled: true }, callerPrincipalId: "test-caller" });
+    let providerStarts = 0;
+    const baseUrl = await bootGeminiStub(t, deps, () => {
+      providerStarts += 1;
+      return sseBody(textCandidate("Here is the complete list of the 11 posts.", "STOP"));
+    });
+    const bodies: Array<{ forwardedProps: { turnId: string } }> = [];
+    const statuses: number[] = [];
+    const transport = createSiteAssistantTransport({}, { fetch: async (_url, init) => {
+      bodies.push(JSON.parse(String(init?.body)));
+      if (bodies.length === 1 && failure === "before admission") throw new TypeError("Failed to fetch");
+      const response = await fetch(`${baseUrl}/api/site-assistant/chat`, init);
+      statuses.push(response.status);
+      if (bodies.length !== 1) return response;
+      const raw = await response.text();
+      if (failure === "lost reply") throw new TypeError("Failed to fetch");
+      const terminal = raw.indexOf('data: {"type":"TEXT_MESSAGE_END"');
+      assert.ok(terminal > 0, "the complete server reply must contain a text terminal");
+      const partial = raw.slice(0, terminal);
+      assert.match(partial, /TEXT_MESSAGE_CONTENT/, "deliver text, then lose the stream's terminal");
+      return new Response(partial, { headers: { "content-type": "text/event-stream" } });
+    } });
+    const first = await retryVisitorMessage({ transport });
+    assert.equal(first.errors.length, 1, "failed or incomplete delivery is visible to the visitor");
+    const retry = await retryVisitorMessage({ transport });
+    assert.equal(bodies[1]!.forwardedProps.turnId, bodies[0]!.forwardedProps.turnId);
+    assert.equal(providerStarts, 1, "Retry must not create a second paid turn");
+    assert.deepEqual(statuses, failure === "before admission" ? [200] : [200, 409]);
+    assert.equal(retry.errors.length, failure === "before admission" ? 0 : 1);
+    assert.deepEqual(retry.events, failure === "before admission"
+      ? [{ kind: "text", text: "Here is the complete list of the 11 posts." }] : []);
+    if (failure === "truncated stream") assert.deepEqual(first.events, [{ kind: "text", text: "Here is the complete list of the 11 posts." }]);
+  });
+}
