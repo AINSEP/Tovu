@@ -17,6 +17,7 @@ import type { assertDistImportsDeclared } from "./dist-import-check.ts";
 import { shellStalenessFailure, type StalenessShell } from "@jini-ai/devops/packaging/electron";
 import { isExcluded, resolveTargets } from "./stage-payload-lib.ts";
 import type * as lib from "./stage-payload-lib.ts";
+import { stageTovuNotices } from "./tovu-distribution-notices.ts";
 
 /** A refusal to stage; `message` is printed verbatim after `stage-payload: `. */
 export class StagePayloadError extends Error {}
@@ -493,6 +494,7 @@ export function runStagePayload({ repoRoot, desktopDir }: { repoRoot: string; de
   stageNpm({ layout, ports });
   stagePtyHelpers({ layout, ports });
   stageElectronLicenses({ layout, ports });
+  asRefusal({ step: () => stageTovuNotices({ repoRoot, stagedLicensesDir: path.join(desktopDir, "staging/licenses") }, { fs: ports.fs }) });
 
   // `diskBytes`, not `du -sh`: `du` does not exist on Windows, and diskBytes already walks the same
   // on-disk block accounting the strip/prune tallies below use, so all three sizes stay comparable.

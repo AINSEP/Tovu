@@ -46,6 +46,7 @@ function harness(fs: VerifyPackageFs, overrides: Partial<VerifyPackagePorts> = {
   const npmChecked: string[][] = [];
   const ptyChecked: string[][] = [];
   const noticesChecked: { resourcesDirs: string[]; stagedLicensesDir: string }[] = [];
+  const tovuNoticesChecked: { resourcesDirs: string[]; stagedLicensesDir: string; repoRoot: string }[] = [];
   const ports: VerifyPackagePorts = {
     fs,
     verify({ asarPath, sourceRoot, prefixes }, _options = {}): AsarVerification {
@@ -57,12 +58,13 @@ function harness(fs: VerifyPackageFs, overrides: Partial<VerifyPackagePorts> = {
     bundledNpmFailures({ resourcesDirs }, _options = {}) { npmChecked.push(resourcesDirs); return []; },
     ptyHelperFailures({ resourcesDirs }, _options = {}) { ptyChecked.push(resourcesDirs); return []; },
     electronNoticeFailures(input, _optional = {}) { noticesChecked.push(input); return []; },
+    tovuNoticeFailures(input, _optional = {}) { tovuNoticesChecked.push(input); return []; },
     prefixes: ["src", "dist"],
     stdout: { write: (text: string) => out.push(text) },
     stderr: { write: (text: string) => err.push(text) },
     ...overrides,
   };
-  return { ports, out, err, verified, npmChecked, ptyChecked, noticesChecked };
+  return { ports, out, err, verified, npmChecked, ptyChecked, noticesChecked, tovuNoticesChecked };
 }
 
 const macApp = `${ROOT}/release/mac-arm64/Tovu.app`;
@@ -244,6 +246,25 @@ test("Electron notices are checked in every bundle including an explicit archive
   assert.deepEqual(noticesChecked, [{ resourcesDirs: npmChecked[0], stagedLicensesDir: `${ROOT}/staging/licenses` }]);
 });
 
+test("missing or stale Tovu notices refuse packaging without printing success", () => {
+  const { ports, out, err } = harness(fakeFs({}), {
+    tovuNoticeFailures: () => ["/probe/Resources/licenses/NOTICE.tovu.txt (differs from current Tovu source notice)"],
+  });
+  assert.equal(runVerifyPackage({ argv: ["--asar", "/probe/Resources/app.asar"], desktopRoot: ROOT }, ports), 1);
+  assert.match(err.join(""), /Tovu distribution notices are missing or differ from source/);
+  assert.match(err.join(""), /\/probe\/Resources\/licenses\/NOTICE.tovu.txt/);
+  assert.match(err.join(""), /npm run stage/);
+  assert.ok(!out.some(line => line.includes("OK")));
+});
+
+test("Tovu notices use the current checkout and every bundle including an explicit archive", () => {
+  const { ports, tovuNoticesChecked, npmChecked } = harness(releaseTree({ macMtime: 5, winMtime: 9 }));
+  assert.equal(runVerifyPackage({ argv: ["--asar", "/probe/Resources/app.asar"], desktopRoot: ROOT }, ports), 0);
+  assert.deepEqual(tovuNoticesChecked, [{
+    resourcesDirs: npmChecked[0], stagedLicensesDir: `${ROOT}/staging/licenses`, repoRoot: path.resolve(ROOT, "../.."),
+  }]);
+});
+
 /** `createPackageWithOptions` resolves before the write stream flushes; wait for the complete size
  *  (same workaround and reason as `asar-verify.test.ts`'s `packArchive`). */
 async function packArchive(root: string, asarPath: string): Promise<void> {
@@ -299,7 +320,7 @@ function closureArchiveFixture(scratch: string) {
     mkdirSync(path.dirname(target), { recursive: true });
     writeFileSync(target, typeof value === 'string' ? value : JSON.stringify(value));
   }
-  for (const file of ['scripts/verify-package.ts', 'scripts/verify-staged-closure.ts', 'src/asar-verify.ts', 'src/staged-closure-scan.ts', 'src/website-shared-runtime.ts', 'src/duplicate-package-instances.ts', 'src/verify-package-cli.ts', 'src/closure-check-result.ts', 'src/packaged-electron-notices.ts']) {
+  for (const file of ['scripts/verify-package.ts', 'scripts/verify-staged-closure.ts', 'src/asar-verify.ts', 'src/staged-closure-scan.ts', 'src/website-shared-runtime.ts', 'src/duplicate-package-instances.ts', 'src/verify-package-cli.ts', 'src/closure-check-result.ts', 'src/packaged-electron-notices.ts', 'src/tovu-distribution-notices.ts']) {
     mkdirSync(path.dirname(path.join(desktop, file)), { recursive: true });
     copyFileSync(path.join(DESKTOP_ROOT, file), path.join(desktop, file));
   }
@@ -326,6 +347,12 @@ function closureArchiveFixture(scratch: string) {
   for (const name of ['LICENSE.electron.txt', 'LICENSES.chromium.html']) {
     write(`install/desktop/staging/licenses/${name}`, `Electron notice: ${name}`);
     write(`Resources/licenses/${name}`, `Electron notice: ${name}`);
+  }
+  // The verifier resolves the checkout two levels above the fixture desktop, just as in apps/desktop.
+  for (const [source, name] of [['LICENSE', 'LICENSE.tovu.txt'], ['NOTICE', 'NOTICE.tovu.txt'], ['apps/site-chat/public/remixicon-LICENSE.md', 'LICENSE.remixicon.txt']]) {
+    write(source!, `Tovu notice: ${name}`);
+    write(`install/desktop/staging/licenses/${name}`, `Tovu notice: ${name}`);
+    write(`Resources/licenses/${name}`, `Tovu notice: ${name}`);
   }
   mkdirSync(path.join(resources, 'website'), { recursive: true });
   // Builds are forbidden in this dispatch. Exercise the actual Jini source, while the separate
@@ -391,6 +418,21 @@ test('verify-package script refuses a real package with a missing Electron notic
   assert.match(result.stderr, /Electron license notices are missing or differ from staging/);
   assert.ok(result.stderr.includes(missing), result.stderr);
   assert.ok(!result.stdout.includes('OK — every file byte-identical to source'), result.stdout);
+});
+
+test('verify-package script refuses a real package with a missing Tovu notice', async t => {
+  const scratch = mkdtempSync(path.join(os.tmpdir(), 'verify-package-tovu-notices-'));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const fixture = closureArchiveFixture(scratch);
+  const archive = path.join(fixture.resources, 'app.asar');
+  await packArchive(fixture.tree, archive);
+  const missing = path.join(fixture.resources, 'licenses/LICENSE.remixicon.txt');
+  rmSync(missing);
+  const result = fixture.run(archive);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /Tovu distribution notices are missing or differ from source/);
+  assert.ok(result.stderr.includes(missing), result.stderr);
+  assert.ok(!result.stdout.includes('OK'), result.stdout);
 });
 
 test('verify-package audits the real archive: missing smol-toml fails, a complete archive passes', async () => {

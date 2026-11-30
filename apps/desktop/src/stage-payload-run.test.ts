@@ -46,6 +46,9 @@ function fixture() {
   const tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), "stage-payload-run-")));
   const repo = path.join(tmp, "repo");
   const desktop = path.join(tmp, "desktop");
+  write(path.join(repo, "LICENSE"), "Tovu license");
+  write(path.join(repo, "NOTICE"), "Tovu attribution");
+  write(path.join(repo, "apps/site-chat/public/remixicon-LICENSE.md"), "Remix Icon terms");
   write(path.join(repo, "package.json"), JSON.stringify({ bin: { tovu: "dist/cli.js" }, dependencies: { "dep-a": "1", "better-sqlite3": "1", "playwright": "1", "@playwright/test": "1", "@jini-ai/core": "1" } }));
   write(path.join(repo, "dist", "runtime-manifest.json"), JSON.stringify({ cliEntry: "dist/cli.js" }));
   write(path.join(repo, "dist", "cli.js"), "cli");
@@ -558,6 +561,43 @@ test("an Electron without its downloaded dist is fetched once so its license not
   run();
   assert.deepEqual(calls.electron, [{ electronDir }]);
   assert.equal(readFileSync(path.join(fx.desktop, "staging/licenses/LICENSES.chromium.html"), "utf8"), "chromium notices");
+});
+
+test("payload staging also stages Tovu's license, attribution and vendored icon terms", t => {
+  const fx = fixture();
+  t.after(fx.cleanup);
+  harness(fx).run();
+  for (const [name, text] of [["LICENSE.tovu.txt", "Tovu license"], ["NOTICE.tovu.txt", "Tovu attribution"], ["LICENSE.remixicon.txt", "Remix Icon terms"]]) {
+    assert.equal(readFileSync(path.join(fx.desktop, "staging/licenses", name!), "utf8"), text);
+  }
+});
+
+test("payload staging refuses a missing vendored icon license in plain words", t => {
+  const fx = fixture();
+  t.after(fx.cleanup);
+  const missing = path.join(fx.repo, "apps/site-chat/public/remixicon-LICENSE.md");
+  rmSync(missing);
+  refusal(harness(fx).run, `${missing} (missing, unreadable, or not a regular file). Restore the Tovu distribution notice before staging.`);
+});
+
+test("electron-builder copies the three Tovu notice resources from staging", async t => {
+  const fx = fixture();
+  t.after(fx.cleanup);
+  harness(fx).run();
+  const config = yaml.load(readFileSync(path.join(DESKTOP_ROOT, "electron-builder.yml"), "utf8")) as {
+    extraResources: { from: string; to: string }[];
+  };
+  const resources = path.join(fx.tmp, "packaged/Resources");
+  const matchers = getFileMatchers({
+    extraResources: config.extraResources.filter(entry => ["licenses/LICENSE.tovu.txt", "licenses/NOTICE.tovu.txt", "licenses/LICENSE.remixicon.txt"].includes(entry.to)),
+  }, "extraResources", resources, {
+    defaultSrc: fx.desktop, macroExpander: (value: string) => value,
+    customBuildOptions: {}, globalOutDir: path.join(fx.desktop, "release"),
+  });
+  await copyFiles(matchers, undefined, false);
+  for (const [name, text] of [["LICENSE.tovu.txt", "Tovu license"], ["NOTICE.tovu.txt", "Tovu attribution"], ["LICENSE.remixicon.txt", "Remix Icon terms"]]) {
+    assert.equal(readFileSync(path.join(resources, "licenses", name!), "utf8"), text);
+  }
 });
 
 test("an Electron whose download still leaves no notices is refused", (t) => {

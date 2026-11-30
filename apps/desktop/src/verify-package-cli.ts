@@ -3,7 +3,8 @@
  * gate (see that script's header for where it sits in `package.json`'s `package` chain and why it
  * cannot be a `quality-gates.json` gate). It locates the freshly built `app.asar`, runs the
  * byte-for-byte comparison from `./asar-verify.ts`, checks the bundled npm, node-pty's
- * spawn-helper modes and the Electron/Chromium notices (including staged bytes), and turns the outcome
+ * spawn-helper modes, Electron/Chromium notices (including staged bytes), and Tovu distribution
+ * notices, and turns the outcome
  * into an exit code.
  *
  * Every filesystem read and every output stream is an injected port, so the whole CLI decision —
@@ -43,6 +44,7 @@ interface VerifyPackagePorts {
   bundledNpmFailures(input: { resourcesDirs: string[] }, options?: Record<string, never>): string[];
   ptyHelperFailures(required: { resourcesDirs: string[] }, options?: {}): string[];
   electronNoticeFailures(required: { resourcesDirs: string[]; stagedLicensesDir: string }, options?: {}): string[];
+  tovuNoticeFailures(required: { resourcesDirs: string[]; stagedLicensesDir: string; repoRoot: string }, options?: {}): string[];
   prefixes: string[];
   stdout: TextSink;
   stderr: TextSink;
@@ -173,6 +175,17 @@ function noticesFailure({ ports, resourcesDirs, desktopRoot }: {
     "electron-builder.yml's licenses extraResources entries. Verify the extracted installer and update zip again.\n";
 }
 
+function tovuNoticesFailure({ ports, resourcesDirs, desktopRoot }: {
+  ports: VerifyPackagePorts; resourcesDirs: string[]; desktopRoot: string;
+}, _optional = {}): string | undefined {
+  const failures = ports.tovuNoticeFailures({
+    resourcesDirs, stagedLicensesDir: path.join(desktopRoot, "staging/licenses"), repoRoot: path.resolve(desktopRoot, "../.."),
+  });
+  if (failures.length === 0) return undefined;
+  return `verify-package: Tovu distribution notices are missing or differ from source:\n  ${failures.join("\n  ")}\n` +
+    "Restore the checkout's LICENSE, NOTICE and site-chat icon license; run `npm run stage` and package again.\n";
+}
+
 /**
  * Run the whole packaging backstop.
  *
@@ -180,8 +193,9 @@ function noticesFailure({ ports, resourcesDirs, desktopRoot }: {
  * @param input.desktopRoot the `apps/desktop` directory, the source side of the comparison.
  * @returns the process exit code: 0 when every verified file is byte-identical, npm is bundled and
  *   every node-pty spawn-helper is executable, and both runtime notices are nonempty regular files
- *   matching staging; 1 when no asar exists, nothing was verified, a mismatch was found, npm is
- *   missing, a spawn-helper is missing or not executable, or either notice fails verification.
+ *   matching staging, and Tovu distribution notice checks pass; 1 when no asar exists, nothing was
+ *   verified, a mismatch was found, npm is missing, a spawn-helper is missing or not executable,
+ *   or any notice fails verification.
  * @complexity O(n) in archive entries plus bundles under `release/`.
  */
 export function runVerifyPackage({ argv, desktopRoot }: { argv: readonly string[]; desktopRoot: string }, ports: VerifyPackagePorts): 0 | 1 {
@@ -198,7 +212,7 @@ export function runVerifyPackage({ argv, desktopRoot }: { argv: readonly string[
   }
   const resourcesDirs = resourcesDirsFor({ ports, asarPath, desktopRoot });
   const packagedMessage = npmFailure({ ports, resourcesDirs }) ?? ptyFailure({ ports, resourcesDirs }) ??
-    noticesFailure({ ports, resourcesDirs, desktopRoot });
+    noticesFailure({ ports, resourcesDirs, desktopRoot }) ?? tovuNoticesFailure({ ports, resourcesDirs, desktopRoot });
   if (packagedMessage !== undefined) {
     ports.stderr.write(packagedMessage);
     return 1;
