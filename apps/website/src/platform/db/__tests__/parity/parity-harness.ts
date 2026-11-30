@@ -26,9 +26,65 @@ import { InMemoryVendorCredentialSetRepo } from "#src/features/vendor-credential
 import { InMemorySourceControlCredentialSetRepo } from "#src/features/source-control/repo.memory";
 import { VaultPublishContentPeerRepo } from "#src/features/publish-content/peers";
 import { SealedDatabaseDestinationStore } from "#src/features/database-transfer/destination-store-host";
+import { getMediaProviderCredentials, resolveMediaProviderCredential, saveMediaProviderCredentials } from "@jini-ai/cms/media/site/provider-credential-store";
+import { MEDIA_PROVIDERS } from "@jini-ai/integrations/media-providers/catalog";
+import { CREDENTIAL_MESSAGES, CredentialInputError, normalizeCredentialToken } from "@jini-ai/platform/secrets/credential-token";
+import { assertCredentialFreeField } from "#src/contracts/core/credential-token";
+import { createTovuStoreVault } from "#src/platform/secrets/vault-kinds";
+import { createHash } from "node:crypto";
+import { SqliteExternalMcpServerRepo } from "#src/features/external-mcp/external-mcp-repo.sqlite";
+import { KernelUserPurge } from "@jini-ai/user-management/identity/sql/kernel-user-purge";
+import { schemaErasedKernel } from "#src/platform/db/content-kernel";
+import { SOURCE_CONTROL_CREDENTIAL_DEPS } from "#src/features/source-control/store";
+import { deleteSourceControlCredential, describeCredential as describeSourceControlCredential, listSourceControlCredentials, resolveDefaultForSourceControl } from "@jini-ai/devops/source-control/site/store";
 
 const MEDIA_CREDENTIAL_POLICY = { ownerKey: "tovu", legacyIds: { grok: ["xai-grok-imagine"] },
   parseMeta: ({ meta }: { meta: unknown }) => parseTovuStoreMeta({ kind: "media-provider", meta }) as { baseUrl: string | null; model: string | null } };
+/** The host bindings the composition hands Jini's media credential store (`modules/media.ts`). */
+const MEDIA_CREDENTIAL_BINDINGS = { vaultPolicy: MEDIA_CREDENTIAL_POLICY,
+  credentialPolicy: { assertCredentialFreeField, normalizeCredentialToken }, builtInProviderIds: new Set(MEDIA_PROVIDERS.map(provider => provider.id)),
+  credentialInputMessage: ({ error }: { error: unknown }) => error instanceof CredentialInputError ? error.message : undefined,
+  storageMessage: CREDENTIAL_MESSAGES.storage, sha256Hex: ({ text }: { text: string }) => createHash("sha256").update(text).digest("hex"),
+  createVault: (required: Omit<Parameters<typeof createTovuStoreVault>[0], "kind">) => createTovuStoreVault({ ...required, kind: "media-provider" }),
+};
+
+/** external-mcp-repo.ts became the `{ store }`-constructed SqliteExternalMcpServerRepo (58a79a391);
+ *  keep the transcript's `new SqlExternalMcpServerRepo(kernel)` call shape. */
+const CURRENT_MCP_REPO = {
+  SqlExternalMcpServerRepo: class extends SqliteExternalMcpServerRepo { constructor(kernel: Loose) { super({ store: kernel }); } },
+};
+/** features/identity/user-purge.ts was deleted for Jini's KernelUserPurge (83e9c2218), which takes
+ *  the schema-erased kernel; keep the transcript's `new SqlUserPurge({ kernel, eventValues })`. */
+const CURRENT_USER_PURGE = {
+  SqlUserPurge: class extends KernelUserPurge {
+    constructor({ kernel, eventValues }: Loose) { super({ kernel: schemaErasedKernel({ store: kernel }), eventValues }); }
+  },
+};
+
+/** The source-control read half (list, describe, delete, resolve) moved to `@jini-ai/devops`, whose
+ *  read deps carry the host's `SOURCE_CONTROL_CREDENTIAL_DEPS`; the write half stays in the host store. */
+function currentSourceControlStore(hostStore: Loose): Loose {
+  const withHost = (d: Loose) => ({ ...d, deps: SOURCE_CONTROL_CREDENTIAL_DEPS });
+  return { ...hostStore,
+    listSourceControlCredentials: (d: Loose, input: Loose) => listSourceControlCredentials(withHost(d), input),
+    describeCredential: (d: Loose, input: Loose) => describeSourceControlCredential(withHost(d), input),
+    deleteSourceControlCredential: (d: Loose, input: Loose) => deleteSourceControlCredential(withHost(d), input),
+    resolveDefaultForSourceControl: (d: Loose, input: Loose) => resolveDefaultForSourceControl(withHost(d), input),
+  };
+}
+
+/**
+ * The media credential store left the tree for `@jini-ai/cms` (f6b67a6ca) and takes one object
+ * argument plus host bindings; adapt it to the positional (deps, input) shape the transcript uses.
+ */
+function currentMediaStore(): Loose {
+  const deps = (d: Loose) => ({ ...MEDIA_CREDENTIAL_BINDINGS, ...d });
+  return {
+    getMediaProviderCredentials: (d: Loose, { workspaceId }: Loose) => getMediaProviderCredentials({ deps: deps(d), workspaceId }),
+    resolveMediaProviderCredential: (d: Loose, { workspaceId, providerId }: Loose) => resolveMediaProviderCredential({ deps: deps(d), workspaceId, providerId }),
+    saveMediaProviderCredentials: (d: Loose, input: Loose) => saveMediaProviderCredentials({ deps: deps(d), input }),
+  };
+}
 
 
 /**
@@ -71,14 +127,14 @@ export async function loadParityModules(root: string): Promise<ParityModules> {
       resolveExecutionCredential: ({ deps, input }: { deps: unknown; input: unknown }, { onDecryptFailure }: { onDecryptFailure?: (required: { error: unknown }, optional?: Record<string, never>) => void } = {}) =>
         exec.resolveExecutionCredential(deps, input, onDecryptFailure && ((error: unknown) => onDecryptFailure({ error }))),
     },
-    media: await load("features/media/provider-credential-store.ts"),
+    media: root === CURRENT_SRC ? currentMediaStore() : await load("features/media/provider-credential-store.ts"),
     custom: await load("features/custom-credentials/store.ts"),
     peers: root === CURRENT_SRC ? peers : Object.fromEntries(Object.entries(peers).map(([name, fn]) =>
       // The archived peer store is positional (deps, input); adapt it to the current { deps, input } shape.
       [name, typeof fn === "function" ? ({ deps, input }: Loose) => fn(deps, input) : fn])),
     destination: await load(root === CURRENT_SRC ? "features/database-transfer/destination-store-host.ts" : "features/database-transfer/destination-store.ts"),
     destinationRepo: await load("features/database-transfer/destination-repo.ts"),
-    source: await load("features/source-control/store.ts"),
+    source: root === CURRENT_SRC ? currentSourceControlStore(await load("features/source-control/store.ts")) : await load("features/source-control/store.ts"),
     publish: await load("features/deployments/publish-credentials/store.ts"),
     mcp: await load("features/external-mcp/external-mcp-store.ts"),
     siteRepo: await loadRepo("assistant/site-credential-repo.ts"),
@@ -88,8 +144,8 @@ export async function loadParityModules(root: string): Promise<ParityModules> {
     vendorRepo: await loadRepo("features/vendor-credentials/vendor-credential-repo.ts"),
     sourceRepo: await loadRepo("features/source-control/source-control-credential-repo.ts"),
     peerRepo: await loadRepo("features/publish-content/publish-content-peer-repo.ts"),
-    mcpRepo: await loadRepo("features/external-mcp/external-mcp-repo.ts"),
-    userPurge: await load("features/identity/user-purge.ts"),
+    mcpRepo: root === CURRENT_SRC ? CURRENT_MCP_REPO : await loadRepo("features/external-mcp/external-mcp-repo.ts"),
+    userPurge: root === CURRENT_SRC ? CURRENT_USER_PURGE : await load("features/identity/user-purge.ts"),
     tableCatalog: await load("features/database-transfer/table-catalog.ts"),
     snapshotSource: root === CURRENT_SRC ? await import("@jini-ai/db/transfer") : await load("features/database-transfer/sqlite-source.ts"),
     exclusions: await load("features/database-transfer/exclusions.ts"),
