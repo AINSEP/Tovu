@@ -231,7 +231,7 @@ test("the tool's own result never echoes the submitted token, on success or fail
   assert.ok(!JSON.stringify(result).includes("brand-new-secret-token"), "the result must never contain the submitted token");
 });
 
-test("a submitted rotation reads metadata before owner lookup, seals afterward, then invalidates", async t => {
+test("a submitted rotation reads metadata before owner lookup, seals afterward, and invalidates nothing", async t => {
   const { deps, repo, sealer, writeDeps } = fakeRouteDeps();
   await seedNameCom(writeDeps);
   const events: string[] = [];
@@ -248,10 +248,9 @@ test("a submitted rotation reads metadata before owner lookup, seals afterward, 
   events.length = 0;
   surfaceExchanges.deliver({ exchangeId, principalId: PRINCIPAL_ID, params: { token: "rotated-token-after-owner" } }, { toolId: TOOL_ID });
   assert.deepEqual(await pending, { saved: true });
-  assert.equal(events[0], "metadata");
-  assert.ok(events.indexOf("owner") > events.indexOf("metadata"));
-  assert.ok(events.indexOf("seal") > events.indexOf("owner"));
-  assert.ok(events.indexOf("invalidate") > events.indexOf("seal"));
+  // A token rotation keeps `worksFor`, so no publish host's eligibility changes and Jini's rotate path
+  // (integrations credentialed-http saveSetToken) no longer prepares an invalidation; create still does.
+  assert.deepEqual(events, ["metadata", "owner", "seal"]);
 });
 
 test("a rotated token is trimmed of paste junk; an interior space is refused in plain words", async () => {
