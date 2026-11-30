@@ -81,7 +81,8 @@ export default defineConfig({
      * admin test that mounts `App` renders the assistant dock, and therefore `ChatPane`.
      */
     // Match production: Jini's adapter, application probes and Devtools share one context.
-    dedupe: ["react", "react-dom", "@jini-ai/ui", "@tanstack/react-query", "@tanstack/query-core"],
+    // Match production: website host bindings and admin hooks share PublishPlanDriftError's class.
+    dedupe: ["react", "react-dom", "@jini-ai/ui", "@tanstack/react-query", "@tanstack/query-core", "@jini-ai/cms"],
     alias: {
       "@": path.resolve(__dirname, "src"),
       "@tovu/headless": path.resolve(__dirname, "../website/src/contracts/headless"),
