@@ -86,7 +86,7 @@ export function siteIdentityFor({ workspaceId, binding, runtimeMode, projectId }
  * The project store both local apps share (`project-store.ts`); production (Fly, single site) has
  * none — the project is the site there. A store that cannot open (its folder can't be created, an
  * unreadable key, a damaged file) is reported and returned as `unavailable`, so a project-level fault
- * never stops a site booting, and its saves are refused rather than sent to the site vault.
+ * never stops a site booting; Shared Keys is then unavailable while the site's own settings stay usable.
  */
 async function projectStoreFor({ overrides, runtimeMode }: { overrides: Partial<CreateSiteRouteDepsOverrides>; runtimeMode: RuntimeMode }): Promise<ProjectStore | { unavailable: string } | undefined> {
   const open = overrides.openProjectStore ?? (async () => {
