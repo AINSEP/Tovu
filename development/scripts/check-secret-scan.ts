@@ -157,7 +157,9 @@ function gitCommand(_required: Record<string, never>, _options: Record<string, n
 }
 
 const checkOptions = {
-  runner: (args: Parameters<Parameters<typeof createRepoSecretCheck>[0]["runner"]>[0], options: Parameters<Parameters<typeof createRepoSecretCheck>[0]["runner"]>[1]) => execFileSync(gitCommand({}), [...args], options),
+  // Default maxBuffer: `git ls-files -z` for this repo is past Node's 1 MiB default (ENOBUFS), and the
+  // library passes no maxBuffer for that call. Calls that pass their own keep it.
+  runner: (args: Parameters<Parameters<typeof createRepoSecretCheck>[0]["runner"]>[0], options: Parameters<Parameters<typeof createRepoSecretCheck>[0]["runner"]>[1]) => execFileSync(gitCommand({}), [...args], { maxBuffer: 64 * 1024 * 1024, ...options }),
   fs, skipExtensions: SKIP_EXTENSIONS, maxScanBytes: MAX_SCAN_BYTES, exemptions: ALLOWLIST,
   stdout: (text: string) => console.log(text), stderr: (text: string) => console.error(text),
   copy: {
