@@ -46,7 +46,7 @@ describe("AgentPluginDetailsModal details-hook injection", () => {
     const pill = screen.getByRole("button", { name: "Untested" });
     await userEvent.setup().click(pill);
     expect(pill).toHaveAttribute("aria-expanded", "true");
-    expect(document.querySelector(".info-tip-bubble")).toHaveTextContent("Not yet tested end to end. It may not work.");
+    expect(document.querySelector(".jini-ui-info-tip-bubble")).toHaveTextContent("Not yet tested end to end. It may not work.");
   });
   it("renders purely off an injected fake, proving useAgentPluginDetailsModal is not hardcoded", () => {
     // A fake with a file no real listing for this plugin would carry is proof this render used the
