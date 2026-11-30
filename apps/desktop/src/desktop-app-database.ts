@@ -6,10 +6,12 @@ import { closeSqliteConnection, sqliteKernel } from "@jini-ai/db/kernel/sqlite";
 import type { PreferenceFileRead } from "@jini-ai/desktop-host/electron/preferences";
 import { migrateDesktopAppDatabase } from "./app-migrations/index.ts";
 import { importSiteViewSettings, siteViewSettingsHandle } from "./desktop-site-view-settings.ts";
+import { importProductTelemetrySettings, productTelemetrySettingsHandle } from "./desktop-product-telemetry-settings.ts";
+import type { DesktopProductTelemetrySettings } from "./product-telemetry-preference.ts";
 import type { DesktopSiteViewSettings } from "./contracts/site-view-preference.ts";
 import { desktopCopy } from "./desktop-i18n.ts";
 
-export interface DesktopAppDatabase extends DesktopSiteViewSettings {
+export interface DesktopAppDatabase extends DesktopSiteViewSettings, DesktopProductTelemetrySettings {
   readAutomaticUpdates(required: Record<string, never>, optional?: {}): boolean;
   writeAutomaticUpdates(required: { enabled: boolean }, optional?: {}): void;
   close(required: Record<string, never>, optional?: {}): void;
@@ -54,10 +56,12 @@ function importAppChoices({ db, userDataDir, locale, readLegacy }: {
   db.transaction(() => {
     const updatesDone = db.prepare("SELECT id FROM tovu_desktop_settings WHERE id = 1").get();
     const siteViewsDone = db.prepare("SELECT id FROM tovu_desktop_site_view_settings WHERE id = 1").get();
-    if (updatesDone && siteViewsDone) return;
+    const consentDone = db.prepare("SELECT id FROM tovu_desktop_product_consent WHERE id = 1").get();
+    if (updatesDone && siteViewsDone && consentDone) return;
     const legacy = readLegacySnapshot({ userDataDir, locale, readLegacy });
     if (!updatesDone) db.prepare("INSERT INTO tovu_desktop_settings (id, automatic_updates) VALUES (1, ?)").run(Number(legacy.automaticUpdates !== false));
     if (!siteViewsDone) importSiteViewSettings({ db, legacy });
+    if (!consentDone) importProductTelemetrySettings({ db, legacy });
   }).immediate();
 }
 
@@ -66,6 +70,7 @@ function settingsHandle({ db, locale }: { db: SqliteSyncClient; locale: string }
   const copy = desktopCopy({ locale });
   return {
     ...siteViewSettingsHandle({ db, locale }),
+    ...productTelemetrySettingsHandle({ db, locale }),
     readAutomaticUpdates: (_required, _options = {}) => {
       try {
         const row = db.prepare<[], { automatic_updates: number }>("SELECT automatic_updates FROM tovu_desktop_settings WHERE id = 1").get();

@@ -521,8 +521,14 @@ const desktopResources = createDesktopResources({ desktopPid: process.pid, platf
 async function initializeDesktopProductTelemetry(): Promise<void> {
   const preferencePath = desktopPreferencesPath();
   await initializeProductTelemetryIn({ app, processInfo: process, crashReporter, ipcMain, webContents, windows: BrowserWindow,
-    preferencePath, isShellPage: ({ url }) => isShellPage({ raw: url }), monitor: desktopResources, state: productState,
-    armConsent: () => armFirstProductConsent<BrowserWindow>({ app, dialog, menu: Menu, preferencePath, state: productState }) });
+    preferencePath, appDatabasePath: path.join(app.getPath("userData"), "app.db"),
+    readSharing: () => desktopAppSettings.readProductTelemetry({}),
+    isShellPage: ({ url }) => isShellPage({ raw: url }), monitor: desktopResources, state: productState,
+    armConsent: () => armFirstProductConsent<BrowserWindow>({ app, dialog, menu: Menu, preferencePath, state: productState,
+      sharingSaveError: desktopCopy({ locale: app.getLocale() }).appDatabase.saveSharing }, {
+      readSharing: () => desktopAppSettings.readProductTelemetry({}),
+      writeSharing: ({ patch }) => desktopAppSettings.writeProductTelemetry({ patch }),
+    }) });
 }
 
 /** Main owns the authenticated transport; tabs hold disposable claims, never credentials. */
@@ -932,8 +938,11 @@ function desktopUpdateSettingsMenu(): MenuItemConstructorOptions {
   return desktopSettingsMenu({ locale: app.getLocale(), preferencePath: desktopPreferencesPath(), product: productState.product,
     setAutomaticUpdates: desktopUpdater.setAutomaticUpdates,
     setMaximumLiveSiteViews: saveMaximumLiveSiteViews,
+    sharingSaveError: desktopCopy({ locale: app.getLocale() }).appDatabase.saveSharing,
     showErrorBox: ({ title, content }) => dialog.showErrorBox(title, content) }, {
     readAutomatic: () => desktopAppSettings.readAutomaticUpdates({}),
+    readSharing: () => desktopAppSettings.readProductTelemetry({}),
+    writeSharing: ({ patch }) => desktopAppSettings.writeProductTelemetry({ patch }),
     readViewMaximum: () => desktopAppSettings.readMaximumLiveSiteViews({}),
   });
 }

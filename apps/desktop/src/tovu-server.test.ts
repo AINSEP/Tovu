@@ -82,9 +82,10 @@ test('Phase 3 active product config reaches actual darwin/win32 spawn env; inact
         const child = fakeChild(), mirror = silentMirror();
         let env: NodeJS.ProcessEnv | undefined;
         const productTelemetry = { configPath: platform === 'win32' ? 'C:\\fake\\product.json' : '/fake/product.json',
-          preferencePath: platform === 'win32' ? 'C:\\fake\\prefs.json' : '/fake/prefs.json', release: 'tovu-desktop@0.0.0-test' };
+          preferencePath: platform === 'win32' ? 'C:\\fake\\prefs.json' : '/fake/prefs.json',
+          appDatabasePath: platform === 'win32' ? 'C:\\fake\\app.db' : '/fake/app.db', release: 'tovu-desktop@0.0.0-test' };
         const starting = startTovuServer({ repoRoot, siteDir: '/fake/site', port: 4321, platform, mirror,
-          baseEnv: { TOVU_PRODUCT_TELEMETRY_CONFIG: 'FAKE_INHERITED', TOVU_PRODUCT_TELEMETRY_PREFS: 'FAKE_INHERITED', TOVU_PRODUCT_RELEASE: 'FAKE_INHERITED' },
+          baseEnv: { TOVU_PRODUCT_TELEMETRY_CONFIG: 'FAKE_INHERITED', TOVU_PRODUCT_TELEMETRY_PREFS: 'FAKE_INHERITED', TOVU_PRODUCT_TELEMETRY_APP_DB: 'FAKE_INHERITED', TOVU_PRODUCT_RELEASE: 'FAKE_INHERITED' },
           productTelemetry: active ? productTelemetry : undefined,
           spawnFn: (_command, _args, options) => { env = options.env; return child; },
         });
@@ -93,7 +94,7 @@ test('Phase 3 active product config reaches actual darwin/win32 spawn env; inact
         assert.ok(env);
         const actual = Object.fromEntries(Object.entries(env).filter(([key]) => key.startsWith('TOVU_PRODUCT_')));
         assert.deepEqual(actual, active ? { TOVU_PRODUCT_TELEMETRY_CONFIG: productTelemetry.configPath,
-          TOVU_PRODUCT_TELEMETRY_PREFS: productTelemetry.preferencePath, TOVU_PRODUCT_RELEASE: productTelemetry.release } : {});
+          TOVU_PRODUCT_TELEMETRY_PREFS: productTelemetry.preferencePath, TOVU_PRODUCT_TELEMETRY_APP_DB: productTelemetry.appDatabasePath, TOVU_PRODUCT_RELEASE: productTelemetry.release } : {});
         assert.equal(env.TOVU_STOP_ON_STDIN_EOF, platform === 'win32' ? '1' : undefined);
         child.exitCode = 0; child.emit('exit', 0, null);
         child.stdout.destroy(); child.stderr.destroy(); mirror.stdout.destroy(); mirror.stderr.destroy();

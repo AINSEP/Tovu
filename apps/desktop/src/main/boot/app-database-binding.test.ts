@@ -19,6 +19,8 @@ function fixture(_required = {}, _optional = {}) {
       if (idleSiteSleepMinutes !== 0 && idleSiteSleepMinutes !== 5 && idleSiteSleepMinutes !== 10 && idleSiteSleepMinutes !== 30) throw new Error("Invalid test sleep choice");
       sleep = idleSiteSleepMinutes; return sleep;
     },
+    readProductTelemetry: () => ({ crashes: false, usage: false, installationId: null, decidedAt: null }),
+    writeProductTelemetry: ({ patch }) => ({ crashes: false, usage: false, installationId: null, decidedAt: null, ...patch }),
     close: () => { closes++; },
   };
   let resolve!: (store: DesktopAppDatabase) => void;
@@ -94,4 +96,19 @@ test('T01: site-view binding uses the owned app connection and fences every port
   assert.throws(() => f.binding.writeMaximumLiveSiteViews({ maximumLiveSiteViews: 2 }));
   assert.throws(() => f.binding.writeIdleSiteSleepMinutes({ idleSiteSleepMinutes: 5 }));
   assert.equal(f.closes(), 1);
+});
+
+test('T01: telemetry binding borrows the app connection and fences reads and saves after shutdown', async () => {
+  const f = fixture();
+  let preference = { crashes: false, usage: false, installationId: null, decidedAt: null };
+  f.store.readProductTelemetry = () => preference;
+  f.store.writeProductTelemetry = ({ patch }) => { preference = { ...preference, ...patch }; return preference; };
+  assert.throws(() => f.binding.readProductTelemetry({}));
+  const starting = f.binding.initialize({}); f.resolve(); await starting;
+  assert.deepEqual(f.binding.readProductTelemetry({}), preference);
+  assert.equal(f.binding.writeProductTelemetry({ patch: { usage: true } }).usage, true);
+  assert.equal(f.binding.readProductTelemetry({}).usage, true);
+  await f.binding.close({});
+  assert.throws(() => f.binding.readProductTelemetry({}));
+  assert.throws(() => f.binding.writeProductTelemetry({ patch: { usage: false } }));
 });

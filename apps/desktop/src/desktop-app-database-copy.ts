@@ -23,3 +23,29 @@ export const APP_DATABASE_COPY: Record<string, readonly [string, string, string]
   ur: ["app.db میں ڈیسک ٹاپ کی ترتیبات نہیں کھل سکیں۔ ایپ ڈیٹا فولڈر کی اجازتیں جانچیں، پھر Tovu دوبارہ شروع کریں۔", "desktop-preferences.json درآمد نہیں ہو سکی۔ فائل درست کریں یا بیک اپ بحال کریں، پھر Tovu دوبارہ شروع کریں۔", "لوڈ شدہ سائٹس یا غیر فعالی پر سلیپ کی ترتیب app.db میں محفوظ نہیں ہو سکی۔ کوئی انتخاب تبدیل نہیں ہوا۔ ایپ ڈیٹا فولڈر کی اجازتیں جانچ کر دوبارہ کوشش کریں۔"],
   bn: ["app.db থেকে ডেস্কটপ সেটিংস খোলা যায়নি। অ্যাপ ডেটা ফোল্ডারের অনুমতি যাচাই করে Tovu আবার চালু করুন।", "desktop-preferences.json আমদানি করা যায়নি। ফাইলটি ঠিক করুন বা ব্যাকআপ ফিরিয়ে আনুন, তারপর Tovu আবার চালু করুন।", "লোড করা সাইট বা নিষ্ক্রিয় অবস্থায় স্লিপ সেটিং app.db-তে সংরক্ষণ করা যায়নি। কোনো পছন্দ বদলানো হয়নি। অ্যাপ ডেটা ফোল্ডারের অনুমতি যাচাই করে আবার চেষ্টা করুন।"],
 };
+
+/** Sharing save failures name the authoritative database without exposing driver details. */
+export const APP_DATABASE_SHARING_COPY: Record<string, string> & { en: string } = {
+  en: "Cannot save sharing consent in app.db. No choice was changed. Check the app data folder permissions and try again.",
+  es: "No se puede guardar el consentimiento para compartir en app.db. No se cambió ninguna opción. Comprueba los permisos de la carpeta de datos y vuelve a intentarlo.",
+  de: "Die Freigabezustimmung kann nicht in app.db gespeichert werden. Keine Auswahl wurde geändert. Prüfe die Zugriffsrechte des App-Datenordners und versuche es erneut.",
+  it: "Impossibile salvare il consenso alla condivisione in app.db. Nessuna scelta è stata modificata. Controlla i permessi della cartella dei dati e riprova.",
+  "zh-CN": "无法将共享同意设置保存到 app.db。选项未更改。请检查应用数据文件夹权限后重试。",
+  "zh-TW": "無法將分享同意設定儲存至 app.db。選項未變更。請檢查應用程式資料夾權限後重試。",
+  ar: "تعذر حفظ الموافقة على المشاركة في app.db. لم يتغير أي اختيار. تحقق من أذونات مجلد بيانات التطبيق وحاول مجددًا.",
+  fa: "ذخیرهٔ رضایت اشتراک‌گذاری در app.db ممکن نیست. هیچ انتخابی تغییر نکرد. مجوزهای پوشهٔ دادهٔ برنامه را بررسی و دوباره تلاش کنید.",
+  ru: "Не удалось сохранить согласие на отправку данных в app.db. Выбор не изменён. Проверьте права доступа к папке данных и повторите попытку.",
+  ja: "共有への同意を app.db に保存できません。選択は変更されていません。アプリのデータフォルダーの権限を確認し、再試行してください。",
+  id: "Persetujuan berbagi tidak dapat disimpan di app.db. Tidak ada pilihan yang berubah. Periksa izin folder data aplikasi dan coba lagi.",
+  "pt-BR": "Não foi possível salvar o consentimento de compartilhamento em app.db. Nenhuma opção foi alterada. Verifique as permissões da pasta de dados e tente novamente.",
+  ko: "공유 동의를 app.db에 저장할 수 없습니다. 선택은 변경되지 않았습니다. 앱 데이터 폴더 권한을 확인하고 다시 시도하세요.",
+  pl: "Nie można zapisać zgody na udostępnianie w app.db. Wybór nie został zmieniony. Sprawdź uprawnienia folderu danych i spróbuj ponownie.",
+  hu: "A megosztási hozzájárulás nem menthető az app.db fájlba. Nem változott a választás. Ellenőrizze az adatmappa jogosultságait, és próbálja újra.",
+  fr: "Impossible d’enregistrer le consentement au partage dans app.db. Aucun choix n’a été modifié. Vérifiez les permissions du dossier de données et réessayez.",
+  uk: "Не вдалося зберегти згоду на надсилання даних в app.db. Вибір не змінено. Перевірте права доступу до теки даних і спробуйте ще раз.",
+  tr: "Paylaşım izni app.db dosyasına kaydedilemiyor. Hiçbir seçim değişmedi. Uygulama veri klasörü izinlerini kontrol edip yeniden deneyin.",
+  th: "บันทึกความยินยอมให้แชร์ลงใน app.db ไม่ได้ ไม่มีการเปลี่ยนแปลงตัวเลือก โปรดตรวจสอบสิทธิ์ของโฟลเดอร์ข้อมูลแอปแล้วลองอีกครั้ง",
+  hi: "साझा करने की सहमति app.db में सहेजी नहीं जा सकी। कोई विकल्प नहीं बदला गया। ऐप डेटा फ़ोल्डर की अनुमतियाँ जाँचें और फिर कोशिश करें।",
+  ur: "اشتراک کی رضامندی app.db میں محفوظ نہیں ہو سکی۔ کوئی انتخاب تبدیل نہیں ہوا۔ ایپ ڈیٹا فولڈر کی اجازتیں جانچ کر دوبارہ کوشش کریں۔",
+  bn: "শেয়ার করার সম্মতি app.db-তে সংরক্ষণ করা যায়নি। কোনো পছন্দ বদলানো হয়নি। অ্যাপ ডেটা ফোল্ডারের অনুমতি যাচাই করে আবার চেষ্টা করুন।",
+};
