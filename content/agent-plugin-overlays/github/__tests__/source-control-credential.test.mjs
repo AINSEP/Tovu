@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { parseSourceControlProvidersFile, loadSourceControlProviderRegistryFromSource } from '../../../../apps/website/src/features/source-control/provider-registry.ts';
 import { parsePluginCredentialCards } from '@jini-ai/agent-plugins/connect';
-import { createSourceControlCredential, resolveDefaultForSourceControl } from '../../../../apps/website/src/features/source-control/store.ts';
+// The host keeps only the bound write wrappers; reading the default is Jini's, given the host's credential deps.
+import { resolveDefaultForSourceControl } from '@jini-ai/devops/source-control/site/store';
+import { createSourceControlCredential, SOURCE_CONTROL_CREDENTIAL_DEPS } from '../../../../apps/website/src/features/source-control/store.ts';
 import { InMemorySourceControlCredentialSetRepo } from '../../../../apps/website/src/features/source-control/repo.memory.ts';
 import { InMemoryKeyring } from '../../../../apps/website/src/features/webhooks/keyring.env.ts';
 import { AesGcmSecretSealer } from '@jini-ai/platform/secrets';
@@ -52,18 +54,19 @@ test('GitHub credential admission needs only the token and probes through the in
     clock: { nowIso: () => '2026-10-22T00:00:00.000Z', nowMs: () => 0 },
     idGen: { newId: () => 'github-credential' },
     loadSourceControlProviders: () => loadSourceControlProviderRegistryFromSource({ pluginId: 'github', packageRoot }),
-    fetchFn: async (url, init) => {
+    // The save-time identity probe goes out only through the guarded HTTP client port (never `fetch`).
+    httpClient: { send: async (request) => {
       assert.equal((await repo.listByWorkspace({ workspaceId: 'example-workspace' })).length, 1);
-      calls.push({ url, init });
-      return Response.json({ login: 'octo', email: 'private@example.test' });
-    },
+      calls.push(request);
+      return { status: 200, headers: { 'content-type': 'application/json' }, bodyText: JSON.stringify({ login: 'octo', email: 'private@example.test' }) };
+    } },
   };
   const saved = await createSourceControlCredential({ deps: deps, input: { workspaceId: 'example-workspace', label: 'default', connection: { providerId: 'github', token: 'fixture-token-a9F2' } } });
   assert.equal(saved.accountLabel, 'octo');
   assert.equal(saved.connection, 'connected');
   assert.equal(calls[0].url, 'https://api.github.com/user');
-  assert.equal(new Headers(calls[0].init.headers).get('authorization'), 'Bearer fixture-token-a9F2');
+  assert.equal(new Headers(calls[0].headers).get('authorization'), 'Bearer fixture-token-a9F2');
   assert.equal(JSON.stringify(saved).includes('fixture-token-a9F2'), false);
   assert.equal(JSON.stringify(saved).includes('private@example.test'), false);
-  assert.deepEqual((await resolveDefaultForSourceControl(deps, { workspaceId: 'example-workspace', providerId: 'github' })).connection, { providerId: 'github', token: 'fixture-token-a9F2' });
+  assert.deepEqual((await resolveDefaultForSourceControl({ ...deps, deps: SOURCE_CONTROL_CREDENTIAL_DEPS }, { workspaceId: 'example-workspace', providerId: 'github' })).connection, { providerId: 'github', token: 'fixture-token-a9F2' });
 });
