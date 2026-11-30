@@ -83,7 +83,9 @@ test("a source-control registry exception reaches the existing tool reporter onc
   assert.equal(typeof errorId, "string");
   assert.ok(result.error?.includes(String(errorId)));
   assert.ok(JSON.stringify(h.logs).includes(String(errorId)));
-  assert.doesNotMatch(result.error ?? "", /private-registry-canary/);
+  // Tool diagnostics retain ordinary prose; secret values must leave neither boundary.
+  assert.equal(result.error, `Error ${errorId}: private-registry-canary tovu_ak_0123456789ab.[REDACTED:tovu_api_key]`);
+  assert.ok(!JSON.stringify({ error: result.error, logs: h.logs, message: report.error.message, stack: report.error.stack }).includes(TOKEN));
   assert.deepEqual(h.observed.operations[0]!.ends, [{ outcome: "failed", failed: true, attributes: { "tool.error_kind": "internal" } }]);
   assertNoPrivateDimensions({ h });
 });

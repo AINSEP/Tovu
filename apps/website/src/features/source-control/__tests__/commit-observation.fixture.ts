@@ -93,7 +93,7 @@ export async function commitObservationFixture({ t, mode = "ready" }: { t: TestC
     staticSiteContext: async () => ({ name: "Demo", slug: "demo", theme: "Fixture", themeId: "fixture" }),
     staticSitePackager: createStaticSitePackager(), authorize: async () => ({ allowed: true, reason: "fixture" }),
     loadSourceControlProviders: async () => {
-      if (mode === "registry-throw") throw new Error("private-registry-canary");
+      if (mode === "registry-throw") throw new Error(`private-registry-canary tovu_ak_0123456789ab.${TOKEN}`);
       return exampleRegistry({ probe: false, ids: ["example-git"] });
     },
     exportSiteBound: async ({ outputDir }) => {

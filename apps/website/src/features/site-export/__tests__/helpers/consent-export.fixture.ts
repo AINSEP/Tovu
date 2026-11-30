@@ -19,9 +19,9 @@ export const EXPORT_SCRIPTS = ['/_consent/proof/automatic.js', '/_consent/proof/
 const STATIC_ORIGIN = 'https://static.example.test';
 type ExportMode = 'default-off' | 'explicit-off' | 'enabled';
 
-/** A clean theme enumerates the privacy route; rendering still uses Tovu's document owner. */
+/** Publish privacy explicitly: ordinary theme pages are private until opted in. */
 function exportTheme({ dir }: { dir: string }, _optional = {}): DiscoveredTheme {
-  return { manifest: { id: 'export-proof', name: 'Export proof', version: '0.1.0', tier: 'static' },
+  return { manifest: { id: 'export-proof', name: 'Export proof', version: '0.1.0', tier: 'static', publishedPages: ['privacy'] },
     dir, source: 'site', status: 'valid', errors: [], tokens: {}, tokensLight: {}, templates: {}, liquidTemplates: {},
     handlebarsTemplates: {}, pages: { index: '<main>Home</main>', privacy: '<main>Privacy policy</main>' }, partials: {}, css: '' };
 }

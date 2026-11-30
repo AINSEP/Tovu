@@ -302,8 +302,10 @@ function lookupInList(required: { resource: string; listToolId: string; lookup: 
     const input = requireInputRecord({ input: ctx.input });
     const id = requireString({ input, key: lookup.idProperty });
     const listInput = Object.fromEntries(Object.entries(input).filter(([key]) => key !== lookup.idProperty));
-    const listed = await list({ ...ctx, input: listInput });
-    if (!isRecord(listed)) throw new Error(`content-read-tool.ts: '${listToolId}' returned a non-object result`);
+    // Jini narrows the holder's value; arrays are not list-result records.
+    const result = { value: await list({ ...ctx, input: listInput }) };
+    if (!isRecord(result) || Array.isArray(result.value)) throw new Error(`content-read-tool.ts: '${listToolId}' returned a non-object result`);
+    const listed = result.value;
 
     const filtered: Record<string, unknown[]> = {};
     let matches = 0;

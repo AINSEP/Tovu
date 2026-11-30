@@ -29,6 +29,7 @@ test('an enabled export copies JSON-declared assets and executes local consent c
   const f = await consentExportFixture({ t, mode: 'enabled' });
   assert.deepEqual(f.report.routes.failed, []);
   assert.deepEqual(f.report.assets.failed, []);
+  assert.ok(f.report.routes.succeeded.some(route => route.path === '/privacy'), 'the published privacy page must be exported');
   for (const src of EXPORT_SCRIPTS) assert.equal(f.report.assets.succeeded.filter(asset => asset.url === src).length, 1);
   assert.ok(f.report.assets.succeeded.some(asset => /\/_consent\/client-.*\.min\.js$/.test(asset.url)));
   assert.ok(f.report.assets.succeeded.some(asset => asset.url === '/_consent/extensions.min.js'));
