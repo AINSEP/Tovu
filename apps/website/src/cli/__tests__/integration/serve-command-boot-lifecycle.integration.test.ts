@@ -14,6 +14,7 @@ import Database from "better-sqlite3";
 
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 import { removeFixtureTree } from "../helpers/remove-fixture-tree.js";
+import { observeServeProcess, serveLoadFactor as loadFactor, serveProcessDetails, waitForServeHttp } from "../helpers/serve-readiness.js";
 
 const require = createRequire(import.meta.url);
 
@@ -63,21 +64,6 @@ async function getFreePort(): Promise<number> {
   });
 }
 
-/** Same scaling rationale as `serve-command-plugin-sdk-resolver.integration.test.ts`'s own
- *  `loadFactor` — this repo's own guardrail against flat timeouts misreporting load contention as
- *  a real failure. */
-function loadFactor(): number {
-  const cores = os.availableParallelism?.() ?? os.cpus().length;
-  const ratio = os.loadavg()[0] / Math.max(cores, 1);
-  return Math.min(Math.max(ratio, 1), 6);
-}
-
-/** Same rationale as `serve-command.integration.test.ts`'s own `FETCH_POLL_TIMEOUT_MS`: a server
- *  that accepts a connection but never answers must not be able to wedge a single bare `fetch()`
- *  forever and starve this loop's own deadline re-check. Flat, not `loadFactor()`-scaled — the
- *  outer deadline already accounts for load. */
-const FETCH_POLL_TIMEOUT_MS = 2000;
-
 /** Bounds a single, non-retried fetch made after `waitForHttpReady` already proved the server is
  *  up, scaled by {@link loadFactor} like every other post-boot timing assumption in this file. */
 function fetchTimeoutSignal(baseMs = 10000): AbortSignal {
@@ -106,37 +92,22 @@ function runCliSync(args: string[], env: NodeJS.ProcessEnv = {}, timeoutMs = 30_
 }
 
 function spawnServe(args: string[], env: NodeJS.ProcessEnv = {}, imports: string[] = []): ChildProcessWithoutNullStreams {
-  return spawn(process.execPath, ["--import", TSX_LOADER, ...imports.flatMap(file => ["--import", file]), CLI_MAIN, "serve", ...args], {
-    env: { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...env },
-  }) as ChildProcessWithoutNullStreams;
+  const serveEnv = { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...env };
+  const child = spawn(process.execPath, ["--import", TSX_LOADER, ...imports.flatMap(file => ["--import", file]), CLI_MAIN, "serve", ...args], { env: serveEnv });
+  return observeServeProcess({ child, env: serveEnv });
 }
 
 async function waitForHttpReady(port: number, child: ChildProcessWithoutNullStreams, timeoutMs = 20000): Promise<void> {
-  const factor = loadFactor();
-  const deadline = Date.now() + timeoutMs * factor;
-  let exited = false;
-  let exitCode: number | null = null;
-  child.on("exit", (code) => {
-    exited = true;
-    exitCode = code;
-  });
-  while (Date.now() < deadline) {
-    if (exited) throw new Error(`server process exited early (code ${exitCode}) before becoming ready`);
-    try {
-      const res = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(FETCH_POLL_TIMEOUT_MS) });
-      void res.text();
-      return;
-    } catch {
-      await new Promise((r) => setTimeout(r, 150));
-    }
-  }
-  throw new Error(`timed out waiting for http://127.0.0.1:${port}/ to respond after ${Math.round((timeoutMs * factor) / 1000)}s`);
+  // Same cold-spawn contention policy and bounded, redacted output evidence as the main serve file.
+  await waitForServeHttp({ port, child }, { timeoutMs });
 }
 
 async function stopGracefully(child: ChildProcessWithoutNullStreams, timeoutMs = 10000): Promise<number | null> {
+  // Catch exits that happened before polling/cleanup subscribed, including failed spawns.
+  if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return child.exitCode;
   const scaled = timeoutMs * loadFactor();
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`server did not exit within ${Math.round(scaled / 1000)}s after SIGTERM`)), scaled);
+    const timer = setTimeout(() => reject(new Error(`server did not exit within ${Math.round(scaled / 1000)}s after SIGTERM\n${serveProcessDetails({ child })}`)), scaled);
     child.on("exit", (code) => {
       clearTimeout(timer);
       resolve(code);
