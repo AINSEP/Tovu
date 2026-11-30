@@ -34,6 +34,7 @@ for (const allow of [true, false]) test(`React held turn waits for visitor click
   const realFetch = globalThis.fetch;
   const requests: Array<{ url: unknown; body: Record<string, unknown> }> = [];
   globalThis.fetch = (async (url, options) => {
+    if (url === '/api/site-assistant/model') return Response.json({ model: 'owner-model' });
     capture(options);
     requests.push({ url, body: JSON.parse(options?.body as string) });
     if (requests.at(-1)!.body.resume) {
@@ -56,6 +57,7 @@ for (const allow of [true, false]) test(`React held turn waits for visitor click
   act(() => button('Chat with this site').click());
   act(() => button('What can I find on this site?').click());
   await act(async () => { button('Send').click(); });
+  assert.equal(container.querySelector('.jini-chat-pane__eyebrow')?.textContent, 'owner-model');
   const strip = container.querySelector('.tovu-site-assistant__proposal')!;
   assert.ok(strip);
   assert.equal(strip.getAttribute('role'), 'group');
@@ -92,6 +94,7 @@ test('unmount aborts the browser page attachment while credentials are still pen
   let fetched!: (signal: AbortSignal) => void;
   const request = new Promise<AbortSignal>(resolve => { fetched = resolve; });
   const send = t.mock.method(globalThis, 'fetch', async (url: Parameters<typeof fetch>[0], options?: RequestInit) => {
+    if (url === '/api/site-assistant/model') return Response.json({ model: 'owner-model' });
     if (url !== '/api/site-assistant/frontend-sessions/credentials' || options?.method !== 'POST' || !options.signal) {
       throw new Error(`unexpected page attachment request: ${String(url)}`);
     }
@@ -116,7 +119,7 @@ test('unmount aborts the browser page attachment while credentials are still pen
   await act(async () => root.unmount());
   unmounted = true;
   assert.equal(signal.aborted, true);
-  assert.deepEqual(send.mock.calls.map(call => call.arguments[0]), ['/api/site-assistant/frontend-sessions/credentials']);
+  assert.deepEqual(send.mock.calls.map(call => call.arguments[0]), ['/api/site-assistant/model', '/api/site-assistant/frontend-sessions/credentials']);
 });
 
 test('a failed decision adds localized status and only a second click retries it', async t => {

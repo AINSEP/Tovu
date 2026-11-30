@@ -68,7 +68,7 @@ export function SiteAssistantWidget({ useSiteAssistantWidgetHook = useSiteAssist
             initialMessages={persistedMessages}
             variant="embed"
             title={t('Ask this site')}
-            header={<SiteAssistantHeader title={t('Ask this site')} hasMessages={hasMessages} onReset={resetConversation} onClose={closePanel} />}
+            header={<SiteAssistantHeader title={t('Ask this site')} hasMessages={hasMessages} open={open} onReset={resetConversation} onClose={closePanel} />}
             placeholder={t("Ask about this site's posts and pages…")}
             emptyState={<p className="jini-chat-pane__greeting">{t('Ask about posts, pages or docs on this site.')}</p>}
             suggestions={suggestions}

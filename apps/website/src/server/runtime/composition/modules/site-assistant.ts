@@ -19,6 +19,7 @@ import { randomBytes } from "node:crypto";
 import { isSameOrigin, normalizeOriginCandidate } from "@jini-ai/core/contracts/server/verified-origin";
 import { createRateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
 import { registerSiteAssistantConfirm } from "#src/server/inbound/public-http/routes/site-assistant-confirm";
+import { registerSiteAssistantModel } from "#src/server/inbound/public-http/routes/site-assistant-model";
 import type { ErrorRequestHandler, Express, Request, Response } from "express";
 
 import { createSiteAssistantErrorReporter, siteAssistantIncident, type SiteAssistantErrorReporter, type SiteAssistantErrorLogEntry, resolveSiteAssistantMode, isPublicAssistantEnabled } from "#src/assistant/index";
@@ -165,6 +166,7 @@ export type SiteAssistantTurnContext = Pick<ReturnType<typeof createSiteAssistan
 
 function registerSiteAssistantRoutes(app: Express, context: ReturnType<typeof createSiteAssistantContext>): void {
       const { deps, env, confirmations, confirmLimiter, reporter, routeErrors, frontend } = context;
+      registerSiteAssistantModel({ app, deps, reportError: reporter });
       frontend.mount({ app });
       const enabled = async () => env.TOVU_VISITOR_TOOLS_POLICY !== "off" && await isPublicAssistantEnabled(
         { settingsRepo: deps.settingsRepo, getEffective: deps.getEffective }, { workspaceId: deps.workspaceId });
