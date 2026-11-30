@@ -10,10 +10,14 @@ import { issueCredentialSetup } from '#src/contracts/core/tool-failure-diagnosti
 import { makeCredentialedRequest, resolveRequestTarget, listCustomCredentials, allowedOriginsFor, type CredentialedRequestDeps } from '#src/features/custom-credentials/index';
 import { classifyCredentialedRequestError } from '@jini-ai/integrations/custom-credentials/credential-ports';
 import { EgressRefusedError } from '#src/platform/http/index';
+import { startOperation, endOnce } from '@jini-ai/core/errors/reporter';
+import type { ObservabilityPort, OperationTrackingOutcome } from '@jini-ai/core/contracts/observability';
 import type { DeployOpsRegistry, DeployOpsInput, LoadedDeployOps, DeployOpsStatus, DeployOpsLogs, DeployOpsTargets, DeployOpsRuntime, WaitClock } from '@jini-ai/devops/deploy';
 import * as portable from '@jini-ai/devops/deploy';
 export interface DeployOpsToolDeps extends OperatorLocaleDeps {
   authorize: AuthorizeFn;
+  /** Site-owned lifecycle port; caller HTTP/tool reporters retain ownership of incidents. */
+  observability?: Pick<ObservabilityPort, 'trackOperation'>;
   /** Shared site ledger, injected by production; optional for credential-only consumers. */
   publishHistoryStore?: PublishHistoryStore;
   workspaceId: string;
@@ -49,9 +53,31 @@ function defaultReadSiteKey(deps: DeployOpsToolDeps): string | undefined {
 
 
 export function readDeploySiteKey(deps:DeployOpsToolDeps):string|undefined {return deps.readSiteKey ? deps.readSiteKey() : defaultReadSiteKey(deps);}
-export const bindDeployOpsRuntime = (deps:DeployOpsToolDeps):DeployOpsRuntime =>
+
+/** Bind Jini's dispatch hook without a second error reporter or any deployment input attributes. */
+function deployObservation({ deps }: { deps: DeployOpsToolDeps }, { signal }: { signal?: AbortSignal } = {}): NonNullable<DeployOpsRuntime['observeDeploy']> {
+  return async ({ work }, _optional = {}) => {
+    const tracker = startOperation({ observability: deps.observability, name: 'site.deploy' });
+    let verdict: OperationTrackingOutcome = { outcome: 'failed', failed: true };
+    try {
+      const result = await tracker.run(work);
+      // Acceptance only confirms dispatch; remote landing remains the status/wait operation's job.
+      verdict = { outcome: result.started ? 'accepted' : 'not_started', failed: !result.started };
+      return result;
+    } catch (error) {
+      if (signal?.aborted) verdict = { outcome: 'cancelled', failed: false };
+      // Preserve identity so the existing HTTP/tool boundary classifies and records the one incident.
+      throw error;
+    } finally {
+      endOnce({ tracker, verdict });
+    }
+  };
+}
+
+export const bindDeployOpsRuntime = (deps:DeployOpsToolDeps, optional: { signal?: AbortSignal } = {}):DeployOpsRuntime =>
   bindRuntimeWithPorts({ deps, makeCredentialedRequest, runtime: {
     workspaceId:deps.workspaceId,clock:deps.clock,loadDeployOps:deps.loadDeployOps,
+    observeDeploy: deployObservation({ deps }, optional),
     loadDeployWorkflowFiles:deps.loadDeployWorkflowFiles,waitClock:deps.waitClock,publishHistoryStore:deps.publishHistoryStore,
     credentials:{
       available:!!deps.deployOpsHttpClient,
@@ -70,4 +96,4 @@ export function runDeployOps(required:{deps:DeployOpsToolDeps;input:DeployOpsInp
 export function runDeployOps(required:{deps:DeployOpsToolDeps;input:DeployOpsInput;operation:'logs'},optional?:{signal?:AbortSignal}):Promise<DeployOpsLogs>;
 export function runDeployOps(required:{deps:DeployOpsToolDeps;input:DeployOpsInput;operation:'listTargets'},optional?:{signal?:AbortSignal}):Promise<DeployOpsTargets>;
 export function runDeployOps({deps,input,operation}:{deps:DeployOpsToolDeps;input:DeployOpsInput;operation:'status'|'logs'|'listTargets'},{signal}:{signal?:AbortSignal}={}) {return portable.runDeployOps({deps:bindDeployOpsRuntime(deps),input,operation},{signal});}
-export function runDeploy(required:{deps:DeployOpsToolDeps;input:portable.DeployRequest},optional:{signal?:AbortSignal}={}) {return portable.runDeploy({...required,deps:bindDeployOpsRuntime(required.deps)},optional);}
+export function runDeploy(required:{deps:DeployOpsToolDeps;input:portable.DeployRequest},optional:{signal?:AbortSignal}={}) {return portable.runDeploy({...required,deps:bindDeployOpsRuntime(required.deps, optional)},optional);}
