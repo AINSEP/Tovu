@@ -184,7 +184,7 @@ test("parking in desktop mode reports the pid to the parent and drops readiness;
   assert.equal(errors.mock.calls[0].arguments[1], "Error", "only the error class is logged, never the parent's refusal text");
 });
 
-test("a shutdown that lands while desktop registration is in flight refuses the late connection", async t => {
+test("shutdown before desktop registration sends only withdrawal and refuses the late connection", async t => {
   ensureToolExecToken({ env: {} }, {});
   const warnings = t.mock.method(console, "warn", () => {});
   const errors = t.mock.method(console, "error", () => {});
@@ -195,9 +195,68 @@ test("a shutdown that lands while desktop registration is in flight refuses the 
   await assert.rejects(ready, { message: "shutting down" });
   await stopped;
   assert.equal(warnings.mock.callCount() + errors.mock.callCount(), 0, "the shutdown race never falls back to local supervision");
-  assert.deepEqual(parent.operations(), ["withdraw", "register"]);
+  assert.deepEqual(parent.operations(), ["withdraw"], "a withdrawn site must never register again");
   assert.equal(delegatedAssistantDaemonConnection({}, {}), undefined);
   assert.equal(isAssistantDaemonReady(), false);
+});
+
+test("shutdown while desktop boot prerequisites are pending prevents registration after they finish", async t => {
+  ensureToolExecToken({ env: {} }, {});
+  const warnings = t.mock.method(console, "warn", () => {});
+  const errors = t.mock.method(console, "error", () => {});
+  const parent = new FakeParent();
+  const prerequisite = Promise.withResolvers<void>();
+  startAssistantDaemon(SITE, { parentIpc: parent, registerProcessSignalHandlers: false,
+    beforeStart: () => prerequisite.promise });
+  const ready = ensureAssistantDaemonReady({}, {});
+  const rejected = assert.rejects(ready, { message: "shutting down" });
+  const stopped = shutdownAssistantDaemon();
+  prerequisite.resolve();
+  await rejected;
+  await stopped;
+  assert.deepEqual(parent.operations(), ["withdraw"]);
+  assert.equal(warnings.mock.callCount() + errors.mock.callCount(), 0);
+  assert.equal(delegatedAssistantDaemonConnection({}, {}), undefined);
+  assert.equal(isAssistantDaemonReady(), false);
+});
+
+test("shutdown with desktop registration already pending refuses readiness without local fallback", async t => {
+  ensureToolExecToken({ env: {} }, {});
+  const warnings = t.mock.method(console, "warn", () => {});
+  const errors = t.mock.method(console, "error", () => {});
+  const parent = new FakeParent();
+  parent.answers.set("register", "silent");
+  let spawns = 0;
+  startAssistantDaemon(SITE, { parentIpc: parent, registerProcessSignalHandlers: false,
+    spawnDaemonProcess: () => { spawns += 1; return fakeChild().handle; } });
+  const rejected = assert.rejects(ensureAssistantDaemonReady({}, {}), { message: "shutting down" });
+  await tick();
+  assert.deepEqual(parent.operations(), ["register"]);
+  await shutdownAssistantDaemon();
+  await rejected;
+  assert.deepEqual(parent.operations(), ["register", "withdraw"]);
+  assert.equal(spawns, 0);
+  assert.equal(warnings.mock.callCount() + errors.mock.callCount(), 0, "expected shutdown is not an IPC failure");
+  assert.equal(delegatedAssistantDaemonConnection({}, {}), undefined);
+  assert.equal(isAssistantDaemonReady(), false);
+});
+
+test("delegated start and restart report shutdown both during and after withdrawal", async () => {
+  ensureToolExecToken({ env: {} }, {});
+  const parent = new FakeParent();
+  startAssistantDaemon(SITE, { parentIpc: parent, registerProcessSignalHandlers: false });
+  await ensureAssistantDaemonReady({}, {});
+  const stopped = shutdownAssistantDaemon();
+  const refusal = { ok: false, reason: "shutting down" };
+  assert.deepEqual(ensureAssistantDaemonStarted(), refusal);
+  assert.deepEqual(restartAssistantDaemon(), refusal);
+  assert.equal(isAssistantDaemonReady(), false);
+  await stopped;
+  assert.deepEqual(ensureAssistantDaemonStarted(), refusal);
+  assert.deepEqual(restartAssistantDaemon(), refusal);
+  await assert.rejects(ensureAssistantDaemonReady({}, {}), { message: "shutting down" });
+  assert.deepEqual(parent.operations(), ["register", "withdraw"]);
+  assert.equal(delegatedAssistantDaemonConnection({}, {}), undefined);
 });
 
 test("a refused desktop withdrawal during shutdown is logged with its reason, and shutdown still resolves", async t => {
