@@ -117,9 +117,11 @@ export interface McpUiToolCallsRouteDeps {
 // catalog entry. `'failed'` was, before ADR-055 Decision 2, `content_post_delete`'s own thrown
 // "confirmation could not be redeemed" message surfacing as a 400; that call site is dead now —
 // `content_post_delete` takes Shape 1, whose rejections surface as Shape 1's 409. `'failed'` is
-// kept for a future Shape 2 tool. A throw from `execute` (an unregistered id) is unreachable in
-// practice because `isMcpUiToolCallAllowed` only admits ids `buildAssistantToolRegistrations`
-// guarantees are registered (boot fails otherwise).
+// kept for a future Shape 2 tool. Callback admission does not imply that a tool is registered:
+// routine writers remain admitted while their release gate is off, and federated/plugin ids are
+// discovered at runtime. Those ids are exchange-only, so a callback can only answer an already
+// parked, principal-bound call; it cannot reach `execute` with a fresh invocation. See
+// `isMcpUiToolCallPermitted` and `__tests__/mcp-ui-tool-calls-route.test.ts`'s dark-routine cases.
 
 /**
  * Mounts `POST {@link MCP_UI_TOOL_CALLS_PATH}` on the daemon `app`, at this position in its middleware order.

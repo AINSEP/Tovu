@@ -29,9 +29,10 @@ import { type Translate } from '@jini-ai/core/text';
  * @file State for the Explore screen, so `ThemeExplore.tsx` is only markup — same split as
  * `use-themes.hooks.ts` / `Themes.tsx`.
  *
- * `deps.port` is injected (see `theme-explore-port.hooks.ts`) rather than reaching for `lib/api`'s
- * `api` directly. `ApiError` stays a direct import — pure error-classification, no I/O, same
- * reasoning as `Jini redirects/SOURCE-RATIONALE.md`'s own exclusion of `describeApiError`.
+ * `deps.port` is injected (see `theme-explore-port.hooks.ts`) rather than reaching for the feature
+ * API directly. `ApiError` stays a direct import for `instanceof` checks: classification needs
+ * the real constructor's identity, with no host I/O to inject. See
+ * `development/docs/architecture/wired-hooks-convention.md`'s "What stays a direct import" rule.
  *
  * `deps.t` (standing i18n rule, 2026-08-11 — a component with a hook gets a BOUND `t` from that
  * hook, not its own `useAdminLocale()`/dictionary import, same shape `use-themes.hooks.ts`
