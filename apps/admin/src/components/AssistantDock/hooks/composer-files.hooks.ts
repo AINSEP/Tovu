@@ -63,13 +63,16 @@ export function withSizeRefusalCopy(
   });
 }
 
+// Resolve browser overrides at request time; a stable port keeps rerenders from resetting batch quotas.
+const CHAT_ATTACHMENT_FETCH: typeof fetch = (...args) => globalThis.fetch(...args);
+
 export function useAttachmentUploader({ t }: { t: (key: string) => string }, _optional: Record<string, never> = {}): AttachmentUploader {
-  const uploader = useAdminAttachmentUploader({ fetch }, { maxAttachmentBytes: CHAT_ATTACHMENT_MAX_BYTES, maxAttachmentBytesFor: uploadLimitForFile, maxBatchBytes: CHAT_ATTACHMENT_MAX_BATCH_BYTES });
+  const uploader = useAdminAttachmentUploader({ fetch: CHAT_ATTACHMENT_FETCH }, { maxAttachmentBytes: CHAT_ATTACHMENT_MAX_BYTES, maxAttachmentBytesFor: uploadLimitForFile, maxBatchBytes: CHAT_ATTACHMENT_MAX_BATCH_BYTES });
   return useMemo(() => withSizeRefusalCopy({ uploader, t }), [uploader, t]);
 }
 
 /** Stable across renders (the shared hook memoizes on it); `fetch` resolves at probe time, as the pre-move `bind` at mount did for a stubbed global. */
-const CHAT_ATTACHMENT_VALIDATOR_INPUT = { fetch: (...args: Parameters<typeof fetch>) => globalThis.fetch(...args), ...CHAT_ATTACHMENT_ROUTE_RULES };
+const CHAT_ATTACHMENT_VALIDATOR_INPUT = { fetch: CHAT_ATTACHMENT_FETCH, ...CHAT_ATTACHMENT_ROUTE_RULES };
 
 /**
  * Builds the `validateAttachments` callback `AssistantDock.tsx` passes to `<ChatPane>` — the host
