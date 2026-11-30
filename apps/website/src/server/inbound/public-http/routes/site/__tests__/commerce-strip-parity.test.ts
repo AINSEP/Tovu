@@ -63,6 +63,22 @@ const LATER_COLUMNS: Record<string, { before: string | null; classes: Record<str
   workspaces: { before: null, classes: { version: "plain-integer" } },
 };
 
+// 0043–0050, applied after the map above (three of these tables appear in both): creator/actor kinds
+// (0043 webhook subscriptions, 0044 posts/newsletter campaigns, 0047 change sets, 0050 the ledgers),
+// media captions and description (0045, 0046) and the blob purge reason (0048).
+const ACTOR_KIND_AND_MEDIA_COLUMNS: Record<string, { before: string | null; classes: Record<string, string> }> = {
+  webhook_subscriptions: { before: "created_at", classes: { created_by_kind: "plain-text" } },
+  newsletter_campaigns: { before: "created_at", classes: { created_by_kind: "plain-text" } },
+  posts: { before: "featured_media_id", classes: { created_by_kind: "plain-text" } },
+  media: { before: null, classes: { captions_media_id: "plain-text", captions_srclang: "plain-text", captions_label: "plain-text", description: "plain-text" } },
+  change_sets: { before: "status", classes: { actor_kind: "plain-text" } },
+  asset_blobs: { before: null, classes: { purge_reason: "plain-text" } },
+  trashed_items: { before: null, classes: { actor_kind: "plain-text", actor_id: "plain-text" } },
+  taxonomy_revisions: { before: null, classes: { actor_kind: "plain-text" } },
+  post_revisions: { before: null, classes: { actor_kind: "plain-text" } },
+};
+const ALL_LATER_COLUMNS = [...Object.entries(LATER_COLUMNS), ...Object.entries(ACTOR_KIND_AND_MEDIA_COLUMNS)];
+
 // Later migrations' whole tables, pinned column by column the same way: copied tables enter the
 // transfer catalog in copy order before `before`; `form_receiver_pulls` is classified but never
 // copied (`database-transfer/exclusions.ts` says why). a8bce53c8 (0018), 6bee1800b (0019).
@@ -86,6 +102,11 @@ const LATER_TABLES: Record<string, { before: string | null; classes: Record<stri
     purpose: "plain-text", sealed_secret: "plain-text", expires_at: "plain-integer", attempts: "plain-integer" } },
   owner_passkeys: { before: null, classes: { workspace_id: "plain-text", credential_id: "plain-text", principal_id: "plain-text",
     public_key: "plain-text", counter: "plain-integer", rp_id: "plain-text" } },
+  // 0044: one row per workspace while an agent pause holds. 0048: blob deletes awaiting the garbage collector.
+  agent_pause_holds: { before: "agent_tool_attempts", classes: { workspace_id: "plain-text", held_since: "plain-text" } },
+  blob_gc_journal: { before: "change_set_items", classes: { workspace_id: "plain-text", storage_key: "plain-text", sha256: "plain-text",
+    kind: "plain-text", reason: "plain-text", journaled_at: "utc-timestamp-text", attempts: "plain-integer",
+    next_attempt_at: "utc-timestamp-text", last_error: "plain-text" } },
 };
 
 // Classified but never copied (`member_magic_tokens` is a login table in `database-transfer/exclusions.ts`),
@@ -221,7 +242,7 @@ describe("catalogs against the pre-strip tree (4570fce9d)", () => {
     for (const name of COMMERCE) assert.ok(name in golden.transfer, `pre-strip copied ${name}`);
     const actual = Object.fromEntries(collectTransferTables({ catalog: createCoreTableCatalog({}) }).map(table => [table.name, table.columns.map(column => column.name)]));
     const expected = without(golden.transfer, [...COMMERCE, "members"]);
-    for (const [table, addition] of Object.entries(LATER_COLUMNS)) {
+    for (const [table, addition] of ALL_LATER_COLUMNS) {
       const columns = [...expected[table]];
       const at = addition.before === null ? columns.length : columns.indexOf(addition.before);
       assert.notEqual(at, -1, `${table}: the pre-strip insertion anchor must exist`);
@@ -251,7 +272,7 @@ describe("catalogs against the pre-strip tree (4570fce9d)", () => {
     }
     for (const name of COMMERCE) assert.equal(name in actual, false, name);
     const expected = without(golden.classes, [...COMMERCE, ...VAULT_RETIRED]);
-    for (const [table, addition] of Object.entries(LATER_COLUMNS)) {
+    for (const [table, addition] of ALL_LATER_COLUMNS) {
       expected[table] = { ...expected[table], ...addition.classes };
     }
     expected.media = { ...expected.media, source_metadata_json: "json-text" };
