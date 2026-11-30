@@ -46,3 +46,18 @@ Counts: fixed 21 (all scripts/__tests__ files now green) / env-only 0 / real-bug
 test:scripts:node (local, Tovu sibling present): 51 tests, 3 fail — all in scripts/__tests__/integration/infra-retirement.integration.test.ts. In CI the whole file failed in 545ms (no Tovu sibling checkout there; file-level crash).
 REAL BUG (owner decision, left red): infra-retirement.integration.test.ts :: "Tovu consumers have no imports…", "Tovu consumer manifests have no dependency…", "j05 final state removes the infra workspace…" — file header says it is "deliberately RED by design" until the infra shim release + outbox ownership handoff are resolved; Tovu still imports @jini-ai/infra/events/memory-bus in apps/website tests. Not touching it. Secondary note: in CI it reads ../Tovu which does not exist, so it errors at file level rather than giving the readable assertion.
 packages/chat passes when run alone (its failure in the parallel run was the 900s cut-off).
+
+## 2026-11-30T07:29:51Z — PROGRESS
+
+Group C DONE (subagent; SHAs cc47f27934, fd96e8a3c4, 1d04710230, 7ff98c9e9d, 822bc7c1c7, 2f6265ba4c, f9c734caae, 149970174b).
+- agent-runtime loads-without-integrations: FIXED (test) — fixture hard-coded 4 deps; smol-toml dependency missing; now copies all declared deps except integrations. 17/17.
+- core provider-neutral (3): FIXED (code+test) — WIP d1508b36a0 re-added openai/dall-e/gpt keywords to core metadata (undoing 48d76b8660); removed. site-guide probe now passes productName.
+- db loads-without-driver (2): FIXED (code+test) — restored export authorizeDestinationVaultContext (dropped by untested WIP 37eabd5cd0, still in api-baseline => breaking removal); added missing typesVersions for ./site/tool-registrations.
+- http-kit http-error-log-redaction: FIXED (test guard) — accept core Logger shape logger.error({message},{error}) as check-log-safety already does; 4 new must-fail cases added.
+- integrations vault-adapter: FIXED (test) — re-open-before-put deliberately limited to rotate/copy-overwrite (f8964b7067).
+- plugin-fixture-provider package.test: FIXED (test) — stale version pin 0.6.19 -> 0.7.2.
+- cms forms package-boundary ('0.7.2' vs '0.7.3-next.3'): FIXED (test) — prerelease -next.N bumps write no CHANGELOG heading; prerelease now requires newest heading < base version, stable still exact.
+- examples/neutral-host contribution-contracts (0 >= 27): FIXED (test) — plugin files renamed tovu-*.json -> jini-*.json in d9c625e6d7.
+- REAL BUG: packages/user-management/src/newsletter/__tests__/lists-subscriptions.bug-1128b.test.ts :: Q-JB03-3, Q-JB03-4 — newsletter list/subscription SQL saves have no compare-and-set; stale read overwrites newer write. Needs owner concurrency-port decision.
+Counts: fixed 34 test-cases-ish across 22 files / env-only 0 / real-bug 2 files (infra-retirement 3 tests, newsletter 2 tests).
+Remaining: serial per-package run (cms in progress; then admin, agent-plugins, commerce, daemon, devops, mcp, node-adapters, provider-plugins, search, server, user-management, examples/*); CI-known neutral-host EACCES, minimal-host health-boot, 2 e2e layout tests.
