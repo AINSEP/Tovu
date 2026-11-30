@@ -1,12 +1,12 @@
 import { buildConfirmedAssistantToolRegistrations } from "./fixtures/confirmed-registrations.js";
 import { createContributionRegistry, createToolRegistry } from "@jini-ai/core";
 import { createToolExecutor } from "@jini-ai/daemon";
-import { ALL_MANIFESTS } from "@jini-ai/ui/interactive-ui/manifests";
 import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "#src/assistant/index";
 import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
+import type { AdminChartProviderSnapshot } from "@jini-ai/core/contracts/headless/chart-providers";
 
 import { contentTypesAgentToolCatalog } from "@jini-ai/cms/content-types";
 import { ForbiddenError } from "@jini-ai/cms/content-types";
@@ -46,6 +46,7 @@ contributions.contributors.register({ contribution: contributeContentTypesTools(
 
 const WORKSPACE_ID = "ws-tools";
 const PRINCIPAL_ID = "principal-under-test";
+const CHART_SNAPSHOT: AdminChartProviderSnapshot = { generation: "authorization:1", siteProvider: "charts.example", providers: [] };
 
 interface AuthorizeCall {
   principalId: string;
@@ -55,10 +56,10 @@ interface AuthorizeCall {
 }
 
 /**
- * A `RouteDeps` stand-in carrying only the fields `contentTypesDeps()` reads, plus a call log that
- * records the relative order of `authorize` and every mutating repo/provisioner call.
+ * A `RouteDeps` stand-in for content types and delegated admin tools, plus a call log that
+ * records the order of authorization, live catalog reads and mutating repo/provisioner calls.
  */
-function fakeRouteDeps(options: { allow: boolean; existing?: ContentTypeRecord }) {
+function fakeRouteDeps(options: { allow: boolean; existing?: ContentTypeRecord }, _optional = {}) {
   const authorizeCalls: AuthorizeCall[] = [];
   const order: string[] = [];
   const writes: string[] = [];
@@ -68,6 +69,11 @@ function fakeRouteDeps(options: { allow: boolean; existing?: ContentTypeRecord }
     ownerPrincipalId: Promise.resolve(PRINCIPAL_ID),
     clock: { nowMs() { return Date.parse(this.nowIso()); }, nowIso: () => "2026-07-29T00:00:00.000Z" },
     idGen: { newId: () => "id-1" },
+    // Handlers read the live host port even for non-chart components; metadata builds never do.
+    chartProviderSnapshot: async (_required: Record<string, never>, _optional = {}) => {
+      order.push("chart.snapshot");
+      return CHART_SNAPSHOT;
+    },
     authorize: async (params: AuthorizeCall) => {
       authorizeCalls.push(params);
       order.push("authorize");
@@ -75,6 +81,18 @@ function fakeRouteDeps(options: { allow: boolean; existing?: ContentTypeRecord }
         ? { allowed: true, reason: "matched" }
         : { allowed: false, reason: "insufficient_permission" };
     },
+    ...fakeContentTypePorts({ existing: options.existing, order, writes }),
+  };
+
+  return { deps: deps as unknown as RegistryDepsWithoutLimiter, authorizeCalls, order, writes };
+}
+
+function fakeContentTypePorts({ existing, order, writes }: {
+  existing?: ContentTypeRecord;
+  order: string[];
+  writes: string[];
+}, _optional = {}) {
+  return {
     contentTypeRepo: {
       save: async () => {
         order.push("repo.save");
@@ -86,11 +104,11 @@ function fakeRouteDeps(options: { allow: boolean; existing?: ContentTypeRecord }
       },
       findByKey: async () => {
         order.push("repo.findByKey");
-        return options.existing ?? null;
+        return existing ?? null;
       },
       listByWorkspace: async () => {
         order.push("repo.listByWorkspace");
-        return options.existing ? [options.existing] : [];
+        return existing ? [existing] : [];
       },
       transaction: async <T>({ fn }: { fn: () => Promise<T> }) => fn(),
     },
@@ -114,8 +132,6 @@ function fakeRouteDeps(options: { allow: boolean; existing?: ContentTypeRecord }
       },
     },
   };
-
-  return { deps: deps as unknown as RegistryDepsWithoutLimiter, authorizeCalls, order, writes };
 }
 
 /** Minimal but valid input for each wired tool — enough to get past argument parsing into the domain call. */
@@ -173,12 +189,12 @@ function registrationsById(): Map<string, ToolRegistration> {
 for (const { toolId, input } of [
   { toolId: "assistant_admin_screen_link", input: { path: "settings" } },
   { toolId: "search_components", input: { query: "button" } },
-  { toolId: "describe_component", input: { id: ALL_MANIFESTS[0]!.id } },
+  { toolId: "describe_component", input: { id: "shadcn.button" } },
   { toolId: "assistant_demo_image", input: {} },
 ]) {
   for (const allow of [false, true]) {
     test(`${toolId}: the executor ${allow ? "admits" : "denies"} the handler after one workspace permission decision`, async () => {
-      const { deps, authorizeCalls } = fakeRouteDeps({ allow });
+      const { deps, authorizeCalls, order } = fakeRouteDeps({ allow });
       const registration = buildConfirmedAssistantToolRegistrations({ routeDeps: toAssistantRegistryDeps({ routeDeps: deps }), options: { contributions } }).find((entry) => entry.descriptor.id === toolId);
       assert.ok(registration, "the delegated admin tool is present in the assembled registry");
       let handlerEntries = 0;
@@ -191,6 +207,15 @@ for (const { toolId, input } of [
       assert.equal(result.status, allow ? "completed" : "denied", "the workspace decision controls delegated admin execution");
       assert.equal(handlerEntries, allow ? 1 : 0, "denial prevents handler entry and allowance invokes it once");
       assert.deepEqual(authorizeCalls, [{ workspaceId: WORKSPACE_ID, principalId: PRINCIPAL_ID, permission: "admin.assistant.use" }], "the executor requests exactly one assistant permission decision for its workspace and principal");
+      const readsCatalog = toolId === "search_components" || toolId === "describe_component";
+      assert.deepEqual(order, allow && readsCatalog ? ["authorize", "chart.snapshot"] : ["authorize"], "permission is decided before any live catalog read; denial never reads it");
+      if (allow && toolId === "search_components") {
+        assert.ok(Array.isArray(result.output));
+        assert.ok(result.output.some((hit: { id: string }) => hit.id === "shadcn.button"), "the admitted handler returns a real component search hit");
+      }
+      if (allow && toolId === "describe_component") {
+        assert.equal((result.output as { id: string }).id, input.id, "the admitted handler describes the requested component");
+      }
     });
   }
 }
