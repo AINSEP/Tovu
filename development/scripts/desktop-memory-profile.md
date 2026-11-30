@@ -53,6 +53,59 @@ The JSON retains full per-PID readings (including labelled RSS diagnostics) in `
 and `growthBytes` (final minus baseline). The total counts each PID once even across overlapping
 app/site groups. Family peaks may occur at different times, so summing them is not a total peak.
 
+## Synthetic checkpoint and transcript evidence
+
+Acceptance contract: keep the existing real-finalizer/SQLite long-turn workload and add UTF-8
+sizes of persisted content and serialized events, actual checkpoint/settlement update counts,
+logical write amplification, and memory observations after writes. Exclude warmup, refused
+updates and rolled-back updates. Keep payload contents out of the artifact. An accepted no-op
+checkpoint contributes no bytes. No production cadence or performance budget changes.
+
+Pattern: a TEMP trigger on the disposable workload database records only scalar column lengths.
+The real ledger receives its original arguments/options, including checkpoint receipts. After
+each checkpoint/settlement call, the existing natural memory sampler supplies RSS/heap readings
+and the probe drains new scalar rows. This works with today's published Jini without a new hook.
+It also measures a SQL-spliced event column's resulting size without parsing it in JavaScript.
+No trigger or migration is installed on a real site's database.
+
+On the same quiet macOS host, run this separately from the packaged series (never concurrently):
+
+```sh
+node development/scripts/measure-site-memory.mjs --site ./sites/disposable-profile --mode compiled --workload chatting > server-long-turn.json
+```
+
+The existing harness copies the supplied site, transpiles a temporary server, runs ~20 minutes
+of deterministic traffic, then shuts down and removes its temporary files. Preserve build SHA,
+runtime, OS, timestamps, exit status and JSON alongside the packaged series. This synthetic
+server run is comparative evidence; it does not certify packaged renderer or multi-site behavior.
+
+`chatTurn.writeEvidence` contains:
+
+| Field | Meaning |
+| --- | --- |
+| `unit`, `basis` | `utf8-bytes`, `logical-persisted-projection` |
+| `checkpoint`, `settlement`, `total` | Actual row update counts, cumulative `contentBytes`, `eventsBytes`, and their sum `projectionBytes` |
+| `final` | Final transcript's content, serialized events JSON, and combined sizes; missing row gives `null` |
+| `amplification.checkpointProjection`, `allProjection` | Cumulative checkpoint/all projection bytes divided by final projection bytes |
+| `amplification.checkpointEvents`, `allEvents` | Cumulative checkpoint/all serialized events bytes divided by final serialized events bytes |
+| `observations` | Ordered write sequence, phase, column sizes, `elapsedMs` since warmup reset, and post-call `memory: { rss, heapUsed }` in bytes |
+
+Zero/missing denominators yield `null`. `elapsedMs` is commit-observation time, not write duration;
+multiple writes drained after one call share a memory reading. The legacy `checkpoints` field
+still counts accepted calls, including no-ops; use `writeEvidence.checkpoint.writes` for rewrites.
+Workload completeness now also requires more than one actual checkpoint update, exactly one
+terminal update, a final row and memory observations for all writes. Unobserved committed writes
+retain their sizes with null time/memory and invalidate completeness. Byte totals and observation
+arrays survive a missing final row. Existing memory gates still determine `withinBudgets`.
+
+These are logical saved-row volumes. They do not measure SQLite pages/WAL writes, bytes sent as
+SQL parameters, or allocations from JavaScript `JSON.stringify`. A delta update can lower JS
+serialization cost while leaving logical projection amplification high. SQL BLOB lengths count
+Unicode and embedded NUL correctly, but their native reads/casts, TEMP writes and retained scalar
+observations add observer cost. Preserve this probe revision for comparisons and measure that
+cost in cloud before using the numbers to choose a production change. Evidence includes no
+content, event bodies, tool input/output, SQL parameters or error text.
+
 ## Limits and remaining evidence
 
 - The operator supplies the workload, packaged-build identity and PID classification. This
@@ -61,9 +114,9 @@ app/site groups. Family peaks may occur at different times, so summing them is n
   cost; prefer a 10-second interval and record read durations before increasing the frequency.
 - JSON is emitted at completion; termination of the runner loses the series. This slice does
   not implement incremental artifacts or turn synchronization.
-- The existing synthetic chatting mode exercises the real finalizer/ledger and counts successful
-  checkpoints, but still needs serialized bytes/write amplification and transcript-size metrics
-  correlated with packaged renderer/server readings before selecting further chat changes.
+- Synthetic chatting now includes logical checkpoint/terminal projection bytes, write amplification,
+  transcript sizes and post-write server memory. Correlating those with packaged renderer/server
+  readings, measuring physical I/O or JS serialization cost, and selecting chat changes remain open.
 - This slice collects evidence only. It adds no production polling, performance fixes, budget
   changes, CI workflows or cache policy changes.
 
@@ -71,4 +124,6 @@ Cloud unit/integration witnesses (not executed by the implementer):
 
 ```sh
 node --test development/scripts/__tests__/profile-desktop-memory.test.mjs development/scripts/__tests__/measure-site-memory.test.mjs
+node --test development/scripts/__tests__/chat-write-evidence.test.mjs
+node --import tsx --import ./development/test-support/composed-bundle-env.ts --test development/scripts/__tests__/chat-write-evidence.integration.test.mjs
 ```
