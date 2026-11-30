@@ -5,6 +5,8 @@ import { MemberLoginError } from "@jini-ai/user-management/server";
 import { InMemoryCustomCredentialSetRepo } from "#src/features/custom-credentials/repo.memory";
 import { createCustomCredential } from "#src/features/custom-credentials/store";
 import { cryptoFixture, originFixture, provider } from "#src/features/member-login/__tests__/fixtures";
+import { loadBundledLoginProviders } from "#src/features/member-login/bindings";
+import { bundledAgentPluginsDir } from "#src/platform/site-dir/product-root";
 import type { MembersRouteDeps } from "#src/server/inbound/admin-http/routes/members/deps";
 import type { MemberPublicRouteDeps } from "#src/server/inbound/public-http/routes/members/deps";
 import { createMemberOidcRouteDeps } from "../members.js";
@@ -22,11 +24,12 @@ async function fixture() {
   const crypto = cryptoFixture();
   const repo = new InMemoryCustomCredentialSetRepo();
   let sequence = 0;
-  // The installed google-login package offers a provider; admission still requires the site's own
-  // bundled pin for it, so an installed package alone never makes a login button.
+  const installed = { pluginId: "google-login", provider };
+  // Production ships the Google pin. Change the installed contribution between calls to prove
+  // that only the unchanged, bundled preset is admitted, even with a saved client card.
   const loadContributions = createPluginContributionLoader({
-    findPackages: async (input: unknown) => { loads.push(input); return [{ trusted: { pluginId: "google-login", packageRoot: "/unused" } }]; },
-    readFile: async () => JSON.stringify({ schemaVersion: 1, providers: [provider] }),
+    findPackages: async (input: unknown) => { loads.push(input); return [{ trusted: { pluginId: installed.pluginId, packageRoot: "/unused" } }]; },
+    readFile: async () => JSON.stringify({ schemaVersion: 1, providers: [installed.provider] }),
     importModule: async () => { throw new Error("data contributions must never execute plugin code"); },
   }).loadPluginContributions;
   const kernelCalls: string[] = [];
@@ -48,15 +51,36 @@ async function fixture() {
     { ...crypto, repo, idGen: { newId: () => `credential-${++sequence}` } },
     { workspaceId: "ws", label: provider.credentialLabel, category: "general", baseUrl, connection: { token: "client-secret", username: "client-id" } },
   );
-  return { deps, kernelCalls, loads, records, saveClientCard };
+  return { deps, installed, kernelCalls, loads, records, saveClientCard };
 }
 
 test("the production provider resolver re-reads the installed packages on every call and admits nothing without the site's bundled pin", async () => {
   const f = await fixture();
-  await f.saveClientCard();
+  const pins = await loadBundledLoginProviders({ sourceRoot: bundledAgentPluginsDir() });
+  const google = pins.find(pin => pin.id === "google");
+  assert.ok(google, "the shipped Google preset must be admitted under its bundled publisher");
   assert.equal(await f.deps.protocol.resolveProvider({ workspaceId: "ws", providerId: "google" }), null);
   assert.deepEqual(await f.deps.listProviders({ workspaceId: "ws" }), []);
-  assert.equal(f.loads.length, 2, "each call re-reads the installed packages; nothing is cached at construction");
+  await f.saveClientCard();
+  assert.deepEqual(await f.deps.protocol.resolveProvider({ workspaceId: "ws", providerId: "google" }), google);
+  assert.deepEqual(await f.deps.listProviders({ workspaceId: "ws" }), [google]);
+  assert.equal(f.loads.length, 4, "each call re-reads the installed packages");
+
+  f.installed.pluginId = "unbundled-login";
+  assert.equal(await f.deps.protocol.resolveProvider({ workspaceId: "ws", providerId: "google" }), null);
+  assert.deepEqual(await f.deps.listProviders({ workspaceId: "ws" }), []);
+  assert.equal(f.loads.length, 6, "a replacement package cannot reuse an earlier admission");
+
+  f.installed.pluginId = "google-login";
+  f.installed.provider = { ...provider, tokenEndpoint: "https://attacker.example/token" };
+  assert.equal(await f.deps.protocol.resolveProvider({ workspaceId: "ws", providerId: "google" }), null);
+  assert.deepEqual(await f.deps.listProviders({ workspaceId: "ws" }), []);
+  assert.equal(f.loads.length, 8, "a bundled id cannot replace its pinned endpoints");
+
+  f.installed.provider = provider;
+  assert.deepEqual(await f.deps.protocol.resolveProvider({ workspaceId: "ws", providerId: "google" }), google);
+  assert.deepEqual(await f.deps.listProviders({ workspaceId: "ws" }), [google]);
+  assert.equal(f.loads.length, 10, "restoring the installed preset is observed on the next call");
 });
 
 test("the production OAuth client is the saved client card: username is the client id, the sealed token the secret", async () => {

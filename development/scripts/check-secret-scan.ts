@@ -110,7 +110,7 @@ const MAX_SCAN_BYTES = 8 * 1024 * 1024;
 
 // Built at runtime, matching __tests__/secret-scan-guard.test.ts's own PEM fixture technique: the
 // literal PEM header text, written whole, is itself a tracked credential-shaped string that this
-// file's own repo-wide scan would flag, so the ALLOWLIST entry below references this instead
+// file's own repo-wide scan would flag, so the ALLOWLIST entries below reference this instead
 // of writing that text out directly.
 const PEM_HEADER_VALUE = ["-----BEGIN", "PRIVATE", "KEY-----"].join(" ");
 
@@ -127,9 +127,16 @@ interface AllowlistEntry {
 // Every entry here was individually verified NOT to be a real credential (2026-09-02 security
 // audit that shipped with this check) before being added. Scoped to (file, pattern, value) — see
 // header.
-// The scan reads tracked files only (`git ls-files`), so an entry for a file that is not tracked
-// (deleted, or gitignored like apps/admin/.certs*/) can never match and is removed rather than kept.
+// History scanning also reads deleted files: retain reviewed exemptions while their blobs remain
+// reachable. Being absent from `git ls-files` does not make a historical exemption obsolete.
 const ALLOWLIST: readonly AllowlistEntry[] = [
+  {
+    file: "apps/admin/.certs.disabled/localhost-key.pem",
+    patternName: PEM_PATTERN_NAME,
+    value: PEM_HEADER_VALUE,
+    reason:
+      "mkcert-issued localhost dev TLS private key. Confirmed inert 2026-09-02: apps/admin/vite.config.ts reads from .certs/, not .certs.disabled/, and no tracked source references the .certs.disabled path. Throwaway, regenerable via mkcert; removed from tracking in a02fa03f3d but still reachable in git history.",
+  },
   {
     file: "ADS-memory/reports/swarm-consensus/offloads/2026-08-12-deploy/sonnet5-round3.md",
     patternName: PEM_PATTERN_NAME,

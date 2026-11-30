@@ -1,3 +1,6 @@
+// Isolate the desktop profile and catalog overrides before composition loads; HOME alone does
+// not protect those paths.
+import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { SITE_KEY_ENV_VAR_NAME } from "#src/features/webhooks/site-key-read-bindings";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -24,6 +27,7 @@ import { bootAuthenticated } from "../helpers/http-test-server.js";
  *  active — same pattern `admin-site-key-routes.test.ts`'s own `isolateHomeDir` uses. */
 function isolateHomeDir(t: import("node:test").TestContext): string {
   const dir = mkdtempSync(path.join(tmpdir(), "tovu-deployment-overview-test-home-"));
+  mkdirSync(path.join(dir, "Documents"));
   const originalHome = process.env.HOME;
   const originalSiteKey = process.env[SITE_KEY_ENV_VAR_NAME];
   process.env.HOME = dir;
