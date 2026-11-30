@@ -76,8 +76,11 @@ export const { usePageEditor, useWiredPageEditor } = bindPageEditorHooks({
     pagePartialSaveMessage,
     pageSaveSuccessMessage,
     pageUnchangedSaveMessage,
-    setTimeout,
-    clearTimeout,
+    // Late-bound, not the bare globals: a module-level reference captures the timer functions at
+    // import time, so fake timers installed afterwards (tests, devtools) would never see the
+    // preview-submit debounce. Same functions in production.
+    setTimeout: ((...args: Parameters<typeof setTimeout>) => globalThis.setTimeout(...args)) as typeof setTimeout,
+    clearTimeout: (timer) => globalThis.clearTimeout(timer),
     document,
     window,
   },
