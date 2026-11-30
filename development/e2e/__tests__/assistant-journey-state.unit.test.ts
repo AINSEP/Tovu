@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { captureAssistantArtifacts, cleanupAssistantArtifacts, configureCodexJourney, type AssistantJourneyApi } from "../support/assistant-journey-state.js";
+import { captureAssistantArtifacts, cleanupAssistantArtifacts, configureCodexJourney, configureLocalCliJourney, selectLiveJourneyAgent, type AssistantJourneyApi } from "../support/assistant-journey-state.js";
 
 const WS_API = "/api/admin/v1/workspaces/workspace-local";
 const json = (value: unknown, status = 200) => ({ status, body: JSON.stringify(value) });
@@ -47,6 +47,43 @@ test("a failed settings write restores earlier overrides before rejecting", asyn
   const prior = new Map(fake.values);
   fake.refuseNext("localCli.reasoning");
   await assert.rejects(configureCodexJourney({ api: fake.api }), { message: `PUT ${WS_API}/settings/value: {"error":"write refused"}\n\n500 !== 200\n` });
+  assert.deepEqual(fake.values, prior);
+});
+
+test("live approval journeys select Claude Code by default and accept explicit Claude or Codex", () => {
+  assert.equal(selectLiveJourneyAgent({}), "claude");
+  assert.equal(selectLiveJourneyAgent({ selection: "claude-cli" }), "claude");
+  assert.equal(selectLiveJourneyAgent({ selection: "codex-cli" }), "codex");
+});
+
+test("an unsupported live CLI selection fails instead of silently running Claude", () => {
+  for (const selection of ["", "codex", "codex-clli", "unknown-cli"]) {
+    assert.throws(() => selectLiveJourneyAgent({ selection }), {
+      message: "Live approval journeys require TOVU_E2E_ASSISTANT_AGENT=claude-cli or codex-cli",
+    });
+  }
+});
+
+test("Claude selection clears Codex model overrides and restores the complete prior selection", async () => {
+  const fake = settingsApi();
+  fake.values.set("localCli.agentId", "codex");
+  fake.values.set("localCli.model", "codex-model");
+  fake.values.set("localCli.reasoning", "high");
+  const prior = new Map(fake.values);
+  const restore = await configureLocalCliJourney({ api: fake.api, agentId: "claude" });
+  assert.deepEqual(fake.values, new Map([
+    ["mode", "local-cli"], ["localCli.agentId", "claude"], ["localCli.model", ""], ["localCli.reasoning", ""],
+  ]));
+  await restore();
+  assert.deepEqual(fake.values, prior);
+});
+
+test("failed Claude selection restores earlier writes and absent overrides", async () => {
+  const fake = settingsApi();
+  fake.values.set("localCli.agentId", "codex");
+  const prior = new Map(fake.values);
+  fake.refuseNext("mode");
+  await assert.rejects(configureLocalCliJourney({ api: fake.api, agentId: "claude" }), /write refused/);
   assert.deepEqual(fake.values, prior);
 });
 

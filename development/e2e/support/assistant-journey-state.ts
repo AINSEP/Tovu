@@ -6,6 +6,15 @@ const SETTINGS = `${WS_API}/settings/value`;
 export const CODEX_JOURNEY = process.env.TOVU_E2E_ASSISTANT_AGENT === "codex-cli";
 export const LIVE_ANSWER_TIMEOUT_MS = 240_000;
 
+export type LiveJourneyAgent = "claude" | "codex";
+
+/** Reject typos rather than report a Claude run as evidence for a different CLI. */
+export function selectLiveJourneyAgent({ selection }: { selection?: string }, _optional = {}): LiveJourneyAgent {
+  if (selection === undefined || selection === "claude-cli") return "claude";
+  if (selection === "codex-cli") return "codex";
+  throw new Error("Live approval journeys require TOVU_E2E_ASSISTANT_AGENT=claude-cli or codex-cli");
+}
+
 export interface JourneyResponse { status: number; body: string }
 export type AssistantJourneyApi = (required: { url: string; method?: string; data?: unknown }, optional?: {}) => Promise<JourneyResponse>;
 
@@ -34,10 +43,10 @@ export async function putExecutionSetting(
 }
 
 /** These are exactly saveExecutionConfig's Local CLI ledger keys. Keep the default model and
- * reasoning empty so the installed Codex CLI chooses its own supported defaults. Restore every
+ * reasoning empty so the installed CLI chooses its own supported defaults. Restore every
  * workspace override, including absence, rather than leaking the live selection into later tests. */
-export async function configureCodexJourney({ api }: { api: AssistantJourneyApi }, _optional = {}): Promise<() => Promise<void>> {
-  const values = [["localCli.agentId", "codex"], ["localCli.model", ""], ["localCli.reasoning", ""], ["mode", "local-cli"]] as const;
+export async function configureLocalCliJourney({ api, agentId }: { api: AssistantJourneyApi; agentId: LiveJourneyAgent }, _optional = {}): Promise<() => Promise<void>> {
+  const values = [["localCli.agentId", agentId], ["localCli.model", ""], ["localCli.reasoning", ""], ["mode", "local-cli"]] as const;
   const prior = new Map<string, unknown>();
   const rawUrl = (key: string) => `${WS_API}/settings/raw?namespace=core.execution&key=${encodeURIComponent(key)}`;
   async function restore() {
@@ -62,6 +71,10 @@ export async function configureCodexJourney({ api }: { api: AssistantJourneyApi 
     throw error;
   }
   return restore;
+}
+
+export async function configureCodexJourney({ api }: { api: AssistantJourneyApi }, _optional = {}): Promise<() => Promise<void>> {
+  return configureLocalCliJourney({ api, agentId: "codex" });
 }
 
 export interface JourneyPost { id: string; title: string; status: string }
