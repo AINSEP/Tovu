@@ -227,3 +227,48 @@ test("both desktop workloads account for every Electron, server, daemon, CLI and
     assert.equal(result.processes.filter((row) => row.family === "cli").length, 2);
   }
 });
+
+test("desktop profile CLI dispatch repeats real attribution without entering the site lifecycle", async () => {
+  const options = parseArgs({ argv: ["--mode", "desktop", "--attach", "desktop.json", "--workload", "chatting",
+    "--samples", "3", "--interval-seconds", "2"] });
+  let samples = 0;
+  const waits = [];
+  const result = await runMeasurement({ options }, {
+    readManifest: () => DESKTOP,
+    measureSite: () => assert.fail("profile entered site lifecycle"),
+    measureDesktop: input => measureDesktop(input, desktopPorts({ sampleMemory: async ({ pids }) => {
+      samples++;
+      return { metric: "physical-footprint", readings: pids.map(pid => ({ pid, bytes: samples * 1024 })) };
+    } })),
+    sleep: async ({ ms }) => { waits.push(ms); },
+    now: () => 0,
+  });
+  assert.equal(samples, 3);
+  assert.deepEqual(waits, [2000, 2000]);
+  assert.equal(result.mode, "desktop-profile");
+  assert.equal(result.complete, true);
+  assert.deepEqual(result.summary.total, { baselineBytes: 3072, peakBytes: 9216, finalBytes: 9216, growthBytes: 6144 });
+  assert.deepEqual(result.summary.families.map(row => row.family), ["main", "server", "cli"]);
+});
+
+test("desktop profile flags are bounded and cannot silently affect site mode", () => {
+  const desktop = ["--mode", "desktop", "--attach", "desktop.json", "--workload", "chatting"];
+  for (const value of ["0", "-1", "2.5", "361", "NaN"]) {
+    assert.throws(() => parseArgs({ argv: [...desktop, "--samples", value] }), /samples/);
+  }
+  for (const value of ["0", "-1", "61", "NaN"]) {
+    assert.throws(() => parseArgs({ argv: [...desktop, "--interval-seconds", value] }), /interval/);
+  }
+  assert.throws(() => parseArgs({ argv: [...desktop, "--samples", "360", "--interval-seconds", "60"] }), /hour/);
+  assert.throws(() => parseArgs({ argv: ["--site", "/s", "--mode", "compiled", "--samples", "3"] }), /desktop/);
+  assert.throws(() => parseArgs({ argv: ["--site", "/s", "--mode", "compiled", "--interval-seconds", "2"] }), /desktop/);
+});
+
+test("desktop profile rejects an invalid manifest before waiting or sampling", async () => {
+  const options = parseArgs({ argv: ["--mode", "desktop", "--attach", "desktop.json", "--workload", "chatting", "--samples", "2"] });
+  await assert.rejects(runMeasurement({ options }, {
+    readManifest: () => ({ ...DESKTOP, groups: [] }),
+    measureDesktop: () => assert.fail("invalid manifest sampled"),
+    sleep: () => assert.fail("invalid manifest waited"),
+  }), /groups/);
+});
