@@ -116,3 +116,112 @@ test("after submit starts the durable supervisor accepts without inheriting the 
     message: "Updating to 1.3.0. The site restarts on the new version and is put back on 1.2.0 if it does not work.",
   });
 });
+
+test("an already cancelled handoff returns the cancellation without preparing or submitting", async () => {
+  const result = await handOffApproved({
+    plan: { fromVersion: "1.2.0", toVersion: "1.3.0", notes: "Release notes." },
+    approvedBy: OWNER,
+    ports: {
+      ids: { newId: () => assert.fail("cancellation needs no error id") },
+      backup: { createBackup: async () => assert.fail("cancellation must precede backup") },
+      readiness: { check: async () => assert.fail("cancellation must precede readiness") },
+    },
+    handoff: {
+      submitPrepared: async () => assert.fail("a cancelled update must not be submitted"),
+      readLastAttempt: async () => assert.fail("handoff must not read status"),
+    },
+  }, { signal: AbortSignal.abort(new Error("caller disconnected")) });
+  assert.deepEqual(result, {
+    applied: false, outcome: "cancelled",
+    message: "The update was cancelled before it started. Nothing was changed.",
+  });
+});
+
+test("blocked preparation returns the kept backup and exact reason without an error id or submission", async () => {
+  const signal = new AbortController().signal;
+  const calls: unknown[] = [];
+  const result = await handOffApproved({
+    plan: { fromVersion: "1.2.0", toVersion: "1.3.0", notes: "Release notes." },
+    approvedBy: OWNER,
+    ports: {
+      ids: { newId: () => assert.fail("a blocked rehearsal is not an internal error") },
+      backup: { createBackup: async (required, optional) => {
+        calls.push(["backup", required, optional]);
+        return { backupId: "kept-backup-42" };
+      } },
+      readiness: { check: async (required, optional) => {
+        calls.push(["readiness", required, optional]);
+        return { status: "blocked", reason: "Database change 0042 needs attention." };
+      } },
+    },
+    handoff: {
+      submitPrepared: async () => assert.fail("a blocked update must not be submitted"),
+      readLastAttempt: async () => assert.fail("handoff must not read status"),
+    },
+  }, { signal });
+  assert.deepEqual(result, {
+    applied: false, outcome: "blocked", backupId: "kept-backup-42",
+    message: "Not updated: Database change 0042 needs attention.",
+  });
+  assert.deepEqual(calls, [
+    ["backup", { fromVersion: "1.2.0" }, { signal }],
+    ["readiness", { toVersion: "1.3.0" }, { signal, backupId: "kept-backup-42", fromVersion: "1.2.0" }],
+  ]);
+});
+
+test("failed backup preparation returns its error id without inventing a backup or submitting", async () => {
+  const calls: unknown[] = [];
+  const result = await handOffApproved({
+    plan: { fromVersion: "1.2.0", toVersion: "1.3.0", notes: "Release notes." },
+    approvedBy: OWNER,
+    ports: {
+      ids: { newId: () => { calls.push("error-id"); return "ERR-backup-42"; } },
+      backup: { createBackup: async (required, optional) => {
+        calls.push(["backup", required, optional]);
+        throw new Error("Snapshot device unavailable.");
+      } },
+      readiness: { check: async () => assert.fail("a failed backup must stop before readiness") },
+    },
+    handoff: {
+      submitPrepared: async () => assert.fail("an update without a backup must not be submitted"),
+      readLastAttempt: async () => assert.fail("handoff must not read status"),
+    },
+  });
+  assert.deepEqual(result, {
+    applied: false, outcome: "failed", errorId: "ERR-backup-42",
+    message: "ERR-backup-42: The backup could not be made, so nothing was changed. Snapshot device unavailable.",
+  });
+  assert.deepEqual(calls, [["backup", { fromVersion: "1.2.0" }, { signal: undefined }], "error-id"]);
+});
+
+test("failed readiness preparation retains both recovery ids and never submits the update", async () => {
+  const calls: unknown[] = [];
+  const result = await handOffApproved({
+    plan: { fromVersion: "1.2.0", toVersion: "1.3.0", notes: "Release notes." },
+    approvedBy: OWNER,
+    ports: {
+      ids: { newId: () => { calls.push("error-id"); return "ERR-rehearsal-42"; } },
+      backup: { createBackup: async (required, optional) => {
+        calls.push(["backup", required, optional]);
+        return { backupId: "kept-backup-42" };
+      } },
+      readiness: { check: async (required, optional) => {
+        calls.push(["readiness", required, optional]);
+        throw new Error("Candidate runner unavailable.");
+      } },
+    },
+    handoff: {
+      submitPrepared: async () => assert.fail("a failed rehearsal must not be submitted"),
+      readLastAttempt: async () => assert.fail("handoff must not read status"),
+    },
+  });
+  assert.deepEqual(result, {
+    applied: false, outcome: "failed", backupId: "kept-backup-42", errorId: "ERR-rehearsal-42",
+    message: "ERR-rehearsal-42: The readiness check could not run, so nothing was deployed. Candidate runner unavailable.",
+  });
+  assert.deepEqual(calls, [
+    ["backup", { fromVersion: "1.2.0" }, { signal: undefined }],
+    ["readiness", { toVersion: "1.3.0" }, { signal: undefined, backupId: "kept-backup-42", fromVersion: "1.2.0" }],
+    "error-id",
+  ]);
+});
