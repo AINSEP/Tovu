@@ -482,11 +482,13 @@ test("the default SMTP transport and console log are used when none is injected"
   await smtp.ready;
   assert.equal(smtp.mailer.capabilities().driver, "smtp", "the real nodemailer transport is built (no connection until a send)");
 
-  const consoleLog = t.mock.method(console, "log", () => {});
+  // Jini's catalog default preview logs through createConsoleLogger's info level, not console.log.
+  const consoleLog = t.mock.method(console, "info", () => {});
   const local = makeResolveDeps({ mode: "local", loadMailAdapters: async () => EMPTY_REGISTRY, providerSetting: memorySetting({ transactional: null, bulk: null }) });
   delete (local as Partial<ResolveMailerDeps>).log;
   await createResolvedMailer(local).mailer.send(MESSAGE, OPTIONS);
   assert.equal(consoleLog.mock.callCount(), 1);
+  assert.match(String(consoleLog.mock.calls[0]!.arguments[0]), /^\[mail:console\] to=/);
 });
 
 test("status: an unknown lane provider has no credential; with no provider the sender still warns only when unset", async () => {

@@ -62,7 +62,7 @@ export interface MailProviderCatalogDeps {
   resolvePluginAccountToken?: (required: { pluginId: string; serverId: string }) => Promise<string | null>;
   /** Injected for tests; defaults to the real `createNodemailerSmtpTransport`. */
   createSmtpTransport?: (config: CreateNodemailerSmtpTransportConfig) => SmtpTransport;
-  /** Console provider output; defaults to `console.log`. */
+  /** Console provider output; defaults to Jini's console logger at info level (`console.info`). */
   log?: (line: string) => void;
 }
 
