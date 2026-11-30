@@ -5,7 +5,7 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 import Database from "better-sqlite3";
 import { sql } from "kysely";
@@ -925,6 +925,64 @@ test("import: a database connection sealed under the wrong key meanwhile is move
   const opened = await readSealedConnectionString({ siteDir: deps.siteBinding.dir }, { sealer: new AesGcmSecretSealer({ keyring: new FixedSiteKeyKeyring({ hex: originalHex }) }) });
   assert.equal(opened, "postgres://site");
 });
+
+/** A proven recovery key must not hide a database connection locked by an unrelated key. */
+async function lockedStorageFixture({ t, current }: {
+  t: TestContext; current: "missing" | "different" | "same";
+}, _optional = {}) {
+  isolateHomeDir(t);
+  isolateSiteDir(t);
+  const deps = createRouteDeps();
+  assertSiteDirIsolated(deps);
+  const pasted = randomBytes(32).toString("hex");
+  const previous = current === "same" ? pasted : randomBytes(32).toString("hex");
+  const storageKey = randomBytes(32).toString("hex");
+  const siteDir = deps.siteBinding.dir;
+  const metaPath = path.join(siteDir, ".site-meta.json");
+  const metadata = JSON.stringify({ siteId: "locked-pg-import", siteKeyFingerprint: fingerprintSiteKeyHex({ hex: pasted }) });
+  writeFileSync(metaPath, metadata);
+  const keyPath = current === "missing" ? perSiteKeyPath("locked-pg-import") : writePerSiteKey("locked-pg-import", previous);
+  await sealCredentialRow(siteDir, "original", pasted);
+  await sealCredentialRow(siteDir, "saved-since", previous);
+  const keyring = new FixedSiteKeyKeyring({ hex: storageKey });
+  const sealer = new AesGcmSecretSealer({ keyring });
+  await writeSealedConnectionString({ siteDir, connectionString: "postgres://private-user:private-password@db.example.test/site" }, { sealer, keyring });
+  const capture = t.mock.method(deps.dbOps, "captureRestorePoint", async () => ({ artifactRef: "unexpected-recovery-backup", watermarkAtCapture: 0 }));
+  const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
+  const dbPath = path.join(siteDir, CONTENT_DB_FILENAME);
+  const storagePath = path.join(siteDir, ".storage-secret.json");
+  return { deps, pasted, previous, storageKey, sealer, siteDir, metaPath, metadata, keyPath, capture, baseUrl, cookie,
+    dbPath, storagePath, databaseBefore: readFileSync(dbPath), storageBefore: readFileSync(storagePath) };
+}
+
+for (const current of ["missing", "different", "same"] as const) {
+  test(`import: an unreadable database connection refuses before any writes when the current key is ${current}`, async t => {
+    const f = await lockedStorageFixture({ t, current });
+
+    const response = await postJson(f.baseUrl, `${BASE}/import`, f.cookie, { siteKey: f.pasted });
+
+    assert.equal(response.status, 409);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    const text = await response.text();
+    assert.deepEqual(JSON.parse(text), {
+      error: "STORAGE_SECRET_DOES_NOT_OPEN",
+      detail: "Neither the pasted site key nor the current site key opens this site's saved database connection. Restore the site key that locked the connection, then try again. Nothing was changed.",
+      runtimeMode: "local",
+    });
+    for (const secret of [f.pasted, f.previous, f.storageKey, "private-user", "private-password"]) assert.equal(text.includes(secret), false);
+    assert.equal(f.capture.mock.callCount(), 0, "refusal precedes the restore point and every recovery mutation");
+    assert.deepEqual(await f.deps.restorePointsRepo.list(), []);
+    assert.equal(readFileSync(f.metaPath, "utf8"), f.metadata);
+    assert.deepEqual(readFileSync(f.dbPath), f.databaseBefore);
+    assert.deepEqual(readFileSync(f.storagePath), f.storageBefore);
+    if (current === "missing") assert.equal(existsSync(f.keyPath), false);
+    else {
+      assert.equal(readFileSync(f.keyPath, "utf8"), f.previous);
+      assert.deepEqual(readdirSync(path.dirname(f.keyPath)).filter(name => name.startsWith("locked-pg-import.hex.wrong-")), []);
+    }
+    assert.equal(await readSealedConnectionString({ siteDir: f.siteDir }, { sealer: f.sealer }), "postgres://private-user:private-password@db.example.test/site");
+  });
+}
 
 test("start fresh: without the typed confirmation → 400 CONFIRMATION_REQUIRED, nothing changed", async (t) => {
   isolateHomeDir(t);

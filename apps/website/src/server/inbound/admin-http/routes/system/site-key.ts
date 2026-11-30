@@ -405,6 +405,8 @@ const REFUSALS = {
   RESTORE_POINT_UNAVAILABLE: "A restore point can't be made for this site's database right now, so nothing was changed.",
   STORAGE_SECRET_LOCKED:
     "This site's database connection is locked with the old site key, and starting fresh can't replace it. Paste your old site key instead. Nothing was changed.",
+  STORAGE_SECRET_DOES_NOT_OPEN:
+    "Neither the pasted site key nor the current site key opens this site's saved database connection. Restore the site key that locked the connection, then try again. Nothing was changed.",
   CONFIRMATION_REQUIRED: "Type START FRESH to confirm. Nothing was changed.",
 } as const;
 
@@ -504,6 +506,17 @@ function keyOpensSite(required: { check: SiteKeyKeyCheck; siteDir: string; finge
   return check.opens > 0 || check.storageSecret === "opens" || resolveSiteKeyFingerprint({ siteDir }) === fingerprint;
 }
 
+/** A credential or fingerprint can prove a key without proving it can unlock Postgres on restart. */
+async function canRecoverStorageSecret({ siteKey, store, check, current }: {
+  siteKey: SiteKeyKeyWriter; store: SiteKeyStoreInput; check: SiteKeyKeyCheck; current: { hex?: string };
+}, _optional = {}): Promise<boolean> {
+  if (check.storageSecret !== "locked") return true;
+  if (current.hex === undefined || current.hex === store.hex) return false;
+  // Check the source key before resealing any rows: a live DB connection can outlast its lost key.
+  const previous = await siteKey.checkKey({ ...store, hex: current.hex });
+  return previous.storageSecret === "opens";
+}
+
 async function resealForImport(required: {
   deps: AdminSiteKeyDeps; siteKey: SiteKeyKeyWriter; store: SiteKeyStoreInput;
   current: { hex?: string; fingerprint?: string }; fingerprint: string; check: SiteKeyKeyCheck; actorId: string;
@@ -524,6 +537,7 @@ async function resealForImport(required: {
  * `.site-meta.json` is stamped with. Values saved meanwhile under the key currently in place are
  * moved onto the token first (after a restore point), so switching strands nothing. When no other
  * key is in place nothing in the database changes, so no restore point is needed.
+ * A sealed database connection must open under the pasted or current key before any mutation.
  *
  * @complexity one sealed-value scan, plus one re-seal pass when another key is in place.
  */
@@ -538,6 +552,7 @@ async function importSiteKey({ deps, siteKey, input }: { deps: AdminSiteKeyDeps;
   const check = await siteKey.checkKey(store);
   const proven = keyOpensSite({ check, siteDir, fingerprint });
   if (!proven) return refusal({ code: "SITE_KEY_DOES_NOT_OPEN" });
+  if (!await canRecoverStorageSecret({ siteKey, store, check, current })) return refusal({ code: "STORAGE_SECRET_DOES_NOT_OPEN" });
 
   const recovery = await resealForImport({ deps, siteKey, store, current, fingerprint, check, actorId: input.actorId });
   if ("status" in recovery) return recovery;
