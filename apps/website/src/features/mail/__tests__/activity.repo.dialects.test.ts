@@ -35,7 +35,8 @@ describeEachDialect("mail activity repo", {
   tables: ["mail_activity_attempts", "mail_send_ledger", "mail_feedback_inbox", "workspaces"],
   make: (kernel) => {
     const db = kernel as KyselyKernel<unknown>;
-    return { db, repo: createMailActivityRepo({ db }) };
+    // Pin "now" to the seeded day: reads only show the last 30 days, so the wall clock would age the fixtures out.
+    return { db, repo: createMailActivityRepo({ db }, { now: () => Date.parse(T(60)) }) };
   },
 }, (make) => {
   test("derives use from the key prefix and outcome from the ledger plus the most severe feedback", async () => {
