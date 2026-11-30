@@ -99,3 +99,99 @@ test("audited discovery records each search with the run, person and workspace",
   assert.equal(events[0]?.runId, "audited");
   assert.equal(events[0]?.principalId, "member");
 });
+
+async function pluginSite({ reply }: { reply: (required: { attempt: number; signal: AbortSignal | null | undefined }) => Promise<Response> }, _optional = {}) {
+  const requests: { method: string | undefined; body: unknown; authorization: string | null; cache: RequestCache | undefined; redirect: RequestRedirect | undefined }[] = [];
+  const site = createDaemonSiteTools({ baseUrl: "https://site.example", token: "private", localRegistry: createToolRegistry({}), contextFor: () => ({}) }, {
+    fetch: async (input, init) => {
+      const url = String(input);
+      if (url === "https://site.example/internal/tool-catalog?runId=live&principalId=member") return Response.json({ tools: [] });
+      assert.equal(url, "https://site.example/internal/agent-plugin-preflight");
+      assert.equal(init?.method, "POST");
+      assert.equal(new Headers(init?.headers).get("authorization"), "Bearer private");
+      assert.equal(new Headers(init?.headers).get("content-type"), "application/json");
+      assert.equal(init?.cache, "no-store");
+      assert.equal(init?.redirect, "error");
+      requests.push({ method: init?.method, body: JSON.parse(String(init?.body)), authorization: new Headers(init?.headers).get("authorization"), cache: init?.cache, redirect: init?.redirect });
+      return reply({ attempt: requests.length, signal: init?.signal });
+    },
+  });
+  await site.start({ runId: "live", principalId: "member" });
+  return { site, requests };
+}
+
+test("a lost plugin-guidance commit reply is retried once with the identical receipt request", async () => {
+  const { site, requests } = await pluginSite({ reply: async ({ attempt }) => {
+    if (attempt === 1) throw new Error("receipt reply lost");
+    return Response.json({ pluginIds: ["theme", "brand"] });
+  } });
+  try {
+    assert.deepEqual(await site.commitPluginGuidance({ runId: "live", offerId: "offer-7", deliveredIds: ["theme", "brand"] }), { pluginIds: ["theme", "brand"] });
+    const expected = { method: "POST", body: { op: "commit", runId: "live", offerId: "offer-7", deliveredIds: ["theme", "brand"] },
+      authorization: "Bearer private", cache: "no-store", redirect: "error" };
+    assert.deepEqual(requests, [expected, expected]);
+  } finally { site.finish({ runId: "live" }); }
+});
+
+test("a second lost commit reply propagates without a third attempt", async () => {
+  const first = new Error("first reply lost");
+  const last = new Error("second reply lost");
+  const { site, requests } = await pluginSite({ reply: async ({ attempt }) => { throw attempt === 1 ? first : last; } });
+  try {
+    await assert.rejects(site.commitPluginGuidance({ runId: "live", offerId: "offer-7", deliveredIds: [] }), (error: unknown) => error === last);
+    assert.equal(requests.length, 2);
+    assert.deepEqual(requests.map(request => request.body), [
+      { op: "commit", runId: "live", offerId: "offer-7", deliveredIds: [] },
+      { op: "commit", runId: "live", offerId: "offer-7", deliveredIds: [] },
+    ]);
+  } finally { site.finish({ runId: "live" }); }
+});
+
+test("an HTTP refusal of a plugin-guidance commit is not retried", async () => {
+  const { site, requests } = await pluginSite({ reply: async () => new Response("{}", { status: 403 }) });
+  try {
+    await assert.rejects(site.commitPluginGuidance({ runId: "live", offerId: "offer-7", deliveredIds: ["theme"] }),
+      { name: "Error", message: "site plugin guidance could not be recorded" });
+    assert.equal(requests.length, 1);
+  } finally { site.finish({ runId: "live" }); }
+});
+
+test("a cancelled plugin-guidance commit preserves cancellation and never retries", async () => {
+  const controller = new AbortController();
+  const reason = new Error("run cancelled");
+  const { site, requests } = await pluginSite({ reply: async ({ signal }) => {
+    controller.abort(reason);
+    assert.equal(signal?.aborted, true, "the request carries the run's cancellation");
+    throw reason;
+  } });
+  try {
+    await assert.rejects(site.commitPluginGuidance({ runId: "live", offerId: "offer-7", deliveredIds: [] }, { signal: controller.signal }),
+      (error: unknown) => error === reason);
+    assert.equal(requests.length, 1);
+  } finally { site.finish({ runId: "live" }); }
+});
+
+test("a terminal run cannot retry a lost plugin-guidance commit reply", async () => {
+  const fault = new Error("reply lost after terminal cleanup");
+  const { site, requests } = await pluginSite({ reply: async () => { site.finish({ runId: "live" }); throw fault; } });
+  await assert.rejects(site.commitPluginGuidance({ runId: "live", offerId: "offer-7", deliveredIds: [] }), (error: unknown) => error === fault);
+  assert.equal(requests.length, 1);
+  assert.throws(() => site.withRun({ runId: "live", fn: () => site.registry.list({}) }), { message: "a live run is required for site discovery" });
+});
+
+test("a successful commit reply arriving after terminal cleanup is refused", async () => {
+  const { site, requests } = await pluginSite({ reply: async () => { site.finish({ runId: "live" }); return Response.json({ pluginIds: ["late"] }); } });
+  await assert.rejects(site.commitPluginGuidance({ runId: "live", offerId: "offer-7", deliveredIds: ["late"] }),
+    { name: "Error", message: "a live run is required for site discovery" });
+  assert.equal(requests.length, 1);
+});
+
+test("plugin offers preserve pinned text and optional guidance without recording delivery", async () => {
+  const offer = { offerId: "offer-7", fullSections: [{ pluginId: "theme", text: "Theme guidance" }], fullPrefix: "Theme guidance", catalogPrefix: "theme: available" };
+  const response = { prefix: "Pinned guidance", refusalPrefix: "Connection unavailable", pluginIds: ["pinned"], offer };
+  const { site, requests } = await pluginSite({ reply: async () => Response.json(response) });
+  try {
+    assert.deepEqual(await site.offerPluginGuidance({ runId: "live" }), response);
+    assert.deepEqual(requests, [{ method: "POST", body: { op: "offer", runId: "live" }, authorization: "Bearer private", cache: "no-store", redirect: "error" }]);
+  } finally { site.finish({ runId: "live" }); }
+});

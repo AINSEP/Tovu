@@ -51,6 +51,8 @@ const controls = {
   runCredentials: undefined as ReturnType<typeof access.createRunScopedCredentials> | undefined,
   /** The bridge injection the scope hands its agent executor (whose launch mints each run's credential). */
   injection: undefined as NonNullable<Parameters<typeof daemon.createAgentExecutor>[1]>["mcpJsonInjection"],
+  cleanupFailure: undefined as NonNullable<Parameters<typeof daemon.createAgentExecutor>[1]>["onCleanupFailure"],
+  deliverMessage: undefined as ReturnType<typeof daemon.createAgentExecutor>["sendUserMessage"] | undefined,
   deps: undefined as core.AgentDaemonCoreDeps | undefined,
   /** The real host deps the scope hands Jini's delegated route list (the route list itself is stubbed). */
   delegatedDeps: undefined as Parameters<typeof http.delegatedToolRoutes>[0]["deps"] | undefined,
@@ -185,6 +187,7 @@ mock.module("@jini-ai/daemon", { namedExports: { ...daemon,
   createAgentExecutor: (_required: Parameters<typeof daemon.createAgentExecutor>[0], optional: Parameters<typeof daemon.createAgentExecutor>[1]) => {
     const augmenter: PromptAugmenter | undefined = optional?.promptAugmenter;
     controls.injection = optional?.mcpJsonInjection;
+    controls.cleanupFailure = optional?.onCleanupFailure;
     return { run: async (required: daemon.AgentExecutorRunInput, options: Partial<daemon.AgentExecutorRunInput> = {}) => {
       controls.launches.push({ ...required, ...options }); controls.note("dispatch");
       await controls.overlay?.promise;
@@ -193,7 +196,10 @@ mock.module("@jini-ai/daemon", { namedExports: { ...daemon,
       controls.note("overlay");
       if (controls.dispatchError) throw controls.dispatchError;
       await controls.execution?.promise;
-    }, sendUserMessage: async () => { assert.fail("HTTP guard reached executor"); } };
+    }, sendUserMessage: async (...input: Parameters<ReturnType<typeof daemon.createAgentExecutor>["sendUserMessage"]>) => {
+      if (controls.deliverMessage) return controls.deliverMessage(...input);
+      assert.fail("HTTP guard reached executor");
+    } };
   },
 } });
 
@@ -204,6 +210,7 @@ async function harness({ rehydrateError }: { rehydrateError?: Error } = {}) {
   controls.refresh = undefined; controls.write = undefined; controls.execution = undefined; controls.overlay = undefined;
   controls.dispatchError = undefined; controls.credential = undefined; controls.memory = true; controls.deps = undefined; controls.delegatedDeps = undefined; controls.componentCatalog = undefined;
   controls.inventoryDisposals = 0; controls.inventoryDisposeError = undefined; controls.storeCloseError = undefined; controls.getEffectiveError = undefined;
+  controls.deliverMessage = undefined; controls.cleanupFailure = undefined;
   controls.rehydrateError = rehydrateError;
   const dir = await mkdtemp(join(tmpdir(), "scope-behavior-"));
   const host = express();
@@ -352,6 +359,27 @@ test("lowering tool access notifies and cancels the affected run before confirmi
   } finally { await h.close(); }
 });
 
+test("tool access lowering reports failed CLI cleanup instead of confirming the run stopped safely", { timeout: 10_000 }, async t => {
+  const errors = t.mock.method(console, "error", () => {});
+  const h = await harness();
+  try {
+    controls.execution = gate();
+    const runId = await h.start("cleanup-failed");
+    await until(() => controls.launches.length === 1);
+    if (!controls.cleanupFailure) assert.fail("the executor needs a cleanup failure port");
+    controls.cleanupFailure({ runId, phase: "cancel", pid: 42, error: new Error("process tree still alive") });
+    const response = fetch(`${h.url}/api/tool-access/lower`, { method: "POST",
+      headers: { authorization: `Bearer ${h.token}`, "content-type": "application/json" }, body: JSON.stringify({ agentIds: ["claude"] }) });
+    await until(() => controls.events.includes(`cleanup-wait:${runId}`));
+    await h.scope.lifecycle.finish({ runId, status: "cancelled", code: null, signal: null, resumable: false });
+    const reply = await response;
+    assert.equal(reply.status, 503);
+    assert.deepEqual(await reply.json(), { ok: false, stoppedRunIds: [], failedRunIds: [runId] });
+    assert.deepEqual(errors.mock.calls.filter(call => call.arguments[0] === "[agent-daemon] CLI cleanup failed").map(call => call.arguments),
+      [["[agent-daemon] CLI cleanup failed"]]);
+  } finally { await h.close(); }
+});
+
 // Mutation: omit clearing a failed effective resume's matching conversation/agent binding.
 test("a failed resumed run clears its matching stored session", async () => {
   const h = await harness();
@@ -461,6 +489,43 @@ test("the message-claim route refuses a caller without a live run credential bef
     const stale = await fetch(`${h.url}/api/runs/any-run/messages/claim`, { method: "POST", headers: { authorization: "Bearer gone-token", "content-type": "application/json" }, body: "{" });
     const expected = { error: { code: "UNAUTHENTICATED", message: "a live run credential is required" } };
     assert.deepEqual([missing.status, await missing.json(), stale.status, await stale.json()], [401, expected, 401, expected]);
+  } finally { await h.close(); }
+});
+
+test("a live text message reaches the executor with the route's accepted message id", async () => {
+  const h = await harness();
+  try {
+    controls.execution = gate();
+    const runId = await h.start("live-message");
+    await until(() => controls.launches.length === 1);
+    const sent: unknown[] = [];
+    controls.deliverMessage = async input => { sent.push(input); return "delivered"; };
+    const response = await fetch(`${h.url}/api/runs/${runId}/messages`, { method: "POST", headers: {
+      authorization: `Bearer ${h.token}`, "x-tovu-principal-id": "owner", "content-type": "application/json",
+    }, body: JSON.stringify({ text: "Continue with the blue version." }) });
+    assert.equal(response.status, 202);
+    const body = await response.json() as { delivery: string; id: string };
+    assert.equal(body.delivery, "delivered");
+    assert.match(body.id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    assert.deepEqual(sent, [{ runId, text: "Continue with the blue version.", id: body.id }]);
+  } finally { await h.close(); }
+});
+
+test("a live attachment message with an unavailable ref fails without delivering its text alone", async () => {
+  const h = await harness();
+  try {
+    controls.execution = gate();
+    const runId = await h.start("live-attachment");
+    await until(() => controls.launches.length === 1);
+    const sent: unknown[] = [];
+    controls.deliverMessage = async input => { sent.push(input); return "delivered"; };
+    const response = await fetch(`${h.url}/api/runs/${runId}/messages`, { method: "POST", headers: {
+      authorization: `Bearer ${h.token}`, "x-tovu-principal-id": "owner", "content-type": "application/json",
+    }, body: JSON.stringify({ text: "Use this screenshot.", attachmentIds: ["attachment:12345678-1234-1234-1234-123456789012"] }) });
+    assert.equal(response.status, 500);
+    const body = await response.json() as { error: { code: string } };
+    assert.equal(body.error.code, "INTERNAL_ERROR");
+    assert.deepEqual(sent, []);
   } finally { await h.close(); }
 });
 
@@ -622,6 +687,57 @@ test("an interrupted static publish recovers with the unconfirmed-status guidanc
     assert.equal(await recover!({ principal, runId: "run-1", toolId: "content_read", result }), undefined);
     assert.equal(await recover!({ principal, runId: "run-1", toolId: "deployment_execute_static_publish", result }),
       publishJobRecoveryMessage({ statusToolId: "deployment_get_static_publish_status" }));
+  } finally { await h.close(); }
+});
+
+test("an interrupted publish returns the verified status message through the same run and principal", async t => {
+  const h = await harness();
+  try {
+    const deps = controls.delegatedDeps!;
+    const calls: unknown[] = [];
+    const execute = t.mock.method(deps.toolExecutor, "execute", async (input, options) => {
+      calls.push(input);
+      assert.equal(options?.signal?.aborted, false);
+      return { executionId: "status-read", status: "completed" as const, output: { status: "running", message: "Publish job job-7 is running." } };
+    });
+    const principal = { id: "publisher" };
+    assert.equal(await deps.recoverInterruptedTool!({ principal, runId: "publish-run", toolId: "deployment_execute_static_publish",
+      result: { executionId: "job-7", status: "failed", error: "reply lost" } }), "Publish job job-7 is running.");
+    assert.deepEqual(calls, [{ principal, run: { id: "publish-run" }, toolId: "deployment_get_static_publish_status", input: { executionId: "job-7" } }]);
+    assert.equal(execute.mock.callCount(), 1);
+  } finally { await h.close(); }
+});
+
+for (const [label, checked] of [
+  ["a failed status read", { executionId: "checked", status: "failed" as const, output: { status: "running", message: "unverified" } }],
+  ["an absent status", { executionId: "checked", status: "completed" as const, output: { message: "unverified" } }],
+  ["a non-text message", { executionId: "checked", status: "completed" as const, output: { status: "running", message: 42 } }],
+  ["a null output", { executionId: "checked", status: "completed" as const, output: null }],
+] as const) {
+  test(`publish recovery cannot confirm a job from ${label}`, async t => {
+    const h = await harness();
+    try {
+      const deps = controls.delegatedDeps!;
+      const execute = t.mock.method(deps.toolExecutor, "execute", async () => checked);
+      const result = await deps.recoverInterruptedTool!({ principal: { id: "publisher" }, runId: "publish-run", toolId: "deployment_execute_static_publish",
+        result: { executionId: "job-7", status: "failed", error: "reply lost" } });
+      assert.equal(result, publishJobRecoveryMessage({ statusToolId: "deployment_get_static_publish_status" }));
+      assert.equal(execute.mock.callCount(), 1);
+      assert.deepEqual(execute.mock.calls[0]?.arguments[0], { principal: { id: "publisher" }, run: { id: "publish-run" }, toolId: "deployment_get_static_publish_status", input: { executionId: "job-7" } });
+    } finally { await h.close(); }
+  });
+}
+
+test("a throwing publish status port is contained and the original publish is never replayed", async t => {
+  const h = await harness();
+  try {
+    const deps = controls.delegatedDeps!;
+    const execute = t.mock.method(deps.toolExecutor, "execute", async () => { throw new Error("private status transport unavailable"); });
+    assert.equal(await deps.recoverInterruptedTool!({ principal: { id: "publisher" }, runId: "publish-run", toolId: "deployment_execute_static_publish",
+      result: { executionId: "job-7", status: "failed", error: "reply lost" } }), publishJobRecoveryMessage({ statusToolId: "deployment_get_static_publish_status" }));
+    assert.deepEqual(execute.mock.calls.map(call => call.arguments[0]), [
+      { principal: { id: "publisher" }, run: { id: "publish-run" }, toolId: "deployment_get_static_publish_status", input: { executionId: "job-7" } },
+    ]);
   } finally { await h.close(); }
 });
 

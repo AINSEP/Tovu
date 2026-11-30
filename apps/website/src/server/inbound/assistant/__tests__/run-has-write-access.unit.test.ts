@@ -62,3 +62,26 @@ test('the grant refuses write keys, a blocked owner, a dead run and a stale save
     assert.deepEqual(notices, []);
   }
 });
+
+test('an empty read-only grant performs no settings reads, liveness checks, writes or disclosure', async () => {
+  const calls: string[] = [];
+  assert.equal(await grantReadOnlyRunAccess({ name: 'Cli', agentId: 'cli', keys: [],
+    readFresh: async () => { calls.push('read'); return { allowed: true, revisionSeq: 7 }; },
+    isLive: async () => { calls.push('live'); return true; },
+    allow: async () => { calls.push('write'); return true; },
+    disclose: async () => { calls.push('disclose'); },
+  }), false);
+  assert.deepEqual(calls, []);
+});
+
+test('a custom read-only key is granted against the fresh revision before its full disclosure', async () => {
+  const calls: unknown[] = [];
+  assert.equal(await grantReadOnlyRunAccess({ name: 'Cli', agentId: 'cli', keys: ['futureRead'],
+    readFresh: async () => { calls.push('read'); return { allowed: true, revisionSeq: 7 }; },
+    isLive: async () => { calls.push('live'); return true; },
+    allow: async input => { calls.push(input); return true; },
+    disclose: async input => { calls.push(input); },
+  }, { readOnlyKeys: ['futureRead'] }), true);
+  assert.deepEqual(calls, ['read', 'live', { agentId: 'cli', keys: ['futureRead'], expectedRevisionSeq: 7 },
+    { detail: "Cli runs with futureRead on. Cli can't run with it off, so this also applies to its other chats on this site. Tools provided here: Tovu and Jini tools, enabled plugin tools, and connected servers." }]);
+});

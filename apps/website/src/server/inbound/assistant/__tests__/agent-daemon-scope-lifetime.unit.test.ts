@@ -11,7 +11,7 @@ import { createScopeLifetime } from "../agent-daemon-scope-lifetime.js";
  * for the process idle park, inventory, credentials and daemon store.
  */
 
-function fixture({ ownsIdlePark = true } = {}) {
+function fixture({ ownsIdlePark = true, withoutStore = false, inventoryError }: { ownsIdlePark?: boolean; withoutStore?: boolean; inventoryError?: Error } = {}, _optional = {}) {
   const log: string[] = [];
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const processActivity = {
@@ -20,9 +20,9 @@ function fixture({ ownsIdlePark = true } = {}) {
   };
   const lifetime = createScopeLifetime({
     processActivity, ownsIdlePark, lifecycle,
-    assistantInventory: { dispose: async () => { log.push("inventory disposed"); } },
+    assistantInventory: { dispose: async () => { log.push("inventory disposed"); if (inventoryError) throw inventoryError; } },
     getRunCredentials: () => ({ revoke: ({ runId }: { runId: string }) => { log.push(`revoked ${runId}`); } }),
-    getDaemonStore: () => ({ close: async () => { log.push("store closed"); } }),
+    getDaemonStore: () => withoutStore ? undefined : ({ close: async () => { log.push("store closed"); } }),
     disposeAiTracing: () => { log.push("tracing disposed"); },
   } as unknown as Parameters<typeof createScopeLifetime>[0]);
   return { log, lifecycle, lifetime };
@@ -72,4 +72,30 @@ test("a scope that does not own the idle park leaves it running on dispose", asy
   const { log, lifetime } = fixture({ ownsIdlePark: false });
   await lifetime.dispose();
   assert.deepEqual(log, ["tracing disposed", "inventory disposed", "store closed"]);
+});
+
+test("dispose revokes retained terminal credentials without cancelling completed runs", async t => {
+  const { log, lifecycle, lifetime } = fixture();
+  await lifecycle.start({ contextRef: "finished" }, { runId: "finished-run" });
+  await lifecycle.finish({ runId: "finished-run", status: "succeeded", code: 0, signal: null, resumable: false });
+  const cancel = t.mock.method(lifecycle, "cancel", async () => { assert.fail("completed runs must not be cancelled"); });
+  await lifetime.dispose();
+  assert.equal(cancel.mock.callCount(), 0);
+  assert.equal((await lifecycle.get({ runId: "finished-run" }))?.state, "succeeded");
+  assert.deepEqual(log, ["revoked finished-run", "idle park stopped", "tracing disposed", "inventory disposed", "store closed"]);
+});
+
+test("dispose closes the daemon store even when inventory cleanup fails and preserves that failure", async () => {
+  const fault = new Error("inventory cleanup unavailable");
+  const { log, lifetime } = fixture({ inventoryError: fault });
+  await assert.rejects(lifetime.dispose(), (error: unknown) => error === fault);
+  assert.equal(lifetime.isDisposed(), true);
+  assert.deepEqual(log, ["idle park stopped", "tracing disposed", "inventory disposed", "store closed"]);
+});
+
+test("dispose without an opened store still releases the scope's other resources exactly once", async () => {
+  const { log, lifetime } = fixture({ withoutStore: true });
+  await lifetime.dispose();
+  await lifetime.dispose();
+  assert.deepEqual(log, ["idle park stopped", "tracing disposed", "inventory disposed"]);
 });
