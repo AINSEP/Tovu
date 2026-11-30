@@ -27,8 +27,12 @@ export function useSiteToolConfirmation({ confirm }: { confirm: AnswerToolConfir
     const prompt = current.current;
     if (!prompt || inFlight.current) return;
     inFlight.current = true;
-    const ok = await confirm({ challengeId: prompt.challengeId, allow });
-    inFlight.current = false;
+    let ok = false;
+    try { ok = await confirm({ challengeId: prompt.challengeId, allow }); }
+    // Handle a rejected transport promise like a false result. Keep the
+    // live card and its localized retry notice, rather than leaving every later click locked out.
+    catch { ok = false; }
+    finally { inFlight.current = false; }
     if (current.current !== prompt) return;
     ok ? receive({ directive: null }) : setSendFailed(true);
   }, [receive, confirm]);

@@ -100,14 +100,15 @@ export function createVisitorTurnWriter({ res, deps, stream, wireIds }: { res: R
 
 /** Bind the shared AG-UI segment to the current visitor response, leaving HTTP lifetime to the route. */
 export function createVisitorAgUiSegmentWriter(
-  { res, deps, wireIds }: { res: Response; deps: RouteDeps; wireIds: { threadId: string; runId: string } }, _optional = {},
+  { res, deps, wireIds }: { res: Response; deps: Pick<RouteDeps, "idGen">; wireIds: { threadId: string; runId: string } },
+  { parentRunId }: { parentRunId?: string } = {},
 ): VisitorAgUiWriter {
   const { writeEvent } = createAgUiSseWriter({ encoder: visitorAgUiEncoder, write: ({ chunk }) => { res.write(chunk); } });
   const segment = createAgUiTextSegment({
     ...wireIds, writeEvent, copy: VISITOR_AG_UI_COPY,
     ids: { next: ({ prefix }) => `${prefix}_${deps.idGen.newId()}` },
     customEventNames: { usage: "usage", status: "status", extensionPrefix: "ext." },
-  });
+  }, parentRunId === undefined ? {} : { parentRunId });
   return {
     start: (required = {}, optional = {}) => { segment.start(required, optional); },
     text: segment.text,

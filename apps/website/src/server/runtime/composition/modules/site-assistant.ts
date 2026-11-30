@@ -174,9 +174,9 @@ function registerSiteAssistantRoutes(app: Express, context: ReturnType<typeof cr
         return isSameOrigin({ target, canonical });
       };
       const resumePorts = { enabled, allowsOrigin, limiter: confirmLimiter, resolveApprovalOwner: frontend.resolveApprovalOwner, resume: context.approvalResume,
-        openSegment: ({ req, res, threadId, runId }: { req: Request; res: Response; threadId: string; runId: string }): VisitorSegment => {
+        openSegment: ({ req, res, threadId, runId, parentRunId }: { req: Request; res: Response; threadId: string; runId: string; parentRunId: string }): VisitorSegment => {
           beginStream(req, res);
-          const writer = createVisitorAgUiSegmentWriter({ res, deps, wireIds: { threadId, runId } });
+          const writer = createVisitorAgUiSegmentWriter({ res, deps, wireIds: { threadId, runId } }, { parentRunId });
           writer.start();
           return { res, writer, runId };
         } };

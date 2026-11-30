@@ -3,7 +3,8 @@ import test from "node:test";
 
 import { EventType } from "@ag-ui/core";
 import { SURFACE_EXCHANGE_META } from "@jini-ai/chat/core";
-import type { AgUiEvent } from "@jini-ai/chat/core/ag-ui";
+import { createAgUiTranslationState, drainRunFramesToAgUi, type AgUiEvent } from "@jini-ai/chat/core/ag-ui";
+import { RUN_NOTICES } from "#src/contracts/core/assistant-run-events";
 import { MCP_UI_ACTION_PLAN_META_KEY, MCP_UI_EXPIRES_AT_META_KEY } from "@jini-ai/protocol/mcp-ui";
 
 import { readAgUiApprovalCard } from "@jini-ai/chat/server/ag-ui/resume";
@@ -64,4 +65,34 @@ test("a confirmation plan can include actions besides confirm and cancel", () =>
   assert.deepEqual(read(card({ [MCP_UI_ACTION_PLAN_META_KEY]: { ...PLAN, actions: [...ACTIONS, { id: "details" }] } })), {
     exchangeId: "exchange-9", toolId: "publish_entry", message: "Publish this entry?",
   });
+});
+
+for (const splitBytes of [false, true]) test(`adjacent SSE ids park an approval on the final card cursor before a later frame, splitBytes=${splitBytes}`, async () => {
+  const value = { type: 'resource', resource: { uri: 'ui://approval', mimeType: 'text/html', text: 'Approve',
+    _meta: { [SURFACE_EXCHANGE_META]: EXCHANGE, [MCP_UI_ACTION_PLAN_META_KEY]: PLAN } } };
+  const raw = `id: obsolete\r\nid: card-cursor\r\nevent: agent\r\ndata: ${JSON.stringify({ payload: { type: 'mcp-ui', resource: value } })}\r\n\r\n`
+    + 'id: later\nevent: end\ndata: {"payload":{"status":"succeeded"}}\n\n';
+  const bytes = new TextEncoder().encode(raw);
+  const body = new ReadableStream<Uint8Array>({ start(controller) {
+    if (splitBytes) { for (const byte of bytes) controller.enqueue(Uint8Array.of(byte)); }
+    else controller.enqueue(bytes);
+    controller.close();
+  } });
+  const events: AgUiEvent[] = [];
+  const cursors: Array<string | undefined> = [];
+  const state = createAgUiTranslationState({ ids: { next: ({ prefix, ordinal }) => `${prefix}-${ordinal}` },
+    customEventNames: { usage: 'usage', status: 'status', extensionPrefix: EXTENSION } });
+  const result = await drainRunFramesToAgUi({ reader: body.getReader(), threadId: 'thread', runId: 'run', state,
+    notices: RUN_NOTICES, write: event => { events.push(event); } }, { pauseOn: ({ event, cursor }) => {
+    const approval = readAgUiApprovalCard({ event, extensionPrefix: EXTENSION, fallbackMessage: FALLBACK });
+    if (!approval) return undefined;
+    cursors.push(cursor);
+    return { id: 'interrupt', reason: 'confirmation', message: approval.message };
+  } });
+  assert.deepEqual(result, { status: 'succeeded' });
+  assert.deepEqual(cursors, ['card-cursor']);
+  assert.deepEqual(events.at(-1), { type: 'RUN_FINISHED', threadId: 'thread', runId: 'run', outcome: {
+    type: 'interrupt', interrupts: [{ id: 'interrupt', reason: 'confirmation', message: 'Publish this entry?' }],
+  } });
+  assert.equal(body.locked, false);
 });
