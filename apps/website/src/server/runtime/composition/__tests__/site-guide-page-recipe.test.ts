@@ -17,7 +17,7 @@ const PAGE_TOOLS = ["content_post_create", "pages_read_html", "pages_write_html"
 interface TopicView { pointers: { tool?: string }[]; workflows: { title: string; steps: string[] }[] }
 
 /** Read the shipped contribution through the same data loader and registered guide as production. */
-function pageGuide({ grants }: { grants: Set<string> }, _optional = {}) {
+function pageGuide({ grants }: { grants: Set<string> }, { topic: topicId = "how-tovu-works-content" } = {}) {
   const agentPluginLayout = resolveAgentPluginLayout({ siteDir: "/tmp/page-recipe-unused" }, { env: {} });
   const loader = createPluginContributionLoader({
     findPackages: async () => [{ trusted: { pluginId: "how-tovu-works", packageRoot: "/not-imported" } }],
@@ -34,7 +34,7 @@ function pageGuide({ grants }: { grants: Set<string> }, _optional = {}) {
   };
   const registration = buildSiteGuideRegistrations({ deps })[0]!;
   return async () => {
-    const result = await executeRegisteredTool({ registration, input: { operation: "explain", topic: "how-tovu-works-content" } });
+    const result = await executeRegisteredTool({ registration, input: { operation: "explain", topic: topicId } });
     assert.equal(result.status, "completed");
     const topic = (result.output as { topics: TopicView[] }).topics[0];
     assert.ok(topic);
@@ -64,6 +64,44 @@ test("the Content guide offers a versioned page HTML recipe pointing to callable
     assert.match(steps, /rich.text.*routine edits/i);
     assert.match(steps, /batch.*ok: true.*written === true/);
   } finally { catalog.dispose(); }
+});
+
+test("widget and theme workflows name a callable screenshot tool and report its actual viewport sizes", async () => {
+  const grants = new Set(["admin.assistant.use", "content.read", "widgets.read", "widgets.create", "widgets.place", "admin.forms.manage", "theme.set", "theme.edit"]);
+  const { registry, catalog } = await realToolCatalog({});
+  try {
+    assert.ok(registry.has({ toolId: "web_screenshot_page" }));
+    const schema = catalog.describe({ id: "web_screenshot_page" })!.inputSchema as { properties: { viewport: { enum: string[] } } };
+    assert.ok(schema.properties.viewport.enum.includes("desktop"));
+    assert.ok(schema.properties.viewport.enum.includes("mobile"));
+    for (const topicId of ["how-tovu-works-widgets", "how-tovu-works-themes"]) {
+      const topic = await pageGuide({ grants }, { topic: topicId })();
+      assert.ok(topic.pointers.some(pointer => pointer.tool === "web_screenshot_page"), `${topicId} needs its preview tool pointer`);
+      const steps = topic.workflows.flatMap(workflow => workflow.steps).join("\n");
+      assert.match(steps, /web_screenshot_page.*sitePath/);
+      assert.match(steps, /viewport: 'desktop'.*viewport: 'mobile'/);
+      assert.match(steps, /viewportSize.*width.*height/);
+      assert.doesNotMatch(steps, /375px/);
+      assert.match(steps, /unverified/);
+      if (topicId.endsWith("themes")) assert.match(steps, /themeId.*inactive.*activation/);
+      else assert.match(steps, /published.*draft/);
+    }
+  } finally { catalog.dispose(); }
+});
+
+test("widget draft-preview guidance requires content read while the placement recipe remains available", async () => {
+  const grants = new Set(["admin.assistant.use", "content.read", "widgets.read", "widgets.create", "widgets.place", "admin.forms.manage"]);
+  const explain = pageGuide({ grants }, { topic: "how-tovu-works-widgets" });
+  const granted = await explain();
+  assert.ok(granted.pointers.some(pointer => pointer.tool === "content_post_preview"));
+  assert.ok(granted.workflows.some(workflow => workflow.title === "Preview widgets on a draft page"));
+  grants.delete("content.read");
+  const restricted = await explain();
+  assert.ok(!restricted.pointers.some(pointer => pointer.tool === "content_post_preview"));
+  assert.ok(!restricted.workflows.some(workflow => workflow.title === "Preview widgets on a draft page"));
+  assert.ok(restricted.pointers.some(pointer => pointer.tool === "web_screenshot_page"));
+  assert.ok(restricted.workflows.some(workflow => workflow.title === "Place a reusable inquiry widget"));
+  assert.doesNotMatch(restricted.workflows.flatMap(workflow => workflow.steps).join("\n"), /content_post_preview/);
 });
 
 test("page recipe pointers and workflows follow the current caller's separate content and HTML grants", async () => {

@@ -177,6 +177,20 @@
           "permissions": [
             "widgets.place"
           ]
+        },
+        {
+          "label": "Capture the rendered page",
+          "tool": "web_screenshot_page",
+          "permissions": [
+            "admin.assistant.use"
+          ]
+        },
+        {
+          "label": "Inspect a saved draft containing widgets",
+          "tool": "content_post_preview",
+          "permissions": [
+            "content.read"
+          ]
         }
       ],
       "workflows": [
@@ -186,13 +200,23 @@
             "Explain forms and reuse the form definition id.",
             "Describe widgets_create_instance and create a contact-form instance.",
             "Read the intended region and its version; replace placements only after preserving the other widgets.",
-            "Preview the page at desktop and 375px."
+            "Describe web_screenshot_page, then capture the intended published route with sitePath and viewport: 'desktop', and again with viewport: 'mobile'. Report the returned viewportSize width and height, savedFiles and any warnings; image pixel width may differ from the CSS viewport width. If capture is unavailable, report the visual check as unverified. A route capture shows published content, not proof of a saved page draft."
           ],
           "permissions": [
             "widgets.read",
             "widgets.create",
             "widgets.place",
             "admin.forms.manage"
+          ]
+        },
+        {
+          "title": "Preview widgets on a draft page",
+          "steps": [
+            "Use content_post_preview with the entry ID to inspect a saved draft containing the widget. A screenshot of the published route is not proof of that draft; leave visual verification pending until the draft is rendered in a browser. Keep the page draft for a preview request."
+          ],
+          "permissions": [
+            "widgets.read",
+            "content.read"
           ]
         }
       ]
@@ -229,6 +253,13 @@
           ]
         },
         {
+          "label": "Preview an inactive theme",
+          "tool": "web_screenshot_page",
+          "permissions": [
+            "admin.assistant.use"
+          ]
+        },
+        {
           "label": "Theme v2 authoring contract",
           "href": "development/docs/themes/theme-authoring-guide-v2.md",
           "permissions": [
@@ -243,7 +274,8 @@
             "Explain content, forms and widgets.",
             "Inspect the selected theme layout and existing regions.",
             "Work in a duplicated theme; use native embeds rather than reimplementing submission logic.",
-            "Preview at desktop and 375px; ask before activation."
+            "Describe web_screenshot_page, then capture each intended sitePath with the copy's themeId and viewport: 'desktop', and again with viewport: 'mobile'. The themeId previews the inactive copy without activation; ask the owner before activation.",
+            "Report the returned viewportSize width and height, savedFiles and warnings. Image pixel width may differ from the CSS viewport width. If capture is unavailable, report visual verification as unverified."
           ],
           "permissions": [
             "theme.set",
