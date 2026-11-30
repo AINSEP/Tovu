@@ -7,13 +7,14 @@ import { executeRegisteredTool } from '../../../assistant/__tests__/fixtures/exe
 
 test('page kind delegates to content_post_delete with the real row kind and canonical post Trash kind', async () => {
   const calls: unknown[] = [];
+  let allowed = true;
   const delegate: ToolRegistration = {
     descriptor: { id: 'content_post_delete' },
     policy: { authorize: () => 'allow' },
     handler: async ctx => { calls.push(ctx.input); return { trashed: true }; },
   };
   const deps = { workspaceId: 'ws', registry: new Map(), isTrashableEntityType: ({ entityType: kind }: { entityType: string }) => kind === 'post',
-    authorize: async ({ permission }: { permission: string }) => { calls.push(permission); return { allowed: true }; },
+    authorize: async ({ permission }: { permission: string }) => { calls.push(permission); return { allowed }; },
     postRepo: { findById: async () => ({ kind: 'page' }) },
   } as unknown as TrashItemToolDeps;
   const registration = deriveTrashItemRegistrations({ registrations: [delegate], routeDeps: deps })[0]!;
@@ -24,7 +25,7 @@ test('page kind delegates to content_post_delete with the real row kind and cano
   assert.equal(output.entityType, 'post');
   assert.equal(output.via, 'content_post_delete');
   assert.deepEqual(output.outcome, { trashed: true });
-  deps.authorize = async () => ({ allowed: false, reason: 'denied' });
+  allowed = false;
   calls.length = 0;
   assert.equal((await executeRegisteredTool({ registration, input: { entityType: 'page', entityId: 'about' } })).status, 'failed');
   assert.deepEqual(calls, []);

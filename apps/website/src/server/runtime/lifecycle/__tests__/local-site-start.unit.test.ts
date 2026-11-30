@@ -160,5 +160,5 @@ test("tryRetire asks the child's retire route with its own token and undoes a fa
   assert.deepEqual(await attempt(), { retired: false, methods: ["POST", "DELETE"] }, "a failed undo still refuses eviction");
   // tryRetire describes the cancel error with `describeErrorForLog` (error class only), unlike
   // cancelRetirement's `formatErrorForLog`; the failure is still recorded at error level.
-  assert.match(logText(), /"level":"error".*Could not cancel site retirement: Error"/);
+  assert.match(logText(), /"level":"error".*Could not cancel site retirement: Error: cancel transport down/);
 });

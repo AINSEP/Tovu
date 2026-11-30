@@ -4,7 +4,7 @@ Use this recipe for a named page or section from a picture, screenshot or URL. P
 theme, header, footer, menus and unrelated pages. Put the full layout in the page's HTML; widgets
 are for reusable pieces embedded by marker, never the page's main content. A post is a dated
 article; a designed layout belongs in a Page. Use the owner's identity, supplied assets and photos,
-and report missing assets. A visual reference is not permission to copy someone else's branding.
+and report missing assets. For a visual reference, use the owner's own identity and assets.
 
 Discover the tools with `search_tools` and `describe_tool` on this transport before writing.
 Read-only callers may inspect the page and preview, but must report the missing write grant

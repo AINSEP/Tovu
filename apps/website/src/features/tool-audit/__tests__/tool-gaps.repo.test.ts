@@ -93,10 +93,10 @@ describeEachDialect('tool gap audit read', { tables: ['agent_tool_attempts'], ma
     assert.deepEqual(all.map(entry => entry.id), ['gap-2', 'gap-1', 'gap-0'], 'undecodable rows are dropped, newest first');
     assert.deepEqual((await reader.list(scope, { limit: Number.NaN })).map(entry => entry.id), ['gap-2', 'gap-1', 'gap-0']);
     assert.deepEqual((await reader.list(scope, { limit: Number.POSITIVE_INFINITY })).map(entry => entry.id), ['gap-2', 'gap-1', 'gap-0']);
-    // Limit applies to rows before decoding: the two newest rows are the undecodable ones.
-    assert.deepEqual(await reader.list(scope, { limit: 2.9 }), []);
-    assert.deepEqual(await reader.list(scope, { limit: -5 }), [], 'below 1 clamps to one row (the newest, undecodable)');
-    assert.deepEqual((await reader.list(scope, { limit: 3 })).map(entry => entry.id), ['gap-2']);
+    // Invalid audit details never consume the requested number of valid entries.
+    assert.deepEqual((await reader.list(scope, { limit: 2.9 })).map(entry => entry.id), ['gap-2', 'gap-1']);
+    assert.deepEqual((await reader.list(scope, { limit: -5 })).map(entry => entry.id), ['gap-2'], 'below 1 clamps to one valid entry');
+    assert.deepEqual((await reader.list(scope, { limit: 3 })).map(entry => entry.id), ['gap-2', 'gap-1', 'gap-0']);
     assert.deepEqual((await reader.list(scope, { limit: 10_000 })).map(entry => entry.id), ['gap-2', 'gap-1', 'gap-0']);
   });
 });

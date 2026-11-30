@@ -71,7 +71,7 @@ export async function loadParityModules(root: string): Promise<ParityModules> {
       resolveExecutionCredential: ({ deps, input }: { deps: unknown; input: unknown }, { onDecryptFailure }: { onDecryptFailure?: (required: { error: unknown }, optional?: Record<string, never>) => void } = {}) =>
         exec.resolveExecutionCredential(deps, input, onDecryptFailure && ((error: unknown) => onDecryptFailure({ error }))),
     },
-    media: await load("features/media/provider-credential-store.ts"),
+    media: root === CURRENT_SRC ? (await import("./current-media-store.fixture.js")).currentMediaStore : await load("features/media/provider-credential-store.ts"),
     custom: await load("features/custom-credentials/store.ts"),
     peers: root === CURRENT_SRC ? peers : Object.fromEntries(Object.entries(peers).map(([name, fn]) =>
       // The archived peer store is positional (deps, input); adapt it to the current { deps, input } shape.
@@ -88,8 +88,8 @@ export async function loadParityModules(root: string): Promise<ParityModules> {
     vendorRepo: await loadRepo("features/vendor-credentials/vendor-credential-repo.ts"),
     sourceRepo: await loadRepo("features/source-control/source-control-credential-repo.ts"),
     peerRepo: await loadRepo("features/publish-content/publish-content-peer-repo.ts"),
-    mcpRepo: await loadRepo("features/external-mcp/external-mcp-repo.ts"),
-    userPurge: await load("features/identity/user-purge.ts"),
+    mcpRepo: root === CURRENT_SRC ? { SqlExternalMcpServerRepo: (await load("features/external-mcp/external-mcp-repo.sqlite.ts")).SqliteExternalMcpServerRepo } : await loadRepo("features/external-mcp/external-mcp-repo.ts"),
+    userPurge: root === CURRENT_SRC ? { SqlUserPurge: (await import("@jini-ai/user-management/identity/sql/kernel-user-purge")).KernelUserPurge } : await load("features/identity/user-purge.ts"),
     tableCatalog: await load("features/database-transfer/table-catalog.ts"),
     snapshotSource: root === CURRENT_SRC ? await import("@jini-ai/db/transfer") : await load("features/database-transfer/sqlite-source.ts"),
     exclusions: await load("features/database-transfer/exclusions.ts"),
@@ -167,12 +167,12 @@ export function parityDeps(mods: ParityModules, ctx: ParityContext) {
   return {
     site: { ...base, repo: new mods.siteRepo.SqlSiteAssistantCredentialRepo(kernel) },
     exec: { ...base, repo: new mods.execRepo.SqlAdminExecutionCredentialRepo(kernel) },
-    media: { ...base, repo: new mods.mediaRepo.SqlMediaProviderCredentialRepo(kernel) },
+    media: { ...base, repo: new mods.mediaRepo.SqlMediaProviderCredentialRepo(mods.current ? { kernel, idGen: base.idGen } : kernel) },
     custom: { ...base, repo: new mods.customRepo.SqlCustomCredentialSetRepo(kernel) },
     vendor: { ...base, repo: new mods.vendorRepo.SqlVendorCredentialSetRepo(kernel) },
     source: { ...base, loadSourceControlProviders: async () => exampleRegistry({ probe: false, ids: ["github"] }), repo: new mods.sourceRepo.SqlSourceControlCredentialSetRepo(kernel) },
     peer: { ...base, repo: new mods.peerRepo.SqlPublishContentPeerRepo(kernel) },
-    mcp: { ...base, repo: new mods.mcpRepo.SqlExternalMcpServerRepo(kernel) },
+    mcp: { ...base, repo: new mods.mcpRepo.SqlExternalMcpServerRepo(mods.current ? { store: kernel } : kernel) },
     destination: new mods.destination.SealedDatabaseDestinationStore({ ...base, repo: new mods.destinationRepo.DatabaseDestinationRepo(kernel) }),
   };
 }

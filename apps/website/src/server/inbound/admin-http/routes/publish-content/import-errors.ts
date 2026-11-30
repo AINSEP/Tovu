@@ -1,5 +1,6 @@
 import { adminFailureResponse, type BoundFailurePorts } from "#src/server/inbound/shared/admin-failure";
 import { ForbiddenError, PlanStaleError } from "#src/contracts/core/gated-mutations/gateway";
+import { DatabaseDiskSpaceError } from "@jini-ai/db/sqlite";
 import { PluginHookFailedError } from "@jini-ai/plugins/host";
 import { knownImportErrorResponse as knownCmsImportErrorResponse, type ImportErrorHost, type ImportErrorResponse } from "@jini-ai/cms/admin-http/routes/publish-content/import-errors";
 import { pluginHookFailedBody } from "#src/server/inbound/admin-http/http/plugin-hook-error";
@@ -40,5 +41,7 @@ const IMPORT_ERROR_HOST: ImportErrorHost = {
 /** The typed arms of {@link importErrorResponse}; `undefined` for anything it would answer as the redacted 500.
  * @complexity O(1). */
 export function knownImportErrorResponse({ err }: { err: unknown }, _optional: Record<string, never> = {}): ImportErrorResponse | undefined {
+  // Preserve the host's shared full-disk refusal before the route spec wraps an unknown failure.
+  if (err instanceof DatabaseDiskSpaceError) return { status: err.status, body: { code: err.code, error: err.message } };
   return knownCmsImportErrorResponse({ err, host: IMPORT_ERROR_HOST });
 }

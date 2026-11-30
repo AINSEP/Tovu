@@ -220,7 +220,7 @@ test("the copy gets its OWN rendition rows — renditions are keyed by asset id,
   const { id: renditionId, ...rendition } = forCopy[0]!;
   assert.notEqual(renditionId, (await assetRenditionRepo.listByAsset({ workspaceId: WORKSPACE_ID, assetId: source.id }))[0]!.id);
   assert.deepEqual(forCopy.length, 1);
-  assert.deepEqual(rendition, { workspaceId: WORKSPACE_ID, assetId: media.id, transformName: "original", version: 1, storageKey: blob.storageKey, createdAt: NOW });
+  assert.deepEqual(rendition, { workspaceId: WORKSPACE_ID, assetId: media.id, transformName: "original", version: 1, storageKey: blob.storageKey, sha256: blob.sha256, createdAt: NOW });
   const transformRepo = new InMemoryTransformDefinitionRepo({});
   await registerTransform({ deps: { ...deps, transformRepo }, input: { workspaceId: WORKSPACE_ID, name: "original", params: { format: "png" }, owner: "core" } });
   const served = await resolveMediaRendition({ deps: { ...deps, blobRepo: assetBlobRepo, renditionRepo: assetRenditionRepo, transformRepo, imageTransformer: { transform: async () => { throw new Error("an existing original must not generate bytes"); } } }, input: { workspaceId: WORKSPACE_ID, assetId: media.id, transformName: "original", version: 1 } });

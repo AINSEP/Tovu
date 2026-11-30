@@ -11,6 +11,11 @@ import { createRouteDeps } from '../../server/runtime/composition/app.js';
 import { installFirstPartyToolContributors } from '../../server/runtime/composition/tool-catalog-manifest.js';
 import { createSiteSearchRuntime } from '../../server/runtime/composition/modules/site-search.js';
 import { buildAssistantToolRegistrations } from '../tool-registrations.js';
+import { createSurfaceExchangeStore } from '@jini-ai/daemon/surface-exchanges';
+import { createTimeoutScheduler } from '@jini-ai/daemon/scheduler';
+import { createSystemClock, createRandomUuidGenerator } from '@jini-ai/platform/system';
+import { createAutomaticPluginRuns } from '../../features/agent-plugins/automatic-agent-plugins.js';
+import { askAgentPluginChoice } from '../ask-choice-tool.js';
 import { buildToolCatalogQuery } from '../tool-catalog-query.js';
 
 /** Production contributors and registrations over isolated in-memory route dependencies.
@@ -44,5 +49,10 @@ export async function realToolCatalog(_required = {}, optional: { permanentDelet
   const routeDeps = { ...deps, siteSearch, magicLinkPerEmailLimiter };
   const registry = createToolRegistry({});
   for (const registration of buildAssistantToolRegistrations(routeDeps, { surfaces: undefined, options: { contributions, permanentDeletePolicy: optional.permanentDeletePolicy } })) registry.register(registration);
+  // Both production roots add this run-scoped loader after the delegated domain tools.
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}),
+    clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: 'mcp-ui' });
+  const plugins = createAutomaticPluginRuns({ deps: routeDeps, surfaces: { surfaceExchanges }, askAgentPluginChoice });
+  registry.register(plugins.loadRegistration);
   return { registry, catalog: buildToolCatalogQuery(registry) };
 }

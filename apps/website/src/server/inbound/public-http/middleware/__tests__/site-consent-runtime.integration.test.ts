@@ -121,7 +121,10 @@ test('served preferences Save can grant one category after Reject without releas
   await until({ condition: () => executions(next).length === AUTOMATIC.length + 1, message: 'a new page must honor the stored category grant' });
   assert.deepEqual(executions(next), [...AUTOMATIC, OPTIONAL[1]]);
   assert.deepEqual(next.posts, []);
-  assert.deepEqual(b.errors, []);
+  // Changing a settled choice requests a reload; jsdom records it instead of navigating.
+  // The next document above proves the persisted grant survives that reload.
+  assert.equal(b.errors.length, 1);
+  assert.match(b.errors[0]!.message, /Not implemented: navigation/);
   assert.deepEqual(next.errors, []);
 });
 

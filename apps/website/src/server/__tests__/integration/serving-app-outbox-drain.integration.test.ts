@@ -116,6 +116,21 @@ function testEvent({ name, workspaceId }: { name: string; workspaceId: string })
   return { id: randomUUID(), name, workspaceId, occurredAt: new Date().toISOString(), payload: {} };
 }
 
+/** A tracked route operation may produce below the request; every ancestor must remain in its trace. */
+function assertRequestAncestor({ spans, delivery, producer, eventName }: {
+  spans: RecordedSpan[]; delivery: RecordedSpan; producer: RecordedSpan; eventName: string;
+}, _optional = {}): void {
+  let parent = delivery.parentSpanId;
+  const visited = new Set<string>();
+  while (parent !== undefined && parent !== producer.spanId && !visited.has(parent)) {
+    visited.add(parent);
+    const ancestor = spans.find(span => span.spanId === parent && span.traceId === producer.traceId);
+    assert.ok(ancestor, `${eventName}: a producing ancestor is missing from the request trace`);
+    parent = ancestor.parentSpanId;
+  }
+  assert.equal(parent, producer.spanId, `${eventName}: the worker delivery is not a descendant of the producing request`);
+}
+
 test("a background taxonomy subscriber span is a descendant of the producing request trace", async (t) => {
   const { port, spans } = recordingObservability();
   const deps = await durableSiteDeps(t, { port });
@@ -157,7 +172,7 @@ test("a background taxonomy subscriber span is a descendant of the producing req
   for (const [eventName, producer] of [["taxonomy.created", only((span) => span.name === "POST /api/admin/v1/taxonomy")], ["test.command-path", only((span) => span.name === "POST /command-path")]] as const) {
     const delivery = deliveryFor(eventName);
     assert.equal(delivery.traceId, producer.traceId, `${eventName}: the worker delivery is not in the producing request's trace`);
-    assert.equal(delivery.parentSpanId, producer.spanId, `${eventName}: the worker delivery's parent is not the producing span`);
+    assertRequestAncestor({ spans, delivery, producer, eventName });
   }
   const legacy = deliveryFor("test.legacy-without-context");
   assert.equal(legacy.parentSpanId, undefined, "an event with no persisted context starts its own trace");

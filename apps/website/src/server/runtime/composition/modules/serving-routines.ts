@@ -10,7 +10,7 @@ import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admi
 import { holdsSiteOwnerAuthority } from "#src/server/inbound/admin-http/dev-auth";
 import type { RoutineAccess } from "#src/features/routines/routine-commands";
 import { installRoutineWakeReceiver, type RoutineWakeChannel } from "#src/features/routines/routine-wake-receiver";
-import { createRoutineRunHandler } from "#src/features/routines/routine-run-handler";
+import { createRoutineRunHandler, type RoutineRunHandlerRequired } from "#src/features/routines/routine-run-handler";
 import { listAssistantAgents } from "#src/assistant/agents";
 import { ownerChatAcceptanceFor, type AssistantAcceptanceRouteDeps } from "./assistant-run-acceptance.js";
 import { siteStoreHooksFor, type SiteStoreHooks } from "../site-deps/store-close-hooks.js";
@@ -90,6 +90,8 @@ export interface ServingRoutinesOptional {
   runStarter?: RoutineRunHandler;
   /** The serving deps owner-chat acceptance needs (P3-T2.T); without a durable run store the not-ready fallback stays. */
   acceptanceDeps?: AssistantAcceptanceRouteDeps;
+  /** Inject inventory for hermetic runs; production retains the live local-agent discovery. */
+  agents?: RoutineRunHandlerRequired["agents"];
   channel?: RoutineWakeChannel;
   storeHooks?: SiteStoreHooks;
   /** Test seam for the clock, timers and opener; production uses the real ones. */
@@ -111,7 +113,7 @@ export const routineCatchUpText = ({ localTime }: { localTime: string }, _option
  * nothing, so `runStarter` (the not-ready fallback) answers. Codex stays refused (`agentPolicy: {}`).
  */
 export function ownerChatRunHandler({ routeDeps, access }: { routeDeps: ServingRoutineDeps; access: RoutineAccess },
-  optional: Pick<ServingRoutinesOptional, "runStarter" | "acceptanceDeps"> = {}): Pick<ComposeAssistantRoutinesOptional, "createRunHandler"> {
+  optional: Pick<ServingRoutinesOptional, "runStarter" | "acceptanceDeps" | "agents"> = {}): Pick<ComposeAssistantRoutinesOptional, "createRunHandler"> {
   const deps = optional.acceptanceDeps;
   const runStarter = optional.runStarter === undefined && deps ? ownerChatAcceptanceFor({ deps }, {}) : undefined;
   if (!deps || !runStarter) return {};
@@ -121,7 +123,7 @@ export function ownerChatRunHandler({ routeDeps, access }: { routeDeps: ServingR
       const actor = { principalId: creatorId, workspaceId };
       return (await access({ actor })) ? actor : null;
     } },
-    agents: { list: () => listAssistantAgents() }, chatHistory: deps.chatHistory, runStarter, updateRun,
+    agents: optional.agents ?? { list: () => listAssistantAgents() }, chatHistory: deps.chatHistory, runStarter, updateRun,
     now: Date.now, newId: randomUUID, localeTime: ({ at }) => new Date(at).toLocaleString(), catchUpText: routineCatchUpText,
     agentPolicy: {}, approvals,
   }) };

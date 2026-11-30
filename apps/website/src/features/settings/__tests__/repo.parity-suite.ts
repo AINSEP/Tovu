@@ -229,8 +229,8 @@ function registerForeignKeyCase({ current }: { current: Current }, _optional = {
   test("workspace FKs reject orphans and restrict deletion without cascading settings history", async () => {
     const { kernel, repo } = current();
     const records = scopedValues({});
-    await assert.rejects(repo.saveWorkspaceValue({ ...records.workspace, workspaceId: "missing" }), /FOREIGN KEY constraint failed|violates foreign key constraint/);
-    await assert.rejects(repo.saveUserValue({ ...records.user, workspaceId: "missing" }), /FOREIGN KEY constraint failed|violates foreign key constraint/);
+    await assert.rejects(repo.saveWorkspaceValue({ ...records.workspace, workspaceId: "missing" }), /FOREIGN KEY constraint failed|violates (?:RESTRICT setting of )?foreign key constraint/);
+    await assert.rejects(repo.saveUserValue({ ...records.user, workspaceId: "missing" }), /FOREIGN KEY constraint failed|violates (?:RESTRICT setting of )?foreign key constraint/);
     assert.deepEqual(await repo.listWorkspaceValues({ workspaceId: "missing" }), []);
     assert.deepEqual(await repo.listUserValuesByWorkspace({ workspaceId: "missing" }), []);
     await repo.saveDefinition(definition({}));
@@ -239,9 +239,9 @@ function registerForeignKeyCase({ current }: { current: Current }, _optional = {
     await repo.saveUserValue(records.user);
     const history = { ...revision({}), seq: await repo.appendRevision(revision({})) };
     const removeWorkspace = () => kernel.execute(sql`DELETE FROM workspaces WHERE id = 'ws-a'`);
-    await assert.rejects(removeWorkspace(), /FOREIGN KEY constraint failed|violates foreign key constraint/);
+    await assert.rejects(removeWorkspace(), /FOREIGN KEY constraint failed|violates (?:RESTRICT setting of )?foreign key constraint/);
     await repo.deleteWorkspaceValue({ workspaceId: "ws-a", settingId: "setting-1" });
-    await assert.rejects(removeWorkspace(), /FOREIGN KEY constraint failed|violates foreign key constraint/);
+    await assert.rejects(removeWorkspace(), /FOREIGN KEY constraint failed|violates (?:RESTRICT setting of )?foreign key constraint/);
     assert.deepEqual(await repo.listUserValuesByWorkspace({ workspaceId: "ws-a" }), [records.user]);
     await repo.deleteUserValue({ workspaceId: "ws-a", principalId: "reader", settingId: "setting-1" });
     await removeWorkspace();

@@ -60,7 +60,9 @@ export async function privacyRouteFixture({ t }: { t: TestContext }, { collision
   const config = await readSiteConsentAuthoringSettings({ settingsRepo: deps.settingsRepo, workspaceId: deps.workspaceId });
   const page = await deps.postRepo.findBySlug({ workspaceId: deps.workspaceId, slug: config.privacyPolicyUrl.slice(1) });
   assert.ok(page, 'bootstrap must create and link a stored Page');
-  await addRouteContent({ deps, slug: 'consent-proof', title: 'Consent proof', kind: 'page' });
+  // Give the audit its own complete public document; the minimal theme has no CMS page shell.
+  await addRouteContent({ deps, slug: 'consent-proof', title: 'Consent proof', kind: 'page',
+    html: `<!doctype html><html><head>${LOADER}</head><body><main>Consent proof</main></body></html>` });
   const app = createApp(deps);
   const auditApp = createApp(deps, { consentAudit: true });
   const service = createSiteConsentService({ ports: { ...siteConsentPorts({ deps }),

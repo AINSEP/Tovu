@@ -26,7 +26,12 @@ export function loadBundledLoginProviders(required: { sourceRoot: string }, _opt
   return loadBundled({ ...required, bundledContributionSources, loadPluginContributionsFromSource, parseLoginProviders,
     sha256Hex: ({ text }) => createHash("sha256").update(text).digest("hex"),
     readManifest: async ({ plugin }) => JSON.parse(await readFile(path.join(plugin.packageRoot, "plugin.json"), "utf8")),
-    acceptsManifest: ({ manifest, plugin }) => readAgentPluginPortableExtension({ value: manifest }, TOVU_AGENT_PLUGIN_IDENTITY_READ)?.id === `tovu/${plugin.pluginId}`,
+    // Only this product-owned source root is read here. Portable Jini presets and Tovu's
+    // composed overlays use different namespaces; installed packages still require full pin admission.
+    acceptsManifest: ({ manifest, plugin }) => {
+      const id = readAgentPluginPortableExtension({ value: manifest }, TOVU_AGENT_PLUGIN_IDENTITY_READ)?.id;
+      return id === `tovu/${plugin.pluginId}` || id === `jini/${plugin.pluginId}`;
+    },
   });
 }
 

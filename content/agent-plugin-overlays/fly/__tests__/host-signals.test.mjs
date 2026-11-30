@@ -36,7 +36,8 @@ test("Fly's host declaration is plain manifest data, synchronously readable befo
   ]);
   const declaration = readBundledHostSignalDeclaration({ sourceRoot, sources: bundledContributionSources }, TOVU_AGENT_PLUGIN_IDENTITY_READ);
   assert.deepEqual(declaration.signals, extension.hostSignals);
-  assert.equal(declaration.deploymentAdvice, "Set TOVU_RUNTIME_MODE=production (fly.toml and docker-compose.yml already do).");
+  // Portable Fly metadata contains host facts. Tovu owns its runtime-mode advice at boot.
+  assert.equal(declaration.deploymentAdvice, undefined);
 });
 
 for (const app of [undefined, "", " ", "0", "app"]) for (const machine of [undefined, "", " ", "0", "machine"]) for (const alloc of [undefined, "", " ", "0", "alloc"]) {
@@ -93,7 +94,7 @@ test("boot labels, ordering and full warning bytes stay identical, including inc
   assert.deepEqual(lines, ['[boot-readiness] WARNING: this server looks deployed (Fly.io (FLY_APP_NAME)) but TOVU_RUNTIME_MODE is not "production": production boot checks are off. Set TOVU_RUNTIME_MODE=production (fly.toml and docker-compose.yml already do).']);
   // Advice was unconditional legacy copy, even when another deployment signal was the trigger.
   const noMatch = evaluateHostSignals({ env: {}, declaration: { signals: extension.hostSignals, deploymentAdvice: extension.deploymentAdvice } });
-  assert.ok(collectBootReadinessWarnings({ env: {}, mode: "local", deploymentSignals: ["container (/.dockerenv)"], agentPermissionMode: "bypass" }, { hostSignals: noMatch })[0].endsWith(extension.deploymentAdvice));
+  assert.ok(collectBootReadinessWarnings({ env: {}, mode: "local", deploymentSignals: ["container (/.dockerenv)"], agentPermissionMode: "bypass" }, { hostSignals: noMatch })[0].endsWith("Set TOVU_RUNTIME_MODE=production (fly.toml and docker-compose.yml already do)."));
 });
 
 /** Compare thrown proxy errors as data; no assertion runs inside this catch boundary. */

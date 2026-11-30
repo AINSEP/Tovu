@@ -1,5 +1,6 @@
 import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
 import fs from "node:fs";
@@ -18,7 +19,7 @@ async function retirementFixture({ t, requestHttp }: {
   const siteDir = path.join(switcherBase, "sites/slow");
   fs.mkdirSync(siteDir, { recursive: true });
   fs.writeFileSync(path.join(siteDir, "config.json"), JSON.stringify({ name: "slow" }));
-  fs.writeFileSync(path.join(siteDir, ".site-meta.json"), JSON.stringify({ siteId: "retirement", templateId: "blank",
+  fs.writeFileSync(path.join(siteDir, ".site-meta.json"), JSON.stringify({ siteId: randomUUID(), templateId: "blank",
     templateVersion: "1", schemaTag: "test", schemaVersion: 0, createdAt: "2026-11-29" }));
   const child = Object.assign(new EventEmitter(), { pid: 4_194_401, stdout: new PassThrough(), stderr: new PassThrough() });
   const local = createLocalSiteProcessPort({ switcherBase }, {

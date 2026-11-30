@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
+import { TOOL_CATALOG_TOOLS } from "@jini-ai/mcp";
 
 import { agentPluginSourceDir } from "../../../../../../../development/test-support/agent-plugin-source.mjs";
 import { RETIRED_READ_TOOL_TO_CARD } from "../../../../assistant/content-read-tool.js";
@@ -101,7 +102,8 @@ test("Part C discovers the active theme through the site profile, rather than tr
 });
 
 test("every tool tovu-theme's skill and references cite is a real native tool or a per-plugin tool", async () => {
-  const declared = new Set(Object.keys(nativeToolMetadata.byId));
+  // Discovery tools belong to the MCP transport, outside the delegated native registry.
+  const declared = new Set([...Object.keys(nativeToolMetadata.byId), ...TOOL_CATALOG_TOOLS.map(tool => tool.name)]);
   const unknown: string[] = [];
   for (const { name, text } of await readSkillTree(THEME_SKILL_DIR)) {
     unknown.push(...unknownToolIds(name, citedToolIds(text), declared));

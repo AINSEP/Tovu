@@ -41,7 +41,7 @@ function registerTenantPurge({ current }: { current: Current }, _optional = {}):
     const f = serviceFixture(current());
     const seeded = await seedPurge(f);
     const remove = () => f.kernel.execute(sql`DELETE FROM workspaces WHERE id = 'ws-a'`);
-    await assert.rejects(remove(), /FOREIGN KEY constraint failed|violates foreign key constraint/);
+    await assert.rejects(remove(), /FOREIGN KEY constraint failed|violates (?:RESTRICT setting of )?foreign key constraint/);
     assert.deepEqual(await purgeTenantSettings({ deps: f.deps, input }), { purgedCount: 4 });
     assert.deepEqual(await f.repo.listWorkspaceValues({ workspaceId: "ws-a" }), []);
     assert.deepEqual(await f.repo.listUserValuesByWorkspace({ workspaceId: "ws-a" }), []);

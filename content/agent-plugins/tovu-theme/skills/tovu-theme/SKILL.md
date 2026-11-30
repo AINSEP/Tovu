@@ -33,7 +33,7 @@ This plugin covers three jobs that share one theme format:
 - **Job B — convert an existing static site** (Part B below): someone has a plain HTML/CSS/JS
   site and wants it running as a Tovu theme. If they pointed you at a folder that looks like a
   website, this is the job.
-- **Job C — match a reference** (Part C below): the owner gives a URL, a screenshot or a picture.
+- **Job C — match a reference site** (Part C below): the owner gives a URL, a screenshot or a picture.
   Match the named page or section in page HTML. Only a whole-site or shared-theme request goes
   through the inactive theme scaffold and theme comparison loop.
 
@@ -711,7 +711,7 @@ Create no CMS Page rows in this branch.
 - Report which branch ran, theme id, Media imports, Pages created/updated and their publication
   state (or static `publishedPages`), moved entries, and what is incomplete.
 
-# Part C — Match a reference page or theme
+# Part C — Match a reference site, page or theme
 
 ## C0 — Choose the requested scope
 
@@ -740,6 +740,8 @@ theme.css under a `ground.css` and its headings stayed Geist). Rewrite the token
 `css/theme.css` themselves with the source's design system, and delete scaffold rules the source
 has no use for. Replace the scaffold's fonts: `--font-display`, `--font-body`, the `@font-face`
 rules and any font link in each page's `<head>` name the source's fonts, not the starter's.
+
+For mobile comparison, use the mobile preset (~375px) and report the returned viewport size.
 
 **Use supplied assets.** Use supplied assets and identify missing ones. Preserve the owner's
 actual photos; do not silently replace them with similar ones from Media. Use the saved public

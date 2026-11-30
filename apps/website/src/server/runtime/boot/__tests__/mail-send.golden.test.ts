@@ -51,7 +51,9 @@ async function rig(input: { provider?: string; key?: boolean; sender?: { email?:
   const adapters: MailAdapterRegistry = { refusals: [], list: () => active && !input.unavailable ? [{ pluginId: 'resend', descriptor, module: realModule }] : [] };
   const required: SiteMailerRequired = {
     resolve: { workspaceId: WS, mode: 'production', customCredentialRepo: repo, sealer,
-      httpClient: { send: async request => { http.push(request); return { status: 200, headers: {}, bodyText: JSON.stringify({ id: `mail-${http.length}` }) }; } },
+      httpClient: { send: async ({ method, url, headers, body, timeoutMs }) => {
+        // Record the outbound wire request, excluding compatibility aliases on the port envelope.
+        http.push({ method, url, headers, body, timeoutMs }); return { status: 200, headers: {}, bodyText: JSON.stringify({ id: `mail-${http.length}` }) }; } },
       loadMailAdapters: async () => adapters, log: () => {}, warn: () => {}, clock,
       createSmtpTransport: config => ({ sendMail: async ({ mail }) => { smtp.push({ config, mail }); return { messageId: 'smtp-1' }; } }), // the port takes `({ mail })`
     },

@@ -524,7 +524,9 @@ test("provisionAgentPluginMcpServers: a per-server existence-read rejection is r
   assert.deepEqual(result.provisioned, ["beta"], "a rejected lookup for alpha must not stop beta from being created");
   assert.equal(result.failed.length, 1);
   assert.equal(result.failed[0]?.serverKey, "alpha");
-  assert.match(result.failed[0]?.reason ?? "", /transient lookup failure/);
+  // Store exceptions can carry credentials; the outward failure keeps the class, not raw text.
+  assert.equal(result.failed[0]?.reason, "the MCP server row could not be saved (Error)");
+  assert.doesNotMatch(JSON.stringify(result), /transient lookup failure/);
 
   const views = await listExternalMcpServerViews({ deps: { repo: deps.repo }, workspaceId: "ws-1" });
   assert.equal(views.length, 1);

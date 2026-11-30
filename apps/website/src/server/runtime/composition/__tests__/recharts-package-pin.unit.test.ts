@@ -19,12 +19,14 @@ function packagedManifest(): PackagedManifest {
 
 // Pin drift is how charts silently fell back to the table (pin 0.7.0 against an installed 0.7.1): the
 // bundle folder is named for the PACKAGE version, so the dependency must be exact and equal to the pin.
-test("the pin is the exact version the manifest declares and the lockfile installs", () => {
+test("the package is exact and locked, and its payload matches the reviewed pin", () => {
   const root = path.resolve(import.meta.dirname, "../../../../../../..");
   const declared = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).dependencies[RECHARTS_PACKAGE_NAME];
   const locked = JSON.parse(readFileSync(path.join(root, "package-lock.json"), "utf8")).packages[`node_modules/${RECHARTS_PACKAGE_NAME}`].version;
-  assert.equal(declared, RECHARTS_BROWSER_APPROVAL.version, `${RECHARTS_PACKAGE_NAME} must be an exact version equal to the pin, not a range`);
-  assert.equal(locked, RECHARTS_BROWSER_APPROVAL.version);
+  // Package releases can retain an unchanged provider payload under its own version directory.
+  assert.match(declared, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/, `${RECHARTS_PACKAGE_NAME} must be exact, not a range`);
+  assert.equal(locked, declared);
+  assert.equal(packagedManifest().version, RECHARTS_BROWSER_APPROVAL.version);
 });
 
 test("the source directory is the pinned version inside the installed package, not content/plugins", () => {

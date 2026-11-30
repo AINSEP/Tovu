@@ -81,7 +81,7 @@ test('ordered binary import batch results identify the bytes immediately before 
   const second = Buffer.concat([FONT, Buffer.from([2])]);
   const f = importFixture({ t, incoming: [first, second] });
   fs.writeFileSync(path.join(f.themeDir, URL_INPUT.path), FONT);
-  const batch = await f.runImport({ toolId: 'theme_import_file_from_url', input: { items: [URL_INPUT, URL_INPUT] } }) as {
+  const batch = await f.runImport({ toolId: 'theme_import_file_from_url', input: { items: [URL_INPUT, { ...URL_INPUT, url: 'https://fonts.example.test/font-v2.woff2' }] } }) as {
     results: Array<{ ok: boolean; result: ImportResult }>;
   };
   assert.deepEqual(batch.results.map(item => item.ok), [true, true]);

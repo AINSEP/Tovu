@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { listAssistantAgents } from "#src/assistant/agents";
 import { ownerChatRunHandler, routineCatchUpText } from "../serving-routines.js";
 
 /**
@@ -47,7 +46,7 @@ test("the catch-up copy matches the handler's contract", () => {
   assert.equal(routineCatchUpText({ localTime: "9:00" }), "Tovu was closed or asleep at 9:00.");
 });
 
-test("a late run for a creator who still owns the site is prepared with an installed agent and the catch-up copy in local time", async () => {
+test("a late run for a creator who still owns the site is prepared with an available agent and the catch-up copy in local time", async () => {
   const slotAt = Date.UTC(2026, 0, 5, 9, 30);
   const asked: unknown[] = [];
   const stores: unknown[] = [];
@@ -58,7 +57,9 @@ test("a late run for a creator who still owns the site is prepared with an insta
       create: async () => ({}),
       appendMessage: async ({ message }: { message: { id: string; role: string; content: string } }) => { messages.push(message); return message; },
     }; } } as never;
-  const wiring = ownerChatRunHandler({ routeDeps, access: async ({ actor }) => { asked.push(actor); return true; } }, { acceptanceDeps: deps });
+  const wiring = ownerChatRunHandler({ routeDeps, access: async ({ actor }) => { asked.push(actor); return true; } }, { acceptanceDeps: deps,
+    agents: { list: async () => [{ id: "claude", name: "Claude Code", available: true, authStatus: "ok" }] },
+  });
   assert.ok(wiring.createRunHandler);
   const handler = wiring.createRunHandler({ approvals: { track: () => {}, untrack: async () => {} }, updateRun: ({ patch }) => { patches.push(patch); } });
   const handle = await handler({ routine: { id: "r1", name: "Digest", prompt: "Summarise the week.", creatorId: "owner-1", agentId: null, model: null,
@@ -69,8 +70,7 @@ test("a late run for a creator who still owns the site is prepared with an insta
   await handle.prepare!(run);
   assert.deepEqual(asked, [{ principalId: "owner-1", workspaceId: "ws-1" }]);
   assert.deepEqual(stores, [{ kind: "user", workspaceId: "ws-1", userId: "owner-1" }], "the conversation is the still-current owner's");
-  const installed = (await listAssistantAgents()).map((agent) => agent.id);
-  assert.equal(installed.includes(String(run.agentId)), true, `chose ${String(run.agentId)} from ${installed.join(", ")}`);
+  assert.equal(run.agentId, "claude", "the available injected agent is selected");
   assert.equal((patches[0] as { agentId?: unknown }).agentId, run.agentId);
   assert.equal(messages[0]?.role, "user");
   assert.equal(messages[0]?.content, `Tovu was closed or asleep at ${new Date(slotAt).toLocaleString()}.\n\nSummarise the week.`);

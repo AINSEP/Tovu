@@ -220,6 +220,8 @@ test("admin redirects create route: a body-less request (no req.body at all, dir
   const handler = extractRouteHandler(app, "post", "/api/admin/v1/workspaces/:workspaceId/redirects");
   const { res, capture } = createCapturingResponse();
 
+  // Direct invocation bypasses the session middleware; supply its principal before testing parse.
+  res.locals.principal = { id: await deps.ownerPrincipalId };
   await handler({ params: { workspaceId: deps.workspaceId } }, res);
 
   assert.equal(capture.statusCode, 400);
