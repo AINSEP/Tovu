@@ -104,3 +104,29 @@ Verification pass: rebuild exit 0. FAILURE pnpm guard exit 1 — 1 violation: R6
 ## 2026-11-30T08:02:15Z — PROGRESS
 
 Verification: typecheck exit 0; scripts vitest exit 0 (all 70 files green); test:scripts:node 48/51 — only the 3 infra-retirement REAL BUG tests (deliberately red). Per-package re-runs in progress.
+
+## 2026-11-30T08:21:47Z — DONE
+
+Verification pass on fix/old-reds-jini @ ff45f64bf1 (after full rebuild): typecheck 0; scripts vitest 0 (70/70 files); test:scripts:node 48/51 (3 = infra-retirement REAL BUG); packages agent-runtime, core, db, http-kit, integrations, plugin-fixture-provider, provider-plugins, agent-plugins, admin: exit 0; cms 1 failed / 10988 passed (Q-JB02-8 REAL BUG); user-management only newsletter REAL BUG; examples neutral-host, minimal-host (health-boot), reference-web (e2e 3/3 with browser): exit 0. Working tree clean. Nothing pushed to main.
+
+Branch: fix/old-reds-jini (Jini), 23 commits on origin/main, head ff45f64bf1: a6f5a044b2 fcafa7ad67 78631b5db8 a067117c14 2f6265ba4c 822bc7c1c7 7ff98c9e9d 14787d5794 6c29384919 fd96e8a3c4 099cb7c73f 1d04710230 d9cebb8b30 cc47f27934 149970174b f9c734caae 8a2c08663f b4400bb98e c36d572bd3 632266cb9b 31dae5673f a69ec00ca8 ff45f64bf1.
+
+FIXED (by file): scripts/__tests__: check-env-access, check-error-disclosure-callers, fetch-query-isolation, leaf-import-closures, coupling-isolation (+1 extra test), check-package-layers.injection (code: admin css token), extract-s3-source-contracts (2), optional-peer-contract (3; manifests), plugin-release-consistency, check-why-comments (vitest exclude), connection-card.packed. Packages: agent-runtime loads-without-integrations (11), core provider-neutral (3; code), db loads-without-driver (2; code: restored export), http-kit http-error-log-redaction, integrations vault-adapter, plugin-fixture-provider package.test, cms-forms package-boundary ('0.7.2' pin), cms universal-entries.boundary (code: jsdom leak), cms create-tables.reference, provider-plugins observability-opentelemetry (3) + observability-sentry (1) + 5 distribution tests, agent-plugins y5m-plugin-memory + memory.integration (non-root EACCES), examples/neutral-host neutral-host (8) + contribution-contracts, examples/minimal-host health-boot (code: pack JSON parse), reference-web composer-hit-targets fixture.
+
+ENV-ONLY: examples/reference-web e2e chat-layout (2) + composer-hit-targets (1) — skip with named reason when Playwright/browser absent (CI workspace job); pass 3/3 with a browser; JINI_REQUIRE_BROWSER_TESTS=1 forces them.
+
+REAL BUG (left red, need owner decision):
+- scripts/__tests__/integration/infra-retirement.integration.test.ts :: 3 tests — deliberately red until infra shim release + outbox handoff; Tovu still imports @jini-ai/infra/events/memory-bus. In CI also crashes at file level (no ../Tovu checkout).
+- packages/user-management/src/newsletter/__tests__/lists-subscriptions.bug-1128b.test.ts :: Q-JB03-3, Q-JB03-4 — newsletter list/subscription saves have no compare-and-set.
+- packages/cms/src/publish/content/__tests__/sql-baseline-repo.bug-1128b.test.ts :: Q-JB02-8 — baseline upsert unconditional, no version column; port-contract decision (Tovu has a sibling sqlite adapter).
+
+NOT REACHED: none.
+
+Concerns for owner:
+1. pnpm guard fails (pre-existing on main): R6-internal-leak packages/plugins/src/host/__tests__/unit/capability-tools.extract-s6.unit.test.ts (from ad0ea4298a).
+2. coupling-isolation expected owner sets grew a lot (command 12->33, process 21->61, proxy-env 8->25, model-discovery 4->23); traced to deliberate commits but worth a glance.
+3. 3 cms subpaths relabelled universal->node in cms package.json (they really use jsdom) — consumer-visible metadata.
+4. optional-peer audit ignores react for JSX-only .tsx; some new optionalPeers texts name .hooks subpaths.
+5. Packing @jini-ai/plugin-catalog regenerates tracked catalog.json with a diff.
+6. No changesets added for manifest text edits.
+Two untested WIP commits (d1508b36a0, 37eabd5cd0) were the cause of real regressions (vendor names in core; dropped public db export).
