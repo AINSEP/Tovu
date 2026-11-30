@@ -118,3 +118,11 @@ Dispatched a02. Running: g12, a01, a02.
 - REAL BUG (Jini): components/__tests__/AssistantDock.hooks.unit.test.tsx :: hasStoredAdminKey falls back to false — Jini useStoredAdminKey leaves null on load failure; extraction ff00d90b9d dropped setHasStoredAdminKey(false). Needs Jini release.
 - tsc --noEmit (apps/admin) 0 errors; eslint 0 errors. Commits 2e648d02ae..7da589f607 (10).
 Dispatched a03. Running: g12, a02, a03. Remaining queue: g13, a04.
+
+## 2026-11-30T08:44:46Z — PROGRESS (g12 done)
+
+**g12** (16 files): 15 fixed. Code fixes: apps/admin now declares @jini-ai/mcp in package.json + lock (was only root-hoisted); 5 dev scripts (backfill-slug-collision-defaults, cleanup-stale-owner-sessions, convert-legacy-doc-pages-to-html, backfill-media-slugs, backfill-trashed-items) pass `copies: processCopyCoordinator` to SqliteDbOpsAdapter — `--apply` crashed before (the CI "withCopyPublication of undefined" errors); admin Routines poll uses startVisibleInterval (pauses hidden); check-admin-api-routes.ts fixed after urls.ts deletion (now checks 0 calls — admin API clients moved to Jini). **Owner please review 3 new idle-motion allowlist entries:** desktop main index.ts 5s interlock heartbeat, storage-idle-compaction.ts, starter theme-toggle.js. Stale: CLI writers {message}, s3 barrels moved to @jini-ai/devops, eslint error-gate fixtures re-copied, TRASH_RETENTION_DAYS 30, bundled plugin selection, dependency-cruiser fixture, desktop-assistant-admission store path, openapi nextCursor/If-Match.
+- REAL BUG: development/scripts/__tests__/dead-path-sweep.test.ts :: no path reference outside the known-broken register — left: check-tool-guides.ts:48-49 (../Jini-relative paths), coverage-changed.ts:34,35,601 (local ADS-memory/.local-artifacts paths), route-coverage-lib.ts:64 (name fragment). Needs sweep rule or script change (owner). Removed 2 secret-scan allowlist entries for untracked files.
+- Observed: secret-scan script crashes with ERR_STRING_TOO_LONG on this tree (unconfirmed cause) — passed to g13.
+- Commits ed08d4055d..2002dbf804 (16).
+Dispatched g13. Running: a02, a03, g13. Remaining queue: a04.
