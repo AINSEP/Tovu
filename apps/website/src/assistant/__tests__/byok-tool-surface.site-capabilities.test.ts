@@ -8,6 +8,7 @@ import { createByokToolSurface, type ByokToolSurfaceDeps } from "../byok-tool-su
 import { runWithDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
 import { summarizeToolDescription } from "@jini-ai/cms/site-inspection/site-capabilities";
 import { FRONTEND_CONTROL_CAPABILITIES } from "../frontend-control-capabilities.js";
+import { createChatSettingsGetRegistration } from "@jini-ai/daemon/chat-settings";
 
 import { installFirstPartyToolContributors } from "../../server/runtime/composition/tool-catalog-manifest.js";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
@@ -145,4 +146,32 @@ test("daemon browser descriptions stay request-local and preserve site-owned cat
     assert.equal(section.data!.total, baseRows.length + 1);
   });
   assert.deepEqual(await describeCapabilitiesTools(surface), baseline, "a later BYOK call must retain its own catalog");
+});
+
+test("daemon launch settings have their owner's purpose exactly once without a BYOK executor", async () => {
+  const surface = createByokToolSurface(Object.assign(fakeRouteDeps(), { reporter: testToolReporter() }), { contributions, installExtensions: false });
+  const descriptor = createChatSettingsGetRegistration({ readSnapshot: () => assert.fail("describing settings must not read a launch snapshot") }).descriptor;
+  const tools = await runWithDaemonCallContext({ context: { localToolIds: [descriptor.id, descriptor.id, "page.navigate", "page.navigate"] },
+    fn: () => describeCapabilitiesTools(surface) });
+  assert.equal(tools.status, "ok");
+  const rows = tools.data!.domains.flatMap(domain => domain.tools);
+  assert.equal(rows.filter(row => row.id === descriptor.id).length, 1);
+  assert.equal(rows.find(row => row.id === descriptor.id)!.summary, summarizeToolDescription({ description: descriptor.description! }));
+  assert.equal(rows.filter(row => row.id === "page.navigate").length, 1);
+  assert.equal(surface.registry.has({ toolId: descriptor.id }), false, "the daemon retains the snapshot executor and its run/principal gate");
+  const direct = await surface.executeMetaTool({ principal: PRINCIPAL, run: RUN, call: { name: "execute_delegated_tool", input: { toolId: descriptor.id, input: {} } } });
+  assert.equal(direct.isError, true, "projected guidance must not grant direct BYOK execution");
+});
+
+test("daemon launch settings descriptions do not leak into another request or replace a site row", async () => {
+  const surface = createByokToolSurface(Object.assign(fakeRouteDeps(), { reporter: testToolReporter() }), { contributions, installExtensions: false });
+  const baseline = await describeCapabilitiesTools(surface);
+  const [settings, browser] = await Promise.all([["chat_settings_get", "pages_read_html"], ["page.navigate"]].map(localToolIds =>
+    runWithDaemonCallContext({ context: { localToolIds }, fn: () => describeCapabilitiesTools(surface) })));
+  const rows = (section: ToolsSection) => section.data!.domains.flatMap(domain => domain.tools);
+  assert.ok(rows(settings!).find(row => row.id === "chat_settings_get")!.summary.length > 0);
+  assert.equal(rows(browser!).some(row => row.id === "chat_settings_get"), false);
+  assert.deepEqual(rows(settings!).filter(row => row.id === "pages_read_html"), rows(baseline).filter(row => row.id === "pages_read_html"));
+  assert.equal(settings!.data!.total, baseline.data!.total + 1);
+  assert.deepEqual(await describeCapabilitiesTools(surface), baseline);
 });

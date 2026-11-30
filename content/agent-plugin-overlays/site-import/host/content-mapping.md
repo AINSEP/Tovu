@@ -1,6 +1,6 @@
 # Tovu write shapes for site-import
 
-Version: 1.0.0 (2026-11-02), split from the skill's content-mapping reference 1.1.0.
+Version: 1.1.0 (2026-11-30), split from the skill's content-mapping reference 1.1.0.
 
 The portable reference (`load_agent_plugin` with `pluginId: "site-import"`, `file: "references/content-mapping.md"`)
 owns the rules: slugs, idempotency, media, posts, pages, body conversion, links, SEO, menus,
@@ -41,11 +41,12 @@ lower-case letters, digits and dashes, at most 120 characters, and never `admin`
 
 ## 2. Idempotency
 
-For local-folder imports, idempotency applies only to known imported entries: retain the
-source-path → entry-id mapping from successful creates in this conversion or a trustworthy prior
-import report for the same source folder. A matching slug or kind alone is not provenance; if no
-reliable mapping is available, treat the existing entry as unrelated. `expectedVersion` guards
-concurrency, not provenance.
+For both public-URL and local-folder imports, idempotency requires provenance: retain the
+source-URL/source-path → saved-id mapping from successful creates in this conversion or a
+trustworthy prior import report for the same source. This includes pages, posts, menus and forms.
+A matching slug or kind alone is not provenance; if no reliable mapping is available, treat the
+existing record as unrelated and stage a separate copy at a free address. An owner can explicitly
+authorize a named replacement on the cutover card. `expectedVersion` guards concurrency, not provenance.
 
 1. Before planning, `content_read.content_post` once per `kind` (fields `id`, `kind`, `slug`,
    `title`, `version`, `author`, `showAuthor`) and index existing rows by slug.
@@ -54,6 +55,18 @@ concurrency, not provenance.
    `expectedVersion`; a `VERSION_CONFLICT` means a person edited it since.
 3. Menu reuse is `menus_update_menu_tree` with the menu's `version`.
 4. Duplicate redirects come back in `redirects_import`'s `failed` list.
+
+Before any update, read the selected record through its own read tool and copy its returned
+version into `expectedVersion`. SEO and content writes share the same entry row's version, so
+re-read after either write before the next one. Menu and form definition versions belong to
+their own records. In batches, each batch item needs its own id and `expectedVersion`;
+do not share one version at the top level for different records.
+
+On `VERSION_CONFLICT`, re-read the current record and compare the proposed change with the read
+it was based on. Preserve the person's intervening edits; if changes overlap, ask before writing.
+Never retry by simply replacing `expectedVersion` with the newest number and replaying the old
+payload. A refused permission or not-found response leaves that item incomplete; do not switch
+identity, enable a plugin, widen a grant or fall back to shell writes to finish it.
 
 ## 3. Media
 
@@ -110,7 +123,25 @@ yet: a separately editable excerpt remains future work.
 
 ## 8. SEO per entry
 
-`seo_set_entry_overrides { entryId, title, description, ogImage }`.
+Read `content_read.seo_entry_meta` with canonical `id` before writing. Copy its returned
+`meta.version` into `expectedVersion` in
+`seo_set_entry_overrides { entryId, expectedVersion, title, description, ogImage }`.
+SEO and content writes share the entry's version: either write invalidates an earlier read's
+version. Re-read after saving the Page body or SEO; do not reuse a version from before that save.
+The read card uses `id`; the write tool uses `entryId`. Keep omitted fields unchanged; send
+`null` only to clear an override intentionally. Do not replace site-wide SEO settings for a
+single imported entry.
+
+These JSON examples show tool inputs; substitute the actual saved entry id and returned version.
+The example number is illustrative, never a default.
+
+```json
+{"toolId":"content_read.seo_entry_meta","input":{"id":"imported-page-id"}}
+```
+
+```json
+{"toolId":"seo_set_entry_overrides","input":{"entryId":"imported-page-id","expectedVersion":3,"title":"About our studio","description":"Meet the people behind our studio."}}
+```
 
 ## 9. Menu
 
@@ -144,6 +175,25 @@ The footer partial renders each one under its heading with
 marker's `id` as a menu slug first. Re-running replaces the tree with `menus_update_menu_tree`
 using the same item ids.
 
+For a verified prior import or an explicitly approved existing menu, first read
+`content_read.menu` with canonical `id`. A matching slug is not permission to replace a menu.
+`menus_update_menu_tree` is a whole-tree replace: include every retained item, including its
+children and attrs. Copy existing `entryType` and `lastKnownHref` hints unchanged. Use the menu's
+`id` and `expectedVersion` from its returned `version`; keep the current live menu serving until
+the approved cutover. Changing its tree can change a live menu immediately, even without calling
+`menus_assign_location`. Stage a separate menu if that live change was not approved.
+
+```json
+{"toolId":"content_read.menu","input":{"id":"imported-menu-id"}}
+```
+
+This example assumes the read returned exactly the two retained items below and version 7.
+For a different read, start from that complete tree and apply only the approved changes.
+
+```json
+{"toolId":"menus_update_menu_tree","input":{"id":"imported-menu-id","expectedVersion":7,"items":[{"id":"home","label":"Home","target":{"kind":"route","route":"home"}},{"id":"about","label":"Our studio","target":{"kind":"entryRef","entryId":"imported-page-id","entryType":"page","lastKnownHref":"/about"}}]}}
+```
+
 ## 10. Redirects
 
 ```
@@ -154,3 +204,62 @@ redirects_import { rules: [
 ```
 
 Read `failed` in the result: a duplicate means it already exists; anything else is reported.
+
+## 11. Forms
+
+Forms stay excluded from automatic migration. Use this recipe only when the owner explicitly asks
+to rebuild a working form in the imported page; otherwise list the source form as not imported,
+as the portable skill requires. An import request alone does not authorize restoring its delivery.
+
+An imported form needs a native definition and a place to render it. Its source `action` endpoint
+is not automatically reused: report external destinations and unsupported field behavior instead
+of copying credentials, hidden tokens or an old submission script. Do not promise that copying
+the markup preserves delivery.
+
+Discover `forms_list_providers` before choosing a collection provider. Explain its answer location
+and validation behavior, including any unavailable settings. Keep existing delivery, provider and
+notification settings unless their change is explicitly authorized; never guess recipients or
+enable a mail integration just to make the import look complete.
+
+```json
+{"toolId":"forms_list_providers","input":{}}
+```
+
+Find existing definitions through `content_read.form_definition`, listing first if the id is not
+known. Read one with canonical `id`. A write's `formId` is the definition's opaque id, not its slug.
+Reuse only a verified prior import or a named form the owner approved changing, as in §2.
+
+```json
+{"toolId":"content_read.form_definition","input":{"id":"imported-form-id"}}
+```
+
+For a new definition at a free slug, use the source's supported native fields. This minimal example
+keeps answers local with notifications disabled; it does not recreate an external delivery setup.
+Keep stable field ids from a verified previous import. Flag unsupported source fields for review.
+
+```json
+{"toolId":"forms_create_definition","input":{"name":"Contact","slug":"import-contact","fields":[{"id":"email","label":"Email","type":"email","required":true},{"id":"message","label":"Message","type":"textarea","required":true}],"notify":{"enabled":false,"recipients":[]}}}
+```
+
+For `forms_update_definition`, send `expectedVersion` from the definition's returned `version`.
+Omit unchanged fields. If changing fields, send the complete `fields` array: existing field ids
+cannot be dropped. The slug is immutable. This name-only example leaves fields, delivery and
+notifications intact; substitute the definition's actual id and version.
+
+```json
+{"toolId":"forms_update_definition","input":{"formId":"imported-form-id","expectedVersion":2,"name":"Contact us"}}
+```
+
+In an HTML Page or theme template, embed the returned definition id (or its slug) in a native
+marker: `<div data-embed-config='{"type":"form","id":"imported-form-id"}'></div>`. Save Page HTML
+through §5's versioned write contract; preserve draft intent. For a rich-text body, use a
+`contact-form` widget with `config: { formDefinitionId: <saved id> }`, then `widgets_insert_embed`;
+do not convert a rich-text page to HTML solely to add a form. Discover the widget tools' current
+schemas before creating or inserting the instance.
+
+Preview the saved draft and report unsupported controls and rendering warnings. Do not submit a
+test response without explicit authorization: submissions can send mail or reach a live provider.
+Keep delivery unverified until an authorized running-site check proves it. VERIFY IN CLOUD —
+check the rendered controls, validation, actual answer location and configured delivery, and any
+static-host republish needed after an approved provider change. A screenshot alone proves none
+of those effects.

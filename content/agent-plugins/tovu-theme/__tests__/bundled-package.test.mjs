@@ -77,6 +77,21 @@ test('the installed page recipe is readable through the read-only gateway and re
   assert.equal((await call({ input })).status, 'denied', 'the existing tool must recheck activation without a restart');
 });
 
+test('installed conversion guidance finishes editable and static branches with their actual preview targets', async t => {
+  const { call } = await installedTheme({ t });
+  const result = await call({ input: {} });
+  assert.equal(result.status, 'completed');
+  const skill = result.output.guidance;
+  const finish = skill.slice(skill.indexOf('## B4 — Finish either branch'), skill.indexOf('# Part C — Match a reference'))
+    .replace(/\s+/g, ' ');
+  assert.match(finish, /Editable branch.*content_post_preview.*entry ID/);
+  assert.match(finish, /Static branch.*no CMS Page rows.*web_screenshot_page.*themeId.*sitePath/);
+  assert.match(finish, /viewportSize.*savedFiles.*warnings/);
+  assert.match(finish, /host\/theme-screenshot-qa\.md/);
+  assert.match(finish, /unsupported widths.*unverified/);
+  assert.match(finish, /Explicit draft\/preview requests prevail/);
+});
+
 test('the theme package ships its v2 contract and teaches native tool authoring', async () => {
   const root = path.resolve(import.meta.dirname, '..');
   const packed = await packAgentPluginDirectory({ sourceDir: root });

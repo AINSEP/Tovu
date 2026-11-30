@@ -52,6 +52,7 @@ import { err, mapToolExecutionResult, ok, resolveDelegatedInput, type ByokMetaTo
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { readDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
+import { createChatSettingsGetRegistration } from "@jini-ai/daemon/chat-settings";
 import { FRONTEND_CONTROL_CAPABILITIES } from "./frontend-control-capabilities.js";
 
 
@@ -887,16 +888,21 @@ export function createByokToolSurface(routeDeps: ByokToolSurfaceRequired, option
   };
 }
 
-/** Rows for the ids the calling daemon runs itself (frontend control), which this registry lacks. */
+// The daemon scope registers only frontend control and chat_settings_get locally. Reuse the
+// latter's public descriptor owner; its handler and authenticated snapshot lookup stay in the
+// daemon. An unavailable lookup here prevents this description-only projection acquiring data.
+const DAEMON_LOCAL_DESCRIPTORS = new Map<string, ToolDescriptor>([
+  ...FRONTEND_CONTROL_CAPABILITIES.map(({ id, description, inputSchema }): [string, ToolDescriptor] => [id, { id, description, inputSchema }]),
+  ["chat_settings_get", createChatSettingsGetRegistration({ readSnapshot: () => undefined }).descriptor],
+]);
+
+/** Rows for the ids the calling daemon runs itself, which this registry lacks. */
 function withDaemonLocalTools({ entries }: { entries: ReturnType<typeof listToolCatalogEntries> }, _optional = {}): ReturnType<typeof listToolCatalogEntries> {
   const known = new Set(entries.map((entry) => entry.id));
-  const local = (readDaemonCallContext()?.localToolIds ?? []).filter((id) => !known.has(id));
+  const local = [...new Set(readDaemonCallContext()?.localToolIds ?? [])].filter((id) => !known.has(id));
   if (local.length === 0) return entries;
-  // The daemon owns membership; this site's manifest owns browser-action wording. Adding every
-  // manifest entry would advertise actions absent from the calling daemon or from a BYOK turn.
-  const descriptors = local.map((id): ToolDescriptor => {
-    const capability = FRONTEND_CONTROL_CAPABILITIES.find(entry => entry.id === id);
-    return { id, description: capability?.description ?? "", inputSchema: capability?.inputSchema ?? {} };
-  });
+  // The daemon owns membership; descriptor owners supply wording only. Adding the whole map
+  // would advertise actions absent from the calling daemon or from a direct BYOK turn.
+  const descriptors = local.map((id): ToolDescriptor => DAEMON_LOCAL_DESCRIPTORS.get(id) ?? { id, description: "", inputSchema: {} });
   return [...entries, ...listToolCatalogEntries({ list: () => descriptors })];
 }
