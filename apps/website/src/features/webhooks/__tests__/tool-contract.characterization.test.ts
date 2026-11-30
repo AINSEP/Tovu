@@ -182,7 +182,8 @@ test("(e) one success call per non-delete tool returns the model-facing view", a
   const updated = await call("webhooks_update_subscription", { subscriptionId: "sub-1", expectedVersion: 1, label: "Renamed", targetUrl: "https://example.test/renamed", topics: ["c"] });
   assert.deepEqual(updated, { subscription: view({ label: "Renamed", targetUrl: "https://example.test/renamed", topics: ["c"], version: 2, lastDelivery: deliveryView("d-new", "2026-11-02T00:00:00.000Z") }) });
   assert.deepEqual(await call("webhooks_pause_subscription", { subscriptionId: "sub-1" }), {
-    subscription: view({ label: "Renamed", targetUrl: "https://example.test/renamed", topics: ["c"], status: "paused", version: 2 }),
+    // Pausing is a versioned write too: it bumps the version the update left at 2.
+    subscription: view({ label: "Renamed", targetUrl: "https://example.test/renamed", topics: ["c"], status: "paused", version: 3 }),
   });
 });
 
@@ -212,7 +213,8 @@ test("(e) delete confirmed: the dialog names the subscription, the human's confi
   assert.match(html, /Hook sub-1/);
   assert.match(html, /<dt>Target origin<\/dt>\s*<dd>https:\/\/example.test<\/dd>/);
   assert.deepEqual(exchanges.deliver({ exchangeId, principalId: PRINCIPAL_ID, params: { decision: "confirm" } }, { toolId: "webhooks_delete_subscription" }), { ok: true });
-  assert.deepEqual(await pending, { deleted: true, cancelled: false, subscription: { ...DELETE_VIEW, status: "disabled", disabledAt: NOW } });
+  // The soft delete is a versioned write: version 1 -> 2.
+  assert.deepEqual(await pending, { deleted: true, cancelled: false, subscription: { ...DELETE_VIEW, status: "disabled", disabledAt: NOW, version: 2 } });
   assert.equal(fixture.saves.count, 1, "the soft delete writes exactly once");
   assert.equal((await fixture.repo.findById({ workspaceId: WORKSPACE_ID, id: "sub-1" }))?.status, "disabled");
 });
