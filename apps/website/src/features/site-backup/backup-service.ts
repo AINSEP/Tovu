@@ -33,7 +33,6 @@ import { backupPushUploadPolicy, CANCELLED } from "./push-manifest.js";
 import { SiteBackupPushJobs } from "@jini-ai/devops/backup/push-jobs";
 import { captureDatabaseSnapshot, checkSiteBackupLimits, collectSiteBackupFiles, type SiteBackupSources } from "./sources.js";
 import { formatByteSize, SITE_BACKUP_DATABASE_PATH, SITE_BACKUP_SCOPES, skipOversizedFiles } from "@jini-ai/devops/backup/site/sources";
-import { sanitizeShareDatabase } from "#src/server/runtime/composition/site-portability";
 
 /**
  * @file The site-backup service behind the agent tools `site_backup_plan` (read-only) and
@@ -111,7 +110,11 @@ const DEFAULT_COMMIT_MESSAGE = ({ siteName, createdAt }: { siteName: string; cre
 
 export const { planSiteBackup, pushSiteBackup } = createSiteBackupService<SiteBackupSources, SiteBackupPlanContent, SiteBackupToolDeps>({
   deps: { findReservedPath, CustomCredentialValidationError, normalizeWriteFilePath, validateBranch, validateCommitMessage, buildAuthorizationHeader },
-  siteBackupSanitize: sanitizeShareDatabase,
+  // Jini prefers the required request port. A global fallback would import composition back into
+  // this feature and conceal a missing host binding; never project with a different catalogue.
+  siteBackupSanitize: async (_required, _optional = {}) => {
+    throw new Error("Site backup cannot prepare the database: the host did not bind its trusted database sanitizer.");
+  },
   siteBackupPlanStore: DEFAULT_PLAN_STORE,
   createSiteBackupPushJobs: () => new SiteBackupPushJobs<PushResult>({}),
   /**
