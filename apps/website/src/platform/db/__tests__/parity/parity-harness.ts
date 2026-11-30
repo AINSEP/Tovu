@@ -209,7 +209,8 @@ export function parityDeps(mods: ParityModules, ctx: ParityContext) {
     vendor: { ...base, repo: new mods.vendorRepo.SqlVendorCredentialSetRepo(kernel) },
     source: { ...base, loadSourceControlProviders: async () => exampleRegistry({ probe: false, ids: ["github"] }), repo: new mods.sourceRepo.SqlSourceControlCredentialSetRepo(kernel) },
     peer: { ...base, repo: new mods.peerRepo.SqlPublishContentPeerRepo(kernel) },
-    mcp: { ...base, repo: new mods.mcpRepo.SqlExternalMcpServerRepo(mods.current ? { store: kernel } : kernel) },
+    // why: CURRENT_MCP_REPO already adapts the positional kernel to `{ store }`; wrapping twice loses the kernel.
+    mcp: { ...base, repo: new mods.mcpRepo.SqlExternalMcpServerRepo(kernel) },
     destination: new mods.destination.SealedDatabaseDestinationStore({ ...base, repo: new mods.destinationRepo.DatabaseDestinationRepo(kernel) }),
   };
 }
