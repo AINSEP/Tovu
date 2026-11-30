@@ -21,3 +21,10 @@ Workspace run (pnpm -r --no-bail test) still in progress; failures so far: agent
 
 FAILURE (env/runner): `timeout 900 pnpm -r --no-bail test` hit the 900s timeout: only 32 of the packages started; chat and cms were cut off (cms showed many [pglite] tests at 5–9s => load timeouts while 2 subagents also ran tests). NOT RUN: admin, agent-plugins, commerce, daemon, devops, mcp, node-adapters, provider-plugins, search, server, user-management + examples/*. Re-running those + chat + cms serially per package in background (900s each).
 Completed packages with failures: agent-runtime, core, db, http-kit, integrations, plugin-fixture-provider (1 file each) -> dispatched Group C subagent (also asked to check CI-known: '0.7.2' pin, newsletter lists-subscriptions.bug-1128b, contribution-contracts).
+
+## 2026-11-30T07:24:40Z — PROGRESS
+
+Group B DONE (subagent report; SHAs 14787d5794 timeouts, 6c29384919 coupling-isolation on fix/old-reds-jini).
+FIXED (test-side, no prod code): 4 real-tree-scan timeouts -> per-test 120s timeout with why-comment (same convention as check-runtime-cycles/optional-peer-contract); coupling-isolation: beforeAll + 2 scans 120s, and 5 reachability-set expectations updated — each growth traced to a deliberate commit (5f12a2970, 9a2bcb954, 1ff48eb52, de09c6ed1, 8fb8073b5, 1945f053c, af2389793); plus 1 extra test retitled/re-asserted after 980ccb89b moved ui-kit to devDeps. 44/44 pass. REAL BUG 0, ENV-ONLY 0.
+Concern for owner review: coupling-isolation expected lists grew substantially (command 12->33, process 21->61, proxy-env 8->25, model-discovery 4->23 files). Subagent says all core-internal, no new external deps; worth a human glance.
+Counts so far: fixed 10 / env-only 0 / real-bug 0.
