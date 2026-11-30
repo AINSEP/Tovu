@@ -48,9 +48,14 @@ find the existing one first.
    tags, `release/*` refs, and manual dispatches with a desktop tag. A branch push runs the gate without signing or creating a release.
 4. Download the draft release's artifacts and smoke-test each one before publishing.
    Run the desktop journeys against the downloaded packaged app from the repo root:
-   `TOVU_E2E_DESKTOP_APP="/path/to/Tovu.app" npm run e2e:desktop:app`.
-   The harness uses fresh user data and sites and logs the app path/version. Run on each
-   target machine; do not substitute the development build (`npm run e2e:desktop`).
+   `TOVU_E2E_DESKTOP_APP="/path/to/Tovu.app" npm run e2e:desktop:app -- --registry`.
+   This strict D1–D7 gate records the app version/bundle digest, every test attempt and the two
+   exact source-only D1 exclusions in a fresh `development/test-results/registry-gates/run-*`
+   directory. Retain that directory with the downloaded asset/checksums. The harness uses fresh
+   user data and bundled-CLI sites. Run both Mac artifacts on their matching target machines;
+   the existing `.app` resolver does not cover Windows installer acceptance. Keep the separate
+   Windows checks. See [registry gate setup and evidence](../../development/e2e/REGISTRY-GATES.md).
+   The development build (`npm run e2e:desktop`) has separate source evidence.
 5. Publish the draft. The stable `releases/latest/download/<fixed name>` URLs only resolve to
    real files once a release is published — they 404 against a draft.
 6. The fixed asset names, unchanged release to release:

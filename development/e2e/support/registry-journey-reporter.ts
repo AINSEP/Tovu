@@ -1,7 +1,8 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 import type { FullConfig, FullResult, Reporter, Suite, TestCase, TestError, TestResult } from "@playwright/test/reporter";
-import { registryStages, type RegistryStage } from "./registry-journey-policy.js";
+import { packagedDesktopStage, registryStages, type RegistryStage } from "./registry-journey-policy.js";
+import { readPackagedBundleEvidence } from "./packaged-desktop-evidence.js";
 
 interface RegistryTest {
   id: string;
@@ -13,20 +14,37 @@ interface RegistryTest {
 }
 interface RegistryReporterOptions { stage: string; root: string; output: string }
 
+function excludedRegistryTest({ stage, entry }: { stage: RegistryStage; entry: RegistryTest }, _optional = {}) {
+  return stage.allowedSkips?.some(({ file, title }) => entry.file === file && entry.title === title) ?? false;
+}
+
+function incompleteRegistryTest({ stage, entry }: { stage: RegistryStage; entry: RegistryTest }, _optional = {}) {
+  const expected = excludedRegistryTest({ stage, entry }) ? "skipped" : "passed";
+  return entry.expectedStatus !== expected || entry.attempts.length !== 1 || entry.attempts[0] !== expected;
+}
+
+function registryRequirementsPassed(
+  { status, errors, tests, problems }: { status: string; errors: number; tests: RegistryTest[]; problems: unknown[][] }, _optional = {},
+) {
+  return status === "passed" && errors === 0 && tests.length > 0 && problems.every((entries) => entries.length === 0);
+}
+
 export function evaluateRegistryEvidence(
   { stage, tests, status, errors }: { stage: RegistryStage; tests: RegistryTest[]; status: string; errors: number }, _optional = {},
 ) {
-  const missingFiles = stage.files.filter((file) => !tests.some((entry) => entry.file === file));
+  const missingFiles = stage.files.filter((file) => !tests.some((entry) => entry.file === file && !excludedRegistryTest({ stage, entry })));
   const missingTitles = stage.title && !tests.some((entry) => entry.title === stage.title) ? [stage.title] : [];
+  const exclusions = stage.allowedSkips ?? [];
+  const unreconciledExclusions = exclusions.filter(({ file, title }) => tests.filter((entry) => entry.file === file && entry.title === title).length !== 1);
   // A retry, expected failure or skipped body is useful diagnostic evidence, but cannot prove
   // that this registered journey completed successfully on this source state.
-  const incompleteTests = tests.filter((entry) => entry.expectedStatus !== "passed"
-    || entry.attempts.length !== 1 || entry.attempts[0] !== "passed");
+  const incompleteTests = tests.filter((entry) => incompleteRegistryTest({ stage, entry }));
   const unexpectedTests = tests.filter((entry) => !stage.files.includes(entry.file) || !stage.projects.includes(entry.project)
     || Boolean(stage.title && entry.title !== stage.title));
-  const passed = status === "passed" && errors === 0 && tests.length > 0
-    && missingFiles.length === 0 && missingTitles.length === 0 && incompleteTests.length === 0 && unexpectedTests.length === 0;
-  return { stage: stage.id, passed, status, errors, missingFiles, missingTitles, incompleteTests, unexpectedTests, tests };
+  const passed = registryRequirementsPassed({ status, errors, tests,
+    problems: [missingFiles, missingTitles, incompleteTests, unexpectedTests, unreconciledExclusions] });
+  return { stage: stage.id, passed, status, errors, missingFiles, missingTitles, incompleteTests, unexpectedTests,
+    exclusions, unreconciledExclusions, tests };
 }
 
 /** Added to, rather than substituted for, the existing reporters: the web cleanup reporter must
@@ -37,8 +55,8 @@ export default class RegistryJourneyReporter implements Reporter {
   private errors = 0;
 
   constructor(private readonly options: RegistryReporterOptions, _optional = {}) {
-    const stage = registryStages.find(({ id }) => id === options.stage);
-    if (!stage) throw new Error("Registry evidence: choose a registered web, pages-pin or desktop stage.");
+    const stage = [...registryStages, packagedDesktopStage].find(({ id }) => id === options.stage);
+    if (!stage) throw new Error("Registry evidence: choose a registered web, pages-pin, desktop or packaged-desktop stage.");
     this.stage = stage;
   }
 
@@ -62,9 +80,14 @@ export default class RegistryJourneyReporter implements Reporter {
   onEnd(result: FullResult): void | { status: "failed" } {
     const evidence = evaluateRegistryEvidence({ stage: this.stage, tests: [...this.tests.values()],
       status: result.status, errors: this.errors });
-    writeFileSync(this.options.output, `${JSON.stringify(evidence, null, 2)}\n`, { mode: 0o600 });
+    const bundle = this.stage.id === "packaged-desktop" ? readPackagedBundleEvidence({ output: this.options.output }) : undefined;
+    const bundleProblem = this.stage.id === "packaged-desktop" && !bundle
+      ? "Packaged registry has no valid bundle identity from global setup; confirm the downloaded Tovu.app was selected." : undefined;
+    const certificate = { ...evidence, passed: evidence.passed && !bundleProblem,
+      ...(bundle ? { bundle } : {}), ...(bundleProblem ? { bundleProblem } : {}) };
+    writeFileSync(this.options.output, `${JSON.stringify(certificate, null, 2)}\n`, { mode: 0o600 });
     // Returning "passed" could override a failure reported by the site-cleanup reporter.
-    if (!evidence.passed) return { status: "failed" };
+    if (!certificate.passed) return { status: "failed" };
   }
 }
 

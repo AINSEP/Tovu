@@ -5,7 +5,7 @@ import path from "node:path";
 /** Runner-only switch; never copied into the app's scrubbed environment. */
 export const IS_PACKAGED_DESKTOP = Boolean(process.env.TOVU_DESKTOP_E2E_APP);
 
-interface PackagedDesktopApp {
+export interface PackagedDesktopApp {
   inputPath: string;
   bundlePath: string;
   executablePath: string;

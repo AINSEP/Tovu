@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { IS_PACKAGED_DESKTOP, resolvePackagedDesktopApp } from "./_app-target.js";
+import { recordPackagedBundleEvidence } from "../support/packaged-desktop-evidence.js";
 
 /**
  * Fresh-build gate for the desktop journeys (SCOPE.md §3.2). `electron .` loads whatever is in
@@ -46,8 +47,12 @@ function assertFresh(built: string, sourceDir: string, fix: string): void {
 }
 
 export default async function desktopGlobalSetup(): Promise<void> {
+  if (process.env.TOVU_E2E_REGISTRY_STAGE === "packaged-desktop" && !IS_PACKAGED_DESKTOP) {
+    throw new Error("Packaged registry requires TOVU_DESKTOP_E2E_APP; refusing to build and certify a source app instead.");
+  }
   if (IS_PACKAGED_DESKTOP) {
     const app = resolvePackagedDesktopApp({ appPath: process.env.TOVU_DESKTOP_E2E_APP! });
+    recordPackagedBundleEvidence({ app, env: process.env });
     console.log(`desktop journeys: packaged app ${app.inputPath}; CFBundleShortVersionString=${app.version}; executable=${app.executablePath}`);
     return;
   }
