@@ -51,8 +51,10 @@ function readJsonFile({ dir, fileName }: { dir: string; fileName: string }, _opt
   const raw = fs.readFileSync(filePath, "utf8");
   try {
     return JSON.parse(raw);
-  } catch (err) {
-    throw new SiteDirInvalidError({ message: `${fileName} is not valid JSON: ${(err as Error).message}` });
+  } catch {
+    // V8's SyntaxError can quote private file bytes (including a symlink target's contents).
+    // Keep the failing site file and error kind, without retaining that message or its cause.
+    throw new SiteDirInvalidError({ message: `${fileName} is not valid JSON (SyntaxError; file contents redacted)` });
   }
 }
 

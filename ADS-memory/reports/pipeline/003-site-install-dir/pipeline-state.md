@@ -31,3 +31,9 @@ This records located evidence, not current acceptance. See [feature-review-gates
 | Security | One High; explicit sign-off required | 2026-07-28 | [SEC-003](../../security/SEC-003-site-install-dir-2026-07-28.md), SEC-003-01. No current acceptance inferred from later source changes. |
 
 The prior TODO statement that these stages never ran is incorrect. Their historical reports exist and failed; current closure remains unverified. No tests or executable review gates ran in this reconciliation.
+
+## Bounded remediation evidence — 2026-11-30 (T46)
+
+[CLI JSON diagnostic remediation note](../../code-review/T46-cli-json-diagnostics-2026-11-30.md): SEC-003-05's parser-message disclosure now has a code fix and six regression cases covering both site JSON files, direct reads and symlink targets, and the existing CLI exit-3 mapping. Tests were written first but were not executed in this dispatch; cloud execution is owed.
+
+SEC-003-05 remains PARTIAL because the separate terminal-control provenance warning is unresolved. No historical result, spec/hash, coverage decision, human sign-off or accepted inspection/security status is changed by this note.
