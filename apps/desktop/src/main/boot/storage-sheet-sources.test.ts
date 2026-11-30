@@ -184,3 +184,28 @@ test("a forgotten partition is named from its erased ledger record only, and an 
   t.after(() => fs.rmSync(unreadable.root, { recursive: true, force: true }));
   assert.equal(unreadable.sources.labelForPartition({ partition: partitionOf(erasedDir) }), undefined);
 });
+
+test("Storage listings preserve aliases, deduplicate dismissed folders and read registry changes immediately", async (t) => {
+  const w = world();
+  t.after(() => fs.rmSync(w.root, { recursive: true, force: true }));
+  fs.writeFileSync(w.projectsPath, JSON.stringify({
+    projects: [
+      { siteDir: w.dir("a"), createdAt: "2026-11-01T00:00:00.000Z", displayNameAlias: "Bakery" },
+      { siteDir: w.dir("old"), createdAt: "2026-11-01T00:00:00.000Z" },
+    ],
+    dismissed: [w.dir("a"), w.dir("live"), w.dir("old"), w.dir("live")],
+  }));
+  assert.deepEqual(await w.sources.listStrict(), {
+    state: "ok",
+    sites: [{ dir: w.dir("a"), label: "Bakery" }, { dir: w.dir("old"), label: "old" }],
+    dismissed: [{ dir: w.dir("live"), label: "live" }],
+  });
+
+  w.writeProjects([w.dir("live")], [w.dir("old"), w.dir("old"), w.dir("a")]);
+  assert.deepEqual(await w.sources.listStrict(), {
+    state: "ok",
+    sites: [{ dir: w.dir("live"), label: "live" }],
+    dismissed: [{ dir: w.dir("old"), label: "old" }, { dir: w.dir("a"), label: "a" }],
+  });
+  assert.deepEqual(w.calls.trashed, []);
+});

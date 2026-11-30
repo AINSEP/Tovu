@@ -146,6 +146,22 @@ test('S3 malformed, mismatched, extra-line and nonzero-success replies never lea
   }
 });
 
+for (const { name, output } of [
+  { name: 'an unsupported protocol version', output: { version: 2, ok: true, action: 'status', data: { legacy: 'none', entries: 0, grants: 0 } } },
+  { name: 'a non-boolean success flag', output: { version: 1, ok: 'true', action: 'status', data: { legacy: 'none', entries: 0, grants: 0 } } },
+]) {
+  test(`S3 refuses ${name} even when the action, data and exit status are valid`, async () => {
+    const f = fixture({ output, stderr: secret });
+    const result = await runOwnerStoreCli({ repoRoot, userDataDir, action: 'status', fields: {} }, f.options);
+    assert.deepEqual(result, {
+      version: 1, ok: false, action: 'status',
+      error: { code: 'operation-failed', message: 'The shared-key operation failed. Refresh the inventory and retry.' },
+    });
+    assert.deepEqual(JSON.parse(f.calls[0]!.stdin), { userDataDir });
+    assert.equal(f.calls[0]!.killed, false, 'a completed protocol refusal needs no process kill');
+  });
+}
+
 // Before: 'S3 export/restore keep the passphrase and backup path exclusively on stdin' (both actions).
 test('S3 a backup import keeps the passphrase and backup path exclusively on stdin', async () => {
   const filePath = path.join(tmpdir(), 'shared.tovu-owner-backup');
