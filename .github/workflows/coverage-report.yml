@@ -103,7 +103,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 40
         run: >-
-          npm --prefix apps/admin run test:cov -- --maxWorkers=2 --minWorkers=1
+          npm --prefix apps/admin run test:cov -- --maxWorkers=2
           --shard=${{ matrix.shard }}/8 --coverage.reportsDirectory="$GITHUB_WORKSPACE/coverage-shard"
       - name: Record test outcome
         if: always()
