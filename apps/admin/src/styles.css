@@ -141,9 +141,14 @@ input:focus, select:focus, textarea:focus {
    dark each get one baked to that theme's `--muted` hex. */
 select:not(:where([class*="tsqd"] select, [class*="tsqd"])) {
   appearance: none; -webkit-appearance: none; -moz-appearance: none;
-  padding-right: 2.25rem; cursor: pointer;
+  padding-inline-end: 2.25rem; cursor: pointer;
   background-image: var(--jini-control-chevron-image);
   background-repeat: no-repeat; background-position: right 0.7rem center; background-size: 14px;
+}
+/* Background positions have no inline-end equivalent. Match the control's inherited direction
+   so nested LTR fields in an RTL page keep their arrow beside the reserved padding. */
+select:not(:where([class*="tsqd"] select, [class*="tsqd"])):dir(rtl) {
+  background-position: left 0.7rem center;
 }
 select:not(:where([class*="tsqd"] select, [class*="tsqd"]))::-ms-expand { display: none; }
 :root[data-theme="dark"] select:not(:where([class*="tsqd"] select, [class*="tsqd"])) {
@@ -186,14 +191,14 @@ input[type="checkbox"], input[type="radio"] {
 .site-admin-starter-password { font-family: var(--font-mono); user-select: all; }
 /* Every masked secret field — `components/SecretInput` and the Jini ui-kit's password `TextField`
    (which wraps its whole `<label>` + input, toggle outside the label) — carries one eye toggle
-   inside the input's right edge. The input is padded so long values never run under it; the
+   inside the input's inline-end edge. The input is padded so long values never run under it; the
    button is a transparent 40px tap target centred on the ~37px input, so it overhangs invisibly
    instead of resizing the field. */
 .jini-secret { position: relative; display: flex; flex-direction: column; min-width: 0; }
-.jini-secret input { width: 100%; padding-right: 2.75rem; }
+.jini-secret input { width: 100%; padding-inline-end: 2.75rem; }
 .jini-secret-toggle {
   /* translateY, not a -20px margin: the phone-width 44px touch-target floor resizes the button. */
-  position: absolute; top: 50%; right: 0; width: 40px; height: 40px; min-height: 0; margin: 0; transform: translateY(-50%);
+  position: absolute; top: 50%; inset-inline-end: 0; width: 40px; height: 40px; min-height: 0; margin: 0; transform: translateY(-50%);
   display: inline-flex; align-items: center; justify-content: center;
   background: none; border: 0; box-shadow: none; padding: 0; border-radius: var(--r-sm); color: var(--muted); cursor: pointer;
 }
