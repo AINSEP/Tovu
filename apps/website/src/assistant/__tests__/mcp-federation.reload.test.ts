@@ -9,6 +9,7 @@ import * as shared from "@jini-ai/mcp/federation";
 import { FEDERATED_CONNECTION_DEFAULTS, type ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
 import type { FederatedMcpConnectionConfig, McpHttpLaunchSpec } from "@jini-ai/mcp/federation";
 import { createFederationReloadCoordinator as createTovuReloadCoordinator, type FederationReloadCoordinatorDeps } from "../mcp-federation/reload-adapter.js";
+import { InMemoryMcpSession } from "../mcp-federation/adapter.memory.js";
 
 // Exercise the daemon's reload-adapter binding with Tovu registration/attach ports.
 const selectUnadmittedConnections = (allConnections: readonly ResolvedFederatedConnection[], admittedConnectionIds: ReadonlySet<string>) =>
@@ -350,4 +351,39 @@ test("reload preserves the preset origin of a late connection without reclassify
   ]);
   assert.deepEqual((await coordinator.reload()).newlyAdmittedConnectionIds, []);
   assert.equal(connected.length, 2);
+});
+
+test("real reload admission forwards diagnostics and retries the injected connector after a failure", async () => {
+  const registry = fakeRegistry();
+  const base = connection("late");
+  const candidate = { ...base, config: { ...base.config, allowedToolNames: ["ping"], readOnlyRemoteNames: new Set(["ping"]) } };
+  const failure = new Error("sign-in pending");
+  const warnings: unknown[][] = [];
+  const messages: string[] = [];
+  const attempts: string[] = [];
+  const session = new InMemoryMcpSession({ tools: [{ name: "ping", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }] });
+  const coordinator = createFederationReloadCoordinator({ registry, deps: FEDERATION_DEPS,
+    resolveConnections: async () => [candidate],
+    logger: { info: ({ message }) => { messages.push(message); },
+      warn: (input, options) => { warnings.push([input, options]); } },
+    connect: async resolved => {
+      attempts.push(resolved.config.connectionId);
+      assert.deepEqual(resolved.launch, { url: "https://example.invalid/late", headers: {} });
+      if (attempts.length === 1) throw failure;
+      return session;
+    },
+  }, []);
+  try {
+    const first = await coordinator.reload();
+    assert.deepEqual(first.connectFailures, [{ connectionId: "late", reason: "sign-in pending" }]);
+    assert.deepEqual(first.newlyAdmittedConnectionIds, []);
+    assert.deepEqual(registry.list({}), []);
+    assert.deepEqual(warnings, [[{ message: "mcp-federation: 'late' failed, continuing without its tools" }, { error: failure }]]);
+    const second = await coordinator.reload();
+    assert.deepEqual(second.connectFailures, []);
+    assert.deepEqual(second.newlyAdmittedConnectionIds, ["late"]);
+    assert.deepEqual(registry.list({}).map(tool => tool.id), ["mcp__late__ping"]);
+    assert.equal(messages.some(message => message.startsWith("mcp-federation: 'late' registered 1 federated tool(s): ")), true);
+    assert.deepEqual(attempts, ["late", "late"]);
+  } finally { await session.close({}); }
 });

@@ -271,3 +271,21 @@ test("attachFederatedMcpTools without a logger reports through the console with 
   for (const line of [...logged, ...warned]) assert.match(line, /^\[agent-daemon\] /);
   assert.ok(warned.some((line) => line.includes("hosted-vendor")), `the failed connection is named in a warning; got ${JSON.stringify(warned)}`);
 });
+
+test("the console logger preserves message prefixes and original causes on both levels", async t => {
+  const { createFederationConsoleLogger } = await import("../mcp-federation/bootstrap.js");
+  const logged = t.mock.method(console, "log", () => {});
+  const warned = t.mock.method(console, "warn", () => {});
+  const logger = createFederationConsoleLogger({ prefix: "[host-log]" });
+  const failure = new Error("transport unavailable");
+  logger.info({ message: "ready" });
+  logger.info({ message: "recovered" }, { error: failure });
+  logger.warn({ message: "refused" });
+  logger.warn({ message: "offline" }, { error: failure });
+  assert.deepEqual(logged.mock.calls.map(call => call.arguments), [
+    ["[host-log] ready"], ["[host-log] recovered", failure],
+  ]);
+  assert.deepEqual(warned.mock.calls.map(call => call.arguments), [
+    ["[host-log] refused"], ["[host-log] offline", failure],
+  ]);
+});

@@ -16,6 +16,7 @@ import { createStoredExternalMcpConnectionSource } from "../external-mcp-connect
 import { InMemoryExternalMcpServerRepo } from "../../features/external-mcp/external-mcp-store.memory.js";
 import { readEnabledExternalMcpConfigs, saveExternalMcpServer } from "../../features/external-mcp/external-mcp-store.js";
 import { applyExternalMcpAccess } from "@jini-ai/mcp/federation/hosted";
+import { agentPluginActivations } from "../../features/agent-plugins/activation-effects.js";
 
 const siteLayouts = createTempSiteLayoutFixture({});
 after(siteLayouts.cleanup);
@@ -178,4 +179,28 @@ test("a plugin-provisioned stdio server is never sent to manifest resolution", a
   }));
   await source.resolve();
   assert.deepEqual(serverIds, ["remote"]);
+});
+
+test("the default activation reader removes a disabled plugin on reload and restores it when enabled", async t => {
+  const layout = createTempSiteLayoutFixture({});
+  t.after(layout.cleanup);
+  const deps = await harness();
+  const workspaceRoot = layout.deps.agentPluginLayout.forWorkspace({ workspaceId }).root;
+  await agentPluginActivations.setAgentPluginActivation({ workspaceRoot, pluginId, enabled: true, actor: "test-owner" });
+  const manifestCalls: string[] = [];
+  const source = createStoredExternalMcpConnectionSource({ ...layout.deps, ...deps, workspaceId, log: "[activation-reader]",
+    resolvePluginReadOnlyRemoteNames: async input => { manifestCalls.push(input.serverId); return new Set(["inspect"]); },
+  });
+  assert.deepEqual((await source.resolve()).map(connection => connection.config.connectionId).sort(), ["remote", "url-only"]);
+  await agentPluginActivations.setAgentPluginActivation({ workspaceRoot, pluginId, enabled: false, actor: "test-owner" });
+  assert.deepEqual((await source.resolve()).map(connection => connection.config.connectionId), ["url-only"]);
+  assert.deepEqual(manifestCalls, ["remote"], "a disabled plugin must not be read or admitted");
+  assert.equal((await deps.repo.findByServerId({ workspaceId, serverId: "remote" }))?.enabled, true,
+    "activation filtering must preserve the stored connection for a later enable");
+  await agentPluginActivations.setAgentPluginActivation({ workspaceRoot, pluginId, enabled: true, actor: "test-owner" });
+  const restored = await source.resolve();
+  assert.deepEqual(restored.map(connection => connection.config.connectionId).sort(), ["remote", "url-only"]);
+  assert.deepEqual([...restored.find(connection => connection.config.connectionId === "remote")!.config.readOnlyRemoteNames!], ["inspect"]);
+  assert.deepEqual(manifestCalls, ["remote", "remote"]);
+  assert.deepEqual(source.failures(), []);
 });
