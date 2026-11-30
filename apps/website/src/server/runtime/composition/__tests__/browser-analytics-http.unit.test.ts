@@ -14,6 +14,28 @@ import { consentFixture } from '#src/features/consent/__tests__/fixture';
 import { createRouteDeps } from '../app.js';
 import { applyBrowserAnalyticsHttp } from '../browser-analytics-http.js';
 
+test('an absent analytics port or an inert contribution exposes no site or admin collector', async () => {
+  const deps = createRouteDeps();
+  const app = express();
+  applyBrowserAnalyticsHttp({ app, deps });
+  const surfaces: string[] = [];
+  for (const inert of [false, true]) {
+    if (inert) deps.browserAnalytics = ({ surface }) => {
+      surfaces.push(surface);
+      return [{ source: 'inert metadata', origins: [], supportsStatic: false }];
+    };
+    for (const surface of ['site', 'admin']) {
+      for (const method of ['GET', 'POST']) {
+        const response = await dispatchHttpRequest({ app, method, url: `/_jini/browser-analytics/${surface}/uninstalled/event` });
+        assert.equal(response.status, 404);
+        assert.equal(response.headers['cache-control'], 'private, no-store');
+        assert.equal(response.body, '');
+      }
+    }
+  }
+  assert.deepEqual(surfaces, ['site', 'site', 'admin', 'admin']);
+});
+
 test('provider asset delivery preserves types and cache hints, while unclaimed paths and provider faults stay distinct', async t => {
   const calls: unknown[] = [];
   const asset = '/_jini/browser-analytics/site/example';
