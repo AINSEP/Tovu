@@ -4,7 +4,7 @@ import { admittedToolSources } from "@jini-ai/daemon";
 import type { Request, Response } from "express";
 import type { Principal, SurfaceEmission, SurfaceEmitter } from "@jini-ai/core";
 import type { ExecutionCredentialPort, ResolvedProviderCredential as ResolvedByokCredential } from "@jini-ai/agent-runtime/providers/credentials";
-import { providerTurnAdapters, runProviderToolTurn, type ProviderChatMessage, type ProviderToolExecutor, type ProviderToolTurnInput, type ProviderToolTurnOptions, type ProviderToolTurnResult, type ProviderTurnEvent } from "@jini-ai/agent-runtime/providers/tool-turn";
+import { providerTurnAdapters, runProviderToolTurn, type ProviderChatMessage, type ProviderToolExecutor, type ProviderToolTurnInput, type ProviderToolTurnOptions, type ProviderToolTurnResult } from "@jini-ai/agent-runtime/providers/tool-turn";
 import type { ByokToolSurface, ByokToolSurfaceDeps } from "#src/assistant/index";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { AgentRunStatus, AgentRunTrackingOutcome } from "@jini-ai/core/contracts/observability";
@@ -20,6 +20,8 @@ import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { randomUUID } from "node:crypto";
 import { createByokRunUsage } from "./assistant-byok-run-usage.js";
 import { prepareByokTurnSetup } from "./assistant-byok-preflight.js";
+import { BYOK_FAILURE_MESSAGE, createByokTurnEvents } from "./assistant-byok-turn-events.js";
+export { createByokUsageTimer } from "./assistant-byok-turn-events.js";
 
 /** Raises the bound each `run*ToolTurn` adapter would otherwise take from its own
  *  `DEFAULT_MAX_TOOL_TURNS` (8 — verified directly in all four of `@jini-ai/agent-runtime`'s
@@ -31,9 +33,6 @@ import { prepareByokTurnSetup } from "./assistant-byok-preflight.js";
  *  turn is reported to the client as an ordinary stop. 24 keeps ~6-8 real actions in reach at that
  *  3-calls-each cost. */
 const BYOK_MAX_TOOL_TURNS = 24;
-
-/** Provider diagnostics belong to the reporter; the admin reply offers a safe recovery step. */
-const BYOK_FAILURE_MESSAGE = "The assistant could not finish that request. Check your API provider settings and send it again.";
 
 /** SSE framing. Local to this module, same convention (and same reason: kept in one place so event
  *  names cannot drift between branches) as `site-assistant.ts`'s identical helper — not shared
@@ -101,28 +100,6 @@ export function byokTurnOutcome(
   if (aborted) return { status: "canceled" };
   if (thrown) return { status: "failed", error: thrown.error };
   return { status: reportedError ? "failed" : "succeeded" };
-}
-
-/**
- * Stamps each provider `usage` event with the wall time since the previous one (the first since
- * `startedAt`). Provider adapters report tokens only, and the chat's "Done · 16s" line needs a
- * `durationMs` (it shows nothing without time or cost); the client sums a turn's usage events, so
- * per-event deltas add up to the turn's elapsed time however many usage frames a provider streams.
- * No `costUsd`: there is no pricing table and the chat never estimates money from tokens.
- * @complexity O(1) per event; holds one timestamp.
- */
-export function createByokUsageTimer(
-  { startedAt }: { startedAt: number },
-  { now = Date.now }: { now?: () => number } = {},
-): (event: ProviderTurnEvent) => ProviderTurnEvent & { durationMs?: number } {
-  let mark = startedAt;
-  return (event) => {
-    if (event.type !== "usage") return event;
-    const at = now();
-    const durationMs = Math.max(0, at - mark);
-    mark = at;
-    return { ...event, durationMs };
-  };
 }
 
 /** BYOK bypasses the daemon lifecycle, but publishes the same normalized model/tool events.
@@ -347,42 +324,26 @@ function traceByokTurn({ routeDeps, resolvedToolSurface, run, credential, messag
   liveToolRun: LiveByokToolRun; toolRun: ReturnType<NonNullable<ByokToolSurface["createRun"]>> | undefined;
   executeTool: ProviderToolExecutor;
 }, _optional = {}) {
-  // Derive this known configuration explanation from our credential, never upstream text.
-  const failureMessage = credential.protocol === "azure" && !credential.baseUrl
-    ? "the azure protocol requires a base URL (each Azure OpenAI resource has its own endpoint)"
-    : BYOK_FAILURE_MESSAGE;
   return routeDeps.tracker.trace({ name: "assistant.run", run: async (span) => {
         const aiTrace = startByokTrace({ routeDeps, run, credential, messages });
         void routeDeps.tracker.capture({ name: "assistant_run_started", userId: principal.id }, { properties: { chatSurface: "admin", logicalRunId: run.id, eventId: `assistant-start:${run.id}` } });
-        let reportedError = false;
         // A failed turn (a provider error event or a throw, not an owner's cancel) is an incident for
         // the error tracker too: the protocol and run id only, the key blanked even without a known shape.
         const reportRunFailure = ({ error }: { error: unknown }, _optional = {}) => routeDeps.tracker.error({ error: error instanceof Error ? error : redactedTovuError({ error }) }, { context: { operation: "assistant.run", attributes: { agent: credential.protocol, runId: run.id }, exactSecrets: [credential.apiKey] } });
-        const stampUsage = createByokUsageTimer({ startedAt: Date.now() });
         const runUsage = createByokRunUsage();
+        const events = createByokTurnEvents({ abort, liveToolRun, credential, aiTrace, runUsage, reportRunFailure,
+          send: required => sse({ res, ...required }) });
         let result: ProviderToolTurnResult;
         try {
           result = await runProviderToolTurn(...byokProviderTurnOptions({ credential, system, messages, toolRun, resolvedToolSurface, executeTool, abort,
-            // `error`-typed events get their OWN SSE event name, not folded into `agent` — mirrors the
-            // daemon path's distinct `source.addEventListener("error", ...)` on the client
-            // (`assistant-transport.ts`), which is what actually calls `handlers.onError` rather than
-            // rendering an unrecognized `ext` event. Everything else rides `agent` unchanged, reusing
-            // `translateRunAgentPayload`'s existing switch on the client with zero new cases.
-            
-            onEvent: (event: ProviderTurnEvent) => {
-              if (liveToolRun.lowered) return;
-              aiTrace?.observe(event as unknown as Record<string, unknown>);
-              runUsage.observe(event);
-              // Reporting a disconnect's AbortError would mark this active span failed despite its canceled outcome.
-              if (event.type === "error" && !abort.signal.aborted && !reportedError) { reportedError = true; reportRunFailure({ error: new Error(event.message) }); }
-              sse({ res, event: event.type === "error" ? "error" : "agent", data: event.type === "error" ? { type: "error", message: failureMessage } : stampUsage(event) });
-            }
+            onEvent: events.onEvent,
           }));
         } catch (error) {
-          finishFailedTurn({ error, aiTrace, abort, routeDeps, principal, run, span, runUsage, reportedError, reportRunFailure, res, liveToolRun });
+          finishFailedTurn({ error, aiTrace, abort, routeDeps, principal, run, span, runUsage, reportedError: events.hasReportedError({}), reportRunFailure, res, liveToolRun });
           return;
         }
 
+        const reportedError = events.hasReportedError({});
         span.setOutcome(runUsage.withUsage(byokTurnOutcome({ aborted: abort.signal.aborted, reportedError })));
         aiTrace?.finish({ outcome: byokTraceOutcome({ aborted: abort.signal.aborted, reportedError }) });
         void routeDeps.tracker.capture({ name: "assistant_run_finished", userId: principal.id }, { properties: { chatSurface: "admin", logicalRunId: run.id, outcome: byokTraceOutcome({ aborted: abort.signal.aborted, reportedError }), eventId: `assistant-finish:${run.id}` } });
