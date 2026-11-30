@@ -1,6 +1,6 @@
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -9,6 +9,7 @@ import {
   assertContentDbFileName,
   builtInContentSeedDbPath,
   defaultChatDbPath,
+  isInsideAny,
   builtInSeedUploadsDir,
   mediaUploadsDir,
   pluginsInstallDir,
@@ -172,4 +173,43 @@ test("resolveShareDirectory: refuses a share folder inside a served content root
     message: "A site's ops/shares must not be inside a served content folder; give its database its own folder.",
   });
   assert.equal(existsSync(path.join(site, "ops")), false);
+});
+
+test("isInsideAny distinguishes a missing content root from a sibling with the same path prefix", t => {
+  const root = mkdtempSync(path.join(tmpdir(), "share-containment-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const content = path.join(root, "public");
+  assert.equal(existsSync(content), false);
+  assert.equal(isInsideAny({ target: content, roots: [content] }), true);
+  assert.equal(isInsideAny({ target: path.join(content, "nested", "shares"), roots: [content] }), true);
+  assert.equal(isInsideAny({ target: path.join(root, "public-private", "shares"), roots: [content] }), false);
+  assert.equal(isInsideAny({ target: content, roots: [] }), false);
+});
+
+test("isInsideAny recognizes a served root's real path through a symlink", t => {
+  const root = mkdtempSync(path.join(tmpdir(), "share-real-containment-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const content = path.join(root, "public");
+  mkdirSync(content);
+  const alias = path.join(root, "public-alias");
+  symlinkSync(content, alias);
+  const physical = realpathSync(content);
+  assert.equal(isInsideAny({ target: physical, roots: [alias] }), true);
+  assert.equal(isInsideAny({ target: path.join(physical, "shares"), roots: [alias] }), true);
+  assert.equal(isInsideAny({ target: path.join(root, "private"), roots: [alias] }), false);
+});
+
+test("resolveShareDirectory refuses an ops symlink into served content without writing share data", t => {
+  const root = mkdtempSync(path.join(tmpdir(), "share-ops-link-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const site = path.join(root, "site");
+  const content = path.join(root, "public");
+  mkdirSync(site);
+  mkdirSync(content);
+  symlinkSync(content, path.join(site, "ops"));
+  assert.throws(() => resolveShareDirectory({ siteDir: site, dbPath: ":memory:", contentRoots: [content] }), {
+    message: "A site's ops/shares must not be inside a served content folder; give its database its own folder.",
+  });
+  assert.equal(statSync(path.join(content, "shares")).isDirectory(), true);
+  assert.deepEqual(readdirSync(path.join(content, "shares")), []);
 });
