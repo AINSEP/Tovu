@@ -95,6 +95,7 @@ export type TrashThemeOutcome =
  * Move one whole theme to the Trash — `theme_trash`'s body after its permission check, shared with
  * the admin Trash route's `theme` mover ({@link createThemeTrashMover}) so both refuse the same
  * things. Performs no authorization; callers check `theme.edit` first.
+ * Agent callers supply their signal to fence cancellation across the active-theme lookup.
  *
  * @returns The removal's result plus the theme's name, `unknown-theme`, or `active-theme` (nothing
  *   moved for either refusal).
@@ -102,12 +103,16 @@ export type TrashThemeOutcome =
  */
 export async function trashTheme(
   required: { routeDeps: TrashThemeToolDeps; themeId: string; actor: TrashActor },
-  _optional: Record<string, never> = {}
+  optional: { signal?: AbortSignal } = {}
 ): Promise<TrashThemeOutcome> {
   const { routeDeps, themeId, actor } = required;
+  optional.signal?.throwIfAborted();
   const theme = findTheme({ themes: routeDeps.themes, id: themeId });
   if (!theme) return { ok: false, reason: "unknown-theme" };
-  if ((await resolveActiveThemeId(routeDeps)) === themeId) return { ok: false, reason: "active-theme" };
+  const activeThemeId = await resolveActiveThemeId(routeDeps);
+  // Stop can arrive during the settings read, before the Trash service owns any effects.
+  optional.signal?.throwIfAborted();
+  if (activeThemeId === themeId) return { ok: false, reason: "active-theme" };
 
   const removed = await routeDeps.removeTheme({
     workspaceId: routeDeps.workspaceId,
@@ -153,7 +158,7 @@ function buildTrashThemeHandlers(routeDeps: TrashThemeToolDeps): Record<string, 
       const principalId = ctx.principal.id;
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId, permission: THEME_WRITE_PERMISSION }, { entityType: "theme", entityId: themeId });
 
-      const outcome = await trashTheme({ routeDeps, themeId, actor: { principalId, pluginId: ASSISTANT_ACTOR_PLUGIN_ID } });
+      const outcome = await trashTheme({ routeDeps, themeId, actor: { principalId, pluginId: ASSISTANT_ACTOR_PLUGIN_ID } }, { signal: ctx.signal });
       if (outcome.ok) return { themeId, name: outcome.name, trashed: true };
       if (outcome.reason === "unknown-theme") {
         const valid = routeDeps.themes.map((t) => t.manifest.id).sort().join(", ");

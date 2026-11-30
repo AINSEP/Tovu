@@ -127,6 +127,8 @@ function buildDuplicateThemeHandlers(routeDeps: DuplicateThemeToolDeps): Record<
         await requireToolPermission({ authorize, workspaceId: routeDeps.workspaceId, principalId, permission: "theme.set" }, { entityType: "presentation" });
       }
 
+      // Both permission checks can yield; a stopped execution must never begin the synchronous copy.
+      ctx.signal.throwIfAborted();
       const { result, theme } = await withSchemaOnRejection({
         toolId: "theme_duplicate",
         catalog: CATALOG_BY_ID,

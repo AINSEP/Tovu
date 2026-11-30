@@ -100,6 +100,8 @@ function resetFromOriginalForTool(
 
         // Byte comparison against the catalog copy, never mtime or size alone, then a byte copy only
         // when they differ.
+        // Authorization yields after the batch owner's last check; Stop must still fence this write.
+        ctx.signal.throwIfAborted();
         const { wasModified, bytes } = resetFromOriginalForTool({ routeDeps, theme, relativePath });
         // Reloaded even when nothing was written: `status`/`errors` report the theme as it is on disk
         // now, and this process's snapshot is stale whenever a different process wrote the theme.

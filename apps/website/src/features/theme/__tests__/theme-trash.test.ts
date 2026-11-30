@@ -241,6 +241,64 @@ test("theme_trash: the theme's stored original goes to the Trash WITH it, and re
   assert.equal(fs.existsSync(path.join(`${themesDir}-trash`, "__original-themes__", "declarative", "aurora")), false);
 });
 
+for (const stopAt of ["authorization", "active-theme lookup"] as const) {
+  test(`theme_trash: Stop during ${stopAt} preserves the live folder, original and Trash rows`, async t => {
+    const h = harness(t);
+    const originalDir = writeOriginal(h.themesDir, "aurora");
+    const controller = new AbortController();
+    const reason = new Error(`owner stopped theme Trash during ${stopAt}`);
+    const presentationRepo = h.deps.presentationRepo;
+    let lookups = 0;
+    let removals = 0;
+    h.deps.presentationRepo = {
+      findByWorkspaceId: async input => {
+        lookups++;
+        const row = await presentationRepo.findByWorkspaceId(input);
+        if (stopAt === "active-theme lookup") controller.abort(reason);
+        return row;
+      },
+      save: record => presentationRepo.save(record),
+      listAll: () => presentationRepo.listAll(),
+    };
+    h.deps.authorize = async () => {
+      if (stopAt === "authorization") controller.abort(reason);
+      return { allowed: true, reason: "matched" };
+    };
+    const removeTheme = h.deps.removeTheme;
+    h.deps.removeTheme = async input => { removals++; return removeTheme(input); };
+    await assert.rejects(h.handler({ ...ctxFor({ themeId: "aurora" }), signal: controller.signal }), error => error === reason);
+    assert.equal(lookups, stopAt === "active-theme lookup" ? 1 : 0);
+    assert.equal(removals, 0, "Stop must not enter the Trash service");
+    assert.equal(fs.readFileSync(path.join(h.themesDir, "aurora", "styles.css"), "utf8"), "body{margin:0}");
+    assert.equal(fs.readFileSync(path.join(originalDir, "styles.css"), "utf8"), "body{margin:0}");
+    assert.equal(fs.existsSync(`${h.themesDir}-trash`), false);
+    assert.deepEqual(themeIds(h.deps), ["aurora", "basic", "nordic"]);
+    assert.deepEqual((await h.trash.list({ workspaceId: WORKSPACE_ID, now: AT, limit: 10 })).items, []);
+  });
+}
+
+test("theme_trash: Stop after the removal commits keeps the successful result and a restorable original", async t => {
+  const h = harness(t);
+  const originalDir = writeOriginal(h.themesDir, "aurora");
+  const controller = new AbortController();
+  const removeTheme = h.deps.removeTheme;
+  h.deps.removeTheme = async input => {
+    const result = await removeTheme(input);
+    assert.equal(result.ok, true, "the real Trash service commits before Stop");
+    controller.abort(new Error("owner stopped after the theme was trashed"));
+    return result;
+  };
+  assert.deepEqual(await h.handler({ ...ctxFor({ themeId: "aurora" }), signal: controller.signal }),
+    { themeId: "aurora", name: "aurora theme", trashed: true });
+  assert.equal(controller.signal.aborted, true);
+  assert.equal(fs.existsSync(path.join(h.themesDir, "aurora")), false);
+  assert.equal(fs.existsSync(originalDir), false);
+  assert.deepEqual((await h.trash.list({ workspaceId: WORKSPACE_ID, now: AT, limit: 10 })).items.map(item => item.entityId), ["aurora"]);
+  assert.equal(await h.trash.restore({ workspaceId: WORKSPACE_ID, entityType: THEME_ENTITY_TYPE, entityId: "aurora", at: AT }), "restored");
+  assert.equal(fs.readFileSync(path.join(h.themesDir, "aurora", "styles.css"), "utf8"), "body{margin:0}");
+  assert.equal(fs.readFileSync(path.join(originalDir, "styles.css"), "utf8"), "body{margin:0}");
+});
+
 test("theme_trash: purge removes the parked original along with the theme", async (t) => {
   const { handler, themesDir, trash } = harness(t);
   writeOriginal(themesDir, "aurora");
