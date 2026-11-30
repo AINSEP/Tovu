@@ -18,3 +18,18 @@
 - Confirmed pg tests run for real here (e.g. search-index.postgres.test.ts fails on a stale deep-equal missing `createdByKind: 'person'`, not on connection).
 - Grouped into 13 groups (g01–g13, ~16 files each, path-sorted; g13 also carries the desktop websites-width test). Group files in `tovu-local-rerun/gNN.txt`.
 - Dispatched g01, g02, g03 (opus-high subagents, max 3 concurrent). Admin vitest (`--maxWorkers=2`) is still running in the background.
+
+## 2026-11-30T07:37:15Z — PROGRESS (g02, g03 done)
+
+**g02** (16 files): fixed 15 files (14 test-stale, 1 code: site-backup/backup-service.ts dropped a features→server import). pg-test-db helper now puts PGPASSWORD in the psql URL (psql target strips inherited PG* vars).
+- REAL BUG: deploy-targets/__tests__/no-vendor-in-core.boundary.test.ts :: real core tree has only reviewed pattern exceptions — after fixing SCAN_ROOTS for the desktop-agent split (4ade0b89bc), the scan finds ~90 vendor hits not in vendor-exceptions.json (commerce composition, bundled-catalog plugin ids, renamed-bundled-plugin-ids.ts, youtube in page-html, anthropic/openai/google in site-assistant-preflight). Owner must review; exceptions not granted automatically.
+- Flaky under load: site-backup tool-registrations "push past its wait budget" (failed once, passed on reruns).
+- Commits 770873fbb5..529d0820b7 (14).
+
+**g03** (16 files): fixed 14. Code fixes: static-publish/adapter.ts and site-export/site-exporter.ts captured console.warn / globalThis.fetch at module/start time (now read per call); asset-tool-host.ts read refusal logger from a stale deps copy; media/large-upload-routing-copy.ts still said "up to 50 MiB" after owner raised video cap to 500 MiB on 2026-11-24 (**product copy changed — owner please check**). Rest stale tests (captions:null, rendition sha256, identity optional fields omitted, mail activity test was date-dependent, upload body limit = 192 MiB JSON cap, etc.).
+- REAL BUG: static-publish/__tests__/publish-run.unit.test.ts :: "a registry reload failure logs a sanitized warning…" — installed @jini-ai/provider-plugins 0.7.3-next.3 but charts-recharts-source.ts approved build pinned to next.2 → extra [plugin-runtime] warning. Same root as g10's recharts-package-pin test.
+- REAL BUG (pre-existing TODO B199, owner decision): probe-card-binding.unit.test.ts :: "test connection does not run a live probe…".
+- Commits 1155e6a071..98fe59a79b (13).
+
+Admin vitest: background script hit the 30-min background limit at ~07:47 and was killed before finishing; partial log has ≥46 failing admin files. Will group from the partial log.
+Dispatched g04, g05. g01 still running.
