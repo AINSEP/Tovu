@@ -45,3 +45,10 @@ Build: `vite.config.ts`, `vite.lazy.config.ts`, `vite.vanilla.config.ts`, `vite-
   `overCapReads: "read"` (keeps reading envelopes stored before reads were capped) and an
   `onFailure` that rethrows only `serialize` failures (circular data always threw here); load,
   decode, save and clear failures stay silent.
+- **Live page-tool delivery** — `@jini-ai/chat/transports/ag-ui` `createAgUiBrowserDelivery`.
+  `site-assistant-transport.ts` creates one binding per logical turn with `tovu.page_action`, the
+  96,000-character argument cap, the turn's abort signal and the authorized page bridge callback.
+  Each start/resume segment observes validated events before host transcript/terminal handling;
+  EOF closes that segment and final settlement disposes the binding. Logical-run pinning and
+  invocation deduplication survive approval resumes. Tovu retains the approval retry policy,
+  cancellation identity, routes, refusal copy and page authorization.

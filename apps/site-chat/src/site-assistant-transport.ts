@@ -22,8 +22,9 @@
  *   not need to match the server's exactly.
  *
  * A native `EventSource` cannot POST, so the response body is read by Jini's `createAgUiFetchAgent`
- * (the one SSE parser and AG-UI 1.0 validator); this file owns only HTTP, refusals, the idle policy
- * and what each validated event means for the visitor. Old loaded bundles keep the legacy wire,
+ * (the one SSE parser and AG-UI 1.0 validator). Jini's browser-delivery binding owns bounded live
+ * tool decoding and logical-run pinning; this file binds HTTP, refusals, the idle policy and visitor
+ * presentation. Old loaded bundles keep the legacy wire,
  * which the server still serves to any request without the AG-UI range.
  */
 import { EventType } from "@ag-ui/core";
@@ -36,7 +37,8 @@ import {
   createAgUiAnswerOnce, createAgUiResumeInput, readAgUiConfirmationInterrupt, type AgUiConfirmationInterrupt,
 } from "@jini-ai/chat/core/assistant-client/ag-ui-approval-relay";
 import type { ChatPaneAgentToolAction, ChatTransport, RunHandlers, StartRunInput } from "@jini-ai/chat/react";
-import { createAgUiFetchAgent } from "@jini-ai/chat/transports/ag-ui";
+import { createAgUiBrowserDelivery, createAgUiFetchAgent } from "@jini-ai/chat/transports/ag-ui";
+import type { AgUiBrowserDeliverySegment } from "@jini-ai/chat/transports/ag-ui";
 
 import { NO_REPLY_REASON, UNCLASSIFIED_FAILURE_REASON, visitorFacingError } from "./site-assistant-errors.js";
 import { parseToolConfirmation } from "./tool-confirmation.js";
@@ -219,8 +221,8 @@ type RunArgs = {
   idleTimeoutMs: number; fetchChat: typeof fetch; mintId: () => string;
   activeRuns: Map<string, AbortController>; approvals: Approvals; pageRun: PageRunPin;
 };
-/** The pinned logical run and the original tab headers needed for a stopped approval's denial. */
-type PageRunPin = { runId: string | undefined; stopHeaders?: Record<string, string> };
+/** The original tab headers needed for a stopped approval's denial. Jini owns logical-run pinning. */
+type PageRunPin = { stopHeaders?: Record<string, string> };
 
 function stopVisitorPageTurn({ options, pageRun, parked, timedOut, fail, finish }: {
   options: Options; pageRun: PageRunPin; parked: ParkedApproval | undefined; timedOut: boolean;
@@ -251,11 +253,26 @@ function createVisitorRunTimers({ controller, flags, idleTimeoutMs }: {
   };
 }
 
+/** The model can request an effect but cannot deliver one: only the server's complete, bounded
+ * `tovu.page_action` reaches the page bridge, which still owns claim/begin and execution checks.
+ * Tool data stays live-only; it never enters events, the transcript or storage.
+ */
+function createVisitorBrowserDelivery({ frontend, signal }: {
+  frontend: VisitorFrontend | undefined; signal: AbortSignal;
+}, _optional = {}) {
+  return createAgUiBrowserDelivery({
+    toolCallName: PAGE_ACTION_TOOL_NAME, maxToolArgsChars: MAX_PAGE_ACTION_ARGS_CHARS,
+    signal, deliver: (required) => frontend?.acceptBrowserInvocation(required),
+  }, {});
+}
+
 /** Run bookkeeping: one settle, one error at most, and the idle timer. Settled runs stay silent. */
 function createRunLifecycle({ input, handlers, options, runId, controller, idleTimeoutMs, activeRuns, approvals, pageRun }: RunArgs, _options = {}) {
   const collected: AgentEvent[] = [];
   const flags = { settled: false, failed: false, replied: false, timedOut: false };
   const timers = createVisitorRunTimers({ controller, flags, idleTimeoutMs });
+  // One binding spans every resume; replacing it per HTTP segment would forget delivered effects.
+  const browser = createVisitorBrowserDelivery({ frontend: options.frontend, signal: controller.signal });
   let parked: ParkedApproval | undefined;
   const clearApproval = (): void => {
     timers.clearApproval();
@@ -280,6 +297,7 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
     const noReply = expectReply && !flags.failed && !flags.replied;
     flags.settled = true;
     timers.clear();
+    browser.dispose({});
     input.signal.removeEventListener("abort", abort);
     controller.signal.removeEventListener("abort", onAbort);
     activeRuns.delete(runId);
@@ -292,7 +310,7 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
   controller.signal.addEventListener("abort", onAbort, { once: true });
   if (input.signal.aborted) abort();
   else input.signal.addEventListener("abort", abort, { once: true });
-  return { collected, flags, armIdleTimer: timers.armIdle, fail, finish, setApproval, clearApproval };
+  return { collected, flags, browser, armIdleTimer: timers.armIdle, fail, finish, setApproval, clearApproval };
 }
 type RunLifecycle = ReturnType<typeof createRunLifecycle>;
 
@@ -309,7 +327,7 @@ interface VisitorWire {
   interrupted: boolean;
 }
 /** `accepted` reports whether a resume segment's POST was taken; the first report wins. */
-type EventContext = { life: RunLifecycle; args: RunArgs; wire: VisitorWire; accepted?: (ok: boolean) => void };
+type EventContext = { life: RunLifecycle; args: RunArgs; wire: VisitorWire; browser: AgUiBrowserDeliverySegment; accepted?: (ok: boolean) => void };
 
 function matchesActiveRun({ event, wire }: { event: { threadId: string; runId: string }; wire: VisitorWire }, _options = {}): boolean {
   return event.threadId === wire.threadId && event.runId === wire.runId;
@@ -342,7 +360,6 @@ function parkApproval({ directive, ctx }: { directive: ToolConfirmationDirective
   const { args, life } = ctx;
   const challengeId = directive.challengeId;
   ctx.wire.interrupted = true;
-  ctx.wire.reduction.toolCalls.clear();
   const submit = async ({ choice }: { choice: ApprovalDecision }): Promise<boolean> => {
     const ok = await resumeApproval({ ctx, challengeId, decision: choice });
     // Only an unaccepted connection failure stays retryable. HTTP refusals and accepted streams
@@ -370,44 +387,6 @@ async function sendCancelledResume({ args, input }: { args: RunArgs; input: RunA
     credentials: "same-origin", mode: "same-origin", redirect: "error", keepalive: true, body: JSON.stringify(input),
   });
   await response.body?.cancel();
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/**
- * The delivered `{ runId, invocationId, capabilityId, input }`, only when it names its own tool call:
- * a model call id is not a capability. `runId` is the server's logical run (the frontend registry's
- * binding key), not this segment's AG-UI run id, which the client chose and a resume replaces.
- */
-function readPageAction({ toolCallId, value }: { toolCallId: string; value: unknown }, _options = {}): { runId: string; action: ChatPaneAgentToolAction } | undefined {
-  if (!isRecord(value) || value.invocationId !== toolCallId || typeof value.runId !== "string") return undefined;
-  if (typeof value.capabilityId !== "string" || !isRecord(value.input)) return undefined;
-  return { runId: value.runId, action: { invocationId: toolCallId, capabilityId: value.capabilityId, input: value.input } };
-}
-
-/** One logical run per visitor turn: an action naming any other run than the first is ignored. */
-function deliverPageAction({ delivered, ctx }: { delivered: { runId: string; action: ChatPaneAgentToolAction }; ctx: EventContext }, _options = {}) {
-  const pinned = (ctx.args.pageRun.runId ??= delivered.runId);
-  if (delivered.runId !== pinned) return;
-  ctx.args.options.frontend?.acceptBrowserInvocation({ runId: pinned, action: delivered.action });
-}
-
-type ToolCallEvent = Extract<AGUIEvent, { type: EventType.TOOL_CALL_START | EventType.TOOL_CALL_ARGS | EventType.TOOL_CALL_END }>;
-
-/**
- * The model can request an effect but cannot deliver one: only a complete `tovu.page_action` the
- * server projected onto this validated segment reaches the page control, under the server's logical run
- * id it names, and as live-only data — it never enters events, the transcript or storage.
- */
-function handleToolCallEvent({ event, ctx }: { event: ToolCallEvent; ctx: EventContext }, _options = {}): void {
-  const { wire } = ctx;
-  if (!wire.started) return;
-  const [tool] = translateAgUiEventToAgentEvent({ event, state: wire.reduction }, {});
-  if (tool?.kind !== "tool_use") return;
-  const delivered = readPageAction({ toolCallId: tool.id, value: tool.input });
-  if (delivered) deliverPageAction({ delivered, ctx });
 }
 
 function handleRunFinished({ event, ctx }: { event: Extract<AGUIEvent, { type: EventType.RUN_FINISHED }>; ctx: EventContext }, _options = {}) {
@@ -454,15 +433,15 @@ const EVENT_HANDLERS: Partial<Record<EventType, EventHandler>> = {
   [EventType.TEXT_MESSAGE_START]: handleTextEvent,
   [EventType.TEXT_MESSAGE_CONTENT]: handleTextEvent,
   [EventType.TEXT_MESSAGE_END]: handleTextEvent,
-  [EventType.TOOL_CALL_START]: handleToolCallEvent,
-  [EventType.TOOL_CALL_ARGS]: handleToolCallEvent,
-  [EventType.TOOL_CALL_END]: handleToolCallEvent,
 };
 
 /** Machine events are intercepted before reduction and never enter the transcript. */
 function handleAgUiEvent({ event, ctx }: { event: AGUIEvent; ctx: EventContext }, _options = {}) {
   // End and pause are terminal for this delivery segment, even in a coalesced chunk.
   if (ctx.life.flags.settled || ctx.wire.interrupted) return;
+  // Only complete, bounded, allowlisted live calls reach the authorized page bridge. Observe
+  // lifecycle frames first so terminal/interrupt frames revoke tool delivery before host callbacks.
+  if (ctx.browser.observe({ event }, {})) return;
   // Ignore event kinds outside this transport's protocol.
   (EVENT_HANDLERS[event.type] as ((args: { event: AGUIEvent; ctx: EventContext }) => void) | undefined)?.({ event, ctx });
 }
@@ -533,29 +512,29 @@ async function performRun(
   life.armIdleTimer();
   const wire: VisitorWire = {
     threadId: runInput.threadId, runId: runInput.runId, started: false, responded: false, streaming: false, interrupted: false,
-    reduction: createAgUiToAgentTranslationState({ customEventNames: UNCONSULTED_CUSTOM_EVENT_NAMES }, {
-      acceptToolCall: ({ toolCallName }) => toolCallName === PAGE_ACTION_TOOL_NAME,
-      maxToolArgsChars: MAX_PAGE_ACTION_ARGS_CHARS,
-    }),
+    reduction: createAgUiToAgentTranslationState({ customEventNames: UNCONSULTED_CUSTOM_EVENT_NAMES }),
   };
-  const ctx: EventContext = accepted ? { life, args, wire, accepted } : { life, args, wire };
+  const browser = life.browser.beginSegment(runInput, {});
+  const ctx: EventContext = { life, args, wire, browser, ...(accepted ? { accepted } : {}) };
   // Any received bytes (a heartbeat or half a frame) restart the idle timer, not only whole events.
   const agent = createAgUiFetchAgent({ request: createVisitorRequest({ ctx }) }, {
     abortController: args.controller,
     onBytes: () => { if (!wire.interrupted) life.armIdleTimer(); },
   });
-  await agent.run(runInput).subscribe({
-    next: (event) => handleAgUiEvent({ event, ctx }),
-    error: (error) => handleStreamFailure({ error, ctx }),
-    // A body that ends without RUN_FINISHED or RUN_ERROR was interrupted: partial text is not a
-    // successful reply, so it is never saved as one.
-    complete: () => {
-      if (wire.interrupted) return;
-      ctx.accepted?.(false);
-      life.fail({ error: UNCLASSIFIED_FAILURE_REASON });
-      life.finish();
-    },
-  });
+  try {
+    await agent.run(runInput).subscribe({
+      next: (event) => handleAgUiEvent({ event, ctx }),
+      error: (error) => handleStreamFailure({ error, ctx }),
+      // A body that ends without RUN_FINISHED or RUN_ERROR was interrupted: partial text is not a
+      // successful reply, so it is never saved as one.
+      complete: () => {
+        if (wire.interrupted) return;
+        ctx.accepted?.(false);
+        life.fail({ error: UNCLASSIFIED_FAILURE_REASON });
+        life.finish();
+      },
+    });
+  } finally { browser.close({}); }
 }
 
 /**
@@ -615,7 +594,7 @@ export function createSiteAssistantTransport(_required: Record<string, never> = 
       const runId = mintId();
       const controller = new AbortController();
       activeRuns.set(runId, controller);
-      const args: RunArgs = { input, handlers, options, runId, controller, idleTimeoutMs, fetchChat, mintId, activeRuns, approvals, pageRun: { runId: undefined } };
+      const args: RunArgs = { input, handlers, options, runId, controller, idleTimeoutMs, fetchChat, mintId, activeRuns, approvals, pageRun: {} };
       const runInput = buildVisitorRunInput({ input, ...idsFor({ input }), runId });
       void performRun({ args, life: createRunLifecycle(args), runInput });
       return { runId };
