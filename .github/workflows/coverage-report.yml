@@ -1,0 +1,184 @@
+name: Cloud coverage report
+
+# Read-only, on demand, on the dispatched ref. No thresholds or ratchets are changed.
+# gh workflow run coverage-report.yml --ref <branch>
+on:
+  workflow_dispatch: {}
+
+permissions: { contents: read }
+
+jobs:
+  root:
+    name: Root coverage (${{ matrix.shard }}/32)
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]
+    # Same fixture/install/service steps as test-branch.yml and nightly.yml.
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/site-chat/package-lock.json
+      - name: Install root dependencies (website-only)
+        run: node development/scripts/install-without-desktop.mjs ci
+      - name: Build packages/sdk
+        run: npm run build --workspace=packages/sdk
+      - name: Install site-chat dependencies
+        run: npm ci --prefix apps/site-chat
+      - name: Headless Chromium for layout tests
+        run: npx --no-install playwright install --with-deps --only-shell chromium
+      - name: Commerce test database
+        run: psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE commerce_test'
+      - name: Video preview binaries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y coreutils ffmpeg
+      - name: Root tests with coverage
+        id: tests
+        continue-on-error: true
+        # Leave time for always() uploads when a test hangs.
+        timeout-minutes: 40
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          TEST_CONCURRENCY: 2
+          TEST_SHARD: ${{ matrix.shard }}/32
+          COMMERCE_PG_URL: postgresql://postgres:postgres@localhost:5432/commerce_test
+        run: |
+          mkdir -p coverage-shard
+          node --import tsx development/scripts/coverage-report-runner.ts root "$TEST_SHARD" coverage-shard/lcov.info
+      - name: Record test outcome (also after setup failure)
+        if: always()
+        run: |
+          mkdir -p coverage-shard
+          printf '%s\n' '${{ steps.tests.outcome }}' > coverage-shard/status.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: raw-coverage-root-${{ matrix.shard }}
+          path: coverage-shard/
+          if-no-files-found: warn
+
+  admin:
+    name: Admin coverage (${{ matrix.shard }}/8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/admin/package-lock.json
+      # Same setup as test-branch.yml; shipped Vitest config retains include/reportOnFailure.
+      - run: node development/scripts/install-without-desktop.mjs ci
+      - run: npm run build --workspace=packages/sdk
+      - run: npm ci --prefix apps/admin
+      - name: Admin tests with coverage
+        id: tests
+        continue-on-error: true
+        timeout-minutes: 40
+        run: >-
+          npm --prefix apps/admin run test:cov -- --maxWorkers=2 --minWorkers=1
+          --shard=${{ matrix.shard }}/8 --coverage.reportsDirectory="$GITHUB_WORKSPACE/coverage-shard"
+      - name: Record test outcome
+        if: always()
+        run: |
+          mkdir -p coverage-shard
+          printf '%s\n' '${{ steps.tests.outcome }}' > coverage-shard/status.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: raw-coverage-admin-${{ matrix.shard }}
+          path: coverage-shard/
+          if-no-files-found: warn
+
+  desktop:
+    name: Desktop ${{ matrix.pass }} coverage (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        pass: [node, tsx]
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: package-lock.json }
+      # desktop.yml supplies the real CLI and browser needed by desktop integration/layout tests.
+      - run: npm ci
+      - run: npm run build
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Desktop tests with coverage
+        id: tests
+        continue-on-error: true
+        timeout-minutes: 40
+        run: |
+          mkdir -p coverage-shard
+          node --import tsx development/scripts/coverage-report-runner.ts desktop-${{ matrix.pass }} ${{ matrix.shard }}/4 coverage-shard/lcov.info
+      - name: Record test outcome
+        if: always()
+        run: |
+          mkdir -p coverage-shard
+          printf '%s\n' '${{ steps.tests.outcome }}' > coverage-shard/status.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: raw-coverage-desktop-${{ matrix.pass }}-${{ matrix.shard }}
+          path: coverage-shard/
+          if-no-files-found: warn
+
+  report:
+    name: Merge and report coverage
+    needs: [root, admin, desktop]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: package-lock.json }
+      - run: node development/scripts/install-without-desktop.mjs ci
+      - uses: actions/download-artifact@v4
+        # A completely red setup can produce zero artifacts; the report still lists missing shards.
+        continue-on-error: true
+        with:
+          pattern: raw-coverage-*
+          path: coverage-inputs
+      - name: Write full report and worst 40 to job summary
+        run: >-
+          node --import tsx development/scripts/coverage-report.ts coverage-inputs
+          root:32,admin:8,desktop-node:4,desktop-tsx:4 coverage-output
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-report
+          path: |
+            coverage-output/coverage-report.md
+            coverage-output/coverage-summary.md
+          if-no-files-found: error
