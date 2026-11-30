@@ -110,3 +110,10 @@ it.each([
     expect.objectContaining({ handle: "schedule-control", role: expectedRole, label: "Schedule interval" }),
   ]);
 });
+
+it('keeps the handle when no agent metadata options are supplied', () => {
+  const attrs = tovuAgentAttrs({ handle: 'plain-control' });
+  const { container } = render(<button type="button" {...attrs}>Plain action</button>);
+  expect(screen.getByRole('button', { name: 'Plain action' }).getAttribute('data-agent-element')).toBe('plain-control');
+  expect(container.querySelector('[data-agent-element="plain-control"]')).toBe(screen.getByRole('button', { name: 'Plain action' }));
+});

@@ -8,6 +8,7 @@ import { userManagementKit } from "@/integrations/jini-kits";
 import { createFakeUsersPort } from "@jini-ai/user-management/react/testing";
 import { defaultUsersPort } from "../users-host-binding";
 import { useUsers, useWiredUsers } from "../hooks/use-wired-users.hooks";
+import { ADMIN_BASE } from "@jini-ai/admin/shell/lib/router";
 
 /**
  * @file First dedicated hook-level test file for `useUsers` (0% before this pass — the highest-
@@ -977,6 +978,30 @@ describe("openOwnPasswordReset deep link (password-banner plan, 2026-09-24 Slice
   });
 });
 
+
+it("the wired own-password deep link returns to the Users route when its dialog closes", async () => {
+  const previousUrl = window.location.href;
+  const ownUser = { ...USER_A, principalId: "admin-owner" };
+  fetchMock.mockImplementation(async (url: string) => {
+    if (url.endsWith("/users")) return jsonResponse({ users: [ownUser, USER_B] });
+    if (url.endsWith("/roles")) return jsonResponse({ roles: [ROLE] });
+    if (url.endsWith("/policies")) return jsonResponse({ policies: [POLICY] });
+    return jsonResponse({ error: "Unexpected users request" }, 404);
+  });
+  window.history.replaceState(null, "", `${ADMIN_BASE}/users/change-password`);
+  const view = renderHook(() => useWiredUsers({ openOwnPasswordReset: true }), { wrapper });
+  try {
+    await waitFor(() => expect(view.result.current.resetPasswordFor).toEqual(ownUser));
+    expect(window.location.pathname).toBe(`${ADMIN_BASE}/users/change-password`);
+    act(() => view.result.current.setResetPasswordFor(null));
+    await waitFor(() => expect(window.location.pathname).toBe(`${ADMIN_BASE}/users`));
+    expect(view.result.current.resetPasswordFor).toBeNull();
+    expect(view.result.current.users).toEqual([ownUser, USER_B]);
+  } finally {
+    view.unmount();
+    window.history.replaceState(null, "", previousUrl);
+  }
+});
 
 describe("users dependency port contracts", () => {
   it("the live me adapter defaults fields omitted by older servers and preserves explicit permissions", async () => {
