@@ -4,6 +4,7 @@ import test from 'node:test';
 import { Validator, type Schema } from '@cfworker/json-schema';
 import { createToolRegistry } from '@jini-ai/core';
 import { createToolExecutor } from '@jini-ai/daemon';
+import { toolsToList, type McpToolDef } from '@jini-ai/mcp';
 import { realToolCatalog } from '#src/assistant/__tests__/real-tool-catalog.fixture';
 
 const mappingUrl = new URL('../../../../../../../content/agent-plugin-overlays/site-import/host/content-mapping.md', import.meta.url);
@@ -24,8 +25,11 @@ test('import update examples use production tools, canonical reads and required 
     for (const toolId of new Set(examples.map(example => example.toolId))) {
       assert.ok(registry.has({ toolId }), `${toolId} must be callable`);
       const descriptor = registry.list({}).find(tool => tool.id === toolId)!;
-      // The registry normalizes input; handlers own validation. Validate raw documented inputs.
-      schemas.set(toolId, new Validator(descriptor.inputSchema as Schema));
+      // Use the published MCP shape: it scopes embedded recursive refs before validation.
+      // Compile a copy because the validator adds metadata to otherwise immutable schemas.
+      const [published] = toolsToList({ tools: [{ name: toolId, description: descriptor.description ?? toolId,
+        inputSchema: descriptor.inputSchema as McpToolDef['inputSchema'], handler: ({ args }) => args }] });
+      schemas.set(toolId, new Validator(structuredClone(published!.inputSchema) as Schema, '2020-12', true));
       validation.register({ descriptor, policy: { authorize: () => 'allow' }, handler: async ctx => ctx.input });
     }
     const executor = createToolExecutor({ registry: validation });
@@ -45,5 +49,10 @@ test('import update examples use production tools, canonical reads and required 
         assert.equal(schemas.get(toolId)!.validate(input).valid, false, `${toolId} must refuse an absent or invented version`);
       }
     }
+    const menu = examples.find(example => example.toolId === 'menus_update_menu_tree')!;
+    assert.equal(schemas.get(menu.toolId)!.validate({ ...menu.input,
+      items: [{ id: 'parent', target: { kind: 'route', route: 'home' },
+        children: [{ id: 'child', target: { kind: 'entryRef' } }] }],
+    }).valid, false, 'nested menu items must still satisfy the recursive target schema');
   } finally { catalog.dispose(); }
 });

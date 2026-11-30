@@ -27,6 +27,9 @@ test("local admin installs without opt-in: preview -> install disabled -> enable
   const source = await packageFixture(root);
   const deps = createRouteDeps({ installDir: path.join(root, "plugins") });
   deps.pluginSourcePolicy = createPluginSourcePolicy({ hosted: false, localInstallOptIn: false });
+  // Production boot waits for this before serving. Otherwise boot can re-attach the temporary
+  // enable row during a request and retire that request's plugin load epoch.
+  await deps.pluginRuntimeReady;
   const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
   const base = `${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/plugins`;
   const headers = { cookie, "content-type": "application/json" };
@@ -52,6 +55,8 @@ test("local admin installs without opt-in: preview -> install disabled -> enable
   for (const enabled of [true, false]) {
     const response = await fetch(`${base}/install-http`, { method: "PATCH", headers, body: JSON.stringify({ enabled }) });
     assert.equal(response.status, 200, await response.clone().text());
+    const activation = await deps.pluginActivationRepo.getActivation({ workspaceId: deps.workspaceId, pluginId: "install-http" });
+    assert.equal(activation?.enabled, enabled, "the successful request persists the requested activation state");
   }
   assert.equal((await fetch(`${base}/install-http`, { method: "DELETE", headers })).status, 200);
   const retry = await fetch(`${base}/install`, { method: "POST", headers, body: JSON.stringify({ source, expectedDigest: preview.digest }) });
