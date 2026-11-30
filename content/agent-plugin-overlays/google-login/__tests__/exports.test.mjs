@@ -108,8 +108,14 @@ test('U1: every bundled public export template passes the single CMS fragment va
       count += 1;
       const host = Object.fromEntries(Object.keys(definition.hostLinks ?? {}).map(key => [key, '/fixture/start']));
       host.assets = Object.fromEntries(Object.keys(definition.assets ?? {}).map(key => [key, '/fixture/mark.svg']));
-      assert.doesNotThrow(() => fillPluginExportTemplate({ definition: { ...definition,
-        template: readFileSync(new URL(definition.template, pluginRoot), 'utf8'), props: { variant: 'light' }, host } }));
+      // The manifest's declared frame hosts and scripts become the validator's allowances exactly as
+      // the export runtime maps them (calendly's booking iframe is admitted only through its frame host).
+      const allowances = { frameHosts: definition.externalHosts?.frame ?? [], scriptData: (definition.scripts?.length ?? 0) > 0 };
+      // Every declared URL prop gets a fixture on the export's own frame host (calendly's `url`).
+      const urlFixture = `${allowances.frameHosts[0] ?? 'https://example.test'}/fixture`;
+      const props = { variant: 'light', ...Object.fromEntries((definition.urlProps ?? []).map(key => [key, urlFixture])) };
+      assert.doesNotThrow(() => fillPluginExportTemplate({ definition: { ...definition, ...allowances,
+        template: readFileSync(new URL(definition.template, pluginRoot), 'utf8'), props, host } }));
     }
   }
   assert.ok(count > 0);
