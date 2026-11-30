@@ -458,6 +458,11 @@ describe("WidgetEmbedStatus", () => {
     expect(screen.getByText("Hero text")).toBeInTheDocument();
     expect(screen.getByText("(Text)")).toBeInTheDocument();
   });
+
+  it("rejects a resolved status with no widget using the invariant error", () => {
+    expect(() => render(<WidgetEmbedStatus widget={null} isBroken={false} typeLabel="Text" />))
+      .toThrowError(new Error("widget embed is marked resolved but has no widget"));
+  });
 });
 
 describe("WidgetEmbed — real @tiptap/core Editor integration", () => {

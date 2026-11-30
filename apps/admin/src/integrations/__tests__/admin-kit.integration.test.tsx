@@ -81,6 +81,11 @@ describe("conversation switcher kit binding", () => {
     expect(screen.getByRole("button", { name: "Gespräche — Draft review" })).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("uses the default conversation switcher when the dock omits its hook bundle", () => {
+    render(<List {...fixture} />);
+    expect(screen.getByRole("button", { name: "Conversations — Draft review" })).toHaveAttribute("aria-expanded", "false");
+  });
+
   it.each([
     ["null", null],
     ["only a view hook", { useConversationListView: defaultConversationListHooks.useConversationListView }],
