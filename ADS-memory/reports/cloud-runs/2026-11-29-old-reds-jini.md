@@ -87,3 +87,12 @@ Serial run finished. examples: neutral-host/nlweb-demo/notes-app/reference-deskt
 Group E (provider-plugins) DONE (SHAs c36d572bd3, 31dae5673f). 9/9 FIXED, test-only, no timeouts raised.
 - observability-opentelemetry (3) + observability-sentry (1): cause = tests injecting in-memory spanProcessors still got a real OTLP metric reader aimed at fake endpoints; dispose flush + retry backoff cost 5–9s/test. Test wrappers now default metricReaders: [] (adapter's own no-metrics switch). 71/71 in ~7s, 25/25 in 0.6s.
 - 5 distribution tests: stale — @jini-ai/core + protocol are deliberate peerDependencies (8cff6fb196, dcfe6d0184, 73ab131069; same as HOST_SUPPLIED_PEERS in artifact.integration). Tests now require dependencies/optional/bundled empty AND peerDependencies exactly {core,protocol: ^version}.
+
+## 2026-11-30T07:51:10Z — PROGRESS
+
+Group F DONE (SHAs 632266cb9b, a69ec00ca8, ff45f64bf1).
+- EACCES teardown (neutral-host 8 tests, agent-plugins y5m-plugin-memory + memory.integration): FIXED (test) — reproduced as `nobody`; sealed plugin store is read-only by design, product removal already restores write bits; tests now use removeDirectoryTree / existing forceRemove fixture. Pass as nobody.
+- health-boot: FIXED (code) — scripts/lib/pack-jini-packages.ts parsePnpmPackJson tolerates prepack stdout before the JSON; new unit test 3/3; health-boot 2/2 (164s).
+- reference-web e2e chat-layout (2) + composer-hit-targets (1): ENV-ONLY in workspace CI (no Playwright/browser there) — new e2e/browser-host.mjs skips with a named reason; JINI_REQUIRE_BROWSER_TESTS=1 makes absence a failure. With a real browser here, 3/3 pass after fixing stale composer-hit-targets fixture (UiKitProvider root since 11-16; Send button now shown while running).
+Concern: packing @jini-ai/plugin-catalog regenerates tracked packages/plugin-catalog/catalog.json with a diff (left unchanged by us) — prepack output drifts from the committed catalog; owner should look.
+Next: full verification pass (scripts vitest + node, all touched packages serially, pnpm guard, pnpm typecheck).
