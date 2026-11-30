@@ -46,14 +46,17 @@ find the existing one first.
    Expected cold cost: 10–15 minutes; hard job cap: 20 minutes. This is an estimate until its
    first CI execution; the job summary records actual journey seconds. It runs only on desktop
    tags, `release/*` refs, and manual dispatches with a desktop tag. A branch push runs the gate without signing or creating a release.
-4. Download the draft release's artifacts and smoke-test each one before publishing.
-   Run the desktop journeys against the downloaded packaged app from the repo root:
-   `TOVU_E2E_DESKTOP_APP="/path/to/Tovu.app" npm run e2e:desktop:app`.
-   The harness uses fresh user data and sites and logs the app path/version. Run on each
-   target machine; do not substitute the development build (`npm run e2e:desktop`).
-5. Publish the draft. The stable `releases/latest/download/<fixed name>` URLs only resolve to
-   real files once a release is published — they 404 against a draft.
-6. The fixed asset names, unchanged release to release:
+4. Download the draft artifacts, check their checksums and retain the extracted-artifact
+   verification results. Start a record from the [release evidence template](RELEASE-EVIDENCE.md).
+   The workflow stops at a draft; it does not publish or promote the candidate.
+5. Publish the candidate as a **prerelease**, explicitly excluded from Latest, using the procedure
+   below. Installers for testing come from that tag's release page, never the stable download links.
+6. Install those exact prerelease artifacts and record the packaged journeys and owner hand checks
+   below. A green unsigned CI journey alone does not prove the signed candidate.
+7. After owner sign-off on the evidence, promote that same prerelease to Latest as a separate step.
+   The stable `releases/latest/download/<fixed name>` URLs keep serving the previous Latest during
+   prerelease testing (or return 404 if there is no previous Latest).
+8. The fixed asset names, unchanged release to release:
    - `Tovu-mac-arm64.dmg`
    - `Tovu-mac-x64.dmg`
    - `Tovu-windows-x64-setup.exe`
@@ -61,6 +64,92 @@ find the existing one first.
    - Auto-update files (the app reads these; nobody downloads them by hand):
      `Tovu-mac-arm64.zip`, `Tovu-mac-x64.zip` (+ `.blockmap` each), `latest-mac.yml`,
      `latest.yml`, `Tovu-windows-x64-setup.exe.blockmap`
+
+## Publish the candidate as a prerelease
+
+Use the release repository and the exact desktop tag; the values below are placeholders. Retain
+the tag's source commit, root lockfile SHA-256, build run URL and each downloaded asset's SHA-256
+in the evidence record. Check the draft's complete asset set and the gate results before publishing.
+
+```sh
+GH_REPO="OWNER/REPO"
+TAG="desktop-vX.Y.Z"
+export GH_REPO
+gh release view "$TAG" --json tagName,isDraft,isPrerelease,url
+gh api "repos/$GH_REPO/releases/latest" --jq '.tag_name'
+```
+
+The candidate must still be a draft. Record the previous Latest tag from the second command;
+an HTTP 404 means there is no previous Latest. Other failures must be resolved before proceeding.
+Then publish only as a prerelease:
+
+```sh
+gh release edit "$TAG" --draft=false --prerelease --latest=false
+gh release view "$TAG" --json tagName,isDraft,isPrerelease,url
+gh api "repos/$GH_REPO/releases/latest" --jq '.tag_name'
+```
+
+Require `isDraft: false`, `isPrerelease: true` and an unchanged previous Latest (or the same 404).
+Record the published prerelease URL. Do not use the release UI's default publication action or
+remove the prerelease flag during testing. The workflow can refresh a draft's assets, but refuses
+to replace a published release's assets. Fixes after prerelease publication need a new candidate
+tag and evidence record.
+
+## Record the candidate smoke results
+
+Missing, failed or stale evidence blocks promotion. Changed artifact bytes require new artifact
+verification and new smoke checks, including any explicitly permitted stapling repair before
+publication. Keep the asset checksums beside the check results so evidence cannot silently move
+between candidates. Save the completed record with the release review and link it in release notes.
+Leave unexecuted checks PENDING; do not infer success from the presence of a script.
+
+- On macOS arm64, macOS x64 and Windows x64, install from the published prerelease and record the
+  app version, platform, asset checksum, check time, result and evidence link. Run from clean registry
+  installs with the existing `release:inputs` guard; retain published-Jini input checks and the
+  desktop suite/typecheck results from cloud. Linked Jini or a development app is not candidate proof.
+- Retain `scripts/verify-package.ts` results for each extracted DMG, the NSIS installer and both Mac
+  updater ZIPs, including the Electron/Chromium notice success line. Verify the Store package too
+  if shipped; otherwise record why it is not shipped. Use the matching source/staging tree for the
+  verifier's byte comparisons. In a disposable extracted copy, empty or remove a notice and require
+  exit 1; keep the published assets intact. Aggregate third-party notices remain a separate obligation.
+- From the repo root on each Mac target, run both packaged journeys using the installed candidate:
+
+  ```sh
+  TOVU_E2E_DESKTOP_APP="/path/to/Tovu.app" npm run e2e:desktop:app -- development/e2e/desktop/two-sites-assistant.desktop.ts development/e2e/desktop/shared-agent-daemon.desktop.ts
+  ```
+
+  The harness uses fresh user data and default `workspace-local` sites. Retain per-site no-key
+  refusal, CLI PID/site binding, the five-site single-daemon result and cleanup results. These
+  scripted no-key runs do not establish that a real chat succeeds.
+  The existing packaged journey runner supports macOS only (`.app` and `PlistBuddy` in
+  `development/e2e/desktop/_app-target.ts`). Windows needs equivalent manual or instrumented cloud evidence
+  from the installed `.exe` until that harness is ported; do not report the Mac command as Windows proof.
+- The owner creates a fresh site, runs two sites together and chats successfully in both using the
+  installed prerelease. Record each site's outcome without credentials, prompts or transcripts.
+- Complete the five toolbar checks: arrows/URL layout; back/forward across admin and site; Reload
+  keeps history; Cmd+[ / Cmd+] on macOS (the platform equivalent on Windows); History menu present
+  and Help empty. Complete the restart click-through and retain the results.
+
+## Promote the verified prerelease to Latest
+
+Require owner sign-off identifying the candidate tag, checksums and completed evidence record.
+Recheck that the candidate is published and still a prerelease, the asset hashes match the tested
+copies, and the previous Latest has not changed. If another release became Latest during testing,
+stop promotion for owner review of the intended version order. Any failed required check keeps
+this candidate a prerelease; record the failure and prepare a corrected candidate.
+
+Only after those checks and sign-off:
+
+```sh
+gh release edit "$TAG" --prerelease=false --latest
+gh release view "$TAG" --json tagName,isDraft,isPrerelease,url
+gh api "repos/$GH_REPO/releases/latest" --jq '.tag_name'
+```
+
+Require `isDraft: false`, `isPrerelease: false` and Latest equal to the tested tag. Record the
+promotion result and check that the stable fixed-name downloads and update manifests serve the
+tested assets. Testers report problems as GitHub Issues with the exact asset name and version.
+Publishing or promotion is an owner-authorized operation; this runbook does not perform either.
 
 ## mac-x64 built without a stapled ticket (CloudKit warning)
 
@@ -85,12 +174,14 @@ notarized, the updater installs it without quarantine (no Gatekeeper ticket chec
 ## Auto-update
 
 The app updates itself from this repo's GitHub releases (`electron-updater`; see
-`src/auto-update-controller.ts` and `src/update-policy.ts`). It only ever sees the **latest
+`src/main/updates/desktop-updater.ts` and `src/update-policy.ts`). It only ever sees the **latest
 published** release, so:
 
-- **Every release must be published** (step 5) or no installed copy will update to it.
-- Publishing is the moment every running copy starts downloading it (within ~4h, or at next
-  launch). Smoke-test the draft's installers first.
+- Stable rollout requires a **published, non-prerelease Latest** (step 7). Publishing the candidate
+  as a prerelease is for explicit tester installation and must leave the previous stable release in place.
+- Promoting the tested candidate to Latest makes it eligible for stable update checks (within ~4h,
+  or at next launch). Verify that stable installations remain on the previous version throughout the
+  prerelease phase, then find the promoted version afterwards; retain this runtime evidence.
 - Every release must carry all the auto-update files above. The workflow uploads them; a release
   put together by hand without `latest-mac.yml` / `latest.yml` stops every update.
 - Only publish Tovu Desktop releases on this repo. The updater follows the repo's "latest" release,
@@ -101,8 +192,6 @@ published** release, so:
 With several copies of the app open, only the longest-running copy downloads, and the update
 installs when the LAST copy quits (installing replaces the app files the others are running from).
 "Restart to update" with other copies open says so instead of restarting.
-7. Testers report problems as GitHub Issues on this repo. Point them at the exact asset name
-   and version they installed.
 
 ## Local release-chain smoke, before the draft
 
