@@ -80,6 +80,7 @@ test("the content history through the current head applies on real Postgres", as
     "0036_publish_history_config_jsonb", "0037_media_source_metadata", "0038_newsletter_sending_index", "0039_owner_recovery_codes", "0040_owner_mfa", "0041_owner_passkeys",
     "0042_optimistic_concurrency_versions", "0043_webhook_subscription_creator_kind", "0044_agent_pause_creator_kind",
     "0045_media_captions", "0046_media_description", "0047_change_set_actor_kind", "0048_blob_gc_journal", "0050_ledger_actor_kind",
+    "0051_postgres_bigint_counters",
   ];
   assert.deepEqual(report.applied, head);
   assert.deepEqual(CONTENT_MIGRATIONS.map(step => step.id), head);
@@ -97,7 +98,7 @@ test("the content history through the current head applies on real Postgres", as
   ];
   assert.equal(n, collectCoreTables().length + nonCoreTables.length, "declared content tables plus search document, ledger and TS-only tables; 0035's member_external_identities is already core");
   // 0044 adds agent_pause_holds and 0048 adds blob_gc_journal to the 97 tables through 0041_owner_passkeys.
-  assert.equal(n, 99, "99 tables through 0050_ledger_actor_kind: an accidental drop or addition must change this pin");
+  assert.equal(n, 99, "99 tables through 0051_postgres_bigint_counters: widening counters adds no tables");
   assert.deepEqual(await baseline.query(sql`SELECT udt_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'publish_history' AND column_name = 'config_fields_json'`), [{ udt_name: "jsonb" }]);
   const [{ cfg }] = await baseline.query<{ cfg: number }>(sql`SELECT count(*)::int AS cfg FROM pg_ts_config WHERE cfgname = 'tovu_search'`);
   assert.equal(cfg, 1);
