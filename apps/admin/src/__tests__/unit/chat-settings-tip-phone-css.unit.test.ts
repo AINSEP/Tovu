@@ -14,7 +14,7 @@ import { expect, it } from "vitest";
  */
 
 // Dialog rules are shipped by Jini; dock help-target rules remain host-owned.
-// Jini's shared InfoTip now renders jini-ui-info-tip(-icon); the dock still owns its legacy class.
+// Jini uses jini-ui-info-tip(-icon); the host dock also keeps its legacy selectors compatible.
 const sharedCss = createRequire(import.meta.url).resolve("@jini-ai/chat/react/styles/chat-settings.css");
 const css = readFileSync(resolve(process.cwd(), "src/styles/assistant.css"), "utf8") + readFileSync(sharedCss, "utf8");
 
@@ -42,6 +42,7 @@ it.each([
 it.each([
   ".jini-chat-settings-legend .jini-ui-info-tip-icon::before",
   ".jini-dock-settings-menu-heading-row .info-tip-icon::before",
+  ".jini-dock-settings-menu-heading-row .jini-ui-info-tip-icon::before",
 ])("keeps the invisible 44px hit area on %s at phone width, not only on coarse pointers", (selector) => {
   expect(declarationsIn(MEDIA, selector)).toMatchObject({ inset: "-13px" });
 });

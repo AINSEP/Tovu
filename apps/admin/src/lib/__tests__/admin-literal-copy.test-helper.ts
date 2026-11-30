@@ -72,30 +72,39 @@ function sinkKind(node: ts.Node): string | undefined {
   return undefined;
 }
 
-/** Follow the imported JSX runtime names in npm builds; ordinary object literals are not JSX. */
-function runtimeFactories(source: ts.SourceFile): Set<string> {
-  const factories = new Set<string>();
-  for (const statement of source.statements) {
-    if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-    if (statement.moduleSpecifier.text !== "react/jsx-runtime") continue;
-    const bindings = statement.importClause?.namedBindings;
-    if (!bindings || !ts.isNamedImports(bindings)) continue;
-    for (const binding of bindings.elements) {
-      if (["jsx", "jsxs"].includes((binding.propertyName ?? binding.name).text)) factories.add(binding.name.text);
-    }
-  }
-  return factories;
+/** Published React packages contain JSX runtime calls; follow their actual import aliases. */
+function jsxFactories(source: ts.SourceFile): Set<string> {
+  return new Set(source.statements.flatMap(jsxImportNames));
 }
 
-/** Compiled JSX props have the same visible sinks; children become text in the emitted build. */
-function compiledSinkKind(node: ts.Node, factories: ReadonlySet<string>): string | undefined {
-  if (!ts.isPropertyAssignment(node) || !ts.isObjectLiteralExpression(node.parent)) return undefined;
-  const call = node.parent.parent;
-  if (!ts.isCallExpression(call) || call.arguments[1] !== node.parent) return undefined;
-  if (!ts.isIdentifier(call.expression) || !factories.has(call.expression.text)) return undefined;
-  const name = node.name.getText().replace(/^["']|["']$/g, "");
-  if (name === "children") return "text";
-  return VISIBLE_PROPS.has(name) ? name : undefined;
+/** Resolve the two automatic-runtime imports without assuming the compiler's alias spelling. */
+function jsxImportNames(statement: ts.Statement): string[] {
+  if (!ts.isImportDeclaration(statement) || !ts.isStringLiteral(statement.moduleSpecifier)) return [];
+  if (statement.moduleSpecifier.text !== "react/jsx-runtime") return [];
+  const bindings = statement.importClause?.namedBindings;
+  if (!bindings || !ts.isNamedImports(bindings)) return [];
+  const names: string[] = [];
+  for (const binding of bindings.elements) {
+    if (["jsx", "jsxs"].includes((binding.propertyName ?? binding.name).text)) names.push(binding.name.text);
+  }
+  return names;
+}
+
+/** Read visible props only from React JSX calls, never unrelated objects or translation calls. */
+function compiledSinks(node: ts.Node, factories: ReadonlySet<string>): Array<{ kind: string; value: ts.Expression }> {
+  if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression) || !factories.has(node.expression.text)) return [];
+  const props = node.arguments[1];
+  if (!props || !ts.isObjectLiteralExpression(props)) return [];
+  return props.properties.flatMap(compiledPropSink);
+}
+
+/** Children and display props share the same expression reader as source JSX. */
+function compiledPropSink(property: ts.ObjectLiteralElementLike): Array<{ kind: string; value: ts.Expression }> {
+  if (!ts.isPropertyAssignment(property)) return [];
+  const name = property.name;
+  if (!ts.isIdentifier(name) && !ts.isStringLiteral(name)) return [];
+  if (name.text === "children") return [{ kind: "expression", value: property.initializer }];
+  return VISIBLE_PROPS.has(name.text) ? [{ kind: name.text, value: property.initializer }] : [];
 }
 
 /** Parse copy at JSX sinks without executing application modules. O(source length) time/space.
@@ -103,12 +112,13 @@ function compiledSinkKind(node: ts.Node, factories: ReadonlySet<string>): string
 export function findLiteralCopy({ file, source }: { file: string; source: string }, _options = {}): LiteralCopy[] {
   if (!isCopySource({ file })) return [];
   const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-  const factories = runtimeFactories(parsed);
+  const factories = jsxFactories(parsed);
   const findings: LiteralCopy[] = [];
   function visit(node: ts.Node): void {
-    const kind = sinkKind(node) ?? compiledSinkKind(node, factories);
-    if (kind) {
-      const value = ts.isJsxAttribute(node) || ts.isPropertyAssignment(node) ? node.initializer : node;
+    const kind = sinkKind(node);
+    const sinks: Array<{ kind: string; value: ts.Node | undefined }> = compiledSinks(node, factories);
+    if (kind) sinks.push({ kind, value: ts.isJsxAttribute(node) ? node.initializer : node });
+    for (const { kind, value } of sinks) {
       for (const part of value ? literalParts(value) : []) {
         const text = part.text.replace(/\s+/g, " ").trim();
         if (/\p{L}/u.test(text)) {

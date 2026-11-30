@@ -15,20 +15,6 @@
       "reason": "Literal example of a URL, identifier or markup."
     },
     {
-      "file": "features/pages/Pages.tsx",
-      "line": 299,
-      "kind": "text",
-      "text": "&quot;",
-      "reason": "Encoded punctuation, not prose."
-    },
-    {
-      "file": "features/pages/Pages.tsx",
-      "line": 299,
-      "kind": "text",
-      "text": "&quot;",
-      "reason": "Encoded punctuation, not prose."
-    },
-    {
       "file": "features/posts/editor/bubble-menu/BubbleFormattingMenu.tsx",
       "line": 33,
       "kind": "text",

@@ -15,7 +15,7 @@ const css = readFileSync(resolve(here, "../../styles.css"), "utf8");
 // Resolve the same published build as Roles; npm packages do not ship their src tree.
 const rolesEntry = createRequire(import.meta.url).resolve("@jini-ai/admin/roles/Roles");
 const markup = readFileSync(resolve(dirname(rolesEntry), "PoliciesSection.js"), "utf8");
-const tableClass = /\b_jsxs?\("table",\s*\{\s*className:\s*"([^"]+)"/.exec(markup)?.[1] ?? "";
+const tableClass = /"table",\s*\{\s*className:\s*"([^"]+)"/.exec(markup)?.[1] ?? "";
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Whether some rule's selector list (the text before `{`) names this selector. */
 const hasSelector = (selector: string) => new RegExp(`(^|[,}/]\\s*|\\n\\s*)${escape(selector)}\\s*[,{]`).test(css);

@@ -14,6 +14,8 @@ afterEach(() => { document.head.innerHTML = ""; document.body.innerHTML = ""; })
 
 for (const [surface, width] of [["narrow dock", 280], ["wide dock", 520], ["mobile sheet", 350]] as const) {
   test(`D-21b: ${surface} gives the sign-in warning an uncapped wrapping block`, () => {
+    expect(packageCss).toContain(".jini-chat-pane .jini-composer-leading {");
+    expect(packageCss).toContain(".jini-chat-pane .jini-composer-leading:not(:empty)");
     document.head.innerHTML = `<style>${hostCss}</style><style>${packageCss}</style>`;
     document.body.innerHTML = `<div class="admin-chat-dock" style="width:${width}px"><div class="jini-chat-pane"><div class="jini-composer-leading"><p class="assistant-agent-auth-warning" role="status">Claude Code: Authentication required. Sign in before sending.</p><div class="jini-attachment-tray">Pinned skill</div></div><button class="jini-composer-attach">+</button><button class="jini-composer-send">Send</button></div></div>`;
     const leading = getComputedStyle(document.querySelector("div.jini-composer-leading")!);

@@ -19,6 +19,18 @@ const SRC = path.resolve(__dirname, "../..");
 const FILE = "features/example/Example.tsx";
 
 describe("admin literal copy detector", () => {
+  it("detects copy in published JSX output without counting class names or translation keys", () => {
+    const source = `import { jsx as element, jsxs as elements } from "react/jsx-runtime";
+      elements("div", { className: "not copy", children: [
+        element("input", { placeholder: "entry-slug", title: translate("Translated title") }),
+        element("span", { children: "Visible prose" })
+      ] });
+      unrelated("input", { placeholder: "not a JSX call" });`;
+    expect(findLiteralCopy({ file: "react/Entry.js", source }).map(({ kind, text }) => [kind, text])).toEqual([
+      ["placeholder", "entry-slug"], ["expression", "Visible prose"],
+    ]);
+  });
+
   it.each([
     ['<button>Save changes</button>', "text", "Save changes"],
     ['<>Hello\n world</>', "text", "Hello world"],
@@ -59,7 +71,7 @@ describe("admin literal copy detector", () => {
       'agentHandle("entry", { label: "Agent ontology" });',
     ].join("\n");
     expect(findLiteralCopy({ file: "published.js", source }).map(({ kind, text }) => [kind, text])).toEqual([
-      ["placeholder", "Entry slug"], ["text", "Hello"], ["text", "Ready"],
+      ["placeholder", "Entry slug"], ["expression", "Hello"], ["expression", "Ready"],
     ]);
   });
 
@@ -129,10 +141,12 @@ it("production admin features and shared components add no untranslated JSX copy
   const baseline = JSON.parse(readFileSync(path.join(__dirname, "fixtures/admin-literal-copy.baseline.json"), "utf8")) as { sites: LiteralCopy[] };
   expect(Array.isArray(baseline.sites)).toBe(true);
   const actual = ["features", "components"].flatMap((directory) => scanCopySources({ root: SRC, directory: path.join(SRC, directory) }));
-  // Keep the moved editor in this guard, reading the npm build that CI and production consume.
+  // Scan the published build and identify the moved copy by its public package entry.
   const entryMarkup = "@jini-ai/cms/react/collections/CollectionEntryEditor";
-  const entrySource = readFileSync(createRequire(import.meta.url).resolve(entryMarkup), "utf8");
-  actual.push(...findLiteralCopy({ file: "react/collections/CollectionEntryEditor.js", source: entrySource }).map(site => ({ ...site, file: entryMarkup })));
+  const entryModule = createRequire(import.meta.url).resolve("@jini-ai/cms/react/collections/CollectionEntryEditor");
+  const entryCopy = findLiteralCopy({ file: "react/collections/CollectionEntryEditor.js", source: readFileSync(entryModule, "utf8") });
+  expect(entryCopy).toContainEqual(expect.objectContaining({ kind: "placeholder", text: "entry-slug" }));
+  actual.push(...entryCopy.map(site => ({ ...site, file: entryMarkup })));
   const additions = newLiteralCopy({ actual, baseline: baseline.sites });
   expect(additions, `Translate new copy through its owner:\n${additions.map(({ file, line, kind, text }) => `${file}:${line} ${kind} ${JSON.stringify(text)}`).join("\n")}`).toEqual([]);
   // The ratchet only shrinks: a resolved site left in the baseline would silently re-admit that literal.

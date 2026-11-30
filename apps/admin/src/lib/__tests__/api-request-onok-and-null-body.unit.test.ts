@@ -70,6 +70,8 @@ test("onOk is not invoked on a non-2xx response", async () => {
   });
 
   await expect(deploymentApi.getDockerfileSource()).rejects.toThrow("not found");
+  // Correlation reads belong to the error path; the success-only ETag hook must stay unused.
+  expect(headersGet.mock.calls).toEqual([["x-request-id"], ["x-tovu-upstream-status"]]);
   // Failure reporting may read its own headers; only success callbacks and ETag merging are forbidden.
   const onOk = vi.fn();
   await expect(requestOnce({ path: "/deploy/dockerfile-source" }, { onOk })).rejects.toThrow("not found");

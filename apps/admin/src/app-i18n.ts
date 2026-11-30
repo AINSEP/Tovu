@@ -64,7 +64,7 @@ const APP_DICT: Record<string, Record<string, string>> = {
     "Ask the site owner if you need this section.": "Bitten Sie den Websiteinhaber um Zugriff, wenn Sie diesen Bereich benötigen.",
   },
   "zh-CN": {
-    "Version {latest} of the site software is available. This site runs {runningVersion}.": "网站软件版本 {latest} 已可用。此网站正在运行 {runningVersion}。",
+    "Version {latest} of the site software is available. This site runs {runningVersion}.": "网站软件版本 {latest} 已发布。此网站当前运行版本 {runningVersion}。",
     "What changed": "更新内容",
     "Scroll to top": "滚动到顶部", "Scroll to bottom": "滚动到底部",
     Dismiss: "关闭",
@@ -77,7 +77,7 @@ const APP_DICT: Record<string, Record<string, string>> = {
     "Ask the site owner if you need this section.": "如需使用此部分，请联系网站所有者。",
   },
   "zh-TW": {
-    "Version {latest} of the site software is available. This site runs {runningVersion}.": "網站軟體版本 {latest} 已可用。此網站正在執行 {runningVersion}。",
+    "Version {latest} of the site software is available. This site runs {runningVersion}.": "網站軟體版本 {latest} 已發布。此網站目前執行版本 {runningVersion}。",
     "What changed": "更新內容",
     "Scroll to top": "捲動至頂端", "Scroll to bottom": "捲動至底部",
     Dismiss: "關閉",
