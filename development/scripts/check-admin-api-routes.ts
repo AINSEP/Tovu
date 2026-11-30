@@ -3,7 +3,7 @@
  *
  * Boots the hermetic `createApp()` (in-memory repos, nothing persisted), walks Express's router
  * stack, and matches every `request(...)` call in the admin's feature API clients
- * (`apps/admin/src/features/<feature>/api/*-api.ts`) and `lib/admin-http/urls.ts` against it, method
+ * (`apps/admin/src/features/<feature>/api/*-api.ts`) against it, method
  * included. A miss means the admin calls a route no module registers — the "correct client,
  * unwired server" shape. `${...}` placeholders become a dummy segment (`${WORKSPACE_ID}` becomes
  * `workspace-local`); a placeholder that holds a whole query string or path suffix is dropped.
@@ -93,7 +93,8 @@ function concretise(body: string, helpers: ReadonlyMap<string, string>): string 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const adminSrc = path.join(repoRoot, "apps/admin/src");
 
-/** Every file that holds admin API calls: one client per feature, plus the transport's URL builders. */
+/** Every file that holds admin API calls: one client per feature. The transport's URL builders
+ *  (`lib/admin-http/urls.ts`) moved into `@jini-ai/admin` (657c10bac), outside this scan. */
 function clientFiles(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): string[] {
   const features = path.join(adminSrc, "features");
   const clients = readdirSync(features).flatMap((feature) => {
@@ -101,7 +102,7 @@ function clientFiles(_required: Record<string, never> = {}, _optional: Record<st
     if (!existsSync(dir)) return [];
     return readdirSync(dir).filter((name) => name.endsWith("-api.ts")).map((name) => path.join(dir, name));
   });
-  return [...clients, path.join(adminSrc, "lib/admin-http/urls.ts")].sort();
+  return clients.sort();
 }
 
 const app = createApp(createRouteDeps()) as unknown as { _router: { stack: RouterLayer[] } };
@@ -129,7 +130,7 @@ function checkFile({ file }: { file: string }, _optional: Record<string, never> 
 }
 
 const files = clientFiles();
-if (files.length < 2) {
+if (files.length === 0) {
   console.log(`found no admin API client files under ${path.relative(repoRoot, adminSrc)}/features/*/api — the check has nothing to read`);
   process.exit(1);
 }
