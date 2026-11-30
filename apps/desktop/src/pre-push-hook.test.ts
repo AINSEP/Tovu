@@ -52,7 +52,7 @@ function makeRepo(): { work: string; cleanup: () => void } {
   const work = path.join(root, "work");
   git(root, "init", "-q", "--bare", bare);
   git(root, "init", "-q", "-b", "main", work);
-  writeFileSync(path.join(work, "README.md"), "base\n");
+  commitFile(work, "README.md", "base\n");
   commitFile(work, "apps/desktop/package.json", JSON.stringify({ scripts: { gates: `echo ${GATES_RAN}` } }));
   git(work, "remote", "add", "origin", bare);
   git(work, "push", "-q", "origin", "main");
@@ -176,6 +176,104 @@ test("pushing gated changes from a commit other than the checked-out HEAD refuse
     assert.equal(status, 1);
     assert.doesNotMatch(stdout, new RegExp(GATES_RAN));
     assert.match(stderr, new RegExp(`pushed commit ${sha.slice(0, 10)} is not the checked-out HEAD`));
+  } finally {
+    cleanup();
+  }
+});
+
+for (const change of ["unstaged", "staged", "untracked"] as const) {
+  test(`a gated push refuses ${change} files before running gates`, () => {
+    const { work, cleanup } = makeRepo();
+    try {
+      const sha = commitFile(work, "apps/desktop/scripts/gate-input.ts", "export {};\n");
+      const file = change === "untracked" ? "packages/shared-input.ts" : "apps/desktop/scripts/gate-input.ts";
+      mkdirSync(path.dirname(path.join(work, file)), { recursive: true });
+      writeFileSync(path.join(work, file), "export const localFix = true;\n");
+      if (change === "staged") git(work, "add", "--", file);
+      const result = runHook(work, `refs/heads/main ${sha} refs/heads/main ${ZERO}\n`);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /uncommitted files.*desktop gates would test files outside the pushed commit/);
+      assert.doesNotMatch(result.stdout, new RegExp(GATES_RAN));
+    } finally {
+      cleanup();
+    }
+  });
+}
+
+test("an uncommitted shared website input blocks desktop gates even outside the desktop tree", () => {
+  const { work, cleanup } = makeRepo();
+  try {
+    commitFile(work, "apps/website/src/shared.ts", "export {};\n");
+    const sha = commitFile(work, "apps/desktop/src/x.ts", "export {};\n");
+    writeFileSync(path.join(work, "apps/website/src/shared.ts"), "export const localFix = true;\n");
+    const result = runHook(work, `refs/heads/main ${sha} refs/heads/main ${ZERO}\n`);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /uncommitted files/);
+    assert.doesNotMatch(result.stdout, new RegExp(GATES_RAN));
+  } finally {
+    cleanup();
+  }
+});
+
+test("a gated push fails closed when Git cannot inspect checkout cleanliness", () => {
+  const { work, cleanup } = makeRepo();
+  try {
+    const sha = commitFile(work, "apps/desktop/src/x.ts", "export {};\n");
+    // HEAD remains readable, but status cannot read this index. Do not confuse failed inspection
+    // with the empty output of a clean checkout.
+    writeFileSync(path.join(work, ".git/index"), "invalid index\n");
+    const result = runHook(work, `refs/heads/main ${sha} refs/heads/main ${ZERO}\n`);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /could not inspect checkout cleanliness/);
+    assert.doesNotMatch(result.stdout, new RegExp(GATES_RAN));
+  } finally {
+    cleanup();
+  }
+});
+
+for (const change of ["edit", "commit"] as const) {
+  test(`a successful gate cannot approve a checkout changed by ${change} during the run`, () => {
+    const { work, cleanup } = makeRepo();
+    try {
+      // A real child changes the fixture after the hook's initial checkout check.
+      const edit = "printf 'changed during gates\\n' >> ../../README.md";
+      const commit = "git -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q -am gate-change";
+      const gates = `echo ${GATES_RAN} && ${edit}${change === "commit" ? ` && ${commit}` : ""}`;
+      const sha = commitFile(work, "apps/desktop/package.json", JSON.stringify({ scripts: { gates } }));
+      const result = runHook(work, `refs/heads/main ${sha} refs/heads/main ${ZERO}\n`);
+      assert.equal(result.status, 1);
+      assert.match(result.stdout, new RegExp(GATES_RAN));
+      assert.match(result.stderr, change === "commit" ? /HEAD changed while desktop gates ran/ : /uncommitted files/);
+    } finally {
+      cleanup();
+    }
+  });
+}
+
+test("ignored build output does not invalidate a clean gated push", () => {
+  const { work, cleanup } = makeRepo();
+  try {
+    commitFile(work, ".gitignore", "apps/desktop/dist/\n");
+    const sha = commitFile(work, "apps/desktop/src/x.ts", "export {};\n");
+    mkdirSync(path.join(work, "apps/desktop/dist"));
+    writeFileSync(path.join(work, "apps/desktop/dist/output.js"), "generated\n");
+    const result = runHook(work, `refs/heads/main ${sha} refs/heads/main ${ZERO}\n`);
+    assert.equal(result.status, 0);
+    assert.match(result.stdout, new RegExp(GATES_RAN));
+  } finally {
+    cleanup();
+  }
+});
+
+test("a desktop-free push still skips gates with unrelated uncommitted files", () => {
+  const { work, cleanup } = makeRepo();
+  try {
+    const sha = commitFile(work, "README.md", "committed docs\n");
+    writeFileSync(path.join(work, "README.md"), "local docs\n");
+    const result = runHook(work, `refs/heads/main ${sha} refs/heads/main ${ZERO}\n`);
+    assert.equal(result.status, 0);
+    assert.match(result.stdout, /skipping desktop gates/);
+    assert.doesNotMatch(result.stdout, new RegExp(GATES_RAN));
   } finally {
     cleanup();
   }
