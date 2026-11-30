@@ -21,6 +21,8 @@ import { THEME_PLACEMENT_CHECKS } from "#src/server/runtime/composition/theme-pl
 
 // Resolve the admin dependency from its package so hoisted installs use its public export.
 const { formHtmlStarter } = await import(pathToFileURL(createRequire(new URL("../../../../../admin/package.json", import.meta.url)).resolve("@jini-ai/admin/forms")).href);
+// The starter now reads field kinds and escaping from the forms catalog port; use admin's own binding of it.
+const { formsCatalog } = await import(new URL("../../../../../admin/src/integrations/jini-admin/forms-catalog-ports.ts", import.meta.url).href);
 
 const FALLBACK = readTemplate({ templateId: "starter" }).seed.presentation.activeThemeId;
 const sha = (text: string): string => createHash("sha256").update(text).digest("hex");
@@ -363,7 +365,7 @@ test("import keeps starter radio and URL form markup active while authored behav
   const starter = formHtmlStarter({ fields: [
     { id: "choice", type: "radio", label: "Choice", required: true, options: [{ value: "one", label: "One" }] },
     { id: "website", type: "url", label: "Website", required: false },
-  ] });
+  ], catalog: formsCatalog });
   assert.match(starter, /<fieldset>/);
   assert.match(starter, /inputmode="url"/);
   const html = starter + '<select><optgroup label="Group"><option>One</option></optgroup></select><input maxlength="20" pattern="\\d+" accept="image/*" readonly spellcheck="false" autocapitalize="none">';
