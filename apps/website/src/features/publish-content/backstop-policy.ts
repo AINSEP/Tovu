@@ -23,6 +23,8 @@ export const BACKSTOP_DENIED_CORE_TABLES: ReadonlySet<string> = new Set([
   "external_mcp_tool_approvals", "agent_tool_attempts", "form_delivery_jobs", "form_delivery_plans",
   "domain_binding", "publish_history", "deployments", "plugin_activations", "workspaces",
   "database_write_watermark", "site_title_preexisting_workspaces", "change_set_items",
+  // This install's assistant-switch resume hold (0044): copying it would pause another site's agent work.
+  "agent_pause_holds",
   "search_index_retired", "search_index_targets", "search_index_watermarks",
   "post_search_document", "post_search_fts", "post_search_fts_config", "post_search_fts_data", "post_search_fts_docsize", "post_search_fts_idx",
 ]);

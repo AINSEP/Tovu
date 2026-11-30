@@ -25,6 +25,8 @@ const PRIVATE_CORE_TABLES = [
   // Hosting, deployment and install bookkeeping.
   "domain_binding", "publish_history", "deployments", "plugin_activations", "workspaces",
   "database_write_watermark", "site_title_preexisting_workspaces", "change_set_items",
+  // The assistant-switch resume hold (0044): one row per workspace, set and cleared by this install only.
+  "agent_pause_holds",
   // Derived search indexes, rebuilt locally (FTS shadow tables must never be written directly).
   "search_index_retired", "search_index_targets", "search_index_watermarks",
   "post_search_document", "post_search_fts", "post_search_fts_config", "post_search_fts_data", "post_search_fts_docsize", "post_search_fts_idx",
