@@ -113,6 +113,10 @@ function fakeRouteDeps(options: { allow: boolean; existing?: ContentTypeRecord }
         order.push("outbox.enqueue");
       },
     },
+    // B186: the component tools read the site's live chart snapshot per call and refuse without one.
+    pluginRuntimeReady: Promise.resolve(),
+    siteTitleReady: Promise.resolve(),
+    chartProviderSnapshot: async () => ({ generation: "plugins:1", siteProvider: "recharts", providers: [] }),
   };
 
   return { deps: deps as unknown as RegistryDepsWithoutLimiter, authorizeCalls, order, writes };
