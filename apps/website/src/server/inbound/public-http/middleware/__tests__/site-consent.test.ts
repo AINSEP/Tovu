@@ -195,6 +195,40 @@ test('a receipt write failure issues no cookie; foreign Origin is refused before
   assert.ok(!JSON.stringify(errors.mock.calls.map(call => call.arguments)).includes(body.errorId), 'no legacy console sink line for this incident');
 });
 
+test('a malformed local Host cannot authorize a consent save or create a receipt', async t => {
+  const previous = process.env.TOVU_PUBLIC_URL;
+  process.env.TOVU_PUBLIC_URL = 'http://localhost:3000';
+  t.after(() => {
+    if (previous === undefined) delete process.env.TOVU_PUBLIC_URL;
+    else process.env.TOVU_PUBLIC_URL = previous;
+  });
+  const f = await policyFixture({ t });
+  const app = express();
+  const consent = f.deps.cookieConsent; assert.ok(consent);
+  applySiteCookieConsent({ app, deps: f.deps, consent }, { client: CLIENT });
+  await consent.refresh?.();
+  const send = (host: string) => dispatchHttpRequest({ app, method: 'POST', url: '/_consent',
+    headers: { host, origin: 'http://localhost:4000', 'content-type': 'application/json' },
+    body: Buffer.from(JSON.stringify({ action: 'accept', policy: f.policy })) });
+  const receiptFiles = async () => (await fs.readdir(f.directory, { recursive: true })).filter(file => file.endsWith('.json')).sort();
+  const before = await receiptFiles();
+  for (const host of ['localhost:4000/path', 'user@localhost:4000']) {
+    const refused = await send(host);
+    assert.equal(refused.status, 403);
+    assert.equal(refused.headers['set-cookie'], undefined);
+    assert.equal(JSON.parse(refused.body).error, 'Cross-site consent writes are refused.');
+    assert.deepEqual(await receiptFiles(), before, 'refusal writes no durable receipt');
+  }
+  const accepted = await send('localhost:4000');
+  assert.equal(accepted.status, 201, 'a valid local port still saves through the same route');
+  assert.equal((await receiptFiles()).length, before.length + 1);
+  const id = JSON.parse(accepted.body).id as string;
+  assert.match(id, /^[A-Za-z0-9_-]{32}$/);
+  const record = JSON.parse(await fs.readFile(path.join(f.directory, CONSENT_RECEIPTS_DIR_NAME, `${id}.json`), 'utf8'));
+  assert.equal(record.action, 'accept');
+  assert.equal(record.policyVersion, f.policy);
+});
+
 test('an explicit US grant without a valid durable receipt remains denied', async t => {
   const f = await policyFixture({ t });
   for (const receipt of [undefined, 'short']) {
