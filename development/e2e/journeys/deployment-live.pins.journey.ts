@@ -9,8 +9,10 @@ import { expect } from "../support/bug-pin-fixtures.js";
 import { type Page } from "../support/bug-pin-fixtures.js";
 import { DEFAULT_ADMIN_USERNAME } from "../support/bug-pin-auth.js";
 import { DEFAULT_ADMIN_PASSWORD } from "../support/bug-pin-auth.js";
-import { loginAsAdmin, pinSessionRequest } from "../support/bug-pin-auth.js";
+import { loginAsAdmin, pinSessionHeaders, pinSessionRequest } from "../support/bug-pin-auth.js";
 import { waitForAgentDaemon } from "../support/bug-pin-daemon.js";
+import { readPublishedMarker } from "../support/deployment-publish-witness.js";
+import type { APIRequestContext } from "@playwright/test";
 
 // Preserve the retired configs' effective Chromium viewport (Desktop Chrome or browser default).
 // Nested test.use and explicit resizes still win.
@@ -83,13 +85,14 @@ interface CredentialSummary {
  * against.
  */
 async function healGitHubAccountLabel(page: Page): Promise<string> {
-  const credsRes = await page.request.get(CREDENTIALS_PATH);
+  const headers = await pinSessionHeaders({ request: page.request });
+  const credsRes = await page.request.get(CREDENTIALS_PATH, { headers });
   expect(credsRes.ok(), `listing publish credentials failed: ${credsRes.status()} ${await credsRes.text()}`).toBe(true);
   const { credentials } = (await credsRes.json()) as { credentials: CredentialSummary[] };
   const ghRow = credentials.find((c) => c.providerId === "github-pages" && c.isDefault);
   expect(ghRow, `expected a default github-pages credential in the snapshot DB; got: ${JSON.stringify(credentials)}`).toBeTruthy();
 
-  const verifyRes = await page.request.post(`${CREDENTIALS_PATH}/${ghRow!.id}/verify`);
+  const verifyRes = await page.request.post(`${CREDENTIALS_PATH}/${ghRow!.id}/verify`, { headers });
   expect(verifyRes.ok(), `verify route failed: ${verifyRes.status()} ${await verifyRes.text()}`).toBe(true);
   const { verification } = (await verifyRes.json()) as { verification?: { status: string; accountLabel?: string; message: string } };
   expect(
@@ -120,13 +123,13 @@ async function readTranscript(page: Page): Promise<Array<{ role: string; content
   return page.evaluate(() => (window as unknown as { __tovuAssistantMessages?: Array<{ role: string; content: string; runStatus?: string }> }).__tovuAssistantMessages ?? []);
 }
 
-async function waitForTurnToFinish(page: Page, opts: { timeoutMs: number; pollMs?: number }): Promise<void> {
+async function waitForTurnToFinish(page: Page, opts: { timeoutMs: number; pollMs?: number; afterMessageCount?: number }): Promise<void> {
   const terminal = new Set(["succeeded", "failed", "canceled"]);
   const deadline = Date.now() + opts.timeoutMs;
   while (Date.now() < deadline) {
     const transcript = await readTranscript(page);
     const last = transcript.at(-1);
-    if (last && last.role === "assistant" && terminal.has(last.runStatus ?? "")) return;
+    if (transcript.length > (opts.afterMessageCount ?? 0) && last && last.role === "assistant" && terminal.has(last.runStatus ?? "")) return;
     await page.waitForTimeout(opts.pollMs ?? 2_000);
   }
   throw new Error(`assistant turn did not reach a terminal status within ${opts.timeoutMs}ms`);
@@ -139,7 +142,8 @@ async function waitForTurnToFinish(page: Page, opts: { timeoutMs: number; pollMs
  *  `iframe` selector, fails loudly if some other surface renders first instead of silently reading the
  *  wrong dialog. */
 function publishSurfaceFrame(page: Page) {
-  return page.frameLocator('iframe[title^="ui://tovu/deployment-execute-static-publish/"]');
+  // Repeat publishes retain the first outcome card; only the newest exchange can confirm a run.
+  return page.frameLocator('iframe[title^="ui://tovu/deployment-execute-static-publish/"]').last();
 }
 async function assertPublishHistory(page: Page, { dbPath, historyBoundary, publishStartedAt, publishedUrl }: {
   dbPath: string | undefined; historyBoundary: number; publishStartedAt: number; publishedUrl: string | undefined;
@@ -157,20 +161,23 @@ async function assertPublishHistory(page: Page, { dbPath, historyBoundary, publi
   expect(row.url).toBe(publishedUrl);
   expect(Date.parse(row.published_at)).toBeGreaterThanOrEqual(publishStartedAt);
   expect(Date.parse(row.published_at)).toBeLessThanOrEqual(Date.now());
-  const statusResponse = await page.request.get(`/api/admin/v1/workspaces/${WORKSPACE_ID}/system/publish`);
+  const headers = await pinSessionHeaders({ request: page.request });
+  const statusResponse = await page.request.get(`/api/admin/v1/workspaces/${WORKSPACE_ID}/system/publish`, { headers });
   expect(statusResponse.ok()).toBe(true);
   const run = await statusResponse.json();
   expect(run.status).toBe("completed");
   expect(run.result.ok).toBe(true);
   expect(run.result.url).toBe(publishedUrl);
   expect(run.result.providerMetadata.commitSha).toBe(row.commit_sha);
+  return row;
 }
-async function assertPublishChatOutcome(page: Page, { outcomeText, outcomeSucceeded, publishedUrl, realAccountLabel }: {
-  outcomeText: string; outcomeSucceeded: boolean; publishedUrl: string | undefined; realAccountLabel: string;
-}) {
+async function assertPublishChatOutcome({ page, outcomeText, outcomeSucceeded, publishedUrl, realAccountLabel, afterMessageCount }: {
+  page: Page; outcomeText: string; outcomeSucceeded: boolean; publishedUrl: string | undefined;
+  realAccountLabel: string; afterMessageCount: number;
+}, _optional = {}) {
   // --- Assertion 5: the assistant's OWN chat message, once the parked turn resumes, must report the
   // same truth the outcome surface just showed — success as success, failure as failure. ---
-  await waitForTurnToFinish(page, { timeoutMs: 240_000 });
+  await waitForTurnToFinish(page, { timeoutMs: 240_000, afterMessageCount });
   const finalTranscript = await readTranscript(page);
   const finalReply = finalTranscript.at(-1);
   expect(finalReply?.role).toBe("assistant");
@@ -306,16 +313,86 @@ async function seedPublishContentMarker(page: Page) {
   expect(realAccountLabel, "verification must identify the owner of this run's disposable repository").toBe(EXPECTED_OWNER);
   const contentMarker = `publish-e2e-${crypto.randomUUID()}`;
   const postsPath = `/api/admin/v1/workspaces/${WORKSPACE_ID}/posts`;
-  const created = await page.request.post(postsPath, { data: { title: contentMarker } });
+  const headers = await pinSessionHeaders({ request: page.request });
+  // Keep the route independent of either content marker: canonical links retain the slug on edit.
+  const created = await page.request.post(postsPath, { headers,
+    data: { title: contentMarker, slug: `deployment-proof-${crypto.randomUUID()}` } });
   expect(created.ok()).toBe(true);
   const { post: markerPost } = await created.json();
   const saved = await page.request.put(`${postsPath}/${encodeURIComponent(markerPost.id)}`, {
-    data: { status: "published", bodyJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: contentMarker }] }] } },
+    headers, data: { status: "published", bodyJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: contentMarker }] }] } },
   });
   expect(saved.ok()).toBe(true);
   const { post: publishedMarkerPost } = await saved.json();
   expect(publishedMarkerPost.status).toBe("published");
   return { realAccountLabel, contentMarker, publishedMarkerPost };
+}
+
+async function publishThroughAssistant(
+  { page, realAccountLabel }: { page: Page; realAccountLabel: string }, _optional = {},
+) {
+  // --- Turn 1: ask for a publish WITHOUT naming an owner anywhere. If the assistant ends up
+  // publishing to the right account, that resolution has to have come from the verified credential,
+  // not from this prompt. ---
+  await openAssistantDock(page);
+  const afterMessageCount = (await readTranscript(page)).length;
+  await sendAssistantMessage(page,
+    `Please publish this site to GitHub Pages. Use "${EXPECTED_REPO}" as the repository name. Check readiness first, ` +
+    `then go ahead and publish — use whichever GitHub account the saved, verified credential belongs to.`);
+  const { dialog, seenAssistantText } = await waitForPublishConfirmation(page);
+  await assertPublishConfirmationOwner(dialog, seenAssistantText, realAccountLabel);
+  const outcome = await confirmAndReadPublishOutcome(dialog);
+  await assertPublishChatOutcome({ page, ...outcome, realAccountLabel, afterMessageCount });
+  const row = await assertPublishHistory(page, outcome);
+  return { url: outcome.publishedUrl!, commitSha: row.commit_sha! };
+}
+
+async function replacePublishMarker(
+  { page, post, marker }: { page: Page; post: { id: string; slug: string }; marker: string }, _optional = {},
+) {
+  // Change the existing route rather than adding a page: an append-only upload must not pass.
+  const headers = await pinSessionHeaders({ request: page.request });
+  const saved = await page.request.put(`/api/admin/v1/workspaces/${WORKSPACE_ID}/posts/${encodeURIComponent(post.id)}`, {
+    headers, data: { title: marker, slug: post.slug, status: "published",
+      bodyJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: marker }] }] } },
+  });
+  expect(saved.ok(), "replace the published marker before the second deploy").toBe(true);
+  const { post: updated } = await saved.json();
+  expect(updated.id).toBe(post.id);
+  expect(updated.slug).toBe(post.slug);
+  expect(updated.title).toBe(marker);
+  expect(updated.status).toBe("published");
+}
+
+async function assertLivePublishWitness(
+  { request, url, markerUrl, marker, previousMarker, phase, commitSha }: {
+    request: APIRequestContext; url: string; markerUrl: string; marker: string;
+    previousMarker?: string; phase: "fresh" | "repeat"; commitSha: string;
+  }, _optional = {},
+) {
+  let observation: Awaited<ReturnType<typeof readPublishedMarker>> | undefined;
+  let homeStatus = 0;
+  const homeUrl = `${url.replace(/\/$/, "")}/`;
+  try {
+    // --- Assertion 7: the published URL is actually live. Polled, not a single shot — GitHub Pages'
+    // own CDN can lag a published push by a few seconds even after the server's own reachability check
+    // passed. ---
+    await expect.poll(async () => {
+      homeStatus = await request.get(homeUrl, { timeout: 10_000, maxRedirects: 0 })
+        .then(response => response.status(), () => 0);
+      return homeStatus;
+    }, { message: `${phase} publish home must return 200`, timeout: 60_000, intervals: [3_000] }).toBe(200);
+    await expect.poll(async () => {
+      observation = await readPublishedMarker({ request, url: markerUrl, marker, previousMarker });
+      return observation.ready;
+    }, { message: `${phase} publish must replace content at the same page URL`,
+      timeout: 60_000, intervals: [3_000] }).toBe(true);
+  } finally {
+    // Retain first-phase evidence even if the second publish fails; never attach the remote HTML.
+    await test.info().attach(`publish-witness-${phase}.json`, { contentType: "application/json",
+      body: Buffer.from(JSON.stringify({ phase, url, homeUrl, markerUrl, marker, previousMarker, commitSha,
+        homeStatus, observation, observedAt: new Date().toISOString() }, null, 2)) });
+  }
 }
 
 test.describe("Bug pin: live-publish-e2e", { tag: ["@real-service", "@isolated-site"] }, () => {
@@ -331,40 +408,21 @@ test.describe("live-publish-e2e: a real, click-through GitHub Pages publish thro
     expect(activation.ok, "github-pages: explicit host activation").toBe(true);
   });
 
-  test("resolves the correct account, does not fall back to guessing/prompting, publishes for real, reports the truth, and is recorded", async ({ page, request, baseURL }) => {
-    test.setTimeout(600_000);
-    const { realAccountLabel, contentMarker, publishedMarkerPost } = await seedPublishContentMarker(page);
+  test("fresh and repeat publishes resolve the verified account, report the truth, record distinct commits and replace live content", async ({ page, request }) => {
+    test.setTimeout(1_200_000);
+    const seeded = await seedPublishContentMarker(page);
+    const fresh = await publishThroughAssistant({ page, realAccountLabel: seeded.realAccountLabel });
+    const markerUrl = new URL(`${seeded.publishedMarkerPost.slug.replace(/\/$/, "")}/`, `${fresh.url.replace(/\/$/, "")}/`).href;
+    await assertLivePublishWitness({ request, url: fresh.url, markerUrl, marker: seeded.contentMarker,
+      phase: "fresh", commitSha: fresh.commitSha });
 
-    // --- Turn 1: ask for a publish WITHOUT naming an owner anywhere. If the assistant ends up
-    // publishing to the right account, that resolution has to have come from the verified credential,
-    // not from this prompt. ---
-    await openAssistantDock(page);
-    await sendAssistantMessage(
-      page,
-      `Please publish this site to GitHub Pages. Use "${EXPECTED_REPO}" as the repository name. Check readiness first, ` +
-        `then go ahead and publish — use whichever GitHub account the saved, verified credential belongs to.`
-    );
-    const { dialog, seenAssistantText } = await waitForPublishConfirmation(page);
-    await assertPublishConfirmationOwner(dialog, seenAssistantText, realAccountLabel);
-    const { dbPath, historyBoundary, publishStartedAt, outcomeText, outcomeSucceeded, publishedUrl } = await confirmAndReadPublishOutcome(dialog);
-    await assertPublishChatOutcome(page, { outcomeText, outcomeSucceeded, publishedUrl, realAccountLabel });
-    await assertPublishHistory(page, { dbPath, historyBoundary, publishStartedAt, publishedUrl });
-
-    // --- Assertion 7: the published URL is actually live. Polled, not a single shot — GitHub Pages'
-    // own CDN can lag a published push by a few seconds even after the server's own reachability check
-    // passed. ---
-    await expect
-      .poll(async () => (await request.get(publishedUrl!)).status(), {
-        message: `published URL ${publishedUrl} must return 200`,
-        timeout: 60_000,
-        intervals: [3_000],
-      })
-      .toBe(200);
-    const markerUrl = new URL(`${publishedMarkerPost.slug}`, `${publishedUrl!.replace(/\/$/, "")}/`).href;
-    await expect.poll(async () => {
-      const response = await request.get(markerUrl);
-      return response.status() === 200 && (await response.text()).includes(contentMarker);
-    }, { message: `this deployment must serve this run's content at ${markerUrl}`, timeout: 60_000, intervals: [3_000] }).toBe(true);
+    const repeatMarker = `publish-e2e-repeat-${crypto.randomUUID()}`;
+    await replacePublishMarker({ page, post: seeded.publishedMarkerPost, marker: repeatMarker });
+    const repeat = await publishThroughAssistant({ page, realAccountLabel: seeded.realAccountLabel });
+    expect(repeat.url, "repeat publish must update the same destination").toBe(fresh.url);
+    expect(repeat.commitSha, "changed content must produce a different commit").not.toBe(fresh.commitSha);
+    await assertLivePublishWitness({ request, url: repeat.url, markerUrl, marker: repeatMarker,
+      previousMarker: seeded.contentMarker, phase: "repeat", commitSha: repeat.commitSha });
   });
 });
 });
