@@ -248,8 +248,11 @@ function registerAuxiliaryHandlers(
   ipcMain.handle(AGENT_INVENTORY_IPC.list, () => listAgents({ rescan: false }));
   ipcMain.handle(AGENT_INVENTORY_IPC.rescan, () => listAgents({ rescan: true }));
   ipcMain.handle(AGENT_INVENTORY_IPC.daemonOnline, isOnline);
-  ipcMain.handle(CONVERSATION_IPC.list, () => conversations.list({}));
-  ipcMain.handle(CONVERSATION_IPC.create, () => conversations.create({}));
+  // An active site is a tool addressee, not transcript ownership. Classify old rows too,
+  // at the trusted entry point, so renderer hints cannot redirect desktop chat storage.
+  ipcMain.handle(CONVERSATION_IPC.list, async () => (await conversations.list({}))
+    .map(conversation => ({ ...conversation, kind: "desktop" as const })));
+  ipcMain.handle(CONVERSATION_IPC.create, async () => ({ ...await conversations.create({}), kind: "desktop" as const }));
   ipcMain.handle(CONVERSATION_IPC.rename, (_event, input: RenameConversationInput) => conversations.rename(input));
   ipcMain.handle(CONVERSATION_IPC.delete, (_event, { id }: { id: string }) => conversations.remove({ id }));
   ipcMain.handle(CONVERSATION_IPC.loadMessages, (_event, { conversationId }: { conversationId: string }) => conversations.loadMessages({ conversationId }));

@@ -4,8 +4,8 @@ import { readPickedFolders } from "#src/assistant/run-page-context";
  * @file Durable chat history for the admin assistant — `GET/POST/PATCH/DELETE /api/assistant/chats`.
  *
  * Unlike its sibling `assistant.ts`, nothing here is proxied. Run execution belongs to the agent
- * daemon because that is where run state lives; transcripts belong to `content.db` because that is
- * where Tovu's data lives and where its backup, snapshot, and workspace scoping already work.
+ * daemon because that is where run state lives; transcripts belong to the site's chat store
+ * (`chat.db` beside `content.db` on SQLite), separate from desktop chats and content restore points.
  * Splitting them that way means the daemon can restart, crash, or be replaced without history
  * being affected.
  *
@@ -181,7 +181,9 @@ function listChatsRoute({ deps }: ChatsRouteContext): ChatRoute {
   return (_req, res, next) => {
     storeFor({ deps, res })
       .list()
-      .then((conversations) => res.json({ conversations }))
+      // A blank/new site still owns its chats. Ignore renderer kind/path hints; this site's
+      // authenticated store is already bound by composition before the request arrives.
+      .then((conversations) => res.json({ conversations: conversations.map(conversation => ({ ...conversation, kind: "site" as const })) }))
       .catch(next);
   };
 }
@@ -202,7 +204,7 @@ function createChatRoute({ deps }: ChatsRouteContext): ChatRoute {
       .then((conversation) => {
         // Owner-action product event (consent-gated port): a chat was started; never its text.
         void deps.tracker.capture({ name: "assistant_chat_started", userId: getAuthedPrincipal(res).id }, { properties: { chatSurface: "admin", conversationId: conversation.id, source: "admin", eventId: `assistant-chat:${conversation.id}` } });
-        res.status(201).json({ conversation });
+        res.status(201).json({ conversation: { ...conversation, kind: "site" as const } });
       })
       .catch(next);
   };

@@ -106,6 +106,26 @@ test("without an owner setting the local host uses the environment default", asy
   assert.equal(plan.runOptions.nativeToolAccess, true);
 });
 
+test("desktop create and list identify desktop chats even with a site open", async (t) => {
+  const s = setup(t);
+  await s.runtime;
+  const siteDir = path.join(s.dir, "new-site");
+  trackSite({ beforeAddedRows: () => {}, projectsPath: s.projectsPath, siteDir }, { origin: SITE_ORIGIN.adopted });
+  const event = { sender: { send: () => {}, isDestroyed: () => false }, senderFrame: { parent: null, url: "file:///sites-home.html" } };
+  // A renderer hint cannot change the store already bound to desktop IPC.
+  const created = await s.handlers.get(CONVERSATION_IPC.create)!(event, { kind: "site", activeSiteDir: siteDir }) as { id: string; kind: string };
+  assert.equal(created.kind, "desktop");
+  const message = { id: "desktop-message", role: "user" as const, content: "Create a site", createdAt: 1 };
+  await s.handlers.get(CONVERSATION_IPC.saveMessage)!(event, { conversationId: created.id, message });
+  const listed = await s.handlers.get(CONVERSATION_IPC.list)!(event) as { id: string; kind: string; messageCount: number }[];
+  assert.deepEqual(listed.map(({ id, kind, messageCount }) => ({ id, kind, messageCount })), [
+    { id: created.id, kind: "desktop", messageCount: 1 },
+  ]);
+  assert.deepEqual(await s.captured().required.conversations.loadMessages({ conversationId: created.id }), [message]);
+  assert.equal(fs.existsSync(path.join(siteDir, "chat.db")), false);
+  assert.equal(fs.existsSync(path.join(siteDir, "data.nosync", "chat.db")), false);
+});
+
 test("the built tools navigate the shell by broadcast and reach the unbuilt site gateway by default", async (t) => {
   const s = setup(t);
   await s.runtime;
