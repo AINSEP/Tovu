@@ -63,3 +63,13 @@ test('runtimeLocale reads the navigator language and falls back to en without a 
   assert.equal(runtimeLocale({}, { navigator: null }), 'en');
   assert.equal(runtimeLocale(), globalThis.navigator.language, 'the default port is the runtime navigator');
 });
+
+test('T01: site-view SQLite save errors are translated and identify app.db in every desktop locale', () => {
+  const english = desktopCopy({ locale: 'en' }).appDatabase.saveSiteViews;
+  assert.match(english, /app\.db/);
+  for (const locale of ['es', 'de', 'it', 'zh-CN', 'zh-TW', 'ar', 'fa', 'ru', 'ja', 'id', 'pt-BR', 'ko', 'pl', 'hu', 'fr', 'uk', 'tr', 'th', 'hi', 'ur', 'bn']) {
+    const message = desktopCopy({ locale }).appDatabase.saveSiteViews;
+    assert.match(message, /app\.db/);
+    assert.notEqual(message, english, locale);
+  }
+});

@@ -118,7 +118,7 @@ const SITE_PRESENCE_CHANNEL = "runner:sites:presence";
 export function registerSiteIpcHandlers<TCtx>(deps: ProjectIpcDeps<TCtx>, options: SiteLifecycleOptions = {}): ProjectSiteLifecycle {
   const preferencePath = () => path.join(path.dirname(deps.statePath), 'desktop-preferences.json');
   const ctx = createSiteLifecycleCtx<ProjectIpcDeps<TCtx>>({ deps, ports: { handleStart, handleStop }, options,
-    sleepMinutes: () => readIdleSiteSleepMinutes({ preferencePath: preferencePath() }) });
+    sleepMinutes: () => deps.siteViewSettings ? deps.siteViewSettings.readIdleSiteSleepMinutes({}) : readIdleSiteSleepMinutes({ preferencePath: preferencePath() }) });
   const presence = createSitePresence({ allowed: deps.isPresenceShell ?? (() => false),
     trackedIds: () => new Set(readTrackedSites({ projectsPath: deps.projectsPath }).map(row => row.siteDir)),
   }, { hasSiteWindow: ({ siteId }, _options = {}) => ctx.keptAwake || Boolean(ctx.states.get(siteId)?.keepAwake) || Boolean(deps.openSites.get(siteId)?.window), onRelease: () => notePresence({ ctx }) });
@@ -128,11 +128,11 @@ export function registerSiteIpcHandlers<TCtx>(deps: ProjectIpcDeps<TCtx>, option
     presence.replace({ sender, siteIds: input?.siteIds });
     notePresence({ ctx });
   });
-  // The state and preferences files share the launch's userData folder, including E2E profiles.
-  // Keep registration here: the original independent UI slice and the lifecycle share this profile.
+  // Keep registration here so maintenance and the UI borrow the same profile-owned settings port.
+  // Legacy hosts without the app.db binding still use the state file's userData folder.
   const isSleepPreferenceSender = deps.isPresenceShell ?? (() => false);
   const offSleep = registerIdleSiteSleepIpc<PresenceSender & { getURL(): string }>({ ipcMain: deps.ipcMain, allowed: ({ sender }) => isSleepPreferenceSender(sender),
-    preferencePath });
+    ...(deps.siteViewSettings ? { settings: deps.siteViewSettings } : { preferencePath }) });
   registerSiteCrudHandlers({ deps, ctx });
   registerSiteSettingsHandlers({ deps });
   registerSiteImportHandlers({ deps, ctx });

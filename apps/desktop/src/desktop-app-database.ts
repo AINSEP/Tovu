@@ -5,9 +5,11 @@ import type { SqliteSyncClient, SqliteSyncOpener } from "@jini-ai/core/contracts
 import { closeSqliteConnection, sqliteKernel } from "@jini-ai/db/kernel/sqlite";
 import type { PreferenceFileRead } from "@jini-ai/desktop-host/electron/preferences";
 import { migrateDesktopAppDatabase } from "./app-migrations/index.ts";
+import { importSiteViewSettings, siteViewSettingsHandle } from "./desktop-site-view-settings.ts";
+import type { DesktopSiteViewSettings } from "./contracts/site-view-preference.ts";
 import { desktopCopy } from "./desktop-i18n.ts";
 
-export interface DesktopAppDatabase {
+export interface DesktopAppDatabase extends DesktopSiteViewSettings {
   readAutomaticUpdates(required: Record<string, never>, optional?: {}): boolean;
   writeAutomaticUpdates(required: { enabled: boolean }, optional?: {}): void;
   close(required: Record<string, never>, optional?: {}): void;
@@ -31,20 +33,31 @@ function readLegacyPreferences({ filePath }: { filePath: string }, _optional = {
   }
 }
 
-/** The singleton row is also the import marker: it commits with the value or not at all. */
-function importUpdateChoice({ db, userDataDir, locale, readLegacy }: {
+/** Invalid snapshots must remain repairable instead of silently importing defaults. */
+function readLegacySnapshot({ userDataDir, locale, readLegacy }: {
+  userDataDir: string; locale: string; readLegacy: NonNullable<DesktopAppDatabaseOptions["readLegacy"]>;
+}, _optional = {}): Record<string, unknown> {
+  let read: PreferenceFileRead;
+  try { read = readLegacy({ filePath: path.join(userDataDir, "desktop-preferences.json") }); }
+  catch (cause) { throw new DesktopAppSettingsError({ message: desktopCopy({ locale }).appDatabase.import, cause }); }
+  if (read.state === "missing") return {};
+  if (read.state === "unreadable" || read.value === null || typeof read.value !== "object" || Array.isArray(read.value)) {
+    throw new DesktopAppSettingsError({ message: desktopCopy({ locale }).appDatabase.import });
+  }
+  return read.value as Record<string, unknown>;
+}
+
+/** Completion rows and imported choices commit together. Older profiles keep their SQL update choice. */
+function importAppChoices({ db, userDataDir, locale, readLegacy }: {
   db: SqliteSyncClient; userDataDir: string; locale: string; readLegacy: NonNullable<DesktopAppDatabaseOptions["readLegacy"]>;
 }, _optional = {}): void {
   db.transaction(() => {
-    if (db.prepare("SELECT id FROM tovu_desktop_settings WHERE id = 1").get()) return;
-    let read: PreferenceFileRead;
-    try { read = readLegacy({ filePath: path.join(userDataDir, "desktop-preferences.json") }); }
-    catch (cause) { throw new DesktopAppSettingsError({ message: desktopCopy({ locale }).appDatabase.import, cause }); }
-    if (read.state === "unreadable" || (read.state === "ok" && (read.value === null || typeof read.value !== "object" || Array.isArray(read.value)))) {
-      throw new DesktopAppSettingsError({ message: desktopCopy({ locale }).appDatabase.import });
-    }
-    const enabled = read.state !== "ok" || (read.value as Record<string, unknown>).automaticUpdates !== false;
-    db.prepare("INSERT INTO tovu_desktop_settings (id, automatic_updates) VALUES (1, ?)").run(Number(enabled));
+    const updatesDone = db.prepare("SELECT id FROM tovu_desktop_settings WHERE id = 1").get();
+    const siteViewsDone = db.prepare("SELECT id FROM tovu_desktop_site_view_settings WHERE id = 1").get();
+    if (updatesDone && siteViewsDone) return;
+    const legacy = readLegacySnapshot({ userDataDir, locale, readLegacy });
+    if (!updatesDone) db.prepare("INSERT INTO tovu_desktop_settings (id, automatic_updates) VALUES (1, ?)").run(Number(legacy.automaticUpdates !== false));
+    if (!siteViewsDone) importSiteViewSettings({ db, legacy });
   }).immediate();
 }
 
@@ -52,6 +65,7 @@ function importUpdateChoice({ db, userDataDir, locale, readLegacy }: {
 function settingsHandle({ db, locale }: { db: SqliteSyncClient; locale: string }, _optional = {}): DesktopAppDatabase {
   const copy = desktopCopy({ locale });
   return {
+    ...siteViewSettingsHandle({ db, locale }),
     readAutomaticUpdates: (_required, _options = {}) => {
       try {
         const row = db.prepare<[], { automatic_updates: number }>("SELECT automatic_updates FROM tovu_desktop_settings WHERE id = 1").get();
@@ -83,7 +97,7 @@ export async function openDesktopAppDatabase(
     db.pragma("journal_mode = WAL");
     db.pragma("foreign_keys = ON");
     await migrateDesktopAppDatabase({ kernel: sqliteKernel<unknown>({ source: db }) });
-    importUpdateChoice({ db, userDataDir, locale, readLegacy });
+    importAppChoices({ db, userDataDir, locale, readLegacy });
     return settingsHandle({ db, locale });
   } catch (cause) {
     if (db?.open) closeSqliteConnection({ source: db });

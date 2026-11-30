@@ -46,7 +46,7 @@ test("T01: app.db imports the update choice without touching desktop or site cha
   assert.equal(fs.existsSync(path.join(f.userDataDir, "chats.db")), false);
   assert.equal(f.clients[0]!.name, path.join(f.userDataDir, "app.db"));
   const tables = f.clients[0]!.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all();
-  assert.deepEqual(tables.map(row => (row as { name: string }).name).sort(), [DESKTOP_APP_LEDGER, "tovu_desktop_settings"].sort());
+  assert.deepEqual(tables.map(row => (row as { name: string }).name).sort(), [DESKTOP_APP_LEDGER, "tovu_desktop_settings", "tovu_desktop_site_view_settings"].sort());
   await store.close({});
   assert.equal(f.clients[0]!.open, false);
 });
@@ -199,5 +199,173 @@ test("T01: the native Settings checkbox and updater share app.db and restore the
   assert.ok(!errors[0]!.includes("private save detail"));
   assert.deepEqual(JSON.parse(fs.readFileSync(f.legacyPath, "utf8")), { automaticUpdates: false, maximumLiveSiteViews: 3 });
   updater.willQuit();
+  await settings.close({});
+});
+
+test("T01: Loaded sites and idle sleep import once without rewriting the legacy snapshot", async t => {
+  const legacy = JSON.stringify({ automaticUpdates: false, maximumLiveSiteViews: 3, idleSiteSleepMinutes: 0, productTelemetry: { usage: false } });
+  const f = fixture({ t, legacy });
+  const first = await openDesktopAppDatabase(f);
+  assert.equal(first.readMaximumLiveSiteViews({}), 3);
+  assert.equal(first.readIdleSiteSleepMinutes({}), 0);
+  assert.equal(first.writeMaximumLiveSiteViews({ maximumLiveSiteViews: 9 }), 5);
+  assert.equal(first.writeIdleSiteSleepMinutes({ idleSiteSleepMinutes: 30 }), 30);
+  assert.equal(fs.readFileSync(f.legacyPath, "utf8"), legacy);
+  first.close({});
+  fs.writeFileSync(f.legacyPath, "{broken old snapshot");
+  const second = await openDesktopAppDatabase(f, { readLegacy: () => { throw new Error("Completed imports must not read JSON"); } });
+  assert.equal(second.readMaximumLiveSiteViews({}), 5);
+  assert.equal(second.readIdleSiteSleepMinutes({}), 30);
+  assert.equal(second.readAutomaticUpdates({}), false);
+});
+
+test("T01: site-view carry-over preserves legacy clamping, defaults and exact sleep choices", async t => {
+  const choices = [
+    { maximumLiveSiteViews: 8, idleSiteSleepMinutes: 5, maximum: 5, sleep: 5 },
+    { maximumLiveSiteViews: 2, idleSiteSleepMinutes: 10, maximum: 2, sleep: 10 },
+    { maximumLiveSiteViews: 0, idleSiteSleepMinutes: 15, maximum: 1, sleep: 10 },
+    { maximumLiveSiteViews: 2.5, idleSiteSleepMinutes: "0", maximum: 1, sleep: 10 },
+    { maximumLiveSiteViews: "4", idleSiteSleepMinutes: null, maximum: 1, sleep: 10 },
+    { maximumLiveSiteViews: Number.MAX_SAFE_INTEGER + 1, maximum: 1, sleep: 10 },
+    { maximum: 1, sleep: 10 },
+  ];
+  for (const choice of choices) {
+    const f = fixture({ t, legacy: JSON.stringify(choice) });
+    const store = await openDesktopAppDatabase(f);
+    assert.equal(store.readMaximumLiveSiteViews({}), choice.maximum);
+    assert.equal(store.readIdleSiteSleepMinutes({}), choice.sleep);
+  }
+});
+
+test("T01: site-view choices see other connections while profiles and individual fields stay independent", async t => {
+  const f = fixture({ t });
+  const other = fixture({ t, legacy: '{"maximumLiveSiteViews":4,"idleSiteSleepMinutes":0}' });
+  const first = await openDesktopAppDatabase(f);
+  const second = await openDesktopAppDatabase(f);
+  const isolated = await openDesktopAppDatabase(other);
+  assert.equal(first.readMaximumLiveSiteViews({}), 1);
+  assert.equal(first.readIdleSiteSleepMinutes({}), 10);
+  first.writeMaximumLiveSiteViews({ maximumLiveSiteViews: 3 });
+  assert.equal(second.readMaximumLiveSiteViews({}), 3);
+  second.writeIdleSiteSleepMinutes({ idleSiteSleepMinutes: 5 });
+  assert.equal(first.readIdleSiteSleepMinutes({}), 5);
+  assert.equal(first.readMaximumLiveSiteViews({}), 3);
+  assert.equal(first.readAutomaticUpdates({}), true);
+  assert.equal(isolated.readMaximumLiveSiteViews({}), 4);
+  assert.equal(isolated.readIdleSiteSleepMinutes({}), 0);
+  first.close({}); second.close({});
+  fs.writeFileSync(f.legacyPath, '{"maximumLiveSiteViews":2,"idleSiteSleepMinutes":0}');
+  const restarted = await openDesktopAppDatabase(f);
+  assert.equal(restarted.readMaximumLiveSiteViews({}), 3, "missing-file import has a durable completion marker");
+  assert.equal(restarted.readIdleSiteSleepMinutes({}), 5);
+});
+
+/** Build precisely round 2's schema/history, so upgrade tests cannot hide behind a fresh install. */
+async function roundTwoProfile({ f }: { f: ReturnType<typeof fixture> }, _optional = {}) {
+  const { runMigrations } = await import("@jini-ai/db/migrate");
+  const { sqliteKernel } = await import("@jini-ai/db/kernel/sqlite");
+  const client = f.open(path.join(f.userDataDir, "app.db"), {});
+  await runMigrations({ kernel: sqliteKernel<unknown>({ source: client }), steps: [DESKTOP_APP_MIGRATIONS[0]!] },
+    { ledgerTable: DESKTOP_APP_LEDGER, appName: "Tovu" });
+  client.prepare("INSERT INTO tovu_desktop_settings (id, automatic_updates) VALUES (1, 0)").run();
+  client.close();
+}
+
+test("T01: upgrading round-2 app.db imports site choices without reviving the JSON update value", async t => {
+  const f = fixture({ t, legacy: '{"automaticUpdates":true,"maximumLiveSiteViews":4,"idleSiteSleepMinutes":30}' });
+  await roundTwoProfile({ f });
+  const store = await openDesktopAppDatabase(f);
+  assert.equal(store.readAutomaticUpdates({}), false);
+  assert.equal(store.readMaximumLiveSiteViews({}), 4);
+  assert.equal(store.readIdleSiteSleepMinutes({}), 30);
+  assert.deepEqual(f.clients[1]!.prepare(`SELECT id FROM ${DESKTOP_APP_LEDGER}`).all(), DESKTOP_APP_MIGRATIONS.map(({ id }) => ({ id })));
+});
+
+test("T01: failed round-2 carry-over remains retryable and preserves the prior update choice", async t => {
+  const f = fixture({ t, legacy: "{broken" });
+  await roundTwoProfile({ f });
+  await assert.rejects(openDesktopAppDatabase(f), /desktop-preferences\.json/);
+  assert.equal(f.clients[1]!.open, false);
+  assert.equal(fs.readFileSync(f.legacyPath, "utf8"), "{broken");
+  await assert.rejects(openDesktopAppDatabase(f, { readLegacy: () => ({ state: "unreadable" }) }), /desktop-preferences\.json/);
+  assert.equal(f.clients[2]!.open, false);
+  fs.writeFileSync(f.legacyPath, '{"automaticUpdates":true,"maximumLiveSiteViews":2,"idleSiteSleepMinutes":0}');
+  const repaired = await openDesktopAppDatabase(f);
+  assert.equal(repaired.readAutomaticUpdates({}), false);
+  assert.equal(repaired.readMaximumLiveSiteViews({}), 2);
+  assert.equal(repaired.readIdleSiteSleepMinutes({}), 0);
+});
+
+test("T01: an interrupted site-view import rolls back both choices and retries the whole snapshot", async t => {
+  const f = fixture({ t, legacy: '{"maximumLiveSiteViews":3,"idleSiteSleepMinutes":0}' });
+  await roundTwoProfile({ f });
+  await assert.rejects(openDesktopAppDatabase(f, { readLegacy: () => {
+    f.clients[1]!.exec("CREATE TEMP TRIGGER interrupt_site_import BEFORE INSERT ON tovu_desktop_site_view_settings BEGIN SELECT RAISE(ABORT, 'private import detail'); END");
+    return { state: "ok", value: { maximumLiveSiteViews: 3, idleSiteSleepMinutes: 0 } };
+  } }), /app\.db/);
+  assert.equal(f.clients[1]!.open, false);
+  fs.writeFileSync(f.legacyPath, '{"maximumLiveSiteViews":4,"idleSiteSleepMinutes":30}');
+  const repaired = await openDesktopAppDatabase(f);
+  assert.equal(repaired.readMaximumLiveSiteViews({}), 4);
+  assert.equal(repaired.readIdleSiteSleepMinutes({}), 30);
+  assert.equal(repaired.readAutomaticUpdates({}), false);
+});
+
+test("T01: invalid site-view saves and SQLite failures retain both previous choices and redact details", async t => {
+  const f = fixture({ t, legacy: '{"maximumLiveSiteViews":3,"idleSiteSleepMinutes":0}' });
+  const store = await openDesktopAppDatabase(f);
+  for (const value of [0, -1, 1.5, NaN, Infinity]) assert.throws(() => store.writeMaximumLiveSiteViews({ maximumLiveSiteViews: value }));
+  for (const value of [-1, 15, NaN]) assert.throws(() => store.writeIdleSiteSleepMinutes({ idleSiteSleepMinutes: value }));
+  f.clients[0]!.exec("CREATE TEMP TRIGGER reject_site_save BEFORE UPDATE ON tovu_desktop_site_view_settings BEGIN SELECT RAISE(ABORT, 'private driver detail'); END");
+  for (const save of [() => store.writeMaximumLiveSiteViews({ maximumLiveSiteViews: 2 }), () => store.writeIdleSiteSleepMinutes({ idleSiteSleepMinutes: 30 })]) {
+    assert.throws(save, error => {
+      assert.ok(error instanceof Error);
+      assert.match(error.message, /app\.db/);
+      assert.ok(!error.message.includes("private driver detail"));
+      return true;
+    });
+  }
+  assert.equal(store.readMaximumLiveSiteViews({}), 3);
+  assert.equal(store.readIdleSiteSleepMinutes({}), 0);
+  f.clients[0]!.exec("DROP TRIGGER reject_site_save");
+  for (const idleSiteSleepMinutes of [0, 5, 10, 30]) assert.equal(store.writeIdleSiteSleepMinutes({ idleSiteSleepMinutes }), idleSiteSleepMinutes);
+  for (const maximumLiveSiteViews of [1, 2, 3, 4, 5]) assert.equal(store.writeMaximumLiveSiteViews({ maximumLiveSiteViews }), maximumLiveSiteViews);
+  store.close({});
+  assert.throws(() => store.readMaximumLiveSiteViews({}));
+  assert.throws(() => store.readIdleSiteSleepMinutes({}));
+});
+
+test("T01: Loaded sites menu and shell IPC share SQLite and restore the menu after a rejected save", async t => {
+  const { registerSiteViewPreferenceIpc } = await import("./site-view-preference.ts");
+  const { SITE_VIEW_PREFERENCE_CHANNELS } = await import("./contracts/site-view-preference.ts");
+  const f = fixture({ t, legacy: '{"maximumLiveSiteViews":2,"idleSiteSleepMinutes":0}' });
+  const settings = createDesktopAppDatabaseBinding({ userDataDir: () => f.userDataDir, locale: () => f.locale, openSqlite: f.open });
+  await settings.initialize({});
+  const handlers = new Map<string, (event: { sender: string }, value?: unknown) => number>();
+  const off = registerSiteViewPreferenceIpc({ ipcMain: {
+    handle: (channel, handler) => { handlers.set(channel, handler); }, removeHandler: channel => { handlers.delete(channel); },
+  }, allowed: ({ sender }) => sender === "shell", read: () => settings.readMaximumLiveSiteViews({}), write: settings.writeMaximumLiveSiteViews });
+  t.after(off);
+  assert.equal(handlers.get(SITE_VIEW_PREFERENCE_CHANNELS.write)!({ sender: "shell" }, 3), 3);
+  assert.equal(settings.readMaximumLiveSiteViews({}), 3);
+  const errors: string[] = [];
+  const menu = desktopSettingsMenu({ locale: f.locale, preferencePath: f.legacyPath,
+    product: { launch: undefined, consentChanged() {} }, setAutomaticUpdates() {},
+    setMaximumLiveSiteViews: settings.writeMaximumLiveSiteViews, showErrorBox: ({ content }) => errors.push(content),
+  }, { readAutomatic: () => settings.readAutomaticUpdates({}), readViewMaximum: () => settings.readMaximumLiveSiteViews({}) });
+  const choices = menu.submenu[1]!.submenu as { id: string; checked: boolean; click(item: { checked: boolean; menu?: { items: { id: string; checked: boolean }[] } }): void }[];
+  assert.equal(choices[2]!.checked, true, "menu reads the newer shell save from app.db");
+  choices[3]!.click({ checked: true });
+  assert.equal(handlers.get(SITE_VIEW_PREFERENCE_CHANNELS.read)!({ sender: "shell" }), 4);
+  assert.equal(settings.readIdleSiteSleepMinutes({}), 0);
+  f.clients[0]!.exec("CREATE TEMP TRIGGER reject_view_menu BEFORE UPDATE ON tovu_desktop_site_view_settings BEGIN SELECT RAISE(ABORT, 'private detail'); END");
+  const items = choices.map(({ id }) => ({ id, checked: false }));
+  choices[0]!.click({ checked: true, menu: { items } });
+  assert.equal(items[3]!.checked, true, "native menu restores its last successful save");
+  assert.equal(settings.readMaximumLiveSiteViews({}), 4, "rejected menu save leaves the persisted choice intact");
+  assert.equal(errors.length, 1);
+  assert.match(errors[0]!, /app\.db/);
+  assert.ok(!errors[0]!.includes("private detail"));
+  assert.equal(fs.readFileSync(f.legacyPath, "utf8"), '{"maximumLiveSiteViews":2,"idleSiteSleepMinutes":0}');
   await settings.close({});
 });

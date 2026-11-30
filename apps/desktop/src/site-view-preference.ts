@@ -1,6 +1,6 @@
 /** Tovu's live-guest preferences: keys, bounds, choices, channels, error codes and warning words.
- *  Jini owns the mechanics (`@jini-ai/desktop-host/electron/preferences`) and the lock and atomic
- *  JSON persistence. */
+ *  Jini owns validation, IPC/menu mechanics and legacy JSON locking. Electron supplies app.db
+ *  settings ports at composition; older hosts can still bind the JSON helpers. */
 import {
   choiceOf, clampWholeNumber, persistedRadioGroup, positiveWholeNumber, readPreferenceValue, refreshRadioGroup,
   registerPreferenceIpc, wholeNumberSteps, writePreferenceValue,
@@ -8,6 +8,7 @@ import {
 import type { PreferenceIpcMain, RadioMenuPort } from '@jini-ai/desktop-host/electron/preferences';
 import { readJsonFile, withFileLock, writeJsonFileAtomic } from './durable-json-file.ts';
 import { LIVE_SITE_VIEWS, SITE_VIEW_PREFERENCE_CHANNELS } from './contracts/site-view-preference.ts';
+import type { DesktopSiteViewSettings } from "./contracts/site-view-preference.ts";
 import { IDLE_SITE_SLEEP, IDLE_SITE_SLEEP_CHANNELS, type IdleSiteSleepMinutes } from './contracts/site-view-preference.ts';
 
 const file = { read: readJsonFile, withLock: withFileLock, writeAtomic: writeJsonFileAtomic };
@@ -38,20 +39,30 @@ export function writeIdleSiteSleepMinutes({ preferencePath, idleSiteSleepMinutes
   return saved;
 }
 
+type IdleSleepSettings = Pick<DesktopSiteViewSettings, 'readIdleSiteSleepMinutes' | 'writeIdleSiteSleepMinutes'>;
+
+/** Older hosts retain their profile resolver; reads/writes still wait for trusted IPC dispatch. */
+function legacySleepSettings({ preferencePath }: { preferencePath: string | (() => string) }, _options = {}): IdleSleepSettings {
+  const resolvePath = () => typeof preferencePath === 'function' ? preferencePath() : preferencePath;
+  return {
+    readIdleSiteSleepMinutes: (_required, _optional = {}) => readIdleSiteSleepMinutes({ preferencePath: resolvePath() }),
+    writeIdleSiteSleepMinutes: ({ idleSiteSleepMinutes }, _optional = {}) => writeIdleSiteSleepMinutes({ preferencePath: resolvePath(), idleSiteSleepMinutes }),
+  };
+}
+
 /** Shell-only sleep preference endpoints. Failed writes reject without changing the saved value.
- * A path resolver is evaluated only for an authorized, valid request, so registration needs no storage.
+ * Production binds app.db; the legacy path remains for older hosts. Neither is read at registration.
  * @returns Teardown for both handlers. O(1) registration; storage costs belong to read/write above.
  */
-export function registerIdleSiteSleepIpc<Sender>({ ipcMain, allowed, preferencePath }: {
+export function registerIdleSiteSleepIpc<Sender>({ ipcMain, allowed, ...storage }: {
   ipcMain: PreferenceIpcMain<Sender, number>;
   allowed: (required: { sender: Sender }) => boolean;
-  preferencePath: string | (() => string);
-}, _options = {}): () => void {
-  const resolvePath = () => typeof preferencePath === 'function' ? preferencePath() : preferencePath;
+} & ({ preferencePath: string | (() => string) } | { settings: IdleSleepSettings }), _options = {}): () => void {
+  const settings = 'settings' in storage ? storage.settings : legacySleepSettings(storage);
   return registerPreferenceIpc<Sender, number>({ ipcMain, channels: IDLE_SITE_SLEEP_CHANNELS, allowed, untrustedError: UNTRUSTED,
     parse: idleChoice,
-    read: () => readIdleSiteSleepMinutes({ preferencePath: resolvePath() }),
-    write: ({ value }) => writeIdleSiteSleepMinutes({ preferencePath: resolvePath(), idleSiteSleepMinutes: value }),
+    read: () => settings.readIdleSiteSleepMinutes({}),
+    write: ({ value }) => settings.writeIdleSiteSleepMinutes({ idleSiteSleepMinutes: value }),
   });
 }
 

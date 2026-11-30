@@ -7,9 +7,18 @@ import type { DesktopAppDatabase } from "../../desktop-app-database.ts";
 function fixture(_required = {}, _optional = {}) {
   let enabled = false;
   let closes = 0;
+  let maximum = 1;
+  let sleep: 0 | 5 | 10 | 30 = 10;
   const store: DesktopAppDatabase = {
     readAutomaticUpdates: () => enabled,
     writeAutomaticUpdates: ({ enabled: value }) => { enabled = value; },
+    readMaximumLiveSiteViews: () => maximum,
+    readIdleSiteSleepMinutes: () => sleep,
+    writeMaximumLiveSiteViews: ({ maximumLiveSiteViews }) => { maximum = maximumLiveSiteViews; return maximum; },
+    writeIdleSiteSleepMinutes: ({ idleSiteSleepMinutes }) => {
+      if (idleSiteSleepMinutes !== 0 && idleSiteSleepMinutes !== 5 && idleSiteSleepMinutes !== 10 && idleSiteSleepMinutes !== 30) throw new Error("Invalid test sleep choice");
+      sleep = idleSiteSleepMinutes; return sleep;
+    },
     close: () => { closes++; },
   };
   let resolve!: (store: DesktopAppDatabase) => void;
@@ -65,4 +74,24 @@ test("T01: cleanup after a rejected database open retains the original boot erro
   });
   await assert.rejects(binding.initialize({}), error => error === failure);
   await binding.close({});
+});
+
+test('T01: site-view binding uses the owned app connection and fences every port after shutdown', async () => {
+  const f = fixture();
+  assert.throws(() => f.binding.readMaximumLiveSiteViews({}));
+  assert.throws(() => f.binding.readIdleSiteSleepMinutes({}));
+  const starting = f.binding.initialize({});
+  f.resolve(); await starting;
+  assert.equal(f.binding.readMaximumLiveSiteViews({}), 1);
+  assert.equal(f.binding.readIdleSiteSleepMinutes({}), 10);
+  assert.equal(f.binding.writeMaximumLiveSiteViews({ maximumLiveSiteViews: 3 }), 3);
+  assert.equal(f.binding.writeIdleSiteSleepMinutes({ idleSiteSleepMinutes: 0 }), 0);
+  assert.equal(f.binding.readMaximumLiveSiteViews({}), 3);
+  assert.equal(f.binding.readIdleSiteSleepMinutes({}), 0);
+  await f.binding.close({});
+  assert.throws(() => f.binding.readMaximumLiveSiteViews({}));
+  assert.throws(() => f.binding.readIdleSiteSleepMinutes({}));
+  assert.throws(() => f.binding.writeMaximumLiveSiteViews({ maximumLiveSiteViews: 2 }));
+  assert.throws(() => f.binding.writeIdleSiteSleepMinutes({ idleSiteSleepMinutes: 5 }));
+  assert.equal(f.closes(), 1);
 });

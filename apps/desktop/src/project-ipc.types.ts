@@ -1,3 +1,4 @@
+import type { DesktopSiteViewSettings } from "./contracts/site-view-preference.ts";
 import type { SitesWorkspace } from "./shared-sites.ts";
 import type { SiteIdentityOptions } from "./site-directory-identity.ts";
 import type { ResourcesSnapshot } from "./contracts/resources.ts";
@@ -173,6 +174,8 @@ interface AddSitePointerLike {
  * file's own tests do) never has to fabricate the fields it does not touch.
  */
 export interface ProjectIpcDeps<TCtx = unknown> {
+  /** Electron's app.db binding; maintenance and shell IPC must observe the same saved sleep choice. */
+  siteViewSettings?: Pick<DesktopSiteViewSettings, "readIdleSiteSleepMinutes" | "writeIdleSiteSleepMinutes">;
   /** Main owns the canonical shell URL. Missing authority rejects presence/preferences IPC. */
   isPresenceShell?: (sender: PresenceSender & { getURL(): string }) => boolean;
   /** Native site windows need the same final plain-words error as the shell's SiteRecord. */

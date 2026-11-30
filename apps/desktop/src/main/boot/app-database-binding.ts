@@ -25,6 +25,10 @@ export function createDesktopAppDatabaseBinding(
     },
     readAutomaticUpdates: (_required: Record<string, never>, _optional = {}) => current().readAutomaticUpdates({}),
     writeAutomaticUpdates: (required: { enabled: boolean }, _optional = {}) => current().writeAutomaticUpdates(required),
+    readMaximumLiveSiteViews: (_required: Record<string, never>, _optional = {}) => current().readMaximumLiveSiteViews({}),
+    writeMaximumLiveSiteViews: (required: { maximumLiveSiteViews: number }, _optional = {}) => current().writeMaximumLiveSiteViews(required),
+    readIdleSiteSleepMinutes: (_required: Record<string, never>, _optional = {}) => current().readIdleSiteSleepMinutes({}),
+    writeIdleSiteSleepMinutes: (required: { idleSiteSleepMinutes: number }, _optional = {}) => current().writeIdleSiteSleepMinutes(required),
     close: (_required: Record<string, never>, _optional = {}): Promise<void> => {
       // Rejected opens already close their acquired handle; retain that original error at boot.
       if (!closing && store) {

@@ -193,7 +193,7 @@ import { readWindowBounds, writeWindowBounds } from "./windows/window-bounds-jso
 import { registerSpellCheckContextMenu } from "@jini-ai/desktop-host/shell/spellcheck-menu";
 import { SPELLCHECK_MENU_LABELS } from "./spellcheck-labels.ts";
 import { createDesktopAppDatabaseBinding } from "./boot/app-database-binding.ts";
-import { readMaximumLiveSiteViews, writeMaximumLiveSiteViews, refreshMaximumLiveSiteViewsMenu, registerSiteViewPreferenceIpc } from "../site-view-preference.ts";
+import { refreshMaximumLiveSiteViewsMenu, registerSiteViewPreferenceIpc } from "../site-view-preference.ts";
 import { SITE_VIEW_PREFERENCE_CHANNELS } from "../contracts/site-view-preference.ts";
 import { createLivePreviewGuests, isLivePreviewGuestAllowed } from "./boot/site-preview-guests.ts";
 import { presenceDirPath } from "@jini-ai/desktop-host/shell/instance-presence";
@@ -918,7 +918,7 @@ function desktopPreferencesPath(): string {
 /** Loaded sites, from the native menu or the shell's stepper: persist (clamped 1–5), push the saved
  *  value to every shell, and check the matching native radio. Answers with the saved value. */
 function saveMaximumLiveSiteViews({ maximumLiveSiteViews }: { maximumLiveSiteViews: number }): number {
-  const saved = writeMaximumLiveSiteViews({ preferencePath: desktopPreferencesPath(), maximumLiveSiteViews });
+  const saved = desktopAppSettings.writeMaximumLiveSiteViews({ maximumLiveSiteViews });
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed() && window.webContents.getURL() === pathToFileURL(SITES_RENDERER_PATH).href)
       window.webContents.send(SITE_VIEW_PREFERENCE_CHANNELS.changed, saved);
@@ -934,6 +934,7 @@ function desktopUpdateSettingsMenu(): MenuItemConstructorOptions {
     setMaximumLiveSiteViews: saveMaximumLiveSiteViews,
     showErrorBox: ({ title, content }) => dialog.showErrorBox(title, content) }, {
     readAutomatic: () => desktopAppSettings.readAutomaticUpdates({}),
+    readViewMaximum: () => desktopAppSettings.readMaximumLiveSiteViews({}),
   });
 }
 
@@ -972,7 +973,7 @@ function registerAppWideIpc(): void {
     channels: IMPORT_HANDOFF_CHANNELS, parse: importHandoffRequest, senderRefused: IMPORT_HANDOFF_SENDER_REFUSED });
   registerSiteViewPreferenceIpc({ ipcMain,
     allowed: ({ sender }: { sender: WebContents }) => !sender.isDestroyed() && sender.getURL() === pathToFileURL(SITES_RENDERER_PATH).href,
-    read: () => readMaximumLiveSiteViews({ preferencePath: desktopPreferencesPath() }),
+    read: () => desktopAppSettings.readMaximumLiveSiteViews({}),
     write: saveMaximumLiveSiteViews,
   });
   registerSiteThemePreviewIpc({ ipcMain, subscriptions: siteThemePreviews,
@@ -1046,6 +1047,7 @@ type SitesHomeCtx = ReturnType<typeof sitesHomeCtx>;
 /** `project-ipc.ts`'s deps bag — built once, see `runSitesHomeBoot`. */
 function buildProjectDeps(sitesCtx: SitesHomeCtx) {
   return {
+    siteViewSettings: desktopAppSettings,
     // Use the same canonical shell page as preview and settings authorization.
     isPresenceShell: (sender: { isDestroyed(): boolean; getURL(): string }) =>
       !sender.isDestroyed() && sender.getURL() === pathToFileURL(SITES_RENDERER_PATH).href,

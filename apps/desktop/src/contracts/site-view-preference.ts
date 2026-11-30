@@ -27,3 +27,11 @@ export function idleSiteSleepChoice({ value }: { value: unknown }, _options = {}
 export function clampLiveSiteViews({ value }: { value: number }, _options = {}): number {
   return Math.min(LIVE_SITE_VIEWS.max, Math.max(LIVE_SITE_VIEWS.min, value));
 }
+
+/** Profile-owned live-site preference ports; UI and lifecycle borrow these without knowing storage. */
+export interface DesktopSiteViewSettings {
+  readMaximumLiveSiteViews(required: Record<string, never>, optional?: {}): number;
+  writeMaximumLiveSiteViews(required: { maximumLiveSiteViews: number }, optional?: {}): number;
+  readIdleSiteSleepMinutes(required: Record<string, never>, optional?: {}): IdleSiteSleepMinutes;
+  writeIdleSiteSleepMinutes(required: { idleSiteSleepMinutes: number }, optional?: {}): IdleSiteSleepMinutes;
+}
