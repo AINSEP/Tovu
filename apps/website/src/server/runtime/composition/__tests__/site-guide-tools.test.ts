@@ -99,6 +99,41 @@ test("every admin execution path receives the same vendor-neutral learning point
   assert.deepEqual(TOVU_CAPABILITY_CARDS.map(card => card.id), ["content", "forms", "widgets", "themes", "members", "seo", "deploy", "backup", "plugins", "jini-packages"]);
 });
 
+test("first-turn build guidance requires plugin discovery and design loads even when automatic guidance is deferred", () => {
+  for (const overlay of [buildBaseSystemOverlay({ bashProhibitionEnabled: false }), buildBaseSystemOverlay({ bashProhibitionEnabled: true }), SYSTEM_PREAMBLE]) {
+    assert.match(overlay, /Before any site build task, call search_agent_plugin_local/);
+    assert.match(overlay, /load_agent_plugin\(\{"pluginId":"ui-ux-design"\}\)/);
+    assert.match(overlay, /load_agent_plugin\(\{"pluginId":"tovu-theme"\}\)/);
+    assert.match(overlay, /before making design decisions or editing, even when automatic guidance is deferred/);
+    assert.match(overlay, /Read and apply the returned guidance/);
+    assert.match(overlay, /Respect plugin mode, exclusions and loader refusals/);
+  }
+});
+
+test("site_guide overview and themes explain point to design guidance without an active guide plugin", async () => {
+  const d = deps();
+  const grants = new Set(["admin.assistant.use", "theme.set"]);
+  d.authorize = async ({ permission }) => ({ allowed: grants.has(permission), reason: "test grants" });
+  const loader = createPluginContributionLoader({
+    findPackages: async () => [], readFile: async () => { throw new Error("No guide plugin installed"); },
+    importModule: async () => { throw new Error("Guide must remain data-only"); },
+  });
+  Object.defineProperty(d, "agentPluginLifecycle", { value: { ...createTovuAgentPluginLifecycle({ layout: d.agentPluginLayout }, { bundledSourceRoot: bundledAgentPluginsDir() }), loadPluginContributions: loader.loadPluginContributions } });
+  const registration = buildSiteGuideRegistrations({ deps: d })[0]!;
+  const overview = await registration.handler(context({ operation: "overview" })) as { topics: Array<{ id: string; summary: string }> };
+  const summary = overview.topics.find(topic => topic.id === "themes")?.summary ?? "";
+  assert.match(summary, /ui-ux-design/);
+  assert.match(summary, /tovu-theme/);
+  const explained = await registration.handler(context({ operation: "explain", topic: "themes" })) as { topics: Array<{ explanation: string; pointers: Array<{ tool?: string; label: string }> }> };
+  const theme = explained.topics[0]!;
+  assert.match(theme.explanation, /load_agent_plugin\(\{"pluginId":"ui-ux-design"\}\)/);
+  assert.match(theme.explanation, /load_agent_plugin\(\{"pluginId":"tovu-theme"\}\)/);
+  assert.match(theme.explanation, /before making design decisions or editing/);
+  for (const pluginId of ["ui-ux-design", "tovu-theme"]) assert.ok(theme.pointers.some(pointer => pointer.tool === "load_agent_plugin" && pointer.label.includes(pluginId)));
+  grants.delete("theme.set");
+  await assert.rejects(registration.handler(context({ operation: "explain", topic: "themes" })), /Topic unavailable/);
+});
+
 test("site_guide search metadata reaches the shared projection and the production catalog", async () => {
   assert.deepEqual(nativeToolMetadata.byId.site_guide, toolMetadata.site_guide);
   assert.equal(nativeToolMetadata.keywords.site_guide, toolMetadata.site_guide.search.keywords);

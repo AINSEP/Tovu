@@ -4,6 +4,12 @@ export const SITE_GUIDE_POINTER =
   'Before planning or building this site, call site_guide({"operation":"overview"}), then ' +
   'site_guide({"operation":"explain","topic":"<topic id from overview>"}) for the relevant building blocks. ' +
   'Call site_guide directly if exposed, otherwise use the delegated executor in your tool list. ' +
+  // Automatic matching and byte limits can omit guidance on turn one; this product rule must still reach every agent.
+  'Before any site build task, call search_agent_plugin_local with the task, following nextOffset when present. ' +
+  'For theme or page creation, redesign or import, call load_agent_plugin({"pluginId":"ui-ux-design"}) and ' +
+  'load_agent_plugin({"pluginId":"tovu-theme"}) before making design decisions or editing, even when automatic guidance is deferred. ' +
+  'Read and apply the returned guidance and required references before building. ' +
+  'Respect plugin mode, exclusions and loader refusals; never enable a plugin to bypass them. ' +
   'Load Tovu plugin guidance with load_agent_plugin and pluginId, plus skill or file as needed. ' +
   'Respect the caller permissions and unavailable facts it reports. ' +
   'When asked to open, bring up, show, or take the user to an admin entity, use page.navigate with its entity target, ' +
