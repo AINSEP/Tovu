@@ -1,0 +1,103 @@
+name: Test a branch
+
+# Owner 2026-11-29: Codex writes the code on codex/* and integ/* branches, and the cloud tests it.
+# The nightly "Full suites" job runs every suite in one 60-minute job, which Tovu outgrew. This splits
+# the same suites across parallel jobs. Dispatch it with `gh workflow run test-branch.yml --ref <branch>`.
+# It only reads and tests: no deploy, no publish, no artifacts beyond the failure logs.
+on:
+  workflow_dispatch: {}
+
+permissions: { contents: read }
+
+concurrency:
+  group: test-branch-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  root-tests:
+    name: Root tests (shard ${{ matrix.shard }}/8)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8] }
+    # Same Postgres fixture as nightly.yml: pg-fixture.ts is fail-closed without a server.
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/site-chat/package-lock.json
+      - name: Install root dependencies (website-only, as nightly)
+        run: node development/scripts/install-without-desktop.mjs ci
+      - name: Build packages/sdk
+        run: npm run build --workspace=packages/sdk
+      - name: Install site-chat dependencies
+        run: npm ci --prefix apps/site-chat
+      - name: Headless Chromium for the layout tests
+        run: npx --no-install playwright install --with-deps --only-shell chromium
+      - name: Commerce test database
+        run: psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE commerce_test'
+      - name: Video preview binaries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y coreutils ffmpeg
+      - name: Test (one shard)
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          TEST_CONCURRENCY: 2
+          TEST_SHARD: ${{ matrix.shard }}/8
+          COMMERCE_PG_URL: postgresql://postgres:postgres@localhost:5432/commerce_test
+        run: npm test
+
+  admin-tests:
+    name: Admin tests (shard ${{ matrix.shard }}/2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: { shard: [1, 2] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/admin/package-lock.json
+      - run: node development/scripts/install-without-desktop.mjs ci
+      - run: npm run build --workspace=packages/sdk
+      - run: npm ci --prefix apps/admin
+      - name: Test admin (one shard)
+        run: npm --prefix apps/admin test -- --maxWorkers=2 --minWorkers=1 --shard=${{ matrix.shard }}/2
+
+  desktop-tests:
+    name: Desktop tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: package-lock.json }
+      # The desktop shares the root install (2026-11-29 single install), so a plain root `npm ci`.
+      - run: npm ci
+      - run: npm run build --workspace=packages/sdk
+      - name: Test desktop
+        run: npm --workspace apps/desktop test
