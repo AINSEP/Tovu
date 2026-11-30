@@ -1,8 +1,15 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after, mock } from "node:test";
+import type { AgentSummary } from "@jini-ai/daemon/http";
 
-import { listAssistantAgents } from "#src/assistant/agents";
-import { ownerChatRunHandler, routineCatchUpText } from "../serving-routines.js";
+import * as agents from "#src/assistant/agents";
+
+// A serving-wiring unit test must not depend on a developer's PATH or signed-in CLI accounts.
+// Mock before importing the composition root so its real handler receives this fixed inventory.
+const installedAgents: AgentSummary[] = [{ id: "claude", name: "Claude", available: true, authStatus: "ok" }];
+mock.module("#src/assistant/agents", { namedExports: { ...agents, listAssistantAgents: async () => installedAgents } });
+after(() => mock.restoreAll());
+const { ownerChatRunHandler, routineCatchUpText } = await import("../serving-routines.js");
 
 /**
  * @file P3-T2.T production wiring: the serving bindings install the real owner-chat run handler only
@@ -69,8 +76,9 @@ test("a late run for a creator who still owns the site is prepared with an insta
   await handle.prepare!(run);
   assert.deepEqual(asked, [{ principalId: "owner-1", workspaceId: "ws-1" }]);
   assert.deepEqual(stores, [{ kind: "user", workspaceId: "ws-1", userId: "owner-1" }], "the conversation is the still-current owner's");
-  const installed = (await listAssistantAgents()).map((agent) => agent.id);
+  const installed = installedAgents.map((agent) => agent.id);
   assert.equal(installed.includes(String(run.agentId)), true, `chose ${String(run.agentId)} from ${installed.join(", ")}`);
+  assert.equal(run.agentId, "claude");
   assert.equal((patches[0] as { agentId?: unknown }).agentId, run.agentId);
   assert.equal(messages[0]?.role, "user");
   assert.equal(messages[0]?.content, `Tovu was closed or asleep at ${new Date(slotAt).toLocaleString()}.\n\nSummarise the week.`);
