@@ -62,6 +62,8 @@ function makeMedia(overrides: Partial<MediaRecord> = {}): MediaRecord {
     height: null,
     cssClass: null,
     htmlAttributes: null,
+    // G7-9 video captions reference; the SQL repos read an unset one back as `null`.
+    captions: null,
     ...overrides,
   };
 }
