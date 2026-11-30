@@ -1,5 +1,5 @@
-import { createMediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
-import { createNavMenuReadModel } from "@jini-ai/cms/navigation";
+import { createMemoryWidgets } from "./memory-deps/widgets.js";
+import { createMemoryRuntime } from "./memory-deps/runtime.js";
 
 import { assembleMemoryRouteDeps } from "./memory-deps/route-deps/assemble.js";
 import type { MemoryRootContext, MemoryRouteDeps } from "./memory-deps/route-deps/context.js";
@@ -10,7 +10,6 @@ import { composeMemorySeo } from "./memory-deps/slices/seo-sitemap.js";
 import { composeOutboundHttp } from "./outbound-http.js";
 import { composeMemoryTrash } from "./memory-deps/slices/memory-trash.js";
 import { composePublishContentStores } from "./memory-deps/slices/publish-content-stores.js";
-import { composeNavFormContentRepos } from "./memory-deps/slices/nav-form-content-repos.js";
 import { composeTaxonomyTrashRepos } from "./memory-deps/slices/taxonomy-trash-repos.js";
 import { composeOriginNewsletter } from "./memory-deps/slices/origin-newsletter.js";
 import { composeSiteTitleSettings } from "./memory-deps/slices/site-title-settings.js";
@@ -25,15 +24,11 @@ import { createPluginExportRuntime } from "#src/features/agent-plugins/exports/r
 import { createPluginExportSource } from "#src/features/agent-plugins/exports/bindings";
 import { bindSiteConsentService } from "./site-consent.js";
 import { createTovuPluginHost } from "./plugin-host.js";
-import { widgetCollectionListPort } from "@jini-ai/cms/entries/site/public-list";
-import { resolveMenuDoc } from "@jini-ai/cms/navigation";
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
 import type { ByokToolSurfaceDeps } from "#src/assistant/index";
 import express from "express";
 import { NO_PUBLISH_CONTENT_SEED_HASH } from "@jini-ai/cms/publish/content/seed-hash";
-import { randomUUID } from "node:crypto";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
-import { InMemoryPostRepo } from "#src/features/post/index";
 import { unhideIfRemoveThrows } from "@jini-ai/cms/trash/adapters/directory";
 import { REDIRECT_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/redirect";
 import { reportDirectoryRollbackFailure } from "#src/features/trash/index";
@@ -49,46 +44,18 @@ import { createInMemoryChatHistory } from "../../../assistant/index.js";
 // module doc). Filing it under Section D would misdescribe it. `app.ts` is a composition root
 // (`.dependency-cruiser.mjs`'s `COMPOSITION_ROOTS`), exempt from `no-deep-imports:assistant` for
 // exactly this reason — the same exemption `express.static`'s `/agent-icons` mount below relies on.
-import { InMemoryPresentationSettingsRepo } from "#src/features/presentation/index";
-import { InMemorySettingsRepo, set } from "#src/features/settings/index";
 import { discoverAllBuiltInThemes } from "#src/features/theme/index";
 import { bindThemeTrashAdapter } from "#src/features/theme/theme-trash-binding";
-import { InMemoryWorkspaceRepo } from "@jini-ai/cms/workspace";
-import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
-/**
- * @file In-memory {@link ToolAttemptAuditSink} — the test double for the SQLite adapter, and the
- * sink `TOVU_DB=memory` gets.
- *
- * Architectural role:
- * `features/tool-audit` adapter. Depends only on this package's own `types.ts`.
- */
-// Now: the sink lives in `@jini-ai/diagnostics/tool-audit/repo.memory`; this hermetic composition binds it.
 import { builtInThemesDir } from "./site-paths.js";
 import { deriveDevScheme, resolveDevTls, resolveDevTlsCertPaths } from "../../../platform/dev-host/dev-tls.js";
 import { resolveCheckoutRoot } from "#src/platform/site-dir/index";
-import { seededPosts, seededPresentation, seededWorkspace, SETTINGS_MIGRATION_SYSTEM_PRINCIPAL_ID } from "../configuration/seed.js";
+import { seededWorkspace, SETTINGS_MIGRATION_SYSTEM_PRINCIPAL_ID } from "../configuration/seed.js";
 import type { NewsletterRouteDeps } from "../../inbound/admin-http/routes/newsletter/deps.js";
 import { redirectMatcher, RedirectSlugChangeCapture, registerRedirectHitOutboxHandler, type RedirectsWriteDeps } from "@jini-ai/cms/redirects";
 import { registerRedirectsPhaseHandlers } from "@jini-ai/cms/redirects/site/phase-handler";
 import { registerResolvePhase, registerSlugChangeCapture } from "#src/platform/routing/adapter";
-import { InMemoryPluginActivationRepo } from "@jini-ai/plugins/host";
-import { RECHARTS_RUNTIME_SOURCE, RECHARTS_BROWSER_APPROVAL } from "./charts-recharts-source.js";
 import { createSiteConsentReadiness } from "@jini-ai/cookie-consent/site/settings";
 import { createDeclaredContentTypePorts } from "./declared-content-types.js";
-import { deferDeclaredContentTypePorts } from "@jini-ai/plugins/host";
-import { bindProviderFacePorts, followProviderActivations } from "@jini-ai/agent-plugins/site/provider-plugin-link";
-import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "#src/features/agent-plugins/identity-read-policy";
-import { providerFaceLifecycle, warnProviderFace } from "#src/features/agent-plugins/provider-plugin-link";
-import { BUILT_IN_RUNTIME_SOURCES } from "./built-in-plugin-sources.js";
-import { composePluginRuntime } from "./plugin-runtime.js";
-import { TOVU_CORE_EXTENSION_CLAIMS } from "./core-extension-claims.js";
-import { resolveGalleryWidgetMedia } from "@jini-ai/cms/widgets/html";
-import { buildWidgetHostPorts, READ_ONLY_WIDGET_POST_WRITES } from "#src/features/widgets/deps";
-import { wireCoreResolvers } from "@jini-ai/cms/widgets/resolvers";
-import { createMenuPageTargetResolver } from "#src/features/navigation/page-target-resolver";
-import { createSiteTimeZonePort } from "@jini-ai/cms/settings/site/site-timezone";
-import { getEffective } from "@jini-ai/core/settings";
-import { createSiteTimeZoneFallbackReporter } from "@jini-ai/cms/settings/site/site-timezone-fallback";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { noopStampWatermark } from "@jini-ai/cms/taxonomy";
 
@@ -131,21 +98,12 @@ import { mountCoreContent } from "./http-app/mount-core-content.js";
  * domain logic. Feature code remains reusable outside Express.
  */
 
-/** Preserve optional plugin-runtime overrides without turning absent values into explicit options.
- * @complexity O(1), no I/O. */
-function inMemoryPluginRuntimeOptions({ options }: { options: CreateRouteDepsOptions }, _optional = {}) {
-  return {
-    ...(options.installDir === undefined ? {} : { installDir: options.installDir }),
-    ...(options.pluginFailureThreshold === undefined ? {} : { failureThreshold: options.pluginFailureThreshold }),
-  };
-}
-
 /** In-memory route deps seeded from `./seed`. Default for tests/dev. */
 export function createRouteDeps(options: CreateRouteDepsOptions = {}): NewsletterRouteDeps & ByokToolSurfaceDeps {
-  const runtime = createMemoryRuntime(options, {
+  const runtime = createMemoryRuntime({ options, references: {
     routeDeps: () => routeDeps, agentPluginLayout: () => agentPluginLayout,
     declaredContentTypes: () => createDeclaredContentTypePorts({ repo: contentTypeRepo, clock, ids: idGen, outbox }),
-  });
+  } });
   const { clock, idGen, settingsRepo, postRepo } = runtime;
   const foundation = createMemoryFoundation(runtime, {
     formDefinitionRepo: () => formDefinitionRepo, entryRefsRepo: () => entryRefsRepo, menuRepo: () => menuRepo,
@@ -153,9 +111,9 @@ export function createRouteDeps(options: CreateRouteDepsOptions = {}): Newslette
   });
   const { outbox, commentRepo, entryRepo, mediaRepo, workspaceId, trash, trashRepo, commentsSettingsReady,
     identity, settingsPrincipals, siteTitleSettingsDeps, siteSettingsReady, originRegistry } = foundation;
-  const widgets = createMemoryWidgets({ ...runtime, ...foundation }, {
+  const widgets = createMemoryWidgets({ context: { ...runtime, ...foundation }, deferred: {
     transformDefinitionRepo: () => transformDefinitionRepo, mediaContentTypeStore: () => mediaContentTypeStore,
-  });
+  } });
   const { formDefinitionRepo, entryRefsRepo, menuRepo, navLocationBindingRepo, contentTypeRepo } = widgets;
   const { commentsModule, commentsCapability } = composeMemoryComments({ commentRepo, entryRepo, postRepo, outbox, clock, idGen, settingsRepo, workspaceId, trash, trashRepo, commentsSettingsReady, identity, settingsPrincipals });
   const { externalMcpServerRepo, siteAssistantSecretSealer, siteAssistantSecretKeyring, siteAssistantCredentialRepo, externalMcpOAuthDevices, memberRepo, newsletterKeyring, newsletterSubscriberDirectory, newsletterHooks } = composeMemberSecrets({  });
@@ -203,48 +161,6 @@ export function createRouteDeps(options: CreateRouteDepsOptions = {}): Newslette
   routeDeps.pluginRuntimeReady = runtime.pluginRuntime.attachEnabledPluginsAtBoot();
   routeDeps.siteConsent = bindSiteConsentService({ deps: routeDeps });
   return routeDeps;
-}
-
-function createMemoryRuntime(options: CreateRouteDepsOptions, references: {
-  routeDeps: () => MemoryRouteDeps; agentPluginLayout: () => MemoryRootContext["agentPluginLayout"];
-  declaredContentTypes: () => ReturnType<typeof createDeclaredContentTypePorts>;
-}) {
-  // TOVU_DB=memory can still serve public routes; anonymous audit traffic shares this bounded sink.
-  const toolAttemptAuditSink = createInMemoryToolAttemptAuditSink({});
-  const workspaceRepo = new InMemoryWorkspaceRepo({}, { initialRows: [seededWorkspace] });
-  // The ONE evidence store of this memory root: the post and entry repos clear it, the media-rendition route reads it.
-  const mediaAccessEvidence = createMediaAccessEvidence();
-  const postRepo = new InMemoryPostRepo({}, { initialRows: seededPosts, mediaAccessEvidence });
-  const presentationRepo = new InMemoryPresentationSettingsRepo({}, { initialRows: [seededPresentation] });
-  const settingsRepo = new InMemorySettingsRepo();
-  // Canonical Jini clocks use milliseconds; existing CMS/DB host ports still read ISO timestamps.
-  const clock = { nowMs: () => Date.now(), nowIso: () => new Date().toISOString() };
-  const idGen = { newId: () => randomUUID() };
-  // Same one-switch rule as the SQLite composition (deps.ts): a provider plugin's linked agent plugin
-  // face follows every write of its activation row. `agentPluginLayout` is declared further down;
-  // the thunk only runs on a write, after composition finishes.
-  const pluginActivationRepo = followProviderActivations({ repo: new InMemoryPluginActivationRepo(), workspaceId: seededWorkspace.id, reportFollowFailure: warnProviderFace,
-    ports: bindProviderFacePorts({ workspaceRoot: () => references.agentPluginLayout().forWorkspace({ workspaceId: seededWorkspace.id }).root, ...providerFaceLifecycle }, TOVU_AGENT_PLUGIN_IDENTITY_READ) });
-  const pluginRuntime = composePluginRuntime({
-    getPluginHost: () => references.routeDeps().pluginHost,
-    workspaceId: seededWorkspace.id,
-    clock,
-    activationRepo: pluginActivationRepo,
-    // content-analyzer (AW-7 Tier 2) is tier-2: compiled in, disabled until enabled, and its code
-    // only ever runs in a fresh worker per call (`plugin-runtime.ts`'s tier-2 import seam).
-    sources: BUILT_IN_RUNTIME_SOURCES,
-    browserProviderApprovals: [RECHARTS_BROWSER_APPROVAL],
-    bundledEnabledIds: [RECHARTS_RUNTIME_SOURCE.manifest.id],
-    coreClaims: TOVU_CORE_EXTENSION_CLAIMS,
-    // AW-7 Tier 1: plugins' declared content types go through core's own `registerContentType`.
-    // Deferred: `contentTypeRepo`/`outbox` are declared further down, and enable never runs during
-    // composition.
-    declaredContentTypes: deferDeclaredContentTypePorts({
-      build: references.declaredContentTypes,
-    }),
-    ...inMemoryPluginRuntimeOptions({ options }),
-  });
-  return { toolAttemptAuditSink, mediaAccessEvidence, workspaceRepo, postRepo, presentationRepo, settingsRepo, clock, idGen, pluginActivationRepo, pluginRuntime };
 }
 
 function createMemoryFoundation(runtime: ReturnType<typeof createMemoryRuntime>, deferred: Pick<Parameters<typeof composeMemoryTrash>[0],
@@ -303,34 +219,6 @@ function createMemoryRedirects(context: ReturnType<typeof createMemoryRuntime> &
   registerSlugChangeCapture({ impl: new RedirectSlugChangeCapture({ reservedSegments: RESERVED_SEGMENTS, repo: redirectRepo, db: redirectRepo, clock, idGen }) });
   void registerRedirectHitOutboxHandler({ bus, hitSink: redirectHitSink });
   return redirectsWriteDeps;
-}
-
-function createMemoryWidgets(context: ReturnType<typeof createMemoryRuntime> & ReturnType<typeof createMemoryFoundation>, deferred: {
-  transformDefinitionRepo: () => MemoryRootContext["transformDefinitionRepo"]; mediaContentTypeStore: () => MemoryRootContext["mediaContentTypeStore"];
-}) {
-  const { settingsRepo, entryRepo, mediaRepo, postRepo } = context;
-  const { menuRepo, navLocationBindingRepo, formDefinitionRepo, contentTypeRepo, contentTypeIndexProvisioner, entryRefsRepo, widgetBindingRepo } = composeNavFormContentRepos({  });
-  // SPEC-043/ADR-047 (widgets, Fable adversarial-review fix 2026-07-21) — mirrors `apps/website/src/server/runtime/composition/deps.ts`'s
-  // identical fix: without this, no test exercising the real HTTP path ever ran a dynamic widget
-  // type (`menu`/`recent-entries`/`contact-form`) through its actual resolver, only test doubles.
-  // No site directory means no creation zone; an unset `core.site.timezone` uses the server's zone.
-  const siteTimeZone = createSiteTimeZonePort({ settingsRepo, getEffective, reportFallback: createSiteTimeZoneFallbackReporter({ logger: createConsoleLogger({ prefix: "" }) }) });
-  wireCoreResolvers({
-    siteTimeZone,
-    crypto: globalThis.crypto,
-    // Defer captures: media MIME metadata is assembled later in this composition root.
-    galleryMedia: ({ refs, context }) => resolveGalleryWidgetMedia({ refs, context, deps: {
-      host: buildWidgetHostPorts({ postWrites: READ_ONLY_WIDGET_POST_WRITES }, {}), entryRepo, mediaRepo, transformRepo: deferred.transformDefinitionRepo(), mediaContentTypeStore: deferred.mediaContentTypeStore(),
-    } }),
-    menus: { resolveMenuDoc },
-    collectionList: widgetCollectionListPort,
-    resolveMenuTargetHref: createMenuPageTargetResolver({ postRepo }),
-    entryList: entryRepo,
-    navMenuReadModel: createNavMenuReadModel({ menuRepo, bindingRepo: navLocationBindingRepo }),
-    formDefinitionRepo: { findById: formDefinitionRepo.findById.bind(formDefinitionRepo), findBySlug: formDefinitionRepo.findBySlug.bind(formDefinitionRepo) },
-    contentTypes: contentTypeRepo,
-  });
-  return { menuRepo, navLocationBindingRepo, formDefinitionRepo, contentTypeRepo, contentTypeIndexProvisioner, entryRefsRepo, widgetBindingRepo, siteTimeZone };
 }
 
 function deriveMemoryPublicOrigin() {
