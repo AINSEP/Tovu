@@ -5,15 +5,13 @@ import type { useApplyConversationDeepLink } from "@jini-ai/admin/shell/hooks/us
 import type { FrontendSessionBridge } from "@jini-ai/chat/react";
 import { Toast } from "@jini-ai/ui";
 import { ScrollJumpButtons } from "@jini-ai/ui/admin-widgets";
-import { KitProvider } from "@jini-ai/ui-kit/react";
 import type { useAdminThemeBoundary } from "./admin-themes/use-admin-theme.hooks";
 import { AssistantDock } from "./components/AssistantDock/AssistantDock";
 import { DockHeaderTip } from "@jini-ai/admin/shell/components/AssistantDock/DockHeaderTip";
 import { PublishContentDialog } from "./features/publish-content/PublishContentDialog";
 import { closePublishRequest, type usePublishRequest } from "./features/publish-content/hooks/publish-request.store";
-import { tovuAgentAttrs, tovuKit } from "./integrations/jini-admin/kit";
 import { t as tApp } from "./app-i18n";
-import type { createAdminShellTranslators, useAgentPageBridge, useChatDockLayout } from "./App.hooks";
+import type { createAdminShellTranslators, useChatDockLayout } from "./App.hooks";
 
 /** @file Presentational pieces of `App.tsx`'s shell (`AdminShell`): props-in JSX with no hooks of their own. */
 
@@ -142,76 +140,10 @@ export function ChatDockAside(props: {
   );
 }
 
-/** Mobile shell chrome follows the same drawer state as the sidebar and backdrop. */
-function AdminTopbar({ sidebarOpen, setSidebarOpen, navLocale }: {
-  sidebarOpen: boolean; setSidebarOpen: (value: boolean | ((current: boolean) => boolean)) => void; navLocale: string;
-}) {
-  return (
-    <div className="admin-topbar">
-      <button
-        type="button"
-        className="admin-topbar-toggle"
-        aria-expanded={sidebarOpen}
-        aria-controls="admin-sidebar"
-        aria-label={tApp({ locale: navLocale, key: sidebarOpen ? "Close navigation" : "Open navigation" })}
-        onClick={() => setSidebarOpen((current) => !current)}
-      >
-        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
-          <path d="M2.5 5h13M2.5 9h13M2.5 13h13" strokeLinecap="round" />
-        </svg>
-      </button>
-      <span className="admin-topbar-title">Tovu</span>
-    </div>
-  );
-}
-
-/** The column right of the sidebar: topbar, the routed `<main>` and the scroll buttons. */
-export function ShellMain({ sidebarOpen, setSidebarOpen, navLocale, agentPage, setContentEl, contentEl, content, siteUpdateNotice }: {
-  sidebarOpen: boolean;
-  setSidebarOpen: (value: boolean | ((current: boolean) => boolean)) => void;
-  navLocale: string;
-  agentPage: string;
-  setContentEl: ReturnType<typeof useAgentPageBridge>["setContentEl"];
-  contentEl: ReturnType<typeof useAgentPageBridge>["contentEl"];
-  content: ReactNode;
-  /** Shell-level notice above the routed page; absent outside the authenticated shell. */
-  siteUpdateNotice?: ReactNode;
-}) {
-  const contentNode = contentEl ?? null;
-  return (
-    <div className="admin-main-col">
-      {/* Hidden above the tablet breakpoint (desktop keeps the always-visible sidebar) — see
-          `.admin-topbar` in styles.css. */}
-      <AdminTopbar sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} navLocale={navLocale} />
-      {/* `data-agent-page` is how the page driver reports where it is: `page.find_elements` tags
-          every handle with its nearest `[data-agent-page]` ancestor, and `page.navigate` reads it
-          back to say which page it left and which it landed on. `agentPageId`, not
-          `currentPanelId` — they agree for every route but widget regions, where the published
-          page id and the highlighted sidebar row are genuinely different things. */}
-      {/* `tabIndex={-1}` — without it, activating the skip link above scrolls `<main>` into
-          view but does not actually move keyboard focus there, since a plain `<main>` isn't
-          natively focusable; the skip link would then satisfy the letter of "skip navigation"
-          while missing the actual point (the next Tab press would resume from wherever focus
-          really was, not from main content). Not in the normal Tab order either way, since -1
-          only allows *programmatic* focus (the skip link's own `href` jump). */}
-      {/* MailStatusBanner (components/MailStatusBanner) is not mounted while email is parked
-          (owner, 2026-10-23: "we aren't doing anything with email right now"); re-mount it here
-          with fetchStatus={api.getMailStatus} when email work resumes (development/todos.md). */}
-      <main id="main-content" className="jini-admin-content" ref={setContentEl} tabIndex={-1} data-agent-page={agentPage}>
-        {/* Keep page overlays in the same allowed root and page identity as their triggers. */}
-        <KitProvider kit={tovuKit} agent={tovuAgentAttrs} overlayContainer={contentEl}>
-          {siteUpdateNotice}
-          {content}
-        </KitProvider>
-      </main>
-      {/* One ↑/↓ pair for every long admin page (owner, 2026-10-21); `styles.css` places it
-          beside the assistant FAB. */}
-      <ScrollJumpButtons
-        container={contentNode}
-        labels={{ toTop: tApp({ locale: navLocale, key: "Scroll to top" }), toBottom: tApp({ locale: navLocale, key: "Scroll to bottom" }) }}
-      />
-    </div>
-  );
+/** One ↑/↓ pair for every long admin page (owner, 2026-10-21); beside the assistant FAB. */
+export function ShellScrollButtons({ contentEl, locale }: { contentEl: HTMLElement | null; locale: string }, _optional = {}) {
+  return <ScrollJumpButtons container={contentEl}
+    labels={{ toTop: tApp({ locale, key: "Scroll to top" }), toBottom: tApp({ locale, key: "Scroll to bottom" }) }} />;
 }
 
 /** Screenshot-consent toast and the Publish dialog, rendered after the assistant chrome. */
@@ -249,22 +181,6 @@ export function ShellOverlays({ screenshot, openPublishRequest, dockT, dashboard
         port={undefined}
       />
     ) : null}
-    </>
-  );
-}
-
-export function ShellSkipLink({ locale: navLocale }: { locale: string }) {
-  return (
-    <>
-    {/* First focusable element in the app, deliberately before `<Sidebar>` — the auditor
-        measured 26 Tab presses to reach main content from a fresh load, because every route
-        repeats the full sidebar first, paid on every navigation by a keyboard/screen-reader
-        operator. Visually hidden until focused (`.skip-link` in styles.css); the target is
-        `#main-content` on `<main>` below, not a route change, so this works identically
-        whichever section is currently rendered there. */}
-    <a href="#main-content" className="skip-link">
-      {tApp({ locale: navLocale, key: "Skip to content" })}
-    </a>
     </>
   );
 }

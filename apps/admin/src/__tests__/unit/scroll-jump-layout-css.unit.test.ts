@@ -21,7 +21,7 @@ describe("admin scroll jump host layout", () => {
   it("anchors a horizontal pair beside the FAB within the reserved bottom band", () => {
     // The helper folds every matching rule together; keep phone overrides out of this base check.
     const baseRules = parse(stylesheet).nodes.filter(node => node.type === "rule").map(node => node.toString()).join("\n");
-    const column = effectiveDeclarationsFor(baseRules, ".admin-main-col");
+    const column = effectiveDeclarationsFor(baseRules, ".jini-admin-main-col");
     expect(column).toContain("position: relative;");
     expect(column).toContain("--jini-scroll-jump-direction: row;");
     expect(column).toContain("--jini-scroll-jump-right: calc(var(--admin-chat-fab-inset, 20px) + var(--admin-chat-fab-size, 56px) + 10px);");
@@ -37,12 +37,12 @@ describe("admin scroll jump host layout", () => {
     parse(stylesheet).walkAtRules("media", rule => {
       if (rule.params === "(max-width: 640px)") blocks.push(rule.toString());
     });
-    expect(effectiveDeclarationsFor(blocks.join("\n"), ".admin-main-col"))
+    expect(effectiveDeclarationsFor(blocks.join("\n"), ".jini-admin-main-col"))
       .toContain("--jini-scroll-jump-bottom: calc(var(--admin-chat-fab-inset, 20px) + (var(--admin-chat-fab-size, 56px) - 44px) / 2 + env(safe-area-inset-bottom, 0px));");
   });
 
   it("moves the pair into the content column's corner when the open dock hides the FAB", () => {
-    const open = effectiveDeclarationsFor(stylesheet, ".jini-admin-layout.hides-fab-while-open:has(.admin-chat-dock.is-open) .admin-main-col");
+    const open = effectiveDeclarationsFor(stylesheet, ".jini-admin-layout.hides-fab-while-open:has(.admin-chat-dock.is-open) .jini-admin-main-col");
     expect(open).toContain("--jini-scroll-jump-right: 16px;");
     expect(open).toContain("--jini-scroll-jump-bottom: calc(16px + env(safe-area-inset-bottom, 0px));");
   });

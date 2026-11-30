@@ -248,7 +248,7 @@
   }
 }
 
-/* `position: absolute; inset: 0` against `.admin-main-col` (`styles.css`, which is where its own
+/* `position: absolute; inset: 0` against `.jini-admin-main-col` (`styles.css`, which is where its own
    `position: relative` lives), NOT `position: fixed` over the whole viewport — deliberately, so it
    is geometrically incapable of covering `.admin-chat-dock`'s separate flex column: the two boxes
    never overlap, so no z-index arithmetic against the dock is needed. `z-index: 25` matches

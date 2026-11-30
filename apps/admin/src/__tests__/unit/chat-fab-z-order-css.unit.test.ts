@@ -30,7 +30,7 @@ const ABOVE_FAB = new Map<string, string>([
   [".template-source-modal", "blocking template-source modal with a backdrop"],
   [".select-panel.select-panel", "portaled panel opened from WidgetPickerDialog's modal; must clear its backdrop"],
   [".info-tip-bubble", "portaled hint bubble used inside modals; pointer-events: none"],
-  [".skip-link", "keyboard-focus skip link, off screen until focused, top-left"],
+  [".jini-admin-skip-link", "keyboard-focus skip link, off screen until focused, top-left"],
   [".jini-server-restarting-banner", "server-down status pill, top-centre"],
   [".jini-admin-failure-notice", "floating failure card, top-right; a failure must never be hidden behind the dock or the FAB"],
 ]);

@@ -98,10 +98,10 @@ it.each([
  * `ADS-memory/.local-artifacts/handoffs/2026-09-15-preview-fullscreen-PLAN.md` §5.1). The test above
  * pins the now-reverted `admin.show_site_page` overlay's containment guarantee; this pins the SAME
  * guarantee for `PostEditor`'s own `.post-preview-expanded` surface — the regression that would have
- * caught the reverted overlay's actual class of bug (escaping `.admin-main-col`, or covering the
+ * caught the reverted overlay's actual class of bug (escaping `.jini-admin-main-col`, or covering the
  * dock) one layer earlier, on the feature that replaces it. jsdom computes no layout, so — same
  * caveat as the test above — this asserts DOM containment (the class is a descendant of
- * `.admin-main-col`) and the stylesheet's own rule TEXT (`position: absolute`, never `fixed`), never
+ * `.jini-admin-main-col`) and the stylesheet's own rule TEXT (`position: absolute`, never `fixed`), never
  * geometry: "the class is present" is not "the rule wins" (this repo's own documented
  * css-presence-vs-precedence trap).
  */
@@ -173,7 +173,7 @@ it("keeps the assistant dock mounted, outside the expanded post-preview's contai
   const expanded = container.querySelector(".post-preview-expanded");
   const dock = container.querySelector('[aria-label="Assistant"]');
   const fab = container.querySelector<HTMLElement>(".chat-fab");
-  const mainCol = container.querySelector(".admin-main-col");
+  const mainCol = container.querySelector(".jini-admin-main-col");
   expect(expanded).not.toBeNull();
   expect(mainCol).not.toBeNull();
   // 1. The expanded surface lives INSIDE the same containing block the (now-reverted) overlay used.

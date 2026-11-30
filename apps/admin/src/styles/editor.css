@@ -94,7 +94,7 @@
 .page-preview-surface > .editor-preview-note { margin-bottom: var(--space-2); }
 
 /* Preview fullscreen, Level 1 (2026-09-15 — `ADS-memory/.local-artifacts/handoffs/
-   2026-09-15-preview-fullscreen-PLAN.md`). `position: absolute; inset: 0` against `.admin-main-col`
+   2026-09-15-preview-fullscreen-PLAN.md`). `position: absolute; inset: 0` against `.jini-admin-main-col`
    (`styles.css` — see that rule's own comment for why its `position: relative` lives there, not
    here), NOT `position: fixed` over the whole viewport — deliberately, so it is geometrically
    incapable of covering `.admin-chat-dock`'s separate flex column at desktop widths: no z-index

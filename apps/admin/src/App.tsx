@@ -15,14 +15,13 @@ import { ChartRegistryProvider } from "./integrations/chart-providers/ChartRegis
 import { AdminBootScopeContext } from "@jini-ai/admin/shell/lib/admin-boot-scope";
 import type { AdminUser } from "@jini-ai/core/contracts/site/user-management-react";
 import { useMemo, type ReactNode } from "react";
-import { ChatDockAside, ShellMain, ShellOverlays, ShellSkipLink, type DockT } from "./App.chrome";
+import { ChatDockAside, ShellScrollButtons, ShellOverlays, type DockT } from "./App.chrome";
+import { AdminShell as JiniAdminShell } from "@jini-ai/admin/react/shell";
+import { createTovuShellLayout } from "./integrations/jini-admin/shell-layout";
 import type { FrontendSessionBridge } from "@jini-ai/chat/react";
 import { matchRoute, resolveAgentPageId, type AdminRoute } from "@jini-ai/admin/core";
 import { isPanelAccessible, withoutInaccessiblePanels } from "@jini-ai/core/admin-runtime";
 import { ConfirmDialog, ConfirmDialogDefaultsProvider, Sidebar, useBrowserTelemetryFeed, useSidebar } from "@jini-ai/admin/react";
-import { Toast } from "@jini-ai/ui";
-import { KitProvider } from "@jini-ai/ui-kit/react";
-import { tovuAgentAttrs, tovuKit } from "./integrations/jini-admin/kit";
 import { ADMIN_BASE, useRouteLocation } from "@jini-ai/admin/shell/lib/router";
 import { useDesktopViewRelease } from "@jini-ai/admin/shell/hooks/use-desktop-view-release.hooks";
 import { resolveAddonsRoute } from "@jini-ai/admin/shell/lib/addons-routes";
@@ -38,7 +37,6 @@ import { ADMIN_PANELS } from "./panels";
 import { translateAdminNavGroups } from "@jini-ai/admin/shell/lib/admin-nav-i18n";
 import { translateAdminNavLabel } from "./lib/admin-nav-i18n";
 import { t as tApp } from "./app-i18n";
-import { ScrollJumpButtons } from "@jini-ai/ui/admin-widgets";
 import type { UseAdminLocaleHook } from "@jini-ai/admin/react/kit";
 import { resolveAdminLayoutClassName } from "@jini-ai/admin/shell/hooks/use-interface-preferences.hooks";
 import { useInterfacePreferences } from "./hooks/use-interface-preferences.hooks";
@@ -83,6 +81,8 @@ import {
  * A resolved route, plus Tovu's legacy sections and URL migration metadata — see `parseRoute`.
  */
 interface Route extends AdminRoute {
+  /** Canonical matcher input for Jini layout; the browser URL is replaced separately. */
+  shellPath: string;
   /** Replacement URL for a retired Tovu route, executed before mounting its screen. */
   redirectPath?: string;
   /**
@@ -146,7 +146,7 @@ export function parseRoute({ routePath }: { routePath: string }, _options: Recor
   if (parts[0] === "section" && parts[1]) {
     const id = parts[1];
     if (!PANELS_BY_ID.has(id)) {
-      return { panelId: null, view: null, params: {}, query: new URLSearchParams(), unknownSectionId: id };
+      return { panelId: null, view: null, params: {}, query: new URLSearchParams(), unknownSectionId: id, shellPath: `/${id}` };
     }
     // A known id resolves exactly like the modern bare-segment path. Anything past the id is
     // ignored, matching the single inline branch this replaces (`/section/settings/foo` never
@@ -158,7 +158,7 @@ export function parseRoute({ routePath }: { routePath: string }, _options: Recor
   // Sites' old Export/Import tabs first: their new home is not under Add-ons, and the redirect has to
   // win before `renderRoute`'s Sites gate would send the route to the dashboard.
   const moved = resolveImportExportRoute({ routePath, policy: IMPORT_EXPORT_ROUTE_POLICY }) ?? resolveAddonsRoute({ routePath, policy: ADDONS_ROUTE_POLICY });
-  return { ...matchRoute({ routePath: moved.matchPath, panels: ADMIN_PANELS }), redirectPath: moved.redirectPath };
+  return { ...matchRoute({ routePath: moved.matchPath, panels: ADMIN_PANELS }), redirectPath: moved.redirectPath, shellPath: moved.matchPath };
 }
 
 /**
@@ -703,16 +703,8 @@ function AdminSidebar(props: {
   );
 }
 
-function AdminShell({
-  useShellAvailabilityHook = useShellAvailability,
-  useShellRouteHook = useShellRoute,
-  useShellDockChromeHook = useShellDockChrome,
-  useShellContentHook = useShellContent,
-  useDrawerCentring,
-  useDockRail,
-  useTableLabels,
-  useShellLocaleHook = useShellLocale,
-  useCollapsibleNavGroupLabelsHook = useCollapsibleNavGroupLabels, ...props }: (AppProps & { session: ReturnType<typeof useAdminSession> }) & {
+interface TovuAdminShellProps extends AppProps {
+  session: ReturnType<typeof useAdminSession>;
   useShellAvailabilityHook?: typeof useShellAvailability;
   useShellRouteHook?: typeof useShellRoute;
   useShellDockChromeHook?: typeof useShellDockChrome;
@@ -723,12 +715,19 @@ function AdminShell({
   useDockRail: typeof useDockAutoRail;
   useTableLabels: typeof useListTableCellLabels;
   useShellLocaleHook?: typeof useShellLocale;
-  useCollapsibleNavGroupLabelsHook?: typeof useCollapsibleNavGroupLabels; }) {
+  useCollapsibleNavGroupLabelsHook?: typeof useCollapsibleNavGroupLabels;
+}
+
+function AdminShell({
+  useShellAvailabilityHook = useShellAvailability, useShellRouteHook = useShellRoute,
+  useShellDockChromeHook = useShellDockChrome, useShellContentHook = useShellContent,
+  useDrawerCentring, useDockRail, useTableLabels, useShellLocaleHook = useShellLocale,
+  useCollapsibleNavGroupLabelsHook = useCollapsibleNavGroupLabels, ...props
+}: TovuAdminShellProps) {
   const useDrawer = resolveDrawerHook({ override: props.useDrawer });
   const useLinkInterceptor = resolveLinkInterceptorHook({ override: props.useLinkInterceptor });
   const useChatDock = resolveChatDockHook({ override: props.useChatDock });
   const useAgentBridge = resolveAgentBridgeHook({ override: props.useAgentBridge });
-
   // `effectivePermissions` stays `undefined` until known — the nav filter and route gate below read
   // that as "show everything"; `AdminModulesProvider` gets `[]` for it, as before.
   const { user, checking, handleLogin, logout, effectivePermissions } = props.session;
@@ -739,51 +738,41 @@ function AdminShell({
   const { navLocale, interfacePreferences } = useShellLocaleHook({ useAdminLocaleHook: props.useAdminLocaleHook });
   const { navGroups, navSoonLabel } = buildShellNav({ sidebarSiteSection, effectivePermissions, navLocale });
   const { dockT, dashboardT } = createAdminShellTranslators({ locale: navLocale, translateDashboard });
-
   // See `useCollapsibleNavGroupLabels`'s own doc for which groups collapse and why.
   const collapsibleGroups = useCollapsibleNavGroupLabelsHook(navGroups);
-
   if (checking) return <div className="boot-screen">{tApp({ locale: navLocale, key: "Loading Tovu…" })}</div>;
   if (!user) return <Login onLogin={handleLogin} useAdminLocaleHook={props.useAdminLocaleHook} />;
-
   // Below the authenticated shell so login and boot screens cause no release-feed traffic; unknown
   // permissions mount nothing (unlike the nav fallback above).
   const content: ReactNode = renderRoute({ route, siteSection, access: { permissions: effectivePermissions, locale: navLocale }, useAdminLocaleHook: props.useAdminLocaleHook });
-
-  return (
-    // Sets the translated "Cancel" once for every `ConfirmDialog` mounted anywhere beneath this
-    // tree (`@jini-ai/admin/react`'s `ConfirmDialogDefaultsProvider`) — the ~22 features that build
-    // a confirm dialog on that shared component (`Roles.tsx`, `Media.tsx`, `Trash.tsx`, this file's
-    // own `LogoutConfirmDialog`, …) all inherit it instead of each passing `cancelLabel` itself, so
-    // a future dialog is translated for free too. `navLocale`/`tApp` are already computed above for
-    // this file's own dialog copy; `tApp(navLocale, "Cancel")` resolves through `tApp`'s fallback to
-    // `COMMON_I18N` (`lib/i18n-common.ts`, `"Cancel"` already covers all 21 locales) since
-    // `app-i18n.ts`'s own `APP_DICT` defines no `"Cancel"` key of its own — see
-    // `createDictionaryTranslator`'s doc comment in `Jini packages/ui/src/features/i18n/dictionary-translator.ts`.
-    <AdminShellProviders permissions={effectivePermissions} principalId={user.id} locale={navLocale} useAdminLocaleHook={props.useAdminLocaleHook}>
-      <div className={resolveAdminLayoutClassName(interfacePreferences)}>
-        <ShellSkipLink locale={navLocale} />
-        <AdminSidebar activeId={currentPanelId(route)} sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} dockRail={dockRail}
-          navGroups={navGroups} navSoonLabel={navSoonLabel} navLocale={navLocale} collapsibleGroups={collapsibleGroups} logoutConfirm={logoutConfirm} />
-        <LogoutConfirmDialog logoutConfirm={logoutConfirm} locale={navLocale} />
-        {/* Mobile-only backdrop behind the open drawer (`styles.css` hides `.cms-nav`'s off-canvas
-            behavior above 900px, so this has nothing to sit behind there either — conditionally
-            rendered rather than CSS-hidden since it would otherwise sit invisibly over the whole
-            page, intercepting clicks, whenever the drawer is closed). */}
-        <SidebarBackdrop open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-        <ShellMain sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} navLocale={navLocale} agentPage={agentPageId(route)}
-          setContentEl={shellContent.setContentEl} contentEl={shellContent.contentEl} content={content}
-          siteUpdateNotice={siteUpdateNoticeSlot({ user, effectivePermissions, workspaceId: WORKSPACE_ID, locale: navLocale, useSiteUpdateStatusHook: useTovuSiteUpdateStatus })} />
-        {/* See `AssistantChrome`'s own doc comment for why this is unconditional — `enabled` is what
-            decides, not a ternary here. */}
-        <AssistantChrome enabled={adminAssistantEnabled} dock={dock} agentBridge={shellContent.agentBridge} principalId={user.id}
-          dockT={dockT} locale={navLocale} hideFabWhileOpen={interfacePreferences.hideChatFabWhileOpen}
-          query={route.panelId === "ai-assistant" ? route.query : null} useConversationDeepLink={useApplyConversationDeepLink} />
-        <ShellOverlays screenshot={shellContent.screenshot} openPublishRequest={shellContent.openPublishRequest} dockT={dockT} dashboardT={dashboardT} />
-      </div>
-    </AdminShellProviders>
-  );
+  return <JiniAdminShell {...createTovuShellLayout({
+    panels: ADMIN_PANELS, route, user, permissions: effectivePermissions, logout,
+    drawer: { open: sidebarOpen, setOpen: setSidebarOpen }, locale: navLocale,
+    className: resolveAdminLayoutClassName(interfacePreferences), contentEl: shellContent.contentEl, mainRef: shellContent.setContentEl,
+    content: <>{siteUpdateNoticeSlot({ user, effectivePermissions, workspaceId: WORKSPACE_ID, locale: navLocale, useSiteUpdateStatusHook: useTovuSiteUpdateStatus })}{content}</>,
+    sidebar: <AdminSidebar activeId={currentPanelId(route)} sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen} dockRail={dockRail}
+      navGroups={navGroups} navSoonLabel={navSoonLabel} navLocale={navLocale} collapsibleGroups={collapsibleGroups} logoutConfirm={logoutConfirm} />,
+    beforeMain: <LogoutConfirmDialog logoutConfirm={logoutConfirm} locale={navLocale} />,
+    afterMain: <ShellScrollButtons contentEl={shellContent.contentEl} locale={navLocale} />,
+    // AssistantChrome owns visibility; its stable slot position preserves the conversation (ADR-049).
+    assistant: <AssistantChrome enabled={adminAssistantEnabled} dock={dock} agentBridge={shellContent.agentBridge} principalId={user.id}
+      dockT={dockT} locale={navLocale} hideFabWhileOpen={interfacePreferences.hideChatFabWhileOpen}
+      query={route.panelId === "ai-assistant" ? route.query : null} useConversationDeepLink={useApplyConversationDeepLink} />,
+    overlays: <ShellOverlays screenshot={shellContent.screenshot} openPublishRequest={shellContent.openPublishRequest} dockT={dockT} dashboardT={dashboardT} />,
+    frame: ({ children }) => <AdminShellProviders permissions={effectivePermissions} principalId={user.id} locale={navLocale}
+      useAdminLocaleHook={props.useAdminLocaleHook}>{children}</AdminShellProviders>,
+  })} />;
 }
+
+// Sets the translated "Cancel" once for every `ConfirmDialog` mounted anywhere beneath this
+// tree (`@jini-ai/admin/react`'s `ConfirmDialogDefaultsProvider`) — the ~22 features that build
+// a confirm dialog on that shared component (`Roles.tsx`, `Media.tsx`, `Trash.tsx`, this file's
+// own `LogoutConfirmDialog`, …) all inherit it instead of each passing `cancelLabel` itself, so
+// a future dialog is translated for free too. `navLocale`/`tApp` are already computed above for
+// this file's own dialog copy; `tApp(navLocale, "Cancel")` resolves through `tApp`'s fallback to
+// `COMMON_I18N` (`lib/i18n-common.ts`, `"Cancel"` already covers all 21 locales) since
+// `app-i18n.ts`'s own `APP_DICT` defines no `"Cancel"` key of its own — see
+// `createDictionaryTranslator`'s doc comment in `Jini packages/ui/src/features/i18n/dictionary-translator.ts`.
 
 function AdminShellProviders({ permissions, principalId, locale, useAdminLocaleHook, children }: { permissions: readonly string[] | undefined; principalId: string; locale: string; useAdminLocaleHook: UseAdminLocaleHook; children: ReactNode }) {
   return <AdminModulesProvider permissions={permissions ?? NO_PERMISSIONS} grantsReady={permissions !== undefined} useAdminLocaleHook={useAdminLocaleHook}>
@@ -791,8 +780,4 @@ function AdminShellProviders({ permissions, principalId, locale, useAdminLocaleH
       <ConfirmDialogDefaultsProvider cancelLabel={tApp({ locale, key: "Cancel" })}>{children}</ConfirmDialogDefaultsProvider>
     </ChartRegistryProvider>
   </AdminModulesProvider>;
-}
-
-function SidebarBackdrop({ open, onClose }: { open: boolean; onClose: () => void }) {
-  return open ? <div className="sidebar-backdrop" onClick={onClose} /> : null;
 }

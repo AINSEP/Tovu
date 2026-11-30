@@ -57,7 +57,7 @@ describe("phone touch targets are 44px", () => {
   // The pair rests beside the assistant button, centred on it. The desktop offset assumes 32px
   // buttons, so at the phone's 44px they sat 6px high (measured at 390px, 2026-11-05).
   it("keeps the 44px scroll jump pair centred on the assistant button", () => {
-    expect(phoneDeclarations(".admin-main-col")["--jini-scroll-jump-bottom"]).toBe(
+    expect(phoneDeclarations(".jini-admin-main-col")["--jini-scroll-jump-bottom"]).toBe(
       "calc(var(--admin-chat-fab-inset, 20px) + (var(--admin-chat-fab-size, 56px) - 44px) / 2 + env(safe-area-inset-bottom, 0px))",
     );
   });

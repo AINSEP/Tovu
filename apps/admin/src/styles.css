@@ -46,19 +46,19 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
    point it becomes the first visible thing on the page. `top: -100%` rather than `left: -9999px`
    so it cannot introduce horizontal scroll on the way in — an off-canvas element still
    participates in `scrollWidth` on some engines if it is offset in X, not Y. */
-.skip-link {
+.jini-admin-skip-link {
   position: fixed; top: -100%; left: var(--space-3); z-index: 100;
   background: var(--primary); color: var(--primary-ink);
   padding: 0.6rem 1rem; border-radius: var(--r-sm);
   font-family: var(--font-ui); font-size: var(--text-sm); font-weight: 600;
   transition: top 0.15s ease;
 }
-.skip-link:focus {
+.jini-admin-skip-link:focus {
   top: var(--space-3);
   outline: 2px solid var(--primary-ink); outline-offset: 2px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .skip-link { transition: none; }
+  .jini-admin-skip-link { transition: none; }
 }
 /* Bare `button` is the filled primary CTA — burnt orange, per the user's swatch (see the
    `--primary` token comment above for the measured-contrast reasoning). This is the app-wide
@@ -1426,20 +1426,20 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    `.admin-chat-dock`. Do not remove this without checking `.post-preview-expanded` first — it was
    removed once already (commit `09923d75`, reverting a DIFFERENT feature that also depended on it)
    and had to be restored for this one. */
-.admin-main-col { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; }
+.jini-admin-main-col { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; height: 100%; }
 /* `ScrollJumpButtons` (@jini-ai/ui) sits in a row just left of the assistant FAB's resting spot,
    vertically centred on it. Stacked ABOVE the FAB (the first cut) it reached 158px up, past the
    88px `--assistant-clearance` the page reserves, and covered the last card's controls at max
    scroll on phones and tablets (2026-10-21); beside it, the pair stays inside the FAB's band, so
    that one clearance keeps every row reachable. */
-.admin-main-col {
+.jini-admin-main-col {
   --jini-scroll-jump-direction: row;
   --jini-scroll-jump-right: calc(var(--admin-chat-fab-inset, 20px) + var(--admin-chat-fab-size, 56px) + 10px);
   --jini-scroll-jump-bottom: calc(var(--admin-chat-fab-inset, 20px) + (var(--admin-chat-fab-size, 56px) - 32px) / 2 + env(safe-area-inset-bottom, 0px));
 }
 /* With the dock open the FAB is hidden, so the pair takes the column's own corner instead of
    floating where the FAB used to be. */
-.jini-admin-layout.hides-fab-while-open:has(.admin-chat-dock.is-open) .admin-main-col {
+.jini-admin-layout.hides-fab-while-open:has(.admin-chat-dock.is-open) .jini-admin-main-col {
   --jini-scroll-jump-right: 16px;
   --jini-scroll-jump-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
 }
@@ -1468,28 +1468,31 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    containing block for `position: fixed` toasts/backdrops rendered inside pages. Probed in
    headless Chromium 149 (2026-10-11): a `position: fixed; inset: 0` child of a 300px
    `container-type: inline-size` box still measured the full 1000×600 viewport. Its width comes
-   from `.admin-main-col` (flex stretch), never from its content, so inline-size containment
+   from `.jini-admin-main-col` (flex stretch), never from its content, so inline-size containment
    changes nothing about how it sizes. Nearer containers (`.dashboard-page`,
    `.page:has(.page-header-split)`, the plugin lists) keep winning their own unnamed/named queries. */
 .jini-admin-content { container-type: inline-size; container-name: admin-content; }
 
 /* Mobile top bar — hidden above the tablet breakpoint (desktop keeps the always-visible
    sidebar and needs no drawer toggle or page-orientation label). */
-.admin-topbar { display: none; }
-.admin-topbar-toggle {
+.jini-admin-topbar { display: none; }
+.jini-admin-topbar-toggle {
   background: transparent; border: 1px solid var(--border-strong); color: var(--fg-2);
   width: 36px; height: 36px; padding: 0; display: grid; place-items: center; border-radius: var(--r-sm);
   flex-shrink: 0;
 }
-.admin-topbar-toggle:hover { background: var(--surface-2); opacity: 1; }
-.admin-topbar-toggle svg { width: 18px; height: 18px; }
-.admin-topbar-title { font-family: var(--font-display); font-weight: 700; font-size: var(--text-lg); color: var(--fg); }
+.jini-admin-topbar-toggle:hover { background: var(--surface-2); opacity: 1; }
+.jini-admin-topbar-toggle svg { width: 18px; height: 18px; }
+.jini-admin-topbar-title { font-family: var(--font-display); font-weight: 700; font-size: var(--text-lg); color: var(--fg); }
 
 /* Backdrop behind the off-canvas sidebar drawer (mobile only — see `.cms-nav.is-open` below).
    Click-to-dismiss; the drawer is also Escape- and route-change-dismissible (`App.tsx`). */
-.sidebar-backdrop { position: fixed; inset: 0; background: var(--jini-overlay-bg-navigation); z-index: 45;
+.jini-admin-sidebar-backdrop { border: 0; border-radius: 0; padding: 0; opacity: 1;
+  position: fixed; inset: 0; background: var(--jini-overlay-bg-navigation); z-index: 45;
   backdrop-filter: var(--tovu-admin-scrim-backdrop, none);
 }
+/* The native button keeps keyboard dismissal without inheriting the filled-button hover fade. */
+.jini-admin-sidebar-backdrop:hover { opacity: 1; }
 
 /* ============================================================
    SIDEBAR — grouped .cms-nav (replaces the WordPress-shaped menu)
@@ -1729,7 +1732,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
      AND a still-docked 380px chat pane at the same time.
    ============================================================ */
 @media (max-width: 900px) {
-  .admin-topbar {
+  .jini-admin-topbar {
     display: flex; align-items: center; gap: var(--space-3);
     padding: 0 var(--space-4); height: 52px; flex-shrink: 0;
     border-bottom: 1px solid var(--border); background: var(--surface);
@@ -1737,7 +1740,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
   }
 
   /* Off-canvas drawer. `position: fixed` pulls the sidebar out of `.jini-admin-layout`'s flex row
-     entirely, so `.admin-main-col` reclaims the full width instead of leaving a 232px gap.
+     entirely, so `.jini-admin-main-col` reclaims the full width instead of leaving a 232px gap.
 
      `visibility` (not just `transform`) gates the closed state: a translated-off-screen element
      is still in the tab order and still exposed to screen readers, so a keyboard user tabbing
@@ -1833,7 +1836,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
      edge below the viewport (measured at 375x667: box overflowed by ~15px, leaving the last row
      still 14px under the sheet at max scroll). A spacer is ordinary scrollable content instead, so
      `overflow-y: auto` clips it like any other content and the box never grows past its own height.
-     `.admin-chat-dock` isn't a DOM sibling of `.jini-admin-content` (it sits next to `.admin-main-col`,
+     `.admin-chat-dock` isn't a DOM sibling of `.jini-admin-content` (it sits next to `.jini-admin-main-col`,
      `.jini-admin-content`'s parent), hence `:has()` on the shared ancestor. */
   .jini-admin-layout:has(.admin-chat-dock.is-open) .jini-admin-content::after {
     content: ""; display: block; height: var(--chat-sheet-peek);
@@ -2493,7 +2496,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 .tb-btn i, .jini-post-toolbar__btn i,.jini-tb-btn i { font-style: italic; } .tb-btn s, .jini-post-toolbar__btn s,.jini-tb-btn s { text-decoration: line-through; }
 /* Align-icon buttons (`PostEditor.tsx`'s `Toolbar`, 2026-08-11 — icons replacing the Left/Center/
    Right/Justify word labels) — same size band every other house SVG-in-button already uses
-   (`.admin-topbar-toggle svg`, `.cms-item svg`, `.row-menu-trigger svg`: 16-18px). Scoped to
+   (`.jini-admin-topbar-toggle svg`, `.cms-item svg`, `.row-menu-trigger svg`: 16-18px). Scoped to
    `.tb-btn` generally rather than a new per-button class: no OTHER `.tb-btn` (Bold/Italic/H1/etc.)
    renders an `<svg>` today, so this can't accidentally resize a future icon button meant to be a
    different size without that button also opting into `.tb-btn`'s own 30px frame. `currentColor` on
@@ -6889,13 +6892,13 @@ body:has(.jini-agent-plugin-source-modal) .chat-fab { display: none; }
      18px radio labels inside it (measured at 390px, 2026-11-05). The link and the label grow their hit
      area, not their look: padding a matching negative margin cancels, and an invisible overlay that
      also covers the radio beside the label. */
-  .admin-topbar-toggle, .cms-nav-close { width: 44px; height: 44px; }
+  .jini-admin-topbar-toggle, .cms-nav-close { width: 44px; height: 44px; }
   .cms-item, .cms-logout { min-height: 44px; }
   .jini-admin-content a.link-button { display: inline-block; padding-block: 15px; margin-block: -15px; }
   .site-db-option-name { position: relative; }
   .site-db-option-name::after { content: ""; position: absolute; inset: -13px 0 -13px -32px; }
   /* The pair's resting spot above assumes 32px buttons; at this floor it keeps them centred on the FAB. */
-  .admin-main-col { --jini-scroll-jump-bottom: calc(var(--admin-chat-fab-inset, 20px) + (var(--admin-chat-fab-size, 56px) - 44px) / 2 + env(safe-area-inset-bottom, 0px)); }
+  .jini-admin-main-col { --jini-scroll-jump-bottom: calc(var(--admin-chat-fab-inset, 20px) + (var(--admin-chat-fab-size, 56px) - 44px) / 2 + env(safe-area-inset-bottom, 0px)); }
 
   /* OB-1 (also Settings Privacy): a touch-synthesized hover must not leave an inactive tab
      looking pressed. The active underline and keyboard focus outline still convey state. */

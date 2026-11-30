@@ -70,18 +70,42 @@ function render(ui: ReactElement) {
   return renderWithoutProvider(<FetchQueryProvider>{ui}</FetchQueryProvider>);
 }
 
+it("mounts the published Jini layout around the host sidebar, page root and assistant", () => {
+  const { container } = render(<App useAdminLocaleHook={useAdminLocaleHook} useSession={() => session} />);
+  const main = screen.getByRole("main");
+  expect(container.querySelectorAll(".jini-admin-layout")).toHaveLength(1);
+  expect(container.querySelectorAll("main")).toHaveLength(1);
+  expect(container.querySelector(".jini-admin-main-col")).toContainElement(main);
+  expect(main).toHaveAttribute("id", "main-content");
+  expect(main).toHaveAttribute("data-agent-page", "dashboard");
+  expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#main-content");
+  expect(container.querySelector(".cms-nav")).toHaveAttribute("id", "admin-sidebar");
+  expect(container.querySelector("aside.admin-chat-dock")).toHaveAttribute("hidden");
+  expect(main).not.toContainElement(container.querySelector("aside.admin-chat-dock"));
+});
+
+it.each([
+  ["/assistant?tab=admin", "/ai-assistant?tab=admin"],
+  ["/section/settings?tab=appearance", "/settings?tab=appearance"],
+  ["/sites?tab=export", "/import-export?tab=export"],
+  ["/addons/plugins?tab=install", "/plugins?tab=install"],
+  ["/section/retired", "/retired"],
+])("gives Jini the canonical matcher input for %s", (routePath, shellPath) => {
+  expect(parseRoute({ routePath }).shellPath).toBe(shellPath);
+});
+
 it("the topbar toggle opens the mobile drawer behind a backdrop, and the backdrop closes it", () => {
   const { container } = render(<App useAdminLocaleHook={useAdminLocaleHook} useSession={() => session} />);
   const toggle = screen.getByRole("button", { name: "Open navigation" });
   expect(toggle).toHaveAttribute("aria-expanded", "false");
-  expect(container.querySelector(".sidebar-backdrop")).toBeNull();
+  expect(container.querySelector(".jini-admin-sidebar-backdrop")).toBeNull();
 
   fireEvent.click(toggle);
   expect(toggle).toHaveAttribute("aria-expanded", "true");
   expect(toggle).toHaveAccessibleName("Close navigation");
-  fireEvent.click(container.querySelector(".sidebar-backdrop")!);
+  fireEvent.click(container.querySelector(".jini-admin-sidebar-backdrop")!);
   expect(toggle).toHaveAttribute("aria-expanded", "false");
-  expect(container.querySelector(".sidebar-backdrop")).toBeNull();
+  expect(container.querySelector(".jini-admin-sidebar-backdrop")).toBeNull();
 });
 
 it("the topbar toggle and the drawer's own close button both close an open drawer", () => {
