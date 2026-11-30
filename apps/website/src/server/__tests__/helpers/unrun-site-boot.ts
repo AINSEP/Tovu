@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { TestContext } from "node:test";
+import { onTeardown } from "#src/__tests__/fixtures/teardown";
 
 import { createApp } from "#src/server/runtime/composition/app";
 import { createSiteRouteDeps } from "#src/server/runtime/composition/deps";
@@ -12,6 +13,7 @@ import { closeSiteDirBoot } from "#src/platform/site-dir/boot-site-dir";
 import { bootSiteDir, initSite } from "#src/server/runtime/composition/site-dir";
 import { resolveSiteDatabasePaths } from "#src/platform/site-dir/site-databases";
 import { bootAuthenticated } from "./http-test-server.js";
+import { createSiteShutdown } from "./unrun-site-lifecycle.js";
 
 /**
  * @file The `tovu init` → `tovu serve <dir>` boot, for the `*.unrun.integration.test.ts` files: a real
@@ -94,43 +96,34 @@ export async function bootSite(t: TestContext, dialect: SiteDialect, optional: {
   // Background passes `createApp` starts and returns before they finish (`onBootWork`); teardown
   // awaits them so the store does not close under their reads.
   const appBootWork: Promise<void>[] = [];
-  try {
-    await initSite({ dir: siteDir, name: `Unrun ${dialect} site`, storage: { kind: dialect } });
-    boot = await bootSiteDir({ dir: siteDir });
-    deps = await createSiteRouteDeps({}, { dbPath: resolveSiteDatabasePaths({ dir: siteDir }).contentDbPath, overrides: {
-      db: boot.db,
-      store: boot.store,
-      workspaceId: boot.workspaceId,
-      onStoreOpened: ({ store }, _optional = {}) => (composed = store),
-      uploadsDir: path.join(siteDir, "uploads"),
-      themesDir: path.join(siteDir, "themes"),
-      siteBinding: { dir: siteDir, name: path.basename(siteDir), dirOverridden: true, switcherCompatible: false },
-    } });
-    await drainBootReadiness(deps);
-    optional.configureDeps?.(deps);
-    const { baseUrl, cookie } = await bootAuthenticated(createApp(deps, { onBootWork: ({ work }) => appBootWork.push(work) }), t);
-    return { deps, baseUrl, cookie, ws: `/api/admin/v1/workspaces/${deps.workspaceId}`, siteDir };
-  } finally {
-    // Register after HTTP teardown, even if login fails: node:test skips hooks after one throws.
-    t.after(async () => {
-      try {
-        if (deps) await drainBootReadiness(deps).catch(() => undefined);
-        const results = await Promise.allSettled(appBootWork);
-        const failed = results.find(result => result.status === "rejected");
-        if (failed?.status === "rejected") throw failed.reason;
-      } finally {
-        // A rejected boot pass must still close the store and restore process-global fixtures.
-        try { if (boot) await closeSiteDirBoot(boot, { composed }); }
-        finally {
-          // A close failure must fail the test, while still restoring globals and removing files.
-          if (savedSocketEnv === undefined) delete process.env[PG_SOCKET_ENV];
-          else process.env[PG_SOCKET_ENV] = savedSocketEnv;
-          try { fs.rmSync(parent, { recursive: true, force: true }); }
-          finally { fs.rmSync(socketDir, { recursive: true, force: true }); }
-        }
-      }
-    });
-  }
+  // Register before HTTP setup, even if login fails: node:test skips hooks after one throws.
+  // The shared queue reverses registration, keeping HTTP -> boot work -> store -> files order.
+  onTeardown({ t, step: () => fs.rmSync(socketDir, { recursive: true, force: true }) });
+  onTeardown({ t, step: () => fs.rmSync(parent, { recursive: true, force: true }) });
+  onTeardown({ t, step: () => {
+    if (savedSocketEnv === undefined) delete process.env[PG_SOCKET_ENV];
+    else process.env[PG_SOCKET_ENV] = savedSocketEnv;
+  } });
+  // A rejected boot pass must still close the store and restore process-global fixtures.
+  // A close failure must fail the test, while still restoring globals and removing files.
+  onTeardown({ t, step: createSiteShutdown({ appBootWork,
+    closeStore: async () => { if (boot) await closeSiteDirBoot(boot, { composed }); },
+  }, { drainReadiness: async () => { if (deps) await drainBootReadiness(deps); } }) });
+  await initSite({ dir: siteDir, name: `Unrun ${dialect} site`, storage: { kind: dialect } });
+  boot = await bootSiteDir({ dir: siteDir });
+  deps = await createSiteRouteDeps({}, { dbPath: resolveSiteDatabasePaths({ dir: siteDir }).contentDbPath, overrides: {
+    db: boot.db,
+    store: boot.store,
+    workspaceId: boot.workspaceId,
+    onStoreOpened: ({ store }, _optional = {}) => (composed = store),
+    uploadsDir: path.join(siteDir, "uploads"),
+    themesDir: path.join(siteDir, "themes"),
+    siteBinding: { dir: siteDir, name: path.basename(siteDir), dirOverridden: true, switcherCompatible: false },
+  } });
+  await drainBootReadiness(deps);
+  optional.configureDeps?.(deps);
+  const { baseUrl, cookie } = await bootAuthenticated(createApp(deps, { onBootWork: ({ work }) => appBootWork.push(work) }), t);
+  return { deps, baseUrl, cookie, ws: `/api/admin/v1/workspaces/${deps.workspaceId}`, siteDir };
 }
 
 /** One JSON request with the session cookie; `body` omitted sends no content-type. */

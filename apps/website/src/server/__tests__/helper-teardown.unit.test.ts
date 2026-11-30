@@ -5,10 +5,13 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { Server } from "node:http";
+import { once } from "node:events";
 import ts from "typescript";
 import { startStubProviderServer } from "./helpers/stub-provider-server.js";
+import { onTeardown } from "#src/__tests__/fixtures/teardown";
+import { createSiteShutdown } from "./helpers/unrun-site-lifecycle.js";
 
-for (const fault of ["work", "remove", "close", "login", "init", "boot", "compose", "configure", "readiness", "none"]) {
+for (const fault of ["work", "remove", "close", "http-close", "late-readiness", "login", "init", "boot", "compose", "configure", "readiness", "none"]) {
   test(`site helper closes server and DB and restores fixtures after ${fault === "none" ? "successful boot" : `${fault} failure`}`, async () => {
     // The child is expected to fail on the injected error; its cleanup must still complete.
     const env: NodeJS.ProcessEnv = { ...process.env, TEARDOWN_FAULT: fault };
@@ -26,6 +29,9 @@ for (const fault of ["work", "remove", "close", "login", "init", "boot", "compos
       assert.ok(result.stdout.includes(marker), `missing ${marker}: ${result.stdout}`);
     }
     if (!early) assert.ok(result.stdout.indexOf("server closed") < result.stdout.indexOf("database closed"), "HTTP must close before a DB teardown error can skip its hook");
+    if (!["init", "boot"].includes(fault)) {
+      assert.ok(result.stdout.indexOf("database closed") < result.stdout.indexOf("parent removed"), "the database must close before removing its site folder");
+    }
     if (fault === "work") {
       assert.match(result.stdout, /background boot failed/);
       assert.ok(result.stdout.includes("sibling work settled"), result.stdout);
@@ -35,6 +41,8 @@ for (const fault of ["work", "remove", "close", "login", "init", "boot", "compos
     if (fault === "remove") assert.match(result.stdout, /fixture removal failed/);
     if (fault === "close") assert.match(result.stdout, /database close failed/);
     if (fault === "login") assert.match(result.stdout, /login failed after listening/);
+    if (fault === "http-close") assert.match(result.stdout, /HTTP close failed/);
+    if (fault === "late-readiness") assert.match(result.stdout, /late readiness failed/);
   });
 }
 
@@ -83,6 +91,87 @@ test("readiness rejection waits for every sibling before rethrowing the first li
   assert.equal(await draining, first);
 });
 
+test("reboot fixture reports background boot failure after closing HTTP and its store", async () => {
+  const events: string[] = [];
+  const failure = new Error("background reboot failed");
+  const server = {
+    listening: true,
+    closeAllConnections: () => { events.push("connections"); },
+    close: (done: () => void) => { events.push("http"); done(); },
+  };
+  const serve = helper("serve", "./integration/site-reboot-persistence.unrun.integration.test.ts", {
+    path: { join: (...parts: string[]) => parts.join("/"), basename: () => "site" },
+    bootSiteDir: async () => ({ workspaceId: "ws" }),
+    resolveSiteDatabasePaths: () => ({ contentDbPath: "resolved/content.db" }),
+    createSiteRouteDeps: async () => ({ workspaceId: "ws" }),
+    createApp: (_deps: unknown, { onBootWork }: { onBootWork(input: { work: Promise<void> }): void }) => {
+      const work = Promise.reject(failure);
+      void work.catch(() => {});
+      onBootWork({ work });
+    },
+    createServer: () => server,
+    listen: async () => "http://fixture",
+    loginAsOwner: async () => "cookie",
+    drainBootReadiness: async () => { events.push("readiness"); },
+    closeSiteDirBoot: async () => { events.push("store"); },
+    createSiteShutdown,
+  });
+  const site = await serve({ siteDir: "site" });
+  events.length = 0;
+  await assert.rejects(site.stop(), error => error === failure);
+  assert.deepEqual(events, ["connections", "http", "readiness", "store"]);
+});
+
+test("reboot fixture preserves a login error when closing the store also fails", async () => {
+  const loginError = new Error("login failed after listening");
+  const closeError = new Error("database close failed");
+  const serve = helper("serve", "./integration/site-reboot-persistence.unrun.integration.test.ts", {
+    path: { join: (...parts: string[]) => parts.join("/"), basename: () => "site" },
+    bootSiteDir: async () => ({ workspaceId: "ws" }),
+    resolveSiteDatabasePaths: () => ({ contentDbPath: "resolved/content.db" }),
+    createSiteRouteDeps: async () => ({ workspaceId: "ws" }),
+    createApp: () => ({}),
+    createServer: () => ({ listening: true, closeAllConnections: () => {}, close: (done: () => void) => done() }),
+    listen: async () => "http://fixture",
+    loginAsOwner: async () => { throw loginError; },
+    drainBootReadiness: async () => {},
+    closeSiteDirBoot: async () => { throw closeError; },
+    createSiteShutdown,
+  });
+  await assert.rejects(serve({ siteDir: "site" }), (error: unknown) => {
+    assert.ok(error instanceof AggregateError);
+    assert.deepEqual(error.errors, [loginError, closeError]);
+    return true;
+  });
+});
+
+for (const [name, file, dialect] of [
+  ["freshSite", "site-reboot-persistence", "pglite"],
+  ["freshPgliteSite", "pglite-boot-owner", undefined],
+] as const) {
+  test(`${name} removes fixtures only after a failing store close`, async () => {
+    const hooks: Array<() => unknown> = [];
+    const t = { after: (hook: () => unknown) => { hooks.push(hook); } };
+    const events: string[] = [];
+    const closeError = new Error("store close failed");
+    const env: Record<string, string> = { socket: "original" };
+    const fresh = helper(name, `./integration/${file}.unrun.integration.test.ts`, {
+      os: { tmpdir: () => "/fixture" },
+      path: { join: (...parts: string[]) => parts.join("/") },
+      fs: { mkdtempSync: () => "/fixture/site-parent", rmSync: (dir: string) => { events.push(dir); } },
+      process: { env }, PG_SOCKET_ENV: "socket", PGLITE_DATA_DIR_NAME: "pglite", PGLITE_SOCKET_FILE: "pg.sock",
+      defaultPgliteSocketDir: () => "/fixture/socket-dir",
+      initSite: async () => {}, onTeardown,
+    });
+    await fresh({ t, dialect });
+    onTeardown({ t, step: () => { events.push("store closed"); throw closeError; } });
+    assert.equal(hooks.length, 1, "all cleanup must share one failure-resilient hook");
+    await assert.rejects(Promise.resolve().then(hooks[0]), error => error === closeError);
+    assert.deepEqual(events, ["store closed", "/fixture/site-parent", "/fixture/socket-dir"]);
+    assert.equal(env.socket, "original");
+  });
+}
+
 test("provider stub binds exactly the loopback address advertised to callers", async t => {
   const listens: unknown[][] = [];
   t.mock.method(Server.prototype, "listen", function(this: Server, ...args: unknown[]) {
@@ -93,5 +182,18 @@ test("provider stub binds exactly the loopback address advertised to callers", a
   t.mock.method(Server.prototype, "address", () => ({ address: "127.0.0.1", family: "IPv4", port: 43210 }));
   const baseUrl = await startStubProviderServer(t, () => ({ status: 200, body: "ok" }));
   assert.equal(baseUrl, "http://127.0.0.1:43210");
+  assert.deepEqual(listens, [[0, "127.0.0.1"]]);
+});
+
+test("reboot fixture binds exactly the loopback address advertised to callers", async t => {
+  const listens: unknown[][] = [];
+  t.mock.method(Server.prototype, "listen", function(this: Server, ...args: unknown[]) {
+    listens.push(args);
+    setImmediate(() => this.emit("listening"));
+    return this;
+  });
+  t.mock.method(Server.prototype, "address", () => ({ address: "127.0.0.1", family: "IPv4", port: 43210 }));
+  const listen = helper("listen", "./integration/site-reboot-persistence.unrun.integration.test.ts", { once });
+  assert.equal(await listen({ server: new Server() }), "http://127.0.0.1:43210");
   assert.deepEqual(listens, [[0, "127.0.0.1"]]);
 });

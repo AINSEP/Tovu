@@ -11,6 +11,25 @@ First run the harness tests in cloud:
 node --import tsx --test development/scripts/__tests__/real-composition-registry.test.ts
 ```
 
+Before the boot domain, run the fixture lifecycle regressions with the normal website preload:
+
+```sh
+TSX_TSCONFIG_PATH=apps/site-chat/tsconfig.json node --import tsx --import ./development/test-support/composed-bundle-env.ts --test --test-concurrency=1 apps/website/src/server/__tests__/site-shutdown.unit.test.ts apps/website/src/server/__tests__/helper-teardown.unit.test.ts
+```
+
+The teardown tests inject filesystem/database/HTTP effects into the actual fixture declarations;
+their child processes deliberately fail for each injected fault. The parent suite must pass and
+confirm HTTP closes before the store, every background pass settles, and files/globals are cleaned
+even when cleanup fails. Check real loopback teardown separately in cloud:
+
+```sh
+TEARDOWN_FAULT=none TEARDOWN_REAL_HTTP=1 node --import tsx --test apps/website/src/server/__tests__/helper-teardown.fixture.ts
+```
+
+That probe exercises actual HTTP listeners with injected site dependencies. It must exit 0, print
+`server closed` before `database closed`, then remove both fixture paths and restore the socket env.
+Keep `TEARDOWN_REAL_HTTP` unset when running the parent fault suite.
+
 List a domain without booting a site, then execute it:
 
 ```sh

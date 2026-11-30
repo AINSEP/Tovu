@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
+import { onTeardown } from "#src/__tests__/fixtures/teardown";
 
 import { createSiteRouteDeps } from "#src/server/runtime/composition/deps";
 import { PGLITE_DATA_DIR_NAME, type SiteStore } from "#src/server/runtime/composition/open-site-store";
@@ -20,6 +21,7 @@ import {
 import { closeSiteDirBoot } from "#src/platform/site-dir/boot-site-dir";
 import { bootSiteDir, initSite } from "#src/server/runtime/composition/site-dir";
 import { bootSite, drainBootReadiness } from "../helpers/unrun-site-boot.js";
+import { createSiteShutdown } from "../helpers/unrun-site-lifecycle.js";
 
 /**
  * @file A PGlite site booted on its own, the way `tovu serve <dir>` does it (`bootSiteDir` →
@@ -46,15 +48,13 @@ interface PgliteSite {
 }
 
 /** A fresh PGlite site folder; the folder and its socket dir are removed at teardown. */
-async function freshPgliteSite(t: TestContext): Promise<PgliteSite> {
+async function freshPgliteSite({ t }: { t: TestContext }, _optional = {}): Promise<PgliteSite> {
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), "unrun-pglite-boot-"));
   const siteDir = path.join(parent, "site");
   const dataDir = path.join(siteDir, PGLITE_DATA_DIR_NAME);
   const socketDir = defaultPgliteSocketDir({ dataDir });
-  t.after(() => {
-    fs.rmSync(parent, { recursive: true, force: true });
-    fs.rmSync(socketDir, { recursive: true, force: true });
-  });
+  onTeardown({ t, step: () => fs.rmSync(socketDir, { recursive: true, force: true }) });
+  onTeardown({ t, step: () => fs.rmSync(parent, { recursive: true, force: true }) });
   await initSite({ dir: siteDir, name: "Unrun pglite boot", storage: { kind: "pglite" } });
   return { siteDir, dataDir, socketPath: path.join(socketDir, PGLITE_SOCKET_FILE) };
 }
@@ -62,7 +62,7 @@ async function freshPgliteSite(t: TestContext): Promise<PgliteSite> {
 const LIFECYCLE_MODULES = ["database-migration-reconciliation", "settings", "seo", "comments"];
 
 test("[unrun] pglite boot: a lock held by a live foreign process refuses the boot with PgliteOwnerLockedError and is left in place", async (t) => {
-  const { siteDir, dataDir, socketPath } = await freshPgliteSite(t);
+  const { siteDir, dataDir, socketPath } = await freshPgliteSite({ t });
   const lockPath = path.join(dataDir, OWNER_LOCK_FILE);
   assert.equal(fs.existsSync(lockPath), false, "initSite released its own lock");
   assert.equal(runningPgliteOwner({ dataDir }), undefined);
@@ -92,26 +92,24 @@ test("[unrun] pglite boot: a lock held by a live foreign process refuses the boo
   // The foreign owner goes away cleanly: the same folder boots, so the refusal damaged nothing.
   fs.rmSync(lockPath);
   const boot = await bootSiteDir({ dir: siteDir });
-  let closed = false;
-  t.after(async () => {
-    if (!closed) await closeSiteDirBoot(boot).catch(() => undefined);
-  });
+  const stop = createSiteShutdown({ appBootWork: [], closeStore: () => closeSiteDirBoot(boot) });
+  onTeardown({ t, step: stop });
   assert.equal(typeof boot.workspaceId, "string");
   assert.equal(boot.storage.kind, "pglite");
   assert.equal(fs.readFileSync(lockPath, "utf8"), `${process.pid}\n`, "this process took the freed lock");
-  await closeSiteDirBoot(boot);
-  closed = true;
+  await stop();
 });
 
 test("[unrun] pglite boot: while serving, the owner is registered in-process on a private 0700 dir / 0600 socket; a clean close of the composition unregisters it", async (t) => {
-  const { siteDir, dataDir, socketPath } = await freshPgliteSite(t);
+  const { siteDir, dataDir, socketPath } = await freshPgliteSite({ t });
   const boot = await bootSiteDir({ dir: siteDir });
   let composed: SiteStore | undefined;
-  let closed = false;
-  t.after(async () => {
-    if (!closed) await closeSiteDirBoot(boot, { composed }).catch(() => undefined);
+  let deps: Awaited<ReturnType<typeof createSiteRouteDeps>> | undefined;
+  const stop = createSiteShutdown({ appBootWork: [], closeStore: () => closeSiteDirBoot(boot, { composed }) }, {
+    drainReadiness: async () => { if (deps) await drainBootReadiness(deps); },
   });
-  const deps = await createSiteRouteDeps({}, { dbPath: path.join(siteDir, "content.db"), overrides: {
+  onTeardown({ t, step: stop });
+  deps = await createSiteRouteDeps({}, { dbPath: path.join(siteDir, "content.db"), overrides: {
     store: boot.store,
     workspaceId: boot.workspaceId,
     onStoreOpened: ({ store }, _optional = {}) => (composed = store),
@@ -136,8 +134,7 @@ test("[unrun] pglite boot: while serving, the owner is registered in-process on 
   assert.deepEqual(rows.rows, [{ one: 1 }]);
 
   await drainBootReadiness(deps);
-  await closeSiteDirBoot(boot, { composed });
-  closed = true;
+  await stop();
   assert.equal(runningPgliteOwner({ dataDir }), undefined, "a clean close unregisters the owner");
   assert.equal(fs.existsSync(path.join(dataDir, "PG_VERSION")), true, "the data dir itself is kept");
 });

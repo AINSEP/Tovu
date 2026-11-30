@@ -8,6 +8,8 @@ import ts from "typescript";
 import express from "express";
 import { bootAuthenticated } from "./helpers/http-test-server.js";
 import { startStubProviderServer } from "./helpers/stub-provider-server.js";
+import { onTeardown } from "#src/__tests__/fixtures/teardown";
+import { createSiteShutdown } from "./helpers/unrun-site-lifecycle.js";
 
 // Execute the actual helper with only filesystem/DB/HTTP effects replaced. Real node:test hooks
 // are essential: a throwing hook skips later hooks, which an ordinary callback test would miss.
@@ -21,8 +23,9 @@ const envKey = "TOVU_HELPER_TEARDOWN_FIXTURE_SOCKET";
 process.env[envKey] = "original";
 const parent = path.join(os.tmpdir(), "helper-teardown-fake-parent");
 const socketDir = path.join(os.tmpdir(), "helper-teardown-fake-socket");
+let readinessCalls = 0;
 const bindings = {
-  os, path, process,
+  os, path, process, onTeardown, createSiteShutdown,
   fs: {
     mkdtempSync: () => parent,
     rmSync: (dir: string) => {
@@ -40,7 +43,10 @@ const bindings = {
     return { workspaceId: "ws" };
   },
   resolveSiteDatabasePaths: () => ({ contentDbPath: "fake.db" }),
-  drainBootReadiness: async () => { if (fault === "readiness") throw new Error("readiness failed"); },
+  drainBootReadiness: async () => {
+    if (fault === "readiness") throw new Error("readiness failed");
+    if (++readinessCalls > 1 && fault === "late-readiness") throw new Error("late readiness failed");
+  },
   createApp: (_deps: unknown, options: { onBootWork({ work }: { work: Promise<void> }): void }) => {
     const work = fault === "work" ? Promise.reject(new Error("background boot failed")) : Promise.resolve();
     void work.catch(() => {}); // The real app observes its boot pass too; teardown still sees the rejection.
@@ -65,16 +71,21 @@ const bindings = {
       assert.ok(address && typeof address === "object", "the provider must have a bound loopback address");
       assert.equal(address.address, "127.0.0.1");
       assert.equal(await (await fetch(providerUrl)).text(), "provider ready");
-      const site = await bootAuthenticated(_app as express.Express, t);
       // The real server close hook precedes this check and the site's database teardown.
-      t.after(async () => {
+      let site: Awaited<ReturnType<typeof bootAuthenticated>> | undefined;
+      onTeardown({ t, step: async () => {
+        if (!site) return;
         const response = await fetch(site.baseUrl).then(() => "still listening", () => "closed");
         if (response !== "closed") throw new Error("server leaked after teardown");
         console.log("server closed");
-      });
+      } });
+      site = await bootAuthenticated(_app as express.Express, t);
       return site;
     }
-    t.after(() => { console.log("server closed"); });
+    onTeardown({ t, step: () => {
+      console.log("server closed");
+      if (fault === "http-close") throw new Error("HTTP close failed");
+    } });
     if (fault === "login") throw new Error("login failed after listening");
     return { baseUrl: "http://fixture", cookie: "session" };
   },
