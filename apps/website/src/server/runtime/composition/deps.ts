@@ -1,10 +1,8 @@
 import { createMediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
+import { composeSiteProviderBoot } from "./site-deps/provider-boot.js";
 import { registerSiteStoreHooks } from "./site-deps/store-close-hooks.js";
 import { composeStoragePhase, composeSiteServicesPhase, composeProviderLifecyclePhase, composeInstrumentedContentPhase, composePublishingPhase } from "./site-deps/boot-phases.js";
 import { assembleRouteDepsPhase, finishRouteDepsPhase } from "./site-deps/assembly-phases.js";
-
-import { composeProviderConfigSource } from "./site-deps/provider-config.js";
-import { composeAssistantCredentials } from "./site-deps/assistant-credentials.js";
 
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { createFormCollectionRegistry } from "@jini-ai/cms/forms";
@@ -12,20 +10,12 @@ import { protectExistingFormFiles } from "#src/features/forms/protect-existing-f
 
 import { registerContentAnalytics } from './content-events.js';
 
-import { normalizeSiteVaultAtBoot } from "./vault-boot.js";
-import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from "@jini-ai/db/secrets-vault";
-import type { KyselyKernel } from "@jini-ai/db/kernel";
-
 import { resolveSiteDirForDatabase } from "#src/platform/site-dir/site-databases";
 
 import { identityServiceDepsFrom } from "#src/server/inbound/admin-http/routes/users/deps";
 import type { ByokToolSurfaceDeps } from "#src/assistant/index";
 
 import { setServerLogTraceReader } from '../../../platform/server-logs/index.js';
-import { createVaultProviderConfigSource } from "./provider-config-source.js";
-import { createAgentPluginStateStore } from "#src/features/api-connections/plugin-state";
-import { createApiConnectionVault } from "#src/features/api-connections/vault-store-binding";
-import { createTelemetryConsent } from "./telemetry-consent.js";
 
 import { publishTrustRevocationStoreFor } from "@jini-ai/cms/publish/trust/revocations.sql";
 import { contentKernel } from "#src/platform/db/content-kernel";
@@ -53,7 +43,6 @@ import { assertContentDbFileName, defaultContentDbPath } from "./site-paths.js";
 
 import { type CreateSiteRouteDepsOverrides, assertOverridesPairedOrAbsent, pluginFailureThresholdOverride, resolveThemesDirOverride, resolveSiteBindingOverride, resolveWorkspaceIdOverride } from "./site-deps/overrides.js";
 import { type StoreCloseRegistration, openCompositionStore, resolveChatDbPath } from "./site-deps/open-store.js";
-import { providerPluginBoot, composeProviderConfig, siteIdentityFor } from "./site-deps/provider-identity.js";
 
 const consoleLogger = createConsoleLogger({ prefix: "" });
 
@@ -137,22 +126,9 @@ async function composeSiteRouteDeps(
     registryId: hostMediaProviderRegistryId, contributeProviders,
     defineProviderContribution: defineProviderContribution<ProviderContributionDescriptor, MediaProviderContribution> });
   const { postSearchBackfillReady, clock, idGen, reportToolAuditError, pluginActivationRepo, pluginRuntime, identity, settingsPrincipals, adminPasswordResetReady, presentationRepo, settingsRepo, settingsReady, seoReady, commentsSettingsReady, assistantSettingsReady, executionSettingsReady, settingsUiTabsReady, analyticsSettingsReady, siteTitlePreservationStore, siteDisplayName, siteTimeZone, siteTitleSettingsDeps, siteSettingsReady, siteTitleReady, menuRepo, navLocationBindingRepo, menuBindingsReady, newsletterListRepo, newsletterReady, commentsReady, transformDefinitionRepo, mediaTransformReady, blobHydrationReady, outbox, bus, devCapabilityScheme, originReady, originRegistry, redirectRepo, redirectHitSink, assetRenditionRepo, trashRegistry, sqliteTrashDb, trashRepo, formDeliveryRepo, trashAdapters, trashTransaction, trash, removePlugin, removeUser, isInTrash, redirectsWriteDeps, databaseLedgerRepo, migrationRunsRepo, publishContentRunRepo, restorePointsRepo, dbOps, databaseIntrospection, entryRepo, sqliteEntryTermRepo, taxonomyRepo, termRepo, taxonomyRevisionRepo, stampWatermark, widgetBindingRepo, entryRefsRepo, formDefinitionRepo, formSubmissionRepo, contentTypeRepo, contentTypeIndexProvisioner, commentsModule, commentsCapability, runtimeMode, siteDirForKeyring, memberRepo, newsletterKeyring, newsletterSubscriberDirectory, newsletterHooks, siteAssistantSecretKeyring, siteAssistantSecretSealer } = composeSiteServicesPhase({ observability: () => observability, mediaAccessEvidence, dbPath, overrides, onStoreClose, lifecycleTracker: () => lifecycleTracker, routeDepsBuiltForPluginHost: () => routeDepsBuiltForPluginHost, formCollectionProviders: () => formCollectionProviders, agentPluginLayout, resolvedSiteBinding, kernel, blobStore, storeBound, workspaceId, mediaProviders, assetBlobRepo: () => assetBlobRepo, mediaRepo: () => mediaRepo, postRepo: () => postRepo, mediaContentTypeStore: () => mediaContentTypeStore, routeDeps: () => routeDeps, consoleLogger });
-  // 0012 retains legacy AAD until this fenced pass; no credential consumer may start first.
-  // Safe alongside the settings-ledger chain: SqlSettingsRepo.transaction delegates to this SAME
-  // kernel. Jini packages/db/src/kernel/kernel-core.ts takes an exclusive TurnLock through the awaited body;
-  // Jini packages/db/src/kernel/sqlite/driver.ts commits only after it resolves. The lock, not the sync driver alone,
-  // serializes BEGIN/COMMIT and prevents unrelated settings writes joining the vault transaction.
-  await normalizeSiteVaultAtBoot({ kernel, workspaceId, siteDir: siteDirForKeyring, clock }, {
-    keyring: siteAssistantSecretKeyring, sealer: siteAssistantSecretSealer,
-    loadContributions: agentPluginLifecycle.loadPluginContributions,
-  });
-  const { siteAssistantCredentialRepo, externalMcpServerRepo, externalMcpOAuthDevices, siteReferenceRepo, projectKeyReferences } = composeAssistantCredentials({ kernel, workspaceId, clock, siteAssistantSecretSealer, siteAssistantSecretKeyring });
-  const { providerConfigSource: savedProviderConfig, projectId, projectVault, projectStore, siteId: projectSiteId } = await composeProviderConfig({ overrides, runtimeMode, onStoreClose, binding: resolvedSiteBinding, references: projectKeyReferences,
-    site: createVaultProviderConfigSource({ workspaceId, scope: "site", state: createAgentPluginStateStore({ workspaceId,
-      vault: createApiConnectionVault({ repo: new SqlSecretsVaultRepo({ kernel: kernel as unknown as KyselyKernel<SecretsVaultDatabase> }), keyring: siteAssistantSecretKeyring, sealer: siteAssistantSecretSealer, clock, workspaceId }) }) }) });
-  const { providerConfigSource, customCredentialSetRepo } = composeProviderConfigSource({ savedProviderConfig, pluginRuntime, projectVault, kernel, projectStore });
-  const providerPlugins = await providerPluginBoot({ overrides })({
-    ...siteProviderBootArgs({ overrides, runtime: pluginRuntime, config: providerConfigSource, workspaceId, binding: resolvedSiteBinding, runtimeMode, projectId, settingsRepo }),
+  const { siteAssistantCredentialRepo, externalMcpServerRepo, externalMcpOAuthDevices, siteReferenceRepo, projectKeyReferences, projectVault, projectStore, projectSiteId, providerConfigSource, customCredentialSetRepo, providerPlugins } = await composeSiteProviderBoot({
+    kernel, workspaceId, clock, siteDirForKeyring, siteAssistantSecretKeyring, siteAssistantSecretSealer,
+    agentPluginLifecycle, overrides, runtimeMode, onStoreClose, resolvedSiteBinding, pluginRuntime, settingsRepo,
   });
   const { projectKeys, observability, tracker, aiTraceSink } = composeProviderLifecyclePhase({ onStoreClose, bindSharedApiOAuth: () => bindSharedApiOAuth, resolvedSiteBinding, kernel, workspaceId, clock, pluginRuntime, projectKeyReferences, projectSiteId, projectStore, providerConfigSource, providerPlugins });
   formCollectionProviders = () => providerPlugins.formCollectionProviders?.() ?? createFormCollectionRegistry({});
@@ -172,22 +148,6 @@ async function composeSiteRouteDeps(
   registerSiteStoreHooks({ routeDeps, hooks: { dbPath, beforeStoreClose: opened.beforeStoreClose, onStoreClose: opened.onStoreClose } });
   await registerContentAnalytics({ deps: { bus, tracker, workspaceId } });
   return routeDeps;
-}
-
-/** Bind this site's provider runtime, identity and telemetry consent before booting providers. */
-function siteProviderBootArgs({ overrides, runtime, config, workspaceId, binding, runtimeMode, projectId, settingsRepo }: Parameters<typeof siteIdentityFor>[0] &
-  Pick<Parameters<ReturnType<typeof providerPluginBoot>>[0], "runtime" | "config"> & {
-    overrides: Partial<CreateSiteRouteDepsOverrides>;
-    settingsRepo: Parameters<typeof createTelemetryConsent>[0]["settingsRepo"];
-  }): Parameters<ReturnType<typeof providerPluginBoot>>[0] {
-  return {
-    processRole: overrides.storeRole === 'client' ? 'daemon' : 'server',
-    runtime,
-    config,
-    serviceName: "tovu",
-    site: siteIdentityFor({ workspaceId, binding, runtimeMode, projectId }),
-    ...createTelemetryConsent({ settingsRepo, workspaceId }),
-  };
 }
 
 interface WarnCompositionChatOrphansRequired {
