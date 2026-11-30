@@ -88,8 +88,10 @@ describe("native widget selection", () => {
     const { port } = renderSelection({ onResolved });
     await user.type(screen.getByLabelText("Title"), "Footer note");
     await user.click(screen.getByRole("button", { name: "Create and place" }));
+    // A plain Error's raw text is not echoed into admin copy (B259, f4b1a25333): the detail is the
+    // call site's fallback.
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      'Widget "Footer note" was created but not placed (Cannot place here). Choose it under Use existing to try again.',
+      'Widget "Footer note" was created but not placed (failed to place widget). Choose it under Use existing to try again.',
     );
     await user.click(await screen.findByRole("combobox", { name: "Existing Text widgets" }));
     await user.click(screen.getByRole("option", { name: "Footer note" }));

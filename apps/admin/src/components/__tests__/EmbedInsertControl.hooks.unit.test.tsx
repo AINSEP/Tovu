@@ -143,7 +143,9 @@ describe("useEmbedInsertControl — formControl / menuControl are independent pi
     });
 
     expect(editor.commands.insertWidgetEmbed).toHaveBeenCalledWith(expect.objectContaining({ widgetEntryId: "cf1" }));
-    expect(result.current.formControl.error).toBe("the editor could not place the widget at the cursor");
+    // The thrown "could not place" Error is a plain Error, so `describeApiError` shows the call
+    // site's fallback instead of its raw message (B259, f4b1a25333).
+    expect(result.current.formControl.error).toBe("failed to place widget");
     expect(result.current.menuControl.error).toBeNull();
   });
 
