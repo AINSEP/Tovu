@@ -20,3 +20,14 @@ function isSkillFolder({ relative }: { relative: string }): boolean {
 export function payloadClosureScan({ dist }: { dist: string }, { fs }: { fs: Pick<PackagingFilesystemPort, 'entries' | 'stat'> }): string[] {
   return walkPayloadFiles({ root: dist, fs }, { skipDirectory: isSkillFolder });
 }
+
+/** Shared website resources must use the shell's packages; esbuild source comments expose copies. */
+export function websiteSharedBundleProblems(
+  { website }: { website: string },
+  { fs }: { fs: Pick<PackagingFilesystemPort, 'entries' | 'stat' | 'read'> },
+): string[] {
+  return walkPayloadFiles({ root: website, fs })
+    .filter(file => /\.[cm]?[jt]s$/.test(file))
+    .filter(file => /^\s*(?:\/\/|\/\*)[^\r\n]*node_modules[/\\]@(?:jini-ai|tovu)[/\\]/m.test(Buffer.from(fs.read({ path: file })).toString('utf8')))
+    .map(file => `website/${path.relative(website, file)} contains inlined @jini-ai or @tovu sources; stage these packages as externals.`);
+}

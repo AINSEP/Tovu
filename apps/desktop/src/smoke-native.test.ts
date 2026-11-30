@@ -309,6 +309,21 @@ test("the entry-load script names the HTTP module and all shipped process entrie
     assert.ok(script.includes(`join(dirname(createRequire(join(${root}, "package.json")).resolve("@jini-ai/mcp")), "bin", "serve.js")`));
   }
   assert.ok(script.includes('join(asar, "src", "desktop-mcp-http.ts")'));
+  assert.ok(script.includes('join(asar, "src", "main", "index.ts")'), "the bootstrap's dynamic main must remain in the checked graph");
+  assert.ok(script.includes("website-reporter refusal"), "the shipped runtime must classify a shell error through the website reporter");
+});
+
+test("the entry-load check follows the bootstrap's dynamic application entry", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "smoke-bootstrap-"));
+  try {
+    mkdirSync(path.join(root, "src/main"), { recursive: true });
+    writeFileSync(path.join(root, "package.json"), JSON.stringify({ type: "module", main: "src/main/bootstrap.ts" }));
+    writeFileSync(path.join(root, "src/main/bootstrap.ts"), 'await import("./index.ts");');
+    writeFileSync(path.join(root, "src/main/index.ts"), 'import "missing-main-peer";');
+    const result = spawnSync(process.execPath, ["-e", buildEntryLoadScript({ resourcesDir: root }, { sourceDesktopRoot: root })], { encoding: "utf8" });
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stdout, /missing-main-peer/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test("the entry-load script reports every unresolvable static import without evaluating any module", () => {

@@ -18,6 +18,7 @@ import path from "node:path";
 import type { OwnerStoreReply } from "./contracts/owner-store.ts";
 import { redactLocalText } from "@jini-ai/diagnostics/local-text";
 import { sanitizeUntrustedText } from "@jini-ai/core/text";
+import { buildWebsiteRuntimeCheck } from "./website-shared-smoke.ts";
 
 /** Where the smoke check found the packaged executable and its staged `tovu/node_modules`. */
 interface SmokeNativeTargets {
@@ -196,7 +197,9 @@ export function parseSmokeOutput({ stdout }: { stdout: string }, _optional = {})
  * 0.1.15 shipped a shell that died at launch with
  * ERR_MODULE_NOT_FOUND (`@jini-ai/agent-runtime` statically imported `@jini-ai/oauth`, an optional
  * peer nothing installed), and every byte/native check above passed, because a dev checkout's
- * upward `node_modules` walk always finds the package. Nothing is evaluated: a resolve hook records
+ * upward `node_modules` walk always finds the package. Before that static walk, the packaged website
+ * reporter probe evaluates its shared runtime to prove refusals stay 403s across the boundary.
+ * The application graph itself is not evaluated: a resolve hook records
  * each failure and stubs it so the walk continues, and a first import that throws aborts
  * evaluation before any module body runs. `electron` is stubbed because `ELECTRON_RUN_AS_NODE`
  * has no electron module; the stub exposes the shell's Electron imports so it cannot mask a real
@@ -221,6 +224,11 @@ export function buildEntryLoadScript({ resourcesDir }: { resourcesDir: string },
     const entries = [
       join(asar, require(join(asar, "package.json")).main),
     ];
+    // The static walk stops evaluation, so it cannot follow bootstrap's dynamic application import.
+    if (require(join(asar, "package.json")).main === "src/main/bootstrap.ts") {
+      entries.push(join(asar, "src", "main", "index.ts"));
+      ${sourceDesktopRoot === undefined ? buildWebsiteRuntimeCheck({ resourcesDir }) : ""}
+    }
     // A checkout has the same shell graph but no staged payload or packaged bridge entries.
     if (${sourceDesktopRoot === undefined}) entries.push(
       join(tovu, require(join(tovu, "dist", "runtime-manifest.json")).cliEntry),

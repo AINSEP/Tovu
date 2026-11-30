@@ -223,7 +223,7 @@ function closureArchiveFixture(scratch: string) {
     mkdirSync(path.dirname(target), { recursive: true });
     writeFileSync(target, typeof value === 'string' ? value : JSON.stringify(value));
   }
-  for (const file of ['scripts/verify-package.ts', 'scripts/verify-staged-closure.ts', 'src/asar-verify.ts', 'src/staged-closure-scan.ts', 'src/verify-package-cli.ts', 'src/closure-check-result.ts']) {
+  for (const file of ['scripts/verify-package.ts', 'scripts/verify-staged-closure.ts', 'src/asar-verify.ts', 'src/staged-closure-scan.ts', 'src/website-shared-runtime.ts', 'src/duplicate-package-instances.ts', 'src/verify-package-cli.ts', 'src/closure-check-result.ts']) {
     mkdirSync(path.dirname(path.join(desktop, file)), { recursive: true });
     copyFileSync(path.join(DESKTOP_ROOT, file), path.join(desktop, file));
   }
@@ -234,6 +234,8 @@ function closureArchiveFixture(scratch: string) {
   // prefix, `verify-staged-closure.ts` as the closure's scan root), so the archive and its source must both ship it.
   write('install/desktop/src/main/index.ts', "import '@jini-ai/daemon';");
   write('tree/src/main/index.ts', "import '@jini-ai/daemon';");
+  write('install/desktop/src/main/bootstrap.ts', "await import('./index.ts');");
+  write('tree/src/main/bootstrap.ts', "await import('./index.ts');");
   for (const file of ['src/check.ts', 'bin/check.js', 'dist/check.js']) {
     write(`install/desktop/${file}`, 'export const ok = true;');
     write(`tree/${file}`, 'export const ok = true;');
@@ -289,5 +291,65 @@ test('verify-package audits the real archive: missing smol-toml fails, a complet
     const complete = fixture.run(completeArchive);
     assert.equal(complete.status, 0, complete.stderr);
     assert.match(complete.stdout, /staged-closure: checked .*0 missing runtime imports/);
+  } finally { rmSync(scratch, { recursive: true, force: true }); }
+});
+
+test('verify-package refuses Jini sources inlined into the shipped website resources', async () => {
+  const scratch = mkdtempSync(path.join(os.tmpdir(), 'verify-package-inlined-jini-'));
+  try {
+    const fixture = closureArchiveFixture(scratch);
+    fixture.write('tree/node_modules/smol-toml/package.json', { name: 'smol-toml', main: 'index.cjs' });
+    fixture.write('tree/node_modules/smol-toml/index.cjs', 'exports.parse = () => ({});');
+    fixture.write('Resources/website/src/error-reporter.ts', '// ../../node_modules/@jini-ai/core/dist/errors/reporter.js\nexport const duplicate = true;');
+    const archive = path.join(fixture.resources, 'inlined.asar');
+    await packArchive(fixture.tree, archive);
+    const result = fixture.run(archive);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /website.*error-reporter\.ts.*inlined.*@jini-ai/);
+  } finally { rmSync(scratch, { recursive: true, force: true }); }
+});
+
+test('verify-package rejects a second physical Jini package in the shell archive', async () => {
+  const scratch = mkdtempSync(path.join(os.tmpdir(), 'verify-package-duplicate-jini-'));
+  try {
+    const fixture = closureArchiveFixture(scratch);
+    fixture.write('tree/node_modules/smol-toml/package.json', { name: 'smol-toml', main: 'index.cjs' });
+    fixture.write('tree/node_modules/smol-toml/index.cjs', 'exports.parse = () => ({});');
+    fixture.write('tree/node_modules/@jini-ai/daemon/node_modules/@jini-ai/daemon/package.json', {
+      name: '@jini-ai/daemon', type: 'module', exports: './dist/index.js',
+    });
+    fixture.write('tree/node_modules/@jini-ai/daemon/node_modules/@jini-ai/daemon/dist/index.js', 'export const duplicate = true;');
+    const archive = path.join(fixture.resources, 'duplicate.asar');
+    await packArchive(fixture.tree, archive);
+    const result = fixture.run(archive);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /duplicate.*@jini-ai\/daemon/);
+  } finally { rmSync(scratch, { recursive: true, force: true }); }
+});
+
+test('archive closure resolves website import and require edges from the shell and rejects a missing edge', async () => {
+  const scratch = mkdtempSync(path.join(os.tmpdir(), 'verify-package-website-closure-'));
+  try {
+    const fixture = closureArchiveFixture(scratch);
+    fixture.write('tree/node_modules/smol-toml/package.json', { name: 'smol-toml', main: 'index.cjs' });
+    fixture.write('tree/node_modules/smol-toml/index.cjs', 'exports.parse = () => ({});');
+    fixture.write('Resources/website/package.json', { type: 'module' });
+    fixture.write('Resources/website/src/probe.ts', `import { createRequire } from 'node:module';
+      import '@jini-ai/probe'; export const load = () => createRequire(import.meta.url)('@jini-ai/probe');`);
+    fixture.write('tree/node_modules/@jini-ai/probe/package.json', {
+      name: '@jini-ai/probe', type: 'module', exports: { import: './dist/import.js', require: './dist/require.cjs' },
+    });
+    fixture.write('tree/node_modules/@jini-ai/probe/dist/import.js', 'export const ok = true;');
+    const missing = path.join(fixture.resources, 'missing-edge.asar');
+    await packArchive(fixture.tree, missing);
+    const failed = fixture.run(missing);
+    assert.equal(failed.status, 1, failed.stderr);
+    assert.match(failed.stderr, /website.*probe\.ts.*@jini-ai\/probe/);
+    fixture.write('tree/node_modules/@jini-ai/probe/dist/require.cjs', 'exports.ok = true;');
+    const complete = path.join(fixture.resources, 'complete-edges.asar');
+    await packArchive(fixture.tree, complete);
+    const passed = fixture.run(complete);
+    assert.equal(passed.status, 0, passed.stderr);
+    assert.match(passed.stdout, /0 missing runtime imports/);
   } finally { rmSync(scratch, { recursive: true, force: true }); }
 });

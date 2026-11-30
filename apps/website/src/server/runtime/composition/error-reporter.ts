@@ -106,11 +106,10 @@ export function trackerReportPort({ tracker }: { tracker: Pick<Tracker, "error">
  * host already owns its refusals at those boundaries (C115 disk-space, auth); every other value the
  * reporter sees is an incident.
  * @param optional.createReporter / optional.createCatalog Core's factories, injected per house rule.
- *   Why it still matters: the PACKAGED desktop app ships this file in an esbuild bundle with
- *   `@jini-ai/*` inlined (Resources/website, open bug "Phase 2"), so its daemon throws a different
- *   `ClientFacingError` class than this copy; a reporter built from this copy would fail that
- *   `instanceof` and turn a 403 refusal into a 500 incident. The desktop passes its own factories.
- *   In dev and tests there is one copy since apps/desktop became a root workspace (2026-11-29).
+ *   Before single-install Phase 2, the packaged website bundles inlined a second Jini runtime:
+ *   `instanceof ClientFacingError` then failed across copies and turned a 403 refusal into a 500
+ *   incident. The desktop still passes its own factories, preserving the workaround if packaging
+ *   is rolled back. Dev, tests and the packaged shell now share their respective Jini runtime.
  * @complexity O(1) to build; see `createErrorReporter` per call.
  */
 export function createTovuErrorReporter(
