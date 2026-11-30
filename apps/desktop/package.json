@@ -21,7 +21,7 @@
     "smoke:packaged-chat": "node scripts/smoke-packaged-chat.ts",
     "smoke:packaged-embedded-chat": "node scripts/smoke-packaged-embedded-chat.ts",
     "probe:partition-cache:package": "electron-builder --mac dir --config scripts/measure-partition-cache/electron-builder.probe.yml",
-    "release:inputs": "node ../../development/scripts/check-no-linked-jini.mjs && cd ../.. && node development/scripts/check-no-linked-jini.mjs",
+    "release:inputs": "npm --prefix ../.. run check:moved-specifiers && node ../../development/scripts/check-no-linked-jini.mjs && cd ../.. && node development/scripts/check-no-linked-jini.mjs",
     "prestage": "npm run release:inputs",
     "prepackage": "npm run release:inputs",
     "stage": "node scripts/stage-payload.ts && node scripts/stage-website-shared.ts",

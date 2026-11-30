@@ -2,6 +2,9 @@
 # ==============================================================================
 # ci-local.sh -- local mirror of .github/workflows/ci.yml, for when Actions can't run
 # ==============================================================================
+# 2026-11-30: Node preflight and the moved-specifier gate are enforced below. Workflow
+# enablement, historical failure counts and parity statements in the dated notes have
+# not been reverified by this code-only dispatch; full gate reconciliation is still pending.
 #
 # ## Why this exists (2026-08-19), and what changed (2026-09-12)
 #
@@ -34,13 +37,13 @@
 #
 # ## What it runs, and in what order
 #
-# Default (no flags): 10 BLOCKING gates, each one run even if an earlier one failed --
+# Default (no flags): 12 BLOCKING gates, each one run even if an earlier one failed --
 # see `run_gate` below. That mirrors the "report every gate in one run" behavior
 # ci.yml's own Gate summary step got in commit a4331961, for the same reason: GitHub
 # (and a plain `&&` chain) halts at the first failure, so a run reports exactly one
 # problem even when several exist.
 #
-#   typecheck (root) -> check:boundaries -> check:architecture -> check:inventory ->
+#   check:moved-specifiers -> typecheck (root) -> check:boundaries -> check:architecture -> check:inventory ->
 #   check:src-complexity-drift -> check:seed-content-drift -> check:admin-screens-drift ->
 #   check:test-safety -> complexity (eslint) -> typecheck (admin) -> admin:build
 #
@@ -110,7 +113,7 @@
 # new vs already-known debt.
 #
 # ## Usage
-#   development/scripts/ci-local.sh                    # 10 fast gates only (default)
+#   development/scripts/ci-local.sh                    # 12 fast gates only (default)
 #   development/scripts/ci-local.sh --with-tests        # + full suite (npm run test:ci)
 #   development/scripts/ci-local.sh --route-coverage    # + route-coverage job's 5 gates
 #   development/scripts/ci-local.sh --with-tests --route-coverage   # everything
@@ -133,7 +136,7 @@ for arg in "$@"; do
     -h|--help)
       cat <<'EOF'
 Usage:
-  development/scripts/ci-local.sh                    # 10 fast gates only (default)
+  development/scripts/ci-local.sh                    # 12 fast gates only (default)
   development/scripts/ci-local.sh --with-tests        # + full suite (npm run test:ci)
   development/scripts/ci-local.sh --route-coverage    # + route-coverage job's 5 gates
   development/scripts/ci-local.sh --with-tests --route-coverage   # everything
@@ -149,6 +152,9 @@ EOF
       ;;
   esac
 done
+
+# Refuse evidence from a different runtime before any gate; --help still works without Node.
+bash development/scripts/check-node-version.sh || exit $?
 
 RESULTS=()
 run_gate() {
@@ -170,12 +176,13 @@ postgres_available() {
   command -v pg_isready >/dev/null 2>&1 && pg_isready -h "${PGHOST:-/tmp}" ${PGPORT:+-p "$PGPORT"} >/dev/null 2>&1
 }
 
-# --- build-and-test job: 10 blocking gates --------------------------------------
+# --- local blocking gates -----------------------------------------------------
 # NOT a faithful mirror of ci.yml, despite what this comment used to claim ("the 8 blocking gates,
 # same order as ci.yml" -- it lists 9). ci.yml additionally has check:coverage-integrity,
 # check:seal-aad and check:default-credential as blocking steps, and none of them runs here. With
 # ci.yml disabled, that means NOTHING runs those three. Verified 2026-09-12: check:coverage-integrity
 # exits 1 today (28 CONTAMINATED files).
+run_gate "check:moved-specifiers"      npm run check:moved-specifiers
 run_gate "typecheck (root)"            npm run typecheck
 run_gate "check:boundaries"            npm run check:boundaries
 run_gate "check:architecture"          npm run check:architecture

@@ -7,6 +7,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** A deleted module: its repo-relative path without extension (or a bare package subpath), and its new owner. */
 export interface MovedModule { oldPath: string; newOwner: string }
@@ -64,7 +65,8 @@ export function scanRepoForOldSpecifiers({ repoRoot }: { repoRoot: string }): st
   return [...revived, ...imports].sort();
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Compare real filesystem paths: raw file:// strings skip spaces, and Node resolves entrypoint symlinks.
+if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
   const offenders = scanRepoForOldSpecifiers({ repoRoot: path.resolve(import.meta.dirname, "../..") });
   for (const line of offenders) console.error(`old specifier: ${line}`);
   process.exitCode = offenders.length === 0 ? 0 : 1;
