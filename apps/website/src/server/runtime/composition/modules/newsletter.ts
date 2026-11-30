@@ -127,6 +127,11 @@ const NEWSLETTER_MOUNT = {
   failure: { operation: "http/newsletter", message: NEWSLETTER_FAILURE_COPY.message, failure: NEWSLETTER_FAILURE_COPY },
 } as const;
 
+/** The body-validating mounts whose hand-written routes answered a malformed body's 400 BEFORE reading the
+ *  session (create-list, create-subscription, import-subscriptions, send-test). Deferring the missing
+ *  principal keeps that order; every newsletter spec's `handle` authorizes first, so it still fails closed. */
+const NEWSLETTER_BODY_FIRST_MOUNT = { ...NEWSLETTER_MOUNT, deferMissingPrincipal: true } as const;
+
 /** The port fields plus the base newsletter deps every spec reads. `authorize` is read per request, as
  *  the hand-written routes read `deps.authorize`, so a later reassignment of it is still honoured. */
 function newsletterBaseDeps({ deps }: { deps: NewsletterRouteDeps }, _optional: Record<string, never> = {}) {
@@ -219,7 +224,7 @@ export const registerAdminNewsletterSendTestCampaignRoute: (required: Parameters
     ...newsletterBaseDeps({ deps }),
     sendTestCampaign: (input: Parameters<typeof sendTestCampaign>[0]["input"]) => sendTestCampaign({ deps: toSendPipelineDeps(deps), input }),
   };
-  mountAdminJsonRoute({ errors, app, spec: newsletterSendTestCampaignRoute, deps: sendTestDeps }, NEWSLETTER_MOUNT);
+  mountAdminJsonRoute({ errors, app, spec: newsletterSendTestCampaignRoute, deps: sendTestDeps }, NEWSLETTER_BODY_FIRST_MOUNT);
 };
 
 export const registerAdminNewsletterPauseCampaignRoute: (required: Parameters<RouteRegistrar>[0] & { errors: RouteErrorPorts }, optional?: Record<string, never>) => void = ({ errors, app, deps: routeDeps }, _options = {}) => {
@@ -267,7 +272,7 @@ export const registerAdminNewsletterListListsRoute: (required: Parameters<RouteR
 
 export const registerAdminNewsletterCreateListRoute: (required: Parameters<RouteRegistrar>[0] & { errors: RouteErrorPorts }, optional?: Record<string, never>) => void = ({ errors, app, deps: routeDeps }, _options = {}) => {
   const deps = routeDeps as NewsletterRouteDeps;
-  mountAdminJsonRoute({ errors, app, spec: newsletterCreateListRoute, deps: { ...newsletterBaseDeps({ deps }), saveList: listWriteDeps({ deps }).saveList } }, NEWSLETTER_MOUNT);
+  mountAdminJsonRoute({ errors, app, spec: newsletterCreateListRoute, deps: { ...newsletterBaseDeps({ deps }), saveList: listWriteDeps({ deps }).saveList } }, NEWSLETTER_BODY_FIRST_MOUNT);
 };
 
 export const registerAdminNewsletterArchiveListRoute: (required: Parameters<RouteRegistrar>[0] & { errors: RouteErrorPorts }, optional?: Record<string, never>) => void = ({ errors, app, deps: routeDeps }, _options = {}) => {
@@ -282,12 +287,12 @@ export const registerAdminNewsletterListSubscriptionsRoute: (required: Parameter
 
 export const registerAdminNewsletterCreateSubscriptionRoute: (required: Parameters<RouteRegistrar>[0] & { errors: RouteErrorPorts }, optional?: Record<string, never>) => void = ({ errors, app, deps: routeDeps }, _options = {}) => {
   const deps = routeDeps as NewsletterRouteDeps;
-  mountAdminJsonRoute({ errors, app, spec: newsletterCreateSubscriptionRoute, deps: { ...newsletterBaseDeps({ deps }), saveSubscription: subscriptionWriteDeps({ deps }).saveSubscription } }, NEWSLETTER_MOUNT);
+  mountAdminJsonRoute({ errors, app, spec: newsletterCreateSubscriptionRoute, deps: { ...newsletterBaseDeps({ deps }), saveSubscription: subscriptionWriteDeps({ deps }).saveSubscription } }, NEWSLETTER_BODY_FIRST_MOUNT);
 };
 
 export const registerAdminNewsletterImportSubscriptionsRoute: (required: Parameters<RouteRegistrar>[0] & { errors: RouteErrorPorts }, optional?: Record<string, never>) => void = ({ errors, app, deps: routeDeps }, _options = {}) => {
   const deps = routeDeps as NewsletterRouteDeps;
-  mountAdminJsonRoute({ errors, app, spec: newsletterImportSubscriptionsRoute, deps: { ...newsletterBaseDeps({ deps }), importSubscriptions: subscriptionWriteDeps({ deps }).importSubscriptions } }, NEWSLETTER_MOUNT);
+  mountAdminJsonRoute({ errors, app, spec: newsletterImportSubscriptionsRoute, deps: { ...newsletterBaseDeps({ deps }), importSubscriptions: subscriptionWriteDeps({ deps }).importSubscriptions } }, NEWSLETTER_BODY_FIRST_MOUNT);
 };
 
 export const registerAdminNewsletterRemoveSubscriptionRoute: (required: Parameters<RouteRegistrar>[0] & { errors: RouteErrorPorts }, optional?: Record<string, never>) => void = ({ errors, app, deps: routeDeps }, _options = {}) => {
