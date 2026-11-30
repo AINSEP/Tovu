@@ -160,7 +160,7 @@ export interface ThemesProps {
 
 /**
  * Falls back to the active theme's own tab group for an absent or unrecognized `?tab=` value.
- * Delegates the validate-or-fallback check to the shared `../../lib/resolve-active-tab-id` guard
+ * Delegates the validate-or-fallback check to `resolveActiveTabId` from `@jini-ai/core/text`, which
  * `Deployment.tsx`/`Security.tsx`/`SourceControl.tsx`/`Database.tsx` all use — this screen is the
  * one caller with a dynamic (not fixed-constant) default, computed here via
  * `defaultThemeTabGroup(settings, themeTiers)` before being handed in, so a stale link or typo
