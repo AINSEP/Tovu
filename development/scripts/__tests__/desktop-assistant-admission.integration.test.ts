@@ -9,7 +9,8 @@ import { daemonRouteHost, mountJiniRoutes } from '../../../apps/website/src/plat
 import { createApp, createRouteDeps } from '../../../apps/website/src/server/runtime/composition/app.js';
 import { bootAuthenticated, startTestServer } from '../../../apps/website/src/server/__tests__/helpers/http-test-server.js';
 import { ensureAgentDaemonToken, ensureToolExecToken, requireAgentDaemonToken } from '../../../apps/website/src/assistant/daemon-access.js';
-import { createRunActiveContextStore, registerRunActiveContextRoute } from '../../../apps/website/src/assistant/run-active-context.js';
+import { createRunActiveContextStore } from '@jini-ai/daemon/http';
+import { registerRunActiveContextRoute } from '../../../apps/website/src/assistant/run-active-context.js';
 import { registerDurableRunStartRoute } from '../../../apps/website/src/server/inbound/assistant/durable-run-routes.js';
 import { createDaemonSiteTools } from '../../../apps/website/src/server/inbound/assistant/agent-daemon-site-tools.js';
 import { assistantRunFinalizerFor } from "../../../apps/website/src/server/runtime/composition/modules/run-finalizer/shared.js";

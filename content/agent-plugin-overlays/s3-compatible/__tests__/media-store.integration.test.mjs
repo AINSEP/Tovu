@@ -13,7 +13,12 @@ import { SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { computeBlobStorageKey } from "@jini-ai/cms/media";
 
 import { createDeployHostKit } from "#src/features/deployments/deploy-targets/host-kit-binding";
-import { createMediaBlobStore, loadBundledObjectStoreRegistry, readBundledObjectStoreEnvDeclarations } from "#src/features/object-storage/index";
+import { createMediaBlobStore } from "#src/features/object-storage/media-store";
+import { loadBundledObjectStoreRegistry, readBundledObjectStoreEnvDeclarations } from "@jini-ai/platform/object-store/site/registry";
+import { bundledContributionSources } from "#src/features/agent-plugins/bundled-contribution-sources";
+import { loadPluginContributionsFromSource } from "#src/features/agent-plugins/lifecycle";
+import { contributeProviders, defineProviderContribution } from "@jini-ai/agent-plugins/lifecycle";
+import { fetch as sendStaged } from "undici";
 import { trackFetch } from "@jini-ai/diagnostics/observability";
 import { assertSpanOmits, createInMemoryOtel } from "#src/platform/observability/__tests__/fixtures/in-memory-otel";
 
@@ -181,14 +186,16 @@ function buildEnvS3MediaStore(required) {
       host: {
         createSigV4Client: createDeployHostKit({}).createSigV4Client,
         wrapFetch: (fetchFn) => trackFetch({ fetch: fetchFn, observability: required.observability }),
+        sendStaged: trackFetch({ fetch: sendStaged, observability: required.observability }),
       },
       loadBundledRegistry: () =>
-        loadBundledObjectStoreRegistry({ uploadsDir: required.uploadsDir, sourceRoot: BUNDLED_SOURCE_ROOT }),
+        loadBundledObjectStoreRegistry({ uploadsDir: required.uploadsDir, sourceRoot: BUNDLED_SOURCE_ROOT,
+          bundledContributionSources, loadPluginContributionsFromSource, contributeProviders, defineProviderContribution }),
       loadSiteRegistry: notOnEnvPath("loadSiteRegistry"),
       readSetting: notOnEnvPath("readSetting"),
       resolveSharedCredential: notOnEnvPath("resolveSharedCredential"),
     }),
-  }, { envDeclarations: readBundledObjectStoreEnvDeclarations({ sourceRoot: BUNDLED_SOURCE_ROOT }) });
+  }, { envDeclarations: readBundledObjectStoreEnvDeclarations({ sourceRoot: BUNDLED_SOURCE_ROOT, bundledContributionSources }) });
 }
 
 /**
