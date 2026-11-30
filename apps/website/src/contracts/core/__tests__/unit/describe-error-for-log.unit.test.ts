@@ -17,7 +17,8 @@ test("describes class, code and direct cause without the message", () => {
 test("never throws for hostile getters or a revoked proxy", () => {
   const hostileCode = new Error("x");
   Object.defineProperty(hostileCode, "code", { get() { throw new Error("code getter"); } });
-  assert.equal(describeErrorForLog({ err: hostileCode }), "[diagnostic unavailable]");
+  // An unreadable `code` is left out (Jini's documented contract); only an uninspectable error object is undescribable.
+  assert.equal(describeErrorForLog({ err: hostileCode }), "Error");
 
   const { proxy, revoke } = Proxy.revocable(new Error("x"), {});
   revoke();
