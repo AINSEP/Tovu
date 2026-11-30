@@ -88,17 +88,23 @@ export function writeThemeFile(
  * allowed for the same reason — a font or image swap is not an edit of unread text.
  *
  * @returns The absolute path written.
+ * @param optional.onRevision - Receives the retained theme-relative revision after a successful replacement.
  * @throws {ThemePathError} On any containment failure, or a target that exists and is not a regular file.
  * @complexity O(s) in the byte count.
  */
 export function writeThemeBinaryFile(
   required: { themeDir: string; themesRoot: string; relativePath: string; bytes: Uint8Array },
-  _optional: Record<string, never> = {}
+  optional: { onRevision?: (required: { trashedPath: string }, optional: Record<string, never>) => void } = {}
 ): string {
   const target = resolveThemeFilePath(required);
   const existing = statOrThemePathError({ target, relativePath: required.relativePath }, { stat: undefined });
   assertOverwritableTarget({ existing, relativePath: required.relativePath, overwriteOversized: true });
   mkdirSync(dirname(target), { recursive: true });
-  writeFileAtomically({ ports: themeFileWritePorts, target, relativePathForError: required.relativePath, fillTemp: (tempPath) => writeFileSync(tempPath, required.bytes) }, { stat: undefined, revisionFile: required });
+  const revision = writeFileAtomically({ ports: themeFileWritePorts, target, relativePathForError: required.relativePath, fillTemp: (tempPath) => writeFileSync(tempPath, required.bytes) }, { stat: undefined, revisionFile: required });
+  if (revision) {
+    // Match the text writer: only the committed write can identify its own canonical revision.
+    const base = realpathSync(required.themeDir);
+    optional.onRevision?.({ trashedPath: relative(base, join(revision, relative(base, target))).split(sep).join('/') }, {});
+  }
   return target;
 }
