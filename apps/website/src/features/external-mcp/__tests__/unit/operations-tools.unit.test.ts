@@ -63,7 +63,7 @@ test("a reader without configuration failures keeps its exact key set", async ()
 test("probe refusal remains visible to the model with an action", async () => {
   const f = fixture();
   f.operations.probe = async () => ({ ok: false, status: 400, body: { error: "this server is disabled — enable it before probing", code: "MCP_SERVER_DISABLED" } }) as never;
-  await assert.rejects(f.call("external_mcp_probe_connection", { id: "hosted" }), { name: "ToolInputError", message: "external_mcp_probe_connection: this server is disabled — enable it before probing. Review the server in Settings → External MCP; use external_mcp_test_connection for a configuration-only check." });
+  await assert.rejects(f.call("external_mcp_probe_connection", { id: "hosted" }), { name: "ToolInputError", message: "external_mcp_probe_connection: this server is disabled — enable it before probing. Review the server in Settings → External MCP." });
 });
 
 for (const id of ["external_mcp_get_admissions", "external_mcp_probe_connection"]) {
@@ -95,7 +95,7 @@ test("admissions startup and probes declare their possible OAuth refresh writes"
   assert.deepEqual(f.registrations.find(r => r.descriptor.id === "external_mcp_get_admissions")!.descriptor.metadata?.approval, { class: "edit", confirmation: "direct" });
 });
 
-test("the configuration check also declares its potential OAuth refresh writes", () => {
+test("Test connection also declares its potential OAuth refresh writes", () => {
   const f = fixture();
   const registrations = buildExternalMcpRegistrations(f.deps as never, { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) });
   assert.equal(registrations.find(r => r.descriptor.id === "external_mcp_test_connection")!.descriptor.readOnly, false);
