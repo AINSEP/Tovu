@@ -5,6 +5,7 @@ import { PARTIAL_MARKER_TYPE, substituteMarkers, withInnerContentFinal, type Emb
 import { DEFAULT_THEME_SLOTS } from "@jini-ai/cms/themes/theme-slots";
 import { loadTheme, type DiscoveredTheme } from "./theme.js";
 import { resolveThemeLayout } from "@jini-ai/cms/themes/layout";
+import { rewriteStaticMediaAssets } from "./static-media-assets.js";
 
 /**
  * @file Milestone 5 — a generated root `index.html` for a `static`-tier theme, so the folder is a
@@ -198,6 +199,7 @@ export function buildStaticPortabilityIndex({ theme }: { theme: DiscoveredTheme 
   let html = spliceRootPartials({ html: source, theme });
   html = placeholderRemainingMarkers({ html });
   html = rewriteRootRelativeAssetPaths({ html, apiVersion: theme.manifest.apiVersion });
+  html = rewriteStaticMediaAssets({ html, themeId: theme.manifest.id }, { standalone: true });
   html = injectDefaultColorMode({ html, defaultMode: theme.manifest.defaultMode });
   html = injectTokenStyleBlock({ html, theme });
   return html;
