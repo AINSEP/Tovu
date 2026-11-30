@@ -29,6 +29,8 @@ function desktopPorts(mode: BootMode, overrides: Partial<DesktopBootPorts> = {})
   const asyncStep = (name: string) => async () => { calls.push(name); };
   const ports: DesktopBootPorts = {
     armQuitSignals: step("armQuitSignals"),
+    initializeAppDatabase: asyncStep("initializeAppDatabase"),
+    closeAppDatabase: asyncStep("closeAppDatabase"),
     initializeProductTelemetry: asyncStep("initializeProductTelemetry"),
     registerAppWideIpc: step("registerAppWideIpc"),
     applyDockIcon: step("applyDockIcon"),
@@ -47,7 +49,7 @@ function desktopPorts(mode: BootMode, overrides: Partial<DesktopBootPorts> = {})
 }
 
 const SHARED_STEPS = [
-  "armQuitSignals", "initializeProductTelemetry", "registerAppWideIpc", "applyDockIcon", "installAppWideMenu",
+  "armQuitSignals", "initializeAppDatabase", "initializeProductTelemetry", "registerAppWideIpc", "applyDockIcon", "installAppWideMenu",
   "startUpdaterInBackground", "reconcileOrphansOnBoot", "migrateNestedSitesHome", "runPartitionPass", "chooseBootMode",
 ];
 
@@ -73,6 +75,37 @@ test("termination signals are armed before any step that can spawn a tovu serve"
   await runDesktopBoot({ ports });
   assert.equal(calls[0], "armQuitSignals");
   assert.ok(calls.indexOf("armQuitSignals") < calls.indexOf("reconcileOrphansOnBoot"));
+});
+
+test("T01: menus and updater wait for app settings to finish migrating", async () => {
+  const migration = deferred();
+  const { ports, calls } = desktopPorts({ kind: "sites-home" }, {
+    initializeAppDatabase: () => { calls.push("initializeAppDatabase"); return migration.promise; },
+  });
+  const boot = runDesktopBoot({ ports });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, ["armQuitSignals", "initializeAppDatabase"]);
+  migration.resolve();
+  await boot;
+  assert.deepEqual(calls, [...SHARED_STEPS, "bootSitesHomeMode"]);
+});
+
+test("T01: a failed settings import closes the app database before failing boot", async () => {
+  const failure = new Error("legacy preferences unreadable");
+  const { ports, calls } = desktopPorts({ kind: "sites-home" }, {
+    initializeAppDatabase: async () => { calls.push("initializeAppDatabase"); throw failure; },
+  });
+  await assert.rejects(runDesktopBoot({ ports }), error => error === failure);
+  assert.deepEqual(calls, ["armQuitSignals", "initializeAppDatabase", "closeAppDatabase"]);
+});
+
+test("T01: a later mode failure also closes the initialized app database", async () => {
+  const failure = new Error("site cannot open");
+  const { ports, calls } = desktopPorts({ kind: "own-server" }, {
+    bootOwnServerMode: async () => { calls.push("bootOwnServerMode"); throw failure; },
+  });
+  await assert.rejects(runDesktopBoot({ ports }), error => error === failure);
+  assert.deepEqual(calls, [...SHARED_STEPS, "bootOwnServerMode", "closeAppDatabase"]);
 });
 
 test("the nested-home migration runs after the orphan reap and before the boot mode is even chosen", async () => {
@@ -122,7 +155,7 @@ test("a failing awaited step rejects the boot and runs nothing after it", async 
     initializeProductTelemetry: async () => { calls.push("initializeProductTelemetry"); throw new Error("telemetry down"); },
   });
   await assert.rejects(runDesktopBoot({ ports }), /telemetry down/);
-  assert.deepEqual(calls, ["armQuitSignals", "initializeProductTelemetry"]);
+  assert.deepEqual(calls, ["armQuitSignals", "initializeAppDatabase", "initializeProductTelemetry", "closeAppDatabase"]);
 });
 
 test("own-server mode's rejection reaches the boot's caller", async () => {
