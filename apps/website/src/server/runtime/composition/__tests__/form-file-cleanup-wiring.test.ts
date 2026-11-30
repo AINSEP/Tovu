@@ -8,7 +8,8 @@ for (const owned of [true, false, 'no-database'] as const) {
   test(`delayed form cleanup uses the composed content database and retains owned bytes: ${owned}`, async t => {
     const deps = createRouteDeps();
     const effects: string[] = [];
-    if (owned !== 'no-database') deps.contentKernel = { run: async () => {
+    // `lockKey` is what `contentKernel()` tells a kernel apart by; without it the fake is wrapped as a raw SQLite client.
+    if (owned !== 'no-database') deps.contentKernel = { lockKey: () => 'form-cleanup-fixture', run: async () => {
       effects.push('owner-probe');
       return owned ? { id: 'live-or-restorable-media' } : undefined;
     } } as unknown as ContentKernel;
