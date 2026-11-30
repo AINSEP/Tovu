@@ -68,6 +68,20 @@ test("the settings principal lookup's list and save reach the identity principal
   assert.equal(reread?.displayName, "Renamed Owner");
 });
 
+test("the settings principal lookup finds the saved principal only in the requested workspace", async t => {
+  const { deps } = compose(t);
+  await deps.identity.identityReady;
+  const id = await deps.identity.ownerPrincipalId;
+  const owner = await deps.identity.principalRepo.findById({ workspaceId: "site-7", id });
+  assert.ok(owner, "the owner was seeded before the lookup");
+  await deps.identity.principalRepo.save({ ...owner, displayName: "Settings lookup owner" });
+  const found = await deps.settingsPrincipals.findById({ workspaceId: "site-7", id });
+  assert.equal(found?.id, id);
+  assert.equal(found?.displayName, "Settings lookup owner");
+  assert.equal(await deps.settingsPrincipals.findById({ workspaceId: "site-7", id: "missing-principal" }), null);
+  assert.equal(await deps.settingsPrincipals.findById({ workspaceId: "another-workspace", id }), null);
+});
+
 test("a :memory: database has no site display name or creation zone, even with a bound site folder", async t => {
   const dir = siteFolder(t, { name: "Bakery", timezone: "Pacific/Auckland" });
   const { deps } = compose(t, { overrides: { siteBinding: { dir, name: "bakery" } } as Required["overrides"] });

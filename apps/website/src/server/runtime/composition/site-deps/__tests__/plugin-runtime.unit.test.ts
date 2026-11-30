@@ -8,7 +8,7 @@ import { mock, test } from "node:test";
  * The plugin-runtime and declared-content-type factories are recorders; the deferral is Jini's own.
  */
 
-type RuntimeOptions = { productTracker: () => unknown; declaredContentTypes: { findByKey: (input: unknown) => unknown } };
+type RuntimeOptions = { productTracker: () => unknown; getPluginHost: () => unknown; declaredContentTypes: { findByKey: (input: unknown) => unknown } };
 let handed: RuntimeOptions | undefined;
 const built: unknown[] = [];
 mock.module(new URL("../../plugin-runtime.js", import.meta.url).href, { namedExports: {
@@ -49,4 +49,30 @@ test("the plugin runtime reads the tracker and builds declared content-type port
   assert.equal(built.length, 1, "ports are built once");
   assert.deepEqual(built[0], { repo, clock, ids: idGen, outbox });
   assert.deepEqual([contentTypeRepo.reads, outboxGetter.reads], [1, 1]);
+});
+
+test("the plugin host follows route deps becoming available, changing host, and being released", () => {
+  let current: { pluginHost?: object } | undefined;
+  let reads = 0;
+  composeSitePluginRuntime({
+    lifecycleTracker: () => ({ capture: () => undefined }),
+    routeDepsBuiltForPluginHost: () => { reads += 1; return current; },
+    workspaceId: "site-late", clock: { nowMs: () => 0, nowIso: () => "2031-02-03T04:05:06.000Z" },
+    pluginActivationRepo: {}, resolvedSiteBinding: { dir: "/nonexistent/site-late", name: "site-late" },
+    contentTypeRepo: () => { throw new Error("host lookup must not build content types"); },
+    idGen: { newId: () => "id-late" }, outbox: () => { throw new Error("host lookup must not read outbox"); }, overrides: {},
+  } as unknown as Parameters<typeof composeSitePluginRuntime>[0]);
+  assert.ok(handed, "the plugin runtime received its host accessor");
+  assert.equal(reads, 0);
+  assert.equal(handed.getPluginHost(), undefined);
+  current = {};
+  assert.equal(handed.getPluginHost(), undefined);
+  const first = { host: "first" }, second = { host: "second" };
+  current = { pluginHost: first };
+  assert.equal(handed.getPluginHost(), first);
+  current.pluginHost = second;
+  assert.equal(handed.getPluginHost(), second);
+  current = undefined;
+  assert.equal(handed.getPluginHost(), undefined);
+  assert.equal(reads, 5);
 });

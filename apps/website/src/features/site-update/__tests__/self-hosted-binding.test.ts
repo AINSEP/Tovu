@@ -132,3 +132,26 @@ test("the JSON getter sends one GET with the release-feed headers and forwards t
   ]);
   assert.equal("signal" in (requests[1] as object), false, "no signal key at all without a caller signal");
 });
+
+for (const status of [199, 300, 503]) {
+  test(`the update JSON getter refuses HTTP ${status} before parsing the response body`, async () => {
+    const requests: unknown[] = [];
+    const getJson = createHttpJsonGetter({ client: { send: async (request) => {
+      requests.push(request);
+      return { status, headers: {}, bodyText: "not JSON" };
+    } } });
+    await assert.rejects(getJson({ url: FEED }, {}), { name: "Error", message: `The update server answered ${status}.` });
+    assert.deepEqual(requests, [{ request: { url: FEED, method: "GET",
+      headers: { accept: "application/vnd.github+json, application/json", "user-agent": "tovu-site-update" }, idleTimeoutMs: 10_000 } }]);
+  });
+}
+
+test("the update JSON getter accepts the final 2xx status and preserves JSON parse and transport failures", async () => {
+  const getJson = createHttpJsonGetter({ client: { send: async () => ({ status: 299, headers: {}, bodyText: '{"version":"1.9.0"}' }) } });
+  assert.deepEqual(await getJson({ url: FEED }), { version: "1.9.0" });
+  const invalidJson = createHttpJsonGetter({ client: { send: async () => ({ status: 200, headers: {}, bodyText: "{" }) } });
+  await assert.rejects(invalidJson({ url: FEED }), error => error instanceof SyntaxError && /JSON|property name/i.test(error.message));
+  const failure = new Error("release feed connection reset");
+  const offline = createHttpJsonGetter({ client: { send: async () => { throw failure; } } });
+  await assert.rejects(offline({ url: FEED }), error => error === failure);
+});
