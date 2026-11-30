@@ -1,7 +1,7 @@
 import { useExternalMcp as useWiredExternalMcp } from "../use-external-mcp.hooks";
 import { credentialText, formatCredentialHint, formatCredentialHints, translateCredentialMessage } from "@tovu/contracts/credential-copy";
 import { credentialDraftError } from "@/lib/credential-copy";
-import { describeApiError } from "@/lib/admin-http/request";
+import { ApiError, describeApiError } from "@/lib/admin-http/request";
 import { VERSION_CONFLICT_MESSAGE } from "@jini-ai/admin/shell/lib/version-conflict";
 import { isVersionConflict } from "@/lib/shell-collaborators";
 import { useSerialWrites } from "@jini-ai/ui/panel-kit";
@@ -133,7 +133,8 @@ describe("useExternalMcp — saved-server verification", () => {
     expect(probeExternalMcpServer).toHaveBeenCalledExactlyOnceWith({ serverId: "remote" });
     expect(result.current.restartRequired).toBe(true);
     // The verified row is also the merge base for later edits, including failed ones.
-    saveExternalMcpServer.mockRejectedValue(new Error("write failed"));
+    // An ApiError, as the real save throws: a plain Error now gets the fallback (f4b1a25333).
+    saveExternalMcpServer.mockRejectedValue(new ApiError({ message: "write failed", status: 500 }));
     await expect(result.current.dependencies.port.updateSource!("remote", { enabled: false })).resolves.toMatchObject({
       id: "remote", statusMessage: "write failed", enabled: true,
     });

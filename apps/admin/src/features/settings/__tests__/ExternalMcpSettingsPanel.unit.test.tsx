@@ -107,7 +107,7 @@ describe("ExternalMcpSettingsPanel — add-form field visibility reacts live to 
  * saved admin password into Client secret, and there was no way to back out of the form.
  */
 function addFormLabels(container: HTMLElement): string[] {
-  return Array.from(container.querySelectorAll(".source-config-add-form .source-config-field-label")).map((label) =>
+  return Array.from(container.querySelectorAll(".jini-ui-source-config-add-form .jini-ui-source-config-field-label")).map((label) =>
     (label.textContent ?? "").replace("*", "").trim(),
   );
 }
