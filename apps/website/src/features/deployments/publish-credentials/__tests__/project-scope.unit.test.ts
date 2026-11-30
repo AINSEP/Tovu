@@ -128,7 +128,8 @@ test("publish-host card (vercel): a save lands in the project store and every si
 
   const b = site(project);
   assert.deepEqual(await resolveDefaultForPublish(b.deps, { workspaceId: SITE_B, providerId: "vercel" }),
-    { id: saved.id, label: "default", connection: { providerId: "vercel", token } });
+    // The row's revision rides along so publish verification can key on (id, revision), like isConfigured's basis.
+    { id: saved.id, revision: 1, label: "default", connection: { providerId: "vercel", token } });
 });
 
 test("local publish-host credentials override a granted owner key", async () => {
