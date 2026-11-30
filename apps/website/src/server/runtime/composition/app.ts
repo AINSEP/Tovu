@@ -1,4 +1,3 @@
-import { NO_OPERATION_TRACKING } from "#src/platform/express/jini-routes";
 import { createMediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
 import { createNavMenuReadModel } from "@jini-ai/cms/navigation";
 
@@ -461,7 +460,8 @@ export function createApp(routeDeps: NewsletterRouteDeps & ByokToolSurfaceDeps, 
   // reporter through `res.locals`; shared inbound code reads it there and never imports composition.
   // Request ID, ALS admission and the fallback 5xx marker stay with `applyRequestTracking`.
   const failureReporter = siteFailureReporter({ routeDeps }, options);
-  const errors = { reporter: failureReporter, observability: NO_OPERATION_TRACKING };
+  // Route operations belong to this site's provider, just like their parent request spans.
+  const errors = { reporter: failureReporter, observability: routeDeps.observability };
   app.locals.failureReporter = failureReporter;
   app.use((_req, res, next) => { res.locals.failureReporter = failureReporter; next(); });
   const internalRouter = express.Router();

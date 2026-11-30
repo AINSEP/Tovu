@@ -10,6 +10,8 @@ import { SqlFormPullLeaseRepo, type SqlFormDeliveryRepo } from "@jini-ai/cms/for
 import { createSiteFormDeliveryRepo } from "#src/platform/db/repos/form-delivery-binding";
 import { outboxOn } from "#src/platform/db/__tests__/events-adapters";
 import { outboxEventValues } from "@jini-ai/db/events";
+import { composeTrashStores } from "#src/server/runtime/composition/site-deps/trash-stores";
+import { readOutboxTraceParent, withoutOutboxTraceParent } from "#src/contracts/core/events/outbox-trace-parent";
 
 /**
  * @file Security pins for form delivery persistence (migration 0019) on SQLite and PGlite:
@@ -69,6 +71,34 @@ describeEachDialect(
     make: (kernel: ContentKernel) => ({ kernel, repo: createSiteFormDeliveryRepo({ kernel }), leases: new SqlFormPullLeaseRepo({ kernel: schemaErasedKernel({ store: kernel }), table: "form_receiver_pulls" }), outbox: outboxOn({ kernel }) }),
   },
   (make) => {
+    test("composed delivery jobs persist each producer's current trace parent atomically with the plan", async () => {
+      const ctx = make();
+      const first = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+      const second = "00-11111111111111111111111111111111-2222222222222222-01";
+      let parent: string | undefined = first;
+      const { formDeliveryRepo: repo } = composeTrashStores({ kernel: ctx.kernel, workspaceId: "wa", outbox: ctx.outbox,
+        clock: { nowIso: () => T0, nowMs: () => Date.parse(T0) }, idGen: { newId: () => "unused" } },
+      { activeTraceparent: () => parent });
+      const a = await plan({ repo }, "wa", ["b1", "b2"]);
+      parent = second;
+      const b = await plan({ repo }, "wa", ["b1"], { submissionId: "s2" });
+      parent = undefined;
+      const c = await plan({ repo }, "wa", ["b1"], { submissionId: "s3" });
+      for (const [result, expected] of [[a, first], [b, second], [c, undefined]] as const) {
+        for (const job of result.jobs) {
+          const row = await ctx.kernel.run(db => db.selectFrom("outbox_events").select("event_json").where("id", "=", job.id).executeTakeFirstOrThrow());
+          const stored = JSON.parse(row.event_json) as typeof job;
+          assert.equal(readOutboxTraceParent({ event: stored }), expected);
+          assert.deepEqual(withoutOutboxTraceParent({ event: stored }), job);
+          assert.equal(readOutboxTraceParent({ event: job }), undefined, "the persisted plan remains transport-free");
+        }
+      }
+      parent = first;
+      await assert.rejects(plan({ repo }, "wa", ["b1", "b1"], { submissionId: "rollback" }));
+      assert.deepEqual(await repo.forSubmission({ workspaceId: "wa", submissionId: "rollback" }), []);
+      assert.equal((await ctx.kernel.run(db => db.selectFrom("outbox_events").select("id").execute())).length, 4);
+    });
+
     test("reference jobs store no answers, replay unchanged and stop after purge", async () => {
       const ctx = make();
       const first = await plan(ctx, "wa", ["b1", "b2"]);

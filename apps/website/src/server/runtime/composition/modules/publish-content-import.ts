@@ -14,10 +14,14 @@ import { executePublishContentImport } from "@jini-ai/cms/publish/content/execut
 import { buildConfirmOnlyHooks, planHashOf, resolveActorClassIdentity } from "#src/contracts/core/gated-mutations/composition";
 import { authorizeForHooks, confirm, execute, plan } from "#src/contracts/core/gated-mutations/gateway";
 import type { GatedMutationHooks } from "@jini-ai/core/gated-mutations";
+import { startOperation, endOnce } from "@jini-ai/core/errors/reporter";
+import type { OperationTrackingOutcome } from "@jini-ai/core/contracts/observability";
+import { PluginHookFailedError } from "@jini-ai/plugins/host";
+import { DatabaseDiskSpaceError } from "@jini-ai/db/sqlite";
 import { buildBackstopPreview } from "@jini-ai/cms/publish/content/backstop-preview";
 import { BACKSTOP_RAW_POLICY } from "#src/features/publish-content/backstop-policy";
 import { readBackstopMetadata } from "#src/features/publish-content/backstop-service";
-import { buildPublishContentImportHooks } from "@jini-ai/cms/publish/content/gated-hooks";
+import { buildPublishContentImportHooks, type PublishContentImportResult } from "@jini-ai/cms/publish/content/gated-hooks";
 import type { PublishContentReport } from "@jini-ai/cms/publish/content/plan-rows";
 import { getPublishContentRunStatus } from "@jini-ai/cms/publish/content/run-repo";
 import { buildPublishContentCatalog, registeredPublishTypePermissions, type PackedEntity } from "#src/features/publish-content/type-registry";
@@ -135,19 +139,56 @@ function confirmDeps({ deps }: { deps: PublishContentRouteDeps }, _optional: Rec
   };
 }
 
+type ImportExecution = { deps: PublishContentRouteDeps } & Parameters<ImportExecuteRouteDeps["executeImport"]>[0];
+type ExecutedImport = { result: PublishContentImportResult; refused: boolean };
+
+/** The site's existing import ceremony; authorization stays with the spec and the gateway. */
+async function executeSiteImport({ deps, context, bundleId, confirmationToken, overwriteEntityKeys }: ImportExecution, _optional: Record<string, never> = {}): Promise<ExecutedImport> {
+  const importHooks = buildHooks({ deps, context, bundleId, overwriteEntityKeys });
+  let refused = false;
+  const hooks = { ...importHooks, executeMutation: async (verified: Parameters<typeof importHooks.executeMutation>[0]) => {
+    // The real apply port omits the report for abandoned runs. Read the gateway-verified decision,
+    // without recomputing the plan or changing the result shape returned to the operator.
+    refused = verified.details.refused;
+    return importHooks.executeMutation(verified);
+  } };
+  const capabilities = await deps.dbOps.getCapabilities();
+  const result = await executePublishContentImport({
+    workspaceId: deps.workspaceId,
+    costClass: capabilities.restorePoint.costClass,
+    gatewayExecute: () => execute({ deps: gatewayDepsFor({ deps, context }), principalId: context.id, principalKind: principalKindOf(context), hooks: hooks as unknown as GatedMutationHooks<unknown, PublishContentImportResult>, confirmationToken }),
+  });
+  return { result, refused };
+}
+
+/** Site composition only: the owning HTTP boundary still classifies and reports the original error. */
+async function observeSiteImport(required: ImportExecution, _optional: Record<string, never> = {}): Promise<PublishContentImportResult> {
+  const tracker = startOperation({ observability: required.deps.observability, name: "site.import" });
+  let verdict: OperationTrackingOutcome = { outcome: "failed", failed: true };
+  try {
+    const { result, refused } = await tracker.run(() => executeSiteImport(required));
+    // A resolved ceremony can carry a whole-report refusal; it did not apply the bundle.
+    verdict = { outcome: refused || result.report?.refused ? "refused" : "completed", failed: false };
+    return result;
+  } catch (error) {
+    // The plugin arm logs its cause; leave that side effect to the owning route's single mapping.
+    // Other typed arms are pure, and none of their potentially private words become attributes.
+    const refusal = error instanceof PluginHookFailedError ? undefined : knownImportErrorResponse({ err: error });
+    // The shared admin boundary treats full disk (507) as an owner-actionable refusal too.
+    if (error instanceof DatabaseDiskSpaceError || (refusal && refusal.status < 500)) verdict = { outcome: "refused", failed: false };
+    throw error;
+  } finally {
+    endOnce({ tracker, verdict });
+  }
+}
+
 function executeDeps({ deps }: { deps: PublishContentRouteDeps }, _optional: Record<string, never> = {}): ImportExecuteRouteDeps & AdminJsonRoutePortDeps {
   return {
     ...importBaseDeps({ deps }),
     credentialKind: ({ context }) => adminRequestFactsFor({ context: principalRecord(context) }).credentialKind,
     authorizeExecute: ({ context }) => authorizeForHooks({ deps: gatewayDepsFor({ deps, context }), hooks: confirmOnlyHooks({ workspaceId: deps.workspaceId }), required: { principalId: context.id, permission: "publish_content.apply" } }),
-    executeImport: async ({ context, bundleId, confirmationToken, overwriteEntityKeys }) => {
-      const hooks = buildHooks({ deps, context, bundleId, overwriteEntityKeys });
-      const capabilities = await deps.dbOps.getCapabilities();
-      const result = await executePublishContentImport({
-        workspaceId: deps.workspaceId,
-        costClass: capabilities.restorePoint.costClass,
-        gatewayExecute: () => execute({ deps: gatewayDepsFor({ deps, context }), principalId: context.id, principalKind: principalKindOf(context), hooks: hooks as unknown as GatedMutationHooks<unknown, { runId: string }>, confirmationToken }),
-      });
+    executeImport: async (input) => {
+      const result = await observeSiteImport({ deps, ...input });
       return result as Record<string, unknown> & { runId: string };
     },
     backstopAudit: () => toPublishContentDeps(deps).backstop?.audit,

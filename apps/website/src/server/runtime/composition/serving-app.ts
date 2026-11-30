@@ -1,4 +1,3 @@
-import { NO_OPERATION_TRACKING } from "#src/platform/express/jini-routes";
 import { createCleanupPreviewStore, createRetentionRunner } from "@jini-ai/platform/retention";
 import { formatErrorForLog } from "@jini-ai/core";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
@@ -142,7 +141,8 @@ export function createServingApp(
   const assistantRoutineBoot = { isLeaseOwner: () => routinesCanRun, whenInterrupted: async () => {
     await routinesReady;
   } };
-  const errors = { reporter: siteFailureReporter({ routeDeps }, {}), observability: NO_OPERATION_TRACKING };
+  // Serving-only routes share the site's provider and reporter with createApp's route mounts.
+  const errors = { reporter: siteFailureReporter({ routeDeps }, {}), observability: routeDeps.observability };
   const app = mountServingApp({ routeDeps, errors, assistantRoutineBoot, siteStorage, formPull, bootWork, shutdownReleases, routineRouter, routinesReady, routinesCanRun }, optional);
   // `siteFailureReporter` is memoized per routeDeps, so routines record through the reporter `createApp` bound above.
   const routines = startServingRoutineHost({ routeDeps, errors, routineRouter }, optional);

@@ -23,7 +23,8 @@ import { createTableTrashAdapter } from "@jini-ai/cms/trash/sql";
 import { createUserTrashAdapter } from "#src/features/trash/index";
 import { forgetPluginActivations } from "@jini-ai/plugins/host";
 import { identityServiceDepsFrom } from "#src/server/inbound/admin-http/routes/users/deps";
-import { outboxEventValues } from "@jini-ai/db/events";
+import { captureOutboxTraceParent } from "#src/contracts/core/events/outbox-trace-parent";
+import { createSiteOutboxEventValues } from "./outbox-event-values.js";
 import { purgeMedia } from "@jini-ai/cms/media/site/purge-media";
 import { randomUUID } from "node:crypto";
 import { withFollowUps } from "@jini-ai/cms/trash";
@@ -65,7 +66,31 @@ function pluginTrashAdapterFor(required: Pick<ComposeTrashAdaptersRequired, "plu
   });
 }
 
-export function composeTrashAdapters(required: ComposeTrashAdaptersRequired, _optional = {}) {
+function userTrashAdapterFor(required: Pick<ComposeTrashAdaptersRequired, "kernel" | "identity" | "clock" | "idGen"> & {
+  activeTraceparent: () => string | undefined;
+}, _optional = {}) {
+  const { kernel, identity, clock, idGen, activeTraceparent } = required;
+  const eventValues = createSiteOutboxEventValues({ activeTraceparent });
+  return createUserTrashAdapter({
+    eventValues,
+    db: schemaErasedKernel({ store: kernel }),
+    assertAccountAction: async (required, optional) => {
+      const service = identityServiceDepsFrom({ ...identity, clock, idGen });
+      await service.repos.transactions.run({ workspaceId: required.workspaceId, execute: async () => {
+        await assertUserAccountAction({ ...required, deps: service },
+          { ...optional, seededOwnerPrincipalId: await identity.ownerPrincipalId });
+      } });
+    },
+    // A fresh instance, not `identity.userPurge` (removed — see `wiring.ts`'s
+    // `IdentityRouteDepsSlice.removeUser` doc): `purge`'s hard-delete is now reached only
+    // through this adapter's own `purge()`, never directly from the route layer.
+    purge: new KernelUserPurge({ kernel: schemaErasedKernel({ store: kernel }), eventValues }),
+    idGen: { next: () => randomUUID() },
+    clock,
+  });
+}
+
+export function composeTrashAdapters(required: ComposeTrashAdaptersRequired, { activeTraceparent = () => undefined }: { activeTraceparent?: () => string | undefined } = {}) {
   const { pluginRuntime, pluginActivationRepo, kernel, mediaRepo, entryRefsRepo, postRepo, assetBlobRepo, assetRenditionRepo, blobStore, clock, identity, idGen, trashRegistry, sqliteTrashDb, trashFollowUpHooks } = required;
   const pluginTrashAdapter = pluginTrashAdapterFor({ pluginRuntime, pluginActivationRepo });
   const trashAdapters = new Map<string, TrashAdapter>([
@@ -79,7 +104,7 @@ export function composeTrashAdapters(required: ComposeTrashAdaptersRequired, _op
         db: kernel,
         // Trash and restore here flip `media.status` in SQL, not through the media repo, so they
         // report to the same site-search change sink, inside the marker flip's transaction.
-        changes: createMediaSearchChangeSink({ outbox: new SqliteOutboxAdapter({ store: kernel }), nowIso: () => clock.nowIso() }),
+        changes: createMediaSearchChangeSink({ outbox: new SqliteOutboxAdapter({ store: kernel }, { prepareOutboxEvent: captureOutboxTraceParent({ activeTraceparent }) }), nowIso: () => clock.nowIso() }),
         // Media's hard delete is not a row delete: rendition rows hang off it and the blob store
         // holds bytes. `purgeMedia` owns that ladder, so the adapter delegates rather than
         // reimplementing it in SQL and silently orphaning bytes.
@@ -93,23 +118,7 @@ export function composeTrashAdapters(required: ComposeTrashAdaptersRequired, _op
     ],
     [
       USER_ENTITY_TYPE,
-      createUserTrashAdapter({
-        eventValues: outboxEventValues,
-        db: schemaErasedKernel({ store: kernel }),
-        assertAccountAction: async (required, optional) => {
-          const service = identityServiceDepsFrom({ ...identity, clock, idGen });
-          await service.repos.transactions.run({ workspaceId: required.workspaceId, execute: async () => {
-            await assertUserAccountAction({ ...required, deps: service },
-              { ...optional, seededOwnerPrincipalId: await identity.ownerPrincipalId });
-          } });
-        },
-        // A fresh instance, not `identity.userPurge` (removed — see `wiring.ts`'s
-        // `IdentityRouteDepsSlice.removeUser` doc): `purge`'s hard-delete is now reached only
-        // through this adapter's own `purge()`, never directly from the route layer.
-        purge: new KernelUserPurge({ kernel: schemaErasedKernel({ store: kernel }), eventValues: outboxEventValues }),
-        idGen: { next: () => randomUUID() },
-        clock,
-      }),
+      userTrashAdapterFor({ kernel, identity, clock, idGen, activeTraceparent }),
     ],
     // One generic adapter per `TRASHABLE` entry — `createTableTrashAdapter` is
     // written once and driven entirely by each entry's own registration, so this line never changes
