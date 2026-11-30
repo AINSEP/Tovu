@@ -1,12 +1,18 @@
 /** Cloud coverage adapter: reuse the suite definitions instead of maintaining another test list. */
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { TEST_PASSES } from '../../apps/desktop/src/coverage-floors.js';
 
 type Options = Record<string, never>;
 interface RunInput { suite: string; shard: string; destination: string; repo: string }
+export interface CoverageProcessInput {
+  executable: string; args: string[]; cwd: string; env: NodeJS.ProcessEnv; stderr: number;
+}
+export interface CoverageProcessResult { status: number | null; signal: string | null; error?: { code?: string; message?: string } }
+interface RunOptions { runProcess?: (input: CoverageProcessInput) => CoverageProcessResult }
+export const EVIDENCE_FILES = ['test-results.tap', 'runner-stderr.txt', 'runner-result.json'] as const;
 
 /** Reporter flags must precede test globs: npm's trailing arguments can become file arguments. */
 export function rootCoverageCommand({ script, destination }: { script: string; destination: string }, _options: Options = {}): string {
@@ -20,6 +26,7 @@ export function rootCoverageCommand({ script, destination }: { script: string; d
 
 function coverageFlags({ destination }: { destination: string }, _options: Options = {}): string[] {
   return ['--experimental-test-coverage', '--test-reporter=lcov', `--test-reporter-destination=${destination}`,
+    '--test-reporter=tap', `--test-reporter-destination=${path.join(path.dirname(destination), 'test-results.tap')}`,
     '--test-reporter=dot', '--test-reporter-destination=stdout'];
 }
 
@@ -32,19 +39,46 @@ export function desktopCoverageArgs({ suite, shard, destination, includes }: Omi
     '--test-coverage-exclude=src/**/*.test.ts', '--test-coverage-exclude=src/**/*.test.tsx', ...pass.globs];
 }
 
-/** Inherit live output: a failed suite must retain both its exit status and its partial LCOV. */
-export function runCoverage({ suite, shard, destination, repo }: RunInput, _options: Options = {}): number {
-  const output = path.resolve(repo, destination);
+/** Reuse each product's canonical entry point; only the reporter destinations change. */
+function coverageInvocation({ suite, shard, destination, repo }: RunInput, _optional: Options = {}) {
   if (suite === 'root') {
     const { scripts } = JSON.parse(readFileSync(path.join(repo, 'package.json'), 'utf8'));
-    const command = rootCoverageCommand({ script: scripts.test, destination: output });
-    return spawnSync('bash', ['-c', command], { cwd: repo, stdio: 'inherit',
-      env: { ...process.env, TEST_SHARD: shard } }).status ?? 1;
+    const command = rootCoverageCommand({ script: scripts.test, destination });
+    return { executable: 'bash', args: ['-c', command], cwd: repo, env: { ...process.env, TEST_SHARD: shard } };
   }
   const cwd = path.join(repo, 'apps/desktop');
   const { coverageInclude = [] } = JSON.parse(readFileSync(path.join(cwd, 'coverage-floors.json'), 'utf8'));
-  const args = desktopCoverageArgs({ suite, shard, destination: output, includes: coverageInclude });
-  return spawnSync(process.execPath, args, { cwd, stdio: 'inherit' }).status ?? 1;
+  const args = desktopCoverageArgs({ suite, shard, destination, includes: coverageInclude });
+  return { executable: process.execPath, args, cwd, env: process.env };
+}
+
+function spawnCoverage({ executable, args, cwd, env, stderr }: CoverageProcessInput, _optional: Options = {}): CoverageProcessResult {
+  // Direct file output preserves large startup/native diagnostics without spawnSync's buffer cap.
+  return spawnSync(executable, args, { cwd, env, stdio: ['inherit', 'inherit', stderr] });
+}
+
+/** Live dot output plus durable diagnostics; neither a red suite nor a retry loses evidence. */
+export function runCoverage({ suite, shard, destination, repo }: RunInput, { runProcess = spawnCoverage }: RunOptions = {}): number {
+  const output = path.resolve(repo, destination), directory = path.dirname(output);
+  if (EVIDENCE_FILES.some(name => path.join(directory, name) === output)) {
+    throw new Error('LCOV destination collides with a coverage evidence file; use a separate LCOV filename');
+  }
+  mkdirSync(directory, { recursive: true });
+  for (const file of [output, ...EVIDENCE_FILES.map(name => path.join(directory, name))]) rmSync(file, { force: true });
+  const resultFile = path.join(directory, 'runner-result.json');
+  const started = { suite, shard, node: process.version, platform: process.platform, arch: process.arch,
+    completed: false, status: null, signal: null, errorCode: null };
+  // A parent killed by the cloud timeout cannot finalize this record. Do not infer success from it.
+  writeFileSync(resultFile, JSON.stringify(started, null, 2) + '\n');
+  const stderr = openSync(path.join(directory, 'runner-stderr.txt'), 'w');
+  try {
+    const command = coverageInvocation({ suite, shard, destination: output, repo });
+    const result = runProcess({ ...command, stderr });
+    // Error messages and environment values can contain credentials; retain only the system code.
+    writeFileSync(resultFile, JSON.stringify({ ...started, completed: true, status: result.status,
+      signal: result.signal, errorCode: result.error?.code ?? null }, null, 2) + '\n');
+    return result.error || result.signal ? 1 : result.status ?? 1;
+  } finally { closeSync(stderr); }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

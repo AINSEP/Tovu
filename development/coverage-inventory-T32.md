@@ -64,3 +64,57 @@ establish fixture drift by comparing the fixture contract with the real dependen
 report product bugs only after reproducing against the real wiring. Keep unresolved
 failures unclassified until evidence supports a category. None of those classifications
 can be inferred from `status.txt` or coverage gaps.
+
+## Round 2 contract: root and desktop failure evidence
+
+Before implementation, the next bounded slice is specified as follows:
+
+- Keep the canonical root test list and both desktop passes. Add a TAP reporter beside
+  LCOV and live dot output; keep full TAP diagnostics rather than parsing names into a
+  lossy list or guessing a failure category.
+- Stream child-process stderr to `runner-stderr.txt` in the LCOV directory without a
+  buffered-output limit. Retain `runner-result.json` with suite/shard, Node/platform,
+  start/completion state, actual exit status, signal and spawn error code. Never serialize
+  environment variables or error messages that may contain credentials.
+- Initialize evidence before preparing the command. A killed parent leaves an unfinished
+  record. Clear only this adapter's prior LCOV/TAP/stderr/result files before each attempt
+  so retries cannot inherit old failures or old coverage.
+- Inject the child-process boundary for node:test contracts; use real temporary files.
+  Preserve failure exit codes and partial LCOV. A signal/spawn failure returns nonzero.
+- The report lists availability and byte counts for the three fixed evidence files for
+  every expected shard, including missing shards. Missing evidence is explicit. Include
+  that index in both Markdown reports and the JSON inventory; do not infer blame from it.
+- The existing raw root/desktop artifact directory upload already retains these siblings.
+  Admin still uses its separate Vitest command and needs a later authorized integration.
+
+Architecture: extend the existing Tovu runner adapter and add only its fixed artifact
+index. No generic TAP parser, classifier or process framework is introduced. Existing
+coverage completeness keeps its round 1 meaning; diagnostic presence is not completeness
+or completed triage. Service/binary checks, pre-run setup logs and per-failure adjudication
+remain cloud work. No workflow, baseline, threshold or coverage configuration changes.
+
+Round 2 cloud handoff (commands are documented here, not executed by this job):
+
+```sh
+node --import tsx --test development/scripts/__tests__/coverage-report-evidence.test.ts development/scripts/__tests__/coverage-report.test.ts development/scripts/__tests__/coverage-report-inventory.test.ts
+```
+
+The existing root/desktop runner CLI now writes these siblings in the directory containing
+its LCOV destination. Use a separate directory for each suite/shard/attempt. A retry in the
+same directory replaces this adapter's four files; retain earlier attempts elsewhere first.
+Dot output stays live on stdout; child stderr is retained in `runner-stderr.txt` rather than
+echoed live. `completed: true` in `runner-result.json` means the child returned to the
+adapter, including signal/spawn errors; it does not prove that tests or TAP completed.
+Preparation errors and parent termination can leave `completed: false`; inspect the job
+log to distinguish them. Only Node/platform/architecture versions are captured so far;
+the record is not commit provenance and the report does not parse or validate it.
+
+Both Markdown reports now index all three diagnostic files with byte counts or `missing`,
+so the existing Markdown upload retains their availability even though it still omits
+JSON. The index references the separate raw artifact directories; it does not embed or
+copy diagnostics into the merged report. The unchanged raw directory upload includes the
+new siblings for root/desktop. Admin, legacy artifacts and setup failures expose missing
+diagnostics. Empty stderr is a valid present file, not proof of an environment failure.
+Retain raw test logs with the same access controls as other CI diagnostics: test output
+may contain sensitive values even though the process-result sidecar omits environment
+values and error messages. Validate uploader behavior and real TAP output in cloud.
