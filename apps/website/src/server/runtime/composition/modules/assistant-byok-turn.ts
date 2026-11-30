@@ -32,6 +32,9 @@ import { prepareByokTurnSetup } from "./assistant-byok-preflight.js";
  *  3-calls-each cost. */
 const BYOK_MAX_TOOL_TURNS = 24;
 
+/** Provider diagnostics belong to the reporter; the admin reply offers a safe recovery step. */
+const BYOK_FAILURE_MESSAGE = "The assistant could not finish that request. Check your API provider settings and send it again.";
+
 /** SSE framing. Local to this module, same convention (and same reason: kept in one place so event
  *  names cannot drift between branches) as `site-assistant.ts`'s identical helper — not shared
  *  cross-module because both are a few lines and neither has a second real caller yet. */
@@ -159,8 +162,8 @@ function endByokResponse({ res, lowered, reason }: { res: Response; lowered: boo
 }
 
 /** Preserve partial answer text and the access-change status emitted through the existing stream. */
-function endFailedByokResponse({ res, error, lowered }: { res: Response; error: unknown; lowered: boolean }): void {
-  if (!lowered) sse({ res, event: 'error', data: { type: 'error', message: error instanceof Error ? error.message : String(error) } });
+function endFailedByokResponse({ res, lowered }: { res: Response; lowered: boolean }, _optional = {}): void {
+  if (!lowered) sse({ res, event: 'error', data: { type: 'error', message: BYOK_FAILURE_MESSAGE } });
   endByokResponse({ res, lowered, reason: 'error' });
 }
 
@@ -332,7 +335,7 @@ function finishFailedTurn({ error, aiTrace, abort, routeDeps, principal, run, sp
           void routeDeps.tracker.capture({ name: "assistant_run_finished", userId: principal.id }, { properties: { chatSurface: "admin", logicalRunId: run.id, outcome: abort.signal.aborted ? "cancelled" : "failed", eventId: `assistant-finish:${run.id}` } });
           span.setOutcome(runUsage.withUsage(byokTurnOutcome({ aborted: abort.signal.aborted, reportedError }, { thrown: { error } })));
           if (!abort.signal.aborted && !reportedError) reportRunFailure({ error });
-          endFailedByokResponse({ res, error, lowered: liveToolRun.lowered });
+          endFailedByokResponse({ res, lowered: liveToolRun.lowered });
 }
 
 // One agent-run span per turn (its own trace root); the turn runs inside it, so its tool calls'
@@ -343,7 +346,11 @@ function traceByokTurn({ routeDeps, resolvedToolSurface, run, credential, messag
   credential: ResolvedByokCredential; messages: ProviderChatMessage[]; principal: Principal; abort: AbortController; res: Response; system: string;
   liveToolRun: LiveByokToolRun; toolRun: ReturnType<NonNullable<ByokToolSurface["createRun"]>> | undefined;
   executeTool: ProviderToolExecutor;
-}) {
+}, _optional = {}) {
+  // Derive this known configuration explanation from our credential, never upstream text.
+  const failureMessage = credential.protocol === "azure" && !credential.baseUrl
+    ? "the azure protocol requires a base URL (each Azure OpenAI resource has its own endpoint)"
+    : BYOK_FAILURE_MESSAGE;
   return routeDeps.tracker.trace({ name: "assistant.run", run: async (span) => {
         const aiTrace = startByokTrace({ routeDeps, run, credential, messages });
         void routeDeps.tracker.capture({ name: "assistant_run_started", userId: principal.id }, { properties: { chatSurface: "admin", logicalRunId: run.id, eventId: `assistant-start:${run.id}` } });
@@ -368,7 +375,7 @@ function traceByokTurn({ routeDeps, resolvedToolSurface, run, credential, messag
               runUsage.observe(event);
               // Reporting a disconnect's AbortError would mark this active span failed despite its canceled outcome.
               if (event.type === "error" && !abort.signal.aborted && !reportedError) { reportedError = true; reportRunFailure({ error: new Error(event.message) }); }
-              sse({ res, event: event.type === "error" ? "error" : "agent", data: stampUsage(event) });
+              sse({ res, event: event.type === "error" ? "error" : "agent", data: event.type === "error" ? { type: "error", message: failureMessage } : stampUsage(event) });
             }
           }));
         } catch (error) {
