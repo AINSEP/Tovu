@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sql } from "kysely";
+import { sql, type KyselyPlugin } from "kysely";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import type { BlobStorePort, VersionedMediaRepoPort } from "@jini-ai/cms/media";
 import { eachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
@@ -22,6 +22,27 @@ const iso = (ms: number) => new Date(ms).toISOString();
 type Kernel = KyselyKernel<unknown>;
 type Extra = Partial<Pick<Parameters<typeof mediaBytesDeps>[0], "shareTransfers" | "recoveryArtifacts" | "mediaRepo">>;
 
+/** Model a driver's JSON decoding at the result boundary, keeping every SQL read and row real. */
+function cleanupDecoding({ kernel, decoded }: { kernel: Kernel; decoded: boolean }, _optional = {}) {
+  const reads: unknown[] = [];
+  const plugin: KyselyPlugin = {
+    transformQuery: ({ node }) => node,
+    transformResult: async ({ result }) => ({ ...result, rows: result.rows.map(row => {
+      if (!("event_json" in row)) return row;
+      const value = decoded && typeof row.event_json === "string" ? JSON.parse(row.event_json) as unknown : row.event_json;
+      reads.push(value);
+      return { ...row, event_json: value };
+    }) }),
+  };
+  const adapted: Kernel = { ...kernel, run: fn => kernel.run(db => fn(db.withPlugin(plugin))) };
+  return { kernel: adapted, reads };
+}
+
+async function saveCleanupJob({ kernel, event }: { kernel: Kernel; event: unknown }, _optional = {}) {
+  await kernel.execute(sql`DELETE FROM outbox_events`);
+  await kernel.execute(sql`INSERT INTO outbox_events (id, workspace_id, event_json, status, attempts, next_attempt_at, created_at) VALUES (${`forms:file:cleanup:${WS}:${MEDIA_ID}`}, ${WS}, ${JSON.stringify(event)}, 'pending', 0, ${iso(NOW)}, ${iso(NOW)})`);
+}
+
 /** The production deps on a real migrated kernel; only the media repo and blob sizes are stubbed. */
 async function reportOn(kernel: Kernel, extra: Extra = {}) {
   await createBlobGcJournal({ kernel }, {}).save({ id: KEY, workspaceId: WS, sha256: SHA, storageKey: KEY, kind: "original", reason: "manual", journaledAt: iso(NOW - 60 * DAY) });
@@ -42,6 +63,51 @@ for (const adapter of eachDialect({ tables: TABLES, make: kernel => kernel as Ke
     if (adapter.dialect === "sqlite") t.after(() => kernel.close());
     return kernel;
   };
+
+  for (const decoded of [false, true]) {
+    const shape = decoded ? "decoded objects" : "JSON text";
+
+    test(`[${adapter.name}] cleanup jobs in ${shape} hold only matching sha256 or exact storage keys`, async t => {
+      const h = cleanupDecoding({ kernel: fresh(t), decoded });
+      for (const [payload, holds] of [
+        [{ sha256: SHA }, true],
+        [{ sha256: "other", storageKeys: ["media/other", KEY] }, true],
+        [{ sha256: "other", storageKeys: [`${KEY}.old`] }, false],
+        [{ sha256: "other", storageKeys: KEY }, false],
+      ] as const) {
+        const event = { name: "form.attachment.cleanup", payload };
+        await saveCleanupJob({ kernel: h.kernel, event });
+        assert.deepEqual(await reportOn(h.kernel), holds ? { eligible: [], kept: ["forms"] } : { eligible: [KEY], kept: [] });
+        assert.deepEqual(h.reads.at(-1), decoded ? event : JSON.stringify(event), "the forms probe receives the selected driver representation");
+      }
+    });
+
+    test(`[${adapter.name}] unreadable cleanup payloads in ${shape} keep bytes as unknown`, async t => {
+      const h = cleanupDecoding({ kernel: fresh(t), decoded });
+      for (const event of [null, {}, { payload: null }, { payload: "unreadable" }]) {
+        await saveCleanupJob({ kernel: h.kernel, event });
+        assert.deepEqual(await reportOn(h.kernel), { eligible: [], kept: ["unknown"] }, "an unreadable job cannot release its files");
+        assert.deepEqual(h.reads.at(-1), decoded ? event : JSON.stringify(event));
+      }
+    });
+
+    test(`[${adapter.name}] a nonmatching cleanup job in ${shape} still checks every media owner`, async t => {
+      const h = cleanupDecoding({ kernel: fresh(t), decoded });
+      await saveCleanupJob({ kernel: h.kernel, event: { payload: { sha256: "other", storageKeys: [] } } });
+      // Try each owner independently: an early false must fail regardless of SQL row ordering.
+      for (const id of [MEDIA_ID, "22222222-2222-4222-8222-222222222222"]) {
+        await h.kernel.execute(sql`INSERT INTO media (id, workspace_id, title, alt, caption, credit, source_sha256, status, created_at, updated_at, version) VALUES (${id}, ${WS}, 'cv', '', '', '', ${SHA}, 'trashed', ${iso(NOW)}, ${iso(NOW)}, 1)`);
+      }
+      await h.kernel.execute(sql`INSERT INTO form_definitions (id, workspace_id, name, slug, fields_json, notify_json, created_at, updated_at) VALUES ('f1', ${WS}, 'Jobs', 'jobs', '[]', '{}', ${iso(NOW)}, ${iso(NOW)})`);
+      await h.kernel.execute(sql`INSERT INTO form_submissions (id, workspace_id, form_definition_id, data_json, source_ip, submitted_at, deleted_at) VALUES ('s1', ${WS}, 'f1', ${JSON.stringify({ cv: { mediaId: "22222222-2222-4222-8222-222222222222" } })}, '', ${iso(NOW)}, ${iso(NOW)})`);
+      for (const mediaId of [MEDIA_ID, "22222222-2222-4222-8222-222222222222"]) {
+        await h.kernel.execute(sql`UPDATE form_submissions SET data_json = ${JSON.stringify({ cv: { mediaId } })}`);
+        assert.deepEqual(await reportOn(h.kernel), { eligible: [], kept: ["forms"] }, "each restorable submission holds the shared bytes independently");
+      }
+      await h.kernel.execute(sql`DELETE FROM form_submissions`);
+      assert.deepEqual(await reportOn(h.kernel), { eligible: [KEY], kept: [] }, "neither the unrelated job nor unreferenced media rows hold the bytes");
+    });
+  }
 
   test(`[${adapter.name}] all probes clear on a site that holds nothing else: the file is eligible`, async t => {
     assert.deepEqual(await reportOn(fresh(t)), { eligible: [KEY], kept: [] });
