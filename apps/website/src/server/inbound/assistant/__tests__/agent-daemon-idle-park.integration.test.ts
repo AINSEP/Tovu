@@ -8,7 +8,7 @@ import type { Request, Response } from "express";
 import { createInMemoryEventLog, createRunLifecycle } from "@jini-ai/daemon";
 import { createDiskAttachmentStore } from "@jini-ai/daemon/http";
 import { AGENT_DAEMON_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
-import { createAgentDaemonIdlePark, daemonIdleMs } from "../agent-daemon-idle-park.js";
+import { createAgentDaemonIdlePark, daemonIdleMs, isPassiveDaemonStream } from "../agent-daemon-idle-park.js";
 import { captureDaemonRun } from "./helpers/daemon-source.js";
 
 function harness(value = "1") {
@@ -187,4 +187,56 @@ test("default idle is fifteen minutes and invalid input warns without logging it
   }
   assert.equal(warnings.length, 6);
   assert.ok(warnings.every(message => !message.includes("invalid-secret")));
+});
+
+test("only exact GET replay endpoints are classified as passive", () => {
+  for (const [method, path, passive] of [
+    ["GET", "/api/frontend-sessions/stream", true],
+    ["GET", "/api/runs/run-17/events", true],
+    ["POST", "/api/frontend-sessions/stream", false],
+    ["POST", "/api/runs/run-17/events", false],
+    ["GET", "/api/runs//events", false],
+    ["GET", "/api/runs/a/b/events", false],
+    ["GET", "/prefix/api/runs/run-17/events", false],
+    ["GET", "/api/runs/run-17/events/extra", false],
+    ["GET", "/api/frontend-sessions/streaming", false],
+  ] as const) {
+    assert.equal(isPassiveDaemonStream({ method, path }), passive, `${method} ${path}`);
+  }
+});
+
+test("idle policy accepts zero and fractional minutes and refuses unsafe millisecond overflow", () => {
+  const warnings: string[] = [];
+  const warn = (message: string) => { warnings.push(message); };
+  assert.equal(daemonIdleMs({ value: "0" }, { warn }), 0);
+  assert.equal(daemonIdleMs({ value: " 0.25 " }, { warn }), 15_000);
+  assert.equal(daemonIdleMs({ value: "150119987579" }, { warn }), 9_007_199_254_740_000);
+  assert.deepEqual(warnings, []);
+  assert.equal(daemonIdleMs({ value: "150119987580" }, { warn }), 900_000);
+  assert.deepEqual(warnings, ["[agent-daemon] invalid TOVU_AGENT_DAEMON_IDLE_MINUTES; using 15 minutes"]);
+});
+
+test("starting the idle monitor twice preserves the original deadline", () => {
+  const h = harness();
+  h.advance(30_000);
+  h.park.start({}, {});
+  h.advance(29_999);
+  assert.deepEqual(h.exitCodes, []);
+  h.advance(1);
+  assert.deepEqual(h.exitCodes, [AGENT_DAEMON_EXIT_CODE.IDLE_PARK]);
+  h.advance(60_000);
+  assert.deepEqual(h.exitCodes, [AGENT_DAEMON_EXIT_CODE.IDLE_PARK], "a second start must not leave another monitor behind");
+});
+
+test("disabled idle monitoring accepts and releases work without scheduling an exit", () => {
+  const h = harness("0");
+  const release = h.park.hold({}, {});
+  const request = h.request("/api/attachments", "POST");
+  assert.equal(request.admitted(), true);
+  release();
+  request.end();
+  h.park.start({}, {});
+  h.advance(24 * 60 * 60_000);
+  assert.deepEqual(h.exitCodes, []);
+  assert.equal(request.ended(), true);
 });
