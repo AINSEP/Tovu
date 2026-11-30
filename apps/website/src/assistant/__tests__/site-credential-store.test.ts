@@ -560,3 +560,58 @@ test("public readiness reports a decrypt failure to the callback and stays key-f
   assert.equal(result.ready === false && result.code, "NOT_CONFIGURED");
   assert.deepEqual(failures, [failure]);
 });
+
+for (const apiKey of ["", " \t\r\n"]) {
+  test(`public readiness refuses a successfully decrypted blank key ${JSON.stringify(apiKey)} and recovers after rotation`, async () => {
+    const { deps, repo, keyring, sealer } = makeDeps();
+    const { resolvePublicAssistantAvailability } = await import("../public-assistant-availability.js");
+    const scope = { workspaceId: WORKSPACE };
+    await setSiteAssistantCredential(deps, { ...scope, apiKey: "original-usable-key", provider: "openai", model: "saved-model" });
+    const record = await repo.vault.findOne(assistantVaultContext({ ...scope, kind: "site-assistant" }));
+    assert.ok(record);
+    // Historical or externally written envelopes can contain blanks that today's write validator rejects.
+    const sealed = await sealer.seal({ plaintext: JSON.stringify({ apiKey }), key: await keyring.activeKey(), aad: buildVaultAad(record) });
+    await repo.vault.put({ record: { ...record, sealed, revision: record.revision + 1 }, expectedRevision: record.revision });
+    const failures: unknown[] = [];
+
+    assert.deepEqual(await resolveSiteAssistantApiKey({ deps, input: scope }), {
+      apiKey, provider: "openai", baseUrl: null, model: "saved-model",
+    }, "the blank key must reach readiness through a successfully opened envelope");
+    assert.deepEqual(await resolvePublicAssistantAvailability({ ...deps, ...scope }, {
+      onCredentialFailure: ({ error }) => { failures.push(error); },
+    }), {
+      ready: false, code: "NOT_CONFIGURED",
+      error: "site assistant is not configured — save a usable provider key and a model in AI Assistant before enabling the public assistant.",
+    });
+    assert.deepEqual(failures, [], "an unusable plaintext key is not a decryption failure");
+
+    await setSiteAssistantCredential(deps, { ...scope, apiKey: "replacement-usable-key" });
+    assert.deepEqual(await resolvePublicAssistantAvailability({ ...deps, ...scope }), {
+      ready: true, credential: { apiKey: "replacement-usable-key", provider: "openai", baseUrl: null, model: "saved-model" },
+    });
+  });
+}
+
+test("an explicitly supplied vault shares credential writes and clears across repository instances without crossing workspaces", async () => {
+  const { deps, repo } = makeDeps();
+  const shared = new InMemorySiteAssistantCredentialRepo({ vault: repo.vault });
+  const sharedDeps = { ...deps, repo: shared };
+  const scope = { workspaceId: WORKSPACE };
+  const other = { workspaceId: "shared-vault-other-workspace" };
+  assert.equal(await shared.findByWorkspaceId(WORKSPACE), null);
+  await setSiteAssistantCredential(deps, { ...scope, apiKey: "shared-vault-key-1234", provider: "openai", baseUrl: "https://provider.test/v1", model: "shared-model" });
+  await setSiteAssistantCredential(deps, { ...other, apiKey: "other-vault-key-5678", provider: "google", model: "other-model" });
+
+  assert.deepEqual(await resolveSiteAssistantApiKey({ deps: sharedDeps, input: scope }), {
+    apiKey: "shared-vault-key-1234", provider: "openai", baseUrl: "https://provider.test/v1", model: "shared-model",
+  });
+  const updatedAt = "2026-08-05T01:02:03.000Z";
+  await shared.clearKey({ ...scope, updatedAt });
+  assert.equal(await resolveSiteAssistantApiKey({ deps, input: scope }), null);
+  assert.deepEqual(await getSiteAssistantCredential(deps, scope), {
+    isSet: false, masked: null, tokenHint: null, provider: "openai", baseUrl: "https://provider.test/v1", model: "shared-model", updatedAt,
+  });
+  assert.deepEqual(await resolveSiteAssistantApiKey({ deps, input: other }), {
+    apiKey: "other-vault-key-5678", provider: "google", baseUrl: null, model: "other-model",
+  });
+});
