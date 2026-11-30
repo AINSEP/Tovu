@@ -81,3 +81,9 @@ ASSUMPTION: agent-plugins tests passing locally as root does not clear them; tre
 ## 2026-11-30T07:45:25Z — PROGRESS
 
 Serial run finished. examples: neutral-host/nlweb-demo/notes-app/reference-desktop pass (as root); minimal-host health-boot fails locally too (same pack JSON parse); reference-web: 3 node:test e2e tests fail on missing 'playwright' package (chat-layout, composer-hit-targets, settings stylesheet). All already in Group F scope. Work list is now complete: everything outstanding is in Groups E and F.
+
+## 2026-11-30T07:48:08Z — PROGRESS
+
+Group E (provider-plugins) DONE (SHAs c36d572bd3, 31dae5673f). 9/9 FIXED, test-only, no timeouts raised.
+- observability-opentelemetry (3) + observability-sentry (1): cause = tests injecting in-memory spanProcessors still got a real OTLP metric reader aimed at fake endpoints; dispose flush + retry backoff cost 5–9s/test. Test wrappers now default metricReaders: [] (adapter's own no-metrics switch). 71/71 in ~7s, 25/25 in 0.6s.
+- 5 distribution tests: stale — @jini-ai/core + protocol are deliberate peerDependencies (8cff6fb196, dcfe6d0184, 73ab131069; same as HOST_SUPPLIED_PEERS in artifact.integration). Tests now require dependencies/optional/bundled empty AND peerDependencies exactly {core,protocol: ^version}.
