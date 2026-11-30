@@ -46,6 +46,8 @@
     "test:soak:server": "playwright test --config=development/playwright.memory-soak.config.ts --project=server",
     "test:soak:desktop": "playwright test --config=development/playwright.memory-soak.config.ts --project=desktop",
     "test:visual": "npm run e2e:journeys -- themes.pins.journey.ts --grep \"Bug pin: theme-visual\"",
+    "test:visual:runner": "node --test development/scripts/__tests__/visual-capture.test.mjs",
+    "test:visual:capture": "node development/scripts/run-visual-capture.mjs",
     "test:visual:regression": "npm run e2e:journeys -- admin-visual.pins.journey.ts",
     "test:e2e:agent-plugin-chip": "npm run e2e:journeys -- composer.pins.journey.ts --grep \"Bug pin: admin-composer-agent-plugin-chip\"",
     "test:e2e:agent-plugin-chip:watch": "TOVU_E2E_SLOWMO=250 npm run test:e2e:agent-plugin-chip -- --headed",

@@ -34,4 +34,67 @@ test.describe("T30 attachment preview browser evidence", () => {
       await expect(chat.ui.errors).toHaveCount(0);
     });
   }
+
+  test("gallery buttons and arrow keys show each image's own decoded pixels", async ({ page, browser }, testInfo) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    const chat = createAdminChatDriver({ page });
+    await chat.open();
+    const first = await createPreviewImage({ page });
+    const second = await createPreviewImage({ page }, { name: "t30-preview-reversed.png", reversed: true });
+    await chat.attach({ files: [first, second] }, { via: "picker" });
+    const trigger = chat.ui.attachmentChip({ name: first.name }).getByRole("button", { name: `Open ${first.name}`, exact: true });
+    await trigger.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toHaveAccessibleName(`${first.name} preview`);
+    await expectDecodedPreview({ image: dialog.getByRole("img", { name: first.name, exact: true }) });
+    await dialog.getByRole("button", { name: "Next image", exact: true }).click();
+    await expect(dialog).toHaveAccessibleName(`${second.name} preview`);
+    await expectDecodedPreview({ image: dialog.getByRole("img", { name: second.name, exact: true }) }, { reversed: true });
+    await expect(dialog.getByText("2 / 2", { exact: true })).toBeVisible();
+    await attachVisualEvidence({ page, browser, testInfo, name: "attachment-gallery-second-image" });
+    await dialog.press("ArrowLeft");
+    await expect(dialog).toHaveAccessibleName(`${first.name} preview`);
+    await expectDecodedPreview({ image: dialog.getByRole("img", { name: first.name, exact: true }) });
+    await dialog.press("ArrowRight");
+    await expectDecodedPreview({ image: dialog.getByRole("img", { name: second.name, exact: true }) }, { reversed: true });
+    await dialog.getByRole("button", { name: "Previous image", exact: true }).click();
+    await expect(dialog).toHaveAccessibleName(`${first.name} preview`);
+    await dialog.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
+    await expect(chat.ui.errors).toHaveCount(0);
+  });
+
+  for (const kind of ["text", "unsupported"] as const) {
+    test(`a staged ${kind} file opens readable content or honest metadata`, async ({ page, browser }, testInfo) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const chat = createAdminChatDriver({ page });
+      await chat.open();
+      const text = "T30 text preview: café, Ελληνικά, 日本語.\nSecond line stays readable.";
+      const file = kind === "text"
+        ? { name: "t30-preview-notes.txt", mimeType: "text/plain", buffer: Buffer.from(text) }
+        : { name: "t30-preview-opaque.bin", mimeType: "application/octet-stream", buffer: Buffer.from([0, 1, 2, 255]) };
+      await chat.attach({ files: [file] }, { via: "picker" });
+      const trigger = chat.ui.attachmentChip({ name: file.name }).getByRole("button", { name: `Open ${file.name}`, exact: true });
+      await trigger.click();
+      const dialog = page.getByRole("dialog", { name: `${file.name} preview`, exact: true });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole("img")).toHaveCount(0);
+      if (kind === "text") {
+        await expect(dialog.locator("pre")).toBeVisible();
+        await expect.poll(() => dialog.locator("pre").textContent()).toBe(text);
+      }
+      else {
+        await expect(dialog.getByText("A preview is not available for this file.", { exact: true })).toBeVisible();
+        await expect(dialog.getByText(file.name, { exact: true })).toHaveCount(2);
+        await expect(dialog.getByText("4 B", { exact: true })).toBeVisible();
+      }
+      await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeInViewport();
+      await attachVisualEvidence({ page, browser, testInfo, name: `attachment-${kind}-preview` });
+      await dialog.press("Escape");
+      await expect(dialog).toBeHidden();
+      await expect(trigger).toBeFocused();
+      await expect(chat.ui.errors).toHaveCount(0);
+    });
+  }
 });
