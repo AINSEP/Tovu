@@ -7,8 +7,8 @@ import { parseVisitorToolPolicy } from "../../../contracts/site-assistant/visito
 import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
 import { CanonicalJsonError } from "@jini-ai/core/records";
 
-function fixture({ mode = "ask", channel = true, allow = true, fail = false, resumeError = false, toolId = "list_categories" }: {
-  mode?: string; channel?: boolean; allow?: boolean; fail?: boolean; resumeError?: boolean; toolId?: string;
+function fixture({ mode = "ask", channel = true, allow = true, fail = false, resumeError = false, toolId = "list_categories", forced = false }: {
+  mode?: string; channel?: boolean; allow?: boolean; fail?: boolean; resumeError?: boolean; toolId?: string; forced?: boolean;
 } = {}) {
   const policy = mode === "null" ? null : parseVisitorToolPolicy({ value: { version: 1, tools: { [toolId]: { mode } } } });
   let broken = fail;
@@ -21,6 +21,7 @@ function fixture({ mode = "ask", channel = true, allow = true, fail = false, res
   const abort = new AbortController();
   const request: ToolConfirmationRequest = { executionId: "exec", principal: { id: "anonymous-visitor" }, run: { id: "run" }, tool: { id: toolId }, input: { query: "original" } };
   const ports: VisitorExecutionPorts = { initialPolicy: policy, readPolicy: async () => { if (broken) throw new Error("read failed"); return policy; },
+    requiresConfirmation: () => forced,
     readSnapshot: async () => { if (broken) throw new Error("read failed"); return { policy, revision: "1" }; },
     confirmation: channel ? { request: async required => { required.emit({ kind: "tool_confirmation", challengeId: "a".repeat(22), title: required.title, summary: required.summary }); return allow; },
       confirm: async () => false, emit: directive => { directives.push(directive); } } : undefined,
@@ -132,6 +133,9 @@ for (const [toolId, input, expected] of [
   ['page.navigate', { page: 'welcome' }, 'Open a published public page.'],
   ['page.scroll_to', { handle: 'welcome' }, 'Scroll to public content.'],
   ['page.highlight', { handle: 'welcome' }, 'Highlight public content.'],
+  ['page.click', { handle: 'submit' }, 'Activate the reviewed control on this page.'],
+  ['page.fill', { handle: 'email', value: 'private@example.test' }, 'Fill the reviewed field on this page.'],
+  ['page.select_option', { handle: 'plan', value: 'private-choice' }, 'Change the reviewed selection on this page.'],
   ["site_guide", { operation: "explain", topic: "content" }, 'Read the public site guide: "content"'],
   ["list_categories", { query: "ignored" }, "List published categories."],
   ["search_published_entries", { query: { secret: "ignored" } }, "Search published entries"],
@@ -150,4 +154,45 @@ test("an explicitly Off tool denies confirmation without emitting a prompt", asy
   assert.deepEqual(f.directives, []);
   await assert.rejects(f.gate.assertApproved({ executionId: "exec", input: f.request.input }),
     { message: "I can't help with that request here." });
+});
+
+test("a forced confirmation prompts for an Auto form action and the resulting approval is consumed once", async () => {
+  const f = fixture({ mode: "auto", toolId: "page.fill", forced: true });
+  const input = { handle: "email", value: "private@example.test" };
+  f.gate.delegate.onConfirm!({ ...f.request, input });
+  assert.equal(await f.result, "confirm");
+  assert.deepEqual(f.directives, [{ kind: "tool_confirmation", challengeId: "a".repeat(22),
+    title: "Allow filling this field?", summary: "Fill the reviewed field on this page." }]);
+  await f.gate.assertApproved({ executionId: "exec", input });
+  await assert.rejects(f.gate.assertApproved({ executionId: "exec", input }),
+    { name: "Error", message: "I can't help with that request here." });
+  assert.deepEqual(f.errors, []);
+});
+
+test("an Off grant overrides a form action's forced-confirmation request", async () => {
+  const f = fixture({ mode: "off", toolId: "page.fill", forced: true });
+  f.gate.delegate.onConfirm!(f.request);
+  assert.equal(await f.result, "deny");
+  assert.deepEqual(f.directives, []);
+  await assert.rejects(f.gate.assertApproved({ executionId: "exec", input: f.request.input }),
+    { name: "Error", message: "I can't help with that request here." });
+  assert.deepEqual(f.errors, []);
+});
+
+test("a reviewed tool without custom confirmation copy uses a fixed summary without serializing its input", async () => {
+  const f = fixture({ toolId: "reviewed_action" });
+  f.gate.delegate.onConfirm!({ ...f.request, input: { secret: "private-value", topic: "private-topic" } });
+  assert.equal(await f.result, "confirm");
+  assert.deepEqual(f.directives, [{ kind: "tool_confirmation", challengeId: "a".repeat(22),
+    title: "Allow this action?", summary: "Perform this site's reviewed action." }]);
+  assert.deepEqual(f.errors, []);
+});
+
+test("null search arguments keep the base confirmation copy without exposing a fabricated query", async () => {
+  const f = fixture({ toolId: "search_published_entries" });
+  f.gate.delegate.onConfirm!({ ...f.request, input: null });
+  assert.equal(await f.result, "confirm");
+  assert.deepEqual(f.directives, [{ kind: "tool_confirmation", challengeId: "a".repeat(22),
+    title: "Allow search?", summary: "Search published entries" }]);
+  assert.deepEqual(f.errors, []);
 });
