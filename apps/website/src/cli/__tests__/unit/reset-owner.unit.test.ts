@@ -52,3 +52,16 @@ test("reset forwards the explicitly selected username with the environment-suppl
   assert.deepEqual(calls, [{ dir: "/fixture/site", password: "fixture-password", username: "site-founder" }]);
   assert.deepEqual(output, ["Owner 'site-founder' password reset and verified. Sign in with the new password. Unset TOVU_ADMIN_RESET_PASSWORD if configured."]);
 });
+
+test("the default output prints the verified owner's success message without the password", async t => {
+  const output: unknown[][] = [];
+  t.mock.method(console, "log", (...args: unknown[]) => { output.push(args); });
+  await runResetOwnerCommand({ dir: "/fixture/site" }, {
+    env: { TOVU_ADMIN_RESET_PASSWORD: "fixture-password" },
+    reset: async input => {
+      assert.deepEqual(input, { dir: "/fixture/site", password: "fixture-password" });
+      return "founder";
+    },
+  });
+  assert.deepEqual(output, [["Owner 'founder' password reset and verified. Sign in with the new password. Unset TOVU_ADMIN_RESET_PASSWORD if configured."]]);
+});

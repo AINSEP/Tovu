@@ -334,6 +334,14 @@ test('plugin-enable rule: only an explicit enabled:false is a plain edit', () =>
   for (const input of [{ enabled: true }, { enabled: 'false' }, { enabled: 0 }, {}]) assert.equal(approvalClassFor({ toolId: 'plugins_set_enabled', input }), 'escalation', JSON.stringify(input));
 });
 
+test('theme activation is publish only for an explicit boolean activate:true', () => {
+  const policy = { class: 'edit' as const, confirmation: 'policy' as const, rule: 'theme-activation' as const };
+  assert.equal(approvalClassFor({ toolId: 'fixture_theme_import', input: { activate: true } }, { policy }), 'publish');
+  for (const input of [{ activate: false }, { activate: 'true' }, { activate: 1 }, {}, null, []]) {
+    assert.equal(approvalClassFor({ toolId: 'fixture_theme_import', input }, { policy }), 'edit', JSON.stringify(input));
+  }
+});
+
 test('export-commit rule: only dryRun:true is an edit', () => {
   assert.equal(approvalClassFor({ toolId: 'source_control_execute_commit', input: { dryRun: true } }), 'edit');
   for (const input of [{ dryRun: false }, { dryRun: 'true' }, {}]) assert.equal(approvalClassFor({ toolId: 'source_control_execute_commit', input }), 'publish', JSON.stringify(input));

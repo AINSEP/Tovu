@@ -183,6 +183,7 @@ test("SIGTERM and SIGINT stop routines once before storage closes", async (t) =>
   let releaseClose: () => void = () => {};
   let closed: Promise<void>;
   let exitCode: number | undefined;
+  let observeExit: ((code: number) => void) | undefined;
   const stopped: string[] = [];
   const bootResult: { config: { port: number }; workspaceId: string; storage: { kind: string }; db: object; store?: { pgliteSocketPath: string } } = { config: { port: 3456 }, workspaceId: "wiring-workspace", storage: { kind: "sqlite" }, db: {} };
   const deps: { workspaceId: string; legacyPublishCredentialsReady?: Promise<void>; identityReady?: Promise<unknown> } = { workspaceId: bootResult.workspaceId };
@@ -192,6 +193,7 @@ test("SIGTERM and SIGINT stop routines once before storage closes", async (t) =>
   let lifecycle: { ok: boolean; modules: unknown[] } = { ok: true, modules: [] };
   const criticalFailureLogs: unknown[] = [];
   let leaseReadyError: Error | undefined;
+  let callbackFailure: Error | undefined;
   let attached = false;
   let bootCalls = 0;
   let serverCloses = 0;
@@ -272,7 +274,10 @@ test("SIGTERM and SIGINT stop routines once before storage closes", async (t) =>
   // Startup IPC and the private callback listener are approved boot steps. Keep this
   // wiring test entirely in-process; the listener's implementation has its own tests.
   module("../../../platform/secrets/startup-secrets.ts", { initializeStartupSecrets: async () => {} });
-  module("../../../server/runtime/boot/site-daemon-listener.ts", { startSiteDaemonListener: async () => ({ origin: "http://127.0.0.1:4568", close: async () => {} }) });
+  module("../../../server/runtime/boot/site-daemon-listener.ts", { startSiteDaemonListener: async () => {
+    if (callbackFailure) throw callbackFailure;
+    return { origin: "http://127.0.0.1:4568", close: async () => {} };
+  } });
   module("../../../server/runtime/boot/site-key-boot-notice.ts", { warnIfNoSiteKeyAtBoot: () => {} });
   module("../../../server/runtime/composition/site-key-write-bindings.ts", { ensureSiteKeyForBoot: async () => {} });
   module("../../../server/runtime/boot/bootstrap.ts", { buildBootModules: () => [], logCriticalBootFailures: (result: unknown) => { criticalFailureLogs.push(result); } });
@@ -294,7 +299,7 @@ test("SIGTERM and SIGINT stop routines once before storage closes", async (t) =>
     if (event === "SIGINT" || event === "SIGTERM") { signals.set(event, listener); return process; }
     return once(event, listener);
   }) as typeof process.once);
-  t.mock.method(process, "exit", ((code: number) => { exitCode = code; }) as typeof process.exit);
+  t.mock.method(process, "exit", ((code: number) => { exitCode = code; observeExit?.(code); }) as typeof process.exit);
   const logged: string[] = [];
   let sequence = 0;
   const loggedSequence: number[] = [];
@@ -405,6 +410,40 @@ test("SIGTERM and SIGINT stop routines once before storage closes", async (t) =>
       assert.deepEqual(stopped, ["routines", "outbox", "trash", "themes", "form-pull", "go-live", "webhooks", "dns-sweep", "site-search"], "each worker stops exactly once");
     }
 
+    // The serving app's idle-stop port must defer teardown until its HTTP reply can be sent.
+    const servingModule = await import("../../../server/runtime/composition/serving-app.js");
+    const idlePorts: { stopForIdle?: (input: { exitCode: number }) => void } = {};
+    const idleEvents: string[] = [];
+    closed = Promise.resolve();
+    legacyWork.resolve();
+    byokWork.resolve();
+    delete deps.identityReady;
+    delete process.env.TOVU_HOST;
+    await runServeCommand({ dir: "/tmp/tovu-idle-stop-fixture", port: "4567" }, {
+      createServingApp: (routeDeps, options = {}) => {
+        idlePorts.stopForIdle = options.stopForIdle;
+        assert.ok(idlePorts.stopForIdle);
+        assert.throws(() => idlePorts.stopForIdle!({ exitCode: 0 }), { message: "site shutdown is not ready" });
+        return { ...servingModule.createServingApp(routeDeps, options),
+          siteRetention: {
+            listenerReady: () => { idleEvents.push("ready"); },
+            stop: async () => { idleEvents.push("retention-stop"); },
+            runOnce: async () => assert.fail("this command does not trigger retention passes"),
+            lastReport: () => assert.fail("this command does not read retention reports"),
+          },
+          releaseOnShutdown: () => { idleEvents.push("release"); },
+        };
+      },
+    });
+    assert.deepEqual(idleEvents, ["ready"]);
+    const idleExit = new Promise<number>(resolve => { observeExit = resolve; });
+    assert.ok(idlePorts.stopForIdle);
+    idlePorts.stopForIdle({ exitCode: 7 });
+    assert.deepEqual(idleEvents, ["ready"], "teardown is deferred beyond the reply's current stack");
+    assert.equal(await idleExit, 7);
+    observeExit = undefined;
+    assert.deepEqual(idleEvents, ["ready", "retention-stop", "release"]);
+
     attached = true;
     const priorBootCalls = bootCalls;
     const priorListens = listens.length;
@@ -453,6 +492,16 @@ test("SIGTERM and SIGINT stop routines once before storage closes", async (t) =>
     assert.deepEqual(stopped, ["themes", "routines", "outbox", "trash", "themes", "form-pull", "go-live", "webhooks", "dns-sweep", "site-search"]);
     assert.equal(closeStarted, true);
     leaseReadyError = undefined;
+
+    callbackFailure = new Error("private daemon listener failed");
+    const closesBeforeCallbackFailure = serverCloses;
+    closeStarted = false;
+    stopped.length = 0;
+    await assert.rejects(runServeCommand({ dir: refusalTarget, port: "4567" }), error => error === callbackFailure);
+    assert.equal(serverCloses, closesBeforeCallbackFailure + 1);
+    assert.deepEqual(stopped, ["themes", "routines", "outbox", "trash", "themes", "form-pull", "go-live", "webhooks", "dns-sweep", "site-search"]);
+    assert.equal(closeStarted, true, "a private listener failure releases the already opened store");
+    callbackFailure = undefined;
   } finally {
     releaseClose();
     for (const key of Object.keys(process.env)) if (!(key in envBefore)) delete process.env[key];

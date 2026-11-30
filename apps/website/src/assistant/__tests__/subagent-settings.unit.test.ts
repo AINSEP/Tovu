@@ -155,3 +155,13 @@ test("the permissions source distinguishes a saved snapshot, a saved legacy gran
     assert.equal(result.enabled, enabled);
   }
 });
+
+test("a definition-default legacy grant reports default while inheriting its enabled value", async () => {
+  const sources: unknown[] = [];
+  const result = await readAssistantCliPermissions(cliRequired({
+    legacy: { value: false, sourceLayer: "default", defVersion: 1 },
+  }), { onSource: input => { sources.push(input); } });
+  assert.equal(result.enabled, false);
+  assert.equal(result.capabilities.shell, false);
+  assert.deepEqual(sources, [{ source: "default" }]);
+});
