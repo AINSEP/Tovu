@@ -1116,3 +1116,76 @@ test('form refusal analytics classifies a submit to a form that does not exist a
   await delivered;
   assert.deepEqual(events.map(event => [event.name, event.properties]), [['form_submit_failed', { reason: 'unavailable', invalidFieldCount: 0 }]]);
 });
+
+const NATIVE_LIMIT_CASES: { name: string; field: FieldDescriptor; limit: number; character: string }[] = [
+  { name: "single-line default", field: { id: "answer", label: "Answer", type: "text", required: true }, limit: 100, character: "a" },
+  { name: "long-text default", field: { id: "answer", label: "Answer", type: "textarea", required: true }, limit: 2000, character: "a" },
+  { name: "explicit override", field: { id: "answer", label: "Answer", type: "text", required: true, maxLength: 5 }, limit: 5, character: "a" },
+  { name: "Unicode code points", field: { id: "answer", label: "Answer", type: "text", required: true, maxLength: 5 }, limit: 5, character: "😀" },
+];
+
+for (const { name, field, limit, character } of NATIVE_LIMIT_CASES) {
+  test(`native form baseline: ${name} rejects overflow without truncation and accepts the exact boundary`, async t => {
+    const { server, baseUrl, definitionRepo, submissionRepo, outbox } = await startTestApp();
+    t.after(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
+    await definitionRepo.create(makeDefinition({ fields: [field] }));
+    const post = (answer: string) => fetch(`${baseUrl}/forms/contact/submit`, {
+      method: "POST", redirect: "manual", headers: { accept: "text/html", referer: `${baseUrl}/contact-us?keep=1` },
+      body: new URLSearchParams({ answer }),
+    });
+    const overflow = await post(character.repeat(limit + 1));
+    assert.equal(overflow.status, 303);
+    const location = new URL(overflow.headers.get("location")!, baseUrl);
+    assert.equal(location.pathname, "/contact-us");
+    assert.equal(location.searchParams.get("keep"), "1");
+    assert.equal(location.searchParams.get("form_status"), "validation");
+    assert.deepEqual(JSON.parse(location.searchParams.get("form_errors")!), [{ field: "answer", reason: "too_long" }]);
+    assert.equal(location.searchParams.has("answer"), false);
+    assert.deepEqual((await submissionRepo.listByDefinition({ workspaceId: WORKSPACE_ID, formDefinitionId: "def-1", limit: 10 })).items, []);
+    assert.deepEqual(await outbox.claimPending({ batchSize: 10, nowIso: NOW }), []);
+    const answer = character.repeat(limit);
+    const accepted = await post(answer);
+    assert.equal(accepted.status, 303);
+    assert.equal(accepted.headers.get("location"), "/contact-us?keep=1&form=contact&form_status=success");
+    assert.deepEqual((await submissionRepo.listByDefinition({ workspaceId: WORKSPACE_ID, formDefinitionId: "def-1", limit: 10 })).items.map(row => row.data), [{ answer }]);
+  });
+}
+
+test("native form baseline: required field consent is independent of analytics consent and must be checked again after validation", { timeout: 5000 }, async t => {
+  const events: ProductEvent[] = [];
+  const { server, baseUrl, definitionRepo, submissionRepo, outbox, bus } = await startTestApp({
+    allowVisitorAnalytics: async () => false,
+    productAnalytics: { capture: event => { events.push(event); }, identify: () => {} },
+  });
+  t.after(() => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }));
+  await definitionRepo.create(makeDefinition({ fields: [
+    { id: "name", label: "Name", type: "text", required: true },
+    { id: "consent", label: "I agree", type: "checkbox", required: true },
+  ] }));
+  const post = (values: Record<string, string>) => fetch(`${baseUrl}/forms/contact/submit`, {
+    method: "POST", redirect: "manual", headers: { accept: "text/html", referer: `${baseUrl}/contact-us` },
+    body: new URLSearchParams(values),
+  });
+  const refused = await post({ name: "Ada" });
+  assert.equal(refused.status, 303);
+  const location = new URL(refused.headers.get("location")!, baseUrl);
+  assert.equal(location.searchParams.get("form_status"), "validation");
+  assert.deepEqual(JSON.parse(location.searchParams.get("form_errors")!), [{ field: "consent", reason: "required" }]);
+  assert.deepEqual(decodeFormFlashCookieValue({ raw: parseFlashCookieHeader(refused.headers.get("set-cookie")!)!.raw }), {
+    slug: "contact", values: { name: "Ada" },
+  });
+  assert.deepEqual((await submissionRepo.listByDefinition({ workspaceId: WORKSPACE_ID, formDefinitionId: "def-1", limit: 10 })).items, []);
+  assert.deepEqual(await outbox.claimPending({ batchSize: 10, nowIso: NOW }), []);
+  let delivered!: () => void;
+  const delivery = new Promise<void>(resolve => { delivered = resolve; });
+  await bus.subscribe<Record<string, unknown>>({ eventName: "form.submission.received", handler: async event => {
+    assert.equal(Object.hasOwn(event.payload, "analyticsProvenance"), false);
+    delivered();
+  } });
+  const accepted = await post({ name: "Ada", consent: "on" });
+  assert.equal(accepted.status, 303);
+  assert.equal(accepted.headers.get("location"), "/contact-us?form=contact&form_status=success");
+  await delivery;
+  assert.deepEqual((await submissionRepo.listByDefinition({ workspaceId: WORKSPACE_ID, formDefinitionId: "def-1", limit: 10 })).items.map(row => row.data), [{ name: "Ada", consent: true }]);
+  assert.deepEqual(events, []);
+});
