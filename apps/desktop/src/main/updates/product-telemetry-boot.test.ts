@@ -365,17 +365,21 @@ test("a failed save or a failed dialog shows the sharing error and changes nothi
 });
 
 test('T01: desktop boot and memory gates share injected SQL consent and fail closed on read failure', async () => {
-  const h = bootHarness({ launch: LAUNCH });
+  // A fake active product does not select a launch config; development needs an explicit path.
+  const h = bootHarness({ launch: LAUNCH, env: { TOVU_PRODUCT_TELEMETRY_CONFIG: LAUNCH.configPath } });
   let fail = false;
   let preference: ProductTelemetryPreference = { crashes: true, usage: true, installationId: 'sql-install', decidedAt: 'before' };
   await initializeDesktopProductTelemetry({ ...h.args, appDatabasePath: '/ud/app.db',
     readSharing: () => { if (fail) throw new Error('private SQL error'); return preference; } }, h.options);
   assert.equal(h.bootInputs[0]!.launch?.appDatabasePath, '/ud/app.db');
+  assert.equal(h.memoryInputs[0]!.readConsent, h.bootInputs[0]!.readConsent);
   assert.deepEqual(h.bootInputs[0]!.readConsent(), { crashes: true, usage: true, installationId: 'sql-install' });
   preference = { ...preference, usage: false };
+  assert.equal(h.bootInputs[0]!.readConsent().usage, false);
   assert.equal(h.memoryInputs[0]!.readConsent().usage, false);
   fail = true;
   assert.deepEqual(h.bootInputs[0]!.readConsent(), { crashes: false, usage: false, installationId: null });
+  assert.deepEqual(h.memoryInputs[0]!.readConsent(), { crashes: false, usage: false, installationId: null });
 });
 
 

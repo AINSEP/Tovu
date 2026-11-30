@@ -409,11 +409,12 @@ test('T01: telemetry defaults deny sharing and malformed switches cannot grant p
 });
 
 async function roundThreeProfile({ f }: { f: ReturnType<typeof fixture> }, _optional = {}) {
-  const { runMigrations } = await import('@jini-ai/db/migrate');
+  const { migrate } = await import('@jini-ai/db/migrate');
   const { sqliteKernel } = await import('@jini-ai/db/kernel/sqlite');
   const client = f.open(path.join(f.userDataDir, 'app.db'), {});
-  await runMigrations({ kernel: sqliteKernel<unknown>({ source: client }), steps: DESKTOP_APP_MIGRATIONS.slice(0, 2) },
-    { ledgerTable: DESKTOP_APP_LEDGER, appName: 'Tovu' });
+  // The object-input facade takes the ledger with the required kernel and steps.
+  await migrate({ kernel: sqliteKernel<unknown>({ source: client }), steps: DESKTOP_APP_MIGRATIONS.slice(0, 2),
+    ledgerTable: DESKTOP_APP_LEDGER }, { appName: 'Tovu' });
   client.exec('INSERT INTO tovu_desktop_settings VALUES (1, 0); INSERT INTO tovu_desktop_site_view_settings VALUES (1, 4, 30)');
   client.close();
 }
