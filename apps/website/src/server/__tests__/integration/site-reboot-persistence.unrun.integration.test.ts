@@ -9,6 +9,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
+import { onTeardown } from "#src/__tests__/fixtures/teardown";
 
 import { createApp } from "#src/server/runtime/composition/app";
 import { createSiteRouteDeps } from "#src/server/runtime/composition/deps";
@@ -19,6 +20,7 @@ import { bootSiteDir, initSite } from "#src/server/runtime/composition/site-dir"
 import { resolveSiteDatabasePaths } from "#src/platform/site-dir/site-databases";
 import { loginAsOwner } from "../helpers/http-test-server.js";
 import { drainBootReadiness, expectJson, send, SITE_DIALECTS, type SiteDialect } from "../helpers/unrun-site-boot.js";
+import { createSiteShutdown } from "../helpers/unrun-site-lifecycle.js";
 
 /**
  * @file Gap 4 (rest) of ADS-memory/reports/2026-10-04-integration-test-gaps.md — the site process
@@ -45,8 +47,9 @@ interface Running {
   stop: () => Promise<void>;
 }
 
-async function listen(server: Server): Promise<string> {
-  server.listen(0);
+async function listen({ server }: { server: Server }, _optional = {}): Promise<string> {
+  // Match the advertised URL: a wildcard bind can leave IPv4 requests reaching a different process.
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
@@ -59,21 +62,14 @@ async function serve({ siteDir }: { siteDir: string }, _optional = {}): Promise<
   let deps: Awaited<ReturnType<typeof createSiteRouteDeps>> | undefined;
   let server: Server | undefined;
   const appBootWork: Promise<void>[] = [];
-  let stopped = false;
-  const stop = async () => {
-    if (stopped) return;
-    stopped = true;
-    try {
-      if (server?.listening) {
-        server.closeAllConnections();
-        await new Promise<void>((resolve) => server!.close(() => resolve()));
-      }
-      if (deps) await drainBootReadiness(deps).catch(() => undefined);
-      await Promise.allSettled(appBootWork);
-    } finally {
-      await closeSiteDirBoot(boot, { composed });
-    }
-  };
+  const stop = createSiteShutdown({ appBootWork, closeStore: () => closeSiteDirBoot(boot, { composed }) }, {
+    drainReadiness: async () => { if (deps) await drainBootReadiness(deps); },
+    closeHttp: async () => {
+      if (!server?.listening) return;
+      server.closeAllConnections();
+      await new Promise<void>((resolve, reject) => server!.close(error => error ? reject(error) : resolve()));
+    },
+  });
   try {
     // Borrowing boot.db still leaves the composition to open chat.db beside dbPath. Resolve the
     // configured layout so this reboot witness cannot persist chat in a shadow legacy database.
@@ -88,28 +84,31 @@ async function serve({ siteDir }: { siteDir: string }, _optional = {}): Promise<
     } });
     await drainBootReadiness(deps);
     server = createServer(createApp(deps, { onBootWork: ({ work }) => appBootWork.push(work) }));
-    const baseUrl = await listen(server);
+    const baseUrl = await listen({ server });
     return { baseUrl, cookie: await loginAsOwner(baseUrl), ws: `/api/admin/v1/workspaces/${deps.workspaceId}`, stop };
   } catch (err) {
-    await stop();
+    // Keep the boot/login failure visible even if cleanup reports another failure.
+    try { await stop(); }
+    catch (closeError) { throw new AggregateError([err, closeError], "Site boot failed and cleanup also failed", { cause: err }); }
     throw err;
   }
 }
 
 /** A fresh site folder of `dialect`, removed (with its socket dir) at teardown. */
-async function freshSite(t: TestContext, dialect: SiteDialect): Promise<{ siteDir: string; dataDir: string; socketPath: string }> {
+async function freshSite({ t, dialect }: { t: TestContext; dialect: SiteDialect }, _optional = {}): Promise<{ siteDir: string; dataDir: string; socketPath: string }> {
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), `unrun-reboot-${dialect}-`));
   const siteDir = path.join(parent, "site");
   const dataDir = path.join(siteDir, PGLITE_DATA_DIR_NAME);
   const socketDir = defaultPgliteSocketDir({ dataDir });
   const savedSocketEnv = process.env[PG_SOCKET_ENV];
   if (dialect === "pglite") process.env[PG_SOCKET_ENV] = path.join(socketDir, PGLITE_SOCKET_FILE);
-  t.after(() => {
+  // These run after every registered stop, even when a stop reports a background-work failure.
+  onTeardown({ t, step: () => fs.rmSync(socketDir, { recursive: true, force: true }) });
+  onTeardown({ t, step: () => fs.rmSync(parent, { recursive: true, force: true }) });
+  onTeardown({ t, step: () => {
     if (savedSocketEnv === undefined) delete process.env[PG_SOCKET_ENV];
     else process.env[PG_SOCKET_ENV] = savedSocketEnv;
-    fs.rmSync(parent, { recursive: true, force: true });
-    fs.rmSync(socketDir, { recursive: true, force: true });
-  });
+  } });
   await initSite({ dir: siteDir, name: `Unrun reboot ${dialect}`, storage: { kind: dialect } });
   return { siteDir, dataDir, socketPath: path.join(socketDir, PGLITE_SOCKET_FILE) };
 }
@@ -132,10 +131,10 @@ function deadPid(): number {
 
 for (const dialect of SITE_DIALECTS) {
   test(`[unrun] site reboot [${dialect}]: a post and an update written over HTTP survive a full shutdown and re-boot of the same folder`, async (t) => {
-    const { siteDir } = await freshSite(t, dialect);
+    const { siteDir } = await freshSite({ t, dialect });
 
     const first = await serve({ siteDir });
-    t.after(first.stop);
+    onTeardown({ t, step: first.stop });
     const created = (await expectJson<{ post: PostDto }>(await send(first, "POST", `${first.ws}/posts`, { title: "Survives", slug: "survives", status: "published" }), 201)).post;
     const updated = (
       await expectJson<{ post: PostDto }>(await send(first, "PUT", `${first.ws}/posts/${created.id}`, { title: "Survives a reboot", slug: "survives", bodyJson: created.bodyJson, status: created.status, expectedVersion: created.version }), 200)
@@ -143,7 +142,7 @@ for (const dialect of SITE_DIALECTS) {
     await first.stop();
 
     const second = await serve({ siteDir });
-    t.after(second.stop);
+    onTeardown({ t, step: second.stop });
     assert.equal(second.ws, first.ws, "the same workspace resolves on the second boot");
     const reread = (await expectJson<{ post: PostDto }>(await send(second, "GET", `${second.ws}/posts/${created.id}`), 200)).post;
     assert.deepEqual(
@@ -154,12 +153,12 @@ for (const dialect of SITE_DIALECTS) {
 }
 
 test("[unrun] site reboot [sqlite]: chat uses the resolved database layout and survives the next boot", async (t) => {
-  const { siteDir } = await freshSite(t, "sqlite");
+  const { siteDir } = await freshSite({ t, dialect: "sqlite" });
   const { contentDbPath, chatDbPath } = resolveSiteDatabasePaths({ dir: siteDir });
   assert.notEqual(contentDbPath, path.join(siteDir, "content.db"), "new sites use the configured database layout");
 
   const first = await serve({ siteDir });
-  t.after(first.stop);
+  onTeardown({ t, step: first.stop });
   const { conversation } = await expectJson<{ conversation: { id: string } }>(
     await send(first, "POST", "/api/assistant/chats", { firstMessage: "Keep this chat across a reboot" }), 201,
   );
@@ -168,7 +167,7 @@ test("[unrun] site reboot [sqlite]: chat uses the resolved database layout and s
   await first.stop();
 
   const second = await serve({ siteDir });
-  t.after(second.stop);
+  onTeardown({ t, step: second.stop });
   const { conversations } = await expectJson<{ conversations: Array<{ id: string }> }>(
     await send(second, "GET", "/api/assistant/chats"), 200,
   );
@@ -176,11 +175,11 @@ test("[unrun] site reboot [sqlite]: chat uses the resolved database layout and s
 });
 
 test("[unrun] site reboot [pglite]: a clean shutdown releases the owner lock and socket; a crashed owner's stale pid lock and socket are reaped by the next boot", async (t) => {
-  const { siteDir, dataDir, socketPath } = await freshSite(t, "pglite");
+  const { siteDir, dataDir, socketPath } = await freshSite({ t, dialect: "pglite" });
   const lockPath = path.join(dataDir, OWNER_LOCK_FILE);
 
   const first = await serve({ siteDir });
-  t.after(first.stop);
+  onTeardown({ t, step: first.stop });
   assert.equal(fs.readFileSync(lockPath, "utf8"), `${process.pid}\n`, "the running owner holds the lock with this pid");
   assert.equal(fs.statSync(socketPath).isSocket(), true);
   const created = (await expectJson<{ post: PostDto }>(await send(first, "POST", `${first.ws}/posts`, { title: "Before the crash", slug: "before-the-crash" }), 201)).post;
@@ -194,7 +193,7 @@ test("[unrun] site reboot [pglite]: a clean shutdown releases the owner lock and
   fs.writeFileSync(socketPath, "stale", { mode: 0o600 });
 
   const second = await serve({ siteDir });
-  t.after(second.stop);
+  onTeardown({ t, step: second.stop });
   assert.equal(fs.readFileSync(lockPath, "utf8"), `${process.pid}\n`, "the stale lock was replaced by this owner's");
   assert.equal(fs.statSync(socketPath).isSocket(), true, "the stale file at the socket path was replaced by a live socket");
   assert.deepEqual(
