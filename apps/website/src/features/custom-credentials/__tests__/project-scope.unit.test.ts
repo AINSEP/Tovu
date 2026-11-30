@@ -184,9 +184,32 @@ test("the trusted owner replacement port rotates only a granted shared key", asy
 test("a projectKeyCreateVault conflict maps to CustomCredentialDuplicateLabelError", async () => {
   const project = projectScope();
   await save(siteDeps({ project }), SITE_A, "Taken", secret("first"));
+  const before = await project.repo.listByWorkspace({ workspaceId: 'project' });
   const raw = project.repo.vault!;
   const view = attachedOnlyVault({ vault: raw, attachments: fakeAttachments(), siteId: SITE_B, policy: attachedVaultPolicy });
   const b = siteDeps({ project: { ...project, repo: new CustomCredentialVaultRepo({ vault: view }),
     createRepo: new CustomCredentialVaultRepo({ vault: projectKeyCreateVault({ owner: raw, view, ...createVaultPolicy }) }) } });
-  await assert.rejects(save(b, SITE_B, "Taken", secret("second")), CustomCredentialDuplicateLabelError);
+  await assert.rejects(save(b, SITE_B, "Taken", secret("second")), error => {
+    assert.ok(error instanceof CustomCredentialDuplicateLabelError);
+    assert.equal(error.message, 'Shared Keys already has this key identity or label. Choose Use a saved key, or give the new key a different label. Details: P25_KEY_CREATE_CONFLICT; secret values omitted.');
+    return true;
+  });
+  assert.deepEqual(await project.repo.listByWorkspace({ workspaceId: 'project' }), before);
+  assert.deepEqual(await b.repo.listByWorkspace({ workspaceId: SITE_B }), []);
+});
+
+test('a duplicate project label gives the project remedy and preserves the original key', async () => {
+  const project = projectScope();
+  const owner = siteDeps({ project });
+  await save(owner, SITE_A, 'Taken', secret('first'));
+  const before = await project.repo.listByWorkspace({ workspaceId: 'project' });
+  const consumer = siteDeps({ project });
+  await assert.rejects(save(consumer, SITE_B, 'Taken', secret('second')), error => {
+    assert.ok(error instanceof CustomCredentialDuplicateLabelError);
+    assert.equal(error.message, "Your project already has a key named 'Taken'. Use it here, or pick another name.");
+    return true;
+  });
+  assert.deepEqual(await project.repo.listByWorkspace({ workspaceId: 'project' }), before);
+  assert.deepEqual(await consumer.repo.listByWorkspace({ workspaceId: SITE_B }), []);
+  assert.equal((await resolveCustomCredentialByLabel(owner, { workspaceId: SITE_A, label: 'Taken' }))?.connection.token, secret('first'));
 });
