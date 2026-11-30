@@ -161,7 +161,8 @@ test("GET content post by slug: an unexpected repo error surfaces as a generic 5
   try {
     const res = await fetch(`${baseUrl}${contentUrl("anything")}`);
     assert.equal(res.status, 500);
-    assert.deepEqual(await res.json(), { error: "internal error" });
+    // A visitor-facing sentence plus a reportable error ID; "boom" never reaches the response.
+    assert.deepEqual(await res.json(), { error: "The site couldn’t load the post. Reload this page and report this error ID if it keeps happening.", errorId: "ERR-7E57-0000-0000-0000" });
   } finally {
     deps.postRepo.findBySlug = originalFindBySlug;
   }

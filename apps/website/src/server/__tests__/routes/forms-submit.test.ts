@@ -969,7 +969,8 @@ test("POST /forms/:slug/submit: a DB failure in the flash-cookie's own second fi
   assert.equal(res.headers.get("set-cookie"), null, "the flash cookie itself could not be built, so none should be set");
   assert.deepEqual(unhandled, [], "the repo rejection must be caught, not leak out as a process-wide unhandled rejection");
   assert.equal(logged.length, 1);
-  assert.equal(logged[0]?.[0], "[site/forms-submit] failed to set validation flash cookie (slug=contact)");
+  // The shared @jini-ai/cms forms handler now logs its own fixed sentence under the route's scope.
+  assert.equal(logged[0]?.[0], "site/forms-submit Failed to set form validation flash cookie.");
   // Why: Jini's describeErrorForLog names the error class only; the caught message (which can carry SQL or paths) is never logged.
   assert.equal(String(logged[0]?.[1]), "Error");
   assert.doesNotMatch(String(logged[0]?.[1]), /simulated repo failure/);
