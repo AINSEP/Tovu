@@ -46,7 +46,10 @@ export const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..");
 export const DESKTOP_DIR = path.join(REPO_ROOT, "apps", "desktop");
 const desktopRequire = createRequire(path.join(DESKTOP_DIR, "package.json"));
 const PACKAGED_APP = IS_PACKAGED_DESKTOP ? resolvePackagedDesktopApp({ appPath: process.env.TOVU_DESKTOP_E2E_APP! }) : undefined;
-export const ELECTRON_BIN: string = PACKAGED_APP?.executablePath ?? desktopRequire("electron");
+/** Plain-node admission/evidence tests import this harness without launching a desktop. */
+function electronExecutable(_required: Record<string, never>, _optional = {}): string {
+  return PACKAGED_APP?.executablePath ?? desktopRequire("electron");
+}
 
 /** The dev real userData directory no journey may touch. */
 export const REAL_USER_DATA_DIR = path.join(os.homedir(), "Library", "Application Support", "tovu-desktop");
@@ -190,7 +193,7 @@ export async function launchDesktop(options: LaunchOptions = {}, { electronArgs 
   }
   for (const siteDir of options.trackedSites ?? []) trackSite({ beforeAddedRows: () => {}, projectsPath: sitesFilePath({ userDataDir }), siteDir }, { origin: SITE_ORIGIN.adopted });
   const app = await electron.launch({
-    executablePath: ELECTRON_BIN,
+    executablePath: electronExecutable({}),
     ...(PACKAGED_APP ? { args: electronArgs } : { args: [...electronArgs, "."], cwd: DESKTOP_DIR }),
     env: {
       ...scrubbedEnv(),

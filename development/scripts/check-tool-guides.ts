@@ -45,16 +45,18 @@ const args = new Set(process.argv.slice(2));
 
 /** The 64-tool and 256 KiB limits the exposure policy applies to the descriptors it publishes (`core/src/tool-exposure.ts`). */
 const PINNED_LIMITS = { limitTools: 64, limitBytes: 262144 } as const;
-const LOCAL_TOOLS_DIR = "packages/mcp/src/server/tools";
-const RUN_TOOL_HOST = "packages/mcp/src/server/run-tool-host.ts";
-const CANDIDATE_ROOTS = ["apps/website/src", "apps/admin/src", "content/agent-plugins", "../Jini/packages/core/src", "../Jini/packages/daemon/src", "../Jini/packages/mcp/src", "@jini-ai/cms", "@jini-ai/integrations"] as const;
+const LOCAL_TOOLS_DIR = "@jini-ai/mcp/server/tools";
+const RUN_TOOL_HOST = "@jini-ai/mcp/server/run-tool-host.ts";
+const CANDIDATE_ROOTS = ["apps/website/src", "apps/admin/src", "content/agent-plugins", "@jini-ai/core", "@jini-ai/daemon", "@jini-ai/mcp", "@jini-ai/cms", "@jini-ai/integrations"] as const;
 
 interface SourceEntry { readonly path: string; readonly kind: "guide" | "not-guide"; readonly reason: string }
 interface SourcesFile { readonly _about?: string; readonly sources: readonly SourceEntry[] }
 
 /** A repo-relative path, `../Jini/...` for a sibling checkout, or `@jini-ai/<pkg>/...` for a linked package, as an absolute path (a missing package's sources resolve to a path that does not exist). */
 const absoluteOf = (relative: string): string => {
-  if (relative.startsWith("@jini-ai/")) return jiniSourcePath({ ref: relative, repoRoot, env: process.env }) ?? path.join(repoRoot, "node_modules", ".jini-source-missing", relative);
+  // MCP-local sources follow the same package resolver as guide refs, including a custom JINI_DIR.
+  const env = { JINI_PACKAGES_DIR: process.env.JINI_PACKAGES_DIR ?? path.join(jiniRoot, "packages") };
+  if (relative.startsWith("@jini-ai/")) return jiniSourcePath({ ref: relative, repoRoot, env }) ?? path.join(repoRoot, "node_modules", ".jini-source-missing", relative);
   return relative.startsWith("../Jini/") ? path.join(jiniRoot, relative.slice("../Jini/".length)) : path.join(repoRoot, relative);
 };
 
@@ -81,9 +83,9 @@ async function liveDescriptors(): Promise<DescriptorText[]> {
 
 /** B: the MCP-local tool files, and the local tool names read from them. */
 function localSources(): { texts: GuideSource[]; names: string[] } {
-  const dir = path.join(jiniRoot, LOCAL_TOOLS_DIR);
-  const files = readdirSync(dir).filter((f) => f.endsWith(".ts")).map((f) => `../Jini/${LOCAL_TOOLS_DIR}/${f}`);
-  const parts = [...files, `../Jini/${RUN_TOOL_HOST}`].map((rel) => localToolTexts({ path: rel, text: readFileSync(absoluteOf(rel), "utf8") }));
+  const dir = absoluteOf(LOCAL_TOOLS_DIR);
+  const files = readdirSync(dir).filter((f) => f.endsWith(".ts")).map((f) => `${LOCAL_TOOLS_DIR}/${f}`);
+  const parts = [...files, RUN_TOOL_HOST].map((rel) => localToolTexts({ path: rel, text: readFileSync(absoluteOf(rel), "utf8") }));
   return { texts: parts.flatMap((p) => p.texts), names: [...new Set(parts.flatMap((p) => p.names))] };
 }
 
@@ -99,7 +101,9 @@ function candidateFiles(): string[] {
 function unclassifiedCandidates({ names, claimed }: { names: ToolGuideNames; claimed: ReadonlySet<string> }): { path: string; ids: string[] }[] {
   const idPattern = new RegExp(names.toolIds.map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"));
   const found: { path: string; ids: string[] }[] = [];
-  for (const rel of candidateFiles().filter((file) => !claimed.has(file))) {
+  // Old guide rows can still name ../Jini; compare resolved files so both forms claim the same source.
+  const claimedFiles = new Set([...claimed].map(absoluteOf));
+  for (const rel of candidateFiles().filter((file) => !claimedFiles.has(absoluteOf(file)))) {
     const text = readFileSync(absoluteOf(rel), "utf8");
     if (!idPattern.test(text)) continue;
     const prose = literalTexts({ path: rel, text, kind: "guide" }).filter((s) => /\s/.test(s.text.trim()));
@@ -157,7 +161,7 @@ async function main(): Promise<void> {
 
 /** B's files are claimed: they are scanned as MCP-local text, not as candidates. */
 function candidateFilesOfLocal(): string[] {
-  return readdirSync(path.join(jiniRoot, LOCAL_TOOLS_DIR)).map((f) => `../Jini/${LOCAL_TOOLS_DIR}/${f}`).concat(`../Jini/${RUN_TOOL_HOST}`);
+  return readdirSync(absoluteOf(LOCAL_TOOLS_DIR)).map((f) => `${LOCAL_TOOLS_DIR}/${f}`).concat(RUN_TOOL_HOST);
 }
 
 function printSummary({ report, byKind, guideCount }: { report: { tools: number; local: string[]; named: Record<string, string[]>; unknownCalls: string[]; candidates: { unclassified: unknown[] }; sourceProblems: string[]; pinnedFit: ReturnType<typeof pinnedFit> }; byKind: Record<string, number>; guideCount: number }): void {

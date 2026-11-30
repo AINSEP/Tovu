@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import Database from "better-sqlite3";
-import { forceRemove } from "#src/features/agent-plugins/__tests__/fixtures/force-remove";
+import { makeDirectoryTreeWritable } from "@jini-ai/platform/fs";
 
 import { createSiteRouteDeps } from "../../runtime/composition/deps.js";
 import { defaultDatabaseJournalDbPath } from "../../runtime/composition/site-paths.js";
@@ -36,6 +36,12 @@ import { loginAsOwner, startTestServer } from "../helpers/http-test-server.js";
  * catch-all. The same test now also seeds such a page and proves it is genuinely blocked, while
  * `/admin` and `/admin/...` (the real admin shell) remain reachable.
  */
+
+/** Boot installs immutable plugin packages; make only this temporary fixture removable. */
+function removeBootFixture({ dir }: { dir: string }, _optional = {}): void {
+  makeDirectoryTreeWritable({ root: dir }, {});
+  fs.rmSync(dir, { recursive: true, force: true });
+}
 
 test("a non-terminal migration_runs row (simulated crash mid-migration) is reconciled at boot: siteStatus flips to BLOCKED_PENDING_RECOVERY and a migration.interrupted ledger row is appended", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-migration-reconcile-boot-"));
@@ -72,8 +78,7 @@ test("a non-terminal migration_runs row (simulated crash mid-migration) is recon
     assert.equal(ledgerPage.items.length, 1);
     assert.equal(ledgerPage.items[0].outcome, "blocked_pending_recovery");
   } finally {
-    // Real boot installs frozen plugin packages; cleanup must make their directories writable.
-    await forceRemove(dir);
+    removeBootFixture({ dir });
   }
 });
 
@@ -163,7 +168,7 @@ test("ADR-041/043/044/045 re-audit round 2 (codex finding R2-F2-BLOCK-NOT-ENFORC
     else process.env.TOVU_ADMIN_DIST = previousDist;
     if (previousProxy === undefined) delete process.env.TOVU_ADMIN_DEV_PROXY_URL;
     else process.env.TOVU_ADMIN_DEV_PROXY_URL = previousProxy;
-    await forceRemove(dir);
+    removeBootFixture({ dir });
   }
 });
 
@@ -213,7 +218,7 @@ test("round-5 re-audit (codex R5-F1-BLOCKED-RECOVERY-NOT-RESTART-SAFE / Fable R5
     const ledgerPage = await deps2.databaseLedgerRepo.query({ kind: "migration.interrupted", limit: 10 });
     assert.equal(ledgerPage.items.length, 1, "the ledger row is idempotent too -- one row, not one per boot");
   } finally {
-    await forceRemove(dir);
+    removeBootFixture({ dir });
   }
 });
 
@@ -331,7 +336,7 @@ test("round-5/6 re-audit (codex R5-F1 / Fable R5-F2-BLOCK-HAS-NO-EXIT, then code
     const normalAdminRouteAfterReboot = await fetch(`${rebootBaseUrl}/api/admin/v1/database/timeline`, { headers: { cookie: rebootCookie } });
     assert.equal(normalAdminRouteAfterReboot.status, 200, "normal traffic must actually succeed over real HTTP after the reboot, not just report SERVING internally");
   } finally {
-    await forceRemove(dir);
+    removeBootFixture({ dir });
   }
 });
 
@@ -348,6 +353,6 @@ test("a clean sidecar (no non-terminal migration_runs row) boots normally: siteS
     const siteStatus = await deps.siteStatusRepo.get(deps.workspaceId);
     assert.equal(siteStatus, "SERVING");
   } finally {
-    await forceRemove(dir);
+    removeBootFixture({ dir });
   }
 });

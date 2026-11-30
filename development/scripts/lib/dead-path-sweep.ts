@@ -751,7 +751,9 @@ const SOURCE_FILE_EXTENSION = /\.(ts|tsx|mts|cts|js|mjs|cjs)$/;
  * because a missing leaf under an existing directory is routine and not rot: `check-test-baseline.ts`
  * names `development/coverage/test-results.tap` and `route-coverage-lib.ts` names
  * `development/coverage/lcov.unit.info`, both correct paths to artifacts that only exist after
- * `npm run test:cov` has run. Requiring those to exist would make the guard fail on a clean checkout,
+ * `npm run test:cov` has run. That command creates the coverage directory too, so for that known
+ * output tree the tracked `development` directory is the required anchor. Requiring generated output
+ * to exist would make the guard fail on a clean checkout,
  * which is how a guard gets deleted.
  *
  * The recall this trades away is a non-source leaf that is genuinely misnamed under a directory that
@@ -763,6 +765,10 @@ const SOURCE_FILE_EXTENSION = /\.(ts|tsx|mts|cts|js|mjs|cjs)$/;
  * @complexity O(1).
  */
 export function pathThatMustExist(repoRelative: string): string {
+  // Coverage commands create this whole output tree. A clean checkout need not have its directory.
+  if (repoRelative.startsWith("development/coverage/")) return "development";
+  // This command creates its output directory too; adjacent gate/rule INPUTS must still resolve.
+  if (repoRelative === "ADS-memory/.local-artifacts/coverage-changed" || repoRelative.startsWith("ADS-memory/.local-artifacts/coverage-changed/")) return "ADS-memory";
   if (SOURCE_FILE_EXTENSION.test(repoRelative)) return repoRelative;
   const parent = repoRelative.split("/").slice(0, -1).join("/");
   return parent.length > 0 ? parent : repoRelative;
