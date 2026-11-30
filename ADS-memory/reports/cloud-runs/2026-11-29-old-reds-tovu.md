@@ -110,3 +110,11 @@ Dispatched a01 (admin). Running: g10, g12, a01.
 - PASSES-LOCALLY: recharts-package-pin (8/8), static-publish publish-run (18/18 — g03's REAL BUG is resolved by g08's pin), browser-provider.integration, memory-root-shared-instances.pin (15/15 twice). assistant-off-artifacts: 0 fails (3 deliberate todos, P3 gap).
 - Commits 07d2b59a48..a2fc5f7fea (11).
 Dispatched a02. Running: g12, a01, a02.
+
+## 2026-11-30T08:42:18Z — PROGRESS (a01 done)
+
+**a01** (admin, 16 files + 3 related): all fixed except 2 tests. Code fix: apps/admin/src/styles/assistant.css — 2026-11-29 cleanup tick used near-black --accent-text for the checked state, breaking the owner's selected-ring rule; now --selected-ring. Stale: @jini-ai/ui .info-tip → .jini-ui-info-tip (note: Tovu's own .info-tip CSS rules are now dead); B259 (f4b1a25333) describeApiError fallback for plain Error (fakes now throw ApiError); shared Response mock reused body; scans read @jini-ai/cms / @jini-ai/admin compiled dist (package ships no src); panel-pages per-page imports (lazy-loading first test gets 30s timeout — loads whole page set cold ~12s here).
+- REAL BUG (Jini): features/media/__tests__/media-i18n.unit.test.ts :: es/ja localizes file-read failures — Jini readFileAsBase64 rejects plain Error("failed to read file") and B259 describeApiError replaces it with "upload failed"; translated text never shown. Fix in @jini-ai/admin describeUploadFailure/readFileAsBase64 + release.
+- REAL BUG (Jini): components/__tests__/AssistantDock.hooks.unit.test.tsx :: hasStoredAdminKey falls back to false — Jini useStoredAdminKey leaves null on load failure; extraction ff00d90b9d dropped setHasStoredAdminKey(false). Needs Jini release.
+- tsc --noEmit (apps/admin) 0 errors; eslint 0 errors. Commits 2e648d02ae..7da589f607 (10).
+Dispatched a03. Running: g12, a02, a03. Remaining queue: g13, a04.
