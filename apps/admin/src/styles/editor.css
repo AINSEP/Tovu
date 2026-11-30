@@ -122,7 +122,7 @@
  * openInNewTab) — lives here rather than `styles.css` (that file's own `.menu-item-fields` etc. are
  * currently owned by another agent's concurrent edit; see this file's header for the same reasoning
  * the Preview-tab rules above already follow). Indented to sit under the row it belongs to, same
- * `.menu-item-row[style*="margin-left"]` left-border convention `styles.css` uses for nested rows. */
+ * leading guide convention `styles.css` uses for nested rows. */
 .jini-menu-item-advanced { margin: 0.35rem 0 0; font-size: 0.85rem; }
 .jini-menu-item-advanced > summary { cursor: pointer; color: var(--muted); width: fit-content; }
 .jini-menu-item-advanced-fields {
@@ -130,8 +130,8 @@
   flex-wrap: wrap;
   gap: 0.4rem;
   margin-top: 0.35rem;
-  padding-left: 0.9rem;
-  border-left: 2px solid var(--border);
+  padding-inline-start: 0.9rem;
+  border-inline-start: 2px solid var(--border);
 }
 .jini-menu-item-advanced-fields input[type="text"],
 .jini-menu-item-advanced-fields input:not([type]) { flex: 1 1 9rem; min-width: 7rem; font-size: 0.85rem; padding: 0.35rem 0.55rem; }
@@ -206,9 +206,11 @@
 .content-editor-header { display: flex; align-items: flex-start; gap: var(--space-3); flex-wrap: wrap; }
 .content-editor-header > .content-editor-back {
   flex: none; display: inline-flex; align-items: center; justify-content: center;
-  width: 2rem; height: 2.4rem; margin-left: -0.35rem; color: var(--fg-2); text-decoration: none;
+  width: 2rem; height: 2.4rem; margin-inline-start: -0.35rem; color: var(--fg-2); text-decoration: none;
 }
 .content-editor-header > .content-editor-back:hover { color: var(--fg); }
+/* The back glyph follows navigation direction while its hit area stays in normal flow. */
+.content-editor-header > .content-editor-back:dir(rtl) > svg { transform: scaleX(-1); }
 .content-editor-header .content-editor-title {
   flex: 1 1 20rem; max-width: 40rem; min-width: 0; min-height: 0;
   resize: none; overflow: hidden; line-height: 1.25; padding: 0.3rem 0.2rem;
@@ -225,6 +227,12 @@
  * carry the `--accent-text` focus colour through the gradient too. */
 .content-editor-header .content-editor-title:focus {
   border-image: linear-gradient(to right, var(--accent-text) 65%, transparent) 1;
+}
+.content-editor-header .content-editor-title:dir(rtl) {
+  border-image: linear-gradient(to left, var(--border) 65%, transparent) 1;
+}
+.content-editor-header .content-editor-title:dir(rtl):focus {
+  border-image: linear-gradient(to left, var(--accent-text) 65%, transparent) 1;
 }
 /* `min-width: 0` overrides the flex item's default `min-width: auto`, which floors the group at its
  * content's min-content width. The `field-sizing: content` input below makes that the whole slug's

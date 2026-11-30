@@ -514,13 +514,13 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--focus-ring); ou
    not a wrapping paragraph. */
 
 /* Stacks the ← All themes / Save / Reset button row (`.page-actions`, unchanged) above the collapsed
-   copy-tip line, both right-aligned under the header. `margin-left: auto` (not just the parent
-   `.page-header`'s `justify-content: space-between`) is what keeps this column pinned to the right
+   copy-tip line, both aligned at inline end under the header. `margin-inline-start: auto` (not just
+   the parent `.page-header`'s `justify-content: space-between`) keeps this column pinned to the trailing
    edge even when `.page-header` wraps it onto its own line below the title at narrow widths — with
    only one flex item left on that wrapped line, `space-between` alone has nothing to distribute it
-   against and would otherwise leave it flush left. Auto margins are resolved per flex LINE, so this
+   against and would otherwise leave it flush with inline start. Auto margins are resolved per flex LINE, so this
    keeps working whether the column shares a row with the title or has fallen to a row of its own. */
-.theme-explore-header-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 0.4rem; margin-left: auto; }
+.theme-explore-header-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 0.4rem; margin-inline-start: auto; }
 /* Back arrow | centred title | Saved/Reset (owner, 2026-10-11: "center the title section ... just make
    it a back arrow to the left"). A grid with equal `1fr` rails, not the flex row above: flex would
    centre the title only in the space left over, and the wider actions column would push it left of
@@ -534,16 +534,18 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--focus-ring); ou
   display: grid; grid-template-columns: 1fr minmax(0, 2fr) 1fr; align-items: start;
 }
 .theme-explore-header.page-header > .page-header-text { grid-column: 2; align-items: center; text-align: center; }
-.theme-explore-header.page-header > .theme-explore-header-actions { grid-column: 3; justify-self: end; margin-left: 0; }
+.theme-explore-header.page-header > .theme-explore-header-actions { grid-column: 3; justify-self: end; margin-inline-start: 0; }
 /* The Edit post/page back arrow (`.content-editor-back`, styles/editor.css) on a `<button>`: same
    size, colour and hover, with the app-wide `button` fill/padding reset away. */
 .theme-explore-header.page-header > .theme-explore-back {
   grid-column: 1; justify-self: start;
   display: inline-flex; align-items: center; justify-content: center;
-  width: 2rem; height: 2.4rem; margin-left: -0.35rem; padding: 0;
+  width: 2rem; height: 2.4rem; margin-inline-start: -0.35rem; padding: 0;
   border: 0; border-radius: var(--r-sm); background: transparent; color: var(--fg-2); cursor: pointer;
 }
 .theme-explore-header.page-header > .theme-explore-back:hover:not(:disabled) { background: transparent; color: var(--fg); opacity: 1; }
+/* Mirror only the directional glyph; the control keeps its focus and pointer geometry. */
+.theme-explore-header.page-header > .theme-explore-back:dir(rtl) > svg { transform: scaleX(-1); }
 /* Phones: arrow and title share the first row (title centred between the arrow and an equal empty
    rail), Saved/Reset and the copy line drop to their own right-aligned row below. */
 @media (max-width: 640px) {
@@ -971,9 +973,13 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--focus-ring); ou
    line to the title's. */
 .page-header-split .page-header-lead > .btn-secondary, .page-header-split .page-header-lead > .jini-btn-secondary,.jini-page-header-split .jini-page-header-lead > .jini-btn-secondary, .jini-page-header-split .jini-page-header-lead > .jini-btn-secondary {
   display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0; font-size: 0;
-  margin-left: -10px; border-color: transparent; background: transparent; box-shadow: var(--jini-control-shadow); color: var(--fg-2);
+  margin-inline-start: -10px; border-color: transparent; background: transparent; box-shadow: var(--jini-control-shadow); color: var(--fg-2);
 }
 .page-header-split .page-header-lead > .btn-secondary::before, .page-header-split .page-header-lead > .jini-btn-secondary::before,.jini-page-header-split .jini-page-header-lead > .jini-btn-secondary::before, .jini-page-header-split .jini-page-header-lead > .jini-btn-secondary::before { content: "\2190"; font-size: var(--text-lg); line-height: 1; }
+/* Use the control's inherited direction, including explicit LTR islands inside an RTL page. */
+.page-header-split .page-header-lead > .btn-secondary:dir(rtl)::before,
+.page-header-split .page-header-lead > .jini-btn-secondary:dir(rtl)::before,
+.jini-page-header-split .jini-page-header-lead > .jini-btn-secondary:dir(rtl)::before { content: "\2192"; }
 .page-header-split:has(.page-kicker) .page-header-lead > .btn-secondary, .page-header-split:has(.page-kicker) .page-header-lead > .jini-btn-secondary,.jini-page-header-split:has(.jini-page-kicker) .jini-page-header-lead > .jini-btn-secondary, .jini-page-header-split:has(.jini-page-kicker) .jini-page-header-lead > .jini-btn-secondary { margin-top: 0.75rem; }
 .page-header-split .page-header-lead > .btn-secondary:hover, .page-header-split .page-header-lead > .jini-btn-secondary:hover,.jini-page-header-split .jini-page-header-lead > .jini-btn-secondary:hover, .jini-page-header-split .jini-page-header-lead > .jini-btn-secondary:hover { background: transparent; color: var(--fg); }
 
@@ -1015,7 +1021,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--focus-ring); ou
      base rule above) so the title keeps the rest of the row. */
   .page-header-split,.jini-page-header-split { grid-template-columns: auto minmax(0, 1fr); column-gap: var(--space-3); row-gap: var(--space-3); }
   .page-header-split .page-header-lead,.jini-page-header-split .jini-page-header-lead { grid-column: 1; grid-row: 1; justify-content: flex-start; }
-  .page-header-split .page-header-text,.jini-page-header-split .jini-page-header-text { grid-column: 2; grid-row: 1; align-items: flex-start; text-align: left; }
+  .page-header-split .page-header-text,.jini-page-header-split .jini-page-header-text { grid-column: 2; grid-row: 1; align-items: flex-start; text-align: start; }
 
   /* Widgets/Menus keep their header actions (Save, Copy embed…) — as one left-aligned row under
      the title, the same place every list page puts its `.page-actions`. */
@@ -2353,9 +2359,16 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 .editor-title-row .editor-title:focus,.jini-editor-title-row .jini-editor-title:focus {
   border-image: linear-gradient(to right, var(--accent-text) 65%, transparent) 1;
 }
+/* Gradients take physical directions, so the trailing fade needs its own RTL counterpart. */
+.editor-title-row .editor-title:dir(rtl),.jini-editor-title-row .jini-editor-title:dir(rtl) {
+  border-image: linear-gradient(to left, var(--border) 65%, transparent) 1;
+}
+.editor-title-row .editor-title:dir(rtl):focus,.jini-editor-title-row .jini-editor-title:dir(rtl):focus {
+  border-image: linear-gradient(to left, var(--accent-text) 65%, transparent) 1;
+}
 .editor-slug,.jini-editor-slug { color: var(--muted); font-size: 0.85rem; display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; row-gap: 0.4rem; }
 .editor-slug input,.jini-editor-slug input { width: 14rem; }
-.editor-id { display: inline-flex; align-items: center; gap: 0.35rem; margin-left: 0.5rem; padding-left: 1rem; border-left: 1px solid var(--border); }
+.editor-id { display: inline-flex; align-items: center; gap: 0.35rem; margin-inline-start: 0.5rem; padding-inline-start: 1rem; border-inline-start: 1px solid var(--border); }
 .editor-id input { width: 9rem; background: transparent; border: none; color: var(--muted); font: 12px/1 var(--font-mono, monospace); padding: 0; cursor: text; }
 .editor-id input:focus { outline: none; box-shadow: var(--jini-control-shadow); }
 /* `display: flex` added for the "View Template" button (2026-08-10) sitting next to the `<select>`
@@ -2392,7 +2405,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
   .editor-title-row,.jini-editor-title-row { flex-direction: column; align-items: stretch; }
   .editor-title-row .editor-title,.jini-editor-title-row .jini-editor-title { max-width: 100%; }
   .editor-slug,.jini-editor-slug { justify-content: center; text-align: center; }
-  .editor-id { margin-left: 0; padding-left: 0.75rem; justify-content: center; }
+  .editor-id { margin-inline-start: 0; padding-inline-start: 0.75rem; justify-content: center; }
   .editor-template-picker select, .jini-editor-template-picker select { width: 100%; }
   .editor-template-picker, .jini-editor-template-picker { flex-wrap: wrap; }
   /* `width: 100%` here (pre-2026-08-11) was the actual mobile bug: a full-width flex child inside
@@ -2695,7 +2708,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    absolutely-positioned popover, matching this pass's "get it working" scope. Same gap treatment
    as `.widget-add-control` above so it doesn't sit flush against the "Embed" button. */
 .embed-insert-control { display: inline-flex; align-items: center; }
-.embed-insert-menu { display: inline-flex; align-items: center; gap: var(--space-2); margin-left: var(--space-2); }
+.embed-insert-menu { display: inline-flex; align-items: center; gap: var(--space-2); margin-inline-start: var(--space-2); }
 .editor-body { background: var(--surface); padding: 1.5rem 2rem; min-height: 22rem; }
 .editor-body .tiptap { outline: none; min-height: 20rem; }
 /* Owner-reported bug (2026-08-12): an inserted image rendered at its raw intrinsic size — a
@@ -2740,7 +2753,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    (`lib/widget-embed-extension.tsx`'s `.widget-embed-node__actions`) touched each other and the
    widget label. Same `inline-flex` + 10px `gap` as the media node's actions above, plus a left
    margin so the label and the buttons don't run together. */
-.widget-embed-node__actions { display: inline-flex; gap: 10px; margin-left: 12px; vertical-align: middle; }
+.widget-embed-node__actions { display: inline-flex; gap: 10px; margin-inline-start: 12px; vertical-align: middle; }
 /* `font-size`/`color` made explicit here (found while measuring the real default for the toolbar's
    font-size select, 2026-08-11) — without them, the FIRST paragraph of every post's body collided
    with the legacy `.jini-admin-content h1 + p` rule (this file, "Page headings + intro copy"): the
@@ -2770,7 +2783,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 .editor-body .tiptap .hljs-number, .editor-body .tiptap .hljs-symbol, .editor-body .tiptap .hljs-bullet { color: var(--jini-code-number); }
 .editor-body .tiptap .hljs-title, .editor-body .tiptap .hljs-section, .editor-body .tiptap .hljs-name { color: var(--fg-2); font-weight: 600; }
 .editor-body .tiptap .hljs-variable, .editor-body .tiptap .hljs-attribute { color: var(--fg-2); }
-.editor-body .tiptap blockquote { border-left: 3px solid var(--border-strong); margin: 1rem 0; padding-left: 1rem; color: var(--muted); }
+.editor-body .tiptap blockquote { border-inline-start: 3px solid var(--border-strong); margin: 1rem 0; padding-inline-start: 1rem; color: var(--muted); }
 /* Post-title-in-document feature (2026-08-11) — the doc's own first node
    (`lib/post-title-extension.ts`), rendered as a real `<h1 data-post-title>` so an author can click
    directly into it and use the toolbar's TextAlign buttons on it, same as any other block. Deliberately
@@ -2892,7 +2905,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    written as `.theme-card button.<class>` for the specificity trap the `.btn-primary`/`.btn-explore`
    overrides above record: `.theme-card button` (0,1,1) would otherwise tint these with
    `currentColor` too. Placed after `.theme-card button:hover` so equal-specificity ties resolve here. */
-.theme-card-icon-actions { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: auto; }
+.theme-card-icon-actions { display: inline-flex; align-items: center; gap: var(--space-1); margin-inline-start: auto; }
 .theme-card button:is(.jini-agent-plugin-switch, .agent-plugin-switch) { background: var(--border-strong); border: 1px solid var(--border-strong); padding: 0; border-radius: var(--r-pill); }
 .theme-card button:is(.jini-agent-plugin-switch, .agent-plugin-switch)[aria-checked="true"] { background: var(--primary); border-color: var(--primary); }
 .theme-card button:is(.jini-agent-plugin-switch, .agent-plugin-switch):hover:not(:disabled) { border-color: var(--primary); opacity: 1; }
@@ -3017,7 +3030,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    reads black like its siblings' fills. */
 .themes-page > .page-header { position: relative; }
 .themes-header-side { flex-basis: 100%; min-width: 0; }
-.themes-header-side > a { position: absolute; top: 0; right: 0; }
+.themes-header-side > a { position: absolute; top: 0; inset-inline-end: 0; }
 .themes-header-side > .page-actions { justify-content: flex-start; }
 .themes-header-side .btn-secondary:not(:disabled), .themes-header-side .jini-btn-secondary:not(:disabled) { color: var(--fg); }
 /* The "this one has something configured" signifier (`TabBarTab.dot`'s own doc) — a small filled
@@ -3311,7 +3324,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 .status-valid { background: var(--ok-bg); color: var(--ok); }
 .status-invalid, .status-incompatible { background: var(--danger-bg); color: var(--danger); }
 .tier { padding: 0.15rem 0.55rem; border-radius: var(--r-pill); font-size: 0.72rem; font-weight: 600; background: var(--surface-3); color: var(--muted); white-space: nowrap; }
-.jini-plugin-errors { margin: 0; padding-left: 1rem; font-size: 0.8rem; }
+.jini-plugin-errors { margin: 0; padding-inline-start: 1rem; font-size: 0.8rem; }
 
 /* `jini-collections-*` / dialog-scoped `jini-*` twins: the Jini collections dialogs
    (`NewContentTypeDialog`, `EditFieldsDialog`, `LifecycleConfirmDialog`) emit only `jini-*` classes;
@@ -4036,7 +4049,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    near-black (#363636) and made every enabled row read as black (owner, 2026-10-06). */
 .jini-agent-plugin-row { position: relative; }
 .jini-agent-plugin-row::before {
-  content: ""; position: absolute; inset: 0 auto 0 0; width: 3px;
+  content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 3px;
   background: var(--primary);
   opacity: 0;
   transition: opacity 140ms var(--jini-ease-out);
@@ -4045,18 +4058,18 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 
 /* `flex-wrap` + the summary's `--row-text-min` basis decide whether the actions fit beside the
    text (owner, 2026-10-07): while the summary keeps that much width the actions stay on its line,
-   right-aligned and vertically centred; once they don't they wrap under the text, still
-   right-aligned (`margin-left: auto`). 15rem is the glyph, chevron and padding (~100px) plus ~140px
+   aligned at inline end and vertically centred; once they don't they wrap under the text, still
+   at inline end (`margin-inline-start: auto`). 15rem is the glyph, chevron and padding (~100px) plus ~140px
    of name. Same mechanism as `.jini-plugin-row-main` on the Plugins screen. */
-.jini-agent-plugin-row-main { --row-text-min: 15rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 0 14px 0 0; }
+.jini-agent-plugin-row-main { --row-text-min: 15rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 0; padding-inline-end: 14px; }
 
 /* The row's summary IS its expander — one hit target for "tell me more", rather than a fourth
    control competing with the three real ones on the right. */
 .jini-agent-plugin-row-summary {
   flex: 1 1 var(--row-text-min); min-width: 0;
   display: flex; align-items: center; gap: 12px;
-  padding: 13px 8px 13px 17px;
-  border: 0; background: transparent; text-align: left; font: inherit; color: inherit;
+  padding-block: 13px; padding-inline: 17px 8px;
+  border: 0; background: transparent; text-align: start; font: inherit; color: inherit;
   cursor: pointer;
   border-radius: var(--jini-radius-sm);
 }
@@ -4120,6 +4133,8 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 }
 .jini-agent-plugin-chevron-glyph { transition: transform 160ms var(--jini-ease-out); }
 .jini-agent-plugin-row-summary[aria-expanded="true"] .jini-agent-plugin-chevron-glyph { transform: rotate(90deg); }
+/* Expanded still points down; only the collapsed, right-pointing glyph follows inline end. */
+.jini-agent-plugin-row-summary:dir(rtl):not([aria-expanded="true"]) .jini-agent-plugin-chevron-glyph { transform: scaleX(-1); }
 
 /* The hairline between the summary zone and the action zone. Without it the summary's own chevron
    read as a control floating between the description and the switch, belonging to neither — seen
@@ -4127,23 +4142,23 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    the first one. */
 /* A plugin's "Manage" entry (its own admin screens) sits against the actions divider, outside that
    column, so the switch keeps one x position down the list. */
-.jini-agent-plugin-row-manage { flex: 0 0 auto; margin-left: auto; }
+.jini-agent-plugin-row-manage { flex: 0 0 auto; margin-inline-start: auto; }
 /* `AgentPluginManageButton` renders nothing for a plugin with no admin screens, leaving this wrapper
    empty -- and the `+` rule below then zeroed the actions' auto margin, so on a narrow list the
    wrapped actions sat flush left and the rail clipped "Enabled" (owner report, 2026-10-21). */
 .jini-agent-plugin-row-manage:empty { display: none; }
 .jini-agent-plugin-row-manage .btn-secondary, .jini-agent-plugin-row-manage .jini-btn-secondary { padding: 0.3rem 0.75rem; font-size: 0.8rem; }
-.jini-agent-plugin-row-manage + .jini-agent-plugin-row-actions { margin-left: 0; }
+.jini-agent-plugin-row-manage + .jini-agent-plugin-row-actions { margin-inline-start: 0; }
 .jini-agent-plugin-row-actions {
   flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
-  margin-left: auto; padding-left: 14px;
-  border-left: 1px solid var(--jini-border);
+  margin-inline-start: auto; padding-inline-start: 14px;
+  border-inline-start: 1px solid var(--jini-border);
   align-self: stretch;
 }
 /* Signal 2 of 3. Fixed-width so the switch column stays put between an "Enabled" and a "Disabled"
    row — a shifting switch position reads as a layout bug while scanning down the list. */
 .jini-agent-plugin-state {
-  min-width: 4.6rem; text-align: right;
+  min-width: 4.6rem; text-align: end;
   font-size: 11.5px; font-weight: 600; letter-spacing: 0.01em;
   color: var(--jini-text-muted);
 }
@@ -4234,7 +4249,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    list. */
 .jini-agent-plugin-row-detail {
   display: grid; gap: 14px;
-  padding: 2px 17px 16px 63px;
+  padding-block: 2px 16px; padding-inline: 63px 17px;
 }
 .jini-agent-plugin-row-detail[hidden] { display: none; }
 /* The one thing the collapsed summary clips to a line — wraps freely here, first, above every
@@ -4247,7 +4262,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    of one wall of text. */
 .jini-agent-plugin-detail-description { display: grid; gap: 8px; max-width: 68ch; }
 .jini-agent-plugin-detail-description :is(p, ul) { margin: 0; }
-.jini-agent-plugin-detail-description ul { padding-left: 1.2em; }
+.jini-agent-plugin-detail-description ul { padding-inline-start: 1.2em; }
 .jini-agent-plugin-detail-group { display: flex; flex-direction: column; gap: 7px; }
 .jini-agent-plugin-detail-label {
   font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
@@ -4316,26 +4331,26 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
   /* The row's bottom inset lives on `.jini-agent-plugin-row-main`; the summary keeps only the rest of
      its 13px. An inline row is 13px top and bottom as before, and actions that wrapped get the
      inset under them instead of sitting on the card edge. `row-gap` only exists between lines. */
-  .jini-agent-plugin-row-main { gap: 2px 8px; padding: 0 14px 9px 0; }
-  .jini-agent-plugin-row-summary { padding: 13px 8px 4px 17px; }
+  .jini-agent-plugin-row-main { gap: 2px 8px; padding: 0 0 9px; padding-inline-end: 14px; }
+  .jini-agent-plugin-row-summary { padding-block: 13px 4px; padding-inline: 17px 8px; }
   /* The text column no longer has a stable left edge once the actions stack, so the detail panel
      returns to the row's own edge and reclaims the width for its chips. */
-  .jini-agent-plugin-row-detail { padding-left: 17px; }
+  .jini-agent-plugin-row-detail { padding-inline-start: 17px; }
   .jini-agent-plugin-row-actions {
     justify-content: flex-end; padding: 0;
     /* Beside the text or wrapped under it, a left border would cut through the wrapped line. */
-    border-left: none; align-self: center;
+    border-inline-start: none; align-self: center;
   }
   /* A real Manage button stays on the text's line while the actions wrap under it, so the actions
      need their own auto margin back to stay right-aligned rather than start at the rail. */
-  .jini-agent-plugin-row-manage + .jini-agent-plugin-row-actions { margin-left: auto; }
+  .jini-agent-plugin-row-manage + .jini-agent-plugin-row-actions { margin-inline-start: auto; }
   /* Keeps its 8px gap to the switch rather than being pushed to the far edge by a `margin-right:
      auto`, which is what an earlier revision of this block did: at 440px that put the word 290px
      from the control it labels, and a state word that far from its switch stops reading as its
      label. It is signal 2 of 3 for applied state (see `.jini-agent-plugin-row::before`) — it has to stay
      legibly attached to the other two. Only the fixed `min-width` goes, since the column no longer
      has a switch below it to stay aligned with. */
-  .jini-agent-plugin-state { min-width: 0; text-align: right; }
+  .jini-agent-plugin-state { min-width: 0; text-align: end; }
 }
 
 /* Every transition above is feedback, not spectacle, and none of it is load-bearing — the switch
@@ -4520,8 +4535,13 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
   .jini-admin-layout .page:is(.ai-assistant-page, .observability-page) .settings-ui-section .jini-tabbed-dialog--inline .jini-tabbed-dialog-sidebar,
   .jini-admin-layout.wraps-tabs .page:is(.ai-assistant-page, .observability-page) .settings-ui-section .jini-tabbed-dialog--inline .jini-tabbed-dialog-sidebar {
     flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin;
-    padding-right: 0;
+    padding-inline-end: 0;
     mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 32px), transparent);
+  }
+  /* Mask gradients are physical: put the cue at the strip's trailing edge in either direction. */
+  .jini-admin-layout .page:is(.ai-assistant-page, .observability-page) .settings-ui-section .jini-tabbed-dialog--inline .jini-tabbed-dialog-sidebar:dir(rtl),
+  .jini-admin-layout.wraps-tabs .page:is(.ai-assistant-page, .observability-page) .settings-ui-section .jini-tabbed-dialog--inline .jini-tabbed-dialog-sidebar:dir(rtl) {
+    mask-image: linear-gradient(to left, #000 0, #000 calc(100% - 32px), transparent);
   }
   .jini-admin-layout .page:is(.ai-assistant-page, .observability-page) .jini-tabbed-dialog-nav-item { padding-inline: 6px; gap: 5px; }
   .jini-admin-layout .page:is(.ai-assistant-page, .observability-page) .jini-tabbed-dialog-nav-item strong { white-space: nowrap; font-size: 12px; }
@@ -4793,8 +4813,11 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
      fade covers only the empty end padding, so it is invisible there. Agent Plugins' strip is the
      Jini tabbed-dialog one; its cue is in the `@container admin-content` rule below. */
   .jini-admin-layout:not(.wraps-tabs) .tab-bar {
-    padding-right: 32px;
+    padding-inline-end: 32px;
     mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 32px), transparent);
+  }
+  .jini-admin-layout:not(.wraps-tabs) .tab-bar:dir(rtl) {
+    mask-image: linear-gradient(to left, #000 0, #000 calc(100% - 32px), transparent);
   }
 }
 /* The settings-shell half of the strip above, keyed on the PANE, not the viewport (2026-10-11): with
@@ -4819,8 +4842,12 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
      that fits; off when the operator chose wrapping tabs. */
   .jini-admin-layout:not(.wraps-tabs) .settings-ui-section .jini-tabbed-dialog--inline .jini-tabbed-dialog-sidebar,
 .jini-admin-layout:not(.wraps-tabs) .jini-settings-ui-section .jini-tabbed-dialog--inline .jini-tabbed-dialog-sidebar {
-    padding-right: 32px;
+    padding-inline-end: 32px;
     mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 32px), transparent);
+  }
+  .jini-admin-layout:not(.wraps-tabs) .settings-ui-section .jini-tabbed-dialog--inline .jini-tabbed-dialog-sidebar:dir(rtl),
+  .jini-admin-layout:not(.wraps-tabs) .jini-settings-ui-section .jini-tabbed-dialog--inline .jini-tabbed-dialog-sidebar:dir(rtl) {
+    mask-image: linear-gradient(to left, #000 0, #000 calc(100% - 32px), transparent);
   }
   .settings-ui-section .jini-tabbed-dialog--inline .jini-tabbed-dialog-nav-item,
 .jini-settings-ui-section .jini-tabbed-dialog--inline .jini-tabbed-dialog-nav-item {
@@ -6006,7 +6033,7 @@ body:has(.jini-agent-plugin-source-modal) .chat-fab { display: none; }
 .deployment-step-done { background: var(--surface-2); }
 .deployment-step-done[open] .deployment-step-summary { margin-bottom: var(--space-1); }
 .deployment-step-done .deployment-credential-fields,
-.deployment-step-done .deployment-action { padding-left: calc(1.75rem + var(--space-3)); }
+.deployment-step-done .deployment-action { padding-inline-start: calc(1.75rem + var(--space-3)); }
 /* Phones (2026-10-06 mobile catalog DE-1): one row left the status text a ~65px column between the
    check and the Verify / Replace token controls, wrapping one word (even a lone "·") per line. The
    text takes the whole row beside the marker; the controls wrap under it, aligned with the text.
@@ -6014,8 +6041,8 @@ body:has(.jini-agent-plugin-source-modal) .chat-fab { display: none; }
 @container admin-content (max-width: 620px) {
   .deployment-step-summary { flex-wrap: wrap; row-gap: var(--space-2); }
   .deployment-step-summary-text { flex-basis: calc(100% - 1.75rem - var(--space-3)); }
-  .deployment-step-summary > .deployment-step-verify { margin-left: calc(1.75rem + var(--space-3)); }
-  .deployment-step-summary-action { margin-left: auto; }
+  .deployment-step-summary > .deployment-step-verify { margin-inline-start: calc(1.75rem + var(--space-3)); }
+  .deployment-step-summary-action { margin-inline-start: auto; }
 }
 
 /* A row's own fields, stacked — deliberately NOT `.field-row` (the shared two-up `auto-fit` grid
@@ -6538,14 +6565,14 @@ body:has(.jini-agent-plugin-source-modal) .chat-fab { display: none; }
 /* `flex-wrap` + the summary's `--row-text-min` basis are what decide whether the actions fit
    beside the text (owner, 2026-10-07): while the summary keeps at least that much width the actions
    stay on its line, right-aligned and vertically centred; once they don't fit they wrap under the
-   text, still right-aligned (`margin-left: auto`). Wide lists never reach the wrap point. */
-.jini-plugin-row-main { --row-text-min: 10rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 0 14px 0 0; }
+   text, still at inline end (`margin-inline-start: auto`). Wide lists never reach the wrap point. */
+.jini-plugin-row-main { --row-text-min: 10rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 0; padding-inline-end: 14px; }
 
 .jini-plugin-row-summary {
   flex: 1 1 var(--row-text-min); min-width: 0;
   display: flex; align-items: center; gap: 12px;
-  padding: 13px 8px 13px 17px;
-  border: 0; background: transparent; text-align: left; font: inherit; color: inherit;
+  padding-block: 13px; padding-inline: 17px 8px;
+  border: 0; background: transparent; text-align: start; font: inherit; color: inherit;
   cursor: pointer;
   border-radius: var(--r-sm);
 }
@@ -6589,14 +6616,15 @@ body:has(.jini-agent-plugin-source-modal) .chat-fab { display: none; }
 .jini-plugin-row-chevron { flex: 0 0 auto; display: inline-flex; align-items: center; color: var(--faint); }
 .jini-plugin-chevron-glyph { transition: transform 160ms ease; }
 .jini-plugin-row-summary[aria-expanded="true"] .jini-plugin-chevron-glyph { transform: rotate(90deg); }
+.jini-plugin-row-summary:dir(rtl):not([aria-expanded="true"]) .jini-plugin-chevron-glyph { transform: scaleX(-1); }
 
 /* The hairline between the summary zone and the action zone — same reasoning
    `.jini-agent-plugin-row-actions` documents: without it the chevron reads as floating between the
    subline and the action, belonging to neither. */
 .jini-plugin-row-actions {
   flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
-  margin-left: auto; padding-left: 14px;
-  border-left: 1px solid var(--border);
+  margin-inline-start: auto; padding-inline-start: 14px;
+  border-inline-start: 1px solid var(--border);
   align-self: stretch;
 }
 
@@ -6632,7 +6660,7 @@ body:has(.jini-agent-plugin-source-modal) .chat-fab { display: none; }
    the element itself — this panel has none, so this is defensive, matching the sibling screen's
    identical rule. Indented to the row's own text column (17px summary padding + 34px glyph + 12px
    gap), so it visibly belongs to the row above it. */
-.jini-plugin-row-detail { display: grid; gap: 10px; padding: 2px 17px 16px 63px; }
+.jini-plugin-row-detail { display: grid; gap: 10px; padding-block: 2px 16px; padding-inline: 63px 17px; }
 .jini-plugin-row-detail[hidden] { display: none; }
 /* The always-present facts (PL-2): a compact two-column label/value list, labels in the muted
    small-caps-free style the subline uses so the panel reads as reference, not as a form. */
@@ -6648,17 +6676,17 @@ body:has(.jini-agent-plugin-source-modal) .chat-fab { display: none; }
      12px, so a row whose actions sit inline is 12px top and bottom as before, while actions that
      wrapped get the row inset under them instead of sitting flush on the card edge. The 2px
      `row-gap` only exists between wrapped lines. */
-  .jini-plugin-row-main { gap: 2px 8px; padding: 0 12px 10px 0; }
+  .jini-plugin-row-main { gap: 2px 8px; padding: 0 0 10px; padding-inline-end: 12px; }
   .jini-plugin-row-summary { padding: 12px 12px 2px; gap: 10px; }
   .jini-plugin-row-text { flex: 1; }
   .jini-plugin-row-heading { flex-wrap: wrap; }
   .jini-plugin-row-name { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
   .jini-plugin-row-subline { white-space: normal; overflow-wrap: anywhere; }
   .jini-plugin-row-version { max-width: 100%; overflow-wrap: anywhere; }
-  .jini-plugin-row-detail { padding-left: 12px; padding-right: 12px; }
+  .jini-plugin-row-detail { padding-inline: 12px; }
   /* No divider here: the actions either sit beside the text or wrap under it, and a left border
      would cut through the wrapped line. */
-  .jini-plugin-row-actions { flex-wrap: wrap; justify-content: flex-end; padding: 0; border-left: none; gap: 8px; align-self: center; }
+  .jini-plugin-row-actions { flex-wrap: wrap; justify-content: flex-end; padding: 0; border-inline-start: none; gap: 8px; align-self: center; }
 }
 /* At phone width the decorative package glyph is what truncated the name ("Word Co…"); the row's
    own action ("Disable"/"Enable") already states on/off, so the glyph's border tint is redundant. */
