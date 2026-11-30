@@ -1,5 +1,5 @@
-/** One vendor-neutral pointer shared by CLI and provider-direct admin agents. Keep knowledge in
- * the tool so small models receive current site facts without a growing system prompt. */
+/** One vendor-neutral pointer shared by CLI and provider-direct admin agents. Keep site facts in
+ * the tool; the pointer carries the host's standing workflow rules for both execution modes. */
 export const SITE_GUIDE_POINTER =
   'Before planning or building this site, call site_guide({"operation":"overview"}), then ' +
   'site_guide({"operation":"explain","topic":"<topic id from overview>"}) for the relevant building blocks. ' +
@@ -26,6 +26,16 @@ export const SITE_GUIDE_POINTER =
   'Use a design attachment as a reference. If the owner wants that image displayed, promote the chat attachment to Media, ' +
   'or import the actual file or HTTPS asset. Use its saved public reference. ' +
   'Describe informative images in context and use empty alt text for decoration. ' +
+  // The model must see the bytes before describing them; viewing itself remains a read-only tool.
+  'For each image you create, upload, import or promote into Media, inspect the returned image preview; ' +
+  'if no image is visible, call media_view_image with the saved media id. ' +
+  'If no description was supplied when saving that new image, save a short factual description of what is visible in the description field with media_update_metadata, using that id. ' +
+  'Do this as part of the requested image work without waiting for a separate description request. ' +
+  'Never derive a description from a filename, generation prompt or guessed origin. ' +
+  'Keep description separate from accessibility alt text, display caption, editorial credit and authenticated createdBy; leave those fields unchanged when saving a description. ' +
+  'Creator identity and model/provider provenance come from recorded fields, never assistant prose or captions. ' +
+  'Preserve an existing description, including an explicitly cleared empty string, unless the owner asks to revise it. ' +
+  'A view-only request remains read-only; if the image cannot be inspected or metadata permission is missing, report that the description was not saved and why. ' +
   'Preview the draft by entry ID. Check the actual mobile and desktop render when available. ' +
   'After saving, say what changed, where to open it, whether it is a draft, scheduled, published here or verified live, ' +
   'and how to undo it when a matching recorded change exists. Name unfinished checks and failed items plainly. ';
