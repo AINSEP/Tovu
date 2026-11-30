@@ -2,6 +2,7 @@
 // kuinetic.all.min.js bundle — a separate, self-contained script, included here directly
 // beside it under scripts/vendor/, same vendored-not-CDN rationale as kuinetic.all.min.js
 // (see NOTICE.md). Prototype: click-to-enlarge lightbox for post/page body images.
+// Copyright (c) 2026 AINSEP. MIT; see lightbox-LICENSE.txt for the full licence.
 /**
  * lightbox.js — click any demo image to open it full-size over a lightly dimmed page.
  *

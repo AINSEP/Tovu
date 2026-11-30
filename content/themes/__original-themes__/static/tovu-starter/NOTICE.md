@@ -9,8 +9,14 @@ removed. Edit anything.
   `assets/fonts/geist-LICENSE.txt`.
 - **kUInetic 0.2.4** — MIT. Licence text vendored at
   `assets/vendor/kuinetic/LICENSE`.
-- **lightbox.js** — MIT, from kuinetic.com. Credited in its own header comment
-  (`scripts/vendor/lightbox.js`).
+- **lightbox.js** — MIT, copyright (c) 2026 AINSEP. Full licence text beside the
+  script at `scripts/vendor/lightbox-LICENSE.txt`.
+  Matched source: <https://github.com/AINSEP/kuinetic/blob/c6c3c3dceffd830b71158737a00ab484f989c71d/demo/lightbox.js>.
+  Verbatim licence: <https://github.com/AINSEP/kuinetic/blob/c6c3c3dceffd830b71158737a00ab484f989c71d/LICENSE>.
+  Retrieved 2026-11-30. The script body is unchanged from that historical source;
+  only Tovu's leading provenance and attribution comments are added. Upstream
+  later removed the standalone demo script; the pinned revision remains the
+  reference for this copy.
 
 ---
 
