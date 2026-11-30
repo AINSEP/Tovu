@@ -11,7 +11,7 @@ import test from "node:test";
 import { withFileLock } from "@jini-ai/platform/fs";
 import { partitionDirName, removeAmbiguousPartition, runPartitionPass, type PartitionMaintenance, type PartitionPassFsPort } from "@jini-ai/desktop-host/electron/partitions";
 import { sitePartition } from "../../desktop-auth.ts";
-import { bindDesktopPartitions, nodePartitionFs } from "../../desktop-partition-lock.ts";
+import { bindDesktopPartitions, nodePartitionFs, type DesktopPartitionsRequired } from "../../desktop-partition-lock.ts";
 import { desktopJsonFile } from "../../durable-json-file.ts";
 import { bindDesktopRetirement } from "../../site-retirement.ts";
 import { trackSite } from "../../tracked-sites.ts";
@@ -19,8 +19,56 @@ import { nodePartitionPassFs, runDesktopPartitionPass, type DesktopPartitionPass
 import { bindStorageSignInRemoval } from "./storage-sheet-binding.ts";
 
 const sleep = ({ ms }: { ms: number }) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+type FixtureTiming = Pick<DesktopPartitionsRequired<{ name: string }>, "clock" | "scheduler">;
+const realTiming: FixtureTiming = {
+  clock: { mono: () => performance.now(), now: () => Date.now() },
+  scheduler: { sleep, every: () => ({ cancel: () => {} }) },
+};
 
-function fixture({ sessionData }: { sessionData?: string } = {}) {
+/** One clock for the boot budget and interlock polls; only the test advances or wakes either. */
+function partitionPassTiming(_required = {}, _optional = {}) {
+  type Request = { ms: number; wake: () => void };
+  let elapsed = 0, waiting: ((request: Request) => void) | undefined;
+  const requests: Request[] = [];
+  const scheduler: FixtureTiming["scheduler"] = {
+    sleep: ({ ms }) => new Promise<void>((wake) => {
+      const request = { ms, wake };
+      if (!waiting) { requests.push(request); return; }
+      const give = waiting;
+      waiting = undefined;
+      give(request);
+    }),
+    every: () => ({ cancel: () => {} }),
+  };
+  return {
+    clock: { mono: () => elapsed, now: () => Date.parse("2026-11-25T12:00:00.000Z") + elapsed }, scheduler,
+    advance: ({ ms }: { ms: number }) => { elapsed += ms; },
+    nextSleep: (): Promise<Request> => {
+      const request = requests.shift();
+      return request ? Promise.resolve(request) : new Promise((resolve) => { waiting = resolve; });
+    },
+  };
+}
+
+/** The hook signals entry under the real writer, and stays there until explicitly released. */
+function maintenanceGate(_required = {}, _optional = {}) {
+  let release!: () => void, entered!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  const started = new Promise<void>((resolve) => { entered = resolve; });
+  const hook: PartitionMaintenance = () => { entered(); return held; };
+  return { hook, started, release };
+}
+
+function partitionPassRunner(required: Pick<DesktopPartitionPassRequired, "claims" | "ledger" | "root" | "log" | "mono" | "scheduler">, _optional = {}) {
+  return ({ passFs = nodePartitionPassFs({ fs }), maintenance = [], bootWaitMs, partitionPass = runPartitionPass, mono = required.mono }: {
+    passFs?: PartitionPassFsPort; maintenance?: PartitionMaintenance[]; bootWaitMs?: number;
+    partitionPass?: DesktopPartitionPassRequired["partitionPass"]; mono?: () => number;
+  } = {}) => runDesktopPartitionPass({
+    ...required, partitionPass, fs: passFs, maintenance, mono, newToken: () => randomUUID().replace(/-/g, ""),
+  }, bootWaitMs === undefined ? {} : { bootWaitMs });
+}
+
+function fixture({ sessionData, timing = realTiming }: { sessionData?: string; timing?: FixtureTiming } = {}) {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "st2c-")));
   const userData = path.join(base, "profile"), partitionsRoot = path.join(userData, "Partitions");
   fs.mkdirSync(partitionsRoot, { recursive: true });
@@ -33,8 +81,7 @@ function fixture({ sessionData }: { sessionData?: string } = {}) {
     app: { getPath: (name) => name === "sessionData" && sessionData ? sessionData : userData },
     session: { fromPartition: (partition) => ({ name: partition }) },
     fs: nodePartitionFs({ fs }), fileLock: { withFileLock },
-    clock: { mono: () => performance.now(), now: () => Date.now() },
-    scheduler: { sleep, every: () => ({ cancel: () => {} }) },
+    clock: timing.clock, scheduler: timing.scheduler,
     process: { pid: process.pid, bootId: "boot", hostname: os.hostname(), isAlive: ({ pid }) => pid === process.pid, newToken: () => `a${(tokens += 1).toString(16)}` },
     projectsPath, catalog: { listSiteDirs: () => [] }, instances: [],
     retirement: {
@@ -66,15 +113,8 @@ function fixture({ sessionData }: { sessionData?: string } = {}) {
     retirement.port.append({ candidate }, {});
     return { siteDir, partitionDir };
   };
-  const run = ({ passFs = nodePartitionPassFs({ fs }), maintenance = [], bootWaitMs, partitionPass = runPartitionPass, mono = () => performance.now() }: {
-    passFs?: PartitionPassFsPort; maintenance?: PartitionMaintenance[]; bootWaitMs?: number;
-    partitionPass?: DesktopPartitionPassRequired["partitionPass"]; mono?: () => number;
-  } = {}) =>
-    runDesktopPartitionPass({
-      partitionPass, claims: binding, ledger: retirement.ledger, fs: passFs, root: { isManaged: binding.isManaged },
-      maintenance, log: (event) => logs.push(event), mono, scheduler: { sleep },
-      newToken: () => randomUUID().replace(/-/g, ""),
-    }, bootWaitMs === undefined ? {} : { bootWaitMs });
+  const run = partitionPassRunner({ claims: binding, ledger: retirement.ledger, root: { isManaged: binding.isManaged },
+    log: (event) => logs.push(event), mono: timing.clock.mono, scheduler: timing.scheduler });
   return { base, userData, partitionsRoot, projectsPath, binding, retirement, logs, writeProjects, partitionFor, retired, run };
 }
 
@@ -178,23 +218,39 @@ test("a session root outside the profile is never swept, and that is logged once
   assert.deepEqual(f.logs, [{ event: "pass-skipped", detail: "foreign-session-root" }]);
 });
 
-test("the boot wait ends at bootWaitMs, but the writer keeps the fence until the pass settles", async () => {
-  const f = fixture();
+// The wall-clock watchdog only catches a broken handshake; the assertions below use injected time.
+test("the boot wait ends at bootWaitMs, but the writer keeps the fence until the pass settles", { timeout: 30_000 }, async (t) => {
+  const timing = partitionPassTiming(), gate = maintenanceGate();
+  t.after(gate.release);
+  const f = fixture({ timing });
   const siteDir = path.join(f.base, "site-live");
   fs.mkdirSync(siteDir);
   f.writeProjects([siteDir]);
   f.partitionFor(siteDir);
-  let release!: () => void;
-  const hook: PartitionMaintenance = () => new Promise<void>((done) => { release = done; });
-  const run = await f.run({ maintenance: [hook], bootWaitMs: 30 });
+  // Keep the original 30 ms budget, but expire it only after the hook owns the writer. Real
+  // filesystem setup can exceed 30 ms on CI; an earlier open would then make maintenance skip.
+  const pendingRun = f.run({ maintenance: [gate.hook], bootWaitMs: 30 });
+  const budget = await timing.nextSleep();
+  assert.equal(budget.ms, 30);
+  await Promise.race([gate.started, pendingRun.then(() => { throw new Error("partition pass ended before maintenance started"); })]);
+  timing.advance({ ms: 30 });
+  budget.wake();
+  const run = await pendingRun;
   assert.equal(run.wait, "continuing", "the UI stops waiting at the budget");
+  assert.equal(run.waitedMs, 30, "the injected clock ends the boot wait exactly at its budget");
   assert.equal(run.lastReport(), null, "no report until the pass settles");
   let acquired = false;
   const opening = f.binding.acquireSite({ siteDir }).then((result) => { acquired = true; return result; });
-  await sleep({ ms: 150 });
+  // Retain the original 150 ms observation, using fence-poll handshakes rather than wall time.
+  // Racing the poll with the open also lets a broken fence reach the original false assertion.
+  const poll = await Promise.race([timing.nextSleep(), opening.then(() => undefined)]);
+  timing.advance({ ms: 150 });
+  poll?.wake();
+  const retry = poll ? await Promise.race([timing.nextSleep(), opening.then(() => undefined)]) : undefined;
   assert.equal(acquired, false, "an open still waits: the outstanding writer was not released by the timeout");
-  release();
+  gate.release();
   const report = await run.settled;
+  retry?.wake();
   assert.equal((await opening).state, "held");
   assert.equal(report.result, "done");
   assert.deepEqual(f.logs.map((entry) => entry.event), ["pass-continuing", "pass-done"]);

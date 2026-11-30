@@ -17,6 +17,7 @@ import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/c
 import { loginAsOwner } from "#src/server/__tests__/helpers/http-test-server";
 import { initSite } from "#src/server/runtime/composition/site-dir";
 import { removeFixtureTree } from "../helpers/remove-fixture-tree.js";
+import { observeServeProcess, serveLoadFactor as loadFactor, serveProcessDetails, waitForServeHttp } from "../helpers/serve-readiness.js";
 
 const require = createRequire(import.meta.url);
 
@@ -113,35 +114,20 @@ function runCliSync(args: string[], env: NodeJS.ProcessEnv = {}, timeoutMs = 30_
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
+/**
+ * Keep real boots: CR-R04/CR-R01's foreign-cwd defect was invisible to repo-root-only tests.
+ * The shared helper retains the 20 s idle budget and sixfold cap, but adds grace BEFORE load
+ * exceeds core count. The old max(load/cores, 1) gave 1.00x during the reported four-core CI
+ * failures at load 3–4; a one-minute average also lags fresh test-worker/tsx spawns.
+ * Both pipes are drained from spawn and their redacted tails accompany readiness failures.
+ */
 function spawnServe(args: string[], env: NodeJS.ProcessEnv = {}, cwd?: string): ChildProcessWithoutNullStreams {
   const serveEnv = { ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...env };
   // npm test supplies a relative TSX_TSCONFIG_PATH. Like the loader path above, it must resolve
   // in the parent's cwd before a foreign-cwd child starts; otherwise tsx fails before CLI boot.
   if (serveEnv.TSX_TSCONFIG_PATH) serveEnv.TSX_TSCONFIG_PATH = path.resolve(serveEnv.TSX_TSCONFIG_PATH);
-  return spawn(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, "serve", ...args], { env: serveEnv, cwd }) as ChildProcessWithoutNullStreams;
-}
-
-/**
- * Scales a boot deadline by how oversubscribed this machine actually is.
- *
- * The 20s base below is generous on an idle box -- `tovu serve` answers in ~2s. But these are the
- * only tests that spawn the REAL CLI as a real process, and on 2026-08-19 a 7-agent run drove this
- * 8-core machine to load average 60-99; both spawn-based tests then blew the flat 20s deadline and
- * reported as failures on a codebase that was not broken. The wrong fix is mocking the boot: the
- * `CR-R04/CR-R01` test below exists precisely BECAUSE every other test spawned from the repo root,
- * which "accidentally made the process.cwd()-relative bug invisible" -- mocking would re-hide that
- * whole class of bug.
- *
- * So: stay fast on a quiet machine (multiplier 1 -> unchanged 20s, a genuinely dead server still
- * fails in 20s, not minutes) and grow proportionally with real contention, capped so a wedged
- * server can never turn a fast failure into a multi-minute hang. `loadavg()[0]` is the 1-minute
- * average -- the responsive one; `availableParallelism()` is the core count the runner itself uses
- * to size its worker pool. Ratio <= 1 means "not oversubscribed", so no extra grace.
- */
-function loadFactor(): number {
-  const cores = os.availableParallelism?.() ?? os.cpus().length;
-  const ratio = os.loadavg()[0] / Math.max(cores, 1);
-  return Math.min(Math.max(ratio, 1), 6); // never shorter than base, never more than 6x
+  const child = spawn(process.execPath, ["--import", TSX_LOADER, CLI_MAIN, "serve", ...args], { env: serveEnv, cwd });
+  return observeServeProcess({ child, env: serveEnv });
 }
 
 /**
@@ -165,34 +151,7 @@ function fetchTimeoutSignal(baseMs = 10000): AbortSignal {
 }
 
 async function waitForHttpReady(port: number, child: ChildProcessWithoutNullStreams, timeoutMs = 20000): Promise<void> {
-  const factor = loadFactor();
-  const deadline = Date.now() + timeoutMs * factor;
-  let exited = false;
-  let exitCode: number | null = null;
-  let stderr = "";
-  child.stderr.on("data", (chunk) => { stderr += chunk.toString(); });
-  child.on("exit", (code) => {
-    exited = true;
-    exitCode = code;
-  });
-  while (Date.now() < deadline) {
-    if (exited) throw new Error(`server process exited early (code ${exitCode}) before becoming ready; stderr:\n${stderr}`);
-    try {
-      const res = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(FETCH_POLL_TIMEOUT_MS) });
-      void res.text();
-      return;
-    } catch {
-      await new Promise((r) => setTimeout(r, 150));
-    }
-  }
-  // Report the load the wait actually ran under: without it, a starved-machine timeout and a
-  // genuinely-broken server produce byte-identical CI output, which cost real debugging time on
-  // 2026-08-19 before anyone thought to check `uptime`.
-  throw new Error(
-    `timed out waiting for http://127.0.0.1:${port}/ to respond after ${Math.round((timeoutMs * factor) / 1000)}s ` +
-      `(1-min load average ${os.loadavg()[0].toFixed(2)} across ${os.availableParallelism?.() ?? os.cpus().length} cores, ` +
-      `deadline scaled ${factor.toFixed(2)}x)`
-  );
+  await waitForServeHttp({ port, child }, { timeoutMs });
 }
 
 /**
@@ -202,10 +161,12 @@ async function waitForHttpReady(port: number, child: ChildProcessWithoutNullStre
  * broken" -- the same false signal the boot wait produced on 2026-08-19.
  */
 async function stopGracefully(child: ChildProcessWithoutNullStreams, timeoutMs = 10000): Promise<number | null> {
+  // An exit observed before readiness must not turn cleanup into a second, misleading timeout.
+  if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return child.exitCode;
   const scaled = timeoutMs * loadFactor();
   return new Promise((resolve, reject) => {
     const timer = setTimeout(
-      () => reject(new Error(`server did not exit within ${Math.round(scaled / 1000)}s after SIGTERM (1-min load average ${os.loadavg()[0].toFixed(2)})`)),
+      () => reject(new Error(`server did not exit within ${Math.round(scaled / 1000)}s after SIGTERM (1-min load average ${os.loadavg()[0].toFixed(2)})\n${serveProcessDetails({ child })}`)),
       scaled
     );
     child.on("exit", (code) => {
