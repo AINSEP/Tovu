@@ -9,6 +9,8 @@ import {
   type SettingsFixture,
 } from "./repo.parity.fixture.js";
 import { assertLookupPlans } from "./repo.plans.fixture.js";
+import { registerSettingsWriteParity } from "./write-service.parity-cases.js";
+import { registerSettingsPurgeParity } from "./purge-service.parity-cases.js";
 
 type Current = () => SettingsFixture;
 
@@ -32,6 +34,8 @@ export function registerSettingsParity(
     test("point lookups use indexes on populated tables through the real repository SQL", async t => {
       await assertLookupPlans({ ...current(), diagnostic: message => t.diagnostic(message) });
     });
+    registerSettingsWriteParity({ current });
+    registerSettingsPurgeParity({ current });
   });
 }
 
