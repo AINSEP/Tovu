@@ -13,6 +13,7 @@ import type { ConsentAction, DeclaredScript, Flags, StoredChoice } from '@jini-a
 import { consentFixture } from '#src/features/consent/__tests__/fixture';
 import { dispatchHttpRequest } from '#src/server/__tests__/helpers/in-process-http';
 import type { RouteDeps } from '#src/server/routes/types';
+import type { SiteCookieConsentDeps } from '@jini-ai/core/contracts/headless/site-cookie-consent';
 import { pageShell } from '../../../http/site/render/document-shell.js';
 import { applySiteCookieConsent, siteConsentDocumentAssets } from '../../site-cookie-consent.js';
 import { CONSENT_RECEIPTS_DIR_NAME } from '../../site-consent.js';
@@ -52,7 +53,7 @@ function formDocument(_required: Record<string, never>, _optional = {}): string 
 }
 
 /** Real publication, document construction, served npm bundles and disposable receipt files. */
-export async function consentRuntimeFixture({ t }: { t: TestContext }, _optional = {}) {
+export async function consentRuntimeFixture({ t }: { t: TestContext }, options: { consent?: SiteCookieConsentDeps } = {}) {
   const originalOrigin = process.env.TOVU_PUBLIC_URL;
   process.env.TOVU_PUBLIC_URL = ORIGIN;
   t.after(() => {
@@ -68,7 +69,7 @@ export async function consentRuntimeFixture({ t }: { t: TestContext }, _optional
   let now = Date.parse('2026-11-29T12:00:00Z');
   const deps = { workspaceId: 'ws', consentStore: f.store, siteConsentReady: Promise.resolve(),
     siteBinding: { dir: directory }, clock: { nowMs: () => now, nowIso: () => new Date(now).toISOString() },
-    cookieConsent: { regionResolvers: async () => [], scriptDeclarations: async () => ({
+    cookieConsent: options.consent ?? { regionResolvers: async () => [], scriptDeclarations: async () => ({
       scripts: [{ src: OPTIONAL[1]!, consent: ['analytics'] }], problems: [],
     }) },
   } as unknown as RouteDeps;
@@ -95,7 +96,11 @@ export async function consentRuntimeFixture({ t }: { t: TestContext }, _optional
 
 type RuntimeFixture = Awaited<ReturnType<typeof consentRuntimeFixture>>;
 type Signal = 'gpc' | 'dnt';
-type BrowserOptions = { jar?: CookieJar; page?: string; signal?: Signal; holdReceipt?: boolean };
+type TransportFault = { status: number; body: string; headers?: Record<string, string> };
+type BrowserTransport = (required: { path: string; method: string }) => TransportFault | undefined;
+type BrowserResponse = { path: string; method: string; status: number | null };
+type BrowserOptions = { jar?: CookieJar; page?: string; signal?: Signal; holdReceipt?: boolean;
+  boot?: 'withheld'; transport?: BrowserTransport };
 
 /** Transport is in-process Express. Provider resources are local fakes and cannot contact a vendor. */
 class SiteResources extends ResourceLoader {
@@ -130,10 +135,11 @@ export async function until({ condition, message }: { condition: () => boolean; 
   }
 }
 
-function browserFetch({ fixture, win, signal, gate, posts, requests }: {
+function browserFetch({ fixture, win, signal, gate, posts, requests, responses, transport }: {
   fixture: RuntimeFixture; win: DOMWindow; signal: Signal | undefined; gate: Promise<void>;
   posts: { body: Record<string, unknown>; status: number }[];
   requests: { path: string; method: string }[];
+  responses: BrowserResponse[]; transport: BrowserTransport | undefined;
 }, _optional = {}): typeof fetch {
   return async (input, init = {}) => {
     const url = new URL(String(input), ORIGIN);
@@ -143,8 +149,11 @@ function browserFetch({ fixture, win, signal, gate, posts, requests }: {
     const headers = { ...Object.fromEntries(new Headers(init.headers)), ...privacyHeaders({ signal }),
       cookie: win.document.cookie, ...(method === 'POST' ? { origin: ORIGIN } : {}) };
     const body = init.body === undefined ? undefined : Buffer.from(String(init.body));
-    const response = await dispatchHttpRequest({ app: fixture.app, method, url: url.pathname, headers, body });
-    const cookies = response.headers['set-cookie'];
+    // Only transport failures are injected; healthy traffic always uses the production HTTP routes.
+    const response = await Promise.resolve().then(() => transport?.({ path: url.pathname, method }))
+      .then(fault => fault ?? dispatchHttpRequest({ app: fixture.app, method, url: url.pathname, headers, body }))
+      .catch(error => { responses.push({ path: url.pathname, method, status: null }); throw error; });
+    const cookies = response.headers?.['set-cookie'];
     for (const cookie of Array.isArray(cookies) ? cookies : cookies ? [String(cookies)] : []) {
       win.document.cookie = cookie;
     }
@@ -152,6 +161,7 @@ function browserFetch({ fixture, win, signal, gate, posts, requests }: {
       posts.push({ body: JSON.parse(String(init.body)) as Record<string, unknown>, status: response.status });
       await gate;
     }
+    responses.push({ path: url.pathname, method, status: response.status });
     return new Response(response.body, { status: response.status, headers: { 'content-type': 'application/json' } });
   };
 }
@@ -164,24 +174,31 @@ export async function openConsentBrowser({ fixture, t }: { fixture: RuntimeFixtu
   virtualConsole.on('jsdomError', error => errors.push(error));
   const posts: { body: Record<string, unknown>; status: number }[] = [];
   const requests: { path: string; method: string }[] = [];
+  const responses: BrowserResponse[] = [];
   let releaseReceipt = () => {};
   const gate = options.holdReceipt ? new Promise<void>(resolve => { releaseReceipt = resolve; }) : Promise.resolve();
   const response = await dispatchHttpRequest({ app: fixture.app, method: 'GET', url: options.page ?? '/' });
   assert.equal(response.status, 200);
   const dom = new JSDOM(response.body, { url: ORIGIN + (options.page ?? '/'), cookieJar: jar, resources,
     runScripts: 'dangerously', virtualConsole, beforeParse: win => {
-      win.fetch = browserFetch({ fixture, win, signal: options.signal, gate, posts, requests });
+      win.fetch = browserFetch({ fixture, win, signal: options.signal, gate, posts, requests, responses, transport: options.transport });
       win.Date.now = () => fixture.deps.clock.nowMs();
       Object.defineProperty(win.navigator, 'globalPrivacyControl', { value: options.signal === 'gpc' });
       Object.defineProperty(win.navigator, 'doNotTrack', { value: options.signal === 'dnt' ? '1' : null });
     },
   });
   t.after(() => { releaseReceipt(); dom.window.close(); });
-  await until({ condition: () => dom.window.document.readyState === 'complete' && Boolean(dom.window.jiniConsent) &&
-    dom.window.document.documentElement.hasAttribute('data-consent-open') === (dom.window.jiniConsent?.get().status === 'pending'),
+  await until({ condition: () => browserReady({ dom, withheld: options.boot === 'withheld' }),
     message: 'the served consent bundles must boot and bind the banner' });
   await until({ condition: () => executions({ dom }).length >= AUTOMATIC.length, message: 'ordinary scripts must execute' });
-  return { dom, jar, resources, errors, posts, requests, releaseReceipt };
+  return { dom, jar, resources, errors, posts, requests, responses, releaseReceipt };
+}
+
+function browserReady({ dom, withheld }: { dom: JSDOM; withheld: boolean }, _optional = {}): boolean {
+  const { document, jiniConsent } = dom.window;
+  if (document.readyState !== 'complete') return false;
+  if (withheld) return true;
+  return Boolean(jiniConsent) && document.documentElement.hasAttribute('data-consent-open') === (jiniConsent?.get().status === 'pending');
 }
 
 export function executions({ dom }: { dom: JSDOM }, _optional = {}): string[] {
