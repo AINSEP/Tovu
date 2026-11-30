@@ -59,3 +59,9 @@ Dispatched g07. Running: g01, g06, g07.
 - REAL BUG: moved-tools.golden.test.ts :: moved tools match the golden — only total catalog size changed (766829→767042 bytes); file requires regeneration under the plan's resync rule only, left for owner.
 - Commits 0f1bc53085..298b8a89e5 (13).
 Dispatched g08. Running: g06, g07, g08.
+
+## 2026-11-30T08:00:11Z — PROGRESS (admin full run complete)
+
+- Admin vitest on the remaining 783 files: `exit 1`, 11223 tests, 14 failed tests in 12 files (+20 failed suites counting describes). Two are suite-load errors: roles-list-table-css reads node_modules/@jini-ai/admin/src/roles/PoliciesSection.tsx (ENOENT, package ships no src?), auth-warning-layout reads node_modules/@jini-ai/chat/src/react/features/chat-pane/styles.ts (ENOENT).
+- Admin total: 46 (partial first run) + 12 = **58 red files**, groups a01–a04.
+- Remaining queue: g09–g13 (root), a01–a04 (admin). Running: g06, g07, g08.
