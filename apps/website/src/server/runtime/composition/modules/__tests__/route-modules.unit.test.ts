@@ -145,7 +145,10 @@ const CASES: readonly ModuleCase[] = [
   },
   {
     name: "members",
-    create: () => createMembersModule({ admin: noDeps, public: noDeps, reporter: { record: () => ({ errorId: "ERR-0000-0000-0000-0000" }) } }, { oidc: noDeps }),
+    // The OIDC registrars bind the public workspace id at mount time (`deps.members.workspaceId`,
+    // since w3 C5b moved them onto the Jini public JSON specs), so the OIDC stand-in needs that one
+    // nested object; nothing in it is called during registration.
+    create: () => createMembersModule({ admin: noDeps, public: noDeps, reporter: { record: () => ({ errorId: "ERR-0000-0000-0000-0000" }) } }, { oidc: { members: noDeps } as never }),
     routes: [
       `GET ${W}/members`,
       `GET ${W}/members/:memberId`,
