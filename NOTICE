@@ -2,7 +2,8 @@ Tovu
 Copyright 2026 Tovu
 
 This product is licensed under the Apache License, Version 2.0. The full licence
-text is in the LICENSE file at the root of this repository.
+text is in the LICENSE file at the root of this repository (LICENSE.tovu.txt in
+the desktop application's resources/licenses directory).
 
 --------------------------------------------------------------------------------
 THIRD-PARTY COMPONENTS DISTRIBUTED WITH THIS REPOSITORY
@@ -10,30 +11,18 @@ THIRD-PARTY COMPONENTS DISTRIBUTED WITH THIS REPOSITORY
 
 The Apache-2.0 licence above covers Tovu's own source. It does NOT cover the
 third-party files listed below, which are vendored into this repository and
-remain under their own licences. Each entry records the licence as stated by the
-component itself, in the licence file shipped alongside it.
+remain under their own licences. Entries record the accompanying licence texts
+where present; an unresolved attribution gap is called out explicitly below.
 
 Third-party dependencies installed from a package registry (node_modules) are not
-listed here; their licences ship inside their own packages.
+inventoried here. Their own licence and notice texts must also be retained when
+redistributing them, including code embedded in browser bundles. This repository
+inventory is not a complete dependency attribution manifest for those bundles.
+Theme and test-fixture entries describe repository copies; they do not imply that
+the desktop payload includes those themes or fixtures.
 
 --------------------------------------------------------------------------------
-1. Motion  (https://motion.dev)  -- version 13.0.0
---------------------------------------------------------------------------------
-Licence:   MIT
-Copyright: Copyright (c) 2024 Motion B.V.
-Text:      the `LICENSE.md` file in each `vendor/` directory listed below.
-
-Vendored at:
-  content/themes/static/basic/scripts/vendor/motion.js
-  content/themes/__original-themes__/static/basic/js/vendor/motion.js
-  sites/tovu-dev/themes/static/tovu-theme/scripts/vendor/motion.js
-  sites/tovu-dev/themes/__original-themes__/static/tovu-theme/js/vendor/motion.js
-
-(The paths under `sites/` are per-site copies of the themes under `content/`;
-Tovu copies a theme into a site rather than inheriting it.)
-
---------------------------------------------------------------------------------
-2. kUInetic  (https://kuinetic.com)  -- version 0.2.4
+1. kUInetic  (https://kuinetic.com)  -- version 0.2.4
 --------------------------------------------------------------------------------
 Licence:   MIT
 Copyright: Copyright (c) 2026 AINSEP
@@ -49,7 +38,7 @@ Vendored at (and mirrored under content/themes/__original-themes__/):
   content/themes/templated/storefront/assets/vendor/kuinetic/
 
 --------------------------------------------------------------------------------
-3. Remix Icon  (https://remixicon.com)  -- version 4.9.1
+2. Remix Icon  (https://remixicon.com)  -- version 4.9.1
 --------------------------------------------------------------------------------
 Licence:   Remix Icon License v1.0. The licence names itself, on its own
            first two lines, as `Remix Icon License v1.0` /
@@ -78,9 +67,10 @@ Vendored at:
 
 Copied verbatim from `@jini-ai/ui@0.1.2`
 (`packages/ui/src/react/components/remixicon-font/`), 2026-08-04.
+The desktop also carries this licence as resources/licenses/LICENSE.remixicon.txt.
 
 --------------------------------------------------------------------------------
-4. Start Bootstrap -- Clean Blog (Jekyll)
+3. Start Bootstrap -- Clean Blog (Jekyll)
     (https://github.com/StartBootstrap/startbootstrap-clean-blog-jekyll)
 --------------------------------------------------------------------------------
 Licence:   MIT
@@ -92,7 +82,7 @@ Adapted (not copied verbatim) into a Tovu `templated`-tier test fixture at
 was translated and what was left out.
 
 --------------------------------------------------------------------------------
-5. Start Bootstrap -- Grayscale
+4. Start Bootstrap -- Grayscale
     (https://github.com/StartBootstrap/startbootstrap-grayscale)
 --------------------------------------------------------------------------------
 Licence:   MIT
@@ -103,7 +93,7 @@ Adapted into a Tovu `declarative`-tier test fixture at
 `development/fixtures/theme-archive/grayscale/`; see its `NOTICE.md`.
 
 --------------------------------------------------------------------------------
-6. Jekyll Minima  (https://github.com/jekyll/minima)
+5. Jekyll Minima  (https://github.com/jekyll/minima)
 --------------------------------------------------------------------------------
 Licence:   MIT
 Copyright: Copyright (c) 2016-present Parker Moore and the minima contributors
@@ -113,13 +103,54 @@ Adapted into a Tovu `templated`-tier test fixture at
 `development/fixtures/theme-archive/minima/`; see its `NOTICE.md`.
 
 --------------------------------------------------------------------------------
+6. Geist and Geist Mono  (https://github.com/vercel/geist-font)
+--------------------------------------------------------------------------------
+Licence:   SIL Open Font License 1.1
+Copyright: Copyright (c) 2023 Vercel, in collaboration with basement.studio
+Text:      `assets/fonts/geist-LICENSE.txt` in each theme listed below.
+
+Vendored at (and mirrored under content/themes/__original-themes__/):
+  content/themes/static/tovu-starter/assets/fonts/geist-var.woff2
+  content/themes/static/tovu-starter/assets/fonts/geist-mono-var.woff2
+  content/themes/static/tovu-theme/assets/fonts/geist-var.woff2
+  content/themes/static/tovu-theme/assets/fonts/geist-mono-var.woff2
+
+Each theme's NOTICE.md records the source as geist 1.7.2 and the TTF-to-WOFF2
+format conversion. Keep the accompanying font licence with redistributed themes.
+
+--------------------------------------------------------------------------------
+7. lightbox.js  (https://kuinetic.com/lightbox.js)
+--------------------------------------------------------------------------------
+Vendored at (and mirrored under content/themes/__original-themes__/):
+  content/themes/static/tovu-starter/scripts/vendor/lightbox.js
+
+The script's header records its source and vendoring date (2026-09-23).
+The theme's NOTICE.md identifies it as MIT; the script does not contain a full
+licence text or copyright attribution. That missing upstream notice remains to
+be reconciled; this entry does not supply or replace it.
+
+--------------------------------------------------------------------------------
 8. PGlite Socket  (https://pglite.dev)  -- @electric-sql/pglite-socket 0.2.11
 --------------------------------------------------------------------------------
 Licence:   Apache-2.0
 Copyright: Copyright Electric DB Limited
-Text:      apps/website/src/platform/db/kernel/pglite-server/LICENSE
+Text:      `LICENSE.pglite-socket` in the @jini-ai/db package (Jini repo:
+           packages/db/LICENSE.pglite-socket).
 
 Modified (not copied verbatim) into the @jini-ai/db package
 (Jini repo: packages/db/src/pglite/socket-server.ts), which Tovu depends on.
 
-Every change from upstream is listed in `NOTICE.md` in the same directory.
+The current changes from upstream are listed in the @jini-ai/db package's root
+NOTICE.md (Jini repo: packages/db/NOTICE.md). Tovu retains the earlier provenance
+record and licence at apps/website/src/platform/db/kernel/pglite-server/; the
+socket implementation no longer lives in that directory.
+
+--------------------------------------------------------------------------------
+DESKTOP RUNTIME NOTICES
+--------------------------------------------------------------------------------
+
+The desktop stages Electron's installed distribution notices separately and ships
+them at resources/licenses/LICENSE.electron.txt and
+resources/licenses/LICENSES.chromium.html. Tovu's licence and this repository
+notice ship alongside them as LICENSE.tovu.txt and NOTICE.tovu.txt. On macOS this
+directory is Contents/Resources/licenses; on Windows it is resources/licenses.

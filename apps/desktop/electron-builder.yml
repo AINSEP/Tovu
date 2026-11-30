@@ -67,6 +67,14 @@ extraResources:
     to: licenses/LICENSE.electron.txt
   - from: staging/licenses/LICENSES.chromium.html
     to: licenses/LICENSES.chromium.html
+  # Tovu's own license/attribution and the icon font bundled by site-chat. Explicit entries
+  # make these accessible beside Electron's notices without opening app.asar or the SPA bundle.
+  - from: staging/licenses/LICENSE.tovu.txt
+    to: licenses/LICENSE.tovu.txt
+  - from: staging/licenses/NOTICE.tovu.txt
+    to: licenses/NOTICE.tovu.txt
+  - from: staging/licenses/LICENSE.remixicon.txt
+    to: licenses/LICENSE.remixicon.txt
   - from: staging/tovu-payload/dist
     to: tovu/dist
     filter:

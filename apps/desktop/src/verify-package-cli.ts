@@ -2,7 +2,7 @@
  * @file The decision half of `scripts/verify-package.ts` — the BACKSTOP half of the packaging safety
  * gate (see that script's header for where it sits in `package.json`'s `package` chain and why it
  * cannot be a `quality-gates.json` gate). It locates the freshly built `app.asar`, runs the
- * byte-for-byte comparison from `./asar-verify.ts`, checks the bundled npm, Electron notices and
+ * byte-for-byte comparison from `./asar-verify.ts`, checks the bundled npm, Electron/Tovu notices and
  * node-pty's spawn-helper modes, and turns the outcome
  * into an exit code.
  *
@@ -43,6 +43,7 @@ interface VerifyPackagePorts {
   bundledNpmFailures(input: { resourcesDirs: string[] }, options?: Record<string, never>): string[];
   ptyHelperFailures(required: { resourcesDirs: string[] }, options?: {}): string[];
   electronNoticeFailures(required: { resourcesDirs: string[]; stagedLicensesDir: string }, options?: {}): string[];
+  tovuNoticeFailures(required: { resourcesDirs: string[]; stagedLicensesDir: string; repoRoot: string }, options?: {}): string[];
   prefixes: string[];
   stdout: TextSink;
   stderr: TextSink;
@@ -154,13 +155,24 @@ function noticesFailure({ ports, resourcesDirs, desktopRoot }: {
     "Run `npm run stage` and package again; check electron-builder.yml's licenses extraResources entries.\n";
 }
 
+function tovuNoticesFailure({ ports, resourcesDirs, desktopRoot }: {
+  ports: VerifyPackagePorts; resourcesDirs: string[]; desktopRoot: string;
+}, _optional = {}): string | undefined {
+  const failures = ports.tovuNoticeFailures({
+    resourcesDirs, stagedLicensesDir: path.join(desktopRoot, "staging/licenses"), repoRoot: path.resolve(desktopRoot, "../.."),
+  });
+  if (failures.length === 0) return undefined;
+  return `verify-package: Tovu distribution notices are missing or differ from source:\n  ${failures.join("\n  ")}\n` +
+    "Restore the checkout's LICENSE, NOTICE and site-chat icon license; run `npm run stage` and package again.\n";
+}
+
 /**
  * Run the whole packaging backstop.
  *
  * @param input.argv the CLI arguments after the script path (`[--asar <path>]`).
  * @param input.desktopRoot the `apps/desktop` directory, the source side of the comparison.
  * @returns the process exit code: 0 when every verified file is byte-identical, npm is bundled and
- *   every node-pty spawn-helper is executable and Electron notices match staging; 1 when no asar
+ *   every node-pty spawn-helper is executable and Electron/Tovu notice checks pass; 1 when no asar
  *   exists, nothing was verified, a mismatch was found, npm or notices are missing, or a
  *   spawn-helper is missing or not executable.
  * @complexity O(n) in archive entries plus bundles under `release/`.
@@ -179,7 +191,7 @@ export function runVerifyPackage({ argv, desktopRoot }: { argv: readonly string[
   }
   const resourcesDirs = resourcesDirsFor({ ports, asarPath, desktopRoot });
   const packagedMessage = npmFailure({ ports, resourcesDirs }) ?? ptyFailure({ ports, resourcesDirs }) ??
-    noticesFailure({ ports, resourcesDirs, desktopRoot });
+    noticesFailure({ ports, resourcesDirs, desktopRoot }) ?? tovuNoticesFailure({ ports, resourcesDirs, desktopRoot });
   if (packagedMessage !== undefined) {
     ports.stderr.write(packagedMessage);
     return 1;
