@@ -6,7 +6,8 @@ import { createFakePostEditorPort } from "../hooks/post-editor-dependencies.hook
 import { usePostEditor } from "../hooks/use-post-editor.hooks";
 
 const POST: AdminPost = {
-  id: "post-a", workspaceId: "ws", kind: "post", title: "Post A", slug: "post-a",
+  // A slug route must differ from the stable row ID: valid ID URLs deliberately survive renames.
+  id: "row-a", workspaceId: "ws", kind: "post", title: "Post A", slug: "post-a",
   bodyJson: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Body A" }] }] },
   bodyFormat: "doc", status: "draft", templateChoice: null, overridesThemePage: false,
   updatedAt: "2026-11-29T00:00:00.000Z", version: 3,

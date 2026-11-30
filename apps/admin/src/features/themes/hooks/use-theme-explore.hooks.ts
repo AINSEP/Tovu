@@ -935,6 +935,7 @@ export function useThemeExplore(
   const [pendingSelection, setPendingSelection] = useState<{ themeId: string; path: string } | null>(null);
   // Updated with openFileRef during commit so delayed mutation replies see later clicks.
   const pendingSelectionRef = useRef(pendingSelection);
+  const activeFileRead = useRef<{ themeId: string; path: string; cancel: () => void } | null>(null);
   // Bumped by every `select` and by every start of the initial-load effect, so that effect can tell a
   // click landed after it started and must not be overridden (see `requestedSelectionMove`).
   const selectionGeneration = useSettlementGeneration();
@@ -1115,6 +1116,7 @@ export function useThemeExplore(
     // cancels that switch, and must not read the open file again over edits typed since.
     if (readPathLoaded) return undefined;
     let cancelled = false;
+    activeFileRead.current = { themeId, path: readPath, cancel: () => { cancelled = true; } };
     textLoader.load()
       .then((r) => {
         if (cancelled) return;
@@ -1372,7 +1374,15 @@ export function useThemeExplore(
       setRenaming(true);
       setError(null);
       try {
-        const r = await write.mutate({ input: () => port.renameThemeFile({ themeId: themeId, path: sourcePath, name: name }) }) as Awaited<ReturnType<typeof port.renameThemeFile>>;
+        const renameFile = async () => {
+          const result = await port.renameThemeFile({ themeId, path: sourcePath, name });
+          // Invalidation can re-read the now-missing path before the listing reconciles its rename.
+          // Cancel that read's settlement first so it cannot erase the held selection or open the old path.
+          const reading = activeFileRead.current;
+          if (reading?.themeId === themeId && reading.path === sourcePath) reading.cancel();
+          return result;
+        };
+        const r = await write.mutate({ input: renameFile }) as Awaited<ReturnType<typeof port.renameThemeFile>>;
         modifiedRefreshSettlement.next();
         const refetched = await refetchAfterMutation({ themeId, port: cachedReads, t: tRef.current });
         // Superseded by a newer rename call started after this one — that later call owns
