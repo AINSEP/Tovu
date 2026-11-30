@@ -110,6 +110,36 @@ test("without an approval owner there is no Ask channel", () => {
   assert.deepEqual(channel, {});
 });
 
+test("a failed confirmation on the resumed segment aborts the original visitor turn", async () => {
+  const error = new Error("confirmation backend closed");
+  const decisions: boolean[] = [];
+  const resume = createVisitorAgUiResume<VisitorSegment>({
+    nowMs: () => 1_000, scheduler: { schedule: () => () => {} },
+    confirm: async ({ allow }) => { decisions.push(allow); throw error; }, reportError: () => {},
+  });
+  const initial = fakeSegment({ runId: "run-visitor-1" });
+  const next = fakeSegment({ runId: "run-visitor-2" });
+  const segments = createVisitorTurnSegments({ initial: initial.segment });
+  const abort = new AbortController();
+  let aborts = 0;
+  abort.signal.addEventListener("abort", () => { aborts += 1; });
+  const channel = agUiApprovalChannel({ confirmations: recordingConfirmations().confirmations, resume, segments,
+    owner: OWNER, quotaKey: QUOTA_KEY, threadId: "thread-visitor", nowMs: () => 1_000, waitMs: 45_000, abort });
+  channel.confirmation!.emit({ kind: "tool_confirmation", challengeId: "challenge-1", title: "Send form", summary: "to the owner" });
+  assert.equal(abort.signal.aborted, false, "parking preserves the original turn");
+  const input = { threadId: "thread-visitor", runId: "run-visitor-2", parentRunId: "run-visitor-1",
+    state: null, messages: [], tools: [], context: [], resume: [{ interruptId: "challenge-1", status: "resolved", payload: "allow" }] };
+  await assert.rejects(resume.resumeVisitorApproval({ input, owner: OWNER, attachResponse: () => next.segment }),
+    (caught: unknown) => caught === error);
+  assert.equal(segments.current, next.segment);
+  assert.equal(segments.parked, false);
+  assert.equal(abort.signal.aborted, true, "the claimed turn cannot survive a failed confirmation");
+  resume.shutdownVisitorApprovals();
+  assert.equal(await resume.resumeVisitorApproval({ input, owner: OWNER, attachResponse: () => next.segment }), "expired");
+  assert.deepEqual(decisions, [true], "an uncertain confirmation is never retried or replaced by a denial");
+  assert.equal(aborts, 1);
+});
+
 /** A resume route over recording ports: every later gate records that it was reached. */
 async function resumeRoute(t: import("node:test").TestContext, gates: { allowed: boolean; enabled: boolean }) {
   const reached: string[] = [];

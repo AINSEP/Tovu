@@ -77,6 +77,48 @@ async function denyVisitorApproval(
   }
 }
 
+type VisitorApprovalRecord<Segment> = AgUiResumeRecord<ParkedVisitorApproval<Segment>>;
+type VisitorApprovalPorts = { confirm: ConfirmVisitorApproval; reportError: ReportError };
+
+function denyAndEndVisitorApproval<Segment>(
+  { entry, reason, confirm, reportError }: VisitorApprovalPorts & { entry: VisitorApprovalRecord<Segment>; reason: VisitorApprovalEnd },
+  _optional = {},
+): void {
+  const { owner, held } = entry.state;
+  // Request the denial once, then abort without waiting. An exchange refusal or failure must
+  // neither leave the provider held nor let it continue on a cancelled delivery.
+  void denyVisitorApproval({ confirm, challengeId: entry.interruptId, owner, reportError });
+  held.cleanup({ reason });
+}
+
+async function resumeHeldVisitorApproval<Segment>(
+  { entry, runId, decision, attachResponse, confirm, reportError }: VisitorApprovalPorts & {
+    entry: VisitorApprovalRecord<Segment>; runId: string; decision: "allow" | "deny";
+    attachResponse: (required: SegmentIds) => Segment;
+  },
+  _optional = {},
+): Promise<"resumed" | "expired"> {
+  const { threadId, parentRunId, interruptId, state } = entry;
+  try {
+    state.held.attach({ segment: attachResponse({ threadId, parentRunId, runId }) });
+  } catch (error) {
+    // Claim removed the expiry timer. Without a response, deny the still-unanswered call and
+    // release it here; the registry can no longer discover it during expiry or shutdown.
+    denyAndEndVisitorApproval({ entry, reason: "expired", confirm, reportError });
+    throw error;
+  }
+  let settled = false;
+  try {
+    settled = await confirm({ challengeId: interruptId, allow: decision === "allow", owner: state.owner });
+    return settled ? "resumed" : "expired";
+  } finally {
+    // The bound exchange already ended. The new segment will not receive provider output.
+    // A rejection can occur after the decision was accepted. Abort the held turn without sending
+    // a second decision, and let the route report the original failure and close its response.
+    if (!settled) state.held.cleanup({ reason: "expired" });
+  }
+}
+
 /** Bind one-use claims to a held provider call, without opening a new turn on resume. */
 export function createVisitorAgUiResume<Segment>(
   { nowMs, scheduler, confirm, reportError }: {
@@ -84,16 +126,10 @@ export function createVisitorAgUiResume<Segment>(
   },
   _optional = {},
 ): VisitorAgUiResume<Segment> {
-  const denyAndEnd = ({ entry, reason }: { entry: AgUiResumeRecord<ParkedVisitorApproval<Segment>>; reason: VisitorApprovalEnd }): void => {
-    const { owner, held } = entry.state;
-    // Request the denial once, then abort without waiting. An exchange refusal or failure must
-    // neither leave the provider held nor let it continue on a cancelled delivery.
-    void denyVisitorApproval({ confirm, challengeId: entry.interruptId, owner, reportError });
-    held.cleanup({ reason });
-  };
   const registry = createAgUiResumeRegistry<ParkedVisitorApproval<Segment>>({
     caps: { global: MAX_HELD, perScope: MAX_HELD_PER_QUOTA_KEY }, nowMs,
-    schedule: (required) => scheduler.schedule(required), onAbandon: denyAndEnd,
+    schedule: (required) => scheduler.schedule(required),
+    onAbandon: (required) => denyAndEndVisitorApproval({ ...required, confirm, reportError }),
   });
 
   return {
@@ -107,14 +143,11 @@ export function createVisitorAgUiResume<Segment>(
       const claimed = registry.claim({ input, ownerKey: ownerKey({ owner }) });
       if (!claimed) return "expired";
       const { entry, runId, decision } = claimed;
-      if (decision === "cancelled") { denyAndEnd({ entry, reason: "stopped" }); return "stopped"; }
-      const { threadId, parentRunId, interruptId, state } = entry;
-      state.held.attach({ segment: attachResponse({ threadId, parentRunId, runId }) });
-      const settled = await confirm({ challengeId: interruptId, allow: decision === "allow", owner: state.owner });
-      if (settled) return "resumed";
-      // The bound exchange already ended. The new segment will not receive provider output.
-      state.held.cleanup({ reason: "expired" });
-      return "expired";
+      if (decision === "cancelled") {
+        denyAndEndVisitorApproval({ entry, reason: "stopped", confirm, reportError });
+        return "stopped";
+      }
+      return resumeHeldVisitorApproval({ entry, runId, decision, attachResponse, confirm, reportError });
     },
 
     abandonVisitorApproval(required, _optional = {}): void { registry.abandon(required); },

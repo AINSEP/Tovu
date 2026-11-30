@@ -20,11 +20,27 @@ interface ControlState {
 }
 type PagePlan = { revision: string; approved: boolean; path?: string; pages: { id: string; label: string }[] };
 
+/** The reviewed publication belongs to these DOM nodes, even if their replacements look alike. */
+function currentPagePublication(
+  { document, config, root, revision }: { document: Document; config: HTMLElement; root: HTMLElement; revision: string },
+  _options = {},
+): () => boolean {
+  const manifest = config.textContent;
+  return () => root.isConnected && document.querySelector('[data-visitor-page-root]') === root
+    && document.getElementById('tovu-visitor-publication') === config && config.textContent === manifest
+    && root.getAttribute('data-agent-publication') === revision;
+}
+
+function assertCurrentPage({ isCurrentPage }: { isCurrentPage: () => boolean }, _options = {}): void {
+  if (!isCurrentPage()) throw new Error('The page changed. Ask again on this page.');
+}
+
 function preparePageInput(
-  { action, publication, pages, state }: { action: { input: Record<string, unknown> }; publication: PagePublication; pages: Record<string, DomPageDriverPage>; state: ControlState },
+  { action, publication, pages, state, isCurrentPage }: { action: { input: Record<string, unknown> }; publication: PagePublication; pages: Record<string, DomPageDriverPage>; state: ControlState; isCurrentPage: () => boolean },
   _options = {},
 ) {
   state.deferredSubmission = undefined;
+  assertCurrentPage({ isCurrentPage });
   const { __visitorPage, ...input } = structuredClone(action.input);
   const plan = __visitorPage as PagePlan;
   if (!plan || plan.revision !== publication.revision || plan.approved !== true) throw new Error('Page action unavailable');
@@ -40,16 +56,18 @@ function preparePageInput(
 }
 
 function createResponseHooks(
-  { state, beforeNavigate, navigateWhenReady }: { state: ControlState; beforeNavigate: (args: { messages?: ChatMessage[] }) => void; navigateWhenReady: () => void },
+  { state, beforeNavigate, navigateWhenReady, isCurrentPage }: { state: ControlState; beforeNavigate: (args: { messages?: ChatMessage[] }) => void; navigateWhenReady: () => void; isCurrentPage: () => boolean },
   _options = {},
 ): Pick<FrontendSessionBridgeOptions, 'onBeforeResponse' | 'onAfterResponse'> {
   return {
     onBeforeResponse({ action }) {
+      assertCurrentPage({ isCurrentPage });
       if (state.deferredSubmission) { beforeNavigate({}); return { accepted: true, terminalSubmission: true }; }
       if (action.capabilityId === 'page.navigate') beforeNavigate({});
       return undefined;
     },
     onAfterResponse({ action, output }) {
+      assertCurrentPage({ isCurrentPage });
       if (state.deferredSubmission) { state.acceptedSubmission = state.deferredSubmission; state.deferredSubmission = undefined; navigateWhenReady(); return; }
       if (action.capabilityId !== 'page.navigate') return;
       const path = (output as { path?: unknown }).path;
@@ -60,11 +78,13 @@ function createResponseHooks(
 }
 
 function flushTerminalNavigation(
-  { state, beforeNavigate, assign, close }: { state: ControlState; beforeNavigate: (args: { messages?: ChatMessage[] }) => void; assign: (args: { path: string }) => void; close: () => void },
+  { state, beforeNavigate, assign, close, isCurrentPage }: { state: ControlState; beforeNavigate: (args: { messages?: ChatMessage[] }) => void; assign: (args: { path: string }) => void; close: () => void; isCurrentPage: () => boolean },
   _options = {},
 ) {
   if (!state.terminal) return;
   if (!state.acceptedPath && !state.acceptedSubmission) return;
+  // An acknowledgement can precede a page replacement; the later terminal must not act on it.
+  if (!isCurrentPage()) { resetTurn({ state }); close(); return; }
   // Flush synchronously before the browser tears down this document. Rehydrating a transcript
   // must never repeat the old effect (the former directive replay caused an infinite reload).
   beforeNavigate({ messages: state.terminalMessages });
@@ -87,6 +107,7 @@ function bridgeReadyWithin10s({ bridge }: { bridge: { ready: Promise<unknown>; c
 interface PageBinding {
   /** All-or-nothing: the tab credential, publication revision and the bind token live right now. */
   headers(): Record<string, string>;
+  isCurrentPage(): boolean;
   rebind(): Promise<{ sessionId: string }>;
   accept(required: { runId: string; action: ChatPaneAgentToolAction }): void;
   close(): void;
@@ -119,6 +140,7 @@ async function attachPage({ document, send, signal, state, beforeNavigate, navig
   const root = document.querySelector<HTMLElement>('[data-visitor-page-root]');
   if (!config || !root || signal.aborted) return undefined;
   const publication = JSON.parse(config.textContent ?? '') as PagePublication;
+  const isCurrentPage = currentPagePublication({ document, config, root, revision: publication.revision });
   const response = await send('/api/site-assistant/frontend-sessions/credentials', { method: 'POST', mode: 'same-origin', redirect: 'error', credentials: 'same-origin', signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });
   if (!response.ok || signal.aborted) return undefined;
   const { tabCredential } = await response.json();
@@ -130,11 +152,12 @@ async function attachPage({ document, send, signal, state, beforeNavigate, navig
   const bridge = createFrontendSessionBridge({ baseUrl: '', endpointPrefix: '/api/site-assistant/frontend-sessions', fetch: send,
     headers: credentials, openStream: ({ url }) => openFetchFrontendStream({ url, headers: credentials }, { fetch: send }) }, {
     maxResponseBytes: 96_000, page: createDriverPagePort({ driver }), capabilityIds: PAGE_CAPABILITIES.map(capability => capability.id),
-    preparePageInput: ({ action }) => preparePageInput({ action, publication, pages, state }),
-    ...createResponseHooks({ state, beforeNavigate, navigateWhenReady }),
+    preparePageInput: ({ action }) => preparePageInput({ action, publication, pages, state, isCurrentPage }),
+    ...createResponseHooks({ state, beforeNavigate, navigateWhenReady, isCurrentPage }),
     runInvocations: { begin: ({ runId, invocationId, signal: claim }) => beginInvocation({ send, sessionId: () => sessionId, headers: binding.headers, runId, invocationId, signal: claim }) },
   });
   const binding: PageBinding = {
+    isCurrentPage,
     headers: () => ({ ...credentials(), 'x-frontend-bind-token': bridge.bindToken() ?? '' }),
     // ready records only the first attachment. A disconnected/parked stream needs a fresh bind
     // before a later send can give the run authority to execute page actions in this document.
@@ -154,37 +177,53 @@ function resetTurn({ state }: { state: ControlState }, _options = {}) {
   state.terminal = false; state.terminalMessages = undefined; state.acceptedPath = undefined; state.acceptedSubmission = undefined; state.deferredSubmission = undefined;
 }
 
+/** A cancelled turn cannot adopt an attachment that completes after its replacement starts. */
+function visitorPageAttachments(required: AttachArgs, _options = {}) {
+  let binding: PageBinding | undefined;
+  let attaching: Promise<PageBinding | undefined> | undefined;
+  let generation = 0;
+  // A failed attach or rebind closes the stale binding and forgets it, so its token never travels
+  // again and the next turn starts a fresh attachment instead of waiting on a dead one.
+  const invalidate = () => { generation++; attaching = undefined; binding?.close(); binding = undefined; };
+  const attach = () => {
+    const started = generation;
+    return attachPage(required).then(attached => {
+      // A page closed mid-attach must not keep the bridge that finished attaching after it.
+      // Stop also retires that attachment, while allowing a later turn to attach afresh.
+      if (required.signal.aborted || started !== generation) { attached?.close(); return undefined; }
+      binding = attached; return attached;
+    }, (error: unknown) => { if (started === generation) invalidate(); throw error; });
+  };
+  const ensureAttached = () => attaching ??= attach();
+  return { ensureAttached, invalidate, get current() { return binding; }, get generation() { return generation; } };
+}
+
 /** Per-document credential in memory only; neither transcript nor session storage carries it. */
 export function createVisitorPageControl({ document, beforeNavigate }: { document: Document; beforeNavigate: (args: { messages?: ChatMessage[] }) => void },
   { assign = ({ path }: { path: string }) => window.location.assign(path), fetch: send = globalThis.fetch }: { assign?: (args: { path: string }) => void; fetch?: typeof fetch } = {}) {
   const attachAbort = new AbortController();
-  let binding: PageBinding | undefined;
-  let attaching: Promise<PageBinding | undefined> | undefined;
   // True between a turn's successful headers and that binding's end; actions outside it are dropped.
   let turnBound = false;
   const state: ControlState = { acceptedPath: undefined, terminal: false, terminalMessages: undefined, deferredSubmission: undefined, acceptedSubmission: undefined };
-  const navigateWhenReady = () => flushTerminalNavigation({ state, beforeNavigate, assign, close: () => binding?.close() });
-  // A failed attach or rebind closes the stale binding and forgets it, so its token never travels
-  // again and the next turn starts a fresh attachment instead of waiting on a dead one.
-  const invalidate = () => { attaching = undefined; turnBound = false; binding?.close(); binding = undefined; };
-  const ensureAttached = () => attaching ??= attachPage({ document, send, signal: attachAbort.signal, state, beforeNavigate, navigateWhenReady })
-    .then(attached => {
-      // A page closed mid-attach must not keep the bridge that finished attaching after it.
-      if (attachAbort.signal.aborted) { attached?.close(); return undefined; }
-      binding = attached; return attached;
-    }, (error: unknown) => { invalidate(); throw error; });
-  return { get ready() { return ensureAttached().then(() => undefined); },
-    async headers(_required: { signal?: AbortSignal } = {}, _options = {}): Promise<Record<string, string>> {
+  const navigateWhenReady = () => flushTerminalNavigation({ state, beforeNavigate, assign, close: () => attachments.current?.close(), isCurrentPage: () => attachments.current?.isCurrentPage() ?? false });
+  const attachments = visitorPageAttachments({ document, send, signal: attachAbort.signal, state, beforeNavigate, navigateWhenReady });
+  const invalidate = () => { turnBound = false; attachments.invalidate(); };
+  return { get ready() { return attachments.ensureAttached().then(() => undefined); },
+    async headers({ signal }: { signal?: AbortSignal } = {}, _options = {}): Promise<Record<string, string>> {
       turnBound = false;
       resetTurn({ state });
+      const started = attachments.generation;
       try {
-        const attached = await ensureAttached();
+        signal?.throwIfAborted();
+        const attached = await attachments.ensureAttached();
         await attached?.rebind();
-      } catch (error) { invalidate(); throw error; }
+        signal?.throwIfAborted();
+      } catch (error) { if (started === attachments.generation) invalidate(); throw error; }
+      if (started !== attachments.generation) return {};
       turnBound = true;
-      return binding?.headers() ?? {};
+      return attachments.current?.headers() ?? {};
     },
-    currentHeaders(_required = {}, _options = {}) { return binding?.headers() ?? {}; },
+    currentHeaders(_required = {}, _options = {}) { return attachments.current?.headers() ?? {}; },
     /**
      * The model can request an effect but cannot deliver one: only an action delivered while this
      * document holds a live turn binding reaches the bridge, and the bridge claims it (begin, against
@@ -193,9 +232,10 @@ export function createVisitorPageControl({ document, beforeNavigate }: { documen
      */
     acceptBrowserInvocation({ runId, action }: { runId: string; action: ChatPaneAgentToolAction }, _optional = {}) {
       if (!turnBound) return;
-      binding?.accept({ runId, action });
+      attachments.current?.accept({ runId, action });
     },
     finish({ navigation, messages }: { navigation: boolean; messages?: ChatMessage[] }, _options = {}) { if (navigation) { state.terminalMessages = messages; state.terminal = true; navigateWhenReady(); } },
+    cancelTurn(_required = {}, _options = {}) { resetTurn({ state }); invalidate(); },
     close(_required = {}, _options = {}) { attachAbort.abort(); invalidate(); },
   };
 }
