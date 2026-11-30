@@ -25,7 +25,7 @@ import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
 import { buildSiteBackupRegistrations, contributeSiteBackupTools, siteBackupAgentToolCatalog } from "../tool-registrations.js";
 import { siteBackupDerivedRisk } from "@jini-ai/devops/backup/site/tool-registrations";
 import type { PushResult } from "@jini-ai/devops/backup/site/backup-service";
-import type { SiteBackupToolDeps } from "../backup-service.js";
+import { planSiteBackup, type SiteBackupToolDeps } from "../backup-service.js";
 import type { SourceControlProviderDescriptor } from "../../source-control/provider-registry.js";
 import type { SourceControlProviderOperations } from "@jini-ai/devops/source-control/site/provider-module";
 import { githubFromSource } from "../../source-control/__tests__/fixtures/github-from-source.js";
@@ -430,6 +430,19 @@ test("the plan is read-only: GETs only, no dialog, and it returns a planId with 
   assert.equal(h.surfaceExchanges.size(), 0);
   assert.deepEqual(h.dbOps.captureCalls, [{ scopeId: "site-backup" }]);
   assert.doesNotMatch(JSON.stringify(result), new RegExp(TOKEN), "the token never appears in a result");
+});
+
+test("backup planning fails closed when an untyped host omits the trusted sanitizer", async t => {
+  const h = harness(t);
+  await h.seed();
+  // Exercise a malformed runtime host, while keeping the production dependency type required.
+  Object.defineProperty(h.deps, "siteBackupSanitize", { value: undefined });
+  await assert.rejects(planSiteBackup({ deps: h.deps, call: {
+    input: PLAN_INPUT, principal: { id: OWNER_PRINCIPAL }, signal: new AbortController().signal,
+  } }), { message: "Site backup cannot prepare the database: the host did not bind its trusted database sanitizer." });
+  assert.equal(h.dbOps.captureCalls.length, 1, "the refusal must come from the sanitizer boundary after snapshot capture");
+  assert.deepEqual(h.sanitized, [], "a missing binding cannot silently use another sanitizer");
+  assert.deepEqual(h.github.writes(), [], "no unprojected database bytes may be uploaded");
 });
 
 test("include.database=false takes no snapshot and lists no database file; media=false leaves uploads out", async (t) => {

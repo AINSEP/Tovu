@@ -111,10 +111,11 @@ const DEFAULT_COMMIT_MESSAGE = ({ siteName, createdAt }: { siteName: string; cre
 /**
  * The factory's fallback sanitizer. Composition always binds the trusted one on the request deps
  * (`siteBackupSanitize`, which wins over this); a feature must not import `src/server/` to reach it.
+ * A missing host binding must never project with a different catalogue.
  * @complexity O(1); rejects without I/O.
  */
-const unboundSiteBackupSanitize: ShareDatabaseSanitizer = async () => {
-  throw new Error("site backup cannot read the database: composition did not bind siteBackupSanitize on the route deps");
+const unboundSiteBackupSanitize: ShareDatabaseSanitizer = async (_required, _optional = {}) => {
+  throw new Error("Site backup cannot prepare the database: the host did not bind its trusted database sanitizer.");
 };
 
 export const { planSiteBackup, pushSiteBackup } = createSiteBackupService<SiteBackupSources, SiteBackupPlanContent, SiteBackupToolDeps>({
