@@ -9,7 +9,7 @@ import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/
 
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import { buildStaticPublishRegistrations } from "#src/features/deployments/publish-agent-tools";
-import { createPublishCredential, describeCredential, hasDefaultForPublish } from "#src/features/deployments/publish-credentials/store";
+import { createPublishCredential, describeCredential, hasDefaultForPublish, updatePublishCredential } from "#src/features/deployments/publish-credentials/store";
 import { PublishCredentialDuplicateLabelError } from "@jini-ai/devops/deploy/site/publish-credentials/store";
 import type { VendorCredentialSetRepoPort } from "@jini-ai/core/contracts/site/vendor-credentials";
 import { bootAuthenticated } from "../../../../__tests__/helpers/http-test-server.js";
@@ -27,7 +27,7 @@ type Deps = ReturnType<typeof createRouteDeps>;
 type Capability = { providerId: string; ready: boolean; verified: string | null; verifiedAt: string | null };
 
 /** Local requests pass through; anything else is the provider probe, answered by `provider`. */
-function fakeProvider(t: { after(fn: () => void): void }, baseUrl: string, provider: () => Response): { outbound: () => number } {
+function fakeProvider(t: { after(fn: () => void): void }, baseUrl: string, provider: () => Response | Promise<Response>): { outbound: () => number } {
   const original = globalThis.fetch;
   let outbound = 0;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -86,6 +86,66 @@ test("B226: changing the default publishing key does not inherit the previous ke
   assert.equal(after.ready, false, "a never-verified default key must not read as ready");
   assert.equal(after.verified, null, "the previous key's check must not be inherited");
   assert.equal(after.verifiedAt, null, "the previous key's timestamp must not be inherited");
+});
+
+test("TB29: healing the verified account keeps the selected publishing key ready", async (t) => {
+  const deps: Deps = { ...createRouteDeps() };
+  const writeDeps = { repo: deps.vendorCredentialSetRepo, sealer: deps.siteAssistantSecretSealer,
+    keyring: deps.siteAssistantSecretKeyring, clock: deps.clock, idGen: deps.idGen, loadDeployTargets: deps.loadDeployTargets };
+  const saved = await createPublishCredential(writeDeps, { workspaceId: deps.workspaceId, label: "Selected",
+    connection: { providerId: "github-pages", token: "synthetic-selected-publish-token" } });
+  const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
+  const provider = fakeProvider(t, baseUrl, () => new Response(JSON.stringify({ login: "selected-account" }), { status: 200 }));
+  const response = await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/${CREDENTIALS_PATH}/${saved.id}/verify`, {
+    method: "POST", headers: { cookie },
+  });
+  assert.equal(response.status, 200, await response.clone().text());
+  const body = await response.json() as { verification: { status: string } };
+  assert.equal(body.verification.status, "valid");
+  const current = await describeCredential(writeDeps, { workspaceId: deps.workspaceId, id: saved.id });
+  assert.equal(current?.accountLabel, "selected-account", "the account was durably healed");
+  const capability = await readiness(deps, "github-pages");
+  assert.equal(provider.outbound(), 1, "reading readiness must not probe the provider again");
+  assert.equal(capability.verified, "valid", "healing metadata must preserve this key's successful verification");
+  assert.equal(capability.ready, true);
+  assert.ok(capability.verifiedAt);
+});
+
+test("TB29: a publish account probe cannot heal a key rotated while the probe was in flight", async (t) => {
+  const deps: Deps = { ...createRouteDeps() };
+  const writeDeps = { repo: deps.vendorCredentialSetRepo, sealer: deps.siteAssistantSecretSealer,
+    keyring: deps.siteAssistantSecretKeyring, clock: deps.clock, idGen: deps.idGen, loadDeployTargets: deps.loadDeployTargets };
+  const saved = await createPublishCredential(writeDeps, { workspaceId: deps.workspaceId, label: "Selected",
+    connection: { providerId: "github-pages", token: "synthetic-old-publish-token" } });
+  const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
+  const vault = deps.vendorCredentialSetRepo.vault;
+  assert.ok(vault);
+  let rotatedRevision: number | undefined;
+  let rotatedSeal: unknown;
+  const provider = fakeProvider(t, baseUrl, async () => {
+    // The verifier already opened the old token. Rotate before its provider response arrives.
+    const rotated = await updatePublishCredential(writeDeps, { workspaceId: deps.workspaceId, id: saved.id,
+      connection: { providerId: "github-pages", token: "synthetic-new-publish-token" } });
+    assert.equal(rotated.accountLabel, null);
+    const row = await vault.find({ workspaceId: deps.workspaceId, id: saved.id });
+    assert.ok(row);
+    rotatedRevision = row.revision;
+    rotatedSeal = row.sealed;
+    return new Response(JSON.stringify({ login: "old-key-account" }), { status: 200 });
+  });
+  const response = await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/${CREDENTIALS_PATH}/${saved.id}/verify`, {
+    method: "POST", headers: { cookie },
+  });
+  assert.equal(response.status, 200, await response.clone().text());
+  assert.equal(provider.outbound(), 1);
+  assert.ok(rotatedRevision, "the replacement committed before the old probe completed");
+  const current = await describeCredential(writeDeps, { workspaceId: deps.workspaceId, id: saved.id });
+  assert.ok(current);
+  const currentRow = await vault.find({ workspaceId: deps.workspaceId, id: saved.id });
+  assert.ok(currentRow);
+  assert.deepEqual(currentRow.sealed, rotatedSeal, "rotation must survive the old check");
+  assert.equal(current.accountLabel, null, "the new token must not acquire the old token's account");
+  assert.equal(currentRow.revision, rotatedRevision, "a stale probe must not mutate the replacement row");
 });
 
 /** Wraps the real repo so only the post-commit account-label heal write collides. */

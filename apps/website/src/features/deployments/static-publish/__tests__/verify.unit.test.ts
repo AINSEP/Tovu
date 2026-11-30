@@ -11,6 +11,7 @@ import { InMemoryVendorCredentialSetRepo } from "#src/features/vendor-credential
 import type { PublishCredentialSource } from "@jini-ai/devops/deploy/site/static-publish/types";
 import { canYieldAccountLabel, InMemoryPublishCredentialVerificationCache, type PublishCredentialVerificationCache } from "@jini-ai/devops/deploy/site/static-publish/verify";
 import { verifyPublishCredential, verifyPublishCredentialById, verifySubmittedPublishCredential } from "../verify.js";
+import { createDbPublishCredentialSource, createEnvPublishCredentialSource } from "../credentials.js";
 import { loadBundledDeployTargets } from "#src/features/deployments/deploy-targets/__tests__/bundled-deploy-targets.fixture";
 import type { DeployCredentialCheck, DeployTargetCredentialSpec, DeployTargetModule, DeployTargetRegistry, LoadedDeployTarget } from "@jini-ai/devops/deploy/site/deploy-targets/types";
 
@@ -26,6 +27,71 @@ import type { DeployCredentialCheck, DeployTargetCredentialSpec, DeployTargetMod
 const WORKSPACE = "ws-verify";
 const NOW = "2026-08-16T00:00:00.000Z";
 const clock = { nowMs: () => Date.parse(NOW), nowIso: () => NOW };
+
+test("TB29: an invalidated target check cannot repopulate the verification cache", async () => {
+  const cache = new InMemoryPublishCredentialVerificationCache();
+  const input = { workspaceId: WORKSPACE, target: "acme-host" };
+  const basis = { id: "selected-key", revision: 1 };
+  cache.set({ ...input, basis }, { status: "valid", message: "Previous check.", checkedAt: NOW });
+  const result = await verifyPublishCredential({
+    credentialSource: fakeSource({ ok: true, token: "synthetic-selected-token", basis }), cache, clock,
+    loadDeployTargets: stubRegistry({
+      create: () => assert.fail("verification must not publish"),
+      verifyCredential: async () => {
+        // Invalidate after resolution, while this provider check is still in flight.
+        cache.delete(input);
+        assert.equal(cache.get({ ...input, basis }), undefined);
+        return { ok: true };
+      },
+    }),
+  }, input);
+  assert.equal(result?.status, "valid", "the provider did accept the probed credential");
+  assert.equal(cache.get({ ...input, basis }), undefined, "a completed stale check must not undo invalidation");
+});
+
+test("TB29: an invalidated saved-key check cannot repopulate the verification cache", async () => {
+  const writeDeps = makeWriteDeps();
+  const saved = await createPublishCredential(writeDeps, {
+    workspaceId: WORKSPACE, label: "Selected", connection: { providerId: "github-pages", token: "synthetic-selected-token" },
+  });
+  const cache = new InMemoryPublishCredentialVerificationCache();
+  const readiness = await createDbPublishCredentialSource(writeDeps).isConfigured({ workspaceId: WORKSPACE, target: "github-pages" });
+  assert.ok(readiness.configured);
+  const key = { workspaceId: WORKSPACE, target: "github-pages", basis: readiness.basis };
+  cache.set(key, { status: "valid", message: "Previous check.", checkedAt: NOW });
+  const result = await verifyPublishCredentialById({
+    ...writeDeps, cache, clock,
+    fetchFn: async () => {
+      // This ordering also covers the admin's explicit per-row Verify action.
+      cache.delete(key);
+      assert.equal(cache.get(key), undefined);
+      return new Response(JSON.stringify({ login: "selected-account" }), { status: 200 });
+    },
+  }, { workspaceId: WORKSPACE, id: saved.id });
+  assert.equal(result?.status, "valid");
+  assert.equal(cache.get(key), undefined, "a completed stale saved-key check must not undo invalidation");
+});
+
+test("TB29: rotating an environment key does not inherit the previous key's verification", async () => {
+  const env = { VERCEL_TOKEN: "synthetic-environment-key-a" };
+  const input = { workspaceId: WORKSPACE, target: "vercel" };
+  const credentialSource = createEnvPublishCredentialSource({ workspaceId: WORKSPACE, loadDeployTargets: loadBundledDeployTargets }, { env });
+  const cache = new InMemoryPublishCredentialVerificationCache();
+  let probes = 0;
+  const result = await verifyPublishCredential({ credentialSource, cache, clock, loadDeployTargets: loadBundledDeployTargets,
+    fetchFn: async () => { probes++; return new Response(JSON.stringify({ user: { username: "environment-account-a" } }), { status: 200 }); },
+  }, input);
+  assert.equal(result?.status, "valid");
+  const before = await credentialSource.isConfigured(input);
+  assert.ok(before.configured);
+  assert.deepEqual(cache.get({ ...input, basis: before.basis }), result);
+
+  env.VERCEL_TOKEN = "synthetic-environment-key-b";
+  const after = await credentialSource.isConfigured(input);
+  assert.ok(after.configured, "the replacement key is configured but has never been verified");
+  assert.equal(probes, 1, "reading readiness must not make another provider request");
+  assert.equal(cache.get({ ...input, basis: after.basis }), undefined, "key B must not inherit key A's verification or account");
+});
 
 function makeWriteDeps(): PublishCredentialWriteDeps {
   const keyring = new InMemoryKeyring();
