@@ -15,5 +15,6 @@ export async function adapterConsentBrowser({ t }: { t: TestContext }, options: 
     response.type('html').send(pageShell({ title: 'Adapter consent proof', theme: null,
       body: '<main>Adapter lifecycle</main>', documentAssets }));
   });
-  return openConsentBrowser({ fixture: f, t }, { ...options, page: '/adapter-only' });
+  const browser = await openConsentBrowser({ fixture: f, t }, { ...options, page: '/adapter-only' });
+  return { ...browser, fixture: f };
 }
