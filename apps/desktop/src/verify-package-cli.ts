@@ -2,8 +2,8 @@
  * @file The decision half of `scripts/verify-package.ts` — the BACKSTOP half of the packaging safety
  * gate (see that script's header for where it sits in `package.json`'s `package` chain and why it
  * cannot be a `quality-gates.json` gate). It locates the freshly built `app.asar`, runs the
- * byte-for-byte comparison from `./asar-verify.ts`, checks the bundled npm and node-pty's
- * spawn-helper modes, and turns the outcome
+ * byte-for-byte comparison from `./asar-verify.ts`, checks the bundled npm, node-pty's
+ * spawn-helper modes and the Electron/Chromium notices, and turns the outcome
  * into an exit code.
  *
  * Every filesystem read and every output stream is an injected port, so the whole CLI decision —
@@ -26,7 +26,7 @@ interface VerifyPackageDirent {
 interface VerifyPackageFs {
   existsSync(target: string): boolean;
   readdirSync(target: string, options: { withFileTypes: true }): VerifyPackageDirent[];
-  statSync(target: string): { mtimeMs: number };
+  statSync(target: string): { mtimeMs: number; size: number; isFile(): boolean };
 }
 
 /** A writable text sink — `process.stdout`/`process.stderr` at the composition edge. */
@@ -118,7 +118,7 @@ function asarFailure({ ports, asarPath, desktopRoot }: { ports: VerifyPackagePor
   return undefined;
 }
 
-/** The resources dirs the npm and spawn-helper checks read. The verified asar's own resources dir
+/** The resources dirs the npm, spawn-helper and notice checks read. The verified asar's own resources dir
  *  always counts, so an explicit `--asar` outside `release/` is checked too rather than passing
  *  with zero dirs. */
 function resourcesDirsFor({ ports, asarPath, desktopRoot }: { ports: VerifyPackagePorts; asarPath: string; desktopRoot: string }, _options = {}): string[] {
@@ -144,14 +144,34 @@ function ptyFailure({ ports, resourcesDirs }: { ports: VerifyPackagePorts; resou
     "packaging (it sets the execute bits) and electron-builder.yml's node-pty asarUnpack entry.\n";
 }
 
+/** Check each copy, including an extracted installer: an intact unpacked build cannot prove that
+ *  electron-builder copied the notices into the installer or update zip. A failed stat refuses
+ *  release without echoing the operating system's raw error. */
+function noticesFailure({ ports, resourcesDirs }: { ports: VerifyPackagePorts; resourcesDirs: string[] }, _optional = {}): string | undefined {
+  const failures = resourcesDirs.flatMap((dir) => ["LICENSE.electron.txt", "LICENSES.chromium.html"]
+    .map((name) => path.join(dir, "licenses", name))
+    .filter((file) => !orFallbackSync({
+      work: () => {
+        const stat = ports.fs.statSync(file);
+        return stat.isFile() && stat.size > 0;
+      },
+      fallback: false, step: "Check packaged Electron and Chromium notices",
+    })));
+  if (failures.length === 0) return undefined;
+  return `verify-package: Electron or Chromium license notices are missing, empty, or not regular files:\n  ${failures.join("\n  ")}\n` +
+    "The packaged app must ship both notices. Run `npm run stage` before packaging and check " +
+    "electron-builder.yml's licenses extraResources entries. Verify the extracted installer and update zip again.\n";
+}
+
 /**
  * Run the whole packaging backstop.
  *
  * @param input.argv the CLI arguments after the script path (`[--asar <path>]`).
  * @param input.desktopRoot the `apps/desktop` directory, the source side of the comparison.
  * @returns the process exit code: 0 when every verified file is byte-identical, npm is bundled and
- *   every node-pty spawn-helper is executable; 1 when no asar exists, nothing was verified, a
- *   mismatch was found, npm is missing, or a spawn-helper is missing or not executable.
+ *   every node-pty spawn-helper is executable, and both runtime notices are nonempty regular files;
+ *   1 when no asar exists, nothing was verified, a mismatch was found, npm is missing, a spawn-helper
+ *   is missing or not executable, or either notice is missing, empty or not a regular file.
  * @complexity O(n) in archive entries plus bundles under `release/`.
  */
 export function runVerifyPackage({ argv, desktopRoot }: { argv: readonly string[]; desktopRoot: string }, ports: VerifyPackagePorts): 0 | 1 {
@@ -167,12 +187,13 @@ export function runVerifyPackage({ argv, desktopRoot }: { argv: readonly string[
     return 1;
   }
   const resourcesDirs = resourcesDirsFor({ ports, asarPath, desktopRoot });
-  const packagedMessage = npmFailure({ ports, resourcesDirs }) ?? ptyFailure({ ports, resourcesDirs });
+  const packagedMessage = npmFailure({ ports, resourcesDirs }) ?? ptyFailure({ ports, resourcesDirs }) ?? noticesFailure({ ports, resourcesDirs });
   if (packagedMessage !== undefined) {
     ports.stderr.write(packagedMessage);
     return 1;
   }
   ports.stdout.write(`verify-package: OK — bundled npm present in ${resourcesDirs.length} resources dir(s)\n`);
+  ports.stdout.write(`verify-package: OK — Electron and Chromium notices present in ${resourcesDirs.length} resources dir(s)\n`);
   ports.stdout.write("verify-package: OK — every file byte-identical to source\n");
   return 0;
 }

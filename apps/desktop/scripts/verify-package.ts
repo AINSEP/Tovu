@@ -22,8 +22,9 @@
  * (tested there with fakes); this file only binds the real filesystem, verifier, and streams.
  *
  * Usage: node scripts/verify-package.ts [--asar <path-to-app.asar>]
- * Exit codes: 0 = every file under VERIFIED_PREFIXES is byte-identical to source.
- *             1 = a mismatch was found, or no app.asar could be located.
+ * Exit codes: 0 = source bytes, packaged resources (including Electron/Chromium notices) and
+ *                runtime dependency closure all pass verification.
+ *             1 = any required check fails, or no app.asar could be located.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";

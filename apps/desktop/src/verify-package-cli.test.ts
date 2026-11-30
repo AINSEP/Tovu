@@ -22,8 +22,8 @@ const DESKTOP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const REPO_ROOT = path.resolve(DESKTOP_ROOT, "..", "..");
 
 /** A fake tree: directories (with their children) and files (with an mtime). Unknown paths throw on read. */
-function fakeFs({ dirs = {}, files = {}, unreadable = [] }: {
-  dirs?: Record<string, string[]>; files?: Record<string, number>; unreadable?: string[];
+function fakeFs({ dirs = {}, files = {}, unreadable = [], sizes = {} }: {
+  dirs?: Record<string, string[]>; files?: Record<string, number>; unreadable?: string[]; sizes?: Record<string, number>;
 }): VerifyPackageFs {
   const isDir = (target: string) => target in dirs;
   return {
@@ -32,7 +32,10 @@ function fakeFs({ dirs = {}, files = {}, unreadable = [] }: {
       if (unreadable.includes(target) || !isDir(target)) throw Object.assign(new Error(`ENOENT ${target}`), { code: "ENOENT" });
       return dirs[target]!.map((name) => ({ name, isDirectory: () => isDir(path.join(target, name)) }));
     },
-    statSync: (target) => ({ mtimeMs: files[target] ?? 0 }),
+    statSync(target) {
+      if (unreadable.includes(target) || !(isDir(target) || target in files)) throw new Error(`Cannot stat ${target}`);
+      return { mtimeMs: files[target] ?? 0, size: sizes[target] ?? 1, isFile: () => target in files };
+    },
   };
 }
 
@@ -65,6 +68,13 @@ const macAsar = `${macApp}/Contents/Resources/app.asar`;
 const winResources = `${ROOT}/release/win-unpacked/resources`;
 const winAsar = `${winResources}/app.asar`;
 
+function noticeFiles({ resourcesDirs }: { resourcesDirs: string[] }, _optional = {}): Record<string, number> {
+  return Object.fromEntries(resourcesDirs.flatMap((dir) => [
+    [path.join(dir, "licenses/LICENSE.electron.txt"), 1],
+    [path.join(dir, "licenses/LICENSES.chromium.html"), 1],
+  ]));
+}
+
 /** release/ holding a mac bundle (nested one level), a win-unpacked tree, a stray file, and an unreadable dir. */
 function releaseTree({ macMtime, winMtime }: { macMtime: number; winMtime: number }): VerifyPackageFs {
   return fakeFs({
@@ -76,7 +86,10 @@ function releaseTree({ macMtime, winMtime }: { macMtime: number; winMtime: numbe
       [winResources]: ["app.asar"],
       [`${ROOT}/release/locked`]: [],
     },
-    files: { [macAsar]: macMtime, [winAsar]: winMtime, [`${ROOT}/release/builder-debug.yml`]: 1 },
+    files: {
+      [macAsar]: macMtime, [winAsar]: winMtime, [`${ROOT}/release/builder-debug.yml`]: 1,
+      ...noticeFiles({ resourcesDirs: [path.dirname(macAsar), winResources, "/probe/Resources"] }),
+    },
     unreadable: [`${ROOT}/release/locked`],
   });
 }
@@ -91,6 +104,7 @@ test("an explicit --asar wins over release/ and a clean comparison with npm pres
     "verify-package: checking /probe/Resources/app.asar against source under src, dist\n",
     "verify-package: 3 file(s) checked\n",
     "verify-package: OK — bundled npm present in 3 resources dir(s)\n",
+    "verify-package: OK — Electron and Chromium notices present in 3 resources dir(s)\n",
     "verify-package: OK — every file byte-identical to source\n",
   ]);
   assert.deepEqual(err, []);
@@ -166,6 +180,49 @@ test("the spawn-helper check reads the same resources dirs as the npm check", ()
   const { ports, npmChecked, ptyChecked } = harness(releaseTree({ macMtime: 5, winMtime: 9 }));
   assert.equal(runVerifyPackage({ argv: [], desktopRoot: ROOT }, ports), 0);
   assert.deepEqual(ptyChecked, npmChecked);
+});
+
+for (const resources of ["/extracted/Tovu.app/Contents/Resources", "/extracted/windows/resources"]) {
+  for (const name of ["LICENSE.electron.txt", "LICENSES.chromium.html"]) {
+    for (const defect of ["missing", "empty", "directory", "unreadable"] as const) {
+      test(`packaged notices: ${resources}, ${name} ${defect} refuses release`, () => {
+        const target = path.join(resources, "licenses", name);
+        const files = noticeFiles({ resourcesDirs: [resources] });
+        if (defect === "missing" || defect === "directory") delete files[target];
+        const fs = fakeFs({
+          files, dirs: defect === "directory" ? { [target]: [] } : {},
+          sizes: defect === "empty" ? { [target]: 0 } : {},
+          unreadable: defect === "unreadable" ? [target] : [],
+        });
+        const { ports, out, err } = harness(fs);
+        assert.equal(runVerifyPackage({ argv: ["--asar", path.join(resources, "app.asar")], desktopRoot: ROOT }, ports), 1);
+        assert.match(err.join(""), /Electron or Chromium license notices are missing, empty, or not regular files/);
+        assert.ok(err.join("").includes(target), "the refusal must identify the broken notice in the extracted app");
+        assert.match(err.join(""), /npm run stage.*electron-builder\.yml/s);
+        assert.ok(!out.some((line) => line.includes("OK")), "a refused package must not print a success");
+      });
+    }
+  }
+}
+
+test("valid notices in release cannot conceal missing notices beside an explicit extracted archive", () => {
+  const { ports, err } = harness(releaseTree({ macMtime: 9, winMtime: 5 }));
+  assert.equal(runVerifyPackage({ argv: ["--asar", "/extracted/resources/app.asar"], desktopRoot: ROOT }, ports), 1);
+  assert.ok(err.join("").includes(path.join("/extracted/resources", "licenses/LICENSE.electron.txt")));
+  assert.ok(err.join("").includes(path.join("/extracted/resources", "licenses/LICENSES.chromium.html")));
+});
+
+test("a stale release bundle missing notices refuses verification even when the selected bundle has them", () => {
+  const tree = releaseTree({ macMtime: 9, winMtime: 5 });
+  const { ports, err } = harness({
+    ...tree,
+    statSync(target) {
+      if (target === path.join(winResources, "licenses/LICENSES.chromium.html")) throw new Error("ENOENT");
+      return tree.statSync(target);
+    },
+  });
+  assert.equal(runVerifyPackage({ argv: [], desktopRoot: ROOT }, ports), 1);
+  assert.ok(err.join("").includes(path.join(winResources, "licenses/LICENSES.chromium.html")));
 });
 
 /** `createPackageWithOptions` resolves before the write stream flushes; wait for the complete size
@@ -247,6 +304,8 @@ function closureArchiveFixture(scratch: string) {
   write('Resources/tovu/dist/server.js', 'export const ok = true;');
   write('Resources/npm/bin/npx-cli.js', '// npm sentinel');
   write('Resources/npm/node_modules/@npmcli/arborist/package.json', {});
+  write('Resources/licenses/LICENSE.electron.txt', 'Electron license fixture');
+  write('Resources/licenses/LICENSES.chromium.html', '<html>Chromium notices fixture</html>');
   mkdirSync(path.join(resources, 'website'), { recursive: true });
   // Builds are forbidden in this dispatch. Exercise the actual Jini source, while the separate
   // installed-peer test continues to fail visibly until those new exports are built/published.
@@ -273,6 +332,30 @@ function closureArchiveFixture(scratch: string) {
   });
   return { tree, resources, write, run };
 }
+
+test('verify-package checks extracted notices before the archive closure audit', async () => {
+  const scratch = mkdtempSync(path.join(os.tmpdir(), 'verify-package-notices-'));
+  try {
+    const fixture = closureArchiveFixture(scratch);
+    const archive = path.join(fixture.resources, 'app.asar');
+    await packArchive(fixture.tree, archive);
+    fixture.write('Resources/licenses/LICENSE.electron.txt', '');
+    rmSync(path.join(fixture.resources, 'licenses/LICENSES.chromium.html'));
+    const refused = fixture.run(archive);
+    assert.equal(refused.status, 1, refused.stderr);
+    assert.match(refused.stderr, /Electron or Chromium license notices/);
+    assert.ok(refused.stderr.includes(path.join(fixture.resources, 'licenses/LICENSE.electron.txt')));
+    assert.ok(refused.stderr.includes(path.join(fixture.resources, 'licenses/LICENSES.chromium.html')));
+    assert.doesNotMatch(refused.stdout, /OK|staged-closure:/);
+    assert.doesNotMatch(refused.stderr, /staged-closure:/);
+    fixture.write('Resources/licenses/LICENSE.electron.txt', 'Electron license fixture');
+    fixture.write('Resources/licenses/LICENSES.chromium.html', '<html>Chromium notices fixture</html>');
+    const restored = fixture.run(archive);
+    assert.equal(restored.status, 1, restored.stderr);
+    assert.match(restored.stdout, /OK — Electron and Chromium notices present/);
+    assert.match(restored.stderr, /staged-closure: .*smol-toml/);
+  } finally { rmSync(scratch, { recursive: true, force: true }); }
+});
 
 test('verify-package audits the real archive: missing smol-toml fails, a complete archive passes', async () => {
   const scratch = mkdtempSync(path.join(os.tmpdir(), 'verify-package-closure-'));

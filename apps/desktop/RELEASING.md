@@ -170,6 +170,14 @@ check twice: once against the unpacked build, and once against the contents extr
 of the shipped `.dmg`/`.exe`. Never ship an old local `release/*` file by hand, signed or not —
 if `verify-package.ts` hasn't just passed against it, it isn't a candidate.
 
+The verifier requires both `licenses/LICENSE.electron.txt` and `licenses/LICENSES.chromium.html`
+beside the checked `app.asar`, including when `--asar` points into an extracted installer or update
+zip. Each must be a nonempty regular file. It also checks every macOS bundle and Windows resources
+directory discovered under `release/`; a good unpacked copy cannot hide notices lost from the
+extracted copy. A refusal lists the affected notice paths. Re-run staging and packaging, then verify
+the extracted artifacts again. This check covers the Electron/Chromium notices; it does not generate
+an aggregate notice for other bundled dependencies.
+
 ## Releases come from CI only
 
 Nothing is packaged or uploaded by hand from a dev machine, and no vendor CLIs get installed on
