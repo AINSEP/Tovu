@@ -67,7 +67,8 @@ export function runRegistryJourneys(
   { launch = launchPlaywright }: { launch?: LaunchRegistryStage } = {},
 ) {
   const selected = selectRegistryStages({ target });
-  const base = path.join(root, "development/test-results/registry-gates");
+  // This is runtime output created below; only development is required in a fresh checkout.
+  const base = path.join(root, "development", "test-results", "registry-gates");
   mkdirSync(base, { recursive: true });
   // A previous report must never certify a new invocation, including one that fails before setup.
   const outputDir = mkdtempSync(path.join(base, "run-"));

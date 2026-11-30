@@ -13,7 +13,8 @@ async function readEvidence(frames: readonly unknown[]) {
   state.__assistantGateSites = [{ origin: 'http://127.0.0.1:1234', runId: 'run-1', session: {
     fetch: async () => new Response(frames.map(frame => `data: ${JSON.stringify(frame)}\n\n`).join('')),
   } }];
-  const app = { evaluate: async (fn: () => unknown) => fn() } as unknown as ElectronApplication;
+  // Electron passes the argument after its main-process handle; retain that contract in this fake.
+  const app = { evaluate: async <T>(fn: (electron: unknown, input: T) => unknown, input: T) => fn(undefined, input) } as unknown as ElectronApplication;
   try { return await executionEvidence({ app }); }
   finally {
     if (previous === undefined) delete state.__assistantGateSites;

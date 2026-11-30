@@ -45,7 +45,7 @@ function observation(_required = {}, _optional = {}) {
   return { events, errors, delivered, saved, done, handlers, frontend, doneCount: () => doneCount };
 }
 
-/** Exercise the real Jini fetch agent and delivery adapter through the host's public transport. */
+/** Exercise the real Jini fetch agent and bounded reducer through the host's page-delivery binding. */
 function server({ respond }: { respond: (required: { wire: Wire; index: number }) => string }, _optional = {}) {
   const calls: Wire[] = [];
   const fetch: typeof globalThis.fetch = async (_url, init) => {

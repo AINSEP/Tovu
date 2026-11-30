@@ -151,6 +151,11 @@ it.each(Object.keys(SITE_TRANSFER_DICT))("localizes import paging in %s", locale
   }
 });
 
+it.each(Object.keys(SITE_TRANSFER_DICT))("keeps the export's product name in the dictionary for %s", locale => {
+  expect(SITE_TRANSFER_DICT[locale]).toHaveProperty("Tovu", "Tovu");
+  expect(t({ locale, key: "Tovu" })).toBe("Tovu");
+});
+
 it("preserves the site-name placeholder in the import password prompt in every locale", () => {
   const key = "Choose a password for {name}";
   expect(Object.keys(SITE_TRANSFER_DICT)).toContain("ja");

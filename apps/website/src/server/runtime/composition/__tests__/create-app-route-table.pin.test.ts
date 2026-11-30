@@ -17,6 +17,8 @@ import { createApp, createRouteDeps } from "../app.js";
  * Each row is `index | kind | method(s) path | handler names`. It pins ORDER and shape only —
  * behaviour is pinned separately (`create-app-lifecycle.pin.test.ts`, `create-app-precedence.pin.test.ts`).
  * To regenerate after an INTENDED change: `UPDATE_ROUTE_TABLE_PIN=1` then review the diff.
+ * T06 intentionally adds GET /api/site-assistant/model immediately before the visitor session
+ * routes: the header reads public model metadata without entering a chat or attaching a page.
  */
 
 const SNAPSHOT_URL = new URL("./fixtures/create-app-route-table.snapshot.json", import.meta.url);

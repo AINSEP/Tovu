@@ -156,10 +156,33 @@ async function stop(server: Server): Promise<void> {
   delete process.env[PUBLISH_TRUST_ENV_VAR];
 }
 
+type RevocationDeps = Awaited<ReturnType<typeof createSiteRouteDeps>>;
+
+/** Capture both compositions' readiness, including app work that is absent from *Ready fields. */
+function revocationApp({ deps, bootWork }: { deps: RevocationDeps; bootWork: Promise<unknown>[] }, _optional = {}) {
+  bootWork.push(...Object.entries(deps)
+    .filter(([key, value]) => key.endsWith("Ready") && value instanceof Promise)
+    .map(([, value]) => value as Promise<unknown>));
+  return createApp(deps, { onBootWork: ({ work }) => { bootWork.push(work); } });
+}
+
+async function closeRevocationFixture({ server, bootWork, db, dir }: {
+  server: Server | undefined; bootWork: Promise<unknown>[]; db: ContentDb; dir: string;
+}, _optional = {}): Promise<void> {
+  try { if (server) await stop(server); }
+  finally {
+    // Closing the raw SQLite handle bypasses the store owner's drain; finish both boots first.
+    await Promise.allSettled(bootWork);
+    db.$client.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 test("restart keeps a disconnected publisher denied on its original grant", async () => {
   const { dir, db } = await freshContentDb();
   let server: Server | undefined;
   let deps: Awaited<ReturnType<typeof createSiteRouteDeps>> | undefined;
+  const bootWork: Promise<unknown>[] = [];
   try {
     const key = await sourceKey();
     process.env[PUBLISH_TRUST_ENV_VAR] = grantDocument(key.publicKeyB64u);
@@ -167,7 +190,7 @@ test("restart keeps a disconnected publisher denied on its original grant", asyn
     deps.siteAssistantSecretKeyring = testKeyring(SOURCE_ROOT);
     assert.ok(deps.publishTrustRevocations instanceof SqlPublishTrustRevocationStore);
 
-    server = createServer(createApp(deps));
+    server = createServer(revocationApp({ deps, bootWork }));
     const socketPath = join(dir, "publish-trust.sock");
     server.listen(socketPath);
     await once(server, "listening");
@@ -189,23 +212,14 @@ test("restart keeps a disconnected publisher denied on its original grant", asyn
     await stop(server);
     deps = await createSiteRouteDeps({}, { dbPath: join(dir, "content.db"), overrides: { db, workspaceId: WORKSPACE, themesDir: join(dir, "themes") } });
     deps.siteAssistantSecretKeyring = testKeyring(SOURCE_ROOT);
-    server = createServer(createApp(deps));
+    server = createServer(revocationApp({ deps, bootWork }));
     server.listen(socketPath);
     await once(server, "listening");
     const restarted = await probe(socketPath, token);
     assert.equal(restarted.status, 401, restarted.body);
 
   } finally {
-    if (server) await stop(server);
-    if (deps) {
-      await Promise.allSettled(
-        Object.entries(deps)
-          .filter(([key, value]) => key.endsWith("Ready") && value instanceof Promise)
-          .map(([, value]) => value as Promise<unknown>)
-      );
-    }
-    db.$client.close();
-    await rm(dir, { recursive: true, force: true });
+    await closeRevocationFixture({ server, bootWork, db, dir });
   }
 });
 

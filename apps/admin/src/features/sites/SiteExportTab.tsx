@@ -144,7 +144,7 @@ function ExportList({ controller, t }: { controller: SiteExportController; t: Tr
 /** Scope and omission notices use the existing hover/tap/keyboard tip, without adding detail rows. */
 function ExportTypeCell({ share, t }: { share: SiteShare; t: Translate }, _optional = {}) {
   return <span className="site-transfer-type">
-    {share.file.endsWith(".tovu.zip") ? "Tovu" : t("Static")}
+    {share.file.endsWith(".tovu.zip") ? t("Tovu") : t("Static")}
     <TransferNoticeTip notices={siteShareNotices({ share })} t={t} />
   </span>;
 }

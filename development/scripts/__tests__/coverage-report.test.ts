@@ -112,6 +112,13 @@ test('report writes artifacts for failed/missing shards and includes never-loade
   }
 });
 
+function assertCensusTables({ markdown, excluded }: { markdown: string; excluded: string }, _optional = {}): void {
+  // Excluded files belong in the separate audit table, never in the coverage denominator.
+  const [coverageTable, exclusionNotes] = markdown.split('## Tracked source exclusions');
+  assert.doesNotMatch(coverageTable!, /^apps\/website\/src\/(helper\.test|leftover)\.ts \|/m);
+  assert.ok(exclusionNotes!.includes(`${excluded} | test or fixture`));
+}
+
 test('cloud artifacts retain never-loaded files in every scope and reject non-census LCOV records', () => {
   const repo = mkdtempSync(path.join(os.tmpdir(), 'tracked-cloud-coverage-'));
   const savedSummary = process.env.GITHUB_STEP_SUMMARY;
@@ -153,7 +160,7 @@ test('cloud artifacts retain never-loaded files in every scope and reject non-ce
     assert.match(markdown, /\*\*1\/11\*\*/);
     assert.match(markdown, /10 shards unavailable/);
     assert.ok(inventory.areas.some((row: { area: string; absent: number }) => row.area === 'site-chat' && row.absent === 1));
-    assert.doesNotMatch(markdown, /^apps\/website\/src\/(helper\.test|leftover)\.ts \|/m);
+    assertCensusTables({ markdown, excluded });
     assert.match(markdown, /Tracked source exclusions/);
   } finally {
     if (savedSummary === undefined) delete process.env.GITHUB_STEP_SUMMARY;

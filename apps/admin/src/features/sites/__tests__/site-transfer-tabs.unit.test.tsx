@@ -675,7 +675,8 @@ describe("export row notices", () => {
     const notice = "No domain was given, so sitemap.xml and feed.xml were left out.";
     render(<SiteExportTab t={t} useExport={() => exportController({ shares: [share({ notes: ["Published content only."], notices: [notice, "Published content only."] }), share({ shareId: "plain" })] })} />);
     const warning = screen.getByRole("button", { name: "Warning" });
-    expect(warning).toHaveAccessibleDescription(`Published content only. ${notice}`);
+    // The shared InfoTip keeps the same line breaks in its accessible and visual descriptions.
+    expect(warning).toHaveAccessibleDescription(`Published content only.\n${notice}`);
     const description = document.getElementById(warning.getAttribute("aria-describedby")!)!;
     expect(description.textContent).toBe(`Published content only.\n${notice}`);
     expect(document.querySelectorAll(".list-table-detail")).toHaveLength(0);
