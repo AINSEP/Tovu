@@ -56,10 +56,10 @@ async function reserveFreePort(): Promise<number> {
 type CatalogDaemon = { child: ChildProcess; output: () => string };
 type CatalogRequest = { baseUrl: string; authHeaders: { authorization: string } };
 
-function spawnCatalogDaemon({ port, site, agentEnv }: { port: number; site: Awaited<ReturnType<typeof bootSite>>; agentEnv: NodeJS.ProcessEnv }, _optional = {}): CatalogDaemon {
-  const child = spawn(process.execPath, ["--import", TSX_LOADER, DAEMON_ENTRY], {
+function spawnCatalogDaemon({ port, site, agent }: { port: number; site: Awaited<ReturnType<typeof bootSite>>; agent: ReturnType<typeof catalogAgentEnvironment> }, _optional = {}): CatalogDaemon {
+  const child = spawn(process.execPath, ["--import", agent.credentialObserver, "--import", TSX_LOADER, DAEMON_ENTRY], {
     env: {
-      ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...agentEnv,
+      ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...agent.env,
       JINI_AGENT_DAEMON_PORT: String(port), TOVU_WORKSPACE: site.deps.workspaceId,
       // ADR-070: the real daemon attaches to this site's authenticated RPC and durable run store.
       TOVU_SITE_DIR: site.siteDir, TOVU_SITE_PROCESS_CWD: site.siteDir,
@@ -205,7 +205,7 @@ test("the real daemon answers component-catalog search, describe, and a 404 over
   });
   const site = await bootSite(t, "sqlite");
   principalId = await site.deps.ownerPrincipalId;
-  daemon = spawnCatalogDaemon({ port, site, agentEnv: agent.env });
+  daemon = spawnCatalogDaemon({ port, site, agent });
   await waitForCatalogDaemon({ daemon });
   runId = await startCatalogRun({ site, daemonUrl: baseUrl, daemonToken: DAEMON_TOKEN });
   const runToken = await catalogRunCredential({ file: agent.credentialFile });

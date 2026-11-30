@@ -6,13 +6,16 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { BootedSite } from "#src/server/__tests__/helpers/unrun-site-boot";
 
 /** Script only the agent CLI; admission, credential minting and catalog HTTP stay real. */
-export function catalogAgentEnvironment({ root }: { root: string }, _optional = {}): { env: NodeJS.ProcessEnv; credentialFile: string } {
+export function catalogAgentEnvironment({ root }: { root: string }, _optional = {}): { env: NodeJS.ProcessEnv; credentialFile: string; credentialObserver: string } {
   const bin = path.join(root, "bin");
   mkdirSync(bin, { recursive: true });
   const credentialFile = path.join(root, "run-credential.json");
   const script = readFileSync(new URL("./fixtures/catalog-agent.cjs", import.meta.url), "utf8");
   writeFileSync(path.join(bin, "claude"), `#!${process.execPath}\n${script.replace('"CATALOG_CREDENTIAL_FILE"', JSON.stringify(credentialFile))}`, { mode: 0o700 });
-  return { env: { PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}` }, credentialFile };
+  const credentialObserver = path.join(root, "observe-catalog-credential.mjs");
+  const observer = readFileSync(new URL("./fixtures/observe-catalog-credential.mjs", import.meta.url), "utf8");
+  writeFileSync(credentialObserver, observer.replace('"CATALOG_CREDENTIAL_FILE"', JSON.stringify(credentialFile)), { mode: 0o600 });
+  return { env: { PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}` }, credentialFile, credentialObserver };
 }
 
 /** Persist the same staff-chat binding the real daemon verifies before exposing site tools. */
