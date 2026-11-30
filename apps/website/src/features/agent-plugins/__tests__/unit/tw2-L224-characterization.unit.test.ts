@@ -78,7 +78,10 @@ test("site migration skips files and invalid workspace folders, deduplicates act
     const tracked = { ...layout, forWorkspace: ({ workspaceId: id }: { workspaceId: string }) => { calls.push(id); return layout.forWorkspace({ workspaceId: id }); } };
     assert.deepEqual(await migrateSiteAgentPluginLayouts({ contain: containAgentPluginStatePath, layout: tracked, workspaceId: "active" }), { complete: true, moved: 0 });
     assert.equal(calls.filter(id => id === "active").length, 2);
-    assert.equal(warnings.mock.calls.filter(call => call.arguments[0] === "[agent-plugins:migration-failed] invalid legacy workspace folder bad_id").length, 1);
+    // The host binding (memory.ts invalidWorkspace) appends the redacted error to the line, so match its prefix and reason.
+    const invalid = warnings.mock.calls.map(call => String(call.arguments[0])).filter(line => line.startsWith("[agent-plugins:migration-failed] invalid legacy workspace folder bad_id "));
+    assert.equal(invalid.length, 1);
+    assert.match(invalid[0]!, /'bad_id' is not a valid workspace id/);
     assert.equal(await readFile(path.join(layout.forWorkspace({ workspaceId: "other" }).root, "example", "memory", "notes", "note.md"), "utf8"), "preserve");
   } finally { await rm(root, { recursive: true, force: true }); }
 });
