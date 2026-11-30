@@ -38,7 +38,7 @@ test("the site backup policy is the custom-credential one with a 2-minute idle c
 const MIB = 1024 * 1024;
 const POLICY_PINS = [
   ["SINGLE_HOP_HTTPS_EGRESS_POLICY", SINGLE_HOP_HTTPS_EGRESS_POLICY, { allowedSchemes: ["https"], denyPrivateAddresses: true, devHostAllowlist: [], maxRedirects: 0, connectTimeoutMs: 10_000, maxResponseBytes: 1_000_000, maxDecompressedBytes: 1_000_000 }],
-  ["MEDIA_IMPORT_EGRESS_POLICY", MEDIA_IMPORT_EGRESS_POLICY, { allowedSchemes: ["https"], denyPrivateAddresses: true, devHostAllowlist: [], maxRedirects: 3, connectTimeoutMs: 20_000, maxResponseBytes: 62_914_560, maxDecompressedBytes: 62_914_560 }],
+  ["MEDIA_IMPORT_EGRESS_POLICY", MEDIA_IMPORT_EGRESS_POLICY, { allowedSchemes: ["https"], denyPrivateAddresses: true, devHostAllowlist: [], maxRedirects: 3, connectTimeoutMs: 20_000, maxResponseBytes: 524_288_000, maxDecompressedBytes: 524_288_000 }],
   ["CUSTOM_CREDENTIALS_EGRESS_POLICY", CUSTOM_CREDENTIALS_EGRESS_POLICY, { allowedSchemes: ["https"], denyPrivateAddresses: true, devHostAllowlist: [], maxRedirects: 3, connectTimeoutMs: 10_000, maxResponseBytes: 1_000_000, maxDecompressedBytes: 1_000_000 }],
   ["SITE_BACKUP_EGRESS_POLICY", SITE_BACKUP_EGRESS_POLICY, { allowedSchemes: ["https"], denyPrivateAddresses: true, devHostAllowlist: [], maxRedirects: 3, connectTimeoutMs: 120_000, maxResponseBytes: 1_000_000, maxDecompressedBytes: 1_000_000 }],
   ["SITE_IMPORT_EGRESS_POLICY", SITE_IMPORT_EGRESS_POLICY, { allowedSchemes: ["https"], denyPrivateAddresses: true, devHostAllowlist: [], maxRedirects: 5, connectTimeoutMs: 30_000, maxResponseBytes: 300 * MIB, maxDecompressedBytes: 314_572_800 }],

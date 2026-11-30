@@ -21,9 +21,10 @@
  * the barrel.
  *
  * Architectural role: `platform/http` Tier-2 library, composition-root-facing. No dependencies
- * beyond its own package's `EgressPolicy` type.
+ * beyond its own package's `EgressPolicy` type and the host upload-limit contract.
  */
 import type { EgressPolicy } from "./ports.js";
+import { VIDEO_UPLOAD_LIMIT_BYTES } from "@tovu/contracts/upload-limits";
 
 /**
  * Fixed-method mail API HTTPS calls: private/loopback addresses are denied, no redirect
@@ -41,17 +42,17 @@ export const SINGLE_HOP_HTTPS_EGRESS_POLICY: EgressPolicy = {
 };
 
 /**
- * {@link MEDIA_IMPORT_EGRESS_POLICY}'s response cap — the transport-level BACKSTOP, deliberately set
+ * {@link MEDIA_IMPORT_EGRESS_POLICY}'s response cap — the transport-level BACKSTOP, originally set
  * above `features/media-import`'s own accept limit (`@jini-ai/cms/media`'s `MAX_DOCUMENT_BYTES`,
  * imported as `TOVU_MAX_UPLOAD_BYTES`, 50 MiB as of 2026-09-21 — this host's override of `@jini-ai/cms/media`'s
  * 10 MiB `DEFAULT_MAX_UPLOAD_BYTES`, the same cap `uploadMedia` itself is now called with) so the feature's
  * own error message is the one a caller normally sees, and this cap only fires for a response so far
  * over the line that reading it to the feature's own check would be wasted bandwidth.
  *
- * The two are NOT required to stay in lockstep and this file deliberately does not import the
- * feature's value to keep them so — `platform/**` is a Tier-2 library and may not depend on
- * `features/**` (`.dependency-cruiser.mjs`). Drift in either direction is harmless by construction:
- * the two caps only ever change WHICH of two rejections a caller gets, never whether an over-cap
+ * The owner raised video admission to 500 MiB on 2026-11-24. The former 60 MiB backstop now
+ * clips admissible movies before conversion, so read the host contract instead of a feature value:
+ * `platform/**` is a Tier-2 library and may not depend on `features/**` (`.dependency-cruiser.mjs`).
+ * The transport and feature caps only ever change WHICH of two rejections a caller gets, never whether an over-cap
  * response is accepted. A body whose BYTES this cap clips arrives flagged `bodyBytesTruncated`
  * (`client.ts`'s `capResponse`), and the feature refuses that outright rather than persisting a
  * corrupt image — so neither an equal, larger, nor smaller value here can produce a silently
@@ -59,7 +60,7 @@ export const SINGLE_HOP_HTTPS_EGRESS_POLICY: EgressPolicy = {
  * both body shapes, and this cap is crossed by the LOSSY text decode of any large image long before
  * the bytes reach it (2026-09-06, MI-01).
  */
-const MEDIA_IMPORT_MAX_RESPONSE_BYTES = 60 * 1024 * 1024;
+const MEDIA_IMPORT_MAX_RESPONSE_BYTES = VIDEO_UPLOAD_LIMIT_BYTES;
 
 /**
  * A single HTTPS GET fetching an IMAGE FILE from a URL the ASSISTANT supplied — today only
@@ -80,10 +81,9 @@ const MEDIA_IMPORT_MAX_RESPONSE_BYTES = 60 * 1024 * 1024;
  *    agent-supplied URL safe to follow at all.
  * 2. **The response is a file, not a JSON envelope.** 1 MB would reject the overwhelming majority of
  *    real images (the incident that motivated this tool involved a 3.29 MB 2048x1152 PNG). The cap
- *    here is `features/media-import`'s own {@link MEDIA_IMPORT_MAX_RESPONSE_BYTES} (60 MiB, ~20%
- *    above `TOVU_MAX_UPLOAD_BYTES`'s 50 MiB, 2026-09-21) — slightly above
- *    what that feature will itself accept, so the feature's own cap is what a caller hits first and
- *    the policy cap only ever fires as a backstop. Either way the bytes are never silently
+ *    here is {@link MEDIA_IMPORT_MAX_RESPONSE_BYTES}, bound to the owner's 500 MiB video limit.
+ *    The upload service still enforces 50 MiB on non-video bytes after sniffing. The transport
+ *    must admit the largest allowed video so conversion can keep the original. Bytes are never silently
  *    truncated into a corrupt image: `client.ts` flags `bodyBytesTruncated`, and the feature refuses
  *    a byte-truncated response outright.
  * 3. **A file download is slower than an API call.** 10 s is a realistic timeout for a JSON endpoint

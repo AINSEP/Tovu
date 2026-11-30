@@ -137,7 +137,7 @@ test("the PNG fixture's bytes are NOT recoverable through a UTF-8 round trip —
   );
 });
 
-test("the outbound request is a bounded GET that asks for an image and nothing else", async () => {
+test("the outbound request is a bounded GET that asks for images, video and WebVTT captions", async () => {
   const client = new FakeHttpClient([imageResponse(REAL_PNG)]);
 
   await fetchImage({ deps: { httpClient: client }, url: URL_UNDER_TEST });
@@ -148,7 +148,7 @@ test("the outbound request is a bounded GET that asks for an image and nothing e
   assert.equal(client.calls[0]!.timeoutMs, MEDIA_IMPORT_TIMEOUT_MS);
   assert.equal(client.calls[0]!.totalDeadlineMs, undefined, "active media transfers have no implicit total deadline");
   assert.equal(client.calls[0]!.body, undefined, "an import must never send a request body");
-  assert.deepEqual(client.calls[0]!.headers, { Accept: "image/*, video/*" });
+  assert.deepEqual(client.calls[0]!.headers, { Accept: "image/*, video/*, text/vtt" });
 });
 
 // ---------------------------------------------------------------------------
@@ -247,10 +247,10 @@ test("a '.png.html' double-extension URL is decided by its bytes, not by either 
   await assert.rejects(() => fetchImage({ deps: { httpClient: client }, url: "https://cdn.example.com/a/photo.png.html" }), /its actual bytes are 'text\/html'/);
 });
 
-test("IMPORTABLE_CONTENT_TYPES includes SVG for sanitized ingest alongside raster images and video", () => {
+test("IMPORTABLE_CONTENT_TYPES includes SVG for sanitized ingest alongside raster images, video and WebVTT captions", () => {
   assert.deepEqual(
     [...IMPORTABLE_CONTENT_TYPES].sort(),
-    ["image/avif", "image/gif", "image/jpeg", "image/png", "image/svg+xml", "image/webp", "video/mp4", "video/quicktime", "video/webm", "video/x-m4v"]
+    ["image/avif", "image/gif", "image/jpeg", "image/png", "image/svg+xml", "image/webp", "text/vtt", "video/mp4", "video/quicktime", "video/webm", "video/x-m4v"]
   );
 });
 
