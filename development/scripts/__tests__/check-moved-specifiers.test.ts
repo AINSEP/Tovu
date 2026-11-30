@@ -6,11 +6,60 @@
  * tracked in `development/open-bugs.md` until their moves land.
  */
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { MOVED_MODULES, findOldSpecifierImports, scanRepoForOldSpecifiers } from "../check-moved-specifiers.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
+
+/** Exercise the real CLI, including URL-escaped checkout paths, without scanning the real tree. */
+function runScanner({ t, files }: { t: TestContext; files: Record<string, string> }, { viaLink = false } = {}) {
+  const root = mkdtempSync(path.join(tmpdir(), "tovu moved scanner-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const script = path.join(root, "development/scripts/check-moved-specifiers.ts");
+  mkdirSync(path.dirname(script), { recursive: true });
+  copyFileSync(path.join(REPO_ROOT, "development/scripts/check-moved-specifiers.ts"), script);
+  writeFileSync(path.join(root, "package.json"), '{"type":"module"}');
+  for (const [relative, text] of Object.entries(files)) {
+    const file = path.join(root, relative);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  }
+  const entry = viaLink ? path.join(root, "scanner-link.ts") : script;
+  if (viaLink) symlinkSync(script, entry);
+  return spawnSync(process.execPath, [entry], { cwd: tmpdir(), encoding: "utf8" });
+}
+
+test("old-specifier CLI: an old import fails from a checkout path containing spaces", (t) => {
+  const result = runScanner({ t, files: {
+    "apps/website/src/example.ts": 'import { x } from "#src/features/post/contracts";',
+  } });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /old specifier: apps\/website\/src\/example.ts -> #src\/features\/post\/contracts/);
+});
+
+test("old-specifier CLI: a revived shell fails even without an import", (t) => {
+  const result = runScanner({ t, files: { "apps/website/src/platform/oauth/ports.ts": "export {};" } });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /apps\/website\/src\/platform\/oauth\/ports.ts \(deleted shell is back\)/);
+});
+
+test("old-specifier CLI: invoking through a symlink still enforces the guard", (t) => {
+  const result = runScanner({ t, files: {
+    "apps/website/src/example.ts": 'import { x } from "#src/features/post/contracts";',
+  } }, { viaLink: true });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /old specifier: apps\/website\/src\/example.ts/);
+});
+
+test("old-specifier CLI: clean source succeeds from an unrelated working directory", (t) => {
+  const result = runScanner({ t, files: { "apps/website/src/example.ts": 'import { x } from "@jini-ai/core/text";' } });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, "");
+});
 
 test("old-specifier: no source in apps/, packages/, content/ or development/ imports a moved module's old path", () => {
   assert.deepEqual(scanRepoForOldSpecifiers({ repoRoot: REPO_ROOT }), []);

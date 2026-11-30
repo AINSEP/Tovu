@@ -9,7 +9,7 @@
     "prebuild": "npm --prefix ../../packages/contracts run build",
     "prebuild:local": "npm --prefix ../../packages/contracts run build",
     "dev": "vite",
-    "build": "node ../../development/scripts/check-no-linked-jini.mjs && vite build",
+    "build": "npm --prefix ../.. run check:moved-specifiers && node ../../development/scripts/check-no-linked-jini.mjs && vite build",
     "build:local": "vite build",
     "preview": "vite preview --port 5173",
     "typecheck": "tsc --noEmit",
