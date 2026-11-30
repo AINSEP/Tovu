@@ -51,10 +51,10 @@ describe("page-preview fullscreen control positioning", () => {
     expect(fab).toMatch(/z-index\s*:\s*[1-9]/);
   });
 
-  it("opens the hint leftwards from the button's right edge, so it is never clipped on the right", () => {
+  it("opens the hint inward from the button's inline-end edge, so it clears that edge", () => {
     const tip = declarationsFor(".page-preview-fab-tip");
     expect(tip).toMatch(/position\s*:\s*absolute/);
-    expect(tip).toMatch(/right\s*:\s*0/);
+    expect(tip).toMatch(/inset-inline-end\s*:\s*0/);
     expect(tip).toMatch(/white-space\s*:\s*nowrap/);
   });
 });

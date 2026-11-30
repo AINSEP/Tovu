@@ -14,7 +14,7 @@ describe("phone row wrapping", () => {
     expect(effectiveDeclarationsFor(stylesheet, ".jini-plugin-row-summary")).toContain("flex-basis: auto;");
   });
 
-  it("starts the open toolbar's character count at the left, clear of the floating chat button", () => {
-    expect(effectiveDeclarationsFor(stylesheet, '.editor-toolbar[data-more-open="true"] .jini-post-toolbar__count')).toContain("margin-left: 0;");
+  it("starts the open toolbar's character count at inline start, clear of the floating chat button", () => {
+    expect(effectiveDeclarationsFor(stylesheet, '.editor-toolbar[data-more-open="true"] .jini-post-toolbar__count')).toContain("margin-inline-start: 0;");
   });
 });

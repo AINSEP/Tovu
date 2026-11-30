@@ -483,7 +483,7 @@ body:has(> .row-menu-popup, > .jini-row-menu-popup) .chat-fab { z-index: 69; }
 }
 /* The shared InfoTip trigger, showing the subagents icon instead of ⓘ: normal pointer (no `help`
    question-mark cursor) and the icon's own size, not the 1.1rem circle the ⓘ glyph uses. */
-.admin-chat-dock .jini-chat-pane__subagents .info-tip { margin-left: 0; }
+.admin-chat-dock .jini-chat-pane__subagents .info-tip { margin-inline-start: 0; }
 .admin-chat-dock .jini-chat-pane__subagents .info-tip-icon--custom {
   width: auto; height: auto; padding: 0.2rem; border-radius: var(--r-sm); color: var(--muted); cursor: default;
 }
