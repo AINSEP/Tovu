@@ -219,9 +219,12 @@ test("admin redirects create route: a body-less request (no req.body at all, dir
   const { app, deps } = buildTestApp();
   const handler = extractRouteHandler(app, "post", "/api/admin/v1/workspaces/:workspaceId/redirects");
   const { res, capture } = createCapturingResponse();
+  // The admin mount authenticates before it parses; requireAdminSession is not in a direct invoke,
+  // so supply the principal it would have left on res.locals.
+  res.locals.principal = { id: "operator-redirects" };
 
   await handler({ params: { workspaceId: deps.workspaceId } }, res);
 
-  assert.equal(capture.statusCode, 400);
+  assert.equal(capture.statusCode, 400, JSON.stringify(capture));
   assert.deepEqual(capture.jsonBody, { error: "matchType must be one of exact/prefix/wildcard/regex", code: "VALIDATION_ERROR" });
 });
