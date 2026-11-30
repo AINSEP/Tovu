@@ -262,7 +262,7 @@ test("detach unsubscribes and is a no-op for an unknown subscription", async () 
   assert.equal(activeSubscriptions(), 0);
 });
 
-test("only the owning sender can detach; neither sender can replace an active subscription", async () => {
+test("reattach scopes subscription IDs and detach to each sender while rejecting that sender's duplicates", async () => {
   const events: ((event: RunProtocolEvent) => void)[] = [];
   const released: string[] = [];
   const { invoke, calls, activeSubscriptions } = setup({ stream: async ({ onEvent, runId }) => {
@@ -273,18 +273,54 @@ test("only the owning sender can detach; neither sender can replace an active su
   const second = fakeSender();
   await invoke(WORKSPACE_CHAT_IPC.reattach, first.sender, { subscriptionId: "s1", runId: "first" });
   await invoke(WORKSPACE_CHAT_IPC.detach, second.sender, { subscriptionId: "s1" });
+  assert.deepEqual(released, [], "another sender cannot detach the first subscription");
+  await invoke(WORKSPACE_CHAT_IPC.reattach, second.sender, { subscriptionId: "s1", runId: "second" });
   for (const { sender } of [first, second]) {
     await assert.rejects(async () => invoke(WORKSPACE_CHAT_IPC.reattach, sender, { subscriptionId: "s1", runId: "other" }), /subscription ID is already in use/);
     await assert.rejects(async () => invoke(WORKSPACE_CHAT_IPC.start, sender, { subscriptionId: "s1", prompt: "hi", agentId: "claude" }), /subscription ID is already in use/);
   }
   assert.deepEqual(calls.startTurn, []);
-  assert.deepEqual(calls.stream, [{ runId: "first", afterCursor: null }]);
+  assert.deepEqual(calls.stream, [{ runId: "first", afterCursor: null }, { runId: "second", afterCursor: null }]);
   assert.deepEqual(released, []);
+  assert.equal(activeSubscriptions(), 2);
   events[0]!(ev("text"));
   assert.deepEqual(first.sent, [{ kind: "event", subscriptionId: "s1", event: ev("text") }]);
   assert.deepEqual(second.sent, []);
   await invoke(WORKSPACE_CHAT_IPC.detach, first.sender, { subscriptionId: "s1" });
   assert.deepEqual(released, ["first"]);
+  assert.equal(activeSubscriptions(), 1);
+  events[0]!(ev("end"));
+  events[1]!(ev("text"));
+  assert.deepEqual(first.sent, [{ kind: "event", subscriptionId: "s1", event: ev("text") }]);
+  assert.deepEqual(second.sent, [{ kind: "event", subscriptionId: "s1", event: ev("text") }]);
+  events[1]!(ev("end"));
+  assert.deepEqual(released, ["first", "second"]);
+  assert.deepEqual(second.sent.slice(1), [
+    { kind: "event", subscriptionId: "s1", event: ev("end") },
+    { kind: "closed", subscriptionId: "s1", reason: "terminal" },
+  ]);
+  assert.equal(activeSubscriptions(), 0);
+});
+
+test("start reserves equal subscription IDs independently across senders while the runtime boots", async () => {
+  const ready = deferred<void>();
+  const { invoke, calls, activeSubscriptions } = setup({ ready: ready.promise });
+  const first = fakeSender();
+  const second = fakeSender();
+  const input = { subscriptionId: "s1", prompt: "hi", agentId: "claude" };
+  const starting = Promise.all([
+    invoke(WORKSPACE_CHAT_IPC.start, first.sender, input),
+    invoke(WORKSPACE_CHAT_IPC.start, second.sender, input),
+  ]);
+  ready.resolve(undefined);
+  assert.deepEqual(await starting, [{ runId: "run-1" }, { runId: "run-1" }]);
+  assert.equal(calls.startTurn!.length, 2);
+  assert.equal(activeSubscriptions(), 2);
+  await invoke(WORKSPACE_CHAT_IPC.detach, first.sender, { subscriptionId: "s1" });
+  assert.deepEqual(calls.unsubscribe, ["run-1"]);
+  assert.equal(activeSubscriptions(), 1);
+  await invoke(WORKSPACE_CHAT_IPC.detach, second.sender, { subscriptionId: "s1" });
+  assert.deepEqual(calls.unsubscribe, ["run-1", "run-1"]);
   assert.equal(activeSubscriptions(), 0);
 });
 
