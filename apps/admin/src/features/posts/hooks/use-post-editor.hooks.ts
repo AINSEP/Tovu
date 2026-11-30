@@ -498,6 +498,8 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   // `PostEditor.tsx`), so an operator can click Save then Publish (or double-click either) before
   // the first request settles.
   const settlement = useSettlementGeneration();
+  // Recovery reads cannot claim a Save generation: a failed read would orphan its pending flag.
+  const recoverySettlement = useSettlementGeneration();
 
   // Standing-draft autosave (2026-09-06) — see `use-standing-draft-autosave.hooks.ts`'s own header
   // for the ordering guarantee `clearStandingDraft` relies on. Keyed on the loaded row's real id, not
@@ -729,13 +731,25 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
 
   const loadInputs = useRef({ port, navigate, t, takeLoadedRow, clearLoadedRow });
   loadInputs.current = { port, navigate, t, takeLoadedRow, clearLoadedRow };
-  useEffect(() => {
-    if (postId === savedRouteSlug.current) return;
-    let cancelled = false;
-    const { port, navigate, t, clearLoadedRow } = loadInputs.current;
+  function resetForRouteLoad({ clearLoadedRow }: { clearLoadedRow: () => void }, _optional = {}): void {
+    // A response for the previous post must never replace this route's draft or recovery choices.
+    settlement.next();
+    recoverySettlement.next();
+    savedRouteSlug.current = null;
     firstSaveRequest.current = null;
+    setSaving(false);
+    setOriginal(null);
+    setSaveConflict(null);
+    setMessage(null);
     setPost(null); clearLoadedRow(); // the new route has nothing in the editor yet
     setError(null);
+  }
+  useEffect(() => {
+    // Consume only the immediate rename navigation; a later visit must fetch the row again.
+    if (postId === savedRouteSlug.current) { savedRouteSlug.current = null; return; }
+    let cancelled = false;
+    const { port, navigate, t, clearLoadedRow } = loadInputs.current;
+    resetForRouteLoad({ clearLoadedRow });
     // Loaded together (not two independent effects) so the template default below never races: the
     // owner's own ordering request ("default to the template... I don't want it to be no template
     // chosen") needs `activeThemeTemplates` in hand at the exact moment `post.templateChoice` is
@@ -941,6 +955,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     // doc for why a synchronous ref bump, not `useState`, is what makes two same-tick calls (a
     // double-click, or Save then Publish before either disables) each see the other's claim.
     const generation = settlement.next();
+    recoverySettlement.next();
     setSaving(true);
     setMessage(null);
     setError(null);
@@ -1071,7 +1086,10 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
    */
   async function saveOverwritingConflict(): Promise<void> {
     const attemptedStatus = saveConflict?.attemptedStatus;
+    const generation = recoverySettlement.next();
     const fresh = await port.getPost({ id: entryId }).then(({ post: p }) => p, () => null);
+    // Navigation or a newer Save owns the editor before this recovery read has settled.
+    if (!recoverySettlement.isCurrent({ generation })) return;
     if (!fresh) {
       setError(t("could not re-read the current version — your changes are still here, try again"));
       return;
