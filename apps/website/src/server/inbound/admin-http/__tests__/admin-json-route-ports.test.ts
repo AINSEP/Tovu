@@ -68,7 +68,7 @@ async function serve(options: ServeOptions = {}) {
   mountPublicJsonRoute({ errors: createRouteIncidentReporter().errors, app, spec: defineJsonRoute<void, void, object>({ method: "get", path: "/public/probe",
     parse: () => ok({ value: undefined }), handle: async () => { throw new Error("private"); } }), deps: {},
   failure: { operation: "probe:public", visitorError: "The site couldn’t load the probe." } });
-  const server = app.listen(0);
+  const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const send = async (body: unknown, workspace = "local") => {
@@ -135,7 +135,7 @@ test("a deployment-level path without :workspaceId never runs the workspace guar
   mountAdminJsonRoute({ errors: createRouteIncidentReporter().errors, app, spec: defineJsonRoute<void, { ok: true }, object, { id: string }>({ method: "get", path: "/api/admin/v1/deployment-probe",
     parse: () => ok({ value: undefined }), handle: async () => ok({ value: { ok: true as const } }) }),
   deps: { workspaceId: "local", authorize: async () => ({ allowed: true, reason: "ok" }) } as never });
-  const server = app.listen(0);
+  const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/admin/v1/deployment-probe`);
@@ -242,7 +242,7 @@ test("bound admin mounts use one site reporter without changing the failure enve
   const app = express();
   app.use((_req, res, next) => { res.locals.principal = { id: "caller", kind: "user" }; res.locals.failureReporter = fixture.reporter; next(); });
   mountAdminJsonRoute({ app, errors, spec: probeRoute([]), deps: { probe: true, workspaceId: "local", authorize: async () => ({ allowed: true, reason: "ok" }) } as never });
-  const server = app.listen(0);
+  const server = app.listen(0, "127.0.0.1");
   t.after(() => new Promise((resolve) => server.close(resolve)));
   await new Promise((resolve) => server.once("listening", resolve));
   const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/admin/v1/workspaces/local/probe`, { method: "POST" });
@@ -253,7 +253,7 @@ test("bound admin mounts use one site reporter without changing the failure enve
   const failedApp = express();
   failedApp.use((_req, res, next) => { res.locals.principal = { id: "caller" }; next(); });
   mountAdminJsonRoute({ app: failedApp, errors, spec: defineJsonRoute<void, never, object, { id: string }>({ method: "get", path: "/bound", parse: () => ok({ value: undefined }), handle: async () => { throw failure; } }), deps: { workspaceId: "local", authorize: async () => ({ allowed: true, reason: "ok" }) } });
-  const failedServer = failedApp.listen(0);
+  const failedServer = failedApp.listen(0, "127.0.0.1");
   t.after(() => new Promise((resolve) => failedServer.close(resolve)));
   await new Promise((resolve) => failedServer.once("listening", resolve));
   const failed = await fetch(`http://127.0.0.1:${(failedServer.address() as AddressInfo).port}/bound`);
@@ -275,7 +275,7 @@ test("an opted-in admin rejection still reaches Express error middleware", async
   let forwarded: unknown;
   const middleware: ErrorRequestHandler = (error, _req, res, _next) => { forwarded = error; res.status(error.status).json({ error: "host-selected" }); };
   app.use(middleware);
-  const server = app.listen(0);
+  const server = app.listen(0, "127.0.0.1");
   t.after(() => new Promise((resolve) => server.close(resolve)));
   await new Promise((resolve) => server.once("listening", resolve));
   const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/forwarded`);
@@ -298,7 +298,7 @@ test("an opted-in admin mount answers a failure its failureFor claims itself, as
   let forwarded: unknown;
   const middleware: ErrorRequestHandler = (error, _req, res, _next) => { forwarded = error; res.status(418).json({ error: "host-selected" }); };
   app.use(middleware);
-  const server = app.listen(0);
+  const server = app.listen(0, "127.0.0.1");
   t.after(() => new Promise((resolve) => server.close(resolve)));
   await new Promise((resolve) => server.once("listening", resolve));
   const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/claimed`);

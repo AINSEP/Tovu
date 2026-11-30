@@ -544,7 +544,7 @@ test("external-mcp: without a session a malformed or valid PUT is the redacted 5
   const app = express();
   app.use(express.json());
   createExternalMcpModule(deps).registerRoutes?.({ errors: routeErrors, app });
-  const server = app.listen(0);
+  const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const url = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}/api/admin/v1/workspaces/${deps.workspaceId}/mcp-servers/s1`;

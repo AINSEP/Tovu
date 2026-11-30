@@ -35,7 +35,7 @@ async function harness() {
     authorizeOwner: screenshotOwnerFrom({ ownerPrincipalId: async () => "owner" }),
   }, {});
   mountScreenshotCleanup({ app, retention, adminPorts: { errors: createRouteIncidentReporter().errors, mount: mountAdminJsonRoute, deps: { workspaceId: WS, authorize: (() => ({ ok: true })) as never }, origin: adminSameOriginWrites } });
-  const server = app.listen(0);
+  const server = app.listen(0, "127.0.0.1");
   await new Promise<void>(resolve => server.once("listening", resolve));
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const call = async (route: string, body: unknown, { principal = "owner", sameOrigin = true } = {}) => {

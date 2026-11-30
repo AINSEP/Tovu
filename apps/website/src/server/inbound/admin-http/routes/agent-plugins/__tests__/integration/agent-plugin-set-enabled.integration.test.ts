@@ -861,7 +861,7 @@ test("AGENT_PLUGIN_SET_ENABLED: deferral — without a session a malformed body 
     const app = express();
     app.use(express.json());
     registerAgentPluginSetEnabledRoute({ errors: routeErrors, app, deps: routeDeps });
-    const server = app.listen(0);
+    const server = app.listen(0, "127.0.0.1");
     await new Promise((resolve) => server.once("listening", resolve));
     t.after(() => new Promise((resolve) => server.close(resolve)));
     const baseUrl = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}`;

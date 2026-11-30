@@ -145,7 +145,7 @@ test("F2: the hosted start's 302 is byte-identical to the hand-written res.redir
     const opened = await fetch(link, { redirect: "manual", headers });
     const cookies = opened.headers.getSetCookie();
     assert.equal(cookies[0], "upstream=1; Path=/", "an earlier middleware's cookie is kept, not replaced");
-    const oracleServer = legacyRedirect({ location: authorizationUrl, cookie: cookies[1]! }).listen(0);
+    const oracleServer = legacyRedirect({ location: authorizationUrl, cookie: cookies[1]! }).listen(0, "127.0.0.1");
     t.after(() => { oracleServer.close(); });
     await new Promise((resolve) => oracleServer.once("listening", resolve));
     const { port } = oracleServer.address() as { port: number };

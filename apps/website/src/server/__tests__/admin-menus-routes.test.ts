@@ -1160,7 +1160,7 @@ async function serveUpdateTreeWithGrant(grantCapabilities: readonly string[], rb
     next();
   });
   registerAdminMenuUpdateTreeRoute({ errors: routeErrors, app, deps });
-  const server = app.listen(0);
+  const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   const port = (server.address() as import("node:net").AddressInfo).port;
   const put = async () => {
@@ -1212,7 +1212,7 @@ test("menus: deferral is per mount — update-tree keeps its 400 without a sessi
   app.use(express.json());
   registerAdminMenuUpdateTreeRoute({ errors: routeErrors, app, deps });
   registerAdminMenuGetRoute({ errors: routeErrors, app, deps });
-  const server = app.listen(0);
+  const server = app.listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const url = `http://127.0.0.1:${(server.address() as import("node:net").AddressInfo).port}/api/admin/v1/workspaces/${deps.workspaceId}/menus/m1`;
