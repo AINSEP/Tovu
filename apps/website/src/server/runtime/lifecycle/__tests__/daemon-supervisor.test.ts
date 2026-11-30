@@ -7,7 +7,7 @@ import { EventEmitter, once } from "node:events";
 import { existsSync } from "node:fs";
 import test from "node:test";
 
-import { getReadinessSnapshot, clearAssistantDaemonFailure, setReadinessSnapshot } from "../readiness-state.js";
+import { getReadinessSnapshot, getAssistantDaemonFailureReasonCode, clearAssistantDaemonFailure, setReadinessSnapshot } from "../readiness-state.js";
 import {
   createDaemonSupervisor,
   createRealDaemonProcessPorts,
@@ -302,6 +302,48 @@ test("PORT_IN_USE exits are described with the real reason instead of a generic 
   const entry = getReadinessSnapshot().modules.find((m) => m.name === "assistant-daemon");
   const latchedReason = entry?.lifecycle.status === "failed" ? entry.lifecycle.reasonCode : undefined;
   assert.match(latchedReason ?? "", /could not bind 127\.0\.0\.1:4319 — address already in use/);
+});
+
+test("an unexpected signal is preserved in readiness and lifecycle logs, and retry clears its stale failure", (t) => {
+  const children = [createFakeDaemonProcess(), createFakeDaemonProcess()];
+  const pending = new Map<() => void, number>();
+  const lines: string[] = [];
+  let clock = Date.UTC(2026, 0, 2, 3, 4, 5);
+  let spawns = 0;
+  const now = () => clock;
+  const supervisor = createDaemonSupervisor({
+    spawnDaemonProcess: () => children[spawns++].handle,
+    now,
+    daemonPort: "4772",
+    policy: createRespawnPolicy({ now, backoffScheduleMs: [19], crashLoopMaxFailures: 3 }),
+    quietRoutineLifecycle: false,
+    log: line => lines.push(line),
+    scheduler: { schedule: ({ run, delayMs }) => {
+      pending.set(run, delayMs);
+      return () => { pending.delete(run); };
+    } },
+  });
+  t.after(() => supervisor.shutdown());
+  supervisor.start();
+  assert.equal(getAssistantDaemonFailureReasonCode(), null);
+
+  children[0].emitExit(null, "SIGABRT");
+
+  assert.equal(getAssistantDaemonFailureReasonCode(), "agent daemon exited unexpectedly (code null, signal SIGABRT)");
+  assert.deepEqual(lines, [
+    "[daemon-supervisor] 2026-01-02T03:04:05.000Z spawned agent daemon pid=987654321",
+    "[daemon-supervisor] 2026-01-02T03:04:05.000Z agent daemon pid=987654321 exited (code=null, signal=SIGABRT, deliberate=false) — any run in flight died with it",
+  ]);
+  assert.deepEqual([...pending.values()], [19]);
+  assert.equal(spawns, 1, "the replacement waits for the scheduled retry");
+  const [retry] = pending.keys();
+  assert.ok(retry);
+  pending.delete(retry);
+  clock += 19;
+  retry();
+  assert.equal(spawns, 2);
+  assert.equal(getAssistantDaemonFailureReasonCode(), null, "the replacement must clear the previous signal failure");
+  assert.equal(pending.size, 0);
 });
 
 // -------------------------------------------------------------------------------------------
