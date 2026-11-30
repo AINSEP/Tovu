@@ -7,6 +7,9 @@ import { deleteRedirectBody, importRulesLabel } from '@jini-ai/admin/screens/red
 import { PublishSectionButton } from '../../features/publish-content/publish-section-button-binding';
 import { createRedirectsTranslator } from './redirects-ports';
 
+type RedirectsFeature = ReturnType<typeof redirects<HostModulePage, LazyTabView>>;
+type RedirectsScopeProvider = RedirectsFeature['react']['Provider'];
+
 // The host Provider wraps the package Provider, so its element type is host-owned.
 type HostRedirectsModule = Omit<ReturnType<typeof redirects<HostModulePage, LazyTabView>>, 'react'> & {
   react: Omit<ReturnType<typeof redirects<HostModulePage, LazyTabView>>['react'], 'Provider'> & {
@@ -17,25 +20,29 @@ type HostRedirectsModule = Omit<ReturnType<typeof redirects<HostModulePage, Lazy
 
 /** Compose live host localization and markup slots without rebuilding the module scope.
  * @returns Stable Provider/page bindings; locale refreshes preserve drafts and lazy-hit state.
- * @example createHostRedirectsModule({});
+ * @example createHostRedirectsModule({ useAdminLocaleHook });
  */
 export function createHostRedirectsModule({ useAdminLocaleHook }: { useAdminLocaleHook: UseAdminLocaleHook }, _optional: Record<string, never> = {}): HostRedirectsModule {
   const feature = redirects({ ui: reactModuleUi });
-  const ScopeProvider = feature.react.Provider;
   // Resolve locale once for this screen, not independently for each row's hit-count cell.
-  function Provider({ admin, children }: Parameters<typeof ScopeProvider>[0]) {
-    const locale = useAdminLocaleHook({}, {});
-    const options = useMemo<RedirectsReactOptions>(() => ({
-      locale,
-      t: createRedirectsTranslator({ locale }),
-      headerActions: createElement(PublishSectionButton, { section: 'redirects' }),
-      slots: { renderMessage: ({ key, vars, shapeCode }) => key === 'importRulesLabel'
-        ? importRulesLabel({ locale: locale }, { _shapeCode: shapeCode })
-        : deleteRedirectBody({ locale: locale, fromPattern: String(vars?.fromPattern) }) },
-    }), [locale]);
-    return createElement(ScopeProvider, { admin, options, children });
+  function Provider(props: Parameters<RedirectsScopeProvider>[0]) {
+    return createElement(RedirectsModuleProvider, { ...props, ScopeProvider: feature.react.Provider, useAdminLocaleHook });
   }
   return { ...feature, react: { ...feature.react, Provider, loadingContent: createElement(RedirectsModuleLoading, { useAdminLocaleHook }) } };
+}
+
+/** Inject locale at the consuming component while the factory keeps a stable scope binding. */
+export function RedirectsModuleProvider({ admin, children, ScopeProvider, useAdminLocaleHook }: Parameters<RedirectsScopeProvider>[0] & { ScopeProvider: RedirectsScopeProvider; useAdminLocaleHook: UseAdminLocaleHook }): ReactElement {
+  const locale = useAdminLocaleHook({}, {});
+  const options = useMemo<RedirectsReactOptions>(() => ({
+    locale,
+    t: createRedirectsTranslator({ locale }),
+    headerActions: createElement(PublishSectionButton, { section: 'redirects' }),
+    slots: { renderMessage: ({ key, vars, shapeCode }) => key === 'importRulesLabel'
+      ? importRulesLabel({ locale: locale }, { _shapeCode: shapeCode })
+      : deleteRedirectBody({ locale: locale, fromPattern: String(vars?.fromPattern) }) },
+  }), [locale]);
+  return createElement(ScopeProvider, { admin, options, children });
 }
 
 /** Keep the original translated notice during host-scope and lazy-page loading. */

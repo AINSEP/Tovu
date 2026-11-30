@@ -24,6 +24,7 @@ const useHostRecoveryKit = (args: OwnerRecoveryHookArgs) => useOwnerRecoveryKit(
 const useHostDesktopOwnerReset = (args: OwnerRecoveryHookArgs) => useDesktopOwnerReset(args, { useOwnerPasswordResetHook: useOwnerPasswordReset });
 
 type SecurityFeature = ReturnType<typeof security<HostModulePage, LazyTabView>>;
+type SecurityScopeProvider = SecurityFeature['react']['Provider'];
 // The host Provider wraps the package Provider, so its element type is host-owned.
 type HostSecurityModule = Omit<SecurityFeature, 'react'> & {
   react: Omit<SecurityFeature['react'], 'Provider'> & { Provider: ComponentType<{ admin: Parameters<SecurityFeature['react']['Provider']>[0]['admin']; children: ReactNode }>; loadingContent: ReactElement };
@@ -41,7 +42,7 @@ function OwnerControls({ locale, ports }: { locale: string; ports: SecurityOwner
 
 /** Compose live Security localization, owner controls and host slots without rebuilding the module.
  * @returns Stable Provider/page bindings; a locale change keeps the mounted tab and its controllers.
- * @example createHostSecurityModule({});
+ * @example createHostSecurityModule({ useAdminLocaleHook });
  */
 export function createHostSecurityModule({ useAdminLocaleHook }: { useAdminLocaleHook: UseAdminLocaleHook }, { ownerPorts = hostOwnerPorts }: { ownerPorts?: SecurityOwnerPorts } = {}): HostSecurityModule {
   const feature = security({ ui: reactModuleUi, ChipField: OnboardingChipField, clipboard: browserClipboard }, {
@@ -51,14 +52,19 @@ export function createHostSecurityModule({ useAdminLocaleHook }: { useAdminLocal
     tabIcons: { 'access-tokens': createElement(AccessTokensIcon, { size: 16 }), 'root-key': createElement(SiteKeyIcon, { size: 16 }) },
     refreshSignal: securityRefreshSignal, onCredentialsChanged: onSecurityCredentialsChanged, describeCredentialError: describeSecurityError,
   });
-  const ScopeProvider = feature.react.Provider;
-  function Provider({ admin, children }: { admin: Parameters<typeof ScopeProvider>[0]['admin']; children: ReactNode }) {
-    const locale = useAdminLocaleHook({}, {});
-    const t = useMemo(() => createSecurityTranslator({ locale }), [locale]);
-    const ownerControls = useMemo(() => createElement(OwnerControls, { locale, ports: ownerPorts }), [locale]);
-    return createElement(ScopeProvider, { admin, t, ownerControls, children });
+  // Bind once per module: live translations must not replace the Provider or owner controllers.
+  function Provider(props: { admin: Parameters<SecurityScopeProvider>[0]['admin']; children: ReactNode }) {
+    return createElement(SecurityModuleProvider, { ...props, ScopeProvider: feature.react.Provider, ownerPorts, useAdminLocaleHook });
   }
   return { ...feature, react: { ...feature.react, Provider, loadingContent: createElement(SecurityModuleLoading, { useAdminLocaleHook }) } };
+}
+
+/** The locale hook is required on the consuming component, including the owner controls. */
+export function SecurityModuleProvider({ admin, children, ScopeProvider, ownerPorts, useAdminLocaleHook }: Parameters<SecurityScopeProvider>[0] & { ScopeProvider: SecurityScopeProvider; ownerPorts: SecurityOwnerPorts; useAdminLocaleHook: UseAdminLocaleHook }): ReactElement {
+  const locale = useAdminLocaleHook({}, {});
+  const t = useMemo(() => createSecurityTranslator({ locale }), [locale]);
+  const ownerControls = useMemo(() => createElement(OwnerControls, { locale, ports: ownerPorts }), [locale, ownerPorts]);
+  return createElement(ScopeProvider, { admin, t, ownerControls, children });
 }
 
 /** A translated status line before the host scope or lazy page is available. */

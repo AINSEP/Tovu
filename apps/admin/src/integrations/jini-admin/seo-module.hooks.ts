@@ -12,6 +12,11 @@ import { createSeoTranslator, describeSeoHostError } from './seo-ports';
 // widget picker, which this route may never have imported.
 import '../../styles/select.css';
 
+type SeoFeature = ReturnType<typeof seo<HostModulePage, LazyTabView>>;
+type SeoScopeProvider = SeoFeature['react']['Provider'];
+// One site-URL reader for the factory default and the live options the Provider always passes.
+const hostSiteUrl = () => siteUrl({ path: '' });
+
 /** Keep CMS slug hydration and the existing caller-specific handles with the host picker owner. */
 export function SeoMediaPickerSlot({ agentHandle, ...props }: SeoMediaPickerSlotProps, _optional: Record<string, never> = {}): ReactElement {
   return createElement(MediaPickerDialog, { ...props, ...(agentHandle === undefined ? {} : { agentHandle }) });
@@ -19,30 +24,32 @@ export function SeoMediaPickerSlot({ agentHandle, ...props }: SeoMediaPickerSlot
 
 /** Compose live SEO localization and host slots without rebuilding the module or controllers.
  * @returns Stable Provider/page bindings; locale changes retain drafts and open dialog state.
- * @example createHostSeoModule({});
+ * @example createHostSeoModule({ useAdminLocaleHook });
  */
 export function createHostSeoModule({ useAdminLocaleHook }: { useAdminLocaleHook: UseAdminLocaleHook }, _optional: Record<string, never> = {}): ReturnType<typeof seo<HostModulePage, LazyTabView>> & { react: { loadingContent: ReactElement } } {
-  // One site-URL reader for the factory default and the live options the Provider always passes.
-  const hostSiteUrl = () => siteUrl({ path: '' });
   const feature = seo({ ui: reactModuleUi, siteUrl: hostSiteUrl });
-  const ScopeProvider = feature.react.Provider;
   // Keep this component's identity for the scope lifetime; changing locale must not remount
   // the uncontrolled defaults form or discard an unsaved entry override.
-  function Provider({ admin, children }: Parameters<typeof ScopeProvider>[0]) {
-    const locale = useAdminLocaleHook({}, {});
-    const options = useMemo<SeoReactOptions>(() => ({
-      siteUrl: hostSiteUrl,
-      t: createSeoTranslator({ locale }),
-      describeError: describeSeoHostError,
-      // Reuse the admin's compact locale date/time owner; the legacy modal locale prop is 'en'.
-      formatDate: ({ iso }) => formDateDisplay({ iso, locale }).text,
-      // SEO defaults publish through the existing site-settings section.
-      headerActions: createElement(PublishSectionButton, { section: 'settings' }),
-      slots: { MediaPickerDialog: SeoMediaPickerSlot },
-    }), [locale]);
-    return createElement(ScopeProvider, { admin, options, children });
+  function Provider(props: Parameters<SeoScopeProvider>[0]) {
+    return createElement(SeoModuleProvider, { ...props, ScopeProvider: feature.react.Provider, useAdminLocaleHook });
   }
   return { ...feature, react: { ...feature.react, Provider, loadingContent: createElement(SeoModuleLoading, { useAdminLocaleHook }) } };
+}
+
+/** Keep locale injection visible at the component boundary while retaining the Jini scope. */
+export function SeoModuleProvider({ admin, children, ScopeProvider, useAdminLocaleHook }: Parameters<SeoScopeProvider>[0] & { ScopeProvider: SeoScopeProvider; useAdminLocaleHook: UseAdminLocaleHook }): ReactElement {
+  const locale = useAdminLocaleHook({}, {});
+  const options = useMemo<SeoReactOptions>(() => ({
+    siteUrl: hostSiteUrl,
+    t: createSeoTranslator({ locale }),
+    describeError: describeSeoHostError,
+    // Reuse the admin's compact locale date/time owner; the legacy modal locale prop is 'en'.
+    formatDate: ({ iso }) => formDateDisplay({ iso, locale }).text,
+    // SEO defaults publish through the existing site-settings section.
+    headerActions: createElement(PublishSectionButton, { section: 'settings' }),
+    slots: { MediaPickerDialog: SeoMediaPickerSlot },
+  }), [locale]);
+  return createElement(ScopeProvider, { admin, options, children });
 }
 
 /** Preserve the original translated notice before the host scope or lazy page is available. */
