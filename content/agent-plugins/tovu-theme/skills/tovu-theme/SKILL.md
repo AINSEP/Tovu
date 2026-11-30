@@ -703,8 +703,18 @@ Create no CMS Page rows in this branch.
   Put any proposed move, replacement, theme switch and local publication on the existing choice card.
   Apply only the changes it names and the owner approves. Keep the current homepage and menu serving
   until that switch.
-- Rescan, check errors and preview each draft by entry ID with `content_post_preview { id }` at
-  desktop/mobile sizes. Check `/` only after the named switch has been approved and applied.
+- Rescan and check errors. **Editable branch:** preview each saved draft with
+  `content_post_preview { id }` by entry ID; it renders through the active theme and accepts no
+  `themeId` or `viewport`. Responsive inspection needs a supported browser flow for that preview.
+  **Static branch:** there are no CMS Page rows to preview. Use `web_screenshot_page` with the
+  inactive copy's `themeId` and each public `sitePath`; it renders current public content through
+  that copy, so an existing published CMS entry can still hide a standalone theme page.
+  Report such collisions rather than deleting or moving entries for QA. Neither route captures
+  nor the operator's admin tab prove a saved draft's appearance.
+- Load `agent_plugin_ui_ux_design { file: "host/theme-screenshot-qa.md" }` for both branches.
+  Capture supported presets separately; report returned `viewportSize`, `savedFiles` and warnings.
+  Keep unsupported widths and unavailable draft browser checks unverified; do not claim PASS.
+  Check `/` only after the named switch has been approved and applied.
   The submitted card authorizes only its named changes;
   ask no plugin-enabling question, second scope question or second activation approval.
   Explicit draft/preview requests prevail. Deployment to external hosting is separate.
