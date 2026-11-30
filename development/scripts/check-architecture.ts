@@ -551,18 +551,20 @@ function propagationAndHubs(forward: Map<string, Set<string>>): {
  * report's finding that 22 of these land on the single `RouteDeps` god type. Excludes
  * `isOuterCompositionCaller()` files (`src/index.ts`, `src/cli/**`) — they are the composition
  * root's own legitimate front door, not a feature module reaching past its boundary. */
-function backEdgesIntoServer(forward: Map<string, Set<string>>): { total: number; byTarget: Map<string, number> } {
+function backEdgesIntoServer({ forward }: { forward: Map<string, Set<string>> }, _optional = {}) {
   const byTarget = new Map<string, number>();
+  const witnesses: { source: string; target: string }[] = [];
   for (const [from, targets] of forward) {
     if (moduleOf(from) === "server") continue;
     if (isOuterCompositionCaller(from)) continue;
     for (const to of targets) {
       if (!to.startsWith(`${SRC_ROOT}/server/`)) continue;
       byTarget.set(to, (byTarget.get(to) ?? 0) + 1);
+      witnesses.push({ source: from, target: to });
     }
   }
   const total = [...byTarget.values()].reduce((a, b) => a + b, 0);
-  return { total, byTarget };
+  return { total, byTarget, witnesses };
 }
 
 function externalModuleTargets(
@@ -779,7 +781,34 @@ function reportHubMembership({ hubMembers }: { hubMembers: ReturnType<typeof pro
   }
 }
 
-function reportDetailedMetrics({ backEdges, backEdgesRuntime, pairs, sccs, deep, instability, hubMembers }: { backEdges: ReturnType<typeof backEdgesIntoServer>; backEdgesRuntime: ReturnType<typeof backEdgesIntoServer>; pairs: string[]; sccs: string[][]; deep: ReturnType<typeof deepImports>; instability: ReturnType<typeof martinInstability>; hubMembers: ReturnType<typeof propagationAndHubs>["hubMembers"]; }) {
+/** The two cruises decide emission; spelling alone misclassifies inline type imports when
+ * verbatimModuleSyntax preserves their module load. No policy exception is inferred here. */
+function reportBackEdgeWitnesses({ backEdges, backEdgesRuntime }: { backEdges: ReturnType<typeof backEdgesIntoServer>; backEdgesRuntime: ReturnType<typeof backEdgesIntoServer> }, _optional = {}) {
+  const runtime = new Set(backEdgesRuntime.witnesses.map(({ source, target }) => `${source} -> ${target}`));
+  console.log(`\n--- composition back-edge witnesses ---`);
+  console.log("    runtime = present in emitted-import graph; erased = present only in all-import graph.");
+  const edges = backEdges.witnesses.map(({ source, target }) => `${source} -> ${target}`).sort();
+  for (const edge of edges) console.log(`    [${runtime.has(edge) ? "runtime" : "erased"}] ${edge}`);
+}
+
+/** Enumerate only witnesses for the runtime pairs already measured by the checker. The
+ * production/test scope comes from buildFileGraph, exactly as it does for the metric itself. */
+function reportMutualPairWitnesses({ pairs, forwardRuntime }: { pairs: string[]; forwardRuntime: Map<string, Set<string>> }, _optional = {}) {
+  const listedPairs = new Set(pairs);
+  const witnesses: string[] = [];
+  for (const [source, targets] of forwardRuntime) {
+    const fromModule = moduleOf(source);
+    if (!fromModule) continue;
+    for (const { to: target, toModule } of externalModuleTargets({ fromModule, targets })) {
+      const pair = [fromModule, toModule].sort().join(" <-> ");
+      if (listedPairs.has(pair)) witnesses.push(`[${pair}] ${source} -> ${target}`);
+    }
+  }
+  console.log(`\n--- mutual module pair witnesses (runtime-only) ---`);
+  for (const witness of witnesses.sort()) console.log(`    ${witness}`);
+}
+
+function reportDetailedMetrics({ backEdges, backEdgesRuntime, pairs, sccs, deep, instability, hubMembers, forwardRuntime }: { backEdges: ReturnType<typeof backEdgesIntoServer>; backEdgesRuntime: ReturnType<typeof backEdgesIntoServer>; pairs: string[]; sccs: string[][]; deep: ReturnType<typeof deepImports>; instability: ReturnType<typeof martinInstability>; hubMembers: ReturnType<typeof propagationAndHubs>["hubMembers"]; forwardRuntime: Map<string, Set<string>> }, _optional = {}) {
   if (LIST) {
     console.log(`\n--- back-edges into src/server/**, by target file (all-import) ---`);
     for (const [target, count] of [...backEdges.byTarget.entries()].sort((a, b) => b[1] - a[1])) {
@@ -791,7 +820,9 @@ function reportDetailedMetrics({ backEdges, backEdgesRuntime, pairs, sccs, deep,
       console.log(`    ${count} → ${target}`);
     }
 
+    reportBackEdgeWitnesses({ backEdges, backEdgesRuntime });
     reportModuleCycles({ pairs, sccs });
+    reportMutualPairWitnesses({ pairs, forwardRuntime });
     console.log(`\n--- deep imports bypassing index.ts, by target module (all-import) ---`);
     for (const [mod, entry] of [...deep.byModule.entries()].sort((a, b) => b[1].edges - a[1].edges)) {
       console.log(`    ${entry.edges} edges, ${entry.files.size} distinct file(s) → ${mod}`);
@@ -934,9 +965,9 @@ function measureFileGraphs({}: Record<string, never>) {
   return { forwardAll, forwardRuntime, fileCount, propagationCostPct, hubDegrees, freshHubs, freshHubMembers, propagationCostRuntimePct };
 }
 
-function measureModuleGraphs({ forwardAll, forwardRuntime }: { forwardAll: Map<string, Set<string>>; forwardRuntime: Map<string, Set<string>>; }) {
-  const backEdges = backEdgesIntoServer(forwardAll);
-  const backEdgesRuntime = backEdgesIntoServer(forwardRuntime);
+function measureModuleGraphs({ forwardAll, forwardRuntime }: { forwardAll: Map<string, Set<string>>; forwardRuntime: Map<string, Set<string>>; }, _optional = {}) {
+  const backEdges = backEdgesIntoServer({ forward: forwardAll });
+  const backEdgesRuntime = backEdgesIntoServer({ forward: forwardRuntime });
   const deep = deepImports(forwardAll);
   // `contracts/` is exempt (owner, combine-6): it is the shared vocabulary every module is meant to
   // import file by file, so its files are public by design and counting them would fail the
@@ -977,7 +1008,7 @@ function buildMetricChecks({ propagationCostPct, propagationCostRuntimePct, back
   return checks;
 }
 
-function main(): void {
+function measureAndReportArchitecture({}: Record<string, never>, _optional = {}) {
   const { forwardAll, forwardRuntime, fileCount, propagationCostPct, hubDegrees, freshHubs, freshHubMembers, propagationCostRuntimePct } = measureFileGraphs({});
 
   // Hub thresholds are FROZEN in the baseline — see `Baseline.bidirectionalHubs` for the two
@@ -1006,8 +1037,12 @@ function main(): void {
   };
 
   reportMetricSummary({ fileCount, moduleAdjacency, current, propagationCostPct, propagationCostRuntimePct, backEdges, backEdgesRuntime, pairs, largestScc, apiSurfaceFiles, deep, bidirectionalHubs });
-  reportDetailedMetrics({ backEdges, backEdgesRuntime, pairs, sccs, deep, instability, hubMembers });
+  reportDetailedMetrics({ backEdges, backEdgesRuntime, pairs, sccs, deep, instability, hubMembers, forwardRuntime });
+  return { current, priorBaseline, backEdges, bidirectionalHubs, pairs, largestScc, propagationCostPct, propagationCostRuntimePct, apiSurfaceFiles };
+}
 
+function main({}: Record<string, never>, _optional = {}): void {
+  const { current, priorBaseline, backEdges, bidirectionalHubs, pairs, largestScc, propagationCostPct, propagationCostRuntimePct, apiSurfaceFiles } = measureAndReportArchitecture({});
   if (UPDATE) {
     fs.writeFileSync(BASELINE_PATH, `${JSON.stringify(current, null, 2)}\n`);
     console.log(`\nBaseline written to ${path.relative(REPO_ROOT, BASELINE_PATH)}.`);
@@ -1046,4 +1081,4 @@ function main(): void {
 
 }
 
-main();
+main({});
