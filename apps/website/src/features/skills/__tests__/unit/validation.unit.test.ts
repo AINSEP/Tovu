@@ -124,3 +124,13 @@ test("validateSkillFiles validates the SKILL.md frontmatter after the package ch
 test("the host YAML adapter preserves digit-only names and boolean-looking prose as strings", () => {
   assert.deepEqual(validateSkillMarkdown("---\nname: 007\ndescription: true\n---\nKeep the original text.\n"), { name: "007", description: "true" });
 });
+
+test("the host YAML adapter rejects executable tags and duplicate frontmatter keys", () => {
+  for (const yaml of [
+    'name: safe\nname: replacement\ndescription: guidance\n',
+    'name: safe\ndescription: !!js/function "function () { return 1; }"\n',
+  ]) {
+    assert.throws(() => yamlReader.read({ yaml }), { name: 'YAMLException' });
+  }
+  assert.deepEqual(yamlReader.read({ yaml: 'name: 007\nenabled: false\n' }), { name: '007', enabled: 'false' });
+});

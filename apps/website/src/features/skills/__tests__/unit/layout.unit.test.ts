@@ -85,3 +85,15 @@ test("forWorkspace rejects every shape that could escape or split the path segme
     );
   }
 });
+
+test("the host reads the current skills override when layout is resolved without explicit env", t => {
+  const previous = process.env.TOVU_SKILLS_DIR;
+  t.after(() => {
+    if (previous === undefined) delete process.env.TOVU_SKILLS_DIR;
+    else process.env.TOVU_SKILLS_DIR = previous;
+  });
+  process.env.TOVU_SKILLS_DIR = '/isolated/first-skills';
+  assert.equal(resolveSkillLayout({ cwd: '/srv/site', host: SKILL_SITE_HOST }).root, '/isolated/first-skills');
+  process.env.TOVU_SKILLS_DIR = '/isolated/second-skills';
+  assert.equal(resolveSkillLayout({ cwd: '/srv/site', host: SKILL_SITE_HOST }).root, '/isolated/second-skills');
+});

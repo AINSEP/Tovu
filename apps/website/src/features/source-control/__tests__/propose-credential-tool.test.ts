@@ -29,6 +29,7 @@ import type { SourceControlProviderModule } from '@jini-ai/devops/source-control
 import { createSystemClock } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { nodeIntervalScheduler } from "#src/platform/express/jini-routes";
+import { ProjectKeyCreateConflictError } from '#src/contracts/core/credential-store';
 
 
 const ID = 'credential_save';
@@ -369,4 +370,46 @@ test('a credential save failure logs only fixed exchange metadata and leaves no 
   assert.deepEqual(writes, ['ws-t10']);
   assert.deepEqual(warn.mock.calls.map(call => call.arguments), [[JSON.stringify({ toolId: 'credential_save', exchangeId: 'source-exchange-t10', saved: false })]]);
   assert.deepEqual(await listSourceControlCredentials({ repo: f.repo, deps: SOURCE_CONTROL_CREDENTIAL_DEPS }, { workspaceId: 'ws-t10' }), []);
+});
+
+test('the direct credential setup binding reports a failed save without exposing storage detail', async t => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const f = fixture();
+  const writes: string[] = [];
+  f.repo.vault.put = async input => {
+    writes.push(input.record.workspaceId);
+    throw new Error(`private storage detail ${SECRET}`);
+  };
+  const emitted: SurfaceEmission[] = [];
+  let raised!: () => void;
+  const ready = new Promise<void>(resolve => { raised = resolve; });
+  const pending = directCall(f, directDeps(f, bitbucketRegistry()), { provider: 'bitbucket', label: 'Backup key' }, {}, async surface => {
+    emitted.push(surface); raised();
+  });
+  await Promise.race([ready, pending.then(() => assert.fail('the human form must open'))]);
+  submit(f, { label: 'Human label', token: SECRET, username: 'bb-user' });
+  assert.deepEqual(await pending, { saved: false, credentialId: null, provider: 'bitbucket', label: 'Backup key', cancelled: false, message: PROPOSE_CREDENTIAL_SAVE_FAILED });
+  assert.deepEqual(writes, ['ws-t10']);
+  assert.deepEqual(warn.mock.calls.map(call => call.arguments), [[JSON.stringify({ toolId: 'credential_save', exchangeId: 'source-exchange-t10', saved: false })]]);
+  assert.deepEqual(await listSourceControlCredentials({ repo: f.repo, deps: SOURCE_CONTROL_CREDENTIAL_DEPS }, { workspaceId: 'ws-t10' }), []);
+  assert.equal(f.surfaces.size(), 0);
+  assertNoSecret(emitted);
+});
+
+test('the direct credential setup binding preserves the safe shared-key conflict remedy', async () => {
+  const f = fixture();
+  f.repo.vault.put = async () => { throw new ProjectKeyCreateConflictError({}); };
+  let raised!: () => void;
+  const ready = new Promise<void>(resolve => { raised = resolve; });
+  const pending = directCall(f, directDeps(f, bitbucketRegistry()), { provider: 'bitbucket', label: 'Backup key' }, {}, async () => { raised(); });
+  await Promise.race([ready, pending.then(() => assert.fail('the human form must open'))]);
+  submit(f, { label: 'Human label', token: SECRET, username: 'bb-user' });
+  const result = await pending;
+  assert.equal(result.saved, false);
+  assert.equal(result.credentialId, null);
+  assert.match(result.message, /Use a saved key/);
+  assert.match(result.message, /P25_KEY_CREATE_CONFLICT/);
+  assertNoSecret(result);
+  assert.deepEqual(await listSourceControlCredentials({ repo: f.repo, deps: SOURCE_CONTROL_CREDENTIAL_DEPS }, { workspaceId: 'ws-t10' }), []);
+  assert.equal(f.surfaces.size(), 0);
 });

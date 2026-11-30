@@ -94,3 +94,28 @@ test("SourceControlWritePort reads its loader, client and observability when a w
   assert.ok(built.ok);
   assert.deepEqual(reads.sort(), ["httpClient", "observability"]);
 });
+
+test("SourceControlWritePort omits provider validation when the provider declares none", async () => {
+  const log = { plans: [] as unknown[], commits: [] as { self: unknown; plan: unknown }[], planSelf: [] as unknown[] };
+  const loaded = writerRegistry(log).list()[0]!;
+  const providerWithoutRules = { ...loaded, module: { create: loaded.module.create } };
+  const requests: unknown[] = [];
+  const port = bindSourceControlWritePort({
+    load: async required => {
+      assert.deepEqual(required, { workspaceId: WORKSPACE });
+      return { list: () => [providerWithoutRules], get: () => providerWithoutRules, refusals: [] };
+    },
+    httpClient: new ScriptedHttpClient(),
+    validateRepositoryTarget: (target, optional) => {
+      requests.push([target, optional]);
+      return validateRepositoryTarget(target, optional);
+    },
+  });
+  const built = await port.build({ workspaceId: WORKSPACE, baseUrl: 'https://git.example.test' });
+  assert.equal(built.ok, true);
+  if (!built.ok) assert.fail('fixture provider must build');
+  assert.deepEqual(port.validateTarget({ provider: built.provider, target: { owner: 'acme', repo: 'client-site' } }), { owner: 'acme', repo: 'client-site' });
+  assert.deepEqual(requests, [[{ owner: 'acme', repo: 'client-site' }, {}]]);
+  assert.deepEqual(log.plans, []);
+  assert.deepEqual(log.commits, []);
+});

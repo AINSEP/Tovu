@@ -6,9 +6,9 @@ import test from "node:test";
 import Database from "better-sqlite3";
 import type { SqliteCompactionMarker } from "@jini-ai/core/contracts/storage";
 import { CONTENT_MIGRATIONS } from "#src/platform/db/migrations/index";
-import { discardCompactionLeftovers, resolveCompactionAttention, resumeCompactionRestore } from "../compaction-recovery.js";
+import { discardCompactionLeftovers, resolveCompactionAttention, resumeCompactionRestore, type DiscardCompactionLeftoversRequired } from "../compaction-recovery.js";
 import { compactionRecoverySqlitePorts, nodeRestoreFs, siteRestoreJournal } from "../compaction-recovery-ports.js";
-import type { MaintenanceLease, ResolveCompactionAttentionRequired, RestoreConfirmation, RestoreFs } from "../compaction-recovery.types.js";
+import type { MaintenanceLease, ResolveCompactionAttentionRequired, RestoreConfirmation, RestoreFs, RestoreJournalEntry } from "../compaction-recovery.types.js";
 
 const KNOWN = CONTENT_MIGRATIONS.slice(0, 2).map((step) => step.id);
 const MARKER_AT = 1000;
@@ -353,4 +353,268 @@ test("SQLite admission preserves an open failure rather than calling a missing d
     name: "SqliteError", code: "SQLITE_CANTOPEN", message: /unable to open database file/i,
   });
   assert.equal(await nodeRestoreFs.lstatKind(missing), "missing");
+});
+
+test('a marker that no longer needs attention refuses before claiming the website', async t => {
+  const s = await site(t);
+  await s.required.marker.clear();
+  const result = await resolveCompactionAttention({ ...s.required,
+    claim: () => assert.fail('a resolved marker must not claim the site'),
+  });
+  assert.deepEqual(result, { status: 'refused', reason: 'not-needs-attention', message: 'This database does not need a decision right now.' });
+  assert.equal(await nodeRestoreFs.sha256(s.mainPath), s.oldSha);
+  assert.equal(await nodeRestoreFs.sha256(s.copy), s.copySha);
+});
+
+for (const margin of [-1, 0, 1]) {
+  test(`staging requires copy size plus the configured disk reserve (margin ${margin})`, async t => {
+    const s = await site(t);
+    const reserveBytes = 37;
+    const copyBytes = await nodeRestoreFs.size(s.copy);
+    const required = withFs(s.required, { freeBytes: async directory => {
+      assert.equal(directory, path.dirname(s.mainPath)); return copyBytes + reserveBytes + margin;
+    } });
+    const result = await resolveCompactionAttention(required, { reserveBytes });
+    if (margin < 0) {
+      assert.deepEqual(result, { status: 'refused', reason: 'low-disk', message: 'There is not enough free disk space to restore the copy. Free some space, then try again.' });
+      assert.equal(await nodeRestoreFs.sha256(s.mainPath), s.oldSha);
+      assert.equal(s.marker()?.state, 'needs-attention');
+    } else {
+      assert.equal(result.status, 'restored');
+      assert.equal(await nodeRestoreFs.sha256(s.mainPath), s.copySha);
+      assert.equal(s.marker(), undefined);
+    }
+    assert.equal(await nodeRestoreFs.sha256(s.copy), s.copySha);
+    assert.equal(await s.required.journal.read(), undefined);
+    assert.equal(s.lease.released, 1);
+  });
+}
+
+test('unsupported links recheck disk space before copying the old database', async t => {
+  const s = await site(t);
+  const reserveBytes = 37;
+  const oldSize = await nodeRestoreFs.size(s.mainPath);
+  const copied: unknown[] = [];
+  let budgets = 0;
+  const required = withFs(s.required, {
+    freeBytes: async () => ++budgets === 1 ? 128 * 1024 * 1024 : oldSize + reserveBytes - 1,
+    link: async () => 'unsupported',
+    copyExclusive: async (from, to) => { copied.push([from, to]); await nodeRestoreFs.copyExclusive(from, to); },
+    renameAtomic: async () => assert.fail('insufficient preservation space must prevent publication'),
+  });
+  assert.deepEqual(await resolveCompactionAttention(required, { reserveBytes }), {
+    status: 'refused', reason: 'low-disk', message: 'There is not enough free disk space to restore the copy. Free some space, then try again.',
+  });
+  assert.equal(budgets, 2);
+  assert.deepEqual(copied, [[s.copy, `${s.mainPath}.restore.partial`]]);
+  assert.equal(await exists(`${s.mainPath}.restore.partial`), false);
+  assert.equal(await nodeRestoreFs.identity(s.mainPath), s.oldIdentity);
+  assert.equal(await nodeRestoreFs.sha256(s.copy), s.copySha);
+  assert.equal(await s.required.journal.read(), undefined);
+  assert.equal(s.marker()?.state, 'needs-attention');
+});
+
+test('resume rolls back a fully staged copy while the original database is still live', async t => {
+  const s = await site(t);
+  const failure = new Error('interrupted before preserving the original');
+  const required = withFs(s.required, {
+    freeBytes: async () => 128 * 1024 * 1024,
+    link: async () => { throw failure; },
+  });
+  await assert.rejects(resolveCompactionAttention(required), error => error === failure);
+  const entry = await s.required.journal.read();
+  assert.equal(typeof entry === 'object' && entry.step, 'staged');
+  assert.equal(await nodeRestoreFs.sha256(`${s.mainPath}.restore.partial`), s.copySha);
+  assert.deepEqual(await resumeCompactionRestore({ ...s.required, database: 'content' }), {
+    status: 'refused', reason: 'verify-failed',
+    message: 'The interrupted restore was rolled back. The current database was left in place and the recovery copy is kept; you can run the restore again.',
+  });
+  assert.equal(await exists(`${s.mainPath}.restore.partial`), false);
+  assert.equal(await s.required.journal.read(), undefined);
+  assert.equal(await nodeRestoreFs.identity(s.mainPath), s.oldIdentity);
+  assert.equal(await nodeRestoreFs.sha256(s.copy), s.copySha);
+  assert.equal(s.marker()?.state, 'needs-attention');
+  assert.equal(s.lease.released, 2);
+});
+
+test('resume with no journal or a damaged journal never claims or modifies the database', async t => {
+  const s = await site(t);
+  const required = { ...s.required, database: 'content' as const, claim: () => assert.fail('no actionable journal must not claim') };
+  assert.deepEqual(await resumeCompactionRestore(required), { status: 'nothing-pending' });
+  const file = path.join(s.dir, 'ops', 'compaction-restore.json');
+  await fs.mkdir(path.dirname(file));
+  await fs.writeFile(file, '{broken');
+  assert.deepEqual(await resumeCompactionRestore(required), {
+    status: 'refused', reason: 'journal-pending', message: 'The restore record is damaged. It needs a person: compare the database, the preserved file and the recovery copy.',
+  });
+  assert.equal(await fs.readFile(file, 'utf8'), '{broken');
+  assert.equal(await nodeRestoreFs.sha256(s.mainPath), s.oldSha);
+  assert.equal(await nodeRestoreFs.sha256(s.copy), s.copySha);
+  assert.equal(s.marker()?.state, 'needs-attention');
+});
+
+for (const suffix of ['-wal', '-shm']) {
+  test(`a recovery copy with a ${suffix} sidecar is not a whole snapshot`, async t => {
+    const s = await site(t);
+    await fs.writeFile(`${s.copy}${suffix}`, 'pending journal bytes');
+    assert.deepEqual(await resolveCompactionAttention(s.required), {
+      status: 'refused', reason: 'copy-not-whole', message: 'The recovery copy is incomplete or damaged, so nothing was changed.',
+    });
+    assert.equal(await nodeRestoreFs.sha256(s.mainPath), s.oldSha);
+    assert.equal(await nodeRestoreFs.sha256(s.copy), s.copySha);
+    assert.equal(await fs.readFile(`${s.copy}${suffix}`, 'utf8'), 'pending journal bytes');
+    assert.equal(await s.required.journal.read(), undefined);
+    assert.equal(s.marker()?.state, 'needs-attention');
+  });
+}
+
+test('a missing recovery copy refuses without staging or clearing the pending decision', async t => {
+  const s = await site(t);
+  await fs.unlink(s.copy);
+  assert.deepEqual(await resolveCompactionAttention(s.required), {
+    status: 'refused', reason: 'copy-missing', message: 'The recovery copy is missing, so nothing was changed.',
+  });
+  assert.equal(await nodeRestoreFs.sha256(s.mainPath), s.oldSha);
+  assert.equal(await exists(`${s.mainPath}.restore.partial`), false);
+  assert.equal(await s.required.journal.read(), undefined);
+  assert.equal(s.marker()?.state, 'needs-attention');
+});
+
+for (const failure of ['integrity', 'ledger'] as const) {
+  test(`an unreadable source ${failure} refuses before staging`, async t => {
+    const s = await site(t);
+    const required: ResolveCompactionAttentionRequired = {
+      ...s.required,
+      inspect: input => failure === 'integrity' && input.path === s.copy ? 'failed' : s.required.inspect(input),
+      readLedger: input => failure === 'ledger' && input.path === s.copy ? { kind: 'unreadable' } : s.required.readLedger(input),
+    };
+    assert.deepEqual(await resolveCompactionAttention(required), failure === 'integrity'
+      ? { status: 'refused', reason: 'copy-not-whole', message: 'The recovery copy is incomplete or damaged, so nothing was changed.' }
+      : { status: 'refused', reason: 'schema-unknown', message: 'The recovery copy comes from a newer version of this app, so it was not restored. Update the app first.' });
+    assert.equal(await nodeRestoreFs.sha256(s.mainPath), s.oldSha);
+    assert.equal(await nodeRestoreFs.sha256(s.copy), s.copySha);
+    assert.equal(await exists(`${s.mainPath}.restore.partial`), false);
+    assert.equal(await s.required.journal.read(), undefined);
+    assert.equal(s.marker()?.state, 'needs-attention');
+  });
+}
+
+for (const ledger of ['unreadable', 'changed'] as const) {
+  test(`a staged copy with a ${ledger} migration ledger is removed without publication`, async t => {
+    const s = await site(t);
+    const outcome = await resolveCompactionAttention({ ...s.required,
+      fs: { ...nodeRestoreFs, freeBytes: async () => 128 * 1024 * 1024 },
+      readLedger: input => input.path.endsWith('.restore.partial')
+        ? ledger === 'unreadable' ? { kind: 'unreadable' } : { kind: 'ok', steps: [{ id: KNOWN[0]!, checksum: 'different-applied-migration' }] }
+        : s.required.readLedger(input),
+    });
+    assert.deepEqual(outcome, { status: 'refused', reason: 'verify-failed', message: 'The restored file did not match the recovery copy, so it was not used. Nothing was deleted.' });
+    assert.equal(await exists(`${s.mainPath}.restore.partial`), false);
+    assert.equal(await nodeRestoreFs.identity(s.mainPath), s.oldIdentity);
+    assert.equal(await nodeRestoreFs.sha256(s.copy), s.copySha);
+    assert.equal(await s.required.journal.read(), undefined);
+    assert.equal(s.marker()?.state, 'needs-attention');
+  });
+}
+
+for (const suffix of ['-wal', '-shm']) {
+  test(`a live ${suffix} appearing at publication prevents the restore`, async t => {
+    const s = await site(t);
+    const outcome = await resolveCompactionAttention(withFs(s.required, {
+      freeBytes: async () => 128 * 1024 * 1024,
+      exists: file => file === `${s.mainPath}${suffix}` ? Promise.resolve(true) : nodeRestoreFs.exists(file),
+      renameAtomic: async () => assert.fail('a live journal must prevent publication'),
+    }));
+    assert.deepEqual(outcome, { status: 'refused', reason: 'busy', message: 'Another program has this database open. Close it, then try again.' });
+    assert.equal(await exists(`${s.mainPath}.restore.partial`), false);
+    assert.equal(await nodeRestoreFs.identity(s.mainPath), s.oldIdentity);
+    assert.equal(await nodeRestoreFs.sha256(s.copy), s.copySha);
+    assert.equal(await s.required.journal.read(), undefined);
+  });
+}
+
+test('a main-file identity change after staging invalidates the approval before publication', async t => {
+  const s = await site(t);
+  let mainReads = 0;
+  const outcome = await resolveCompactionAttention(withFs(s.required, {
+    freeBytes: async () => 128 * 1024 * 1024,
+    identity: file => file === s.mainPath && ++mainReads > 1 ? Promise.resolve('changed-inode') : nodeRestoreFs.identity(file),
+    renameAtomic: async () => assert.fail('a stale confirmed inode must not be replaced'),
+  }));
+  assert.deepEqual(outcome, { status: 'refused', reason: 'stale', message: 'The database changed after you confirmed. Open the storage panel again and review it.' });
+  assert.equal(await nodeRestoreFs.identity(s.mainPath), s.oldIdentity);
+  assert.equal(await exists(`${s.mainPath}.restore.partial`), false);
+  assert.equal(await s.required.journal.read(), undefined);
+  assert.equal(s.marker()?.state, 'needs-attention');
+});
+
+for (const step of ['staged', 'preserved', 'published'] as const) {
+  test(`resume leaves ambiguous ${step} files for the owner instead of guessing`, async t => {
+    const s = await site(t);
+    const stagedPath = `${s.mainPath}.restore.partial`;
+    await fs.writeFile(stagedPath, 'unclaimed partial bytes');
+    const entry: RestoreJournalEntry = { v: 1, database: 'content', step, mainPath: s.mainPath, stagedPath,
+      preservedPath: path.join(s.dir, 'absent-preserved.db'), recoveryCopyPath: s.copy, sha256: s.copySha,
+      ledgerDigest: 'proof-not-used-for-ambiguous-files', oldMainIdentity: step === 'staged' ? 'another-old-inode' : s.oldIdentity,
+      stagedIdentity: step === 'published' ? null : 'another-staged-inode', at: 2000 };
+    await s.required.journal.write(entry);
+    assert.deepEqual(await resumeCompactionRestore({ ...s.required, database: 'content' }), {
+      status: 'refused', reason: 'journal-pending',
+      message: `The restore needs a person: compare ${s.mainPath}, ${entry.preservedPath} and ${s.copy}. Nothing was changed.`,
+    });
+    assert.equal(await nodeRestoreFs.sha256(s.mainPath), s.oldSha);
+    assert.equal(await nodeRestoreFs.sha256(s.copy), s.copySha);
+    assert.equal(await fs.readFile(stagedPath, 'utf8'), 'unclaimed partial bytes');
+    assert.deepEqual(await s.required.journal.read(), entry);
+    assert.equal(s.lease.released, 1);
+  });
+}
+
+for (const invalid of ['marker-state', 'no-items', 'path-count', 'path-order', 'confirmed-identity', 'missing-file', 'changed-file'] as const) {
+  test(`discard rechecks ${invalid} before deleting any confirmed file`, async () => {
+    const items = ['first', 'middle', 'last'].map(name => ({ path: `/site/${name}.db`, kind: 'recovery-copy' as const, identity: `inode:${name}`, bytes: 17 }));
+    const remaining = new Map(items.map(item => [item.path, item.identity]));
+    const paths = items.map(item => item.path);
+    const identities = items.map(item => item.identity);
+    if (invalid === 'path-count') paths.pop();
+    if (invalid === 'path-order') [paths[0], paths[1]] = [paths[1]!, paths[0]!];
+    if (invalid === 'confirmed-identity') identities[1] = 'outdated-inode';
+    const reads: string[] = [];
+    const deletes: string[] = [];
+    let releases = 0;
+    const required: DiscardCompactionLeftoversRequired = {
+      dir: '/site', items: invalid === 'no-items' ? [] : items,
+      confirmation: { paths, identities, markerState: invalid === 'marker-state' ? 'converted' : 'none' },
+      claim: () => ({ attached: null, isHeld: () => true, release: () => { releases++; } }),
+      marker: { read: async () => undefined },
+      fs: {
+        exists: async file => { reads.push(file); return !(invalid === 'missing-file' && file === '/site/middle.db'); },
+        identity: async file => invalid === 'changed-file' && file === '/site/middle.db' ? 'changed-inode' : remaining.get(file)!,
+      },
+      holdCopy: async ({ work }) => work(),
+      unlink: async ({ path: file }) => { deletes.push(file); remaining.delete(file); },
+    };
+    assert.deepEqual(await discardCompactionLeftovers(required), {
+      status: 'refused', reason: 'stale', message: 'The database changed after you confirmed. Open the storage panel again and review it.',
+    });
+    assert.deepEqual(deletes, []);
+    assert.deepEqual([...remaining], [['/site/first.db', 'inode:first'], ['/site/middle.db', 'inode:middle'], ['/site/last.db', 'inode:last']]);
+    assert.equal(releases, 1);
+    if (invalid === 'missing-file' || invalid === 'changed-file') assert.deepEqual(reads, ['/site/first.db', '/site/middle.db']);
+  });
+}
+
+test('discard refuses a running site before reading its marker or deleting leftovers', async () => {
+  let releases = 0;
+  const result = await discardCompactionLeftovers({
+    dir: '/site', items: [{ path: '/site/copy.db', kind: 'recovery-copy', identity: '1:2', bytes: 23 }],
+    confirmation: { paths: ['/site/copy.db'], identities: ['1:2'], markerState: 'none' },
+    claim: () => ({ attached: { pid: 42 }, isHeld: () => false, release: () => { releases++; } }),
+    marker: { read: async () => assert.fail('running site must not read maintenance state') },
+    fs: { identity: async () => assert.fail('running site must not read files'), exists: async () => assert.fail('running site must not read files') },
+    holdCopy: async () => assert.fail('running site must not start deletion'),
+    unlink: async () => assert.fail('running site must not delete'),
+  });
+  assert.deepEqual(result, { status: 'refused', reason: 'running', message: 'The site is running. Stop it, then try again.' });
+  assert.equal(releases, 1);
 });
