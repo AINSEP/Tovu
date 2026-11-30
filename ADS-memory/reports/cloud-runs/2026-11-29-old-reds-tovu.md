@@ -83,3 +83,9 @@ Dispatched g09. Running: g07, g08, g09.
 - Commits f4a36770fb..72d5b4921b (12).
 - Coordinator: root `tsc -p tsconfig.json` had 1 error from g04's member-login/bindings.ts (TS2345 unknown→string). Fixed (param typed unknown); tsc clean; member-login tests 65/65.
 Dispatched g10. Running: g08, g09, g10.
+
+## 2026-11-30T08:17:25Z — PROGRESS (g08 done)
+
+**g08** (17 files): all green (243/243 in a final sequential run). Code fixes: composition/modules/newsletter.ts — after the move to Jini route specs (8985f4e6a8) a bad body got a 500 (missing session) instead of the old 400-before-session; added NEWSLETTER_BODY_FIRST_MOUNT (deferMissingPrincipal) on create-list/create-subscription/import-subscriptions/send-test, every spec still authorizes first. **charts-recharts-source.ts re-pinned to @jini-ai/provider-plugins 0.7.3-next.3** (release fdb37824e3 bumped the package; only the license metadata hash changed, provider.js/styles.css byte-identical; installed from registry with lockfile integrity) — **security pin normally human-reviewed: owner please confirm.** This removes the "[plugin-runtime] bundled initialization failed for 'charts-recharts'" lines seen across many tests. Rest stale (versioned PUT bumps version, site failureReporter instead of console, saveIfVersion, If-Match ETag, upload refusal fields, 500 MiB video cap, credentialVault binding, jobs wait object, refusals list).
+- Commits 8d6703cd0e..b027747baf (9).
+Dispatched g11. Running: g09, g10, g11.
