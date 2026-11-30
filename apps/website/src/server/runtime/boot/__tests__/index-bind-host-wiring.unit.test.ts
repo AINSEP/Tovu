@@ -23,14 +23,14 @@ function readSource(): string {
   return fs.readFileSync(INDEX_TS_PATH, "utf8");
 }
 
-test("index.ts resolves TOVU_HOST via resolveBindHost({ raw: process.env.TOVU_HOST, fallback: undefined, source: \"--host/TOVU_HOST\", invalidHost: ({ message }) => new ValidationError({ message }) }) -- undefined is its OWN existing all-interfaces default, unchanged", () => {
+test("index.ts resolves TOVU_HOST via resolveBindHost({ raw: bootEnv.TOVU_HOST, fallback: undefined, source: \"--host/TOVU_HOST\", invalidHost: ({ message }) => new ValidationError({ message }) }) -- undefined is its OWN existing all-interfaces default, unchanged", () => {
   const source = readSource();
   assert.ok(
-    source.includes("resolveBindHost({ raw: process.env.TOVU_HOST, fallback: undefined, source: \"--host/TOVU_HOST\", invalidHost: ({ message }) => new ValidationError({ message }) })"),
-    "index.ts no longer resolves TOVU_HOST with resolveBindHost({ raw: process.env.TOVU_HOST, fallback: undefined, source: \"--host/TOVU_HOST\", invalidHost: ({ message }) => new ValidationError({ message }) }) -- deleting or " +
+    source.includes("resolveBindHost({ raw: bootEnv.TOVU_HOST, fallback: undefined, source: \"--host/TOVU_HOST\", invalidHost: ({ message }) => new ValidationError({ message }) })"),
+    "index.ts no longer resolves TOVU_HOST with resolveBindHost({ raw: bootEnv.TOVU_HOST, fallback: undefined, source: \"--host/TOVU_HOST\", invalidHost: ({ message }) => new ValidationError({ message }) }) -- deleting or " +
       "rewording that call silently reverts every container/server boot to ignoring TOVU_HOST entirely " +
       "(see ADS-memory/.local-artifacts/lan-bind-plan-2026-09-23.md). index.ts has no --host flag, so it passes " +
-      "the env value directly, unlike serve.ts's input.host ?? process.env.TOVU_HOST."
+      "the validated boot snapshot, unlike serve.ts's input.host ?? process.env.TOVU_HOST."
   );
   // Parse the declaration itself: comments and an unused resolver call cannot satisfy it.
   const ast = ts.createSourceFile(INDEX_TS_PATH, source, ts.ScriptTarget.Latest, true);
@@ -41,10 +41,23 @@ test("index.ts resolves TOVU_HOST via resolveBindHost({ raw: process.env.TOVU_HO
   }
   visit(ast);
   assert.equal(bindings.length, 1);
+  // The resolver consumes the validated, once-read environment rather than rereading process.env.
+  const envReads = callsMatching(ast, call => call.expression.getText(ast) === "readTovuBootEnv");
+  assert.equal(envReads.length, 1);
+  const envInput = envReads[0]!.arguments[0];
+  assert.ok(envInput && ts.isObjectLiteralExpression(envInput));
+  const envProperty = envInput.properties.find(property => property.name?.getText(ast) === "env");
+  assert.ok(envProperty && ts.isPropertyAssignment(envProperty));
+  assert.equal(envProperty.initializer.getText(ast), "process.env");
+  const snapshotReads = callsMatching(ast, call => call.expression.getText(ast) === "readWebsiteBootEnv");
+  assert.equal(snapshotReads.length, 1);
+  const snapshotDeclaration = snapshotReads[0]!.parent;
+  assert.ok(ts.isVariableDeclaration(snapshotDeclaration));
+  assert.equal(snapshotDeclaration.name.getText(ast), "bootEnv");
   const initializer = bindings[0].initializer;
   assert.ok(initializer && ts.isCallExpression(initializer));
   assert.equal(initializer.expression.getText(ast), "resolveBindHost");
-  assert.deepEqual(initializer.arguments.map((argument) => argument.getText(ast)), ['{ raw: process.env.TOVU_HOST, fallback: undefined, source: "--host/TOVU_HOST", invalidHost: ({ message }) => new ValidationError({ message }) }']);
+  assert.deepEqual(initializer.arguments.map((argument) => argument.getText(ast)), ['{ raw: bootEnv.TOVU_HOST, fallback: undefined, source: "--host/TOVU_HOST", invalidHost: ({ message }) => new ValidationError({ message }) }']);
 });
 
 function parseIndex(): ts.SourceFile {

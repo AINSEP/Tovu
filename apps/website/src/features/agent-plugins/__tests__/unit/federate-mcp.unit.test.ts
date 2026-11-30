@@ -524,7 +524,8 @@ test("provisionAgentPluginMcpServers: a per-server existence-read rejection is r
   assert.deepEqual(result.provisioned, ["beta"], "a rejected lookup for alpha must not stop beta from being created");
   assert.equal(result.failed.length, 1);
   assert.equal(result.failed[0]?.serverKey, "alpha");
-  assert.match(result.failed[0]?.reason ?? "", /transient lookup failure/);
+  // Native error text is private; the result exposes the failed operation and error class.
+  assert.deepEqual(result.failed, [{ serverKey: "alpha", reason: "the MCP server row could not be saved (Error)" }]);
 
   const views = await listExternalMcpServerViews({ deps: { repo: deps.repo }, workspaceId: "ws-1" });
   assert.equal(views.length, 1);
@@ -552,7 +553,7 @@ test("provisioning reports created, recognized, adopted, refused, and failed ser
   assert.deepEqual(result.adopted, ["adopted"]);
   assert.deepEqual(result.failed.map(({ serverKey }) => serverKey), ["refused", "broken"]);
   assert.match(result.failed[0]!.reason, /refusing to rebind/);
-  assert.equal(result.failed[1]!.reason, "write unavailable");
+  assert.deepEqual(result.failed[1], { serverKey: "broken", reason: "the MCP server row could not be saved (Error)" });
   assert.deepEqual(result.skipped.map(({ serverKey }) => serverKey), ["local"]);
 });
 
@@ -568,8 +569,8 @@ for (const failure of [new Error("adoption unavailable"), "adoption unavailable"
       return write(input);
     });
     const result = await provisionAgentPluginMcpServers(deps, { ...input, pluginId: "new-owner", servers: { existing: REMOTE_SERVER, later: REMOTE_SERVER } });
-    // Jini's failed entries carry the original thrown value as `error` for the host sink (federate-mcp.ts), beside the safe reason.
-    assert.deepEqual(result.failed, [{ serverKey: "existing", reason: "adoption unavailable", error: failure }]);
+    // Jini reports the thrown value privately; serializable results retain no raw error or message.
+    assert.deepEqual(result.failed, [{ serverKey: "existing", reason: `the MCP server row could not be saved (${typeof failure === "string" ? "string" : "Error"})` }]);
     assert.deepEqual(result.provisioned, ["later"]);
     assert.deepEqual(result.adopted, []);
     assert.deepEqual(await deps.repo.findByServerId({ workspaceId: input.workspaceId, serverId: "existing" }), before);

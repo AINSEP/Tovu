@@ -9,7 +9,9 @@ import { buildMembersRegistrations, type MembersToolDeps } from "../tool-registr
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 
 const NOW = "2026-10-01T00:00:00Z";
-function harness(driver = "console", allowed = true) {
+function harness({ driver = "console", allowed = true, settleMailer }: {
+  driver?: string; allowed?: boolean; settleMailer?: () => Promise<void>;
+} = {}, _optional = {}) {
   let next = 0;
   const sent: string[] = [];
   const deps: MembersToolDeps = { workspaceId: "ws", clock: createFakeClock({ startIso: NOW }), idGen: { newId: () => `m${++next}` }, memberRepo: new InMemoryMemberRepo(), memberTierRepo: new InMemoryMemberTierRepo(), memberSubscriptionRepo: new InMemoryMemberSubscriptionRepo(), memberSessionRepo: new InMemoryMemberSessionRepo(), magicLinkRepo: new InMemoryMagicLinkTokenRepo(), principalRepo: new InMemoryPrincipalRepo({}),
@@ -18,6 +20,7 @@ function harness(driver = "console", allowed = true) {
     // A delivering driver needs the site's configured sender (`platform/mail/sender-identity.ts`).
     originRegistry: { canonicalOrigin: async () => ({ scheme: "https", host: "localhost", port: 3000, verifiedAt: NOW, source: "dev-capability" }), isAllowedRedirectTarget: async () => false, isAllowedEgressTarget: async () => false },
     mailSenderIdentity: { resolve: async () => ({ email: "hello@example.com", name: "Example Site" }) },
+    ...(settleMailer ? { settleMailer } : {}),
   };
   const tool = buildMembersRegistrations(deps).find((r) => r.descriptor.id === "members_request_magic_link")!;
   const call = (email: string) => tool.handler({ executionId: "e", principal: { id: "owner" }, run: { id: "r" }, input: { email }, signal: new AbortController().signal } satisfies ToolExecutionContext);
@@ -37,7 +40,7 @@ test("mail off returns identical exact responses for existing, missing and disab
 });
 
 test("mail on reports actual outcomes to the privileged operator", async () => {
-  const { deps, call, sent } = harness("smtp");
+  const { deps, call, sent } = harness({ driver: "smtp" });
   await deps.memberRepo.save({ id: "existing", workspaceId: "ws", email: "exists@example.com", status: "active", createdAt: NOW, updatedAt: NOW, version: 1 });
   await deps.memberRepo.save({ id: "disabled", workspaceId: "ws", email: "disabled@example.com", status: "disabled", createdAt: NOW, updatedAt: NOW, version: 1 });
   for (const email of ["exists@example.com", "missing@example.com"]) assert.deepEqual(await call(email), { delivered: true, mailDeliveryAvailable: true });
@@ -46,7 +49,7 @@ test("mail on reports actual outcomes to the privileged operator", async () => {
 });
 
 test("mail-off path retains authorization, rate limiting and email validation", async () => {
-  const denied = harness("console", false);
+  const denied = harness({ allowed: false });
   denied.deps.mailer.capabilities = () => assert.fail("must authorize first");
   await assert.rejects(() => denied.call("valid@example.com"), { message: "MEMBERS_FORBIDDEN: principal 'owner' is not authorized for 'member.manage' (fixture grant)" });
   const limited = harness();
@@ -64,14 +67,14 @@ test("unsettled console configuration never uses a send to discover availability
 test("lazy configuration is settled even for disabled members without sending them mail", async () => {
   const responses = [];
   for (const email of ["disabled@example.com", "existing@example.com", "missing@example.com"]) {
-    const { deps, call, sent } = harness();
-    await deps.memberRepo.save({ id: "disabled", workspaceId: "ws", email: "disabled@example.com", status: "disabled", createdAt: NOW, updatedAt: NOW, version: 1 });
-    await deps.memberRepo.save({ id: "existing", workspaceId: "ws", email: "existing@example.com", status: "active", createdAt: NOW, updatedAt: NOW, version: 1 });
     let resolved = false;
     let settlements = 0;
+    // Registration snapshots top-level ports; inject the settler before building the tool.
+    const { deps, call, sent } = harness({ settleMailer: async () => { settlements++; resolved = true; } });
+    await deps.memberRepo.save({ id: "disabled", workspaceId: "ws", email: "disabled@example.com", status: "disabled", createdAt: NOW, updatedAt: NOW, version: 1 });
+    await deps.memberRepo.save({ id: "existing", workspaceId: "ws", email: "existing@example.com", status: "active", createdAt: NOW, updatedAt: NOW, version: 1 });
     const capabilities = deps.mailer.capabilities();
     deps.mailer.capabilities = () => ({ ...capabilities, driver: resolved ? "smtp" : "console" });
-    deps.settleMailer = async () => { settlements++; resolved = true; };
     responses.push(await call(email));
     assert.equal(settlements, 1);
     assert.deepEqual(sent, email === "disabled@example.com" ? [] : [email]);
@@ -90,7 +93,7 @@ test("whitespace-only email retains its model-facing validation error with the r
 });
 
 test("privileged magic-link tool honors provider failure instead of driver capabilities", async () => {
-  const { deps, call } = harness("smtp");
+  const { deps, call } = harness({ driver: "smtp" });
   deps.mailer.send = async () => ({ ok: false, retryable: false, errorCode: "MAIL_SEND_FAILED", message: "failure" });
   assert.deepEqual(await call("new@example.com"), { delivered: false, mailDeliveryAvailable: true });
 });

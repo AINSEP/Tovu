@@ -1,7 +1,23 @@
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { CURRENT_SRC, PARITY_DIALECTS, assertPostgresVaultPlanIndexed, countingKernel, explainPlan, loadParityModules, migratedParityFixture, parityDeps,
-  type ParityModules, type RecordedStatement } from "./parity-harness.js";
+import { PARITY_DIALECTS, assertPostgresVaultPlanIndexed, countingKernel, explainPlan, migratedParityFixture, parityDeployTargets,
+  type RecordedStatement } from "./parity-harness.js";
+import * as site from "#src/assistant/site-credential-store";
+import * as exec from "#src/assistant/execution-credential-store";
+import * as mcp from "#src/features/external-mcp/external-mcp-store";
+import * as custom from "#src/features/custom-credentials/store";
+import * as publish from "#src/features/deployments/publish-credentials/store";
+import { SqlSiteAssistantCredentialRepo } from "#src/assistant/site-credential-repo";
+import { SqlAdminExecutionCredentialRepo } from "#src/assistant/execution-credential-repo";
+import { SqlCustomCredentialSetRepo } from "#src/features/custom-credentials/custom-credential-repo";
+import { SqlVendorCredentialSetRepo } from "#src/features/vendor-credentials/vendor-credential-repo";
+import { SqlExternalMcpServerRepo } from "@jini-ai/mcp/federation/hosted/external-mcp-repo";
+import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from "@jini-ai/db/secrets-vault";
+import type { KyselyKernel } from "@jini-ai/db/kernel";
+import type { DeployTargetRegistry } from "@jini-ai/devops/deploy/site/deploy-targets/types";
+import { schemaErasedKernel, type ContentKernel } from "#src/platform/db/content-kernel";
+import { externalMcpVaultPorts } from "#src/features/external-mcp/external-mcp-vault";
+import { stamp } from "../../migrations/__tests__/secrets-vault.fixture.js";
 
 /** Query parity, hot paths (DBMERGE-PLAN §2d `vault-hot-path`): statement counts and plans for the
  * vault reads that run per request or per turn. Pre-vault each of these was one indexed read of its
@@ -9,8 +25,28 @@ import { CURRENT_SRC, PARITY_DIALECTS, assertPostgresVaultPlanIndexed, countingK
  * Counts come from a recording kernel; plans from `EXPLAIN` of the exact compiled statements.
  */
 type Fixture = Awaited<ReturnType<typeof migratedParityFixture>>;
-let mods: ParityModules;
-before(async () => { mods = await loadParityModules(CURRENT_SRC); });
+const mods = { site, exec, mcp, custom, publish };
+
+/** Load only the current hot-path adapters: the historical transcript loader also imports removed
+ * media and identity facades that these query-count contracts never exercise. All repos still use
+ * the same recording SQL kernel, so neither statement counts nor plans can be bypassed. */
+function hotPathDeps({ kernel, sealer, keyring }: Pick<Fixture, "kernel" | "sealer" | "keyring">, _optional = {}) {
+  const content = kernel as unknown as ContentKernel;
+  let next = 0;
+  const base = { sealer, keyring, clock: { nowMs: () => Date.parse(stamp) }, idGen: { newId: () => `parity-${++next}` },
+    loadDeployTargets: async () => parityDeployTargets as unknown as DeployTargetRegistry };
+  return {
+    site: { ...base, repo: new SqlSiteAssistantCredentialRepo(content) },
+    exec: { ...base, repo: new SqlAdminExecutionCredentialRepo(content) },
+    custom: { ...base, repo: new SqlCustomCredentialSetRepo(content) },
+    vendor: { ...base, repo: new SqlVendorCredentialSetRepo(content) },
+    mcp: { ...base, repo: new SqlExternalMcpServerRepo({
+      kernel: { ...schemaErasedKernel({ store: content }), query: statement => kernel.query(statement) },
+      vaultRepo: new SqlSecretsVaultRepo({ kernel: kernel as KyselyKernel<SecretsVaultDatabase> }),
+      tables: { servers: "external_mcp_servers", vault: "secrets_vault" }, vaultErrors: externalMcpVaultPorts.vaultErrors,
+    }) },
+  };
+}
 
 /** Every recorded read of `secrets_vault` must be an index search, never a table scan. */
 async function assertIndexed(kernel: Fixture["kernel"], statements: RecordedStatement[], index?: string): Promise<void> {
@@ -32,11 +68,11 @@ for (const dialect of PARITY_DIALECTS) {
   describe(`vault hot paths [${dialect}]`, () => {
     let fixture: Fixture;
     let counting: ReturnType<typeof countingKernel<unknown>>;
-    let d: ReturnType<typeof parityDeps>;
+    let d: ReturnType<typeof hotPathDeps>;
     before(async () => {
       fixture = await migratedParityFixture(dialect);
       counting = countingKernel(fixture.kernel);
-      d = parityDeps(mods, { ...fixture, kernel: counting.kernel });
+      d = hotPathDeps({ ...fixture, kernel: counting.kernel });
     });
     after(async () => { await fixture?.kernel.close(); });
     const measure = async (call: () => Promise<unknown>) => { counting.statements.length = 0; await call(); return [...counting.statements]; };
