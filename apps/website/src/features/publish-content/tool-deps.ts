@@ -17,6 +17,7 @@ import type { PublishContentDeps } from "./type-registry.js";
 import type { TovuPublishPorts } from "./tovu-publish-ports.js";
 import type { EntryPublishPorts } from "@jini-ai/cms/entries/publish-ports";
 import type { WidgetPublishPorts } from "@jini-ai/cms/widgets/publish-ports";
+import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
 
 
 
@@ -44,6 +45,8 @@ interface PublishContentToolSources {
 
 
 export interface PublishContentToolDeps extends PublishContentPullDeps, PublishContentToolSources {
+  /** The owning site's server port; missing configuration leaves assistant imports unobserved. */
+  observability?: Pick<ObservabilityPort, "trackOperation">;
   blobStore: PublishContentPullDeps["blobStore"] & CompositeBlobStoreRead;
   gatedMutations: { gatewayDeps: GatewayDeps };
   publishContentBaselineRepo: BuildPublishContentImportHooksInput["baselineRepo"];

@@ -2,7 +2,7 @@ import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { createVisitorPageTargets } from "../visitor-page-targets.js";
 import { createVisitorFrontendControl } from "#src/assistant/site/visitor-frontend-control";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
-import { daemonRouteHost, mountJiniRoutes, NO_OPERATION_TRACKING, nodeSessionTimer } from "../../../../platform/express/jini-routes.js";
+import { daemonRouteHost, mountJiniRoutes, nodeSessionTimer } from "../../../../platform/express/jini-routes.js";
 import { requestHookInput } from "#src/platform/express/request-facts";
 import { PUBLIC_JSON_BODY_LIMIT_BYTES } from "#src/server/inbound/shared/json-body-parsers";
 import { createVisitorTurnDedupe } from "#src/assistant/site/visitor-turn-dedupe";
@@ -121,7 +121,8 @@ export function createSiteAssistantModule(
 
 function createSiteAssistantContext(deps: SiteAssistantModuleDeps, env: NodeJS.ProcessEnv, siteReporter: ErrorReporter) {
   // The site's one reporter as route error ports: the visitor frontend and confirm mounts are this site's routes.
-  const routeErrors: RouteErrorPorts = { reporter: siteReporter, observability: NO_OPERATION_TRACKING };
+  // Reuse its configured server port; the default stays a no-op and no browser collection is enabled.
+  const routeErrors: RouteErrorPorts = { reporter: siteReporter, observability: deps.observability };
   const confirmations = createVisitorConfirmations({ nowMs: deps.clock.nowMs.bind(deps.clock),
     exchanges: createSurfaceExchangeStore({ clock: deps.clock, scheduler: deps.siteAssistantConfirmationScheduler ?? createTimeoutScheduler({}),
       // This generator is cryptographic; the site's ordinary IDs can be time ordered.
