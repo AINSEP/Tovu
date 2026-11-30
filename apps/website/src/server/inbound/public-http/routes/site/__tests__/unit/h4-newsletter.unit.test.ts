@@ -33,8 +33,10 @@ for (const [path, register, title, message] of [
   }
   test(`${path} redacts unexpected dependency failures in its HTML error page`, async t => {
     const logs = t.mock.method(console, "error", () => {});
+    // The mount's bound route errors are the incident sink (no legacy console line).
+    const incidents = createRouteIncidentReporter();
     const app = express();
-    register({ errors: createRouteIncidentReporter().errors, app, deps: portFake<NewsletterPublicRouteDeps>({ workspaceId: 'ws', newsletterReady: Promise.resolve(),
+    register({ errors: incidents.errors, app, deps: portFake<NewsletterPublicRouteDeps>({ workspaceId: 'ws', newsletterReady: Promise.resolve(),
       newsletterConfirmationTokenRepo: { findByTokenHash: async () => { throw new Error('private database path password=NEWSLETTER_CANARY'); } },
       newsletterKeyring: { derive: async () => { throw new Error('private key path password=NEWSLETTER_CANARY'); } },
       clock: { nowIso: () => '2026-10-28T00:00:00.000Z' },
@@ -45,9 +47,11 @@ for (const [path, register, title, message] of [
     assert.match(String(capture.jsonBody), /couldn’t complete/);
     const id = String(capture.jsonBody).match(/Error ID: (ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4})/)?.[1];
     assert.ok(id);
-    assert.equal(logs.mock.calls.length, 1);
-    assert.ok(JSON.stringify(logs.mock.calls).includes(id));
-    assert.doesNotMatch(String(capture.jsonBody) + JSON.stringify(logs.mock.calls), /NEWSLETTER_CANARY/);
+    assert.equal(logs.mock.calls.length, 0);
+    assert.equal(incidents.entries.length, 1);
+    assert.ok(JSON.stringify(incidents.entries).includes(id));
+    assert.match(JSON.stringify(incidents.entries), /private (?:database|key) path/, "the record keeps the redacted cause");
+    assert.doesNotMatch(String(capture.jsonBody) + JSON.stringify(incidents.entries), /NEWSLETTER_CANARY/);
     assert.doesNotMatch(String(capture.jsonBody), /private/);
   });
 }
