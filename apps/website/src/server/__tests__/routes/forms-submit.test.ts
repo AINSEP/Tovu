@@ -88,7 +88,9 @@ async function startTestApp(overrides: { definitionRepo?: FormDefinitionRepoPort
   } });
 
   const server = createServer(app);
-  server.listen(0);
+  // Bind IPv4 so network and direct-domain submissions use the same source-IP limiter key.
+  // A dual-stack listener can report ::ffff:127.0.0.1 for a request to 127.0.0.1.
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   return { server, app, baseUrl: `http://127.0.0.1:${address.port}`, definitionRepo, submissionRepo, outbox, bus, formSubmissionAttempts, submitFormDeps };
@@ -301,7 +303,7 @@ test("POST /forms/:slug/submit: AC-13 — a honeypot-tripped request returns the
   assert.equal(limited.status, 429);
   assert.equal(limited.headers.get("retry-after"), "60");
   assert.equal((await limited.json()).code, "FORMS_RATE_LIMIT_EXCEEDED");
-  // Why: the route resolves the client IP normalized (no IPv4-mapped ::ffff: prefix), so the direct call must use the same key.
+  // Why: the fixture's IPv4 listener supplies this same source-IP key to the route.
   // Reach the same domain limiter directly after network admission is exhausted. The bot
   // consumed no per-form allowance: the fifth human succeeds and only the sixth is refused.
   const input = { workspaceId: WORKSPACE_ID, slug: "contact", sourceIp: "127.0.0.1", body: { name: "Fifth visitor" } };

@@ -73,7 +73,7 @@ async function preRenameBundle(): Promise<string> {
  * longer names the installed copy; `edited`: the installed copy was changed after install, so its
  * re-pack no longer reproduces its digest), reseeds this build and lists the providers. */
 async function heldPreRenameProviders(hold: "ledger" | "edited") {
-  const { readFile, writeFile, readdir } = await import("node:fs/promises");
+  const { chmod, readFile, writeFile, readdir, stat } = await import("node:fs/promises");
   const dir = await mkdtemp(path.join(tmpdir(), "tovu-sc-held-"));
   dirs.push(dir);
   const layout = resolveAgentPluginLayout({ siteDir: dir });
@@ -89,7 +89,13 @@ async function heldPreRenameProviders(hold: "ledger" | "edited") {
     const [revision] = await readdir(revisions);
     const skill = path.join(revisions, revision!, "skills");
     const [skillDir] = await readdir(skill);
-    await writeFile(path.join(skill, skillDir!, "SKILL.md"), "edited after install", { flag: "a" });
+    const file = path.join(skill, skillDir!, "SKILL.md");
+    const { mode } = await stat(file);
+    // Installed bytes are frozen; simulate an owner's deliberate edit, then restore the freeze
+    // so reseeding still exercises digest verification against an otherwise ordinary package.
+    await chmod(file, mode | 0o200);
+    try { await writeFile(file, "edited after install", { flag: "a" }); }
+    finally { await chmod(file, mode); }
   }
   const reseed = await seedBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID, sourceRoot: bundledAgentPluginsDir() });
   assert.equal(reseed.idUpgrades?.find((upgrade) => upgrade.pluginId === "github")?.status, "held", JSON.stringify(reseed.idUpgrades));
