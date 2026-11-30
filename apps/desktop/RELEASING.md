@@ -104,6 +104,12 @@ installs when the LAST copy quits (installing replaces the app files the others 
 7. Testers report problems as GitHub Issues on this repo. Point them at the exact asset name
    and version they installed.
 
+The historical web and D1–D7 source registry also has repeatable, evidence-producing commands:
+`npm run e2e:registry -- web` and `npm run e2e:registry -- desktop` from the repository root.
+See [registry gate setup and evidence](../../development/e2e/REGISTRY-GATES.md).
+These source checks complement the packaged artifact journeys in step 4. Their first cloud
+execution is still pending; adding the commands does not establish a passing release check.
+
 ## Local release-chain smoke, before the draft
 
 After the local package and notarization steps, run the native/import and bridge handshake

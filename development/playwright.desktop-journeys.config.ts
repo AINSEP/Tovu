@@ -1,6 +1,7 @@
 // @unrun: authored 2026-10-04 by an agent, NEVER EXECUTED; selectors and flows unverified.
 import path from "node:path";
 import { defineConfig } from "@playwright/test";
+import { registryDiagnosticPaths, registryEvidenceReporter } from "./e2e/support/registry-journey-reporter.js";
 
 /**
  * @file Desktop journeys config (E2E scope doc, `ADS-memory/.local-artifacts/e2e-scope/SCOPE.md`
@@ -24,6 +25,10 @@ import { defineConfig } from "@playwright/test";
  * Unset: the existing dev Electron launch and fresh-build gate are unchanged.
  */
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
+const DIAGNOSTICS = registryDiagnosticPaths({
+  resultsDir: path.join(REPO_ROOT, "development/test-results/desktop-journeys"),
+  reportDir: path.join(REPO_ROOT, "development/playwright-report/desktop-journeys"),
+});
 
 export default defineConfig({
   testDir: "./e2e/desktop",
@@ -40,10 +45,11 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: 0,
   snapshotPathTemplate: "{testDir}/{testFilePath}-snapshots/{arg}-{projectName}-{platform}{ext}",
-  outputDir: path.join(REPO_ROOT, "development/test-results/desktop-journeys"),
+  outputDir: DIAGNOSTICS.resultsDir,
   reporter: [
     ["list"],
-    ["html", { outputFolder: path.join(REPO_ROOT, "development/playwright-report/desktop-journeys"), open: "never" }],
+    ["html", { outputFolder: DIAGNOSTICS.reportDir, open: "never" }],
+    ...registryEvidenceReporter({ root: REPO_ROOT }),
   ],
   use: { trace: "retain-on-failure" },
   projects: [{ name: "electron" }],

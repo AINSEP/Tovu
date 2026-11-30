@@ -3,6 +3,7 @@ import path from "node:path";
 import { defineConfig } from "@playwright/test";
 import { createIsolatedJourneySite, isolatedJourneyWebServers } from "./e2e/support/isolated-journey-site.js";
 import { CODEX_JOURNEY } from "./e2e/support/assistant-journey-state.js";
+import { registryDiagnosticPaths, registryEvidenceReporter } from "./e2e/support/registry-journey-reporter.js";
 
 /**
  * @file Journeys config (E2E scope doc, `ADS-memory/.local-artifacts/e2e-scope/SCOPE.md` §4).
@@ -22,6 +23,10 @@ const REAL_SERVICES = process.env.TOVU_E2E_REAL_SERVICES === "1";
 // Parallel test-queue lanes each set their own port base and output folder so runs never collide.
 const PORT_BASE = Number(process.env.TOVU_JOURNEY_PORT_BASE ?? 9100);
 const LANE = process.env.TOVU_JOURNEY_LANE ? `-${process.env.TOVU_JOURNEY_LANE}` : "";
+const DIAGNOSTICS = registryDiagnosticPaths({
+  resultsDir: path.join(REPO_ROOT, `development/test-results/journeys${LANE}`),
+  reportDir: path.join(REPO_ROOT, "development/playwright-report/journeys"),
+});
 export default Promise.all([
   createIsolatedJourneySite(
     { suite: "journeys" }, { ports: { api: PORT_BASE + 1, admin: PORT_BASE + 2, daemon: PORT_BASE + 3 },
@@ -46,11 +51,12 @@ export default Promise.all([
   forbidOnly: !!process.env.CI,
   retries: 0,
   snapshotPathTemplate: "{testDir}/{testFilePath}-snapshots/{arg}-{projectName}-{platform}{ext}",
-  outputDir: path.join(REPO_ROOT, `development/test-results/journeys${LANE}`),
+  outputDir: DIAGNOSTICS.resultsDir,
   reporter: [
     ["list"],
-    ["html", { outputFolder: path.join(REPO_ROOT, "development/playwright-report/journeys"), open: "never" }],
+    ["html", { outputFolder: DIAGNOSTICS.reportDir, open: "never" }],
     ["./e2e/support/journey-site-cleanup-reporter.ts", { sites: [site, mediaSite] }],
+    ...registryEvidenceReporter({ root: REPO_ROOT }),
   ],
   use: journeyBrowserOptions(site),
   projects: [
