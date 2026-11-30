@@ -4,7 +4,7 @@ import { TRANSFER_APPLICATION_NAME } from "../copy-engine.js";
 /**
  * @file Throwaway-database helpers for this feature's live-Postgres tests, built on the feature's own
  * `psql` target (the shared `platform/db/migration/pg-fixture.ts` is fenced to `platform/db/__tests__`).
- * Local default: Homebrew Postgres 14 on localhost:5432 as role `la`; `PGHOST`/`PGPORT`/`PGUSER`
+ * Local default: Homebrew Postgres 14 on localhost:5432 as role `la`; `PGHOST`/`PGPORT`/`PGUSER`/`PGPASSWORD`
  * override it for CI. The admin database is always `postgres`; only the caller's own distinctively
  * named database is ever dropped.
  */
@@ -12,9 +12,12 @@ import { TRANSFER_APPLICATION_NAME } from "../copy-engine.js";
 const USER = process.env.PGUSER ?? "la";
 const PORT = process.env.PGPORT ?? "5432";
 const HOST = process.env.PGHOST;
+// The psql target strips every inherited PG* variable (the connection string is its only authority),
+// so a password-authenticated server (CI's postgres:16 service) needs PGPASSWORD written into the URL.
+const ENV_PASSWORD = process.env.PGPASSWORD;
 
-export function connectionFor(database: string, password?: string): string {
-  const auth = password === undefined ? USER : `${USER}:${password}`;
+export function connectionFor(database: string, password: string | undefined = ENV_PASSWORD, user: string = USER): string {
+  const auth = password === undefined ? user : `${user}:${encodeURIComponent(password)}`;
   return `postgresql://${auth}@localhost:${PORT}/${database}${HOST !== undefined ? `?host=${encodeURIComponent(HOST)}` : ""}`;
 }
 
