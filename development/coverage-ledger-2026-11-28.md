@@ -6,6 +6,8 @@ Source anchors are Tovu `fa3972053ddd` and Jini `d1ced6c5be45`, both resolved fr
 
 **Completeness limit:** This is a dispatch list for the **REFACTOR** rows, not an exhaustive coverage certification. Some of the 19 reports supply only a file percentage, refer to a separate ledger or lcov file not supplied, or give transpiled line numbers that do not identify a source branch. Those residuals are listed after the tables. They are not approved cuts or exceptions. Counts below are for the rows shown.
 
+**T38 follow-up (2026-11-30):** The [caller review](coverage-deletion-holds-2026-11-30.md) reconciles four conflicting merge-30 proposals with T-O06, T-O25 and T-G15, and locates existing T-O24 failure witnesses. These rows remain outside deletion dispatch. The original pinned-source counts below are unchanged; the follow-up does not certify new coverage or approve additional cuts. All other T-O/J-O rows and unresolved residuals remain held pending their own review.
+
 | Repo | EXCEPTION | REFACTOR | NEEDS-OWNER | BUG | GAP | GONE |
 |---|---:|---:|---:|---:|---:|---:|
 | Jini | 25 | 32 | 29 | 56 | 25 | 18 |
