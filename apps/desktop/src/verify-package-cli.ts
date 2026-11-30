@@ -2,8 +2,8 @@
  * @file The decision half of `scripts/verify-package.ts` — the BACKSTOP half of the packaging safety
  * gate (see that script's header for where it sits in `package.json`'s `package` chain and why it
  * cannot be a `quality-gates.json` gate). It locates the freshly built `app.asar`, runs the
- * byte-for-byte comparison from `./asar-verify.ts`, checks the bundled npm and node-pty's
- * spawn-helper modes, and turns the outcome
+ * byte-for-byte comparison from `./asar-verify.ts`, checks the bundled npm, Electron notices and
+ * node-pty's spawn-helper modes, and turns the outcome
  * into an exit code.
  *
  * Every filesystem read and every output stream is an injected port, so the whole CLI decision —
@@ -42,6 +42,7 @@ interface VerifyPackagePorts {
   formatMismatchReport(input: { mismatches: AsarVerification["mismatches"] }, options?: Record<string, never>): string;
   bundledNpmFailures(input: { resourcesDirs: string[] }, options?: Record<string, never>): string[];
   ptyHelperFailures(required: { resourcesDirs: string[] }, options?: {}): string[];
+  electronNoticeFailures(required: { resourcesDirs: string[]; stagedLicensesDir: string }, options?: {}): string[];
   prefixes: string[];
   stdout: TextSink;
   stderr: TextSink;
@@ -144,14 +145,24 @@ function ptyFailure({ ports, resourcesDirs }: { ports: VerifyPackagePorts; resou
     "packaging (it sets the execute bits) and electron-builder.yml's node-pty asarUnpack entry.\n";
 }
 
+function noticesFailure({ ports, resourcesDirs, desktopRoot }: {
+  ports: VerifyPackagePorts; resourcesDirs: string[]; desktopRoot: string;
+}, _optional = {}): string | undefined {
+  const failures = ports.electronNoticeFailures({ resourcesDirs, stagedLicensesDir: path.join(desktopRoot, "staging/licenses") });
+  if (failures.length === 0) return undefined;
+  return `verify-package: Electron license notices are missing or differ from staging:\n  ${failures.join("\n  ")}\n` +
+    "Run `npm run stage` and package again; check electron-builder.yml's licenses extraResources entries.\n";
+}
+
 /**
  * Run the whole packaging backstop.
  *
  * @param input.argv the CLI arguments after the script path (`[--asar <path>]`).
  * @param input.desktopRoot the `apps/desktop` directory, the source side of the comparison.
  * @returns the process exit code: 0 when every verified file is byte-identical, npm is bundled and
- *   every node-pty spawn-helper is executable; 1 when no asar exists, nothing was verified, a
- *   mismatch was found, npm is missing, or a spawn-helper is missing or not executable.
+ *   every node-pty spawn-helper is executable and Electron notices match staging; 1 when no asar
+ *   exists, nothing was verified, a mismatch was found, npm or notices are missing, or a
+ *   spawn-helper is missing or not executable.
  * @complexity O(n) in archive entries plus bundles under `release/`.
  */
 export function runVerifyPackage({ argv, desktopRoot }: { argv: readonly string[]; desktopRoot: string }, ports: VerifyPackagePorts): 0 | 1 {
@@ -167,7 +178,8 @@ export function runVerifyPackage({ argv, desktopRoot }: { argv: readonly string[
     return 1;
   }
   const resourcesDirs = resourcesDirsFor({ ports, asarPath, desktopRoot });
-  const packagedMessage = npmFailure({ ports, resourcesDirs }) ?? ptyFailure({ ports, resourcesDirs });
+  const packagedMessage = npmFailure({ ports, resourcesDirs }) ?? ptyFailure({ ports, resourcesDirs }) ??
+    noticesFailure({ ports, resourcesDirs, desktopRoot });
   if (packagedMessage !== undefined) {
     ports.stderr.write(packagedMessage);
     return 1;

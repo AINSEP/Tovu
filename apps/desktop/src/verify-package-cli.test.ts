@@ -42,6 +42,7 @@ function harness(fs: VerifyPackageFs, overrides: Partial<VerifyPackagePorts> = {
   const verified: string[] = [];
   const npmChecked: string[][] = [];
   const ptyChecked: string[][] = [];
+  const noticesChecked: { resourcesDirs: string[]; stagedLicensesDir: string }[] = [];
   const ports: VerifyPackagePorts = {
     fs,
     verify({ asarPath, sourceRoot, prefixes }, _options = {}): AsarVerification {
@@ -52,12 +53,13 @@ function harness(fs: VerifyPackageFs, overrides: Partial<VerifyPackagePorts> = {
     formatMismatchReport: ({ mismatches }, _options = {}) => `REPORT(${mismatches.map((item) => item.relPath).join(",")})`,
     bundledNpmFailures({ resourcesDirs }, _options = {}) { npmChecked.push(resourcesDirs); return []; },
     ptyHelperFailures({ resourcesDirs }, _options = {}) { ptyChecked.push(resourcesDirs); return []; },
+    electronNoticeFailures(input, _optional = {}) { noticesChecked.push(input); return []; },
     prefixes: ["src", "dist"],
     stdout: { write: (text: string) => out.push(text) },
     stderr: { write: (text: string) => err.push(text) },
     ...overrides,
   };
-  return { ports, out, err, verified, npmChecked, ptyChecked };
+  return { ports, out, err, verified, npmChecked, ptyChecked, noticesChecked };
 }
 
 const macApp = `${ROOT}/release/mac-arm64/Tovu.app`;
@@ -168,6 +170,23 @@ test("the spawn-helper check reads the same resources dirs as the npm check", ()
   assert.deepEqual(ptyChecked, npmChecked);
 });
 
+test("missing or stale Electron notices refuse packaging without printing a success message", () => {
+  const { ports, out, err } = harness(fakeFs({}), {
+    electronNoticeFailures: () => ["/a/Resources/licenses/LICENSES.chromium.html (differs from staged Electron notice)"],
+  });
+  assert.equal(runVerifyPackage({ argv: ["--asar", "/a/Resources/app.asar"], desktopRoot: ROOT }, ports), 1);
+  assert.match(err.join(""), /Electron license notices are missing or differ from staging/);
+  assert.match(err.join(""), /\/a\/Resources\/licenses\/LICENSES.chromium.html/);
+  assert.match(err.join(""), /npm run stage/);
+  assert.ok(!out.some(line => line.includes("OK")));
+});
+
+test("Electron notices are checked in every bundle including an explicit archive outside release", () => {
+  const { ports, noticesChecked, npmChecked } = harness(releaseTree({ macMtime: 5, winMtime: 9 }));
+  assert.equal(runVerifyPackage({ argv: ["--asar", "/probe/Resources/app.asar"], desktopRoot: ROOT }, ports), 0);
+  assert.deepEqual(noticesChecked, [{ resourcesDirs: npmChecked[0], stagedLicensesDir: `${ROOT}/staging/licenses` }]);
+});
+
 /** `createPackageWithOptions` resolves before the write stream flushes; wait for the complete size
  *  (same workaround and reason as `asar-verify.test.ts`'s `packArchive`). */
 async function packArchive(root: string, asarPath: string): Promise<void> {
@@ -223,7 +242,7 @@ function closureArchiveFixture(scratch: string) {
     mkdirSync(path.dirname(target), { recursive: true });
     writeFileSync(target, typeof value === 'string' ? value : JSON.stringify(value));
   }
-  for (const file of ['scripts/verify-package.ts', 'scripts/verify-staged-closure.ts', 'src/asar-verify.ts', 'src/staged-closure-scan.ts', 'src/website-shared-runtime.ts', 'src/duplicate-package-instances.ts', 'src/verify-package-cli.ts', 'src/closure-check-result.ts']) {
+  for (const file of ['scripts/verify-package.ts', 'scripts/verify-staged-closure.ts', 'src/asar-verify.ts', 'src/staged-closure-scan.ts', 'src/website-shared-runtime.ts', 'src/duplicate-package-instances.ts', 'src/verify-package-cli.ts', 'src/closure-check-result.ts', 'src/packaged-electron-notices.ts']) {
     mkdirSync(path.dirname(path.join(desktop, file)), { recursive: true });
     copyFileSync(path.join(DESKTOP_ROOT, file), path.join(desktop, file));
   }
@@ -247,6 +266,10 @@ function closureArchiveFixture(scratch: string) {
   write('Resources/tovu/dist/server.js', 'export const ok = true;');
   write('Resources/npm/bin/npx-cli.js', '// npm sentinel');
   write('Resources/npm/node_modules/@npmcli/arborist/package.json', {});
+  for (const name of ['LICENSE.electron.txt', 'LICENSES.chromium.html']) {
+    write(`install/desktop/staging/licenses/${name}`, `Electron notice: ${name}`);
+    write(`Resources/licenses/${name}`, `Electron notice: ${name}`);
+  }
   mkdirSync(path.join(resources, 'website'), { recursive: true });
   // Builds are forbidden in this dispatch. Exercise the actual Jini source, while the separate
   // installed-peer test continues to fail visibly until those new exports are built/published.
@@ -273,6 +296,21 @@ function closureArchiveFixture(scratch: string) {
   });
   return { tree, resources, write, run };
 }
+
+test('verify-package script refuses a real package with a missing Electron notice', async t => {
+  const scratch = mkdtempSync(path.join(os.tmpdir(), 'verify-package-notices-'));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const fixture = closureArchiveFixture(scratch);
+  const archive = path.join(fixture.resources, 'app.asar');
+  await packArchive(fixture.tree, archive);
+  const missing = path.join(fixture.resources, 'licenses/LICENSES.chromium.html');
+  rmSync(missing);
+  const result = fixture.run(archive);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /Electron license notices are missing or differ from staging/);
+  assert.ok(result.stderr.includes(missing), result.stderr);
+  assert.ok(!result.stdout.includes('OK — every file byte-identical to source'), result.stdout);
+});
 
 test('verify-package audits the real archive: missing smol-toml fails, a complete archive passes', async () => {
   const scratch = mkdtempSync(path.join(os.tmpdir(), 'verify-package-closure-'));
