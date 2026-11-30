@@ -13,7 +13,7 @@ import { composeIdentitySettings } from "../identity-settings.js";
  * lookup's `list`/`save` reach the identity principal repo; the site display name and creation time
  * zone come from the bound site folder (never for `:memory:`); and the opt-in boot password reset
  * does nothing when the caller supplied its own database, and logs its failure when owner
- * recovery storage is gone by the time identity is ready.
+ * recovery storage fails once identity is ready.
  */
 
 type Required = Parameters<typeof composeIdentitySettings>[0];
@@ -98,15 +98,19 @@ for (const supplied of ["db", "store"] as const) {
   });
 }
 
-test("the boot password reset logs its failure when owner recovery storage is gone once identity is ready", async t => {
+// The host's own "recovery storage is unavailable" pre-check was deleted as an impossible branch
+// (f44f127521: the composed identity always carries `recoveryCodes`), so the realistic storage
+// failure is the store refusing its write inside the reset transaction, after the backup.
+test("the boot password reset logs its failure when owner recovery storage fails once identity is ready", async t => {
   withResetPassword(t);
   const errors = captureErrors(t);
   const { deps, restorePoints } = compose(t);
-  Reflect.deleteProperty(deps.identity, "recoveryCodes");
+  const codes = deps.identity.recoveryCodes;
+  Object.assign(deps.identity, { recoveryCodes: { ...codes, clear: async () => { throw new Error("Owner recovery storage refused the write"); } } });
   await deps.adminPasswordResetReady;
   const logged = errors.filter(line => line.includes("[admin-password-reset]"));
   assert.equal(logged.length, 1);
   assert.match(logged[0] ?? "", /^\[admin-password-reset\] FAILED: the owner password could not be reset\./);
-  assert.match(logged[0] ?? "", /Owner recovery storage is unavailable/);
-  assert.deepEqual(restorePoints, [], "no backup before a reset that never ran");
+  assert.match(logged[0] ?? "", /Owner recovery storage refused the write/);
+  assert.deepEqual(restorePoints, [{ scopeId: "boot-admin-password-reset" }], "the backup is taken before the write that then failed");
 });
