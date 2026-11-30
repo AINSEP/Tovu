@@ -143,7 +143,7 @@ function buildImportThemeFileHandler(
           ? await importThemeFileFromLocalFile({
               ...destination,
               ...localThemeSource({ routeDeps, input }, {}),
-            })
+            }, { signal: ctx.signal })
           : await importThemeFileFromUrl(
               { ...destination, httpClient: routeDeps.mediaImportHttpClient, url: requireString({ input, key: "url" }) },
               { plainHttpTestOrigins: routeDeps.outboundTestOrigins, signal: ctx.signal },

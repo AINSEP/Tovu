@@ -174,16 +174,21 @@ export async function importThemeFileFromUrl(
 /** Imports a local font/image through Jini's guarded reader and the URL importer's persistence.
  * @param required.rootPath - Owner-selected fs-files root directory, resolved by the tool layer.
  * @param required.sourcePath - File path relative to that root; never an arbitrary absolute path.
+ * @param optional.signal - Refuse a cancelled read and recheck before any destination mutation.
  * @returns Written asset metadata and the relative source path.
  * @throws {FsFilePathError} For denied, missing, escaping, nonregular or oversized sources.
  * @throws {ThemePathError} For unsafe destinations; byte validation and I/O errors propagate.
+ * @throws The signal's reason when cancelled before persistence.
  * @complexity O(s) time/space, bounded by THEME_IMPORT_MAX_BYTES plus one reader chunk.
  */
 export async function importThemeFileFromLocalFile(
   required: ThemeImportDestination & { rootPath: string; sourcePath: string },
-  _optional: Record<string, never> = {},
+  { signal }: { signal?: AbortSignal | undefined } = {},
 ): Promise<Omit<ImportedThemeFile, "sourceUrl"> & { sourcePath: string }> {
   validateThemeImportDestination(required);
+  signal?.throwIfAborted();
   const bytes = await openFsFileForRead({ rootPath: required.rootPath, relativePath: required.sourcePath, maxBytes: THEME_IMPORT_MAX_BYTES });
+  // The guarded read can finish after Stop; no directories, revisions or bytes may be saved then.
+  signal?.throwIfAborted();
   return { ...persistThemeImport({ ...required, bytes, source: required.sourcePath }), sourcePath: required.sourcePath };
 }
