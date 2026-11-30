@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -6,11 +6,12 @@ import { createServer } from "node:net";
 import os from "node:os";
 import * as path from "node:path";
 import assert from "node:assert/strict";
-import test, { after } from "node:test";
+import test, { after, type TestContext } from "node:test";
 
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 import { ensureToolExecToken } from "#src/assistant/daemon-access";
 import { bootSite } from "#src/server/__tests__/helpers/unrun-site-boot";
+import { preserveDaemonBootCoverage } from "./daemon-boot-coverage.js";
 
 const require = createRequire(import.meta.url);
 
@@ -50,9 +51,34 @@ const TSX_LOADER = require.resolve("tsx");
 
 /** See `cli/__tests__/integration/export-command.integration.test.ts`'s identical constant for why
  * this exists: the real daemon child process must not dump its own V8 coverage profile into this
- * runner's aggregation directory. */
+ * runner's aggregation directory. Opt-in TOVU_DAEMON_BOOT_COVERAGE_DIR preserves each scenario's
+ * images separately before this temporary tree is removed. */
 const WORKER_COVERAGE_DIR = mkdtempSync(path.join(os.tmpdir(), "tovu-daemon-boots-worker-coverage-"));
 after(() => rmSync(WORKER_COVERAGE_DIR, { recursive: true, force: true }));
+
+function registerDaemonBootCleanup({ t, child, coverageDir, scenario }: {
+  t: TestContext; child: ChildProcess; coverageDir: string;
+  scenario: "invalid-port" | "stdin-eof" | "stdin-eof-ignored";
+}, _optional = {}): void {
+  // `exit` can precede stdio closure and V8's last writes. Subscribe immediately after spawn
+  // so even the fast invalid-port exit is observed before evidence is copied.
+  const closed = new Promise<void>(resolve => child.once("close", () => resolve()));
+  t.after(async () => {
+    const deadline = setTimeout(() => child.kill("SIGKILL"), 6_000);
+    try {
+      if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
+      await closed;
+      assert.notEqual(child.signalCode, "SIGKILL", "daemon cleanup exceeded the graceful shutdown deadline");
+      const destination = preserveDaemonBootCoverage({
+        coverageDir, scenario, pid: child.pid, entryPath: DAEMON_ENTRY,
+        exitCode: child.exitCode, signalCode: child.signalCode,
+      });
+      if (destination) t.diagnostic(`Daemon child coverage (${scenario}): ${destination}`);
+    } finally {
+      clearTimeout(deadline);
+    }
+  });
+}
 
 /** A port nothing else holds, so a bind failure here can never be mistaken for the cycle crash. */
 async function reserveFreePort(): Promise<number> {
@@ -70,23 +96,21 @@ async function reserveFreePort(): Promise<number> {
 
 test("the standalone daemon rejects an invalid listener port without echoing it", async (t) => {
   const suppliedPort = "70000";
+  const coverageDir = mkdtempSync(path.join(WORKER_COVERAGE_DIR, "invalid-port-"));
   const child = spawn(process.execPath, ["--import", TSX_LOADER, DAEMON_ENTRY], {
     env: {
-      ...childProcessCoverageEnv(WORKER_COVERAGE_DIR),
+      ...childProcessCoverageEnv(coverageDir),
       JINI_AGENT_DAEMON_PORT: suppliedPort,
       TOVU_DB: "memory",
       TOVU_DAEMON_LIFECYCLE_LOG: "on",
     },
     stdio: ["pipe", "pipe", "pipe"],
   });
+  registerDaemonBootCleanup({ t, child, coverageDir, scenario: "invalid-port" });
 
   let output = "";
   child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
   child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
-  t.after(() => {
-    if (child.exitCode === null) child.kill("SIGKILL");
-  });
-
   const [code] = await once(child, "close", { signal: AbortSignal.timeout(45_000) });
   assert.equal(code, 1, "an invalid listener port must exit with a startup failure before the deadline");
   assert.match(output, /JINI_AGENT_DAEMON_PORT/, "the startup error must name the listener port setting");
@@ -95,18 +119,17 @@ test("the standalone daemon rejects an invalid listener port without echoing it"
   assert.doesNotMatch(output, /listening on/i, "an invalid listener port must not announce a listener");
 });
 
-for (const stopOnEnd of [false, true]) {
-test(stopOnEnd
-  ? "the real agent daemon closes gracefully on the sidecar's stdin EOF"
-  : "the agent daemon boots and listens — no import cycle on its entry path", async (t) => {
+async function spawnBootDaemon({ t, stopOnEnd }: { t: TestContext; stopOnEnd: boolean }, _optional = {}) {
   // ADR-070: even a memory-mode daemon binds to the serving site's real attempt authority.
   const site = await bootSite(t, "sqlite");
   const siteRpcToken = ensureToolExecToken({}, {});
   const port = await reserveFreePort();
+  const scenario = stopOnEnd ? "stdin-eof" : "stdin-eof-ignored";
+  const coverageDir = mkdtempSync(path.join(WORKER_COVERAGE_DIR, `${scenario}-`));
 
   const child = spawn(process.execPath, ["--import", TSX_LOADER, DAEMON_ENTRY], {
     env: {
-      ...childProcessCoverageEnv(WORKER_COVERAGE_DIR),
+      ...childProcessCoverageEnv(coverageDir),
       JINI_AGENT_DAEMON_PORT: String(port),
       TOVU_WORKSPACE: site.deps.workspaceId,
       TOVU_SITE_DIR: site.siteDir,
@@ -122,22 +145,22 @@ test(stopOnEnd
     },
     stdio: ["pipe", "pipe", "pipe"],
   });
+  registerDaemonBootCleanup({ t, child, coverageDir, scenario });
 
   let output = "";
   child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
   child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
+  return { child, port, output: () => output };
+}
 
-  t.after(() => {
-    if (child.exitCode === null) child.kill("SIGKILL");
-  });
-
-  const outcome = await new Promise<"listening" | "exited" | "timeout">((resolve) => {
+function waitForBoot({ child, output }: { child: ChildProcess; output: () => string }, _optional = {}) {
+  return new Promise<"listening" | "exited" | "timeout">((resolve) => {
     const deadline = setTimeout(() => {
       clearInterval(poll);
       resolve("timeout");
     }, 45_000);
     const poll = setInterval(() => {
-      if (/listening on/i.test(output)) {
+      if (/listening on/i.test(output())) {
         clearTimeout(deadline);
         clearInterval(poll);
         resolve("listening");
@@ -149,17 +172,24 @@ test(stopOnEnd
       resolve("exited");
     });
   });
+}
 
+for (const stopOnEnd of [false, true]) {
+test(stopOnEnd
+  ? "the real agent daemon closes gracefully on the sidecar's stdin EOF"
+  : "the agent daemon boots and listens — no import cycle on its entry path", async (t) => {
+  const { child, port, output } = await spawnBootDaemon({ t, stopOnEnd });
+  const outcome = await waitForBoot({ child, output });
   // The exact failure this exists for. Asserted before the generic check so a regression reports
   // the cycle by name instead of a bare "process exited".
   assert.ok(
-    !/Cannot read properties of undefined/.test(output),
+    !/Cannot read properties of undefined/.test(output()),
     `daemon hit a partially-initialised module — almost certainly a reintroduced import cycle ` +
       `through server/app.ts. See export/site-exporter.ts's note on why createApp is required ` +
-      `lazily.\n\n${output}`,
+      `lazily.\n\n${output()}`,
   );
 
-  assert.equal(outcome, "listening", `expected the daemon to start listening, got ${outcome}:\n${output}`);
+  assert.equal(outcome, "listening", `expected the daemon to start listening, got ${outcome}:\n${output()}`);
   // /api/agents also probes installed CLIs for model lists; that I/O is unrelated to boot
   // readiness and can exceed this probe's budget. The authenticated active-context route is local.
   const response = await fetch(`http://127.0.0.1:${port}/api/active`, {
@@ -177,6 +207,9 @@ test(stopOnEnd
     await new Promise((resolve) => setTimeout(resolve, 100));
     assert.equal(child.exitCode, null, "EOF shutdown requires the sidecar's explicit opt-in");
     assert.equal(child.signalCode, null);
+    const exited = once(child, "exit", { signal: AbortSignal.timeout(6_000) });
+    child.kill("SIGTERM");
+    assert.deepEqual(await exited, [143, null], "SIGTERM runs disposal and preserves the conventional exit code");
   }
 });
 }
