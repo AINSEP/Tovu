@@ -19,6 +19,7 @@ const MAX_OUTPUT_CHARS = 64 * 1024;
 const STOP_GRACE_MS = 5_000;
 /** `close` waits for every holder of the pipes, so a grandchild could hold it back forever. */
 const CLOSE_AFTER_EXIT_MS = 2_000;
+const IMPORT_PAYLOAD_SUFFIX = /\.(stage|upload\.(zip|json))$/;
 
 export type SiteArchiveSource = { file: string } | { url: string };
 export interface ImportedSiteArchive { dir: string; name: string; siteId: string; warnings: readonly string[] }
@@ -146,7 +147,15 @@ export async function tidyInterruptedImports(
   { readDir = (dir: string) => fs.readdirSync(dir), ...optional }: ChildOptions & { readDir?: (dir: string) => readonly string[] } = {},
 ): Promise<void> {
   let leftovers = false;
-  try { leftovers = readDir(path.join(appData, "site-imports", "local")).some((name) => /\.(stage|upload\.zip)$/.test(name)); }
+  try {
+    const directory = path.join(appData, "site-imports", "local");
+    const names = readDir(directory);
+    leftovers = names.some(name => IMPORT_PAYLOAD_SUFFIX.test(name));
+    // Current registries separate temporary payloads from history; legacy leftovers still count.
+    if (!leftovers && names.includes("payloads")) {
+      leftovers = readDir(path.join(directory, "payloads")).some(name => IMPORT_PAYLOAD_SUFFIX.test(name));
+    }
+  }
   catch { /* Database temp folders may remain even when the registry folder is missing. */ }
   try {
     leftovers ||= readDir(tmpdir()).some(name => name.startsWith("tovu-import-db-"));
