@@ -70,6 +70,8 @@ test("site migration skips files and invalid workspace folders, deduplicates act
     const layout = resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: root } });
     for (const id of ["active", "other", "bad_id"]) await mkdir(path.join(layout.workspacesDir, id), { recursive: true });
     await writeFile(path.join(layout.workspacesDir, "plain-file"), "skip");
+    const invalidNote = path.join(layout.workspacesDir, "bad_id", "untouched.md");
+    await writeFile(invalidNote, "invalid workspace stays untouched");
     const legacy = path.join(layout.forWorkspace({ workspaceId: "other" }).root, "memory", "example", "notes");
     await mkdir(legacy, { recursive: true });
     await writeFile(path.join(legacy, "note.md"), "preserve");
@@ -78,7 +80,12 @@ test("site migration skips files and invalid workspace folders, deduplicates act
     const tracked = { ...layout, forWorkspace: ({ workspaceId: id }: { workspaceId: string }) => { calls.push(id); return layout.forWorkspace({ workspaceId: id }); } };
     assert.deepEqual(await migrateSiteAgentPluginLayouts({ contain: containAgentPluginStatePath, layout: tracked, workspaceId: "active" }), { complete: true, moved: 0 });
     assert.equal(calls.filter(id => id === "active").length, 2);
-    assert.equal(warnings.mock.calls.filter(call => call.arguments[0] === "[agent-plugins:migration-failed] invalid legacy workspace folder bad_id").length, 1);
+    assert.equal(warnings.mock.callCount(), 1);
+    // The host now appends the redacted cause; pin both the refusal and its useful diagnostic.
+    assert.match(String(warnings.mock.calls[0]!.arguments[0]), /^\[agent-plugins:migration-failed\] invalid legacy workspace folder bad_id /);
+    assert.match(String(warnings.mock.calls[0]!.arguments[0]), /forWorkspace: 'bad_id' is not a valid workspace id/);
+    assert.equal(calls.filter(id => id === "bad_id").length, 1);
+    assert.equal(await readFile(invalidNote, "utf8"), "invalid workspace stays untouched");
     assert.equal(await readFile(path.join(layout.forWorkspace({ workspaceId: "other" }).root, "example", "memory", "notes", "note.md"), "utf8"), "preserve");
   } finally { await rm(root, { recursive: true, force: true }); }
 });
