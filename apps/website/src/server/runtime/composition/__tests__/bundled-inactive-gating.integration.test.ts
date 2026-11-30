@@ -106,8 +106,8 @@ test("seeding installs the real bundled package and records it INACTIVE", async 
   });
 });
 
-/** Seeded enabled, sorted; hosting plugins are opt-in (owner, 2026-10-22). */
-const SEEDED_ENABLED = ["github", "how-tovu-works", "site-import", "tovu-theme", "ui-ux-design"];
+/** Seeded enabled, sorted; hosting plugins are opt-in (owner, 2026-10-22); kuinetic seeds on (owner, 2026-11-19). */
+const SEEDED_ENABLED = ["github", "how-tovu-works", "kuinetic", "site-import", "tovu-theme", "ui-ux-design"];
 
 // Owner decision 2026-09-13: the admin lists every installed plugin, switched off or not. That
 // listing (`AGENT_PLUGINS_LIST` reads `loadAgentPluginSearchCandidates`) must not open either gate.
