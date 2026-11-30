@@ -551,10 +551,13 @@ test("a late outcome that cannot be recorded is reported, not thrown as an unhan
 
   await processOutbox({ outbox: wrapped, bus, clock: { nowMs: () => Date.parse(nowIso) } }, { deliveryTimeoutMs: 20 });
   gate.resolve();
-  assert.ok(await waitFor(() => errors.mock.callCount() === 1), "the unrecordable late outcome was never reported");
+  // Two lines: Jini's worker logs the delivery failure BEFORE writing the row (so a storage failure
+  // cannot leave it unlogged), then reports that the late outcome itself could not be recorded.
+  assert.ok(await waitFor(() => errors.mock.callCount() === 2), "the unrecordable late outcome was never reported");
 
   assert.deepEqual(unhandled, []);
-  assert.equal(errors.mock.calls[0].arguments[0], '[outbox-worker] could not record the late outcome of outbox event "late.event" (evt-late)');
+  assert.equal(errors.mock.calls[0].arguments[0], '[outbox-worker] delivery of outbox event "late.event" failed');
+  assert.equal(errors.mock.calls[1].arguments[0], '[outbox-worker] could not record the late outcome of outbox event "late.event" (evt-late)');
 });
 
 test("a handler that rejects after its delivery timed out surfaces no unhandled rejection", async (t) => {
