@@ -32,7 +32,7 @@ async function fixture(t: TestContext, { privateSource = false }: { privateSourc
   const prior: MediaRecord = { id: "photo", workspaceId, kind: "media", originalFilename: "first.jpg", createdBy: "creator",
     title: "Before", slug: "before", alt: "Old alt", caption: "", credit: "", source: { sha256: digest(oldBytes), ...(privateSource ? { private: true } : {}) },
     version: 3, status: "active", createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z",
-    width: 10, height: 20, cssClass: null, htmlAttributes: null };
+    width: 10, height: 20, cssClass: null, htmlAttributes: null, captions: null };
   await repo.save(prior);
   for (const value of [oldBytes, bytes]) {
     const sha256 = digest(value);
