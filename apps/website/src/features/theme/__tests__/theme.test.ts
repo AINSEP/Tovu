@@ -312,3 +312,21 @@ test("token files that are JSON but not objects are reported, not loaded", (t) =
   assert.ok(theme.errors.includes("tokens.json: tokens.json is not an object"), JSON.stringify(theme.errors));
   assert.ok(theme.errors.includes("tokens.light.json: tokens.light.json is not an object"), JSON.stringify(theme.errors));
 });
+
+test("unsupported template extensions do not declare routes or corrupt supported sources", (t) => {
+  const dir = makeThemeDir({
+    "theme.json": declarativeManifest,
+    "home.json": '{"type":"doc","content":[]}',
+    "entry.json": '{"type":"doc","content":[]}',
+    "home.json.bak": "not JSON",
+    "entry.liquid.txt": "{% include 'forbidden' %}",
+    "extra.html": "<p>not a route-map template</p>",
+  });
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const theme = loadTheme({ themeDir: dir, id: "d", source: "site" }, { packageThemesDir: null });
+  assert.equal(theme.status, "valid");
+  assert.deepEqual(theme.errors, []);
+  assert.deepEqual(theme.templates, { home: { type: "doc", content: [] }, entry: { type: "doc", content: [] } });
+  assert.deepEqual(theme.liquidTemplates, {});
+  assert.deepEqual(theme.handlebarsTemplates, {});
+});
