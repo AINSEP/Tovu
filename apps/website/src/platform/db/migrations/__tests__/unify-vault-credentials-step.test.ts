@@ -54,3 +54,32 @@ for (const dialect of ["sqlite", "pglite"] as const) {
     } finally { await kernel.close(); }
   });
 }
+
+test("sqlite: a refused credential update rolls back earlier conversions and can be retried", async t => {
+  const { kernel } = await vaultFixture("sqlite");
+  t.after(() => kernel.close());
+  await kernel.transaction(() => vaultStep.up(kernel, { note() {} }));
+  const before = await kernel.query(sql`SELECT * FROM secrets_vault ORDER BY workspace_id,id`);
+  // A real SQLite refusal makes UPDATE RETURNING empty, as a failed revision comparison would.
+  // The alphabetically earlier vendor row has already changed when the custom row is refused.
+  await kernel.execute(sql`CREATE TRIGGER refuse_custom_conversion BEFORE UPDATE ON secrets_vault
+    WHEN OLD.id = 'custom' BEGIN SELECT RAISE(IGNORE); END`);
+
+  await assert.rejects(kernel.transaction(() => step.up(kernel, { note() {} })), {
+    name: "Error", message: "credential unification revision conflict",
+  });
+
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM secrets_vault ORDER BY workspace_id,id`), before);
+  await kernel.execute(sql`DROP TRIGGER refuse_custom_conversion`);
+  await kernel.transaction(() => step.up(kernel, { note() {} }));
+  const converted = await kernel.query<{ id: string; kind: string; revision: number; meta: string }>(
+    sql`SELECT id,kind,revision,meta FROM secrets_vault WHERE workspace_id='ws' AND id='custom'`);
+  assert.equal(converted.length, 1);
+  const custom = converted[0]!;
+  assert.deepEqual({ id: custom.id, kind: custom.kind, revision: custom.revision }, { id: "custom", kind: "vendor", revision: 2 });
+  assert.equal(JSON.parse(custom.meta).credentialType, "custom");
+  assert.deepEqual(JSON.parse(custom.meta).worksFor, []);
+  const after = await kernel.query(sql`SELECT * FROM secrets_vault ORDER BY workspace_id,id`);
+  await kernel.transaction(() => step.up(kernel, { note() {} }));
+  assert.deepEqual(await kernel.query(sql`SELECT * FROM secrets_vault ORDER BY workspace_id,id`), after);
+});
