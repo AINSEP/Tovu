@@ -1,128 +1,25 @@
 #!/usr/bin/env bash
-# ==============================================================================
-# ci-local.sh -- local mirror of .github/workflows/ci.yml, for when Actions can't run
-# ==============================================================================
-# 2026-11-30: Node preflight and the moved-specifier gate are enforced below. Workflow
-# enablement, historical failure counts and parity statements in the dated notes have
-# not been reverified by this code-only dispatch; full gate reconciliation is still pending.
+# Repository gate runner; command contract: development/host-ci-hygiene-round3-contract.md.
+# Mirrors the current build-and-test blocking checks in .github/workflows/ci.yml,
+# plus moved-specifier/admin-screen guards and admin build. Does not install dependencies.
+# Root/admin dependencies must already be installed. SDK build is a prerequisite.
+# No sibling Jini build is needed: manifests consume published registry packages.
+# Hosted workflow enablement and real gate results require separate cloud evidence.
 #
-# ## Why this exists (2026-08-19), and what changed (2026-09-12)
+# Review base: CI_LOCAL_BASE_REF (default origin/main); fetch it before running.
+# Build-and-test diff checks use this selection. Persisted names use its merge-base with HEAD
+# and explicitly report the CI bootstrap case when the base has no registry.
 #
-# ORIGINALLY: GitHub Actions was billing-blocked on this account -- every job died in ~3s with
-# "recent account payments have failed or your spending limit needs to be increased," zero steps
-# executed. The owner's call was to stop depending on Actions and run CI locally instead. This
-# script is that local runner.
+# No set -e: report every gate after a check failure, then fail the summary. Setup
+# prerequisite failures stop immediately so later gates cannot report invalid evidence.
+# Bounded test concurrency avoids the historical per-CPU memory blow-up; caller can override.
+# --with-tests additionally requires caller-provided Postgres via PGHOST/PGPORT.
+# --route-coverage keeps the legacy opt-in checks and their own base selection
+# (no corresponding job in current ci.yml).
+# Historical incident/why notes are preserved verbatim in development/ci-local-history.md.
 #
-# THAT REASON NO LONGER HOLDS, and this comment asserted it for weeks after it stopped being true.
-# Measured 2026-09-12 with `gh workflow list --all`:
-#
-#   CI                        disabled_manually
-#   Deploy to Fly.io          active
-#   Jini Published Typecheck  active
-#   Publish Image to GHCR     active
-#
-# The account bills fine; three workflows ran successfully on 2026-09-10 and 2026-09-11. `ci.yml`
-# specifically is switched off in the GitHub UI, and `gh run list --workflow=ci.yml` returns
-# nothing at all. Re-enabling it is one `gh workflow enable CI`, NOT a billing problem.
-#
-# It is deliberately still off, though, and this script is still the thing that runs. As of
-# 2026-09-12 `ci.yml` would arrive red on at least four blocking gates -- check:boundaries (19
-# errors), check:architecture (3 regressed metrics), check:src-complexity-drift (4 new violations),
-# check:coverage-integrity (28 contaminated files) -- so turning it on without first baselining
-# those means a wall of red that people learn to ignore. (Those four were measured on a working
-# tree carrying uncommitted work, so re-measure from a clean checkout before acting on the counts.)
-#
-# A wrong comment explaining why a gate is off is exactly how a gate stays off: anyone auditing
-# this reads a confident, stale reason and stops looking. If the state changes again, change this.
-#
-# ## What it runs, and in what order
-#
-# Default (no flags): 12 BLOCKING gates, each one run even if an earlier one failed --
-# see `run_gate` below. That mirrors the "report every gate in one run" behavior
-# ci.yml's own Gate summary step got in commit a4331961, for the same reason: GitHub
-# (and a plain `&&` chain) halts at the first failure, so a run reports exactly one
-# problem even when several exist.
-#
-#   check:moved-specifiers -> typecheck (root) -> check:boundaries -> check:architecture -> check:inventory ->
-#   check:src-complexity-drift -> check:seed-content-drift -> check:admin-screens-drift ->
-#   check:test-safety -> complexity (eslint) -> typecheck (admin) -> admin:build
-#
-# The first 8 mirror the `build-and-test` job in ci.yml, same order. `check:seed-content-
-# drift` (added 2026-08-21, see that script's own header for why -- src/server/seed.ts
-# and src/templates/starter/seed-content.json drifted twice in one day with no generator
-# between them) does NOT yet exist in ci.yml -- ci.yml was not touched, only this local
-# runner. If ci.yml is ever restored to service, add it there too or this comment goes
-# stale in the other direction.
-#
-# `check:admin-screens-drift` (added 2026-09-15) is in the same position: not in ci.yml. It runs
-# apps/admin's `admin-screens-manifest.unit.test.ts`, which fails when the checked-in
-# `apps/website/src/features/site-inspection/admin-screens.generated.ts` (the admin screen list
-# `site_describe_capabilities` reports) has drifted from `ADMIN_PANELS`. Nothing else ran that
-# test: it lives in the admin vitest suite, and no website test can see the admin panels.
-#
-# `--with-tests` additionally runs `npm run test:ci` (the full repo-wide suite) --
-# SEE THE MEMORY WARNING BELOW before using this flag.
-#
-# `--route-coverage` additionally runs the `route-coverage` job's 5 gates, scoped to
-# `src/server/**` (test:cov:server, test:cov:server:tiered, then the 3 real gates:
-# check:route-coverage-floor, check:route-coverage-diff, check:route-test-baseline).
-# check:route-coverage-diff needs a diff base to compare against -- it reads
-# $ROUTE_COVERAGE_DIFF_BASE if set, else falls back to `origin/main` locally (there is
-# no GITHUB_BASE_REF / GITHUB_EVENT_BEFORE outside Actions). See that script's own
-# header for the full fallback chain.
-#
-# Non-blocking steps from ci.yml (the `test` step in build-and-test, `npm run lint`
-# [Biome]) are deliberately NOT included here -- they're `continue-on-error: true` in
-# the workflow and don't gate the job, so a local runner that's meant to answer "would
-# this branch pass CI" doesn't need them either. `--with-tests` covers the same ground
-# as that non-blocking `test` step, just opt-in and reported as a real gate here.
-#
-# ## Deliberately differs from ci.yml -- do not try to make this identical
-#
-# - **No Jini clone/build.** ci.yml clones AINSEP/Jini fresh and runs `pnpm -r run
-#   build` because a GitHub runner starts with nothing on disk. Locally, the Jini
-#   sibling at ../Jini is already checked out and already built -- rebuilding it here
-#   would be slow and is not this script's job.
-# - **No Postgres service container.** ci.yml spins up a throwaway `postgres:14`
-#   Docker container. Locally, a real Postgres is expected to already be running (see
-#   `reference_tovu_local_postgres`: `pg_ctl -D /usr/local/var/postgresql@14 start`,
-#   socket at /tmp, role `la`, matching src/db/migration/pg-fixture.ts's own fallback
-#   defaults). `--with-tests` checks for it with `pg_isready` and fails with an
-#   actionable message instead of letting Postgres-dependent tests fail confusingly.
-#   (`--route-coverage`'s tests are scoped to src/server/**, which ci.yml's own header
-#   notes needs no psql/pg-fixture/PGHOST, so no Postgres check runs for that flag.)
-#
-# ## MEMORY WARNING -- read before using --with-tests
-#
-# The full local test suite is a memory bomb. `npm run test:cov:server` measured on
-# this machine 2026-08-19: fanned out to one worker per CPU (13 workers) and hit
-# 5.4 GB RAM, had to be killed, and orphaned 9 child processes that survived killing
-# the parent. `TEST_CONCURRENCY=2` fixed it -- measured 0.42 GB the same night. Both
-# `--with-tests` and `--route-coverage` below therefore default TEST_CONCURRENCY to 2
-# unless the caller already set it. The npm scripts only apply the flag when the env
-# var is set (`${TEST_CONCURRENCY:+--test-concurrency=$TEST_CONCURRENCY}`), so setting
-# it here is load-bearing -- an unset TEST_CONCURRENCY silently reverts to full
-# per-CPU fan-out.
-#
-# ## Dated baseline (2026-08-19, NOT a permanent fact -- re-check before citing)
-#
-# All 8 blocking gates PASS on general-work as of tonight. `npm run test:ci` (full
-# repo-wide suite) had 75 failures across 23 files -- five other agents were actively
-# fixing those at the time this script was written, so treat that count as stale; use
-# `npm run check:test-baseline` / `check:route-test-baseline` to see what's genuinely
-# new vs already-known debt.
-#
-# ## Usage
-#   development/scripts/ci-local.sh                    # 12 fast gates only (default)
-#   development/scripts/ci-local.sh --with-tests        # + full suite (npm run test:ci)
-#   development/scripts/ci-local.sh --route-coverage    # + route-coverage job's 5 gates
-#   development/scripts/ci-local.sh --with-tests --route-coverage   # everything
-#
-# Also wired as npm scripts: `npm run ci:local`, `ci:local:tests`, `ci:local:route-coverage`.
-#
-# No `set -e`: a failed gate must not stop the rest from running (that's the entire
-# point -- see "report every gate in one run" above). `set -uo pipefail` still catches
-# unset-variable typos and broken pipes without aborting on a gate's own non-zero exit.
+# Usage: ci-local.sh [--with-tests] [--route-coverage]
+# Help is available without Node or a fetched review base.
 set -uo pipefail
 
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)" || exit 1
@@ -136,13 +33,14 @@ for arg in "$@"; do
     -h|--help)
       cat <<'EOF'
 Usage:
-  development/scripts/ci-local.sh                    # 12 fast gates only (default)
+  development/scripts/ci-local.sh                    # current blocking checks + local guards
   development/scripts/ci-local.sh --with-tests        # + full suite (npm run test:ci)
-  development/scripts/ci-local.sh --route-coverage    # + route-coverage job's 5 gates
+  development/scripts/ci-local.sh --route-coverage    # + 5 legacy route checks
   development/scripts/ci-local.sh --with-tests --route-coverage   # everything
 
 See this file's own header comment for what each mode runs, how it differs from
 .github/workflows/ci.yml, and the TEST_CONCURRENCY memory warning for --with-tests.
+Set CI_LOCAL_BASE_REF to a fetched review base (default origin/main).
 EOF
       exit 0
       ;;
@@ -155,6 +53,27 @@ done
 
 # Refuse evidence from a different runtime before any gate; --help still works without Node.
 bash development/scripts/check-node-version.sh || exit $?
+
+# One fetched review target prevents local diff checks silently comparing different histories.
+CI_LOCAL_BASE_REF="${CI_LOCAL_BASE_REF:-origin/main}"
+if REVIEW_MERGE_BASE=$(git merge-base "$CI_LOCAL_BASE_REF" HEAD 2>/dev/null); then
+  export COMPLEXITY_BASE_REF="$CI_LOCAL_BASE_REF"
+  export SIZE_BASE_REF="$CI_LOCAL_BASE_REF"
+  export WHY_COMMENTS_BASE_REF="$CI_LOCAL_BASE_REF"
+else
+  echo "Local CI could not resolve its review base. Fetch origin/main or select a fetched ref with CI_LOCAL_BASE_REF, then retry." >&2
+  exit 1
+fi
+export TEST_CONCURRENCY="${TEST_CONCURRENCY:-2}"
+
+# Like workflow setup steps, failed prerequisites stop rather than making later results meaningless.
+if npm run build --workspace=packages/sdk; then
+  :
+else
+  prerequisite_status=$?
+  echo "Local CI SDK prerequisite failed. Check the workspace build output and installed root dependencies, then retry." >&2
+  exit "$prerequisite_status"
+fi
 
 RESULTS=()
 run_gate() {
@@ -171,27 +90,57 @@ run_gate() {
 }
 
 # Fails the calling flag's block with a clear message instead of letting Postgres-
-# dependent tests fail confusingly (see "Deliberately differs from ci.yml" above).
+# dependent tests fail confusingly (original rationale is in ci-local-history.md).
 postgres_available() {
   command -v pg_isready >/dev/null 2>&1 && pg_isready -h "${PGHOST:-/tmp}" ${PGPORT:+-p "$PGPORT"} >/dev/null 2>&1
 }
 
-# --- local blocking gates -----------------------------------------------------
-# NOT a faithful mirror of ci.yml, despite what this comment used to claim ("the 8 blocking gates,
-# same order as ci.yml" -- it lists 9). ci.yml additionally has check:coverage-integrity,
-# check:seal-aad and check:default-credential as blocking steps, and none of them runs here. With
-# ci.yml disabled, that means NOTHING runs those three. Verified 2026-09-12: check:coverage-integrity
-# exits 1 today (28 CONTAMINATED files).
+check_persisted_names() {
+  local registry
+  if ! registry=$(git ls-tree --name-only "$REVIEW_MERGE_BASE" -- development/scripts/persisted-names.json); then
+    echo "Local CI could not inspect the reviewed persisted-name registry. Check the fetched review history and retry." >&2
+    return 1
+  fi
+  if [[ -z "$registry" ]]; then
+    echo "Reviewed merge-base has no persisted-name registry; this change is the bootstrap baseline."
+    return 0
+  fi
+  SEMGREP_BASE="$REVIEW_MERGE_BASE" node --import tsx --test --test-concurrency="$TEST_CONCURRENCY" development/scripts/__tests__/persisted-names.test.ts
+}
+
+check_admin_copy() {
+  (cd apps/admin && npx --no-install vitest run --maxWorkers=2 src/lib/__tests__/admin-literal-copy.unit.test.ts src/lib/__tests__/untranslated-copy.unit.test.ts)
+}
+
+# --- workflow blocking checks plus retained local guards ----------------------
 run_gate "check:moved-specifiers"      npm run check:moved-specifiers
+run_gate "persisted-name comparison"   check_persisted_names
 run_gate "typecheck (root)"            npm run typecheck
+run_gate "typecheck (tests)"           npm run typecheck:tests
+run_gate "shipped theme/reference/reset drift" node --import tsx --test --test-concurrency="$TEST_CONCURRENCY" \
+  apps/website/src/features/theme/__tests__/shipped-site-theme-drift.canary.test.ts \
+  apps/website/src/features/theme/__tests__/shipped-theme-original-drift.canary.test.ts
 run_gate "check:boundaries"            npm run check:boundaries
 run_gate "check:architecture"          npm run check:architecture
 run_gate "check:inventory"             npm run check:inventory
-run_gate "check:src-complexity-drift"  npm run check:src-complexity-drift
+run_gate "check:complexity"            npm run check:complexity
+run_gate "check:size"                  npm run check:size
+run_gate "check:hooks"                 npm run check:hooks
+run_gate "check:env"                   npm run check:env
+run_gate "check:why-comments"          npm run check:why-comments -- --merge-base
+run_gate "check:error-rule-copies"     npm run check:error-rule-copies
+run_gate "check:errors (WARN mode)"    npm run check:errors
 run_gate "check:seed-content-drift"    npm run check:seed-content-drift
 run_gate "check:admin-screens-drift"   npm run check:admin-screens-drift
-run_gate "check:test-safety"           npm run check:test-safety
-run_gate "complexity (eslint)"         npm run complexity
+run_gate "check:coverage-integrity"    npm run check:coverage-integrity
+run_gate "check:seal-aad"              npm run check:seal-aad
+run_gate "check:default-credential"    npm run check:default-credential
+run_gate "check:test-safety"           npm run check:test-safety -- "$CI_LOCAL_BASE_REF"
+# The workflow disables only size/complexity rules here; separate ratchets enforce their debt.
+run_gate "complexity (ESLint import boundaries)" npm run complexity -- \
+  --rule 'complexity: off' --rule 'sonarjs/cognitive-complexity: off' \
+  --rule 'max-lines: off' --rule 'max-lines-per-function: off'
+run_gate "admin untranslated copy and dictionary parity" check_admin_copy
 run_gate "typecheck (admin)"           npm --prefix apps/admin run typecheck
 run_gate "admin:build"                 npm run admin:build
 

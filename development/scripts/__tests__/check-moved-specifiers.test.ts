@@ -14,6 +14,17 @@ import test, { type TestContext } from "node:test";
 import { MOVED_MODULES, findOldSpecifierImports, scanRepoForOldSpecifiers } from "../check-moved-specifiers.ts";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
+const MERGE24_MOVES = [
+  { local: "pages/tool-registrations", owner: "@jini-ai/cms/pages/tool-registrations" },
+  { local: "post/content-stats-tool", owner: "@jini-ai/cms/posts/content-stats-tool" },
+  { local: "project-keys/tools", owner: "@jini-ai/user-management/project-keys/tools" },
+  { local: "project-keys/site-references", owner: "@jini-ai/user-management/project-keys/site-references" },
+  { local: "plugin-runtime/install-source", owner: "@jini-ai/plugins/runtime/install-source" },
+  { local: "media/library-save-attachment", owner: "@jini-ai/cms/media/site/library-save-attachment" },
+  { local: "media/promote-chat-attachment", owner: "@jini-ai/cms/media/site/promote-chat-attachment" },
+  { local: "newsletter/confirmation", owner: "@jini-ai/user-management/newsletter/confirmation" },
+  { local: "newsletter/subscriptions", owner: "@jini-ai/user-management/newsletter/subscriptions" },
+];
 
 /** Exercise the real CLI, including URL-escaped checkout paths, without scanning the real tree. */
 function runScanner({ t, files }: { t: TestContext; files: Record<string, string> }, { viaLink = false } = {}) {
@@ -70,8 +81,34 @@ test("old-specifier: the listed old paths are the deleted shells, not live files
     "@jini-ai/cms/seo/xml-escape",
     "apps/website/src/features/post/contracts",
     "apps/website/src/platform/oauth/ports",
-  ]);
+    ...MERGE24_MOVES.map(({ local }) => `apps/website/src/features/${local}`),
+  ].sort());
 });
+
+for (const { local, owner } of MERGE24_MOVES) {
+  test(`old-specifier: reviewed merge-24 move ${local} rejects old imports`, (t) => {
+    const file = `apps/website/src/features/${path.posix.dirname(local)}/consumer.ts`;
+    const alias = `#src/features/${local}`;
+    const relative = `./${path.posix.basename(local)}.js`;
+    const result = runScanner({ t, files: { [file]: `export { x } from '${alias}';\nawait import('${relative}');` } });
+    assert.equal(result.status, 1, result.stderr);
+    assert.ok(result.stderr.includes(`${file} -> ${alias}`), result.stderr);
+    assert.ok(result.stderr.includes(`${file} -> ${relative}`), result.stderr);
+  });
+
+  test(`old-specifier: reviewed merge-24 move ${local} rejects a revived shell`, (t) => {
+    const file = `apps/website/src/features/${local}.ts`;
+    const result = runScanner({ t, files: { [file]: `export * from '${owner}';` } });
+    assert.equal(result.status, 1, result.stderr);
+    assert.ok(result.stderr.includes(`${file} (deleted shell is back)`), result.stderr);
+  });
+
+  test(`old-specifier: reviewed merge-24 owner for ${local} stays usable`, (t) => {
+    const result = runScanner({ t, files: { 'apps/website/src/consumer.ts': `export { x } from '${owner}';` } });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+  });
+}
 
 test("old-specifier: every specifier form that reaches a deleted shell is caught", () => {
   const cases: { file: string; specifier: string }[] = [

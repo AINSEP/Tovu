@@ -16,6 +16,16 @@ export const MOVED_MODULES: readonly MovedModule[] = [
   { oldPath: "apps/website/src/features/post/contracts", newOwner: "#src/platform/publish-contracts (b-g6 A01)" },
   { oldPath: "apps/website/src/platform/oauth/ports", newOwner: "@jini-ai/core OAuth contracts (b-g6 R08)" },
   { oldPath: "@jini-ai/cms/seo/xml-escape", newOwner: "@jini-ai/core/text escapeXml (b-g6 R09)" },
+  // Reviewed deletion/importer repair evidence: open-bugs.md, m24-w2all-parallel-extraction.
+  { oldPath: "apps/website/src/features/pages/tool-registrations", newOwner: "@jini-ai/cms/pages/tool-registrations" },
+  { oldPath: "apps/website/src/features/post/content-stats-tool", newOwner: "@jini-ai/cms/posts/content-stats-tool" },
+  { oldPath: "apps/website/src/features/project-keys/tools", newOwner: "@jini-ai/user-management/project-keys/tools" },
+  { oldPath: "apps/website/src/features/project-keys/site-references", newOwner: "@jini-ai/user-management/project-keys/site-references" },
+  { oldPath: "apps/website/src/features/plugin-runtime/install-source", newOwner: "@jini-ai/plugins/runtime/install-source" },
+  { oldPath: "apps/website/src/features/media/library-save-attachment", newOwner: "@jini-ai/cms/media/site/library-save-attachment" },
+  { oldPath: "apps/website/src/features/media/promote-chat-attachment", newOwner: "@jini-ai/cms/media/site/promote-chat-attachment" },
+  { oldPath: "apps/website/src/features/newsletter/confirmation", newOwner: "@jini-ai/user-management/newsletter/confirmation" },
+  { oldPath: "apps/website/src/features/newsletter/subscriptions", newOwner: "@jini-ai/user-management/newsletter/subscriptions" },
 ];
 
 const SCANNED_DIRS = ["apps", "packages", "content", "development"];
