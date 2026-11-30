@@ -61,3 +61,12 @@ Group C DONE (subagent; SHAs cc47f27934, fd96e8a3c4, 1d04710230, 7ff98c9e9d, 822
 - REAL BUG: packages/user-management/src/newsletter/__tests__/lists-subscriptions.bug-1128b.test.ts :: Q-JB03-3, Q-JB03-4 — newsletter list/subscription SQL saves have no compare-and-set; stale read overwrites newer write. Needs owner concurrency-port decision.
 Counts: fixed 34 test-cases-ish across 22 files / env-only 0 / real-bug 2 files (infra-retirement 3 tests, newsletter 2 tests).
 Remaining: serial per-package run (cms in progress; then admin, agent-plugins, commerce, daemon, devops, mcp, node-adapters, provider-plugins, search, server, user-management, examples/*); CI-known neutral-host EACCES, minimal-host health-boot, 2 e2e layout tests.
+
+## 2026-11-30T07:42:13Z — PROGRESS
+
+Group D (cms) DONE (subagent; SHAs 8a2c08663f, b4400bb98e).
+- universal-entries.boundary "no CMS universal entry reaches a Node builtin": FIXED (code) — real leak: universal entries reached media/document-ingress -> jsdom (via 6b20136635 + untested wip 11-25). Pure naming rules split into media/document-types.ts; two site entries import specific files not the media barrel; 3 entries that genuinely sanitize SVG via jsdom relabelled universal -> node in cms package.json. Test walk cached (35s -> ~3s), 30s timeout like subpath-isolation.contract. tsc clean.
+- forms create-tables.reference (pglite): FIXED (test) — 2 PGlite boots, 20s timeout like sibling pglite tests.
+- REAL BUG: packages/cms/src/publish/content/__tests__/sql-baseline-repo.bug-1128b.test.ts :: Q-JB02-8 — baseline write is unconditional, table has no version column; CAS needs port-contract/version-column decision (Tovu has its own sqlite adapter of the same port).
+- cms forms package-boundary: already green after f9c734caae.
+Concern: relabelling 3 cms subpaths universal->node is a consumer-visible manifest metadata change; owner should glance.
