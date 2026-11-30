@@ -221,10 +221,13 @@
 }
 
 .tovu-site-assistant .jini-chat-pane__eyebrow {
+  display: block;
   font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--faint);
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--fg-2);
+  /* Provider IDs can be long and unbroken; wrap inside the heading instead of pushing out Close. */
+  overflow-wrap: anywhere;
 }
 
 .tovu-site-assistant .jini-chat-pane__title,

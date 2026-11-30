@@ -15,6 +15,7 @@ SHOWS the answering model — it never offers a model picker (owner 11-23).
 | `SiteAssistantHeader.tsx`, `SiteAssistantHeader.hooks.ts` | Header slot adapter (OWNER-Q-4). |
 | `SiteToolConfirmation.hooks.ts`, `tool-confirmation.ts`, `vanilla-tool-confirmation.ts` | Human-only tool confirmation (BX-13, pending Jini contract). |
 | `site-assistant-transport.ts`, `site-assistant-errors.ts` | Visitor transport and error copy (pending `codex/visitor-chat-tovu`). |
+| `site-assistant-model.ts` | Optional model-ID read from `/api/site-assistant/model`; the React header refreshes on open/reopen and cancels on close. Metadata failure leaves chat usable. Vanilla metadata display still needs a Jini header seam. |
 | `session-store.ts` | Visitor transcript persistence (key, 50-message / 200 KB caps, message allowlist, comparison key suffix), bound onto Jini `createBrowserSessionStore` (BX-4/5). Legacy over-cap envelopes still rehydrate; new writes stay capped. |
 | `site-chat-comparison.ts` | Comparison-frame variant reader plus the product event/message names. |
 | `site-chat-i18n.ts` | Visitor copy dictionary. |
