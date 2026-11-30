@@ -114,10 +114,10 @@ test('a principal without the theme write permission is refused before any item 
   assert.equal(f.read('p.css'), 'a b');
 });
 
-test('a single (non-batch) edit keeps its result shape', async t => {
+test('a single (non-batch) edit keeps its existing fields and adds the undo handle', async t => {
   const f = themeBatchFixture(t, { files: { 'p.css': 'a b' } });
   const single = await f.run('theme_edit_file', edit('p.css', 'a', 'A')) as Record<string, unknown>;
-  assert.deepEqual(Object.keys(single).sort(), ['bytesWritten', 'errors', 'occurrencesReplaced', 'path', 'status', 'theme', 'themeId']);
+  assert.deepEqual(Object.keys(single).sort(), ['bytesWritten', 'errors', 'occurrencesReplaced', 'path', 'previousRevision', 'status', 'theme', 'themeId']);
   assert.deepEqual([single.themeId, single.path, single.occurrencesReplaced, single.bytesWritten], ['copy', 'p.css', 1, 3]);
   assert.equal(f.read('p.css'), 'A b');
 });

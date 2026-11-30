@@ -10,8 +10,27 @@ import { CATALOG_BY_ID } from "./theme-tool-catalog.js";
 import { assertCompiledWriteBoundaryUnchanged, applyThemeFileEdit, countOccurrences } from "./theme-tool-editing.js";
 import { toThemeToolView } from "./theme-tool-view.js";
 
+/** Adapt the persistence owner's revision to the same undo instructions for both text tools.
+ * Only the successful atomic write's callback can supply this path: guessing the latest trash
+ * entry could select another writer's bytes or invent a revision for a byte-identical edit.
+ */
+function writeThemeTextForTool(
+  required: Parameters<typeof writeThemeFile>[0],
+  optional: { overwriteOversized?: boolean } = {},
+): { trashedPath: string; note: string } | undefined {
+  let previousRevision: { trashedPath: string; note: string } | undefined;
+  writeThemeFile(required, { ...optional,
+    onRevision: ({ trashedPath }) => {
+      previousRevision = { trashedPath,
+        note: `Read the previous bytes with theme_read_file at '${trashedPath}' and write them back to '${required.relativePath}' with theme_write_file to undo.` };
+    },
+  });
+  return previousRevision;
+}
 
-    export async function theme_write_file(routeDeps: ThemeToolDeps, ctx: Parameters<ToolHandler>[0]) {
+    export async function theme_write_file(
+      { routeDeps, ctx }: { routeDeps: ThemeToolDeps; ctx: Parameters<ToolHandler>[0] }, _optional = {},
+    ) {
       const input = requireInputRecord({ input: ctx.input });
       const themeId = requireString({ input: input, key: "themeId" });
       const relativePath = requireString({ input: input, key: "path" });
@@ -29,12 +48,8 @@ import { toThemeToolView } from "./theme-tool-view.js";
         assertThemeFileWritable({ theme, relativePath });
 
         assertCompiledWriteBoundaryUnchanged({ theme, relativePath, content });
-        let previousRevision: { trashedPath: string; note: string } | undefined;
         ctx.signal.throwIfAborted();
-        writeThemeFile({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath, content }, { overwriteOversized,
-          onRevision: ({ trashedPath }) => { previousRevision = { trashedPath,
-            note: `Read the previous bytes with theme_read_file at '${trashedPath}' and write them back to '${relativePath}' with theme_write_file to undo.` }; },
-        });
+        const previousRevision = writeThemeTextForTool({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath, content }, { overwriteOversized });
 
         // Re-validate through the SAME `loadTheme()` a boot-time discovery uses — the whole point of
         // this domain's safety argument is that an agent-authored file is validated identically to a
@@ -58,7 +73,9 @@ import { toThemeToolView } from "./theme-tool-view.js";
       } });
     }
 
-    export async function theme_edit_file(routeDeps: ThemeToolDeps, ctx: Parameters<ToolHandler>[0]) {
+    export async function theme_edit_file(
+      { routeDeps, ctx }: { routeDeps: ThemeToolDeps; ctx: Parameters<ToolHandler>[0] }, _optional = {},
+    ) {
       const input = requireInputRecord({ input: ctx.input });
       const themeId = requireString({ input: input, key: "themeId" });
       const relativePath = requireString({ input: input, key: "path" });
@@ -81,7 +98,9 @@ import { toThemeToolView } from "./theme-tool-view.js";
 
         assertCompiledWriteBoundaryUnchanged({ theme, relativePath, content: nextContent });
         ctx.signal.throwIfAborted();
-        writeThemeFile({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath, content: nextContent });
+        // A literal no-op needs no replacement: preserve its inode and bounded revision history.
+        const previousRevision = nextContent === currentContent ? undefined
+          : writeThemeTextForTool({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath, content: nextContent });
         const reloaded = reloadThemeInPlace({ routeDeps, theme, themeId });
         // Checked against the whole file after the edit, the same warning `theme_write_file` returns.
         const warning = describeHardcodedLinkList({ path: relativePath, content: nextContent });
@@ -94,6 +113,7 @@ import { toThemeToolView } from "./theme-tool-view.js";
           status: reloaded.status,
           errors: reloaded.errors,
           theme: toThemeToolView(reloaded),
+          ...(previousRevision ? { previousRevision } : {}),
           ...(warning ? { warning } : {}),
         };
       } });
