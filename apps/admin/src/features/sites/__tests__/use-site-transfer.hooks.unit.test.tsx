@@ -323,6 +323,14 @@ describe("useSiteExport", () => {
 
 describe("share link and website address rules", () => {
   it.each([
+    "https://user@example.com/s/abc",
+    "https://:password@example.com/s/abc",
+  ])("rejects a share URL with only one user-info field: %s", link => {
+    expect(validShareLink({ link })).toBe(false);
+    expect(validShareLink({ link: "https://example.com/s/abc" })).toBe(true);
+  });
+
+  it.each([
     ["https://example.com/s/abc", true],
     ["  https://example.com/s/abc  ", true],
     ["http://example.com/s/abc", false],
@@ -347,6 +355,55 @@ describe("share link and website address rules", () => {
   it("drafts a request naming the trimmed address and the site-import plugin", () => {
     expect(liveImportPrompt({ address: "  https://example.com " })).toBe("Import the live website at https://example.com into this site with the site-import agent plugin.");
   });
+});
+
+it("copies a credential-gated link only after that export has been acknowledged", async () => {
+  const gated = share({ needsAcknowledgement: true, credentialWarnings: [{ path: "media/private.txt", kind: "API key" }] });
+  const writeText = vi.fn(async (_text: string) => {});
+  const acknowledgeShare = vi.fn(async ({ shareId }: { shareId: string }) => {
+    if (shareId !== "share-1") throw new Error("Unexpected acknowledgement target");
+    return { ...gated, needsAcknowledgement: false };
+  });
+  const port = createFakeSiteTransferPort({ listShares: async () => ({ shares: [gated] }), acknowledgeShare });
+  const { result } = renderHook(() => useSiteExport({ port, t }, { clipboard: { writeText } }), { wrapper });
+  await waitFor(() => expect(result.current.shares).toEqual([gated]));
+
+  await act(async () => result.current.copyLink(gated));
+  expect(writeText).not.toHaveBeenCalled();
+  expect(result.current.copiedId).toBeNull();
+
+  await act(async () => result.current.acknowledge(gated));
+  expect(acknowledgeShare).toHaveBeenCalledExactlyOnceWith({ shareId: "share-1" });
+  expect(result.current.credentialGate(gated)).toBeNull();
+  await act(async () => result.current.copyLink(gated));
+  expect(writeText).toHaveBeenCalledExactlyOnceWith("https://example.com/s/abc");
+  expect(result.current.copiedId).toBe("share-1");
+});
+
+it("refuses a static export with no selected themes and exports after a theme is selected", async () => {
+  const exported = share({ shareId: "static-47", file: "selected-static.zip", url: null });
+  const createStaticShare = vi.fn(async () => exported);
+  const downloadShare = vi.fn();
+  const port = createFakeSiteTransferPort({
+    staticExportOptions: async () => ({ activeThemeId: "poster", themes: [{ themeId: "poster", name: "Poster" }] }),
+    createStaticShare, downloadShare,
+  });
+  const { result } = renderHook(() => useSiteExport({ port, t }), { wrapper });
+  await waitFor(() => expect(result.current.staticExportReady).toBe(true));
+  act(() => result.current.selectAllStaticThemes({ checked: false }));
+  expect(result.current.selectedThemeIds).toEqual([]);
+  expect(result.current.staticExportReady).toBe(false);
+  await act(async () => result.current.exportStaticSite());
+  expect(createStaticShare).not.toHaveBeenCalled();
+  expect(downloadShare).not.toHaveBeenCalled();
+  expect(result.current.exportingStatic).toBe(false);
+
+  act(() => result.current.toggleStaticTheme({ themeId: "poster" }));
+  await act(async () => result.current.exportStaticSite());
+  expect(createStaticShare).toHaveBeenCalledExactlyOnceWith({ themeIds: ["poster"] });
+  expect(downloadShare).toHaveBeenCalledExactlyOnceWith({ share: exported });
+  expect(result.current.exportingStatic).toBe(false);
+  expect(result.current.exportError).toBeNull();
 });
 
 describe("useSiteImport", () => {
@@ -695,6 +752,13 @@ it("does not prefill a non-website URL from the Import hand-off", () => {
   } finally {
     window.history.replaceState(null, "", previous);
   }
+});
+
+it("returns no prefilled live address during server rendering", () => {
+  vi.stubGlobal("window", undefined);
+  try {
+    expect(prefilledLiveAddress()).toBe("");
+  } finally { vi.unstubAllGlobals(); }
 });
 
 it("stops polling an export job whose initial response arrives after the tab has closed", async () => {
