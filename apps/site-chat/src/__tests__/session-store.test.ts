@@ -16,6 +16,7 @@ import {
   saveSiteAssistantState,
   savePersistedState,
   TRANSCRIPT_STORAGE_KEY,
+  siteStorageKey,
 } from "../session-store";
 
 /**
@@ -144,6 +145,21 @@ describe("transcript-storage", () => {
   });
 
   describe("savePersistedState — bounded, oldest-dropped-first", () => {
+    it("surfaces circular-message serialization failures without overwriting the saved thread", () => {
+      const storage = new FakeStorage();
+      const previous = { open: true, messages: [message("saved", "assistant", "Keep this reply")] };
+      storage.setItem(TRANSCRIPT_STORAGE_KEY, JSON.stringify(previous));
+      const circular: Record<string, unknown> = {};
+      circular.self = circular;
+      const next = { open: false, messages: [{ ...message("new", "user", "Unserializable turn"), metadata: circular }] };
+
+      assert.throws(() => savePersistedState({ storage, state: next }), {
+        name: "TypeError", message: /circular/i,
+      });
+      assert.deepEqual(loadPersistedState(storage), previous);
+      assert.equal(storage.getItem(TRANSCRIPT_STORAGE_KEY), JSON.stringify(previous));
+    });
+
     it("round-trips through loadPersistedState", () => {
       const storage = new FakeStorage();
       const state = { open: true, messages: [message("1", "user", "hello"), message("2", "assistant", "hi there")] };
@@ -311,6 +327,19 @@ describe("real-sessionStorage-bound wrappers", () => {
       assert.equal(sessionStorage.getItem(`${TRANSCRIPT_STORAGE_KEY}.compare.react`), null);
       assert.deepEqual(JSON.parse(sessionStorage.getItem(TRANSCRIPT_STORAGE_KEY) as string), visitor, "the visitor's real thread is untouched");
     } finally { (globalThis as { document?: unknown }).document = savedDocument; }
+  });
+
+  it("an explicit null root keeps the visitor key even when the current document is a comparison pane", () => {
+    dom.window.document.body.innerHTML = '<div id="tovu-site-assistant-root" data-chat-compare="vanilla"></div>';
+    const original = Object.getOwnPropertyDescriptor(globalThis, "document");
+    Object.defineProperty(globalThis, "document", { configurable: true, value: dom.window.document });
+    try {
+      assert.equal(siteStorageKey({ key: TRANSCRIPT_STORAGE_KEY }), "tovu.site-assistant.transcript.v1.compare.vanilla");
+      assert.equal(siteStorageKey({ key: TRANSCRIPT_STORAGE_KEY }, { root: null }), "tovu.site-assistant.transcript.v1");
+    } finally {
+      if (original) Object.defineProperty(globalThis, "document", original);
+      else delete (globalThis as { document?: unknown }).document;
+    }
   });
 
   it("a stored envelope at both caps (the largest this module ever wrote) still rehydrates", () => {
