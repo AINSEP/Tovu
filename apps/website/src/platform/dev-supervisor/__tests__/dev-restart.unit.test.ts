@@ -100,6 +100,32 @@ test("an acknowledgement request write failure returns a plain refusal without e
   });
 });
 
+test("a supervisor refusal without a string reason fails closed and consumes its reply", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-29T12:00:00.000Z") });
+  t.mock.method(console, "warn", () => {});
+  for (const decision of [{ accepted: false }, { accepted: false, reason: 7 }, null]) {
+    const polls: Array<() => void> = [];
+    const delays: number[] = [];
+    const reads: string[] = [];
+    const removed: string[] = [];
+    const port = devRestartPortFromEnv({
+      env: { [DEV_RESTART_REQUEST_FILE_ENV]: "/tmp/restart.json" }, newId: () => "invalid-refusal",
+      writeFile: () => {}, schedule: (poll, ms) => { delays.push(ms); polls.push(poll); },
+      readFile: file => { reads.push(file); return JSON.stringify(decision); },
+      removeFile: file => { removed.push(file); },
+    });
+    assert.ok(port);
+    const result = port.requestRestart({ reason: "restart" }, { awaitAcceptance: true });
+    assert.equal(polls.length, 1);
+    polls.shift()!();
+    assert.deepEqual(await result, { accepted: false, reason: "Could not confirm the restart with the dev supervisor." });
+    assert.deepEqual(delays, [100]);
+    assert.deepEqual(reads, ["/tmp/restart.json.invalid-refusal.result"]);
+    assert.deepEqual(removed, ["/tmp/restart.json.invalid-refusal.result"]);
+    assert.deepEqual(polls, [], "invalid replies must not start another polling cycle");
+  }
+});
+
 test("restart acknowledgement read and write failures keep redacted causes in the log", async (t) => {
   const logs: unknown[][] = [];
   t.mock.method(console, "warn", (...args: unknown[]) => { logs.push(args); });
