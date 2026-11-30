@@ -27,6 +27,8 @@ const sourceRoot = await processComposedBundledSourceRoot();
 const host = { sources: bundledContributionSources, evaluateHostSignals, selectCoreHostSignalDeclaration };
 const shippedManifest = readFileSync(path.join(agentPluginSourceDir({ pluginId: "fly" }), "plugin.json"), "utf8");
 const extension = JSON.parse(shippedManifest).extensions.jini;
+// Deployment advice belongs to the host; Fly supplies portable platform facts.
+const deploymentAdvice = "Set TOVU_RUNTIME_MODE=production (fly.toml and docker-compose.yml already do).";
 
 test("Fly's host declaration is plain manifest data, synchronously readable before activation", () => {
   assert.deepEqual(extension.hostSignals, [
@@ -97,8 +99,8 @@ test("boot labels, ordering and full warning bytes stay identical, including inc
   warnOnBootReadinessGaps({ env: { FLY_APP_NAME: "private-app", TOVU_AGENT_PERMISSION_MODE: "bypass" }, pathExists: () => false, log: line => lines.push(line) });
   assert.deepEqual(lines, ['[boot-readiness] WARNING: this server looks deployed (Fly.io (FLY_APP_NAME)) but TOVU_RUNTIME_MODE is not "production": production boot checks are off. Set TOVU_RUNTIME_MODE=production (fly.toml and docker-compose.yml already do).']);
   // Advice was unconditional legacy copy, even when another deployment signal was the trigger.
-  const noMatch = evaluateHostSignals({ env: {}, declaration: { signals: extension.hostSignals, deploymentAdvice: extension.deploymentAdvice } });
-  assert.ok(collectBootReadinessWarnings({ env: {}, mode: "local", deploymentSignals: ["container (/.dockerenv)"], agentPermissionMode: "bypass" }, { hostSignals: noMatch })[0].endsWith(extension.deploymentAdvice));
+  const noMatch = evaluateHostSignals({ env: {}, declaration: { signals: extension.hostSignals, deploymentAdvice } });
+  assert.ok(collectBootReadinessWarnings({ env: {}, mode: "local", deploymentSignals: ["container (/.dockerenv)"], agentPermissionMode: "bypass" }, { hostSignals: noMatch })[0].endsWith(deploymentAdvice));
 });
 
 /** Compare thrown proxy errors as data; no assertion runs inside this catch boundary. */
@@ -119,11 +121,9 @@ function assertHeadConsumers({ env, hostSignals, pathExists }, _optional = {}) {
   const permissions = resolveAssistantCliPermissions({ isOwner: true, env, settings: { enabled: true } }, options);
   assert.equal(permissions.enabled, expected.fullCliAccess);
   assert.deepEqual(permissions.capabilities, Object.fromEntries([
-    "shell", "fileWrite", "subagents", "userSettings", "web", "workflows", "loginEnvironment",
-  ].map(key => [key, expected.fullCliAccess]).concat([
-    // 4d39ba523: personal MCP requires its own explicit grant, even with full local CLI access.
-    ["userMcp", false],
-  ])));
+    // Owner decision 2026-11-10: personal MCP shares the local master default.
+    "shell", "fileWrite", "userMcp", "subagents", "userSettings", "web", "workflows", "loginEnvironment",
+  ].map(key => [key, expected.fullCliAccess])));
   const deploymentSignals = detectDeploymentSignals({ env }, { ...options, pathExists });
   assert.deepEqual(deploymentSignals, expected.labels);
   assert.deepEqual(collectBootReadinessWarnings({ env,
@@ -155,7 +155,7 @@ function declarationReader({ texts }, _optional = {}) {
 }
 
 /** Encode manifest variants through the same two-object boundary as the reader. */
-function manifestText({ hostSignals, deploymentAdvice = extension.deploymentAdvice }, _optional = {}) {
+function manifestText({ hostSignals, deploymentAdvice = "Set TOVU_RUNTIME_MODE=production (fly.toml and docker-compose.yml already do)." }, _optional = {}) {
   return JSON.stringify({ extensions: { tovu: { hostSignals, deploymentAdvice } } });
 }
 const validDeclaration = readBundledHostSignalDeclaration({ sourceRoot, sources: bundledContributionSources }, TOVU_AGENT_PLUGIN_IDENTITY_READ);

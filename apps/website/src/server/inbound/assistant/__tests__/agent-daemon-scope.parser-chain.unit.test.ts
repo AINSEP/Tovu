@@ -47,6 +47,8 @@ async function harness(t: TestContext) {
     app, express, bearerTokenFromHeader, runCredentials, DELEGATED_TOOL_CALLS_PATH, resolveDiscoveryCaller,
     reporter: createRouteIncidentReporter().reporter,
     toolAccessRuns: new Map(), revokedToolRuns: new Set(), lifecycle: {}, cleanupFailures: new Set(),
+    // The selected mount statement passes the reporter to the site-owned route.
+    reporter: {},
     requireAgentDaemonToken: (input: Parameters<typeof requireAgentDaemonToken>[0], options: {}) => requireAgentDaemonToken({ ...input, env: { [AGENT_DAEMON_TOKEN_ENV_VAR]: PROXY_TOKEN } }, options),
     siteTools: { withRun: ({ runId, fn }: { runId: string; fn: () => void }) => { runsEntered.push(runId); fn(); } },
     // Stands for every site-owned route mounted below the parser: it answers with the body it was given.

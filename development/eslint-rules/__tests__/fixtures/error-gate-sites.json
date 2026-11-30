@@ -32,8 +32,8 @@
   "expect": "passes",
   "catchLine": 5,
   "findings": [],
-  "imports": [],
-  "code": "try {\n    const parsed: unknown = JSON.parse(trimmed);\n    if (isRecord(parsed)) return { ok: true, input: parsed };\n    return { ok: false, message: \"'input' parsed as JSON but is not an object \u2014 send a JSON object of the tool's input fields.\" };\n  } catch {\n    return { ok: false, message: \"'input' must be a JSON object of the tool's input fields, not a plain string.\" };\n  }"
+  "imports": ["import { isNonArrayRecord } from \"@jini-ai/core/records\";"],
+  "code": "try {\n    const parsed: unknown = JSON.parse(trimmed);\n    if (isNonArrayRecord({ value: parsed })) return { ok: true, input: parsed };\n    return { ok: false, message: \"'input' parsed as JSON but is not an object \u2014 send a JSON object of the tool's input fields.\" };\n  } catch {\n    return { ok: false, message: \"'input' must be a JSON object of the tool's input fields, not a plain string.\" };\n  }"
  },
  {
   "site": "apps/website/src/assistant/credential-chat-intake.ts:7",
@@ -250,7 +250,7 @@
   "catchLine": 3,
   "findings": [],
   "imports": [
-   "import { isLoopbackHost, resolveBindHost } from \"./bind-host.js\";"
+   "import { isLoopbackHost, resolveBindHost } from \"@jini-ai/devops/local-dev\";"
   ],
   "code": "try {\n    if (!isLoopbackHost({ host: resolveBindHost({ raw: env.TOVU_HOST, fallback: undefined }) })) return \"listener is not loopback-only\";\n  } catch { return \"listener address is invalid\"; }"
  },
