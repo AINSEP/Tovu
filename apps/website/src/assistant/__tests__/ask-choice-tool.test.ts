@@ -583,3 +583,42 @@ test("a checklist's hint is rendered with the multi-select field it describes", 
   surfaceExchanges.deliver({ exchangeId, principalId: "principal-1", params: { [SURFACE_EXCHANGE_ID_PARAM]: exchangeId, selections: ["email"] } }, { toolId: ASK_CHOICE_TOOL_ID });
   assert.deepEqual((await pending as { selections: unknown }).selections, ["email"]);
 });
+
+test("an option description must be text and cannot reach the rendered form as another JSON type", async () => {
+  const { executeRegisteredTool } = await import("./fixtures/execute-registered-tool.js");
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const registration = buildAskChoiceRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } })[0]!;
+  const emitted: unknown[] = [];
+  for (const description of [null, 42, false, { consequence: "Publish" }]) {
+    const result = await executeRegisteredTool({ registration, input: {
+      question: "Next step?", options: [{ label: "Publish", description }, { label: "Wait" }],
+    } }, { emitSurface: async surface => { emitted.push(surface); } });
+    assert.equal(result.status, "failed");
+    assert.equal(result.errorKind, "validation");
+    assert.equal(result.error?.includes("Option description must be text. Fold the consequence into the label."), true, result.error);
+  }
+  assert.deepEqual(emitted, []);
+  assert.equal(surfaceExchanges.size(), 0);
+});
+
+test("a blank option description keeps its original answer value through the real fallback ticket", async () => {
+  const { executeRegisteredTool } = await import("./fixtures/execute-registered-tool.js");
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const registration = buildAskChoiceRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } })[0]!;
+  const input = { question: "Next step?", options: [{ label: "Publish", description: " \t " }, { label: "Wait", value: "later" }] };
+  const pending = await executeRegisteredTool({ registration, input });
+  assert.equal(pending.status, "completed");
+  const resource = (pending.output as { content: Array<{ type: string; resource?: { text: string } }> }).content.find(block => block.type === "resource");
+  assert.ok(resource?.resource);
+  const html = resource.resource.text;
+  assert.match(html, />Publish<\/label>/);
+  assert.doesNotMatch(html, /Publish —/);
+  const ticket = answerTicketFromResult(pending.output);
+  const answer = await executeRegisteredTool({ registration, input: { choice: "Publish", [ASK_CHOICE_ANSWER_TICKET_PARAM]: ticket } });
+  assert.equal(answer.status, "completed");
+  assert.deepEqual(answer.output, {
+    submitted: true, choice: "Publish", note: "Tell the administrator what you understood from their answer, in plain language, before proceeding.",
+  });
+  assert.deepEqual(input, { question: "Next step?", options: [{ label: "Publish", description: " \t " }, { label: "Wait", value: "later" }] });
+  assert.equal(surfaceExchanges.size(), 0);
+});
