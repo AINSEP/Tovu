@@ -52,6 +52,7 @@ import { err, mapToolExecutionResult, ok, resolveDelegatedInput, type ByokMetaTo
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { readDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
+import { FRONTEND_CONTROL_CAPABILITIES } from "./frontend-control-capabilities.js";
 
 
 
@@ -887,9 +888,15 @@ export function createByokToolSurface(routeDeps: ByokToolSurfaceRequired, option
 }
 
 /** Rows for the ids the calling daemon runs itself (frontend control), which this registry lacks. */
-function withDaemonLocalTools({ entries }: { entries: ReturnType<typeof listToolCatalogEntries> }): ReturnType<typeof listToolCatalogEntries> {
+function withDaemonLocalTools({ entries }: { entries: ReturnType<typeof listToolCatalogEntries> }, _optional = {}): ReturnType<typeof listToolCatalogEntries> {
   const known = new Set(entries.map((entry) => entry.id));
   const local = (readDaemonCallContext()?.localToolIds ?? []).filter((id) => !known.has(id));
   if (local.length === 0) return entries;
-  return [...entries, ...listToolCatalogEntries({ list: () => local.map((id) => ({ id, description: "", inputSchema: {} }) as ToolDescriptor) })];
+  // The daemon owns membership; this site's manifest owns browser-action wording. Adding every
+  // manifest entry would advertise actions absent from the calling daemon or from a BYOK turn.
+  const descriptors = local.map((id): ToolDescriptor => {
+    const capability = FRONTEND_CONTROL_CAPABILITIES.find(entry => entry.id === id);
+    return { id, description: capability?.description ?? "", inputSchema: capability?.inputSchema ?? {} };
+  });
+  return [...entries, ...listToolCatalogEntries({ list: () => descriptors })];
 }

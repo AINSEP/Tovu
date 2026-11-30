@@ -5,6 +5,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createByokToolSurface, type ByokToolSurfaceDeps } from "../byok-tool-surface.js";
+import { runWithDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
+import { summarizeToolDescription } from "@jini-ai/cms/site-inspection/site-capabilities";
+import { FRONTEND_CONTROL_CAPABILITIES } from "../frontend-control-capabilities.js";
 
 import { installFirstPartyToolContributors } from "../../server/runtime/composition/tool-catalog-manifest.js";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
@@ -62,7 +65,7 @@ function fakeRouteDeps(): ByokToolSurfaceDeps {
 interface ToolsSection {
   status: string;
   reason?: string;
-  data?: { total: number; domains: { domain: string; tools: { id: string }[] }[] };
+  data?: { total: number; domains: { domain: string; tools: { id: string; summary: string }[] }[] };
 }
 
 async function describeCapabilitiesTools(surface: ReturnType<typeof createByokToolSurface>): Promise<ToolsSection> {
@@ -105,4 +108,41 @@ test("BYOK: a caller-supplied listCatalogTools cannot replace the surface's own 
     surface.registry.list({}).length,
     "the surface must read its own registry, not a reader smuggled in through routeDeps",
   );
+});
+
+test("daemon browser actions retain their manifest purposes in the site's capability overview", async () => {
+  const surface = createByokToolSurface(Object.assign(fakeRouteDeps(), { reporter: testToolReporter() }), { contributions, installExtensions: false });
+  const localToolIds = FRONTEND_CONTROL_CAPABILITIES.map(capability => capability.id);
+  const tools = await runWithDaemonCallContext({ context: { localToolIds }, fn: () => describeCapabilitiesTools(surface) });
+  assert.equal(tools.status, "ok");
+  const rows = tools.data!.domains.flatMap(domain => domain.tools);
+  for (const capability of FRONTEND_CONTROL_CAPABILITIES) {
+    const matches = rows.filter(row => row.id === capability.id);
+    assert.equal(matches.length, 1, `${capability.id} must be listed once`);
+    assert.ok(matches[0]!.summary.length > 0, `${capability.id} needs an actionable purpose`);
+    assert.equal(matches[0]!.summary, summarizeToolDescription({ description: capability.description }));
+    assert.equal(surface.registry.has({ toolId: capability.id }), false, "describing a daemon action must not register it on BYOK");
+  }
+});
+
+test("daemon browser descriptions stay request-local and preserve site-owned catalog entries", async () => {
+  const surface = createByokToolSurface(Object.assign(fakeRouteDeps(), { reporter: testToolReporter() }), { contributions, installExtensions: false });
+  const baseline = await describeCapabilitiesTools(surface);
+  const baseRows = baseline.data!.domains.flatMap(domain => domain.tools);
+  const contexts = [["page.navigate", "pages_read_html"], ["admin.capture_screenshot"]];
+  const sections = await Promise.all(contexts.map(localToolIds => runWithDaemonCallContext({
+    context: { localToolIds }, fn: () => describeCapabilitiesTools(surface),
+  })));
+  sections.forEach((section, index) => {
+    const rows = section.data!.domains.flatMap(domain => domain.tools);
+    for (const capability of FRONTEND_CONTROL_CAPABILITIES) {
+      const row = rows.find(tool => tool.id === capability.id);
+      if (contexts[index]!.includes(capability.id)) {
+        assert.equal(row?.summary, summarizeToolDescription({ description: capability.description }));
+      } else assert.equal(row, undefined, `${capability.id} was not advertised in this request`);
+    }
+    assert.deepEqual(rows.filter(row => row.id === "pages_read_html"), baseRows.filter(row => row.id === "pages_read_html"));
+    assert.equal(section.data!.total, baseRows.length + 1);
+  });
+  assert.deepEqual(await describeCapabilitiesTools(surface), baseline, "a later BYOK call must retain its own catalog");
 });

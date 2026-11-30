@@ -33,9 +33,9 @@ This plugin covers three jobs that share one theme format:
 - **Job B — convert an existing static site** (Part B below): someone has a plain HTML/CSS/JS
   site and wants it running as a Tovu theme. If they pointed you at a folder that looks like a
   website, this is the job.
-- **Job C — match a reference site** (Part C below): the owner gives a URL, a screenshot or a picture
-  (or `site-import` hands a URL over) and wants this site to LOOK like it. Rebuild its design system
-  in a theme, then compare screenshots of the source and this site until they match.
+- **Job C — match a reference** (Part C below): the owner gives a URL, a screenshot or a picture.
+  Match the named page or section in page HTML. Only a whole-site or shared-theme request goes
+  through the inactive theme scaffold and theme comparison loop.
 
 Read the shared rules first either way — both jobs fail in the same places.
 
@@ -44,8 +44,9 @@ Read the shared rules first either way — both jobs fail in the same places.
 **Part B produces an editable site by default:** images in Media, real Tovu Pages, and a
 matching theme. Part B surveys read-only (the current homepage, menu and theme included) before its
 one choice card, and writes nothing before the card. The static opt-out produces only a
-theme; it creates no CMS Page rows. Parts A and C produce a theme unless their caller also
-imports content. Theme pages and CMS Pages share routing; published CMS entries can hide
+theme; it creates no CMS Page rows. Part A and Part C's whole-site/theme branch produce a theme
+unless their caller also imports content. Part C's named-page branch edits a CMS Page instead.
+Theme pages and CMS Pages share routing; published CMS entries can hide
 standalone theme pages at the same address.
 
 **Standalone theme pages are UNREACHABLE (404) except `index` until explicitly published.** This
@@ -82,7 +83,21 @@ is a real cost, not a formality.
 Use `files_copy` for picked-folder, site, theme, media or URL assets, and `image_transform` for
 resize, crop, format conversion and favicon sets. Use these tools instead of Bash or Python for assets.
 Before reporting any theme done, check **every page** with `web_screenshot_page` at desktop and
-mobile (~375px), including pre-existing pages such as Blog and Privacy under the new theme.
+mobile, including pre-existing pages such as Blog and Privacy under the new theme. Select the
+tool's `viewport: "desktop"` and `viewport: "mobile"` presets; report the returned
+`viewportSize` width and height, `savedFiles` and warnings for every capture. Do not infer encoded
+image dimensions from the preset name. Pass the inactive copy's `themeId` with `sitePath` until
+activation is authorized. A route capture reads the current public content; it cannot prove a
+saved draft's appearance. Use `content_post_preview` by entry ID for a draft and report any
+desktop/mobile browser verification that remains unverified.
+
+Discover tools on the current transport with `search_tools` and `describe_tool` before using
+them. Installed guidance explains actions; it does not register those actions or grant permission.
+Browser actions such as `page.navigate` and `admin.capture_screenshot` use a bound daemon
+frontend session and may be absent in BYOK. The admin capture shows the operator's current tab,
+not an arbitrary saved draft or inactive theme. Use the page preview and route/theme capture
+tools for their respective targets, and report unfinished browser checks honestly. A permission
+refusal is not a reason to enable a plugin, widen a grant or switch to a shell automatically.
 
 Part B also uses `assistant_ask_choice`, `media_import_local_file`, `theme_import_local_file`,
 `content_post_create`, `content_post_update` and `pages_write_html`. Load the shared mapping
@@ -696,7 +711,19 @@ Create no CMS Page rows in this branch.
 - Report which branch ran, theme id, Media imports, Pages created/updated and their publication
   state (or static `publishedPages`), moved entries, and what is incomplete.
 
-# Part C — Match a reference site
+# Part C — Match a reference page or theme
+
+## C0 — Choose the requested scope
+
+For a **named page or section**, load
+`agent_plugin_tovu_theme { file: "references/page-reference-recipe.md" }` and follow its page HTML
+recipe. Stop after that recipe; do not continue into C1–C5. Preserve the site's shared theme,
+header, footer, menus and unrelated pages. A screenshot or URL alone does not authorize a
+whole-site rebuild.
+
+C1–C5 apply only to an explicitly requested whole-site migration or shared-theme redesign.
+For migration, use site-import's agreed scope and reuse its handoff; for an authorized theme
+redesign, use the inactive copy workflow below. Keep activation separate unless already requested.
 
 **Build from a picture or URL.** Use the reference for the page or section named. A request to migrate a whole site uses the import workflow. Preserve the site’s shared header, footer and theme unless the owner asks to change them. Use supplied assets and identify missing ones. During a migration, copy the owner’s source material or material they can reuse. For a design reference, use its visual direction with the owner’s own identity and assets.
 For a named page or section, edit the existing page and preserve its shared theme.
@@ -843,6 +870,9 @@ One round:
 1. `web_screenshot_page { sitePath: "/", themeId: <copy id>, viewport: "desktop", fullPage: true }`
    and `web_screenshot_page { sitePath: "/", themeId: <copy id>, viewport: "mobile", fullPage: true }`
    (plus any other page the owner cares about, at the same viewport as its source capture).
+   Report each returned `viewportSize` width and height, `savedFiles` and warnings. These captures
+   use the route's public content through the inactive theme; preview saved drafts separately by
+   entry ID with `content_post_preview` and report remaining browser verification as unverified.
 2. Compare with the source captures. List concrete differences, most visible first: header
    (logo, nav case and spacing, CTA), page background, accent, display font and italics,
    container width and hero layout, type scale, cards and pills, spacing, footer.
@@ -899,6 +929,8 @@ live site:
   before converting something with a docs-viewer-style client-side router, a JS-driven nav, or
   a site whose light/dark default doesn't match Tovu's own bare-`:root`-is-non-light
   assumption — all three showed up for real, not hypothetically.
+- `references/page-reference-recipe.md` — the complete named-page/section branch of Part C:
+  current page tools, versioned HTML writes, draft preview and separate publication.
 - `development/docs/themes/themes-guide.md` — the one source of truth for themes: layout,
   markers, `theme.json`, styling, publishing, common mistakes.
 - `apps/website/src/features/theme/theme-layout.ts` — the actual apiVersion-aware path
