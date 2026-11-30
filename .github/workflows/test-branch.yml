@@ -62,13 +62,17 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y coreutils ffmpeg
-      - name: Test (one shard)
+      # Mitigation for sporadic native V8 jit_page aborts around embedded PGlite lifetimes:
+      # retain real WASM execution, but prevent background optimization from outliving a fixture.
+      # V8 does not allow this flag in NODE_OPTIONS; node:test inherits this CLI flag in its children.
+      - name: Test (one shard; WASM tier-up mitigation)
         env:
           PGHOST: localhost
           PGPORT: 5432
           PGUSER: postgres
           PGPASSWORD: postgres
           TEST_CONCURRENCY: 2
+          TEST_NODE_FLAGS: --no-wasm-tier-up
           TEST_SHARD: ${{ matrix.shard }}/8
           COMMERCE_PG_URL: postgresql://postgres:postgres@localhost:5432/commerce_test
         run: npm test
