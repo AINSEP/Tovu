@@ -28,6 +28,7 @@ import { VaultPublishContentPeerRepo } from "#src/features/publish-content/peers
 import { SealedDatabaseDestinationStore } from "#src/features/database-transfer/destination-store-host";
 import { getMediaProviderCredentials, resolveMediaProviderCredential, saveMediaProviderCredentials } from "@jini-ai/cms/media/site/provider-credential-store";
 import { MEDIA_PROVIDERS } from "@jini-ai/integrations/media-providers/catalog";
+import { createHostMediaProviderRegistry } from "#src/features/media-generation/host-media-providers";
 import { CREDENTIAL_MESSAGES, CredentialInputError, normalizeCredentialToken } from "@jini-ai/platform/secrets/credential-token";
 import { assertCredentialFreeField } from "#src/contracts/core/credential-token";
 import { createTovuStoreVault } from "#src/platform/secrets/vault-kinds";
@@ -78,7 +79,10 @@ function currentSourceControlStore(hostStore: Loose): Loose {
  * argument plus host bindings; adapt it to the positional (deps, input) shape the transcript uses.
  */
 function currentMediaStore(): Loose {
-  const deps = (d: Loose) => ({ ...MEDIA_CREDENTIAL_BINDINGS, ...d });
+  // why: composition's save deps carry the host registry as `providerCatalog` (`modules/media.ts`); without it
+  // the plugin-mounted xAI vendor, persisted as `grok`, is an unknown provider id.
+  const providerCatalog = createHostMediaProviderRegistry();
+  const deps = (d: Loose) => ({ ...MEDIA_CREDENTIAL_BINDINGS, providerCatalog, ...d });
   return {
     getMediaProviderCredentials: (d: Loose, { workspaceId }: Loose) => getMediaProviderCredentials({ deps: deps(d), workspaceId }),
     resolveMediaProviderCredential: (d: Loose, { workspaceId, providerId }: Loose) => resolveMediaProviderCredential({ deps: deps(d), workspaceId, providerId }),
@@ -129,14 +133,21 @@ export async function loadParityModules(root: string): Promise<ParityModules> {
     },
     media: root === CURRENT_SRC ? currentMediaStore() : await load("features/media/provider-credential-store.ts"),
     custom: await load("features/custom-credentials/store.ts"),
-    peers: root === CURRENT_SRC ? peers : Object.fromEntries(Object.entries(peers).map(([name, fn]) =>
+    // why: the peer operations moved to `@jini-ai/cms/publish/content/peer-registry`; the host file keeps only the repo binding.
+    peers: root === CURRENT_SRC ? { ...peers, ...await import("@jini-ai/cms/publish/content/peer-registry") } : Object.fromEntries(Object.entries(peers).map(([name, fn]) =>
       // The archived peer store is positional (deps, input); adapt it to the current { deps, input } shape.
       [name, typeof fn === "function" ? ({ deps, input }: Loose) => fn(deps, input) : fn])),
     destination: await load(root === CURRENT_SRC ? "features/database-transfer/destination-store-host.ts" : "features/database-transfer/destination-store.ts"),
     destinationRepo: await load("features/database-transfer/destination-repo.ts"),
     source: root === CURRENT_SRC ? currentSourceControlStore(await load("features/source-control/store.ts")) : await load("features/source-control/store.ts"),
-    publish: await load("features/deployments/publish-credentials/store.ts"),
-    mcp: await load("features/external-mcp/external-mcp-store.ts"),
+    // why: delete moved to Jini (`@jini-ai/devops` publish credentials, `@jini-ai/mcp` hosted federation) with the
+    // same (deps, input) shape; the host files keep only the port-binding wrappers.
+    publish: root === CURRENT_SRC ? { ...await load("features/deployments/publish-credentials/store.ts"),
+      deletePublishCredential: (await import("@jini-ai/devops/deploy/site/publish-credentials/store")).deletePublishCredential }
+      : await load("features/deployments/publish-credentials/store.ts"),
+    mcp: root === CURRENT_SRC ? { ...await load("features/external-mcp/external-mcp-store.ts"),
+      deleteExternalMcpServer: (await import("@jini-ai/mcp/federation/hosted")).deleteExternalMcpServer }
+      : await load("features/external-mcp/external-mcp-store.ts"),
     siteRepo: await loadRepo("assistant/site-credential-repo.ts"),
     execRepo: await loadRepo("assistant/execution-credential-repo.ts"),
     mediaRepo: await loadRepo("features/media/media-provider-credential-repo.ts"),
@@ -223,7 +234,9 @@ export function parityDeps(mods: ParityModules, ctx: ParityContext) {
   return {
     site: { ...base, repo: new mods.siteRepo.SqlSiteAssistantCredentialRepo(kernel) },
     exec: { ...base, repo: new mods.execRepo.SqlAdminExecutionCredentialRepo(kernel) },
-    media: { ...base, repo: new mods.mediaRepo.SqlMediaProviderCredentialRepo(kernel) },
+    // why: the current SQL media repo takes `{ kernel, idGen }` (as composition builds it); the archived one is positional.
+    media: { ...base, repo: mods.current ? new mods.mediaRepo.SqlMediaProviderCredentialRepo({ kernel, idGen: base.idGen })
+      : new mods.mediaRepo.SqlMediaProviderCredentialRepo(kernel) },
     custom: { ...base, repo: new mods.customRepo.SqlCustomCredentialSetRepo(kernel) },
     vendor: { ...base, repo: new mods.vendorRepo.SqlVendorCredentialSetRepo(kernel) },
     source: { ...base, loadSourceControlProviders: async () => exampleRegistry({ probe: false, ids: ["github"] }), repo: new mods.sourceRepo.SqlSourceControlCredentialSetRepo(kernel) },
@@ -622,7 +635,25 @@ const publishCompatibility = mapOk((value: Row | Row[]) => {
   return Array.isArray(value) ? value.map(add) : add(value);
 });
 
+/** `@jini-ai/devops` store-resolution: `hasDefaultForPublish` returns the selected candidate
+ * (`{ id, revision }`, revision is storage bookkeeping) or null instead of a boolean, so a caller
+ * can pin the row it checked. The ids are the rows the same transcript's resolve-default opens. */
+const HAS_DEFAULT_SELECTED: Readonly<Record<string, { transcript: "read" | "write"; id: string }>> = {
+  "vendor.hasDefault.legacy-host@ws": { transcript: "read", id: "collision" },
+  "vendor.hasDefault.tie-host@ws": { transcript: "read", id: "tie-b" },
+  "vendor.hasDefault.legacy-host@ws2": { transcript: "read", id: "ws2-vendor" },
+  // After the default's deletion the tie-break promotes tie-b (the vendor.9 delta below).
+  "vendor.8.has-default": { transcript: "write", id: "tie-b" },
+};
+const hasDefaultDeltas: ParityDelta[] = [
+  ...(["read", "write"] as const).map(transcript => ({ transcript, keys: /^vendor\.(hasDefault\.|8\.has-default$)/, before: "false", after: "null",
+    reason: "hasDefaultForPublish returns the selected candidate or null", apply: mapOk((value: unknown) => value === false ? null : value) })),
+  ...Object.entries(HAS_DEFAULT_SELECTED).map(([key, { transcript, id }]) => ({ transcript, keys: new RegExp(`^${key.replaceAll(".", "\\.")}$`),
+    before: "true", after: `{ id: ${id} }`, reason: "hasDefaultForPublish returns the selected candidate", apply: mapOk(() => ({ id })) })),
+];
+
 export const PARITY_DELTAS: readonly ParityDelta[] = [
+  ...hasDefaultDeltas,
   { transcript: "read", keys: /^custom\.list@ws$/, before: "legacy row with NULL column hides the sealed login", after: "username 'login'",
     reason: "P0 audit H1 fix: a NULL column never meant a clear; boot moves the sealed login to metadata (vault-boot.integration.test.ts)",
     apply: mapOk((rows: Row[]) => rows.map(row => row.id === "custom" ? { ...row, username: "login" } : row)) },
