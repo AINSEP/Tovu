@@ -2,17 +2,17 @@ import type { PresentationSettings, ThemeTier } from "@/features/themes/api/them
 
 /**
  * @file What `use-themes.hooks.ts` needs from the outside world, as an interface rather than a
- * direct `lib/api` import.
+ * direct feature API import.
  *
  * Follows the `useX(dependencies)` / `useWiredX()` pair documented in
- * `development/docs/architecture/wired-hooks-convention.md` and `Jini redirects/SOURCE-RATIONALE.md` (the
- * canonical reference): this file declares, `themes-dependencies.hooks.ts` binds the real `api`
- * client, and nothing else under `features/themes` imports `lib/api` for these three routes. NOT
+ * `development/docs/architecture/wired-hooks-convention.md`: this file declares the port,
+ * `themes-dependencies.hooks.ts` binds `themesApi` and `trashApi`, and the hook takes the port as
+ * a dependency so tests can supply an in-memory implementation. NOT
  * shared with `theme-explore-port.hooks.ts` — that hook edits a single theme's FILES (a different
  * resource), while this one manages the theme REGISTRY (available themes, active theme).
  *
- * This hook doesn't call `useAdminLocale()`/`t()` — every message is hardcoded English — so unlike
- * `media-port.hooks.ts`/`widgets-port.hooks.ts` there is no accompanying `locale` dependency.
+ * Translation is a separate `ThemesDependencies.t` dependency: `useWiredThemes()` resolves the
+ * admin locale and binds the translator, keeping locale lookup out of the port and pure hook.
  */
 export interface ThemesPort {
   getPresentation(): Promise<{

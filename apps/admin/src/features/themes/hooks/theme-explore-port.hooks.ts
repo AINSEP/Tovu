@@ -1,11 +1,11 @@
 /**
  * @file What `use-theme-explore.hooks.ts` needs from the outside world, as an interface rather
- * than a direct `lib/api` import.
+ * than a direct feature API import.
  *
  * Follows the `useX(dependencies)` / `useWiredX()` pair documented in
- * `development/docs/architecture/wired-hooks-convention.md` and `Jini redirects/SOURCE-RATIONALE.md` (the
- * canonical reference): this file declares, `theme-explore-dependencies.hooks.ts` binds the real
- * `api` client, and nothing else under `features/themes` imports `lib/api` for these six routes.
+ * `development/docs/architecture/wired-hooks-convention.md`: this file declares the port,
+ * `theme-explore-dependencies.hooks.ts` binds `themesApi`, and the hook takes the port as a
+ * dependency so tests can supply an in-memory implementation.
  * NOT shared with `themes-port.hooks.ts` — that hook manages the theme REGISTRY (available themes,
  * active theme); this one edits a single theme's FILES, a different resource.
  *
@@ -18,13 +18,12 @@
  * `performRename`'s/`copyFile`'s own comments on why a full refetch, not a targeted patch).
  *
  * `ApiError` stays a direct import in the hook — pure error-classification, no I/O, same reasoning
- * as `Jini redirects/SOURCE-RATIONALE.md`'s own exclusion of `describeApiError`.
+ * as the convention's "What stays a direct import" rule for error classes used with `instanceof`.
  */
 
-/** Mirrors the server's file-group taxonomy (`lib/api.ts`'s inline `getThemeDetail` shape).
- *  Declared here (the wire-contract side) rather than in `use-theme-explore.hooks.ts`, which
- *  imports it from this file — the reverse would make the port file import from the hook it's
- *  meant to be injected into. */
+/** Re-exports the feature API's file-group taxonomy (`../api/themes-api.types.ts`).
+ *  Kept on the wire-contract side rather than in `use-theme-explore.hooks.ts`, which imports it
+ *  from this file — the reverse would make the port import from the hook it is injected into. */
 import type { ThemeFileGroup } from "@/features/themes/api/themes-api.types";
 export type { ThemeFileGroup };
 
@@ -38,7 +37,7 @@ export interface ThemeExploreSlugCollision {
   kind: "post" | "page";
 }
 
-/** Mirrors `lib/api.ts`'s inline `getThemeDetail` file-entry shape, narrowed to the fields this
+/** Mirrors `../api/themes-api.ts`'s inline `getThemeDetail` file-entry shape, narrowed to the fields this
  *  hook's own `mapDetailFiles` reads. */
 export interface ThemeExploreFileEntry {
   path: string;

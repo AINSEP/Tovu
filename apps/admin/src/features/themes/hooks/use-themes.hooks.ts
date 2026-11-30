@@ -19,7 +19,7 @@ import { interpolate, type Translate } from '@jini-ai/core/text';
  * `hooks/use-settings-slice.hooks.ts`: `use-<thing>.hooks.ts`. Feature-local because nothing
  * outside `features/themes` needs it.
  *
- * `deps.port` is injected (see `themes-port.hooks.ts`) rather than reaching for `lib/api`'s `api`
+ * `deps.port` is injected (see `themes-port.hooks.ts`) rather than reaching for the feature API
  * directly.
  *
  * `deps.t` (standing i18n rule, 2026-08-11 — a component with a hook gets a BOUND `t` from that

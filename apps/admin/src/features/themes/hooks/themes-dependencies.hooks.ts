@@ -6,8 +6,8 @@ import { asciiSlug } from "@jini-ai/admin/shell/lib/ascii-slug";
 import { trimChars } from "@jini-ai/core/primitives";
 
 /**
- * @file The only place under `features/themes` that reaches `lib/api` for the three `ThemesPort`
- * routes — see `themes-port.hooks.ts` for why the split exists.
+ * @file Live feature API bindings and the in-memory implementation of `ThemesPort` — see
+ * `themes-port.hooks.ts` for why the hook takes this port as a dependency.
  */
 
 /** The live implementation, as a module-level singleton — matches `integrations/jini-admin/redirects-ports.ts`'s `redirectsHostPorts`. */

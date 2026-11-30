@@ -2,7 +2,7 @@ import type { HeldBackApprovalResult, HeldBackCheckResult, HeldBackRestoreResult
 
 /**
  * @file What `use-held-back-themes.hooks.ts` needs from the outside world, as an interface rather
- * than a direct `lib/api` import — same `useX(dependencies)` / wired-hook split as `themes-port.hooks.ts`.
+ * than a direct feature API import — same `useX(dependencies)` / wired-hook split as `themes-port.hooks.ts`.
  * Its own port, not part of `ThemesPort`: held-back themes live in the import quarantine, a different
  * resource from the registry of installed themes. Every method rejects with an `ApiError`.
  */
