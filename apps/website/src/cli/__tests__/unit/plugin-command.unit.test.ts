@@ -10,6 +10,8 @@ import { createHash } from "node:crypto";
 import { PassThrough } from "node:stream";
 import { confirmPluginInstallOnTerminal, runPluginInstallCommand } from "../../commands/plugin/install.js";
 import { runPluginIntegrityCommand } from "@jini-ai/plugins/host/node";
+// why: Jini no longer knows the `tovu.plugin.json` alias; the host passes it, as `program.ts` does.
+import { TOVU_SITE_PLUGIN_MANIFEST_READ } from "#src/features/plugin-runtime/site-plugin-vocabulary";
 import { createProgram } from "../../program.js";
 import { InMemoryPluginActivationRepo } from "@jini-ai/plugins/host";
 import { mapErrorToCliOutcome } from "../../errors.js";
@@ -33,7 +35,7 @@ for (const kind of ["cancel", "yes", "changed"] as const) {
     await writeFile(path.join(sourceDir, "server/index.mjs"), "throw new Error('must never run during install');");
     const manifestFile = path.join(sourceDir, "jini.plugin.json");
     await writeFile(path.join(sourceDir, "tovu.plugin.json"), JSON.stringify({ id: "cli-test", name: "CLI Test", version: "1.0.0", sdkRange: "*", tier: "tier-3", engine: 1, capabilities: [], hooks: [], fields: [], integrity: {} })); // legacy alias
-    await runPluginIntegrityCommand({ dir: sourceDir, write: true }, { output: () => {} });
+    await runPluginIntegrityCommand({ dir: sourceDir, write: true }, { ...TOVU_SITE_PLUGIN_MANIFEST_READ, output: () => {} });
     const manifest = JSON.parse(await readFile(manifestFile, "utf8"));
     assert.match(manifest.integrity["server/index.mjs"], /^sha256-[a-f0-9]{64}$/);
     let closed = 0; let asked = 0; const messages: string[] = [];
@@ -64,7 +66,7 @@ for (const filename of ["jini.plugin.json", "tovu.plugin.json"]) { // legacy ali
     const code = "throw new Error('integrity must never import this');";
     await writeFile(path.join(dir, "index.mjs"), code);
     const output: string[] = [];
-    await runPluginIntegrityCommand({ dir, write: true }, { output: (message) => { output.push(message); } });
+    await runPluginIntegrityCommand({ dir, write: true }, { ...TOVU_SITE_PLUGIN_MANIFEST_READ, output: (message) => { output.push(message); } });
     const expected = { "index.mjs": `sha256-${createHash("sha256").update(code).digest("hex")}` };
     assert.deepEqual(JSON.parse(output.join("")), expected);
     assert.deepEqual(JSON.parse(await readFile(path.join(dir, "jini.plugin.json"), "utf8")), { id: "integrity-test", integrity: expected });
@@ -81,11 +83,11 @@ test("integrity prefers the canonical manifest and never falls back from malform
   const originalLegacy = JSON.stringify({ id: "legacy", integrity: {} });
   await writeFile(legacy, originalLegacy);
   await writeFile(canonical, JSON.stringify({ id: "canonical", integrity: {} }));
-  await runPluginIntegrityCommand({ dir, write: true }, { output: () => {} });
+  await runPluginIntegrityCommand({ dir, write: true }, { ...TOVU_SITE_PLUGIN_MANIFEST_READ, output: () => {} });
   assert.deepEqual(JSON.parse(await readFile(canonical, "utf8")), { id: "canonical", integrity: {} });
   assert.equal(await readFile(legacy, "utf8"), originalLegacy);
   await writeFile(canonical, "{malformed");
-  await assert.rejects(runPluginIntegrityCommand({ dir, write: true }, { output: () => {} }), SyntaxError);
+  await assert.rejects(runPluginIntegrityCommand({ dir, write: true }, { ...TOVU_SITE_PLUGIN_MANIFEST_READ, output: () => {} }), SyntaxError);
   assert.equal(await readFile(canonical, "utf8"), "{malformed");
   assert.equal(await readFile(legacy, "utf8"), originalLegacy);
 });
@@ -95,7 +97,7 @@ test("plugin integrity without --write prints the digests to stdout and writes n
   await writeFile(path.join(dir, "index.mjs"), "export {};");
   const written: string[] = [];
   t.mock.method(process.stdout, "write", (chunk: string) => { written.push(chunk); return true; });
-  await runPluginIntegrityCommand({ dir });
+  await runPluginIntegrityCommand({ dir }, TOVU_SITE_PLUGIN_MANIFEST_READ);
   t.mock.restoreAll();
   assert.deepEqual(JSON.parse(written.join("")), { "index.mjs": `sha256-${createHash("sha256").update("export {};").digest("hex")}` });
   assert.deepEqual(await readdir(dir), ["index.mjs"]);
@@ -105,7 +107,7 @@ test("plugin integrity --write without any manifest fails and leaves no staged f
   const dir = await mkdtemp(path.join(tmpdir(), "plugin-integrity-nomanifest-")); t.after(() => rm(dir, { recursive: true, force: true }));
   await writeFile(path.join(dir, "index.mjs"), "export {};");
   const output: string[] = [];
-  await assert.rejects(runPluginIntegrityCommand({ dir, write: true }, { output: (message) => { output.push(message); } }), { code: "ENOENT" });
+  await assert.rejects(runPluginIntegrityCommand({ dir, write: true }, { ...TOVU_SITE_PLUGIN_MANIFEST_READ, output: (message) => { output.push(message); } }), { code: "ENOENT" });
   assert.deepEqual(output, []);
   assert.deepEqual(await readdir(dir), ["index.mjs"]);
 });
@@ -114,7 +116,7 @@ test("plugin integrity --write removes its staged file when the manifest cannot 
   const dir = await mkdtemp(path.join(tmpdir(), "plugin-integrity-blocked-")); t.after(() => rm(dir, { recursive: true, force: true }));
   await writeFile(path.join(dir, "tovu.plugin.json"), JSON.stringify({ id: "blocked" })); // legacy alias
   await mkdir(path.join(dir, "jini.plugin.json", "occupied"), { recursive: true });
-  await assert.rejects(runPluginIntegrityCommand({ dir, write: true }, { output: () => {} }));
+  await assert.rejects(runPluginIntegrityCommand({ dir, write: true }, { ...TOVU_SITE_PLUGIN_MANIFEST_READ, output: () => {} }));
   assert.deepEqual((await readdir(dir)).sort(), ["jini.plugin.json", "tovu.plugin.json"]);
 });
 
@@ -152,7 +154,7 @@ test("CLI install without --yes or an injected confirm refuses on a non-interact
   await mkdir(path.join(sourceDir, "server"), { recursive: true });
   await writeFile(path.join(sourceDir, "server/index.mjs"), "throw new Error('must never run during install');");
   await writeFile(path.join(sourceDir, "jini.plugin.json"), JSON.stringify({ id: "cli-noninteractive", name: "CLI Test", version: "1.0.0", sdkRange: "*", tier: "tier-3", engine: 1, capabilities: [], hooks: [], fields: [], integrity: {} }));
-  await runPluginIntegrityCommand({ dir: sourceDir, write: true }, { output: () => {} });
+  await runPluginIntegrityCommand({ dir: sourceDir, write: true }, { ...TOVU_SITE_PLUGIN_MANIFEST_READ, output: () => {} });
   let closed = 0;
   const repo = new InMemoryPluginActivationRepo();
   const written: string[] = [];
