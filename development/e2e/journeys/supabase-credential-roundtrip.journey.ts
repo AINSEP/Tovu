@@ -1,7 +1,8 @@
-// @unrun: T07 round 2, code-only dispatch. Requires an approved live-account cloud run.
+// @unrun: T07 rounds 2–3, code-only dispatch. Requires an approved live-account cloud run.
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
+import type { TestInfo } from "@playwright/test";
 import { test, expect, type Page, type FrameLocator } from "../support/credential-journey-fixtures.js";
 import { createAdminChatDriver, type AdminChatDriver } from "../support/admin-chat-driver.js";
 import { assistantJourneyApi, configureLocalCliJourney, selectLiveJourneyAgent, type AssistantJourneyApi, LIVE_ANSWER_TIMEOUT_MS } from "../support/assistant-journey-state.js";
@@ -11,6 +12,7 @@ import { waitForAgentDaemon } from "../support/bug-pin-daemon.js";
 
 const SERVERS = "/api/admin/v1/workspaces/workspace-local/mcp-servers";
 const CHAT = "/api/assistant/chats";
+const agentId = selectLiveJourneyAgent({ selection: process.env.TOVU_E2E_ASSISTANT_AGENT });
 interface Server { serverId: string; authMode: string; enabled: boolean; version: number; url: string; hasAccessToken: boolean; allowedToolNames: string[]; writeAllowedToolNames: string[] }
 interface Probe { probedAt: string; tools: Array<{ remoteName: string; admitted: boolean }> }
 type JsonApi = <T>(required: { url: string; method?: string; data?: unknown; status?: number }, optional?: {}) => Promise<T>;
@@ -35,7 +37,7 @@ async function openConnectionCard({ page, chat, serverId, url }: {
     chat.send({ text: `Call external_mcp_save once with id=${JSON.stringify(serverId)}, transport="streamable_http", authMode="static_env", url=${JSON.stringify(url)}, allowedToolNames="", writeAllowedToolNames="". The human will enter the token in the card. Wait for their choice; do not retry after Cancel, probe, connect via OAuth, or perform any other operation. Reply briefly.` }),
   ]);
   expect(started.status()).toBe(201);
-  expect(started.request().postDataJSON().agentId).toBe("claude");
+  expect(started.request().postDataJSON().agentId).toBe(agentId);
   const card = chat.ui.assistantMessages.last().frameLocator('iframe[title^="ui://tovu/secret-card/external_mcp_save/"]');
   await expect(card.getByRole("heading", { name: `Add "${serverId}"`, exact: true })).toBeVisible({ timeout: LIVE_ANSWER_TIMEOUT_MS });
   await expect(card.getByLabel("URL", { exact: true })).toHaveValue(url);
@@ -129,26 +131,36 @@ async function removeRows({ page, json, serverId, conversationId }: {
   }
 }
 
+async function readCredentialFixture({ testInfo }: { testInfo: TestInfo }, _optional = {}) {
+  for (const capture of ["trace", "screenshot", "video"] as const) {
+    expect(testInfo.project.use[capture], "credential input requires the real-service project's disabled captures").toBe("off");
+  }
+  const credentialFile = process.env.TOVU_E2E_SUPABASE_CREDENTIAL_FILE;
+  if (!credentialFile) throw new Error("Set TOVU_E2E_SUPABASE_CREDENTIAL_FILE to a runner-owned JSON file outside the checkout and test output.");
+  let json: string;
+  try { json = await readFile(credentialFile, "utf8"); }
+  catch { throw new Error("Supabase journey could not read its credential fixture; check the runner-owned file's location and permissions."); }
+  return parseSupabaseJourneyCredential({ json });
+}
+
 test.describe("Supabase credential card and real SQL", { tag: ["@real-service", "@isolated-site", "@unrun"] }, () => {
   test.describe.configure({ timeout: 16 * 60_000 });
-  test("Claude: cancel and save a masked credential, verify live, then read SQL independently", async ({ page, journeySite: site, credentialAuditFinalizers }, testInfo) => {
-    expect(selectLiveJourneyAgent({ selection: process.env.TOVU_E2E_ASSISTANT_AGENT }), "this credential audit currently owns Claude transcripts only").toBe("claude");
-    for (const capture of ["trace", "screenshot", "video"] as const) {
-      expect(testInfo.project.use[capture], "credential input requires the real-service project's disabled captures").toBe("off");
-    }
-    const credentialFile = process.env.TOVU_E2E_SUPABASE_CREDENTIAL_FILE;
-    if (!credentialFile) throw new Error("Set TOVU_E2E_SUPABASE_CREDENTIAL_FILE to a runner-owned JSON file outside the checkout and test output.");
-    const credential = parseSupabaseJourneyCredential({ json: await readFile(credentialFile, "utf8") });
+  test(`${agentId}: cancel and save a masked credential, verify live, then read SQL independently`, async ({ page, journeySite: site, credentialAuditFinalizers }, testInfo) => {
+    const credential = await readCredentialFixture({ testInfo });
     const witness = await readSupabaseSqlWitness({ credential });
     const serverId = `t07-sql-${randomBytes(6).toString("hex")}`;
-    const audit = await createCredentialLeakAudit({ page, testInfo, canaries: [credential.accessToken] });
+    const audit = await createCredentialLeakAudit({ page, testInfo, canaries: [credential.accessToken] }, { agentId });
     credentialAuditFinalizers.push(() => audit.finishAfterSiteCleanup({ siteDir: site.siteDir }));
     const contentDb = path.join(site.siteDir, "content.db"), chatDb = path.join(site.siteDir, "chat.db");
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: site.adminURL });
     await page.goto("/admin/");
     const api = assistantJourneyApi({ page }), json = auditedApi({ api, audit });
-    const restore = await configureLocalCliJourney({ api, agentId: "claude" });
+    const restore = await configureLocalCliJourney({ api, agentId });
     const chat = createAdminChatDriver({ page }, { answerTimeoutMs: LIVE_ANSWER_TIMEOUT_MS });
+    const startedAgents: unknown[] = [];
+    page.on("request", request => {
+      if (request.method() === "POST" && new URL(request.url()).pathname === "/api/runs") startedAgents.push(request.postDataJSON().agentId);
+    });
     let conversationId: string | undefined;
     try {
       await waitForAgentDaemon();
@@ -157,6 +169,7 @@ test.describe("Supabase credential card and real SQL", { tag: ["@real-service", 
       const saved = await saveAndCancel({ page, chat, json, serverId, accessToken: credential.accessToken, url: supabaseJourneyTarget({ credential }) });
       await admitSql({ json, saved });
       await checkSql({ chat, serverId, witness });
+      expect(startedAgents, "both credential turns and the SQL turn select the requested real CLI").toEqual([agentId, agentId, agentId]);
       expect(await readSupabaseSqlWitness({ credential }), "independent downstream read-back after the CLI's SELECT").toEqual(witness);
       await audit.browserSnapshot();
     } finally {

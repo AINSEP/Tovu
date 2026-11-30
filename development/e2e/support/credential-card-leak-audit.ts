@@ -6,6 +6,7 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { fromBuffer } from "yauzl";
 import { expect, type APIResponse, type ConsoleMessage, type Page, type Response, type TestInfo, type WebError } from "@playwright/test";
+import { createCodexTranscriptAudit } from "./codex-credential-audit.js";
 
 /** Todo 18's exact-byte oracle. Reuse decision: the product/Jini scanners recognize secret
  * shapes; this journey needs arbitrary canary bytes, including SQLite binary pages. Node's
@@ -13,7 +14,8 @@ import { expect, type APIResponse, type ConsoleMessage, type Page, type Response
  * Never include source contents, canaries, URLs or exception bodies in failure diagnostics.
  */
 export async function createCredentialLeakAudit(
-  { page, testInfo, canaries }: { page: Page; testInfo: TestInfo; canaries: readonly string[] }, _options = {},
+  { page, testInfo, canaries }: { page: Page; testInfo: TestInfo; canaries: readonly string[] },
+  { agentId = "claude" }: { agentId?: "claude" | "codex" } = {},
 ) {
   const needles = canaries.map(value => Buffer.from(value, "utf8"));
   const overlap = Math.max(...needles.map(value => value.length)) - 1;
@@ -22,7 +24,11 @@ export async function createCredentialLeakAudit(
   const scannedFiles = new Set<string>();
   const pending = new Set<Promise<void>>();
   const counts = { bodies: 0, streamBytes: 0, console: 0, files: 0, sqlValues: 0 };
-  const cliRoot = path.resolve(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"));
+  const codexHome = process.env.CODEX_HOME;
+  const cliRoot = path.resolve(agentId === "codex"
+    ? (codexHome?.trim() ? codexHome : path.join(os.homedir(), ".codex"))
+    : (process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude")));
+  const codexAudit = agentId === "codex" ? await createCodexTranscriptAudit({ cliRoot }) : undefined;
   const projectRoot = path.join(cliRoot, "projects");
 
   async function entries({ dir, optional = false }: { dir: string; optional?: boolean }, _options = {}) {
@@ -32,12 +38,12 @@ export async function createCredentialLeakAudit(
       throw new Error("Canary scan could not enumerate an evidence directory");
     }
   }
-  const priorProjects = new Set((await entries({ dir: projectRoot, optional: true })).map(entry => entry.name));
+  const priorProjects = new Set(agentId === "claude" ? (await entries({ dir: projectRoot, optional: true })).map(entry => entry.name) : []);
   const latestDebugLink = path.join(cliRoot, "debug", "latest");
-  const priorDebugLink = await readlink(latestDebugLink).catch(error => {
+  const priorDebugLink = agentId === "claude" ? await readlink(latestDebugLink).catch(error => {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw new Error("Could not record CLI debug link ownership");
-  });
+  }) : undefined;
 
   function contains({ bytes }: { bytes: Buffer }, _options = {}) {
     return needles.some(needle => bytes.indexOf(needle) !== -1);
@@ -270,7 +276,23 @@ export async function createCredentialLeakAudit(
     scan({ source: "browser storage state", bytes: JSON.stringify(await page.context().storageState({ indexedDB: true })) });
   }
 
+  async function inspectFinalEvidence(_required = {}, _options = {}) {
+    await scanTree({ dir: codexAudit?.root ?? cliRoot });
+    const log = testInfo.attachments.find(attachment => attachment.name === "pin-server.log");
+    expect(log, "harness stdout/stderr evidence must exist after site teardown").toBeDefined();
+    for (const attachment of testInfo.attachments) {
+      if (attachment.body) scan({ source: "test attachment", bytes: attachment.body });
+      if (attachment.path) scan({ source: "test attachment file", bytes: await readFile(attachment.path) });
+    }
+    await scanTree({ dir: testInfo.outputDir });
+    expect(counts.bodies, "response scan is nonempty").toBeGreaterThan(0);
+    expect(counts.streamBytes, "raw SSE response bytes were scanned").toBeGreaterThan(0);
+    expect(counts.sqlValues, "persisted SQLite values were scanned").toBeGreaterThan(0);
+    await assertClean();
+  }
+
   async function finishAfterSiteCleanup({ siteDir }: { siteDir: string }, _options = {}) {
+    if (codexAudit) return codexAudit.finish({ siteDir, inspect: inspectFinalEvidence });
     // This runs in a WORKER fixture, after bug-pin-fixtures stopped its daemon and attached
     // stdout/stderr. Read everything reachable in Claude's config, but delete only fresh
     // project/session artifacts whose transcript establishes this test's unique cwd.
@@ -294,19 +316,8 @@ export async function createCredentialLeakAudit(
         }
         if (owned) ownedProjects.push(dir);
       }
-      await scanTree({ dir: cliRoot });
+      await inspectFinalEvidence();
       expect(ownedProjects.length, "a real Local CLI transcript was scanned").toBeGreaterThan(0);
-      const log = testInfo.attachments.find(attachment => attachment.name === "pin-server.log");
-      expect(log, "harness stdout/stderr evidence must exist after site teardown").toBeDefined();
-      for (const attachment of testInfo.attachments) {
-        if (attachment.body) scan({ source: "test attachment", bytes: attachment.body });
-        if (attachment.path) scan({ source: "test attachment file", bytes: await readFile(attachment.path) });
-      }
-      await scanTree({ dir: testInfo.outputDir });
-      expect(counts.bodies, "response scan is nonempty").toBeGreaterThan(0);
-      expect(counts.streamBytes, "raw SSE response bytes were scanned").toBeGreaterThan(0);
-      expect(counts.sqlValues, "persisted SQLite values were scanned").toBeGreaterThan(0);
-      await assertClean();
     } finally {
       // Only uniquely owned, newly created project directories and UUID-named CLI artifacts.
       for (const dir of ownedProjects) await rm(dir, { recursive: true, force: true });
