@@ -40,7 +40,7 @@ const PINNED = [...CONTENT_MIGRATIONS.map((step) => [step.id, step] as const), .
   ...PROJECT_MIGRATIONS.map((step) => [`project/${step.id}`, step] as const),
   ...COMMERCE_MIGRATIONS.map((step) => [`commerce/${step.id}`, step] as const)];
 
-test("every step's pinned checksum matches its sources", () => {
+test("every step has a pinned ledger checksum", () => {
   const unpinned = PINNED.map(([id]) => id).filter((id) => MIGRATION_CHECKSUMS[id] === undefined);
   if (process.env.UPDATE_MIGRATION_CHECKSUMS === "1" && unpinned.length > 0) {
     const lines = unpinned.map((id) => `  "${id}": "${derive(id)}",\n`).join("");
@@ -48,11 +48,15 @@ test("every step's pinned checksum matches its sources", () => {
     return;
   }
   assert.deepEqual(unpinned, [], "pin new steps with UPDATE_MIGRATION_CHECKSUMS=1");
-  for (const [id, step] of PINNED) {
+});
+
+// Each source has its own witness: an early historical mismatch must not hide later edited steps.
+for (const [id, step] of PINNED) {
+  test(`${id}: pinned checksum matches its sources`, () => {
     assert.equal(derive(id), expectedSource(id), `${id} changed after it was pinned; add a new step instead`);
     assert.equal(step.checksum, MIGRATION_CHECKSUMS[id]);
-  }
-});
+  });
+}
 
 test("source digests only refine ledger checksums of TS steps", () => {
   for (const id of Object.keys(MIGRATION_SOURCE_DIGESTS)) {
