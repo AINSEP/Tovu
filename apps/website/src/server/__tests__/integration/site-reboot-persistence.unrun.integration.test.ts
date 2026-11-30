@@ -16,6 +16,7 @@ import { PG_SOCKET_ENV, PGLITE_DATA_DIR_NAME, type SiteStore } from "#src/server
 import { defaultPgliteSocketDir, OWNER_LOCK_FILE, PGLITE_SOCKET_FILE } from "#src/platform/db/kernel/drivers/pglite-owner";
 import { closeSiteDirBoot } from "#src/platform/site-dir/boot-site-dir";
 import { bootSiteDir, initSite } from "#src/server/runtime/composition/site-dir";
+import { resolveSiteDatabasePaths } from "#src/platform/site-dir/site-databases";
 import { loginAsOwner } from "../helpers/http-test-server.js";
 import { drainBootReadiness, expectJson, send, SITE_DIALECTS, type SiteDialect } from "../helpers/unrun-site-boot.js";
 
@@ -51,7 +52,7 @@ async function listen(server: Server): Promise<string> {
 }
 
 /** One `tovu serve <siteDir>` boot, logged in as the seeded owner. */
-async function serve(siteDir: string): Promise<Running> {
+async function serve({ siteDir }: { siteDir: string }, _optional = {}): Promise<Running> {
   const boot = await bootSiteDir({ dir: siteDir });
   let composed: SiteStore | undefined;
   // Boot or app construction can fail before a Running value exists; still release the owner/socket.
@@ -74,7 +75,9 @@ async function serve(siteDir: string): Promise<Running> {
     }
   };
   try {
-    deps = await createSiteRouteDeps({}, { dbPath: path.join(siteDir, "content.db"), overrides: {
+    // Borrowing boot.db still leaves the composition to open chat.db beside dbPath. Resolve the
+    // configured layout so this reboot witness cannot persist chat in a shadow legacy database.
+    deps = await createSiteRouteDeps({}, { dbPath: resolveSiteDatabasePaths({ dir: siteDir }).contentDbPath, overrides: {
       db: boot.db,
       store: boot.store,
       workspaceId: boot.workspaceId,
@@ -131,7 +134,7 @@ for (const dialect of SITE_DIALECTS) {
   test(`[unrun] site reboot [${dialect}]: a post and an update written over HTTP survive a full shutdown and re-boot of the same folder`, async (t) => {
     const { siteDir } = await freshSite(t, dialect);
 
-    const first = await serve(siteDir);
+    const first = await serve({ siteDir });
     t.after(first.stop);
     const created = (await expectJson<{ post: PostDto }>(await send(first, "POST", `${first.ws}/posts`, { title: "Survives", slug: "survives", status: "published" }), 201)).post;
     const updated = (
@@ -139,7 +142,7 @@ for (const dialect of SITE_DIALECTS) {
     ).post;
     await first.stop();
 
-    const second = await serve(siteDir);
+    const second = await serve({ siteDir });
     t.after(second.stop);
     assert.equal(second.ws, first.ws, "the same workspace resolves on the second boot");
     const reread = (await expectJson<{ post: PostDto }>(await send(second, "GET", `${second.ws}/posts/${created.id}`), 200)).post;
@@ -150,11 +153,33 @@ for (const dialect of SITE_DIALECTS) {
   });
 }
 
+test("[unrun] site reboot [sqlite]: chat uses the resolved database layout and survives the next boot", async (t) => {
+  const { siteDir } = await freshSite(t, "sqlite");
+  const { contentDbPath, chatDbPath } = resolveSiteDatabasePaths({ dir: siteDir });
+  assert.notEqual(contentDbPath, path.join(siteDir, "content.db"), "new sites use the configured database layout");
+
+  const first = await serve({ siteDir });
+  t.after(first.stop);
+  const { conversation } = await expectJson<{ conversation: { id: string } }>(
+    await send(first, "POST", "/api/assistant/chats", { firstMessage: "Keep this chat across a reboot" }), 201,
+  );
+  assert.equal(fs.existsSync(chatDbPath), true, "chat must live beside the resolved content database");
+  assert.equal(fs.existsSync(path.join(siteDir, "chat.db")), false, "the fixture must not create a shadow legacy chat database");
+  await first.stop();
+
+  const second = await serve({ siteDir });
+  t.after(second.stop);
+  const { conversations } = await expectJson<{ conversations: Array<{ id: string }> }>(
+    await send(second, "GET", "/api/assistant/chats"), 200,
+  );
+  assert.ok(conversations.some(({ id }) => id === conversation.id), "the second composition reads the persisted chat");
+});
+
 test("[unrun] site reboot [pglite]: a clean shutdown releases the owner lock and socket; a crashed owner's stale pid lock and socket are reaped by the next boot", async (t) => {
   const { siteDir, dataDir, socketPath } = await freshSite(t, "pglite");
   const lockPath = path.join(dataDir, OWNER_LOCK_FILE);
 
-  const first = await serve(siteDir);
+  const first = await serve({ siteDir });
   t.after(first.stop);
   assert.equal(fs.readFileSync(lockPath, "utf8"), `${process.pid}\n`, "the running owner holds the lock with this pid");
   assert.equal(fs.statSync(socketPath).isSocket(), true);
@@ -168,7 +193,7 @@ test("[unrun] site reboot [pglite]: a clean shutdown releases the owner lock and
   fs.writeFileSync(lockPath, `${stalePid}\n`, { mode: 0o600 });
   fs.writeFileSync(socketPath, "stale", { mode: 0o600 });
 
-  const second = await serve(siteDir);
+  const second = await serve({ siteDir });
   t.after(second.stop);
   assert.equal(fs.readFileSync(lockPath, "utf8"), `${process.pid}\n`, "the stale lock was replaced by this owner's");
   assert.equal(fs.statSync(socketPath).isSocket(), true, "the stale file at the socket path was replaced by a live socket");
