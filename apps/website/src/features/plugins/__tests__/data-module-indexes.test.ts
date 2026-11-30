@@ -8,6 +8,7 @@ import test from "node:test";
 import Database from "better-sqlite3";
 
 import { declareDataModule } from "@jini-ai/db/data-modules";
+import { recordingReport } from "./recording-report.js";
 
 /**
  * @file ADR-023 §2 / ADR-031 OQ-1 — the declared-index grammar (SPEC-033).
@@ -277,11 +278,13 @@ test("missing-index verification rolls back index, column and migration writes a
       } });
     };
   } });
-  const result = await declareDataModule({ db: contentKernel({ store: proxied }), dbPath, decl: { ...v1, tables: [{ ...v1.tables[0]!, columns: [...v1.tables[0]!.columns, { name: "sku", type: "TEXT" }], indexes: [{ name: "by_sku", columns: ["sku"] }] }] } });
+  const reported = recordingReport();
+  const result = await declareDataModule({ db: contentKernel({ store: proxied }), dbPath, decl: { ...v1, tables: [{ ...v1.tables[0]!, columns: [...v1.tables[0]!.columns, { name: "sku", type: "TEXT" }], indexes: [{ name: "by_sku", columns: ["sku"] }] }] } }, { report: reported.report });
   assert.equal(indexReads, 2, "the fault must reach post-DDL index verification");
   assert.equal(result.ok, false);
   assert.equal(result.error?.code, "DDL_FAILED");
-  assert.match(result.error?.message ?? "", /post-DDL verification failed: index idx_p_idxtest__widgets__by_sku/);
+  assert.equal(result.error?.message, "The tables for plugin idxtest could not be created or altered; the change was rolled back.");
+  assert.match(reported.causeText(), /post-DDL verification failed: index idx_p_idxtest__widgets__by_sku/);
   assert.equal(liveIndex(db, "idx_p_idxtest__widgets__by_sku"), undefined);
   assert.deepEqual((db.prepare('PRAGMA table_info("p_idxtest__widgets")').all() as Array<{ name: string }>).map((row) => row.name), ["id"]);
   assert.deepEqual(db.prepare("SELECT * FROM _plugin_migrations ORDER BY id").all(), migrations);
