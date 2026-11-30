@@ -6,7 +6,7 @@ import { FetchQueryProvider } from '@/__tests__/fetch-query-provider.test-helper
 import { KitProvider } from '@jini-ai/ui-kit/react';
 import { createMemoryWidgetsApi } from '@jini-ai/admin/widgets/adapters/memory';
 import type { AdminWidget } from '@jini-ai/admin/widgets';
-import { widgets } from '@jini-ai/admin/widgets/react';
+import { widgets, useWidgetsOptions, type WidgetsSlots } from '@jini-ai/admin/widgets/react';
 import { reactModuleUi } from '@jini-ai/admin/core/react';
 import { createAdmin } from '@jini-ai/admin/core/module';
 import { WidgetsLibrary, WidgetInstanceEditor, WidgetRegions, WidgetRegionEditor } from '@jini-ai/admin/screens/widgets';
@@ -97,12 +97,13 @@ describe('Jini widgets host switch', () => {
   it('uses shared config copy even when the page translator is an English passthrough', () => {
     // Keep the old mixed suite's discriminating seam: page copy intentionally stays English.
     // Only the actual host slot's separate dictionary can produce Texto in this harness.
-    const feature = widgets({ ui: reactModuleUi, slots: { ConfigFields: WidgetsConfigFieldsSlot, AddControl: WidgetAddControl },
+    const ConfigFields: WidgetsSlots['ConfigFields'] = props => <WidgetsConfigFieldsSlot {...props} useWidgetsOptionsHook={useWidgetsOptions} />;
+    const feature = widgets({ ui: reactModuleUi, slots: { ConfigFields, AddControl: WidgetAddControl },
       widgetTypes: WIDGET_TYPE_OPTIONS, defaultConfig: type => defaultWidgetConfig({ widgetType: type as HostWidgetType }),
     }, { locale: 'es', t: key => key });
     const admin = createAdmin({ modules: [feature], ports: { widgetsApi: createMemoryWidgetsApi({}) } });
     try {
-      render(<feature.react.Provider admin={admin}><WidgetsConfigFieldsSlot widgetType="text" config={{}} onChange={vi.fn()} t={key => key} /></feature.react.Provider>);
+      render(<feature.react.Provider admin={admin}><ConfigFields widgetType="text" config={{}} onChange={vi.fn()} t={key => key} /></feature.react.Provider>);
       expect(screen.getByLabelText('Texto')).toBeInTheDocument();
       expect(screen.queryByLabelText('Text')).not.toBeInTheDocument();
     } finally { cleanup(); admin.dispose(); }

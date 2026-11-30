@@ -13,17 +13,23 @@ import { PublishSectionButton } from '../../features/publish-content/publish-sec
 import { slugRedirectPath } from '@jini-ai/admin/shell/lib/slug-redirect-path';
 import { createWidgetsTranslator } from './widgets-ports';
 
+type WidgetsFeature = ReturnType<typeof widgets<HostModulePage, LazyTabView>>;
+type WidgetsScopeProvider = WidgetsFeature['react']['Provider'];
+
 /** ConfigFields owns a DIFFERENT dictionary from screen copy. Resolve the current module locale
  * and replace the supplied screen translator with the shared-components translator.
  */
-export function WidgetsConfigFieldsSlot(props: ComponentProps<WidgetsSlots['ConfigFields']>, _optional: Record<string, never> = {}): ReactElement {
-  const { locale } = useWidgetsOptions();
+export function WidgetsConfigFieldsSlot({ useWidgetsOptionsHook, ...props }: ComponentProps<WidgetsSlots['ConfigFields']> & { useWidgetsOptionsHook: typeof useWidgetsOptions }, _optional: Record<string, never> = {}): ReactElement {
+  const { locale } = useWidgetsOptionsHook({}, {});
   return createElement(WidgetConfigFields, { ...props, widgetType: props.widgetType as HostWidgetType,
     t: key => sharedComponentsT({ locale, key }) });
 }
 
+// The Jini slot signature carries widget inputs; bind the host options hook once at composition.
+const ConfigFieldsSlot: WidgetsSlots['ConfigFields'] = props => createElement(WidgetsConfigFieldsSlot, { ...props, useWidgetsOptionsHook: useWidgetsOptions });
+
 const widgetsHostDefaults: Pick<WidgetsReactOptions, 'slots' | 'widgetTypes' | 'defaultConfig'> = {
-  slots: { ConfigFields: WidgetsConfigFieldsSlot, AddControl: WidgetAddControl },
+  slots: { ConfigFields: ConfigFieldsSlot, AddControl: WidgetAddControl },
   widgetTypes: WIDGET_TYPE_OPTIONS,
   // Jini's type vocabulary is open; the host owns the closed v1 config dispatcher/catalog.
   defaultConfig: type => defaultWidgetConfig({ widgetType: type as HostWidgetType }),
@@ -34,18 +40,22 @@ const widgetsHostDefaults: Pick<WidgetsReactOptions, 'slots' | 'widgetTypes' | '
  */
 export function createHostWidgetsModule({ useAdminLocaleHook }: { useAdminLocaleHook: UseAdminLocaleHook }, _optional: Record<string, never> = {}): ReturnType<typeof widgets<HostModulePage, LazyTabView>> {
   const feature = widgets({ ...widgetsHostDefaults, ui: reactModuleUi });
-  const ScopeProvider = feature.react.Provider;
   // Locale refresh must not replace the factory/pages and discard an unsaved config or placement.
-  function Provider({ admin, children }: Parameters<typeof ScopeProvider>[0]) {
-    const locale = useAdminLocaleHook({}, {});
-    const options = useMemo<WidgetsReactOptions>(() => ({ ...widgetsHostDefaults, locale,
-      t: createWidgetsTranslator({ locale }), statusLabel: value => serverLabel({ value, locale }),
-      slugRedirectPath: (base, requestedId, item) => slugRedirectPath({ base, requestedId, item }),
-      headerActions: createElement(PublishSectionButton, { section: 'widgets' }),
-    }), [locale]);
-    return createElement(ScopeProvider, { admin, options, children });
+  function Provider(props: Parameters<WidgetsScopeProvider>[0]) {
+    return createElement(WidgetsModuleProvider, { ...props, ScopeProvider: feature.react.Provider, useAdminLocaleHook });
   }
   return { ...feature, react: { ...feature.react, Provider } };
+}
+
+/** Locale injection stays explicit while the bound Provider retains config and placement drafts. */
+export function WidgetsModuleProvider({ admin, children, ScopeProvider, useAdminLocaleHook }: Parameters<WidgetsScopeProvider>[0] & { ScopeProvider: WidgetsScopeProvider; useAdminLocaleHook: UseAdminLocaleHook }): ReactElement {
+  const locale = useAdminLocaleHook({}, {});
+  const options = useMemo<WidgetsReactOptions>(() => ({ ...widgetsHostDefaults, locale,
+    t: createWidgetsTranslator({ locale }), statusLabel: value => serverLabel({ value, locale }),
+    slugRedirectPath: (base, requestedId, item) => slugRedirectPath({ base, requestedId, item }),
+    headerActions: createElement(PublishSectionButton, { section: 'widgets' }),
+  }), [locale]);
+  return createElement(ScopeProvider, { admin, options, children });
 }
 
 /** Retain each screen's own translated notice while the scope or lazy page is loading. */

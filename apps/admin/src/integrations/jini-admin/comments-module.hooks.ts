@@ -5,6 +5,9 @@ import { comments } from '@jini-ai/admin/comments/react';
 import type { UseAdminLocaleHook } from '@jini-ai/admin/react/kit';
 import { createCommentsTranslator } from './comments-ports';
 
+type CommentsFeature = ReturnType<typeof comments<HostModulePage, LazyTabView>>;
+type CommentsScopeProvider = CommentsFeature['react']['Provider'];
+
 // The host Provider wraps the package Provider, so its element type is host-owned.
 type HostCommentsModule = Omit<ReturnType<typeof comments<HostModulePage, LazyTabView>>, 'react'> & {
   react: Omit<ReturnType<typeof comments<HostModulePage, LazyTabView>>['react'], 'Provider'> & {
@@ -14,20 +17,24 @@ type HostCommentsModule = Omit<ReturnType<typeof comments<HostModulePage, LazyTa
 };
 
 /** Compose the package module with the host's live locale without rebuilding its scope.
- * @param optional Injectable locale hook; production uses the existing settings-refresh owner.
+ * @param required Injectable locale hook; production uses the existing settings-refresh owner.
  * @returns The comments module with a stable host Provider and unchanged page bindings.
- * @example createHostCommentsModule({})
+ * @example createHostCommentsModule({ useAdminLocaleHook })
  */
 export function createHostCommentsModule({ useAdminLocaleHook }: { useAdminLocaleHook: UseAdminLocaleHook }, _optional: Record<string, never> = {}): HostCommentsModule {
   const feature = comments({ ui: reactModuleUi });
-  const ScopeProvider = feature.react.Provider;
   // Keep this component's identity for the scope lifetime; a locale refresh must not remount it.
-  function Provider({ admin, children }: Parameters<typeof ScopeProvider>[0]) {
-    const locale = useAdminLocaleHook({}, {});
-    const t = useMemo(() => createCommentsTranslator({ locale }), [locale]);
-    return createElement(ScopeProvider, { admin, t, children });
+  function Provider(props: Parameters<CommentsScopeProvider>[0]) {
+    return createElement(CommentsModuleProvider, { ...props, ScopeProvider: feature.react.Provider, useAdminLocaleHook });
   }
   return { ...feature, react: { ...feature.react, Provider, loadingContent: createElement(CommentsModuleLoading, { useAdminLocaleHook }) } };
+}
+
+/** The locale consumer receives its hook explicitly; the factory only binds host dependencies. */
+export function CommentsModuleProvider({ admin, children, ScopeProvider, useAdminLocaleHook }: Parameters<CommentsScopeProvider>[0] & { ScopeProvider: CommentsScopeProvider; useAdminLocaleHook: UseAdminLocaleHook }): ReactElement {
+  const locale = useAdminLocaleHook({}, {});
+  const t = useMemo(() => createCommentsTranslator({ locale }), [locale]);
+  return createElement(ScopeProvider, { admin, t, children });
 }
 
 /** Preserve the original translated notice while the host scope or lazy page is loading. */
