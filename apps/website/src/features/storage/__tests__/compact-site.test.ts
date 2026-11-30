@@ -147,3 +147,51 @@ test("a plain file behind a linked parent remains unmanaged even with a single l
   assert.equal(await fs.readFile(original, "utf8"), "outside the managed path");
   assert.equal(released, true);
 });
+
+test("losing the maintenance lease before a marker write leaves the existing marker untouched", async t => {
+  const opsDir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'marker-lease-')));
+  t.after(() => fs.rm(opsDir, { recursive: true, force: true }));
+  const marker = { state: 'copying', recoveryCopyPath: '/copy.db', at: 21 } as const;
+  const initial = compactionMarkerStore({ opsDir, files: fs, lease: { isHeld: () => true } });
+  await initial.forDatabase({ name: 'content' }).write(marker);
+  const before = await fs.readFile(path.join(opsDir, 'maintenance.json'), 'utf8');
+  const guarded = compactionMarkerStore({ opsDir, files: {
+    ...fs,
+    readFile: async () => assert.fail('a lost lease must refuse before reading or writing'),
+  }, lease: { isHeld: () => false } });
+  await assert.rejects(guarded.forDatabase({ name: 'content' }).clear(), { message: 'Storage maintenance no longer owns this website.' });
+  assert.equal(await fs.readFile(path.join(opsDir, 'maintenance.json'), 'utf8'), before);
+  assert.deepEqual(await initial.forDatabase({ name: 'content' }).read(), marker);
+});
+
+test("losing the maintenance lease after flushing a marker does not publish the replacement", async t => {
+  const opsDir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'marker-publish-lease-')));
+  t.after(() => fs.rm(opsDir, { recursive: true, force: true }));
+  const original = { state: 'copying', recoveryCopyPath: '/copy.db', at: 21 } as const;
+  const replacement = { ...original, state: 'rewriting' } as const;
+  const initial = compactionMarkerStore({ opsDir, files: fs, lease: { isHeld: () => true } });
+  await initial.forDatabase({ name: 'content' }).write(original);
+  let held = true;
+  const guarded = compactionMarkerStore({ opsDir, lease: { isHeld: () => held }, files: {
+    ...fs,
+    writeFile: async (file, data, options) => { await fs.writeFile(file, data, options); held = false; },
+    rename: async () => assert.fail('the second lease check must prevent publication'),
+  } });
+  await assert.rejects(guarded.forDatabase({ name: 'content' }).write(replacement), { message: 'Storage maintenance no longer owns this website.' });
+  assert.deepEqual(await initial.forDatabase({ name: 'content' }).read(), original);
+  const staged = JSON.parse(await fs.readFile(path.join(opsDir, 'maintenance.json.tmp'), 'utf8'));
+  assert.deepEqual(staged, { v: 1, entries: { content: replacement } });
+});
+
+for (const failure of [Object.assign(new Error('permission denied'), { code: 'EACCES' }), new Error('storage offline'), 'storage unavailable']) {
+  test(`marker reads preserve non-missing storage failures: ${String(failure)}`, async () => {
+    const reads: unknown[] = [];
+    const store = compactionMarkerStore({ opsDir: '/isolated/ops', lease: { isHeld: () => true }, files: {
+      ...fs,
+      readFile: async (file, options) => { reads.push([file, options]); throw failure; },
+      writeFile: async () => assert.fail('a failed read must not write'),
+    } });
+    await assert.rejects(store.forDatabase({ name: 'content' }).read(), error => error === failure);
+    assert.deepEqual(reads, [['/isolated/ops/maintenance.json', 'utf8']]);
+  });
+}

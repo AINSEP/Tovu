@@ -112,6 +112,81 @@ test("read delegates to the store", () => {
   assert.equal(f.service.read({ name: "beta" }), null);
 });
 
+test("a failed cache write keeps the old preview and retries at the configured deadline", async () => {
+  let clock = T0;
+  let writable = false;
+  let saved = Buffer.from('old-preview');
+  let version = T0 - MIN;
+  const deferred: Array<() => void> = [];
+  const requests: unknown[] = [];
+  let closes = 0;
+  const service = createSitePreviewService({
+    store: {
+      version: ({ name }) => { assert.equal(name, 'alpha'); return version; },
+      read: ({ name }) => { assert.equal(name, 'alpha'); return saved; },
+      write: ({ name, bytes }) => {
+        assert.equal(name, 'alpha');
+        assert.deepEqual(bytes, Buffer.from('fresh-preview'));
+        if (!writable) return null;
+        saved = Buffer.from(bytes); version = clock; return version;
+      },
+    },
+    capture: {
+      capture: async required => { requests.push(required); return Buffer.from('fresh-preview'); },
+      close: async () => { closes++; },
+    },
+  }, { now: () => clock, retryMs: 17, defer: work => { deferred.push(work); } });
+  const listing = { sites: [SITES[0]!], targets: [ALPHA] };
+  assert.deepEqual(service.versions(listing), { alpha: T0 - MIN });
+  deferred.shift()!(); await service.idle();
+  assert.deepEqual(service.read({ name: 'alpha' }), Buffer.from('old-preview'));
+  clock += 16; writable = true;
+  service.versions(listing);
+  assert.equal(deferred.length, 0);
+  assert.deepEqual(requests, [{ url: ALPHA.url }]);
+  clock++;
+  service.versions(listing);
+  assert.equal(deferred.length, 1);
+  deferred.shift()!(); await service.idle();
+  assert.deepEqual(service.read({ name: 'alpha' }), Buffer.from('fresh-preview'));
+  assert.deepEqual(service.versions(listing), { alpha: T0 + 17 });
+  assert.equal(deferred.length, 0);
+  assert.deepEqual(requests, [{ url: ALPHA.url }, { url: ALPHA.url }]);
+  assert.equal(closes, 2);
+});
+
+test("a listing during an active capture neither duplicates it nor starts the next site concurrently", async t => {
+  let finish!: (bytes: Buffer) => void;
+  const pending = new Promise<Buffer>(resolve => { finish = resolve; });
+  t.after(() => { finish(Buffer.from('cleanup')); });
+  const deferred: Array<() => void> = [];
+  const requests: unknown[] = [];
+  const writes: unknown[] = [];
+  let closes = 0;
+  const service = createSitePreviewService({
+    store: { version: () => null, read: () => null, write: required => { writes.push(required); return T0; } },
+    capture: {
+      capture: async required => {
+        requests.push(required);
+        return required.url === ALPHA.url ? pending : Buffer.from('beta-preview');
+      },
+      close: async () => { closes++; },
+    },
+  }, { now: () => T0, defer: work => { deferred.push(work); } });
+  service.versions({ sites: SITES, targets: [ALPHA, BETA] });
+  deferred.shift()!();
+  service.versions({ sites: SITES, targets: [ALPHA, BETA] });
+  assert.deepEqual(requests, [{ url: ALPHA.url }]);
+  assert.deepEqual(writes, []);
+  assert.equal(closes, 0);
+  finish(Buffer.from('alpha-preview'));
+  await service.idle();
+  assert.deepEqual(requests, [{ url: ALPHA.url }, { url: BETA.url }]);
+  assert.deepEqual(writes, [{ name: 'alpha', bytes: Buffer.from('alpha-preview') }, { name: 'beta', bytes: Buffer.from('beta-preview') }]);
+  assert.equal(closes, 1);
+  assert.equal(deferred.length, 0);
+});
+
 test("default options: the drain runs off the request path on its own, and a capture that throws still closes the browser and settles idle()", async () => {
   const attempts: string[] = [];
   let closes = 0;
