@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { constants as bufferConstants } from "node:buffer";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { MEDIA_MAX_UPLOAD_BYTES } from "@jini-ai/core/contracts/site/media-upload-limits";
 import { MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
-import { MAX_UPLOAD_BATCH_BYTES, MAX_UPLOAD_BYTES, UPLOAD_CAPS, VIDEO_UPLOAD_LIMIT_BYTES, uploadLimitFor, uploadLimitForFile } from "@tovu/contracts/upload-limits";
+import { MEDIA_JSON_UPLOAD_MAX_BYTES, MAX_UPLOAD_BATCH_BYTES, MAX_UPLOAD_BYTES, UPLOAD_CAPS, VIDEO_UPLOAD_LIMIT_BYTES, uploadLimitFor, uploadLimitForFile } from "@tovu/contracts/upload-limits";
 import { MEDIA_IMPORT_MAX_BYTES } from "#src/features/media-import/fetch-image";
 import { MEDIA_UPLOAD_JSON_BODY_LIMIT } from "#src/server/inbound/shared/json-body-parsers";
 
@@ -15,10 +16,15 @@ test("the shared contract limit is the exact value the server enforces", () => {
   assert.equal(MEDIA_IMPORT_MAX_BYTES, VIDEO_UPLOAD_LIMIT_BYTES, "assistant URL imports are bounded by the larger video limit while the type is unknown");
 });
 
-test("the upload route's JSON body limit still fits the limit once base64 inflates it", () => {
+test("the upload route fits the JSON transport ceiling while staying below Node's string limit", () => {
   const megabytes = Number.parseInt(MEDIA_UPLOAD_JSON_BODY_LIMIT, 10);
-  const base64Bytes = Math.ceil(VIDEO_UPLOAD_LIMIT_BYTES / 3) * 4;
-  assert.ok(base64Bytes <= megabytes * 1024 * 1024, "a limit-sized video would be refused by the body parser");
+  const base64Bytes = Math.ceil(MEDIA_JSON_UPLOAD_MAX_BYTES / 3) * 4;
+  assert.equal(MEDIA_JSON_UPLOAD_MAX_BYTES, 192 * 1024 * 1024);
+  assert.equal(MEDIA_UPLOAD_JSON_BODY_LIMIT, "257mb");
+  assert.ok(base64Bytes < megabytes * 1024 * 1024, "the parser must leave room for JSON metadata");
+  assert.ok(megabytes * 1024 * 1024 < bufferConstants.MAX_STRING_LENGTH);
+  assert.ok(Math.ceil(VIDEO_UPLOAD_LIMIT_BYTES / 3) * 4 > bufferConstants.MAX_STRING_LENGTH,
+    "a full-size video needs the local streaming import instead of a larger JSON body parser");
 });
 
 test("videos get the 500 MiB limit and every other type stays at 50 MiB", () => {
