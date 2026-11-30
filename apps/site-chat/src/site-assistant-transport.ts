@@ -40,6 +40,8 @@ import type { ChatPaneAgentToolAction, ChatTransport, RunHandlers, StartRunInput
 import { createAgUiFetchAgent } from "@jini-ai/chat/transports/ag-ui";
 
 import { NO_REPLY_REASON, UNCLASSIFIED_FAILURE_REASON, visitorFacingError } from "./site-assistant-errors.js";
+import { createVisitorChatDiagnostics } from "./site-assistant-diagnostics.js";
+import type { VisitorChatDiagnostic, VisitorChatOutcome } from "./site-assistant-diagnostics.js";
 import { parseToolConfirmation } from "./tool-confirmation.js";
 import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
@@ -184,6 +186,8 @@ export async function resolvePageHeadersForTurn(
 }
 
 export interface SiteAssistantTransportOptions {
+  /** Opt-in, bounded visitor-wire evidence. No bodies, credentials or automatic retries. */
+  readonly onDiagnostic?: (required: VisitorChatDiagnostic, optional?: Record<string, never>) => void;
   readonly frontend?: VisitorFrontend;
   /** Live UI only: challenges never enter events, persisted messages or provider history. */
   readonly onToolConfirmation?: (required: { directive: ToolConfirmationDirective | null }, optional?: Record<string, never>) => void;
@@ -219,6 +223,7 @@ type RunArgs = {
   input: StartRunInput; handlers: RunHandlers; options: Options; runId: string; controller: AbortController;
   idleTimeoutMs: number; fetchChat: typeof fetch; mintId: () => string;
   activeRuns: Map<string, AbortController>; approvals: Approvals; pageRun: PageRunPin;
+  diagnostics: ReturnType<typeof createVisitorChatDiagnostics>;
 };
 /** The visitor turn owns one logical run and delivery set across every approval resume. */
 type PageRunPin = { runId?: string; delivered: Set<string>; stopHeaders?: Record<string, string> };
@@ -253,7 +258,7 @@ function createVisitorRunTimers({ controller, flags, idleTimeoutMs }: {
 }
 
 /** Run bookkeeping: one settle, one error at most, and the idle timer. Settled runs stay silent. */
-function createRunLifecycle({ input, handlers, options, runId, controller, idleTimeoutMs, activeRuns, approvals, pageRun }: RunArgs, _options = {}) {
+function createRunLifecycle({ input, handlers, options, runId, controller, idleTimeoutMs, activeRuns, approvals, pageRun, diagnostics }: RunArgs, _options = {}) {
   const collected: AgentEvent[] = [];
   const flags = { settled: false, failed: false, replied: false, timedOut: false };
   const timers = createVisitorRunTimers({ controller, flags, idleTimeoutMs });
@@ -287,6 +292,7 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
     activeRuns.delete(runId);
     clearApproval();
     if (noReply) handlers.onError(visitorFacingError({ error: NO_REPLY_REASON }));
+    diagnostics.finish({ outcome: visitorDiagnosticOutcome({ noReply, flags, aborted: controller.signal.aborted }) });
     options.onToolConfirmation?.({ directive: null });
     handlers.onDone(collected);
   };
@@ -297,6 +303,15 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
   return { collected, flags, armIdleTimer: timers.armIdle, fail, finish, setApproval, clearApproval };
 }
 type RunLifecycle = ReturnType<typeof createRunLifecycle>;
+
+function visitorDiagnosticOutcome({ noReply, flags, aborted }: {
+  noReply: boolean; flags: { timedOut: boolean; failed: boolean }; aborted: boolean;
+}, _optional = {}): VisitorChatOutcome {
+  if (flags.timedOut) return 'timeout';
+  if (aborted) return 'stopped';
+  if (noReply) return 'no-reply';
+  return flags.failed ? 'failed' : 'succeeded';
+}
 
 /** The active request's correlators. Events for another run, and events before this run's own
  *  `RUN_STARTED`, are ignored rather than trusted. */
@@ -323,6 +338,7 @@ function handleTextEvent({ event, ctx }: { event: AGUIEvent; ctx: EventContext }
   const reduced = translateAgUiEventToAgentEvent({ event: event as Parameters<typeof translateAgUiEventToAgentEvent>[0]["event"], state: ctx.wire.reduction });
   for (const ev of reduced) {
     if (ev.kind !== "text") continue;
+    ctx.args.diagnostics.text({ characters: ev.text.length });
     if (ev.text.trim()) ctx.life.flags.replied = true;
     ctx.life.collected.push(ev);
     ctx.args.handlers.onEvent(ev);
@@ -423,6 +439,7 @@ function handleRunFinished({ event, ctx }: { event: Extract<AGUIEvent, { type: E
     if (directive) return parkApproval({ directive, ctx });
     life.fail({ error: UNCLASSIFIED_FAILURE_REASON });
   }
+  ctx.args.diagnostics.terminal({ reason: (event.result as { reason?: unknown } | undefined)?.reason });
   life.finish();
   // Only "navigation" releases the deferred page action; any other reason is server telemetry.
   const navigation = (event.result as { reason?: unknown } | undefined)?.reason === "navigation";
@@ -433,6 +450,7 @@ function handleRunFinished({ event, ctx }: { event: Extract<AGUIEvent, { type: E
 
 function handleRunError({ event, ctx }: { event: Extract<AGUIEvent, { type: EventType.RUN_ERROR }>; ctx: EventContext }, _options = {}) {
   // AG-UI 1.0's RUN_ERROR carries no correlators; the settled latch already drops late ones.
+  ctx.args.diagnostics.failure({ kind: 'server-error' });
   ctx.life.fail({ error: new Error(event.code === "NO_REPLY" ? NO_REPLY_REASON : event.message) });
   ctx.life.finish();
 }
@@ -465,17 +483,20 @@ const EVENT_HANDLERS: Partial<Record<EventType, EventHandler>> = {
 function handleAgUiEvent({ event, ctx }: { event: AGUIEvent; ctx: EventContext }, _options = {}) {
   // End and pause are terminal for this delivery segment, even in a coalesced chunk.
   if (ctx.life.flags.settled || ctx.wire.interrupted) return;
+  ctx.args.diagnostics.event({ event });
   // Ignore event kinds outside this transport's protocol.
   (EVENT_HANDLERS[event.type] as ((args: { event: AGUIEvent; ctx: EventContext }) => void) | undefined)?.({ event, ctx });
 }
 
-async function failOnRefusal({ response, life }: { response: Response; life: RunLifecycle }, _options = {}) {
+async function failOnRefusal({ response, life, diagnostics }: { response: Response; life: RunLifecycle; diagnostics: RunArgs['diagnostics'] }, _options = {}) {
+  diagnostics.failure({ kind: 'http-refusal' });
   // A non-JSON refusal still reaches the visitor with its HTTP status below.
   const message = `This site could not answer (HTTP ${response.status})`;
   const body = (await response.json().catch((cause: unknown) => {
     if (cause instanceof SyntaxError) return null;
     throw new Error(message, { cause });
   })) as { error?: string; errorId?: string } | null;
+  diagnostics.incident({ value: body?.errorId });
   const reference = body?.errorId ? ` Error ID: ${body.errorId}` : '';
   life.fail({ error: new Error((body?.error || message) + reference) });
   life.finish();
@@ -488,6 +509,7 @@ function createVisitorRequest({ ctx }: { ctx: EventContext }, _options = {}) {
     const frontendHeaders = await resolvePageHeadersForTurn({ frontend: args.options.frontend, signal });
     // A Stop that raced the page attachment ends the turn; it must never become a page-less chat.
     signal.throwIfAborted();
+    args.diagnostics.request({ runId: input.runId });
     const response = await args.fetchChat(CHAT_URL, {
       method: "POST",
       // The exact range is what selects AG-UI; no frontend header may replace it.
@@ -499,8 +521,9 @@ function createVisitorRequest({ ctx }: { ctx: EventContext }, _options = {}) {
       signal,
     });
     wire.responded = true;
+    args.diagnostics.response({ status: response.status });
     if (!response.ok) {
-      await failOnRefusal({ response, life });
+      await failOnRefusal({ response, life, diagnostics: args.diagnostics });
       ctx.accepted?.(false);
       // The run is already settled with the refusal; this only stops the agent from reading a body.
       throw new Error("refused before streaming");
@@ -519,6 +542,7 @@ function handleStreamFailure({ error, ctx }: { error: unknown; ctx: EventContext
   // No response means the visitor can explicitly resend this still-live card. Its original
   // deadline remains armed; an accepted segment or an HTTP refusal follows the terminal path.
   if (ctx.accepted && !wire.responded) return;
+  ctx.args.diagnostics.failure({ kind: wire.streaming ? 'stream' : 'network' });
   // Before the body streams, failures are classified (network, refusal body); a broken or
   // invalid stream gets the fixed recovery wording and keeps its cause privately.
   life.fail({ error: wire.streaming ? new Error(UNCLASSIFIED_FAILURE_REASON, { cause: error }) : error });
@@ -544,7 +568,7 @@ async function performRun(
   // Any received bytes (a heartbeat or half a frame) restart the idle timer, not only whole events.
   const agent = createAgUiFetchAgent({ request: createVisitorRequest({ ctx }) }, {
     abortController: args.controller,
-    onBytes: () => { if (!wire.interrupted) life.armIdleTimer(); },
+    onBytes: () => { args.diagnostics.bytes(); if (!wire.interrupted) life.armIdleTimer(); },
   });
   try {
     await agent.run(runInput).subscribe({
@@ -553,8 +577,9 @@ async function performRun(
       // A body that ends without RUN_FINISHED or RUN_ERROR was interrupted: partial text is not a
       // successful reply, so it is never saved as one.
       complete: () => {
-        if (wire.interrupted) return;
+        if (wire.interrupted || life.flags.settled) return;
         ctx.accepted?.(false);
+        args.diagnostics.failure({ kind: 'missing-terminal' });
         life.fail({ error: UNCLASSIFIED_FAILURE_REASON });
         life.finish();
       },
@@ -588,6 +613,25 @@ export interface SiteAssistantTransport extends ChatTransport {
   answerApproval(required: { challengeId: string; allow: boolean }, optional?: Record<string, never>): Promise<boolean>;
 }
 
+type VisitorRunStartArgs = Pick<RunArgs, 'input' | 'handlers' | 'options' | 'idleTimeoutMs' | 'fetchChat' | 'mintId' | 'activeRuns' | 'approvals'> & {
+  idsFor: ReturnType<typeof createVisitorTurnIds>;
+};
+
+/** Keep the diagnostic and admission identities on the same logical turn, across resume segments. */
+function startVisitorRun({ input, handlers, options, idleTimeoutMs, fetchChat, mintId, activeRuns, approvals, idsFor }: VisitorRunStartArgs, _optional = {}): { runId: string } {
+  const message = latestUserPromptFromHistory({ history: input.history as ChatMessage[] });
+  if (!message) throw new Error("no user message to send");
+  const runId = mintId();
+  const controller = new AbortController();
+  activeRuns.set(runId, controller);
+  const ids = idsFor({ input });
+  const diagnostics = createVisitorChatDiagnostics({ runId, ...ids, report: options.onDiagnostic });
+  const args: RunArgs = { input, handlers, options, runId, controller, idleTimeoutMs, fetchChat, mintId, activeRuns, approvals, pageRun: { delivered: new Set() }, diagnostics };
+  const runInput = buildVisitorRunInput({ input, ...ids, runId });
+  void performRun({ args, life: createRunLifecycle(args), runInput });
+  return { runId };
+}
+
 /**
  * Every failure a visitor can hit — non-ok HTTP (incl. the server's JSON `{ error }`), a
  * `RUN_ERROR`, a network/stream failure, a stream that ends with no terminal or no reply, or
@@ -613,16 +657,7 @@ export function createSiteAssistantTransport(_required: Record<string, never> = 
     },
 
     async startRun(input: StartRunInput, handlers: RunHandlers): Promise<{ runId: string }> {
-      const message = latestUserPromptFromHistory({ history: input.history as ChatMessage[] });
-      if (!message) throw new Error("no user message to send");
-
-      const runId = mintId();
-      const controller = new AbortController();
-      activeRuns.set(runId, controller);
-      const args: RunArgs = { input, handlers, options, runId, controller, idleTimeoutMs, fetchChat, mintId, activeRuns, approvals, pageRun: { delivered: new Set() } };
-      const runInput = buildVisitorRunInput({ input, ...idsFor({ input }), runId });
-      void performRun({ args, life: createRunLifecycle(args), runInput });
-      return { runId };
+      return startVisitorRun({ input, handlers, options, idleTimeoutMs, fetchChat, mintId, activeRuns, approvals, idsFor });
     },
 
     /** Once the fetch closes, there is no server-run state to reattach to. */
