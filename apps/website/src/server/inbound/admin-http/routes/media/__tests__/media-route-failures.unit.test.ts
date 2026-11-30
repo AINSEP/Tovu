@@ -3,11 +3,11 @@ import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests
 import '#src/platform/site-dir/__tests__/helpers/isolated-catalog-home';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { dispatchJsonRequest } from '#src/server/__tests__/helpers/in-process-http';
+import { dispatchHttpRequest, dispatchJsonRequest } from '#src/server/__tests__/helpers/in-process-http';
 import { registerAdminMediaDeleteRoute, registerAdminMediaImportUrlRoute, registerAdminMediaTrashRoute, registerAdminMediaWhereUsedRoute } from '#src/server/runtime/composition/modules/media';
 import { registerAdminMediaListRoute } from '../list.js';
 import { registerAdminMediaOriginalRoute } from '../original.js';
-import { registerAdminMediaPutProvidersRoute } from '#src/server/runtime/composition/modules/media';
+import { registerAdminMediaGetProvidersRoute, registerAdminMediaPutProvidersRoute } from '#src/server/runtime/composition/modules/media';
 import { registerAdminMediaReplaceRoute, registerAdminMediaTextRoute, registerAdminMediaUploadRoute } from '#src/server/runtime/composition/modules/media';
 import { EgressRefusedError } from '#src/platform/http/index';
 import { MAX_DOCUMENT_BYTES } from '@jini-ai/cms/media';
@@ -185,10 +185,14 @@ for (const body of [undefined, { filename: 'file', contentType: 'image/png' }, {
 }
 
 test('media providers: omitted provider map clears the whole set', async () => {
-  const { app, deps } = fixture(registerAdminMediaPutProvidersRoute);
-  const saved = await dispatchJsonRequest(app, 'PUT', `${BASE}/media/providers`, { openai: { apiKey: 'test-key' } });
+  const { app, deps } = fixture((ports) => { registerAdminMediaGetProvidersRoute(ports); registerAdminMediaPutProvidersRoute(ports); });
+  // The whole-set PUT must echo the last-read ETag in If-Match (Jini d8b2d7403); each reply carries the next one.
+  const put = async (body: unknown, etag: unknown) => dispatchHttpRequest({ app, method: 'PUT', url: `${BASE}/media/providers`, body, headers: { 'if-match': String(etag) } });
+  const read = await dispatchHttpRequest({ app, method: 'GET', url: `${BASE}/media/providers` });
+  const saved = await put({ openai: { apiKey: 'test-key' } }, read.headers.etag);
   assert.equal(saved.status, 200);
-  assert.deepEqual(await dispatchJsonRequest(app, 'PUT', `${BASE}/media/providers`), { status: 200, body: {} });
+  const cleared = await put(undefined, saved.headers.etag);
+  assert.deepEqual({ status: cleared.status, body: JSON.parse(cleared.body) }, { status: 200, body: {} });
   assert.deepEqual(await deps.mediaProviderCredentialRepo.listByWorkspaceId({ workspaceId: WS }), []);
 });
 
