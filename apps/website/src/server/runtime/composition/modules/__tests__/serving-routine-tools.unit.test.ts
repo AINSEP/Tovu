@@ -8,7 +8,7 @@ import {
 import { surfacesWithReceipts } from "#src/assistant/byok-tool-surface";
 import type { AssistantRoutinesHandle } from "../assistant-routines.js";
 import { servingRoutineToolOptions, settingsLocaleFor } from "../serving-routine-tools.js";
-import { ROUTINE_AVAILABILITY_REFUSALS } from "#src/features/routines/routine-commands";
+import { ROUTINE_AVAILABILITY_REFUSALS, type RoutineCommands } from "#src/features/routines/routine-commands";
 
 /**
  * Why: the four routine tools and the approval receipt port are only useful if serving composition
@@ -159,4 +159,62 @@ test("a locale lookup failure does not refuse the live owner or reuse another re
   assert.equal(host.copy({ key: "Create routine" }), "Crea routine");
   assert.deepEqual(await host.resolveOwnerActor({ principalId: OWNER }), actor);
   assert.equal(host.copy({ key: "Create routine" }), "Create routine");
+});
+
+test("lazy get resolves the current handle on each call and preserves its refusal", async () => {
+  const actor = { principalId: OWNER, workspaceId: "ws-1" };
+  const calls: unknown[] = [];
+  const refusal = { ok: false as const, status: 404, reason: "ROUTINE_NOT_FOUND", message: "That routine no longer exists." };
+  const get: RoutineCommands["get"] = async (...args) => { calls.push(args); return refusal; };
+  let handle = { ...fakeHandle().handle, commands: { ...fakeHandle().handle.commands, get } };
+  const host = servingRoutineToolOptions({ ...base(Promise.resolve(handle)), ready: async () => handle }).routines!;
+  assert.equal(await host.commands.get({ actor, id: "missing-a" }, {}), refusal);
+  const failure = new Error("replacement handle is unavailable");
+  handle = { ...handle, commands: { ...handle.commands, get: async (...args) => { calls.push(args); throw failure; } } };
+  await assert.rejects(host.commands.get({ actor, id: "missing-b" }, {}), error => error === failure);
+  assert.deepEqual(calls, [[{ actor, id: "missing-a" }, {}], [{ actor, id: "missing-b" }, {}]]);
+});
+
+test("lazy create forwards the actor and complete draft to the composed command gate", async () => {
+  const calls: unknown[] = [];
+  const refusal = { ok: false as const, status: 403, reason: "ROUTINES_FORBIDDEN", message: "Only the site owner can manage routines." };
+  const create: RoutineCommands["create"] = async (...args) => { calls.push(args); return refusal; };
+  const handle = { ...fakeHandle().handle, commands: { ...fakeHandle().handle.commands, create } };
+  const host = servingRoutineToolOptions(base(Promise.resolve(handle))).routines!;
+  const input = { actor: { principalId: OWNER, workspaceId: "ws-1" }, draft: {
+    name: "Morning news", prompt: "Summarize new posts", enabled: false,
+    schedule: { kind: "daily", time: "08:30", timezone: "Europe/Rome" },
+  } };
+  assert.equal(await host.commands.create(input, {}), refusal);
+  assert.deepEqual(calls, [[input, {}]]);
+});
+
+test("lazy setEnabled preserves false and the expected revision", async () => {
+  const calls: unknown[] = [];
+  const refusal = { ok: false as const, status: 404, reason: "ROUTINE_NOT_FOUND", message: "That routine no longer exists." };
+  const setEnabled: RoutineCommands["setEnabled"] = async (...args) => { calls.push(args); return refusal; };
+  const handle = { ...fakeHandle().handle, commands: { ...fakeHandle().handle.commands, setEnabled } };
+  const host = servingRoutineToolOptions(base(Promise.resolve(handle))).routines!;
+  const input = { actor: { principalId: OWNER, workspaceId: "ws-1" }, id: "routine-7", enabled: false };
+  assert.equal(await host.commands.setEnabled(input, { expectedRevision: 9 }), refusal);
+  assert.deepEqual(calls, [[input, { expectedRevision: 9 }]]);
+});
+
+test("lazy delete forwards the expected revision and returns the command result", async () => {
+  const calls: unknown[] = [];
+  const result = { ok: true as const };
+  const remove: RoutineCommands["delete"] = async (...args) => { calls.push(args); return result; };
+  const handle = { ...fakeHandle().handle, commands: { ...fakeHandle().handle.commands, delete: remove } };
+  const host = servingRoutineToolOptions(base(Promise.resolve(handle))).routines!;
+  const input = { actor: { principalId: OWNER, workspaceId: "ws-1" }, id: "routine-8" };
+  assert.equal(await host.commands.delete(input, { expectedRevision: 12 }), result);
+  assert.deepEqual(calls, [[input, { expectedRevision: 12 }]]);
+});
+
+test("failed routine composition keeps discovery closed and rejects lazy commands with the original failure", async () => {
+  const failure = new Error("routine store could not open");
+  const options = servingRoutineToolOptions(base(Promise.reject(failure)));
+  await assert.rejects(options.routines!.commands.list({ actor: { principalId: OWNER, workspaceId: "ws-1" } }, {}), error => error === failure);
+  assert.equal(options.routines!.availability(), "starting");
+  assert.equal(options.routineApprovalReceiptsFor({ ctx: CTX }), undefined);
 });
