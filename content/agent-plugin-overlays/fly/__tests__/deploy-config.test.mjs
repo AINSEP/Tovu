@@ -32,7 +32,8 @@ const OVERLAY_ROOT = path.resolve(import.meta.dirname, "..");
 async function capture() {
   const out = []; const err = [];
   const env = { TOVU_BUNDLED_AGENT_PLUGINS_DIR: await processComposedBundledSourceRoot() };
-  return { out, err, ports: { env, stdout: (m) => { out.push(m); }, stderr: (m) => { err.push(m); } } };
+  // CLI output ports receive structured messages; assertions inspect the emitted text.
+  return { out, err, ports: { env, stdout: ({ message }) => { out.push(message); }, stderr: ({ message }) => { err.push(message); } } };
 }
 
 test("renders the fly config to stdout and its operator notes to stderr, Tovu's Chromium note last", async () => {

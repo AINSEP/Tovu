@@ -1,11 +1,10 @@
-import { assertAdminDiagnostics } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import '#src/platform/site-dir/__tests__/helpers/isolated-catalog-home';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { dispatchJsonRequest } from '#src/server/__tests__/helpers/in-process-http';
 import { BASE, WS, fixture, invokeRouteDirectly } from '#src/server/__tests__/helpers/admin-route-failures';
 import { registerAdminFormsPullSubmissionsRoute } from '#src/server/runtime/composition/modules/forms-admin';
-import { createRouteIncidentReporter } from '#src/server/__tests__/helpers/route-incident-reporter';
+import { assertIncidentDiagnostics, createRouteIncidentReporter } from '#src/server/__tests__/helpers/route-incident-reporter';
 import type { Register } from '#src/server/__tests__/helpers/admin-route-failures';
 
 /** @file POST forms/submissions/pull: authorization, input, the unwired case, and the pass-through. */
@@ -92,11 +91,11 @@ test('forms submissions pull: an unwired server says so with a next step', async
   assert.deepEqual(result.body, { error: "pulling form submissions is not available on this site's server; restart the site, then try again", code: 'FORMS_PULL_UNAVAILABLE' });
 });
 
-test('forms submissions pull: a thrown pull is a private 500 that names a reference the server log repeats', async (t) => {
-  const logged = t.mock.method(console, 'error', () => {});
-  const { app } = fixture(pullRoute(), { formSubmissionsPull: { pull: async () => { throw new Error('secret detail'); } } });
+test('forms submissions pull: a thrown pull is a private 500 that names a reference the server log repeats', async () => {
+  const incidents = createRouteIncidentReporter();
+  const { app } = fixture(pullRoute(incidents), { formSubmissionsPull: { pull: async () => { throw new Error('secret detail'); } } });
   const result = await dispatchJsonRequest(app, 'POST', PATH);
-  const body = result.body as any;
+  const body = result.body as { code: string; error: string; errorId: string; details: { failure: { message: string; errorId: string; step: string; cause: string } } };
   assert.deepEqual({ status: result.status, code: body.code }, { status: 500, code: 'INTERNAL_ERROR' });
   assert.ok(!body.error.includes('secret detail'), 'the cause stays in the log');
   assert.match(body.errorId, /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/);
@@ -105,7 +104,8 @@ test('forms submissions pull: a thrown pull is a private 500 that names a refere
   assert.equal(body.details.failure.errorId, body.errorId);
   assert.equal(body.details.failure.step, "forms.submissions.pull");
   assert.equal(body.details.failure.cause, "The error ID identifies the server report.");
-  assertAdminDiagnostics({ calls: logged.mock.calls.map(call => call.arguments), operation: "[forms-pull]", diagnostics: [/Error: secret detail/] });
+  const [loggedId] = assertIncidentDiagnostics({ incidents, step: "forms.submissions.pull", diagnostics: [/Error: secret detail/] });
+  assert.equal(loggedId, body.errorId, "the public reference identifies the private server record");
 });
 
 test('forms submissions pull: mounted in reporter mode, a failed answer write is one site incident whose ID the 500 carries', async () => {

@@ -65,6 +65,7 @@ test("providers list optional credential/i18n fields only when declared, names s
       { id: "plain", label: "Plain Git" },
     ],
     switchedOff: [{ id: "example-off", pluginId: "plugin-example-off" }],
+    refusals: ["plugin 'broken' refused: bad manifest"],
   } });
   assert.deepEqual(warned, ["[source-control-providers] plugin 'broken' refused: bad manifest"]);
 });
@@ -112,7 +113,7 @@ test('new credentials use neutral declared fields; unlisted saved rows remain vi
   assert.equal(created.statusCode, 201);
   assert.equal(JSON.stringify(created).includes('fixture-secret'), false);
   available = false;
-  assert.deepEqual(await invoke('get', PROVIDERS), { statusCode: 200, jsonBody: { providers: [], switchedOff: [] } });
+  assert.deepEqual(await invoke('get', PROVIDERS), { statusCode: 200, jsonBody: { providers: [], switchedOff: [], refusals: [] } });
   const listed = await invoke('get', BASE);
   assert.equal(listed.statusCode, 200);
   assert.equal((listed.jsonBody as { credentials: { providerId: string }[] }).credentials[0]?.providerId, 'example-paired');

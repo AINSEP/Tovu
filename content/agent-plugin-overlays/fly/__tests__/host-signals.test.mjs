@@ -114,11 +114,9 @@ function assertHeadConsumers({ env, hostSignals, pathExists }, _optional = {}) {
   const permissions = resolveAssistantCliPermissions({ isOwner: true, env, settings: { enabled: true } }, options);
   assert.equal(permissions.enabled, expected.fullCliAccess);
   assert.deepEqual(permissions.capabilities, Object.fromEntries([
-    "shell", "fileWrite", "subagents", "userSettings", "web", "workflows", "loginEnvironment",
-  ].map(key => [key, expected.fullCliAccess]).concat([
-    // 4d39ba523: personal MCP requires its own explicit grant, even with full local CLI access.
-    ["userMcp", false],
-  ])));
+    // The 2026-11-10 owner decision makes personal MCP inherit the master default too.
+    "shell", "fileWrite", "userMcp", "subagents", "userSettings", "web", "workflows", "loginEnvironment",
+  ].map(key => [key, expected.fullCliAccess])));
   const deploymentSignals = detectDeploymentSignals({ env }, { ...options, pathExists });
   assert.deepEqual(deploymentSignals, expected.labels);
   assert.deepEqual(collectBootReadinessWarnings({ env,
