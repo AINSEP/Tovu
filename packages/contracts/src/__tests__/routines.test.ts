@@ -9,10 +9,10 @@ test("the routine rollout remains opt-in", () => {
 
 test("wake reconciliation accepts only the exact private IPC message", () => {
   const wake = { type: "routines.reconcile", reason: "wake" };
-  assert.equal(isRoutineReconcileMessage(wake), true);
+  assert.equal(isRoutineReconcileMessage({ value: wake }), true);
   for (const invalid of [null, "wake", Object.assign([], wake), { ...wake, siteId: "other" },
     { ...wake, type: "routines.run" }, { ...wake, reason: "startup" }]) {
-    assert.equal(isRoutineReconcileMessage(invalid), false);
+    assert.equal(isRoutineReconcileMessage({ value: invalid }), false);
   }
 });
 
