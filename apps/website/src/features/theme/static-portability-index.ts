@@ -67,11 +67,10 @@ function partialIdFromSource({ source }: { source: string }, _optional = {}): st
 /**
  * A theme's own page's `../css/`/`../js/`/`../scripts/` references are correct only from inside its
  * pages folder (`render/pages/` for v2, `pages/` for v1) — one directory level shallower than the
- * generated file's own location (the theme root). Rewritten to root-relative `{cssDir}/
- * {stylesheetFilename}` (this theme's own one required stylesheet, by name — v2 gets `css/theme.css`,
- * v1 gets `css/styles.css` — regardless of what the raw source currently spells; see this module's
- * own file header on why a migrated page's raw content cannot be trusted to already say the right
- * filename) and `{scriptsDir}/<path>` (folder possibly renamed, filename/subpath under it preserved).
+ * generated file's own location (the theme root). Rewritten to root-relative `{cssDir}/<path>` and
+ * `{scriptsDir}/<path>`, preserving filenames, subdirectories and query/fragment suffixes. Only the
+ * legacy main `styles.css` filename maps to this layout's required stylesheet (`theme.css` for v2):
+ * migrated HTML may still name that old main file, but extra stylesheets must keep their own paths.
  *
  * 2026-08-19 architecture audit finding 5: this used to hardcode v2's `css/theme.css`/`scripts/`
  * unconditionally, so running it against a real v1 theme (whose real files are `css/styles.css`/
@@ -85,8 +84,12 @@ function partialIdFromSource({ source }: { source: string }, _optional = {}): st
 function rewriteRootRelativeAssetPaths({ html, apiVersion }: { html: string; apiVersion: 2 | undefined }, _optional = {}): string {
   const { cssDir, stylesheetFilename, scriptsDir } = resolveThemeLayout({}, { apiVersion });
   const cssRewritten = html.replace(
-    /href=(["'])\.\.\/css\/[^"']*\1/g,
-    (_match, quote: string) => `href=${quote}${cssDir}/${stylesheetFilename}${quote}`
+    /href=(["'])\.\.\/css\/([^"']*)\1/g,
+    (_match, quote: string, rest: string) => {
+      // Match the whole legacy filename, so styles.css.map and nested vendor files remain distinct.
+      const path = rest.replace(/^styles\.css(?=[?#]|$)/, stylesheetFilename);
+      return `href=${quote}${cssDir}/${path}${quote}`;
+    }
   );
   return cssRewritten.replace(
     /src=(["'])\.\.\/(?:js|scripts)\/([^"']*)\1/g,
@@ -186,16 +189,17 @@ function placeholderRemainingMarkers({ html }: { html: string }, _optional = {})
  * (every real static theme does — REQ-10 — but a hand-assembled/fixture theme might not).
  * @complexity O(n) over the index page's own HTML length — a fixed handful of linear passes.
  */
-export function buildStaticPortabilityIndex(theme: DiscoveredTheme): string | undefined {
+export function buildStaticPortabilityIndex({ theme }: { theme: DiscoveredTheme }, _optional = {}): string | undefined {
   if (theme.manifest.tier !== "static") return undefined;
   const source = theme.pages.index;
   if (source === undefined) return undefined;
 
-  let html = rewriteRootRelativeAssetPaths({ html: source, apiVersion: theme.manifest.apiVersion });
+  // Partials can carry shared footer scripts/styles; include them before rebasing the document.
+  let html = spliceRootPartials({ html: source, theme });
+  html = placeholderRemainingMarkers({ html });
+  html = rewriteRootRelativeAssetPaths({ html, apiVersion: theme.manifest.apiVersion });
   html = injectDefaultColorMode({ html, defaultMode: theme.manifest.defaultMode });
   html = injectTokenStyleBlock({ html, theme });
-  html = spliceRootPartials({ html, theme });
-  html = placeholderRemainingMarkers({ html });
   return html;
 }
 
@@ -224,7 +228,7 @@ export function generateStaticPortabilityIndex(
   if (loaded.status !== "valid") {
     return { status: "skipped", reason: `theme failed to load (${loaded.status})` };
   }
-  const html = buildStaticPortabilityIndex(loaded);
+  const html = buildStaticPortabilityIndex({ theme: loaded });
   if (html === undefined) {
     return { status: "skipped", reason: "not a static-tier theme, or ships no index page" };
   }

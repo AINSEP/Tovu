@@ -652,9 +652,9 @@ Create no CMS Page rows in this branch.
    **kUInetic** (and any library the theme vendors) loads from the theme's OWN local vendor file,
    exactly once, from the shared partial every page already includes — the stock themes put a
    single `<script src="/theme-assets/<theme-id>/assets/vendor/kuinetic/kuinetic.all.min.js"></script>` at the
-   end of `render/partials/footer.html` (and each footer variant). Partials expand after the page's
-   `../scripts/` rewrite, so a partial uses the absolute `/theme-assets/<theme-id>/` form, the same
-   form its logo `<img>` uses (`theme_duplicate` rewrites the id). Never a CDN tag
+   end of `render/partials/footer.html` (and each footer variant). Vendor assets in a partial use the
+   absolute `/theme-assets/<theme-id>/` form so they resolve on every page route, the same form its
+   logo `<img>` uses (`theme_duplicate` rewrites the id). Never a CDN tag
    (`cdn.jsdelivr.net/npm/kuinetic…`, an `@0`/`latest` range, a CDN `preload`), never a
    `window.kuinetic||document.write(...)` fallback, and never a per-page copy of the tag. Keep it a
    plain synchronous tag (no `defer`/`async`): kUInetic defers its own boot to `DOMContentLoaded`,
