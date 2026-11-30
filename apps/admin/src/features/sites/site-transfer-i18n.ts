@@ -424,4 +424,31 @@ for (const [locale, values] of Object.entries(SHARE_EXPIRY_COPY)) {
   })));
 }
 
+// Export history labels the archive format; Tovu is the product name in every locale.
+const EXPORT_TYPE_COPY: Record<string, { Type: string; Static: string }> = {
+  ar: { Type: "النوع", Static: "ثابت" },
+  bn: { Type: "ধরন", Static: "স্ট্যাটিক" },
+  de: { Type: "Typ", Static: "Statisch" },
+  es: { Type: "Tipo", Static: "Estático" },
+  fa: { Type: "نوع", Static: "ایستا" },
+  fr: { Type: "Type d’export", Static: "Statique" },
+  hi: { Type: "प्रकार", Static: "स्थिर" },
+  hu: { Type: "Típus", Static: "Statikus" },
+  id: { Type: "Jenis", Static: "Statis" },
+  it: { Type: "Tipo", Static: "Statico" },
+  ja: { Type: "種類", Static: "静的" },
+  ko: { Type: "유형", Static: "정적" },
+  pl: { Type: "Typ", Static: "Statyczny" },
+  "pt-BR": { Type: "Tipo", Static: "Estático" },
+  ru: { Type: "Тип", Static: "Статический" },
+  th: { Type: "ประเภท", Static: "สแตติก" },
+  tr: { Type: "Tür", Static: "Statik" },
+  uk: { Type: "Тип", Static: "Статичний" },
+  ur: { Type: "قسم", Static: "جامد" },
+  "zh-CN": { Type: "类型", Static: "静态" },
+  "zh-TW": { Type: "類型", Static: "靜態" },
+};
+
+for (const [locale, copy] of Object.entries(EXPORT_TYPE_COPY)) Object.assign(SITE_TRANSFER_DICT[locale], copy);
+
 export const t = createDictionaryTranslator({ featureDictionary: SITE_TRANSFER_DICT }, { commonDictionary: COMMON_I18N });

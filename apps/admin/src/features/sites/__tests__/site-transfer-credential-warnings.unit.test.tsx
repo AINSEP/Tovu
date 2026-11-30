@@ -52,8 +52,8 @@ describe("export credential warning", () => {
     renderExport(createFakeSiteTransferPort({ listShares: async () => ({ shares: [share({ credentialWarnings: warnings, needsAcknowledgement: true })] }) }));
     const row = await exportRow();
     const detail = row.querySelector<HTMLElement>(".list-table-detail")!;
-    // Status says only the status; the warning text lives in the full-width line under the row.
-    expect(row.querySelector(".site-transfer-status")!.querySelector(".site-transfer-notice-tip")).toBeNull();
+    // Credential warnings remain explicit in the detail line; only scope/omission notices use a tip.
+    expect(row.querySelector(".site-transfer-type")!.querySelector(".site-transfer-notice-tip")).toBeNull();
     expect(within(row).queryByRole("button", { name: "Warning" })).toBeNull();
     expect(within(detail).getByText("This export may contain credentials in 2 files.")).toBeTruthy();
     expect(row.querySelector(".notice")).toBeNull();
@@ -73,6 +73,22 @@ describe("export credential warning", () => {
   it("says 1 file for a single file", async () => {
     renderExport(createFakeSiteTransferPort({ listShares: async () => ({ shares: [share({ credentialWarnings: [warnings[0]!], needsAcknowledgement: true })] }) }));
     expect(await screen.findByText("This export may contain credentials in 1 file.")).toBeTruthy();
+  });
+
+  it("keeps credential acknowledgement explicit when scope notices move into a tooltip", async () => {
+    const notice = "No domain was given, so sitemap.xml and feed.xml were left out.";
+    renderExport(createFakeSiteTransferPort({ listShares: async () => ({ shares: [share({
+      notices: [notice], credentialWarnings: warnings, needsAcknowledgement: true,
+    })] }) }));
+    const row = await exportRow();
+    const detail = row.querySelector<HTMLElement>(".list-table-detail")!;
+    expect(within(row).getByRole("button", { name: "Warning" })).toHaveAccessibleDescription(notice);
+    expect(within(detail).queryByText(notice)).toBeNull();
+    expect(within(detail).getByText("This export may contain credentials in 2 files.")).toBeVisible();
+    expect(within(detail).getByRole("checkbox", { name: "I understand this export may contain credentials" })).toBeEnabled();
+    expect(within(detail).getByText("Show files")).toBeVisible();
+    expect(within(row).getByRole("button", { name: "Download zip" })).toBeDisabled();
+    expect(within(row).getByRole("button", { name: "Copy link" })).toBeDisabled();
   });
 
   it("keeps Download zip and Copy link disabled until I understand is checked", async () => {
