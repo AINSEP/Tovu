@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createRunToolChoice } from '../agent-daemon-run-tool-access.js';
+import { createRunToolChoice, createRunToolLiveness } from '../agent-daemon-run-tool-access.js';
 import type { RunPorts } from '../agent-daemon-run-start.js';
 
 /**
@@ -101,4 +101,41 @@ test('the card reads fresh settings for this run and agent, and Allow writes onl
   fake.setState('failed');
   assert.equal(await allowSelected({ keys: ['fileWrite'], revisionSeq: 7 }), false);
   assert.equal(fake.allowed.length, 1, 'an ended run grants nothing');
+});
+
+test('an aborted live run is cancelled exactly once before tool access can continue', async t => {
+  const fake = fakeRun();
+  const finish = t.mock.method(fake.ports.runLifecycle, 'finish');
+  fake.ports.pluginAbort.abort();
+  const access = createRunToolLiveness(fake.ports);
+
+  assert.equal(await access.runToolAccessIsLive(), false);
+  assert.equal(await access.runToolAccessIsLive(), false);
+  assert.deepEqual(finish.mock.calls.map(call => call.arguments), [[{
+    runId: 'run-1', status: 'cancelled', code: null, signal: null, resumable: false,
+  }]]);
+  assert.deepEqual(fake.snapshotReads, []);
+  assert.deepEqual(fake.allowed, []);
+});
+
+test('an aborted terminal run stays terminal without a second finish', async t => {
+  const fake = fakeRun();
+  const finish = t.mock.method(fake.ports.runLifecycle, 'finish');
+  fake.setState('succeeded');
+  fake.ports.pluginAbort.abort();
+  const access = createRunToolLiveness(fake.ports);
+
+  assert.equal(await access.runToolAccessIsLive(), false);
+  assert.deepEqual(finish.mock.calls, []);
+  assert.deepEqual(fake.allowed, []);
+});
+
+test('a missing unaborted run grants no tool access and is not finished', async t => {
+  const fake = fakeRun();
+  t.mock.method(fake.ports.runLifecycle, 'get', async () => undefined);
+  const finish = t.mock.method(fake.ports.runLifecycle, 'finish');
+  assert.equal(fake.ports.pluginAbort.signal.aborted, false);
+  assert.equal(await createRunToolLiveness(fake.ports).runToolAccessIsLive(), false);
+  assert.deepEqual(finish.mock.calls, []);
+  assert.deepEqual(fake.allowed, []);
 });

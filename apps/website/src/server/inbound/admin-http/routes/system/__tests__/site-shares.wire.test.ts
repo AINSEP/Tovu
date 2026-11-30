@@ -185,6 +185,21 @@ test("site-shares wire: download refusals, acknowledgement and the ZIP itself", 
   assert.match(String(got.body), /zip body/);
 });
 
+test("a ZIP removed after registration returns a JSON 404 without attachment headers", async t => {
+  const { base, registry, state } = await serve(t);
+  const row = await createSiteShare({ registry, site: "ws", name: "site", archive: ZIP });
+  fs.unlinkSync(path.join(registry.directory, `${row.shareId}.tovu.zip`));
+
+  const response = await fetch(`${base}${ROOT}/${row.shareId}/download`);
+  assert.equal(response.status, 404);
+  assert.equal(response.headers.get("content-disposition"), null);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(response.headers.get("content-type"), "application/json; charset=utf-8");
+  assert.deepEqual(await response.json(), { code: "NOT_FOUND", message: "Export download failed: the ZIP is missing from storage. Create a new export." });
+  assert.deepEqual(state.records, []);
+  assert.deepEqual(state.tracked, []);
+});
+
 test("P11 ST-12b: the owner download of an expired export answers the expired message, not the ZIP", async (t) => {
   const { call, registry } = await serve(t);
   const row = await createSiteShare({ registry, site: "ws", name: "site", archive: ZIP });
