@@ -17,6 +17,12 @@ type StoreApi = { listProducts(): Promise<Product[]>; findProduct(required: { id
 test("product failures reference the same redacted server incident", async (t) => {
   const logs: unknown[][] = [];
   t.mock.method(console, "error", (...args: unknown[]) => { logs.push(args); });
+  // The legacy console sink is retired: a public route records through the request's bound reporter,
+  // here the site's composed one, which owns the redaction.
+  const { createTovuErrorReporter } = await import("#src/server/runtime/composition/error-reporter");
+  const records: unknown[][] = [];
+  const reporter = createTovuErrorReporter({ logger: { warn: (...a: unknown[]) => { records.push(a); }, error: (...a: unknown[]) => { records.push(a); } },
+    tracker: { error: () => {} }, clock: { nowMs: () => 0 }, versions: { app: "1", jini: "1" } } as never);
   const handlers = new Map<string, (req: unknown, res: unknown) => Promise<void>>();
   const app = { get: (route: string, handler: (req: unknown, res: unknown) => Promise<void>) => { handlers.set(route, handler); } } as unknown as IRouter;
   const fail = async (): Promise<never> => { throw new Error("boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET"); };
@@ -26,21 +32,22 @@ test("product failures reference the same redacted server incident", async (t) =
     ["/products/:id", "products:detail", "This product could not be loaded"],
   ] as const) {
     let status = 0; let body = "";
-    const res = { locals: {}, status(code: number) { status = code; return res; }, type() { return res; }, send(value: string) { body = value; return res; } };
+    const res = { locals: { failureReporter: reporter }, status(code: number) { status = code; return res; }, type() { return res; }, send(value: string) { body = value; return res; } };
     const handler = handlers.get(route); assert.ok(handler, `${route} handler must be registered`);
     await handler({ params: { id: "item" } }, res);
     assert.equal(status, 500);
     assert.match(body, new RegExp(message));
     const match = /Reference: (ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4})/.exec(body); assert.ok(match, `${route} must return an incident reference`);
     assert.doesNotMatch(body, /boom|SECRETSECRETSECRETSECRET/);
-    const entry = logs.find(args => args[0] === `[${operation}]`);
-    assert.ok(entry, `${operation} must log the incident`);
-    const detail = entry[1] as { errorId: string; diagnostic: string };
-    assert.equal(detail.errorId, match[1]);
-    assert.match(detail.diagnostic, /boom/);
-    assert.match(detail.diagnostic, /products\.route\.test\.ts/);
-    assert.doesNotMatch(detail.diagnostic, /SECRETSECRETSECRETSECRET/);
+    assert.equal(records.length, 1, `${operation} must record the incident once`);
+    const record = JSON.stringify(records.pop());
+    assert.ok(record.includes(match[1]!), "the host record carries the reply's reference");
+    assert.ok(record.includes(operation), "the host record names the step");
+    assert.match(record, /boom/);
+    assert.match(record, /products\.route\.test\.ts/, "the host record keeps the stack");
+    assert.doesNotMatch(record, /SECRETSECRETSECRETSECRET/);
   }
+  assert.deepEqual(logs, [], "no legacy console line");
 });
 import { InMemoryPresentationSettingsRepo } from "#src/features/presentation/index";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
