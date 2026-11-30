@@ -6,6 +6,8 @@ import { JSDOM } from 'jsdom';
 import { createToolNameMap } from '@jini-ai/core';
 import { set as setLegacySetting } from '@jini-ai/core/settings';
 import { writeVisitorTools } from '@jini-ai/cms/settings/site/visitor-tools-write';
+import type { ChatMessage } from '@jini-ai/chat/core';
+import { buildPostRecord } from '../../features/post/__tests__/post-record.fixture.js';
 import type { ChatPaneAgentToolAction, RunHandlers } from '@jini-ai/chat/react';
 import { setPublicAssistantSettings, setSiteAssistantCredential } from '../../assistant/index.js';
 import { publishVisitorPage } from '#src/features/theme/visitor-publication';
@@ -28,23 +30,38 @@ function deferred<T>(_required: Record<string, never> = {}, _optional = {}) {
 const providerReply = ({ parts }: { parts: unknown[] }, _optional = {}) => ({ status: 200,
   body: `data: ${JSON.stringify({ candidates: [{ content: { role: 'model', parts }, index: 0, finishReason: 'STOP' }] })}\n\n` });
 
-async function boot({ t }: { t: TestContext }, _optional = {}) {
+type BrowserAction = { name: string; toolId: string; input: Record<string, unknown>; html: string; terminalText: string };
+const MENU_HTML = '<button type="button" data-toolname="menu" data-tooldescription="Open menu" data-tool-action="menu">Menu</button>';
+const FORM_HTML = '<form action="/contact"><input type="email" name="email" data-toolname="email" data-tooldescription="Email address" data-tool-action="fill"><button type="submit" data-toolname="send" data-tooldescription="Send form" data-tool-action="submit">Send</button></form>';
+const CLICK: BrowserAction = { name: 'click', toolId: 'page.click', input: { handle: 'visitor-menu' }, html: MENU_HTML, terminalText: 'The menu is open.' };
+const FILL: BrowserAction = { name: 'fill', toolId: 'page.fill', input: { handle: 'visitor-email', text: 'visitor@example.test' }, html: FORM_HTML, terminalText: 'The field is filled.' };
+const NAVIGATE: BrowserAction = { name: 'navigate', toolId: 'page.navigate', input: { slug: 'about' }, html: MENU_HTML, terminalText: 'Opening the page.' };
+const SUBMIT: BrowserAction = { name: 'submit', toolId: 'page.click', input: { handle: 'visitor-send' }, html: FORM_HTML, terminalText: 'Form submission accepted.' };
+
+async function seedPublicPages({ deps }: { deps: ReturnType<typeof createRouteDeps> }, _optional = {}) {
+  for (const slug of ['contact', 'about']) await deps.postRepo.save(buildPostRecord({
+    id: `joined-${slug}`, workspaceId: deps.workspaceId, slug, title: slug, kind: 'page',
+  }));
+}
+
+async function boot({ t }: { t: TestContext }, { action = CLICK }: { action?: BrowserAction } = {}) {
   const deps = createRouteDeps();
   await deps.siteTitleReady;
+  await seedPublicPages({ deps });
   const authorize = async () => ({ allowed: true, reason: 'test' });
   await setPublicAssistantSettings({ settingsRepo: deps.settingsRepo, getEffective: deps.getEffective, set: setLegacySetting,
     clock: deps.clock, ids: deps.idGen, authorize, principals: deps.principalRepo },
   { workspaceId: deps.workspaceId, patch: { publicEnabled: true }, callerPrincipalId: 'test-caller' });
   await writeVisitorTools({ visitorTools: VISITOR_TOOLS_HOST, writePolicies: SETTINGS_WRITE_POLICIES,
     deps: { repo: deps.settingsRepo, clock: deps.clock, ids: deps.idGen, authorize, principals: deps.principalRepo },
-    workspaceId: deps.workspaceId, callerPrincipalId: 'test-caller', value: { version: 1, tools: { 'page.click': { mode: 'ask' } } } });
+    workspaceId: deps.workspaceId, callerPrincipalId: 'test-caller', value: { version: 1, tools: { [action.toolId]: { mode: 'ask' } } } });
   const requests: Record<string, unknown>[] = [];
-  const click = createToolNameMap({ toolIds: ['page.click'] }).wireNameFor({ toolId: 'page.click' })!;
+  const wireName = createToolNameMap({ toolIds: [action.toolId] }).wireNameFor({ toolId: action.toolId })!;
   const providerUrl = await startStubProviderServer(t, (count, body) => {
     requests.push(body);
     return providerReply({ parts: count === 1
-      ? [{ functionCall: { name: click, args: { handle: 'visitor-menu' }, id: 'model-menu' } }]
-      : [{ text: 'The menu is open.' }] });
+      ? [{ functionCall: { name: wireName, args: action.input, id: 'model-action' } }]
+      : [{ text: action.terminalText }] });
   });
   await setSiteAssistantCredential({ repo: deps.siteAssistantCredentialRepo, sealer: deps.siteAssistantSecretSealer,
     keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
@@ -63,13 +80,13 @@ async function boot({ t }: { t: TestContext }, _optional = {}) {
   t.after(() => module.shutdown());
   const app = express(); app.use(express.json()); module.registerRoutes?.({ app });
   baseUrl = await startTestServer(app, t);
-  return { baseUrl, deps, requests, logs, aborted: aborted.promise };
+  return { baseUrl, deps, requests, logs, action, aborted: aborted.promise };
 }
 
 /** DOM event constructors must share a realm with the DOM driver and frontend stream bridge. */
 function installDom({ dom }: { dom: JSDOM }, _optional = {}) {
   const names = ['Element', 'Text', 'HTMLElement', 'HTMLButtonElement', 'HTMLInputElement', 'HTMLTextAreaElement',
-    'HTMLSelectElement', 'HTMLDetailsElement', 'Event', 'EventTarget', 'MessageEvent'] as const;
+    'HTMLSelectElement', 'HTMLDetailsElement', 'HTMLAnchorElement', 'HTMLFormElement', 'HTMLLabelElement', 'Event', 'EventTarget', 'MessageEvent'] as const;
   const previous = names.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
   for (const name of names) Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
   return () => names.forEach((name, index) => {
@@ -80,43 +97,95 @@ function installDom({ dom }: { dom: JSDOM }, _optional = {}) {
 }
 
 type EdgeRequest = { path: string; body: Record<string, unknown>; headers: Headers; answer: unknown; status: number };
-/** A browser cookie jar over REAL HTTP. The optional gate delays only delivery of a real begin reply. */
-function browserHttp({ baseUrl }: { baseUrl: string }, { beginGate }: { beginGate?: Promise<void> } = {}) {
-  let cookie = '';
+type BrowserHttpOptions = { beginGate?: Promise<void>; responseGate?: Promise<void>; loseResponse?: boolean; refuseBegin?: boolean };
+
+/** Observe actual replies, including bodyless cancellation and plain-text owner refusals. */
+async function edgeAnswer({ response, path }: { response: Response; path: string }, _optional = {}): Promise<unknown> {
+  if (path.endsWith('/chat') || response.status === 204) return undefined;
+  return response.headers.get('content-type')?.includes('application/json')
+    ? response.clone().json() : response.clone().text();
+}
+
+/** Delay reply delivery independently of server settlement, with a deterministic duplicate order. */
+function browserObservations({ beginGate, responseGate, loseResponse }: BrowserHttpOptions, _optional = {}) {
   const posts: EdgeRequest[] = [];
   const begun = deferred<void>();
+  const responded = deferred<void>();
+  const responseReturned = deferred<void>();
   const cancelled = deferred<number>();
+  const duplicateAnswered = deferred<void>();
+  const record = async ({ path, body, headers, response }: Omit<EdgeRequest, 'answer' | 'status'> & { response: Response }, _optional = {}) => {
+    const answer = await edgeAnswer({ response, path });
+    posts.push({ path, body, headers, answer, status: response.status });
+    if (path.endsWith('/responses') && body.message === 'already executed on this surface') duplicateAnswered.resolve();
+    if (Array.isArray(body.resume) && body.resume.some(entry => entry.status === 'cancelled')) cancelled.resolve(response.status);
+    if (path.endsWith('/begin')) { begun.resolve(); await beginGate; }
+    if (path.endsWith('/responses') && body.ok === true) {
+      responded.resolve();
+      await responseGate;
+      responseReturned.resolve();
+      if (loseResponse) throw new TypeError('The browser lost the response acknowledgement');
+    }
+  };
+  return { record, duplicateAnswered: duplicateAnswered.promise, posts,
+    begun: begun.promise, responded: responded.promise, responseReturned: responseReturned.promise, cancelled: cancelled.promise };
+}
+
+/** Real HTTP cookie jar. No fixture replaces an admission, confirmation, claim or result verdict. */
+function browserHttp({ baseUrl }: { baseUrl: string }, options: BrowserHttpOptions = {}) {
+  let cookie = '';
+  const observations = browserObservations(options);
   const send: typeof fetch = async (url, init = {}) => {
     const target = new URL(String(url), baseUrl);
     const headers = new Headers(init.headers);
     headers.set('origin', baseUrl); headers.set('sec-fetch-site', 'same-origin');
     if (cookie) headers.set('cookie', cookie);
+    if (options.refuseBegin && target.pathname.endsWith('/begin')) headers.set('x-frontend-bind-token', 'retired-token');
     const body = typeof init.body === 'string' ? JSON.parse(init.body) as Record<string, unknown> : {};
+    // An in-flight duplicate arrives before begin, so its refusal cannot settle the real effect.
+    if (target.pathname.endsWith('/begin')) await observations.duplicateAnswered;
     const response = await fetch(target, { ...init, headers });
     const issuedCookie = response.headers.get('set-cookie');
     if (issuedCookie) cookie = issuedCookie.split(';')[0]!;
-    if (init.method === 'POST') {
-      const answer: unknown = target.pathname.endsWith('/chat') ? undefined : await response.clone().json();
-      posts.push({ path: target.pathname, body, headers, answer, status: response.status });
-      if (Array.isArray(body.resume) && body.resume.some(entry => entry.status === 'cancelled')) cancelled.resolve(response.status);
-      if (target.pathname.endsWith('/begin')) { begun.resolve(); await beginGate; }
-    }
+    if (init.method === 'POST') await observations.record({ path: target.pathname, body, headers, response });
     return response;
   };
-  return { send, posts, begun: begun.promise, cancelled: cancelled.promise };
+  return { send, ...observations };
+}
+
+/** Observe native effects without replacing the real DOM driver's implementation. */
+function pageEffects({ document }: { document: Document }, _optional = {}) {
+  const log: string[] = [];
+  const assigned: string[] = [];
+  const persisted: (ChatMessage[] | undefined)[] = [];
+  const effect = deferred<void>();
+  let clicks = 0; let inputs = 0; let changes = 0; let submissions = 0;
+  document.querySelector('button')?.addEventListener('click', () => { clicks++; });
+  document.querySelector('input')?.addEventListener('input', () => { inputs++; });
+  document.querySelector('input')?.addEventListener('change', () => { changes++; });
+  document.querySelector('form')?.addEventListener('submit', event => {
+    event.preventDefault(); submissions++; log.push('submit'); effect.resolve();
+  });
+  return { log, assigned, persisted, effect: effect.promise,
+    clicks: () => clicks, inputs: () => inputs, changes: () => changes, submissions: () => submissions,
+    beforeNavigate({ messages }: { messages?: ChatMessage[] }, _optional = {}) {
+      log.push(messages ? 'persist' : 'prepare'); persisted.push(messages);
+    },
+    assign({ path }: { path: string }, _optional = {}) { assigned.push(path); log.push('navigate'); effect.resolve(); },
+  };
 }
 
 function browserPage({ t, server, http }: { t: TestContext; server: Awaited<ReturnType<typeof boot>>; http: ReturnType<typeof browserHttp> }, _optional = {}) {
-  const html = publishVisitorPage({ workspaceId: server.deps.workspaceId, path: '/', html: '<html><body><main data-visitor-scope><button type="button" data-toolname="menu" data-tooldescription="Open menu" data-tool-action="menu">Menu</button></main><div id="tovu-site-assistant-root"></div></body></html>' });
-  const dom = new JSDOM(html, { url: server.baseUrl });
+  const html = publishVisitorPage({ workspaceId: server.deps.workspaceId, path: '/contact', html: `<html><body><main data-visitor-scope>${server.action.html}</main><div id="tovu-site-assistant-root"></div></body></html>` });
+  const dom = new JSDOM(html, { url: `${server.baseUrl}/contact` });
   const restore = installDom({ dom });
-  const control = createVisitorPageControl({ document: dom.window.document, beforeNavigate() {} }, { fetch: http.send });
+  const effects = pageEffects({ document: dom.window.document });
+  const control = createVisitorPageControl({ document: dom.window.document, beforeNavigate: effects.beforeNavigate }, { fetch: http.send, assign: effects.assign });
   t.after(() => { control.close(); dom.window.close(); restore(); });
-  let clicks = 0;
-  dom.window.document.querySelector('button')!.addEventListener('click', () => { clicks++; });
   const deliveries: { runId: string; action: ChatPaneAgentToolAction }[] = [];
-  const frontend = { headers: control.headers, currentHeaders: control.currentHeaders, finish: control.finish, cancelTurn: control.cancelTurn,
-    acceptBrowserInvocation(required: { runId: string; action: ChatPaneAgentToolAction }) {
+  const frontend = { headers: control.headers, currentHeaders: control.currentHeaders, cancelTurn: control.cancelTurn,
+    finish(required: Parameters<typeof control.finish>[0], _optional = {}) { effects.log.push('terminal'); control.finish(required); },
+    acceptBrowserInvocation(required: { runId: string; action: ChatPaneAgentToolAction }, _optional = {}) {
       deliveries.push(required);
       control.acceptBrowserInvocation(required);
       control.acceptBrowserInvocation(required);
@@ -129,12 +198,12 @@ function browserPage({ t, server, http }: { t: TestContext; server: Awaited<Retu
   const done = deferred<Parameters<RunHandlers['onDone']>[0]>();
   const errors: Error[] = [];
   const handlers: RunHandlers = { onEvent() {}, onError: error => errors.push(error), onDone: events => done.resolve(events) };
-  return { control, transport, deliveries, approval: approval.promise, done: done.promise, errors, handlers, clicks: () => clicks };
+  return { ...effects, document: dom.window.document, control, transport, deliveries, approval: approval.promise, done: done.promise, errors, handlers };
 }
 
 async function startParked({ t, server, http }: { t: TestContext; server: Awaited<ReturnType<typeof boot>>; http: ReturnType<typeof browserHttp> }, _optional = {}) {
   const page = browserPage({ t, server, http });
-  const { runId } = await page.transport.startRun({ history: [{ id: 'user-menu', role: 'user', content: 'Open the menu' }], signal: new AbortController().signal }, page.handlers);
+  const { runId } = await page.transport.startRun({ history: [{ id: 'user-menu', role: 'user', content: `Please ${server.action.name}` }], signal: new AbortController().signal }, page.handlers);
   t.after(() => page.transport.stopRun(runId));
   const challengeId = await page.approval;
   assert.equal(server.requests.length, 1, 'approval holds the original provider tool call');
@@ -152,6 +221,35 @@ async function refuseDuplicateTurn({ http, server }: { http: ReturnType<typeof b
   assert.equal(response.status, 409);
   const error = await response.json() as { code: string };
   assert.equal(error.code, 'DUPLICATE_TURN');
+}
+
+/** Correlate approval segment, logical run, claim and accepted response across the real stack. */
+function assertJoinedSuccess({ page, http, server, providerRequests }: {
+  page: Awaited<ReturnType<typeof startParked>>; http: ReturnType<typeof browserHttp>;
+  server: Awaited<ReturnType<typeof boot>>; providerRequests: number;
+}, _optional = {}) {
+  assert.equal(page.deliveries.length, 1);
+  const delivery = page.deliveries[0]!;
+  const begins = http.posts.filter(post => post.path.endsWith('/begin'));
+  assert.deepEqual(begins.map(post => post.answer), [{ begun: true }]);
+  assert.equal(begins[0]!.body.runId, delivery.runId);
+  assert.equal(begins[0]!.body.sessionId, begins[0]!.path.split('/').at(-2));
+  assert.ok(begins[0]!.headers.get('x-visitor-publication'));
+  assert.equal(begins[0]!.body.invocationId, delivery.action.invocationId);
+  const resumes = http.posts.filter(post => Array.isArray(post.body.resume));
+  assert.equal(resumes.length, 1);
+  assert.equal(resumes[0]!.body.parentRunId, page.runId);
+  assert.notEqual(delivery.runId, page.runId);
+  assert.notEqual(delivery.runId, resumes[0]!.body.runId);
+  assert.equal(begins[0]!.headers.get('x-frontend-bind-token'), resumes[0]!.headers.get('x-frontend-bind-token'));
+  const responses = http.posts.filter(post => post.path.endsWith('/responses') && post.body.ok === true);
+  assert.equal(responses.length, 1, 'one success despite duplicate browser delivery');
+  assert.equal(responses[0]!.body.invocationId, delivery.action.invocationId);
+  assert.deepEqual(responses[0]!.answer, { settled: true });
+  const duplicate = http.posts.filter(post => post.path.endsWith('/responses') && post.body.message === 'already executed on this surface');
+  assert.equal(duplicate.length, 1);
+  assert.deepEqual(duplicate[0]!.answer, { settled: false }, 'an unclaimed duplicate result cannot settle the invocation');
+  assert.equal(server.requests.length, providerRequests);
 }
 
 test('approved visitor browser delivery resumes the same admitted run and clicks once', { timeout: 20_000 }, async t => {
@@ -186,7 +284,7 @@ test('approved visitor browser delivery resumes the same admitted run and clicks
   assert.equal(resumedContents.length, initialContents.length + 2, 'the continuation appends the model call and its tool result');
   assert.match(JSON.stringify(server.requests[1]), /functionResponse/);
   assert.match(JSON.stringify(events), /The menu is open/);
-  assert.doesNotMatch(JSON.stringify(events), /model-menu|tovu.page_action|__visitorPage/);
+  assert.doesNotMatch(JSON.stringify(events), /model-menu|model-action|tovu.page_action|__visitorPage/);
   await refuseDuplicateTurn({ http, server });
   assert.equal(server.requests.length, 2, 'accepted retries never start another provider turn');
 });
@@ -233,4 +331,130 @@ test('Stop on a parked browser approval denies the original owner without anothe
   assert.equal(page.clicks(), 0);
   assert.deepEqual(page.errors, []);
   assert.equal(server.requests.length, 1, 'the parked tool was denied and aborted rather than continued');
+});
+
+test('approved visitor fill resumes the held run and edits the field once', { timeout: 20_000 }, async t => {
+  const server = await boot({ t }, { action: FILL });
+  const http = browserHttp(server);
+  const page = await startParked({ t, server, http });
+  assert.equal(page.document.querySelector('input')!.value, '');
+  assert.equal(await page.transport.answerApproval({ challengeId: page.challengeId, allow: true }), true);
+  await page.done;
+  assert.deepEqual(page.errors, []);
+  assert.equal(page.document.querySelector('input')!.value, 'visitor@example.test');
+  assert.equal(page.inputs(), 1, 'duplicate deliveries emit one input event');
+  assert.equal(page.changes(), 1);
+  assert.deepEqual(page.assigned, []);
+  assert.deepEqual(page.persisted, []);
+  assertJoinedSuccess({ page, http, server, providerRequests: 2 });
+  assert.match(JSON.stringify(server.requests[1]), /functionResponse/);
+  await refuseDuplicateTurn({ http, server });
+  assert.equal(server.requests.length, 2);
+});
+
+for (const action of [NAVIGATE, SUBMIT]) {
+  test(`approved visitor ${action.name} waits for a delayed acknowledgement after terminal and acts once`, { timeout: 20_000 }, async t => {
+    const server = await boot({ t }, { action });
+    const acknowledgement = deferred<void>();
+    t.after(() => acknowledgement.resolve());
+    const http = browserHttp(server, { responseGate: acknowledgement.promise });
+    const page = await startParked({ t, server, http });
+    assert.equal(await page.transport.answerApproval({ challengeId: page.challengeId, allow: true }), true);
+    await http.responded;
+    await page.done;
+    assert.deepEqual(page.errors, []);
+    assert.deepEqual(page.assigned, []);
+    assert.equal(page.submissions(), 0, 'a server terminal alone cannot release a native submission');
+    assert.deepEqual(page.persisted, [undefined], 'preparation occurs before response; terminal alone cannot persist success');
+    acknowledgement.resolve();
+    await page.effect;
+    assert.equal(page.submissions(), action === SUBMIT ? 1 : 0);
+    assert.deepEqual(page.assigned, action === NAVIGATE ? ['/about'] : []);
+    assert.deepEqual(page.log, ['prepare', 'terminal', 'persist', action.name]);
+    assert.equal(page.persisted.at(-1)?.at(-1)?.content, action.terminalText);
+    assert.equal(page.persisted.at(-1)?.at(-1)?.runStatus, 'succeeded');
+    assert.doesNotMatch(JSON.stringify(page.persisted), /tovu.page_action|__visitorPage|x-frontend|model-action/);
+    assert.ok(!JSON.stringify(page.persisted).includes(page.challengeId));
+    assertJoinedSuccess({ page, http, server, providerRequests: 1 });
+    const response = http.posts.find(post => post.path.endsWith('/responses') && post.body.ok === true)!;
+    if (action === SUBMIT) assert.deepEqual(response.body.output, { accepted: true, terminalSubmission: true });
+    else assert.equal(page.deliveries[0]!.action.input.page, 'joined-about');
+    page.control.finish({ navigation: true, messages: page.persisted.at(-1) });
+    assert.equal(page.submissions(), action === SUBMIT ? 1 : 0);
+    assert.deepEqual(page.assigned, action === NAVIGATE ? ['/about'] : []);
+    await refuseDuplicateTurn({ http, server });
+    assert.equal(server.requests.length, 1, 'terminal effects do not start a provider continuation or replay');
+  });
+}
+
+test('a lost native submission acknowledgement never submits or replays the admitted turn', { timeout: 20_000 }, async t => {
+  const server = await boot({ t }, { action: SUBMIT });
+  const acknowledgement = deferred<void>();
+  t.after(() => acknowledgement.resolve());
+  const http = browserHttp(server, { responseGate: acknowledgement.promise, loseResponse: true });
+  const page = await startParked({ t, server, http });
+  assert.equal(await page.transport.answerApproval({ challengeId: page.challengeId, allow: true }), true);
+  await http.responded;
+  await page.done;
+  assert.deepEqual(http.posts.find(post => post.path.endsWith('/responses') && post.body.ok === true)!.answer, { settled: true });
+  acknowledgement.resolve();
+  await http.responseReturned;
+  await new Promise<void>(resolve => setImmediate(resolve));
+  page.control.finish({ navigation: true, messages: [] });
+  assert.equal(page.submissions(), 0);
+  assert.deepEqual(page.assigned, []);
+  assert.deepEqual(page.persisted, [undefined], 'an unobserved acknowledgement never persists a deferred success');
+  assert.deepEqual(page.errors, []);
+  assert.equal(server.requests.length, 1);
+  await refuseDuplicateTurn({ http, server });
+  assert.equal(server.requests.length, 1);
+});
+
+test('a real refused begin never edits the page or spends on a continuation', { timeout: 20_000 }, async t => {
+  const server = await boot({ t }, { action: FILL });
+  const http = browserHttp(server, { refuseBegin: true });
+  const page = await startParked({ t, server, http });
+  assert.equal(await page.transport.answerApproval({ challengeId: page.challengeId, allow: true }), true);
+  await http.begun;
+  await new Promise<void>(resolve => setImmediate(resolve));
+  const begin = http.posts.find(post => post.path.endsWith('/begin'))!;
+  assert.equal(begin.status, 403, 'the real owner gate refuses the altered bind token');
+  assert.equal(begin.answer, 'Forbidden');
+  assert.equal(page.document.querySelector('input')!.value, '');
+  assert.equal(page.inputs(), 0);
+  assert.equal(http.posts.some(post => post.path.endsWith('/responses') && post.body.ok === true), false);
+  await page.transport.stopRun(page.runId);
+  await page.done;
+  await server.aborted;
+  assert.deepEqual(page.control.currentHeaders(), {});
+  assert.equal(server.requests.length, 1);
+  await refuseDuplicateTurn({ http, server });
+  assert.equal(server.requests.length, 1);
+});
+
+test('document replacement after the real begin prevents a resumed field edit', { timeout: 20_000 }, async t => {
+  const server = await boot({ t }, { action: FILL });
+  const claim = deferred<void>();
+  t.after(() => claim.resolve());
+  const http = browserHttp(server, { beginGate: claim.promise });
+  const page = await startParked({ t, server, http });
+  assert.equal(await page.transport.answerApproval({ challengeId: page.challengeId, allow: true }), true);
+  await http.begun;
+  assert.deepEqual(http.posts.find(post => post.path.endsWith('/begin'))!.answer, { begun: true });
+  const root = page.document.querySelector('[data-visitor-page-root]')!;
+  root.replaceWith(root.cloneNode(true));
+  claim.resolve();
+  await page.done;
+  const refusal = http.posts.find(post => post.path.endsWith('/responses') && post.body.ok === false && /page changed/i.test(String(post.body.message)));
+  assert.ok(refusal, 'the real bridge reports the obsolete publication after the authorized begin');
+  assert.deepEqual(refusal.answer, { settled: true });
+  assert.equal(page.document.querySelector('input')!.value, '');
+  assert.equal(page.inputs(), 0);
+  assert.deepEqual(page.errors, []);
+  assert.deepEqual(page.persisted, []);
+  assert.equal(http.posts.some(post => post.path.endsWith('/responses') && post.body.ok === true), false);
+  assert.equal(server.requests.length, 2, 'one error-result continuation finishes the same provider turn');
+  assert.match(JSON.stringify(server.requests[1]), /functionResponse/);
+  await refuseDuplicateTurn({ http, server });
+  assert.equal(server.requests.length, 2);
 });
