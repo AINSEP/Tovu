@@ -223,7 +223,11 @@ export function createAssistantAgentInventory(
   function projectDetectedAgent({ agent, discoveryPending }: { agent: DetectedAgent; discoveryPending: boolean }): AssistantAgentSummary {
     const registered = defs.find(candidate => candidate.id === agent.id)!;
     const def = { ...registered, ...(agent.reasoningOptions ? { reasoningOptions: agent.reasoningOptions } : {}) };
-    return { ...projectAssistantAgent({ def, launch: { launchPath: agent.available ? agent.path : undefined }, modelResult: {
+    // A detected but broken executable needs repair, not installation. Keep the detector's public
+    // reason instead of replacing it with the PATH-only snapshot's missing-CLI fallback.
+    const diagnostic = agent.diagnostics?.find(issue => issue.severity === "error")?.message;
+    return { ...projectAssistantAgent({ def, launch: { launchPath: agent.available ? agent.path : undefined,
+      ...(diagnostic ? { diagnostic } : {}) }, modelResult: {
       models: agent.models, source: agent.modelsSource,
       ...(agent.modelCatalog ? { catalog: agent.modelCatalog } : {}),
       ...(agent.defaultModelResolution ? { defaultModelResolution: agent.defaultModelResolution } : {}),
