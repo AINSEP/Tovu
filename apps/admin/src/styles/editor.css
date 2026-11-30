@@ -144,7 +144,7 @@
    killed the previous overlay attempt was an operator who could not see how to get back. */
 .post-preview-surface { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .post-preview-fab {
-  position: absolute; top: 0.6rem; right: 0.6rem; z-index: 3;
+  position: absolute; top: 0.6rem; inset-inline-end: 0.6rem; z-index: 3;
   width: 2.25rem; height: 2.25rem; padding: 0; border: 0; border-radius: 0.5rem;
   display: grid; place-items: center; cursor: pointer;
   font-size: 1.15rem; line-height: 1; color: var(--jini-control-preview-ink);
@@ -162,19 +162,19 @@
 .post-preview-surface { margin-top: 1rem; }
 .post-preview-expanded .post-preview-surface { margin-top: 0; }
 /* Collapsed, the control leaves the frame's corner (where it covered the previewed theme's own
-   header controls) for the right end of the action row, right after the settings gear (owner,
+   header controls) for the inline end of the action row, right after the settings gear (owner,
    2026-10-13) — the same spot Pages uses (`pages.css`). Only while the preview directly follows the
    row: when the slug-collision warning sits between them the control keeps its in-frame float.
    `bottom` is `.page`'s 24px gap plus the 1rem margin above, so its bottom lands on the row's; it
-   takes the gear's 37px square, and the gear carries that width as right margin so the two sit
+   takes the gear's 37px square, and the gear carries that width as inline-end margin so the two sit
    side by side. */
 .page > .editor-action-row + .post-preview-surface > .post-preview-fab {
-  top: auto; right: 0; bottom: calc(100% + var(--space-6) + 1rem); width: 37px; height: 37px;
+  top: auto; inset-inline-end: 0; bottom: calc(100% + var(--space-6) + 1rem); width: 37px; height: 37px;
   opacity: 1; color: var(--fg-2); background: transparent; backdrop-filter: none;
 }
 .page > .editor-action-row + .post-preview-surface > .post-preview-fab:hover,
 .page > .editor-action-row + .post-preview-surface > .post-preview-fab:focus-visible { color: var(--fg); background: var(--surface-2); }
-.page > .editor-action-row:has(+ .post-preview-surface) > .post-settings-trigger { margin-right: 37px; }
+.page > .editor-action-row:has(+ .post-preview-surface) > .post-settings-trigger { margin-inline-end: 37px; }
 
 /* Content analysis card (`@jini-ai/admin/screens/content-analysis/ContentAnalysisCard`, AW-7 Tier 2) — sits
    above the Categories & Tags box in the post editor. Reuses `.card`, `.dash-stat-*` type styles
@@ -230,7 +230,7 @@
  * content's min-content width. The `field-sizing: content` input below makes that the whole slug's
  * width, so a long slug pushed the group (and the input with it) ~516px wide on a 390px phone and the
  * page clipped it; `max-width: 100%` on the input only works once the group itself can't overflow. */
-.content-editor-header > .editor-slug,.content-editor-header > .jini-editor-slug { margin-left: auto; margin-top: 0.4rem; min-width: 0; }
+.content-editor-header > .editor-slug,.content-editor-header > .jini-editor-slug { margin-inline-start: auto; margin-top: 0.4rem; min-width: 0; }
 /* The slug box is as wide as the slug (owner, 2026-10-10), never wider than the row, and capped at
  * half of what a long slug filled (~500px -> 16rem) so the title gets the freed space; a longer slug
  * scrolls inside the input. One cap for Edit post and Edit page: both render `.content-editor-header`. */
@@ -238,7 +238,7 @@
 .content-editor-header > .editor-slug input,.content-editor-header > .jini-editor-slug input {
   width: auto; field-sizing: content; min-width: 6rem; max-width: min(100%, var(--editor-slug-max-width)); flex: 0 1 auto;
 }
-/* Above the phone breakpoint the slug group is pinned to the row's right edge (`margin-left: auto`
+/* Above the phone breakpoint the slug group is pinned to the row's trailing edge (`margin-inline-start: auto`
  * above), so it stops sliding sideways as the title's length changes (owner, 2026-10-10: "it moves
  * too much"). The title takes the room on the left and wraps inside it; its flex-basis drops from 20rem
  * to 10rem so the slug only falls to its own (still right-aligned) row on a narrow tablet instead of
@@ -261,8 +261,8 @@
  * the owner asked for them together. */
 .page > .editor-action-row.content-action-row { justify-content: flex-start; }
 .content-action-group { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; min-width: 0; }
-.editor-action-row .content-action-group .btn-danger, .editor-action-row .content-action-group .jini-btn-danger { margin-left: 0; order: 0; }
-.content-action-row > .post-settings-trigger { margin-left: auto; }
+.editor-action-row .content-action-group .btn-danger, .editor-action-row .content-action-group .jini-btn-danger { margin-inline-start: 0; order: 0; }
+.content-action-row > .post-settings-trigger { margin-inline-start: auto; }
 
 /* Owner, 2026-10-10 ("too much whitespace" on the Edit page screen): the toolbar sat 40px under the
  * slug (its own 1rem top margin plus the page's 24px gap) and its wrapped rows were 16px apart. */
@@ -283,7 +283,7 @@
   .content-editor-toolbar-start .segmented[role="group"] button,.content-editor-toolbar-start .jini-segmented[role="group"] button { padding-inline: 7px; }
   /* Title takes the row beside Back; the slug drops to its own full row below. */
   .content-editor-header .content-editor-title { flex: 1 1 0; max-width: none; font-size: 1.3rem; }
-  .content-editor-header > .editor-slug,.content-editor-header > .jini-editor-slug { margin-left: 0; flex: 1 1 100%; justify-content: flex-start; }
+  .content-editor-header > .editor-slug,.content-editor-header > .jini-editor-slug { margin-inline-start: 0; flex: 1 1 100%; justify-content: flex-start; }
   /* The settings gear stays on the action row (owner bug 11-01): a draft's Draft + Publish + Save +
      Delete + gear needed ~372px of a 351px row at 375px, so the gear fell to a row of its own. The
      group now takes the row's free width and wraps INSIDE itself on very narrow panes (or beside
@@ -344,7 +344,7 @@
     position: sticky; inset: auto; top: calc(6px - var(--space-4)); z-index: 7;
     margin: calc(-40px - 14px) 0 14px;
   }
-  .page > .editor-action-row:has(+ .post-preview-surface) > .post-settings-trigger { margin-right: 40px; }
+  .page > .editor-action-row:has(+ .post-preview-surface) > .post-settings-trigger { margin-inline-end: 40px; }
 }
 
 /* The template and Draft/Published selects are as wide as the chosen value, not a fixed 14rem

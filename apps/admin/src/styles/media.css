@@ -291,7 +291,7 @@
 }
 /* The name is the InfoTip trigger (full name on hover/focus), so it drops the ⓘ icon's look:
    full width, plain text, a focus ring around the name. */
-.media-card-title .info-tip { display: flex; margin-left: 0; max-width: 100%; }
+.media-card-title .info-tip { display: flex; margin-inline-start: 0; max-width: 100%; }
 .media-card-title .info-tip-icon--custom {
   display: block; width: auto; height: auto; max-width: 100%; border-radius: var(--r-sm);
   color: inherit; font-size: inherit; line-height: inherit; cursor: default;

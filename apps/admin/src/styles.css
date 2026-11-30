@@ -33,7 +33,7 @@ a:hover { text-decoration: underline; text-underline-offset: 2px; }
    written in parallel by different authors; this is the merged one, and it keeps the more complete
    property list of the two. */
 .link-button, .jini-link-button {
-  background: none; border: none; padding: 0; margin: 0; text-align: left;
+  background: none; border: none; padding: 0; margin: 0; text-align: start;
   font-family: inherit; font-size: inherit; font-weight: inherit; letter-spacing: normal;
   color: var(--link); cursor: pointer; text-decoration: none;
 }
@@ -186,7 +186,7 @@ input[type="checkbox"], input[type="radio"] {
 .field-hint, .sites-page .jini-field-hint, .jini-content-analysis-field-hint, .jini-field-hint { font-size: var(--text-xs); color: var(--muted); margin: 0; }
 .field-error { font-size: var(--text-xs); color: var(--danger); margin: 0; }
 .site-admin-login-hint strong { color: var(--fg); font-weight: 600; }
-.site-admin-login-hint .info-tip { margin-left: 0.25rem; }
+.site-admin-login-hint .info-tip { margin-inline-start: 0.25rem; }
 /* One click selects the whole starter password for copying. */
 .site-admin-starter-password { font-family: var(--font-mono); user-select: all; }
 /* Every masked secret field — `components/SecretInput` and the Jini ui-kit's password `TextField`
@@ -273,7 +273,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--focus-ring); ou
    the bubble from ever intercepting the hover that reveals it in the first place. Colors are a
    literal white/black pairing (owner's explicit ask), not theme tokens — deliberately fixed
    regardless of light/dark mode, unlike the rest of this app's chrome. */
-.info-tip { position: relative; display: inline-flex; margin-left: 0.35rem; vertical-align: middle; }
+.info-tip { position: relative; display: inline-flex; margin-inline-start: 0.35rem; vertical-align: middle; }
 .info-tip-icon {
   display: inline-flex; align-items: center; justify-content: center;
   width: 1.1rem; height: 1.1rem; border-radius: 50%; color: var(--faint);
@@ -402,7 +402,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--focus-ring); ou
   display: flex; align-items: center; gap: var(--space-3);
   flex-wrap: wrap; margin: var(--space-3) 0;
 }
-.page-toolbar > button:first-of-type { margin-left: auto; }
+.page-toolbar > button:first-of-type { margin-inline-start: auto; }
 /* Phones (mobile catalog TH-1, 2026-10-06): once the row wraps, the auto margin parked "Rescan
    themes" at the right edge opposite "View site" and left "Turn the theme off" alone below — three
    scattered rows. Left-aligned like the header's own actions, it reads as one group; the row's own
@@ -428,7 +428,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--focus-ring); ou
    620px ≈ the old 640px viewport minus a phone's 2 × 12px page padding. */
 @container admin-content (max-width: 620px) {
   .page-toolbar { margin-block: 0; }
-  .page-toolbar > button:first-of-type { margin-left: 0; }
+  .page-toolbar > button:first-of-type { margin-inline-start: 0; }
 }
 /* Card action row: the Activate switch stays left, the Explore/Duplicate icon group is pushed to the
    right edge. `align-items` centers the short switch against the taller icon buttons. */
@@ -863,14 +863,14 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--focus-ring); ou
 .jini-toast.tone-success { border-color: var(--ok, var(--border-strong)); }
 .jini-toast.tone-error { border-color: var(--danger, var(--border-strong)); }
 .jini-toast.leaving { animation: jini-toast-out 160ms ease-in forwards; }
-.jini-toast-body { display: flex; align-items: center; gap: var(--space-2); padding-right: var(--space-4); }
+.jini-toast-body { display: flex; align-items: center; gap: var(--space-2); padding-inline-end: var(--space-4); }
 .jini-toast-message { font-size: 0.9rem; line-height: 1.4; }
 .jini-toast-details { margin-top: 4px; font-size: 0.8rem; color: var(--fg-2); }
 /* The component renders this X itself whenever `onDismiss` is passed — it is not markup the host
    supplies, only styling the host owes it. Absolutely positioned so a long message wraps under the
    full width instead of reserving a column for a 13px glyph. */
 .jini-toast-close {
-  position: absolute; top: 6px; right: 6px;
+  position: absolute; top: 6px; inset-inline-end: 6px;
   display: flex; align-items: center; justify-content: center;
   width: 22px; height: 22px; padding: 0;
   background: transparent; border: 0; border-radius: var(--r-sm);
@@ -878,13 +878,13 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--focus-ring); ou
 }
 .jini-toast-close:hover { background: var(--surface); color: var(--fg-1); opacity: 1; }
 /* The component's optional action (`actionLabel` + `onAction`, e.g. Library's "Open Trash"). A toast
-   with one lays out as a row so the action sits beside the message; the right padding keeps it clear
+   with one lays out as a row so the action sits beside the message; inline-end padding keeps it clear
    of the absolutely positioned X. 44px tall so it is a comfortable tap target. */
 .jini-toast:has(> .jini-toast-action) {
   display: flex; align-items: center; gap: var(--space-2);
-  padding-block: var(--space-1); padding-right: var(--space-6);
+  padding-block: var(--space-1); padding-inline-end: var(--space-6);
 }
-.jini-toast:has(> .jini-toast-action) .jini-toast-body { padding-right: 0; }
+.jini-toast:has(> .jini-toast-action) .jini-toast-body { padding-inline-end: 0; }
 .jini-toast-action {
   flex: none; min-height: 44px; padding: 0 var(--space-3);
   background: transparent; border: 0; border-radius: var(--r-sm);
@@ -1070,14 +1070,14 @@ button:focus-visible, a:focus-visible { outline: 2px solid var(--focus-ring); ou
    `order`, not a markup move, so this stays a stylesheet-only change and reverts as one. Focus
    order is unaffected in the way that matters: the reordered select is the first focusable child
    in the DOM too, so tabbing still runs left-to-right across the row exactly as it reads. */
-.editor-action-row > select { order: -1; margin-right: auto; }
+.editor-action-row > select { order: -1; margin-inline-end: auto; }
 
 /* Delete is destructive and must not sit at Save's own adjacency — doubling the gap (12px -> 24px)
    makes the row read as [state field] [commit] | [destructive] instead of four equal controls in a
    line. Spacing alone, no new color or size: `.btn-danger` already carries the semantic weight, and
    this row is chrome, not a place to raise the volume of the one control nobody should hit by
    accident. */
-.editor-action-row .btn-danger, .editor-action-row .jini-btn-danger { margin-left: var(--space-3); }
+.editor-action-row .btn-danger, .editor-action-row .jini-btn-danger { margin-inline-start: var(--space-3); }
 
 /* Inserting a row between the toolbar and the content pane broke an assumption the pane's own
    spacing rule was built on. `styles/pages.css`'s `.page > .page-preview-frame` (and
@@ -1503,7 +1503,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
   position: relative;
   isolation: isolate;
   width: 232px; flex-shrink: 0; height: 100%;
-  background: var(--jini-rail-bg, var(--jini-panel-bg)); border-right: var(--jini-border-width, 1px) solid var(--jini-rail-border, var(--jini-panel-border));
+  background: var(--jini-rail-bg, var(--jini-panel-bg)); border-inline-end: var(--jini-border-width, 1px) solid var(--jini-rail-border, var(--jini-panel-border));
   /* `overflow-y: auto` (for the item list) inescapably clips X too — the CSS overflow spec
      computes an axis to `auto` the moment the *other* axis isn't `visible`, and that holds even
      when `overflow-x: visible` is declared explicitly (checked live: `getComputedStyle` still
@@ -1563,7 +1563,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   width: 100%; font: inherit; font-size: 10px; font-weight: 700; letter-spacing: 0.08em;
   text-transform: uppercase; color: var(--faint); background: none; border: 0;
-  text-align: left; cursor: pointer; border-radius: var(--r-md);
+  text-align: start; cursor: pointer; border-radius: var(--r-md);
   transition: color 0.14s, background 0.14s;
 }
 .cms-group-toggle:hover { color: var(--fg-2); background: var(--surface-2); }
@@ -1575,6 +1575,8 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 /* Closed points right, open points down — one glyph rotated rather than two icons, matching the
    rail toggle's existing approach directly below. */
 .cms-group-toggle.is-closed .cms-group-chevron { transform: rotate(-90deg); }
+/* The down-pointing open glyph is neutral; the closed glyph points into the reading flow. */
+.cms-group-toggle.is-closed:dir(rtl) .cms-group-chevron { transform: rotate(90deg); }
 .cms-item {
   display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--r-md);
   font-size: 13px; font-weight: 500; color: var(--fg-2); cursor: pointer;
@@ -1626,8 +1628,8 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    4.77:1 dark (Chrome, 2026-10-08). */
 .cms-item.active svg { color: var(--selected-text-on-tint); }
 .cms-item.active::before {
-  content: ''; position: absolute; left: -12px; top: 50%; transform: translateY(-50%);
-  width: 3px; height: 18px; border-radius: 0 3px 3px 0; background: var(--selected-ring);
+  content: ''; position: absolute; inset-inline-start: -12px; top: 50%; transform: translateY(-50%);
+  width: 3px; height: 18px; border-start-end-radius: 3px; border-end-end-radius: 3px; background: var(--selected-ring);
 }
 
 .cms-item.is-soon { cursor: default; color: var(--faint); }
@@ -1635,13 +1637,13 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 .cms-item.is-soon svg { color: var(--faint); }
 .cms-item .soon, .jini-agent-plugin-maturity .soon {
   flex-shrink: 0; white-space: nowrap; overflow-wrap: normal; word-break: normal;
-  margin-left: auto; font-size: 9px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+  margin-inline-start: auto; font-size: 9px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
   color: var(--faint); border: 1px solid var(--border); padding: 1px 5px; border-radius: 5px;
 }
 
 .cms-foot { margin-top: auto; padding-top: 10px; }
 /* Keep the existing pill shape inside the shared tap/keyboard tooltip trigger. */
-.jini-agent-plugin-maturity .info-tip { margin-left: 0; }
+.jini-agent-plugin-maturity .info-tip { margin-inline-start: 0; }
 .jini-agent-plugin-maturity .info-tip-icon { width: auto; height: auto; min-height: 24px; border-radius: 5px; }
 /* Hidden outside the desktop rail — see the rail block below. There is no mobile-drawer use for
    a rail toggle, since the drawer is always full-width and has its own close control. */
@@ -1685,10 +1687,10 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
     overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
   }
-  /* The active-row indicator bar's `left: -12px` assumes the nav's normal 12px padding — the
+  /* The active-row indicator bar's `inset-inline-start: -12px` assumes the nav's normal 12px padding — the
      rail's own 8px padding above moved that edge, so the offset needs its own value here or the
-     bar floats detached from the rail's left edge instead of sitting flush against it. */
-  .cms-nav.is-rail .cms-item.active::before { left: -8px; }
+     bar floats detached from the rail's leading edge instead of sitting flush against it. */
+  .cms-nav.is-rail .cms-item.active::before { inset-inline-start: -8px; }
   .cms-nav.is-rail .cms-item .soon { display: none; }
 
   /* Group headings become a divider rule instead of disappearing — with icons alone and no
@@ -1751,12 +1753,15 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
      own closing animation, and instant on the way IN so it is interactive the moment it starts
      appearing. */
   .cms-nav {
-    position: fixed; top: 0; left: 0; width: 272px; z-index: 50;
+    position: fixed; top: 0; inset-inline-start: 0; width: 272px; z-index: 50;
     transform: translateX(-100%);
     visibility: hidden;
     transition: transform 0.2s ease, visibility 0s linear 0.2s;
     box-shadow: var(--tovu-admin-mobile-panel-shadow);
   }
+  /* Transforms are physical: an RTL drawer anchored at inline start exits to the right.
+     Restrict the override to closed drawers so the shared open state still translates to zero. */
+  .cms-nav:dir(rtl):not(.is-open) { transform: translateX(100%); }
   .cms-nav.is-open {
     transform: translateX(0);
     visibility: visible;
@@ -1918,7 +1923,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    `.card-head-actions` uses for its buttons. Direct children only: a notice that lays its buttons out
    in its own flex row already has a gap. */
 .notice.warning > .btn-secondary + .btn-secondary,
-.notice.error > .btn-secondary + .btn-secondary, .sites-page .jini-notice.jini-notice-error > .jini-btn-secondary + .jini-btn-secondary, .jini-post-notice.jini-post-notice--warning > .jini-post-notice__btn + .jini-post-notice__btn, .jini-post-notice.jini-post-notice--error > .jini-post-notice__btn + .jini-post-notice__btn, .jini-notice.warning > .jini-btn-secondary + .jini-btn-secondary, .jini-notice.jini-notice-error > .jini-btn-secondary + .jini-btn-secondary { margin-left: var(--space-2); }
+.notice.error > .btn-secondary + .btn-secondary, .sites-page .jini-notice.jini-notice-error > .jini-btn-secondary + .jini-btn-secondary, .jini-post-notice.jini-post-notice--warning > .jini-post-notice__btn + .jini-post-notice__btn, .jini-post-notice.jini-post-notice--error > .jini-post-notice__btn + .jini-post-notice__btn, .jini-notice.warning > .jini-btn-secondary + .jini-btn-secondary, .jini-notice.jini-notice-error > .jini-btn-secondary + .jini-btn-secondary { margin-inline-start: var(--space-2); }
 /* Recovery's top-of-screen degraded banner (2026-09-10, owner: read as plain text, not a boxed
    card) — `DegradedBannerView` in `Recovery.tsx`. (Its sibling `RestoreCapabilityNotice` got this
    same treatment the same day, then was cut outright — "seems useless" — later the same day; this
@@ -1931,7 +1936,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    the box gone, not the visual weight a real, disclosed limitation like this one still needs. */
 .notice.recovery-plain-notice, .jini-notice.recovery-plain-notice { background: transparent; border: none; box-shadow: var(--jini-panel-shadow-flat); padding: 0; border-radius: 0; margin: 0; }
 .list-table, .jini-roles-list-table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--shadow-sm); }
-.list-table th, .list-table td, .jini-roles-list-table th, .jini-roles-list-table td { text-align: left; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); font-size: var(--text-sm); color: var(--fg-2); }
+.list-table th, .list-table td, .jini-roles-list-table th, .jini-roles-list-table td { text-align: start; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); font-size: var(--text-sm); color: var(--fg-2); }
 .list-table th, .jini-roles-list-table th { background: var(--surface-2); font-size: var(--text-2xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
 /* Posts list's sortable "Updated" column header (2026-08-10) — a `<button>` sitting inside a
    `<th>`, not a `<td>`, so the row-action reset above (`.list-table td button...`) does not reach
@@ -2484,8 +2489,8 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 .editor-drag-handle { display: grid; place-items: center; width: 20px; height: 20px; color: var(--faint); cursor: grab; border-radius: 5px; }
 .editor-drag-handle:hover { color: var(--fg-2); background: var(--surface-2); }
 .editor-drag-handle svg { width: 16px; height: 16px; }
-.editor-toolbar .grp { display: flex; gap: 2px; padding-right: 8px; margin-right: 0; border-right: 1px solid var(--border); }
-.editor-toolbar .grp:last-child { border-right: none; padding-right: 0; }
+.editor-toolbar .grp { display: flex; gap: 2px; padding-inline-end: 8px; margin-inline-end: 0; border-inline-end: 1px solid var(--border); }
+.editor-toolbar .grp:last-child { border-inline-end: none; padding-inline-end: 0; }
 .tb-btn, .jini-post-toolbar__btn,.jini-tb-btn {
   min-width: 26px; height: 26px; padding: 0 7px; display: inline-grid; place-items: center;
   font-family: var(--font-ui); font-size: 12px; font-weight: 600; line-height: 1;
@@ -2569,9 +2574,9 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    other field caption in the admin, just inline instead of stacked above its control. */
 .tb-select-group { display: inline-flex; align-items: center; gap: 3px; }
 .tb-select-label { font-size: var(--text-2xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
-/* CharacterCount readout (`Toolbar`, 2026-08-11) — `margin-left: auto` pushes it to the far end of
+/* CharacterCount readout (`Toolbar`, 2026-08-11) — `margin-inline-start: auto` pushes it to the far end of
    the flex-wrap row, trailing every button/select group rather than sitting between them. */
-.jini-post-toolbar__count { margin-left: auto; padding: 0 4px; font-size: 12px; color: var(--faint); white-space: nowrap; }
+.jini-post-toolbar__count { margin-inline-start: auto; padding: 0 4px; font-size: 12px; color: var(--faint); white-space: nowrap; }
 /* Phones (2026-10-06 mobile catalog PO-2): wrapped, this toolbar was ~6 ragged rows (~200px) with
    items clipped at the right edge and labels breaking inside their buttons ("• / List"). One row that
    scrolls sideways instead, every group and label kept whole, buttons at a 40px touch size. Nothing
@@ -2597,8 +2602,8 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
   .editor-toolbar .grp { display: contents; }
   .editor-toolbar .grp > *, .jini-post-toolbar__count { order: 1; }
   .editor-toolbar .grp > [data-tb="primary"] { order: 0; }
-  .editor-toolbar .jini-post-toolbar__more { display: inline-grid; order: 0; margin-left: auto; }
-  .editor-toolbar .grp > [data-tb="primary"]:not([data-tb-rank="0"]) { margin-left: auto; }
+  .editor-toolbar .jini-post-toolbar__more { display: inline-grid; order: 0; margin-inline-start: auto; }
+  .editor-toolbar .grp > [data-tb="primary"]:not([data-tb-rank="0"]) { margin-inline-start: auto; }
   .editor-toolbar .tb-btn, .editor-toolbar .jini-post-toolbar__btn,.editor-toolbar .jini-tb-btn { white-space: nowrap; }
   .editor-toolbar:not([data-more-open="true"]) .grp > :not([data-tb="primary"]),
   .editor-toolbar:not([data-more-open="true"]) .jini-post-toolbar__count { display: none; }
@@ -2607,7 +2612,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
   .editor-toolbar[data-more-open="true"] .jini-post-toolbar__more { background: var(--surface); border-color: var(--border); }
   /* Open, the count wraps onto its own last row; pushed right there it sat under the floating chat
      button (owner 2026-10-16: the FAB covered "910 characters"). Left, it starts the row instead. */
-  .editor-toolbar[data-more-open="true"] .jini-post-toolbar__count { margin-left: 0; }
+  .editor-toolbar[data-more-open="true"] .jini-post-toolbar__count { margin-inline-start: 0; }
 }
 @media (max-width: 640px) {
   .editor-toolbar .tb-btn, .editor-toolbar .jini-post-toolbar__btn,.editor-toolbar .jini-tb-btn { min-width: 44px; height: 44px; white-space: nowrap; }
@@ -2988,13 +2993,13 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
 }
 .tab-bar-item:hover { background: none; color: var(--fg); opacity: 1; }
 .tab-bar-item[aria-selected="true"] { color: var(--selected-text); border-bottom-color: var(--selected-ring); }
-.tab-bar-count { margin-left: 0.4rem; font-size: var(--text-2xs); color: var(--faint); font-variant-numeric: tabular-nums; }
+.tab-bar-count { margin-inline-start: 0.4rem; font-size: var(--text-2xs); color: var(--faint); font-variant-numeric: tabular-nums; }
 .tab-bar-item[aria-selected="true"] .tab-bar-count { color: var(--accent-text); opacity: 0.75; }
 /* `TabBarTab.tag`'s pill — same shape as the admin sidebar's own `.cms-item .soon` badge (uppercase,
    bordered, muted), just scoped to a tab-bar button instead of a nav row so the app has one "Soon"
    look rather than two. */
 .jini-tab-bar-tag {
-  margin-left: 0.4rem; font-size: 9px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+  margin-inline-start: 0.4rem; font-size: 9px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
   color: var(--faint); border: 1px solid var(--border); padding: 1px 5px; border-radius: 5px;
 }
 .tab-bar-item[aria-selected="true"] .jini-tab-bar-tag { color: var(--accent-text); opacity: 0.75; }
@@ -3022,13 +3027,13 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    on this tab (`.status-ok`, the credential row's own "Connected" pill) is what lets a reader learn
    the color once and reuse it, rather than this tab inventing a second meaning for a color already
    spoken for. `flex-shrink: 0` keeps it a circle even inside a tab whose label wraps the row tight. */
-.jini-tab-bar-dot { width: 0.4rem; height: 0.4rem; border-radius: 50%; background: var(--ok); margin-right: 0.4rem; flex-shrink: 0; }
+.jini-tab-bar-dot { width: 0.4rem; height: 0.4rem; border-radius: 50%; background: var(--ok); margin-inline-end: 0.4rem; flex-shrink: 0; }
 /* `TabBarTab.icon`'s own frame — `1em`-relative so it tracks this tab row's own type scale rather
    than a pinned px size (`deployment-visuals.tsx`'s own icon sizing note gives the identical
    reasoning), and `currentColor` inherits `.tab-bar-item`'s own text color so the icon dims/accents
    exactly in step with the label beside it (muted at rest, `--accent-text` once selected) with no
    separate color rule of its own to keep in sync. */
-.tab-bar-icon { display: inline-flex; align-items: center; margin-right: 0.4rem; flex-shrink: 0; width: 1em; height: 1em; color: currentColor; }
+.tab-bar-icon { display: inline-flex; align-items: center; margin-inline-end: 0.4rem; flex-shrink: 0; width: 1em; height: 1em; color: currentColor; }
 /* Marketplace (soon) placeholder tab (2026-08-10 owner feedback) — greyed out and inert, not a
    clickable empty state: `disabled` already stops the click and pulls it out of the tab order,
    this just makes that visible instead of leaving it looking like every other tab. `background:
@@ -4099,7 +4104,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    pill's 24px tap target without making the title line taller. */
 .jini-agent-plugin-row-maturity { flex: 0 0 auto; align-self: center; display: inline-flex; }
 .jini-agent-plugin-row-version, .jini-agent-plugin-row-maturity .soon { line-height: 14px; }
-.jini-agent-plugin-row-maturity .soon { margin-left: 0; }
+.jini-agent-plugin-row-maturity .soon { margin-inline-start: 0; }
 .jini-agent-plugin-row-maturity .info-tip-icon { min-height: 0; padding-block: 3px; margin-block: -3px; }
 /* One line, clamped. The full text is never lost — it is the first thing the assistant reads and
    it stays in the package's own manifest; on this screen its job is to identify the row, and a
@@ -4195,7 +4200,7 @@ details.jini-login-card > form { display: flex; flex-direction: column; gap: 0.9
    the switch's column — it is switched on the Plugins page, which the padlock opens — and the row
    reads as disabled. The padlock itself stays at full strength: it is the one live control. */
 .jini-agent-plugin-linked-lock { flex: 0 0 auto; display: inline-flex; justify-content: center; width: 38px; }
-.jini-agent-plugin-linked-lock .info-tip { margin-left: 0; }
+.jini-agent-plugin-linked-lock .info-tip { margin-inline-start: 0; }
 .jini-agent-plugin-linked-lock .info-tip-icon--custom { width: 28px; height: 28px; border-radius: var(--r-sm); color: var(--danger); }
 .jini-agent-plugin-linked-lock .info-tip:hover .info-tip-icon--custom,
 .jini-agent-plugin-linked-lock .info-tip:focus-within .info-tip-icon--custom { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
@@ -5679,9 +5684,9 @@ body:has(.jini-agent-plugin-source-modal) .chat-fab { display: none; }
   border-bottom: 1px solid var(--border);
 }
 .card-head .card-title, .card-head .jini-card-title { margin: 0; }
-/* The right-hand group. `margin-left: auto` rather than relying on `justify-content` alone so it
+/* The trailing group. `margin-inline-start: auto` rather than relying on `justify-content` alone so it
    still sits hard right after the row wraps at a narrow width. */
-.card-head-actions { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
+.card-head-actions { display: flex; align-items: center; gap: var(--space-2); margin-inline-start: auto; }
 
 /* Vertical rhythm between a tab's top-level blocks. The five tab components render a flat list of
    cards and section groups; without this each pair of siblings has whatever margin the last child
@@ -6817,13 +6822,13 @@ body:has(.jini-agent-plugin-source-modal) .chat-fab { display: none; }
   table.jini-roles-list-table > tbody > tr:not(.list-table-detail) > td:first-child:has(input[type="checkbox"]) { flex: 0 0 auto; }
   table.list-table > tbody > tr > td:last-child:not(:first-child):has(button, a, select),
   table.jini-roles-list-table > tbody > tr > td:last-child:not(:first-child):has(button, a, select) {
-    order: 1; margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px;
+    order: 1; margin-inline-start: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px;
   }
 
   /* Meta line: "LABEL value". Not on the title, the actions slot or a lone checkbox. */
   table.list-table > tbody > tr > td[data-label]::before,
   table.jini-roles-list-table > tbody > tr > td[data-label]::before {
-    content: attr(data-label); margin-right: 6px;
+    content: attr(data-label); margin-inline-end: 6px;
     font-size: var(--text-2xs); font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted);
   }
   table.list-table > tbody > tr > td:first-child::before,
@@ -6837,18 +6842,19 @@ body:has(.jini-agent-plugin-source-modal) .chat-fab { display: none; }
      2026-10-07). As inline "LABEL value" runs side by side, the pairs wrapped wherever the line
      ran out: a label at the end of one line and its value at the start of the next, and a
      multi-line value (Forms' "Created / Updated") pushing its neighbours out of line. The label
-     is a float pulled into the cell's own left padding (a hanging indent), not a grid column:
+     is a float pulled into the cell's own inline-start padding (a hanging indent), not a grid column:
      the value's children stay in ordinary flow however many there are, every value line keeps
      the indent, and `flow-root` grows the cell when a long label wraps to two lines. Excluded:
      the title, the actions slot, editable cells (label above, below) and colspan detail rows. */
   table.list-table > tbody > tr > td[data-label]:not(:first-child, :first-child:has(input[type="checkbox"]) + td, :last-child:has(button, a, select), :has(> input:not([type="checkbox"]), > select), [colspan]),
   table.jini-roles-list-table > tbody > tr > td[data-label]:not(:first-child, :first-child:has(input[type="checkbox"]) + td, :last-child:has(button, a, select), :has(> input:not([type="checkbox"]), > select), [colspan]) {
     --list-meta-label-w: 7.5rem;
-    flex: 0 0 100%; display: flow-root; padding-left: calc(var(--list-meta-label-w) + 12px); line-height: 20px;
+    flex: 0 0 100%; display: flow-root; padding-inline-start: calc(var(--list-meta-label-w) + 12px); line-height: 20px;
   }
   table.list-table > tbody > tr > td[data-label]:not(:first-child, :first-child:has(input[type="checkbox"]) + td, :last-child:has(button, a, select), :has(> input:not([type="checkbox"]), > select), [colspan])::before,
   table.jini-roles-list-table > tbody > tr > td[data-label]:not(:first-child, :first-child:has(input[type="checkbox"]) + td, :last-child:has(button, a, select), :has(> input:not([type="checkbox"]), > select), [colspan])::before {
-    float: left; width: var(--list-meta-label-w); margin: 0 0 0 calc(-1 * (var(--list-meta-label-w) + 12px)); line-height: 20px;
+    float: inline-start; width: var(--list-meta-label-w);
+    margin-block: 0; margin-inline-start: calc(-1 * (var(--list-meta-label-w) + 12px)); margin-inline-end: 0; line-height: 20px;
   }
   /* A button value (Collections' "Copy embed code") is 44px tall on phones: centre the label on it. */
   table.list-table > tbody > tr > td[data-label]:not(:first-child, :first-child:has(input[type="checkbox"]) + td, :last-child:has(button, a, select), :has(> input:not([type="checkbox"]), > select), [colspan]):has(> button)::before,
@@ -6919,7 +6925,7 @@ body:has(.jini-agent-plugin-source-modal) .chat-fab { display: none; }
      block ("AP-3, all widths"). */
 
   /* The drawer's active indicator belongs inside its gutter, not against the screen edge. */
-  .cms-nav .cms-item.active::before { left: -6px; border-radius: var(--r-pill); }
+  .cms-nav .cms-item.active::before { inset-inline-start: -6px; border-radius: var(--r-pill); }
 
   /* US-2 (card rows open from anywhere) moved to the container block below with the card layout
      itself, which is now container-based too (2026-10-11). */
@@ -7038,7 +7044,7 @@ body:has(.jini-agent-plugin-source-modal) .chat-fab { display: none; }
   .editor-action-row { position: sticky; top: calc(-1 * var(--space-4)); z-index: 6; background: var(--bg); padding-block: 6px; }
   /* Delete moves to the row's far left, away from Save on the right (PG-5: side by side at equal
      size they were one slip apart on a phone). */
-  .editor-action-row .btn-danger, .editor-action-row .jini-btn-danger { order: -2; margin-left: 0; }
+  .editor-action-row .btn-danger, .editor-action-row .jini-btn-danger { order: -2; margin-inline-start: 0; }
 }
 
 /* Native fieldset/legend keeps the radio group named without adding browser-default framing.
