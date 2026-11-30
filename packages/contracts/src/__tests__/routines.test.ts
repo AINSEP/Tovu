@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isRoutineReconcileMessage, parseRoutineBeacon, parseRoutineRunMarker, ROUTINES_RELEASE_ENABLED, routineUserTurnId } from "../routines.js";
+import { isRoutineReconcileMessage, parseRoutineBeacon, parseRoutineRunMarker, ROUTINE_BEACON_MAX_BYTES, ROUTINES_RELEASE_ENABLED, routineUserTurnId } from "../routines.js";
 
 test("the routine rollout remains opt-in", () => {
   assert.equal(ROUTINES_RELEASE_ENABLED, false);
@@ -25,6 +25,21 @@ test("routine startup beacons reject malformed data and retain the committed cou
     JSON.stringify({ ...beacon, enabled: 1.5 }), JSON.stringify({ ...beacon, enabled: -1 }),
     JSON.stringify({ ...beacon, updatedAt: 2 ** 53 })]) {
     assert.equal(parseRoutineBeacon({ text }), null, text);
+  }
+});
+
+test("routine startup beacons enforce the UTF-8 byte limit for multibyte text", () => {
+  const beacon = { v: 1, enabled: 2, updatedAt: 123 };
+  for (const character of ["é", "😀"]) {
+    const json = JSON.stringify({ ...beacon, note: character.repeat(500) });
+    const bytes = new TextEncoder().encode(json).byteLength;
+    const atLimit = json + " ".repeat(ROUTINE_BEACON_MAX_BYTES - bytes);
+    const overLimit = atLimit + " ";
+    assert.equal(new TextEncoder().encode(atLimit).byteLength, ROUTINE_BEACON_MAX_BYTES);
+    assert.equal(new TextEncoder().encode(overLimit).byteLength, ROUTINE_BEACON_MAX_BYTES + 1);
+    assert.ok(overLimit.length < ROUTINE_BEACON_MAX_BYTES, "UTF-16 length would accept the oversized beacon");
+    assert.deepEqual(parseRoutineBeacon({ text: atLimit }), beacon);
+    assert.equal(parseRoutineBeacon({ text: overLimit }), null);
   }
 });
 
