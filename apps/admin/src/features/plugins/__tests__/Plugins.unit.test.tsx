@@ -269,9 +269,12 @@ describe("REQ-15/AC-23: loading and error states", () => {
     fetchMock.mockRejectedValueOnce(new Error("network down"));
     render(<Plugins {...HOST_PLUGIN_SCREEN} />);
 
-    const notice = await screen.findByText("network down", { exact: true });
+    // A non-ApiError (a network failure) shows the screen's own fallback, not its raw message:
+    // `describeApiError` stopped echoing arbitrary `Error.message`s in f4b1a25333 (tv-bug-sec).
+    const notice = await screen.findByText("failed to load plugins", { exact: true });
     expect(notice).toHaveClass("notice", "error");
-    expect(notice).toHaveTextContent(/^network down$/);
+    expect(notice).toHaveTextContent(/^failed to load plugins$/);
+    expect(screen.queryByText(/network down/)).not.toBeInTheDocument();
     expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
   });
 });

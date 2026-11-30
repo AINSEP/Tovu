@@ -687,7 +687,12 @@ async function sendOwnerTurns({ bindToken, afterFirstTurn }: { bindToken: string
     endpoint: "/api/admin/v1/assistant/ag-ui-run", runIdPrefix: "test-", mintId: () => crypto.randomUUID(),
     customEventNames: { usage: "u", status: "s", extensionPrefix: "x." },
     createAgent: () => ({ abortController: new AbortController(), abortRun() {}, run: input => ({ subscribe: observer => {
-      packets.push(input); observer.complete();
+      // A finished run, not a bare `complete()`: the AG-UI client now reads a stream that closes
+      // without RUN_FINISHED as an interrupted reply and fails the turn.
+      packets.push(input);
+      observer.next({ type: "RUN_STARTED", threadId: input.threadId, runId: input.runId });
+      observer.next({ type: "RUN_FINISHED", threadId: input.threadId, runId: input.runId });
+      observer.complete();
     } }) }),
   } });
   const history = [{ id: "u1", role: "user" as const, content: "can you bring up the agentic plugin for ui ux design?" }];
