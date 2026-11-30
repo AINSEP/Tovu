@@ -1,0 +1,42 @@
+ADMIN (apps/admin, Vitest). Run a file with: cd /home/user/Tovu/apps/admin && npx vitest run <file> --maxWorkers=1 2>&1 | tail -80
+Paths are relative to apps/admin. The full-suite run was killed before printing error details, so re-run each file to see its errors.
+
+## apps/admin/src/features/sites/__tests__/create-site-admin-password.unit.test.tsx
+- shows the default-login note as a tooltip when the info icon is hovered or focused 115ms
+## apps/admin/src/features/skills/__tests__/use-skill-install.hooks.unit.test.ts
+- a file selection error is shown and a new proposal clears it 19ms
+- keeps file-read cause privately and redacts the displayed failure 7ms
+## apps/admin/src/features/skills/__tests__/use-skills.unit.test.ts
+- clears a cancelled file selection without proposing an install 12ms
+## apps/admin/src/features/source-control/__tests__/SourceControl.unit.test.tsx
+- the real panel keeps an unlisted saved provider connected with its hint and no form 37ms
+## apps/admin/src/features/themes/__tests__/ThemeExplore.unit.test.tsx
+- is replaced by the page's own reason for a LOCKED page (404) — still exactly one ⓘ in the row 30ms
+## apps/admin/src/hooks/__tests__/content-refresh-coverage.unit.test.ts
+- ../node_modules/@jini-ai/admin/src/posts/hooks/use-posts.hooks.ts contains an executable content-refresh subscription call 4ms
+- features/plugins/hooks/use-plugins.hooks.ts contains an executable content-refresh subscription call 3ms
+- features/plugins/hooks/use-agent-plugins.hooks.ts contains an executable content-refresh subscription call 5ms
+- ../node_modules/@jini-ai/admin/src/screens/media/hooks/use-media.hooks.ts contains an executable content-refresh subscription call 0ms
+- ../node_modules/@jini-ai/admin/src/security/host/hooks/access-token-refresh.hooks.ts contains an executable content-refresh subscription call 0ms
+- ../node_modules/@jini-ai/devops/src/deploy/react/hooks/use-static-export.hooks.ts contains an executable content-refresh subscription call 0ms
+- ../node_modules/@jini-ai/admin/src/pages/hooks/page-editor-recovery.hooks.ts contains an executable content-refresh subscription call 2ms
+## apps/admin/src/lib/__tests__/admin-literal-copy.unit.test.ts
+- production admin features and shared components add no untranslated JSX copy 545ms
+## apps/admin/src/lib/__tests__/api-request-onok-and-null-body.unit.test.ts
+- onOk is not invoked on a non-2xx response 19ms
+## apps/admin/src/lib/__tests__/credential-input-autocomplete.unit.test.ts
+- scans a non-trivial set (a detector that finds nothing proves nothing) 5ms
+## apps/admin/src/lib/__tests__/dictionary-lookup-sinks.unit.test.ts
+- every locale dictionary is consumed only through its own translator 23ms
+## apps/admin/src/lib/__tests__/untranslated-copy.unit.test.ts
+- app-i18n.ts t has no untranslated copy 12ms
+- features/routines/routines-i18n.ts t has no untranslated copy 2ms
+- features/storage/storage-i18n.ts STORAGE_DICT has no untranslated copy 1ms
+## apps/admin/src/lib/__tests__/widget-embed-extension.hooks.unit.test.ts
+- a failed onCreateNew alerts the describable error and leaves the node and dialog untouched 62ms
+## apps/admin/src/lib/__tests__/widget-embed-extension.unit.test.tsx
+- a failed create-new in the Change dialog alerts the describable error rather than updating anything 1129ms
+## apps/admin/src/styles/__tests__/content-editor-header-css.unit.test.ts
+- puts the Saved / error message on its own line above the buttons so it never splits the group from the gear 4ms
+- keeps the content-sized slug input (capped at 16rem) instead of a fixed 16rem box 1ms
+- declares phone paddings and gaps that bring tabs + devices under the 351px row 1ms

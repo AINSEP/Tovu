@@ -1,0 +1,63 @@
+ADMIN (apps/admin, Vitest). Run a file with: cd /home/user/Tovu/apps/admin && npx vitest run <file> --maxWorkers=1 2>&1 | tail -80
+Paths are relative to apps/admin. The full-suite run was killed before printing error details, so re-run each file to see its errors.
+
+## apps/admin/src/__tests__/fqfix-actions.unit.test.tsx
+- clears a failed recovery action on retry and remains creating until the refreshed list settles 90ms
+- clears a failed skill action on retry and holds busy until the authoritative list arrives 1064ms
+- keeps recovery read errors in the query and clears them without duplicating the restore point 1061ms
+- reports a failed plugin toggle refresh separately from the accepted write 1063ms
+- reports a failed plugin remove refresh separately from the accepted write 1075ms
+- preserves a successful skill toggle and lets the query recover independently 1060ms
+- preserves a successful skill remove and lets the query recover independently 1060ms
+- announces an accepted plugin install even when refreshing the roster fails 62ms
+- settles an accepted skill install on Skills even when its roster refresh fails 66ms
+## apps/admin/src/__tests__/unit/admin-route-lazy-loading.unit.test.tsx
+- opening navigation evaluates only the thin adapters and required Forms bridge 3634ms
+- a direct link to /posts renders the matching page without loading unrelated routes 1368ms
+- a direct link to /providers renders the matching page without loading unrelated routes 1341ms
+- a direct link to /settings renders the matching page without loading unrelated routes 1361ms
+- a direct link to /plugins renders the matching page without loading unrelated routes 1336ms
+- a direct link to /email renders the matching page without loading unrelated routes 1409ms
+- a direct link to /access-tokens renders the matching page without loading unrelated routes 1429ms
+- a direct link to /pages/about-us renders the matching page without loading unrelated routes 1276ms
+- a direct link to /settings?tab=interface renders the matching page without loading unrelated routes 1346ms
+## apps/admin/src/__tests__/unit/selection-ring-css.unit.test.ts
+- no selected-state outline anywhere in the admin is drawn in a near-black accent 35ms
+## apps/admin/src/components/AssistantDock/__tests__/DockSettingsMenu.unit.test.tsx
+- describes only a section that has a tooltip, beside its heading 26ms
+## apps/admin/src/components/AssistantDock/__tests__/agent-plugins-setting.unit.test.tsx
+- gear: one ⓘ after the title, none per option; tapping it changes nothing; choosing writes the mode 248ms
+- dialog: one ⓘ after the title, none per option; tapping it changes nothing; choosing writes the mode 67ms
+## apps/admin/src/components/AssistantDock/__tests__/chat-settings-tooltips.unit.test.tsx
+- Tool calls has ONE ⓘ beside its title that lists Show, Collapsed and Hidden; tapping it changes nothing 244ms
+- 'Done line' keeps its own ⓘ; tap opens it without toggling or closing 58ms
+- 'Thinking' keeps its own ⓘ; tap opens it without toggling or closing 55ms
+- Tool calls has ONE ⓘ beside its title that lists Show, Collapsed and Hidden; tapping it changes nothing 51ms
+- 'Done line' keeps its own ⓘ; tap opens it without toggling or closing 36ms
+- 'Thinking' keeps its own ⓘ; tap opens it without toggling or closing 53ms
+- Reply length has one info tooltip beside its heading; tapping it leaves the selection and menu unchanged 36ms
+## apps/admin/src/components/AssistantDock/__tests__/dock-header.unit.test.tsx
+- uses the injected tooltip controller with bottom placement 18ms
+- opens on focus, keeps the tip for other keys, and dismisses on Escape or blur 14ms
+- shows the white bubble under the button on hover and hides it on leave and on click 11ms
+## apps/admin/src/components/__tests__/AssistantDock.hooks.unit.test.tsx
+- hasStoredAdminKey falls back to false and logs, rather than throwing, when the credential load rejects 72ms
+## apps/admin/src/components/__tests__/EmbedInsertControl.hooks.unit.test.tsx
+- an editor that rejects the widget command surfaces 'not placed' in that control's error slot, not a silent success 8ms
+## apps/admin/src/components/__tests__/WidgetPickerDialog.hooks.unit.test.tsx
+- canceling an existing selection creates nothing and reopening restores the draft 1084ms
+## apps/admin/src/components/__tests__/WidgetSelectionDialog.unit.test.tsx
+- a created widget remains available for reuse when the editor rejects placement 112ms
+## apps/admin/src/components/__tests__/shared-components-i18n.unit.test.ts
+- covers literal t() keys read from the components and hooks that use this dictionary 52ms
+## apps/admin/src/features/ai-assistant/__tests__/AdminSubagents.unit.test.tsx
+- a failed save reports the real error and leaves both checkbox and dock at server truth 74ms
+## apps/admin/src/features/deployment/__tests__/StaticSiteTab.unit.test.tsx
+- a promotion the server refused says so in the row, and the picker goes back to the token that still publishes 104ms
+## apps/admin/src/features/import-export/__tests__/GitBackupCard.unit.test.tsx
+- reports a push that throws 49ms
+## apps/admin/src/features/media/__tests__/media-i18n.unit.test.ts
+- has no untranslated literal copy in Media's accessible labels or placeholders 4ms
+- es: localizes file-read failures without starting an upload (null) 151ms
+- ja: localizes file-read failures without starting an upload (null) 122ms
+- translates every literal t() key in Media.tsx and rules.ts, plus the order-option labels, in every locale 1ms

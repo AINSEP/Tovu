@@ -33,3 +33,10 @@
 
 Admin vitest: background script hit the 30-min background limit at ~07:47 and was killed before finishing; partial log has ≥46 failing admin files. Will group from the partial log.
 Dispatched g04, g05. g01 still running.
+
+## 2026-11-30T07:48:10Z — PROGRESS (g04 done)
+
+**g04** (16 files): all 16 green. Code fixes: member-login/bindings.ts admission now also accepts `jini/<id>` for ids in RENAMED_TO_JINI (google-login moved to jini/ in agent-plugins 0.7.3); publish-content/backstop-policy.ts — new `agent_pause_holds` table (migration 0044) was unclassified and could be sent to another site, now denied-by-name (**owner may want to confirm**); widget-render-host.ts captured randomUUID at module load. Rest stale tests (deps-copy-at-build harnesses, createdByKind, saveIfVersion trace, re-pinned golden hash after a6a49c29f4, Jini's plain-words data-module errors, site origin with port). Note: search-index.postgres "BUG:" cases now pass — accent search appears fixed, names stale.
+- Commits 84cbcf6df4..dbe352197c (14).
+- Admin: the 46 known-red admin files are grouped into a01–a03; the other 783 admin files are re-running in the background (json reporter) to find any further reds.
+Dispatched g06. Running: g01, g05, g06.
