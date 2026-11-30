@@ -142,7 +142,7 @@ async function deleteProject({ id, deps }: { id: string; deps: Pick<ProjectIpcDe
   }
   // The row is the recovery handle for a partial erase: keep it until removal succeeds. Erase arm
   // only: the untrack arm keeps the folder, so it must never produce sign-in removal proof.
-  if (erasesFiles) await eraseWithRetirementProof({ id, siteId: row.siteId, deps });
+  if (erasesFiles) await eraseWithRetirementProof({ id, siteId: row.siteId!, deps });
   untrackSite({ projectsPath: deps.projectsPath, siteDir: id });
   // Unconditional — independent of `erasesFiles` below. A preview is this shell's own decoration,
   // not the operator's data, so a row that is merely REMOVED (adopted, files kept) still drops its
@@ -263,7 +263,7 @@ async function eraseProjectDirectory(
  * @complexity O(n) in filesystem entries, plus O(records) for the ledger append.
  */
 async function eraseWithRetirementProof(
-  { id, siteId, deps }: { id: string; siteId: string | undefined; deps: Pick<ProjectIpcDeps, "removeSiteTree" | "retirement"> }, _options = {},
+  { id, siteId, deps }: { id: string; siteId: string; deps: Pick<ProjectIpcDeps, "removeSiteTree" | "retirement"> }, _options = {},
 ): Promise<void> {
   const candidate = captureRetirement({ siteDir: id, siteId, retirement: deps.retirement });
   await eraseProjectDirectory({ id, deps });
@@ -274,9 +274,8 @@ async function eraseWithRetirementProof(
  * @complexity O(1) filesystem calls, delegated to the retirement port.
  */
 function captureRetirement(
-  { siteDir, siteId, retirement }: { siteDir: string; siteId: string | undefined; retirement: Pick<SiteRetirementPort, "capture"> }, _options = {},
+  { siteDir, siteId, retirement }: { siteDir: string; siteId: string; retirement: Pick<SiteRetirementPort, "capture"> }, _options = {},
 ): ErasedRetirementCandidate | null {
-  if (siteId === undefined) return null;
   try { return retirement.capture({ siteDir, siteId }); }
   catch { return null; }
 }

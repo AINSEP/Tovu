@@ -203,7 +203,7 @@ export function bindDesktopPartitions<S>(required: DesktopPartitionsRequired<S>,
     messages: MESSAGES, log,
   });
   const isHeldManaged = (partition: string) => {
-    try { interlock.assertHeld({ partition }); return true; } catch (error) { if (error instanceof PartitionNotHeldError) return false; throw error; }
+    try { interlock.assertHeld({ partition }); return true; } catch { return false; }
   };
   return {
     automaticMaintenance,

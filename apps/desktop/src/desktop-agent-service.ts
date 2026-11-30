@@ -82,8 +82,9 @@ function siteControlRefusal({ error }: { error: unknown }, _options = {}): strin
     "site scope was withdrawn": "The site stopped while its assistant was starting. Restart the site and send again.",
     "daemon IPC unavailable": "The assistant service lost its connection. Restart the site or the app.",
   };
-  if (!(error instanceof Error)) return undefined;
-  return Object.hasOwn(reasons, error.message) ? reasons[error.message] : undefined;
+  // Local validation, supervisor readiness and the IPC transport all reject with Errors.
+  const message = (error as Error).message;
+  return Object.hasOwn(reasons, message) ? reasons[message] : undefined;
 }
 
 /** The shared daemon's routing key for one launched site server: its directory, canonicalized.

@@ -87,7 +87,7 @@ export interface MediaGenerationToolDeps {
 
 export const { buildMediaGenerationRegistrations, contributeMediaGenerationTools } = bindMediaGenerationTools<MediaProviderRegistry>({
   imageModelIds: IMAGE_MODEL_IDS, imageModelIdsFrom, defaultModelId: "gpt-image-2", mediaAssetReadToolId: "content_read.media_asset",
-  findModel: ({ registry, id }: { registry: MediaProviderRegistry; id: string }) => registry.findModel({ id }) ?? undefined,
+  findModel: ({ registry, id }: { registry: MediaProviderRegistry; id: string }) => registry.findModel({ id })!,
   uploadMedia, uploadCaps: UPLOAD_CAPS, credentialBindings: MEDIA_CREDENTIAL_BINDINGS,
   getMediaProviderCredentials, resolveMediaProviderCredential, resolveProviderCredentialsFromEnv,
   readEnvironment: () => process.env, envVars: MEDIA_PROVIDER_ENV_VARS, aliases: MEDIA_PROVIDER_ALIASES,

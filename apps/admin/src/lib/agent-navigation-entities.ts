@@ -34,8 +34,5 @@ const lookups: Readonly<Record<string, (required: { id: string }) => Promise<Res
 
 /** Entity type admission happens against the published panel before this adapter is called. */
 export const lookupAdminNavigationEntity: PageEntityLookup = async ({ type, id }, _options = {}) => {
-  if (!Object.hasOwn(lookups, type)) return null;
-  const lookup = lookups[type];
-  if (!lookup) throw new Error(`admin navigation lookup for ${type} is missing`);
-  return lookup({ id });
+  return Object.hasOwn(lookups, type) ? lookups[type]!({ id }) : null;
 };

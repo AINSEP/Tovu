@@ -61,33 +61,32 @@ export function useSharedKeys({ bridge = ownerStoreBridge({}) }: { bridge?: Owne
   const mounted = useRef(false);
 
   /** Metadata refresh errors withdraw the inventory so stale revisions cannot be replaced. */
-  const read = useCallback(async () => {
-    if (!bridge) return;
+  const read = useCallback(async ({ bridge }: { bridge: OwnerStoreBridge }) => {
     const reply = await bridge.list({ store: 'project' }, {});
     if (!mounted.current) return;
     if (!reply.ok) {
       setEntries([]); setLoaded(false); setError(failureText({ code: reply.error.code })); return;
     }
     setEntries(reply.data.entries); setLoaded(true);
-  }, [bridge]);
+  }, []);
 
   /** Ref guard closes the same-render double-click gap; opaque throws never reach UI/logs. */
   const run = useCallback(async ({ action }: { action?: () => Promise<OwnerStoreReply> } = {}, _options = {}) => {
     /** Only completed actions refresh inventory; cancelled or unmounted replies stop here. */
-    async function refreshAfterAction({ action }: { action?: () => Promise<OwnerStoreReply> }, _options = {}): Promise<void> {
+    async function refreshAfterAction({ action, bridge }: { action?: () => Promise<OwnerStoreReply>; bridge: OwnerStoreBridge }, _options = {}): Promise<void> {
       if (action) {
         const reply = await action();
         if (!mounted.current) return;
         if (!reply.ok) { setError(failureText({ code: reply.error.code })); return; }
         setMessage(successText({ reply }));
       }
-      await read();
+      await read({ bridge });
     }
     if (!bridge || pending.current) return;
     pending.current = true;
     setBusy(true); setError(''); setMessage('');
     try {
-      await refreshAfterAction({ action });
+      await refreshAfterAction({ action, bridge });
     } catch {
       if (mounted.current) { setEntries([]); setLoaded(false); setError(FAILED); }
     } finally {
