@@ -1,28 +1,31 @@
 /**
  * @file Source digests for steps whose file text changed in a reviewed edit that changes no behavior
  * (2026-11-15, C3t: the deleted storage facades' imports were repointed; `MigrationStep`/`StorageKernel`
- * type names were rewritten). The ledger checksum in `checksums.ts` is what databases recorded and never
+ * type names were rewritten). Refreshed for two later no-behavior edits: 72a2612a65 (2026-11-18)
+ * moved `tableExists(kernel, table)` to `tableExists({ kernel, table })` in 0002, both 0011 steps and
+ * 0012; 74dfdb7c38 (2026-11-19) moved 0006's SQLite table rebuild, unchanged, into its own function.
+ * The ledger checksum in `checksums.ts` is what databases recorded and never
  * changes; `__tests__/checksums.test.ts` compares a step's source with the digest here when there is one,
  * else with its ledger checksum. A NEW step never gets an entry: it is pinned in `checksums.ts` only.
  */
 export const MIGRATION_SOURCE_DIGESTS: Readonly<Record<string, string>> = {
   "0001_post_search": "e4d853674cddc3112a53b904930aeb738a4b9e27ebc8c6570e548be896c256a1",
   "chat/0000_chat_baseline": "9b5a877d1b886d70c03debca509528d54e3f87056b1667e4a354a016ec0e2640",
-  "0002_drop_empty_legacy_chat_tables": "678f9878be8887773ade69f10da5e72dc0a9a0503417fa2652e6a65ebec4ecf6",
+  "0002_drop_empty_legacy_chat_tables": "1a62d1ef839c589368fc00632c05128fe610df4f749e80c74d08a3e0d06e1a80",
   "chat/0001_sqlite_chat_tables": "cc48f6b86abb2cf27fcac66001537874034b7df990298157491250a0e33bed47",
   "0003_coercion_json_as_json": "47fb97d6ab6fd995fc11923a4fe86faef8ecbd59f469a3150fa6041e92cc96a6",
   "0004_drop_unused_deployment_tables": "9ad307d22859e360c2445ca85cdaa6fb024ec55411805c2ca64bb332850bafe0",
   "0005_media_createdby": "f0d28b1d5ed27208a304f1eefb16dc6b5144287002caefc04666d07e0f0976cc",
-  "0006_submission_ip_retention": "835ba5c8b8ae22cca91268cf067787bb3afb89314997b2d5845c4c8547a722b6",
+  "0006_submission_ip_retention": "9e5c71a9683f2dfc3cb842328fb61cf3ad27d662db73763563c181d1b266dfc4",
   "0007_publish_backstop": "b7a04b3aa178c8f3b0a676007494f5b993e20325851ecaba69d2abc8561fe21b",
   "0008_posts_publish_at_featured_media": "fbc5d1390d1076eced95e22dbe26859d772542cd311ddd04a92f675bddbd7424",
   "0009_posts_author": "425a6661a8ac5f5b485480e03418de4ac8cf0355d53cb8e485f498b54df2c514",
   "chat/0003_active_run_index": "0535b8f1855cb3cc8a18de00ef6621d849e7786d7079b0e398701bc089f0c871",
   "chat/0002_durable_run_attempts": "395f6701feb9a38af656580e82245451e811ec160b68a31cc277f3b022e96584",
   "0010_members_credentials_revoked_at": "99caef82bf3a6144cb1d9287eafe046fb1ebf98a0888415e56e9a23829aa1b36",
-  "0011_archive_legacy_commerce": "46ee4180ddac88d67c181e4a7e41c7e6cd792644339e4f483b929adb4dfec0d9",
-  "0011_drop_empty_core_commerce_tables": "63b3d6cfc1be52d644c6dff304485ef268192280d0e0c3fa10aad922d603a5dd",
-  "0012_secrets_vault": "c063cbe3679a6f5bcd1b4182b3ed6795421a9ccb88175a1776a5f84bf42e86e9",
+  "0011_archive_legacy_commerce": "ffee7247aad7d1e10fdb7947df47a7a58cc815a7341988962f00417e6c829ca0",
+  "0011_drop_empty_core_commerce_tables": "92286a106c8054387846d629f898e97b2cb45d4ddfc7d8cec91953de1dbb1d02",
+  "0012_secrets_vault": "1728aa8596c23610df0afb18f4e25376d02bb4e1e8fc95aca204f386053872d7",
   "0013_unify_vault_credentials": "08b09ab64af23e6c93a0c641f215a00ed926c214cd9b36f590fa73b4215731ce",
   "0014_media_library": "1c541d58d2d081084f7bed8fc869b7d315a1d47116d6a6e41924846b7839bd16",
   "0015_document_blob_ownership": "c8e469b1fed3746714055ef1f20f555417ff6dca4f01ee4aa06c367861e44581",
