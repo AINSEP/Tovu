@@ -143,6 +143,14 @@ test("an empty templates array has nothing to fall back to", () => {
   assert.equal(resolveTemplate({ theme, templateChoice: null }).kind, "diagnostic");
 });
 
+test("an empty first template declaration diagnoses instead of guessing a later template", () => {
+  const theme = makeTheme({ templates: ["", "long-form.html"] });
+  assert.deepEqual(resolveTemplate({ theme, templateChoice: null }), { kind: "diagnostic" });
+  assert.deepEqual(resolveTemplate({ theme, templateChoice: "long-form.html" }), {
+    kind: "template", pageId: "long-form", html: `<html><body><article>${CONTENT_SLOT}</article></body></html>`,
+  });
+});
+
 test("the resolved template html is returned so the caller never re-reads theme.pages", () => {
   const fallbackHtml = `<html><head><title>Fallback</title></head><body><main>${CONTENT_SLOT}</main></body></html>`;
   const chosenHtml = `<html lang="fr"><head><title>Chosen</title></head><body><article>${CONTENT_SLOT}</article></body></html>`;

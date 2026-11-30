@@ -20,6 +20,23 @@ test('theme declarations resolve theme-relative assets and preserve explicit sit
   ]);
 });
 
+test('theme-relative scripts cannot traverse out of their own asset directory', () => {
+  for (const src of ['./scripts/../../escape.js', './scripts/%2e%2e/%2e%2e/escape.js']) {
+    const manifest = { id: 'declared', scripts: [{ src, consent: ['analytics'] as const }] };
+    assert.throws(() => resolveThemeScripts({ manifest }),
+      { name: 'Error', message: 'Theme script must stay inside its asset directory.' });
+    assert.deepEqual(manifest.scripts, [{ src, consent: ['analytics'] }]);
+  }
+});
+
+test('theme-relative scripts encode theme identity and retain query, fragment and consent', () => {
+  const manifest = { id: 'night & day', scripts: [{ src: './scripts/menu.js?v=2#ready', consent: ['analytics'] as const }] };
+  assert.deepEqual(resolveThemeScripts({ manifest }), [
+    { src: '/theme-assets/night%20%26%20day/scripts/menu.js?v=2#ready', consent: ['analytics'] },
+  ]);
+  assert.deepEqual(manifest.scripts, [{ src: './scripts/menu.js?v=2#ready', consent: ['analytics'] }]);
+});
+
 test('loader retains validated declarations and rejects unknown purposes without touching page source', () => {
   const directory = mkdtempSync(path.join(tmpdir(), 'theme-declarations-'));
   try {
