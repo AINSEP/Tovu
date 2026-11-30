@@ -78,7 +78,7 @@ export function appendHostDeployNotes(
   { pluginId, targetId, rendered }: { readonly pluginId: string; readonly targetId: string; readonly rendered: RenderedDeployConfig },
   { overlaysDir = join(process.cwd(), OVERLAYS_DIR), readFile }: HostDeployNotesPorts = {}
 ): RenderedDeployConfig {
-  // Publisher ids are `tovu/<name>`; overlay folders are named by the plugin's own name.
+  // Overlay folders use the plugin's own name, independently of its publisher namespace.
   return appendDeployNotes({ pluginId, targetId, rendered, overlaysDir, commandLabel: COMMAND_LABEL }, readFile === undefined ? {} : { readFile });
 }
 
@@ -200,17 +200,13 @@ const REQUIRED_SECRETS: readonly DeploymentSecret[] = [
 
 /**
  * One note every renderer includes verbatim: `content.db`'s schema — including any new table —
- * migrates automatically on every boot, never a separate deploy step. Verified, not assumed, for
- * the production image specifically: `platform/db/sqlite/content-db.ts`'s `openContentDb` calls
- * drizzle's `migrate()` unconditionally, before `app.listen()`, and its `MIGRATIONS_DIR` resolves
- * relative to its own compiled location (`import.meta.url`) — `dist/src/platform/db/drizzle` at
- * runtime. `Dockerfile`'s `RUN npm run build` copies `platform/db/drizzle/` there (its own comment:
- * "drizzle migrations stay under `dist/src/db/`" — the build script's literal `cp -R
- * apps/website/src/platform/db/drizzle/. dist/src/platform/db/drizzle/`), and `CMD ["node",
- * "dist/src/index.js"]` boots the exact same `openContentDb()` path. Worth stating explicitly now:
- * the SPEC-022 durability fix (gated-mutations' new durable `SqliteTokenStore`) added a
- * `gated_mutation_tokens` table via migration `0052` — the first deploy after that fix creates it
- * with no manual migration command required, and this note is what tells a deployer that.
+ * migrates automatically on every boot, never a separate deploy step. In the SQLite serving
+ * path, `platform/db/sqlite/content-db.ts`'s `migrateSqliteContentFile` brings
+ * the database to head through `platform/db/migrations/index.ts` (ADR-066). The Drizzle chain is
+ * frozen inside `0000_legacy_baseline`; subsequent changes use registered TypeScript steps.
+ * `openContentDb` is the synchronous fresh-database helper for tests and scripts, not the site's
+ * upgrade entrypoint. The note retains the historical SPEC-022 table example because deployers
+ * need to know schema upgrades do not require a separate manual command.
  */
 export const MIGRATIONS_NOTE =
   "content.db's schema (including new tables — e.g. gated_mutation_tokens, added by the SPEC-022 gated-mutations durability fix, migration 0052) migrates automatically on every boot. No separate migration command is needed before or after this deploy.";

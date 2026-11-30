@@ -10,18 +10,19 @@ import { createDeployConfigGeneratorSource, type LoadDeployWorkflowContributions
 /**
  * @file Tovu's binding of `@jini-ai/devops/deploy/site/deploy-config-registry`: the generators behind
  * `tovu deploy config --target <id>` load from an Agent Plugin, so core names no hosting vendor. This
- * file injects the product-named manifest ({@link DEPLOY_CONFIGS_FILENAME}), the bundled source lister
+ * file injects the contribution manifest ({@link DEPLOY_CONFIGS_FILENAME}), the bundled source lister
  * (`../agent-plugins/bundled-contribution-sources.ts`), the agent-plugins contribution seam
  * (`../agent-plugins/lifecycle.ts`) and the refusal logger. A plugin opts in by shipping
  * {@link DEPLOY_CONFIGS_FILENAME} at its root: `{ schemaVersion: 1, generators: [{ id, label, module }] }`,
  * in the order the CLI lists them. Each `module` is a plain-JS `.mjs` file inside the plugin whose
- * default export is a `DeployConfigGeneratorModule` (`./deploy-config.ts`).
+ * default export is a `DeployConfigGeneratorModule` (`@jini-ai/devops/deploy`).
  *
- * Only the SOURCE loader exists today: its one caller, the CLI, runs at the repo root and reads the
- * product's own bundled `content/agent-plugins/<id>/`, the same trust basis as the hermetic
- * composition root. Module imports still go through the shared containment gate
- * (`Jini packages/agent-plugins/src/lifecycle/trusted-plugin-files.ts`). A workspace-installed variant (activation +
- * bundled-digest gates, like `deploy-targets/registry.ts`) is added when an admin route needs one.
+ * Source generator loading serves the CLI and hermetic composition through
+ * `bundledContributionSources`; module imports go through the agent-plugins containment gate.
+ * Installed workflow hints use {@link loadDeployWorkflowFiles} below: the caller injects the
+ * active, trusted contribution loader, and the Jini registry reads declarations without importing
+ * generator modules. Keeping these paths separate prevents a source read from bypassing the
+ * installed package's activation and trust checks.
  *
  * Failure isolation: a bad manifest drops the plugin's generators, a bad module only itself; every
  * drop is reported in `refusals`, never thrown. Cross-package duplicate ids are refused for all
