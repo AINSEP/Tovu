@@ -2,6 +2,7 @@ import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { buildImportFilename, MediaImportValidationError, parseImportUrl } from "@jini-ai/cms/media/import";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { getEventListeners } from "node:events";
 import test from "node:test";
 import sharp from "sharp";
 
@@ -679,3 +680,92 @@ test("a caller's import policy and Accept header govern the same guarded transpo
   assert.equal(client.calls[0].maxResponseBytes, undefined, "the host transport retains its independent backstop");
   await assert.rejects(fetchImage({ deps: { httpClient: client }, url: URL_UNDER_TEST }, { policy: { ...policy, maxBytes: bytes.length - 1 } }), /exceeds the 11-byte import limit/);
 });
+
+test("a successful import forwards the caller's exact abort signal to the guarded GET", async () => {
+  const controller = new AbortController();
+  const calls: HttpRequest[] = [];
+  const httpClient: HttpClientPort = { send: async request => {
+    calls.push(request);
+    assert.equal(request.signal, controller.signal);
+    assert.equal(request.method, "GET");
+    assert.equal(request.url, URL_UNDER_TEST);
+    assert.deepEqual(request.headers, { Accept: "image/*, video/*" });
+    return imageResponse(REAL_PNG);
+  } };
+
+  const result = await fetchImage({ deps: { httpClient }, url: URL_UNDER_TEST }, { signal: controller.signal });
+
+  assert.equal(calls.length, 1);
+  assert.deepEqual(result.bytes, REAL_PNG);
+  assert.equal(result.contentType, "image/png");
+  assert.equal(result.url.href, URL_UNDER_TEST);
+  assert.deepEqual(getEventListeners(controller.signal, "abort"), []);
+});
+
+test("a pre-aborted import preserves the caller signal and the transport's cancellation reason", async () => {
+  const controller = new AbortController();
+  const reason = new Error("The owner cancelled this import.");
+  controller.abort(reason);
+  const calls: HttpRequest[] = [];
+  const httpClient: HttpClientPort = { send: async request => {
+    calls.push(request);
+    assert.equal(request.method, "GET");
+    assert.equal(request.url, URL_UNDER_TEST);
+    assert.equal(request.signal, controller.signal);
+    controller.signal.throwIfAborted();
+    assert.fail("an aborted transport must not return image bytes");
+  } };
+
+  await assert.rejects(fetchImage({ deps: { httpClient }, url: URL_UNDER_TEST }, { signal: controller.signal }),
+    error => error === reason);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(getEventListeners(controller.signal, "abort"), []);
+});
+
+test("cancelling an in-flight import reaches its transport and rejects without a second request", { timeout: 10_000 }, async () => {
+  const controller = new AbortController();
+  const reason = new Error("The owner stopped the download.");
+  const calls: HttpRequest[] = [];
+  let markStarted: () => void = () => assert.fail("the start gate must be initialized");
+  const started = new Promise<void>(resolve => { markStarted = resolve; });
+  const httpClient: HttpClientPort = { send: async request => {
+    calls.push(request);
+    // Release the gate before checking arguments so a failed assertion cannot strand the test.
+    markStarted();
+    assert.equal(request.method, "GET");
+    assert.equal(request.url, URL_UNDER_TEST);
+    assert.equal(request.signal, controller.signal);
+    assert.equal(controller.signal.aborted, false);
+    return new Promise<HttpResponse>((_resolve, reject) => {
+      controller.signal.addEventListener("abort", () => reject(controller.signal.reason), { once: true });
+    });
+  } };
+  const pending = fetchImage({ deps: { httpClient }, url: URL_UNDER_TEST }, { signal: controller.signal });
+
+  await Promise.race([started, pending]);
+  controller.abort(reason);
+  await assert.rejects(pending, error => error === reason);
+
+  assert.equal(calls.length, 1);
+  assert.deepEqual(getEventListeners(controller.signal, "abort"), []);
+});
+
+for (const [label, fixtureOrigin, finalUrl, recordedUrl] of [
+  ["same origin, new path and query", FIXTURE_ORIGIN,
+    "https://127.0.0.1:41234/redirected/hero.png?version=2", `${FIXTURE_ORIGIN}/redirected/hero.png?version=2`],
+  ["different port sharing an origin prefix", "http://127.0.0.1:4123",
+    "https://127.0.0.1:41234/hero.png", "https://127.0.0.1:41234/hero.png"],
+] as const) {
+  test(`an HTTP fixture import preserves redirected provenance: ${label}`, async () => {
+    const client = new FakeHttpClient([imageResponse(REAL_PNG, { finalUrl })]);
+
+    const result = await fetchImage({ deps: { httpClient: client, plainHttpTestOrigins: [fixtureOrigin] },
+      url: `${fixtureOrigin}/original.png` });
+
+    assert.deepEqual(client.calls.map(({ method, url }) => ({ method, url })),
+      [{ method: "GET", url: `${fixtureOrigin}/original.png` }]);
+    assert.equal(result.url.href, recordedUrl);
+    assert.equal(result.contentType, "image/png");
+    assert.deepEqual(result.bytes, REAL_PNG);
+  });
+}
