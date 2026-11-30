@@ -39,6 +39,10 @@ test('seeding exposes both skills through the installed plugin guidance tool', a
   assert.match(guidance.markdown, /never make widgets the page's main content/);
   assert.match(guidance.markdown, /A post is a dated article/);
   assert.match(guidance.markdown, /When unsure, use a page/);
+  assert.match(guidance.markdown, /explain `how-tovu-works-content`/);
+  assert.match(guidance.markdown, /Build a page from a design/);
+  assert.match(guidance.markdown, /each batch item needs its own version/);
+  assert.match(guidance.markdown, /design\/preview request keeps the page draft/);
 });
 
 test('the site guide contributions point to packaged explanations', async () => {

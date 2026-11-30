@@ -18,6 +18,36 @@
           ]
         },
         {
+          "label": "Create a page draft",
+          "tool": "content_post_create",
+          "permissions": ["content.write"]
+        },
+        {
+          "label": "Read page HTML, version and theme tokens",
+          "tool": "pages_read_html",
+          "permissions": ["content.read"]
+        },
+        {
+          "label": "Write a designed page's HTML",
+          "tool": "pages_write_html",
+          "permissions": ["pages.edit_html"]
+        },
+        {
+          "label": "Edit an existing page section",
+          "tool": "pages_write_region",
+          "permissions": ["pages.edit_html"]
+        },
+        {
+          "label": "Preview a draft by entry ID",
+          "tool": "content_post_preview",
+          "permissions": ["content.read"]
+        },
+        {
+          "label": "Update one page's metadata or publication status",
+          "tool": "content_post_update",
+          "permissions": ["content.write"]
+        },
+        {
           "label": "Inspect content types",
           "tool": "content_read.collection_content_type",
           "permissions": [
@@ -26,6 +56,29 @@
         }
       ],
       "workflows": [
+        {
+          "title": "Build a page from a design",
+          "steps": [
+            "Describe the named tools before using them. Load ui-ux-design guidance with load_agent_plugin. A request for one page does not authorize rebuilding or activating a site-wide theme.",
+            "For a new design, call content_post_create with kind: 'page', title, a free slug and status: 'draft'; retain the returned entry ID. For an existing page, use content_read.content_post with kind: 'page' to identify it. Preserve rich-text format for routine edits; converting an existing rich-text page to HTML requires an explicit format-change request.",
+            "Call pages_read_html with the entry ID; retain its version and theme tokens. Write the page's own layout in its HTML, using widget markers only for reusable pieces. Use the site's reported tokens rather than guessing names.",
+            "Call pages_write_html with id, the complete inner html and expectedVersion from the read. Give top-level sections stable data-agent-element handles and data-agent-role='region'; follow the tool's HTML contract. For a targeted change to an existing HTML section, use pages_write_region with a region handle from pages_read_html instead. Count a write as saved only when written === true; report refusals and warnings.",
+            "On VERSION_CONFLICT, read the current page again. Retry only if the affected content is unchanged; show any overlap and ask which edit to keep instead of overwriting it.",
+            "For a batch, each item carries its own id and expectedVersion. Count it as saved only when that item has ok: true and result.written === true; report failed items separately. Do not reuse one page's version for another page.",
+            "Call content_post_preview with the entry ID to inspect the saved draft. A screenshot of a public route can show the older published page instead. Check actual available desktop/mobile browser widths and report the widths and any unfinished visual checks.",
+            "Keep the page draft for a design or preview request. Report the entry and editor link, what was saved, and any incomplete checks. Claim Undo only when the write returned a changeSetId; do not promise editor auto-refresh."
+          ],
+          "permissions": ["content.read", "content.write", "pages.edit_html"]
+        },
+        {
+          "title": "Publish only the reviewed page",
+          "steps": [
+            "Publish only the reviewed page when the owner requests publication. Re-read its current version with content_read.content_post and inspect any intervening edits before proceeding.",
+            "Call content_post_update with kind: 'page', id, expectedVersion and status: 'published'. Keep the target to that page; never broaden a one-page request to all pending content.",
+            "Check the returned publication state and publicUrl. Local publication and live-host delivery are separate facts: verify the actual live host before claiming it is live."
+          ],
+          "permissions": ["content.read", "content.write"]
+        },
         {
           "title": "Design the directory data model",
           "steps": [
