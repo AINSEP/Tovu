@@ -37,3 +37,31 @@ test('a discovery reload that fails after a confirmed Stop is logged once by err
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(logged, [['[assistant] Could not reload the tool federation', 'Error']], 'logged by error type only, never its message');
 });
+
+test('a surface without federation stays cold until demand and forwards catalog and execution arguments after its bounded wait', async () => {
+  const calls: unknown[][] = [];
+  const tool = { id: 'local_read', description: 'Read local content', inputSchema: { type: 'object' as const } };
+  const runtime = createAssistantServerFederation({ toolSurface: {
+    readFederationAdmissions: async (...args) => { calls.push(['admit', ...args]); return { connections: [], configFailures: [] }; },
+    awaitFederation: async (...args) => { calls.push(['wait', ...args]); return { settled: false }; },
+    federation: undefined,
+    daemonCalls: {
+      listToolsFor: async (...args) => { calls.push(['list', ...args]); return [tool]; },
+      executor: {
+        execute: async (...args) => { calls.push(['execute', ...args]); return { status: 'completed', executionId: 'execution-7' }; },
+        cancel() {}, resumeConfirmation() {}, getAuditRecord: () => null,
+      },
+    },
+  } });
+  assert.deepEqual(calls, [], 'composition alone starts no admission or daemon work');
+  await runtime.reload({});
+  const owner = { principalId: 'owner-7' };
+  assert.deepEqual(await runtime.daemonCalls.listToolsFor(owner, {}), [tool]);
+  const call = { principal: { id: 'owner-7' }, run: { id: 'run-7' }, toolId: 'local_read', input: { slug: 'welcome' } };
+  const options = { signal: new AbortController().signal };
+  assert.deepEqual(await runtime.daemonCalls.executor.execute(call, options), { status: 'completed', executionId: 'execution-7' });
+  assert.deepEqual(calls, [
+    ['admit', {}, {}], ['wait', { timeoutMs: 5000 }], ['list', owner, {}],
+    ['wait', { timeoutMs: 5000 }], ['execute', call, options],
+  ]);
+});

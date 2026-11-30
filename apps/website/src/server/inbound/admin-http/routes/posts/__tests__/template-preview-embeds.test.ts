@@ -8,6 +8,7 @@
 import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test from "node:test";
+import express from "express";
 
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import { startTestServer, loginAsOwner, loginAsBarePrincipal } from "#src/server/__tests__/helpers/http-test-server";
@@ -16,6 +17,8 @@ import type { DiscoveredTheme } from "#src/features/theme/index";
 import type { PublicPostRecord } from "@jini-ai/cms/posts/post";
 import { projectPreviewYoutubeIds } from "@jini-ai/cms/admin-http/routes/posts/template-preview-embeds";
 import { barePost, bareDeps } from "./preview-fixtures.js";
+import { registerAdminPostTemplatePreviewEmbedsRoute } from "#src/server/runtime/composition/modules/content";
+import { createRouteIncidentReporter, assertIncidentDiagnostics } from "#src/server/__tests__/helpers/route-incident-reporter";
 
 const TEMPLATE_ID = "tmplVideo01";
 const BODY_ID = "bodyVideo02";
@@ -153,4 +156,27 @@ test("an unknown post is a plain JSON 404 with no render detail", async (t) => {
   assert.equal(res.status, 404);
   assert.equal(typeof (await res.json()).error, "string");
   void embeds;
+});
+
+test("embed preview reports an unexpected lookup failure as one private correlated 500", async (t) => {
+  const { deps, repo, writes } = bareDeps();
+  const incidents = createRouteIncidentReporter();
+  const failure = new Error("private preview database failed");
+  t.mock.method(repo, "findBySlug", async () => { throw failure; });
+  const app = express();
+  app.use(express.json());
+  app.use((_req, res, next) => { res.locals.principal = { id: "owner-7" }; next(); });
+  registerAdminPostTemplatePreviewEmbedsRoute({ app, errors: incidents.errors, deps });
+  const base = await startTestServer(app, t);
+  const res = await fetch(`${base}/api/admin/v1/workspaces/w/posts/draft-1/template-preview/embeds`, {
+    method: "POST", headers: { "content-type": "application/json", origin: base }, body: "{}",
+  });
+  assert.equal(res.status, 500);
+  const body = await res.json() as { code: string; errorId: string; error: string };
+  assert.equal(body.code, "INTERNAL_ERROR");
+  const ids = assertIncidentDiagnostics({ incidents, step: "routes/posts/template-preview-embeds", diagnostics: [/private preview database failed/] });
+  assert.deepEqual(ids, [body.errorId]);
+  assert.match(body.error, new RegExp(body.errorId));
+  assert.doesNotMatch(JSON.stringify(body), /private preview database failed|<html|youtubeIds/);
+  assert.equal(writes(), 0);
 });
