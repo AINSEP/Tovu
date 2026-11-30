@@ -203,7 +203,9 @@ test("the change-set summary names a new blob when the import created it", async
 
 test("the change-set summary names a reused blob when the bytes were already there", async () => {
   const f = await fixture();
-  await f.assetBlobRepo.save({ id: "b", workspaceId: WORKSPACE_ID, sha256: PNG_SHA, storageKey: "k", createdByPrincipal: "owner",
+  // An existing blob row must point at the store's own (fenced) key for these bytes, or import refuses it.
+  const { storageKey } = await f.blobStore.putIfAbsent({ workspaceId: WORKSPACE_ID, sha256: PNG_SHA, bytes: PNG });
+  await f.assetBlobRepo.save({ id: "b", workspaceId: WORKSPACE_ID, sha256: PNG_SHA, storageKey, createdByPrincipal: "owner",
     createdAt: "2026-01-01T00:00:00.000Z", status: "active" });
   assert.equal(await summaryOf(f, { ...photo() }),
     `Import media 'm1' via publish-content (existing blob ${PNG_SHA} reused; attribution preserved)`);

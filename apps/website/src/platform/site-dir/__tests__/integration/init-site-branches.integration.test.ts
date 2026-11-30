@@ -107,8 +107,9 @@ test("an import aborted during restore removes the partial site", async () => {
     const controller = new AbortController();
     const { port } = await restoreFrom(f, { signal: controller.signal });
     const aborting: InitSiteRestorePort = { signal: controller.signal, restore: async (required) => { await port.restore(required); controller.abort(); } };
+    // Cleanup still runs, but an abort is rethrown as itself (not wrapped) so callers can tell a cancel from a failure.
     await assert.rejects(initSite({ dir: f.target, adminPassword: "import-owner-password-1" }, { verifiedRestore: aborting }), {
-      name: "InternalError", message: `initSite: failed while creating ${f.target}: This operation was aborted`,
+      name: "AbortError", message: "This operation was aborted",
     });
     assert.equal(fs.existsSync(f.target), false);
   } finally { f.cleanup(); }

@@ -32,6 +32,13 @@ const SCAN_ROOT = path.join(REPO_ROOT, "apps/website/src");
 const WORKSPACE_PACKAGES = new Set<string>([JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")).name]);
 const workspaceGlobs: string[] = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")).workspaces ?? [];
 for (const glob of workspaceGlobs) {
+  // why: the root `workspaces` list mixes `dir/*` globs with exact package dirs (`apps/desktop`).
+  if (!glob.includes("*")) {
+    const manifest = path.join(REPO_ROOT, glob, "package.json");
+    assert.ok(fs.existsSync(manifest), `workspace entry ${glob} has no package.json`);
+    WORKSPACE_PACKAGES.add(JSON.parse(fs.readFileSync(manifest, "utf8")).name);
+    continue;
+  }
   assert.ok(glob.endsWith("/*"), `unsupported workspace glob: ${glob}`);
   const parent = path.join(REPO_ROOT, glob.slice(0, -2));
   for (const entry of fs.readdirSync(parent, { withFileTypes: true })) {

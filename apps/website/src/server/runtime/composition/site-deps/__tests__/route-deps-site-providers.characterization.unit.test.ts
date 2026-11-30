@@ -14,6 +14,18 @@ function bodyOf(file: ts.SourceFile, name: string): readonly ts.Statement[] {
   assert.ok(found?.body, `${name} not found`);
   return found.body.statements;
 }
+// A run may spread a local helper's object (split out to stay under the function-length limit);
+// its keys count in the run's own order at the spread, so the pin follows the real returned shape.
+function keysOf(file: ts.SourceFile, literal: ts.ObjectLiteralExpression): string[] {
+  return literal.properties.flatMap((p) => {
+    if (!ts.isSpreadAssignment(p)) return [p.name?.getText() ?? ""];
+    const call = p.expression;
+    assert.ok(ts.isCallExpression(call) && ts.isIdentifier(call.expression), `unexpected spread: ${p.getText()}`);
+    const ret = bodyOf(file, call.expression.text).find((s): s is ts.ReturnStatement => ts.isReturnStatement(s));
+    assert.ok(ret?.expression && ts.isObjectLiteralExpression(ret.expression), call.expression.text);
+    return keysOf(file, ret.expression);
+  });
+}
 function eagerReads(statements: readonly ts.Node[], getters: readonly string[]): string[] {
   const eager: string[] = [];
   const visit = (node: ts.Node, nested: boolean): void => {
@@ -47,7 +59,7 @@ test("L3: each run returns its keys in tip order", () => {
   for (const [name, expected] of Object.entries(keys)) {
     const ret = bodyOf(file, name).find((s): s is ts.ReturnStatement => ts.isReturnStatement(s));
     assert.ok(ret?.expression && ts.isObjectLiteralExpression(ret.expression), name);
-    assert.deepEqual(ret.expression.properties.map((p) => p.name?.getText() ?? ""), expected);
+    assert.deepEqual(keysOf(file, ret.expression), expected);
   }
 });
 

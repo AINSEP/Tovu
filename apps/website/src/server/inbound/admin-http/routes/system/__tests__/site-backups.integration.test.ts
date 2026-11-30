@@ -18,7 +18,8 @@ test("site-backup routes gate, map errors and run the shared plan/push service",
   const progress = { filesDone: 1, filesTotal: 2, bytesDone: 10, bytesTotal: 20 };
   const jobs = {
     find: ({ planId }: { planId: string }) => (planId === "running-plan" ? { planId } : undefined),
-    wait: async (_job: unknown, options: { budgetMs: number }) => { waits.push(options.budgetMs); return { state: "running", progress, elapsedMs: 1500 }; },
+    // The jobs port takes one `{ job, signal, budgetMs }` object (Jini's push-jobs contract).
+    wait: async ({ budgetMs }: { job: unknown; budgetMs: number }) => { waits.push(budgetMs); return { state: "running", progress, elapsedMs: 1500 }; },
   };
   const deps = {
     workspaceId: "ws",

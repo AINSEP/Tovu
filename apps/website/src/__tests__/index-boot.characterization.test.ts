@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
+import { claimServingSite } from "../platform/site-dir/site-running.js";
 
 // Run the real entrypoint functions with boot ports replaced; never import the
 // self-starting module, arm its watchdog, open a database, or bind a socket.
@@ -35,6 +36,12 @@ function bootHarness(required: {
     useMemory: required.memory,
     devTls: { active: required.tls === true, credentials: required.tls ? { cert: "certificate" } : undefined },
     port: 4321, bindHost: "localhost", autoStartPort: true,
+    // why: `index.ts` now reads its env once into `bootEnv` and claims the site through the real
+    // `claimServingSite` wait loop (which polls `claim` past a maintenance lease via sleep/mono).
+    bootEnv: {},
+    claimServingSite,
+    sleep: async () => {},
+    performance: { now: () => 0 },
     process: { env, exit: (code: number) => { exits.push(code); throw exit; } },
     console: { error: (message: string) => { messages.push(message); } },
     installUnhandledRejectionGuard: () => { calls.push("rejections"); },

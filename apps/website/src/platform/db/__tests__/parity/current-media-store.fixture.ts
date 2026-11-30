@@ -5,12 +5,14 @@ import { MEDIA_PROVIDERS } from '@jini-ai/integrations/media-providers/catalog';
 import { CredentialInputError, CREDENTIAL_MESSAGES, normalizeCredentialToken } from '@jini-ai/platform/secrets/credential-token';
 import { assertCredentialFreeField } from '#src/contracts/core/credential-token';
 import { createTovuStoreVault, parseTovuStoreMeta } from '#src/platform/secrets/vault-kinds';
+import { createHostMediaProviderRegistry } from '#src/features/media-generation/host-media-providers';
 
 const bindings = {
   vaultPolicy: { ownerKey: 'tovu', legacyIds: { grok: ['xai-grok-imagine'] },
     parseMeta: ({ meta }: { meta: unknown }) => parseTovuStoreMeta({ kind: 'media-provider', meta }) as { baseUrl: string | null; model: string | null } },
   credentialPolicy: { assertCredentialFreeField, normalizeCredentialToken },
   builtInProviderIds: new Set(MEDIA_PROVIDERS.map(provider => provider.id)),
+  providerCatalog: createHostMediaProviderRegistry(),
   credentialInputMessage: ({ error }: { error: unknown }) => error instanceof CredentialInputError ? error.message : undefined,
   storageMessage: CREDENTIAL_MESSAGES.storage,
   sha256Hex: ({ text }: { text: string }) => createHash('sha256').update(text).digest('hex'),

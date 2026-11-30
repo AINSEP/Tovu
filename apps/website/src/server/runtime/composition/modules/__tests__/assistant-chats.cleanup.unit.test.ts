@@ -35,7 +35,7 @@ async function harness() {
     previewStore: createCleanupPreviewStore({ randomToken: () => crypto.randomUUID(), mono: () => clock }),
     adminPorts: { errors: createRouteIncidentReporter().errors, mount: mountAdminJsonRoute, deps: { workspaceId: WS, authorize: (() => ({ ok: true })) as never }, origin: adminSameOriginWrites },
   });
-  const server = app.listen(0);
+  const server = app.listen(0, "127.0.0.1");
   await new Promise<void>(resolve => server.once("listening", resolve));
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const call = async (method: string, path: string, body: unknown, { principal = "alice", sameOrigin = true } = {}) => {

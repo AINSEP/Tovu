@@ -1,7 +1,10 @@
 /**
  * @file Source digests for steps whose file text changed in a reviewed edit that changes no behavior
  * (2026-11-15, C3t: the deleted storage facades' imports were repointed; `MigrationStep`/`StorageKernel`
- * type names were rewritten). The ledger checksum in `checksums.ts` is what databases recorded and never
+ * type names were rewritten). Refreshed for two later no-behavior edits: 72a2612a65 (2026-11-18)
+ * moved `tableExists(kernel, table)` to `tableExists({ kernel, table })` in 0002, both 0011 steps and
+ * 0012; 74dfdb7c38 (2026-11-19) moved 0006's SQLite table rebuild, unchanged, into its own function.
+ * The ledger checksum in `checksums.ts` is what databases recorded and never
  * changes; `__tests__/checksums.test.ts` compares a step's source with the digest here when there is one,
  * else with its ledger checksum. A NEW step never gets an entry: it is pinned in `checksums.ts` only.
  */

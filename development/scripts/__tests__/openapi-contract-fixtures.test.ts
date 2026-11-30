@@ -50,6 +50,11 @@ test("OpenAPI contract: all 29 original mismatches reach the documented conditio
   const bareCookie = await loginBarePrincipal(server.routeDeps, server.baseUrl);
   const formSlug = await seedContractProbeForm({ request: fetch, baseUrl: server.baseUrl, ownerCookie, workspaceId: "workspace-local" });
   const operations = loadOpenApiOperations(path.resolve(import.meta.dirname, "..", "..", "..", "openapi"));
+  // The provider set's current revision: the whole-set PUT needs it in If-Match to reach validation.
+  const providers = await fetch(`${server.baseUrl}/api/admin/v1/workspaces/workspace-local/media/providers`, { headers: { cookie: ownerCookie } });
+  assert.equal(providers.status, 200);
+  const providersEtag = providers.headers.get("etag");
+  assert.ok(providersEtag, "GET media/providers returns its revision as an ETag");
 
   for (const [file, operationId, probeType, expectedStatus] of CASES) {
     const operation = operations.find((op) => op.file === file && op.operationId === operationId);
@@ -58,14 +63,15 @@ test("OpenAPI contract: all 29 original mismatches reach the documented conditio
     const cookie = probeType === "PERM_403" ? bareCookie : ownerCookie;
     const input = buildContractProbeRequest({
       operation, probeType, workspaceId: "workspace-local", headers: operation.requiresAuth ? { cookie } : {},
-    }, { formSlug });
+    }, { formSlug, ...(operationId === "replace_media_providers" ? { ifMatch: providersEtag } : {}) });
     assert.equal(input.expectedStatus, String(expectedStatus), `${operationId}: ${probeType}`);
     const response = await fetch(`${server.baseUrl}${input.url}`, {
       method: operation.method.toUpperCase(), headers: input.headers, body: input.body,
     });
     const bodyText = await response.text();
     assert.equal(response.status, expectedStatus, `${operationId}: ${probeType}: ${bodyText}`);
-    if (expectedStatus === 200) assert.deepEqual(JSON.parse(bodyText), { data: [] });
+    // The list routes are cursor-paged now (Jini newsletter specs): an empty page carries nextCursor: null.
+    if (expectedStatus === 200) assert.deepEqual(JSON.parse(bodyText), { data: [], nextCursor: null });
     if (probeType === "PERM_403") assert.equal(JSON.parse(bodyText).code, "FORBIDDEN");
   }
 });

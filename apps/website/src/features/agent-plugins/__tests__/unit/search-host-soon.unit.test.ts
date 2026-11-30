@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { installAgentPlugin } from '../../lifecycle.js';
 import { resolveAgentPluginLayout } from '../../layout.js';
 import { buildAgentPluginSearchRegistrations } from '../../tool-registrations.js';
+import { forceRemove } from '../fixtures/force-remove.js';
 
 /** Installs a plugin that declares no maturity of its own, then runs the assistant's search tool. */
 async function searchInstalled(pluginId: string) {
@@ -21,7 +22,7 @@ async function searchInstalled(pluginId: string) {
       authorize: async () => ({ allowed: true, reason: 'matched' }) } as never);
     const page = await registration!.handler({ input: {}, principal: { id: 'admin-1' } } as never) as { matches: { pluginId: string; maturity?: string }[] };
     return page.matches.find(match => match.pluginId === pluginId);
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally { await forceRemove(root); }
 }
 
 test('a Soon plugin is not offered for enable', async () => {

@@ -81,7 +81,7 @@ test("partial exclusion counts skip settings tables absent from an older snapsho
 });
 
 
-test("the copy excludes every agreed login, saved-key, confirmation and running-lock table", () => {
+test("the copy excludes every agreed login, saved-key, confirmation, running-lock and local-housekeeping table", () => {
   assert.deepEqual(Object.keys(EXCLUDED_CORE_TABLES).sort(), [
     "identity_users", "sessions", "api_keys", "members", "member_sessions", "member_magic_tokens",
     "owner_mfa_factors", "owner_mfa_pending", "owner_recovery_codes", "owner_passkeys",
@@ -89,8 +89,41 @@ test("the copy excludes every agreed login, saved-key, confirmation and running-
     "external_mcp_servers", "external_mcp_tool_approvals", "media_provider_credentials",
     "oauth_device_authorizations", "oauth_pending_authorizations", "publish_content_peers",
     "publish_credential_sets", "site_assistant_credentials", "source_control_credential_sets",
-    "vendor_credential_sets", "gated_mutation_tokens", "secrets_vault", "form_receiver_pulls", "mail_capture",
+    "vendor_credential_sets", "gated_mutation_tokens", "secrets_vault", "form_receiver_pulls", "mail_capture", "blob_gc_journal",
   ].sort());
+});
+
+// why: owner decision 2026-11-30 — preserve a pause across moves; deletion retries stay with the source storage.
+test("a transfer carries durable pause holds and leaves the source blob GC journal behind", t => {
+  const db = new Database(":memory:");
+  t.after(() => db.close());
+  db.exec(`
+    CREATE TABLE agent_pause_holds (workspace_id TEXT PRIMARY KEY NOT NULL, held_since TEXT NOT NULL);
+    INSERT INTO agent_pause_holds VALUES ('ws', '2026-11-30T12:00:00.000Z');
+    CREATE TABLE blob_gc_journal (workspace_id TEXT NOT NULL, storage_key TEXT NOT NULL,
+      sha256 TEXT NOT NULL, kind TEXT NOT NULL, reason TEXT NOT NULL, journaled_at TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at TEXT, last_error TEXT,
+      PRIMARY KEY (workspace_id, storage_key));
+    INSERT INTO blob_gc_journal (workspace_id, storage_key, sha256, kind, reason, journaled_at)
+      VALUES ('ws', 'source-only-blob', 'hash', 'original', 'manual', '2026-11-30T12:00:00.000Z');
+  `);
+  const source = openSqliteSnapshotSource({ bytes: db.serialize(), open: data => openSqliteSnapshot({ data }) });
+  t.after(() => source.close());
+  const catalog = createCoreTableCatalog({});
+  const copied = new Set(collectTransferTables({ catalog }).map(table => table.name));
+  assert.equal(copied.has("agent_pause_holds"), true);
+  assert.equal(copied.has("blob_gc_journal"), false);
+  assert.equal(source.countRows("agent_pause_holds"), 1);
+  assert.equal(source.countRows("blob_gc_journal"), 1);
+  // The planner includes every declared core table, even absent ones, to detect incomplete copies.
+  // Match this two-table snapshot's catalog while keeping the real schemas and exclusion policy.
+  const fixtureCatalog = { ...catalog,
+    schema: { agentPauseHolds: catalog.schema.agentPauseHolds, blobGcJournal: catalog.schema.blobGcJournal },
+    copyOrder: () => ["agentPauseHolds", "blobGcJournal"],
+  };
+  const plan = planSnapshotTables({ source, catalog: fixtureCatalog });
+  assert.deepEqual(plan.tables.map(table => table.name), ["agent_pause_holds"]);
+  assert.deepEqual(plan.leftOut, [{ table: "blob_gc_journal", reason: "housekeeping for the source storage is not copied" }]);
 });
 
 test("a snapshot with member password hashes leaves the whole credential table behind", (t) => {

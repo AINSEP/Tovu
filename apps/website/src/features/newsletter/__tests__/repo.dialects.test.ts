@@ -62,6 +62,8 @@ function campaign(id: string, overrides: Partial<CampaignRecord> = {}): Campaign
     counters: { recipients: 0, delivered: 0, failed: 0, bounced: 0, complained: 0, unsubscribed: 0 },
     version: 1,
     createdByPrincipal: "p1",
+    // Rows now persist who created the campaign; a stored row reads back "person" unless an agent made it.
+    createdByKind: "person",
     createdAt: T0,
     updatedAt: T0,
     ...overrides,
@@ -188,7 +190,7 @@ describeEachDialect(
 
       test("saveCampaignRow then findById round-trips; misses and other workspaces are null", async () => {
         const { campaigns } = makeRepos();
-        const full = campaign("c1", { preheader: "pre", scheduledAt: T1, audienceSnapshotId: "snap-1" });
+        const full = campaign("c1", { preheader: "pre", scheduledAt: T1, audienceSnapshotId: "snap-1", createdByKind: "agent" });
         await campaigns.saveCampaignRow(full);
         assert.deepEqual(await campaigns.findById({ workspaceId: WS, id: "c1" }), full);
         assert.equal(await campaigns.findById({ workspaceId: WS, id: "nope" }), null);

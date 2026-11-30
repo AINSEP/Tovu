@@ -554,7 +554,7 @@ test("provisioning reports created, recognized, adopted, refused, and failed ser
   assert.deepEqual(result.adopted, ["adopted"]);
   assert.deepEqual(result.failed.map(({ serverKey }) => serverKey), ["refused", "broken"]);
   assert.match(result.failed[0]!.reason, /refusing to rebind/);
-  assert.equal(result.failed[1]!.reason, "write unavailable");
+  assert.equal(result.failed[1]!.reason, "the MCP server row could not be saved (Error)");
   assert.deepEqual(result.skipped.map(({ serverKey }) => serverKey), ["local"]);
 });
 
@@ -569,9 +569,12 @@ for (const failure of [new Error("adoption unavailable"), "adoption unavailable"
       if (input.record.serverId === "existing") throw failure;
       return write(input);
     });
+    const warnings = t.mock.method(console, "warn", () => {});
     const result = await provisionAgentPluginMcpServers(deps, { ...input, pluginId: "new-owner", servers: { existing: REMOTE_SERVER, later: REMOTE_SERVER } });
-    // Jini's failed entries carry the original thrown value as `error` for the host sink (federate-mcp.ts), beside the safe reason.
-    assert.deepEqual(result.failed, [{ serverKey: "existing", reason: "adoption unavailable", error: failure }]);
+    // Jini federate-mcp.ts: the thrown value goes only to the `report` logger; the failed entry carries
+    // the step and the error class, never the native message (it can carry credentials from the store).
+    assert.deepEqual(result.failed, [{ serverKey: "existing", reason: `the MCP server row could not be saved (${typeof failure === "string" ? "string" : "Error"})` }]);
+    assert.deepEqual(warnings.mock.calls.map(call => call.arguments[0]), ["[agent-plugins] MCP provisioning write for server 'existing' of plugin 'new-owner' failed."]);
     assert.deepEqual(result.provisioned, ["later"]);
     assert.deepEqual(result.adopted, []);
     assert.deepEqual(await deps.repo.findByServerId({ workspaceId: input.workspaceId, serverId: "existing" }), before);

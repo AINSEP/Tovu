@@ -502,7 +502,7 @@ it("the real panel keeps an unlisted saved provider connected with its hint and 
   });
   expect(row).toHaveClass("source-control-row-done");
   expect(row?.textContent).toContain("connected");
-  expect(row?.querySelector(".credential-token-hint")?.textContent).toBe("…\u202fsAv4, 24 chars");
+  expect(row?.querySelector(".credential-token-hint")?.textContent).toBe("…sAv4, 24 chars");
   expect(row?.querySelector("input")).toBeNull();
   expect(row?.textContent).toContain("Its plugin is off or missing.");
 });

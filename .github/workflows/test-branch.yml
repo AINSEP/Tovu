@@ -17,6 +17,9 @@ jobs:
   root-tests:
     name: Root tests (shard ${{ matrix.shard }}/8)
     runs-on: ubuntu-latest
+    # Catalog fixtures replace HOME; browser installation and lookup must share a stable cache.
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.cache/ms-playwright
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -40,6 +43,7 @@ jobs:
           cache: npm
           cache-dependency-path: |
             package-lock.json
+            apps/admin/package-lock.json
             apps/site-chat/package-lock.json
       - name: Install root dependencies (website-only, as nightly)
         run: node development/scripts/install-without-desktop.mjs ci
@@ -47,6 +51,9 @@ jobs:
         run: npm run build --workspace=packages/sdk
       - name: Install site-chat dependencies
         run: npm ci --prefix apps/site-chat
+      # Root contracts load the real editor schema and Vitest coverage configuration.
+      - name: Install admin dependencies for root contracts
+        run: npm ci --prefix apps/admin
       - name: Headless Chromium for the layout tests
         run: npx --no-install playwright install --with-deps --only-shell chromium
       - name: Commerce test database
@@ -55,13 +62,17 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y coreutils ffmpeg
-      - name: Test (one shard)
+      # Mitigation for sporadic native V8 jit_page aborts around embedded PGlite lifetimes:
+      # retain real WASM execution, but prevent background optimization from outliving a fixture.
+      # V8 does not allow this flag in NODE_OPTIONS; node:test inherits this CLI flag in its children.
+      - name: Test (one shard; WASM tier-up mitigation)
         env:
           PGHOST: localhost
           PGPORT: 5432
           PGUSER: postgres
           PGPASSWORD: postgres
           TEST_CONCURRENCY: 2
+          TEST_NODE_FLAGS: --no-wasm-tier-up
           TEST_SHARD: ${{ matrix.shard }}/8
           COMMERCE_PG_URL: postgresql://postgres:postgres@localhost:5432/commerce_test
         run: npm test
@@ -99,5 +110,8 @@ jobs:
       # The desktop shares the root install (2026-11-29 single install), so a plain root `npm ci`.
       - run: npm ci
       - run: npm run build --workspace=packages/sdk
+      # Layout assertions run in this job too; browser caches are not shared between jobs.
+      - name: Headless Chromium for the layout tests
+        run: npx --no-install playwright install --with-deps --only-shell chromium
       - name: Test desktop
         run: npm --workspace apps/desktop test

@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after, mock } from "node:test";
+import type { AgentSummary } from "@jini-ai/daemon/http";
 
-import { ownerChatRunHandler, routineCatchUpText } from "../serving-routines.js";
+import * as agents from "#src/assistant/agents";
+
+// A serving-wiring unit test must not depend on a developer's PATH or signed-in CLI accounts.
+// Mock before importing the composition root so its real handler receives this fixed inventory.
+const installedAgents: AgentSummary[] = [{ id: "claude", name: "Claude", available: true, authStatus: "ok" }];
+mock.module("#src/assistant/agents", { namedExports: { ...agents, listAssistantAgents: async () => installedAgents } });
+after(() => mock.restoreAll());
+const { ownerChatRunHandler, routineCatchUpText } = await import("../serving-routines.js");
 
 /**
  * @file P3-T2.T production wiring: the serving bindings install the real owner-chat run handler only
@@ -58,7 +66,7 @@ test("a late run for a creator who still owns the site is prepared with an avail
       appendMessage: async ({ message }: { message: { id: string; role: string; content: string } }) => { messages.push(message); return message; },
     }; } } as never;
   const wiring = ownerChatRunHandler({ routeDeps, access: async ({ actor }) => { asked.push(actor); return true; } }, { acceptanceDeps: deps,
-    agents: { list: async () => [{ id: "claude", name: "Claude Code", available: true, authStatus: "ok" }] },
+    agents: { list: async () => installedAgents },
   });
   assert.ok(wiring.createRunHandler);
   const handler = wiring.createRunHandler({ approvals: { track: () => {}, untrack: async () => {} }, updateRun: ({ patch }) => { patches.push(patch); } });
@@ -70,6 +78,8 @@ test("a late run for a creator who still owns the site is prepared with an avail
   await handle.prepare!(run);
   assert.deepEqual(asked, [{ principalId: "owner-1", workspaceId: "ws-1" }]);
   assert.deepEqual(stores, [{ kind: "user", workspaceId: "ws-1", userId: "owner-1" }], "the conversation is the still-current owner's");
+  const installed = installedAgents.map((agent) => agent.id);
+  assert.equal(installed.includes(String(run.agentId)), true, `chose ${String(run.agentId)} from ${installed.join(", ")}`);
   assert.equal(run.agentId, "claude", "the available injected agent is selected");
   assert.equal((patches[0] as { agentId?: unknown }).agentId, run.agentId);
   assert.equal(messages[0]?.role, "user");

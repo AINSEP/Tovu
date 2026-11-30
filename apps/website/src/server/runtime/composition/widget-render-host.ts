@@ -63,6 +63,8 @@ export const TOVU_WIDGET_RENDER_HOST: WidgetRenderHost = {
       },
       hooks: { field: "data-tovu-field", form: "data-tovu-form", success: "data-jini-form-success", error: "data-tovu-form-error" },
     },
-    newOccurrenceId: randomUUID,
+    // Called through the live `randomUUID` binding, not captured at load, so a controlled id source
+    // (a test pinning crypto.randomUUID for byte-identical exports) reaches every render.
+    newOccurrenceId: () => randomUUID(),
   },
 };

@@ -13,6 +13,10 @@ test("wcmp: page selection reads the site choice, retains off, and leaves static
   // Consent registers settings on its own boot branch; finish it before test writes begin.
   await deps.siteConsentReady;
   const callerPrincipalId = await deps.ownerPrincipalId;
+  // Boot registers every settings namespace's definitions in its own transaction on the one settings
+  // repo; the in-memory repo is not reentrant, so wait for them as the settings routes do before writing.
+  await Promise.all([deps.settingsReady, deps.seoReady, deps.assistantSettingsReady, deps.commentsSettingsReady,
+    deps.executionSettingsReady, deps.settingsUiTabsReady, deps.analyticsSettingsReady]);
   await setSiteAssistantCredential({ repo: deps.siteAssistantCredentialRepo, sealer: deps.siteAssistantSecretSealer,
     keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
   { workspaceId: deps.workspaceId, apiKey: "visitorai-test-key", model: "saved-model" });

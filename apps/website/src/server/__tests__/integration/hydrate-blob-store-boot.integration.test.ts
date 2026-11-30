@@ -122,8 +122,12 @@ test("REGRESSION: a second boot never overwrites a blob the live store already h
     // Second boot against the SAME site dir (a redeploy against the same mounted volume).
     const secondBootDeps = await withHydrationEnv({ siteDir, stockRoot }, () => createSiteRouteDeps());
     const result = await secondBootDeps.blobHydrationReady;
-    assert.equal(result?.status, "already-present");
+    // Hydration now re-verifies a key that is already present (createHostBlobWriteBindings): bytes
+    // that do not hash to their content-addressed key are reported as a failed verification, and
+    // still left untouched rather than replaced by the seed copy.
+    assert.equal(result?.status, "partial", JSON.stringify(result));
     assert.equal(result?.copied, 0);
+    assert.deepEqual(result?.failed, [{ relativePath: storageKey, error: `Stored blob '${storageKey}' failed verification` }]);
 
     assert.deepEqual(
       Buffer.from(await secondBootDeps.blobStore.get({ storageKey })),

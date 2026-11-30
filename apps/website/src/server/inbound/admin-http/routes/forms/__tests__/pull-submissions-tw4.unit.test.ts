@@ -1,4 +1,3 @@
-import { assertAdminDiagnostics } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import '#src/platform/site-dir/__tests__/helpers/isolated-catalog-home';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -6,7 +5,7 @@ import type { FormsRouteDeps } from '../deps.js';
 import { dispatchJsonRequest } from '#src/server/__tests__/helpers/in-process-http';
 import { BASE, WS, fixture, type Register } from '#src/server/__tests__/helpers/admin-route-failures';
 import { registerAdminFormsPullSubmissionsRoute } from '#src/server/runtime/composition/modules/forms-admin';
-import { createRouteIncidentReporter } from '#src/server/__tests__/helpers/route-incident-reporter';
+import { assertIncidentDiagnostics, createRouteIncidentReporter } from '#src/server/__tests__/helpers/route-incident-reporter';
 
 const PATH = `${BASE}/forms/submissions/pull`;
 /** The pull registrar bound to a fresh fixture reporter, as `createApp` binds it to the site's one reporter. */
@@ -58,10 +57,15 @@ stackError.stack = 'private stack';
 const messageError = new Error('private message');
 messageError.stack = undefined;
 for (const [cause, detail] of [[stackError, 'private stack'], [messageError, 'private message'], ['private rejection', 'private rejection']] as const) {
-  test(`pull characterization: failure logs ${detail} under the response reference`, async (t) => {
-    const logged = t.mock.method(console, 'error', () => {});
+  test(`pull characterization: failure logs ${detail} under the response reference`, async () => {
+    // The failure is recorded through the site's composed reporter (`res.locals.failureReporter`, as
+    // createApp binds it), not a raw console line, so the fixture binds a recording one.
+    const incidents = createRouteIncidentReporter();
     const port: NonNullable<FormsRouteDeps['formSubmissionsPull']> = { pull: async () => { throw cause; } };
-    const { app } = fixture(pullRoute, { formSubmissionsPull: port });
+    const { app } = fixture(({ app, deps }) => {
+      app.use((_req, res, next) => { res.locals.failureReporter = incidents.reporter; next(); });
+      registerAdminFormsPullSubmissionsRoute({ app, deps, errors: incidents.errors });
+    }, { formSubmissionsPull: port });
     const result = await dispatchJsonRequest(app, 'POST', PATH);
     assert.equal(result.status, 500);
     const body = result.body as any;
@@ -72,7 +76,7 @@ for (const [cause, detail] of [[stackError, 'private stack'], [messageError, 'pr
     assert.equal(body.details.failure.errorId, body.errorId);
     assert.equal(body.details.failure.cause, "The error ID identifies the server report.");
     assert.equal(body.details.failure.step, "forms.submissions.pull");
-    assertAdminDiagnostics({ calls: logged.mock.calls.map(call => call.arguments), operation: "[forms-pull]", diagnostics: [new RegExp(detail)] });
+    assert.deepEqual(assertIncidentDiagnostics({ incidents, step: 'forms-pull', diagnostics: [new RegExp(detail)] }), [body.errorId]);
   });
 }
 

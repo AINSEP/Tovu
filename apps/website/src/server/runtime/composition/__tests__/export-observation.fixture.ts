@@ -75,7 +75,7 @@ export function exportObservationFixture({ t, mode = "ready" }: { t: TestContext
   const executor = createAssistantToolExecutor({ registry, surfaceExchanges, reporter, observability });
   const http = ({ method = "POST", body }: { method?: "POST" | "GET"; body?: unknown } = {}) =>
     dispatchJsonRequest(app, method, EXPORT_PATTERN.replace(":workspaceId", deps.workspaceId), body);
-  const tool = ({ toolId = "deployment_trigger_export", input }: { toolId?: string; input?: unknown } = {}) =>
+  const tool = ({ toolId = "deployment_trigger_export", input = {} }: { toolId?: string; input?: unknown } = {}) =>
     executor.execute({ principal: { id: "owner" }, run: { id: "export-fixture" }, toolId, input });
   return { http, tool, calls, logs, observed, root, settled: settled.promise, entered: entered.promise, release: () => release.resolve() };
 }

@@ -110,7 +110,7 @@ const MAX_SCAN_BYTES = 8 * 1024 * 1024;
 
 // Built at runtime, matching __tests__/secret-scan-guard.test.ts's own PEM fixture technique: the
 // literal PEM header text, written whole, is itself a tracked credential-shaped string that this
-// file's own repo-wide scan would flag, so the two ALLOWLIST entries below reference this instead
+// file's own repo-wide scan would flag, so the ALLOWLIST entries below reference this instead
 // of writing that text out directly.
 const PEM_HEADER_VALUE = ["-----BEGIN", "PRIVATE", "KEY-----"].join(" ");
 
@@ -127,20 +127,16 @@ interface AllowlistEntry {
 // Every entry here was individually verified NOT to be a real credential (2026-09-02 security
 // audit that shipped with this check) before being added. Scoped to (file, pattern, value) — see
 // header.
+// History scanning also reads deleted files: retain reviewed exemptions while their blobs remain
+// reachable. Being absent from `git ls-files` does not make a historical exemption obsolete.
+// owner decision 2026-11-30: keep the reviewed localhost-key exemption for history scans.
 const ALLOWLIST: readonly AllowlistEntry[] = [
-  {
-    file: "development/e2e/byok-google-tool-schema.spec.ts",
-    patternName: "Google API key (AIza)",
-    value: "AIzaTest-FAKE-GEMINI-KEY-NOT-REAL-0000000000",
-    reason:
-      "Synthetic FAKE_GEMINI_KEY fixture (44 chars, self-identifying 'Test-Fake' body) exceeds the real 39-char AIza length — see file header's exact-length-trap note for why this needs an explicit allowlist entry despite the lookaround anchor being correct. (In practice this pattern's lookaround means this value never actually matches, since 44 valid-charset chars follow the AIza prefix; the entry is kept as documentation and a backstop.)",
-  },
   {
     file: "apps/admin/.certs.disabled/localhost-key.pem",
     patternName: PEM_PATTERN_NAME,
     value: PEM_HEADER_VALUE,
     reason:
-      "mkcert-issued localhost dev TLS private key. Confirmed inert 2026-09-02: apps/admin/vite.config.ts reads from .certs/, not .certs.disabled/, and no tracked source references the .certs.disabled path. Throwaway, regenerable via `mkcert localhost 127.0.0.1 ::1`, not a real secret.",
+      "mkcert-issued localhost dev TLS private key. Confirmed inert 2026-09-02: apps/admin/vite.config.ts reads from .certs/, not .certs.disabled/, and no tracked source references the .certs.disabled path. Throwaway, regenerable via mkcert; removed from tracking in a02fa03f3d but still reachable in git history.",
   },
   {
     file: "ADS-memory/reports/swarm-consensus/offloads/2026-08-12-deploy/sonnet5-round3.md",
@@ -157,7 +153,9 @@ function gitCommand(_required: Record<string, never>, _options: Record<string, n
 }
 
 const checkOptions = {
-  runner: (args: Parameters<Parameters<typeof createRepoSecretCheck>[0]["runner"]>[0], options: Parameters<Parameters<typeof createRepoSecretCheck>[0]["runner"]>[1]) => execFileSync(gitCommand({}), [...args], options),
+  // Default maxBuffer: `git ls-files -z` for this repo is past Node's 1 MiB default (ENOBUFS), and the
+  // library passes no maxBuffer for that call. Calls that pass their own keep it.
+  runner: (args: Parameters<Parameters<typeof createRepoSecretCheck>[0]["runner"]>[0], options: Parameters<Parameters<typeof createRepoSecretCheck>[0]["runner"]>[1]) => execFileSync(gitCommand({}), [...args], { maxBuffer: 64 * 1024 * 1024, ...options }),
   fs, skipExtensions: SKIP_EXTENSIONS, maxScanBytes: MAX_SCAN_BYTES, exemptions: ALLOWLIST,
   stdout: (text: string) => console.log(text), stderr: (text: string) => console.error(text),
   copy: {

@@ -18,7 +18,7 @@ const BODY_JSON = { type: "doc", content: [{ type: "paragraph", content: [{ type
 
 test("PUT posts/:postId 400 VALIDATION_ERROR when expectedVersion is above the safe-integer range", async (t) => {
   const server = createServer(createInMemoryApp());
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
   const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

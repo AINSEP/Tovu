@@ -86,7 +86,7 @@ test("frozen fixture [postgres]: replayed sealed bytes open, refresh under the l
     : { status: 400, json: { error: "invalid_grant" } } });
   assert.equal(await h.service.tokenResolver.resolveAccessToken({ serverId: FROZEN_SERVERS.oauth }), REFRESHED.accessToken);
   assert.equal(h.server.requests.length, 1);
-  assert.deepEqual(nonZero(h.io.repo), { findByServerId: 4, releaseOAuthRefreshLease: 1, tryClaimOAuthRefreshLease: 1, upsert: 1 });
+  assert.deepEqual(nonZero(h.io.repo), { findByServerId: 4, releaseOAuthRefreshLease: 1, tryClaimOAuthRefreshLease: 1, updateOAuthRuntime: 1 });
   assert.deepEqual(nonZero(h.io.sealer), { open: 4, seal: 1 });
   const common = { workspaceId: FROZEN_WORKSPACE, enabled: true, writeAllowedToolNames: "", principalId: "principal-frozen" };
   await saveExternalMcpServer(h.store, { ...common, serverId: FROZEN_SERVERS.static, label: "Static HTTP renamed", transport: "streamable_http",
@@ -113,9 +113,11 @@ test("frozen fixture [postgres]: replayed sealed bytes open, refresh under the l
     assert.deepEqual(changedColumns(vaultRow(vaultBefore, rewritten), vaultRow(vaultAfter, rewritten)),
       ["created_at", "id", "label", "sealed_ciphertext", "sealed_nonce", "updated_at"]);
   }
+  // Owner edits go through the versioned update (optimistic concurrency) and bump `version`;
+  // the OAuth refresh is a runtime write that leaves the configuration version alone.
   const expectedChanges: Record<string, string[]> = {
-    [FROZEN_SERVERS.env]: ["env_secret_id", "updated_at"],
-    [FROZEN_SERVERS.static]: ["label", "updated_at"],
+    [FROZEN_SERVERS.env]: ["env_secret_id", "updated_at", "version"],
+    [FROZEN_SERVERS.static]: ["label", "updated_at", "version"],
     [FROZEN_SERVERS.oauth]: ["oauth_expires_at", "oauth_secret_id", "updated_at"],
   };
   for (const serverId of Object.values(FROZEN_SERVERS)) {

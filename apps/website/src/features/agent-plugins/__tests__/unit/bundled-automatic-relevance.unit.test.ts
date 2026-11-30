@@ -52,9 +52,12 @@ for (const [query, expected] of [
       ask: async () => { throw new Error('Auto must not ask'); },
       saveAuto: async () => {}, publish: async () => {},
     } });
-    // Jini 3665df68: Auto delivers the top-ranked plugin's guidance in full and discloses the rest in a note.
+    // Jini automatic-use.ts primaryMatch: a fresh query preflight delivers the top match, its companions and up
+    // to three more relevant plugins in full; every other enabled plugin is listed in the catalog note.
     const note = await controller.prepare({ query });
-    assert.deepEqual([...note.matchAll(/\(([^()\s]+)\) — /g)].map(match => match[1]).sort(), ranked.slice(1).sort());
-    assert.deepEqual(loaded, ranked.slice(0, 1));
+    assert.deepEqual(loaded, ranked);
+    for (const pluginId of ranked) assert.ok(note.includes(`Guidance: ${pluginId}`), `missing full guidance for ${pluginId}`);
+    const catalogued = [...note.matchAll(/^- \S+ \(([^()\s]+)\): /gm)].map(match => match[1]).sort();
+    assert.deepEqual(catalogued, candidates.map(plugin => plugin.pluginId).filter(pluginId => !ranked.includes(pluginId)).sort());
   });
 }

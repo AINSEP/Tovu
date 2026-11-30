@@ -9,6 +9,7 @@ import { Roles } from "../index";
 import { RolesSection, type RoleCreateFormController, type RoleRowController } from "@jini-ai/admin/roles/RolesSection";
 import { useRoles, type RolesController } from "@jini-ai/admin/roles/hooks/use-roles.hooks";
 import { ROLES_API_ERRORS } from "../roles-host-binding";
+import { ApiError } from "@/lib/admin-http/request";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { createFakeRolesPort } from "@jini-ai/user-management/react/testing";
 import { t as realT } from "@jini-ai/admin/roles/roles-i18n";
@@ -503,7 +504,9 @@ describe("permission removal is confirmed first (real hook, fake port)", () => {
     const listPermissions = port.listPolicyPermissions;
     let unavailable = true;
     port.listPolicyPermissions = async id => {
-      if (unavailable) throw new Error("policy store unavailable");
+      // An ApiError, as the real HTTP port throws: since f4b1a25333 describeApiError shows the
+      // server's message only for an ApiError, and a plain Error gets the call site's fallback.
+      if (unavailable) throw new ApiError({ message: "policy store unavailable", status: 503 });
       return listPermissions(id);
     };
     const { result } = renderHook(() => useRoles({ port, errors: ROLES_API_ERRORS, useAdminLocale }), { wrapper });

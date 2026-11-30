@@ -25,23 +25,24 @@ function harness(overrides: Record<string, unknown>) {
     return capture;
   };
 }
-// F1.2/F4.1: omitted flags/description, unscoped repository calls, or leaked fields must fail.
+// F1.2/F4.1: omitted flags/description/version, unscoped repository calls, or leaked fields must fail.
+// `version` is the editor basis the admin sends back as `expectedVersion` on PATCH.
 test("policy and role lists scope repository reads and project custom and built-in flags", async () => {
   const invoke = harness({
     policyRepo: { list: async (input: unknown) => {
       assert.deepEqual(input, { workspaceId: "ws-7" });
-      return [{ id: "policy-7", workspaceId: "ws-7", name: "Review", description: "Review content", isBuiltin: false, isFrozen: true, internal: "hidden" }];
+      return [{ id: "policy-7", workspaceId: "ws-7", name: "Review", description: "Review content", isBuiltin: false, isFrozen: true, version: 4, internal: "hidden" }];
     } },
     roleRepo: { list: async (input: unknown) => {
       assert.deepEqual(input, { workspaceId: "ws-7" });
-      return [{ id: "role-7", workspaceId: "ws-7", name: "Reviewer", isBuiltin: true, internal: "hidden" }];
+      return [{ id: "role-7", workspaceId: "ws-7", name: "Reviewer", isBuiltin: true, version: 2, internal: "hidden" }];
     } },
   });
   assert.deepEqual(await invoke("/policies"), { statusCode: 200, jsonBody: { policies: [
-    { id: "policy-7", workspaceId: "ws-7", name: "Review", description: "Review content", isBuiltin: false, isFrozen: true },
+    { id: "policy-7", workspaceId: "ws-7", name: "Review", description: "Review content", isBuiltin: false, isFrozen: true, version: 4 },
   ] } });
   assert.deepEqual(await invoke("/roles"), { statusCode: 200, jsonBody: { roles: [
-    { id: "role-7", workspaceId: "ws-7", name: "Reviewer", isBuiltin: true },
+    { id: "role-7", workspaceId: "ws-7", name: "Reviewer", isBuiltin: true, version: 2 },
   ] } });
 });
 test("missing policy returns RESOURCE_NOT_FOUND without listing orphan permission rows", async () => {

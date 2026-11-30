@@ -22,6 +22,9 @@ test('tovu-starter keeps its historical key for stock, preview-prefixed, static-
   const stock = run({ scriptSrc: 'https://site.example/theme-assets/tovu-starter/scripts/theme-toggle.js', seeded: { [ORIGINAL_KEY]: 'light' } });
   assert.deepEqual(stock.reads.includes(ORIGINAL_KEY), true, 'existing visitors keep their saved preference');
   assert.deepEqual(stock.writes.map(([key]) => key), [ORIGINAL_KEY]);
+  const stockPreview = run({ scriptSrc: '/preview/theme-assets/tovu-starter/scripts/theme-toggle.js', seeded: { [ORIGINAL_KEY]: 'light' } });
+  assert.deepEqual(stockPreview.reads, [ORIGINAL_KEY]);
+  assert.deepEqual(stockPreview.writes.map(([key]) => key), [ORIGINAL_KEY]);
   const preview = run({ scriptSrc: '/preview/theme-assets/other-copy/scripts/theme-toggle.js' });
   assert.deepEqual(preview.writes.map(([key]) => key), ['other-copy:mode']);
   for (const scriptSrc of ['/scripts/theme-toggle.js', '', undefined]) {

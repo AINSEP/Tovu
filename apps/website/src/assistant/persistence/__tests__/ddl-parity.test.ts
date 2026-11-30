@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 import { CHAT_HISTORY_DDL, createChatHistoryStore } from "@jini-ai/chat/store/sqlite";
 import { activeRunIndexStatement } from "../../../platform/db/migrations/chat/0003_active_run_index.js";
+import { chatPinnedStatements } from "../../../platform/db/migrations/chat/0004_chat_pinned.js";
 import { CHAT_MIGRATIONS } from "../../../platform/db/migrations/index.js";
 
 /**
@@ -39,9 +40,11 @@ function normalizeDdl(sql: string): string {
     .toLowerCase();
 }
 
-/** Apply the existing host-owned forward index step without rewriting the frozen baseline. */
+/** Apply the existing host-owned forward steps (0003 active-run index, 0004 pinned column and
+ *  cleanup index) without rewriting the frozen baseline. */
 function migratedChatHistoryDdl(): string {
-  return `${normalizeDdl(readFileSync(MIGRATION_PATH, "utf8"))}\n${activeRunIndexStatement({ dialect: "sqlite" }, {})};`;
+  const forward = [activeRunIndexStatement({ dialect: "sqlite" }, {}), ...chatPinnedStatements({ dialect: "sqlite" }, {})];
+  return `${normalizeDdl(readFileSync(MIGRATION_PATH, "utf8"))}\n${forward.map(statement => `${statement};`).join("\n")}`;
 }
 
 /** Applies a DDL blob to a fresh in-memory database and returns its resulting shape. */
@@ -67,6 +70,7 @@ function schemaShapeOf(ddl: string): { tables: string[]; columns: Record<string,
 describe("ai_chats DDL parity with @jini-ai/chat/store/sqlite", () => {
   it("produces the identical schema to CHAT_HISTORY_DDL", () => {
     assert.ok(CHAT_MIGRATIONS.some(step => step.id === "0003_active_run_index"), "the forward index step must remain registered");
+    assert.ok(CHAT_MIGRATIONS.some(step => step.id === "0004_chat_pinned"), "the forward pinned-column step must remain registered");
     assert.deepEqual(
       schemaShapeOf(migratedChatHistoryDdl()),
       schemaShapeOf(CHAT_HISTORY_DDL),

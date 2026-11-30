@@ -69,7 +69,8 @@ const HAND_BUILT_FLAG_SITES: Readonly<Record<string, string>> = {
   "server/inbound/assistant/durable-run-routes.ts": "local variable asking the registry whether a tool id is read-only; sets nothing",
 };
 
-/** Sites that match the scan but are not tool flags: SQLite open options and the open function itself. */
+/** Sites that match the scan but are not tool flags: SQLite open options, the open function itself,
+ *  and local names that happen to be called `readOnly`. */
 const NOT_A_TOOL_FLAG_SITES: readonly string[] = [
   "platform/site-dir/read-applied-schema-identity.ts",
   "platform/site-dir/duplicate-content-db.ts",
@@ -78,6 +79,12 @@ const NOT_A_TOOL_FLAG_SITES: readonly string[] = [
   "server/runtime/composition/other-site-keys.ts",
   "server/runtime/composition/peer-site-reads.ts",
   "server/runtime/composition/database-transfer-adapters.ts",
+  // SQLite `{ readOnly: true }` open option for the portability snapshot read.
+  "server/runtime/composition/site-portability.ts",
+  // A local `readOnly(what)` thrower for write ports a lock-free import-history read must never call.
+  "server/runtime/composition/site-import-index-state.ts",
+  // A local Set of run consent keys that grant no write access; no tool descriptor is touched.
+  "server/inbound/assistant/run-has-write-access.ts",
 ];
 
 const FLAG_ASSIGNMENT = /\breadOnly\??(:| =)/;

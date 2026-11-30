@@ -72,6 +72,16 @@ const LATIN_SCRIPT_LOCALES = ["es", "id", "de", "pt-BR", "pl", "hu", "fr", "tr",
  * the word is the real one in that language; a forgotten translation goes in the dictionary instead.
  */
 const SAME_AS_ENGLISH: Readonly<Record<string, readonly string[]>> = {
+  // Routines uses the local AI vocabulary: these words are spelled the same in these locales.
+  Agent: ["de", "pl", "fr"],
+  Model: ["id", "pl", "tr"],
+  Prompt: ["de", "pt-BR", "it"],
+  Routines: ["fr"],
+  // Storage uses established computing loans; French "exports" is also the plural of "export".
+  Cache: ["id", "de", "pt-BR", "fr", "it"],
+  Exports: ["fr"],
+  Screenshots: ["de"],
+  Uploads: ["de"],
   // Software nouns these languages borrow unchanged.
   Alt: ["es", "id", "de", "pt-BR", "pl", "hu", "fr", "it"],
   // "Animation" has the same spelling in German and French; Kuinetic is the product name.

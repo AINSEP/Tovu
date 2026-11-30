@@ -30,7 +30,7 @@ async function startServer() {
     pluginExportRender: { headHtml: () => PLUGIN_HEAD, declaredHosts: () => undefined } as unknown as CommerceSiteTestDeps["pluginExportRender"],
   };
   const server = createServer(createApp({ ...createRouteDeps(), ...overrides } as CommerceSiteTestDeps));
-  server.listen(0);
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   return { server, baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}` };
 }

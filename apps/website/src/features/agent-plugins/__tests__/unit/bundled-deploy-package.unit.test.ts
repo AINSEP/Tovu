@@ -79,7 +79,8 @@ for (const host of HOST_PLUGINS) {
     assert.equal(parsed.ok && parsed.manifest.name, host.pluginId);
     assert.deepEqual(parsed.ok ? parsed.warnings : ["unreachable"], []);
     const metadata = (manifest as { extensions: { jini: { id: string; displayName: string; provides: string[] } } }).extensions.jini;
-    assert.deepEqual([metadata.id, metadata.provides], [`tovu/${host.pluginId}`, [...TARGETS.filter(target => target.pluginId === host.pluginId).map(target => `deploy-target:${target.id}`), ...(EXTRA_PROVIDES[host.pluginId] ?? [])]]);
+    // The hosting packages now ship from Jini's packages/agent-plugins, under the neutral `jini/` namespace.
+    assert.deepEqual([metadata.id, metadata.provides], [`jini/${host.pluginId}`, [...TARGETS.filter(target => target.pluginId === host.pluginId).map(target => `deploy-target:${target.id}`), ...(EXTRA_PROVIDES[host.pluginId] ?? [])]]);
     const mcp = parseAgentPluginMcpConfig({ value: await readPackageJson("mcp.json", packageRoot) });
     assert.deepEqual(mcp.ok ? mcp.config.serverIds : ["unreachable"], []);
     assert.match(await readFile(path.join(packageRoot, "skills", host.pluginId, "SKILL.md"), "utf8"), new RegExp(`^---\nname: ${host.pluginId}\n`));

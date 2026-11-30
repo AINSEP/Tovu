@@ -13,11 +13,11 @@
  *
  * ## `purge_after` is NOT retroactive, deliberately
  *
- * A row trashed 90 days ago does not get `trashed_at + 60 days` — that would purge it the instant
+ * A row trashed 90 days ago does not get `trashed_at + TRASH_RETENTION_DAYS` (30) — that would purge it the instant
  * this feature ships, silently destroying data the user never agreed to lose. Backfilled rows get
- * `<backfill run time> + 60 days`: the retention clock starts when the FEATURE starts.
+ * `<backfill run time> + TRASH_RETENTION_DAYS`: the retention clock starts when the FEATURE starts.
  * `trashed_at` keeps the true original timestamp, so the screen can honestly say "deleted 90 days
- * ago" while the countdown reads 60.
+ * ago" while the countdown reads 30.
  *
  * ## Marker literals — each one checked against the live schema, not against the design doc
  *
@@ -58,6 +58,7 @@ import { computePurgeAfter } from "../../apps/website/src/features/trash/index.j
 import { TRASH_RETENTION_DAYS } from "../../apps/website/src/server/runtime/composition/trash-retention.js";
 import { openContentDb, openContentDbReadOnly } from "../../apps/website/src/platform/db/sqlite/content-db.js";
 import { SqliteDbOpsAdapter } from "../../apps/website/src/platform/db/sqlite/db-ops.js";
+import { processCopyCoordinator } from "../../apps/website/src/platform/db/sqlite/copy-coordinator.js";
 import { resolveExistingDbPath } from "./backfill-db-path.js";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..");
@@ -272,7 +273,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const dbOps = new SqliteDbOpsAdapter({ db, filePath: dbPath });
+  const dbOps = new SqliteDbOpsAdapter({ db, filePath: dbPath, copies: processCopyCoordinator });
   const restorePoint = await dbOps.captureRestorePoint({ scopeId: "backfill-trashed-items" });
   console.log(`RESTORE POINT CAPTURED: artifactRef='${restorePoint.artifactRef}' watermarkAtCapture=${restorePoint.watermarkAtCapture}`);
 

@@ -1,3 +1,4 @@
+import { isolatedCatalogHome as home } from "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -10,6 +11,7 @@ import { openSiteStore } from "#src/server/runtime/composition/open-site-store";
 import { STORAGE_SECRET_FILENAME } from "#src/server/runtime/composition/storage-secret";
 import { runInitCommand } from "../../commands/init.js";
 import { assertSiteOwnerLogin } from "../../../platform/site-dir/__tests__/helpers/assert-site-owner-login.js";
+import { forceRemove } from "#src/features/agent-plugins/__tests__/fixtures/force-remove";
 
 /**
  * @file `tovu init --storage postgres` on the local Postgres server (temp databases, dropped WITH
@@ -28,27 +30,24 @@ const TAKEN_DB = "tovu_r1f2_init_taken";
 const URL_ENV = "TOVU_R1F2_INIT_URL";
 
 let parent: string;
-let home: string;
-const saved = { HOME: process.env.HOME, TOVU_SITE_KEY: process.env.TOVU_SITE_KEY, TOVU_ADMIN_PASSWORD: process.env.TOVU_ADMIN_PASSWORD };
+const saved = { TOVU_SITE_KEY: process.env.TOVU_SITE_KEY, TOVU_ADMIN_PASSWORD: process.env.TOVU_ADMIN_PASSWORD };
 
 before(() => {
   process.env.TOVU_ADMIN_PASSWORD = "postgres-inherited-password-fixture";
   parent = fs.mkdtempSync(path.join(os.tmpdir(), "r1f2-init-pg-"));
-  // The sealed case makes the new site's key file; keep it out of the real ~/.tovu.
-  home = fs.mkdtempSync(path.join(os.tmpdir(), "r1f2-home-"));
-  process.env.HOME = home;
+  // The imported fixture isolates HOME and the desktop/app-data paths before composition loads.
+  // Changing HOME alone leaves boot-pinned catalog paths pointing at the owner's profile.
   process.env.TOVU_SITE_KEY = randomBytes(32).toString("hex");
 });
 
-after(() => {
+after(async () => {
   delete process.env[URL_ENV];
   for (const [key, value] of Object.entries(saved)) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   }
   for (const db of [ENV_DB, SEALED_DB, TAKEN_DB]) psql({ database: "postgres", sql: `DROP DATABASE IF EXISTS ${db} WITH (FORCE);` });
-  fs.rmSync(parent, { recursive: true, force: true });
-  fs.rmSync(home, { recursive: true, force: true });
+  await forceRemove(parent);
 });
 
 function readMeta(dir: string): Record<string, unknown> {

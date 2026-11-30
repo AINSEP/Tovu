@@ -72,7 +72,7 @@ export function buildContractProbeRequest(
     workspaceId: string;
     headers: Record<string, string>;
   },
-  { formSlug }: { formSlug?: string } = {},
+  { formSlug, ifMatch }: { formSlug?: string; ifMatch?: string } = {},
 ): ContractProbeRequest {
   const params: Record<string, string> = {
     workspaceId: probeType === "WORKSPACE_404" ? "does-not-exist-workspace" : workspaceId,
@@ -94,11 +94,14 @@ export function buildContractProbeRequest(
   }
 
   const body = probeBody({ operation, probeType });
+  // A whole-set replace (replace_media_providers) refuses a missing last-read basis with 409 before
+  // it looks at the body, so its other conditions need the live ETag the caller just read.
+  const basis = ifMatch === undefined ? headers : { ...headers, "if-match": ifMatch };
   return {
     probeType: actualProbeType,
     expectedStatus,
     url: buildUrl(operation, params),
-    headers: body === undefined ? headers : { ...headers, "content-type": "application/json" },
+    headers: body === undefined ? basis : { ...basis, "content-type": "application/json" },
     body,
   };
 }

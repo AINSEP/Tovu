@@ -6,6 +6,7 @@ import express from 'express';
 import type { VaultRepoPort } from '@jini-ai/core/contracts/vault';
 import { createCapturingResponse, extractRouteHandler } from '#src/server/__tests__/helpers/http-test-server';
 import { portFake } from '#src/server/__tests__/helpers/port-fake';
+import { VendorCredentialSetVaultRepo } from '#src/features/vendor-credentials/vault-adapter';
 import type { LoadedDeployTarget, DeployTargetRegistry } from '@jini-ai/devops/deploy/site/deploy-targets/types';
 import { registerAdminPublishSiteRoutes, type AdminPublishSiteDeps } from '#src/server/runtime/composition/modules/system-deploy';
 
@@ -25,7 +26,9 @@ test('publish preview logs registry refusals and redacts credential metadata rea
   let reads = 0;
   registerAdminPublishSiteRoutes({ errors: routeErrors, app, deps: portFake<AdminPublishSiteDeps>({ workspaceId: 'ws', publishExecutionMode: 'hosted-api-only',
     authorize: async () => ({ allowed: true, reason: 'owner' }), loadDeployTargets: async () => registry,
-    vendorCredentialSetRepo: { vault: portFake<VaultRepoPort>({ list: async () => { reads++; throw new Error('private credential database'); } }) },
+    // The store reads through the repo's host-bound vault collaborator (`credentialVault`), so the fake is the
+    // real Tovu vault repo over a vault whose metadata read fails.
+    vendorCredentialSetRepo: new VendorCredentialSetVaultRepo({ vault: portFake<VaultRepoPort>({ list: async () => { reads++; throw new Error('private credential database'); } }) }),
   }) });
   const { res, capture } = createCapturingResponse(); res.locals.principal = { id: 'owner' };
   await extractRouteHandler(app, 'get', `${ROOT}/publish/preview`)({ params: { workspaceId: 'ws' }, query: { target: 'fixture' } }, res);

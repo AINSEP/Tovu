@@ -66,6 +66,10 @@ export const PageEditor = bindPageEditor({
     pagePreviewYoutubeIds,
     previewIframeSandbox: PAGE_PREVIEW_IFRAME_SANDBOX,
     videoLink: ({ id }) => `https://www.youtube.com/watch?v=${id}`,
-    isDevMode: import.meta.env.DEV,
+    // A getter, read on each render rather than once at import, so the dev-only phase log follows
+    // the current `import.meta.env.DEV` (identical in a built bundle; lets a test stub it).
+    get isDevMode() {
+      return import.meta.env.DEV;
+    },
   },
 });

@@ -1,0 +1,91 @@
+## apps/website/src/features/deployments/static-publish/__tests__/adapter.unit.test.ts
+- publishStaticSite: a form receiver that cannot be prepared stops the publish; a prepared one saves its key at the published URL, and a failed save only warns
+    failureType: 'testCodeFailure' | error: |- | expected: true
+- publishStaticSite: a connection changed after domain review is refused before export, and registry refusals are logged
+    failureType: 'testCodeFailure' | error: |- | expected: true | actual: false
+## apps/website/src/features/deployments/static-publish/__tests__/deploy-public-url.integration.test.ts
+- publishing with stored localhost renders canonical and og:url for the deploy target
+    failureType: 'testCodeFailure' | error: |- | {"ok":false,"code":"EXPORT_FAILED","message":"export failed before publishing could start: fetch failed"} | expected: true | actual: false
+- publishing with refused legacy loopback renders canonical and og:url for the deploy target
+    failureType: 'testCodeFailure' | error: |- | {"ok":false,"code":"EXPORT_FAILED","message":"export failed before publishing could start: fetch failed"} | expected: true | actual: false
+- publishing with another public origin renders canonical and og:url for the deploy target
+    failureType: 'testCodeFailure' | error: |- | {"ok":false,"code":"EXPORT_FAILED","message":"export failed before publishing could start: fetch failed"} | expected: true | actual: false
+- publishing with destination subpath renders canonical and og:url for the deploy target
+    failureType: 'testCodeFailure' | error: |- | {"ok":false,"code":"EXPORT_FAILED","message":"export failed before publishing could start: fetch failed"} | expected: true | actual: false
+## apps/website/src/features/deployments/static-publish/__tests__/inspection.unit.test.ts
+- a connection that cannot be opened refuses with the repair step and never echoes the vault fault
+    failureType: 'testCodeFailure' | error: |- | expected: 1 | actual: 0
+## apps/website/src/features/deployments/static-publish/__tests__/publish-run.unit.test.ts
+- startPublishRun: a history-store failure never changes the reported outcome — best-effort only
+    failureType: 'testCodeFailure' | error: 'the history failure is logged' | expected: true
+- a registry reload failure logs a sanitized warning and preserves outcome-only history
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/features/external-mcp/__tests__/external-mcp-frozen-db.postgres.test.ts
+- frozen fixture [postgres]: replayed sealed bytes open, refresh under the lease, re-save and survive a reconnect
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/features/external-mcp/__tests__/probe-card-binding.unit.test.ts
+- test connection does not run a live probe for an unchanged unapproved proposal # TODO B199: the readiness check runs the injected live probe although its documented contract is no network call; owner decides which side moves
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/features/fs-files/__tests__/copy-tool.test.ts
+- safe fetch refusals propagate in caller-safe form without writing
+    failureType: 'testCodeFailure' | error: |- | expected: true | actual: false
+## apps/website/src/features/identity/__tests__/default-credential-exposure.test.ts
+- REGRESSION: the shipped admin UI source does not contain the seeded default password
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- the credential checker CLI succeeds when invoked as the entry point
+    failureType: 'testCodeFailure' | error: |- | expected: 0 | actual: 1
+## apps/website/src/features/identity/__tests__/repo.sqlite.test.ts
+- SQLite API keys use the supplied handle for reads, updates and workspace isolation
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- SQLite API keys use the supplied kernel for reads, updates and workspace isolation
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/features/mail/__tests__/activity.repo.dialects.test.ts
+- derives use from the key prefix and outcome from the ledger plus the most severe feedback
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- filters by outcome, use and exact recipient (case-insensitive); pages by position and skip
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- get returns the record with its feedback timeline, or null; a send without a message id has none
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: 'bounced'
+- derives use from the key prefix and outcome from the ledger plus the most severe feedback
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- filters by outcome, use and exact recipient (case-insensitive); pages by position and skip
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- get returns the record with its feedback timeline, or null; a send without a message id has none
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: 'bounced'
+## apps/website/src/features/media/__tests__/content-duplicate.media.test.ts
+- the copy gets its OWN rendition rows — renditions are keyed by asset id, so a shared one would 404
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/features/media/__tests__/large-upload-routing.test.ts
+- the routed-to tool exists and its own cap matches the figure the routing states
+    failureType: 'testCodeFailure' | error: |- | 'Put an image or video saved in this site or the owner-picked folder into the media library. Find the file with fs_list_files first, then pass the same root and relative path that fs_read_file takes. Use site for a logo  | expected: | actual: 'Put an image or video saved in this site or the owner-picked folder into the media library. Find the file with 
+## apps/website/src/features/media/__tests__/publish-content.overwrite.test.ts
+- a locally replaced file packs and overwrites the same media identity on live
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: '6bb501da4494221bc2747ca3afd18a510541f25c4070ff23e43f3975c801c24c' | actual: 'b15fcdf0fed719cfd376ccd6e4a55f7236164758002ef9e1589d74dbb864f62b'
+- recording failure restores source and metadata through the replacement seam
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- rollback can restore a replacement that also trashed the media row
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/features/media/__tests__/publish-content.write.test.ts
+- the change-set summary names a reused blob when the bytes were already there
+    failureType: 'testCodeFailure' | error: 'Stored blob key does not match the fenced key'
+## apps/website/src/features/media/__tests__/repo.contract.test.ts
+- [sqlite] save() then findById() round-trips
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- [sqlite] save() preserves populated nullable metadata and can clear it
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- [sqlite] remove() deletes the row
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- [pglite] save() then findById() round-trips
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- [pglite] save() preserves populated nullable metadata and can clear it
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- [pglite] remove() deletes the row
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- [sqlite] insertIfAbsent() and saveIfVersion() preserve authored nullable metadata
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- [pglite] insertIfAbsent() and saveIfVersion() preserve authored nullable metadata
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+  (+4 more failing tests in this file)
+## apps/website/src/features/media/__tests__/upload-limit-single-source.test.ts
+- the upload route's JSON body limit still fits the limit once base64 inflates it
+    failureType: 'testCodeFailure' | error: 'a limit-sized video would be refused by the body parser' | expected: true | actual: false

@@ -27,6 +27,8 @@ async function harness(t: TestContext) {
   const runsEntered: string[] = [];
   /** Counts lookups so a test can revoke the credential part-way down the chain. */
   const credential = { lookups: 0, validForLookups: Number.POSITIVE_INFINITY };
+  /** The scope's composed reporter: a sentinel the chain only passes through to the lowering route. */
+  const reporter = Object.freeze({});
   const runCredentials = { resolveCaller: ({ token }: { token: string }) => {
     if (token !== RUN_TOKEN) return undefined;
     credential.lookups += 1;
@@ -44,11 +46,15 @@ async function harness(t: TestContext) {
   ], "token gate, parser, a site-owned route, the per-run re-resolve and the delegated re-check, in this order");
   await evaluateDaemonStatements(chain, {
     app, express, bearerTokenFromHeader, runCredentials, DELEGATED_TOOL_CALLS_PATH, resolveDiscoveryCaller,
-    toolAccessRuns: new Map(), revokedToolRuns: new Set(), lifecycle: {}, cleanupFailures: new Set(),
+    toolAccessRuns: new Map(), revokedToolRuns: new Set(), lifecycle: {}, cleanupFailures: new Set(), reporter,
     requireAgentDaemonToken: (input: Parameters<typeof requireAgentDaemonToken>[0], options: {}) => requireAgentDaemonToken({ ...input, env: { [AGENT_DAEMON_TOKEN_ENV_VAR]: PROXY_TOKEN } }, options),
     siteTools: { withRun: ({ runId, fn }: { runId: string; fn: () => void }) => { runsEntered.push(runId); fn(); } },
     // Stands for every site-owned route mounted below the parser: it answers with the body it was given.
-    mountToolAccessLowering: ({ app: target }: { app: express.Express }) => { target.post("/site-owned", (req, res) => { res.json({ parsed: req.body }); }); },
+    // It is also handed the scope's reporter (the lowering route records its failures through it).
+    mountToolAccessLowering: ({ app: target, reporter: given }: { app: express.Express; reporter: unknown }) => {
+      assert.equal(given, reporter);
+      target.post("/site-owned", (req, res) => { res.json({ parsed: req.body }); });
+    },
   });
   app.post(DELEGATED_TOOL_CALLS_PATH, (req, res) => { delegated.push(req.body); res.json({ handled: true }); });
   const server = createServer(app);

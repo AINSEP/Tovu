@@ -1,0 +1,700 @@
+Desktop tests | test | Websites fits at 375px with every nav control and header action inside the page
+Desktop tests | test | narrow collapsed multi-tab content fills the dialog, and the desktop single-tab dialog uses its one column
+Desktop tests | file | src/renderer/websites-width.test.ts
+Root tests (shard 1/8) | test | a boot pass rejecting with a non-Error value logs that raw value and still settles
+Root tests (shard 1/8) | test | every wired Media registration publishes its catalog entry's inputSchema and description
+Root tests (shard 1/8) | test | a tool result is an explicit model-facing view: workspaceId/timestamps dropped, id kept for the next call's mediaId
+Root tests (shard 1/8) | test | never throws for hostile getters or a revoked proxy
+Root tests (shard 1/8) | test | github-pages: a valid hosting plugin of its own, with its skill, descriptor and module packed
+Root tests (shard 1/8) | test | vercel: a valid hosting plugin of its own, with its skill, descriptor and module packed
+Root tests (shard 1/8) | test | netlify: a valid hosting plugin of its own, with its skill, descriptor and module packed
+Root tests (shard 1/8) | test | cloudflare: a valid hosting plugin of its own, with its skill, descriptor and module packed
+Root tests (shard 1/8) | test | s3-compatible: a valid hosting plugin of its own, with its skill, descriptor and module packed
+Root tests (shard 1/8) | test | full website/admin roots include contracts; desktop scope remains the existing two files
+Root tests (shard 1/8) | test | real core tree has only reviewed pattern exceptions, each with its exact current total
+Root tests (shard 1/8) | test | a connection that cannot be opened refuses with the repair step and never echoes the vault fault
+Root tests (shard 1/8) | test | [sqlite] save() then findById() round-trips
+Root tests (shard 1/8) | test | [sqlite] save() preserves populated nullable metadata and can clear it
+Root tests (shard 1/8) | test | [sqlite] remove() deletes the row
+Root tests (shard 1/8) | test | [pglite] save() then findById() round-trips
+Root tests (shard 1/8) | test | [pglite] save() preserves populated nullable metadata and can clear it
+Root tests (shard 1/8) | test | [pglite] remove() deletes the row
+Root tests (shard 1/8) | test | [sqlite] insertIfAbsent() and saveIfVersion() preserve authored nullable metadata
+Root tests (shard 1/8) | test | [pglite] insertIfAbsent() and saveIfVersion() preserve authored nullable metadata
+Root tests (shard 1/8) | test | [sqlite] replaceFileIfVersion refuses a source with no active blob and leaves the asset untouched
+Root tests (shard 1/8) | test | [sqlite] saveIfVersion refuses when the database skips the version-guarded UPDATE
+Root tests (shard 1/8) | test | [pglite] replaceFileIfVersion refuses a source with no active blob and leaves the asset untouched
+Root tests (shard 1/8) | test | ADR-046 Phase 1: media + asset_blobs + asset_renditions + transform_registry all survive a simulated process restart (real on-disk file)
+Root tests (shard 1/8) | test | saveCampaignRow then findById round-trips; misses and other workspaces are null
+Root tests (shard 1/8) | test | re-saving updates every editorial field but keeps the stored counters and id
+Root tests (shard 1/8) | test | campaign repo
+Root tests (shard 1/8) | test | newsletter repos [sqlite]
+Root tests (shard 1/8) | test | newsletter repos [pglite]
+Root tests (shard 1/8) | test | a run aborted during final reauthorization does not execute a confirmed delete
+Root tests (shard 1/8) | test | a prepared delete's specific warning is shown before its effect
+Root tests (shard 1/8) | test | trash_purge_item: one card names and confirms the whole batch
+Root tests (shard 1/8) | test | media_purge_asset: one card names and confirms the whole batch
+Root tests (shard 1/8) | test | comments_purge_comment: one card names and confirms the whole batch
+Root tests (shard 1/8) | test | identity_user_delete: one card names and confirms the whole batch
+Root tests (shard 1/8) | test | external_mcp_delete: one card names and confirms the whole batch
+Root tests (shard 1/8) | test | custom_credential_delete: one card names and confirms the whole batch
+Root tests (shard 1/8) | test | deployment_delete_provider_credential: one card names and confirms the whole batch
+Root tests (shard 1/8) | test | source_control_delete_credential: one card names and confirms the whole batch
+Root tests (shard 1/8) | test | export rewrites legacy original URLs in HTML, inline CSS, XML and JSON, preserving tails and external URLs
+Root tests (shard 1/8) | test | a duplicated tovu-theme remembers its own mode without changing the original's selection
+Root tests (shard 1/8) | test | tovu-theme keeps its historical key for stock, preview-prefixed, static-export and empty script URLs
+Root tests (shard 1/8) | test | (e) one success call per non-delete tool returns the model-facing view
+Root tests (shard 1/8) | test | (e) delete confirmed: the dialog names the subscription, the human's confirm soft-deletes it once
+Root tests (shard 1/8) | test | schema.postgres.ts is up to date with schema.sqlite.ts (run the generator and commit if this fails)
+Root tests (shard 1/8) | test | generate mode writes exactly the checked-in schema to an isolated path, and --check then accepts it
+Root tests (shard 1/8) | test | normal bootstrap, adopted and rollback readers preserve existing schema, all values, ledgers and separate content file through reopen
+Root tests (shard 1/8) | test | constructing and reading the package adapter alone leaves checkpointed main-file bytes unchanged
+Root tests (shard 1/8) | test | a pre-ledger fixture retains every chat value while adopting only its first existing migration ledger
+Root tests (shard 1/8) | test | admin redirects create route: a body-less request (no req.body at all, direct invoke) is a 400 VALIDATION_ERROR, not a TypeError
+Root tests (shard 1/8) | test | real HTTP/browser TOTP enrollment and passkey registration/login withhold cookies until factor completion
+Root tests (shard 1/8) | test | AGENT_PLUGIN_SET_ENABLED: post-activation discovery failure preserves the successful toggle (object)
+Root tests (shard 1/8) | test | AGENT_PLUGIN_SET_ENABLED: post-activation discovery failure preserves the successful toggle (string)
+Root tests (shard 1/8) | test | L244 authoring: absent or ignored patch preserves the definition: undefined
+Root tests (shard 1/8) | test | L244 authoring: absent or ignored patch preserves the definition: null
+Root tests (shard 1/8) | test | L244 authoring: absent or ignored patch preserves the definition: {}
+Root tests (shard 1/8) | test | L244 authoring: absent or ignored patch preserves the definition: {"name":7,"fields":{},"ignored":true}
+Root tests (shard 1/8) | test | media providers: omitted provider map clears the whole set
+Root tests (shard 1/8) | test | golden: every pinned hash matches the committed table
+Root tests (shard 1/8) | test | forms pull gives its formatter the concrete explanation and correlated reference
+Root tests (shard 1/8) | test | the boot password reset logs its failure when owner recovery storage is gone once identity is ready
+Root tests (shard 1/8) | test | apps/website/src/server/runtime/lifecycle/__tests__/assistant-daemon-connection.test.ts
+Root tests (shard 1/8) | test | content/agent-plugin-overlays/s3-compatible/__tests__/share-hosting.test.mjs
+Root tests (shard 1/8) | test | the live tree has no idle-CPU offenders and no stale allowlist entries
+Root tests (shard 1/8) | file | apps/website/src/assistant/__tests__/external-mcp-federation-runtime.test.ts
+Root tests (shard 1/8) | file | apps/website/src/assistant/__tests__/tool-registrations.media.test.ts
+Root tests (shard 1/8) | file | apps/website/src/contracts/core/__tests__/unit/describe-error-for-log.unit.test.ts
+Root tests (shard 1/8) | file | apps/website/src/features/agent-plugins/__tests__/unit/bundled-deploy-package.unit.test.ts
+Root tests (shard 1/8) | file | apps/website/src/features/deployments/deploy-targets/__tests__/no-vendor-in-core.boundary.test.ts
+Root tests (shard 1/8) | file | apps/website/src/features/deployments/static-publish/__tests__/inspection.unit.test.ts
+Root tests (shard 1/8) | file | apps/website/src/features/external-mcp/__tests__/probe-card-binding.unit.test.ts
+Root tests (shard 1/8) | file | apps/website/src/features/media/__tests__/repo.contract.test.ts
+Root tests (shard 1/8) | file | apps/website/src/features/newsletter/__tests__/repo.dialects.test.ts
+Root tests (shard 1/8) | file | apps/website/src/features/permanent-delete/__tests__/tool-registrations.test.ts
+Root tests (shard 1/8) | file | apps/website/src/features/site-export/__tests__/media-original-urls.test.ts
+Root tests (shard 1/8) | file | apps/website/src/features/theme/__tests__/tovu-theme-theme-toggle-storage-key.test.ts
+Root tests (shard 1/8) | file | apps/website/src/features/webhooks/__tests__/tool-contract.characterization.test.ts
+Root tests (shard 1/8) | file | apps/website/src/platform/db/__tests__/schema-postgres-drift.test.ts
+Root tests (shard 1/8) | file | apps/website/src/platform/db/migrations/__tests__/chat-package-adoption.test.ts
+Root tests (shard 1/8) | file | apps/website/src/server/__tests__/routes/redirects-create.test.ts
+Root tests (shard 1/8) | file | apps/website/src/server/inbound/admin-http/__tests__/owner-passkey-http.integration.test.ts
+Root tests (shard 1/8) | file | apps/website/src/server/inbound/admin-http/routes/agent-plugins/__tests__/integration/agent-plugin-set-enabled.integration.test.ts
+Root tests (shard 1/8) | file | apps/website/src/server/inbound/admin-http/routes/forms/__tests__/l244-characterization.unit.test.ts
+Root tests (shard 1/8) | file | apps/website/src/server/inbound/admin-http/routes/media/__tests__/media-route-failures.unit.test.ts
+Root tests (shard 1/8) | file | apps/website/src/server/inbound/public-http/http/site/__tests__/render.golden.characterization.test.ts
+Root tests (shard 1/8) | file | apps/website/src/server/inbound/shared/__tests__/unexpected-admin-escape-paths.unit.test.ts
+Root tests (shard 1/8) | file | apps/website/src/server/runtime/composition/site-deps/__tests__/identity-settings.unit.test.ts
+Root tests (shard 1/8) | file | apps/website/src/server/runtime/lifecycle/__tests__/assistant-daemon-connection.test.ts
+Root tests (shard 1/8) | file | content/agent-plugin-overlays/s3-compatible/__tests__/share-hosting.test.mjs
+Root tests (shard 1/8) | file | development/scripts/__tests__/check-idle-motion.test.ts
+Root tests (shard 6/8) | test | search_components: the executor admits the handler after one workspace permission decision
+Root tests (shard 6/8) | test | describe_component: the executor admits the handler after one workspace permission decision
+Root tests (shard 6/8) | test | every operator request with a tool finds it in the top 3 of search_tools
+Root tests (shard 6/8) | test | processOutbox schedules a retryable form-delivery failure on the webhook backoff, not the 15 s default
+Root tests (shard 6/8) | test | the first site's copy lands in `tovu` with the same row count as SQLite for every copied core table, and leaves out logins and saved keys
+Root tests (shard 6/8) | test | a re-copy replaces the site's own copy and never appends
+Root tests (shard 6/8) | test | cross-site wipe regression: a copy aimed at a schema holding ANOTHER site's copy is refused inside the transaction
+Root tests (shard 6/8) | test | a schema someone else made (no marker) is refused and left untouched, and a new site is given its own schema instead
+Root tests (shard 6/8) | test | two sites share one database: the second gets `tovu_<site>`, each re-copy replaces only its own, and a site keeps its schema after `tovu` frees up
+Root tests (shard 6/8) | test | a row Postgres rejects rolls the whole copy back and names only the table
+Root tests (shard 6/8) | test | a count mismatch or rejected replacement preserves the earlier rows and marker
+Root tests (shard 6/8) | test | a setting marked secret stays behind (values at every scope and its history); ordinary settings are copied
+Root tests (shard 6/8) | test | T1: the copy carries the schema's indexes, foreign keys, checks, defaults and identity columns, and new rows number after the copied ones
+Root tests (shard 6/8) | test | T1: a source row whose parent is missing does not stop the copy; that foreign key is kept unvalidated and named in the result
+Root tests (shard 6/8) | test | T2: every table in the snapshot is copied or left out with a reason; a plugin's tables are copied from the snapshot's own layout
+Root tests (shard 6/8) | test | an unconfirmed first-copy plan cannot overwrite a copy created since planning
+Root tests (shard 6/8) | test | a Postgres site copy preserves publish backstop audit rows and their undo inverses
+Root tests (shard 6/8) | test | /home/runner/work/Tovu/Tovu/apps/website/src/features/database-transfer/__tests__/copy-engine.postgres.test.ts
+Root tests (shard 6/8) | test | publish-host card (vercel): a save lands in the project store and every site of the project publishes with it
+Root tests (shard 6/8) | test | publishing with stored localhost renders canonical and og:url for the deploy target
+Root tests (shard 6/8) | test | publishing with refused legacy loopback renders canonical and og:url for the deploy target
+Root tests (shard 6/8) | test | publishing with another public origin renders canonical and og:url for the deploy target
+Root tests (shard 6/8) | test | publishing with destination subpath renders canonical and og:url for the deploy target
+Root tests (shard 6/8) | test | startPublishRun: a history-store failure never changes the reported outcome — best-effort only
+Root tests (shard 6/8) | test | a registry reload failure logs a sanitized warning and preserves outcome-only history
+Root tests (shard 6/8) | test | the copy gets its OWN rendition rows — renditions are keyed by asset id, so a shared one would 404
+Root tests (shard 6/8) | test | missing-index verification rolls back index, column and migration writes and settles the journal
+Root tests (shard 6/8) | test | cross-filesystem refusal retains cause and restores the original directory mode
+Root tests (shard 6/8) | test | the transcript covers every golden key and nothing else
+Root tests (shard 6/8) | test | site-assistant
+Root tests (shard 6/8) | test | personal-execution
+Root tests (shard 6/8) | test | media-provider
+Root tests (shard 6/8) | test | custom
+Root tests (shard 6/8) | test | publish-peer
+Root tests (shard 6/8) | test | database-destination
+Root tests (shard 6/8) | test | vendor (with the folded publish_credential_sets)
+Root tests (shard 6/8) | test | source-control
+Root tests (shard 6/8) | test | mcp-env (enabled configs)
+Root tests (shard 6/8) | test | mcp-auth (server views)
+Root tests (shard 6/8) | test | isolation: a second and an empty workspace see only their own rows
+Root tests (shard 6/8) | test | isolation: personal keys stay per principal and per workspace
+Root tests (shard 6/8) | test | order: custom-credential and peer lists
+Root tests (shard 6/8) | test | order: vendor and source-control lists, defaults first-class
+Root tests (shard 6/8) | test | order: MCP server views and enabled configs
+Root tests (shard 6/8) | test | vault read parity [postgres]
+Root tests (shard 6/8) | test | vendor group default repository lookup: one LIMIT 1 read on the default index, no group scan
+Root tests (shard 6/8) | test | publish compatibility selection: one inventory per kind and one selected row read
+Root tests (shard 6/8) | test | MCP server list: statement count does not grow with the number of servers
+Root tests (shard 6/8) | test | vault hot paths [postgres]
+Root tests (shard 6/8) | test | an existing workspace with the seed's SLUG but a different id is never seeded over: no second workspace, no demo posts
+Root tests (shard 6/8) | test | applies on an empty database and matches schema.postgres.ts at head
+Root tests (shard 6/8) | test | 0000_legacy_baseline on Postgres (PGlite)
+Root tests (shard 6/8) | test | security: a failing pull or a throwing sign-in port never changes the sign-in response, and logs no detail
+Root tests (shard 6/8) | test | stock seed: blob hydration and the publish-content seed hash read the SERVED site's seed payload
+Root tests (shard 6/8) | test | media upload: a document whose base64 could only inflate past the limit is refused before decoding
+Root tests (shard 6/8) | test | create-list: missing name or slug returns 400
+Root tests (shard 6/8) | test | step 5: metadata points only to digest-pinned admitted bytes; disable retires metadata and URLs
+Root tests (shard 6/8) | test | publish-targets and destinations: a registry load failure is a fixed 500 that never echoes the cause
+Root tests (shard 6/8) | test | publish preview: refusals are logged; with a configured credential an invalid credentialId is a 400, an absent one inspects the named project
+Root tests (shard 6/8) | test | drift guard: the actual editor schema's node and mark vocabulary has contract rows
+Root tests (shard 6/8) | test | anonymous, operator, duplicate-cookie, disabled, revoked and expired sessions cannot purchase
+Root tests (shard 6/8) | test | real bundled resend and SMTP composition retain requests, ordered ledger, policy, identity, status, rotation, cards and counters
+Root tests (shard 6/8) | test | the default SMTP transport and console log are used when none is injected
+Root tests (shard 6/8) | test | the pin is the exact version the manifest declares and the lockfile installs
+Root tests (shard 6/8) | test | the source directory is the pinned version inside the installed package, not content/plugins
+Root tests (shard 6/8) | test | the approval equals the packaged manifest: id, version, browser providers and the FULL integrity map
+Root tests (shard 6/8) | test | every pinned file is on disk with exactly the pinned bytes
+Root tests (shard 6/8) | test | backfill-media-slugs: a slug assigned after planning survives and is reported as skipped
+Root tests (shard 6/8) | test | backfill-media-slugs: derives per-title slugs, suffixes a same-base collision, isolates per workspace, and defaults a blank title to 'untitled'
+Root tests (shard 6/8) | test | development/scripts/__tests__/desktop-assistant-evidence.unit.test.ts
+Root tests (shard 6/8) | file | apps/website/src/assistant/__tests__/tool-registrations.authorization.test.ts
+Root tests (shard 6/8) | file | apps/website/src/assistant/__tests__/tool-search-keywords.operator-requests.test.ts
+Root tests (shard 6/8) | file | apps/website/src/contracts/core/events/__tests__/outbox-retry-policies.unit.test.ts
+Root tests (shard 6/8) | file | apps/website/src/features/database-transfer/__tests__/copy-engine.postgres.test.ts
+Root tests (shard 6/8) | file | apps/website/src/features/deployments/publish-credentials/__tests__/project-scope.unit.test.ts
+Root tests (shard 6/8) | file | apps/website/src/features/deployments/static-publish/__tests__/deploy-public-url.integration.test.ts
+Root tests (shard 6/8) | file | apps/website/src/features/deployments/static-publish/__tests__/publish-run.unit.test.ts
+Root tests (shard 6/8) | file | apps/website/src/features/media/__tests__/content-duplicate.media.test.ts
+Root tests (shard 6/8) | file | apps/website/src/features/plugins/__tests__/data-module-indexes.test.ts
+Root tests (shard 6/8) | file | apps/website/src/features/trash/__tests__/directory-adapter.test.ts
+Root tests (shard 6/8) | file | apps/website/src/platform/db/__tests__/parity/vault-read-parity.postgres.test.ts
+Root tests (shard 6/8) | file | apps/website/src/platform/db/__tests__/seed-content-store.postgres.test.ts
+Root tests (shard 6/8) | file | apps/website/src/platform/db/migrations/__tests__/postgres-baseline.test.ts
+Root tests (shard 6/8) | file | apps/website/src/server/__tests__/admin-local-boot-session-route.test.ts
+Root tests (shard 6/8) | file | apps/website/src/server/__tests__/integration/composition-served-site-dir.integration.test.ts
+Root tests (shard 6/8) | file | apps/website/src/server/inbound/admin-http/routes/media/__tests__/upload-route.unit.test.ts
+Root tests (shard 6/8) | file | apps/website/src/server/inbound/admin-http/routes/newsletter/__tests__/create-list.test.ts
+Root tests (shard 6/8) | file | apps/website/src/server/inbound/admin-http/routes/plugins/__tests__/integration/browser-provider.integration.test.ts
+Root tests (shard 6/8) | file | apps/website/src/server/inbound/admin-http/routes/system/__tests__/publish-site-listing.unit.test.ts
+Root tests (shard 6/8) | file | apps/website/src/server/inbound/public-http/http/site/__tests__/tiptap-render-contract.test.ts
+Root tests (shard 6/8) | file | apps/website/src/server/inbound/public-http/routes/commerce/__tests__/purchase.integration.test.ts
+Root tests (shard 6/8) | file | apps/website/src/server/runtime/boot/__tests__/mail-send.golden.test.ts
+Root tests (shard 6/8) | file | apps/website/src/server/runtime/boot/__tests__/resolve-mailer.unit.test.ts
+Root tests (shard 6/8) | file | apps/website/src/server/runtime/composition/__tests__/recharts-package-pin.unit.test.ts
+Root tests (shard 6/8) | file | development/scripts/__tests__/backfill-media-slugs.test.ts
+Root tests (shard 6/8) | file | development/scripts/__tests__/desktop-assistant-evidence.unit.test.ts
+Root tests (shard 2/8) | test | apps/website/src/__tests__/no-first-party-require.boundary.test.ts
+Root tests (shard 2/8) | test | AssistantDock.tsx no longer builds its iframe URL as a same-origin route — the admin-origin-authority fix
+Root tests (shard 2/8) | test | BR-02/AC-11: --port flag takes precedence over config.json.port
+Root tests (shard 2/8) | test | BR-02/AC-11: config.json.port is used when no --port flag is given
+Root tests (shard 2/8) | test | BR-07: SIGTERM triggers a graceful stop (exit 0), and BR-04/EC-08: an explicit dir argument overrides TOVU_CONTENT_DB with a logged warning, serving the DIR's real content rather than the (nonexistent) env-var path
+Root tests (shard 2/8) | test | B1: serve against a site whose content.db has 2 workspace rows succeeds (boots + responds), defaulting to the oldest — no more boot-bricking on a legitimately multi-workspace install
+Root tests (shard 2/8) | test | B1: --workspace <id> selects a non-default workspace explicitly
+Root tests (shard 2/8) | test | CR-R04/CR-R01 (systemic gap): tovu serve spawned from a DIFFERENT cwd than the install dir still finds built-in themes and never leaks a themes/uploads dir into that foreign cwd — the whole suite otherwise always spawns from the repo root, which accidentally made the process.cwd()-relative bug invisible
+Root tests (shard 2/8) | test | AC-08 (CLI-specific slice): a real HTTP request against a spawned tovu serve process reaches the seeded content end to end
+Root tests (shard 2/8) | test | an identity re-seed failure from a non-built-in owner role conflict must be logged while the serve process continues serving content
+Root tests (shard 2/8) | test | Constitution Article VIII proof: a request against a REALLY SPAWNED `tovu serve` process — not the in-memory or SQLite composition-root tier, the actual packaged CLI boot path this whole groundwork report was worried an instrumentation plan could silently miss — exports a real span through its saved, enabled provider plugin
+Root tests (shard 2/8) | test | 2026-09-05 dispatch: tovu serve mints TOVU_AGENT_DAEMON_TOKEN before spawning the agent daemon — `src/index.ts`'s `main()` calls `ensureAgentDaemonToken()` as its first statement (see `daemon-auth.ts`), but `serve.ts` never did, so every `tovu serve`-booted daemon answered fail-closed 503 to its own proxy. An unauthenticated request straight against the daemon's own port must get 401 (a real token is configured), never 503 (AGENT_DAEMON_UNCONFIGURED)
+Root tests (shard 2/8) | test | first copy runs headlessly; replacement waits for Copy; the password never shows
+Root tests (shard 2/8) | test | Cancel writes nothing, and a used planId is gone
+Root tests (shard 2/8) | test | the model never passes a connection string: no tool takes one, and the plan asks for the private form first
+Root tests (shard 2/8) | test | the private form saves a reachable destination, and neither the form, its result nor the log shows the password
+Root tests (shard 2/8) | test | a malformed or unreachable address is refused in the form, nothing is saved, and the password is never quoted
+Root tests (shard 2/8) | test | database_transfer_status reports the saved destination, this process's last run and the copy found there
+Root tests (shard 2/8) | test | /home/runner/work/Tovu/Tovu/apps/website/src/features/database-transfer/__tests__/tool-registrations.postgres.test.ts
+Root tests (shard 2/8) | test | REGRESSION: the shipped admin UI source does not contain the seeded default password
+Root tests (shard 2/8) | test | the credential checker CLI succeeds when invoked as the entry point
+Root tests (shard 2/8) | test | derives use from the key prefix and outcome from the ledger plus the most severe feedback
+Root tests (shard 2/8) | test | filters by outcome, use and exact recipient (case-insensitive); pages by position and skip
+Root tests (shard 2/8) | test | get returns the record with its feedback timeline, or null; a send without a message id has none
+Root tests (shard 2/8) | test | mail activity repo [sqlite]
+Root tests (shard 2/8) | test | mail activity repo [pglite]
+Root tests (shard 2/8) | test | dispatchRow: happy path -- sends via the mailer, outcome 'sent'
+Root tests (shard 2/8) | test | apps/website/src/features/site-backup/__tests__/import-restore.unit.test.ts
+Root tests (shard 2/8) | test | skips rows whose detail is not a tool-gap entry, and clamps the limit to 1..200 (non-finite falls back to 100)
+Root tests (shard 2/8) | test | tool gap audit read [sqlite]
+Root tests (shard 2/8) | test | tool gap audit read [pglite]
+Root tests (shard 2/8) | test | off-origin site-path refusal leaks the opened server (reported, not fixed)
+Root tests (shard 2/8) | test | pin: the wrong per-site file vanishing before the move (another instance moved it) is not an error
+Root tests (shard 2/8) | test | pin: a read failure other than ENOENT during the move propagates and moves nothing
+Root tests (shard 2/8) | test | pin: a per-site file another instance already fixed is not moved aside; its key is read back
+Root tests (shard 2/8) | test | resolveHtmlPageEmbeds: a genuinely unregistered/typo embed type still logs the "unknown embed type" warning — the menu/partial carve-out must not silence a real author mistake
+Root tests (shard 2/8) | test | no new raw SQLite outside the storage kernel (ratchet: the baseline only shrinks)
+Root tests (shard 2/8) | test | first boot hydrates the live blob store from the stock seed payload — the exact bytes are readable through the real blobStore
+Root tests (shard 2/8) | test | REGRESSION: a second boot never overwrites a blob the live store already has — production bytes survive
+Root tests (shard 2/8) | test | import-subscriptions: invalid body returns 400
+Root tests (shard 2/8) | test | send-test-campaign: registered on an app with no JSON body parser, the absent body is a 400 for testAddresses, not a 500
+Root tests (shard 2/8) | test | public page requests do not load feature-wide barrels or assistant tools
+Root tests (shard 2/8) | test | the transfer catalog loses exactly the six commerce tables and gains the named later columns
+Root tests (shard 2/8) | test | the manifest classifies every other table's columns as before
+Root tests (shard 2/8) | test | catalogs against the pre-strip tree (4570fce9d)
+Root tests (shard 2/8) | test | wcmp: page selection reads the site choice, retains off, and leaves static exports widget-free
+Root tests (shard 2/8) | test | a publish-host connection saved from site A deploys from site B only after attachment
+Root tests (shard 2/8) | test | delayed form cleanup uses the composed content database and retains owned bytes: true
+Root tests (shard 2/8) | test | delayed form cleanup uses the composed content database and retains owned bytes: false
+Root tests (shard 2/8) | test | Tovu guidance gives the calendly embed markup and the page tools that write it
+Root tests (shard 2/8) | test | content/agent-plugin-overlays/fly/__tests__/ops-manifest.test.mjs
+Root tests (shard 2/8) | test | the composed bundled id set is pinned, and no id ships from both content and a package
+Root tests (shard 2/8) | file | apps/website/src/__tests__/no-first-party-require.boundary.test.ts
+Root tests (shard 2/8) | file | apps/website/src/assistant/__tests__/mcp-ui-sandbox-proxy-route.test.ts
+Root tests (shard 2/8) | file | apps/website/src/cli/__tests__/integration/serve-command.integration.test.ts
+Root tests (shard 2/8) | file | apps/website/src/features/database-transfer/__tests__/tool-registrations.postgres.test.ts
+Root tests (shard 2/8) | file | apps/website/src/features/identity/__tests__/default-credential-exposure.test.ts
+Root tests (shard 2/8) | file | apps/website/src/features/mail/__tests__/activity.repo.dialects.test.ts
+Root tests (shard 2/8) | file | apps/website/src/features/newsletter/__tests__/send-pipeline.test.ts
+Root tests (shard 2/8) | file | apps/website/src/features/site-backup/__tests__/import-restore.unit.test.ts
+Root tests (shard 2/8) | file | apps/website/src/features/tool-audit/__tests__/tool-gaps.repo.test.ts
+Root tests (shard 2/8) | file | apps/website/src/features/web-screenshot/__tests__/web-screenshot.unit.test.ts
+Root tests (shard 2/8) | file | apps/website/src/features/webhooks/__tests__/site-key-ensure.pins.unit.test.ts
+Root tests (shard 2/8) | file | apps/website/src/features/widgets/__tests__/integration/resolve-html-page-embeds.integration.test.ts
+Root tests (shard 2/8) | file | apps/website/src/platform/db/kernel/__tests__/no-raw-sqlite.boundary.test.ts
+Root tests (shard 2/8) | file | apps/website/src/server/__tests__/integration/hydrate-blob-store-boot.integration.test.ts
+Root tests (shard 2/8) | file | apps/website/src/server/inbound/admin-http/routes/newsletter/__tests__/import-subscriptions.test.ts
+Root tests (shard 2/8) | file | apps/website/src/server/inbound/admin-http/routes/newsletter/__tests__/send-test-campaign.test.ts
+Root tests (shard 2/8) | file | apps/website/src/server/inbound/public-http/http/site/__tests__/worker-import-graph.test.ts
+Root tests (shard 2/8) | file | apps/website/src/server/inbound/public-http/routes/site/__tests__/commerce-strip-parity.test.ts
+Root tests (shard 2/8) | file | apps/website/src/server/inbound/public-http/routes/site/__tests__/site-chat-selection.test.ts
+Root tests (shard 2/8) | file | apps/website/src/server/runtime/composition/__tests__/deps-project-credentials.integration.test.ts
+Root tests (shard 2/8) | file | apps/website/src/server/runtime/composition/__tests__/form-file-cleanup-wiring.test.ts
+Root tests (shard 2/8) | file | content/agent-plugin-overlays/calendly/__tests__/guidance.test.mjs
+Root tests (shard 2/8) | file | content/agent-plugin-overlays/fly/__tests__/ops-manifest.test.mjs
+Root tests (shard 2/8) | file | development/scripts/__tests__/bundled-agent-plugin-selection.test.ts
+Root tests (shard 4/8) | test | EVERY wired tool's outbound Gemini schema is structurally valid — the whole catalog, not a sample
+Root tests (shard 4/8) | test | every hand-built readOnly flag site is listed here with its handler evidence
+Root tests (shard 4/8) | test | produces the identical schema to CHAT_HISTORY_DDL
+Root tests (shard 4/8) | test | creates tables the Jini store can actually query
+Root tests (shard 4/8) | test | enforces the cascade the migration declares
+Root tests (shard 4/8) | test | ai_chats DDL parity with @jini-ai/chat/store/sqlite
+Root tests (shard 4/8) | test | --storage-env: the site names the variable, keeps no secret, and its database is at head with the template
+Root tests (shard 4/8) | test | sealed: the connection string is sealed in the site folder (0600, no plaintext) and the site reopens from its meta
+Root tests (shard 4/8) | test | a database that already holds a Tovu site is refused, before any folder, secret or key is made
+Root tests (shard 4/8) | test | CLI install cancel: real disk, no import, closes store
+Root tests (shard 4/8) | test | CLI install yes: real disk, no import, closes store
+Root tests (shard 4/8) | test | CLI install changed: real disk, no import, closes store
+Root tests (shard 4/8) | test | integrity reads tovu.plugin.json and writes only the canonical manifest
+Root tests (shard 4/8) | test | integrity prefers the canonical manifest and never falls back from malformed canonical JSON
+Root tests (shard 4/8) | test | a Soon plugin is not offered for enable
+Root tests (shard 4/8) | test | a plugin that is not on the host Soon list carries no maturity
+Root tests (shard 4/8) | test | no generic seam file names the first provider
+Root tests (shard 4/8) | test | a submitted rotation reads metadata before owner lookup, seals afterward, then invalidates
+Root tests (shard 4/8) | test | publishStaticSite: a form receiver that cannot be prepared stops the publish; a prepared one saves its key at the published URL, and a failed save only warns
+Root tests (shard 4/8) | test | publishStaticSite: a connection changed after domain review is refused before export, and registry refusals are logged
+Root tests (shard 4/8) | test | a locally replaced file packs and overwrites the same media identity on live
+Root tests (shard 4/8) | test | recording failure restores source and metadata through the replacement seam
+Root tests (shard 4/8) | test | rollback can restore a replacement that also trashed the media row
+Root tests (shard 4/8) | test | the upload route's JSON body limit still fits the limit once base64 inflates it
+Root tests (shard 4/8) | test | a post save through the composed repo is seen by the public media-rendition reader on the next request
+Root tests (shard 4/8) | test | user purge removes only that user's personal key
+Root tests (shard 4/8) | test | deleting a principal: same accept/reject and the same keys left
+Root tests (shard 4/8) | test | deleting a workspace: same accept/reject, and all its keys go with it (site key included)
+Root tests (shard 4/8) | test | vault cascade parity [sqlite]
+Root tests (shard 4/8) | test | vault cascade parity [pglite]
+Root tests (shard 4/8) | test | Postgres: concurrent upgrades archive once with stable relation identities; dumps restore all rows
+Root tests (shard 4/8) | test | every step's pinned checksum matches its sources
+Root tests (shard 4/8) | test | 0012 activation appends the final checksum after 0011 without replacing history
+Root tests (shard 4/8) | test | the content history through the current head applies on real Postgres
+Root tests (shard 4/8) | test | the chat history lands in ai_chat with its own ledger there; public gets no chat table
+Root tests (shard 4/8) | test | trash list parses string and repeated type filters, preserves cursors, and clamps page sizes
+Root tests (shard 4/8) | test | trash list projects snapshot values and rounds remaining partial days upward
+Root tests (shard 4/8) | test | [unrun] source-control credentials [sqlite]: create → rename keeps the sealed token → a duplicate label is 409 → delete
+Root tests (shard 4/8) | test | [unrun] source-control credentials [pglite]: create → rename keeps the sealed token → a duplicate label is 409 → delete
+Root tests (shard 4/8) | test | GET content post by slug: an unexpected repo error surfaces as a generic 500
+Root tests (shard 4/8) | test | pull characterization: failure logs private stack under the response reference
+Root tests (shard 4/8) | test | pull characterization: failure logs private message under the response reference
+Root tests (shard 4/8) | test | pull characterization: failure logs private rejection under the response reference
+Root tests (shard 4/8) | test | publish preview logs registry refusals and redacts credential metadata read failures
+Root tests (shard 4/8) | test | L255 restore preserves ordering, duplicate entries, whitespace, per-row gates and all outcomes
+Root tests (shard 4/8) | test | L255 restore accepts the maximum selection and returns 200 when all rows are forbidden
+Root tests (shard 4/8) | test | CREATE_USER route: 201 on success, with email provided
+Root tests (shard 4/8) | test | owners may edit owner email; delegated user.manage may edit ordinary operator email without changing credentials
+Root tests (shard 4/8) | test | a handler failure is a redacted 500 whose error ID matches one redacted server log
+Root tests (shard 4/8) | test | a handler failure through the composed reporter is one incident id, one host record, no secret
+Root tests (shard 4/8) | test | product failures reference the same redacted server incident
+Root tests (shard 4/8) | test | step 5: boot enables and admits the bundled provider; disable/reboot preserves the owner's row
+Root tests (shard 4/8) | test | N-1: an enabled 0.1.0 row boots, admits the packaged provider and serves the packaged bytes
+Root tests (shard 4/8) | test | Tovu consumes agent and provider subpaths and declares no standalone vendor packages
+Root tests (shard 4/8) | test | content/agent-plugin-overlays/github/__tests__/source-control-credential.test.mjs
+Root tests (shard 4/8) | test | tovu deploy config --target railway tells the operator to set Tovu's runtime mode and the local site's TOVU_SITE_ID
+Root tests (shard 4/8) | test | admin source imports declare dependencies in their own package
+Root tests (shard 4/8) | test | deep-import rules exempt tests and current composition, retaining other production boundaries
+Root tests (shard 4/8) | test | trash backfill CLI opens dry runs read-only and reports absent domain tables
+Root tests (shard 4/8) | test | web dev CLI attaches to the selected running site and opens its admin URL
+Root tests (shard 4/8) | file | apps/website/src/assistant/__tests__/byok-google-catalog.test.ts
+Root tests (shard 4/8) | file | apps/website/src/assistant/__tests__/tool-read-wording.integration.test.ts
+Root tests (shard 4/8) | file | apps/website/src/assistant/persistence/__tests__/ddl-parity.test.ts
+Root tests (shard 4/8) | file | apps/website/src/cli/__tests__/integration/init-storage.postgres.test.ts
+Root tests (shard 4/8) | file | apps/website/src/cli/__tests__/unit/plugin-command.unit.test.ts
+Root tests (shard 4/8) | file | apps/website/src/features/agent-plugins/__tests__/unit/search-host-soon.unit.test.ts
+Root tests (shard 4/8) | file | apps/website/src/features/api-connections/__tests__/vendor-neutrality.test.ts
+Root tests (shard 4/8) | file | apps/website/src/features/custom-credentials/__tests__/set-token-agent-tool.unit.test.ts
+Root tests (shard 4/8) | file | apps/website/src/features/deployments/static-publish/__tests__/adapter.unit.test.ts
+Root tests (shard 4/8) | file | apps/website/src/features/media/__tests__/publish-content.overwrite.test.ts
+Root tests (shard 4/8) | file | apps/website/src/features/media/__tests__/upload-limit-single-source.test.ts
+Root tests (shard 4/8) | file | apps/website/src/features/trash/__tests__/post-trash-media-evidence.integration.test.ts
+Root tests (shard 4/8) | file | apps/website/src/platform/db/__tests__/parity/vault-cascade-parity.test.ts
+Root tests (shard 4/8) | file | apps/website/src/platform/db/migrations/__tests__/archive-legacy-commerce.postgres.test.ts
+Root tests (shard 4/8) | file | apps/website/src/platform/db/migrations/__tests__/checksums.test.ts
+Root tests (shard 4/8) | file | apps/website/src/platform/db/migrations/__tests__/runner.postgres.test.ts
+Root tests (shard 4/8) | file | apps/website/src/server/__tests__/b07-trash-handler-gaps.test.ts
+Root tests (shard 4/8) | file | apps/website/src/server/__tests__/integration/credentials-real-composition.unrun.integration.test.ts
+Root tests (shard 4/8) | file | apps/website/src/server/__tests__/routes/content-post-get-by-slug.test.ts
+Root tests (shard 4/8) | file | apps/website/src/server/inbound/admin-http/routes/forms/__tests__/pull-submissions-tw4.unit.test.ts
+Root tests (shard 4/8) | file | apps/website/src/server/inbound/admin-http/routes/system/__tests__/unit/h4-publish.unit.test.ts
+Root tests (shard 4/8) | file | apps/website/src/server/inbound/admin-http/routes/trash/__tests__/l255-characterization.test.ts
+Root tests (shard 4/8) | file | apps/website/src/server/inbound/admin-http/routes/users/__tests__/create.test.ts
+Root tests (shard 4/8) | file | apps/website/src/server/inbound/admin-http/routes/users/__tests__/owner-protection.test.ts
+Root tests (shard 4/8) | file | apps/website/src/server/inbound/public-http/routes/__tests__/mail-feedback.unit.test.ts
+Root tests (shard 4/8) | file | apps/website/src/server/inbound/public-http/routes/site/__tests__/products.route.test.ts
+Root tests (shard 4/8) | file | apps/website/src/server/runtime/composition/__tests__/browser-provider.integration.test.ts
+Root tests (shard 4/8) | file | apps/website/src/server/runtime/composition/__tests__/product-telemetry.unit.test.ts
+Root tests (shard 4/8) | file | content/agent-plugin-overlays/github/__tests__/source-control-credential.test.mjs
+Root tests (shard 4/8) | file | content/agent-plugin-overlays/railway/__tests__/deploy-config.test.mjs
+Root tests (shard 4/8) | file | development/scripts/__tests__/app-runtime-dependencies.test.ts
+Root tests (shard 4/8) | file | development/scripts/__tests__/dependency-cruiser.test.ts
+Root tests (shard 4/8) | file | development/scripts/__tests__/unit/af-cli-characterization.unit.test.ts
+Root tests (shard 5/8) | test | Auto suggests only relevant bundled plugins: Design a new theme for this site
+Root tests (shard 5/8) | test | Auto suggests only relevant bundled plugins: Design a new theme for this site — just tell me which plugins you'd load, don't change anything.
+Root tests (shard 5/8) | test | Auto suggests only relevant bundled plugins: Import my old WordPress site
+Root tests (shard 5/8) | test | Auto suggests only relevant bundled plugins: Design a theme inspired by Vercel
+Root tests (shard 5/8) | test | site migration skips files and invalid workspace folders, deduplicates active id and returns its result
+Root tests (shard 5/8) | test | frozen fixture [postgres]: replayed sealed bytes open, refresh under the lease, re-save and survive a reconnect
+Root tests (shard 5/8) | test | the change-set summary names a reused blob when the bytes were already there
+Root tests (shard 5/8) | test | lazy configuration is settled even for disabled members without sending them mail
+Root tests (shard 5/8) | test | G-plug fixture: the frozen file is the recorded one (never regenerated)
+Root tests (shard 5/8) | test | every table in the real migrated schema is classified: denied, or on the reviewed sendable list
+Root tests (shard 5/8) | test | site-assistant key on the public render path: one indexed read
+Root tests (shard 5/8) | test | personal execution key on every assistant turn: one indexed read
+Root tests (shard 5/8) | test | vendor group default repository lookup: one LIMIT 1 index read keyed on the exact group, no group scan
+Root tests (shard 5/8) | test | publish compatibility selection: one inventory per kind and one selected row read
+Root tests (shard 5/8) | test | MCP server list: statement count does not grow with the number of servers
+Root tests (shard 5/8) | test | custom-credential list: one indexed read per stored kind
+Root tests (shard 5/8) | test | vault hot paths [sqlite]
+Root tests (shard 5/8) | test | vault hot paths [pglite]
+Root tests (shard 5/8) | test | an import aborted during restore removes the partial site
+Root tests (shard 5/8) | test | S7b: HTML route refuses a stale client basis on a doc page
+Root tests (shard 5/8) | test | a non-terminal migration_runs row (simulated crash mid-migration) is reconciled at boot: siteStatus flips to BLOCKED_PENDING_RECOVERY and a migration.interrupted ledger row is appended
+Root tests (shard 5/8) | test | ADR-041/043/044/045 re-audit round 2 (codex finding R2-F2-BLOCK-NOT-ENFORCED): a real HTTP request to a normal admin route or the public site is actually refused (503 SITE_BLOCKED_PENDING_RECOVERY) while siteStatus is BLOCKED_PENDING_RECOVERY -- detection alone (siteStatus flipping) is not enough; Recovery, auth, and healthz stay reachable so an operator can resolve it
+Root tests (shard 5/8) | test | round-5 re-audit (codex R5-F1-BLOCKED-RECOVERY-NOT-RESTART-SAFE / Fable R5-F1-INTERRUPTED-SECOND-BOOT-BRICK): a SECOND boot against the same sidecar, with the same still-unresolved migration, re-detects and re-blocks WITHOUT crashing the critical boot module
+Root tests (shard 5/8) | test | round-5/6 re-audit (codex R5-F1 / Fable R5-F2-BLOCK-HAS-NO-EXIT, then codex round-6 R6-F1-RESTART-REQUIRED-RESTORE-UNBLOCKS-STALE-DB): a successful restore durably resolves the migration, but the running process stays blocked until a real restart -- clearing it in-process would serve stale pre-restore data from the old, now-unlinked file handle
+Root tests (shard 5/8) | test | a clean sidecar (no non-terminal migration_runs row) boots normally: siteStatus stays SERVING
+Root tests (shard 5/8) | test | CONFIRM_SUBSCRIPTION: a well-formed, unexpired, unconsumed token still fails today (MembersConsentCapability is unbound, disclosed gap) — but never touches a cookie either way
+Root tests (shard 5/8) | test | UNSUBSCRIBE: an unexpected storage failure behind a validly signed token renders the generic 500 page
+Root tests (shard 5/8) | test | forms submissions pull: a thrown pull is a private 500 that names a reference the server log repeats
+Root tests (shard 5/8) | test | publish list and delete map an unexpected store failure to a fixed 500 that logs a redacted diagnostic
+Root tests (shard 5/8) | test | policy and role lists scope repository reads and project custom and built-in flags
+Root tests (shard 5/8) | test | the real daemon answers component-catalog search, describe, and a 404 over real HTTP
+Root tests (shard 5/8) | test | index.ts resolves TOVU_HOST via resolveBindHost({ raw: process.env.TOVU_HOST, fallback: undefined, source: "--host/TOVU_HOST", invalidHost: ({ message }) => new ValidationError({ message }) }) -- undefined is its OWN existing all-interfaces default, unchanged
+Root tests (shard 5/8) | test | serve.ts pins composition, callback and actual listener origins in their owning boot phases
+Root tests (shard 5/8) | test | preflight refusal logs neither server secrets nor candidate text
+Root tests (shard 5/8) | test | module 'members': registers exactly its routes, in order, and nothing else
+Root tests (shard 5/8) | test | renders the fly config to stdout and its operator notes to stderr, Tovu's Chromium note last
+Root tests (shard 5/8) | test | --out writes the rendered fly.toml and reports where
+Root tests (shard 5/8) | test | convert-legacy-doc-pages-to-html: dry run preserves authored pages; apply converts exact HTML and is idempotent
+Root tests (shard 5/8) | test | development/scripts/__tests__/desktop-assistant-admission.integration.test.ts
+Root tests (shard 5/8) | file | apps/website/src/features/agent-plugins/__tests__/unit/bundled-automatic-relevance.unit.test.ts
+Root tests (shard 5/8) | file | apps/website/src/features/agent-plugins/__tests__/unit/tw2-L224-characterization.unit.test.ts
+Root tests (shard 5/8) | file | apps/website/src/features/external-mcp/__tests__/external-mcp-frozen-db.postgres.test.ts
+Root tests (shard 5/8) | file | apps/website/src/features/media/__tests__/publish-content.write.test.ts
+Root tests (shard 5/8) | file | apps/website/src/features/members/__tests__/magic-link-mail-off.test.ts
+Root tests (shard 5/8) | file | apps/website/src/features/plugin-runtime/__tests__/unit/extract-s6-g-plug.golden.test.ts
+Root tests (shard 5/8) | file | apps/website/src/features/publish-content/__tests__/backstop-policy.private-tables.unit.test.ts
+Root tests (shard 5/8) | file | apps/website/src/platform/db/__tests__/parity/vault-hot-path.test.ts
+Root tests (shard 5/8) | file | apps/website/src/platform/site-dir/__tests__/integration/init-site-branches.integration.test.ts
+Root tests (shard 5/8) | file | apps/website/src/server/__tests__/admin-page-html-route.test.ts
+Root tests (shard 5/8) | file | apps/website/src/server/__tests__/integration/database-migration-reconciliation-boot.integration.test.ts
+Root tests (shard 5/8) | file | apps/website/src/server/__tests__/routes/newsletter-public-routes.test.ts
+Root tests (shard 5/8) | file | apps/website/src/server/inbound/admin-http/routes/forms/__tests__/pull-submissions.unit.test.ts
+Root tests (shard 5/8) | file | apps/website/src/server/inbound/admin-http/routes/system/__tests__/publish-credentials.tw4.pins.test.ts
+Root tests (shard 5/8) | file | apps/website/src/server/inbound/admin-http/routes/users/__tests__/read-lists.test.ts
+Root tests (shard 5/8) | file | apps/website/src/server/inbound/assistant/__tests__/integration/component-catalog-routes.integration.test.ts
+Root tests (shard 5/8) | file | apps/website/src/server/runtime/boot/__tests__/index-bind-host-wiring.unit.test.ts
+Root tests (shard 5/8) | file | apps/website/src/server/runtime/composition/__tests__/assistant-off-artifacts.test.ts
+Root tests (shard 5/8) | file | apps/website/src/server/runtime/composition/modules/__tests__/assistant-agent-plugin-preflight.integration.test.ts
+Root tests (shard 5/8) | file | apps/website/src/server/runtime/composition/modules/__tests__/route-modules.unit.test.ts
+Root tests (shard 5/8) | file | content/agent-plugin-overlays/fly/__tests__/deploy-config.test.mjs
+Root tests (shard 5/8) | file | development/scripts/__tests__/convert-legacy-doc-pages-to-html.test.ts
+Root tests (shard 5/8) | file | development/scripts/__tests__/desktop-assistant-admission.integration.test.ts
+Root tests (shard 8/8) | test | boot pins memory preparation and HTTP listener order
+Root tests (shard 8/8) | test | boot pins memory preparation and HTTPS listener order
+Root tests (shard 8/8) | test | boot pins disk preparation and HTTP listener order
+Root tests (shard 8/8) | test | boot pins disk preparation and HTTPS listener order
+Root tests (shard 8/8) | test | disk schema refusal exits before key creation and listener reservation
+Root tests (shard 8/8) | test | boot diagnoses port collision and exits
+Root tests (shard 8/8) | test | boot rethrows unexpected listener failure
+Root tests (shard 8/8) | test | an existing site attachment bypasses schema reads, composition and a second listener
+Root tests (shard 8/8) | test | 50 relevant ids are discoverable by paging the existing search tool and all load through the executor
+Root tests (shard 8/8) | test | explicit loader and guarded write refuse ask through the real executor
+Root tests (shard 8/8) | test | a late outcome that cannot be recorded is reported, not thrown as an unhandled rejection
+Root tests (shard 8/8) | test | bundled ui-ux-design has a valid manifest and is on the seeded-enabled list
+Root tests (shard 8/8) | test | ui-ux-design seeds correctly for new site
+Root tests (shard 8/8) | test | ui-ux-design seeds correctly for untouched disabled seed
+Root tests (shard 8/8) | test | ui-ux-design seeds correctly for operator disabled
+Root tests (shard 8/8) | test | the routed-to tool exists and its own cap matches the figure the routing states
+Root tests (shard 8/8) | test | an admitted provider without a client card is not ready; saving one makes it ready on the next call
+Root tests (shard 8/8) | test | a client card in another workspace does not make this workspace's provider ready
+Root tests (shard 8/8) | test | a client card bound to a foreign token URL is not ready
+Root tests (shard 8/8) | test | a configured card cannot ready a provider shipped by a non-bundled plugin
+Root tests (shard 8/8) | test | site import retains verified helpers and refuses changed bytes before evaluation
+Root tests (shard 8/8) | test | dataModule: a dbPath naming a different real file warns, still installs, and snapshots the open database
+Root tests (shard 8/8) | test | dataModule: FAULT INJECTION — a verification failure now rolls back the DDL atomically, so the journal is truthfully ROLLED_BACK and no drift survives
+Root tests (shard 8/8) | test | dataModule: FAULT INJECTION, :memory: — a post-commit verification failure rolls the ALTER back too, not just the reported result
+Root tests (shard 8/8) | test | dataModule rolls back migration bookkeeping when a created table cannot be verified
+Root tests (shard 8/8) | test | Postgres search finds stored accented prose for "cafe"
+Root tests (shard 8/8) | test | BUG: Postgres search finds stored accented prose for "café"
+Root tests (shard 8/8) | test | BUG: Postgres search finds stored accented prose for "café"
+Root tests (shard 8/8) | test | BUG: Postgres search finds stored accented prose for "crème brûlée"
+Root tests (shard 8/8) | test | a duplicated starter theme remembers its own mode
+Root tests (shard 8/8) | test | tovu-starter keeps its historical key for stock, preview-prefixed, static-export and empty script URLs
+Root tests (shard 8/8) | test | REGRESSION: the real tracked repo has zero un-allowlisted credential-shaped strings today
+Root tests (shard 8/8) | test | GATE A: every SQLiteInteger column in schema.sqlite.ts maps to a bigint column in the generated schema.postgres.ts, with zero exceptions
+Root tests (shard 8/8) | test | vendor: every step matches
+Root tests (shard 8/8) | test | source: every step matches
+Root tests (shard 8/8) | test | custom: every step matches
+Root tests (shard 8/8) | test | peer: every step matches
+Root tests (shard 8/8) | test | media: every step matches
+Root tests (shard 8/8) | test | destination: every step matches
+Root tests (shard 8/8) | test | mcp: every step matches
+Root tests (shard 8/8) | test | assistant: every step matches
+Root tests (shard 8/8) | test | vault write parity [sqlite]
+Root tests (shard 8/8) | test | vault write parity [pglite]
+Root tests (shard 8/8) | test | vault write parity [memory]
+Root tests (shard 8/8) | test | PUT posts: a rolled-back publish does not leave an uncompensated entry.published event
+Root tests (shard 8/8) | test | PUT pages: a rolled-back publish does not leave an uncompensated entry.published event
+Root tests (shard 8/8) | test | [unrun] forms [sqlite]: validation failures are 400 with field errors and store nothing; the honeypot is accepted silently and stores nothing
+Root tests (shard 8/8) | test | [unrun] forms [sqlite]: a disabled form refuses public submissions as not found; re-enabling accepts again; deleting a submission removes it from the list
+Root tests (shard 8/8) | test | [unrun] forms [pglite]: validation failures are 400 with field errors and store nothing; the honeypot is accepted silently and stores nothing
+Root tests (shard 8/8) | test | [unrun] forms [pglite]: a disabled form refuses public submissions as not found; re-enabling accepts again; deleting a submission removes it from the list
+Root tests (shard 8/8) | test | deployment-overview: TOVU_SITE_KEY row is site-aware — reads THIS site's per-site key file, not just the legacy default (site-key plan §A3b)
+Root tests (shard 8/8) | test | deployment-overview: falls back to today's behavior when this site has no resolvable siteKeyId
+Root tests (shard 8/8) | test | POST /forms/:slug/submit: AC-13 — a honeypot-tripped request returns the identical 201 accepted response
+Root tests (shard 8/8) | test | POST /forms/:slug/submit: a DB failure in the flash-cookie's own second findBySlug lookup (setFormFlashCookieForValidationFailure) still answers the validation failure — not a hung request
+Root tests (shard 8/8) | test | a provider's { ok: false } result is logged as a fixed-word line plus the provider's own error
+Root tests (shard 8/8) | test | update: an unexpected repo failure surfaces as the generic 500 (sendPostUpdateError-style default branch, via a real save() failure)
+Root tests (shard 8/8) | test | upload: a file one byte over TOVU_MAX_UPLOAD_BYTES (50 MiB) is rejected with the new cap in the message
+Root tests (shard 8/8) | test | site-backup routes gate, map errors and run the shared plan/push service
+Root tests (shard 8/8) | test | providers list optional credential/i18n fields only when declared, names switched-off hosts, and logs refusals
+Root tests (shard 8/8) | test | new credentials use neutral declared fields; unlisted saved rows remain visible without their secret
+Root tests (shard 8/8) | test | a delegated call whose run credential matches the run named in its body reaches the route, inside that run
+Root tests (shard 8/8) | test | a run credential may not act for the run another body names: refused after parsing, and the route is not reached
+Root tests (shard 8/8) | test | a delegated call that names no run at all is refused for a run credential
+Root tests (shard 8/8) | test | a credential revoked while the request is in the chain is refused by whichever gate asks next
+Root tests (shard 8/8) | test | the tool paths need a live run credential: the proxy token passes the first gate and is then refused there
+Root tests (shard 8/8) | test | a caller with no token is refused before its body is parsed: malformed JSON and an oversized body both get 401
+Root tests (shard 8/8) | test | a site-owned route below the parser is handed its parsed body; a run credential does not reach it at all
+Root tests (shard 8/8) | test | the parser takes a body up to 6 MB (far over the framework default) and refuses the first byte over
+Root tests (shard 8/8) | test | a settings registration failing while provider boot is still pending is never an unhandled rejection, and settingsReady still rejects
+Root tests (shard 8/8) | test | every bundled plugin not seeded enabled is listed as switched off yet gets no tool and no prompt injection
+Root tests (shard 8/8) | test | memory root: removing a plugin parks its folder; purging it deletes the folder and forgets its activation rows
+Root tests (shard 8/8) | test | Fly's host declaration is plain manifest data, synchronously readable before activation
+Root tests (shard 8/8) | test | boot labels, ordering and full warning bytes stay identical, including incidental advice
+Root tests (shard 8/8) | test | valid shipped declaration: 4,500 combinations match frozen HEAD for every consumer
+Root tests (shard 8/8) | test | valid shipped declaration: independent product switches, CLI locks, warning triggers and salt bytes match HEAD
+Root tests (shard 8/8) | test | missing declaration: 4,500 combinations match frozen HEAD for every consumer
+Root tests (shard 8/8) | test | missing declaration: independent product switches, CLI locks, warning triggers and salt bytes match HEAD
+Root tests (shard 8/8) | test | unreadable manifest: 4,500 combinations match frozen HEAD for every consumer
+Root tests (shard 8/8) | test | unreadable manifest: independent product switches, CLI locks, warning triggers and salt bytes match HEAD
+Root tests (shard 8/8) | test | malformed JSON: 4,500 combinations match frozen HEAD for every consumer
+Root tests (shard 8/8) | test | malformed JSON: independent product switches, CLI locks, warning triggers and salt bytes match HEAD
+Root tests (shard 8/8) | test | missing metadata: 4,500 combinations match frozen HEAD for every consumer
+Root tests (shard 8/8) | test | missing metadata: independent product switches, CLI locks, warning triggers and salt bytes match HEAD
+Root tests (shard 8/8) | test | malformed declaration: 4,500 combinations match frozen HEAD for every consumer
+Root tests (shard 8/8) | test | malformed declaration: independent product switches, CLI locks, warning triggers and salt bytes match HEAD
+Root tests (shard 8/8) | test | empty security declaration: 4,500 combinations match frozen HEAD for every consumer
+Root tests (shard 8/8) | test | empty security declaration: independent product switches, CLI locks, warning triggers and salt bytes match HEAD
+Root tests (shard 8/8) | test | partial security declaration: 4,500 combinations match frozen HEAD for every consumer
+Root tests (shard 8/8) | test | partial security declaration: independent product switches, CLI locks, warning triggers and salt bytes match HEAD
+Root tests (shard 8/8) | test | weakened security facts: 4,500 combinations match frozen HEAD for every consumer
+Root tests (shard 8/8) | test | weakened security facts: independent product switches, CLI locks, warning triggers and salt bytes match HEAD
+Root tests (shard 8/8) | test | ambiguous cross-package ownership: 4,500 combinations match frozen HEAD for every consumer
+Root tests (shard 8/8) | test | ambiguous cross-package ownership: independent product switches, CLI locks, warning triggers and salt bytes match HEAD
+Root tests (shard 8/8) | test | ambiguous ownership within package: 4,500 combinations match frozen HEAD for every consumer
+Root tests (shard 8/8) | test | ambiguous ownership within package: independent product switches, CLI locks, warning triggers and salt bytes match HEAD
+Root tests (shard 8/8) | test | conflicting advice: 4,500 combinations match frozen HEAD for every consumer
+Root tests (shard 8/8) | test | conflicting advice: independent product switches, CLI locks, warning triggers and salt bytes match HEAD
+Root tests (shard 8/8) | test | unresolved product root: 4,500 combinations match frozen HEAD for every consumer
+Root tests (shard 8/8) | test | unresolved product root: independent product switches, CLI locks, warning triggers and salt bytes match HEAD
+Root tests (shard 8/8) | test | absent source root: 4,500 combinations match frozen HEAD for every consumer
+Root tests (shard 8/8) | test | absent source root: independent product switches, CLI locks, warning triggers and salt bytes match HEAD
+Root tests (shard 8/8) | test | reader failure: 4,500 combinations match frozen HEAD for every consumer
+Root tests (shard 8/8) | test | reader failure: independent product switches, CLI locks, warning triggers and salt bytes match HEAD
+Root tests (shard 8/8) | test | missing advice: 4,500 combinations match frozen HEAD for every consumer
+Root tests (shard 8/8) | test | missing advice: independent product switches, CLI locks, warning triggers and salt bytes match HEAD
+Root tests (shard 8/8) | test | U1: every bundled public export template passes the single CMS fragment validator
+Root tests (shard 8/8) | test | tovu deploy config --target render carries Tovu's runtime mode and the local site's TOVU_SITE_ID into render.yaml
+Root tests (shard 8/8) | test | content/agent-plugin-overlays/s3-compatible/__tests__/media-store.integration.test.mjs
+Root tests (shard 8/8) | test | copied site @jini-ai/cms/react/posts/hooks/use-post-url-dialog.hooks:35 (parse-refusal) passes rule 1, and the three rules find exactly what is recorded
+Root tests (shard 8/8) | test | copied site apps/website/src/assistant/byok-meta-tool-result.ts:93 (parse-refusal) passes rule 1, and the three rules find exactly what is recorded
+Root tests (shard 8/8) | test | copied site apps/website/src/server/runtime/boot/local-owner-signin.ts:81 (parse-refusal) passes rule 1, and the three rules find exactly what is recorded
+Root tests (shard 8/8) | test | the three sites the judge named pass as written
+Root tests (shard 8/8) | test | purge_after starts at the BACKFILL time, not retroactively from the original marker
+Root tests (shard 8/8) | test | re-running the backfill is free — no duplicate rows, and the second run reports zero
+Root tests (shard 8/8) | test | wake reconciliation accepts only the exact private IPC message
+Root tests (shard 8/8) | file | apps/website/src/__tests__/index-boot.characterization.test.ts
+Root tests (shard 8/8) | file | apps/website/src/assistant/__tests__/automatic-agent-plugins.integration.test.ts
+Root tests (shard 8/8) | file | apps/website/src/contracts/core/events/__tests__/outbox-worker.test.ts
+Root tests (shard 8/8) | file | apps/website/src/features/agent-plugins/__tests__/unit/bundled-ui-ux-design-package.unit.test.ts
+Root tests (shard 8/8) | file | apps/website/src/features/media/__tests__/large-upload-routing.test.ts
+Root tests (shard 8/8) | file | apps/website/src/features/member-login/__tests__/ready-providers.test.ts
+Root tests (shard 8/8) | file | apps/website/src/features/plugin-runtime/__tests__/unit/host-binding.unit.test.ts
+Root tests (shard 8/8) | file | apps/website/src/features/plugins/__tests__/data-module.test.ts
+Root tests (shard 8/8) | file | apps/website/src/features/post/__tests__/search-index.postgres.test.ts
+Root tests (shard 8/8) | file | apps/website/src/features/theme/__tests__/tovu-starter-theme-toggle-storage-key.test.ts
+Root tests (shard 8/8) | file | apps/website/src/features/webhooks/__tests__/secret-scan-guard.test.ts
+Root tests (shard 8/8) | file | apps/website/src/platform/db/__tests__/migration-manifest.test.ts
+Root tests (shard 8/8) | file | apps/website/src/platform/db/__tests__/parity/vault-write-parity.test.ts
+Root tests (shard 8/8) | file | apps/website/src/server/__tests__/admin-post-update-rollback-ledger.test.ts
+Root tests (shard 8/8) | file | apps/website/src/server/__tests__/integration/forms-real-composition.unrun.integration.test.ts
+Root tests (shard 8/8) | file | apps/website/src/server/__tests__/routes/deployment-overview-site-key.test.ts
+Root tests (shard 8/8) | file | apps/website/src/server/__tests__/routes/forms-submit.test.ts
+Root tests (shard 8/8) | file | apps/website/src/server/__tests__/unit/forms-module-sender.unit.test.ts
+Root tests (shard 8/8) | file | apps/website/src/server/inbound/admin-http/routes/media/__tests__/admin-media-routes.test.ts
+Root tests (shard 8/8) | file | apps/website/src/server/inbound/admin-http/routes/media/__tests__/upload.test.ts
+Root tests (shard 8/8) | file | apps/website/src/server/inbound/admin-http/routes/system/__tests__/site-backups.integration.test.ts
+Root tests (shard 8/8) | file | apps/website/src/server/inbound/admin-http/routes/system/__tests__/source-control-credentials.unit.test.ts
+Root tests (shard 8/8) | file | apps/website/src/server/inbound/assistant/__tests__/agent-daemon-scope.parser-chain.unit.test.ts
+Root tests (shard 8/8) | file | apps/website/src/server/runtime/composition/__tests__/boot-settings-rejection.integration.test.ts
+Root tests (shard 8/8) | file | apps/website/src/server/runtime/composition/__tests__/bundled-inactive-gating.integration.test.ts
+Root tests (shard 8/8) | file | apps/website/src/server/runtime/composition/__tests__/memory-root-shared-instances.pin.test.ts
+Root tests (shard 8/8) | file | content/agent-plugin-overlays/fly/__tests__/host-signals.test.mjs
+Root tests (shard 8/8) | file | content/agent-plugin-overlays/google-login/__tests__/exports.test.mjs
+Root tests (shard 8/8) | file | content/agent-plugin-overlays/render/__tests__/deploy-config.test.mjs
+Root tests (shard 8/8) | file | content/agent-plugin-overlays/s3-compatible/__tests__/media-store.integration.test.mjs
+Root tests (shard 8/8) | file | development/eslint-rules/__tests__/error-gate.unit.test.ts
+Root tests (shard 8/8) | file | development/scripts/__tests__/backfill-trashed-items.test.ts
+Root tests (shard 8/8) | file | packages/contracts/src/__tests__/routines.test.ts
+Root tests (shard 3/8) | test | all production secret forms use the card definitions that drive the exchange-only gate
+Root tests (shard 3/8) | test | moved tools, cards, approvals and counters match the golden recorded before any move
+Root tests (shard 3/8) | test | default preview capture returns a placeholder when neither browser can launch
+Root tests (shard 3/8) | test | page kind delegates to content_post_delete with the real row kind and canonical post Trash kind
+Root tests (shard 3/8) | test | a transfer copies the same tables as before minus the retired ones
+Root tests (shard 3/8) | test | the vault is never copied; it is left out next to what was left out before
+Root tests (shard 3/8) | test | whole-table transfer exclusions: the vault joins the list; the retired names stay on it
+Root tests (shard 3/8) | test | partially excluded (secret-column) tables are unchanged
+Root tests (shard 3/8) | test | the key-dependent-data probe gives the same answer on the upgraded rows
+Root tests (shard 3/8) | test | vault boundary parity [sqlite]
+Root tests (shard 3/8) | test | vault boundary parity [pglite]
+Root tests (shard 3/8) | test | seed-site's credential prune list covers the vault
+Root tests (shard 3/8) | test | every SQLiteInteger column is widened to bigint(mode:"number") — a plain integer() silently caps autoincrement PKs and counters at 2^31
+Root tests (shard 3/8) | test | all column nullability, defaults and mapped SQL types survive generation
+Root tests (shard 3/8) | test | prepared content DB transfers ownership only after prepare failure
+Root tests (shard 3/8) | test | prepared content DB transfers ownership only after kernel failure
+Root tests (shard 3/8) | test | site chat golden: page.navigate to a published page reaches the attached tab, then ends the turn
+Root tests (shard 3/8) | test | a project store that can't open (EACCES on its folder): the site boots, warns, and a settings save is refused, never sent to the site vault
+Root tests (shard 3/8) | test | openSiteContentDb copies an existing unadopted file to ops/ first and keeps only the newest five copies
+Root tests (shard 3/8) | test | daemon dev mode passes bypass in the executor's options bag
+Root tests (shard 3/8) | test | a late run for a creator who still owns the site is prepared with an installed agent and the catch-up copy in local time
+Root tests (shard 3/8) | test | L4: each run returns its keys in tip order
+Root tests (shard 3/8) | test | content/agent-plugin-overlays/fly/__tests__/package-manifest.test.mjs
+Root tests (shard 3/8) | test | content/agent-plugin-overlays/github/__tests__/ops-manifest.test.mjs
+Root tests (shard 3/8) | test | Railway guidance opens its own card, deploys only through the tools and never offers an unasked replacement
+Root tests (shard 3/8) | test | the full admin coverage suite keeps every policy floor
+Root tests (shard 3/8) | test | src/lib/__tests__/format-timestamp.unit.test.ts
+Root tests (shard 3/8) | test | --testNamePattern renders a date
+Root tests (shard 3/8) | test | --changed HEAD~1
+Root tests (shard 3/8) | test | --related src/lib/format-timestamp.ts
+Root tests (shard 3/8) | test | --shard 1/2
+Root tests (shard 3/8) | test | --exclude **/slow.test.ts
+Root tests (shard 3/8) | test | --project one
+Root tests (shard 3/8) | test | --dir src/lib
+Root tests (shard 3/8) | test | --coverage.include src/lib/format-timestamp.ts
+Root tests (shard 3/8) | test | scoped admin coverage reports do not apply full-suite policy floors
+Root tests (shard 3/8) | test | cleanup-stale-owner-sessions: --apply captures a restore point, deletes only the stale rows, and is idempotent
+Root tests (shard 3/8) | test | dead-path sweep: no path reference outside the known-broken register resolves to nothing
+Root tests (shard 3/8) | test | generated coverage artifacts are not reported as dead paths
+Root tests (shard 3/8) | test | OpenAPI contract: all 29 original mismatches reach the documented condition with real HTTP inputs
+Root tests (shard 3/8) | test | SDK external type contracts are declared package dependencies for standalone consumers
+Root tests (shard 3/8) | file | apps/website/src/assistant/__tests__/mcp-ui-secret-form-cards.test.ts
+Root tests (shard 3/8) | file | apps/website/src/assistant/__tests__/moved-tools.golden.test.ts
+Root tests (shard 3/8) | file | apps/website/src/features/sites/__tests__/playwright-site-preview-capture.unit.test.ts
+Root tests (shard 3/8) | file | apps/website/src/features/trash/__tests__/trash-item-page.unit.test.ts
+Root tests (shard 3/8) | file | apps/website/src/platform/db/__tests__/parity/vault-boundary-parity.test.ts
+Root tests (shard 3/8) | file | apps/website/src/platform/db/__tests__/schema-postgres-parity.test.ts
+Root tests (shard 3/8) | file | apps/website/src/server/__tests__/helper-teardown.unit.test.ts
+Root tests (shard 3/8) | file | apps/website/src/server/__tests__/site-chat-stream.golden.test.ts
+Root tests (shard 3/8) | file | apps/website/src/server/runtime/composition/__tests__/deps-provider-plugin-boot.integration.test.ts
+Root tests (shard 3/8) | file | apps/website/src/server/runtime/composition/__tests__/open-site-content-db.integration.test.ts
+Root tests (shard 3/8) | file | apps/website/src/server/runtime/composition/__tests__/process-root-parity.test.ts
+Root tests (shard 3/8) | file | apps/website/src/server/runtime/composition/modules/__tests__/serving-routines-run-handler.unit.test.ts
+Root tests (shard 3/8) | file | apps/website/src/server/runtime/composition/site-deps/__tests__/route-deps-members-mail.characterization.unit.test.ts
+Root tests (shard 3/8) | file | content/agent-plugin-overlays/fly/__tests__/package-manifest.test.mjs
+Root tests (shard 3/8) | file | content/agent-plugin-overlays/github/__tests__/ops-manifest.test.mjs
+Root tests (shard 3/8) | file | content/agent-plugin-overlays/railway/__tests__/credential-card.test.mjs
+Root tests (shard 3/8) | file | development/scripts/__tests__/admin-coverage-scope.test.ts
+Root tests (shard 3/8) | file | development/scripts/__tests__/cleanup-stale-owner-sessions.test.ts
+Root tests (shard 3/8) | file | development/scripts/__tests__/dead-path-sweep.test.ts
+Root tests (shard 3/8) | file | development/scripts/__tests__/openapi-contract-fixtures.test.ts
+Root tests (shard 3/8) | file | packages/sdk/src/__tests__/unit/sdk-public-api.unit.test.ts
+Root tests (shard 7/8) | test | P5a write side: consumeMemberChallenge looks a link token up by its frozen digest
+Root tests (shard 7/8) | test | outbox persists notification failure as pending retry
+Root tests (shard 7/8) | test | outbox persists notification failure as terminal failed
+Root tests (shard 7/8) | test | no production file under src/features/ imports src/server/, Express, or the admin app
+Root tests (shard 7/8) | test | provisionAgentPluginMcpServers: a per-server existence-read rejection is reported and does not abort the remaining servers
+Root tests (shard 7/8) | test | provisioning reports created, recognized, adopted, refused, and failed servers independently
+Root tests (shard 7/8) | test | provisioning isolates adoption write failure (object) and continues
+Root tests (shard 7/8) | test | provisioning isolates adoption write failure (string) and continues
+Root tests (shard 7/8) | test | safe fetch refusals propagate in caller-safe form without writing
+Root tests (shard 7/8) | test | SQLite API keys use the supplied handle for reads, updates and workspace isolation
+Root tests (shard 7/8) | test | SQLite API keys use the supplied kernel for reads, updates and workspace isolation
+Root tests (shard 7/8) | test | bundled preset admits the active, unchanged installed contribution
+Root tests (shard 7/8) | test | retirement saves and revises the rename before removal at the renamed version
+Root tests (shard 7/8) | test | two static form exports agree when time and occurrence identifiers are controlled
+Root tests (shard 7/8) | test | a site held on the pre-rename github copy (edited) logs why github is missing instead of an empty list with no reason
+Root tests (shard 7/8) | test | L146 saved projections preserve absent hints and connection fallback without exposing extra data
+Root tests (shard 7/8) | test | the transcript covers every golden key and nothing else
+Root tests (shard 7/8) | test | site-assistant
+Root tests (shard 7/8) | test | personal-execution
+Root tests (shard 7/8) | test | media-provider
+Root tests (shard 7/8) | test | custom
+Root tests (shard 7/8) | test | publish-peer
+Root tests (shard 7/8) | test | database-destination
+Root tests (shard 7/8) | test | vendor (with the folded publish_credential_sets)
+Root tests (shard 7/8) | test | source-control
+Root tests (shard 7/8) | test | mcp-env (enabled configs)
+Root tests (shard 7/8) | test | mcp-auth (server views)
+Root tests (shard 7/8) | test | isolation: a second and an empty workspace see only their own rows
+Root tests (shard 7/8) | test | isolation: personal keys stay per principal and per workspace
+Root tests (shard 7/8) | test | order: custom-credential and peer lists
+Root tests (shard 7/8) | test | order: vendor and source-control lists, defaults first-class
+Root tests (shard 7/8) | test | order: MCP server views and enabled configs
+Root tests (shard 7/8) | test | vault read parity [sqlite]
+Root tests (shard 7/8) | test | vault read parity [pglite]
+Root tests (shard 7/8) | test | plugin schema failures keep kernel diagnostics private and log them with secrets redacted
+Root tests (shard 7/8) | test | no new bare listen(0) calls in repository tests or their helpers
+Root tests (shard 7/8) | test | index.ts main(): the content.db schema guard and site key run before the composition root opens the database
+Root tests (shard 7/8) | test | /newsletter/confirm redacts unexpected dependency failures in its HTML error page
+Root tests (shard 7/8) | test | /newsletter/unsubscribe redacts unexpected dependency failures in its HTML error page
+Root tests (shard 7/8) | test | memory root: routeDeps keeps its ordered key list and value kinds
+Root tests (shard 7/8) | test | L1: each run returns its keys in tip order
+Root tests (shard 7/8) | test | L3: each run returns its keys in tip order
+Root tests (shard 7/8) | test | https-dev: boot listener selection reaches the daemon child's real guide composition
+Root tests (shard 7/8) | test | desktop: boot listener selection reaches the daemon child's real guide composition
+Root tests (shard 7/8) | test | Render guidance opens its own card, deploys only through the tools and never offers an unasked replacement
+Root tests (shard 7/8) | test | backfill-slug-collision-defaults: leaves a genuine collision candidate at false, reclassifies a non-collision to NULL, and never touches true or already-null rows
+Root tests (shard 7/8) | test | theme CLI lists catalog and installed themes with optional lineage
+Root tests (shard 7/8) | file | apps/website/src/__tests__/lane-su-pins/p5ab-member-bearer-digest.test.ts
+Root tests (shard 7/8) | file | apps/website/src/contracts/core/events/__tests__/forms-notification-retry.test.ts
+Root tests (shard 7/8) | file | apps/website/src/features/__tests__/features-no-server-imports.boundary.test.ts
+Root tests (shard 7/8) | file | apps/website/src/features/agent-plugins/__tests__/unit/federate-mcp.unit.test.ts
+Root tests (shard 7/8) | file | apps/website/src/features/fs-files/__tests__/copy-tool.test.ts
+Root tests (shard 7/8) | file | apps/website/src/features/identity/__tests__/repo.sqlite.test.ts
+Root tests (shard 7/8) | file | apps/website/src/features/member-login/__tests__/providers.test.ts
+Root tests (shard 7/8) | file | apps/website/src/features/post/__tests__/post.split.characterization.test.ts
+Root tests (shard 7/8) | file | apps/website/src/features/site-export/__tests__/hosted-forms-static.unit.test.ts
+Root tests (shard 7/8) | file | apps/website/src/features/source-control/__tests__/bundled-github-providers-boot.integration.test.ts
+Root tests (shard 7/8) | file | apps/website/src/features/source-control/__tests__/credential-setup-projections.unit.test.ts
+Root tests (shard 7/8) | file | apps/website/src/platform/db/__tests__/parity/vault-read-parity.test.ts
+Root tests (shard 7/8) | file | apps/website/src/platform/db/sqlite/__tests__/share-database.integration.test.ts
+Root tests (shard 7/8) | file | apps/website/src/server/__tests__/bare-test-listeners.test.ts
+Root tests (shard 7/8) | file | apps/website/src/server/__tests__/unit/composition-boot-order.unit.test.ts
+Root tests (shard 7/8) | file | apps/website/src/server/inbound/public-http/routes/site/__tests__/unit/h4-newsletter.unit.test.ts
+Root tests (shard 7/8) | file | apps/website/src/server/runtime/composition/__tests__/memory-root-route-deps-shape.pin.test.ts
+Root tests (shard 7/8) | file | apps/website/src/server/runtime/composition/site-deps/__tests__/route-deps-content-chat.characterization.unit.test.ts
+Root tests (shard 7/8) | file | apps/website/src/server/runtime/composition/site-deps/__tests__/route-deps-site-providers.characterization.unit.test.ts
+Root tests (shard 7/8) | file | apps/website/src/server/runtime/lifecycle/__tests__/agent-daemon-real-spawn.test.ts
+Root tests (shard 7/8) | file | content/agent-plugin-overlays/render/__tests__/credential-card.test.mjs
+Root tests (shard 7/8) | file | development/scripts/__tests__/backfill-slug-collision-defaults.test.ts
+Root tests (shard 7/8) | file | development/scripts/__tests__/unit/script-inventory-characterization.unit.test.ts

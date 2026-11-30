@@ -1,0 +1,104 @@
+## apps/website/src/features/sites/__tests__/playwright-site-preview-capture.unit.test.ts
+- default preview capture returns a placeholder when neither browser can launch
+    failureType: 'testCodeFailure' | error: |- | expected: | actual: "[site-preview] could not capture https://localhost:3101/: Neither bundled Chromium nor system Chrome could be launched in this deployment — the 'playwright' package is present but the browser binaries may be mis
+## apps/website/src/features/source-control/__tests__/credential-setup-projections.unit.test.ts
+- L146 saved projections preserve absent hints and connection fallback without exposing extra data
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | message: 'Saved, not tested.', | expected: | message: 'Saved, not tested.'
+## apps/website/src/features/theme/__tests__/tovu-starter-theme-toggle-storage-key.test.ts
+- a duplicated starter theme remembers its own mode
+    failureType: 'testCodeFailure' | error: "the copy must not read the original theme's key" | expected: true | actual: false
+- tovu-starter keeps its historical key for stock, preview-prefixed, static-export and empty script URLs
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/features/theme/__tests__/tovu-theme-theme-toggle-storage-key.test.ts
+- a duplicated tovu-theme remembers its own mode without changing the original's selection
+    failureType: 'testCodeFailure' | error: "the copy must not read the original theme's key" | expected: true | actual: false
+- tovu-theme keeps its historical key for stock, preview-prefixed, static-export and empty script URLs
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/features/tool-audit/__tests__/tool-gaps.repo.test.ts
+- skips rows whose detail is not a tool-gap entry, and clamps the limit to 1..200 (non-finite falls back to 100)
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- skips rows whose detail is not a tool-gap entry, and clamps the limit to 1..200 (non-finite falls back to 100)
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/features/trash/__tests__/post-trash-media-evidence.integration.test.ts
+- a post save through the composed repo is seen by the public media-rendition reader on the next request
+    failureType: 'testCodeFailure' | error: |- | expected: 200 | actual: 404
+## apps/website/src/features/trash/__tests__/trash-item-page.unit.test.ts
+- page kind delegates to content_post_delete with the real row kind and canonical post Trash kind
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: 'failed' | actual: 'completed'
+## apps/website/src/features/web-screenshot/__tests__/web-screenshot.unit.test.ts
+- off-origin site-path refusal leaks the opened server (reported, not fixed)
+    failureType: 'testCodeFailure' | error: |- | expected: 0 | actual: 1
+## apps/website/src/features/webhooks/__tests__/secret-scan-guard.test.ts
+- REGRESSION: the real tracked repo has zero un-allowlisted credential-shaped strings today
+    failureType: 'testCodeFailure' | error: 'spawnSync /usr/bin/git ENOBUFS'
+## apps/website/src/features/webhooks/__tests__/site-key-ensure.pins.unit.test.ts
+- pin: the wrong per-site file vanishing before the move (another instance moved it) is not an error
+    failureType: 'testCodeFailure' | error: "ENOENT: no such file or directory, open '/tmp/tovu-site-key-pins-home-MISfc1/.tovu/site-keys/site-1.hex'"
+- pin: a read failure other than ENOENT during the move propagates and moves nothing
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: 'cb34e0aa1b37ff3c1450156fad3b3a0cfcb491aac688cdacc59a787b06c2e6b0' | actual: 'e4e5b0e5748970cd683944bac86a28bc47b81cc6d4c7bb1b55f86087f6c0b9f3'
+- pin: a per-site file another instance already fixed is not moved aside; its key is read back
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/features/webhooks/__tests__/tool-contract.characterization.test.ts
+- (e) one success call per non-delete tool returns the model-facing view
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+- (e) delete confirmed: the dialog names the subscription, the human's confirm soft-deletes it once
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+## apps/website/src/features/widgets/__tests__/integration/resolve-html-page-embeds.integration.test.ts
+- resolveHtmlPageEmbeds: a genuinely unregistered/typo embed type still logs the "unknown embed type" warning — the menu/partial carve-out must not silence a real author mistake
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: '[widgets] resolveHtmlPageEmbeds: unknown embed type, every occurrence degrades to the placeholder' | actual: 'widgets [widgets] resolveHtmlPageEmbeds: unknown embed type, every occurrence degrades to the placeholder'
+## apps/website/src/platform/db/__tests__/migration-manifest.test.ts
+- GATE A: every SQLiteInteger column in schema.sqlite.ts maps to a bigint column in the generated schema.postgres.ts, with zero exceptions
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/platform/db/__tests__/parity/vault-boundary-parity.test.ts
+- a transfer copies the same tables as before minus the retired ones
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- the vault is never copied; it is left out next to what was left out before
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- whole-table transfer exclusions: the vault joins the list; the retired names stay on it
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- partially excluded (secret-column) tables are unchanged
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- the key-dependent-data probe gives the same answer on the upgraded rows
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- vault boundary parity [sqlite]
+    failureType: 'hookFailed' | error: "Cannot find module '/home/user/Tovu/apps/website/src/features/media/provider-credential-store.ts' imported from /home/user/Tovu/apps/website/src/platform/db/__tests__/parity/parity-harness.ts"
+- the key-dependent-data probe gives the same answer on the upgraded rows
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- vault boundary parity [pglite]
+    failureType: 'hookFailed' | error: "Cannot find module '/home/user/Tovu/apps/website/src/features/media/provider-credential-store.ts' imported from /home/user/Tovu/apps/website/src/platform/db/__tests__/parity/parity-harness.ts"
+  (+1 more failing tests in this file)
+## apps/website/src/platform/db/__tests__/parity/vault-cascade-parity.test.ts
+- user purge removes only that user's personal key
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- deleting a principal: same accept/reject and the same keys left
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- deleting a workspace: same accept/reject, and all its keys go with it (site key included)
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- vault cascade parity [sqlite]
+    failureType: 'hookFailed' | error: "Cannot find module '/home/user/Tovu/apps/website/src/features/media/provider-credential-store.ts' imported from /home/user/Tovu/apps/website/src/platform/db/__tests__/parity/parity-harness.ts"
+- user purge removes only that user's personal key
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- deleting a principal: same accept/reject and the same keys left
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- deleting a workspace: same accept/reject, and all its keys go with it (site key included)
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- vault cascade parity [pglite]
+    failureType: 'hookFailed' | error: "Cannot find module '/home/user/Tovu/apps/website/src/features/media/provider-credential-store.ts' imported from /home/user/Tovu/apps/website/src/platform/db/__tests__/parity/parity-harness.ts"
+## apps/website/src/platform/db/__tests__/parity/vault-hot-path.test.ts
+- site-assistant key on the public render path: one indexed read
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- personal execution key on every assistant turn: one indexed read
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- vendor group default repository lookup: one LIMIT 1 index read keyed on the exact group, no group scan
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- publish compatibility selection: one inventory per kind and one selected row read
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- MCP server list: statement count does not grow with the number of servers
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- custom-credential list: one indexed read per stored kind
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- vault hot paths [sqlite]
+    failureType: 'hookFailed' | error: "Cannot find module '/home/user/Tovu/apps/website/src/features/media/provider-credential-store.ts' imported from /home/user/Tovu/apps/website/src/platform/db/__tests__/parity/parity-harness.ts"
+- site-assistant key on the public render path: one indexed read
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+  (+6 more failing tests in this file)

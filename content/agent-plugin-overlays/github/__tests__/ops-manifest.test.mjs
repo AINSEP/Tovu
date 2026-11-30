@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { loadDeployOpsRegistryFromSource, requirePlatform } from "../../../../apps/website/src/features/deployments/deploy-ops/registry.ts";
+import { requireDeployPlatform as requirePlatform } from "@jini-ai/devops/deploy";
+import { loadDeployOpsRegistryFromSource } from "../../../../apps/website/src/features/deployments/deploy-ops/registry.ts";
 import { agentPluginSourceDir } from "../../../../development/test-support/agent-plugin-source.mjs";
 
 // Moved from content/agent-plugins/github (D-W): the plugin ships as @jini-ai/agent-plugins/github; this Tovu-bound test reads it from there.

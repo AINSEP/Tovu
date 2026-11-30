@@ -491,8 +491,12 @@ test("security: sign-in answers while the pull it started is still running", asy
 });
 
 test("security: a failing pull or a throwing sign-in port never changes the sign-in response, and logs no detail", async (t) => {
-  const warned: string[] = [];
-  t.mock.method(console, "warn", (line: string) => { warned.push(line); });
+  const logged: string[] = [];
+  t.mock.method(console, "warn", (line: string) => { logged.push(line); });
+  // Only the sign-in pull's own lines are counted: route deps may also boot the bundled plugin runtime,
+  // whose unrelated warnings (e.g. a local build's chart plugin refused by admission) land here too.
+  const pullLine = (line: string) => line.startsWith("[form-submissions]") || line.startsWith("[admin-auth]");
+  const warned = { get length() { return logged.filter(pullLine).length; }, lines: () => logged.filter(pullLine) };
   const secretDetail = `https://user:pw@receiver.example/forms?key=${"k".repeat(43)} answers: jane@example.com`;
   const trigger = createServingFormPullTrigger({ autoPull: { run: async () => { throw new Error(secretDetail); }, drained: async () => undefined }, workspaceId: "ws" });
   t.after(() => trigger.stop());
@@ -502,12 +506,13 @@ test("security: a failing pull or a throwing sign-in port never changes the sign
   assert.equal(res.status, 200);
   assert.equal(((await res.json()) as { user: { username: string } }).user.username, "admin");
   await until(() => warned.length === 1, "the failed pull's log line");
-  assert.deepEqual(warned, [FORM_PULL_FAILED_LINE]);
+  assert.deepEqual(warned.lines(), [FORM_PULL_FAILED_LINE]);
 
   const throwing = pullSite({ port: { signedIn: () => { throw new Error(secretDetail); } } });
   const throwingBase = await startTestServer(throwing.app, t);
   assert.equal((await login(throwingBase, "admin", "tovu-dev")).status, 200);
   await until(() => warned.length === 2, "the throwing port's log line");
-  assert.equal(warned[1], "[admin-auth] post-sign-in form pull check failed; sign-in is unaffected");
-  assert.ok(warned.every((line) => !line.includes("receiver.example") && !line.includes("k".repeat(43)) && !line.includes("jane@")));
+  assert.equal(warned.lines()[1], "[admin-auth] post-sign-in form pull check failed; sign-in is unaffected");
+  // Every captured line, not just the pull's, must stay free of the secret detail.
+  assert.ok(logged.every((line) => !line.includes("receiver.example") && !line.includes("k".repeat(43)) && !line.includes("jane@")));
 });

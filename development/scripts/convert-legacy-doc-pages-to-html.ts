@@ -67,6 +67,7 @@ import path from "node:path";
 
 import { openContentDb, openContentDbReadOnly, type ContentDb } from "../../apps/website/src/platform/db/sqlite/content-db.js";
 import { SqliteDbOpsAdapter } from "../../apps/website/src/platform/db/sqlite/db-ops.js";
+import { processCopyCoordinator } from "../../apps/website/src/platform/db/sqlite/copy-coordinator.js";
 import { SqliteEntryRefsRepo } from "../../apps/website/src/platform/db/sqlite/entry-refs-repo.sqlite.js";
 import { PagesHtmlDocumentStore } from "#src/features/pages/html-document-store.sqlite";
 import { renderDocNode } from "../../apps/website/src/server/inbound/public-http/http/site/render/content-html.js";
@@ -170,7 +171,7 @@ async function main(): Promise<void> {
 
   const captureRestorePointOnce = async (_required: Record<string, never>, _options = {}): Promise<void> => {
     if (!restorePointCaptured) {
-      const dbOps = new SqliteDbOpsAdapter({ db, filePath: dbPath });
+      const dbOps = new SqliteDbOpsAdapter({ db, filePath: dbPath, copies: processCopyCoordinator });
       const restorePoint = await dbOps.captureRestorePoint({ scopeId: "convert-legacy-doc-pages-to-html" });
       console.log(
         `RESTORE POINT CAPTURED: artifactRef='${restorePoint.artifactRef}' watermarkAtCapture=${restorePoint.watermarkAtCapture}`

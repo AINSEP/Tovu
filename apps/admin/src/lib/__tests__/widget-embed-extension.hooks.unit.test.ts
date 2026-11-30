@@ -3,6 +3,7 @@ import type { NodeViewProps } from "@tiptap/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { widgetsApi } from "../../features/widgets/widgets-host-ports";
+import { ApiError } from "../admin-http/request";
 import { useWidgetEmbedNodeView } from "../widget-embed-extension.hooks";
 
 /**
@@ -197,9 +198,13 @@ describe("useWidgetEmbedNodeView — Change dialog and Remove", () => {
     expect(result.current.changeDialog).toBeNull();
   });
 
-  it("a failed onCreateNew alerts the describable error and leaves the node and dialog untouched", async () => {
+  it.each([
+    [new ApiError({ message: "title already taken", status: 409 }), "title already taken"],
+    [new Error("private create failure"), "failed to create widget"],
+  ])("a failed onCreateNew alerts the describable error and leaves the node and dialog untouched (%s)", async (error, message) => {
     vi.spyOn(widgetsApi, "getWidget").mockResolvedValue({ widget: ACTIVE_WIDGET, whereUsed: NO_WHERE_USED });
-    vi.spyOn(widgetsApi, "createWidget").mockRejectedValue(new Error("title already taken"));
+    // B259 exposes API diagnostics; ordinary failures keep the controller's safe fallback.
+    vi.spyOn(widgetsApi, "createWidget").mockRejectedValue(error);
     const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
     const updateAttributes = vi.fn();
     const { result } = renderView(fakeProps({ widgetEntryId: "w1" }, { updateAttributes }));
@@ -210,7 +215,7 @@ describe("useWidgetEmbedNodeView — Change dialog and Remove", () => {
       await result.current.changeDialog!.onCreateNew({ title: "Doomed", config: {} });
     });
 
-    expect(alertSpy).toHaveBeenCalledWith("title already taken");
+    expect(alertSpy).toHaveBeenCalledExactlyOnceWith(message);
     expect(updateAttributes).not.toHaveBeenCalled();
     expect(result.current.changeDialog).not.toBeNull();
   });

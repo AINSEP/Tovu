@@ -420,9 +420,14 @@ test("cross-filesystem refusal retains cause and restores the original directory
   const adapter = createDirectoryTrashAdapter({ entityType: ENTITY, locate: () => ({ liveParent, parkedDir, liveNames: [ID] }) }, {
     rename: async () => { throw cause; },
   });
-  await assert.rejects(adapter.hide(markerArgs()), error => error instanceof Error && error.cause === cause && /across filesystems/.test(error.message));
-  assert.equal((await stat(liveDir)).mode & 0o777, 0o500);
-  assert.equal(await pathExists(liveDir), true);
+  try {
+    await assert.rejects(adapter.hide(markerArgs()), error => error instanceof Error && error.cause === cause && /across filesystems/.test(error.message));
+    assert.equal((await stat(liveDir)).mode & 0o777, 0o500);
+    assert.equal(await pathExists(liveDir), true);
+  } finally {
+    // The assertion needs the original mode; fixture removal needs permission to unlink its files.
+    await chmod(liveDir, 0o700);
+  }
 });
 
 // Mutation: bind the host reporter's sink to `console.error(message, error)` (raw error) -> the secret assertion is RED.

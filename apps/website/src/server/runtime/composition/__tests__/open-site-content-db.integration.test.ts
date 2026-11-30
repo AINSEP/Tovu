@@ -85,12 +85,18 @@ test("openSiteContentDb copies an existing unadopted file to ops/ first and keep
   fs.mkdirSync(ops);
   const older = [1, 2, 3, 4, 5].map((day) => `${MIGRATION_BACKUP_PREFIX}2000-01-0${day}T00-00-00-000Z.db`);
   const oldest = older[0]!;
-  for (const name of [...older, `${oldest}-wal`, `${oldest}-shm`, "database-journal.db"]) fs.writeFileSync(path.join(ops, name), "");
+  for (const name of [...older, `${oldest}-wal`, `${oldest}-shm`]) fs.writeFileSync(path.join(ops, name), "");
+  // The site's recovery journal is read before pruning (no row protects these copies); an unreadable
+  // journal means protection is unknown and nothing would be removed.
+  const journal = new Database(path.join(ops, "database-journal.db"));
+  try { journal.exec("CREATE TABLE restore_points (artifact_ref TEXT NOT NULL DEFAULT '')"); } finally { journal.close(); }
 
   closeSqliteConnection({ source: await openSiteContentDb({ dbPath }) });
-  const copies = fs.readdirSync(ops).filter((name) => name.startsWith(MIGRATION_BACKUP_PREFIX));
-  assert.equal(copies.length, 5, `five copies left, got ${copies.join(", ")}`);
-  assert.ok(!copies.some((name) => name.startsWith(oldest)), "the oldest copy and its -wal/-shm are removed");
+  const backupFiles = fs.readdirSync(ops).filter((name) => name.startsWith(MIGRATION_BACKUP_PREFIX));
+  // The read-only quick_check of the new anchor may leave its -wal/-shm beside it; those are not copies.
+  const copies = backupFiles.filter((name) => name.endsWith(".db"));
+  assert.equal(copies.length, 5, `five copies left, got ${backupFiles.join(", ")}`);
+  assert.ok(!backupFiles.some((name) => name.startsWith(oldest)), "the oldest copy and its -wal/-shm are removed");
   assert.ok(fs.existsSync(path.join(ops, "database-journal.db")), "nothing else in ops/ is touched");
   const newest = copies.find((name) => !older.includes(name))!;
   const copy = new Database(path.join(ops, newest), { readonly: true });

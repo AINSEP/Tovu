@@ -1,0 +1,107 @@
+## apps/website/src/contracts/core/__tests__/unit/describe-error-for-log.unit.test.ts
+- never throws for hostile getters or a revoked proxy
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: '[diagnostic unavailable]' | actual: 'Error'
+## apps/website/src/contracts/core/events/__tests__/forms-notification-retry.test.ts
+- outbox persists notification failure as pending retry
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: 'Error' | actual: 'delivery-failed'
+- outbox persists notification failure as terminal failed
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: 'Error' | actual: 'delivery-failed'
+## apps/website/src/contracts/core/events/__tests__/outbox-retry-policies.unit.test.ts
+- processOutbox schedules a retryable form-delivery failure on the webhook backoff, not the 15 s default
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/contracts/core/events/__tests__/outbox-worker.test.ts
+- a late outcome that cannot be recorded is reported, not thrown as an unhandled rejection
+    failureType: 'testCodeFailure' | error: 'the unrecordable late outcome was never reported' | expected: true | actual: false
+## apps/website/src/features/__tests__/features-no-server-imports.boundary.test.ts
+- no production file under src/features/ imports src/server/, Express, or the admin app
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/features/agent-plugins/__tests__/unit/bundled-automatic-relevance.unit.test.ts
+- Auto suggests only relevant bundled plugins: Design a new theme for this site
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- Auto suggests only relevant bundled plugins: Design a new theme for this site — just tell me which plugins you'd load, don't change anything.
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- Auto suggests only relevant bundled plugins: Import my old WordPress site
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- Auto suggests only relevant bundled plugins: Design a theme inspired by Vercel
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/features/agent-plugins/__tests__/unit/bundled-deploy-package.unit.test.ts
+- github-pages: a valid hosting plugin of its own, with its skill, descriptor and module packed
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- vercel: a valid hosting plugin of its own, with its skill, descriptor and module packed
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- netlify: a valid hosting plugin of its own, with its skill, descriptor and module packed
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- cloudflare: a valid hosting plugin of its own, with its skill, descriptor and module packed
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- cloudflare: a valid hosting plugin of its own, with its skill, descriptor and module packed
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- s3-compatible: a valid hosting plugin of its own, with its skill, descriptor and module packed
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/features/agent-plugins/__tests__/unit/bundled-ui-ux-design-package.unit.test.ts
+- bundled ui-ux-design has a valid manifest and is on the seeded-enabled list
+    failureType: 'testCodeFailure' | error: |- | expected: '0.7.0' | actual: '0.7.1'
+- ui-ux-design seeds correctly for new site
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- ui-ux-design seeds correctly for untouched disabled seed
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- ui-ux-design seeds correctly for operator disabled
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/features/agent-plugins/__tests__/unit/federate-mcp.unit.test.ts
+- provisionAgentPluginMcpServers: a per-server existence-read rejection is reported and does not abort the remaining servers
+    failureType: 'testCodeFailure' | error: |- | expected: | actual: 'the MCP server row could not be saved (Error)'
+- provisioning reports created, recognized, adopted, refused, and failed servers independently
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: 'write unavailable' | actual: 'the MCP server row could not be saved (Error)'
+- provisioning isolates adoption write failure (object) and continues
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | -     error: Error: adoption unavailable | expected: | error:
+- provisioning isolates adoption write failure (string) and continues
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | -     error: 'adoption unavailable', | expected: | error: 'adoption unavailable'
+## apps/website/src/features/agent-plugins/__tests__/unit/tw2-L224-characterization.unit.test.ts
+- site migration skips files and invalid workspace folders, deduplicates active id and returns its result
+    failureType: 'testCodeFailure' | error: |- | expected: 1 | actual: 0
+## apps/website/src/features/api-connections/__tests__/vendor-neutrality.test.ts
+- no generic seam file names the first provider
+    failureType: 'testCodeFailure' | error: "ENOENT: no such file or directory, stat '/home/user/Tovu/apps/admin/src/features/plugins/AgentPluginDetailsModal.tsx'"
+## apps/website/src/features/custom-credentials/__tests__/set-token-agent-tool.unit.test.ts
+- a submitted rotation reads metadata before owner lookup, seals afterward, then invalidates
+    failureType: 'testCodeFailure' | error: |- | expected: true | actual: false
+## apps/website/src/features/database-transfer/__tests__/copy-engine.postgres.test.ts
+- the first site's copy lands in `tovu` with the same row count as SQLite for every copied core table, and leaves out logins and saved keys
+    failureType: 'hookFailed' | error: 'postgres: psql request failed'
+- a re-copy replaces the site's own copy and never appends
+    failureType: 'hookFailed' | error: 'postgres: psql request failed'
+- cross-site wipe regression: a copy aimed at a schema holding ANOTHER site's copy is refused inside the transaction
+    failureType: 'hookFailed' | error: 'postgres: psql request failed'
+- a schema someone else made (no marker) is refused and left untouched, and a new site is given its own schema instead
+    failureType: 'hookFailed' | error: 'postgres: psql request failed'
+- two sites share one database: the second gets `tovu_<site>`, each re-copy replaces only its own, and a site keeps its schema after `tovu` frees up
+    failureType: 'hookFailed' | error: 'postgres: psql request failed'
+- a row Postgres rejects rolls the whole copy back and names only the table
+    failureType: 'hookFailed' | error: 'postgres: psql request failed'
+- a count mismatch or rejected replacement preserves the earlier rows and marker
+    failureType: 'hookFailed' | error: 'postgres: psql request failed'
+- a setting marked secret stays behind (values at every scope and its history); ordinary settings are copied
+    failureType: 'hookFailed' | error: 'postgres: psql request failed'
+  (+6 more failing tests in this file)
+## apps/website/src/features/database-transfer/__tests__/tool-registrations.postgres.test.ts
+- first copy runs headlessly; replacement waits for Copy; the password never shows
+    failureType: 'hookFailed' | error: 'postgres: psql request failed'
+- Cancel writes nothing, and a used planId is gone
+    failureType: 'hookFailed' | error: 'postgres: psql request failed'
+- the model never passes a connection string: no tool takes one, and the plan asks for the private form first
+    failureType: 'hookFailed' | error: 'postgres: psql request failed'
+- the private form saves a reachable destination, and neither the form, its result nor the log shows the password
+    failureType: 'hookFailed' | error: 'postgres: psql request failed'
+- a malformed or unreachable address is refused in the form, nothing is saved, and the password is never quoted
+    failureType: 'hookFailed' | error: 'postgres: psql request failed'
+- database_transfer_status reports the saved destination, this process's last run and the copy found there
+    failureType: 'hookFailed' | error: 'postgres: psql request failed'
+- /home/user/Tovu/apps/website/src/features/database-transfer/__tests__/tool-registrations.postgres.test.ts
+    failureType: 'hookFailed' | error: 'postgres: psql request failed'
+## apps/website/src/features/deployments/deploy-targets/__tests__/no-vendor-in-core.boundary.test.ts
+- full website/admin roots include contracts; desktop scope remains the existing two files
+    failureType: 'testCodeFailure' | error: 'apps/desktop/src/desktop-agent.ts' | expected: true | actual: false
+- real core tree has only reviewed pattern exceptions, each with its exact current total
+    failureType: 'testCodeFailure' | error: 'Vendor scan root missing or empty: apps/desktop/src/desktop-agent.ts'
+## apps/website/src/features/deployments/publish-credentials/__tests__/project-scope.unit.test.ts
+- publish-host card (vercel): a save lands in the project store and every site of the project publishes with it
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:

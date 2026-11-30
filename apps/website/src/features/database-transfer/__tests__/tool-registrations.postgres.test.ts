@@ -36,9 +36,12 @@ import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 
 const FIXTURE_DB = `tovu_transfer_tools_${process.pid}`;
 const PASSWORD = "PW-SENTINEL-4f1c";
-const CONNECTION = connectionFor(FIXTURE_DB, PASSWORD);
+// A throwaway login role that really has the sentinel password, so the typed address authenticates on a
+// password-checking server (CI's postgres:16) as well as on a trust-auth local one.
+const ROLE = `tovu_transfer_tools_${process.pid}`;
+const CONNECTION = connectionFor(FIXTURE_DB, PASSWORD, ROLE);
 // Match the fixture's explicit CI socket/port overrides without changing production redaction.
-const DESTINATION = { host: process.env.PGHOST ?? "localhost", port: process.env.PGPORT ?? "5432", database: FIXTURE_DB, user: process.env.PGUSER ?? "la" };
+const DESTINATION = { host: process.env.PGHOST ?? "localhost", port: process.env.PGPORT ?? "5432", database: FIXTURE_DB, user: ROLE };
 const WORKSPACE_ID = "ws-transfer";
 const OWNER = "principal-owner";
 
@@ -146,8 +149,16 @@ async function tovuExists(): Promise<boolean> {
   return (await sql(FIXTURE_DB, "SELECT to_regnamespace('tovu') IS NOT NULL")) === "t";
 }
 
-test.before(() => recreateDatabase(FIXTURE_DB));
-test.after(() => dropDatabase(FIXTURE_DB));
+test.before(async () => {
+  await recreateDatabase(FIXTURE_DB);
+  await sql("postgres", `DROP ROLE IF EXISTS ${ROLE}`);
+  await sql("postgres", `CREATE ROLE ${ROLE} LOGIN PASSWORD '${PASSWORD}'`);
+  await sql("postgres", `ALTER DATABASE ${FIXTURE_DB} OWNER TO ${ROLE}`);
+});
+test.after(async () => {
+  await dropDatabase(FIXTURE_DB);
+  await sql("postgres", `DROP ROLE IF EXISTS ${ROLE}`);
+});
 
 test("first copy runs headlessly; replacement waits for Copy; the password never shows", async (t) => {
   const h = harness(t);

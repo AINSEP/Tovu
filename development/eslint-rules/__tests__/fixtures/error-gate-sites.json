@@ -9,7 +9,7 @@
   "code": "try {\n    parsed = new URL(url);\n  } catch {\n    throw new Error(\"This link is not a valid https:// address, so it was not opened.\");\n  }"
  },
  {
-  "site": "@jini-ai/cms/react/posts/hooks/use-post-url-dialog.hooks:35",
+  "site": "@jini-ai/cms/react/posts/hooks/use-post-url-dialog.hooks.ts:35",
   "kind": "parse-refusal",
   "expect": "passes",
   "catchLine": 3,
@@ -32,8 +32,10 @@
   "expect": "passes",
   "catchLine": 5,
   "findings": [],
-  "imports": [],
-  "code": "try {\n    const parsed: unknown = JSON.parse(trimmed);\n    if (isRecord(parsed)) return { ok: true, input: parsed };\n    return { ok: false, message: \"'input' parsed as JSON but is not an object \u2014 send a JSON object of the tool's input fields.\" };\n  } catch {\n    return { ok: false, message: \"'input' must be a JSON object of the tool's input fields, not a plain string.\" };\n  }"
+  "imports": [
+   "import { isNonArrayRecord } from \"@jini-ai/core/records\";"
+  ],
+  "code": "try {\n    const parsed: unknown = JSON.parse(trimmed);\n    if (isNonArrayRecord({ value: parsed })) return { ok: true, input: parsed };\n    return { ok: false, message: \"'input' parsed as JSON but is not an object \u2014 send a JSON object of the tool's input fields.\" };\n  } catch {\n    return { ok: false, message: \"'input' must be a JSON object of the tool's input fields, not a plain string.\" };\n  }"
  },
  {
   "site": "apps/website/src/assistant/credential-chat-intake.ts:7",
@@ -250,9 +252,10 @@
   "catchLine": 3,
   "findings": [],
   "imports": [
-   "import { isLoopbackHost, resolveBindHost } from \"./bind-host.js\";"
+   "import { isLoopbackHost, resolveBindHost } from \"@jini-ai/devops/local-dev\";",
+   "import { ValidationError } from \"../../../platform/site-dir/index.js\";"
   ],
-  "code": "try {\n    if (!isLoopbackHost({ host: resolveBindHost({ raw: env.TOVU_HOST, fallback: undefined }) })) return \"listener is not loopback-only\";\n  } catch { return \"listener address is invalid\"; }"
+  "code": "try {\n    if (!isLoopbackHost({ host: resolveBindHost({ raw: env.TOVU_HOST, fallback: undefined, source: \"--host/TOVU_HOST\", invalidHost: ({ message }) => new ValidationError({ message }) }) })) return \"listener is not loopback-only\";\n  } catch { return \"listener address is invalid\"; }"
  },
  {
   "site": "apps/website/src/server/runtime/boot/local-owner-signin.ts:90",

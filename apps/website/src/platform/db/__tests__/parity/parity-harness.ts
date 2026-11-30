@@ -26,10 +26,38 @@ import { InMemoryVendorCredentialSetRepo } from "#src/features/vendor-credential
 import { InMemorySourceControlCredentialSetRepo } from "#src/features/source-control/repo.memory";
 import { VaultPublishContentPeerRepo } from "#src/features/publish-content/peers";
 import { SealedDatabaseDestinationStore } from "#src/features/database-transfer/destination-store-host";
+import { SqliteExternalMcpServerRepo } from "#src/features/external-mcp/external-mcp-repo.sqlite";
+import { KernelUserPurge } from "@jini-ai/user-management/identity/sql/kernel-user-purge";
+import { schemaErasedKernel } from "#src/platform/db/content-kernel";
+import { SOURCE_CONTROL_CREDENTIAL_DEPS } from "#src/features/source-control/store";
+import { deleteSourceControlCredential, describeCredential as describeSourceControlCredential, listSourceControlCredentials, resolveDefaultForSourceControl } from "@jini-ai/devops/source-control/site/store";
 
 const MEDIA_CREDENTIAL_POLICY = { ownerKey: "tovu", legacyIds: { grok: ["xai-grok-imagine"] },
   parseMeta: ({ meta }: { meta: unknown }) => parseTovuStoreMeta({ kind: "media-provider", meta }) as { baseUrl: string | null; model: string | null } };
+/** external-mcp-repo.ts became the `{ store }`-constructed SqliteExternalMcpServerRepo (58a79a391);
+ *  keep the transcript's `new SqlExternalMcpServerRepo(kernel)` call shape. */
+const CURRENT_MCP_REPO = {
+  SqlExternalMcpServerRepo: class extends SqliteExternalMcpServerRepo { constructor(kernel: Loose) { super({ store: kernel }); } },
+};
+/** features/identity/user-purge.ts was deleted for Jini's KernelUserPurge (83e9c2218), which takes
+ *  the schema-erased kernel; keep the transcript's `new SqlUserPurge({ kernel, eventValues })`. */
+const CURRENT_USER_PURGE = {
+  SqlUserPurge: class extends KernelUserPurge {
+    constructor({ kernel, eventValues }: Loose) { super({ kernel: schemaErasedKernel({ store: kernel }), eventValues }); }
+  },
+};
 
+/** The source-control read half (list, describe, delete, resolve) moved to `@jini-ai/devops`, whose
+ *  read deps carry the host's `SOURCE_CONTROL_CREDENTIAL_DEPS`; the write half stays in the host store. */
+function currentSourceControlStore(hostStore: Loose): Loose {
+  const withHost = (d: Loose) => ({ ...d, deps: SOURCE_CONTROL_CREDENTIAL_DEPS });
+  return { ...hostStore,
+    listSourceControlCredentials: (d: Loose, input: Loose) => listSourceControlCredentials(withHost(d), input),
+    describeCredential: (d: Loose, input: Loose) => describeSourceControlCredential(withHost(d), input),
+    deleteSourceControlCredential: (d: Loose, input: Loose) => deleteSourceControlCredential(withHost(d), input),
+    resolveDefaultForSourceControl: (d: Loose, input: Loose) => resolveDefaultForSourceControl(withHost(d), input),
+  };
+}
 
 /**
  * @file Query-parity harness (DBMERGE-PLAN §2b/§2d). The pre-vault stores and repos are gone from
@@ -73,14 +101,21 @@ export async function loadParityModules(root: string): Promise<ParityModules> {
     },
     media: root === CURRENT_SRC ? (await import("./current-media-store.fixture.js")).currentMediaStore : await load("features/media/provider-credential-store.ts"),
     custom: await load("features/custom-credentials/store.ts"),
-    peers: root === CURRENT_SRC ? peers : Object.fromEntries(Object.entries(peers).map(([name, fn]) =>
+    // why: the peer operations moved to `@jini-ai/cms/publish/content/peer-registry`; the host file keeps only the repo binding.
+    peers: root === CURRENT_SRC ? { ...peers, ...await import("@jini-ai/cms/publish/content/peer-registry") } : Object.fromEntries(Object.entries(peers).map(([name, fn]) =>
       // The archived peer store is positional (deps, input); adapt it to the current { deps, input } shape.
       [name, typeof fn === "function" ? ({ deps, input }: Loose) => fn(deps, input) : fn])),
     destination: await load(root === CURRENT_SRC ? "features/database-transfer/destination-store-host.ts" : "features/database-transfer/destination-store.ts"),
     destinationRepo: await load("features/database-transfer/destination-repo.ts"),
-    source: await load("features/source-control/store.ts"),
-    publish: await load("features/deployments/publish-credentials/store.ts"),
-    mcp: await load("features/external-mcp/external-mcp-store.ts"),
+    source: root === CURRENT_SRC ? currentSourceControlStore(await load("features/source-control/store.ts")) : await load("features/source-control/store.ts"),
+    // why: delete moved to Jini (`@jini-ai/devops` publish credentials, `@jini-ai/mcp` hosted federation) with the
+    // same (deps, input) shape; the host files keep only the port-binding wrappers.
+    publish: root === CURRENT_SRC ? { ...await load("features/deployments/publish-credentials/store.ts"),
+      deletePublishCredential: (await import("@jini-ai/devops/deploy/site/publish-credentials/store")).deletePublishCredential }
+      : await load("features/deployments/publish-credentials/store.ts"),
+    mcp: root === CURRENT_SRC ? { ...await load("features/external-mcp/external-mcp-store.ts"),
+      deleteExternalMcpServer: (await import("@jini-ai/mcp/federation/hosted")).deleteExternalMcpServer }
+      : await load("features/external-mcp/external-mcp-store.ts"),
     siteRepo: await loadRepo("assistant/site-credential-repo.ts"),
     execRepo: await loadRepo("assistant/execution-credential-repo.ts"),
     mediaRepo: await loadRepo("features/media/media-provider-credential-repo.ts"),
@@ -88,8 +123,8 @@ export async function loadParityModules(root: string): Promise<ParityModules> {
     vendorRepo: await loadRepo("features/vendor-credentials/vendor-credential-repo.ts"),
     sourceRepo: await loadRepo("features/source-control/source-control-credential-repo.ts"),
     peerRepo: await loadRepo("features/publish-content/publish-content-peer-repo.ts"),
-    mcpRepo: root === CURRENT_SRC ? { SqlExternalMcpServerRepo: (await load("features/external-mcp/external-mcp-repo.sqlite.ts")).SqliteExternalMcpServerRepo } : await loadRepo("features/external-mcp/external-mcp-repo.ts"),
-    userPurge: root === CURRENT_SRC ? { SqlUserPurge: (await import("@jini-ai/user-management/identity/sql/kernel-user-purge")).KernelUserPurge } : await load("features/identity/user-purge.ts"),
+    mcpRepo: root === CURRENT_SRC ? CURRENT_MCP_REPO : await loadRepo("features/external-mcp/external-mcp-repo.ts"),
+    userPurge: root === CURRENT_SRC ? CURRENT_USER_PURGE : await load("features/identity/user-purge.ts"),
     tableCatalog: await load("features/database-transfer/table-catalog.ts"),
     snapshotSource: root === CURRENT_SRC ? await import("@jini-ai/db/transfer") : await load("features/database-transfer/sqlite-source.ts"),
     exclusions: await load("features/database-transfer/exclusions.ts"),
@@ -167,7 +202,9 @@ export function parityDeps(mods: ParityModules, ctx: ParityContext) {
   return {
     site: { ...base, repo: new mods.siteRepo.SqlSiteAssistantCredentialRepo(kernel) },
     exec: { ...base, repo: new mods.execRepo.SqlAdminExecutionCredentialRepo(kernel) },
-    media: { ...base, repo: new mods.mediaRepo.SqlMediaProviderCredentialRepo(mods.current ? { kernel, idGen: base.idGen } : kernel) },
+    // why: the current SQL media repo takes `{ kernel, idGen }` (as composition builds it); the archived one is positional.
+    media: { ...base, repo: mods.current ? new mods.mediaRepo.SqlMediaProviderCredentialRepo({ kernel, idGen: base.idGen })
+      : new mods.mediaRepo.SqlMediaProviderCredentialRepo(kernel) },
     custom: { ...base, repo: new mods.customRepo.SqlCustomCredentialSetRepo(kernel) },
     vendor: { ...base, repo: new mods.vendorRepo.SqlVendorCredentialSetRepo(kernel) },
     source: { ...base, loadSourceControlProviders: async () => exampleRegistry({ probe: false, ids: ["github"] }), repo: new mods.sourceRepo.SqlSourceControlCredentialSetRepo(kernel) },
@@ -566,7 +603,25 @@ const publishCompatibility = mapOk((value: Row | Row[]) => {
   return Array.isArray(value) ? value.map(add) : add(value);
 });
 
+/** `@jini-ai/devops` store-resolution: `hasDefaultForPublish` returns the selected candidate
+ * (`{ id, revision }`, revision is storage bookkeeping) or null instead of a boolean, so a caller
+ * can pin the row it checked. The ids are the rows the same transcript's resolve-default opens. */
+const HAS_DEFAULT_SELECTED: Readonly<Record<string, { transcript: "read" | "write"; id: string }>> = {
+  "vendor.hasDefault.legacy-host@ws": { transcript: "read", id: "collision" },
+  "vendor.hasDefault.tie-host@ws": { transcript: "read", id: "tie-b" },
+  "vendor.hasDefault.legacy-host@ws2": { transcript: "read", id: "ws2-vendor" },
+  // After the default's deletion the tie-break promotes tie-b (the vendor.9 delta below).
+  "vendor.8.has-default": { transcript: "write", id: "tie-b" },
+};
+const hasDefaultDeltas: ParityDelta[] = [
+  ...(["read", "write"] as const).map(transcript => ({ transcript, keys: /^vendor\.(hasDefault\.|8\.has-default$)/, before: "false", after: "null",
+    reason: "hasDefaultForPublish returns the selected candidate or null", apply: mapOk((value: unknown) => value === false ? null : value) })),
+  ...Object.entries(HAS_DEFAULT_SELECTED).map(([key, { transcript, id }]) => ({ transcript, keys: new RegExp(`^${key.replaceAll(".", "\\.")}$`),
+    before: "true", after: `{ id: ${id} }`, reason: "hasDefaultForPublish returns the selected candidate", apply: mapOk(() => ({ id })) })),
+];
+
 export const PARITY_DELTAS: readonly ParityDelta[] = [
+  ...hasDefaultDeltas,
   { transcript: "read", keys: /^custom\.list@ws$/, before: "legacy row with NULL column hides the sealed login", after: "username 'login'",
     reason: "P0 audit H1 fix: a NULL column never meant a clear; boot moves the sealed login to metadata (vault-boot.integration.test.ts)",
     apply: mapOk((rows: Row[]) => rows.map(row => row.id === "custom" ? { ...row, username: "login" } : row)) },

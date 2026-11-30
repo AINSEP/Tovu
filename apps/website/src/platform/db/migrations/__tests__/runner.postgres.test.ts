@@ -44,8 +44,8 @@ test("the content history through the current head applies on real Postgres", as
     "search_index_watermarks", "search_index_targets", "search_index_retired",
   ];
   assert.equal(n, collectCoreTables().length + nonCoreTables.length, "declared content tables plus search document, ledger and TS-only tables; 0035's member_external_identities is already core");
-  // 0048 added blob_gc_journal to the 97 tables previously pinned through 0041.
-  assert.equal(n, 98, "98 tables through 0050_ledger_actor_kind: an accidental drop or addition must change this pin");
+  // 0044 adds agent_pause_holds and 0048 adds blob_gc_journal to the 97 tables through 0041_owner_passkeys.
+  assert.equal(n, 99, "99 tables through 0051_postgres_bigint_counters: widening counters adds no tables");
   assert.deepEqual(await baseline.query(sql`SELECT udt_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'publish_history' AND column_name = 'config_fields_json'`), [{ udt_name: "jsonb" }]);
   const [{ cfg }] = await baseline.query<{ cfg: number }>(sql`SELECT count(*)::int AS cfg FROM pg_ts_config WHERE cfgname = 'tovu_search'`);
   assert.equal(cfg, 1);

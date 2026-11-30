@@ -23,6 +23,7 @@ import { declareDataModule } from "@jini-ai/db/data-modules";
 import type { DataModuleDecl } from "@jini-ai/core/contracts/site/db-data-modules";
 import { pluginKernel, type PluginKernel } from "@jini-ai/db/data-modules";
 import { staleColumnsOnSecondRead } from "./stale-columns-proxy.js";
+import { recordingReport } from "./recording-report.js";
 
 function openWithCore(): { db: Database.Database; dbPath: string; dir: string } {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-dm-"));
@@ -98,7 +99,8 @@ test("dataModule: a dbPath naming a different real file warns, still installs, a
   assert.equal(fs.realpathSync(path.dirname(result.snapshotPath!)), fs.realpathSync(dir), "the snapshot is taken beside the open database");
   assert.deepEqual(fs.readdirSync(otherDir), ["other.db"], "nothing is written beside the wrong file");
   assert.equal(warn.mock.callCount(), 1);
-  assert.match(String(warn.mock.calls[0]!.arguments[0]), /other\.db is not the database this connection has open .*content\.db.*Fix the configured database path/);
+  // The warning no longer names either file path; it says which kind of database is open instead.
+  assert.equal(String(warn.mock.calls[0]!.arguments[0]), "[data-module] hello: the configured database path is not the database this connection has open (another file is open). Its tables are installed in the open database, and the safety snapshot and disk-space check use it too. Fix the configured database path.");
 
   db.close();
   fs.rmSync(dir, { recursive: true, force: true });
@@ -267,11 +269,13 @@ test("dataModule: FAULT INJECTION — a verification failure now rolls back the 
   // etc.), goes straight through to the real connection.
   const proxiedDb = staleColumnsOnSecondRead(db, "p_committest__widgets");
 
-  const result = await declareDataModule({ db: contentKernel({ store: proxiedDb }), dbPath, decl: v2 });
+  const reported = recordingReport();
+  const result = await declareDataModule({ db: contentKernel({ store: proxiedDb }), dbPath, decl: v2 }, { report: reported.report });
 
   assert.equal(result.ok, false);
   assert.equal(result.error?.code, "DDL_FAILED");
-  assert.match(result.error?.message ?? "", /post-DDL verification failed/);
+  assert.equal(result.error?.message, "The tables for plugin committest could not be created or altered; the change was rolled back.");
+  assert.match(reported.causeText(), /post-DDL verification failed/);
 
   // POST-COMMIT DATA-LOSS WINDOW FIX (2026-08-12): verification now runs INSIDE the DDL transaction,
   // so a verification failure rolls the ALTER back right along with it — confirmed via a plain,
@@ -470,11 +474,13 @@ test("dataModule: FAULT INJECTION, :memory: — a post-commit verification failu
   // call for this table (verification, now inside the DDL transaction) sees stale, pre-ALTER data.
   const proxiedDb = staleColumnsOnSecondRead(db, "p_memcommit__widgets");
 
-  const result = await declareDataModule({ db: contentKernel({ store: proxiedDb }), dbPath: ":memory:", decl: v2 });
+  const reported = recordingReport();
+  const result = await declareDataModule({ db: contentKernel({ store: proxiedDb }), dbPath: ":memory:", decl: v2 }, { report: reported.report });
 
   assert.equal(result.ok, false);
   assert.equal(result.error?.code, "DDL_FAILED");
-  assert.match(result.error?.message ?? "", /post-DDL verification failed/);
+  assert.equal(result.error?.message, "The tables for plugin memcommit could not be created or altered; the change was rolled back.");
+  assert.match(reported.causeText(), /post-DDL verification failed/);
 
   // The load-bearing assertion — read via the real, unproxied connection.
   const liveCols = (db.prepare(`PRAGMA table_info("p_memcommit__widgets")`).all() as Array<{ name: string }>).map((r) => r.name);
@@ -675,10 +681,12 @@ test("dataModule rolls back migration bookkeeping when a created table cannot be
     }
     await kernel.execute(statement);
   } };
-  const result = await declareDataModule({ db: fault, dbPath: ":memory:", decl: productsDecl });
+  const reported = recordingReport();
+  const result = await declareDataModule({ db: fault, dbPath: ":memory:", decl: productsDecl }, { report: reported.report });
   assert.equal(droppedCreate, true, "the driver fault must intercept the requested CREATE");
   assert.deepEqual(result, { ok: false, created: [], altered: [], snapshotPath: null, recoveryPoint: undefined,
-    error: { code: "DDL_FAILED", message: "post-DDL verification failed: p_hello__products not found after DDL" } });
+    error: { code: "DDL_FAILED", message: "The tables for plugin hello could not be created or altered; the change was rolled back." } });
+  assert.equal(reported.causeText(), "post-DDL verification failed: p_hello__products not found after DDL");
   assert.equal(tableExists(db, "p_hello__products"), false);
   assert.equal(tableExists(db, "_plugin_migrations"), false, "bookkeeping creation rolls back with the unverified DDL");
   assert.deepEqual(db.prepare("SELECT * FROM posts").all(), [{ id: "p1", title: "keep" }]);

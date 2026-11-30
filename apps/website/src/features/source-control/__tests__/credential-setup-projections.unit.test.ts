@@ -74,7 +74,8 @@ test('L146 saved projections preserve absent hints and connection fallback witho
       const hint = formatCredentialHint({ hint: tokenHint, locale: prep.locale });
       const message = `${hint ? `${hint}. ` : ''}${credentialText({ id: connection ?? 'saved', locale: prep.locale })}`;
       assert.deepEqual(spec.result({ prep, run }), { saved: true, credentialId: saved.id, provider: 'github',
-        label: saved.label, tokenHint, connection: connection ?? 'saved', message });
+        // An absent hint stays absent (no `tokenHint: undefined` key); null and a real hint are kept.
+        label: saved.label, ...(tokenHint === undefined ? {} : { tokenHint }), connection: connection ?? 'saved', message });
       assert.deepEqual(spec.outcome({ prep, run }), { title: 'Credential saved', state: 'success', message });
     }
   }

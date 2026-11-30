@@ -3,6 +3,7 @@ import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallba
 import { act, render, renderHook, screen, waitFor } from "@/__tests__/fetch-query-render";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+import { ApiError } from "@/lib/admin-http/request";
 import { AdminSubagents } from "@jini-ai/admin/screens/assistant-settings/AdminSubagents";
 import { InfoTip } from "@jini-ai/ui/admin-widgets";
 import { ADMIN_SUBAGENTS_COPY } from "../owner-grant-bindings";
@@ -25,7 +26,7 @@ function fakePort(initial: AssistantSubagentsSettings = { enabled: false, canEdi
       [input.agentId]: { ...settings.byAgent?.[input.agentId], capabilities: { ...settings.byAgent?.[input.agentId]?.capabilities, ...input.capabilities } } } }
       : { ...settings, ...assistantCliPermissions(input) }; return settings; },
   };
-  return { port, writes, failRead: (message: string) => { readFailure = new Error(message); }, fail: (message: string) => { failure = new Error(message); },
+  return { port, writes, failRead: (message: string) => { readFailure = new Error(message); }, fail: (message: string) => { failure = new ApiError({ message, status: 409 }); },
     changeElsewhere: (enabled: boolean) => { settings = { ...settings, ...assistantCliPermissions({ enabled }) }; } };
 }
 

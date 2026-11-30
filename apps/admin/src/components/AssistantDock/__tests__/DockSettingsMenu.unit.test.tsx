@@ -70,9 +70,9 @@ describe("sections", () => {
     renderMenu(PLACED);
     const [show, toggles, actions] = screen.getAllByRole("group");
     expect(show!.getAttribute("aria-describedby")).toMatch(/-section-show$/);
-    expect(show!.querySelectorAll(".jini-dock-settings-menu-heading-row .info-tip")).toHaveLength(1);
+    expect(show!.querySelectorAll(".jini-dock-settings-menu-heading-row .jini-ui-info-tip")).toHaveLength(1);
     expect(toggles!.getAttribute("aria-describedby")).toBeNull();
-    expect(toggles!.querySelectorAll(".jini-dock-settings-menu-heading-row .info-tip")).toHaveLength(0);
+    expect(toggles!.querySelectorAll(".jini-dock-settings-menu-heading-row .jini-ui-info-tip")).toHaveLength(0);
     expect(actions!.querySelector(".jini-dock-settings-menu-heading-row")).toBeNull();
   });
 });

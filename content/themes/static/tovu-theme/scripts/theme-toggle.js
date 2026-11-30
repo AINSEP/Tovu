@@ -1,6 +1,6 @@
 (function () {
-  // Copies share an origin, so use their asset-route id to keep visitor choices separate.
-  // Capture currentScript now: it is no longer available in the DOM-ready callback.
+  // why: owner decision 2026-11-30 — copies share an origin, so each asset-route id owns its choice.
+  // Capture currentScript before DOM-ready; stock and static-export URLs keep the historical key.
   var scriptSrc = document.currentScript ? document.currentScript.src : "";
   var themeAsset = scriptSrc.match(/\/theme-assets\/([^/?#]+)\/scripts\/theme-toggle\.js(?:[?#]|$)/);
   var STORAGE_KEY = (themeAsset ? themeAsset[1] : "tovu-theme") + ":relay";

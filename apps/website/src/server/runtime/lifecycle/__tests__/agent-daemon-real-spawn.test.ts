@@ -1,3 +1,4 @@
+import { isolatedCatalogEnv } from "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import { spawn as realSpawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -21,7 +22,10 @@ const nativeSpawn: NonNullable<import("../daemon-supervisor.js").StartAssistantD
   const daemonArgs = args.slice(args.findIndex(arg => /agent-daemon-server\.[jt]s$/.test(arg)));
   assert.ok(/agent-daemon-server\.[jt]s$/.test(daemonArgs[0] ?? ""));
   assert.equal(options.env?.JINI_AGENT_DAEMON_PORT, getAgentDaemonPortForSpawnEnv());
-  child = realSpawn(process.execPath, [...stubImports.flatMap(file => ["--import", file]), stubPath, ...daemonArgs.slice(1)], options);
+  // Pin every storage root in the child; HOME alone leaves ambient desktop profile overrides live.
+  child = realSpawn(process.execPath, [...stubImports.flatMap(file => ["--import", file]), stubPath, ...daemonArgs.slice(1)], {
+    ...options, env: { ...options.env, ...isolatedCatalogEnv },
+  });
   report = new Promise((resolve, reject) => {
     let output = "";
     let errors = "";

@@ -81,7 +81,7 @@ it.each([
   expect(onToggleExpanded).not.toHaveBeenCalled();
   fireEvent.mouseLeave(trigger);
   expect(trigger).toHaveAttribute("aria-expanded", "true");
-  expect(document.querySelector(".info-tip-bubble")).toHaveTextContent(tip);
+  expect(document.querySelector(".jini-ui-info-tip-bubble")).toHaveTextContent(tip);
   fireEvent.click(trigger);
   expect(trigger).toHaveAttribute("aria-expanded", "false");
 });
@@ -107,7 +107,7 @@ it.each(["toggle", "remove-or-enable"] as const)("a Soon plugin's switch is disa
   tip.focus();
   expect(tip).toHaveFocus();
   fireEvent.click(tip);
-  expect(document.querySelector(".info-tip-bubble")).toHaveTextContent("Not ready for production use yet. You can still view its files.");
+  expect(document.querySelector(".jini-ui-info-tip-bubble")).toHaveTextContent("Not ready for production use yet. You can still view its files.");
   // Viewing its files still works.
   fireEvent.click(within(row).getByRole("button", { name: /Inspect package files/ }));
   expect(onInspect).toHaveBeenCalled();
@@ -228,10 +228,10 @@ it("hover or focus explains the padlock with the shared tooltip", () => {
   const { lock } = renderLinkedRow(false);
 
   fireEvent.mouseEnter(lock);
-  expect(screen.getByText(LINKED_PLUGIN_TIP, { selector: ".info-tip-bubble, .info-tip-bubble *" })).toBeInTheDocument();
+  expect(screen.getByText(LINKED_PLUGIN_TIP, { selector: ".jini-ui-info-tip-bubble, .jini-ui-info-tip-bubble *" })).toBeInTheDocument();
   fireEvent.mouseLeave(lock);
   fireEvent.focus(lock);
-  expect(screen.getByText(LINKED_PLUGIN_TIP, { selector: ".info-tip-bubble, .info-tip-bubble *" })).toBeInTheDocument();
+  expect(screen.getByText(LINKED_PLUGIN_TIP, { selector: ".jini-ui-info-tip-bubble, .jini-ui-info-tip-bubble *" })).toBeInTheDocument();
 });
 
 it("a click, or Enter, on the padlock opens the Plugins page at that provider plugin, and never toggles the row", () => {

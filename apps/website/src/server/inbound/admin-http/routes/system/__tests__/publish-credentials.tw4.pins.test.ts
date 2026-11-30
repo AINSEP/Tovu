@@ -1,5 +1,5 @@
 import { assertIncidentDiagnostics, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
-import { assertAdminDiagnostics, assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
+import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -116,10 +116,10 @@ test("publish list and delete map an unexpected store failure to a fixed 500 tha
   t.mock.method(f.repo.vault, "list", fault);
   assertAdminResponse({ actual: await f.call("get", collection), expected: { statusCode: 500, jsonBody: { error: "internal error", code: "INTERNAL_ERROR" } } }, { failure: {"message":"The system setting operation could not be completed.","action":"Check the result before repeating this operation. Copy details and report this problem.","step":"system setting operation"} });
   assertAdminResponse({ actual: await f.call("delete", path, { params: { workspaceId: "ws", id: f.saved.id } }), expected: { statusCode: 500, jsonBody: { error: "internal error", code: "INTERNAL_ERROR" } } }, { failure: {"message":"The system setting operation could not be completed.","action":"Check the result before repeating this operation. Copy details and report this problem.","step":"system setting operation"} });
-  // The list route is still hand-written (K1 STOP in system-credentials.ts) and answers through the legacy sink;
-  // the delete route is bound to the site reporter. Each failure is recorded exactly once, on its own sink.
-  assertAdminDiagnostics({ calls: logged.mock.calls.map(c => c.arguments), operation: "[routes/system/publish-credentials]", diagnostics: [/vault unreachable at \/private\/vault.db/] });
-  assertIncidentDiagnostics({ incidents, step: "routes/system/publish-credentials", diagnostics: [/vault unreachable at \/private\/vault.db/] });
+  // The hand-written list route (K1 STOP in system-credentials.ts) now records through the same site reporter
+  // as the delete route (edfb630b6c), so each failure is one host record there and no legacy console line.
+  assert.equal(logged.mock.callCount(), 0);
+  assertIncidentDiagnostics({ incidents, step: "routes/system/publish-credentials", diagnostics: [/vault unreachable at \/private\/vault.db/, /vault unreachable at \/private\/vault.db/] });
 });
 
 test("publish list still answers when the after-response account-label heal cannot load deploy targets", async t => {

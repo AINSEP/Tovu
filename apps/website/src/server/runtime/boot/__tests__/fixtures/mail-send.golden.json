@@ -11,6 +11,17 @@
     },
     "requests": [
       {
+        "request": {
+          "method": "POST",
+          "url": "https://api.resend.com/emails",
+          "headers": {
+            "Authorization": "Bearer golden-resend-key-1234",
+            "content-type": "application/json",
+            "Idempotency-Key": "configured"
+          },
+          "body": "{\"from\":\"Configured Sender <news@example.test>\",\"to\":\"Reader <reader@example.test>\",\"subject\":\"Golden delivery\",\"reply_to\":\"Reply <reply@example.test>\",\"html\":\"<p>HTML body</p>\",\"text\":\"Plain body\",\"headers\":{\"X-Golden\":\"unchanged\"},\"attachments\":[{\"filename\":\"note.txt\",\"content\":\"SGVsbG8=\",\"content_type\":\"text/plain\"}]}",
+          "timeoutMs": 2345
+        },
         "method": "POST",
         "url": "https://api.resend.com/emails",
         "headers": {
@@ -22,14 +33,6 @@
         "timeoutMs": 2345
       },
       {
-        "request": {
-          "method": "GET",
-          "url": "https://api.resend.com/domains",
-          "headers": {
-            "Authorization": "Bearer golden-resend-key-1234"
-          },
-          "timeoutMs": 10000
-        },
         "method": "GET",
         "url": "https://api.resend.com/domains",
         "headers": {
@@ -430,6 +433,17 @@
       },
       "requests": [
         {
+          "request": {
+            "method": "POST",
+            "url": "https://api.resend.com/emails",
+            "headers": {
+              "Authorization": "Bearer golden-resend-key-1234",
+              "content-type": "application/json",
+              "Idempotency-Key": "redirect"
+            },
+            "body": "{\"from\":\"Configured Sender <news@example.test>\",\"to\":\"audit@example.test\",\"subject\":\"Golden delivery\",\"reply_to\":\"Reply <reply@example.test>\",\"html\":\"<p>HTML body</p>\",\"text\":\"Plain body\",\"headers\":{\"X-Golden\":\"unchanged\",\"X-Original-To\":\"reader@example.test\"},\"attachments\":[{\"filename\":\"note.txt\",\"content\":\"SGVsbG8=\",\"content_type\":\"text/plain\"}]}",
+            "timeoutMs": 2345
+          },
           "method": "POST",
           "url": "https://api.resend.com/emails",
           "headers": {
@@ -544,6 +558,17 @@
       ],
       "requests": [
         {
+          "request": {
+            "method": "POST",
+            "url": "https://api.resend.com/emails",
+            "headers": {
+              "Authorization": "Bearer golden-resend-key-1234",
+              "content-type": "application/json",
+              "Idempotency-Key": "rate-1"
+            },
+            "body": "{\"from\":\"Configured Sender <news@example.test>\",\"to\":\"Reader <reader@example.test>\",\"subject\":\"Golden delivery\",\"reply_to\":\"Reply <reply@example.test>\",\"html\":\"<p>HTML body</p>\",\"text\":\"Plain body\",\"headers\":{\"X-Golden\":\"unchanged\"},\"attachments\":[{\"filename\":\"note.txt\",\"content\":\"SGVsbG8=\",\"content_type\":\"text/plain\"}]}",
+            "timeoutMs": 2345
+          },
           "method": "POST",
           "url": "https://api.resend.com/emails",
           "headers": {
@@ -555,6 +580,17 @@
           "timeoutMs": 2345
         },
         {
+          "request": {
+            "method": "POST",
+            "url": "https://api.resend.com/emails",
+            "headers": {
+              "Authorization": "Bearer golden-resend-key-1234",
+              "content-type": "application/json",
+              "Idempotency-Key": "rate-2"
+            },
+            "body": "{\"from\":\"Configured Sender <news@example.test>\",\"to\":\"Reader <reader@example.test>\",\"subject\":\"Golden delivery\",\"reply_to\":\"Reply <reply@example.test>\",\"html\":\"<p>HTML body</p>\",\"text\":\"Plain body\",\"headers\":{\"X-Golden\":\"unchanged\"},\"attachments\":[{\"filename\":\"note.txt\",\"content\":\"SGVsbG8=\",\"content_type\":\"text/plain\"}]}",
+            "timeoutMs": 2345
+          },
           "method": "POST",
           "url": "https://api.resend.com/emails",
           "headers": {
@@ -683,6 +719,17 @@
     },
     "requests": [
       {
+        "request": {
+          "method": "POST",
+          "url": "https://api.resend.com/emails",
+          "headers": {
+            "Authorization": "Bearer golden-resend-key-1234",
+            "content-type": "application/json",
+            "Idempotency-Key": "before-rotation"
+          },
+          "body": "{\"from\":\"Configured Sender <news@example.test>\",\"to\":\"Reader <reader@example.test>\",\"subject\":\"Golden delivery\",\"reply_to\":\"Reply <reply@example.test>\",\"html\":\"<p>HTML body</p>\",\"text\":\"Plain body\",\"headers\":{\"X-Golden\":\"unchanged\"},\"attachments\":[{\"filename\":\"note.txt\",\"content\":\"SGVsbG8=\",\"content_type\":\"text/plain\"}]}",
+          "timeoutMs": 2345
+        },
         "method": "POST",
         "url": "https://api.resend.com/emails",
         "headers": {
@@ -694,6 +741,17 @@
         "timeoutMs": 2345
       },
       {
+        "request": {
+          "method": "POST",
+          "url": "https://api.resend.com/emails",
+          "headers": {
+            "Authorization": "Bearer golden-rotated-key-5678",
+            "content-type": "application/json",
+            "Idempotency-Key": "after-rotation"
+          },
+          "body": "{\"from\":\"Configured Sender <news@example.test>\",\"to\":\"Reader <reader@example.test>\",\"subject\":\"Golden delivery\",\"reply_to\":\"Reply <reply@example.test>\",\"html\":\"<p>HTML body</p>\",\"text\":\"Plain body\",\"headers\":{\"X-Golden\":\"unchanged\"},\"attachments\":[{\"filename\":\"note.txt\",\"content\":\"SGVsbG8=\",\"content_type\":\"text/plain\"}]}",
+          "timeoutMs": 2345
+        },
         "method": "POST",
         "url": "https://api.resend.com/emails",
         "headers": {

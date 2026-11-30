@@ -1,6 +1,6 @@
 import { resolvePublishHistoryListLimit } from '@tovu/contracts/publish-history-list-limit';
 import { assertIncidentDiagnostics, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
-import { assertAdminDiagnostics, assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
+import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -108,16 +108,17 @@ test("publish-targets and destinations: a request with no :workspaceId param 404
 test("publish-targets and destinations: a registry load failure is a fixed 500 that never echoes the cause", async (t) => {
   const incidents = createRouteIncidentReporter();
   const logged = t.mock.method(console, "error", () => {});
-  const cause = new Error("plugin directory unreadable at /private/plugins");
-  const { app, deps, register } = setup({ loadDeployTargets: async () => { throw cause; } }, incidents);
+  // A fresh error per load: the reporter keeps one incident per error object, so a shared instance would
+  // fold the second route's failure into the first route's record.
+  const { app, deps, register } = setup({ loadDeployTargets: async () => { throw new Error("plugin directory unreadable at /private/plugins"); } }, incidents);
   register();
   for (const path of ["/publish-targets", "/publish/destinations"]) {
     assertAdminResponse({ actual: await direct(app, path, { params: { workspaceId: deps.workspaceId } }), expected: { statusCode: 500, jsonBody: { error: "internal error", code: "INTERNAL_ERROR" } } }, { message: path, failure: {"message": "The system setting operation could not be completed.", "action": "Check the result before repeating this operation. Copy details and report this problem.", "step": "system setting operation"} });
   }
-  // `/publish/destinations` is still hand-written (registerAdminPublishDestinationsRoute) and answers through the
-  // legacy sink; `/publish-targets` is bound to the site reporter. Each failure is recorded exactly once, on its own sink.
-  assertAdminDiagnostics({ calls: logged.mock.calls.map(c => c.arguments), operation: "[routes/system/publish-site]", diagnostics: [/plugin directory unreadable at \/private\/plugins/] });
-  assertIncidentDiagnostics({ incidents, step: "routes/system/publish-site", diagnostics: [/plugin directory unreadable at \/private\/plugins/] });
+  // The hand-written `/publish/destinations` (registerAdminPublishDestinationsRoute) now records through the same
+  // site reporter as `/publish-targets` (edfb630b6c): one host record per failure, and no legacy console line.
+  assert.equal(logged.mock.callCount(), 0);
+  assertIncidentDiagnostics({ incidents, step: "routes/system/publish-site", diagnostics: [/plugin directory unreadable at \/private\/plugins/, /plugin directory unreadable at \/private\/plugins/] });
 });
 
 test("publish destinations: a publishing-grant request reads peers through its grant, not the session authorizer", async () => {

@@ -22,7 +22,7 @@ const CONTENT_IDS = [
   "0038_newsletter_sending_index", "0039_owner_recovery_codes", "0040_owner_mfa", "0041_owner_passkeys",
   "0042_optimistic_concurrency_versions", "0043_webhook_subscription_creator_kind", "0044_agent_pause_creator_kind",
   "0045_media_captions", "0046_media_description", "0047_change_set_actor_kind", "0048_blob_gc_journal",
-  "0050_ledger_actor_kind",
+  "0050_ledger_actor_kind", "0051_postgres_bigint_counters",
 ] as const;
 
 const CHAT_IDS = [

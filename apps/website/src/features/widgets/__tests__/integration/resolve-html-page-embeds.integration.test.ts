@@ -374,8 +374,10 @@ test('resolveHtmlPageEmbeds: a genuinely unregistered/typo embed type still logs
 
     assert.equal(resolved.size, 0);
     assert.equal(warnings.length, 1, "an actual unknown type must still warn exactly once");
-    assert.equal(warnings[0]?.[0], "[widgets] resolveHtmlPageEmbeds: unknown embed type, every occurrence degrades to the placeholder");
-    assert.equal((warnings[0][1] as { type: string }).type, "widgt");
+    // Jini's default console logger prefixes "widgets", and the meta carries only the occurrence
+    // count (the author-supplied type text is not logged), as Jini's own unit test pins.
+    assert.equal(warnings[0]?.[0], "widgets [widgets] resolveHtmlPageEmbeds: unknown embed type, every occurrence degrades to the placeholder");
+    assert.deepEqual(warnings[0][1], { occurrences: 1 });
   } finally {
     console.warn = originalWarn;
   }

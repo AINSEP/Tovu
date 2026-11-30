@@ -133,7 +133,7 @@ for (const dialect of SITE_DIALECTS) {
 
     const missing = await expectJson(await submitPublic(site, form.slug, { email: "a@example.test" }), 400);
     assert.deepEqual(missing, {
-      error: "submission failed field validation",
+      error: "Please check the form fields and try again.",
       code: "FORMS_SUBMISSION_VALIDATION_ERROR",
       details: { fieldErrors: [{ field: "name", reason: "required" }] },
     });
@@ -149,7 +149,7 @@ for (const dialect of SITE_DIALECTS) {
     assert.deepEqual(await expectJson(await submitPublic(site, form.slug, { name: "Bot", _hp: "filled" }), 201), { status: "accepted" });
     assert.deepEqual((await submissions(site, form.id)).data, [], "neither refused nor honeypot submissions were stored");
     assert.deepEqual(await expectJson(await submitPublic(site, "no-such-form", { name: "x" }), 404), {
-      error: "form 'no-such-form' was not found",
+      error: "Form was not found.",
       code: "FORMS_DEFINITION_NOT_FOUND",
     });
   });
@@ -161,7 +161,7 @@ for (const dialect of SITE_DIALECTS) {
     const disabled = await expectJson<{ data: FormDto }>(await send(site, "PUT", `${site.ws}/forms/${form.id}`, { status: "disabled" }), 200);
     assert.equal(disabled.data.status, "disabled");
     assert.deepEqual(await expectJson(await submitPublic(site, form.slug, { name: "Late" }), 404), {
-      error: "form 'unrun-toggle' was not found",
+      error: "Form was not found.",
       code: "FORMS_DEFINITION_NOT_FOUND",
     });
 

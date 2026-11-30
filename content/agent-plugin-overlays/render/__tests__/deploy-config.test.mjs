@@ -27,7 +27,7 @@ async function runCli(t, { siteId, region }) {
   const out = []; const err = [];
   await runDeployConfigCommand({ target: "render", region }, {
     env: { TOVU_SITE_DIR: site, TOVU_BUNDLED_AGENT_PLUGINS_DIR: await processComposedBundledSourceRoot() },
-    stdout: (m) => { out.push(m); }, stderr: (m) => { err.push(m); },
+    stdout: ({ message }) => { out.push(message); }, stderr: ({ message }) => { err.push(message); },
   });
   return { out, err };
 }

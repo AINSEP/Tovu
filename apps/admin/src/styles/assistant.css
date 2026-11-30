@@ -522,11 +522,11 @@ body:has(> .row-menu-popup, > .jini-row-menu-popup) .chat-fab { z-index: 69; }
 .jini-dock-settings-menu > * { flex-shrink: 0; }
 .jini-dock-settings-menu-row { display: flex; align-items: center; }
 .jini-dock-settings-menu-row > .jini-row-menu-item { flex: 1; min-width: 0; }
-.jini-dock-settings-menu-row > .info-tip { flex: none; margin-inline: 0 0.35rem; }
+.jini-dock-settings-menu-row > .info-tip, .jini-dock-settings-menu-row > .jini-ui-info-tip { flex: none; margin-inline: 0 0.35rem; }
 /* A radio group's one ⓘ (`groupOptionTooltips`) follows its heading's text. */
 .jini-dock-settings-menu-heading-row { display: flex; align-items: center; }
 .jini-dock-settings-menu-heading-row > .jini-dock-settings-menu-heading { padding-right: 0; }
-.jini-dock-settings-menu-heading-row > .info-tip { flex: none; margin: 0.075rem 0 0 0.3rem; }
+.jini-dock-settings-menu-heading-row > .info-tip, .jini-dock-settings-menu-heading-row > .jini-ui-info-tip { flex: none; margin: 0.075rem 0 0 0.3rem; }
 .jini-dock-settings-menu-heading {
   padding: 0.35rem 0.65rem 0.2rem;
   font-size: var(--text-xs);
@@ -1719,7 +1719,9 @@ button.jini-composer-leading,
 
 /* The cleanup's row tick: an empty `role="checkbox"` button, so it must draw its own box or the
    bare `button` rule paints it as a filled accent pill. Outlined like the switcher's search field;
-   ticked shows an accent check, never a filled block. */
+   ticked shows an accent check, never a filled block. The ticked box and check use
+   `--selected-ring` (brand orange), not `--accent-text`: Classic's accent is near-black, which the
+   owner ruled out for every selected state (`selection-ring-css.unit.test.ts`). */
 .jini-conv-item-check {
   flex: none;
   position: relative;
@@ -1738,7 +1740,7 @@ button.jini-composer-leading,
 }
 
 .jini-conv-item-check[aria-checked="true"] {
-  border-color: var(--accent-text);
+  border-color: var(--selected-ring);
 }
 
 .jini-conv-item-check[aria-checked="true"]::after {
@@ -1748,7 +1750,7 @@ button.jini-composer-leading,
   top: 1.5px;
   width: 4px;
   height: 8px;
-  border: solid var(--accent-text);
+  border: solid var(--selected-ring);
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg);
 }
@@ -1895,10 +1897,10 @@ button.jini-composer-leading,
 }
 /* Quick settings help targets stay host-owned; dialog targets live in the shared stylesheet. */
 @media (pointer: coarse), (max-width: 640px) {
-  .jini-dock-settings-menu-row .info-tip-icon,
-  .jini-dock-settings-menu-heading-row .info-tip-icon { position: relative; }
-  .jini-dock-settings-menu-row .info-tip-icon::before,
-  .jini-dock-settings-menu-heading-row .info-tip-icon::before { content: ""; position: absolute; inset: -13px; }
+  .jini-dock-settings-menu-row .info-tip-icon, .jini-dock-settings-menu-row .jini-ui-info-tip-icon,
+  .jini-dock-settings-menu-heading-row .info-tip-icon, .jini-dock-settings-menu-heading-row .jini-ui-info-tip-icon { position: relative; }
+  .jini-dock-settings-menu-row .info-tip-icon::before, .jini-dock-settings-menu-row .jini-ui-info-tip-icon::before,
+  .jini-dock-settings-menu-heading-row .info-tip-icon::before, .jini-dock-settings-menu-heading-row .jini-ui-info-tip-icon::before { content: ""; position: absolute; inset: -13px; }
 }
 
 /* ---- Chat UI batch (2026-10-23, `ADS-memory/reports/2026-10-23-orvellea-chat-errors.md`) ----

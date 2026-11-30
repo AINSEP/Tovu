@@ -48,30 +48,52 @@ function seed(file: string, withLedger: boolean) {
   return db;
 }
 
-function snapshot(db: Database.Database, options: { tables?: string[]; migrationIds?: string[]; beforeIdleIndex?: boolean } = {}) {
-  const schema = (db.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name").all() as { tbl_name: string; name: string }[])
-    .filter(row => !options.beforeIdleIndex || row.name !== 'idx_ai_chat_messages_active')
+/** Indexes added by authorized later chat steps (0003's idle index, 0004's pinned-cleanup index). */
+const LATER_INDEXES = ["idx_ai_chat_messages_active", "idx_ai_chats_owner_cleanup"];
+/** 0004 appends `pinned_at` to `ai_chats`; SQLite records the ALTER as a suffix on the stored CREATE. */
+const PINNED_SUFFIX = "\n, pinned_at INTEGER)";
+
+/** Strips what later steps add (asserted by `assertLaterSteps`), so the rest compares byte for byte. */
+function withoutLaterSteps<T extends Record<string, unknown>>(table: string, rows: T[], key: "column" | "value"): T[] {
+  if (table !== "ai_chats") return rows;
+  if (key === "column") return rows.filter(row => row.name !== "pinned_at");
+  return rows.map(row => Object.fromEntries(Object.entries(row).filter(([name]) => name !== "pinned_at")) as T);
+}
+
+function snapshot(db: Database.Database, options: { tables?: string[]; migrationIds?: string[]; beforeLaterSteps?: boolean } = {}) {
+  const later = Boolean(options.beforeLaterSteps);
+  const schema = (db.prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name").all() as { tbl_name: string; name: string; sql: string }[])
+    .filter(row => !later || !LATER_INDEXES.includes(row.name))
+    .map(row => later && row.name === "ai_chats" ? { ...row, sql: row.sql.replace(PINNED_SUFFIX, "\n)") } : row)
     .filter(row => !options.tables || options.tables.includes(row.tbl_name));
   const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all() as { name: string }[]).map(r => r.name)
     .filter(name => !options.tables || options.tables.includes(name));
   return {
     schema,
-    columns: Object.fromEntries(tables.map(name => [name, db.prepare(`PRAGMA table_info('${name}')`).all()])),
+    columns: Object.fromEntries(tables.map(name => [name, maybeLater(name, db.prepare(`PRAGMA table_info('${name}')`).all() as Record<string, unknown>[], "column")])),
     foreignKeys: Object.fromEntries(tables.map(name => [name, db.prepare(`PRAGMA foreign_key_list('${name}')`).all()])),
     indexes: Object.fromEntries(tables.map(name => [name,
       (db.prepare(`PRAGMA index_list('${name}')`).all() as { name: string; seq: number }[])
-        .filter(index => !options.beforeIdleIndex || index.name !== 'idx_ai_chat_messages_active')
+        .filter(index => !later || !LATER_INDEXES.includes(index.name))
         .map((index, seq) => ({ ...index, seq })),
     ])),
-    values: Object.fromEntries(tables.map(name => [name, db.prepare(`SELECT * FROM "${name}" ORDER BY rowid`).all()
+    values: Object.fromEntries(tables.map(name => [name, maybeLater(name, db.prepare(`SELECT * FROM "${name}" ORDER BY rowid`).all() as Record<string, unknown>[], "value")
       .filter(row => name !== "tovu_chat_migrations" || !options.migrationIds || options.migrationIds.includes((row as { id: string }).id))])),
   };
+  function maybeLater(table: string, rows: Record<string, unknown>[], key: "column" | "value") { return later ? withoutLaterSteps(table, rows, key) : rows; }
 }
 
-/** Only the authorized later index may differ from the historical fixture's schema. Values,
- * columns, foreign keys and every historical index remain compared; assert the added index too.
+/** Only the authorized later steps may differ from the historical fixture's schema: 0003's idle
+ * index and 0004's nullable `pinned_at` plus its cleanup index. Values, columns, foreign keys and
+ * every historical index remain compared; assert the additions too (existing rows stay unpinned).
  */
-function assertIdleIndex(db: Database.Database): void {
+function assertLaterSteps(db: Database.Database): void {
+  const pinned = (db.prepare("PRAGMA table_info('ai_chats')").all() as { name: string; type: string; notnull: number; dflt_value: unknown }[])
+    .find(column => column.name === "pinned_at");
+  assert.deepEqual(pinned && { type: pinned.type, notnull: pinned.notnull, dflt_value: pinned.dflt_value }, { type: "INTEGER", notnull: 0, dflt_value: null });
+  assert.deepEqual(db.prepare("SELECT DISTINCT pinned_at FROM ai_chats").all(), [{ pinned_at: null }]);
+  const cleanup = db.prepare("PRAGMA index_info('idx_ai_chats_owner_cleanup')").all() as { name: string }[];
+  assert.deepEqual(cleanup.map(column => column.name), ["scope_id", "owner_kind", "owner_id", "pinned_at", "updated_at"]);
   const columns = db.prepare("PRAGMA index_info('idx_ai_chat_messages_active')").all() as { name: string }[];
   assert.deepEqual(columns.map(column => column.name), ['role', 'run_status', 'id']);
   const row = db.prepare("SELECT sql FROM sqlite_master WHERE name = 'idx_ai_chat_messages_active'").get() as { sql: string };
@@ -116,9 +138,9 @@ test("normal bootstrap, adopted and rollback readers preserve existing schema, a
       assert.equal(db.pragma("journal_mode", { simple: true }), "wal");
       assert.equal(db.pragma("busy_timeout", { simple: true }), 5000);
       await readBoth(db);
-      assertIdleIndex(db);
+      assertLaterSteps(db);
       // Bootstrap adds later migrations; adoption must still preserve every historical byte/value.
-      assert.deepEqual(snapshot(db, { tables: Object.keys(initial.values), migrationIds: LEDGER.map(row => row.id), beforeIdleIndex: true }), initial);
+      assert.deepEqual(snapshot(db, { tables: Object.keys(initial.values), migrationIds: LEDGER.map(row => row.id), beforeLaterSteps: true }), initial);
       const ledger = db.prepare("SELECT * FROM tovu_chat_migrations ORDER BY id").all() as typeof LEDGER;
       assert.deepEqual(ledger.slice(0, LEDGER.length), LEDGER);
       assert.deepEqual(ledger.map(({ id, checksum }) => ({ id, checksum })), CHAT_MIGRATIONS.map(({ id, checksum }) => ({ id, checksum })));
@@ -137,6 +159,10 @@ test("constructing and reading the package adapter alone leaves checkpointed mai
   try {
     const file = join(dir, "chat.db");
     db = seed(file, true); db.close(); db = undefined;
+    // The package store reads head columns (0004's `pinned_at`), so bring the file to head first;
+    // what this pins is that the read-only adapter itself writes no pages.
+    db = await openSiteChatDb({ filePath: file });
+    db.pragma("wal_checkpoint(TRUNCATE)"); db.close(); db = undefined;
     const initial = readFileSync(file);
     db = new Database(file, { readonly: true, fileMustExist: true });
     const history = createSqliteChatStore({ kernel: sqliteKernel<ChatDatabase>({ source: db }), scope: USER, clock: { nowMs: () => Date.now() } });
@@ -155,10 +181,10 @@ test("a pre-ledger fixture retains every chat value while adopting only its firs
     const file = join(dir, "chat.db"); db = seed(file, false);
     const initial = snapshot(db); db.close(); db = undefined;
     db = await openSiteChatDb({ filePath: file });
-    assertIdleIndex(db);
-    const adopted = snapshot(db);
+    assertLaterSteps(db);
+    const adopted = snapshot(db, { beforeLaterSteps: true });
     for (const name of Object.keys(initial.values)) assert.deepEqual(adopted.values[name], initial.values[name]);
-    assert.deepEqual(snapshot(db, { tables: Object.keys(initial.values), beforeIdleIndex: true }), initial);
+    assert.deepEqual(snapshot(db, { tables: Object.keys(initial.values), beforeLaterSteps: true }), initial);
     assert.deepEqual(db.prepare("SELECT * FROM assistant_run_attempts").all(), []);
     const ledger = db.prepare("SELECT * FROM tovu_chat_migrations ORDER BY id").all() as typeof LEDGER;
     assert.deepEqual(ledger.map(({ id, checksum }) => ({ id, checksum })), CHAT_MIGRATIONS.map(({ id, checksum }) => ({ id, checksum })));

@@ -1,0 +1,64 @@
+## apps/website/src/server/runtime/boot/__tests__/index-bind-host-wiring.unit.test.ts
+- index.ts resolves TOVU_HOST via resolveBindHost({ raw: process.env.TOVU_HOST, fallback: undefined, source: "--host/TOVU_HOST", invalidHost: ({ message }) => new ValidationError({ message }) }) -- undefined is its OWN existing all-interfaces default, unchanged
+    failureType: 'testCodeFailure' | error: `index.ts no longer resolves TOVU_HOST with resolveBindHost({ raw: process.env.TOVU_HOST, fallback: undefined, source: "--host/TOVU_HOST", invalidHost: ({ message }) => new ValidationError({ message }) }) -- delet | expected: true | actual: false
+- serve.ts pins composition, callback and actual listener origins in their owning boot phases
+    failureType: 'testCodeFailure' | error: |- | expected: 2 | actual: 1
+## apps/website/src/server/runtime/boot/__tests__/mail-send.golden.test.ts
+- real bundled resend and SMTP composition retain requests, ordered ledger, policy, identity, status, rotation, cards and counters
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | message: '[mail] no transactional mail provider is configured, so this message was NOT sent. Choose one in the admin Mail settings (or ask the assistant to run mail_set_provider) and save its key under Access Tokens (cat
+## apps/website/src/server/runtime/boot/__tests__/resolve-mailer.unit.test.ts
+- the default SMTP transport and console log are used when none is injected
+    failureType: 'testCodeFailure' | error: |- | expected: 1 | actual: 0
+## apps/website/src/server/runtime/composition/__tests__/assistant-off-artifacts.test.ts
+- the agent-created routine is held too # TODO P3 lane: no routine consults the agent-pause gate — Tovu composes no routine runner and Jini's `Routine` carries no creator kind, so an agent-created routine still fires while the assistant is off
+    failureType: 'testCodeFailure' | error: |- | expected: 0 | actual: 1
+- the agent-created routine stays held after the restart # TODO P3 lane: no routine consults the agent-pause gate — Tovu composes no routine runner and Jini's `Routine` carries no creator kind, so an agent-created routine still fires while the assistant is off
+    failureType: 'testCodeFailure' | error: |- | expected: 0 | actual: 1
+- the agent-created routine runs once, only after approval # TODO P3 lane: no routine consults the agent-pause gate — Tovu composes no routine runner and Jini's `Routine` carries no creator kind, so an agent-created routine still fires while the assistant is off
+    failureType: 'testCodeFailure' | error: |- | expected: 0 | actual: 1
+## apps/website/src/server/runtime/composition/__tests__/boot-settings-rejection.integration.test.ts
+- a settings registration failing while provider boot is still pending is never an unhandled rejection, and settingsReady still rejects
+    failureType: 'unhandledRejection' | error: 'injected settings failure'
+## apps/website/src/server/runtime/composition/__tests__/browser-provider.integration.test.ts
+- step 5: boot enables and admits the bundled provider; disable/reboot preserves the owner's row
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | +     error: undefined, | +       error: [Function: error],
+- N-1: an enabled 0.1.0 row boots, admits the packaged provider and serves the packaged bytes
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: 'plugin.recharts'
+## apps/website/src/server/runtime/composition/__tests__/bundled-inactive-gating.integration.test.ts
+- every bundled plugin not seeded enabled is listed as switched off yet gets no tool and no prompt injection
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/server/runtime/composition/__tests__/deps-project-credentials.integration.test.ts
+- a publish-host connection saved from site A deploys from site B only after attachment
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/server/runtime/composition/__tests__/deps-provider-plugin-boot.integration.test.ts
+- a project store that can't open (EACCES on its folder): the site boots, warns, and a settings save is refused, never sent to the site vault
+    failureType: 'testCodeFailure' | error: '' | expected: true | actual: false
+## apps/website/src/server/runtime/composition/__tests__/form-file-cleanup-wiring.test.ts
+- delayed form cleanup uses the composed content database and retains owned bytes: true
+    failureType: 'testCodeFailure' | error: 'The "paths[0]" argument must be of type string. Received undefined'
+- delayed form cleanup uses the composed content database and retains owned bytes: false
+    failureType: 'testCodeFailure' | error: 'The "paths[0]" argument must be of type string. Received undefined'
+## apps/website/src/server/runtime/composition/__tests__/memory-root-route-deps-shape.pin.test.ts
+- memory root: routeDeps keeps its ordered key list and value kinds
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+## apps/website/src/server/runtime/composition/__tests__/memory-root-shared-instances.pin.test.ts
+- memory root: removing a plugin parks its folder; purging it deletes the folder and forgets its activation rows
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/server/runtime/composition/__tests__/open-site-content-db.integration.test.ts
+- openSiteContentDb copies an existing unadopted file to ops/ first and keeps only the newest five copies
+    failureType: 'testCodeFailure' | error: |- | expected: 5 | actual: 10
+## apps/website/src/server/runtime/composition/__tests__/process-root-parity.test.ts
+- daemon dev mode passes bypass in the executor's options bag
+    failureType: 'testCodeFailure' | error: |- | expected: true
+## apps/website/src/server/runtime/composition/__tests__/product-telemetry.unit.test.ts
+- Tovu consumes agent and provider subpaths and declares no standalone vendor packages
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: '^0.7.3-next.2' | actual: '^0.7.3-next.3'
+## apps/website/src/server/runtime/composition/__tests__/recharts-package-pin.unit.test.ts
+- the pin is the exact version the manifest declares and the lockfile installs
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: '0.7.3-next.2' | actual: '0.7.3-next.3'
+- the source directory is the pinned version inside the installed package, not content/plugins
+    failureType: 'testCodeFailure' | error: '@jini-ai/provider-plugins must ship plugins/charts-recharts/0.7.3-next.2' | expected: true | actual: false
+- the approval equals the packaged manifest: id, version, browser providers and the FULL integrity map
+    failureType: 'testCodeFailure' | error: "ENOENT: no such file or directory, open '/home/user/Tovu/node_modules/@jini-ai/provider-plugins/plugins/charts-recharts/0.7.3-next.2/jini.plugin.json'"
+- every pinned file is on disk with exactly the pinned bytes
+    failureType: 'testCodeFailure' | error: "ENOENT: no such file or directory, open '/home/user/Tovu/node_modules/@jini-ai/provider-plugins/plugins/charts-recharts/0.7.3-next.2/client/provider.js'"

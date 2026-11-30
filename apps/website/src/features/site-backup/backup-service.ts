@@ -33,7 +33,6 @@ import { backupPushUploadPolicy, CANCELLED } from "./push-manifest.js";
 import { SiteBackupPushJobs } from "@jini-ai/devops/backup/push-jobs";
 import { captureDatabaseSnapshot, checkSiteBackupLimits, collectSiteBackupFiles, type SiteBackupSources } from "./sources.js";
 import { formatByteSize, SITE_BACKUP_DATABASE_PATH, SITE_BACKUP_SCOPES, skipOversizedFiles } from "@jini-ai/devops/backup/site/sources";
-import { sanitizeShareDatabase } from "#src/server/runtime/composition/site-portability";
 
 /**
  * @file The site-backup service behind the agent tools `site_backup_plan` (read-only) and
@@ -109,9 +108,18 @@ const CREDENTIAL_MESSAGES = {
 
 const DEFAULT_COMMIT_MESSAGE = ({ siteName, createdAt }: { siteName: string; createdAt: string }) => `Tovu site backup: ${siteName} (${createdAt})`;
 
+/**
+ * The factory's fallback sanitizer. Composition always binds the trusted one on the request deps
+ * (`siteBackupSanitize`, which wins over this); a feature must not import `src/server/` to reach it.
+ * @complexity O(1); rejects without I/O.
+ */
+const unboundSiteBackupSanitize: ShareDatabaseSanitizer = async () => {
+  throw new Error("site backup cannot read the database: composition did not bind siteBackupSanitize on the route deps");
+};
+
 export const { planSiteBackup, pushSiteBackup } = createSiteBackupService<SiteBackupSources, SiteBackupPlanContent, SiteBackupToolDeps>({
   deps: { findReservedPath, CustomCredentialValidationError, normalizeWriteFilePath, validateBranch, validateCommitMessage, buildAuthorizationHeader },
-  siteBackupSanitize: sanitizeShareDatabase,
+  siteBackupSanitize: unboundSiteBackupSanitize,
   siteBackupPlanStore: DEFAULT_PLAN_STORE,
   createSiteBackupPushJobs: () => new SiteBackupPushJobs<PushResult>({}),
   /**

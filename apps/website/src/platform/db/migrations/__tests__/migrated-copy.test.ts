@@ -26,11 +26,12 @@ test("a copied current DB rejects an old history without losing data and reopens
   const copy = openSqliteFileKernel<unknown>({ filePath: copyPath });
   try {
     const ledger = await copy.query<{ id: string; checksum: string; applied_at: string }>(sql`SELECT id, checksum, applied_at FROM tovu_migrations ORDER BY id`);
-    assert.equal(ledger.length, 51);
-    assert.equal(ledger.at(-1)!.id, "0050_ledger_actor_kind");
+    // Owner decision 2026-11-30 appended 0051 without changing the shipped history.
+    assert.equal(ledger.length, 52);
+    assert.equal(ledger.at(-1)!.id, "0051_postgres_bigint_counters");
     assert.deepEqual((await migrateContentDatabase({ kernel: copy })).applied, []);
     await assert.rejects(runMigrations({ kernel: copy, steps: CONTENT_MIGRATIONS.slice(0, -1) }),
-      error => error instanceof UnknownAppliedMigrationError && error.ids.includes("0050_ledger_actor_kind"));
+      error => error instanceof UnknownAppliedMigrationError && error.ids.includes("0051_postgres_bigint_counters"));
     assert.deepEqual(await copy.query(sql`SELECT id, checksum, applied_at FROM tovu_migrations ORDER BY id`), ledger);
     assert.deepEqual(await copy.query(sql`SELECT * FROM fixture_content`),
       [{ id: "draft", body: "keep this disposable content" }]);
@@ -40,6 +41,6 @@ test("a copied current DB rejects an old history without losing data and reopens
     assert.deepEqual(reopened.$client.prepare("SELECT * FROM fixture_content").all(),
       [{ id: "draft", body: "keep this disposable content" }]);
     assert.deepEqual(reopened.$client.prepare("SELECT id, value FROM database_write_watermark").all(), [{ id: 1, value: 0 }]);
-    assert.equal(reopened.$client.prepare("SELECT id FROM tovu_migrations").all().length, 51);
+    assert.equal(reopened.$client.prepare("SELECT id FROM tovu_migrations").all().length, 52);
   } finally { closeSqliteConnection({ source: reopened }); }
 });

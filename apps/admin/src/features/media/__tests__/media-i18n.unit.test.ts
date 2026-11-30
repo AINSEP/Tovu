@@ -19,7 +19,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { fireEvent, render, screen } from "@/__tests__/render-with-jini-kits";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, resolve } from "node:path";
 import ts from "typescript";
 import { COMMON_I18N } from "@/lib/i18n-common";
 import { MEDIA_DICT, t } from "../media-i18n";
@@ -64,6 +65,26 @@ const MEDIA_SOURCE_FILES = [
   "MediaLibraryPanel.tsx",
 ];
 
+/**
+ * One Media screen module as the installed `@jini-ai/admin` ships it: compiled `.js` (the package
+ * carries no `.tsx` sources), so a JSX attribute appears as a property of a `_jsx`/`_jsxs` props
+ * object. Resolved through the package's own export map, not a hard-coded `node_modules` path.
+ */
+const MEDIA_SCREEN_DIR = dirname(createRequire(import.meta.url).resolve("@jini-ai/admin/screens/media/Media"));
+function mediaScreenSource(filename: string): ts.SourceFile {
+  const compiled = filename.replace(/\.tsx?$/, ".js");
+  return ts.createSourceFile(compiled, readFileSync(resolve(MEDIA_SCREEN_DIR, compiled), "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+}
+
+/** An accessible-copy prop (`aria-label`, `title`, `placeholder`, `alt`) handed to a compiled JSX call. */
+function accessibleJsxProp(node: ts.Node, source: ts.SourceFile): ts.Expression | undefined {
+  if (!ts.isPropertyAssignment(node) || !ts.isObjectLiteralExpression(node.parent)) return undefined;
+  const call = node.parent.parent;
+  if (!call || !ts.isCallExpression(call) || !/^_?jsxs?$/.test(call.expression.getText(source))) return undefined;
+  const name = ts.isStringLiteral(node.name) || ts.isIdentifier(node.name) ? node.name.text : "";
+  return ["aria-label", "title", "placeholder", "alt"].includes(name) ? node.initializer : undefined;
+}
+
 const COPY_KEYS = ['Edit "{title}"', 'View "{title}" larger', "native", "failed to read file"];
 
 describe("Media copy reaches the active locale", () => {
@@ -80,14 +101,15 @@ describe("Media copy reaches the active locale", () => {
   // Guard the class: accessible attributes must translate authored copy, including templates.
   it("has no untranslated literal copy in Media's accessible labels or placeholders", () => {
     const bypasses: string[] = [];
+    let scanned = 0;
     for (const filename of MEDIA_SOURCE_FILES) {
-      const source = ts.createSourceFile(filename, readFileSync(resolve(process.cwd(), "src", "../node_modules/@jini-ai/admin/src/screens/media", filename), "utf8"), ts.ScriptTarget.Latest, true);
+      const source = mediaScreenSource(filename);
       function visit(node: ts.Node) {
-        if (ts.isJsxAttribute(node) && ["aria-label", "title", "placeholder", "alt"].includes(node.name.getText(source))) {
-          const value = node.initializer;
-          const expression = value && ts.isJsxExpression(value) ? value.expression : value;
-          if (expression && ts.isStringLiteralLike(expression) && expression.text.trim()) bypasses.push(node.getText(source));
-          if (expression && ts.isTemplateExpression(expression)) {
+        const expression = accessibleJsxProp(node, source);
+        if (expression) {
+          scanned += 1;
+          if (ts.isStringLiteralLike(expression) && expression.text.trim()) bypasses.push(node.getText(source));
+          if (ts.isTemplateExpression(expression)) {
             const fragments = [expression.head.text, ...expression.templateSpans.map(span => span.literal.text)];
             if (fragments.some(fragment => /[a-zA-Z]/.test(fragment))) bypasses.push(node.getText(source));
           }
@@ -96,6 +118,8 @@ describe("Media copy reaches the active locale", () => {
       }
       visit(source);
     }
+    // The scan must actually reach the compiled props, or an empty list proves nothing.
+    expect(scanned).toBeGreaterThan(10);
     expect(bypasses).toEqual([]);
   });
 
@@ -198,7 +222,7 @@ describe("MEDIA_DICT: cross-locale key parity", () => {
   it("translates every literal t() key in Media.tsx and rules.ts, plus the order-option labels, in every locale", () => {
     const keys = new Set(MEDIA_ORDER_OPTIONS.map((option) => option.label));
     for (const filename of [...MEDIA_SOURCE_FILES, "rules.ts"]) {
-      const source = ts.createSourceFile(filename, readFileSync(resolve(process.cwd(), "src", "../node_modules/@jini-ai/admin/src/screens/media", filename), "utf8"), ts.ScriptTarget.Latest, true);
+      const source = mediaScreenSource(filename);
       function visit(node: ts.Node) {
         if (ts.isCallExpression(node)) {
           const callee = node.expression;

@@ -351,15 +351,17 @@ test("BYOK's federation is a real, non-stubbed FederationRuntime that boots lazi
 // REGRESSION: fails if permissionMode is moved back into agentExecutor.run's first argument.
 test("daemon dev mode passes bypass in the executor's options bag", async () => {
   const { default: ts } = await import("typescript");
-  const { daemonSource, evaluateDaemonExpression } = await import("../../../inbound/assistant/__tests__/helpers/daemon-source.js");
+  const { daemonManifest, statementsFor, evaluateDaemonExpression } = await import("../../../inbound/assistant/__tests__/helpers/daemon-source.js");
   let runCall: import("typescript").CallExpression | undefined;
   let permissionFunction: import("typescript").FunctionDeclaration | undefined;
   function visit(node: import("typescript").Node): void {
-    if (ts.isCallExpression(node) && node.expression.getText(daemonSource) === "agentExecutor.run") runCall = node;
+    if (ts.isCallExpression(node) && node.expression.getText() === "agentExecutor.run") runCall = node;
     if (ts.isFunctionDeclaration(node) && node.name?.text === "resolvePermissionMode") permissionFunction = node;
     ts.forEachChild(node, visit);
   }
-  visit(daemonSource);
+  // The daemon is split by owner: the executor call lives in run-launch's executeRun, the mode in scope-runtime.
+  statementsFor("agent-daemon-run-launch.ts", "executeRun").forEach(visit);
+  daemonManifest.get("agent-daemon-scope-runtime.ts")!.get("<file>")!.forEach(visit);
   assert.ok(runCall);
   assert.ok(permissionFunction?.body);
   const env = {};
@@ -370,7 +372,7 @@ test("daemon dev mode passes bypass in the executor's options bag", async () => 
   const { resolveNativeToolPolicy } = await import("@jini-ai/agent-runtime/native-tool-policy");
   const { getAgentDef } = await import("@jini-ai/agent-runtime");
   const nativeCapabilities = assistantCliPermissions({ enabled: false }).capabilities;
-  const resolvePermissionMode = new Function("env", "resolveAgentPermissionMode", "resolveHostSignals", permissionFunction.body.getText(daemonSource));
+  const resolvePermissionMode = new Function("env", "resolveAgentPermissionMode", "resolveHostSignals", permissionFunction.body.getText());
   const mode = resolvePermissionMode(env, resolveAgentPermissionMode, () => ({ hosted: false, nativeToolsRestricted: false, labels: [] }));
   assert.equal(mode, "bypass");
   const captured = evaluateDaemonExpression<Promise<{ required: Record<string, unknown>; optional: Record<string, unknown> }>>(runCall, {
@@ -390,6 +392,8 @@ test("daemon dev mode passes bypass in the executor's options bag", async () => 
     runtimeLaunch: { guidance: "", runOptions: {} },
     // The launch closure now also reads the run's admitted Agent Plugin ids; none are admitted in this dev-mode run.
     pluginIds: [],
+    // executeRun locals: no plugin prompt variants, no model/reasoning override, the dev env.
+    argvPromptVariants: undefined, runModelOptions: () => ({}), env,
   });
   const { required, optional } = await captured;
   assert.equal(Object.hasOwn(required, "permissionMode"), false);

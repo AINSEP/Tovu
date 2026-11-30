@@ -55,7 +55,9 @@ export function composeMediaStorage(required: ComposeMediaStorageRequired, _opti
   const mediaCredentials = new Promise<ReturnType<typeof composePublishCredentialSource>>((done) => { provideMediaCredentials = done; });
   const mediaStorePorts = (): MediaObjectStorePorts => ({
     host: { createSigV4Client: createDeployHostKit({}).createSigV4Client, wrapFetch: (fetchFn) => trackFetch({ fetch: fetchFn, observability: observability() }),
-      sendStaged: trackFetch({ fetch: sendStaged, observability: observability() }) },
+      // Read `observability()` per send, not when the ports are built: the first media use is the
+      // boot-time seed blob hydration, which runs before provider plugins have bound `observability`.
+      sendStaged: ((...args: Parameters<typeof sendStaged>) => trackFetch({ fetch: sendStaged, observability: observability() })(...args)) as typeof sendStaged },
     loadBundledRegistry: () => loadBundledObjectStoreRegistry({ uploadsDir: resolvedUploadsDir, sourceRoot: bundledAgentPluginsDir(), bundledContributionSources, loadPluginContributionsFromSource, ...objectStoreContributionPorts }),
     loadSiteRegistry: () => loadObjectStoreRegistry({ workspaceId: workspaceId(), uploadsDir: resolvedUploadsDir, loadContributions: agentPluginLifecycle.loadPluginContributions, ...objectStoreContributionPorts }),
     readSetting: () => readMediaObjectStoreSetting({ settingsRepo: settingsRepo(), workspaceId: workspaceId(), getEffective }),

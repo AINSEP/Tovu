@@ -15,7 +15,7 @@ import { bootSiteDir, initSite } from "#src/server/runtime/composition/site-dir"
 import { createPost } from "@jini-ai/cms/posts/post-create";
 import { createApp } from "#src/server/runtime/composition/app";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
-import { registerTransform, uploadMedia } from "#src/features/media/index";
+import { getLatestTransformDefinition, uploadMedia } from "#src/features/media/index";
 import { POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
 
 /**
@@ -62,13 +62,18 @@ test("Trash hide and restore clear the media access evidence once they commit", 
 test("a post save through the composed repo is seen by the public media-rendition reader on the next request", async t => {
   const { deps, workspaceId } = await bootComposedSite(t);
   const baseUrl = await startTestServer(createApp(deps), t);
-  await registerTransform({ deps: { clock: deps.clock, idGen: deps.idGen, transformRepo: deps.transformDefinitionRepo }, input: { workspaceId, name: "public", params: { format: "webp" }, owner: "core" } });
+  // Boot seeds the core "public" transform in the background (ensureCoreMediaTransform). Registering
+  // "public" here raced it: when boot won, this minted v2 and the public.v1 URL stopped being the
+  // latest version, so anonymous generation 404'd. Wait for the seed and address its own version.
+  await deps.legacyPublishCredentialsReady;
+  const transform = await getLatestTransformDefinition({ deps: { transformRepo: deps.transformDefinitionRepo }, input: { workspaceId, name: "public" } });
+  assert.ok(transform, "boot seeds the core public transform");
   const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path d="M0 0h10v10z"/></svg>');
   const { media } = await uploadMedia({
     deps: { createHash, clock: deps.clock, idGen: deps.idGen, mediaRepo: deps.mediaRepo, blobRepo: deps.assetBlobRepo, renditionRepo: deps.assetRenditionRepo, blobStore: deps.blobStore },
     input: { workspaceId, createdByPrincipal: "user-1", bytes: svg, filename: "a.svg", contentType: "image/svg+xml" },
   });
-  const url = `${baseUrl}/m/${media.id}/public.v1/image.webp`;
+  const url = `${baseUrl}/m/${media.id}/public.v${transform.version}/image.webp`;
   const cache = deps.mediaAccessEvidence.getCache({ postRepo: deps.postRepo, entryRepo: deps.entryRepo });
   assert.equal(cache.size, 0, "nothing is cached before the first public request");
   const beforeSave = await fetch(url);

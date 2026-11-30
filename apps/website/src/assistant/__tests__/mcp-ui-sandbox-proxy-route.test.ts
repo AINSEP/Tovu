@@ -60,13 +60,16 @@ test("AssistantDock.tsx no longer builds its iframe URL as a same-origin route â
       "buildAssistantMcpUiSandboxProxyUrl (a data: URL) instead",
   );
   assert.ok(
-    rendererSource.includes("const assistantMcpUiSandboxProxyUrl = buildAssistantMcpUiSandboxProxyUrl({ hostOrigin: globalThis.location.origin });"),
+    // why: the data:-URL builder is now injected (`buildSandboxProxyDataUrl` from @jini-ai/ui) rather than imported inside Jini's helper.
+    rendererSource.includes("const assistantMcpUiSandboxProxyUrl = buildAssistantMcpUiSandboxProxyUrl({ hostOrigin: globalThis.location.origin, buildSandboxProxyDataUrl });"),
     "the dock's renderer owner must build sandboxProxyUrl via buildAssistantMcpUiSandboxProxyUrl",
   );
   assert.ok(rendererSource.includes("sandboxProxyUrl: assistantMcpUiSandboxProxyUrl,"));
+  assert.ok(rendererSource.includes('import { buildSandboxProxyDataUrl } from "@jini-ai/ui/mcp-ui/surfaces";'));
   assert.ok(dockSource.includes('import { useDockRendererRegistry } from "./hooks/use-dock-renderer-registry.hooks";'));
-  assert.ok(dockSource.includes("const renderers = useDockRendererRegistry();"));
-  assert.ok(dockSource.includes("extEventRendererRegistry={renderers.registry}"));
+  // why: custom hooks are injected, not called in components â€” the dock now hands the registry hook
+  // to Jini's `bindAssistantDockState`, which calls it and binds `extEventRendererRegistry` itself.
+  assert.match(dockSource, /bindAssistantDockState\(\{[\s\S]*?hooks: \{[\s\S]*?\n {4}useDockRendererRegistry,\n/);
 });
 
 test("GET returns 200, html content-type, and the exact SANDBOX_PROXY_HTML body", async (t) => {

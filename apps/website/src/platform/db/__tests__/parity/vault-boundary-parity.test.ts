@@ -37,11 +37,15 @@ const LATER_COPIED = ["form_delivery_jobs", "form_delivery_plans", "form_submiss
   // why: 0028 adds replaced search generations awaiting their index drop; derived, copied the same way.
   "search_index_retired",
   // 8bfa8b040 (0035): external identity associations hold no provider tokens.
-  "member_external_identities"];
+  "member_external_identities",
+  // why: owner decision 2026-11-30 — the site's durable pause must survive a move.
+  "agent_pause_holds"];
 // why: 0023's capture-mode sink holds whole messages (raw sign-in links), so it joins the exclusion list.
 const LATER_EXCLUDED = ["form_receiver_pulls", "mail_capture", "members",
   // 0039–0041: owner recovery proofs, MFA secrets/pending tokens and passkeys are login state.
-  "owner_mfa_factors", "owner_mfa_pending", "owner_passkeys", "owner_recovery_codes"];
+  "owner_mfa_factors", "owner_mfa_pending", "owner_passkeys", "owner_recovery_codes",
+  // why: owner decision 2026-11-30 — blob deletion retries belong to the source storage.
+  "blob_gc_journal"];
 const without = (names: string[], removed: string[]) => names.filter(name => !removed.includes(name));
 const plus = (names: string[], added: string[]) => [...names, ...added].sort();
 

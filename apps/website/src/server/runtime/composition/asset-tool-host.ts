@@ -80,7 +80,9 @@ export function bindFilesCopyToolDeps(required: { deps: AssetToolDeps; videoImpo
     source: {
       readAsset: input => readAssetSource({ deps, ...input }), resolveFolder: input => resolveAssetSource({ deps, ...input }),
       list: input => listFsFiles(input), readFile: input => readLocalFile(input),
-      fetchUrl: ({ url, media, maxBytes }) => withCallerSafeEgressRefusal({ log: deps.mediaImportEgressRefusalLog ?? console.warn,
+      fetchUrl: ({ url, media, maxBytes }) => withCallerSafeEgressRefusal({
+        // Read at refusal time from the caller's deps (not the bind-time copy), like import_theme_file does.
+        log: line => (required.deps.mediaImportEgressRefusalLog ?? console.warn)(line),
         work: () => fetchImage({ deps: { httpClient: deps.mediaImportHttpClient, plainHttpTestOrigins: deps.outboundTestOrigins }, url },
           media ? { policy: { ...MEDIA_IMPORT_POLICY, maxBytes } } : deps.assetHost.themeImportFetch) }, { toolId: 'files_copy' }),
     },

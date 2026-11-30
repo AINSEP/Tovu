@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import ts from "typescript";
 
@@ -98,7 +99,10 @@ test("secret specs may share a file with a separate non-secret exchange, but can
 test("all production secret forms use the card definitions that drive the exchange-only gate", () => {
   const violations: string[] = [];
   const used = new Set<string>();
-  for (const file of sourceFiles(SRC_ROOT)) {
+  // why: the external_mcp_save card moved into Jini (`@jini-ai/mcp/external/save-form`), which Tovu
+  // renders through Jini's external-MCP registrations; scan that rendered module alongside Tovu's own.
+  const jiniRenderedCards = [fileURLToPath(import.meta.resolve("@jini-ai/mcp/external/save-form"))];
+  for (const file of [...sourceFiles(SRC_ROOT), ...jiniRenderedCards]) {
     const scan = scanFormFields(path.relative(SRC_ROOT, file), readFileSync(file, "utf8"));
     violations.push(...scan.violations);
     for (const toolId of scan.used) {

@@ -8,130 +8,11 @@
   "policy": "File + sink + normalized literal + multiplicity. Lines are diagnostic. Do not regenerate to admit new prose; translate through the owning dictionary and prune resolved entries.",
   "sites": [
     {
-      "file": "features/ai-assistant/VisitorAssistantPanel.tsx",
-      "line": 92,
-      "kind": "text",
-      "text": "React (~210 KB)",
-      "reason": "Exact brand, protocol, unit or editor notation."
-    },
-    {
-      "file": "features/ai-assistant/VisitorAssistantPanel.tsx",
-      "line": 93,
-      "kind": "text",
-      "text": "(~35 KB)",
-      "reason": "Exact brand, protocol, unit or editor notation."
-    },
-    {
-      "file": "features/auth/Login.tsx",
-      "line": 31,
-      "kind": "text",
-      "text": "Tovu",
-      "reason": "Exact brand, protocol, unit or editor notation."
-    },
-    {
-      "file": "../node_modules/@jini-ai/cms/src/react/collections/CollectionEntryEditor.tsx",
+      "file": "@jini-ai/cms/react/collections/CollectionEntryEditor",
       "line": 328,
       "kind": "placeholder",
       "text": "entry-slug",
       "reason": "Literal example of a URL, identifier or markup."
-    },
-    {
-      "file": "features/email/EmailSenderTab.tsx",
-      "line": 59,
-      "kind": "placeholder",
-      "text": "hello@example.com",
-      "reason": "Literal example of a URL, identifier or markup."
-    },
-    {
-      "file": "features/media/RemoteImageImport.tsx",
-      "line": 21,
-      "kind": "placeholder",
-      "text": "https://",
-      "reason": "Literal example of a URL, identifier or markup."
-    },
-    {
-      "file": "features/members/MembersPanel.tsx",
-      "line": 26,
-      "kind": "description",
-      "text": "Site visitors who have registered an account — review status, resend a sign-in link, or disable access.",
-      "reason": "Intentional English source prop: Jini Members calls controller.t(description/emptyDescription); translated by members-i18n.ts."
-    },
-    {
-      "file": "features/members/MembersPanel.tsx",
-      "line": 27,
-      "kind": "emptyDescription",
-      "text": "Registered site visitors will show up here.",
-      "reason": "Intentional English source prop: Jini Members calls controller.t(description/emptyDescription); translated by members-i18n.ts."
-    },
-    {
-      "file": "features/menus/MenuEditor.tsx",
-      "line": 99,
-      "kind": "text",
-      "text": "URL",
-      "reason": "Exact brand, protocol, unit or editor notation."
-    },
-    {
-      "file": "features/menus/MenuEditor.tsx",
-      "line": 102,
-      "kind": "placeholder",
-      "text": "https://…",
-      "reason": "Literal example of a URL, identifier or markup."
-    },
-    {
-      "file": "features/menus/MenuEditor.tsx",
-      "line": 482,
-      "kind": "placeholder",
-      "text": "menu-slug",
-      "reason": "Literal example of a URL, identifier or markup."
-    },
-    {
-      "file": "features/pages/Pages.tsx",
-      "line": 299,
-      "kind": "text",
-      "text": "&quot;",
-      "reason": "Encoded punctuation, not prose."
-    },
-    {
-      "file": "features/pages/Pages.tsx",
-      "line": 299,
-      "kind": "text",
-      "text": "&quot;",
-      "reason": "Encoded punctuation, not prose."
-    },
-    {
-      "file": "features/plugins/AddAgentPluginPanel.tsx",
-      "line": 72,
-      "kind": "placeholder",
-      "text": "https://example.test/owner/plugin",
-      "reason": "Literal example of a URL, identifier or markup."
-    },
-    {
-      "file": "features/plugins/AddPluginPanel.tsx",
-      "line": 54,
-      "kind": "placeholder",
-      "text": "/path/to/plugin",
-      "reason": "Literal example of a URL, identifier or markup."
-    },
-    {
-      "file": "features/plugins/AgentPluginRow.tsx",
-      "line": 235,
-      "kind": "text",
-      "text": "v",
-      "reason": "Exact brand, protocol, unit or editor notation."
-    },
-    {
-      "file": "features/plugins/PluginProviderSettingField.tsx",
-      "line": 47,
-      "kind": "placeholder",
-      "text": "https://",
-      "reason": "Literal example of a URL, identifier or markup."
-    },
-    {
-      "file": "features/plugins/PluginRow.tsx",
-      "line": 143,
-      "kind": "text",
-      "text": "v",
-      "reason": "Exact brand, protocol, unit or editor notation."
     },
     {
       "file": "features/posts/editor/bubble-menu/BubbleFormattingMenu.tsx",
@@ -276,13 +157,6 @@
       "kind": "placeholder",
       "text": "https://",
       "reason": "Literal example of a URL, identifier or markup."
-    },
-    {
-      "file": "components/DevicePreview/DevicePreviewToggle.tsx",
-      "line": 48,
-      "kind": "text",
-      "text": "px",
-      "reason": "Exact brand, protocol, unit or editor notation."
     }
   ]
 }

@@ -61,7 +61,7 @@ export const LCOV_INTEGRATION_PATH = path.join(REPO_ROOT, "development/coverage/
  *  `node --test`) and, implicitly, by which of `LCOV_UNIT_PATH`/`LCOV_INTEGRATION_PATH` a given
  *  test's coverage ends up in. */
 export function isIntegrationTestFile(relPath: string): boolean {
-  return isSharedIntegrationTestFile({ file: relPath, suffixes: [".integration.test.ts"], directories: ["__tests__/integration"] });
+  return isSharedIntegrationTestFile({ file: relPath, suffixes: [".integration.test.ts"], directories: ["/__tests__/integration/"] });
 }
 
 /** Repo-relative directory prefixes (trailing `/` kept, so a prefix can never accidentally match a

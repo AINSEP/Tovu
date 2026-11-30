@@ -38,17 +38,17 @@ describe("narrow-content-column layout fixes", () => {
   });
 
   it("keeps .tier pills on one line (Plugins' TIER column wrapped 'tier-3' into 'tier-' / '3' at narrow widths)", () => {
-    const rule = /\.tier\s*\{[^}]*\}/.exec(stylesheet)?.[0] ?? "";
+    const rule = effectiveDeclarationsFor(stylesheet, ".tier");
     expect(rule).toMatch(/white-space\s*:\s*nowrap/);
   });
 
   it("keeps .status pills on one line (same bug as .tier, shared across ~15 list screens)", () => {
-    const rule = /\.status\s*\{[^}]*\}/.exec(stylesheet)?.[0] ?? "";
+    const rule = effectiveDeclarationsFor(stylesheet, ".status");
     expect(rule).toMatch(/white-space\s*:\s*nowrap/);
   });
 
   it("lets .editor-actions wrap instead of bleeding its input/button row past the parent card (Taxonomy's NewTermForm at narrow widths)", () => {
-    const rule = /\.editor-actions\s*\{[^}]*\}/.exec(stylesheet)?.[0] ?? "";
+    const rule = effectiveDeclarationsFor(stylesheet, ".editor-actions");
     expect(rule).toMatch(/flex-wrap\s*:\s*wrap/);
   });
 });

@@ -575,9 +575,11 @@ test("a boot pass rejecting with a non-Error value logs that raw value and still
   });
   await runtime.start();
   assert.equal(runtime.started, true);
+  // why: Jini's federation runtime now keeps the failure out of the line text and hands it to the
+  // console logger's error bag, which prints the raw value as its own console argument.
   assert.ok(
-    warnLines.includes("[assistant-byok] mcp-federation: boot pass failed, continuing without federated tools — roster locked"),
-    `expected the exact warn line; got: ${JSON.stringify(warnLines)}`,
+    warnLines.includes("[assistant-byok] mcp-federation: boot pass failed, continuing without federated tools roster locked"),
+    `expected the exact warn line followed by the raw rejection value; got: ${JSON.stringify(warnLines)}`,
   );
 });
 

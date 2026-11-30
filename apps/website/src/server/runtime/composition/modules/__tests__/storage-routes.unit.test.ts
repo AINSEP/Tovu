@@ -51,7 +51,7 @@ async function harness({ serving = true } = {}) {
   });
   mountStorageRoutes({ app, storage, authorizeOwner: storageOwnerFrom({ ownerPrincipalId: async () => OWNER }),
     adminPorts: { errors: routeErrors, mount: mountAdminJsonRoute, deps: { workspaceId: "ws", authorize: (() => ({ ok: true })) as never }, origin: adminSameOriginWrites } }, {});
-  const server = app.listen(0);
+  const server = app.listen(0, "127.0.0.1");
   await new Promise<void>(resolve => server.once("listening", resolve));
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const call = async (method: "GET" | "POST", body?: unknown, { principal = OWNER, kind = "session", sameOrigin = true } = {}) => {

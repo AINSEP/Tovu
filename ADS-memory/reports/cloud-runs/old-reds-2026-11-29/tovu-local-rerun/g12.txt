@@ -1,0 +1,60 @@
+## content/agent-plugin-overlays/render/__tests__/deploy-config.test.mjs
+- tovu deploy config --target render carries Tovu's runtime mode and the local site's TOVU_SITE_ID into render.yaml
+    failureType: 'testCodeFailure' | error: 'line.includes is not a function'
+## content/agent-plugin-overlays/s3-compatible/__tests__/media-store.integration.test.mjs
+- content/agent-plugin-overlays/s3-compatible/__tests__/media-store.integration.test.mjs
+    failureType: 'testCodeFailure' | error: 'test failed'
+## content/agent-plugin-overlays/s3-compatible/__tests__/share-hosting.test.mjs
+- content/agent-plugin-overlays/s3-compatible/__tests__/share-hosting.test.mjs
+    failureType: 'testCodeFailure' | error: 'test failed'
+## development/eslint-rules/__tests__/error-gate.unit.test.ts
+- copied site @jini-ai/cms/react/posts/hooks/use-post-url-dialog.hooks:35 (parse-refusal) passes rule 1, and the three rules find exactly what is recorded
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- copied site apps/website/src/assistant/byok-meta-tool-result.ts:93 (parse-refusal) passes rule 1, and the three rules find exactly what is recorded
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- copied site apps/website/src/server/runtime/boot/local-owner-signin.ts:81 (parse-refusal) passes rule 1, and the three rules find exactly what is recorded
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- the three sites the judge named pass as written
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## development/scripts/__tests__/app-runtime-dependencies.test.ts
+- admin source imports declare dependencies in their own package
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## development/scripts/__tests__/backfill-media-slugs.test.ts
+- backfill-media-slugs: a slug assigned after planning survives and is reported as skipped
+    failureType: 'testCodeFailure' | error: |-
+- backfill-media-slugs: derives per-title slugs, suffixes a same-base collision, isolates per workspace, and defaults a blank title to 'untitled'
+    failureType: 'testCodeFailure' | error: |-
+## development/scripts/__tests__/backfill-slug-collision-defaults.test.ts
+- backfill-slug-collision-defaults: leaves a genuine collision candidate at false, reclassifies a non-collision to NULL, and never touches true or already-null rows
+    failureType: 'testCodeFailure' | error: |-
+## development/scripts/__tests__/backfill-trashed-items.test.ts
+- purge_after starts at the BACKFILL time, not retroactively from the original marker
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: '2026-11-19T00:00:00.000Z' | actual: '2026-10-20T00:00:00.000Z'
+- re-running the backfill is free — no duplicate rows, and the second run reports zero
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: '2026-11-19T00:00:00.000Z' | actual: '2026-10-20T00:00:00.000Z'
+## development/scripts/__tests__/bundled-agent-plugin-selection.test.ts
+- the composed bundled id set is pinned, and no id ships from both content and a package
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+## development/scripts/__tests__/check-idle-motion.test.ts
+- the live tree has no idle-CPU offenders and no stale allowlist entries
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## development/scripts/__tests__/cleanup-stale-owner-sessions.test.ts
+- cleanup-stale-owner-sessions: --apply captures a restore point, deletes only the stale rows, and is idempotent
+    failureType: 'testCodeFailure' | error: |- | expected: 0 | actual: 1
+## development/scripts/__tests__/convert-legacy-doc-pages-to-html.test.ts
+- convert-legacy-doc-pages-to-html: dry run preserves authored pages; apply converts exact HTML and is idempotent
+    failureType: 'testCodeFailure' | error: |-
+## development/scripts/__tests__/dead-path-sweep.test.ts
+- dead-path sweep: no path reference outside the known-broken register resolves to nothing
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- generated coverage artifacts are not reported as dead paths
+    failureType: 'testCodeFailure' | error: "development/coverage/lcov.unit.info's parent directory should exist" | expected: true | actual: false
+## development/scripts/__tests__/dependency-cruiser.test.ts
+- deep-import rules exempt tests and current composition, retaining other production boundaries
+    failureType: 'testCodeFailure' | error: |- | expected: 0 | actual: 1
+## development/scripts/__tests__/desktop-assistant-admission.integration.test.ts
+- development/scripts/__tests__/desktop-assistant-admission.integration.test.ts
+    failureType: 'testCodeFailure' | error: 'test failed'
+## development/scripts/__tests__/openapi-contract-fixtures.test.ts
+- OpenAPI contract: all 29 original mismatches reach the documented condition with real HTTP inputs
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:

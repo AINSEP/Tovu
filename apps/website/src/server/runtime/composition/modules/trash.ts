@@ -98,7 +98,11 @@ function trashEntryGate({ deps }: { deps: TrashRouteDeps }, _optional: Record<st
 
 /** The per-kind gate the restore/purge specs ask per row. */
 function trashKindGate({ deps }: { deps: TrashRouteDeps }, _optional: Record<string, never> = {}): TrashKindGateFn {
-  return (input) => mayActOnEntityType({ deps, ...input });
+  // Only the fields the gate reads: the bound visibility helper spreads its deps, and spreading
+  // the whole route deps would read every getter on it (a restore never needs `userRepo`).
+  return (input) => mayActOnEntityType({
+    deps: { workspaceId: deps.workspaceId, registry: deps.registry, authorize: deps.authorize }, ...input,
+  });
 }
 
 /**

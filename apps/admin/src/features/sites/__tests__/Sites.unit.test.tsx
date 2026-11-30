@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
 import { Sites } from "../Sites";
+import { ApiError } from "@/lib/admin-http/request";
 import { staticListPrefs } from "./site-list-prefs.fixture";
 import type { SitesController } from "../hooks/use-sites.hooks";
 import type { AdminSitesSnapshot } from "@jini-ai/core/contracts/site/admin-sites";
@@ -297,7 +298,8 @@ describe("Sites — load and error states", () => {
   });
 
   it("renders the read failure rather than an empty grid", () => {
-    renderSites({ snapshot: undefined, sites: [], listStatus: "error", listError: new Error("server down") });
+    // An ApiError, as the real read throws: a plain Error now renders the screen's fallback (f4b1a25333).
+    renderSites({ snapshot: undefined, sites: [], listStatus: "error", listError: new ApiError({ message: "server down", status: 503 }) });
     expect(screen.getByText("server down")).toBeTruthy();
     // The full-screen error guard returns before the page header and the tab bar render — asserting
     // on the tab bar, which BOTH tabs always show, rather than on "Create site", which is absent

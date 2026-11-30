@@ -64,6 +64,7 @@ import path from "node:path";
 import { openContentDb, openContentDbReadOnly, type ContentDb } from "../../apps/website/src/platform/db/sqlite/content-db.js";
 import { processCopyCoordinator } from "../../apps/website/src/platform/db/sqlite/copy-coordinator.js";
 import { SqliteDbOpsAdapter } from "../../apps/website/src/platform/db/sqlite/db-ops.js";
+import { processCopyCoordinator } from "../../apps/website/src/platform/db/sqlite/copy-coordinator.js";
 import { resolveExistingDbPath } from "./backfill-db-path.js";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..");

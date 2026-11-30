@@ -88,7 +88,9 @@ async function startTestApp(overrides: { definitionRepo?: FormDefinitionRepoPort
   } });
 
   const server = createServer(app);
-  server.listen(0);
+  // Bind IPv4 so network and direct-domain submissions use the same source-IP limiter key.
+  // A dual-stack listener can report ::ffff:127.0.0.1 for a request to 127.0.0.1.
+  server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address() as AddressInfo;
   return { server, app, baseUrl: `http://127.0.0.1:${address.port}`, definitionRepo, submissionRepo, outbox, bus, formSubmissionAttempts, submitFormDeps };
@@ -301,7 +303,7 @@ test("POST /forms/:slug/submit: AC-13 — a honeypot-tripped request returns the
   assert.equal(limited.status, 429);
   assert.equal(limited.headers.get("retry-after"), "60");
   assert.equal((await limited.json()).code, "FORMS_RATE_LIMIT_EXCEEDED");
-  // Why: the route resolves the client IP normalized (no IPv4-mapped ::ffff: prefix), so the direct call must use the same key.
+  // Why: the fixture's IPv4 listener supplies this same source-IP key to the route.
   // Reach the same domain limiter directly after network admission is exhausted. The bot
   // consumed no per-form allowance: the fifth human succeeds and only the sixth is refused.
   const input = { workspaceId: WORKSPACE_ID, slug: "contact", sourceIp: "127.0.0.1", body: { name: "Fifth visitor" } };
@@ -969,7 +971,8 @@ test("POST /forms/:slug/submit: a DB failure in the flash-cookie's own second fi
   assert.equal(res.headers.get("set-cookie"), null, "the flash cookie itself could not be built, so none should be set");
   assert.deepEqual(unhandled, [], "the repo rejection must be caught, not leak out as a process-wide unhandled rejection");
   assert.equal(logged.length, 1);
-  assert.equal(logged[0]?.[0], "[site/forms-submit] failed to set validation flash cookie (slug=contact)");
+  // The shared @jini-ai/cms forms handler now logs its own fixed sentence under the route's scope.
+  assert.equal(logged[0]?.[0], "site/forms-submit Failed to set form validation flash cookie.");
   // Why: Jini's describeErrorForLog names the error class only; the caught message (which can carry SQL or paths) is never logged.
   assert.equal(String(logged[0]?.[1]), "Error");
   assert.doesNotMatch(String(logged[0]?.[1]), /simulated repo failure/);

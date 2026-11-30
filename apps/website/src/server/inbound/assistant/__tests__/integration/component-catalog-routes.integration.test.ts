@@ -1,4 +1,5 @@
-import { spawn } from "node:child_process";
+import "../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
@@ -10,6 +11,7 @@ import test, { after } from "node:test";
 import { ensureToolExecToken } from "#src/assistant/daemon-access";
 import { bootSite } from "#src/server/__tests__/helpers/unrun-site-boot";
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
+import { catalogAgentEnvironment, catalogRunCredential, startCatalogRun } from "./component-catalog-run.fixture.js";
 
 const require = createRequire(import.meta.url);
 
@@ -42,7 +44,7 @@ async function reserveFreePort(): Promise<number> {
   const probe = createServer();
   await new Promise<void>((resolve, reject) => {
     probe.once("error", reject);
-    probe.listen(0, resolve);
+    probe.listen(0, "127.0.0.1", resolve);
   });
   const address = probe.address();
   assert.ok(address !== null && typeof address === "object", "expected an AddressInfo");
@@ -51,59 +53,62 @@ async function reserveFreePort(): Promise<number> {
   return port;
 }
 
-test("the real daemon answers component-catalog search, describe, and a 404 over real HTTP", async (t) => {
-  const port = await reserveFreePort();
-  const baseUrl = `http://127.0.0.1:${port}`;
-  const site = await bootSite(t, "sqlite");
-  const siteRpcToken = ensureToolExecToken({}, {});
+type CatalogDaemon = { child: ChildProcess; output: () => string };
+type CatalogRequest = { baseUrl: string; authHeaders: { authorization: string } };
 
-  const child = spawn(process.execPath, ["--import", TSX_LOADER, DAEMON_ENTRY], {
+function spawnCatalogDaemon({ port, site, agent }: { port: number; site: Awaited<ReturnType<typeof bootSite>>; agent: ReturnType<typeof catalogAgentEnvironment> }, _optional = {}): CatalogDaemon {
+  const child = spawn(process.execPath, ["--import", agent.credentialObserver, "--import", TSX_LOADER, DAEMON_ENTRY], {
     env: {
-      ...childProcessCoverageEnv(WORKER_COVERAGE_DIR),
-      JINI_AGENT_DAEMON_PORT: String(port),
-      TOVU_WORKSPACE: site.deps.workspaceId,
-      // ADR-070: the standalone daemon binds exactly one serving site (scope key, callback origin, tool-exec
-      // token) and reads that site's tool catalog at boot, so it is pointed at a real unrun site fixture.
-      TOVU_SITE_DIR: site.siteDir,
-      TOVU_SITE_PROCESS_CWD: site.siteDir,
-      TOVU_SITE_CALLBACK_ORIGIN: site.baseUrl,
-      TOVU_TOOL_EXEC_TOKEN: siteRpcToken,
-      // Never touch the developer's real content.db.
-      TOVU_DB: "memory",
-      TOVU_AGENT_DAEMON_TOKEN: DAEMON_TOKEN,
+      ...childProcessCoverageEnv(WORKER_COVERAGE_DIR), ...agent.env,
+      JINI_AGENT_DAEMON_PORT: String(port), TOVU_WORKSPACE: site.deps.workspaceId,
+      // ADR-070: the real daemon attaches to this site's authenticated RPC and durable run store.
+      TOVU_SITE_DIR: site.siteDir, TOVU_SITE_PROCESS_CWD: site.siteDir,
+      TOVU_SITE_CALLBACK_ORIGIN: site.baseUrl, TOVU_TOOL_EXEC_TOKEN: ensureToolExecToken({}, {}),
+      TOVU_DB: "memory", TOVU_AGENT_DAEMON_TOKEN: DAEMON_TOKEN,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
-
   let output = "";
-  child.stdout.on("data", (chunk: Buffer) => (output += chunk.toString()));
-  child.stderr.on("data", (chunk: Buffer) => (output += chunk.toString()));
+  child.stdout.on("data", (chunk: Buffer) => { output += chunk.toString(); });
+  child.stderr.on("data", (chunk: Buffer) => { output += chunk.toString(); });
+  return { child, output: () => output };
+}
 
-  t.after(() => {
-    if (child.exitCode === null) child.kill("SIGKILL");
+async function waitForCatalogDaemon({ daemon }: { daemon: CatalogDaemon }, _optional = {}): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const finish = (error?: Error) => {
+      clearTimeout(deadline); clearInterval(poll);
+      daemon.child.off("exit", exited); daemon.child.off("error", failed);
+      if (error) reject(error); else resolve();
+    };
+    const exited = () => finish(new Error(`The fixture daemon exited before listening: ${daemon.output()}`));
+    const failed = (error: Error) => finish(error);
+    const deadline = setTimeout(() => finish(new Error(`The fixture daemon did not listen before the deadline: ${daemon.output()}`)), 45_000);
+    const poll = setInterval(() => { if (/listening on/i.test(daemon.output())) finish(); }, 50);
+    daemon.child.once("exit", exited); daemon.child.once("error", failed);
   });
+}
 
-  const outcome = await new Promise<"listening" | "exited">((resolve) => {
-    const deadline = setTimeout(() => resolve(child.exitCode === null ? "listening" : "exited"), 45_000);
-    const poll = setInterval(() => {
-      if (/listening on/i.test(output)) {
-        clearTimeout(deadline);
-        clearInterval(poll);
-        resolve("listening");
-      }
-    }, 250);
-    child.once("exit", () => {
-      clearTimeout(deadline);
-      clearInterval(poll);
-      resolve("exited");
-    });
-  });
+async function stopCatalogDaemon({ daemon, baseUrl, runId, principalId }: { daemon: CatalogDaemon; baseUrl: string; runId?: string; principalId: string }, _optional = {}): Promise<void> {
+  try {
+    if (runId) {
+      const response = await fetch(`${baseUrl}/api/runs/${encodeURIComponent(runId)}/cancel`, {
+        method: "POST", headers: { authorization: `Bearer ${DAEMON_TOKEN}`, "x-tovu-principal-id": principalId }, signal: AbortSignal.timeout(10_000),
+      });
+      assert.equal(response.status, 200, await response.text());
+    }
+  } finally {
+    if (daemon.child.exitCode === null && daemon.child.signalCode === null) {
+      await new Promise<void>(resolve => {
+        const timeout = setTimeout(() => daemon.child.kill("SIGKILL"), 10_000);
+        daemon.child.once("exit", () => { clearTimeout(timeout); resolve(); });
+        daemon.child.kill("SIGTERM");
+      });
+    }
+  }
+}
 
-  assert.equal(outcome, "listening", `expected the daemon to start listening, but it exited:\n${output}`);
-
-  const authHeaders = { authorization: `Bearer ${DAEMON_TOKEN}` };
-
-  // 1. Search for a term known (via `component-catalog-query.test.ts`) to match real manifests.
+async function assertCatalogSearch({ baseUrl, authHeaders, output }: CatalogRequest & { output: string }, _optional = {}): Promise<Record<string, unknown>> {
   const searchRes = await fetch(`${baseUrl}/api/components/search?q=${encodeURIComponent("data table")}&limit=5`, {
     headers: authHeaders,
   });
@@ -123,7 +128,10 @@ test("the real daemon answers component-catalog search, describe, and a 404 over
     `expected a known data-table manifest among the hits: ${JSON.stringify(searchBody.hits)}`,
   );
 
-  // 2. Describe the real id the search just returned.
+  return firstHit;
+}
+
+async function assertCatalogDescription({ baseUrl, authHeaders, firstHit }: CatalogRequest & { firstHit: Record<string, unknown> }, _optional = {}): Promise<void> {
   const describeRes = await fetch(`${baseUrl}/api/components/${encodeURIComponent(String(firstHit.id))}`, {
     headers: authHeaders,
   });
@@ -156,7 +164,9 @@ test("the real daemon answers component-catalog search, describe, and a 404 over
   });
   assert.equal(schema.properties.rows.type, "array");
 
-  // The tool catalog must be mounted on this real daemon too, not just on a test app.
+}
+
+async function assertToolCatalog({ baseUrl, authHeaders, firstHit }: CatalogRequest & { firstHit: Record<string, unknown> }, _optional = {}): Promise<void> {
   const toolSearchRes = await fetch(`${baseUrl}/api/tools/search?q=form&limit=5`, { headers: authHeaders });
   assert.equal(toolSearchRes.status, 200);
   const toolSearch = await toolSearchRes.json() as { hits: Array<{ id: string }> };
@@ -171,10 +181,41 @@ test("the real daemon answers component-catalog search, describe, and a 404 over
     await unauthenticated.text();
   }
 
-  // 3. A made-up id must 404, not 200 or 500.
+}
+
+async function assertMissingComponent({ baseUrl, authHeaders }: CatalogRequest, _optional = {}): Promise<void> {
   const missingRes = await fetch(`${baseUrl}/api/components/no.such.component.xyz`, { headers: authHeaders });
   const missingText = await missingRes.text();
   assert.equal(missingRes.status, 404, `expected 404 for an unknown id, got ${missingRes.status}:\n${missingText}`);
   const missingBody = JSON.parse(missingText) as { error: { code: string } };
   assert.equal(missingBody.error.code, "NOT_FOUND");
+}
+
+test("the real daemon answers component-catalog search, describe, and a 404 over real HTTP", async (t) => {
+  const port = await reserveFreePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const fixture = mkdtempSync(path.join(os.tmpdir(), "tovu-component-catalog-agent-"));
+  const agent = catalogAgentEnvironment({ root: fixture });
+  let daemon: CatalogDaemon | undefined, runId: string | undefined;
+  let principalId = "";
+  // Stop the daemon and its CLI before bootSite's later teardown closes the serving site.
+  t.after(async () => {
+    try { if (daemon) await stopCatalogDaemon({ daemon, baseUrl, runId, principalId }); }
+    finally { rmSync(fixture, { recursive: true, force: true }); }
+  });
+  const site = await bootSite(t, "sqlite");
+  principalId = await site.deps.ownerPrincipalId;
+  daemon = spawnCatalogDaemon({ port, site, agent });
+  await waitForCatalogDaemon({ daemon });
+  runId = await startCatalogRun({ site, daemonUrl: baseUrl, daemonToken: DAEMON_TOKEN });
+  const runToken = await catalogRunCredential({ file: agent.credentialFile });
+  assert.notEqual(runToken, DAEMON_TOKEN);
+  const authHeaders = { authorization: `Bearer ${runToken}` };
+  const unbound = await fetch(`${baseUrl}/api/components/search?q=table`, { headers: { authorization: `Bearer ${DAEMON_TOKEN}` } });
+  assert.equal(unbound.status, 404, "a boot-wide proxy credential must never expose the catalog");
+  await unbound.body?.cancel();
+  const firstHit = await assertCatalogSearch({ baseUrl, authHeaders, output: daemon.output() });
+  await assertCatalogDescription({ baseUrl, authHeaders, firstHit });
+  await assertToolCatalog({ baseUrl, authHeaders, firstHit });
+  await assertMissingComponent({ baseUrl, authHeaders });
 });

@@ -273,7 +273,7 @@ test("site chat golden: page.navigate to a published page reaches the attached t
     },
     respond: (count, body) => {
       requests.push(body);
-      return count === 1 ? functionCall(navigate, { page: "p-live" }, "nav-call") : text("This reply must never be asked for.");
+      return count === 1 ? functionCall(navigate, { slug: "opening-hours" }, "nav-call") : text("This reply must never be asked for.");
     } });
   const tab = await attachTab({ t, baseUrl, workspaceId, capability: "page.navigate", output: { navigated: true } });
   const response = await chat(baseUrl, undefined, tab.headers);

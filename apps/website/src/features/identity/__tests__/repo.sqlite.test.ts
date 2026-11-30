@@ -22,7 +22,7 @@ for (const mode of ["handle", "kernel"] as const) {
     assert.deepEqual(await kernel.run((q) => q.selectFrom("api_keys").selectAll().execute()), [{
       id: "key-a", workspace_id: "ws-a", principal_id: "machine-a", label: "Build", key_hash: "hash-secret", prefix: "tovu_ak_0123456789ab", issued_policy_id: "snapshot-a", revoked_at: null, expires_at: "2026-10-02T12:00:00Z", created_at: "2026-10-01T12:00:00Z", last_used_at: null,
     }]);
-    assert.deepEqual(await repo.findByPrefix({ workspaceId: "ws-a", prefix: key.prefix }), { ...key, revokedAt: undefined, lastUsedAt: undefined });
+    assert.deepEqual(await repo.findByPrefix({ workspaceId: "ws-a", prefix: key.prefix }), key, "an unrevoked, unused key omits revokedAt/lastUsedAt rather than carrying undefined");
     assert.equal(await repo.findByPrefix({ workspaceId: "ws-other", prefix: key.prefix }), null);
     const updated = { ...key, revokedAt: "2026-10-01T13:00:00Z", lastUsedAt: "2026-10-01T12:30:00Z" };
     await repo.save(updated);

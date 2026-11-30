@@ -57,7 +57,7 @@ test('GitHub credential admission needs only the token and probes through the in
     httpClient: { send: async (request, options) => {
       assert.equal((await repo.listByWorkspace({ workspaceId: 'example-workspace' })).length, 1);
       calls.push({ request, options });
-      return { status: 200, bodyText: JSON.stringify({ login: 'octo', email: 'private@example.test' }) };
+      return { status: 200, headers: { 'content-type': 'application/json' }, bodyText: JSON.stringify({ login: 'octo', email: 'private@example.test' }) };
     } },
   };
   const saved = await createSourceControlCredential({ deps: deps, input: { workspaceId: 'example-workspace', label: 'default', connection: { providerId: 'github', token: 'fixture-token-a9F2' } } });

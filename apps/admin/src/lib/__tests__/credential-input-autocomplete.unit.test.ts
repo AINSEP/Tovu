@@ -278,7 +278,16 @@ describe("admin credential inputs", () => {
   const findings = scanAdmin();
 
   it("scans a non-trivial set (a detector that finds nothing proves nothing)", () => {
-    expect(findings.length).toBeGreaterThanOrEqual(8);
+    // Auth/security forms moved to Jini and are rendered below. Pin the remaining host inputs
+    // by identity, so moving a form cannot turn this into an empty or unrelated source scan.
+    expect(findings.map(({ file, id }) => `${file}:${id}`)).toEqual(expect.arrayContaining([
+      "features/sites/CreateSiteOnboarding.tsx:site-key-supabase",
+      "features/sites/CreateSiteOnboarding.tsx:site-admin-password",
+      "features/sites/SiteExportTab.tsx:sites-export-password",
+      "features/sites/SiteImportTab.tsx:sites-import-owner-password",
+      "features/sites/SiteImportTab.tsx:sites-import-owner-confirm",
+      "features/sites/SiteImportTab.tsx:sites-import-saved-keys-password",
+    ]));
   });
 
   it("every credential-shaped input has an explicit, honored autoComplete", () => {

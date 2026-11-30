@@ -59,6 +59,21 @@ test("literal computed prepare calls cannot bypass the SQLite ratchet", () => {
   assert.deepEqual(countRawSqlite(stripComments("probe.ts", source)), { prepare: 3 });
 });
 
+test("the frozen chat pin migration is exempt while live sidecar, ledger and copy SQL remain guarded", () => {
+  // owner decision 2026-11-30: exempt only shipped chat 0004, not its live storage callers.
+  const current = scan();
+  assert.equal(current["apps/website/src/platform/db/migrations/chat/0004_chat_pinned.ts"], undefined);
+  for (const file of [
+    "features/storage/compaction-recovery-ports.ts",
+    "platform/db/sqlite/chat-db.ts",
+    "platform/db/sqlite/copy-coordinator.ts",
+    "platform/db/sqlite/routines-db.ts",
+  ]) {
+    const counts = current[`apps/website/src/${file}`];
+    assert.ok((counts?.prepare ?? 0) + (counts?.pragma ?? 0) > 0, `${file} must retain its raw SQLite findings`);
+  }
+});
+
 test("no new raw SQLite outside the storage kernel (ratchet: the baseline only shrinks)", () => {
   const baseline = JSON.parse(fs.readFileSync(BASELINE_PATH, "utf8")) as Counts;
   const current = scan();

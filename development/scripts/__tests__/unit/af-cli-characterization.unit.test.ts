@@ -157,8 +157,8 @@ test('brand icon CLI keeps the letter and removes the disconnected frame from th
 test('trash backfill CLI opens dry runs read-only and reports absent domain tables', t => {
   const f = fixture(t, ['backfill-trashed-items.ts']);
   f.write('development/scripts/backfill-db-path.js', `export const resolveExistingDbPath = value => value;`);
-  f.write('apps/website/src/features/trash/index.js', `export const TRASH_RETENTION_DAYS = 60;
-    export const computePurgeAfter = () => '2026-12-27T00:00:00.000Z';`);
+  f.write('apps/website/src/features/trash/index.js', `export const computePurgeAfter = () => '2026-12-27T00:00:00.000Z';`);
+  f.write('apps/website/src/server/runtime/composition/trash-retention.js', `export const TRASH_RETENTION_DAYS = 30;`);
   f.write('apps/website/src/platform/db/sqlite/content-db.js', `
     export const openContentDb = () => { throw Error('dry run attempted write open'); };
     export const openContentDbReadOnly = () => ({ $client: { prepare: sql => {
@@ -168,6 +168,7 @@ test('trash backfill CLI opens dry runs read-only and reports absent domain tabl
   f.write('apps/website/src/platform/db/sqlite/db-ops.js', `export class SqliteDbOpsAdapter {
     constructor() { throw Error('dry run attempted restore capture'); }
   }`);
+  f.write('apps/website/src/platform/db/sqlite/copy-coordinator.js', `export const processCopyCoordinator = {};`);
   const result = f.run('backfill-trashed-items.ts', ['--db', 'fixture.db']);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.match(/table not present in this database, skipped/g)?.length, 4);
@@ -291,6 +292,8 @@ test('web dev CLI attaches to the selected running site and opens its admin URL'
   f.write('development/scripts/load-repo-root-env.mjs', 'export const loadRepoRootEnvFile = () => false;');
   f.write('development/scripts/local-dev-plugin-install.mjs', 'export const localDevPluginInstallEnv = () => ({});');
   f.write('development/scripts/port-listeners.mjs', 'export const listenersOn = () => { throw Error("unexpected preflight"); };');
+  // Attaching to a running site never launches admin Vite, so the deps-cache stamp must stay untouched.
+  f.write('development/scripts/lib/dependency-cache-stamp.mjs', 'export const prepareDependencyCacheStamp = () => { throw Error("unexpected deps-cache stamp"); };');
   f.write('spawn-port.mjs', `import cp from 'node:child_process'; import { syncBuiltinESMExports } from 'node:module';
     import { EventEmitter } from 'node:events';
     cp.spawn = (command, args) => {

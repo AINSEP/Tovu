@@ -10,7 +10,15 @@ import {
   scanGitHistoryForSecrets,
   isAllowlisted,
 } from "../../../../../../development/scripts/check-secret-scan.js";
-import { scanTextForSecrets } from "@jini-ai/diagnostics/redaction/secrets-only";
+import { PEM_PATTERN_NAME, scanTextForSecrets } from "@jini-ai/diagnostics/redaction/secrets-only";
+
+// Use a reviewed fixture that still matches a real scanner pattern; the deleted Google fixture
+// never matched its exact-length pattern. Assemble the header to keep this test itself clean.
+const reviewedFixture = {
+  file: "ADS-memory/reports/swarm-consensus/offloads/2026-08-12-deploy/sonnet5-round3.md",
+  patternName: PEM_PATTERN_NAME,
+  value: ["-----BEGIN", "PRIVATE", "KEY-----"].join(" "),
+};
 
 /**
  * @file Two things, matching `seal-aad-invariant.test.ts`'s own split (see that file for why):
@@ -131,7 +139,7 @@ test("REGRESSION: the real tracked repo has zero un-allowlisted credential-shape
 });
 
 /**
- * @file (continued) The two tests below close a gap a Codex adversarial review found on
+ * @file (continued) The scoping tests below close a gap a Codex adversarial review found on
  * 2026-09-03: `isAllowlisted` used to key only on (file, patternName). Once a file was allowlisted
  * for a pattern, ANY string matching that pattern anywhere in that file was silently allowed —
  * including a genuinely different, real secret added later. It now also requires the exact matched
@@ -140,7 +148,7 @@ test("REGRESSION: the real tracked repo has zero un-allowlisted credential-shape
 
 test("ALLOWLIST SCOPING: the exact reviewed fixture value in its allowlisted (file, pattern) pair IS allowlisted", () => {
   assert.equal(
-    isAllowlisted({ file: "development/e2e/byok-google-tool-schema.spec.ts", patternName: "Google API key (AIza)", value: "AIzaTest-FAKE-GEMINI-KEY-NOT-REAL-0000000000" }),
+    isAllowlisted(reviewedFixture),
     true,
   );
 });
@@ -149,9 +157,14 @@ test("ALLOWLIST SCOPING: a DIFFERENT value matching the same allowlisted (file, 
   // This is the exact gap the old (file, patternName)-only scoping had: a real credential added
   // later to an already-allowlisted file, matching the same pattern, used to pass silently.
   assert.equal(
-    isAllowlisted({ file: "development/e2e/byok-google-tool-schema.spec.ts", patternName: "Google API key (AIza)", value: "TOTALLY-DIFFERENT-VALUE-THAT-IS-NOT-THE-REVIEWED-FIXTURE" }),
+    isAllowlisted({ ...reviewedFixture, value: ["-----BEGIN", "RSA PRIVATE", "KEY-----"].join(" ") }),
     false,
   );
+});
+
+test("ALLOWLIST SCOPING: the reviewed value is refused in a different file or pattern", () => {
+  assert.equal(isAllowlisted({ ...reviewedFixture, file: "unreviewed.md" }), false);
+  assert.equal(isAllowlisted({ ...reviewedFixture, patternName: "Google API key (AIza)" }), false);
 });
 
 /**
@@ -209,7 +222,7 @@ test("the real CLI succeeds on a clean repository and rejects text, binary and h
   fs.writeFileSync(path.join(repoRoot, "package.json"), '{"type":"module"}');
   const allowlisted = path.join(repoRoot, "apps/admin/.certs.disabled/localhost-key.pem");
   fs.mkdirSync(path.dirname(allowlisted), { recursive: true });
-  fs.writeFileSync(allowlisted, ["-----BEGIN", "PRIVATE", "KEY-----"].join(" "));
+  fs.writeFileSync(allowlisted, reviewedFixture.value);
   const git = (...args: string[]) => execFileSync("git", args, { cwd: repoRoot, encoding: "utf8" });
   git("init", "-q");
   git("config", "user.email", "test@example.com");
@@ -232,6 +245,8 @@ test("the real CLI succeeds on a clean repository and rejects text, binary and h
   assert.ok(leaking.stderr.includes("leak.txt:2 [GitHub personal access token (classic, ghp_)]"));
   assert.ok(leaking.stderr.includes("leak.db:binary [GitHub personal access token (classic, ghp_)]"));
   assert.equal(leaking.stderr.includes("localhost-key.pem"), false, "the reviewed exact allowlist pair is accepted");
+  // Deleted reviewed fixtures still need their exemption when the scanner visits history.
+  fs.rmSync(allowlisted);
   fs.writeFileSync(path.join(repoRoot, "leak.txt"), "removed");
   fs.writeFileSync(path.join(repoRoot, "leak.db"), "removed");
   commit();
@@ -240,4 +255,5 @@ test("the real CLI succeeds on a clean repository and rejects text, binary and h
   assert.match(historical.stderr, /found in git history/);
   assert.equal(historical.stderr.includes("found in tracked files"), false);
   assert.ok(historical.stderr.includes("leak.txt:2 [GitHub personal access token (classic, ghp_)]"));
+  assert.equal(historical.stderr.includes("localhost-key.pem"), false, "the deleted reviewed fixture is accepted in history");
 });

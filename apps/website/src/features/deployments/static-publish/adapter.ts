@@ -13,7 +13,8 @@ import { publishJobs } from './publish-jobs.js';
 export const staticPublishPorts = {
   get publishJobs() { return publishJobs; }, redactSecretShapes, createNoopTracker, createDeployHostKit,
   defaultPublicPageSecurityHeaders: () => publicPageSecurityHeaders({}), firstExportFailure,
-  rmSync, warn: console.warn, rewriteFormActions, issueCredentialSetup,
+  // Late-bound so a console.warn replaced after import (tests, log capture) still receives the warning.
+  rmSync, warn: (...args: unknown[]) => console.warn(...args), rewriteFormActions, issueCredentialSetup,
 };
 export type StaticPublishDeps = Omit<JiniStaticPublishDeps, keyof typeof staticPublishPorts>;
 

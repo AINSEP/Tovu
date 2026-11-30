@@ -58,7 +58,8 @@ for (const failure of ["prepare", "kernel", "none"]) {
       openContentDb: () => db,
       contentKernel: () => { if (failure === "kernel") throw error; return {}; },
       prepareContentStore: async () => { if (failure === "prepare") throw error; },
-      closeSqliteConnection: (opened: typeof db) => opened.$client.close(),
+      // Mirrors the real driver signature: closeSqliteConnection({ source }).
+      closeSqliteConnection: ({ source }: { source: typeof db }) => source.$client.close(),
     });
     if (failure === "none") assert.equal(await openPrepared("fixture.db"), db);
     else await assert.rejects(openPrepared("fixture.db"), caught => caught === error);

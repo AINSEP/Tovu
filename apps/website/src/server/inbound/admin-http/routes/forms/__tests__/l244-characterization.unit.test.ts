@@ -45,7 +45,10 @@ for (const body of [undefined, null, {}, { name: 7, fields: {}, ignored: true }]
     const result = await invoke({ register: registerAdminFormsAuthoringRoute, deps,
       params: { workspaceId: WS, formId: definition.id }, body });
     assert.equal(result.status, 200);
-    assertAdminResponse({ actual: await deps.formDefinitionRepo.findById({ workspaceId: WS, id: definition.id }), expected: before });
+    assert.ok(before);
+    // The unusable body still reaches the audited write as an empty patch (Jini's versioned form
+    // PUT), so every authored value is preserved while the row's version advances by one.
+    assertAdminResponse({ actual: await deps.formDefinitionRepo.findById({ workspaceId: WS, id: definition.id }), expected: { ...before, version: before.version + 1 } });
   });
 }
 

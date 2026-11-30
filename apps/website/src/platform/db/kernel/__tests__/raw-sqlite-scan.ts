@@ -32,6 +32,10 @@ const ALLOWED: ReadonlyMap<string, string> = new Map([
     "checksum-pinned project vault DDL (owner 2026-10-25), frozen like 0012; preserve recorded checksums"],
   ["apps/website/src/platform/db/migrations/project/0001_project_credential_kinds.ts",
     "checksum-pinned project vault CHECK rebuild (owner 2026-10-25), frozen like 0020; preserve recorded checksums"],
+  // owner decision 2026-11-30: chat 0004 is shipped, checksum-pinned history like 0006;
+  // its SQLite column probe cannot move without changing the frozen step's bytes.
+  ["apps/website/src/platform/db/migrations/chat/0004_chat_pinned.ts",
+    "checksum-pinned chat pin migration; preserve shipped bytes and recorded checksums"],
 ]);
 
 const RULES: ReadonlyArray<{ id: string; pattern: RegExp }> = [

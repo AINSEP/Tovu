@@ -69,9 +69,13 @@ it("binds the real YouTube parser and defers cleanup before final editor focus",
   const editor: PostUrlEditorPort = { isActive: () => false, chain: () => chain };
   function Harness() {
     const dialog = useHostPostUrlDialog({ editor });
-    return <><button onFocus={() => order.push("opener")} onClick={dialog.openYoutube}>YouTube</button><PostUrlDialog dialog={dialog} t={key => key} /></>;
+    return <><button onClick={dialog.openYoutube}>YouTube</button><PostUrlDialog dialog={dialog} t={key => key} /></>;
   }
   const view = render(<Harness />);
+  // A native listener, like the editor's: the Dialog restores the opener from its unmount layout
+  // cleanup, inside React's commit, where React does not dispatch its own onFocus handlers — the
+  // DOM focus still moves, which is the order this test asserts.
+  screen.getByRole("button", { name: "YouTube" }).addEventListener("focus", () => order.push("opener"));
   try {
     fireEvent.click(screen.getByRole("button", { name: "YouTube" }));
     fireEvent.change(screen.getByRole("textbox", { name: "URL" }), { target: { value: "https://example.com/video" } });

@@ -37,10 +37,9 @@ export const INFINITE_ANIMATION_ALLOWLIST: Record<string, string> = {
   // c6d2807dd / 68cfd9b38: only marked busy during toolbar work or a site transition.
   'apps/desktop/src/renderer/app.css::.button--icon[aria-busy="true"] .icon': "only while a toolbar action is busy; CSS disables animation for reduced motion",
   'apps/desktop/src/renderer/app.css::.card__power[aria-busy="true"] .icon': "only while a site starts, stops or restarts; CSS disables animation for reduced motion",
-  "apps/desktop/src/renderer/app.css::.spinner": "rendered only while a site server boots or its admin loads",
-  "apps/desktop/src/renderer/app.css::.card.is-starting .state__dot,\n.card.is-stopping .state__dot":
-    "only while a site is starting or stopping",
-  "apps/admin/src/styles/library.css::.library-spinner": "rendered only while a library upload row is uploading",
+  // 6ed12e8aa renamed the spinners to the jini-* classes; the starting/stopping dot pulse was removed.
+  "apps/desktop/src/renderer/app.css::.jini-loading-spinner .icon-spin": "rendered only while a site server boots or its admin loads",
+  "apps/admin/src/styles/library.css::.jini-library-spinner": "rendered only while a library upload row is uploading",
   "apps/admin/src/styles/site-transfer.css::.site-transfer-spinner": "rendered only while a site import, export or publish is running",
   "apps/admin/src/styles.css::.theme-card.active:hover::before": "only while the pointer is over the active theme card; runs 3 sweeps otherwise",
   "content/themes/static/tovu-starter/css/theme.css::.logo-track": "public-site logo marquee; transform-only (compositor), reduced-motion handled",
@@ -52,6 +51,9 @@ export const INTERVAL_ALLOWLIST: Record<string, string> = {
   // 8ac88814c moved the main-process, unref'd 15-minute update tick into @jini-ai/desktop-host.
   // 79de6eff7: an attached external server has no owned ChildProcess exit event to subscribe to.
   "apps/desktop/src/shared-sites.ts": "main-process lease liveness check only while attached to an external server; unref'd 2s timer, removed on exit or detach; no renderer/GPU work",
+  "apps/desktop/src/main/index.ts": "the partition interlock's scheduler: an unref'd main-process 5s heartbeat that republishes this instance's profile lease; no renderer/GPU work",
+  "apps/desktop/src/main/boot/storage-idle-compaction.ts": "main-process 60s tick that only reads the OS idle time; compaction runs only after 10 minutes of user idle, once per site per day; no renderer/GPU work",
+  "content/themes/static/tovu-starter/scripts/theme-toggle.js": "public-site page: one clock check per minute, and only until the visitor picks a mode; no animation or layout unless the hour crosses 6 am/6 pm",
 };
 
 // The Electron entry (`apps/desktop/src/main/index.ts`) is under `apps/desktop/src`; naming it again here would

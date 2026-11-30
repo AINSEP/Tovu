@@ -20,6 +20,7 @@ test("the upload route fits the JSON transport ceiling while staying below Node'
   const megabytes = Number.parseInt(MEDIA_UPLOAD_JSON_BODY_LIMIT, 10);
   const base64Bytes = Math.ceil(MEDIA_JSON_UPLOAD_MAX_BYTES / 3) * 4;
   assert.equal(MEDIA_JSON_UPLOAD_MAX_BYTES, 192 * 1024 * 1024);
+  assert.ok(MEDIA_JSON_UPLOAD_MAX_BYTES <= VIDEO_UPLOAD_LIMIT_BYTES, "the JSON route never accepts more than the store does");
   assert.equal(MEDIA_UPLOAD_JSON_BODY_LIMIT, "257mb");
   assert.ok(base64Bytes < megabytes * 1024 * 1024, "the parser must leave room for JSON metadata");
   assert.ok(megabytes * 1024 * 1024 < bufferConstants.MAX_STRING_LENGTH);

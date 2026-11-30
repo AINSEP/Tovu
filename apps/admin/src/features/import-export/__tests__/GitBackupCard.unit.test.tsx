@@ -158,6 +158,8 @@ describe("GitBackupCard", () => {
     expect(plans.map((input) => input.credential)).toEqual(["GitLab", "GitLab", "GitLab"]);
   });
 
+  // A non-API throw (a network/runtime error) shows the plain fallback, not its raw message:
+  // `describeApiError` stopped echoing arbitrary `Error.message` text in f4b1a25333 (tv-bug-sec).
   it("reports a push that throws", async () => {
     const port = createFakeGitBackupPort({ overrides: {
       listConnections: async () => [connection()],
@@ -169,7 +171,7 @@ describe("GitBackupCard", () => {
     fillForm();
     fireEvent.click(screen.getByRole("button", { name: "Plan backup" }));
     fireEvent.click(await screen.findByRole("button", { name: "Push backup" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("socket closed");
+    expect((await screen.findByRole("alert")).textContent).toBe("Git backup failed.");
   });
 
   it("gives up after the poll cap with a plain line", async () => {

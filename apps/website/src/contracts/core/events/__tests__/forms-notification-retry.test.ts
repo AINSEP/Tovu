@@ -27,7 +27,8 @@ const { processOutbox } = await import('../outbox-worker.js');
   const outbox = { enqueue: async () => {}, claimPending: async () => [{ id: event.id, event, status: 'processing' as const, attempts: 1, nextAttemptAt: now, createdAt: now }], markDelivered: async () => assert.fail('failed mail is never delivered'), markFailed: async (failure: { nextStatus: 'pending' | 'failed'; error: string; nextAttemptAt: string }) => { failures.push(failure); } };
   await processOutbox({ outbox, bus, clock: { nowMs: () => Date.parse(now) } }, { random: () => 0 });
   assert.equal(failures[0]!.nextStatus, retryable ? 'pending' : 'failed');
-  // The outbox records describeErrorForLog's fixed class label, not the message (Jini infra outbox/worker.ts, bc545d4d).
-  assert.equal(failures[0]!.error, 'Error');
+  // The form-delivery policy's closed `failureCodes` list wins over the class label: the outbox stores the
+  // FormDeliveryError's allowlisted ledger code, never the message (Jini cms forms/delivery/retry-policy.ts).
+  assert.equal(failures[0]!.error, 'delivery-failed');
   assert.ok(Date.parse(failures[0]!.nextAttemptAt) > Date.parse(now));
 });

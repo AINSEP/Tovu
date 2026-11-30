@@ -1,0 +1,50 @@
+ADMIN (apps/admin, Vitest). Run a file with: cd /home/user/Tovu/apps/admin && npx vitest run <file> --maxWorkers=1 2>&1 | tail -80
+Paths are relative to apps/admin. The full-suite run was killed before printing error details, so re-run each file to see its errors.
+
+## apps/admin/src/features/pages/__tests__/PageEditor.unit.test.tsx
+- writes the interactive-phase debug line only in development builds 47ms
+## apps/admin/src/features/pages/__tests__/use-page-editor.unit.test.ts
+- submits an untouched DRAFT's pending html on returning to Preview — the widened branch that replaced the raw fallback 67ms
+- re-submits when only the TEMPLATE changes, against the newly chosen template's URL 59ms
+- re-submits into a NEWLY attached form when nothing else changed — a remounted iframe starts empty 56ms
+## apps/admin/src/features/plugins/__tests__/AgentPluginDetailsModal.unit.test.tsx
+- shows the maturity pill in the package inspector 293ms
+## apps/admin/src/features/plugins/__tests__/AgentPluginRow.unit.test.tsx
+- renders the untested pill beside the version with a warning that stays open after a tap 39ms
+- renders the soon pill beside the version with a warning that stays open after a tap 26ms
+- a Soon plugin's switch is disabled on the toggle tab, and a padlock tip says why to keyboard and touch 32ms
+- a Soon plugin's switch is disabled on the remove-or-enable tab, and a padlock tip says why to keyboard and touch 31ms
+- hover or focus explains the padlock with the shared tooltip 21ms
+## apps/admin/src/features/plugins/__tests__/AgentPlugins.unit.test.tsx
+- handles "bring up the agentic plugin for ui ux design" then "no can you open it for me" with navigation and a published details click 22ms
+## apps/admin/src/features/plugins/__tests__/Plugins.unit.test.tsx
+- shows an error notice instead of any tab when the initial fetch rejects, with no partial/stale data 1011ms
+## apps/admin/src/features/posts/__tests__/PostEditor.dom.characterization.unit.test.tsx
+- new post (local working copy, no id) 360ms
+- loaded draft 159ms
+- loaded published post (no Publish button, Save is primary) 117ms
+- dirty after a title edit, with a save message and error 142ms
+- save message and save error render beside the buttons 116ms
+- autosave recovery banner 152ms
+- autosave stale-basis banner 137ms
+- version conflict banner 401ms
+- outside-change banner suppresses the stale-basis banner 88ms
+- slug collision warning 40ms
+## apps/admin/src/features/posts/__tests__/PostUrlDialog.chromecheck.unit.test.tsx
+- binds the real YouTube parser and defers cleanup before final editor focus 95ms
+## apps/admin/src/features/providers/__tests__/providers-i18n.unit.test.ts
+## apps/admin/src/features/publish-content/__tests__/PublishContentDialog.unit.test.tsx
+- shows the narrowed plan with a sentence, not a confirm, when live changed under the selection 1071ms
+## apps/admin/src/features/roles/__tests__/Roles.unit.test.tsx
+- reports the current policy's failed permission load and allows a later open to retry 1067ms
+## apps/admin/src/features/security/hooks/__tests__/use-access-tokens.unit.test.tsx
+- a background reload keeps the publish and source-control inventories it could not re-read, while applying the custom one 1078ms
+## apps/admin/src/features/settings/__tests__/ExternalMcpSettingsPanel.unit.test.tsx
+- puts Credentials third, right under Connection type, and Access token fourth, right under Credentials 96ms
+- a hosted server with an API key / access token shows the Access token field but no env-var name for it 104ms
+## apps/admin/src/features/settings/hooks/__tests__/use-external-mcp.unit.test.ts
+- keeps a successful remote save when its post-save probe fails 50ms
+## apps/admin/src/features/sites/__tests__/SiteExportTab.static.unit.test.tsx
+- disables export during roster loading or failure and explains the problem inside the picker 1030ms
+## apps/admin/src/features/sites/__tests__/Sites.unit.test.tsx
+- renders the read failure rather than an empty grid 8ms

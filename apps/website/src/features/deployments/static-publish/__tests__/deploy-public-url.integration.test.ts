@@ -55,6 +55,8 @@ async function homeHtml(app: Express, routePath = "/"): Promise<string> {
   let status = 200;
   const res = { locals: {}, status(code: number) { status = code; return res; }, type() { return res; },
     set() { return res; }, setHeader() {}, getHeader() {}, append() { return res; }, cookie() { return res; },
+    // Raw routes listen for the response closing (client disconnect aborts the render).
+    on() { return res; }, off() { return res; },
     send(html: string) { body = html; return res; } };
   const req = { method: "GET", url: routePath, originalUrl: routePath, path: routePath, params: {}, query: {}, headers: {},
     hostname: "render.invalid", protocol: "http", get: (name: string) => name.toLowerCase() === "host" ? "render.invalid" : undefined,

@@ -52,8 +52,8 @@ test('media upload: a document whose base64 could only inflate past the limit is
   const put = t.mock.method(deps.blobStore, 'put');
   const dataBase64 = 'A'.repeat(4 * Math.ceil(MAX_DOCUMENT_BYTES / 3) + 4);
   assert.deepEqual(await dispatchJsonRequest(app, 'POST', `${BASE}/media`, { kind: 'document', filename: 'big.txt', dataBase64 }), {
-    status: 400, body: { error: 'document exceeds the 50 MiB limit', code: 'MEDIA_UPLOAD_TOO_LARGE',
-      fileBytes: dataBase64.length / 4 * 3, limitBytes: MAX_DOCUMENT_BYTES },
+    // The refusal is structured (MEDIA_UPLOAD_TOO_LARGE): fileBytes is the most the base64 could decode to.
+    status: 400, body: { error: 'document exceeds the 50 MiB limit', code: 'MEDIA_UPLOAD_TOO_LARGE', fileBytes: dataBase64.length / 4 * 3, limitBytes: MAX_DOCUMENT_BYTES },
   });
   assert.equal(put.mock.callCount(), 0);
 });

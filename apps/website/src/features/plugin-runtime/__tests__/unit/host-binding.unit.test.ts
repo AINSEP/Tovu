@@ -6,6 +6,7 @@ import test from "node:test";
 import type { PluginManifest } from "@jini-ai/plugins/host";
 import { createPluginModuleImporter, createPluginModuleSnapshotLifecycle, PluginSnapshotIntegrityError } from "@jini-ai/plugins/host/node";
 import { pluginHostBinding } from "../../host-binding.js";
+import { TOVU_SITE_PLUGIN_MANIFEST_READ } from "../../site-plugin-vocabulary.js";
 
 /** Exercises Tovu's required import port: existing built-in ABI, immutable site bytes, and
  * containment before executable import. Generic loader/registry behavior is tested by Jini. */
@@ -28,7 +29,8 @@ test("site import retains verified helpers and refuses changed bytes before eval
     "helper.mjs": await pluginHostBinding.verifyDigest({ absoluteFilePath: helper }),
   } };
   await writeFile(path.join(packageRoot, "tovu.plugin.json"), JSON.stringify(pinned));
-  const importer = createPluginModuleImporter({ manifest: pinned, source: "site" });
+  // The package carries Tovu's legacy tovu.plugin.json; Jini skips it only when the host names that alias, as runtime activation does.
+  const importer = createPluginModuleImporter({ manifest: pinned, source: "site" }, TOVU_SITE_PLUGIN_MANIFEST_READ);
   const input = { plugin: { pluginId: manifest.id, packageRoot }, modulePath };
   assert.deepEqual(await importer(input), { exported: { value: "reviewed" } });
   await writeFile(helper, 'export const value = "swapped";');

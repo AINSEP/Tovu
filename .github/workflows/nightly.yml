@@ -13,6 +13,9 @@ concurrency:
 jobs:
   full-suites:
     runs-on: ubuntu-latest
+    # Catalog fixtures replace HOME; browser installation and lookup must share a stable cache.
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.cache/ms-playwright
     timeout-minutes: 60
     # BLOCKER 1 fix (see ADS-memory/reports/external-audit/runs/2026-08-12-five-auditor-postgres-manifest-audit.md):
     # src/platform/db/__tests__/migration-manifest-postgres.test.ts proves Postgres semantics against a real

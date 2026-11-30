@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { mediaApi } from "../../features/media/api/media-api";
 import { widgetsApi } from "../../features/widgets/widgets-host-ports";
+import { ApiError } from "../admin-http/request";
 import { WidgetEmbed, WidgetEmbedInsertControl, WidgetEmbedNodeView, WidgetEmbedStatus, widgetTypeLabel } from "../widget-embed-extension";
 
 /**
@@ -256,12 +257,16 @@ describe("WidgetEmbedNodeView", () => {
     await waitFor(() => expect(updateAttributes).toHaveBeenCalledWith({ widgetEntryId: "w-new" }));
   });
 
-  it("a failed create-new in the Change dialog alerts the describable error rather than updating anything", async () => {
+  it.each([
+    [new ApiError({ message: "title already taken", status: 409 }), "title already taken"],
+    [new Error("private create failure"), "failed to create widget"],
+  ])("a failed create-new in the Change dialog alerts the describable error rather than updating anything (%s)", async (error, message) => {
     const user = userEvent.setup();
     const updateAttributes = vi.fn();
     const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
     vi.spyOn(widgetsApi, "getWidget").mockResolvedValue({ widget: ACTIVE_WIDGET, whereUsed: NO_WHERE_USED });
-    vi.spyOn(widgetsApi, "createWidget").mockRejectedValue(new Error("title already taken"));
+    // API diagnostics are displayable; a plain Error is private under B259.
+    vi.spyOn(widgetsApi, "createWidget").mockRejectedValue(error);
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ widgets: [] }), { status: 200 })));
     render(
       <WidgetEmbedNodeView {...fakeNodeViewProps({ widgetEntryId: "w1", placementId: "p1" }, { updateAttributes })} />,
@@ -273,8 +278,9 @@ describe("WidgetEmbedNodeView", () => {
     await user.type(screen.getByLabelText("Title"), "Doomed widget");
     await user.click(screen.getByRole("button", { name: "Create and place" }));
 
-    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith("title already taken"));
+    await waitFor(() => expect(alertSpy).toHaveBeenCalledExactlyOnceWith(message));
     expect(updateAttributes).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
   it("Cancel from the Change dialog closes it without updating the node", async () => {
