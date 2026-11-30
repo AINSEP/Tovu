@@ -30,6 +30,9 @@ The stock seed override isolates the test from committed owner site data. This p
 normal runtime's hydration/persistence contract; it does not prove Dockerfile seed staging,
 media rendition HTTP routes, a provider's volume mapping or a live Fly deployment.
 
+Use the separate [seed packaging proof](seed-packaging-proof.md) to compare built-in image stock
+with its build inputs, including visibility outside a mounted sites directory.
+
 ## Cloud execution
 
 Run the new node:test contracts with the existing scripts test runner. After building the
