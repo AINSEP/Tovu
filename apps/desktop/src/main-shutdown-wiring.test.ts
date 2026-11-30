@@ -98,6 +98,8 @@ test("before-quit waits on in-flight teardowns, not only on openSites", async ()
   let lifecycleStops = 0;
   let quitNotifications = 0;
   vm.runInNewContext(runnableBeforeQuitHandler(), {
+    // A ready app keeps settings open for the updater's final-quit decision.
+    desktopAppSettings: { isOpen: () => true, close: () => assert.fail("Ready settings must stay open until will-quit") },
     lastWindowQuit: { onQuitStarted: () => { quitNotifications++; } },
     stopSiteLifecycle: () => { lifecycleStops++; },
     app: {
@@ -140,6 +142,41 @@ test("before-quit waits on in-flight teardowns, not only on openSites", async ()
   assert.deepEqual(shutdownOrder, ["product-listeners", "product-memory", "product", "runtime", "mcp", "imports", "previews", "agent-service", "quit"]);
 });
 
+test("quit during app database boot waits for its connection and fences boot only once", async () => {
+  // Keep the database as the sole blocker so this cannot pass on another resource's pending drain.
+  const close = deferred();
+  let closes = 0;
+  let quits = 0;
+  let onQuit!: (event: { preventDefault(): void }) => void;
+  vm.runInNewContext(runnableBeforeQuitHandler(), {
+    desktopAppSettings: { isOpen: () => false, close: () => { closes++; return close.promise; } },
+    lastWindowQuit: { onQuitStarted() {} }, stopSiteLifecycle() {}, disposeDesktopRoutines() {},
+    siteDiscovery: { abortAll() {} },
+    productState: { disposers: [], product: { dispose: async () => {} } },
+    desktopAgentRuntime: { dispose: async () => {} }, desktopChatHost: undefined, disposeDesktopAgentRuntime,
+    desktopMcpHttp: { close: async () => {} }, stopRunningImports: async () => {},
+    siteThemePreviews: { dispose() {} }, desktopAgentService: { shutdown: async () => {} },
+    quitPhase: "idle", openSites: new Map(), pendingTeardowns: createShutdownTracker({}),
+    decideBeforeQuit, finalQuitHeldForUpdate: () => false, setTimeout, clearTimeout, QUIT_DEADLINE_MS: 30_000,
+    app: {
+      on: (_event: string, listener: typeof onQuit) => { onQuit = listener; },
+      quit: () => { quits++; }, exit: () => assert.fail("Database boot must settle before the quit deadline"),
+    },
+  });
+  onQuit({ preventDefault() {} });
+  onQuit({ preventDefault() {} });
+  try {
+    await flush();
+    assert.equal(quits, 0, "quit awaits the pending app database connection");
+    assert.equal(closes, 1, "repeated quits fence database boot only once");
+  } finally {
+    close.resolve();
+    await flush();
+  }
+  assert.equal(quits, 1);
+  assert.equal(closes, 1);
+});
+
 test("Quit during a card Stop waits for its tracked teardown after openSites becomes empty", async (t) => {
   // `project-ipc.ts`'s deps bag is built by `buildProjectDeps` (5bf4fd314 moved it out of an inline
   // `const projectDeps = {`); its body runs to the first top-level `}`. A missing anchor fails here
@@ -168,6 +205,7 @@ test("Quit during a card Stop waits for its tracked teardown after openSites bec
   let imports = 0;
   const shutdownOrder: string[] = [];
   vm.runInNewContext(runnableBeforeQuitHandler(), {
+    desktopAppSettings: { isOpen: () => true, close: () => assert.fail("Ready settings must stay open until will-quit") },
     lastWindowQuit: { onQuitStarted: () => { quitNotifications++; } },
     stopSiteLifecycle: () => { lifecycleStops++; },
     app: {
@@ -254,6 +292,7 @@ test("a failed agent-service shutdown still waits for every tracked teardown bef
   let finalQuits = 0;
   const logged: string[] = [];
   vm.runInNewContext(runnableBeforeQuitHandler(), {
+    desktopAppSettings: { isOpen: () => true, close: () => assert.fail("Ready settings must stay open until will-quit") },
     console: { error: (line: string) => { logged.push(line); } },
     lastWindowQuit: { onQuitStarted: () => {} },
     stopSiteLifecycle: () => {},

@@ -121,6 +121,7 @@ test("quit waits for owned runtime disposal even without sites and disposes once
   const quitCompleted = new Promise<void>((resolve) => { finishedQuit = resolve; });
   const event = { preventDefault: () => { prevented++; } };
   const context = vm.createContext({
+    desktopAppSettings: { isOpen: () => true, close: () => assert.fail("Ready settings must stay open until will-quit") },
     lastWindowQuit: { onQuitStarted: () => { quitNotifications++; } },
     stopSiteLifecycle: () => { lifecycleStops++; },
     siteDiscovery: { abortAll: () => {} },

@@ -262,11 +262,11 @@ test("T01: site-view choices see other connections while profiles and individual
 
 /** Build precisely round 2's schema/history, so upgrade tests cannot hide behind a fresh install. */
 async function roundTwoProfile({ f }: { f: ReturnType<typeof fixture> }, _optional = {}) {
-  const { runMigrations } = await import("@jini-ai/db/migrate");
+  const { migrate } = await import("@jini-ai/db/migrate");
   const { sqliteKernel } = await import("@jini-ai/db/kernel/sqlite");
   const client = f.open(path.join(f.userDataDir, "app.db"), {});
-  await runMigrations({ kernel: sqliteKernel<unknown>({ source: client }), steps: [DESKTOP_APP_MIGRATIONS[0]!] },
-    { ledgerTable: DESKTOP_APP_LEDGER, appName: "Tovu" });
+  await migrate({ kernel: sqliteKernel<unknown>({ source: client }), steps: [DESKTOP_APP_MIGRATIONS[0]!],
+    ledgerTable: DESKTOP_APP_LEDGER }, { appName: "Tovu" });
   client.prepare("INSERT INTO tovu_desktop_settings (id, automatic_updates) VALUES (1, 0)").run();
   client.close();
 }

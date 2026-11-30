@@ -30,8 +30,9 @@ export function installWebsiteSharedRuntime(required: WebsiteRuntimePaths, _opti
       const parent = websiteSharedParent({ ...paths, fromFile, specifier });
       if (parent === fromFile) return nextResolve(specifier, context);
       const requireMode = context.conditions.includes("require");
-      // require ignores a replaced parentURL. Resolve it first, preserving require export conditions.
-      const target = requireMode ? pathToFileURL(fromApp.resolve(specifier)).href : specifier;
+      // require ignores a replaced parentURL and expects a disk path, not a file URL.
+      // Resolve it first, preserving require export conditions and paths containing spaces.
+      const target = requireMode ? fromApp.resolve(specifier) : specifier;
       const resolved = nextResolve(target, { ...context, parentURL: pathToFileURL(parent).href });
       // An ancestor development install must never conceal a missing packaged dependency.
       if (!resolved.url.startsWith(appUrl)) throw Object.assign(

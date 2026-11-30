@@ -1,7 +1,7 @@
 /** ADR-066: app.db is independent of the content, site-chat and desktop-chat histories. */
 import type { MigrationStep } from "@jini-ai/core/contracts/storage";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
-import { runMigrations } from "@jini-ai/db/migrate";
+import { migrate } from "@jini-ai/db/migrate";
 import { desktopSettings } from "./0000_desktop_settings.ts";
 import { desktopSiteViewSettings } from "./0001_desktop_site_view_settings.ts";
 
@@ -13,5 +13,6 @@ export const DESKTOP_APP_MIGRATIONS: readonly MigrationStep<KyselyKernel<unknown
 
 /** Apply the app schema before any configuration reader is published to the shell. */
 export function migrateDesktopAppDatabase({ kernel }: { kernel: KyselyKernel<unknown> }, _optional = {}) {
-  return runMigrations({ kernel, steps: DESKTOP_APP_MIGRATIONS }, { ledgerTable: DESKTOP_APP_LEDGER, appName: "Tovu" });
+  // Jini's object-input facade keeps the ledger with the required migration inputs.
+  return migrate({ kernel, steps: DESKTOP_APP_MIGRATIONS, ledgerTable: DESKTOP_APP_LEDGER }, { appName: "Tovu" });
 }
