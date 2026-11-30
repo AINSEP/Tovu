@@ -40,6 +40,23 @@ test("default keeps 5", async t => {
   assert.deepEqual(await names(opsDir), [4, 5, 6, 7, 8].map(stamp));
 });
 
+test("measurement sums every ops folder and cleanup shares one removal limit across them", async t => {
+  const first = await opsFixture(t, [1, 2, 3]);
+  const second = await opsFixture(t, [4, 5, 6]);
+  await writeFile(path.join(first, `${stamp(1)}-wal`), "w".repeat(7));
+  const policy = createDatabaseCopyPolicy({
+    opsDirs: [first, second], verify: async () => true, listProtected: async () => [],
+    mutex: createCopyCoordinator({}, {}), fs, selectCopies: selectDatabaseCopiesToPrune,
+    signal: new AbortController().signal,
+  }, { keep: 1, limit: 3 });
+
+  assert.deepEqual(await policy.measure(), { bytes: 67, items: 6 });
+  assert.deepEqual(await policy.sweep({ now: 0 }), { removed: 3, freedBytes: 37 });
+  assert.deepEqual(await names(first), [stamp(3)]);
+  assert.deepEqual(await names(second), [stamp(5), stamp(6)]);
+  assert.deepEqual(await policy.measure(), { bytes: 30, items: 3 });
+});
+
 test("no verified copy → nothing removed", async t => {
   const opsDir = await opsFixture(t, [1, 2, 3, 4, 5, 6, 7, 8]);
   const verified: string[] = [];
