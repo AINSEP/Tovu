@@ -58,3 +58,23 @@ test("a throwing tracker cannot undo a valid theme, and an invalid theme never r
     options: { properties: { themeId: "night", source: "assistant" } },
   }]);
 });
+
+test("a theme change without a tracker returns the committed settings and a retry preserves their timestamp", async () => {
+  const f = await fixture();
+  const { tracker: _tracker, ...deps } = f.deps;
+  const input = { workspaceId, activeThemeId: "night" };
+  assert.deepEqual(await f.read(), before);
+
+  assert.deepEqual(await setActiveTheme({ deps, input }), {
+    settings: { workspaceId, activeThemeId: "night", updatedAt: changedAt },
+    availableThemeIds: ["day", "night", "dusk"],
+  });
+  assert.deepEqual(await f.read(), { workspaceId, activeThemeId: "night", updatedAt: changedAt });
+
+  const laterDeps = { ...deps, clock: { nowMs: () => Date.parse("2026-03-01T00:00:00.000Z") } };
+  assert.deepEqual(await setActiveTheme({ deps: laterDeps, input }), {
+    settings: { workspaceId, activeThemeId: "night", updatedAt: changedAt },
+    availableThemeIds: ["day", "night", "dusk"],
+  });
+  assert.deepEqual(await f.read(), { workspaceId, activeThemeId: "night", updatedAt: changedAt });
+});
