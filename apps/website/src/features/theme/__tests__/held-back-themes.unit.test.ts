@@ -220,3 +220,34 @@ test("listing propagates a read fault while resolving an otherwise addressable t
   });
   assert.throws(() => listHeldBackThemes({ siteDir, themesDir }), error => error === failure);
 });
+
+test("held-back display names fall back for missing or unusable manifests and preserve an authored nonblank name", t => {
+  const { siteDir } = site();
+  t.after(() => fs.rmSync(siteDir, { recursive: true, force: true }));
+  assert.equal(heldBackThemeName({ dir: siteDir, fallback: "evening" }), "evening");
+  for (const raw of [null, {}, { name: "" }, { name: "   " }, { name: 7 }]) {
+    fs.writeFileSync(path.join(siteDir, "theme.json"), JSON.stringify(raw));
+    assert.equal(heldBackThemeName({ dir: siteDir, fallback: "evening" }), "evening", JSON.stringify(raw));
+  }
+  fs.writeFileSync(path.join(siteDir, "theme.json"), '{"name":"  Evening edition  "}');
+  assert.equal(heldBackThemeName({ dir: siteDir, fallback: "evening" }), "  Evening edition  ");
+});
+
+test("held-back manifests accept exactly 64 KiB and fall back at one byte over the limit", t => {
+  const { siteDir } = site();
+  t.after(() => fs.rmSync(siteDir, { recursive: true, force: true }));
+  const json = '{"name":"Evening edition"}';
+  const bounded = json + " ".repeat(65536 - Buffer.byteLength(json));
+  const manifest = path.join(siteDir, "theme.json");
+  fs.writeFileSync(manifest, bounded);
+  assert.equal(heldBackThemeName({ dir: siteDir, fallback: "evening" }), "Evening edition");
+  fs.writeFileSync(manifest, bounded + " ");
+  assert.equal(heldBackThemeName({ dir: siteDir, fallback: "evening" }), "evening");
+});
+
+test("a directory named theme.json supplies no held-back display name", t => {
+  const { siteDir } = site();
+  t.after(() => fs.rmSync(siteDir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(siteDir, "theme.json"));
+  assert.equal(heldBackThemeName({ dir: siteDir, fallback: "evening" }), "evening");
+});
