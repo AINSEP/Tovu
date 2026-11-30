@@ -17,9 +17,9 @@ import { backfillTrashedItems } from "../backfill-trashed-items.js";
 
 const WORKSPACE_ID = "ws-backfill";
 const NOW = "2026-09-20T00:00:00.000Z";
-/** NOW + 60 days. The point of the assertion below is that it is derived from NOW, not from the
- *  marker's own (much older) timestamp. */
-const EXPECTED_PURGE_AFTER = "2026-11-19T00:00:00.000Z";
+/** NOW + TRASH_RETENTION_DAYS (30, owner decision G7-4). The point of the assertion below is that
+ *  it is derived from NOW, not from the marker's own (much older) timestamp. */
+const EXPECTED_PURGE_AFTER = "2026-10-20T00:00:00.000Z";
 const LONG_AGO = "2026-01-01T00:00:00.000Z";
 
 interface Row {

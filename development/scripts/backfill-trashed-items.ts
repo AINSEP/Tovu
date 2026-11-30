@@ -13,11 +13,11 @@
  *
  * ## `purge_after` is NOT retroactive, deliberately
  *
- * A row trashed 90 days ago does not get `trashed_at + 60 days` — that would purge it the instant
+ * A row trashed 90 days ago does not get `trashed_at + TRASH_RETENTION_DAYS` (30) — that would purge it the instant
  * this feature ships, silently destroying data the user never agreed to lose. Backfilled rows get
- * `<backfill run time> + 60 days`: the retention clock starts when the FEATURE starts.
+ * `<backfill run time> + TRASH_RETENTION_DAYS`: the retention clock starts when the FEATURE starts.
  * `trashed_at` keeps the true original timestamp, so the screen can honestly say "deleted 90 days
- * ago" while the countdown reads 60.
+ * ago" while the countdown reads 30.
  *
  * ## Marker literals — each one checked against the live schema, not against the design doc
  *
