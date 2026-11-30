@@ -24,8 +24,13 @@ test('page kind delegates to content_post_delete with the real row kind and cano
   assert.equal(output.entityType, 'post');
   assert.equal(output.via, 'content_post_delete');
   assert.deepEqual(output.outcome, { trashed: true });
-  deps.authorize = async () => ({ allowed: false, reason: 'denied' });
+  // The binding copies routeDeps when it derives, so a denying authorize needs its own derivation
+  // (mutating `deps.authorize` afterwards never reaches the bound handler).
+  const deniedDeps = { ...deps, authorize: async () => ({ allowed: false, reason: 'denied' }) } as unknown as TrashItemToolDeps;
+  const denied = deriveTrashItemRegistrations({ registrations: [delegate], routeDeps: deniedDeps })[0]!;
   calls.length = 0;
-  assert.equal((await executeRegisteredTool({ registration, input: { entityType: 'page', entityId: 'about' } })).status, 'failed');
+  const refused = await executeRegisteredTool({ registration: denied, input: { entityType: 'page', entityId: 'about' } });
+  assert.equal(refused.status, 'failed');
+  assert.match(String(refused.error), /not authorized for 'content\.write'/);
   assert.deepEqual(calls, []);
 });
