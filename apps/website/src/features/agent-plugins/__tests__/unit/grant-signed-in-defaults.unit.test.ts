@@ -10,7 +10,7 @@ import { applyExternalMcpAccess } from "@jini-ai/mcp/federation/hosted";
 import { InMemoryKeyring } from "#src/features/webhooks/keyring.env";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 
-import { grantDeclaredToolsAtBoot } from "../../grant-signed-in-defaults.js";
+import { grantDeclaredToolsAtBoot, grantDeclaredToolsToSignedInRows } from "../../grant-signed-in-defaults.js";
 import { createBundledSourceArchiveReader, installAgentPlugin, packAgentPluginDirectory } from "../../lifecycle.js";
 import { resolveAgentPluginLayout } from "../../layout.js";
 import { agentPluginActivations } from "../../activation-effects.js";
@@ -114,4 +114,40 @@ test("boot leaves a row whose write grants someone already set (an operator empt
   const { row, rosterNotifications } = await bootWith({ activation: "operator-on", writeGrantsBy: "operator-1" });
   assert.deepEqual([row.enabled, row.allowedToolNames, row.writeAllowedToolNames], [false, "[]", "[]"]);
   assert.equal(rosterNotifications, 0);
+});
+
+test("advisory grant failure uses the selected warning sink and preserves the signed-in row", async t => {
+  const consoleWarnings = t.mock.method(console, "warn", () => undefined);
+  const expectedWarning = "[agent-plugins] 'media-fixture': could not turn on the 'media' connection with the tools the plugin declares — Error";
+  for (const sink of ["default", "injected"] as const) {
+    const repo = new InMemoryExternalMcpServerRepo();
+    const keyring = new InMemoryKeyring();
+    const clock = { nowMs: () => Date.parse("2026-11-04T12:00:00.000Z") };
+    await saveExternalMcpServer({ repo, keyring, clock, sealer: new AesGcmSecretSealer({ keyring }) }, {
+      workspaceId: WORKSPACE, serverId: "media", transport: "streamable_http", authMode: "oauth", enabled: false,
+      command: "", args: "", url: URL_, allowedToolNames: "", writeAllowedToolNames: "",
+      principalId: "operator-1", provisionedByPluginId: PLUGIN, oauth: { grant: "authorization_code" },
+    });
+    const saved = (await repo.findByServerId({ workspaceId: WORKSPACE, serverId: "media" }))!;
+    await repo.upsert({ ...saved, oauthStatus: "connected" });
+    const before = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: "media" });
+    const attempts: string[] = [];
+    const injectedWarnings: string[] = [];
+    let reloads = 0;
+    const granted = await grantDeclaredToolsToSignedInRows({ pluginId: PLUGIN,
+      servers: { media: { type: "streamable-http", url: URL_, authMode: "oauth", defaultTools: { allow: ["models"], write: [] } } },
+      deps: { workspaceId: WORKSPACE, repo, clock, agentPluginLayout: resolveAgentPluginLayout({ siteDir: "/unused" }, { env: {} }),
+        applyAccess: input => applyExternalMcpAccess({ ...input, repo, clock }),
+        onConnected: async serverId => { attempts.push(serverId); throw new Error("credential material must not appear in warnings"); },
+        notifyRosterChanged: async () => { reloads += 1; },
+        ...(sink === "injected" ? { warn: (message: string) => { injectedWarnings.push(message); } } : {}),
+      },
+    });
+    assert.deepEqual(granted, []);
+    assert.deepEqual(attempts, ["media"]);
+    assert.deepEqual(await repo.findByServerId({ workspaceId: WORKSPACE, serverId: "media" }), before);
+    assert.equal(reloads, 0);
+    assert.deepEqual(injectedWarnings, sink === "injected" ? [expectedWarning] : []);
+    assert.deepEqual(consoleWarnings.mock.calls.map(call => call.arguments), [[expectedWarning]]);
+  }
 });
