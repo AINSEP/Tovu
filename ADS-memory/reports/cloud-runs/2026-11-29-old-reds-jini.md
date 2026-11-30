@@ -16,3 +16,8 @@ Dispatched 2 subagents on scripts/__tests__ (disjoint files):
 - Group A: check-package-layers.injection, extract-s3-source-contracts, optional-peer-contract, plugin-release-consistency, check-why-comments (vitest "No test suite found" — node:test file), connection-card.packed.
 - Group B: 4 real-tree-scan timeouts (check-env-access, check-error-disclosure-callers, fetch-query-isolation, leaf-import-closures — all pass with 120s timeout) + coupling-isolation (hook timeout masking 5 real reachability-set assertion failures).
 Workspace run (pnpm -r --no-bail test) still in progress; failures so far: agent-runtime loads-without-integrations (6), core provider-neutral (3), db loads-without-driver (2), http-kit http-error-log-redaction (1), integrations vault-adapter (1), plugin-fixture-provider package.test (1).
+
+## 2026-11-30T07:20:57Z — PROGRESS
+
+FAILURE (env/runner): `timeout 900 pnpm -r --no-bail test` hit the 900s timeout: only 32 of the packages started; chat and cms were cut off (cms showed many [pglite] tests at 5–9s => load timeouts while 2 subagents also ran tests). NOT RUN: admin, agent-plugins, commerce, daemon, devops, mcp, node-adapters, provider-plugins, search, server, user-management + examples/*. Re-running those + chat + cms serially per package in background (900s each).
+Completed packages with failures: agent-runtime, core, db, http-kit, integrations, plugin-fixture-provider (1 file each) -> dispatched Group C subagent (also asked to check CI-known: '0.7.2' pin, newsletter lists-subscriptions.bug-1128b, contribution-contracts).
