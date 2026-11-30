@@ -29,7 +29,8 @@ export function createCopyCoordinator(_required: Record<string, never>, _optiona
   const holds = new Map<string, number>();
   const runExclusive = <T>({ opsDir, work }: { opsDir: string; work: () => Promise<T> }, _o: Record<string, never> = {}): Promise<T> => {
     const key = path.resolve(opsDir);
-    const run = (lanes.get(key) ?? Promise.resolve()).catch(() => undefined).then(work);
+    // Only fulfilled tails enter the lane map; callers still receive their own work's rejection.
+    const run = (lanes.get(key) ?? Promise.resolve()).then(work);
     const tail = run.catch(() => undefined);
     lanes.set(key, tail);
     void tail.then(() => { if (lanes.get(key) === tail) lanes.delete(key); });
@@ -42,7 +43,8 @@ export function createCopyCoordinator(_required: Record<string, never>, _optiona
       const key = path.resolve(file);
       await runExclusive({ opsDir: path.dirname(key), work: async () => { holds.set(key, (holds.get(key) ?? 0) + 1); } });
       try { return await work(); } finally {
-        const left = (holds.get(key) ?? 1) - 1;
+        // Registration precedes work; overlapping holds decrement without removing a live count.
+        const left = holds.get(key)! - 1;
         if (left > 0) holds.set(key, left); else holds.delete(key);
       }
     },
