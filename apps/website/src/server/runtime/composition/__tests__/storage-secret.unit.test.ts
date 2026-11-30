@@ -185,3 +185,15 @@ test("secretRef { env } without an injected environment reads the process enviro
   t.after(() => { delete process.env[name]; });
   assert.equal(await resolvePostgresConnectionString({ storage: { kind: "postgres", secretRef: { env: name } }, siteDir: dir }), URL);
 });
+
+test("an absent Postgres environment secret refuses instead of opening the sealed site file", async t => {
+  const dir = siteDir(t);
+  const key = sealerFor(new InMemoryKeyring());
+  await writeSealedConnectionString({ siteDir: dir, connectionString: URL }, key);
+  await assert.rejects(resolvePostgresConnectionString({
+    storage: { kind: "postgres", secretRef: { env: "SITE_PG_URL" } }, siteDir: dir,
+  }, { env: {}, sealer: key.sealer }), new StorageSecretError({
+    message: "this site reads its Postgres connection string from the environment variable SITE_PG_URL, which is not set",
+  }));
+  assert.equal(await readSealedConnectionString({ siteDir: dir }, { sealer: key.sealer }), URL);
+});

@@ -249,3 +249,30 @@ test("a non-Error rejection from prepare() is recorded failed with its string fo
     { status: "failed", reasonCode: "disk not mounted", remediationHint: "check the boot log for the underlying error and retry after fixing it" },
   ]]);
 });
+
+test("critical start rollback stops prepared successors before earlier ready modules and survives cleanup failure", async () => {
+  const stopped: string[] = [];
+  const first = fakeModule({ name: "first", stop: async () => { stopped.push("first"); } });
+  const optional = fakeModule({ name: "optional", criticality: "optional", start: async () => { throw new Error("optional failed"); } });
+  const failing = fakeModule({ name: "critical", start: async () => { throw "listener refused"; } });
+  const next = fakeModule({ name: "next", stop: async () => { stopped.push("next"); } });
+  const last = fakeModule({ name: "last", stop: async () => { stopped.push("last"); throw new Error("close failed"); } });
+
+  const result = await runBootLifecycle({ modules: [first, optional, failing, next, last] });
+
+  assert.deepEqual(stopped, ["last", "next", "first"]);
+  assert.deepEqual(next.calls, ["prepare"]);
+  assert.deepEqual(last.calls, ["prepare"]);
+  assert.deepEqual(optional.calls, ["prepare"]);
+  assert.deepEqual(failing.calls, ["prepare"]);
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.modules, [
+    { name: "first", owner: "test", criticality: "critical", lifecycle: { status: "ready" } },
+    { name: "optional", owner: "test", criticality: "optional", lifecycle: {
+      status: "failed", reasonCode: "optional failed", remediationHint: "check the boot log for the underlying error and retry after fixing it",
+    } },
+    { name: "critical", owner: "test", criticality: "critical", lifecycle: {
+      status: "failed", reasonCode: "listener refused", remediationHint: "check the boot log for the underlying error and retry after fixing it",
+    } },
+  ]);
+});
