@@ -49,3 +49,13 @@ Dispatched g06. Running: g01, g05, g06.
 - PASSES-LOCALLY migration-manifest.test.ts (fixed by c948d61965).
 - Commits 60f28e3675..e055e734fb (11).
 Dispatched g07. Running: g01, g06, g07.
+
+## 2026-11-30T07:55:39Z — PROGRESS (g01 done)
+
+**g01** (16 files): 13 green, all stale tests (index-boot vm harness missing bootEnv/claimServingSite after index.ts refactor, member challenge realm/purpose, workspaces list, Jini enabled-plugin catalog, new domains, ddl parity 0004_chat_pinned, TOVU_SITE_PLUGIN_MANIFEST_READ alias).
+- PASSES-LOCALLY (flaky under load): cli serve-command.integration.test.ts — `tovu serve` uses ~17s CPU before binding vs a 20s readiness deadline.
+- REAL BUG: assistant automatic-agent-plugins.integration.test.ts :: explicit loader and guarded write refuse ask — in ask mode after the person picked nothing, Jini's catalog still lists the plugin with a load pointer but loading returns "excluded" (fix belongs in Jini automatic-use.ts).
+- REAL BUG: tool-search-keywords.operator-requests.test.ts :: every operator request with a tool finds it in the top 3 — pg-06 "unpublish the careers page" ranks content_post_update 4th (keyword change in Jini tool-metadata/post.ts, or accept as gap).
+- REAL BUG: moved-tools.golden.test.ts :: moved tools match the golden — only total catalog size changed (766829→767042 bytes); file requires regeneration under the plan's resync rule only, left for owner.
+- Commits 0f1bc53085..298b8a89e5 (13).
+Dispatched g08. Running: g06, g07, g08.
