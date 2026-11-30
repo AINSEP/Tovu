@@ -1,15 +1,6 @@
 // Deterministic CLI boundary: discovery probes and one live, idle run; no model or network.
 const fs = require('node:fs');
 const credentialFile = "CATALOG_CREDENTIAL_FILE";
-function findToken(value) {
-  if (!value || typeof value !== 'object') return undefined;
-  for (const [key, child] of Object.entries(value)) {
-    if (key === 'JINI_DAEMON_TOKEN' && typeof child === 'string') return child;
-    if (key.toLowerCase() === 'authorization' && typeof child === 'string') return child.replace(/^Bearer /, '');
-    const nested = findToken(child);
-    if (nested) return nested;
-  }
-}
 if (process.argv.includes('--version')) {
   console.log('2.1.309 (Claude Code)');
 } else if (process.argv.includes('--help')) {
@@ -21,12 +12,19 @@ if (process.argv.includes('--version')) {
   const configArg = process.argv[configIndex + 1];
   if (configIndex < 0 || !configArg) throw new Error('The fixture agent requires an MCP configuration.');
   const config = JSON.parse(configArg.startsWith('{') ? configArg : fs.readFileSync(configArg, 'utf8'));
-  const token = findToken(config);
-  if (!token) throw new Error('The fixture agent requires an injected run credential.');
-  // The parent must see either no credential or a complete JSON record.
-  fs.writeFileSync(`${credentialFile}.tmp`, JSON.stringify({ token }), { mode: 0o600 });
-  fs.renameSync(`${credentialFile}.tmp`, credentialFile);
+  const bridge = config.mcpServers?.jini;
+  const token = bridge?.env?.JINI_DAEMON_TOKEN;
+  if (typeof token === 'string' && token) {
+    // Stdio supplies the daemon bearer directly. HTTP's Authorization header belongs to
+    // its separate MCP listener; the daemon preload observes the real bearer in that case.
+    fs.writeFileSync(`${credentialFile}.tmp`, JSON.stringify({ token }), { mode: 0o600 });
+    fs.renameSync(`${credentialFile}.tmp`, credentialFile);
+  } else if (bridge?.type !== 'http' || !bridge.url) {
+    throw new Error('The fixture agent requires an injected tool connection.');
+  }
   console.log(JSON.stringify({ type: 'system', subtype: 'init', session_id: `catalog:${process.pid}` }));
-  // Retain live-run ownership until the test stops the daemon.
+  // EOF alone does not keep a Node process alive. Retain ownership until cancellation,
+  // even if the driver closes stdin, so terminal cleanup cannot revoke the catalog bearer.
+  setInterval(() => {}, 60_000);
   process.stdin.resume();
 }
