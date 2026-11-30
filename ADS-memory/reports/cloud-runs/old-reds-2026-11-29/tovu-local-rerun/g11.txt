@@ -1,0 +1,65 @@
+## apps/website/src/server/runtime/composition/modules/__tests__/route-modules.unit.test.ts
+- module 'members': registers exactly its routes, in order, and nothing else
+    failureType: 'testCodeFailure' | error: "Cannot read properties of undefined (reading 'workspaceId')"
+## apps/website/src/server/runtime/composition/site-deps/__tests__/identity-settings.unit.test.ts
+- the boot password reset logs its failure when owner recovery storage is gone once identity is ready
+    failureType: 'testCodeFailure' | error: |- | expected: | actual: |-
+## apps/website/src/server/runtime/composition/site-deps/__tests__/route-deps-content-chat.characterization.unit.test.ts
+- L1: each run returns its keys in tip order
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+## apps/website/src/server/runtime/composition/site-deps/__tests__/route-deps-members-mail.characterization.unit.test.ts
+- L4: each run returns its keys in tip order
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+## apps/website/src/server/runtime/composition/site-deps/__tests__/route-deps-site-providers.characterization.unit.test.ts
+- L3: each run returns its keys in tip order
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+## content/agent-plugin-overlays/calendly/__tests__/guidance.test.mjs
+- Tovu guidance gives the calendly embed markup and the page tools that write it
+    failureType: 'testCodeFailure' | error: |- | expected: | actual: |-
+## content/agent-plugin-overlays/fly/__tests__/deploy-config.test.mjs
+- renders the fly config to stdout and its operator notes to stderr, Tovu's Chromium note last
+    failureType: 'testCodeFailure' | error: |- | message: 'app = "tovu"\n' + | expected: | actual: | message: |-
+- --out writes the rendered fly.toml and reports where
+    failureType: 'testCodeFailure' | error: |- | message: 'tovu deploy config: wrote fly.toml (fly) to /tmp/tovu-deploy-config-out-WE5pYT/fly.toml\n' | expected: | actual: | message: |-
+## content/agent-plugin-overlays/fly/__tests__/host-signals.test.mjs
+- Fly's host declaration is plain manifest data, synchronously readable before activation
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: 'Set TOVU_RUNTIME_MODE=production (fly.toml and docker-compose.yml already do).'
+- boot labels, ordering and full warning bytes stay identical, including incidental advice
+    failureType: 'testCodeFailure' | error: 'false == true' | expected: true | actual: false
+- valid shipped declaration: 4,500 combinations match frozen HEAD for every consumer
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- valid shipped declaration: independent product switches, CLI locks, warning triggers and salt bytes match HEAD
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- missing declaration: 4,500 combinations match frozen HEAD for every consumer
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- missing declaration: independent product switches, CLI locks, warning triggers and salt bytes match HEAD
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- unreadable manifest: 4,500 combinations match frozen HEAD for every consumer
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- unreadable manifest: independent product switches, CLI locks, warning triggers and salt bytes match HEAD
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+  (+26 more failing tests in this file)
+## content/agent-plugin-overlays/fly/__tests__/ops-manifest.test.mjs
+- content/agent-plugin-overlays/fly/__tests__/ops-manifest.test.mjs
+    failureType: 'testCodeFailure' | error: 'test failed'
+## content/agent-plugin-overlays/fly/__tests__/package-manifest.test.mjs
+- content/agent-plugin-overlays/fly/__tests__/package-manifest.test.mjs
+    failureType: 'testCodeFailure' | error: 'test failed'
+## content/agent-plugin-overlays/github/__tests__/ops-manifest.test.mjs
+- content/agent-plugin-overlays/github/__tests__/ops-manifest.test.mjs
+    failureType: 'testCodeFailure' | error: 'test failed'
+## content/agent-plugin-overlays/github/__tests__/source-control-credential.test.mjs
+- content/agent-plugin-overlays/github/__tests__/source-control-credential.test.mjs
+    failureType: 'testCodeFailure' | error: 'test failed'
+## content/agent-plugin-overlays/google-login/__tests__/exports.test.mjs
+- U1: every bundled public export template passes the single CMS fragment validator
+    failureType: 'testCodeFailure' | error: |- | Actual message: "executable or unsupported widget element" | actual: | error: 'executable or unsupported widget element'
+## content/agent-plugin-overlays/railway/__tests__/credential-card.test.mjs
+- Railway guidance opens its own card, deploys only through the tools and never offers an unasked replacement
+    failureType: 'testCodeFailure' | error: 'false == true' | expected: true | actual: false
+## content/agent-plugin-overlays/railway/__tests__/deploy-config.test.mjs
+- tovu deploy config --target railway tells the operator to set Tovu's runtime mode and the local site's TOVU_SITE_ID
+    failureType: 'testCodeFailure' | error: 'line.includes is not a function'
+## content/agent-plugin-overlays/render/__tests__/credential-card.test.mjs
+- Render guidance opens its own card, deploys only through the tools and never offers an unasked replacement
+    failureType: 'testCodeFailure' | error: 'false == true' | expected: true | actual: false

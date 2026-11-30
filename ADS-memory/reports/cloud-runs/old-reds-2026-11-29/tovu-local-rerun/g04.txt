@@ -1,0 +1,87 @@
+## apps/website/src/features/member-login/__tests__/providers.test.ts
+- bundled preset admits the active, unchanged installed contribution
+    failureType: 'testCodeFailure' | error: |- | expected: true
+## apps/website/src/features/member-login/__tests__/ready-providers.test.ts
+- an admitted provider without a client card is not ready; saving one makes it ready on the next call
+    failureType: 'testCodeFailure' | error: 'the google-login bundled preset must exist' | expected: true
+- a client card in another workspace does not make this workspace's provider ready
+    failureType: 'testCodeFailure' | error: 'the google-login bundled preset must exist' | expected: true
+- a client card bound to a foreign token URL is not ready
+    failureType: 'testCodeFailure' | error: 'the google-login bundled preset must exist' | expected: true
+- a configured card cannot ready a provider shipped by a non-bundled plugin
+    failureType: 'testCodeFailure' | error: 'the google-login bundled preset must exist' | expected: true
+## apps/website/src/features/members/__tests__/magic-link-mail-off.test.ts
+- lazy configuration is settled even for disabled members without sending them mail
+    failureType: 'testCodeFailure' | error: 'MEMBERS_SIGN_IN_UNAVAILABLE: Member sign-in is unavailable: email is not set up for this site.'
+## apps/website/src/features/newsletter/__tests__/repo.dialects.test.ts
+- saveCampaignRow then findById round-trips; misses and other workspaces are null
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+- re-saving updates every editorial field but keeps the stored counters and id
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+- saveCampaignRow then findById round-trips; misses and other workspaces are null
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+- re-saving updates every editorial field but keeps the stored counters and id
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+## apps/website/src/features/newsletter/__tests__/send-pipeline.test.ts
+- dispatchRow: happy path -- sends via the mailer, outcome 'sent'
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/features/permanent-delete/__tests__/tool-registrations.test.ts
+- a run aborted during final reauthorization does not execute a confirmed delete
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- a prepared delete's specific warning is shown before its effect
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- trash_purge_item: one card names and confirms the whole batch
+    failureType: 'testCodeFailure' | error: |- | expected: | actual: `{"resource":{"type":"resource","resource":{"uri":"ui://tovu/trash-purge-item/e9d083b3-804e-46e0-af3b-ca133b29da88","mimeType":"text/html;profile=mcp-app","text":"<!doctype html>\\n<html lang=\\"en\\">\\n<head>\\
+- media_purge_asset: one card names and confirms the whole batch
+    failureType: 'testCodeFailure' | error: |- | expected: | actual: `{"resource":{"type":"resource","resource":{"uri":"ui://tovu/media-purge-asset/db9d43e8-ea69-44cc-be5b-0086c35a24d6","mimeType":"text/html;profile=mcp-app","text":"<!doctype html>\\n<html lang=\\"en\\">\\n<head>\
+- comments_purge_comment: one card names and confirms the whole batch
+    failureType: 'testCodeFailure' | error: |- | expected: | actual: `{"resource":{"type":"resource","resource":{"uri":"ui://tovu/comments-purge-comment/6f13768c-7865-40e1-b112-38b06e6148a3","mimeType":"text/html;profile=mcp-app","text":"<!doctype html>\\n<html lang=\\"en\\">\\n<h
+- identity_user_delete: one card names and confirms the whole batch
+    failureType: 'testCodeFailure' | error: |- | expected: | actual: `{"resource":{"type":"resource","resource":{"uri":"ui://tovu/identity-user-delete/faabe4e0-eae8-416d-89b3-7d9fdab7b641","mimeType":"text/html;profile=mcp-app","text":"<!doctype html>\\n<html lang=\\"en\\">\\n<hea
+- external_mcp_delete: one card names and confirms the whole batch
+    failureType: 'testCodeFailure' | error: |- | expected: | actual: `{"resource":{"type":"resource","resource":{"uri":"ui://tovu/external-mcp-delete/d5149f51-22bd-47af-bab1-e5a210af91ab","mimeType":"text/html;profile=mcp-app","text":"<!doctype html>\\n<html lang=\\"en\\">\\n<head
+- custom_credential_delete: one card names and confirms the whole batch
+    failureType: 'testCodeFailure' | error: |- | expected: | actual: `{"resource":{"type":"resource","resource":{"uri":"ui://tovu/custom-credential-delete/309650af-3e5e-4b56-9758-4113510cff8f","mimeType":"text/html;profile=mcp-app","text":"<!doctype html>\\n<html lang=\\"en\\">\\n
+  (+2 more failing tests in this file)
+## apps/website/src/features/plugin-runtime/__tests__/unit/extract-s6-g-plug.golden.test.ts
+- G-plug fixture: the frozen file is the recorded one (never regenerated)
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: '6fd502d4676ca2eaa0c873ba55f2f3d5268db72e3b218d38290c088d060b347a' | actual: '804769cb0fd3d164a1fd2074a3af62bc9931602628054c96bdf00725d0de7deb'
+## apps/website/src/features/plugin-runtime/__tests__/unit/host-binding.unit.test.ts
+- site import retains verified helpers and refuses changed bytes before evaluation
+    failureType: 'testCodeFailure' | error: 'Package changed before loading.'
+## apps/website/src/features/plugins/__tests__/data-module-indexes.test.ts
+- missing-index verification rolls back index, column and migration writes and settles the journal
+    failureType: 'testCodeFailure' | error: |- | expected: | actual: 'The tables for plugin idxtest could not be created or altered; the change was rolled back.'
+## apps/website/src/features/plugins/__tests__/data-module.test.ts
+- dataModule: a dbPath naming a different real file warns, still installs, and snapshots the open database
+    failureType: 'testCodeFailure' | error: |- | expected: | actual: '[data-module] hello: the configured database path is not the database this connection has open (another file is open). Its tables are installed in the open database, and the safety snapshot and disk-space check 
+- dataModule: FAULT INJECTION — a verification failure now rolls back the DDL atomically, so the journal is truthfully ROLLED_BACK and no drift survives
+    failureType: 'testCodeFailure' | error: |- | expected: | actual: 'The tables for plugin committest could not be created or altered; the change was rolled back.'
+- dataModule: FAULT INJECTION, :memory: — a post-commit verification failure rolls the ALTER back too, not just the reported result
+    failureType: 'testCodeFailure' | error: |- | expected: | actual: 'The tables for plugin memcommit could not be created or altered; the change was rolled back.'
+- dataModule rolls back migration bookkeeping when a created table cannot be verified
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | error: { | +     message: 'The tables for plugin hello could not be created or altered; the change was rolled back.' | -     message: 'post-DDL verification failed: p_hello__products not found after DDL'
+## apps/website/src/features/post/__tests__/post.split.characterization.test.ts
+- retirement saves and revises the rename before removal at the renamed version
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/features/post/__tests__/search-index.postgres.test.ts
+- Postgres search finds stored accented prose for "cafe"
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+- BUG: Postgres search finds stored accented prose for "café"
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+- BUG: Postgres search finds stored accented prose for "café"
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+- BUG: Postgres search finds stored accented prose for "crème brûlée"
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+## apps/website/src/features/publish-content/__tests__/backstop-policy.private-tables.unit.test.ts
+- every table in the real migrated schema is classified: denied, or on the reviewed sendable list
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/features/site-backup/__tests__/import-restore.unit.test.ts
+- import keeps starter radio and URL form markup active while authored behavior stays off
+    failureType: 'testCodeFailure' | error: "Cannot read properties of undefined (reading 'fieldKinds')"
+## apps/website/src/features/site-export/__tests__/hosted-forms-static.unit.test.ts
+- two static form exports agree when time and occurrence identifiers are controlled
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+## apps/website/src/features/site-export/__tests__/media-original-urls.test.ts
+- export rewrites legacy original URLs in HTML, inline CSS, XML and JSON, preserving tails and external URLs
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: '<urlset><image:loc>http://localhost/m/logo/original.svg?v=8be855b79c50</image:loc></urlset>' | actual: '<urlset><image:loc>http://localhost/m/logo/original</image:loc></urlset>'

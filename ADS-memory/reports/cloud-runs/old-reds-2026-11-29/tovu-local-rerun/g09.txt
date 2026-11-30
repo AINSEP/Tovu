@@ -1,0 +1,70 @@
+## apps/website/src/server/inbound/admin-http/routes/trash/__tests__/l255-characterization.test.ts
+- L255 restore preserves ordering, duplicate entries, whitespace, per-row gates and all outcomes
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | +         message: 'The trash item restore could not be completed.', | +     error: 'The trash item restore could not be completed. Check the result before repeating this operation. Copy details and report this problem. (error ERR-7E57-0000-0000-0000)', | expected:
+- L255 restore accepts the maximum selection and returns 200 when all rows are forbidden
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | +         message: 'The trash item restore could not be completed.', | +     error: 'The trash item restore could not be completed. Check the result before repeating this operation. Copy details and report this problem. (error ERR-7E57-0000-0000-0000)', | expected:
+## apps/website/src/server/inbound/admin-http/routes/users/__tests__/create.test.ts
+- CREATE_USER route: 201 on success, with email provided
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+## apps/website/src/server/inbound/admin-http/routes/users/__tests__/owner-protection.test.ts
+- owners may edit owner email; delegated user.manage may edit ordinary operator email without changing credentials
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/server/inbound/admin-http/routes/users/__tests__/read-lists.test.ts
+- policy and role lists scope repository reads and project custom and built-in flags
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+## apps/website/src/server/inbound/assistant/__tests__/agent-daemon-scope.parser-chain.unit.test.ts
+- a delegated call whose run credential matches the run named in its body reaches the route, inside that run
+    failureType: 'testCodeFailure' | error: 'reporter is not defined'
+- a run credential may not act for the run another body names: refused after parsing, and the route is not reached
+    failureType: 'testCodeFailure' | error: 'reporter is not defined'
+- a delegated call that names no run at all is refused for a run credential
+    failureType: 'testCodeFailure' | error: 'reporter is not defined'
+- a credential revoked while the request is in the chain is refused by whichever gate asks next
+    failureType: 'testCodeFailure' | error: 'reporter is not defined'
+- the tool paths need a live run credential: the proxy token passes the first gate and is then refused there
+    failureType: 'testCodeFailure' | error: 'reporter is not defined'
+- a caller with no token is refused before its body is parsed: malformed JSON and an oversized body both get 401
+    failureType: 'testCodeFailure' | error: 'reporter is not defined'
+- a site-owned route below the parser is handed its parsed body; a run credential does not reach it at all
+    failureType: 'testCodeFailure' | error: 'reporter is not defined'
+- the parser takes a body up to 6 MB (far over the framework default) and refuses the first byte over
+    failureType: 'testCodeFailure' | error: 'reporter is not defined'
+## apps/website/src/server/inbound/assistant/__tests__/integration/component-catalog-routes.integration.test.ts
+- the real daemon answers component-catalog search, describe, and a 404 over real HTTP
+    failureType: 'testCodeFailure' | error: |- | expected: 200 | actual: 404
+## apps/website/src/server/inbound/public-http/http/site/__tests__/render.golden.characterization.test.ts
+- golden: every pinned hash matches the committed table
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/server/inbound/public-http/http/site/__tests__/tiptap-render-contract.test.ts
+- drift guard: the actual editor schema's node and mark vocabulary has contract rows
+    failureType: 'testCodeFailure' | error: "Unexpected token 'default'"
+## apps/website/src/server/inbound/public-http/http/site/__tests__/worker-import-graph.test.ts
+- public page requests do not load feature-wide barrels or assistant tools
+    failureType: 'testCodeFailure' | error: |- | /home/user/Tovu/node_modules/@jini-ai/agent-runtime/dist/providers/anthropic-messages.js -> @jini-ai/core | /home/user/Tovu/node_modules/@jini-ai/agent-runtime/dist/providers/google-messages.js -> @jini-ai/core | + actual - expected | expected:
+## apps/website/src/server/inbound/public-http/routes/__tests__/mail-feedback.unit.test.ts
+- a handler failure is a redacted 500 whose error ID matches one redacted server log
+    failureType: 'testCodeFailure' | error: |- | expected: 1 | actual: 0
+- a handler failure through the composed reporter is one incident id, one host record, no secret
+    failureType: 'testCodeFailure' | error: |- | expected: 1 | actual: 0
+## apps/website/src/server/inbound/public-http/routes/commerce/__tests__/purchase.integration.test.ts
+- anonymous, operator, duplicate-cookie, disabled, revoked and expired sessions cannot purchase
+    failureType: 'testCodeFailure' | error: 'member changed or is in Trash; re-read it before updating'
+## apps/website/src/server/inbound/public-http/routes/site/__tests__/commerce-strip-parity.test.ts
+- the transfer catalog loses exactly the six commerce tables and gains the named later columns
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+- the manifest classifies every other table's columns as before
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+## apps/website/src/server/inbound/public-http/routes/site/__tests__/products.route.test.ts
+- product failures reference the same redacted server incident
+    failureType: 'testCodeFailure' | error: 'products:catalog must log the incident' | expected: true
+## apps/website/src/server/inbound/public-http/routes/site/__tests__/site-chat-selection.test.ts
+- wcmp: page selection reads the site choice, retains off, and leaves static exports widget-free
+    failureType: 'testCodeFailure' | error: 'InMemorySettingsRepo.transaction is not reentrant, and cannot host a second overlapping transaction. Open one transaction and pass `skipTransaction` to the inner writes (see resetNamespace).'
+## apps/website/src/server/inbound/public-http/routes/site/__tests__/unit/h4-newsletter.unit.test.ts
+- /newsletter/confirm redacts unexpected dependency failures in its HTML error page
+    failureType: 'testCodeFailure' | error: |- | expected: 1 | actual: 0
+- /newsletter/unsubscribe redacts unexpected dependency failures in its HTML error page
+    failureType: 'testCodeFailure' | error: |- | expected: 1 | actual: 0
+## apps/website/src/server/inbound/shared/__tests__/unexpected-admin-escape-paths.unit.test.ts
+- forms pull gives its formatter the concrete explanation and correlated reference
+    location: '/home/user/Tovu/apps/website/src/server/inbound/shared/__tests__/unexpected-admin-escape-paths.unit.test.ts:1:2207' | failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: 'ERR-0000-0000-0000-0000' | TestContext.<anonymous> (/home/user/Tovu/apps/website/src/server/inbound/shared/__tests__/unexpected-admin-escape-paths.unit.test.ts:54:10)

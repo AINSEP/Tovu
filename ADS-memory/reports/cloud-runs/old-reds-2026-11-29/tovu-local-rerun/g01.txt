@@ -1,0 +1,84 @@
+## apps/website/src/__tests__/index-boot.characterization.test.ts
+- boot pins memory preparation and HTTP listener order
+    failureType: 'testCodeFailure' | error: |- | The validation function is expected to return "true". Received false | Caught error:
+- boot pins memory preparation and HTTPS listener order
+    failureType: 'testCodeFailure' | error: |- | The validation function is expected to return "true". Received false | Caught error:
+- boot pins disk preparation and HTTP listener order
+    failureType: 'testCodeFailure' | error: |- | The validation function is expected to return "true". Received false | Caught error:
+- boot pins disk preparation and HTTPS listener order
+    failureType: 'testCodeFailure' | error: |- | The validation function is expected to return "true". Received false | Caught error:
+- disk schema refusal exits before key creation and listener reservation
+    failureType: 'testCodeFailure' | error: |- | The validation function is expected to return "true". Received false | Caught error:
+- boot diagnoses port collision and exits
+    failureType: 'testCodeFailure' | error: |- | The validation function is expected to return "true". Received false | Caught error:
+- boot rethrows unexpected listener failure
+    failureType: 'testCodeFailure' | error: |- | The validation function is expected to return "true". Received false | Caught error:
+- an existing site attachment bypasses schema reads, composition and a second listener
+    failureType: 'testCodeFailure' | error: 'claimServingSite is not defined'
+## apps/website/src/__tests__/lane-su-pins/p5ab-member-bearer-digest.test.ts
+- P5a write side: consumeMemberChallenge looks a link token up by its frozen digest
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/__tests__/no-first-party-require.boundary.test.ts
+- apps/website/src/__tests__/no-first-party-require.boundary.test.ts
+    failureType: 'testCodeFailure' | error: 'test failed'
+## apps/website/src/assistant/__tests__/automatic-agent-plugins.integration.test.ts
+- 50 relevant ids are discoverable by paging the existing search tool and all load through the executor
+    failureType: 'testCodeFailure' | error: |- | expected: true | actual: false
+- explicit loader and guarded write refuse ask through the real executor
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: '' | actual: |-
+## apps/website/src/assistant/__tests__/byok-google-catalog.test.ts
+- EVERY wired tool's outbound Gemini schema is structurally valid — the whole catalog, not a sample
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+## apps/website/src/assistant/__tests__/external-mcp-federation-runtime.test.ts
+- a boot pass rejecting with a non-Error value logs that raw value and still settles
+    failureType: 'testCodeFailure' | error: 'expected the exact warn line; got: ["[assistant-byok] mcp-federation: boot pass failed, continuing without federated tools roster locked"]' | expected: true | actual: false
+## apps/website/src/assistant/__tests__/mcp-ui-sandbox-proxy-route.test.ts
+- AssistantDock.tsx no longer builds its iframe URL as a same-origin route — the admin-origin-authority fix
+    failureType: 'testCodeFailure' | error: "the dock's renderer owner must build sandboxProxyUrl via buildAssistantMcpUiSandboxProxyUrl" | expected: true | actual: false
+## apps/website/src/assistant/__tests__/mcp-ui-secret-form-cards.test.ts
+- all production secret forms use the card definitions that drive the exchange-only gate
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/assistant/__tests__/moved-tools.golden.test.ts
+- moved tools, cards, approvals and counters match the golden recorded before any move
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/assistant/__tests__/tool-read-wording.integration.test.ts
+- every hand-built readOnly flag site is listed here with its handler evidence
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+## apps/website/src/assistant/__tests__/tool-registrations.authorization.test.ts
+- search_components: the executor admits the handler after one workspace permission decision
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: 'completed' | actual: 'failed'
+- describe_component: the executor admits the handler after one workspace permission decision
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: 'completed' | actual: 'failed'
+## apps/website/src/assistant/__tests__/tool-registrations.media.test.ts
+- every wired Media registration publishes its catalog entry's inputSchema and description
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: "Uploads a new media asset from base64-encoded bytes. Rejects a content type outside the allowed set (image/jpeg, image/png, image/webp, image/gif, image/avif, image/svg+xml, video/mp4, video/quicktime, video/x | actual: "Uploads a new media asset from base64-encoded bytes. Rejects a content type outside the allowed set (
+- a tool result is an explicit model-facing view: workspaceId/timestamps dropped, id kept for the next call's mediaId
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/assistant/__tests__/tool-search-keywords.operator-requests.test.ts
+- every operator request with a tool finds it in the top 3 of search_tools
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/assistant/persistence/__tests__/ddl-parity.test.ts
+- produces the identical schema to CHAT_HISTORY_DDL
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | ai_chat_messages: [
+- creates tables the Jini store can actually query
+    failureType: 'testCodeFailure' | error: 'Chat store unavailable.'
+- enforces the cascade the migration declares
+    failureType: 'testCodeFailure' | error: 'Chat store unavailable.'
+## apps/website/src/cli/__tests__/integration/serve-command.integration.test.ts
+- an identity re-seed failure from a non-built-in owner role conflict must be logged while the serve process continues serving content
+    failureType: 'testCodeFailure' | error: 'timed out waiting for http://127.0.0.1:43949/ to respond after 21s (1-min load average 4.28 across 4 cores, deadline scaled 1.07x)'
+- Constitution Article VIII proof: a request against a REALLY SPAWNED `tovu serve` process — not the in-memory or SQLite composition-root tier, the actual packaged CLI boot path this whole groundwork report was worried an instrumentation plan could silently miss — exports a real span through its saved, enabled provider plugin
+    failureType: 'testCodeFailure' | error: 'timed out waiting for http://127.0.0.1:35209/ to respond after 21s (1-min load average 4.21 across 4 cores, deadline scaled 1.07x)'
+- 2026-09-05 dispatch: tovu serve mints TOVU_AGENT_DAEMON_TOKEN before spawning the agent daemon — `src/index.ts`'s `main()` calls `ensureAgentDaemonToken()` as its first statement (see `daemon-auth.ts`), but `serve.ts` never did, so every `tovu serve`-booted daemon answered fail-closed 503 to its own proxy. An unauthenticated request straight against the daemon's own port must get 401 (a real token is configured), never 503 (AGENT_DAEMON_UNCONFIGURED)
+    failureType: 'testCodeFailure' | error: 'timed out waiting for http://127.0.0.1:37647/ to respond after 21s (1-min load average 4.52 across 4 cores, deadline scaled 1.05x)'
+## apps/website/src/cli/__tests__/unit/plugin-command.unit.test.ts
+- CLI install cancel: real disk, no import, closes store
+    failureType: 'testCodeFailure' | error: "ENOENT: no such file or directory, open '/tmp/plugin-cli-GvH77I/source/jini.plugin.json'"
+- CLI install yes: real disk, no import, closes store
+    failureType: 'testCodeFailure' | error: "ENOENT: no such file or directory, open '/tmp/plugin-cli-0DtVYE/source/jini.plugin.json'"
+- CLI install changed: real disk, no import, closes store
+    failureType: 'testCodeFailure' | error: "ENOENT: no such file or directory, open '/tmp/plugin-cli-Mi2Q21/source/jini.plugin.json'"
+- integrity reads tovu.plugin.json and writes only the canonical manifest
+    failureType: 'testCodeFailure' | error: "ENOENT: no such file or directory, open '/tmp/plugin-integrity-fx8dxy/jini.plugin.json'"
+- integrity prefers the canonical manifest and never falls back from malformed canonical JSON
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:

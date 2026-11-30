@@ -1,0 +1,66 @@
+## apps/website/src/server/__tests__/b07-trash-handler-gaps.test.ts
+- trash list parses string and repeated type filters, preserves cursors, and clamps page sizes
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- trash list projects snapshot values and rounds remaining partial days upward
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+## apps/website/src/server/__tests__/bare-test-listeners.test.ts
+- no new bare listen(0) calls in repository tests or their helpers
+    failureType: 'testCodeFailure' | error: |- | apps/website/src/server/inbound/admin-http/routes/posts/__tests__/update.expected-version-unsafe.test.ts:21 | + actual - expected | +     file: 'apps/website/src/server/inbound/admin-http/routes/posts/__tests__/update.expected-version-unsafe.test.ts', | expected:
+## apps/website/src/server/__tests__/helper-teardown.unit.test.ts
+- prepared content DB transfers ownership only after prepare failure
+    failureType: 'testCodeFailure' | error: |- | The validation function is expected to return "true". Received false | Caught error:
+- prepared content DB transfers ownership only after kernel failure
+    failureType: 'testCodeFailure' | error: |- | The validation function is expected to return "true". Received false | Caught error:
+## apps/website/src/server/__tests__/integration/composition-served-site-dir.integration.test.ts
+- stock seed: blob hydration and the publish-content seed hash read the SERVED site's seed payload
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: 'seeded' | actual: 'partial'
+## apps/website/src/server/__tests__/integration/credentials-real-composition.unrun.integration.test.ts
+- [unrun] source-control credentials [sqlite]: create → rename keeps the sealed token → a duplicate label is 409 → delete
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- [unrun] source-control credentials [pglite]: create → rename keeps the sealed token → a duplicate label is 409 → delete
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/server/__tests__/integration/forms-real-composition.unrun.integration.test.ts
+- [unrun] forms [sqlite]: validation failures are 400 with field errors and store nothing; the honeypot is accepted silently and stores nothing
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+- [unrun] forms [sqlite]: a disabled form refuses public submissions as not found; re-enabling accepts again; deleting a submission removes it from the list
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | +   error: 'Form was not found.' | -   error: "form 'unrun-toggle' was not found" | expected:
+- [unrun] forms [pglite]: validation failures are 400 with field errors and store nothing; the honeypot is accepted silently and stores nothing
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+- [unrun] forms [pglite]: a disabled form refuses public submissions as not found; re-enabling accepts again; deleting a submission removes it from the list
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | +   error: 'Form was not found.' | -   error: "form 'unrun-toggle' was not found" | expected:
+## apps/website/src/server/__tests__/integration/hydrate-blob-store-boot.integration.test.ts
+- first boot hydrates the live blob store from the stock seed payload — the exact bytes are readable through the real blobStore
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: 'seeded' | actual: 'partial'
+- REGRESSION: a second boot never overwrites a blob the live store already has — production bytes survive
+    failureType: 'testCodeFailure' | error: |- | expected: true | actual: false
+## apps/website/src/server/__tests__/routes/content-post-get-by-slug.test.ts
+- GET content post by slug: an unexpected repo error surfaces as a generic 500
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | +   error: 'The site couldn’t load the post. Reload this page and report this error ID if it keeps happening.', | -   error: 'internal error' | expected:
+## apps/website/src/server/__tests__/routes/forms-submit.test.ts
+- POST /forms/:slug/submit: a DB failure in the flash-cookie's own second findBySlug lookup (setFormFlashCookieForValidationFailure) still answers the validation failure — not a hung request
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: '[site/forms-submit] failed to set validation flash cookie (slug=contact)' | actual: 'site/forms-submit Failed to set form validation flash cookie.'
+## apps/website/src/server/__tests__/routes/newsletter-public-routes.test.ts
+- CONFIRM_SUBSCRIPTION: a well-formed, unexpired, unconsumed token still fails today (MembersConsentCapability is unbound, disclosed gap) — but never touches a cookie either way
+    failureType: 'testCodeFailure' | error: |- | expected: 500 | actual: 200
+- UNSUBSCRIBE: an unexpected storage failure behind a validly signed token renders the generic 500 page
+    failureType: 'testCodeFailure' | error: |- | The input did not match the regular expression /Unexpected server error/. Input: | expected: | actual: |-
+## apps/website/src/server/__tests__/routes/redirects-create.test.ts
+- admin redirects create route: a body-less request (no req.body at all, direct invoke) is a 400 VALIDATION_ERROR, not a TypeError
+    failureType: 'testCodeFailure' | error: |- | expected: 400 | actual: 500
+## apps/website/src/server/__tests__/site-chat-stream.golden.test.ts
+- site chat golden: page.navigate to a published page reaches the attached tab, then ends the turn
+    failureType: 'testCodeFailure' | error: |- | expected: 1 | actual: 2
+## apps/website/src/server/__tests__/unit/composition-boot-order.unit.test.ts
+- index.ts main(): the content.db schema guard and site key run before the composition root opens the database
+    failureType: 'testCodeFailure' | error: "anchor missing: await createSiteRouteDeps({}, { dbPath: defaultContentDbPath(), — update this test if the line's shape changed" | expected: -1 | actual: -1
+## apps/website/src/server/__tests__/unit/forms-module-sender.unit.test.ts
+- a provider's { ok: false } result is logged as a fixed-word line plus the provider's own error
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: "[forms:notify] mail send failed for submission 'submission-1' recipient 'ops@example.com'" | actual: "[forms:notify] mail send failed for submission 'submission-1' (recipient address withheld from logs)"
+## apps/website/src/server/inbound/admin-http/__tests__/owner-passkey-http.integration.test.ts
+- real HTTP/browser TOTP enrollment and passkey registration/login withhold cookies until factor completion
+    failureType: 'testCodeFailure' | error: |-
+## apps/website/src/server/inbound/admin-http/routes/agent-plugins/__tests__/integration/agent-plugin-set-enabled.integration.test.ts
+- AGENT_PLUGIN_SET_ENABLED: post-activation discovery failure preserves the successful toggle (object)
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+- AGENT_PLUGIN_SET_ENABLED: post-activation discovery failure preserves the successful toggle (string)
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:

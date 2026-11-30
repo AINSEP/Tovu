@@ -1,0 +1,107 @@
+## apps/website/src/platform/db/__tests__/parity/vault-read-parity.postgres.test.ts
+- the transcript covers every golden key and nothing else
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- site-assistant
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- personal-execution
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- media-provider
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- custom
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- publish-peer
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- database-destination
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- vendor (with the folded publish_credential_sets)
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+  (+13 more failing tests in this file)
+## apps/website/src/platform/db/__tests__/parity/vault-read-parity.test.ts
+- the transcript covers every golden key and nothing else
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- site-assistant
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- personal-execution
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- media-provider
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- custom
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- publish-peer
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- database-destination
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- vendor (with the folded publish_credential_sets)
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+  (+26 more failing tests in this file)
+## apps/website/src/platform/db/__tests__/parity/vault-write-parity.test.ts
+- vendor: every step matches
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- source: every step matches
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- custom: every step matches
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- peer: every step matches
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- media: every step matches
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- destination: every step matches
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- mcp: every step matches
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+- assistant: every step matches
+    failureType: 'cancelledByParent' | error: 'test did not finish before its parent and was cancelled'
+  (+19 more failing tests in this file)
+## apps/website/src/platform/db/__tests__/schema-postgres-drift.test.ts
+- schema.postgres.ts is up to date with schema.sqlite.ts (run the generator and commit if this fails)
+    failureType: 'testCodeFailure' | error: |- | Actual message: "Command failed: npx tsx development/scripts/generate-postgres-schema.ts --check | actual: | error: |-
+- generate mode writes exactly the checked-in schema to an isolated path, and --check then accepts it
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+## apps/website/src/platform/db/__tests__/schema-postgres-parity.test.ts
+- every SQLiteInteger column is widened to bigint(mode:"number") — a plain integer() silently caps autoincrement PKs and counters at 2^31
+    failureType: 'testCodeFailure' | error: |- | expected: 87 | actual: 86
+- all column nullability, defaults and mapped SQL types survive generation
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: 'bigint' | actual: 'integer'
+## apps/website/src/platform/db/__tests__/seed-content-store.postgres.test.ts
+- an existing workspace with the seed's SLUG but a different id is never seeded over: no second workspace, no demo posts
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/platform/db/kernel/__tests__/no-raw-sqlite.boundary.test.ts
+- no new raw SQLite outside the storage kernel (ratchet: the baseline only shrinks)
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/platform/db/migrations/__tests__/chat-package-adoption.test.ts
+- normal bootstrap, adopted and rollback readers preserve existing schema, all values, ledgers and separate content file through reopen
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | ai_chat_messages: [
+- constructing and reading the package adapter alone leaves checkpointed main-file bytes unchanged
+    failureType: 'testCodeFailure' | error: 'Chat store unavailable.'
+- a pre-ledger fixture retains every chat value while adopting only its first existing migration ledger
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+## apps/website/src/platform/db/migrations/__tests__/checksums.test.ts
+- every step's pinned checksum matches its sources
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: '678f9878be8887773ade69f10da5e72dc0a9a0503417fa2652e6a65ebec4ecf6' | actual: '1a62d1ef839c589368fc00632c05128fe610df4f749e80c74d08a3e0d06e1a80'
+- 0012 activation appends the final checksum after 0011 without replacing history
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: '1728aa8596c23610df0afb18f4e25376d02bb4e1e8fc95aca204f386053872d7' | actual: 'c063cbe3679a6f5bcd1b4182b3ed6795421a9ccb88175a1776a5f84bf42e86e9'
+## apps/website/src/platform/db/migrations/__tests__/postgres-baseline.test.ts
+- applies on an empty database and matches schema.postgres.ts at head
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+## apps/website/src/platform/db/migrations/__tests__/runner.postgres.test.ts
+- the content history through the current head applies on real Postgres
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+- the chat history lands in ai_chat with its own ledger there; public gets no chat table
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | expected: | actual:
+## apps/website/src/platform/db/sqlite/__tests__/share-database.integration.test.ts
+- plugin schema failures keep kernel diagnostics private and log them with secrets redacted
+    failureType: 'testCodeFailure' | error: |- | '[[{"message":"Cannot build portable plugin schema"},{"meta":{"diagnostic":"The existing tables for plugin fixture could not be read, so nothing was changed."}}]]' | expected: | actual: '[[{"message":"Cannot build portable plugin schema"},{"meta":{"diagnostic":"The existing tables for plugin fixture could not be read, so nothing was changed."}}]]'
+## apps/website/src/platform/site-dir/__tests__/integration/init-site-branches.integration.test.ts
+- an import aborted during restore removes the partial site
+    failureType: 'testCodeFailure' | error: |- | + actual - expected | +   message: 'This operation was aborted', | -   message: 'initSite: failed while creating /tmp/tovu-init-branches-QEtywh/site: This operation was aborted', | expected:
+## apps/website/src/server/__tests__/admin-local-boot-session-route.test.ts
+- security: a failing pull or a throwing sign-in port never changes the sign-in response, and logs no detail
+    failureType: 'testCodeFailure' | error: "timed out waiting for the failed pull's log line" | expected: true | actual: false
+## apps/website/src/server/__tests__/admin-page-html-route.test.ts
+- S7b: HTML route refuses a stale client basis on a doc page
+    failureType: 'testCodeFailure' | error: |- | expected: 200 | actual: 400
+## apps/website/src/server/__tests__/admin-post-update-rollback-ledger.test.ts
+- PUT posts: a rolled-back publish does not leave an uncompensated entry.published event
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
+- PUT pages: a rolled-back publish does not leave an uncompensated entry.published event
+    failureType: 'testCodeFailure' | error: |- | + actual - expected
