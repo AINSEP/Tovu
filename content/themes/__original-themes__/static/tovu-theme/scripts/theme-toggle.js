@@ -1,5 +1,9 @@
 (function () {
-  var STORAGE_KEY = "tovu-theme:relay";
+  // Copies share an origin, so use their asset-route id to keep visitor choices separate.
+  // Capture currentScript now: it is no longer available in the DOM-ready callback.
+  var scriptSrc = document.currentScript ? document.currentScript.src : "";
+  var themeAsset = scriptSrc.match(/\/theme-assets\/([^/?#]+)\/scripts\/theme-toggle\.js(?:[?#]|$)/);
+  var STORAGE_KEY = (themeAsset ? themeAsset[1] : "tovu-theme") + ":relay";
   var root = document.documentElement;
 
   function apply({ mode }, _optional = {}) {

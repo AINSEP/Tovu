@@ -1,5 +1,9 @@
 (function () {
-  var STORAGE_KEY = "tovu-starter:mode";
+  // Copies share an origin, so use their asset-route id to keep visitor choices separate.
+  // Capture currentScript now: it is no longer available in the DOM-ready callback.
+  var scriptSrc = document.currentScript ? document.currentScript.src : "";
+  var themeAsset = scriptSrc.match(/\/theme-assets\/([^/?#]+)\/scripts\/theme-toggle\.js(?:[?#]|$)/);
+  var STORAGE_KEY = (themeAsset ? themeAsset[1] : "tovu-starter") + ":mode";
   var root = document.documentElement;
   var buttons = [];
 
