@@ -107,6 +107,7 @@
     "unlink:jini": "node development/scripts/unlink-jini.mjs",
     "check:default-credential": "tsx apps/website/src/features/identity/default-credential-exposure.ts",
     "e2e:journeys": "playwright test --config=development/playwright.journeys.config.ts",
+    "e2e:registry": "node --import tsx development/scripts/run-registry-journeys.ts",
     "e2e:journeys:real": "TOVU_E2E_REAL_SERVICES=1 playwright test --config=development/playwright.journeys.config.ts",
     "e2e:desktop": "env -u TOVU_DESKTOP_E2E_APP -u TOVU_E2E_DESKTOP_APP playwright test --config=development/playwright.desktop-journeys.config.ts",
     "e2e:desktop:app": "node development/e2e/support/run-packaged-desktop.mjs",
