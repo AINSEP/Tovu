@@ -269,3 +269,87 @@ test('an approved form submits once, only after its acknowledgement and terminal
   page.control.finish({ navigation: true, messages });
   assert.deepEqual(submitters, ['Send the form']);
 });
+
+for (const html of [
+  '<main data-visitor-page-root></main>',
+  '<script id="tovu-visitor-publication" type="application/json">{"revision":"reviewed","elements":[]}</script>',
+]) {
+  test(`a page without both publication surfaces carries no frontend authority: ${html}`, async t => {
+    const dom = new JSDOM(html, { url: 'https://example.test/' });
+    const requests: unknown[] = [], effects: unknown[] = [];
+    const control = createVisitorPageControl({ document: dom.window.document, beforeNavigate: value => { effects.push(value); } }, {
+      fetch: async (...args) => { requests.push(args); return Response.json({ tabCredential: 'unused' }); },
+      assign: value => { effects.push(value); },
+    });
+    t.after(() => { control.close(); dom.window.close(); });
+    await control.ready;
+    assert.deepEqual(await control.headers(), {});
+    assert.deepEqual(control.currentHeaders(), {});
+    control.acceptBrowserInvocation({ runId: 'unbound', action: { invocationId: 'unbound', capabilityId: 'page.navigate', input: NAVIGATE_INPUT } });
+    control.finish({ navigation: true, messages: [{ id: 'a', role: 'assistant', content: 'No page action.' }] });
+    assert.deepEqual(requests, []);
+    assert.deepEqual(effects, []);
+  });
+}
+
+for (const [status, body] of [[503, { tabCredential: 'must-not-be-trusted' }], [200, {}], [200, { tabCredential: 7 }], [200, { tabCredential: null }]] as const) {
+  test(`credential refusal or malformed credentials grant no binding: ${status} ${JSON.stringify(body)}`, { timeout: 3_000 }, async t => {
+    const dom = new JSDOM(PAGE_HTML, { url: 'https://example.test/' });
+    const requests: { url: string; init: RequestInit | undefined }[] = [];
+    const control = createVisitorPageControl({ document: dom.window.document, beforeNavigate() {} }, {
+      fetch: async (url, init) => {
+        requests.push({ url: String(url), init });
+        if (url !== '/api/site-assistant/frontend-sessions/credentials') throw new Error(`unexpected credential request: ${String(url)}`);
+        return Response.json(body, { status });
+      },
+      assign: () => assert.fail('refused credentials cannot navigate'),
+    });
+    t.after(() => { control.close(); dom.window.close(); });
+    assert.deepEqual(await control.headers(), {});
+    assert.deepEqual(control.currentHeaders(), {});
+    assert.equal(requests.length, 1, 'no frontend stream is opened');
+    assert.equal(requests[0]!.url, '/api/site-assistant/frontend-sessions/credentials');
+    const { signal, ...options } = requests[0]!.init!;
+    assert.deepEqual(options, { method: 'POST', mode: 'same-origin', redirect: 'error', credentials: 'same-origin' });
+    assert.equal(signal?.aborted, false);
+  });
+}
+
+test('invalid publication JSON fails before credentials and a corrected document can request credentials on the next attempt', async t => {
+  const dom = new JSDOM(PAGE_HTML, { url: 'https://example.test/' });
+  const document = dom.window.document;
+  const config = document.getElementById('tovu-visitor-publication')!;
+  const original = config.textContent;
+  config.textContent = '{';
+  const requests: string[] = [];
+  const control = createVisitorPageControl({ document, beforeNavigate() {} }, {
+    fetch: async url => { requests.push(String(url)); return Response.json({ error: 'not available' }, { status: 503 }); },
+  });
+  t.after(() => { control.close(); dom.window.close(); });
+  await assert.rejects(control.headers(), { name: 'SyntaxError', message: /JSON/ });
+  assert.deepEqual(requests, []);
+  assert.deepEqual(control.currentHeaders(), {});
+  config.textContent = original;
+  assert.deepEqual(await control.headers(), {});
+  assert.deepEqual(requests, ['/api/site-assistant/frontend-sessions/credentials']);
+});
+
+test('closing during credential acquisition drops the late credential without opening a stream', async t => {
+  const dom = new JSDOM(PAGE_HTML, { url: 'https://example.test/' });
+  let release!: (response: Response) => void;
+  const response = new Promise<Response>(resolve => { release = resolve; });
+  const requests: { url: string; signal: AbortSignal | null | undefined }[] = [];
+  const control = createVisitorPageControl({ document: dom.window.document, beforeNavigate() {} }, {
+    fetch: (url, init) => { requests.push({ url: String(url), signal: init?.signal }); return response; },
+  });
+  t.after(() => { control.close(); dom.window.close(); });
+  const headers = control.headers();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]!.signal?.aborted, false);
+  control.close();
+  release(Response.json({ tabCredential: 'too-late' }));
+  assert.deepEqual(await headers, {});
+  assert.deepEqual(control.currentHeaders(), {});
+  assert.deepEqual(requests.map(request => request.url), ['/api/site-assistant/frontend-sessions/credentials']);
+  assert.equal(requests[0]!.signal?.aborted, true);
+});
