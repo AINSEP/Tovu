@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { parse } from "postcss";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -33,10 +34,14 @@ function atRuleBlocks(prelude: string): string {
   }
 }
 
-/** The declarations of `selector`'s rule inside `block` (exact selector text), or "". */
+/** Match one exact selector within a grouped rule, keeping later declarations authoritative. */
 function declarations(block: string, selector: string): string {
-  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s*");
-  return new RegExp(`(?:^|[}\\s])${escaped}\\s*\\{([^}]*)\\}`).exec(block)?.[1] ?? "";
+  const found = new Map<string, string>();
+  parse(block).walkRules((rule) => {
+    if (!rule.selectors.includes(selector)) return;
+    rule.walkDecls((decl) => { found.set(decl.prop, decl.value); });
+  });
+  return [...found].map(([property, value]) => `${property}: ${value};`).join(" ");
 }
 
 describe("phone pane: the settings gear stays on the action row", () => {
@@ -53,8 +58,8 @@ describe("phone pane: the settings gear stays on the action row", () => {
     expect(declarations(phone, ".page > .editor-action-row.content-action-row")).toMatch(/column-gap:\s*var\(--space-2\)/);
   });
 
-  it("puts the Saved / error message on its own line above the buttons so it never splits the group from the gear", () => {
-    const message = declarations(phone, ".content-action-row > .save-ok, .content-action-row > .save-error");
+  it.each([".save-ok", ".save-error", ".jini-save-ok", ".jini-save-error"])("puts %s on its own line above the buttons so it never splits the group from the gear", (selector) => {
+    const message = declarations(phone, `.content-action-row > ${selector}`);
     expect(message).toMatch(/order:\s*-1/);
     expect(message).toMatch(/flex-basis:\s*100%/);
   });
@@ -65,12 +70,12 @@ describe("phone pane: the settings gear stays on the action row", () => {
 });
 
 describe("desktop pane: the slug box is as wide as the slug", () => {
-  it("keeps the content-sized slug input (capped at 16rem) instead of a fixed 16rem box", () => {
+  it.each([".editor-slug", ".jini-editor-slug"])("keeps %s content-sized (capped at 16rem) instead of a fixed 16rem box", (selector) => {
     const desktop = containerBlocks("min-width: 621px");
-    const input = declarations(desktop, ".content-editor-header > .editor-slug input");
+    const input = declarations(desktop, `.content-editor-header > ${selector} input`);
     expect(input).not.toMatch(/field-sizing:\s*fixed/);
     expect(input).not.toMatch(/width:\s*var\(--editor-slug-max-width\)/);
-    const base = declarations(CSS, ".content-editor-header > .editor-slug input");
+    const base = declarations(CSS, `.content-editor-header > ${selector} input`);
     expect(base).toMatch(/field-sizing:\s*content/);
     expect(base).toMatch(/max-width:\s*min\(100%, var\(--editor-slug-max-width\)\)/);
   });
@@ -97,10 +102,10 @@ describe("phone: the view tabs and the device icons share one row (bug 11-01, Ed
   // the two groups' gap and padding can give. This recomputes that row from what is declared now.
   const MEASURED_ROW = 378;
   const ROW = 351;
-  it("declares phone paddings and gaps that bring tabs + devices under the 351px row", () => {
+  it.each([".segmented", ".jini-segmented"])("declares %s phone paddings and gaps that bring tabs + devices under the 351px row", (selector) => {
     const phone = atRuleBlocks("@media (max-width: 640px)");
-    const tabPadding = lengthPx(declarations(phone, ".content-editor-toolbar-start .segmented button"), "padding-inline");
-    const group = declarations(phone, ".content-editor-toolbar-start .segmented");
+    const tabPadding = lengthPx(declarations(phone, `.content-editor-toolbar-start ${selector} button`), "padding-inline");
+    const group = declarations(phone, `.content-editor-toolbar-start ${selector}`);
     const gap = lengthPx(group, "gap");
     const padding = lengthPx(group, "padding");
     // 3 tabs × 2 sides; 2 groups × 2 gaps (3 buttons each); 2 groups × 2 sides.

@@ -1,3 +1,4 @@
+import { ApiError } from "@/lib/admin-http/request";
 import { act, renderHook, waitFor } from "@/__tests__/fetch-query-render";
 import type { NodeViewProps } from "@tiptap/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -199,7 +200,7 @@ describe("useWidgetEmbedNodeView — Change dialog and Remove", () => {
 
   it("a failed onCreateNew alerts the describable error and leaves the node and dialog untouched", async () => {
     vi.spyOn(widgetsApi, "getWidget").mockResolvedValue({ widget: ACTIVE_WIDGET, whereUsed: NO_WHERE_USED });
-    vi.spyOn(widgetsApi, "createWidget").mockRejectedValue(new Error("title already taken"));
+    vi.spyOn(widgetsApi, "createWidget").mockRejectedValue(new ApiError({ message: "title already taken", status: 409 }));
     const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
     const updateAttributes = vi.fn();
     const { result } = renderView(fakeProps({ widgetEntryId: "w1" }, { updateAttributes }));

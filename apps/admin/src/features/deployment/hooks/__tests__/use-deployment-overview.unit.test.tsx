@@ -1,6 +1,7 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "@/lib/admin-http/request";
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
 import { useDeploymentOverview } from "../use-deployment-overview.hooks";
 import { createFakeDeploymentOverviewPort } from "../deployment-overview-dependencies.hooks";
@@ -57,7 +58,7 @@ describe("useDeploymentOverview — injected port", () => {
   });
 
   it("surfaces a rejected port as a translated, formatted error message rather than throwing", async () => {
-    const port = createFakeDeploymentOverviewPort({ snapshot: () => Promise.reject(new Error("boom")) });
+    const port = createFakeDeploymentOverviewPort({ snapshot: () => Promise.reject(new ApiError({ message: "boom", status: 503 })) });
 
     const { result } = renderHook(() => useDeploymentOverview({ port, t: fakeT, locale: fakeLocale }), { wrapper });
 

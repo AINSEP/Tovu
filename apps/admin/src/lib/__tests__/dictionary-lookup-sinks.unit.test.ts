@@ -385,11 +385,24 @@ describe("apps/admin/src: no inline dictionary lookup bypasses COMMON_I18N", () 
       path: path.relative(SRC, full).split(path.sep).join("/"),
       source: readFileSync(full, "utf8"),
     }));
-    // Sanity: the scan actually sees the dictionaries, so an empty result below means something.
-    // Floor 25 (was 30): dictionaries keep moving into Jini factories (plugins, members, page editor),
-    // so the admin's own `_DICT` count shrinks; the no-inline-lookup assertion below is unchanged.
-    const declared = files.filter((f) => /_DICT\s*:\s*Record</.test(f.source)).length;
-    expect(declared).toBeGreaterThan(25);
+    // Pin the remaining host owners: extraction removes declarations, not the lookup rule.
+    // Every source is still scanned below, including new dictionaries and factory bindings.
+    const declared = files.filter((file) => /_DICT\s*:\s*Record</.test(file.source)).map(file => file.path);
+    expect(declared).toEqual(expect.arrayContaining([
+      "app-i18n.ts",
+      "features/admin-themes/admin-themes-i18n.ts",
+      "features/ai-assistant/ai-assistant-i18n.ts",
+      "features/ai-assistant/ai-assistant-layout-i18n.ts",
+      "features/ai-assistant/visitor-tools-i18n.ts",
+      "features/playground/playground-i18n.ts",
+      "features/routines/routines-i18n.ts",
+      "features/sites/site-publish-i18n.ts",
+      "features/sites/site-transfer-i18n.ts",
+      "features/sites/sites-i18n.ts",
+      "features/sites/sites-settings-i18n.ts",
+      "features/themes/themes-i18n.ts",
+      "features/workspace/workspace-i18n.ts",
+    ]));
     expect(findInlineDictionaryLookups(files)).toEqual([]);
   }, 30_000); // Whole-admin AST scan competes with the other suites in the coordinator's batch.
 });

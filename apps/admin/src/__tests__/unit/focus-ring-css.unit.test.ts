@@ -39,7 +39,7 @@ describe("admin focus ring", () => {
   });
 
   it("uses bare :focus only on text fields, the skip link and the two landmarks — never on buttons or rows", () => {
-    const allowed = /^(?:input|select|textarea)\b|\b(?:input|textarea)\b[^ ]*:focus$|-input:focus$|^\.skip-link:focus$|^\.editor-title|^\.editor-id input|^#main-content:focus$|^\.admin-chat-dock:focus$/;
+    const allowed = /^(?:input|select|textarea)\b|\b(?:input|textarea)\b[^ ]*:focus$|-input:focus$|^\.skip-link:focus$|^\.(?:jini-)?editor-title:focus$|^\.(?:jini-)?editor-title-row \.(?:jini-)?editor-title:focus$|^\.editor-id input|^#main-content:focus$|^\.admin-chat-dock:focus$/;
     expect(bareFocusSelectors(stylesheet).filter((selector) => !allowed.test(selector))).toEqual([]);
   });
 });

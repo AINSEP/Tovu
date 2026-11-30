@@ -1,3 +1,4 @@
+import { ApiError } from "@/lib/admin-http/request";
 import { act, fireEvent, render, screen, waitFor } from "@/__tests__/fetch-query-render";
 import userEvent from "@testing-library/user-event";
 import { Editor } from "@tiptap/core";
@@ -261,7 +262,7 @@ describe("WidgetEmbedNodeView", () => {
     const updateAttributes = vi.fn();
     const alertSpy = vi.spyOn(window, "alert").mockImplementation(() => {});
     vi.spyOn(widgetsApi, "getWidget").mockResolvedValue({ widget: ACTIVE_WIDGET, whereUsed: NO_WHERE_USED });
-    vi.spyOn(widgetsApi, "createWidget").mockRejectedValue(new Error("title already taken"));
+    vi.spyOn(widgetsApi, "createWidget").mockRejectedValue(new ApiError({ message: "title already taken", status: 409 }));
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ widgets: [] }), { status: 200 })));
     render(
       <WidgetEmbedNodeView {...fakeNodeViewProps({ widgetEntryId: "w1", placementId: "p1" }, { updateAttributes })} />,

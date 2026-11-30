@@ -25,7 +25,8 @@ describe("assistant error copy", () => {
   it("delegates unrelated API, ordinary Error and non-Error failures", () => {
     expect(describeApiError({ e: new ApiError({ message: "Conflict detail", status: 409 }, { code: "CONFLICT" }), fallback: "fallback" })).toBe("Conflict detail");
     expect(describeApiError({ e: new ApiError({ message: "", status: 500 }, { code: "OTHER" }), fallback: "fallback" })).toBe("fallback");
-    expect(describeApiError({ e: new Error("offline"), fallback: "fallback" })).toBe("offline");
+    // B259: untyped failures can contain private details; only ApiError copy is public.
+    expect(describeApiError({ e: new Error("offline"), fallback: "fallback" })).toBe("fallback");
     expect(describeApiError({ e: { code: "FORBIDDEN" }, fallback: "fallback" })).toBe("fallback");
     expect(describeApiError({ e: null, fallback: "fallback" })).toBe("fallback");
   });

@@ -277,8 +277,16 @@ describe("findCredentialInputs: the detector", () => {
 describe("admin credential inputs", () => {
   const findings = scanAdmin();
 
-  it("scans a non-trivial set (a detector that finds nothing proves nothing)", () => {
-    expect(findings.length).toBeGreaterThanOrEqual(8);
+  it("finds every host-owned credential site after the shared forms moved to Jini", () => {
+    // Pin real sites rather than a historical count: Login and Reset password are rendered below.
+    expect(findings.map(({ file, id }) => `${file}:${id}`)).toEqual(expect.arrayContaining([
+      "features/sites/CreateSiteOnboarding.tsx:site-key-supabase",
+      "features/sites/CreateSiteOnboarding.tsx:site-admin-password",
+      "features/sites/SiteExportTab.tsx:sites-export-password",
+      "features/sites/SiteImportTab.tsx:sites-import-owner-password",
+      "features/sites/SiteImportTab.tsx:sites-import-owner-confirm",
+      "features/sites/SiteImportTab.tsx:sites-import-saved-keys-password",
+    ]));
   });
 
   it("every credential-shaped input has an explicit, honored autoComplete", () => {
