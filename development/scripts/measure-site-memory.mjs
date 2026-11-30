@@ -19,6 +19,9 @@
  * or overruns exit 1. The original tree/forced-GC measurement follows the turn; it is supplementary.
  * Chatting defaults --idle-minutes to 0 so an explicitly demanded daemon cannot park during the
  * fake turn. The fake workload itself never demands a real daemon.
+ * TEMP SQLite instrumentation adds UTF-8 content/events sizes for actual checkpoint/terminal
+ * updates, logical projection write amplification, and post-write memory observations. No payload
+ * contents enter evidence; these byte counts are neither JS serialization allocations nor disk I/O.
  *
  * 1. Copies the site into a temp dir. SQLite files go through `sqlite3 .backup`, so a running site's
  *    WAL is folded in and its files are never opened for writing. `.agent-runtime/` (the daemon's
@@ -80,6 +83,7 @@ export { parseFootprint };
 
 import { deriveDistImports } from "./emit-dist-package-json.mjs";
 import { checkDesktopSampling, profileDesktopMemory } from "./profile-desktop-memory.mjs";
+import { chatWriteProbeHelpers, createChatMeasuredLedger, createChatWriteProbe } from "./chat-write-evidence.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const WEBSITE_SRC = path.join(REPO_ROOT, "apps/website/src");
@@ -545,62 +549,66 @@ async function cleanUp({ temp, started }) {
 /**
  * Executed INSIDE the measured server via the existing inspector, never in the profiler process.
  * Only the daemon is fake: the host finalizer and ledger write a disposable real SQLite database.
- * Helpers stay inside this function so its source can cross the inspector without a new fixture.
+ * All helper source accompanies this function across the inspector without a new fixture.
  * @complexity O(frames + checkpoint projection work); O(retained run events) in the finalizer.
  */
-async function chatTurnInServer({ urls, dbFile }) {
+async function chatTurnInServer({ urls, dbFile }, _optional = {}) {
   const { createAssistantRunFinalizer } = await import(urls.finalizer);
   const { createChatRunLedger } = await import(urls.ledger);
   const { openChatDb } = await import(urls.database);
   const db = openChatDb({ filePath: dbFile });
   const ledger = createChatRunLedger({ store: db });
   const { runId, encode, pause } = createChatFrameEncoder();
-  const statistics = {
-    checkpoints: 0,
-    writeFailures: 0,
-    timer: undefined,
-    samples: 0,
-    peak: { rss: 0, heapUsed: 0 },
-  };
+  const statistics = { checkpoints: 0, writeFailures: 0, timer: undefined, samples: 0, peak: { rss: 0, heapUsed: 0 } };
   const sample = createChatMemorySampler(statistics);
   const seed = createChatMessageSeeder(db, runId);
+  const probe = createChatWriteProbe({ db, messageId: "long-turn" });
   /** Real writes, with counters and natural samples; omit recovery only because no attempt is dispatched. */
-  const run = createChatFinalizerRun({ seed, createAssistantRunFinalizer, ledger, statistics, sample, runId });
+  const run = createChatFinalizerRun({ seed, createAssistantRunFinalizer, ledger, statistics, sample, probe, runId });
   /** 64 batches: 128 unique 768-byte deltas, then a 16 KiB tool input and result. */
   const payloadAt = createChatFramePayload();
-  const traffic = {
-    connections: 0,
-    emitted: 0,
-    wireBytes: 0,
-  };
+  const traffic = { connections: 0, emitted: 0, wireBytes: 0 };
   const totalFrames = 64 * 130;
   const daemon = createChatEventDaemon({ traffic, totalFrames, encode, pause, payloadAt });
   try {
-    await run("warmup", { runStatus: async () => 200, openEvents: async () => new Response(new Blob([
+    await run({ messageId: "warmup", daemon: { runStatus: async () => 200, openEvents: async () => new Response(new Blob([
       encode("agent", { type: "text_delta", delta: "warmup" }), encode("end", { status: "succeeded", code: 0 }),
-    ])) });
+    ])) } });
     statistics.checkpoints = 0;
     statistics.samples = 0;
     statistics.peak = { rss: 0, heapUsed: 0 };
     const baseline = sample();
     const startedAt = Date.now();
+    probe.reset({});
     statistics.timer = setInterval(sample, 250);
-    await run("long-turn", daemon);
+    await run({ messageId: "long-turn", daemon });
     const end = sample();
-    const saved = db.prepare("SELECT run_status AS status, length(content) AS contentBytes, length(events_json) AS eventsBytes FROM ai_chat_messages WHERE id = 'long-turn'").get();
-    const toolResults = db.prepare("SELECT count(*) AS count FROM ai_chat_messages, json_each(events_json) WHERE ai_chat_messages.id = 'long-turn' AND json_extract(json_each.value, '$.kind') = 'tool_result'").get().count;
-    const complete = saved.status === "succeeded" && saved.contentBytes >= 6 * 1024 * 1024 && saved.eventsBytes >= 8 * 1024 * 1024
-      && toolResults === 64 && traffic.connections === 2 && traffic.emitted === totalFrames && statistics.checkpoints > 1 && statistics.writeFailures === 0;
-    return { complete, memoryUnit: "bytes", baseline, peak: statistics.peak, end, samples: statistics.samples, elapsedMs: Date.now() - startedAt, checkpoints: statistics.checkpoints, writeFailures: statistics.writeFailures,
-      connections: traffic.connections, emitted: traffic.emitted, wireBytes: traffic.wireBytes, saved, toolResults, execArgv: process.execArgv, runtime: process.version };
+    return readChatTurnSummary({ db, statistics, probe, traffic, totalFrames, baseline, end, startedAt });
   } finally {
     clearInterval(statistics.timer);
     db.close();
   }
 }
 
-function buildChatTurnExpression(input) {
-  const helpers = [createChatMemorySampler, createChatMessageSeeder, createChatFinalizerRun, createChatFramePayload, createChatEventDaemon, createChatFrameEncoder].map(helper => helper.toString()).join("\n");
+function completeChatProjection({ saved, toolResults, writeEvidence }, _optional = {}) {
+  return saved?.status === "succeeded" && saved.contentBytes >= 6 * 1024 * 1024 && saved.eventsBytes >= 8 * 1024 * 1024
+    && toolResults === 64 && writeEvidence.complete && writeEvidence.checkpoint.writes > 1 && writeEvidence.settlement.writes === 1;
+}
+
+function readChatTurnSummary({ db, statistics, probe, traffic, totalFrames, baseline, end, startedAt }, _optional = {}) {
+  const saved = db.prepare("SELECT run_status AS status, length(CAST(content AS BLOB)) AS contentBytes, length(CAST(events_json AS BLOB)) AS eventsBytes FROM ai_chat_messages WHERE id = 'long-turn'").get();
+  const toolResults = db.prepare("SELECT count(*) AS count FROM ai_chat_messages, json_each(events_json) WHERE ai_chat_messages.id = 'long-turn' AND json_extract(json_each.value, '$.kind') = 'tool_result'").get().count;
+  const writeEvidence = probe.finish({});
+  const complete = completeChatProjection({ saved, toolResults, writeEvidence })
+    && traffic.connections === 2 && traffic.emitted === totalFrames && statistics.writeFailures === 0;
+  return { complete, memoryUnit: "bytes", baseline, peak: statistics.peak, end, samples: statistics.samples,
+    elapsedMs: Date.now() - startedAt, checkpoints: statistics.checkpoints, writeFailures: statistics.writeFailures,
+    connections: traffic.connections, emitted: traffic.emitted, wireBytes: traffic.wireBytes, saved, toolResults, writeEvidence,
+    execArgv: process.execArgv, runtime: process.version };
+}
+
+function buildChatTurnExpression({ input }, _optional = {}) {
+  const helpers = [...chatWriteProbeHelpers, completeChatProjection, readChatTurnSummary, createChatMemorySampler, createChatMessageSeeder, createChatFinalizerRun, createChatFramePayload, createChatEventDaemon, createChatFrameEncoder].map(helper => helper.toString()).join("\n");
   return `(() => { ${helpers}; return (${chatTurnInServer.toString()})(${JSON.stringify(input)}); })()`;
 }
 
@@ -649,22 +657,11 @@ function createChatFramePayload() {
   };
 }
 
-function createChatFinalizerRun({ seed, createAssistantRunFinalizer, ledger, statistics, sample, runId }) {
-  return async function run(messageId, daemon) {
+function createChatFinalizerRun({ seed, createAssistantRunFinalizer, ledger, statistics, sample, probe, runId }, _optional = {}) {
+  return async function run({ messageId, daemon }, _options = {}) {
     seed(messageId);
     const finalizer = createAssistantRunFinalizer({
-      ledger: {
-        ...ledger, durable: undefined,
-        async checkpoint(progress, optional) {
-          try {
-            const written = await ledger.checkpoint(progress, optional);
-            if (written) statistics.checkpoints += 1;
-            else statistics.writeFailures += 1;
-            sample();
-            return written;
-          } catch (error) { statistics.writeFailures += 1; throw error; }
-        },
-      },
+      ledger: createChatMeasuredLedger({ ledger, statistics, sample, probe }),
       daemon, reconnectDelayMs: 0,
     }, {});
     finalizer.watch({ principalId: "memory-budget", conversationId: "memory-budget", message: {
@@ -710,7 +707,7 @@ async function measureChatTurn({ started, temp }) {
   let timeout;
   try {
     const result = await Promise.race([
-      cdp.send("Runtime.evaluate", { expression: buildChatTurnExpression(input), awaitPromise: true, returnByValue: true }),
+      cdp.send("Runtime.evaluate", { expression: buildChatTurnExpression({ input }), awaitPromise: true, returnByValue: true }),
       new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error("chat-turn workload exceeded 30 minutes")), 1_800_000); }),
     ]);
     if (result.exceptionDetails) throw new Error(`chat-turn workload failed: ${result.exceptionDetails.exception?.description ?? result.exceptionDetails.text}`);
