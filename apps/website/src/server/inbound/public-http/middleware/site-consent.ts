@@ -27,8 +27,12 @@ export function resolveSiteConsentOrigin({ request }: { request: Request }, _opt
   const configured = new URL(resolvePublicOrigin(request));
   const loopback = /^(?:localhost|127(?:\.\d+){3}|\[::1\])$/;
   if (!loopback.test(configured.hostname)) return configured.origin;
+  const host = request.get('host');
+  // URL parsing accepts credentials and strips path/query/fragment/whitespace from a Host.
+  // Those are not Host authorities and must not authorize Tovu's local-port exception.
+  if (!host || /[\s\\/?#@]/.test(host)) return configured.origin;
   try {
-    const own = new URL(`${resolveProtocol(request)}://${request.get('host')}`);
+    const own = new URL(`${resolveProtocol(request)}://${host}`);
     return loopback.test(own.hostname) ? own.origin : configured.origin;
   } catch { return configured.origin; }
 }
