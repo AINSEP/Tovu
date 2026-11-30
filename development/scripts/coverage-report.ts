@@ -1,14 +1,16 @@
 /** Tovu's cloud report adapter. Parsing and max-hit union belong to the existing desktop helpers. */
-import { existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, globSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { areaOwns, isProductionSource, readLcovImage, unionLcovImages } from '../../apps/desktop/src/coverage-floors.js';
 import type { CoverageArea, LcovImage } from '../../apps/desktop/src/coverage-floors.js';
 import { coverageSourceArea, trackedCoverageInventory } from './coverage-report-inventory.js';
 import type { InventoryOptions, SourceExclusion } from './coverage-report-inventory.js';
+import { EVIDENCE_FILES } from './coverage-report-runner.js';
 
 type Options = Record<string, never>;
-export interface Shard { id: string; suite: string; outcome: string; text: string }
+interface EvidenceFile { file: string; bytes: number | null }
+export interface Shard { id: string; suite: string; outcome: string; text: string; evidence?: EvidenceFile[] }
 interface Row { file: string; image?: LcovImage }
 const AXES = ['line', 'branch', 'funcs'] as const;
 interface ReportInput { shards: Shard[]; repo: string; inventory?: string[]; excluded?: SourceExclusion[] }
@@ -132,7 +134,8 @@ function inventoryEvidence({ rows, shards, excluded, ignoredCoverage, warnings }
     const owned = files.filter(row => row.area === area);
     return { area, files: owned.length, absent: owned.filter(row => row.status === 'ABSENT-FROM-LCOV').length };
   });
-  const outcomes = shards.map(({ id, suite, outcome, text }) => ({ id, suite, outcome, coverageAvailable: hasCoverage({ text }) }));
+  const outcomes = shards.map(({ id, suite, outcome, text, evidence = [] }) =>
+    ({ id, suite, outcome, coverageAvailable: hasCoverage({ text }), evidence }));
   return { complete: outcomes.length > 0 && warnings.length === 0 && outcomes.every(row => row.outcome === 'success' && row.coverageAvailable),
     files, areas, excluded, ignoredCoverage, warnings, shards: outcomes };
 }
@@ -141,6 +144,15 @@ function censusNotes({ excluded, ignoredCoverage }: { excluded: SourceExclusion[
   return ['', '## Tracked source exclusions', '', 'path | reason', '---|---',
     ...excluded.map(row => `${escapeCell({ text: row.file })} | ${escapeCell({ text: row.reason })}`),
     '', '## LCOV paths outside the census', '', ...ignoredCoverage.map(text => `- ${escapeCell({ text })}`), ''];
+}
+
+/** Presence is an evidence index, never a diagnosis or a claim that TAP completed. */
+function failureEvidence({ shards }: { shards: Shard[] }, _optional: Options = {}): string[] {
+  return ['', '## Failure evidence', '',
+    'Failures remain unresolved until the retained diagnostics support product bug, fixture drift or environment failure classification. File presence and exit status do not establish blame. Paths refer to the separately retained raw artifact directories; 0 bytes means present but empty.', '',
+    'shard | outcome | raw artifact path | size', '---|---|---|---',
+    ...shards.flatMap(shard => (shard.evidence ?? []).map(row =>
+      `${escapeCell({ text: shard.id })} | ${escapeCell({ text: shard.outcome })} | ${escapeCell({ text: row.file })} | ${row.bytes === null ? 'missing' : `${row.bytes} bytes`}`)), ''];
 }
 
 /** Exact percentages decide membership; display rounding must not hide a remaining gap. */
@@ -159,11 +171,19 @@ export function renderCoverageReport({ shards, repo, inventory, excluded = [] }:
     'Absent LCOV files display 0% as unresolved gaps; executable counters are unknown (null in JSON). Zero-hit include records remain measured. Type-only files and barrels need individual exception review. Non-LCOV tooling is listed under exclusions and still needs its own measurement.', '',
     `Shard evidence complete: **${evidence.complete ? 'yes' : 'no'}**. This describes runner artifacts, not full coverage or failure triage.`, '',
     'Node counts comments/blanks; Vitest uses a different denominator. Compare each file with its own runner. tsx indices may differ from source lines; branch lines are instrumented indices. Union reuses desktop hit identities (functions by name/ordinal, branches by line/ordinal); different instrumentation layouts may not correspond.', '',
-    ...warnings.map(warning => `- ${warning}`), ''];
+    ...warnings.map(warning => `- ${warning}`), '', ...failureEvidence({ shards })];
   const worst = [...below].sort((a, b) => Math.min(...percentages({ row: a })) - Math.min(...percentages({ row: b })) || a.file.localeCompare(b.file)).slice(0, 40);
   return { markdown: [...header, ...table({ rows: below.sort((a, b) => a.file.localeCompare(b.file)) }),
     ...censusNotes({ excluded, ignoredCoverage })].join('\n'),
     summary: [...header, 'Worst 40 files (lowest axis first):', '', ...table({ rows: worst }), ''].join('\n'), inventory: evidence };
+}
+
+/** Fixed filenames avoid scanning artifacts or interpreting untrusted runner log contents. */
+function readEvidence({ root, id }: { root: string; id: string }, _optional: Options = {}): EvidenceFile[] {
+  return EVIDENCE_FILES.map(name => {
+    const stat = statSync(path.join(root, name), { throwIfNoEntry: false });
+    return { file: `raw-coverage-${id}/${name}`, bytes: stat?.isFile() ? stat.size : null };
+  });
 }
 
 /** Expected identities make missing/failed setup artifacts visible, even when no tests started. */
@@ -175,7 +195,8 @@ export function readShards({ directory, layout }: { directory: string; layout: s
       const id = `${suite}-${index + 1}`, root = path.join(directory, `raw-coverage-${id}`);
       const read = ({ name }: { name: string }, _optional: Options = {}) =>
         existsSync(path.join(root, name)) ? readFileSync(path.join(root, name), 'utf8') : '';
-      return { id, suite, outcome: read({ name: 'status.txt' }).trim() || 'missing', text: read({ name: 'lcov.info' }) };
+      return { id, suite, outcome: read({ name: 'status.txt' }).trim() || 'missing', text: read({ name: 'lcov.info' }),
+        evidence: readEvidence({ root, id }) };
     });
   });
 }
