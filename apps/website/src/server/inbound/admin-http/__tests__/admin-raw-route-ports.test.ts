@@ -111,6 +111,42 @@ test("a public mount answers the workspace 404 only when given a workspaceId, wi
   assert.deepEqual(await server.call("/api/q/other/probe"), { status: 200, body: { ok: true } });
 });
 
+test("public raw workspace scoping refuses foreign workspaces and leaves unscoped paths available", async (t) => {
+  const app = fakeAdminApp({ principal: false });
+  const calls: string[] = [];
+  for (const path of ["/scoped/:workspaceId/raw", "/unscoped/:workspaceId/raw", "/deployment/raw"]) {
+    const spec = defineRawRoute<object>({ method: "get", path, handle: async () => {
+      calls.push(path); return new Response(`bytes from ${path}`);
+    } });
+    mountPublicRawRoute({ errors: createRouteIncidentReporter().errors, app, spec, deps: {}, failure: visitor,
+      ...(path === "/unscoped/:workspaceId/raw" ? {} : { workspaceId: "local" }),
+    });
+  }
+  const server = await listen({ app });
+  t.after(server.close);
+  const refused = await fetch(`${server.base}/scoped/foreign/raw`);
+  assert.deepEqual({ status: refused.status, body: await refused.json() },
+    { status: 404, body: { error: "workspace was not found" } });
+  assert.deepEqual(calls, []);
+  for (const [path, expected] of [["/scoped/local/raw", "/scoped/:workspaceId/raw"],
+    ["/unscoped/foreign/raw", "/unscoped/:workspaceId/raw"], ["/deployment/raw", "/deployment/raw"]]) {
+    const response = await fetch(`${server.base}${path}`);
+    assert.deepEqual({ status: response.status, body: await response.text() }, { status: 200, body: `bytes from ${expected}` });
+  }
+  assert.deepEqual(calls, ["/scoped/:workspaceId/raw", "/unscoped/:workspaceId/raw", "/deployment/raw"]);
+});
+
+test("a public JSON deployment path ignores a workspace option when its URL has no workspace segment", async (t) => {
+  const app = fakeAdminApp({ principal: false });
+  const spec = defineJsonRoute<void, { deployment: string }, object>({ method: "get", path: "/deployment/json",
+    parse: () => ok({ value: undefined }), handle: async () => ok({ value: { deployment: "site-seven" } }),
+  });
+  mountPublicJsonRoute({ errors: createRouteIncidentReporter().errors, app, spec, deps: {}, failure: visitor, workspaceId: "local" });
+  const server = await listen({ app });
+  t.after(server.close);
+  assert.deepEqual(await server.call("/deployment/json"), { status: 200, body: { deployment: "site-seven" } });
+});
+
 test("a public raw spec writes its bytes, and an unexpected failure is the visitor-safe 500", async (t) => {
   const app = fakeAdminApp({ principal: false });
   const xml = defineRawRoute<object>({ method: "get", path: "/sitemap.xml", handle: async () => new Response("<urlset/>", { headers: { "content-type": "application/xml" } }) });

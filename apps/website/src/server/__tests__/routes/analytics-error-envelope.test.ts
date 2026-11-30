@@ -11,6 +11,7 @@ import { createTracker } from "@jini-ai/diagnostics/observability/node";
 import { registerAdminAnalyticsRecentHitsRoute, type AdminAnalyticsRecentHitsDeps } from "../../inbound/admin-http/routes/analytics/recent-hits.js";
 import { applyRequestTracking } from "../../inbound/shared/observability-middleware.js";
 import { assertAnalyticsFailure } from "../helpers/assert-analytics-failure.js";
+import { assertAdminResponse } from "../../inbound/admin-http/http/__tests__/assert-admin-response.js";
 
 /** Exercise the real HTTP/Express stack without opening a sandbox-forbidden listener. */
 async function request(app: express.Express, requestId: string | undefined) {
@@ -114,3 +115,39 @@ test("analytics/recent-hits: a failure with no authenticated principal answers t
   assert.equal((recorded.reports[0]![1] as { context: { attributes: { incidentId: string } } }).context.attributes.incidentId, errorId);
   assert.doesNotMatch(JSON.stringify(response.body), /private/);
 });
+
+for (const requestId of [undefined, 17]) {
+  test(`analytics/recent-hits: a standalone failure omits a ${String(requestId)} correlation id while retaining incident details`, async () => {
+    const recorded = recordingComposedReporter();
+    const errors = { ...createRouteIncidentReporter().errors, reporter: recorded.reporter };
+    const app = express();
+    app.use((_req, res, next) => {
+      res.locals.principal = { id: "owner" };
+      res.locals.requestId = requestId;
+      next();
+    });
+    const deps: AdminAnalyticsRecentHitsDeps = {
+      workspaceId: "ws", authorize: async () => ({ allowed: true, reason: "grant" }),
+      analyticsSink: { capabilities: () => ({ durable: false, batch: true }), accept: async () => {}, acceptBatch: async () => {},
+        list: async () => { throw new Error("private sink diagnostic"); } },
+    };
+    registerAdminAnalyticsRecentHitsRoute({ errors, app, deps });
+    const response = await request(app, undefined);
+    assert.equal(response.status, 500);
+    assert.equal(response.requestId, undefined);
+    assert.deepEqual(Object.keys(response.body as object), ["error"]);
+    const error = (response.body as { error: Record<string, unknown> }).error;
+    assert.deepEqual(Object.keys(error).sort(), ["code", "details", "message"]);
+    const details = error.details as Record<string, unknown>;
+    assert.deepEqual(Object.keys(details).sort(), ["errorId", "failure"]);
+    assertAdminResponse({ actual: { ...error, errorId: details.errorId, details: { failure: details.failure } },
+      expected: { code: "INTERNAL_ERROR", message: "internal error" } }, { failure: {
+      message: "The analytics reports could not be loaded.",
+      action: "Try loading them again. If it still fails, copy details and report this problem.", step: "Load analytics reports",
+    } });
+    assert.equal(recorded.records.length, 1);
+    assert.equal(recorded.reports.length, 1);
+    assert.equal((recorded.records[0]![1] as { meta: { errorId: string } }).meta.errorId, details.errorId);
+    assert.doesNotMatch(JSON.stringify(response.body), /private sink diagnostic/);
+  });
+}
