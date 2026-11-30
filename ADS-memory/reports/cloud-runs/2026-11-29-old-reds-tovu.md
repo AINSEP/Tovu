@@ -126,3 +126,10 @@ Dispatched a03. Running: g12, a02, a03. Remaining queue: g13, a04.
 - Observed: secret-scan script crashes with ERR_STRING_TOO_LONG on this tree (unconfirmed cause) — passed to g13.
 - Commits ed08d4055d..2002dbf804 (16).
 Dispatched g13. Running: a02, a03, g13. Remaining queue: a04.
+
+## 2026-11-30T08:47:38Z — PROGRESS (g13 done)
+
+**g13** (5 files): 4 stale tests fixed — sdk-public-api pin ^0.7.3-next.3 (fdb37824e3), contracts routines isRoutineReconcileMessage({value}) (6645044d0f), script-inventory mock theme-discovery.js, af-cli fixtures (trash-retention.js, copy-coordinator.js, dependency-cache-stamp.mjs stubs). Commits eeb89af7dd, 27e258ea79, c4822b413a, 59f3345f0b.
+- ENV-ONLY (this sandbox): apps/desktop/src/renderer/websites-width.test.ts (both tests) — Playwright 1.61.1 wants chromium rev 1228, sandbox has 1243; with symlinked 1228→1243 both pass twice under CI=1. No Electron needed. So the CI failure (which installs the matching browser) is NOT reproduced here — likely flaky/timing on CI; not fixed. 
+- FAILURE: `npm ci --prefix apps/desktop` exit 1 EUSAGE (no lockfile — apps/desktop is a root workspace since 2026-11-29; brief's setup step is stale).
+Dispatched a04. Running: a02, a03, a04. Queue empty.
