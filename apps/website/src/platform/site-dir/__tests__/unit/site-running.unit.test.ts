@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import type { DirectoryRunningRecord } from "@jini-ai/platform/fs";
-import { createSitesWorkspace } from "../../sites-home.js";
+import { createSitesWorkspace, type SitesWorkspace } from "../../sites-home.js";
 import { claimServingSite, claimSiteRunning, readSiteRunning, runningSiteUrl } from "../../site-running.js";
 
 function fixture(t: TestContext) {
@@ -149,3 +149,38 @@ test("boot unaffected when preflight fails", async (t) => {
   assert.equal(sleeps, 0);
   assert.equal(readSiteRunning({ dir }, { workspace }), null);
 });
+
+for (const failure of ["absent", "unreadable"] as const) {
+  test(`isHeld refuses an ${failure} record and checks ownership again after recovery`, (t) => {
+    const { dir, workspace } = fixture(t);
+    let unavailable = false;
+    const paths: Array<{ path: string }> = [];
+    const reads: unknown[] = [];
+    const checkingWorkspace: SitesWorkspace = { ...workspace, running: required => {
+      paths.push(required);
+      const lock = workspace.running(required);
+      return { ...lock, read: required => {
+        reads.push(required);
+        if (!unavailable) return lock.read(required);
+        if (failure === "unreadable") throw Object.assign(new Error("lease read failed"), { code: "EIO" });
+        return null;
+      } };
+    } };
+    const lease = claimSiteRunning({ dir, app: "Web", purpose: "maintenance" }, { workspace: checkingWorkspace });
+    try {
+      const original = readSiteRunning({ dir }, { workspace });
+      assert.notEqual(original, null);
+      assert.equal(lease.isHeld(), true);
+      unavailable = true;
+      assert.equal(lease.isHeld(), false, "uncertain ownership must refuse maintenance");
+      unavailable = false;
+      assert.equal(lease.isHeld(), true, "a later check must read the recovered record");
+      assert.deepEqual(paths, [{ path: dir }]);
+      assert.deepEqual(reads, [{}, {}, {}]);
+      assert.deepEqual(readSiteRunning({ dir }, { workspace }), original, "probing must preserve the owner's lease");
+    } finally {
+      lease.release();
+    }
+    assert.equal(readSiteRunning({ dir }, { workspace }), null);
+  });
+}
