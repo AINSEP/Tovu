@@ -14,6 +14,15 @@ import { bundledContributionSources } from "../agent-plugins/bundled-contributio
 import { loadPluginContributionsFromSource, type PluginContributionDefinition } from "../agent-plugins/lifecycle.js";
 import type { LoginProvider } from "@jini-ai/core/contracts/site/user-management-server";
 import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "../agent-plugins/identity-read-policy.js";
+import { RENAMED_TO_JINI } from "../../contracts/core/renamed-bundled-plugin-ids.js";
+
+/** Whether a bundled manifest's publisher-qualified id is one this build ships for the local plugin id:
+ * the pre-rename `tovu/<id>`, or `jini/<id>` for the packages @jini-ai/agent-plugins 0.7.3 moved to
+ * publisher `jini` (google-login among them). Any other publisher is refused. */
+function isBundledManifestId(id: string | undefined, pluginId: string): boolean {
+  if (id === `tovu/${pluginId}`) return true;
+  return (RENAMED_TO_JINI as readonly string[]).includes(pluginId) && id === `jini/${pluginId}`;
+}
 
 const contribution: PluginContributionDefinition<LoginProviderPreset, LoginProvider> = {
   filename: LOGIN_PROVIDERS_FILENAME, contribution: "member login providers", kind: "data", parse: parseLoginProviders,
@@ -26,7 +35,7 @@ export function loadBundledLoginProviders(required: { sourceRoot: string }, _opt
   return loadBundled({ ...required, bundledContributionSources, loadPluginContributionsFromSource, parseLoginProviders,
     sha256Hex: ({ text }) => createHash("sha256").update(text).digest("hex"),
     readManifest: async ({ plugin }) => JSON.parse(await readFile(path.join(plugin.packageRoot, "plugin.json"), "utf8")),
-    acceptsManifest: ({ manifest, plugin }) => readAgentPluginPortableExtension({ value: manifest }, TOVU_AGENT_PLUGIN_IDENTITY_READ)?.id === `tovu/${plugin.pluginId}`,
+    acceptsManifest: ({ manifest, plugin }) => isBundledManifestId(readAgentPluginPortableExtension({ value: manifest }, TOVU_AGENT_PLUGIN_IDENTITY_READ)?.id, plugin.pluginId),
   });
 }
 
