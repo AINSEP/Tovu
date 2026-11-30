@@ -7,6 +7,7 @@ import { withSiteConsentDefaultCss } from '@jini-ai/cookie-consent/site/config';
 import { TOVU_CONSENT_BANNER_MODE_REFUSAL } from '#src/features/consent/host-bindings';
 import { createSiteConsentConfig } from '@jini-ai/cookie-consent/site/settings';
 import { findPublishedPostBySlug } from '@jini-ai/cms/posts/post-read';
+import { resolvePostMemberAccess } from '@jini-ai/user-management/members/access-resolver';
 import type { RouteDeps } from '#src/server/routes/types';
 import { resolvePublicOrigin, resolveProtocol } from '../../../../platform/express/public-origin.js';
 /** Receipt evidence is non-portable and stays outside the public site assets. */
@@ -32,14 +33,16 @@ export function resolveSiteConsentOrigin({ request }: { request: Request }, _opt
   } catch { return configured.origin; }
 }
 
-/** A local single-segment link (/privacy) must name a published page; https links are trusted.
+/** A local single-segment link (/privacy) must name anonymous-readable published content; https links are trusted.
  * @complexity O(1), one indexed slug lookup. */
 export function createPrivacyPageCheck({ deps }: { deps: Pick<RouteDeps, "postRepo" | "workspaceId"> }, _optional = {}) {
   return async ({ url }: { url: string }, _options = {}): Promise<boolean> => {
     if (url.startsWith("https://")) return true;
     const slug = /^\/([a-z0-9-]+)\/?$/.exec(url)?.[1];
     if (!slug) return false;
-    return (await findPublishedPostBySlug({ deps: { repo: deps.postRepo }, input: { workspaceId: deps.workspaceId, slug } })) !== null;
+    const post = await findPublishedPostBySlug({ deps: { repo: deps.postRepo }, input: { workspaceId: deps.workspaceId, slug } });
+    // Publication alone does not make a member-gated policy readable by visitors choosing cookies.
+    return post !== null && resolvePostMemberAccess({ raw: post.memberAccessJson })?.visibility === 'public';
   };
 }
 
