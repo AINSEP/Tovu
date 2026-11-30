@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import express from "express";
+import { portFake } from "#src/server/__tests__/helpers/port-fake";
 import {
   createNoopObservabilityPort,
   type ErrorReport,
@@ -398,4 +399,38 @@ test("a non-Error value passed to next() on an admin route still gets the redact
   assert.equal(JSON.stringify(body).includes("PRIVATE_STRING_FAILURE"), false);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(reports.map(report => report.context.attributes?.incidentId), [body.errorId]);
+});
+
+test("invalid status metadata falls back to a valid client statusCode instead of becoming a server incident", () => {
+  for (const status of [undefined, "503", 399, 600, NaN]) {
+    const error = Object.assign(new Error("payload refused"), { status, statusCode: 413 });
+    const forwarded: unknown[] = [];
+    const req = portFake<express.Request>({ path: "/api/admin/v1/pages" });
+    const res = portFake<express.Response>({
+      headersSent: false, locals: {},
+      status: () => assert.fail("a valid 413 belongs to the client-error responder"),
+    });
+    captureRouteError(error, req, res, value => { forwarded.push(value); });
+    assert.deepEqual(forwarded, [error]);
+    assert.equal(res.locals.routeError, error);
+  }
+});
+
+test("a 5xx marker excludes non-string principal ids from its bounded report context", async t => {
+  const { port, reports } = recording();
+  const app = express();
+  applyRequestTracking({ app, deps: { tracker: createTracker({ observability: port }), env: {} } });
+  app.get("/failed/:id", (_req, res) => {
+    res.locals.principal = { id: 42, email: "private@example.test" };
+    res.status(503).end();
+  });
+  const origin = await startTestServer(app, t);
+  const response = await fetch(`${origin}/failed/private-id?token=private-token`, { headers: { "x-request-id": "principal-context-request" } });
+  assert.equal(response.status, 503);
+  await response.arrayBuffer();
+  assert.equal(reports.length, 1);
+  assert.deepEqual(reports[0]!.context, { operation: "http.request", attributes: {
+    route: "/failed/:id", method: "GET", status: 503, requestId: "principal-context-request",
+  } });
+  assert.equal((reports[0]!.error as Error).message, "HTTP 503 from GET /failed/:id");
 });

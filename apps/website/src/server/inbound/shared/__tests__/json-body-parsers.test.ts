@@ -231,3 +231,22 @@ test("PUBLIC_JSON_BODY_LIMIT_BYTES is the size the public parser accepts: that m
   assert.equal((await send(PUBLIC_JSON_BODY_LIMIT_BYTES)).status, 200);
   assert.equal((await send(PUBLIC_JSON_BODY_LIMIT_BYTES + 1)).status, 413);
 });
+
+for (const path of ["/api/p", "/API/P/forms/contact"]) {
+  test(`the authenticated parser keeps ${path} on the public byte ceiling`, async () => {
+    const { req, error } = await parseBody(path, jsonOfSize(128 * 1024));
+    assert.equal(error, undefined);
+    assert.deepEqual(req.body, { pad: "a".repeat(128 * 1024 - 10) });
+    const oversized = await parseBody(path, "{}", false, 128 * 1024 + 1);
+    assert.equal((oversized.error as { type: string }).type, "entity.too.large");
+    assert.equal((oversized.error as { status: number }).status, 413);
+  });
+}
+
+test("the oversized-body responder delegates errors with no body-parser type unchanged", () => {
+  for (const error of [null, undefined, "not a body-parser error", { type: "entity.parse.failed" }]) {
+    const forwarded: unknown[] = [];
+    respondToOversizedBody(error, {} as Request, { headersSent: false } as Response, value => { forwarded.push(value); });
+    assert.deepEqual(forwarded, [error]);
+  }
+});

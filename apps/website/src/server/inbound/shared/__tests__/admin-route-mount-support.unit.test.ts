@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { adminBrowserWriteOrigin, adminSameOriginWrites } from "../admin-route-mount-support.js";
+import express from "express";
+import { adminBrowserWriteOrigin, adminSameOriginWrites, registeringThroughAsyncRoute } from "../admin-route-mount-support.js";
 import { requireRouteErrors, routeAdapterFor } from "../route-mount-support.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 
 type Headers = Record<string, unknown>;
 const decide = (policy: typeof adminBrowserWriteOrigin, headers: Headers | undefined) =>
@@ -38,4 +40,48 @@ test("a mount without the site's route error reporter is refused by name; given 
   assert.throws(() => requireRouteErrors({ path: "/api/admin/widgets", errors: undefined }),
     { message: /^route \/api\/admin\/widgets: mount needs the site's route error reporter/ });
   assert.equal(requireRouteErrors({ path: "/api/admin/widgets", errors }), errors);
+});
+
+test("the async registrar keeps every body parser ahead of its awaited handler", async t => {
+  const app = express();
+  const order: string[] = [];
+  const registrar = registeringThroughAsyncRoute({ app, method: "post" });
+  registrar.post("/save", express.json(), (req, _res, next) => {
+    order.push("first parser");
+    assert.deepEqual(req.body, { title: "Edited title" });
+    next();
+  }, (_req, res, next) => {
+    order.push("second parser");
+    res.locals.savedTitle = "Edited title";
+    next();
+  }, async (req, res) => {
+    await Promise.resolve();
+    order.push("handler");
+    res.status(201).json({ title: req.body.title, savedTitle: res.locals.savedTitle });
+  });
+  const origin = await startTestServer(app, t);
+  const response = await fetch(`${origin}/save`, { method: "POST", headers: { "content-type": "application/json" }, body: '{"title":"Edited title"}' });
+  assert.equal(response.status, 201);
+  assert.deepEqual(await response.json(), { title: "Edited title", savedTitle: "Edited title" });
+  assert.deepEqual(order, ["first parser", "second parser", "handler"]);
+});
+
+test("the async registrar forwards a rejected handler to Express error middleware", async t => {
+  const app = express();
+  const failure = new Error("save failed after await");
+  const failures: unknown[] = [];
+  registeringThroughAsyncRoute({ app, method: "patch" }).patch("/save", async () => {
+    await Promise.resolve();
+    throw failure;
+  });
+  const errorHandler: express.ErrorRequestHandler = (error, _req, res, _next) => {
+    failures.push(error);
+    res.status(503).json({ code: "SAVE_UNAVAILABLE", error: "Save is temporarily unavailable." });
+  };
+  app.use(errorHandler);
+  const origin = await startTestServer(app, t);
+  const response = await fetch(`${origin}/save`, { method: "PATCH" });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { code: "SAVE_UNAVAILABLE", error: "Save is temporarily unavailable." });
+  assert.deepEqual(failures, [failure]);
 });

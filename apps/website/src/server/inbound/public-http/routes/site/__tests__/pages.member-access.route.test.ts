@@ -6,9 +6,15 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import test from "node:test";
+import type { Request } from "express";
 
 import type { PostRecord } from "@jini-ai/cms/posts/post";
 import { InMemoryPostRepo } from "#src/features/post/index";
+import { createMemberAccessResolver } from "@jini-ai/user-management/members/access-resolver";
+import type { MemberAccessResolver } from "@jini-ai/user-management/members/ports";
+import type { MemberContext } from "@jini-ai/user-management/members/types";
+import { portFake } from "#src/server/__tests__/helpers/port-fake";
+import { decidePostMemberAccess, filterVisiblePosts, resolveMemberContextForRequest } from "../pages/render-context/member-access.js";
 import type { MemberSessionRecord } from "@jini-ai/user-management/members/types";
 import { InMemoryMemberSessionRepo } from "@jini-ai/user-management/members/repo.memory";
 import { loadTheme, type DiscoveredTheme } from "#src/features/theme/index";
@@ -72,6 +78,46 @@ async function startServer(overrides: Partial<ReturnType<typeof createRouteDeps>
   const address = server.address() as AddressInfo;
   return { server, baseUrl: `http://127.0.0.1:${address.port}` };
 }
+
+for (const deniedIndex of [0, 1, 2]) {
+  test(`the member listing removes a denied post at index ${deniedIndex} without reordering or mutating public rows`, () => {
+    const resolver = createMemberAccessResolver({ deps: createRouteDeps() });
+    const context: MemberContext = { isAuthenticated: false, activeTierIds: [], isPaid: false };
+    const first = memberGatedPost({ id: "public-first", slug: "z-first", title: "First" });
+    const last = memberGatedPost({ id: "public-last", slug: "a-last", title: "Last" });
+    const denied = memberGatedPost({ id: "denied", memberAccessJson: '{"visibility":"members"}' });
+    const posts = [first, last];
+    posts.splice(deniedIndex, 0, denied);
+    const before = structuredClone(posts);
+    const visible = filterVisiblePosts({ resolver, posts, context });
+    assert.deepEqual(visible.map(post => post.id), ["public-first", "public-last"]);
+    assert.equal(visible[0], first);
+    assert.equal(visible[1], last);
+    assert.deepEqual(posts, before);
+  });
+}
+
+test("a malformed stored member policy fails closed with its reason while a legacy null policy remains public", () => {
+  const resolver = createMemberAccessResolver({ deps: createRouteDeps() });
+  const context: MemberContext = { isAuthenticated: false, activeTierIds: [], isPaid: false };
+  const denied = decidePostMemberAccess({ resolver, context, post: memberGatedPost({ memberAccessJson: "{broken" }) });
+  assert.equal(denied.allowed, false);
+  assert.equal(denied.reason, "unknown_visibility");
+  assert.equal(decidePostMemberAccess({ resolver, context, post: memberGatedPost({ memberAccessJson: null }) }).allowed, true);
+});
+
+test("the member-context adapter forwards this workspace, the decoded session token and a pinned request time", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-11-28T12:34:56.000Z") });
+  const calls: Parameters<MemberAccessResolver["resolveContext"]>[0][] = [];
+  const context: MemberContext = { isAuthenticated: true, memberId: "member-42", activeTierIds: ["gold"], isPaid: true };
+  const resolver = portFake<MemberAccessResolver>({
+    resolveContext: async (required: Parameters<MemberAccessResolver["resolveContext"]>[0]) => { calls.push(required); return context; },
+  });
+  const deps = { ...createRouteDeps(), workspaceId: "member-workspace" };
+  const req = portFake<Request>({ headers: { cookie: "other=ignored; tovu_member_session=member%2Ftoken" } });
+  assert.equal(await resolveMemberContextForRequest({ req, deps, resolver }), context);
+  assert.deepEqual(calls, [{ workspaceId: "member-workspace", sessionToken: "member/token", nowIso: "2026-11-28T12:34:56.000Z" }]);
+});
 
 function closeServer(server: ReturnType<typeof createServer>) {
   return new Promise<void>((resolve) => server.close(() => resolve()));
