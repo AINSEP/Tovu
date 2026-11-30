@@ -109,6 +109,8 @@ import { createSitesWorkspace, rememberSharedSiteOpen, attachRunningSite } from 
 import fs from "node:fs";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+import type { SqliteSyncClient, SqliteOpenOptions } from "@jini-ai/core/contracts/storage";
 import { bindDesktopRetirement } from "../site-retirement.ts";
 import { desktopJsonFile } from "../durable-json-file.ts";
 import path from "node:path";
@@ -190,8 +192,8 @@ import { resolveDesktopRoots } from "../packaged-paths.ts";
 import { readWindowBounds, writeWindowBounds } from "./windows/window-bounds-json-store.ts";
 import { registerSpellCheckContextMenu } from "@jini-ai/desktop-host/shell/spellcheck-menu";
 import { SPELLCHECK_MENU_LABELS } from "./spellcheck-labels.ts";
-import { readAutomaticUpdates, writeAutomaticUpdates } from "../desktop-update-preference.ts";
-import { readMaximumLiveSiteViews, writeMaximumLiveSiteViews, refreshMaximumLiveSiteViewsMenu, registerSiteViewPreferenceIpc } from "../site-view-preference.ts";
+import { createDesktopAppDatabaseBinding } from "./boot/app-database-binding.ts";
+import { refreshMaximumLiveSiteViewsMenu, registerSiteViewPreferenceIpc } from "../site-view-preference.ts";
 import { SITE_VIEW_PREFERENCE_CHANNELS } from "../contracts/site-view-preference.ts";
 import { createLivePreviewGuests, isLivePreviewGuestAllowed } from "./boot/site-preview-guests.ts";
 import { presenceDirPath } from "@jini-ai/desktop-host/shell/instance-presence";
@@ -559,6 +561,14 @@ const pendingTeardowns = createShutdownTracker({});
 /** One app-owned Jini runtime, shared with desktop chat when its opt-in is enabled. */
 const desktopAgentRuntime = createNativeAgentRuntime({ env: process.env });
 let desktopChatHost: ReturnType<typeof startDesktopChat> | undefined;
+const desktopAppSettings = createDesktopAppDatabaseBinding({
+  userDataDir: () => app.getPath("userData"), locale: () => app.getLocale(),
+  openSqlite: (filePath, options) => {
+    // Load the payload's existing native driver without bundling it into website-shared code.
+    const Database = createRequire(path.join(PAYLOAD_ROOT, "package.json"))("better-sqlite3") as new (file: string, options: SqliteOpenOptions) => SqliteSyncClient;
+    return new Database(filePath, options);
+  },
+});
 // Electron partitions live for the process; every site's bridge must share their FIFO leases.
 const capturePool = createElectronUrlCapturePool({});
 
@@ -571,8 +581,8 @@ let quitPhase: QuitPhase = "idle";
 /** The auto-updater's lifecycle (`src/main/updates/desktop-updater.ts`). `before-quit` asks it whether
  *  the final quit installs an update. */
 const desktopUpdater = createDesktopUpdater({ ports: {
-  automaticUpdates: () => readAutomaticUpdates({ preferencePath: desktopPreferencesPath() }),
-  saveAutomaticUpdates: ({ enabled }) => writeAutomaticUpdates({ preferencePath: desktopPreferencesPath(), enabled }),
+  automaticUpdates: () => desktopAppSettings.readAutomaticUpdates({}),
+  saveAutomaticUpdates: ({ enabled }) => desktopAppSettings.writeAutomaticUpdates({ enabled }),
   skipReason: currentUpdaterSkipReason,
   // A declared dependency, imported statically at the top; the port stays async so the updater's skip gate
   // (dev launches, updates off) decides whether anything reads the autoUpdater at all.
@@ -582,7 +592,7 @@ const desktopUpdater = createDesktopUpdater({ ports: {
     now: Date.now, explainOthersOpen: ({ count }: { count: number }) => explainOthersOpen({ dialog, count }), quit: () => app.quit(),
     log: ({ message }: { message: string }) => console.log(`[tovu-desktop] ${message}`) }),
   promptUpdateReady: ({ version }) => promptUpdateReady({ dialog, windows: BrowserWindow,
-    automaticUpdates: () => readAutomaticUpdates({ preferencePath: desktopPreferencesPath() }), version }),
+    automaticUpdates: () => desktopAppSettings.readAutomaticUpdates({}), version }),
   log: ({ message }) => console.log(`[tovu-desktop] ${message}`),
   logError: ({ message }) => console.error(`[tovu-desktop] ${message}`),
 } });
@@ -890,7 +900,7 @@ const updateCheck = createUpdateCheckNow({
   isPackaged: app.isPackaged,
   currentVersion: () => app.getVersion(),
   skipReason: currentUpdaterSkipReason,
-  automaticUpdates: () => readAutomaticUpdates({ preferencePath: desktopPreferencesPath() }),
+  automaticUpdates: () => desktopAppSettings.readAutomaticUpdates({}),
   readyVersion: desktopUpdater.readyVersion,
   loadUpdater: desktopUpdater.loadUpdaterForCheck,
   showReadyPrompt: desktopUpdater.showReadyPrompt,
@@ -909,7 +919,7 @@ function desktopPreferencesPath(): string {
 /** Loaded sites, from the native menu or the shell's stepper: persist (clamped 1–5), push the saved
  *  value to every shell, and check the matching native radio. Answers with the saved value. */
 function saveMaximumLiveSiteViews({ maximumLiveSiteViews }: { maximumLiveSiteViews: number }): number {
-  const saved = writeMaximumLiveSiteViews({ preferencePath: desktopPreferencesPath(), maximumLiveSiteViews });
+  const saved = desktopAppSettings.writeMaximumLiveSiteViews({ maximumLiveSiteViews });
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed() && window.webContents.getURL() === pathToFileURL(SITES_RENDERER_PATH).href)
       window.webContents.send(SITE_VIEW_PREFERENCE_CHANNELS.changed, saved);
@@ -923,7 +933,10 @@ function desktopUpdateSettingsMenu(): MenuItemConstructorOptions {
   return desktopSettingsMenu({ locale: app.getLocale(), preferencePath: desktopPreferencesPath(), product: productState.product,
     setAutomaticUpdates: desktopUpdater.setAutomaticUpdates,
     setMaximumLiveSiteViews: saveMaximumLiveSiteViews,
-    showErrorBox: ({ title, content }) => dialog.showErrorBox(title, content) });
+    showErrorBox: ({ title, content }) => dialog.showErrorBox(title, content) }, {
+    readAutomatic: () => desktopAppSettings.readAutomaticUpdates({}),
+    readViewMaximum: () => desktopAppSettings.readMaximumLiveSiteViews({}),
+  });
 }
 
 /**
@@ -961,7 +974,7 @@ function registerAppWideIpc(): void {
     channels: IMPORT_HANDOFF_CHANNELS, parse: importHandoffRequest, senderRefused: IMPORT_HANDOFF_SENDER_REFUSED });
   registerSiteViewPreferenceIpc({ ipcMain,
     allowed: ({ sender }: { sender: WebContents }) => !sender.isDestroyed() && sender.getURL() === pathToFileURL(SITES_RENDERER_PATH).href,
-    read: () => readMaximumLiveSiteViews({ preferencePath: desktopPreferencesPath() }),
+    read: () => desktopAppSettings.readMaximumLiveSiteViews({}),
     write: saveMaximumLiveSiteViews,
   });
   registerSiteThemePreviewIpc({ ipcMain, subscriptions: siteThemePreviews,
@@ -1036,6 +1049,7 @@ type SitesHomeCtx = ReturnType<typeof sitesHomeCtx>;
 /** `project-ipc.ts`'s deps bag — built once, see `runSitesHomeBoot`. */
 function buildProjectDeps(sitesCtx: SitesHomeCtx) {
   return {
+    siteViewSettings: desktopAppSettings,
     // Use the same canonical shell page as preview and settings authorization.
     isPresenceShell: (sender: { isDestroyed(): boolean; getURL(): string }) =>
       !sender.isDestroyed() && sender.getURL() === pathToFileURL(SITES_RENDERER_PATH).href,
@@ -1247,6 +1261,8 @@ function bootAttachMode({ url }: { url: string }): void {
 async function bootDesktop(): Promise<void> {
   await runDesktopBoot({ ports: {
     armQuitSignals,
+    initializeAppDatabase: () => desktopAppSettings.initialize({}),
+    closeAppDatabase: () => desktopAppSettings.close({}),
     initializeProductTelemetry: initializeDesktopProductTelemetry,
     registerAppWideIpc,
     applyDockIcon,
@@ -1326,6 +1342,8 @@ app.on("before-quit", (event) => {
   // Discovery can still be in flight even with no open sites; include its disposal in the same
   // awaited drain. Repeated quit attempts must not start another disposal while that drain runs.
   if (quitPhase === "idle") {
+    // During migration no updater exists yet. Fence the pending boot and await its connection.
+    if (!desktopAppSettings.isOpen({})) pendingTeardowns.track({ promise: desktopAppSettings.close({}) });
     for (const dispose of productState.disposers) dispose();
     pendingTeardowns.track({ promise: productState.product.dispose() });
     pendingTeardowns.track({ promise: disposeDesktopAgentRuntime({ host: desktopChatHost, runtime: desktopAgentRuntime }) });
@@ -1377,11 +1395,14 @@ app.on("before-quit", (event) => {
  * app itself, so this quit is held.
  */
 function finalQuitHeldForUpdate(): boolean {
+  if (!desktopAppSettings.isOpen({})) return false;
   return desktopUpdater.finalQuitHeldForUpdate();
 }
 
 app.on("will-quit", () => {
   desktopUpdater.willQuit();
+  // The updater's final-quit decision still reads settings; close only after that decision.
+  void desktopAppSettings.close({}).catch(() => console.error(desktopCopy({ locale: app.getLocale() }).appDatabase.open));
 });
 
 app.on("window-all-closed", () => {

@@ -18,6 +18,9 @@ export const WORKSPACE_CONVERSATION_CHANNELS = {
 
 export interface WorkspaceConversationSummary {
   id: string;
+  /** Assigned by desktop IPC, never inferred from the active site's tool scope.
+   * Optional for older preload bridges; new main-process replies always include it. */
+  kind?: 'desktop';
   /** `null` until a first user turn auto-titles it, or the operator renames it. */
   title: string | null;
   messageCount: number;

@@ -3042,3 +3042,46 @@ test('without an injected sleepMinutes, idle sleep follows the saved desktop pre
   now = 30 * 60_000; await lifecycle.maintain({ snapshot: snapshot() }, {});
   assert.equal(requests, 1);
 });
+
+test('T01: shell sleep IPC and idle maintenance share app.db despite stale legacy JSON', async t => {
+  const { openDesktopAppDatabase } = await import('./desktop-app-database.ts');
+  const { openNativeSqlite } = await import('../../website/src/platform/db/kernel/drivers/sqlite.ts');
+  const deps = baseDeps();
+  const userDataDir = path.dirname(deps.statePath);
+  const preferencePath = path.join(userDataDir, 'desktop-preferences.json');
+  const legacy = '{"idleSiteSleepMinutes":30}';
+  fs.writeFileSync(preferencePath, legacy);
+  const settings = await openDesktopAppDatabase({ userDataDir, locale: 'en', open: openNativeSqlite });
+  const registered = new Map<string, Parameters<ProjectIpcDeps['ipcMain']['handle']>[1]>();
+  let requests = 0, now = 0;
+  const siteDir = '/sites/sqlite-idle';
+  trackSite({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, siteDir }, { origin: SITE_ORIGIN.adopted });
+  deps.openSites.set(siteDir, { server: { pid: 7, port: 4007, stopIfIdle: async () => { requests++; return false; } } });
+  const lifecycle = registerSiteIpcHandlers({ ...deps, siteViewSettings: settings, ipcMain: {
+    handle: (channel, handler) => { registered.set(channel, handler); }, removeHandler: channel => { registered.delete(channel); },
+  } } as ProjectIpcDeps, { now: () => now, schedule: () => () => {} });
+  t.after(() => { lifecycle.dispose(); settings.close({}); fs.rmSync(userDataDir, { recursive: true, force: true }); });
+  class Sender extends EventEmitter {
+    getURL() { return new URL('../dist/renderer/index.html', import.meta.url).href; }
+    isDestroyed() { return false; }
+  }
+  const shell = new Sender();
+  const read = registered.get(IDLE_SITE_SLEEP_CHANNELS.read)!;
+  const write = registered.get(IDLE_SITE_SLEEP_CHANNELS.write)!;
+  assert.equal(read({ sender: shell }), 30);
+  assert.throws(() => write({ sender: Object.assign(new Sender(), { getURL: () => 'http://untrusted/' }) }, 5), /UNTRUSTED/);
+  assert.throws(() => write({ sender: shell }, 15), /INVALID/);
+  assert.equal(write({ sender: shell }, 5), 5);
+  assert.equal(settings.readIdleSiteSleepMinutes({}), 5);
+  assert.equal(fs.readFileSync(preferencePath, 'utf8'), legacy);
+  const metrics = { rssBytes: 0, cpuPercent: null, memoryWarning: false, cpuWarning: false };
+  const snapshot = (): ResourcesSnapshot => ({ status: 'unavailable', sampledAt: now, pollIntervalMs: 5000, totalMemoryBytes: 8e9,
+    approximate: true, total: metrics, app: { ...metrics, siteId: null, processes: [] }, sites: [] });
+  await lifecycle.maintain({ snapshot: snapshot() }, {});
+  now = 5 * 60_000; await lifecycle.maintain({ snapshot: snapshot() }, {});
+  assert.equal(requests, 1, 'maintenance sees the shell save, rather than the stale thirty-minute JSON choice');
+  settings.writeIdleSiteSleepMinutes({ idleSiteSleepMinutes: 0 });
+  now = 40 * 60_000; await lifecycle.maintain({ snapshot: snapshot() }, {});
+  assert.equal(requests, 1, 'maintenance rereads a later Off choice');
+  assert.equal(read({ sender: shell }), 0);
+});

@@ -109,6 +109,23 @@ test("round-trips messages in position order", async (t) => {
   assert.deepEqual(messages, expected);
 });
 
+test("a blank chat opened from a new site stays in that site's store and is identified as a site chat", async (t) => {
+  const siteA = await bootAuthenticated(buildApp(), t);
+  const siteB = await bootAuthenticated(buildApp(), t);
+  const created = await api(siteA.baseUrl, siteA.cookie, "", {
+    method: "POST", body: JSON.stringify({ kind: "desktop", activeSiteDir: "/another-site" }),
+  });
+  assert.equal(created.status, 201);
+  const { conversation } = await created.json() as { conversation: { id: string; kind: string; title: string | null; messageCount: number } };
+  assert.equal(conversation.kind, "site");
+  assert.equal(conversation.title, null);
+  assert.equal(conversation.messageCount, 0);
+  const listed = await (await api(siteA.baseUrl, siteA.cookie, "")).json() as { conversations: { id: string; kind: string }[] };
+  assert.deepEqual(listed.conversations.map(({ id, kind }) => ({ id, kind })), [{ id: conversation.id, kind: "site" }]);
+  const otherSite = await (await api(siteB.baseUrl, siteB.cookie, "")).json() as { conversations: unknown[] };
+  assert.deepEqual(otherSite.conversations, []);
+});
+
 test("rejects a 51-character rename, then saves a trimmed 50-character manual title", async (t) => {
   const { baseUrl, cookie } = await bootAuthenticated(buildApp(), t);
   const { conversation } = await (await api(baseUrl, cookie, "", {

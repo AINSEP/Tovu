@@ -24,6 +24,8 @@ export interface BootModePorts {
 /** Every launch step `runDesktopBoot` sequences, bound to Electron by `index.ts`. */
 export interface DesktopBootPorts extends BootModePorts {
   armQuitSignals: () => void;
+  initializeAppDatabase: () => Promise<void>;
+  closeAppDatabase: () => Promise<void>;
   initializeProductTelemetry: () => Promise<void>;
   registerAppWideIpc: () => void;
   applyDockIcon: () => void;
@@ -48,6 +50,18 @@ export async function runDesktopBoot({ ports }: { ports: DesktopBootPorts }, _op
   // module load, where Chromium's own one-shot handler replaces it. See `quit-signals.ts`, and
   // `QUIT_DEADLINE_MS` for what the deadline does and does not cover.
   ports.armQuitSignals();
+  try {
+    await ports.initializeAppDatabase();
+    await bootWithAppSettings({ ports });
+  } catch (error) {
+    try { await ports.closeAppDatabase(); }
+    catch (cleanup) { throw new AggregateError([error, cleanup], error instanceof Error ? error.message : String(error)); }
+    throw error;
+  }
+}
+
+/** Settings are migrated before telemetry, native menus, updates and any site's launch. */
+async function bootWithAppSettings({ ports }: { ports: DesktopBootPorts }, _optional = {}): Promise<void> {
   await ports.initializeProductTelemetry();
 
   // Before the updater and any site server: a successful move quits this process at once.

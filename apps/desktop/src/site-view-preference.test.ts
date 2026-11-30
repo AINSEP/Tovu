@@ -181,3 +181,32 @@ test('only the shell may read or save the loaded-sites preference and teardown r
   off();
   assert.equal(handlers.size, 0);
 });
+
+test('T01: sleep IPC uses injected settings lazily and propagates failures without a JSON fallback', () => {
+  const handlers = new Map<string, (event: { sender: string }, value?: unknown) => number>();
+  let reads = 0, writes = 0, fail = false;
+  const off = registerIdleSiteSleepIpc({ allowed: ({ sender }: { sender: string }) => sender === 'shell',
+    ipcMain: { handle: (channel, handler) => { handlers.set(channel, handler); }, removeHandler: channel => { handlers.delete(channel); } },
+    settings: {
+      readIdleSiteSleepMinutes: () => { reads++; if (fail) throw new Error('Cannot read app.db'); return 30; },
+      writeIdleSiteSleepMinutes: ({ idleSiteSleepMinutes }) => {
+        writes++; if (fail) throw new Error('Cannot save app.db');
+        assert.equal(idleSiteSleepMinutes, 5); return 5;
+      },
+    },
+  });
+  const read = handlers.get(IDLE_SITE_SLEEP_CHANNELS.read)!;
+  const write = handlers.get(IDLE_SITE_SLEEP_CHANNELS.write)!;
+  assert.equal(reads, 0); assert.equal(writes, 0);
+  assert.throws(() => read({ sender: 'guest' }), /UNTRUSTED/);
+  assert.throws(() => write({ sender: 'guest' }, 5), /UNTRUSTED/);
+  assert.throws(() => write({ sender: 'shell' }, 15), /INVALID/);
+  assert.equal(reads, 0); assert.equal(writes, 0);
+  assert.equal(read({ sender: 'shell' }), 30);
+  assert.equal(write({ sender: 'shell' }, 5), 5);
+  fail = true;
+  assert.throws(() => read({ sender: 'shell' }), /Cannot read app\.db/);
+  assert.throws(() => write({ sender: 'shell' }, 5), /Cannot save app\.db/);
+  assert.equal(reads, 2); assert.equal(writes, 2);
+  off(); assert.equal(handlers.size, 0);
+});
