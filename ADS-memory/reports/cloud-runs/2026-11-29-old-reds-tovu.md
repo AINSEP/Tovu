@@ -40,3 +40,12 @@ Dispatched g04, g05. g01 still running.
 - Commits 84cbcf6df4..dbe352197c (14).
 - Admin: the 46 known-red admin files are grouped into a01–a03; the other 783 admin files are re-running in the background (json reporter) to find any further reds.
 Dispatched g06. Running: g01, g05, g06.
+
+## 2026-11-30T07:53:34Z — PROGRESS (g05 done)
+
+**g05** (16 files): 13 fixed/green. Code fix: development/scripts/check-secret-scan.ts git runner maxBuffer 64 MiB (git ls-files -z ~1.06 MB overflowed the 1 MiB default → ENOBUFS). parity-harness.ts updated for modules moved to Jini. Rest stale tests (Jini describeErrorForLog, tokenHint omitted, paged reader, versioned writes, boot-seeding race in post-trash-media-evidence, server leak since fixed).
+- REAL BUG: platform/db/__tests__/parity/vault-boundary-parity.test.ts :: a transfer copies the same tables as before minus the retired ones — transfer now also copies agent_pause_holds (0044) and blob_gc_journal (0048); no documented copy/exclude decision. (Note g04 added agent_pause_holds to the backstop denied list — publish path, not transfer.)
+- REAL BUG: features/theme/__tests__/tovu-starter-theme-toggle-storage-key.test.ts (2) and tovu-theme-theme-toggle-storage-key.test.ts (2) — per-copy storage-key fix 1d52bbcf2 was undone in merge 45123aa4d; combine-23 recorded it as held ("theme deltas held (FIX 12/15)"). Owner decision; TB35 (64c73d1d2, unmerged) has a fix.
+- PASSES-LOCALLY migration-manifest.test.ts (fixed by c948d61965).
+- Commits 60f28e3675..e055e734fb (11).
+Dispatched g07. Running: g01, g06, g07.
