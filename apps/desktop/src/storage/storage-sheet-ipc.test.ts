@@ -285,3 +285,56 @@ test("a damaged tracked list keeps the folder as unknown without touching the di
   assert.deepEqual(deps.trashed, []);
   assert.equal(fs.existsSync(path.join(root, "old")), true);
 });
+
+test("a dismissed directory reached through a linked parent is kept with its contents intact", async (t) => {
+  const root = tmp();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const real = path.join(root, "real", "old");
+  fs.mkdirSync(real, { recursive: true });
+  fs.writeFileSync(path.join(real, "content.db"), "owner data");
+  fs.symlinkSync(path.join(root, "real"), path.join(root, "alias"), "junction");
+  const dir = path.join(root, "alias", "old");
+  const deps = trashDeps(root, { readTrackedStrict: async () => ({ state: "ok", tracked: [], dismissed: [dir] }) });
+  assert.equal(fs.lstatSync(dir).isSymbolicLink(), false, "the link is in the parent, not the selected directory");
+  assert.deepEqual(await bindTrashDismissedFolder(deps)({ dir }), { state: "kept", reason: "changed" });
+  assert.deepEqual(deps.trashed, []);
+  assert.equal(fs.readFileSync(path.join(real, "content.db"), "utf8"), "owner data");
+});
+
+test("a dismissed child of the profile is protected while a similarly named sibling remains trashable", async (t) => {
+  const root = tmp();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const protectedDir = path.join(root, "profile", "old");
+  const sibling = path.join(root, "profile-copy", "old");
+  fs.mkdirSync(protectedDir, { recursive: true });
+  fs.mkdirSync(sibling, { recursive: true });
+  fs.writeFileSync(path.join(protectedDir, "content.db"), "profile data");
+  const deps = trashDeps(root, {
+    readTrackedStrict: async () => ({ state: "ok", tracked: [], dismissed: [protectedDir, sibling] }),
+  });
+  const trash = bindTrashDismissedFolder(deps);
+  assert.deepEqual(await trash({ dir: protectedDir }), { state: "kept", reason: "changed" });
+  assert.deepEqual(deps.trashed, []);
+  assert.equal(fs.readFileSync(path.join(protectedDir, "content.db"), "utf8"), "profile data");
+  assert.deepEqual(await trash({ dir: sibling }), { state: "trashed" });
+  assert.deepEqual(deps.trashed, [sibling]);
+});
+
+test("relative paths and folders no longer dismissed cannot reach the OS Trash", async (t) => {
+  const root = tmp();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, "old");
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, "content.db"), "keep this site");
+  const reads: string[] = [];
+  const deps = trashDeps(root, {
+    readTrackedStrict: async () => { reads.push("read"); return { state: "ok", tracked: [], dismissed: [] }; },
+  });
+  const trash = bindTrashDismissedFolder(deps);
+  assert.deepEqual(await trash({ dir: "relative-site" }), { state: "kept", reason: "changed" });
+  assert.deepEqual(reads, [], "a relative path is refused before consulting the catalog");
+  assert.deepEqual(await trash({ dir }), { state: "kept", reason: "changed" });
+  assert.deepEqual(reads, ["read"]);
+  assert.deepEqual(deps.trashed, []);
+  assert.equal(fs.readFileSync(path.join(dir, "content.db"), "utf8"), "keep this site");
+});

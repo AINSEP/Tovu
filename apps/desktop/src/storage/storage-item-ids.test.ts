@@ -48,3 +48,26 @@ test("an item is kind-bound and a confirmation tried by the wrong sender cannot 
   assert.equal(ids.spendConfirmation({ senderId: 9, confirmationId }), undefined);
   assert.equal(ids.spendConfirmation({ senderId: 8, confirmationId }), undefined);
 });
+
+test("knowing another sender's live item ID does not grant access or revoke its owner's access", () => {
+  const { ids } = fixture();
+  const id = ids.issue({ senderId: 8, kind: "folder", target: "/sites/private" });
+  assert.equal(ids.resolve({ senderId: 9, kind: "folder", id }), undefined);
+  assert.equal(ids.resolve({ senderId: 8, kind: "folder", id }), "/sites/private");
+  assert.equal(ids.resolve({ senderId: 8, kind: "folder", id: "never-issued" }), undefined);
+});
+
+test("the default ten-minute lifetime applies independently to items and later confirmations", () => {
+  let sequence = 0;
+  let now = 0;
+  const ids = createStorageItemIds<string>({ randomId: () => `id-${++sequence}`, now: () => now });
+  const id = ids.issue({ senderId: 3, kind: "folder", target: "/sites/old" });
+  now = 1;
+  const confirmationId = ids.issueConfirmation({ senderId: 3, id, action: "trash-folder" });
+  now = 599_999;
+  assert.equal(ids.resolve({ senderId: 3, id, kind: "folder" }), "/sites/old");
+  now = 600_000;
+  assert.equal(ids.resolve({ senderId: 3, id, kind: "folder" }), undefined);
+  assert.deepEqual(ids.spendConfirmation({ senderId: 3, confirmationId }), { id, action: "trash-folder" });
+  assert.equal(ids.spendConfirmation({ senderId: 3, confirmationId }), undefined);
+});
