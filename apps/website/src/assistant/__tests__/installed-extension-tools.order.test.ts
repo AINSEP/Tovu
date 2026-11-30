@@ -5,6 +5,8 @@ import { randomUUID } from "node:crypto";
 import test from "node:test";
 
 import type { ToolDescriptor, ToolRegistration, ToolRegistry } from "@jini-ai/core";
+import { createToolRegistry } from "@jini-ai/core";
+import { withExtensionApprovalPolicy } from "../assistant-tool-approval-policy.js";
 
 import type { PluginDiscoveryRecord } from "@jini-ai/core/contracts/site/host-node";
 import { registerInstalledExtensionTools } from "../../server/runtime/composition/installed-extension-tools.js";
@@ -114,4 +116,45 @@ test("an injected federation connect is the one the boot pass uses for each reso
   await extensions.installed;
   await extensions.federation.start();
   assert.deepEqual(connected, ["conn-injected"]);
+});
+
+function readExtension({ id }: { id: string }, _options = {}): ToolRegistration {
+  return withExtensionApprovalPolicy({ family: "agent-plugin-read", registration: {
+    descriptor: { id, description: "Reads installed guidance", readOnly: true },
+    policy: { authorize: () => "allow" }, handler: async () => ({ tool: id }),
+  } });
+}
+
+test("installed plugin replacement removes stale tools, preserves siblings and invalidates discovery on refresh", async () => {
+  const registry = createToolRegistry({});
+  registry.register(readExtension({ id: "native_sibling" }));
+  let invalidations = 0, refreshes = 0;
+  const deps = testSiteLayoutContext({
+    workspaceId: "ws-live", authorize: async () => ({ allowed: true, reason: "matched" }),
+    postRepo: {}, pluginActivationRepo: {}, discoverPlugins: async () => [],
+    registerInstalled: async ({ registry: installed }: Parameters<AttachAssistantToolExtensionsDeps["registerInstalled"]>[0]) => {
+      assert.equal(installed.has!({ toolId: "native_sibling" }), true);
+      assert.deepEqual(installed.list!({}).map(tool => tool.id), ["native_sibling"]);
+      installed.replaceAgentPluginRegistrations!({ registrations: [] });
+      installed.replaceAgentPluginRegistrations!({ registrations: [readExtension({ id: "plugin_old" })] });
+      assert.equal(registry.has({ toolId: "plugin_old" }), true);
+      installed.replaceAgentPluginRegistrations!({ registrations: [readExtension({ id: "plugin_new" })] });
+      assert.equal(registry.has({ toolId: "plugin_old" }), false);
+      assert.equal(registry.has({ toolId: "plugin_new" }), true);
+      installed.refreshInstalledAgentPlugins = async () => {
+        refreshes++;
+        installed.replaceAgentPluginRegistrations!({ registrations: [] });
+      };
+    },
+    federation: { deps: { workspaceId: "ws-live", authorize: async () => ({ allowed: true, reason: "matched" }) },
+      resolveConnections: async () => [], onAdmitted: () => { invalidations++; } },
+  }) as unknown as AttachAssistantToolExtensionsDeps;
+  const extensions = attachAssistantToolExtensions({ registry, deps, log: "[live-plugins]" });
+  await extensions.installed;
+  assert.deepEqual(registry.list({}).map(tool => tool.id).sort(), ["native_sibling", "plugin_new"]);
+  await extensions.federation.reload();
+  assert.deepEqual(registry.list({}).map(tool => tool.id), ["native_sibling"]);
+  assert.equal(refreshes, 1);
+  assert.equal(invalidations, 1);
+  assert.equal(extensions.federation.started, false);
 });

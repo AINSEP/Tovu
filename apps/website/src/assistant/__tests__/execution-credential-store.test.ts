@@ -141,6 +141,25 @@ test("a non-positive maxTokens is rejected before any write", async () => {
   }
 });
 
+test("a numeric-string token budget is rejected without changing an existing credential", async () => {
+  const { deps, repo } = makeDeps();
+  const scope = { workspaceId: WORKSPACE, principalId: ADMIN_A };
+  await setExecutionCredential(deps, { ...scope, apiKey: "retained-private-key", model: "original", maxTokens: 33 });
+  const before = await repo.findByWorkspaceAndPrincipal(scope);
+  await assert.rejects(setExecutionCredential(deps, {
+    ...scope, model: "must-not-be-saved", maxTokens: "64" as unknown as number,
+  }), error => {
+    assert.ok(error instanceof ExecutionCredentialValidationError);
+    assert.equal(error.message, "maxTokens must be a positive number");
+    return true;
+  });
+  assert.deepEqual(await repo.findByWorkspaceAndPrincipal(scope), before);
+  assert.deepEqual(await resolveExecutionCredential({ deps, input: scope }), {
+    apiKey: "retained-private-key", protocol: "anthropic", providerId: null, baseUrl: null,
+    model: "original", maxTokens: 33,
+  });
+});
+
 test("a non-string providerId is rejected before creating a credential", async () => {
   const { deps, repo } = makeDeps();
   const scope = { workspaceId: WORKSPACE, principalId: ADMIN_A };

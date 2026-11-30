@@ -215,3 +215,94 @@ test("validatedA2uiMessage (bound to this tool id) returns a valid message as pa
   assert.throws(() => validatedA2uiMessage({ message: { version: "v1.0", deleteSurface: {} }, label: DEMO_A2UI_TOOL_ID, parseAgentMessage: parseAgentToRendererMessage }),
     new RegExp(`^Error: ${DEMO_A2UI_TOOL_ID}: refusing to emit a message that fails its own schema: `));
 });
+
+test("the initial surface offers Continue with the first-step context and a bound status", { timeout: 5_000 }, async (t) => {
+  const exchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const controller = new AbortController();
+  const emitted: SurfaceEmission[] = [];
+  let ready!: () => void;
+  const initialSent = new Promise<void>(resolve => { ready = resolve; });
+  const pending = call(buildHandler(exchanges), { signal: controller.signal, emitSurface: async emission => {
+    emitted.push(emission);
+    if (emitted.length === 2) ready();
+  } });
+  t.after(async () => { controller.abort(); await pending; });
+  await initialSent;
+  const surfaceId = surfaceIdOf(emitted[0]!);
+  assert.equal(exchanges.size(), 1);
+  assert.deepEqual((emitted[1]!.payload as { message: unknown }).message, {
+    version: "v1.0", updateComponents: { surfaceId, components: [
+      { id: "root", component: "Column", children: ["title", "status", "actionButton"] },
+      { id: "title", component: "Text", text: "A2UI demo", variant: "body" },
+      { id: "status", component: "Text", text: { path: "/status" } },
+      { id: "actionButton", component: "Button", child: "actionLabel", variant: "primary",
+        action: { event: { name: "assistant_demo_a2ui.continue", context: { step: "first" } } } },
+      { id: "actionLabel", component: "Text", text: "Continue" },
+    ] },
+  });
+  controller.abort();
+  assert.deepEqual(await pending, { completed: false, reason: "abandoned",
+    note: "The A2UI surface was abandoned because the run ended. Do not assume any action was taken." });
+  assert.equal(exchanges.size(), 0);
+});
+
+test("the continued surface reflects the action timestamp and preserves both action contexts", { timeout: 5_000 }, async (t) => {
+  const exchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const controller = new AbortController();
+  const emitted: SurfaceEmission[] = [];
+  let initial!: () => void, continued!: () => void;
+  const firstSent = new Promise<void>(resolve => { initial = resolve; });
+  const nextSent = new Promise<void>(resolve => { continued = resolve; });
+  const pending = call(buildHandler(exchanges), { signal: controller.signal, emitSurface: async emission => {
+    emitted.push(emission);
+    if (emitted.length === 2) initial();
+    if (emitted.length === 3) continued();
+  } });
+  t.after(async () => { controller.abort(); await pending; });
+  await firstSent;
+  const surfaceId = surfaceIdOf(emitted[0]!);
+  const first = actionMessage(surfaceId, "assistant_demo_a2ui.continue", "2026-11-01T12:34:56.000Z");
+  first.action.context = { selection: "blue", quantity: 3 };
+  assert.deepEqual(exchanges.deliver({ exchangeId: surfaceId, principalId: "principal-1", params: { message: first } }, { channel: "a2ui" }), { ok: true });
+  await nextSent;
+  assert.deepEqual((emitted[2]!.payload as { message: unknown }).message, {
+    version: "v1.0", updateComponents: { surfaceId, components: [
+      { id: "status", component: "Text", variant: "body", text: 'You triggered "assistant_demo_a2ui.continue" at 2026-11-01T12:34:56.000Z. Click Finish to send your answer to the agent.' },
+      { id: "actionButton", component: "Button", child: "actionLabel", variant: "primary",
+        action: { event: { name: "assistant_demo_a2ui.finish", context: { step: "second" } } } },
+      { id: "actionLabel", component: "Text", text: "Finish" },
+    ] },
+  });
+  const second = actionMessage(surfaceId, "assistant_demo_a2ui.finish", "2026-11-01T12:35:00.000Z");
+  second.action.context = { accepted: true };
+  assert.deepEqual(exchanges.deliver({ exchangeId: surfaceId, principalId: "principal-1", params: { message: second } }, { channel: "a2ui" }), { ok: true });
+  assert.deepEqual(await pending, { completed: true,
+    firstAction: { name: "assistant_demo_a2ui.continue", context: { selection: "blue", quantity: 3 } },
+    secondAction: { name: "assistant_demo_a2ui.finish", context: { accepted: true } } });
+  assert.equal(exchanges.size(), 0);
+});
+
+test("a first delivery without an action reflects unknown and still completes the second turn", { timeout: 5_000 }, async (t) => {
+  const exchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const controller = new AbortController();
+  const emitted: SurfaceEmission[] = [];
+  let initial!: () => void, continued!: () => void;
+  const firstSent = new Promise<void>(resolve => { initial = resolve; });
+  const nextSent = new Promise<void>(resolve => { continued = resolve; });
+  const pending = call(buildHandler(exchanges), { signal: controller.signal, emitSurface: async emission => {
+    emitted.push(emission);
+    if (emitted.length === 2) initial();
+    if (emitted.length === 3) continued();
+  } });
+  t.after(async () => { controller.abort(); await pending; });
+  await firstSent;
+  const surfaceId = surfaceIdOf(emitted[0]!);
+  assert.deepEqual(exchanges.deliver({ exchangeId: surfaceId, principalId: "principal-1", params: { message: {} } }, { channel: "a2ui" }), { ok: true });
+  await nextSent;
+  const message = (emitted[2]!.payload as { message: { updateComponents: { components: Array<{ id: string; text?: unknown }> } } }).message;
+  assert.equal(message.updateComponents.components.find(component => component.id === "status")?.text,
+    'You triggered "unknown" at an unknown time. Click Finish to send your answer to the agent.');
+  assert.deepEqual(exchanges.deliver({ exchangeId: surfaceId, principalId: "principal-1", params: { message: {} } }, { channel: "a2ui" }), { ok: true });
+  assert.deepEqual(await pending, { completed: true, firstAction: { name: "unknown", context: {} }, secondAction: { name: "unknown", context: {} } });
+  assert.equal(exchanges.size(), 0);
+});
