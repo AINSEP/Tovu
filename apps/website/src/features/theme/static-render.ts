@@ -6,6 +6,7 @@ import { escapeHtml } from "@jini-ai/core/text";
 import { withEntryListStyleOnce } from "@jini-ai/cms/listing";
 import { ENTRY_LIST_ATTRIBUTE, ENTRY_LIST_DEFAULT_STYLE } from "./entry-list-markup.js";
 import { findUnrewrittenAssetPaths, rewriteAssetPaths, tokenStylesheetSentinel } from "./static-asset-contract.js";
+import { rewriteStaticMediaAssets } from "./static-media-assets.js";
 import type { DiscoveredTheme, ThemeTokens } from "./theme.js";
 import { themeTokenAliasDeclarations } from "./token-aliases.js";
 import { type StaticMenuContent, injectMenuEmbeds } from "./static-render-menus.js";
@@ -175,10 +176,12 @@ export function renderStaticPage(
   if (source === undefined) return null;
 
   let html = injectTokenStylesheet({ html: source, theme, pageId });
-  html = rewriteAssetPaths({ html, themeId: theme.manifest.id }, { apiVersion: theme.manifest.apiVersion });
-  warnUnrewrittenAssetPaths({ html, theme, pageId });
   html = injectColorMode({ html, defaultMode: theme.manifest.defaultMode });
+  // Shared partial assets need the same absolute URLs as page assets, including on nested routes.
   html = expandPartials({ defaultSlots: DEFAULT_THEME_SLOTS, html: html, theme: theme });
+  html = rewriteAssetPaths({ html, themeId: theme.manifest.id }, { apiVersion: theme.manifest.apiVersion });
+  html = rewriteStaticMediaAssets({ html, themeId: theme.manifest.id });
+  warnUnrewrittenAssetPaths({ html, theme, pageId });
   html = injectMenuEmbeds({ html, menus: menus ?? {} });
   html = injectPostPreviewsEmbeds({ html, previews: postPreviews ?? [], batches: postPreviewBatches ?? new Map() }, { page: postPreviewsPage });
   html = injectCollectionEmbeds({ html, lists: collectionLists ?? new Map() });

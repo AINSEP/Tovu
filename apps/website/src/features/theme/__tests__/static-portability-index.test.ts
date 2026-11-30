@@ -162,7 +162,7 @@ test("returns undefined for a non-static tier theme", () => {
     status: "valid",
     errors: [],
   };
-  assert.equal(buildStaticPortabilityIndex(theme), undefined);
+  assert.equal(buildStaticPortabilityIndex({ theme }), undefined);
 });
 
 test("returns undefined when the theme ships no index page", () => {
@@ -181,7 +181,7 @@ test("returns undefined when the theme ships no index page", () => {
     status: "valid",
     errors: [],
   };
-  assert.equal(buildStaticPortabilityIndex(theme), undefined);
+  assert.equal(buildStaticPortabilityIndex({ theme }), undefined);
 });
 
 // ---------------------------------------------------------------------------
@@ -191,7 +191,7 @@ test("returns undefined when the theme ships no index page", () => {
 test("rewrites v1-shaped ../css/ and ../js/ references to root-relative css/theme.css and scripts/", () => {
   const dir = tmpDir("tovu-portability-assets-");
   writeStaticFixture(dir);
-  const html = buildStaticPortabilityIndex(loadFixture(dir));
+  const html = buildStaticPortabilityIndex({ theme: loadFixture(dir) });
   assert.ok(html);
   assert.match(html!, /<link rel="stylesheet" href="css\/theme\.css" \/>/);
   assert.match(html!, /<script src="scripts\/main\.js">/);
@@ -206,7 +206,7 @@ test("rewrites v1-shaped ../css/ and ../js/ references to root-relative css/them
 test("v1 fixture: rewrites ../css/ and ../js/ references to root-relative css/styles.css and js/ (v1's OWN real filenames, not v2's)", () => {
   const dir = tmpDir("tovu-portability-v1-assets-");
   writeStaticFixtureV1(dir);
-  const html = buildStaticPortabilityIndex(loadV1Fixture(dir));
+  const html = buildStaticPortabilityIndex({ theme: loadV1Fixture(dir) });
   assert.ok(html);
   assert.match(html!, /<link rel="stylesheet" href="css\/styles\.css" \/>/, `expected v1's css/styles.css, got: ${html}`);
   assert.match(html!, /<script src="js\/main\.js">/, `expected v1's js/ folder, got: ${html}`);
@@ -217,7 +217,7 @@ test("v1 fixture: rewrites ../css/ and ../js/ references to root-relative css/st
 test("v1 fixture: injects design tokens as real CSS before the (v1-shaped) stylesheet link", () => {
   const dir = tmpDir("tovu-portability-v1-tokens-");
   writeStaticFixtureV1(dir, { defaultMode: "light" });
-  const html = buildStaticPortabilityIndex(loadV1Fixture(dir));
+  const html = buildStaticPortabilityIndex({ theme: loadV1Fixture(dir) });
   assert.ok(html);
   assert.match(html!, /:root \{\n {2}--fg: #111;\n {2}--bg: #fff;\n\}/);
   const styleIndex = html!.indexOf("<style>");
@@ -231,7 +231,7 @@ test("v1 fixture: injects design tokens as real CSS before the (v1-shaped) style
 test("splices the real partial content in place of a partial marker, leaving no marker syntax behind", () => {
   const dir = tmpDir("tovu-portability-partial-");
   writeStaticFixture(dir);
-  const html = buildStaticPortabilityIndex(loadFixture(dir));
+  const html = buildStaticPortabilityIndex({ theme: loadFixture(dir) });
   assert.ok(html);
   assert.match(html!, /Static footer copy/);
   assert.equal(html!.includes('"type":"partial"'), false);
@@ -240,7 +240,7 @@ test("splices the real partial content in place of a partial marker, leaving no 
 test("placeholders a genuinely dynamic marker (content type) rather than leaving authored fallback text", () => {
   const dir = tmpDir("tovu-portability-content-");
   writeStaticFixture(dir);
-  const html = buildStaticPortabilityIndex(loadFixture(dir));
+  const html = buildStaticPortabilityIndex({ theme: loadFixture(dir) });
   assert.ok(html);
   assert.match(html!, /<!-- live content when connected to Tovu -->/);
   assert.equal(html!.includes("fallback text"), false);
@@ -249,7 +249,7 @@ test("placeholders a genuinely dynamic marker (content type) rather than leaving
 test("placeholders a menu marker nested INSIDE a just-spliced partial (nav.html's own menu marker)", () => {
   const dir = tmpDir("tovu-portability-nested-menu-");
   writeStaticFixture(dir);
-  const html = buildStaticPortabilityIndex(loadFixture(dir));
+  const html = buildStaticPortabilityIndex({ theme: loadFixture(dir) });
   assert.ok(html);
   assert.equal(html!.includes("Fallback link"), false, "the theme author's own guessed fallback link text must not survive");
   assert.equal(html!.includes('"type":"menu"'), false, "the marker vocabulary itself is Tovu-internal wiring debris in a file meant to stand alone, not real theme markup");
@@ -262,7 +262,7 @@ test("placeholders a menu marker nested INSIDE a just-spliced partial (nav.html'
 test("injects design tokens as real CSS before the stylesheet link, and stamps defaultMode", () => {
   const dir = tmpDir("tovu-portability-tokens-");
   writeStaticFixture(dir, { defaultMode: "light" });
-  const html = buildStaticPortabilityIndex(loadFixture(dir));
+  const html = buildStaticPortabilityIndex({ theme: loadFixture(dir) });
   assert.ok(html);
   assert.match(html!, /<html lang="en" data-theme="light">/);
   assert.match(html!, /:root \{\n {2}--fg: #111;\n {2}--bg: #fff;\n\}/);
@@ -284,12 +284,12 @@ test("generateStaticPortabilityIndex writes the generated file to disk, and alwa
   assert.equal(fs.existsSync(path.join(dir, "index.html")), true);
 
   const firstHtml = fs.readFileSync(path.join(dir, "index.html"), "utf8");
-  assert.equal(firstHtml, buildStaticPortabilityIndex(loadFixture(dir)));
+  assert.equal(firstHtml, buildStaticPortabilityIndex({ theme: loadFixture(dir) }));
   assert.ok(firstHtml.includes("Static footer copy"));
   fs.writeFileSync(path.join(dir, "render/partials/footer.html"), "<footer>Updated footer copy</footer>", "utf8");
   const second = generateStaticPortabilityIndex({ themeDir: dir, id: "fixture-static" });
   const secondHtml = fs.readFileSync(path.join(dir, "index.html"), "utf8");
-  assert.equal(secondHtml, buildStaticPortabilityIndex(loadFixture(dir)));
+  assert.equal(secondHtml, buildStaticPortabilityIndex({ theme: loadFixture(dir) }));
   assert.ok(secondHtml.includes("Updated footer copy"));
   assert.ok(!secondHtml.includes("Static footer copy"));
   assert.notEqual(secondHtml, firstHtml);
@@ -333,11 +333,59 @@ function inMemoryStaticTheme(overrides: { manifest?: Partial<DiscoveredTheme["ma
   };
 }
 
+for (const apiVersion of [undefined, 2] as const) {
+  const version = apiVersion ?? 1;
+  const stylesheet = apiVersion === 2 ? "theme.css" : "styles.css";
+  const scripts = apiVersion === 2 ? "scripts" : "js";
+
+  test(`v${version} standalone index preserves extra stylesheet paths and CSS/script URL suffixes`, () => {
+    const html = buildStaticPortabilityIndex({ theme: inMemoryStaticTheme({
+      manifest: { apiVersion },
+      index: `<html><head>
+<link rel="stylesheet" href="../css/${stylesheet}" />
+<link rel="stylesheet" href='../css/styles.css?v=2#main'>
+<link rel="stylesheet" href="../css/print.css?v=3#print">
+<link rel="stylesheet" href='../css/vendor/reset.css'>
+<link rel="stylesheet" href="../css/styles.css.backup">
+<link rel="stylesheet" href="https://example.test/css/external.css">
+<script src='../${scripts}/vendor/motion.js?v=4#ready'></script>
+</head><body></body></html>`,
+      partials: {},
+    }) });
+    assert.ok(html);
+    assert.ok(html.includes(`href='css/${stylesheet}?v=2#main'`));
+    assert.ok(html.includes('href="css/print.css?v=3#print"'));
+    assert.ok(html.includes("href='css/vendor/reset.css'"));
+    assert.ok(html.includes('href="css/styles.css.backup"'));
+    assert.ok(html.includes('href="https://example.test/css/external.css"'));
+    assert.ok(html.includes(`src='${scripts}/vendor/motion.js?v=4#ready'`));
+    assert.equal(html.split("<style>").length - 1, 1, "extra links must not duplicate the token block");
+  });
+
+  test(`v${version} standalone index resolves stylesheets and scripts inserted from root partials`, () => {
+    const html = buildStaticPortabilityIndex({ theme: inMemoryStaticTheme({
+      manifest: { apiVersion },
+      index: `<html><head><link rel="stylesheet" href="../css/${stylesheet}" /></head><body>
+<div data-embed-config='{"type":"partial","id":"footer"}'></div></body></html>`,
+      partials: {
+        footer: `<footer>Shared footer<link rel="stylesheet" href='../css/footer.css?v=1#footer'>
+<script src="../${scripts}/vendor/motion.js?v=2#ready"></script></footer>`,
+      },
+    }) });
+    assert.ok(html);
+    assert.ok(html.includes("Shared footer"));
+    assert.ok(html.includes("href='css/footer.css?v=1#footer'"));
+    assert.ok(html.includes(`src="${scripts}/vendor/motion.js?v=2#ready"`));
+    assert.doesNotMatch(html, /(?:href|src)=["']\.\.\//);
+    assert.doesNotMatch(html, /data-embed-config/);
+  });
+}
+
 test("no declared slots: the default nav/footer slots splice; undeclared, id-less and non-partial markers are placeholdered, not guessed", () => {
-  const html = buildStaticPortabilityIndex(inMemoryStaticTheme({
+  const html = buildStaticPortabilityIndex({ theme: inMemoryStaticTheme({
     index: `<html lang="en"><head></head><body><div data-embed-config='{"type":"partial","id":"nav"}'></div><div data-embed-config='{"type":"partial","id":"sidebar"}'>side</div><div data-embed-config='{"type":"partial"}'>anon</div></body></html>`,
     partials: { nav: "<nav>Default nav slot</nav>", sidebar: "<aside>never spliced</aside>" },
-  }));
+  }) });
   assert.ok(html);
   assert.match(html, /<nav>Default nav slot<\/nav>/);
   assert.doesNotMatch(html, /never spliced/, "a slot the manifest does not declare is never resolved by partial id");
@@ -346,11 +394,11 @@ test("no declared slots: the default nav/footer slots splice; undeclared, id-les
 });
 
 test("a slot whose source has no .html suffix resolves the partial stored under that bare id", () => {
-  const html = buildStaticPortabilityIndex(inMemoryStaticTheme({
+  const html = buildStaticPortabilityIndex({ theme: inMemoryStaticTheme({
     manifest: { slots: { side: { source: "side" } } },
     index: `<html><head></head><body><div data-embed-config='{"type":"partial","id":"side"}'></div></body></html>`,
     partials: { side: "<aside>Bare id partial</aside>" },
-  }));
+  }) });
   assert.ok(html);
   assert.match(html, /<aside>Bare id partial<\/aside>/);
 });
