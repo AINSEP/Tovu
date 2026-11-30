@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import type { OutboundEmail } from "@jini-ai/platform/mail";
 
 import { createCapturingResponse, extractRouteHandler, startTestServer } from "../helpers/http-test-server.js";
+import { memberAnalyticsProbe } from "../helpers/member-analytics-probe.js";
 
 import express from "express";
 import { nowIso } from "@jini-ai/core/primitives";
@@ -14,6 +15,7 @@ import { createApp, createRouteDeps } from "../../runtime/composition/app.js";
 import { createRateLimiter, LOGIN_STRICT, MAGIC_LINK_COMPLETE_ATTEMPT, MAGIC_LINK_PER_EMAIL, MAGIC_LINK_PER_IP } from "#src/contracts/core/rate-limit/rate-limit";
 import type { MemberPublicRouteDeps } from "../../inbound/public-http/routes/members/deps.js";
 import { registerPublicMemberSignInRequestRoute } from "../../runtime/composition/modules/public-members.js";
+import { registerPublicMemberCompleteSignInRoute } from "../../runtime/composition/modules/public-members.js";
 
 /**
  * @file FEAT-013 Phase 2 (ADR-PIPE-013 Decision §2-3, ADR-030 OQ-8) —
@@ -70,6 +72,92 @@ async function assertAccepted(response: Response) {
   assert.equal(body.accepted, true);
   assert.equal(typeof body.challengeId, "string");
 }
+
+test("member mounts observe refusals before workspace, origin, size and body gates without charging limiters", { timeout: 10000 }, async t => {
+  const { app, deps } = buildPublicApp();
+  registerPublicMemberCompleteSignInRoute({ errors: createRouteIncidentReporter().errors, app, deps });
+  const probe = memberAnalyticsProbe({ deps, expectedEvents: 8 });
+  const calls: string[] = [];
+  const refuseWork = async () => { calls.push("limiter"); throw new Error("member gate admitted a refused request"); };
+  deps.magicLinkPerIpLimiter = { check: refuseWork };
+  deps.magicLinkPerEmailLimiter = { check: refuseWork };
+  deps.magicLinkCompleteAttemptLimiter = { check: refuseWork };
+  const baseUrl = await startTestServer(app, t);
+  const oversized = { email: "a@example.com", token: "x".repeat(5000) };
+  const cases = [
+    { workspace: "wrong-workspace", origin: "https://foreign.example", body: oversized, status: 404, error: "workspace was not found" },
+    { workspace: deps.workspaceId, origin: "https://foreign.example", body: oversized, status: 403, error: "same-origin request required" },
+    { workspace: deps.workspaceId, origin: baseUrl, body: oversized, status: 413, error: "Content too large to save." },
+    { workspace: deps.workspaceId, origin: baseUrl, body: undefined, status: 400 },
+  ];
+  const markers: string[] = [];
+  for (const suffix of ["sign-in", "sign-in/complete"]) {
+    for (const [index, input] of cases.entries()) {
+      const marker = `${suffix}:${index}`;
+      markers.push(marker);
+      const response = await fetch(`${baseUrl}/api/members/v1/workspaces/${input.workspace}/${suffix}`, {
+        method: "POST", signal: t.signal,
+        headers: { "content-type": "application/json", origin: input.origin, "x-test-request": marker },
+        body: JSON.stringify(input.body),
+      });
+      assert.equal(response.status, input.status, marker);
+      const body = await response.json() as { error: string };
+      if (input.error) assert.equal(body.error, input.error, marker);
+      else assert.match(body.error, /expected email|expected token/);
+    }
+  }
+  await probe.captured;
+  assert.deepEqual(calls, []);
+  assert.deepEqual(probe.events.map(event => event.name), Array(8).fill("member_sign_in_failed"));
+  assert.deepEqual(probe.requests.map(request => request.get("x-test-request")), markers);
+});
+
+test("overlapping challenge mounts keep their own request after limiter awaits and acknowledge before detached mail settles", { timeout: 10000 }, async t => {
+  const { app, deps } = buildPublicApp();
+  const probe = memberAnalyticsProbe({ deps, expectedEvents: 2 });
+  const entered = Promise.withResolvers<void>();
+  const admit = Promise.withResolvers<void>();
+  const mailStarted = Promise.withResolvers<void>();
+  const releaseMail = Promise.withResolvers<void>();
+  const delivered = Promise.withResolvers<void>();
+  const check = deps.magicLinkPerEmailLimiter.check.bind(deps.magicLinkPerEmailLimiter);
+  deps.magicLinkPerEmailLimiter = { check: async input => {
+    if (input.key === "first@example.com") { entered.resolve(); await admit.promise; }
+    return check(input);
+  } };
+  let sent = 0;
+  const send = deps.mailer.send.bind(deps.mailer);
+  deps.mailer.send = async (message, options) => {
+    if (message.to.email === "first@example.com") { mailStarted.resolve(); await releaseMail.promise; }
+    const result = await send(message, options);
+    if (++sent === 2) delivered.resolve();
+    return result;
+  };
+  const baseUrl = await startTestServer(app, t);
+  const post = ({ marker }: { marker: string }, _optional = {}) => fetch(`${baseUrl}/api/members/v1/workspaces/${deps.workspaceId}/sign-in`, {
+    method: "POST", signal: t.signal,
+    headers: { "content-type": "application/json", "x-test-request": marker },
+    body: JSON.stringify({ email: `${marker}@example.com` }),
+  });
+  try {
+    const first = post({ marker: "first" });
+    await entered.promise;
+    const second = await post({ marker: "second" });
+    assert.equal(second.status, 200);
+    await assertAccepted(second);
+    admit.resolve();
+    const accepted = await first;
+    assert.equal(accepted.status, 200);
+    await assertAccepted(accepted);
+    await mailStarted.promise;
+    await probe.captured;
+    assert.deepEqual(probe.requests.map(request => request.get("x-test-request")), ["second", "first"]);
+    assert.deepEqual(probe.events.map(event => event.name), ["member_sign_in_requested", "member_sign_in_requested"]);
+    assert.ok(probe.requests.every(request => request.path.endsWith("/sign-in")));
+    releaseMail.resolve();
+    await delivered.promise;
+  } finally { admit.resolve(); releaseMail.resolve(); }
+});
 
 test("T015/W-002: MAGIC_LINK_PER_EMAIL — the 6th sign-in request for the same email is denied 429; a different email is unaffected", async (t) => {
   const { app, deps } = buildPublicApp();
