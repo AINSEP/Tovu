@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createBundledExportFilePolicy } from '../bundled-export-file-policy.js';
 
 test('only selected installed package subpaths can skip scanning; unknown files never read', async () => {
@@ -48,4 +49,14 @@ test('the default reader compares archive bytes against the installed file on di
   const path = 'agent-plugins/sample/package/SKILL.md';
   assert.equal(await policy({ path, bytes: Buffer.from('# Installed skill\n') }), 'skip');
   assert.equal(await policy({ path, bytes: Buffer.from('# Exported skill\n') }), 'scan');
+});
+
+test('default resolution compares the selected installed npm payload and scans edited copies', async () => {
+  const resolve = createRequire(import.meta.url).resolve;
+  const root = dirname(resolve('@jini-ai/agent-plugins/github/plugin.json'));
+  const bytes = await readFile(join(root, 'skills/github/SKILL.md'));
+  const policy = createBundledExportFilePolicy({ selection: new Map([['github', '@jini-ai/agent-plugins/github']]) });
+  const path = 'agent-plugins/github/package/skills/github/SKILL.md';
+  assert.equal(await policy({ path, bytes }), 'skip');
+  assert.equal(await policy({ path, bytes: Buffer.concat([bytes, Buffer.from('\nEdited by the site owner\n')]) }), 'scan');
 });

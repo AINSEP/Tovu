@@ -16,6 +16,16 @@ const SITE_IMPORT_HOST = createSiteImportHost({ themeChecks: THEME_PLACEMENT_CHE
 
 const downloadShareArchive = (required: Omit<Parameters<typeof engineDownload>[0], "host">) => engineDownload({ ...required, host: SITE_IMPORT_HOST });
 
+test("the import host reads timeout duration only from a transport timeout error", () => {
+  const timeoutMsOf = SITE_IMPORT_HOST.timeoutMsOf;
+  assert.ok(timeoutMsOf);
+  const timeout = new FetchTimeoutError("https://provider.example/archive.zip", 17_000);
+  assert.equal(timeoutMsOf({ error: timeout }), 17_000);
+  for (const error of [new Error("network failed"), { timeoutMs: 17_000 }, null, "timeout"]) {
+    assert.equal(timeoutMsOf({ error }), undefined);
+  }
+});
+
 test("share download retains a complete 101 MiB response under the existing 300 MiB policy", async () => {
   const chunk = Buffer.alloc(1024 * 1024, 255);
   const transport = new FetchHttpTransportAdapter({}, { request: ({ onResponse }) => {

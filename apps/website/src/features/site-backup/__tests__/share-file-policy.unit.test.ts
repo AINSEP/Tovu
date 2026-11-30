@@ -212,6 +212,26 @@ test("a missing bundled source root verifies nothing", { timeout: 10_000 }, asyn
   assert.deepEqual(await readBundledImportPluginIds({ listBundledAgentPluginServers }, { sourceRoot: join(sourceRoot, "missing") }), new Set());
 });
 
+test("default bundled inventories use this host's selected source root and retain exact file hashes", async t => {
+  const sourceRoot = await mkdtemp(join(tmpdir(), "share-default-inventory-"));
+  t.after(() => rm(sourceRoot, { recursive: true, force: true }));
+  await mkdir(join(sourceRoot, "p"));
+  await writeFile(join(sourceRoot, "p", "plugin.json"), '{"name":"p"}');
+  await writeFile(join(sourceRoot, "p", "SKILL.md"), "# Local bundled skill\n");
+  const original = process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR;
+  try {
+    process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR = sourceRoot;
+    const inventory = await readBundledPackageFiles();
+    assert.deepEqual([...inventory.values()].map(files => Object.fromEntries(files)), [{
+      "SKILL.md": sha256("# Local bundled skill\n"), "plugin.json": sha256('{"name":"p"}'),
+    }]);
+    assert.deepEqual(await readBundledImportPluginIds({ listBundledAgentPluginServers }), new Set(["p"]));
+  } finally {
+    if (original === undefined) delete process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR;
+    else process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR = original;
+  }
+});
+
 test("credential-looking ancestor names stay included", { timeout: 10_000 }, () => {
   const path = `agent-plugins/ws/w/mcp.json/package/sha256/${HEX}/x`;
   assert.equal(excludedSharePath({ path }), false);
