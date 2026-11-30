@@ -10,6 +10,9 @@ test("wcmp: page selection reads the site choice, retains off, and leaves static
   const deps = createRouteDeps();
   await deps.identityReady;
   await deps.siteTitleReady;
+  // Consent registers settings on its own boot branch; finish it before test writes begin.
+  await deps.siteConsentReady;
+  const callerPrincipalId = await deps.ownerPrincipalId;
   await setSiteAssistantCredential({ repo: deps.siteAssistantCredentialRepo, sealer: deps.siteAssistantSecretSealer,
     keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
   { workspaceId: deps.workspaceId, apiKey: "visitorai-test-key", model: "saved-model" });
@@ -19,9 +22,9 @@ test("wcmp: page selection reads the site choice, retains off, and leaves static
   };
   const request = { header: () => undefined };
   assert.equal(await resolveSiteAssistantWidgetForRequest({ request, deps }), false);
-  await setPublicAssistantSettings(writer, { workspaceId: deps.workspaceId, callerPrincipalId: "user-local", patch: { publicEnabled: true } });
+  await setPublicAssistantSettings(writer, { workspaceId: deps.workspaceId, callerPrincipalId, patch: { publicEnabled: true } });
   assert.equal(await resolveSiteAssistantWidgetForRequest({ request, deps }), "react");
-  await setPublicAssistantSettings(writer, { workspaceId: deps.workspaceId, callerPrincipalId: "user-local", patch: { widget: "vanilla" } });
+  await setPublicAssistantSettings(writer, { workspaceId: deps.workspaceId, callerPrincipalId, patch: { widget: "vanilla" } });
   assert.equal(await resolveSiteAssistantWidgetForRequest({ request, deps }), "vanilla");
   function exportedHeader(name: "set-cookie"): string[] | undefined;
   function exportedHeader(name: string): string | undefined;
@@ -30,6 +33,6 @@ test("wcmp: page selection reads the site choice, retains off, and leaves static
   }
   const exported = { header: exportedHeader };
   assert.equal(await resolveSiteAssistantWidgetForRequest({ request: exported, deps }), false);
-  await setPublicAssistantSettings(writer, { workspaceId: deps.workspaceId, callerPrincipalId: "user-local", patch: { publicEnabled: false } });
+  await setPublicAssistantSettings(writer, { workspaceId: deps.workspaceId, callerPrincipalId, patch: { publicEnabled: false } });
   assert.equal(await resolveSiteAssistantWidgetForRequest({ request, deps }), false);
 });
