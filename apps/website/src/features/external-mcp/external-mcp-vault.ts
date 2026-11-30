@@ -6,7 +6,7 @@ import {
   type VaultRepoPort,
 } from "@jini-ai/core/contracts/vault";
 import type { SealedSecret, KeyringPort, SecretSealerPort } from "@jini-ai/core/contracts/vault";
-import { createTovuVaultKinds } from "../../platform/secrets/vault-kinds.js";
+import { createTovuVaultMetaParsers } from "../../platform/secrets/vault-kinds.js";
 import * as hosted from "@jini-ai/mcp/federation/hosted";
 import type { HostedMcpVaultPorts, Identity, Kind } from "@jini-ai/mcp/federation/hosted";
 
@@ -16,9 +16,7 @@ import type { HostedMcpVaultPorts, Identity, Kind } from "@jini-ai/mcp/federatio
 export const externalMcpVaultPorts: HostedMcpVaultPorts = {
   vault: { createService: (deps) => new SecretsVaultService(deps), createMemoryRepo: () => new InMemoryVaultRepo({}) },
   vaultErrors: { create: ({ code }) => new VaultError({ code }) },
-  metaParsers: ({ validateMeta }) => createTovuVaultKinds({ policy: {
-    validateMeta, legacyPublishCredential: () => undefined, tokenField: () => undefined,
-  } }).metaParsers,
+  metaParsers: ({ validateMeta }) => createTovuVaultMetaParsers({ policy: { validateMeta } }),
 };
 
 export function externalMcpVaultRecord(

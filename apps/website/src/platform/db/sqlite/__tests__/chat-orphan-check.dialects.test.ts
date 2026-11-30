@@ -43,4 +43,40 @@ describeEachDialect<ContentKernel>("checkForOrphanedChatRows", { tables: [], mak
       await dropChatTables(kernel);
     }
   });
+
+  test("present empty chat tables count as zero through the real dialect adapter", async () => {
+    const kernel = makeKernel();
+    await dropChatTables(kernel);
+    try {
+      for (const table of CHAT_TABLE_NAMES) await kernel.execute(sql`CREATE TABLE ${sql.table(table)} (id TEXT PRIMARY KEY)`);
+      assert.deepEqual(await checkForOrphanedChatRows({ contentDb: kernel }), {
+        counts: { aiChats: 0, aiChatMessages: 0, assistantAgentSessions: 0 }, total: 0, orphaned: false,
+      });
+    } finally {
+      await dropChatTables(kernel);
+    }
+  });
+
+  test("an injected count adapter cannot silently turn a missing result or query failure into zero", async () => {
+    const kernel = makeKernel();
+    await dropChatTables(kernel);
+    try {
+      await kernel.execute(sql`CREATE TABLE ai_chats (id TEXT PRIMARY KEY)`);
+      const failure = new Error("chat count adapter refused the query");
+      for (const mode of ["missing", "failure"] as const) {
+        // Keep real catalog/count reads; inject the adapter fault only after the aggregate returns.
+        const query: ContentKernel["query"] = async statement => {
+          const rows = await kernel.query(statement);
+          if (!rows.some(row => row !== null && typeof row === "object" && Object.hasOwn(row, "n"))) return rows;
+          if (mode === "failure") throw failure;
+          return [];
+        };
+        await assert.rejects(checkForOrphanedChatRows({ contentDb: { ...kernel, query } }), mode === "failure"
+          ? (error: unknown) => error === failure
+          : { message: "chat orphan count returned no row for ai_chats" });
+      }
+    } finally {
+      await dropChatTables(kernel);
+    }
+  });
 });

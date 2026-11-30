@@ -46,6 +46,21 @@ test("classifying every column of every core table does not throw — the real s
   assert.ok(all.length > 500, `sanity: expected several hundred columns, got ${all.length}`);
 });
 
+test("every classified core column keeps its actual TypeScript property name by column identity", () => {
+  const classified = classifyAllCoreColumns();
+  const expected: Array<{ exportName: string; tsName: string; sqlTableName: string; sqlColumnName: string }> = [];
+  for (const { exportName, table } of collectCoreTables()) {
+    const cfg = getTableConfig(table);
+    for (const column of cfg.columns) {
+      const properties = Object.entries(table).filter(([, value]) => value === column);
+      assert.equal(properties.length, 1, `${exportName}.${column.name} must have exactly one TS property`);
+      expected.push({ exportName, tsName: properties[0]![0], sqlTableName: cfg.name, sqlColumnName: column.name });
+    }
+  }
+  assert.ok(expected.some(column => column.tsName !== column.sqlColumnName), "the witness includes camelCase properties with distinct SQL names");
+  assert.deepEqual(classified.map(({ columnClass: _columnClass, ...identity }) => identity), expected);
+});
+
 test("the current core transfer manifest excludes the six retired commerce tables and retains held newsletter storage", () => {
   const tables = new Set(collectCoreTables().map(({ table }) => getTableConfig(table).name));
   for (const name of [

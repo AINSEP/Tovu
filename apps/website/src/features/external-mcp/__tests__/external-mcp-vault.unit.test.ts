@@ -6,7 +6,7 @@ import { VaultError, type VaultRecord } from "@jini-ai/core/contracts/vault";
 
 import { InMemoryKeyring } from "../../webhooks/keyring.env.js";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
-import { externalMcpVaultRecord, openExternalMcpVaultPayload, persistExternalMcpVaultEnvelope, sealExternalMcpVaultPayload } from "../external-mcp-vault.js";
+import { externalMcpVaultPorts, externalMcpVaultRecord, openExternalMcpVaultPayload, persistExternalMcpVaultEnvelope, sealExternalMcpVaultPayload } from "../external-mcp-vault.js";
 import { deleteExternalMcpVaultEnvelope, externalMcpVaultEnvelope } from "@jini-ai/mcp/federation/hosted";
 
 /**
@@ -24,6 +24,24 @@ const payload = { TOKEN_ENV: "value-built-at-runtime" };
 function vaultCode(code: VaultError["code"]) {
   return (error: unknown) => error instanceof VaultError && error.code === code;
 }
+
+test("the hosted parser binding carries metadata policy decisions and exact refusals for both MCP kinds", () => {
+  const seen: unknown[] = [];
+  const parsers = externalMcpVaultPorts.metaParsers({ validateMeta: input => {
+    seen.push(input);
+    return { ...input.meta, normalization: "conflict" };
+  } });
+  for (const kind of ["mcp-env", "mcp-auth"] as const) {
+    assert.deepEqual(parsers[kind]({ meta: {} }), { normalization: "conflict" });
+  }
+  assert.deepEqual(seen, [{ kind: "mcp-env", meta: {} }, { kind: "mcp-auth", meta: {} }]);
+  const refusal = new Error("hosted MCP metadata refused");
+  const refusing = externalMcpVaultPorts.metaParsers({ validateMeta: () => { throw refusal; } });
+  for (const kind of ["mcp-env", "mcp-auth"] as const) {
+    assert.throws(() => refusing[kind]({ meta: {} }), error => error === refusal);
+    assert.throws(() => refusing[kind]({ meta: { unexpected: true } }), vaultCode("invalid-meta"));
+  }
+});
 
 test("a sealed payload opens back to the same payload for its own identity and kind", async () => {
   const sealed = await sealExternalMcpVaultPayload({ deps, identity, kind: "mcp-env", payload });

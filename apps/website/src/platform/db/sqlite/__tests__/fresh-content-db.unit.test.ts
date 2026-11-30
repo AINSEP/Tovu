@@ -71,6 +71,19 @@ test("a step list the bootstrap does not know refuses before writing anything", 
   }
 }));
 
+test("an injected step whose id changes after admission keeps the per-step diagnostic and rolls back", () => withDb(db => {
+  const original = CONTENT_MIGRATIONS[0]!;
+  let reads = 0;
+  // readonly is a TS view, not a snapshot: an injected accessor can change between the two reads.
+  const changing = { ...original, get id() { return ++reads === 1 ? original.id : "0099_changed_after_admission"; } };
+  const migrations = [changing, ...CONTENT_MIGRATIONS.slice(1)];
+  assert.throws(() => bootstrapFreshContentDb({ db }, { migrations }), {
+    message: "fresh content bootstrap has no operation for 0099_changed_after_admission",
+  });
+  assert.ok(reads > 1);
+  assert.deepEqual(tables(db), [], "even the migration ledger must roll back");
+}));
+
 test("a failing step rolls the whole build back, leaving an empty database that can be retried", () => withDb(db => {
   // A view is not a table, so the database still counts as empty, but 0007's CREATE TABLE collides.
   db.$client.exec("CREATE VIEW publish_backstop_log AS SELECT 1 AS x");

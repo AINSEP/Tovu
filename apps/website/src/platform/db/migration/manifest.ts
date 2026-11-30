@@ -527,7 +527,8 @@ export function classifyAllCoreColumns(): ClassifiedColumn[] {
     for (const col of columns) {
       out.push({
         exportName,
-        tsName: tsNames.get(col) ?? col.name,
+        // The closed core schema exposes every configured column as its own TS property.
+        tsName: tsNames.get(col)!,
         sqlTableName: cfg.name,
         sqlColumnName: col.name,
         columnClass: classifyCoreColumn({ sqlTableName: cfg.name, col }),

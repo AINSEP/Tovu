@@ -11,13 +11,48 @@ import {
 import { InMemoryKeyring } from "#src/features/webhooks/keyring.env";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { CUSTOM_CREDENTIAL_CATEGORIES } from "@jini-ai/core/contracts/site/core-custom-credential-categories";
-import { byVaultLabel, createTovuStoreVault, createTovuVaultKinds, parseTovuStoreMeta, type TovuVaultPolicy } from "../vault-kinds.js";
+import { byVaultLabel, createTovuStoreVault, createTovuVaultKinds, createTovuVaultMetaParsers, parseTovuStoreMeta, type TovuVaultPolicy } from "../vault-kinds.js";
 
 const policy: TovuVaultPolicy = {
   validateMeta: ({ meta }) => meta,
   legacyPublishCredential: () => undefined,
   tokenField: () => undefined,
 };
+
+test("metadata-only registration preserves host decisions and recovery provenance without catalog stubs", () => {
+  const seen: unknown[] = [];
+  const parsers = createTovuVaultMetaParsers({ policy: { validateMeta: input => {
+    seen.push(input);
+    return { ...input.meta, model: "catalog-model" };
+  } } });
+  const migration = { originalLabel: "Original", mappedLabel: "Mapped" };
+  const meta = { model: "requested-model", migration, normalization: "conflict" };
+  assert.deepEqual(parsers["media-provider"]({ meta }), { ...meta, model: "catalog-model" });
+  assert.deepEqual(seen, [{ kind: "media-provider", meta: { model: "requested-model" } }]);
+  assert.deepEqual(meta, { model: "requested-model", migration, normalization: "conflict" });
+});
+
+test("metadata-only registration refuses unsafe input before policy and preserves policy error identity", () => {
+  const refusal = new Error("catalog refused the metadata");
+  let calls = 0;
+  const parsers = createTovuVaultMetaParsers({ policy: { validateMeta: () => { calls += 1; throw refusal; } } });
+  assert.throws(() => parsers["media-provider"]({ meta: { unexpected: true } }), { name: "VaultError", code: "invalid-meta" });
+  assert.throws(() => parsers["media-provider"]({ meta: { model: "https://user:password@example.test" } }), { name: "CredentialInputError", field: "model" });
+  assert.equal(calls, 0);
+  assert.throws(() => parsers["media-provider"]({ meta: { model: "requested-model" } }), error => error === refusal);
+  assert.equal(calls, 1);
+});
+
+test("full vault registration retains the original policy and its catalog operations", () => {
+  const fullPolicy: TovuVaultPolicy = { ...policy,
+    legacyPublishCredential: () => ({ vendorId: "publisher", tokenField: "accessToken" }),
+    tokenField: () => "apiKey",
+  };
+  const registry = createTovuVaultKinds({ policy: fullPolicy });
+  assert.equal(registry.policy, fullPolicy);
+  assert.deepEqual(registry.policy.legacyPublishCredential({ workspaceId: "ws", providerId: "publisher" }), { vendorId: "publisher", tokenField: "accessToken" });
+  assert.equal(registry.policy.tokenField({ kind: "media-provider", provider: "models" }), "apiKey");
+});
 
 const apiConnectionMeta = [
   { credentialFormat: "agent-plugin-state" },

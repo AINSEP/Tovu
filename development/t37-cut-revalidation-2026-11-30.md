@@ -1,5 +1,16 @@
 # T37: current-source cut reconciliation
 
+## Round 3 execution overlay
+
+Branch `codex/todo-T37-3`, building on rounds 1–2. Round 2's first remaining priority was reviewed in order:
+
+- **M20 APPLIED:** exposed the existing Tovu metadata parser builder with its already narrow `validateMeta` policy view. Database-destination and external-MCP bindings use it directly, without unused legacy-publish/token-field callbacks. The full `TovuVaultPolicy` and `createTovuVaultKinds` return contract are unchanged. New parser-policy witnesses were authored before the production edit; existing sealing, context, CAS and destination-store tests remain.
+- **M34 RETAIN under the current port:** real empty-table count witnesses cover SQLite/PGlite, but the accepted `ContentKernel.query` still returns an arbitrary row array. A new injected-adapter witness delegates catalog/count reads to the real database before dropping the aggregate result or throwing an exact error. The missing-result diagnostic and query-failure propagation remain; dialect behavior alone cannot narrow every admitted adapter.
+- **M38 APPLIED, property-name lookup only:** a new all-core-columns witness checks that each configured column has exactly one enumerable TS property by identity, includes names differing from their SQL spelling, and compares every manifest identity with that independent walk. Only `tsNames.get(col) ?? col.name` became `tsNames.get(col)!`. Missing-FK-target diagnostics remain. No schema or migration changed.
+- **M42 RETAIN under the current input:** a new real-SQLite rollback witness supplies a valid step accessor whose ID changes after admission. The operation lookup's diagnostic fires and rolls back even the newly created ledger. `readonly MigrationStep[]` is not an immutable runtime snapshot, so this is not a proven no-behavior cut.
+
+No tests, builds, installs, typechecks, git writes or network calls ran. Graph MCP tools and installed Jini packages are unavailable in this checkout; scoped Tovu reads and specific read-only sibling Jini contract reads were used. The sibling is reference evidence, not proof of the installed published version. See [the latest report](../CODEX-REPORT.md) for cloud checks and every remaining slice. The round 1 tables below retain their historical evidence; this overlay supersedes only the four dispositions above.
+
 ## Round 2 execution overlay
 
 Base: `02025ccdc6`, branch `codex/todo-T37-2`. This overlay supersedes the round 1 dispatch queue below; the row tables retain round 1's evidence and anchors for review.
