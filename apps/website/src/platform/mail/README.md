@@ -44,3 +44,45 @@ changed. Cloud should capture the pre-update failures, verify the candidate agai
 14-day release policy, update pin and lock together, then require every witness to pass on the
 supported Node versions. Move these cases into ordinary discovery with that verified update.
 This harness alone does not close the dependency advisory.
+
+### Registry evidence contract (T27 round 3)
+
+The registry witness is specific to the advisory's candidate, Nodemailer 10.4.1; the
+candidate has not yet passed registry verification. It fetches npm's publication timestamp
+and manifest, requires more than fourteen days of age, checks the runner's Node version
+against the candidate's engines, and hashes the downloaded registry tarball against its
+SHA-512 integrity. Unexpected runtime dependencies require further review. Requests use
+fixed public registry URLs, refuse redirects and carry no credentials. The witness then
+compares the exact root pin, every locked Nodemailer copy and the installed root vendor
+with that candidate. It never changes repository files or installs a package.
+
+The evidence helper belongs to the SMTP test fixtures, with injected fetch and clock inputs.
+Fixture contracts exercise missing/malformed metadata, the age boundary, incompatible engines,
+unexpected artifact locations, tampered bytes and stream cancellation at the four-MiB artifact
+limit. Metadata is bounded at sixteen MiB, and each request has a fifteen-second deadline.
+These fixtures run in ordinary discovery without a network connection:
+
+```sh
+node --import tsx --test apps/website/src/platform/mail/adapters/__tests__/smtp.nodemailer-release-evidence.unit.test.ts
+```
+
+Run the live registry witness explicitly on a registry-connected cloud runner:
+
+```sh
+node --import tsx --test apps/website/src/platform/mail/adapters/__tests__/smtp.nodemailer-release.security-witness.ts
+```
+
+It prints a JSON evidence record (candidate, observation/publication times, policy, engines,
+Node version, artifact URL, computed-and-matched integrity and byte count) before checking
+the repository pins. On today's 10.3.1 tree, successful registry verification is followed
+by an intentional pin assertion failure. Preserve that diagnostic with the pre-update
+security witness results. On the verified updated tree, all assertions must pass; an
+installed old vendor must not masquerade as a verified lock update.
+
+This is a fixed SMTP evidence helper, not an application release gate. It verifies registry
+metadata and checksum consistency; it does not review tarball contents, validate npm
+provenance/signatures, enforce the cloud npm configuration, or prove the SMTP advisory fixes.
+The runner's clock must be correct. npm's [release-age documentation](https://docs.npmjs.com/cli/v11/using-npm/config/#min-release-age)
+defines an older-than cutoff; the fixture rejects equality as well as younger releases.
+The cloud acceptance still includes capturing the runner's npm version/effective configuration
+and demonstrating that npm itself rejects a too-young candidate in a disposable project.
