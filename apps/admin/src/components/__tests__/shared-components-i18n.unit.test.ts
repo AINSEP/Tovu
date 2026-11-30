@@ -21,6 +21,9 @@ import ts from "typescript";
  * `WidgetInstanceEditor.tsx`). Later Batch D2 commits extend `CALL_SITE_KEYS` as they wire
  * `MediaPickerDialog` and `EmbedInsertControl`.
  */
+const SCRIPT_KINDS: Record<string, ts.ScriptKind> = { ".tsx": ts.ScriptKind.TSX, ".ts": ts.ScriptKind.TS, ".js": ts.ScriptKind.JS };
+const scriptKind = (file: string): ts.ScriptKind => SCRIPT_KINDS[path.extname(file)] ?? ts.ScriptKind.TS;
+
 describe("SHARED_COMPONENTS_DICT: cross-locale key parity", () => {
   const locales = Object.keys(SHARED_COMPONENTS_DICT);
 
@@ -272,8 +275,7 @@ describe("SHARED_COMPONENTS_DICT: cross-locale key parity", () => {
     ];
     for (const dir of dirs) {
       for (const file of readdirSync(dir).filter((name) => /\.(tsx?|js)$/.test(name) && !name.endsWith(".d.ts"))) {
-        const source = ts.createSourceFile(file, readFileSync(path.join(dir, file), "utf8"), ts.ScriptTarget.Latest, true,
-          file.endsWith(".tsx") ? ts.ScriptKind.TSX : file.endsWith(".js") ? ts.ScriptKind.JS : ts.ScriptKind.TS);
+        const source = ts.createSourceFile(file, readFileSync(path.join(dir, file), "utf8"), ts.ScriptTarget.Latest, true, scriptKind(file));
         const visit = (node: ts.Node) => {
           if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "t"
             && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) used.add(node.arguments[0].text);
