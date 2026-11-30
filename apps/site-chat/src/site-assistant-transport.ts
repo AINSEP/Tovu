@@ -127,6 +127,10 @@ function createVisitorThreadIds({ newId }: { newId: () => string }, _optional = 
 export interface VisitorFrontend {
   /** All-or-nothing page binding headers for one turn's run; rejects when attach or rebind failed. */
   headers(required?: { signal?: AbortSignal }): Promise<Record<string, string>>;
+  /** Snapshot the live tab identity without attaching a replacement page session. */
+  currentHeaders?(required?: Record<string, never>, optional?: Record<string, never>): Record<string, string>;
+  /** Retire this turn's claims and deferred effects locally before the server sees Stop. */
+  cancelTurn?(required?: Record<string, never>, optional?: Record<string, never>): void;
   finish(args: { navigation: boolean; messages?: ChatMessage[] }): void;
   /** Live-only: a delivered page action goes here and nowhere else (never events or storage). */
   acceptBrowserInvocation(required: { runId: string; action: ChatPaneAgentToolAction }, optional?: Record<string, never>): void;
@@ -194,11 +198,25 @@ type RunArgs = {
   idleTimeoutMs: number; fetchChat: typeof fetch; mintId: () => string;
   activeRuns: Map<string, AbortController>; approvals: Approvals; pageRun: PageRunPin;
 };
-/** The server's logical run for this visitor turn, pinned by its first delivered page action. */
-type PageRunPin = { runId: string | undefined };
+/** The pinned logical run and the original tab headers needed for a stopped approval's denial. */
+type PageRunPin = { runId: string | undefined; stopHeaders?: Record<string, string> };
+
+function stopVisitorPageTurn({ options, pageRun, parked, timedOut, fail, finish }: {
+  options: Options; pageRun: PageRunPin; parked: ParkedApproval | undefined; timedOut: boolean;
+  fail: (required: { error: unknown }) => void; finish: (required: { expectReply: boolean }) => void;
+}, _optional = {}): void {
+  // Keep the approval's original owner before retiring the binding; reattaching would mint a new tab.
+  pageRun.stopHeaders = options.frontend?.currentHeaders?.();
+  // A successful begin may already be in flight; Stop must cancel its page queue immediately.
+  options.frontend?.cancelTurn?.();
+  // Stop competes for the current interrupt only. An answer already in flight keeps its choice.
+  void parked?.answer({ choice: "cancelled" }, {});
+  if (timedOut) fail({ error: TIMEOUT_REASON });
+  finish({ expectReply: false });
+}
 
 /** Run bookkeeping: one settle, one error at most, and the idle timer. Settled runs stay silent. */
-function createRunLifecycle({ input, handlers, options, runId, controller, idleTimeoutMs, activeRuns, approvals }: RunArgs, _options = {}) {
+function createRunLifecycle({ input, handlers, options, runId, controller, idleTimeoutMs, activeRuns, approvals, pageRun }: RunArgs, _options = {}) {
   const collected: AgentEvent[] = [];
   const flags = { settled: false, failed: false, replied: false, timedOut: false };
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -237,12 +255,7 @@ function createRunLifecycle({ input, handlers, options, runId, controller, idleT
     options.onToolConfirmation?.({ directive: null });
     handlers.onDone(collected);
   };
-  const onAbort = (): void => {
-    // Stop competes for the current interrupt only. An answer already in flight keeps its choice.
-    void parked?.answer({ choice: "cancelled" }, {});
-    if (flags.timedOut) fail({ error: TIMEOUT_REASON });
-    finish({ expectReply: false });
-  };
+  const onAbort = (): void => stopVisitorPageTurn({ options, pageRun, parked, timedOut: flags.timedOut, fail, finish });
   controller.signal.addEventListener("abort", onAbort, { once: true });
   if (input.signal.aborted) abort();
   else input.signal.addEventListener("abort", abort, { once: true });
@@ -310,8 +323,9 @@ function parkApproval({ directive, ctx }: { directive: ToolConfirmationDirective
  * own expiry still denies the call if this never arrives.
  */
 async function sendCancelledResume({ args, input }: { args: RunArgs; input: RunAgentInput }, _optional = {}): Promise<void> {
-  // The tab identity that owns the approval; a fresh call, since the turn's signal is aborted.
-  const frontendHeaders = await args.options.frontend?.headers().catch(() => ({}));
+  // The original approval owner survives local cancellation. Older hosts without a snapshot still
+  // resolve their headers on a fresh call, since the turn's signal is aborted.
+  const frontendHeaders = args.pageRun.stopHeaders ?? await args.options.frontend?.headers().catch(() => ({}));
   const response = await args.fetchChat(CHAT_URL, {
     method: "POST", headers: { "Content-Type": "application/json", ...frontendHeaders, Accept: VISITOR_AG_UI_ACCEPT },
     credentials: "same-origin", mode: "same-origin", redirect: "error", keepalive: true, body: JSON.stringify(input),

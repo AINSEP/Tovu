@@ -177,37 +177,53 @@ function resetTurn({ state }: { state: ControlState }, _options = {}) {
   state.terminal = false; state.terminalMessages = undefined; state.acceptedPath = undefined; state.acceptedSubmission = undefined; state.deferredSubmission = undefined;
 }
 
+/** A cancelled turn cannot adopt an attachment that completes after its replacement starts. */
+function visitorPageAttachments(required: AttachArgs, _options = {}) {
+  let binding: PageBinding | undefined;
+  let attaching: Promise<PageBinding | undefined> | undefined;
+  let generation = 0;
+  // A failed attach or rebind closes the stale binding and forgets it, so its token never travels
+  // again and the next turn starts a fresh attachment instead of waiting on a dead one.
+  const invalidate = () => { generation++; attaching = undefined; binding?.close(); binding = undefined; };
+  const attach = () => {
+    const started = generation;
+    return attachPage(required).then(attached => {
+      // A page closed mid-attach must not keep the bridge that finished attaching after it.
+      // Stop also retires that attachment, while allowing a later turn to attach afresh.
+      if (required.signal.aborted || started !== generation) { attached?.close(); return undefined; }
+      binding = attached; return attached;
+    }, (error: unknown) => { if (started === generation) invalidate(); throw error; });
+  };
+  const ensureAttached = () => attaching ??= attach();
+  return { ensureAttached, invalidate, get current() { return binding; }, get generation() { return generation; } };
+}
+
 /** Per-document credential in memory only; neither transcript nor session storage carries it. */
 export function createVisitorPageControl({ document, beforeNavigate }: { document: Document; beforeNavigate: (args: { messages?: ChatMessage[] }) => void },
   { assign = ({ path }: { path: string }) => window.location.assign(path), fetch: send = globalThis.fetch }: { assign?: (args: { path: string }) => void; fetch?: typeof fetch } = {}) {
   const attachAbort = new AbortController();
-  let binding: PageBinding | undefined;
-  let attaching: Promise<PageBinding | undefined> | undefined;
   // True between a turn's successful headers and that binding's end; actions outside it are dropped.
   let turnBound = false;
   const state: ControlState = { acceptedPath: undefined, terminal: false, terminalMessages: undefined, deferredSubmission: undefined, acceptedSubmission: undefined };
-  const navigateWhenReady = () => flushTerminalNavigation({ state, beforeNavigate, assign, close: () => binding?.close(), isCurrentPage: () => binding?.isCurrentPage() ?? false });
-  // A failed attach or rebind closes the stale binding and forgets it, so its token never travels
-  // again and the next turn starts a fresh attachment instead of waiting on a dead one.
-  const invalidate = () => { attaching = undefined; turnBound = false; binding?.close(); binding = undefined; };
-  const ensureAttached = () => attaching ??= attachPage({ document, send, signal: attachAbort.signal, state, beforeNavigate, navigateWhenReady })
-    .then(attached => {
-      // A page closed mid-attach must not keep the bridge that finished attaching after it.
-      if (attachAbort.signal.aborted) { attached?.close(); return undefined; }
-      binding = attached; return attached;
-    }, (error: unknown) => { invalidate(); throw error; });
-  return { get ready() { return ensureAttached().then(() => undefined); },
-    async headers(_required: { signal?: AbortSignal } = {}, _options = {}): Promise<Record<string, string>> {
+  const navigateWhenReady = () => flushTerminalNavigation({ state, beforeNavigate, assign, close: () => attachments.current?.close(), isCurrentPage: () => attachments.current?.isCurrentPage() ?? false });
+  const attachments = visitorPageAttachments({ document, send, signal: attachAbort.signal, state, beforeNavigate, navigateWhenReady });
+  const invalidate = () => { turnBound = false; attachments.invalidate(); };
+  return { get ready() { return attachments.ensureAttached().then(() => undefined); },
+    async headers({ signal }: { signal?: AbortSignal } = {}, _options = {}): Promise<Record<string, string>> {
       turnBound = false;
       resetTurn({ state });
+      const started = attachments.generation;
       try {
-        const attached = await ensureAttached();
+        signal?.throwIfAborted();
+        const attached = await attachments.ensureAttached();
         await attached?.rebind();
-      } catch (error) { invalidate(); throw error; }
+        signal?.throwIfAborted();
+      } catch (error) { if (started === attachments.generation) invalidate(); throw error; }
+      if (started !== attachments.generation) return {};
       turnBound = true;
-      return binding?.headers() ?? {};
+      return attachments.current?.headers() ?? {};
     },
-    currentHeaders(_required = {}, _options = {}) { return binding?.headers() ?? {}; },
+    currentHeaders(_required = {}, _options = {}) { return attachments.current?.headers() ?? {}; },
     /**
      * The model can request an effect but cannot deliver one: only an action delivered while this
      * document holds a live turn binding reaches the bridge, and the bridge claims it (begin, against
@@ -216,9 +232,10 @@ export function createVisitorPageControl({ document, beforeNavigate }: { documen
      */
     acceptBrowserInvocation({ runId, action }: { runId: string; action: ChatPaneAgentToolAction }, _optional = {}) {
       if (!turnBound) return;
-      binding?.accept({ runId, action });
+      attachments.current?.accept({ runId, action });
     },
     finish({ navigation, messages }: { navigation: boolean; messages?: ChatMessage[] }, _options = {}) { if (navigation) { state.terminalMessages = messages; state.terminal = true; navigateWhenReady(); } },
+    cancelTurn(_required = {}, _options = {}) { resetTurn({ state }); invalidate(); },
     close(_required = {}, _options = {}) { attachAbort.abort(); invalidate(); },
   };
 }

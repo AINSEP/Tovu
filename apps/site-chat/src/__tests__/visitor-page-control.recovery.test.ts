@@ -78,14 +78,16 @@ function installPageGlobals({ dom }: { dom: JSDOM }, _optional = {}) {
 }
 
 /** One visitor page whose stream attaches at once; every begin and response request is recorded. */
-function visitorPage({ log = [] as string[], html = PAGE_HTML } = {}) {
+function visitorPage({ log = [] as string[], html = PAGE_HTML, begin = async () => true,
+  credentials = async () => Response.json({ tabCredential: 'tab' }),
+} = {}, _optional = {}) {
   const dom = new JSDOM(html, { url: 'https://example.test/' });
   const restoreGlobals = installPageGlobals({ dom });
   const begins: { body: Record<string, unknown>; headers: Headers }[] = [];
   const responses: Record<string, unknown>[] = [];
   const settled = new EventTarget();
   const send: typeof fetch = async (url, init) => {
-    if (String(url).endsWith('/credentials')) return Response.json({ tabCredential: 'tab' });
+    if (String(url).endsWith('/credentials')) return credentials();
     if (String(url).includes('/stream?')) return new Response(new ReadableStream<Uint8Array>({ start(controller) {
       controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ type: 'attached', sessionId: 's1', bindToken: 'live-token' })}\n\n`));
     } }));
@@ -93,7 +95,7 @@ function visitorPage({ log = [] as string[], html = PAGE_HTML } = {}) {
     if (String(url).endsWith('/begin')) {
       begins.push({ body, headers: new Headers(init?.headers) });
       log.push(`begin:${String(body.invocationId)}`);
-      return Response.json({ begun: true });
+      return Response.json({ begun: await begin() });
     }
     responses.push(body);
     log.push(`response:${String(body.invocationId)}`);
@@ -333,6 +335,7 @@ function approvalPageChat({ capabilityId, input, reason }: { capabilityId: strin
   const posts: { body: Record<string, unknown>; headers: Headers }[] = [];
   let stream!: ReadableStreamDefaultController<Uint8Array>;
   let terminal!: Record<string, unknown>;
+  let cancelled = false;
   const send: typeof fetch = async (_url, init) => {
     const body = JSON.parse(String(init?.body)) as { threadId: string; runId: string };
     posts.push({ body, headers: new Headers(init?.headers) });
@@ -350,9 +353,9 @@ function approvalPageChat({ capabilityId, input, reason }: { capabilityId: strin
       stream = controller;
       // Both deliveries have the registry's same invocation id; they must produce one effect.
       controller.enqueue(new TextEncoder().encode(started + frames.join('') + frames.join('')));
-    } }), { headers: { 'content-type': 'text/event-stream' } });
+    }, cancel() { cancelled = true; } }), { headers: { 'content-type': 'text/event-stream' } });
   };
-  return { send, posts, finish: () => { stream.enqueue(new TextEncoder().encode(sseFrame(terminal))); stream.close(); } };
+  return { send, posts, finish: () => { if (cancelled) return; stream.enqueue(new TextEncoder().encode(sseFrame(terminal))); stream.close(); } };
 }
 
 /** Duplicate delivery may answer with a refusal before the original action's success arrives. */
@@ -463,4 +466,130 @@ test('an approved submission cannot outlive its publication after acknowledgemen
   await new Promise<void>(resolve => setImmediate(resolve));
   assert.equal(submissions, 0);
   assert.deepEqual(page.persisted, [undefined]);
+});
+
+/** The HTTP edge deliberately returns a successful claim even after Stop, without a cancel frame. */
+test('Stop during a resumed begin prevents a late claim from clicking and the next turn can attach', { timeout: 5_000 }, async t => {
+  let release!: (begun: boolean) => void;
+  let claiming!: () => void;
+  const claimed = new Promise<boolean>(resolve => { release = resolve; });
+  t.after(() => release(true));
+  const claimStarted = new Promise<void>(resolve => { claiming = resolve; });
+  let holdClaim = true;
+  const page = visitorPage({ begin: () => {
+    claiming();
+    return holdClaim ? claimed : Promise.resolve(true);
+  } });
+  t.after(page.restore);
+  const chat = approvalPageChat({ capabilityId: 'page.click', input: CLICK_INPUT, reason: 'stop' });
+  let sendChat = chat.send;
+  let show!: () => void;
+  const visible = new Promise<void>(resolve => { show = resolve; });
+  const transport = createSiteAssistantTransport({}, { frontend: page.control, fetch: (...args) => sendChat(...args),
+    onToolConfirmation: ({ directive }) => { if (directive) show(); },
+  });
+  const first = quietHandlers();
+  const { runId } = await transport.startRun(visitorTurn('Open the menu'), first.handlers);
+  t.after(() => transport.stopRun(runId));
+  await visible;
+  assert.equal(await transport.answerApproval({ challengeId: APPROVAL_ID, allow: true }), true);
+  await claimStarted;
+  await transport.stopRun(runId);
+  await first.finished;
+  release(true);
+  chat.finish();
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(page.clicks(), 0, 'a successful begin arriving after Stop cannot authorize the old click');
+  assert.equal(page.responses.some(response => response.ok === true), false);
+  assert.deepEqual(page.control.currentHeaders(), {}, 'Stop retires the old page binding immediately');
+  assert.deepEqual(first.errors, []);
+  holdClaim = false;
+  const next = quietHandlers();
+  sendChat = chatAnswering({ middle:
+    pageActionFrames({ toolCallId: 'next-click', action: { runId: 'next-logical-run', invocationId: 'next-click', capabilityId: 'page.click', input: CLICK_INPUT } }) });
+  const responded = once(page.settled, 'response', { signal: AbortSignal.timeout(2_000) });
+  await transport.startRun(visitorTurn('Try the menu again'), next.handlers);
+  await next.finished;
+  await responded;
+  assert.equal(page.clicks(), 1, 'a fresh turn can execute through a fresh attachment');
+  assert.deepEqual(next.errors, []);
+});
+
+test('a stopped attachment finishing late cannot replace the next turn binding', { timeout: 3_000 }, async t => {
+  let release!: (response: Response) => void;
+  const delayed = new Promise<Response>(resolve => { release = resolve; });
+  let requests = 0;
+  const page = visitorPage({ credentials: () => ++requests === 1 ? delayed : Promise.resolve(Response.json({ tabCredential: 'next-tab' })) });
+  t.after(page.restore);
+  const oldHeaders = page.control.headers();
+  page.control.cancelTurn();
+  const nextHeaders = await page.control.headers();
+  assert.equal(nextHeaders['x-frontend-tab'], 'next-tab');
+  release(Response.json({ tabCredential: 'old-tab' }));
+  assert.deepEqual(await oldHeaders, {}, 'the retired headers request never becomes a live turn');
+  assert.equal(page.control.currentHeaders()['x-frontend-tab'], 'next-tab');
+  const responded = once(page.settled, 'response', { signal: AbortSignal.timeout(2_000) });
+  page.control.acceptBrowserInvocation({ runId: 'new-run', action: { invocationId: 'new-click', capabilityId: 'page.click', input: CLICK_INPUT } });
+  await responded;
+  assert.equal(page.clicks(), 1);
+  assert.equal(page.begins[0]!.headers.get('x-frontend-tab'), 'next-tab');
+});
+
+test('Stop after resumed submission acknowledgement clears the deferred native submission', { timeout: 3_000 }, async t => {
+  const page = visitorPage({ html: FORM_HTML });
+  t.after(page.restore);
+  let submissions = 0;
+  page.document.querySelector('form')!.addEventListener('submit', event => { event.preventDefault(); submissions++; });
+  const chat = approvalPageChat({ capabilityId: 'page.click', input: {
+    handle: 'send', __visitorPage: { revision: 'reviewed', approved: true, pages: [] },
+  }, reason: 'navigation' });
+  let show!: () => void;
+  const visible = new Promise<void>(resolve => { show = resolve; });
+  const transport = createSiteAssistantTransport({}, { frontend: page.control, fetch: chat.send,
+    onToolConfirmation: ({ directive }) => { if (directive) show(); },
+  });
+  const turn = quietHandlers();
+  const { runId } = await transport.startRun(visitorTurn('Send the form'), turn.handlers);
+  t.after(() => transport.stopRun(runId));
+  await visible;
+  assert.equal(await transport.answerApproval({ challengeId: APPROVAL_ID, allow: true }), true);
+  await successfulPageResponse({ page });
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(submissions, 0, 'native submission is still deferred after acknowledgement');
+  await transport.stopRun(runId);
+  await turn.finished;
+  // Even a host terminal already queued separately from the transport cannot revive the action.
+  page.control.finish({ navigation: true, messages: [] });
+  chat.finish();
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(submissions, 0);
+  assert.deepEqual(page.persisted, [undefined], 'only preparation ran; no successful transcript was persisted');
+  assert.deepEqual(turn.errors, []);
+});
+
+test('Stop cancels a parked approval with its original tab identity after retiring page effects', { timeout: 3_000 }, async t => {
+  let issued = 0;
+  const page = visitorPage({ credentials: async () => Response.json({ tabCredential: `tab-${++issued}` }) });
+  t.after(page.restore);
+  const chat = approvalPageChat({ capabilityId: 'page.click', input: CLICK_INPUT, reason: 'stop' });
+  let show!: () => void;
+  const visible = new Promise<void>(resolve => { show = resolve; });
+  const transport = createSiteAssistantTransport({}, { frontend: page.control, fetch: chat.send,
+    onToolConfirmation: ({ directive }) => { if (directive) show(); },
+  });
+  const turn = quietHandlers();
+  const { runId } = await transport.startRun(visitorTurn('Open the menu'), turn.handlers);
+  t.after(() => transport.stopRun(runId));
+  await visible;
+  await transport.stopRun(runId);
+  await turn.finished;
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(chat.posts.length, 2, 'one start and one cancelled resume');
+  assert.deepEqual(chat.posts[1]!.body.resume, [{ interruptId: APPROVAL_ID, status: 'cancelled' }]);
+  assert.equal(chat.posts[1]!.headers.get('x-frontend-tab'), 'tab-1');
+  assert.equal(chat.posts[1]!.headers.get('x-frontend-tab'), chat.posts[0]!.headers.get('x-frontend-tab'));
+  assert.equal(issued, 1, 'cancelling the old approval does not mint a replacement tab');
+  assert.deepEqual(page.control.currentHeaders(), {});
+  assert.equal(page.clicks(), 0);
+  assert.deepEqual(turn.errors, []);
 });
