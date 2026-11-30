@@ -1,5 +1,6 @@
 // @unrun: authored 2026-10-04 by an agent, NEVER EXECUTED; selectors and flows unverified.
 import path from "node:path";
+import { readFileSync } from "node:fs";
 import { defineConfig } from "@playwright/test";
 import { createIsolatedJourneySite, isolatedJourneyWebServers } from "./e2e/support/isolated-journey-site.js";
 import { CODEX_JOURNEY } from "./e2e/support/assistant-journey-state.js";
@@ -22,6 +23,9 @@ const REAL_SERVICES = process.env.TOVU_E2E_REAL_SERVICES === "1";
 // Parallel test-queue lanes each set their own port base and output folder so runs never collide.
 const PORT_BASE = Number(process.env.TOVU_JOURNEY_PORT_BASE ?? 9100);
 const LANE = process.env.TOVU_JOURNEY_LANE ? `-${process.env.TOVU_JOURNEY_LANE}` : "";
+// The portable runner owns this manifest. Preserve its immutable image/font identity in the report.
+const VISUAL_CAPTURE = process.env.TOVU_VISUAL_CAPTURE_MANIFEST
+  ? JSON.parse(readFileSync(process.env.TOVU_VISUAL_CAPTURE_MANIFEST, "utf8")) : undefined;
 export default Promise.all([
   createIsolatedJourneySite(
     { suite: "journeys" }, { ports: { api: PORT_BASE + 1, admin: PORT_BASE + 2, daemon: PORT_BASE + 3 },
@@ -34,7 +38,7 @@ export default Promise.all([
   // Live paths are never discovered by a default web run, even in mixed offline files.
   grepInvert: REAL_SERVICES ? undefined : /@live|@real-service/,
   globalSetup: "./e2e/journeys/journeys.globalSetup.ts",
-  metadata: { isolatedJourneySite: site },
+  metadata: { isolatedJourneySite: site, ...(VISUAL_CAPTURE ? { visualCapture: VISUAL_CAPTURE } : {}) },
   timeout: 90_000,
   expect: {
     timeout: 15_000,
@@ -92,6 +96,8 @@ function journeyBrowserOptions(site: Awaited<ReturnType<typeof createIsolatedJou
     locale: "en-US",
     timezoneId: "UTC",
     colorScheme: "light",
+    deviceScaleFactor: 1,
+    reducedMotion: "reduce",
     viewport: { width: 1440, height: 900 },
     headless: true,
     launchOptions: { slowMo: Number(process.env.TOVU_E2E_SLOWMO ?? 0) },

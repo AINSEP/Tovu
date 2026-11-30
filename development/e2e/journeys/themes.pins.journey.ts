@@ -5,6 +5,8 @@ import { JOURNEY_ADMIN_PASSWORD as PIN_PASSWORD } from "../support/bug-pin-fixtu
 import { expect } from "../support/bug-pin-fixtures.js";
 import { loginAsAdmin, pinSessionRequest } from "../support/bug-pin-auth.js";
 import { type Page } from "../support/bug-pin-fixtures.js";
+import { seedVisualContentPage } from "../support/visual-content-page.js";
+import { attachVisualEvidence } from "../support/visual-preview-evidence.js";
 
 // Preserve the retired configs' effective Chromium viewport (Desktop Chrome or browser default).
 // Nested test.use and explicit resizes still win.
@@ -570,7 +572,40 @@ test.describe("Bug pin: theme-visual", () => {
 registerThemeScreenshotSuite();
 registerDrawerAndGutterTests();
 registerReplacedElementSizingTests();
+registerNonPostPageLayoutTests();
 });
+
+/** AW-2's page-shell.html gap uses its current name, pages-default.html. A post at /about
+ * cannot exercise this render branch, even when it happens to have the same article CSS. */
+function registerNonPostPageLayoutTests(_required = {}, _optional = {}) {
+  for (const width of [1280, 1920, 2560]) {
+    test(`non-post page shell at ${width}px — real content and balanced gutters`, async ({ page, browser }, testInfo) => {
+      await page.setViewportSize({ width, height: 1000 });
+      await prepareForScreenshot(page);
+      await page.goto("/admin/");
+      const seeded = await seedVisualContentPage({ request: input => pinSessionRequest({ page, ...input }) });
+      const response = await page.goto(`${PIN_PUBLIC_URL}/${seeded.slug}`);
+      expect(response?.status()).toBe(200);
+      await waitForFonts(page);
+      await expect(page).toHaveTitle(seeded.title);
+      const shell = page.locator('main[data-toolname="tovu_content_pages-default"]');
+      await expect(shell).toBeVisible();
+      await expect(shell.getByRole("heading", { name: seeded.title, exact: true })).toBeVisible();
+      await expect(shell.getByText(seeded.marker, { exact: true })).toBeVisible();
+      await expect(page.locator('main[data-toolname="tovu_content_posts-default"]')).toHaveCount(0);
+      const article = shell.locator("article.post-detail");
+      await expect(article).toBeVisible();
+      const box = await article.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.width).toBeGreaterThan(0);
+      expect(box!.x).toBeGreaterThan(0);
+      expect(Math.abs(box!.x - (width - box!.x - box!.width))).toBeLessThanOrEqual(20);
+      expect(box!.width).toBeLessThan(width * 0.9);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      await attachVisualEvidence({ page, browser, testInfo, name: `non-post-page-shell-${width}` });
+    });
+  }
+}
 
 function registerReplacedElementSizingTests() {
 
