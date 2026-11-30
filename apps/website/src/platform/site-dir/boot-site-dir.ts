@@ -12,7 +12,7 @@ import type { AtomicFilesystemPort } from "@jini-ai/platform/fs";
 import { contentKernel } from "../db/content-kernel.js";
 import { closeSqliteConnection } from "../db/kernel/index.js";
 import { prepareContentStore } from "../db/prepare-content-store.js";
-import { type ContentDb, migrateSqliteContentFile, openSqliteContentConnection, siteMigrationCopyPorts } from "../db/sqlite/content-db.js";
+import { type ContentDb, migrateSqliteContentFile, siteMigrationCopyPorts } from "../db/sqlite/content-db.js";
 import { SiteCorruptError, SiteDirInvalidError } from "./errors.js";
 import { completeKeyOnlySiteMeta } from "./key-only-site-meta.js";
 import { readSiteDir } from "./read-site-dir.js";
@@ -139,13 +139,13 @@ export async function bootSiteDir(required: BootSiteDirRequired, options: BootSi
   // content.db must never be written (AC-06), so this must not be reordered after the open below.
   const decision = compareSchemaVersion({ schemaVersion: meta.schemaVersion, schemaTag: meta.schemaTag });
 
-  // BR-05 step 3 (continued): open + migrate (the runner; a copy in `ops/` first when a step is
-  // pending). A locked/corrupt db surfaces here (EC-05, RT-002).
+  // BR-05 step 3 (continued): the host restores interrupted dataModule snapshots BEFORE the
+  // runner migrates (a copy in `ops/` first when pending). A later lifecycle scan is too late.
   let db: ContentDb;
   try {
-    db = openSqliteContentConnection({ filePath: dbPath });
+    db = await deps.openRecoverableContentDb({ dbPath });
   } catch (err) {
-    throw new SiteCorruptError({ message: `bootSiteDir: content.db at ${dbPath} could not be opened: ${(err as Error).message}` });
+    throw new SiteCorruptError({ message: `bootSiteDir: content.db at ${dbPath} could not be opened or recovered: ${(err as Error).message}` });
   }
 
   try {

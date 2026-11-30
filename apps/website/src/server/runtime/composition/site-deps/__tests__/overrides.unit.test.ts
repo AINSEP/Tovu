@@ -2,6 +2,7 @@ import "../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home
 import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
+import { ValidationError } from "#src/platform/site-dir/errors";
 import { describeSiteBinding } from "#src/platform/site-dir/index";
 import {
   assertOverridesPairedOrAbsent, pluginFailureThresholdOverride, resolveSiteBindingOverride, resolveThemesDirOverride, resolveWorkspaceIdOverride,
@@ -57,4 +58,36 @@ test("the workspace id is the override when given, else the requested workspace,
   assert.equal(await resolveWorkspaceIdOverride(kernel(rows), { requestedWorkspaceId: "ws-b" }), "ws-b");
   assert.equal(await resolveWorkspaceIdOverride(kernel([rows[1]])), "ws-b");
   await assert.rejects(resolveWorkspaceIdOverride(kernel(rows), { requestedWorkspaceId: "ws-z" }), /no workspace with id "ws-z"/);
+});
+
+for (const field of ["db", "store"] as const) {
+  test(`SEC-003-04: a null ${field} with a workspace id is a typed validation error`, () => {
+    // Runtime callers can cross the TS boundary; do not substitute a module mock for that input.
+    const overrides: Overrides = JSON.parse(`{"${field}":null,"workspaceId":"ws-1"}`);
+    assert.throws(() => assertOverridesPairedOrAbsent(overrides), error => {
+      assert.ok(error instanceof ValidationError);
+      assert.equal(error.message, "createSiteRouteDeps: overrides.db and overrides.store must not be null; omit an unused handle");
+      return true;
+    });
+  });
+}
+
+for (const workspaceId of ["", " ", "\t\r\n", null, 42, false, {}]) {
+  test(`SEC-003-04: workspace id ${JSON.stringify(workspaceId)} is refused without echoing the value`, () => {
+    const overrides: Overrides = JSON.parse(JSON.stringify({ workspaceId }));
+    overrides.db = {} as Overrides["db"];
+    assert.throws(() => assertOverridesPairedOrAbsent(overrides), error => {
+      assert.ok(error instanceof ValidationError);
+      assert.equal(error.message, "createSiteRouteDeps: overrides.workspaceId must be a non-empty string with a non-whitespace character");
+      return true;
+    });
+  });
+}
+
+test("SEC-003-04: incomplete override pairs use the typed CLI validation diagnostic", () => {
+  assert.throws(() => assertOverridesPairedOrAbsent({ workspaceId: "ws-1" }), error => {
+    assert.ok(error instanceof ValidationError);
+    assert.match(error.message, PAIRING);
+    return true;
+  });
 });

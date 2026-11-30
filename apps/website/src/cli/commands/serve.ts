@@ -7,7 +7,7 @@ import path from "node:path";
 import { createServingApp } from "../../server/runtime/composition/serving-app.js";
 import { createSiteRouteDeps } from "../../server/runtime/composition/deps.js";
 import { pinSiteListenerOrigin } from "../../server/runtime/boot/site-listener-origin.js";
-import { ValidationError, type ConfigJson } from "../../platform/site-dir/index.js";
+import { ValidationError } from "../../platform/site-dir/index.js";
 import { SITE_BINDING_NOT_SWITCHABLE_ENV } from "../../platform/site-dir/site-registry.js";
 import { closeSiteDirBoot, type BootSiteDirResult } from "../../platform/site-dir/boot-site-dir.js";
 import { bootSiteDir } from "#src/server/runtime/composition/site-dir";
@@ -30,6 +30,7 @@ import { buildBootModules, logCriticalBootFailures } from "../../server/runtime/
 import { resolveBindHost, DEFAULT_LOCAL_BIND_HOST } from "@jini-ai/devops/local-dev";
 import { setReadinessSnapshot } from "../../server/runtime/lifecycle/readiness-state.js";
 import { serveListening } from "./serve-listen.js";
+import { resolveServePort } from "./serve-port.js";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { EnvConfigError } from "@jini-ai/core/config/env-schema";
 import { readTovuBootEnv, type TovuBootConfig } from "../../server/runtime/configuration/env-schema.js";
@@ -84,30 +85,6 @@ export interface RunServeCommandInput {
    * server that mints nothing has the redemption route permanently closed.
    */
   emitBootToken?: boolean;
-}
-
-const DEFAULT_PORT = 3000;
-
-/** behavior.spec.md §4: `--port` must be an integer in 1..65535 — out-of-range/non-integer is VALIDATION, not a fall-through. */
-function parsePort({ raw }: { raw: string | number }, _options = {}): number {
-  const str = String(raw).trim();
-  if (!/^\d+$/.test(str)) {
-    throw new ValidationError({ message: `--port must be an integer between 1 and 65535 (got "${raw}")` });
-  }
-  const value = Number(str);
-  if (value < 1 || value > 65535) {
-    throw new ValidationError({ message: `--port must be between 1 and 65535 (got ${value})` });
-  }
-  return value;
-}
-
-/** BR-02: `--port` flag, then `config.json.port`, then `PORT` env, then 3000 — first PRESENT value wins; a present-but-invalid value at any tier is VALIDATION, never a fall-through to the next tier. */
-function resolveServePort(input: RunServeCommandInput, config: ConfigJson, envPort: number | undefined): number {
-  if (input.port !== undefined) return parsePort({ raw: input.port });
-  if (config.port !== null && config.port !== undefined) return parsePort({ raw: config.port });
-  // Already validated by `readServeBootEnv` before `bootSiteDir` opened anything.
-  if (envPort !== undefined) return envPort;
-  return DEFAULT_PORT;
 }
 
 /**
@@ -363,7 +340,7 @@ async function runServeBootLifecycle({ deps, dbPath }: { deps: Awaited<ReturnTyp
  */
 async function serveBootedSite({ input, target, owned, optional, bootEnv }: { input: RunServeCommandInput; target: string; owned: ServeOwnership; optional: RunServeCommandOptional; bootEnv: TovuBootConfig<"website"> }, _options = {}): Promise<void> {
   const { bootResult } = owned;
-  const port = resolveServePort(input, bootResult.config, bootEnv.PORT);
+  const port = resolveServePort({ input, config: bootResult.config, envPort: bootEnv.PORT });
   // LAN-bind plan (2026-09-23): loopback-only unless TOVU_HOST opts in. Resolved before the boot
   // lifecycle below, same reasoning as `port` above — a bad value fails fast as VALIDATION rather
   // than after `bootSiteDir`'s migrations/side effects have already run.

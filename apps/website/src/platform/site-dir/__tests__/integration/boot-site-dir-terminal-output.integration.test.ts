@@ -9,6 +9,7 @@ import { chatKernel } from "#src/platform/db/chat-kernel";
 import { contentKernel } from "#src/platform/db/content-kernel";
 import { workspaces } from "#src/platform/db/schema.sqlite";
 import { openChatDb } from "#src/platform/db/sqlite/chat-db";
+import { openRecoverableContentDb } from "#src/server/runtime/composition/open-site-content-db";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { bootSiteDir, closeSiteDirBoot } from "../../boot-site-dir.js";
 import type { BootSiteDirDeps } from "../../ports.js";
@@ -40,6 +41,7 @@ function fixture(
     close: async () => { db.$client.close(); chat.close(); } };
   if (storage.kind === "sqlite") db.$client.close();
   const deps: BootSiteDirDeps = {
+    openRecoverableContentDb,
     runBootDataRepairs: async () => {},
     normalizeSiteVaultAtBoot: async () => {},
     openSiteStore: async (input) => {

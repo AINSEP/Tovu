@@ -78,13 +78,19 @@ export interface ContentDbOpenOptions { readonly open?: SqliteSyncOpener<NativeS
 
 export function openSqliteContentConnection({ filePath }: { filePath: string }, { open = openNativeSqlite }: ContentDbOpenOptions = {}): ContentDb {
   const sqlite = open(filePath, {});
-  sqlite.pragma("journal_mode = WAL");
-  sqlite.pragma("foreign_keys = ON");
-  // SPEC-033 — defense in depth alongside the store plugin's identical fix: this connection can
-  // itself be the "second" connection relative to a separate one (e.g. the store plugin's own
-  // dedicated handle) transiently holding a lock. Retry internally rather than throwing immediately.
-  sqlite.pragma("busy_timeout = 5000");
-  return drizzle(sqlite, { schema }) as ContentDb;
+  try {
+    sqlite.pragma("journal_mode = WAL");
+    sqlite.pragma("foreign_keys = ON");
+    // SPEC-033 — defense in depth alongside the store plugin's identical fix: this connection can
+    // itself be the "second" connection relative to a separate one (e.g. the store plugin's own
+    // dedicated handle) transiently holding a lock. Retry internally rather than throwing immediately.
+    sqlite.pragma("busy_timeout = 5000");
+    return drizzle(sqlite, { schema }) as ContentDb;
+  } catch (error) {
+    // A recovery reopen can fail during PRAGMA setup, before ownership reaches its caller.
+    closeSqliteConnection({ source: sqlite });
+    throw error;
+  }
 }
 
 /** A site's pre-migration copies live in `<site>/ops/` under this prefix + an ISO timestamp + `.db`. */

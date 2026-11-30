@@ -30,6 +30,27 @@ import { defaultDatabaseJournalDbPath } from "./site-paths.js";
  * @returns the open, migrated, prepared handle; the caller owns it.
  */
 export async function openSiteContentDb({ dbPath }: { dbPath: string }, options: ContentDbOpenOptions = {}): Promise<ContentDb> {
+  const db = await openRecoverableContentDb({ dbPath }, options);
+  try {
+    await migrateSqliteContentFile({ db, filePath: dbPath, ...siteMigrationCopyPorts({ filePath: dbPath }, { journalPath: defaultDatabaseJournalDbPath({}, { contentDbPath: dbPath }) }) });
+    await prepareContentStore({ kernel: contentKernel({ store: db }) }, {
+      seed: { workspace: seededWorkspace, posts: seededPosts, presentation: seededPresentation },
+    });
+    await runBootDataRepairs({ kernel: contentKernel({ store: db }) });
+    return db;
+  } catch (error) {
+    // Recovery transferred ownership of this live handle; later failures must release it too.
+    closeSqliteConnection({ source: db });
+    throw error;
+  }
+}
+
+/**
+ * Host-owned pre-migration opening for both normal composition and folder boot (ADR-023 §2).
+ * Returns one recovered connection without migrations, seeds or repairs; the caller owns it.
+ * Recovery failure closes whichever handle is still open, including after a failed reopen.
+ */
+export async function openRecoverableContentDb({ dbPath }: { dbPath: string }, options: ContentDbOpenOptions = {}): Promise<ContentDb> {
   let db = openSqliteContentConnection({ filePath: dbPath }, options);
   // Tracked here rather than read off the native handle: the restore closes it mid-sequence.
   let open = true;
@@ -49,11 +70,6 @@ export async function openSiteContentDb({ dbPath }: { dbPath: string }, options:
         console.error(`[migration-recovery] restored ${dbPath} from ${entry.snapshotPath} (interrupted dataModule migration of plugin '${entry.pluginId}')`);
       }
     }
-    await migrateSqliteContentFile({ db, filePath: dbPath, ...siteMigrationCopyPorts({ filePath: dbPath }, { journalPath: defaultDatabaseJournalDbPath({}, { contentDbPath: dbPath }) }) });
-    await prepareContentStore({ kernel: contentKernel({ store: db }) }, {
-      seed: { workspace: seededWorkspace, posts: seededPosts, presentation: seededPresentation },
-    });
-    await runBootDataRepairs({ kernel: contentKernel({ store: db }) });
     return db;
   } catch (error) {
     // A failed boot must not hold the file open: a retry or a file replacement follows.

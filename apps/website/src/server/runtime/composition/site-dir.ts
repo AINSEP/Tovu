@@ -8,11 +8,12 @@ import { initSite as initSiteWithDeps, type InitSiteOptions, type InitSiteRequir
 import { createSite as createSiteWithDeps, type CreateSiteOptions, type CreateSiteRequired } from "#src/platform/site-dir/site-registry";
 import type { CreateSiteResult, InitSiteResult } from "@jini-ai/core/contracts/site/platform-site-dir";
 import { runBootDataRepairs } from "./boot-data-repairs.js";
+import { openRecoverableContentDb } from "./open-site-content-db.js";
 import { openSiteStore } from "./open-site-store.js";
 import { sealConnectionStringForNewSite } from "./storage-secret.js";
 import { normalizeSiteVaultAtBoot } from "./vault-boot.js";
 
-const siteDirDeps = { seedNewSiteOwner, runBootDataRepairs, openSiteStore, sealConnectionStringForNewSite, normalizeSiteVaultAtBoot };
+const siteDirDeps = { openRecoverableContentDb, seedNewSiteOwner, runBootDataRepairs, openSiteStore, sealConnectionStringForNewSite, normalizeSiteVaultAtBoot };
 
 /** Bind host operations without changing init's ordering, cleanup or error contract. @complexity O(1) overhead. */
 export function initSite(required: Omit<InitSiteRequired, "deps">, optional: InitSiteOptions = {}): Promise<InitSiteResult> {

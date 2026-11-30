@@ -14,6 +14,10 @@ export interface InitSiteDeps {
 }
 
 export interface BootSiteDirDeps extends Pick<InitSiteDeps, "runBootDataRepairs" | "openSiteStore"> {
+  /** Host opens and recovers interrupted snapshots before migration; caller owns the returned handle.
+   * On failure the host closes its connections. This port must never migrate, seed or repair.
+   */
+  openRecoverableContentDb(required: { dbPath: string }, optional?: Record<string, never>): Promise<import("../db/sqlite/content-db.js").ContentDb>;
   normalizeSiteVaultAtBoot(required: {
     kernel: ContentKernel; workspaceId: string; siteDir: string; clock: Clock;
   }, optional?: Record<string, never>): Promise<unknown>;

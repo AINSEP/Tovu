@@ -1,3 +1,4 @@
+import { ValidationError } from "#src/platform/site-dir/errors";
 import type { ContentDb, ContentDbOpenOptions } from "#src/platform/db/sqlite/content-db";
 import type { ContentKernel } from "#src/platform/db/content-kernel";
 import type { ProjectStore } from "../project-store.js";
@@ -100,18 +101,31 @@ export interface CreateSiteRouteDepsOverrides {
 
 /**
  * 2026-08-20 (complexity pass) — CIC U-001 / Contract Map C-010's paired-override guard, hoisted
- * out of `createSiteRouteDeps`. Each `overrides?.field` read is its own branch under ESLint's
- * `complexity` rule; splitting the two reads plus the comparison `if` into their own 4-line
- * function moves those 3 points of complexity here instead of onto the composition root, without
- * changing what gets checked or when.
+ * out of `createSiteRouteDeps` so boundary checks do not inflate the composition root's complexity.
+ * SEC-003-04: JS callers can supply null handles or blank IDs despite the static contract. Refuse
+ * before hydration/opening; nullish fallbacks otherwise open a different store than the caller meant.
  */
-export function assertOverridesPairedOrAbsent(overrides?: Partial<CreateSiteRouteDepsOverrides>): void {
-  const hasOverrideDb = overrides?.db !== undefined || overrides?.store !== undefined;
-  const hasOverrideWorkspaceId = overrides?.workspaceId !== undefined;
+export function assertOverridesPairedOrAbsent(
+  overrides: Partial<CreateSiteRouteDepsOverrides> = {}, _optional = {},
+): void {
+  if (overrides.db === null || overrides.store === null) {
+    throw new ValidationError({ message: "createSiteRouteDeps: overrides.db and overrides.store must not be null; omit an unused handle" });
+  }
+  assertOverrideWorkspaceId({ workspaceId: overrides.workspaceId });
+  const hasOverrideDb = overrides.db !== undefined || overrides.store !== undefined;
+  const hasOverrideWorkspaceId = overrides.workspaceId !== undefined;
   if (hasOverrideDb !== hasOverrideWorkspaceId) {
-    throw new Error(
-      "createSiteRouteDeps: overrides.db (or overrides.store) and overrides.workspaceId must be supplied together or not at all"
-    );
+    throw new ValidationError({
+      message: "createSiteRouteDeps: overrides.db (or overrides.store) and overrides.workspaceId must be supplied together or not at all",
+    });
+  }
+}
+
+/** Validate content without echoing a runtime value that could contain secrets or terminal controls. */
+function assertOverrideWorkspaceId({ workspaceId }: { workspaceId: unknown }, _optional = {}): void {
+  if (workspaceId === undefined) return;
+  if (typeof workspaceId !== "string" || workspaceId.trim().length === 0) {
+    throw new ValidationError({ message: "createSiteRouteDeps: overrides.workspaceId must be a non-empty string with a non-whitespace character" });
   }
 }
 

@@ -54,6 +54,7 @@ for (const rejectNormalization of [false, true]) {
     const store: SiteStore = { storage, content, chat: {} as SiteStore["chat"], close: async () => { calls.push("close"); } };
     const failure = new Error("normalization failed");
     const deps: BootSiteDirDeps = {
+      openRecoverableContentDb: async () => assert.fail("non-SQLite boot must not open a SQLite connection"),
       runBootDataRepairs: async () => assert.fail("the store opener owns repairs for this storage"),
       openSiteStore: async (input) => {
         assert.deepEqual(input, { storage, dbPath: path.join(dir, "content.db"), chatDbPath: path.join(dir, "chat.db"), role: "owner" });
