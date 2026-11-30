@@ -100,7 +100,7 @@ type TransportFault = { status: number; body: string; headers?: Record<string, s
 type BrowserTransport = (required: { path: string; method: string }) => TransportFault | undefined;
 type BrowserResponse = { path: string; method: string; status: number | null };
 type BrowserOptions = { jar?: CookieJar; page?: string; signal?: Signal; holdReceipt?: boolean;
-  boot?: 'withheld'; transport?: BrowserTransport };
+  boot?: 'withheld'; transport?: BrowserTransport; html?: string };
 
 /** Transport is in-process Express. Provider resources are local fakes and cannot contact a vendor. */
 class SiteResources extends ResourceLoader {
@@ -177,7 +177,10 @@ export async function openConsentBrowser({ fixture, t }: { fixture: RuntimeFixtu
   const responses: BrowserResponse[] = [];
   let releaseReceipt = () => {};
   const gate = options.holdReceipt ? new Promise<void>(resolve => { releaseReceipt = resolve; }) : Promise.resolve();
-  const response = await dispatchHttpRequest({ app: fixture.app, method: 'GET', url: options.page ?? '/' });
+  // Previously served bytes model a stale HTML cache; context and assets still come from the live app.
+  const response = options.html === undefined
+    ? await dispatchHttpRequest({ app: fixture.app, method: 'GET', url: options.page ?? '/' })
+    : { status: 200, body: options.html };
   assert.equal(response.status, 200);
   const dom = new JSDOM(response.body, { url: ORIGIN + (options.page ?? '/'), cookieJar: jar, resources,
     runScripts: 'dangerously', virtualConsole, beforeParse: win => {
