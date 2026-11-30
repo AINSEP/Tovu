@@ -10,6 +10,14 @@ import { readBundledToolKeywords, toolSearchKeywords, indexedDescriptionFor, str
 
 const declaration = (value: unknown) => JSON.stringify({ extensions: { tovu: { toolKeywords: value } } });
 
+test('without a product-owned source selector no manifest is read or contributes search words', () => {
+  const keywords = readBundledToolKeywords({ sourceRoot: '/untrusted/plugins' }, {
+    readText: () => assert.fail('no source selector means no manifest authority'),
+  });
+  assert.equal(Object.getPrototypeOf(keywords), null);
+  assert.deepEqual(Object.entries(keywords), []);
+});
+
 test('shipped search data is inert, ordered, optional and independent of activation', () => {
   const files: Record<string, string> = {
     first: declaration({ credential_save: ' example-provider ', external_mcp_save: 'example-mcp' }),

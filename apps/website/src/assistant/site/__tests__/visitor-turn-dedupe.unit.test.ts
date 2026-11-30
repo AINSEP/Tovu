@@ -174,3 +174,29 @@ test("an expired later entry is swept at capacity without evicting an older live
   assert.equal(dedupe.size(), 2);
   assert.deepEqual(dedupe.admit({ scope: "site", turnId: "older-live" }), { admitted: false, state: "in-flight" });
 });
+
+test("a stale finish cannot release a replacement admitted after eviction", () => {
+  const { dedupe } = fixture({ maxEntries: 1 });
+  const stale = dedupe.admit({ scope: "site", turnId: TURN_A });
+  assert.ok(stale.admitted);
+  dedupe.admit({ scope: "site", turnId: TURN_B });
+  const replacement = dedupe.admit({ scope: "site", turnId: TURN_A });
+  assert.ok(replacement.admitted);
+  stale.finish({ delivered: false });
+  assert.deepEqual(dedupe.admit({ scope: "site", turnId: TURN_A }), { admitted: false, state: "in-flight" });
+  assert.equal(dedupe.size(), 1);
+  replacement.providerStarted();
+  replacement.finish({ delivered: false });
+  assert.deepEqual(dedupe.admit({ scope: "site", turnId: TURN_A }), { admitted: false, state: "finished" });
+});
+
+test("turn IDs accept both length boundaries and reject surrounding or embedded junk", () => {
+  for (const turnId of ["Ab_0-xyz", "Z".repeat(64)]) {
+    assert.equal(readVisitorTurnId({ body: { turnId } }), turnId);
+  }
+  for (const body of [undefined, false, 42, "turn-1234", [], {}, { turnId: "x".repeat(7) },
+    { turnId: "x".repeat(65) }, { turnId: "turn-1234\n" }, { turnId: " turn-1234" },
+    { turnId: "turn.1234" }, { turnId: true }, { turnId: {} }]) {
+    assert.equal(readVisitorTurnId({ body }), null, JSON.stringify(body));
+  }
+});

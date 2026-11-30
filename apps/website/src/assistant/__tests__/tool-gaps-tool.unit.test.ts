@@ -37,3 +37,12 @@ test('the handler re-checks ownership even when reached without the registry pol
     { name: 'ToolInputError', message: 'Only the owner can read tool gaps.' });
   assert.equal(reads, 0);
 });
+
+test('the owner audit read uses the exact workspace and principal scope', async () => {
+  const calls: unknown[] = [];
+  const [registration] = buildToolGapsRegistrations({ workspaceId: 'site-a', ownerPrincipalId: Promise.resolve('owner-a'),
+    toolGaps: { list: async (required, optional) => { calls.push([required, optional]); return []; } } });
+  const result = await registration!.handler({ executionId: 'e', principal: { id: 'owner-a' }, run: { id: 'r' }, input: {}, signal: new AbortController().signal });
+  assert.deepEqual(calls, [[{ workspaceId: 'site-a', principalId: 'owner-a' }, {}]]);
+  assert.deepEqual(result, { entries: [] });
+});
