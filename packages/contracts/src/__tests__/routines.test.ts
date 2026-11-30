@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { isRoutineReconcileMessage, parseRoutineBeacon, parseRoutineRunMarker, ROUTINES_RELEASE_ENABLED, routineUserTurnId } from "../routines.js";
+import { isRoutineReconcileMessage, parseRoutineBeacon, parseRoutineRunMarker, ROUTINE_BEACON_MAX_BYTES, ROUTINES_RELEASE_ENABLED, routineUserTurnId } from "../routines.js";
 
 test("the routine rollout remains opt-in", () => {
   assert.equal(ROUTINES_RELEASE_ENABLED, false);
@@ -9,10 +9,10 @@ test("the routine rollout remains opt-in", () => {
 
 test("wake reconciliation accepts only the exact private IPC message", () => {
   const wake = { type: "routines.reconcile", reason: "wake" };
-  assert.equal(isRoutineReconcileMessage(wake), true);
+  assert.equal(isRoutineReconcileMessage({ value: wake }), true);
   for (const invalid of [null, "wake", Object.assign([], wake), { ...wake, siteId: "other" },
     { ...wake, type: "routines.run" }, { ...wake, reason: "startup" }]) {
-    assert.equal(isRoutineReconcileMessage(invalid), false);
+    assert.equal(isRoutineReconcileMessage({ value: invalid }), false);
   }
 });
 
@@ -38,6 +38,20 @@ test("routine markers reject extra, missing or invalid fields without accepting 
     { ...marker, catchUp: 1 }, { ...marker, slotAt: "1730000000000" },
     { ...marker, slotAt: Infinity }]) {
     assert.equal(parseRoutineRunMarker({ value }), null);
+  }
+});
+
+test("routine beacons enforce the UTF-8 byte limit for valid multibyte JSON at the exact boundary", () => {
+  const beacon = { v: 1, enabled: 1, updatedAt: 1_730_000_000_000 };
+  for (const character of ["é", "界", "💡"]) {
+    const json = JSON.stringify({ ...beacon, note: character.repeat(1000) });
+    const bytes = new TextEncoder().encode(json).byteLength;
+    const atLimit = json.padEnd(json.length + ROUTINE_BEACON_MAX_BYTES - bytes);
+    assert.equal(new TextEncoder().encode(atLimit).byteLength, ROUTINE_BEACON_MAX_BYTES);
+    assert.deepEqual(parseRoutineBeacon({ text: atLimit }), beacon);
+    const oversized = `${atLimit} `;
+    assert.ok(oversized.length < ROUTINE_BEACON_MAX_BYTES, "UTF-16 length alone would accept this beacon");
+    assert.equal(parseRoutineBeacon({ text: oversized }), null);
   }
 });
 

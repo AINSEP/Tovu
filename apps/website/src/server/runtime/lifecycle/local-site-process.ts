@@ -139,8 +139,8 @@ export function localSiteChildEnv(
 /** Bind native effects without starting any child. @complexity O(1) assembly; tree-stop O(processes). */
 export function createLocalSiteProcessPort(
   { switcherBase }: { switcherBase: string },
-  { env = process.env, processOptions, probeHttp = probeLoopbackHttp }: {
-    env?: NodeJS.ProcessEnv; processOptions?: NodeDaemonProcessOptions; probeHttp?: typeof probeLoopbackHttp;
+  { env = process.env, processOptions, probeHttp = probeLoopbackHttp, requestHttp = requestLoopbackHttp }: {
+    env?: NodeJS.ProcessEnv; processOptions?: NodeDaemonProcessOptions; probeHttp?: typeof probeLoopbackHttp; requestHttp?: typeof requestLoopbackHttp;
   } = {},
 ): LocalSiteProcessPort {
   const repoRoot = resolveCheckoutRoot({});
@@ -158,7 +158,7 @@ export function createLocalSiteProcessPort(
     isPortFree,
     async dispose() { if (buildRoot) await rm(buildRoot, { recursive: true, force: true }); },
     schedule({ run, delayMs }) { const timer = setTimeout(run, delayMs); timer.unref(); return () => clearTimeout(timer); },
-    launch: createLocalSiteLauncher({ switcherBase, env, repoRoot, tls, scheme, registry, processOptions, probeHttp },
+    launch: createLocalSiteLauncher({ switcherBase, env, repoRoot, tls, scheme, registry, processOptions, probeHttp, requestHttp },
       () => buildRoot ??= mkdtempSync(path.join(os.tmpdir(), `tovu-local-sites-${process.pid}-`))),
   };
 }
@@ -176,7 +176,7 @@ interface LocalSiteLaunchContext {
   switcherBase: string; env: NodeJS.ProcessEnv; repoRoot: string;
   tls: ReturnType<typeof resolveDevTls>; scheme: string;
   registry: { readLive: () => Promise<null>; write: () => Promise<void>; removeIfCurrent: () => Promise<void> };
-  processOptions: NodeDaemonProcessOptions | undefined; probeHttp: typeof probeLoopbackHttp;
+  processOptions: NodeDaemonProcessOptions | undefined; probeHttp: typeof probeLoopbackHttp; requestHttp: typeof requestLoopbackHttp;
 }
 
 function stateForSite(site: ReturnType<typeof listSites>[number]) {
@@ -258,7 +258,7 @@ function observeLocalSiteChild(context: LocalSiteLaunchContext, prepared: Return
   name: string; port: number; daemonPort: number; child: SpawnedDaemonProcess;
   adapter: ReturnType<typeof createNodeDaemonProcessAdapter>; diagnostics: ReturnType<typeof localSiteProcessLog>;
 }): LocalSiteProcess {
-  const { scheme, tls } = context;
+  const { scheme, tls, requestHttp } = context;
   const { name, port, daemonPort, siteDir, child, adapter, diagnostics, watch, childEnv, childBuildRoot, retireToken } = prepared;
   let exited = false;
   const listeners = new Set<() => void>();
@@ -266,11 +266,11 @@ function observeLocalSiteChild(context: LocalSiteLaunchContext, prepared: Return
   child.on({ event: "error", listener: () => { exited = true; for (const listener of listeners) listener(); } });
   const discovery = createLocalDaemonDiscovery(context, { name, daemonPort, siteDir, child, watch });
   const { discoverDaemon } = discovery;
-  const retirementRequest = ({ method }: { method: string }, _optional = {}) => requestLoopbackHttp({ url: `${scheme}://localhost:${port}/internal/dev-site-retire`,
+  const retirementRequest = ({ method }: { method: string }, _optional = {}) => requestHttp({ url: `${scheme}://localhost:${port}/internal/dev-site-retire`,
     method, headers: { "x-tovu-retire": retireToken } }, { certificate: tls.credentials?.cert });
   return {
     pid: child.pid!,
-    ...createLocalSiteRetirement(retirementRequest, diagnostics),
+    ...createLocalSiteRetirement({ retirementRequest, diagnostics }),
     onExit({ listener }) { listeners.add(listener); if (exited) listener(); },
     ready: createLocalSiteReadiness(context, { child, childEnv, childBuildRoot, diagnostics, port }, { exited: () => exited, discoverDaemon }),
     async terminate() {
@@ -289,23 +289,26 @@ function observeLocalSiteChild(context: LocalSiteLaunchContext, prepared: Return
   };
 }
 
-function createLocalSiteRetirement(retirementRequest: (input: { method: string }) => ReturnType<typeof requestLoopbackHttp>, diagnostics: ReturnType<typeof localSiteProcessLog>) {
+function createLocalSiteRetirement({ retirementRequest, diagnostics }: {
+  retirementRequest: (input: { method: string }) => ReturnType<typeof requestLoopbackHttp>;
+  diagnostics: ReturnType<typeof localSiteProcessLog>;
+}, _optional = {}) {
+  // Both paths undo the same site state; keep their redacted failure evidence identical.
+  const cancelRetirement = async () => {
+    await retirementRequest({ method: "DELETE" }).then((response) => {
+      if (response.status !== 204) diagnostics.record({ level: "error", message: `Could not cancel site retirement: HTTP ${response.status}` });
+    }).catch((error: unknown) => diagnostics.record({ level: "error", message: `Could not cancel site retirement: ${formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)}` }));
+  };
   return {
     async tryRetire() {
       try { return (await retirementRequest({ method: "POST" })).status === 204; }
       catch {
         // Retirement is an optional probe; undo a partial request before refusing eviction.
-        await retirementRequest({ method: "DELETE" }).then((response) => {
-          if (response.status !== 204) diagnostics.record({ level: "error", message: `Could not cancel site retirement: HTTP ${response.status}` });
-        }).catch((error: unknown) => diagnostics.record({ level: "error", message: `Could not cancel site retirement: ${describeErrorForLog({ err: error })}` }));
+        await cancelRetirement();
         return false;
       }
     },
-    async cancelRetirement() {
-      await retirementRequest({ method: "DELETE" }).then((response) => {
-        if (response.status !== 204) diagnostics.record({ level: "error", message: `Could not cancel site retirement: HTTP ${response.status}` });
-      }).catch((error: unknown) => diagnostics.record({ level: "error", message: `Could not cancel site retirement: ${formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)}` }));
-    },
+    cancelRetirement,
   };
 }
 

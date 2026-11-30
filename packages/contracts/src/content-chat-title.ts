@@ -33,7 +33,8 @@ function readQuotedContentName({ text }: { text: string }, _optional = {}): stri
     const { 0: character, index } = match;
     if (character !== '“' && opening !== undefined && index > opening + 1) return text.slice(opening + 1, index);
     if (character !== '“') opening = undefined;
-    if (character !== '”') opening ??= index;
+    // A curly opening restarts an unfinished name instead of becoming part of its title.
+    if (character !== '”') opening = index;
   }
   return undefined;
 }
@@ -52,7 +53,7 @@ function readNamedContentName({ tail }: { tail: string }, _optional = {}): strin
 }
 
 function readContentNameValue({ value }: { value: string }, _optional = {}): string | undefined {
-  return /^["“]([^"”]+)["”]/.exec(value)?.[1]
+  return (/^["“]/.test(value) ? readQuotedContentName({ text: value }) : undefined)
     ?? /^'([^']+)'/.exec(value)?.[1]
     // Domains and versions contain punctuation too; only a following space or end ends a sentence.
     ?? /^[^\n]+?(?=[.!?](?:\s|$)|\n|$)/.exec(value)?.[0];

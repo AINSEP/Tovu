@@ -195,11 +195,24 @@ test("storage tool owner lookup is live and absent serving storage refuses witho
   await assert.rejects(tool.measure(), {
     message: "Storage cleanup runs only in the app that is serving this site. Start the site and try again.",
   });
-  // `async`: the gate is built per call, so an absent port throws as the awaited call is made.
-  await assert.rejects(async () => tool.cleanup.preview({ principalId: "replacement-owner" }, {}), {
-    message: "Storage cleanup runs only in the app that is serving this site. Start the site and try again.",
-  });
 });
+
+for (const method of ["dryRun", "preview", "apply"] as const) {
+  test(`unbound cleanup ${method} returns a rejected promise without throwing synchronously`, async () => {
+    const tool = storageToolPorts({ storage: undefined, ownerPrincipalId: async () => OWNER });
+    const calls = {
+      dryRun: () => tool.cleanup.dryRun({}, {}),
+      preview: () => tool.cleanup.preview({ principalId: OWNER }, {}),
+      apply: () => tool.cleanup.apply({ principalId: OWNER, previewToken: "grant" }, {}),
+    };
+    // Pass the returned promise directly: an async test wrapper would hide a synchronous throw.
+    const result = calls[method]();
+    assert.ok(result instanceof Promise);
+    await assert.rejects(result, {
+      message: "Storage cleanup runs only in the app that is serving this site. Start the site and try again.",
+    });
+  });
+}
 
 test("serving storage paths omit roots and sibling paths, but keep nested database ops and logs", () => {
   const parent = path.resolve("storage-fixtures");

@@ -154,7 +154,8 @@ function gateOver({ storage, missing }: { storage: SiteStoragePort | undefined; 
     const port = storage ?? missing();
     return createStorageCleanupGate({ runOnce: async ({ dryRun }) => passView({ pass: await port.runOnce({ dryRun }) }), previewStore: port.cleanupPreviews }, {});
   };
-  return { dryRun: (r, o) => gate().dryRun(r, o), preview: (r, o) => gate().preview(r, o), apply: (r, o) => gate().apply(r, o) };
+  // Gate construction can refuse too; keep that refusal inside the promised async contract.
+  return { dryRun: async (r, o) => gate().dryRun(r, o), preview: async (r, o) => gate().preview(r, o), apply: async (r, o) => gate().apply(r, o) };
 }
 
 /** The port's report and its cleanup gate as the wire shows them; `missing` refuses when this process serves no site. */
