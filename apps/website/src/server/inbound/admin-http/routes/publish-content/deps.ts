@@ -63,6 +63,7 @@ export type PublishContentRouteDeps = Pick<
   | "authorize"
   | "clock"
   | "idGen"
+  | "observability"
   | "postRepo"
   | "pluginBeforeSaveHook"
   | "outbox"
