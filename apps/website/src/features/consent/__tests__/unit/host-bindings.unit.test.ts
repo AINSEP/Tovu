@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { reportConsentFailure, reportConsentPluginFailure } from '../../host-bindings.js';
+import { reportPrivacyDefaultsFailure } from '../../privacy-defaults-reporter.js';
 
 const secret = () => new Error('boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET');
 
@@ -26,4 +27,19 @@ test('plugin contribution failures log an error with the [consent] prefix and a 
   assert.equal(errors[0]?.[0], '[consent] browser bridges could not be loaded');
   assert.match(String(errors[0]?.[1]), /boom/);
   assert.doesNotMatch(String(errors[0]?.[1]), /SECRETSECRETSECRETSECRET/);
+});
+
+test('privacy repair failures retain their context and redact credentials from both message and stack', t => {
+  const errors: unknown[][] = [];
+  t.mock.method(console, 'error', (...args: unknown[]) => { errors.push(args); });
+  const error = secret();
+  error.stack = `Error: ${error.message}\n    at repairPrivacy (privacy-repair.ts:42:7)`;
+  reportPrivacyDefaultsFailure({ error });
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0]?.length, 1);
+  const line = String(errors[0]?.[0]);
+  assert.match(line, /^\[consent\] privacy defaults failed: /);
+  assert.match(line, /boom tovu_ak_0123456789ab\.\[REDACTED:tovu_api_key\]/);
+  assert.match(line, /at repairPrivacy \(privacy-repair\.ts:42:7\)/);
+  assert.doesNotMatch(line, /SECRETSECRETSECRETSECRET/);
 });
