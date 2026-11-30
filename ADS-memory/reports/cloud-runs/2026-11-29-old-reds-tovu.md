@@ -74,3 +74,12 @@ Dispatched g08. Running: g06, g07, g08.
 - **REAL BUG (security-ish):** sqlite/__tests__/share-database.integration.test.ts :: plugin schema failures keep kernel diagnostics private — Jini declareDataModule logs the raw DB error via its own default console logger (unredacted), so secrets in the error can reach the console. Needs Jini change: share projection passes a redacting `report` logger.
 - Commits 363532d562..ccd7e76e96 (10).
 Dispatched g09. Running: g07, g08, g09.
+
+## 2026-11-30T08:16:15Z — PROGRESS (g07 done)
+
+**g07** (16 files): 14 fixed, 1 ENV-ONLY, 1 passes-locally. Code fix: composition/site-deps/media-storage.ts called observability() at port build time, before it was assigned → every boot-time seed blob hydration failed with TDZ "Cannot access 'observability' before initialization" (now read per send). bare-test-listeners: 22 newer listen(0) calls in 16 test files now bind 127.0.0.1 (baseline not widened). Rest stale (retentionDays, guarded http client, @jini-ai/cms plain-words form messages, errorId 500s, B176 consent-less confirm, auth-before-validate, page.navigate {slug}, openSiteDeps).
+- ENV-ONLY (this sandbox): owner-passkey-http.integration — Playwright expects headless-shell 1228, 1243 installed; passes with CHROMIUM_EXECUTABLE_PATH. Not a CI failure cause necessarily; no change.
+- PASSES-LOCALLY: agent-plugin-set-enabled.integration (33/33 twice).
+- Commits f4a36770fb..72d5b4921b (12).
+- Coordinator: root `tsc -p tsconfig.json` had 1 error from g04's member-login/bindings.ts (TS2345 unknown→string). Fixed (param typed unknown); tsc clean; member-login tests 65/65.
+Dispatched g10. Running: g08, g09, g10.
