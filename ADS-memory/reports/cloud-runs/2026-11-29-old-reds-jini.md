@@ -96,3 +96,7 @@ Group F DONE (SHAs 632266cb9b, a69ec00ca8, ff45f64bf1).
 - reference-web e2e chat-layout (2) + composer-hit-targets (1): ENV-ONLY in workspace CI (no Playwright/browser there) — new e2e/browser-host.mjs skips with a named reason; JINI_REQUIRE_BROWSER_TESTS=1 makes absence a failure. With a real browser here, 3/3 pass after fixing stale composer-hit-targets fixture (UiKitProvider root since 11-16; Send button now shown while running).
 Concern: packing @jini-ai/plugin-catalog regenerates tracked packages/plugin-catalog/catalog.json with a diff (left unchanged by us) — prepack output drifts from the committed catalog; owner should look.
 Next: full verification pass (scripts vitest + node, all touched packages serially, pnpm guard, pnpm typecheck).
+
+## 2026-11-30T07:56:58Z — PROGRESS
+
+Verification pass: rebuild exit 0. FAILURE pnpm guard exit 1 — 1 violation: R6-internal-leak packages/plugins/src/host/__tests__/unit/capability-tools.extract-s6.unit.test.ts value-imports @jini-ai/core/composition outside packages/daemon. Pre-existing on origin/main (file from ad0ea4298a, untouched by this branch); not a failing test in scope, left for owner. Typecheck/tests running.
