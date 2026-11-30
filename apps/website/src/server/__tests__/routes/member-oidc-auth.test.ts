@@ -27,6 +27,7 @@ import { registerMemberLoginProvidersRoute, registerPublicMemberMeRoute } from "
 import { MEMBER_OIDC_BINDING_COOKIE, MEMBER_OIDC_PROOF_COOKIE, type MemberOidcRouteDeps } from "../../inbound/public-http/routes/members/oidc-deps.js";
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import { startTestServer } from "../helpers/http-test-server.js";
+import { memberAnalyticsProbe } from "../helpers/member-analytics-probe.js";
 import { reportServerFailure } from "#src/server/inbound/shared/admin-failure";
 
 const BASE = "/api/members/v1/workspaces/ws";
@@ -175,6 +176,47 @@ test("OIDC start and callback bind consent to their own requests and report only
   assert.equal(f.exchanges(), 0);
 });
 
+test("OIDC mounts write privacy headers and observe gate refusals before limiter or protocol work", { timeout: 10000 }, async t => {
+  const f = fixture();
+  const probe = memberAnalyticsProbe({ deps: f.members, expectedEvents: 5 });
+  const calls: string[] = [];
+  const refuseWork = async () => { calls.push("work"); throw new Error("OIDC gate admitted a refused request"); };
+  f.members.passwordSignInPerIpLimiter = { check: refuseWork };
+  f.members.magicLinkCompleteAttemptLimiter = { check: refuseWork };
+  f.deps.protocol.resolveProvider = refuseWork;
+  const base = await startTestServer(f.app, t);
+  const foreign = OIDC.replace("/workspaces/ws/", "/workspaces/foreign/");
+  const body = { continuation: "x".repeat(5000), challengeId: "challenge", code: "123456" };
+  const cases = [
+    { method: "GET", path: `${foreign}/start`, origin: base, status: 404, error: "workspace was not found" },
+    { method: "GET", path: `${foreign}/callback?error=access_denied`, origin: base, status: 404, error: "workspace was not found" },
+    { method: "POST", path: `${foreign}/verify-email`, origin: "https://foreign.example", status: 404, error: "workspace was not found" },
+    { method: "POST", path: `${OIDC}/verify-email`, origin: "https://foreign.example", status: 403, error: "same-origin request required" },
+    { method: "POST", path: `${OIDC}/verify-email`, origin: base, status: 413, error: "Content too large to save." },
+  ];
+  for (const [index, input] of cases.entries()) {
+    const response = await fetch(`${base}${input.path}`, {
+      method: input.method, redirect: "manual", signal: t.signal,
+      headers: { "content-type": "application/json", origin: input.origin, "x-test-request": String(index) },
+      body: input.method === "POST" ? JSON.stringify(body) : undefined,
+    });
+    assert.equal(response.status, input.status);
+    assert.equal((await response.json() as { error: string }).error, input.error);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(response.headers.has("set-cookie"), false);
+    assert.equal(response.headers.has("location"), false);
+  }
+  await probe.captured;
+  assert.deepEqual(calls, []);
+  assert.equal(f.exchanges(), 0);
+  assert.deepEqual(f.sent, []);
+  assert.deepEqual(probe.requests.map(request => request.get("x-test-request")), ["0", "1", "2", "3", "4"]);
+  assert.deepEqual(probe.events.map(({ name, properties }) => ({ name, properties })), cases.map(() => ({
+    name: "member_sign_in_failed", properties: { method: "oidc", realm: "member", reasonClass: "authentication_failed" },
+  })));
+});
+
 for (const proof of ["missing", "wrong", "duplicate", "duplicate-spaced", "forwarded"] as const) {
   test(`S3 ${proof} callback binding refuses before exchange and clears cookie`, async t => {
     const f = fixture(), base = await startTestServer(f.app, t), start = await f.start(base);
@@ -279,6 +321,9 @@ test("S3 signed-in connect binds to that member on both legs and /me rejects dup
   assert.equal(identity?.memberId, member.id);
   const duplicate = await fetch(`${base}${BASE}/me`, { headers: { cookie: `${memberCookie}; ${memberCookie}` } });
   assert.equal(duplicate.status, 401);
+  assert.deepEqual(await duplicate.json(), { error: "member login failed", code: "LOGIN_INVALID" });
+  assert.equal(duplicate.headers.get("cache-control"), "no-store");
+  assert.equal(duplicate.headers.has("set-cookie"), false);
 });
 
 test("/me answers a session-store outage with the redacted member-auth 500, not a login refusal or the raw cause", async t => {

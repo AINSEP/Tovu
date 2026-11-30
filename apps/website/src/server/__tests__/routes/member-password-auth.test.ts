@@ -27,6 +27,7 @@ import { registerPublicMemberCompleteSignInRoute } from "../../runtime/compositi
 import { registerPublicMemberForgotPasswordRoute, registerPublicMemberMeRoute, registerPublicMemberPasswordSignInRoute, registerPublicMemberResetPasswordRoute, registerPublicMemberSetPasswordRoute, registerPublicMemberSignOutRoute } from "#src/server/runtime/composition/modules/public-members";
 import { createApp, createRouteDeps } from "../../runtime/composition/app.js";
 import { startTestServer } from "../helpers/http-test-server.js";
+import { memberAnalyticsProbe } from "../helpers/member-analytics-probe.js";
 
 const BASE = "/api/members/v1/workspaces/member-http";
 const INVALID = { error: "invalid credentials", code: "INVALID_CREDENTIALS" };
@@ -588,27 +589,107 @@ test("sign-in completion stops at its per-IP limiter with 429 before the challen
   assert.equal((await h.deps.magicLinkRepo.findById({ workspaceId: h.deps.workspaceId, id: challenge.challengeId }))?.consumedAt, undefined);
 });
 
-test("password sign-in analytics: a refused attempt is observed once; an admitted one is requested then signed in, each on its own Express request", async t => {
+test("password sign-in analytics: a refused attempt is observed once; an admitted one is requested then signed in, each on its own Express request", { timeout: 10000 }, async t => {
   const h = harness(); await h.seed();
-  const events: string[] = []; const paths: unknown[] = [];
-  Object.assign(h.deps, {
-    visitorTracker: { capture: async ({ name }: { name: string }) => { events.push(name); } },
-    visitorAnalyticsProof: async ({ request }: { request: { get?: unknown; originalUrl?: string } }) => {
-      paths.push(typeof request.get === "function" && request.originalUrl);
-      return { proof: "granted" };
-    },
-    visitorAnalyticsDeliveryAllowed: async () => true,
-  });
+  const refusedProbe = memberAnalyticsProbe({ deps: h.deps, expectedEvents: 1 });
   const base = await startTestServer(h.app, t);
-  const settle = () => new Promise(resolve => setTimeout(resolve, 50));
   assert.equal((await post(base, "password/sign-in", { email: "ada@example.test" })).status, 400);
-  await settle();
-  assert.deepEqual(events, ["member_sign_in_failed"]);
-  events.length = 0;
+  await refusedProbe.captured;
+  assert.deepEqual(refusedProbe.events.map(event => event.name), ["member_sign_in_failed"]);
+  const admittedProbe = memberAnalyticsProbe({ deps: h.deps, expectedEvents: 2 });
   assert.equal((await post(base, "password/sign-in", { email: "ada@example.test", password: "x" })).status, 200);
-  await settle();
-  assert.deepEqual(events, ["member_sign_in_requested", "member_signed_in"]);
-  assert.deepEqual([...new Set(paths)], [`${BASE}/password/sign-in`]);
+  await admittedProbe.captured;
+  assert.deepEqual(admittedProbe.events.map(event => event.name), ["member_sign_in_requested", "member_signed_in"]);
+  const requests = [...refusedProbe.requests, ...admittedProbe.requests];
+  assert.ok(requests.every(request => typeof request.get === "function"));
+  assert.deepEqual([...new Set(requests.map(request => request.originalUrl))], [`${BASE}/password/sign-in`]);
+});
+
+test("password mount observes workspace, origin, size and body refusals before charging limiters or verifying", { timeout: 10000 }, async t => {
+  const h = harness();
+  const probe = memberAnalyticsProbe({ deps: h.deps, expectedEvents: 4 });
+  const calls: string[] = [];
+  const refuseWork = async () => { calls.push("work"); throw new Error("password gate admitted a refused request"); };
+  h.deps.passwordSignInPerIpLimiter = { check: refuseWork };
+  h.deps.passwordSignInPerEmailLimiter = { check: refuseWork };
+  h.deps.passwordHasher.verify = refuseWork;
+  const base = await startTestServer(h.app, t);
+  const oversized = { email: "person@example.test", password: "x".repeat(5000) };
+  const cases = [
+    { path: BASE.replace("member-http", "foreign"), origin: "https://foreign.example", body: oversized, status: 404, error: "workspace was not found" },
+    { path: BASE, origin: "https://foreign.example", body: oversized, status: 403, error: "same-origin request required" },
+    { path: BASE, origin: base, body: oversized, status: 413, error: "Content too large to save." },
+    { path: BASE, origin: base, body: undefined, status: 400, error: "expected email and password strings" },
+  ];
+  for (const [index, input] of cases.entries()) {
+    const response = await fetch(`${base}${input.path}/password/sign-in`, {
+      method: "POST", signal: t.signal, body: JSON.stringify(input.body),
+      headers: { "content-type": "application/json", origin: input.origin, "x-test-request": String(index) },
+    });
+    assert.equal(response.status, input.status);
+    assert.equal((await response.json() as { error: string }).error, input.error);
+    assert.equal(response.headers.has("set-cookie"), false);
+  }
+  await probe.captured;
+  assert.deepEqual(calls, []);
+  assert.deepEqual(probe.requests.map(request => request.get("x-test-request")), ["0", "1", "2", "3"]);
+  assert.deepEqual(probe.events.map(({ name, properties }) => ({ name, properties })), cases.map(() => ({
+    name: "member_sign_in_failed", properties: { method: "password", realm: "member", reasonClass: "authentication_failed" },
+  })));
+});
+
+async function passwordSession({ response, member, deps }: {
+  response: Response; member: MemberRecord; deps: MemberPublicRouteDeps;
+}, _optional = {}) {
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { member: { id: member.id, email: member.email, status: member.status } });
+  const cookie = response.headers.get("set-cookie") ?? "";
+  assert.match(cookie, /^tovu_member_session=/);
+  assert.equal(cookie.includes("tovu_session="), false);
+  const rawToken = decodeURIComponent(cookie.split(";")[0]!.slice("tovu_member_session=".length));
+  const session = await deps.memberSessionRepo.findByTokenHash({ workspaceId: deps.workspaceId, tokenHash: digest(rawToken) });
+  assert.ok(session);
+  assert.equal(session.memberId, member.id);
+  return session;
+}
+
+test("overlapping password mounts retain request and session attribution after limiter and service awaits", { timeout: 10000 }, async t => {
+  const h = harness();
+  const firstMember = await h.seed("first@example.test"), secondMember = await h.seed("second@example.test");
+  const probe = memberAnalyticsProbe({ deps: h.deps, expectedEvents: 4 });
+  const entered = Promise.withResolvers<void>(), admit = Promise.withResolvers<void>();
+  const check = h.deps.passwordSignInPerEmailLimiter.check.bind(h.deps.passwordSignInPerEmailLimiter);
+  // Suspend one request after IP admission; the other must finish with its own analytics context.
+  h.deps.passwordSignInPerEmailLimiter = { check: async input => {
+    if (input.key === firstMember.email) { entered.resolve(); await admit.promise; }
+    return check(input);
+  } };
+  const base = await startTestServer(h.app, t);
+  const signIn = ({ member, marker }: { member: MemberRecord; marker: string }, _optional = {}) =>
+    fetch(`${base}${BASE}/password/sign-in`, {
+      method: "POST", signal: t.signal,
+      headers: { "content-type": "application/json", "x-test-request": marker },
+      body: JSON.stringify({ email: member.email, password: "x" }),
+    });
+  try {
+    const first = signIn({ member: firstMember, marker: "first" });
+    await entered.promise;
+    const second = await signIn({ member: secondMember, marker: "second" });
+    const secondSession = await passwordSession({ response: second, member: secondMember, deps: h.deps });
+    admit.resolve();
+    const firstSession = await passwordSession({ response: await first, member: firstMember, deps: h.deps });
+    await probe.captured;
+    assert.deepEqual(probe.requests.map(request => request.get("x-test-request")), ["second", "second", "first", "first"]);
+    assert.ok(probe.requests.every(request => request.path === `${BASE}/password/sign-in`));
+    assert.deepEqual(probe.events.map(event => event.name),
+      ["member_sign_in_requested", "member_signed_in", "member_sign_in_requested", "member_signed_in"]);
+    assert.ok(probe.events.every(event => event.properties?.method === "password" && event.properties?.realm === "member"));
+    const signedIn = probe.events.filter(event => event.name === "member_signed_in");
+    assert.deepEqual(signedIn.map(event => event.userId),
+      [secondMember, firstMember].map(member => `member:${h.deps.workspaceId}:${member.id}`));
+    assert.deepEqual(signedIn.map(event => event.properties?.eventId),
+      [secondSession, firstSession].map(session => `member-signed-in:${session.id}`));
+  } finally { admit.resolve(); }
 });
 
 test("sign-out: a credential refusal is the uniform 401; a session store failure answers the redacted member-auth 500, never a 204 or the raw cause", async t => {
