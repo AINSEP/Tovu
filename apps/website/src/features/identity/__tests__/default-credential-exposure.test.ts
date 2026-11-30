@@ -52,7 +52,8 @@ test("REGRESSION: the shipped admin UI source does not contain the seeded defaul
   syncBuiltinESMExports();
   t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
   assert.deepEqual(scanForDefaultCredentialExposure(), []);
-  assert.ok(visited.includes(path.resolve(import.meta.dirname, "../../../../../admin/src/features/auth/Login.tsx")), "the scan must actually inspect Login.tsx");
+  // Login.tsx became the host binding in features/auth/index.tsx (the screen itself moved to @jini-ai/admin).
+  assert.ok(visited.includes(path.resolve(import.meta.dirname, "../../../../../admin/src/features/auth/index.tsx")), "the scan must actually inspect the Login binding");
 });
 
 
