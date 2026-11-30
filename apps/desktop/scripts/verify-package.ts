@@ -35,6 +35,7 @@ import { VERIFIED_PREFIXES, bundledNpmFailures, formatMismatchReport, isEmptyVer
 import { packagedPtyHelperFailures } from "@jini-ai/desktop-host/shell/pty-helpers";
 import { runVerifyPackage, resolveAsarPath } from "../src/verify-package-cli.ts";
 import { closureCheckExitCode } from "../src/closure-check-result.ts";
+import { packagedElectronNoticeFailures } from "../src/packaged-electron-notices.ts";
 
 const DESKTOP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -42,6 +43,7 @@ process.exitCode = runVerifyPackage({ argv: process.argv.slice(2), desktopRoot: 
   fs: { existsSync, readdirSync, statSync },
   verify: verifyAsarAgainstSource, isEmptyVerification, formatMismatchReport, bundledNpmFailures,
   ptyHelperFailures: packagedPtyHelperFailures,
+  electronNoticeFailures: packagedElectronNoticeFailures,
   prefixes: VERIFIED_PREFIXES, stdout: process.stdout, stderr: process.stderr,
 });
 

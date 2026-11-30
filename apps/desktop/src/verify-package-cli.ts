@@ -3,7 +3,7 @@
  * gate (see that script's header for where it sits in `package.json`'s `package` chain and why it
  * cannot be a `quality-gates.json` gate). It locates the freshly built `app.asar`, runs the
  * byte-for-byte comparison from `./asar-verify.ts`, checks the bundled npm, node-pty's
- * spawn-helper modes and the Electron/Chromium notices, and turns the outcome
+ * spawn-helper modes and the Electron/Chromium notices (including staged bytes), and turns the outcome
  * into an exit code.
  *
  * Every filesystem read and every output stream is an injected port, so the whole CLI decision —
@@ -42,6 +42,7 @@ interface VerifyPackagePorts {
   formatMismatchReport(input: { mismatches: AsarVerification["mismatches"] }, options?: Record<string, never>): string;
   bundledNpmFailures(input: { resourcesDirs: string[] }, options?: Record<string, never>): string[];
   ptyHelperFailures(required: { resourcesDirs: string[] }, options?: {}): string[];
+  electronNoticeFailures(required: { resourcesDirs: string[]; stagedLicensesDir: string }, options?: {}): string[];
   prefixes: string[];
   stdout: TextSink;
   stderr: TextSink;
@@ -144,10 +145,11 @@ function ptyFailure({ ports, resourcesDirs }: { ports: VerifyPackagePorts; resou
     "packaging (it sets the execute bits) and electron-builder.yml's node-pty asarUnpack entry.\n";
 }
 
-/** Check each copy, including an extracted installer: an intact unpacked build cannot prove that
- *  electron-builder copied the notices into the installer or update zip. A failed stat refuses
- *  release without echoing the operating system's raw error. */
-function noticesFailure({ ports, resourcesDirs }: { ports: VerifyPackagePorts; resourcesDirs: string[] }, _optional = {}): string | undefined {
+/** Check every packaged copy for nonempty regular files and byte equality with staging, including
+ *  extracted installers and update zips. Report paths and reasons without exposing notice contents. */
+function noticesFailure({ ports, resourcesDirs, desktopRoot }: {
+  ports: VerifyPackagePorts; resourcesDirs: string[]; desktopRoot: string;
+}, _optional = {}): string | undefined {
   const failures = resourcesDirs.flatMap((dir) => ["LICENSE.electron.txt", "LICENSES.chromium.html"]
     .map((name) => path.join(dir, "licenses", name))
     .filter((file) => !orFallbackSync({
@@ -157,9 +159,17 @@ function noticesFailure({ ports, resourcesDirs }: { ports: VerifyPackagePorts; r
       },
       fallback: false, step: "Check packaged Electron and Chromium notices",
     })));
-  if (failures.length === 0) return undefined;
-  return `verify-package: Electron or Chromium license notices are missing, empty, or not regular files:\n  ${failures.join("\n  ")}\n` +
-    "The packaged app must ship both notices. Run `npm run stage` before packaging and check " +
+  const stagedFailures = ports.electronNoticeFailures({ resourcesDirs, stagedLicensesDir: path.join(desktopRoot, "staging/licenses") });
+  if (failures.length === 0 && stagedFailures.length === 0) return undefined;
+  const messages: string[] = [];
+  if (failures.length > 0) {
+    messages.push(`verify-package: Electron or Chromium license notices are missing, empty, or not regular files:\n  ${failures.join("\n  ")}\n`);
+  }
+  if (stagedFailures.length > 0) {
+    messages.push(`verify-package: Electron license notices are missing or differ from staging:\n  ${stagedFailures.join("\n  ")}\n`);
+  }
+  return messages.join("") +
+    "The packaged app must ship both notices matching staging. Run `npm run stage` before packaging and check " +
     "electron-builder.yml's licenses extraResources entries. Verify the extracted installer and update zip again.\n";
 }
 
@@ -169,9 +179,9 @@ function noticesFailure({ ports, resourcesDirs }: { ports: VerifyPackagePorts; r
  * @param input.argv the CLI arguments after the script path (`[--asar <path>]`).
  * @param input.desktopRoot the `apps/desktop` directory, the source side of the comparison.
  * @returns the process exit code: 0 when every verified file is byte-identical, npm is bundled and
- *   every node-pty spawn-helper is executable, and both runtime notices are nonempty regular files;
- *   1 when no asar exists, nothing was verified, a mismatch was found, npm is missing, a spawn-helper
- *   is missing or not executable, or either notice is missing, empty or not a regular file.
+ *   every node-pty spawn-helper is executable, and both runtime notices are nonempty regular files
+ *   matching staging; 1 when no asar exists, nothing was verified, a mismatch was found, npm is
+ *   missing, a spawn-helper is missing or not executable, or either notice fails verification.
  * @complexity O(n) in archive entries plus bundles under `release/`.
  */
 export function runVerifyPackage({ argv, desktopRoot }: { argv: readonly string[]; desktopRoot: string }, ports: VerifyPackagePorts): 0 | 1 {
@@ -187,7 +197,8 @@ export function runVerifyPackage({ argv, desktopRoot }: { argv: readonly string[
     return 1;
   }
   const resourcesDirs = resourcesDirsFor({ ports, asarPath, desktopRoot });
-  const packagedMessage = npmFailure({ ports, resourcesDirs }) ?? ptyFailure({ ports, resourcesDirs }) ?? noticesFailure({ ports, resourcesDirs });
+  const packagedMessage = npmFailure({ ports, resourcesDirs }) ?? ptyFailure({ ports, resourcesDirs }) ??
+    noticesFailure({ ports, resourcesDirs, desktopRoot });
   if (packagedMessage !== undefined) {
     ports.stderr.write(packagedMessage);
     return 1;
