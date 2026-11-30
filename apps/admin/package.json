@@ -31,6 +31,7 @@
     "@jini-ai/db": "^0.7.3-next.3",
     "@jini-ai/devops": "^0.7.3-next.3",
     "@jini-ai/integrations": "^0.7.3-next.3",
+    "@jini-ai/mcp": "^0.7.3-next.3",
     "@jini-ai/platform": "^0.7.3-next.3",
     "@jini-ai/plugins": "^0.7.3-next.3",
     "@jini-ai/protocol": "^0.7.3-next.3",
