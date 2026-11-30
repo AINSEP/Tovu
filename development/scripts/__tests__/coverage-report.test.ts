@@ -35,7 +35,7 @@ test('full table sorts paths, summary caps worst files at 40, missing desktop fi
   const files = Array.from({ length: 45 }, (_, index) => `apps/website/src/file-${String(index).padStart(2, '0')}.ts`);
   const shards = [shard({ text: [...files].reverse().map(file => lcov({ file })).join('') }),
     shard({ text: '', outcome: 'missing', id: 'root-2' })];
-  const { markdown, summary } = renderCoverageReport({ shards, repo: '/repo', inventory: ['apps/desktop/src/missing.ts'] });
+  const { markdown, summary } = renderCoverageReport({ shards, repo: '/repo', inventory: [...files, 'apps/desktop/src/missing.ts'] });
   assert.match(markdown, /\*\*0\/46\*\*/);
   assert.match(markdown, /axis: \*\*46\*\*/);
   assert.match(markdown, /1 shards unavailable/);
@@ -82,7 +82,7 @@ test('runner injects coverage before existing root test globs and preserves desk
   }
 });
 
-test('report writes both artifacts for failed/missing shards and includes never-loaded desktop area files', () => {
+test('report writes artifacts for failed/missing shards and includes never-loaded tracked desktop files', () => {
   const repo = mkdtempSync(path.join(os.tmpdir(), 'cloud-coverage-'));
   const savedSummary = process.env.GITHUB_STEP_SUMMARY;
   try {
@@ -97,7 +97,9 @@ test('report writes both artifacts for failed/missing shards and includes never-
     const layout = 'root:2,admin:1', out = path.join(repo, 'out');
     assert.deepEqual(readShards({ directory, layout }).map(row => row.outcome), ['failure', 'missing', 'missing']);
     process.env.GITHUB_STEP_SUMMARY = path.join(repo, 'summary.md');
-    writeCoverageReport({ directory, layout, out, repo });
+    writeCoverageReport({ directory, layout, out, repo }, {
+      listTrackedFiles: () => ['apps/website/src/red.ts', 'apps/desktop/src/unloaded.ts'],
+    });
     const markdown = readFileSync(path.join(out, 'coverage-report.md'), 'utf8');
     assert.match(markdown, /1 shards had failing tests/);
     assert.match(markdown, /2 shards unavailable/);
@@ -108,4 +110,71 @@ test('report writes both artifacts for failed/missing shards and includes never-
     else process.env.GITHUB_STEP_SUMMARY = savedSummary;
     rmSync(repo, { recursive: true, force: true });
   }
+});
+
+test('cloud artifacts retain never-loaded files in every scope and reject non-census LCOV records', () => {
+  const repo = mkdtempSync(path.join(os.tmpdir(), 'tracked-cloud-coverage-'));
+  const savedSummary = process.env.GITHUB_STEP_SUMMARY;
+  const missing = [
+    'apps/website/src/absent.ts', 'apps/admin/src/absent.tsx', 'apps/desktop/src/absent.ts',
+    'apps/site-chat/src/absent.ts', 'packages/contracts/src/absent.ts', 'packages/sdk/src/absent.ts',
+    'development/scripts/absent.mjs', 'scripts/absent.js', 'content/agent-plugins/demo/absent.mjs',
+  ];
+  const measured = 'apps/website/src/measured.ts', zero = 'apps/website/src/zero.ts';
+  const excluded = 'apps/website/src/helper.test.ts', untracked = 'apps/website/src/leftover.ts';
+  try {
+    process.env.GITHUB_STEP_SUMMARY = path.join(repo, 'summary.md');
+    const directory = path.join(repo, 'inputs'), root = path.join(directory, 'raw-coverage-root-1');
+    mkdirSync(root, { recursive: true });
+    writeFileSync(path.join(root, 'status.txt'), 'failure\n');
+    writeFileSync(path.join(root, 'lcov.info'), lcov({ file: measured, left: 1, right: 1 })
+      + lcov({ file: zero }) + lcov({ file: excluded }) + lcov({ file: untracked }));
+    const out = path.join(repo, 'out');
+    writeCoverageReport({ directory, layout: 'root:8,admin:1,desktop-node:1,desktop-tsx:1', out, repo }, {
+      listTrackedFiles: () => [...missing, measured, zero, excluded],
+    });
+    const markdown = readFileSync(path.join(out, 'coverage-report.md'), 'utf8');
+    const inventory = JSON.parse(readFileSync(path.join(out, 'coverage-inventory.json'), 'utf8'));
+    assert.equal(inventory.complete, false);
+    assert.equal(inventory.files.length, missing.length + 2);
+    assert.equal(inventory.shards.length, 11);
+    assert.equal(inventory.shards.filter((row: { outcome: string }) => row.outcome === 'missing').length, 10);
+    for (const file of missing) {
+      assert.ok(markdown.includes(`${file} | 0.00 | 0.00 | 0.00 | whole file (no coverage)`), file);
+      const row = inventory.files.find((row: { file: string }) => row.file === file);
+      assert.equal(row.status, 'ABSENT-FROM-LCOV');
+      assert.deepEqual(row.coverage, { line: null, branch: null, funcs: null });
+    }
+    assert.deepEqual(inventory.files.find((row: { file: string }) => row.file === measured).coverage.line,
+      { found: 2, hit: 2, pct: 100 });
+    assert.equal(inventory.files.find((row: { file: string }) => row.file === zero).status, 'MEASURED');
+    assert.deepEqual(inventory.excluded, [{ file: excluded, reason: 'test or fixture' }]);
+    assert.deepEqual(inventory.ignoredCoverage, [excluded, untracked].sort());
+    assert.match(markdown, /\*\*1\/11\*\*/);
+    assert.match(markdown, /10 shards unavailable/);
+    assert.ok(inventory.areas.some((row: { area: string; absent: number }) => row.area === 'site-chat' && row.absent === 1));
+    assert.doesNotMatch(markdown, /^apps\/website\/src\/(helper\.test|leftover)\.ts \|/m);
+    assert.match(markdown, /Tracked source exclusions/);
+  } finally {
+    if (savedSummary === undefined) delete process.env.GITHUB_STEP_SUMMARY;
+    else process.env.GITHUB_STEP_SUMMARY = savedSummary;
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test('complete means every expected shard succeeded with coverage, including a legitimately empty census', () => {
+  const file = 'apps/website/src/covered.ts';
+  const good = shard({ text: lcov({ file, left: 1, right: 1 }) });
+  const render = ({ shards }: { shards: Shard[] }, _optional = {}) =>
+    renderCoverageReport({ shards, repo: '/repo', inventory: [file] }).inventory;
+  assert.equal(render({ shards: [good] }).complete, true);
+  assert.equal(render({ shards: [{ ...good, outcome: 'failure' }] }).complete, false);
+  assert.equal(render({ shards: [{ ...good, outcome: 'missing' }] }).complete, false);
+  assert.equal(render({ shards: [{ ...good, text: '' }] }).complete, false);
+  assert.equal(render({ shards: [{ ...good, text: 'diagnostics without LCOV' }] }).complete, false);
+  assert.equal(render({ shards: [{ ...good, text: good.text + 'SF:truncated.ts\n' }] }).complete, false);
+  assert.equal(render({ shards: [] }).complete, false);
+  const empty = renderCoverageReport({ shards: [good], repo: '/repo', inventory: [] });
+  assert.deepEqual(empty.inventory.files, []);
+  assert.deepEqual(empty.inventory.ignoredCoverage, [file]);
 });
