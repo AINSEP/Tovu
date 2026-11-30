@@ -40,3 +40,9 @@ Group A DONE (subagent; SHAs a6f5a044b, fcafa7ad6, 78631b5db8, a067117c14, 099cb
 - connection-card.packed: FIXED (test) — consumer script updated to deliverSurfaceCallback's new Response/scheduler/signal API (4125c09280). Not env-only.
 Concern: optional-peer audit does not count `react` for JSX-only .tsx components, so some new optionalPeers texts name .hooks subpaths rather than the component subpaths consumers import. Possible audit gap — owner review. No changesets added for manifest text edits.
 Counts: fixed 21 (all scripts/__tests__ files now green) / env-only 0 / real-bug 0.
+
+## 2026-11-30T07:29:13Z — PROGRESS
+
+test:scripts:node (local, Tovu sibling present): 51 tests, 3 fail — all in scripts/__tests__/integration/infra-retirement.integration.test.ts. In CI the whole file failed in 545ms (no Tovu sibling checkout there; file-level crash).
+REAL BUG (owner decision, left red): infra-retirement.integration.test.ts :: "Tovu consumers have no imports…", "Tovu consumer manifests have no dependency…", "j05 final state removes the infra workspace…" — file header says it is "deliberately RED by design" until the infra shim release + outbox ownership handoff are resolved; Tovu still imports @jini-ai/infra/events/memory-bus in apps/website tests. Not touching it. Secondary note: in CI it reads ../Tovu which does not exist, so it errors at file level rather than giving the readable assertion.
+packages/chat passes when run alone (its failure in the parallel run was the 900s cut-off).
