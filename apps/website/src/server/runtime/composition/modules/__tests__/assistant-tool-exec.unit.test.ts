@@ -8,11 +8,15 @@ import express from "express";
 import { createRemoteToolExecutor } from "@jini-ai/daemon";
 import { createRouteDeps } from "../../app.js";
 import { createAssistantByokModule } from "../assistant-byok.js";
-import { createDaemonApprovalMemory, createDaemonAwareInstallAttachmentReader, publishDaemonPluginEvent } from "../assistant-tool-exec.js";
+import { buildDaemonAttachmentTools, createDaemonApprovalMemory, createDaemonAwareInstallAttachmentReader, publishDaemonPluginEvent } from "../assistant-tool-exec.js";
 import { runWithDaemonCallContext } from "@jini-ai/daemon/daemon-call-context";
-import { ensureToolExecToken } from "../../../../../assistant/daemon-access.js";
+import { ensureToolExecToken, registerDaemonAttachmentLookup } from "../../../../../assistant/daemon-access.js";
 import { acceptToolRun } from "./assistant-tool-exec.fixture.js";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
+import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
+import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { daemonRouteHost, mountJiniRoutes } from "#src/platform/express/jini-routes";
+import { delegatedAssistantDaemonConnection, setAssistantDaemonConnection } from "../../../lifecycle/assistant-daemon-connection.js";
 
 /**
  * @file The daemon-call adapters `assistant-tool-exec.ts` composes into the BYOK surface. Each must
@@ -119,4 +123,43 @@ test("plugin events: no daemon token or an oversized payload never send; a refus
   assert.equal(await publishDaemonPluginEvent(event, { connection: { url, token: "tok-a" } }), undefined);
   const expected = { url: "/s/site/internal/agent-plugin-events", auth: "Bearer tok-a", body: JSON.stringify(event) };
   assert.deepEqual(seen, [expected, expected]);
+});
+
+test("the default attachment lookup requires a daemon credential and reaches the scoped owner endpoint when one is present", async (t) => {
+  const previousToken = process.env.TOVU_AGENT_DAEMON_TOKEN;
+  const previousUrl = process.env.JINI_AGENT_DAEMON_URL;
+  const previousConnection = delegatedAssistantDaemonConnection();
+  t.after(() => {
+    if (previousToken === undefined) delete process.env.TOVU_AGENT_DAEMON_TOKEN; else process.env.TOVU_AGENT_DAEMON_TOKEN = previousToken;
+    if (previousUrl === undefined) delete process.env.JINI_AGENT_DAEMON_URL; else process.env.JINI_AGENT_DAEMON_URL = previousUrl;
+    setAssistantDaemonConnection({ connection: previousConnection });
+  });
+  setAssistantDaemonConnection({ connection: undefined });
+  process.env.TOVU_AGENT_DAEMON_TOKEN = "";
+  const registration = buildDaemonAttachmentTools({ deps: createRouteDeps(), registrations: [] })
+    .find(tool => tool.descriptor.id === "chat_list_pending_attachments");
+  assert.notEqual(registration, undefined);
+  const context = { executionId: "lookup-7", principal: { id: "owner-7" }, run: { id: "run-7" }, input: {}, signal: new AbortController().signal };
+  const call = (_required: Record<string, never>, _optional = {}) =>
+    runWithDaemonCallContext({ context: { attachmentRefs: ["attachment:pending-7"] }, fn: () => registration!.handler(context) });
+  await assert.rejects(call({}), { message: "attachment store is not ready" });
+
+  const calls: unknown[][] = [];
+  const app = express(), router = express.Router();
+  app.use("/s/site-7", router);
+  const store = {
+    resolveForRun: async () => assert.fail("listing must not claim an attachment"),
+    listPendingForOwner: async (...args: unknown[]) => {
+      calls.push(args);
+      return [{ ref: "attachment:pending-7", name: "notes.txt", kind: "file" as const, size: 7, createdAt: 0 }];
+    },
+  };
+  registerDaemonAttachmentLookup({ app: router, store,
+    host: daemonRouteHost({ context: { originPolicy: { isSameOrigin: () => false } }, parserLimitBytes: 65536, errors: createRouteIncidentReporter().errors }),
+    mountRoutes: ({ routes }) => mountJiniRoutes({ app: router, routes }),
+  }, { env: { TOVU_AGENT_DAEMON_TOKEN: "lookup-token-7" } });
+  process.env.JINI_AGENT_DAEMON_URL = `${await startTestServer(app, t)}/s/site-7/`;
+  process.env.TOVU_AGENT_DAEMON_TOKEN = "lookup-token-7";
+  assert.deepEqual(await call({}), { attachments: [{ attachmentRef: "attachment:pending-7", filename: "notes.txt", kind: "file", size: 7, uploadedAt: "1970-01-01T00:00:00.000Z" }] });
+  assert.deepEqual(calls, [[{ ownerId: "owner-7" }, { runId: "run-7" }]]);
 });

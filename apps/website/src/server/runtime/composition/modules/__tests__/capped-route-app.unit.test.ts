@@ -27,3 +27,30 @@ test("a capped PATCH runs the handler only for accepted content, and does not ca
   assert.deepEqual(writes, [{ title: "Brief" }]);
   assert.equal((await send("/uncapped", "This content exceeds the route cap")).status, 204);
 });
+
+for (const method of ["POST", "PUT"] as const) {
+  test(`a capped ${method} enforces the limit before a write and preserves the registered verb`, async (t) => {
+    const app = express();
+    app.use(express.json());
+    const writes: unknown[] = [];
+    const limited = cappedApp({ app, limit: rejectOversizedJsonBody({ maxBytes: 20 }) });
+    limited[method === "POST" ? "post" : "put"]("/content", (req, res) => {
+      writes.push(req.body);
+      res.status(201).json({ method: req.method, title: req.body.title });
+    });
+    const base = await startTestServer(app, t);
+    const oversized = await fetch(`${base}/content`, { method, headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "This content exceeds the route cap" }) });
+    assert.equal(oversized.status, 413);
+    assert.deepEqual(await oversized.json(), { error: "Content too large to save.", code: "PAYLOAD_TOO_LARGE" });
+    assert.deepEqual(writes, []);
+    const accepted = await fetch(`${base}/content`, { method, headers: { "content-type": "application/json" },
+      body: JSON.stringify({ title: "Brief" }) });
+    assert.equal(accepted.status, 201);
+    assert.deepEqual(await accepted.json(), { method, title: "Brief" });
+    assert.deepEqual(writes, [{ title: "Brief" }]);
+    const wrongVerb = await fetch(`${base}/content`, { method: method === "POST" ? "PUT" : "POST" });
+    assert.equal(wrongVerb.status, 404);
+    assert.deepEqual(writes, [{ title: "Brief" }]);
+  });
+}

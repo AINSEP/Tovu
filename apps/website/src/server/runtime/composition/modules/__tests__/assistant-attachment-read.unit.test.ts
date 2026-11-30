@@ -7,6 +7,7 @@ import test from "node:test";
 
 import express from "express";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
+import { createRouteIncidentReporter, assertIncidentDiagnostics } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { registerAdminChatAttachmentReadRoute } from "../assistant-attachment-read.js";
 
 /**
@@ -124,4 +125,49 @@ test("attachment read: with no injected reader the filesystem reader answers a m
   const missing = await fetch(`${base}/${encodeURIComponent("attachment:11111111-2222-3333-4444-555555555555")}`);
   assert.equal(missing.status, 404);
   assert.equal(missing.headers.get("content-type")?.startsWith("application/json"), true);
+});
+
+for (const failure of [new Error("private attachment storage failed"), "private attachment storage failed"]) {
+  test(`attachment read reports a reader's ${typeof failure} failure once and returns a private correlated 500`, async (t) => {
+    const incidents = createRouteIncidentReporter();
+    const calls: unknown[][] = [];
+    const app = express();
+    app.use((_req, res, next) => {
+      res.locals.principal = { id: "owner-7" };
+      res.locals.failureReporter = incidents.reporter;
+      next();
+    });
+    registerAdminChatAttachmentReadRoute({ app, deps: {
+      uploadDirectory: "/private/attachment-store",
+      readChatAttachmentForOwner: async (...args) => { calls.push(args); throw failure; },
+    } });
+    const base = await startTestServer(app, t);
+    const response = await fetch(`${base}/api/attachments/png`);
+    assert.equal(response.status, 500);
+    assert.equal(response.headers.get("content-type"), "application/json; charset=utf-8");
+    const text = await response.text();
+    assert.equal(response.headers.get("content-length"), String(Buffer.byteLength(text)));
+    const body = JSON.parse(text) as { code: string; errorId: string; error: string };
+    assert.equal(body.code, "INTERNAL_ERROR");
+    const ids = assertIncidentDiagnostics({ incidents, step: "routes/assistant/get-chat-attachment", diagnostics: [/private attachment storage failed/] });
+    assert.deepEqual(ids, [body.errorId]);
+    assert.match(body.error, new RegExp(body.errorId));
+    assert.equal(text.includes("private attachment storage failed"), false);
+    assert.equal(text.includes("/private/attachment-store"), false);
+    assert.deepEqual(calls, [[{ uploadDirectory: "/private/attachment-store", ownerId: "owner-7", ref: "png" }, {}]]);
+  });
+}
+
+test("attachment read accepts a strong tag in a tag list but treats If-Modified-Since as stale", async (t) => {
+  const base = await serve(t);
+  const cached = await rawGet(`${base}/png`, { "if-none-match": `"other", ${PNG_ETAG.slice(2)}` });
+  assert.equal(cached.status, 304);
+  assert.equal(cached.length, 0);
+  assert.equal(cached.headers.etag, PNG_ETAG);
+  const stale = await rawGet(`${base}/png`, {
+    "if-none-match": PNG_ETAG, "if-modified-since": "Sun, 01 Jan 2023 00:00:00 GMT",
+  });
+  assert.equal(stale.status, 200);
+  assert.equal(stale.length, 16);
+  assert.equal(stale.headers.etag, PNG_ETAG);
 });

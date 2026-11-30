@@ -18,6 +18,7 @@ import { createAssistantByokModule } from "../assistant-byok.js";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { createDaemonSiteTools } from "#src/server/inbound/assistant/agent-daemon-site-tools";
+import { assistantRunFinalizerFor } from "../run-finalizer/shared.js";
 
 test("preflight keeps pinned guidance when its credential-bearing controller fails", async (t) => {
   const source = ts.createSourceFile("assistant-tool-exec.ts", readFileSync(new URL("../assistant-tool-exec.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest);
@@ -75,6 +76,73 @@ test("plugin preflight uses the site's live run identity and releases terminal c
   await deps.chatRunLedger.durable!.cancel({ runId: "plugin-run", reason: "user-stop" }, {});
   assert.equal((await post({ runId: "plugin-run" })).status, 404);
   assert.ok(forgotten.includes("plugin-run"));
+});
+
+test("disconnecting a legacy preflight aborts plugin preparation and preserves pending consent for retry", { timeout: 5000 }, async t => {
+  const deps = createRouteDeps();
+  await deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: "member" }).create({ id: "disconnect-chat" });
+  await deps.chatRunLedger.durable!.accept({ conversationId: "disconnect-chat", messageId: "disconnect-answer", runId: "disconnect-run",
+    principalId: "member", workspaceId: deps.workspaceId, now: 7, request: { contextRef: JSON.stringify({ prompt: "hello" }) } }, {});
+  let entered!: () => void;
+  let released!: () => void;
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  const forgotten = new Promise<void>(resolve => { released = resolve; });
+  const forgets: unknown[][] = [];
+  let preparationSignal: AbortSignal | undefined;
+  const app = express();
+  registerAssistantToolExecRoutes({ router: app, workspaceId: deps.workspaceId, runStore: deps.chatRunLedger.durable,
+    reporter: testToolReporter(), toolSurface: { daemonCalls: {
+      executor: { execute: async () => assert.fail("preflight must not execute tools"), cancel() {}, getAuditRecord: () => null,
+        resumeConfirmation: () => { throw new Error("unused"); } }, listToolsFor: async () => [],
+    } }, plugins: {
+      controller: {
+        start: async ({ context }) => {
+          preparationSignal = context.signal;
+          entered();
+          await new Promise<void>(resolve => context.signal!.addEventListener("abort", () => resolve(), { once: true }));
+          return "";
+        },
+        forget: (...args) => { forgets.push(args); released(); },
+      }, pinnedPrefix: async () => "pinned", emit: async () => assert.fail("aborted preflight must not emit"), refusalPrefix: () => "",
+    } }, {});
+  const base = await startTestServer(app, t);
+  const abort = new AbortController();
+  t.after(() => abort.abort());
+  const pending = fetch(`${base}/internal/agent-plugin-preflight`, { method: "POST", signal: abort.signal,
+    headers: { "content-type": "application/json", authorization: `Bearer ${ensureToolExecToken({}, {})}` },
+    body: JSON.stringify({ runId: "disconnect-run" }),
+  });
+  const rejected = assert.rejects(pending, { name: "AbortError" });
+  await started;
+  assert.equal(preparationSignal?.aborted, false);
+  abort.abort();
+  await rejected;
+  await forgotten;
+  assert.equal(preparationSignal?.aborted, true);
+  assert.deepEqual(forgets, [[{ runId: "disconnect-run" }, { preservePending: true }]]);
+});
+
+test("BYOK composition rechecks durable plugin-run liveness when an attempt observer fails", { timeout: 5000 }, async t => {
+  const deps = createRouteDeps();
+  await deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: "member" }).create({ id: "observer-chat" });
+  const store = deps.chatRunLedger.durable!;
+  const accepted = await store.accept({ conversationId: "observer-chat", messageId: "observer-answer", runId: "observer-run",
+    principalId: "member", workspaceId: deps.workspaceId, now: 7, request: { contextRef: "{}" } }, {});
+  assert.notEqual(accepted, null);
+  const failure = new Error("observer tracking unavailable");
+  deps.tracker = { ...deps.tracker, trace: async () => { throw failure; } };
+  // A failed observer is not evidence that the run died. The composition must ask the store again.
+  const finalizer = assistantRunFinalizerFor({ ledger: deps.chatRunLedger, tracker: deps.tracker, daemon: {
+    openEvents: async () => assert.fail("the failed tracking port must not open a stream"),
+    runStatus: async () => assert.fail("the failed tracking port must not probe a process"),
+  } });
+  const reads = t.mock.method(store, "find");
+  createAssistantByokModule({ routeDeps: deps, reporter: testToolReporter() });
+  finalizer.watch({ principalId: "member", conversationId: "observer-chat", message: accepted!.message });
+  await assert.rejects(finalizer.idle(), error => error === failure);
+  assert.deepEqual(reads.mock.calls.map(call => call.arguments), [[{ runId: "observer-run" }, {}]]);
+  assert.equal(finalizer.activeCount(), 0);
+  assert.equal((await store.load({ messageId: "observer-answer" }, {}))?.message.runStatus, "queued");
 });
 
 test("a stopped run cannot publish late plugin consent or receive a prepared prefix", { timeout: 5000 }, async t => {
