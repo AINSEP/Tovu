@@ -4,9 +4,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
+import { sql } from "kysely";
 import { ADMIN_INTERFACE_NAMESPACE, CHAT_AGENT_PLUGINS_KEY } from "@jini-ai/cms/settings/site/admin-interface";
 import { createSiteRouteDeps } from "../../deps.js";
 import type { SiteStore } from "../../open-site-store.js";
+import { deferredBootWork, trackTestBootWork } from "../../__tests__/helpers/boot-work.js";
+import { siteAppBootWorkByDeps } from "../../site-app-boot-work.js";
+import { siteStoreHooksFor } from "../store-close-hooks.js";
 
 /**
  * @file What `assembleRouteDepsPhase` / `finishRouteDepsPhase` give a really booted site: the approval-memory and
@@ -86,6 +91,52 @@ test("closing the store waits for site-app boot work started after boot", async 
   await store.close();
   assert.equal(pending.size, 0, "the store closed while site-app boot work was still running");
 });
+
+for (const outcome of ["resolved", "rejected"] as const) {
+  test(`closing the store drains a second boot pass queued by a ${outcome} first pass`, async t => {
+    const { deps, store } = await bootSite(t);
+    await Promise.allSettled(Object.entries(deps)
+      .filter(([key, value]) => key.endsWith("Ready") && value instanceof Promise).map(([, value]) => value));
+    const pending = deps.siteAppBootWork;
+    const hooks = siteStoreHooksFor({ routeDeps: deps });
+    assert.ok(pending !== undefined);
+    assert.ok(hooks !== undefined);
+    assert.equal(siteAppBootWorkByDeps.get(deps), pending, "app tracking and shutdown share one collector");
+    assert.equal(pending.size, 0, "fixture readiness has settled before shutdown starts");
+    const first = deferredBootWork({});
+    const second = deferredBootWork({});
+    const track = ({ work }: { work: Promise<void> }, _optional = {}) =>
+      trackTestBootWork({ routeDeps: deps, bootWorkByDeps: siteAppBootWorkByDeps, work });
+    let disposed = false;
+    hooks.onStoreClose({ registration: () => { disposed = true; } });
+    track({ work: first.work });
+    // Queue from settlement, after close has captured the first pass. A single snapshot misses it.
+    const enqueueSecond = () => { track({ work: second.work }); };
+    const queued = first.work.then(enqueueSecond, enqueueSecond);
+    const closing = store.close();
+    try {
+      await setImmediate();
+      assert.equal(disposed, false, "the first pass holds store registrations open");
+      if (outcome === "resolved") first.resolve();
+      else first.reject(new Error("first tool catalog pass failed"));
+      await queued;
+      await setImmediate();
+      assert.equal(pending.size, 1);
+      assert.equal(pending.has(second.work), true, "only the new pass is still running");
+      assert.equal(disposed, false, "a second drain pass must finish before registrations are disposed");
+      await store.content.query(sql`SELECT 1 AS still_open`);
+      second.resolve();
+      await closing;
+      assert.equal(pending.size, 0);
+      assert.equal(disposed, true, "registrations dispose after all boot passes settle");
+      await assert.rejects(async () => store.content.query(sql`SELECT 1 AS already_closed`), /closed|not open/i);
+    } finally {
+      first.resolve();
+      second.resolve();
+      await closing;
+    }
+  });
+}
 
 test("the bound site export always uses the site's own route deps, even when the caller forwards a routeDeps key", async t => {
   const { deps } = await bootSite(t);
