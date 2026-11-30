@@ -1011,6 +1011,16 @@ test("drift guard: every contract-table row's types are all in the maintained ch
   assert.deepEqual(unknown, [], `CONTRACT_TABLE row(s) reference type(s) missing from REGISTERED_*_TYPES: ${unknown.join(", ")}`);
 });
 
+/** The file an admin-local import names (`@/lib/...` or relative to the importer), or null for a package. */
+function localModuleBase({ adminRoot, importer, specifier }: { adminRoot: string; importer: string; specifier: string }): string | null {
+  if (specifier.startsWith("@/lib/")) return path.join(adminRoot, "src", specifier.slice(2));
+  return specifier.startsWith(".") ? path.resolve(path.dirname(importer), specifier) : null;
+}
+
+function declaresFunction(file: ts.SourceFile, name: string): boolean {
+  return file.statements.some((statement) => ts.isFunctionDeclaration(statement) && statement.name?.text === name);
+}
+
 test("drift guard: the actual editor schema's node and mark vocabulary has contract rows", async () => {
   const adminRoot = path.resolve("apps/admin");
   const adminRequire = createRequire(path.join(adminRoot, "package.json"));
@@ -1038,8 +1048,11 @@ test("drift guard: the actual editor schema's node and mark vocabulary has contr
     ts.forEachChild(node, collect);
   };
   collect(extensions);
+  // `require.resolve` lands on Tiptap's CJS build, whose namespace also carries `default` and
+  // `module.exports`; neither is a legal parameter name for the `new Function` below.
+  const coreBindings = Object.fromEntries(Object.entries(core).filter(([key]) => key !== "default" && key !== "module.exports"));
   const context: Record<string, unknown> = {
-    ...core, TiptapImage: (await loadPackage("@tiptap/extension-image")).default,
+    ...coreBindings, TiptapImage: (await loadPackage("@tiptap/extension-image")).default,
     lowlight: lowlight.createLowlight(lowlight.common), t: (value: string) => value,
   };
   const evaluate = (expression: ts.Expression, file: ts.SourceFile): unknown => {
@@ -1068,17 +1081,19 @@ test("drift guard: the actual editor schema's node and mark vocabulary has contr
     ].filter((binding) => names.has(binding.local));
     if (bindings.length === 0) continue;
     const specifier = statement.moduleSpecifier.text;
-    if (specifier.startsWith("@/lib/")) {
-      const base = path.join(adminRoot, "src", specifier.slice(2));
+    const base = localModuleBase({ adminRoot, importer: source.fileName, specifier });
+    if (base) {
       const customSource = readSource(existsSync(`${base}.ts`) ? `${base}.ts` : `${base}.tsx`);
-      // Evaluate the actual extension declaration without its React node views or UI imports.
-      for (const binding of bindings) context[binding.local] = evaluate(initializer(customSource, binding.exported), customSource);
+      // Evaluate the actual declaration without its React node views or UI imports. Functions
+      // (the upload handlers) are only referenced from callbacks the schema build never runs.
+      for (const binding of bindings) context[binding.local] = declaresFunction(customSource, binding.exported)
+        ? () => { throw new Error(`${binding.local} is not evaluated by the schema drift guard`); }
+        : evaluate(initializer(customSource, binding.exported), customSource);
     } else {
       const module = await loadPackage(specifier);
       for (const binding of bindings) context[binding.local] = module[binding.exported];
     }
   }
-  context.FILE_HANDLER_ALLOWED_MIME_TYPES = evaluate(initializer(source, "FILE_HANDLER_ALLOWED_MIME_TYPES"), source);
   const schema = core.getSchema(evaluate(extensions, source));
   const covered = new Set(CONTRACT_TABLE.flatMap((row) => row.types));
   const missing = [...Object.keys(schema.nodes), ...Object.keys(schema.marks)].filter((type) => !covered.has(type));
