@@ -55,6 +55,10 @@
  * warm slim daemon `warm-slim-daemon` to enforce W3-C's <=80 MiB gate. No command lines are emitted.
  * Missing PIDs/readings/metadata or a changing tree null the total and fail the run; budget overruns
  * also exit 1. Re-run a changing sample; the harness never freezes or stops target processes.
+ * Add --samples 120 --interval-seconds 10 for a bounded natural-memory series (sample duration is
+ * additional). The JSON retains every reading and summarizes sampled peak/net growth by family.
+ * Any incomplete sample invalidates the summary; any observed budget breach fails the run.
+ * See desktop-memory-profile.md for the multi-site packaged-app procedure and limitations.
  *
  * Prints one JSON object on stdout (site mode: MiB; desktop: primary bytes plus MiB budgets).
  * Progress goes to stderr. The original site mode is macOS only.
@@ -75,6 +79,7 @@ import { listProcessSnapshots, listProcessUsage, parseProcessFootprint as parseF
 export { parseFootprint };
 
 import { deriveDistImports } from "./emit-dist-package-json.mjs";
+import { checkDesktopSampling, profileDesktopMemory } from "./profile-desktop-memory.mjs";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const WEBSITE_SRC = path.join(REPO_ROOT, "apps/website/src");
@@ -102,7 +107,8 @@ export function parseArgs({ argv }, _options = {}) {
   const flags = { "--site": (v) => { options.site = path.resolve(v); }, "--mode": (v) => { options.mode = v; },
     "--idle-seconds": (v) => { options.idleSeconds = Number(v); }, "--idle-minutes": (v) => { options.idleMinutes = Number(v); },
     "--expect-daemon": (v) => { options.expectDaemon = v; }, "--attach": (v) => { options.attach = path.resolve(v); },
-    "--workload": (v) => { options.workload = v; } };
+    "--workload": (v) => { options.workload = v; }, "--samples": (v) => { options.samples = Number(v); },
+    "--interval-seconds": (v) => { options.intervalSeconds = Number(v); } };
   for (let i = 0; i < argv.length; i += 2) {
     const apply = flags[argv[i]];
     if (!apply || argv[i + 1] === undefined) throw new Error(`unknown option or missing value: ${argv[i]}`);
@@ -115,6 +121,7 @@ export function parseArgs({ argv }, _options = {}) {
 function checkOptions({ options }) {
   if (options.mode === "desktop") return checkDesktopOptions({ options });
   if (options.attach) throw new Error("--attach requires --mode desktop");
+  if (options.samples !== undefined || options.intervalSeconds !== undefined) throw new Error("--samples and --interval-seconds require --mode desktop");
   if (options.workload && options.workload !== "chatting") throw new Error("site --workload must be chatting");
   return checkSiteOptions({ options });
 }
@@ -133,7 +140,10 @@ function checkSiteOptions({ options }) {
 /** Desktop workload state is prepared by the operator; site lifecycle flags do not apply. */
 function checkDesktopOptions({ options }) {
   if (!options.attach || !["idle-after-use", "chatting"].includes(options.workload)) throw new Error("desktop usage: --mode desktop --attach <manifest.json> --workload idle-after-use|chatting");
-  if (options.site || options.idleMinutes !== null || options.expectDaemon !== null) throw new Error("desktop mode accepts only attach and workload options");
+  if (options.site || options.idleMinutes !== null || options.expectDaemon !== null) throw new Error("desktop mode does not accept site lifecycle options");
+  options.samples ??= 1;
+  options.intervalSeconds ??= 10;
+  checkDesktopSampling({ sampleCount: options.samples, intervalMs: options.intervalSeconds * 1000 });
   return options;
 }
 
@@ -363,7 +373,13 @@ export async function measureDesktop(input, optional = {}) {
 /** Dispatch before entering the site lifecycle; attach cannot reach copy/build/GC/cleanup code. */
 export async function runMeasurement({ options }, optional = {}) {
   const ports = { measureSite, measureDesktop, readManifest: ({ file }) => JSON.parse(fs.readFileSync(file, "utf8")), ...optional };
-  if (options.mode === "desktop") return ports.measureDesktop({ ...ports.readManifest({ file: options.attach }), workload: options.workload });
+  if (options.mode === "desktop") {
+    const manifest = ports.readManifest({ file: options.attach });
+    checkDesktopManifest({ ...manifest, workload: options.workload });
+    if (options.samples > 1) return profileDesktopMemory({ manifest, workload: options.workload,
+      sampleCount: options.samples, intervalMs: options.intervalSeconds * 1000, measureDesktop: ports.measureDesktop }, optional);
+    return ports.measureDesktop({ ...manifest, workload: options.workload });
+  }
   return ports.measureSite(options);
 }
 
