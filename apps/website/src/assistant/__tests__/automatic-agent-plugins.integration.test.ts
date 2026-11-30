@@ -520,8 +520,12 @@ test('the loader refuses another principal and exclusions, and reads revoked plu
 test('50 relevant ids are discoverable by paging the existing search tool and all load through the executor', async t => {
   const f = await fixture(t, { count: 50 });
   const note = await f.runs.start({ runId: 'paged', context: { ...f.context, pinned: ['pinned'] } });
-  assert.ok(new TextEncoder().encode(note).length <= 600);
-  assert.match(note, /\+\d+ more relevant: search_agent_plugin_local.*offset: 0.*nextOffset/);
+  // why: the capped "+N more relevant: search_agent_plugin_local" note was replaced by Jini's
+  // enabled-plugin catalog — one load row per enabled plugin, bulk-loading nothing (pinned in
+  // Jini's "50 enabled plugins each have a load row" unit test). Paging search stays below.
+  const rows = [...note.matchAll(/^- .+ \(([^)]+)\):[\s\S]*?\n {2}Load: load_agent_plugin\(\{"pluginId":"\1","file":"SKILL.md"\}\)$/gm)].map(match => match[1]);
+  assert.deepEqual(rows, Array.from({ length: 50 }, (_, i) => `synthetic-${String(i).padStart(2, '0')}`));
+  assert.doesNotMatch(note, /Use holographic layout discipline/, 'a catalog row never inlines guidance');
   assert.equal(f.published.length, 0);
   const registry = createToolRegistry({});
   registry.register(f.runs.loadRegistration);
