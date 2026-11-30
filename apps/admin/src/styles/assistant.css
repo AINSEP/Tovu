@@ -1713,7 +1713,9 @@ button.jini-composer-leading,
 
 /* The cleanup's row tick: an empty `role="checkbox"` button, so it must draw its own box or the
    bare `button` rule paints it as a filled accent pill. Outlined like the switcher's search field;
-   ticked shows an accent check, never a filled block. */
+   ticked shows an accent check, never a filled block. The ticked box and check use
+   `--selected-ring` (brand orange), not `--accent-text`: Classic's accent is near-black, which the
+   owner ruled out for every selected state (`selection-ring-css.unit.test.ts`). */
 .jini-conv-item-check {
   flex: none;
   position: relative;
@@ -1732,7 +1734,7 @@ button.jini-composer-leading,
 }
 
 .jini-conv-item-check[aria-checked="true"] {
-  border-color: var(--accent-text);
+  border-color: var(--selected-ring);
 }
 
 .jini-conv-item-check[aria-checked="true"]::after {
@@ -1742,7 +1744,7 @@ button.jini-composer-leading,
   top: 1.5px;
   width: 4px;
   height: 8px;
-  border: solid var(--accent-text);
+  border: solid var(--selected-ring);
   border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg);
 }

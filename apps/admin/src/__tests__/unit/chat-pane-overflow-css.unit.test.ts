@@ -70,7 +70,7 @@ describe("chat dock composer stays at the bottom", () => {
     expect(lastDeclaration(check, "padding")).toBe("0");
     expect(lastDeclaration(check, "background")).toBe("transparent");
     expect(lastDeclaration(check, "border")).toBe("1px solid var(--border)");
-    expect(lastDeclaration(ruleFor('.jini-conv-item-check[aria-checked="true"]'), "border-color")).toBe("var(--accent-text)");
+    expect(lastDeclaration(ruleFor('.jini-conv-item-check[aria-checked="true"]'), "border-color")).toBe("var(--selected-ring)");
   });
 
   it("sets the selection actions apart as a footer row under the list", () => {
