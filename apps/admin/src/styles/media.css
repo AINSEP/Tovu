@@ -444,9 +444,14 @@
    (`1fr`, not the base grid's fixed 360px, which left a gap beside the card at 414px), one per
    row on a phone and two only once the column has 600px+ for them. The name wraps instead of
    truncating. Container (2026-10-11): keyed on the pane, so the cards stretch the same way when
-   the nav + dock leave a phone-width pane on desktop. */
+   the nav + dock leave a phone-width pane on desktop.
+
+   Superseded for column sizing by the 10-29 responsive grid and 11-01 Size selector: keep
+   the base grid's selected minimum at every pane width. A fixed 300px minimum here made
+   Small, Medium, Large and Extra large all render alike below 620px, leaving one column
+   where two Medium cards fit. The base min(..., 100%) still prevents horizontal overflow;
+   retain the filename wrapping below so narrow cards keep their names readable. */
 @container admin-content (max-width: 620px) {
-  .media-grid { grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); }
   .media-card-title,
   .media-card-body .media-card-details { white-space: normal; overflow-wrap: anywhere; }
   /* Same owner call for the extension-keeping name: show it whole, wrapped, not cut in the middle. */
