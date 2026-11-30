@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { sqliteKernel } from "@jini-ai/db/kernel/sqlite";
-import { runMigrations } from "@jini-ai/db/migrate";
+import { migrate } from "@jini-ai/db/migrate";
 import { openNativeSqlite, type NativeSqliteDatabase } from "../../website/src/platform/db/kernel/drivers/sqlite.ts";
 import { openDesktopAppDatabase } from "./desktop-app-database.ts";
 import { DESKTOP_APP_LEDGER, DESKTOP_APP_MIGRATIONS } from "./app-migrations/index.ts";
@@ -31,9 +31,9 @@ function fixture({ t, legacy }: { t: TestContext; legacy?: string }, _optional =
 /** An actual round-four database: all previous imports finished before geometry was in SQL. */
 async function roundFourProfile({ f }: { f: ReturnType<typeof fixture> }, _optional = {}) {
   const db = f.open(path.join(f.userDataDir, "app.db"), {});
-  await runMigrations({ kernel: sqliteKernel<unknown>({ source: db }), steps: DESKTOP_APP_MIGRATIONS.slice(0, 3) }, {
-    ledgerTable: DESKTOP_APP_LEDGER, appName: "Tovu",
-  });
+  // The object-input facade takes the ledger with the required kernel and steps.
+  await migrate({ kernel: sqliteKernel<unknown>({ source: db }), steps: DESKTOP_APP_MIGRATIONS.slice(0, 3),
+    ledgerTable: DESKTOP_APP_LEDGER }, { appName: "Tovu" });
   db.exec("INSERT INTO tovu_desktop_settings VALUES (1, 0)");
   db.exec("INSERT INTO tovu_desktop_site_view_settings VALUES (1, 4, 30)");
   db.exec("INSERT INTO tovu_desktop_product_consent VALUES (1, 0, 1, 'existing-install', '2026-11-29')");
