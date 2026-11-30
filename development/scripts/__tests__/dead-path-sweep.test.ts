@@ -799,17 +799,29 @@ test("pathThatMustExist requires source files whole and non-source paths only do
   assert.equal(pathThatMustExist("apps/website/src/platform/db/schema.sqlite.ts"), "apps/website/src/platform/db/schema.sqlite.ts");
   assert.equal(pathThatMustExist("development/scripts/dev.mjs"), "development/scripts/dev.mjs");
   // a not-yet-generated artifact must not read as rot
-  assert.equal(pathThatMustExist("development/coverage/lcov.unit.info"), "development/coverage");
+  assert.equal(pathThatMustExist("development/coverage/lcov.unit.info"), "development");
   assert.equal(pathThatMustExist("src/server"), "src");
 });
 
-test("generated coverage artifacts are not reported as dead paths", () => {
-  const artifacts = ["development/coverage/lcov.unit.info", "development/coverage/test-results.tap"];
-  for (const a of artifacts) {
-    assert.ok(fs.existsSync(path.join(REPO_ROOT, pathThatMustExist(a))), `${a}'s parent directory should exist`);
-  }
-  const reported = sweepTheRepo().filter((f) => artifacts.includes(f.attempted[0]!));
-  assert.deepEqual(reported, []);
+test("generated coverage artifacts are not reported as dead paths", t => {
+  const artifacts = ["development/coverage/lcov.unit.info", "development/coverage/test-results.tap",
+    "ADS-memory/.local-artifacts/coverage-changed"];
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "dead-path-coverage-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "development/scripts"), { recursive: true });
+  fs.mkdirSync(path.join(root, "ADS-memory"));
+  const file = "development/scripts/coverage-probe.ts";
+  fs.writeFileSync(path.join(root, file), [...artifacts.map(a => `read(${JSON.stringify(a)});`),
+    'read("development/scripts/missing.ts");', 'read("development/missing/lcov.info");',
+    'read("ADS-memory/.local-artifacts/test-slots/run-gated.sh");',
+    'read("ADS-memory/.local-artifacts/codex-waves/features-2026-10-04/common.md");'].join("\n"));
+  assert.equal(fs.existsSync(path.join(root, "development/coverage")), false);
+  assert.equal(fs.existsSync(path.join(root, "ADS-memory/.local-artifacts")), false);
+  assert.deepEqual(sweepFiles({ repoRoot: root, files: [file] }).map(f => f.specifier), [
+    "development/scripts/missing.ts", "development/missing/lcov.info",
+    "ADS-memory/.local-artifacts/test-slots/run-gated.sh",
+    "ADS-memory/.local-artifacts/codex-waves/features-2026-10-04/common.md",
+  ]);
 });
 
 test("shouldScanStringsIn excludes test files' fixture paths but not their imports", () => {
