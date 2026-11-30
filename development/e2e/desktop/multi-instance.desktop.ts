@@ -7,6 +7,8 @@ import { listProcessSnapshots, waitForProcessExit } from "@jini-ai/platform";
 import { collectProcessTreePids } from "@jini-ai/core/contracts/runtime";
 
 import { closeDesktop, removeScratchTree, launchDesktop, listSites, makeSite, portAnswers, siteCard, startSite, type DesktopLaunch } from "./_fixtures.js";
+import { assertDefaultWorkspace, assistantInstanceSample, fakeCliEnvironment, startAssistantInstance } from "./_assistant-release-gate.js";
+import { instanceCloseIsolated, type InstanceExecution } from "./_instance-ownership-evidence.js";
 
 /**
  * D7 (SCOPE.md §3.3): no single-instance lock (owner ruling 2026-09-20, `main.ts` never calls
@@ -28,6 +30,8 @@ test.beforeAll(async () => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-journey-multi-sites-"));
   alphaDir = await makeSite(root, ALPHA);
   betaDir = await makeSite(root, BETA);
+  assertDefaultWorkspace({ dir: alphaDir });
+  assertDefaultWorkspace({ dir: betaDir });
 });
 test.afterAll(async () => {
   test.setTimeout(60_000);
@@ -57,31 +61,63 @@ async function runningPort(launch: DesktopLaunch, name: string): Promise<number>
   return record!.port;
 }
 
-test("two instances run side by side, each with its own running site, and closing the second leaves the first alive", { tag: ["@unrun"] }, async () => {
-  const first = await launchDesktop({ trackedSites: [alphaDir] });
+async function instancePorts({ first, second }: { first: DesktopLaunch; second: DesktopLaunch }, _optional = {}): Promise<number[]> {
+  const ports = [await runningPort(first, ALPHA), await runningPort(second, BETA)];
+  expect(new Set(ports).size).toBe(2);
+  for (const port of ports) expect(await portAnswers(port)).toBe(true);
+  return ports;
+}
+
+async function attachBeforeClosure({ before, processes }: {
+  before: readonly InstanceExecution[]; processes: readonly { pid: number; ppid: number; command: string }[];
+}, _optional = {}): Promise<void> {
+  const selected = new Set(collectProcessTreePids({ processes: [...processes], rootPids: before.map(row => row.desktopPid) }));
+  await test.info().attach('cross-instance-assistant-before-close', { contentType: 'application/json',
+    body: JSON.stringify({ before, processes: processes.filter(row => selected.has(row.pid)).map(({ pid, ppid }) => ({ pid, ppid })) }) });
+}
+
+/** Keep the original run and process identities: a replacement would hide cross-instance damage. */
+async function verifyInstanceClosure({ first, before, beforeProcesses }: {
+  first: DesktopLaunch; before: readonly InstanceExecution[];
+  beforeProcesses: readonly { pid: number; ppid: number; command: string }[];
+}, _optional = {}): Promise<void> {
+  const closedPids = collectProcessTreePids({ processes: [...beforeProcesses], rootPids: [before[1]!.desktopPid] });
+  const exited = await Promise.all(closedPids.map(pid => waitForProcessExit(pid, 30_000)));
+  expect(exited.every(Boolean), 'closing an instance must retire all its captured descendants').toBe(true);
+  const survivor = await assistantInstanceSample({ launch: first, name: ALPHA, childPid: before[0]!.sample.childPid });
+  const afterProcesses = (await listProcessSnapshots()).map(({ pid, ppid }) => ({ pid, ppid }));
+  const proof = { before, beforeProcesses: beforeProcesses.map(({ pid, ppid }) => ({ pid, ppid })), survivor, afterProcesses };
+  const selected = new Set([...closedPids, ...collectProcessTreePids({ processes: [...beforeProcesses], rootPids: [before[0]!.desktopPid] })]);
+  await test.info().attach('cross-instance-assistant-ownership', { contentType: 'application/json', body: JSON.stringify({ ...proof,
+    beforeProcesses: proof.beforeProcesses.filter(row => selected.has(row.pid)), afterProcesses: afterProcesses.filter(row => selected.has(row.pid)) }) });
+  expect(instanceCloseIsolated(proof), 'closing one instance must leave the other original run, CLI, site server and daemon alive').toBe(true);
+}
+
+test("two instances own independent default-ID assistants and closing the second preserves the first run", { tag: ["@unrun"] }, async () => {
+  test.setTimeout(600_000);
+  const first = await launchDesktop({ trackedSites: [alphaDir], env: fakeCliEnvironment({ root: path.join(root, 'alpha-cli') }) });
   let second: DesktopLaunch | undefined;
   try {
-    second = await launchDesktop({ trackedSites: [betaDir] });
+    second = await launchDesktop({ trackedSites: [betaDir], env: fakeCliEnvironment({ root: path.join(root, 'beta-cli') }) });
     expect(second.app.process().pid).not.toBe(first.app.process().pid);
     await expect(first.win.locator(".app"), "the first instance must survive the second launch").toBeVisible();
     await expect(second.win.locator(".app")).toBeVisible();
 
-    await startSite(first.win, ALPHA);
-    await startSite(second.win, BETA);
-    const alphaPort = await runningPort(first, ALPHA);
-    const betaPort = await runningPort(second, BETA);
-    expect(alphaPort).not.toBe(betaPort);
-    expect(await portAnswers(alphaPort)).toBe(true);
-    expect(await portAnswers(betaPort)).toBe(true);
+    const before = [await startAssistantInstance({ launch: first, name: ALPHA }), await startAssistantInstance({ launch: second, name: BETA })];
+    const [alphaPort, betaPort] = await instancePorts({ first, second });
 
     await captureOwnedProcesses({ launch: first });
     await captureOwnedProcesses({ launch: second });
+    const beforeProcesses = await listProcessSnapshots();
+    await attachBeforeClosure({ before, processes: beforeProcesses });
     await closeDesktop(second);
     second = undefined;
+    await verifyInstanceClosure({ first, before, beforeProcesses });
     expect(first.app.process().exitCode, "closing the second instance must not exit the first").toBeNull();
     await expect(first.win.locator(".app")).toBeVisible();
     await expect(siteCard(first.win, ALPHA).locator(".jini-site-card__status")).toHaveText("Running");
-    expect(await portAnswers(alphaPort), "the first instance's site must keep serving").toBe(true);
+    expect(await portAnswers(alphaPort!), "the first instance's site must keep serving").toBe(true);
+    await expect.poll(() => portAnswers(betaPort!), { timeout: 30_000 }).toBe(false);
     await first.win.reload();
     await expect(first.win.locator(".app")).toBeVisible();
   } finally {

@@ -8,6 +8,8 @@ import { collectProcessTreePids } from '@jini-ai/core/contracts/runtime';
 import { closeDesktop, launchDesktop, makeSite, openSiteTab, removeScratchTree, scratchDir, siteContentDb, startSite,
   retryTransientEvaluate, siteCard, portAnswers, type DesktopLaunch } from './_fixtures.js';
 import { fiveSitesExecuting, siteRestartIsolated, type SiteExecutionSample } from './_shared-daemon-evidence.js';
+import { daemonCrashRecovered, type DaemonRecoveryPhase } from './_daemon-recovery-evidence.js';
+import type { InstanceExecution } from './_instance-ownership-evidence.js';
 
 // Structural, not import('electron'): the root install (published-typecheck CI) has no electron package.
 type GuestSession = { fetch(input: string, init?: RequestInit): Promise<Response> };
@@ -18,14 +20,14 @@ type Evidence = { childPid?: number; sessionId?: string; reason?: string; errorF
 const NO_KEY_REASON = 'Release gate: no model key was provided. Supply a model key to generate a reply.';
 
 /** One bounded, read-only query per fixture, at most two small rows; never changes the default ID. */
-function assertDefaultWorkspace({ dir }: { dir: string }, _optional = {}): void {
+export function assertDefaultWorkspace({ dir }: { dir: string }, _optional = {}): void {
   const db = new Database(siteContentDb(dir), { readonly: true });
   try { expect(db.prepare('SELECT id FROM workspaces LIMIT 2').all()).toEqual([{ id: 'workspace-local' }]); }
   finally { db.close(); }
 }
 
 /** Install one tiny executable in scratch HOME/PATH; the shipping runtime resolves it normally. */
-function fakeCliEnvironment({ root }: { root: string }, _optional = {}): Record<string, string> {
+export function fakeCliEnvironment({ root }: { root: string }, _optional = {}): Record<string, string> {
   const home = path.join(root, 'home');
   const bin = path.join(home, '.local', 'bin');
   fs.mkdirSync(bin, { recursive: true });
@@ -229,11 +231,115 @@ async function checkRestartIsolation({ launch, names, childPids, daemonPid }: {
   expect(siteRestartIsolated(proof), 'stop/restart must replace only that site’s run and retain the other run and shared daemon').toBe(true);
 }
 
+/** Site servers are direct desktop children in both source and packaged CLI launch plans. */
+function siteServerPids({ processes, desktopPid }: {
+  processes: readonly { pid: number; ppid: number; command: string }[]; desktopPid: number;
+}, _optional = {}): number[] {
+  return processes.filter(row => row.ppid === desktopPid && /[\\/]cli[\\/]main\.[jt]s\b.*\bserve\b/.test(row.command)).map(row => row.pid);
+}
+
+/** Start a real site's assistant using the same default-ID/no-key proof as the release gate. */
+export async function startAssistantInstance({ launch, name }: { launch: DesktopLaunch; name: string }, _optional = {}): Promise<InstanceExecution> {
+  await openSites({ launch, names: [name] });
+  await acceptRuns({ app: launch.app, count: 1, names: [name] });
+  const evidence = await executionEvidence({ app: launch.app, names: [name] });
+  assertCliEvidence({ evidence, names: [name] });
+  return assistantInstanceSample({ launch, name, childPid: evidence[0]!.childPid! });
+}
+
+/** Re-read the original run; creating a fresh run here would hide survivor disruption. */
+export async function assistantInstanceSample({ launch, name, childPid }: {
+  launch: DesktopLaunch; name: string; childPid: number;
+}, _optional = {}): Promise<InstanceExecution> {
+  const samples = await executionSamples({ app: launch.app, names: [name], childPids: [childPid] });
+  expect(samples).toHaveLength(1);
+  const ownership = await assertProcessOwnership({ launch, childPids: [childPid] });
+  const desktopPid = launch.app.process().pid;
+  const servers = siteServerPids({ processes: ownership.snapshots, desktopPid });
+  expect(servers, 'one site server belongs to this desktop instance').toHaveLength(1);
+  return { desktopPid, daemonPid: ownership.daemonPid, serverPid: servers[0]!, sample: samples[0]! };
+}
+
+async function recoveryPhase({ launch, names, childPids }: {
+  launch: DesktopLaunch; names: readonly string[]; childPids: readonly number[];
+}, _optional = {}): Promise<DaemonRecoveryPhase> {
+  const samples = await executionSamples({ app: launch.app, names, childPids });
+  const ownership = await assertProcessOwnership({ launch, childPids });
+  const desktopPid = launch.app.process().pid;
+  const serverPids = siteServerPids({ processes: ownership.snapshots, desktopPid });
+  expect(serverPids, 'capture both site servers before injecting or validating daemon failure').toHaveLength(2);
+  return { desktopPid, serverPids, daemonPid: ownership.daemonPid, samples,
+    processes: ownership.snapshots.map(({ pid, ppid }) => ({ pid, ppid })) };
+}
+
+/** Observe automatic respawn before activation can trigger demand-driven recovery. */
+async function automaticReplacement({ desktopPid, oldPid }: { desktopPid: number; oldPid: number }, _optional = {}): Promise<number> {
+  let replacementPid = 0;
+  await expect.poll(async () => {
+    const snapshots = await listProcessSnapshots();
+    const owned = collectProcessTreePids({ processes: snapshots, rootPids: [desktopPid] });
+    const daemons = snapshots.filter(row => owned.includes(row.pid) && /agent-daemon-server\.[jt]s/.test(row.command));
+    replacementPid = daemons.length === 1 ? daemons[0]!.pid : 0;
+    return replacementPid > 0 && replacementPid !== oldPid && daemons[0]!.ppid === desktopPid;
+  }, { timeout: 60_000, message: 'the desktop must automatically replace its crashed shared daemon before new assistant demand' }).toBe(true);
+  return replacementPid;
+}
+
+/** Attach only this journey's process relationships, including retired PIDs if they leaked. */
+async function attachRecoveryPhase({ name, phase, retiredPids = [] }: {
+  name: string; phase: DaemonRecoveryPhase; retiredPids?: readonly number[];
+}, _optional = {}): Promise<void> {
+  const relevant = collectProcessTreePids({ processes: phase.processes.map(row => ({ ...row, command: '' })), rootPids: [phase.desktopPid] });
+  const selected = new Set([...relevant, ...retiredPids]);
+  await test.info().attach(name, { contentType: 'application/json',
+    body: JSON.stringify({ ...phase, processes: phase.processes.filter(row => selected.has(row.pid)) }) });
+}
+
+/** Kill only the verified daemon, then prove both scopes recover without cycling site servers. */
+async function checkDaemonCrashRecovery({ launch, names, childPids }: {
+  launch: DesktopLaunch; names: readonly string[]; childPids: readonly number[];
+}, _optional = {}): Promise<void> {
+  const before = await recoveryPhase({ launch, names, childPids });
+  await attachRecoveryPhase({ name: 'two-site-daemon-crash-before', phase: before });
+  // Recheck ownership immediately before the signal: never target a registry's stale PID.
+  expect((await assertProcessOwnership({ launch, childPids })).daemonPid).toBe(before.daemonPid);
+  process.kill(before.daemonPid, 'SIGKILL');
+  expect(await waitForProcessExit(before.daemonPid, 30_000), 'the injected daemon crash must complete').toBe(true);
+  const replacementPid = await automaticReplacement({ desktopPid: before.desktopPid, oldPid: before.daemonPid });
+  const retiredChildren = await Promise.all(childPids.map(pid => waitForProcessExit(pid, 30_000)));
+  expect(retiredChildren.every(Boolean), 'crashing the daemon must not leave its old CLI children alive').toBe(true);
+  for (const sample of before.samples) expect(await portAnswers(Number(new URL(sample.origin).port)), 'both site listeners must survive daemon loss').toBe(true);
+  await acceptRuns({ app: launch.app, count: names.length, names });
+  const evidence = await executionEvidence({ app: launch.app, names });
+  assertCliEvidence({ evidence, names });
+  const after = await recoveryPhase({ launch, names, childPids: evidence.map(row => row.childPid!) });
+  await attachRecoveryPhase({ name: 'two-site-daemon-crash-recovered', phase: after, retiredPids: [before.daemonPid, ...childPids] });
+  expect(after.daemonPid, 'fresh demand must use the automatically spawned replacement').toBe(replacementPid);
+  expect(daemonCrashRecovered({ before, after }), 'both sites need fresh executions under one new daemon, with unchanged servers and no retired processes').toBe(true);
+}
+
+async function checkFiveSites({ launch, accepted, childPids, snapshots }: {
+  launch: DesktopLaunch; accepted: readonly { origin: string; runId?: string }[]; childPids: readonly number[];
+  snapshots: readonly { pid: number }[];
+}, _optional = {}): Promise<void> {
+  // One status read per site, after CLI evidence; acceptance's synthetic running state is insufficient.
+  const states = await retryTransientEvaluate(() => launch.app.evaluate(async () => Promise.all(((globalThis as ExecutionState).__assistantGateSites ?? []).map(async site => {
+    const response = await site.session.fetch(`${site.origin}/api/runs/${encodeURIComponent(site.runId!)}`, { credentials: 'include', signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) throw new Error(`Run status returned HTTP ${response.status}. Inspect the desktop trace.`);
+    return (await response.json() as { run: { state: string } }).run.state;
+  }))));
+  expect(fiveSitesExecuting({ samples: accepted.map((row, index) => ({ origin: row.origin, runId: row.runId!, childPid: childPids[index]!, state: states[index]! })),
+    processes: snapshots }, {})).toBe(true);
+}
+
 /** Exercise real default-ID sites, their bound scopes, and a CLI refusal unrelated to scope.
  * Construction/activation are bounded by the journey timeout; all resources belong to scratch.
  */
-export async function checkAssistantSites({ names, exerciseRestart = false }: { names: readonly string[]; exerciseRestart?: boolean }, _optional = {}): Promise<void> {
-  if (exerciseRestart) expect(names).toHaveLength(2);
+export async function checkAssistantSites({ names, exerciseRestart = false, exerciseDaemonCrash = false }: {
+  names: readonly string[]; exerciseRestart?: boolean; exerciseDaemonCrash?: boolean;
+}, _optional = {}): Promise<void> {
+  if (exerciseRestart || exerciseDaemonCrash) expect(names).toHaveLength(2);
+  expect(exerciseRestart && exerciseDaemonCrash, 'each journey must retain its own initial run evidence').toBe(false);
   const root = scratchDir('assistant-release-gate');
   const sites: string[] = [];
   for (const name of names) {
@@ -253,16 +359,8 @@ export async function checkAssistantSites({ names, exerciseRestart = false }: { 
     const processEvidence = await assertProcessOwnership({ launch, childPids });
     owned = processEvidence.owned;
     if (exerciseRestart) await checkRestartIsolation({ launch, names, childPids, daemonPid: processEvidence.daemonPid });
-    if (names.length === 5) {
-      // One status read per site, after CLI evidence; acceptance's synthetic running state is insufficient.
-      const states = await retryTransientEvaluate(() => launch.app.evaluate(async () => Promise.all(((globalThis as ExecutionState).__assistantGateSites ?? []).map(async site => {
-        const response = await site.session.fetch(`${site.origin}/api/runs/${encodeURIComponent(site.runId!)}`, { credentials: 'include', signal: AbortSignal.timeout(10_000) });
-        if (!response.ok) throw new Error(`Run status returned HTTP ${response.status}. Inspect the desktop trace.`);
-        return (await response.json() as { run: { state: string } }).run.state;
-      }))));
-      expect(fiveSitesExecuting({ samples: accepted.map((row, index) => ({ origin: row.origin, runId: row.runId!, childPid: childPids[index]!, state: states[index]! })),
-        processes: processEvidence.snapshots }, {})).toBe(true);
-    }
+    if (exerciseDaemonCrash) await checkDaemonCrashRecovery({ launch, names, childPids });
+    if (names.length === 5) await checkFiveSites({ launch, accepted, childPids, snapshots: processEvidence.snapshots });
   } finally {
     await launch.app.evaluate(() => { delete (globalThis as ExecutionState).__assistantGateSites; }).catch(() => {});
     // Include replacement children even when the lifecycle assertion fails midway through restart.
