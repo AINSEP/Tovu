@@ -270,6 +270,7 @@ export function createProgram(): Command {
   registerInitCommand(program);
   registerStorageCommands(program);
   registerServeExportCommands(program);
+  registerContentCommands({ program });
 
   // Namespaced command group (2026-08-18, Milestone 2 of the theme v2 build) — a sibling `theme
   // migrate`/`theme package` are expected from later milestones, hence a real subcommand group
@@ -290,6 +291,19 @@ export function createProgram(): Command {
     });
 
   return program;
+}
+
+/** Logical content portability uses the same authenticated Publish Content routes as the app. */
+function registerContentCommands({ program }: { program: Command }, _optional = {}): void {
+  program.command("content").description("move logical content through Publish Content")
+    .command("export").description("export Publish Content bundle.json and verified blobs; reads {authorization} JSON from stdin; source must be running")
+    .requiredOption("--server <origin>", "running admin server origin (HTTPS or HTTP loopback IP)")
+    .requiredOption("--workspace <id>", "source workspace to export")
+    .requiredOption("--out <dir>", "new output directory; parent must exist")
+    .action(async (options: { server: string; workspace: string; out: string }) => {
+      const { runContentExportCommand } = await import("./commands/content-export.js");
+      console.log(JSON.stringify(await runContentExportCommand({ server: options.server, workspaceId: options.workspace, out: options.out })));
+    });
 }
 
 /** The private desktop protocol has no inline secret flags; Commander owns argv parsing. */
