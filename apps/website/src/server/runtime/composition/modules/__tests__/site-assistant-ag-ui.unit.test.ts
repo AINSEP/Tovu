@@ -122,3 +122,36 @@ test("optional AG-UI fields are absent, not undefined, on the events handed to t
   const error = raw.find((event) => event.type === "RUN_ERROR")!;
   assert.equal(Object.hasOwn(error, "code"), false, "an uncoded error carries no code key");
 });
+
+test("invalid or disabled AG-UI quality values and bare parameters leave the legacy wire selected", () => {
+  for (const accept of [
+    "text/event-stream; agui", "text/event-stream; =1", "text/event-stream; agui=1; q",
+    "text/event-stream; agui=1; q=", "text/event-stream; agui=1; q=-0.1", "text/event-stream; agui=1; q=garbage",
+  ]) assert.equal(selectVisitorChatWire({ accept }), "legacy", accept);
+  assert.equal(selectVisitorChatWire({ accept: "text/event-stream; agui=1; q=0.001" }), "ag-ui");
+});
+
+test("both AG-UI correlators reject non-strings, blank strings and ids longer than 128 characters", () => {
+  const valid = { threadId: "thread-7", runId: "run-8", messages: [{ role: "user", content: "Hello" }] };
+  for (const key of ["threadId", "runId"]) {
+    for (const value of [undefined, null, [], {}, 0, true, "", "   ", "x".repeat(129)]) {
+      assert.deepEqual(readVisitorChatInput({ body: { ...valid, [key]: value }, wire: "ag-ui",
+        readTurnId: () => assert.fail("an invalid correlator must refuse before reading forwarded properties"), maxMessageChars: 10 }), {
+        ok: false, status: 400, code: "VALIDATION", diagnostic: "threadId and runId must be bounded non-empty strings",
+      }, `${key}: ${JSON.stringify(value)}`);
+    }
+  }
+});
+
+test("AG-UI accepts correlators at the 128-character limit and ignores non-object forwarded properties", () => {
+  for (const length of [127, 128]) {
+    for (const forwardedProps of [null, false, "forged-turn-id"]) {
+      const ids = { threadId: "t".repeat(length), runId: "r".repeat(length) };
+      const forwarded: unknown[] = [];
+      const result = readVisitorChatInput({ body: { ...ids, messages: [{ role: "user", content: " Hello " }], forwardedProps },
+        wire: "ag-ui", maxMessageChars: 10, readTurnId: ({ body }) => { forwarded.push(body); return null; } });
+      assert.deepEqual(result, { ok: true, message: "Hello", rawHistory: [], turnId: null, wireIds: ids });
+      assert.deepEqual(forwarded, [{}]);
+    }
+  }
+});

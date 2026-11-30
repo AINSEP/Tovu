@@ -52,3 +52,32 @@ test("a stream aborted while a frame is being checkpointed applies no later fram
   assert.equal(watch.terminal, false, "the end frame after the abort never settled the watch");
   assert.equal(watch.events.length, 1, "only the first frame's event was applied");
 });
+
+test("a successful events response without a body is dropped without replacing saved progress", async () => {
+  const watch = watchOver("");
+  watch.events = [{ kind: "text", text: "Saved before reconnect" }];
+  watch.daemon.openEvents = async () => new Response(null, { status: 200 });
+  const result = await createStreamReader({ checkpointer: {
+    onFrame: () => assert.fail("a bodyless response cannot produce a checkpoint"),
+  } }).read({ watch });
+  assert.deepEqual(result, { kind: "dropped" });
+  assert.deepEqual(watch.events, [{ kind: "text", text: "Saved before reconnect" }]);
+  assert.equal(watch.terminal, false);
+});
+
+test("a pre-aborted stream releases the returned body without reading frames or replacing saved progress", async () => {
+  const watch = watchOver("");
+  watch.events = [{ kind: "text", text: "Saved before abort" }];
+  let cancels = 0;
+  const response = new Response(new ReadableStream<Uint8Array>({ cancel: () => { cancels += 1; } }));
+  const calls: unknown[] = [];
+  watch.daemon.openEvents = async (...args) => { calls.push(args); return response; };
+  watch.abortStream.abort();
+  assert.deepEqual(await createStreamReader({ checkpointer: {
+    onFrame: () => assert.fail("an aborted response cannot produce a checkpoint"),
+  } }).read({ watch }), { kind: "dropped" });
+  assert.deepEqual(calls, [[{ runId: RUN, principalId: "owner" }, { signal: watch.abortStream.signal }]]);
+  assert.equal(cancels, 1);
+  assert.equal(response.body?.locked, false);
+  assert.deepEqual(watch.events, [{ kind: "text", text: "Saved before abort" }]);
+});
