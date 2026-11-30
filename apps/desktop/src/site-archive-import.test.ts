@@ -300,6 +300,37 @@ test("startup tidy finds a staged import on disk and sends a cleanup-only reques
   } finally { fake.child.exit(0); await done; }
 });
 
+for (const suffix of ["stage", "upload.zip", "upload.json", null] as const) {
+  test(`startup tidy checks the payload namespace (${suffix ?? "history and marker only"}) without changing history`, async t => {
+    const appData = fs.mkdtempSync(path.join(tmpdir(), "desktop-import-payloads-"));
+    t.after(() => fs.rmSync(appData, { recursive: true, force: true }));
+    const registry = path.join(appData, "site-imports", "local");
+    const payloads = path.join(registry, "payloads");
+    fs.mkdirSync(payloads, { recursive: true });
+    const id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+    const history = path.join(registry, `${id}.json`);
+    const savedHistory = JSON.stringify({ importId: id, status: "ready" });
+    fs.writeFileSync(history, savedHistory);
+    fs.writeFileSync(path.join(registry, "import-index.state.json"), "{}");
+    fs.writeFileSync(path.join(registry, "site-imports.db"), "index fixture");
+    fs.writeFileSync(path.join(payloads, ".namespace-v1"), "");
+    if (suffix === "stage") fs.mkdirSync(path.join(payloads, `${id}.${suffix}`));
+    else if (suffix !== null) fs.writeFileSync(path.join(payloads, `${id}.${suffix}`), "payload fixture");
+    const fake = fakeChild();
+    const commands: string[] = [];
+    const done = tidyInterruptedImports({ appData, repoRoot: REPO_ROOT, cliMode: "source" }, {
+      readDir: dir => dir === tmpdir() ? [] : fs.readdirSync(dir),
+      baseEnv: { PATH: "/usr/bin" },
+      spawnFn: (_command, args) => { commands.push(args.at(-1)!); return fake.child; },
+    });
+    try {
+      assert.deepEqual(commands, suffix === null ? [] : ["import-local"]);
+      assert.deepEqual(fake.stdinText, suffix === null ? [] : ['{"tidy":true}\n']);
+      assert.equal(fs.readFileSync(history, "utf8"), savedHistory);
+    } finally { fake.child.exit(0); await done; }
+  });
+}
+
 test("quit still drains its wait when an import child reports an error rather than an exit", async () => {
   const { child, promise } = run({ file: "/a.zip" });
   const failed = assert.rejects(promise, { message: "child lost its process handle" });
