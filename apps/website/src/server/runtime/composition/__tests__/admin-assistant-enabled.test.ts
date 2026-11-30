@@ -44,3 +44,18 @@ test("assistant OFF but external MCP configured still starts the daemon — the 
     "gating the spawn on chat alone would break the External MCP settings tab",
   );
 });
+
+test("default switch readers use the current process environment for both chat and daemon decisions", t => {
+  const saved = process.env.TOVU_ADMIN_ASSISTANT;
+  t.after(() => {
+    if (saved === undefined) delete process.env.TOVU_ADMIN_ASSISTANT;
+    else process.env.TOVU_ADMIN_ASSISTANT = saved;
+  });
+  process.env.TOVU_ADMIN_ASSISTANT = " OFF ";
+  assert.equal(isAdminAssistantEnabled(), false);
+  assert.equal(shouldStartAgentDaemon({ externalMcpConfigured: false }), false);
+  assert.equal(shouldStartAgentDaemon({ externalMcpConfigured: true }), true);
+  process.env.TOVU_ADMIN_ASSISTANT = "on";
+  assert.equal(isAdminAssistantEnabled(), true);
+  assert.equal(shouldStartAgentDaemon({ externalMcpConfigured: false }), true);
+});

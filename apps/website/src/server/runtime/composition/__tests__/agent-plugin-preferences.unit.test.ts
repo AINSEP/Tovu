@@ -69,3 +69,20 @@ test('a personal change during snapshot reading invalidates the later Auto save'
   await assert.rejects(preferences.saveAuto({ ...f.input, expectedRevisionSeq: snapshot.revisionSeq }), SettingsRevisionConflictError);
   assert.equal(await f.preferences.mode(f.input), 'off');
 });
+
+test('preferences without a registered definition default to Auto with revision zero', async () => {
+  const f = fixture();
+  const settings = { ...f.settings, repo: new InMemorySettingsRepo() };
+  const preferences = composeAgentPluginPreferences({ settings });
+  assert.equal(await preferences.mode(f.input), 'auto');
+  assert.deepEqual(await preferences.snapshot(f.input), { mode: 'auto', revisionSeq: 0 });
+  assert.deepEqual(await settings.repo.listRevisions({ settingId: 'plugin-mode' }), []);
+});
+
+test('a registered Auto default has no personal revision until a personal choice is saved', async () => {
+  const f = fixture();
+  assert.deepEqual(await f.preferences.snapshot(f.input), { mode: 'auto', revisionSeq: 0 });
+  await f.change('ask');
+  assert.equal(await f.preferences.mode(f.input), 'ask');
+  assert.equal(await f.preferences.mode({ ...f.input, principalId: 'bob' }), 'auto');
+});

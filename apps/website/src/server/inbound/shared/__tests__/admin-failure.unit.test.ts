@@ -127,6 +127,33 @@ test("one request recognizes admissions from distinct trackers without treating 
   assert.equal(wasAdmittedInRequest({ scope: createRequestReportScope({}), error: one }), false);
 });
 
+test("admission lookup falls back to reporting for absent scopes, foreign scopes and primitive throws", () => {
+  const error = new Error("untracked failure");
+  const foreignScope: ReturnType<typeof createRequestReportScope> = { reported: true, errors: new WeakMap() };
+  assert.equal(wasAdmittedInRequest({ scope: undefined, error }), false);
+  assert.equal(wasAdmittedInRequest({ scope: foreignScope, error }), false);
+  const scope = createRequestReportScope();
+  for (const thrown of [undefined, null, "failure", 0, true, Symbol("failure")]) {
+    assert.equal(wasAdmittedInRequest({ scope, error: thrown }), false);
+  }
+});
+
+test("default request scopes keep the same error's admission isolated to its own request", () => {
+  const first = createRequestReportScope();
+  const second = createRequestReportScope();
+  const reports: ErrorReport[] = [];
+  const error = new Error("shared error object");
+  const tracker = createTracker({ observability: { ...createNoopObservabilityPort({}), reportError: report => { reports.push(report); } } });
+  runWithErrorReportScope({ scope: first, work: () => tracker.error({ error }) });
+  assert.equal(wasAdmittedInRequest({ scope: first, error }), true);
+  assert.equal(wasAdmittedInRequest({ scope: second, error }), false);
+  assert.equal(second.reported, false);
+  runWithErrorReportScope({ scope: second, work: () => tracker.error({ error }) });
+  assert.equal(wasAdmittedInRequest({ scope: second, error }), true);
+  assert.equal(second.reported, true);
+  assert.deepEqual(reports.map(report => (report.error as Error).message), ["shared error object", "shared error object"]);
+});
+
 test("a throwing reporter answers with the unavailable id and writes no console line", t => {
   const consoleLines = t.mock.method(console, "error", () => {});
   const reporter: Pick<ErrorReporter, "record"> = { record: () => { throw new Error("reporter breach with PRIVATE_DETAIL"); } };
