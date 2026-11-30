@@ -68,6 +68,56 @@ test("overlapping holds on one copy keep it held until the last hold ends", asyn
   assert.deepEqual([...coordinator.held()], []);
 });
 
+test("queued copy work survives a rejected predecessor while other ops folders remain independent", async () => {
+  const coordinator = createCopyCoordinator({}, {});
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const events: string[] = [];
+  const failure = new Error("copy publication refused by the storage fixture");
+  const first = coordinator.runExclusive({ opsDir: OPS, work: async () => {
+    events.push("first");
+    entered.resolve();
+    await release.promise;
+    throw failure;
+  } });
+  const rejected = assert.rejects(first, error => error === failure);
+  await entered.promise;
+  const queued = coordinator.withCopyPublication({ opsDir: `${OPS}${path.sep}.`, work: async () => {
+    events.push("queued");
+    return "published";
+  } });
+  assert.equal(await coordinator.runExclusive({ opsDir: path.join(OPS, "other"), work: async () => {
+    events.push("other");
+    return "independent";
+  } }), "independent");
+  assert.deepEqual(events, ["first", "other"], "same-folder work waits for the rejected caller to settle");
+  release.resolve();
+  await rejected;
+  assert.equal(await queued, "published");
+  assert.deepEqual(events, ["first", "other", "queued"]);
+});
+
+test("a rejected nested hold releases its count without releasing the outer copy hold", async () => {
+  const coordinator = createCopyCoordinator({}, {});
+  const file = path.join(OPS, A);
+  const failure = new Error("restore verification refused by the storage fixture");
+  const result = await coordinator.holdCopy({ path: file, work: async () => {
+    assert.deepEqual([...coordinator.held()], [file]);
+    await assert.rejects(coordinator.holdCopy({ path: `${OPS}${path.sep}.${path.sep}${A}`, work: async () => {
+      assert.deepEqual([...coordinator.held()], [file]);
+      throw failure;
+    } }), error => error === failure);
+    const snapshot = coordinator.held();
+    assert.deepEqual([...snapshot], [file], "the outer restore still protects the copy after rejection");
+    assert.ok(snapshot instanceof Set);
+    snapshot.clear();
+    assert.deepEqual([...coordinator.held()], [file], "callers cannot clear the coordinator's hold counts");
+    return "restored";
+  } });
+  assert.equal(result, "restored");
+  assert.deepEqual([...coordinator.held()], []);
+});
+
 test("listing skips non-files, unreadable entries, impossible stamps and foreign names, and adds sidecar bytes", async () => {
   const { fs } = fakeFs({
     [A]: { size: 100 },
