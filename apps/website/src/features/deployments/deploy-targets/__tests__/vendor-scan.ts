@@ -19,7 +19,9 @@ const REPO_ROOT = path.resolve(import.meta.dirname, "../../../../../../..");
 export const EXCEPTIONS_PATH = path.join(import.meta.dirname, "vendor-exceptions.json");
 export const SCAN_ROOTS: readonly string[] = [
   "apps/website/src/", "apps/admin/src/",
-  "apps/desktop/src/desktop-agent.ts", "apps/desktop/src/desktop-host-signals.ts",
+  // desktop-agent.ts was split (4ade0b89bc) into these three; its successors stay in scope.
+  "apps/desktop/src/desktop-agent-express.ts", "apps/desktop/src/desktop-agent-runtime.ts", "apps/desktop/src/desktop-agent-turn-policy.ts",
+  "apps/desktop/src/desktop-host-signals.ts",
   // Moved out of the website tree (desktop extraction D0a); still core policy, so still scanned.
   "packages/contracts/src/host-signals.ts", "packages/contracts/src/assistant-native-fallbacks.ts",
 ];
