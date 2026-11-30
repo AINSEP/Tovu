@@ -131,34 +131,33 @@ function ExportList({ controller, t }: { controller: SiteExportController; t: Tr
       empty={<div className="sites-empty"><p className="sites-empty-lead">{t("No exports yet.")}</p></div>}
       rowDetail={(share, index) => exportCredentialDetail({ share, index, controller, t })}
       columns={[
-        { key: "type", header: t("Type"), cell: (share) => share.file.endsWith(".tovu.zip") ? t("Tovu backup") : t("Static site") },
+        { key: "type", header: t("Type"), cell: (share) => <ExportTypeCell share={share} t={t} /> },
         { key: "date", header: t("Date"), cellClassName: "site-transfer-num", cell: (share) => formatTimestamp({ iso: share.createdAt }, { viewerTimeZone: VIEWER_TIME_ZONE }) },
         { key: "size", header: t("Size"), cellClassName: "site-transfer-num", cell: (share) => formatTransferBytes({ bytes: share.bytes }) },
         { key: "link", header: t("Link"), cell: (share) => <ShareLinkCell share={share} t={t} /> },
-        {
-          key: "status",
-          header: t("Status"),
-          cell: (share) => {
-            const view = shareStatusView({ status: share.status, t });
-            return <span className="site-transfer-status"><span className={view.className}>{view.label}</span></span>;
-          },
-        },
         { key: "actions", headerLabel: t("Actions"), cell: (share, index) => <ShareActions share={share} index={index} controller={controller} t={t} /> },
       ]}
     />
   );
 }
 
+/** Scope and omission notices use the existing hover/tap/keyboard tip, without adding detail rows. */
+function ExportTypeCell({ share, t }: { share: SiteShare; t: Translate }, _optional = {}) {
+  return <span className="site-transfer-type">
+    {share.file.endsWith(".tovu.zip") ? "Tovu" : t("Static")}
+    <TransferNoticeTip notices={siteShareNotices({ share })} t={t} />
+  </span>;
+}
+
 /**
- * The row's notices, drawn in its detail line: the export's own, plus where credentials may be. A gate's warnings
+ * The credential summary stays explicit in the detail line; scope notices belong to the type cell's tip. A gate's warnings
  * win over the listed ones, since a 409 can name files the row's last list never had.
- * @complexity O(n) notices and warnings.
+ * @complexity O(n) credential warnings.
  */
-function exportRowNotices({ share, gate, t }: { share: SiteShare; gate: CredentialGate | null; t: Translate }, _options = {}): readonly string[] {
-  const notices = siteShareNotices({ share });
+function exportCredentialNotices({ share, gate, t }: { share: SiteShare; gate: CredentialGate | null; t: Translate }, _options = {}): readonly string[] {
   const warnings = gate?.warnings.length ? gate.warnings : share.credentialWarnings ?? [];
-  if (!gate && !share.needsAcknowledgement && !warnings.length) return notices;
-  return [...notices, credentialSummary({ subject: "export", warnings, t })];
+  if (!gate && !share.needsAcknowledgement && !warnings.length) return [];
+  return [credentialSummary({ subject: "export", warnings, t })];
 }
 
 /**
@@ -171,7 +170,7 @@ function exportRowNotices({ share, gate, t }: { share: SiteShare; gate: Credenti
 function exportCredentialDetail({ share, index, controller, t }: { share: SiteShare; index: number; controller: SiteExportController; t: Translate }, _options?: Record<string, never>) {
   const gate = controller.credentialGate(share);
   const warnings = exportCredentialWarnings({ share, gate });
-  const notices = exportRowNotices({ share, gate, t });
+  const notices = exportCredentialNotices({ share, gate, t });
   if (!gate && !warnings.length && !notices.length) return null;
   return (
     <div className="site-transfer-detail" role={gate?.message ? "alert" : undefined}>
@@ -229,10 +228,14 @@ function holdRowHeight({ control }: { control: HTMLElement }, _options = {}): vo
   }
 }
 
-/** Copy link, Download zip and Revoke for an active export; nothing for a revoked or failed one.
+/** Copy link, Download zip and Revoke for an active export; its end state otherwise.
  * Copy link and Download zip stay disabled while the row's credential warning waits for "I understand". */
-function ShareActions({ share, index, controller, t }: { share: SiteShare; index: number; controller: SiteExportController; t: Translate }) {
-  if (share.status !== "active") return <span className="muted-cell">—</span>;
+function ShareActions({ share, index, controller, t }: { share: SiteShare; index: number; controller: SiteExportController; t: Translate }, _optional = {}) {
+  if (share.status !== "active") {
+    // Keep the reason beside the unavailable actions without repeating "Active" for every export.
+    const view = shareStatusView({ status: share.status, t });
+    return <span className={view.className}>{view.label}</span>;
+  }
   const revoking = controller.revokingId === share.shareId;
   // Handing the archive out waits for "I understand"; Revoke and the password reveal do not.
   const gated = controller.credentialGate(share) !== null;

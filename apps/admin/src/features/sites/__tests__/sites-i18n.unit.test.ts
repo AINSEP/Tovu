@@ -2,6 +2,19 @@ import { describe, expect, it } from "vitest";
 import { t } from "../sites-i18n";
 import { SITE_TRANSFER_DICT } from "../site-transfer-i18n";
 
+it.each(Object.keys(SITE_TRANSFER_DICT))("localizes export type labels in %s", locale => {
+  for (const key of ["Type", "Static"]) {
+    expect(SITE_TRANSFER_DICT[locale]).toHaveProperty(key);
+    expect(t({ locale, key })).not.toBe(key);
+  }
+});
+
+it("uses short translated export types in the assembled dictionary", () => {
+  expect(t({ locale: "de", key: "Type" })).toBe("Typ");
+  expect(t({ locale: "de", key: "Static" })).toBe("Statisch");
+  expect(t({ locale: "ja", key: "Static" })).toBe("静的");
+});
+
 // Author Checklist / F4.1: literal language expectations; no expected values derived from t.
 describe("Sites assembled dictionary", () => {
   it("labels ascending site-name sorting in the operator's language", () => {

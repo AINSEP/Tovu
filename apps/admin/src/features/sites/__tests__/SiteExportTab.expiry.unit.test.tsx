@@ -80,7 +80,9 @@ describe("share expiry controls on the Export tab (P11 ST-12b.T)", () => {
     expect(screen.queryByText("This export's link has expired.")).toBeNull();
     fireEvent.click(screen.getByRole("checkbox", { name: "Show expired exports" }));
     expect(screen.getByRole("button", { name: "Copy link" })).toBeVisible();
-    expect(screen.getByText("Active")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Download zip" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Revoke" })).toBeEnabled();
+    expect(screen.queryByText("Active")).toBeNull();
   });
 
   it("offers 7, 30 and 90 days only when the destination honours them", async () => {
@@ -128,7 +130,9 @@ describe("share expiry controls on the Export tab (P11 ST-12b.T)", () => {
     expect(toggle.checked).toBe(true);
     fireEvent.click(toggle);
     expect(screen.queryByText("Expired")).toBeNull();
-    expect(screen.getByText("Active")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Download zip" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Revoke" })).toBeEnabled();
+    expect(screen.queryByText("Active")).toBeNull();
   });
 });
 

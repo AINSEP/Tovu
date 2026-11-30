@@ -94,9 +94,10 @@ it("keeps export omissions visible without retrieving any key password", async (
   const calls = service({ revealFails: true });
   exportScreen();
   fireEvent.click(screen.getByRole("button", { name: "Export Tovu site" }));
-  // An export's notices are in its detail line under the row, not on the Status column's sign.
-  await waitFor(() => expect(document.querySelector(".list-table-detail")?.textContent).toContain(omission));
-  expect(document.querySelector(".site-transfer-status .site-transfer-notice-tip")).toBeNull();
+  const table = await screen.findByRole("table", { name: "Exports" });
+  await waitFor(() => expect(signedNotices(table)).toContain(omission));
+  expect(within(table).getByRole("button", { name: "Warning" }).closest(".site-transfer-type")).not.toBeNull();
+  expect(table.querySelector(".list-table-detail")).toBeNull();
   expect(calls.some(call => call.path.endsWith("/password"))).toBe(false);
   expect(screen.queryByDisplayValue(archivePassword)).toBeNull();
 }, 10000);

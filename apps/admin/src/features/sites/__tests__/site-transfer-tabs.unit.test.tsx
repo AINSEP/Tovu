@@ -144,7 +144,9 @@ describe("SiteExportTab", () => {
     const table = await screen.findByRole("table");
     expect(within(table).getByText("3.0 MB")).toBeTruthy();
     expect(within(table).getByText("example.com/_share/abc/mingjie.tovu.zip")).toBeTruthy();
-    expect(within(table).getByText("Active")).toBeTruthy();
+    expect(within(table).getByText("Tovu")).toBeVisible();
+    expect(within(table).getByRole("link", { name: "Download zip" })).toBeVisible();
+    expect(within(table).queryByText("Active")).toBeNull();
   });
 
   it("offers Copy link, Download zip and Revoke on an active export", async () => {
@@ -414,9 +416,11 @@ describe("transfer tab presentation contracts", () => {
     const controller = exportController({ shares: [first, second], revokingId: first.shareId, copiedId: first.shareId });
     const ui = render(<SiteExportTab t={t} useExport={() => controller} />);
     const table = screen.getByRole("table", { name: "Exports" });
-    for (const name of ["Date", "Size", "Link", "Status", "Actions"]) expect(within(table).getByRole("columnheader", { name })).toBeTruthy();
+    for (const name of ["Type", "Date", "Size", "Link", "Actions"]) expect(within(table).getByRole("columnheader", { name })).toBeTruthy();
+    expect(within(table).queryByRole("columnheader", { name: "Status" })).toBeNull();
     const row = within(table).getByText("example.com/_share/abc/mingjie.tovu.zip").closest("tr")!;
-    expect(within(row).getByText("Active").className).toBe("status status-ok");
+    expect(within(row).getByText("Tovu").closest("td")).toBe(row.firstElementChild);
+    expect(within(row).queryByText("Active")).toBeNull();
     expect(within(row).getByText("3.0 MB").closest("td")?.className).toBe("site-transfer-num");
     expect(within(row).getByTitle(first.url!).className).toBe("site-transfer-link");
     // The browser's local date is part of the table's contract; use its native formatter independently.
@@ -667,15 +671,15 @@ it("shows a failed load-more of the import history as an error notice below the 
 });
 
 describe("export row notices", () => {
-  it("shows every notice of an export once in its detail line, not on the Status column", () => {
+  it("shows every notice of an export once in its warning tooltip", () => {
     const notice = "No domain was given, so sitemap.xml and feed.xml were left out.";
     render(<SiteExportTab t={t} useExport={() => exportController({ shares: [share({ notes: ["Published content only."], notices: [notice, "Published content only."] }), share({ shareId: "plain" })] })} />);
-    expect(screen.queryByRole("button", { name: "Warning" })).toBeNull();
-    const details = document.querySelectorAll(".list-table-detail");
-    expect(details).toHaveLength(1);
-    expect(within(details[0] as HTMLElement).getAllByText("Published content only.")).toHaveLength(1);
-    expect(within(details[0] as HTMLElement).getByText(notice)).toBeTruthy();
-    expect(document.querySelector(".site-transfer-status .notice")).toBeNull();
+    const warning = screen.getByRole("button", { name: "Warning" });
+    expect(warning).toHaveAccessibleDescription(`Published content only. ${notice}`);
+    const description = document.getElementById(warning.getAttribute("aria-describedby")!)!;
+    expect(description.textContent).toBe(`Published content only.\n${notice}`);
+    expect(document.querySelectorAll(".list-table-detail")).toHaveLength(0);
+    expect(warning.closest(".site-transfer-type")).not.toBeNull();
   });
 });
 

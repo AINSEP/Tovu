@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@/__tests__/render-with-jini-kits";
 import userEvent from "@testing-library/user-event";
 import { beforeAll, afterAll, describe, expect, it, vi } from "vitest";
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
@@ -49,8 +49,12 @@ it("shows static-export scope notes and omission notices while downloading", asy
   const button = screen.getByRole("button", { name: "Export static site" });
   await waitFor(() => expect(button).not.toBeDisabled());
   fireEvent.click(button);
-  expect(await screen.findByText(notices[0]!)).toBeVisible();
-  expect(screen.getByText(notes[0]!)).toBeVisible();
+  const warning = await screen.findByRole("button", { name: "Warning" });
+  fireEvent.click(warning);
+  const bubble = screen.getByText(`${notes[0]} ${notices[0]}`, { selector: '[role="presentation"]' });
+  expect(bubble).toBeVisible();
+  expect(bubble).toHaveTextContent(notices[0]!);
+  expect(bubble).toHaveTextContent(notes[0]!);
   // The download now waits for the server to confirm it will not be refused.
   await waitFor(() => expect(downloadShare).toHaveBeenCalledOnce());
 }, 10000);
