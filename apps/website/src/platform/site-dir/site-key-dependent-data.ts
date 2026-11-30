@@ -51,11 +51,8 @@ export async function findSiteKeyDependentData({ siteDir }: { siteDir: string },
       return pgliteHasKeyDependentData({ dataDir: join(siteDir, PGLITE_DATA_DIR_NAME) });
     case "postgres":
       return postgresHasKeyDependentData(storage, optional.env ?? process.env);
-    default: {
-      const unexpected: never = storage;
-      throw new Error(`Unexpected site storage: ${unexpected}`);
-    }
   }
+  storage satisfies never;
 }
 
 /** `PG_VERSION` is written by initdb: without it there is no database in the dir, and opening one would create it. */

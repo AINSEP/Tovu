@@ -2,7 +2,7 @@ import { normalizeCredentialToken } from '@jini-ai/platform/secrets/credential-t
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
 import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 import { InMemoryVaultRepo, SecretsVaultService } from "@jini-ai/platform/secrets/credential-sets";
-import { createTovuVaultKinds } from "#src/platform/secrets/vault-kinds";
+import { createTovuVaultMetaParsers } from "#src/platform/secrets/vault-kinds";
 import { InMemoryKeyring } from "../webhooks/keyring.env.js";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { SealedDatabaseDestinationStore as JiniSealedDatabaseDestinationStore } from "@jini-ai/db/transfer/destination-store";
@@ -22,8 +22,8 @@ import type { DatabaseDestinationRepoPort, DatabaseDestinationStorePort } from "
  */
 
 const destinationScope = { kind: "database-destination" as const, ownerKey: "tovu", principalId: null, provider: null, binding: null };
-const destinationKinds = createTovuVaultKinds({ policy: {
-  validateMeta: ({ meta }) => meta, legacyPublishCredential: () => undefined, tokenField: () => undefined,
+const destinationMetaParsers = createTovuVaultMetaParsers({ policy: {
+  validateMeta: ({ meta }) => meta,
 } });
 
 /** The vault's access check: only the site-wide (`principalId: null`) Tovu database-destination
@@ -37,11 +37,11 @@ export function authorizeDestinationVaultContext(
 
 export class SealedDatabaseDestinationStore extends JiniSealedDatabaseDestinationStore {
   constructor(deps: { readonly repo: DatabaseDestinationRepoPort; readonly sealer: SecretSealerPort; readonly keyring: KeyringPort }, _options = {}) {
-    const vault = new SecretsVaultService({ ...deps, metaParsers: destinationKinds.metaParsers,
+    const vault = new SecretsVaultService({ ...deps, metaParsers: destinationMetaParsers,
       now: () => new Date().toISOString(), newId: () => 'vault:["database-destination",null]',
       authorize: authorizeDestinationVaultContext });
     super({ repo: deps.repo, vault, scope: destinationScope,
-      parseMeta: destinationKinds.metaParsers["database-destination"],
+      parseMeta: destinationMetaParsers["database-destination"],
       normalizeAddress: ({ value }) => normalizeCredentialToken({ value, field: "address", hosted: false }) });
   }
 }

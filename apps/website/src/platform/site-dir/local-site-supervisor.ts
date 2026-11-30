@@ -120,8 +120,8 @@ export async function startLocalSiteWhenRunning(
   return state;
 }
 
-function createLocalSupervisorState({ processPort, servingName, scheme }: { processPort: LocalSiteProcessPort; servingName: string; scheme: "http" | "https" }, { maxConcurrent = 3, excludedPorts = [], readyAttempts = 240, devSession, evictIdle = false, intentPort = { read: () => undefined, write: () => {} } }:
-  { maxConcurrent?: number; excludedPorts?: readonly number[]; readyAttempts?: number; devSession?: string; evictIdle?: boolean; intentPort?: LocalSiteIntentPort } = {}) {
+function createLocalSupervisorState({ processPort, servingName, scheme }: { processPort: LocalSiteProcessPort; servingName: string; scheme: "http" | "https" }, { maxConcurrent, excludedPorts, readyAttempts, devSession, evictIdle, intentPort }:
+  { maxConcurrent: number; excludedPorts: readonly number[]; readyAttempts: number; devSession?: string; evictIdle: boolean; intentPort: LocalSiteIntentPort }) {
   assertSiteLimit({ maxConcurrent });
   const entries = new Map<string, Entry>();
   const apiPorts = rememberedApiPorts({ intentPort }, { devSession, evictIdle });

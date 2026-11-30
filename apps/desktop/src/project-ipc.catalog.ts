@@ -112,8 +112,7 @@ export async function handleLocate({ id, deps }: { id: string; deps: Pick<Projec
     throw new Error(`${siteDir} is not a complete Tovu site (${kind}). Pick the folder that holds this website.`);
   }
   // The old row was repointed onto, or merged into, this exact siteDir above.
-  const row = repointTrackedSite({ projectsPath: deps.projectsPath, beforeAddedRows: deps.beforeAddedRows, fromDir: id, toDir: siteDir }).find((entry) => entry.siteDir === siteDir);
-  if (!row) throw new Error(`Located site ${siteDir} is missing from tracked projects.`);
+  const row = repointTrackedSite({ projectsPath: deps.projectsPath, beforeAddedRows: deps.beforeAddedRows, fromDir: id, toDir: siteDir }).find((entry) => entry.siteDir === siteDir)!;
   if (deps.sharedSites) shareSiteDirectories({ workspace: deps.sharedSites, dirs: [siteDir], createdBy: "Desktop", allowRelocation: true });
   return buildSiteRecord(row, deps);
 }

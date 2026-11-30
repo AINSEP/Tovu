@@ -249,7 +249,7 @@ function ImportProgress({ controller, t }: { controller: SiteImportController; t
   const current = controller.current;
   if (!current) return null;
   const name = current.newSiteName ?? t("the new site");
-  if (current.state === "needs-owner") return <OwnerStep controller={controller} name={name} t={t} />;
+  if (current.state === "needs-owner") return <OwnerStep controller={controller} current={current} name={name} t={t} />;
   if (current.state === "failed") return <div className="notice error" role="alert">{current.error ?? t("Import failed. No site was changed.")}</div>;
   if (current.state === "ready") {
     return (
@@ -273,7 +273,7 @@ function importOwnerPasswordReady({ password, confirm }: Pick<SiteImportControll
   return password.length > 0 && confirm === password;
 }
 
-function OwnerStep({ controller, name, t }: { controller: SiteImportController; name: string; t: Translate }) {
+function OwnerStep({ controller, current, name, t }: { controller: SiteImportController; current: SiteImport; name: string; t: Translate }) {
   const ready = importOwnerPasswordReady(controller);
   return (
     <form
@@ -289,7 +289,7 @@ function OwnerStep({ controller, name, t }: { controller: SiteImportController; 
           <h3 className="onboarding-section-title">{interpolate({ template: t("Choose a password for {name}"), vars: { name } })}</h3>
           <p className="onboarding-section-lead">{t("The site opens once it has an owner password. Username: admin")}</p>
         </div>
-        <CurrentImportNotices item={controller.current} t={t} />
+        <CurrentImportNotices item={current} t={t} />
         <div className="field">
           <label className="field-label" htmlFor="sites-import-owner-password">{t("Password")}</label>
           <SecretInput label={t("Password")} id="sites-import-owner-password" autoComplete="new-password" maxLength={512} value={controller.password}
@@ -306,7 +306,7 @@ function OwnerStep({ controller, name, t }: { controller: SiteImportController; 
             onChange={(event) => controller.setConfirm(event.target.value)} />
           {controller.passwordProblem ? <p className="field-error" id="sites-import-owner-problem">{controller.passwordProblem}</p> : null}
         </div>
-        {controller.current?.hasEncryptedKeys ? (
+        {current.hasEncryptedKeys ? (
           <div className="field">
             <label className="field-label" htmlFor="sites-import-saved-keys-password">{t("Saved keys password")}</label>
             <SecretInput label={t("Saved keys password")} id="sites-import-saved-keys-password" autoComplete="new-password" maxLength={512}
@@ -367,8 +367,7 @@ function importRowNotices({ item, t }: { item: SiteImport; t: Translate }, _opti
 }
 
 /** What the import just made warns about, before its row reaches the list; never blocks its setup. */
-function CurrentImportNotices({ item, t }: { item: SiteImport | null | undefined; t: Translate }) {
-  if (!item) return null;
+function CurrentImportNotices({ item, t }: { item: SiteImport; t: Translate }) {
   const notices = importRowNotices({ item, t });
   if (!notices.length) return null;
   return (

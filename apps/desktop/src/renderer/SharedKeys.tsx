@@ -34,8 +34,7 @@ export function SharedKeys({ onClose, bridge = ownerStoreBridge({}),
   const dialog = useRef<HTMLDialogElement>(null);
   const state = useSharedKeysHook({ bridge });
   useEffect(() => {
-    const node = dialog.current;
-    if (!node) throw new Error('shared keys dialog is missing when opened');
+    const node = dialog.current!;
     node.showModal();
     return () => node.close();
   }, []);

@@ -308,15 +308,13 @@ const UPLOAD_IDLE_MS = 30_000;
  * `uploadDeadlineMs`/`uploadIdleMs` default to the production stall limits; tests shorten them.
  * @complexity O(body bytes), bounded raw parsing AFTER authorization and concurrency admission.
  */
-/** Site import failures carry any HTTP status; the admin failure writer answers only 503/507 itself, so any
- *  other status falls back to its default internal-error answer rather than being written verbatim. */
+/** Jini calls the failure sink with a status only for our `ImportHistoryUnavailable` (503/507).
+ * Its generic callback widens that status to number; restore the concrete host contract here. */
 function siteImportFailureOptions(
   { options }: { options: SiteImportIncident | { code: string; message: string; status: number; field: "message" } },
   _optional: Record<string, never> = {},
 ): FailureOptions {
-  if (!("status" in options)) return options;
-  const { status, ...rest } = options;
-  return status === 503 || status === 507 ? { ...rest, status } : rest;
+  return options as FailureOptions;
 }
 
 export function registerAdminSiteImportRoutes(

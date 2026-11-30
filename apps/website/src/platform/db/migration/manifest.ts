@@ -527,7 +527,7 @@ export function classifyAllCoreColumns(): ClassifiedColumn[] {
     for (const col of columns) {
       out.push({
         exportName,
-        tsName: tsNames.get(col) ?? col.name,
+        tsName: tsNames.get(col)!,
         sqlTableName: cfg.name,
         sqlColumnName: col.name,
         columnClass: classifyCoreColumn({ sqlTableName: cfg.name, col }),
@@ -636,8 +636,7 @@ export interface ForeignKeyEdge extends TableCopyDependency {
  * not imported — see this file's module doc on why product code and the `development/scripts/`
  * generator stay decoupled).
  */
-export function collectForeignKeyEdges(): ForeignKeyEdge[] {
-  const tables = collectCoreTables();
+export function collectForeignKeyEdges({ tables }: { tables: readonly SourceTable[] }, _optional = {}): ForeignKeyEdge[] {
   const exportNameByTable = new Map<object, string>(tables.map(({ exportName, table }) => [table as object, exportName]));
   const edges: ForeignKeyEdge[] = [];
   for (const { exportName, table } of tables) {
@@ -673,7 +672,7 @@ export function collectForeignKeyEdges(): ForeignKeyEdge[] {
  * never every importer of this module. */
 export function computeCoreTableCopyOrder(): string[] {
   const allExportNames = collectCoreTables().map(({ exportName }) => exportName);
-  return topologicalTableCopyOrder({ allExportNames, edges: collectForeignKeyEdges() });
+  return topologicalTableCopyOrder({ allExportNames, edges: collectForeignKeyEdges({ tables: collectCoreTables() }) });
 }
 
 // ---------------------------------------------------------------------------

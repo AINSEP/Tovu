@@ -843,13 +843,23 @@ test("IDENTITY_COLUMN_INSERT_OVERRIDE names the exact clause an INSERT-based cop
 // --- HIGH #6: copy ordering derived from the FK graph ----------------------------------------------
 
 test("collectForeignKeyEdges finds real foreign keys in the core schema, and none are self-referencing today", () => {
-  const edges = collectForeignKeyEdges();
+  const edges = collectForeignKeyEdges({ tables: collectCoreTables() });
   assert.ok(edges.length > 10, `sanity: expected several FKs, got ${edges.length}`);
   assert.ok(
     edges.every((e) => !e.selfReferencing),
     "no self-referencing FK exists in schema.sqlite.ts today — if this fails, a new one was added and needs its own " +
       "row-level ordering plan, see topologicalTableCopyOrder's doc"
   );
+});
+
+test("foreign key collection refuses an omitted target and preserves injected table names", () => {
+  const parent = sqliteTable("cut_parent", { id: integer("id").primaryKey() });
+  const child = sqliteTable("cut_child", { parentId: integer("parent_id").references(() => parent.id) });
+  const childSource = { exportName: "child", table: child as never };
+  assert.throws(() => collectForeignKeyEdges({ tables: [childSource] }), /not exported from schema\.sqlite\.ts/);
+  assert.deepEqual(collectForeignKeyEdges({ tables: [childSource, { exportName: "parent", table: parent as never }] }), [{
+    fromExportName: "child", fromSqlTableName: "cut_child", toExportName: "parent", toSqlTableName: "cut_parent", selfReferencing: false,
+  }]);
 });
 
 test("computeCoreTableCopyOrder succeeds against the real schema (no cycle) and its order satisfies every real foreign key", () => {
@@ -859,7 +869,7 @@ test("computeCoreTableCopyOrder succeeds against the real schema (no cycle) and 
   assert.equal(order.length, allExportNames.length, "no table dropped or duplicated");
 
   const index = new Map(order.map((name, i) => [name, i]));
-  for (const edge of collectForeignKeyEdges()) {
+  for (const edge of collectForeignKeyEdges({ tables: collectCoreTables() })) {
     if (edge.selfReferencing) continue;
     assert.ok(
       index.get(edge.toExportName)! < index.get(edge.fromExportName)!,

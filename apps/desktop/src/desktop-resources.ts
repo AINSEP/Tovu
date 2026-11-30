@@ -159,13 +159,13 @@ function shouldSample({ cached, inFlight, sitesKey, sampledSitesKey, now, lastAt
 function createDesktopPanelMemorySampler({ ports }: { ports: DesktopResourcesPorts }, _options = {}) {
   const samplePrivateMemory: PrivateMemorySampler | undefined = ports.samplePrivateMemory ?? (ports.platform === 'darwin'
     ? input => orFallback({ work: () => sampleProcessPrivateMemory({ pids: input.pids, platform: 'darwin' }), fallback: { metric: 'physical-footprint', readings: [...new Set(input.pids)].map(pid => ({ pid, bytes: null })) }, step: 'sample macOS footprint' }) : undefined);
+  if (!samplePrivateMemory) return undefined;
   let lastMemoryAttempt = -Infinity;
   let memory: ProcessPrivateMemory = { metric: 'unavailable', readings: [] };
 
   /** The Tovu panel refreshes CPU faster than footprint. New PIDs retain labelled RSS until the
    * next minute; disappeared PIDs are evicted, including between native reads. O(p+r) space/time. */
-  async function panelMemory({ pids }: { pids: readonly number[] }): Promise<ProcessPrivateMemory> {
-    if (!samplePrivateMemory) throw new Error('desktop resource panel has no private memory sampler');
+  const panelMemory = async ({ pids }: { pids: readonly number[] }): Promise<ProcessPrivateMemory> => {
     const live = new Set(pids);
     memory = { ...memory, readings: memory.readings.filter(row => live.has(row.pid)) };
     if (ports.now() - lastMemoryAttempt < 60_000) return memory;
@@ -173,8 +173,8 @@ function createDesktopPanelMemorySampler({ ports }: { ports: DesktopResourcesPor
     memory = { metric: 'unavailable', readings: [] };
     memory = await samplePrivateMemory({ pids });
     return memory;
-  }
-  return samplePrivateMemory ? panelMemory : undefined;
+  };
+  return panelMemory;
 }
 
 /**
@@ -227,8 +227,7 @@ export function createDesktopResources(ports: DesktopResourcesPorts, _options = 
         sampledSitesKey = sitesKey;
         inFlight = sample({ pollIntervalMs, sites }).finally(() => { inFlight = undefined; });
       }
-      const snapshot = inFlight ? await inFlight : cached;
-      if (!snapshot) throw new Error('desktop resource monitor has no sample or cached snapshot');
+      const snapshot = inFlight ? await inFlight : cached!;
       return { ...snapshot, pollIntervalMs: snapshot.status === 'unavailable' || sitesKey !== sampledSitesKey ? panelIntervalMs : pollIntervalMs };
     },
   };

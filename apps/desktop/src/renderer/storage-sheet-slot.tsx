@@ -54,9 +54,8 @@ export function useStorageSheetBridge({ bridge }: { bridge: StorageSheetBridge }
       bridge.preview({ id, action }).then((preview) => (preview.state === 'ready' ? setPending(preview) : settle({ state: 'relist' })), () => settle({ state: 'relist' }));
     },
     confirm: () => {
-      if (!pending) return;
       setPending(null);
-      bridge.act({ confirmationId: pending.confirmationId }).then(settle, () => settle({ state: 'relist' }));
+      bridge.act({ confirmationId: pending!.confirmationId }).then(settle, () => settle({ state: 'relist' }));
     },
     cancel: () => setPending(null),
   };

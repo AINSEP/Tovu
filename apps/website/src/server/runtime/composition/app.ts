@@ -106,6 +106,8 @@ import { applyPublicMiddleware, registerAdminSpa, registerSiteIdlePark } from ".
 import { mountPublicSite } from "./http-app/mount-public-site.js";
 import { mountAdminData } from "./http-app/mount-admin-data.js";
 import { mountAssistant } from "./http-app/mount-assistant.js";
+import { createMediaConversionPorts } from "./media-video-ports.js";
+import { operatorLogVideoNote } from "@jini-ai/cms/media/site/import-video-conversion";
 import { mountAdminFeatures } from "./http-app/mount-admin-features.js";
 import { mountAdminSystem } from "./http-app/mount-admin-system.js";
 import { mountMembersNewsletter } from "./http-app/mount-members-newsletter.js";
@@ -476,7 +478,10 @@ export function createApp(routeDeps: NewsletterRouteDeps & ByokToolSurfaceDeps, 
   mountMembersNewsletter({ app, routeDeps, errors, reporter: failureReporter });
 
   mountAdminSystem({ app, routeDeps, errors, reporter: failureReporter }, { onShutdown: options.onShutdown, ...(options.siteStorage ? { siteStorage: options.siteStorage } : {}) });
-  mountAdminFeatures({ app, routeDeps, errors, reporter: failureReporter });
+  mountAdminFeatures({ app, routeDeps, errors, reporter: failureReporter, videoImport: {
+    ports: createMediaConversionPorts({ env: process.env }),
+    reportNote: operatorLogVideoNote({ warn: (line, cause) => console.warn(line, cause) }),
+  } });
 
   mountAssistant({ app, routeDeps, errors, internalRouter, bootWorkByDeps: siteAppBootWorkByDeps, reporter: failureReporter }, options);
 

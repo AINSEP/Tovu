@@ -201,24 +201,21 @@ type HandshakeSteps = { start: () => void; acceptLine: (required: { line: string
  * @complexity O(line length) per line.
  */
 function createHandshakeSteps({ entry, send }: { entry: BridgeCommand; send: (message: object) => void }, _options = {}): HandshakeSteps {
-  let id = 1;
-  let initialize: Record<string, unknown> | undefined;
+  let state: { id: 1 } | { id: 2; initialize: Record<string, unknown> } = { id: 1 };
   return {
-    start: () => send({ jsonrpc: "2.0", id, method: "initialize", params: {
+    start: () => send({ jsonrpc: "2.0", id: state.id, method: "initialize", params: {
       protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "release-smoke", version: "0" },
     } }),
     acceptLine: ({ line }) => {
-      const reply = parseBridgeReply({ line, id });
+      const reply = parseBridgeReply({ line, id: state.id });
       if (!reply) return false;
-      if (id === 1) {
-        initialize = reply;
-        id = 2;
+      if (state.id === 1) {
+        state = { id: 2, initialize: reply };
         send({ jsonrpc: "2.0", method: "notifications/initialized" });
-        send({ jsonrpc: "2.0", id, method: "tools/list", params: {} });
+        send({ jsonrpc: "2.0", id: state.id, method: "tools/list", params: {} });
         return false;
       }
-      if (!initialize) throw new Error('MCP bridge tools reply arrived without an initialize reply');
-      assertBridgeReplies({ initialize, tools: reply, serverName: entry.serverName, toolName: entry.toolName });
+      assertBridgeReplies({ initialize: state.initialize, tools: reply, serverName: entry.serverName, toolName: entry.toolName });
       return true;
     },
   };

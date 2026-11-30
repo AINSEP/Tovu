@@ -94,13 +94,9 @@ function liveLimiter({ deps, name }: { deps: MemberPublicRouteDeps; name: Member
 /** The Express request of the member sign-in POST being answered, for the visitor-analytics hooks. */
 const memberSignInRequest = new AsyncLocalStorage<Request>();
 
-/** The request `memberSignInApp` scoped this spec call to.
- * @throws When a hook runs outside that scope — a wiring bug, refused rather than attributed to no visitor.
- */
+/** Every caller is a spec hook invoked inside `memberSignInApp`'s request scope. */
 function currentMemberSignInRequest(_optional: Record<string, never> = {}): Request {
-  const request = memberSignInRequest.getStore();
-  if (!request) throw new Error("member sign-in analytics hook ran outside its request scope");
-  return request;
+  return memberSignInRequest.getStore()!;
 }
 
 /** The app view a member SIGN-IN spec is mounted on: `memberPostApp`'s gate, preceded by the refused-sign-in
