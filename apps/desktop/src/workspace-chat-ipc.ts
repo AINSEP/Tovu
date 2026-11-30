@@ -140,7 +140,6 @@ type SubscriptionInput = { subscriptionId: string };
 type RunInput = { runId: string };
 
 type Subscription = {
-  sender: EventSink;
   attach(required: RunInput & { lifecycle: ChatRuntime["lifecycle"]; afterCursor: string | null }, optional?: Record<string, never>): Promise<void>;
   close(required: Record<string, never>, optional?: Record<string, never>): void;
 };
@@ -185,23 +184,40 @@ function createRunSubscription(
     }
     close({});
   };
-  return { sender: event.sender, attach, close };
+  return { attach, close };
+}
+
+function createSenderSubscriptions({ allowedSender }: Pick<WorkspaceChatIpcDeps, "allowedSender">, _optional = {}) {
+  // IDs are minted in each renderer, so one window must not reserve another window's IDs.
+  const subscriptions = new WeakMap<EventSink, Map<string, Subscription>>();
+  let active = 0;
+  const reserve = ({ event, subscriptionId }: SubscriptionInput & { event: ChatInvokeEvent }, _optional = {}) => {
+    if (typeof subscriptionId !== "string" || subscriptionId.length === 0) {
+      throw new WorkspaceChatIpcError("A valid subscription ID is required.");
+    }
+    const owned = subscriptions.get(event.sender) ?? new Map<string, Subscription>();
+    if (owned.has(subscriptionId)) throw new WorkspaceChatIpcError("This subscription ID is already in use.");
+    const subscription = createRunSubscription({ event, subscriptionId, allowedSender, release: () => {
+      owned.delete(subscriptionId);
+      active -= 1;
+      if (owned.size === 0) subscriptions.delete(event.sender);
+    } });
+    owned.set(subscriptionId, subscription);
+    subscriptions.set(event.sender, owned);
+    active += 1;
+    return subscription;
+  };
+  const detach = ({ event, subscriptionId }: SubscriptionInput & { event: ChatInvokeEvent }, _optional = {}) => {
+    subscriptions.get(event.sender)?.get(subscriptionId)?.close({});
+  };
+  return { reserve, detach, size: () => active };
 }
 
 function registerRunHandlers(
   { ipcMain, allowedSender, getRuntime, resolveAddressee }: Pick<WorkspaceChatIpcDeps, "ipcMain" | "allowedSender" | "resolveAddressee"> & { getRuntime: RuntimeAccess },
   _optional = {},
 ): () => number {
-  const subscriptions = new Map<string, Subscription>();
-  const reserve = ({ event, subscriptionId }: SubscriptionInput & { event: ChatInvokeEvent }, _optional = {}) => {
-    if (typeof subscriptionId !== "string" || subscriptionId.length === 0) {
-      throw new WorkspaceChatIpcError("A valid subscription ID is required.");
-    }
-    if (subscriptions.has(subscriptionId)) throw new WorkspaceChatIpcError("This subscription ID is already in use.");
-    const subscription = createRunSubscription({ event, subscriptionId, allowedSender, release: () => { subscriptions.delete(subscriptionId); } });
-    subscriptions.set(subscriptionId, subscription);
-    return subscription;
-  };
+  const { reserve, detach, size } = createSenderSubscriptions({ allowedSender });
   ipcMain.handle(WORKSPACE_CHAT_IPC.start, async (event, input: DesktopChatStartInput) => {
     const subscription = reserve({ event, subscriptionId: input.subscriptionId });
     try {
@@ -218,9 +234,8 @@ function registerRunHandlers(
       await subscription.attach({ lifecycle, runId, afterCursor: afterCursor ?? null });
     } catch (error) { subscription.close({}); throw error; }
   });
-  ipcMain.handle(WORKSPACE_CHAT_IPC.detach, ({ sender }, { subscriptionId }: SubscriptionInput) => {
-    const subscription = subscriptions.get(subscriptionId);
-    if (subscription?.sender === sender) subscription.close({});
+  ipcMain.handle(WORKSPACE_CHAT_IPC.detach, (event, { subscriptionId }: SubscriptionInput) => {
+    detach({ event, subscriptionId });
   });
   ipcMain.handle(WORKSPACE_CHAT_IPC.stop, async (event, { runId }: RunInput) => {
     const { lifecycle } = await getRuntime({ event });
@@ -231,7 +246,7 @@ function registerRunHandlers(
     const run = await lifecycle.get({ runId });
     return run === undefined ? null : { runId: run.id, state: run.state };
   });
-  return () => subscriptions.size;
+  return size;
 }
 
 function registerAuxiliaryHandlers(
