@@ -237,6 +237,74 @@ describe("live port: acknowledgement and download check", () => {
       init?.method === "HEAD" ? new Response(null, { status: 409 }) : new Response("refused", { status: 403 }));
     expect(await defaultSiteTransferPort.shareDownloadRefusal({ share: share() })).toEqual({ status: 403, credentialWarnings: [] });
   });
+
+  it.each([new TypeError("offline"), "connection closed"])("leaves the ordinary download available when HEAD rejects with %s", async failure => {
+    const href = "/api/admin/v1/workspaces/workspace-local/site-shares/share-1/download";
+    const probe = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit): Promise<Response> => { throw failure; });
+    vi.stubGlobal("fetch", probe);
+
+    await expect(defaultSiteTransferPort.shareDownloadRefusal({ share: share() })).resolves.toBeNull();
+
+    expect(probe.mock.calls).toEqual([[href, { method: "HEAD", credentials: "same-origin" }]]);
+  });
+
+  it.each([new TypeError("offline"), "connection closed"])("retains the HEAD refusal when its detail request rejects with %s", async failure => {
+    const href = "/api/admin/v1/workspaces/workspace-local/site-shares/share-1/download";
+    const probe = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) !== href || init?.credentials !== "same-origin") throw new Error("Unexpected download request");
+      if (init.method === "HEAD") return new Response(null, { status: 403 });
+      if (init.method === "GET") throw failure;
+      throw new Error("Unexpected download method");
+    });
+    vi.stubGlobal("fetch", probe);
+
+    await expect(defaultSiteTransferPort.shareDownloadRefusal({ share: share() }))
+      .resolves.toEqual({ status: 403, credentialWarnings: [] });
+
+    expect(probe.mock.calls).toEqual([
+      [href, { method: "HEAD", credentials: "same-origin" }],
+      [href, { method: "GET", credentials: "same-origin" }],
+    ]);
+  });
+
+  it("permits the download when acknowledgement lands between HEAD and GET without decoding ZIP bytes", async () => {
+    const href = "/api/admin/v1/workspaces/workspace-local/site-shares/share-1/download";
+    const zip = new Response("PK zip bytes", { headers: { "content-type": "application/zip" } });
+    const probe = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) !== href || init?.credentials !== "same-origin") throw new Error("Unexpected download request");
+      if (init.method === "HEAD") return new Response(null, { status: 403 });
+      if (init.method === "GET") return zip;
+      throw new Error("Unexpected download method");
+    });
+    vi.stubGlobal("fetch", probe);
+
+    await expect(defaultSiteTransferPort.shareDownloadRefusal({ share: share() })).resolves.toBeNull();
+
+    expect(zip.bodyUsed).toBe(false);
+    expect(probe.mock.calls).toEqual([
+      [href, { method: "HEAD", credentials: "same-origin" }],
+      [href, { method: "GET", credentials: "same-origin" }],
+    ]);
+  });
+
+  it("omits non-text refusal details and malformed warnings while keeping the final HTTP status", async () => {
+    const href = "/api/admin/v1/workspaces/workspace-local/site-shares/share-1/download";
+    const probe = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) !== href || init?.credentials !== "same-origin") throw new Error("Unexpected download request");
+      if (init.method === "HEAD") return new Response(null, { status: 409 });
+      if (init.method === "GET") return Response.json({ code: 42, message: false, credentialWarnings: {} }, { status: 410 });
+      throw new Error("Unexpected download method");
+    });
+    vi.stubGlobal("fetch", probe);
+
+    await expect(defaultSiteTransferPort.shareDownloadRefusal({ share: share() }))
+      .resolves.toEqual({ status: 410, credentialWarnings: [] });
+
+    expect(probe.mock.calls).toEqual([
+      [href, { method: "HEAD", credentials: "same-origin" }],
+      [href, { method: "GET", credentials: "same-origin" }],
+    ]);
+  });
 });
 
 it("counts affected import files once and lists each credential kind once per file", () => {

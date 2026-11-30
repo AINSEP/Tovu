@@ -643,3 +643,27 @@ it("honors hidden sites from the signed-in owner's ledger when no list hook is i
     expect(ledger).toHaveBeenCalledTimes(1);
   } finally { vi.unstubAllGlobals(); }
 });
+
+it("renders the server's site list and serving marker with the default screen hooks", async () => {
+  const base = "/api/admin/v1/workspaces/workspace-local";
+  const reads: string[] = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if ((init?.method ?? "GET") !== "GET") throw new Error("Unexpected Sites write");
+    reads.push(url);
+    if (url === `${base}/system/sites`) return Response.json(snapshotFixture());
+    if (url === `${base}/system/sites/token-sign-in-plugins`) return Response.json({ plugins: [] });
+    if (url === `${base}/settings/effective?namespace=core.language` || url === `${base}/settings/effective?namespace=core.interface`) {
+      return Response.json({ data: [] });
+    }
+    throw new Error(`Unexpected Sites read: ${url}`);
+  });
+  try {
+    render(<FetchQueryProvider><Sites /></FetchQueryProvider>);
+    expect(await screen.findByText("Alpha", { exact: true })).toBeVisible();
+    expect(screen.getByText("Beta", { exact: true })).toBeVisible();
+    expect(within(screen.getByTitle("/repo/sites/alpha")).getByText("Serving now")).toBeVisible();
+    expect(within(screen.getByTitle("/repo/sites/beta")).queryByText("Serving now")).toBeNull();
+    expect(reads.filter(url => url === `${base}/system/sites`)).toEqual([`${base}/system/sites`]);
+  } finally { vi.unstubAllGlobals(); }
+});
