@@ -39,14 +39,14 @@ test("the live tree has no idle-CPU offenders and no stale allowlist entries", (
 test("an absent allowed spinner produces its exact stale-allowlist violation", (t) => {
   const root = plant({});
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  assert.deepEqual(checkIdleMotion(root).filter((v) => v.detail.endsWith("app.css::.spinner")), [{
+  assert.deepEqual(checkIdleMotion(root).filter((v) => v.detail.endsWith("app.css::.jini-loading-spinner .icon-spin")), [{
     rule: "stale-allowlist", file: "apps/desktop/src/renderer/app.css", line: 0,
-    detail: "INFINITE_ANIMATION_ALLOWLIST entry matches nothing: apps/desktop/src/renderer/app.css::.spinner",
+    detail: "INFINITE_ANIMATION_ALLOWLIST entry matches nothing: apps/desktop/src/renderer/app.css::.jini-loading-spinner .icon-spin",
   }]);
 });
 
 test("an allowed infinite spinner still requires reduced-motion support", () => {
-  assert.deepEqual(planted({ "apps/desktop/src/renderer/app.css": ".spinner { animation: spin 1s infinite; }" }), [{
+  assert.deepEqual(planted({ "apps/desktop/src/renderer/app.css": ".jini-loading-spinner .icon-spin { animation: spin 1s infinite; }" }), [{
     rule: "reduced-motion", file: "apps/desktop/src/renderer/app.css", line: 1,
     detail: "has an infinite animation but no prefers-reduced-motion rule",
   }]);
