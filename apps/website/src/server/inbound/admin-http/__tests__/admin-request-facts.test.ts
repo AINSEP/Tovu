@@ -3,7 +3,8 @@ import test from "node:test";
 import { defineJsonRoute, ok } from "@jini-ai/core/contracts/server";
 
 import { mountAdminJsonRoute } from "../admin-json-route-ports.js";
-import { adminPublishTrustFor, adminRequestFactsFor, type AdminRequestFacts } from "../admin-request-facts.js";
+import { adminPublishTrustFor, adminRequestFactsFor, recordAdminRequestFacts, type AdminRequestFacts } from "../admin-request-facts.js";
+import { createCapturingResponse } from "#src/server/__tests__/helpers/http-test-server";
 import { routeRequestFactsFor } from "../../shared/route-mount-support.js";
 import type { OperatorPrincipalRecord } from "../dev-auth.js";
 import { PROBE_GRANT, fakeAdminApp, listen } from "./fixtures/port-harness.js";
@@ -16,6 +17,18 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
  */
 type FactsDeps = { workspaceId: string; authorize: () => Promise<{ allowed: boolean; reason: string }>; requestFacts: typeof adminRequestFactsFor; gate?: Promise<void>; arrived?: () => void };
 const path = "/api/admin/v1/workspaces/:workspaceId/facts";
+
+test("authenticated facts without an attached request cannot claim local machine access", () => {
+  const { res } = createCapturingResponse();
+  const principal: OperatorPrincipalRecord = { id: "requestless-owner", workspaceId: "local", kind: "user",
+    status: "active", displayName: "Owner", createdAt: "2026-11-28T00:00:00Z" };
+  res.locals.authCredentialKind = "session";
+  recordAdminRequestFacts({ principal, res });
+  const facts = adminRequestFactsFor({ context: principal });
+  assert.equal(facts.localAdmin, false);
+  assert.deepEqual({ ...facts }, { credentialKind: "session", publishTrust: null });
+  assert.deepEqual(Object.keys(facts), ["credentialKind", "publishTrust"]);
+});
 
 async function serve({ gate, arrived, authorization }: { gate?: Promise<void>; arrived?: () => void; authorization?: "direct" } = {}) {
   const app = fakeAdminApp();
