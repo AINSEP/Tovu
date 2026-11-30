@@ -46,7 +46,7 @@ test("T01: app.db imports the update choice without touching desktop or site cha
   assert.equal(fs.existsSync(path.join(f.userDataDir, "chats.db")), false);
   assert.equal(f.clients[0]!.name, path.join(f.userDataDir, "app.db"));
   const tables = f.clients[0]!.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all();
-  assert.deepEqual(tables.map(row => (row as { name: string }).name).sort(), [DESKTOP_APP_LEDGER, "tovu_desktop_settings", "tovu_desktop_site_view_settings", "tovu_desktop_product_consent"].sort());
+  assert.deepEqual(tables.map(row => (row as { name: string }).name).sort(), [DESKTOP_APP_LEDGER, "tovu_desktop_settings", "tovu_desktop_site_view_settings", "tovu_desktop_product_consent", "tovu_desktop_window_bounds"].sort());
   await store.close({});
   assert.equal(f.clients[0]!.open, false);
 });

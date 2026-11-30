@@ -1,4 +1,29 @@
 /** Native settings failures use the same locale keys as desktop-i18n.ts. File names stay literal. */
+export const APP_DATABASE_WINDOW_BOUNDS_COPY: Record<string, string> & { en: string } = {
+  en: "Cannot save the window position in app.db. The previous position was kept. Check the app data folder permissions and try again.",
+  es: "No se puede guardar la posición de la ventana en app.db. Se conservó la posición anterior. Comprueba los permisos de la carpeta de datos y vuelve a intentarlo.",
+  de: "Die Fensterposition kann nicht in app.db gespeichert werden. Die vorherige Position bleibt erhalten. Prüfe die Zugriffsrechte des App-Datenordners und versuche es erneut.",
+  it: "Impossibile salvare la posizione della finestra in app.db. La posizione precedente è stata mantenuta. Controlla i permessi della cartella dei dati e riprova.",
+  "zh-CN": "无法将窗口位置保存到 app.db。已保留原位置。请检查应用数据文件夹权限后重试。",
+  "zh-TW": "無法將視窗位置儲存至 app.db。已保留原位置。請檢查應用程式資料夾權限後重試。",
+  ar: "تعذر حفظ موضع النافذة في app.db. تم الاحتفاظ بالموضع السابق. تحقق من أذونات مجلد بيانات التطبيق وحاول مجددًا.",
+  fa: "ذخیرهٔ موقعیت پنجره در app.db ممکن نیست. موقعیت قبلی حفظ شد. مجوزهای پوشهٔ دادهٔ برنامه را بررسی و دوباره تلاش کنید.",
+  ru: "Не удалось сохранить положение окна в app.db. Прежнее положение сохранено. Проверьте права доступа к папке данных и повторите попытку.",
+  ja: "ウィンドウの位置を app.db に保存できません。以前の位置は保持されています。アプリのデータフォルダーの権限を確認し、再試行してください。",
+  id: "Posisi jendela tidak dapat disimpan di app.db. Posisi sebelumnya dipertahankan. Periksa izin folder data aplikasi dan coba lagi.",
+  "pt-BR": "Não foi possível salvar a posição da janela em app.db. A posição anterior foi mantida. Verifique as permissões da pasta de dados e tente novamente.",
+  ko: "창 위치를 app.db에 저장할 수 없습니다. 이전 위치가 유지되었습니다. 앱 데이터 폴더 권한을 확인하고 다시 시도하세요.",
+  pl: "Nie można zapisać położenia okna w app.db. Zachowano poprzednie położenie. Sprawdź uprawnienia folderu danych i spróbuj ponownie.",
+  hu: "Az ablak helyzete nem menthető az app.db fájlba. Az előző helyzet megmaradt. Ellenőrizze az alkalmazás adatmappájának jogosultságait, és próbálja újra.",
+  fr: "Impossible d’enregistrer la position de la fenêtre dans app.db. La position précédente a été conservée. Vérifiez les permissions du dossier de données et réessayez.",
+  uk: "Не вдалося зберегти положення вікна в app.db. Попереднє положення збережено. Перевірте права доступу до теки даних і спробуйте ще раз.",
+  tr: "Pencere konumu app.db dosyasına kaydedilemiyor. Önceki konum korundu. Uygulama veri klasörü izinlerini kontrol edip yeniden deneyin.",
+  th: "บันทึกตำแหน่งหน้าต่างลงใน app.db ไม่ได้ เก็บตำแหน่งเดิมไว้แล้ว โปรดตรวจสอบสิทธิ์ของโฟลเดอร์ข้อมูลแอปแล้วลองอีกครั้ง",
+  hi: "विंडो की स्थिति app.db में सहेजी नहीं जा सकी। पिछली स्थिति रखी गई है। ऐप डेटा फ़ोल्डर की अनुमतियाँ जाँचें और फिर कोशिश करें।",
+  ur: "ونڈو کی جگہ app.db میں محفوظ نہیں ہو سکی۔ پچھلی جگہ برقرار رکھی گئی ہے۔ ایپ ڈیٹا فولڈر کی اجازتیں جانچ کر دوبارہ کوشش کریں۔",
+  bn: "উইন্ডোর অবস্থান app.db-তে সংরক্ষণ করা যায়নি। আগের অবস্থান রাখা হয়েছে। অ্যাপ ডেটা ফোল্ডারের অনুমতি যাচাই করে আবার চেষ্টা করুন।",
+};
+
 export const APP_DATABASE_COPY: Record<string, readonly [string, string, string]> & { en: readonly [string, string, string] } = {
   en: ["Cannot open desktop settings in app.db. Check the app data folder permissions, then restart Tovu.", "Cannot import desktop-preferences.json. Repair the file or restore a backup, then restart Tovu.", "Cannot save Loaded sites or idle sleep in app.db. No choice was changed. Check the app data folder permissions and try again."],
   es: ["No se puede abrir la configuración de escritorio en app.db. Comprueba los permisos de la carpeta de datos y reinicia Tovu.", "No se puede importar desktop-preferences.json. Repara el archivo o restaura una copia de seguridad y reinicia Tovu.", "No se pueden guardar los sitios cargados o la suspensión por inactividad en app.db. No se cambió ninguna opción. Comprueba los permisos de la carpeta de datos y vuelve a intentarlo."],

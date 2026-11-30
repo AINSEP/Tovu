@@ -56,6 +56,7 @@ interface SitesHomePorts<W extends SitesHomeWindow> {
   getAllDisplays: () => readonly DisplayLike[];
   readWindowBounds: (args: { boundsPath: string }) => WindowBounds | null;
   writeWindowBounds: (args: { boundsPath: string; bounds: WindowBounds }) => void;
+  boundsSaveError: string;
   isSupervisedGuestUrl: (required: { url: string }) => boolean;
   /** `desktop-partition-lock.ts`'s guard: false for a managed partition this process does not hold. */
   admitGuestPartition: (required: { partition: string | undefined }) => boolean;
@@ -138,7 +139,12 @@ function rememberBounds<W extends SitesHomeWindow>(
   _optional = {},
 ): void {
   if (window.isDestroyed() || window.isFullScreen()) return;
-  ports.writeWindowBounds({ boundsPath, bounds: window.getBounds() });
+  try { ports.writeWindowBounds({ boundsPath, bounds: window.getBounds() }); }
+  catch {
+    // Closing must still finish; report host-owned copy rather than raw driver or profile details.
+    ports.logError({ message: ports.boundsSaveError });
+    ports.showErrorBox({ title: "Tovu", message: ports.boundsSaveError });
+  }
 }
 
 /** The project tabs' `<webview>` guests: who may attach, and what each one gets. @complexity O(1) registration. */

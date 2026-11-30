@@ -83,3 +83,13 @@ test('T01: sharing SQLite save errors name app.db and are translated in every de
     assert.notEqual(message, english, locale);
   }
 });
+
+test('T01: window bounds save errors identify app.db and are translated in every desktop locale', () => {
+  const english = desktopCopy({ locale: 'en' }).appDatabase.saveWindowBounds;
+  assert.match(english, /window.*app\.db/);
+  for (const locale of ['es', 'de', 'it', 'zh-CN', 'zh-TW', 'ar', 'fa', 'ru', 'ja', 'id', 'pt-BR', 'ko', 'pl', 'hu', 'fr', 'uk', 'tr', 'th', 'hi', 'ur', 'bn']) {
+    const message = desktopCopy({ locale }).appDatabase.saveWindowBounds;
+    assert.match(message, /app\.db/);
+    assert.notEqual(message, english, locale);
+  }
+});

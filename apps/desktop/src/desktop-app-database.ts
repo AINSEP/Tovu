@@ -9,15 +9,19 @@ import { importSiteViewSettings, siteViewSettingsHandle } from "./desktop-site-v
 import { importProductTelemetrySettings, productTelemetrySettingsHandle } from "./desktop-product-telemetry-settings.ts";
 import type { DesktopProductTelemetrySettings } from "./product-telemetry-preference.ts";
 import type { DesktopSiteViewSettings } from "./contracts/site-view-preference.ts";
+import type { DesktopWindowBoundsSettings } from "./contracts/window-bounds-settings.ts";
+import { importWindowBoundsSettings, windowBoundsSettingsHandle } from "./desktop-window-bounds-settings.ts";
+import { readWindowBounds } from "./main/windows/window-bounds-json-store.ts";
 import { desktopCopy } from "./desktop-i18n.ts";
 
-export interface DesktopAppDatabase extends DesktopSiteViewSettings, DesktopProductTelemetrySettings {
+export interface DesktopAppDatabase extends DesktopSiteViewSettings, DesktopProductTelemetrySettings, DesktopWindowBoundsSettings {
   readAutomaticUpdates(required: Record<string, never>, optional?: {}): boolean;
   writeAutomaticUpdates(required: { enabled: boolean }, optional?: {}): void;
   close(required: Record<string, never>, optional?: {}): void;
 }
 interface DesktopAppDatabaseOptions {
   readLegacy?: (required: { filePath: string }, optional?: {}) => PreferenceFileRead;
+  readLegacyBounds?: (required: { boundsPath: string }, optional?: {}) => unknown;
 }
 
 class DesktopAppSettingsError extends Error {
@@ -50,18 +54,21 @@ function readLegacySnapshot({ userDataDir, locale, readLegacy }: {
 }
 
 /** Completion rows and imported choices commit together. Older profiles keep their SQL update choice. */
-function importAppChoices({ db, userDataDir, locale, readLegacy }: {
+function importAppChoices({ db, userDataDir, locale, readLegacy, readLegacyBounds }: {
   db: SqliteSyncClient; userDataDir: string; locale: string; readLegacy: NonNullable<DesktopAppDatabaseOptions["readLegacy"]>;
+  readLegacyBounds: NonNullable<DesktopAppDatabaseOptions["readLegacyBounds"]>;
 }, _optional = {}): void {
   db.transaction(() => {
     const updatesDone = db.prepare("SELECT id FROM tovu_desktop_settings WHERE id = 1").get();
     const siteViewsDone = db.prepare("SELECT id FROM tovu_desktop_site_view_settings WHERE id = 1").get();
     const consentDone = db.prepare("SELECT id FROM tovu_desktop_product_consent WHERE id = 1").get();
-    if (updatesDone && siteViewsDone && consentDone) return;
-    const legacy = readLegacySnapshot({ userDataDir, locale, readLegacy });
-    if (!updatesDone) db.prepare("INSERT INTO tovu_desktop_settings (id, automatic_updates) VALUES (1, ?)").run(Number(legacy.automaticUpdates !== false));
-    if (!siteViewsDone) importSiteViewSettings({ db, legacy });
-    if (!consentDone) importProductTelemetrySettings({ db, legacy });
+    if (!updatesDone || !siteViewsDone || !consentDone) {
+      const legacy = readLegacySnapshot({ userDataDir, locale, readLegacy });
+      if (!updatesDone) db.prepare("INSERT INTO tovu_desktop_settings (id, automatic_updates) VALUES (1, ?)").run(Number(legacy.automaticUpdates !== false));
+      if (!siteViewsDone) importSiteViewSettings({ db, legacy });
+      if (!consentDone) importProductTelemetrySettings({ db, legacy });
+    }
+    importWindowBoundsSettings({ db, userDataDir, readLegacyBounds });
   }).immediate();
 }
 
@@ -71,6 +78,7 @@ function settingsHandle({ db, locale }: { db: SqliteSyncClient; locale: string }
   return {
     ...siteViewSettingsHandle({ db, locale }),
     ...productTelemetrySettingsHandle({ db, locale }),
+    ...windowBoundsSettingsHandle({ db, locale }),
     readAutomaticUpdates: (_required, _options = {}) => {
       try {
         const row = db.prepare<[], { automatic_updates: number }>("SELECT automatic_updates FROM tovu_desktop_settings WHERE id = 1").get();
@@ -92,7 +100,7 @@ function settingsHandle({ db, locale }: { db: SqliteSyncClient; locale: string }
 /** Open the profile's app settings only; never accept a renderer-selected database or site path. */
 export async function openDesktopAppDatabase(
   { userDataDir, locale, open }: { userDataDir: string; locale: string; open: SqliteSyncOpener },
-  { readLegacy = readLegacyPreferences }: DesktopAppDatabaseOptions = {},
+  { readLegacy = readLegacyPreferences, readLegacyBounds = readWindowBounds }: DesktopAppDatabaseOptions = {},
 ): Promise<DesktopAppDatabase> {
   let db: SqliteSyncClient | undefined;
   try {
@@ -102,7 +110,7 @@ export async function openDesktopAppDatabase(
     db.pragma("journal_mode = WAL");
     db.pragma("foreign_keys = ON");
     await migrateDesktopAppDatabase({ kernel: sqliteKernel<unknown>({ source: db }) });
-    importAppChoices({ db, userDataDir, locale, readLegacy });
+    importAppChoices({ db, userDataDir, locale, readLegacy, readLegacyBounds });
     return settingsHandle({ db, locale });
   } catch (cause) {
     if (db?.open) closeSqliteConnection({ source: db });
