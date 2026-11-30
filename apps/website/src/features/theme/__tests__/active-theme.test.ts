@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
-import { DEFAULT_THEME_ID, DEFAULT_THEME_IDS, resolveActiveTheme, type ActiveThemeResolution } from "../active-theme.js";
+import { DEFAULT_THEME_ID, DEFAULT_THEME_IDS, resolveActiveTheme, writableThemeIds, ThemeStylingRequiredError, type ActiveThemeResolution } from "../active-theme.js";
 import type { DiscoveredTheme } from "../theme.js";
 
 /**
@@ -241,4 +241,24 @@ test("a site holding BOTH folders renders the current one for a stored `basic` (
   const resolved = resolveActiveTheme({ deps: { themes: sortedThemes("basic", "tovu-theme") }, activeThemeId: "basic" });
   assert.ok(resolved !== null && resolved !== NO_THEME_ID);
   assert.equal(resolved.manifest.id, "tovu-theme");
+});
+
+test("the write allowlist excludes invalid and unstyled themes while retaining styled ids and the off choice", () => {
+  const draft = { ...makeTheme("draft"), css: "/* tovu:unstyled-structure-copy */ body{}" };
+  const themes = [draft, makeTheme("broken", "invalid"), makeTheme("ready")];
+  assert.deepEqual(writableThemeIds({ themes }), ["ready", "none"]);
+  assert.deepEqual(writableThemeIds({ themes }, { requestedThemeId: "ready" }), ["ready", "none"]);
+  assert.deepEqual(writableThemeIds({ themes }, { requestedThemeId: "missing" }), ["ready", "none"]);
+  assert.deepEqual(writableThemeIds({ themes }, { requestedThemeId: "broken" }), ["ready", "none"]);
+  assert.deepEqual(writableThemeIds({ themes: [] }), ["none"]);
+});
+
+test("requesting an unstyled valid theme reports the shared readiness error until its CSS is replaced", () => {
+  const draft = { ...makeTheme("draft"), css: "/* tovu:unstyled-structure-copy */" };
+  assert.throws(() => writableThemeIds({ themes: [draft] }, { requestedThemeId: "draft" }), error =>
+    error instanceof ThemeStylingRequiredError &&
+    error.message === "This structure copy still needs styling. Ask the assistant to finish its design before activating it.");
+  const styled = { ...draft, css: "body{color:purple}" };
+  assert.deepEqual(writableThemeIds({ themes: [styled] }, { requestedThemeId: "draft" }), ["draft", "none"]);
+  assert.equal(draft.css, "/* tovu:unstyled-structure-copy */");
 });

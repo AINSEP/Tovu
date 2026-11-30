@@ -164,3 +164,18 @@ test("theme_edit_file warns when the edited footer ends up hard-coding a link li
     cleanup();
   }
 });
+
+test("hardcoded link scanning skips href text inside quoted attributes and uses the first real href", () => {
+  assert.deepEqual(findHardcodedLinks({ html:
+    '<a title="href=\'/decoy\'" href="/real">Real</a>' +
+    '<a title=\'href="/another-decoy"\' href=/second>Second</a>' +
+    '<a href="/first" href="/ignored">First wins</a>',
+  }), ["/real", "/second", "/first"]);
+});
+
+test("truncated anchors and incomplete href values do not invent internal links", () => {
+  for (const html of ["<a", "<a href=", "<a href=>", '<a title="unterminated', "<a href='unterminated>"]) {
+    assert.deepEqual(findHardcodedLinks({ html }), [], html);
+  }
+  assert.deepEqual(findHardcodedLinks({ html: '<a href=>Broken</a><a href="/real">Real</a>' }), ["/real"]);
+});
