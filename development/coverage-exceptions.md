@@ -2,6 +2,8 @@
 
 Rows found by this run's gap-fill subagents (each classified with the file's own tests; see `cloud-results/merge-30-MT.md`). Allowed EXCEPTION kinds only: barrel/type-only files, other-OS paths, deterministic sort tie-breakers. "ARTIFACT" = a doc-comment/import/signature line that V8+tsx source maps report as uncovered while every function and branch on it is hit; not a gap, listed for transparency.
 
+**T38 reconciliation (2026-11-30):** This report is not a deletion queue. Dispatch only the revalidated private cuts in the [coverage ledger](coverage-ledger-2026-11-28.md#serial-codex-slices). A conflicting `NEEDS-OWNER`, reachable failure, alternative binding, or unresolved source-map attribution blocks deletion. `HELD` below means retain the code pending the named evidence; it grants no coverage exception. The [caller review](coverage-deletion-holds-2026-11-30.md) records the four corrected rows and the remaining evidence requirements.
+
 path:line | kind | reason | proposed change (REFACTOR)
 ---|---|---|---
 apps/desktop/src/desktop-resources.ts:160-161 | EXCEPTION | default macOS memory sampler (other-OS path) | —
@@ -12,7 +14,7 @@ apps/website/src/features/plugin-runtime/service-ports.ts | EXCEPTION | type-onl
 apps/website/src/features/publish-content/tool-deps.ts | EXCEPTION | type-only file | —
 apps/desktop/src/coverage-floors.ts:310,314,365,366 | REFACTOR | `?? ""`/`?? 0` on regex groups and map counts that are always present | named groups or a typed destructure
 apps/desktop/src/desktop-agent-service.ts:84 | REFACTOR | nothing under handleSiteControl throws a non-Error | drop the `instanceof` arm
-apps/desktop/src/desktop-i18n.ts:174-179 | REFACTOR | `?? X.en` fallbacks never run; every table has the same keys | type tables as `Record<keyof typeof COPY, …>`
+apps/desktop/src/desktop-i18n.ts:174-183 | HELD (T-O25) | locale selection uses COPY keys, but the separate dictionaries have open string-key types; equal current keys do not establish a total contract | retain English fallbacks; prove total dictionaries before proposing a cut
 apps/desktop/src/desktop-partition-lock.ts:206 | REFACTOR | internal interlock only throws PartitionNotHeldError; rethrow dead | drop the rethrow
 apps/desktop/src/desktop-resources.ts:168,231 | REFACTOR | `!samplePrivateMemory` guard and `!snapshot` throw are dead (shouldSample guarantees a sample) | drop both guards
 apps/desktop/src/product-telemetry-ipc.ts:20 | REFACTOR | static catalog always has the event | drop the miss branch
@@ -36,12 +38,12 @@ apps/website/src/features/media-generation/tool-registrations.ts:90 | REFACTOR |
 apps/website/src/features/media/tool-registrations.ts:64 | REFACTOR | `createdBy == null` throw unreachable (Jini fills it) | drop the throw
 apps/website/src/features/members/repo.sqlite.ts:45-52 | REFACTOR | `SqliteMemberExternalIdentityRepo` has no importers | delete the class
 apps/website/src/server/runtime/composition/commerce.ts:1 | REFACTOR | `import { type X }` line erased at transform, never hit | `import type { X }`
-apps/website/src/server/runtime/composition/modules/public-members.ts:102 | REFACTOR | "outside request scope" throw cannot fire | pass the request into the hooks
+apps/website/src/server/runtime/composition/modules/public-members.ts:102 | HELD (T-G15) | AsyncLocalStorage refusal guards request-scoped analytics/service hooks; normal mounted execution establishes scope but does not retire the wiring check | retain refusal; pin the hook lifecycle before changing request propagation
 apps/website/src/server/runtime/composition/modules/assistant.ts:161-163 | REFACTOR | parseAdminRunEnvelope already throws on non-objects | drop `isPlainObject(parsed)`
 apps/website/src/server/runtime/composition/modules/assistant.ts:268,286 | REFACTOR | the returned run proves the durable store exists | pass the store down
-apps/website/src/server/runtime/composition/modules/assistant-chats.ts:241,362,393,436 | REFACTOR | `{}` fallback never reached (admin JSON port always hands an object); `id === undefined` on routes that always match `:id` | drop the fallbacks
+apps/website/src/server/runtime/composition/modules/assistant-chats.ts:63-67,242-243,364,395,438 | HELD (T-G15; C4a residual) | body normalization and route-parameter guards belong to different mounts; the old combined line list is not caller or source-map evidence | retain guards; separate body validation from matched-path invariants and collect exact callback coverage
 apps/website/src/server/runtime/composition/http-app/mount-admin-features.ts:68 | REFACTOR | inline `console.warn` closure reads ambient process.env; not injectable | take a `warn` port / `videoImport` in the input
-apps/website/src/server/runtime/composition/http-app/mount-admin-system.ts:319 | REFACTOR | non-503/507 status branch for import-history failures: `ImportHistoryUnavailable`'s type allows only 503/507 | confirm whether other failure types reach it; else drop
+apps/website/src/server/runtime/composition/http-app/mount-admin-system.ts:317-319 | HELD (T-O06, status adapter only) | the concrete history error has 503/507, but the published route callback accepts status:number and also sends incidents without status | retain boundary normalization; narrow the producer/callback contract before proposing a cut
 apps/website/src/platform/db/repos/media-grid-query.ts:119 | REFACTOR | `place.get(id) ?? 0` never falls back | map `ids` through a by-id Map
 apps/website/src/platform/server-logs/log-buffer.ts:81 | REFACTOR | `if (!oldest) throw` cannot fire | drop the guard
 apps/website/src/platform/db/chat-orphan-check.ts:108 | REFACTOR | count(*) always returns a row | drop `!row`
