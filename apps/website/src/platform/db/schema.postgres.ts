@@ -9,10 +9,10 @@
  * declarations, and PostgreSQL's tsvector/GIN equivalent is hand-authored. See the generator's
  * module doc.
  *
- * Tables: 83
+ * Tables: 84
  */
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, customType, foreignKey, index, integer, pgTable, primaryKey, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, customType, foreignKey, index, pgTable, primaryKey, text, uniqueIndex } from "drizzle-orm/pg-core";
 
 /** Native jsonb column exposed as the same serialised `string` the SQLite schema stores. */
 const jsonText = customType<{ data: string; driverData: unknown }>({
@@ -95,24 +95,10 @@ export const assetBlobs = pgTable("asset_blobs", {
   tombstonedAt: text("tombstoned_at"),
   documentOwned: boolean("document_owned").notNull().default(false),
   contentType: text("content_type"),
-  /** Migration 0046: `manual` or `trash-ttl` once the blob lost its last owner; NULL before the journal. */
   purgeReason: text("purge_reason"),
 }, (t) => [
     uniqueIndex("idx_asset_blobs_workspace_sha256").on(t.workspaceId, t.sha256),
   ]);
-
-/** Migration 0046: files waiting for their bytes to be unlinked, with exact provenance. */
-export const blobGcJournal = pgTable("blob_gc_journal", {
-  workspaceId: text("workspace_id").notNull(),
-  storageKey: text("storage_key").notNull(),
-  sha256: text("sha256").notNull(),
-  kind: text("kind").notNull(),
-  reason: text("reason").notNull(),
-  journaledAt: text("journaled_at").notNull(),
-  attempts: integer("attempts").notNull().default(0),
-  nextAttemptAt: text("next_attempt_at"),
-  lastError: text("last_error"),
-}, (t) => [primaryKey({ columns: [t.workspaceId, t.storageKey] })]);
 
 export const assetRenditions = pgTable("asset_renditions", {
   id: text("id").primaryKey(),
@@ -125,6 +111,20 @@ export const assetRenditions = pgTable("asset_renditions", {
 }, (t) => [
     index("idx_asset_renditions_asset").on(t.workspaceId, t.assetId),
     uniqueIndex("idx_asset_renditions_lookup").on(t.workspaceId, t.assetId, t.transformName, t.version),
+  ]);
+
+export const blobGcJournal = pgTable("blob_gc_journal", {
+  workspaceId: text("workspace_id").notNull(),
+  storageKey: text("storage_key").notNull(),
+  sha256: text("sha256").notNull(),
+  kind: text("kind").notNull(),
+  reason: text("reason").notNull(),
+  journaledAt: text("journaled_at").notNull(),
+  attempts: bigint("attempts", { mode: "number" }).notNull().default(0),
+  nextAttemptAt: text("next_attempt_at"),
+  lastError: text("last_error"),
+}, (t) => [
+    primaryKey({ columns: [t.workspaceId, t.storageKey] }),
   ]);
 
 export const changeSetItems = pgTable("change_set_items", {
