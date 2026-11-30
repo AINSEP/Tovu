@@ -4,6 +4,7 @@ import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } f
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { TEST_PASSES } from '../../apps/desktop/src/coverage-floors.js';
+import { SETUP_EVIDENCE_FILES, TEST_EVIDENCE_FILES } from './coverage-report-artifacts.mjs';
 
 type Options = Record<string, never>;
 interface RunInput { suite: string; shard: string; destination: string; repo: string }
@@ -12,7 +13,7 @@ export interface CoverageProcessInput {
 }
 export interface CoverageProcessResult { status: number | null; signal: string | null; error?: { code?: string; message?: string } }
 interface RunOptions { runProcess?: (input: CoverageProcessInput) => CoverageProcessResult }
-export const EVIDENCE_FILES = ['test-results.tap', 'runner-stderr.txt', 'runner-result.json'] as const;
+export const EVIDENCE_FILES = TEST_EVIDENCE_FILES;
 
 /** Reporter flags must precede test globs: npm's trailing arguments can become file arguments. */
 export function rootCoverageCommand({ script, destination }: { script: string; destination: string }, _options: Options = {}): string {
@@ -39,6 +40,17 @@ export function desktopCoverageArgs({ suite, shard, destination, includes }: Omi
     '--test-coverage-exclude=src/**/*.test.ts', '--test-coverage-exclude=src/**/*.test.tsx', ...pass.globs];
 }
 
+/** Keep discovery and coverage policy in admin's existing npm/Vitest entry point. */
+function adminCoverageInvocation({ shard, destination, repo }: Omit<RunInput, 'suite'>, _optional: Options = {}) {
+  const directory = path.dirname(destination);
+  return { executable: 'npm', args: ['run', 'test', '--', `--shard=${shard}`, '--maxWorkers=2', '--coverage',
+    `--coverage.reportsDirectory=${directory}`,
+    // Vitest otherwise removes the initialized process result and open stderr file with its report directory.
+    '--coverage.clean=false', '--reporter=default', '--reporter=json',
+    `--outputFile.json=${path.join(directory, 'test-results.json')}`],
+    cwd: path.join(repo, 'apps/admin'), env: process.env };
+}
+
 /** Reuse each product's canonical entry point; only the reporter destinations change. */
 function coverageInvocation({ suite, shard, destination, repo }: RunInput, _optional: Options = {}) {
   if (suite === 'root') {
@@ -46,6 +58,7 @@ function coverageInvocation({ suite, shard, destination, repo }: RunInput, _opti
     const command = rootCoverageCommand({ script: scripts.test, destination });
     return { executable: 'bash', args: ['-c', command], cwd: repo, env: { ...process.env, TEST_SHARD: shard } };
   }
+  if (suite === 'admin') return adminCoverageInvocation({ shard, destination, repo });
   const cwd = path.join(repo, 'apps/desktop');
   const { coverageInclude = [] } = JSON.parse(readFileSync(path.join(cwd, 'coverage-floors.json'), 'utf8'));
   const args = desktopCoverageArgs({ suite, shard, destination, includes: coverageInclude });
@@ -60,8 +73,11 @@ function spawnCoverage({ executable, args, cwd, env, stderr }: CoverageProcessIn
 /** Live dot output plus durable diagnostics; neither a red suite nor a retry loses evidence. */
 export function runCoverage({ suite, shard, destination, repo }: RunInput, { runProcess = spawnCoverage }: RunOptions = {}): number {
   const output = path.resolve(repo, destination), directory = path.dirname(output);
-  if (EVIDENCE_FILES.some(name => path.join(directory, name) === output)) {
+  if ([...EVIDENCE_FILES, ...SETUP_EVIDENCE_FILES].some(name => path.join(directory, name) === output)) {
     throw new Error('LCOV destination collides with a coverage evidence file; use a separate LCOV filename');
+  }
+  if (suite === 'admin' && path.basename(output) !== 'lcov.info') {
+    throw new Error('Admin coverage requires the LCOV filename lcov.info; Vitest uses this fixed report name');
   }
   mkdirSync(directory, { recursive: true });
   for (const file of [output, ...EVIDENCE_FILES.map(name => path.join(directory, name))]) rmSync(file, { force: true });

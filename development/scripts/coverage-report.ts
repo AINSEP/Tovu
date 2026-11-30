@@ -6,11 +6,11 @@ import { areaOwns, isProductionSource, readLcovImage, unionLcovImages } from '..
 import type { CoverageArea, LcovImage } from '../../apps/desktop/src/coverage-floors.js';
 import { coverageSourceArea, trackedCoverageInventory } from './coverage-report-inventory.js';
 import type { InventoryOptions, SourceExclusion } from './coverage-report-inventory.js';
-import { EVIDENCE_FILES } from './coverage-report-runner.js';
+import { coverageEvidenceFiles, SETUP_EVIDENCE_FILES } from './coverage-report-artifacts.mjs';
 
 type Options = Record<string, never>;
 interface EvidenceFile { file: string; bytes: number | null }
-export interface Shard { id: string; suite: string; outcome: string; text: string; evidence?: EvidenceFile[] }
+export interface Shard { id: string; suite: string; outcome: string; text: string; evidence?: EvidenceFile[]; setupEvidence?: EvidenceFile[] }
 interface Row { file: string; image?: LcovImage }
 const AXES = ['line', 'branch', 'funcs'] as const;
 interface ReportInput { shards: Shard[]; repo: string; inventory?: string[]; excluded?: SourceExclusion[] }
@@ -134,8 +134,8 @@ function inventoryEvidence({ rows, shards, excluded, ignoredCoverage, warnings }
     const owned = files.filter(row => row.area === area);
     return { area, files: owned.length, absent: owned.filter(row => row.status === 'ABSENT-FROM-LCOV').length };
   });
-  const outcomes = shards.map(({ id, suite, outcome, text, evidence = [] }) =>
-    ({ id, suite, outcome, coverageAvailable: hasCoverage({ text }), evidence }));
+  const outcomes = shards.map(({ id, suite, outcome, text, evidence = [], setupEvidence = [] }) =>
+    ({ id, suite, outcome, coverageAvailable: hasCoverage({ text }), evidence, setupEvidence }));
   return { complete: outcomes.length > 0 && warnings.length === 0 && outcomes.every(row => row.outcome === 'success' && row.coverageAvailable),
     files, areas, excluded, ignoredCoverage, warnings, shards: outcomes };
 }
@@ -146,12 +146,12 @@ function censusNotes({ excluded, ignoredCoverage }: { excluded: SourceExclusion[
     '', '## LCOV paths outside the census', '', ...ignoredCoverage.map(text => `- ${escapeCell({ text })}`), ''];
 }
 
-/** Presence is an evidence index, never a diagnosis or a claim that TAP completed. */
+/** Presence is an evidence index, never a diagnosis or a claim that a reporter completed. */
 function failureEvidence({ shards }: { shards: Shard[] }, _optional: Options = {}): string[] {
   return ['', '## Failure evidence', '',
     'Failures remain unresolved until the retained diagnostics support product bug, fixture drift or environment failure classification. File presence and exit status do not establish blame. Paths refer to the separately retained raw artifact directories; 0 bytes means present but empty.', '',
     'shard | outcome | raw artifact path | size', '---|---|---|---',
-    ...shards.flatMap(shard => (shard.evidence ?? []).map(row =>
+    ...shards.flatMap(shard => [...(shard.evidence ?? []), ...(shard.setupEvidence ?? [])].map(row =>
       `${escapeCell({ text: shard.id })} | ${escapeCell({ text: shard.outcome })} | ${escapeCell({ text: row.file })} | ${row.bytes === null ? 'missing' : `${row.bytes} bytes`}`)), ''];
 }
 
@@ -179,8 +179,8 @@ export function renderCoverageReport({ shards, repo, inventory, excluded = [] }:
 }
 
 /** Fixed filenames avoid scanning artifacts or interpreting untrusted runner log contents. */
-function readEvidence({ root, id }: { root: string; id: string }, _optional: Options = {}): EvidenceFile[] {
-  return EVIDENCE_FILES.map(name => {
+function readEvidence({ root, id, names }: { root: string; id: string; names: readonly string[] }, _optional: Options = {}): EvidenceFile[] {
+  return names.map(name => {
     const stat = statSync(path.join(root, name), { throwIfNoEntry: false });
     return { file: `raw-coverage-${id}/${name}`, bytes: stat?.isFile() ? stat.size : null };
   });
@@ -196,7 +196,8 @@ export function readShards({ directory, layout }: { directory: string; layout: s
       const read = ({ name }: { name: string }, _optional: Options = {}) =>
         existsSync(path.join(root, name)) ? readFileSync(path.join(root, name), 'utf8') : '';
       return { id, suite, outcome: read({ name: 'status.txt' }).trim() || 'missing', text: read({ name: 'lcov.info' }),
-        evidence: readEvidence({ root, id }) };
+        evidence: readEvidence({ root, id, names: coverageEvidenceFiles({ suite }) }),
+        setupEvidence: readEvidence({ root, id, names: SETUP_EVIDENCE_FILES }) };
     });
   });
 }

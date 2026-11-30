@@ -118,3 +118,100 @@ diagnostics. Empty stderr is a valid present file, not proof of an environment f
 Retain raw test logs with the same access controls as other CI diagnostics: test output
 may contain sensitive values even though the process-result sidecar omits environment
 values and error messages. Validate uploader behavior and real TAP output in cloud.
+
+## Round 3 contract: admin failure evidence
+
+- Extend the existing runner with `admin`, using `npm run test --` in `apps/admin`.
+  Its existing Vitest configuration owns test discovery, coverage sources, thresholds
+  and report-on-failure behavior. Forward the shard and reports directory without
+  introducing another test list or changing configuration.
+- Keep the default live reporter and retain the built-in JSON reporter verbatim in
+  `test-results.json`, alongside partial `lcov.info`, stderr and the process result.
+  Disable Vitest's directory cleanup for this invocation: the adapter already removes
+  its own prior files, and Vitest must not delete the initialized result or open stderr.
+- Require the admin LCOV basename `lcov.info` (Vitest's fixed output name). Reject a
+  different basename before touching existing artifacts; never report a custom LCOV
+  destination that Vitest cannot produce.
+- Reuse root/desktop's outcome, signal/spawn-error and retry semantics. Clear either
+  reporter's prior file on retry but leave unrelated setup evidence alone.
+- Index JSON for admin and TAP for root/desktop in Markdown and JSON reports. Keep
+  absent/empty diagnostics distinct and failure classification unresolved. Evidence
+  availability does not change coverage completeness.
+
+Architecture: this is a Tovu suite adapter extension with the existing injected process
+boundary, not a generic Vitest framework. Contract tests use real temporary files and
+injected children. No app, dependency, workflow or coverage-policy changes are required.
+The pre-install evidence contract follows below; actual service/binary checks remain
+deferred.
+
+## Round 3 contract: pre-install setup evidence
+
+- Provide a dependency-free `.mjs` entry point that wraps one whole coverage setup
+  attempt before `tsx` or any dependency exists. The caller supplies the existing
+  setup command and argv; do not maintain a second installation/provisioning list.
+- Stream stdout and stderr to separate files without a buffering limit. Initialize
+  `setup-result.json` before spawning; finalize actual exit status, signal and spawn
+  error code. Propagate failure. Omit command arguments, environment values and error
+  messages from the sidecar; raw logs keep their original contents.
+- Capture Node/platform/architecture, available CPU count, memory and filesystem
+  capacity in `setup-resources.json`. These are a setup-start snapshot, not peak usage
+  measurements, binary checks or evidence that a service is healthy.
+- Starting setup replaces only the adapter's fixed setup and test files (including
+  `lcov.info` and the old `status.txt`), preventing a failed retry from inheriting a
+  prior passing test attempt. The cloud operator must record the fresh test-step
+  outcome in `status.txt` afterwards, even when setup fails and tests are skipped.
+  Run the wrapper once per attempt, before tests, in a dedicated directory. Do not
+  call it separately for successive setup steps, or earlier setup logs would be lost.
+- Index setup files separately in report JSON and together with test evidence in both
+  Markdown reports. Never derive a test outcome or a failure classification from them.
+
+Architecture: a Tovu coverage-artifact adapter using native Node only and an injected
+child boundary. Share the fixed artifact names between setup, test runner and index;
+no general process library or automatic environment classifier is introduced. Workflow
+integration, actual binary/service checks and fresh measurements remain cloud work.
+
+Round 3 cloud handoff (these commands were **not run** by the implementer):
+
+```sh
+node --import tsx --test development/scripts/__tests__/coverage-report-admin-evidence.test.ts development/scripts/__tests__/coverage-report-setup-evidence.test.ts development/scripts/__tests__/coverage-report-evidence.test.ts development/scripts/__tests__/coverage-report.test.ts development/scripts/__tests__/coverage-report-inventory.test.ts
+node --import tsx development/scripts/coverage-report-runner.ts admin 1/8 coverage-shard/lcov.info
+```
+
+The admin adapter keeps the workflow's two-worker limit. Its flags use Vitest's
+[versioned CLI contract](https://github.com/vitest-dev/vitest/blob/v4.1.10/packages/vitest/src/node/cli/cli-config.ts),
+including reporter-specific `outputFile` and `coverage.clean`. Validate with the
+installed version in cloud: configuration/plugin startup failures can occur before
+Vitest writes JSON. The process/stderr evidence must still survive those failures.
+
+Before any dependency install, wrap **one whole existing setup command**:
+
+```sh
+node development/scripts/coverage-report-setup.mjs root 1/8 coverage-shard -- bash -e -c 'node development/scripts/install-without-desktop.mjs ci
+npm run build --workspace=packages/sdk
+npm ci --prefix apps/site-chat'
+```
+
+This example covers dependency setup only. The cloud operator must include that
+suite's real browser/service/binary provisioning steps as well, keeping failure
+propagation (`bash -e` and `pipefail` if pipelines are used). Do not replace existing
+setup with this partial example. The recorder does not infer commands, provision
+services, inspect credentials, or classify failures. It forwards inherited environment
+and command arguments only to the child and does not serialize them in the sidecar.
+
+Setup stdout and stderr go to the raw artifact files, rather than live job output.
+Upload the entire directory even when setup fails. If checkout or Node setup fails
+before this recorder can start, only the cloud job log can supply that evidence.
+`setup-result.json` has the same `completed` meaning as the test runner's result:
+the child returned, not proof that its script performed all intended setup steps.
+`setup-resources.json` records setup-start host memory/CPU/disk availability, not
+cgroup limits, peak utilization or resources at test failure; unavailable filesystem
+statistics carry null values plus a system error code. No hostname or environment
+dump is captured. Raw output may still contain credentials and requires CI-log access
+controls. Keep every suite/shard/attempt in its own directory; preserve older attempts
+before retrying. Tests preserve setup files, and LCOV cannot use their reserved names.
+
+The existing workflow is unchanged: it does not invoke the new admin adapter or setup
+recorder yet. Its full-directory raw upload can retain these files after authorized
+integration. Both Markdown reports index setup availability; JSON adds
+`shards[].setupEvidence` without changing coverage completeness. No mixed-run or
+commit/dependency provenance validation is claimed.
