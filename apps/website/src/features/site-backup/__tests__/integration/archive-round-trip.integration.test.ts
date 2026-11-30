@@ -103,23 +103,39 @@ async function source(required: { t: TestContext }) {
   return { h, exported };
 }
 
+function assertUnacknowledgedRefusal({ pushed, warnings, github, tip }: {
+  pushed: PushResult; warnings: readonly { path: string; kind: string }[]; github: FakeGitHub; tip: string;
+}, _optional = {}): void {
+  assert.equal(pushed.pushed, false, "warned backups require explicit acknowledgement before upload");
+  assert.ok("code" in pushed && pushed.code === "UNSAFE_FILE");
+  assert.ok("message" in pushed);
+  assert.deepEqual(pushed, { pushed: false, cancelled: false, code: "UNSAFE_FILE", message: pushed.message });
+  assert.match(pushed.message, /acknowledgeCredentialWarnings: true/);
+  assert.ok(warnings.length > 0);
+  for (const warning of warnings) {
+    assert.ok(pushed.message.includes(warning.path), warning.path);
+    assert.ok(pushed.message.includes(warning.kind), warning.kind);
+  }
+  assert.equal(JSON.stringify(pushed).includes("ghp_" + "b".repeat(36)), false);
+  assert.deepEqual(github.writeRoutes(), [], "warned backups make no provider writes");
+  assert.deepEqual(github.blobContents, [], "warned backups upload no blobs");
+  assert.equal(github.state.tip, tip, "warned backups leave the branch unchanged");
+}
+
 // Mutation: remove any scope from SITE_BACKUP_SCOPES; the exact scope manifest assertion fails.
-for (const warned of [false, true]) {
-test(`repository backup plan and fake-provider push preserve every portable scope and omit the saved key (${warned ? "warned" : "clean"})`, { timeout: 120000 }, async t => {
+for (const mode of ["clean", "warned", "acknowledged"] as const) {
+test(`repository backup plan and fake-provider push preserve every portable scope and omit the saved key (${mode})`, { timeout: 120000 }, async t => {
   const { h } = await source({ t }), f = await repositoryHarness({ h });
-  if (!warned) fs.rmSync(path.join(f.siteDir, "themes/static/site/credential.js"));
+  if (mode === "clean") fs.rmSync(path.join(f.siteDir, "themes/static/site/credential.js"));
   const call = { principal: { id: "owner" }, signal: new AbortController().signal };
-  const planned = await planSiteBackup({ deps: f.deps, call: { ...call, input: { owner: "octo", repo: "backups", folder: "demo-site" } } }) as { planned: boolean; planId: string };
+  const planned = await planSiteBackup({ deps: f.deps, call: { ...call, input: { owner: "octo", repo: "backups", folder: "demo-site" } } }) as { planned: boolean; planId: string; credentialWarnings: { path: string; kind: string }[] };
   assert.equal(planned.planned, true, "both clean and warned sources produce a backup plan");
   const tip = f.github.state.tip;
   const pushSources = f.deps.siteBackupSources;
   assert.ok(pushSources);
-  const pushed = await pushSiteBackup({ deps: { ...f.deps, siteBackupSources: { ...pushSources, tovuVersion: "push-version" } }, call: { ...call, input: { planId: planned.planId } } });
-  if (warned) {
-    assert.deepEqual(pushed, { pushed: false, cancelled: false, code: "UNSAFE_FILE", message: "The export contains files with possible credentials. Remove the credentials and export again." }, "warned backups are refused before upload");
-    assert.deepEqual(f.github.writeRoutes(), [], "warned backups make no provider writes");
-    assert.deepEqual(f.github.blobContents, [], "warned backups upload no blobs");
-    assert.equal(f.github.state.tip, tip, "warned backups leave the branch unchanged");
+  const pushed = await pushSiteBackup({ deps: { ...f.deps, siteBackupSources: { ...pushSources, tovuVersion: "push-version" } }, call: { ...call, input: { planId: planned.planId, ...(mode === "acknowledged" ? { acknowledgeCredentialWarnings: true } : {}) } } });
+  if (mode === "warned") {
+    assertUnacknowledgedRefusal({ pushed, warnings: planned.credentialWarnings, github: f.github, tip });
     return;
   }
   assert.equal(pushed.pushed, true);
@@ -129,6 +145,10 @@ test(`repository backup plan and fake-provider push preserve every portable scop
   try { assertPortableCounts({ source: h.db.$client, copy }); } finally { copy.close(); }
   assert.equal(digest(files.get("uploads/" + STORAGE_KEY)!), HASH);
   assert.deepEqual(files.get("themes/static/site/index.html"), h.files.get("themes/static/site/index.html"));
+  if (mode === "acknowledged") {
+    assert.ok(planned.credentialWarnings.length > 0);
+    assert.deepEqual(files.get("themes/static/site/credential.js"), h.files.get("themes/static/site/credential.js"));
+  }
   assert.deepEqual(files.get("settings/config.json"), h.files.get("settings/config.json"));
   assert.deepEqual(files.get("agent-plugins/ws/ws/portable/memory/notes/note.md"), Buffer.from("portable plugin state"));
   const manifest = JSON.parse(files.get("tovu-backup.json")!.toString());

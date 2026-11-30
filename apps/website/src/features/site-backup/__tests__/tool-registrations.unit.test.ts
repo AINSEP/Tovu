@@ -339,6 +339,30 @@ test("both tools are registered; the plan is read-only and the push is not", (t)
   assert.equal(h.pushTool.descriptor.readOnly, false);
 });
 
+test("backup acknowledgement is optional and boolean in the catalog, registrations and contributor", t => {
+  const h = harness(t);
+  const catalogPush = siteBackupAgentToolCatalog.find(tool => tool.name === "site_backup_push")!;
+  const contributed = contributeSiteBackupTools({}, {}).build(h.deps as never, { surfaceExchanges: h.surfaceExchanges });
+  const contributedPush = contributed.find(tool => tool.descriptor.id === "site_backup_push")!;
+  for (const entry of [catalogPush, h.pushTool.descriptor, contributedPush.descriptor]) {
+    const schema = entry.inputSchema as { required: string[]; additionalProperties: boolean; properties: Record<string, { type: string; description: string }> };
+    assert.deepEqual(schema.required, ["planId"]);
+    assert.equal(schema.additionalProperties, false);
+    const acknowledgement = schema.properties.acknowledgeCredentialWarnings;
+    assert.ok(acknowledgement);
+    assert.equal(acknowledgement.type, "boolean");
+    assert.equal("default" in acknowledgement, false);
+    assert.match(acknowledgement.description, /owner.*explicitly confirm/i);
+    assert.match(entry.description ?? "", /acknowledgeCredentialWarnings: true/);
+    assert.match(entry.description ?? "", /unchanged/);
+    assert.match(entry.description ?? "", /public.*refus/i);
+  }
+  for (const entry of [siteBackupAgentToolCatalog.find(tool => tool.name === "site_backup_plan")!, h.planTool.descriptor]) {
+    assert.match(entry.description ?? "", /owner.*explicitly confirm/i);
+    assert.match(entry.description ?? "", /acknowledgeCredentialWarnings: true/);
+  }
+});
+
 test("share tools use the site-bound backend and authorize before every effect", async (t) => {
   const h = harness(t);
   const calls: string[] = [];
@@ -667,6 +691,70 @@ test("a network failure is NETWORK_UNREACHABLE; the detail goes to the server lo
 // ---------------------------------------------------------------------------
 // site_backup_push
 // ---------------------------------------------------------------------------
+
+test("an explicitly acknowledged private backup preserves warned bytes through the registered push", async t => {
+  const h = harness(t);
+  await h.seed();
+  const secret = "ghp_" + "b".repeat(36);
+  const bytes = Buffer.from(`export const token = "${secret}";\n`);
+  write(path.join(h.site.root, "themes/static/demo/credential.js"), bytes.toString());
+  const planned = await plan(h);
+  assert.equal(planned.planned, true);
+  assert.ok((planned.credentialWarnings as { path: string; kind: string }[])
+    .some(warning => warning.path === "themes/static/demo/credential.js" && warning.kind === "provider key shape"));
+  const result = await call(h.pushTool, { planId: planned.planId, acknowledgeCredentialWarnings: true }) as Result;
+  assert.equal(result.pushed, true, "the owner's explicit acknowledgement permits a private backup");
+  assert.deepEqual(h.github.files.get("demo-site/themes/static/demo/credential.js"), bytes);
+  assert.equal(h.github.writeRoutes().filter(route => route === "POST /git/commits").length, 1);
+  assert.equal(JSON.stringify(result).includes(secret), false);
+  assert.equal(h.logLines.join("\n").includes(secret), false);
+});
+
+for (const visibility of ["public", "internal"]) {
+  test(`credential acknowledgement cannot allow a repository that becomes ${visibility}`, async t => {
+    const h = harness(t);
+    await h.seed();
+    write(path.join(h.site.root, "themes/static/demo/credential.js"), 'export const token = "' + "ghp_" + "b".repeat(36) + '";');
+    const planned = await plan(h);
+    assert.equal(planned.planned, true);
+    h.github.state.visibility = visibility;
+    const result = await call(h.pushTool, { planId: planned.planId, acknowledgeCredentialWarnings: true }) as Result;
+    assert.equal(result.pushed, false);
+    assert.equal(result.code, "REPOSITORY_NOT_PRIVATE");
+    assert.deepEqual(h.github.writes(), []);
+    assert.deepEqual(h.github.blobContents, []);
+    assert.equal(h.github.state.tip, "tip-1");
+  });
+}
+
+for (const acknowledgeCredentialWarnings of [undefined, false]) {
+  test(`a warned backup without acknowledgement (${String(acknowledgeCredentialWarnings)}) lists every path and kind without secrets`, async t => {
+    const h = harness(t);
+    await h.seed();
+    const secret = "ghp_" + "b".repeat(36);
+    write(path.join(h.site.root, "themes/static/demo/credential.js"), `export const token = "${secret}";`);
+    write(path.join(h.site.root, "themes/static/demo/.env"), `TOKEN=${secret}`);
+    const planned = await plan(h);
+    assert.equal(planned.planned, true);
+    const warnings = planned.credentialWarnings as { path: string; kind: string }[];
+    assert.ok(warnings.length >= 2);
+    const input = { planId: planned.planId, ...(acknowledgeCredentialWarnings === undefined ? {} : { acknowledgeCredentialWarnings }) };
+    const result = await call(h.pushTool, input) as Result;
+    assert.equal(result.pushed, false);
+    assert.equal(result.code, "UNSAFE_FILE");
+    assert.equal(typeof result.message, "string");
+    for (const warning of warnings) {
+      assert.ok((result.message as string).includes(warning.path), warning.path);
+      assert.ok((result.message as string).includes(warning.kind), warning.kind);
+    }
+    assert.match(result.message as string, /acknowledgeCredentialWarnings: true/);
+    assert.equal(JSON.stringify(result).includes(secret), false);
+    assert.equal(h.logLines.join("\n").includes(secret), false);
+    assert.deepEqual(h.github.writes(), []);
+    assert.deepEqual(h.github.blobContents, []);
+    assert.equal(h.github.state.tip, "tip-1");
+  });
+}
 
 test("the push re-checks the repository, uploads only the database as a blob (text rides inline), then 2 trees -> commit -> non-force ref update", async (t) => {
   const h = harness(t);
