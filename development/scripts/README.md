@@ -204,13 +204,18 @@ Computed imports are not statically discoverable.
 Missing report tests fail rather than being quietly ignored. Browser E2E paths are reported as
 unsupported tool errors; this command does not start browsers or build desktop preloads.
 
-Each test command goes through `ADS-memory/.local-artifacts/test-slots/run-gated.sh`, sequentially,
+Each test command goes through `development/scripts/run-gated.mjs`, sequentially,
 with one worker and `TOVU_ADMIN_PASSWORD` **unset**. Singleton gate timeout is 600 seconds;
 aggregate timeout is twice observed singleton durations plus 60 seconds (minimum 600), or
 600 seconds per selected test file when durations are unavailable. Website/server/dev
 use Node/tsx coverage with site-chat tsconfig; admin uses its existing Vitest configuration and V8
 provider plus a generated exact-file include whitelist; desktop reuses its canonical bare-Node vs
-renderer/contracts tsx pass arguments. The gate and the owner `common.md` rules file must exist.
+renderer/contracts tsx pass arguments. The gate and `development/scripts/coverage-changed-rules.md`
+ship in the repository. No machine-local input files are required. The gate shares three slots
+under the OS temporary directory (`tovu-test-slots`), checks free/inactive memory on macOS or
+available memory on Linux, and retains the 1536 MiB Node heap cap and process-group timeout.
+`GATE_SLOT_ROOT` can select a shared slot directory; `GATE_MIN_FREE_GB` (default 2.5) and
+`GATE_MAX_LOAD` (default 50) retain the local gate's admission thresholds.
 
 `report.md`, `report.json` and the ready-to-launch **code-only** `fix-prompt.md` appear in `--out`
 (default `ADS-memory/.local-artifacts/coverage-changed`). Every invocation creates a fresh `run-*`

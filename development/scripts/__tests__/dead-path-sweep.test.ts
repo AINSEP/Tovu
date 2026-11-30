@@ -152,17 +152,20 @@ const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..");
 
 interface KnownBrokenEntry {
   readonly rationale: string;
+  readonly classification: "broken" | "historical";
 }
 
 /** Builds one register row per specifier so the staleness gate below sees each dead reference
  *  individually — a per-FILE register would let a second dead path slip into an already-listed file
  *  unnoticed, which is the exact hole that makes a suppression list rot. */
 const known = (
-  file: string,
-  rationale: string,
-  specifiers: readonly string[]
+  { file, rationale, specifiers, classification = "broken" }: {
+    file: string; rationale: string; specifiers: readonly string[];
+    classification?: KnownBrokenEntry["classification"];
+  },
+  _optional = {}
 ): Record<string, KnownBrokenEntry> =>
-  Object.fromEntries(specifiers.map((specifier) => [`${file}:${specifier}`, { rationale }]));
+  Object.fromEntries(specifiers.map((specifier) => [`${file}:${specifier}`, { rationale, classification }]));
 
 const CI_GATE_SCOPE =
   "a CI gate's own scan scope, passed to depcruise/eslint/git with cwd=REPO_ROOT. Repointing it at " +
@@ -179,8 +182,8 @@ const UNRUN_ONE_SHOT =
  * reason it is the owner's call rather than a mechanical repair.
  *
  * This is NOT a general suppression mechanism, and nothing may be added to it to make an unrelated
- * failure go away. It is a ledger of one specific, finite piece of debt — the unfinished
- * `src/` to `apps/website/src/` migration — and it is paired with the staleness gate below: the
+ * failure go away. It records the unfinished `src/` to `apps/website/src/` migration and the
+ * explicitly reviewed historical reference below, paired with the staleness gate: the
  * moment an entry's path starts resolving, the entry becomes redundant and the test FAILS, forcing
  * its removal. That pairing is what stops this list from drifting the way three other
  * hand-maintained registries in this repo did in a single day. It follows `REVIEWED_JSON_COLUMNS` in
@@ -201,12 +204,20 @@ const UNRUN_ONE_SHOT =
  */
 const KNOWN_BROKEN_PENDING_OWNER_DECISION: Readonly<Record<string, KnownBrokenEntry>> = {
   // theme-tool.ts now delegates to the live Jini theme owner; its former suppression is retired.
-  ...known(
-    "development/scripts/write-path-inventory.ts",
-    `${UNRUN_ONE_SHOT} Note this script builds its own ROOT as development/, not the repo root, so ` +
+  ...known({
+    file: "development/scripts/write-path-inventory.ts",
+    rationale: `${UNRUN_ONE_SHOT} Note this script builds its own ROOT as development/, not the repo root, so ` +
       "the true dead target is development/src/platform/db/schema.sqlite.ts — absent under either base.",
-    ["src/platform/db/schema.sqlite.ts"]
-  ),
+    specifiers: ["src/platform/db/schema.sqlite.ts"],
+  }),
+  // owner decision 2026-11-30: history scans still read this deleted, reviewed dev key.
+  ...known({
+    file: "development/scripts/check-secret-scan.ts",
+    classification: "historical",
+    rationale: "The localhost dev key was untracked in a02fa03f3d, but its blob remains in " +
+      "that commit's parent. The secret scanner reads git history, so its exact exemption must remain.",
+    specifiers: ["apps/admin/.certs.disabled/localhost-key.pem"],
+  }),
 };
 
 // ---------------------------------------------------------------------------
@@ -244,8 +255,11 @@ test("known-broken register has no stale entries — every listed reference is s
   );
 });
 
-test("known-broken register is exactly the 1 reference remaining after the theme-tool repair — growth needs a deliberate edit", () => {
-  assert.equal(Object.keys(KNOWN_BROKEN_PENDING_OWNER_DECISION).length, 1);
+test("known-broken register is exactly one broken reference and one owner-approved historical reference — growth needs a deliberate edit", () => {
+  assert.deepEqual(Object.entries(KNOWN_BROKEN_PENDING_OWNER_DECISION).map(([key, entry]) => [key, entry.classification]), [
+    ["development/scripts/write-path-inventory.ts:src/platform/db/schema.sqlite.ts", "broken"],
+    ["development/scripts/check-secret-scan.ts:apps/admin/.certs.disabled/localhost-key.pem", "historical"],
+  ]);
 });
 
 test("module-relative fixture URLs resolve beside the importer and still report missing files", (t) => {

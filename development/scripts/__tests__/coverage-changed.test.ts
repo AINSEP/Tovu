@@ -5,8 +5,8 @@ import path from "node:path";
 import { buildTestCommand, collectChanged, parseCli, runCoverageChanged, type CoveragePorts } from "../coverage-changed.js";
 
 const repo = "/repo", source = "apps/website/src/rules.ts", covering = "apps/website/src/__tests__/rules.test.ts";
-const gate = "ADS-memory/.local-artifacts/test-slots/run-gated.sh";
-const common = "ADS-memory/.local-artifacts/codex-waves/features-2026-10-04/common.md";
+const gate = "development/scripts/run-gated.mjs";
+const common = "development/scripts/coverage-changed-rules.md";
 function harness(options: { red?: boolean; malformed?: boolean; missingSource?: boolean; contaminated?: boolean } = {}) {
   const storage = new Map<string, string>([
     [path.join(repo, source), "export function choose() { return 1; }"],
@@ -67,6 +67,7 @@ test("every command is gated, exact-file scoped, password UNSET, and desktop run
   assert.equal(node.executable, "env");
   assert.ok(node.args.includes("-u") && node.args.includes("TOVU_ADMIN_PASSWORD"));
   assert.ok(node.args.includes(path.join(repo, gate)));
+  assert.equal(node.args[node.args.indexOf(path.join(repo, gate)) - 1], process.execPath);
   assert.ok(node.args.includes("--experimental-test-coverage"));
   assert.ok(node.args.includes("--test-concurrency=1"));
   assert.ok(node.args.some((arg) => arg.startsWith("TSX_TSCONFIG_PATH=")));
@@ -95,9 +96,22 @@ test("orchestrator uses only fresh artifacts and emits markdown, JSON and rules-
   assert.equal(json.rows[0].line, 100);
   assert.deepEqual(json.rows[0].loadedBy, [covering]);
   assert.match(h.storage.get("/out/fix-prompt.md")!, /Do NOT run tests/);
+  assert.match(h.storage.get("/out/fix-prompt.md")!, /## Hard rules \(owner\)/);
   assert.match(h.storage.get("/out/report.md")!, /Open-source reuse/);
   assert.match(h.printed.join("\n"), /rules\.test\.ts — report TESTS TO RUN/);
   assert.match(h.storage.get("/out/report.md")!, /rules\.test\.ts — report TESTS TO RUN/);
+});
+
+test("coverage needs only versioned gate inputs and appends their rules without local artifacts", () => {
+  const h = harness();
+  assert.equal([...h.storage.keys()].some((file) => file.includes(".local-artifacts")), false);
+  h.storage.set(path.join(repo, common), "## Hard rules\nVersioned coverage policy. Do NOT run tests.");
+  h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n${covering}\n`);
+  const result = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+  assert.equal(result.exitCode, 0);
+  assert.equal(h.commands.length, 1);
+  assert.match(h.storage.get("/out/fix-prompt.md")!, /Versioned coverage policy/);
+  assert.ok(h.commands[0]!.args.includes(path.join(repo, gate)));
 });
 
 test("red tests mark all coverage not evidence and exit 1; malformed/integrity failures exit 2", () => {
