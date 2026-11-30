@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm, readdir } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import type { PluginManifest } from "@jini-ai/plugins/host";
+import { PLUGIN_MANIFEST_FILENAME, type PluginManifest } from "@jini-ai/plugins/host";
 import { createPluginModuleImporter, createPluginModuleSnapshotLifecycle, PluginSnapshotIntegrityError } from "@jini-ai/plugins/host/node";
+import { forceRemove } from "../../../agent-plugins/__tests__/fixtures/force-remove.js";
 import { pluginHostBinding } from "../../host-binding.js";
 
 /** Exercises Tovu's required import port: existing built-in ABI, immutable site bytes, and
@@ -16,7 +17,7 @@ const manifest: PluginManifest = {
 
 test("site import retains verified helpers and refuses changed bytes before evaluation", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "tovu-plugin-host-binding-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => forceRemove(root));
   const packageRoot = path.join(root, "plugins", manifest.id, manifest.version);
   await mkdir(path.join(packageRoot, "server"), { recursive: true });
   const modulePath = path.join(packageRoot, "server", "index.mjs");
@@ -27,7 +28,7 @@ test("site import retains verified helpers and refuses changed bytes before eval
     "server/index.mjs": await pluginHostBinding.verifyDigest({ absoluteFilePath: modulePath }),
     "helper.mjs": await pluginHostBinding.verifyDigest({ absoluteFilePath: helper }),
   } };
-  await writeFile(path.join(packageRoot, "tovu.plugin.json"), JSON.stringify(pinned));
+  await writeFile(path.join(packageRoot, PLUGIN_MANIFEST_FILENAME), JSON.stringify(pinned));
   const importer = createPluginModuleImporter({ manifest: pinned, source: "site" });
   const input = { plugin: { pluginId: manifest.id, packageRoot }, modulePath };
   assert.deepEqual(await importer(input), { exported: { value: "reviewed" } });
@@ -37,7 +38,7 @@ test("site import retains verified helpers and refuses changed bytes before eval
 
 test("the runtime owner retains a site's late dynamic imports until host disposal", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "tovu-plugin-snapshot-lifecycle-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => forceRemove(root));
   const packageRoot = path.join(root, "plugins", manifest.id, manifest.version);
   await mkdir(path.join(packageRoot, "server"), { recursive: true });
   const modulePath = path.join(packageRoot, "server", "index.mjs");

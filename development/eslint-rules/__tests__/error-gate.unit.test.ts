@@ -26,10 +26,14 @@ function lint(code: string, filename = 'apps/website/src/example.ts'): string[] 
     .map(message => (message.fatal ? `fatal: ${message.message}` : `${message.line}:${String(message.ruleId).replace('errors/', '')}`));
 }
 
+// The frozen corpus includes this deleted module's private pure record check (source in
+// 24ed04bef4^). Keep its historical provenance here; the live gate no longer needs that helper.
+const copiedPureHelpers = [...pureHelpers, { name: 'isRecord', module: 'apps/website/src/assistant/byok-meta-tool-result' }];
+
 /** Lints one copied site under its own path, because a reviewed helper is matched by path. */
 function copiedSiteFindings(site: CopiedSite): string[] {
   const source = [...site.imports, 'async function* copied() {', site.code, '}'].join('\n');
-  return new Linter({ configType: 'flat' }).verify(source, errorGateConfig(), { filename: site.site.slice(0, site.site.lastIndexOf(':')) })
+  return new Linter({ configType: 'flat' }).verify(source, errorGateConfig({}, { pureHelpers: copiedPureHelpers }), { filename: site.site.slice(0, site.site.lastIndexOf(':')) })
     .map(message => (message.fatal ? `fatal: ${message.message}` : `${message.line - site.imports.length - 1}:${String(message.ruleId).replace('errors/', '')}`));
 }
 

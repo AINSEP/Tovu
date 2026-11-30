@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import test, { after } from "node:test";
 
 import { ensureToolExecToken } from "#src/assistant/daemon-access";
+import { acceptToolRun } from "#src/server/runtime/composition/modules/__tests__/assistant-tool-exec.fixture";
 import { bootSite } from "#src/server/__tests__/helpers/unrun-site-boot";
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 
@@ -29,6 +30,7 @@ const require = createRequire(import.meta.url);
 
 const DAEMON_ENTRY = path.resolve(import.meta.dirname, "../../agent-daemon-server.ts");
 const TSX_LOADER = require.resolve("tsx");
+const LIVE_RUN_PRELOAD = path.resolve(import.meta.dirname, "component-catalog-live-run.fixture.ts");
 
 /** See `daemon-boots.integration.test.ts`'s identical constant: the real daemon child process must
  * not dump its own V8 coverage profile into this runner's aggregation directory. */
@@ -56,8 +58,11 @@ test("the real daemon answers component-catalog search, describe, and a 404 over
   const baseUrl = `http://127.0.0.1:${port}`;
   const site = await bootSite(t, "sqlite");
   const siteRpcToken = ensureToolExecToken({}, {});
+  const runId = "component-catalog-live-run";
+  const principalId = await site.deps.ownerPrincipalId;
+  await acceptToolRun({ deps: site.deps, runId, principalId });
 
-  const child = spawn(process.execPath, ["--import", TSX_LOADER, DAEMON_ENTRY], {
+  const child = spawn(process.execPath, ["--experimental-test-module-mocks", "--import", TSX_LOADER, "--import", LIVE_RUN_PRELOAD, DAEMON_ENTRY], {
     env: {
       ...childProcessCoverageEnv(WORKER_COVERAGE_DIR),
       JINI_AGENT_DAEMON_PORT: String(port),
@@ -71,6 +76,8 @@ test("the real daemon answers component-catalog search, describe, and a 404 over
       // Never touch the developer's real content.db.
       TOVU_DB: "memory",
       TOVU_AGENT_DAEMON_TOKEN: DAEMON_TOKEN,
+      CATALOG_FIXTURE_RUN_ID: runId,
+      CATALOG_FIXTURE_PRINCIPAL_ID: principalId,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -84,9 +91,9 @@ test("the real daemon answers component-catalog search, describe, and a 404 over
   });
 
   const outcome = await new Promise<"listening" | "exited">((resolve) => {
-    const deadline = setTimeout(() => resolve(child.exitCode === null ? "listening" : "exited"), 45_000);
+    const deadline = setTimeout(() => { clearInterval(poll); resolve("exited"); }, 45_000);
     const poll = setInterval(() => {
-      if (/listening on/i.test(output)) {
+      if (/listening on/i.test(output) && /catalog-run-credential=([^\s]+)/.test(output)) {
         clearTimeout(deadline);
         clearInterval(poll);
         resolve("listening");
@@ -101,7 +108,12 @@ test("the real daemon answers component-catalog search, describe, and a 404 over
 
   assert.equal(outcome, "listening", `expected the daemon to start listening, but it exited:\n${output}`);
 
-  const authHeaders = { authorization: `Bearer ${DAEMON_TOKEN}` };
+  const runToken = /catalog-run-credential=([^\s]+)/.exec(output)?.[1];
+  assert.ok(runToken, "the accepted live run must mint its own discovery credential");
+  const authHeaders = { authorization: `Bearer ${runToken}` };
+  const unscoped = await fetch(`${baseUrl}/api/components/search?q=table`, { headers: { authorization: `Bearer ${DAEMON_TOKEN}` } });
+  assert.equal(unscoped.status, 404, "the proxy token alone must never expose the component catalog");
+  assert.deepEqual(await unscoped.json(), { error: "a live run is required" });
 
   // 1. Search for a term known (via `component-catalog-query.test.ts`) to match real manifests.
   const searchRes = await fetch(`${baseUrl}/api/components/search?q=${encodeURIComponent("data table")}&limit=5`, {

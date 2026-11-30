@@ -398,13 +398,16 @@ test("update: width/height/cssClass round-trip through their full undefined/null
   assert.equal(clearedBody.media.cssClass, null, "explicit null must clear cssClass, not be ignored");
 });
 
-test("update: an unexpected repo failure surfaces as the generic 500 (sendPostUpdateError-style default branch, via a real save() failure)", async (t) => {
+test("update: an unexpected repo failure surfaces as the generic 500 (sendPostUpdateError-style default branch, via a real saveIfVersion() failure)", async (t) => {
   const { app, deps } = buildTestApp();
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   const mediaId = await uploadAsOwner(baseUrl, cookie);
 
-  const originalSave = deps.mediaRepo.save.bind(deps.mediaRepo);
-  deps.mediaRepo.save = async () => {
+  // Metadata edits use the versioned write port, rather than the fixture seeding port.
+  const originalSave = deps.mediaRepo.saveIfVersion.bind(deps.mediaRepo);
+  let failedWrites = 0;
+  deps.mediaRepo.saveIfVersion = async () => {
+    failedWrites++;
     throw new Error("simulated media repo failure");
   };
   try {
@@ -414,9 +417,10 @@ test("update: an unexpected repo failure surfaces as the generic 500 (sendPostUp
       body: JSON.stringify({ caption: "will not persist" }),
     });
     assert.equal(res.status, 500);
+    assert.equal(failedWrites, 1, "the response must come from the injected versioned-write failure");
     assertAdminResponse({ actual: await res.json(), expected: { error: "internal error" } }, { failure: {"message":"The media item save could not be completed.","action":"Check whether your changes were saved before repeating the save. Copy details and report this problem.","step":"Save media item"} });
   } finally {
-    deps.mediaRepo.save = originalSave;
+    deps.mediaRepo.saveIfVersion = originalSave;
   }
 });
 
