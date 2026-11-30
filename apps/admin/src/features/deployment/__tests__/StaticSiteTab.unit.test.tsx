@@ -1,7 +1,7 @@
 import { classifyCredentialSubmitError } from "@/lib/shell-collaborators";
 import { translateCredentialMessage } from "@tovu/contracts/credential-copy";
 import { credentialDraftError } from "@/lib/credential-copy";
-import { describeApiError } from "@/lib/admin-http/request";
+import { ApiError, describeApiError } from "@/lib/admin-http/request";
 import { useFetchQuery } from "@jini-ai/ui/fetch-query";
 import { publishCredentialSaveErrorMessage, publishCredentialsLoadErrorMessage, publishCredentialSelectErrorMessage, publishCredentialVerifyErrorMessage } from "@jini-ai/admin/deployment/deployment-i18n";
 
@@ -1379,13 +1379,15 @@ describe("StaticSiteTab — Publish waits for a credential switch to land (terra
 
   it("a promotion the server refused says so in the row, and the picker goes back to the token that still publishes", async () => {
     const user = userEvent.setup();
-    renderWithRealCredentials(() => Promise.reject(new Error("network down")), vi.fn().mockResolvedValue(undefined));
+    // A server refusal arrives as an ApiError, whose message is shown; a plain Error's raw text no
+    // longer is (B259, f4b1a25333).
+    renderWithRealCredentials(() => Promise.reject(new ApiError({ message: "token is locked", status: 409 })), vi.fn().mockResolvedValue(undefined));
 
     const picker = (await screen.findByLabelText(/which saved token publishes/i)) as HTMLSelectElement;
     await user.selectOptions(picker, "cred-2");
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Could not switch the publishing token (network down). Publishing still uses the one shown.",
+      "Could not switch the publishing token (token is locked). Publishing still uses the one shown.",
     );
     expect(picker.value).toBe("cred-1");
     expect(screen.getByRole("button", { name: "Publish" })).toBeEnabled();
