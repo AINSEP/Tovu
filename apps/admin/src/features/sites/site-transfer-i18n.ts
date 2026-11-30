@@ -449,6 +449,6 @@ const EXPORT_TYPE_COPY: Record<string, { Type: string; Static: string }> = {
   "zh-TW": { Type: "類型", Static: "靜態" },
 };
 
-for (const [locale, copy] of Object.entries(EXPORT_TYPE_COPY)) Object.assign(SITE_TRANSFER_DICT[locale], copy);
+for (const [locale, copy] of Object.entries(EXPORT_TYPE_COPY)) Object.assign(SITE_TRANSFER_DICT[locale], copy, { Tovu: "Tovu" });
 
 export const t = createDictionaryTranslator({ featureDictionary: SITE_TRANSFER_DICT }, { commonDictionary: COMMON_I18N });

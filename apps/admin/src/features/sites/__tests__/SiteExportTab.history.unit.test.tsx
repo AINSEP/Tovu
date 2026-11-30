@@ -40,7 +40,8 @@ it("keeps deduplicated export notices in the row's warning tooltip without a det
   const row = (await screen.findByText("Static")).closest("tr")!;
   const warning = within(row).getByRole("button", { name: "Warning" });
   expect(warning.closest("td")).toBe(row.firstElementChild);
-  expect(warning).toHaveAccessibleDescription(`${note} ${omission}`);
+  // InfoTip preserves each notice on its own line for both the description and the visible tip.
+  expect(warning).toHaveAccessibleDescription(`${note}\n${omission}`);
   expect(warning).toHaveAttribute("aria-expanded", "false");
   expect(row.parentElement!.querySelector(".list-table-detail")).toBeNull();
   fireEvent.keyDown(warning, { key: "Enter" });
