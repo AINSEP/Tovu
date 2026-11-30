@@ -14,7 +14,10 @@ function leaves(value: unknown, prefix = ''): [string, unknown][] {
 
 test('every leaf string is non-empty in English and translated (different) in every other locale', () => {
   const english = new Map(leaves(desktopCopy({ locale: 'en' })));
-  assert.equal(english.size, 25);
+  // T01 adds database open, legacy import and site-view save errors to the original 25 leaves.
+  assert.equal(english.size, 28);
+  assert.deepEqual([...english.keys()].filter(path => path.startsWith('appDatabase.')),
+    ['appDatabase.open', 'appDatabase.import', 'appDatabase.saveSiteViews']);
   for (const [path, text] of english) assert.ok(typeof text === 'string' && text.trim() !== '', `en.${path}`);
   for (const locale of LOCALES) {
     const copy = leaves(desktopCopy({ locale }));
