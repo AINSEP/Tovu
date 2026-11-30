@@ -148,6 +148,8 @@ test("CREATE_USER route: 201 on success, with email provided", async (t) => {
     principalId: principal.id, workspaceId: WORKSPACE_ID, username: "newoperator",
     email: "newoperator@example.com", status: "active", createdAt: principal.createdAt,
     roleIds: [], policyIds: [],
+    // The editor basis a PATCH sends back as `expectedVersion`; a new user starts at 1.
+    version: 1,
   };
   const assertPublicUser = (actual: unknown, expectedUser: unknown) => {
     assert.deepEqual(actual, expectedUser);
@@ -163,7 +165,7 @@ test("CREATE_USER route: 201 on success, with email provided", async (t) => {
     method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "updated@example.com" }),
   });
   assert.equal(updated.status, 200);
-  const updatedExpected = { ...expected, email: "updated@example.com" };
+  const updatedExpected = { ...expected, email: "updated@example.com", version: 2 };
   assertPublicUser((await updated.json() as { user: unknown }).user, updatedExpected);
   for (const [action, status] of [["disable", "disabled"], ["enable", "active"]]) {
     const response: globalThis.Response = await fetch(`${baseUrl}${URL_BASE}/${principal.id}/${action}`, { method: "POST" });
