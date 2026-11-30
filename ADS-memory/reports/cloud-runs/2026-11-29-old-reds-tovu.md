@@ -65,3 +65,12 @@ Dispatched g08. Running: g06, g07, g08.
 - Admin vitest on the remaining 783 files: `exit 1`, 11223 tests, 14 failed tests in 12 files (+20 failed suites counting describes). Two are suite-load errors: roles-list-table-css reads node_modules/@jini-ai/admin/src/roles/PoliciesSection.tsx (ENOENT, package ships no src?), auth-warning-layout reads node_modules/@jini-ai/chat/src/react/features/chat-pane/styles.ts (ENOENT).
 - Admin total: 46 (partial first run) + 12 = **58 red files**, groups a01–a04.
 - Remaining queue: g09–g13 (root), a01–a04 (admin). Running: g06, g07, g08.
+
+## 2026-11-30T08:06:10Z — PROGRESS (g06 done)
+
+**g06** (16 files): 13 green. Code fix: schema.postgres.ts regenerated (blob_gc_journal was hand-added with integer instead of the generator's bigint). Stale: migration source digests refreshed (behavior-neutral edits in 72a2612a65, 74dfdb7c38; ledger checksums untouched), runner.postgres step list through 0050 (97→99 tables), parity-harness for Jini moves (PARITY_DELTAS: hasDefaultForPublish now returns {id}|null), workspace version col (0042), chat 0004 pinned_at, AbortError unwrapped (14cdf74b4e), page S7b bodyJson, entry.unpublished actorId.
+- REAL BUG: migrations/__tests__/postgres-baseline.test.ts :: applies on an empty database and matches schema.postgres.ts at head — pg migrations 0042/0048 create `integer` but head schema says `bigint` (version on 6 tables, blob_gc_journal.attempts). Needs a widening migration or rule change — owner.
+- REAL BUG: kernel/__tests__/no-raw-sqlite.boundary.test.ts :: no new raw SQLite outside the storage kernel — new raw prepare/pragma/sync reads in compaction-recovery-ports.ts, chat-db.ts, copy-coordinator.ts, routines-db.ts, retention.ts, site-import-backend.ts, chat/0004_chat_pinned.ts. Refactor or owner-approved limit.
+- **REAL BUG (security-ish):** sqlite/__tests__/share-database.integration.test.ts :: plugin schema failures keep kernel diagnostics private — Jini declareDataModule logs the raw DB error via its own default console logger (unredacted), so secrets in the error can reach the console. Needs Jini change: share projection passes a redacting `report` logger.
+- Commits 363532d562..ccd7e76e96 (10).
+Dispatched g09. Running: g07, g08, g09.
