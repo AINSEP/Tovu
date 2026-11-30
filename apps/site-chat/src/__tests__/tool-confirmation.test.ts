@@ -114,3 +114,37 @@ test('confirmation defaults to the browser fetch and sends only same-origin JSON
     },
   ]]);
 });
+
+test('confirmation text accepts its exact bounds without trimming or altering the directive', () => {
+  for (const [title, summary] of [['', ''], ['t'.repeat(199), 's'.repeat(239)], ['t'.repeat(200), 's'.repeat(240)]]) {
+    const value = { ...directive, title, summary };
+    assert.deepEqual(parseToolConfirmation({ value }), value);
+  }
+  for (const value of [{ ...directive, title: 't'.repeat(201) }, { ...directive, summary: 's'.repeat(241) }]) {
+    assert.equal(parseToolConfirmation({ value }), null);
+  }
+});
+
+test('confirmation ids require exactly 22 URL-safe characters and reject surrounding junk', () => {
+  const valid = { ...directive, challengeId: 'Aa0_-'.repeat(4) + 'Z9' };
+  assert.deepEqual(parseToolConfirmation({ value: valid }), valid);
+  for (const challengeId of ['', 'a'.repeat(21), 'a'.repeat(23), '!'.repeat(22), `!${valid.challengeId}`]) {
+    assert.equal(parseToolConfirmation({ value: { ...valid, challengeId } }), null, JSON.stringify(challengeId));
+  }
+});
+
+test('confirmation rejects a final newline after an otherwise valid challenge id', () => {
+  assert.equal(parseToolConfirmation({ value: { ...directive, challengeId: `${directive.challengeId}\n` } }), null);
+});
+
+test('a failure reading live confirmation credentials refuses the send without a request', async () => {
+  for (const cause of [new Error('binding closed'), 'binding closed']) {
+    const requests: unknown[] = [];
+    const accepted = await confirmSiteAssistantTool({ challengeId: directive.challengeId, allow: true }, {
+      headers: () => { throw cause; },
+      fetch: async (...args) => { requests.push(args); return new Response(null, { status: 204 }); },
+    });
+    assert.equal(accepted, false);
+    assert.deepEqual(requests, []);
+  }
+});

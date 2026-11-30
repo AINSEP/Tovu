@@ -292,3 +292,72 @@ it("Stop aborts an in-flight answer without posting a second cancellation for th
   assert.deepEqual(errors, []);
   assert.deepEqual(completed, [[]]);
 });
+
+for (const message of [undefined, "Allow search?"]) {
+  it(`an approval with message=${String(message)} renders an empty summary and resumes a denial`, { timeout: 3_000 }, async () => {
+    const requests: Record<string, unknown>[] = [];
+    const cards: (ToolConfirmationDirective | null)[] = [];
+    let show!: () => void, finish!: () => void;
+    const visible = new Promise<void>(resolve => { show = resolve; });
+    const completed = new Promise<void>(resolve => { finish = resolve; });
+    const events: AgentEvent[] = [], errors: Error[] = [];
+    const transport = createSiteAssistantTransport({}, {
+      onToolConfirmation: ({ directive }) => { cards.push(directive); if (directive) show(); },
+      fetch: async (url, init) => {
+        const body = JSON.parse(String(init?.body)) as { threadId: string; runId: string };
+        requests.push(body);
+        if (url !== "/api/site-assistant/chat" || requests.length > 2) throw new Error("unexpected approval POST");
+        const ids = { threadId: body.threadId, runId: body.runId };
+        const start = frame({ type: "RUN_STARTED", ...ids });
+        return sse(requests.length === 1 ? start + frame({ type: "RUN_FINISHED", ...ids,
+          outcome: { type: "interrupt", interrupts: [{ id: CHALLENGE, reason: "confirmation", message }] },
+        }) : start + text("denied", "The action was declined.") + frame({ type: "RUN_FINISHED", ...ids }));
+      },
+    });
+    await transport.startRun({ history: [{ id: "u", role: "user", content: "search" }], signal: new AbortController().signal }, {
+      onEvent: event => events.push(event), onError: error => errors.push(error), onDone: finish,
+    });
+    await visible;
+    assert.deepEqual(cards, [{ kind: "tool_confirmation", challengeId: CHALLENGE, title: message ?? "", summary: "" }]);
+    assert.equal(await transport.answerApproval({ challengeId: CHALLENGE, allow: false }), true);
+    await completed;
+    assert.deepEqual(requests[1], {
+      threadId: requests[0]!.threadId, runId: requests[1]!.runId, parentRunId: requests[0]!.runId,
+      state: null, messages: [], tools: [], context: [],
+      resume: [{ interruptId: CHALLENGE, status: "resolved", payload: "deny" }],
+    });
+    assert.notEqual(requests[1]!.runId, requests[0]!.runId);
+    assert.equal(requests.length, 2);
+    assert.deepEqual(events, [{ kind: "text", text: "The action was declined." }]);
+    assert.deepEqual(errors, []);
+    assert.equal(cards.at(-1), null);
+  });
+}
+
+for (const [id, message] of [["short", "Allow search?"], [CHALLENGE, "t".repeat(201)], [CHALLENGE, `Allow: ${"s".repeat(241)}`]]) {
+  it(`an invalid approval id/title/summary (${id}, ${message.length}) fails closed`, { timeout: 3_000 }, async () => {
+    const requests: unknown[] = [], cards: (ToolConfirmationDirective | null)[] = [], errors: string[] = [], events: AgentEvent[] = [];
+    let finish!: () => void;
+    const completed = new Promise<void>(resolve => { finish = resolve; });
+    const transport = createSiteAssistantTransport({}, {
+      onToolConfirmation: ({ directive }) => { cards.push(directive); },
+      fetch: async (_url, init) => {
+        const body = JSON.parse(String(init?.body)) as { threadId: string; runId: string };
+        requests.push(body);
+        const ids = { threadId: body.threadId, runId: body.runId };
+        return sse(frame({ type: "RUN_STARTED", ...ids }) + frame({ type: "RUN_FINISHED", ...ids,
+          outcome: { type: "interrupt", interrupts: [{ id, reason: "confirmation", message }] },
+        }));
+      },
+    });
+    await transport.startRun({ history: [{ id: "u", role: "user", content: "search" }], signal: new AbortController().signal }, {
+      onEvent: event => events.push(event), onError: error => errors.push(error.message), onDone: finish,
+    });
+    await completed;
+    assert.deepEqual(errors, ["Couldn't get an answer from this site. Reload the page and try again."]);
+    assert.deepEqual(events, []);
+    assert.deepEqual(cards, [null]);
+    assert.equal(await transport.answerApproval({ challengeId: id!, allow: true }), false);
+    assert.equal(requests.length, 1);
+  });
+}

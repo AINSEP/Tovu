@@ -44,3 +44,15 @@ it("does not mistake a server message containing a network phrase for a browser 
   assert.equal(error.message, "Couldn't get an answer: Load failed because the article was removed. Try again.");
   assert.equal(error.cause, original);
 });
+
+it("keeps falsy non-null reasons and treats null as an unclassified failure", () => {
+  for (const [reason, message] of [
+    [0, "Couldn't get an answer: 0. Try again."],
+    [false, "Couldn't get an answer: false. Try again."],
+    [null, "Couldn't get an answer from this site. Reload the page and try again."],
+  ] as const) {
+    const error = visitorFacingError({ error: reason });
+    assert.equal(error.message, message);
+    assert.equal(error.cause, reason);
+  }
+});
