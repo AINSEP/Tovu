@@ -145,21 +145,11 @@ function assertGeminiValid(descriptor: ToolDescriptor): number {
   return nodes.length;
 }
 
-test("EVERY wired tool's outbound Gemini schema is structurally valid — the whole catalog, not a sample", () => {
-  const descriptors = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: fakeRouteDeps() }), { surfaces: undefined, options: { contributions, permanentDeletePolicy: ALL_CHAT_DELETE_TOOLS } }).map((registration) => registration.descriptor);
-
-  // A guard on the guard: if the registry ever comes back empty (a deps-shape change silently
-  // breaking the build above, say), every assertion below would vacuously pass and this file would
-  // report green while validating nothing at all — the exact failure mode it exists to prevent.
-  assert.ok(descriptors.length > 100, `expected the full wired catalog, got ${descriptors.length} descriptors`);
-
-  // Validate outbound bytes before the inventory pin so catalog growth cannot mask schema errors.
-  let nodeCount = 0;
-  for (const descriptor of descriptors) nodeCount += assertGeminiValid(descriptor);
-
+// Keep the inventory failure separate so a schema failure cannot hide a stale domain pin.
+test("the Gemini catalog includes exactly the required first-party contributor domains", () => {
   // Required first-party inventory, independent of the installer's returned list.
   assert.deepEqual(contributions.contributors.list({}).map(({ domain }) => domain).sort(), [
-    "agent-plugin-connect", "agent-plugin-search", "agent-plugins-install", "analytics", "assistant-history", "change-sets", "comments", "commerce", "consent",
+    "agent-pause", "agent-plugin-connect", "agent-plugin-search", "agent-plugins-install", "analytics", "assistant-history", "change-sets", "comments", "commerce", "consent",
     "content-duplication", "content-stats", "content-types", "credential-copy", "credential-save", "custom-credentials",
     "database", "database-transfer", "deploy-ops", "deployments", "domain-dns", "email-templates", "entries",
     "external-mcp", "external-mcp-operations", "files-copy", "forms", "fs-files", "identity",
@@ -168,11 +158,28 @@ test("EVERY wired tool's outbound Gemini schema is structurally valid — the wh
     "observability", "pages", "permanent-delete", "plugin-source", "plugins", "plugins-install", "post", "post-preview", "project-keys", "provider-status", "publish-content",
     "publish-content-disconnect", "recovery", "redirects", "search", "seo", "settings", "settings-ui-locales", "visitor-tools",
     "site-backup", "site-evidence", "site-guide", "site-inspection", "site-update", "sites", "sites-list", "skills-install", "source-control",
-    "static-publish", "system-mail", "system-mail-delivery", "system-mail-providers", "system-server-logs", "taxonomy", "theme-duplicate", "theme-import-file", "theme-preview-switcher", "theme-set-active", "theme-set-page-published", "theme-trash",
+    "static-publish", "system-mail", "system-mail-delivery", "system-mail-providers", "system-server-logs", "system-storage", "taxonomy", "theme-duplicate", "theme-import-file", "theme-preview-switcher", "theme-set-active", "theme-set-page-published", "theme-trash",
     "themes", "trash", "web", "web-screenshot", "widgets", "workspace",
   ].sort());
   assert.deepEqual(contributions.derivedContributors.list({}).map(({ domain }) => domain), ["trash-item"]);
-  for (const id of ["search_query", "search_status", "search_reindex", "search_set_provider"]) assert.ok(descriptors.some(tool => tool.id === id), `${id}: built and validated`);
+});
+
+test("EVERY wired tool's outbound Gemini schema is structurally valid — the whole catalog, not a sample", () => {
+  const descriptors = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: fakeRouteDeps() }), { surfaces: undefined, options: { contributions, permanentDeletePolicy: ALL_CHAT_DELETE_TOOLS } }).map((registration) => registration.descriptor);
+
+  // A guard on the guard: if the registry ever comes back empty (a deps-shape change silently
+  // breaking the build above, say), every assertion below would vacuously pass and this file would
+  // report green while validating nothing at all — the exact failure mode it exists to prevent.
+  assert.ok(descriptors.length > 100, `expected the full wired catalog, got ${descriptors.length} descriptors`);
+
+  // Validate outbound bytes independently of the inventory pin so catalog growth cannot mask schema errors.
+  let nodeCount = 0;
+  for (const descriptor of descriptors) nodeCount += assertGeminiValid(descriptor);
+
+  // These schemas stay published without serving ports; only executing the handlers needs them.
+  for (const id of ["search_query", "search_status", "search_reindex", "search_set_provider", "resume_agent_work", "site_storage_report", "site_storage_cleanup"]) {
+    assert.ok(descriptors.some(tool => tool.id === id), `${id}: built and validated`);
+  }
 
   for (const id of ALL_CHAT_DELETE_TOOLS.allowedToolIds) {
     assert.ok(descriptors.some(tool => tool.id === id), `${id}: opted-in schemas must be validated too`);
