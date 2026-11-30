@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { act } from 'react';
-import { renderHook } from './dom-hook-harness.js';
+import { installDom, renderHook } from './dom-hook-harness.js';
 import { deferred, site } from './app-hooks.test-support.js';
 import { startImportedSite, useStartImported } from './use-start-imported.hooks.js';
 
@@ -81,4 +81,27 @@ test('the import handler shows a toast only for a failed start and applies the r
   assert.deepEqual(requests, [{ id: 'new' }, { id: 'new' }]);
   assert.deepEqual(applied.slice(2), [{ ...imported, status: 'starting' }, running]);
   assert.equal(toasts.length, 1);
+});
+
+test('the default import handler starts through the preload and applies its running record without a toast', async (t) => {
+  const window = installDom();
+  const previous = Object.getOwnPropertyDescriptor(window, 'tovuRunner');
+  t.after(() => {
+    if (previous) Object.defineProperty(window, 'tovuRunner', previous);
+    else Reflect.deleteProperty(window, 'tovuRunner');
+  });
+  const running = { ...imported, status: 'running' as const, port: 4319 };
+  const requests: { id: string }[] = [];
+  Object.defineProperty(window, 'tovuRunner', { configurable: true, value: {
+    startSite: async (input: { id: string }) => { requests.push(input); return running; },
+  } });
+  const applied: unknown[] = [];
+  const toasts: unknown[] = [];
+  const hook = renderHook({ t, useHook: () => useStartImported({
+    applyRecord: (record) => applied.push(record), showToast: (toast) => toasts.push(toast),
+  }) });
+  await act(() => hook.current()(imported));
+  assert.deepEqual(requests, [{ id: 'new' }]);
+  assert.deepEqual(applied, [{ ...imported, status: 'starting' }, running]);
+  assert.deepEqual(toasts, []);
 });

@@ -1094,3 +1094,13 @@ test("installElectronDist names the folder it could not fill when the download f
   assert.throws(() => installElectronDist({ electronDir }, { stdio: "ignore" }),
     { message: `Electron's install.js exited with 3, so the Electron runtime could not be downloaded into ${path.join(electronDir, "dist")}. Check the network, then stage again.` });
 });
+
+test("installElectronDist reports the terminating signal when its installer has no exit code", t => {
+  const electronDir = fs.mkdtempSync(path.join(os.tmpdir(), "electron-dist-signal-"));
+  t.after(() => fs.rmSync(electronDir, { recursive: true, force: true }));
+  // A tiny local installer fixture terminates only its own child process; no download runs.
+  fs.writeFileSync(path.join(electronDir, "install.js"), 'process.kill(process.pid, "SIGTERM");');
+  assert.throws(() => installElectronDist({ electronDir }, { stdio: "ignore" }),
+    { name: "Error", message: `Electron's install.js exited with SIGTERM, so the Electron runtime could not be downloaded into ${path.join(electronDir, "dist")}. Check the network, then stage again.` });
+  assert.equal(fs.existsSync(path.join(electronDir, "dist")), false);
+});
