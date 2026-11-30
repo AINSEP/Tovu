@@ -41,7 +41,9 @@ test("export upgrades legacy originals with the current version while preserving
 test("export rewrites legacy original URLs in HTML, inline CSS, XML and JSON, preserving tails and external URLs", async () => {
   const { deps, media, old, canonical } = await fixture();
   const configured = await deps.originRegistry.canonicalOrigin({ workspaceId: deps.workspaceId });
-  const origin = `${configured.scheme}://${configured.host}`;
+  // A verified non-default port is part of the site's origin (as site-exporter writes it); without it
+  // an absolute URL names a different origin and is rightly left alone.
+  const origin = `${configured.scheme}://${configured.host}${configured.port === undefined ? "" : `:${configured.port}`}`;
   const body = `<header><img src="${old}?v=1#mark"></header><footer style="background:url(${old})"></footer>` +
     `<link rel="icon" href="${old}"><image:loc>${origin}${old}</image:loc>{"src":"${old}"}` +
     `<img src="https://foreign.invalid${old}"><img src="${old}.svg"><img src="${old}-other">`;
