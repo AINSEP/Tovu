@@ -35,6 +35,16 @@ test("import forwards --server/--workspace and refuses a non-origin before readi
   await assert.rejects(parse(["import", "--server", "not a url", "--workspace", "ws"]), { name: "ValidationError", message: "import: --server must be an admin server origin." });
 });
 
+test("content export forwards connection/output flags and validates the origin before stdin", async () => {
+  await assert.rejects(parse(["content", "export", "--server", "invalid", "--workspace", "ws", "--out", path.join(root, "content")]),
+    { name: "ValidationError", message: "content export: --server must be an admin server origin." });
+});
+
+test("content import-plan forwards connection/folder flags and validates the origin before stdin", async () => {
+  await assert.rejects(parse(["content", "import-plan", "--server", "invalid", "--workspace", "ws", "--from", missing]),
+    { name: "ValidationError", message: "content import-plan: --server must be an admin server origin." });
+});
+
 test("init forwards --storage to the storage parser", async () => {
   await assert.rejects(parse(["init", path.join(root, "new-site"), "--storage", "floppy"]), { name: "ValidationError" });
 });

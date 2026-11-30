@@ -55,7 +55,8 @@ test("tovu introspect: exits 0 and prints valid JSON describing init/serve/expor
     // "owner-store status|list|put|import" (980a5fcbc, 788ba37b8; secrets only on stdin) and
     // "site rename" (9e6fca547) are registered ahead of it.
     // Owner recovery also registers delete/disconnect and reset-owner; keep both inventories exact.
-    ["owner-store status", "owner-store list", "owner-store put", "owner-store delete", "owner-store import", "owner-store disconnect", "reset-owner", "site rename", "import", "import-local", "sites move-home", "plugin install", "plugin integrity", "init", "agent-plugins token-sign-in", "storage report", "storage move", "storage clean", "storage capabilities", "adopt", "serve", "export", "theme validate", "theme migrate", "theme generate-index", "theme sync-originals", "theme normalize-build", "deploy config"],
+    // T12 adds the logical content transfer leaves immediately after static `export`.
+    ["owner-store status", "owner-store list", "owner-store put", "owner-store delete", "owner-store import", "owner-store disconnect", "reset-owner", "site rename", "import", "import-local", "sites move-home", "plugin install", "plugin integrity", "init", "agent-plugins token-sign-in", "storage report", "storage move", "storage clean", "storage capabilities", "adopt", "serve", "export", "content export", "content import-plan", "theme validate", "theme migrate", "theme generate-index", "theme sync-originals", "theme normalize-build", "deploy config"],
     "introspect must list the real registered commands (nested subcommands flattened to their full invocation path), and exclude itself/help"
   );
 
@@ -94,6 +95,8 @@ test("tovu introspect --format mcp: exits 0 and prints valid MCP tool definition
     "tovu_adopt",
     "tovu_serve",
     "tovu_export",
+    "tovu_content_export",
+    "tovu_content_import-plan",
     "tovu_theme_validate",
     "tovu_theme_migrate",
     "tovu_theme_generate-index",
