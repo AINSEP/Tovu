@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { Validator, type Schema } from '@cfworker/json-schema';
 import { createToolRegistry } from '@jini-ai/core';
 import { createToolExecutor } from '@jini-ai/daemon';
 import { realToolCatalog } from '#src/assistant/__tests__/real-tool-catalog.fixture';
@@ -15,15 +16,18 @@ test('design QA examples use callable production tools and only their supported 
   const { registry, catalog } = await realToolCatalog({});
   try {
     const validation = createToolRegistry({});
+    const schemas = new Map<string, Validator>();
     for (const toolId of new Set(examples.map(example => example.toolId))) {
       assert.ok(registry.has({ toolId }), `${toolId} must be callable`);
       const descriptor = registry.list({}).find(tool => tool.id === toolId)!;
-      // Retain production admission without capturing, activating or publishing anything.
+      // The registry normalizes input; handlers own schema validation. Check the raw examples too.
+      schemas.set(toolId, new Validator(descriptor.inputSchema as Schema));
       validation.register({ descriptor, policy: { authorize: () => 'allow' }, handler: async ctx => ctx.input });
     }
     const executor = createToolExecutor({ registry: validation });
     const execute = ({ toolId, input }: Example) => executor.execute({ toolId, input, principal: { id: 'qa-schema' }, run: { id: 'qa-schema' } });
     for (const example of examples) {
+      assert.equal(schemas.get(example.toolId)!.validate(example.input).valid, true, example.toolId);
       const result = await execute(example);
       assert.equal(result.status, 'completed', `${example.toolId}: ${result.error}`);
       assert.deepEqual(result.output, example.input);
@@ -35,10 +39,10 @@ test('design QA examples use callable production tools and only their supported 
       assert.equal(example.input.fullPage, true);
     }
     for (const input of [{ sitePath: '/about', viewport: 390 }, { sitePath: '/about', viewport: 'mobile', width: 390 }]) {
-      assert.equal((await execute({ toolId: 'web_screenshot_page', input })).status, 'failed', 'QA must not invent arbitrary viewport inputs');
+      assert.equal(schemas.get('web_screenshot_page')!.validate(input).valid, false, 'QA must not invent arbitrary viewport inputs');
     }
     for (const extra of [{ themeId: 'reference-copy' }, { viewport: 'mobile' }]) {
-      assert.equal((await execute({ toolId: 'content_post_preview', input: { id: 'draft-page', ...extra } })).status, 'failed');
+      assert.equal(schemas.get('content_post_preview')!.validate({ id: 'draft-page', ...extra }).valid, false);
     }
   } finally { catalog.dispose(); }
 });

@@ -22,11 +22,12 @@ async function fixture() {
   const crypto = cryptoFixture();
   const repo = new InMemoryCustomCredentialSetRepo();
   let sequence = 0;
+  let providers = [provider];
   // The installed google-login package offers a provider; admission still requires the site's own
   // bundled pin for it, so an installed package alone never makes a login button.
   const loadContributions = createPluginContributionLoader({
     findPackages: async (input: unknown) => { loads.push(input); return [{ trusted: { pluginId: "google-login", packageRoot: "/unused" } }]; },
-    readFile: async () => JSON.stringify({ schemaVersion: 1, providers: [provider] }),
+    readFile: async () => JSON.stringify({ schemaVersion: 1, providers }),
     importModule: async () => { throw new Error("data contributions must never execute plugin code"); },
   }).loadPluginContributions;
   const kernelCalls: string[] = [];
@@ -48,15 +49,20 @@ async function fixture() {
     { ...crypto, repo, idGen: { newId: () => `credential-${++sequence}` } },
     { workspaceId: "ws", label: provider.credentialLabel, category: "general", baseUrl, connection: { token: "client-secret", username: "client-id" } },
   );
-  return { deps, kernelCalls, loads, records, saveClientCard };
+  return { deps, kernelCalls, loads, records, saveClientCard,
+    replaceProviders: (next: typeof providers) => { providers = next; } };
 }
 
-test("the production provider resolver re-reads the installed packages on every call and admits nothing without the site's bundled pin", async () => {
+test("the production provider resolver re-reads installed packages and refuses providers that differ from the site's bundled pin", async () => {
   const f = await fixture();
   await f.saveClientCard();
+  // Google now has a bundled Jini pin. Its exact descriptor is admitted; a changed issuer is not.
+  assert.equal((await f.deps.protocol.resolveProvider({ workspaceId: "ws", providerId: "google" }))?.issuer, provider.issuer);
+  assert.equal((await f.deps.listProviders({ workspaceId: "ws" })).length, 1);
+  f.replaceProviders([{ ...provider, issuer: "https://unreviewed.example" }]);
   assert.equal(await f.deps.protocol.resolveProvider({ workspaceId: "ws", providerId: "google" }), null);
   assert.deepEqual(await f.deps.listProviders({ workspaceId: "ws" }), []);
-  assert.equal(f.loads.length, 2, "each call re-reads the installed packages; nothing is cached at construction");
+  assert.equal(f.loads.length, 4, "each call re-reads the installed packages; nothing is cached at construction");
 });
 
 test("the production OAuth client is the saved client card: username is the client id, the sealed token the secret", async () => {

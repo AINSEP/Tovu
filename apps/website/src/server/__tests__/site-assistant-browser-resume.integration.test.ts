@@ -40,9 +40,14 @@ const NAVIGATE: BrowserAction = { name: 'navigate', toolId: 'page.navigate', inp
 const SUBMIT: BrowserAction = { name: 'submit', toolId: 'page.click', input: { handle: 'visitor-send' }, html: FORM_HTML, terminalText: 'Form submission accepted.' };
 
 async function seedPublicPages({ deps }: { deps: ReturnType<typeof createRouteDeps> }, _optional = {}) {
-  for (const slug of ['contact', 'about']) await deps.postRepo.save(buildPostRecord({
-    id: `joined-${slug}`, workspaceId: deps.workspaceId, slug, title: slug, kind: 'page',
-  }));
+  for (const slug of ['contact', 'about']) {
+    // The memory root already seeds /about; duplicate slugs make navigation select that older row.
+    const existing = await deps.postRepo.findBySlug({ workspaceId: deps.workspaceId, slug });
+    if (existing) await deps.postRepo.hardDelete({ workspaceId: deps.workspaceId, id: existing.id });
+    await deps.postRepo.save(buildPostRecord({
+      id: `joined-${slug}`, workspaceId: deps.workspaceId, slug, title: slug, kind: 'page',
+    }));
+  }
 }
 
 async function boot({ t }: { t: TestContext }, { action = CLICK }: { action?: BrowserAction } = {}) {

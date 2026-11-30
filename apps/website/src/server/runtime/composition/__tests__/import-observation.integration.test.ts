@@ -163,7 +163,9 @@ test("a plugin refusal keeps its 500 envelope and logs its cause once", async t 
 test("a full disk preserves the shared 507 refusal without failing the import operation", async () => {
   const observed = recordingPort(), h = fixture({ port: observed.port }), input = await confirmed({ h });
   const error = new DatabaseDiskSpaceError({ freeBytes: 0, requiredBytes: 1024 });
-  h.deps.dbOps = { ...h.deps.dbOps, captureRestorePoint: async () => { throw error; } };
+  // The memory adapter's methods live on its prototype; spreading it alone drops getCapabilities.
+  h.deps.dbOps = { ...h.deps.dbOps, getCapabilities: h.deps.dbOps.getCapabilities.bind(h.deps.dbOps),
+    captureRestorePoint: async () => { throw error; } };
   const response = await h.post({ step: "execute", body: input });
   assert.deepEqual(response, { status: 507, body: { code: "INSUFFICIENT_STORAGE", error: error.message } });
   assertImport({ observed, outcome: { outcome: "refused", failed: false } });

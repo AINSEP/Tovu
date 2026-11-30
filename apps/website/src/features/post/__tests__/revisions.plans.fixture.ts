@@ -30,11 +30,13 @@ async function populateHistory({ kernel, repo }: RevisionFixture, _optional = {}
   const json = JSON.stringify(revision({}).stateJson);
   const state = kernel.dialect === "sqlite" ? sql`${json}` : sql`CAST(${json} AS jsonb)`;
   // Direct bulk insertion is fixture setup only; both queries being explained run via the real repo.
+  // Keep each key selective independently. Splitting all noise equally between the two keys makes
+  // PG estimate their conjunction as a quarter of the table and reasonably prefer a sequential scan.
   await kernel.execute(sql`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 4096)
     INSERT INTO post_revisions (id, post_id, workspace_id, seq, op, state_json, content_hash, actor_id, recorded_at)
     SELECT 'noise-' || CAST(i AS text),
-      CASE WHEN i % 2 = 0 THEN 'post-a' ELSE 'noise-' || CAST(i AS text) END,
-      CASE WHEN i % 2 = 0 THEN 'noise-' || CAST(i AS text) ELSE 'ws-a' END,
+      CASE WHEN i % 32 = 0 THEN 'post-a' ELSE 'noise-' || CAST(i AS text) END,
+      CASE WHEN i % 32 = 1 THEN 'ws-a' ELSE 'noise-' || CAST(i AS text) END,
       i, 'create', ${state}, 'fixture-noise', 'fixture-actor', '2026-11-29T00:00:00.000Z' FROM n`);
   await kernel.execute(sql`ANALYZE post_revisions`);
   return { first, second };

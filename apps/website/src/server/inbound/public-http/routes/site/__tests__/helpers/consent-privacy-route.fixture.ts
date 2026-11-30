@@ -16,7 +16,6 @@ import { dispatchHttpRequest } from '#src/server/__tests__/helpers/in-process-ht
 
 export const THEME_POLICY = 'Theme-authored privacy information';
 export const OWNER_POLICY = 'Owner-authored privacy information';
-const LOADER = '<script src="/_consent/load.js" defer data-jini-consent-loader></script>';
 
 /** Real static-page inputs; the owner may choose either this policy or the CMS Page at its slug. */
 export function privacyRouteTheme(_required: Record<string, never>, _optional = {}): DiscoveredTheme {
@@ -26,8 +25,8 @@ export function privacyRouteTheme(_required: Record<string, never>, _optional = 
     dir: '/nonexistent/consent-privacy-route-theme', tokens: {}, tokensLight: {}, templates: {},
     liquidTemplates: {}, handlebarsTemplates: {}, partials: {}, css: '', source: 'site', status: 'valid', errors: [],
     pages: {
-      index: `<!doctype html><html><head>${LOADER}</head><body><main>Home</main></body></html>`,
-      privacy: `<!doctype html><html><head>${LOADER}</head><body><main>${THEME_POLICY}</main></body></html>`,
+      index: '<!doctype html><html><head></head><body><main>Home</main></body></html>',
+      privacy: `<!doctype html><html><head></head><body><main>${THEME_POLICY}</main></body></html>`,
     },
   };
 }
@@ -52,7 +51,8 @@ export async function privacyRouteFixture({ t }: { t: TestContext }, { collision
   t.after(() => rm(directory, { recursive: true, force: true }));
   deps.siteBinding = { ...deps.siteBinding, dir: directory };
   deps.themes = [privacyRouteTheme({})];
-  deps.cookieConsent = createSiteCookieConsentDeps({ workspaceId: deps.workspaceId, loadContributions: async () => [] });
+  deps.cookieConsent = createSiteCookieConsentDeps({ workspaceId: deps.workspaceId,
+    loadContributions: async () => ({ items: [], refusals: [] }) });
   if (collision) await addRouteContent({ deps, slug: 'privacy', title: 'Unrelated article', kind: 'post' });
   // Memory composition deliberately omits this production bootstrap; invoke its real host binding.
   await ensureSiteConsentPrivacy({ deps: Promise.resolve(deps) });
@@ -60,9 +60,11 @@ export async function privacyRouteFixture({ t }: { t: TestContext }, { collision
   const config = await readSiteConsentAuthoringSettings({ settingsRepo: deps.settingsRepo, workspaceId: deps.workspaceId });
   const page = await deps.postRepo.findBySlug({ workspaceId: deps.workspaceId, slug: config.privacyPolicyUrl.slice(1) });
   assert.ok(page, 'bootstrap must create and link a stored Page');
-  // Give the audit its own complete public document; the minimal theme has no CMS page shell.
-  await addRouteContent({ deps, slug: 'consent-proof', title: 'Consent proof', kind: 'page',
-    html: `<!doctype html><html><head>${LOADER}</head><body><main>Consent proof</main></body></html>` });
+  // A bare inner-HTML Page receives the real CMS shell and conditional consent assets.
+  // Authored loader tags survive OFF mode and must not be planted by this fixture.
+  const proof = await addRouteContent({ deps, slug: 'consent-proof', title: 'Consent proof', kind: 'page',
+    html: '<main>Consent proof</main>' });
+  await deps.postRepo.save({ ...proof, templateChoice: '' });
   const app = createApp(deps);
   const auditApp = createApp(deps, { consentAudit: true });
   const service = createSiteConsentService({ ports: { ...siteConsentPorts({ deps }),

@@ -398,7 +398,8 @@ test("W1 imports stage with provenance and only the named approved cutover", asy
     }
     assert.doesNotMatch(text, /move the original|first move that original|activate the finished theme/i, "staging never automatically moves or activates the current site");
   }
-  assert.match(mapping, /source-path → entry-id mapping/, "repeat imports retain source provenance");
+  assert.match(mapping, /source-URL\/source-path → saved-id mapping/, "repeat imports retain source provenance for URL and folder sources");
+  assert.match(mapping, /This includes pages, posts, menus and forms\./, "provenance covers every imported record kind");
   assert.match(await importGuidance(), /Preview draft home by entry ID\. Check `\/` only after the agreed switch\./, "homepage checks follow draft staging and approved cutover");
 });
 

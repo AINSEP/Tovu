@@ -60,7 +60,7 @@ test("a declined assistant pull leaves content untouched and opens no import", a
   const h = await pullObservationFixture();
   const result = await executePull({ h }, { decision: "cancel" });
   assert.equal(result.status, "completed", JSON.stringify(result));
-  assert.deepEqual(result.output, { executed: false });
+  assert.deepEqual(result.output, { executed: false, cancelled: true, note: "The user cancelled. Nothing was changed." });
   assert.deepEqual(h.effects, []);
   assert.equal(h.restorePoints.size, 0);
   assert.equal(h.destination.size, 0);

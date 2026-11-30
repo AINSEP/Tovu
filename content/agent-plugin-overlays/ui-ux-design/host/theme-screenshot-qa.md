@@ -4,7 +4,10 @@ For theme-from-reference work, the screenshot loop is a release gate. Capture th
 theme at 360, 390, 768, 1024, 1280 and 1440px viewport widths, including full-page views and close
 views of every hero and section headline. Inspect the final saved version after fonts and images
 load. A desktop and phone screenshot alone does not establish a pass at the widths between them.
-Save requested site work using the site’s tools. Discover `web_screenshot_page` with `search_tools`
+Save requested site work using the site’s tools. Preview a draft by entry ID.
+A public-route screenshot checks only the page served at that address.
+The presets are desktop 1280px, tablet 768px and mobile 375px.
+Discover `web_screenshot_page` with `search_tools`
 and `describe_tool`: it offers three named presets, `desktop`, `tablet` and `mobile`, and cannot
 request arbitrary widths. Capture all three supported presets. Read the returned `viewportSize`
 width and height for the CSS viewport; the encoded image's `width` and `height` can differ from
