@@ -123,3 +123,39 @@ test("the process-wide approval cap is shared across owners and Stop frees a slo
   assert.equal(f.deadlines().length, 50);
   assert.deepEqual(f.answers, []);
 });
+
+test("shutdown forgets every owner's checkpoint and cancels timers without answering the daemon", async () => {
+  const f = fixture();
+  assert.equal(f.parkAdminApproval({ ...RUN, card: CARD }), "interrupt-1");
+  assert.equal(f.parkAdminApproval({ ...RUN, owner: "owner-5", card: CARD }), "interrupt-2");
+  assert.deepEqual(f.deadlines(), [901_000, 901_000]);
+
+  f.shutdownAdminApprovals();
+
+  assert.deepEqual(f.deadlines(), []);
+  assert.equal(await f.redeem({ ...RESUME, interruptId: "interrupt-1" }), "expired");
+  assert.equal(await f.redeem({ ...RESUME, owner: "owner-5", interruptId: "interrupt-2" }), "expired");
+  assert.deepEqual(f.answers, []);
+});
+
+test("a distant card deadline cannot extend the fifteen-minute approval lifetime", async () => {
+  const f = fixture();
+  assert.equal(f.parkAdminApproval({ ...RUN, card: { ...CARD, expiresAtMs: 3_601_000 } }), "interrupt-1");
+  f.advanceTo(900_999);
+  assert.deepEqual(f.deadlines(), [901_000]);
+  f.advanceTo(901_000);
+  assert.equal(await f.redeem({ ...RESUME, interruptId: "interrupt-1", decision: "allow" }), "expired");
+  assert.deepEqual(f.deadlines(), []);
+  assert.deepEqual(f.answers, []);
+});
+
+test("foreign owners and mismatched resume coordinates cannot answer a parked exchange", async () => {
+  for (const mismatch of [{ owner: "other-owner" }, { threadId: "other-thread" }, { parentRunId: "other-run" }]) {
+    const f = fixture();
+    assert.equal(f.parkAdminApproval({ ...RUN, card: CARD }), "interrupt-1");
+    assert.equal(await f.redeem({ ...RESUME, interruptId: "interrupt-1", ...mismatch }), "expired");
+    assert.deepEqual(f.answers, []);
+    f.shutdownAdminApprovals();
+    assert.deepEqual(f.deadlines(), []);
+  }
+});
