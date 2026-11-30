@@ -95,3 +95,11 @@ Dispatched g11. Running: g09, g10, g11.
 **g11** (16 files): all green, all stale tests (no source change): members OIDC registrars read deps.members.workspaceId; owner recovery check removed as impossible (f44f127521); key-order pin expands helper spreads; calendly id jini/calendly (87775ab4aa); CLI stdout/stderr ports take {message}; fly host-signals (34 tests) — LEGACY_DEPLOYMENT_ADVICE + userMcp default-on (MCP-DEFAULT 2026-11-10); requireDeployPlatform / DEPLOY_TARGETS_FILENAME from @jini-ai/devops; source-control default credential via Jini resolver + httpClient port; google-login exports U1 check; Jini credential-card skill wording.
 - Commits 68ba52fa9f..af07b81a4f (11).
 Dispatched g12. Running: g09, g10, g12.
+
+## 2026-11-30T08:26:01Z — PROGRESS (g09 done)
+
+**g09** (16 listed; 13 needed work): 11 green. Code fix: composition/modules/trash.ts restore kind gate passed whole route deps into Jini's mayActOnEntityType, whose spread read the userRepo getter → now passes only {workspaceId, registry, authorize}. Stale: user/role/policy editor version; mountGuards reporter port (b1dbd2f6f1); render golden re-pinned (jini-form-success 3d5af1d821, @jini-ai/chat 0.7.3-next.4 bubble CSS); tiptap upload constants moved; route errors to bound reporter (f612077411) / res.locals.failureReporter; commerce purchase order of refusals; commerce-strip-parity columns 0043–0050; site-chat-selection awaited settings readiness (boot race).
+- REAL BUG: assistant/__tests__/integration/component-catalog-routes.integration.test.ts :: the real daemon answers component-catalog search… — since 84563f1c38 /api/components needs a live run credential; test only has proxy token; needs a run-start harness with fake agent. Owner.
+- REAL BUG: http/site/__tests__/worker-import-graph.test.ts :: public page requests do not load feature-wide barrels — pages/response.ts + pages/pre-consent-cache.ts import CONFIG_ID/CONSENT_COOKIE from @jini-ai/cookie-consent root (9957b33601, after the 11-20 rule). Needs a Jini ./contract subpath export or a test allowlist entry. Owner.
+- Commits 346b07d093..d44e1ec63f (12).
+Dispatched a01 (admin). Running: g10, g12, a01.
