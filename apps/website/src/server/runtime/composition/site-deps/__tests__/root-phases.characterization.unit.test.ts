@@ -7,6 +7,7 @@ import ts from "typescript";
 // statements each phase took in their root order, and that getter inputs are only read lazily.
 const DEPS = new URL("../../deps.ts", import.meta.url);
 const BOOT = new URL("../boot-phases.ts", import.meta.url);
+const PROVIDER_BOOT = new URL("../provider-boot.ts", import.meta.url);
 const ASSEMBLY = new URL("../assembly-phases.ts", import.meta.url);
 const parse = (url: URL): ts.SourceFile => ts.createSourceFile(url.pathname, fs.readFileSync(url, "utf8"), ts.ScriptTarget.Latest, true);
 const firstLine = (node: ts.Node): string => node.getText().split("\n")[0].trim();
@@ -25,7 +26,7 @@ function eagerReads(statements: readonly ts.Node[], getters: readonly string[]):
   for (const statement of statements) visit(statement, false);
   return eager;
 }
-const fileOf = (name: string): URL => (["assembleRouteDepsPhase","finishRouteDepsPhase"].includes(name) ? ASSEMBLY : BOOT);
+const fileOf = (name: string): URL => (name === "composeSiteProviderBoot" ? PROVIDER_BOOT : ["assembleRouteDepsPhase","finishRouteDepsPhase"].includes(name) ? ASSEMBLY : BOOT);
 
 test("R: the root is its fixed points and the phase calls, in order", () => {
   const expected: readonly string[] = [
@@ -44,11 +45,7 @@ test("R: the root is its fixed points and the phase calls, in order", () => {
     "await warnCompositionChatOrphans({ dbPath, store, kernel, chatDbPath });",
     "const mediaProviders = await loadMediaProviderRegistry({ workspaceId, loadContribution",
     "const { postSearchBackfillReady, clock, idGen, reportToolAuditError, pluginActivationRepo,",
-    "await normalizeSiteVaultAtBoot({ kernel, workspaceId, siteDir: siteDirForKeyring, clock },",
-    "const { siteAssistantCredentialRepo, externalMcpServerRepo, externalMcpOAuthDevices, siteR",
-    "const { providerConfigSource: savedProviderConfig, projectId, projectVault, projectStore, ",
-    "const { providerConfigSource, customCredentialSetRepo } = composeProviderConfigSource({ sa",
-    "const providerPlugins = await providerPluginBoot({ overrides })({",
+    "const { siteAssistantCredentialRepo, externalMcpServerRepo, externalMcpOAuthDevices, siteReferenceRepo, projectKeyReferences,",
     "const { projectKeys, observability, tracker, aiTraceSink } = composeProviderLifecyclePhase",
     "formCollectionProviders = () => providerPlugins.formCollectionProviders?.() ?? createFormC",
     "setServerLogTraceReader({ traceIds: () => observability.activeTraceIds?.() });",
@@ -92,6 +89,13 @@ test("R: each phase holds its root statements in root order", () => {
       "const { entryRepo, sqliteEntryTermRepo, taxonomyRepo, termRepo, taxonomyRevisionRepo, stampWatermark",
       "const { formSubmissionRepo, contentTypeRepo, contentTypeIndexProvisioner, commentsModule, commentsCa",
       "const { runtimeMode, siteDirForKeyring, memberRepo, newsletterKeyring, newsletterSubscriberDirectory"
+    ],
+    "composeSiteProviderBoot": [
+      "await normalizeSiteVaultAtBoot({ kernel, workspaceId, siteDir: siteDirForKeyring, clock },",
+      "const { siteAssistantCredentialRepo, externalMcpServerRepo, externalMcpOAuthDevices, siteR",
+      "const { providerConfigSource: savedProviderConfig, projectId, projectVault, projectStore, ",
+      "const { providerConfigSource, customCredentialSetRepo } = composeProviderConfigSource({ sa",
+      "const providerPlugins = await providerPluginBoot({ overrides })({",
     ],
     "composeProviderLifecyclePhase": [
       "onStoreClose({ registration: async () => {",
@@ -144,6 +148,6 @@ test("R: each phase holds its root statements in root order", () => {
 });
 
 test("R: getter inputs are only read lazily", () => {
-  const getters: Record<string, readonly string[]> = {"composeStoragePhase":["lifecycleTracker","workspaceId","settingsRepo","observability","routeDeps"],"composeSiteServicesPhase":["lifecycleTracker","routeDepsBuiltForPluginHost","formCollectionProviders","assetBlobRepo","mediaRepo","postRepo","mediaContentTypeStore","routeDeps"],"composeProviderLifecyclePhase":["bindSharedApiOAuth"],"composeInstrumentedContentPhase":[],"composePublishingPhase":[],"assembleRouteDepsPhase":[],"finishRouteDepsPhase":[]};
+  const getters: Record<string, readonly string[]> = {"composeStoragePhase":["lifecycleTracker","workspaceId","settingsRepo","observability","routeDeps"],"composeSiteServicesPhase":["lifecycleTracker","routeDepsBuiltForPluginHost","formCollectionProviders","assetBlobRepo","mediaRepo","postRepo","mediaContentTypeStore","routeDeps"],"composeSiteProviderBoot":[],"composeProviderLifecyclePhase":["bindSharedApiOAuth"],"composeInstrumentedContentPhase":[],"composePublishingPhase":[],"assembleRouteDepsPhase":[],"finishRouteDepsPhase":[]};
   for (const [name, list] of Object.entries(getters)) assert.deepEqual(eagerReads(bodyOf(parse(fileOf(name)), name), list), [], name);
 });

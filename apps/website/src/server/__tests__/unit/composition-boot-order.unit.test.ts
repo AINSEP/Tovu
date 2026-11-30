@@ -179,21 +179,37 @@ test("createSiteRouteDeps prelude: store open, then the awaited workspace, deny 
   // Top-level (two-space indented) awaits only: nested async closures may await freely.
   const topLevelAwaits = body.slice(firstBootPromise).match(/^  (?:const [^=]+= )?await[^\n]*/gm) ?? [];
   // Later composition steps that must await (each boot promise above carries its own .catch):
-  // the project store open (09f93109d7), provider plugin boot (ca96ee648d) and the content
-  // analytics bus subscriptions (b46eb6e29a). Any other new top-level await fails here.
+  // the provider phase retains the project store open (09f93109d7) and provider boot
+  // (ca96ee648d); content analytics subscriptions (b46eb6e29a) remain in the root.
+  // Any other new top-level await fails here; the phase awaits are pinned below.
   assert.deepEqual(topLevelAwaits, [
-    "  await normalizeSiteVaultAtBoot({ kernel, workspaceId, siteDir: siteDirForKeyring, clock }, {",
-    "  const { providerConfigSource: savedProviderConfig, projectId, projectVault, projectStore, siteId: projectSiteId } = await composeProviderConfig({ overrides, runtimeMode, onStoreClose, binding: resolvedSiteBinding, references: projectKeyReferences,",
-    "  const providerPlugins = await providerPluginBoot({ overrides })({",
+    "  const { siteAssistantCredentialRepo, externalMcpServerRepo, externalMcpOAuthDevices, siteReferenceRepo, projectKeyReferences, projectVault, projectStore, projectSiteId, providerConfigSource, customCredentialSetRepo, providerPlugins } = await composeSiteProviderBoot({",
     "  await registerContentAnalytics({ deps: { bus, tracker, workspaceId } });",
-  ], "only the fenced vault normalization and the listed composition steps may await after boot promises start");
+  ], "only the fenced provider boot phase and content analytics may await after boot promises start");
   const keyring = indexOfAnchor(body, "composeSiteServicesPhase(");
   indexOfAnchor(services, "composeSiteKeysMembers(");
   indexOfAnchor(functionBody(readCode("server/runtime/composition/site-deps/site-keys-members.ts"), "export function composeSiteKeysMembers("), "const siteAssistantSecretKeyring = new EnvOrFileKeyring(");
+  const providerBoot = indexOfAnchor(body, "await composeSiteProviderBoot(");
+  const lifecycle = indexOfAnchor(body, "composeProviderLifecyclePhase(");
+  assert.ok(keyring < providerBoot && providerBoot < lifecycle, "keyring construction precedes the awaited provider phase, then lifecycle wiring");
+});
+
+test("site provider boot: vault normalization, project settings and providers retain their awaited order", () => {
+  const body = functionBody(readCode("server/runtime/composition/site-deps/provider-boot.ts"), "export async function composeSiteProviderBoot(");
+  const awaits = body.match(/^  (?:const [^=]+= )?await[^\n]*/gm) ?? [];
+  assert.deepEqual(awaits, [
+    "  await normalizeSiteVaultAtBoot({ kernel, workspaceId, siteDir: siteDirForKeyring, clock }, {",
+    "  const { providerConfigSource: savedProviderConfig, projectId, projectVault, projectStore, siteId: projectSiteId } = await composeProviderConfig({ overrides, runtimeMode, onStoreClose, binding: resolvedSiteBinding, references: projectKeyReferences,",
+    "  const providerPlugins = await providerPluginBoot({ overrides })({",
+  ], "the extracted phase preserves all three original awaited steps");
   const normalize = indexOfAnchor(body, "await normalizeSiteVaultAtBoot(");
   const credentials = indexOfAnchor(body, "composeAssistantCredentials(");
+  const project = indexOfAnchor(body, "await composeProviderConfig(");
+  const migrations = indexOfAnchor(body, "composeProviderConfigSource(");
+  const providers = indexOfAnchor(body, "await providerPluginBoot(");
   indexOfAnchor(functionBody(readCode("server/runtime/composition/site-deps/assistant-credentials.ts"), "export function composeAssistantCredentials("), "const siteAssistantCredentialRepo = new SqliteSiteAssistantCredentialRepo(");
-  assert.ok(keyring < normalize && normalize < credentials, "vault normalization must finish before credential consumers are constructed");
+  assert.ok(normalize < credentials && credentials < project, "vault normalization must finish before credential consumers and project settings");
+  assert.ok(project < migrations && migrations < providers, "scope selection precedes manifest settings migrations and provider boot");
 });
 
 test("createSiteRouteDeps body: every repo is built from the kernels; the engine-bound rest comes from storeBoundServicesFor", () => {
