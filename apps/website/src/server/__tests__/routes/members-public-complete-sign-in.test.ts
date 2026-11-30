@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import http from "node:http";
 
 import { createCapturingResponse, extractRouteHandler, startTestServer } from "../helpers/http-test-server.js";
+import { memberAnalyticsProbe } from "../helpers/member-analytics-probe.js";
 
 import express from "express";
 
@@ -110,6 +111,46 @@ function postCompleteNoDefaultHeaders(
     req.end(payload);
   });
 }
+
+test("overlapping completion mounts attribute registration and sign-in to the completing request after async work", { timeout: 10000 }, async t => {
+  const { app, deps } = buildPublicApp();
+  const baseUrl = await startTestServer(app, t);
+  const firstToken = await requestAndExtractToken(baseUrl, deps, "scope-first@example.com");
+  const secondToken = await requestAndExtractToken(baseUrl, deps, "scope-second@example.com");
+  const probe = memberAnalyticsProbe({ deps, expectedEvents: 4 });
+  const entered = Promise.withResolvers<void>();
+  const admit = Promise.withResolvers<void>();
+  const check = deps.magicLinkCompleteAttemptLimiter.check.bind(deps.magicLinkCompleteAttemptLimiter);
+  let attempts = 0;
+  deps.magicLinkCompleteAttemptLimiter = { check: async input => {
+    if (++attempts === 1) { entered.resolve(); await admit.promise; }
+    return check(input);
+  } };
+  const post = ({ token, marker }: { token: string; marker: string }, _optional = {}) => fetch(`${baseUrl}/api/members/v1/workspaces/${deps.workspaceId}/sign-in/complete`, {
+    method: "POST", signal: t.signal,
+    headers: { "content-type": "application/json", "x-test-request": marker }, body: JSON.stringify({ token }),
+  });
+  try {
+    const first = post({ token: firstToken, marker: "first" });
+    await entered.promise;
+    const second = await post({ token: secondToken, marker: "second" });
+    assert.equal(second.status, 200);
+    const secondBody = await second.json() as { member: { id: string; email: string } };
+    admit.resolve();
+    const response = await first;
+    assert.equal(response.status, 200);
+    const firstBody = await response.json() as { member: { id: string; email: string } };
+    await probe.captured;
+    assert.deepEqual([firstBody.member.email, secondBody.member.email], ["scope-first@example.com", "scope-second@example.com"]);
+    assert.deepEqual(probe.requests.map(request => request.get("x-test-request")), ["second", "second", "first", "first"]);
+    assert.ok(probe.requests.every(request => request.path.endsWith("/sign-in/complete")));
+    assert.deepEqual(probe.events.map(event => event.name), ["member_registered", "member_signed_in", "member_registered", "member_signed_in"]);
+    assert.deepEqual(probe.events.map(event => event.userId),
+      [secondBody.member.id, secondBody.member.id, firstBody.member.id, firstBody.member.id].map(id => `member:${deps.workspaceId}:${id}`));
+    assert.match(response.headers.get("set-cookie") ?? "", /^tovu_member_session=/);
+    assert.match(second.headers.get("set-cookie") ?? "", /^tovu_member_session=/);
+  } finally { admit.resolve(); }
+});
 
 test("T016/INV-NEW-01: complete-sign-in sets ONLY tovu_member_session, never tovu_session", async (t) => {
   const { app, deps } = buildPublicApp();

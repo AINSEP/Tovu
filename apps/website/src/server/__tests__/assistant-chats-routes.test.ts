@@ -383,6 +383,58 @@ test("renamed title with a token is stored redacted", async t => {
   assert.equal(JSON.stringify(list).includes(secret), false, 'credential escaped into the stored title');
 });
 
+test("mounted chat routes accept an absent create body but refuse absent patch and message bodies without writes", async t => {
+  const { baseUrl, cookie } = await bootAuthenticated(buildApp(), t);
+  const created = await api(baseUrl, cookie, "", { method: "POST" });
+  assert.equal(created.status, 201);
+  const { conversation } = await created.json() as { conversation: { id: string; title: string | null } };
+  assert.match(conversation.id, /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  assert.equal(conversation.title, null);
+  const patched = await api(baseUrl, cookie, `/${conversation.id}`, { method: "PATCH" });
+  assert.equal(patched.status, 400);
+  assert.deepEqual(await patched.json(), { error: "'title' must be a non-empty string", code: "VALIDATION_ERROR" });
+  const saved = await api(baseUrl, cookie, `/${conversation.id}/messages/empty-body`, { method: "PUT" });
+  assert.equal(saved.status, 400);
+  assert.deepEqual(await saved.json(), { error: "'role' must be 'user' or 'assistant'", code: "VALIDATION_ERROR" });
+  const messages = await api(baseUrl, cookie, `/${conversation.id}/messages`);
+  assert.equal(messages.status, 200);
+  assert.deepEqual(await messages.json(), { messages: [] });
+  const listed = await api(baseUrl, cookie, "");
+  assert.equal(listed.status, 200);
+  const { conversations } = await listed.json() as { conversations: { id: string; title: string | null; messageCount: number }[] };
+  assert.deepEqual(conversations.map(({ id, title, messageCount }) => ({ id, title, messageCount })),
+    [{ id: conversation.id, title: null, messageCount: 0 }]);
+});
+
+test("Express matches encoded chat and message IDs and leaves incomplete paths outside the handlers", async t => {
+  const { baseUrl, cookie } = await bootAuthenticated(buildApp(), t);
+  const id = "topic/one two";
+  const messageId = "reply/one two";
+  const path = `/${encodeURIComponent(id)}`;
+  const message = { id: messageId, role: "user", content: "Keep this transcript", createdAt: 1 };
+  const created = await api(baseUrl, cookie, "", { method: "POST", body: JSON.stringify({ id }) });
+  assert.equal(created.status, 201);
+  const saved = await api(baseUrl, cookie, `${path}/messages/${encodeURIComponent(messageId)}`, {
+    method: "PUT", body: JSON.stringify({ ...message, id: "body-cannot-replace-path-id" }),
+  });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(await saved.json(), { message });
+  // Leave Express in charge of parameter presence. A hand-built params:{} cannot prove reachability.
+  for (const [method, incomplete] of [["DELETE", ""], ["GET", "//messages"], ["PUT", `${path}/messages/`]] as const) {
+    const response = await api(baseUrl, cookie, incomplete, { method, ...(method === "PUT" ? { body: JSON.stringify(message) } : {}) });
+    assert.equal(response.status, 404, `${method} ${incomplete}`);
+    await response.text();
+  }
+  const history = await api(baseUrl, cookie, `${path}/messages`);
+  assert.equal(history.status, 200);
+  assert.deepEqual(await history.json(), { messages: [message] });
+  const deleted = await api(baseUrl, cookie, path, { method: "DELETE" });
+  assert.equal(deleted.status, 204);
+  const listed = await api(baseUrl, cookie, "");
+  assert.equal(listed.status, 200);
+  assert.deepEqual(await listed.json(), { conversations: [] });
+});
+
 test("a client-chosen chat id is kept; an empty or non-string id, or a non-object body, gets a fresh one", async (t) => {
   const { baseUrl, cookie } = await bootAuthenticated(buildApp(), t);
   const create = async (body: unknown) => {
