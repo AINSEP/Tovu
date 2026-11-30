@@ -1,7 +1,7 @@
 /**
- * @file The renderer's hand-rolled test harness has one contract of its own worth pinning: a hook
- * that sets state on every render must fail loudly instead of looping forever. Every other path is
- * exercised by the many tests that use `hookHarness`/`sourceFunction`/`elements`.
+ * @file The renderer's hand-rolled test harness must preserve state slots, apply functional updates,
+ * replace and clean up effects, and fail loudly when a hook never settles. These tests pin the
+ * harness's own contracts; renderer behavior is tested through real React roots elsewhere.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -55,4 +55,53 @@ test('the source harness replaces an effect only when its dependencies change, a
   harness.cleanup();
   assert.deepEqual([...attached], []);
   assert.deepEqual(events, ['attach:catalog', 'detach:catalog', 'attach:orders', 'detach:orders']);
+});
+
+test('hookHarness keeps independent state slots across callbacks and applies functional updates to the latest value', () => {
+  const harness = hookHarness();
+  let initializations = 0;
+  const run = () => {
+    const [count, setCount] = harness.bindings.useState(() => { initializations++; return 7; });
+    const increment = harness.bindings.useCallback(() => setCount((previous: number) => previous + 2));
+    const [label, setLabel] = harness.bindings.useState('catalog');
+    return { count, label, increment, setLabel };
+  };
+  const first = harness.render({ run });
+  assert.deepEqual([first.count, first.label], [7, 'catalog']);
+  first.increment();
+  first.increment();
+  first.setLabel((previous: string) => `${previous}-edited`);
+  const updated = harness.render({ run });
+  assert.deepEqual([updated.count, updated.label], [11, 'catalog-edited']);
+  assert.equal(initializations, 1, 'rerendering must not reset either state slot');
+  // An older callback must still update the current state, rather than its captured render value.
+  first.increment();
+  const latest = harness.render({ run });
+  assert.deepEqual([latest.count, latest.label], [13, 'catalog-edited']);
+});
+
+test('hookHarness reruns effects when dependency length changes and supports effects without cleanup', () => {
+  const harness = hookHarness();
+  const events: string[] = [];
+  let dependencies: readonly unknown[] = ['catalog'];
+  const run = () => {
+    harness.bindings.useState('a slot with no effect');
+    harness.bindings.useEffect(() => {
+      const length = dependencies.length;
+      events.push(`run:${length}`);
+      if (length === 2) return () => { events.push('cleanup:2'); };
+    }, dependencies);
+    return 'rendered';
+  };
+  assert.equal(harness.render({ run }), 'rendered');
+  dependencies = ['catalog', 'orders'];
+  assert.equal(harness.render({ run }), 'rendered');
+  dependencies = ['catalog', 'orders'];
+  assert.equal(harness.render({ run }), 'rendered');
+  assert.deepEqual(events, ['run:1', 'run:2'], 'equal dependency values do not rerun the effect');
+  dependencies = ['catalog'];
+  assert.equal(harness.render({ run }), 'rendered');
+  assert.deepEqual(events, ['run:1', 'run:2', 'cleanup:2', 'run:1']);
+  harness.cleanup();
+  assert.deepEqual(events, ['run:1', 'run:2', 'cleanup:2', 'run:1'], 'a cleanup-free effect needs no teardown');
 });
