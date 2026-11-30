@@ -40,3 +40,7 @@ Unit contracts run under the existing `development/scripts/**/*.test.ts` node:te
 Follow-up slices: other installed static targets; Docker/Fly fresh-site seeding and repeat deploy
 with persistent data; private repository backup, repeat backup and restore/import witnesses.
 Those need their own disposable targets and real cloud evidence.
+
+The Docker runtime now has a separate [full-site container proof harness](full-site-container-proof.md)
+for synthetic seed hydration, repeat container deployment and persisted database/upload checks.
+Its cloud run and live Fly acceptance remain outstanding.
