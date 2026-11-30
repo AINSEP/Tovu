@@ -10,6 +10,7 @@ import { spawn } from "node:child_process";
 import { initSiteDir } from "../../../apps/desktop/src/site-dir-store.ts";
 import { SITE_ORIGIN, sitesFilePath, trackSite } from "../../../apps/desktop/src/tracked-sites.ts";
 import { IS_PACKAGED_DESKTOP, resolvePackagedDesktopApp } from "./_app-target.js";
+import { canonicalDesktopPath, desktopLaunchEnv, prepareDesktopProfile, refuseRealUserData, scrubbedDesktopEnv } from "./_journey-profile.js";
 
 export { IS_PACKAGED_DESKTOP } from "./_app-target.js";
 
@@ -38,7 +39,7 @@ export { IS_PACKAGED_DESKTOP } from "./_app-target.js";
  * The checkout's own `sites/tovu-dev` may appear as a seeded card (`seedDevFallbackSite` in
  * `main.ts`). Journeys address cards by their own fixture names only and never touch that card.
  *
- * `TOVU_DESKTOP_E2E_APP` selects a released .app (or its Contents/MacOS binary). It receives no
+ * `TOVU_DESKTOP_E2E_APP` selects a released .app (its Contents/MacOS binary) or installed Tovu.exe. It receives no
  * source args/cwd; the same env isolation applies, and userData must match the requested scratch
  * directory exactly. Fixture sites use its bundled CLI so their schema matches the release.
  */
@@ -48,33 +49,7 @@ const desktopRequire = createRequire(path.join(DESKTOP_DIR, "package.json"));
 const PACKAGED_APP = IS_PACKAGED_DESKTOP ? resolvePackagedDesktopApp({ appPath: process.env.TOVU_DESKTOP_E2E_APP! }) : undefined;
 export const ELECTRON_BIN: string = PACKAGED_APP?.executablePath ?? desktopRequire("electron");
 
-/** The dev real userData directory no journey may touch. */
-export const REAL_USER_DATA_DIR = path.join(os.homedir(), "Library", "Application Support", "tovu-desktop");
-const REAL_PACKAGED_USER_DATA_DIR = path.join(os.homedir(), "Library", "Application Support", "Tovu");
-
-/** Resolve symlinks even when a requested directory has not been created yet. */
-function canonicalPath(dir: string): string {
-  const absolute = path.resolve(dir);
-  if (fs.existsSync(absolute)) return fs.realpathSync(absolute);
-  const parent = path.dirname(absolute);
-  return parent === absolute ? absolute : path.join(canonicalPath(parent), path.basename(absolute));
-}
-
-/** Also refuse subdirectories and symlink aliases before seeding any tracked sites. */
-function refuseRealUserData(userDataDir: string): void {
-  const requested = canonicalPath(userDataDir);
-  for (const realDir of [REAL_USER_DATA_DIR, REAL_PACKAGED_USER_DATA_DIR]) {
-    const real = canonicalPath(realDir);
-    if (requested === real || requested.startsWith(`${real}${path.sep}`)) {
-      throw new Error(`e2e isolation failure: userData is inside the real ${realDir}. Refusing to continue.`);
-    }
-  }
-}
-
 const FAKE_SITE_KEY = "a".repeat(64);
-
-/** Env keys copied from the runner; everything else is dropped. */
-const ENV_ALLOWLIST = ["PATH", "TMPDIR", "LANG", "LC_ALL", "USER", "LOGNAME", "SHELL", "TERM"];
 
 /**
  * Every scratch dir this worker created. Per-launch dirs (userData, HOME, empty folders) have no
@@ -106,12 +81,12 @@ export function removeScratchTree({ root }: { root: string }, _optional = {}): v
 }
 
 /**
- * A scratch HOME shaped like a real macOS home: "Create website" puts sites under
+ * A scratch HOME with Documents and isolated platform profiles: "Create website" puts sites under
  * ~/Documents/Tovu (2ffba0dd3) and reports the sites home unavailable without ~/Documents.
  */
 function scratchHome(): string {
   const home = scratchDir("home");
-  fs.mkdirSync(path.join(home, "Documents"));
+  prepareDesktopProfile({ home });
   return home;
 }
 
@@ -132,19 +107,21 @@ export async function makeSite(root: string, name: string): Promise<string> {
   fs.mkdirSync(dir, { recursive: true });
   const packagedApp = PACKAGED_APP;
   if (packagedApp) {
-    const home = scratchDir("init-home");
+    const home = scratchHome();
     await initSiteDir({
       repoRoot: packagedApp.payloadRoot,
       dir,
       name,
       cliMode: "compiled",
-      baseEnv: { ...scrubbedEnv(), HOME: home, TOVU_SITE_DIR: dir, TOVU_SITE_KEY: FAKE_SITE_KEY, TOVU_DISABLE_DEV_TLS: "1" },
+      baseEnv: { ...scrubbedDesktopEnv({ env: process.env }), ...prepareDesktopProfile({ home }), TOVU_SITE_DIR: dir, TOVU_SITE_KEY: FAKE_SITE_KEY, TOVU_DISABLE_DEV_TLS: "1" },
       // initSiteDir supplies ELECTRON_RUN_AS_NODE=1 and its own piped stdio. Keep stdin piped: init
       // always reads the admin password as JSON from `--create-input-stdin`, so an ignored stdin fails init.
       spawnFn: (_command, args, options) => spawn(packagedApp.executablePath, args, { ...options, cwd: home, stdio: ["pipe", "pipe", "pipe"] }),
     });
   } else {
-    await initSiteDir({ repoRoot: REPO_ROOT, dir, name, cliMode: "source", baseEnv: { ...scrubbedEnv(), TOVU_SITE_DIR: dir } });
+    await initSiteDir({ repoRoot: REPO_ROOT, dir, name, cliMode: "source", baseEnv: {
+      ...scrubbedDesktopEnv({ env: process.env }), ...prepareDesktopProfile({ home: scratchHome() }), TOVU_SITE_DIR: dir,
+    } });
   }
   expect(fs.existsSync(path.join(dir, "config.json")), `${name}: config.json`).toBe(true);
   expect(fs.existsSync(siteContentDb(dir)), `${name}: content.db`).toBe(true);
@@ -154,15 +131,6 @@ export async function makeSite(root: string, name: string): Promise<string> {
 /** A site's content database. In-folder sites keep it under `data.nosync/` since 59a036e49. */
 export function siteContentDb(dir: string): string {
   return path.join(dir, "data.nosync", "content.db");
-}
-
-function scrubbedEnv(): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const key of ENV_ALLOWLIST) {
-    const value = process.env[key];
-    if (value !== undefined) env[key] = value;
-  }
-  return env;
 }
 
 export interface DesktopLaunch {
@@ -176,7 +144,7 @@ export interface LaunchOptions {
   userDataDir?: string;
   /** Site dirs written to the projects file before launch, as adopted cards. */
   trackedSites?: readonly string[];
-  /** Extra env, applied last. */
+  /** Extra fixture env. Profile locations always follow the selected scratch HOME. */
   env?: Record<string, string>;
 }
 
@@ -184,38 +152,23 @@ export interface LaunchOptions {
  * Optional electronArgs precede the source entry point (for example, main-process GC in soaks). */
 export async function launchDesktop(options: LaunchOptions = {}, { electronArgs = [] }: { electronArgs?: string[] } = {}): Promise<DesktopLaunch> {
   const userDataDir = options.userDataDir ?? scratchDir("userdata");
-  refuseRealUserData(userDataDir);
+  refuseRealUserData({ userDataDir });
   if (PACKAGED_APP && options.env?.TOVU_DESKTOP_USER_DATA_DIR !== undefined && options.env.TOVU_DESKTOP_USER_DATA_DIR !== userDataDir) {
     throw new Error("e2e isolation failure: packaged launches cannot override TOVU_DESKTOP_USER_DATA_DIR through options.env.");
   }
+  const home = options.env?.HOME ?? scratchHome();
+  prepareDesktopProfile({ home });
   for (const siteDir of options.trackedSites ?? []) trackSite({ beforeAddedRows: () => {}, projectsPath: sitesFilePath({ userDataDir }), siteDir }, { origin: SITE_ORIGIN.adopted });
   const app = await electron.launch({
     executablePath: ELECTRON_BIN,
     ...(PACKAGED_APP ? { args: electronArgs } : { args: [...electronArgs, "."], cwd: DESKTOP_DIR }),
-    env: {
-      ...scrubbedEnv(),
-      HOME: scratchHome(),
-      TOVU_DESKTOP_USER_DATA_DIR: userDataDir,
-      TOVU_DESKTOP_UI: "runner",
-      TOVU_DESKTOP_SITE_DIR: "",
-      TOVU_DESKTOP_SITE_DIRS: "",
-      TOVU_DESKTOP_URL: "",
-      TOVU_DESKTOP_DISABLE_UPDATER: "1",
-      TOVU_SITE_KEY: FAKE_SITE_KEY,
-      TOVU_DISABLE_DEV_TLS: "1",
-      TOVU_ADMIN_DEV_PORT: "0",
-      ANTHROPIC_API_KEY: "",
-      OPENAI_API_KEY: "",
-      GEMINI_API_KEY: "",
-      GOOGLE_API_KEY: "",
-      ...options.env,
-    },
+    env: desktopLaunchEnv({ home, userDataDir, siteKey: FAKE_SITE_KEY }, { env: options.env }),
     timeout: 150_000,
   });
   const resolved = await retryTransientEvaluate(() => app.evaluate(({ app: electronApp }) => electronApp.getPath("userData")));
   try {
-    refuseRealUserData(resolved);
-    if (PACKAGED_APP && canonicalPath(resolved) !== canonicalPath(userDataDir)) {
+    refuseRealUserData({ userDataDir: resolved });
+    if (PACKAGED_APP && canonicalDesktopPath({ dir: resolved }) !== canonicalDesktopPath({ dir: userDataDir })) {
       throw new Error(`e2e isolation failure: packaged app ${PACKAGED_APP.inputPath} (${PACKAGED_APP.version}) ignored TOVU_DESKTOP_USER_DATA_DIR: requested ${userDataDir}, Electron resolved ${resolved}. Refusing to continue.`);
     }
   } catch (error) {

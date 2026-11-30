@@ -50,8 +50,11 @@ Builds must use the registry dependencies from the recorded lockfile, with no li
 Keep no-key refusal and CLI PID/site binding evidence for every site, the single-daemon sample
 for five sites, and cleanup results. Use the installed candidate, fresh user data and default
 workspace-local IDs. These runs do not replace the owner's real chats.
-The existing runner supports macOS only. For Windows, record equivalent manual or instrumented
-cloud evidence and its method; leave automated coverage PENDING until the runner is ported.
+The two no-key journeys still support macOS only. The target resolver now accepts installed
+Windows `Tovu.exe` and logs its archived desktop version and payload path, with isolated scratch
+profile locations. Record that preflight separately: it does not prove CLI execution, site/PID
+binding or cleanup. For Windows, record equivalent manual or instrumented cloud evidence and
+its method; leave automated coverage PENDING until the no-key launcher and process witness are ported.
 
 | Target / installed asset checksum | Two-site journey | Five-site journey | Cleanup | Evidence / time |
 | --- | --- | --- | --- | --- |

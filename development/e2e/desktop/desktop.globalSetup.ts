@@ -12,7 +12,7 @@ import { IS_PACKAGED_DESKTOP, resolvePackagedDesktopApp } from "./_app-target.js
  *
  * The guest admin is NOT built here: each `tovu serve` child serves `apps/admin/dist`. This only
  * refuses to start when that build is missing or older than `apps/admin/src`, and names the command.
- * Packaged mode logs the release's identity and skips every dev build/freshness check: the bundle
+ * Packaged mode logs the release's identity and skips every dev build/freshness check: the installed app
  * supplies its own renderer, preload and guest admin, and must be tested exactly as shipped.
  */
 const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..");
@@ -48,7 +48,7 @@ function assertFresh(built: string, sourceDir: string, fix: string): void {
 export default async function desktopGlobalSetup(): Promise<void> {
   if (IS_PACKAGED_DESKTOP) {
     const app = resolvePackagedDesktopApp({ appPath: process.env.TOVU_DESKTOP_E2E_APP! });
-    console.log(`desktop journeys: packaged app ${app.inputPath}; CFBundleShortVersionString=${app.version}; executable=${app.executablePath}`);
+    console.log(`desktop journeys: packaged app ${app.inputPath}; version=${app.version}; executable=${app.executablePath}; payload=${app.payloadRoot}`);
     return;
   }
   execFileSync("npm", ["run", "build"], { cwd: DESKTOP_DIR, stdio: "inherit" });

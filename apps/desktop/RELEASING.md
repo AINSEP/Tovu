@@ -121,9 +121,15 @@ Leave unexecuted checks PENDING; do not infer success from the presence of a scr
   The harness uses fresh user data and default `workspace-local` sites. Retain per-site no-key
   refusal, CLI PID/site binding, the five-site single-daemon result and cleanup results. These
   scripted no-key runs do not establish that a real chat succeeds.
-  The existing packaged journey runner supports macOS only (`.app` and `PlistBuddy` in
-  `development/e2e/desktop/_app-target.ts`). Windows needs equivalent manual or instrumented cloud evidence
-  from the installed `.exe` until that harness is ported; do not report the Mac command as Windows proof.
+  The existing packaged journey runner supports macOS only for these two no-key journeys.
+  `development/e2e/desktop/_app-target.ts` now resolves the installed `Tovu.exe`, reads its version
+  from `resources/app.asar` and locates `resources/tovu`. Setup logs this identity without dev
+  builds, and fixtures isolate Windows roaming/local profiles and temporary files under scratch HOME.
+  This preflight does not port the Unix shebang launcher in `_assistant-release-gate.ts` or prove
+  its CLI PID/site binding on Windows. Windows needs equivalent manual or instrumented cloud evidence
+  from the installed `.exe` until that remaining harness work is complete; do not report the Mac
+  command or a successful Windows preflight as Windows journey proof. Select the installed
+  `Tovu.exe`, never the downloaded setup executable.
 - The owner creates a fresh site, runs two sites together and chats successfully in both using the
   installed prerelease. Record each site's outcome without credentials, prompts or transcripts.
 - Complete the five toolbar checks: arrows/URL layout; back/forward across admin and site; Reload
