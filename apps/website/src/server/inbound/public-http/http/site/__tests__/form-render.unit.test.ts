@@ -26,6 +26,20 @@ test("baseline style hides a hidden form or slot even when the theme sets displa
   assert.ok(FORM_BASELINE_STYLE.includes(":where(.tovu-form[hidden],[data-form-slug][hidden]){display:none!important;}"));
 });
 
+test("validation restores an existing unquoted input value without leaving a duplicate attribute", () => {
+  const html = '<form data-form-slug="contact"><input name="name" value=old data-default-value="theme"></form>';
+  const result = mergeFormFlashIntoResult({
+    result: { kind: "validation", slug: "contact", fieldErrors: [] },
+    flash: { slug: "contact", values: { name: 'Ada <safe> & "quoted"' } },
+  });
+
+  // Browsers use the first value attribute, so appending a second one still loses the draft.
+  assert.equal(
+    injectFormSubmissionResultIntoHtml({ html, result, markup: FORM_RESULT_MARKUP, feedback: FORM_FEEDBACK }),
+    '<form data-form-slug="contact"><input name="name" value="Ada &lt;safe&gt; &amp; &quot;quoted&quot;" data-default-value="theme"></form>',
+  );
+});
+
 test("clearFormSubmissionResultQueryParams removes all four form_* keys and keeps the page's own params", () => {
   const params = new URLSearchParams(
     "utm_source=mail&form=contact&form_status=validation&form_errors=%5B%5D&form_retry_after=30&page=2"
