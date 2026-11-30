@@ -76,19 +76,19 @@ function fakeController(overrides: Partial<VisitorCredentialFormController> = {}
 
 describe("visitorCredentialKeyStatusMessage", () => {
   it("reports the model count when discovery is ok", () => {
-    expect(visitorCredentialKeyStatusMessage({ status: "ok", models: ["a", "b"] })).toBe("Key works — 2 models available.");
+    expect(visitorCredentialKeyStatusMessage({ discovery: { status: "ok", models: ["a", "b"] } })).toBe("Key works — 2 models available.");
   });
 
   it("describes the control when idle", () => {
-    expect(visitorCredentialKeyStatusMessage({ status: "idle" })).toBe("Checks the key against the provider and lists the models it can use.");
+    expect(visitorCredentialKeyStatusMessage({ discovery: { status: "idle" } })).toBe("Checks the key against the provider and lists the models it can use.");
   });
 
   it("reports in-flight while loading", () => {
-    expect(visitorCredentialKeyStatusMessage({ status: "loading" })).toBe("Asking the provider which models this key allows…");
+    expect(visitorCredentialKeyStatusMessage({ discovery: { status: "loading" } })).toBe("Asking the provider which models this key allows…");
   });
 
   it("returns null on error (the error itself renders separately)", () => {
-    expect(visitorCredentialKeyStatusMessage({ status: "error", message: "boom" })).toBeNull();
+    expect(visitorCredentialKeyStatusMessage({ discovery: { status: "error", message: "boom" } })).toBeNull();
   });
 });
 
@@ -153,12 +153,12 @@ describe("visitorCredentialSaveStatusMessage", () => {
 
 describe("visitorCredentialSettingsStatusMessage", () => {
   it("reports progress and a settings-only confirmation, and nothing otherwise", () => {
-    expect(visitorCredentialSettingsStatusMessage({ status: "saving" })).toBe("Saving…");
+    expect(visitorCredentialSettingsStatusMessage({ settingsSaveState: { status: "saving" } })).toBe("Saving…");
     // Never "Saved to the server, encrypted." — this button sends no key, and borrowing the key
     // footer's line would recreate the exact false confirmation the split removed.
-    expect(visitorCredentialSettingsStatusMessage({ status: "saved", at: null })).toBe("Settings saved.");
-    expect(visitorCredentialSettingsStatusMessage({ status: "idle" })).toBeNull();
-    expect(visitorCredentialSettingsStatusMessage({ status: "error", message: "boom" })).toBeNull();
+    expect(visitorCredentialSettingsStatusMessage({ settingsSaveState: { status: "saved", at: null } })).toBe("Settings saved.");
+    expect(visitorCredentialSettingsStatusMessage({ settingsSaveState: { status: "idle" } })).toBeNull();
+    expect(visitorCredentialSettingsStatusMessage({ settingsSaveState: { status: "error", message: "boom" } })).toBeNull();
   });
 });
 

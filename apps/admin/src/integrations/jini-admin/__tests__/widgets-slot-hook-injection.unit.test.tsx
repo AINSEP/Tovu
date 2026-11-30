@@ -1,6 +1,8 @@
 import { isValidElement, type ComponentProps } from 'react';
 import { expect, expectTypeOf, it, vi } from 'vitest';
 import type { useWidgetsOptions } from '@jini-ai/admin/widgets/react';
+import { useFetchedOptions, useRecentEntriesConfig, useSocialLinksConfig } from '@jini-ai/admin/shell/components/WidgetConfigFields/WidgetConfigFields.hooks';
+import { useHostAdminLocale } from '../../../hooks/admin-locale-dependencies.hooks';
 import { WidgetConfigFields } from '../../../components/WidgetConfigFields/WidgetConfigFields';
 import { WidgetsConfigFieldsSlot } from '../widgets-module.hooks';
 
@@ -22,6 +24,10 @@ it('WidgetsConfigFieldsSlot uses its injected locale for shared copy and forward
   expect(element.props.config).toBe(config);
   expect(element.props.onChange).toBe(onChange);
   expect(element.props.agentHandle).toBe('widget-text');
+  expect(element.props.useAdminLocaleHook).toBe(useHostAdminLocale);
+  expect(element.props.useFetchedOptions).toBe(useFetchedOptions);
+  expect(element.props.useRecentEntriesConfigHook).toBe(useRecentEntriesConfig);
+  expect(element.props.useSocialLinksConfigHook).toBe(useSocialLinksConfig);
   expect(element.props).not.toHaveProperty('useWidgetsOptionsHook');
   expect(useWidgetsOptionsHook).toHaveBeenCalledExactlyOnceWith({}, {});
 });

@@ -8,6 +8,7 @@ import { menusApi } from "../../features/menus/menus-host-ports";
 import type { AdminWidgetType } from "@jini-ai/admin/screens/widgets/api/widgets-api.types";
 import { formsApi } from "../../features/forms/forms-host-ports";
 import { WidgetConfigFields } from "../WidgetConfigFields/WidgetConfigFields";
+import { widgetConfigFieldsHooks } from "../WidgetConfigFields/widget-config-fields-binding";
 import { defaultWidgetConfig, WIDGET_TYPE_OPTIONS } from "../WidgetConfigFields/widget-config-host-policy";
 
 /**
@@ -28,7 +29,7 @@ import { defaultWidgetConfig, WIDGET_TYPE_OPTIONS } from "../WidgetConfigFields/
  * directly; `WidgetConfigFields.hooks.unit.test.tsx` covers the hook itself in isolation via
  * `renderHook`. The `describe('WidgetConfigFields data-fetching-hook injection')` block at the
  * bottom of this file additionally proves `WidgetConfigFields`'s own `useFetchedOptions` prop (owner
- * mandate MSG-01: every DOM/IO-touching extracted hook must be reachable as an optional prop) is
+ * rule: every custom hook is supplied as a required prop) is
  * actually wired through to `MenuConfigFields`, not hardcoded.
  */
 
@@ -38,35 +39,35 @@ afterEach(() => {
 
 describe("WidgetConfigFields — dispatch", () => {
   it("text renders TextConfigFields (the textarea)", () => {
-    render(<WidgetConfigFields widgetType="text" config={{}} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="text" config={{}} onChange={vi.fn()} />);
     expect(screen.getByLabelText("Text")).toBeInTheDocument();
   });
 
   it("social-links renders SocialLinksConfigFields", () => {
-    render(<WidgetConfigFields widgetType="social-links" config={{ links: [] }} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="social-links" config={{ links: [] }} onChange={vi.fn()} />);
     expect(screen.getByText("Social links")).toBeInTheDocument();
   });
 
   it("recent-entries renders RecentEntriesConfigFields", () => {
-    render(<WidgetConfigFields widgetType="recent-entries" config={{}} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{}} onChange={vi.fn()} />);
     expect(screen.getByLabelText("Max items")).toBeInTheDocument();
   });
 
   it("menu renders MenuConfigFields (starts in its loading state)", () => {
     vi.spyOn(menusApi, "listMenus").mockReturnValue(new Promise(() => {})); // never resolves — pins the loading render
-    render(<WidgetConfigFields widgetType="menu" config={{}} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="menu" config={{}} onChange={vi.fn()} />);
     expect(screen.getByText("Loading menus…")).toBeInTheDocument();
   });
 
   it("contact-form renders ContactFormConfigFields (starts in its loading state)", () => {
     vi.spyOn(formsApi, "listForms").mockReturnValue(new Promise(() => {}));
-    render(<WidgetConfigFields widgetType="contact-form" config={{}} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="contact-form" config={{}} onChange={vi.fn()} />);
     expect(screen.getByText("Loading forms…")).toBeInTheDocument();
   });
 
   it("an unknown widget type outside the closed union renders nothing (default: null)", () => {
     const { container } = render(
-      <WidgetConfigFields widgetType={"unknown-type" as AdminWidgetType} config={{}} onChange={vi.fn()} />,
+      <WidgetConfigFields {...widgetConfigFieldsHooks} widgetType={"unknown-type" as AdminWidgetType} config={{}} onChange={vi.fn()} />,
     );
     expect(container).toBeEmptyDOMElement();
   });
@@ -74,19 +75,19 @@ describe("WidgetConfigFields — dispatch", () => {
 
 describe("TextConfigFields", () => {
   it("renders the config's existing body value", () => {
-    render(<WidgetConfigFields widgetType="text" config={{ body: "hello world" }} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="text" config={{ body: "hello world" }} onChange={vi.fn()} />);
     expect(screen.getByLabelText("Text")).toHaveValue("hello world");
   });
 
   it("falls back to an empty string when body is missing or not a string (textValue)", () => {
-    render(<WidgetConfigFields widgetType="text" config={{ body: 42 }} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="text" config={{ body: 42 }} onChange={vi.fn()} />);
     expect(screen.getByLabelText("Text")).toHaveValue("");
   });
 
   it("typing calls onChange with the rest of the config spread through, plus the new body", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(<WidgetConfigFields widgetType="text" config={{ other: "kept" }} onChange={onChange} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="text" config={{ other: "kept" }} onChange={onChange} />);
 
     await user.type(screen.getByLabelText("Text"), "x");
 
@@ -96,19 +97,19 @@ describe("TextConfigFields", () => {
 
 describe("SocialLinksConfigFields", () => {
   it("renders no rows for an empty/missing links array", () => {
-    render(<WidgetConfigFields widgetType="social-links" config={{}} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="social-links" config={{}} onChange={vi.fn()} />);
     expect(screen.queryByText(/^Link 1$/)).not.toBeInTheDocument();
   });
 
   it("ignores a non-array links value the same way it treats a missing one", () => {
-    render(<WidgetConfigFields widgetType="social-links" config={{ links: "not-an-array" }} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="social-links" config={{ links: "not-an-array" }} onChange={vi.fn()} />);
     expect(screen.queryByText(/^Link 1$/)).not.toBeInTheDocument();
   });
 
   it("Add link appends a blank {platform:'', url:''} entry", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(<WidgetConfigFields widgetType="social-links" config={{ links: [] }} onChange={onChange} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="social-links" config={{ links: [] }} onChange={onChange} />);
 
     await user.click(screen.getByRole("button", { name: "Add link" }));
 
@@ -119,7 +120,7 @@ describe("SocialLinksConfigFields", () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     const links = Array.from({ length: 20 }, (_, i) => ({ platform: `p${i}`, url: `https://${i}` }));
-    render(<WidgetConfigFields widgetType="social-links" config={{ links }} onChange={onChange} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="social-links" config={{ links }} onChange={onChange} />);
 
     const addButton = screen.getByRole("button", { name: "Add link" });
     expect(addButton).toBeDisabled();
@@ -135,7 +136,7 @@ describe("SocialLinksConfigFields", () => {
       { platform: "GitHub", url: "https://github.com/x" },
       { platform: "X", url: "https://x.com/x" },
     ];
-    render(<WidgetConfigFields widgetType="social-links" config={{ links }} onChange={onChange} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="social-links" config={{ links }} onChange={onChange} />);
 
     await user.type(screen.getByLabelText("Platform", { selector: "#widget-social-platform-1" }), "!");
 
@@ -148,7 +149,7 @@ describe("SocialLinksConfigFields", () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     const links = [{ platform: "GitHub", url: "" }];
-    render(<WidgetConfigFields widgetType="social-links" config={{ links }} onChange={onChange} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="social-links" config={{ links }} onChange={onChange} />);
 
     await user.type(screen.getByLabelText("URL"), "h");
 
@@ -162,7 +163,7 @@ describe("SocialLinksConfigFields", () => {
       { platform: "GitHub", url: "https://github.com/x" },
       { platform: "X", url: "https://x.com/x" },
     ];
-    render(<WidgetConfigFields widgetType="social-links" config={{ links }} onChange={onChange} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="social-links" config={{ links }} onChange={onChange} />);
 
     await user.click(screen.getAllByRole("button", { name: "Remove" })[0]!);
 
@@ -197,19 +198,19 @@ describe("RecentEntriesConfigFields", () => {
   });
 
   it("defaults maxItems to 5 when the config value is missing or not a number", () => {
-    render(<WidgetConfigFields widgetType="recent-entries" config={{ maxItems: "5" }} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{ maxItems: "5" }} onChange={vi.fn()} />);
     expect(screen.getByLabelText("Max items")).toHaveValue(5);
   });
 
   it("renders an existing numeric maxItems value", () => {
-    render(<WidgetConfigFields widgetType="recent-entries" config={{ maxItems: 12 }} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{ maxItems: 12 }} onChange={vi.fn()} />);
     expect(screen.getByLabelText("Max items")).toHaveValue(12);
   });
 
   it("typing a digit updates maxItems as a Number, not a string", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(<WidgetConfigFields widgetType="recent-entries" config={{ maxItems: 1 }} onChange={onChange} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{ maxItems: 1 }} onChange={onChange} />);
 
     await user.type(screen.getByLabelText("Max items"), "9");
 
@@ -224,7 +225,7 @@ describe("RecentEntriesConfigFields", () => {
   it("clearing the max-items field sets maxItems to undefined, not an empty string or NaN", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(<WidgetConfigFields widgetType="recent-entries" config={{ maxItems: 5 }} onChange={onChange} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{ maxItems: 5 }} onChange={onChange} />);
 
     await user.clear(screen.getByLabelText("Max items"));
 
@@ -235,7 +236,7 @@ describe("RecentEntriesConfigFields", () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(
-      <WidgetConfigFields widgetType="recent-entries" config={{ maxItems: 5, categoryTermId: "t1" }} onChange={onChange} />,
+      <WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{ maxItems: 5, categoryTermId: "t1" }} onChange={onChange} />,
     );
     expect(screen.getByLabelText("Category term id (optional)")).toHaveValue("t1");
 
@@ -246,13 +247,13 @@ describe("RecentEntriesConfigFields", () => {
 
   it("shows an error notice when api.listContentTypes rejects with an Error", async () => {
     vi.spyOn(collectionsApi, "listContentTypes").mockRejectedValue(new Error("collections down"));
-    render(<WidgetConfigFields widgetType="recent-entries" config={{ maxItems: 5 }} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{ maxItems: 5 }} onChange={vi.fn()} />);
 
     expect(await screen.findByText("collections down")).toBeInTheDocument();
   });
 
   it("lists user collections in the Collection select, excluding system types (isUserCollection, A2)", async () => {
-    render(<WidgetConfigFields widgetType="recent-entries" config={{ maxItems: 5 }} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{ maxItems: 5 }} onChange={vi.fn()} />);
 
     expect(await screen.findByRole("option", { name: "Features" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Docs page" })).toBeInTheDocument();
@@ -263,7 +264,7 @@ describe("RecentEntriesConfigFields", () => {
   it("choosing a collection writes config.collection", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(<WidgetConfigFields widgetType="recent-entries" config={{ maxItems: 5 }} onChange={onChange} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{ maxItems: 5 }} onChange={onChange} />);
 
     await screen.findByRole("option", { name: "Features" });
     await user.selectOptions(screen.getByLabelText("Collection"), "tovu_feature");
@@ -275,7 +276,7 @@ describe("RecentEntriesConfigFields", () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(
-      <WidgetConfigFields
+      <WidgetConfigFields {...widgetConfigFieldsHooks}
         widgetType="recent-entries"
         config={{ maxItems: 5, collection: "tovu_feature", fields: ["docs_page"], where: { featured: true } }}
         onChange={onChange}
@@ -290,18 +291,18 @@ describe("RecentEntriesConfigFields", () => {
 
   it("columns are hidden for list layout and shown for cards layout", async () => {
     const { rerender } = render(
-      <WidgetConfigFields widgetType="recent-entries" config={{ maxItems: 5, layout: "cards" }} onChange={vi.fn()} />,
+      <WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{ maxItems: 5, layout: "cards" }} onChange={vi.fn()} />,
     );
     expect(screen.getByLabelText("Columns")).toBeInTheDocument();
 
-    rerender(<WidgetConfigFields widgetType="recent-entries" config={{ maxItems: 5, layout: "list" }} onChange={vi.fn()} />);
+    rerender(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{ maxItems: 5, layout: "list" }} onChange={vi.fn()} />);
     expect(screen.queryByLabelText("Columns")).not.toBeInTheDocument();
   });
 
   it("switching to list layout drops any authored columns value", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(<WidgetConfigFields widgetType="recent-entries" config={{ maxItems: 5, layout: "cards", columns: 4 }} onChange={onChange} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{ maxItems: 5, layout: "cards", columns: 4 }} onChange={onChange} />);
 
     await user.selectOptions(screen.getByLabelText("Layout"), "list");
 
@@ -309,14 +310,14 @@ describe("RecentEntriesConfigFields", () => {
   });
 
   it("Fields checkboxes and the filter row are hidden when no specific collection is chosen", async () => {
-    render(<WidgetConfigFields widgetType="recent-entries" config={{ maxItems: 5 }} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{ maxItems: 5 }} onChange={vi.fn()} />);
     await screen.findByRole("option", { name: "Features" }); // wait for the collections fetch to settle
     expect(screen.queryByText("Fields to show")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Filter")).not.toBeInTheDocument();
   });
 
   it("Fields checkboxes appear for a chosen collection's displayable fields only (never relation/json)", async () => {
-    render(<WidgetConfigFields widgetType="recent-entries" config={{ maxItems: 5, collection: "tovu_feature" }} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{ maxItems: 5, collection: "tovu_feature" }} onChange={vi.fn()} />);
 
     expect(await screen.findByText("Fields to show")).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: "Docs page" })).toBeInTheDocument();
@@ -334,7 +335,7 @@ describe("RecentEntriesConfigFields", () => {
   it("does not throw when a chosen collection's field name is not already handle-safe", async () => {
     expect(() =>
       render(
-        <WidgetConfigFields
+        <WidgetConfigFields {...widgetConfigFieldsHooks}
           widgetType="recent-entries"
           config={{ maxItems: 5, collection: "tovu_feature" }}
           onChange={vi.fn()}
@@ -349,7 +350,7 @@ describe("RecentEntriesConfigFields", () => {
   it("names the filter value input for agents under the host's handle", async () => {
     const user = userEvent.setup();
     render(
-      <WidgetConfigFields
+      <WidgetConfigFields {...widgetConfigFieldsHooks}
         widgetType="recent-entries"
         config={{ maxItems: 5, collection: "tovu_feature" }}
         onChange={vi.fn()}
@@ -363,12 +364,12 @@ describe("RecentEntriesConfigFields", () => {
   it("checking a field writes it into config.fields; unchecking the last one removes the key", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    const { rerender } = render(<WidgetConfigFields widgetType="recent-entries" config={{ maxItems: 5, collection: "tovu_feature" }} onChange={onChange} />);
+    const { rerender } = render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{ maxItems: 5, collection: "tovu_feature" }} onChange={onChange} />);
 
     const checkbox = await screen.findByRole("checkbox", { name: "Docs page" });
     await user.click(checkbox);
     expect(onChange).toHaveBeenLastCalledWith({ maxItems: 5, collection: "tovu_feature", fields: ["docs_page"] });
-    const feedBack = () => rerender(<WidgetConfigFields widgetType="recent-entries" config={onChange.mock.calls.at(-1)![0]} onChange={onChange} />);
+    const feedBack = () => rerender(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={onChange.mock.calls.at(-1)![0]} onChange={onChange} />);
     feedBack();
     await user.click(screen.getByRole("checkbox", { name: "Featured" }));
     expect(onChange).toHaveBeenLastCalledWith({ maxItems: 5, collection: "tovu_feature", fields: ["docs_page", "featured"] });
@@ -383,8 +384,8 @@ describe("RecentEntriesConfigFields", () => {
   it("writes and clears sort and numeric columns without losing other config", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    const { rerender } = render(<WidgetConfigFields widgetType="recent-entries" config={{ maxItems: 5 }} onChange={onChange} />);
-    const feedBack = () => rerender(<WidgetConfigFields widgetType="recent-entries" config={onChange.mock.calls.at(-1)![0]} onChange={onChange} />);
+    const { rerender } = render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{ maxItems: 5 }} onChange={onChange} />);
+    const feedBack = () => rerender(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={onChange.mock.calls.at(-1)![0]} onChange={onChange} />);
     await user.selectOptions(screen.getByLabelText("Sort"), "newest");
     expect(onChange).toHaveBeenLastCalledWith({ maxItems: 5, sort: "newest" });
     feedBack();
@@ -401,7 +402,7 @@ describe("RecentEntriesConfigFields", () => {
   it("the filter row writes a single where clause, coercing a boolean field's value", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(<WidgetConfigFields widgetType="recent-entries" config={{ maxItems: 5, collection: "tovu_feature" }} onChange={onChange} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{ maxItems: 5, collection: "tovu_feature" }} onChange={onChange} />);
 
     await user.selectOptions(await screen.findByLabelText("Filter"), "featured");
     fireEvent.change(screen.getByLabelText("Filter value"), { target: { value: "true" } });
@@ -417,7 +418,7 @@ describe("RecentEntriesConfigFields", () => {
     const [config, setConfig] = useState<Record<string, unknown>>({ maxItems: 5, collection: "tovu_feature" });
     return (
       <>
-        <WidgetConfigFields widgetType="recent-entries" config={config} onChange={setConfig} />
+        <WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={config} onChange={setConfig} />
         <output data-testid="where">{JSON.stringify(config.where ?? null)}</output>
       </>
     );
@@ -468,14 +469,14 @@ const MENUS = [
 describe("MenuConfigFields", () => {
   it("shows an error notice when api.listMenus rejects with an Error", async () => {
     vi.spyOn(menusApi, "listMenus").mockRejectedValue(new Error("network down"));
-    render(<WidgetConfigFields widgetType="menu" config={{}} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="menu" config={{}} onChange={vi.fn()} />);
 
     expect(await screen.findByText("network down")).toBeInTheDocument();
   });
 
   it("shows the generic fallback message when the rejection is not an Error instance", async () => {
     vi.spyOn(menusApi, "listMenus").mockRejectedValue("string rejection");
-    render(<WidgetConfigFields widgetType="menu" config={{}} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="menu" config={{}} onChange={vi.fn()} />);
 
     expect(await screen.findByText("failed to load menus")).toBeInTheDocument();
   });
@@ -484,7 +485,7 @@ describe("MenuConfigFields", () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     vi.spyOn(menusApi, "listMenus").mockResolvedValue({ menus: MENUS });
-    render(<WidgetConfigFields widgetType="menu" config={{}} onChange={onChange} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="menu" config={{}} onChange={onChange} />);
 
     const select = await screen.findByLabelText("Menu");
     expect(screen.getByRole("option", { name: "Main menu (published)" })).toBeInTheDocument();
@@ -496,7 +497,7 @@ describe("MenuConfigFields", () => {
 
   it("preselects an existing menuRef from config", async () => {
     vi.spyOn(menusApi, "listMenus").mockResolvedValue({ menus: MENUS });
-    render(<WidgetConfigFields widgetType="menu" config={{ menuRef: "m1" }} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="menu" config={{ menuRef: "m1" }} onChange={vi.fn()} />);
 
     expect(await screen.findByLabelText("Menu")).toHaveValue("m1");
   });
@@ -519,14 +520,14 @@ const FORMS = [
 describe("ContactFormConfigFields", () => {
   it("shows an error notice when api.listForms rejects with an Error", async () => {
     vi.spyOn(formsApi, "listForms").mockRejectedValue(new Error("forms endpoint down"));
-    render(<WidgetConfigFields widgetType="contact-form" config={{}} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="contact-form" config={{}} onChange={vi.fn()} />);
 
     expect(await screen.findByText("forms endpoint down")).toBeInTheDocument();
   });
 
   it("shows the generic fallback message when the rejection is not an Error instance", async () => {
     vi.spyOn(formsApi, "listForms").mockRejectedValue({ code: 500 });
-    render(<WidgetConfigFields widgetType="contact-form" config={{}} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="contact-form" config={{}} onChange={vi.fn()} />);
 
     expect(await screen.findByText("failed to load forms")).toBeInTheDocument();
   });
@@ -535,7 +536,7 @@ describe("ContactFormConfigFields", () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     vi.spyOn(formsApi, "listForms").mockResolvedValue({ data: FORMS });
-    render(<WidgetConfigFields widgetType="contact-form" config={{}} onChange={onChange} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="contact-form" config={{}} onChange={onChange} />);
 
     const select = await screen.findByLabelText("Form");
     expect(screen.getByRole("option", { name: "Contact us — active" })).toBeInTheDocument();
@@ -549,7 +550,7 @@ describe("ContactFormConfigFields", () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     vi.spyOn(formsApi, "listForms").mockResolvedValue({ data: FORMS });
-    render(<WidgetConfigFields widgetType="contact-form" config={{ successMessage: "Thanks!" }} onChange={onChange} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="contact-form" config={{ successMessage: "Thanks!" }} onChange={onChange} />);
 
     await waitFor(() => expect(screen.getByLabelText("Success message (optional)")).toHaveValue("Thanks!"));
 
@@ -611,7 +612,7 @@ describe("WidgetConfigFields data-fetching-hook injection", () => {
       };
     }
 
-    render(<WidgetConfigFields widgetType="menu" config={{}} onChange={vi.fn()} useFetchedOptions={useFakeFetchedOptions} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="menu" config={{}} onChange={vi.fn()} useFetchedOptions={useFakeFetchedOptions} />);
 
     // No `api.listMenus` mock was ever installed in this test, and no `await`/`findBy*` was needed —
     // the option is there synchronously, straight off the fake.
@@ -629,7 +630,7 @@ describe("WidgetConfigFields data-fetching-hook injection", () => {
       };
     }
 
-    render(<WidgetConfigFields widgetType="contact-form" config={{}} onChange={vi.fn()} useFetchedOptions={useFakeFetchedOptions} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="contact-form" config={{}} onChange={vi.fn()} useFetchedOptions={useFakeFetchedOptions} />);
 
     expect(screen.getByRole("option", { name: "Fake Form — active" })).toBeInTheDocument();
     expect(screen.queryByText("Loading forms…")).not.toBeInTheDocument();
@@ -639,7 +640,7 @@ describe("WidgetConfigFields data-fetching-hook injection", () => {
     // `useFetchedOptions` is only threaded to the two fetching sub-components — passing it alongside
     // a non-fetching widgetType must be a harmless no-op, not an error.
     const neverCalled = vi.fn();
-    render(<WidgetConfigFields widgetType="text" config={{}} onChange={vi.fn()} useFetchedOptions={neverCalled as never} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="text" config={{}} onChange={vi.fn()} useFetchedOptions={neverCalled as never} />);
 
     expect(screen.getByLabelText("Text")).toBeInTheDocument();
     expect(neverCalled).not.toHaveBeenCalled();
@@ -658,7 +659,7 @@ describe("WidgetConfigFields data-fetching-hook injection", () => {
 describe("WidgetConfigFields — translated copy (t injection)", () => {
   it("TextConfigFields: translates the Text label", () => {
     const t = (key: string) => (key === "Text" ? "Texto-FAKE" : key);
-    render(<WidgetConfigFields widgetType="text" config={{}} onChange={vi.fn()} t={t} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="text" config={{}} onChange={vi.fn()} t={t} />);
 
     expect(screen.getByLabelText("Texto-FAKE")).toBeInTheDocument();
     expect(screen.queryByLabelText("Text")).not.toBeInTheDocument();
@@ -676,7 +677,7 @@ describe("WidgetConfigFields — translated copy (t injection)", () => {
     };
     const t = (key: string) => DICT[key] ?? key;
     const links = [{ platform: "GitHub", url: "https://github.com/x" }];
-    render(<WidgetConfigFields widgetType="social-links" config={{ links }} onChange={vi.fn()} t={t} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="social-links" config={{ links }} onChange={vi.fn()} t={t} />);
 
     expect(screen.getByText("Enlaces-FAKE")).toBeInTheDocument();
     expect(screen.getByText("Enlace-FAKE 1")).toBeInTheDocument();
@@ -696,7 +697,7 @@ describe("WidgetConfigFields — translated copy (t injection)", () => {
       "Category term id (optional)": "ID-categoría-FAKE",
     };
     const t = (key: string) => DICT[key] ?? key;
-    render(<WidgetConfigFields widgetType="recent-entries" config={{}} onChange={vi.fn()} t={t} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{}} onChange={vi.fn()} t={t} />);
 
     expect(screen.getByLabelText("Máximo-FAKE")).toBeInTheDocument();
     expect(screen.getByLabelText("ID-categoría-FAKE")).toBeInTheDocument();
@@ -705,7 +706,7 @@ describe("WidgetConfigFields — translated copy (t injection)", () => {
   it("RecentEntriesConfigFields: translates collection, sort, layout, fields, filter and fallback copy", async () => {
     vi.spyOn(collectionsApi, "listContentTypes").mockResolvedValue({ items: COLLECTIONS });
     const t = (key: string) => `${key}-FAKE`;
-    const { unmount } = render(<WidgetConfigFields widgetType="recent-entries" config={{ collection: "tovu_feature", where: { featured: true } }} onChange={vi.fn()} t={t} />);
+    const { unmount } = render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{ collection: "tovu_feature", where: { featured: true } }} onChange={vi.fn()} t={t} />);
     await screen.findByText("Fields to show-FAKE");
     for (const label of ["Collection", "Sort", "Layout", "Columns", "Filter", "Filter value"]) {
       expect(screen.getByLabelText(`${label}-FAKE`)).toBeInTheDocument();
@@ -715,7 +716,7 @@ describe("WidgetConfigFields — translated copy (t injection)", () => {
     }
     unmount();
     vi.mocked(collectionsApi.listContentTypes).mockRejectedValue("failed");
-    render(<WidgetConfigFields widgetType="recent-entries" config={{}} onChange={vi.fn()} t={t} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{}} onChange={vi.fn()} t={t} />);
     expect(await screen.findByText("failed to load collections-FAKE")).toBeInTheDocument();
   });
 
@@ -727,7 +728,7 @@ describe("WidgetConfigFields — translated copy (t injection)", () => {
       "Choose a menu…": "Elegir-FAKE…",
     };
     const t = (key: string) => DICT[key] ?? key;
-    render(<WidgetConfigFields widgetType="menu" config={{}} onChange={vi.fn()} t={t} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="menu" config={{}} onChange={vi.fn()} t={t} />);
 
     expect(screen.getByText("Cargando-FAKE…")).toBeInTheDocument();
 
@@ -738,7 +739,7 @@ describe("WidgetConfigFields — translated copy (t injection)", () => {
   it("MenuConfigFields: translates the generic error fallback (rejection is not an Error instance)", async () => {
     vi.spyOn(menusApi, "listMenus").mockRejectedValue("string rejection");
     const t = (key: string) => (key === "failed to load menus" ? "fallo-FAKE" : key);
-    render(<WidgetConfigFields widgetType="menu" config={{}} onChange={vi.fn()} t={t} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="menu" config={{}} onChange={vi.fn()} t={t} />);
 
     expect(await screen.findByText("fallo-FAKE")).toBeInTheDocument();
   });
@@ -752,7 +753,7 @@ describe("WidgetConfigFields — translated copy (t injection)", () => {
       "Success message (optional)": "Mensaje-éxito-FAKE",
     };
     const t = (key: string) => DICT[key] ?? key;
-    render(<WidgetConfigFields widgetType="contact-form" config={{}} onChange={vi.fn()} t={t} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="contact-form" config={{}} onChange={vi.fn()} t={t} />);
 
     expect(screen.getByText("Cargando-formularios-FAKE…")).toBeInTheDocument();
 
@@ -764,7 +765,7 @@ describe("WidgetConfigFields — translated copy (t injection)", () => {
   it("ContactFormConfigFields: translates the generic error fallback (rejection is not an Error instance)", async () => {
     vi.spyOn(formsApi, "listForms").mockRejectedValue({ code: 500 });
     const t = (key: string) => (key === "failed to load forms" ? "fallo-formulario-FAKE" : key);
-    render(<WidgetConfigFields widgetType="contact-form" config={{}} onChange={vi.fn()} t={t} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="contact-form" config={{}} onChange={vi.fn()} t={t} />);
 
     expect(await screen.findByText("fallo-formulario-FAKE")).toBeInTheDocument();
   });

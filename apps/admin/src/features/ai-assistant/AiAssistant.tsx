@@ -393,7 +393,7 @@ type VisitorCredentialSettingsFooterProps = Pick<
  *  `visitorCredentialApiKeyPlaceholder` above: it was three sibling ternaries in the footer's JSX,
  *  now one independently testable decision. */
 /**
- * @param t - `AiAssistant`'s own `t` — see {@link AdminAssistantSwitchProps.t}'s doc (`@jini-ai/admin`). Defaults to
+ * @param optional.t - `AiAssistant`'s own `t` — see {@link AdminAssistantSwitchProps.t}'s doc (`@jini-ai/admin`). Defaults to
  *   English passthrough so `VisitorCredentialForm.unit.test.tsx`'s direct, locale-unaware calls
  *   keep asserting the exact English strings they always have.
  */
@@ -404,7 +404,7 @@ function visitorCredentialKeyIdleMessage(t: Translate): string {
 }
 
 export function visitorCredentialKeyStatusMessage(
-  discovery: VisitorCredentialFormController["discovery"],
+  { discovery }: { discovery: VisitorCredentialFormController["discovery"] },
   { t = (key) => key }: { t?: Translate } = {},
 ): string | null {
   if (discovery.status === "ok") {
@@ -492,13 +492,13 @@ export function VisitorCredentialKeyFooter({
   storedKeyIsForOtherEndpoint,
   discovery,
   t: tProp,
-}: VisitorCredentialKeyFooterProps) {
+}: VisitorCredentialKeyFooterProps, _optional: Record<string, never> = {}) {
   // `t`'s default is resolved through `resolveT` (see that function's own doc, next to
   // `AdminExecutionMode` above) rather than inline here — keeps this function's cyclomatic
   // complexity under the ceiling.
   const t = resolveT({ override: tProp });
   const lines = visitorKeyFooterLines({ discoveryStatus: discovery.status, saveStatus: saveState.status, storedKeyIsForOtherEndpoint });
-  const keyStatus = lines.keyStatus ? visitorCredentialKeyStatusMessage(discovery, { t }) : null;
+  const keyStatus = lines.keyStatus ? visitorCredentialKeyStatusMessage({ discovery }, { t }) : null;
   return (
     <div className="assistant-key-footer">
       {keyStatus ? <p className="assistant-key-status" role="status">{keyStatus}</p> : null}
@@ -537,9 +537,9 @@ export function VisitorCredentialSettingsFooter({
   settingsSaveState,
   saveSettings,
   t: tProp,
-}: VisitorCredentialSettingsFooterProps) {
+}: VisitorCredentialSettingsFooterProps, _optional: Record<string, never> = {}) {
   const t = resolveT({ override: tProp });
-  const statusLine = visitorCredentialSettingsStatusMessage(settingsSaveState, t);
+  const statusLine = visitorCredentialSettingsStatusMessage({ settingsSaveState }, { t });
 
   return (
     <div className="assistant-settings-footer">

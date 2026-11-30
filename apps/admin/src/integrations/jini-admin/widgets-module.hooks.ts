@@ -5,6 +5,7 @@ import { widgets, useWidgetsOptions, type WidgetsReactOptions, type WidgetsSlots
 import type { AdminWidgetType as HostWidgetType } from '@jini-ai/admin/screens/widgets/api/widgets-api.types';
 import type { UseAdminLocaleHook } from '@jini-ai/admin/react/kit';
 import { WidgetConfigFields } from '../../components/WidgetConfigFields/WidgetConfigFields';
+import { widgetConfigFieldsHooks } from '../../components/WidgetConfigFields/widget-config-fields-binding';
 import { WIDGET_TYPE_OPTIONS, defaultWidgetConfig } from '../../components/WidgetConfigFields/widget-config-host-policy';
 import { WidgetAddControl } from '../../components/WidgetPickerDialog/WidgetPickerDialog';
 import { t as sharedComponentsT } from '@jini-ai/admin/shell/components/shared-components-i18n';
@@ -21,7 +22,7 @@ type WidgetsScopeProvider = WidgetsFeature['react']['Provider'];
  */
 export function WidgetsConfigFieldsSlot({ useWidgetsOptionsHook, ...props }: ComponentProps<WidgetsSlots['ConfigFields']> & { useWidgetsOptionsHook: typeof useWidgetsOptions }, _optional: Record<string, never> = {}): ReactElement {
   const { locale } = useWidgetsOptionsHook({}, {});
-  return createElement(WidgetConfigFields, { ...props, widgetType: props.widgetType as HostWidgetType,
+  return createElement(WidgetConfigFields, { ...props, ...widgetConfigFieldsHooks, widgetType: props.widgetType as HostWidgetType,
     t: key => sharedComponentsT({ locale, key }) });
 }
 

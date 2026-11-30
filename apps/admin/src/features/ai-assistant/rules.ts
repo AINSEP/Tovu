@@ -140,11 +140,11 @@ export function visitorCredentialSaveIdleMessage(
  * server, encrypted." would recreate — under a new button — the exact false confirmation the split
  * exists to remove.
  *
- * @param t - Same seam as its sibling above.
+ * @param optional.t - Same seam as its sibling above.
  */
 export function visitorCredentialSettingsStatusMessage(
-  settingsSaveState: VisitorCredentialFormController["settingsSaveState"],
-  t: Translate = (key) => key,
+  { settingsSaveState }: { settingsSaveState: VisitorCredentialFormController["settingsSaveState"] },
+  { t = (key) => key }: { t?: Translate } = {},
 ): string | null {
   if (settingsSaveState.status === "saving") return t("Saving…");
   if (settingsSaveState.status === "saved") return t("Settings saved.");

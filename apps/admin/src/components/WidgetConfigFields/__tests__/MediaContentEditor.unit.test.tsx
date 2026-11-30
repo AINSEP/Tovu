@@ -15,6 +15,7 @@ import { embedPolicy } from "@/integrations/jini-admin/embed-policy-ports";
 
 const isDroppedAttributeRow = (row: Parameters<typeof isDroppedRow>[0]["row"]) => isDroppedRow({ row, policy: embedPolicy });
 import { WidgetConfigFields } from "../WidgetConfigFields";
+import { widgetConfigFieldsHooks } from "../widget-config-fields-binding";
 import { WIDGET_TYPE_OPTIONS, defaultWidgetConfig } from "../widget-config-host-policy";
 
 /**
@@ -209,10 +210,10 @@ describe("MediaContentEditor", () => {
   it("is what WidgetConfigFields renders for media and gallery widgets", () => {
     expect(WIDGET_TYPE_OPTIONS).toContainEqual({ value: "media", label: "Media" });
     expect(defaultWidgetConfig({ widgetType: "media" })).toEqual({ mode: "media", items: [], layout: "single" });
-    const { unmount } = render(<WidgetConfigFields widgetType="media" config={defaultWidgetConfig({ widgetType: "media" })} onChange={() => {}} />);
+    const { unmount } = render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="media" config={defaultWidgetConfig({ widgetType: "media" })} onChange={() => {}} />);
     expect(screen.getByRole("tab", { name: "Raw HTML" })).toBeTruthy();
     unmount();
-    render(<WidgetConfigFields widgetType="gallery" config={defaultWidgetConfig({ widgetType: "gallery" })} onChange={() => {}} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="gallery" config={defaultWidgetConfig({ widgetType: "gallery" })} onChange={() => {}} />);
     expect(within(screen.getByRole("tablist")).getAllByRole("tab")).toHaveLength(2);
   });
 });

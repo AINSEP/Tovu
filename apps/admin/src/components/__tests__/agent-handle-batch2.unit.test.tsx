@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { menusApi } from "../../features/menus/menus-host-ports";
 import { formsApi } from "../../features/forms/forms-host-ports";
 import { WidgetConfigFields } from "../WidgetConfigFields/WidgetConfigFields";
+import { widgetConfigFieldsHooks } from "../WidgetConfigFields/widget-config-fields-binding";
 
 /**
  * @file Batch 2 of the shared `components/` pass-through `agentHandle` prop: `WidgetConfigFields`
@@ -23,12 +24,12 @@ afterEach(() => {
 
 describe("text", () => {
   it("omits data-agent-* on the textarea when agentHandle is not passed", () => {
-    render(<WidgetConfigFields widgetType="text" config={{}} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="text" config={{}} onChange={vi.fn()} />);
     expect(screen.getByLabelText("Text")).not.toHaveAttribute(AGENT_ELEMENT);
   });
 
   it("publishes the textarea under <base>-body", () => {
-    render(<WidgetConfigFields widgetType="text" config={{}} onChange={vi.fn()} agentHandle="hero-text" />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="text" config={{}} onChange={vi.fn()} agentHandle="hero-text" />);
     const field = screen.getByLabelText("Text");
     expect(field).toHaveAttribute(AGENT_ELEMENT, "hero-text-body");
     expect(field).toHaveAttribute(AGENT_ROLE, "field");
@@ -39,7 +40,7 @@ describe("social-links", () => {
   const TWO_LINKS = { links: [{ platform: "GitHub", url: "https://github.com/x" }, { platform: "X", url: "https://x.com/x" }] };
 
   it("omits data-agent-* on every row and the add button when agentHandle is not passed", () => {
-    render(<WidgetConfigFields widgetType="social-links" config={TWO_LINKS} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="social-links" config={TWO_LINKS} onChange={vi.fn()} />);
     expect(screen.getByDisplayValue("GitHub")).not.toHaveAttribute(AGENT_ELEMENT);
     expect(screen.getByText("Add link")).not.toHaveAttribute(AGENT_ELEMENT);
     expect(screen.getAllByRole("textbox")).toHaveLength(4);
@@ -50,7 +51,7 @@ describe("social-links", () => {
   });
 
   it("keys each row by its array index — <base>-link-<i>-platform/-url/-remove, plus <base>-add", () => {
-    render(<WidgetConfigFields widgetType="social-links" config={TWO_LINKS} onChange={vi.fn()} agentHandle="social" />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="social-links" config={TWO_LINKS} onChange={vi.fn()} agentHandle="social" />);
 
     expect(screen.getByDisplayValue("GitHub")).toHaveAttribute(AGENT_ELEMENT, "social-link-0-platform");
     expect(screen.getByDisplayValue("https://github.com/x")).toHaveAttribute(AGENT_ELEMENT, "social-link-0-url");
@@ -63,7 +64,7 @@ describe("social-links", () => {
 
 describe("recent-entries", () => {
   it("omits data-agent-* on both fields when agentHandle is not passed", () => {
-    render(<WidgetConfigFields widgetType="recent-entries" config={{}} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{}} onChange={vi.fn()} />);
     expect(screen.getByLabelText("Max items")).not.toHaveAttribute(AGENT_ELEMENT);
     expect(screen.getByLabelText("Category term id (optional)")).toBeInTheDocument();
     for (const element of document.body.querySelectorAll("*")) {
@@ -72,7 +73,7 @@ describe("recent-entries", () => {
   });
 
   it("publishes <base>-max-items and <base>-category-term-id", () => {
-    render(<WidgetConfigFields widgetType="recent-entries" config={{}} onChange={vi.fn()} agentHandle="recent" />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="recent-entries" config={{}} onChange={vi.fn()} agentHandle="recent" />);
     expect(screen.getByLabelText("Max items")).toHaveAttribute(AGENT_ELEMENT, "recent-max-items");
     expect(screen.getByLabelText("Category term id (optional)")).toHaveAttribute(AGENT_ELEMENT, "recent-category-term-id");
   });
@@ -81,7 +82,7 @@ describe("recent-entries", () => {
 describe("menu", () => {
   it("publishes the real <select> under <base>-menu-ref once loaded", async () => {
     vi.spyOn(menusApi, "listMenus").mockResolvedValue({ menus: [] });
-    render(<WidgetConfigFields widgetType="menu" config={{}} onChange={vi.fn()} agentHandle="footer-menu" />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="menu" config={{}} onChange={vi.fn()} agentHandle="footer-menu" />);
     await waitFor(() => expect(screen.getByLabelText("Menu")).toBeInTheDocument());
     const select = screen.getByLabelText("Menu");
     expect(select.tagName).toBe("SELECT");
@@ -91,7 +92,7 @@ describe("menu", () => {
 
   it("omits data-agent-* when agentHandle is not passed", async () => {
     vi.spyOn(menusApi, "listMenus").mockResolvedValue({ menus: [] });
-    render(<WidgetConfigFields widgetType="menu" config={{}} onChange={vi.fn()} />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="menu" config={{}} onChange={vi.fn()} />);
     await waitFor(() => expect(screen.getByLabelText("Menu")).toBeInTheDocument());
     expect(screen.getByLabelText("Menu")).not.toHaveAttribute(AGENT_ELEMENT);
   });
@@ -100,7 +101,7 @@ describe("menu", () => {
 describe("contact-form", () => {
   it("publishes the select and the success-message input under <base>-form-definition-id/-success-message", async () => {
     vi.spyOn(formsApi, "listForms").mockResolvedValue({ data: [] });
-    render(<WidgetConfigFields widgetType="contact-form" config={{}} onChange={vi.fn()} agentHandle="contact" />);
+    render(<WidgetConfigFields {...widgetConfigFieldsHooks} widgetType="contact-form" config={{}} onChange={vi.fn()} agentHandle="contact" />);
     await waitFor(() => expect(screen.getByLabelText("Form")).toBeInTheDocument());
     expect(screen.getByLabelText("Form")).toHaveAttribute(AGENT_ELEMENT, "contact-form-definition-id");
     expect(screen.getByLabelText("Success message (optional)")).toHaveAttribute(AGENT_ELEMENT, "contact-success-message");
