@@ -1617,6 +1617,12 @@ button.jini-composer-leading,
   background: var(--surface-2);
 }
 
+/* Dark surface-2 is almost the menu's charcoal. Mix against the actual elevated
+   panel so both Classic and Glass keep a visible hover without a fixed palette. */
+:root[data-theme="dark"] .jini-conv-item:hover {
+  background: color-mix(in oklab, var(--fg) 12%, var(--tovu-admin-elevated-bg));
+}
+
 .jini-conv-item-active {
   background: var(--accent-soft, var(--surface-2));
 }
