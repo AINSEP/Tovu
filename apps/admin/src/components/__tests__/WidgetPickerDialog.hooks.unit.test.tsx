@@ -40,7 +40,9 @@ const EXISTING_WIDGET = {
 let fetchMock: ReturnType<typeof vi.fn<(...args: any[]) => any>>;
 
 beforeEach(() => {
-  fetchMock = vi.fn().mockResolvedValue(jsonResponse({ widgets: [EXISTING_WIDGET] }));
+  // A fresh Response per call: a body can be read once, and each mounted tree has a cold query
+  // cache, so a reopened picker fetches again.
+  fetchMock = vi.fn(async () => jsonResponse({ widgets: [EXISTING_WIDGET] }));
   vi.stubGlobal("fetch", fetchMock);
 });
 
