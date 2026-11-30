@@ -39,13 +39,23 @@ export interface IdleCompactionTrigger { tick(): Promise<"ran" | "skipped">; dis
 
 const GiB = 2 ** 30;
 
+/** These synchronous gates can change while selection awaits the catalog or filesystem. */
+function idleNow({ deps, threshold }: { deps: IdleCompactionRequired; threshold: number }, _optional = {}): boolean {
+  if (deps.onAcPower() !== true) return false;
+  const idle = deps.idleSeconds();
+  return idle !== "unknown" && idle >= threshold;
+}
+
+function siteAvailableNow({ deps, dir, cooldownMs }: { deps: IdleCompactionRequired; dir: string; cooldownMs: number }, _optional = {}): boolean {
+  const last = deps.lastAttempt({ dir });
+  return deps.windowOpenOrTransitioning({ dir }) === false && (last === undefined || deps.now() - last >= cooldownMs);
+}
+
 async function pickSite(deps: IdleCompactionRequired, opts: Required<IdleCompactionOptional>): Promise<string | undefined> {
   const sites = await deps.trackedSites();
   if (sites === "unknown") return undefined;
   for (const dir of sites) {
-    const last = deps.lastAttempt({ dir });
-    if (last !== undefined && deps.now() - last < opts.cooldownMs) continue;
-    if (deps.windowOpenOrTransitioning({ dir }) !== false) continue;
+    if (!siteAvailableNow({ deps, dir, cooldownMs: opts.cooldownMs })) continue;
     const bytes = await deps.siteBytes({ dir });
     if (bytes === null || bytes > opts.maxBytes) continue;
     return dir;
@@ -66,15 +76,14 @@ export function createStorageIdleCompaction(
   let child = false;
   let disposed = false;
   const tick = async (): Promise<"ran" | "skipped"> => {
-    if (disposed || child || deps.onAcPower() !== true) return "skipped";
-    const idle = deps.idleSeconds();
-    if (idle === "unknown" || idle < idleThresholdSeconds) return "skipped";
+    if (disposed || child || !idleNow({ deps, threshold: idleThresholdSeconds })) return "skipped";
     // Reserve the one child slot before the async site selection, so an overlapping tick cannot
     // pass the guard above while this one is still choosing a site.
     child = true;
     try {
       const dir = await pickSite(deps, opts);
       if (!dir || disposed) return "skipped";
+      if (!idleNow({ deps, threshold: idleThresholdSeconds }) || !siteAvailableNow({ deps, dir, cooldownMs })) return "skipped";
       deps.recordAttempt({ dir, at: deps.now() });
       try { await deps.spawnCompact({ dir }); } catch { /* the child reports its own refusal; the cooldown still applies */ }
       return "ran";
