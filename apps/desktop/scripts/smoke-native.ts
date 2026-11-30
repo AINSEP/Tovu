@@ -7,7 +7,8 @@
  * release build. `verify-package.ts` (S2) already proves the shipped BYTES are correct; this proves
  * the shipped NATIVE ADDONS actually load and run, which byte comparison alone cannot show.
  * It then proves every static import of the shell and server entries resolves inside the shipped
- * tree (`buildEntryLoadScript`), which the byte check cannot show either. Finally it runs the
+ * tree (`buildEntryLoadScript`), which also exercises the shared website reporter's 403 refusal
+ * and 500 incident behavior through the packaged Jini runtime. Finally it runs the
  * existing owner-store CLI transport against the packaged binary and a disposable empty profile.
  *
  * All path-resolution and result-parsing logic lives in `../src/smoke-native.ts`, so it is

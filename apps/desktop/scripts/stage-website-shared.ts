@@ -12,8 +12,9 @@
  * package failed `smoke-native` with ERR_MODULE_NOT_FOUND for every such import.
  *
  * Staging each imported file at that path keeps the specifiers unchanged in dev and packaged alike.
- * Each one is bundled with its dependencies (`@jini-ai/diagnostics`, `jszip`, …) inlined, because
- * nothing under `Resources/website/` has a `node_modules` ancestor to resolve bare imports from.
+ * Third-party dependencies such as `jszip` are inlined. Jini and Tovu packages stay external so
+ * every bundle shares the shell's constructors and module state. Nothing under Resources/website
+ * has a node_modules ancestor: main/bootstrap.ts installs the app.asar resolver before loading main.
  * The output keeps the `.ts` name the importers use; esbuild's JavaScript is valid input for
  * Node's type stripping.
  *
@@ -63,6 +64,7 @@ fs.writeFileSync(path.join(OUT_DIR, "package.json"), `${JSON.stringify({ type: "
 await build({
   entryPoints, outbase: WEBSITE_ROOT, outdir: OUT_DIR, outExtension: { ".js": ".ts" },
   bundle: true, platform: "node", format: "esm", target: "node22", logLevel: "warning",
+  external: ["@jini-ai/*", "@tovu/*"],
   // Inlined CommonJS dependencies call `require` for Node built-ins; ESM has none without this.
   banner: { js: 'import { createRequire as __tovuCreateRequire } from "node:module"; const require = __tovuCreateRequire(import.meta.url);' },
 });

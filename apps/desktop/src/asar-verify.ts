@@ -46,7 +46,7 @@ export type { AsarHeaderNode, AsarMismatch, AsarVerification };
 /**
  * What the packaging backstop verifies, matched as `app.asar` entries (a top-level directory, or a file path
  * inside one): the shell's own code — `src/` (main process + the unsandboxed and sandboxed preload sources),
- * `src/main/index.ts` (the Electron entry, `package.json`'s `main`), and `dist/` (that same
+ * `src/main/index.ts` (the application entry loaded by `src/main/bootstrap.ts`), and `dist/` (that same
  * preload code, but the COMPILED artifacts electron actually loads: `dist/preload/preload.mjs`,
  * `dist/speech/preload-speech.cjs`, and `dist/contracts/*.js` — shared modules the compiled preload imports
  * at runtime, see `src/preload/preload.mts`'s `../contracts/*.js` imports — plus `dist/renderer/**`, the
@@ -64,7 +64,8 @@ export type { AsarHeaderNode, AsarMismatch, AsarVerification };
  * `src/main/index.ts` sits inside `src`, so listing it adds no file to the compared set ({@link filesUnderPrefixes}
  * de-duplicates). It is listed on its own for the per-prefix check in `verifyAsarAgainstSource`: an archive that
  * ships the rest of `src/` but not the entry `package.json`'s `main` names would still show a non-zero count
- * for `src`, and only an entry-specific prefix reports the missing entry.
+ * for `src`, and only an entry-specific prefix reports the missing application entry. The closure
+ * audit also requires bootstrap.ts (package.json's main), whose bytes are covered by `src`.
  *
  * Deliberately NOT covered — a different failure, out of scope here: the staged Tovu payload
  * (`apps/admin/dist`, `apps/site-chat/dist`, the runnable tree under `extraResources`), which has its own
