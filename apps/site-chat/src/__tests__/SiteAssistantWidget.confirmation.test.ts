@@ -29,6 +29,23 @@ const frame = (event: string, data: unknown) => {
   return agui({ type: 'CUSTOM', name: event, value: data });
 };
 
+async function openChat({ container }: { container: HTMLElement }, _optional = {}) {
+  const launcher = container.querySelector<HTMLButtonElement>('[aria-controls="tovu-site-assistant-panel"]');
+  const panel = container.querySelector<HTMLElement>('#tovu-site-assistant-panel');
+  assert.ok(launcher);
+  assert.ok(panel);
+  assert.equal(launcher.getAttribute('aria-expanded'), 'false');
+  assert.equal(panel.hidden, true);
+  // Jini's draggable FAB handles pointer gestures and keys, not .click(). T06 reads the model
+  // only after open intent, so sending through hidden controls never exercises that contract.
+  const view = container.ownerDocument.defaultView!;
+  await act(async () => {
+    launcher.dispatchEvent(new view.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  });
+  assert.equal(launcher.getAttribute('aria-expanded'), 'true');
+  assert.equal(panel.hidden, false);
+}
+
 for (const allow of [true, false]) test(`React held turn waits for visitor click allow=${allow}, using the existing proposal strip: the live approval posts a resume to chat and keeps its nonce out of storage`, async t => {
   const { dom, restore } = installDom({ html: '<div id="tovu-site-assistant-root"></div>' }, { url: 'https://site.test/' });
   const realFetch = globalThis.fetch;
@@ -54,7 +71,7 @@ for (const allow of [true, false]) test(`React held turn waits for visitor click
     assert.ok(found, `missing ${name}`); return found;
   };
   await act(async () => root.render(React.createElement(ChatSurfacesProvider, { surfaces: chatSurfaces, children: React.createElement(SiteAssistantWidget) })));
-  act(() => button('Chat with this site').click());
+  await openChat({ container });
   act(() => button('What can I find on this site?').click());
   await act(async () => { button('Send').click(); });
   assert.equal(container.querySelector('.jini-chat-pane__eyebrow')?.textContent, 'owner-model');
@@ -111,7 +128,8 @@ test('unmount aborts the browser page attachment while credentials are still pen
     button.click();
   };
   await act(async () => root.render(React.createElement(ChatSurfacesProvider, { surfaces: chatSurfaces, children: React.createElement(SiteAssistantWidget) })));
-  act(() => click('Chat with this site'));
+  assert.equal(send.mock.callCount(), 0, 'a closed widget does not fetch model or page credentials');
+  await openChat({ container });
   act(() => click('What can I find on this site?'));
   await act(async () => click('Send'));
   const signal = await request;
