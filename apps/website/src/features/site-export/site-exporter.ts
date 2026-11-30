@@ -30,8 +30,8 @@ export interface ExportSiteRouteDeps extends RouteManifestDeps, ExportMediaUrlHo
 }
 
 export interface ExportSiteOptions {
-  /** The same composition-root object `createApp`/`apps/website/src/server/runtime/composition/deps.ts` already build — the exporter
-   *  boots the real app with this, exactly like `cli/commands/serve.ts` does. */
+  /** Host dependencies supplied by composition. The engine renders through `createSiteApp`
+   *  so this feature does not import the server or maintain a second renderer. */
   routeDeps: ExportSiteRouteDeps;
   outputDir: string;
   /** By default, replace this export's files and keep unrelated files (removing files this process
@@ -40,11 +40,11 @@ export interface ExportSiteOptions {
   clean?: boolean;
   /**
    * When set (e.g. `"/my-repo"` for a host that serves the site under a repository subpath), every root-relative reference this
-   * exporter writes — HTML `href`/`src`/`srcset`/`poster`, `sitemap.xml`'s `<loc>`, `robots.txt`'s `Sitemap:` line, a
-   * redirect stub's target — is rewritten to carry this prefix. Omitted/empty (the default) leaves
-   * every byte this exporter writes IDENTICAL to a pre-`--base-path` export — proven by
-   * `site-exporter.test.ts`'s own "unset is inert" regression test, not just asserted in this
-   * comment.
+   * exporter handles in HTML (`href`/`src`/`srcset`/`poster`) or a redirect stub's target carries this
+   * prefix. Already-absolute discovery URLs, including sitemap locations, the robots sitemap line
+   * and RSS links, remain absolute. Omitted/empty leaves references unprefixed; see
+   * `__tests__/site-exporter.test.ts`'s base-path cases. A supplied base path also reports the
+   * engine's rewrite limitations in `basePathRewriteWarning`.
    */
   basePath?: string;
   /** Destination URL supplied by this export request or deploy target; never saved as site identity. */

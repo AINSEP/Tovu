@@ -48,7 +48,7 @@ function makeTheme(overrides: Partial<Omit<DiscoveredTheme, "manifest">> & { man
  *
  * Deliberately built against `server/runtime/composition/app.ts`'s own `createRouteDeps()` fixture (the seeded demo
  * workspace/posts/theme every other route test in this repo already trusts) rather than hand-rolled
- * fakes — that fixture is real production seed data (`server/seed.ts`), so a manifest that is wrong
+ * fakes — that fixture is real production seed data (`server/configuration/seed.ts`), so a manifest that is wrong
  * against it would also be wrong against a freshly-installed real site.
  */
 
@@ -87,13 +87,13 @@ test("buildRouteManifest: includes home and every seeded published post/page, an
 
   const home = manifest.routes.find((r) => r.path === "/");
   assert.ok(home, "expected a '/' route");
-  // `server/seed.ts`'s `seededPosts` now includes a `kind: "page"` row claiming "/" (2026-09-04,
+  // `server/configuration/seed.ts`'s `seededPosts` includes a `kind: "page"` row claiming "/" (2026-09-04,
   // `tovu init`'s content-owned-homepage seed) — see the dedicated test below ("a published page
   // claiming slug '/' replaces the seeded home entry...") for the mechanism this exercises against
   // real seed data instead of a hand-built fixture.
   assert.equal(home?.kind, "page");
 
-  // `server/seed.ts`'s `seededPosts` includes a published post at slug "welcome" — asserted by
+  // `server/configuration/seed.ts`'s `seededPosts` includes a published post at slug "welcome" — asserted by
   // path+kind (not by importing `Jini/packages/cms/src/seo/sitemap.ts` in any form) so this test can never pass merely
   // because the two modules happen to agree; `buildRouteManifest` never imports `Jini/packages/cms/src/seo/sitemap.ts` at
   // all (verified by this file's import list above), so there is no seam for their behavior to leak
@@ -190,7 +190,7 @@ test("buildRouteManifest: resolves and returns the active theme's id + on-disk d
 });
 
 test("buildRouteManifest: enumerates the active theme's own static pages, excluding index/404 and template shells", async () => {
-  // seeded active theme used to be "basic" (server/seed.ts's seededPresentation); this test targets
+  // seeded active theme used to be "basic" (server/configuration/seed.ts's seededPresentation); this test targets
   // Tovu Theme's own page content specifically (its theme.json declares "pricing" as a real page
   // and "pages-default"/"posts-default" (formerly "page-shell"/"blog-post") as template shells (theme.manifest.templates) a post picks via
   // templateChoice, never their own route), so it is pinned to "tovu-theme" rather than following
@@ -318,7 +318,7 @@ test("buildRouteManifest: enumerates products only when the storefront actually 
     listProducts: async () => [{ id: "mug-01", slug: "mug-01", title: "Mug", price: 1200, stock: 5, version: 1 }],
   };
   // `store` is read only by `resolveStorefrontProducts`'s own real implementation
-  // (`server/routes/site/products.ts`), never by `buildRouteManifest` directly — correctly absent
+  // (`@jini-ai/cms/public-http/routes/site/products`), never by `buildRouteManifest` directly — correctly absent
   // from `RouteManifestDeps` (2026-08-20 RouteDeps-narrowing pass 2), so `baseDeps`'s narrow
   // `Partial<RouteManifestDeps>` override param can't name it. Goes through `createRouteDeps()`
   // directly instead, mutated in place for the same closure-identity reason `baseDeps` itself now
@@ -431,9 +431,9 @@ test("buildRouteManifest: no theme discovered is a real, reportable state — 'n
   //
   // `resolveThemeAndPostRoutes` returns `{ routes: [] }` on this branch — posts are enumerated
   // TOGETHER with theme pages (the post loop needs the theme's shadowed-slug set), so losing the
-  // theme loses BOTH, not just theme-owned pages. Matches this function's own skip detail string
-  // verbatim: "only '/' and the 404 probe could be enumerated" — an earlier version of this test
-  // wrongly asserted the seeded post still appeared, contradicting that documented contract.
+  // theme loses BOTH, not just theme-owned pages. Convention routes are independent of that
+  // selection. An earlier version of this test wrongly asserted the seeded post still appeared,
+  // contradicting that contract.
   const manifest = await buildRouteManifest(baseDeps({ themes: [] }));
 
   assert.equal(manifest.activeTheme, undefined);
@@ -442,9 +442,10 @@ test("buildRouteManifest: no theme discovered is a real, reportable state — 'n
     false,
     "no theme means neither theme-owned pages nor posts can be enumerated"
   );
-  assert.ok(
-    manifest.skipped.some((s) => s.reason === "no-theme" && s.detail.includes("only '/' and the 404 probe")),
-    "the gap must be named in skipped, not silently absent"
+  assert.equal(
+    manifest.skipped.find((s) => s.reason === "no-theme")?.detail,
+    "no valid theme discovered for this workspace — theme pages and posts were not enumerated; convention routes remain in the manifest",
+    "the gap must name the missing pages and the surviving convention routes"
   );
   // robots.txt/sitemap.xml/404 are convention routes, unaffected by theme resolution — must survive.
   assert.ok(manifest.routes.some((r) => r.path === "/"));
@@ -507,4 +508,24 @@ test("buildRouteManifest: the theme turned OFF is a distinct skip from no theme 
     "the deliberate case must not claim discovery failed"
   );
   assert.equal(deliberate.activeTheme, undefined);
+});
+
+test("buildRouteManifest: missing and disabled theme notices retain the convention-route inventory", async () => {
+  const cases: Partial<RouteManifestDeps>[] = [
+    { themes: [] },
+    { resolveActiveThemeId: async () => NO_THEME_ID },
+  ];
+  for (const overrides of cases) {
+    const manifest = await buildRouteManifest(baseDeps(overrides));
+    const skip = manifest.skipped.find(entry => entry.reason === "no-theme");
+    assert.ok(skip, "both theme states must explain which routes were not enumerated");
+    assert.match(skip.detail, /theme pages and posts were not enumerated/);
+    assert.match(skip.detail, /convention routes remain in the manifest/);
+    assert.doesNotMatch(skip.detail, /only '\/' and the 404 probe/);
+    assert.deepEqual(
+      manifest.routes.filter(route => route.kind === "well-known").map(route => route.path).sort(),
+      ["/feed.xml", "/llms.txt", "/robots.txt", "/sitemap.xml"],
+      "the notice must describe the routes still present when no theme contributes pages"
+    );
+  }
 });

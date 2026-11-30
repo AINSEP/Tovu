@@ -2060,6 +2060,7 @@ Fixed unless marked OPEN.
 - OPEN (debt tracked): HW3 shell failure log + six module-scope buses need instance ownership.
 - OPEN (owner may want): Jini `provider-plugins` provenance comments still name the source project and an env name (guard passes).
 - OPEN: `mcp-ui-tool-calls-route.ts` stale comment "every allowlisted id is registered" — not true for dark routine ids (exchange-only).
+  - **2026-11-30 T45 round 3 reconciliation (source inspection):** the comment is already corrected in `apps/website/src/assistant/mcp-ui-tool-calls-route.ts`: callback admission does not imply registration, and dark routine writers are exchange-only. `assistant/__tests__/mcp-ui-tool-calls-route.test.ts` contains “SECURITY: routine writers on the dark surface — a fresh MCP-UI callback never executes and a forged exchange is 409”, including the zero-executor-calls assertion. The comment finding is repaired; this job did not execute that security test or change callback behavior.
 - LEFT from run: final gates red not yet compared with merge-22 (Tovu admin vitest 17 red / 8 files; node tests 61 not-ok before the 40-min cap; Jini why-comments 2; Jini vitest commerce / daemon characterization / provider-plugins artifact); FIX 4 legacy sink (7 callers left); FIX 19 H2 general seam.
 
 ### 2026-11-25 merge-23 UI check (Sonnet, :3100 on fake-test-site, Tovu c0f1068a59 / Jini fd06f45b1)

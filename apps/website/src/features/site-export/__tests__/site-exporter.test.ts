@@ -192,8 +192,9 @@ function assertConstructedConsent({ html, loader, enabled }: { html: string; loa
  * page must never carry the bubble's markup at all, regardless of the workspace's own
  * `site.assistant.public_enabled` setting. The LIVE server (same `deps`, same setting) is
  * asserted in the SAME test to still ship the widget — proving the omission is scoped to the
- * export path (`site-exporter.ts`'s `exportFetch` header, resolved by `routes/site/pages.ts`'s
- * `resolveSiteAssistantEnabledForRequest`) and is not a regression of the ADR-054 switch itself.
+ * export path (`site-exporter.ts` supplies `x-tovu-static-export`, read by the public page
+ * request policy and `resolveSiteAssistantWidgetForRequest` in `pages/render-context/widgets.ts`)
+ * and is not a regression of the ADR-054 switch itself.
  */
 test("exportSite: the site-assistant widget is OFF in a static export even when the workspace setting is enabled", async (t) => {
   useSiteChatBuild({ test: t, ready: true });
@@ -291,10 +292,10 @@ async function listPublishedSlugPaths(deps: ReturnType<typeof createRouteDeps>):
 }
 
 /**
- * LAN-bind plan (2026-09-23), Slice 1: the exporter's own temporary server (`site-exporter.ts:879`,
- * `server.listen(0)`) was bound to every interface for the length of an export — briefly
- * LAN-reachable on a machine without a firewall. Its own client already dials `127.0.0.1`
- * (`:882`), so binding the listener to `127.0.0.1` too costs nothing and closes the gap. Reuses the
+ * LAN-bind plan (2026-09-23), Slice 1: the exporter's temporary server was bound to every
+ * interface for the length of an export — briefly LAN-reachable without a firewall. Jini's
+ * `@jini-ai/devops/static-export/site/site-exporter` now owns the listener. Its client dials
+ * `127.0.0.1`, so binding the listener there too closes the gap. Reuses the
  * `base.createSiteApp` seam the CSS-url-following test above already established: a first
  * middleware records `req.socket.localAddress` for every request the crawl makes, which is exactly
  * the peer-visible bind surface a LAN client vs. a loopback client would differ on.
@@ -518,7 +519,7 @@ test("exportSite: reports theme files present on disk but never rendered or craw
   assert.ok(report.unreferencedThemeFiles.includes("theme.json"), "the manifest file itself is never independently fetched");
 
   // The seeded "about" post shares the theme's "about" slug, and since the slug-collision tri-state
-  // default flipped to "post wins" (`route-manifest.ts:154`, `pages.ts:780`), the theme's own
+  // default flipped to "post wins" (Jini's route-manifest and the live page resolver), the theme's own
   // `render/pages/about.html` is never rendered as a route for this fixture — it is genuinely
   // unreferenced, not a false positive, and must be named here rather than silently absent.
   assert.ok(
@@ -781,8 +782,8 @@ test("exportSite: a post embedding a media image exports it under its readable /
       createdByPrincipal: "user-1",
     },
   });
-  // Registered explicitly, same as `seo-og-image-crawlability.test.ts`'s own `registerOgTransform` —
-  // `ensureCoreMediaTransform`'s real boot registration is fire-and-forget (`composition/deps.ts`),
+  // Registered explicitly because `ensureCoreMediaTransform`'s real boot registration is
+  // fire-and-forget (`server/runtime/composition/site-deps/boot-data.ts`),
   // so a test that needs the "public" transform present registers it itself rather than racing boot.
   await registerTransform({
     deps: { clock: routeDeps.clock, idGen: routeDeps.idGen, transformRepo: routeDeps.transformDefinitionRepo },

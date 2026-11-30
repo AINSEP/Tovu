@@ -6,14 +6,9 @@ import { buildRouteManifest as directBuildRouteManifest } from "../route-manifes
 import { exportSite as directExportSite } from "../site-exporter.js";
 
 /**
- * @file `index.ts` is this module's public barrel ("mirroring `src/redirects`/`src/seo`'s own
- * barrel shape" — the barrel's own file header), but nothing inside this repo imports through it:
- * every real caller (route tests, `cli/commands/export.ts`, etc.) reaches `route-manifest.js`/
- * `site-exporter.js` directly, so the barrel's own re-export statements were never once imported by
- * any test either. Verifies the re-exports are the SAME function/class references as importing the
- * concrete modules directly (a live binding, not a duplicate/shadow declaration) — the one way a
- * barrel like this can actually break (a stale path, a renamed export never updated here) without
- * anything else in the suite noticing.
+ * @file Pins the public barrel used by composition and CLI callers. Its manifest and exporter
+ * exports must be the same live bindings as the concrete modules, so a stale path or renamed
+ * export cannot silently change that entrypoint. Failure inspection has a separate narrow module.
  */
 
 test("index.ts re-exports the same function/class references as route-manifest.ts and site-exporter.ts, not copies", () => {

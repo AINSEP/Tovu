@@ -1,56 +1,24 @@
 /**
- * @file The one shared "did this export fail" check, in a module with NO runtime dependencies.
+ * @file Narrow host binding to `@jini-ai/devops/static-export/failure-summary`.
  *
- * `firstExportFailure` is a pure function over an already-built {@link ExportReport} — it reads
- * `.length` and the first element of two arrays and returns a plain object. It lived in
- * `site-exporter.ts` until 2026-09-05, which meant every caller that wanted only this check had to
- * load the whole exporter: `express`, `node:http`, `#src/contracts/core/index` and
- * `#src/features/theme/index`, and through the last of those the theme/post/db graph
- * (better-sqlite3, drizzle, handlebars, liquidjs) — 65 modules to run ten lines of array reads.
+ * Keep failure inspection separate from the renderer: publishing needs to inspect an existing
+ * report without loading the site's theme, database or HTTP rendering graph. This split also
+ * removed the historical call-time `require()` of the exporter barrel. Under tsx, mixing that
+ * first-party CommonJS load with ESM produced two coverage images for the same source path.
+ * Do not restore that workaround or import the exporter here.
  *
- * That cost is why `features/deployments/static-publish/adapter.ts` resolved this function with a
- * call-time `require("#src/features/site-export/index")` instead of an import: its own eager graph is 7
- * modules, and it is reached from `assistant/tool-registrations.ts`, so a static import of the
- * barrel would have grown that graph nearly tenfold at boot. Under `tsx` a `require()` of a
- * first-party `.ts` module is served by tsx's CJS hook, which transpiles the module and everything
- * it imports a SECOND time in CommonJS format; with `--experimental-test-coverage` active both
- * images report under the same `SF:` path and merge into a corrupted lcov block. Measured
- * 2026-09-05: that single call site produced 45 contaminated first-party blocks, 28 SEVERE
- * (`ADS-memory/reports/2026-09-05-coverage-dual-instantiation-routes-W-and-A.md`, "Route A").
- *
- * Splitting the function out removes the reason the `require()` existed rather than trading the
- * corruption for a boot cost. `site-exporter.ts` re-exports both symbols, so the barrel's public
- * surface — and `__tests__/index.test.ts`'s assertion that the barrel's `firstExportFailure` is
- * identical to `site-exporter.ts`'s — is unchanged.
- *
- * KEEP THIS MODULE RUNTIME-LEAF. Its only dependency is an `import type`, which TypeScript erases,
- * so importing it pulls in exactly one file. A runtime `import` added here would be inherited by
- * every consumer that chose this module precisely to avoid one.
- */
-/**
- * Named-field summary of the FIRST failure across BOTH `report.routes.failed` and
- * `report.assets.failed`, in that order. `identifier` normalizes the two collections' disagreeing
- * field name (`FailedRoute.path` vs `FailedAsset.url`) to one name callers can interpolate without
- * a branch. See {@link firstExportFailure}'s own doc for why a caller must check both collections.
- */
-/** Which collection the first failure came from. */
-/** `FailedRoute.path` for a route, `FailedAsset.url` for an asset. */
-/** Total failures in `kind`'s own collection — NOT combined with the other collection's count —
-   *  enough for a caller's "N failed" message without re-deriving it from the report. */
-/**
- * Returns the first failure in `report` (routes checked before assets), or `undefined` when
- * neither collection has one. The one shared "does this export block publishing" check, so every
- * caller of `exportSite` treats a failed asset exactly like a failed route — both are missing
- * bytes a published/committed site would otherwise silently ship without (HIGH audit finding,
- * 2026-08-19 Codex sol bug/architecture audit: `static-publish/adapter.ts`'s `publishStaticSite`
- * and `source-control/commit-site.ts`'s `commitSiteToSourceControl` used to check only
- * `routes.failed`, so a page could export fine while its own stylesheet or hero image 404s, and
- * publishing/committing would still report success).
- *
- * @complexity O(1) — reads only `.length` and the first array element of each collection.
+ * The implementation and `ExportFailureSummary` type now belong to Jini. This wrapper preserves
+ * Tovu's report-argument call shape. Neither `index.ts` nor `site-exporter.ts` re-exports it;
+ * `__tests__/index.test.ts` pins only the manifest and exporter bindings.
  */
 import { firstExportFailure as firstFailure } from "@jini-ai/devops/static-export/failure-summary";
 import type { ExportReport } from "@jini-ai/devops/static-export";
 export type { ExportFailureSummary } from "@jini-ai/devops/static-export/failure-summary";
-/** Keep this import a runtime leaf; publishing must not load the exporter just to check failure. */
+/**
+ * Returns the first route failure, then the first asset failure, or `undefined` when both lists
+ * are empty. Check both: a rendered page with a missing stylesheet or hero image is incomplete
+ * even if no route failed. `identifier` is the route path or asset URL; `count` is the selected
+ * collection's size, not the combined failure count.
+ * @complexity O(1) — the engine reads the first element and length of each failure collection.
+ */
 export function firstExportFailure(report: ExportReport) { return firstFailure({ report }, {}); }
