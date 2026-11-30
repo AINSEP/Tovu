@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import Ajv from "ajv";
 import { ForbiddenError } from "@jini-ai/core/settings";
 import { ToolInputError, type SurfaceEmission, type ToolExecutionContext } from "@jini-ai/core";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
@@ -8,6 +9,7 @@ import { buildVisitorToolsRegistrations, contributeVisitorTools } from "@jini-ai
 import { VISITOR_TOOLS_TOOL_HOST_POLICY as hostPolicy } from "../visitor-tools-agent-tools.js";
 import { visitorManagementFixture, readTool, pluginTool, createdTool } from "./visitor-tools-management.fixture.js";
 import { nativeToolMetadata } from "../../../contracts/core/tool-metadata/index.js";
+import { builtinVisitorToolsCatalog } from "../../../server/runtime/composition/visitor-tools-management.js";
 
 async function harness(t: TestContext) {
   const f = await visitorManagementFixture();
@@ -67,6 +69,55 @@ test("built-in read mode changes, external Off, restoring defaults and reduction
   await h.configure({ toolId: "list_categories", limits: { perIpPerHour: 20 } });
   await h.configure({ toolId: "list_categories", limits: { perIpPerHour: 30 } });
   assert.equal(h.store.size(), 0);
+  assert.equal(h.memoryCalls(), 0);
+});
+
+test("every listed production visitor id passes the published configure schema and can be switched Off through chat", async t => {
+  const h = await harness(t);
+  h.setCatalog(builtinVisitorToolsCatalog({}));
+  const listed = await h.handler("visitor_tools_list")(h.context({})) as Awaited<ReturnType<typeof h.list>>;
+  assert.deepEqual(listed.tools.map(tool => tool.id), builtinVisitorToolsCatalog({}).map(tool => tool.id));
+  const configure = h.registrations.find(registration => registration.descriptor.id === "visitor_tool_configure")!;
+  const validate = new Ajv().compile(configure.descriptor.inputSchema as object);
+  for (const tool of listed.tools) {
+    const input = { toolId: tool.id, expectedRevisionSeq: (await h.list()).revisionSeq, mode: "off" };
+    assert.equal(validate(input), true, `listed id ${tool.id} must be configurable: ${JSON.stringify(validate.errors)}`);
+    await h.handler("visitor_tool_configure")(h.context(input));
+    assert.equal((await h.read())?.tools[tool.id].mode, "off");
+  }
+  assert.ok((await h.list()).tools.every(tool => tool.mode === "off"));
+  assert.equal(h.store.size(), 0);
+  assert.equal(h.memoryCalls(), 0);
+});
+
+test("dotted visitor page writes still need a fresh human card and unknown dotted ids never grant access", async t => {
+  const h = await harness(t);
+  h.setCatalog(builtinVisitorToolsCatalog({}));
+  const configure = h.registrations.find(registration => registration.descriptor.id === "visitor_tool_configure")!;
+  const validate = new Ajv().compile(configure.descriptor.inputSchema as object);
+  // Navigation retains its upgrade Auto grant, so turn everything Off before testing exposure increases.
+  await h.configure({ toolId: "site", mode: "off" });
+  const expectedRevisionSeq = (await h.list()).revisionSeq;
+  const before = await h.repo.maxRevisionSeq();
+  for (const toolId of ["page.click", "page.fill", "page.select_option", "page.navigate"]) {
+    assert.equal(validate({ toolId, expectedRevisionSeq, mode: "auto" }), true, toolId);
+    await assert.rejects(h.configure({ toolId, mode: "auto" }), /NO_CONFIRMATION_CHANNEL/);
+  }
+  assert.equal(await h.repo.maxRevisionSeq(), before);
+  const unknown = { toolId: "page.unreviewed", expectedRevisionSeq, mode: "auto" };
+  assert.equal(validate(unknown), true, "the service, not id spelling, owns eligibility");
+  await assert.rejects(h.configure(unknown), /unavailable/);
+  assert.equal(await h.repo.maxRevisionSeq(), before);
+  const declined = await h.hold({ toolId: "page.click", mode: "ask" });
+  declined.answer("cancel");
+  assert.equal((await declined.pending as { changed: boolean }).changed, false);
+  assert.equal(await h.repo.maxRevisionSeq(), before);
+  const accepted = await h.hold({ toolId: "page.click", mode: "ask" });
+  assert.equal(await h.repo.maxRevisionSeq(), before);
+  accepted.answer("confirm");
+  assert.deepEqual(await accepted.pending, await h.list());
+  assert.equal((await h.read())?.tools["page.click"].mode, "ask");
+  assert.equal((await h.read())?.tools["page.unreviewed"], undefined);
   assert.equal(h.memoryCalls(), 0);
 });
 

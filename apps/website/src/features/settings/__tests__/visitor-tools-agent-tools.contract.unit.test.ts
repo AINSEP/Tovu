@@ -20,7 +20,7 @@ test("every visitor-tools agent tool keeps its exact permission, side effect and
     { name: "visitor_tools_list", sideEffects: "none", authorization: auth, inputSchema: EMPTY },
     { name: "visitor_tool_configure", sideEffects: "mutates-durable-state", authorization: auth, inputSchema: {
       type: "object", additionalProperties: false, required: ["toolId", "expectedRevisionSeq"], properties: {
-        toolId: { type: "string", pattern: "^[a-z][a-z0-9_]{0,127}$" }, expectedRevisionSeq: { type: "integer", minimum: 0 },
+        toolId: { type: "string", pattern: "^[a-z][a-z0-9_.]{0,127}$" }, expectedRevisionSeq: { type: "integer", minimum: 0 },
         mode: { type: "string", enum: ["auto", "ask", "off"] },
         limits: { type: "object", additionalProperties: false, minProperties: 1, properties: {
           perIpPerHour: { type: "integer", minimum: 1, maximum: Number.MAX_SAFE_INTEGER },
@@ -35,6 +35,15 @@ test("every visitor-tools agent tool keeps its exact permission, side effect and
 test("the configure tool id pattern is anchored: a valid id passes, look-alikes do not", () => {
   const configure = visitorToolsAgentCatalog.find((tool) => tool.name === "visitor_tool_configure")!;
   const pattern = new RegExp(((configure.inputSchema as { properties: { toolId: { pattern: string } } }).properties.toolId.pattern));
-  assert.deepEqual(["site_search", "a", `a${"b".repeat(127)}`, `a${"b".repeat(128)}`, "Site_search", "1abc", "x site_search", "site_search\n", "site-search"].map((id) => pattern.test(id)),
-    [true, true, true, false, false, false, false, false, false]);
+  assert.deepEqual(["site_search", "a", `a${"b".repeat(127)}`, `a${"b".repeat(128)}`, "Site_search", "1abc", "x site_search", "site_search\n", "site-search",
+    "page.navigate", "page.select_option", `a.${"b".repeat(126)}`, `a.${"b".repeat(127)}`, ".page", "page/Navigate"].map((id) => pattern.test(id)),
+    [true, true, true, false, false, false, false, false, false, true, true, true, false, false, false]);
+});
+
+test("configure guidance describes live visitor Ask confirmation separately from owner policy approval", () => {
+  const description = visitorToolsAgentCatalog.find(tool => tool.name === "visitor_tool_configure")!.description;
+  assert.match(description, /needs a fresh human card every time/);
+  assert.match(description, /Ask executes only after the visitor clicks Allow for that call/);
+  assert.match(description, /Without a visitor confirmation channel, Ask calls are refused/);
+  assert.doesNotMatch(description, /does not execute until T3|Ask is stored but/);
 });

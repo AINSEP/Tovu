@@ -114,7 +114,7 @@ function buildCapabilities({ tools }: { tools: ReturnType<typeof createSiteAssis
       ...VISITOR_TOOL_PRESENTATION.search_published_entries,
       // Content owners return model-facing values; the registry envelope keeps those separate
       // from human-only confirmation directives and delegated machine page calls.
-      execute: async ({ input }, _options = {}) => ({ result: await tools.search_published_entries(input as { query?: unknown }) }),
+      execute: async ({ input }, _options = {}) => ({ result: await tools.search_published_entries(input as { query?: unknown; cursor?: unknown }) }),
     },
     {
       name: "get_published_entry",
