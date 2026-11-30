@@ -7,7 +7,7 @@ import { createOverlayController } from '@jini-ai/admin/react/overlays';
 import { createMemorySecurityApi, createMemoryOtherCredentials, createMemoryRootKey } from '@jini-ai/admin/security/adapters/memory';
 import { navigate } from '@jini-ai/admin/shell/lib/router';
 import { AdminModulesProvider } from '../AdminModulesProvider';
-import { AdminModulesContext, createHostAdminScope, useModulePanel } from '../modules.hooks';
+import { AdminModulesContext, createHostAdminScope, useModulePanel, useModuleProviderContent } from '../modules.hooks';
 import { createHostSecurityModule, SecurityModulePanel, type SecurityOwnerPorts } from '../security-module.hooks';
 import type { UseAdminLocaleHook } from '@jini-ai/admin/react/kit';
 import type { Runtime } from '../module-context';
@@ -33,7 +33,7 @@ const securityPorts = () => ({ securityApi: createMemorySecurityApi({}), otherCr
 function mount({ permissions = ['*'], grantsReady = true, tab = null as string | null, owner = ownerPorts() } = {}) {
   const runtime = createHostAdminScope({ permissions, useAdminLocaleHook: () => 'en' }, { securityPorts: securityPorts(), securityOwnerPorts: owner, grantsReady });
   disposers.push(() => { runtime.admin.dispose(); runtime.overlays.dispose(); });
-  render(<KitProvider kit={tovuKit}><AdminModulesProvider useAdminLocaleHook={() => 'en'} permissions={permissions} grantsReady={grantsReady} useAdminModulesHook={() => runtime}><SecurityModulePanel tabId={tab} useAdminLocaleHook={useAdminLocaleHook} /></AdminModulesProvider></KitProvider>);
+  render(<KitProvider kit={tovuKit}><AdminModulesProvider useModuleProviderContentHook={useModuleProviderContent} useAdminLocaleHook={() => 'en'} permissions={permissions} grantsReady={grantsReady} useAdminModulesHook={() => runtime}><SecurityModulePanel useModulePanelHook={useModulePanel} tabId={tab} useAdminLocaleHook={useAdminLocaleHook} /></AdminModulesProvider></KitProvider>);
   return { owner };
 }
 const tabNames = () => screen.getAllByRole('tab').map(tab => tab.textContent?.trim());
@@ -72,7 +72,7 @@ describe('Security host panel', () => {
     const overlays = createOverlayController({});
     disposers.push(() => { admin.dispose(); overlays.dispose(); });
     const runtime = { permissionKey: '[]', admin, overlays, picker: null as never, bindings: { security: feature.react } } as unknown as Runtime;
-    render(<KitProvider kit={tovuKit}><AdminModulesProvider useAdminLocaleHook={() => 'en'} permissions={[]} grantsReady useAdminModulesHook={() => runtime}><SecurityModulePanel tabId={null} useAdminLocaleHook={useAdminLocaleHook} /></AdminModulesProvider></KitProvider>);
+    render(<KitProvider kit={tovuKit}><AdminModulesProvider useModuleProviderContentHook={useModuleProviderContent} useAdminLocaleHook={() => 'en'} permissions={[]} grantsReady useAdminModulesHook={() => runtime}><SecurityModulePanel useModulePanelHook={useModulePanel} tabId={null} useAdminLocaleHook={useAdminLocaleHook} /></AdminModulesProvider></KitProvider>);
     expect(await screen.findByText('Permission denied')).toBeInTheDocument();
     expect(screen.queryByRole('tab')).toBeNull();
   });
@@ -125,7 +125,7 @@ it('resets the desktop owner password only after entering matching values', asyn
 
 it('shows a loading status while the Security module scope is not ready', () => {
   const locale = vi.fn<UseAdminLocaleHook>(() => 'es');
-  render(<SecurityModulePanel tabId="site-key" useAdminLocaleHook={locale} />);
+  render(<SecurityModulePanel useModulePanelHook={useModulePanel} tabId="site-key" useAdminLocaleHook={locale} />);
   // No module scope mounted: the panel shows the host's translated fallback through the injected hook.
   expect(screen.getByRole('status').textContent).toBe('Loading credentials…');
   expect(locale).toHaveBeenCalledWith({}, {});
@@ -138,7 +138,7 @@ it('Copy on a revealed site key writes exactly that key to the browser clipboard
     const ports = { ...securityPorts(), rootKey: createMemoryRootKey({ status: { active: true, source: 'file', state: 'active', keyFilePath: '/memory/key', runtimeMode: 'local' }, revealHex: 'abcd1234' }) };
     const runtime = createHostAdminScope({ permissions: ['*'], useAdminLocaleHook: () => 'en' }, { securityPorts: ports, securityOwnerPorts: ownerPorts(), grantsReady: true });
     disposers.push(() => { runtime.admin.dispose(); runtime.overlays.dispose(); });
-    render(<KitProvider kit={tovuKit}><AdminModulesProvider useAdminLocaleHook={() => 'en'} permissions={['*']} grantsReady useAdminModulesHook={() => runtime}><SecurityModulePanel tabId="site-key" useAdminLocaleHook={useAdminLocaleHook} /></AdminModulesProvider></KitProvider>);
+    render(<KitProvider kit={tovuKit}><AdminModulesProvider useModuleProviderContentHook={useModuleProviderContent} useAdminLocaleHook={() => 'en'} permissions={['*']} grantsReady useAdminModulesHook={() => runtime}><SecurityModulePanel useModulePanelHook={useModulePanel} tabId="site-key" useAdminLocaleHook={useAdminLocaleHook} /></AdminModulesProvider></KitProvider>);
     fireEvent.click(await screen.findByRole('button', { name: /reveal/i }));
     fireEvent.click(await screen.findByRole('button', { name: /^copy/i }));
     await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith('abcd1234'));

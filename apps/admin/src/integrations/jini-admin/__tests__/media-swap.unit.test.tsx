@@ -5,6 +5,7 @@ import { KitProvider } from '@jini-ai/ui-kit/react';
 import type { UseAdminLocaleHook } from '@jini-ai/admin/react/kit';
 import { AdminModulesProvider } from '../AdminModulesProvider';
 import { ModulePanel } from '../ModulePanel';
+import { useAdminModules, useModulePanel, useModuleProviderContent } from '../modules.hooks';
 import { tovuKit } from '../kit';
 import { MediaPickerDialog } from '../../../components/MediaPickerDialog/media-picker-host';
 import type { AdminMedia } from '@jini-ai/core/contracts/site/cms-admin-media';
@@ -13,14 +14,14 @@ const item = { id: 'm1', slug: 'my-photo', workspaceId: 'workspace-local', title
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState(null, '', '/'); });
 const useAdminLocaleHook: UseAdminLocaleHook = () => 'en';
 function Fixture({ permissions = ['*'], children }: { permissions?: string[]; children?: React.ReactNode }) {
-  return <KitProvider kit={tovuKit}><AdminModulesProvider permissions={permissions} useAdminLocaleHook={useAdminLocaleHook}>{children ?? <ModulePanel moduleId="media" pageId="library" route={{ view: null, params: {}, query: new URLSearchParams() }} />}</AdminModulesProvider></KitProvider>;
+  return <KitProvider kit={tovuKit}><AdminModulesProvider useAdminModulesHook={useAdminModules} useModuleProviderContentHook={useModuleProviderContent} permissions={permissions} useAdminLocaleHook={useAdminLocaleHook}>{children ?? <ModulePanel useModulePanelHook={useModulePanel} moduleId="media" pageId="library" route={{ view: null, params: {}, query: new URLSearchParams() }} />}</AdminModulesProvider></KitProvider>;
 }
 describe('Jini media host integration', () => {
   it('honors a direct tab link and keeps tab changes on /media/new with the other query values', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ media: [item] })))));
     window.history.replaceState(null, '', '/admin/media/new?tab=images&compare=legacy');
     const historyLength = window.history.length;
-    render(<Fixture><ModulePanel moduleId="media" pageId="library" route={{ view: 'jini-media', params: {}, query: new URLSearchParams(window.location.search) }} /></Fixture>);
+    render(<Fixture><ModulePanel useModulePanelHook={useModulePanel} moduleId="media" pageId="library" route={{ view: 'jini-media', params: {}, query: new URLSearchParams(window.location.search) }} /></Fixture>);
     const images = await screen.findByRole('tab', { name: 'Images' }, { timeout: 10000 });
     expect(images).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(screen.getByRole('tab', { name: 'Videos' }));
