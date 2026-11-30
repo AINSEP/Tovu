@@ -28,3 +28,15 @@ Group B DONE (subagent report; SHAs 14787d5794 timeouts, 6c29384919 coupling-iso
 FIXED (test-side, no prod code): 4 real-tree-scan timeouts -> per-test 120s timeout with why-comment (same convention as check-runtime-cycles/optional-peer-contract); coupling-isolation: beforeAll + 2 scans 120s, and 5 reachability-set expectations updated — each growth traced to a deliberate commit (5f12a2970, 9a2bcb954, 1ff48eb52, de09c6ed1, 8fb8073b5, 1945f053c, af2389793); plus 1 extra test retitled/re-asserted after 980ccb89b moved ui-kit to devDeps. 44/44 pass. REAL BUG 0, ENV-ONLY 0.
 Concern for owner review: coupling-isolation expected lists grew substantially (command 12->33, process 21->61, proxy-env 8->25, model-discovery 4->23 files). Subagent says all core-internal, no new external deps; worth a human glance.
 Counts so far: fixed 10 / env-only 0 / real-bug 0.
+
+## 2026-11-30T07:27:52Z — PROGRESS
+
+Group A DONE (subagent; SHAs a6f5a044b, fcafa7ad6, 78631b5db8, a067117c14, 099cb7c73f, d9cebb8b30). 6/6 files green (121/121).
+- check-package-layers.injection: FIXED (code) — admin email.css now reads new --jini-admin-site-preview-bg token declared in admin theme.
+- extract-s3-source-contracts F3/F5: FIXED (test) — changeset consumed by 0.7.0 release (assert CHANGELOG instead); lexical peers removed deliberately in 0bf610e759.
+- optional-peer-contract (3 tests): FIXED (test+manifests) — smol-toml moved daemon->agent-runtime (688e593bb9); 8 manifests' jini.optionalPeers subpath texts updated to subpaths that actually reach the peer; cms self-name imports ignored.
+- plugin-release-consistency: FIXED (test) — update-plan moved lifecycle/ -> core/.
+- check-why-comments.test.mjs: FIXED (config) — added to root vitest.config.ts exclude beside sibling node:test files (passes 22/22 under node --test).
+- connection-card.packed: FIXED (test) — consumer script updated to deliverSurfaceCallback's new Response/scheduler/signal API (4125c09280). Not env-only.
+Concern: optional-peer audit does not count `react` for JSX-only .tsx components, so some new optionalPeers texts name .hooks subpaths rather than the component subpaths consumers import. Possible audit gap — owner review. No changesets added for manifest text edits.
+Counts: fixed 21 (all scripts/__tests__ files now green) / env-only 0 / real-bug 0.
