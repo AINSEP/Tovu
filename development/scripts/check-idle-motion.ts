@@ -53,6 +53,7 @@ export const INTERVAL_ALLOWLIST: Record<string, string> = {
   "apps/desktop/src/shared-sites.ts": "main-process lease liveness check only while attached to an external server; unref'd 2s timer, removed on exit or detach; no renderer/GPU work",
   "apps/desktop/src/main/index.ts": "the partition interlock's scheduler: an unref'd main-process 5s heartbeat that republishes this instance's profile lease; no renderer/GPU work",
   "apps/desktop/src/main/boot/storage-idle-compaction.ts": "main-process 60s tick that only reads the OS idle time; compaction runs only after 10 minutes of user idle, once per site per day; no renderer/GPU work",
+  "apps/desktop/src/product-telemetry.ts": "main-process unref'd 1s consent read only after native crash upload starts with a shared app database; observes cross-process revocation while windows are idle, disposed at shutdown; no renderer/GPU work",
   "content/themes/static/tovu-starter/scripts/theme-toggle.js": "public-site page: one clock check per minute, and only until the visitor picks a mode; no animation or layout unless the hour crosses 6 am/6 pm",
 };
 

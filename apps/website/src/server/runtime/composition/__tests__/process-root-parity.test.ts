@@ -1,4 +1,5 @@
 import { assertIsolatedCatalogPath } from "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
+import { SITE_GUIDE_POINTER } from "#src/assistant/site-guide-pointer";
 import { createContributionRegistry } from "@jini-ai/core";
 import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "@jini-ai/core";
 import type { AssistantToolRegistryDeps } from "#src/assistant/tool-registrations";
@@ -348,8 +349,7 @@ test("BYOK's federation is a real, non-stubbed FederationRuntime that boots lazi
   }));
 });
 
-// REGRESSION: fails if permissionMode is moved back into agentExecutor.run's first argument.
-test("daemon dev mode passes bypass in the executor's options bag", async () => {
+async function daemonLaunchExpressions() {
   const { default: ts } = await import("typescript");
   const { daemonManifest, statementsFor, evaluateDaemonExpression } = await import("../../../inbound/assistant/__tests__/helpers/daemon-source.js");
   let runCall: import("typescript").CallExpression | undefined;
@@ -364,6 +364,12 @@ test("daemon dev mode passes bypass in the executor's options bag", async () => 
   daemonManifest.get("agent-daemon-scope-runtime.ts")!.get("<file>")!.forEach(visit);
   assert.ok(runCall);
   assert.ok(permissionFunction?.body);
+  return { runCall, permissionBody: permissionFunction.body, evaluateDaemonExpression };
+}
+
+// REGRESSION: fails if permissionMode is moved back into agentExecutor.run's first argument.
+test("daemon dev mode passes bypass in the executor's options bag", async () => {
+  const { runCall, permissionBody, evaluateDaemonExpression } = await daemonLaunchExpressions();
   const env = {};
   // The daemon's own function delegates to the shared resolver (hardwiring audit #5); evaluate its
   // real body against that real resolver with an empty env, i.e. local mode.
@@ -372,7 +378,7 @@ test("daemon dev mode passes bypass in the executor's options bag", async () => 
   const { resolveNativeToolPolicy } = await import("@jini-ai/agent-runtime/native-tool-policy");
   const { getAgentDef } = await import("@jini-ai/agent-runtime");
   const nativeCapabilities = assistantCliPermissions({ enabled: false }).capabilities;
-  const resolvePermissionMode = new Function("env", "resolveAgentPermissionMode", "resolveHostSignals", permissionFunction.body.getText());
+  const resolvePermissionMode = new Function("env", "resolveAgentPermissionMode", "resolveHostSignals", permissionBody.getText());
   const mode = resolvePermissionMode(env, resolveAgentPermissionMode, () => ({ hosted: false, nativeToolsRestricted: false, labels: [] }));
   assert.equal(mode, "bypass");
   const captured = evaluateDaemonExpression<Promise<{ required: Record<string, unknown>; optional: Record<string, unknown> }>>(runCall, {
@@ -390,8 +396,8 @@ test("daemon dev mode passes bypass in the executor's options bag", async () => 
     model: undefined, reasoning: undefined, attachmentRunFields: {},
     // Chrome/subagent preferences resolve before the run; OFF contributes no options here.
     runtimeLaunch: { guidance: "", runOptions: {} },
-    // The launch closure now also reads the run's admitted Agent Plugin ids; none are admitted in this dev-mode run.
-    pluginIds: [],
+    // The launch closure reads admitted plugin ids and the real child discovery guidance, even with no plugins.
+    pluginIds: [], SITE_GUIDE_POINTER,
     // executeRun locals: no plugin prompt variants, no model/reasoning override, the dev env.
     argvPromptVariants: undefined, runModelOptions: () => ({}), env,
   });
