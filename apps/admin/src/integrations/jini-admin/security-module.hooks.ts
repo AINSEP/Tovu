@@ -10,7 +10,7 @@ import { ownerMfaPort, ownerPasskeySettingsPort, ownerRecoveryPort, ownerRecover
 import { createSecurityTranslator, describeSecurityError, onSecurityCredentialsChanged, securityRefreshSignal } from './security-ports';
 import { tSecurity as translateSecurity } from "../../lib/i18n-common";
 import { AccessTokensIcon, SiteKeyIcon } from './security-visuals';
-import { useModulePanel } from './modules.hooks';
+import type { useModulePanel } from './modules.hooks';
 
 /** The owner account controls shown above the tabs; the host's real clients by default. */
 export interface SecurityOwnerPorts { mfa: TotpSettingsPort; recovery: OwnerRecoveryPort; passkeys: PasskeySettingsPort }
@@ -68,9 +68,9 @@ export function SecurityModuleLoading({ useAdminLocaleHook }: { useAdminLocaleHo
 }
 
 /** Mount the `/access-tokens` route through the host's Jini module scope; `tabId` is the route's `?tab=`.
- * `useAdminLocaleHook` is REQUIRED (like every host loading view): the loading fallback calls it. */
-export function SecurityModulePanel({ tabId, useAdminLocaleHook }: { tabId?: string | null; useAdminLocaleHook: UseAdminLocaleHook }, _optional: Record<string, never> = {}): ReactNode {
+ * Both hooks are required host bindings: the panel and its loading fallback share the caller's scope. */
+export function SecurityModulePanel({ tabId, useAdminLocaleHook, useModulePanelHook }: { tabId?: string | null; useAdminLocaleHook: UseAdminLocaleHook; useModulePanelHook: typeof useModulePanel }, _optional: Record<string, never> = {}): ReactNode {
   const query = new URLSearchParams(tabId ? { tab: tabId } : {});
-  return useModulePanel({ moduleId: 'security', pageId: 'secrets', route: { view: null, params: {}, query } },
+  return useModulePanelHook({ moduleId: 'security', pageId: 'secrets', route: { view: null, params: {}, query } },
     { loadingContent: createElement(SecurityModuleLoading, { useAdminLocaleHook }) }).content;
 }

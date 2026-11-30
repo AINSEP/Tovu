@@ -11,6 +11,7 @@ import { useAdminDocumentLocale } from "@jini-ai/admin/shell/hooks/use-admin-doc
 import { useAdminAppearance } from "./hooks/use-admin-appearance.hooks";
 import { useAdminThemeDocument } from "./admin-themes/use-admin-theme.hooks";
 import { AdminModulesProvider } from "./integrations/jini-admin/AdminModulesProvider";
+import { useAdminModules, useModuleProviderContent } from "./integrations/jini-admin/modules.hooks";
 import { ChartRegistryProvider } from "./integrations/chart-providers/ChartRegistryProvider";
 import { AdminBootScopeContext } from "@jini-ai/admin/shell/lib/admin-boot-scope";
 import type { AdminUser } from "@jini-ai/core/contracts/site/user-management-react";
@@ -786,7 +787,7 @@ function AdminShell({
 }
 
 function AdminShellProviders({ permissions, principalId, locale, useAdminLocaleHook, children }: { permissions: readonly string[] | undefined; principalId: string; locale: string; useAdminLocaleHook: UseAdminLocaleHook; children: ReactNode }) {
-  return <AdminModulesProvider permissions={permissions ?? NO_PERMISSIONS} grantsReady={permissions !== undefined} useAdminLocaleHook={useAdminLocaleHook}>
+  return <AdminModulesProvider permissions={permissions ?? NO_PERMISSIONS} grantsReady={permissions !== undefined} useAdminLocaleHook={useAdminLocaleHook} useAdminModulesHook={useAdminModules} useModuleProviderContentHook={useModuleProviderContent}>
     <ChartRegistryProvider key={principalId} principalId={principalId}>
       <ConfirmDialogDefaultsProvider cancelLabel={tApp({ locale, key: "Cancel" })}>{children}</ConfirmDialogDefaultsProvider>
     </ChartRegistryProvider>
