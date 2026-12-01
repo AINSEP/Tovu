@@ -202,10 +202,12 @@ async function prepareGateHome({ deps, directory }: { deps: ChatGateDeps; direct
   // withIsolatedSmokeTargets removes this profile with the copied app after all children stop.
   const homeDir = path.join(directory, "home");
   await deps.fs.mkdir(path.join(homeDir, "Documents"), { recursive: true });
-  // Claude CLI login lives in the user's Keychain; everything Tovu writes stays in the temp home.
-  const libraryDir = path.join(homeDir, "Library");
-  await deps.fs.mkdir(libraryDir, { recursive: true });
-  await deps.fs.symlink(path.join(deps.userInfo().homedir, "Library", "Keychains"), path.join(libraryDir, "Keychains"));
+  if (deps.platform === "darwin") {
+    // Claude CLI login lives in the user's Keychain; everything Tovu writes stays in the temp home.
+    const libraryDir = path.join(homeDir, "Library");
+    await deps.fs.mkdir(libraryDir, { recursive: true });
+    await deps.fs.symlink(path.join(deps.userInfo().homedir, "Library", "Keychains"), path.join(libraryDir, "Keychains"));
+  }
   return { ...deps.env,
     HOME: homeDir, USERPROFILE: homeDir,
     APPDATA: path.join(homeDir, "AppData", "Roaming"),

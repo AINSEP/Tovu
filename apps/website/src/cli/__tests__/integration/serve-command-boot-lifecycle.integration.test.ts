@@ -116,12 +116,15 @@ async function waitForHttpReady(port: number, child: ChildProcessWithoutNullStre
   const deadline = Date.now() + timeoutMs * factor;
   let exited = false;
   let exitCode: number | null = null;
+  let stdout = "", stderr = "";
+  child.stdout.on("data", (chunk: Buffer) => { stdout += chunk.toString(); });
+  child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
   child.on("exit", (code) => {
     exited = true;
     exitCode = code;
   });
   while (Date.now() < deadline) {
-    if (exited) throw new Error(`server process exited early (code ${exitCode}) before becoming ready`);
+    if (exited) throw new Error(`server process exited early (code ${exitCode}) before becoming ready; stdout:\n${stdout}\nstderr:\n${stderr}`);
     try {
       const res = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(FETCH_POLL_TIMEOUT_MS) });
       void res.text();
@@ -130,7 +133,7 @@ async function waitForHttpReady(port: number, child: ChildProcessWithoutNullStre
       await new Promise((r) => setTimeout(r, 150));
     }
   }
-  throw new Error(`timed out waiting for http://127.0.0.1:${port}/ to respond after ${Math.round((timeoutMs * factor) / 1000)}s`);
+  throw new Error(`timed out waiting for http://127.0.0.1:${port}/ to respond after ${Math.round((timeoutMs * factor) / 1000)}s; stdout:\n${stdout}\nstderr:\n${stderr}`);
 }
 
 async function stopGracefully(child: ChildProcessWithoutNullStreams, timeoutMs = 10000): Promise<number | null> {

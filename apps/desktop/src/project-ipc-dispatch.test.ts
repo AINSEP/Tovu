@@ -414,10 +414,14 @@ test("deskfx M1: a themes-only stale folder offers recovery and cannot spawn", a
 
 test("deskfx S3: picker admission scans proposed aggregate roots before saving, and overflow saves nothing", async (t) => {
   const f = fixture({ t });
-  const added = path.join(f.root, "extra"); fs.mkdirSync(added);
-  const folders = createSiteFolders({ statePath: f.deps.statePath, defaultRoots: f.deps.siteScanRoots });
+  const added = path.join(f.root, "collections", "extra"); fs.mkdirSync(added, { recursive: true });
+  const workspace = createSitesWorkspace({}, { homeDir: f.root, env: {}, cwd: f.root, platform: "linux", sourceRoots: f.deps.siteScanRoots });
+  const folders = createSiteFolders({ statePath: f.deps.statePath, workspace });
   f.deps.siteFolders = folders;
   const before = folders.read({}); let scans = 0;
+  const configPath = workspace.config({}).configPath;
+  const savedConfig = () => fs.existsSync(configPath) ? fs.readFileSync(configPath, "utf8") : null;
+  const configBefore = savedConfig();
   f.deps.discoverSites = async ({ scanRoots }) => {
     scans++; assert.deepEqual(scanRoots, [...before.roots, added]);
     assert.deepEqual(folders.read({}), before, "root must not be saved while validation is running");
@@ -426,6 +430,7 @@ test("deskfx S3: picker admission scans proposed aggregate roots before saving, 
   f.pickedFolders.push(added);
   await assert.rejects(() => f.invoke({ channel: SITE_IPC_CHANNELS.addFolder }), /1000 entries/);
   assert.equal(scans, 1); assert.deepEqual(folders.read({}), before);
+  assert.equal(savedConfig(), configBefore, "overflow must not write shared discovery settings");
   assert.equal(fs.existsSync(path.join(path.dirname(f.deps.statePath), "desktop-site-folders.json")), false);
   f.deps.discoverSites = async ({ scanRoots }) => { assert.ok(scanRoots?.includes(added)); return []; };
   f.pickedFolders.push(added);

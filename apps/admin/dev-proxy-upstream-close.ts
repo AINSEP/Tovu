@@ -1,4 +1,4 @@
-import { UPSTREAM_REFUSED_HEADER, UPSTREAM_REFUSED_VALUE } from "./dev-proxy-delivery-proof";
+import { UPSTREAM_REFUSED_HEADER, UPSTREAM_REFUSED_VALUE } from "./dev-proxy-delivery-proof.ts";
 import { installUpstreamCloseHandling, type ProxyEventsPort } from "@jini-ai/devops/local-dev/dev-proxy-upstream";
 import type { ProxyOptions } from "vite";
 

@@ -325,6 +325,14 @@ test("the ?contextRef= filter still applies, and stays owner-scoped underneath i
   );
 });
 
+function parsesPrincipalId({ statement }: { statement: ts.Statement }, _optional = {}): boolean {
+  if (!ts.isVariableStatement(statement)) return false;
+  return statement.declarationList.declarations.some(declaration =>
+    ts.isObjectBindingPattern(declaration.name)
+    && declaration.name.elements.some(binding => binding.name.getText() === "principalId")
+    && declaration.initializer?.getText() === "parseRunStartContextRef({ contextRef: request.contextRef })");
+}
+
 test("the production daemon mounts ownership before run routes and records the decoded principal on start", () => {
   const source = readFileSync(new URL("../../server/inbound/assistant/agent-daemon-scope.ts", import.meta.url), "utf8");
   const parsed = daemonSource;
@@ -351,8 +359,8 @@ test("the production daemon mounts ownership before run routes and records the d
   assert.ok(registration.some(node => text(node) === "runOwners.record({ runId: run.id, principalId: principal.id }, {});"));
   const decoding = statementsFor("agent-daemon-run-start.ts", "decodeRunStart");
   assert.ok(decoding.some(node => ts.isTryStatement(node)
-    && node.tryBlock.statements.some(statement => text(statement) === "const decoded = parseRunStartContextRef({ contextRef: request.contextRef });")
-    && node.tryBlock.statements.some(statement => text(statement) === "principal = Object.freeze({ id: decoded.principalId });")
+    && node.tryBlock.statements.some(statement => parsesPrincipalId({ statement }))
+    && node.tryBlock.statements.some(statement => text(statement) === "const principal = Object.freeze({ id: principalId });")
     && node.catchClause?.block.statements.some(ts.isReturnStatement)));
   const handler = statementsFor("agent-daemon-run-start.ts", "onStarted").map(text);
   const decode = handler.findIndex(statement => statement.startsWith("const decoded = decodeRunStart("));

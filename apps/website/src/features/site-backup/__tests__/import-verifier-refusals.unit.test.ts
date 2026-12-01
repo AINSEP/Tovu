@@ -6,7 +6,7 @@ import { verifySiteImport } from "../import-verifier.js";
 import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import { type ShareDatabaseProjection, type ShareDatabaseSanitizer } from "../share-policy.js";
 import { admitProjectedDocuments as admit } from "@jini-ai/devops/backup/site/import-verifier-projection";
-import { validateDocumentIngress } from "#src/features/media/index";
+import { validateDocumentIngress } from "@jini-ai/cms/media";
 import { createDocumentArchiveReader } from "@jini-ai/cms/media/site/document-archive";
 import * as yauzl from "yauzl";
 import { createYauzlAgentPluginArchiveReader, type YauzlPort } from "@jini-ai/agent-plugins/lifecycle/yauzl";

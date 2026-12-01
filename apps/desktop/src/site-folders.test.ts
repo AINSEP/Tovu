@@ -30,7 +30,7 @@ test('broad filesystem, home and volume roots are refused before saving shared s
 });
 
 test('a symlink to the home directory cannot bypass the broad-root refusal', (t) => {
-  const { dir, statePath } = fixture(t), alias = path.join(dir, 'home-alias');
+  const { dir, root, statePath } = fixture(t), alias = path.join(root, 'home-alias');
   fs.symlinkSync(dir, alias, 'dir');
   const workspace = createSitesWorkspace({}, { homeDir: dir, env: {}, cwd: dir, platform: 'linux', sourceRoots: [] });
   assert.throws(() => createSiteFolders({ statePath, workspace }).add({ root: alias }), {

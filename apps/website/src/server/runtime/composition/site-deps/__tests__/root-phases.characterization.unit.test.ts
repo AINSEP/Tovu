@@ -19,7 +19,7 @@ function eagerReads(statements: readonly ts.Node[], getters: readonly string[]):
   const eager: string[] = [];
   const visit = (node: ts.Node, nested: boolean): void => {
     const parent = node.parent;
-    if (ts.isIdentifier(node) && getters.includes(node.text) && !nested && !(ts.isPropertyAccessExpression(parent) && parent.name === node) && !ts.isBindingElement(parent) && !ts.isPropertyAssignment(parent)) eager.push(node.text);
+    if (ts.isIdentifier(node) && getters.includes(node.text) && !nested && !(ts.isPropertyAccessExpression(parent) && parent.name === node) && !ts.isBindingElement(parent) && !ts.isPropertyAssignment(parent) && !ts.isShorthandPropertyAssignment(parent)) eager.push(node.text);
     ts.forEachChild(node, (child) => visit(child, nested || ts.isFunctionLike(child)));
   };
   for (const statement of statements) visit(statement, false);

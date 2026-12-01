@@ -6,8 +6,9 @@ import { tovuEnableAccessMessages } from "../../enable-access.js";
 
 /** Bind real host dependencies while fixtures call the portable tools directly. */
 export function hostToolContext<T extends { readonly agentPluginLayout: AgentPluginLayout }>(required: T, _optional = {}) {
-  const { agentPluginLayout, ...rest } = required;
-  return { ...rest, ports: agentPluginHostToolPorts({ agentPluginLayout }) };
+  return withOverrides({ target: required, overrides: {
+    ports: agentPluginHostToolPorts({ agentPluginLayout: required.agentPluginLayout }),
+  } });
 }
 
 /** Preserve projection identity and lazy getters in access-review fixtures. */

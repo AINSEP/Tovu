@@ -169,6 +169,8 @@ async function waitForHttpReady(port: number, child: ChildProcessWithoutNullStre
   const deadline = Date.now() + timeoutMs * factor;
   let exited = false;
   let exitCode: number | null = null;
+  let stdout = "";
+  child.stdout.on("data", (chunk: Buffer) => { stdout += chunk.toString(); });
   let stderr = "";
   child.stderr.on("data", (chunk) => { stderr += chunk.toString(); });
   child.on("exit", (code) => {
@@ -191,7 +193,7 @@ async function waitForHttpReady(port: number, child: ChildProcessWithoutNullStre
   throw new Error(
     `timed out waiting for http://127.0.0.1:${port}/ to respond after ${Math.round((timeoutMs * factor) / 1000)}s ` +
       `(1-min load average ${os.loadavg()[0].toFixed(2)} across ${os.availableParallelism?.() ?? os.cpus().length} cores, ` +
-      `deadline scaled ${factor.toFixed(2)}x)`
+      `deadline scaled ${factor.toFixed(2)}x); stdout:\n${stdout}\nstderr:\n${stderr}`
   );
 }
 

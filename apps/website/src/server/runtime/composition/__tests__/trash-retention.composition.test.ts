@@ -39,6 +39,7 @@ test("deleting through the composed trash service stamps purgeAfter = deletedAt 
     adapter: createTableTrashAdapter({ entry: registry.get("member")!, kernel, tables: TRASH_TABLES }), db: kernel,
   })]]);
   const { trash } = composeTrashService({
+    idGen: { newId: () => "retention-trash-row" },
     kernel: kernel as never, trashRepo, trashAdapters: trashAdapters as never, workspaceId: WS,
     postRepo: (() => ({})) as never, pluginTrashAdapter: {} as never,
     mediaAccessEvidence: { invalidate: () => {} } as never,

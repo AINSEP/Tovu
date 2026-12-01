@@ -6,6 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { mountVanillaChat } from '@jini-ai/chat/vanilla';
 import { installDom } from './react-dom-harness';
 
 const { createSiteVanillaArgs, mountSiteVanillaChat } = await import('../vanilla-host');
@@ -43,9 +44,15 @@ type Mount = Parameters<typeof mountSiteVanillaChat>[0]['mount'];
 
 test('mountSiteVanillaChat mounts into the page root with its open intent, and does nothing without one', t => {
   const { dom, restore } = installDom({ html: '<!doctype html><body></body>' }, { url: 'https://example.test/' });
-  t.after(restore);
+  const unmounts: Array<() => void> = [];
+  t.after(() => { unmounts.forEach(unmount => unmount()); restore(); });
   const opens: boolean[] = [];
-  const mount: Mount = (_args, { initialOpen }) => { opens.push(initialOpen); return { controller: { send: async () => {}, getState: () => ({ busy: false, error: null }) } }; };
+  const mount: Mount = (args, options) => {
+    const widget = mountVanillaChat(args, options);
+    opens.push(widget.controller.getState({}).open);
+    unmounts.push(() => widget.unmount({}));
+    return widget;
+  };
   mountSiteVanillaChat({ mount });
   assert.deepEqual(opens, []);
   const root = dom.window.document.body.appendChild(dom.window.document.createElement('div'));
@@ -84,15 +91,18 @@ test('in the comparison frame, a send relays to the widget and reports busy and 
 
 test('vanilla mount restores the conversation open state without a page open hint', t => {
   const { dom, restore } = installDom({ html: PAGE }, { url: 'https://example.test/' });
-  t.after(restore);
+  const unmounts: Array<() => void> = [];
+  t.after(() => { unmounts.forEach(unmount => unmount()); restore(); });
   const element = dom.window.document.getElementById('tovu-site-assistant-root')!;
   createSiteVanillaArgs({ element }).session.save({ state: {
     open: true, messages: [{ id: 'previous-question', role: 'user', content: 'Where are the docs?' }],
   } });
   const seen: unknown[] = [];
   const mount: Mount = (args, options) => {
-    seen.push({ element: args.element, open: options.initialOpen, state: args.session.load() });
-    return { controller: { send: async () => {}, getState: () => ({ busy: false, error: null }) } };
+    const widget = mountVanillaChat(args, options);
+    seen.push({ element: args.element, open: widget.controller.getState({}).open, state: args.session.load() });
+    unmounts.push(() => widget.unmount({}));
+    return widget;
   };
   mountSiteVanillaChat({ mount });
   assert.deepEqual(seen, [{

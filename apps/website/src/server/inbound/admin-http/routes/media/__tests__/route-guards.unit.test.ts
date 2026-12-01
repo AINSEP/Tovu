@@ -12,7 +12,7 @@ test("the mounted original route names the requested media ID in its 404", async
   const app = express();
   app.use((_req, res, next) => { res.locals.principal = { id: "owner" }; next(); });
   registerAdminMediaOriginalRoute({ app, errors: createRouteIncidentReporter().errors, deps: {
-    workspaceId: "ws", authorize: async () => ({ allowed: true, reason: "test" }), mediaRepo: { findById: async () => null },
+    workspaceId: "ws", authorize: async () => ({ allowed: true, reason: "test" }), mediaRepo: { findById: async () => null, findBySlug: async () => null },
   } as never });
   const response = await dispatchJsonRequest(app, "GET", "/api/admin/v1/workspaces/ws/media/cover-87/original");
   assert.deepEqual(response, { status: 404, body: { error: "media 'cover-87' was not found" } });

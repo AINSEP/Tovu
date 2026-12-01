@@ -212,8 +212,11 @@ describe("preview src — pages, partials, and templates", () => {
     expect(new URL(iframe.src).pathname).toBe("/theme-explore/novice/partial/footer");
     expect(new URL(iframe.src).searchParams.get("v")).toBe("0");
     act(() => publishThemePreviewRefresh({ revision: "partial-saved" }));
-    expect(new URL(iframe.src).searchParams.get("__tovu_preview")).toBe("partial-saved");
-    expect(new URL(iframe.src).searchParams.get("v")).toBe("0");
+    const refreshed = screen.getByTitle("Theme preview") as HTMLIFrameElement;
+    expect(refreshed).not.toBe(iframe);
+    expect(new URL(refreshed.src).pathname).toBe("/theme-explore/novice/partial/footer");
+    expect(new URL(refreshed.src).searchParams.get("__tovu_preview")).toBe("partial-saved");
+    expect(new URL(refreshed.src).searchParams.get("v")).toBe("0");
   });
 
   /**
