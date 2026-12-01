@@ -206,7 +206,7 @@ function handleSiteAssistantRequest({ req, res, context, resumePorts }: {
         // An answer to a parked approval, not a new turn: recognized before any provider start.
         if (stream.wire === "ag-ui" && isVisitorAgUiResume({ body: req.body })) {
           void handleVisitorAgUiResume({ req, res, ports: resumePorts }).catch((error: unknown) => {
-            reporter({ code: "visitor_tools_confirm", diagnostic: error });
+            context.reportConfirmationError({ error });
             if (!res.headersSent) res.status(400).json({ error: VISITOR_APPROVAL_EXPIRED }); else res.end();
           });
           return;

@@ -12,7 +12,7 @@ import { seoPutSettingsRoute } from "@jini-ai/cms/admin-http/routes/seo/put-sett
 import { getSeoSettings, setSeoSettings, type SeoSettingsPatch } from "@jini-ai/cms/seo/site/settings";
 import { seoSettingsHostBindings } from "#src/features/seo/index";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-request-ports";
+import { adminRouteMountOptions, adminRoutePortDeps, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { registerFeedRoute, registerLlmsTxtRoute, registerSeoRobotsRoute, registerSeoSitemapRoute } from "#src/server/inbound/public-http/routes/site/seo-documents";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
@@ -80,24 +80,11 @@ export type SeoRouteRegistrar = (required: { errors: RouteErrorPorts; app: Expre
 /** The two port fields every seo mount passes. `authorize` is read per request, as the hand-written
  *  routes read `deps.authorize`, so a later reassignment of it is still honoured. */
 function seoPortDeps({ deps }: { deps: SeoRouteDeps }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps & { seoReady: Promise<void>; outwardErrorMessage: ({ error }: { error: Error }) => string } {
-  return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params), seoReady: deps.seoReady, outwardErrorMessage: ({ error }) => error.message };
-}
-
-/** Each route's `sendAdminFailure` operation and authorization mode: every SEO route used
- *  `authorizeDirectOrRespond` (`"direct"`) except `put-entry`, which used `authorizeOrRespond`
- *  (`"guarded"`) and mounts with its own explicit failure copy below. Switching either is an
- *  authorization change, not a move. Each route made exactly one authorization call, so no mount
- *  needs `authorizationByPermission`; and every one read the session (after the readiness gate)
- *  before touching its body, so none opts into `deferMissingPrincipal`. */
-function mountOptions(
-  { operation, authorization }: { operation: string; authorization: AdminRouteAuthorization },
-  _optional: Record<string, never> = {},
-): AdminJsonRouteMountOptions {
-  return { authorization, failure: { operation, code: "INTERNAL_ERROR" } };
+  return { ...adminRoutePortDeps({ deps }), seoReady: deps.seoReady, outwardErrorMessage: ({ error }) => error.message };
 }
 
 export const registerAdminSeoGetEntryRoute: SeoRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: seoGetEntryRoute, deps: { ...seoPortDeps({ deps }), seoDeps: deps.seoDeps } }, mountOptions({ operation: "routes/seo/get-entry", authorization: "direct" }));
+  mountAdminJsonRoute({ errors, app, spec: seoGetEntryRoute, deps: { ...seoPortDeps({ deps }), seoDeps: deps.seoDeps } }, adminRouteMountOptions({ operation: "routes/seo/get-entry", authorization: "direct" }));
 };
 
 // The hand-written put-entry answered its 500 with `adminFailureResponse` and the operation alone,
@@ -123,13 +110,13 @@ export const registerAdminSeoPutEntryRoute: SeoRouteRegistrar = ({ errors, app, 
 };
 
 export const registerAdminSeoGetEntryAnalyzeRoute: SeoRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: seoGetEntryAnalyzeRoute, deps: { ...seoPortDeps({ deps }), seoDeps: deps.seoDeps } }, mountOptions({ operation: "routes/seo/get-entry-analyze", authorization: "direct" }));
+  mountAdminJsonRoute({ errors, app, spec: seoGetEntryAnalyzeRoute, deps: { ...seoPortDeps({ deps }), seoDeps: deps.seoDeps } }, adminRouteMountOptions({ operation: "routes/seo/get-entry-analyze", authorization: "direct" }));
 };
 
 /** The `seo.*` settings ledger mapping is host-local (`features/seo/settings.ts`), bound here. */
 export const registerAdminSeoGetSettingsRoute: SeoRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const readSeoSettings = (input: { workspaceId: string }) => getSeoSettings({ ...seoSettingsHostBindings, settingsRepo: deps.settingsRepo }, input);
-  mountAdminJsonRoute({ errors, app, spec: seoGetSettingsRoute, deps: { ...seoPortDeps({ deps }), readSeoSettings } }, mountOptions({ operation: "routes/seo/get-settings", authorization: "direct" }));
+  mountAdminJsonRoute({ errors, app, spec: seoGetSettingsRoute, deps: { ...seoPortDeps({ deps }), readSeoSettings } }, adminRouteMountOptions({ operation: "routes/seo/get-settings", authorization: "direct" }));
 };
 
 export const registerAdminSeoPutSettingsRoute: SeoRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
@@ -140,13 +127,13 @@ export const registerAdminSeoPutSettingsRoute: SeoRouteRegistrar = ({ errors, ap
     },
     { workspaceId: input.workspaceId, patch: input.patch as SeoSettingsPatch, callerPrincipalId: input.callerPrincipalId },
   );
-  mountAdminJsonRoute({ errors, app, spec: seoPutSettingsRoute, deps: { ...seoPortDeps({ deps }), writeSeoSettings } }, mountOptions({ operation: "routes/seo/put-settings", authorization: "direct" }));
+  mountAdminJsonRoute({ errors, app, spec: seoPutSettingsRoute, deps: { ...seoPortDeps({ deps }), writeSeoSettings } }, adminRouteMountOptions({ operation: "routes/seo/put-settings", authorization: "direct" }));
 };
 
 export const registerAdminSeoPostSitemapRegenerateRoute: SeoRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute(
     { errors, app, spec: seoPostSitemapRegenerateRoute, deps: { ...seoPortDeps({ deps }), sitemapService: deps.sitemapService } },
-    mountOptions({ operation: "routes/seo/post-sitemap-regenerate", authorization: "direct" }),
+    adminRouteMountOptions({ operation: "routes/seo/post-sitemap-regenerate", authorization: "direct" }),
   );
 };
 

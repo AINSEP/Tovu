@@ -19,13 +19,11 @@ export interface SiteAssistantProviderConfig {
   readonly model: string;
 }
 
-type SiteAssistantPreflight =
-  | { ok: false }
-  | { ok: true; message: string; priorTurns: SiteAssistantHistoryTurn[]; provider: SiteAssistantProviderConfig; turnId: string | null; wireIds: { threadId: string; runId: string } | undefined };
-
 type MessageGuardResult =
   | { ok: false }
   | { ok: true; message: string; priorTurns: SiteAssistantHistoryTurn[]; turnId: string | null; wireIds: { threadId: string; runId: string } | undefined };
+
+type SiteAssistantPreflight = { ok: false } | (Extract<MessageGuardResult, { ok: true }> & { provider: SiteAssistantProviderConfig });
 
 /**
  * The visibility, shape, and budget gates: is the workspace's public assistant on at all, is
@@ -33,13 +31,11 @@ type MessageGuardResult =
  * window. Each one can end the request on its own before anything downstream (mode, credentials)
  * is even looked at.
  */
-async function guardMessageAndRateLimit(req: Request, res: Response, deps: RouteDeps, reportError: SiteAssistantErrorReporter, wire: VisitorChatWire): Promise<MessageGuardResult> {
-  // `public-assistant-settings.ts`'s file header spells out the contract this line exists to
-  // satisfy: "publicEnabled: false means the public page ships NO assistant bundle and exposes NO
-  // assistant endpoint... registers the visitor-facing assistant route(s) conditionally, or has
-  // them 404 when off." Checked first, before parsing anything else in the request, so a disabled
-  // workspace is indistinguishable from this route never having been registered at all — never a
-  // 503/403 that would confirm the feature exists but is off.
+async function guardMessageAndRateLimit(
+  { req, res, deps, reportError, wire }: { req: Request; res: Response; deps: RouteDeps; reportError: SiteAssistantErrorReporter; wire: VisitorChatWire },
+  _optional = {},
+): Promise<MessageGuardResult> {
+  // A disabled workspace returns 404 before inspecting the request, as if the route were absent.
   const enabled = await isPublicAssistantEnabled(
     { settingsRepo: deps.settingsRepo, getEffective: deps.getEffective },
     { workspaceId: deps.workspaceId }
@@ -82,17 +78,6 @@ async function guardMessageAndRateLimit(req: Request, res: Response, deps: Route
   return { ok: true, message, priorTurns, turnId: input.turnId, wireIds: input.wireIds };
 }
 
-/** `res.status(503).json(...)`, in the one shape the site-chat widget's transport already reads off
- *  a failed `fetch()` (`site-assistant-transport.ts` reads `body.error`). Always returns `null` so
- *  each caller below is a single `return respondUnavailable(...)`. */
-function respondUnavailable(
-  { res, reportError, code, error }: { res: Response; reportError: SiteAssistantErrorReporter; code: string; error: unknown },
-  _optional = {},
-): null {
-  respondPublicError({ res, status: 503, reportError, code, diagnostic: error });
-  return null;
-}
-
 /** Keep JSON errors in the widget's existing body.error contract, with a stable code and lookup id. */
 export function respondPublicError(
   { res, status, reportError, code, diagnostic, details }: {
@@ -116,7 +101,10 @@ async function resolveProviderConfigOrRespond(
   const availability = await resolvePublicAssistantAvailability({
     repo: deps.siteAssistantCredentialRepo, sealer: deps.siteAssistantSecretSealer, workspaceId: deps.workspaceId,
   }, { onCredentialFailure: ({ error }) => { credentialFailure = error; } });
-  if (!availability.ready) return respondUnavailable({ res, reportError, code: availability.code, error: credentialFailure ?? availability.error });
+  if (!availability.ready) {
+    respondPublicError({ res, status: 503, reportError, code: availability.code, diagnostic: credentialFailure ?? availability.error });
+    return null;
+  }
   const { credential, protocol, model } = availability;
   // Only a saved Google key may use the existing deployment endpoint override.
   const { baseUrl: envBaseUrl } = siteAssistantEnvFallbacks({ env, protocol });
@@ -146,12 +134,12 @@ export async function runSiteAssistantPreflight(
   },
   _optional: Record<string, never> = {},
 ): Promise<SiteAssistantPreflight> {
-  const guard = await guardMessageAndRateLimit(req, res, deps, reportError, wire);
-  if (!guard.ok) return { ok: false };
+  const guard = await guardMessageAndRateLimit({ req, res, deps, reportError, wire });
+  if (!guard.ok) return guard;
 
   const provider = await resolveProviderConfigOrRespond({ res, deps, env, reportError });
   if (!provider) return { ok: false };
 
-  return { ok: true, message: guard.message, priorTurns: guard.priorTurns, provider, turnId: guard.turnId, wireIds: guard.wireIds };
+  return { ...guard, provider };
 }
 

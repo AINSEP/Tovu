@@ -5,7 +5,7 @@ import { localSiteLifecycleRoutes } from "@jini-ai/cms/admin-http/routes/sites/l
 import { sitesConfigReadRoute, sitesHomeSetRoute } from "@jini-ai/cms/admin-http/routes/sites/sites-home";
 import { siteActivateRoute, siteCreateRoute, siteTokenSignInPluginsRoute, type SiteCreateRouteDeps } from "@jini-ai/cms/admin-http/routes/system/sites";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { nodeSitesDirectoryProbe, registerSitesConfigSaveRoute, type SitesSettingsDeps } from "#src/server/inbound/admin-http/routes/sites/sites-home";
 import { registerWarmSiteControl } from "#src/server/inbound/admin-http/routes/sites/warm-site-control";
 import { registerSitePreviewRoutes } from "#src/server/runtime/composition/modules/site-previews-route";
@@ -45,31 +45,6 @@ import type { RouteDeps } from "#src/server/routes/types";
  * token plugins, Create, Activate.
  */
 
-/** The unexpected-failure copy key and authorization of each mount, exactly as each hand-written
- *  route had them: every sites route called `authorizeOrRespond` once (`"guarded"`, one check each,
- *  so no `authorizationByPermission`); the settings routes chose their own 500 copy (`message`).
- *
- *  `gateFirst` (config read, home, Create, Activate): those hand-written routes answered the
- *  deployment gate (switcher flag / boot binding) BEFORE `getAuthedPrincipal`, so a closed gate's
- *  403/409 won even with no session. The ports authenticate before `handle`, where each spec checks
- *  its gate, so these mounts defer the missing principal (`deferMissingPrincipal`). That stays fail
- *  closed: none of the four specs refuses in `parse`, each answers its gate and then calls
- *  `authorize` before any side effect, and the port's `authorize` throws `getAuthedPrincipal`'s
- *  error on a missing principal — the same redacted 500 (`sites-route-gate-precedence.test.ts`).
- *  The token-plugin list read the session first (no gate), so it keeps the default. */
-function sitesMountOptions(
-  { operation }: { operation: string },
-  { message, gateFirst = false }: { message?: string; gateFirst?: boolean } = {},
-): AdminJsonRouteMountOptions {
-  const failure = { operation, code: "INTERNAL_ERROR", ...(message === undefined ? {} : { message }) };
-  return { authorization: "guarded", failure, ...(gateFirst ? { deferMissingPrincipal: true } : {}) };
-}
-
-/** The two port fields; `authorize` is read per request, as the hand-written routes read it. */
-function sitesPortDeps({ deps }: { deps: Pick<RouteDeps, "workspaceId" | "authorize"> }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps {
-  return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
-}
-
 /** Sites settings (read, save, home), authorized at the same boundary as Sites mutations. All three are Jini
  *  specs over this host's workspace and Node directory probe; the save is mounted by
  *  `registerSitesConfigSaveRoute` with its gate and phase-aware failure copy. @complexity O(1). */
@@ -77,12 +52,13 @@ export function registerSitesHomeRoutes(
   { errors, app, deps, workspace }: { errors: RouteErrorPorts; app: Express; deps: Omit<SitesSettingsDeps, "isSiteSwitcherEnabled"> & { isSiteSwitcherEnabled?: () => boolean }; workspace: SitesWorkspace },
   _options = {},
 ): void {
+  // A closed deployment gate answers before a missing session on these two specs.
   const switcherEnabled = () => (deps.isSiteSwitcherEnabled ?? isSiteSwitcherEnabledReal)();
-  mountAdminJsonRoute({ errors, app, spec: sitesConfigReadRoute, deps: { ...sitesPortDeps({ deps }), switcherEnabled, workspace } },
-    sitesMountOptions({ operation: "routes/sites/sites-home" }, { message: "Could not read sites settings.", gateFirst: true }));
+  mountAdminJsonRoute({ errors, app, spec: sitesConfigReadRoute, deps: { ...adminRoutePortDeps({ deps }), switcherEnabled, workspace } },
+    adminRouteMountOptions({ operation: "routes/sites/sites-home", authorization: "guarded" }, { message: "Could not read sites settings.", deferMissingPrincipal: true }));
   registerSitesConfigSaveRoute({ errors, app, deps: { ...deps, isSiteSwitcherEnabled: switcherEnabled }, workspace });
-  mountAdminJsonRoute({ errors, app, spec: sitesHomeSetRoute, deps: { ...sitesPortDeps({ deps }), switcherEnabled, workspace, directories: nodeSitesDirectoryProbe } },
-    sitesMountOptions({ operation: "routes/sites/sites-home" }, { message: "Could not save sites home.", gateFirst: true }));
+  mountAdminJsonRoute({ errors, app, spec: sitesHomeSetRoute, deps: { ...adminRoutePortDeps({ deps }), switcherEnabled, workspace, directories: nodeSitesDirectoryProbe } },
+    adminRouteMountOptions({ operation: "routes/sites/sites-home", authorization: "guarded" }, { message: "Could not save sites home.", deferMissingPrincipal: true }));
 }
 
 export type AdminSitesDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "siteBinding" | "createSite"> & {
@@ -190,15 +166,16 @@ function registerSiteAdminSpecs({ errors, app, ports }: { errors: RouteErrorPort
   const siteSwitchBase = () => resolveSiteSwitchBase({ binding: deps.siteBinding, switchingEnabled: isSiteSwitcherEnabled() });
   const listTokenSignInPlugins = deps.listTokenSignInPlugins
     ?? (() => listNewSiteAgentPluginTokenSignInPlugins({ bundledSourceRoot: bundledAgentPluginsDir() }));
-  mountAdminJsonRoute({ errors, app, spec: siteTokenSignInPluginsRoute, deps: { ...sitesPortDeps({ deps }), listTokenSignInPlugins } }, sitesMountOptions({ operation: "routes/system/sites" }));
-  mountAdminJsonRoute({ errors, app, spec: siteCreateRoute, deps: { ...sitesPortDeps({ deps }), siteSwitchBase, createSite: createSiteCollaborator({ deps }) } }, sitesMountOptions({ operation: "routes/system/sites" }, { gateFirst: true }));
-  mountAdminJsonRoute({ errors, app, spec: siteActivateRoute, deps: { ...sitesPortDeps({ deps }), siteSwitchBase,
+  mountAdminJsonRoute({ errors, app, spec: siteTokenSignInPluginsRoute, deps: { ...adminRoutePortDeps({ deps }), listTokenSignInPlugins } }, adminRouteMountOptions({ operation: "routes/system/sites", authorization: "guarded" }));
+  // Create and Activate check deployment availability before requiring a principal.
+  mountAdminJsonRoute({ errors, app, spec: siteCreateRoute, deps: { ...adminRoutePortDeps({ deps }), siteSwitchBase, createSite: createSiteCollaborator({ deps }) } }, adminRouteMountOptions({ operation: "routes/system/sites", authorization: "guarded" }, { deferMissingPrincipal: true }));
+  mountAdminJsonRoute({ errors, app, spec: siteActivateRoute, deps: { ...adminRoutePortDeps({ deps }), siteSwitchBase,
     // `restartNow: true` (2026-10-05, OD-S1) asks the `npm run dev` supervisor to restart onto the
     // new site; without it, Activate behaves exactly as before (persist + instructions).
     activateSite: ({ switcherBase, name, restartNow }) => activateSiteWithWarmServer(
       { switcherBase, name, currentSiteName: deps.siteBinding.name, restartNow, dirOverridden: deps.siteBinding.dirOverridden },
       { listSites, persistActiveSite: deps.persistActiveSite, devRestart, readSiteRunning: deps.readSiteRunning, workspace: sitesWorkspace, warmServer },
-    ) } }, sitesMountOptions({ operation: "routes/system/sites" }, { gateFirst: true }));
+    ) } }, adminRouteMountOptions({ operation: "routes/system/sites", authorization: "guarded" }, { deferMissingPrincipal: true }));
 }
 
 export function registerAdminSitesRoutes({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: AdminSitesDeps }, _optional: Record<string, never> = {}): void {

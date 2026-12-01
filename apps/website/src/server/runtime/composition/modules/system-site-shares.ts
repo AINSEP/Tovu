@@ -1,16 +1,15 @@
-import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
+import { adminFailureReply, sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import { rejectUnlessSessionCredential } from "#src/server/inbound/admin-http/dev-auth";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { getPublishTrustContext } from "#src/server/inbound/admin-http/publish-trust-auth";
 import { SiteShareExportFailure } from "@jini-ai/devops/backup/site/share-export-failure";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
-import type { Express, Response } from "express";
+import type { Express } from "express";
 import {
-  SiteShareUploadRefusal, siteShareAcknowledgeRoute, siteShareArtifactDeleteRoute, siteShareCreateRoute,
+  siteShareAcknowledgeRoute, siteShareArtifactDeleteRoute, siteShareCreateRoute,
   siteShareListRoute, siteShareRevokeRoute, siteShareStaticCreateRoute, siteShareStaticOptionsRoute,
   type SiteShareFailureArgs, type SiteShareRoute, type SiteShareRouteBackend, type SiteShareRouteDeps,
 } from "@jini-ai/cms/admin-http/routes/system/site-shares";
-import type { RouteBodyRefusal } from "@jini-ai/core/contracts/server";
 import type { RouteDeps } from "#src/server/routes/types";
 import { mountAdminRawRoute } from "#src/server/inbound/admin-http/admin-raw-route-ports";
 import type { AdminJsonRouteMountOptions } from "#src/server/inbound/admin-http/admin-request-ports";
@@ -26,21 +25,14 @@ import { receiveSiteShareArtifact } from "#src/features/site-backup/share-servic
 import type { HostSiteShareBackend as SiteShareBackend } from "#src/features/site-backup/share-backend";
 
 /**
- * @file K1 (RT-K1-adm-system-13): the admin site-share routes. Eight are the Jini raw specs
- * (`@jini-ai/cms/admin-http/routes/system/site-shares`) behind the admin ports; the ZIP download
- * (`res.sendFile` + a mid-stream socket destroy) and the saved-keys password reveal stay host routes.
+ * @file K1 (RT-K1-adm-system-13): the admin site-share routes. Seven are Jini raw specs
+ * behind the admin ports. ZIP upload, download and the saved-keys password reveal are host routes.
  * The registrar binds what the specs cannot import: the share backend, the input parsers, the
  * registry's token/file rules, the publish-trust lookup and `sendSiteShareFailure`'s copy and
- * incident reporting (through the composed reporter injected at registration: the stand-in reply is not the request's `res`). Wire kept from the hand-written routes
+ * incident reporting through the composed reporter. Wire kept from the hand-written routes
  * (`site-shares.wire.test.ts`): the step's own `NOT_FOUND` workspace refusal (`workspaceRefusal`),
  * a missing session reaching the spec's failure reply (`deferMissingPrincipal`), and the pinned order.
  */
-
-/** body-parser's error `type` per neutral refusal: `sendSiteShareFailure` owns the upload copy. */
-const PARSER_TYPE_BY_REFUSAL: Readonly<Partial<Record<RouteBodyRefusal["reason"], string>>> = {
-  "too-large": "entity.too.large", "unsupported-encoding": "encoding.unsupported", malformed: "entity.parse.failed",
-  aborted: "request.aborted", "size-mismatch": "request.size.invalid",
-};
 
 /** The step label each spec's workspace refusal names (the hand-written routes' fixed labels). */
 const STEP_BY_ROUTE = new Map<SiteShareRoute, string>([
@@ -55,21 +47,13 @@ const STEP_BY_ROUTE = new Map<SiteShareRoute, string>([
  * @complexity The shared failure lifecycle. */
 function siteShareFailureReply({ args, errors }: { args: SiteShareFailureArgs; errors: RouteErrorPorts }, _optional: Record<string, never> = {}): { status: number; body: unknown } {
   const { error, step, method, path, authenticated } = args;
-  const reason = error instanceof SiteShareUploadRefusal ? PARSER_TYPE_BY_REFUSAL[error.refusal.reason] : undefined;
-  const message = error instanceof Error ? error.message : String(error);
-  const failure = reason ? Object.assign(new Error(message), { type: reason }) : error;
-  const reply = { status: 500, body: undefined as unknown };
-  const res = {
-    status: (status: number) => ({ json: (body: unknown) => { reply.status = status; reply.body = body; } }),
-    // The stand-in is not the request's `res`, so it carries the site reporter `createApp` bound there;
-    // without it `sendAdminFailure` falls back to the legacy console + tracker pair, a second, unbound record.
-    locals: { ...(authenticated ? { principal: true } : {}), failureReporter: errors.reporter }, req: { method, route: { path } },
-  };
-  // Only `status().json()`, `locals` and `req.method/route` are read (`admin-failure.ts` `FailureResponse`).
-  sendSiteShareFailure({ error: failure, deps: {
+  let reply: { status: number; body: unknown } = { status: 500, body: undefined };
+  sendSiteShareFailure({ error, deps: {
     refusal: SiteShareRefusal, exportFailure: SiteShareExportFailure,
-    json: (body, status) => (res as unknown as Response).status(status).json(body),
-    failure: (error, options) => sendAdminFailure({ res: res as unknown as Response, error, reporter: errors.reporter }, options),
+    json: (body, status) => { reply = { status, body }; },
+    failure: (error, options) => {
+      reply = adminFailureReply({ error, reporter: errors.reporter }, { ...options, method, route: path, discloseDetails: authenticated });
+    },
   } }, { step });
   return reply;
 }

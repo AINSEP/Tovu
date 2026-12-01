@@ -48,7 +48,7 @@ export interface ComposeAssistantRoutinesRequired {
   beforeStoreClose: (required: { drain: () => Promise<void> }, optional?: Record<string, never>) => void;
   onStoreClose: (required: { registration: StoreCloseRegistration }, optional?: Record<string, never>) => void;
   assistantEnabled: boolean;
-  onAssistantToggle: (listener: (enabled: boolean) => void) => () => void;
+  onAssistantToggle?: (listener: (enabled: boolean) => void) => () => void;
   runStarter: RoutineRunHandler;
   mountAdminRoute: MountRoutineAdminRoute;
   now: () => number;
@@ -271,12 +271,12 @@ async function startRoutineHost(required: ComposeAssistantRoutinesRequired, { se
     await required.writeBeacon({ path: routinesPaths({ contentDbPath: required.contentDbPath }).beacon, enabled: live, now });
   };
   const safeBeacon = () => beacon().catch((error: unknown) => log({ event: "routine-beacon-failed", error }));
-  const unsubscribe = required.onAssistantToggle((next) => { void applyToggle(next); });
+  const unsubscribe = required.onAssistantToggle?.((next) => { void applyToggle(next); });
   // Drain-before-close: the drain fences timers, interrupts this boot's runs and releases the lease;
   // only the later close registration closes the borrowed connection, which every earlier step still uses.
   beforeStoreClose({ drain: async () => {
     closed = true;
-    unsubscribe();
+    unsubscribe?.();
     await closeRoutineHost({ service, persistence: sidecar.persistence, holderId, now, close: () => {} }, { timers: drainTimers(timers), log });
   } });
   onStoreClose({ registration: () => sidecar.close() });

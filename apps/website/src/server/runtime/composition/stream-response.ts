@@ -1,5 +1,9 @@
 import type { Request, Response } from "express";
 
+export function writeStreamEvent({ res, event, data }: { res: Response; event: string; data: unknown }, _optional = {}): void {
+  res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+}
+
 export function beginStream({ req, res }: { req: Request; res: Response }, _optional = {}): void {
   res.status(200).set({
     "content-type": "text/event-stream",

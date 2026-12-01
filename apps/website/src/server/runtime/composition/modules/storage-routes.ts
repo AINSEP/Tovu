@@ -2,7 +2,7 @@ import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import path from "node:path";
 import type { Express } from "express";
 
-import type { JsonRouteSpec, OriginContext } from "@jini-ai/core/contracts/server";
+import { ok, type JsonRouteSpec, type OriginContext } from "@jini-ai/core/contracts/server";
 import { ToolInputError } from "@jini-ai/core";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { CleanupPreviewStore } from "@jini-ai/core/contracts/storage";
@@ -116,23 +116,6 @@ const notServing = (): never => rejectRoute({ status: 503, code: "NOT_SERVING", 
 const NOT_APPROVED_MESSAGE = "Nothing was removed: this clean-up was not approved for what is on disk now. Review it again and confirm.";
 
 /**
- * Wraps a Jini storage spec so its `authorize` is the strict owner check and the storage port is
- * required. The spec's `storage.manage` permission is not consulted: no role grants this.
- */
-function ownerOnly<Input, Deps>(
-  { spec, authorizeOwner, bind }: {
-    spec: Omit<JsonRouteSpec<Input, object, Deps, undefined>, "ports">; authorizeOwner: StorageOwnerCheck;
-    /** Binds the request's verified owner (and input) into the deps the spec runs with. */
-    bind: (required: { principalId: string; input: Input; deps: Deps }) => Deps;
-  },
-): Omit<JsonRouteSpec<Input, object, Deps, OperatorPrincipalRecord>, "ports"> {
-  return { ...spec, handle: async ({ context, input, deps, ...args }) => {
-    await authorizeOwner({ context });
-    return spec.handle({ ...args, input, deps: bind({ principalId: context?.id ?? "", input, deps }), context: undefined, authorize: async () => {} });
-  } };
-}
-
-/**
  * The Jini cleanup spec's `runOnce` for one owner request, routed through the gate: a dry run mints
  * the preview's grant and answers it; a live run spends exactly that grant or is refused (409).
  */
@@ -167,12 +150,6 @@ function storageViews({ storage, missing }: { storage: SiteStoragePort | undefin
   };
 }
 
-const unboundRunOnce = async (_required: { dryRun: boolean }): Promise<object> => { throw new Error("storage cleanup ran without its owner binding"); };
-
-function storageDeps({ storage }: { storage: SiteStoragePort | undefined }) {
-  return { ...storageViews({ storage, missing: notServing }), runOnce: unboundRunOnce, copy: { invalidClass: INVALID_CLASS_MESSAGE } };
-}
-
 /**
  * The assistant tools' view of the SAME port the routes mount: identical report and pass shapes (no
  * raw path), the same strict owner-id check, and plain-word refusals instead of HTTP ones. Outside
@@ -199,14 +176,28 @@ export function storageToolPorts(
  */
 export function mountStorageRoutes({ app, storage, authorizeOwner, adminPorts }: MountStorageRoutesRequired, _optional: Record<string, never> = {}): void {
   const specs = createStorageRoutes({ paths: STORAGE_ROUTE_PATHS }, {});
-  const deps = { ...adminPorts.deps, ...storageDeps({ storage }) };
+  const deps = { ...adminPorts.deps, ...storageViews({ storage, missing: notServing }) };
   const options: AdminJsonRouteMountOptions = { sessionCredentialOnly: { message: "Use the site owner's own sign-in to manage storage.", permission: "storage.manage" } };
-  adminPorts.mount({ errors: adminPorts.errors, app, spec: ownerOnly({ spec: specs.report, authorizeOwner, bind: ({ deps: bound }) => bound }), deps, origin: adminPorts.origin }, options);
-  const cleanup = { ...specs.cleanup, parse: (raw: Parameters<typeof specs.cleanup.parse>[0]) => specs.cleanup.parse({ ...raw, body: parseCleanupBody({ body: raw.body }) }) };
-  // Every live pass goes through the gate with this request's owner and grant; the spec's own runOnce is never the unbound one.
-  const bind = ({ principalId, input, deps: bound }: { principalId: string; input: CleanupInput | { dryRun?: boolean }; deps: typeof deps }) =>
-    ({ ...bound, runOnce: gatedRunOnce({ gate: bound.cleanup, principalId, previewToken: (input as CleanupInput).previewToken }) });
-  adminPorts.mount({ errors: adminPorts.errors, app, spec: ownerOnly({ spec: cleanup, authorizeOwner, bind }), deps, origin: adminPorts.origin }, options);
+  // The Jini specs authorize before measuring, checking allowed classes or running cleanup.
+  // The owner check supplies that authorization because workspace roles cannot grant it.
+  const report: Omit<JsonRouteSpec<Record<string, never>, object, typeof deps, OperatorPrincipalRecord>, "ports"> = {
+    ...specs.report,
+    handle: ({ context, ...args }) => specs.report.handle({ ...args, context: undefined, authorize: async () => { await authorizeOwner({ context }); } }),
+  };
+  const cleanup: Omit<JsonRouteSpec<CleanupInput, object, typeof deps, OperatorPrincipalRecord>, "ports"> = {
+    ...specs.cleanup,
+    parse: ({ body }) => ok({ value: parseCleanupBody({ body }) }),
+    handle: ({ context, input, deps: bound, ...args }) => specs.cleanup.handle({
+      ...args, input, context: undefined,
+      authorize: async () => { await authorizeOwner({ context }); },
+      deps: {
+        copy: { invalidClass: INVALID_CLASS_MESSAGE },
+        runOnce: gatedRunOnce({ gate: bound.cleanup, principalId: context?.id ?? "", previewToken: input.previewToken }),
+      },
+    }),
+  };
+  adminPorts.mount({ errors: adminPorts.errors, app, spec: report, deps, origin: adminPorts.origin }, options);
+  adminPorts.mount({ errors: adminPorts.errors, app, spec: cleanup, deps, origin: adminPorts.origin }, options);
 }
 
 /**
