@@ -63,7 +63,7 @@ export const registerPublishContentPeerRoutes: PublishContentRouteRegistrar = ({
 };
 
 /** The destination routes' host-only collaborators: the grant file and the deploy-config candidate. */
-export interface PublishDestinationDeps {
+interface PublishDestinationDeps {
   readonly provisioning: PublishTrustProvisioningPort;
   /** The address to offer, from the repo's committed deploy config. */
   readonly findCandidate: () => Promise<string | null>;

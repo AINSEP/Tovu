@@ -33,7 +33,7 @@ import type { RouteRegistration, ServerModuleHandle } from "./types.js";
  * Migrate-forward and recovery restore have separate gated-mutation ceremonies requiring
  * `gatedMutations.gatewayDeps`, which is outside this read/capture contract.
  */
-export type DatabaseRecoveryRouteDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "clock" | "databaseIntrospection"> &
+type DatabaseRecoveryRouteDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "clock" | "databaseIntrospection"> &
   DatabaseRecoveryDeps;
 
 /**

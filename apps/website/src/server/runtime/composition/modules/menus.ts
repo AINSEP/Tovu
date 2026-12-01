@@ -29,12 +29,8 @@ import type { RouteRegistration, ServerModuleHandle } from "./types.js";
  * relative order as before.
  */
 
-/** The deps the menus registrars read. `menuRepo`/`navLocationBindingRepo`/`removeMenu` already live
- *  on `RouteDeps`; the name is kept so existing fixtures and the composition root read unchanged. */
-export interface MenuRouteDeps extends RouteDeps {}
-
 /** Registrar signature for the menus routes (mirrors `RouteRegistrar`). */
-export type MenuRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: MenuRouteDeps }, optional?: Record<string, never>) => void;
+type MenuRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: RouteDeps }, optional?: Record<string, never>) => void;
 
 /** The admin surface's outward copy for a classified domain error is that error's own message. The
  *  specs never put stored `error.message` text into a body themselves; this host port is where that
@@ -42,7 +38,7 @@ export type MenuRouteRegistrar = (required: { errors: RouteErrorPorts; app: Expr
 const outwardErrorMessage = ({ error }: { error: Error }): string => error.message;
 
 /** The write services' shared collaborators plus the host's HTML policy and outward error copy. */
-function menuWriteDeps({ deps }: { deps: MenuRouteDeps }, _optional: Record<string, never> = {}) {
+function menuWriteDeps({ deps }: { deps: RouteDeps }, _optional: Record<string, never> = {}) {
   return {
     ...adminRoutePortDeps({ deps }), menuRepo: deps.menuRepo, clock: deps.clock, idGen: deps.idGen, outbox: deps.outbox,
     rawHtmlPermission: MENU_RAW_HTML_PERMISSION, normalizeMenuHtml, outwardErrorMessage,
@@ -90,7 +86,7 @@ export const registerAdminMenuDeleteRoute: MenuRouteRegistrar = ({ errors, app, 
   mountAdminJsonRoute({ errors, app, spec: menuDeleteRoute, deps: deleteDeps }, adminRouteMountOptions({ operation: "routes/menus/delete", authorization: "guarded" }));
 };
 
-export function createMenusModule(deps: MenuRouteDeps): ServerModuleHandle<RouteRegistration> {
+export function createMenusModule(deps: RouteDeps): ServerModuleHandle<RouteRegistration> {
   return {
     name: "menus",
     registerRoutes: ({ errors, app }, _options = {}) => {

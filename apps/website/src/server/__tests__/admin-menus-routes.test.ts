@@ -1,3 +1,4 @@
+import type { RouteDeps } from "#src/server/routes/types";
 import { assertIncidentDiagnostics, createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
@@ -9,7 +10,6 @@ import express from "express";
 
 import { menuVersionConflictError, InMemoryNavLocationBindingRepo, type MenuRepoPort } from "@jini-ai/cms/navigation";
 import { ALLOWED_HREF_SHAPES_DESCRIPTION } from "@jini-ai/cms/navigation/node";
-import type { MenuRouteDeps } from "#src/server/runtime/composition/modules/menus";
 import { createRouteDeps } from "../runtime/composition/app.js";
 import { registerAuthRoutes, requireAdminSession } from "../inbound/admin-http/dev-auth.js";
 import {
@@ -31,7 +31,7 @@ import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests
  * `createRouteDeps()` for a real `authorize()` + identity repos, real auth middleware, and a real
  * login before hitting any route.
  */
-function buildTestApp(): { app: express.Express; deps: MenuRouteDeps } {
+function buildTestApp(): { app: express.Express; deps: RouteDeps } {
   // NOTE: previously overrode `menuRepo`/`navLocationBindingRepo` with a second, disconnected pair
   // of in-memory repos here. That broke once `removeMenu` (bound inside `createRouteDeps()` to ITS
   // OWN internal `menuRepo` instance) was wired into the trash composition — `delete.ts` would read
@@ -39,7 +39,7 @@ function buildTestApp(): { app: express.Express; deps: MenuRouteDeps } {
   // saw a false not-found. Using `createRouteDeps()`'s own repos keeps `deps.menuRepo` and
   // `deps.removeMenu` pointed at the same instance; each test still gets full isolation because this
   // function calls `createRouteDeps()` fresh every time.
-  const deps: MenuRouteDeps = createRouteDeps();
+  const deps: RouteDeps = createRouteDeps();
 
   const app = express();
   app.use(express.json());
@@ -62,7 +62,7 @@ function buildTestApp(): { app: express.Express; deps: MenuRouteDeps } {
  * `navigation.manage` gate (mirrors `identity-routes.test.ts`'s viewer-construction style, minus
  * the role assignment).
  */
-async function loginAsBarePrincipal(deps: MenuRouteDeps, baseUrl: string) {
+async function loginAsBarePrincipal(deps: RouteDeps, baseUrl: string) {
   await deps.identityReady;
   const bareId = "bare-principal-menus";
   await deps.principalRepo.save({
@@ -99,7 +99,7 @@ let grantCounter = 0;
  * `principal_policies` grant instead of zero grants.
  */
 async function loginWithPermissions(
-  deps: MenuRouteDeps,
+  deps: RouteDeps,
   baseUrl: string,
   permissions: readonly string[]
 ): Promise<string> {
@@ -795,7 +795,7 @@ test("update menu tree: sendUpdateMenuTreeError's default 500 branch, forced via
     remove: async () => {},
     transaction: async ({ fn }) => fn(),
   };
-  const deps: MenuRouteDeps = {
+  const deps: RouteDeps = {
     ...createRouteDeps(),
     menuRepo: throwingMenuRepo,
     navLocationBindingRepo: new InMemoryNavLocationBindingRepo({}),
@@ -865,7 +865,7 @@ test("update-tree logs the original error with or without a stack and returns an
     remove: async () => {},
     transaction: async ({ fn }) => fn(),
   };
-  const deps: MenuRouteDeps = {
+  const deps: RouteDeps = {
     ...createRouteDeps(),
     menuRepo: throwingMenuRepo,
     navLocationBindingRepo: new InMemoryNavLocationBindingRepo({}),
@@ -955,7 +955,7 @@ test("update-tree: a thrown non-Error value is logged via String() and still ans
     remove: async () => {},
     transaction: async ({ fn }) => fn(),
   };
-  const deps: MenuRouteDeps = {
+  const deps: RouteDeps = {
     ...createRouteDeps(),
     menuRepo: throwingMenuRepo,
     navLocationBindingRepo: new InMemoryNavLocationBindingRepo({}),
@@ -1112,7 +1112,7 @@ test("assign-location: a menu save that loses its compare-and-set is a 409 VERSI
     remove: async () => {},
     transaction: async ({ fn }) => fn(),
   };
-  const deps: MenuRouteDeps = { ...createRouteDeps(), menuRepo: losingMenuRepo, navLocationBindingRepo: new InMemoryNavLocationBindingRepo({}) };
+  const deps: RouteDeps = { ...createRouteDeps(), menuRepo: losingMenuRepo, navLocationBindingRepo: new InMemoryNavLocationBindingRepo({}) };
   const app = express();
   registerAdminMenuAssignLocationRoute({ errors: createRouteIncidentReporter().errors, app, deps });
 
@@ -1142,15 +1142,15 @@ test("assign-location: a menu save that loses its compare-and-set is a 409 VERSI
 async function serveUpdateTreeWithGrant(grantCapabilities: readonly string[], rbacAllows: readonly string[]) {
   const routeErrors = createRouteIncidentReporter().errors;
   const { InMemoryMenuRepo } = await import("@jini-ai/cms/navigation");
-  const deps: MenuRouteDeps = createRouteDeps();
+  const deps: RouteDeps = createRouteDeps();
   const menu = { id: "m1", workspaceId: deps.workspaceId, slug: "nav", title: "Nav", status: "published" as const,
     doc: { type: "menu" as const, version: 1, items: [] }, locations: [], updatedAt: "2026-10-05T00:00:00.000Z", version: 1 };
-  deps.menuRepo = new InMemoryMenuRepo({}, { initialRows: [menu] }) as unknown as MenuRouteDeps["menuRepo"];
+  deps.menuRepo = new InMemoryMenuRepo({}, { initialRows: [menu] }) as unknown as RouteDeps["menuRepo"];
   const rbacCalls: Array<Record<string, unknown>> = [];
   deps.authorize = async (params) => {
     rbacCalls.push({ ...params });
     const allowed = rbacAllows.includes(params.permission);
-    return { allowed, reason: allowed ? "granted" : "no_grant" } as Awaited<ReturnType<MenuRouteDeps["authorize"]>>;
+    return { allowed, reason: allowed ? "granted" : "no_grant" } as Awaited<ReturnType<RouteDeps["authorize"]>>;
   };
   const app = express();
   app.use(express.json());
@@ -1202,12 +1202,12 @@ test("update-tree: a publishing grant holding admin.menus.update does not stand 
 test("menus: deferral is per mount — update-tree keeps its 400 without a session, valid input stops before the save", async (t) => {
   const routeErrors = createRouteIncidentReporter().errors;
   const { InMemoryMenuRepo } = await import("@jini-ai/cms/navigation");
-  const deps: MenuRouteDeps = createRouteDeps();
+  const deps: RouteDeps = createRouteDeps();
   const menu = { id: "m1", workspaceId: deps.workspaceId, slug: "nav", title: "Nav", status: "published" as const,
     doc: { type: "menu" as const, version: 1, items: [] }, locations: [], updatedAt: "2026-10-05T00:00:00.000Z", version: 1 };
-  deps.menuRepo = new InMemoryMenuRepo({}, { initialRows: [menu] }) as unknown as MenuRouteDeps["menuRepo"];
+  deps.menuRepo = new InMemoryMenuRepo({}, { initialRows: [menu] }) as unknown as RouteDeps["menuRepo"];
   let authorizeCalls = 0;
-  deps.authorize = async () => { authorizeCalls += 1; return { allowed: true, reason: "granted" } as Awaited<ReturnType<MenuRouteDeps["authorize"]>>; };
+  deps.authorize = async () => { authorizeCalls += 1; return { allowed: true, reason: "granted" } as Awaited<ReturnType<RouteDeps["authorize"]>>; };
   const app = express();
   app.use(express.json());
   registerAdminMenuUpdateTreeRoute({ errors: routeErrors, app, deps });

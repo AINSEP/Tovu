@@ -23,20 +23,7 @@ import type { RouteRegistration, ServerModuleHandle } from "./types.js";
  * redirects/*`) mounted behind the admin ports.
  */
 
-/**
- * `RedirectRouteDeps` mirrors `MenuRouteDeps`'s pattern for documentation/
- * consistency, even though (unlike Menus) this feature's new fields
- * (`redirectRepo`, `redirectHitSink`, `originRegistry`, `redirectsWriteDeps`)
- * are already declared directly on the shared `RouteDeps` (`routes/types.ts`)
- * — TypeScript's excess-property checks on `createRouteDeps()`'s object-
- * literal return make a "local-extension-only, never touch routes/types.ts"
- * approach mechanically impractical (every existing sibling feature that
- * needs new fields on `RouteDeps` already extends it directly, despite some
- * ADR prose aspiring otherwise — a disclosed deviation, not an oversight).
- */
-export interface RedirectRouteDeps extends RouteDeps {}
-
-export type RedirectRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: RedirectRouteDeps }, optional?: Record<string, never>) => void;
+type RedirectRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: RouteDeps }, optional?: Record<string, never>) => void;
 
 export const registerAdminRedirectListRoute: RedirectRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute({ errors, app, spec: redirectListRoute, deps: { ...adminRoutePortDeps({ deps }), redirectRepo: deps.redirectRepo, redirectsWriteDeps: deps.redirectsWriteDeps } }, adminRouteMountOptions({ operation: "routes/redirects/list", authorization: "direct" }));
@@ -68,7 +55,7 @@ export const registerAdminRedirectHitsRoute: RedirectRouteRegistrar = ({ errors,
   mountAdminJsonRoute({ errors, app, spec: redirectHitsRoute, deps: { ...adminRoutePortDeps({ deps }), redirectRepo: deps.redirectRepo, redirectHitSink: deps.redirectHitSink } }, adminRouteMountOptions({ operation: "routes/redirects/hits", authorization: "direct" }));
 };
 
-export function createRedirectsModule(deps: RedirectRouteDeps): ServerModuleHandle<RouteRegistration> {
+export function createRedirectsModule(deps: RouteDeps): ServerModuleHandle<RouteRegistration> {
   return {
     name: "redirects",
     registerRoutes: ({ errors, app }, _options = {}) => {

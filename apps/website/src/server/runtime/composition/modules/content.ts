@@ -208,7 +208,7 @@ export type ContentRouteRegistrar = (required: { errors: RouteErrorPorts; app: E
 
 /** GET the workspace's posts (Jini spec `postListRoute`), behind `authorizeOrRespond` as before.
  *  `deps.postRepo` is read per request, so a test's later reassignment of it is still honoured. */
-export const registerAdminPostListRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
+const registerAdminPostListRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute({ errors, app, spec: postListRoute, deps: {
     ...adminRoutePortsWithoutEntityType({ deps }),
     listPostResponses: async (input) => (await listAdminPosts({ deps: { repo: deps.postRepo }, input })).posts.map(toAdminPostResponse),
@@ -216,7 +216,7 @@ export const registerAdminPostListRoute: ContentRouteRegistrar = ({ errors, app,
 };
 
 /** GET one post by id or slug (Jini spec `postGetRoute`), behind `authorizeOrRespond` as before. */
-export const registerAdminPostGetRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
+const registerAdminPostGetRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute({ errors, app, spec: postGetRoute, deps: {
     ...adminRoutePortsWithoutEntityType({ deps }),
     readPost: (input) => readAdminPost({ deps, input }),
@@ -264,7 +264,7 @@ async function renderPreviewForEmbeds(
  * publishing grant (the neighbouring post CRUD routes' guarded semantics would widen who may read a
  * draft). `deps.authorize` is read per request, as the HTML handler reads it.
  */
-export const registerAdminPostTemplatePreviewEmbedsRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
+const registerAdminPostTemplatePreviewEmbedsRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute({ errors, app, spec: templatePreviewEmbedsRoute, deps: {
     workspaceId: deps.workspaceId,
     authorize: (params) => deps.authorize(params),
