@@ -20,18 +20,15 @@ import { COMMENTS_PLUGIN_ID } from "@jini-ai/cms/comments";
 const CONTENT_DB_CONNECTION = "content.db connection";
 const IDENTITY_AUTHORIZE_GATE = "identity authorize() gate";
 
-export type CapabilityClassification = "production" | "local-only" | "experimental";
-export type StartupCriticality = "critical" | "optional";
-
 export interface CapabilityInventoryEntry {
   /** Stable, unique identifier. Referenced by `findCapabilityEntry`. */
   name: string;
   ownerModule: string;
-  classification: CapabilityClassification;
+  classification: "production" | "local-only" | "experimental";
   /** Human-readable description of the actual persistence/adapter backing this capability today. */
   sourceOfTruth: string;
   readinessDependencies: readonly string[];
-  startupCriticality: StartupCriticality;
+  startupCriticality: "critical" | "optional";
   securityDependencies: readonly string[];
   restartTestOwner: string;
   /** Independently-asserted (INV-03), not read from any adapter's self-reported capabilities(). */
@@ -364,8 +361,6 @@ export const CAPABILITY_INVENTORY: readonly CapabilityInventoryEntry[] = [
 
 ] as const;
 
-const INVENTORY_BY_NAME = new Map(CAPABILITY_INVENTORY.map((entry) => [entry.name, entry]));
-
 export function findCapabilityEntry({ name }: { name: string }, _optional = {}): CapabilityInventoryEntry | undefined {
-  return INVENTORY_BY_NAME.get(name);
+  return CAPABILITY_INVENTORY.find(entry => entry.name === name);
 }

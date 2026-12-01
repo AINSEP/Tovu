@@ -64,11 +64,7 @@ function trashFollowUpHookEntriesA(required: Pick<ComposeTrashFollowUpHooksRequi
           const value = Reflect.get(target, key);
           return typeof value === "function" ? value.bind(target) : value;
         } });
-        const snapshotPosts = new Proxy(postRepo(), { get(target, key) {
-          if (key === "list") return async () => posts;
-          const value = Reflect.get(target, key);
-          return typeof value === "function" ? value.bind(target) : value;
-        } });
+        const snapshotPosts = { list: async () => posts };
         return async ({ workspaceId: ws, mediaId }) => {
           const asset = await mediaRepo().findById({ workspaceId: ws, id: mediaId });
           if (!asset) return;
