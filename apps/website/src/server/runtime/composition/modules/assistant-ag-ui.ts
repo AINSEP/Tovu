@@ -67,14 +67,14 @@ import { RUN_NOTICES } from "#src/contracts/core/assistant-run-events";
 import { requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
-import { cancelDaemonRunBestEffort, fetchAgentDaemon, fetchAgentDaemonEventStream, type DaemonCallOptions, type DaemonEventStreamOptions } from "./assistant-daemon-client.js";
+import { assistantDaemonIdentityHeaders, cancelDaemonRunBestEffort, fetchAgentDaemon, fetchAgentDaemonEventStream, type DaemonCallOptions, type DaemonEventStreamOptions } from "./assistant-daemon-client.js";
 import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
 import { assistantDaemonToken } from "../../lifecycle/assistant-daemon-connection.js";
 import type { ServerModuleHandle } from "./types.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { acceptOwnedAssistantRun, assistantRunAcceptancePorts, type AssistantRunAcceptancePorts } from "./assistant-run-acceptance.js";
 import { SURFACE_EXCHANGE_ID_PARAM } from "@jini-ai/daemon/surface-exchanges";
-import { MCP_UI_TOOL_CALLS_PATH, RUN_PRINCIPAL_HEADER } from "#src/assistant/index";
+import { MCP_UI_TOOL_CALLS_PATH } from "#src/assistant/index";
 import { ADMIN_APPROVAL_EXPIRED, type AdminAgUiApprovals, type AnswerAdminExchange } from "#src/assistant/admin-ag-ui-approvals";
 import { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
 
@@ -270,9 +270,9 @@ async function releaseUndrainedReader(
  *  and the daemon compares it with the exchange's binding. `cancel` is the daemon's deny path.
  * @complexity O(1) plus one daemon request. */
 export const answerDaemonApprovalExchange: AnswerAdminExchange = async ({ owner, toolId, exchangeId, allow }) => {
-  const token = assistantDaemonToken({}, {});
+  const headers = { "content-type": "application/json", ...assistantDaemonIdentityHeaders({ principalId: owner }) };
   const response = await fetch(`${getAgentDaemonUrl()}${MCP_UI_TOOL_CALLS_PATH}`, { method: "POST",
-    headers: { "content-type": "application/json", [RUN_PRINCIPAL_HEADER]: owner, ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers,
     body: JSON.stringify({ toolName: toolId, params: { [SURFACE_EXCHANGE_ID_PARAM]: exchangeId, decision: allow ? "confirm" : "cancel" } }) }).catch(() => null);
   return response?.ok === true;
 };

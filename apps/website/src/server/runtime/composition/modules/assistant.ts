@@ -64,7 +64,6 @@ import {
   resolveExecutionCredential,
   isMcpUiToolCallPermitted,
   MCP_UI_TOOL_CALLS_PATH,
-  RUN_PRINCIPAL_HEADER,
 } from "#src/assistant/index";
 import type { SurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { rejectUnlessSessionCredential, requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
@@ -73,7 +72,7 @@ import { registerAdminChatAttachmentReadRoute } from "./assistant-attachment-rea
 import type { RouteDeps } from "#src/server/routes/types";
 
 import { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
-import { daemonFetch, fetchAgentDaemon, parkColdFrontendStream, awaitDaemonForResponse, respondIfDaemonKnownFailed, type DaemonCallOptions } from "./assistant-daemon-client.js";
+import { assistantDaemonIdentityHeaders, daemonFetch, fetchAgentDaemon, parkColdFrontendStream, awaitDaemonForResponse, respondIfDaemonKnownFailed, type DaemonCallOptions } from "./assistant-daemon-client.js";
 import type { ServerModuleHandle } from "./types.js";
 import { randomUUID } from "node:crypto";
 import { ownerChatAcceptanceFor, sanitizeBrowserRunContext } from "./assistant-run-acceptance.js";
@@ -530,12 +529,8 @@ async function forwardAttachmentUpload(req: Request, res: Response, daemon: Daem
   const target = `${getAgentDaemonUrl()}${req.originalUrl}`;
   const headers: Record<string, string> = {
     "content-type": req.get("content-type") ?? "application/octet-stream",
+    ...assistantDaemonIdentityHeaders({ principalId: getAuthedPrincipal(res).id }),
   };
-  const token = assistantDaemonToken({}, {});
-  if (token) headers.Authorization = `Bearer ${token}`;
-  // See this function's own doc: not for run ownership (no run exists yet), but so the daemon can
-  // record who this attachment belongs to.
-  headers[RUN_PRINCIPAL_HEADER] = getAuthedPrincipal(res).id;
 
   let upstream: globalThis.Response;
   try {

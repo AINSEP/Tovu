@@ -575,10 +575,8 @@ test(`${BYOK_TURN_PATH} sends the bare SYSTEM_PREAMBLE as 'system' when no custo
 /**
  * Bare `ByokToolSurface` stand-in for the federation system-prompt tests below — deliberately NOT
  * built through `createByokToolSurface` (which would spin up a real registry/executor/federation
- * runtime these tests have no interest in controlling). `handleTurn` (`assistant-byok.ts`) only ever
- * reads `.registry.list`, `.ready`, `.metaTools`, `.executeMetaTool`, `.awaitFederation`, and
- * `.federation?.refusalPrefix()` off the surface it is handed, so those are the only members given
- * real behavior here — everything else is a placeholder the route never touches for a turn with no
+ * runtime these tests have no interest in controlling). The turn gets an empty per-run exposure
+ * through the same required factory production uses. Everything else is a placeholder for a turn with no
  * tool_use block, and the whole object is cast past the full interface rather than hand-filling
  * the remaining executor ports with fakes nothing here exercises.
  */
@@ -588,6 +586,7 @@ function stubByokToolSurface(options: { readonly settled: boolean; readonly refu
     metaTools: [],
     surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }),
     executeMetaTool: async () => ({ content: "" }),
+    createRun: () => ({ getToolSnapshot: () => [], executeTool: async () => ({ content: "" }) }),
     ready: Promise.resolve(),
     awaitFederation: async () => ({ settled: options.settled }),
     // The module also composes its server-owned daemon-call adapters, even when this fixture
