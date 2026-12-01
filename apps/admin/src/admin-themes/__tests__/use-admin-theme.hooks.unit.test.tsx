@@ -138,6 +138,47 @@ describe("useAdminThemeDocument", () => {
     unmount();
     expect(addEventListener).not.toHaveBeenCalled();
   });
+
+  it("keeps following a replacement environment when the previous host revokes its cleanup method", async () => {
+    const events = document.createElement("span");
+    const controller = new window.AbortController();
+    const cleanupPort: { removeEventListener?: (type: string, listener: () => void) => void } = {
+      removeEventListener: events.removeEventListener.bind(events),
+    };
+    const media = {
+      matches: false,
+      addEventListener: (type: string, listener: () => void) => events.addEventListener(type, listener, { signal: controller.signal }),
+      ...cleanupPort,
+    };
+    const env: AdminThemeDocumentEnv = { root: document.createElement("html"), matchMedia: () => media };
+    const next = fakeEnv();
+    const port = fakePort({ theme: "system" });
+    const { rerender, unmount } = renderHook(({ env }) => useAdminThemeDocument({}, { port, env }), {
+      initialProps: { env },
+    });
+    try {
+      await waitFor(() => expect(env.root.getAttribute("data-color-scheme")).toBe("light"));
+      act(() => {
+        media.matches = true;
+        events.dispatchEvent(new Event("change"));
+      });
+      expect(env.root.getAttribute("data-color-scheme")).toBe("dark");
+      // A host may revoke an optional capability after subscribing, before React cleans up.
+      media.removeEventListener = undefined;
+      rerender({ env: next.env });
+      await waitFor(() => expect(next.env.root.getAttribute("data-color-scheme")).toBe("light"));
+      expect(next.listenerCount()).toBe(1);
+      act(() => next.flipOs(true));
+      expect(next.env.root.getAttribute("data-color-scheme")).toBe("dark");
+      expect(next.env.root.getAttribute("data-theme")).toBe("dark");
+      unmount();
+      expect(next.listenerCount()).toBe(0);
+    } finally {
+      // The revoked host cannot detach through its port; release its real event target here.
+      controller.abort();
+      unmount();
+    }
+  });
 });
 
 describe("useAdminThemePicker", () => {
