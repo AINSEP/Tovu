@@ -15,7 +15,8 @@ import { InMemoryBlobStore, InMemoryAssetBlobRepo } from "@jini-ai/cms/media";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
 import { InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
-import type { PackedEntity, PublishContentDeps } from "../type-registry.js";
+import type { PublishContentDeps } from "../type-registry.js";
+import type { PackedEntity } from "@jini-ai/cms/publish/transfer";
 
 async function fixture(t: test.TestContext) {
   const siteDir = await mkdtemp(path.join(tmpdir(), "backstop-files-"));

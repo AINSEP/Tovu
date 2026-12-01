@@ -10,7 +10,8 @@ import { contributeRawRowPublish, undoRawRow } from "../raw-row-contributor.js";
 import { rawRowId } from "@jini-ai/cms/publish/content/raw-row-contributor";
 import { contentKernel } from "#src/platform/db/content-kernel";
 import { BackstopRefusal } from "@jini-ai/cms/publish/content/backstop-refusal";
-import { PublishContentDeps, PackedEntity } from "../type-registry.js";
+import { PublishContentDeps } from "../type-registry.js";
+import type { PackedEntity } from "@jini-ai/cms/publish/transfer";
 
 function fixture(t: test.TestContext) {
   const db = new Database(":memory:");

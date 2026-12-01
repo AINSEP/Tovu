@@ -31,10 +31,8 @@ export {
 } from "./host-binding.js";
 export { PUBLISH_CONTENT_CAPABILITY, PUBLISH_CRITERIA_QUERY_PARAM } from "./policy.js";
 
-export type { PublishSection, PublishSectionId } from "./sections.js";
+export type { PublishSectionId } from "./sections.js";
 export {
-  PUBLISH_SECTIONS,
-  publishEntityTypeLabel,
   publishEntityTypePluralLabel,
   publishSectionById,
   publishSectionForEntityTypes,

@@ -1,6 +1,6 @@
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -114,8 +114,26 @@ test("the routine beacon creates a private file and replaces its complete record
 
   await writeRoutineBeaconAtomically({ path: beacon, enabled: 12, now: () => 4000 });
   assert.deepEqual(JSON.parse(readFileSync(beacon, "utf8")), { v: 1, enabled: 12, updatedAt: 4000 });
+  const previousInode = statSync(beacon).ino;
   await writeRoutineBeaconAtomically({ path: beacon, enabled: 0, now: () => 4500 });
+  if (process.platform !== "win32") assert.notEqual(statSync(beacon).ino, previousInode, "a complete temp file replaces the previous file");
   assert.deepEqual(JSON.parse(readFileSync(beacon, "utf8")), { v: 1, enabled: 0, updatedAt: 4500 });
   assert.deepEqual(readdirSync(dir), ["routines.json"]);
   if (process.platform !== "win32") assert.equal(statSync(beacon).mode & 0o077, 0);
+});
+
+test("a failed production beacon replacement preserves the previous entry and rejects for the host diagnostic", async t => {
+  const root = mkdtempSync(path.join(tmpdir(), "serving-routine-beacon-failure-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const beacon = path.join(root, "routines.json");
+  await writeRoutineBeaconAtomically({ path: beacon, enabled: 3, now: () => 731 });
+  const failure = new Error("clock unavailable");
+  await assert.rejects(writeRoutineBeaconAtomically({ path: beacon, enabled: 0, now: () => { throw failure; } }), error => error === failure);
+  assert.deepEqual(JSON.parse(readFileSync(beacon, "utf8")), { v: 1, enabled: 3, updatedAt: 731 });
+  const occupied = path.join(root, "occupied");
+  mkdirSync(occupied);
+  const child = path.join(occupied, "keep.txt");
+  writeFileSync(child, "untouched");
+  await assert.rejects(writeRoutineBeaconAtomically({ path: occupied, enabled: 0, now: () => 732 }));
+  assert.equal(readFileSync(child, "utf8"), "untouched");
 });

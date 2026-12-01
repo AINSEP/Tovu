@@ -1,21 +1,18 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
-import * as fsPromises from "node:fs/promises";
+import { mkdtempSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
 import { migrateJiniRoutines } from "@jini-ai/daemon/routines/sqlite";
 import { runMigrations } from "@jini-ai/db/migrate";
-import { parseRoutineBeacon } from "@tovu/contracts/routines";
 import { openNativeSqlite } from "#src/platform/db/kernel/drivers/sqlite";
-import { closeRoutineHost, openRoutineSidecar, writeRoutineBeacon } from "../routine-host.js";
+import { closeRoutineHost, openRoutineSidecar } from "../routine-host.js";
 
 /**
  * @file `routine-host`: the routine sidecar opens on its own tuned connection and is migrated before
  * the store sees it; an open failure degrades to `error` availability instead of taking the site
- * down; shutdown fences timers, drains, interrupts only this boot's runs, releases, and closes LAST;
- * the beacon is written atomically and its failure never throws.
+ * down; shutdown fences timers, drains, interrupts only this boot's runs, releases, and closes LAST.
  */
 
 const quiet = () => {};
@@ -115,41 +112,6 @@ test("a failing shutdown step is logged and the DB still closes", async () => {
   assert.equal(logs.length, 1);
 });
 
-test("beacon is written atomically through a temp file and parses as a v1 beacon", async (t) => {
-  const root = tempSite(t);
-  const beacon = path.join(root, "ops", "routines-beacon.json");
-  const ops: string[] = [];
-  const fs = {
-    mkdir: async (dir: string, options: { recursive: true }) => { ops.push("mkdir"); await fsPromises.mkdir(dir, options); },
-    writeFile: async (file: string, text: string) => { ops.push(`write:${path.basename(file)}`); await fsPromises.writeFile(file, text); },
-    rename: async (from: string, to: string) => { ops.push(`rename:${path.basename(from)}->${path.basename(to)}`); await fsPromises.rename(from, to); },
-    rm: async (file: string) => { await fsPromises.rm(file, { force: true }); },
-  };
-  const result = await writeRoutineBeacon({ path: beacon, enabled: 2, now: () => 123, fs });
-  assert.deepEqual(result, { ok: true });
-  assert.deepEqual(ops, ["mkdir", "write:routines-beacon.json.tmp", "rename:routines-beacon.json.tmp->routines-beacon.json"]);
-  assert.deepEqual(parseRoutineBeacon({ text: readFileSync(beacon, "utf8") }), { v: 1, enabled: 2, updatedAt: 123 });
-});
-
-test("a beacon write failure logs a diagnostic, never throws, and leaves the previous beacon intact", async (t) => {
-  const root = tempSite(t);
-  const beacon = path.join(root, "ops", "routines-beacon.json");
-  mkdirSync(path.dirname(beacon), { recursive: true });
-  writeFileSync(beacon, JSON.stringify({ v: 1, enabled: 1, updatedAt: 1 }));
-  const logs: unknown[] = [];
-  const fs = {
-    mkdir: fsPromises.mkdir as never,
-    writeFile: fsPromises.writeFile as never,
-    rename: async () => { throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" }); },
-    rm: async (file: string) => { await fsPromises.rm(file, { force: true }); },
-  };
-  const result = await writeRoutineBeacon({ path: beacon, enabled: 4, now: () => 9, fs }, { log: (entry) => { logs.push(entry); } });
-  assert.deepEqual(result, { ok: false });
-  assert.equal(logs.length, 1);
-  assert.deepEqual(JSON.parse(readFileSync(beacon, "utf8")), { v: 1, enabled: 1, updatedAt: 1 });
-  assert.equal(existsSync(`${beacon}.tmp`), false, "the temp file is cleaned up");
-});
-
 test("a sidecar close failure after failed migration preserves degraded availability and diagnoses both failures", async () => {
   const migrationError = new Error("schema history mismatch");
   const closeError = new Error("connection could not close");
@@ -174,24 +136,4 @@ test("a sidecar close failure after failed migration preserves degraded availabi
     { event: "routine-sidecar-open-failed", error: migrationError },
     { event: "routine-sidecar-close-failed", error: closeError },
   ]);
-});
-
-test("the default beacon filesystem writes a readable beacon and removes its temp file on a failed replacement", async (t) => {
-  const root = tempSite(t);
-  const beacon = path.join(root, "ops", "routines-beacon.json");
-  assert.deepEqual(await writeRoutineBeacon({ path: beacon, enabled: 3, now: () => 731 }), { ok: true });
-  assert.deepEqual(parseRoutineBeacon({ text: readFileSync(beacon, "utf8") }), { v: 1, enabled: 3, updatedAt: 731 });
-  assert.equal(existsSync(`${beacon}.tmp`), false);
-
-  const occupied = path.join(root, "ops", "occupied");
-  mkdirSync(occupied);
-  const child = path.join(occupied, "keep.txt");
-  writeFileSync(child, "untouched");
-  const logs: string[] = [];
-  assert.deepEqual(await writeRoutineBeacon({ path: occupied, enabled: 0, now: () => 732 }, {
-    log: ({ event }) => { logs.push(event); },
-  }), { ok: false });
-  assert.deepEqual(logs, ["routine-beacon-write-failed"]);
-  assert.equal(readFileSync(child, "utf8"), "untouched");
-  assert.equal(existsSync(`${occupied}.tmp`), false);
 });

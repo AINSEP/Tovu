@@ -57,14 +57,10 @@ const REASON_REWRITES: readonly PublishReasonRewrite[] = [
   },
   // planner.ts's two conflict wordings (baseline recorded vs. none) — same cause to the operator
   // ("this destination row doesn't match what we agreed on last"), same action either way.
-  {
-    pattern: /has been edited on the destination since the last sync with this peer/,
-    friendly: "Different version already on the live site. Tick Overwrite to replace it.",
-  },
-  {
-    pattern: /no prior sync baseline for .+ with this peer — the destination already holds different content/,
-    friendly: "Different version already on the live site. Tick Overwrite to replace it.",
-  },
+  ...[
+    /has been edited on the destination since the last sync with this peer/,
+    /no prior sync baseline for .+ with this peer — the destination already holds different content/,
+  ].map(pattern => ({ pattern, friendly: "Different version already on the live site. Tick Overwrite to replace it." })),
   {
     // `menu slug '...'` (navigation), bare `slug '...'` (post/media), and the factory's other
     // addresses (`name '...'` for taxonomy/term).
@@ -289,12 +285,10 @@ const LABEL_BY_OUTCOME: Readonly<Record<PublishContentOutcomeRow["outcome"], str
 };
 
 const COMPLETED_LABEL_BY_OUTCOME: Readonly<Record<PublishContentOutcomeRow["outcome"], string>> = {
+  ...LABEL_BY_OUTCOME,
   created: "Published — new",
   applied: "Published — update",
   forced: "Published — overwrite",
-  unchanged: "Already up to date",
-  conflict: "Skipped",
-  blocked: "Skipped",
 };
 
 /** The label for a row whose update trashes the item on live. */
@@ -417,4 +411,3 @@ export const PUBLISH_CONTENT_CAPABILITY = {
   risk: "write",
   surface: "session",
 } as const;
-

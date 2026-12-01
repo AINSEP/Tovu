@@ -28,7 +28,8 @@ import {
   summarizePublishReport,
 } from "@jini-ai/cms/publish/content/ui";
 import { toPublishReportRows } from "../index.js";
-import { friendlyPublishReason } from "../host-binding.js";
+import { friendlyPublishReason } from "@jini-ai/cms/publish/content/ui";
+import { PUBLISH_REPORT_POLICY } from "../policy.js";
 
 function row(over: Partial<PublishContentOutcomeRow> & { outcome: PublishContentOutcomeRow["outcome"] }): PublishContentOutcomeRow {
   return {
@@ -329,7 +330,7 @@ test("friendlyPublishReason rewrites every reason planner.ts and its handlers ca
   ];
 
   for (const [raw, friendly] of cases) {
-    assert.equal(friendlyPublishReason({ reason: raw }), friendly, raw);
+    assert.equal(friendlyPublishReason({ reason: raw, policy: PUBLISH_REPORT_POLICY.reasons }), friendly, raw);
   }
 });
 
@@ -350,7 +351,7 @@ test("friendlyPublishReason rewrites the post trash and menu slug reasons exactl
   ];
 
   for (const [raw, friendly] of cases) {
-    assert.equal(friendlyPublishReason({ reason: raw }), friendly, raw);
+    assert.equal(friendlyPublishReason({ reason: raw, policy: PUBLISH_REPORT_POLICY.reasons }), friendly, raw);
   }
 });
 
@@ -368,7 +369,7 @@ test("friendlyPublishReason rewrites the factory types' trash and address reason
   ];
 
   for (const [raw, friendly] of cases) {
-    assert.equal(friendlyPublishReason({ reason: raw }), friendly, raw);
+    assert.equal(friendlyPublishReason({ reason: raw, policy: PUBLISH_REPORT_POLICY.reasons }), friendly, raw);
   }
 });
 
@@ -428,30 +429,30 @@ test("friendlyPublishReason rewrites the new types' builder reasons and domain r
   ];
 
   for (const [raw, friendly] of cases) {
-    assert.equal(friendlyPublishReason({ reason: raw }), friendly, raw);
+    assert.equal(friendlyPublishReason({ reason: raw, policy: PUBLISH_REPORT_POLICY.reasons }), friendly, raw);
   }
 });
 
 test("friendlyPublishReason leaves an already-final \"Can't publish:\" reason untouched", () => {
   assert.equal(
-    friendlyPublishReason({ reason: "Can't publish: contains a video file (deadpool3-cinedaily-hero.mp4)" }),
+    friendlyPublishReason({ reason: "Can't publish: contains a video file (deadpool3-cinedaily-hero.mp4)", policy: PUBLISH_REPORT_POLICY.reasons }),
     "Can't publish: contains a video file (deadpool3-cinedaily-hero.mp4)"
   );
   assert.equal(
-    friendlyPublishReason({ reason: "Can't publish: contains a file type that isn't allowed (notes.exe)" }),
+    friendlyPublishReason({ reason: "Can't publish: contains a file type that isn't allowed (notes.exe)", policy: PUBLISH_REPORT_POLICY.reasons }),
     "Can't publish: contains a file type that isn't allowed (notes.exe)"
   );
 });
 
 test("friendlyPublishReason falls back to a generic sentence for an unrecognized file-tree wrap", () => {
   assert.equal(
-    friendlyPublishReason({ reason: "Theme: static/basic was not published: \"x/../y\" contains a '..' segment, which is never allowed" }),
+    friendlyPublishReason({ reason: "Theme: static/basic was not published: \"x/../y\" contains a '..' segment, which is never allowed", policy: PUBLISH_REPORT_POLICY.reasons }),
     "Theme: static/basic can't be published — one of its files isn't allowed."
   );
 });
 
 test("friendlyPublishReason passes through text it does not recognize, unchanged", () => {
-  assert.equal(friendlyPublishReason({ reason: "some future handler's own wording" }), "some future handler's own wording");
+  assert.equal(friendlyPublishReason({ reason: "some future handler's own wording", policy: PUBLISH_REPORT_POLICY.reasons }), "some future handler's own wording");
 });
 
 test("toPublishReportRows rewrites a skipped row's reason for a non-technical owner", () => {
@@ -527,7 +528,7 @@ test("a carried-along row counts toward the button only while a page that uses i
  */
 test("friendlyPublishReason names the file a theme's size limit refused", () => {
   assert.equal(
-    friendlyPublishReason({ reason: "Theme: static/basic was not published: \"assets/img/hero.png\" is 99999999 bytes, larger than the 52428800-byte per-file limit" }),
+    friendlyPublishReason({ reason: "Theme: static/basic was not published: \"assets/img/hero.png\" is 99999999 bytes, larger than the 52428800-byte per-file limit", policy: PUBLISH_REPORT_POLICY.reasons }),
     "Can't publish: a file is too large (hero.png)"
   );
 });
@@ -544,7 +545,7 @@ test("friendlyPublishReason names the secret-looking file that refused a theme, 
   ];
   for (const [detail, name] of cases) {
     assert.equal(
-      friendlyPublishReason({ reason: `Theme: static/basic was not published: ${detail}` }),
+      friendlyPublishReason({ reason: `Theme: static/basic was not published: ${detail}`, policy: PUBLISH_REPORT_POLICY.reasons }),
       `Can't publish: a file looks like it contains a key or password (${name})`,
       detail
     );

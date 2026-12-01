@@ -37,6 +37,6 @@ export const visitorToolsAgentCatalog: AgentToolDefinition[] = [
 /** The host's catalog, metadata, approval-card engine and policy contract for the four visitor-tools tools. */
 export const VISITOR_TOOLS_TOOL_HOST_POLICY: VisitorToolsToolHostPolicy = {
   catalog: visitorToolsAgentCatalog, catalogModule: "features/settings/visitor-tools-agent-tools.ts", toolMetadata,
-  approvalToolHandler: (required, optional) => approvalToolHandler(required, optional),
+  approvalToolHandler,
   visitorTools: VISITOR_TOOLS_HOST,
 };

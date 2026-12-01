@@ -3,7 +3,7 @@ import type { ContentDb } from "../../platform/db/sqlite/content-db.js";
 import { SqlSettingsRepo } from "@jini-ai/db/settings";
 
 /** Tovu owns these persisted names; the settings repository, its ledger and Trash/backup coverage use the same wiring. */
-export const SETTINGS_TABLES = {
+const SETTINGS_TABLES = {
   definitions: "setting_definitions",
   valuesGlobal: "setting_values_global",
   valuesWorkspace: "setting_values_workspace",

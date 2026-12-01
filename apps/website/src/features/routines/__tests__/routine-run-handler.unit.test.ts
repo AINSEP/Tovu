@@ -18,7 +18,7 @@ const routine = (patch: Record<string, unknown> = {}) => ({ id: "r1", name: "Mor
   target: { mode: "create_each_run" }, skillId: null, agentId: null, context: {}, enabled: true, nextRunAt: null, lastRun: null, createdAt: 0, updatedAt: 0,
   revision: 1, creatorId: "owner-1", model: null, ...patch }) as never;
 
-function harness(options: { agents?: unknown[]; owner?: typeof OWNER | null; allowCodex?: boolean; settle?: { status: "completed" | "failed" | "canceled"; text: string }; nullWrite?: boolean; accept?: null } = {}) {
+function harness(options: { agents?: unknown[]; owner?: typeof OWNER | null; settle?: { status: "completed" | "failed" | "canceled"; text: string }; nullWrite?: boolean; accept?: null } = {}) {
   const calls = { agentsList: 0, owners: 0, stores: [] as unknown[], created: [] as unknown[], appended: [] as Array<{ message: Record<string, unknown> }>, deleted: [] as string[],
     accepted: [] as Array<{ required: Record<string, unknown>; optional: Record<string, unknown> }>, watched: [] as unknown[], updates: [] as unknown[] };
   const store = {
@@ -37,7 +37,6 @@ function harness(options: { agents?: unknown[]; owner?: typeof OWNER | null; all
     updateRun: (update) => { calls.updates.push(update); },
     now: () => 1_000, newId: (() => { let n = 0; return () => `id-${++n}`; })(),
     localeTime: ({ at }) => `T${at}`, catchUpText: ({ localTime }) => `Tovu was closed or asleep at ${localTime}.`,
-    agentPolicy: options.allowCodex ? { allowCodex: true } : {},
   };
   const handler = createRoutineRunHandler(deps, {});
   const row = (): RoutineRun => ({ id: "run1", routineId: "r1", trigger: "scheduled", status: "running", projectId: "", conversationId: "", agentRunId: "", startedAt: 0, completedAt: null, summary: null, error: null, errorCode: null });
@@ -135,7 +134,7 @@ test("Claude adapter fake: the pinned agent and model cross the acceptance seam 
   assert.deepEqual(h.calls.updates[0], { id: "run1", patch: { agentId: "claude", model: "sonnet", conversationId: "routine-run1", assistantMessageId: handle.assistantMessageId } });
 });
 
-test("Codex is refused by default, explicitly or as the only agent, and allowed only with the test override", async () => {
+test("Codex is refused explicitly or as the only agent", async () => {
   const refused = harness({ agents: [CODEX] });
   const refusedHandle = await refused.handler(fire({ agentId: "codex" }));
   const { prepare: refusedPrepare } = refusedHandle;
@@ -147,11 +146,6 @@ test("Codex is refused by default, explicitly or as the only agent, and allowed 
   const { prepare: onlyCodexPrepare } = onlyCodexHandle;
   assert.ok(onlyCodexPrepare);
   await assert.rejects(async () => onlyCodexPrepare(onlyCodex.row()), /No local assistant agent is ready/);
-  const allowed = harness({ agents: [CODEX], allowCodex: true });
-  const handle = await allowed.handler(fire({ agentId: "codex" }));
-  await handle.prepare!(allowed.row());
-  await handle.start!();
-  assert.equal(allowed.calls.accepted[0]!.optional.agentId, "codex");
 });
 
 test("catch-up text reaches both the durable user turn and the accepted prompt", async () => {
@@ -209,9 +203,9 @@ test("an accepted run that the seam refuses throws a plain startup error instead
   assert.equal(h.calls.accepted.length, 1);
 });
 
-test("chooseRoutineAgent picks the configured default and skips ineligible agents", () => {
-  const picked = chooseRoutineAgent({ agentId: null, model: null, agents: [{ ...CLAUDE, id: "a", available: false }, CLAUDE, { ...CLAUDE, id: "b" }] as never }, { policy: { defaultAgentId: "b" } });
-  assert.deepEqual(picked, { agentId: "b", model: null });
+test("chooseRoutineAgent picks the first eligible agent and skips ineligible agents", () => {
+  const picked = chooseRoutineAgent({ agentId: null, model: null, agents: [{ ...CLAUDE, id: "a", available: false }, CLAUDE, { ...CLAUDE, id: "b" }] as never }, {});
+  assert.deepEqual(picked, { agentId: "claude", model: null });
 });
 
 test("an accepted run is tracked for approval projection and untracked when it settles", async () => {

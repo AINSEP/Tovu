@@ -20,7 +20,8 @@ import { readBackstopMetadata } from "#src/features/publish-content/backstop-ser
 import { buildPublishContentImportHooks } from "@jini-ai/cms/publish/content/gated-hooks";
 import type { PublishContentReport } from "@jini-ai/cms/publish/content/plan-rows";
 import { getPublishContentRunStatus } from "@jini-ai/cms/publish/content/run-repo";
-import { buildPublishContentCatalog, registeredPublishTypePermissions, type PackedEntity } from "#src/features/publish-content/type-registry";
+import { buildPublishContentCatalog, registeredPublishTypePermissions } from "#src/features/publish-content/type-registry";
+import type { PackedEntity } from "@jini-ai/cms/publish/transfer";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { adminPublishTrustFor, adminRequestFactsFor } from "#src/server/inbound/admin-http/admin-request-facts";

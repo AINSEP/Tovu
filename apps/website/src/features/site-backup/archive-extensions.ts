@@ -10,8 +10,8 @@ import { collectSiteBackupFiles, readPlannedFile, type SiteBackupSources } from 
 /** Tovu's plugin lifecycle, theme originals, archive path map and manifest names, handed to the engine's extension preparation. */
 const EXTENSION_DEPS: ArchiveExtensionsDeps = {
   collectSiteBackupFiles,
-  readPlannedFile: file => readPlannedFile(file),
-  createLifecycle: ({ layout }) => createTovuAgentPluginLifecycle({ layout }),
+  readPlannedFile,
+  createLifecycle: createTovuAgentPluginLifecycle,
   resolveThemeOriginalSource,
   runtimeToArchivePath,
   pluginManifestFilenames: TOVU_SITE_PLUGIN_MANIFEST_FILENAMES,

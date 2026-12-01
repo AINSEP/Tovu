@@ -255,7 +255,7 @@ function bindRoutineService(
     { now, monotonicNow, newId, timers, holderId: holder, log: (code, detail) => log({ event: code, error: detail }) }));
   const service = createService({ persistence: sidecar.persistence, holderId });
   // In-process projection: receipts arrive through `onReceipt`, so the watcher read hook has nothing to add.
-  const approvals = createRoutineApprovalObserver({ persistence: sidecar.store, now, readRunEvents: async () => [], policy: { workspaceId } }, { log });
+  const approvals = createRoutineApprovalObserver({ persistence: sidecar.store, now, policy: { workspaceId } }, { log });
   service.setRunHandler({ handler: optional.createRunHandler?.({ approvals, updateRun: (args) => sidecar.persistence.updateRun(args) }) ?? runStarter() });
   return { service, approvals };
 }

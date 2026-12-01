@@ -7,7 +7,6 @@
 import {
   applyPublishCriteria as applyCriteria,
   decodePublishCriteriaFromQuery as decodeCriteria,
-  friendlyPublishReason as friendlyReason,
   parsePublishContentToolInput as parseToolInput,
   preparePublishConfirmation as prepareConfirmation,
   toPublishReportRows as toRows,
@@ -28,11 +27,6 @@ import {
 /** @complexity O(n) in the report's row count. */
 export function toPublishReportRows({ report }: { report: PublishContentReport }, { completed = false }: { completed?: boolean } = {}): readonly PublishReportRow[] {
   return toRows({ report, policy: PUBLISH_REPORT_POLICY }, { completed });
-}
-
-/** @complexity O(1) — a fixed, small number of regex tests against one string. */
-export function friendlyPublishReason({ reason }: { reason: string }, _optional = {}): string {
-  return friendlyReason({ reason, policy: PUBLISH_REPORT_POLICY.reasons });
 }
 
 /** @complexity O(rows × items). */

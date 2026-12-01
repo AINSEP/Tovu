@@ -12,10 +12,11 @@ import { contentHash, CONTENT_HASH_VERSION } from "@jini-ai/cms/publish/content/
 import { applyRunActor } from "@jini-ai/cms/publish/content/repo-handler";
 import { checkTreeFiles, checkTreePath, isIgnoredTreeFileName, MAX_SECRET_SCAN_BYTES, normalizeMode, resolveTreeRelativePath, wrapTreePolicyReason, type FileTreeFileInput } from "@jini-ai/cms/publish/content/file-tree-policy";
 import { scanTextForSecrets } from "@jini-ai/diagnostics/redaction/secrets-only";
-import type { FileBlobIndexPort } from "@jini-ai/cms/publish/transfer";
-import type {
-  PackedEntity, PublishContentContributor, PublishContentDeps, PublishContentHandler, SkippedPackEntity,
-} from "#src/features/publish-content/type-registry";
+import type { FileBlobIndexPort, PackedEntity } from "@jini-ai/cms/publish/transfer";
+import type { PublishContentContributor, PublishContentDeps } from "#src/features/publish-content/type-registry";
+
+import type { PublishContentHandler, SkippedPackEntity } from "@jini-ai/cms/publish/content/type-registry";
+
 
 import { MIGRATION_STAGING_DIR_PREFIX, PUBLISH_PREVIOUS_DIR, PUBLISH_STAGING_DIR } from "./theme-discovery.js";
 import { THEME_CATALOG_DIR } from "@jini-ai/cms/themes/layout";

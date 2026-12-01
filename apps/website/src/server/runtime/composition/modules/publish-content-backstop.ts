@@ -4,7 +4,7 @@ import {
 } from "@jini-ai/cms/admin-http/routes/publish-content/backstop";
 import { CONTENT_HASH_VERSION } from "@jini-ai/cms/publish/content/content-hash";
 import { PUBLISH_CONTENT_ARTIFACT_FORMAT_VERSION } from "@jini-ai/cms/publish/transfer";
-import type { BackstopAuditPort, BackstopAuditRecord, BackstopInverse, BackstopPorts, RawFilePort } from "@jini-ai/cms/publish/transfer";
+import type { BackstopAuditPort, BackstopAuditRecord, BackstopInverse, BackstopPorts, RawFilePort, PackedEntity } from "@jini-ai/cms/publish/transfer";
 import { nowIso } from "@jini-ai/core/primitives";
 import { computeBlobStorageKey } from "@jini-ai/cms/media";
 import { BackstopRefusal } from "@jini-ai/cms/publish/content/backstop-refusal";
@@ -17,7 +17,9 @@ import { confirmPeerImport, executePeerImport, pushBundleToPeer } from "#src/fea
 import { entityKey } from "@jini-ai/cms/publish/content/plan-rows";
 import { contributeRawFilePublish, undoRawFile } from "#src/features/publish-content/raw-file-contributor";
 import { contributeRawRowPublish, undoRawRow } from "#src/features/publish-content/raw-row-contributor";
-import type { PackedEntity, PublishContentDeps, SkippedPackEntity } from "#src/features/publish-content/type-registry";
+import type { PublishContentDeps } from "#src/features/publish-content/type-registry";
+
+import type { SkippedPackEntity } from "@jini-ai/cms/publish/content/type-registry";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { toPublishContentDeps, type PublishContentRouteDeps, type PublishContentRouteRegistrar } from "#src/server/inbound/admin-http/routes/publish-content/deps";

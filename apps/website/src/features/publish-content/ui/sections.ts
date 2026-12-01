@@ -12,9 +12,7 @@
  * its own dictionary (`dashboard-i18n.ts`). Pure data, no runtime dependency (see `index.ts`).
  */
 
-import { definePublishSection as section, publishEntityTypeLabel as labelFor, publishEntityTypePluralLabel as pluralLabelFor, publishSectionById as sectionById, publishSectionForEntityTypes as sectionForEntityTypes, type PublishSection } from "@jini-ai/cms/publish/content/ui";
-
-export type { PublishSection };
+import { definePublishSection as section, publishEntityTypePluralLabel as pluralLabelFor, publishSectionById as sectionById, publishSectionForEntityTypes as sectionForEntityTypes, type PublishSection } from "@jini-ai/cms/publish/content/ui";
 
 export const PUBLISH_SECTIONS = [
   section({ id: "pages", labelKey: "Publish pages", descriptionKey: "Sends your pages to the live site.", typeLabelKeys: { page: "Page" }, typePluralLabelKeys: { page: "Pages" } }),
@@ -46,12 +44,6 @@ export function publishSectionById({ id }: { id: string }, _optional = {}): Publ
  */
 export function publishSectionForEntityTypes({ entityTypes }: { entityTypes: readonly string[] }, _optional: Record<string, never> = {}): PublishSection | undefined {
   return sectionForEntityTypes({ entityTypes, sections: PUBLISH_SECTIONS });
-}
-
-/** The friendly type name for the dialog's type column, or the raw `entityType` for a type no
- *  section names yet (degraded, never blank). @complexity O(sections). */
-export function publishEntityTypeLabel({ entityType }: { entityType: string }, _optional = {}): string {
-  return labelFor({ entityType, sections: PUBLISH_SECTIONS });
 }
 
 /** The plural friendly name for a counted line, or the raw `entityType` for a type no section names

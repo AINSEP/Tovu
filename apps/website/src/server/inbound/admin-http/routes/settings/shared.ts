@@ -1,3 +1,4 @@
+import { refuseDedicatedSettingClear, refuseDedicatedSettingReset } from "#src/features/settings/settings-write-policies";
 import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import type { Response } from "express";
 import { touchesProtectedNamespaces } from "@jini-ai/cms/admin-http/routes/settings/protected-namespaces";
@@ -6,7 +7,7 @@ import { ASSISTANT_PERMANENT_DELETES_NAMESPACE, ASSISTANT_PERMANENT_DELETES_WRIT
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_WRITE_REASON } from "@tovu/contracts/assistant-subagents-policy";
 
 import {
-  createSettingsPrincipalLookup, refuseCommentsProviderClear, refuseCommentsProviderReset, set, type SettingsWriteServiceDeps,
+  createSettingsPrincipalLookup, set, type SettingsWriteServiceDeps,
 } from "#src/features/settings/index";
 import {
   createCmsSettingsService,
@@ -175,7 +176,7 @@ export function createTovuSettingsService(required: { deps: SettingsRouteDeps })
   // because restoring its default re-enables comments behind `comments_set_provider`'s card.
   return { ...service,
     set: input => afterWrite({ input, write: () => (required.deps.set ?? set)({ deps, input }) }),
-    clear: input => afterWrite({ input, write: async () => { await refuseCommentsProviderClear({ repo: deps.repo, input }); return service.clear(input); } }),
-    reset: input => afterWrite({ input, write: async () => { await refuseCommentsProviderReset({ repo: deps.repo, input }); return service.reset(input); } }),
+    clear: input => afterWrite({ input, write: async () => { await refuseDedicatedSettingClear({ repo: deps.repo, input }); return service.clear(input); } }),
+    reset: input => afterWrite({ input, write: async () => { await refuseDedicatedSettingReset({ repo: deps.repo, input }); return service.reset(input); } }),
   };
 }

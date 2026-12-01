@@ -26,31 +26,16 @@ export function createSettingsPrincipalLookup(required: { repo: PrincipalRepoPor
 
 export {
   SCOPE_BIT,
-  type SettingScope,
-  type SettingOwnerKind,
-  type DefinitionStatus,
-  type ValueState,
-  type RevisionEntityKind,
-  type RevisionOp,
   type SettingValueSchema,
   type SettingDefinitionRecord,
   type SettingValueRecord,
   type SettingRevisionRecord,
-  type SettingScopeContext,
 } from "@jini-ai/core/settings";
 
 export {
-  DefinitionInvalidError,
-  ScopeNotAllowedError,
-  SecretNotSupportedError,
   ValueValidationFailedError,
-  RenameRetypeConflictError,
-  AliasDepthExceededError,
-  DefinitionTombstonedError,
   DefinitionNotFoundError,
-  PurgeRequiredError,
   ForbiddenError,
-  PrincipalNotFoundError,
 } from "@jini-ai/core/settings";
 
 export type { SettingsRepoPort } from "@jini-ai/core/settings";
@@ -58,13 +43,7 @@ export type { SettingsRepoPort } from "@jini-ai/core/settings";
 export { InMemorySettingsRepo } from "@jini-ai/core/settings";
 
 export {
-  type DefinitionInput,
-  validateDefinitionInput,
-  validateValueAgainstSchema,
-  invalidateDefinitionNamespaceCache,
-  invalidateWorkspaceSettingsCache,
   resolveDefinitionRaw,
-  resolveDefinition,
   type ResolvedSetting,
   getEffective,
 } from "@jini-ai/core/settings";
@@ -72,81 +51,31 @@ export {
 export {
   type AuthorizeFn,
   type SettingsWriteServiceDeps,
-  deriveRequiredPermission,
-  type RegisterDefinitionsRequired,
-  registerDefinitions,
   type SetValueRequired,
-  type ClearValueRequired,
-  type ResetNamespaceRequired,
-  type RenameDefinitionRequired,
-  renameDefinition,
-  type RetypeDefinitionRequired,
-  retypeDefinition,
-  type ReconcileDefinitionDefaultRequired,
-  reconcileDefinitionDefault,
-  type DeprecateDefinitionRequired,
-  deprecateDefinition,
-  type TombstoneDefinitionRequired,
-  tombstoneDefinition,
 } from "@jini-ai/core/settings";
 
 // Not the package's `set`: the same function behind this host's SPEC-050 REQ-08 site-title bounds.
 // Not the package's `clear` either: neither may restore the comments provider's default behind its card.
-export { set, clear, resetNamespace, refuseDedicatedSettingClear, refuseDedicatedSettingReset, refuseCommentsProviderClear, refuseCommentsProviderReset } from "./settings-write-policies.js";
+export { set, clear } from "./settings-write-policies.js";
 
 export {
-  type PurgeServiceDeps,
-  type PurgeTenantSettingsRequired,
-  purgeTenantSettings,
-} from "@jini-ai/core/settings";
-
-export {
-  type ChangeFeedViewer,
-  isRevisionVisibleTo,
-  type ChangeFeedBatch,
   collectChangedNamespaces,
-} from "@jini-ai/core/settings";
-
-export {
-  type DefinitionOpRequestItem,
-  type DefinitionOpContext,
-  type DefinitionOpHandler,
-  NON_REGISTER_DEFINITION_OP_NAMES,
-  type NonRegisterDefinitionOp,
-  parseNonRegisterDefinitionOp,
-  NON_REGISTER_DEFINITION_OPS,
 } from "@jini-ai/core/settings";
 
 export {
   type SettingDefinitionSpec,
   type EnsureSettingDefinitionsDeps,
-  type EnsureSettingDefinitionsInput,
   ensureSettingDefinitions,
 } from "@jini-ai/core/settings";
 
 export {
   INSTRUCTIONS_NAMESPACE,
-  NOTIFICATIONS_NAMESPACE,
-  PRIVACY_NAMESPACE,
-  APPEARANCE_NAMESPACE,
-  LANGUAGE_NAMESPACE,
-  type EnsureSettingsUiTabDefinitionsInput,
 } from "@jini-ai/core/settings";
 
 
 export {
-  type AgentWritablePreference,
-  AGENT_PREFERENCE_WRITE_SCOPE,
-  AGENT_WRITABLE_PREFERENCES,
   AGENT_WRITABLE_PREFERENCE_IDS,
-  resolveAgentWritablePreference,
-  AGENT_PREFERENCE_REQUIRED_SCOPE_BIT,
 } from "@jini-ai/core/settings";
 
 export { getSettingsAgentToolCatalog } from "@jini-ai/core/settings";
 export type { AgentToolDefinition } from "@jini-ai/core";
-
-
-
-
-
