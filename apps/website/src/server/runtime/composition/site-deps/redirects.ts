@@ -2,7 +2,7 @@ import { REDIRECT_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/redirect"
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
 import { RedirectSlugChangeCapture } from "@jini-ai/cms/redirects";
 import type { RedirectsWriteDeps } from "@jini-ai/cms/redirects";
-import { bindRemoveEntity } from "@jini-ai/cms/trash";
+import { bindRemoveEntity, type TrashRepoPort } from "@jini-ai/cms/trash";
 import { redirectMatcher } from "@jini-ai/cms/redirects";
 import { registerRedirectHitOutboxHandler } from "@jini-ai/cms/redirects";
 import { registerRedirectsPhaseHandlers } from "@jini-ai/cms/redirects/site/phase-handler";
@@ -35,21 +35,7 @@ export function composeRedirects(required: ComposeRedirectsRequired, _optional =
 
   const redirectsWriteDeps: RedirectsWriteDeps = {
     repo: redirectRepo,
-    remove: removeEntityWithoutBlocker({ remove: bindRemoveEntity({
-      trash: trash,
-      entityType: REDIRECT_ENTITY_TYPE
-    }) }),
-    // S7 (web-high fix plan 2026-09-24) — same identity `isInTrash` shape as above, pre-bound to
-    // this domain's entity type. `trash.restore` is the real `TrashPort` method, not a bespoke one.
-    isInTrash: async (required) =>
-      (await trashRepo.findByEntity({ workspaceId: required.workspaceId, entityType: REDIRECT_ENTITY_TYPE, entityId: required.id })) !== null,
-    restore: (required) =>
-      trash.restore({
-        workspaceId: required.workspaceId,
-        entityType: REDIRECT_ENTITY_TYPE,
-        entityId: required.id,
-        at: required.at      }, {
-        actor: required.actor      }),
+    ...redirectTrashPorts({ trash, trashRepo }),
     db: redirectRepo,
     transaction: (fn) => redirectRepo.transaction(fn),
     reservedSegments: RESERVED_SEGMENTS,
@@ -72,4 +58,19 @@ export function composeRedirects(required: ComposeRedirectsRequired, _optional =
   onStoreClose({ registration: registerSlugChangeCapture({ impl: new RedirectSlugChangeCapture({ reservedSegments: RESERVED_SEGMENTS, repo: redirectRepo, db: redirectRepo, clock, idGen }) }) });
   onStoreClose({ registration: registerRedirectHitOutboxHandler({ bus, hitSink: redirectHitSink }) });
   return { redirectsWriteDeps };
+}
+
+/** Bind redirect removal, lookup and restoration without changing the root's transaction owner. */
+export function redirectTrashPorts(
+  { trash, trashRepo }: { trash: ReturnType<typeof createTrashService>; trashRepo: Pick<TrashRepoPort, "findByEntity"> },
+  _optional: Record<string, never> = {},
+): Pick<RedirectsWriteDeps, "remove" | "isInTrash" | "restore"> {
+  return {
+    remove: removeEntityWithoutBlocker({ remove: bindRemoveEntity({ trash, entityType: REDIRECT_ENTITY_TYPE }) }),
+    isInTrash: async (required) =>
+      (await trashRepo.findByEntity({ workspaceId: required.workspaceId, entityType: REDIRECT_ENTITY_TYPE, entityId: required.id })) !== null,
+    restore: (required) => trash.restore({
+      workspaceId: required.workspaceId, entityType: REDIRECT_ENTITY_TYPE, entityId: required.id, at: required.at,
+    }, { actor: required.actor }),
+  };
 }

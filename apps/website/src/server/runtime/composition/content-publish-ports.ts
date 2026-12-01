@@ -6,6 +6,9 @@ import type { TovuPublishPorts } from "#src/features/publish-content/tovu-publis
 import type { EntryPublishPorts } from "@jini-ai/cms/entries/publish-ports";
 import type { TaxonomyPublishPorts } from "@jini-ai/cms/taxonomy/publish-ports";
 import type { WidgetPublishPorts } from "@jini-ai/cms/widgets/publish-ports";
+import { bindForgetRemovedEntity, bindRemoveEntity, type TrashPort, type TrashRepoPort } from "@jini-ai/cms/trash";
+import { POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
+import { removeEntityWithoutBlocker } from "@jini-ai/cms/trash/site/remove-without-blocker";
 
 /**
  * @file The one place the factory-built types (`repo-handler.ts`) get their ports from.
@@ -81,5 +84,18 @@ export function buildContentPublishPorts(sources: ContentPublishSources): Pick<T
     "widget-area": widget,
     "site-setting": { settings: sources.settingsRepo, principals: sources.principalRepo },
     "active-theme": { presentation: sources.presentationRepo, themes: sources.themes },
+  };
+}
+
+/** Apply-only post ports retain the site's Trash service and rollback reporting. */
+export function buildPostPublishPorts(
+  { postRepo, trashRepo, trash }: { postRepo: PostRepoPort; trashRepo: TrashRepoPort; trash: TrashPort },
+  _optional: Record<string, never> = {},
+) {
+  return {
+    reportRollbackError: (message: string, diagnostic: string) => console.error(message, diagnostic),
+    repo: postRepo,
+    forgetRemoved: bindForgetRemovedEntity({ repo: trashRepo, entityType: POST_ENTITY_TYPE }),
+    remove: removeEntityWithoutBlocker({ remove: bindRemoveEntity({ trash, entityType: POST_ENTITY_TYPE }) }),
   };
 }

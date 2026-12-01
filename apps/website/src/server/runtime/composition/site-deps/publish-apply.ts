@@ -12,12 +12,8 @@ import type { startBootData } from "./boot-data.js";
 import type { composeContentRepos } from "./content-repos.js";
 import type { composeContentResolversComments } from "./content-resolvers-comments.js";
 import type { composeAgentPluginBootstrap } from "./agent-plugin-bootstrap.js";
-import { POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
-import { bindForgetRemovedEntity } from "@jini-ai/cms/trash";
-import { bindRemoveEntity } from "@jini-ai/cms/trash";
-import { buildContentPublishPorts } from "#src/server/runtime/composition/content-publish-ports";
+import { buildContentPublishPorts, buildPostPublishPorts } from "#src/server/runtime/composition/content-publish-ports";
 import { createPublishContentApplyPort } from "#src/features/publish-content/apply-port";
-import { removeEntityWithoutBlocker } from "@jini-ai/cms/trash/site/remove-without-blocker";
 import { rescanThemes } from "#src/features/theme/index";
 import type { PublishContentApplyDeps } from "#src/features/publish-content/apply-port";
 
@@ -86,7 +82,7 @@ function publishContentApplyDeps(required: Pick<ComposePublishContentApplyPortRe
     authorize: identity.authorize,
     // F2 — one ports bag keyed by entityType (`type-registry.ts`'s `PublishContentPorts`).
     ports: {
-      post: postPublishPorts({ postRepo, trashRepo, trash }),
+      post: buildPostPublishPorts({ postRepo, trashRepo, trash }),
       media: { repo: mediaRepo, assetBlobRepo, blobStore, contentTypeStore: mediaContentTypeStore },
       redirect: redirectsWriteDeps,
       menu: { repo: menuRepo, bindingRepo: navLocationBindingRepo },
@@ -120,21 +116,4 @@ function publishContentApplyDeps(required: Pick<ComposePublishContentApplyPortRe
       },
     },
   };
-}
-
-function postPublishPorts({ postRepo, trashRepo, trash }: Pick<ComposePublishContentApplyPortRequired, "postRepo" | "trashRepo" | "trash">) {
-  return {
-    reportRollbackError: (message: string, diagnostic: string) => console.error(message, diagnostic),
-        repo: postRepo,
-        forgetRemoved: bindForgetRemovedEntity({
-          repo: trashRepo,
-          entityType: POST_ENTITY_TYPE
-        }),
-        // S4 (publish-overwrite-live-plan-2026-09-24) — same binding `routeDeps.removePost` below
-        // uses; the post handler's `retire()` needs it to wrap `retirePostForReplacement`.
-        remove: removeEntityWithoutBlocker({ remove: bindRemoveEntity({
-          trash: trash,
-          entityType: POST_ENTITY_TYPE
-        }) }),
-      };
 }
