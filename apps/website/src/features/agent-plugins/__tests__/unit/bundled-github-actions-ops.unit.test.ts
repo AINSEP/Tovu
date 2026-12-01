@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED, packAgentPluginDirectory } from "../../lifecycle.js";
-import { loadDeployOpsRegistryFromSource } from "#src/features/deployments/deploy-ops/registry";
+import { loadDeployOpsRegistryFromSource } from "#src/features/deployments/deploy-ops/__tests__/source-registry.support";
 import { agentPluginSourceDir } from "../../../../../../../development/test-support/agent-plugin-source.mjs";
 
 /** Phase B owner override (2026-10-12): GitHub Actions deploys live in the one `github` plugin (no
