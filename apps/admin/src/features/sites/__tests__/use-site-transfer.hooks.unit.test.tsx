@@ -735,3 +735,20 @@ it("withholds saved-key controls and skips its owner lookup until the authentica
   await waitFor(() => expect(result.current.canManageSavedKeys).toBe(true));
   expect(owner).toHaveBeenCalledExactlyOnceWith({});
 });
+
+it.each([true, false])("reveals a completed backup's password only when encrypted keys are present: %s", async hasEncryptedKeys => {
+  const completed = share({ hasEncryptedKeys });
+  const revealSharePassword = vi.fn(async () => ({ password: "recipient-secret" }));
+  const createShare = vi.fn(async () => completed);
+  const port = createFakeSiteTransferPort({
+    savedKeysAccess: async () => ({ isOwner: true }), createShare, revealSharePassword,
+  });
+  const { result } = renderHook(() => useSiteExport({ port, t }), { wrapper });
+  await waitFor(() => expect(result.current.canManageSavedKeys).toBe(true));
+  await act(() => result.current.exportSite());
+  expect(createShare).toHaveBeenCalledExactlyOnceWith({});
+  expect(revealSharePassword.mock.calls).toEqual(hasEncryptedKeys ? [[{ shareId: "share-1" }]] : []);
+  expect(result.current.revealedPassword).toEqual(hasEncryptedKeys ? { shareId: "share-1", password: "recipient-secret" } : null);
+  expect(result.current.exportError).toBeNull();
+  expect(result.current.exporting).toBe(false);
+});

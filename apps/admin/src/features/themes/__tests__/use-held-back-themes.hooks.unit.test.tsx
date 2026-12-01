@@ -176,3 +176,19 @@ it("dismisses the restore confirmation without losing the refreshed list", async
   expect(view.result.current.themes).toEqual([]);
   expect(view.onRestored).toHaveBeenCalledExactlyOnceWith();
 });
+
+it("names a checked theme by its id when a list failure removes its display name", async () => {
+  const view = await loaded();
+  const restore = vi.spyOn(view.port, "restore");
+  await act(() => view.result.current.check({ themeId: "static/foo" }));
+  view.port.list = async () => { throw new Error("list temporarily unavailable"); };
+  await act(() => view.result.current.retry());
+  expect(view.result.current.themes).toEqual([]);
+  let pending!: Promise<void>;
+  act(() => { pending = view.result.current.requestRestore({ themeId: "static/foo" }); });
+  expect(view.result.current.dialog.title).toBe("Restore static/foo?");
+  await act(async () => { view.result.current.dialog.onCancel(); await pending; });
+  expect(view.result.current.restoredNotice).toBeNull();
+  expect(restore).not.toHaveBeenCalled();
+  expect(view.onRestored).not.toHaveBeenCalled();
+});

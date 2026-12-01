@@ -147,3 +147,15 @@ it("preserves the site-name placeholder in the import password prompt in every l
     expect(value?.match(/\{[^{}]+\}/g), locale).toEqual(["{name}"]);
   }
 });
+
+it("keeps every transfer translation nonempty and preserves its source-key placeholders", () => {
+  expect(Object.keys(SITE_TRANSFER_DICT)).toHaveLength(21);
+  for (const [locale, dictionary] of Object.entries(SITE_TRANSFER_DICT)) {
+    expect(dictionary).toHaveProperty("Export Tovu site");
+    for (const [key, value] of Object.entries(dictionary)) {
+      expect(value.trim().length, `${locale}: ${key}`).toBeGreaterThan(0);
+      expect((value.match(/\{[A-Za-z]\w*\}/g) ?? []).sort(), `${locale}: ${key}`)
+        .toEqual((key.match(/\{[A-Za-z]\w*\}/g) ?? []).sort());
+    }
+  }
+});

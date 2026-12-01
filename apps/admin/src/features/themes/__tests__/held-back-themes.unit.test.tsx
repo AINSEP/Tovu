@@ -262,3 +262,16 @@ describe("held back on import: wired into the Themes screen", () => {
     await waitFor(() => expect(rescan).toHaveBeenCalledTimes(1));
   });
 });
+
+it("held back on import: announces an unexpected check failure with its incident reference", async () => {
+  const port = createFakeHeldBackThemesPort({ themes: [FOO] });
+  port.check = async () => { throw heldBackApiError({ status: 500, code: "INTERNAL", message: "Cannot read the theme folder", errorId: "ERR-CHECK123" }); };
+  const { user } = await renderReady(port);
+  await user.click(screen.getByRole("button", { name: "Check Foo Theme" }));
+  const message = await screen.findByText("Cannot read the theme folder");
+  const row = message.closest("li")!;
+  expect(row).toHaveTextContent("ERR-CHECK123");
+  expect(within(row).getByRole("button", { name: "Check again Foo Theme" })).toBeEnabled();
+  expect(within(row).queryByRole("button", { name: /^Restore/ })).toBeNull();
+  expect(message.closest('[role="status"]')).toHaveAttribute("role", "status");
+});

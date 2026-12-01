@@ -133,3 +133,25 @@ it("uses plain make-site copy when the create rejection has no server diagnostic
   expect(result.current.creating).toBe(false);
   expect(sites.opened).toEqual([]);
 });
+
+it("uses a safe fallback folder name when the website host contains no folder-name characters", () => {
+  expect(liveImportSiteName({ address: "https://./", taken: [] })).toBe("imported-site");
+  expect(liveImportSiteName({ address: "https://./", taken: ["imported-site", "imported-site-2"] })).toBe("imported-site-3");
+});
+
+it("continues polling when a Sites snapshot has no local-site roster yet", async () => {
+  const { localSites: _localSites, ...withoutLocalSites } = snapshot([]);
+  const ready = local("example-com", { status: "running" });
+  const listSites = vi.fn()
+    .mockResolvedValueOnce(snapshot([]))
+    .mockResolvedValueOnce(withoutLocalSites)
+    .mockResolvedValueOnce(snapshot([], [ready]));
+  const wait = vi.fn(async (_input: { ms: number }) => {});
+  const sites = port({ listSites, manageLocalSite: async ({ name }) => local(name) });
+  const { result } = renderHook(() => useLiveImportSite({ port: sites, t }, { wait, attempts: 2 }));
+  await act(() => result.current.start("https://example.com"));
+  expect(wait.mock.calls).toEqual([[{ ms: 1000 }], [{ ms: 1000 }]]);
+  expect(sites.opened).toEqual(["https://localhost:3005/admin/import-export?tab=import&liveImport=https%3A%2F%2Fexample.com"]);
+  expect(result.current.error).toBeNull();
+  expect(result.current.creating).toBe(false);
+});
