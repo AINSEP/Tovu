@@ -3,7 +3,7 @@
  * Opt-in on every axis: no `TOVU_UPDATE_FEED_URL` (the release feed, no built-in default), no `TOVU_UPDATE_HOST`
  * naming the host kind, or (self-hosted) no `TOVU_VERSION`/`TOVU_IMAGE_TAG` / (desktop) no hand-off port to the
  * desktop main means no runtime, so the update tools are not registered and nothing touches the network.
- * Self-hosted is check-only: there is no update driver (see `self-hosted-update-supervisor.ts`), so no apply port.
+ * Self-hosted is check-only: there is no update driver, so no apply port.
  */
 import type { DesktopAppUpdaterPort, SiteHealthPort } from "@jini-ai/devops/deploy";
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";

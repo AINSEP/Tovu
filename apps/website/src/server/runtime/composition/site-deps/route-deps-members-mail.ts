@@ -130,6 +130,8 @@ export function routeDepsMembersMail(required: RouteDepsMembersMailRequired, _op
 
 export function routeDepsMailFormsNewsletter(required: RouteDepsMailFormsNewsletterRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "mailActivity" | "mailSuppressionAdmin" | "listCustomCredentials" | "mailWebhookSecretLabels" | "evaluateNewsletterLaunchGate" | "menuRepo" | "navLocationBindingRepo" | "removeMenu" | "webhookSubscriptionRepo" | "webhookDeliveryRepo" | "webhookSigner" | "mediaRepo" | "assetBlobRepo" | "assetRenditionRepo" | "mediaContentTypeStore" | "blobStore" | "documentTextExtractors" | "blobHydrationReady" | "adminPasswordResetReady" | "transformDefinitionRepo" | "imageTransformer" | "imageCodec" | "newsletterReady" | "newsletterCampaignRepo" | "newsletterListRepo" | "newsletterSubscriptionRepo" | "newsletterAudienceSnapshotRepo" | "newsletterSendRepo" | "newsletterConfirmationTokenRepo" | "membersConsentCapability" | "newsletterSubscriberDirectory" | "newsletterKeyring" | "newsletterHooks" | "formDefinitionRepo" | "formCollectionProviders" | "formSubmissionRepo" | "formSubmissionAttempts" | "removeFormSubmission" | "executeCommand" | "formsRateLimiter"> {
   const { kernel, blobStore, clock, adminPasswordResetReady, menuRepo, navLocationBindingRepo, newsletterListRepo, newsletterReady, transformDefinitionRepo, blobHydrationReady, assetRenditionRepo, trash, formDefinitionRepo, formCollectionProviders, formSubmissionRepo, newsletterKeyring, newsletterSubscriberDirectory, newsletterHooks, mediaRepo, assetBlobRepo, mediaContentTypeStore } = required;
+  // Each operation creates its own pipeline; both ports share only the lazy Sharp loader.
+  const imageTransformer = new SharpImageTransformer();
   return {
     // Email page phase 4: send history over the ledgers, and the live purpose gate asked without sending.
     mailActivity: createMailActivityRepo({ db: kernel }),
@@ -181,8 +183,8 @@ export function routeDepsMailFormsNewsletter(required: RouteDepsMailFormsNewslet
     // and corrected here and in ADR-046 itself. See `src/media/image-transformer.sharp.ts`'s file
     // header for the still-real lazy-require rationale.
     transformDefinitionRepo,
-    imageTransformer: new SharpImageTransformer(),
-    imageCodec: new SharpImageTransformer(),
+    imageTransformer,
+    imageCodec: imageTransformer,
     ...newsletterRouteDeps({ kernel, newsletterReady, newsletterListRepo, newsletterSubscriberDirectory, newsletterKeyring, newsletterHooks }),
     // SPEC-010 (Forms, Tier-1 sample plugin, ADR-PIPE-010): the real SQLite rule-of-two adapters
     // (unlike the several "no SQLite adapter yet" libraries noted above — Forms' C-012 ports both

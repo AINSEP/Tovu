@@ -36,7 +36,7 @@ export async function composeProviderConfig({ overrides, runtimeMode, onStoreClo
   if (!projectStore) return { siteId, providerConfigSource: site, projectId: undefined };
   if ("unavailable" in projectStore) return { siteId, providerConfigSource: withUnavailableProject({ site, reason: projectStore.unavailable }), projectId: undefined };
   onStoreClose({ registration: () => projectStore.close({}) });
-  if (siteId) await projectStore.attachments.renameSite({ siteId, siteName: binding.name }).catch(error => {
+  await projectStore.attachments.renameSite({ siteId, siteName: binding.name }).catch(error => {
     console.warn(`[project-store] Site name could not be refreshed; local keys remain available. ${formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)}`);
   });
   const owner = projectStore.vault.repo;

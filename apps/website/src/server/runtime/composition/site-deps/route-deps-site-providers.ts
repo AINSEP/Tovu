@@ -19,8 +19,6 @@ import { POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
 import { TELEMETRY_TEST_ERROR_MESSAGE } from "#src/features/observability/test-error-message";
 import { SINGLE_HOP_HTTPS_EGRESS_POLICY } from "#src/platform/http/egress-policies";
 import { SqlBufferSink } from "#src/platform/db/repos/analytics-sink";
-import { SqliteChangeSetRepo } from "#src/platform/db/sqlite/change-set-repo.sqlite";
-import { captureOutboxTraceParent } from "#src/contracts/core/events/outbox-trace-parent";
 import { bindForgetRemovedEntity } from "@jini-ai/cms/trash";
 import { buildAnalyticsProviders } from "../analytics-providers.js";
 import { stockThemesDir } from "#src/platform/site-dir/product-root";
@@ -75,6 +73,7 @@ interface RouteDepsSiteThemesTelemetryRequired {
   observability: Awaited<ReturnType<ReturnType<typeof providerPluginBoot>>>["observability"];
   tracker: Awaited<ReturnType<ReturnType<typeof providerPluginBoot>>>["tracker"];
   postRepo: ReturnType<typeof composeContentStores>["postRepo"];
+  changeSets: ReturnType<typeof composeContentStores>["changeSets"];
   siteThemes: ReturnType<typeof composePublishingStoresThemes>["siteThemes"];
 }
 
@@ -94,7 +93,7 @@ interface RouteDepsProviderAnalyticsRequired {
 }
 
 export function routeDepsSiteThemesTelemetry(required: RouteDepsSiteThemesTelemetryRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "mailFeedbackRoute" | "siteTitlePreservationStore" | "siteDisplayName" | "siteTimeZone" | "changeSets" | "revertRegistry" | "revertTransaction" | "themes" | "themesDir" | "packageThemesDir" | "siteBinding" | "createSite" | "federatedMcpPresetRegistry" | "agentPluginLayout" | "agentPluginLifecycle" | "skillLayout" | "siteBackupSources" | "siteStoragePaths" | "outbox" | "bus" | "observability" | "tracker" | "visitorTracker" | "observabilityEnabled" | "flushTelemetry" | "browserAnalytics" | "consentAdapters" | "telemetryStatus" | "sendTelemetryTest" | "aiTraceSink" | "providerConfig" | "reapplyProvider"> {
-  const { dbPath, resolvedSiteBinding, agentPluginLayout, agentPluginLifecycle, federatedMcpPresetRegistry, skillLayout, resolvedThemesDir, kernel, resolvedUploadsDir, isMediaRemote, mediaIsRemoteByEnv, workspaceId, clock, idGen, pluginRuntime, siteTitlePreservationStore, siteDisplayName, siteTimeZone, menuRepo, outbox, bus, trashRepo, siteAssistantSecretSealer, providerConfigSource, customCredentialSetRepo, providerPlugins, aiTraceSink, observability, tracker, postRepo, siteThemes } = required;
+  const { dbPath, resolvedSiteBinding, agentPluginLayout, agentPluginLifecycle, federatedMcpPresetRegistry, skillLayout, resolvedThemesDir, kernel, resolvedUploadsDir, isMediaRemote, mediaIsRemoteByEnv, workspaceId, clock, idGen, pluginRuntime, siteTitlePreservationStore, siteDisplayName, siteTimeZone, menuRepo, outbox, bus, trashRepo, siteAssistantSecretSealer, providerConfigSource, customCredentialSetRepo, providerPlugins, aiTraceSink, observability, tracker, postRepo, changeSets, siteThemes } = required;
   return {
     mailFeedbackRoute: createSiteMailFeedbackRoute({ db: kernel, workspaceId, credentials: { repo: customCredentialSetRepo, sealer: siteAssistantSecretSealer },
       loadAdapters: () => loadMailAdapterRegistry({ workspaceId }, { loadContributions: agentPluginLifecycle.loadPluginContributions }),
@@ -102,12 +101,7 @@ export function routeDepsSiteThemesTelemetry(required: RouteDepsSiteThemesTeleme
     siteTitlePreservationStore,
     siteDisplayName,
     siteTimeZone,
-    // ADR-046 Phase 1 slice 1 (SPEC-023, 2026-07-16): change-set mutation history now survives a
-    // restart — the first durable-adapter slice off Phase 1's capability table, per the ADR's own
-    // "pull-based per capability, not a uniform sweep" fold-in guidance.
-    // P10-O4: the same late-read capture as the outbox binding; executeCommand's co-persisted
-    // event carries its producer's trace parent to the background drainer.
-    changeSets: new SqliteChangeSetRepo({ store: kernel }, { prepareOutboxEvent: captureOutboxTraceParent({ activeTraceparent: () => observability.activeTraceparent?.() }) }),
+    changeSets,
     revertTransaction: ({ work }, _optional = {}) => kernel.transaction(work),
     // Pre-loaded with the post-domain reverters, closed over the SAME postRepo/clock/outbox
     // instances this root threads through everything else (ADR-018 C-005/C-006; 2026-08-13

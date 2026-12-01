@@ -59,7 +59,7 @@ function trashRig() {
 const removal = (id: string) => ({ workspaceId: "site-7", id, actor: { principalId: "owner-1" }, display: { title: `Title ${id}` }, at: "2031-02-03T04:05:06.000Z", expectedVersion: 4 });
 const trashedAs = (entityType: string, id: string) => ({ workspaceId: "site-7", entityType, entityId: id, actor: { principalId: "owner-1" }, display: { title: `Title ${id}` }, at: "2031-02-03T04:05:06.000Z", expectedVersion: 4 });
 
-// Mutation: `removeWidget` uses `bindRemoveEntity({ trash, entityType: "widget" })`, dropping its prior marker.
+// The widget removal port must carry its prior marker.
 test("each removal port trashes only its own entity type, and the widget port carries its prior marker", async () => {
   const { deps, trashed } = trashRig();
   assert.deepEqual(await deps.removePost(removal("p-1")), { ok: true, version: 2 });

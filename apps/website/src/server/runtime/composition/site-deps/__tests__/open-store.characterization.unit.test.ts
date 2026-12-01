@@ -11,7 +11,7 @@ const parse = (url: URL): ts.SourceFile => ts.createSourceFile(url.pathname, fs.
 const declaredNames = (file: ts.SourceFile): string[] => file.statements.flatMap((s) => (ts.isFunctionDeclaration(s) || ts.isInterfaceDeclaration(s) || ts.isTypeAliasDeclaration(s)) && s.name ? [s.name.text] : []);
 
 test("M2: the declarations live only in site-deps/open-store.ts, in tip order", () => {
-  const moved = ["hydrateContentDbIfNeeded","prepareCompositionStorage","StoreCloseRegistration","openCompositionStore","resolveChatDbPath","startOwnerSweeps","startOwnerChatExpirySweep"];
+  const moved = ["hydrateContentDbIfNeeded","prepareCompositionStorage","StoreCloseRegistration","openCompositionStore","resolveChatDbPath","startOwnerSweeps"];
   assert.deepEqual(declaredNames(parse(MOVED)).filter((n) => moved.includes(n)), moved);
   assert.deepEqual(declaredNames(parse(DEPS)).filter((n) => moved.includes(n)), []);
 });

@@ -9,7 +9,7 @@ import { schemaErasedKernel } from "#src/platform/db/content-kernel";
 import { COMMENT_ENTITY_TYPE } from "#src/features/trash/index";
 import { HeuristicSpamCheck } from "@jini-ai/cms/comments";
 import { NoopContentTypeIndexProvisioner } from "@jini-ai/cms/content-types";
-import { bindRemoveEntity } from "@jini-ai/cms/trash";
+import { bindForgetRemovedEntity, bindRemoveEntity } from "@jini-ai/cms/trash";
 import { buildWidgetHostPorts, READ_ONLY_WIDGET_POST_WRITES } from "#src/features/widgets/deps";
 import { createCommentTargetLookup } from "@jini-ai/cms/comments/site/comment-targets";
 import { createCommentsCapability } from "@jini-ai/cms/comments/site/provider-selection";
@@ -115,8 +115,7 @@ export function composeContentResolversComments(required: ComposeContentResolver
       trash: trash,
       entityType: COMMENT_ENTITY_TYPE
     }) }),
-    forgetRemoved: ({ workspaceId: ws, id }) =>
-      trashRepo.deleteByEntity({ workspaceId: ws, entityType: COMMENT_ENTITY_TYPE, entityId: id }),
+    forgetRemoved: bindForgetRemovedEntity({ repo: trashRepo, entityType: COMMENT_ENTITY_TYPE }),
     runInTransaction: trashTransaction,
   }, {});
   const commentsCapability = createCommentsCapability({

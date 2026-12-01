@@ -1,3 +1,4 @@
+import type { BlobIdentity } from "@jini-ai/core/contracts/blob-gc";
 import { sql, type RawBuilder } from "kysely";
 import path from "node:path";
 import { lstat, readdir } from "node:fs/promises";
@@ -5,24 +6,24 @@ import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { DEFAULT_GC_GRACE_MS, type BlobStorePort, type VersionedMediaRepoPort } from "@jini-ai/cms/media";
 import { createBlobGcJournal } from "#src/platform/db/repos/blob-gc-journal";
 import { listMigrationCopies } from "#src/platform/db/sqlite/copy-coordinator";
-import type { MediaBytesPolicyRequired, MediaBytesProbeInput, MediaBytesProbes } from "./media-bytes.js";
+import type { MediaBytesPolicyRequired, MediaBytesProbes } from "./media-bytes.js";
 
 type Kernel = KyselyKernel<unknown>;
 /** A retained database copy (restore point or pre-migration copy); `createdAt` is ISO text or epoch ms. */
-export interface RecoveryArtifact { readonly createdAt: string | number }
+interface RecoveryArtifact { readonly createdAt: string | number }
 /** The site share backend's "an export or upload is running" read; absent when the site has no shares. */
-export type ShareTransfers = { hasWork?(required: Record<string, never>, optional?: Record<string, never>): boolean } | undefined;
+type ShareTransfers = { hasWork?(required: Record<string, never>, optional?: Record<string, never>): boolean } | undefined;
 
 const exists = async (kernel: Kernel, query: RawBuilder<unknown>): Promise<boolean> =>
   (await kernel.run(db => query.execute(db))).rows.length > 0;
 
 /** A rendition row, in ANY workspace, naming this exact object: shared rendition objects count. */
 function renditionProbe(kernel: Kernel) {
-  return (input: MediaBytesProbeInput) => exists(kernel, sql`SELECT id FROM asset_renditions WHERE storage_key = ${input.storageKey} LIMIT 1`);
+  return (input: BlobIdentity) => exists(kernel, sql`SELECT id FROM asset_renditions WHERE storage_key = ${input.storageKey} LIMIT 1`);
 }
 
 /** Whether one form file clean-up job names these bytes. @throws when the job cannot be read (kept). */
-function cleanupJobNames(eventJson: unknown, input: MediaBytesProbeInput): boolean {
+function cleanupJobNames(eventJson: unknown, input: BlobIdentity): boolean {
   const event = typeof eventJson === "string" ? JSON.parse(eventJson) as unknown : eventJson;
   const payload = (event as { payload?: unknown } | null)?.payload as { sha256?: unknown; storageKeys?: unknown } | undefined;
   if (!payload || typeof payload !== "object") throw new Error("A form file clean-up job could not be read, so its files are kept.");
@@ -37,7 +38,7 @@ function cleanupJobNames(eventJson: unknown, input: MediaBytesProbeInput): boole
  * workspace's submissions per media row holding these bytes (normally zero or one).
  */
 function formsProbe(kernel: Kernel) {
-  return async (input: MediaBytesProbeInput): Promise<boolean> => {
+  return async (input: BlobIdentity): Promise<boolean> => {
     const jobs = await kernel.run(db => sql<{ event_json: unknown }>`SELECT event_json FROM outbox_events WHERE workspace_id = ${input.workspaceId} AND status <> 'delivered' AND id LIKE ${"forms:file:cleanup:%"}`.execute(db));
     if (jobs.rows.some(row => cleanupJobNames(row.event_json, input))) return true;
     const media = await kernel.run(db => sql<{ id: string }>`SELECT id FROM media WHERE workspace_id = ${input.workspaceId} AND source_sha256 = ${input.sha256}`.execute(db));
@@ -55,7 +56,7 @@ function formsProbe(kernel: Kernel) {
  * @throws when a share backend exists but cannot say whether it is working (kept as unknown).
  */
 function transferProbe(kernel: Kernel, shareTransfers: ShareTransfers) {
-  return async (input: MediaBytesProbeInput): Promise<boolean> => {
+  return async (input: BlobIdentity): Promise<boolean> => {
     if (shareTransfers && typeof shareTransfers.hasWork !== "function") throw new Error("Cannot tell whether a site share is being prepared, so files are kept.");
     if (shareTransfers?.hasWork?.({})) return true;
     return exists(kernel, sql`SELECT id FROM publish_content_runs WHERE workspace_id = ${input.workspaceId} AND phase IN ('planned', 'applying') LIMIT 1`);
@@ -113,7 +114,7 @@ export function mediaBytesDeps(
 ): MediaBytesPolicyRequired {
   const { workspaceId, kernel, mediaRepo, blobStore, clock, signal, shareTransfers, recoveryArtifacts } = required;
   const journal = createBlobGcJournal({ kernel }, {});
-  const holds = (status: "active" | "trashed") => async (input: MediaBytesProbeInput) =>
+  const holds = (status: "active" | "trashed") => async (input: BlobIdentity) =>
     (await mediaRepo.list({ workspaceId: input.workspaceId })).some(row => row.source.sha256 === input.sha256 && row.status === status);
   return {
     gc: { workspaceId, graceMs: DEFAULT_GC_GRACE_MS, now: () => clock.nowMs(), listLegacyOrphans: input => journal.listLegacyOrphans(input) },
