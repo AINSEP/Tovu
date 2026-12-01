@@ -2377,18 +2377,6 @@
    }
   ]
  },
- "setSitesHome": {
-  "min": [
-   {
-    "path": "<path>"
-   }
-  ],
-  "full": [
-   {
-    "path": "<path>"
-   }
-  ]
- },
  "listSites": {
   "min": [],
   "full": []

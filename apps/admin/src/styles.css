@@ -6322,20 +6322,6 @@ body:has(.jini-agent-plugin-source-modal) .chat-fab { display: none; }
 .site-db-option-head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .site-db-option-name { font-family: var(--font-display); font-size: var(--text-base); font-weight: 700; color: var(--fg); }
 .site-db-option-note { font-size: var(--text-sm); color: var(--muted); }
-/* A vendor's credential fields, present so the shape of the eventual flow is visible and inert so
-   they cannot collect a credential this product has nowhere to put. Indented under their own option
-   with a top rule, so they read as belonging to that vendor rather than to the question. */
-.site-db-vendor {
-  display: flex; flex-direction: column; gap: var(--space-3);
-  margin-top: var(--space-1); padding-top: var(--space-3); border-top: 1px solid var(--border);
-}
-.site-db-vendor .field { display: flex; flex-direction: column; gap: var(--space-2); }
-.site-db-vendor .field-label, .site-db-vendor .jini-field-label { display: block; }
-.site-db-vendor input { width: 100%; box-sizing: border-box; }
-.site-db-vendor .field-hint, .site-db-vendor .jini-field-hint { display: block; }
-/* An optional service the new site can connect with a pasted token: no radio, so one column. */
-.site-db-option.is-token { grid-template-columns: 1fr; }
-
 /* Container (2026-10-11): keyed on the pane, not the viewport. 30.5rem ≈ the old 32rem viewport
    minus a phone's 2 × 12px page padding. */
 @container admin-content (max-width: 30.5rem) {

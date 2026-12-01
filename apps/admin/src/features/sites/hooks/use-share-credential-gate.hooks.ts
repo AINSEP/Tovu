@@ -1,7 +1,8 @@
+import type { CredentialWarning } from "@jini-ai/devops/backup/site/credential-warnings";
 import { useEffect, useRef, useState } from "react";
 
 import { describeApiError } from "@/lib/admin-http/request";
-import type { CredentialWarning, ShareDownloadRefusal, SiteShare, SiteTransferPort } from "./site-transfer-dependencies.hooks";
+import type { ShareDownloadRefusal, SiteShare, SiteTransferPort } from "./site-transfer-dependencies.hooks";
 
 import { type Translate } from '@jini-ai/core/text';
 /**

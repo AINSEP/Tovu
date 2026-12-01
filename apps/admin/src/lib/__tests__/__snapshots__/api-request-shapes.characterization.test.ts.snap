@@ -8392,51 +8392,6 @@ exports[`request-shape table: what every fetching member sends > setSitesConfig 
 }
 `;
 
-exports[`request-shape table: what every fetching member sends > setSitesHome 1`] = `
-{
-  "full": {
-    "calls": [
-      {
-        "body": "{"path":"<path>"}",
-        "cache": undefined,
-        "credentials": "same-origin",
-        "hasSignal": true,
-        "headers": [
-          [
-            "content-type",
-            "application/json",
-          ],
-        ],
-        "keepalive": undefined,
-        "method": "PUT",
-        "url": "/api/admin/v1/workspaces/workspace-local/system/sites/home",
-      },
-    ],
-    "outcome": "resolved",
-  },
-  "min": {
-    "calls": [
-      {
-        "body": "{"path":"<path>"}",
-        "cache": undefined,
-        "credentials": "same-origin",
-        "hasSignal": true,
-        "headers": [
-          [
-            "content-type",
-            "application/json",
-          ],
-        ],
-        "keepalive": undefined,
-        "method": "PUT",
-        "url": "/api/admin/v1/workspaces/workspace-local/system/sites/home",
-      },
-    ],
-    "outcome": "resolved",
-  },
-}
-`;
-
 exports[`request-shape table: what every fetching member sends > setThemePagePublished 1`] = `
 {
   "full": {

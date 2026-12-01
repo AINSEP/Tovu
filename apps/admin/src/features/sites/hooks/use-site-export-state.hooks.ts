@@ -52,7 +52,7 @@ export function useSiteExportState(
     return () => { alive.current = false; };
   }, []);
   return {
-    scope, canManageSavedKeys, passwordDisplay, list, staticSelection, invalidate, exportKind, setExportKind, exportError, setExportError, exportFailure,
+    canManageSavedKeys, passwordDisplay, list, staticSelection, refreshShares, exportKind, setExportKind, exportError, setExportError, exportFailure,
     setExportFailure, revokingId, setRevokingId, copiedId, setCopiedId, credentials, alive,
   };
 }

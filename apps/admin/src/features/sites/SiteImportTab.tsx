@@ -31,7 +31,7 @@ import { VIEWER_TIME_ZONE } from "@jini-ai/admin/shell/lib/viewer-time-zone";
  * Then the list of past imports. Markup only; every effect is in {@link useWiredSiteImport}.
  */
 
-export interface SiteImportTabProps {
+interface SiteImportTabProps {
   t: Translate;
   /** Test seam, same convention as `SitesProps.useSitesHook`. */
   useImport?: typeof useWiredSiteImport;
@@ -173,23 +173,8 @@ function LiveWebsiteSource({ controller, liveSite, mode, t }: {
         <h3 className="onboarding-section-title">{t("From a live website")}</h3>
         <p className="onboarding-section-lead">{newSite ? t("Makes a new site. This site stays as it is.") : t("Imports into this new site.")}</p>
       </div>
-      <div className="field">
-        <label className="field-label" htmlFor="sites-import-live-address">{t("Website address")}</label>
-        <input
-          id="sites-import-live-address"
-          type="url"
-          inputMode="url"
-          placeholder="https://"
-          value={controller.liveAddress}
-          disabled={liveSite.creating}
-          aria-describedby="sites-import-live-hint"
-          onChange={(event) => controller.setLiveAddress(event.target.value)}
-          {...agentHandle({ handle: "sites-import-live-address" }, { role: "field", label: "Address of the live website to import" })}
-        />
-        <p className="field-hint" id="sites-import-live-hint">
-          {newSite ? t("The new site opens with the request written. Press Send there to start.") : t("The assistant opens with the request written. Press Send to start.")}
-        </p>
-      </div>
+      <WebsiteAddressField controller={controller} disabled={liveSite.creating} t={t}
+        hint={newSite ? t("The new site opens with the request written. Press Send there to start.") : t("The assistant opens with the request written. Press Send to start.")} />
       {liveSite.error ? <div className="notice error" role="alert">{liveSite.error}</div> : null}
       <div className="site-transfer-actions">
         <button type="submit" className="btn-secondary" disabled={!controller.liveAddressValid || liveSite.creating} aria-busy={liveSite.creating}
@@ -199,6 +184,22 @@ function LiveWebsiteSource({ controller, liveSite, mode, t }: {
         </button>
       </div>
     </form>
+  );
+}
+
+/** Both import modes use the same address control; only web mode describes the draft handoff. */
+function WebsiteAddressField({ controller, disabled, t, hint }: {
+  controller: Pick<SiteImportController, "liveAddress" | "setLiveAddress">; disabled: boolean; t: Translate; hint?: string;
+}) {
+  return (
+    <div className="field">
+      <label className="field-label" htmlFor="sites-import-live-address">{t("Website address")}</label>
+      <input id="sites-import-live-address" type="url" inputMode="url" placeholder="https://"
+        value={controller.liveAddress} disabled={disabled} aria-describedby={hint === undefined ? undefined : "sites-import-live-hint"}
+        onChange={(event) => controller.setLiveAddress(event.target.value)}
+        {...agentHandle({ handle: "sites-import-live-address" }, { role: "field", label: "Address of the live website to import" })} />
+      {hint === undefined ? null : <p className="field-hint" id="sites-import-live-hint">{hint}</p>}
+    </div>
   );
 }
 
@@ -220,19 +221,7 @@ function DesktopImportSource({ controller, desktop, t }: { controller: SiteImpor
         <h3 className="onboarding-section-title">{t("From a live website")}</h3>
         <p className="onboarding-section-lead">{t("Tovu's Import tab makes a new site from it.")}</p>
       </div>
-      <div className="field">
-        <label className="field-label" htmlFor="sites-import-live-address">{t("Website address")}</label>
-        <input
-          id="sites-import-live-address"
-          type="url"
-          inputMode="url"
-          placeholder="https://"
-          value={controller.liveAddress}
-          disabled={desktop.opening}
-          onChange={(event) => controller.setLiveAddress(event.target.value)}
-          {...agentHandle({ handle: "sites-import-live-address" }, { role: "field", label: "Address of the live website to import" })}
-        />
-      </div>
+      <WebsiteAddressField controller={controller} disabled={desktop.opening} t={t} />
       {desktop.error ? <div className="notice error" role="alert">{desktop.error}</div> : null}
       <div className="site-transfer-actions">
         <button type="submit" className="btn-secondary" disabled={refused || desktop.opening} aria-busy={desktop.opening}

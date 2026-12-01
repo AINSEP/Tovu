@@ -52,12 +52,8 @@ function controllerFixture(overrides: Partial<SitesController> = {}): SitesContr
     creating: false,
     createdName: null,
     createdAdminLogin: null,
-    pluginTokens: { fields: [], setToken: vi.fn(), tokensForCreate: () => undefined, displayNames: (ids) => [...ids], clear: vi.fn() },
-    createdTokens: null,
     activate: vi.fn(),
     activatingName: null,
-    activation: null,
-    restartInstructions: null,
     t: fakeT,
     ...overrides,
   };
@@ -153,11 +149,10 @@ describe("Sites — a pending choice is never presented as a completed switch", 
     expect(screen.getByText(/beta.*queued/)).toBeTruthy(); // the compact "what's queued" pill
   });
 
-  it("renders the server's own restart prose verbatim when it has one", () => {
+  it("shows next-launch guidance without response-specific restart prose", () => {
     renderSites({
       snapshot: snapshotFixture({ persistedSiteName: "beta" }),
       outlook: { kind: "pending", name: "beta" },
-      restartInstructions: "Stop `npm run dev` and start it again.",
     });
     expect(screen.queryByText("Stop `npm run dev` and start it again.")).toBeNull();
     expect(screen.getByText("Start another site to open its admin in a new tab.")).toBeTruthy();
@@ -167,7 +162,6 @@ describe("Sites — a pending choice is never presented as a completed switch", 
     renderSites({
       snapshot: snapshotFixture({ persistedSiteName: "beta" }),
       outlook: { kind: "pending", name: "beta" },
-      restartInstructions: null,
     });
     expect(screen.queryByText("Restart the dev server to apply it.")).toBeNull();
     expect(screen.getByText("Start another site to open its admin in a new tab.")).toBeTruthy();

@@ -6,7 +6,7 @@ import { AdminThemes } from "../admin-themes";
 import { t } from "../admin-themes/admin-themes-i18n";
 import { IntegrationsRedirect } from "@jini-ai/admin/screens/integrations/IntegrationsRedirect";
 import { useAddonsRedirect } from "../../lib/use-addons-redirect.hooks";
-import { AdminAppearance } from "../settings";
+import { AdminAppearance } from "../settings/AdminAppearance";
 import { resolveActiveTabId } from '@jini-ai/core/text';
 import "./admin-ui.css";
 

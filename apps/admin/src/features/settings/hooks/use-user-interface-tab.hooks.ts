@@ -1,3 +1,4 @@
+import type { UserInterfaceSettingsPanelTab } from "@jini-ai/admin/screens/settings/UserInterfaceSettingsPanel";
 import { DEFAULT_INTERFACE, type InterfaceConfig } from "@/lib/settings-tabs";
 
 /**
@@ -8,22 +9,15 @@ import { DEFAULT_INTERFACE, type InterfaceConfig } from "@/lib/settings-tabs";
  * `useUserInterfaceTabHook`; its result satisfies the panel's `UserInterfaceSettingsPanelTab`.
  */
 
-export interface UserInterfaceTabSlice {
+interface UserInterfaceTabSlice {
   /** `null` until the slice loads; the panel only mounts after Settings' loading gate, but the
    *  default keeps the switch honest if it ever renders earlier. */
   value: InterfaceConfig | null;
   onChange: (next: InterfaceConfig) => void;
 }
 
-export interface UserInterfaceTab {
-  hideChatFabWhileOpen: boolean;
-  toggleHideChatFabWhileOpen: () => void;
-  wrapTabs: boolean;
-  toggleWrapTabs: () => void;
-}
-
 /** @complexity O(1). */
-export function useUserInterfaceTab(slice: UserInterfaceTabSlice): UserInterfaceTab {
+export function useUserInterfaceTab(slice: UserInterfaceTabSlice): UserInterfaceSettingsPanelTab {
   const value = slice.value ?? DEFAULT_INTERFACE;
   const { onChange } = slice;
   return {

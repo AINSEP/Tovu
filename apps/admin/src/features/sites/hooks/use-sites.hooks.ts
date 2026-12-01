@@ -3,7 +3,7 @@ import { useLocalSites, type LocalSitesController } from "@jini-ai/admin/screens
 import { useSiteConfirm, type SiteConfirmController } from "@jini-ai/admin/screens/sites/use-site-confirm.hooks";
 import { useCallback, useRef, useState } from "react";
 
-import type { AdminSiteActivation, AdminSiteListEntry, AdminSitesSnapshot } from "@jini-ai/core/contracts/site/admin-sites";
+import type { AdminSiteListEntry, AdminSitesSnapshot } from "@jini-ai/core/contracts/site/admin-sites";
 import { describeApiError } from "@/lib/admin-http/request";
 import { useFetchMutation } from "@jini-ai/ui/fetch-query";
 import type { QueryStatus } from "@jini-ai/core/fetch";
@@ -11,10 +11,9 @@ import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { useSitesSnapshot } from "@jini-ai/admin/screens/sites/use-sites-snapshot.hooks";
 import { useSerialWrites, useSettlementGeneration } from "@jini-ai/ui/panel-kit";
 import { t as defaultT } from "../sites-i18n";
-import { KEYS, createdTokensNoteKey, readSnapshot, siteNameErrorKey, siteWriteErrorKey, type ActivationOutlook } from "../rules";
+import { KEYS, readSnapshot, siteNameErrorKey, siteWriteErrorKey, type ActivationOutlook } from "../rules";
 import { LOCAL_SITE_CONFIRM_PRESENTATION, SITES_LISTING, defaultSitesPort, localSitesDeps, type LOCAL_SITE_CONFIRM_KEYS } from "./sites-dependencies.hooks";
 import type { SitesPort } from "@jini-ai/admin/screens/sites/sites-port.hooks";
-import { useCreateSitePluginTokens, type CreateSitePluginTokensController } from "./use-create-site-plugin-tokens.hooks";
 import { resolveCreatedAdminLogin, resolveShownStarterPassword } from "../Sites.hooks";
 
 import { type Translate } from '@jini-ai/core/text';
@@ -31,8 +30,7 @@ import { type Translate } from '@jini-ai/core/text';
  * with — `siteDir()` resolved once, at boot, and `content.db`/uploads/themes all bind off that.
  * So this hook deliberately does NOT optimistically move the "serving" marker: it invalidates the
  * list, the server re-derives `currentSite` from its own live binding, and the row the operator
- * just activated comes back as `pending-restart`, not `serving`. {@link SitesController.activation}
- * carries the server's own restart instructions for the view to render verbatim.
+ * just activated comes back as `pending-restart`, not `serving`. The view reads that refreshed list.
  *
  * The daemon rides the same restart. `daemon-supervisor.ts` threads `TOVU_SITE_DIR` from the
  * parent's own resolved `siteDir()` into every daemon spawn, so until that restart BOTH the API
@@ -91,25 +89,10 @@ export interface SitesController {
    *  SitesController.createName} again (via {@link SitesController.setCreateName}), so the banner
    *  can never sit next to an unrelated name. */
   createdName: string | null;
-  /** The optional access-token fields on the create form — see `use-create-site-plugin-tokens.hooks.ts`. */
-  pluginTokens: CreateSitePluginTokensController;
-  /** What happened to tokens given with the last successful create: the services' display names and
-   *  the translated line to show after them, or `null` when none were given. Cleared with
-   *  {@link SitesController.createdName}. */
-  createdTokens: { names: string[]; note: string } | null;
-
   /** Persists `name` as the next boot's site. Never switches anything — see this file's header. */
   activate: (name: string) => void;
   /** The row currently mid-activate, so exactly one button shows a pending label. */
   activatingName: string | null;
-  /** The server's own activate response, including the restart instructions to render verbatim. */
-  activation: AdminSiteActivation | null;
-  /** {@link SitesController.activation}'s restart prose, or `null` when there has been no activate
-   *  this page load. Derived here rather than in the view so `Sites.tsx` stays free of the optional
-   *  chain — a pending choice outlives the response that produced it (`persistedSiteName`), so the
-   *  view has to render the pending state with and without this. */
-  restartInstructions: string | null;
-
   /** Bound translator — see this file's header. */
   t: Translate;
 }
@@ -119,7 +102,7 @@ type SitesWrites = { createMutation: ReturnType<typeof useCreateSiteMutation>; a
 /** The two site writes; each refreshes the list on success. */
 function useCreateSiteMutation({ port }: { port: SitesPort }) {
   return useFetchMutation({
-    run: ({ input }: { input: { name: string; adminPassword?: string; agentPluginTokens?: Record<string, string> } }) => port.createSite(input),
+    run: ({ input }: { input: { name: string; adminPassword?: string } }) => port.createSite(input),
   }, {
     invalidates: [KEYS.list],
   });
@@ -136,93 +119,64 @@ function useActivateSiteMutation({ port }: { port: SitesPort }) {
 function useCreatedBanners() {
   const [createdAdminLogin, setCreatedAdminLogin] = useState<string | null>(null);
   const [createdName, setCreatedName] = useState<string | null>(null);
-  const [createdTokens, setCreatedTokens] = useState<{ names: string[]; note: string } | null>(null);
   const clearCreated = useCallback(() => {
     setCreatedName(null);
-    setCreatedTokens(null);
     setCreatedAdminLogin(null);
   }, []);
-  return { createdAdminLogin, setCreatedAdminLogin, createdName, setCreatedName, createdTokens, setCreatedTokens, clearCreated };
+  return { createdAdminLogin, setCreatedAdminLogin, createdName, setCreatedName, clearCreated };
 }
 
 /** The create form: field state, validation, the one-at-a-time submit guard and the post-create banners. */
-function useSiteCreate({ port, t, snapshot, writes }: { port: SitesPort; t: Translate; snapshot: AdminSitesSnapshot | undefined; writes: SitesWrites }) {
+function useSiteCreate({ t, snapshot, writes }: { t: Translate; snapshot: AdminSitesSnapshot | undefined; writes: SitesWrites }) {
   const { createMutation, activateMutation } = writes;
-  const { createdAdminLogin, setCreatedAdminLogin, createdName, setCreatedName, createdTokens, setCreatedTokens, clearCreated } = useCreatedBanners();
+  const { createdAdminLogin, setCreatedAdminLogin, createdName, setCreatedName, clearCreated } = useCreatedBanners();
   const [createName, setCreateNameRaw] = useState("");
   const [adminPassword, setAdminPasswordRaw] = useState("");
-  const pluginTokens = useCreateSitePluginTokens(port);
-
-  // Check-then-set in-flight guard for Create — same shape and same reason
-  // `use-static-publish.hooks.ts`'s `publishingRef` documents: this is a plain `useRef`, not
-  // `createMutation.status`, because the read-then-write has to be synchronous to be safe against a
-  // second click landing in the SAME tick, before React has re-rendered with `creating` reflecting
-  // the first click yet. Cleared in `finally` so a later attempt (after this one settles, success or
-  // failure) is never refused.
+  // A synchronous guard also rejects duplicate clicks before React renders the pending state.
   const creatingRef = useRef(false);
-
   const nameErrorKey = siteNameErrorKey({ raw: createName });
-
-  // The view's own `setCreateName` — every edit to the field also clears a still-showing "Created."
-  // banner, so it can never sit next to a name the operator has since changed their mind about
-  // (finding 25, 2026-09-05 admin-tooling audit). Kept separate from `setCreateNameRaw`, which
-  // `createSite`'s own success handler below uses directly: that reset must NOT clear `createdName`
-  // — it runs right after `setCreatedName(result.site.name)` sets the very name the banner reports.
+  // Edits clear old banners; the raw post-success reset below must keep the new banner.
   const setCreateName = useCallback((value: string) => {
     setCreateNameRaw(value);
     clearCreated();
   }, [clearCreated]);
-
   const setAdminPassword = useCallback((value: string) => {
     setAdminPasswordRaw(value);
     clearCreated();
   }, [clearCreated]);
-
   const createSite = useCallback(() => {
     const name = createName.trim();
     if (siteNameErrorKey({ raw: name }) !== null) return;
     if (creatingRef.current) return;
     creatingRef.current = true;
-    // Clears a stale Activate failure so it cannot mask THIS write's own outcome below — mirrors
-    // `Jini redirects/SOURCE-RATIONALE.md`'s `clearOtherWriteErrors`; `mutate` already clears `createMutation`'s
-    // own prior error, so only the sibling mutation needs the explicit reset.
+    // A previous activation failure must not mask this create's outcome.
     activateMutation.reset();
     clearCreated();
-    const agentPluginTokens = pluginTokens.tokensForCreate();
     // An omitted password uses the server-owned default; never ship that credential in the bundle.
     const passwordInput = adminPassword === "" ? {} : { adminPassword };
     const customPassword = adminPassword !== "";
-    // `mutate` reports its own rejection through `createMutation.error`, but `.then` creates a new
-    // promise that also needs a handler; errors in its success callback need their own diagnostic.
+    // Mutation failures have their own UI; failures handling success still need a diagnostic.
     createMutation
-      .mutate({ input: agentPluginTokens ? { name, ...passwordInput, agentPluginTokens } : { name, ...passwordInput } })
+      .mutate({ input: { name, ...passwordInput } })
       .then((result) => {
         setCreatedName(result.site.name);
         setCreatedAdminLogin(resolveCreatedAdminLogin({ customPassword, starterAdminPassword: snapshot?.starterAdminPassword, t }));
         setAdminPasswordRaw("");
-        setCreatedTokens(resolveCreatedTokens({ result: result.agentPluginTokens, displayNames: pluginTokens.displayNames, t: t }));
-        pluginTokens.clear();
-        // Raw, not the wrapped `setCreateName` — that also clears `createdName`, which would erase
-        // the very name just set on the line above before the banner ever renders it.
+        // Keep the just-created banner while clearing the input.
         setCreateNameRaw("");
       }, () => { /* createMutation.error reports a failed write. */ })
       .catch((error: unknown) => console.error("[sites] Could not finish handling the created site", describeErrorForLog({ err: error })))
-      .finally(() => {
-        creatingRef.current = false;
-      });
-  }, [activateMutation, createMutation, createName, adminPassword, pluginTokens, snapshot, t, clearCreated, setCreatedName, setCreatedAdminLogin, setCreatedTokens]);
-
+      .finally(() => { creatingRef.current = false; });
+  }, [activateMutation, createMutation, createName, adminPassword, snapshot, t, clearCreated, setCreatedName, setCreatedAdminLogin]);
   return {
-    createName, adminPassword, setAdminPassword, createdAdminLogin, setCreateName, createSite, createdName, pluginTokens, createdTokens,
+    createName, adminPassword, setAdminPassword, createdAdminLogin, setCreateName, createSite, createdName,
     createNameError: resolveCreateNameError({ raw: createName, key: nameErrorKey, t: t }),
     shownStarterPassword: resolveShownStarterPassword({ adminPassword, starterAdminPassword: snapshot?.starterAdminPassword }),
   };
 }
-
-/** Activating a site: serialized writes with stale settlements dropped, and the activation result to render. */
+/** Activating a site: serialized writes with stale navigation and busy-state settlements dropped. */
 function useSiteActivation({ port, writes: sitesWrites }: { port: SitesPort; writes: SitesWrites }) {
   const { createMutation, activateMutation } = sitesWrites;
-  const [activation, setActivation] = useState<AdminSiteActivation | null>(null);
   const [activatingName, setActivatingName] = useState<string | null>(null);
 
   // Monotonic per-call id (extracted into `useSettlementGeneration` 2026-09-06, same shape as
@@ -244,18 +198,16 @@ function useSiteActivation({ port, writes: sitesWrites }: { port: SitesPort; wri
       // `createSite`'s identical reset of `activateMutation` above.
       createMutation.reset();
       setActivatingName(name);
-      setActivation(null);
       // Never rejects (`.catch` below), so one failed activation cannot wedge the lane.
       void writes.run({ task: () =>
         activateMutation
           .mutate({ input: name })
           .then((result) => {
             // Superseded by a newer activate call started after this one — that later call owns
-            // `activation`/`activatingName` now, and applying this stale result would let whichever
+            // `activatingName` and navigation now, and applying this stale result would let whichever
             // request happens to settle LAST win regardless of which row was actually clicked last.
             if (!activateSettlement.isCurrent({ generation })) return;
             if (result.url) port.openSite?.({ url: result.url });
-            setActivation(result);
           }, () => { /* activateMutation.error reports a failed write. */ })
           .catch((error: unknown) => console.error("[sites] Could not finish handling site activation", describeErrorForLog({ err: error })))
           .finally(() => {
@@ -267,7 +219,7 @@ function useSiteActivation({ port, writes: sitesWrites }: { port: SitesPort; wri
     [activateMutation, createMutation, activateSettlement, writes, port],
   );
 
-  return { activate, activatingName, activation };
+  return { activate, activatingName };
 }
 
 export function useSites(port: SitesPort, t: Translate): SitesController {
@@ -275,8 +227,8 @@ export function useSites(port: SitesPort, t: Translate): SitesController {
   const siteConfirm = useSiteConfirm({ t, presentation: LOCAL_SITE_CONFIRM_PRESENTATION });
   const localSites = useLocalSites({ port, snapshot: list.data, t, deps: localSitesDeps }, { confirm: siteConfirm.confirm });
   const writes: SitesWrites = { createMutation: useCreateSiteMutation({ port }), activateMutation: useActivateSiteMutation({ port }) };
-  const create = useSiteCreate({ port, t, snapshot: list.data, writes });
-  const { activate, activatingName, activation } = useSiteActivation({ port, writes });
+  const create = useSiteCreate({ t, snapshot: list.data, writes });
+  const { activate, activatingName } = useSiteActivation({ port, writes });
   const view = readSnapshot({ snapshot: list.data });
 
   return {
@@ -293,8 +245,6 @@ export function useSites(port: SitesPort, t: Translate): SitesController {
     creating: writes.createMutation.status === "pending",
     activate,
     activatingName,
-    activation,
-    restartInstructions: activation?.restartInstructions ?? null,
     t,
   };
 }
@@ -314,15 +264,6 @@ function resolveWriteError({ error, t }: { error: Error | null; t: Translate }, 
   if (error === null) return null;
   const key = siteWriteErrorKey({ e: error });
   return key === null ? describeApiError({ e: error, fallback: t("That request failed.") }) : t(key);
-}
-
-/** {@link SitesController.createdTokens} from a create response.
- *  @complexity O(n) in the plugin ids returned. */
-function resolveCreatedTokens(
-  { result, displayNames, t }: { result: { status: "none" | "saved" | "failed"; pluginIds: string[] } | undefined; displayNames: (pluginIds: readonly string[]) => string[]; t: Translate }, _optional = {},
-): { names: string[]; note: string } | null {
-  const key = createdTokensNoteKey({ status: result?.status });
-  return key === null || !result ? null : { names: displayNames(result.pluginIds), note: t(key) };
 }
 
 /**

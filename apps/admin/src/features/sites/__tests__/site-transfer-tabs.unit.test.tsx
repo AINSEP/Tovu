@@ -41,7 +41,6 @@ function share(overrides: Partial<SiteShare> = {}): SiteShare {
     url: "https://example.com/_share/abc/mingjie.tovu.zip",
     status: "active",
     createdAt: "2026-10-18T10:00:00.000Z",
-    downloadUrl: "/x",
     ...overrides,
   };
 }
@@ -378,7 +377,7 @@ function exportController(overrides: Partial<SiteExportController> = {}): SiteEx
     credentialGate: () => null, acknowledge: vi.fn(async () => {}), download: vi.fn(async () => {}), ...overrides };
 }
 function importController(overrides: Partial<SiteImportController> = {}): SiteImportController {
-  return { nextCursor: undefined, loadingMore: false, moreError: null, loadMore: vi.fn(), reset: vi.fn(), savedKeysPassword: "", setSavedKeysPassword: vi.fn(), imports: [], listError: null, link: "", setLink: vi.fn(), file: null, chooseFiles: vi.fn(), clearFile: vi.fn(),
+  return { nextCursor: undefined, loadingMore: false, moreError: null, loadMore: vi.fn(), savedKeysPassword: "", setSavedKeysPassword: vi.fn(), imports: [], listError: null, link: "", setLink: vi.fn(), file: null, chooseFiles: vi.fn(), clearFile: vi.fn(),
     canImport: false, importing: false, importError: null, startImport: vi.fn(async () => {}), current: null, resume: vi.fn(),
     password: "", setPassword: vi.fn(), confirm: "", setConfirm: vi.fn(), passwordProblem: null, settingOwner: false,
     ownerError: null, completeOwner: vi.fn(async () => {}), liveAddress: "", setLiveAddress: vi.fn(),
@@ -698,7 +697,6 @@ describe("rows hold still after Revoke", () => {
     expect(nextAfter!.style.height).toBe("");
   });
 });
-
 
 it("shows more imports and keeps owner action on an appended row", async () => {
   const pending = siteImport({ importId: "appended", state: "needs-owner" });

@@ -1,6 +1,5 @@
 import { describeApiError } from "@/lib/admin-http/request";
 import { siteExportFailure } from "../site-export-error";
-import { SITE_TRANSFER_KEYS } from "./site-transfer-rules";
 import type { ShareExpiryDays, SiteShare, SiteShareCreateResult, SiteTransferPort } from "./site-transfer-dependencies.hooks";
 import type { useSiteExport } from "./use-site-transfer.hooks";
 import type { useSiteExportState } from "./use-site-export-state.hooks";
@@ -9,7 +8,7 @@ import type { useSiteExportState } from "./use-site-export-state.hooks";
  *  once is the poll. 600 posts bound a stuck job at ~15 min, past the server's own 10 min limit. */
 const MAX_EXPORT_POLLS = 600;
 
-function isFinishedShare(result: SiteShareCreateResult): result is SiteShare & { message?: string } {
+function isFinishedShare(result: SiteShareCreateResult): result is SiteShare {
   return "shareId" in result;
 }
 
@@ -39,9 +38,9 @@ function selectExportRequest({ port, format, themeIds, expiresInDays }: {
 }
 
 export function createSiteShareActions(
-  { revokingId, passwordDisplay, setRevokingId, setExportError, setExportFailure, port, t, invalidate, scope, clipboard, credentials, setCopiedId }:
-    Pick<ReturnType<typeof useSiteExportState>, "revokingId" | "passwordDisplay" | "setRevokingId" | "setExportError" | "setExportFailure" | "invalidate"
-    | "scope" | "credentials" | "setCopiedId"> &
+  { revokingId, passwordDisplay, setRevokingId, setExportError, setExportFailure, port, t, refreshShares, clipboard, credentials, setCopiedId }:
+    Pick<ReturnType<typeof useSiteExportState>, "revokingId" | "passwordDisplay" | "setRevokingId" | "setExportError" | "setExportFailure" | "refreshShares"
+    | "credentials" | "setCopiedId"> &
     Pick<Parameters<typeof useSiteExport>[0], "port" | "t"> &
     { clipboard: Pick<Clipboard, "writeText"> | undefined }
 ) {
@@ -58,7 +57,7 @@ export function createSiteShareActions(
       setExportError(describeApiError({ e: failure, fallback: t("Revoke failed.") }));
     } finally {
       setRevokingId(null);
-      invalidate({ key: [...SITE_TRANSFER_KEYS.shares, scope.queryScope] });
+      refreshShares();
     }
   }
 
@@ -71,9 +70,9 @@ export function createSiteShareActions(
 }
 
 export function createSiteExportActions(
-  { alive, setExportError, t, credentials, passwordDisplay, exportKind, staticSelection, setExportKind, setExportFailure, port, invalidate, scope, expiresInDays }:
+  { alive, setExportError, t, credentials, passwordDisplay, exportKind, staticSelection, setExportKind, setExportFailure, port, refreshShares, expiresInDays }:
     Pick<ReturnType<typeof useSiteExportState>, "alive" | "setExportError" | "credentials" | "passwordDisplay" | "exportKind" | "staticSelection"
-    | "setExportKind" | "setExportFailure" | "invalidate" | "scope"> &
+    | "setExportKind" | "setExportFailure" | "refreshShares"> &
     Pick<Parameters<typeof useSiteExport>[0], "t" | "port"> &
     { expiresInDays: ShareExpiryDays | null }
 ) {
@@ -103,7 +102,7 @@ export function createSiteExportActions(
       }
     } finally {
       if (alive.current) setExportKind(null);
-      invalidate({ key: [...SITE_TRANSFER_KEYS.shares, scope.queryScope] });
+      refreshShares();
     }
   }
   return { exportSite };

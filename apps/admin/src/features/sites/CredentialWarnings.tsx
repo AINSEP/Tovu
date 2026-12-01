@@ -1,7 +1,7 @@
+import type { CredentialWarning } from "@jini-ai/devops/backup/site/credential-warnings";
 import { InfoTip } from "@jini-ai/ui/admin-widgets";
 import { Icon } from "@jini-ai/ui";
 
-import type { CredentialWarning } from "./hooks/site-transfer-dependencies.hooks";
 import { credentialFileCount } from "./hooks/use-share-credential-gate.hooks";
 
 import { interpolate, type Translate } from '@jini-ai/core/text';

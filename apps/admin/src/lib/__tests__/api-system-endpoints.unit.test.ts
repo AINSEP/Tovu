@@ -42,20 +42,17 @@ test("getServerLogs omits unspecified filters and encodes the supplied filters",
   ]);
 });
 
-test("site configuration and home requests keep their distinct paths and payloads", async () => {
+test("site configuration reads and writes keep their paths and payloads", async () => {
   const { calls, body } = stubFetchCapturing();
   await sitesApi.getSitesConfig();
   await sitesApi.setSitesConfig({});
-  await sitesApi.setSitesHome({ path: "/temporary/Sites" });
   await sitesApi.listTokenSignInPlugins();
   expect(calls.map(({ url, init }) => [url, init?.method ?? "GET"])).toEqual([
     ["/api/admin/v1/workspaces/workspace-local/system/sites/config", "GET"],
     ["/api/admin/v1/workspaces/workspace-local/system/sites/config", "PUT"],
-    ["/api/admin/v1/workspaces/workspace-local/system/sites/home", "PUT"],
     ["/api/admin/v1/workspaces/workspace-local/system/sites/token-sign-in-plugins", "GET"],
   ]);
   expect(body(1)).toEqual({});
-  expect(body(2)).toEqual({ path: "/temporary/Sites" });
 });
 
 test("switching a local site requests an immediate restart through its activate route", async () => {

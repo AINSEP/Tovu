@@ -78,7 +78,6 @@ function share(overrides: Partial<SiteShare> = {}): SiteShare {
     url: "https://example.com/s/abc",
     status: "active",
     createdAt: "2026-10-18T10:00:00.000Z",
-    downloadUrl: "/api/admin/v1/workspaces/w/site-shares/share-1/download",
     ...overrides,
   };
 }

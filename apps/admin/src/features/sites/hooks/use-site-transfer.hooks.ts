@@ -62,7 +62,7 @@ export function useSiteExport(
   { clipboard = typeof navigator === "undefined" ? undefined : navigator.clipboard, useSiteExportState = useSiteExportStateHook }: { clipboard?: Pick<Clipboard, "writeText">; useSiteExportState?: typeof useSiteExportStateHook } = {},
 ): SiteExportController {
   const {
-    scope, canManageSavedKeys, passwordDisplay, list, staticSelection, invalidate, exportKind, setExportKind, exportError, setExportError, exportFailure,
+    canManageSavedKeys, passwordDisplay, list, staticSelection, refreshShares, exportKind, setExportKind, exportError, setExportError, exportFailure,
     setExportFailure, revokingId, setRevokingId, copiedId, setCopiedId, credentials, alive,
   } = useSiteExportState({ port, t, clipboard });
   const shares = list.data?.shares;
@@ -70,11 +70,11 @@ export function useSiteExport(
   const newestBackup = shares?.find(share => share.file.endsWith(".tovu.zip"));
   const shareExpiry = useShareExpiryState({ offered: list.data?.expiryChoices, newestBackup });
   const { exportSite } = createSiteExportActions({
-    alive, setExportError, t, credentials, passwordDisplay, exportKind, staticSelection, setExportKind, setExportFailure, port, invalidate, scope,
+    alive, setExportError, t, credentials, passwordDisplay, exportKind, staticSelection, setExportKind, setExportFailure, port, refreshShares,
     expiresInDays: shareExpiry.expiresInDays,
   });
   const { revoke, copyLink } = createSiteShareActions({
-    revokingId, passwordDisplay, setRevokingId, setExportError, setExportFailure, port, t, invalidate, scope, clipboard, credentials, setCopiedId,
+    revokingId, passwordDisplay, setRevokingId, setExportError, setExportFailure, port, t, refreshShares, clipboard, credentials, setCopiedId,
   });
 
   return {
@@ -107,7 +107,6 @@ export interface SiteImportController {
   loadingMore: boolean;
   moreError: string | null;
   loadMore: (required: Record<string, never>, optional?: Record<string, never>) => Promise<void>;
-  reset: (required: Record<string, never>, optional?: Record<string, never>) => void;
   savedKeysPassword: string;
   setSavedKeysPassword: (password: string) => void;
   imports: SiteImport[] | undefined;
@@ -151,7 +150,7 @@ export function useSiteImport({ port, t }: { port: SiteTransferPort; t: Translat
   const {
     list, refresh, link, setLinkState, file, setFile, importing, setImporting, importError, setImportError, current, setCurrent, password, setPassword, confirm,
     setConfirm, savedKeysPassword, setSavedKeysPassword, settingOwner, setSettingOwner, ownerError, setOwnerError, liveAddress, setLiveAddress, arrivedForImport,
-    unavailable, setLink, chooseFiles, imports, nextCursor, loadingMore, moreError, loadMore, reset,
+    unavailable, setLink, chooseFiles, imports, nextCursor, loadingMore, moreError, loadMore,
   } = useSiteImportState({ port, t });
   const { startImport } = createSiteImportAction({
     importing, unavailable, file, link, setImportError, t, setImporting, setSavedKeysPassword, port, setCurrent, setLinkState, setFile, refresh,
@@ -165,7 +164,7 @@ export function useSiteImport({ port, t }: { port: SiteTransferPort; t: Translat
   return createSiteImportController({
     savedKeysPassword, setSavedKeysPassword, unavailable, list, t, link, setLink, file, chooseFiles, setFile, importing, importError, startImport,
     current, setPassword, setConfirm, setCurrent, setOwnerError, password, confirm, passwordProblem, settingOwner, ownerError, completeOwner, liveAddress,
-    setLiveAddress, arrivedForImport, imports, nextCursor, loadingMore, moreError, loadMore, reset,
+    setLiveAddress, arrivedForImport, imports, nextCursor, loadingMore, moreError, loadMore,
   });
 }
 
