@@ -146,4 +146,3 @@ function resolveDesktopRoots(input: DesktopRootsInput, { findPackageDir = findIn
 }
 
 export { resolveDesktopRoots };
-export type { DesktopRoots, DesktopRootsInput, DesktopRootsOptions };

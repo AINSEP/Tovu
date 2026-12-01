@@ -9,7 +9,7 @@ import { readTrackedSites } from "./tracked-sites.ts";
 import { createDirectoryRelocationGate } from "@jini-ai/platform/fs";
 import { classifySiteDirSafely } from "./site-dir-store.ts";
 import { type ProjectIpcDeps, type ProjectSiteLifecycle, type SiteRow } from "./project-ipc.types.ts";
-import { handleStart, handleStop, handleOpenExternal, handleGetPreview } from "./project-ipc.server.ts";
+import { handleStart, handleStop, handleOpenExternal } from "./project-ipc.server.ts";
 import { createSitePresence, type PresenceSender } from "@jini-ai/desktop-host/shell/site-presence";
 import { handleList, rescanSites, handleAddSiteFolder, handleLocate } from "./project-ipc.catalog.ts";
 import { planNewSiteDir, handleCreate, handleTokenSignInPlugins } from "./project-ipc.create.ts";
@@ -62,7 +62,7 @@ import { handleAddSite, handleImportArchive } from "./project-ipc.import.ts";
  *   userData at the same call site every other consumer resolves it from — feeds
  *   `buildSiteRecord`'s `previewVersion` field.
  * @param deps.readPreviewDataUrl `site-preview-store.ts`'s reader, bound the same way —
- *   {@link handleGetPreview}'s on-demand fetch.
+ *   the preview channel's on-demand fetch.
  * @param deps.deletePreview `site-preview-store.ts`'s remover, bound the same way —
  *   called beside `untrackSite` in {@link deleteProject}.
  * @param deps.adoptSiteDir `site-dir-store.ts`'s folder-to-site-dir classifier/initializer.
@@ -205,7 +205,8 @@ function registerSiteImportHandlers<TCtx>({ deps, ctx }: { deps: ProjectIpcDeps<
   deps.ipcMain.handle(SITE_IPC_CHANNELS.addSite, (_event, input) => handleAddSite({ ...deps, siteRuntime: states }, input ?? {}));
   deps.ipcMain.handle(SITE_IPC_CHANNELS.importArchive, (_event, input) => handleImportArchive(input, { ...deps, siteRuntime: states }));
   deps.ipcMain.handle(SITE_IPC_CHANNELS.cancelImport, () => deps.stopRunningImports({}, { reason: "cancel" }));
-  deps.ipcMain.handle(SITE_IPC_CHANNELS.preview, (_event, id) => handleGetPreview({ id, deps }));
+  // Read cached bytes on demand; the reader hashes the id instead of using it as a file path.
+  deps.ipcMain.handle(SITE_IPC_CHANNELS.preview, (_event, id) => deps.readPreviewDataUrl({ id }));
   deps.ipcMain.handle(SITE_IPC_CHANNELS.locate, (_event, id) => handleLocate({ id, deps: { ...deps, siteRuntime: states } }));
   deps.ipcMain.handle(SITE_IPC_CHANNELS.tokenSignInPlugins, () => handleTokenSignInPlugins(deps));
 }

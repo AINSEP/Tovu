@@ -46,4 +46,4 @@ function writeWindowBounds({ boundsPath, bounds }: { boundsPath: string; bounds:
   writeStoredBounds({ store: windowBoundsJsonStore, key: boundsPath, bounds });
 }
 
-export { WINDOW_BOUNDS_FILE_NAME, sitesHomeBoundsPath, readWindowBounds, writeWindowBounds };
+export { sitesHomeBoundsPath, readWindowBounds, writeWindowBounds };

@@ -16,7 +16,6 @@ import { desktopJsonFile } from "../../durable-json-file.ts";
 import { bindDesktopRetirement } from "../../site-retirement.ts";
 import { trackSite } from "../../tracked-sites.ts";
 import { nodePartitionPassFs, runDesktopPartitionPass, type DesktopPartitionPassLogEvent, type DesktopPartitionPassRequired } from "./desktop-partition-pass.ts";
-import { bindStorageSignInRemoval } from "./storage-sheet-binding.ts";
 
 const sleep = ({ ms }: { ms: number }) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -208,15 +207,17 @@ test("T6 confirmed sign-in removal: a site added back after the owner confirmed 
   f.writeProjects([]);
   const unclaimed = (name: string) => { const siteDir = path.join(f.base, name); fs.mkdirSync(siteDir); return { siteDir, partitionDir: f.partitionFor(siteDir) }; };
   const raced = unclaimed("site-raced"), idle = unclaimed("site-idle");
-  const remove = (passFs: PartitionPassFsPort) => bindStorageSignInRemoval({ removeAmbiguousPartition, interlock: f.binding, ledger: f.retirement.ledger,
-    fs: passFs, root: { isManaged: f.binding.isManaged }, newToken: () => randomUUID().replace(/-/g, "") });
+  const remove = ({ passFs, partition }: { passFs: PartitionPassFsPort; partition: string }) => removeAmbiguousPartition({
+    partition, interlock: f.binding, ledger: f.retirement.ledger, fs: passFs, root: { isManaged: f.binding.isManaged },
+    newToken: () => randomUUID().replace(/-/g, ""), confirmation: { partition, confirmed: true, evidence: "owner-dialog" },
+  });
   // The owner confirmed in the Storage sheet; while the removal is mid-rename the site is added back.
   const racing = onAsideRename(nodePartitionPassFs({ fs }), () => trackSite({ projectsPath: f.projectsPath, siteDir: raced.siteDir, beforeAddedRows: f.binding.beforeAddedRows }));
-  const kept = await remove(racing)({ partition: path.basename(raced.partitionDir), confirmed: true, evidence: "owner-dialog" });
+  const kept = await remove({ passFs: racing, partition: path.basename(raced.partitionDir) });
   assert.notEqual(kept.state, "removed", "the post-rename claim recheck keeps a re-added site's sign-in");
   assert.equal(fs.readFileSync(path.join(raced.partitionDir, "Cookies"), "utf8"), "session=owner", "its login bytes are untouched");
-  // Control: the same binding removes an unclaimed sign-in when nothing races it.
-  assert.deepEqual(await remove(nodePartitionPassFs({ fs }))({ partition: path.basename(idle.partitionDir), confirmed: true, evidence: "owner-dialog" }), { state: "removed" });
+  // Control: the same operation removes an unclaimed sign-in when nothing races it.
+  assert.deepEqual(await remove({ passFs: nodePartitionPassFs({ fs }), partition: path.basename(idle.partitionDir) }), { state: "removed" });
   assert.equal(fs.existsSync(idle.partitionDir), false);
 });
 

@@ -30,6 +30,6 @@ test("electron-updater is a declared dependency, imported statically and never t
 
 test("only the quit that ends the app consults the updater, and may be held by it", () => {
   const handler = block('\napp.on("before-quit", ', "\n});");
-  assert.match(handler, /if \(action === "proceed"\) \{\s*if \(finalQuitHeldForUpdate\(\)\) event\.preventDefault\(\);\s*return;\s*\}/);
+  assert.match(handler, /if \(action === "proceed"\) \{\s*if \(desktopUpdater\.finalQuitHeldForUpdate\(\)\) event\.preventDefault\(\);\s*return;\s*\}/);
   assert.equal(handler.match(/finalQuitHeldForUpdate/g)?.length, 1, "the drain branches must not consult the updater");
 });

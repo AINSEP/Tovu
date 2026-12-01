@@ -1,10 +1,9 @@
 /** Install consent shares the existing durable desktop preferences, never site settings. */
 import { randomUUID } from 'node:crypto';
 import { readJsonFile, withFileLock, writeJsonFileAtomic } from './durable-json-file.ts';
-import { createProductConsentReader } from '../../website/src/server/runtime/composition/product-telemetry.ts';
+import { consentOf } from '../../website/src/server/runtime/composition/product-telemetry.ts';
 import type { ProductConsent } from '@tovu/contracts/product-telemetry';
 
-export { createProductConsentReader };
 export interface ProductTelemetryPreference extends ProductConsent { decidedAt: string | null }
 interface ConsentMenuItem { type: 'checkbox'; label: string; checked: boolean; toolTip: string; click(item: { checked: boolean }): void }
 const OFF: ProductTelemetryPreference = Object.freeze({ crashes: false, usage: false, installationId: null, decidedAt: null });
@@ -17,8 +16,7 @@ function preferenceSettings({ value }: { value: unknown }, _options = {}): Recor
 /** Malformed consent never grants permission. O(1) fields, no effects. */
 function preferenceOf({ settings }: { settings: Record<string, unknown> }, _options = {}): ProductTelemetryPreference {
   const value = settings.productTelemetry as Partial<ProductTelemetryPreference> | null | undefined;
-  return { crashes: value?.crashes === true, usage: value?.usage === true,
-    installationId: typeof value?.installationId === 'string' ? value.installationId : null,
+  return { ...consentOf({ value: settings }),
     decidedAt: typeof value?.decidedAt === 'string' ? value.decidedAt : null };
 }
 
@@ -72,6 +70,9 @@ export async function offerProductTelemetryConsent({ active, preference, show, s
   return true;
 }
 
+export const CRASHES_LABEL = 'Send crash reports to Tovu';
+export const USAGE_LABEL = 'Send usage statistics to Tovu';
+
 /** Persist first, then apply. Failed persistence restores the checkbox and leaves effects alone.
  * Electron toggles `checked` before click, so the pre-click state is `!item.checked`; no cached
  * copy that a first-run dialog refresh could leave stale.
@@ -84,7 +85,7 @@ export function productTelemetryMenu({ preference, save, changed, onError }: {
   onError: () => void;
 }, _options = {}): ConsentMenuItem[] {
   return (['crashes', 'usage'] as const).map(key => ({
-    type: 'checkbox' as const, label: key === 'crashes' ? 'Send crash reports to Tovu' : 'Send usage statistics to Tovu',
+    type: 'checkbox' as const, label: key === 'crashes' ? CRASHES_LABEL : USAGE_LABEL,
     checked: preference[key], toolTip: 'Already queued events may send for up to 10 seconds. Native crash collection starts after restart.',
     click(item: { checked: boolean }) {
       let saved: ProductTelemetryPreference;

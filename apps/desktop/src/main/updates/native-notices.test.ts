@@ -8,10 +8,8 @@ import assert from "node:assert/strict";
 import type { MessageBoxOptions } from "electron";
 import {
   explainOthersOpen,
-  othersOpenDialog,
   promptUpdateReady,
   showDesktopNotice,
-  updateReadyDialog,
 } from "./native-notices.ts";
 
 interface FakeWindow { name: string }
@@ -51,8 +49,11 @@ test("a notice with no open window is app-modal rather than lost", () => {
   assert.equal(shown[0]!.parent, null);
 });
 
-test("Update ready names the version, defaults to Restart and cancels to Later", () => {
-  assert.deepEqual(updateReadyDialog({ version: "1.4.0" }), {
+test("Update ready names the version, defaults to Restart and cancels to Later", async () => {
+  const { dialog, shown } = fakeDialog();
+  await promptUpdateReady({ dialog, windows: windowsOf({ focused: A, all: [A] }), automaticUpdates: () => true, version: "1.4.0" });
+  assert.equal(shown[0]!.parent, A);
+  assert.deepEqual(shown[0]!.options, {
     type: "info",
     buttons: ["Restart to update", "Later"],
     defaultId: 0,
@@ -69,7 +70,8 @@ test("the prompt resolves true only for Restart (button 0)", async () => {
       automaticUpdates: () => true, version: "2.0.0" });
     assert.equal(restart, expected);
     assert.equal(shown[0]!.parent, A);
-    assert.deepEqual(shown[0]!.options, updateReadyDialog({ version: "2.0.0" }));
+    assert.deepEqual(shown[0]!.options, { type: "info", buttons: ["Restart to update", "Later"], defaultId: 0, cancelId: 1,
+      message: "Update ready", detail: "Tovu 2.0.0 is downloaded. Restart now, or it installs when you quit Tovu." });
   }
 });
 
@@ -90,6 +92,8 @@ test("the others-open explanation is app-modal and pluralizes the count", () => 
     [null, "1 other copy is open. The update installs when the last one quits."],
     [null, "3 other copies are open. The update installs when the last one quits."],
   ]);
-  assert.deepEqual(othersOpenDialog({ count: 2 }), { type: "info", message: "Close the other copies of Tovu first",
+  explainOthersOpen({ dialog, count: 2 });
+  assert.equal(shown[2]!.parent, null);
+  assert.deepEqual(shown[2]!.options, { type: "info", message: "Close the other copies of Tovu first",
     detail: "2 other copies are open. The update installs when the last one quits." });
 });

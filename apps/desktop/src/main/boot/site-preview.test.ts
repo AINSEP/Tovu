@@ -120,32 +120,19 @@ test('release navigation and scheduler cancellation invalidate in-flight capture
   }
 });
 
-function resolver(openSite?: { server: { port: number } }, lease?: { port: number; scheme: "http" | "https" } | null) {
-  const reads: string[] = [];
-  const resolve = createPreviewTargetResolver({ ports: {
+function resolver(openSite?: { server: { port: number } }) {
+  return createPreviewTargetResolver({ ports: {
     openSite: () => openSite,
-    readLease: ({ siteDir }) => { reads.push(siteDir); return lease; },
     partitionFor: ({ siteDir }) => `persist:${siteDir}`,
   } });
-  return { resolve, reads };
 }
 
-test("the target is this launch's own server first, without consulting any lease", () => {
-  const r = resolver({ server: { port: 4100 } }, { port: 9999, scheme: "https" });
-  assert.deepEqual(r.resolve({ siteDir: "/a" }), { port: 4100, partition: "persist:/a" });
-  assert.deepEqual(r.reads, []);
+test("the target is this launch's admitted server", () => {
+  assert.deepEqual(resolver({ server: { port: 4100 } })({ siteDir: "/a" }), { port: 4100, partition: "persist:/a" });
 });
 
-// REGRESSION: fails if a site another app runs never gets a card preview (owner 2026-10-13).
-test("a site another app runs is captured through its lease's port and scheme", () => {
-  assert.deepEqual(resolver(undefined, { port: 3000, scheme: "https" }).resolve({ siteDir: "/dev" }),
-    { port: 3000, partition: "persist:/dev", scheme: "https" });
-});
-
-test("no own server and no lease, or a lease still starting (port 0), means nothing to capture", () => {
-  assert.equal(resolver(undefined, null).resolve({ siteDir: "/a" }), undefined);
-  assert.equal(resolver(undefined, undefined).resolve({ siteDir: "/a" }), undefined);
-  assert.equal(resolver(undefined, { port: 0, scheme: "http" }).resolve({ siteDir: "/a" }), undefined);
+test("no admitted server means nothing to capture", () => {
+  assert.equal(resolver()({ siteDir: "/a" }), undefined);
 });
 
 test('production preview wiring schedules only from live guests and uses the tested session predicate', () => {

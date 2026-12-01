@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { appWindowOptions, createAppWindow } from "./app-window.ts";
+import { createAppWindow } from "./app-window.ts";
 import type { AppWindow, AppWindowOptions } from "@jini-ai/desktop-host/electron/windows";
 import type { WindowOpenResponse } from "@jini-ai/desktop-host/electron/navigation-policy";
 
@@ -58,14 +58,19 @@ function fakeWindowFactory() {
 }
 
 test("admin window options: 1360x900 with a 1024x700 floor, sandboxed, speech preload, titled Tovu by default", () => {
-  assert.deepEqual(appWindowOptions({ preloadPath: "/speech.cjs" }), {
+  const fake = fakeWindowFactory();
+  createAppWindow({ url: APP, preloadPath: "/speech.cjs", createBrowserWindow: fake.create, assertPartitionHeld: () => {}, openExternal: () => {} });
+  assert.deepEqual(fake.created[0], {
     width: 1360, height: 900, minWidth: 1024, minHeight: 700, title: "Tovu", show: true,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: "/speech.cjs" },
   });
 });
 
 test("a site's partition and title are applied; a self-test window stays hidden", () => {
-  const options = appWindowOptions({ preloadPath: "/speech.cjs" }, { title: "My Site", partition: "persist:site-a", selftest: true });
+  const fake = fakeWindowFactory();
+  createAppWindow({ url: APP, preloadPath: "/speech.cjs", createBrowserWindow: fake.create, assertPartitionHeld: () => {}, openExternal: () => {} },
+    { title: "My Site", partition: "persist:site-a", selftest: true });
+  const options = fake.created[0]!;
   assert.equal(options.title, "My Site");
   assert.equal(options.show, false);
   assert.equal(options.webPreferences.partition, "persist:site-a");
@@ -73,7 +78,9 @@ test("a site's partition and title are applied; a self-test window stays hidden"
 
 test("no partition means no partition key at all (attach mode keeps the default session)", () => {
   for (const partition of [undefined, ""]) {
-    const options = appWindowOptions({ preloadPath: "/p" }, { partition });
+    const fake = fakeWindowFactory();
+    createAppWindow({ url: APP, preloadPath: "/p", createBrowserWindow: fake.create, assertPartitionHeld: () => {}, openExternal: () => {} }, { partition });
+    const options = fake.created[0]!;
     assert.equal("partition" in options.webPreferences, false, JSON.stringify(partition));
   }
 });

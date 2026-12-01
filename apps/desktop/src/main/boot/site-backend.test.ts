@@ -195,10 +195,10 @@ test("openSiteServer: a site already open returns its server without any start",
 
 test("openSiteServer: a new site publishes its theme preview without scheduling a guest capture", async () => {
   const h = harness();
-  const server = await h.backend.openSiteServer({ siteDir: "/sites/b", ctx }, { port: 4200 });
+  const server = await h.backend.openSiteServer({ siteDir: "/sites/b", ctx });
   assert.equal(server, h.spawned);
   assert.deepEqual(h.openSites.get("/sites/b"), { server: h.spawned, siteDir: "/sites/b" });
-  assert.equal((h.starts[0] as { port: number }).port, 4200);
+  assert.equal((h.starts[0] as { port?: number }).port, undefined);
   assert.equal(h.calls.at(-1), "theme:/sites/b");
   assert.equal(h.calls.some(call => call.startsWith("preview:")), false);
 });
