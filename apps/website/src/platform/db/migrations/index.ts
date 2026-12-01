@@ -76,7 +76,7 @@ import type { MigrationStep } from "@jini-ai/core/contracts/storage";
  */
 
 export const CHAT_LEDGER_TABLE = "tovu_chat_migrations";
-export const COMMERCE_LEDGER_TABLE = "tovu_commerce_migrations";
+const COMMERCE_LEDGER_TABLE = "tovu_commerce_migrations";
 
 function pinned(id: string): string {
   const checksum = MIGRATION_CHECKSUMS[id];
@@ -193,4 +193,4 @@ export function migrateChatDatabase({ kernel }: { kernel: KyselyKernel<unknown> 
   return runMigrations({ kernel, steps: CHAT_MIGRATIONS }, { ledgerTable: CHAT_LEDGER_TABLE, schema });
 }
 
-export { type MigrationOptions, type MigrationReport, runMigrations } from "./runner.js";
+export { type MigrationReport } from "./runner.js";

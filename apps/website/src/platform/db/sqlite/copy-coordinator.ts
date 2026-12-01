@@ -28,7 +28,7 @@ export function createCopyCoordinator(_required: Record<string, never>, _optiona
   const holds = new Map<string, number>();
   const runExclusive = <T>({ opsDir, work }: { opsDir: string; work: () => Promise<T> }, _o: Record<string, never> = {}): Promise<T> => {
     const key = path.resolve(opsDir);
-    const run = (lanes.get(key) ?? Promise.resolve()).catch(() => undefined).then(work);
+    const run = (lanes.get(key) ?? Promise.resolve()).then(work);
     const tail = run.catch(() => undefined);
     lanes.set(key, tail);
     void tail.then(() => { if (lanes.get(key) === tail) lanes.delete(key); });
@@ -114,7 +114,7 @@ export async function pruneMigrationCopies(
   const none = { removed: 0, freedBytes: 0 };
   const copies = await listMigrationCopies({ opsDir, fs });
   const newest = copies[0];
-  if (!newest || !isPublishedAnchor({ newest, justWritten })) return none;
+  if (!newest || (justWritten !== undefined && path.resolve(justWritten) !== newest.filePath)) return none;
   // Age is not recoverability evidence: the newest copy can be torn (disk full mid-copy, a crash before
   // fsync) and still carry the latest timestamp. Pruning older copies against it would spend the only
   // good recovery window, so the anchor must pass a read-only quick_check first.
@@ -131,28 +131,14 @@ async function removeMigrationCopies(
 ): Promise<{ removed: number; freedBytes: number }> {
   let result = { removed: 0, freedBytes: 0 };
   for (const victim of victims) {
-    if (isCopyPruningBlocked({ copy: victim, signal, held })) continue;
+    if (signal?.aborted || held().has(victim.filePath)) continue;
     const bytes = (victim as ListedCopy).bytes ?? 0;
-    for (const file of migrationCopyFiles({ copy: victim })) {
+    for (const file of [victim.filePath, ...COPY_SIDECARS.map(suffix => `${victim.filePath}${suffix}`)]) {
       await fs.unlink(file).catch(ignoreMissingCopyFile);
     }
     result = { removed: result.removed + 1, freedBytes: result.freedBytes + bytes };
   }
   return result;
-}
-
-function isPublishedAnchor({ newest, justWritten }: { newest: DatabaseCopy; justWritten: string | undefined }): boolean {
-  return justWritten === undefined || path.resolve(justWritten) === newest.filePath;
-}
-
-function isCopyPruningBlocked(
-  { copy, signal, held }: { copy: DatabaseCopy; signal: AbortSignal | undefined; held: PruneMigrationCopiesRequired["held"] },
-): boolean {
-  return signal?.aborted || held().has(copy.filePath);
-}
-
-function migrationCopyFiles({ copy }: { copy: DatabaseCopy }): string[] {
-  return [copy.filePath, ...COPY_SIDECARS.map(suffix => `${copy.filePath}${suffix}`)];
 }
 
 function ignoreMissingCopyFile(error: NodeJS.ErrnoException): void {

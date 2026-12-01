@@ -7,9 +7,9 @@ import { listTables } from "@jini-ai/db/kernel";
 import { openPgliteKernel } from "../../kernel/drivers/pglite.js";
 import { openMemorySqliteKernel } from "../../kernel/drivers/sqlite.js";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
-import { assertValidSteps, runMigrations } from "../runner.js";
+import { runMigrations } from "../runner.js";
 import { type MigrationStep } from "@jini-ai/core/contracts/storage";
-import { MigrationChecksumError, UnknownAppliedMigrationError } from "@jini-ai/db/migrate";
+import { assertValidSteps, MigrationChecksumError, UnknownAppliedMigrationError } from "@jini-ai/db/migrate";
 
 /**
  * @file The migration runner's rules on every embedded dialect: pending steps apply in order and

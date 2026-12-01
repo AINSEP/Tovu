@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { sql } from 'kysely';
 import { eachDialect } from '../../kernel/__tests__/dialect-matrix.js';
 import { listColumns } from '@jini-ai/db/kernel';
-import { CONTENT_MIGRATIONS, runMigrations } from '../index.js';
+import { CONTENT_MIGRATIONS } from '../index.js';
+import { runMigrations } from '../runner.js';
 import type { KyselyKernel } from '@jini-ai/db/kernel';
 
 for (const adapter of eachDialect({ tables: ['owner_mfa_factors', 'owner_mfa_pending'], make: kernel => kernel as KyselyKernel<unknown> })) {

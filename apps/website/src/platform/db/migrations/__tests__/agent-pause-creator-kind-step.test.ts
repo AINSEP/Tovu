@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { sql } from "kysely";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { eachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
-import { CONTENT_MIGRATIONS, runMigrations } from "../index.js";
+import { CONTENT_MIGRATIONS } from "../index.js";
+import { runMigrations } from "../runner.js";
 
 const CAMPAIGN_COLUMNS = sql`id, workspace_id, status, subject, from_name, from_email, reply_to, list_id, counters_json, version, created_by_principal, created_at, updated_at`;
 const campaignValues = (id: string) => sql`${id}, 'w', 'scheduled', 's', 'n', 'a@example.com', 'a@example.com', 'l', '{}', 1, 'p', '2026-11-24', '2026-11-24'`;

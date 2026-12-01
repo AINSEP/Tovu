@@ -15,9 +15,9 @@ import { openPgliteKernel } from "../drivers/pglite.js";
 import { openPostgresKernel } from "../drivers/postgres.js";
 import { defaultPgliteSocketDir, acquireOwnerLock, OWNER_LOCK_FILE, PgliteOwnerLockedError } from "../drivers/pglite-owner.js";
 import { storageOps, StorageOpNotSupportedError } from "../ops.js";
-import { hasLedger, runMigrations } from "../../migrations/runner.js";
+import { LEDGER_TABLE, runMigrations } from "../../migrations/runner.js";
 import { type MigrationStep } from "@jini-ai/core/contracts/storage";
-import { MigrationChecksumError, UnknownAppliedMigrationError } from "@jini-ai/db/migrate";
+import { hasLedger, MigrationChecksumError, UnknownAppliedMigrationError } from "@jini-ai/db/migrate";
 import { kernelSessionPoolMax, withKernelSessionLock, type KyselyKernel } from "@jini-ai/db/kernel";
 import { contentKernel, schemaErasedKernel } from "../../content-kernel.js";
 
@@ -88,9 +88,9 @@ test("runner defaults preserve separate content and chat ledgers, no-op reruns a
   const content = makeStep("0000_content_probe", "content_probe");
   const chat = makeStep("0000_chat_probe", "chat_probe");
   try {
-    assert.equal(await hasLedger({ kernel }), false);
+    assert.equal(await hasLedger({ kernel, ledgerTable: LEDGER_TABLE }), false);
     assert.deepEqual(await runMigrations({ kernel, steps: [content] }), { applied: [content.id], alreadyApplied: [], notes: [] });
-    assert.equal(await hasLedger({ kernel }), true);
+    assert.equal(await hasLedger({ kernel, ledgerTable: LEDGER_TABLE }), true);
     assert.deepEqual(await runMigrations({ kernel, steps: [chat] }, { ledgerTable: "tovu_chat_migrations" }), { applied: [chat.id], alreadyApplied: [], notes: [] });
     assert.deepEqual(await runMigrations({ kernel, steps: [content] }), { applied: [], alreadyApplied: [content.id], notes: [] });
     assert.deepEqual(await runMigrations({ kernel, steps: [chat] }, { ledgerTable: "tovu_chat_migrations" }), { applied: [], alreadyApplied: [chat.id], notes: [] });
