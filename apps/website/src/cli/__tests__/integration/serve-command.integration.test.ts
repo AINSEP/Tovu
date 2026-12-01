@@ -3,6 +3,7 @@ import { resolveSiteDatabasePaths } from "../../../platform/site-dir/site-databa
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import fs from "node:fs";
 import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createRequire } from "node:module";
@@ -10,6 +11,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import Database from "better-sqlite3";
 
@@ -75,13 +77,9 @@ async function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
     srv.listen(0, () => {
-      const address = srv.address();
-      if (address && typeof address === "object") {
-        const port = address.port;
-        srv.close(() => resolve(port));
-      } else {
-        srv.close(() => reject(new Error("could not determine a free port")));
-      }
+      // listen(0)'s listening callback has a bound TCP address, never a pipe name or null.
+      const { port } = srv.address() as net.AddressInfo;
+      srv.close(() => resolve(port));
     });
     srv.on("error", reject);
   });
@@ -553,6 +551,36 @@ async function startFakeOtlpCollector(): Promise<{ url: string; receivedCount: (
   };
 }
 
+test("OTLP fixture retains spans across resources and ignores unrelated or empty requests", async (t) => {
+  const collector = await startFakeOtlpCollector();
+  t.after(() => collector.close());
+  const body = JSON.stringify({ resourceSpans: [
+    { scopeSpans: [{ spans: [{ name: "first", attributes: [{ key: "http.method", value: { stringValue: "GET" } }] }] }] },
+    { scopeSpans: [{ spans: [{ name: "second", attributes: [] }] }, { spans: [{ name: "third", attributes: [] }] }] },
+  ] });
+  const accepted = await fetch(`${collector.url}/v1/traces`, {
+    method: "POST", body, signal: fetchTimeoutSignal(),
+  });
+  assert.equal(accepted.status, 200);
+  assert.deepEqual(await accepted.json(), {});
+  assert.equal(collector.receivedCount(), 1);
+  assert.deepEqual(collector.spans(), [
+    { name: "first", attributes: [{ key: "http.method", value: { stringValue: "GET" } }] },
+    { name: "second", attributes: [] },
+    { name: "third", attributes: [] },
+  ]);
+
+  // Vary only one guard at a time: a full envelope on the wrong route, then an empty trace body.
+  const unrelated = await fetch(`${collector.url}/health`, { method: "POST", body, signal: fetchTimeoutSignal() });
+  assert.equal(unrelated.status, 200);
+  assert.deepEqual(await unrelated.json(), {});
+  const empty = await fetch(`${collector.url}/v1/traces`, { method: "POST", body: "", signal: fetchTimeoutSignal() });
+  assert.equal(empty.status, 200);
+  assert.deepEqual(await empty.json(), {});
+  assert.equal(collector.receivedCount(), 1);
+  assert.deepEqual(collector.spans().map(span => span.name), ["first", "second", "third"]);
+});
+
 async function seedAndConflictOwnerRole({ dir, dbPath, identityEnv }: { dir: string; dbPath: string; identityEnv: { TOVU_ADMIN_USER: string; TOVU_ADMIN_PASSWORD: string } }) {
   // First boot seeds identity fully (owner user + the 4 built-in roles/policies) and shuts down
   // cleanly — this is the ONE code path allowed to seed identity, so a real boot is required before
@@ -747,7 +775,7 @@ test("2026-09-05 dispatch: tovu serve mints TOVU_AGENT_DAEMON_TOKEN before spawn
         res = await fetch(`http://127.0.0.1:${daemonPort}/api/runs`, { signal: AbortSignal.timeout(FETCH_POLL_TIMEOUT_MS) });
         break;
       } catch {
-        await new Promise((resolve) => setTimeout(resolve, 150));
+        await sleep(150);
       }
     }
     if (!res) {
@@ -764,4 +792,46 @@ test("2026-09-05 dispatch: tovu serve mints TOVU_AGENT_DAEMON_TOKEN before spawn
     }
     removeFixtureTree(parent);
   }
+});
+
+test("serve shutdown helper rejects exactly at its deadline when SIGTERM is ignored", { timeout: 10_000 }, async (t) => {
+  const child = spawn(process.execPath, ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); process.stdout.write('ready');"]);
+  const exited = once(child, "exit");
+  t.after(async () => { child.kill("SIGKILL"); await exited; });
+  const [ready] = await once(child.stdout, "data");
+  assert.equal(String(ready), "ready");
+  t.mock.method(os, "loadavg", () => [0, 0, 0]);
+  t.mock.method(os, "availableParallelism", () => 4);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let rejection: unknown;
+  const stopped = stopGracefully(child, 1000).catch(error => { rejection = error; });
+  t.mock.timers.tick(999);
+  await Promise.resolve();
+  assert.equal(rejection, undefined, "shutdown must retain the full deadline");
+  t.mock.timers.tick(1);
+  await stopped;
+  assert.ok(rejection instanceof Error);
+  assert.equal(rejection.message, "server did not exit within 1s after SIGTERM (1-min load average 0.00)\nchild output was not captured at spawn");
+  assert.equal(child.exitCode, null, "the timeout must report failure while the child is still alive");
+  t.mock.timers.reset();
+  child.kill("SIGKILL");
+  await exited;
+  assert.equal(child.signalCode, "SIGKILL");
+  assert.equal(await stopGracefully(child), null, "an already signalled child needs no second shutdown wait");
+});
+
+test("serve shutdown helper preserves an already observed exit code", { timeout: 10_000 }, async (t) => {
+  const child = spawn(process.execPath, ["-e", "process.exitCode = 7"]);
+  t.after(() => { child.kill("SIGKILL"); });
+  await once(child, "exit");
+  assert.equal(child.exitCode, 7);
+  assert.equal(await stopGracefully(child), 7);
+});
+
+test("serve shutdown helper returns immediately when spawning has no pid", { timeout: 10_000 }, async () => {
+  const child = spawn(path.join(WORKER_COVERAGE_DIR, "missing-executable"));
+  const failed = once(child, "error");
+  assert.equal(await stopGracefully(child), null);
+  const [error] = await failed;
+  assert.equal((error as NodeJS.ErrnoException).code, "ENOENT");
 });

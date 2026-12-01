@@ -3,6 +3,7 @@ import { resolveSiteDatabasePaths } from "../../../platform/site-dir/site-databa
 import assert from "node:assert/strict";
 import { spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import net from "node:net";
@@ -52,13 +53,9 @@ async function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
     srv.listen(0, () => {
-      const address = srv.address();
-      if (address && typeof address === "object") {
-        const port = address.port;
-        srv.close(() => resolve(port));
-      } else {
-        srv.close(() => reject(new Error("could not determine a free port")));
-      }
+      // listen(0)'s listening callback has a bound TCP address, never a pipe name or null.
+      const { port } = srv.address() as net.AddressInfo;
+      srv.close(() => resolve(port));
     });
     srv.on("error", reject);
   });
@@ -130,6 +127,25 @@ function sessionCookieFrom(setCookieHeader: string | null): string {
   if (!first) throw new Error(`could not parse a cookie pair out of Set-Cookie header: ${setCookieHeader}`);
   return first;
 }
+
+test("boot fixture cookie parser rejects absent login cookies with its own diagnostic", () => {
+  for (const header of [null, ""]) {
+    assert.throws(() => sessionCookieFrom(header), {
+      name: "Error", message: "login response carried no Set-Cookie header",
+    });
+  }
+});
+
+test("boot fixture cookie parser rejects attributes without a cookie pair", () => {
+  assert.throws(() => sessionCookieFrom("; HttpOnly"), {
+    name: "Error", message: "could not parse a cookie pair out of Set-Cookie header: ; HttpOnly",
+  });
+});
+
+test("boot fixture cookie parser preserves equals signs in the value and strips attributes", () => {
+  assert.equal(sessionCookieFrom("session=owner=sealed; Path=/; HttpOnly"), "session=owner=sealed");
+  assert.equal(sessionCookieFrom("session=second"), "session=second");
+});
 
 test("tovu serve actually runs runBootLifecycle: database-migration-reconciliation, settings, and seo all show 'ready' on the admin module-status route after boot", async () => {
   const { parent, dir } = initFixture();
@@ -372,3 +388,45 @@ for (const boot of ['https-dev', 'desktop-serve'] as const) {
     }
   });
 }
+
+test("serve-boot-lifecycle shutdown helper rejects exactly at its deadline when SIGTERM is ignored", { timeout: 10_000 }, async (t) => {
+  const child = spawn(process.execPath, ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); process.stdout.write('ready');"]);
+  const exited = once(child, "exit");
+  t.after(async () => { child.kill("SIGKILL"); await exited; });
+  const [ready] = await once(child.stdout, "data");
+  assert.equal(String(ready), "ready");
+  t.mock.method(os, "loadavg", () => [0, 0, 0]);
+  t.mock.method(os, "availableParallelism", () => 4);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let rejection: unknown;
+  const stopped = stopGracefully(child, 1000).catch(error => { rejection = error; });
+  t.mock.timers.tick(999);
+  await Promise.resolve();
+  assert.equal(rejection, undefined, "shutdown must retain the full deadline");
+  t.mock.timers.tick(1);
+  await stopped;
+  assert.ok(rejection instanceof Error);
+  assert.equal(rejection.message, "server did not exit within 1s after SIGTERM\nchild output was not captured at spawn");
+  assert.equal(child.exitCode, null, "the timeout must report failure while the child is still alive");
+  t.mock.timers.reset();
+  child.kill("SIGKILL");
+  await exited;
+  assert.equal(child.signalCode, "SIGKILL");
+  assert.equal(await stopGracefully(child), null, "an already signalled child needs no second shutdown wait");
+});
+
+test("serve-boot-lifecycle shutdown helper preserves an already observed exit code", { timeout: 10_000 }, async (t) => {
+  const child = spawn(process.execPath, ["-e", "process.exitCode = 7"]);
+  t.after(() => { child.kill("SIGKILL"); });
+  await once(child, "exit");
+  assert.equal(child.exitCode, 7);
+  assert.equal(await stopGracefully(child), 7);
+});
+
+test("serve-boot-lifecycle shutdown helper returns immediately when spawning has no pid", { timeout: 10_000 }, async () => {
+  const child = spawn(path.join(WORKER_COVERAGE_DIR, "missing-executable"));
+  const failed = once(child, "error");
+  assert.equal(await stopGracefully(child), null);
+  const [error] = await failed;
+  assert.equal((error as NodeJS.ErrnoException).code, "ENOENT");
+});

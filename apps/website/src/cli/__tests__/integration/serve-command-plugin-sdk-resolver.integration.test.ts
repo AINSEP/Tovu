@@ -2,12 +2,14 @@ import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { computePluginIntegrity } from "@jini-ai/plugins/host/node";
+import { once } from "node:events";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { childProcessCoverageEnv } from "#src/contracts/core/__tests__/helpers/child-process-coverage-env";
 import { removeFixtureTree } from "../helpers/remove-fixture-tree.js";
@@ -53,13 +55,9 @@ async function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
     srv.listen(0, () => {
-      const address = srv.address();
-      if (address && typeof address === "object") {
-        const port = address.port;
-        srv.close(() => resolve(port));
-      } else {
-        srv.close(() => reject(new Error("could not determine a free port")));
-      }
+      // listen(0)'s listening callback has a bound TCP address, never a pipe name or null.
+      const { port } = srv.address() as net.AddressInfo;
+      srv.close(() => resolve(port));
     });
     srv.on("error", reject);
   });
@@ -68,7 +66,8 @@ async function getFreePort(): Promise<number> {
 /** Same scaling rationale as `serve-command.integration.test.ts`'s own `loadFactor` — this repo's
  *  own guardrail against flat timeouts misreporting load contention as a real failure. */
 function loadFactor(): number {
-  const cores = os.availableParallelism?.() ?? os.cpus().length;
+  // The repository requires Node >=24, where availableParallelism is always present.
+  const cores = os.availableParallelism();
   const ratio = os.loadavg()[0] / Math.max(cores, 1);
   return Math.min(Math.max(ratio, 1), 6);
 }
@@ -128,7 +127,7 @@ async function waitForHttpReady(port: number, child: ChildProcessWithoutNullStre
       void res.text();
       return;
     } catch {
-      await new Promise((r) => setTimeout(r, 150));
+      await sleep(150);
     }
   }
   throw new Error(`timed out waiting for http://127.0.0.1:${port}/ to respond after ${Math.round((timeoutMs * factor) / 1000)}s`);
@@ -227,6 +226,25 @@ function sessionCookieFrom(setCookieHeader: string | null): string {
   return first;
 }
 
+test("SDK fixture cookie parser rejects absent login cookies with its own diagnostic", () => {
+  for (const header of [null, ""]) {
+    assert.throws(() => sessionCookieFrom(header), {
+      name: "Error", message: "login response carried no Set-Cookie header",
+    });
+  }
+});
+
+test("SDK fixture cookie parser rejects attributes without a cookie pair", () => {
+  assert.throws(() => sessionCookieFrom("; HttpOnly"), {
+    name: "Error", message: "could not parse a cookie pair out of Set-Cookie header: ; HttpOnly",
+  });
+});
+
+test("SDK fixture cookie parser preserves equals signs in the value and strips attributes", () => {
+  assert.equal(sessionCookieFrom("session=owner=sealed; Path=/; HttpOnly"), "session=owner=sealed");
+  assert.equal(sessionCookieFrom("session=second"), "session=second");
+});
+
 test("CIC U-002 (ESCALATE_SECURITY): tovu serve must register the plugin SDK resolver hook before a site-installed plugin's import() can run — a plugin's bare '@tovu/sdk' import must resolve to the runtime's real SDK, never a planted local node_modules/@tovu/sdk sitting next to it", async () => {
   const { parent, dir } = initFixture();
   const pluginsRoot = path.join(dir, "plugins");
@@ -274,7 +292,7 @@ test("CIC U-002 (ESCALATE_SECURITY): tovu serve must register the plugin SDK res
 
     const deadline = Date.now() + 10_000 * loadFactor();
     while (!fs.existsSync(markerPath) && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await sleep(100);
     }
     assert.ok(fs.existsSync(markerPath), "the plugin's server/index.mjs must have been import()-ed at least once (no marker file was ever written)");
 
@@ -292,4 +310,56 @@ test("CIC U-002 (ESCALATE_SECURITY): tovu serve must register the plugin SDK res
     }
     removeFixtureTree(parent);
   }
+});
+
+test("serve-plugin-sdk-resolver shutdown helper rejects exactly at its deadline when SIGTERM is ignored", { timeout: 10_000 }, async (t) => {
+  const child = spawn(process.execPath, ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); process.stdout.write('ready');"]);
+  const exited = once(child, "exit");
+  t.after(async () => { child.kill("SIGKILL"); await exited; });
+  const [ready] = await once(child.stdout, "data");
+  assert.equal(String(ready), "ready");
+  t.mock.method(os, "loadavg", () => [0, 0, 0]);
+  t.mock.method(os, "availableParallelism", () => 4);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let rejection: unknown;
+  const stopped = stopGracefully(child, 1000).catch(error => { rejection = error; });
+  t.mock.timers.tick(999);
+  await Promise.resolve();
+  assert.equal(rejection, undefined, "shutdown must retain the full deadline");
+  t.mock.timers.tick(1);
+  await stopped;
+  assert.ok(rejection instanceof Error);
+  assert.equal(rejection.message, "server did not exit within 1s after SIGTERM");
+  assert.equal(child.exitCode, null, "the timeout must report failure while the child is still alive");
+  t.mock.timers.reset();
+});
+
+test("serve-plugin-sdk-resolver readiness helper rejects an exhausted budget", { timeout: 30_000 }, async (t) => {
+  const child = spawn(process.execPath, ["-e", "process.exitCode = 7"]);
+  const exited = once(child, "exit");
+  t.after(async () => { child.kill("SIGKILL"); await exited; });
+  await assert.rejects(waitForHttpReady(12345, child, 0), {
+    name: "Error", message: "timed out waiting for http://127.0.0.1:12345/ to respond after 0s",
+  });
+});
+
+test("serve-plugin-sdk-resolver readiness helper reports a child exit instead of waiting out the HTTP budget", { timeout: 30_000 }, async (t) => {
+  const child = spawn(process.execPath, ["-e", "process.stdin.once('data', () => process.exit(7));"]);
+  const exited = once(child, "exit");
+  t.after(async () => { child.kill("SIGKILL"); await exited; });
+  const calls: Parameters<typeof fetch>[] = [];
+  t.mock.method(globalThis, "fetch", async (...args: Parameters<typeof fetch>) => {
+    calls.push(args);
+    await exited;
+    throw new TypeError("fetch failed");
+  });
+  const ready = waitForHttpReady(12345, child, 30_000);
+  child.stdin.end("stop");
+  await assert.rejects(ready, {
+    name: "Error", message: "server process exited early (code 7) before becoming ready",
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]![0], "http://127.0.0.1:12345/");
+  assert.deepEqual(Object.keys(calls[0]![1]!), ["signal"]);
+  assert.ok(calls[0]![1]!.signal instanceof AbortSignal);
 });

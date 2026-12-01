@@ -3,6 +3,7 @@ import { resolveSiteDatabasePaths } from "../../../platform/site-dir/site-databa
 import { fingerprintSiteKeyHex } from "#src/features/webhooks/keyring.env";
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { once } from "node:events";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import net from "node:net";
@@ -54,13 +55,9 @@ async function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
     srv.listen(0, () => {
-      const address = srv.address();
-      if (address && typeof address === "object") {
-        const port = address.port;
-        srv.close(() => resolve(port));
-      } else {
-        srv.close(() => reject(new Error("could not determine a free port")));
-      }
+      // listen(0)'s listening callback has a bound TCP address, never a pipe name or null.
+      const { port } = srv.address() as net.AddressInfo;
+      srv.close(() => resolve(port));
     });
     srv.on("error", reject);
   });
@@ -69,7 +66,8 @@ async function getFreePort(): Promise<number> {
 /** See `serve-command.integration.test.ts`'s identical helper for the full "why" — a shared, load-
  *  scaled deadline so a busy CI/dev machine does not turn a healthy boot into a false failure. */
 function loadFactor(): number {
-  const cores = os.availableParallelism?.() ?? os.cpus().length;
+  // The repository requires Node >=24, where availableParallelism is always present.
+  const cores = os.availableParallelism();
   const ratio = os.loadavg()[0] / Math.max(cores, 1);
   return Math.min(Math.max(ratio, 1), 6);
 }
@@ -182,6 +180,23 @@ function isolatedEnv(tempHome: string): NodeJS.ProcessEnv {
   return { HOME: tempHome, TOVU_SITE_KEY: undefined };
 }
 
+test("sealed-data fixture refuses an empty workspace table before inserting credentials", (t) => {
+  const parent = mkTempParent("tovu-sealed-fixture-empty-");
+  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+  const dbPath = path.join(parent, "content.db");
+  const db = new Database(dbPath);
+  try {
+    db.exec("CREATE TABLE workspaces (id TEXT PRIMARY KEY)");
+    assert.throws(() => buildSealedCiphertextDb(dbPath), {
+      name: "Error",
+      message: "buildSealedCiphertextDb: fixture content.db has no workspace row to attach a sealed credential set to",
+    });
+    assert.deepEqual(db.prepare("SELECT id FROM workspaces").all(), []);
+  } finally {
+    db.close();
+  }
+});
+
 test("site-key plan §A3a: a fresh tovu serve boot, with no key anywhere, mints this site's own per-site key file under HOME/.tovu/site-keys/<siteId>.hex", async () => {
   const parent = mkTempParent("tovu-serve-site-key-mint-");
   const tempHome = mkTempParent("tovu-serve-site-key-mint-home-");
@@ -260,4 +275,57 @@ test("2026-10-05: a dev site whose .site-meta.json holds only the site-key field
     removeFixtureTree(parent);
     fs.rmSync(tempHome, { recursive: true, force: true });
   }
+});
+
+test("serve-site-key shutdown helper rejects exactly at its deadline when SIGTERM is ignored", { timeout: 10_000 }, async (t) => {
+  const child = spawn(process.execPath, ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); process.stdout.write('ready');"]);
+  const exited = once(child, "exit");
+  t.after(async () => { child.kill("SIGKILL"); await exited; });
+  const [ready] = await once(child.stdout, "data");
+  assert.equal(String(ready), "ready");
+  t.mock.method(os, "loadavg", () => [0, 0, 0]);
+  t.mock.method(os, "availableParallelism", () => 4);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let rejection: unknown;
+  const stopped = stopGracefully(child, 1000).catch(error => { rejection = error; });
+  t.mock.timers.tick(999);
+  await Promise.resolve();
+  assert.equal(rejection, undefined, "shutdown must retain the full deadline");
+  t.mock.timers.tick(1);
+  await stopped;
+  assert.ok(rejection instanceof Error);
+  assert.equal(rejection.message, "server did not exit within 1s after SIGTERM");
+  assert.equal(child.exitCode, null, "the timeout must report failure while the child is still alive");
+  t.mock.timers.reset();
+});
+
+test("serve-site-key readiness helper rejects an exhausted budget", { timeout: 30_000 }, async (t) => {
+  const child = spawn(process.execPath, ["-e", "process.exitCode = 7"]);
+  const exited = once(child, "exit");
+  t.after(async () => { child.kill("SIGKILL"); await exited; });
+  await assert.rejects(waitForHttpReady(12345, child, 0), {
+    name: "Error", message: "timed out waiting for http://127.0.0.1:12345/ to respond after 0s; stderr so far:\n",
+  });
+});
+
+test("serve-site-key readiness helper reports a child exit instead of waiting out the HTTP budget", { timeout: 30_000 }, async (t) => {
+  const child = spawn(process.execPath, ["-e", "process.stdin.once('data', () => process.stderr.write('boot refused', () => process.exit(7)));"]);
+  // close follows the final stderr data event, so the diagnostic is deterministic.
+  const exited = once(child, "close");
+  t.after(async () => { child.kill("SIGKILL"); await exited; });
+  const calls: Parameters<typeof fetch>[] = [];
+  t.mock.method(globalThis, "fetch", async (...args: Parameters<typeof fetch>) => {
+    calls.push(args);
+    await exited;
+    throw new TypeError("fetch failed");
+  });
+  const ready = waitForHttpReady(12345, child, 30_000);
+  child.stdin.end("stop");
+  await assert.rejects(ready, {
+    name: "Error", message: "server process exited early (code 7) before becoming ready; stderr:\nboot refused",
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]![0], "http://127.0.0.1:12345/");
+  assert.deepEqual(Object.keys(calls[0]![1]!), ["signal"]);
+  assert.ok(calls[0]![1]!.signal instanceof AbortSignal);
 });

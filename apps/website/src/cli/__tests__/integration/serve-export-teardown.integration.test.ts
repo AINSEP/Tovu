@@ -1,5 +1,6 @@
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -175,6 +176,22 @@ function withEnv(t: { after(fn: () => void): void }, vars: Record<string, string
     }
   });
 }
+
+test("withEnv restores both a previously present variable and a previously absent variable", (t) => {
+  const key = `TOVU_TEARDOWN_${randomUUID().replaceAll("-", "_")}`;
+  const originalSocket = process.env[PG_SOCKET_ENV]!;
+  t.after(() => { process.env[PG_SOCKET_ENV] = originalSocket; delete process.env[key]; });
+  const cleanups: (() => void)[] = [];
+  withEnv({ after: cleanup => { cleanups.push(cleanup); } }, {
+    [PG_SOCKET_ENV]: undefined, [key]: "temporary-value",
+  });
+  assert.equal(process.env[PG_SOCKET_ENV], undefined);
+  assert.equal(process.env[key], "temporary-value");
+  assert.equal(cleanups.length, 1);
+  cleanups[0]!();
+  assert.equal(process.env[PG_SOCKET_ENV], originalSocket);
+  assert.equal(process.env[key], undefined);
+});
 
 test("serve: an invalid --port (non-integer or outside 1..65535) after the boot is VALIDATION and closes the store", async () => {
   const dir = await pgliteSite();

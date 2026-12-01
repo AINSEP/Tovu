@@ -134,8 +134,9 @@ test("adopt --dry-run on a key-only meta previews the completion and leaves the 
   assert.deepEqual(readJson(path.join(dir, ".site-meta.json")), { siteKeyId: "key-only-id" });
   assert.equal(out[0], `dry run — nothing was written\n`);
   assert.equal(out[1], `would complete the key-only .site-meta.json of site 'Key Only' at ${dir} (config.json kept)\n`);
-  assert.match(out[2] ?? "", /^  config\.json      name='Key Only'\n  \.site-meta\.json  schemaVersion=\d+ schemaTag=\S+\n$/);
   assert.equal(out.length, 3);
+  // Capture only pushes strings; three captured lines guarantee the third line exists.
+  assert.match(out[2]!, /^  config\.json      name='Key Only'\n  \.site-meta\.json  schemaVersion=\d+ schemaTag=\S+\n$/);
 });
 
 test("a no-content.db refusal is relabelled adopt: and names the sibling .db files it declined to guess at", async (t) => {
