@@ -43,16 +43,22 @@ import { MEMBER_SIGN_IN_FAILURE, memberSignInRefusal, reportMemberDeliveryFailur
 
 /** The app view a member POST spec is mounted on. Each handler registered through it first runs
  * `checkMemberPost` (workspace 404, the comments same-origin 403, the 4 KiB post-parse 413) on the Express
- * request, in the hand-written order, then the mounted handler.
+ * request, in the hand-written order, then the mounted handler. Sign-in observes refusals before the
+ * gate and runs the admitted handler in its request's analytics scope.
  * @returns An `app` whose `post` still makes ONE `app.post(path, handler)` registration (route table unchanged).
  * @complexity O(1) setup; per request as `checkMemberPost`.
  */
-function memberPostApp({ app, deps }: { app: Express; deps: MemberPublicRouteDeps }, _optional: Record<string, never> = {}): Express {
+function memberPostApp(
+  { app, deps }: { app: Express; deps: MemberPublicRouteDeps },
+  { signInMethod }: { signInMethod?: "password" | "challenge" } = {},
+): Express {
   // The origin policy and the post-parse cap read the whole Express request (`req.is`, trust-proxy
   // protocol, the configured public origin), which a spec cannot see, so they stay a host gate.
   const view: Express = Object.create(app);
   const post = (path: string, handler: RequestHandler) => app.post(path, (req, res, next) => {
+    if (signInMethod) observeMemberSignInFailure({ deps, request: req, response: res, method: signInMethod });
     if (!checkMemberPost({ req, res, deps })) return;
+    if (signInMethod) return memberSignInRequest.run(req, () => handler(req, res, next));
     return handler(req, res, next);
   });
   view.post = post as unknown as Express["post"];
@@ -76,7 +82,7 @@ export function registerPublicMemberSignOutRoute({ errors, app, deps }: { errors
       hashToken: ({ rawToken }) => tokens.hashToken({ rawToken }),
       readSessionToken: ({ cookieHeader }) => readRequestCookie({ request: { headers: { cookie: cookieHeader } }, name: MEMBER_SESSION_COOKIE }),
       clearedSessionCookie: () => clearedMemberSessionCookie(),
-      refusalFor: ({ error }) => memberAuthRefusal({ error }),
+      refusalFor: memberAuthRefusal,
     },
     failure: MEMBER_AUTH_FAILURE,
     workspaceId: deps.workspaceId,
@@ -94,7 +100,7 @@ function liveLimiter({ deps, name }: { deps: MemberPublicRouteDeps; name: Member
 /** The Express request of the member sign-in POST being answered, for the visitor-analytics hooks. */
 const memberSignInRequest = new AsyncLocalStorage<Request>();
 
-/** The request `memberSignInApp` scoped this spec call to.
+/** The sign-in request `memberPostApp` scoped this spec call to.
  * @throws When a hook runs outside that scope — a wiring bug, refused rather than attributed to no visitor.
  */
 function currentMemberSignInRequest(_optional: Record<string, never> = {}): Request {
@@ -103,33 +109,12 @@ function currentMemberSignInRequest(_optional: Record<string, never> = {}): Requ
   return request;
 }
 
-/** The app view a member SIGN-IN spec is mounted on: `memberPostApp`'s gate, preceded by the refused-sign-in
- * observer and followed by the spec running inside this request's analytics scope, in the hand-written order.
- * @returns An `app` whose `post` still makes ONE `app.post(path, handler)` registration (route table unchanged).
- * @complexity O(1) setup; per request as `checkMemberPost`.
- */
-function memberSignInApp(
-  { app, deps, method }: { app: Express; deps: MemberPublicRouteDeps; method: "password" | "challenge" },
-  _optional: Record<string, never> = {},
-): Express {
-  // Visitor analytics read the whole Express request (consent cookie, provenance headers, client
-  // address), which a spec cannot see: the hooks the spec calls reach it through this request scope.
-  const view: Express = Object.create(app);
-  const post = (path: string, handler: RequestHandler) => app.post(path, (req, res, next) => {
-    observeMemberSignInFailure({ deps, request: req, response: res, method });
-    if (!checkMemberPost({ req, res, deps })) return;
-    return memberSignInRequest.run(req, () => handler(req, res, next));
-  });
-  view.post = post as unknown as Express["post"];
-  return view;
-}
-
 /** `POST …/sign-in`: public acceptance is independent of address lookup and mail latency. Setup failures remain 503.
  * @complexity O(1) setup I/O; address-dependent work runs detached after the response.
  */
 export function registerPublicMemberSignInRequestRoute({ errors, app, deps, reporter }: { errors: RouteErrorPorts; app: Express; deps: MemberPublicRouteDeps; reporter: Pick<ErrorReporter, "record"> }, _optional: Record<string, never> = {}): void {
   mountPublicJsonRoute({ errors,
-    app: memberSignInApp({ app, deps, method: "challenge" }),
+    app: memberPostApp({ app, deps }, { signInMethod: "challenge" }),
     spec: memberSignInRequestRoute,
     deps: {
       workspaceId: deps.workspaceId,
@@ -141,7 +126,7 @@ export function registerPublicMemberSignInRequestRoute({ errors, app, deps, repo
       },
       // Per-address lookup and mail latency must never delay public acceptance.
       deliverInBackground: ({ deliver }) => { setImmediate(() => { void deliver().catch((error: unknown) => reportMemberDeliveryFailure({ error, reporter })); }); },
-      refusalFor: ({ error }) => memberSignInRefusal({ error }),
+      refusalFor: memberSignInRefusal,
     },
     failure: MEMBER_SIGN_IN_FAILURE,
     workspaceId: deps.workspaceId,
@@ -152,17 +137,17 @@ export function registerPublicMemberSignInRequestRoute({ errors, app, deps, repo
 export function registerPublicMemberCompleteSignInRoute({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: MemberPublicRouteDeps }, _optional: Record<string, never> = {}): void {
   // A raw mount: the member cookie is appended after any cookie an earlier handler set, as `res.append` did.
   mountPublicRawRoute({ errors,
-    app: memberSignInApp({ app, deps, method: "challenge" }),
+    app: memberPostApp({ app, deps }, { signInMethod: "challenge" }),
     spec: memberCompleteSignInRoute,
     deps: {
       workspaceId: deps.workspaceId,
       attemptLimiter: liveLimiter({ deps, name: "magicLinkCompleteAttemptLimiter" }),
       completeSignIn: (input) => completeSignIn({ deps: toPublicMembersWriteServiceDeps(deps, { request: currentMemberSignInRequest() }), input }),
-      sessionCookie: (input) => memberSessionCookie(input),
+      sessionCookie: memberSessionCookie,
       // The spec hands back the very result `completeSignIn` answered, so it is this service's record.
       signedIn: ({ result }) => captureMemberSignedIn({ deps, request: currentMemberSignInRequest(), result: result as MemberSignInResult, method: "challenge", workspaceId: deps.workspaceId }),
       toPublicMember: ({ member }) => toPublicMemberResponse({ member: member as MemberRecord }),
-      refusalFor: ({ error }) => memberAuthRefusal({ error }),
+      refusalFor: memberAuthRefusal,
     },
     failure: MEMBER_AUTH_FAILURE,
     workspaceId: deps.workspaceId,
@@ -172,7 +157,7 @@ export function registerPublicMemberCompleteSignInRoute({ errors, app, deps }: {
 /** `POST …/password/sign-in`: verify unchanged password bytes behind separate strict IP and normalized-email counters. O(1) I/O. */
 export function registerPublicMemberPasswordSignInRoute({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: MemberPublicRouteDeps }, _optional: Record<string, never> = {}): void {
   mountPublicJsonRoute({ errors,
-    app: memberSignInApp({ app, deps, method: "password" }),
+    app: memberPostApp({ app, deps }, { signInMethod: "password" }),
     spec: memberPasswordSignInRoute,
     deps: {
       workspaceId: deps.workspaceId,
@@ -182,11 +167,11 @@ export function registerPublicMemberPasswordSignInRoute({ errors, app, deps }: {
         void captureVisitorEvent({ deps, request: currentMemberSignInRequest(), name: "member_sign_in_requested", properties: { method: "password", realm: "member" } });
       },
       signInWithPassword: (input) => signInWithPassword({ deps: toPublicMembersWriteServiceDeps(deps, { request: currentMemberSignInRequest() }), input }),
-      sessionCookie: (input) => memberSessionCookie(input),
+      sessionCookie: memberSessionCookie,
       // The spec hands back the very result `signInWithPassword` answered, so it is this service's record.
       signedIn: ({ result }) => captureMemberSignedIn({ deps, request: currentMemberSignInRequest(), result: result as MemberSignInResult, method: "password", workspaceId: deps.workspaceId }),
       toPublicMember: ({ member }) => toPublicMemberResponse({ member: member as MemberRecord }),
-      refusalFor: ({ error }) => memberAuthRefusal({ error }),
+      refusalFor: memberAuthRefusal,
     },
     failure: MEMBER_AUTH_FAILURE,
     workspaceId: deps.workspaceId,
@@ -249,7 +234,7 @@ export function registerPublicMemberForgotPasswordRoute({ errors, app, deps, rep
       prepareReset: (input) => prepareMemberChallenge({ deps: toPublicMembersWriteServiceDeps(deps), purpose: "password_reset", input }),
       // Per-address lookup and mail latency must never delay public acceptance.
       deliverInBackground: ({ deliver }) => { setImmediate(() => { void deliver().catch((error: unknown) => reportMemberDeliveryFailure({ error, reporter })); }); },
-      refusalFor: ({ error }) => memberSignInRefusal({ error }),
+      refusalFor: memberSignInRefusal,
     },
     failure: MEMBER_SIGN_IN_FAILURE,
     workspaceId: deps.workspaceId,
@@ -303,7 +288,7 @@ export function registerMemberLoginProvidersRoute({ errors, app, deps }: { error
     deps: {
       workspaceId: deps.members.workspaceId,
       listProviders: (input) => deps.listProviders(input),
-      refusalFor: ({ error }) => memberOidcRefusal({ error }),
+      refusalFor: memberOidcRefusal,
     },
     failure: MEMBER_AUTH_FAILURE,
     workspaceId: deps.members.workspaceId,

@@ -62,7 +62,7 @@ import type { Express } from "express";
 /** The members library's error classes live in `features/members` (a Jini spec cannot import them), so the
  *  host names each class for the specs, which own the status each route answers it with. The classes are
  *  plain siblings: the order here is not significant. @complexity O(1). */
-export const classifyMemberError: MemberErrorClassifier = ({ err }, _optional = {}) => {
+const classifyMemberError: MemberErrorClassifier = ({ err }, _optional = {}) => {
   if (err instanceof MemberNotFoundError) return "not-found";
   if (err instanceof MemberConflictError) return "conflict";
   if (err instanceof MemberValidationError) return "validation";

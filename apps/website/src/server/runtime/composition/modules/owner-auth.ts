@@ -10,7 +10,7 @@ import type { CredentialsDeps } from "#src/server/routes/route-deps/credentials-
 import { identityServiceDepsFrom } from "#src/server/inbound/admin-http/routes/users/deps";
 
 /** Sign-in needs identity only; enrollment/verification also needs the site's existing sealer. */
-export type OwnerMfaRouteDeps = ClockDeps & IdentityDeps & Partial<Pick<CredentialsDeps,
+type OwnerMfaRouteDeps = ClockDeps & IdentityDeps & Partial<Pick<CredentialsDeps,
   "siteAssistantSecretSealer" | "siteAssistantSecretKeyring">>;
 
 /**

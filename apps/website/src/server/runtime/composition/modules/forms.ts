@@ -25,7 +25,7 @@ import { mailSenderIdentityFor } from "#src/platform/mail/index";
 import type { PositionalMailer as MailerPort, MailSenderIdentityPort } from "@jini-ai/platform/mail";
 import type { ServerModuleHandle } from "./types.js";
 
-export interface FormsModuleDeps {
+interface FormsModuleDeps {
   bus: EventBusPort;
   outbox?: import("@jini-ai/core/contracts/events").OutboxPort;
   fileCleanup?: Omit<Parameters<typeof registerFormAttachmentCleanup>[0], "bus">;

@@ -1,3 +1,4 @@
+import type { RouteDeps } from "#src/server/routes/types";
 import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import '#src/platform/site-dir/__tests__/helpers/isolated-catalog-home';
 import assert from 'node:assert/strict';
@@ -7,7 +8,7 @@ import { InMemoryMenuRepo, InMemoryNavLocationBindingRepo, type NavMenuEntry, Me
 import { MenuConflictError, MenuNotFoundError } from '@jini-ai/cms/navigation/node';
 import { dispatchJsonRequest } from '#src/server/__tests__/helpers/in-process-http';
 import { BASE, WS, fixture } from '#src/server/__tests__/helpers/admin-route-failures';
-import { registerAdminMenuAssignLocationRoute, type MenuRouteDeps } from '#src/server/runtime/composition/modules/menus';
+import { registerAdminMenuAssignLocationRoute } from '#src/server/runtime/composition/modules/menus';
 
 const path = `${BASE}/menus/menu/locations`;
 const now = '2026-10-20T00:00:00.000Z';
@@ -15,7 +16,7 @@ const now = '2026-10-20T00:00:00.000Z';
 for (const body of [undefined, null, {}, { locationKey: null }, { locationKey: '' }, { locationKey: ' \t ' }]) {
   test(`assign-location: rejects missing/blank key before authorization: ${JSON.stringify(body)}`, async () => {
     let calls = 0;
-    const authorize: MenuRouteDeps['authorize'] = async () => { calls++; return { allowed: true, reason: 'matched' }; };
+    const authorize: RouteDeps['authorize'] = async () => { calls++; return { allowed: true, reason: 'matched' }; };
     const { app } = fixture(registerAdminMenuAssignLocationRoute, { authorize });
     assert.deepEqual(await dispatchJsonRequest(app, 'POST', path, body), {
       status: 400, body: { error: 'locationKey is required' },
@@ -29,9 +30,9 @@ for (const body of [undefined, null, {}, { locationKey: null }, { locationKey: '
 }
 
 test('assign-location: denial uses the scoped permission and leaves the repository untouched', async () => {
-  const inputs: Parameters<MenuRouteDeps['authorize']>[0][] = [];
+  const inputs: Parameters<RouteDeps['authorize']>[0][] = [];
   let reads = 0;
-  const authorize: MenuRouteDeps['authorize'] = async (input) => {
+  const authorize: RouteDeps['authorize'] = async (input) => {
     inputs.push(input);
     return { allowed: false, reason: 'no_grant' };
   };
@@ -67,7 +68,7 @@ for (const { error, status, body } of failures) {
 }
 
 test('assign-location: authorization failures remain opaque', async () => {
-  const authorize: MenuRouteDeps['authorize'] = async () => { throw new Error('private authorization detail'); };
+  const authorize: RouteDeps['authorize'] = async () => { throw new Error('private authorization detail'); };
   const { app } = fixture(registerAdminMenuAssignLocationRoute, { authorize });
   assertAdminResponse({ actual: await dispatchJsonRequest(app, 'POST', path, { locationKey: 'primary' }), expected: {
     status: 500, body: { error: 'internal error' },
@@ -77,7 +78,7 @@ test('assign-location: authorization failures remain opaque', async () => {
 for (const locationKey of [' primary ', 0, false]) {
   test(`assign-location: coerces and trims ${JSON.stringify(locationKey)} and serializes displacement`, async () => {
     // why: the injected Clock port is `{ nowMs }` (@jini-ai/core primitives/time); a `nowIso` stub throws inside assignLocation.
-    const clock: MenuRouteDeps['clock'] = { nowMs: () => Date.parse(now), nowIso: () => now };
+    const clock: RouteDeps['clock'] = { nowMs: () => Date.parse(now), nowIso: () => now };
     const { app, deps } = fixture(registerAdminMenuAssignLocationRoute, {
       clock, menuRepo: new InMemoryMenuRepo({}), navLocationBindingRepo: new InMemoryNavLocationBindingRepo({}),
     });

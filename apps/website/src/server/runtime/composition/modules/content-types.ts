@@ -75,7 +75,7 @@ export type ContentTypesRouteDeps = Pick<
   "workspaceId" | "authorize" | "clock" | "idGen" | "outbox" | "bus" | "contentTypeRepo" | "contentTypeIndexProvisioner" | "entryRepo"
 >;
 
-export type ContentTypesRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: ContentTypesRouteDeps }, optional?: Record<string, never>) => void;
+type ContentTypesRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: ContentTypesRouteDeps }, optional?: Record<string, never>) => void;
 
 /** The admin surface's outward copy for a classified domain error is that error's own message. */
 const outwardErrorMessage = ({ error }: { error: Error }): string => error.message;

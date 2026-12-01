@@ -309,7 +309,7 @@ export const registerAdminMediaPatchProviderRoute: MediaProviderRouteRegistrar =
   mountAdminJsonRoute({ errors, app, spec: mediaPatchProviderRoute, deps: patchDeps }, adminRouteMountOptions({ operation: "routes/media/patch-provider", authorization: "direct" }));
 };
 
-export const registerAdminMediaBatchProvidersRoute: MediaProviderRouteRegistrar = ({ errors, app, deps }, _optional = {}) => {
+const registerAdminMediaBatchProvidersRoute: MediaProviderRouteRegistrar = ({ errors, app, deps }, _optional = {}) => {
   const applyProviderChanges: MediaBatchProvidersRouteDeps["applyProviderChanges"] = (required, _optional = {}) =>
     applyMediaProviderChanges({ deps: { ...MEDIA_CREDENTIAL_BINDINGS, ...mediaProviderStoreDeps({ deps }) }, ...required });
   const batchDeps = { ...mediaPortDeps({ deps }), applyProviderChanges, saveErrorMappings: MEDIA_PROVIDER_SAVE_ERRORS };
@@ -325,7 +325,7 @@ export const registerAdminMediaDeleteProviderRoute: MediaProviderRouteRegistrar 
 };
 
 /** The `RouteDeps` slice the usage route reads (the usage scan's repos plus the port fields). */
-export type MediaWhereUsedDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "mediaRepo" | "entryRefsRepo" | "postRepo">;
+type MediaWhereUsedDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "mediaRepo" | "entryRefsRepo" | "postRepo">;
 
 /** GET where-used (Jini spec `mediaWhereUsedRoute`). It read `deps.authorize` directly, never the
  *  publishing-credential override, so it mounts with `authorizeDirectOrRespond` semantics. The usage
@@ -339,7 +339,7 @@ export const registerAdminMediaWhereUsedRoute = ({ errors, app, deps }: { errors
 };
 
 /** The `RouteDeps` slice the URL import reads: the asset routes' deps plus the dedicated egress client. */
-export type MediaImportUrlRouteDeps = MediaRouteDeps & Pick<RouteDeps, "mediaImportHttpClient">;
+type MediaImportUrlRouteDeps = MediaRouteDeps & Pick<RouteDeps, "mediaImportHttpClient">;
 
 /** The bounded grid queries; the durable SQL media repo provides them, in-memory doubles do not. */
 type MediaGridQueries = Pick<SqlMediaRepo, "listGridPage" | "findGridItem" | "listGridTrashDeadlines">;

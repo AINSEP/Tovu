@@ -33,7 +33,7 @@ import { themePreviewServiceForHost } from "#src/server/runtime/lifecycle/site-p
 
 /** The card list's tier/apiVersion are copied verbatim from `DiscoveredTheme.manifest`, whose
  *  `ThemeTier` the wire's `HeadlessThemeTier` mirrors in lockstep; the spec only sees them as strings. */
-function presentationResponse(fields: PresentationResponseFields) {
+function presentationResponse(fields: PresentationResponseFields | PresentationPatchResponseFields, _optional: Record<string, never> = {}) {
   return toAdminPresentationResponse({ ...fields, availableThemes: fields.availableThemes as HeadlessThemeSummary[] });
 }
 
@@ -92,8 +92,7 @@ function presentationPatchDeps({ deps }: { deps: ContentRouteDeps }, _optional: 
     catalogThemeIds: () => validThemeIds({ themes: deps.themes }),
     findStoredTheme: ({ id }: { id: string }) => findStoredTheme({ themes: deps.themes, id }),
     requestThemePreviewRefresh: () => { requestThemePreviewRefresh({ themesDir: deps.themesDir, isReservedPath: isReservedThemePreviewPath }); },
-    toPresentationResponse: (fields: PresentationPatchResponseFields) =>
-      toAdminPresentationResponse({ ...fields, availableThemes: fields.availableThemes as HeadlessThemeSummary[] }),
+    toPresentationResponse: presentationResponse,
   };
 }
 

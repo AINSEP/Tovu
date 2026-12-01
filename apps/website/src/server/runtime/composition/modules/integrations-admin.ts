@@ -50,7 +50,7 @@ import type { RouteRegistration, ServerModuleHandle } from "./types.js";
  */
 export type IntegrationsRouteDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "clock" | "idGen" | "originRegistry"> & WebhooksDeps;
 
-export type IntegrationsRouteRegistrar = (required: { app: Express; deps: IntegrationsRouteDeps; errors: RouteErrorPorts }, optional?: Record<string, never>) => void;
+type IntegrationsRouteRegistrar = (required: { app: Express; deps: IntegrationsRouteDeps; errors: RouteErrorPorts }, optional?: Record<string, never>) => void;
 
 /**
  * The subscription-lifecycle deps every service bound below hands `#src/features/webhooks`

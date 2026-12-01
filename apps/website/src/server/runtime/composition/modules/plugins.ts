@@ -71,7 +71,7 @@ export interface PluginsRouteDeps {
   previewPluginBeforeSave: PluginBeforeSavePreview;
 }
 
-export type PluginsRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: PluginsRouteDeps }, optional?: Record<string, never>) => void;
+type PluginsRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: PluginsRouteDeps }, optional?: Record<string, never>) => void;
 
 /** The deps the list route reads; activation is only ever looked up, never written. */
 export type PluginsListRouteDeps = Pick<PluginsRouteDeps, "workspaceId" | "authorize" | "discoverPlugins" | "listPluginConflicts"> &

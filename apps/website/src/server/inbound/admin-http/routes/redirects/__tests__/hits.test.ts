@@ -1,3 +1,4 @@
+import type { RouteDeps } from "#src/server/routes/types";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
 import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
@@ -12,10 +13,9 @@ import {
   startTestServer,
 } from "#src/server/__tests__/helpers/http-test-server";
 import { registerAdminRedirectHitsRoute } from "#src/server/runtime/composition/modules/redirects";
-import type { RedirectRouteDeps } from "#src/server/runtime/composition/modules/redirects";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 
-function buildApp(depsOverrides: Partial<RedirectRouteDeps> = {}): express.Express {
+function buildApp(depsOverrides: Partial<RouteDeps> = {}): express.Express {
   const routeErrors = createRouteIncidentReporter().errors;
   const fakeRule = {
     id: "red-1",
@@ -29,9 +29,9 @@ function buildApp(depsOverrides: Partial<RedirectRouteDeps> = {}): express.Expre
     updatedAt: "2026-01-01T00:00:00Z",
   };
 
-  // `RedirectRouteDeps` is the full `RouteDeps`; start from the composed defaults and override only
+  // Start from the composed defaults and override only
   // the seams this route reads.
-  const deps: RedirectRouteDeps = {
+  const deps: RouteDeps = {
     ...createRouteDeps(),
     workspaceId: "ws-1",
     authorize: async () => ({ allowed: true, reason: "matched" }),

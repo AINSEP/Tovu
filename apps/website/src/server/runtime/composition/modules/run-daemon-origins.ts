@@ -13,7 +13,7 @@ import { assistantDaemonToken, previousAssistantDaemonConnection } from "../../l
 export interface RunDaemonAddress { url: string; token: string | undefined; pid?: number }
 interface PinnedRun { readonly runId: string; readonly principalId: string }
 /** The prior daemon's registry record as snapshotted at construction, or why reading it failed. */
-export type PreviousDaemonSnapshot = Promise<{ record: { url: string; pid: number; token?: string } | null } | { error: unknown }> | undefined;
+type PreviousDaemonSnapshot = Promise<{ record: { url: string; pid: number; token?: string } | null } | { error: unknown }> | undefined;
 export type RunDaemonOrigins = ReturnType<typeof createRunDaemonOrigins>;
 
 /** @complexity O(1) per lookup; O(w) retained addresses for w active run/principal watches. */
