@@ -19,14 +19,8 @@
  */
 import type { SitePreviewStore } from "./site-preview-store.js";
 
-/** A running site this server can screenshot: its public root URL and an identity for this run. */
-export interface SitePreviewTarget {
-  name: string;
-  /** The site's PUBLIC root, always a loopback URL this server built — never caller-supplied. */
-  url: string;
-  /** Changes on every restart (a pid), so a new run gets one fresh capture. */
-  lifecycle: string;
-}
+/** Capture targets come from the same producer the Sites HTTP route uses. */
+export type SitePreviewTarget = ReturnType<typeof import("@jini-ai/cms/admin-http/routes/sites/site-previews").sitePreviewTargets>[number];
 
 export interface SitePreviewCapturePort {
   /** The resized image bytes, or `null` on any failure. Must not throw. */
@@ -130,13 +124,13 @@ export function createSitePreviewService(
   return {
     versions({ sites, targets }) {
       const result: Record<string, number> = {};
-      const createdAtByName = new Map(sites.map((site) => [site.name, site.createdAt]));
+      const siteNames = new Set(sites.map((site) => site.name));
       for (const site of sites) {
         const version = usableVersion({ name: site.name, createdAt: site.createdAt });
         if (version !== null) result[site.name] = version;
       }
       for (const target of targets) {
-        if (!createdAtByName.has(target.name)) continue;
+        if (!siteNames.has(target.name)) continue;
         if (isDue({ target, version: result[target.name] ?? null })) queueState.enqueue(target);
       }
       return result;
