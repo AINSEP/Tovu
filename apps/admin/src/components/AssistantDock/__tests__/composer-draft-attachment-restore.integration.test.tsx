@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { ChatPane } from "@jini-ai/chat/react";
 import type { ChatAttachment, ChatTransport } from "@jini-ai/chat/core";
 
-import { createChatAttachmentValidator } from "@/lib/chat-attachment-liveness";
+import { createChatAttachmentValidator } from "@/lib/__tests__/support/chat-attachment-validator";
 
 /**
  * @file The end-to-end proof that this host's `validateAttachments` wiring actually restores a

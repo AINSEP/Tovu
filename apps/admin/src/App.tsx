@@ -181,7 +181,7 @@ function currentPanelId(route: Route): string {
  * Everything else still falls through to the panel id on purpose: a detail route reports its list
  * page (`/posts/abc` → `posts`), which is the nearest id an agent can actually act on.
  *
- * Values here must stay keys of `ADMIN_AGENT_PAGE_PATHS` wherever a published page exists for the
+ * Values here must stay keys of `listAdminAgentScreens()` wherever a published page exists for the
  * route, or the id an agent reads back is one `page.navigate` will refuse.
  */
 export function agentPageId(route: Route): string {

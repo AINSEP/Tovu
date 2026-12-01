@@ -1,3 +1,4 @@
+import type { ChatCleanupPreview, ChatCleanupResult } from "@jini-ai/chat/react/chat-cleanup/chat-cleanup.hooks";
 import { createConditionalHistoryRead } from "@jini-ai/chat/transports/http";
 import type { ChatMessage } from "@jini-ai/chat/core";
 import { ApiError, authenticatedAdminRequest, type AuthenticatedAdminRequestOptions } from "./admin-http/request";
@@ -102,13 +103,6 @@ export async function saveMessage({ conversationId, message }: { conversationId:
     CHAT_REQUEST_OPTIONS,
   );
 }
-
-/** A chat the server kept out of a cleanup, and why (`pinned`, `open`, `active`, `recoverable`, `changed`, `unknown`). */
-export interface ChatCleanupKept { id: string; title: string | null; reason: string }
-/** `POST cleanup/preview`'s answer: the server's own count, bytes and kept list, plus the token apply needs. */
-export interface ChatCleanupPreview { count: number; bytes: number; kept: ChatCleanupKept[]; previewToken: string }
-/** `cleanup/apply` and `delete-selected`; a `previewToken` means the same confirmed preview has more to delete. */
-export interface ChatCleanupResult { deleted: string[]; kept: ChatCleanupKept[]; previewToken?: string }
 
 /** Pins or unpins one chat (`PATCH /:id`); resolves the server's saved `pinned`, not the requested one. */
 export async function setConversationPinned({ id, pinned }: { id: string; pinned: boolean }, _optional: Record<string, never> = {}): Promise<{ id: string; pinned: boolean }> {

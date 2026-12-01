@@ -1,9 +1,8 @@
 /** Host bindings for the Jini redirects owner; authentication stays with mediaTransport. */
 import { createHttpRedirectsApi, type RedirectsTransportPort } from '@jini-ai/admin/redirects/adapters/http';
 import { REDIRECTS_RESOURCE, type AdminRedirectsPort, type RedirectsEventsPort, type RedirectsTranslate } from '@jini-ai/admin/redirects';
-import { AdminApiError } from '@jini-ai/core/admin-runtime';
 import { hasPermission } from '@jini-ai/ui/panel-kit';
-import { ApiError } from '../../lib/admin-http/request';
+import { toAdminApiError } from '../../lib/admin-http/request';
 import { WORKSPACE_ID } from '@jini-ai/admin/shell/lib/admin-http/config';
 import { contentRefreshApplies, subscribeToContentRefresh } from '@jini-ai/admin/shell/lib/content-refresh-bus';
 import { serverLabel } from '@jini-ai/admin/shell/lib/status-labels';
@@ -33,10 +32,7 @@ export function createRedirectsHostPorts({ transport }: { transport: RedirectsTr
       try {
         return await transport.request<T>(required, optional);
       } catch (error) {
-        // Jini's formatter recognizes its own typed error. An empty host message must still
-        // use the original screen fallback; raw bodies may carry route-specific detail.
-        if (error instanceof ApiError) throw new AdminApiError({ message: error.message, status: error.status }, { code: error.code, body: error.body });
-        throw error;
+        toAdminApiError({ error });
       }
     },
   };

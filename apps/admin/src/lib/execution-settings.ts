@@ -134,11 +134,6 @@ export function clearLegacyLocalCredential(): void {
   }, fallback: undefined, step: "Clear legacy execution credential" });
 }
 
-/** Compatibility wrapper for config/credential reads; the package owns the shape guard. */
-function requireData<T>({ response, callSite }: { response: { data?: T | null } | null | undefined; callSite: string }, _optional: Record<string, never> = {}): T {
-  return requireExecutionResponseData({ response, callSite }, {});
-}
-
 /**
  * Reads the calling admin's OWN stored BYOK credential view — `isSet`/`masked`/the non-secret
  * fields, never the key. Thin wrapper so callers do not reach into `api.ts` directly; mirrors
@@ -155,7 +150,7 @@ function requireData<T>({ response, callSite }: { response: { data?: T | null } 
  * @overallScore 100
  */
 export async function loadAdminExecutionCredential(): Promise<AdminExecutionCredential> {
-  return requireData({ response: await aiAssistantApi.getAdminExecutionCredential(), callSite: "getAdminExecutionCredential" });
+  return requireExecutionResponseData({ response: await aiAssistantApi.getAdminExecutionCredential(), callSite: "getAdminExecutionCredential" });
 }
 
 /**
@@ -173,7 +168,7 @@ export async function loadAdminExecutionCredential(): Promise<AdminExecutionCred
 export async function saveAdminExecutionCredential(
   patch: AdminExecutionCredentialPatch,
 ): Promise<AdminExecutionCredential> {
-  return requireData({ response: await aiAssistantApi.setAdminExecutionCredential(patch), callSite: "setAdminExecutionCredential" });
+  return requireExecutionResponseData({ response: await aiAssistantApi.setAdminExecutionCredential(patch), callSite: "setAdminExecutionCredential" });
 }
 
 export const DEFAULT_EXECUTION_CONFIG: ExecutionConfig = {
@@ -190,7 +185,7 @@ export const DEFAULT_EXECUTION_CONFIG: ExecutionConfig = {
 
 const executionSettingsLedger = createExecutionSettingsLedger({
   port: {
-    getSettingsEffective: async (input) => requireData({ response: await settingsApi.getSettingsEffective(input), callSite: "getSettingsEffective" }),
+    getSettingsEffective: async (input) => requireExecutionResponseData({ response: await settingsApi.getSettingsEffective(input), callSite: "getSettingsEffective" }),
     setSetting: (input) => settingsApi.setSetting(input),
   },
   defaults: DEFAULT_EXECUTION_CONFIG,
@@ -213,7 +208,6 @@ const executionHttpAdapter = createExecutionHttpAdapter({ transport: {
   testExecutionAgent: (input) => aiAssistantApi.testExecutionAgent(input),
   listExecutionModels: (input) => aiAssistantApi.listExecutionModels(input),
 } }, {});
-export type { CreateExecutionPortOptions } from "@jini-ai/ui";
 /** Existing screens retain their flags; the package boundary receives two objects. */
 export function createExecutionPort(input: CreateExecutionPortOptions = {}, _options = {}): ExecutionPort {
   return executionHttpAdapter.createPort({}, input);

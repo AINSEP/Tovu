@@ -2,10 +2,8 @@ import { afterEach, describe, expect, it, vi, type Mock } from "vitest";
 
 import type { ChatAttachment } from "@jini-ai/chat/core";
 
-import {
-  MAX_PROBED_ATTACHMENTS,
-  createChatAttachmentValidator,
-} from "../chat-attachment-liveness";
+import { MAX_PROBED_ATTACHMENTS } from "../chat-attachment-liveness";
+import { createChatAttachmentValidator } from "./support/chat-attachment-validator";
 
 /**
  * @file `createChatAttachmentValidator` — the host half of `ChatPaneProps.validateAttachments`.

@@ -3,7 +3,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { ADMIN_AGENT_PAGE_PATHS, buildAdminAgentPages, listAdminAgentScreens, type AdminAgentScreen } from "../agent-pages";
+import { buildAdminAgentPages, listAdminAgentScreens, type AdminAgentScreen } from "../agent-pages";
+
+const ADMIN_AGENT_PAGE_PATHS: Readonly<Record<string, string>> = Object.fromEntries(listAdminAgentScreens().map(screen => [screen.id, screen.path]));
 
 /**
  * @file Drift guard for `apps/website/src/features/site-inspection/admin-screens.generated.ts`, the

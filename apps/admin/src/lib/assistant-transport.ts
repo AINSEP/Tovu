@@ -4,14 +4,14 @@ import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
 import { promptWithSelectedSkills } from "@jini-ai/admin/screens/plugins/selected-skills";
 import { browserQueuedStartPorts, startQueuedDaemonRun } from "@jini-ai/admin/shell/lib/queued-daemon-start";
 import { withAcceptanceCancellation } from "@jini-ai/admin/shell/lib/acceptance-cancellation";
-import { browserDurableSubscriptionPorts, durableRunBindings, followDurableRun } from "./durable-run-subscription";
+import { browserDurableSubscriptionPorts, durableRunBindings, followDurableRun, sendPendingRunCancellation } from "./durable-run-subscription";
 import { agUiRunClient } from "./assistant-transport-ag-ui";
 import { RUN_NOTICES } from "@tovu/assistant-run-events";
 import { adminStreamActivity, trackTransportActivity, type StreamActivity } from "@jini-ai/admin/shell/lib/stream-activity";
 import { uniqueId } from "@jini-ai/admin/shell/lib/unique-id";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import { adminLogger } from "./shell-collaborators";
-export { parseUsageEvent, terminalFailureError, terminalOutcomeNotice, terminalReasonNotice, translateRunAgentPayload } from "@tovu/assistant-run-events";
+export { parseUsageEvent, terminalFailureError, terminalOutcomeNotice, translateRunAgentPayload } from "@tovu/assistant-run-events";
 
 
 /** Product endpoints and projections; Jini owns the chat transport lifecycle. */
@@ -21,13 +21,13 @@ const client = createAssistantTransportClient({ ports: {
  fetch: (url, init) => fetch(url, init),
  mintId: () => uniqueId(),
  projectPrompt: ({ prompt, context }) => promptWithSelectedSkills({ prompt, context }),
- projectInput: ({ input }) => withSelectedSkillGuidance(input),
+ projectInput: ({ input }) => withSelectedSkillGuidance({ input }),
  bindRun: ({ runId, binding }) => { durableRunBindings.set(runId, binding); },
  runBinding: ({ runId }) => durableRunBindings.get(runId),
  followRun: ({ runId, handlers, signal }) => { followDurableRun({ runId, handlers, signal, binding: durableRunBindings.get(runId), ports: browserDurableSubscriptionPorts({}, {}) }, {}); },
  acceptRun: ({ body, signal, requestSignal, messageId, conversationId }) => withAcceptanceCancellation({ signal,
   start: () => startQueuedDaemonRun({ body, signal: requestSignal, ports: browserQueuedStartPorts({ orFallback }, {}) }, {}),
-  cancel: async () => { await fetch(RUNS_URL + "/pending/cancel", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messageId, conversationId }) }); },
+  cancel: async () => { await sendPendingRunCancellation({ messageId, conversationId }); },
   logger: adminLogger,
  }, {}),
  agUi: agUiRunClient,
@@ -155,8 +155,9 @@ function jiniHostOptions(options: CreateTovuAssistantTransportOptions): JiniHost
 }
 
 /** Provider dispatch receives an augmented copy; persistence/title derivation sees the original. */
-function withSelectedSkillGuidance(input: StartRunInput): StartRunInput {
+function withSelectedSkillGuidance({ input }: { input: StartRunInput }, _optional: Record<string, never> = {}): StartRunInput {
   // Jini refuses a turn with no user message before projecting, so the newest user message exists.
-  const userIndex = input.history.map((message) => message.role).lastIndexOf("user");
+  let userIndex = input.history.length - 1;
+  while (userIndex >= 0 && input.history[userIndex]?.role !== "user") userIndex -= 1;
   return { ...input, history: input.history.map((message, index) => index === userIndex ? { ...message, content: promptWithSelectedSkills({ prompt: message.content, context: input.context }) } : message) };
 }

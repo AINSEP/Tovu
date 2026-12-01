@@ -1,8 +1,10 @@
-import { render, screen, within } from "@/__tests__/fetch-query-render";
+import { render, screen, within, fireEvent, waitFor } from "@/__tests__/fetch-query-render";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Security } from "../Security";
+import { ownerMfaPort, ownerPasskeySettingsPort, ownerRecoveryPort } from "../../../lib/owner-clients";
+import { tSecurity } from "../../../lib/i18n-common";
 import { SITE_KEY_MANAGE_PERMISSION } from "../rules";
 import type { AccessTokensController } from "@jini-ai/admin/security/host/hooks/use-access-tokens.hooks";
 import type { SecurityPermissionsController } from "@jini-ai/admin/security/host/hooks/use-security-permissions.hooks";
@@ -199,5 +201,63 @@ describe("Security — default permissions wiring", () => {
     render(<Security tabId="site-key" useAccessTokensHook={() => makeAccessTokens()} useSiteKeyHook={() => makeSiteKey()} />);
     expect(await screen.findByRole("tab", { name: /Site key/ })).toHaveAttribute("aria-selected", "true");
     expect(urls).toContain("/api/admin/v1/auth/me");
+  });
+});
+
+// The retired module host used to own these assertions; exercise the route that users open.
+describe("Security — live owner controls", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  function prepareOwner(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
+    const codes = Array.from({ length: 10 }, (_, index) => `fixture-code-${index + 1}`);
+    vi.spyOn(ownerMfaPort, "status").mockResolvedValue({ isOwner: true, available: true, enrolled: false });
+    vi.spyOn(ownerPasskeySettingsPort, "status").mockResolvedValue({ isOwner: true, credentials: [] });
+    vi.spyOn(ownerRecoveryPort, "status").mockResolvedValue({ isOwner: true, available: true, desktopOwnerReset: true });
+    const issue = vi.spyOn(ownerRecoveryPort, "issue").mockResolvedValue({ codes });
+    const reset = vi.spyOn(ownerRecoveryPort, "reset").mockResolvedValue(undefined);
+    return { codes, issue, reset };
+  }
+
+  it("renders TOTP, recovery codes and passkeys in order, and issues all ten codes", async () => {
+    const { codes, issue } = prepareOwner();
+    renderPage({ canManageSiteKey: false });
+    await screen.findByRole("heading", { name: "Passkeys" });
+    await screen.findByRole("heading", { name: "Recovery codes" });
+    await screen.findByRole("heading", { name: "Authenticator app" });
+    const headings = screen.getAllByRole("heading", { level: 3 }).map(heading => heading.textContent);
+    expect(headings.slice(0, 3)).toEqual(["Authenticator app", "Recovery codes", "Passkeys"]);
+    const recovery = screen.getByRole("heading", { name: "Recovery codes" }).closest("section")!;
+    fireEvent.change(within(recovery).getAllByLabelText("Current owner password")[0]!, { target: { value: "fixture-password" } });
+    fireEvent.click(within(recovery).getByRole("button", { name: "Generate recovery codes" }));
+    await waitFor(() => expect(issue).toHaveBeenCalledTimes(1));
+    for (const code of codes) expect(await within(recovery).findByText(code, { exact: false })).toBeInTheDocument();
+  });
+
+  it("resets the owner password only after matching confirmation", async () => {
+    const { reset } = prepareOwner();
+    const user = userEvent.setup();
+    renderPage({ canManageSiteKey: false });
+    await user.click(await screen.findByText("Reset owner password", { selector: "summary" }));
+    await user.type(screen.getByLabelText("New owner password", { selector: "input" }), "fixture-new-password");
+    const confirmation = screen.getByLabelText("Confirm new owner password", { selector: "input" });
+    const submit = screen.getByRole("button", { name: "Reset password and sign out sessions" });
+    await user.type(confirmation, "wrong-confirmation");
+    await user.click(submit);
+    expect(screen.getByText(/The passwords do not match/)).toBeInTheDocument();
+    expect(reset).not.toHaveBeenCalled();
+    await user.clear(confirmation);
+    await user.type(confirmation, "fixture-new-password");
+    await user.click(submit);
+    expect(reset).toHaveBeenCalledExactlyOnceWith({ password: "fixture-new-password" });
+    expect(await screen.findByText("Owner password reset. All sessions and recovery codes were invalidated. Reopen the site or sign in with your new password.")).toBeInTheDocument();
+  });
+
+  it("keeps pending owner copy localized through the live screen's injected locale hook", () => {
+    vi.spyOn(ownerRecoveryPort, "status").mockReturnValue(new Promise(() => {}));
+    const useLocale = vi.fn(() => "es");
+    render(<Security useAdminLocaleHook={useLocale} useSecurityPermissionsHook={() => makePermissions(false)}
+      useAccessTokensHook={() => makeAccessTokens()} useSiteKeyHook={() => makeSiteKey()} />);
+    expect(screen.getByText(tSecurity({ locale: "es", key: "Loading owner recovery…" }))).toBeInTheDocument();
+    expect(useLocale).toHaveBeenCalled();
   });
 });

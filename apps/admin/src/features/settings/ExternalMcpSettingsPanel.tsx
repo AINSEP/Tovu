@@ -16,7 +16,7 @@ import { useT as useKitT } from "@jini-ai/admin/react/kit";
 import { EXTERNAL_MCP_PICKER_COLLABORATORS } from "./hooks/use-external-mcp-tool-picker.hooks";
 import { useExternalMcpAddForm, useExternalMcpDriftCopy } from "./ExternalMcpSettingsPanel.hooks";
 import { useWiredExternalMcpAdmissions } from "./hooks/use-external-mcp-admissions.hooks";
-import { EXTERNAL_MCP_PRODUCT_VARS } from "../../integrations/jini-admin/settings-external-mcp-copy";
+import { SETTINGS_EXECUTION_PRODUCT_VARS } from "../../integrations/jini-admin/settings-execution-copy";
 import { useHostExternalMcpOAuthConnect } from "../../integrations/jini-admin/settings-external-mcp-oauth-connect.hooks";
 import { buildExternalMcpRemoveConfirmCopy, isBuiltInExternalMcpSource, buildExternalMcpFieldSpecs, EXTERNAL_MCP_ADD_FORM_HANDLE, externalMcpNeedsSignIn, resolveExternalMcpEffectiveAuthMode, buildExternalMcpCardHandles, resolveExternalMcpEffectiveTransport } from "@jini-ai/admin/screens/settings/rules";
 
@@ -50,7 +50,7 @@ export const deps: ExternalMcpSettingsPanelProps["deps"] = {
   resolveExternalMcpEffectiveTransport, resolveExternalMcpEffectiveAuthMode,
   parseSavedToolNames, grantWriteFieldValue, describeDriftHeadline,
   buildExternalMcpRemoveConfirmCopy, driftCopy: EXTERNAL_MCP_DRIFT_COPY,
-  pickerCollaborators: EXTERNAL_MCP_PICKER_COLLABORATORS, EXTERNAL_MCP_PRODUCT_VARS,
+  pickerCollaborators: EXTERNAL_MCP_PICKER_COLLABORATORS, EXTERNAL_MCP_PRODUCT_VARS: SETTINGS_EXECUTION_PRODUCT_VARS,
   EXTERNAL_MCP_ADD_FORM_HANDLE,
 };
 

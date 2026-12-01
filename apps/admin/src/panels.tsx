@@ -608,7 +608,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     // `themes` and `appearance` below both render `Themes`: two accepted spellings, one screen,
     // kept as two panel ids (rather than one panel with two routes) because they are two
     // independently agent-reachable pages at two independent URLs, exactly as `SECTIONS` and
-    // `ADMIN_AGENT_PAGE_PATHS` both treated them before. The `appearance` SPELLING is legacy here
+    // `listAdminAgentScreens()` both treated them before. The `appearance` SPELLING is legacy here
     // and should not grow: `admin-ui` below holds the admin Appearance feature (restyling the
     // admin's own chrome), and this screen is about SITE themes — which is why the module it lives
     // in is `features/themes/`, not `features/appearance/`.

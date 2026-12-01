@@ -13,13 +13,7 @@ import { ADMIN_BASE } from "@jini-ai/admin/shell/lib/router";
  * here ever throws into the caller: telemetry must not become the next error.
  */
 
-import { createBrowserTelemetry as createCollector, type BrowserTelemetryDeps } from "@jini-ai/admin/browser";
-import type { BrowserTelemetry } from "@jini-ai/admin/browser";
-
-/** Bind the host's initial route; Jini owns collection, dedupe, caps and debounce. */
-export function createBrowserTelemetry(deps: BrowserTelemetryDeps, options: { maxErrorsPerMinute?: number; pageviewDelayMs?: number } = {}): BrowserTelemetry {
-  return createCollector(deps, { ...options, initialRoute: ADMIN_BASE });
-}
+import { createBrowserTelemetry } from "@jini-ai/admin/browser";
 
 /** The admin's one telemetry instance, posting through the shared API client. Under Vitest it
  * sends nothing: every screen test renders `App`, and an extra POST would land in their fetch fakes. */
@@ -30,5 +24,5 @@ export const adminTelemetry = createBrowserTelemetry({
   nowMs: () => Date.now(),
   setTimer: (fn, ms) => setTimeout(fn, ms),
   clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-});
+}, { initialRoute: ADMIN_BASE });
 

@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
 import { useHostAdminLocale } from "@/hooks/admin-locale-dependencies.hooks";
 import { FormsList } from "@jini-ai/admin/screens/forms";
-import { AdminModulesContext, createHostAdminScope } from "../../../integrations/jini-admin/modules.hooks";
+import { createHostAdminScope } from "../../../integrations/jini-admin/modules.hooks";
+import { AdminModulesContext } from "../../../integrations/jini-admin/module-context";
 import { formsMount } from "../../../integrations/jini-admin/panel-mounts";
 
 /**

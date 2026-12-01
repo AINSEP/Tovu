@@ -2,8 +2,8 @@ import { shouldRetryAfterReconnect } from "@jini-ai/admin/browser/server-reconne
 import { decodeApiError } from "@jini-ai/protocol";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { createAdminHttp } from "@jini-ai/admin/shell/lib/admin-http/request";
-import type { AdminHttpOptions } from "@jini-ai/core/admin-runtime";
 import { AdminApiError } from "@jini-ai/core/admin-runtime";
+import type { AdminHttpOptions } from "@jini-ai/core/admin-runtime";
 
 import { adminFailureChannel, isPageWideFailure, publishAdminFailure } from "../admin-failure-channel";
 import { isPageUnloading } from "@jini-ai/admin/shell/lib/page-lifecycle";
