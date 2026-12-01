@@ -70,7 +70,7 @@ export function bindPluginSourceTools({ deps, surfaces }: { deps: Pick<PluginsTo
       details: [{ label: 'Plugin', value: target.id }, { label: 'Draft file', value: target.path }], confirmLabel: 'Delete', cancelLabel: 'Cancel' }) };
 }
 
-/** Bind only the identity reads needed by the compatibility helper; no confirmation transport. */
+/** Bind the identity reads and fingerprint used by plugin management approvals. */
 export function bindPluginApprovalIdentity({ deps }: { deps: PluginsToolDeps }, _optional: Record<string, never> = {}): Pick<PluginManagementToolsRequired<HumanConfirmSpec>, 'discoverPlugins' | 'approvalFingerprint'> & { agentPlugins: ReturnType<typeof bindAgentPluginIdentity> } {
   return {
     discoverPlugins: deps.discoverPlugins,

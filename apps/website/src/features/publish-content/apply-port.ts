@@ -18,7 +18,7 @@ import type { TovuPublishPorts } from "./tovu-publish-ports.js";
  * whole run.
  *
  * This type exists so that failure is impossible to ship. A composition root that forgets a type's
- * port now fails to COMPILE at {@link toPublishContentApplyDeps} instead of failing at run time —
+ * port now fails to COMPILE against {@link PublishContentApplyDeps} instead of failing at run time —
  * which is what happened when `media` landed: both roots kept building a bag from the fields `post`
  * needed, media's `pack()` silently returned nothing, and the type could not travel at all.
  */
@@ -26,21 +26,6 @@ export type PublishContentApplyDeps = Omit<PublishContentDeps, "ports"> &
   Required<Pick<PublishContentDeps, "outbox" | "changeSets" | "authorize">> & {
     readonly ports: TovuPublishPorts;
   };
-
-/**
- * The composition roots' one way to build {@link createPublishContentApplyPort}'s deps bag.
- *
- * Identity in behaviour, load-bearing in TYPE: it is the single place the apply bag's completeness
- * contract is stated, so `server/runtime/composition/deps.ts` (SQLite) and
- * `server/runtime/composition/app.ts` (in-memory) cannot drift apart or silently skip a type's
- * ports. Adding a port to {@link PublishContentApplyDeps} makes every root that has not supplied it
- * a compile error — the whole point.
- *
- * @complexity O(1) — no work; the type checking is the function.
- */
-export function toPublishContentApplyDeps(required: PublishContentApplyDeps, _optional = {}): PublishContentApplyDeps {
-  return required;
-}
 
 /**
  * This site's values for the apply loop's injected seams: its publishable-type registry, its

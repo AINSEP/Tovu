@@ -28,7 +28,7 @@ function depsWith(record: PublishContentPeerRecord | null): PublishDestinationCr
   if (record) repo.findById = async ({ workspaceId, id }) =>
     workspaceId === record.workspaceId && id === record.id ? record : null;
   const keyring = new InMemoryKeyring();
-  return { repo, sealer: new AesGcmSecretSealer({ keyring }), keyring, httpClient: { send: async () => assert.fail("no live HTTP request expected") } };
+  return { publishContentPeerRepo: repo, siteAssistantSecretSealer: new AesGcmSecretSealer({ keyring }), siteAssistantSecretKeyring: keyring, publishContentPeerHttpClient: { send: async () => assert.fail("no live HTTP request expected") } };
 }
 
 function sessionAnswering(workspaceId: string, calls: unknown[]) {
@@ -70,10 +70,10 @@ test("a row with a sealed key takes the explicit-peer path: no handshake, and an
   const calls: unknown[] = [];
   const deps = depsWith(null);
   const { id } = await createPublishContentPeer({
-    deps: { ...deps, clock: { nowMs: () => 0 }, idGen: { newId: () => "dest-1" } },
+    deps: { repo: deps.publishContentPeerRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: { nowMs: () => 0 }, idGen: { newId: () => "dest-1" } },
     input: { workspaceId: WS, label: "destination.test", baseUrl: "https://destination.test", remoteWorkspaceId: "dest-ws", apiKey: "fixture-key" },
   });
-  deps.sealer.open = async () => { throw new Error("private decrypt failure"); };
+  deps.siteAssistantSecretSealer.open = async () => { throw new Error("private decrypt failure"); };
   await assert.rejects(
     resolvePublishDestinationCredential({ deps, input: { workspaceId: WS, id } }, { openSession: sessionAnswering("dest-ws", calls) }),
     (error: unknown) => error instanceof PublishContentPeerSecretStoreUnconfiguredError

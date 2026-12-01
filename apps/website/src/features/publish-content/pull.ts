@@ -4,10 +4,10 @@ import { pullBlobsFromPeer, pullBundleFromPeer } from "./peer-transport-binding.
 
 /** Ports shared by the HTTP pull route and assistant tools. Credentials come only from saved peers. */
 export interface PublishContentPullDeps extends PeerPullDeps {
-  publishContentPeerRepo: PublishDestinationCredentialDeps["repo"];
-  publishContentPeerHttpClient: PublishDestinationCredentialDeps["httpClient"];
-  siteAssistantSecretSealer: PublishDestinationCredentialDeps["sealer"];
-  siteAssistantSecretKeyring: PublishDestinationCredentialDeps["keyring"];
+  publishContentPeerRepo: PublishDestinationCredentialDeps["publishContentPeerRepo"];
+  publishContentPeerHttpClient: PublishDestinationCredentialDeps["publishContentPeerHttpClient"];
+  siteAssistantSecretSealer: PublishDestinationCredentialDeps["siteAssistantSecretSealer"];
+  siteAssistantSecretKeyring: PublishDestinationCredentialDeps["siteAssistantSecretKeyring"];
 }
 
 /**
@@ -18,12 +18,7 @@ export interface PublishContentPullDeps extends PeerPullDeps {
  */
 export const pullAndStageFromPeer = createPullAndStageFromPeer<PublishContentPullDeps>({
   host: {
-    resolveCredential: ({ deps, input }) => resolvePublishDestinationCredential({ deps: {
-      repo: deps.publishContentPeerRepo,
-      sealer: deps.siteAssistantSecretSealer,
-      keyring: deps.siteAssistantSecretKeyring,
-      httpClient: deps.publishContentPeerHttpClient,
-    }, input }),
+    resolveCredential: resolvePublishDestinationCredential,
     pullBundleFromPeer,
     pullBlobsFromPeer,
   },
