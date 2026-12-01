@@ -1,3 +1,4 @@
+import type { AdminSiteListEntry } from "@jini-ai/core/contracts/site/admin-sites";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import fs from "node:fs";
 import { createdAtFromStat } from "./key-only-site-meta.js";
@@ -57,19 +58,8 @@ import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 export const SITE_NAME_PATTERN = /^[a-z0-9-]+$/;
 const MAX_SITE_NAME_LENGTH = 100;
 
-export interface SiteListEntry {
-  /** The folder name under `sites/` — also the stable identifier `activateSite`'s route takes. */
-  name: string;
-  /** Absolute path to `sites/<name>/`. */
-  dir: string;
-  /** `config.json.name` — the site's own display name (may differ from the folder name). */
-  displayName: string;
-  /** `.site-meta.json.createdAt`, from `initSite`'s own commit-marker write. */
-  createdAt: string;
-  /** True when `dir` is the site THIS process is currently bound to (`resolveSiteRoot()`), i.e.
-   *  the one that would still be served by a request handled right now, not any pending choice a
-   *  not-yet-actioned `activateSite` call may have persisted for the NEXT boot. */
-  active: boolean;
+/** The shared Sites row plus the host's stable identity and complete running lease. */
+export interface SiteListEntry extends Omit<AdminSiteListEntry, "running"> {
   id?: string;
   running?: DirectoryRunningRecord | null;
 }

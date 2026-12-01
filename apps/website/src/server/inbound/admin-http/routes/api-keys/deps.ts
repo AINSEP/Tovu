@@ -2,7 +2,7 @@ import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
 
 import { API_KEY_SESSION_CREDENTIAL_GATE } from "@jini-ai/user-management/admin-http/routes/api-keys/shared";
-import type { IdentityRepos } from "@jini-ai/core/contracts/site/user-management";
+import { identityReposFrom } from "../users/deps.js";
 import type { ApiKeyServiceDeps } from "@jini-ai/user-management/identity/api-key-service";
 import type { AdminJsonRouteMountOptions, AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteDeps } from "#src/server/routes/types";
@@ -48,26 +48,10 @@ export type ApiKeysRouteDeps = Pick<
 /** Registrar signature for the api-keys route modules (mirrors `UsersRouteRegistrar`). */
 export type ApiKeysRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: ApiKeysRouteDeps }, optional?: Record<string, never>) => void;
 
-/** Assemble the `IdentityRepos` bag identity functions expect from `RouteDeps`'s flat fields. */
-function identityReposFrom(deps: ApiKeysRouteDeps): IdentityRepos {
-  return {
-    transactions: deps.transactions,
-    principals: deps.principalRepo,
-    users: deps.userRepo,
-    sessions: deps.sessionRepo,
-    roles: deps.roleRepo,
-    policies: deps.policyRepo,
-    policyPermissions: deps.policyPermissionRepo,
-    rolePolicies: deps.rolePolicyRepo,
-    principalRoles: deps.principalRoleRepo,
-    principalPolicies: deps.principalPolicyRepo,
-  };
-}
-
 /** Assemble the `ApiKeyServiceDeps` bag `api-key-service.ts`'s transitions expect. */
 export function apiKeyServiceDepsFrom(deps: ApiKeysRouteDeps): ApiKeyServiceDeps {
   return {
-    repos: identityReposFrom(deps),
+    repos: identityReposFrom({ deps }),
     hasher: deps.passwordHasher,
     clock: { nowMs: () => Date.parse(deps.clock.nowIso()) },
     idGen: deps.idGen,

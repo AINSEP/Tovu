@@ -1,3 +1,4 @@
+import { identityReposFrom } from "./routes/users/deps.js";
 import { readAuthorizationCredential } from "./authorization-header.js";
 import { registerOwnerPasskeyRoutes } from './owner-passkey-routes.js';
 import { ownerMfaDepsFrom } from "#src/server/runtime/composition/modules/owner-auth";
@@ -14,7 +15,7 @@ import {
   type AuthRequest, type AuthSessionOptions, type BootRedemption,
 } from "@jini-ai/user-management/admin-http/auth";
 
-import type { PrincipalKind as IdentityPrincipalKind, IdentityRepos, PrincipalRecord } from "@jini-ai/core/contracts/site/user-management";
+import type { PrincipalKind as IdentityPrincipalKind, PrincipalRecord } from "@jini-ai/core/contracts/site/user-management";
 import {
   beginOwnerLogin,
   beginPrincipalSignIn,
@@ -37,7 +38,6 @@ import { createBootSessionTokenStore } from "@jini-ai/user-management/identity/b
 import { redeemBootSessionToken } from "#src/features/identity/boot-session-token-binding";
 import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
-import { asyncRoute } from "../../../platform/express/async-route.js";
 import { allowsLocalOwnerSignInRequest, bootLocalOwnerSignIn, type LocalOwnerSignInPolicy } from "../../runtime/boot/local-owner-signin.js";
 import { DEFAULT_OWNER_PASSWORD } from "#src/platform/site-dir/index";
 import { callerMayManageUserTrash, principalHoldsBuiltinAdminRole, principalHoldsOwnerWildcard } from "@jini-ai/user-management/identity/delete-user-service";
@@ -87,7 +87,7 @@ import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
  * `requireAdminSession`/`registerAuthRoutes` are middleware/route factories
  * that close over the identity repos + hasher + the `identityReady` seed
  * promise (`registerAuthRoutes` still takes the full `RouteDeps` bag it's
- * registered against; `requireAdminSession`/`currentPrincipal` take only
+ * registered against; `requireAdminSession`/`currentCredential` take only
  * `SessionAuthDeps` — see that type's own doc) — the composition roots
  * (`apps/website/src/server/runtime/composition/app.ts`) pass `routeDeps` in either way, since `RouteDeps` is a
  * strict superset of `SessionAuthDeps`. Not a port (ADR-006): one real
@@ -157,32 +157,16 @@ interface AuthenticatedCredential {
 }
 
 /**
- * Deps `requireAdminSession`/`currentPrincipal` actually need: the identity repos (9 fields) plus
+ * Deps `requireAdminSession`/`currentCredential` actually need: the identity repos (9 fields) plus
  * clock/idGen for `identity/*`'s `login`/`logout`/`validateSession`. Narrower than full `RouteDeps` —
  * see `routes/types.ts`'s `ClockDeps`/`IdentityDeps` doc for why this Slice-1 extraction exists.
  */
 type SessionAuthDeps = IdentityDeps & ClockDeps;
 
-/** Assemble the `IdentityRepos` bag `identity/*` functions expect from `RouteDeps`'s flat fields. */
-function identityReposFrom(deps: IdentityDeps): IdentityRepos {
-  return {
-    transactions: deps.transactions,
-    principals: deps.principalRepo,
-    users: deps.userRepo,
-    sessions: deps.sessionRepo,
-    roles: deps.roleRepo,
-    policies: deps.policyRepo,
-    policyPermissions: deps.policyPermissionRepo,
-    rolePolicies: deps.rolePolicyRepo,
-    principalRoles: deps.principalRoleRepo,
-    principalPolicies: deps.principalPolicyRepo,
-  };
-}
-
 /** Bind the host's ISO clock and the required bearer strategy to Jini's auth ports. */
 function authServiceDepsFrom(deps: SessionAuthDeps): AuthServiceDeps {
   return {
-    repos: identityReposFrom(deps),
+    repos: identityReposFrom({ deps }),
     ...(deps.mfaStore ? { mfaStore: deps.mfaStore } : {}),
     hasher: deps.passwordHasher,
     clock: { nowMs: () => Date.parse(deps.clock.nowIso()) },
@@ -281,18 +265,6 @@ export async function currentCredential({ deps, req }: { deps: SessionAuthDeps; 
   return authenticated && isOperatorPrincipal(authenticated.principal)
     ? { principal: authenticated.principal, kind: "api_key" }
     : null;
-}
-
-/**
- * Resolve the current request's credential to its principal, discarding which credential it was.
- * Thin wrapper over `currentCredential` — kept because callers that only ever needed "who is
- * calling" should not have to destructure a shape they ignore.
- *
- * @complexity O(1) — see `currentCredential`.
- * @overallScore 100
- */
-async function currentPrincipal({ deps, req }: { deps: SessionAuthDeps; req: Request }, options: { localOwnerSignIn?: LocalOwnerSignInPolicy } = {}): Promise<OperatorPrincipalRecord | null> {
-  return (await currentCredential({ deps, req }, options))?.principal ?? null;
 }
 
 /**
@@ -536,7 +508,7 @@ export function registerAuthRoutes({ app, deps, errors }: { app: Express; deps: 
   const loginRateLimiter = createRateLimiter({ profile: LOGIN_STRICT, clock: { nowMs: () => Date.parse(deps.clock.nowIso()) } });
 
   registerOwnerRecoveryRoutes({ errors, app, deps, limiter: loginRateLimiter,
-    authenticate: ({ req }) => currentPrincipal({ deps, req }, { localOwnerSignIn }),
+    authenticate: async ({ req }) => (await currentCredential({ deps, req }, { localOwnerSignIn }))?.principal ?? null,
     desktopOwnerReset: localOwnerSignIn.enabled && !!localOwnerSignIn.acceptsCapability,
     ...(localOwnerSignIn.acceptsCapability ? { acceptsDesktopCapability: localOwnerSignIn.acceptsCapability } : {}) });
 
@@ -573,7 +545,7 @@ function authRequestFor({ deps, res, options }: { deps: RouteDeps; res: Response
       const rate = await options.loginRateLimiter.check({ key: resolveClientIp(req) });
       return rate.allowed ? { allowed: true, retryAfterSeconds: 0 } : rate;
     } },
-    currentPrincipal: () => currentPrincipal({ deps, req }, { localOwnerSignIn }),
+    currentPrincipal: async () => (await currentCredential({ deps, req }, { localOwnerSignIn }))?.principal ?? null,
     revokeSessions: () => revokeRequestSessions({ deps, req }),
     cookies: {
       replaceSession: ({ rawToken, expiresAtIso }, { name } = {}) => { setSessionCookie({ res, rawToken, expiresAtIso }, name ? { name } : {}); return setCookieValues(res); },
@@ -638,7 +610,7 @@ function mountOwnerAuthRoutes({ app, deps, errors }: { app: Express; deps: Route
   mountJsonRoute({ app, spec: { ...localBootSessionRoute, ports: ports() }, deps: {}, adapter });
   mountJsonRoute({ app, spec: { ...currentUserRoute, ports: ports() }, deps: {
     workspaceId: deps.workspaceId, findUserByPrincipalId,
-    effectivePermissions: ({ workspaceId, principalId }) => getEffectivePermissions({ deps: identityReposFrom(deps), input: { workspaceId, principalId } }),
+    effectivePermissions: ({ workspaceId, principalId }) => getEffectivePermissions({ deps: identityReposFrom({ deps }), input: { workspaceId, principalId } }),
     callerMayManageUserTrash: ({ workspaceId, callerPrincipalId }) => callerMayManageUserTrash({ deps: authServiceDepsFrom(deps), workspaceId, callerPrincipalId }),
     canPublishToLive: () => canPublishToLive({ resolveRuntimeMode }),
   }, adapter });

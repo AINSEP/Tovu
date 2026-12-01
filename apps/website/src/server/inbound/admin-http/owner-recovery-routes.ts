@@ -69,8 +69,7 @@ function requestDepsFor({ req, admission }: { req: Request; admission: Admission
  */
 export function registerOwnerRecoveryRoutes(admission: Admission, _options: Record<string, never> = {}): void {
   for (const spec of routes) {
-    // The mounted bag is never read: `requestDeps` binds this request's ports before every gate.
-    mountPublicRawRoute<OwnerRecoveryRouteDeps>({ errors: admission.errors, app: admission.app, spec, deps: requestDepsFor({ req: undefined as never, admission }), failure: ({ res, error }) => failure({ res, error, errors: admission.errors }) },
-      { requestDeps: ({ req }) => requestDepsFor({ req, admission }) });
+    // Bind only the real request, before every gate; no startup request bag is needed.
+    mountPublicRawRoute<OwnerRecoveryRouteDeps>({ errors: admission.errors, app: admission.app, spec, depsForRequest: ({ req }) => requestDepsFor({ req, admission }), failure: ({ res, error }) => failure({ res, error, errors: admission.errors }) });
   }
 }
