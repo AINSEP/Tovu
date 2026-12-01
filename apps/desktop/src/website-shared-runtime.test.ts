@@ -58,3 +58,24 @@ test("Electron loads the runtime bootstrap before linking the existing main entr
   assert.ok(bootstrap.indexOf("installWebsiteSharedRuntime({") < bootstrap.indexOf('await import("./index.ts")'));
   assert.match(bootstrap, /if \(app\.isPackaged\)/);
 });
+
+test("the packaged resolver preserves builtin imports from a non-file module parent", t => {
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "website non-file parent "));
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  const appPath = path.join(scratch, "Resources", "app.asar");
+  const resourcesPath = path.dirname(appPath);
+  fs.mkdirSync(appPath, { recursive: true });
+  fs.writeFileSync(path.join(appPath, "package.json"), '{"type":"module"}');
+  const dataModule = 'data:text/javascript,' + encodeURIComponent("export { readFileSync } from 'node:fs';");
+  const child = `import assert from 'node:assert/strict';
+    import { readFileSync } from 'node:fs';
+    import { installWebsiteSharedRuntime } from ${JSON.stringify(RUNTIME)};
+    const hook = installWebsiteSharedRuntime(${JSON.stringify({ appPath, resourcesPath })});
+    try {
+      const fromData = await import(${JSON.stringify(dataModule)});
+      assert.equal(fromData.readFileSync, readFileSync);
+      assert.equal(fromData.readFileSync(${JSON.stringify(path.join(appPath, "package.json"))}, 'utf8'), '{"type":"module"}');
+    } finally { hook.deregister(); }`;
+  const run = spawnSync(process.execPath, ["--input-type=module", "-e", child], { encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+});

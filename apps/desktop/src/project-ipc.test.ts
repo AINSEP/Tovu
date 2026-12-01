@@ -1197,6 +1197,24 @@ test("without a proved launcher the record offers no external Stop", (t) => {
   assert.equal(handleList(deps).find((row) => row.id === site)?.externalLauncher, undefined);
 });
 
+test("T01 gap: a shared lease without a listening port presents startup and offers no external Stop", t => {
+  const { site, deps, lease, calls } = externalLeaseFixture(t);
+  const running = deps.sharedSites!.running({ path: site });
+  running.release({ token: lease.record.token });
+  const starting = deps.sharedSites!.claim({ path: site, app: "Web" });
+  try {
+    const record = buildSiteRecord({ siteDir: site, createdAt: "2026-11-30" }, deps);
+    assert.equal(record.id, site);
+    assert.equal(record.status, "starting");
+    assert.equal(record.desiredState, "running");
+    assert.equal(record.port, 0);
+    assert.equal(record.statusDetail, "Running in Web (starting)");
+    assert.equal(record.externalUrl, undefined);
+    assert.equal(record.externalLauncher, undefined);
+    assert.deepEqual(calls, [], "a startup lease is not a proved external server to stop");
+  } finally { running.release({ token: starting.record.token }); }
+});
+
 test("a site reads `starting` for its whole boot, not `stopped` until the port opens", async () => {
   const transitions = createChildTransitions({});
   const deps = baseDeps({ transitions });

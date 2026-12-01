@@ -108,6 +108,30 @@ test("T01: a later mode failure also closes the initialized app database", async
   assert.deepEqual(calls, [...SHARED_STEPS, "bootOwnServerMode", "closeAppDatabase"]);
 });
 
+test("T01 gap: boot and cleanup failures retain both causes and the original failure message", async () => {
+  const cases = [
+    { failure: new Error("settings could not migrate"), message: "settings could not migrate" },
+    { failure: "settings rejected", message: "settings rejected" },
+    { failure: null, message: "null" },
+  ];
+  for (const { failure, message } of cases) {
+    const cleanup = new Error("connection could not close");
+    const { ports, calls } = desktopPorts({ kind: "sites-home" }, {
+      initializeAppDatabase: async () => { calls.push("initializeAppDatabase"); throw failure; },
+      closeAppDatabase: async () => { calls.push("closeAppDatabase"); throw cleanup; },
+    });
+    await assert.rejects(runDesktopBoot({ ports }), error => {
+      assert.ok(error instanceof AggregateError);
+      assert.deepEqual(error.errors, [failure, cleanup]);
+      assert.equal(error.errors[0], failure);
+      assert.equal(error.errors[1], cleanup);
+      assert.equal(error.message, message);
+      return true;
+    });
+    assert.deepEqual(calls, ["armQuitSignals", "initializeAppDatabase", "closeAppDatabase"]);
+  }
+});
+
 test("the nested-home migration runs after the orphan reap and before the boot mode is even chosen", async () => {
   // The flat-home reversal of 59a036e49: no mode may open a database before the move.
   const reap = deferred();

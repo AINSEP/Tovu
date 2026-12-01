@@ -202,3 +202,36 @@ test('T01: native uploads observe SQL revocation or read failure from another in
     assert.equal(stopped, 1);
   }
 });
+
+test('T01 gap: the default native consent timer is unreferenced, keeps grants active and is cleared on disposal', async t => {
+  const f = fixture(); f.consent(on);
+  // Spy through to Node: the real Timeout lets us observe unref and real clearInterval cleanup.
+  const intervals = t.mock.method(globalThis, 'setInterval');
+  const clears = t.mock.method(globalThis, 'clearInterval');
+  let reads = 0;
+  const product = await bootDesktopProductTelemetry({ launch: { ...launch, appDatabasePath: '/fake/app.db' },
+    readConsent: () => { reads++; return f.readConsent(); }, observabilityExportEnabled: true,
+    crashReporter: f.crashReporter }, { boot: f.boot });
+  t.after(async () => { if (f.disposed() === 0) await product.dispose(); });
+  assert.equal(intervals.mock.callCount(), 1);
+  const interval = intervals.mock.calls[0]!;
+  const [tick, ms] = interval.arguments;
+  const timer = interval.result as ReturnType<typeof setInterval>;
+  t.after(() => clearInterval(timer));
+  assert.equal(ms, 1000);
+  assert.equal(timer.hasRef(), false);
+  assert.deepEqual(f.starts, [{ ...f.raw.crashUpload, uploadToServer: true, compress: true }]);
+  const beforeGrant = reads;
+  tick();
+  assert.equal(reads, beforeGrant + 1);
+  assert.deepEqual(f.uploads, [], 'an unchanged grant must keep uploads enabled');
+  f.consent(off); tick();
+  assert.deepEqual(f.uploads, [false]);
+  const afterRevoke = reads;
+  f.consent(on); tick();
+  assert.equal(reads, afterRevoke, 'a revoked launch never reads a later grant to restart uploads');
+  assert.deepEqual(f.uploads, [false]);
+  await product.dispose();
+  assert.deepEqual(clears.mock.calls.map(call => call.arguments), [[timer]]);
+  assert.equal(f.disposed(), 1);
+});

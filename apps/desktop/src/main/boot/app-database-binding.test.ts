@@ -132,3 +132,35 @@ test("T01: window bounds borrow the app connection and are fenced before boot an
   assert.throws(() => f.binding.readWindowBounds({}));
   assert.throws(() => f.binding.writeWindowBounds({ bounds }));
 });
+
+test("T01 gap: closing before initialization fences future opens without acquiring a connection", async () => {
+  const f = fixture();
+  const closing = f.binding.close({});
+  assert.equal(f.binding.close({}), closing);
+  await closing;
+  // Keep the opener ready so a forbidden late open fails the count assertion without hanging.
+  f.resolve();
+  await assert.rejects(f.binding.initialize({}), { name: "Error", message: "Cannot open desktop settings in app.db. Check the app data folder permissions, then restart Tovu." });
+  assert.equal(f.binding.isOpen({}), false);
+  assert.equal(f.opens(), 0);
+  assert.equal(f.closes(), 0);
+});
+
+test("T01 gap: a synchronous connection close failure is retained and fences the settings ports", async () => {
+  const f = fixture();
+  const failure = new Error("connection could not close");
+  const closes: unknown[] = [];
+  f.store.close = required => { closes.push(required); throw failure; };
+  const starting = f.binding.initialize({});
+  f.resolve(); await starting;
+  const closing = f.binding.close({});
+  assert.deepEqual(closes, [{}], "release is attempted before the synchronous quit handler returns");
+  await assert.rejects(closing, error => error === failure);
+  assert.equal(f.binding.close({}), closing);
+  await assert.rejects(f.binding.close({}), error => error === failure);
+  assert.equal(f.binding.isOpen({}), false);
+  assert.throws(() => f.binding.readAutomaticUpdates({}), { name: "Error", message: "Cannot open desktop settings in app.db. Check the app data folder permissions, then restart Tovu." });
+  await assert.rejects(f.binding.initialize({}), { name: "Error", message: "Cannot open desktop settings in app.db. Check the app data folder permissions, then restart Tovu." });
+  assert.deepEqual(closes, [{}], "a failed close must not be retried by another quit notification");
+  assert.equal(f.opens(), 1);
+});

@@ -11,6 +11,21 @@ import { DESKTOP_APP_MIGRATIONS, DESKTOP_APP_LEDGER } from "./app-migrations/ind
 import { createDesktopAppDatabaseBinding } from "./main/boot/app-database-binding.ts";
 import { createDesktopUpdater } from "./main/updates/desktop-updater.ts";
 import { desktopSettingsMenu } from "./main/updates/settings-menu.ts";
+import { productTelemetrySettingsHandle } from "./desktop-product-telemetry-settings.ts";
+
+const APP_OPEN_ERROR = "Cannot open desktop settings in app.db. Check the app data folder permissions, then restart Tovu.";
+const SITE_VIEW_SAVE_ERROR = "Cannot save Loaded sites or idle sleep in app.db. No choice was changed. Check the app data folder permissions and try again.";
+
+function settingsFailure({ error, message, cause, name = "Error" }: {
+  error: unknown; message: string; cause: string; name?: string;
+}, _optional = {}): boolean {
+  assert.ok(error instanceof Error);
+  assert.equal(error.name, name);
+  assert.equal(error.message, message);
+  assert.ok(error.cause instanceof Error);
+  assert.equal(error.cause.message, cause);
+  return true;
+}
 
 function fixture({ t, legacy }: { t: TestContext; legacy?: string }, _optional = {}) {
   const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), "desktop-app-db-"));
@@ -487,4 +502,114 @@ test('T01: native sharing menu persists SQL, rolls back failed saves and retains
   assert.equal(errors.length, 1);
   assert.doesNotMatch(JSON.stringify(errors), /private menu detail/);
   assert.equal(fs.readFileSync(f.legacyPath, 'utf8'), legacy);
+});
+
+test("T01 gap: scalar legacy snapshots refuse import and remain retryable", async t => {
+  for (const value of [0, true]) {
+    const f = fixture({ t });
+    await assert.rejects(openDesktopAppDatabase(f, { readLegacy: () => ({ state: "ok", value }) }), {
+      name: "DesktopAppSettingsError",
+      message: "Cannot import desktop-preferences.json. Repair the file or restore a backup, then restart Tovu.",
+    });
+    assert.equal(f.clients[0]!.open, false);
+    const repaired = await openDesktopAppDatabase(f, {
+      readLegacy: () => ({ state: "ok", value: { automaticUpdates: false } }),
+    });
+    assert.equal(repaired.readAutomaticUpdates({}), false);
+  }
+});
+
+test("T01 gap: missing and invalid update rows fail closed instead of reporting disabled", async t => {
+  const f = fixture({ t });
+  const store = await openDesktopAppDatabase(f);
+  const db = f.clients[0]!;
+  for (const value of [-1, 2, 0.5]) {
+    db.prepare("UPDATE tovu_desktop_settings SET automatic_updates = ? WHERE id = 1").run(value);
+    assert.throws(() => store.readAutomaticUpdates({}), error => settingsFailure({ error,
+      name: "DesktopAppSettingsError", message: APP_OPEN_ERROR, cause: "Desktop update settings row is absent or invalid",
+    }));
+  }
+  db.exec("DELETE FROM tovu_desktop_settings WHERE id = 1");
+  assert.throws(() => store.readAutomaticUpdates({}), error => settingsFailure({ error,
+    name: "DesktopAppSettingsError", message: APP_OPEN_ERROR, cause: "Desktop update settings row is absent or invalid",
+  }));
+  assert.throws(() => store.writeAutomaticUpdates({ enabled: false }), error => settingsFailure({ error,
+    name: "DesktopAppSettingsError", message: "Could not save update preference (app.db).", cause: "Desktop update settings row is absent",
+  }));
+  assert.deepEqual(db.prepare("SELECT * FROM tovu_desktop_settings").all(), []);
+  db.exec("INSERT INTO tovu_desktop_settings VALUES (1, 1)");
+  store.writeAutomaticUpdates({ enabled: false });
+  assert.equal(store.readAutomaticUpdates({}), false);
+});
+
+test("T01 gap: nonboolean update choices cannot overwrite the committed value", async t => {
+  const f = fixture({ t });
+  const store = await openDesktopAppDatabase(f);
+  for (const enabled of [undefined, null, 0, 1, "false", [], {}]) {
+    assert.throws(() => store.writeAutomaticUpdates({ enabled: enabled as unknown as boolean }), error => settingsFailure({ error,
+      name: "DesktopAppSettingsError", message: "Could not save update preference (app.db).", cause: "The desktop update choice must be boolean",
+    }));
+    assert.equal(store.readAutomaticUpdates({}), true);
+  }
+});
+
+test("T01 gap: each corrupt site-view field and a missing row reject both live reads", async t => {
+  const f = fixture({ t });
+  const store = await openDesktopAppDatabase(f);
+  const db = f.clients[0]!;
+  for (const [maximum, sleep] of [[1.5, 10], [0, 10], [6, 10], [3, 15]]) {
+    db.prepare("UPDATE tovu_desktop_site_view_settings SET maximum_live_site_views = ?, idle_site_sleep_minutes = ? WHERE id = 1")
+      .run(maximum, sleep);
+    for (const read of [() => store.readMaximumLiveSiteViews({}), () => store.readIdleSiteSleepMinutes({})]) {
+      assert.throws(read, error => settingsFailure({ error, message: APP_OPEN_ERROR, cause: "Desktop site-view settings row is absent or invalid" }));
+    }
+  }
+  db.exec("DELETE FROM tovu_desktop_site_view_settings WHERE id = 1");
+  assert.throws(() => store.readMaximumLiveSiteViews({}), error => settingsFailure({ error,
+    message: APP_OPEN_ERROR, cause: "Desktop site-view settings row is absent or invalid",
+  }));
+  assert.throws(() => store.readIdleSiteSleepMinutes({}), error => settingsFailure({ error,
+    message: APP_OPEN_ERROR, cause: "Desktop site-view settings row is absent or invalid",
+  }));
+  db.exec("INSERT INTO tovu_desktop_site_view_settings VALUES (1, 4, 30)");
+  assert.equal(store.readMaximumLiveSiteViews({}), 4);
+  assert.equal(store.readIdleSiteSleepMinutes({}), 30);
+});
+
+test("T01 gap: site-view writes refuse a missing import marker and recover after repair", async t => {
+  const f = fixture({ t });
+  const store = await openDesktopAppDatabase(f);
+  const db = f.clients[0]!;
+  db.exec("DELETE FROM tovu_desktop_site_view_settings WHERE id = 1");
+  for (const save of [() => store.writeMaximumLiveSiteViews({ maximumLiveSiteViews: 4 }),
+    () => store.writeIdleSiteSleepMinutes({ idleSiteSleepMinutes: 30 })]) {
+    assert.throws(save, error => settingsFailure({ error, message: SITE_VIEW_SAVE_ERROR, cause: "Desktop site-view settings row is absent" }));
+  }
+  assert.deepEqual(db.prepare("SELECT * FROM tovu_desktop_site_view_settings").all(), []);
+  db.exec("INSERT INTO tovu_desktop_site_view_settings VALUES (1, 2, 5)");
+  assert.equal(store.writeMaximumLiveSiteViews({ maximumLiveSiteViews: 4 }), 4);
+  assert.equal(store.writeIdleSiteSleepMinutes({ idleSiteSleepMinutes: 30 }), 30);
+  assert.equal(store.readMaximumLiveSiteViews({}), 4);
+  assert.equal(store.readIdleSiteSleepMinutes({}), 30);
+});
+
+test("T01 gap: an ignored consent update cannot acknowledge a decision that was never saved", async t => {
+  const consent = { crashes: true, usage: false, installationId: "retained-install", decidedAt: "before" };
+  const f = fixture({ t, legacy: JSON.stringify({ productTelemetry: consent }) });
+  const app = await openDesktopAppDatabase(f);
+  const db = f.clients[0]!;
+  const settings = productTelemetrySettingsHandle({ db, locale: "en" }, {
+    uuid: () => assert.fail("An existing identity must be retained"), now: () => "2026-11-30T12:00:00Z",
+  });
+  // Unlike ABORT, IGNORE returns normally with zero changes: the host must check the write receipt.
+  db.exec("CREATE TEMP TRIGGER ignore_consent BEFORE UPDATE ON tovu_desktop_product_consent BEGIN SELECT RAISE(IGNORE); END");
+  assert.throws(() => settings.writeProductTelemetry({ patch: { usage: true } }), error => settingsFailure({ error,
+    message: "Cannot save sharing consent in app.db. No choice was changed. Check the app data folder permissions and try again.",
+    cause: "Desktop sharing consent row is absent",
+  }));
+  assert.deepEqual(app.readProductTelemetry({}), consent);
+  db.exec("DROP TRIGGER ignore_consent");
+  const expected = { crashes: true, usage: true, installationId: "retained-install", decidedAt: "2026-11-30T12:00:00Z" };
+  assert.deepEqual(settings.writeProductTelemetry({ patch: { usage: true } }), expected);
+  assert.deepEqual(app.readProductTelemetry({}), expected);
 });

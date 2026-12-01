@@ -149,3 +149,25 @@ test("T01: invalid or unavailable SQL geometry reads as absent without reviving 
   assert.equal(store.readWindowBounds({}), null);
   assert.equal(fs.readFileSync(f.boundsPath, "utf8"), JSON.stringify(ORIGINAL));
 });
+
+test("T01 gap: bounds saves reject a missing import marker and recover after its repair", async t => {
+  const f = fixture({ t, legacy: JSON.stringify(ORIGINAL) });
+  const store = await openDesktopAppDatabase(f);
+  const db = f.clients[0]!;
+  db.exec("DELETE FROM tovu_desktop_window_bounds WHERE id = 1");
+  assert.equal(store.readWindowBounds({}), null);
+  assert.throws(() => store.writeWindowBounds({ bounds: CHANGED }), error => {
+    assert.ok(error instanceof Error);
+    assert.equal(error.message, "Cannot save the window position in app.db. The previous position was kept. Check the app data folder permissions and try again.");
+    assert.ok(error.cause instanceof Error);
+    assert.equal(error.cause.message, "The sites-home rectangle import marker is absent");
+    return true;
+  });
+  assert.deepEqual(db.prepare("SELECT * FROM tovu_desktop_window_bounds").all(), []);
+  db.prepare("INSERT INTO tovu_desktop_window_bounds (id, x, y, width, height) VALUES (1, ?, ?, ?, ?)")
+    .run(ORIGINAL.x, ORIGINAL.y, ORIGINAL.width, ORIGINAL.height);
+  store.writeWindowBounds({ bounds: CHANGED });
+  assert.deepEqual(store.readWindowBounds({}), CHANGED);
+  assert.deepEqual(db.prepare("SELECT x, y, width, height FROM tovu_desktop_window_bounds WHERE id = 1").get(), CHANGED);
+  assert.equal(fs.readFileSync(f.boundsPath, "utf8"), JSON.stringify(ORIGINAL));
+});
