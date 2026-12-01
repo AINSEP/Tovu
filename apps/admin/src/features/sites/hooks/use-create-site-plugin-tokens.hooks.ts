@@ -2,7 +2,8 @@ import { useCallback, useMemo, useState } from "react";
 
 import type { AdminTokenSignInPlugin } from "@jini-ai/core/contracts/site/admin-sites";
 import { useFetchQuery } from "@jini-ai/ui/fetch-query";
-import { KEYS, tokensForCreate } from "../rules";
+import { KEYS } from "../rules";
+import { tokensForCreate } from "@jini-ai/agent-plugins/connect";
 import type { SitesPort } from "@jini-ai/admin/screens/sites/sites-port.hooks";
 
 /**
@@ -44,7 +45,7 @@ export function useCreateSitePluginTokens(port: SitesPort): CreateSitePluginToke
 
   const setToken = useCallback((pluginId: string, value: string) => setTokens((prev) => ({ ...prev, [pluginId]: value })), []);
   const clear = useCallback(() => setTokens({}), []);
-  const collect = useCallback(() => tokensForCreate(tokens), [tokens]);
+  const collect = useCallback(() => tokensForCreate({ values: tokens }), [tokens]);
   const displayNames = useCallback(
     (pluginIds: readonly string[]) => pluginIds.map((id) => (plugins ?? []).find((plugin) => plugin.pluginId === id)?.displayName ?? id),
     [plugins],

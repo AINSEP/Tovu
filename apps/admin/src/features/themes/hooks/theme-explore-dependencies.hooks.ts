@@ -21,7 +21,7 @@ export const defaultThemeExplorePort: ThemeExplorePort = {
 };
 
 /** Seed state for {@link createFakeThemeExplorePort}. */
-export interface FakeThemeExplorePortOptions {
+interface FakeThemeExplorePortOptions {
   detail?: {
     id: string;
     name: string;

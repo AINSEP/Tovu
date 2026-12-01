@@ -57,7 +57,9 @@ vi.mock("@/features/deployment/deployment-host-ports", async (importOriginal) =>
 });
 vi.mock("@/features/source-control/source-control-host-ports", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/features/source-control/source-control-host-ports")>();
-  return { ...actual, sourceControlApi: { ...actual.sourceControlApi, listSourceControlCredentials, listSourceControlProviders, createSourceControlCredential, updateSourceControlCredential, deleteSourceControlCredential } };
+  // Shared credential callbacks must observe the same API object as these spies.
+  Object.assign(actual.sourceControlApi, { listSourceControlCredentials, listSourceControlProviders, createSourceControlCredential, updateSourceControlCredential, deleteSourceControlCredential });
+  return actual;
 });
 
 const { createFakeAccessTokensPort, defaultAccessTokensPort } = await import("../access-tokens-dependencies.hooks");

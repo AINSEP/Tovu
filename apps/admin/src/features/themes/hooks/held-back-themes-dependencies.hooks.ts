@@ -29,7 +29,7 @@ export function heldBackApiError(
 }
 
 /** Seed state for {@link createFakeHeldBackThemesPort}. */
-export interface FakeHeldBackThemesPortOptions {
+interface FakeHeldBackThemesPortOptions {
   themes?: HeldBackTheme[];
   chosenThemeHeldBack?: ChosenThemeHeldBack | null;
   /** Scripted check answers by theme id; any other theme passes with digest `digest-<id>` and plan `plan-<id>`/`hash-<id>`. */

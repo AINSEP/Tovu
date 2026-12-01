@@ -263,3 +263,8 @@ export function describeApiError({ e, fallback }: { e: unknown; fallback: string
   if (e instanceof ApiError) return e.message || fallback;
   return fallback;
 }
+
+/** The server incident reference, available only on a host API error with a string id. */
+export function apiErrorIdOf({ error }: { error: unknown }, _optional: Record<string, never> = {}): string | undefined {
+  return error instanceof ApiError && typeof error.body?.errorId === "string" ? error.body.errorId : undefined;
+}

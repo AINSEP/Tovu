@@ -12,19 +12,19 @@ describe("Sites assembled dictionary", () => {
   });
 
   it("retains base copy and merges detail and token copy into the same locale", () => {
-    // Mutation: remove either Object.assign loop; the relevant lookup falls back to English.
+    // Mutation: omit a locale overlay; the relevant lookup falls back to English.
     expect(t({ locale: "de", key: "Make default" })).toBe("Als Standard festlegen");
     expect(t({ locale: "de", key: "Folder name" })).toBe("Ordnername");
-    expect(t({ locale: "de", key: "Make {name} the default site" })).toBe("{name} als Standardwebsite festlegen");
-    expect(t({ locale: "de", key: "Connect services" })).toBe("Dienste verbinden");
-    expect(t({ locale: "fr", key: "Connect services" })).toBe("Connecter des services");
+    expect(t({ locale: "de", key: "Create site" })).toBe("Website erstellen");
+    expect(t({ locale: "de", key: "Create a token" })).toBe("Token erstellen");
+    expect(t({ locale: "fr", key: "Create a token" })).toBe("Créer un jeton");
   });
 
   it("inherits shared copy and keeps unknown locale/key text readable", () => {
     // Mutation: return an empty string on a dictionary miss instead of delegating fallback.
     expect(t({ locale: "de", key: "Cancel" })).toBe("Abbrechen");
     expect(t({ locale: "en", key: "Folder name" })).toBe("Folder name");
-    expect(t({ locale: "xx", key: "Connect services" })).toBe("Connect services");
+    expect(t({ locale: "xx", key: "New site" })).toBe("New site");
     expect(t({ locale: "de", key: "plugin supplied phrase" })).toBe("plugin supplied phrase");
   });
 
@@ -146,4 +146,15 @@ it("preserves the site-name placeholder in the import password prompt in every l
     expect(value, locale).not.toBe(key);
     expect(value?.match(/\{[^{}]+\}/g), locale).toEqual(["{name}"]);
   }
+});
+
+it.each(Object.keys(SITE_TRANSFER_DICT))("preserves the live static export label in %s", locale => {
+  expect(SITE_TRANSFER_DICT[locale]).toHaveProperty("Static site");
+  expect(t({ locale, key: "Static site" })).not.toBe("Static site");
+});
+
+it("merges the existing Static site translations into Sites", () => {
+  expect(t({ locale: "de", key: "Static site" })).toBe("Statische Website");
+  expect(t({ locale: "ja", key: "Static site" })).toBe("静的サイト");
+  expect(t({ locale: "fr", key: "Static site" })).toBe("Site statique");
 });

@@ -1,4 +1,3 @@
-import type { dispatchPublishToggle as dispatchThemePublishToggle, ThemeExplorePublishState } from "./hooks/use-theme-explore.hooks";
 import { useEffect, useRef, useState, type MouseEvent, type RefObject, type SyntheticEvent } from "react";
 
 /**
@@ -36,7 +35,7 @@ function syncFullscreenDialog({ dialog, fullscreen }: { dialog: HTMLDialogElemen
   else dialog.removeAttribute("open");
 }
 
-export interface ThemeExploreFullscreenController {
+interface ThemeExploreFullscreenController {
   fullscreen: boolean;
   /** The trigger button's own `onClick={() => setFullscreen(true)}` stays in the component — a
    *  plain forward to a setter, not logic — so this is exposed rather than folded into a hook-owned
@@ -102,18 +101,4 @@ export function useThemeExploreFullscreen(): ThemeExploreFullscreenController {
     handleFullscreenCancel,
     handleFullscreenBackdropClick,
   };
-}
-
-export function createThemePublishClick({ state, setPagePublished, dispatchPublishToggle }: {
-  state: ThemeExplorePublishState; setPagePublished: (published: boolean) => Promise<void>;
-  dispatchPublishToggle: typeof dispatchThemePublishToggle;
-}, _options = {}) {
-  // Guarded on `state.kind` (inside `dispatchPublishToggle`) rather than relying solely on the DOM's
-  // own "disabled buttons don't fire click" behavior — so a locked switch can never dispatch a
-  // publish call no matter what wraps or simulates the click.
-  function handleClick() {
-    dispatchPublishToggle({ state, setPagePublished });
-  }
-
-  return handleClick;
 }

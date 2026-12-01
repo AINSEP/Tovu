@@ -131,7 +131,7 @@ function ThemeCardPreview({ themeId, previewImageUrl, agentHandleBase, t,
   );
 }
 
-export interface ThemesProps {
+interface ThemesProps {
   /**
    * Dependency injection seam for tests — the same convention `Posts.tsx`'s `usePostsHook` uses.
    * Defaulted to the real hook, so production callers pass nothing and behave exactly as before.

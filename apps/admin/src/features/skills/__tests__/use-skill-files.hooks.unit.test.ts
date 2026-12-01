@@ -2,7 +2,7 @@ import { useFetchQuery } from "@jini-ai/ui/fetch-query";
 import { act, renderHook, waitFor } from "@/__tests__/fetch-query-render";
 import { describe, expect, it, vi } from "vitest";
 import { useSkillFiles } from "../skills-host.hooks";
-import type { SkillFiles } from "../api";
+import type { SkillFiles } from "@jini-ai/agentic/react/skills/api";
 import { t as translateSkills } from "@jini-ai/admin/screens/skills/skills-i18n";
 
 const listing: SkillFiles = {

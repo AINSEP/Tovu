@@ -1,3 +1,4 @@
+import { tokensForCreate } from "@jini-ai/agent-plugins/connect";
 import { act, render, renderHook, screen, waitFor, within } from "@/__tests__/render-with-jini-kits";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -9,7 +10,7 @@ import { createFakeSitesPort } from "../hooks/sites-dependencies.hooks";
 import type { SitesPort } from "@jini-ai/admin/screens/sites/sites-port.hooks";
 import { useCreateSitePluginTokens, type CreateSitePluginTokensController } from "../hooks/use-create-site-plugin-tokens.hooks";
 import { useSites } from "../hooks/use-sites.hooks";
-import { createdTokensNoteKey, tokensForCreate } from "../rules";
+import { createdTokensNoteKey } from "../rules";
 import { resolveSiteDatabaseOptions, useCreateSiteDatabase } from "../Sites.hooks";
 
 /**
@@ -35,9 +36,9 @@ const snapshot: AdminSitesSnapshot = {
 
 describe("rules", () => {
   it("tokensForCreate trims, drops empty fields, and is undefined when nothing was typed", () => {
-    expect(tokensForCreate({})).toBeUndefined();
-    expect(tokensForCreate({ supabase: "   ", other: "" })).toBeUndefined();
-    expect(tokensForCreate({ supabase: "  sbp_x  ", other: " " })).toEqual({ supabase: "sbp_x" });
+    expect(tokensForCreate({ values: {} })).toBeUndefined();
+    expect(tokensForCreate({ values: { supabase: "   ", other: "" } })).toBeUndefined();
+    expect(tokensForCreate({ values: { supabase: "  sbp_x  ", other: " " } })).toEqual({ supabase: "sbp_x" });
   });
 
   it("createdTokensNoteKey: saved and failed each have a line; none or absent has none", () => {

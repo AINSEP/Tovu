@@ -38,7 +38,7 @@ const ROUTE_FEATURES = [
   { modulePath: "@jini-ai/admin/screens/forms", moduleId: "forms", exports: ["FormsList", "FormEditor"] },
   { modulePath: "../../features/collections", moduleId: "collections", exports: ["Collections", "CollectionEntries"] },
   { modulePath: "../../features/collections/collection-entry-panel", moduleId: "collections", exports: ["CollectionEntryEditor"] },
-  { modulePath: "../../features/taxonomy", moduleId: "taxonomy", exports: ["Taxonomy"] },
+  { modulePath: "../../features/taxonomy/TaxonomyScreen", moduleId: "taxonomy", exports: ["Taxonomy"] },
   { modulePath: "../../features/trash", moduleId: "trash", exports: ["Trash"] },
   { modulePath: "../../features/email", moduleId: "email", exports: ["Email", "EmailTemplateEditor"] },
   { modulePath: "../../features/database", moduleId: "database", exports: ["Database"] },

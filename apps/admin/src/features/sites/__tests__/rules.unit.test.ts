@@ -1,3 +1,4 @@
+import { tokensForCreate } from "@jini-ai/agent-plugins/connect";
 import { describe, expect, it } from "vitest";
 
 import type { AdminSiteListEntry, AdminSitesSnapshot } from "@jini-ai/core/contracts/site/admin-sites";
@@ -9,11 +10,9 @@ import {
   siteNameErrorKey,
   siteRegistration,
   siteRowState,
-  siteRowStateLabelKey,
-  siteRowStateToneClass,
+  siteRowStateDisplay,
   siteWriteErrorKey,
   sitesInDisplayOrder,
-  tokensForCreate,
 } from "../rules";
 
 /**
@@ -81,15 +80,15 @@ describe("siteRowState", () => {
 
 describe("siteRowState presentation", () => {
   it("never labels a pending row with the serving copy", () => {
-    expect(siteRowStateLabelKey({ state: "pending-restart" })).toBe("Default for next launch");
-    expect(siteRowStateLabelKey({ state: "serving" })).toBe("Serving now");
-    expect(siteRowStateLabelKey({ state: "idle" })).toBe("Not in use");
+    expect(siteRowStateDisplay({ state: "pending-restart" }).labelKey).toBe("Default for next launch");
+    expect(siteRowStateDisplay({ state: "serving" }).labelKey).toBe("Serving now");
+    expect(siteRowStateDisplay({ state: "idle" }).labelKey).toBe("Not in use");
   });
 
   it("gives pending a warning tone, not the ok tone that would read as 'switched'", () => {
-    expect(siteRowStateToneClass({ state: "pending-restart" })).toBe("status-warning");
-    expect(siteRowStateToneClass({ state: "serving" })).toBe("status-ok");
-    expect(siteRowStateToneClass({ state: "idle" })).toBe("status-neutral");
+    expect(siteRowStateDisplay({ state: "pending-restart" }).toneClass).toBe("status-warning");
+    expect(siteRowStateDisplay({ state: "serving" }).toneClass).toBe("status-ok");
+    expect(siteRowStateDisplay({ state: "idle" }).toneClass).toBe("status-neutral");
   });
 });
 
@@ -245,11 +244,11 @@ describe("siteRegistration", () => {
 
 describe("tokensForCreate", () => {
   it("trims each typed token and drops the blank ones", () => {
-    expect(tokensForCreate({ github: "  ghp_x  ", notion: "   " })).toEqual({ github: "ghp_x" });
+    expect(tokensForCreate({ values: { github: "  ghp_x  ", notion: "   " } })).toEqual({ github: "ghp_x" });
   });
 
   it("returns undefined when nothing was typed, so the create body is unchanged", () => {
-    expect(tokensForCreate({ github: "" })).toBeUndefined();
+    expect(tokensForCreate({ values: { github: "" } })).toBeUndefined();
   });
 });
 
