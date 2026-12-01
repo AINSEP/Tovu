@@ -80,7 +80,7 @@ const LEGACY_TEMPLATE_FILENAME_ALIASES: Readonly<Record<string, string>> = {
  *
  *   For a `kind: "page"` row, `""` means something else since the owner's 2026-09-23 ruling: a
  *   **bare page** ({@link isBarePageChoice}), serving the Page's own HTML with no theme chrome at
- *   all — not the diagnostic page above. `isPageTemplateChoiceEligible` (below) now refuses a
+ *   all — not the diagnostic page above. `isEligibleForTemplateBranch` (below) now refuses a
  *   Page's `""` in both body formats, so this function is never reached with `""` for a Page in
  *   practice; the arm above applies to a Post only.
  * - `"blog-post.html"` — an explicit choice. Rendered as-is when the ACTIVE theme can honor it,

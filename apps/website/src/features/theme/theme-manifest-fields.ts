@@ -44,13 +44,6 @@ function parseBuildFramework({ value }: { value: JsonValue | undefined }, _optio
   return value === "react" || value === "vue" || value === "angular" ? value : undefined;
 }
 
-/** `build.sourceDir` — a non-empty string, or `undefined` (absent, wrong type, or `""`). Presence
- * is enforced separately, at {@link loadTheme}'s call site, once {@link ThemeBuildInfo.source} is
- * known to be `"compiled"` — see this field's own doc for why that check lives there. */
-function parseBuildSourceDir({ value }: { value: JsonValue | undefined }, _optional = {}): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
-}
-
 /** `build.artifactHashes` — every entry whose value isn't a string is dropped rather than failing
  * the parse (a build tool emitting one malformed hash shouldn't sink the whole manifest); emptiness
  * after filtering is a {@link loadTheme} call-site concern, matching `sourceDir`'s split above. */
@@ -73,7 +66,8 @@ export function parseThemeBuildInfo({ value }: { value: JsonValue | undefined },
   if (!isObject(value)) return undefined;
   const source = value.source === "compiled" ? "compiled" : "authored";
   const framework = parseBuildFramework({ value: value.framework });
-  const sourceDir = parseBuildSourceDir({ value: value.sourceDir });
+  const rawSourceDir = value.sourceDir;
+  const sourceDir = typeof rawSourceDir === "string" && rawSourceDir.length > 0 ? rawSourceDir : undefined;
   // Keep empty provenance strings omitted when shaping only defined fields.
   const builderVersion = parseOptionalString({ value: value.builderVersion }) || undefined;
   const lockfileHash = parseOptionalString({ value: value.lockfileHash }) || undefined;
