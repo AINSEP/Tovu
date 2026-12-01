@@ -114,7 +114,7 @@ describe("useChatDisplayPreferences", () => {
   it.each([
     [{ toolCalls: "hidden" }, { toolCalls: "collapsed" }],
     [{ showUsageLine: false }, { showUsageLine: true }],
-    [{ showThinking: true }, { showThinking: false }],
+    [{ showThinking: false }, { showThinking: true }],
   ] satisfies [Partial<ChatDisplayPreferences>, Partial<ChatDisplayPreferences>][])(
     "persists a flip and reversal before the first save can re-read: %j",
     async (patch, reversal) => {
