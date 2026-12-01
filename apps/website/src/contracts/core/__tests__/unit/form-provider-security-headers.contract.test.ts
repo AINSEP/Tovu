@@ -21,7 +21,7 @@ test('current provider declarations reach live middleware and static headers wit
   const providers = createFormCollectionRegistry({});
   let active = true;
   const readHeaders = () => publicPageSecurityHeaders({ formCollectionProviders: () => providers });
-  const middleware = createPublicPageSecurityHeaders(undefined, { readHeaders });
+  const middleware = createPublicPageSecurityHeaders({ readHeaders });
   const capture = () => {
     const headers: Record<string, string> = {};
     middleware({ path: '/' } as Request, { setHeader: (key: string, value: string) => { headers[key] = value; } } as unknown as Response, (() => {}) as NextFunction);

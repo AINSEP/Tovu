@@ -111,11 +111,11 @@ test("admin paths are not given the public-page headers", async (t) => {
 
 test("public middleware excludes all three headers on admin paths before downstream handlers", async (t) => {
   const app = express();
-  app.use(createPublicPageSecurityHeaders({
+  app.use(createPublicPageSecurityHeaders({ readHeaders: () => ({
     "X-Content-Type-Options": "fixture-nosniff",
     "Referrer-Policy": "fixture-referrer",
     "Content-Security-Policy-Report-Only": "fixture-csp",
-  }));
+  }) }));
   app.use((_req, res) => res.status(200).end());
   const baseUrl = await startTestServer(app, t);
   for (const route of ["/public", "/admin", "/admin/users", "/api/admin/v1/me"]) {

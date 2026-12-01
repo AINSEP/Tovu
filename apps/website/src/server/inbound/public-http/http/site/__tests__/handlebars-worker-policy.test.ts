@@ -44,7 +44,7 @@ const workerFactory = createNodeWorkerFactory({ env: { ...process.env } }, {
   typescriptBootstrap: { registerModulePath: createRequire(import.meta.url).resolve("tsx/cjs/api") },
   createWorker: ({ entry, options }) => new ObservedWorker(entry, options),
 });
-const { renderHandlebarsInSandbox } = await import("../handlebars-sandbox.js");
+const { renderHandlebarsInSandbox } = await import("../worker-sandbox.js");
 
 const ctx: SiteRenderContext = {
   siteTitle: "Policy fixture", route: "home", posts: [], products: [], themeName: "test",

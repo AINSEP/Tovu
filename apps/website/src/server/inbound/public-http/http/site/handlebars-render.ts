@@ -2,11 +2,9 @@ import Handlebars from "handlebars";
 
 import type { JsonObject } from "@jini-ai/core/primitives";
 import { lintHandlebarsTemplate } from "#src/features/theme/handlebars-allowlist";
-import type { SiteRenderContext } from "@jini-ai/cms/public-http/http/site/render-context";
 import { renderBlockSeam } from "./render/blocks.js";
-import { buildTemplateRenderData } from "./render/template-render-data.js";
+import { buildTemplateRenderData, readSandboxRenderInput } from "./render/template-render-data.js";
 import type { SandboxRenderResult } from "@jini-ai/sandbox/node-worker";
-import { readSandboxRenderInput } from "./sandbox-render-input.js";
 
 /**
  * @file The Handlebars environment and the render logic `handlebars-worker.ts` runs (ADR-020
@@ -161,14 +159,13 @@ export function runHandlebarsRender(
   // is never placed anywhere a template could name at all — strictly less
   // exposed than the Liquid tier, not merely equivalent. Safe because a worker
   // serves exactly one render and then exits.
-  const siteCtx: SiteRenderContext = ctx;
   env.registerHelper("render_block", function renderBlockHelper(options: { hash: Record<string, unknown> }) {
-    return new env.SafeString(renderBlockSeam({ ctx: siteCtx, props: options.hash as JsonObject }));
+    return new env.SafeString(renderBlockSeam({ ctx, props: options.hash as JsonObject }));
   });
 
   try {
     const template = env.compile(source, COMPILE_OPTIONS);
-    const html = template(buildTemplateRenderData(siteCtx), RUNTIME_OPTIONS);
+    const html = template(buildTemplateRenderData(ctx), RUNTIME_OPTIONS);
     return { ok: true, html };
   } catch (err) {
     return { ok: false, error: (err as Error).message };
