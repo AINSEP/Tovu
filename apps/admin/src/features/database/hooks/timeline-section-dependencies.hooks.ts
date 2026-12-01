@@ -12,12 +12,12 @@ import { useWiredAdminLocale } from "@/hooks/use-admin-locale.hooks";
  */
 
 /** The live implementation, as a module-level singleton. */
-export const defaultTimelineSectionPort: TimelineSectionPort = {
+const defaultTimelineSectionPort: TimelineSectionPort = {
   getDatabaseTimeline: (_required, { options } = {}) => databaseApi.getDatabaseTimeline(options),
 };
 
 /** Seed state for {@link createFakeTimelineSectionPort}. */
-export interface FakeTimelineSectionPortOptions {
+interface FakeTimelineSectionPortOptions {
   items?: AdminLedgerRow[];
   nextCursor?: string | null;
   /** When set, `getDatabaseTimeline({})` rejects with this instead of resolving — for load-failure

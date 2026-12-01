@@ -13,7 +13,7 @@ import { menusApi } from "../../features/menus/menus-host-ports";
 import { membersApi } from "../../features/members/api/members-api";
 import { widgetsApi } from "../../features/widgets/widgets-host-ports";
 import { settingsApi } from "../admin-http/settings-api";
-import { commentsApi } from "../../features/comments/comments-host-ports";
+import { commentsHostPorts } from "@/integrations/jini-admin/comments-ports";
 import { analyticsApi } from "../../features/analytics/api/analytics-api";
 import { ApiError } from "../admin-http/request";
 
@@ -395,25 +395,25 @@ test("confirmMigrateForward sends the same request whether or not the unused opt
 
 test("listCommentsQueue has no query string when no options are given", async () => {
   const { calls } = stubFetchCapturing();
-  await commentsApi.listCommentsQueue();
+  await commentsHostPorts.commentsApi.listCommentsQueue({});
   expect(calls[0].url).toBe(`/api/admin/v1/workspaces/workspace-local/comments/queue`);
 });
 
 test("listCommentsQueue sets status in the query when given", async () => {
   const { calls } = stubFetchCapturing();
-  await commentsApi.listCommentsQueue({ status: "pending" });
+  await commentsHostPorts.commentsApi.listCommentsQueue({}, { status: "pending" });
   expect(calls[0].url).toContain("status=pending");
 });
 
 test("listCommentsQueue sets cursor in the query when given", async () => {
   const { calls } = stubFetchCapturing();
-  await commentsApi.listCommentsQueue({ cursor: "c1" });
+  await commentsHostPorts.commentsApi.listCommentsQueue({}, { cursor: "c1" });
   expect(calls[0].url).toContain("cursor=c1");
 });
 
 test("listCommentsQueue sets limit in the query when given", async () => {
   const { calls } = stubFetchCapturing();
-  await commentsApi.listCommentsQueue({ limit: 20 });
+  await commentsHostPorts.commentsApi.listCommentsQueue({}, { limit: 20 });
   expect(new URL(calls[0].url, "http://localhost").searchParams.get("limit")).toBe("20");
 });
 

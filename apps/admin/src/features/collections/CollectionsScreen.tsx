@@ -15,7 +15,7 @@ import { useWiredNewContentTypeDialog } from "./hooks/use-new-content-type-dialo
  * row-menu builder. The native-dialog stylesheet is imported here, at the screen mount.
  */
 
-export interface CollectionsProps {
+interface CollectionsProps {
   /** Domain controllers stay injectable while Jini owns every dialog's native lifecycle. */
   dialogHooks?: {
     useNewContentTypeDialogHook?: typeof useWiredNewContentTypeDialog;

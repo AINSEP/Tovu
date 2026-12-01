@@ -2090,8 +2090,9 @@
   ]
  },
  "listCommentsQueue": {
-  "min": [],
+  "min": [{}],
   "full": [
+   {},
    {
     "status": "pending",
     "cursor": "<cursor>",
@@ -2518,10 +2519,6 @@
   ]
  },
  "getPublishStatus": {
-  "min": [],
-  "full": []
- },
- "listPublishDestinations": {
   "min": [],
   "full": []
  },

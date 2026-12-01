@@ -8,13 +8,12 @@
 import { COMMON_I18N } from "../../lib/i18n-common";
 import { createCollectionsDictionary } from "@jini-ai/admin/screens/collections/collections-i18n/create-collections-dictionary";
 
-/** `COLLECTIONS_DICT[locale]?.[key] ?? COMMON_I18N[locale]?.[key] ?? key` via
+/** `t.dictionary[locale]?.[key] ?? COMMON_I18N[locale]?.[key] ?? key` via
  *  `createDictionaryTranslator` (same fallback `trash-i18n.ts` uses). Exported so the feature's `.hooks.ts` files
  *  (which have no JSX and build their own `t` closure the way the `.tsx` screens in this feature do) can call it
  *  directly instead of duplicating the lookup; `lifecycleFailureMessage` / `entryLifecycleFailureMessage` are the
  *  lifecycle failure messages the collection hooks surface. */
 export const {
-  dictionary: COLLECTIONS_DICT,
   t,
   lifecycleFailureMessage,
   entryLifecycleFailureMessage,

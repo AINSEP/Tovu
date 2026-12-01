@@ -7,7 +7,7 @@ import {
   type ExternalMcpOAuthConnectWindow,
 } from '@jini-ai/admin/screens/settings/hooks/use-external-mcp-oauth-connect.hooks';
 import { integrationsApi } from '@/features/integrations/integrations-host-ports';
-import { toAdminApiError } from './settings-external-mcp-shared-choice.hooks';
+import { toAdminApiError } from '../../lib/admin-http/request';
 
 /** Must match `EXTERNAL_MCP_CALLBACK_MESSAGE_TYPE` in the website's `routes/oauth/callback-page.ts`. */
 export const EXTERNAL_MCP_CALLBACK_MESSAGE_TYPE = "tovu:external-mcp-connected";
@@ -17,8 +17,8 @@ export const EXTERNAL_MCP_CALLBACK_MESSAGE_TYPE = "tovu:external-mcp-connected";
  *  so its message still shows. */
 export const externalMcpOAuthConnectPort: ExternalMcpOAuthConnectPort = {
   connectExternalMcpOAuth: ({ serverId }, options) =>
-    (options?.destination ? integrationsApi.connectExternalMcpOAuth({ serverId }, options) : integrationsApi.connectExternalMcpOAuth({ serverId })).catch(toAdminApiError),
-  pollExternalMcpOAuthDevice: ({ serverId }) => integrationsApi.pollExternalMcpOAuthDevice({ serverId }).catch(toAdminApiError),
+    (options?.destination ? integrationsApi.connectExternalMcpOAuth({ serverId }, options) : integrationsApi.connectExternalMcpOAuth({ serverId })).catch(error => toAdminApiError({ error })),
+  pollExternalMcpOAuthDevice: ({ serverId }) => integrationsApi.pollExternalMcpOAuthDevice({ serverId }).catch(error => toAdminApiError({ error })),
 };
 
 /** `useExternalMcpOAuthConnect` with the live port and this product's callback message type bound. */

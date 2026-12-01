@@ -16,7 +16,7 @@ export const defaultSchemaStateSectionPort: SchemaStateSectionPort = {
 
 /** Seed state for {@link createFakeSchemaStateSectionPort}. Exactly one of `state`/`error` is
  *  meaningful; `error` wins if both are given. */
-export interface FakeSchemaStateSectionPortOptions {
+interface FakeSchemaStateSectionPortOptions {
   state?: AdminSchemaState;
   /** When set, `getDatabaseSchemaState()` REJECTS with this instead of resolving — the failed-check
    *  path, which must still produce a visible warning. */

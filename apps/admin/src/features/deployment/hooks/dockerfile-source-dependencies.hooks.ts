@@ -69,9 +69,10 @@ export function useDockerfileSource({ port, t, locale }: { port: DockerfileSourc
     useFetchQueryHook: useFetchQuery, useFetchMutationHook: useFetchMutation,
     useDirtyGuardHook: required => useDirtyGuard(required, { host: window }),
     readSaveConflict: ({ error }) => error instanceof ApiError && error.status === 412 ? readSaveConflictPayload(error) : null,
-    describeFailure: ({ error, locale, operation }) => operation === "load"
-      ? dockerfileLoadErrorMessage({ locale, error: describeApiError({ e: error, fallback: "unknown error" }) })
-      : dockerfileSaveErrorMessage({ locale, error: describeApiError({ e: error, fallback: "unknown error" }) }),
+    describeFailure: ({ error, locale, operation }) => {
+      const formatError = operation === "load" ? dockerfileLoadErrorMessage : dockerfileSaveErrorMessage;
+      return formatError({ locale, error: describeApiError({ e: error, fallback: "unknown error" }) });
+    },
     writeClipboard: ({ contents }) => navigator.clipboard.writeText(contents),
   });
 }

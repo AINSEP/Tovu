@@ -2,10 +2,17 @@ import { useDashboard, type DashboardController } from "@jini-ai/admin/screens/d
 
 
 import { describeApiError } from "@/lib/admin-http/request";
+import { AdminApiError } from "@jini-ai/core/admin-runtime";
 import { useWiredAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { t as translate } from "../dashboard-i18n";
 
 import { defaultDashboardPort } from "./dashboard-dependencies.hooks";
+
+/** The shared Comments adapter changes error identity while retaining the host's message. */
+function describeDashboardError({ e, fallback }: { e: unknown; fallback: string }, _optional = {}): string {
+  if (e instanceof AdminApiError) return e.message || fallback;
+  return describeApiError({ e, fallback });
+}
 
 /**
  * @file The host half of the `useX(dependencies)` / `useWiredX()` pair: binds this app's API
@@ -43,7 +50,7 @@ export function useWiredDashboard(): DashboardController {
   const locale = useWiredAdminLocale();
   const t = (key: string): string => translate({ locale: locale, key: key });
   return useDashboard({
-    port: defaultDashboardPort, locale, t, describeError: describeApiError,
+    port: defaultDashboardPort, locale, t, describeError: describeDashboardError,
     passwordBannerDismissedKey: DEFAULT_CREDENTIAL_BANNER_DISMISSED_KEY,
   });
 }

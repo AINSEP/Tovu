@@ -47,18 +47,4 @@ export const collectionsHostKit: CollectionsHostKit = {
 };
 
 /** `@jini-ai/admin`'s kit-reading collections rules, bound once to {@link collectionsHostKit}. */
-export const {
-  collectionEmbedSnippet,
-  emptyField,
-  draftFieldsFromContentType,
-  addDraftField,
-  visibleEntryEditorError,
-  validateKey,
-  validateFieldName,
-  firstDraftFieldError,
-  validateNewContentTypeDraft,
-  validateEditFieldsDraft,
-  describeEditFieldsError,
-  lifecycleCopy,
-  contentTypeMenuItems,
-} = bindCollectionsRules({ kit: collectionsHostKit });
+export const { contentTypeMenuItems } = bindCollectionsRules({ kit: collectionsHostKit });

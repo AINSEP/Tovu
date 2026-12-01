@@ -31,7 +31,7 @@ function DeploymentHistoryTab() {
 }
 
 export function Deployment({ tabId, useAdminLocaleHook = useAdminLocale }: { tabId?: string | null; useAdminLocaleHook?: typeof useAdminLocale } = {}) {
-  return <DeploymentScreen {...(tabId === undefined ? {} : { tabId })} useAdminLocaleHook={useAdminLocaleHook} t={t} onTabChange={({ nextTabId }) => navigateDeploymentTab({ nextTabId, navigate })} TabBar={TabBar} StaticSiteTab={StaticSiteTab} HistoryTab={DeploymentHistoryTab} agentHandle={agentHandle} resolveActiveTabId={resolveActiveTabId} lineIcon={LINE_ICON}
+  return <DeploymentScreen tabId={tabId ?? null} useAdminLocaleHook={useAdminLocaleHook} t={t} onTabChange={({ nextTabId }) => navigateDeploymentTab({ nextTabId, navigate })} TabBar={TabBar} StaticSiteTab={StaticSiteTab} HistoryTab={DeploymentHistoryTab} agentHandle={agentHandle} resolveActiveTabId={resolveActiveTabId} lineIcon={LINE_ICON}
     overview={{ useDeploymentOverviewHook: useWiredDeploymentOverview, staticSiteCapabilities: STATIC_SITE_CAPABILITIES, fullSiteCapabilities: FULL_SITE_CAPABILITIES, envVarNotes, unsafeOwnerPasswordVar, copy, agentHandle, lineIcon: LINE_ICON }}
     dockerfile={{ useDockerfileSourceHook: useWiredDockerfileSource, download: downloadDockerfile, dockerfileLineCountLabel, agentHandle, lineIcon: LINE_ICON }} />;
 }

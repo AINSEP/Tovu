@@ -28,7 +28,7 @@ export type CollectionEntryEditorController = JiniCollectionEntryEditorControlle
  * This host's body editor for a collection entry: StarterKit plus the widget-embed node. `role` is
  * restated for the reason `use-post-editor.hooks.ts`'s own `editorProps.attributes` gives.
  */
-export function useCollectionEntryBodyEditor({ ariaLabel }: { ariaLabel: string }, _optional = {}): Editor | null {
+function useCollectionEntryBodyEditor({ ariaLabel }: { ariaLabel: string }, _optional = {}): Editor | null {
   return useEditor({
     extensions: [StarterKit, WidgetEmbed],
     content: "",
