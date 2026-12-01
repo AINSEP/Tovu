@@ -99,7 +99,7 @@ export { MCP_UI_TOOL_CALLS_PATH } from "./mcp-ui-tool-calls-route.js";
 export { RUN_PRINCIPAL_HEADER } from "./daemon-access.js";
 
 // External MCP stores and the shared HTTP adapter used by the admin probe.
-export { InMemoryExternalMcpToolApprovalRepo, createInMemoryConversationToolApprovalStore } from "./external-mcp-tool-approval-adapters.js";
+export { InMemoryExternalMcpToolApprovalRepo } from "./external-mcp-tool-approval-adapters.js";
 
 // The probe opens the same hosted transport as federation; stdio stays internal.
 export { connectMcpHttpSession } from "./mcp-federation/adapter.http.js";

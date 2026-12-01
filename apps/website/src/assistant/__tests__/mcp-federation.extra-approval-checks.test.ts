@@ -8,7 +8,8 @@ import { SURFACE_EXCHANGE_ID_PARAM, createSurfaceExchangeStore, type SurfaceExch
 import { createFederatedCallConfirmer } from "../external-mcp-call-confirmation.js";
 import * as shared from "@jini-ai/mcp/federation";
 import { WRITE_SHAPED_INPUT_WORDS, admitRemoteTools, type FederatedToolIdentity } from "@jini-ai/mcp/federation";
-import { InMemoryExternalMcpToolApprovalRepo, createInMemoryConversationToolApprovalStore } from "../external-mcp-tool-approval-adapters.js";
+import { InMemoryExternalMcpToolApprovalRepo } from "../external-mcp-tool-approval-adapters.js";
+import { createInMemoryConversationToolApprovalStore } from "@jini-ai/mcp/federation/testing";
 import type { ExternalMcpToolApprovalRepoPort } from "../external-mcp-tool-approval-ports.js";
 import type { ConversationToolApprovalStore } from "@jini-ai/core/contracts/site/assistant-mcp-services";
 import { InMemoryMcpSession } from "@jini-ai/mcp/federation/testing";
@@ -75,7 +76,7 @@ interface Harness {
 }
 
 function memoryStores(): Stores {
-  return { always: new InMemoryExternalMcpToolApprovalRepo(), chat: createInMemoryConversationToolApprovalStore() };
+  return { always: new InMemoryExternalMcpToolApprovalRepo(), chat: createInMemoryConversationToolApprovalStore({}) };
 }
 
 function harness(stores: Stores, tools: RemoteToolDescriptor[] = TOOLS): Harness {

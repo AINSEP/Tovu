@@ -1,6 +1,6 @@
 /** @file Host DI/ABI adapter for Jini-owned admission freezing and reload coalescing. */
 import { createFederationReloadCoordinator as createJiniReload, type FederationHostLogger, type FederationReloadResult } from "@jini-ai/mcp/federation";
-import { attachFederatedMcpTools, createDefaultConnect, tovuStdioLaunchResolverFromEnv, type AttachFederatedMcpToolsParams } from "./bootstrap.js";
+import { attachFederatedMcpTools, createDefaultConnect, type AttachFederatedMcpToolsParams } from "./bootstrap.js";
 import { toJiniFederationDeps, type FederationDeps } from "./registrations.js";
 import type { ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
 
@@ -22,9 +22,7 @@ export function createFederationReloadCoordinator({ coordDeps, initiallyAdmitted
 }, { initiallyAwaitingGrants = [] }: { initiallyAwaitingGrants?: Iterable<string> } = {}): {
   reload(): Promise<FederationReloadResult>; admittedConnectionIds(): ReadonlySet<string>;
 } {
-  const connect = coordDeps.connect ?? createDefaultConnect({ resolver: {
-    resolve: ({ spec }) => tovuStdioLaunchResolverFromEnv(process.env).resolve({ spec }),
-  } }, { logger: coordDeps.logger });
+  const connect = coordDeps.connect ?? createDefaultConnect({}, { logger: coordDeps.logger });
   const attach = coordDeps.attach ?? attachFederatedMcpTools;
   const logger = coordDeps.logger;
   const coordinator = createJiniReload({ initiallyAdmitted, coordDeps: {
