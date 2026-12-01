@@ -26,10 +26,6 @@ import { sealPendingAgentPluginTokensForNewSite } from "../../server/runtime/com
  * prints a token.
  */
 
-function writeStdout({ message }: { message: string }, _optional = {}): void {
-  process.stdout.write(message);
-}
-
 /**
  * The `{ [pluginId]: token }` JSON object read from stdin, validated by the create route's rules.
  * @throws {ValidationError} Not JSON, or not that shape. The message never carries a token.
@@ -99,7 +95,7 @@ export async function storeNewSiteAgentPluginTokens(
  */
 export async function runTokenSignInPluginsCommand(
   _required: Record<string, never>,
-  { sourceRoot = bundledAgentPluginsDir({}), output = writeStdout }: { sourceRoot?: string; output?: (required: { message: string }, optional?: Record<string, never>) => void } = {},
+  { sourceRoot = bundledAgentPluginsDir({}), output = ({ message }: { message: string }, _optional = {}) => { process.stdout.write(message); } }: { sourceRoot?: string; output?: (required: { message: string }, optional?: Record<string, never>) => void } = {},
 ): Promise<void> {
   const plugins = await listNewSiteAgentPluginTokenSignInPlugins({ bundledSourceRoot: sourceRoot });
   output({ message: `${JSON.stringify({ plugins })}\n` });

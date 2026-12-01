@@ -27,10 +27,6 @@ export interface RunThemeNormalizeBuildCommandInput {
   json?: boolean;
 }
 
-function writeStdout({ message }: { message: string }, _optional = {}): void {
-  process.stdout.write(message);
-}
-
 function formatSummary(result: NormalizeBuildOutputResult): string {
   const lines = [`normalized ${result.plan.relocations.length} asset file(s), rewrote ${result.rewrittenPageFiles.length} page file(s)`];
   for (const relocation of result.plan.relocations) lines.push(`  moved ${relocation.from} -> ${relocation.to}`);
@@ -52,7 +48,7 @@ export async function runThemeNormalizeBuildCommand(
   optional: { normalize?: typeof normalizeBuildOutputDirectory; output?: (required: { message: string }, optional?: Record<string, never>) => void } = {}
 ): Promise<void> {
   // Default ports are wired here, at the command edge; tests inject their own.
-  const { normalize = normalizeBuildOutputDirectory, output = writeStdout } = optional;
+  const { normalize = normalizeBuildOutputDirectory, output = ({ message }: { message: string }, _optional = {}) => { process.stdout.write(message); } } = optional;
   if (!input.primaryStylesheet) {
     throw new ValidationError({ message: "--primary-stylesheet is required (the build's global CSS entry point, e.g. \"styles.css\")" });
   }

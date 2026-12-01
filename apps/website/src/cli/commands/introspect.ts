@@ -19,11 +19,6 @@ export interface RunIntrospectCommandInput {
 
 const VALID_FORMATS = new Set(["commander", "mcp"]);
 
-/** Default output port, wired at this composition edge; tests inject their own. */
-const writeStdout = ({ message }: { message: string }, _optional = {}): void => {
-  process.stdout.write(message);
-};
-
 /**
  * Run `tovu introspect [--format <commander|mcp>]`: print a JSON description of this CLI's real
  * command/argument/option surface — `commander` is the raw shape, `mcp` reshapes it into MCP tool
@@ -43,5 +38,5 @@ export async function runIntrospectCommand(
   }
 
   const output = format === "mcp" ? toMcpTools({ manifest: input.manifest, toolNamePrefix: "tovu_" }) : input.manifest;
-  (optional.output ?? writeStdout)({ message: `${JSON.stringify(output, null, 2)}\n` });
+  (optional.output ?? (({ message }: { message: string }, _optional = {}) => { process.stdout.write(message); }))({ message: `${JSON.stringify(output, null, 2)}\n` });
 }

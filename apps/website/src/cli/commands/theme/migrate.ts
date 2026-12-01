@@ -33,14 +33,6 @@ export interface RunThemeMigrateCommandPorts {
   setExitCode?: (required: { code: number }, optional?: Record<string, never>) => void;
 }
 
-function writeStdout({ message }: { message: string }, _optional = {}): void {
-  process.stdout.write(message);
-}
-
-function setProcessExitCode({ code }: { code: number }, _optional = {}): void {
-  process.exitCode = code;
-}
-
 function formatSummary({ id, result }: { id: string; result: MigrateThemeResult }, _options = {}): string {
   switch (result.status) {
     case "already-migrated":
@@ -68,7 +60,7 @@ export async function runThemeMigrateCommand(
   optional: RunThemeMigrateCommandPorts = {}
 ): Promise<void> {
   // Default ports are wired here, at the command edge; tests inject their own.
-  const { migrate = migrateThemeToV2, output = writeStdout, setExitCode = setProcessExitCode } = optional;
+  const { migrate = migrateThemeToV2, output = ({ message }: { message: string }, _optional = {}) => { process.stdout.write(message); }, setExitCode = ({ code }: { code: number }, _optional = {}) => { process.exitCode = code; } } = optional;
   const dir = path.resolve(input.dir);
   const id = path.basename(dir);
   const result = migrate({ themeDir: dir, id }, { dryRun: input.dryRun });
