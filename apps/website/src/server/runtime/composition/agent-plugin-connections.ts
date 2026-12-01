@@ -6,6 +6,7 @@ import { notifyExternalMcpRosterChanged } from "#src/assistant/index";
 import { ADMIN_SURFACES_FILENAME } from "#src/features/agent-plugins/admin-surfaces/surfaces";
 import type { VaultRepoPort, KeyringPort, SecretSealerPort } from "@jini-ai/core/contracts/vault";
 import type { HttpClientPort } from "@jini-ai/core/primitives";
+import { resolvePublicOrigin } from "@jini-ai/core/contracts/site/public-origin";
 import { createIssuedTokenMemories } from "@jini-ai/agent-plugins/lifecycle/tools";
 
 import type { FormDefinitionRepoPort } from "@jini-ai/core/contracts/site/cms-forms";
@@ -62,7 +63,7 @@ import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "#src/features/agent-plugins/ide
  * the host on every token read instead (`@jini-ai/integrations/api-connections` budgets, bound in `features/api-connections/host-bindings.ts`), whatever the plugin
  * calls here.
  */
-export const AGENT_PLUGIN_OUTBOUND_BUDGET: RateLimitProfile = { windowSeconds: 60, max: 240, burst: 40 };
+const AGENT_PLUGIN_OUTBOUND_BUDGET: RateLimitProfile = { windowSeconds: 60, max: 240, burst: 40 };
 
 /**
  * The origin the hosted callback is built on: an operator-set `TOVU_PUBLIC_URL` wins, the derived
@@ -74,10 +75,11 @@ export function apiConnectionPublicOrigin(
   required: { readonly env: Readonly<Record<string, string | undefined>>; readonly derivedPublicOrigin: string | undefined },
   _optional: Record<string, never> = {},
 ): string | undefined {
-  const configured = required.env.TOVU_PUBLIC_URL?.trim();
-  const parsed = configured ? URL.parse(configured) : null;
-  const origin = parsed && (parsed.protocol === "https:" || parsed.protocol === "http:") ? parsed.origin : undefined;
-  return origin ?? (required.derivedPublicOrigin || undefined);
+  return resolvePublicOrigin({
+    configured: required.env.TOVU_PUBLIC_URL,
+    derivedPublicOrigin: required.derivedPublicOrigin,
+    invalidConfiguredOrigin: () => undefined,
+  });
 }
 
 export interface AgentPluginConnectionsComposition {

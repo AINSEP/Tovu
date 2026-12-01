@@ -16,11 +16,13 @@ import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "#src/features/agent-plugins/ide
 export const DOMAIN_DNS_PUBLIC_NAMES: DomainDnsToolDeps["publicNames"] = { readPublicDomain: readDiagnosticDomain, readPublicDnsName: readDiagnosticDnsName };
 /** The same validators with refusals surfaced as the model-facing ToolInputError, for this file's adapters. */
 const { readPublicDomain, readPublicDnsName } = toolInputPublicNames({ validators: DOMAIN_DNS_PUBLIC_NAMES });
+const DIAGNOSTIC_HTTP_LIMITS = { timeoutMs: 15_000, maxResponseBytes: 65_536 };
 
 /** Uses the existing pinned-public-peer guard, with no redirects, dev exemptions, or large bodies. */
 export const DOMAIN_DNS_EGRESS_POLICY: EgressPolicy = {
   allowedSchemes: ["https"], denyPrivateAddresses: true, devHostAllowlist: [], maxRedirects: 0,
-  connectTimeoutMs: 15000, maxResponseBytes: 65536, maxDecompressedBytes: 65536,
+  connectTimeoutMs: DIAGNOSTIC_HTTP_LIMITS.timeoutMs,
+  maxResponseBytes: DIAGNOSTIC_HTTP_LIMITS.maxResponseBytes, maxDecompressedBytes: DIAGNOSTIC_HTTP_LIMITS.maxResponseBytes,
 };
 const TYPE_CODES: Record<DnsRecordType, number> = { A: 1, AAAA: 28, CNAME: 5, MX: 15, TXT: 16, NS: 2 };
 const DNS_UNAVAILABLE = "domain_lookup_dns: the public DNS resolver could not answer. Try again later; no DNS conclusion was reached.";
@@ -71,14 +73,19 @@ interface DiagnosticOptions {
   /** Local outcome instrumentation; never includes domain names, record values, or certificate/error text. */
   observe?: (event: { operation: "dns" | "tls"; outcome: DiagnosticOutcome }) => void;
 }
+
+function diagnosticHttpOptions(options: Pick<DiagnosticOptions, "createDeadline">) {
+  return { ...DIAGNOSTIC_HTTP_LIMITS, signal: options.createDeadline?.() ?? AbortSignal.timeout(DIAGNOSTIC_HTTP_LIMITS.timeoutMs) };
+}
+
 /** Creates a replaceable public-DNS resolver using only an injected guarded HTTP client. */
 export function createPublicDnsResolver({ client, url }: { readonly client: HttpClientPort; readonly url: string }, options: DiagnosticOptions = {}): PublicDnsResolver {
   return { query: async ({ domain, type }) => {
     const hostname = readPublicDnsName({ value: domain, errorPrefix: "domain_lookup_dns" });
     let outcome: DiagnosticOutcome = "unavailable";
     try {
-      const response = await client.send({ method: "GET", url: `${url}?${new URLSearchParams({ name: hostname, type })}`, headers: { Accept: "application/dns-json" }, timeoutMs: 15000, signal: options.createDeadline?.() ?? AbortSignal.timeout(15000), maxResponseBytes: 65536 });
-      if (response.status !== 200 || response.bodyTruncated || Buffer.byteLength(response.bodyText) > 65536) throw dnsUnavailable();
+      const response = await client.send({ method: "GET", url: `${url}?${new URLSearchParams({ name: hostname, type })}`, headers: { Accept: "application/dns-json" }, ...diagnosticHttpOptions(options) });
+      if (response.status !== 200 || response.bodyTruncated || Buffer.byteLength(response.bodyText) > DIAGNOSTIC_HTTP_LIMITS.maxResponseBytes) throw dnsUnavailable();
       const result = readDnsResponse({ bodyText: response.bodyText, type });
       outcome = result.status;
       return result;
@@ -109,7 +116,7 @@ export function createTlsProbe(client: HttpClientPort, options: DiagnosticOption
     const hostname = readPublicDomain({ value: domain, errorPrefix: "domain_tls_status" });
     let outcome: DiagnosticOutcome = "unavailable";
     try {
-      const response = await client.send({ method: "HEAD", url: `https://${hostname}/`, headers: {}, timeoutMs: 15000, signal: options.createDeadline?.() ?? AbortSignal.timeout(15000), maxResponseBytes: 65536 });
+      const response = await client.send({ method: "HEAD", url: `https://${hostname}/`, headers: {}, ...diagnosticHttpOptions(options) });
       outcome = "verified";
       return { status: "verified", httpStatus: response.status };
     } catch (error) {

@@ -8,7 +8,8 @@ import { createFixedSecretSigner } from "@jini-ai/integrations/webhooks/site/sig
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 import type { HttpClientPort } from "#src/platform/http/ports";
 import { webhookEnvelopeStoreFor } from "../modules/integrations.js";
-import { createAgentPauseGate, createMemoryAgentPauseHoldStore } from "../agent-pause-gate.js";
+import { createAgentPauseGate } from "../agent-pause-gate.js";
+import { createMemoryAgentPauseHoldStore } from "./fixtures/memory-agent-pause-hold-store.js";
 import { startServingWebhookDeliveryWorker, type ServingWebhookDeliveryDeps, type WebhookDeliveryScheduler } from "../webhook-delivery-worker.js";
 
 /**

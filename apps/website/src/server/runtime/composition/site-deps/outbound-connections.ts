@@ -20,6 +20,7 @@ import { SELECTED_AGENT_PLUGIN_PACKAGES } from "#src/features/agent-plugins/bund
 import { bundledPublicConfigNames } from "#src/features/agent-plugins/admin-surfaces/public-config";
 import { composeOutboundHttp } from "../outbound-http.js";
 import { sharedApiConnectionOptions } from "../agent-plugin-connections.js";
+import { siteListenerOriginValue } from "../../boot/site-listener-origin.js";
 
 interface ComposeOutboundConnectionsRequired {
   devCapabilityScheme: ReturnType<typeof composeEventsOrigin>["devCapabilityScheme"];
@@ -45,7 +46,8 @@ export function composeOutboundConnections(required: ComposeOutboundConnectionsR
   const { devCapabilityScheme, workspaceId, agentPluginLifecycle, kernel, siteAssistantSecretKeyring, siteAssistantSecretSealer, customCredentialSetRepo, clock, projectStore, projectSiteId, resolvedSiteBinding, identity, siteReferenceRepo, settingsRepo, idGen, settingsPrincipals, formDefinitionRepo } = required;
 
   const { externalMcpOAuthHttpPorts, guardedOutboundHttpClient } = composeOutboundHttp();
-  const derivedPublicOrigin = resolveCompositionPublicOrigin({ devCapabilityScheme });
+  // Reuse the resolved scheme because TLS discovery reads the certificate and key from disk.
+  const derivedPublicOrigin = siteListenerOriginValue({ env: process.env, fallbackScheme: () => devCapabilityScheme });
 
   // Plugin API connections, executable plugin-tool ports and admin-surface handlers share one
   // connection port and one sealed vault (kind `api-connection`, migration 0020).
@@ -73,12 +75,4 @@ function readBundledPublicConfigNames(): readonly string[] {
       try { return JSON.parse(readFileSync(resolveFrom.resolve(`${SELECTED_AGENT_PLUGIN_PACKAGES.get(pluginId)}/jini-admin-surfaces.json`), "utf8")); } catch { return null; }
     },
   });
-}
-
-function resolveCompositionPublicOrigin({ devCapabilityScheme }: Pick<ComposeOutboundConnectionsRequired, "devCapabilityScheme">, _options = {}): string {
-  // See `routes/types.ts`'s `derivedPublicOrigin` doc. Reuses `devCapabilityScheme` (derived just
-  // above for the dev-capability origin seed) rather than calling `resolveDevTls` a second time —
-  // that would re-read the cert/key PEM files off disk for no reason, since the scheme is the only
-  // part of that resolution this needs. Hoisted so the plugin connection seams share it.
-  return process.env.TOVU_SITE_LISTENER_ORIGIN ?? `${devCapabilityScheme}://localhost:${Number(process.env.PORT ?? 3000)}`;
 }

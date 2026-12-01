@@ -5,7 +5,8 @@ import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-s
 
 import type { HumanConfirmOutcome } from "@jini-ai/daemon/surface-exchanges/human-confirm";
 import { buildAgentPauseRegistrations, RESUME_AGENT_WORK_TOOL_ID, type AgentPauseToolDeps } from "../agent-pause-tools.js";
-import { createAgentPauseGate, createMemoryAgentPauseHoldStore } from "../agent-pause-gate.js";
+import { createAgentPauseGate } from "../agent-pause-gate.js";
+import { createMemoryAgentPauseHoldStore } from "./fixtures/memory-agent-pause-hold-store.js";
 import { portFake } from "#src/server/__tests__/helpers/port-fake";
 
 /**

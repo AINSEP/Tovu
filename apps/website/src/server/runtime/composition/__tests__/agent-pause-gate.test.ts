@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { eachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
-import { createAgentPauseGate, createMemoryAgentPauseHoldStore, sqlAgentPauseHoldStore, type AgentPauseHoldStore } from "../agent-pause-gate.js";
+import { createAgentPauseGate, sqlAgentPauseHoldStore, type AgentPauseHoldStore } from "../agent-pause-gate.js";
+import { createMemoryAgentPauseHoldStore } from "./fixtures/memory-agent-pause-hold-store.js";
 import type { HumanConfirmOutcome } from "@jini-ai/daemon/surface-exchanges/human-confirm";
 
 const clock = { nowIso: () => "2026-11-24T00:00:00.000Z" };

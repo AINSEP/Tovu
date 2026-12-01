@@ -34,16 +34,6 @@ export function sqlAgentPauseHoldStore(required: { kernel: KyselyKernel<unknown>
   };
 }
 
-/** The in-memory store for the memory composition and unit rigs. */
-export function createMemoryAgentPauseHoldStore(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): AgentPauseHoldStore {
-  const holds = new Map<string, string>();
-  return {
-    heldSince: async ({ workspaceId }) => holds.get(workspaceId) ?? null,
-    hold: async ({ workspaceId, sinceIso }) => { if (!holds.has(workspaceId)) holds.set(workspaceId, sinceIso); },
-    release: async ({ workspaceId }) => { holds.delete(workspaceId); },
-  };
-}
-
 export type AgentResumeResult =
   | { resumed: true }
   | { resumed: false; reason: "assistant-off" | "not-held" | Extract<HumanConfirmOutcome, { confirmed: false }>["reason"] };
@@ -72,13 +62,14 @@ export function createAgentPauseGate(
   _optional: Record<string, never> = {},
 ): AgentPauseGate {
   const { store, workspaceId, assistantEnabled, clock } = required;
+  const hold = () => store.hold({ workspaceId, sinceIso: clock.nowIso() });
   return {
     async recordSwitchState() {
-      if (!assistantEnabled()) await store.hold({ workspaceId, sinceIso: clock.nowIso() });
+      if (!assistantEnabled()) await hold();
     },
     async isAgentWorkAllowed() {
       if (!assistantEnabled()) {
-        await store.hold({ workspaceId, sinceIso: clock.nowIso() });
+        await hold();
         return false;
       }
       return (await store.heldSince({ workspaceId })) === null;

@@ -77,23 +77,22 @@ export function analyticsProviderRouteDeps(
 ): Pick<AnalyticsIngestRouteDeps<Request>, "forwarders" | "hooks" | "vendorHooksAllowed"> {
   const providers = routeDeps.analyticsProviders;
   if (!providers) return {};
+  // Vendors require full consent because their forwarding and ingest hooks have no anonymous mode.
+  const consentAllowsAnalytics = async ({ request }: { request: Request }) =>
+    (await readSiteVisitorConsent({ deps: routeDeps, req: request })).analyticsLevel === 'full';
+  const forwarders = createAnalyticsForwarding<Request>({
+    workspaceId: routeDeps.workspaceId,
+    config: routeDeps.analyticsConfig,
+    loadProviders: providers.load,
+    consentAllowsAnalytics,
+    resolveCredential: providers.resolveCredential,
+    httpClient: providers.httpClient,
+    warn: (message) => warnAnalytics({ message }),
+  });
   return {
-    forwarders: createAnalyticsForwarding<unknown>({
-      workspaceId: routeDeps.workspaceId,
-      config: routeDeps.analyticsConfig,
-      loadProviders: providers.load,
-      // Owner decision 2026-11-23: when the visitor's analytics consent is not 'full', nothing is forwarded to any
-      // analytics provider (no anonymous-level tier for vendors) — pinned by `__tests__/analytics-consent-off.pin.unit.test.ts`.
-      // These general forwarders have no anonymous-level contract.
-      // Consent gate: when the visitor has not allowed full analytics (consent off, or only the
-      // anonymous level), nothing is forwarded to any vendor. Pinned by
-      // `composition/__tests__/analytics-consent-off.pin.unit.test.ts`.
-      consentAllowsAnalytics: async ({ request }) => (await readSiteVisitorConsent({ deps: routeDeps, req: request as Request })).analyticsLevel === 'full',
-      resolveCredential: providers.resolveCredential,
-      httpClient: providers.httpClient,
-      warn: (message) => warnAnalytics({ message }),
-    }),
+    // The published port erases the request type, but the Express ingest route supplies it.
+    forwarders: ({ request }) => forwarders({ request: request as Request }),
     hooks: createPluginAnalyticsHooks({ loadProviders: providers.load, warn: (message) => warnAnalytics({ message }) }),
-    vendorHooksAllowed: async ({ request }) => (await readSiteVisitorConsent({ deps: routeDeps, req: request })).analyticsLevel === 'full',
+    vendorHooksAllowed: consentAllowsAnalytics,
   };
 }

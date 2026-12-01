@@ -7,12 +7,11 @@ import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { buildRegistrations as buildCommerceStatusTools, buildCommerceCatalogRegistrations } from "@jini-ai/commerce/tools";
 import { buildCommerceResolutionRegistrations, type CommerceResolutionToolsRequired } from "@jini-ai/commerce/payments/tools";
 import { createCommerceWorker } from "./commerce-worker.js";
-import { readCommerceDrain } from "./commerce-drain.js";
 import { tableExists, withKernelSessionLock, kernelSessionPoolMax, type KyselyKernel } from "@jini-ai/db/kernel";
 import type { Clock, HttpClientPort, IdGenerator } from "@jini-ai/core/primitives";
 import type { SettingsRepoPort } from "@jini-ai/core/settings";
 import { createCommerceServer, readCommerceConfiguration, CommerceUnavailableError, createOrderPaymentProjector, readOwnedCommerceOrder, type PayOrderDeps } from "@jini-ai/commerce";
-import { commerceOrderRepoFor, commerceOrderPaymentRepoFor, commercePriceProviderRefRepoFor, commercePriceRepoFor, commerceProductRepoFor, commerceStorefrontFor, commerceConfigurationKey, selectCommerceDrain, type CommerceConfiguration } from "@jini-ai/commerce/repo";
+import { commerceOrderRepoFor, commerceOrderPaymentRepoFor, commercePriceProviderRefRepoFor, commercePriceRepoFor, commerceProductRepoFor, commerceStorefrontFor, commerceConfigurationKey, readCommerceDrain, selectCommerceDrain, type CommerceConfiguration } from "@jini-ai/commerce/repo";
 import { createPaymentsService, createPaymentsOperator, createKernelProviderRegistry, createProviderContexts, createWebhookReceiver, createInboxWorker, createOutboxRelay, paymentError, type KernelProviderRegistry, LedgerConstraintError, type LedgerTx, type LedgerKeyScope, type QuarantineRecord, type PaymentsAlertPort, type PaymentScope, type ProviderContextPort, type WebhookReceiver } from "@jini-ai/commerce/payments/kernel";
 import { migrateCommercePayments, sqlPaymentsLedger } from "@jini-ai/commerce/payments/ledger/sql";
 import { runMigrations } from "@jini-ai/db/migrate";
@@ -49,6 +48,10 @@ function providerRegistry({ providers }: Pick<ComposeCommerceRequired, 'provider
   return { get: input => current().get(input), list: () => current().list() };
 }
 
+function commerceWebhookUrl({ origin, siteId, config }: { origin: string; siteId: string; config: CommerceConfiguration }): string {
+  return `${origin}/api/payments/webhooks/${encodeURIComponent(siteId)}/${config.providerId}/${config.mode}`;
+}
+
 /** URLs are owner-configured HTTPS, never inferred from Host or return query parameters. */
 function providerContexts(required: ComposeCommerceRequired & { config: CommerceConfiguration; scope: PaymentScope }, optional: { orderId?: string } = {}): ProviderContextPort {
   const bindings = () => Object.fromEntries(required.providers.paymentProviders({}).map(item => [item.module.id, item.pluginId]));
@@ -56,7 +59,7 @@ function providerContexts(required: ComposeCommerceRequired & { config: Commerce
   const order = optional.orderId === undefined ? '' : `?orderId=${encodeURIComponent(optional.orderId)}`;
   return createProviderContexts({ bindings, configFor: () => required.providerConfig, httpClient: required.httpClient,
     now: () => required.clock.nowMs(), urlsFor: () => ({
-      webhookUrl: `${origin}/api/payments/webhooks/${encodeURIComponent(required.siteId)}/${required.config.providerId}/${required.config.mode}`,
+      webhookUrl: commerceWebhookUrl({ origin, siteId: required.siteId, config: required.config }),
       returnUrl: `${origin}/commerce/return${order}`, cancelUrl: `${origin}/commerce/cancel${order}`,
     }) });
 }
@@ -188,7 +191,7 @@ function resolveCommerceBinding(required: ComposeCommerceRequired, context: Para
   reusable: (input: { configured: CommerceConfiguration | null }) => boolean;
   reportConfiguration: (input: { problem: string | null }) => Promise<void>;
 }) {
-  const { storage, providers } = context;
+  const { storage, providers, ledger } = context;
   return async function resolve(): Promise<Binding | null> {
     if (storage.closed) return null;
     await required.settingsReady;
@@ -196,7 +199,7 @@ function resolveCommerceBinding(required: ComposeCommerceRequired, context: Para
     const configured = await readCommerceConfiguration(required);
     if (reusable({ configured }) && state.binding) { await state.binding.server.activate(); return state.binding; }
     const selection = selectCommerceDrain({ configured, previous: state.binding?.config ?? null,
-      recorded: storage.storageReady ? await readCommerceDrain(required, { configured }) : null });
+      recorded: storage.storageReady ? await readCommerceDrain({ ledger, workspaceId: required.workspaceId }, { configured }) : null });
     state.configurationProblem = selection.problem;
     await reportConfiguration({ problem: state.configurationProblem });
     state.configurationChecked = storage.storageReady;
@@ -405,10 +408,28 @@ function createCommerceStatusReader(required: ComposeCommerceRequired, { resolve
         if (!current) return { active: await isActive(), ready: false, reason: 'Commerce has no configured payment account and deployed HTTPS site.' };
         const status = await current.server.status();
         const problem = status.active ? poolProblem ?? await current.problem() : null;
-        const webhookUrl = `${new URL(current.config.publicOrigin).origin}/api/payments/webhooks/${encodeURIComponent(required.siteId)}/${current.config.providerId}/${current.config.mode}`;
         const checkoutOrigin = new URL(current.config.publicOrigin).origin;
+        const webhookUrl = commerceWebhookUrl({ origin: checkoutOrigin, siteId: required.siteId, config: current.config });
         return problem ? { ...status, ready: false, reason: problem, webhookUrl, checkoutOrigin } : { ...status, webhookUrl, checkoutOrigin }; }
-        catch (error) { console.warn('[commerce] Commerce configuration could not be read; checkout remains unavailable.', describeErrorForLog({ err: error })); return { active: false, ready: false, reason: 'Commerce configuration could not be read; checkout is unavailable while the site remains online.' }; }
+        catch (error) { console.warn('[commerce] Commerce configuration could not be read; checkout remains unavailable.', describeErrorForLog({ err: error })); return unavailableCommerceStatus(); }
+  };
+}
+
+function unavailableCommerceStatus() {
+  return { active: false, ready: false, reason: 'Commerce configuration could not be read; checkout is unavailable while the site remains online.' };
+}
+
+function bindCheckoutWrites({ checkout, worker }: {
+  checkout: () => Promise<CommerceServer>; worker: Pick<ReturnType<typeof createCommerceWorker>, 'kick'>;
+}): Pick<CommerceRuntime, 'createOrder' | 'pay'> {
+  const execute = async <Result>({ write }: { write: (server: CommerceServer) => Promise<Result> }): Promise<Result> => {
+    const result = await write(await checkout());
+    void worker.kick();
+    return result;
+  };
+  return {
+    createOrder: input => execute({ write: server => server.createOrder(input) }),
+    pay: input => execute({ write: server => server.pay(input) }),
   };
 }
 
@@ -431,16 +452,14 @@ function createCommerceRuntime(required: ComposeCommerceRequired, context: Retur
         status: commerce.status, readOrder: commerce.readOrder,
         checkoutOrigin: async () => { const value = await current(); return value ? new URL(value.config.publicOrigin).origin : null; },
         activate: async () => (await checkout()).activate(),
-        createOrder: async input => { const result = await (await checkout()).createOrder(input); void worker.kick(); return result; },
-        pay: async input => { const result = await (await checkout()).pay(input); void worker.kick(); return result; },
+        ...bindCheckoutWrites({ checkout, worker }),
       };
     },
-    createOrder: async input => { const result = await (await checkoutServer()).createOrder(input); void worker.kick(); return result; },
-    pay: async input => { const result = await (await checkoutServer()).pay(input); void worker.kick(); return result; },
+    ...bindCheckoutWrites({ checkout: checkoutServer, worker }),
     readOrder: async input => readOwnedCommerceOrder({ deps: { workspaceId: required.workspaceId, siteId: required.siteId, orders, orderPayments, payments: sharedPayments }, ...input }),
     activate: async () => { const status = await (await checkoutServer()).activate(); if (status.ready) { void worker.kick(); } return status; },
     status: async () => { try { return { ...await readStatus(), needsAttention: await needsAttention() }; }
-      catch (error) { console.warn('[commerce] Commerce status could not be read; checkout remains unavailable.', describeErrorForLog({ err: error })); return { active: false, ready: false, reason: 'Commerce configuration could not be read; checkout is unavailable while the site remains online.' }; } },
+      catch (error) { console.warn('[commerce] Commerce status could not be read; checkout remains unavailable.', describeErrorForLog({ err: error })); return unavailableCommerceStatus(); } },
     // Disabled storefront admission reads only plugin activation; operator status keeps drain details.
     storefrontStatus: async () => await isActive() ? readStatus() : { active: false, ready: false, reason: null },
     checkoutOrigin: async () => { const current = await resolve(); return current ? new URL(current.config.publicOrigin).origin : null; },

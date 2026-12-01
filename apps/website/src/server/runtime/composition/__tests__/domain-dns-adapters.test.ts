@@ -150,12 +150,18 @@ test("outbound diagnostics report successful and failed outcomes without DNS/cer
   assert.deepEqual(events, [{ operation: "dns", outcome: "no-data" }, { operation: "tls", outcome: "verified" }, { operation: "tls", outcome: "invalid" }]);
 });
 
-test("an expired injected deadline stops the guarded TLS probe before DNS or transport", async () => {
+test("an expired injected deadline stops both guarded diagnostics before DNS or transport", async () => {
   let connections = 0;
   const client = createHttpClient({ policy: DOMAIN_DNS_EGRESS_POLICY, transport: { requestPinned: async () => { connections++; throw new Error("must not connect"); } } }, { dns });
   const signal = AbortSignal.abort(new Error("deadline"));
   const lookupsBefore = dnsLookups;
-  assert.deepEqual(await createTlsProbe(client, { createDeadline: () => signal })({ domain: "example.com" }), { status: "unavailable", httpStatus: null });
+  const receivers: unknown[] = [];
+  const options = { createDeadline() { receivers.push(this); return signal; } };
+  await assert.rejects(createPublicDnsResolver(client, options).query({ domain: "example.com", type: "A" }), {
+    name: "ToolInputError", message: "domain_lookup_dns: the public DNS resolver could not answer. Try again later; no DNS conclusion was reached.",
+  });
+  assert.deepEqual(await createTlsProbe(client, options)({ domain: "example.com" }), { status: "unavailable", httpStatus: null });
+  assert.deepEqual(receivers, [options, options]);
   assert.equal(connections, 0);
   assert.equal(dnsLookups, lookupsBefore);
 });

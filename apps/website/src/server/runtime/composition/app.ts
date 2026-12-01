@@ -1,4 +1,5 @@
 import { NO_OPERATION_TRACKING } from "#src/platform/express/jini-routes";
+import { siteListenerOriginValue } from "../boot/site-listener-origin.js";
 import { createMediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";
 import { createNavMenuReadModel } from "@jini-ai/cms/navigation";
 
@@ -32,7 +33,7 @@ import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
 import type { ByokToolSurfaceDeps } from "#src/assistant/index";
 import express from "express";
 import { NO_PUBLISH_CONTENT_SEED_HASH } from "@jini-ai/cms/publish/content/seed-hash";
-import { randomUUID } from "node:crypto";
+import { createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { InMemoryPostRepo } from "#src/features/post/index";
 import { unhideIfRemoveThrows } from "@jini-ai/cms/trash/adapters/directory";
@@ -220,7 +221,7 @@ function createMemoryRuntime(options: CreateRouteDepsOptions, references: {
   const settingsRepo = new InMemorySettingsRepo();
   // Canonical Jini clocks use milliseconds; existing CMS/DB host ports still read ISO timestamps.
   const clock = { nowMs: () => Date.now(), nowIso: () => new Date().toISOString() };
-  const idGen = { newId: () => randomUUID() };
+  const idGen = createRandomUuidGenerator();
   // Same one-switch rule as the SQLite composition (deps.ts): a provider plugin's linked agent plugin
   // face follows every write of its activation row. `agentPluginLayout` is declared further down;
   // the thunk only runs on a write, after composition finishes.
@@ -335,13 +336,11 @@ function createMemoryWidgets(context: ReturnType<typeof createMemoryRuntime> & R
 }
 
 function deriveMemoryPublicOrigin() {
-  // See `routes/types.ts`'s `derivedPublicOrigin` doc. Mirrors `deps.ts`'s identical derivation
-  // (`resolveCheckoutRoot`, a walk-up that is right from both the tsx and the compiled tree) — this
-  // hermetic root backs the same live HTTP server as `deps.ts`'s in `TOVU_DB=memory` mode, so its
-  // fallback origin must be derived the same way rather than silently differing.
-  const REPO_ROOT_FOR_ORIGIN = resolveCheckoutRoot({});
-  const derivedPublicOrigin = process.env.TOVU_SITE_LISTENER_ORIGIN ?? `${deriveDevScheme({ tlsActive: resolveDevTls(resolveDevTlsCertPaths({ repoRoot: REPO_ROOT_FOR_ORIGIN })).active })}://localhost:${Number(process.env.PORT ?? 3000)}`;
-  return derivedPublicOrigin;
+  // The checkout walk-up finds dev TLS files from both source and compiled layouts.
+  const repoRoot = resolveCheckoutRoot({});
+  return siteListenerOriginValue({ env: process.env,
+    fallbackScheme: () => deriveDevScheme({ tlsActive: resolveDevTls(resolveDevTlsCertPaths({ repoRoot })).active }),
+  });
 }
 
 function createMemoryPublishing(context: ReturnType<typeof createMemoryRuntime> & ReturnType<typeof createMemoryFoundation> & ReturnType<typeof createMemoryWidgets>, options: CreateRouteDepsOptions) {
