@@ -1,3 +1,4 @@
+import { testToolSurfaces } from "#src/__tests__/fixtures/tool-surfaces";
 import { executeCommand, InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 import { pagesToolHost } from "#src/features/pages/tool-host";
@@ -145,7 +146,7 @@ test('chat-input regression: filesystem reads explain unsupported find and listi
   const registrations = buildFsFilesRegistrations({ workspaceId: 'ws', siteBinding: { dir: '/unused' },
     authorize: async () => ({ allowed: true, reason: 'test' }),
     resolveRoots: () => { resolutions++; throw new Error('no filesystem access expected'); },
-  });
+  }, testToolSurfaces());
   const read = registrations.find(tool => tool.descriptor.id === 'fs_read_file')!;
   const found = await executeRegisteredTool({ registration: read, input: { root: 'repo', path: 'development/docs/themes/themes-guide.md', find: 'post-previews' } });
   assert.equal(found.errorKind, 'validation');

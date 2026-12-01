@@ -1,3 +1,4 @@
+import { testToolSurfaces } from "#src/__tests__/fixtures/tool-surfaces";
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,7 +21,7 @@ test('delegated filesystem tools read the picked folder while refusing unpicked 
   if (process.platform !== 'win32') symlinkSync(outside, join(site, 'escape'));
   const registrations = buildFsFilesRegistrations({ workspaceId: 'fixture-workspace', siteBinding: { dir: site },
     authorize: async () => ({ allowed: true }) as never, resolveRoots: () => ({ site, repo: base, custom: outside }),
-  });
+  }, testToolSurfaces());
   const registry = createToolRegistry({});
   for (const registration of registrations) registry.register(registration);
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });

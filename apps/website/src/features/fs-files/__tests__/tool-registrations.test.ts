@@ -1,3 +1,4 @@
+import { testToolSurfaces } from "#src/__tests__/fixtures/tool-surfaces";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { createSystemClock } from "@jini-ai/platform/system";
@@ -128,7 +129,7 @@ for (const toolId of [FS_LIST_FILES_TOOL_ID, FS_READ_FILE_TOOL_ID]) {
       resolveRoots: () => { resolutions++; return roots; },
     });
     await assert.rejects(
-      () => handlerFor(buildFsFilesRegistrations(deps), toolId)(toolContext({ root: "site", path: "agent-plugins/site-compliance/references/checklist.template.md" }, toolId)),
+      () => handlerFor(buildFsFilesRegistrations(deps, testToolSurfaces()), toolId)(toolContext({ root: "site", path: "agent-plugins/site-compliance/references/checklist.template.md" }, toolId)),
       (error) => error instanceof ForbiddenError && error.permission === "content.read",
     );
     assert.equal(resolutions, 0);
@@ -142,7 +143,7 @@ for (const toolId of [FS_LIST_FILES_TOOL_ID, FS_READ_FILE_TOOL_ID]) {
       requests.push(request);
       return { allowed: JSON.stringify(request) === JSON.stringify(expected), reason: "no_grant" } as never;
     } });
-    await handlerFor(buildFsFilesRegistrations(deps), toolId)(toolContext({ root: "site", path: toolId === FS_LIST_FILES_TOOL_ID ? "agent-plugins" : "agent-plugins/site-compliance/references/checklist.template.md" }, toolId));
+    await handlerFor(buildFsFilesRegistrations(deps, testToolSurfaces()), toolId)(toolContext({ root: "site", path: toolId === FS_LIST_FILES_TOOL_ID ? "agent-plugins" : "agent-plugins/site-compliance/references/checklist.template.md" }, toolId));
     assert.deepEqual(requests, [expected]);
   });
 }
@@ -153,7 +154,7 @@ for (const toolId of [FS_LIST_FILES_TOOL_ID, FS_READ_FILE_TOOL_ID]) {
 
 test("fs_list_files explicitly recurses to a real fixture file through the injected resolveRoots seam", async () => {
   const deps = toolDeps();
-  const registrations = buildFsFilesRegistrations(deps);
+  const registrations = buildFsFilesRegistrations(deps, testToolSurfaces());
   const handler = handlerFor(registrations, FS_LIST_FILES_TOOL_ID);
 
   const result = (await handler(toolContext({ root: "site", path: "agent-plugins", recursive: true }, FS_LIST_FILES_TOOL_ID))) as {
@@ -166,7 +167,7 @@ test("fs_list_files explicitly recurses to a real fixture file through the injec
 
 test("fs_read_file reads a real fixture file's content through the injected resolveRoots seam", async () => {
   const deps = toolDeps();
-  const registrations = buildFsFilesRegistrations(deps);
+  const registrations = buildFsFilesRegistrations(deps, testToolSurfaces());
   const handler = handlerFor(registrations, FS_READ_FILE_TOOL_ID);
 
   const result = (await handler(
@@ -177,7 +178,7 @@ test("fs_read_file reads a real fixture file's content through the injected reso
 
 test("an unrecognized root is refused with the schema attached, not a raw lookup failure", async () => {
   const deps = toolDeps();
-  const registrations = buildFsFilesRegistrations(deps);
+  const registrations = buildFsFilesRegistrations(deps, testToolSurfaces());
   const handler = handlerFor(registrations, FS_READ_FILE_TOOL_ID);
 
   await assert.rejects(
@@ -188,7 +189,7 @@ test("an unrecognized root is refused with the schema attached, not a raw lookup
 
 test("a traversal attempt through the real handler (not just the unit-level resolveFsFilePath) is refused", async () => {
   const deps = toolDeps();
-  const registrations = buildFsFilesRegistrations(deps);
+  const registrations = buildFsFilesRegistrations(deps, testToolSurfaces());
   const handler = handlerFor(registrations, FS_READ_FILE_TOOL_ID);
 
   await assert.rejects(
@@ -199,7 +200,7 @@ test("a traversal attempt through the real handler (not just the unit-level reso
 
 test("a 'secrets' path segment is refused through the real handler", async () => {
   const deps = toolDeps();
-  const registrations = buildFsFilesRegistrations(deps);
+  const registrations = buildFsFilesRegistrations(deps, testToolSurfaces());
   const handler = handlerFor(registrations, FS_READ_FILE_TOOL_ID);
 
   await assert.rejects(
@@ -219,11 +220,11 @@ test("site agents refuse repo and other-site selectors while allowing picked-fol
   fs.writeFileSync(path.join(outside, "outside-canary.txt"), "OUTSIDE_CANARY_CONTENT");
   const deps = toolDeps({ siteBinding: { dir: roots.site }, resolveRoots: () => ({ ...roots, custom: outside }) });
   for (const toolId of [FS_LIST_FILES_TOOL_ID, FS_READ_FILE_TOOL_ID]) {
-    const handler = handlerFor(buildFsFilesRegistrations(deps), toolId);
+    const handler = handlerFor(buildFsFilesRegistrations(deps, testToolSurfaces()), toolId);
     await assert.rejects(() => handler(toolContext({ root: "repo", path: "outside-canary.txt" }, toolId)));
     await assert.rejects(() => handler(toolContext({ root: "site", path: "outside-canary.txt", site: "another-site" }, toolId)), /active site/);
   }
-  const registrations = buildFsFilesRegistrations(deps);
+  const registrations = buildFsFilesRegistrations(deps, testToolSurfaces());
   const read = await handlerFor(registrations, FS_READ_FILE_TOOL_ID)(toolContext({ root: "custom", path: "outside-canary.txt" }, FS_READ_FILE_TOOL_ID)) as { content: string };
   assert.equal(read.content, "OUTSIDE_CANARY_CONTENT");
   const listing = await handlerFor(registrations, FS_LIST_FILES_TOOL_ID)(toolContext({ root: "custom" }, FS_LIST_FILES_TOOL_ID));
@@ -238,7 +239,7 @@ test("an in-site custom root reads normally without exposing a sibling canary", 
   fs.writeFileSync(path.join(custom, "inside.txt"), "INSIDE_CANARY");
   fs.writeFileSync(path.join(path.dirname(roots.site), "outside-canary.txt"), "OUTSIDE_CANARY_CONTENT");
   const deps = toolDeps({ siteBinding: { dir: roots.site }, resolveRoots: () => ({ ...roots, custom }) });
-  const registrations = buildFsFilesRegistrations(deps);
+  const registrations = buildFsFilesRegistrations(deps, testToolSurfaces());
   const listed = await handlerFor(registrations, FS_LIST_FILES_TOOL_ID)(toolContext({ root: "custom" }, FS_LIST_FILES_TOOL_ID));
   assert.ok(!JSON.stringify(listed).includes("outside-canary"));
   const read = await handlerFor(registrations, FS_READ_FILE_TOOL_ID)(toolContext({ root: "custom", path: "inside.txt" }, FS_READ_FILE_TOOL_ID)) as { content: string };
@@ -266,7 +267,7 @@ test('a custom-root symlink replaced between validation and reading cannot estab
     return originalRealpath(...args);
   });
   const deps = toolDeps({ siteBinding: { dir: site }, resolveRoots: () => ({ ...roots, site, custom: alias }) });
-  const handler = handlerFor(buildFsFilesRegistrations(deps), FS_READ_FILE_TOOL_ID);
+  const handler = handlerFor(buildFsFilesRegistrations(deps, testToolSurfaces()), FS_READ_FILE_TOOL_ID);
   await assert.rejects(() => handler(toolContext({ root: 'custom', path: 'notes.txt' }, FS_READ_FILE_TOOL_ID)));
   assert.ok(aliasResolutions >= 3, 'the fixture must replace the root after its initial containment checks');
 });
@@ -274,7 +275,7 @@ test('a custom-root symlink replaced between validation and reading cannot estab
 test("root: 'custom' before an operator has set one is refused with actionable guidance, not a crash", async () => {
   const { roots } = makeFixtureRoots();
   const deps = toolDeps({ resolveRoots: () => ({ ...roots, custom: undefined }) });
-  const registrations = buildFsFilesRegistrations(deps);
+  const registrations = buildFsFilesRegistrations(deps, testToolSurfaces());
 
   await assert.rejects(
     () => handlerFor(registrations, FS_READ_FILE_TOOL_ID)(toolContext({ root: "custom", path: "x.txt" }, FS_READ_FILE_TOOL_ID)),
@@ -289,7 +290,7 @@ test("the denylist still fires inside the 'custom' root — an .env file is refu
   fs.writeFileSync(path.join(outsideDir, ".env"), "SECRET=1", "utf8");
   fs.writeFileSync(path.join(outsideDir, "readme.md"), "# hi", "utf8");
   const deps = toolDeps({ siteBinding: { dir: roots.site }, resolveRoots: () => ({ ...roots, custom: outsideDir }) });
-  const registrations = buildFsFilesRegistrations(deps);
+  const registrations = buildFsFilesRegistrations(deps, testToolSurfaces());
 
   const listResult = (await handlerFor(registrations, FS_LIST_FILES_TOOL_ID)(
     toolContext({ root: "custom" }, FS_LIST_FILES_TOOL_ID),
@@ -309,7 +310,7 @@ test("fs_list_files pages a directory exceeding the former 2000-file cap", async
   try {
     for (let i = 0; i < 2001; i++) fs.writeFileSync(path.join(dir, `${i}.txt`), "fixture");
     const deps = toolDeps({ siteBinding: { dir: roots.site }, resolveRoots: () => roots });
-    const handler = handlerFor(buildFsFilesRegistrations(deps), FS_LIST_FILES_TOOL_ID);
+    const handler = handlerFor(buildFsFilesRegistrations(deps, testToolSurfaces()), FS_LIST_FILES_TOOL_ID);
     const result = await handler(toolContext({ root: "site", path: "capped" }, FS_LIST_FILES_TOOL_ID)) as { files: string[]; truncated: boolean; remaining: number; nextCursor: string };
     assert.equal(result.files.length, 100);
     assert.equal(result.truncated, true);
@@ -329,7 +330,7 @@ test("fs_list_files bounds crowded root output and pages every entry without los
   fs.rmSync(path.join(roots.site, "agent-plugins"), { recursive: true });
   try {
     for (let i = 0; i < 237; i++) fs.writeFileSync(path.join(roots.site, `${String(i).padStart(3, "0")}-${"x".repeat(180)}.txt`), "fixture");
-    const handler = handlerFor(buildFsFilesRegistrations(toolDeps({ siteBinding: { dir: roots.site }, resolveRoots: () => roots })), FS_LIST_FILES_TOOL_ID);
+    const handler = handlerFor(buildFsFilesRegistrations(toolDeps({ siteBinding: { dir: roots.site }, resolveRoots: () => roots }), testToolSurfaces()), FS_LIST_FILES_TOOL_ID);
     type Listing = { files: string[]; truncated: boolean; remaining?: number; nextCursor?: string; message?: string };
     let page = await handler(toolContext({ root: "site" }, FS_LIST_FILES_TOOL_ID)) as Listing;
     assert.ok(Buffer.byteLength(JSON.stringify(page)) < 12000, "tool output must stay below 12KB even with long paths");
@@ -354,7 +355,7 @@ test("fs_list_files bounds crowded root output and pages every entry without los
 test("fs_list_files defaults to navigable directories and preserves a small folder's response", async () => {
   const { roots } = makeFixtureRoots();
   try {
-    const handler = handlerFor(buildFsFilesRegistrations(toolDeps({ siteBinding: { dir: roots.site }, resolveRoots: () => roots })), FS_LIST_FILES_TOOL_ID);
+    const handler = handlerFor(buildFsFilesRegistrations(toolDeps({ siteBinding: { dir: roots.site }, resolveRoots: () => roots }), testToolSurfaces()), FS_LIST_FILES_TOOL_ID);
     const root = await handler(toolContext({ root: "site" }, FS_LIST_FILES_TOOL_ID)) as { files: string[] };
     assert.deepEqual(root.files, ["agent-plugins/"]);
     const small = await handler(toolContext({ root: "site", path: "agent-plugins/site-compliance/references" }, FS_LIST_FILES_TOOL_ID));
@@ -371,7 +372,7 @@ test("fs_list_files defaults to navigable directories and preserves a small fold
 });
 
 test("fs_list_files refuses an unrecognized root and a traversal path the same way fs_read_file does", async () => {
-  const handler = handlerFor(buildFsFilesRegistrations(toolDeps()), FS_LIST_FILES_TOOL_ID);
+  const handler = handlerFor(buildFsFilesRegistrations(toolDeps(), testToolSurfaces()), FS_LIST_FILES_TOOL_ID);
   await assert.rejects(() => handler(toolContext({ root: "not-a-real-root" }, FS_LIST_FILES_TOOL_ID)), /is not a recognized root/);
   await assert.rejects(() => handler(toolContext({ root: "site", path: "../../../etc" }, FS_LIST_FILES_TOOL_ID)), /resolves outside the allowed root/);
 });
@@ -381,7 +382,7 @@ test("without a resolveRoots override, the 'site' root is the bound site directo
   try {
     fs.writeFileSync(path.join(siteDir, "notes.txt"), "hello");
     const deps = toolDeps({ resolveRoots: undefined, siteBinding: { dir: siteDir } });
-    const registrations = buildFsFilesRegistrations(deps);
+    const registrations = buildFsFilesRegistrations(deps, testToolSurfaces());
     const listed = await handlerFor(registrations, FS_LIST_FILES_TOOL_ID)(toolContext({ root: "site" }, FS_LIST_FILES_TOOL_ID)) as { files: Array<{ path: string } | string> };
     assert.ok(JSON.stringify(listed.files).includes("notes.txt"));
     await assert.rejects(() => handlerFor(registrations, FS_READ_FILE_TOOL_ID)(toolContext({ root: "custom", path: "x.txt" }, FS_READ_FILE_TOOL_ID)), /no folder has been set for the 'custom' root yet/);
@@ -399,7 +400,7 @@ test("the exported raw handler reaches requireCurrentSite before root resolution
   const { roots } = makeFixtureRoots();
   const deps = toolDeps({ siteBinding: { dir: roots.site }, resolveRoots: () => { assert.fail('site selector must be refused before root access'); } });
   for (const toolId of [FS_LIST_FILES_TOOL_ID, FS_READ_FILE_TOOL_ID]) {
-    const handler = handlerFor(buildFsFilesRegistrations(deps), toolId);
+    const handler = handlerFor(buildFsFilesRegistrations(deps, testToolSurfaces()), toolId);
     await assert.rejects(() => handler(toolContext({ root: 'site', path: 'inside.txt', site: 'another-site' }, toolId)), error => {
       assert.ok(error instanceof Error);
       assert.match(error.message, /active site/);

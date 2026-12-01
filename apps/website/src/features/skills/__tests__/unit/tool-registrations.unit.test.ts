@@ -1,3 +1,4 @@
+import { testToolSurfaces } from "#src/__tests__/fixtures/tool-surfaces";
 import { withExtensionApprovalPolicy } from "../../../../assistant/assistant-tool-approval-policy.js";
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
@@ -387,7 +388,7 @@ test("a skill bundledFiles pointer chains directly into the real fs_read_file ha
     const [registration] = buildSkillToolRegistrations({ sources: await loadInstalledSkillToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_A })), withExtensionApprovalPolicy });
     const output = await registration!.handler(fakeCtx()) as { bundledFiles: { kind: string; root: string; path: string }[] };
     assert.equal(output.bundledFiles[0]!.root, "site");
-    const fsTools = buildFsFilesRegistrations(testSiteLayoutContext({ workspaceId: WORKSPACE_A, authorize: async () => ({ allowed: true, reason: "test" }), resolveRoots: () => ({ site: path.dirname(skillsDir), repo: undefined, custom: undefined }) }));
+    const fsTools = buildFsFilesRegistrations(testSiteLayoutContext({ workspaceId: WORKSPACE_A, authorize: async () => ({ allowed: true, reason: "test" }), resolveRoots: () => ({ site: path.dirname(skillsDir), repo: undefined, custom: undefined }) }), testToolSurfaces());
     const reader = fsTools.find(t => t.descriptor.id === "fs_read_file")!;
     const { root, path: filePath } = output.bundledFiles[0]!;
     assert.deepEqual(await reader.handler(fakeCtx({ root, path: filePath })), { root: "site", path: filePath, content: "Check ownership before deleting.\n", bytes: 33 });

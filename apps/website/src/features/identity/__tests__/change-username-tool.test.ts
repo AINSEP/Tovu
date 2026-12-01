@@ -1,3 +1,4 @@
+import { testToolSurfaces } from "#src/__tests__/fixtures/tool-surfaces";
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ToolExecutionContext } from "@jini-ai/core";
@@ -14,7 +15,7 @@ test("the host username tool shares HTTP lifecycle ports, preserves sessions, au
   const { user } = await createUser({ deps: service, input: { workspaceId: deps.workspaceId,
     callerPrincipalId: owner, username: "tool-rename", password: "tool-rename-password" } }, { email: "preserved@example.test" });
   const session = await login({ deps: service, input: { workspaceId: deps.workspaceId, username: user.username, password: "tool-rename-password" } });
-  const tool = buildGatedIdentityRegistrations(deps).find(item => item.descriptor.id === TOOL); assert.ok(tool);
+  const tool = buildGatedIdentityRegistrations(deps, testToolSurfaces()).find(item => item.descriptor.id === TOOL); assert.ok(tool);
   const context: ToolExecutionContext = { executionId: "rename-execution", principal: { id: owner }, run: { id: "rename-run" },
     input: { principalId: user.principalId, username: " TOOL-RENAMED " }, signal: new AbortController().signal };
   const output = await tool.handler(context) as { user: { username: string; email: string } };
