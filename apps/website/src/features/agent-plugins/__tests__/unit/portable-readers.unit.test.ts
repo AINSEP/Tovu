@@ -12,6 +12,10 @@ const extension = { id: 'publisher/example', provides: ['example'], maturity: 'u
   hostSignals: [signal], deploymentAdvice: 'Use example production mode.', supersedes: { packages: ['old-example'] },
   mcpServers: { example: { authMode: 'oauth', defaultTools: { allow: ['inspect', 'create'], write: ['create'], read: ['inspect'] } } } };
 
+function warningsOf({ parsed }: { parsed: Extract<ReturnType<typeof parseAgentPluginMcpConfig>, { ok: true }> }, _options = {}) {
+  return parsed.warnings ?? [];
+}
+
 test('portable manifest readers preserve identity, host signals, supersession and MCP grants', async () => {
   const manifest = { $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json', name: 'example', version: '1.0.0', extensions: { jini: extension, tovu: { id: 'old/wrong', maturity: 'soon' } } };
   assert.deepEqual(parseHostSignalDeclaration({ manifest }), { signals: [signal], deploymentAdvice: extension.deploymentAdvice });
@@ -23,7 +27,7 @@ test('portable manifest readers preserve identity, host signals, supersession an
   assert.deepEqual(identity.provides, ['example']);
   const parsed = parseAgentPluginMcpConfig({ value: { $schema: schema, mcpServers: { example: { type: 'streamable-http', url: 'https://example.test/mcp' } } } }, { pluginManifest: manifest });
   assert.equal(parsed.ok, true);
-  if (!parsed.ok) return;
+  assert.ok(parsed.ok);
   assert.deepEqual(parsed.config.servers.example, { type: 'streamable-http', url: 'https://example.test/mcp', authMode: 'oauth',
     defaultTools: { allow: ['inspect', 'create'], write: ['create'], read: ['inspect'] } });
 });
@@ -32,10 +36,10 @@ test('older manifest and MCP entry metadata normalize without operator action', 
   const parsed = parseAgentPluginMcpConfig({ value: { $schema: schema, mcpServers: { example: { type: 'streamable-http', url: 'https://example.test/mcp',
     tovuAuthMode: 'oauth', tovuDefaultTools: { allow: ['inspect'], write: [], read: ['inspect'] } } } } }, { legacyMcpAliases: TOVU_LEGACY_MCP_ALIASES });
   assert.equal(parsed.ok, true);
-  if (!parsed.ok) return;
+  assert.ok(parsed.ok);
   assert.deepEqual(parsed.config.servers.example, { type: 'streamable-http', url: 'https://example.test/mcp', authMode: 'oauth',
     defaultTools: { allow: ['inspect'], write: [], read: [] } });
-  assert.ok(parsed.warnings?.some(warning => warning.includes('2027-05-06')), 'legacy compatibility is observable by the host');
+  assert.ok(warningsOf({ parsed }).some(warning => warning.includes('2027-05-06')), 'legacy compatibility is observable by the host');
 });
 
 test('the standalone portable reader ignores unbound Tovu MCP aliases', () => {
@@ -44,7 +48,7 @@ test('the standalone portable reader ignores unbound Tovu MCP aliases', () => {
     tovuDefaultTools: { allow: ['inspect'], read: ['inspect'] },
   } } } });
   assert.equal(parsed.ok, true);
-  if (!parsed.ok) return;
+  assert.ok(parsed.ok);
   assert.deepEqual(parsed.config.servers.example, { type: 'streamable-http', url: 'https://example.test/mcp' });
-  assert.deepEqual(parsed.warnings ?? [], []);
+  assert.deepEqual(warningsOf({ parsed }), []);
 });

@@ -145,7 +145,8 @@ test("an ENABLED tovu-deploy-fly: its package, record and ledger entry go; deplo
 
     const activations = await readAgentPluginActivations({ workspaceRoot: workspaceLayout.root });
     assert.equal(Object.hasOwn(activations.plugins, RETIRED), false, "the retired plugin's record is deleted, not tombstoned");
-    assert.equal(activations.plugins[SUCCESSOR]?.enabled, true);
+    assert.ok(activations.plugins[SUCCESSOR]);
+    assert.equal(activations.plugins[SUCCESSOR].enabled, true);
 
     const ledger = await readBundledAgentPluginDigests({ workspaceRoot: workspaceLayout.root });
     assert.equal(ledger.has(RETIRED), false);
@@ -166,12 +167,15 @@ test("an enabled tovu-deploy-fly switches on deploy's untouched disabled seed re
 
     const [outcome] = await retireBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID }, ONLY_FLY);
 
-    assert.equal(outcome?.status, "retired");
-    assert.equal(outcome?.status === "retired" && outcome.successor, "enabled");
+    assert.ok(outcome);
+    assert.equal(outcome.status, "retired");
+    assert.ok(outcome.status === "retired");
+    assert.equal(outcome.successor, "enabled");
     const record = (await readAgentPluginActivations({ workspaceRoot: workspaceLayout.root })).plugins[SUCCESSOR];
-    assert.equal(record?.enabled, true);
-    assert.equal(record?.origin, "bundled");
-    assert.equal(record?.updatedBy, "system:retire-tovu-deploy-fly");
+    assert.ok(record);
+    assert.equal(record.enabled, true);
+    assert.equal(record.origin, "bundled");
+    assert.equal(record.updatedBy, "system:retire-tovu-deploy-fly");
   } finally {
     await forceRemove(cwd);
   }
@@ -186,8 +190,12 @@ test("an enabled tovu-deploy-fly with NO deploy record creates deploy's record e
 
     const [outcome] = await retireBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID }, ONLY_FLY);
 
-    assert.equal(outcome?.status === "retired" && outcome.successor, "enabled");
-    assert.equal((await readAgentPluginActivations({ workspaceRoot: workspaceLayout.root })).plugins[SUCCESSOR]?.enabled, true);
+    assert.ok(outcome);
+    assert.ok(outcome.status === "retired");
+    assert.equal(outcome.successor, "enabled");
+    const record = (await readAgentPluginActivations({ workspaceRoot: workspaceLayout.root })).plugins[SUCCESSOR];
+    assert.ok(record);
+    assert.equal(record.enabled, true);
   } finally {
     await forceRemove(cwd);
   }
@@ -202,12 +210,16 @@ test("an operator-DISABLED deploy stays off and is reported, while tovu-deploy-f
 
     const [outcome] = await retireBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID }, ONLY_FLY);
 
-    assert.equal(outcome?.status, "retired");
-    assert.equal(outcome?.status === "retired" && outcome.successor, "left-disabled-by-operator");
+    assert.ok(outcome);
+    assert.equal(outcome.status, "retired");
+    assert.ok(outcome.status === "retired");
+    assert.equal(outcome.successor, "left-disabled-by-operator");
 
     const activations = await readAgentPluginActivations({ workspaceRoot: workspaceLayout.root });
-    assert.equal(activations.plugins[SUCCESSOR]?.enabled, false, "an operator's decision is never overridden");
-    assert.equal(activations.plugins[SUCCESSOR]?.updatedBy, "test:operator");
+    const successor = activations.plugins[SUCCESSOR];
+    assert.ok(successor);
+    assert.equal(successor.enabled, false, "an operator's decision is never overridden");
+    assert.equal(successor.updatedBy, "test:operator");
     assert.equal(Object.hasOwn(activations.plugins, RETIRED), false);
     assert.deepEqual(await installedIds(workspaceLayout.root), [SUCCESSOR]);
   } finally {
@@ -224,7 +236,9 @@ test("a DISABLED tovu-deploy-fly is removed without touching deploy", async () =
 
     const [outcome] = await retireBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID }, ONLY_FLY);
 
-    assert.equal(outcome?.status === "retired" && outcome.successor, "not-needed");
+    assert.ok(outcome);
+    assert.ok(outcome.status === "retired");
+    assert.equal(outcome.successor, "not-needed");
     assert.deepEqual((await readAgentPluginActivations({ workspaceRoot: workspaceLayout.root })).plugins[SUCCESSOR], deployBefore);
     assert.deepEqual(await installedIds(workspaceLayout.root), [SUCCESSOR]);
   } finally {
@@ -258,8 +272,8 @@ test("a workspace that never had tovu-deploy-fly: 'absent', and no state file is
     const outcomes = await retireBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID }, ONLY_FLY);
 
     assert.deepEqual(outcomes, [{ pluginId: RETIRED, successorId: SUCCESSOR, status: "absent" }]);
-    await assert.rejects(() => access(path.join(workspaceLayout.root, ACTIVATIONS_FILENAME)));
-    await assert.rejects(() => access(path.join(workspaceLayout.root, BUNDLED_DIGESTS_FILENAME)));
+    await assert.rejects(() => access(path.join(workspaceLayout.root, ACTIVATIONS_FILENAME)), { code: "ENOENT" });
+    await assert.rejects(() => access(path.join(workspaceLayout.root, BUNDLED_DIGESTS_FILENAME)), { code: "ENOENT" });
   } finally {
     await forceRemove(cwd);
   }
@@ -302,7 +316,9 @@ test("a leftover ledger entry alone is dropped, and every other entry keeps its 
 
     const [outcome] = await retireBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID }, ONLY_FLY);
 
-    assert.equal(outcome?.status === "retired" && outcome.ledgerEntryRemoved, true);
+    assert.ok(outcome);
+    assert.ok(outcome.status === "retired");
+    assert.equal(outcome.ledgerEntryRemoved, true);
     const written = JSON.parse(await readFile(ledgerPath, "utf8")) as { plugins: Record<string, unknown> };
     assert.deepEqual(written.plugins, { [SUCCESSOR]: deployEntry }, "the successor's seededAt is preserved, not restamped");
   } finally {
@@ -336,8 +352,10 @@ test("a MALFORMED tovu-deploy-fly record fails the retirement and changes nothin
 
     const [outcome] = await retireBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID }, ONLY_FLY);
 
-    assert.equal(outcome?.status, "failed");
-    assert.match(outcome?.status === "failed" ? outcome.reason : "", /cannot tell whether 'tovu-deploy-fly' was enabled/);
+    assert.ok(outcome);
+    assert.equal(outcome.status, "failed");
+    assert.ok(outcome.status === "failed");
+    assert.match(outcome.reason, /cannot tell whether 'tovu-deploy-fly' was enabled/);
     assert.equal(await readFile(activationsPath, "utf8"), raw);
     assert.deepEqual(await installedIds(workspaceLayout.root), [RETIRED]);
   } finally {
@@ -360,9 +378,12 @@ test("a package-list I/O failure becomes a failed retirement and the next entry 
       retired: new Map([[RETIRED, SUCCESSOR], ["another-retired", SUCCESSOR]]),
     });
     assert.equal(outcomes.length, 2);
-    assert.equal(outcomes[0]?.pluginId, RETIRED);
-    assert.equal(outcomes[0]?.status, "failed");
-    assert.match(outcomes[0]?.status === "failed" ? outcomes[0].reason : "", /ENOTDIR/);
+    const failed = outcomes[0];
+    assert.ok(failed);
+    assert.equal(failed.pluginId, RETIRED);
+    assert.equal(failed.status, "failed");
+    assert.ok(failed.status === "failed");
+    assert.match(failed.reason, /ENOTDIR/);
     assert.deepEqual(outcomes[1], { pluginId: "another-retired", successorId: SUCCESSOR, status: "absent" });
     assert.equal(await readFile(brokenPackages, "utf8"), "keep these bytes");
   } finally {
@@ -405,9 +426,14 @@ test("seedBundledAgentPlugins never seeds a retired id from a stale source direc
     assert.deepEqual(result.outcomes, []);
     assert.deepEqual(
       result.retirements,
-      [...RETIRED_BUNDLED_AGENT_PLUGINS].map(([pluginId, successor]) => typeof successor === "string"
-        ? { pluginId, successorId: successor, status: "absent" }
-        : { pluginId, successorId: successor[0] ?? "", successorIds: successor, status: "absent" }),
+      [
+        { pluginId: "tovu-deploy-fly", successorId: "fly", status: "absent" },
+        { pluginId: "deploy", successorId: "fly", successorIds: DEPLOY_SUCCESSORS, status: "absent" },
+        { pluginId: "cloudflare-pages", successorId: "cloudflare", status: "absent" },
+        { pluginId: "create-tovu-theme", successorId: "tovu-theme", status: "absent" },
+        { pluginId: "tovuize-site", successorId: "tovu-theme", status: "absent" },
+        { pluginId: "formspree", successorId: "", successorIds: [], status: "absent" },
+      ],
     );
     assert.deepEqual(await installedIds(workspaceLayout.root), []);
   } finally {
@@ -448,14 +474,20 @@ test("an enabled create-tovu-theme switches tovu-theme on; both old theme plugin
     const byId = new Map(outcomes.map((outcome) => [outcome.pluginId, outcome]));
     const created = byId.get("create-tovu-theme");
     const tovuized = byId.get("tovuize-site");
-    assert.equal(created?.status === "retired" && created.successor, "enabled");
-    assert.equal(tovuized?.status === "retired" && tovuized.successor, "not-needed", "tovuize-site was off");
+    assert.ok(created);
+    assert.ok(created.status === "retired");
+    assert.equal(created.successor, "enabled");
+    assert.ok(tovuized);
+    assert.ok(tovuized.status === "retired");
+    assert.equal(tovuized.successor, "not-needed", "tovuize-site was off");
     assert.deepEqual(await installedIds(workspaceLayout.root), [THEME_SUCCESSOR]);
 
     const activations = await readAgentPluginActivations({ workspaceRoot: workspaceLayout.root });
     for (const retired of THEME_RETIRED) assert.equal(Object.hasOwn(activations.plugins, retired), false, `${retired}'s record is deleted`);
-    assert.equal(activations.plugins[THEME_SUCCESSOR]?.enabled, true);
-    assert.equal(activations.plugins[THEME_SUCCESSOR]?.updatedBy, "system:retire-create-tovu-theme");
+    const successor = activations.plugins[THEME_SUCCESSOR];
+    assert.ok(successor);
+    assert.equal(successor.enabled, true);
+    assert.equal(successor.updatedBy, "system:retire-create-tovu-theme");
 
     const ledger = await readBundledAgentPluginDigests({ workspaceRoot: workspaceLayout.root });
     assert.deepEqual([...ledger.keys()], [THEME_SUCCESSOR]);
@@ -473,12 +505,15 @@ test("both old theme plugins DISABLED: both are removed and tovu-theme stays off
 
     for (const retired of THEME_RETIRED) {
       const outcome = outcomes.find((candidate) => candidate.pluginId === retired);
-      assert.equal(outcome?.status === "retired" && outcome.successor, "not-needed", retired);
+      assert.ok(outcome);
+      assert.ok(outcome.status === "retired");
+      assert.equal(outcome.successor, "not-needed", retired);
     }
     assert.deepEqual(await installedIds(workspaceLayout.root), [THEME_SUCCESSOR]);
     const record = (await readAgentPluginActivations({ workspaceRoot: workspaceLayout.root })).plugins[THEME_SUCCESSOR];
-    assert.equal(record?.enabled, false);
-    assert.equal(record?.updatedBy, "system:seed");
+    assert.ok(record);
+    assert.equal(record.enabled, false);
+    assert.equal(record.updatedBy, "system:seed");
   } finally {
     await forceRemove(cwd);
   }
@@ -508,14 +543,19 @@ test("R6: a failed Fly seed keeps deploy — its bytes and the operator's 'on' �
 
     const seeded = await seedBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID, sourceRoot });
 
-    assert.equal(seeded.outcomes.find(outcome => outcome.pluginId === "fly")?.status, "failed");
+    const fly = seeded.outcomes.find(outcome => outcome.pluginId === "fly");
+    assert.ok(fly);
+    assert.equal(fly.status, "failed");
     const deploy = seeded.retirements.find(outcome => outcome.pluginId === "deploy");
-    assert.equal(deploy?.status, "failed");
-    assert.match(deploy?.status === "failed" ? deploy.reason : "", /^'deploy' is kept until every successor is usable: successor 'fly' has never been seeded/);
+    assert.ok(deploy);
+    assert.equal(deploy.status, "failed");
+    assert.ok(deploy.status === "failed");
+    assert.match(deploy.reason, /^'deploy' is kept until every successor is usable: successor 'fly' has never been seeded/);
     assert.deepEqual(await installedIds(workspaceLayout.root), ["deploy"]);
     assert.equal((await readBundledAgentPluginDigests({ workspaceRoot: workspaceLayout.root })).has("fly"), false);
     const activations = await readAgentPluginActivations({ workspaceRoot: workspaceLayout.root });
-    assert.equal(activations.plugins.deploy?.enabled, true, "the operator's record stays with the code it switches");
+    assert.ok(activations.plugins.deploy);
+    assert.equal(activations.plugins.deploy.enabled, true, "the operator's record stays with the code it switches");
     assert.equal(activations.plugins.fly, undefined, "no Fly switch without Fly's code");
   } finally { await forceRemove(cwd); }
 });
@@ -529,12 +569,18 @@ test("R6: Fly alone seeding is not enough — deploy is kept until Render, Railw
 
     const seeded = await seedBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID, sourceRoot });
 
-    assert.equal(seeded.outcomes.find(outcome => outcome.pluginId === "fly")?.status, "seeded");
+    const fly = seeded.outcomes.find(outcome => outcome.pluginId === "fly");
+    assert.ok(fly);
+    assert.equal(fly.status, "seeded");
     const deploy = seeded.retirements.find(outcome => outcome.pluginId === "deploy");
-    assert.equal(deploy?.status, "failed");
-    assert.match(deploy?.status === "failed" ? deploy.reason : "", /successor 'render' has never been seeded/);
+    assert.ok(deploy);
+    assert.equal(deploy.status, "failed");
+    assert.ok(deploy.status === "failed");
+    assert.match(deploy.reason, /successor 'render' has never been seeded/);
     assert.deepEqual(await installedIds(workspaceLayout.root), ["deploy", "fly"]);
-    assert.equal((await readAgentPluginActivations({ workspaceRoot: workspaceLayout.root })).plugins.deploy?.enabled, true);
+    const activations = await readAgentPluginActivations({ workspaceRoot: workspaceLayout.root });
+    assert.ok(activations.plugins.deploy);
+    assert.equal(activations.plugins.deploy.enabled, true);
   } finally { await forceRemove(cwd); }
 });
 
@@ -548,16 +594,23 @@ test("R6: once every successor seeds, deploy is retired and its successors are o
     const seeded = await seedBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID, sourceRoot });
 
     const deploy = seeded.retirements.find(outcome => outcome.pluginId === "deploy");
-    assert.equal(deploy?.status, "retired");
-    assert.deepEqual(deploy?.status === "retired" && deploy.removedDigests, [legacy.archiveDigest]);
-    assert.deepEqual(deploy?.successorIds, DEPLOY_SUCCESSORS);
+    assert.ok(deploy);
+    assert.equal(deploy.status, "retired");
+    assert.ok(deploy.status === "retired");
+    assert.deepEqual(deploy.removedDigests, [legacy.archiveDigest]);
+    assert.deepEqual(deploy.successorIds, DEPLOY_SUCCESSORS);
     assert.deepEqual(await installedIds(workspaceLayout.root), [...DEPLOY_SUCCESSORS].sort());
     const activations = await readAgentPluginActivations({ workspaceRoot: workspaceLayout.root });
     assert.equal(Object.hasOwn(activations.plugins, "deploy"), false);
-    for (const pluginId of DEPLOY_SUCCESSORS) assert.equal(activations.plugins[pluginId]?.enabled, true, pluginId);
+    for (const pluginId of DEPLOY_SUCCESSORS) {
+      assert.ok(activations.plugins[pluginId]);
+      assert.equal(activations.plugins[pluginId].enabled, true, pluginId);
+    }
 
     const nextBoot = await seedBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID, sourceRoot });
-    assert.equal(nextBoot.retirements.find(outcome => outcome.pluginId === "deploy")?.status, "absent");
+    const nextDeploy = nextBoot.retirements.find(outcome => outcome.pluginId === "deploy");
+    assert.ok(nextDeploy);
+    assert.equal(nextDeploy.status, "absent");
     assert.deepEqual(await installedIds(workspaceLayout.root), [...DEPLOY_SUCCESSORS].sort());
   } finally { await forceRemove(cwd); }
 });

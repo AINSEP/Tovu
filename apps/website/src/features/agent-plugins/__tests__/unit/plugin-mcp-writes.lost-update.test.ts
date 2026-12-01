@@ -23,7 +23,11 @@ const SERVER = "supabase";
 const PLUGIN = "supabase";
 const URL_ = "https://mcp.example.com/mcp";
 const NOW = "2026-11-17T12:00:00.000Z";
-const clock = { nowMs: () => Date.parse(NOW), nowIso: () => NOW };
+const clock = { nowMs: () => Date.parse(NOW) };
+
+function renameLog({ messages }: { messages: string[] }, _options = {}) {
+  return { info: (message: string) => messages.push(message), warn: (message: string) => messages.push(`warn: ${message}`) };
+}
 
 async function harness({ provisionedByPluginId }: { provisionedByPluginId: string | null }) {
   const repo = new InMemoryExternalMcpServerRepo();
@@ -43,12 +47,12 @@ async function harness({ provisionedByPluginId }: { provisionedByPluginId: strin
   const racing = (onFirstRead: () => Promise<void>): ExternalMcpServerRepoPort => {
     let raced = false;
     return {
-      listByWorkspaceId: (workspaceId) => repo.listByWorkspaceId(workspaceId),
+      listByWorkspaceId: repo.listByWorkspaceId.bind(repo),
       findByServerId: async (input) => { const found = await repo.findByServerId(input); if (!raced) { raced = true; await onFirstRead(); } return found; },
-      upsert: (record) => repo.upsert(record), insert: (input) => repo.insert(input), updateIfVersion: (input) => repo.updateIfVersion(input),
-      updateOAuthRuntime: (input) => repo.updateOAuthRuntime(input), deleteByServerId: (input) => repo.deleteByServerId(input),
-      updateAccessIfCurrent: (input) => repo.updateAccessIfCurrent(input), tryClaimOAuthRefreshLease: (input) => repo.tryClaimOAuthRefreshLease(input),
-      releaseOAuthRefreshLease: (input) => repo.releaseOAuthRefreshLease(input),
+      upsert: repo.upsert.bind(repo), insert: repo.insert.bind(repo), updateIfVersion: repo.updateIfVersion.bind(repo),
+      updateOAuthRuntime: repo.updateOAuthRuntime.bind(repo), deleteByServerId: repo.deleteByServerId.bind(repo),
+      updateAccessIfCurrent: repo.updateAccessIfCurrent.bind(repo), tryClaimOAuthRefreshLease: repo.tryClaimOAuthRefreshLease.bind(repo),
+      releaseOAuthRefreshLease: repo.releaseOAuthRefreshLease.bind(repo),
     };
   };
   return { deps, row, disable, racing };
@@ -57,16 +61,51 @@ async function harness({ provisionedByPluginId }: { provisionedByPluginId: strin
 test("tool renames: a disable that lands between the rename's read and write is not undone, and the rename still applies", async () => {
   const h = await harness({ provisionedByPluginId: PLUGIN });
   const logs: string[] = [];
+  let reloads = 0;
   await applyAgentPluginToolRenames(
     { deps: testSiteLayoutContext({ workspaceId: WORKSPACE, externalMcpServerRepo: h.racing(h.disable), clock,
       listPlugins: async () => [{ pluginId: PLUGIN, servers: { supabase: { type: "streamable-http", url: URL_, renamedTools: { get_logs: "query_logs" } } } }],
-      notifyRosterChanged: async () => {} }),
-    log: { info: (m) => logs.push(m), warn: (m) => logs.push(`warn: ${m}`) } },
+      notifyRosterChanged: async () => { reloads += 1; } }),
+    log: renameLog({ messages: logs }) },
   );
   const after = await h.row();
   assert.equal(after.enabled, false, "the rename restored the enabled flag it read before the admin's disable");
-  assert.deepEqual(JSON.parse(after.allowedToolNames ?? "null"), ["list_projects", "query_logs"]);
+  assert.ok(after.allowedToolNames);
+  assert.deepEqual(JSON.parse(after.allowedToolNames), ["list_projects", "query_logs"]);
   assert.deepEqual(logs.filter(line => line.startsWith("warn")), []);
+  assert.equal(reloads, 1, "the renamed grants reach running runtimes");
+});
+
+test("a failed rename read preserves the row and the next attempt applies the rename and reloads", async () => {
+  const h = await harness({ provisionedByPluginId: PLUGIN });
+  const before = await h.row();
+  const messages: string[] = [];
+  let reloads = 0;
+  const repo = h.racing(async () => { throw new Error("simulated rename read failure"); });
+  const deps = testSiteLayoutContext({ workspaceId: WORKSPACE, externalMcpServerRepo: repo, clock,
+    listPlugins: async () => [{ pluginId: PLUGIN, servers: { supabase: {
+      type: "streamable-http", url: URL_, renamedTools: { get_logs: "query_logs" },
+    } } }], notifyRosterChanged: async () => { reloads += 1; } });
+  const input = { deps, log: renameLog({ messages }) };
+
+  await applyAgentPluginToolRenames(input);
+  assert.deepEqual(await h.row(), before);
+  assert.equal(reloads, 0);
+  assert.equal(messages.length, 1);
+  assert.match(messages[0]!, /^warn: \[agent-plugins\] could not apply the 'supabase' plugin's tool renames to 'supabase':/);
+  assert.match(messages[0]!, /simulated rename read failure/);
+  const warning = messages[0];
+
+  await applyAgentPluginToolRenames(input);
+  const after = await h.row();
+  assert.ok(after.allowedToolNames);
+  assert.deepEqual(JSON.parse(after.allowedToolNames), ["list_projects", "query_logs"]);
+  assert.equal(after.enabled, true);
+  assert.equal(after.provisionedByPluginId, PLUGIN);
+  assert.equal(reloads, 1);
+  assert.equal(messages.length, 2);
+  assert.equal(messages[0], warning);
+  assert.match(messages[1]!, /^\[agent-plugins\] 'supabase': renamed saved tools/);
 });
 
 test("adoption: a disable that lands between the adoption's read and write is not undone, and the plugin still adopts the row", async () => {

@@ -49,7 +49,7 @@ test("T1: static snapshot ships fallback + deduplicated CSS/artwork, no marker/s
   assert.match(html, /Login unavailable offline/);
   // Theme menus legitimately keep their own markers; only the plugin marker must be gone.
   assert.doesNotMatch(html, /"type":"plugin"|\/oidc\/demo\/start/);
-  assert.equal((html.match(/components\/button.css/g) ?? []).length, 1);
+  assert.equal(Array.from(html.matchAll(/components\/button.css/g)).length, 1);
   assert.match(html, /\/snapshot\/api\/agent-plugin-exports\/v1\/demo\/button\/components\/mark.png/);
   const asset = (filename: string) => pluginExportFileUrl({ prefix: PLUGIN_EXPORT_FILES_PREFIX, pluginId: "demo", component: "button", filename }).slice(1);
   assert.match(readFileSync(path.join(outputDir, asset("components/button.css")), "utf8"), /@layer plugin-exports/);

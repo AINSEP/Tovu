@@ -18,7 +18,9 @@ test('usedFor is bounded display text on API and domain cards, never saved conne
     assert.ok(parsed.ok);
     const card = parsed.descriptors[0]!;
     assert.deepEqual(card.usedFor, usedFor.map(value => value.trim()));
-    assert.deepEqual(buildPluginCredentialForm({ card }).details?.find(detail => detail.label === 'Used for'), {
+    const details = buildPluginCredentialForm({ card }).details;
+    assert.ok(details);
+    assert.deepEqual(details.find(detail => detail.label === 'Used for'), {
       label: 'Used for', value: card.usedFor!.join('; '),
     });
     assert.equal('usedFor' in readPluginCredentialValues({ card, values: { token: 'key', usedFor: ['Other task'] } }), false);
@@ -26,7 +28,9 @@ test('usedFor is bounded display text on API and domain cards, never saved conne
   for (const usedFor of [undefined, []]) {
     const parsed = parsePluginCredentialCards({ raw: manifest([{ ...declaration, usedFor }]) });
     assert.ok(parsed.ok);
-    assert.equal(buildPluginCredentialForm({ card: parsed.descriptors[0]! }).details?.some(detail => detail.label === 'Used for'), false);
+    const details = buildPluginCredentialForm({ card: parsed.descriptors[0]! }).details;
+    assert.ok(details);
+    assert.equal(details.some(detail => detail.label === 'Used for'), false);
   }
 });
 
@@ -34,7 +38,8 @@ test('usedFor rejects malformed or oversized declarations instead of silently tr
   for (const usedFor of [null, 'Publish', {}, [7], [''], ['   '], ['x'.repeat(121)], Array(9).fill('Publish')]) {
     const result = parsePluginCredentialCards({ raw: manifest([{ ...declaration, usedFor }]) });
     assert.equal(result.ok, false, JSON.stringify(usedFor));
-    if (!result.ok) assert.match(result.reason, /usedFor/);
+    assert.ok(!result.ok);
+    assert.match(result.reason, /usedFor/);
   }
 });
 
@@ -94,7 +99,8 @@ test('domain forms keep required fields and update rules while plugin copy repla
   const card = { ...declaration, providerId: declaration.target, saveKind: 'publish-host' as const };
   const rendered = applyPluginCredentialCard({ card, form });
   assert.equal(rendered.title, declaration.title);
-  assert.ok(!rendered.details?.some(detail => detail.label === 'Saved as'));
+  assert.ok(rendered.details);
+  assert.ok(!rendered.details.some(detail => detail.label === 'Saved as'));
   assert.match(rendered.description!, /Publish this site/);
   assert.match(rendered.description!, /Repository rules/);
   assert.deepEqual(rendered.fields[0], form.fields[0]);
@@ -155,7 +161,7 @@ test('all colliding manifest cards are dropped regardless of order, and mail win
     const refusals: string[] = [];
     assert.deepEqual(mergePluginCredentialCards({ mailCards: [], manifestCards }, { onRefusal: message => refusals.push(message) }), []);
     assert.equal(refusals.length, 2);
-    assert.deepEqual(mergePluginCredentialCards({ mailCards: [card], manifestCards }, { onRefusal: () => undefined }), [card]);
+    assert.deepEqual(mergePluginCredentialCards({ mailCards: [card], manifestCards }), [card]);
   }
 });
 
@@ -166,8 +172,9 @@ test('domain copy keeps credential details, one sealing description and unrelate
     { kind: 'string' as const, name: 'password', label: 'Password', secret: true, hint: 'Password hint' },
   ] };
   const rendered = applyPluginCredentialCard({ card, form });
-  assert.deepEqual(rendered.details?.[0], form.details[0]);
-  assert.ok(rendered.details?.some(detail => detail.value === card.helpUrl));
+  assert.ok(rendered.details);
+  assert.deepEqual(rendered.details[0], form.details[0]);
+  assert.ok(rendered.details.some(detail => detail.value === card.helpUrl));
   assert.equal(rendered.fields[0]!.hint, card.keyHint);
   assert.equal(rendered.fields[1]!.hint, 'Password hint');
   assert.equal(rendered.description, 'Publish this site. Sealed by the domain.');
@@ -187,10 +194,8 @@ test('every bundled plugin credential declaration passes the real parser', async
   // Tovu's own content plugins plus every selected @jini-ai/agent-plugins/<id> (the D-W* moves).
   const contentIds = (await readdir(root, { withFileTypes: true })).filter(entry => entry.isDirectory()).map(entry => entry.name);
   for (const pluginId of new Set([...contentIds, ...SELECTED_AGENT_PLUGIN_PACKAGES.keys()])) {
-    let raw: string;
-    try { raw = await readFile(`${agentPluginSourceDir({ pluginId })}/plugin.json`, 'utf8'); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue; throw error; }
+    const raw = await readFile(`${agentPluginSourceDir({ pluginId })}/plugin.json`, 'utf8');
     const parsed = parsePluginCredentialCards({ raw });
-    assert.ok(parsed.ok, `${pluginId}: ${parsed.ok ? '' : parsed.reason}`);
+    assert.ok(parsed.ok, `${pluginId}: ${JSON.stringify(parsed)}`);
   }
 });

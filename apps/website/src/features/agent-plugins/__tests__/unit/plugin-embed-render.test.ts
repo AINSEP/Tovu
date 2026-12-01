@@ -37,8 +37,10 @@ test("T1: two occurrences preserve classes/attributes and canonical host stamps,
   assert.doesNotMatch(result.html, /forged|data-embed-config|Authored fallback/);
   assert.match(result.html, /O'Brien &lt;\/div&gt; {{host.secret}}/);
   assert.match(result.html, />Second<\/span>/);
-  assert.equal((result.head.match(/rel="stylesheet"/g) ?? []).length, 1);
-  assert.deepEqual(markersOfType({ html: first, type: "plugin" })[0]?.config.props, { label: "O'Brien </div> {{host.secret}}" });
+  assert.equal(Array.from(result.head.matchAll(/rel="stylesheet"/g)).length, 1);
+  const [authored] = markersOfType({ html: first, type: "plugin" });
+  assert.ok(authored);
+  assert.deepEqual(authored.config.props, { label: "O'Brien </div> {{host.secret}}" });
 });
 
 test("T1: declared plugin/component renames and default version work; undeclared names fall back", async () => {
@@ -107,7 +109,9 @@ test("T1: export discovery projects contracts and ready snippets without host pa
   assert.equal(row.availability, "ready");
   assert.equal(row.consent, "functional");
   assert.equal(row.version, 3);
-  assert.deepEqual(markersOfType({ html: row.snippet!, type: "plugin" })[0]?.config,
+  const [snippet] = markersOfType({ html: row.snippet!, type: "plugin" });
+  assert.ok(snippet);
+  assert.deepEqual(snippet.config,
     { type: "plugin", plugin: "tovu/demo", component: "button", version: 3, props: {} });
   assert.doesNotMatch(JSON.stringify([...rows]), /not-exposed|packageRoot|button.html/);
 });

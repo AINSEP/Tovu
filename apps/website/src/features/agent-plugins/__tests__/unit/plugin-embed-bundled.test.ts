@@ -6,40 +6,46 @@ import test from "node:test";
 import { parseAgentPluginManifest } from "@jini-ai/agent-plugins/manifest";
 import { validateAgentPluginExportProps } from "@jini-ai/agent-plugins/core/export-props";
 import { fillPluginExportTemplate } from "@jini-ai/cms/widgets/html";
-import type { AgentPluginExport } from "@jini-ai/core/contracts/site/agent-plugins-manifest";
+import { agentPluginSourceDir } from "../../../../../../../development/test-support/agent-plugin-source.mjs";
+import { SELECTED_AGENT_PLUGIN_PACKAGES } from "../../bundled-catalog.js";
+import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "../../identity-read-policy.js";
 
-type Schema = NonNullable<AgentPluginExport["props"]["properties"]>[string];
-function sample(schema: Schema): unknown {
-  switch (schema.type) {
-    case "object": return Object.fromEntries(Object.entries(schema.properties ?? {}).map(([key, value]) => [key, sample(value)]));
-    case "array": return [];
-    case "string": return schema.enum?.[0] ?? "x".repeat(schema.minLength ?? 0);
-    case "boolean": return false;
-    case "null": return null;
-    default: return schema.minimum ?? 0;
-  }
-}
+// Real URL and enum values exercise the shipped contracts; schema-shaped filler text hid invalid links.
+const exportProps: Readonly<Record<string, Record<string, unknown>>> = {
+  "google-login/sign-in-button": { variant: "light" },
+  "calendly/booking-calendar": { url: "https://calendly.com/example/consultation" },
+};
 
 test("T1: render each bundled export through the real slot filler and fragment validator", async () => {
-  const root = path.resolve("content/agent-plugins");
-  for (const entry of await readdir(root, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const manifestPath = path.join(root, entry.name, "plugin.json");
-    const raw = await readFile(manifestPath, "utf8").catch(error => { if (error.code === "ENOENT") return "null"; throw error; });
+  const root = new URL("../../../../../../../content/agent-plugins/", import.meta.url);
+  const contentIds = (await readdir(root, { withFileTypes: true })).filter(entry => entry.isDirectory()).map(entry => entry.name);
+  const rendered = new Map<string, string>();
+  for (const pluginId of new Set([...contentIds, ...SELECTED_AGENT_PLUGIN_PACKAGES.keys()])) {
+    const packageRoot = agentPluginSourceDir({ pluginId });
+    const raw = await readFile(path.join(packageRoot, "plugin.json"), "utf8");
     const value = JSON.parse(raw);
-    if (!value?.extensions?.jini?.exports) continue;
-    const parsed = parseAgentPluginManifest({ value });
-    assert.ok(parsed.ok, `${entry.name}: invalid export manifest`);
-    if (!parsed.ok) continue;
+    const parsed = parseAgentPluginManifest({ value }, TOVU_AGENT_PLUGIN_IDENTITY_READ);
+    assert.ok(parsed.ok, `${pluginId}: invalid export manifest: ${JSON.stringify(parsed)}`);
     for (const [component, definition] of Object.entries(parsed.manifest.exports ?? {})) {
-      const props = sample(definition.props) as Record<string, unknown>;
+      const key = `${pluginId}/${component}`;
+      const props = exportProps[key];
+      assert.ok(props, `${key}: add realistic props for the newly shipped export`);
       assert.equal(validateAgentPluginExportProps({ definition, props }), null);
       const host: Record<string, unknown> = Object.fromEntries(Object.keys(definition.hostLinks ?? {}).map(slot => [slot, "/api/host-controlled/start"]));
-      host.assets = Object.fromEntries(Object.entries(definition.assets ?? {}).map(([slot, file]) => [slot, `/api/agent-plugin-exports/v1/${entry.name}/${component}/${file}`]));
+      host.assets = Object.fromEntries(Object.entries(definition.assets ?? {}).map(([slot, file]) => [slot, `/api/agent-plugin-exports/v1/${pluginId}/${component}/${file}`]));
       const html = fillPluginExportTemplate({ definition: { plugin: parsed.manifest.id!, component, ...definition, props,
-        template: await readFile(path.join(root, entry.name, definition.template), "utf8"), host } });
-      assert.ok(html.length, `${entry.name}/${component}: empty template`);
+        template: await readFile(path.join(packageRoot, definition.template), "utf8"), host } });
+      assert.ok(html.length, `${key}: empty template`);
       assert.doesNotMatch(html, /data-embed-config|<script|<style/);
+      assert.doesNotMatch(html, /\{\{(?:props|host)\./, `${key}: unfilled template slot`);
+      rendered.set(key, html);
     }
   }
+  const signIn = rendered.get("google-login/sign-in-button");
+  const booking = rendered.get("calendly/booking-calendar");
+  assert.ok(signIn, "Google's sign-in export must be rendered");
+  assert.ok(booking, "Calendly's booking export must be rendered");
+  assert.match(signIn, /href="\/api\/host-controlled\/start"/);
+  assert.match(signIn, /Sign in with Google/);
+  assert.match(booking, /src="https:\/\/calendly\.com\/example\/consultation"/);
 });

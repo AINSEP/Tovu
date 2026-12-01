@@ -22,10 +22,16 @@ const definition: AgentPluginExport = {
 const template = '<div data-booking="{{props.url}}"><iframe src="{{props.url}}" title="Book"></iframe></div>';
 const marker = embedMarkerSnippetFromConfig({ config: { type: "plugin", plugin: owner.id, component: "cal", version: 1, props: { url: URL_PROP } } }).replace("></div>", "><a href=\"/x\">Fallback</a></div>");
 
-function runtimeFor(change: Partial<AgentPluginExport> = {}, options: { consentOff?: boolean } = {}) {
-  const pkg = { ...owner, exports: { cal: { ...definition, ...change } } };
+function runtimeFor(change: Partial<AgentPluginExport> = {}, options: { consentOff?: boolean; enabled?: boolean; template?: string } = {}) {
+  const pkg = { ...owner, enabled: options.enabled ?? owner.enabled, exports: { cal: { ...definition, ...change } } };
+  const files = new Map([["components/cal.html", options.template ?? template], ["components/cal.js", "export const calendarReady = true;"]]);
+  const read = async ({ filename }: { filename: string }) => {
+    const value = files.get(filename);
+    assert.ok(value, `unexpected export file: ${filename}`);
+    return value;
+  };
   return createPluginExportRuntime({ workspaceId, listProviders: async () => [], embedConsentOff: () => options.consentOff === true,
-    source: { list: async () => [pkg], readFile: async () => template, readAsset: async () => "" } });
+    source: { list: async () => [pkg], readFile: read, readAsset: read } });
 }
 
 async function render(runtime: ReturnType<typeof runtimeFor>, mode: "live" | "static" = "live") {
@@ -50,6 +56,7 @@ test("with consent off, or a necessary export, scripts and frame load directly i
   for (const runtime of [runtimeFor({}, { consentOff: true }), runtimeFor({ consent: "necessary" })]) {
     const { html, head } = await render(runtime);
     assert.ok(head.indexOf(`<script src="${script}" defer></script>`) >= 0, head);
+    assert.ok(head.includes('<script src="https://assets.vendor.test/loader.js"'), head);
     assert.ok(head.indexOf(`<script src="${script}"`) < head.indexOf('src="https://assets.vendor.test/loader.js"'), head);
     assert.doesNotMatch(head, /text\/plain/);
     assert.match(html, new RegExp(`<iframe src="${URL_PROP}"`));
@@ -72,9 +79,17 @@ test("a page declares exactly the hosts of the exports it shows", async () => {
 
 test("the site-wide hosts cover every enabled export, and no disabled one", async () => {
   assert.deepEqual((await runtimeFor().declaredHosts({ workspaceId })).frame, ["https://book.vendor.test"]);
-  const off = createPluginExportRuntime({ workspaceId, listProviders: async () => [],
-    source: { list: async () => [{ ...owner, enabled: false, exports: { cal: definition } }], readFile: async () => template, readAsset: async () => "" } });
+  const off = runtimeFor({}, { enabled: false });
   assert.deepEqual(await off.declaredHosts({ workspaceId }), { script: [], frame: [], connect: [] });
+});
+
+test("an export needing an unavailable login provider keeps fallback and declares no resource hosts", async () => {
+  const { html, head, hosts } = await render(runtimeFor({ hostLinks: { signIn: "member-login:missing" } },
+    { template: '<a href="{{host.signIn}}">Sign in</a>' }));
+  assert.match(html, /<a href="\/x">Fallback<\/a>/);
+  assert.doesNotMatch(html, /<iframe|data-booking|data-embed-config/);
+  assert.doesNotMatch(head, /<script/);
+  assert.deepEqual(hosts, { script: [], frame: [], connect: [] });
 });
 
 test("an invalid booking link never reaches the page", async () => {
