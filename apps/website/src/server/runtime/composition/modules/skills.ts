@@ -17,7 +17,7 @@ import { SkillInputError } from "@jini-ai/agentic/skills/install";
 import { SKILL_STATE_FILE_NAME } from "@jini-ai/agentic/skills/install";
 import { buildSkillToolRegistrations, loadInstalledSkillToolSources } from "@jini-ai/agentic/skills/site/tool-registrations";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 
@@ -50,12 +50,6 @@ type SkillsRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; 
 /** The management registrar also needs the approval policy the guidance preview's tool carries. */
 type SkillsManagementDeps = SkillsRouteDeps & { withExtensionApprovalPolicy: ApplyExtensionApprovalPolicy };
 
-/** The two port fields every skills mount passes. `authorize` is read per request, as the hand-written
- *  routes read `deps.authorize`, so a later reassignment of it is still honoured. */
-function skillsPortDeps({ deps }: { deps: SkillsRouteDeps }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps {
-  return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
-}
-
 /** The booted layout and binding, read per call (not captured at mount) as the routes read `deps`. */
 function siteContext({ deps }: { deps: SkillsRouteDeps }, _optional: Record<string, never> = {}) {
   return { skillLayout: deps.skillLayout, siteBinding: deps.siteBinding };
@@ -66,11 +60,6 @@ function skillSourcesLoader({ deps }: { deps: SkillsRouteDeps }, _optional: Reco
   return (input: { includeDisabled?: boolean }) => loadInstalledSkillToolSources({ ...siteContext({ deps }), workspaceId: deps.workspaceId, ...input });
 }
 
-/** Every skills route was guarded (`authorizeOrRespond`): a publishing credential answers from its grant. */
-function mountOptions({ operation }: { operation: string }, { message }: { message?: string } = {}) {
-  return { authorization: "guarded" as const, failure: { operation, code: "INTERNAL_ERROR", ...(message === undefined ? {} : { message }) } };
-}
-
 /**
  * C-001 `GET …/skills`: the managed listing with its own validators (weak ETag over the body, 304 on a
  * match, after the workspace and permission guards). The listing reads the booted layout per request,
@@ -78,15 +67,15 @@ function mountOptions({ operation }: { operation: string }, { message }: { messa
  */
 export const registerSkillsListRoute: SkillsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute({ errors, app, spec: skillListRoute, deps: {
-    ...skillsPortDeps({ deps }),
+    ...adminRoutePortDeps({ deps }),
     listManagedSkills: () => listManagedSkills({ ...siteContext({ deps }), workspaceId: deps.workspaceId }),
-  } }, mountOptions({ operation: "routes/skills/list" }));
+  } }, adminRouteMountOptions({ operation: "routes/skills/list", authorization: "guarded" }));
 };
 
 /** Read-only sibling of plugin files: resolve an installed id before joining any path. */
 export const registerSkillFilesRoute: SkillsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute({ errors, app, spec: skillFilesRoute, deps: {
-    ...skillsPortDeps({ deps }), loadSkillSources: skillSourcesLoader({ deps }),
+    ...adminRoutePortDeps({ deps }), loadSkillSources: skillSourcesLoader({ deps }),
     // The spec hands over only a discovered directory; the shared reader enforces realpath
     // containment under the workspace's skill container and the Plugins caps.
     readSkillFiles: async ({ directory }) => {
@@ -99,15 +88,15 @@ export const registerSkillFilesRoute: SkillsRouteRegistrar = ({ errors, app, dep
     fileLimits: PLUGIN_PACKAGE_FILE_LIMITS, installRecordFileName: SKILL_STATE_FILE_NAME,
   } },
   // Path errors can contain private server paths; match the plugin files refusal.
-  mountOptions({ operation: "routes/skills/files" }));
+  adminRouteMountOptions({ operation: "routes/skills/files", authorization: "guarded" }));
 };
 
 /** Session-gated routes; one validator/service owns every installation transport. Same order as before:
  *  install, enable/disable, remove, guidance. */
 export const registerSkillsManagementRoutes = ({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: SkillsManagementDeps }, _optional = {}): void => {
-  const options = mountOptions({ operation: "routes/skills/manage" }, { message: "Could not change skills. Try again." });
+  const options = adminRouteMountOptions({ operation: "routes/skills/manage", authorization: "guarded" }, { message: "Could not change skills. Try again." });
   const isSkillInputError = ({ err }: { err: unknown }) => err instanceof SkillInputError;
-  const port = skillsPortDeps({ deps });
+  const port = adminRoutePortDeps({ deps });
   mountAdminJsonRoute({ errors, app, spec: skillInstallRoute, deps: { ...port, isSkillInputError,
     installSkill: (input) => installSkill({ ...input, ...siteContext({ deps }) }) } }, options);
   mountAdminJsonRoute({ errors, app, spec: skillSetEnabledRoute, deps: { ...port, isSkillInputError,

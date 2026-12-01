@@ -14,7 +14,7 @@ import { roleUpdateRoute } from "@jini-ai/user-management/admin-http/routes/user
 import { policyPermissionWriteRoute } from "@jini-ai/user-management/admin-http/routes/users/write-policy-permission";
 import { assertActiveOwnerFloor, principalHoldsOwnerWildcard } from "@jini-ai/user-management/identity/delete-user-service";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { identityServiceDepsFrom, type UsersRouteDeps, type UsersRouteRegistrar } from "#src/server/inbound/admin-http/routes/users/deps";
 
 /**
@@ -47,28 +47,17 @@ const UNGRANTABLE_ROLE_PERMISSION_REFUSAL = "Manual publishing is reserved for t
  *  and the bag are read per request, as the hand-written routes read `deps`, so a later
  *  reassignment of a `deps` field is still honoured. */
 function accessDeps({ deps }: { deps: UsersRouteDeps }, _optional: Record<string, never> = {}) {
-  const ports: AdminJsonRoutePortDeps = { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
-  return { ...ports, identityServiceDeps: () => identityServiceDepsFrom(deps) };
-}
-
-/** The unexpected-failure copy key each route passed `sendAdminFailure`. */
-function mountOptions(operation: string) {
-  return { authorization: "direct" as const, failure: { operation, code: "INTERNAL_ERROR" } };
-}
-
-/** The read routes' mount: `authorizeOrRespond`'s decision source (`"guarded"`, the default). */
-function readMountOptions(operation: string) {
-  return { authorization: "guarded" as const, failure: { operation, code: "INTERNAL_ERROR" } };
+  return { ...adminRoutePortDeps({ deps }), identityServiceDeps: () => identityServiceDepsFrom(deps) };
 }
 
 export const registerAdminRoleListRoute: UsersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const listDeps = { ...accessDeps({ deps }), roleRepo: { list: (required: { workspaceId: string }) => deps.roleRepo.list(required) } };
-  mountAdminJsonRoute({ errors, app, spec: roleListRoute, deps: listDeps }, readMountOptions("routes/users/list-roles"));
+  mountAdminJsonRoute({ errors, app, spec: roleListRoute, deps: listDeps }, adminRouteMountOptions({ operation: "routes/users/list-roles", authorization: "guarded" }));
 };
 
 export const registerAdminPolicyListRoute: UsersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const listDeps = { ...accessDeps({ deps }), policyRepo: { list: (required: { workspaceId: string }) => deps.policyRepo.list(required) } };
-  mountAdminJsonRoute({ errors, app, spec: policyListRoute, deps: listDeps }, readMountOptions("routes/users/list-policies"));
+  mountAdminJsonRoute({ errors, app, spec: policyListRoute, deps: listDeps }, adminRouteMountOptions({ operation: "routes/users/list-policies", authorization: "guarded" }));
 };
 
 export const registerAdminPolicyPermissionListRoute: UsersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
@@ -77,7 +66,7 @@ export const registerAdminPolicyPermissionListRoute: UsersRouteRegistrar = ({ er
     policyRepo: { findById: (required: { workspaceId: string; id: string }) => deps.policyRepo.findById(required) },
     policyPermissionRepo: { listByPolicyId: (required: { workspaceId: string; policyId: string }) => deps.policyPermissionRepo.listByPolicyId(required) },
   };
-  mountAdminJsonRoute({ errors, app, spec: policyPermissionListRoute, deps: listDeps }, readMountOptions("routes/users/list-policy-permissions"));
+  mountAdminJsonRoute({ errors, app, spec: policyPermissionListRoute, deps: listDeps }, adminRouteMountOptions({ operation: "routes/users/list-policy-permissions", authorization: "guarded" }));
 };
 
 /** The transaction and the row read are bound per request, as the hand-written route read `deps`. */
@@ -87,31 +76,31 @@ export const registerAdminPolicyPermissionRemoveRoute: UsersRouteRegistrar = ({ 
     transactions: { run: <T>(required: { workspaceId: string; execute: () => Promise<T> }) => deps.transactions.run(required) },
     policyPermissionRepo: { listByPolicyId: (required: { workspaceId: string; policyId: string }) => deps.policyPermissionRepo.listByPolicyId(required) },
   };
-  mountAdminJsonRoute({ errors, app, spec: policyPermissionRemoveRoute, deps: removeDeps }, mountOptions("routes/users/remove-policy-permission"));
+  mountAdminJsonRoute({ errors, app, spec: policyPermissionRemoveRoute, deps: removeDeps }, adminRouteMountOptions({ operation: "routes/users/remove-policy-permission", authorization: "direct" }));
 };
 
 export const registerAdminRoleCreateRoute: UsersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: roleCreateRoute, deps: { ...accessDeps({ deps }), createRole } }, mountOptions("routes/users/create-role"));
+  mountAdminJsonRoute({ errors, app, spec: roleCreateRoute, deps: { ...accessDeps({ deps }), createRole } }, adminRouteMountOptions({ operation: "routes/users/create-role", authorization: "direct" }));
 };
 
 export const registerAdminRoleUpdateRoute: UsersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: roleUpdateRoute, deps: { ...accessDeps({ deps }), updateRole } }, mountOptions("routes/users/update-role"));
+  mountAdminJsonRoute({ errors, app, spec: roleUpdateRoute, deps: { ...accessDeps({ deps }), updateRole } }, adminRouteMountOptions({ operation: "routes/users/update-role", authorization: "direct" }));
 };
 
 export const registerAdminRoleDeleteRoute: UsersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: roleDeleteRoute, deps: { ...accessDeps({ deps }), deleteRole } }, mountOptions("routes/users/delete-role"));
+  mountAdminJsonRoute({ errors, app, spec: roleDeleteRoute, deps: { ...accessDeps({ deps }), deleteRole } }, adminRouteMountOptions({ operation: "routes/users/delete-role", authorization: "direct" }));
 };
 
 export const registerAdminPolicyCreateRoute: UsersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: policyCreateRoute, deps: { ...accessDeps({ deps }), createPolicy } }, mountOptions("routes/users/create-policy"));
+  mountAdminJsonRoute({ errors, app, spec: policyCreateRoute, deps: { ...accessDeps({ deps }), createPolicy } }, adminRouteMountOptions({ operation: "routes/users/create-policy", authorization: "direct" }));
 };
 
 export const registerAdminPolicyUpdateRoute: UsersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: policyUpdateRoute, deps: { ...accessDeps({ deps }), updatePolicy } }, mountOptions("routes/users/update-policy"));
+  mountAdminJsonRoute({ errors, app, spec: policyUpdateRoute, deps: { ...accessDeps({ deps }), updatePolicy } }, adminRouteMountOptions({ operation: "routes/users/update-policy", authorization: "direct" }));
 };
 
 export const registerAdminPolicyDeleteRoute: UsersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: policyDeleteRoute, deps: { ...accessDeps({ deps }), deletePolicy } }, mountOptions("routes/users/delete-policy"));
+  mountAdminJsonRoute({ errors, app, spec: policyDeleteRoute, deps: { ...accessDeps({ deps }), deletePolicy } }, adminRouteMountOptions({ operation: "routes/users/delete-policy", authorization: "direct" }));
 };
 
 export const registerAdminPolicyWritePermissionRoute: UsersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
@@ -119,5 +108,5 @@ export const registerAdminPolicyWritePermissionRoute: UsersRouteRegistrar = ({ e
     ...accessDeps({ deps }), writePolicyPermission,
     ungrantablePermissions: UNGRANTABLE_ROLE_PERMISSIONS, ungrantablePermissionRefusal: UNGRANTABLE_ROLE_PERMISSION_REFUSAL,
   };
-  mountAdminJsonRoute({ errors, app, spec: policyPermissionWriteRoute, deps: writeDeps }, mountOptions("routes/users/write-policy-permission"));
+  mountAdminJsonRoute({ errors, app, spec: policyPermissionWriteRoute, deps: writeDeps }, adminRouteMountOptions({ operation: "routes/users/write-policy-permission", authorization: "direct" }));
 };

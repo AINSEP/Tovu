@@ -194,7 +194,16 @@ export function sendAdminFailure(
 ): void {
   const resolved = httpFailureOptions({ res, options });
   const trackerAlreadyReported = wasAdmittedInRequest({ scope: res.locals?.adminFailureReportScope, error });
-  const { status, body } = adminFailureResponse({ error, reporter, trackerAlreadyReported }, resolved);
+  const reply = adminFailureReply({ error, reporter, trackerAlreadyReported }, resolved);
+  res.status(reply.status).json(reply.body);
+}
+
+/** Maps the shared failure envelope to the HTTP route's body keys and disclosure policy. */
+export function adminFailureReply(
+  required: { error: unknown } & BoundFailurePorts,
+  options: FailureOptions,
+): { status: number; body: unknown } {
+  const { status, body } = adminFailureResponse(required, options);
   const { error: message, ...identity } = body;
-  res.status(status).json({ ...(resolved.discloseDetails ? options.details : {}), ...identity, [options.field ?? "error"]: message });
+  return { status, body: { ...(options.discloseDetails ? options.details : {}), ...identity, [options.field ?? "error"]: message } };
 }

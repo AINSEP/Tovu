@@ -34,7 +34,7 @@ import {
   type ThemeFileWriteScope,
 } from "#src/features/theme/index";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { describeMovedThemeFile, describeThemeDetailFiles, isPutWritable, reloadTheme, renameThemeFileOrRefusal } from "#src/server/inbound/admin-http/routes/themes/explore";
 import type { ContentRouteDeps, ContentRouteRegistrar } from "./content.js";
 
@@ -58,9 +58,8 @@ const EXPLORE_MOUNT = { authorization: "direct" as const, failure: { operation: 
  *  `authorize` and `themes` are read per request, as the hand-written routes read `deps.*`, so a later
  *  reassignment (tests, a theme rescan) is still honoured. */
 function explorePortDeps({ deps }: { deps: ContentRouteDeps }, _optional: Record<string, never> = {}) {
-  const ports: AdminJsonRoutePortDeps = { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
   return {
-    ...ports,
+    ...adminRoutePortDeps({ deps }),
     findTheme: ({ themeId }: { themeId: string }) => findTheme({ themes: deps.themes, id: themeId }),
     isThemeFileReadOnlyError: ({ err }: { err: unknown }) => err instanceof ThemeFileReadOnlyError,
     isThemePathError: ({ err }: { err: unknown }) => err instanceof ThemePathError,

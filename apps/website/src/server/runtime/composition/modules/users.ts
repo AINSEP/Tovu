@@ -14,7 +14,7 @@ import { assertUserAccountAction, SelfDeleteError, UserInTrashError, userAccount
 import { trashUser } from "#src/features/identity/trash-user-binding";
 import { UserDeleteUnsupportedError } from "@jini-ai/user-management/identity/user-purge-types";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
+import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { identityServiceDepsFrom, type UsersRouteDeps, type UsersRouteRegistrar } from "#src/server/inbound/admin-http/routes/users/deps";
 import {
   registerAdminPolicyCreateRoute, registerAdminPolicyDeleteRoute, registerAdminPolicyListRoute, registerAdminPolicyPermissionListRoute,
@@ -55,24 +55,11 @@ import type { RouteRegistration, ServerModuleHandle } from "./types.js";
  * The role/policy half (11 specs, incl. the three role/policy lists and remove-policy-permission) is
  * mounted by `./users-access.ts`.
  */
-/** The two port fields every users mount passes. `authorize` is read per request, as the hand-written
- *  routes read `deps.authorize`, so a later reassignment of it is still honoured. */
-function userPortDeps({ deps }: { deps: UsersRouteDeps }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps {
-  return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
-}
-
-/** The unexpected-failure copy key (`sendAdminFailure`'s operation) each route had. Every users
- *  route is `"direct"`: none consulted the publishing-credential override — `list` called
- *  `deps.authorize` itself and the others are gated inside the identity services. */
-function mountOptions(operation: string) {
-  return { authorization: "direct" as const, failure: { operation, code: "INTERNAL_ERROR" } };
-}
-
 /** The identity services' deps bag, assembled per request exactly as the hand-written routes did,
  *  plus the Trash index; both read lazily from `deps` so a later reassignment is honoured. */
 function userServiceDeps({ deps }: { deps: UsersRouteDeps }, _optional: Record<string, never> = {}) {
   return {
-    ...userPortDeps({ deps }),
+    ...adminRoutePortDeps({ deps }),
     identityServices: () => identityServiceDepsFrom(deps),
     isInTrash: (required: { principalId: string }) => deps.isInTrash(required),
   };
@@ -88,20 +75,20 @@ export const registerAdminUserListRoute: UsersRouteRegistrar = ({ errors, app, d
     ...userServiceDeps({ deps }), decidePermission: (params: Parameters<UsersRouteDeps["authorize"]>[0]) => deps.authorize(params),
     ownerPrincipalId: deps.ownerPrincipalId, userAccountProtection,
   };
-  mountAdminJsonRoute({ errors, app, spec: userListRoute, deps: listDeps }, mountOptions("routes/users/list"));
+  mountAdminJsonRoute({ errors, app, spec: userListRoute, deps: listDeps }, adminRouteMountOptions({ operation: "routes/users/list", authorization: "direct" }));
 };
 
 export const registerAdminUserCreateRoute: UsersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: userCreateRoute, deps: { ...userServiceDeps({ deps }), createUser, normalizeUsername } }, mountOptions("routes/users/create"));
+  mountAdminJsonRoute({ errors, app, spec: userCreateRoute, deps: { ...userServiceDeps({ deps }), createUser, normalizeUsername } }, adminRouteMountOptions({ operation: "routes/users/create", authorization: "direct" }));
 };
 
 export const registerAdminUserUpdateRoute: UsersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: userUpdateRoute, deps: { ...userServiceDeps({ deps }), updateUser, isUserInTrashError } }, mountOptions("routes/users/update"));
+  mountAdminJsonRoute({ errors, app, spec: userUpdateRoute, deps: { ...userServiceDeps({ deps }), updateUser, isUserInTrashError } }, adminRouteMountOptions({ operation: "routes/users/update", authorization: "direct" }));
 };
 
 export const registerAdminUserDisableRoute: UsersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const disableDeps = { ...userServiceDeps({ deps }), disablePrincipal, ownerPrincipalId: deps.ownerPrincipalId, assertUserAccountAction, isSelfDeleteError };
-  mountAdminJsonRoute({ errors, app, spec: userDisableRoute, deps: disableDeps }, mountOptions("routes/users/disable"));
+  mountAdminJsonRoute({ errors, app, spec: userDisableRoute, deps: disableDeps }, adminRouteMountOptions({ operation: "routes/users/disable", authorization: "direct" }));
 };
 
 /** B151: the enable mount carries the seeded owner and the account guard, so only an owner may re-enable an admin or owner. */
@@ -109,7 +96,7 @@ export const registerAdminUserEnableRoute: UsersRouteRegistrar = ({ errors, app,
   const enableDeps = {
     ...userServiceDeps({ deps }), enablePrincipal, assertCallerHasAnyPermission, ownerPrincipalId: deps.ownerPrincipalId, assertUserAccountAction, isUserInTrashError,
   };
-  mountAdminJsonRoute({ errors, app, spec: userEnableRoute, deps: enableDeps }, mountOptions("routes/users/enable"));
+  mountAdminJsonRoute({ errors, app, spec: userEnableRoute, deps: enableDeps }, adminRouteMountOptions({ operation: "routes/users/enable", authorization: "direct" }));
 };
 
 /** The reset-password mount's deps; exported so a wire test can swap only the account guard. */
@@ -121,26 +108,26 @@ export function userResetPasswordRouteDeps({ deps }: { deps: UsersRouteDeps }, _
 }
 
 export const registerAdminUserResetPasswordRoute: UsersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: userResetPasswordRoute, deps: userResetPasswordRouteDeps({ deps }) }, mountOptions("routes/users/reset-password"));
+  mountAdminJsonRoute({ errors, app, spec: userResetPasswordRoute, deps: userResetPasswordRouteDeps({ deps }) }, adminRouteMountOptions({ operation: "routes/users/reset-password", authorization: "direct" }));
 };
 
 /** The trash move is host-local (`features/identity/delete-user-service.ts`), bound here to this
  *  request's identity deps; `removeUser` is read per request (absent → its 501). */
 export const registerAdminUserDeleteRoute: UsersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const deleteDeps = {
-    ...userPortDeps({ deps }), ownerPrincipalId: deps.ownerPrincipalId, isSelfDeleteError, isUserDeleteUnsupportedError,
+    ...adminRoutePortDeps({ deps }), ownerPrincipalId: deps.ownerPrincipalId, isSelfDeleteError, isUserDeleteUnsupportedError,
     trashUser: (input: Parameters<typeof trashUser>[0]["input"]) =>
       trashUser({ deps: { identity: identityServiceDepsFrom(deps), removeUser: deps.removeUser, isInTrash: deps.isInTrash }, input }),
   };
-  mountAdminJsonRoute({ errors, app, spec: userDeleteRoute, deps: deleteDeps }, mountOptions("routes/users/delete"));
+  mountAdminJsonRoute({ errors, app, spec: userDeleteRoute, deps: deleteDeps }, adminRouteMountOptions({ operation: "routes/users/delete", authorization: "direct" }));
 };
 
 export const registerAdminUserAssignRoleRoute: UsersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: userAssignRoleRoute, deps: { ...userServiceDeps({ deps }), assignRole } }, mountOptions("routes/users/assign-role"));
+  mountAdminJsonRoute({ errors, app, spec: userAssignRoleRoute, deps: { ...userServiceDeps({ deps }), assignRole } }, adminRouteMountOptions({ operation: "routes/users/assign-role", authorization: "direct" }));
 };
 
 export const registerAdminUserAttachPolicyRoute: UsersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: userAttachPolicyRoute, deps: { ...userServiceDeps({ deps }), attachPolicy } }, mountOptions("routes/users/attach-policy"));
+  mountAdminJsonRoute({ errors, app, spec: userAttachPolicyRoute, deps: { ...userServiceDeps({ deps }), attachPolicy } }, adminRouteMountOptions({ operation: "routes/users/attach-policy", authorization: "direct" }));
 };
 
 export function createUsersModule(deps: UsersRouteDeps): ServerModuleHandle<RouteRegistration> {

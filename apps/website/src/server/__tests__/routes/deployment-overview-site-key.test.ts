@@ -87,4 +87,15 @@ test("deployment-overview: falls back to today's behavior when this site has no 
   assert.ok(siteKeyRow, "the TOVU_SITE_KEY row is present");
   assert.equal(siteKeyRow?.set, false, "nothing is configured at the env var or the legacy default file");
   assert.equal(siteKeyRow?.source, "none");
+
+  // A later env read takes effect even when the env key is malformed.
+  process.env[SITE_KEY_ENV_VAR_NAME] = "short";
+  const invalid = await fetch(`${baseUrl}/api/admin/v1/workspaces/${deps.workspaceId}/system/deployment-overview`, {
+    headers: { cookie },
+  });
+  assert.equal(invalid.status, 200);
+  const invalidBody = await invalid.json() as typeof body;
+  assert.deepEqual(invalidBody.envVars.find((row) => row.name === SITE_KEY_ENV_VAR_NAME), {
+    name: SITE_KEY_ENV_VAR_NAME, set: false, source: "env", invalid: true,
+  });
 });

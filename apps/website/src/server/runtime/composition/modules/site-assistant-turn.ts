@@ -1,4 +1,4 @@
-import { beginStream } from "../stream-response.js";
+import { beginStream, writeStreamEvent } from "../stream-response.js";
 import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
 import type { createVisitorPageTargets } from "../visitor-page-targets.js";
 import type { createVisitorFrontendControl } from "#src/assistant/site/visitor-frontend-control";
@@ -64,21 +64,17 @@ export const SYSTEM_PREAMBLE = [
 ].join(" ");
 
 /** SSE framing. Kept in one place so the event names cannot drift between the branches below. */
-function sse({ res, event, data }: { res: Response; event: string; data: unknown }, _optional = {}): void {
-  res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-}
-
 /** The compatibility writer for widget bundles already running in open tabs (the one-release
  *  window): exactly the legacy frames and no terminal latch, so its bytes stay pinned by the
- *  legacy golden. `sse()` is used only here. */
+ *  legacy golden. */
 export function createVisitorLegacyWriter({ res }: { res: Response }, _optional = {}): VisitorTurnWriter {
   return {
     start: () => {},
-    text: ({ delta }) => { sse({ res, event: "text", data: { delta } }); },
-    directive: ({ value }) => { sse({ res, event: "client_directive", data: value }); },
+    text: ({ delta }) => { writeStreamEvent({ res, event: "text", data: { delta } }); },
+    directive: ({ value }) => { writeStreamEvent({ res, event: "client_directive", data: value }); },
     finish: ({ outcome }) => {
-      if (outcome.kind === "ok") sse({ res, event: "end", data: { reason: outcome.reason } });
-      else sse({ res, event: "error", data: { code: outcome.code, errorId: outcome.errorId, message: outcome.message } });
+      if (outcome.kind === "ok") writeStreamEvent({ res, event: "end", data: { reason: outcome.reason } });
+      else writeStreamEvent({ res, event: "error", data: { code: outcome.code, errorId: outcome.errorId, message: outcome.message } });
     },
     settle: () => {},
   };

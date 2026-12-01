@@ -5,6 +5,7 @@ import { mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { Express, Router } from "express";
 import type { RoutineRunHandler } from "@jini-ai/daemon";
+import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { openNativeSqlite } from "#src/platform/db/kernel/drivers/sqlite";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
@@ -47,11 +48,7 @@ export async function writeRoutineBeaconAtomically({ path, enabled, now }: { pat
 }
 
 /** Node timers behind the scheduler port; unref'd so a pending slot never holds a stopping process open. */
-const nodeRoutineTimers: RoutineTimers = { schedule: ({ delayMs, callback }) => {
-  const handle = setTimeout(callback, delayMs);
-  handle.unref?.();
-  return () => clearTimeout(handle);
-} };
+const nodeRoutineTimers: RoutineTimers = createTimeoutScheduler({});
 
 const logRoutineEvent = ({ event, error }: { event: string; error: unknown }): void => { console.warn(`[routines] ${event}`, error); };
 
@@ -149,7 +146,7 @@ export function startServingRoutines(required: ServingRoutinesRequired, optional
   const ready = composeAssistantRoutines({
     launch: { desktopEligible }, workspaceId: routeDeps.workspaceId, openSqlite: openNativeSqlite,
     ...routineStorePorts({ hooks }),
-    assistantEnabled: routeDeps.adminAssistantEnabled, onAssistantToggle: () => () => {},
+    assistantEnabled: routeDeps.adminAssistantEnabled,
     runStarter: optional.runStarter ?? createRoutinesNotReadyStarter(),
     mountAdminRoute, now: Date.now, newId: randomUUID, timers: nodeRoutineTimers, log: logRoutineEvent, writeBeacon: writeRoutineBeaconAtomically,
     policy: { releaseEnabled, access }, reporter: required.reporter, ...optional.composeOverrides,

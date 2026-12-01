@@ -6,7 +6,7 @@ import { runContentFromEvents } from "@jini-ai/chat/core/run-events";
 import type { RunFrameCarry } from "@jini-ai/core/contracts/site/core-run-events";
 
 import type { RunDaemonClient } from "../run-daemon-http-client.js";
-import { approximateJsonBytes } from "@jini-ai/chat/core/durable-runs/run-finalizer";
+import { approximateJsonBytes, type CheckpointWatch } from "@jini-ai/chat/core/durable-runs/run-finalizer";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 /**
@@ -18,7 +18,7 @@ import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 type CheckpointState = NonNullable<Parameters<ChatRunLedger["checkpoint"]>[1]>["previous"];
 
 /** One run being watched: the events received on the current connection, and whether it failed. */
-export interface Watch {
+export interface Watch extends CheckpointWatch {
   /** Last exact persisted projection. Owned by this watch; no ledger cache/release lifecycle. */
   checkpointState?: CheckpointState;
   readonly daemon: RunDaemonClient;
@@ -27,7 +27,6 @@ export interface Watch {
   readonly principalId: string;
   readonly conversationId: string;
   readonly messageId: string;
-  readonly runId: string;
   readonly attemptBase: AgentEvent[];
   events: AgentEvent[];
   /** Keep the last complete checkpoint while a reconnect is still replaying an earlier prefix. */
@@ -35,27 +34,6 @@ export interface Watch {
   /** Split-echo-line memory for the current connection; reset with `events` on every replay. */
   frameCarry?: RunFrameCarry;
   failed: boolean;
-  /** Saved payload size and start time of the latest checkpoint attempt (writes are best
-   *  effort). The saved size picks the interval before the next one. */
-  checkpointedAt: number;
-  checkpointedBytes: number;
-  /** Meaningful saved progress: status chatter and replayed tool identities do not qualify. */
-  checkpointedTextCharacters: number;
-  checkpointedExtensionEvents: number;
-  checkpointedTools: Set<string>;
-  /** Only one best-effort progress write at a time; later frames are coalesced into the next one. */
-  checkpointPending: boolean;
-  /** Failed writes cannot be retried by new frames before the backed-off deadline. */
-  checkpointRetryAt?: number;
-  /** Stops progress scheduling as soon as the terminal outcome is known, before its durable write. */
-  terminal: boolean;
-  /** Cancels the trailing checkpoint armed when the interval skipped one (see `checkpoint`). */
-  trailing?: () => void;
-}
-
-export function clearTrailing({ watch }: { watch: Watch }, _options = {}): void {
-  watch.trailing?.();
-  watch.trailing = undefined;
 }
 
 /** Close progress scheduling before aborting I/O or awaiting storage. A late checkpoint completion
@@ -63,7 +41,8 @@ export function clearTrailing({ watch }: { watch: Watch }, _options = {}): void 
  * @complexity O(1) time and space; idempotent timer cancellation and stream abort. */
 export function stopWatch({ watch }: { watch: Watch }, _options = {}): void {
   watch.terminal = true;
-  clearTrailing({ watch });
+  watch.trailing?.();
+  watch.trailing = undefined;
   watch.abortStream.abort();
 }
 
