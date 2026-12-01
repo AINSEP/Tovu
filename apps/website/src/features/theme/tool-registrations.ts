@@ -35,10 +35,7 @@ import { themeRosterPorts } from "./theme-roster-ports.js";
 import { normalizeThemeReadInput } from "./theme-read-content.js";
 import { buildDomainRegistrations, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import type { ToolContributor } from "@jini-ai/core";
-import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
-import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
-import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { protectThemeFileTools } from "./file-mutation-tools.js";
 import { preview_reload, theme_rescan, theme_list, theme_list_page_publications, theme_list_files, theme_read_file } from "./theme-read-tools.js";
 import { theme_write_file, theme_edit_file } from "./theme-write-tools.js";
@@ -50,7 +47,6 @@ import { CATALOG_BY_ID } from "./theme-tool-catalog.js";
 
 const MUTATES_DURABLE_STATE = "mutates-durable-state";
 
-const THEME_TRASH_TOOL_ID = "theme_trash_file";
 
 /**
  * This wiring layer's OWN risk classification, authored from what each handler below actually does.
@@ -94,7 +90,6 @@ export const themesDerivedRisk: DerivedRiskByToolId = new Map<string, AgentToolS
 
 export function buildThemesRegistrations(
   routeDeps: ThemeToolDeps,
-  surfaces: AssistantSurfaceDeps = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) },
 ): ToolRegistration[] {
   const handlers: Record<string, ToolHandler> = {
     preview_reload: preview_reload.bind(undefined, routeDeps),

@@ -1,4 +1,3 @@
-import { isObject } from "@jini-ai/cms/public-http/http/site/render/value-readers";
 import { DEFAULT_THEME_SLOTS } from "@jini-ai/cms/themes/theme-slots";
 import type { ThemeSlotDescriptor } from "@jini-ai/core/contracts/site/core-theme-slots";
 import { type ThemeManifest, type ThemeTier } from "./render-contract.js";
@@ -7,7 +6,7 @@ import { join } from "node:path";
 import { markersOfType } from "@jini-ai/cms/widgets/markers";
 import { resolveThemeLayout } from "@jini-ai/cms/themes/layout";
 import { type ThemeTokens, type DiscoveredTheme } from "./theme.js";
-import { readJson } from "./theme-manifest-fields.js";
+import { loadThemeTokens } from "./theme-manifest-fields.js";
 
 
 /** Everything only a static theme ships. Returned by {@link loadStaticTierAssets}. */
@@ -40,14 +39,9 @@ function readLightTokens(
   const { themeDir, errors } = required;
   const path = join(themeDir, "tokens.light.json");
   if (!existsSync(path)) return {};
-  try {
-    const raw = readJson({ path });
-    if (!isObject(raw)) throw new Error("tokens.light.json is not an object");
-    return Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, String(v)]));
-  } catch (err) {
-    errors.push(`tokens.light.json: ${(err as Error).message}`);
-    return {};
-  }
+  const result = loadThemeTokens({ themeDir, filename: "tokens.light.json" });
+  errors.push(...result.errors);
+  return result.tokens;
 }
 
 /**
@@ -118,11 +112,11 @@ export function validateTemplateDeclarations(
   required: {
     templates: readonly string[] | undefined;
     pages: Readonly<Record<string, string>>;
-    pagesDirName?: string;
+    pagesDirName: string;
   },
   _optional: Record<string, never> = {}
 ): string[] {
-  const { templates, pages, pagesDirName = "pages" } = required;
+  const { templates, pages, pagesDirName } = required;
   if (!templates) return [];
 
   const errors: string[] = [];
@@ -228,9 +222,10 @@ export function inheritBundledTemplates(
     if (html === undefined) throw new Error(`Bundled theme template '${name}' has no page source`);
     return { name, id, html };
   });
+  const pagesDir = resolveThemeLayout({}, { apiVersion: manifest.apiVersion }).pagesDir;
   return {
     inheritedTemplateSources: Object.fromEntries(inheritedPages.map(({ name, html }) => [
-      `${resolveThemeLayout({}, { apiVersion: manifest.apiVersion }).pagesDir}/${name}`, html,
+      `${pagesDir}/${name}`, html,
     ])),
     manifest: { ...manifest, templates: [...(manifest.templates ?? []), ...added], templateFor: { ...templateFor, ...manifest.templateFor } },
     pages: { ...Object.fromEntries(inheritedPages.map(({ id, html }) => [id, html])), ...pages },

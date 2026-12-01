@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { eachDialect, type ContentKernel } from "#src/platform/db/kernel/__tests__/dialect-matrix";
-import type { TrashAdapter } from "#src/features/trash/index";
+import type { TrashAdapter } from "@jini-ai/cms/trash";
 import {
   ownerEntryRemovalFor,
   removeUnreadableOwnerEntries,

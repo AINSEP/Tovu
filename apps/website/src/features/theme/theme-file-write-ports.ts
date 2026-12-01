@@ -1,3 +1,5 @@
+import { resolveThemeOriginalSource, type ThemeOriginalSource } from "@jini-ai/cms/themes/files/original-source";
+import type { DiscoveredTheme } from "./theme.js";
 import type { ThemeOriginalFilePorts } from "@jini-ai/cms/themes/files/originals";
 import type { ThemeFileMovePorts } from "@jini-ai/cms/themes/files/moves";
 import type { ThemeFileWritePorts } from "@jini-ai/cms/themes/files/atomic-write";
@@ -42,3 +44,11 @@ export const themeFileMovePorts: ThemeFileMovePorts = {
       ? `path '${relativePath}' is not a regular file`
       : `path '${relativePath}' already exists in this theme` }),
 };
+
+/** Site originals win; an absent package root keeps the existing no-fallback behavior. */
+export function originalSourceFor(
+  { deps, theme }: { deps: { themesDir: string; packageThemesDir?: string }; theme: Pick<DiscoveredTheme, "manifest"> },
+  _optional: Record<string, never> = {}
+): ThemeOriginalSource | null {
+  return resolveThemeOriginalSource({ manifest: theme.manifest, siteThemesRoot: deps.themesDir, packageThemesRoot: deps.packageThemesDir });
+}

@@ -163,8 +163,8 @@ export interface CredentialsDeps {
   /**
    * 2026-08-16 (Phase 3) — the `vendor_credential_sets` repo backing the unified vendor-scoped
    * credential redesign (`features/vendor-credentials/`; `db/schema.sqlite.ts`'s `vendorCredentialSets`
-   * doc has the full "destination vs. vendor" reasoning). Real `SqliteVendorCredentialSetRepo`
-   * (`apps/website/src/features/vendor-credentials/vendor-credential-repo.sqlite.ts`) in `apps/website/src/server/runtime/composition/deps.ts`;
+   * doc has the full "destination vs. vendor" reasoning). Real `SqlVendorCredentialSetRepo`
+   * (`apps/website/src/features/vendor-credentials/vendor-credential-repo.ts`) in `apps/website/src/server/runtime/composition/deps.ts`;
    * `InMemoryVendorCredentialSetRepo` in `apps/website/src/server/runtime/composition/app.ts`'s hermetic composition, same rule-of-two
    * every other repo here follows. Sealed via the SAME shared `siteAssistantSecretSealer`/
    * `siteAssistantSecretKeyring` instances above — one sealing capability app-wide, same reasoning

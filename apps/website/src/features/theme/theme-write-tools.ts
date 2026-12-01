@@ -7,7 +7,7 @@ import { THEME_WRITE_PERMISSION } from "./agent-tools.js";
 import { readThemeFile } from "./theme-files.js";
 import { writeThemeFile } from "./theme-file-writing.js";
 import { CATALOG_BY_ID } from "./theme-tool-catalog.js";
-import { assertCompiledWriteBoundaryUnchanged, applyThemeFileEdit, countOccurrences } from "./theme-tool-editing.js";
+import { assertCompiledWriteBoundaryUnchanged, applyThemeFileEdit } from "./theme-tool-editing.js";
 import { toThemeToolView } from "./theme-tool-view.js";
 
 
@@ -20,7 +20,7 @@ import { toThemeToolView } from "./theme-tool-view.js";
       const overwriteOversized = input.overwriteOversized === true;
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: THEME_WRITE_PERMISSION }, { entityType: "theme", entityId: themeId });
 
-      return withSchemaOnRejection({ toolId: "theme_write_file", catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isShapeRejection({ error }), fn: async () => {
+      return withSchemaOnRejection({ toolId: "theme_write_file", catalog: CATALOG_BY_ID, isShapeRejection, fn: async () => {
         const theme = findThemeOrThrow({ routeDeps, themeId });
 
         // ADR-020 §5 generated-tree refusal + the `preview/` security-parity refusal —
@@ -67,7 +67,7 @@ import { toThemeToolView } from "./theme-tool-view.js";
       const replaceAll = input.replaceAll === true;
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: THEME_WRITE_PERMISSION }, { entityType: "theme", entityId: themeId });
 
-      return withSchemaOnRejection({ toolId: "theme_edit_file", catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isShapeRejection({ error }), fn: async () => {
+      return withSchemaOnRejection({ toolId: "theme_edit_file", catalog: CATALOG_BY_ID, isShapeRejection, fn: async () => {
         const theme = findThemeOrThrow({ routeDeps, themeId });
 
         // Same two ADR-020/`preview/` refusals `theme_write_file` checks, and for the identical
@@ -76,8 +76,7 @@ import { toThemeToolView } from "./theme-tool-view.js";
         assertThemeFileWritable({ theme, relativePath });
 
         const currentContent = readThemeFile({ themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath });
-        const nextContent = applyThemeFileEdit({ currentContent, edit: { oldString, newString, replaceAll, ...(input.intent === "delete" ? { intent: "delete" as const } : {}) }, relativePath });
-        const occurrencesReplaced = replaceAll ? countOccurrences({ haystack: currentContent, needle: oldString }) : 1;
+        const { nextContent, occurrencesReplaced } = applyThemeFileEdit({ currentContent, edit: { oldString, newString, replaceAll, ...(input.intent === "delete" ? { intent: "delete" as const } : {}) }, relativePath });
 
         assertCompiledWriteBoundaryUnchanged({ theme, relativePath, content: nextContent });
         ctx.signal.throwIfAborted();

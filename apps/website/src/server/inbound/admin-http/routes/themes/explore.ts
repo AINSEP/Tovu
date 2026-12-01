@@ -1,9 +1,10 @@
+import { originalSourceFor } from "#src/features/theme/theme-file-write-ports";
 // Moved to `theme-files.ts` (2026-09-12) so `tool-registrations.ts`'s `theme_copy_file` agent tool
 // can reuse the identical collision-avoidance the HTTP copy route below already relies on — see
 // that function's own doc for why this had to move rather than be reached by a deep import.
 import { renameThemeFile } from "@jini-ai/cms/themes/files/moves";
 import { themeFileDiffersFromOriginal } from "@jini-ai/cms/themes/files/originals";
-import { resolveThemeOriginalSource, hasThemeOriginalLayoutMismatch, type ThemeOriginalSource } from "@jini-ai/cms/themes/files/original-source";
+import { hasThemeOriginalLayoutMismatch, type ThemeOriginalSource } from "@jini-ai/cms/themes/files/original-source";
 import { isReservedThemePreviewPath } from "#src/features/theme/preview-policy";
 import { requestThemePreviewRefresh } from "@jini-ai/cms/themes/preview/refresh";
 import type { Response } from "express";
@@ -268,22 +269,6 @@ function contentRecordsBySlug(posts: readonly PostRecord[]): Map<string, ThemeFi
 const NO_CONTENT_COLLISIONS: ReadonlyMap<string, ThemeFileContentCollision> = new Map();
 
 /**
- * {@link resolveThemeOriginalSource} bound to this route file's own `deps` shape (Design C,
- * 2026-09-16) — every one of the four call sites below (detail/copy/rename/reset) needs the
- * identical two fields off `deps`, so this is the one place that pairs them rather than four
- * repeated argument objects. `deps.packageThemesDir` is `undefined` for any composition root that
- * predates this field (see that field's own doc) — `resolveThemeOriginalSource` already treats that
- * as "no package fallback," not an error, so this needs no extra branching of its own.
- */
-export function originalSourceFor(deps: ContentRouteDeps, theme: DiscoveredTheme): ThemeOriginalSource | null {
-  return resolveThemeOriginalSource({
-    manifest: theme.manifest,
-    siteThemesRoot: deps.themesDir,
-    packageThemesRoot: deps.packageThemesDir,
-  });
-}
-
-/**
  * Whether files in `theme` can be compared against, and reset from, its catalog original at all:
  * {@link originalSourceFor} found ONE (site or, since Design C, package) and
  * {@link hasThemeOriginalLayoutMismatch} accepts it. Computed once per response, never per file, and fed
@@ -431,7 +416,7 @@ export async function describeThemeDetailFiles({ deps, theme }: { deps: ContentR
   // 2026-09-16) the package's own read-only catalog when the site has none at all. The banner's
   // promise ("you can always get back to what you started from") now also covers the seven
   // shipped themes that never had a hand-maintained original on an already-seeded site.
-  const originalSource = originalSourceFor(deps, theme);
+  const originalSource = originalSourceFor({ deps, theme });
   const hasOriginal = originalSource !== null;
 
   // Every file in the theme folder, not just the pages/partials the RENDERER knows about — CSS,
@@ -468,7 +453,7 @@ export async function describeThemeDetailFiles({ deps, theme }: { deps: ContentR
  * see `NO_CONTENT_COLLISIONS`'s own doc for why an empty map here is correct, not merely convenient.
  */
 export function describeMovedThemeFile({ deps, theme, relativePath }: { deps: ContentRouteDeps; theme: DiscoveredTheme; relativePath: string }, _optional = {}): ReturnType<typeof describeThemeFile> {
-  const originalSource = originalSourceFor(deps, theme);
+  const originalSource = originalSourceFor({ deps, theme });
   return describeThemeFile({ relativePath, options: {
     originalSource,
     comparableOriginal: originalComparableForReset({ theme, originalSource }),

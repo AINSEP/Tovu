@@ -7,12 +7,8 @@ import test from "node:test";
 import express from "express";
 import type Database from "better-sqlite3";
 
-import {
-  createContentDbTransactionRunner,
-  createTrashService,
-  SqliteTrashRepo,
-  type TrashAdapter,
-} from "#src/features/trash/index";
+import { createContentDbTransactionRunner, SqliteTrashRepo } from "#src/features/trash/index";
+import { createTrashService, type TrashAdapter } from "@jini-ai/cms/trash";
 import { buildTrashRegistry } from "#src/features/trash/registry";
 import { TRASH_TABLES } from "#src/features/trash/repo.sqlite";
 import { createTableTrashAdapter } from "@jini-ai/cms/trash/sql";

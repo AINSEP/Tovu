@@ -223,7 +223,7 @@ function makeThemesRoot(): string {
   return root;
 }
 
-async function setupTheme(surfaceExchanges: SurfaceExchangeStore): ReturnType<Scenario["setup"]> {
+async function setupTheme(_surfaceExchanges: SurfaceExchangeStore): ReturnType<Scenario["setup"]> {
   const workspaceId = "ws-mcp-ui-theme-trash-integration";
   const themesDir = makeThemesRoot();
   const deps = {
@@ -234,7 +234,7 @@ async function setupTheme(surfaceExchanges: SurfaceExchangeStore): ReturnType<Sc
   } as unknown as ThemeToolDeps;
 
   const registry = createToolRegistry({});
-  for (const registration of buildThemesRegistrations(deps, { surfaceExchanges })) {
+  for (const registration of buildThemesRegistrations(deps)) {
     registry.register(registration);
   }
   const toolExecutor = createToolExecutor({ registry });

@@ -7,7 +7,7 @@ import { withEntryListStyleOnce } from "@jini-ai/cms/listing";
 import { ENTRY_LIST_ATTRIBUTE, ENTRY_LIST_DEFAULT_STYLE } from "./entry-list-markup.js";
 import { findUnrewrittenAssetPaths, formatTokenCss, injectColorMode, rewriteAssetPaths, tokenStylesheetSentinel } from "./static-asset-contract.js";
 import type { DiscoveredTheme } from "./theme.js";
-import { themeTokenAliasDeclarations } from "./token-aliases.js";
+import { themeTokenAliasDeclarations } from "@jini-ai/cms/themes/token-aliases";
 import { type StaticMenuContent, injectMenuEmbeds } from "./static-render-menus.js";
 import { type StaticPostPreview, type StaticListingBatch, type StaticPostPreviewsPage, injectPostPreviewsEmbeds } from "./static-render-previews.js";
 import { type StaticFeaturedImage, injectFeaturedImage, injectPostAuthor } from "./static-render-content.js";
