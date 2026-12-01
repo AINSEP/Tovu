@@ -27,7 +27,7 @@ import {
   validateSession,
 } from "@jini-ai/user-management/server";
 import type { AuthServiceDeps } from "@jini-ai/core/contracts/site/user-management-server";
-import type { PrincipalKind } from "#src/contracts/core/gated-mutations/ports";
+import type { PrincipalKind } from "@jini-ai/core/gated-mutations";
 import { parseAuthenticatedJsonBody } from "../shared/json-body-parsers.js";
 import type { ClockDeps, IdentityDeps, RouteDeps } from "../../routes/types.js";
 import { authenticateApiKey } from "#src/features/identity/api-key-binding";
@@ -113,7 +113,7 @@ export type AuthCredentialKind = "session" | "api_key" | "publish_key";
 
 /**
  * Maps how a request authenticated onto the principal class a gated ceremony records
- * (`core/gated-mutations/ports.ts`'s `PrincipalKind`).
+ * (`@jini-ai/core/gated-mutations`'s `PrincipalKind`).
  *
  * Exists so a route stops hardcoding `principalKind: "user"` for every caller. The mapping is
  * total and deliberately has no default arm: a new credential kind is a compile error here rather

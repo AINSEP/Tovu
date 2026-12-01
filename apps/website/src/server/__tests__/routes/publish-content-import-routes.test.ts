@@ -6,7 +6,8 @@ import type { AddressInfo } from "node:net";
 import test from "node:test";
 
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
-import { confirm as gatewayConfirm, ForbiddenError } from "#src/contracts/core/gated-mutations/gateway";
+import { confirm as gatewayConfirm } from "#src/contracts/core/gated-mutations/gateway";
+import { ForbiddenError } from "@jini-ai/core/gated-mutations";
 import { buildGatewayDeps, buildConfirmOnlyHooks } from "#src/contracts/core/gated-mutations/composition";
 import { entityKey } from "@jini-ai/cms/publish/content/plan-rows";
 import type { PublishContentApplyPort } from "@jini-ai/cms/publish/content/gated-hooks";

@@ -6,7 +6,7 @@ import { createRestorePoint } from "@jini-ai/db/recovery/restore-point-create";
 import { buildRecoveryRegistrations } from "../../tool-registrations.js";
 import { buildRestoreHooks, toRecoveryResult } from "../../gated-hooks.js";
 import { confirm, execute } from "../../../../contracts/core/gated-mutations/gateway.js";
-import { InMemoryTokenStore } from "../../../../contracts/core/gated-mutations/token.js";
+import { InMemoryTokenStore } from "@jini-ai/core/gated-mutations";
 import { acquireOperationLock, releaseOperationLock } from "#src/contracts/core/operation-lock";
 
 /**
@@ -58,7 +58,7 @@ test("AC-04: a principal without backup.create cannot create a restore point", a
 
 test("AC-05: the real restore gateway requires backup.restore for confirm and execute and mints no denied token", async () => {
   const checks: unknown[] = [];
-  const tokens = new InMemoryTokenStore();
+  const tokens = new InMemoryTokenStore({});
   let restored = 0;
   const pinnedClock = { nowMs: () => Date.parse(NOW) };
   const hooks = buildRestoreHooks({
@@ -86,7 +86,7 @@ test("AC-05: the real restore gateway requires backup.restore for confirm and ex
   } });
   assert.equal(result.ok, false);
   if (!result.ok) assert.equal(result.error.code, "NOT_AUTHORIZED");
-  assert.equal(await tokens.count(), 0);
+  assert.equal(await tokens.count({}), 0);
   const executed = await executeRestore({ deps: { gateway, clock: pinnedClock, operationLock: { acquireOperationLock, releaseOperationLock } },
     input: { principalId: "user-read-only", principalKind: "user", confirmationToken: "unissued", siteId: "permission-site" } });
   assert.equal(executed.ok, false);

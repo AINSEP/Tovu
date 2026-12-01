@@ -21,7 +21,7 @@ import { InMemorySiteStatusRepo } from "@jini-ai/db/site/repo.memory";
 import { RECHARTS_DEFAULT_PROVIDER } from "../charts-recharts-source.js";
 import { RestorePointDeepLinkLookup } from "@jini-ai/db/recovery/lookup-adapters";
 import { SITE_ASSISTANT_PER_IP } from "#src/contracts/core/rate-limit/rate-limit";
-import { SqliteTokenStore } from "#src/platform/db/sqlite/gated-mutation-token-repo.sqlite";
+import { createSqliteTokenStore } from "#src/platform/db/sqlite/gated-mutation-token-repo.sqlite";
 import { SqliteToolAttemptAuditSink, createSqliteToolGapReader } from "#src/features/tool-audit/repo.sqlite";
 import { bindRemoveEntity } from "@jini-ai/cms/trash";
 import { buildGatewayDeps } from "#src/contracts/core/gated-mutations/composition";
@@ -161,7 +161,7 @@ export function routeDepsTaxonomyComments(required: RouteDepsTaxonomyCommentsReq
     // SPEC-016 (`core/gated-mutations`'s gateway, ADR-041 §5) — composed into a real composition
     // root for the first time this dispatch (Session 5's own disclosure: "a token-store-backed
     // primitive composed into ZERO composition roots in this codebase as of this session"). One
-    // process-lifetime `GatewayDeps`. `tokens: new SqliteTokenStore({ store: kernel })` (SPEC-022 durability fix —
+    // process-lifetime `GatewayDeps`. `tokens: createSqliteTokenStore({ store: kernel })` (SPEC-022 durability fix —
     // see `core/gated-mutations/composition.ts`'s file header): this composition root is the real
     // production one, so its `gated-mutations` capability must be durable, unlike `apps/website/src/server/runtime/composition/app.ts`'s
     // hermetic in-memory composition which still gets the default `InMemoryTokenStore`.
@@ -175,7 +175,7 @@ export function routeDepsTaxonomyComments(required: RouteDepsTaxonomyCommentsReq
         idGen,
         authorize: identity.authorize,
         authorizeInstance: buildOwnerOnlyInstanceAuthorize({ ownerPrincipalId: identity.ownerPrincipalId }),
-        tokens: new SqliteTokenStore({ store: kernel }),
+        tokens: createSqliteTokenStore({ store: kernel }),
       }),
     },
     commentRepo: commentsModule.commentRepo,

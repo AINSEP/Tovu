@@ -10,7 +10,7 @@ import { createSiteFormDeliveryRepo } from "#src/platform/db/repos/form-delivery
 import { schemaErasedKernel } from "#src/platform/db/content-kernel";
 import { outboxOn } from "#src/platform/db/__tests__/events-adapters";
 import { registerConfiguredOrigin } from "#src/platform/db/sqlite/origin-repo.sqlite";
-import { SqliteTokenStore } from "#src/platform/db/sqlite/gated-mutation-token-repo.sqlite";
+import { createSqliteTokenStore } from "#src/platform/db/sqlite/gated-mutation-token-repo.sqlite";
 import { webhookDeliveriesOn } from "#src/platform/db/__tests__/webhook-adapters";
 import { SqliteSettingsRepo } from "#src/features/settings/repo.sqlite";
 import { SqliteTrashRepo } from "#src/features/trash/repo.sqlite";
@@ -60,7 +60,7 @@ describe("P1 lock keys: workspace, identity, settings, origin, tokens", () => {
 
   test("gated mutation tokens are per token", async () => {
     const { kernel, keys } = recordingKernel();
-    assert.deepEqual(await new SqliteTokenStore({ store: kernel }).tryRedeem({ token: "tok-1", now: "2026-11-17T00:00:00.000Z" }), { redeemed: false, record: null });
+    assert.deepEqual(await createSqliteTokenStore({ store: kernel }).tryRedeem({ token: "tok-1", now: "2026-11-17T00:00:00.000Z" }), { redeemed: false, record: null });
     assert.deepEqual(keys, ["gated_mutation_tokens:tok-1"]);
   });
 });

@@ -39,7 +39,7 @@ import { InMemoryPostRepo } from "../../post/repo.memory.js";
 import { buildPublishContentCatalog, registerPublishContentContributor, resetPublishContentContributorsForTests, type PublishContentDeps } from "../type-registry.js";
 import type { PublishContentHandler } from "@jini-ai/cms/publish/content/type-registry";
 import type { PackedEntity } from "@jini-ai/cms/publish/transfer";
-import { InMemoryTokenStore } from "../../../contracts/core/gated-mutations/token.js";
+import { InMemoryTokenStore } from "@jini-ai/core/gated-mutations";
 import { confirm, execute, plan } from "../../../contracts/core/gated-mutations/gateway.js";
 import { planHashOf, resolveActorClassIdentity } from "../../../contracts/core/gated-mutations/composition.js";
 import { createHash } from "node:crypto";
@@ -185,7 +185,7 @@ test("publish-content applies the report the gateway verified, not one re-derive
     clock,
     idGen,
     authorize: async () => ({ allowed: true, reason: "ok" }),
-    tokens: new InMemoryTokenStore(),
+    tokens: new InMemoryTokenStore({}),
   };
 
   const planned = await plan({ deps, principalId: ACTOR_ID, principalKind: "user", hooks });
@@ -234,7 +234,7 @@ function minimalHooks(bundleRepo: InMemoryPublishContentBundleRepo, extraDeps: P
     restorePointsRepo: { save: async () => {} },
     applyPort: { applyReport: async (args) => { seen.push({ ...args }); return { runId: "run-min", changeSetIds: [], retiredChangeSetIds: [], repointChangeSetIds: [], menuLinksUpdated: 0, menuLinksNotUpdated: [], verificationProblems: [] }; } },
   });
-  return { hooks, deps: { clock, idGen, authorize: async () => ({ allowed: true, reason: "ok" }), tokens: new InMemoryTokenStore() } };
+  return { hooks, deps: { clock, idGen, authorize: async () => ({ allowed: true, reason: "ok" }), tokens: new InMemoryTokenStore({}) } };
 }
 
 for (const changed of ["version", "source"] as const) {

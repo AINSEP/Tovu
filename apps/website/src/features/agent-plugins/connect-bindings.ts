@@ -21,7 +21,7 @@ import { createAgentPluginConnectDeps, resolveAgentPluginConnectRedirectUri } fr
 import { resolveInstalledAgentPlugin } from "@jini-ai/agent-plugins/connect/installed-plugin";
 import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "./identity-read-policy.js";
 
-export const AGENT_PLUGIN_CONNECT_TOOL_ID = "agent_plugin_connect";
+import { AGENT_PLUGIN_CONNECT_TOOL_ID } from "./card-host-bindings.js";
 
 /** Mirrors `features/external-mcp/agent-tools.ts`'s `EXTERNAL_MCP_MANAGE_PERMISSION` verbatim.
  *  Restated rather than imported, per this codebase's "duplicate the tiny constant" convention

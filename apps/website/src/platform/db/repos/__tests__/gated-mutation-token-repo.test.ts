@@ -5,7 +5,7 @@ import test from "node:test";
 import { sql } from "kysely";
 
 import { describeEachDialect, freshSqliteContentKernel } from "#src/platform/db/kernel/__tests__/dialect-matrix";
-import { SqliteTokenStore } from "../../sqlite/gated-mutation-token-repo.sqlite.js";
+import { createSqliteTokenStore } from "../../sqlite/gated-mutation-token-repo.sqlite.js";
 import { sqliteConnectionOf } from "../../kernel/drivers/sqlite.js";
 
 /**
@@ -18,9 +18,9 @@ import { sqliteConnectionOf } from "../../kernel/drivers/sqlite.js";
 test("tryRedeem() refuses redemption when the database skips the status update", async () => {
   const kernel = freshSqliteContentKernel();
   try {
-    const store = new SqliteTokenStore({ store: kernel });
+    const store = createSqliteTokenStore({ store: kernel });
     const record = mintToken({ planId: "plan-1", planHash: "hash-1", scopeId: "scope-1", confirmerPrincipalId: "user-1", now: "2026-08-31T00:00:00.000Z" });
-    await store.save(record);
+    await store.save({ record });
     // A real skipped UPDATE exercises the defensive result check even while the token lock holds.
     await kernel.execute(sql`CREATE TRIGGER skip_token_redemption BEFORE UPDATE ON gated_mutation_tokens BEGIN SELECT RAISE(IGNORE); END`);
     const input = { token: record.confirmationToken, now: "2026-08-31T00:01:00.000Z" };
@@ -35,7 +35,7 @@ test("tryRedeem() refuses redemption when the database skips the status update",
   } finally { sqliteConnectionOf({ kernel })?.close(); }
 });
 
-describeEachDialect("TokenStorePort", { tables: ["gated_mutation_tokens"], make: (kernel) => new SqliteTokenStore({ store: kernel }) }, (makeStore) => {
+describeEachDialect("TokenStorePort", { tables: ["gated_mutation_tokens"], make: (kernel) => createSqliteTokenStore({ store: kernel }) }, (makeStore) => {
   test("save() then findByToken() round-trips a minted record", async () => {
     const store = makeStore();
     const record = mintToken({
@@ -46,7 +46,7 @@ describeEachDialect("TokenStorePort", { tables: ["gated_mutation_tokens"], make:
       now: "2026-08-31T00:00:00.000Z",
     });
 
-    await store.save(record);
+    await store.save({ record });
     const found = await store.findByToken({ token: record.confirmationToken });
 
     assert.deepEqual(found, record);
@@ -66,7 +66,7 @@ describeEachDialect("TokenStorePort", { tables: ["gated_mutation_tokens"], make:
       confirmerPrincipalId: "user-1",
       now: "2026-08-31T00:00:00.000Z",
     });
-    await store.save(record);
+    await store.save({ record });
 
     const result = await store.tryRedeem({ token: record.confirmationToken, now: "2026-08-31T00:01:00.000Z" });
 
@@ -87,7 +87,7 @@ describeEachDialect("TokenStorePort", { tables: ["gated_mutation_tokens"], make:
       confirmerPrincipalId: "user-1",
       now: "2026-08-31T00:00:00.000Z",
     });
-    await store.save(record);
+    await store.save({ record });
 
     const first = await store.tryRedeem({ token: record.confirmationToken, now: "2026-08-31T00:01:00.000Z" });
     assert.equal(first.redeemed, true);
@@ -106,7 +106,7 @@ describeEachDialect("TokenStorePort", { tables: ["gated_mutation_tokens"], make:
       confirmerPrincipalId: "user-1",
       now: "2026-08-31T00:00:00.000Z",
     });
-    await store.save(record);
+    await store.save({ record });
 
     const results = await Promise.all(
       Array.from({ length: 10 }, () => store.tryRedeem({ token: record.confirmationToken, now: "2026-08-31T00:01:00.000Z" }))
@@ -126,7 +126,7 @@ describeEachDialect("TokenStorePort", { tables: ["gated_mutation_tokens"], make:
       now: "2026-08-31T00:00:00.000Z",
       ttlSeconds: 600,
     });
-    await store.save(record);
+    await store.save({ record });
 
     const result = await store.tryRedeem({ token: record.confirmationToken, now: "2026-08-31T00:20:00.000Z" });
 
@@ -150,12 +150,12 @@ describeEachDialect("TokenStorePort", { tables: ["gated_mutation_tokens"], make:
       confirmerPrincipalId: "user-1",
       now: "2026-08-31T00:00:00.000Z",
     });
-    await store.save(record);
-    await store.save({ ...record, status: "expired" });
+    await store.save({ record });
+    await store.save({ record: { ...record, status: "expired" } });
 
     const found = await store.findByToken({ token: record.confirmationToken });
     assert.equal(found?.status, "expired");
-              assert.equal(await store.count(), 1, "the upsert must not have created a second row");
+              assert.equal(await store.count({}), 1, "the upsert must not have created a second row");
               const now = "2026-08-31T00:00:01.000Z";
               assert.ok(now < record.expiresAt, "this refusal must depend on status, not TTL");
               const expired = { ...record, status: "expired" as const };
@@ -164,7 +164,7 @@ describeEachDialect("TokenStorePort", { tables: ["gated_mutation_tokens"], make:
                 record: expired,
               });
               assert.deepEqual(await store.findByToken({ token: record.confirmationToken }), expired);
-              assert.equal(await store.count(), 1);
+              assert.equal(await store.count({}), 1);
   });
 
   test("expire() revokes only a minted token; a redeemed token stays terminal and an unknown token is a no-op", async () => {
@@ -172,8 +172,8 @@ describeEachDialect("TokenStorePort", { tables: ["gated_mutation_tokens"], make:
     const now = "2026-08-31T00:00:00.000Z";
     const minted = mintToken({ planId: "p1", planHash: "h1", scopeId: "s1", confirmerPrincipalId: "u1", now });
     const redeemedLater = mintToken({ planId: "p2", planHash: "h2", scopeId: "s2", confirmerPrincipalId: "u2", now });
-    await store.save(minted);
-    await store.save(redeemedLater);
+    await store.save({ record: minted });
+    await store.save({ record: redeemedLater });
     assert.equal((await store.tryRedeem({ token: redeemedLater.confirmationToken, now })).redeemed, true);
 
     await store.expire({ token: minted.confirmationToken });
@@ -183,16 +183,16 @@ describeEachDialect("TokenStorePort", { tables: ["gated_mutation_tokens"], make:
     assert.deepEqual(await store.findByToken({ token: minted.confirmationToken }), { ...minted, status: "expired" });
     assert.equal((await store.findByToken({ token: redeemedLater.confirmationToken }))?.status, "redeemed");
     assert.deepEqual(await store.tryRedeem({ token: minted.confirmationToken, now }), { redeemed: false, record: { ...minted, status: "expired" } });
-    assert.equal(await store.count(), 2, "expire() never inserts a row for an unknown token");
+    assert.equal(await store.count({}), 2, "expire() never inserts a row for an unknown token");
   });
 
   test("count() reflects total records ever saved", async () => {
     const store = makeStore();
-    assert.equal(await store.count(), 0);
+    assert.equal(await store.count({}), 0);
 
-    await store.save(mintToken({ planId: "p1", planHash: "h1", scopeId: "s1", confirmerPrincipalId: "u1", now: "2026-08-31T00:00:00.000Z" }));
-    await store.save(mintToken({ planId: "p2", planHash: "h2", scopeId: "s2", confirmerPrincipalId: "u2", now: "2026-08-31T00:00:00.000Z" }));
+    await store.save({ record: mintToken({ planId: "p1", planHash: "h1", scopeId: "s1", confirmerPrincipalId: "u1", now: "2026-08-31T00:00:00.000Z" }) });
+    await store.save({ record: mintToken({ planId: "p2", planHash: "h2", scopeId: "s2", confirmerPrincipalId: "u2", now: "2026-08-31T00:00:00.000Z" }) });
 
-    assert.equal(await store.count(), 2);
+    assert.equal(await store.count({}), 2);
   });
 });

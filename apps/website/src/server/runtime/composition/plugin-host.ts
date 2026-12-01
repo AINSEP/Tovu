@@ -9,7 +9,7 @@ import type { PluginDiscoveryRecord } from "@jini-ai/core/contracts/site/host-no
 import type { AgentPluginHostCapability, PluginHostPort } from '@jini-ai/core/contracts/headless/plugin-host';
 import { listInstalledPlugins, preferBundledAgentPluginDigests, readBundledAgentPluginDigests } from '#src/features/agent-plugins/lifecycle';
 import { readInstalledAgentPluginIdentity } from '@jini-ai/agent-plugins/lifecycle/host-tools';
-import { agentPluginActivations } from '#src/features/agent-plugins/activation-effects';
+import { agentPluginActivations, isAgentPluginEnabled } from '#src/features/agent-plugins/activation-effects';
 import { setAgentPluginEnabled } from '#src/features/agent-plugins/set-enabled';
 import { runAgentPluginUninstall } from '@jini-ai/agent-plugins/site/uninstall-tool';
 import { agentPluginUninstallHost, type AgentPluginUninstallHostDeps } from './agent-plugin-uninstall-host.js';
@@ -40,15 +40,6 @@ export interface TovuPluginHostDeps extends AgentPluginUninstallHostDeps {
   readonly listInstalledAgentPlugins?: typeof listInstalledPlugins;
   readonly setAgentPluginEnabled?: typeof setAgentPluginEnabled;
   readonly assertAgentPluginActivationsWritable?: typeof agentPluginActivations.assertAgentPluginActivationsWritable;
-}
-
-async function resolvePluginEnabled(
-  required: { workspaceRoot: string; pluginId: string; resolveEnabled: ((required: { workspaceRoot: string; pluginId: string }, optional?: Record<string, never>) => Promise<boolean>) | undefined },
-  _optional = {},
-): Promise<boolean> {
-  const { workspaceRoot, pluginId, resolveEnabled } = required;
-  if (resolveEnabled) return resolveEnabled({ workspaceRoot, pluginId });
-  return (await agentPluginActivations.resolveAgentPluginActivation({ workspaceRoot, pluginId })).verdict === 'active';
 }
 
 async function readInactivePluginIds(required: { workspaceRoot: string }, _optional = {}): Promise<Set<string>> {
@@ -99,7 +90,10 @@ export function createTovuPluginHost(
       listInstalled,
       preferInstalled: async ({ installed }) => preferBundledAgentPluginDigests([...installed], await readBundledAgentPluginDigests({ workspaceRoot: resolveWorkspaceRoot() })),
       readIdentity: readAgentIdentity,
-      isEnabled: ({ pluginId }) => resolvePluginEnabled({ workspaceRoot: resolveWorkspaceRoot(), pluginId, resolveEnabled: optional.resolveEnabled }),
+      isEnabled: ({ pluginId }) => {
+        const input = { workspaceRoot: resolveWorkspaceRoot(), pluginId };
+        return (optional.resolveEnabled ?? isAgentPluginEnabled)(input);
+      },
       inactivePluginIds: () => readInactivePluginIds({ workspaceRoot: resolveWorkspaceRoot() }),
       assertWritable: async () => (deps.assertAgentPluginActivationsWritable ?? agentPluginActivations.assertAgentPluginActivationsWritable)({ workspaceRoot: resolveWorkspaceRoot() }),
       setEnabled: input => setTovuPluginEnabled({ deps, input }),

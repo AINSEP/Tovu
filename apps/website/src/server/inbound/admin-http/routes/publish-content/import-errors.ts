@@ -1,4 +1,4 @@
-import { ForbiddenError, PlanStaleError } from "#src/contracts/core/gated-mutations/gateway";
+import { ForbiddenError, PlanStaleError } from "@jini-ai/core/gated-mutations";
 import { PluginHookFailedError } from "@jini-ai/plugins/host";
 import { knownImportErrorResponse as knownCmsImportErrorResponse, type ImportErrorHost, type ImportErrorResponse } from "@jini-ai/cms/admin-http/routes/publish-content/import-errors";
 import { pluginHookFailedBody } from "#src/server/inbound/admin-http/http/plugin-hook-error";

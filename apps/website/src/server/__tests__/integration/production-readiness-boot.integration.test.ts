@@ -102,7 +102,7 @@ test("the real production gateway keeps a pending confirmation token after closi
       createdAt: "2026-10-01T00:00:00.000Z", expiresAt: "2026-10-01T00:10:00.000Z",
     };
     const first = await open();
-    await first.gatedMutations.gatewayDeps.tokens.save(record);
+    await first.gatedMutations.gatewayDeps.tokens.save({ record });
     await close();
     const reopened = await open();
     assert.deepEqual(await reopened.gatedMutations.gatewayDeps.tokens.findByToken({ token: record.confirmationToken }), record);

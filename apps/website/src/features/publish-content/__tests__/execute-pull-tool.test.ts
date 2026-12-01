@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { ConfirmationTokenRecord } from "@jini-ai/core/gated-mutations";
 import { createSurfaceExchangeStore, SURFACE_EXCHANGE_ID_PARAM } from "@jini-ai/daemon/surface-exchanges";
-import { confirm, ForbiddenError } from "../../../contracts/core/gated-mutations/gateway.js";
+import { confirm } from "../../../contracts/core/gated-mutations/gateway.js";
+import { ForbiddenError } from "@jini-ai/core/gated-mutations";
 import { buildConfirmOnlyHooks } from "../../../contracts/core/gated-mutations/composition.js";
 import { isMcpUiToolCallPermitted } from "../../../assistant/mcp-ui-tool-calls.js";
 import { fixture, packed, context, tool, OWNER } from "./pull-tool-fixture.js";
@@ -48,7 +49,7 @@ test("Stopped pull during confirm authorization saves no token", async () => {
   };
   let saves = 0;
   const save = gateway.tokens.save.bind(gateway.tokens);
-  gateway.tokens.save = async record => { saves++; return save(record); };
+  gateway.tokens.save = async input => { saves++; return save(input); };
   assert.deepEqual(call.answer("confirm"), { ok: true }, "the real card accepts confirmation");
   await assert.rejects(call.pending, "the stopped pull must reject");
   assert.equal(saves, 0, "stopping during authorization must not save approval");
@@ -63,7 +64,7 @@ test("Stopped pull after token save leaves approval unused", async () => {
   const tokens = f.deps.gatedMutations.gatewayDeps.tokens;
   const saved: ConfirmationTokenRecord[] = [];
   const save = tokens.save.bind(tokens);
-  tokens.save = async record => { saved.push(record); return save(record); };
+  tokens.save = async input => { saved.push(input.record); return save(input); };
   const findByToken = tokens.findByToken.bind(tokens);
   tokens.findByToken = async input => {
     const record = await findByToken(input);
@@ -84,7 +85,7 @@ test("the card names the source, counts and every overwritten title; only a huma
   let redemptions = 0;
   const tokens = f.deps.gatedMutations.gatewayDeps.tokens;
   const save = tokens.save.bind(tokens);
-  tokens.save = async record => { confirmations.push(record); return save(record); };
+  tokens.save = async input => { confirmations.push(input.record); return save(input); };
   const tryRedeem = tokens.tryRedeem.bind(tokens);
   tokens.tryRedeem = async args => { redemptions++; return tryRedeem(args); };
   const { html, pending, answer } = await start(f);

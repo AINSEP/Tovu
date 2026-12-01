@@ -251,7 +251,7 @@ export const CAPABILITY_INVENTORY: readonly CapabilityInventoryEntry[] = [
     name: "gated-mutations",
     ownerModule: "core/gated-mutations",
     classification: "production",
-    sourceOfTruth: "sqlite (content.db, SqliteTokenStore — SPEC-022 durability fix, gated_mutation_tokens table, migration 0052)",
+    sourceOfTruth: "sqlite (content.db, createSqliteTokenStore — SPEC-022 durability fix, gated_mutation_tokens table, migration 0052)",
     readinessDependencies: [CONTENT_DB_CONNECTION],
     startupCriticality: "critical",
     securityDependencies: [IDENTITY_AUTHORIZE_GATE, "actor-identity binding"],
@@ -259,8 +259,8 @@ export const CAPABILITY_INVENTORY: readonly CapabilityInventoryEntry[] = [
     hasDurableAdapter: true,
     ownerAmbiguous: true,
     ambiguityNote:
-      "Owned by core/gated-mutations as the port/gateway definition, but configured and instantiated per composition root (server/deps.ts and server/app.ts each call buildGatewayDeps independently) — no single feature module is the sole owner of its runtime configuration. server/deps.ts (the real production root) now passes a durable SqliteTokenStore; server/app.ts's hermetic in-memory composition still gets the default InMemoryTokenStore, correctly (it is in-memory everywhere by design, per this file's own header).",
-    sourceHints: ["gatedMutations", "buildGatewayDeps", "SqliteTokenStore"],
+      "Owned by core/gated-mutations as the port/gateway definition, but configured and instantiated per composition root (server/deps.ts and server/app.ts each call buildGatewayDeps independently) — no single feature module is the sole owner of its runtime configuration. server/deps.ts (the real production root) now passes a durable createSqliteTokenStore; server/app.ts's hermetic in-memory composition still gets the default InMemoryTokenStore, correctly (it is in-memory everywhere by design, per this file's own header).",
+    sourceHints: ["gatedMutations", "buildGatewayDeps", "createSqliteTokenStore"],
   },
   {
     name: "outbox",

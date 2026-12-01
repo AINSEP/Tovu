@@ -22,7 +22,8 @@ import { deliverHostPluginGuidance, isHostPluginFileRequest } from "@jini-ai/age
 import { agentPluginOverlaysDir } from "./host-overlays-dir.js";
 import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
-import { AGENT_PLUGIN_CONNECT_TOOL_ID, agentPluginConnectAgentToolCatalog, agentPluginConnectDerivedRisk } from "#src/features/agent-plugins/connect-bindings";
+import { AGENT_PLUGIN_CONNECT_TOOL_ID } from "./card-host-bindings.js";
+import { agentPluginConnectAgentToolCatalog, agentPluginConnectDerivedRisk } from "#src/features/agent-plugins/connect-bindings";
 import { runAgentPluginConnect } from "@jini-ai/agent-plugins/connect";
 import {
   saveAgentPluginToken,
