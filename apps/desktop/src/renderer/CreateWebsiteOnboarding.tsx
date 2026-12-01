@@ -43,7 +43,7 @@ function DatabaseOption({
         value={value}
         checked={selected}
         disabled={unavailable}
-        onChange={() => onSelect(value)}
+        onChange={() => { if (!unavailable) onSelect(value); }}
       />
       <span className="database-option__radio" aria-hidden="true" />
       <span>

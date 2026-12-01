@@ -81,13 +81,15 @@ test("the real pre-publish SQLite capture reaches HTTP 507 before writing, inclu
   const space = await fsp.statfs(directory);
   const probe = t.mock.method(fsp, "statfs", async () => ({ ...space, bavail: 0 }));
   const adapter = new SqliteDbOpsAdapter({ db, filePath, copies: createCopyCoordinator({}, {}) });
+  let failure: unknown;
   await assert.rejects(adapter.captureRestorePoint({ scopeId: "s" }, { directory }), error => {
-    const refusal = await dispatchMountedAdminError({ surface: "import", error: error }, { reporter: NO_INCIDENT_REPORTER });
-    assert.equal(refusal.status, 507);
-    assert.equal(refusal.body.code, "INSUFFICIENT_STORAGE");
-    assert.match(refusal.body.error, /disk is almost full \(0 MB free, needs \d+ MB\)/);
+    failure = error;
     return true;
   });
+  const refusal = await dispatchMountedAdminError({ surface: "import", error: failure }, { reporter: NO_INCIDENT_REPORTER });
+  assert.equal(refusal.status, 507);
+  assert.equal(refusal.body.code, "INSUFFICIENT_STORAGE");
+  assert.match(refusal.body.error, /disk is almost full \(0 MB free, needs \d+ MB\)/);
   assert.equal(probe.mock.calls[0]?.arguments[0], directory);
   assert.deepEqual(fs.readdirSync(directory), []);
 });

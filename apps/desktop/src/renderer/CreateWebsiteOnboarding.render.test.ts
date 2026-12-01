@@ -120,7 +120,7 @@ test('CreateWebsiteOnboarding: every form control reaches its own setter, submit
   const { view, calls, onCreate, formReceived } = setup(t);
   assert.equal(formReceived(), onCreate, 'the form submits through the supplied create callback');
   await view.type({ input: field(view, NAME)!, value: 'Bakery' });
-  await view.click({ el: radio(view, 'supabase') });
+  for (const provider of ['supabase', 'custom']) await view.click({ el: radio(view, provider) });
   for (const button of view.all({ selector: 'button[type="button"]' }).filter((button) => !isInfoTip(button))) await view.click({ el: button });
   await act(async () => { view.container.querySelector('form')!.dispatchEvent(new dom.window.Event('submit', { bubbles: true, cancelable: true })); });
   assert.deepEqual(calls.setName, [['Bakery']]);

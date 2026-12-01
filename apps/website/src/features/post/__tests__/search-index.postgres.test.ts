@@ -32,7 +32,7 @@ for (const [query, bug] of [
     await repo.save({ ...post, id: "unrelated", title: "Unrelated", slug: "unrelated", bodyJson: { type: "doc", content: [] } });
     assert.deepEqual(await repo.findById({ workspaceId: "search-ws", id: "cafe-guide" }), {
       ...post, seoExtJson: null, deletedAt: null, templateChoice: null, overridesThemePage: null,
-      memberAccessJson: null, createdByPrincipalId: null, createdAt: null,
+      memberAccessJson: null, createdByPrincipalId: null, createdByKind: "person", createdAt: null,
       author: null, showAuthor: false,
     });
     const find = async (text: string) => (await searchAdminPosts({

@@ -6,7 +6,7 @@ import { type PostRecord } from "@jini-ai/cms/posts/post";
 import { InMemorySettingsRepo } from "../../settings/index.js";
 import { InMemoryAssetRenditionRepo, InMemoryMediaRepo, InMemoryTransformDefinitionRepo } from "@jini-ai/cms/media";
 import { OriginRegistry } from "@jini-ai/core/contracts/server/verified-origin";
-import { resolveConfiguredOrigin } from "../../origin/configured-origin.js";
+import { resolveConfiguredOrigin } from "@jini-ai/core/contracts/server/verified-origin";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { registerConfiguredOrigin, SqliteOriginSettingRepo } from "#src/platform/db/sqlite/origin-repo.sqlite";
 import { ensureSeoSettingDefinitions } from "@jini-ai/cms/seo/site/settings";
@@ -73,8 +73,8 @@ async function makeDeps(posts: PostRecord[]) {
 async function sitemapFromRegisteredOrigin(configuredUrl: string | undefined) {
   const db = openContentDb({ filePath: ":memory:" });
   const configured = resolveConfiguredOrigin(
-    { now: "2026-09-18T00:00:00.000Z" },
-    { env: configuredUrl === undefined ? {} : { TOVU_PUBLIC_URL: configuredUrl }, warn: () => {} }
+    { clock: { nowIso: () => "2026-09-18T00:00:00.000Z" }, envVarName: "TOVU_PUBLIC_URL",
+      env: configuredUrl === undefined ? {} : { TOVU_PUBLIC_URL: configuredUrl }, warn: () => {} }
   );
   if (configured) await registerConfiguredOrigin({ db, workspaceId: WORKSPACE, origin: configured });
 

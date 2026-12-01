@@ -173,7 +173,7 @@ test('new Workers connection stores an explicit Workers grant on the same Cloudf
 });
 
 test('plugin compatibility checks deny malformed metadata without treating a label as authority', async () => {
-  const { publishHostsForCredential } = await import('../store.js');
+  const { publishHostsForCredential } = await import('./credential-hosts.support.js');
   const registry = await loadBundledDeployTargets();
   for (const meta of [{ credentialType: 'vendor' }, { credentialType: 'vendor', worksFor: 'cloudflare-workers' }, { credentialType: 'vendor', worksFor: [123] }] as VaultMeta[]) {
     assert.deepEqual(publishHostsForCredential({ registry, credential: { kind: 'vendor', provider: 'cloudflare', label: 'Cloudflare Workers', meta } }), []);

@@ -18,7 +18,7 @@ import {
 } from "../daemon-supervisor.js";
 import type { SpawnedDaemonProcess } from "../daemon-supervisor.js";
 import { AGENT_DAEMON_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
-import { createRespawnPolicy } from "@jini-ai/sidecar/respawn-policy";
+import { createRespawnPolicy } from "#src/assistant/daemon-respawn-policy";
 
 /**
  * @file Proves the automatic-respawn wiring in `daemon-supervisor.ts` against a fake daemon
