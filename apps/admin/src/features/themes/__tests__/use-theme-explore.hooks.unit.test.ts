@@ -16,9 +16,7 @@ import {
   isThemeFileModified,
   loadedFileAfterRename,
   publishToggleTipLabel,
-  readOnlyReason,
   requestedSelectionMove,
-  selectedFileLabel,
   selectedFilePublishState,
   shouldAdoptRefreshedText,
   shouldAwaitFileText,
@@ -1570,7 +1568,7 @@ describe("useThemeExplore — reset", () => {
     expect(result.current.resetting).toBe(false);
   });
 
-  it("adopts the server's returned content, bumps previewNonce, and closes the confirm dialog", async () => {
+  it("adopts the server's returned content and closes the confirm dialog", async () => {
     const port = createFakeThemeExplorePort({
       files: [{ path: "pages/index.html", group: "page", readable: true, editable: true, resettable: true }],
       contents: { "pages/index.html": "<h1>Changed</h1>" },
@@ -1582,7 +1580,6 @@ describe("useThemeExplore — reset", () => {
     await waitFor(() => expect(result.current.source).toBe("<h1>Changed</h1>"));
     act(() => result.current.setSource("<h1>Edited</h1>"));
     act(() => result.current.openResetConfirm());
-    const nonceBefore = result.current.previewNonce;
 
     await act(async () => {
       await result.current.reset();
@@ -1594,7 +1591,6 @@ describe("useThemeExplore — reset", () => {
     expect(result.current.sourceLoaded).toBe(true);
     expect(result.current.dirty).toBe(false);
     expect(result.current.notice).toBe("Reset pages/index.html to the original");
-    expect(result.current.previewNonce).toBe(nonceBefore + 1);
     expect(result.current.resetConfirmOpen).toBe(false);
     expect(result.current.resetting).toBe(false);
     // Text came back with the reset, so the file is not read again.
@@ -2769,7 +2765,7 @@ describe("useWiredThemeExplore", () => {
   });
 });
 
-// `readOnlyReason`/`lockedPublishReason`/`selectedFilePublishState`/`selectedFileLabel` used to be
+// The publish and read-only view rules used to be
 // top-level functions inline in `ThemeExplore.tsx`, reachable only through a full component render
 // (`ThemeExplore.unit.test.tsx` drives a full-controller fake, never these directly). Moved here
 // (2026-09-03 relocation pass, moving derived-logic computations out of `.tsx` files and into their
@@ -2849,12 +2845,6 @@ describe("withServerModifiedState", () => {
   });
 });
 
-describe("readOnlyReason", () => {
-  it("returns the untranslated reason string — the caller applies t()", () => {
-    expect(readOnlyReason()).toBe("This file type is read-only in Explore.");
-  });
-});
-
 describe("lockedPublishReason", () => {
   it("reports index as the ON home fallback", () => {
     expect(lockedPublishReason({ pageId: "index", t })).toEqual({ on: true, reason: "Home page fallback — shown at / until one of your pages is set as the home page" });
@@ -2915,16 +2905,6 @@ describe("publishToggleTipLabel", () => {
       "Whether this page has its own live URL on your site. Theme pages start off, because a theme ships generic placeholder content rather than yours. Turn one on once you've made it your own.";
     expect(publishToggleTipLabel({ state: { kind: "toggle", published: true }, t })).toBe(general);
     expect(publishToggleTipLabel({ state: { kind: "toggle", published: false }, t })).toBe(general);
-  });
-});
-
-describe("selectedFileLabel", () => {
-  it("returns the file's label", () => {
-    expect(selectedFileLabel({ file: file({ label: "about" }) })).toBe("about");
-  });
-
-  it("returns '' when no file is selected", () => {
-    expect(selectedFileLabel({ file: undefined })).toBe("");
   });
 });
 
@@ -3716,14 +3696,12 @@ describe("useThemeExplore — content refresh bus (agent writes while Explore is
     });
     await waitFor(() => expect(result.current.source).toBe(ORIGINAL));
     sourceLoadedPerRender.length = 0;
-    const nonceBefore = result.current.previewNonce;
 
     state.live = "body{color:red}";
     act(() => publishContentRefresh());
 
     await waitFor(() => expect(result.current.source).toBe("body{color:red}"));
     expect(result.current.dirty).toBe(false);
-    expect(result.current.previewNonce).toBe(nonceBefore + 1);
     // c14a6b63's blank flash is an unloaded render; a background refresh must never produce one.
     expect(sourceLoadedPerRender.length).toBeGreaterThan(0);
     expect(sourceLoadedPerRender.every(Boolean)).toBe(true);
@@ -3815,7 +3793,6 @@ describe("useThemeExplore — content refresh bus (agent writes while Explore is
       }));
     port.getThemeFile = reads;
     const detailReads = vi.spyOn(port, "getThemeDetail");
-    const nonceBefore = result.current.previewNonce;
 
     state.live = "body{color:red}";
     act(() => publishContentRefresh());
@@ -3829,7 +3806,6 @@ describe("useThemeExplore — content refresh bus (agent writes while Explore is
     });
 
     expect(result.current.source).toBe("body{color:red}");
-    expect(result.current.previewNonce).toBe(nonceBefore + 1);
     expect(reads).toHaveBeenCalledTimes(1);
   });
 

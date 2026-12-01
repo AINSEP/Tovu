@@ -50,7 +50,7 @@ export function themeExploreFileGroupTabs({ files }: { files: readonly ThemeExpl
 }
 
 /** A group tab the operator picked, and the file that was highlighted when they picked it. */
-export interface ThemeExploreGroupChoice {
+interface ThemeExploreGroupChoice {
   group: ThemeFileGroup;
   forPath: string | null;
 }

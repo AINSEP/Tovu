@@ -17,10 +17,10 @@
 import { useCallback, useRef } from "react";
 import type { ChatPaneComposerHandle } from "@jini-ai/chat/react";
 
-export interface ComposerVoiceInput {
+interface ComposerVoiceInput {
   /** Pass straight to `<ChatPane composerHandle={…}>`; the pane populates it on mount. */
   composerHandle: React.RefObject<ChatPaneComposerHandle | null>;
-  /** Pass to `<PushToTalkMicButton onTranscript={…}>`. */
+  /** Append through the composer handle when the dock supplies text. */
   insertTranscript: (text: string) => void;
 }
 

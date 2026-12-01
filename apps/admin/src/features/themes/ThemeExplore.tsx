@@ -19,8 +19,6 @@ import {
   dispatchPublishToggle,
   isThemeFileModified,
   publishToggleTipLabel,
-  readOnlyReason,
-  selectedFileLabel,
   selectedFilePublishState,
   themeExploreHtmlMode,
   useWiredThemeExplore,
@@ -169,7 +167,7 @@ function ThemeExploreHtmlPane({ file, source, sourceLoaded, setSource, t }: {
       <>
         {mode === "readonly" ? <div className="notice">{t(file?.inherited
           ? "This template is inherited from the bundled theme and is read-only."
-          : readOnlyReason())}</div> : null}
+          : "This file type is read-only in Explore.")}</div> : null}
         <textarea
           className="page-html-source"
           value={mode === "unloaded" ? "" : source}
@@ -1105,7 +1103,6 @@ function ThemeExploreContent({
     reset,
     savingOriginal,
     saveOriginal,
-    previewNonce,
     renamingPath,
     renameDraft,
     setRenameDraft,
@@ -1153,7 +1150,7 @@ function ThemeExploreContent({
   // lint even though this one holds no state of its own.
   const { onKeyDown: onViewTabsKeyDown } = useTabBarKeyboardHook({ tabs: VIEW_TABS, activeId: view, onChange: (id) => setView(id as ThemeExploreView) });
 
-  const previewSrc = useThemeExplorePreviewHook({ themeId, detail, files, selected, previewNonce });
+  const previewSrc = useThemeExplorePreviewHook({ detail, files, selected });
   // Shared by the toolbar's Wrap toggle and the Preview tab's code view; only read for "code" files.
   const { wrap, toggleWrap } = useCodeWrapHook();
 
@@ -1279,12 +1276,12 @@ function ThemeExploreContent({
                   </button>
                 ))}
               </div>
-              {publishState !== null ? (
+              {selectedFile && publishState !== null ? (
                 <ThemeExplorePublishToggle
                   state={publishState}
                   publishing={publishing}
                   setPagePublished={setPagePublished}
-                  fileLabel={selectedFileLabel({ file: selectedFile })}
+                  fileLabel={selectedFile.label}
                   t={t}
                 />
               ) : null}

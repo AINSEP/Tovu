@@ -40,7 +40,7 @@ const ROUTE_FEATURES = [
   { modulePath: "../../features/collections", moduleId: "collections", exports: ["Collections", "CollectionEntries"] },
   { modulePath: "../../features/collections/collection-entry-panel", moduleId: "collections", exports: ["CollectionEntryEditor"] },
   { modulePath: "../../features/taxonomy/TaxonomyScreen", moduleId: "taxonomy", exports: ["Taxonomy"] },
-  { modulePath: "../../features/trash", moduleId: "trash", exports: ["Trash"] },
+  { modulePath: "../../features/trash/Trash", moduleId: "trash", exports: ["Trash"] },
   { modulePath: "../../features/email", moduleId: "email", exports: ["Email", "EmailTemplateEditor"] },
   { modulePath: "../../features/database", moduleId: "database", exports: ["Database"] },
   { modulePath: "../../features/recovery/recovery-panel", moduleId: "recovery", exports: ["Recovery"] },

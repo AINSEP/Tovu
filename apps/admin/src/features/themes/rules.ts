@@ -217,7 +217,7 @@ export function sortThemesForDisplay(
 }
 
 /** What one theme card's Activate switch shows and does — see {@link themeCardSwitch}. */
-export interface ThemeCardSwitch {
+interface ThemeCardSwitch {
   /** ON for the site's active theme, OFF for every other card. */
   checked: boolean;
   /** The id `activate()` is called with on a click: this theme when OFF, {@link NO_THEME_ID} when ON. */

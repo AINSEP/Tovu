@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { siteUrl } from "@/lib/site-url";
 import type { ThemeExploreFile } from "./use-theme-explore.hooks";
 import { useThemePreviewRefresh } from "./use-theme-preview-refresh.hooks";
@@ -71,23 +70,23 @@ export function themeExplorePreviewMode({ file }: { file: ThemeExploreFile | und
  *   in the code viewer instead of mounting it (see {@link themeExplorePreviewMode}).
  * @complexity O(k) time and space for k characters in the theme id and selected file path/label.
  */
-export function previewSrcFor(
-  { themeId, file, previewNonce }: { themeId: string; file: ThemeExploreFile | undefined; previewNonce: number }, _optional = {},
+function previewSrcFor(
+  { themeId, file }: { themeId: string; file: ThemeExploreFile | undefined }, _optional = {},
 ): string | null {
   if (!file) return null;
   const theme = encodeURIComponent(themeId);
   // v2 Liquid pages share the page group with HTML, but need the gated template renderer.
   if (isLiquidTemplateFile(file)) {
     const templateId = file.label.replace(/\.liquid$/i, "");
-    return siteUrl({ path: `/theme-explore/${theme}/template/${encodeURIComponent(templateId)}?v=${previewNonce}` });
+    return siteUrl({ path: `/theme-explore/${theme}/template/${encodeURIComponent(templateId)}?v=0` });
   }
   if (file.kind === "page")
-    return siteUrl({ path: `/theme-explore/${theme}/${encodeURIComponent(file.label)}?v=${previewNonce}` });
+    return siteUrl({ path: `/theme-explore/${theme}/${encodeURIComponent(file.label)}?v=0` });
   if (file.kind === "partial") {
-    return siteUrl({ path: `/theme-explore/${theme}/partial/${encodeURIComponent(file.label)}?v=${previewNonce}` });
+    return siteUrl({ path: `/theme-explore/${theme}/partial/${encodeURIComponent(file.label)}?v=0` });
   }
   return siteUrl(
-    { path: `/theme-assets/${theme}/${file.path.split("/").map(encodeURIComponent).join("/")}?v=${previewNonce}` },
+    { path: `/theme-assets/${theme}/${file.path.split("/").map(encodeURIComponent).join("/")}?v=0` },
   );
 }
 
@@ -96,15 +95,13 @@ export function useThemeExplorePreview(
     detail,
     files,
     selected,
-    previewNonce,
-  }: { themeId: string; detail: { id: string } | null; files: readonly ThemeExploreFile[]; selected: string | null; previewNonce: number },
+  }: { detail: { id: string } | null; files: readonly ThemeExploreFile[]; selected: string | null },
   { makeRevision }: { makeRevision?: () => string } = {},
 ): string | null {
   // Retain the initial legacy query for URL compatibility; saves now reload via the durable feed.
-  const [initialNonce] = useState(previewNonce);
   const file = files.find((file) => file.path === selected);
   const refreshed = useThemePreviewRefresh({
-    url: detail ? previewSrcFor({ themeId: detail.id, file: file, previewNonce: initialNonce }) ?? "" : "",
+    url: detail ? previewSrcFor({ themeId: detail.id, file: file }) ?? "" : "",
     makeRevision,
   });
   return refreshed.url || null;

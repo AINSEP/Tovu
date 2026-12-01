@@ -22,7 +22,7 @@ export const defaultThemesPort: ThemesPort = {
 };
 
 /** Seed state for {@link createFakeThemesPort}. */
-export interface FakeThemesPortOptions {
+interface FakeThemesPortOptions {
   settings?: PresentationSettings;
   availableThemeIds?: string[];
   availableThemes?: Array<{ id: string; name?: string; tier: ThemeTier; previewImageUrl?: string | null; builtIn?: boolean }>;

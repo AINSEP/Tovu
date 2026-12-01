@@ -207,29 +207,27 @@ it("manual POST plus its SSE echo loads every preview exactly once", async () =>
   dispose();
 });
 
-it("a resolved explore id is authoritative for alias and empty theme props", async () => {
+it("the loaded detail owns the explore preview id", async () => {
   const { useThemeExplorePreview } = await import("../hooks/use-theme-explore-preview.hooks");
-  for (const themeId of ["old-alias", ""]) {
-    const h = renderHook(() => useThemeExplorePreview({
-      themeId, detail: { id: "resolved" },
-      files: [{ path: "pages/index.html", label: "index", kind: "page" } as never],
-      selected: "pages/index.html", previewNonce: 0,
-    }, { makeRevision: () => "initial" }));
-    expect(h.result.current).toBe("/theme-explore/resolved/index?v=0&__tovu_preview=initial");
-    h.unmount();
-  }
+  const h = renderHook(() => useThemeExplorePreview({
+    detail: { id: "resolved" },
+    files: [{ path: "pages/index.html", label: "index", kind: "page" } as never],
+    selected: "pages/index.html",
+  }, { makeRevision: () => "initial" }));
+  expect(h.result.current).toBe("/theme-explore/resolved/index?v=0&__tovu_preview=initial");
+  h.unmount();
 });
 
-it("explore save nonce and content notifications leave reload ownership to the durable feed", async () => {
+it("explore rerenders and content notifications leave reload ownership to the durable feed", async () => {
   const { useThemeExplorePreview } = await import("../hooks/use-theme-explore-preview.hooks");
   const { publishContentRefresh } = await import("@jini-ai/admin/shell/lib/content-refresh-bus");
-  const h = renderHook(({ previewNonce }) => useThemeExplorePreview({
-    themeId: "resolved", detail: { id: "resolved" },
+  const h = renderHook(() => useThemeExplorePreview({
+    detail: { id: "resolved" },
     files: [{ path: "pages/index.html", label: "index", kind: "page" } as never],
-    selected: "pages/index.html", previewNonce,
-  }, { makeRevision: () => "initial" }), { initialProps: { previewNonce: 0 } });
+    selected: "pages/index.html",
+  }, { makeRevision: () => "initial" }));
   const initial = h.result.current;
-  h.rerender({ previewNonce: 1 });
+  h.rerender();
   act(() => publishContentRefresh());
   expect(h.result.current).toBe(initial);
   act(() => publishThemePreviewRefresh({ revision: "saved" }));
