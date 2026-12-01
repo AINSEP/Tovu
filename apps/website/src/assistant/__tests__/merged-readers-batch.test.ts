@@ -154,7 +154,7 @@ for (const reader of READERS) {
     assert.deepEqual(result.results.map(item => item.ok), [true, false, true]);
     const failed = result.results[1]!;
     assert.equal(failed.ok, false);
-    if (!failed.ok) assert.match(failed.error, missingField ? new RegExp(`'${reader.id}' .* is required`) : reader.missing);
+    if (!failed.ok) assert.match(failed.error, reader.missing);
     assert.deepEqual(result.results.filter(item => item.ok).map(item =>
       (item.result as Record<string, Record<string, unknown>>)[reader.view]![reader.viewId]),
     [h.input(reader, "first")[reader.id], h.input(reader, "third")[reader.id]]);
