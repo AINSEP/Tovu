@@ -65,26 +65,92 @@ test("site_guide receives only effective capability names, and empty/invalid pol
   assert.deepEqual(await invalid.invoke({ name: "list_categories", input: {}, caller: "anonymous-visitor" }), { kind: "refused", reason: "I can't help with that request here." });
 });
 
-test("public execution import graph cannot reach admin composition, registry contributions or plugin loaders", async () => {
-  const src = fileURLToPath(new URL("../../../", import.meta.url));
-  const queue = [resolve(src, "assistant/site/capability-registry.ts"), resolve(src, "assistant/site/visitor-executor.ts")];
+/** Type declarations and local exports create no runtime dependency edge. */
+function runtimeModule({ statement }: { statement: ts.Statement }, _optional = {}): string | null {
+  let specifier: ts.Expression | undefined;
+  if (ts.isImportDeclaration(statement)) {
+    if (statement.importClause?.isTypeOnly) return null;
+    specifier = statement.moduleSpecifier;
+  } else if (ts.isExportDeclaration(statement)) {
+    if (statement.isTypeOnly) return null;
+    specifier = statement.moduleSpecifier;
+  }
+  if (!specifier) return null;
+  // Valid TypeScript runtime imports and re-exports always name a literal module.
+  assert.ok(ts.isStringLiteral(specifier));
+  return specifier.text;
+}
+
+/** Keep the architecture check honest with fixture graphs that contain forbidden runtime edges. */
+async function publicExecutionImports({ src, files }: { src: string; files: readonly string[] }, {
+  readSource = ({ file }: { file: string }) => readFile(file, "utf8"),
+} = {}) {
+  const queue = [...files];
   const visited = new Set<string>();
   while (queue.length) {
     const file = queue.pop()!;
     if (visited.has(file)) continue;
     visited.add(file);
     assert.doesNotMatch(file, /\/server\/|\/admin\/|tool-registrations|byok-tool|agent-daemon|\/plugins\//);
-    const ast = ts.createSourceFile(file, await readFile(file, "utf8"), ts.ScriptTarget.Latest, true);
+    const ast = ts.createSourceFile(file, await readSource({ file }), ts.ScriptTarget.Latest, true);
     for (const statement of ast.statements) {
-      if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue;
-      if (ts.isImportDeclaration(statement) && statement.importClause?.isTypeOnly) continue;
-      if (ts.isExportDeclaration(statement) && statement.isTypeOnly) continue;
-      if (!statement.moduleSpecifier || !ts.isStringLiteral(statement.moduleSpecifier)) continue;
-      const module = statement.moduleSpecifier.text;
+      const module = runtimeModule({ statement });
+      if (module === null) continue;
       assert.doesNotMatch(module, /agent-plugins|credential|sandbox|child_process/);
       if (module.startsWith(".")) queue.push(resolve(dirname(file), module.replace(/\.js$/, ".ts")));
       if (module.startsWith("#src/")) queue.push(resolve(src, module.slice(5) + ".ts"));
     }
   }
+  return visited;
+}
+
+test("public execution import graph cannot reach admin composition, registry contributions or plugin loaders", async () => {
+  const src = fileURLToPath(new URL("../../../", import.meta.url));
+  const visited = await publicExecutionImports({ src,
+    files: [resolve(src, "assistant/site/capability-registry.ts"), resolve(src, "assistant/site/visitor-executor.ts")] });
   assert.ok(visited.has(resolve(src, "assistant/site/public-content.ts")), "must trace public content access, not only the entry files");
+});
+
+test("the import guard follows runtime re-exports and cycles while ignoring type-only and local exports", async () => {
+  const src = fileURLToPath(new URL("../../../", import.meta.url));
+  const entry = resolve(src, "assistant/site/fixture-entry.ts"), content = resolve(src, "assistant/site/fixture-content.ts");
+  const reexport = resolve(src, "assistant/site/fixture-reexport.ts");
+  const sources = new Map([
+    [entry, `import './fixture-content.js';
+      export * from '#src/assistant/site/fixture-reexport';
+      import 'safe-package';
+      import type { Private } from '#src/server/private';
+      export type { Child } from 'child_process';
+      const local = 1; export { local };`],
+    [content, "export * from './fixture-entry.js';"],
+    [reexport, "export const version = 1;"],
+  ]);
+  const reads: string[] = [];
+  const visited = await publicExecutionImports({ src, files: [entry] }, { readSource: async ({ file }) => {
+    const source = sources.get(file);
+    assert.ok(typeof source === "string", `unexpected runtime dependency: ${file}`);
+    reads.push(file);
+    return source;
+  } });
+  assert.deepEqual([...visited].sort(), [entry, content, reexport].sort());
+  assert.deepEqual(reads, [entry, reexport, content], "runtime re-exports are followed and a cycle does not reread its entry");
+});
+
+test("the import guard rejects forbidden runtime imports, re-exports and private paths", async () => {
+  const src = fileURLToPath(new URL("../../../", import.meta.url));
+  const entry = resolve(src, "assistant/site/fixture-entry.ts");
+  for (const module of ["agent-plugins", "credential", "sandbox", "child_process"]) {
+    for (const source of [`import '${module}';`, `export { value } from '${module}';`]) {
+      await assert.rejects(publicExecutionImports({ src, files: [entry] }, { readSource: async ({ file }) => {
+        assert.equal(file, entry);
+        return source;
+      } }), { name: "AssertionError", code: "ERR_ASSERTION", actual: module });
+    }
+  }
+  for (const path of ["server/private.ts", "admin/private.ts", "assistant/tool-registrations.ts", "assistant/byok-tool.ts",
+    "assistant/agent-daemon.ts", "plugins/private.ts"]) {
+    const file = resolve(src, path);
+    await assert.rejects(publicExecutionImports({ src, files: [file] }),
+      { name: "AssertionError", code: "ERR_ASSERTION", actual: file });
+  }
 });

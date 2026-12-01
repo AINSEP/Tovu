@@ -41,3 +41,23 @@ test("the admin site_guide entry stays inside Gemini's subset after the real pro
   const parameters = googleParametersOf({ descriptor });
   assert.deepEqual(problems(parameters, "site_guide"), []);
 });
+
+test("the Gemini schema checker reports each unsupported type, items placement and keyword", () => {
+  for (const { schema, expected } of [
+    { schema: { type: ["string", "null"] }, expected: ['tool: type is a list ["string","null"]'] },
+    { schema: { type: "string", items: { type: "string" } }, expected: ['tool: items on a non-array ("string")'] },
+    { schema: { type: "string", oneOf: [{ type: "string" }] }, expected: ["tool: keyword oneOf"] },
+  ]) assert.deepEqual(problems(schema, "tool"), expected);
+});
+
+test("the Gemini schema checker follows object properties and array items with precise diagnostic paths", () => {
+  const schema = { type: "object", properties: {
+    topic: { type: ["string", "array"] },
+    pages: { type: "array", items: { type: "object", properties: { slug: { type: "string", custom: true } } } },
+  } };
+  assert.deepEqual(problems(schema, "guide"), [
+    'guide.topic: type is a list ["string","array"]', "guide.pages[].slug: keyword custom",
+  ]);
+  assert.deepEqual(problems({ type: "array", items: { type: "string" } }, "pages"), []);
+  for (const leaf of [undefined, null, false, 0, "string"]) assert.deepEqual(problems(leaf, "leaf"), []);
+});

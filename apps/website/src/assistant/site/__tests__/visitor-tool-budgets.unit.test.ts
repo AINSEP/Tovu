@@ -60,7 +60,7 @@ test("independent processes have independent counters; queue recovers after a cl
 });
 
 test('renamed page grants keep an already consumed legacy budget', async () => {
-  const clock = { nowMs: () => 0, nowIso: () => new Date(0).toISOString() };
+  const clock = { nowMs: () => 0 };
   const budgets = createVisitorToolBudgets({ clock, createCounterStore });
   const target = { workspaceId: 'site', ip: 'ip', limits: { perIpPerHour: 1, perSitePerDay: 1 } };
   assert.equal(await budgets.charge({ ...target, toolId: 'navigate_to_entry' }), true);

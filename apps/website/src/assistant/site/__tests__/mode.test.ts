@@ -24,7 +24,8 @@ describe("resolveSiteAssistantMode", () => {
       TOVU_SITE_ASSISTANT_ALLOW_CLI: "1",
     });
     assert.equal(result.mode, "byok");
-    assert.match(result.refusedReason ?? "", /owner-only/);
+    assert.ok(typeof result.refusedReason === "string");
+    assert.match(result.refusedReason, /owner-only/);
   });
 
   it("refuses cli when the mode is set but the opt-in is absent", () => {
@@ -32,7 +33,8 @@ describe("resolveSiteAssistantMode", () => {
     // On its own it must be inert.
     const result = resolveSiteAssistantMode({ TOVU_SITE_ASSISTANT_MODE: "cli" });
     assert.equal(result.mode, "byok");
-    assert.match(result.refusedReason ?? "", /TOVU_SITE_ASSISTANT_ALLOW_CLI/);
+    assert.ok(typeof result.refusedReason === "string");
+    assert.match(result.refusedReason, /TOVU_SITE_ASSISTANT_ALLOW_CLI/);
   });
 
   it("treats non-'1' opt-in values as refusal, including truthy strings", () => {
@@ -54,13 +56,15 @@ describe("resolveSiteAssistantMode", () => {
       NODE_ENV: "production",
     });
     assert.equal(result.mode, "byok");
-    assert.match(result.refusedReason ?? "", /production/);
+    assert.ok(typeof result.refusedReason === "string");
+    assert.match(result.refusedReason, /production/);
   });
 
   it("falls back to byok on an unrecognized mode rather than throwing or guessing", () => {
     const result = resolveSiteAssistantMode({ TOVU_SITE_ASSISTANT_MODE: "agent" });
     assert.equal(result.mode, "byok");
-    assert.match(result.refusedReason ?? "", /not a recognized mode/);
+    assert.ok(typeof result.refusedReason === "string");
+    assert.match(result.refusedReason, /not a recognized mode/);
   });
 
   it("accepts case and surrounding whitespace on the mode, since env vars are hand-edited", () => {

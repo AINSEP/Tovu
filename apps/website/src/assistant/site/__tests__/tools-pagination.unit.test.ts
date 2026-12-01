@@ -198,3 +198,15 @@ test("Ask continuation requires a fresh visitor Allow and cancellation reveals n
   assert.deepEqual(await pendingNext, { kind: "refused", reason: "I can't help with that request here." });
   assert.equal(confirmation.exchanges.size(), 0);
 });
+
+test("direct tools continue the same public search from a cursor created by another instance", async () => {
+  const f = fixture({ maxResults: 1, rows: [entry({ slug: "c-needle" }),
+    entry({ slug: "a-needle" }), entry({ slug: "b-other" }), entry({ slug: "d-needle", status: "draft" })] });
+  const first = await f.tools().search_published_entries({ query: " NEEDLE " });
+  assert.deepEqual(first.entries, [{ slug: "a-needle", title: "a-needle", type: "post", updatedAt: "2026-01-01" }]);
+  assert.ok(typeof first.nextCursor === "string");
+  assert.equal(first.truncated, true);
+  const last = await f.tools().search_published_entries({ query: "needle", cursor: first.nextCursor });
+  assert.deepEqual(last, { entries: [{ slug: "c-needle", title: "c-needle", type: "post", updatedAt: "2026-01-01" }],
+    truncated: false, nextCursor: null });
+});

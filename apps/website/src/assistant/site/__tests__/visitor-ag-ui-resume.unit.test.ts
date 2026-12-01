@@ -35,7 +35,7 @@ function harness({ settle = async () => true }: { settle?: () => Promise<boolean
   return { clock, confirms, events, reports, coordinator, park, held, fireDue };
 }
 
-function resumeInput({ threadId = "thread-1", parentRunId = "run-1", interruptId = CHALLENGE, status = "resolved", payload = "allow" as unknown, runId = "run-2" } = {}) {
+function resumeInput({ threadId = "thread-1", parentRunId = "run-1", interruptId = CHALLENGE, status = "resolved", payload = (status === "cancelled" ? undefined : "allow") as unknown, runId = "run-2" } = {}) {
   return { threadId, runId, parentRunId, state: {}, messages: [], tools: [], context: [], forwardedProps: {},
     resume: [{ interruptId, status, ...(payload === undefined ? {} : { payload }) }] };
 }
@@ -153,6 +153,7 @@ test("visitor Stop while an approval is parked sends one cancelled resume and ru
   const h = harness();
   h.park();
   const cancelled = resumeInput({ status: "cancelled", payload: undefined });
+  assert.deepEqual(cancelled.resume, [{ interruptId: CHALLENGE, status: "cancelled" }]);
   assert.equal(await h.coordinator.resumeVisitorApproval({ input: cancelled, owner: OWNER, attachResponse }), "stopped");
   // Deny once, then end the held execution: no writer is attached, so no continuation can run.
   assert.deepEqual(h.events, ["settle:false", "cleanup:stopped"]);
@@ -283,4 +284,26 @@ test("a rejected confirmation aborts the claimed turn without submitting a secon
     assert.deepEqual(h.events, ["attach:segment:run-2", `settle:${payload === "allow"}`, "cleanup:expired"]);
     assert.deepEqual(h.reports, [], "the route receives the original rejection for incident reporting");
   }
+});
+
+test("the registered expiry timer denies once at the deadline and releases held capacity", async () => {
+  const h = harness();
+  assert.equal(h.park(), true);
+  assert.equal(h.park({ interruptId: "d".repeat(22), abandonAtMs: h.clock.now + 120_000 }), true);
+  assert.equal(h.park({ interruptId: "e".repeat(22) }), false, "the address's two held slots start full");
+  h.clock.now += 59_999;
+  h.fireDue();
+  assert.deepEqual(h.events, [], "a pending approval remains live before its deadline");
+  h.clock.now += 1;
+  h.fireDue();
+  assert.deepEqual(h.events, ["settle:false", "cleanup:expired"]);
+  assert.deepEqual(h.confirms, [{ challengeId: CHALLENGE, allow: false, owner: OWNER }]);
+  assert.equal(await h.coordinator.resumeVisitorApproval({ input: resumeInput(), owner: OWNER, attachResponse }), "expired");
+  h.fireDue();
+  assert.deepEqual(h.events, ["settle:false", "cleanup:expired"]);
+  assert.equal(h.park(), true, "expiry frees the interrupt id and quota reservation");
+  h.coordinator.shutdownVisitorApprovals();
+  assert.deepEqual(h.events, ["settle:false", "cleanup:expired",
+    "settle:false", "cleanup:shutdown", "settle:false", "cleanup:shutdown"]);
+  assert.deepEqual(h.reports, []);
 });

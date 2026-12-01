@@ -17,7 +17,8 @@ function fixture() {
   let policy: VisitorToolPolicy | null = policyFor("ask"), revision = "1", calls = 0, snapshotReads = 0;
   let failRead = false;
   let onRead = (_count: number) => {};
-  let onPrompt = (_prompt: ToolConfirmationDirective) => {};
+  // Every prompting scenario installs its observer before invoking the executor.
+  let onPrompt!: (prompt: ToolConfirmationDirective) => void;
   // MOVE: The visitor adapter supplies fixed provenance through append's optional detail port.
   // Use the memory sink owner so this fixture retains the same sanitized rows as production.
   const sink = createInMemoryToolAttemptAuditSink({});

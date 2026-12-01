@@ -136,6 +136,9 @@ test('F3c real site-chat GET stream shape resolves its visitor owner without Ori
   probe.get('/api/site-assistant/frontend-sessions/stream', async (req, res) => {
     res.sendStatus(await frontend.resolveOwner(requestHookInput({ req })) ? 200 : 403);
   });
+  const forged = await dispatchHttpRequest({ app: probe, method: 'GET', url: '/api/site-assistant/frontend-sessions/stream',
+    headers: { ...browserHeaders, cookie, 'x-frontend-tab': 'forged-tab', 'x-visitor-publication': revision } });
+  assert.equal(forged.status, 403, 'a valid cookie and publication cannot authenticate a forged tab');
   let finish!: (status: number) => void;
   let fail!: (error: unknown) => void;
   const verdict = new Promise<number>((resolve, reject) => { finish = resolve; fail = reject; });
@@ -282,9 +285,16 @@ for (const [name, trust, forwardedProto, secure] of [
   const f = await fixture(t, { trust });
   const answer = await issueRaw(f, { forwardedProto });
   assert.equal(answer.status, 200);
-  assert.match(answer.setCookie ?? '', new RegExp(`^tovu_visitor_frontend=[A-Za-z0-9_.%-]+; Max-Age=1800; Path=/api/site-assistant; Expires=Tue, 14 Nov 2023 22:43:20 GMT; HttpOnly;${secure ? ' Secure;' : ''} SameSite=Strict$`));
+  assert.ok(typeof answer.setCookie === 'string');
+  assert.match(answer.setCookie, new RegExp(`^tovu_visitor_frontend=[A-Za-z0-9_.%-]+; Max-Age=1800; Path=/api/site-assistant; Expires=Tue, 14 Nov 2023 22:43:20 GMT; HttpOnly;${secure ? ' Secure;' : ''} SameSite=Strict$`));
   assert.equal(answer.cacheControl, 'no-store');
   assert.match(answer.body, /^\{"tabCredential":"[A-Za-z0-9_.-]+"\}$/);
+});
+
+test('an HTTPS Origin without a forwarded protocol cannot mint credentials on an HTTP server', async t => {
+  const f = await fixture(t);
+  const answer = await issueRaw(f, {});
+  assert.deepEqual(answer, { status: 403, setCookie: null, cacheControl: null, body: 'Forbidden' });
 });
 
 // Pin A6: the Referrer spelling wins over Referer, and an absent Host is printed as the word "undefined" in the serving origin.
@@ -377,6 +387,8 @@ async function boundTabFixture(t: test.TestContext) {
   const first = await stream.body!.getReader().read();
   const attached = JSON.parse(new TextDecoder().decode(first.value).match(/data: (.+)/)![1]!) as { sessionId: string; bindToken: string };
   const headers = { ...tab, 'x-frontend-bind-token': attached.bindToken, 'content-type': 'application/json' };
+  assert.equal((await fetch(`${base}/test-bind`, { method: 'POST', headers: { ...headers, 'x-frontend-bind-token': 'forged-token' } })).status, 403);
+  assert.deepEqual(delivered.calls, [], 'a forged binding cannot receive page actions');
   assert.equal((await fetch(`${base}/test-bind`, { method: 'POST', headers })).status, 200);
   const handler = (capabilityId: string) => frontend.control.toolRegistrations.find(r => r.descriptor.id === capabilityId)!.handler;
   const invoke = (capabilityId: string, input: Record<string, unknown>) =>
