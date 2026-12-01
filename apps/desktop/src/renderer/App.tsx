@@ -231,7 +231,13 @@ function AppView({ state, imports, navigation }: Pick<Parameters<typeof AppNavig
 
         <AppImportPage state={state} imports={imports} navigation={navigation} />
 
-        <AppSiteWorkspaces state={state} navigation={navigation} />
+        <SiteWorkspaces
+          inSites={navigation.view.inSites} openSites={navigation.view.openSites}
+          visibleWorkspaceId={navigation.view.visibleWorkspaceId}
+          expanded={navigation.expansion.expanded} onToggleExpanded={navigation.expansion.toggleExpanded}
+          registerGuest={find.registerGuest} registerZoomGuest={navigation.zoom.registerGuest}
+          onSiteUpdated={applySiteRecord} adminPages={state.tabs.adminPages}
+        />
       </main>
 
       <SiteToast toast={siteToast.toast} onDismiss={siteToast.dismiss} labels={SITE_TOAST_LABELS} classNames={SITE_TOAST_CLASSES} />
@@ -343,30 +349,6 @@ function AppImportPage({ state, imports, navigation }: Parameters<typeof AppView
           failure={liveImport.failure}
           addError={addError}
           addDetails={addDetails}
-        />
-  );
-}
-
-function AppSiteWorkspaces({ state, navigation }: Pick<Parameters<typeof AppView>[0], 'state' | 'navigation'>) {
-  const { applySiteRecord, tabs: { adminPages } } = state;
-  const { inSites, openSites, visibleWorkspaceId } = navigation.view;
-  const { expanded, toggleExpanded } = navigation.expansion;
-  const { find, zoom } = navigation;
-  return (
-        <SiteWorkspaces
-          inSites={inSites}
-          openSites={openSites}
-          visibleWorkspaceId={visibleWorkspaceId}
-          expanded={expanded}
-          onToggleExpanded={toggleExpanded}
-          registerGuest={find.registerGuest}
-          registerZoomGuest={zoom.registerGuest}
-          // Same setter the grid's own Start/Stop uses (`onSiteUpdated` on `MainArea` above) — see
-          // `useSiteStart`'s own doc on why a tab's "Start site" needs it too: without it, main's
-          // resolved record sits unused and the tab waits on `useSitesPolling`'s 4s poll to agree
-          // the site is actually up.
-          onSiteUpdated={applySiteRecord}
-          adminPages={adminPages}
         />
   );
 }

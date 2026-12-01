@@ -6,7 +6,7 @@
  */
 import type { JSX } from 'react';
 import { IconFrame } from '@jini-ai/ui';
-import { sharedToolPath } from './tool-icons.js';
+import { sharedToolPath as SharedToolPath } from './tool-icons.js';
 import type { RunnerSectionId } from '../contracts/sections.js';
 
 const reloadPath = (
@@ -198,8 +198,4 @@ export function MenuIcon({ kind }: { kind: MenuIconKind }) {
       {menuPaths[kind]}
     </IconFrame>
   );
-}
-
-function SharedToolPath({ kind }: { kind: 'keys' | 'sliders' }, _options = {}) {
-  return sharedToolPath({ kind });
 }
