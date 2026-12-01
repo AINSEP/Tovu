@@ -3,7 +3,7 @@ import { SETTINGS_DIALOG_DICTIONARIES } from '@jini-ai/ui';
 import { ADMIN_LOCALES } from '@/lib/settings-tabs';
 import { t, aiAgentPanelDictionaries } from "@jini-ai/admin/screens/settings/settings-execution-i18n";
 import { tSecurity } from "../../../lib/i18n-common";
-import { AI_ASSISTANT_DICT } from '../../ai-assistant/ai-assistant-i18n';
+import { hostLocalCliScopeLabel } from '@/integrations/jini-admin/settings-execution-copy';
 
 const expected: Record<string, readonly [string, string, string]> = {
   "en": [
@@ -131,8 +131,7 @@ describe('AI agent copy in every supported locale', () => {
     expect(dictionaries[locale]?.['Execution mode']).toBe(title);
     expect(dictionaries[locale]?.['AI agent']).toBe(title);
     expect(tSecurity({ locale: locale, key: 'Settings · AI agent' }).split(' · ')[1]).toBe(title);
-    const key = 'It is a different key from the one under Settings → AI agent → BYOK. That one is your own, it is stored on the server, encrypted, for your admin account only, and it powers the assistant in this admin. A deployed site can never use it — which is why saving a key there does not switch on the visitor chat.';
-    expect(AI_ASSISTANT_DICT[locale]?.[key] ?? key).toContain(`→ ${title} → BYOK`);
+    expect(hostLocalCliScopeLabel({ locale, key: 'Detected on this computer.' })).toBe(scope);
   });
   it('falls back to exact English for unsupported locales', () => {
     expect(t({ locale: 'unknown', key: 'AI agent' })).toBe('AI agent');

@@ -3,7 +3,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { I18nProvider, useI18n } from "@jini-ai/ui";
 
-import { useWiredAiAssistantLocaleSync } from "../hooks/use-ai-assistant-locale-sync.hooks";
+import { useWiredSettingsLocaleSync } from "@/integrations/jini-admin/settings-locale-sync.hooks";
 
 /**
  * @file Host binding of the locale-sync hook to the REAL `useI18n()`. The sync rule itself (the
@@ -12,14 +12,14 @@ import { useWiredAiAssistantLocaleSync } from "../hooks/use-ai-assistant-locale-
  */
 
 /** Renders `useI18n().locale` as text, so a test can observe the REAL provider's locale after
- *  `useWiredAiAssistantLocaleSync` runs inside it. */
+ *  `useWiredSettingsLocaleSync` runs inside it. */
 function LocaleProbe({ locale }: { locale: string }) {
-  useWiredAiAssistantLocaleSync({ locale });
+  useWiredSettingsLocaleSync({ locale });
   const { locale: activeLocale } = useI18n();
   return <span data-testid="active-locale">{activeLocale}</span>;
 }
 
-describe("useWiredAiAssistantLocaleSync", () => {
+describe("useWiredSettingsLocaleSync", () => {
   it("composes the real useI18n() — a real I18nProvider's locale follows the prop", async () => {
     render(
       <I18nProvider initialLocale="en">

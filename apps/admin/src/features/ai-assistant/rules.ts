@@ -1,9 +1,7 @@
 
-import type { SiteAssistantCredential } from "@jini-ai/core/contracts/site/api-ai-assistant-api-types";
 import type { VisitorCredentialFormController } from "@jini-ai/admin/screens/assistant-settings/visitor-credential-form-port";
 import { type Translate } from "@jini-ai/core/text";
 import { ApiError, describeApiError as describeApiErrorDefault } from "../../lib/admin-http/request";
-import { storedCredentialHint } from "../../lib/credential-copy";
 import { STORED_KEY_OTHER_PROVIDER_COPY } from "@jini-ai/admin/shell/lib/stored-credential-endpoint";
 
 /**
@@ -44,25 +42,6 @@ export function describeApiError({ e, fallback }: { e: unknown; fallback: string
 // `describeProbeError` and their two copy constants) live in `@jini-ai/admin/shell/lib/stored-credential-endpoint` (bound describer in `lib/shell-collaborators.ts`), shared
 // with the admin's own key screen.
 
-/** The server's `••••<last 4>` shown IN the key field — which key is stored, answered where the
- *  operator is already looking, instead of in a sentence underneath. `undefined` (no placeholder)
- *  whenever nothing is stored or the server didn't send a mask.
- *
- *  Safe precisely BECAUSE it is a placeholder: `config.apiKey` stays empty, so `saveKey`
- *  sends nothing at all and the stored key is left alone. A pre-filled value here would be a
- *  real value the save path would persist AS the key. Pulled to a top-level pure function per the
- *  complexity-pass extraction rule — one of the few remaining branch points in
- *  `VisitorCredentialForm` itself once {@link VisitorCredentialKeyFooter} moved out.
- *
- *  Also `undefined` when the stored key belongs to another endpoint: after a provider switch the mask
- *  would read as a key saved for the provider now selected. */
-export function visitorCredentialApiKeyPlaceholder(
-  { stored }: { stored: SiteAssistantCredential | null },
-  { storedKeyIsForOtherEndpoint = false }: { storedKeyIsForOtherEndpoint?: boolean } = {},
-): string | undefined {
-  return storedCredentialHint({ stored, storedKeyIsForOtherEndpoint });
-}
-
 /**
  * Which status lines show under the visitor key field (2026-10-09 redesign). The two IDLE lines are
  * instructions, not results ("Checks the key against the provider…", "Paste your key…"), so they
@@ -91,12 +70,12 @@ export const DEFAULT_VISITOR_PRESET_ID = "anthropic";
  * `visitorCredentialKeyStatusMessage`.
  *
  * `dirty` is deliberately NOT read here any more (two-button split, 2026-09-02). It means "settings
- * changed since they were last written", which is {@link visitorCredentialSettingsStatusMessage}'s
+ * changed since they were last written", which is the settings footer's
  * question — under the KEY field it would have announced an unsaved model change as though the key
  * were the thing left unsaved.
  *
  * The "WHICH key is stored" question lives in the field's own masked placeholder
- * (`visitorCredentialApiKeyPlaceholder`, `AiAssistant.tsx`), which is where an operator looks for it.
+ * (`storedCredentialHint`, `AiAssistant.tsx`), which is where an operator looks for it.
  * That mask went through a full round trip of being removed and restored during design, so the
  * conclusion is worth recording here too: it is a deliberate, bounded disclosure — without it the
  * field is blank and cannot distinguish "nothing was ever saved" from "a key is saved and working",
@@ -130,23 +109,4 @@ export function visitorCredentialSaveIdleMessage(
   if (storedKeyIsForOtherEndpoint) return t(STORED_KEY_OTHER_PROVIDER_COPY);
   if (stored?.isSet) return t("Stored on the server, encrypted. Paste a new key to replace it.");
   return t("Paste your key, check it with Show, then press Save key.");
-}
-
-/**
- * Save settings' own status line.
- *
- * Says "Settings saved." and never anything about encryption or the server holding a key: this
- * button sends no `apiKey`, so borrowing {@link visitorCredentialSaveStatusMessage}'s "Saved to the
- * server, encrypted." would recreate — under a new button — the exact false confirmation the split
- * exists to remove.
- *
- * @param t - Same seam as its sibling above.
- */
-export function visitorCredentialSettingsStatusMessage(
-  settingsSaveState: VisitorCredentialFormController["settingsSaveState"],
-  t: Translate = (key) => key,
-): string | null {
-  if (settingsSaveState.status === "saving") return t("Saving…");
-  if (settingsSaveState.status === "saved") return t("Settings saved.");
-  return null;
 }

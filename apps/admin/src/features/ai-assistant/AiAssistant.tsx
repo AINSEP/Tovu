@@ -1,3 +1,4 @@
+import { resolveByokConfig } from "@jini-ai/admin/screens/settings/rules";
 import { createAdminByokKeyPanelTranslator } from "@jini-ai/admin/shell/components/AdminByokKeyPanel.hooks";
 import { resolveAdminByokFooterStatusLine } from "@/hooks/use-admin-execution-credential.hooks";
 import { createAiAssistantTranslator, useHostAssistantRestartAllowed } from "./AiAssistant.hooks";
@@ -19,7 +20,7 @@ import "@jini-ai/ui/settings-dialog.css";
 import { DEFAULT_PROVIDER_PRESETS } from "@jini-ai/integrations/media-providers/catalog";
 import { agentHandle } from "@jini-ai/core/agent-handles";
 import { InfoTip } from "@jini-ai/ui/admin-widgets";
-import { AdminByokKeyFooter, AdminByokMigrationPrompt, AdminByokSettingsFooter } from "@jini-ai/integrations/react/admin-credentials/AdminByokKeyPanel";
+import { AdminByokKeyFooter, AdminByokMigrationPrompt, AdminByokSettingsFooter, resolveByokSettingsStatusLine } from "@jini-ai/integrations/react/admin-credentials/AdminByokKeyPanel";
 import { AdminAssistantSwitch } from "@jini-ai/admin/screens/assistant-settings/AdminAssistantSwitch";
 import { useAdminAssistantSwitch } from "@jini-ai/admin/screens/assistant-settings/use-admin-assistant-switch.hooks";
 import { AssistantDaemonRestart } from "@jini-ai/admin/screens/assistant-settings/AssistantDaemonRestart";
@@ -38,7 +39,6 @@ import "../../styles/assistant.css";
 import {
   visitorCredentialSaveIdleMessage,
   visitorCredentialSaveStatusMessage,
-  visitorCredentialSettingsStatusMessage,
   visitorKeyFooterLines,
 } from "./rules";
 import "./ai-assistant.css";
@@ -57,45 +57,11 @@ import { useStoredCredentialHint } from "@jini-ai/admin/shell/hooks/use-credenti
 import { storedCredentialHint } from "@/lib/credential-copy";
 import type { useWiredAdminLocale } from "../../hooks/use-admin-locale.hooks";
 import { translateAdminNavLabel } from "../../lib/admin-nav-i18n";
-import type { useWiredAiAssistantLocaleSync } from "./hooks/use-ai-assistant-locale-sync.hooks";
+import type { useWiredSettingsLocaleSync } from "@/integrations/jini-admin/settings-locale-sync.hooks";
 
 import { type Translate } from '@jini-ai/core/text';
-/**
- * @file "AI Assistant" admin screen — the `/admin/ai-assistant` route. Markup only.
- *
- * State and API calls for each stateful piece live in their own `hooks/use-<thing>.hooks.ts` file
- * (one per component, per this feature's convention — see `features/integrations/hooks/` for the
- * same split applied to a smaller feature); pure derivations live in `rules.ts`.
- *
- * Three things.
- *
- * 1. The master on/off switch for the VISITOR-FACING assistant. Off is the default and off is a
- *    hard off: the server ships no assistant bundle and exposes no assistant endpoint when this is
- *    false (see `src/assistant/public-assistant-settings.ts` for the contract in full). Saved
- *    immediately on toggle rather than behind a Save button, because the reason an operator opens
- *    this screen is usually that something is going wrong — a permissions problem, a bad deploy,
- *    runaway token spend — and an off switch that needs a second click to take effect is the wrong
- *    shape for that moment. The screen re-renders from the SERVER's response, never from the value
- *    it optimistically sent, so a failed write cannot leave the UI claiming the assistant is off
- *    while it is still live.
- *
- * 2. A roadmap accordion naming the operator controls that are NOT built. Present, not hidden:
- *    somebody about to turn this on needs to know that there is currently no cost ceiling, no
- *    per-visitor rate limit, and no live spend view, and the place to learn that is the screen where
- *    they flip the switch — not a backlog. Rendered as inert unchecked items with no toggles, per
- *    the same reasoning `features/workspace/Workspace.tsx` uses for its always-disabled delete control: a
- *    control that looks live but does nothing is worse than an honest "not yet".
- *
- * 3. Execution mode for the ADMIN's own assistant — a second mount of the same `ExecutionTab` over
- *    the same `core.execution` ledger namespace that Settings → AI agent uses. See
- *    {@link AdminExecutionMode} for why it is copied here rather than moved, and for the one prop
- *    the two mounts must never disagree about.
- *
- * Mirrors `features/workspace/Workspace.tsx`'s fetch/loading/error shape and `@jini-ai/admin/comments/react`'s
- * settings-form conventions. Its CSS lives with the other `--page-flow` rules in `styles.css`,
- * scoped to `.settings-ui-section--page-flow` so nothing here can reach the Settings screen, which
- * renders the same shell and the same `ByokProviderForm` and deliberately keeps its card look.
- */
+/** AI Assistant route: visitor enablement, credentials and tools; admin execution and grants;
+ * and the roadmap disclosure. Controllers and ports own state and server operations. */
 
 /** One not-yet-built control. `detail` is the operator-facing "what would this do for me", not an
  * implementation note — the point of surfacing these is that the gaps are decision-relevant. */
@@ -254,7 +220,7 @@ export function AdminExecutionMode(props: AdminExecutionModeProps) {
   // don't read `byok` until an explicit Save/migrate press, and the panel this feeds isn't rendered
   // until past the gate anyway.
   const adminCredential = useAdminExecutionCredentialHook({
-    byok: adminExecutionByok({ config: execution.value }),
+    byok: resolveByokConfig({ executionConfig: execution.value, defaultByok: DEFAULT_EXECUTION_CONFIG.byok }),
     onByokChange: (byok) => execution.onChange({ ...(execution.value ?? DEFAULT_EXECUTION_CONFIG), byok }),
   });
 
@@ -316,49 +282,10 @@ export function AdminExecutionMode(props: AdminExecutionModeProps) {
   );
 }
 
-/**
- * The SITE's provider credential — the key that lets anonymous VISITORS chat on the deployed public
- * site. Reuses `@jini-ai/ui`'s `ByokProviderForm` unmodified, the same component
- * `features/settings/SettingsUi.tsx`'s Execution-mode tab renders, because this is deliberately the same
- * credential-entry surface rather than a lookalike.
- *
- * ## The distinction this tab exists to make legible
- *
- * There are two API keys in this product and until now only one of them had a screen, which is why
- * an operator could save a key, see it persisted, and still get nothing on their public site:
- *
- * - **Settings → AI agent → BYOK** is the ADMIN's own key. `lib/execution-settings.ts` stores
- *   it browser-local on purpose (its own comment: "the browser is the source of truth for `apiKey`
- *   (the ledger never sees it)"). It powers the assistant dock in THIS browser. A deployed server
- *   never sees it, and it cannot serve visitors.
- * - **This tab** is the SITE's key. It must live server-side, because the thing consuming it is
- *   `apps/website/src/server/runtime/composition/modules/site-assistant.ts` answering anonymous internet traffic on a machine the
- *   admin's browser is not.
- *
- * That is why the copy below states it in plain language rather than relying on the tab title: the
- * failure mode is silent, and an operator who assumes the Settings key covers this gets a visitor
- * assistant that is enabled, mounted, and permanently unable to answer.
- *
- * ## Saving
- *
- * Wired to ADR-058's encrypted server-side store (`GET`/`PUT`/`DELETE
- * /api/admin/v1/workspaces/:id/assistant/site-credential`), which encrypts at rest under a
- * deploy-time site key rather than putting a secret in the ADR-028 settings ledger.
- *
- * Writing is an explicit press of one of TWO buttons — "Save key" writes the key, "Save settings"
- * writes provider/base URL/model and never a key (owner ruling, 2026-09-02; the single overloaded
- * Save could not honestly report which of its two jobs it had just done). See
- * `@jini-ai/admin/screens/assistant-settings/visitor-credential-form-actions`'s `saveVisitorKey`/`saveVisitorSettings` for that
- * split and for why the earlier debounced auto-save was removed (it made every keystroke in a
- * credential field a write, and destroyed a live key during development), and `dirty` for why a mount
- * or a hydration can never trigger one.
- *
- * ⚠️ Operationally required: the server must have `TOVU_SITE_KEY` (hex) set, or every
- * save answers `503 SECRET_STORE_UNCONFIGURED`. That is ADR-058 failing CLOSED on purpose — a
- * missing site key must not silently mint a key file — not a bug in this screen. `rules.ts`'s
- * `describeApiError` translates it into copy that tells the operator their key is fine and the
- * server is not.
- */
+/** Visitor credentials are separate from the admin's own encrypted, server-side credential.
+ * The site credential serves public conversations and requires TOVU_SITE_KEY for encryption;
+ * a missing key fails closed. Explicit Save key and Save model settings write separate patches.
+ * Mounting or hydrating the form never writes a credential. */
 /** The "test it, see what it allows, know it saved" trio directly under the key field — the Save
  *  button, the Test Key button, and the discovery/save status lines. Split out of
  *  `VisitorCredentialForm` per the complexity-pass extraction rule: this block alone accounted for
@@ -390,7 +317,7 @@ type VisitorCredentialSettingsFooterProps = Pick<
 
 /** The status span next to the Save/Test Key buttons — one of three mutually exclusive messages
  *  keyed on `discovery.status`. Pulled to a top-level pure function, same reasoning as
- *  `visitorCredentialApiKeyPlaceholder` above: it was three sibling ternaries in the footer's JSX,
+ *  `storedCredentialHint`: it was three sibling ternaries in the footer's JSX,
  *  now one independently testable decision. */
 /**
  * @param t - `AiAssistant`'s own `t` — see {@link AdminAssistantSwitchProps.t}'s doc (`@jini-ai/admin`). Defaults to
@@ -539,7 +466,7 @@ export function VisitorCredentialSettingsFooter({
   t: tProp,
 }: VisitorCredentialSettingsFooterProps) {
   const t = resolveT({ override: tProp });
-  const statusLine = visitorCredentialSettingsStatusMessage(settingsSaveState, t);
+  const statusLine = resolveByokSettingsStatusLine({ status: settingsSaveState.status }, { t });
 
   return (
     <div className="assistant-settings-footer">
@@ -562,7 +489,6 @@ export function VisitorCredentialSettingsFooter({
   );
 }
 
-export { visitorCredentialApiKeyPlaceholder } from "./rules";
 
 interface VisitorCredentialFormProps {
   useStoredCredentialHintHook: typeof useStoredCredentialHint;
@@ -714,7 +640,7 @@ export function BoundVisitorCredentialForm(props: Omit<VisitorCredentialFormProp
 
 /**
  * Bridges `AiAssistant`'s own `locale` to the mounted `I18nProvider`'s active locale. Renders
- * nothing; see `hooks/use-ai-assistant-locale-sync.hooks.ts` for the full rationale (an
+ * nothing; see `../../integrations/jini-admin/settings-locale-sync.hooks.ts` for the full rationale (an
  * uncontrolled `initialLocale` prop that only applies at mount) — same shape as
  * `features/settings/SettingsUi.tsx`'s own `SettingsLocaleSync`.
  *
@@ -727,7 +653,7 @@ function AiAssistantLocaleSync({
 }: {
   locale: string;
   /** Dependency injection seam for tests — same convention as `PostsProps.usePostsHook`. */
-  useAiAssistantLocaleSyncHook: typeof useWiredAiAssistantLocaleSync;
+  useAiAssistantLocaleSyncHook: typeof useWiredSettingsLocaleSync;
 }) {
   useAiAssistantLocaleSyncHook({ locale });
   return null;
@@ -755,21 +681,12 @@ function AdminAssistantTabPanel(props: AdminExecutionModeProps & { t: Translate 
   );
 }
 
-export interface AiAssistantProps extends Pick<AdminExecutionModeProps, "useAdminLocaleHook" | "useTovuSettingsExecutionHook" | "useExecutionPolicy" | "useAdminExecutionModeHook" | "useAdminExecutionCredentialHook"> {
+interface AiAssistantProps extends Pick<AdminExecutionModeProps, "useAdminLocaleHook" | "useTovuSettingsExecutionHook" | "useExecutionPolicy" | "useAdminExecutionModeHook" | "useAdminExecutionCredentialHook"> {
   useAdminThemeBoundaryHook: typeof useAdminThemeBoundary;
   useAiAssistantTabHook: typeof useAiAssistantTab;
   useWiredAdminLocaleHook: typeof useWiredAdminLocale;
-  useAiAssistantLocaleSyncHook: typeof useWiredAiAssistantLocaleSync;
-  /**
-   * Dependency injection seam for tests — the same convention `@jini-ai/ui`'s `CustomSelect` uses
-   * for `useCustomSelect`, and `features/posts/Posts.tsx`'s `usePostsHook`.
-   *
-   * Defaulted to the real hook, so production callers (`panels.tsx`) pass nothing and behave
-   * exactly as before. A test supplies a stub and drives the visitor on/off switch through any
-   * state without module mocking or a fake `fetch`. The three sub-components below (`AdminAssistantSwitch`,
-   * `AdminExecutionMode`, `VisitorCredentialForm`) take the same seam over their own hooks, for the
-   * same reason — this is the screen with the most independent state in the app.
-   */
+  useAiAssistantLocaleSyncHook: typeof useWiredSettingsLocaleSync;
+  /** Required controller hook; panels.tsx supplies the live binding and tests inject a fake. */
   useAiAssistantHook: typeof useWiredAiAssistant;
   /**
    * The `?tab=` query value from `panels.tsx`'s `ai-assistant` route (`URLSearchParams.get` returns
@@ -937,9 +854,4 @@ export function AiAssistant(props: AiAssistantProps) {
 /** An unrecognized saved endpoint keeps the select on its custom-endpoint placeholder. */
 function visitorPresetId(preset: VisitorCredentialFormController["preset"]): string {
   return preset?.id ?? "";
-}
-
-/** Keep the credential fallback for both unloaded execution and incomplete legacy snapshots. */
-function adminExecutionByok({ config }: { config: typeof DEFAULT_EXECUTION_CONFIG | null }, _options: Record<string, never> = {}) {
-  return config?.byok ?? DEFAULT_EXECUTION_CONFIG.byok;
 }

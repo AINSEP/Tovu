@@ -1,4 +1,4 @@
-import { createDictionaryTranslator } from '@jini-ai/core/text';
+import type { LocaleDictionary } from "@jini-ai/core/text";
 
 /**
  * @file Strings added by the 2026-10-09 AI Assistant layout redesign (status pill, numbered visitor
@@ -620,8 +620,6 @@ export const AI_ASSISTANT_LAYOUT_DICT: Record<string, Record<string, string>> = 
   },
 };
 
-export const t = createDictionaryTranslator({ featureDictionary: AI_ASSISTANT_LAYOUT_DICT });
-
 /**
  * Layers {@link AI_ASSISTANT_LAYOUT_DICT} over a feature dictionary, locale by locale (layout wins
  * on a shared key, so its all-locale widget strings replace the earlier `es`-only ones).
@@ -629,10 +627,10 @@ export const t = createDictionaryTranslator({ featureDictionary: AI_ASSISTANT_LA
  * @complexity Time/space: O(k) in the total number of keys across both dictionaries.
  */
 export function withLayoutStrings(
-  { base }: { base: typeof t.dictionary },
+  { base }: { base: LocaleDictionary },
   _options: Record<string, never> = {},
 ): Record<string, Record<string, string>> {
-  const layout = t.dictionary;
+  const layout = AI_ASSISTANT_LAYOUT_DICT;
   const locales = new Set([...Object.keys(base), ...Object.keys(layout)]);
   return Object.fromEntries([...locales].map((locale) => [locale, { ...base[locale], ...layout[locale] }]));
 }

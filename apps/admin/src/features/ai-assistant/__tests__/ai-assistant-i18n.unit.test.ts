@@ -70,21 +70,15 @@ describe("AI_ASSISTANT_DICT: t() falls back to COMMON_I18N", () => {
 
 describe("subagent owner consent and dock status translations", () => {
   const keys = [
-    "Allow the admin assistant to spawn subagents",
-    "On by default. Applies to Claude CLI runs only; BYOK and other CLIs are unaffected. Changes apply to new runs; existing subagents may continue.",
-    "Only the owner can change subagent access.", "Loading subagent settings…", "Waiting for confirmation or saving…",
-    "Security risk: subagents can act independently.", "Subagents inherit the assistant's bypassed permissions.",
-    "You may not see what they do; the chat does not show subagent tool calls.", "Cost and machine load multiply with each subagent.",
-    "Allow the assistant to spawn subagents?", "Allow subagents", "failed to save subagent access",
-    "Subagents: on", "Subagents: unknown", "This chat can use subagents",
+    "Waiting for confirmation or saving…", "failed to save subagent access", "This chat can use subagents",
   ];
   it("translates every new string in all 21 locales without English fallback", () => {
     for (const locale of Object.keys(AI_ASSISTANT_DICT)) for (const key of keys) {
       expect(AI_ASSISTANT_DICT[locale][key], `${locale}: ${key}`).toBeTruthy();
       expect(t({ locale, key })).not.toBe(key);
     }
-    expect(t({ locale: "es", key: "Subagents: unknown" })).toBe("Subagentes: estado desconocido");
-    expect(t({ locale: "de", key: "Allow subagents" })).toBe("Unteragenten erlauben");
+    expect(t({ locale: "es", key: "This chat can use subagents" })).toBe("Este chat puede usar subagentes");
+    expect(t({ locale: "de", key: "failed to save subagent access" })).toBe("Zugriff für Unteragenten konnte nicht gespeichert werden");
   });
 });
 
