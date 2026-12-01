@@ -158,10 +158,12 @@ export function isTrashedThemePath({ relativePath }: { relativePath: string }, _
  * with no ambiguity. If the clock repeats a millisecond already present in the trash, advance the
  * timestamp until an unused folder is found. The caller supplies the current on-disk paths.
  */
-export function trashDestinationFor({ relativePath }: { relativePath: string }, { existingPaths = new Set() }: { existingPaths?: ReadonlySet<string> } = {}): string {
-  const usedFolders = new Set(
-    [...existingPaths].filter((existing) => isTrashedThemePath({ relativePath: existing })).map((existing) => normalizedPathSegments({ relativePath: existing })[1]),
-  );
+export function trashDestinationFor({ relativePath, existingPaths }: { relativePath: string; existingPaths: ReadonlySet<string> }, _optional = {}): string {
+  const usedFolders = new Set<string>();
+  for (const existing of existingPaths) {
+    const [root, folder] = normalizedPathSegments({ relativePath: existing });
+    if (root === TRASH_DIR_NAME && folder !== undefined) usedFolders.add(folder);
+  }
   let timestamp = Date.now();
   while (usedFolders.has(String(timestamp))) timestamp += 1;
   return `${TRASH_DIR_NAME}/${timestamp}/${relativePath}`;
@@ -203,7 +205,7 @@ function isFileIdentityChangeAllowed({ theme, path, writeScope }: { theme: { man
  *  `error`/`code` for both. Every reason today maps to 409/`Conflict` — kept as a field rather than
  *  hardcoded at each call site so a future reason with a different status is just a different value
  *  here, not a second place that has to remember the mapping. */
-export interface FileIdentityLockResult {
+interface FileIdentityLockResult {
   status: number;
   error: string;
   code: "REQUIRED_FILE_LOCKED" | "GENERATED_READONLY" | "READ_ONLY_FILE" | "NON_CANONICAL_PATH";

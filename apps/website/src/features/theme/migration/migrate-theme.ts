@@ -24,7 +24,7 @@ import { planV2Migration, MIGRATION_CARRY_OVER, type ThemeMigrationPlan } from "
  * "implement by requirement slice" rule — see that module's own header.
  */
 
-export type MigrationStatus = "already-migrated" | "migrated" | "staged-dry-run" | "failed";
+type MigrationStatus = "already-migrated" | "migrated" | "staged-dry-run" | "failed";
 
 export interface MigrateThemeResult {
   readonly themeId: string;
@@ -113,25 +113,13 @@ function copyCarryOverFiles({ themeDir, stagingDir }: { themeDir: string; stagin
   }
 }
 
-/**
- * Rewrite `plan.assetPathRewrites` (see that type's own header) into every moved page/partial file's
- * own text content, in place in `stagingDir`. Scoped to files landing under `render/` — the only place
- * a hardcoded absolute `/theme-assets/<id>/...` URL has been found on a real theme (`fuel`,
- * `fashion-modern`). A moved page/partial's own RELATIVE `../css/`/`../js/` references are a separate
- * case with a different shape (a plain filename/folder rename, not a variable-content asset bag) —
- * see {@link rewriteRelativeStaticAssetReferences} just below for that one.
- *
- * @complexity O(f * r) in the theme's own `render/`-bound file count times its (small, fixed)
- * rewrite-rule count.
- */
-function applyAssetPathRewrites({ stagingDir, id, plan }: { stagingDir: string; id: string; plan: ThemeMigrationPlan }, _optional = {}): void {
-  const rules = plan.assetPathRewrites;
-  if (!rules || rules.length === 0) return;
+/** Run one rewrite pass over the moved pages and partials in plan order. */
+function rewriteStagedRenderFiles({ stagingDir, plan, rewrite }: { stagingDir: string; plan: ThemeMigrationPlan; rewrite: (required: { html: string }) => string }, _optional = {}): void {
   for (const move of plan.moves) {
     if (!move.to.startsWith("render/")) continue;
     const filePath = join(stagingDir, move.to);
     const original = readFileSync(filePath, "utf8");
-    const rewritten = rewriteThemeAssetPaths({ content: original, sourceThemeId: id, rules });
+    const rewritten = rewrite({ html: original });
     if (rewritten !== original) writeFileSync(filePath, rewritten, "utf8");
   }
 }
@@ -149,33 +137,6 @@ function rewriteStaticAssetHtml({ html }: { html: string }, _optional = {}): str
   return html
     .replace(/href=(["'])\.\.\/css\/styles\.css\1/g, (_match, quote: string) => `href=${quote}../css/theme.css${quote}`)
     .replace(/src=(["'])\.\.\/js\//g, (_match, quote: string) => `src=${quote}../scripts/`);
-}
-
-/**
- * Applies {@link rewriteStaticAssetHtml} to every moved page/partial in `stagingDir`. A plain file
- * MOVE (`applyMoves`) relocates bytes, it never touches a page's OWN authored HTML text — so
- * `css/styles.css` -> `css/theme.css` and `js/` -> `scripts/` both left every migrated page still
- * literally saying the v1 name. That silently broke two ways: the request-time rewrite in
- * `static-asset-contract.ts` only remaps the URL PREFIX (`../css/` -> `/theme-assets/<id>/css/`),
- * never the filename attached to it, so a page still saying `styles.css` resolved to a URL for a file
- * that no longer existed (404, real bug found live on `fuel`/`gracious-timing`/`portfolite`/
- * `tailark-*` — all six already-migrated static themes shipped this broken); and `../js/` has no v2
- * prefix rule to rewrite into at all, so it stayed completely unrewritten. Scoped to `render/` the
- * same way {@link applyAssetPathRewrites} is; kept as its own pass rather than folded into
- * `plan.assetPathRewrites` because that rule shape targets absolute `/theme-assets/<id>/...` URLs, not
- * a page's own relative `../css/`/`../js/` references — a differently-shaped bug needs a differently-
- * shaped fix, not a forced reuse of the nearest existing mechanism.
- *
- * @complexity O(f) in the theme's own `render/`-bound file count — one read/replace/write pass.
- */
-function rewriteRelativeStaticAssetReferences({ stagingDir, plan }: { stagingDir: string; plan: ThemeMigrationPlan }, _optional = {}): void {
-  for (const move of plan.moves) {
-    if (!move.to.startsWith("render/")) continue;
-    const filePath = join(stagingDir, move.to);
-    const original = readFileSync(filePath, "utf8");
-    const rewritten = rewriteStaticAssetHtml({ html: original });
-    if (rewritten !== original) writeFileSync(filePath, rewritten, "utf8");
-  }
 }
 
 /** Adds/overwrites exactly the fields a v2 migration touches — `$schema`, `apiVersion`, and (via
@@ -244,8 +205,13 @@ function stageAndVerifyMigration({ themeDir, id, raw, tier, plan }: { themeDir: 
   const stagingDir = createStagingDir({ themeDir, id });
   applyMoves({ themeDir, stagingDir, plan });
   copyCarryOverFiles({ themeDir, stagingDir });
-  applyAssetPathRewrites({ stagingDir, id, plan });
-  rewriteRelativeStaticAssetReferences({ stagingDir, plan });
+  // Finish absolute references across the tree first so a failed write leaves the same staging
+  // output for inspection. Relative references must match the v2 CSS filename and script folder.
+  const rules = plan.assetPathRewrites;
+  if (rules?.length) {
+    rewriteStagedRenderFiles({ stagingDir, plan, rewrite: ({ html }) => rewriteThemeAssetPaths({ content: html, sourceThemeId: id, rules }) });
+  }
+  rewriteStagedRenderFiles({ stagingDir, plan, rewrite: rewriteStaticAssetHtml });
   writeFileSync(join(stagingDir, "theme.json"), JSON.stringify(buildV2Manifest(raw, tier), null, 2) + "\n", "utf8");
 
   const validation = validateThemePackage({ themeDir: stagingDir, id, profile: "author" });
@@ -293,9 +259,8 @@ function finalizeMigration({ themeDir, id, plan, staged, dryRun }: { themeDir: s
  *    recognize -> refuse (`status: "failed"`, real theme untouched) rather than guess what to do
  *    with an author's file this migration slice wasn't told about.
  * 3. Stage into a fresh temp directory — copy every moved/carried-over file, rewrite any moved
- *    page/partial's own hardcoded `/theme-assets/<id>/...` references (`applyAssetPathRewrites`, only
- *    when the plan reports any) AND its own relative `../css/`/`../js/` references
- *    (`rewriteRelativeStaticAssetReferences`), write the rewritten `theme.json`. The real theme
+ *    page/partial's own hardcoded `/theme-assets/<id>/...` references when the plan reports any,
+ *    then rewrite relative `../css/`/`../js/` references and write `theme.json`. The real theme
  *    directory is not touched up to this point.
  * 4. Verify the staged output two ways: `validateThemePackage` (structural/schema check) AND a real
  *    `loadTheme()` call (catches a missing required template the structural check's v2-strict path

@@ -15,7 +15,6 @@ export { resolveThemeFilePath } from "./theme-files.js";
 export { writeThemeBinaryFile } from "./theme-file-writing.js";
 export {
   sniffThemeImportType,
-  THEME_IMPORT_MAX_BYTES,
   THEME_IMPORT_POLICY,
   THEME_IMPORT_ACCEPT,
 } from "./theme-file-import.js";
@@ -47,7 +46,7 @@ export interface ThemeToolDeps {
 }
 
 /** The roster slice file moves and reloads read; Explore's content-route deps carry no active-theme reader. */
-export type ThemeRosterDeps = Pick<ThemeToolDeps, "themes" | "themesDir">;
+type ThemeRosterDeps = Pick<ThemeToolDeps, "themes" | "themesDir">;
 
 /** Raised when `themeId` names no discovered theme. Its own class so the handler layer can decorate
  * it with the published schema — a wrong id is a shape problem a different input fixes. */
@@ -221,7 +220,7 @@ export function trashThemeFile(
   if (lock) throw new ThemeFileIdentityLockedError({ message: lock.error });
 
   const existingPaths = new Set(listThemeFiles({ themeDir: theme.dir, themesRoot: deps.themesDir }));
-  const trashedPath = trashDestinationFor({ relativePath }, { existingPaths });
+  const trashedPath = trashDestinationFor({ relativePath, existingPaths });
   // Defense-in-depth, mirroring performThemeFileRename's own destWriteScope check: `.trash/`
   // sits at the theme's ROOT, which is only "editable" for an authored theme.
   // For a COMPILED theme, `.trash/` resolves generated-readonly (it is neither

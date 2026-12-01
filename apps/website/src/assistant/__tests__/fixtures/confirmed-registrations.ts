@@ -40,7 +40,7 @@ export function buildConfirmedThemesRegistrations(deps: ThemeToolDeps, _options 
 
 export function buildConfirmedThemeImportRegistrations(deps: ImportThemeFileToolDeps, _options = {}): ToolRegistration[] {
   const surfaces = fixtureSurfaces();
-  return confirmFixtureRegistrations({ registrations: buildImportThemeFileRegistrations(deps, surfaces), surfaces });
+  return confirmFixtureRegistrations({ registrations: buildImportThemeFileRegistrations(deps), surfaces });
 }
 
 function confirmFixtureRegistrations(

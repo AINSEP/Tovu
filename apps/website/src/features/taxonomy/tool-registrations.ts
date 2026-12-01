@@ -7,8 +7,7 @@ import { type Clock } from "@jini-ai/core/primitives";
  * This file supplies what is Tovu's: the catalog (`./agent-tools.ts` extends the shared one with two
  * read tools), the search vocabulary and approval policy (`toolMetadata`), the gateway bound to
  * Tovu's token policy and storage ports, the confirm dialog's wording and transport
- * (`humanConfirmedToolHandler`), the slug function (a saved format), the content-type policy and the
- * default surface store.
+ * (`humanConfirmedToolHandler`), the slug function (a saved format) and the content-type policy.
  *
  * `taxonomy_execute_merge_term` (2026-09-24) asks the human in chat first: a merge deletes the source
  * term's assignments with no Trash or undo. On the human's click it confirms as that human and
@@ -80,7 +79,7 @@ export interface TaxonomyToolDeps {
  * of the channel, not of the route deps (the admin routes share that bag and bind their own `user`
  * attribution), so it is passed beside them. Unbound, assignment events record no actor.
  */
-export interface TaxonomyToolChannel {
+interface TaxonomyToolChannel {
   mutationActor?: ((required: { principalId: string }) => MutationActor) | undefined;
 }
 const MERGE_TOOL_ID = "taxonomy_execute_merge_term";

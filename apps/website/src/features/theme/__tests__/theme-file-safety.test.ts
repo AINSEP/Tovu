@@ -45,7 +45,7 @@ function fixture(t: test.TestContext) {
   t.after(() => { controller.abort(); fs.rmSync(root, { recursive: true, force: true }); });
   const registrations = applyBatchInputs({ registrations: [
     ...buildThemesRegistrations(deps),
-    ...buildImportThemeFileRegistrations(deps, { surfaceExchanges: store }),
+    ...buildImportThemeFileRegistrations(deps),
   ].map(registration => applyToolApprovalPolicy({ registration, surfaces: { surfaceExchanges: store } })) });
   const run = (toolId: string, input: unknown, emitSurface?: () => Promise<void>) => {
     const ctx: ToolExecutionContext = { executionId: 'exec', run: { id: 'run' }, principal: { id: 'owner' }, input, signal: controller.signal };

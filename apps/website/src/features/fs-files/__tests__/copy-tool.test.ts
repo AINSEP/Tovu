@@ -11,7 +11,7 @@ import { nativeToolMetadata } from "#src/contracts/core/tool-metadata/index";
 import { EgressRefusedError } from "#src/platform/http/index";
 import { buildFilesCopyRegistrations, contributeFilesCopyTools, filesCopyDerivedRisk, FILES_COPY_LIMITS } from "@jini-ai/cms/asset-transfer/copy-tool";
 import { assetToolHarness, until } from "./asset-tool-fixture.js";
-import { THEME_IMPORT_ACCEPT, THEME_IMPORT_MAX_BYTES, THEME_IMPORT_POLICY } from "#src/features/theme/asset-operations";
+import { THEME_IMPORT_ACCEPT, THEME_IMPORT_MAX_BYTES, THEME_IMPORT_POLICY } from "#src/features/theme/theme-file-import";
 
 const videoImport = { ports: {}, reportNote: () => assert.fail("image copies must not attempt video conversion") };
 /** Owner 2026-10-27: copy tool through actual source guards, existing destination writers and cards. */

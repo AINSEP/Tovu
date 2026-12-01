@@ -4,9 +4,9 @@
  * Wiring lives in `tool-registrations.ts`.
  */
 
-export const STORAGE_REPORT_TOOL_ID = "site_storage_report";
+const STORAGE_REPORT_TOOL_ID = "site_storage_report";
 export const STORAGE_CLEANUP_TOOL_ID = "site_storage_cleanup";
-export const STORAGE_TOOL_PERMISSION = "storage.manage";
+const STORAGE_TOOL_PERMISSION = "storage.manage";
 
 /** This domain's fixed catalog. @complexity O(1). */
 export const storageAgentToolCatalog = [{

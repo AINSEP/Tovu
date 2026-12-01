@@ -18,8 +18,7 @@ import type { CleanupPreviewStore } from "@jini-ai/core/contracts/storage";
 export interface StoragePassView { readonly status: string; readonly dryRun: boolean; readonly policies?: readonly { readonly id: string; readonly bytes?: number | null; readonly items?: number }[] }
 
 /** Why a live cleanup did not run: no grant at all, or one that is unknown, used, expired, someone else's or for another plan. */
-export type StorageCleanupRefusal = "no-grant" | "grant-invalid";
-export type StorageCleanupApplyOutcome = { readonly status: "applied"; readonly pass: StoragePassView } | { readonly status: "refused"; readonly reason: StorageCleanupRefusal };
+type StorageCleanupApplyOutcome = { readonly status: "applied"; readonly pass: StoragePassView } | { readonly status: "refused"; readonly reason: "no-grant" | "grant-invalid" };
 
 export interface StorageCleanupGate {
   /** Measure only; mints nothing. */
@@ -31,15 +30,18 @@ export interface StorageCleanupGate {
 }
 
 /** Required collaborators of {@link createStorageCleanupGate}. */
-export interface StorageCleanupGateRequired {
+interface StorageCleanupGateRequired {
   runOnce: (required: { dryRun: boolean }, optional: Record<string, never>) => Promise<StoragePassView>;
   previewStore: CleanupPreviewStore;
 }
 
-export const STORAGE_CLEANUP_GRANT_KIND = "site-storage-cleanup";
+/** Kinds explicitly refused by both the HTTP and assistant cleanup inputs. */
+export const PROTECTED_STORAGE_CLASSES: ReadonlySet<string> = new Set(["chats", "chat", "revisions", "screenshots", "media", "uploads", "content", "yours"]);
+
+const STORAGE_CLEANUP_GRANT_KIND = "site-storage-cleanup";
 
 /** The plan a grant is pinned to: the pass status and every policy's numbers, without timestamps. @complexity O(policies). */
-export function storageCleanupPlanHash({ pass }: { pass: StoragePassView }, _optional: Record<string, never> = {}): string {
+function storageCleanupPlanHash({ pass }: { pass: StoragePassView }, _optional: Record<string, never> = {}): string {
   const plan = { status: pass.status, policies: pass.policies ?? [] };
   return createHash("sha256").update(JSON.stringify(plan)).digest("hex");
 }
