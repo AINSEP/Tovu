@@ -1,3 +1,4 @@
+import { beginStream } from "../stream-response.js";
 import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
 import type { createVisitorPageTargets } from "../visitor-page-targets.js";
 import type { createVisitorFrontendControl } from "#src/assistant/site/visitor-frontend-control";
@@ -119,22 +120,6 @@ export function createVisitorAgUiSegmentWriter(
   };
 }
 
-export function beginStream(req: Request, res: Response): void {
-  res.status(200).set({
-    "content-type": "text/event-stream",
-    "cache-control": "no-cache, no-transform",
-    // Omitted on HTTP/2: Node's http2 compat layer throws `ERR_HTTP2_INVALID_CONNECTION_HEADER` the
-    // moment a `connection` header reaches the wire, and HTTP/2 has no per-hop connection to name
-    // one for. `keep-alive` was never anything but HTTP/1.1's already-default persistent-connection
-    // behavior, so an HTTP/1.1 client sees no change.
-    ...(req.httpVersionMajor < 2 ? { connection: "keep-alive" } : {}),
-    // Proxies that buffer will otherwise hold the whole stream and deliver it at once, which reads
-    // to a visitor as a hang rather than a stream.
-    "x-accel-buffering": "no",
-  });
-  res.flushHeaders?.();
-}
-
 export async function handleAdmittedChat({ req, res, context, preflight, turn }: {
   req: Request; res: Response; context: SiteAssistantTurnContext & { reportError: SiteAssistantErrorReporter; secrets: string[]; stream: VisitorTurnStream };
   preflight: { message: string; priorTurns: SiteAssistantHistoryTurn[]; provider: SiteAssistantProviderConfig };
@@ -233,8 +218,6 @@ function createVisitorToolExecutor({ capabilities, segments, writer, releaseFron
         };
 }
 
-
-
 /**
  * Run-specific page delivery for one AG-UI visitor turn. The model can request an effect but cannot
  * deliver one: only a registry invocation for THIS request's internal logical run reaches the page,
@@ -326,14 +309,13 @@ async function createVisitorCapabilities({ req, confirmationChannel, reportError
   return capabilities;
 }
 
-
 async function runVisitorProviderTurn({ req, res, segments, writer, provider, priorTurns, message, capabilities, executeTool, abort, releaseFrontend, capture, logicalRunId, reportError, navigation, providerStarted }: {
   req: Request; res: Response; segments: VisitorTurnSegments; writer: VisitorTurnWriter; provider: SiteAssistantProviderConfig; priorTurns: SiteAssistantHistoryTurn[]; message: string;
   capabilities: Awaited<ReturnType<typeof createVisitorCapabilities>>; executeTool: ReturnType<typeof createVisitorToolExecutor>;
   abort: AbortController; releaseFrontend: () => void; capture: (required: { name: string; properties: Record<string, string | number | boolean> }) => Promise<void>;
   logicalRunId: string; reportError: SiteAssistantErrorReporter; navigation: { terminalNavigation: boolean }; providerStarted: () => void;
 }): Promise<void> {
-        beginStream(req, res);
+        beginStream({ req, res });
         writer.start();
         // Hard-coded visitor policy: in-process HTTP plus this literal anonymous registry only.
         // Never spread admin CLI options or read the Full CLI access setting here (K1).

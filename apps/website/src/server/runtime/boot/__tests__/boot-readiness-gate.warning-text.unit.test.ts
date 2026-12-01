@@ -46,14 +46,14 @@ test("production boot: each failure is named by its check, else its capability, 
     failure({ code: "PRODUCTION_BOOT_UNSAFE_DEFAULT", message: "Refusing to boot in production mode: default-owner-password detected.", details: { checkName: "default-owner-password" } }),
     failure({ code: "PRODUCTION_CAPABILITY_NOT_DURABLE", message: "Refusing to boot in production mode: capability \"media-store\" has no durable adapter configured.",
       details: { capabilityName: "media-store", missingRequirement: "durable-adapter" } }),
-    failure({ code: "SHARP_READINESS_FAILED", message: "Media transform routes disabled: sharp readiness check failed.", details: {} }),
+    failure({ code: "PRODUCTION_CAPABILITY_NOT_DURABLE", message: "Refusing to boot in production mode: fixture capability has no durable adapter.", details: {} }),
   ];
   const lines = await gateLines({ TOVU_RUNTIME_MODE: "production", TOVU_ADMIN_PASSWORD: undefined, ANALYTICS_ROOT_KEY_SEED: undefined });
 
   assert.deepEqual(lines, [
     "[production-readiness-gate] WARNING PRODUCTION_BOOT_UNSAFE_DEFAULT (default-owner-password): TOVU_ADMIN_PASSWORD is unset or the default. If you already changed the owner password in Admin, set this variable to match or ignore this warning. Otherwise change the owner password in Admin. Boot continues.",
     "[production-readiness-gate] WARNING PRODUCTION_CAPABILITY_NOT_DURABLE (media-store): capability \"media-store\" has no durable adapter configured. Check this capability's deployment configuration. Boot continues.",
-    "[production-readiness-gate] WARNING SHARP_READINESS_FAILED (SHARP_READINESS_FAILED): Media transform routes disabled: sharp readiness check failed. Check this capability's deployment configuration. Boot continues.",
+    "[production-readiness-gate] WARNING PRODUCTION_CAPABILITY_NOT_DURABLE (PRODUCTION_CAPABILITY_NOT_DURABLE): fixture capability has no durable adapter. Check this capability's deployment configuration. Boot continues.",
   ]);
   assert.equal(gateCalls.length, 1);
   assert.equal(gateCalls[0]!.mode, "production");

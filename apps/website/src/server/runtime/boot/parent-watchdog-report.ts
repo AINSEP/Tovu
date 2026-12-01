@@ -10,7 +10,7 @@ import type { ParentWatchdogEvent } from "@jini-ai/sidecar";
 const LOG_TAG = "[index]";
 
 /** One console line and the stream it belongs on: `log` for a status note, `error` for a self-termination or a bad setting. */
-export interface ParentWatchdogLine { readonly stream: "log" | "error"; readonly line: string }
+interface ParentWatchdogLine { readonly stream: "log" | "error"; readonly line: string }
 
 /**
  * Formats one watchdog event.

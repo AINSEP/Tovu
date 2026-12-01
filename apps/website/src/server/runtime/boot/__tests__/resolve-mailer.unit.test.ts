@@ -14,7 +14,8 @@ import type { SmtpTransport } from "@jini-ai/core/contracts/mail";
 import type { SmtpMailPayload, MailProviderSetting } from "@jini-ai/core/contracts/mail";
 import type { CustomCredentialSetRecord, CustomCredentialSetRepoPort } from "#src/features/custom-credentials/index";
 import type { MailAdapterRegistry } from "@jini-ai/agent-plugins/lifecycle/mail";
-import { createResolvedMailer, MAIL_SMTP_CREDENTIAL_LABEL, type MailProviderSettingPort, type ResolveMailerDeps } from "../resolve-mailer.js";
+import { MAIL_SMTP_CREDENTIAL_LABEL } from "../mail-provider-catalog.js";
+import { createResolvedMailer, type MailProviderSettingPort, type ResolveMailerDeps } from "../resolve-mailer.js";
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 
 /**

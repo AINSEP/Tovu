@@ -50,8 +50,6 @@ export function daemonFetch(optional: DaemonCallOptions = {}): typeof fetch {
   return trackFetch({ fetch: (input, init) => fetch(input, init), observability: optional.observability ?? UNTRACED });
 }
 
-export { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
-
 /**
  * Builds the outbound header set for one proxied request. Every entry is resolved per-request, not
  * once at module load — the token in particular must not be captured at module scope: ES module
@@ -61,7 +59,7 @@ export { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
  * @complexity O(1).
  * @overallScore 100
  */
-export function outboundHeaders(
+function outboundHeaders(
   req: Request, res: Response, { cursorOverride }: { cursorOverride?: string | null | undefined } = {},
 ): Record<string, string> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -260,12 +258,6 @@ function respondToDaemonConnectionFailure(
   if (isUnsafeReset(attempt)) { respondOutcomeUnknown(failure); return true; }
   if (!shouldRetryConnection(attempt)) { respondDaemonUnreachable(failure); return true; }
   return false;
-}
-
-/** Thin wrapper matching `assistant.ts`'s original call shape exactly: forward the SAME path/method
- *  this request arrived on, with an optional rewritten body. */
-export async function forwardToAgentDaemon({ req, res, body }: { req: Request; res: Response; body?: unknown }, optional: DaemonCallOptions = {}): Promise<globalThis.Response | null> {
-  return fetchAgentDaemon({ req, res }, { ...optional, body });
 }
 
 /**

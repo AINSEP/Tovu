@@ -36,7 +36,7 @@ function installOptions(required: { deps: AgentPluginsRouteDeps; actor: string }
 function installRouteDeps({ deps }: { deps: AgentPluginsRouteDeps }, _optional: Record<string, never> = {}): AgentPluginInstallRouteDeps {
   return {
     maxArchiveBytes: maxAgentPluginInstallArchiveBytes(),
-    isPluginName: ({ value }) => isAgentPluginName({ value }),
+    isPluginName: isAgentPluginName,
     installUpload: async ({ archive, update, ...upload }) => {
       const target = update ? { update } : {};
       const result = await installUploadedAgentPlugin({ ...upload, archive: Buffer.isBuffer(archive) ? archive : Buffer.from(archive), workspaceId: deps.workspaceId, ...target },

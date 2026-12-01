@@ -6,7 +6,7 @@ import express from "express";
 
 import { createInMemoryApp } from "../../memory-route-deps.js";
 import { createAgentPluginsModule } from "../agent-plugins.js";
-import { createAnalyticsModule } from "../analytics.js";
+import { registerAdminAnalyticsRecentHitsRoute } from "#src/server/inbound/admin-http/routes/analytics/recent-hits";
 import { createApiKeysModule } from "../api-keys.js";
 import { createCommentsModerationModule } from "../comments-moderation.js";
 import { createDatabaseRecoveryModule } from "../database-recovery.js";
@@ -81,7 +81,7 @@ const CASES: readonly ModuleCase[] = [
       "GET /api/agent-plugins/connections/oauth/callback",
     ],
   },
-  { name: "analytics", create: () => createAnalyticsModule(noDeps), routes: [`GET ${W}/analytics/recent-hits`] },
+  { name: "analytics", create: () => ({ name: "analytics", registerRoutes: ({ app, errors }) => registerAdminAnalyticsRecentHitsRoute({ app, errors, deps: noDeps }) }), routes: [`GET ${W}/analytics/recent-hits`] },
   {
     name: "api-keys",
     create: () => createApiKeysModule(noDeps),

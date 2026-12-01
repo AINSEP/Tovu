@@ -43,10 +43,10 @@ function agentPluginMemoryDeps({ deps }: { deps: AgentPluginsRouteDeps }, _optio
  * failing list read still answers the route's own `routes/agent-plugins/memory` copy.
  */
 export const registerAgentPluginMemoryRoutes: AgentPluginsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: agentPluginMemoryGetRoute, deps: agentPluginMemoryDeps({ deps }) },
+  const memoryDeps = agentPluginMemoryDeps({ deps });
+  mountAdminJsonRoute({ errors, app, spec: agentPluginMemoryGetRoute, deps: memoryDeps },
     MEMORY_FAILURE);
   const noteWriteFaults = new WeakSet<object>();
-  const memoryDeps = agentPluginMemoryDeps({ deps });
   mountAdminJsonRoute({ errors, app, spec: agentPluginMemoryPutRoute, deps: {
     ...memoryDeps,
     openMemory: (required) => {

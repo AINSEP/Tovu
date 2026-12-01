@@ -268,7 +268,7 @@ test("SPEC-022 durability fix regression: gated-mutations' historical exact refu
         hasDurableAdapter: false,
       },
     ],
-    envSnapshot: { hasDevSecretPlaceholder: false, hasLocalhostEgressAllowance: false, hasAlwaysOnAnalyticsStub: false, hasDefaultOwnerPassword: false, hasMissingSiteKey: false },
+    envSnapshot: { hasDevSecretPlaceholder: false, hasDefaultOwnerPassword: false, hasMissingSiteKey: false },
   });
 
   assert.equal(result.ok, false);
@@ -306,8 +306,6 @@ test("AC-05/INV-01 (regression, FAILS FIRST without the fix): the real compositi
       // changed from the default, TOVU_SITE_KEY set) — matches what this fix's own
       // manual boot verification used.
       hasDevSecretPlaceholder: false,
-      hasLocalhostEgressAllowance: false,
-      hasAlwaysOnAnalyticsStub: false,
       hasDefaultOwnerPassword: false,
       hasMissingSiteKey: false,
     },
@@ -321,7 +319,7 @@ test("§2.1 step 1: the real composition boots successfully in local mode despit
   const result = await runProductionReadinessGate({
     mode,
     inventory: CAPABILITY_INVENTORY,
-    envSnapshot: { hasDevSecretPlaceholder: false, hasLocalhostEgressAllowance: false, hasAlwaysOnAnalyticsStub: false, hasDefaultOwnerPassword: false, hasMissingSiteKey: false },
+    envSnapshot: { hasDevSecretPlaceholder: false, hasDefaultOwnerPassword: false, hasMissingSiteKey: false },
   });
   assert.equal(result.ok, true, "local mode must never be blocked by production-only containment");
 });

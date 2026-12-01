@@ -16,7 +16,8 @@ import type { MailAdapterRegistry } from "@jini-ai/agent-plugins/lifecycle/mail"
 import type { HttpClientPort } from "#src/platform/http/index";
 import type { PositionalMailer as MailerPort, MailerSendResult, MailProviderSetting } from "@jini-ai/platform/mail";
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
-import { createResolvedMailer, MAIL_SMTP_CREDENTIAL_LABEL, type MailProviderSettingPort, type ResolveMailerDeps } from "../resolve-mailer.js";
+import { MAIL_SMTP_CREDENTIAL_LABEL } from "../mail-provider-catalog.js";
+import { createResolvedMailer, type MailProviderSettingPort, type ResolveMailerDeps } from "../resolve-mailer.js";
 
 /**
  * @file `createResolvedMailer`'s cached-provider lifecycle (email phase 2): a replaced key is used
@@ -320,4 +321,25 @@ test("secret-bearing provider failures never enter status or diagnostic logs", a
   // A refresh must preserve the send failure, using fixed copy rather than secret-bearing provider text.
   assert.equal(report.lastError!.source, "send");
   assert.equal(report.lastError!.message, "The provider did not confirm acceptance. Check provider configuration.");
+});
+
+test("resolved sender verification passes engine HTTP requests and options to the guarded positional client", async () => {
+  const creds = credentialDeps();
+  await saveKey(creds, "key-one");
+  const { registry } = fakeProvider();
+  const entry = registry.list()[0]!;
+  const seen: unknown[] = [];
+  const request = { method: "GET", url: "https://mail.example/domains", idleTimeoutMs: 1000 };
+  const module = { ...entry.module,
+    domainStatus: async (ctx: { httpClient: { send: (required: { request: unknown }, optional: unknown) => Promise<unknown> } }, { domain }: { domain: string }) => {
+      await ctx.httpClient.send({ request }, { redirect: "manual" });
+      return { status: "ok", value: { domain, state: "pending" } };
+    },
+  };
+  const resolved = createResolvedMailer(deps({ creds, registry: { ...registry, list: () => [{ ...entry, module: module as never }] } }, {
+    readSenderEmail: async () => "hello@Example.COM",
+    httpClient: { send: async (req: unknown, opts: unknown) => { seen.push({ req, opts }); return { status: 200, headers: {}, bodyText: "{}" }; } } as unknown as HttpClientPort,
+  }));
+  assert.deepEqual(await resolved.senderDomainVerification(), { state: "pending", domain: "example.com", providerId: "fakemail" });
+  assert.deepEqual(seen, [{ req: request, opts: { redirect: "manual" } }]);
 });

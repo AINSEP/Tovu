@@ -1,9 +1,9 @@
 import { assistantDaemonToken } from "../../lifecycle/assistant-daemon-connection.js";
-import { redactSecrets } from '@jini-ai/core';
+import { isNonArrayRecord, redactSecrets } from '@jini-ai/core';
 import { maskLocalPaths } from '@jini-ai/diagnostics';
 import { redactAdminRunContextRef } from "#src/assistant/credential-chat-intake";
 import { parseRendererToAgentMessage } from '@jini-ai/protocol/a2ui';
-import { restoreSurface, a2uiNotPendingBody, deliverA2uiAction, isTypedSurfaceAnswer, readA2uiAction } from '@jini-ai/daemon/http';
+import { parseSurfaceCallbackRequest, surfaceNotPendingBody, restoreSurface, a2uiNotPendingBody, deliverA2uiAction, isTypedSurfaceAnswer, readA2uiAction } from '@jini-ai/daemon/http';
 import { answerSurface } from '#src/assistant/surface-answer';
 import { nodeIntervalScheduler } from '../../../../platform/express/jini-routes.js';
 /**
@@ -25,7 +25,7 @@ import { nodeIntervalScheduler } from '../../../../platform/express/jini-routes.
  * daemon's own origin directly — this module is never in that path.
  *
  * Authentication, both directions: inbound, `requireAdminSession` gates every route below.
- * Outbound, `forwardToAgentDaemon` attaches `Authorization: Bearer <TOVU_AGENT_DAEMON_TOKEN>` —
+ * Outbound, `fetchAgentDaemon` attaches `Authorization: Bearer <TOVU_AGENT_DAEMON_TOKEN>` —
  * the daemon rejects any request without it (`apps/website/src/assistant/daemon-access.ts`), so this proxy is the
  * only thing on the machine that can reach it. That env var is read INSIDE the request path, never
  * at module scope: ES module imports are all evaluated before `src/index.ts`'s own top-level
@@ -55,8 +55,6 @@ import { nodeIntervalScheduler } from '../../../../platform/express/jini-routes.
  */
 import { ensureAssistantDaemonReady, isAssistantDaemonReady } from "../../lifecycle/daemon-supervisor.js";
 import type { AgentSummary } from "@jini-ai/daemon/http";
-/** Fixed, secret-free recovery copy shared by both HTTP hops. */
-import { SURFACE_TYPED_ANSWER_REFUSAL as MCP_UI_TYPED_ANSWER_REFUSAL } from "@jini-ai/daemon/http";
 import { createLiveModelDiscovery, fetchLiveClaudeModels, unionModels, type LiveModelDiscovery } from "@jini-ai/agent-runtime/model-catalog/live-discovery";
 import { VENDOR_API_BASE_URLS } from "@jini-ai/integrations/media-providers/catalog";
 import type { Express, NextFunction, Request, Response } from "express";
@@ -68,16 +66,14 @@ import {
   MCP_UI_TOOL_CALLS_PATH,
   RUN_PRINCIPAL_HEADER,
 } from "#src/assistant/index";
-import {
-  SURFACE_EXCHANGE_ID_PARAM,
-  type SurfaceExchangeStore,
-} from "@jini-ai/daemon/surface-exchanges";
+import type { SurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { rejectUnlessSessionCredential, requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { registerAdminChatAttachmentReadRoute } from "./assistant-attachment-read.js";
 import type { RouteDeps } from "#src/server/routes/types";
 
-import { daemonFetch, getAgentDaemonUrl, fetchAgentDaemon, forwardToAgentDaemon, parkColdFrontendStream, awaitDaemonForResponse, respondIfDaemonKnownFailed, type DaemonCallOptions } from "./assistant-daemon-client.js";
+import { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
+import { daemonFetch, fetchAgentDaemon, parkColdFrontendStream, awaitDaemonForResponse, respondIfDaemonKnownFailed, type DaemonCallOptions } from "./assistant-daemon-client.js";
 import type { ServerModuleHandle } from "./types.js";
 import { randomUUID } from "node:crypto";
 import { ownerChatAcceptanceFor, sanitizeBrowserRunContext } from "./assistant-run-acceptance.js";
@@ -102,7 +98,7 @@ type AssistantRouteDeps = RouteDeps & {
  * body Express's global `express.json()` parser (`apps/website/src/server/inbound/shared/json-body-parsers.ts`) already reads in full before
  * this function ever runs), that happens almost immediately, independent of the actual client
  * connection. A listener attached here — necessarily AFTER the `await fetch(...)` to the daemon in
- * `forwardToAgentDaemon`, itself after body-parsing — is registered too late to ever observe that
+ * `fetchAgentDaemon`, itself after body-parsing — is registered too late to ever observe that
  * emission, so `req.on("close", ...)` was silently inert for every proxied POST: measured directly
  * (2026-08-05, isolated repro against this exact Express/Node version — see QA/E2E's report), an
  * identical EARLY listener caught `"close"` ~1ms after body-parsing, ~200ms before the response was
@@ -112,7 +108,7 @@ type AssistantRouteDeps = RouteDeps & {
  * healthy request (POST or a fully-read multi-chunk SSE stream), and immediately on a genuine
  * mid-flight disconnect (POST or SSE). Same remedy `@jini-ai/daemon`'s http-kit commit `898303a5`
  * documents for the identical failure. */
-async function relayResponse(upstream: globalThis.Response, req: Request, res: Response): Promise<void> {
+async function relayResponse({ upstream, res }: { upstream: globalThis.Response; res: Response }, _optional = {}): Promise<void> {
   res.status(upstream.status);
   const contentType = upstream.headers.get("content-type");
   if (contentType) res.setHeader("Content-Type", contentType);
@@ -136,12 +132,6 @@ async function relayResponse(upstream: globalThis.Response, req: Request, res: R
   }
 }
 
-/** True for a JSON object body, false for an array/null/primitive — same guard
- *  `mcp-ui-tool-calls-route.ts` uses for the identical `body.params` shape on the daemon side. */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** The one route that needs its body rewritten before forwarding: stamps the session-authenticated
  * principal into `contextRef` so the daemon (no cookie of its own) can answer `resolveDelegatedPrincipal`
  * for this run later, and can record who owns it. Every other route is a transparent pass-through
@@ -158,19 +148,19 @@ async function proxyRunStart(req: Request, res: Response, daemon: DaemonCallOpti
     return;
   }
 
-  if (!isPlainObject(parsed)) {
+  if (!isNonArrayRecord({ value: parsed })) {
     res.status(400).json({ error: "'contextRef' must be a JSON-encoded object", code: "VALIDATION_ERROR" }); return;
   }
   // Recovery session choices and the routine marker are server decisions, never client-controlled
   // fields; stripped here so the non-durable proxy fallback below cannot forward them either.
   const decoded = sanitizeBrowserRunContext({ decoded: parsed }, {});
   if (await proxyAcceptedRun({ decoded, body, deps, res }, {})) return;
-  const upstream = await forwardToAgentDaemon({ req, res, body: {
+  const upstream = await fetchAgentDaemon({ req, res }, { ...daemon, body: {
     ...body,
     contextRef: JSON.stringify({ ...decoded, principalId: principal.id }),
-  } }, daemon);
+  } });
   if (!upstream) return;
-  await relayResponse(upstream, req, res);
+  await relayResponse({ upstream, res });
 }
 
 /** HTTP side of acceptance only (parse, 201/404); the binding lives in `assistant-run-acceptance.ts`.
@@ -190,9 +180,9 @@ async function proxyAcceptedRun(
 }
 
 async function proxyPassthrough(req: Request, res: Response, daemon: DaemonCallOptions): Promise<void> {
-  const upstream = await forwardToAgentDaemon({ req, res, body: req.method === "GET" || req.method === "HEAD" ? undefined : req.body }, daemon);
+  const upstream = await fetchAgentDaemon({ req, res }, { ...daemon, body: req.method === "GET" || req.method === "HEAD" ? undefined : req.body });
   if (!upstream) return;
-  await relayResponse(upstream, req, res);
+  await relayResponse({ upstream, res });
 }
 
 /** Prove intake is still accepting before asking the browser to rebind. Discovery alone can race
@@ -366,7 +356,7 @@ export async function respondWithEnrichedAgentList(
  *    see this file's own header for why that reason specifically must not fall through.
  * 2. **Forward to the daemon** — the pre-existing behavior, unchanged, for anything the local store
  *    reports `unknown-or-closed` (including every request with no `exchangeId` at all, which never
- *    reaches the local branch below): `forwardToAgentDaemon` attaches the daemon bearer token and
+ *    reaches the local branch below): `fetchAgentDaemon` attaches the daemon bearer token and
  *    {@link RUN_PRINCIPAL_HEADER} exactly like every other route in this module, and the daemon-side
  *    route trusts both the same way `apps/website/src/assistant/daemon-access.ts`'s routes do.
  */
@@ -400,11 +390,7 @@ function tryLocalMcpUiDelivery(
   if (delivered.reason === "binding-mismatch") {
     // Found locally, just not for this caller/tool — a real rejection, not "try elsewhere". Same
     // 409 shape `mcp-ui-tool-calls-route.ts` uses for its own version of this same check.
-    res.status(409).json({
-      error: "that dialog is no longer waiting for an answer",
-      code: "SURFACE_NOT_PENDING",
-      reason: delivered.reason,
-    });
+    res.status(409).json(surfaceNotPendingBody({ reason: delivered.reason }));
     return true;
   }
   // `delivered.reason === "unknown-or-closed"`: fall through, let the daemon answer authoritatively.
@@ -476,34 +462,14 @@ function admitHumanSurfaceAnswer({ res }: { res: Response }, _optional = {}): bo
   return false;
 }
 
-/** Validate the callback envelope before looking up an exchange or forwarding to the daemon.
- * @returns The admitted fields, or undefined after sending the validation refusal.
- * @complexity O(1); tool metadata membership is a set lookup. */
-function readAllowedMcpUiCallback({ body, res }: {
-  body: { toolName?: unknown; params?: unknown; exchangeId?: unknown }; res: Response;
-}, _optional = {}): {
-  toolName: string; params: Record<string, unknown>; exchangeId: unknown;
-} | undefined {
-  const toolName = body.toolName;
-  if (typeof toolName !== "string" || toolName.length === 0) {
-    res.status(400).json({ error: "'toolName' must be a non-empty string", code: "VALIDATION_ERROR" });
-    return;
-  }
-  // Same extraction `mcp-ui-tool-calls-route.ts` uses on the daemon side: a top-level `exchangeId`
-  // for a channel that can name one directly, falling back to the MCP-UI-specific callback param
-  // (an mcp-ui surface can only answer by issuing a tool call, so its correlation has to ride inside
-  // that call's own params — see `surface-exchanges.ts`'s doc on `SURFACE_EXCHANGE_ID_PARAM`).
-  const params = isPlainObject(body.params) ? body.params : {};
-  const exchangeId = typeof body.exchangeId === "string" ? body.exchangeId : params[SURFACE_EXCHANGE_ID_PARAM];
-  // The same rule the daemon route applies: a federated id (G3's per-call card) may only ANSWER an
-  // open card, never be executed.
-  const typedAnswer = isTypedSurfaceAnswer({ params });
-  const answersAnExchange = (typeof exchangeId === "string" && exchangeId.length > 0) || typedAnswer;
-  if (!isMcpUiToolCallPermitted({ toolName: toolName, answersAnExchange: answersAnExchange }, { typedAnswer })) {
-    res.status(403).json({ error: typedAnswer ? MCP_UI_TYPED_ANSWER_REFUSAL : `'${toolName}' is not an MCP-UI-redeemable tool`, code: "TOOL_NOT_ALLOWLISTED" });
-    return;
-  }
-  return { toolName, params, exchangeId };
+/** Validate with the same published policy parser as the daemon, before any exchange lookup. */
+function readAllowedMcpUiCallback({ body, res }: { body: unknown; res: Response }, _optional = {}) {
+  const parsed = parseSurfaceCallbackRequest({ body,
+    admit: ({ toolName, answersAnExchange, typedAnswer }) => isMcpUiToolCallPermitted({ toolName, answersAnExchange }, { typedAnswer }),
+  });
+  if (parsed.ok) return parsed.request;
+  res.status(parsed.reply.status).json(parsed.reply.body);
+  return undefined;
 }
 
 async function proxyMcpUiToolCall(req: Request, res: Response, byokSurfaceExchanges: SurfaceExchangeStore, daemon: DaemonCallOptions): Promise<void> {
@@ -521,7 +487,7 @@ async function proxyMcpUiToolCall(req: Request, res: Response, byokSurfaceExchan
     return restored.handled ? restored.response : undefined;
   } })) return;
 
-  // `forwardToAgentDaemon` deliberately does NOT relay (see its doc comment) — each caller relays
+  // `fetchAgentDaemon` deliberately does NOT relay (see its doc comment) — each caller relays
   // for itself. Without the relay in `proxyPassthrough` this route fetches the daemon's answer and
   // then never writes to `res`, so the fall-through above hangs the browser until it times out and
   // the MCP-UI confirmation dialog never resolves.
@@ -530,7 +496,7 @@ async function proxyMcpUiToolCall(req: Request, res: Response, byokSurfaceExchan
 
 /**
  * `POST /api/attachments`'s dedicated proxy — every other route in this module forwards through
- * `forwardToAgentDaemon`'s `JSON.stringify(req.body)` path, which is wrong here on purpose: the
+ * `fetchAgentDaemon`'s `JSON.stringify(req.body)` path, which is wrong here on purpose: the
  * real (and only) client, `@jini-ai/chat/react`'s `createDaemonAttachmentUploader`, always sends
  * `content-type: application/octet-stream` with the raw file bytes as the body — re-serializing
  * `req.body` as JSON would send `"{}"` (an empty object, `express.json()`'s default for a body it
@@ -587,7 +553,7 @@ async function forwardAttachmentUpload(req: Request, res: Response, daemon: Daem
     res.status(502).json({ error: "assistant is unavailable", code: "BAD_GATEWAY" });
     return;
   }
-  await relayResponse(upstream, req, res);
+  await relayResponse({ upstream, res });
 }
 
 /** What each route-group mounter of the assistant module needs; one object so every group sees the same daemon and stores. */
@@ -644,7 +610,7 @@ function mountAgentAndToolRoutes(required: AssistantMountContext, _optional = {}
   // reachable only by the spawned `jini-mcp` subprocess's own loopback `fetch` (no `Origin`
   // header, so it passes the daemon's same-origin check the way a browser's cross-origin
   // request never could) plus the daemon bearer token. `proxyPassthrough` satisfies both of
-  // those the identical way that subprocess does: `forwardToAgentDaemon`'s outbound `fetch`
+  // those the identical way that subprocess does: `fetchAgentDaemon`'s outbound `fetch`
   // carries no `Origin` header either (Node's `fetch`, not a browser's) and attaches the same
   // bearer token every other route in this module does — so this proxy reaches the daemon route
   // exactly like its one existing legitimate caller, without loosening `requireSameOrigin`

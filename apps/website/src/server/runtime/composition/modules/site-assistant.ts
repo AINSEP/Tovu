@@ -1,3 +1,4 @@
+import { beginStream } from "../stream-response.js";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { createVisitorPageTargets } from "../visitor-page-targets.js";
 import { createVisitorFrontendControl } from "#src/assistant/site/visitor-frontend-control";
@@ -27,7 +28,7 @@ import type { RouteDeps } from "#src/server/routes/types";
 import type { ServerModuleHandle } from "./types.js";
 import { selectVisitorChatWire } from "./site-assistant-ag-ui.js";
 import { respondPublicError, runSiteAssistantPreflight } from "./site-assistant-preflight.js";
-import { beginStream, createVisitorAgUiSegmentWriter, createVisitorLegacyWriter, createVisitorTurnWriter, handleAdmittedChat, type VisitorTurnStream } from "./site-assistant-turn.js";
+import { createVisitorAgUiSegmentWriter, createVisitorLegacyWriter, createVisitorTurnWriter, handleAdmittedChat, type VisitorTurnStream } from "./site-assistant-turn.js";
 
 /**
  * @file The PUBLIC site assistant's HTTP surface (ADR-054) — the visitor-facing chat, distinct from
@@ -175,7 +176,7 @@ function registerSiteAssistantRoutes(app: Express, context: ReturnType<typeof cr
       };
       const resumePorts = { enabled, allowsOrigin, limiter: confirmLimiter, resolveApprovalOwner: frontend.resolveApprovalOwner, resume: context.approvalResume,
         openSegment: ({ req, res, threadId, runId }: { req: Request; res: Response; threadId: string; runId: string }): VisitorSegment => {
-          beginStream(req, res);
+          beginStream({ req, res });
           const writer = createVisitorAgUiSegmentWriter({ res, deps, wireIds: { threadId, runId } });
           writer.start();
           return { res, writer, runId };

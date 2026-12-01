@@ -1,13 +1,12 @@
 import type { UUID } from "@jini-ai/core/primitives";
-import { createResolvedMailer as createJiniResolvedMailer, type MailCredentialFact, type MailProviderModule, type ResolvedMailer as JiniResolvedMailer } from "@jini-ai/platform/mail";
+import { createProviderMailer, createResolvedMailer as createJiniResolvedMailer, type MailCredentialFact, type MailProviderModule, type ResolvedMailer as JiniResolvedMailer } from "@jini-ai/platform/mail";
 import type { MailDeliveryLane, MailProviderSetting } from "@jini-ai/core/contracts/mail";
 
 import type { RuntimeMode } from "@jini-ai/core/contracts/site/core-runtime-mode";
 import type { PositionalMailer as MailerPort } from "@jini-ai/platform/mail";
 import { fromPositionalMailer as toJiniMailer, toPositionalMailer as toTovuMailer } from "@jini-ai/platform/mail";
-import { describeMailProviders } from "./mail-provider-configuration.js";
+import { createMailConfiguration } from "@jini-ai/agent-plugins/lifecycle/mail";
 import {
-  createProviderMailer,
   credentialFailureReason,
   toEngineHttpClient,
   loadMailProviderCatalog,
@@ -17,9 +16,6 @@ import {
   resolveMailDomainReadCredential,
   type MailProviderCatalogDeps,
 } from "./mail-provider-catalog.js";
-
-export { MAIL_SMTP_CREDENTIAL_LABEL } from "./mail-provider-catalog.js";
-export type { MailStatusReport } from "@jini-ai/platform/mail";
 
 /**
  * @file Tovu binding to Jini's boot-time `MailerPort` selection. Hosted-API providers live in
@@ -104,7 +100,6 @@ export interface ResolveMailerDeps extends MailProviderCatalogDeps {
   domainRequirementsTimeoutMs?: number;
 }
 
-
 /** The domain requirements port reads DNS needs for the active transactional provider. */
 export interface ResolvedMailer extends Omit<JiniResolvedMailer, "mailer"> {
   /** Tovu's purpose-scoped MailerPort (`toTovuMailer`), not Jini's. */
@@ -113,7 +108,10 @@ export interface ResolvedMailer extends Omit<JiniResolvedMailer, "mailer"> {
   readonly effectiveProviderId: NonNullable<JiniResolvedMailer["effectiveProviderId"]>;
 }
 
-export type { MailProviderCheck } from "@jini-ai/platform/mail";
+export const { describeMailProviders } = createMailConfiguration({ mailHostText: {
+ localOnly: "only prints mail locally and never delivers it",
+ missingCredential: ({ label }) => `has no complete saved credential "${label}" under Access Tokens (category "${MAIL_CREDENTIAL_CATEGORY}")`,
+} });
 
 /** Tovu's recovery copy, kept outside the generic engine. */
 function unconfiguredMessage({ lane }: { lane: MailDeliveryLane }): string {
@@ -178,7 +176,7 @@ export function createResolvedMailer(deps: ResolveMailerDeps): ResolvedMailer {
     listCredentialFacts: () => deps.customCredentialRepo.listByWorkspace({ workspaceId: deps.workspaceId }),
     loadCatalog: () => loadMailProviderCatalog(deps),
     httpClient,
-    createProviderMailer: ({ provider, credential }) => toJiniMailer({ mailer: createProviderMailer({ deps, provider, credential }) }),
+    createProviderMailer: ({ provider, credential }) => createProviderMailer({ provider, credential, httpClient }),
     describeProviders: describeMailProvidersWithLegacyLabels,
     unconfiguredMessage,
     missingCredentialReason: ({ label }) => `has no saved credential "${label}" under Access Tokens (category "${MAIL_CREDENTIAL_CATEGORY}")`,

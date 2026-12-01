@@ -97,8 +97,8 @@ type ComponentCatalogDeps = {
 export function registerAssistantToolExecRoutes({ router, reporter, toolSurface, runStore, workspaceId, components, plugins, core }: {
   router: InternalRouteTarget; reporter: ErrorReporter; toolSurface: Pick<ByokToolSurface, "daemonCalls">;
 } & ComponentCatalogDeps, _optional = {}): void {
-  if (core) registerAgentDaemonCoreRoutes({ router, deps: core });
   const tokenEnv: NodeJS.ProcessEnv = { get [TOOL_EXEC_TOKEN_ENV_VAR]() { return currentToolExecToken(); } };
+  if (core) registerAgentDaemonCoreRoutes({ router, deps: core, env: tokenEnv });
   // The routes read their own body after their caller gate, so no parser sits above the list and the raw stream is handed on.
   const routes = toolExecutionRoutes({ executor: toolSurface.daemonCalls.executor, listToolsFor: toolSurface.daemonCalls.listToolsFor, env: tokenEnv, host: toolRpcRouteHost({ reporter }) }, {
     tokenEnvVar: TOOL_EXEC_TOKEN_ENV_VAR,

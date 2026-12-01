@@ -7,7 +7,7 @@ import type { AuthCredentialKind, OperatorPrincipalRecord } from "./dev-auth.js"
  * Throws if called on a request that didn't pass through
  * `requireAdminSession` first — a wiring bug, not a runtime auth outcome.
  */
-export function getAuthedPrincipal(res: Response): OperatorPrincipalRecord {
+export function getAuthedPrincipal(res: Pick<Response, "locals">): OperatorPrincipalRecord {
   const principal = res.locals.principal as OperatorPrincipalRecord | undefined;
   if (!principal) {
     throw new Error(
@@ -26,7 +26,7 @@ export function getAuthedPrincipal(res: Response): OperatorPrincipalRecord {
  * Throws if called on a request that didn't pass through `requireAdminSession` first — a wiring
  * bug, not a runtime auth outcome (same contract as `getAuthedPrincipal`).
  */
-export function getAuthedCredentialKind(res: Response): AuthCredentialKind {
+export function getAuthedCredentialKind(res: Pick<Response, "locals">): AuthCredentialKind {
   const kind = res.locals.authCredentialKind as AuthCredentialKind | undefined;
   if (!kind) {
     throw new Error(

@@ -38,7 +38,7 @@ import { createAccountLabelHealScheduler, idsNeedingAccountLabelHeal } from "@ji
 import { canYieldAccountLabel, type PublishCredentialVerificationResult } from "@jini-ai/devops/deploy/site/static-publish/verify";
 import { verifyPublishCredentialById } from "#src/features/deployments/static-publish/verify";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-request-ports";
+import { type AdminJsonRouteMountOptions, adminRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-request-ports";
 import { getAuthedCredentialKind } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
 import { registerPublishCredentialsListRoute } from "@jini-ai/cms/admin-http/routes/system/publish-credentials/list";
@@ -58,11 +58,6 @@ import { asyncRoute } from "#src/platform/express/async-route";
  *
  * See `CredentialsDeps` in `server/routes/route-deps/credentials-deps.ts` for why each route picks only its own repo.
  */
-
-/** The two port fields every mount passes; `authorize` read per request (tests reassign it). */
-function portDeps({ deps }: { deps: Pick<RouteDeps, "workspaceId" | "authorize"> }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps {
-  return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
-}
 
 /** Every credential verb kept `authorizeDirectOrRespond` (no publishing-credential override): each
  *  mount passes `"direct"`. No hand-written credential route refused a body before reading the
@@ -155,7 +150,7 @@ function providerLoaderReportingRefusals(
 export function registerAdminSourceControlCredentialsRoutes({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: AdminSourceControlCredentialsDeps }, _optional: Record<string, never> = {}): void {
   const readDeps = sourceControlReadDeps({ deps });
   const writeDeps = sourceControlWriteDeps({ deps });
-  const base = { ...portDeps({ deps }), storeErrors: SOURCE_CONTROL_ERRORS };
+  const base = { ...adminRoutePortDeps({ deps }), storeErrors: SOURCE_CONTROL_ERRORS };
   const options = mountOptions({ operation: "routes/system/source-control-credentials", authorization: "direct" });
   const loadSourceControlProviders = providerLoaderReportingRefusals({
     load: () => deps.loadSourceControlProviders,
@@ -213,7 +208,7 @@ async function prepareCustomInvalidation({ deps }: { deps: AdminCustomCredential
 /** The fields both custom spec mounts share; each is read per request. */
 function customBase({ deps, readDeps }: { deps: AdminCustomCredentialsDeps; readDeps: ReturnType<typeof customReadDeps> }, _optional: Record<string, never> = {}) {
   return {
-    ...portDeps({ deps }), storeErrors: CUSTOM_ERRORS,
+    ...adminRoutePortDeps({ deps }), storeErrors: CUSTOM_ERRORS,
     projectKeys: () => deps.projectKeys,
     describeCredential: (target: { workspaceId: string; id: string }) => describeCustomCredentialForDelete(readDeps, target),
     prepareInvalidation: () => prepareCustomInvalidation({ deps }),
@@ -469,7 +464,7 @@ export function registerAdminPublishCredentialsRoutes({ errors, app, deps }: { e
   const writeDeps = publishWriteDeps({ deps });
   const verifyAfterSave = buildVerifyAfterSave({ deps });
   const base = {
-    ...portDeps({ deps }), storeErrors: PUBLISH_ERRORS, verifyAfterSave,
+    ...adminRoutePortDeps({ deps }), storeErrors: PUBLISH_ERRORS, verifyAfterSave,
     prepareInvalidation: () => preparePublishInvalidation({ deps }),
     describeCredential: (target: { workspaceId: string; id: string }) => describePublishCredential(readDeps, target),
   };
