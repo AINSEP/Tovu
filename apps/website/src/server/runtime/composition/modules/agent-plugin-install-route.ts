@@ -18,7 +18,7 @@ import { knownInstallRefusal } from "#src/server/inbound/admin-http/routes/agent
  * (`authorizeOrRespond`, as the hand-written route called it) and NO `express.raw` ahead of the mount:
  * the spec reads the zip through `raw.readBody` after its gates, so no unauthorized request gets its
  * body parsed. An unrecognised failure is `adminFailureResponse`'s operation-only 500 under
- * `routes/agent-plugins/install-response`, the copy `installErrorResponse` wrote. Wire pinned by
+ * `routes/agent-plugins/install-response`, the approved agent-plugin failure copy. Wire pinned by
  * `agent-plugin-install-zip.wire.integration.test.ts`.
  */
 

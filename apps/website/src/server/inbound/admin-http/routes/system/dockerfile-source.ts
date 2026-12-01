@@ -16,7 +16,7 @@ import type { RouteDeps } from "#src/server/routes/types";
  * (`@jini-ai/devops/deploy/site/dockerfile`, shared with the `deployment_{get,set}_dockerfile` agent tools) and
  * mounts both specs "direct": these routes never consulted a publishing grant.
  */
-export type AdminDockerfileSourceDeps = Pick<RouteDeps, "workspaceId" | "authorize">;
+type AdminDockerfileSourceDeps = Pick<RouteDeps, "workspaceId" | "authorize">;
 
 const MOUNT: AdminJsonRouteMountOptions = { authorization: "direct", failure: { operation: "routes/system/dockerfile-source", code: "INTERNAL_ERROR" } };
 

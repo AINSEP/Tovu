@@ -26,7 +26,7 @@ const SHARED_MCP_PERMISSION = 'admin.integrations.manage';
  * authorization, drop a connection.
  *
  * Three routes, all behind `requireAdminSession` under `/api/admin` and all through
- * `guardExternalMcpRequest`'s `admin.integrations.manage` gate. The fourth route in this flow — the
+ * the mounted Jini specs' `admin.integrations.manage` gate. The fourth route in this flow — the
  * callback — is public and lives in `routes/external-mcp/oauth-callback.ts`, because a
  * `SameSite=Strict` cookie cannot survive the cross-site redirect that reaches it.
  *
@@ -46,8 +46,12 @@ const SHARED_MCP_PERMISSION = 'admin.integrations.manage';
  * after the provider already redeemed it. `@jini-ai/oauth`'s `errors.ts` carries the full argument.
  */
 
-export function registerAdminExternalMcpOAuthConnectRoute({ app, deps, limiter, errors }: { app: Express; deps: ExternalMcpOAuthRouteDeps; limiter: RateLimiter; errors: RouteErrorPorts }, _optional = {}): void {
-  return registerExternalMcpOAuthConnectRoutes({
+type OAuthHost = Parameters<typeof registerAdminExternalMcpOAuthConnectRoute>[0];
+type OAuthJsonBindings = Pick<Parameters<typeof registerExternalMcpOAuthConnectRoutes>[0], "mountJson" | "errors">;
+
+/** Keep origin and session checks request-bound, with the same admission order for both mounts. */
+function oauthJsonBindings({ app, deps, limiter, errors }: OAuthHost, _optional = {}): OAuthJsonBindings {
+  return {
     mountJson: route => mountAdminJsonRoute({
       errors, app: registeringWithOAuthAdmission({ app, method: route.spec.method, limiter, before: route.before }), spec: route.spec,
       depsForRequest: ({ req, res }) => ({ workspaceId: deps.workspaceId, authorize: deps.authorize,
@@ -60,6 +64,14 @@ export function registerAdminExternalMcpOAuthConnectRoute({ app, deps, limiter, 
       json: (body, status) => { res.status(status).json(body); },
       incident: (error, options) => { sendAdminFailure({ res, error, reporter: errors.reporter }, options); },
     }) }),
+    errors: { apiConnection: ApiConnectionError, validation: ExternalMcpValidationError, reauth: ExternalMcpReauthRequiredError,
+      secretStoreUnconfigured: ExternalMcpSecretStoreUnconfiguredError, oauth: OAuthError },
+  };
+}
+
+export function registerAdminExternalMcpOAuthConnectRoute({ app, deps, limiter, errors }: { app: Express; deps: ExternalMcpOAuthRouteDeps; limiter: RateLimiter; errors: RouteErrorPorts }, _optional = {}): void {
+  return registerExternalMcpOAuthConnectRoutes({
+    ...oauthJsonBindings({ app, deps, limiter, errors }),
     mountRaw: route => mountAdminRawRoute({
       errors, app: registeringWithOAuthAdmission({ app, method: route.spec.method, limiter, before: route.before }), spec: route.spec,
       depsForRequest: ({ req }) => ({ workspaceId: deps.workspaceId, authorize: deps.authorize,
@@ -71,8 +83,6 @@ export function registerAdminExternalMcpOAuthConnectRoute({ app, deps, limiter, 
     }) }),
     service: deps.externalMcpOAuth, browserPath: EXTERNAL_MCP_SIGN_IN_PATH, sharedPermission: SHARED_MCP_PERMISSION,
     operation: "routes/external-mcp/oauth",
-    errors: { apiConnection: ApiConnectionError, validation: ExternalMcpValidationError, reauth: ExternalMcpReauthRequiredError,
-      secretStoreUnconfigured: ExternalMcpSecretStoreUnconfiguredError, oauth: OAuthError },
     makeBinding: () => generateOAuthState({ randomBytesFn: ({ byteLength }) => randomBytes(byteLength) }, { stateBytes: 32 }),
     bindingCookie: required => browserBindingCookie(required, EXTERNAL_MCP_BROWSER_BINDING),
     invalidDestination: () => new ExternalMcpValidationError('Choose local sign-in or save the connection on this Mac.', 'destination'),
@@ -92,21 +102,8 @@ export function registerAdminExternalMcpOAuthConnectRoute({ app, deps, limiter, 
 
 export function registerAdminExternalMcpOAuthDevicePollRoute({ app, deps, limiter, errors }: { app: Express; deps: ExternalMcpOAuthRouteDeps; limiter: RateLimiter; errors: RouteErrorPorts }, _optional = {}): void {
   return registerExternalMcpOAuthPollRoute({
-    mountJson: route => mountAdminJsonRoute({
-      errors, app: registeringWithOAuthAdmission({ app, method: route.spec.method, limiter, before: route.before }), spec: route.spec,
-      depsForRequest: ({ req, res }) => ({ workspaceId: deps.workspaceId, authorize: deps.authorize,
-        ...route.requestDeps({
-          callbackUrl: ({ serverId }) => externalMcpOAuthCallbackUrl({ origin: resolvePublicOrigin(req), serverId }),
-          requireSharedSession: gate => refuseUnlessSessionCredential({ res, gate }),
-        }),
-      }),
-    }, { authorization: route.authorization, failureWriter: ({ res, error }) => route.failure({ error,
-      json: (body, status) => { res.status(status).json(body); },
-      incident: (error, options) => { sendAdminFailure({ res, error, reporter: errors.reporter }, options); },
-    }) }),
+    ...oauthJsonBindings({ app, deps, limiter, errors }),
     service: deps.externalMcpOAuth,
     operation: "routes/external-mcp/oauth",
-    errors: { apiConnection: ApiConnectionError, validation: ExternalMcpValidationError, reauth: ExternalMcpReauthRequiredError,
-      secretStoreUnconfigured: ExternalMcpSecretStoreUnconfiguredError, oauth: OAuthError },
   });
 }

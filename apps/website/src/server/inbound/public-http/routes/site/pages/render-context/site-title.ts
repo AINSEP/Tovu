@@ -4,6 +4,8 @@ import { resolveSiteTitle } from "@jini-ai/cms/settings/site/site-title";
 import { siteTitleHostBindings } from "#src/features/settings/site-title-legacy";
 import type { RouteDeps } from "#src/server/routes/types";
 
+type SiteTitleRenderDeps = Pick<RouteDeps, "workspaceId" | "settingsRepo" | "siteTitlePreservationStore" | "workspaceRepo" | "siteDisplayName">;
+
 /**
  * SPEC-050: the site title every public render in this file, `products.ts`, and the templated
  * theme preview shows, read through `core.site.title`'s one resolver. Replaces the `SITE_TITLE`
@@ -15,12 +17,12 @@ import type { RouteDeps } from "#src/server/routes/types";
  * errors in that mode propagate to the caller's existing fallback.
  * @complexity O(1) bounded owner reads and space.
  */
-export function resolveSiteTitleForRender(deps: RouteDeps): Promise<string>;
+export function resolveSiteTitleForRender(deps: SiteTitleRenderDeps): Promise<string>;
 
 export function resolveSiteTitleForRender(deps: RouteDeps, options: { preserveAuthoredFallback: true }): Promise<string | undefined>;
 
 export async function resolveSiteTitleForRender(
-  deps: RouteDeps,
+  deps: SiteTitleRenderDeps & Partial<Pick<RouteDeps, "seoDeps">>,
   options: { preserveAuthoredFallback?: boolean } = {},
 ): Promise<string | undefined> {
   if (options.preserveAuthoredFallback) {
@@ -28,7 +30,7 @@ export async function resolveSiteTitleForRender(
     // A failed marker read delegates to the render resolver's legacy-safe error policy.
     const pendingPromise = deps.siteTitlePreservationStore.isPending({ workspaceId: deps.workspaceId });
     const pending = await orFallback({ work: () => pendingPromise, fallback: true, step: "Read title preservation marker" });
-    if (!pending) return deps.seoDeps.siteTitle({ workspaceId: deps.workspaceId });
+    if (!pending) return deps.seoDeps!.siteTitle({ workspaceId: deps.workspaceId });
   }
   return resolveSiteTitle(
     {

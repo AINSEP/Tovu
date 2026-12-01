@@ -13,7 +13,8 @@ import { registerAdminSettingsSetRoute } from "#src/server/runtime/composition/m
 import { registerAdminSettingsClearRoute } from "#src/server/runtime/composition/modules/settings";
 import { registerAdminSettingsResetRoute } from "#src/server/runtime/composition/modules/settings";
 import { registerAdminSettingsRegisterDefinitionsRoute } from "#src/server/runtime/composition/modules/settings";
-import { touchesAssistantSubagents } from "../../settings/shared.js";
+import { SETTINGS_WRITE_FENCE } from "../../settings/shared.js";
+import { touchesProtectedNamespaces } from "@jini-ai/cms/admin-http/routes/settings/protected-namespaces";
 import { createCapturingResponse, extractRouteHandler } from "#src/server/__tests__/helpers/http-test-server";
 
 const agents = AGENT_DEFS.map(({ id, name, externalMcpInjection }) => ({ id, name, inheritedRunKey: (externalMcpInjection === "opencode-env-content" || externalMcpInjection === "mimo-env-content") || externalMcpInjection === "env-passthrough", writesPersonalConfig: externalMcpInjection === "env-passthrough" }));
@@ -192,7 +193,7 @@ test("generic mutations also refuse an alias to the protected grant, including r
     status: "alias", aliasOfNamespace: namespace, aliasOfKey: "enabled" });
   for (const body of [{ namespace: "core.alias", key: "allow", scope: "workspace", valueJson: true },
     { namespace: "core.alias", scope: "workspace" }]) {
-    assert.equal(await touchesAssistantSubagents({ body, repo: f.repo, workspaceId: "ws" }), true);
+    assert.equal(await touchesProtectedNamespaces({ body, repo: f.repo, workspaceId: "ws", namespaces: SETTINGS_WRITE_FENCE.protected.namespaces }), true);
   }
   assert.equal((await f.request("put", base + "/settings/value", { body: { namespace: "core.alias", key: "allow", scope: "workspace", valueJson: true } })).statusCode, 403);
   assert.deepEqual(await f.values(), []);

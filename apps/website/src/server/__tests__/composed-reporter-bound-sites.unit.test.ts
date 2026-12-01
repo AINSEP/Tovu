@@ -1,3 +1,4 @@
+import { dispatchMountedAdminError } from "#src/server/__tests__/helpers/mounted-admin-error";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 /**
  * @file Codex FIX 4 remainder: every former legacy-sink caller of `reportServerFailure` now records through
@@ -29,9 +30,6 @@ import { createAdminJsonRoutePorts } from "../inbound/admin-http/admin-request-p
 import { registerAdminAnalyticsRecentHitsRoute, type AdminAnalyticsRecentHitsDeps } from "../inbound/admin-http/routes/analytics/recent-hits.js";
 import { registerAdminPostTemplatePreviewRoute } from "../inbound/admin-http/routes/posts/template-preview.js";
 import { mapWidgetErrorToResponse } from "../inbound/admin-http/http/widgets.js";
-import { installErrorResponse } from "../inbound/admin-http/routes/agent-plugins/install-response.js";
-import { importErrorResponse } from "../inbound/admin-http/routes/publish-content/import-errors.js";
-import { respondWithError } from "../inbound/admin-http/routes/publish-content/peer-transport.js";
 import { composeAssistantRoutines, ROUTINE_ROUTE_BASE, type ComposeAssistantRoutinesRequired, type MountRoutineAdminRoute } from "../runtime/composition/modules/assistant-routines.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { registerToolAccessLoweringRoute, TOOL_ACCESS_LOWERING_PATH } from "../inbound/assistant/tool-access-lowering-route.js";
@@ -189,23 +187,14 @@ test("widgets error mapping: an unmapped failure is one composed incident", (t) 
   probe.assertOneIncident({ errorId: (out.body as { errorId: string }).errorId, thrown });
 });
 
-test("publish peer actions: an unmapped failure is one composed incident", (t) => {
-  const probe = composedReporterProbe({ t }); const thrown = secretBearingError();
-  const { res, out } = fakeRes(probe.reporter);
-  respondWithError({ res: res as unknown as Response, err: thrown });
-  assert.equal(out.status, 500);
-  probe.assertOneIncident({ errorId: (out.body as { errorId: string }).errorId, thrown });
-});
-
-for (const [name, map] of [
-  ["agent plugin install", (reporter: never, error: Error) => installErrorResponse({ error }, { reporter })],
-  ["content import", (reporter: never, error: Error) => importErrorResponse({ err: error }, { reporter })],
-] as const) test(`${name} error mapping: an unmapped failure records through the injected reporter`, (t) => {
-  const probe = composedReporterProbe({ t }); const thrown = secretBearingError();
-  const { status, body } = map(probe.reporter as never, thrown);
-  assert.equal(status, 500);
-  probe.assertOneIncident({ errorId: (body as { errorId: string }).errorId, thrown });
-});
+for (const surface of ["peers", "installation", "import"] as const) {
+  test(`${surface}: a mounted failure records through the injected reporter`, async t => {
+    const probe = composedReporterProbe({ t }); const thrown = secretBearingError();
+    const { status, body } = await dispatchMountedAdminError({ surface, error: thrown }, { reporter: probe.reporter });
+    assert.equal(status, 500);
+    probe.assertOneIncident({ errorId: body.errorId, thrown });
+  });
+}
 
 // FIX 4 (rv1125a item 4): the routine store-open failure has no response of its own; composition injects the reporter.
 test("routines store-open: a sidecar open failure records through the injected reporter", async (t) => {

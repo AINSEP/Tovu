@@ -166,7 +166,7 @@ const IMPORT_MOUNT: AdminJsonRouteMountOptions = { authorization: "guarded", fai
 
 /**
  * `POST .../import/{plan,confirm,execute}` and `GET .../runs/:runId` (Task 7): four Jini specs behind
- * the admin ports, registered in the hand-written order. An unmapped error answers `importErrorResponse`'s
+ * the admin ports, registered in the hand-written order. An unmapped error answers the host's
  * redacted 500 (same operation and copy, the request's tracker) through `failureCopy: "operation"`.
  */
 export const registerPublishContentImportRoutes: PublishContentRouteRegistrar = ({ app, deps, errors }, _options = {}) => {

@@ -19,7 +19,7 @@ import { PluginHookFailedError } from "@jini-ai/plugins/host";
 import { TokenAlreadyRedeemedError, TokenExpiredError } from "@jini-ai/core/gated-mutations";
 import { RestorePointUnavailableError } from "@jini-ai/cms/publish/content/execute-import";
 import { PublishContentBundleNotFoundError } from "@jini-ai/cms/publish/content/gated-hooks";
-import { importErrorResponse } from "../import-errors.js";
+import { dispatchMountedAdminError } from "#src/server/__tests__/helpers/mounted-admin-error";
 import { DatabaseDiskSpaceError } from "@jini-ai/db/sqlite";
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import { createCopyCoordinator } from "../../../../../../platform/db/sqlite/copy-coordinator.js";
@@ -32,7 +32,7 @@ function capturingResponse(): { res: { status(status: number): { json(body: unkn
 
 // C115: a full disk is an owner-facing refusal with its own plain fix, not a server incident, so it
 // is classified before anything is logged or reported, and carries no error ID that points nowhere.
-test("the shared backup-route failure sender returns a typed disk refusal as a plain 507, with no incident logged or reported", t => {
+test("the shared backup-route failure sender returns a typed disk refusal as a plain 507, with no incident logged or reported", async t => {
   const logged = t.mock.method(console, "error", () => {});
   const { reporter, records, reports: tracked } = recordingComposedReporter();
   const error = new DatabaseDiskSpaceError({ freeBytes: 0, requiredBytes: 50 * 1024 * 1024 });
@@ -45,7 +45,7 @@ test("the shared backup-route failure sender returns a typed disk refusal as a p
 });
 
 for (const order of [["disk", "crash"], ["crash", "disk"]] as const) {
-  test(`disk refusal and a real failure through the same sender (${order.join(" then ")}): only the real failure is an incident`, t => {
+  test(`disk refusal and a real failure through the same sender (${order.join(" then ")}): only the real failure is an incident`, async t => {
     const logged = t.mock.method(console, "error", () => {});
     const { reporter, records, reports: tracked } = recordingComposedReporter();
     const { res, replies } = capturingResponse();
@@ -62,10 +62,10 @@ for (const order of [["disk", "crash"], ["crash", "disk"]] as const) {
   });
 }
 
-test("disk budget refusal is HTTP 507 with its actionable typed message and no incident", t => {
+test("disk budget refusal is HTTP 507 with its actionable typed message and no incident", async t => {
   const logged = t.mock.method(console, "error", () => {});
   const err = new DatabaseDiskSpaceError({ freeBytes: 12 * 1024 * 1024, requiredBytes: 62 * 1024 * 1024 });
-  const response = importErrorResponse({ err }, { reporter: NO_INCIDENT_REPORTER });
+  const response = await dispatchMountedAdminError({ surface: "import", error: err }, { reporter: NO_INCIDENT_REPORTER });
   assert.deepEqual(response, { status: 507, body: { error: err.message, code: "INSUFFICIENT_STORAGE" } });
   assert.equal(logged.mock.callCount(), 0);
 });
@@ -82,7 +82,7 @@ test("the real pre-publish SQLite capture reaches HTTP 507 before writing, inclu
   const probe = t.mock.method(fsp, "statfs", async () => ({ ...space, bavail: 0 }));
   const adapter = new SqliteDbOpsAdapter({ db, filePath, copies: createCopyCoordinator({}, {}) });
   await assert.rejects(adapter.captureRestorePoint({ scopeId: "s" }, { directory }), error => {
-    const refusal = importErrorResponse({ err: error }, { reporter: NO_INCIDENT_REPORTER });
+    const refusal = await dispatchMountedAdminError({ surface: "import", error: error }, { reporter: NO_INCIDENT_REPORTER });
     assert.equal(refusal.status, 507);
     assert.equal(refusal.body.code, "INSUFFICIENT_STORAGE");
     assert.match(refusal.body.error, /disk is almost full \(0 MB free, needs \d+ MB\)/);
@@ -92,7 +92,7 @@ test("the real pre-publish SQLite capture reaches HTTP 507 before writing, inclu
   assert.deepEqual(fs.readdirSync(directory), []);
 });
 
-test("each known import error maps to its status and code, keeping its message", () => {
+test("each known import error maps to its status and code, keeping its message", async () => {
   const cases: Array<[Error, number, string]> = [
     [new ForbiddenError({ message: "not allowed", reasonCode: "NOT_AUTHORIZED" }), 403, "NOT_AUTHORIZED"],
     [new PlanStaleError({ message: "plan changed" }), 409, "PLAN_STALE"],
@@ -102,13 +102,13 @@ test("each known import error maps to its status and code, keeping its message",
     [new PublishContentBundleNotFoundError({ message: "bundle gone" }), 404, "BUNDLE_NOT_FOUND"],
   ];
   for (const [err, status, code] of cases) {
-    assert.deepEqual(importErrorResponse({ err }, { reporter: NO_INCIDENT_REPORTER }), { status, body: { error: err.message, code } }, code);
+    assert.deepEqual(await dispatchMountedAdminError({ surface: "import", error: err }, { reporter: NO_INCIDENT_REPORTER }), { status, body: { error: err.message, code } }, code);
   }
 });
 
-test("a plugin save-hook refusal mid-import is a 500 PLUGIN_HOOK_FAILED naming the plugin, like the posts routes", () => {
+test("a plugin save-hook refusal mid-import is a 500 PLUGIN_HOOK_FAILED naming the plugin, like the posts routes", async () => {
   const err = new PluginHookFailedError("seo", "plugin 'seo' filter failed: password=hunter2", { refusedItemRef: "post:p-2" });
-  assert.deepEqual(importErrorResponse({ err }, { reporter: NO_INCIDENT_REPORTER }), {
+  assert.deepEqual(await dispatchMountedAdminError({ surface: "import", error: err }, { reporter: NO_INCIDENT_REPORTER }), {
     status: 500,
     body: {
       error: "a site plugin (seo) refused item post:p-2; items applied before it stay saved, so check the import history before retrying",
@@ -118,25 +118,25 @@ test("a plugin save-hook refusal mid-import is a 500 PLUGIN_HOOK_FAILED naming t
   });
 });
 
-test("an unrecognised error is a 500 with fixed text; its own message goes only to the server log", (t) => {
+test("an unrecognised error is a 500 with fixed text; its own message goes only to the server log", async (t) => {
   const logged = t.mock.method(console, "error", () => undefined);
   const host = recordingComposedReporter();
   const err = new Error("SQLITE_CANTOPEN: unable to open /srv/tovu/site.db (password=hunter2)");
-  assertAdminResponse({ actual: importErrorResponse({ err }, { reporter: host.reporter }), expected: { status: 500, body: { error: "The content import could not finish. Check import history for content already applied before trying again. Copy details and report this problem.", code: "INTERNAL_ERROR" } } }, { failure: {"message":"The content import could not finish. Check import history for content already applied before trying again. Copy details and report this problem.","action":"Check the result before repeating this operation. Copy details and report this problem.","step":"publishing operation"} });
+  assertAdminResponse({ actual: await dispatchMountedAdminError({ surface: "import", error: err }, { reporter: host.reporter }), expected: { status: 500, body: { error: "The content import could not finish. Check import history for content already applied before trying again. Copy details and report this problem.", code: "INTERNAL_ERROR" } } }, { failure: {"message":"The content import could not finish. Check import history for content already applied before trying again. Copy details and report this problem.","action":"Check the result before repeating this operation. Copy details and report this problem.","step":"publishing operation"} });
   assertReporterDiagnostics({ records: host.records, operation: "routes/publish-content/import-errors", diagnostics: [/SQLITE_CANTOPEN: unable to open \/srv\/tovu\/site.db/] });
   assert.equal(logged.mock.callCount(), 0);
   assert.equal(JSON.stringify([host.records, host.reports.map(([report]) => report.error.message)]).includes("hunter2"), false);
 });
 
-test("a non-Error throw is a 500 with the generic message, logged the same way", (t) => {
+test("a non-Error throw is a 500 with the generic message, logged the same way", async (t) => {
   const logged = t.mock.method(console, "error", () => undefined);
   const host = recordingComposedReporter();
-  assertAdminResponse({ actual: importErrorResponse({ err: "secret detail" }, { reporter: host.reporter }), expected: { status: 500, body: { error: "The content import could not finish. Check import history for content already applied before trying again. Copy details and report this problem.", code: "INTERNAL_ERROR" } } }, { failure: {"message":"The content import could not finish. Check import history for content already applied before trying again. Copy details and report this problem.","action":"Check the result before repeating this operation. Copy details and report this problem.","step":"publishing operation"} });
+  assertAdminResponse({ actual: await dispatchMountedAdminError({ surface: "import", error: "secret detail" }, { reporter: host.reporter }), expected: { status: 500, body: { error: "The content import could not finish. Check import history for content already applied before trying again. Copy details and report this problem.", code: "INTERNAL_ERROR" } } }, { failure: {"message":"The content import could not finish. Check import history for content already applied before trying again. Copy details and report this problem.","action":"Check the result before repeating this operation. Copy details and report this problem.","step":"publishing operation"} });
   assertReporterDiagnostics({ records: host.records, operation: "routes/publish-content/import-errors", diagnostics: [/^secret detail$/] });
   assert.equal(logged.mock.callCount(), 0);
 });
 
-test("an explicit 503 override preserves default 507 behavior for other admin callers", t => {
+test("an explicit 503 override preserves default 507 behavior for other admin callers", async t => {
   t.mock.method(console, "error", () => {});
   const error = new DatabaseDiskSpaceError({ freeBytes: 0, requiredBytes: 100 });
   const { reporter } = recordingComposedReporter();

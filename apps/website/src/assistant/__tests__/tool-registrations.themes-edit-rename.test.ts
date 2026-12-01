@@ -283,7 +283,7 @@ test("theme_rename_file refreshes the live routeDeps.themes entry, matching them
 });
 
 test("performThemeFileRename: a destPath that resolves generated-readonly throws -- provably unreachable through the theme_rename_file TOOL (destPath always shares sourcePath's own already-editable directory, per this function's own comment), exercised directly by passing a destPath in a DIFFERENT directory than the tool itself would ever construct", () => {
-  // Mirrors explore.ts's renameThemeFileIfChanged defense-in-depth test
+  // Mirrors explore.ts's renameThemeFileOrRefusal defense-in-depth test
   // (explore-pure-helpers.unit.test.ts) -- the HTTP rename route's identical branch, both built on
   // the same shared `resolveThemeFileWriteScope`, exercised the same bypass-the-route way here.
   const theme = {
