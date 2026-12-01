@@ -1,6 +1,5 @@
 /** Tovu's folder/filenames; generic resolution, locking and registry policy belong to Jini. */
 import fs from "node:fs";
-import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { createHash } from "node:crypto";
 import { formatErrorForLog } from "@jini-ai/core";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
@@ -8,12 +7,13 @@ import type { DirectoryRecord } from "@jini-ai/platform/fs";
 import os from "node:os";
 import path from "node:path";
 import { readCatalogSite } from "./site-config.ts";
-import { createDurableJsonFile, createNodeDirectoryWorkspace, createNodeDurableJsonPorts, type DurableJsonPorts } from "@jini-ai/platform/fs";
+import { createNodeDirectoryWorkspace, type DurableJsonPorts } from "@jini-ai/platform/fs";
+import { nestedSitesCompat } from "../../website/src/platform/site-dir/nested-sites-root.ts";
 
 export function createSitesWorkspace(_required: Record<string, never>, { homeDir = os.homedir(), env = process.env, cwd = process.cwd(), sourceRoots, catalogRecovery = false, appDataDir, ...directoryOptions }: {
   homeDir?: string; env?: NodeJS.ProcessEnv; cwd?: string; sourceRoots?: readonly string[]; catalogRecovery?: boolean;
   appDataDir?: string;
-  ports?: import("@jini-ai/platform/fs").DurableJsonPorts;
+  ports?: DurableJsonPorts;
   canonicalPath?: (required: { path: string }) => string;
   platform?: NodeJS.Platform; windowsDocuments?: () => string | undefined; readText?: (file: string) => string | undefined;
 } = {}) {
@@ -48,48 +48,6 @@ export function desktopAppDataDir(
   const paths = platform === "win32" ? path.win32 : path;
   return paths.resolve(cwd, inherited);
 }
-
-/** The released 0.1.14 default nested sites in Documents/Tovu/sites; desktop startup moves them back up.
- * Explicit homes (saved setting or environment override) keep their contracts and never qualify.
- * Sites the move skips (running, locked, name clash) stay discoverable without saving an extra root.
- * @complexity O(n) immediate children of the nested folder; never writes settings.
- */
-function nestedSitesCompat({ workspace }: { workspace: ReturnType<typeof createNodeDirectoryWorkspace> }, { ports = createNodeDurableJsonPorts({}) }: { ports?: DurableJsonPorts } = {}) {
-  const nestedSitesRoot = (_required: Record<string, never>, _options = {}) => nestedRoot({ workspace }, { ports });
-  return { nestedSitesRoot, roots: (_required: Record<string, never>, _options = {}) => {
-    const roots = workspace.roots({}), nested = nestedSitesRoot({});
-    return orFallbackSync({ work: () => {
-      return nested && fs.readdirSync(nested).some((name) => fs.existsSync(path.join(nested, name, ".site-meta.json"))) ? [...new Set([...roots, nested])] : roots;
-    }, fallback: roots, step: "Discover shared site roots" });
-  } };
-}
-
-/** The sites settings file bound to Tovu's own notices; `nestedRoot` only reads it, but a lock taken
- * on it through this handle times out with Tovu wording rather than the platform default.
- * @complexity O(1).
- */
-export function sitesSettingsFile({ filePath }: { filePath: string }, { ports = createNodeDurableJsonPorts({}) }: { ports?: DurableJsonPorts } = {}) {
-  return createDurableJsonFile({ ...ports, filePath,
-    notices: { prefix: "Tovu sites", lockTimeout: () => "Tovu sites settings are locked." },
-  });
-}
-
-function nestedRoot({ workspace }: { workspace: ReturnType<typeof createNodeDirectoryWorkspace> }, { ports }: { ports: DurableJsonPorts }): string | undefined {
-  const config = workspace.config({});
-  if (config.overrides.sitesHome) return undefined;
-  const saved = sitesSettingsFile({ filePath: config.configPath }, { ports }).read({});
-  // An unreadable setting may contain a custom pointer: discovery must not authorize a move.
-  if (saved.state === "unreadable") return undefined;
-  if (saved.state === "ok" && (saved.value as { sitesHome?: unknown } | null)?.sitesHome !== undefined) return undefined;
-  const root = path.join(workspace.home({}), "sites");
-  return orFallbackSync({ work: () => {
-    if (!fs.lstatSync(root).isDirectory()) return undefined;
-    // A real website named "sites" is a website, never a compatibility container.
-    if (fs.existsSync(path.join(root, ".site-meta.json"))) return undefined;
-    return root;
-  }, fallback: undefined, step: "Find nested sites root" });
-}
-
 
 type SitesRegistry = ReturnType<SitesWorkspace["registry"]>;
 

@@ -2,7 +2,10 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createNodeAtomicFilesystem, writeJsonFileAtomic } from "@jini-ai/platform/fs";
-import { SITE_NAME_PATTERN } from "./site-registry.js";
+import { isSiteFolderName } from "./site-registry.js";
+
+export const FIRST_LOCAL_SITE_PORT = 3101;
+export const LAST_LOCAL_SITE_PORT = 4100;
 
 export interface LocalSiteIntent {
   session: string; sites: Record<string, { port: number }>;
@@ -18,10 +21,10 @@ export interface LocalSiteIntentPort {
  * @complexity O(n) for a name bounded to 100 characters.
  */
 function validSite([name, value]: [string, unknown]): boolean {
-  if (!name.length || name.length > 100 || !SITE_NAME_PATTERN.test(name)) return false;
+  if (!isSiteFolderName({ name })) return false;
   if (!value || typeof value !== "object") return false;
   const port = (value as { port?: unknown }).port;
-  return typeof port === "number" && Number.isInteger(port) && port >= 3101 && port < 4101;
+  return typeof port === "number" && Number.isInteger(port) && port >= FIRST_LOCAL_SITE_PORT && port <= LAST_LOCAL_SITE_PORT;
 }
 
 /** Validate the snapshot envelope independently of filesystem recovery. @complexity O(s). */

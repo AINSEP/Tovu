@@ -4,6 +4,7 @@ import { tableExists } from "@jini-ai/db/kernel";
 import { openSqliteFileKernel } from "../db/kernel/drivers/sqlite.js";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { CONTENT_MIGRATIONS } from "../db/migrations/index.js";
+import { matchLegacyStamp, readLatestLegacyTimestamp } from "../db/migrations/legacy-sqlite.js";
 import { LEDGER_TABLE } from "../db/migrations/runner.js";
 
 /**
@@ -15,10 +16,9 @@ import { LEDGER_TABLE } from "../db/migrations/runner.js";
  * Two call sites already needed this exact match before this file existed:
  * `server/runtime/boot/content-db-schema-guard.ts` (the non-CLI boot path's schema guard, which
  * now imports {@link readAppliedSchemaIdentity} instead of keeping its own private copy) and
- * `database-introspection-adapter.sqlite.ts`'s `readAppliedSnapshot()` (a third, INDEPENDENT
- * implementation that stays as-is: it collapses "never migrated" and "diverged" into one `null` —
- * a different contract this module's three-way {@link AppliedSchemaIdentity} deliberately does not
- * share). `repair-site.ts` is the third caller, and the reason this stopped being one guard's
+ * `database-introspection-adapter.sqlite.ts`'s `readAppliedSnapshot()` (which shares the lookup
+ * and collapses "never migrated" and "diverged" into `null`). `repair-site.ts` is the third caller,
+ * and the reason this stopped being one guard's
  * private helper: it needs the identical match to derive a trustworthy `.site-meta.json` stamp for
  * a site directory that has none.
  *
@@ -41,7 +41,6 @@ import { LEDGER_TABLE } from "../db/migrations/runner.js";
 type AppliedSchemaIdentity = "none" | "diverged" | { idx: number; tag: string };
 
 interface SchemaLedgers {
-  __drizzle_migrations: { created_at: number };
   tovu_migrations: { id: string };
 }
 
@@ -77,15 +76,9 @@ export async function readAppliedSchemaIdentity<DB>(
     return readContentLedgerIdentity({ ledgers, hasContentLedger });
   }
 
-  if (!(await tableExists({ kernel, table: "__drizzle_migrations" }))) return "none";
-  const latest = await ledgers.run((db) =>
-    db.selectFrom("__drizzle_migrations").select("created_at").orderBy("created_at", "desc").limit(1).executeTakeFirst()
-  );
+  const latest = await readLatestLegacyTimestamp({ kernel });
   if (latest === undefined) return "none";
-
-  const journal = readBundledSchemaJournal({});
-  const matchingEntry = journal.entries.find((entry) => entry.when === Number(latest.created_at));
-  return matchingEntry ? { idx: matchingEntry.idx, tag: matchingEntry.tag } : "diverged";
+  return matchLegacyStamp({ timestamp: latest, journal: readBundledSchemaJournal({}) }) ?? "diverged";
 }
 
 /**

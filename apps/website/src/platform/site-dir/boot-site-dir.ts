@@ -69,7 +69,7 @@ export interface SqliteSiteDirBoot extends BootSiteDirResultBase {
 }
 
 /** A Postgres/PGlite site (`.site-meta.json` `storage`): the store `openSiteStore` opened, at head. */
-export interface StoreSiteDirBoot extends BootSiteDirResultBase {
+interface StoreSiteDirBoot extends BootSiteDirResultBase {
   storage: Exclude<SiteStorage, { kind: "sqlite" }>;
   store: SiteStore;
   db?: undefined;

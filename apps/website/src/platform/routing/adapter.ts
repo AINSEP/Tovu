@@ -15,4 +15,3 @@ const routing = createRouting({ ports: {
 } });
 
 export const { entryPublicPath, getNamedRoute, getSlugChangeCapture, postPublicPath, registerResolvePhase, registerSlugChangeCapture, runPostContentPhase, runPreContentPhase, urlFor, resetRoutingRegistrationsForTests } = routing;
-export type * from '@jini-ai/cms/routing';

@@ -2,9 +2,7 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { moveSitesHome } from "../../apps/website/src/platform/site-dir/move-sites-home.js";
-export { moveSitesHome, planSitesMove, inspectStoppedDatabase, assertDatabaseStopped } from "../../apps/website/src/platform/site-dir/move-sites-home.js";
-export type { SitesMovePorts, MovePlan } from "../../apps/website/src/platform/site-dir/move-sites-home.js";
+import { moveSitesHome } from "../../apps/website/src/platform/site-dir/moves.js";
 /** Parse this mover's flags without performing discovery or I/O.
  * @returns Dry-run/apply mode, help mode and repeatable checkout folder names (empty means all).
  * @throws TypeError for unknown flags, positional arguments or missing site values.

@@ -57,6 +57,11 @@ import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 export const SITE_NAME_PATTERN = /^[a-z0-9-]+$/;
 const MAX_SITE_NAME_LENGTH = 100;
 
+/** Test the folder segment as supplied. Creation trims it separately. */
+export function isSiteFolderName({ name }: { name: string }, _optional = {}): boolean {
+  return name.length <= MAX_SITE_NAME_LENGTH && SITE_NAME_PATTERN.test(name);
+}
+
 export interface SiteListEntry {
   /** The folder name under `sites/` — also the stable identifier `activateSite`'s route takes. */
   name: string;
@@ -143,7 +148,7 @@ function readSiteCandidate({ dir }: { dir: string }): ReturnType<typeof readSite
 function routeName({ basename, siteId }: { basename: string; siteId: string }, { usedNames }: { usedNames: ReadonlySet<string> }): string {
   // Arbitrary adopted folders can share basenames or contain spaces. The marker ID supplies a
   // safe route identifier in those cases; no caller ever supplies an arbitrary filesystem path.
-  return SITE_NAME_PATTERN.test(basename) && basename.length <= MAX_SITE_NAME_LENGTH && !usedNames.has(basename) ? basename : siteId;
+  return isSiteFolderName({ name: basename }) && !usedNames.has(basename) ? basename : siteId;
 }
 
 /** Folder-name validation (distinct from `initSite`'s own `--name` display-name rule — see
@@ -151,7 +156,7 @@ function routeName({ basename, siteId }: { basename: string; siteId: string }, {
 function validateSiteName({ name }: { name: string }, _optional = {}): string {
   assertPortableSiteName({ name });
   const trimmed = name.trim();
-  if (trimmed.length === 0 || trimmed.length > MAX_SITE_NAME_LENGTH || !SITE_NAME_PATTERN.test(trimmed)) {
+  if (!isSiteFolderName({ name: trimmed })) {
     throw new ValidationError({ message: `createSite: name must be 1..${MAX_SITE_NAME_LENGTH} lowercase letters, digits, and dashes` });
   }
   return trimmed;

@@ -2,10 +2,10 @@ import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 /** CMS local-site lifecycle policy. Effects stay behind the host process port; no spawn on import.
  * Capacity and folder mutations share one lane so concurrent requests cannot trash a starting site.
  */
-import { SITE_NAME_PATTERN } from "./site-registry.js";
-import type { LocalSiteIntentPort } from "./local-site-intent.js";
+import { isSiteFolderName } from "./site-registry.js";
+import { FIRST_LOCAL_SITE_PORT, LAST_LOCAL_SITE_PORT, type LocalSiteIntentPort } from "./local-site-intent.js";
 
-export type LocalSiteStatus = "starting" | "running" | "stopped" | "crashed";
+type LocalSiteStatus = "starting" | "running" | "stopped" | "crashed";
 export interface LocalSiteState {
   name: string; status: LocalSiteStatus; pid: number | null; port: number | null;
   daemonPort: number | null; adminUrl: string | null;
@@ -55,7 +55,7 @@ interface Entry { state: LocalSiteState; child?: LocalSiteProcess; cancel?: () =
 
 /** Validate before a name reaches a path or command. @complexity O(n), bounded to 100 chars. */
 export function assertLocalSiteName({ name }: { name: string }, _optional = {}): void {
-  if (name.length < 1 || name.length > 100 || !SITE_NAME_PATTERN.test(name)) throw new LocalSiteError({ code: "VALIDATION_ERROR" });
+  if (!isSiteFolderName({ name })) throw new LocalSiteError({ code: "VALIDATION_ERROR" });
 }
 
 /** Create a host-owned lifecycle with a bounded scan and DI effects. @complexity O(s) per list/cap. */
@@ -65,7 +65,7 @@ export function createLocalSiteSupervisor(
   { maxConcurrent?: number; excludedPorts?: readonly number[]; readyAttempts?: number; devSession?: string; evictIdle?: boolean; intentPort?: LocalSiteIntentPort } = {},
 ): LocalSiteSupervisorPort {
   assertSiteLimit({ maxConcurrent });
-  const apiPorts = rememberedApiPorts({ intentPort }, { devSession, evictIdle });
+  const apiPorts = rememberedApiPorts({ intentPort, devSession, evictIdle });
   const supervisorState: LocalSupervisorState = {
     processPort, servingName, scheme, maxConcurrent, readyAttempts, devSession, evictIdle, intentPort,
     entries: new Map(), apiPorts, reserved: new Set([3000, 5173, 4319, ...excludedPorts, ...apiPorts.values()]),
@@ -83,12 +83,12 @@ function assertSiteLimit({ maxConcurrent }: { maxConcurrent: number }, _optional
  * @complexity O(s) for s persisted ports.
  */
 function rememberedApiPorts(
-  { intentPort }: { intentPort: LocalSiteIntentPort },
-  { devSession, evictIdle = false }: { devSession?: string; evictIdle?: boolean } = {},
+  { intentPort, devSession, evictIdle }: { intentPort: LocalSiteIntentPort; devSession: string | undefined; evictIdle: boolean },
+  _optional = {},
 ): Map<string, number> {
   const stored = devSession && evictIdle ? intentPort.read() : undefined;
-  return new Map<string, number>(stored?.session === devSession
-    ? Object.entries(stored?.ports ?? {}).map(([name, site]) => [name, site.port]) : []);
+  return new Map(stored && stored.session === devSession
+    ? Object.entries(stored.ports ?? {}).map(([name, site]) => [name, site.port]) : []);
 }
 
 /** Readiness failures are bounded local misses, never a crash on their own. */
@@ -151,7 +151,7 @@ interface LocalSupervisorState {
       supervisorState.reserved.add(preferred);
       return preferred;
     }
-    for (let port = 3101; port < 4101; port++) {
+    for (let port = FIRST_LOCAL_SITE_PORT; port <= LAST_LOCAL_SITE_PORT; port++) {
       if (supervisorState.reserved.has(port) || !(await supervisorState.processPort.isPortFree({ port }))) continue;
       supervisorState.reserved.add(port);
       return port;

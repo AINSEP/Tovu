@@ -32,16 +32,9 @@ export function createTovuVaultKinds(
   { policy }: { policy: Pick<TovuVaultPolicy, "validateMeta"> },
   _optional: Record<string, never> = {},
 ): { metaParsers: VaultMetaParsers } {
-  return { metaParsers: createHostMetaParsers({ policy }) };
-}
-
-/** Jini's parsers with one host parser per kind; only the policy's metadata decision is consulted.
- * @complexity O(kinds) setup; no I/O.
- */
-function createHostMetaParsers({ policy }: { policy: Pick<TovuVaultPolicy, "validateMeta"> }, _optional = {}): VaultMetaParsers {
   const base = createVaultMetaParsers({});
   const parsers = Object.fromEntries([...VAULT_KINDS, "custom" as const].map(kind => [kind, createHostParser({ kind, base, policy })]));
-  return createVaultMetaParsers({}, { parsers: parsers as VaultMetaParsers });
+  return { metaParsers: createVaultMetaParsers({}, { parsers: parsers as VaultMetaParsers }) };
 }
 
 /** One kind's host parser. Jini hands it a JSON-safe clone that already passed its own checks.
@@ -94,7 +87,7 @@ export function createTovuStoreVault(required: {
 }
 
 // Immutable registration; feature stores validate their inputs, these parsers also validate reads.
-export const storeMetaParsers = createHostMetaParsers({ policy: { validateMeta: ({ meta }) => meta } });
+export const { metaParsers: storeMetaParsers } = createTovuVaultKinds({ policy: { validateMeta: ({ meta }) => meta } });
 
 /** Parse complete feature metadata through the same registration used by the vault service. */
 export function parseTovuStoreMeta(input: { kind: "media-provider" | "vendor" | "custom" | "site-assistant" | "personal-execution" | "api-connection"; meta: unknown; provider?: string | null }, _options = {}): VaultMeta {

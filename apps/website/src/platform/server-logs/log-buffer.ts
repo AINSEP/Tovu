@@ -17,7 +17,7 @@
 
 import type { ServerLogEntry, ServerLogLevel, ServerLogMetadata, ServerLogSource } from "@jini-ai/core/contracts/site/platform-server-logs";
 
-export interface ServerLogAppendInput {
+interface ServerLogAppendInput {
   readonly level: ServerLogLevel;
   readonly source: ServerLogSource;
   readonly message: string;

@@ -2,7 +2,7 @@ import { sql } from "kysely";
 
 import type { ContentKernel } from "../db/content-kernel.js";
 import { openPgliteKernel } from "../db/kernel/drivers/pglite.js";
-import { acquireOwnerLock, PgliteOwnerLockedError, runningPgliteOwner } from "../db/kernel/drivers/pglite-owner.js";
+import { acquireOwnerLock, runningPgliteOwner } from "../db/kernel/drivers/pglite-owner.js";
 import { copyServedPgliteTo, storageOps } from "../db/kernel/ops.js";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { copyPgliteSourceTo } from "@jini-ai/db/pglite";
@@ -42,16 +42,9 @@ async function copySource({ sourceDataDir, targetDataDir }: { sourceDataDir: str
   await copyPgliteSourceTo({ sourceDataDir, targetDataDir, ports: {
     runningOwner: ({ dataDir }) => runningPgliteOwner({ dataDir }),
     copyServed: ({ owner, targetPath }) => copyServedPgliteTo({ owner, targetPath }),
-    acquireOwnerLock: ({ dataDir }) => {
-      try {
-        return acquireOwnerLock({ dataDir });
-      } catch (err) {
-        if (err instanceof PgliteOwnerLockedError) {
-          throw new ValidationError({ message: `the site being duplicated is running (process ${err.pid ?? "unknown"}); stop it, or duplicate it from inside that site, then retry` });
-        }
-        throw err;
-      }
-    },
+    acquireOwnerLock: ({ dataDir }) => acquireOwnerLock({ dataDir }, {
+      lockError: ({ pid }) => new ValidationError({ message: `the site being duplicated is running (process ${pid ?? "unknown"}); stop it, or duplicate it from inside that site, then retry` }),
+    }),
     openStopped: ({ dataDir }) => openPgliteKernel<unknown>({ dataDir }),
     copyStopped: ({ source, targetPath }) => storageOps({ kernel: source }).copyTo(targetPath),
   } });

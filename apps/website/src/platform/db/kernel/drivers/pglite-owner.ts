@@ -4,6 +4,7 @@ import { PGlite } from "@electric-sql/pglite";
 import {
   acquireOwnerLock as jiniAcquireOwnerLock,
   defaultPgliteSocketDir as jiniDefaultPgliteSocketDir,
+  PgliteOwnerLockedError,
   startPgliteOwner as jiniStartPgliteOwner,
   type PgliteOwner,
 } from "@jini-ai/db/pglite";
@@ -18,9 +19,17 @@ export function defaultPgliteSocketDir({ dataDir }: { dataDir: string }, { home 
   return jiniDefaultPgliteSocketDir({ dataDir, runDirName: "tovu" }, home === undefined ? {} : { home });
 }
 
-/** Use Jini's shared owner state with Tovu's historical lock filename. */
-export function acquireOwnerLock({ dataDir }: { dataDir: string }, _optional: Record<string, never> = {}): () => void {
-  return jiniAcquireOwnerLock({ dataDir, lockFileName: OWNER_LOCK_FILE });
+/** Use Tovu's historical lock filename and let callers translate only the typed lock refusal. */
+export function acquireOwnerLock(
+  { dataDir }: { dataDir: string },
+  { lockError }: { lockError?: (required: PgliteOwnerLockedError) => Error } = {},
+): () => void {
+  try {
+    return jiniAcquireOwnerLock({ dataDir, lockFileName: OWNER_LOCK_FILE });
+  } catch (error) {
+    if (lockError && error instanceof PgliteOwnerLockedError) throw lockError(error);
+    throw error;
+  }
 }
 
 /** Inject Tovu's driver and literal namespaces without changing the old caller contract. */

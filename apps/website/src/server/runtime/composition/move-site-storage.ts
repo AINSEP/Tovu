@@ -4,7 +4,7 @@ import path from "node:path";
 import type { CopiedTable } from "@jini-ai/db/kernel/store-copy";
 import { copyPgStore, nonEmptyTables } from "#src/platform/db/site-store-copy";
 import { openPgliteKernel } from "#src/platform/db/kernel/drivers/pglite";
-import { acquireOwnerLock, PgliteOwnerLockedError } from "#src/platform/db/kernel/drivers/pglite-owner";
+import { acquireOwnerLock } from "#src/platform/db/kernel/drivers/pglite-owner";
 import { openPostgresKernel } from "#src/platform/db/kernel/drivers/postgres";
 import { storageOps } from "#src/platform/db/kernel/ops";
 import { type KyselyKernel } from "@jini-ai/db/kernel";
@@ -77,18 +77,6 @@ function requirePgliteDataDir({ siteDir, meta }: { siteDir: string; meta: Record
   return dataDir;
 }
 
-/** Translate only the shared owner's running-site refusal; other failures propagate. O(1). */
-function lockStoppedSite({ dataDir }: { dataDir: string }, _options = {}): () => void {
-  try {
-    return acquireOwnerLock({ dataDir });
-  } catch (err) {
-    if (err instanceof PgliteOwnerLockedError) {
-      throw new ValidationError({ message: `storage move: the site is running (process ${err.pid ?? "unknown"}); stop it, then move it` });
-    }
-    throw err;
-  }
-}
-
 /**
  * Moves the PGlite site in `siteDir` onto the Postgres database `connectionString` names (see this
  * file's header for the order).
@@ -103,7 +91,9 @@ export async function moveSiteStorage(required: MoveSiteStorageRequired, optiona
   const { siteDir, connectionString, secretRef } = required;
   const meta = readMeta({ siteDir });
   const dataDir = requirePgliteDataDir({ siteDir, meta });
-  const release = lockStoppedSite({ dataDir });
+  const release = acquireOwnerLock({ dataDir }, {
+    lockError: ({ pid }) => new ValidationError({ message: `storage move: the site is running (process ${pid ?? "unknown"}); stop it, then move it` }),
+  });
   let source: KyselyKernel<unknown> | undefined;
   let target: KyselyKernel<unknown> | undefined;
   try {
