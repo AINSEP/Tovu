@@ -8,7 +8,9 @@ import { TooltipLayer } from '@jini-ai/ui';
 import { mountRenderer } from '@jini-ai/ui/browser';
 import { UiKitProvider } from '@jini-ai/ui/react-kit';
 import { uiKit } from './jini-kits.js';
-import { ChatSurfacesProvider } from '@jini-ai/chat/react';
+import { bindDesktopSiteToolSurfaces } from './desktop-site-tool-surfaces.js';
+import { runnerInventoryBridge } from './runner-api.js';
+import { ChatSurfacesProvider, registerMcpUiSurfaceRenderer } from '@jini-ai/chat/react';
 import { chatSurfaces } from './jini-surfaces.js';
 import { App } from './App.js';
 import { installShellErrorReporting } from './product-telemetry.js';
@@ -22,6 +24,9 @@ import './app.css';
 import './SharedKeys.css';
 
 installShellErrorReporting({ target: window });
+const releaseSiteToolSurfaces = bindDesktopSiteToolSurfaces({ hostOrigin: window.location.origin,
+  getBridge: runnerInventoryBridge, register: registerMcpUiSurfaceRenderer });
+window.addEventListener("pagehide", releaseSiteToolSurfaces, { once: true });
 // P11 ST-18a.T: undefined while STORAGE_SHEET_ENABLED is off, so the sites home shows no Storage entry.
 const storageSheet = storageSheetSlot({ enabled: STORAGE_SHEET_ENABLED, bridge: (window as { tovuStorageSheet?: StorageSheetBridge }).tovuStorageSheet });
 mountRenderer({
