@@ -36,7 +36,7 @@ const SITE_TRASH_POLICY: SiteTrashPolicy = { resolveSiteSubtitle, resolveTrashCa
 const SITE_CARD_KIT: SitesCardKit<SitesListController> = { SiteCard, SiteCardPin, SiteCardStatus, SiteListToolbar };
 const SITES_EMPTY_STATE = { leadKey: "A folder appears here once Tovu has created it.", newSiteHref: "/admin/sites?tab=new" };
 
-export interface AllSitesTabProps {
+interface AllSitesTabProps {
   sites: AdminSiteListEntry[];
   snapshot: AdminSitesSnapshot;
   switchingEnabled: boolean;

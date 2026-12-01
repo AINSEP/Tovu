@@ -5,7 +5,7 @@ import type { AdminSiteListEntry, AdminSitesSnapshot } from "@jini-ai/core/contr
 import type { LocalSitesController } from "@jini-ai/admin/screens/sites/use-local-sites.hooks";
 
 import type { TabBarTab } from "@jini-ai/ui/tab-strip";
-import { siteRegistration, siteRowState, siteRowStateLabelKey, siteRowStateToneClass } from "./rules";
+import { siteRegistration, siteRowState, siteRowStateDisplay } from "./rules";
 
 import { type Translate, resolveActiveTabId, interpolate } from '@jini-ai/core/text';
 /**
@@ -68,7 +68,7 @@ const PROCESS_STATUS_PILLS = {
 
 /** One grid card's `state` badge: the tone class and copy key together, so `Sites.tsx`'s
  *  `SiteCard` consumes one function's result rather than composing
- *  `siteRowStateToneClass`/`siteRowStateLabelKey` on top of its own `siteRowState` call. */
+ *  `siteRowStateDisplay` on top of its own `siteRowState` call. */
 function resolveSiteStateDisplay(
   { site, snapshot }: { site: AdminSiteListEntry; snapshot: AdminSitesSnapshot }, _optional: Record<string, never> = {},
 ): { toneClass: string; labelKey: string } {
@@ -77,7 +77,7 @@ function resolveSiteStateDisplay(
   if (state !== "serving" && local && local.status !== "stopped") {
     return PROCESS_STATUS_PILLS[local.status];
   }
-  return { toneClass: siteRowStateToneClass({ state }), labelKey: siteRowStateLabelKey({ state }) };
+  return siteRowStateDisplay({ state });
 }
 
 /**

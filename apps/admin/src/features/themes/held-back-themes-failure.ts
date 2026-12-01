@@ -2,7 +2,7 @@ import { formatUserFacingError, type UserFacingError } from "@jini-ai/core";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import type { Translate } from "@jini-ai/core/text";
 
-import { ApiError, describeApiError } from "../../lib/admin-http/request";
+import { ApiError, apiErrorIdOf, describeApiError } from "../../lib/admin-http/request";
 
 /**
  * @file Plain-words copy for what the held-back-themes routes refuse with (A452 contract codes).
@@ -27,11 +27,6 @@ export interface HeldBackFailure {
   report: UserFacingError | null;
 }
 
-/** The server's `errorId` (the `ERR-` reference), when the body carries one. */
-function errorIdOf(error: unknown): string | undefined {
-  return error instanceof ApiError && typeof error.body?.errorId === "string" ? error.body.errorId : undefined;
-}
-
 /** `problems` from a `CHECK_FAILED` body, keeping only strings. */
 function problemsOf(error: ApiError): string[] {
   const problems = error.body?.problems;
@@ -54,7 +49,7 @@ export function heldBackFailure(
   const known = error instanceof ApiError && error.code !== undefined ? MESSAGE_BY_CODE[error.code] : undefined;
   if (known !== undefined && error instanceof ApiError) return { message: t(known), problems: problemsOf(error), report: null };
   const message = describeApiError({ e: error, fallback: t(fallbackKey) });
-  const errorId = errorIdOf(error);
+  const errorId = apiErrorIdOf({ error });
   if (errorId === undefined) return { message, problems: [], report: null };
   const report = formatUserFacingError(
     { message, action: t("Try again, and report this reference if it keeps happening."), step: "held-back-themes", cause: error },

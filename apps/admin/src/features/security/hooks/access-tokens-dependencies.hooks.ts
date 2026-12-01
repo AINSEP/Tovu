@@ -2,7 +2,7 @@ import type { AdminCustomCredentialsSnapshot, AdminPublishCredentialsSnapshot } 
 import { securityApi } from "@/features/security/security-host-ports";
 import { deploymentApi } from "@/features/deployment/deployment-host-ports";
 import type { AdminSourceControlCredentialsSnapshot } from "@jini-ai/admin/source-control/api/source-control-api.types";
-import { sourceControlApi } from "@/features/source-control/source-control-host-ports";
+import { sourceControlApi, sourceControlCredentials } from "@/features/source-control/source-control-host-ports";
 import { providersApi } from "@/features/providers/providers-host-ports";
 import type { AccessTokensPort } from "@jini-ai/admin/security/host/hooks/access-tokens-port.hooks";
 
@@ -20,12 +20,7 @@ export const defaultAccessTokensPort: AccessTokensPort = {
     update: ({ id, input }, _optional = {}) => securityApi.updatePublishCredential({ id, input }).then((res) => res.credential),
     remove: ({ id }, _optional = {}) => securityApi.deletePublishCredential({ id }),
   },
-  sourceControl: {
-    list: () => sourceControlApi.listSourceControlCredentials(),
-    create: (input, _optional = {}) => sourceControlApi.createSourceControlCredential(input).then((res) => res.credential),
-    update: ({ id, input }, _optional = {}) => sourceControlApi.updateSourceControlCredential({ id, input }).then((res) => res.credential),
-    remove: ({ id }, _optional = {}) => sourceControlApi.deleteSourceControlCredential({ id }),
-  },
+  sourceControl: sourceControlCredentials,
   custom: {
     list: () => securityApi.listCustomCredentials(),
     useKey: (input, _optional = {}) => providersApi.useProjectKey(input),

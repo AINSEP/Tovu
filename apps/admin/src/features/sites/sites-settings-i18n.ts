@@ -1,5 +1,3 @@
-import { createDictionaryTranslator } from '@jini-ai/core/text';
-
 /** Settings copy merges into the existing Sites translator; paths and app names remain data. */
 export const SITES_SETTINGS_DICT: Record<string, Record<string, string>> = {
   "pt-BR": {
@@ -549,5 +547,3 @@ export const SITES_SETTINGS_DICT: Record<string, Record<string, string>> = {
     "{provider} syncs this folder. Store databases in app-data to prevent corruption.": "{provider} bu klasörü eşitler. Bozulmayı önlemek için veritabanlarını uygulama verilerinde saklayın."
   }
 };
-
-export const t = createDictionaryTranslator({ featureDictionary: SITES_SETTINGS_DICT });

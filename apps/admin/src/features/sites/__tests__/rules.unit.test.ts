@@ -8,8 +8,7 @@ import {
   siteNameErrorKey,
   siteRegistration,
   siteRowState,
-  siteRowStateLabelKey,
-  siteRowStateToneClass,
+  siteRowStateDisplay,
   siteWriteErrorKey,
   sitesInDisplayOrder,
 } from "../rules";
@@ -79,15 +78,15 @@ describe("siteRowState", () => {
 
 describe("siteRowState presentation", () => {
   it("never labels a pending row with the serving copy", () => {
-    expect(siteRowStateLabelKey({ state: "pending-restart" })).toBe("Default for next launch");
-    expect(siteRowStateLabelKey({ state: "serving" })).toBe("Serving now");
-    expect(siteRowStateLabelKey({ state: "idle" })).toBe("Not in use");
+    expect(siteRowStateDisplay({ state: "pending-restart" }).labelKey).toBe("Default for next launch");
+    expect(siteRowStateDisplay({ state: "serving" }).labelKey).toBe("Serving now");
+    expect(siteRowStateDisplay({ state: "idle" }).labelKey).toBe("Not in use");
   });
 
   it("gives pending a warning tone, not the ok tone that would read as 'switched'", () => {
-    expect(siteRowStateToneClass({ state: "pending-restart" })).toBe("status-warning");
-    expect(siteRowStateToneClass({ state: "serving" })).toBe("status-ok");
-    expect(siteRowStateToneClass({ state: "idle" })).toBe("status-neutral");
+    expect(siteRowStateDisplay({ state: "pending-restart" }).toneClass).toBe("status-warning");
+    expect(siteRowStateDisplay({ state: "serving" }).toneClass).toBe("status-ok");
+    expect(siteRowStateDisplay({ state: "idle" }).toneClass).toBe("status-neutral");
   });
 });
 

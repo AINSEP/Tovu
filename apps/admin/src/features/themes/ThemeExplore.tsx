@@ -1,5 +1,4 @@
 import type { ThemePagePublishState } from "../pages/lib/theme-page-publish-state";
-import { createThemePublishClick } from "./ThemeExplore.hooks";
 import { themeExplorePreviewMode, useThemeExplorePreview, type ThemeExplorePreviewMode } from "./hooks/use-theme-explore-preview.hooks";
 import { WiredThemePreviewReloadButton } from "./ThemePreviewReloadButton";
 import { type KeyboardEvent, type MouseEvent, type RefObject, type SyntheticEvent } from "react";
@@ -86,7 +85,7 @@ import { type Translate, splitOnPlaceholders } from '@jini-ai/core/text';
  * fullscreen-dialog tests assert REAL DOM behavior (`aria-pressed` flipping, the dialog's `open`
  * attribute, focus returning to the trigger) that only a live `useState` can drive under that fake.
  */
-export interface ThemeExploreProps {
+interface ThemeExploreProps {
   /** Theme id from `?theme=`. */
   themeId: string;
   /**
@@ -124,31 +123,11 @@ function isApplePlatform(): boolean {
   return /mac|iphone|ipad|ipod/i.test(navigator.platform ?? "");
 }
 
-const VIEWS: ReadonlyArray<{ key: ThemeExploreView; label: string }> = [
-  { key: "preview", label: "Preview" },
-  { key: "html", label: "HTML" },
+/** Tab ids are shared by rendering and the keyboard navigation helpers. */
+const VIEW_TABS: ReadonlyArray<{ id: ThemeExploreView; label: string }> = [
+  { id: "preview", label: "Preview" },
+  { id: "html", label: "HTML" },
 ];
-
-/** {@link VIEWS} carrying the `id` that `TabBar.hooks.tsx`'s WAI-ARIA tabs helpers key on, so this
- *  hand-rolled `role="tablist"` row gets the same arrow/Home/End keys and roving tab stop `TabBar`
- *  has (a35ce9f12) without becoming a `<TabBar>` — same treatment `PageEditor.tsx`'s identical
- *  `.segmented` view row takes. `label` is the untranslated key; only `id` is read here. */
-const VIEW_TABS = VIEWS.map((entry) => ({ ...entry, id: entry.key }));
-
-/**
- * The Preview tab's "nothing to show" message when no file is selected.
- *
- * 2026-08-17: `previewSrcFor` now returns a real URL for every file kind (page/partial/template
- * through their own routes, everything else — CSS/JS/JSON/`other`/assets, readable or not — via the
- * raw `/theme-assets/` URL), so `previewSrc === null` only happens for the `!file` case: nothing
- * selected yet. This message is purely the empty-selection state now, not a "nothing to render for
- * this file type" state.
- *
- * @complexity O(1).
- */
-function themeExplorePreviewNotice(t: Translate): string {
-  return t("Select a file to preview.");
-}
 
 /**
  * Whether the Save button should be offered at all for the selected file — `undefined` (nothing
@@ -168,18 +147,9 @@ function canSaveSelectedFile({ file }: { file: ThemeExploreFile | undefined }, _
  *
  * @complexity O(1) — renders exactly one of four fixed shapes.
  */
-function ThemeExploreHtmlPane({
-  file,
-  source,
-  sourceLoaded,
-  setSource,
-  t,
-}: {
-  file: ThemeExploreFile | undefined;
-  source: string;
-  sourceLoaded: boolean;
-  setSource: (value: string) => void;
-  t: Translate;
+function ThemeExploreHtmlPane({ file, source, sourceLoaded, setSource, t }: {
+  file: ThemeExploreFile | undefined; source: string; sourceLoaded: boolean;
+  setSource: (value: string) => void; t: Translate;
 }) {
   const mode = themeExploreHtmlMode({ file, sourceLoaded });
 
@@ -193,35 +163,16 @@ function ThemeExploreHtmlPane({
     );
   }
 
-  if (mode === "unloaded") {
-    // The open file's text is not in the buffer: its read is in flight or failed (a file past the
-    // 1 MB text-read limit), or a reset returned no text. Whatever the buffer holds is not this file,
-    // so it is neither shown nor editable. The error toast carries the reason.
-    return (
-      <textarea
-        className="page-html-source"
-        value=""
-        readOnly
-        spellCheck={false}
-        aria-label={t("Theme file source (read-only)")}
-      />
-    );
-  }
-
-  if (mode === "readonly") {
-    // Readable but not editable — an `other`-group file (2026-08-29: `script` moved to the editable
-    // branch below, see `readOnlyReason`'s own doc). Shown as source (unlike the binary case above),
-    // but `readOnly` and paired with a visible reason: an editable-looking textarea next to a Save
-    // button that can never fire would be worse than either showing nothing or being honest about
-    // why.
+  if (mode === "unloaded" || mode === "readonly") {
+    // An unloaded buffer belongs to another file; only loaded read-only text gets a reason.
     return (
       <>
-        <div className="notice">{t(file?.inherited
+        {mode === "readonly" ? <div className="notice">{t(file?.inherited
           ? "This template is inherited from the bundled theme and is read-only."
-          : readOnlyReason())}</div>
+          : readOnlyReason())}</div> : null}
         <textarea
           className="page-html-source"
-          value={source}
+          value={mode === "unloaded" ? "" : source}
           readOnly
           spellCheck={false}
           aria-label={t("Theme file source (read-only)")}
@@ -292,6 +243,21 @@ function themeFileCopyLabel({ copyingPath, path, t }: { copyingPath: string | nu
   return copyingPath === path ? t("Copying…") : t("Copy");
 }
 
+/** Shared picker state and actions; selection remains the highlighted path. */
+interface ThemeExploreFilePickerInputs {
+  selected: string | null;
+  select: (path: string) => void;
+  renamingPath: string | null;
+  renameDraft: string;
+  setRenameDraft: (value: string) => void;
+  startRename: (path: string) => void;
+  cancelRename: () => void;
+  commitRename: () => void;
+  copyingPath: string | null;
+  copyFile: (path: string) => Promise<void>;
+  openDeleteConfirm: (path: string) => void;
+}
+
 /**
  * One file chip in the picker tray (a sidebar row until 2026-10-11): the filename control (or its
  * inline-rename replacement) plus the ⋮ overflow menu — 2026-08-11 owner ask (Copy/Rename).
@@ -309,41 +275,25 @@ function themeFileCopyLabel({ copyingPath, path, t }: { copyingPath: string | nu
  */
 function ThemeExploreFileRow({
   file,
-  selected,
-  select,
-  renamingPath,
-  renameDraft,
-  setRenameDraft,
-  startRename,
-  cancelRename,
-  commitRename,
-  copyingPath,
-  copyFile,
-  openDeleteConfirm,
+  picker: {
+    selected,
+    select,
+    renamingPath,
+    renameDraft,
+    setRenameDraft,
+    startRename,
+    cancelRename,
+    commitRename,
+    copyingPath,
+    copyFile,
+    openDeleteConfirm,
+  },
   agentBase,
   t,
 }: {
   file: ThemeExploreFile;
-  selected: string | null;
-  select: (path: string) => void;
-  renamingPath: string | null;
-  renameDraft: string;
-  setRenameDraft: (value: string) => void;
-  startRename: (path: string) => void;
-  cancelRename: () => void;
-  commitRename: () => void;
-  copyingPath: string | null;
-  copyFile: (path: string) => Promise<void>;
-  /** Opens the delete confirmation for this row — see `ThemeExplore`'s own `deleteTarget`/
-   *  `ConfirmDialog` for the confirmation this defers to, and `use-theme-explore.hooks.ts`'s
-   *  `openDeleteConfirm` for the client-side pre-check (a locked file surfaces a toast instead of
-   *  opening the dialog, same shape `startRename` already uses). */
-  openDeleteConfirm: (path: string) => void;
-  /** This row's own distinct handle base — computed once, across every file in every group, by
-   *  `ThemeExploreFileList` (via `buildAgentListHandles`); see `Users.tsx`'s
-   *  `UserRowProps.agentBase` for why a per-instance uniqueness search does not work here. Paths
-   *  are globally unique across groups, same reasoning `Taxonomy.tsx`'s `termHandles` documents for
-   *  its own flat, cross-group id list. */
+  picker: ThemeExploreFilePickerInputs;
+  /** Stable handle computed over every file before filtering the visible group. */
   agentBase: string;
   t: Translate;
 }) {
@@ -489,33 +439,12 @@ function ThemeExploreShowAllToggle({ groups, t }: { groups: ThemeExploreFileGrou
  * @complexity O(n) for `n` files: handle building, the group filter and the chip render are each one pass.
  */
 function ThemeExploreFileList({
-  files,
-  selected,
-  select,
-  renamingPath,
-  renameDraft,
-  setRenameDraft,
-  startRename,
-  cancelRename,
-  commitRename,
-  copyingPath,
-  copyFile,
-  openDeleteConfirm,
-  t, useThemeExploreFileGroupsHook = useThemeExploreFileGroups,
+  files, picker, t, useThemeExploreFileGroupsHook = useThemeExploreFileGroups,
 }: {
   files: ThemeExploreFile[];
-  selected: string | null;
-  select: (path: string) => void;
-  renamingPath: string | null;
-  renameDraft: string;
-  setRenameDraft: (value: string) => void;
-  startRename: (path: string) => void;
-  cancelRename: () => void;
-  commitRename: () => void;
-  copyingPath: string | null;
-  copyFile: (path: string) => Promise<void>;
-  openDeleteConfirm: (path: string) => void;
-  t: Translate; useThemeExploreFileGroupsHook?: typeof useThemeExploreFileGroups;
+  picker: ThemeExploreFilePickerInputs;
+  t: Translate;
+  useThemeExploreFileGroupsHook?: typeof useThemeExploreFileGroups;
 }) {
   // File paths are globally unique across every group (a theme's editable surface is a flat set of
   // relative paths, just displayed grouped by kind), so they disambiguate one row's menu from
@@ -525,7 +454,7 @@ function ThemeExploreFileList({
   const fileMenuHandles = buildAgentListHandles({ prefix: "theme-explore-file", ids: files.map((file) => file.path) }
   );
   const fileMenuHandleByPath = new Map(files.map((file, index) => [file.path, fileMenuHandles[index]]));
-  const groups = useThemeExploreFileGroupsHook({ files, highlightedPath: selected });
+  const groups = useThemeExploreFileGroupsHook({ files, highlightedPath: picker.selected });
   return (
     <nav className="theme-explore-files" aria-label={t("Theme files")}>
       <ThemeExploreFileGroupTabs groups={groups} t={t} />
@@ -542,17 +471,7 @@ function ThemeExploreFileList({
             return <ThemeExploreFileRow
               key={file.path}
               file={file}
-              selected={selected}
-              select={select}
-              renamingPath={renamingPath}
-              renameDraft={renameDraft}
-              setRenameDraft={setRenameDraft}
-              startRename={startRename}
-              cancelRename={cancelRename}
-              commitRename={commitRename}
-              copyingPath={copyingPath}
-              copyFile={copyFile}
-              openDeleteConfirm={openDeleteConfirm}
+              picker={picker}
               agentBase={handle}
               t={t}
             />;
@@ -1000,8 +919,6 @@ function ThemeExplorePublishToggle({
   const disabled = state.kind === "locked" || publishing;
   const reasonId = state.kind === "locked" ? "theme-explore-publish-reason" : undefined;
 
-  const handleClick = createThemePublishClick({ state, setPagePublished, dispatchPublishToggle });
-
   return (
     <div className="theme-explore-publish-toggle">
       <span className="theme-explore-publish-label">{t("Publish")}</span>
@@ -1013,7 +930,7 @@ function ThemeExplorePublishToggle({
         aria-describedby={reasonId}
         className={on ? "theme-explore-switch is-on" : "theme-explore-switch"}
         disabled={disabled}
-        onClick={handleClick}
+        onClick={() => dispatchPublishToggle({ state, setPagePublished })}
       >
         <span className="theme-explore-switch-knob" aria-hidden="true" />
       </button>
@@ -1075,7 +992,7 @@ function ThemeExploreMainPane({
     );
   }
   if (previewSrc === null) {
-    return <div className="notice">{themeExplorePreviewNotice(t)}</div>;
+    return <div className="notice">{t("Select a file to preview.")}</div>;
   }
   return <ThemeExplorePreview src={previewSrc} width={previewWidth} title={t("Theme preview")} />;
 }
@@ -1339,17 +1256,8 @@ function ThemeExploreContent({
       <div className="theme-explore">
         <ThemeExploreFileList
           files={files}
-          selected={highlightedPath}
-          select={select}
-          renamingPath={renamingPath}
-          renameDraft={renameDraft}
-          setRenameDraft={setRenameDraft}
-          startRename={startRename}
-          cancelRename={cancelRename}
-          commitRename={commitRename}
-          copyingPath={copyingPath}
-          copyFile={copyFile}
-          openDeleteConfirm={openDeleteConfirm}
+          picker={{ selected: highlightedPath, select, renamingPath, renameDraft, setRenameDraft,
+            startRename, cancelRename, commitRename, copyingPath, copyFile, openDeleteConfirm }}
           t={t}
         />
 
@@ -1359,13 +1267,13 @@ function ThemeExploreContent({
               <div className="segmented" role="tablist" aria-label={t("Editor view")} onKeyDown={onViewTabsKeyDown}>
                 {VIEW_TABS.map((entry) => (
                   <button
-                    key={entry.key}
+                    key={entry.id}
                     type="button"
                     role="tab"
-                    aria-selected={view === entry.key}
-                    className={view === entry.key ? "is-active" : undefined}
+                    aria-selected={view === entry.id}
+                    className={view === entry.id ? "is-active" : undefined}
                     tabIndex={resolveTabBarTabIndex({ tabs: VIEW_TABS, activeId: view, tab: entry })}
-                    onClick={() => setView(entry.key)}
+                    onClick={() => setView(entry.id)}
                   >
                     {t(entry.label)}
                   </button>

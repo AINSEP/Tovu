@@ -34,7 +34,7 @@ const MAX_SITE_NAME_LENGTH = 100;
 /** What a row's badge says. Deliberately three states, not two: "the operator asked for this" and
  *  "the server is serving this" are different facts, and collapsing them is the exact lie this
  *  screen must not tell. */
-export type SiteRowState = "serving" | "pending-restart" | "idle";
+type SiteRowState = "serving" | "pending-restart" | "idle";
 
 /**
  * Which of the three states one listed site is in, decided from the server snapshot alone.
@@ -61,24 +61,17 @@ export function siteRowState({ site, snapshot }: { site: AdminSiteListEntry; sna
   return "idle";
 }
 
-/** The English copy for a {@link SiteRowState} — a key in `sites-i18n.ts`, resolved by the caller's
- *  bound `t`. Kept next to the state it describes so a new state cannot be added without one.
- *
- *  @complexity Time/space: O(1). */
-export function siteRowStateLabelKey({ state }: { state: SiteRowState }, _optional: Record<string, never> = {}): string {
-  if (state === "serving") return "Serving now";
-  if (state === "pending-restart") return "Default for next launch";
-  return "Not in use";
-}
+/** One badge description per state; pending stays amber until the server serves it. */
+const SITE_STATE_DISPLAY: Record<SiteRowState, { labelKey: string; toneClass: string }> = {
+  serving: { labelKey: "Serving now", toneClass: "status-ok" },
+  "pending-restart": { labelKey: "Default for next launch", toneClass: "status-warning" },
+  idle: { labelKey: "Not in use", toneClass: "status-neutral" },
+};
 
-/** The `status-*` modifier for a {@link SiteRowState}. `pending-restart` is `warning`, not `ok`:
- *  nothing has happened yet, and a green badge would read as "switched".
- *
- *  @complexity Time/space: O(1). */
-export function siteRowStateToneClass({ state }: { state: SiteRowState }, _optional: Record<string, never> = {}): string {
-  if (state === "serving") return "status-ok";
-  if (state === "pending-restart") return "status-warning";
-  return "status-neutral";
+export function siteRowStateDisplay({ state }: { state: SiteRowState }, _optional: Record<string, never> = {}): { labelKey: string; toneClass: string } {
+  // Unknown wire values, including object-prototype names, retain the idle badge.
+  const view = Object.hasOwn(SITE_STATE_DISPLAY, state) ? SITE_STATE_DISPLAY[state] : SITE_STATE_DISPLAY.idle;
+  return { ...view };
 }
 
 /**
@@ -92,7 +85,7 @@ export function siteRowStateToneClass({ state }: { state: SiteRowState }, _optio
  * directory it is serving, and `currentSite.listed` is precisely "that directory is a registered
  * site". So `serving && !listed` is the same predicate, computed from data already typed.
  */
-export type SiteRegistration = "registered" | "unregistered";
+type SiteRegistration = "registered" | "unregistered";
 
 /**
  * {@link SiteRegistration} for one row.
@@ -213,7 +206,7 @@ export function sitesInDisplayOrder(snapshot: AdminSitesSnapshot, _optional: Rec
 }
 
 /** The three snapshot-derived values the Sites screen renders from — see {@link readSnapshot}. */
-export interface SnapshotView {
+interface SnapshotView {
   /** Rows in render order, empty before the first load. */
   sites: AdminSiteListEntry[];
   /** The deployment capability flag; `false` before the first load, so nothing offers a write it

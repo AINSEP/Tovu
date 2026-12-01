@@ -6408,7 +6408,7 @@ body:has(.jini-agent-plugin-source-modal) .chat-fab { display: none; }
  * stylesheet is append-only for concurrent work). No markup fact moves: the same two facts render,
  * in the same order, from the same functions.
  *
- * 1. The HEAD IS the status strip. The state badge keeps its tone class (so `siteRowStateToneClass`
+ * 1. The HEAD IS the status strip. The state badge keeps its tone class (so `siteRowStateDisplay`
  *    still decides the color) but drops the pill chrome — no fill, no padding — and gains a dot in
  *    `currentColor`; the BAND takes the tone instead: `--ok-bg` for the serving card (the "green
  *    active" strip the owner asked for on 2026-09-05), `--warning-bg` for a pending restart,

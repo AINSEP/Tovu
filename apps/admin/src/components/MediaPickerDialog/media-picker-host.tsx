@@ -3,7 +3,7 @@ import { ErrorNotice } from "@jini-ai/ui/panel-kit";
 import { useCachedLoader } from "@jini-ai/ui/fetch-query";
 import { useJiniMediaPicker } from "@jini-ai/admin/shell/components/MediaPickerDialog/JiniMediaPicker.hooks";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
-import { ApiError } from "../../lib/admin-http/request";
+import { apiErrorIdOf } from "../../lib/admin-http/request";
 import { useHostMediaPicker } from "../../integrations/jini-admin/module-context";
 import { defaultMediaPickerPort, useWiredMediaPickerDialog } from "./media-picker-dependencies.hooks";
 import { useAdminLocale } from "../../hooks/use-admin-locale.hooks";
@@ -37,7 +37,7 @@ export interface MediaPickerDialogProps {
 export const jiniMediaPickerHostArgs = {
   port: defaultMediaPickerPort,
   errorRedaction: TOVU_ERROR_REDACTION_OPTIONS,
-  errorIdOf: (cause: unknown) => cause instanceof ApiError && typeof cause.body?.errorId === "string" ? cause.body.errorId : undefined,
+  errorIdOf: (cause: unknown) => apiErrorIdOf({ error: cause }),
   useCachedLoader,
 };
 
