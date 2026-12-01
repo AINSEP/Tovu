@@ -123,9 +123,11 @@ test("disconnecting a legacy preflight aborts plugin preparation and preserves p
 });
 
 test("BYOK composition rechecks durable plugin-run liveness when an attempt observer fails", { timeout: 5000 }, async t => {
-  const deps = createRouteDeps();
+  const base = createRouteDeps();
+  // The lazy ledger builds a durable facade on each read. Observe the one composition receives.
+  const store = base.chatRunLedger.durable!;
+  const deps = { ...base, chatRunLedger: { ...base.chatRunLedger, durable: store } };
   await deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: "member" }).create({ id: "observer-chat" });
-  const store = deps.chatRunLedger.durable!;
   const accepted = await store.accept({ conversationId: "observer-chat", messageId: "observer-answer", runId: "observer-run",
     principalId: "member", workspaceId: deps.workspaceId, now: 7, request: { contextRef: "{}" } }, {});
   assert.notEqual(accepted, null);

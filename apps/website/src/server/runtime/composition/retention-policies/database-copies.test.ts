@@ -53,7 +53,8 @@ test("measurement sums every ops folder and cleanup shares one removal limit acr
   assert.deepEqual(await policy.measure(), { bytes: 67, items: 6 });
   assert.deepEqual(await policy.sweep({ now: 0 }), { removed: 3, freedBytes: 37 });
   assert.deepEqual(await names(first), [stamp(3)]);
-  assert.deepEqual(await names(second), [stamp(5), stamp(6)]);
+  // The shared selector returns expired copies newest first; the remaining budget removes day 5.
+  assert.deepEqual(await names(second), [stamp(4), stamp(6)]);
   assert.deepEqual(await policy.measure(), { bytes: 30, items: 3 });
 });
 

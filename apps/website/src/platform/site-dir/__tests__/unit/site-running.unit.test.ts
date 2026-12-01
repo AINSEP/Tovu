@@ -175,7 +175,8 @@ for (const failure of ["absent", "unreadable"] as const) {
       assert.equal(lease.isHeld(), false, "uncertain ownership must refuse maintenance");
       unavailable = false;
       assert.equal(lease.isHeld(), true, "a later check must read the recovered record");
-      assert.deepEqual(paths, [{ path: dir }]);
+      // workspace.claim uses this.running too; the owner then obtains its checking lock.
+      assert.deepEqual(paths, [{ path: dir }, { path: dir }]);
       assert.deepEqual(reads, [{}, {}, {}]);
       assert.deepEqual(readSiteRunning({ dir }, { workspace }), original, "probing must preserve the owner's lease");
     } finally {

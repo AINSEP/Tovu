@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 
 /**
@@ -30,7 +31,7 @@ test("the Handlebars worker entry posts one controlled reply for malformed worke
 });
 
 test("the Handlebars worker removes both real template require hooks while preserving the JSON loader", { timeout: 30_000 }, async t => {
-  // Give the ESM entry a real CommonJS require capability, as a CJS embedding host can.
+  // Use the source sandbox's CJS bootstrap so the entry's .js imports resolve to TypeScript.
   // All globals and loader changes belong to this disposable worker, never the test process.
   const script = `
     const assert = require("node:assert/strict");
@@ -41,16 +42,15 @@ test("the Handlebars worker removes both real template require hooks while prese
     assert.equal(typeof extensions[".hbs"], "function");
     assert.equal(typeof extensions[".handlebars"], "function");
     assert.equal(typeof jsonLoader, "function");
-    globalThis.require = require;
-    import(${JSON.stringify(new URL("../handlebars-worker.ts", import.meta.url).href)}).then(() => {
-      parentPort.postMessage({
-        hbs: Object.hasOwn(extensions, ".hbs"),
-        handlebars: Object.hasOwn(extensions, ".handlebars"),
-        jsonLoaderPreserved: extensions[".json"] === jsonLoader,
-      });
+    require("tsx/cjs/api").register();
+    require(${JSON.stringify(fileURLToPath(new URL("../handlebars-worker.ts", import.meta.url)))});
+    parentPort.postMessage({
+      hbs: Object.hasOwn(extensions, ".hbs"),
+      handlebars: Object.hasOwn(extensions, ".handlebars"),
+      jsonLoaderPreserved: extensions[".json"] === jsonLoader,
     });
   `;
-  const worker = new Worker(script, { eval: true, workerData: { source: 42 }, execArgv: ["--import", "tsx"] });
+  const worker = new Worker(script, { eval: true, workerData: { source: 42 }, execArgv: [] });
   t.after(async () => { await worker.terminate(); });
   const messages: unknown[] = [];
   worker.on("message", message => { messages.push(message); });

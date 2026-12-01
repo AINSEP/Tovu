@@ -141,6 +141,7 @@ test('the card renders its description, warning, danger styling and custom cance
 for (const omit of [false, true]) {
   test(`access confirmation renders fixed grants and ${omit ? 'omits selected rows' : 'includes all rows by default'}`, async t => {
     const h = harness(t);
+    const approvers: string[] = [];
     const spec: HumanConfirmSpec = { ...h.spec,
       notice: 'Review the fixed access changes.',
       detailDisclosure: { label: 'More context', details: [{ label: 'Reason', value: 'Requested by the owner' }] },
@@ -150,9 +151,15 @@ for (const omit of [false, true]) {
       ] },
       ...(omit ? { accessRowsStatedInDetails: ['catalog'] } : {}),
     };
-    const pending = requireHumanConfirm({ ctx: h.ctx, surfaces: { surfaceExchanges: h.store }, spec }, { emitSurface: h.emitSurface });
+    const pending = requireHumanConfirm({ ctx: h.ctx, surfaces: { surfaceExchanges: h.store,
+      assertAccessApprover: async ({ principalId }) => {
+        assert.equal(principalId, 'operator-9');
+        approvers.push(principalId);
+      },
+    }, spec }, { emitSurface: h.emitSurface });
     await turn();
     assert.equal(h.emitted.length, 1);
+    assert.deepEqual(approvers, ['operator-9']);
     const { resource } = h.emitted[0].payload as { resource: { resource: { text: string } } };
     const html = resource.resource.text;
     for (const text of ['Mail access', 'mail-none', 'mail-send', 'notes.txt', 'Review the fixed access changes.', 'More context', 'Requested by the owner']) {

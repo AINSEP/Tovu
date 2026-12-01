@@ -689,7 +689,7 @@ test("a successful import forwards the caller's exact abort signal to the guarde
     assert.equal(request.signal, controller.signal);
     assert.equal(request.method, "GET");
     assert.equal(request.url, URL_UNDER_TEST);
-    assert.deepEqual(request.headers, { Accept: "image/*, video/*" });
+    assert.deepEqual(request.headers, { Accept: "image/*, video/*, text/vtt" });
     return imageResponse(REAL_PNG);
   } };
 

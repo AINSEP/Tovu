@@ -229,7 +229,7 @@ async function preparePluginGuidance({ req, res, run, principal, messages, abort
     const { prefix, skippedPinned } = await loadPinnedPluginGuidance({ pinned }, routeDeps);
     system += prefix;
     if (skippedPinned) sse({ res, event: 'agent', data: { type: 'status', label: 'Some selected Agent Plugins could not be loaded and were skipped.' } });
-    res.on('close', () => automaticPluginRuns.forget({ runId: run.id }));
+    res.once('close', () => automaticPluginRuns.forget({ runId: run.id }));
     if (!conversationId) return system;
     return appendAutomaticPluginGuidance({ run, principal, conversationId, pluginBody, messages, pinned, abort, res, system }, automaticPluginRuns);
   }

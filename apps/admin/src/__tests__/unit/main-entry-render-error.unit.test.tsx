@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, screen } from "@testing-library/react";
-import { Component, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { afterAll, expect, it, vi } from "vitest";
 import { adminTelemetry } from "../../lib/browser-telemetry";
 
@@ -16,7 +16,9 @@ const { failure, consoleError } = vi.hoisted(() => {
 
 // A real boundary makes React call onCaughtError even inside act; uncaught errors inside
 // act are rethrown by React instead of reaching the root's onUncaughtError callback.
-vi.mock("../../App", () => {
+vi.mock("../../App", async () => {
+  // This factory can run while the telemetry import graph is still initializing.
+  const { Component } = await import("react");
   class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
     state = { failed: false };
     static getDerivedStateFromError() { return { failed: true }; }

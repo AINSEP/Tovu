@@ -45,5 +45,6 @@ test("a lowered turn whose tracing port rejects ends with Stop and releases its 
   assert.equal(response.listenerCount("close"), 0);
   assert.notEqual(runAtFailure, undefined);
   await runAtFailure!.done;
+  response.emit("close");
   assert.deepEqual(forgotten, [{ runId: runAtFailure!.runId }]);
 });
