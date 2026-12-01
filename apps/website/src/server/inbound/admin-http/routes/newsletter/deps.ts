@@ -14,7 +14,7 @@
  * that widened annotation becomes provably redundant and can be deleted with no behavior change.
  */
 import { setTimeout as delay } from "node:timers/promises";
-import { buildConfirmationDeps, buildSendPipelineDeps, buildSubscriptionsDeps } from "#src/features/newsletter/deps-builders";
+import { buildConfirmationDeps, buildSendPipelineDeps, buildSubscriptionsDeps, buildUnsubscribeDeps } from "#src/features/newsletter/deps-builders";
 import type {
   MembersConsentCapability,
   NewsletterCampaignRepoPort,
@@ -31,7 +31,6 @@ import type { HookRegistry } from "@jini-ai/user-management/newsletter/hooks";
 import type { ListsDeps } from "@jini-ai/user-management/newsletter/lists";
 import type { SendPipelineDeps } from "@jini-ai/user-management/newsletter/send-pipeline";
 import type { SubscriptionsDeps, UnsubscribeSubscriptionDeps } from "@jini-ai/user-management/newsletter/subscriptions";
-import type { UnsubscribeDeps } from "@jini-ai/user-management/newsletter/unsubscribe";
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
 import type { RouteDeps } from "#src/server/routes/types";
 
@@ -104,17 +103,6 @@ export function toUnsubscribeSubscriptionDeps(deps: NewsletterRouteDeps): Unsubs
   };
 }
 
-/** Assemble `unsubscribe.ts`'s deps bundle. */
-export function toUnsubscribeDeps(deps: NewsletterRouteDeps): UnsubscribeDeps {
-  return {
-    subscriptionRepo: deps.newsletterSubscriptionRepo,
-    keyring: deps.newsletterKeyring,
-    originRegistry: deps.originRegistry,
-    consentCapability: deps.membersConsentCapability,
-    clock: deps.clock,
-  };
-}
-
 /**
  * Assemble `send-pipeline.ts`'s deps bundle. `launchGateDeps.isSendingEnabled` always resolves
  * `false`: no admin route in api.spec.md's 19+2 manages a `newsletter.launch_gate.sending_enabled`
@@ -126,5 +114,5 @@ export function toUnsubscribeDeps(deps: NewsletterRouteDeps): UnsubscribeDeps {
  * exists for both drivers.
  */
 export function toSendPipelineDeps(deps: NewsletterRouteDeps): SendPipelineDeps {
-  return buildSendPipelineDeps({ deps, isSendingEnabled: async () => false }, { unsubscribe: toUnsubscribeDeps(deps), sleep: ({ ms }) => delay(ms) });
+  return buildSendPipelineDeps({ deps, isSendingEnabled: async () => false }, { unsubscribe: buildUnsubscribeDeps({ deps }), sleep: ({ ms }) => delay(ms) });
 }

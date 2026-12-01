@@ -1,3 +1,4 @@
+import type { PluginRouteAuthPorts } from "@jini-ai/cms/public-http/routes/plugin-contributions";
 /** Pins the /api/p HTTP contract of registerPluginContributionRoutes and the member/admin auth
  * ports: status codes, Cache-Control, error bodies, generation checks and error redaction. */
 import { createRouteIncidentReporter } from '../../../../__tests__/helpers/route-incident-reporter.js';
@@ -17,7 +18,7 @@ import { loginAsOwner, startTestServer } from '../../../../__tests__/helpers/htt
 import { registerAuthRoutes } from '../../../admin-http/dev-auth.js';
 import { parsePublicJsonBody } from '../../../shared/json-body-parsers.js';
 import { MEMBER_SESSION_COOKIE } from "#src/server/inbound/public-http/http/members";
-import { createPluginRouteAuthPorts, registerPluginContributionRoutes, type PluginRouteAuthPorts } from '../plugin-contributions.js';
+import { createPluginRouteAuthPorts, registerPluginContributionRoutes } from '../plugin-contributions.js';
 
 const workspaceId = 'site';
 const pluginId = 'pin-plugin';

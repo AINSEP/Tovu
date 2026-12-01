@@ -11,7 +11,6 @@ import { reportServerFailure } from "#src/server/inbound/shared/admin-failure";
  * parser: once body-parser has read a request a later raw parser is a no-op, and the signature is
  * over the exact bytes. Any content type is read raw, capped at the route's own body limit.
  */
-export const MAIL_FEEDBACK_PATH = mailFeedbackRoute.path;
 
 /** Responds to the raw parser's own refusals (oversized, aborted) the way the ingest would. */
 function rawBody(route: MailFeedbackRoute) {

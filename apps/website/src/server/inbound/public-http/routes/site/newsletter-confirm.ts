@@ -6,7 +6,8 @@ import type { Express } from "express";
 import { consumeConfirmationToken } from "@jini-ai/user-management/newsletter/confirmation";
 import { newsletterConfirmRoute } from "@jini-ai/user-management/public-http/routes/newsletter/confirm";
 import { mountPublicRawRoute } from "#src/server/inbound/admin-http/admin-raw-route-ports";
-import { toPublicConfirmationDeps, type NewsletterPublicRouteDeps } from "./newsletter-deps.js";
+import { buildConfirmationDeps } from "#src/features/newsletter/deps-builders";
+import type { NewsletterPublicRouteDeps } from "./newsletter-deps.js";
 
 /**
  * `GET /newsletter/confirm?token=...` — the Jini spec (`@jini-ai/user-management/public-http/routes/newsletter/confirm`)
@@ -21,9 +22,9 @@ export function registerPublicNewsletterConfirmRoute({ app, deps, errors }: { ap
     spec: newsletterConfirmRoute,
     deps: {
       ready: () => deps.newsletterReady,
-      consume: ({ rawToken }) => consumeConfirmationToken({ deps: toPublicConfirmationDeps(deps), input: { workspaceId: deps.workspaceId, rawToken } }),
+      consume: ({ rawToken }) => consumeConfirmationToken({ deps: buildConfirmationDeps({ deps }), input: { workspaceId: deps.workspaceId, rawToken } }),
       onSubscribed: (_required: { listId: string; eventId: string }): void => { throw new Error("bound per request by requestDeps"); },
-      reportFailure: (_required: { error: unknown }): { errorId: string } => { throw new Error("bound per request by requestDeps"); },
+      reportFailure: ({ error }: { error: unknown }) => reportServerFailure({ error, operation: "public:newsletter-confirm" }, { reporter: errors.reporter }),
     },
     failure: { operation: "public:newsletter-confirm", visitorError: "The site couldn’t complete subscription confirmation." },
   }, {
@@ -31,7 +32,6 @@ export function registerPublicNewsletterConfirmRoute({ app, deps, errors }: { ap
       onSubscribed: ({ listId, eventId }) => {
         void captureVisitorEvent({ deps, request: req, name: "newsletter_subscribed", properties: { listId, method: "double_opt_in", eventId } });
       },
-      reportFailure: ({ error }) => reportServerFailure({ error, operation: "public:newsletter-confirm" }, { reporter: errors.reporter }),
     }),
   });
 }

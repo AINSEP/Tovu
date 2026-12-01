@@ -16,8 +16,8 @@ import { registerProductRoutes, type CommerceSiteAdapterDeps } from "../inbound/
 import { registerCommerceHttp } from "../runtime/composition/commerce-http.js";
 import { registerThemePagePreview } from "../inbound/public-http/middleware/theme-page-preview.js";
 import { registerFederationReloadRoute, FEDERATION_RELOAD_PATH } from "../inbound/assistant/federation-reload-route.js";
-import { respondToSignInError, reportMemberDeliveryFailure } from "../inbound/public-http/routes/members/sign-in.js";
-import { sendMemberAuthError } from "../inbound/public-http/routes/members/complete-sign-in.js";
+import { reportMemberDeliveryFailure } from "../inbound/public-http/routes/members/sign-in.js";
+import { memberAuthFailureApp } from "./helpers/member-auth-failure.js";
 import { createPublicJsonRoutePorts } from "../inbound/shared/route-mount-support.js";
 import { registerAdminSiteUpdateStatusRoute } from "../runtime/composition/http-app/mount-admin-system.js";
 import { registerAdminSiteShareRoutes } from "../runtime/composition/modules/system-site-shares.js";
@@ -93,12 +93,12 @@ test("federation reload: a failed reload is one composed incident", async (t) =>
   probe.assertOneIncident({ errorId: ((await response.json()) as { errorId: string }).errorId, thrown });
 });
 
-for (const send of [respondToSignInError, sendMemberAuthError]) test(`${send.name}: an unexpected member failure is one composed incident`, async (t) => {
+for (const kind of ["sign-in", "complete"] as const) test(`mounted ${kind}: an unexpected member failure is one composed incident`, async (t) => {
   const probe = composedReporterProbe({ t }); const thrown = secretBearingError();
-  const { res, out } = fakeRes(probe.reporter);
-  send({ res: res as unknown as Response, error: thrown });
-  assert.equal(out.status, 500);
-  probe.assertOneIncident({ errorId: (out.body as { errorId: string }).errorId, thrown });
+  const { app, url, body: requestBody } = memberAuthFailureApp({ kind, error: () => thrown, errors: { ...createRouteIncidentReporter().errors, reporter: probe.reporter } });
+  const response = await fetch(`${await startTestServer(app, t)}${url}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(requestBody) });
+  assert.equal(response.status, 500);
+  probe.assertOneIncident({ errorId: ((await response.json()) as { errorId: string }).errorId, thrown });
 });
 
 test("member delivery: a detached delivery failure records through the injected reporter", (t) => {

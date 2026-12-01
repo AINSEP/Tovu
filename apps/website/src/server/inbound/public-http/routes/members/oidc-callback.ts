@@ -1,15 +1,16 @@
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { captureMemberSignedIn, observeMemberSignInFailure } from "./analytics.js";
 import { captureVisitorEvent } from "@jini-ai/analytics/site/visitor-analytics";
-import type { Express, Request, Response } from "express";
+import type { Express, Request } from "express";
 import { bindMemberOidcCallbackRoute, completeMemberOidcRouteOutcome, type MemberOidcCallbackRouteDeps } from "@jini-ai/cms/public-http/routes/members/oidc-callback";
 import {
   memberLoginCallbackUrl,
 } from "@jini-ai/user-management/member-login/oidc-login";
 import { completeMemberOidcCallback, requireOidcContinuationDelivery } from "@jini-ai/user-management/member-login/oidc-request";
+import { memberRequestLimitReply } from "@jini-ai/cms/public-http/routes/members/shared";
 import { resolveClientIp } from "#src/contracts/core/rate-limit/rate-limit";
 import { mountPublicRawRoute } from "#src/server/inbound/admin-http/admin-raw-route-ports";
-import { checkMemberRequestLimits, checkMemberWorkspace, toPublicMembersWriteServiceDeps } from "./deps.js";
+import { checkMemberWorkspace, toPublicMembersWriteServiceDeps } from "./deps.js";
 import { MEMBER_AUTH_FAILURE, memberSessionCookie } from "./complete-sign-in.js";
 import { MEMBER_OIDC_BINDING_COOKIE, memberOidcContext, memberOidcCookieHeader, memberOidcErrorLocation,
   memberOidcGetApp, memberOidcHeaders, memberOidcProviderId, MemberOidcCancelled, uniqueMemberCookie,
@@ -21,8 +22,6 @@ import { MEMBER_OIDC_BINDING_COOKIE, memberOidcContext, memberOidcCookieHeader, 
  * parser, binding cookie, code exchange, federated link, email continuation), the flow and session cookies, the
  * `/account` and `/signin` locations, the shared counters and the visitor analytics.
  */
-
-const discarded = { setHeader: () => discarded, status: () => discarded, json: () => discarded };
 
 /** Top-level callback: mounts the Jini spec, which clears proof on success, denial and malformed input and
  * answers a fixed /account redirect, the sealed email continuation or /signin#oidcError=<CODE>; logs no request
@@ -48,7 +47,7 @@ export const registerMemberOidcCallbackRoute = ({ errors, app, deps }: { errors:
             query: () => req.query, cancelled: () => new MemberOidcCancelled(),
             get links() { return { ...deps.links, onMemberCreated: toPublicMembersWriteServiceDeps(deps.members, { request: req }).onMemberCreated }; },
             get userAgent() { return req.get("user-agent"); }, get ip() { return resolveClientIp(req); },
-            deliveryAllowed: ({ email }) => requireOidcContinuationDelivery({ check: () => checkMemberRequestLimits({ req, res: discarded as unknown as Response, deps: deps.members, email,
+            deliveryAllowed: ({ email }) => requireOidcContinuationDelivery({ check: async () => !await memberRequestLimitReply({ clientAddress: resolveClientIp(req), email,
               emailLimiter: deps.members.magicLinkPerEmailLimiter, ipLimiter: deps.members.magicLinkPerIpLimiter }) }),
             continuationLocation: ({ providerId, challengeId, continuation }) => `/signin#${new URLSearchParams({ oidc: providerId, challengeId, continuation })}`,
           }),

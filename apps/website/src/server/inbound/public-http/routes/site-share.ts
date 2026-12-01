@@ -16,10 +16,9 @@ export function registerPublicShareRoutes(required: { app: Express; registry?: S
       if (!registry || !row || row.storage?.provider !== undefined && row.storage.provider !== "tovu-server") { res.sendStatus(404); return; }
       res.set("Content-Disposition", `attachment; filename="${row.file}"`);
       res.sendFile(`${row.shareId}.tovu.zip`, { root: registry.directory, cacheControl: false, lastModified: false, acceptRanges: false, dotfiles: "deny" }, (error) => {
-        if (error && !res.headersSent) res.sendStatus(404);
-        else {
-          if (error) res.destroy();
-        }
+        if (!error) return;
+        if (!res.headersSent) res.sendStatus(404);
+        else res.destroy();
       });
     } catch { if (!res.headersSent) res.sendStatus(404); }
   });

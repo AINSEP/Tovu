@@ -34,21 +34,7 @@ export function uniqueMemberCookie(required: { req: Pick<Request, "headers">; na
   return parse(header)[required.name];
 }
 
-/** The exact configured callback path scopes proof cookies, including a configured base path.
- * @complexity O(u) callback URL bytes; no request Host/forwarded header is used.
- */
-export function memberOidcCookie(required: {
-  res: Response; callbackUrl: string; kind: "callback" | "proof"; binding?: string;
-}, _options = {}): void {
-  const path = new URL(required.callbackUrl).pathname;
-  const name = required.kind === "callback" ? MEMBER_OIDC_BINDING_COOKIE : MEMBER_OIDC_PROOF_COOKIE;
-  const scope = required.kind === "callback" ? path : path.replace(/\/callback$/, "/verify-email");
-  if (required.binding === undefined) { required.res.clearCookie(name, { ...COOKIE_OPTIONS, path: scope }); return; }
-  if (!/^[A-Za-z0-9_-]{43}$/.test(required.binding)) throw new MemberLoginError({ code: "LOGIN_INVALID" });
-  required.res.cookie(name, required.binding, { ...COOKIE_OPTIONS, path: scope, maxAge: 600000 });
-}
-
-/** The `Set-Cookie` value {@link memberOidcCookie} writes, exactly as Express 4's `res.cookie(name, binding,
+/** The `Set-Cookie` value, exactly as Express 4's `res.cookie(name, binding,
  *  { ...COOKIE_OPTIONS, path, maxAge: 600000 })` / `res.clearCookie(name, { ...COOKIE_OPTIONS, path })` serialized
  *  it: whole-second `Max-Age` with `Expires` at now + 10 minutes, or an empty value expiring at the epoch.
  * @throws {MemberLoginError} LOGIN_INVALID for a malformed binding. @complexity O(u) callback URL bytes.

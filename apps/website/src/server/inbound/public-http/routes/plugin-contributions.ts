@@ -1,7 +1,7 @@
 /** Thin HTTP binding for the existing plugin host. A live Router per request generation avoids
  * Express stack surgery: disabled/reloaded handlers have no route entry to dispatch to. */
-import express, { type Express, type RequestHandler } from 'express';
-import { createPluginRouteAuthPorts as createAuthPorts, registerPluginContributionRoutes as registerRoutes } from '@jini-ai/cms/public-http/routes/plugin-contributions';
+import express, { type Express } from 'express';
+import { createPluginRouteAuthPorts as createAuthPorts, registerPluginContributionRoutes as registerRoutes, type PluginRouteAuthPorts } from '@jini-ai/cms/public-http/routes/plugin-contributions';
 import type { RouteDeps } from '../../../routes/types.js';
 import { authorizeOrRespond } from '../../admin-http/authorize-guard.js';
 import { requireAdminSession } from '../../admin-http/dev-auth.js';
@@ -10,7 +10,6 @@ import { MEMBER_SESSION_COOKIE } from '../http/members.js';
 import { readRequestCookie } from '../../../http/request-cookie.js';
 import { PUBLIC_JSON_BODY_LIMIT, respondToOversizedBody } from '../../shared/json-body-parsers.js';
 
-export interface PluginRouteAuthPorts { readonly member: RequestHandler; readonly admin: RequestHandler }
 export const createPluginRouteAuthPorts = ({ deps }: { deps: RouteDeps }, _optional: Record<string, never> = {}): PluginRouteAuthPorts => createAuthPorts({ deps: {
   workspaceId: deps.workspaceId,
   operatorSession: requireAdminSession(deps),
