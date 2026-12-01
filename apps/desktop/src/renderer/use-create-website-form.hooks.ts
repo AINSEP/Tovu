@@ -25,19 +25,6 @@ export function computeCanCreate(input: {
   return input.database === 'supabase' ? input.supabaseReady : input.customReady;
 }
 
-/** Select and trim only the selected database's endpoint; SQLite has none.
- * Pure: no side effects or errors. Time and space are O(n) in the chosen endpoint's length.
- */
-function createProjectDatabaseEndpoint(input: {
-  database: DatabaseProviderKind;
-  supabaseUrl: string;
-  customConnection: string;
-}, _options = {}): string | undefined {
-  if (input.database === 'supabase') return input.supabaseUrl.trim();
-  if (input.database === 'custom') return input.customConnection.trim();
-  return undefined;
-}
-
 /** Pure — takes every value it needs as an explicit argument rather than closing over component
  *  state, so the submit handler that calls it stays a thin orchestrator. */
 export function buildCreateProjectInput(input: {
@@ -49,7 +36,8 @@ export function buildCreateProjectInput(input: {
   supabaseKey: string;
   customCredential: string;
 }): CreateSiteInput {
-  const endpoint = createProjectDatabaseEndpoint(input);
+  const endpoint = input.database === 'supabase' ? input.supabaseUrl.trim()
+    : input.database === 'custom' ? input.customConnection.trim() : undefined;
   let credentialValue = '';
   if (input.database === 'supabase') credentialValue = input.supabaseKey;
   if (input.database === 'custom') credentialValue = input.customCredential;
