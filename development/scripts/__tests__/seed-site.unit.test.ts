@@ -189,6 +189,30 @@ test("findMissingSeedBlobs: returns [] when every asset_blobs row has a matching
   });
 });
 
+test("findMissingSeedBlobs: tracked binary uploads retain their bytes and pass the seed guard", () => {
+  withTempLiveDir((liveDir) => {
+    const written = writeUploadFile(liveDir, { workspaceId: "binary-workspace", bytes: Buffer.from([0, 255, 128, 10]) });
+    trackUpload(liveDir, written.storageKey);
+    const db = makeAssetBlobsDb([written]);
+    try {
+      assert.deepEqual(readFileSync(join(liveDir, "uploads", written.storageKey)), Buffer.from([0, 255, 128, 10]));
+      assert.deepEqual(findMissingSeedBlobs(db, liveDir), []);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+test("seed fixtures fail explicitly when git cannot resolve a requested ref", () => {
+  withTempLiveDir((liveDir) => {
+    assert.throws(() => runGit(liveDir, ["rev-parse", "--verify", "refs/heads/never-created"]), (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.match(error.message, /^test setup: git rev-parse --verify refs\/heads\/never-created failed \(status 128\):/);
+      return true;
+    });
+  });
+});
+
 test("findMissingSeedBlobs: REPRODUCES THE INCIDENT — a row whose storage_key has no file is reported, not silently shipped", () => {
   withTempLiveDir((liveDir) => {
     const present = writeUploadFile(liveDir, { workspaceId: "workspace-x", bytes: "present" });

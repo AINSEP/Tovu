@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import type { AdminPost } from "@jini-ai/admin/posts/api/posts-api.types";
 import { ApiError } from "@/lib/admin-http/request";
-import { createFakePostEditorPort } from "../hooks/post-editor-dependencies.hooks";
+import { createFakePostEditorPort, defaultPostEditorPort } from "../hooks/post-editor-dependencies.hooks";
+import { defaultAdminLocalePort } from "../../../hooks/admin-locale-dependencies.hooks";
 import {
   FILE_HANDLER_ALLOWED_MIME_TYPES,
   handleFileDrop,
@@ -132,6 +133,40 @@ afterEach(() => {
 });
 
 describe("new posts stay local until their first Save", () => {
+  it("a failed create from an abandoned route cannot poison the saved post now being edited", async () => {
+    const port = createFakePostEditorPort({ post: POST });
+    let rejectCreate!: (error: Error) => void;
+    const response = new Promise<{ post: AdminPost }>((_resolve, reject) => { rejectCreate = reject; });
+    const create = vi.spyOn(port, "createPost").mockReturnValue(response);
+    const update = vi.spyOn(port, "updatePost");
+    const routeKeys = createPostEditorRouteKeyStore();
+    const navigate = fakeNavigate();
+    const { result, rerender } = renderHook(({ segment }) => usePostEditor({ postId: segment, deps: { routeKeys, port, navigate, t: fakeT } }), { initialProps: { segment: "" } });
+    await waitFor(() => expect(result.current.post).not.toBeNull());
+    act(() => result.current.setTitle({ next: "Abandoned new post" }));
+    let saving!: Promise<void>;
+    act(() => { saving = result.current.save({}); });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(result.current.saving).toBe(true);
+    try {
+      rerender({ segment: POST.slug });
+      await waitFor(() => expect(result.current.post?.id).toBe("p1"));
+      expect(result.current.title).toBe("Hello World");
+      await act(async () => { rejectCreate(new Error("abandoned creation failed")); await saving; });
+      expect(result.current.error).toBeNull();
+      expect(result.current.saving).toBe(false);
+      expect(result.current.title).toBe("Hello World");
+      act(() => result.current.setTitle({ next: "Edit the saved post" }));
+      await act(async () => { await result.current.save({}); });
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(update).toHaveBeenCalledExactlyOnceWith({ target: { id: "p1" }, patch: expect.objectContaining({ title: "Edit the saved post", expectedVersion: 3 }) });
+      expect((await port.getPost({ id: "p1" })).post.title).toBe("Edit the saved post");
+    } finally {
+      rejectCreate(new Error("release abandoned creation"));
+      await act(async () => { await saving; });
+    }
+  });
+
   it("Publish clicked during the first Save publishes the one created post", async () => {
     const port = createFakePostEditorPort();
     const createPost = port.createPost.bind(port);
@@ -1669,6 +1704,44 @@ describe("usePostEditor — standing-draft autosave + recovery", () => {
 });
 
 describe("useWiredPostEditor", () => {
+  it("uses the stored locale for Posts vocabulary and the shared Page editor fallback", async () => {
+    vi.spyOn(defaultAdminLocalePort, "loadLanguage").mockResolvedValue("es");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "not found" }), { status: 404 })));
+    const { result } = renderHook(() => useWiredPostEditor({ postId: "nonexistent", routeKeys: createPostEditorRouteKeyStore() }));
+    await waitFor(() => expect(result.current.t("Publish")).toBe("Publicar"));
+    expect(result.current.t("Page HTML")).toBe("HTML de la página");
+    expect(result.current.t("unregistered editor message")).toBe("unregistered editor message");
+  });
+
+  it("replaces a UUID bookmark with its slug and pushes the Posts route after deletion", async () => {
+    const id = "b7e6c8a0-1f2d-4e3a-9c5b-6a7d8e9f0a1b";
+    const port = createFakePostEditorPort({ post: { ...POST, id } });
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("unexpected HTTP request in wired navigation test"); }));
+    vi.spyOn(defaultAdminLocalePort, "loadLanguage").mockResolvedValue("en");
+    vi.spyOn(defaultPostEditorPort, "getPost").mockImplementation(port.getPost);
+    vi.spyOn(defaultPostEditorPort, "getPresentation").mockImplementation(port.getPresentation);
+    vi.spyOn(defaultPostEditorPort, "listPosts").mockImplementation(port.listPosts);
+    vi.spyOn(defaultPostEditorPort, "getAutosave").mockImplementation(port.getAutosave);
+    const remove = vi.spyOn(defaultPostEditorPort, "deletePost").mockImplementation(port.deletePost);
+    const previous = window.location.href;
+    window.history.replaceState(null, "", `/admin/posts/${id}`);
+    const replace = vi.spyOn(window.history, "replaceState");
+    const push = vi.spyOn(window.history, "pushState");
+    const view = renderHook(() => useWiredPostEditor({ postId: id, routeKeys: createPostEditorRouteKeyStore() }));
+    try {
+      await waitFor(() => expect(window.location.pathname).toBe("/admin/posts/hello-world"));
+      expect(replace.mock.calls.map(([, , url]) => url)).toEqual(["/admin/posts/hello-world"]);
+      expect(push).not.toHaveBeenCalled();
+      await act(async () => { await view.result.current.remove(); });
+      expect(remove).toHaveBeenCalledExactlyOnceWith({ id });
+      expect(window.location.pathname).toBe("/admin/posts");
+      expect(push.mock.calls.map(([, , url]) => url)).toEqual(["/admin/posts"]);
+    } finally {
+      view.unmount();
+      window.history.replaceState(null, "", previous);
+    }
+  });
+
   /**
    * Smoke test for the composition itself (real `defaultPostEditorPort` + real `navigate`), NOT a
    * network test — `fetch` is stubbed to fail deterministically (same discipline every other test in
@@ -2156,6 +2229,32 @@ describe("usePostEditor — remaining boundaries", () => {
     expect(result.current.author).toBe("");
     expect(result.current.showAuthor).toBe(true);
     expect(result.current.recoverableDraft).toBeNull();
+  });
+
+  it("restores a parked draft's author and explicit false byline toggle into the next saved post", async () => {
+    const autosave = {
+      bodyFormat: "doc" as const, bodyJson: POST.bodyJson, title: "Recovered byline", slug: "recovered-byline",
+      baseVersion: POST.version, savedAt: "2026-10-09T01:00:00Z", savedByPrincipalId: "fake-principal",
+      author: "Recovered author", showAuthor: false,
+    };
+    const port = createFakePostEditorPort({ post: { ...POST, author: "Stored author", showAuthor: true }, autosave });
+    const { result } = renderHook(() => usePostEditor({ postId: "p1", deps: { routeKeys: createPostEditorRouteKeyStore(), port, navigate: fakeNavigate(), t: fakeT } }));
+    await waitFor(() => expect(result.current.recoverableDraft).not.toBeNull());
+    await waitFor(() => expect(result.current.author).toBe("Stored author"));
+    expect(result.current.showAuthor).toBe(true);
+
+    act(() => result.current.restoreRecoveredDraft());
+
+    expect(result.current.author).toBe("Recovered author");
+    expect(result.current.showAuthor).toBe(false);
+    expect(result.current.title).toBe("Recovered byline");
+    expect(result.current.recoverableDraft).toBeNull();
+    expect(port.post.author).toBe("Stored author");
+    await act(async () => { await result.current.save({}); });
+    expect((await port.getPost({ id: "p1" })).post).toMatchObject({
+      author: "Recovered author", showAuthor: false, title: "Recovered byline", slug: "recovered-byline",
+    });
+    expect(result.current.dirty).toBe(false);
   });
 
   it("a settling save keeps a showAuthor toggle made while it was in flight", async () => {

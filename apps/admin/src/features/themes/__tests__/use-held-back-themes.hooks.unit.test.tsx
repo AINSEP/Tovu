@@ -215,3 +215,26 @@ it("dismisses the restore confirmation without losing the refreshed list", async
   expect(view.result.current.themes).toEqual([]);
   expect(view.onRestored).toHaveBeenCalledExactlyOnceWith();
 });
+
+it("uses the checked theme id in approval and success copy when the list snapshot has no name", async () => {
+  const port = createFakeHeldBackThemesPort({ themes: [FOO] });
+  // The list predates this theme arriving in quarantine; check sees the newer server state.
+  vi.spyOn(port, "list").mockResolvedValueOnce({ themes: [], chosenThemeHeldBack: null });
+  const approve = vi.spyOn(port, "approveRestore");
+  const restore = vi.spyOn(port, "restore");
+  const view = await loaded(port);
+  expect(view.result.current.themes).toEqual([]);
+  await act(async () => { await view.result.current.check({ themeId: "static/foo" }); });
+  let pending!: Promise<void>;
+  act(() => { pending = view.result.current.requestRestore({ themeId: "static/foo" }); });
+  expect(view.result.current.dialog.open).toBe(true);
+  expect(view.result.current.dialog.title).toBe("Restore static/foo?");
+  expect(restore).not.toHaveBeenCalled();
+  await act(async () => { view.result.current.dialog.onConfirm(); await pending; });
+  expect(approve).toHaveBeenCalledExactlyOnceWith({ themeId: "static/foo", planId: "plan-static/foo", planHash: "hash-static/foo" });
+  expect(restore).toHaveBeenCalledExactlyOnceWith({ themeId: "static/foo", approvedDigest: "digest-static/foo", confirmationToken: "token-static/foo" });
+  expect(view.result.current.restoredNotice).toBe('Restored "static/foo". It is switched off until you activate it.');
+  expect(await port.list()).toEqual({ themes: [], chosenThemeHeldBack: null });
+  expect(view.result.current.rows).toEqual({});
+  expect(view.onRestored).toHaveBeenCalledExactlyOnceWith();
+});

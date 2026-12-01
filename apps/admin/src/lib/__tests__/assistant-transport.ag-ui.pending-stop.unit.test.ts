@@ -89,3 +89,48 @@ test.each([204, 404, 503])("stops the accepted canonical run and handles cancel 
     detach.abort();
   }
 });
+
+test("a pending Stop refused by HTTP 503 remains a failure after the run is accepted", async () => {
+  let releaseHeaders!: (response: Response) => void;
+  let releaseCancel!: (response: Response) => void;
+  const headers = new Promise<Response>((resolve) => { releaseHeaders = resolve; });
+  const canceled = new Promise<Response>((resolve) => { releaseCancel = resolve; });
+  const fetch = vi.fn<typeof globalThis.fetch>((url, init) => {
+    if (url === AG_UI_RUN_PATH && init?.method === "POST") return headers;
+    if (url === "/api/runs/pending/cancel" && init?.method === "POST") return canceled;
+    return Promise.reject(new Error(`Unexpected request: ${String(url)}`));
+  });
+  vi.stubGlobal("fetch", fetch);
+  const detach = new AbortController();
+  const cancel = new AbortController();
+  const handlers: RunHandlers = { onEvent: vi.fn(), onError: vi.fn(), onDone: vi.fn() };
+  const pending = agUiRunClient.startAgUiRun({
+    input: { history: [{ id: "u-pending-refusal", role: "user", content: "hello" }], conversationId: "conv-pending-refusal", signal: detach.signal, cancelSignal: cancel.signal },
+    handlers, durable: { launch: { contextRef: {}, messageId: "msg-pending-refusal", conversationId: "conv-pending-refusal" }, bindRun: vi.fn() },
+  }, {});
+  try {
+    await flushMicrotasks();
+    cancel.abort();
+    await flushMicrotasks();
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([AG_UI_RUN_PATH, "/api/runs/pending/cancel"]);
+    expect(fetch).toHaveBeenLastCalledWith("/api/runs/pending/cancel", {
+      method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messageId: "msg-pending-refusal", conversationId: "conv-pending-refusal" }),
+    });
+    releaseHeaders(new Response(streamFromChunks([
+      `data: ${JSON.stringify({ type: EventType.RUN_STARTED, threadId: "conv-pending-refusal", runId: "run-pending-refusal" })}\n\n`,
+      `data: ${JSON.stringify({ type: EventType.RUN_FINISHED, threadId: "conv-pending-refusal", runId: "run-pending-refusal" })}\n\n`,
+    ]), { headers: { "Content-Type": "text/event-stream" } }));
+    expect(await pending).toEqual({ runId: "run-pending-refusal" });
+    const stopping = expect(agUiRunClient.stopAgUiRun({ runId: "run-pending-refusal" }, {}))
+      .rejects.toThrowError(new Error("Stopping the assistant failed (HTTP 503)."));
+    releaseCancel(new Response(null, { status: 503 }));
+    await stopping;
+    expect(fetch).toHaveBeenCalledTimes(2);
+  } finally {
+    releaseHeaders(new Response(null, { status: 503 }));
+    releaseCancel(new Response(null, { status: 503 }));
+    detach.abort();
+    await pending.catch(() => undefined);
+  }
+});

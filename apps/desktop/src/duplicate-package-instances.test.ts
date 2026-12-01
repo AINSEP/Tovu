@@ -84,3 +84,13 @@ test("the object form of workspaces and a manifest without workspaces are both r
   fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "solo" }));
   assert.deepEqual(workspaceInstallRoots({ root }), [root]);
 });
+
+test("workspace objects without package patterns contribute only the root install", t => {
+  const root = tempRoot(t);
+  // A directory on disk is not a workspace unless the manifest selects it.
+  fs.mkdirSync(path.join(root, "apps/desktop"), { recursive: true });
+  for (const workspaces of [{}, { packages: [] }]) {
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ workspaces }));
+    assert.deepEqual(workspaceInstallRoots({ root }), [root]);
+  }
+});

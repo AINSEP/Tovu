@@ -61,3 +61,5 @@ apps/website/src/platform/db/sqlite/fresh-content-db.ts:95 | REFACTOR | `if (!op
 apps/website/src/platform/site-dir/duplicate-site.ts:276 | REFACTOR | conditional timezone spread is unobservable (JSON.stringify drops undefined) | `timezone: sourceConfig.timezone`
 apps/admin/src/features/media/hooks/media-dependencies.hooks.ts:66 | EXCEPTION | deterministic sort tie-breaker (id) in the fakeGridPage fake | —
 apps/admin/src/features/sites/SiteImportTab.tsx:371 | REFACTOR | `if (!item) return null` — both callers pass a non-null current | type `item` as SiteImport, pass `current` into OwnerStep
+apps/admin/src/features/themes/hooks/held-back-themes-dependencies.hooks.ts:70 | REFACTOR | branch: a string split on `/` always has at least one element, so `.pop() ?? themeId` cannot take its fallback | destructure the nonempty split result without the dead fallback; runtime source left unchanged in this test-only batch
+apps/desktop/src/coverage-floors.ts:351,353 | REFACTOR | branches: mandatory `(.+)` captures in successful FN/FNDA matches cannot be nullish | use typed regex captures without the dead empty-name fallbacks; supplements the existing 310,314,365,366 row

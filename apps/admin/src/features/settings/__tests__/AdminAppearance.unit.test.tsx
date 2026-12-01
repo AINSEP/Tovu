@@ -51,6 +51,25 @@ function themePicker({ theme = "light" as AppearanceConfig["theme"] } = {}) {
 }
 
 describe("Appearance moved to Admin UI", () => {
+  it("refuses a manifest missing the selected scheme preview before saving appearance", () => {
+    const appearance = slice();
+    const { port, env } = themePicker();
+    env.root.setAttribute("data-color-scheme", "dark");
+    const preview = findAdminTheme({ id: "classic" }).preview;
+    const dark = Object.getOwnPropertyDescriptor(preview, "dark")!;
+    // Exercise an incomplete manifest as data; keep the registry lookup and component real.
+    try {
+      delete preview.dark;
+      expect(() => render(<AdminAppearance useAppearanceHook={() => appearance} port={port} env={env} />))
+        .toThrowError(new Error("admin theme classic has no dark preview"));
+      expect(appearance.onChange).not.toHaveBeenCalled();
+      expect(port.saveAppearance).not.toHaveBeenCalled();
+      expect(port.saveInterface).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(preview, "dark", dark);
+    }
+  });
+
   it.each([
     ["es", "Cargando apariencia…"],
     ["id", "Memuat tampilan…"],
