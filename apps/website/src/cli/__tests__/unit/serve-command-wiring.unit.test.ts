@@ -180,7 +180,7 @@ test("SIGTERM and SIGINT stop routines once before storage closes", async (t) =>
   const listens: unknown[][] = [];
   const composedStore = { fixture: "composed" };
   let closeStarted = false;
-  let releaseClose: () => void = () => {};
+  let releaseClose!: () => void;
   let closed: Promise<void>;
   let exitCode: number | undefined;
   let observeExit: ((code: number) => void) | undefined;
@@ -204,7 +204,8 @@ test("SIGTERM and SIGINT stop routines once before storage closes", async (t) =>
   // publish-credential tail (on `deps`) and `createApp`'s BYOK pass (`createServingApp`'s `bootWork`).
   // The store close must wait for both, or they log "The database connection is not open".
   function deferred(): { promise: Promise<void>; resolve: () => void } {
-    let resolve: () => void = () => {};
+    // Promise's executor assigns the resolver synchronously, before this helper returns.
+    let resolve!: () => void;
     return { promise: new Promise<void>((res) => (resolve = res)), resolve };
   }
   let legacyWork = deferred();
@@ -221,7 +222,7 @@ test("SIGTERM and SIGINT stop routines once before storage closes", async (t) =>
     },
   });
   module("../../../platform/site-dir/boot-site-dir.ts", {
-    closeSiteDirBoot: async (boot: unknown, { composed: store }: { composed?: unknown } = {}) => {
+    closeSiteDirBoot: async (boot: unknown, { composed: store }: { composed?: unknown }) => {
       assert.equal(boot, bootResult);
       assert.equal(store, composedStore);
       closeStarted = true;

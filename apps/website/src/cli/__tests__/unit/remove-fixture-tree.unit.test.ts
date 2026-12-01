@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 import { removeFixtureTree } from "../helpers/remove-fixture-tree.js";
 
@@ -28,20 +28,25 @@ function buildReadOnlyPackageStore(root: string): string {
   return digest;
 }
 
-test("removes a fixture tree containing read-only nested directories", () => {
+/** Capture the real helper's diagnostics in both successful and exhausted cleanup scenarios. */
+function captureFixtureWarnings({ t }: { t: TestContext }, _optional = {}): string[] {
+  const writes: string[] = [];
+  t.mock.method(process.stderr, "write", (chunk: string | Uint8Array) => {
+    writes.push(String(chunk));
+    return true;
+  });
+  return writes;
+}
+
+test("removes a fixture tree containing read-only nested directories", (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "remove-fixture-tree-"));
   buildReadOnlyPackageStore(root);
-  const stderrWrites: string[] = [];
-  const originalWrite = process.stderr.write.bind(process.stderr);
-  process.stderr.write = ((chunk: string | Uint8Array) => {
-    stderrWrites.push(String(chunk));
-    return true;
-  }) as typeof process.stderr.write;
+  const stderrWrites = captureFixtureWarnings({ t });
   try {
     removeFixtureTree(root);
     assert.equal(fs.existsSync(root), false, "subject must remove the tree before fallback cleanup");
   } finally {
-    process.stderr.write = originalWrite;
+    t.mock.restoreAll();
     if (fs.existsSync(root)) {
       fs.chmodSync(path.join(root, "site", "packages", "sha256"), 0o755);
       fs.chmodSync(path.join(root, "site", "packages", "sha256", "abc123"), 0o755);
@@ -51,6 +56,33 @@ test("removes a fixture tree containing read-only nested directories", () => {
   }
   assert.deepEqual(stderrWrites, []);
   assert.equal(fs.existsSync(root), false);
+});
+
+test("an occupied fixture at the cleanup deadline is preserved with one precise warning", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "remove-fixture-tree-occupied-"));
+  const stderrWrites = captureFixtureWarnings({ t });
+  const occupied = Object.assign(new Error("fixture writer is still active"), { code: "ENOTEMPTY" });
+  let attempts = 0;
+  let clockReads = 0;
+  t.mock.method(fs, "rmSync", (target: fs.PathLike, options?: fs.RmOptions) => {
+    assert.equal(target, root);
+    assert.deepEqual(options, { recursive: true, force: true });
+    attempts++;
+    throw occupied;
+  });
+  // The first failure lands exactly on the 10-second deadline: no real wait or writer is needed.
+  t.mock.method(Date, "now", () => 1_000 + clockReads++ * 10_000);
+  try {
+    removeFixtureTree(root);
+    assert.equal(attempts, 1, "the deadline ends cleanup before another removal attempt");
+    assert.deepEqual(stderrWrites, [
+      `removeFixtureTree: gave up on ${root} after 10000ms — last error ENOTEMPTY (a spawned process may still be writing there)\n`,
+    ]);
+    assert.equal(fs.existsSync(root), true, "giving up must leave the occupied directory in place");
+  } finally {
+    t.mock.restoreAll();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("a missing fixture tree is a no-op", () => {

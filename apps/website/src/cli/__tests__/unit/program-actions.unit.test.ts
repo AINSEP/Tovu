@@ -131,5 +131,5 @@ test("commander's own error output is suppressed; an unknown option surfaces onl
   try {
     await assert.rejects(parse(["introspect", "--no-such-flag"]), { code: "commander.unknownOption" });
   } finally { t.mock.restoreAll(); }
-  assert.deepEqual(written.filter((chunk) => chunk.includes("no-such-flag")), []);
+  assert.deepEqual(written, [], "Commander must leave every error diagnostic to the CLI boundary");
 });

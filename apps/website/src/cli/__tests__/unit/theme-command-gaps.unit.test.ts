@@ -162,14 +162,14 @@ test('validate uses the requested profile: author advice becomes a publish error
   const author = JSON.parse(h.output.join(''));
   assert.equal(author.valid, true);
   assert.equal(author.warnings.some((finding: { ruleId: string }) => finding.ruleId === 'description-missing'), true);
-  assert.equal(author.errors.some((finding: { ruleId: string }) => finding.ruleId === 'description-missing'), false);
+  assert.deepEqual(author.errors, [], 'a valid author theme must have no errors');
   assert.equal(process.exitCode, undefined);
   h.output.length = 0;
   await runThemeValidateCommand({ dir, profile: 'publish', json: true });
   const publish = JSON.parse(h.output.join(''));
   assert.equal(publish.valid, false);
   assert.equal(publish.errors.some((finding: { ruleId: string }) => finding.ruleId === 'description-missing'), true);
-  assert.equal(publish.warnings.some((finding: { ruleId: string }) => finding.ruleId === 'description-missing'), false);
+  assert.deepEqual(publish.warnings, [], 'all findings in this fixture become publish errors');
   assert.equal(process.exitCode, 1);
 });
 
