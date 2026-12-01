@@ -43,7 +43,7 @@ import { actorForMutation } from "../mutation-actor.js";
  * `migrate-forward` and recovery `restore` ceremonies that share the `core/gated-mutations` gateway
  * pattern — SPEC-016), so it takes the full gateway-bearing `TaxonomyMergeRouteDeps`, not `TaxonomyRouteDeps`.
  */
-export type TaxonomyRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: TaxonomyRouteDeps }, optional?: Record<string, never>) => void;
+type TaxonomyRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: TaxonomyRouteDeps }, optional?: Record<string, never>) => void;
 
 /** The two port fields every taxonomy mount passes. `authorize` is read per request, as the
  *  hand-written routes read `deps.authorize`, so a later reassignment of it is still honoured. */
@@ -129,7 +129,7 @@ export const registerAdminTaxonomyDeleteTermRoute: TaxonomyRouteRegistrar = ({ e
 };
 
 /** The merge ceremony's host bag: the taxonomy repos its hooks write through, plus the shared gateway. */
-export type TaxonomyMergeRouteDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "clock" | "termRepo" | "entryTermRepo" | "taxonomyRevisionRepo" | "gatedMutations">;
+type TaxonomyMergeRouteDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "clock" | "termRepo" | "entryTermRepo" | "taxonomyRevisionRepo" | "gatedMutations">;
 
 /** The merge hooks one request's plan/execute run against (the gateway re-derives the plan through them). */
 function mergeTermHooks(

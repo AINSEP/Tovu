@@ -37,7 +37,7 @@ import type { SiteAssistantTurnContext } from "./site-assistant.js";
 import type { SiteAssistantProviderConfig } from "./site-assistant-preflight.js";
 
 /** Per provider request, including continuations; aggregate site spend remains a separate budget. */
-export const VISITOR_MAX_OUTPUT_TOKENS = 1024;
+const VISITOR_MAX_OUTPUT_TOKENS = 1024;
 export const SYSTEM_PREAMBLE = [
   'For this website’s published capabilities, call site_guide with operation "overview", then "explain" with a returned topic id.',
   "You are a helpful assistant embedded on a website, talking to a visitor.",
@@ -135,13 +135,14 @@ export function beginStream(req: Request, res: Response): void {
   res.flushHeaders?.();
 }
 
-export async function handleAdmittedChat({ req, res, context, preflight, turn }: {
+export async function handleAdmittedChat({ req, res, context, writer: initialWriter, preflight, turn }: {
   req: Request; res: Response; context: SiteAssistantTurnContext & { reportError: SiteAssistantErrorReporter; secrets: string[]; stream: VisitorTurnStream };
+  writer: VisitorSegment["writer"];
   preflight: { message: string; priorTurns: SiteAssistantHistoryTurn[]; provider: SiteAssistantProviderConfig };
   turn: { providerStarted(): void };
-}): Promise<void> {
+}, _optional = {}): Promise<void> {
         const { deps, frontend, reportError, secrets } = context;
-        const segments = createVisitorTurnSegments({ initial: { res, writer: context.stream.writer ?? createVisitorLegacyWriter({ res }), runId: context.stream.wireIds?.runId ?? "" } });
+        const segments = createVisitorTurnSegments({ initial: { res, writer: initialWriter, runId: context.stream.wireIds?.runId ?? "" } });
         const writer = segments.writer;
         const { message, priorTurns, provider } = preflight;
         secrets.push(provider.apiKey);
@@ -173,11 +174,11 @@ export async function handleAdmittedChat({ req, res, context, preflight, turn }:
         // Only the AG-UI `/chat` path opts into run-specific delivery; the legacy SSE path keeps the session stream.
         const deliverInvocation = context.stream.wire === "ag-ui" ? visitorInvocationDelivery({ segments, logicalRunId }) : undefined;
         const binding = await frontend.bindRequest({ req, signal: abort.signal, runId: logicalRunId }, deliverInvocation ? { deliverInvocation } : {});
-        const { owner, publication, release: releaseFrontend } = binding;
+        const { release: releaseFrontend } = binding;
         // A parked approval keeps its frontend binding past this segment's close; the run's own end releases it.
         res.once('close', () => { if (!segments.parked) releaseFrontend(); });
         const confirmationChannel = await turnConfirmationChannel({ req, context, segments, abort });
-        const capabilities = await createVisitorCapabilities({ req, confirmationChannel, reportError, abort, binding, owner, publication, capture, logicalRunId, memberResolver }, context);
+        const capabilities = await createVisitorCapabilities({ req, confirmationChannel, reportError, abort, binding, capture, logicalRunId, memberResolver }, context);
         const executeTool = createVisitorToolExecutor({ capabilities, segments, writer, releaseFrontend, abort, reportError }, navigation);
 
         await runVisitorProviderTurn({ req, res, segments, writer, provider, priorTurns, message, capabilities, executeTool, abort, releaseFrontend, capture, logicalRunId, reportError, navigation, providerStarted: () => turn.providerStarted() });
@@ -287,14 +288,13 @@ async function turnConfirmationChannel({ req, context, segments, abort }: {
     nowMs: () => deps.clock.nowMs(), waitMs: VISITOR_CONFIRMATION_WAIT_MS, abort });
 }
 
-async function createVisitorCapabilities({ req, confirmationChannel, reportError, abort, binding, owner, publication, capture, logicalRunId, memberResolver }: {
+async function createVisitorCapabilities({ req, confirmationChannel, reportError, abort, binding, capture, logicalRunId, memberResolver }: {
   req: Request; confirmationChannel: Awaited<ReturnType<typeof turnConfirmationChannel>>; reportError: SiteAssistantErrorReporter; abort: AbortController;
   binding: Awaited<ReturnType<ReturnType<typeof createVisitorFrontendControl>["bindRequest"]>>;
-  owner: Awaited<ReturnType<ReturnType<typeof createVisitorFrontendControl>["bindRequest"]>>["owner"];
-  publication: Awaited<ReturnType<ReturnType<typeof createVisitorFrontendControl>["bindRequest"]>>["publication"];
   capture: (required: { name: string; properties: Record<string, string | number | boolean> }) => Promise<void>;
   logicalRunId: string; memberResolver: DefaultMemberAccessResolver;
-}, { deps, env, confirmations, pageTargets, visitorToolBudgets, frontend }: SiteAssistantTurnContext) {
+}, { deps, env, pageTargets, visitorToolBudgets, frontend }: SiteAssistantTurnContext) {
+        const { owner, publication } = binding;
         const reportPolicyError = ({ error }: { error: unknown }) => { reportError({ code: "visitor_tools_policy", diagnostic: error }); };
         const readPolicy = () => readVisitorToolPolicy({ settingsRepo: deps.settingsRepo, workspaceId: deps.workspaceId,
           reportError: reportPolicyError });

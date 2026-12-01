@@ -16,7 +16,6 @@ import { createTimeoutScheduler, type SchedulerPort } from "@jini-ai/daemon/sche
 import { createVisitorAgUiResume, VISITOR_APPROVAL_EXPIRED } from "#src/assistant/site/visitor-ag-ui-resume";
 import { handleVisitorAgUiResume, isVisitorAgUiResume, type VisitorSegment } from "./site-assistant-ag-ui-approval.js";
 import { randomBytes } from "node:crypto";
-import { isSameOrigin, normalizeOriginCandidate } from "@jini-ai/core/contracts/server/verified-origin";
 import { createRateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
 import { registerSiteAssistantConfirm } from "#src/server/inbound/public-http/routes/site-assistant-confirm";
 import type { ErrorRequestHandler, Express, Request, Response } from "express";
@@ -77,15 +76,9 @@ import { beginStream, createVisitorAgUiSegmentWriter, createVisitorLegacyWriter,
  *    reimplemented, so exactly one place in this codebase knows how to turn
  *    `(protocol, key, baseUrl, model)` into a provider call.
  *
- *    The companion rule is that nothing here may silently substitute a provider. `GEMINI_API_KEY`
- *    — and, since 2026-09-16 (t91 F3.1), `TOVU_SITE_ASSISTANT_BASE_URL` and
- *    `TOVU_SITE_ASSISTANT_MODEL` too — are Google env fallbacks by name and by issuer, so all three
- *    are offered ONLY when the resolved provider is `google` (see {@link siteAssistantEnvFallbacks}).
- *    A workspace configured for Anthropic with no Anthropic key gets a 503 naming the provider and
- *    the missing key in the operator log, never a working-looking answer paid for by the wrong credential, and never an
- *    endpoint or model borrowed from a Google deployment's env configuration either. Same for an
- *    unsupported `provider` string, and for a non-Google provider with no model configured: refuse
- *    before the stream opens, and log which one it is. Public errors carry only safe text and an id.
+ *    Visitor readiness requires a saved key, supported provider and saved model before the stream
+ *    opens. Only a saved Google key may use the documented Google deployment endpoint override.
+ *    Public errors carry only safe text and an id.
  */
 
 const CHAT_PATH = "/api/site-assistant/chat";
@@ -99,8 +92,8 @@ export function createSiteAssistantModule(
   { deps, reporter }: { deps: SiteAssistantModuleDeps; reporter: ErrorReporter },
   { env = process.env }: { env?: NodeJS.ProcessEnv } = {},
 ): ServerModuleHandle & { shutdown: () => void } {
-  const context = createSiteAssistantContext(deps, env, reporter);
-  const { resolution } = context;
+  const context = createSiteAssistantContext({ deps, env, siteReporter: reporter });
+  const resolution = resolveSiteAssistantMode(env);
   return {
     name: "site-assistant",
 
@@ -112,24 +105,26 @@ export function createSiteAssistantModule(
       }
     },
 
-    registerRoutes: ({ app }, _options = {}) => registerSiteAssistantRoutes(app, context),
+    registerRoutes: ({ app }, _options = {}) => registerSiteAssistantRoutes({ app, context }),
 
     /** Process shutdown: every parked visitor approval is denied and its held call ended. */
     shutdown: () => context.approvalResume.shutdownVisitorApprovals(),
   };
 }
 
-function createSiteAssistantContext(deps: SiteAssistantModuleDeps, env: NodeJS.ProcessEnv, siteReporter: ErrorReporter) {
+function createSiteAssistantContext({ deps, env, siteReporter }: { deps: SiteAssistantModuleDeps; env: NodeJS.ProcessEnv; siteReporter: ErrorReporter }, _optional = {}) {
   // The site's one reporter as route error ports: the visitor frontend and confirm mounts are this site's routes.
   const routeErrors: RouteErrorPorts = { reporter: siteReporter, observability: NO_OPERATION_TRACKING };
+  const scheduler = deps.siteAssistantConfirmationScheduler ?? createTimeoutScheduler({});
+  const enabled = async () => env.TOVU_VISITOR_TOOLS_POLICY !== "off" && await isPublicAssistantEnabled(
+    { settingsRepo: deps.settingsRepo, getEffective: deps.getEffective }, { workspaceId: deps.workspaceId });
   const confirmations = createVisitorConfirmations({ nowMs: deps.clock.nowMs.bind(deps.clock),
-    exchanges: createSurfaceExchangeStore({ clock: deps.clock, scheduler: deps.siteAssistantConfirmationScheduler ?? createTimeoutScheduler({}),
+    exchanges: createSurfaceExchangeStore({ clock: deps.clock, scheduler,
       // This generator is cryptographic; the site's ordinary IDs can be time ordered.
       idGenerator: { newId: () => randomBytes(16).toString("base64url") }, defaultChannel: "visitor-tool-confirmation" },
     { idleTtlMs: VISITOR_CONFIRMATION_WAIT_MS, maxLifetimeMs: VISITOR_CONFIRMATION_WAIT_MS }) });
   const pageTargets = createVisitorPageTargets({ deps });
   const confirmLimiter = createRateLimiter({ clock: deps.clock, profile: { max: 60, windowSeconds: 60, burst: 0 } });
-  const resolution = resolveSiteAssistantMode(env);
   // MOVE: Process-lifetime budgets survive individual chat requests; no timers or workers are started.
   const visitorToolBudgets = createVisitorToolBudgets({ clock: deps.clock, createCounterStore: () => createMemoryCounterStore({}) });
   const log = deps.siteAssistantErrorLog ?? ((entry: SiteAssistantErrorLogEntry) => console.error("[site-assistant]", entry));
@@ -144,35 +139,28 @@ function createSiteAssistantContext(deps: SiteAssistantModuleDeps, env: NodeJS.P
     },
   });
 
+  const reportConfirmationError = ({ error }: { error: unknown }) => { reporter({ code: "visitor_tools_confirm", diagnostic: error }); };
   const frontend = createVisitorFrontendControl({ workspaceId: deps.workspaceId, clock: deps.clock, ports: { mountRoutes: mountJiniRoutes,
     // The visitor frontend routes are this site's: their incidents go to the site's one reporter.
     routeHost: (required) => daemonRouteHost({ ...required, errors: routeErrors }), parserLimitBytes: PUBLIC_JSON_BODY_LIMIT_BYTES, setTimer: nodeSessionTimer, hookInput: requestHookInput },
-    enabled: async () => env.TOVU_VISITOR_TOOLS_POLICY !== 'off' && await isPublicAssistantEnabled(
-      { settingsRepo: deps.settingsRepo, getEffective: deps.getEffective }, { workspaceId: deps.workspaceId }),
+    enabled,
     canonicalOrigin: () => deps.originRegistry.canonicalOrigin({ workspaceId: deps.workspaceId }), reportError: ({ error }) => { reporter({ code: "visitor_frontend_control", diagnostic: error }); },
   });
   const turnDedupe = createVisitorTurnDedupe({ clock: deps.clock });
   // Process-local AG-UI approval handoff; the same scheduler port as the exchange expiry.
   const approvalResume = createVisitorAgUiResume<VisitorSegment>({ nowMs: () => deps.clock.nowMs(),
-    scheduler: deps.siteAssistantConfirmationScheduler ?? createTimeoutScheduler({}), confirm: (required) => confirmations.confirm(required),
-    reportError: ({ error }) => { reporter({ code: "visitor_tools_confirm", diagnostic: error }); } });
-  return { approvalResume, deps, env, confirmations, pageTargets, confirmLimiter, resolution, visitorToolBudgets, reporter, routeErrors, frontend, turnDedupe };
+    scheduler, confirm: (required) => confirmations.confirm(required),
+    reportError: reportConfirmationError });
+  return { approvalResume, deps, env, confirmations, pageTargets, confirmLimiter, enabled, reportConfirmationError, visitorToolBudgets, reporter, routeErrors, frontend, turnDedupe };
 }
 
 export type SiteAssistantTurnContext = Pick<ReturnType<typeof createSiteAssistantContext>,
   "deps" | "env" | "confirmations" | "pageTargets" | "visitorToolBudgets" | "frontend" | "approvalResume">;
 
-function registerSiteAssistantRoutes(app: Express, context: ReturnType<typeof createSiteAssistantContext>): void {
-      const { deps, env, confirmations, confirmLimiter, reporter, routeErrors, frontend } = context;
+function registerSiteAssistantRoutes({ app, context }: { app: Express; context: ReturnType<typeof createSiteAssistantContext> }, _optional = {}): void {
+      const { deps, confirmations, confirmLimiter, reporter, routeErrors, frontend, enabled, reportConfirmationError } = context;
       frontend.mount({ app });
-      const enabled = async () => env.TOVU_VISITOR_TOOLS_POLICY !== "off" && await isPublicAssistantEnabled(
-        { settingsRepo: deps.settingsRepo, getEffective: deps.getEffective }, { workspaceId: deps.workspaceId });
-      const allowsOrigin = async ({ origin }: { origin: string }) => {
-        const target = normalizeOriginCandidate({ rawUrl: origin });
-        if (!target) return false;
-        const canonical = await deps.originRegistry.canonicalOrigin({ workspaceId: deps.workspaceId });
-        return isSameOrigin({ target, canonical });
-      };
+      const allowsOrigin = frontend.allowsOrigin;
       const resumePorts = { enabled, allowsOrigin, limiter: confirmLimiter, resolveApprovalOwner: frontend.resolveApprovalOwner, resume: context.approvalResume,
         openSegment: ({ req, res, threadId, runId }: { req: Request; res: Response; threadId: string; runId: string }): VisitorSegment => {
           beginStream(req, res);
@@ -182,7 +170,7 @@ function registerSiteAssistantRoutes(app: Express, context: ReturnType<typeof cr
         } };
       registerSiteAssistantConfirm({ app, errors: routeErrors, ports: {
         confirmations, limiter: confirmLimiter, resolveOwner: frontend.resolveOwner, enabled, allowsOrigin,
-        reportError: ({ error }) => { reporter({ code: "visitor_tools_confirm", diagnostic: error }); },
+        reportError: reportConfirmationError,
       } });
       // The app's public JSON parser runs before this module. Handle its errors here, before the
       // generic size/error middleware, so oversized/malformed visitor requests also get safe ids.
@@ -221,7 +209,7 @@ function handleSiteAssistantRequest({ req, res, context, resumePorts }: {
           });
           return;
         }
-        void handleChat(req, res, { ...context, reportError, secrets, stream }).catch((error: unknown) => {
+        void handleChat({ req, res, context: { ...context, reportError, secrets, stream } }).catch((error: unknown) => {
           // The stream may already be open, in which case status codes are no longer available —
           // report on the stream if we can, and never leave a visitor's connection hanging.
           const publicError = reportError({ code: "unavailable", diagnostic: error });
@@ -236,9 +224,9 @@ function handleSiteAssistantRequest({ req, res, context, resumePorts }: {
         });
 }
 
-async function handleChat(req: Request, res: Response, context: ReturnType<typeof createSiteAssistantContext> & { reportError: SiteAssistantErrorReporter; secrets: string[]; stream: VisitorTurnStream }): Promise<void> {
-        const { deps, env, resolution, frontend, reportError, secrets } = context;
-        const preflight = await runSiteAssistantPreflight({ req, res, deps, env, _resolution: resolution, reportError, wire: context.stream.wire });
+async function handleChat({ req, res, context }: { req: Request; res: Response; context: ReturnType<typeof createSiteAssistantContext> & { reportError: SiteAssistantErrorReporter; secrets: string[]; stream: VisitorTurnStream } }, _optional = {}): Promise<void> {
+        const { deps, env, reportError } = context;
+        const preflight = await runSiteAssistantPreflight({ req, res, deps, env, reportError, wire: context.stream.wire });
         if (!preflight.ok) return;
         const { message, priorTurns, provider, turnId, wireIds } = preflight;
         // Owner decision 2026-11-23: a widget retry carries the SAME turnId, and the server must not
@@ -249,8 +237,9 @@ async function handleChat(req: Request, res: Response, context: ReturnType<typeo
           respondPublicError({ res, status: 409, reportError, code: VISITOR_TURN_DUPLICATE_CODE, diagnostic: `visitor turn already ${turn.state}` });
           return;
         }
-        context.stream.writer = createVisitorTurnWriter({ res, deps, stream: context.stream, wireIds });
+        const writer = createVisitorTurnWriter({ res, deps, stream: context.stream, wireIds });
+        context.stream.writer = writer;
         context.stream.wireIds = wireIds;
-        try { await handleAdmittedChat({ req, res, context, preflight: { message, priorTurns, provider }, turn }); }
+        try { await handleAdmittedChat({ req, res, context, writer, preflight: { message, priorTurns, provider }, turn }); }
         finally { turn.finish({ delivered: res.writableEnded }); }
       }

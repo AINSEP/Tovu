@@ -13,7 +13,7 @@ import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
  * the complete one, and how a watch is stopped.
  */
 
-export type CheckpointState = NonNullable<Parameters<ChatRunLedger["checkpoint"]>[1]>["previous"];
+type CheckpointState = NonNullable<Parameters<ChatRunLedger["checkpoint"]>[1]>["previous"];
 
 /** One run being watched: the events received on the current connection, and whether it failed. */
 export interface Watch {

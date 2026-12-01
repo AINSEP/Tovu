@@ -14,8 +14,7 @@ import {
   getMailActivity, listMailActivity, listMailSuppressions, MailActivityForbiddenError, MailActivityUnavailableError, MailSuppressionsUnavailableError,
   planMailSuppressionRemoval, readMailActivityId, readMailActivityQuery, readMailSuppressionQuery, readMailSuppressionRemoval, runMailSuppressionRemoval,
 } from "@jini-ai/platform/mail";
-import { createMailCaptureRepo } from "@jini-ai/platform/mail/sql";
-import { planMailCaptureClear } from "@jini-ai/user-management/mail/site/capture-clear";
+import { planSiteMailCaptureClear } from "../mail-capture-clear-planner.js";
 import { mailDnsPorts } from "@jini-ai/devops/dns/site/mail-dns-tools";
 import { readMailDnsStatus, verifyMailDnsStatus } from "@jini-ai/devops/dns/site/mail-dns-status";
 import type { DnsChangeToolDeps } from "@jini-ai/devops/dns/site/tool-deps";
@@ -45,7 +44,7 @@ import type { RouteDeps } from "#src/server/routes/types";
  */
 
 /** The deps `registerAdminMailStatusRoute` reads. */
-export type AdminMailStatusDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "mailer" | "mailStatus">;
+type AdminMailStatusDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "mailer" | "mailStatus">;
 
 /**
  * @file `GET /api/admin/v1/workspaces/:workspaceId/system/mail-status` — reports whether this site
@@ -115,7 +114,7 @@ export function registerAdminMailProviderRoutes({ errors, app, deps }: { errors:
 }
 
 /** The deps `registerAdminMailDnsRoutes` reads. */
-export interface AdminMailDnsDeps {
+interface AdminMailDnsDeps {
   workspaceId: string;
   /** The DNS change deps the `dns_*` tools use, built for this workspace by the composition root. */
   dns: DnsChangeToolDeps;
@@ -251,9 +250,5 @@ export function registerAdminMailActivityRoutes({ errors, app, deps }: { errors:
     } } }, mount);
   mountAdminJsonRoute({ errors, app, spec: mailFeedbackRoute, deps: { ...status, readMailFeedbackSetup: () => readMailFeedbackSetup(deps) } }, mount);
   mountAdminJsonRoute({ errors, app, spec: mailCaptureClearRoute, deps: { ...shared,
-    planCaptureClear: ({ principalId }) => {
-      if (!deps.contentKernel) throw new MailActivityUnavailableError();
-      return planMailCaptureClear({ principalId, workspaceId: deps.workspaceId, deps: { capture: createMailCaptureRepo({ db: deps.contentKernel }), checkPermission: status.checkPermission,
-        forbidden: ({ permission }) => new MailActivityForbiddenError({ permission, message: "Only the site owner can clear captured test emails." }) } });
-    } } }, mount);
+    planCaptureClear: ({ principalId }) => planSiteMailCaptureClear({ deps, principalId }) } }, mount);
 }
