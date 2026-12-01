@@ -243,6 +243,18 @@ it("keeps a non-actionable cleanup button accessible without an expanded state",
   expect(button).toBeDisabled();
 });
 
+it("preserves false and true expanded states and removes the attribute when omitted", () => {
+  const CleanupButton = DOCK_CHAT_CLEANUP_KIT.Button;
+  const { rerender } = render(<CleanupButton type="button" aria-expanded={false}>Clean up chats</CleanupButton>);
+  expect(screen.getByRole("button", { name: "Clean up chats" })).toHaveAttribute("aria-expanded", "false");
+
+  rerender(<CleanupButton type="button" aria-expanded={true}>Clean up chats</CleanupButton>);
+  expect(screen.getByRole("button", { name: "Clean up chats" })).toHaveAttribute("aria-expanded", "true");
+
+  rerender(<CleanupButton type="button">Clean up chats</CleanupButton>);
+  expect(screen.getByRole("button", { name: "Clean up chats" })).not.toHaveAttribute("aria-expanded");
+});
+
 // The cleanup asks for a look with `data-variant`; the dock's kit button must pass it on, or every
 // action ("Preview", "Done") paints as the filled primary the owner rejected (2026-11-29).
 it("maps the cleanup's data-variant onto the kit Button variant and falls back to the kit default", () => {
