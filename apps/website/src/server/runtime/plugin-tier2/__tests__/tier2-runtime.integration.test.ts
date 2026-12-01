@@ -102,7 +102,9 @@ test("built-in tier-2: enable probes in a worker, save writes ext through a work
   const postRepo = new InMemoryPostRepo({});
 
   await createPost({ deps: { reservedSegments: RESERVED_SEGMENTS, repo: postRepo, clock: clock(), beforeSaveHook: runtime.beforeSaveHook }, input: { workspaceId: WORKSPACE, id: "p1", title: "Hello" } });
-  assert.deepEqual((await postRepo.findById({ workspaceId: WORKSPACE, id: "p1" }))?.ext, {
+  const saved = await postRepo.findById({ workspaceId: WORKSPACE, id: "p1" });
+  assert.ok(saved, "the worker-backed save persists its post");
+  assert.deepEqual(saved.ext, {
     "tier2-echo": { seenSlug: "hello", titleLength: 5 },
   });
 
@@ -123,9 +125,11 @@ test("built-in tier-2: a throwing filter fails the save closed and quarantines a
   assert.equal(await postRepo.findById({ workspaceId: WORKSPACE, id: "t1" }), null, "fail closed: nothing saved");
 
   const activation = await repo.getActivation({ workspaceId: WORKSPACE, pluginId: "tier2-throw" });
-  assert.equal(activation?.enabled, false);
-  assert.equal(activation?.quarantineFailureCount, 2);
-  assert.match(activation?.quarantineReason ?? "", /echo fixture refused this draft/);
+  assert.ok(activation, "the throwing plugin has an activation record");
+  assert.equal(activation.enabled, false);
+  assert.equal(activation.quarantineFailureCount, 2);
+  assert.ok(activation.quarantineReason, "quarantine records the filter's refusal reason");
+  assert.match(activation.quarantineReason, /echo fixture refused this draft/);
   assert.equal(await runtime.previewPluginBeforeSave("tier2-throw", draft("x")), null, "quarantine detached it");
 });
 
@@ -135,12 +139,15 @@ test("built-in tier-2: a looping filter is stopped by the timeout; previews fail
 
   await assert.rejects(runtime.previewPluginBeforeSave("tier2-loop", draft("loop")), timedOut);
   await assert.rejects(runtime.beforeSaveHook(draft("loop")), timedOut);
-  assert.equal((await repo.getActivation({ workspaceId: WORKSPACE, pluginId: "tier2-loop" }))?.enabled, true, "the preview did not count");
+  const beforeQuarantine = await repo.getActivation({ workspaceId: WORKSPACE, pluginId: "tier2-loop" });
+  assert.ok(beforeQuarantine, "the looping plugin retains its activation record");
+  assert.equal(beforeQuarantine.enabled, true, "the preview did not count");
   await assert.rejects(runtime.beforeSaveHook(draft("loop")), timedOut);
 
   const activation = await repo.getActivation({ workspaceId: WORKSPACE, pluginId: "tier2-loop" });
-  assert.equal(activation?.enabled, false);
-  assert.equal(activation?.quarantineFailureCount, 2);
+  assert.ok(activation, "the quarantined plugin retains its activation record");
+  assert.equal(activation.enabled, false);
+  assert.equal(activation.quarantineFailureCount, 2);
 });
 
 test("built-in tier-2: the worker gets an explicit minimal env, never the server's env vars", async () => {

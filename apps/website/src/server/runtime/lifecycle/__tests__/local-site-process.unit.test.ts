@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { SpawnedDaemonProcess } from "@jini-ai/sidecar/supervisor";
+import { finished } from "node:stream/promises";
 import { localSiteChildEnv, localSiteProcessLog } from "../local-site-process.js";
 
 test("T47/runtime-0#5: stderr overflow retains the later fatal tail", (t) => {
@@ -177,4 +178,40 @@ test("an exit from a child the OS gave no pid is still recorded, naming the miss
     ["info", "[local-site delta] spawned pid=none"],
     ["error", "[local-site delta] pid=none exited code=3 signal=none; stderr tail="],
   ]);
+});
+
+test("stderr closure flushes an incomplete UTF-8 character before recording its final diagnostic", { timeout: 2000 }, async t => {
+  const siteDir = mkdtempSync(path.join(os.tmpdir(), "child-stderr-final-"));
+  t.after(() => rmSync(siteDir, { recursive: true, force: true }));
+  const diagnostics = localSiteProcessLog({ name: "unicode", siteDir });
+  t.after(() => diagnostics.stderr.destroy());
+  const closed = finished(diagnostics.stderr);
+  diagnostics.stderr.write("native tail: ");
+  diagnostics.stderr.end(Buffer.from([0xe2, 0x82]));
+  await closed;
+  const entries = readFileSync(path.join(siteDir, "ops/logs/local-site.log"), "utf8").trim().split("\n")
+    .map(line => JSON.parse(line) as { level: string; message: string });
+  assert.deepEqual(entries.map(entry => [entry.level, entry.message]), [
+    ["info", "[local-site unicode] stderr closed; stderr tail=native tail: �"],
+  ]);
+});
+
+test("warm children inherit the full local control allowlist without undefined OS entries or owner secrets", () => {
+  const warm = { TOVU_DEV_WARM_SITES: "1", TOVU_DEV_WARM_CONTROL_URL: "https://localhost:3000",
+    TOVU_DEV_WARM_CONTROL_WORKSPACE: "host-workspace", TOVU_DEV_WARM_HOST_URL: "https://localhost:3000",
+    TOVU_DEV_WARM_CONTROL_TOKEN: "local-control", TOVU_SITES_HOME: "/local/sites", TOVU_SITE_ROOTS: "/local/roots",
+    TOVU_DESKTOP_USER_DATA_DIR: "/local/desktop", TOVU_BUNDLED_AGENT_PLUGINS_DIR: "/product/plugins",
+    NODE_EXTRA_CA_CERTS: "/local/ca.pem", ELECTRON_RUN_AS_NODE: "1" };
+  const parent = { ...warm, PATH: undefined, HOME: "/local/home", OPENAI_API_KEY: "owner-secret", TOVU_DISABLE_DEV_TLS: "0" };
+  const before = { ...parent };
+  const env = localSiteChildEnv({ parent, siteDir: "/local/sites/alpha", name: "alpha", port: 4901, daemonPort: 4902,
+    repoRoot: "/product", buildRoot: "/build" });
+  assert.deepEqual(Object.fromEntries(Object.keys(warm).map(key => [key, env[key]])), warm);
+  assert.equal(env.TOVU_ENABLE_SITE_SWITCHER, "1");
+  assert.equal(env.TOVU_SITE_SELECTION_PINNED, "1");
+  assert.equal(env.TOVU_DISABLE_DEV_TLS, "0");
+  assert.equal(Object.hasOwn(env, "PATH"), false);
+  assert.equal(Object.hasOwn(env, "OPENAI_API_KEY"), false);
+  assert.equal(env.HOME, "/local/home");
+  assert.deepEqual(parent, before);
 });

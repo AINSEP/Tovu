@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { createWarmSiteRetirement, registerWarmSiteRetirement } from '../warm-site-retirement.js';
 import { resetAssistantDaemonConnectionForTests, setAssistantDaemonConnection } from '../assistant-daemon-connection.js';
 import { ensureAssistantDaemonReady, isAssistantDaemonReady, resetAssistantDaemonSingletonForTests, startAssistantDaemon } from '../daemon-supervisor.js';
@@ -20,9 +21,10 @@ test('a completed sitemap regeneration returning 202 still permits automatic war
   app.post('/sitemap/regenerate', async (_req, res) => { await Promise.resolve(); res.status(202).json({ data: { accepted: true } }); });
   const server = createServer(app);
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise<void>((resolve, reject) => { server.closeAllConnections(); server.close(error => error ? reject(error) : resolve()); }));
+  t.after(async () => { server.closeAllConnections(); await promisify(server.close).call(server); });
   const address = server.address();
-  assert.ok(address && typeof address !== 'string');
+  assert.ok(address, 'the HTTP server is listening');
+  assert.ok(typeof address !== 'string', 'the HTTP server uses a TCP address');
   const base = `http://127.0.0.1:${address.port}`;
   assert.equal((await fetch(`${base}/sitemap/regenerate`, { method: 'POST' })).status, 202);
   assert.equal((await fetch(`${base}/internal/dev-site-retire`, { method: 'POST', headers: { 'x-tovu-retire': 'retire' } })).status, 204);
@@ -61,7 +63,8 @@ test('an idle warm site stays fenced until its process is stopped', async () => 
 });
 
 test('an unreadable activity source cannot strand a warm site with intake fenced', async () => {
-  const guard = createWarmSiteRetirement({ hasWork: () => new Promise<boolean>(() => {}) }, { activityTimeoutMs: 1 });
+  const pendingActivity = Promise.withResolvers<boolean>();
+  const guard = createWarmSiteRetirement({ hasWork: () => pendingActivity.promise }, { activityTimeoutMs: 1 });
   assert.equal(await guard.retire(), false);
   assert.equal(guard.accepting(), true);
 });
@@ -73,9 +76,10 @@ const RETIRE_ENV = { TOVU_DEV_RETIRE_TOKEN: 'retire-tok', TOVU_DEV_WARM_SITES: '
 async function serve(t: test.TestContext, app: express.Express): Promise<string> {
   const server = createServer(app);
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise<void>((resolve, reject) => { server.closeAllConnections(); server.close(error => error ? reject(error) : resolve()); }));
+  t.after(async () => { server.closeAllConnections(); await promisify(server.close).call(server); });
   const address = server.address();
-  assert.ok(address && typeof address !== 'string');
+  assert.ok(address, 'the HTTP server is listening');
+  assert.ok(typeof address !== 'string', 'the HTTP server uses a TCP address');
   return `http://127.0.0.1:${address.port}`;
 }
 
@@ -148,7 +152,7 @@ test('default probe: a delegated pid that cannot be signalled for another reason
 test('default probe: a ready supervised assistant daemon protects the site', async t => {
   resetAssistantDaemonConnectionForTests();
   t.after(() => resetAssistantDaemonSingletonForTests());
-  const child = Object.assign(new EventEmitter(), { pid: 375, kill: () => true });
+  const child = Object.assign(new EventEmitter(), { pid: 375, kill: assert.fail });
   startAssistantDaemon({ workspaceId: 'warm-site', siteDir: '/unused' }, {
     parentIpc: false, registerProcessSignalHandlers: false,
     beforeStart: async () => {}, refreshPort: async () => {},
@@ -164,7 +168,7 @@ test('default probe: a ready supervised assistant daemon protects the site', asy
 test('retirement is inert without both the token and the warm-sites flag', async t => {
   for (const env of [{ TOVU_DEV_WARM_SITES: '1' }, { TOVU_DEV_RETIRE_TOKEN: 'retire-tok', TOVU_DEV_WARM_SITES: '0' }]) {
     const app = express();
-    registerWarmSiteRetirement({ app, siteDir: '/unused' }, { env, hasWork: async () => false });
+    registerWarmSiteRetirement({ app, siteDir: '/unused' }, { env });
     app.use((_req, res) => { res.status(200).send('site'); });
     const base = await serve(t, app);
     const response = await fetch(`${base}/internal/dev-site-retire`, { method: 'POST', headers: { 'x-tovu-retire': 'retire-tok' } });
@@ -192,7 +196,7 @@ test('the retire route hides itself from wrong tokens and other methods, DELETE 
 
 test('a mutating request whose client disconnects before the response finishes keeps the site protected', async t => {
   const app = express();
-  registerWarmSiteRetirement({ app, siteDir: '/unused' }, { env: RETIRE_ENV, hasWork: async () => false });
+  registerWarmSiteRetirement({ app, siteDir: '/unused' }, { env: RETIRE_ENV });
   const reached = new Promise<void>(resolve => { app.post('/slow', () => { resolve(); }); });
   const base = await serve(t, app);
   const controller = new AbortController();

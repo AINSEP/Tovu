@@ -87,8 +87,7 @@ test("a site-layout tier-2 plugin still imports both SDK specifiers and its own 
 });
 
 function assertRefused(reply: Tier2Reply, specifier: string): void {
-  assert.equal(reply.ok, false, `${specifier} must be refused`);
-  if (reply.ok) return;
+  assert.ok(!reply.ok, `${specifier} must be refused`);
   assert.equal(reply.stage, "import");
   assert.match(reply.error, new RegExp(`may not import "${specifier.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}"`));
   assert.match(reply.error, /only the plugin SDK/);
@@ -120,8 +119,8 @@ test("a relative path that climbs out of the plugin package is refused", async (
         `import escaped from ${JSON.stringify(`../../${path.basename(outside)}/escape.mjs`)};\nglobalThis.__tier2AllowlistLeak = escaped;\n` + PLUGIN_BODY,
       async (entryUrl, packageRoot) => {
         const reply = await runner(probe(entryUrl, packageRoot));
-        assert.equal(reply.ok, false);
-        if (!reply.ok) assert.match(reply.error, /outside its own package/);
+        assert.ok(!reply.ok, "an import outside the package is refused");
+        assert.match(reply.error, /outside its own package/);
       },
     );
   } finally {
@@ -149,18 +148,16 @@ test("the built-in content-analyzer's trusted specifiers are its own: a module i
 test("a request without a registered package root is refused at import, never run without the policy", async () => {
   await withPluginPackage(`import { definePlugin } from "@tovu/sdk";\n` + PLUGIN_BODY, async (entryUrl) => {
     const reply = await runner(probe(entryUrl, undefined));
-    assert.equal(reply.ok, false);
-    if (!reply.ok) {
-      assert.equal(reply.stage, "import");
-      assert.match(reply.error, /has no registered package root/);
-    }
+    assert.ok(!reply.ok, "a request without a package root is refused");
+    assert.equal(reply.stage, "import");
+    assert.match(reply.error, /has no registered package root/);
   });
 });
 
 test("a malformed entry file URL is a structured import-stage reply, not a crashed worker", async () => {
   const reply = await runner(probe("file:///plugins/%2Fbad/server/index.mjs", "/plugins"));
-  assert.equal(reply.ok, false);
-  if (!reply.ok) assert.equal(reply.stage, "import");
+  assert.ok(!reply.ok, "a malformed file URL is refused");
+  assert.equal(reply.stage, "import");
 });
 
 

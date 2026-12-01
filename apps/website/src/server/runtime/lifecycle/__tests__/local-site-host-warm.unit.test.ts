@@ -7,6 +7,8 @@ import test from "node:test";
 
 import type { SiteBinding } from "@jini-ai/core/contracts/site/platform-site-dir";
 import { createLocalSiteIntentStore } from "#src/platform/site-dir/local-site-intent";
+import { claimSiteRunning } from "#src/platform/site-dir/site-running";
+import { createSitesWorkspace } from "#src/platform/site-dir/sites-home";
 import { localSiteSupervisorForHost, shutdownLocalSiteHosts, warmSiteServerForHost } from "../local-site-host.js";
 
 /**
@@ -142,4 +144,26 @@ test("a sibling whose child dies before readiness is stopped and refused as SITE
   assert.equal(supervisor?.list().find(entry => entry.name === "warm-crash")?.status, "stopped",
     "the failed request must stop the crashed entry, not leave it crashed");
   assert.deepEqual(childEnv(siteDir), { controlUrl: "http://localhost:3000", workspace: "ws-62" });
+});
+
+test("a sibling still starting in another host is refused without stopping that host's lease", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { root, host, siteDir } = siteHome(t, "external-starting");
+  withEnv(t, { TOVU_ENABLE_SITE_SWITCHER: "1", TOVU_DEV_WARM_SITES: "1", TOVU_SITES_HOME: path.join(root, "sites") });
+  const lease = claimSiteRunning({ dir: siteDir, app: "Desktop" }, {
+    workspace: createSitesWorkspace({}, { cwd: root, env: process.env }), log: assert.fail,
+  });
+  t.after(() => lease.release());
+  assert.equal(lease.attached, null);
+  const resolve = warmSiteServerForHost({ binding: host, workspaceId: "ws-external" });
+  assert.ok(resolve, "the serving host provides warm-site resolution");
+  const refused = assert.rejects(resolve({ name: "external-starting" }), { name: "LocalSiteError", code: "SITE_START_FAILED" });
+  await new Promise<void>(done => setImmediate(done));
+  for (let attempt = 0; attempt < 90; attempt++) {
+    t.mock.timers.tick(500);
+    await new Promise<void>(done => setImmediate(done));
+  }
+  await refused;
+  assert.equal(lease.isHeld(), true, "refusing an unready URL must not release another host's lease");
+  assert.equal(localSiteSupervisorForHost({ binding: host })?.list().find(site => site.name === "external-starting")?.external, true);
 });

@@ -34,12 +34,10 @@ test('the release journey creates an admitted site attempt before catalog discov
   registerRunActiveContextRoute({ app: daemon, store: createRunActiveContextStore() });
   const daemonUrl = await startTestServer(daemon, t);
   resolvedPortRef.current = Number(new URL(daemonUrl).port);
-  const previousUrl = process.env.JINI_AGENT_DAEMON_URL;
+  // The daemon origin resolver retains this environment object; preserve its identity.
+  const previousUrl = Object.fromEntries(Object.entries(process.env).filter(([key]) => key === 'JINI_AGENT_DAEMON_URL'));
   process.env.JINI_AGENT_DAEMON_URL = daemonUrl;
-  t.after(() => {
-    if (previousUrl === undefined) delete process.env.JINI_AGENT_DAEMON_URL;
-    else process.env.JINI_AGENT_DAEMON_URL = previousUrl;
-  });
+  t.after(() => { delete process.env.JINI_AGENT_DAEMON_URL; Object.assign(process.env, previousUrl); });
   // The test already owns a listening daemon; this is readiness, not request admission.
   const routeDeps = Object.assign(deps, { assistantDaemonDemand: { ensureReady: async () => {}, isReady: () => true } });
   const { baseUrl, cookie } = await bootAuthenticated(createApp(routeDeps), t);
@@ -51,8 +49,7 @@ test('the release journey creates an admitted site attempt before catalog discov
     return fetch(url, { ...init, headers });
   } } }];
   t.after(() => {
-    if (previousSites === undefined) delete state.__assistantGateSites;
-    else state.__assistantGateSites = previousSites;
+    state.__assistantGateSites = previousSites;
   });
   // Evaluate locally instead of Electron IPC. The journey callback, HTTP session, site/daemon
   // routes, durable store and admissions are real; this test stops before CLI execution.

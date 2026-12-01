@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const gateUrl = new URL("../run-gated.mjs", import.meta.url);
 const gate = await import(gateUrl.href);
 
-function fixture({ t }: { t: TestContext }, _optional = {}) {
+function fixture({ t }: { t: TestContext }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "portable-test-gate-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const env = { ...process.env, GATE_SLOT_ROOT: root, GATE_MIN_FREE_GB: "0", GATE_MAX_LOAD: "999999" };

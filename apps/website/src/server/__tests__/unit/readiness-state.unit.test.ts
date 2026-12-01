@@ -119,3 +119,30 @@ test("getAssistantDaemonFailureReasonCode returns null again once the latch is c
   clearAssistantDaemonFailure();
   assert.equal(getAssistantDaemonFailureReasonCode(), null);
 });
+
+test("daemon failure replacement and clearing preserve a degraded boot's unrelated modules", () => {
+  const database = { name: "database", owner: "core", criticality: "critical" as const,
+    lifecycle: { status: "failed" as const, reasonCode: "database unavailable", remediationHint: "repair the store" } };
+  const search = { name: "search", owner: "search", criticality: "optional" as const, lifecycle: { status: "ready" as const } };
+  setReadinessSnapshot({ ok: false, modules: [database, search] });
+  recordAssistantDaemonFailure({ reasonCode: "daemon unavailable" });
+  recordAssistantDaemonFailure({ reasonCode: "daemon retry failed" });
+  assert.equal(getReadinessSnapshot().ok, false);
+  assert.equal(getAssistantDaemonFailureReasonCode(), "daemon retry failed");
+  assert.equal(getReadinessSnapshot().modules.length, 3);
+  clearAssistantDaemonFailure();
+  assert.deepEqual(getReadinessSnapshot(), { ok: false, modules: [database, search] });
+  assert.equal(getReadinessSnapshot().modules[0], database);
+  assert.equal(getReadinessSnapshot().modules[1], search);
+  assert.equal(getAssistantDaemonFailureReasonCode(), null);
+});
+
+test("a ready assistant module is not a known failure and clearing leaves the snapshot untouched", () => {
+  const snapshot = { ok: true, modules: [{ name: "assistant-daemon", owner: "assistant", criticality: "optional" as const,
+    lifecycle: { status: "ready" as const } }] };
+  setReadinessSnapshot(snapshot);
+  assert.equal(isAssistantDaemonKnownFailed(), false);
+  assert.equal(getAssistantDaemonFailureReasonCode(), null);
+  clearAssistantDaemonFailure();
+  assert.equal(getReadinessSnapshot(), snapshot);
+});

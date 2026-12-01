@@ -9,6 +9,7 @@ import test from "node:test";
 
 import { currentToolExecToken, ensureToolExecToken, TOOL_EXEC_TOKEN_ENV_VAR } from "#src/assistant/daemon-access";
 import { AGENT_DAEMON_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
+import { DESKTOP_AGENT_SERVICE_ENV } from "@tovu/contracts/startup-secret-keys";
 import { delegatedAssistantDaemonConnection } from "../assistant-daemon-connection.js";
 import { clearAssistantDaemonFailure, getAssistantDaemonFailureReasonCode, getReadinessSnapshot, setReadinessSnapshot } from "../readiness-state.js";
 import {
@@ -443,4 +444,120 @@ test("in site-local mode a failed boot prerequisite behind restart or ensureStar
   await tick();
   assert.equal(getAssistantDaemonFailureReasonCode(), "Error: eligibility refused", "a failed preparation is retried, not cached");
   assert.equal(spawns, 0);
+});
+
+test("an already aborted demand does not begin boot preparation or spawn a child", async () => {
+  const child = fakeChild();
+  const effects: string[] = [];
+  startAssistantDaemon(SITE, { parentIpc: false, registerProcessSignalHandlers: false,
+    beforeStart: async () => { effects.push("prepare"); }, refreshPort: async () => { effects.push("refresh"); },
+    readDiscovery: async () => ({ pid: FAKE_PID, url: "http://127.0.0.1:4319" }),
+    spawnDaemonProcess: () => { effects.push("spawn"); return child.handle; },
+  });
+  const signal = AbortSignal.abort(new Error("request already cancelled"));
+  await assert.rejects(ensureAssistantDaemonReady({}, { signal }), { message: "request already cancelled" });
+  assert.deepEqual(effects, []);
+  assert.equal(isAssistantDaemonReady(), false);
+  await ensureAssistantDaemonReady({}, {});
+  assert.deepEqual(effects, ["prepare", "refresh", "spawn"]);
+  assert.equal(isAssistantDaemonReady(), true);
+  child.emitExit(AGENT_DAEMON_EXIT_CODE.IDLE_PARK);
+});
+
+test("shutdown after a desktop reply but before its readiness continuation refuses the late connection", async t => {
+  ensureToolExecToken({ env: {} }, {});
+  const parent = new FakeParent();
+  const send = parent.send.bind(parent);
+  let stopped = Promise.resolve();
+  parent.send = (message, callback) => {
+    const result = send(message, callback);
+    const envelope = message as { kind: string; payload: { operation?: string } };
+    if (envelope.kind === "request" && envelope.payload.operation === "register") {
+      // send() queued the successful reply first. Shutdown then runs before the awaiting
+      // registration continuation, so a successful transport cannot resurrect this site.
+      queueMicrotask(() => { stopped = shutdownAssistantDaemon(); });
+    }
+    return result;
+  };
+  const warnings = t.mock.method(console, "warn", () => {});
+  const child = fakeChild();
+  let spawns = 0;
+  startAssistantDaemon(SITE, { parentIpc: parent, registerProcessSignalHandlers: false,
+    spawnDaemonProcess: () => { spawns++; return child.handle; } });
+  await assert.rejects(ensureAssistantDaemonReady({}, {}), { message: "shutting down" });
+  await stopped;
+  assert.deepEqual(parent.operations(), ["register", "withdraw"]);
+  assert.equal(spawns, 0);
+  assert.equal(warnings.mock.callCount(), 0);
+  assert.equal(delegatedAssistantDaemonConnection({}, {}), undefined);
+  assert.equal(isAssistantDaemonReady(), false);
+});
+
+test("an inherited channel delegates only with the desktop-service flag when no explicit parent is supplied", async t => {
+  ensureToolExecToken({ env: {} }, {});
+  const descriptors = Object.fromEntries(Object.entries(Object.getOwnPropertyDescriptors(process))
+    .filter(([key]) => ["send", "connected"].includes(key)));
+  const previousEnv = process.env;
+  process.env = { ...previousEnv, [DESKTOP_AGENT_SERVICE_ENV]: "1" };
+  t.after(() => {
+    Reflect.deleteProperty(process, "send"); Reflect.deleteProperty(process, "connected");
+    Object.defineProperties(process, descriptors); process.env = previousEnv;
+  });
+  const requests: Record<string, unknown>[] = [];
+  Object.defineProperty(process, "connected", { configurable: true, value: true });
+  Object.defineProperty(process, "send", { configurable: true, value(message: Serializable, callback: (error: Error | null) => void) {
+    const envelope = message as { id: string; payload: Record<string, unknown> };
+    requests.push(envelope.payload);
+    queueMicrotask(() => process.emit("message", { jiniIpc: 1, kind: "reply", id: envelope.id, ok: true,
+      payload: { url: "http://127.0.0.1:3300/s/inherited", token: "inherited-scope", pid: 999 } }));
+    callback(null); return true;
+  } });
+  delete process.env[DESKTOP_AGENT_SERVICE_ENV];
+  const child = fakeChild();
+  let localSpawns = 0;
+  startAssistantDaemon(SITE, { registerProcessSignalHandlers: false, refreshPort: async () => {},
+    readDiscovery: async () => ({ pid: FAKE_PID, url: "http://127.0.0.1:4319" }),
+    spawnDaemonProcess: () => { localSpawns++; return child.handle; } });
+  await ensureAssistantDaemonReady({}, {});
+  assert.equal(localSpawns, 1, "a generic Node IPC parent does not own Tovu's assistant service");
+  assert.deepEqual(requests, []);
+  child.emitExit(AGENT_DAEMON_EXIT_CODE.IDLE_PARK);
+  await shutdownAssistantDaemon();
+  resetAssistantDaemonSingletonForTests();
+  process.env[DESKTOP_AGENT_SERVICE_ENV] = "1";
+  startAssistantDaemon(SITE, { registerProcessSignalHandlers: false });
+  await ensureAssistantDaemonReady({}, {});
+  assert.equal(requests[0].operation, "register");
+  assert.equal(requests[0].siteId, SITE.workspaceId);
+  assert.equal(isAssistantDaemonReady(), true);
+  assert.deepEqual(delegatedAssistantDaemonConnection({}, {}), { url: "http://127.0.0.1:3300/s/inherited", token: "inherited-scope", pid: 999 });
+  await shutdownAssistantDaemon();
+  assert.deepEqual(requests.map(request => request.operation), ["register", "withdraw"]);
+});
+
+test("readiness waits through absent and foreign registry records before accepting its own child", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const child = fakeChild();
+  const firstRead = Promise.withResolvers<void>();
+  const records = [null, { pid: FAKE_PID + 1, url: "http://127.0.0.1:4319" }, { pid: FAKE_PID, url: "http://127.0.0.1:4319" }];
+  let reads = 0;
+  let spawns = 0;
+  startAssistantDaemon(SITE, { parentIpc: false, registerProcessSignalHandlers: false, refreshPort: async () => {},
+    readDiscovery: async () => { reads++; firstRead.resolve(); return records.shift()!; },
+    spawnDaemonProcess: () => { spawns++; return child.handle; } });
+  let ready = false;
+  const demand = ensureAssistantDaemonReady({}, {}).then(() => { ready = true; });
+  await firstRead.promise; await tick();
+  assert.equal(reads, 1);
+  assert.equal(ready, false, "no registry record is not proof of readiness");
+  assert.equal(isAssistantDaemonReady(), false);
+  t.mock.timers.tick(250); await tick();
+  assert.equal(reads, 2);
+  assert.equal(ready, false, "another child's record cannot satisfy this demand");
+  assert.equal(isAssistantDaemonReady(), false);
+  t.mock.timers.tick(250); await demand;
+  assert.equal(reads, 3);
+  assert.equal(spawns, 1);
+  assert.equal(isAssistantDaemonReady(), true);
+  child.emitExit(AGENT_DAEMON_EXIT_CODE.IDLE_PARK);
 });

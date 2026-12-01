@@ -49,14 +49,21 @@ test("startIfWorker() does nothing on the main thread and runs main() inside a w
   });
 });
 
-test("main() posts the call's reply using the injected importer", async () => {
+test("main() posts probe and filter replies using the injected importer", async () => {
   const { posted, parentPort } = port();
   const request: Tier2Request = { kind: "probe", plugin: { ...plugin, entryPath: "/x.js" } };
-  await main(
-    { workerData: request, parentPort },
-    { importModule: async () => ({ default: definePlugin({ setup: (sdk) => sdk.addFilter(HOOK_CONTENT_ENTRY_BEFORE_SAVE, () => ({})) }) }) },
-  );
-  assert.deepEqual(posted, [{ ok: true, kind: "probe", hooks: [HOOK_CONTENT_ENTRY_BEFORE_SAVE] }]);
+  const options = { importModule: async () => ({ default: definePlugin({
+    setup: (sdk) => sdk.addFilter(HOOK_CONTENT_ENTRY_BEFORE_SAVE, entry => ({ title: entry.title.toUpperCase() })),
+  }) }) };
+  await main({ workerData: request, parentPort }, options);
+  await main({ workerData: { ...request, kind: "beforeSave",
+    entry: { id: "draft", workspaceId: "ws", title: "Draft title", slug: "draft", status: "draft", bodyJson: {}, ext: {} },
+    ctx: { pluginId: "t2", workspaceId: "ws" },
+  } satisfies Tier2Request, parentPort }, options);
+  assert.deepEqual(posted, [
+    { ok: true, kind: "probe", hooks: [HOOK_CONTENT_ENTRY_BEFORE_SAVE] },
+    { ok: true, kind: "beforeSave", patch: { title: "DRAFT TITLE" } },
+  ]);
 });
 
 test("main() without an importer resolves both SDK specifiers to the same module outside the repo and runs its filter", async () => {
