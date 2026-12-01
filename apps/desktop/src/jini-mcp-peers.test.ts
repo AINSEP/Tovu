@@ -1,4 +1,5 @@
 /** Regression coverage for both dependency trees that ship the jini-mcp executable. */
+import { isExcluded } from "@jini-ai/devops/packaging/electron";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -10,7 +11,7 @@ import ts from 'typescript';
 import { createTypeScriptImportReader } from '@jini-ai/devops/packaging/electron/typescript';
 import { load } from 'js-yaml';
 
-import { declaredDependencies, findPackageDir, isExcluded } from "./stage-payload-lib.ts";
+import { declaredDependencies, findPackageDir, EXCLUDED_PACKAGES } from "./stage-payload-lib.ts";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 import { optionalPeerContractProblems } from '@jini-ai/devops/packaging/electron';
@@ -50,7 +51,7 @@ function packagedJiniDirectories({ hostDirectory }: { hostDirectory: string }): 
     seen.add(directory);
     const manifest = JSON.parse(fs.readFileSync(path.join(directory, "package.json"), "utf8"));
     if (manifest.name?.startsWith("@jini-ai/")) jini.push(directory);
-    for (const dependency of declaredDependencies({ packageDir: directory }).filter((name) => !isExcluded({ name }))) {
+    for (const dependency of declaredDependencies({ packageDir: directory }).filter((name) => !isExcluded({ name, excluded: EXCLUDED_PACKAGES }))) {
       const resolved = findPackageDir({ fromDir: directory, depName: dependency });
       assert.ok(resolved, `${directory} cannot resolve packaged dependency ${dependency}`);
       queue.push(resolved);

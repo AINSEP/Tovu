@@ -5,6 +5,7 @@
  * are spies rather than the real functions — those are covered by `main.ts`'s own doc and by the
  * E2E suite; this file's job is the IPC wiring and the pure `buildSiteRecord` join.
  */
+import { writeJsonFileAtomic } from "./durable-json-file.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -19,7 +20,7 @@ import { handleAddSite, handleImportArchive } from "./project-ipc.import.ts";
 import { handleCreate, planNewSiteDir, handleTokenSignInPlugins } from "./project-ipc.create.ts";
 import { handleDelete } from "./project-ipc.delete.ts";
 import { sitePartition } from "./desktop-auth.ts";
-import { NO_RETIREMENT } from "./site-retirement.ts";
+import { NO_RETIREMENT } from "./test-support/site-retirement.ts";
 import { handleOpenExternal, handleStart, handleStop } from "./project-ipc.server.ts";
 import { handleRename } from "./project-ipc.rename.ts";
 import { createChildTransitions } from "@jini-ai/sidecar/supervisor";
@@ -35,7 +36,7 @@ import { sourceFunction } from "./renderer/source.test-support.ts";
 import { sitePortPresentation } from "./renderer/site-port.rules.ts";
 import { createChildEntries } from "@jini-ai/sidecar/supervisor";
 import type { ObservedServer } from "@jini-ai/sidecar/supervisor";
-import { readRegistry, writeRegistry, isLiveServeRow, instanceFilePath } from "./site-child-registry.ts";
+import { readRegistry, isLiveServeRow, instanceFilePath } from "./site-child-registry.ts";
 import { fileURLToPath } from "node:url";
 import { EventEmitter } from "node:events";
 import { createSitePresence } from "@jini-ai/desktop-host/shell/site-presence";
@@ -1499,6 +1500,11 @@ function siteFolder(parent: string, name: string): string {
 
 /** `deps` wired to the REAL classifier over a real scan root, since a fake one would happily
  *  "discover" folders that are not sites at all and prove nothing about the boot path. */
+function folderWorkspace({ statePath, sourceRoots = [] }: { statePath: string; sourceRoots?: string[] }, _options = {}) {
+  const homeDir = path.dirname(statePath);
+  return createSitesWorkspace({}, { homeDir, cwd: homeDir, env: {}, sourceRoots, platform: "linux" });
+}
+
 function scanDeps(overrides = {}) {
   const root = path.join(tempDir(), "sites");
   fs.mkdirSync(root, { recursive: true });
@@ -1515,7 +1521,7 @@ function scanDeps(overrides = {}) {
 
 test("rescanSites reads persisted extra folders fresh and leaves all discoveries stopped", async () => {
   const deps = scanDeps();
-  const folders = createSiteFolders({ statePath: deps.statePath, defaultRoots: deps.siteScanRoots });
+  const folders = createSiteFolders({ statePath: deps.statePath, workspace: folderWorkspace({ statePath: deps.statePath, sourceRoots: deps.siteScanRoots }) });
   const wired = { ...deps, siteFolders: folders, openSiteServer: async () => assert.fail('discovery must never start a server') };
   const outsideRoot = fs.realpathSync(tempDir());
   const luvira = siteFolder(outsideRoot, "luvira");
@@ -1552,10 +1558,10 @@ test("handleCreate remembers its home so a site later created beside it is disco
     adoptSiteDir: async () => writeSite(picked, "created-id"),
     siteScanRoots: [] as string[], recentSiteDirs: () => [],
   }, { home: parent, homeDir });
-  const folders = createSiteFolders({ statePath: deps.statePath, defaultRoots: [] });
+  const folders = createSiteFolders({ statePath: deps.statePath, workspace: folderWorkspace({ statePath: deps.statePath }) });
   await handleCreate({ displayName: "Created" }, { ...deps, siteFolders: folders });
   const sibling = siteFolder(parent, "plannie");
-  const restarted = createSiteFolders({ statePath: deps.statePath, defaultRoots: [] });
+  const restarted = createSiteFolders({ statePath: deps.statePath, workspace: folderWorkspace({ statePath: deps.statePath }) });
   const records = await rescanSites({ ...deps, classifySiteDir: classifySiteDirSafely, siteFolders: restarted });
   assert.deepEqual(records.map((record) => record.id).sort(), [picked, sibling].sort());
 });
@@ -1563,7 +1569,7 @@ test("handleCreate remembers its home so a site later created beside it is disco
 test("sites folders IPC picks a root, handles cancellation, and removes only the setting", async () => {
   const deps = scanDeps();
   const root = fs.realpathSync(tempDir());
-  const folders = createSiteFolders({ statePath: deps.statePath, defaultRoots: [] });
+  const folders = createSiteFolders({ statePath: deps.statePath, workspace: folderWorkspace({ statePath: deps.statePath }) });
   const registered = new Map<string, Parameters<ProjectIpcDeps["ipcMain"]["handle"]>[1]>();
   let canceled = false;
   const options: unknown[] = [];
@@ -1573,8 +1579,10 @@ test("sites folders IPC picks a root, handles cancellation, and removes only the
     dialog: { showOpenDialog: async (input) => { options.push(input); return { canceled, filePaths: [root] }; } },
   } as ProjectIpcDeps);
   const invoke = (channel: string, input?: unknown) => registered.get(channel)!({}, input);
-  assert.deepEqual(await invoke(SITE_IPC_CHANNELS.listFolders), { roots: [], extraRoots: [] });
-  assert.deepEqual(await invoke(SITE_IPC_CHANNELS.addFolder), { roots: [root], extraRoots: [root] });
+  const initialFolders = folders.read({});
+  assert.deepEqual(initialFolders.extraRoots, []);
+  assert.deepEqual(await invoke(SITE_IPC_CHANNELS.listFolders), initialFolders);
+  assert.deepEqual(await invoke(SITE_IPC_CHANNELS.addFolder), { ...initialFolders, roots: [...initialFolders.roots, root], extraRoots: [root] });
   assert.deepEqual(options[0], {
     title: "Add sites folder", message: "Choose a folder containing Tovu website folders. Use Rescan to discover them.",
     buttonLabel: "Add folder", properties: ["openDirectory"],
@@ -1583,7 +1591,7 @@ test("sites folders IPC picks a root, handles cancellation, and removes only the
   assert.equal(await invoke(SITE_IPC_CHANNELS.addFolder), null);
   assert.deepEqual(folders.read({}).extraRoots, [root]);
   assert.throws(() => invoke(SITE_IPC_CHANNELS.removeFolder, { root: "relative" }), { message: "Choose an absolute sites folder path to remove." });
-  assert.deepEqual(await invoke(SITE_IPC_CHANNELS.removeFolder, { root }), { roots: [], extraRoots: [] });
+  assert.deepEqual(await invoke(SITE_IPC_CHANNELS.removeFolder, { root }), initialFolders);
   assert.equal(fs.existsSync(root), true);
 });
 
@@ -1664,7 +1672,7 @@ test("registerSiteIpcHandlers registers the rescan channel and it returns the fr
 /** Registry state as a second app instance would have left it: a row for `siteDir` under a pid this
  *  process is not holding, in that instance's own file. */
 function seedForeignRegistryRow(deps: Pick<ProjectIpcDeps, "registryPath">, siteDir: string, pid = 999_001): void {
-  writeRegistry({ filePath: instanceFilePath({ registryDir: deps.registryPath }, { instanceId: "424242-f0f0f0f0" }), state: {
+  writeJsonFileAtomic({ filePath: instanceFilePath({ registryDir: deps.registryPath }, { instanceId: "424242-f0f0f0f0" }), value: {
     sites: [{ siteDir, port: 41234, workspaceId: "ws-foreign", pid, updatedAt: Date.now() }],
   } });
 }
@@ -2168,7 +2176,7 @@ test("default rescan and Add folder use the workspace's injected home for broad-
   const nested = writeSite(path.join(sharedSites.home({}), "sites", "beta"), "beta-id");
   writeSite(path.join(home, "Tovu", "stay-local"), "local-id");
   const projectsPath = path.join(home, "profile", "desktop-projects.json"), statePath = path.join(home, "profile", "desktop-state.json");
-  const siteFolders = createSiteFolders({ statePath, defaultRoots: [], workspace: sharedSites });
+  const siteFolders = createSiteFolders({ statePath, workspace: sharedSites });
   let picked = path.join(home, "Documents", "Websites"); fs.mkdirSync(picked);
   const deps = baseDeps({ sharedSites, projectsPath, statePath, siteFolders, classifySiteDir: classifySiteDirSafely,
     recentSiteDirs: () => [], siteScanRoots: [], dialog: { showOpenDialog: async () => ({ canceled: false, filePaths: [picked] }) } });
@@ -2408,7 +2416,7 @@ test("erasing a created site drops it from the shared catalog, and a catalog fai
 test("a created site remains usable when remembering its folder fails", async (t) => {
   const warn = t.mock.method(console, "warn", () => {});
   const deps = createDeps({ adoptSiteDir: async ({ dir }) => writeSite(dir, "folder-warning") });
-  const folders = createSiteFolders({ statePath: deps.statePath, defaultRoots: [] });
+  const folders = createSiteFolders({ statePath: deps.statePath, workspace: folderWorkspace({ statePath: deps.statePath }) });
   const record = await handleCreate({ displayName: "New Site" }, {
     ...deps,
     siteFolders: { ...folders, rememberCreated: () => { throw new Error("boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET"); } },

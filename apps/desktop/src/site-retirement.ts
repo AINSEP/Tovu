@@ -28,14 +28,6 @@ export interface SiteRetirementPort {
   invalidate(required: { partition: string; reason: string }, optional?: Record<string, never>): void;
 }
 
-/** Records nothing: a test double for handlers that never reach the erase arm. Never bound in production. */
-export const NO_RETIREMENT: SiteRetirementPort = Object.freeze({
-  capture: () => null,
-  absence: () => "unknown" as const,
-  append: () => {},
-  invalidate: () => {},
-});
-
 type RetirementFs = { lstatSync(path: string): Stats; realpathSync(path: string): string };
 
 interface SiteRetirementRequired {

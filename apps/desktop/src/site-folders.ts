@@ -6,7 +6,7 @@ import { orFallbackSync } from '@jini-ai/core/errors/idioms';
 import path from 'node:path';
 import { formatErrorForLog } from '@jini-ai/core';
 import { TOVU_ERROR_REDACTION_OPTIONS } from '@tovu/contracts/secret-redaction';
-import { readJsonFile, withFileLock, writeJsonFileAtomic, quarantineUnreadableFile } from './durable-json-file.ts';
+import { readJsonFile, withFileLock, quarantineUnreadableFile } from './durable-json-file.ts';
 import type { SitesWorkspace } from './shared-sites.ts';
 import type { SiteFolders } from './contracts/project.ts';
 import { assertSpecificSiteRoot } from './site-scan-policy.ts';
@@ -52,62 +52,14 @@ function readStoredFolders({ filePath }: { filePath: string }, _options = {}): {
   };
 }
 
-/** Bind discovery settings to this profile. Creation parents survive MRU eviction and card removal;
- * old creation rows contribute parents until the operator creates another site there.
- * @param required The MRU path, built-in roots and optional live legacy creation-row reader.
- * @param optional.quarantine Moves a damaged settings file aside, `false` when it could not; defaults to `quarantineUnreadableFile`.
- * @returns The settings port; mutations lock, recover and atomically write only its own JSON file.
- * @throws Filesystem errors, or an error if damaged settings cannot be preserved on mutation.
- * @example createSiteFolders({ statePath, defaultRoots: [repoSites] }).read({})
- * @complexity O(n) roots per operation, plus JSON I/O and the durable lock wait for mutations.
- */
-export function createSiteFolders({ statePath, defaultRoots, createdSiteDirs = () => [], home, workspace }: {
+/** Bind desktop discovery settings to the shared catalog, importing legacy profile roots once. */
+export function createSiteFolders({ statePath, createdSiteDirs = () => [], workspace }: {
   statePath: string;
-  defaultRoots: string[];
   createdSiteDirs?: () => string[];
-  home?: () => string;
-  workspace?: SitesWorkspace;
+  workspace: SitesWorkspace;
 }, { quarantine = quarantineUnreadableFile }: { quarantine?: typeof quarantineUnreadableFile } = {}): SiteFoldersPort {
   const filePath = path.join(path.dirname(statePath), 'desktop-site-folders.json');
-  if (workspace) return sharedSiteFolders({ workspace, filePath, createdSiteDirs, quarantine });
-  const read = (_required: {}, _optional = {}): SiteFolders => {
-    const { stored } = readStoredFolders({ filePath });
-    const sitesHome = home?.();
-    return {
-      ...(sitesHome ? { home: sitesHome } : {}),
-      roots: distinctRoots({ roots: [...(sitesHome ? [sitesHome] : []), ...defaultRoots, ...stored.creationRoots, ...createdSiteDirs().map((dir) => path.dirname(dir)), ...stored.extraRoots] }),
-      extraRoots: distinctRoots({ roots: stored.extraRoots }),
-    };
-  };
-  /** Preserve sibling-process edits and damaged bytes across a settings mutation. */
-  const update = ({ change }: { change: (stored: StoredSiteFolders) => StoredSiteFolders }, _optional = {}): void => {
-    withFileLock({ filePath, critical: () => {
-      const { stored, damaged } = readStoredFolders({ filePath });
-      if (damaged && !quarantine({ filePath, notice: {
-        label: 'sites folders settings', consequence: 'the previous folder settings are only in that copy now.',
-      } })) throw new Error(`Could not preserve damaged sites folders settings at ${filePath}. Nothing was saved.`);
-      writeJsonFileAtomic({ filePath, value: change(stored) });
-    } });
-  };
-  return {
-    read,
-    add({ root }, _optional = {}) {
-      assertSpecificSiteRoot({ root });
-      const canonical = fs.realpathSync(root);
-      assertSpecificSiteRoot({ root: canonical });
-      if (!fs.statSync(canonical).isDirectory()) throw new Error(`Sites folder is not a directory: ${root}`);
-      update({ change: (stored) => ({ ...stored, extraRoots: distinctRoots({ roots: [...stored.extraRoots, canonical] }) }) });
-      return read({});
-    },
-    remove({ root }, _optional = {}) {
-      const [canonical] = distinctRoots({ roots: [root] });
-      update({ change: (stored) => ({ ...stored, extraRoots: distinctRoots({ roots: stored.extraRoots }).filter((entry) => entry !== canonical) }) });
-      return read({});
-    },
-    rememberCreated({ siteDir }, _optional = {}) {
-      update({ change: (stored) => ({ ...stored, creationRoots: distinctRoots({ roots: [...stored.creationRoots, path.dirname(siteDir)] }) }) });
-    },
-  };
+  return sharedSiteFolders({ workspace, filePath, createdSiteDirs, quarantine });
 }
 
 /** Import old profile roots once, then every writer uses the same app-data config as Web/CLI.

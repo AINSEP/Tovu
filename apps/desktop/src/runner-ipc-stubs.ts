@@ -120,4 +120,4 @@ function registerRunnerIpcStubs(
 }
 
 export { registerRunnerIpcStubs, notPortedError, RUNNER_STUB_CHANNELS, RUNNER_MAIN_NOT_PORTED };
-export type { RunnerNotPortedError, StubIpcMain };
+export type { RunnerNotPortedError };

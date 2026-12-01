@@ -4,6 +4,7 @@
  * so these tests pin when one is written (after the folder is certainly gone) and when one is not
  * (untrack, failed erase, folder still present). Real ledger, real durable JSON, real temp folders.
  */
+import { NO_RETIREMENT } from "./test-support/site-retirement.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -16,7 +17,7 @@ import type { ProjectIpcDeps } from "./project-ipc.types.ts";
 import { SITE_ORIGIN, sitesFilePath, trackSite, readTrackedSites } from "./tracked-sites.ts";
 import { sitePartition } from "./desktop-auth.ts";
 import { desktopJsonFile } from "./durable-json-file.ts";
-import { bindDesktopRetirement, bindTrackedAgainRetirement, createSiteRetirement, NO_RETIREMENT, type SiteRetirementPort } from "./site-retirement.ts";
+import { bindDesktopRetirement, bindTrackedAgainRetirement, createSiteRetirement, type SiteRetirementPort } from "./site-retirement.ts";
 
 const tempDir = () => fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-retirement-")));
 

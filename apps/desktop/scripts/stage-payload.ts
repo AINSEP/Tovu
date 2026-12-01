@@ -49,13 +49,13 @@
  */
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, unlinkSync } from "node:fs";
 import path from "node:path";
+import { createNodePackagingFilesystem, diskBytes, stagePayloadFiles } from "@jini-ai/devops/packaging/electron";
 import { fileURLToPath } from "node:url";
 
 import { assertDistImportsDeclared } from "../src/dist-import-check.ts";
 import {
   assertClosureComplete,
   declaredDependencies,
-  diskBytes,
   ensurePtyHelpersExecutable,
   findPackageDir,
   installElectronDist,
@@ -64,20 +64,24 @@ import {
   STAGED_SHELLS,
   stageBundledNpm,
   stageDir,
-  stagePayloadFiles,
   stageTransitiveDependencies,
   stripNonRuntimeFiles,
 } from "../src/stage-payload-lib.ts";
 import { stagePayloadCli } from "../src/stage-payload-run.ts";
+
+const packagingFs = createNodePackagingFilesystem({});
 
 const desktopDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 process.exitCode = stagePayloadCli({ argv: process.argv.slice(2), desktopDir, ports: {
   fs: { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, unlinkSync },
   steps: {
-    declaredDependencies, stagePayloadFiles, stageDir, stageTransitiveDependencies, stripNonRuntimeFiles, pruneNativePrebuilds,
+    declaredDependencies,
+    stagePayloadFiles: ({ repoRoot, outDir }) => stagePayloadFiles({ repoRoot, outDir, fs: packagingFs,
+      relativePaths: ["package.json", "dist", ...STAGED_SHELLS.map(shell => shell.relative)] }),
+    stageDir, stageTransitiveDependencies, stripNonRuntimeFiles, pruneNativePrebuilds,
     assertClosureComplete, assertDistImportsDeclared, stageBundledNpm, ensurePtyHelpersExecutable,
-    findPackageDir, installElectronDist, diskBytes, newestMtime,
+    findPackageDir, installElectronDist, diskBytes: ({ abs }) => diskBytes({ absolutePath: abs, fs: packagingFs }), newestMtime,
   },
   shells: STAGED_SHELLS,
   env: process.env,

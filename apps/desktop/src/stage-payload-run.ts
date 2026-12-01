@@ -14,8 +14,8 @@ import path from "node:path";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 
 import type { assertDistImportsDeclared } from "./dist-import-check.ts";
-import { shellStalenessFailure, type StalenessShell } from "@jini-ai/devops/packaging/electron";
-import { isExcluded, resolveTargets } from "./stage-payload-lib.ts";
+import { shellStalenessFailure, isExcluded, resolveTargets } from "@jini-ai/devops/packaging/electron";
+import { EXCLUDED_PACKAGES, type ShellEntry } from "./stage-payload-lib.ts";
 import type * as lib from "./stage-payload-lib.ts";
 
 /** A refusal to stage; `message` is printed verbatim after `stage-payload: `. */
@@ -26,24 +26,13 @@ interface RuntimeManifest {
   cliEntry: string;
 }
 
-/** One `STAGED_SHELLS` entry. `sourceDirs`/`sourceFiles` stay optional to match the defensive
- *  `?? []` reads in {@link failIfShellIsStale}. */
-interface ShellEntry extends StalenessShell {
-  sourceDirs?: string[];
-  sourceFiles?: string[];
-  /** Files besides `marker` the server needs from this build; a dist missing one is refused. */
-  requiredFiles?: string[];
-  /** Plain-words consequence of a missing `requiredFiles` entry, for the refusal message. */
-  missingMeans?: string;
-}
-
 /** The `node:fs` surface staging uses — the real module at the composition edge. */
 type StageFs = Pick<typeof nodeFs, "cpSync" | "existsSync" | "lstatSync" | "mkdirSync" | "readdirSync" | "readFileSync" | "realpathSync" | "rmSync" | "statSync" | "unlinkSync">;
 
 /** The effectful staging steps, each defined and tested in `./stage-payload-lib.ts` / `./dist-import-check.ts`. */
 interface StageSteps {
   declaredDependencies: typeof lib.declaredDependencies;
-  stagePayloadFiles: typeof lib.stagePayloadFiles;
+  stagePayloadFiles: (required: { repoRoot: string; outDir: string }, optional?: {}) => void;
   stageDir: typeof lib.stageDir;
   stageTransitiveDependencies: typeof lib.stageTransitiveDependencies;
   stripNonRuntimeFiles: typeof lib.stripNonRuntimeFiles;
@@ -54,7 +43,7 @@ interface StageSteps {
   ensurePtyHelpersExecutable: typeof lib.ensurePtyHelpersExecutable;
   findPackageDir: typeof lib.findPackageDir;
   installElectronDist: typeof lib.installElectronDist;
-  diskBytes: typeof lib.diskBytes;
+  diskBytes: (required: { abs: string }, optional?: {}) => number;
   newestMtime: typeof lib.newestMtime;
 }
 
@@ -64,7 +53,7 @@ interface StagePorts {
   steps: StageSteps;
   shells: readonly ShellEntry[];
   env: NodeJS.ProcessEnv;
-  host: { execPath: string; platform: string; arch: string };
+  host: { platform: string; arch: string };
   stdout: { write(text: string): unknown };
 }
 
@@ -125,7 +114,7 @@ function stageRuntimePackages({ layout, ports }: { layout: StageLayout; ports: S
   const roots = stageWorkspacePackages({ layout, ports });
   let count = roots.length;
   for (const name of steps.declaredDependencies({ packageDir: layout.repoRoot })) {
-    if (isExcluded({ name })) continue;
+    if (isExcluded({ name, excluded: EXCLUDED_PACKAGES })) continue;
     const source = path.join(layout.repoRoot, "node_modules", name);
     if (!fs.existsSync(source)) fail({ message: `Unresolved runtime dependency: ${layout.repoRoot} -> ${name}` });
     const linked = fs.lstatSync(source).isSymbolicLink();
@@ -365,7 +354,7 @@ function trimAndVerify({ layout, ports, manifest }: { layout: StageLayout; ports
   // actually ships, not against a fuller one the strip has yet to touch.
   const stripped = steps.stripNonRuntimeFiles({ outDir: layout.outDir });
   // See `resolveTargets` for why this is the host unless TOVU_TARGET_ARCH says otherwise.
-  const targets = resolveTargets({ env: ports.env, host: ports.host });
+  const targets = resolveTargets({ host: ports.host }, { platform: ports.env.TOVU_TARGET_PLATFORM, arch: ports.env.TOVU_TARGET_ARCH });
   const pruned = asRefusal({ step: () => {
     const tally = steps.pruneNativePrebuilds({ outDir: layout.outDir, targets });
     steps.assertClosureComplete({ outDir: layout.outDir });
@@ -541,4 +530,4 @@ export function stagePayloadCli(
   }
 }
 
-export type { ShellEntry, StageFs, StagePorts, StageSteps };
+export type { StagePorts, StageSteps };

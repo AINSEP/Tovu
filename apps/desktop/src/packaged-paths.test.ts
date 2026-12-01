@@ -1,3 +1,4 @@
+import { copyTestPayload as stagePayloadFiles } from "./test-support/stage-payload.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -8,7 +9,6 @@ import { fileURLToPath } from "node:url";
 
 import { DESKTOP_APP_NAME } from "./desktop-user-data-dir.ts";
 import { resolveDesktopRoots } from "./packaged-paths.ts";
-import { stagePayloadFiles } from "./stage-payload-lib.ts";
 
 const REPO_ROOT = "/Users/someone/Programming/Tovu";
 const RESOURCES = "/Applications/Tovu.app/Contents/Resources";
@@ -80,9 +80,7 @@ test("the staged payload keeps its repo-relative shape, so one path.join serves 
 });
 
 test("a packaged app has no dev fallback site, so that precedence tier is absent rather than broken", () => {
-  // `null`, not a non-existent path: `resolveDevFallback` short-circuits on a falsy value and
-  // reports `rejected: null` ("nothing to try"), where a bogus path would classify and report a
-  // rejection the picker would then explain to a user who has no checkout.
+  // A packaged app has no checkout fixture to migrate or seed.
   assert.equal(packagedRoots().devFallbackSiteDir, null);
 });
 

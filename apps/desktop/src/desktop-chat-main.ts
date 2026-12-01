@@ -95,7 +95,7 @@ function bindDesktopTools(
 ): DesktopHostRequired["tools"] {
   return {
     build: ({ scopeOf }, _optional = {}) => buildDesktopAgentTools({
-      sitesToolContext: { userDataDir: deps.userDataDir, projectsPath: deps.projectsPath, beforeAddedRows: deps.beforeAddedRows, revealPath: deps.revealPath },
+      sitesToolContext: { projectsPath: deps.projectsPath, beforeAddedRows: deps.beforeAddedRows, revealPath: deps.revealPath },
       addresseeOf: scopeOf,
       siteTools,
       navigate: ({ section }) => deps.broadcast({ channel: WORKSPACE_CHAT_IPC.navigate, payload: section }),

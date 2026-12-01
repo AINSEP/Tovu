@@ -5,8 +5,9 @@
  * crash-safety registry and the serializer arrive as ports; `startup-env.ts`'s pure env reads are
  * imported directly.
  */
+import type { CliMode } from "../../tovu-server.ts";
 import type { QuitPhase } from "@jini-ai/desktop-host/shutdown";
-import { explicitStartupSiteDirs, type CliMode, type RejectedDefault, type StartupEnv } from "../../startup-env.ts";
+import { explicitStartupSiteDirs, type StartupEnv } from "../../startup-env.ts";
 
 /** The per-launch inputs a site open reads — `main.ts`'s `SiteOpenCtx`. */
 export interface OwnServerCtx {
@@ -17,41 +18,20 @@ export interface OwnServerCtx {
   firstSitePort?: number;
 }
 
-/**
- * The policy BOTH env-var arms below declare for a folder they name that turns out to be empty.
- *
- * `"fail"`, not `"init"`: `resolveSiteDir`'s own doc calls an env override "taken as given" — the
- * operator is asserting a site already lives there, not asking Tovu to invent one. These vars are
- * also named as chiefly for verification/automation (see `main.ts`'s header), where a typo'd or
- * stale path silently becoming a brand-new, empty site is a worse failure than a loud, specific error:
- * it would hide the mistake behind a window that opens showing nothing, rather than naming the exact
- * folder and reason immediately. The interactive picker is the one place `"init"` is right, because a
- * human just chose that empty folder on purpose, in the moment (see `adoptSiteDir`'s own doc).
- */
+/** A pinned folder must already contain a valid site; a typo must never create one. */
 export const ENV_SITE_DIR_ON_MISSING = "fail";
 
-/** `site-dir-store.ts`'s resolvers, with the shared-sites workspace already bound. */
+/** `site-dir-store.ts`'s pinned-folder validator. */
 export interface StartupSiteDirPorts {
   env: StartupEnv;
   repoRoot: string;
-  devFallbackDir: string | null;
   resolveOrInitSiteDir: (input: { dir: string; onMissingSite: typeof ENV_SITE_DIR_ON_MISSING; repoRoot: string; cliMode: CliMode }) => Promise<string>;
-  resolveSiteDir: (input: {
-    envDir: string | undefined; onMissingSite: typeof ENV_SITE_DIR_ON_MISSING; statePath: string; devFallbackDir: string | null;
-    repoRoot: string; cliMode: CliMode; pickDir: (required: { rejectedDefault: RejectedDefault | null }) => Promise<string | null>;
-  }) => Promise<string>;
-  /** `main.ts`'s `promptForSiteDir`. */
-  pickDir: (required: { rejectedDefault: RejectedDefault | null }) => Promise<string | null>;
 }
 
-/** Resolves the site dir(s) to open at launch: `TOVU_DESKTOP_SITE_DIRS` (plural) wins outright when
- *  set — chiefly for verification/automation — otherwise the existing single-site precedence chain
- *  (`resolveSiteDir`) picks exactly one. Both env-var arms route through the same
- *  `resolveOrInitSiteDir`/`resolveSiteDir` chokepoint the picker uses, under the explicit policy
- *  {@link ENV_SITE_DIR_ON_MISSING} declares — see that constant's own doc for why.
- *
- *  Sets `ctx.firstSitePort` in the single-site case only (the plural arm leaves it untouched).
- *  @complexity O(n) in the explicit-dirs count, plus `resolveSiteDir`'s own cost in the single-site case. */
+/** Resolve pinned folders with plural precedence, including an explicitly empty plural list.
+ * Only the singular arm honors the pinned port. No startup picker is reachable from boot mode selection.
+ * @complexity O(n) validation calls for n pinned folders.
+ */
 export async function resolveStartupSiteDirs({ ctx, ports }: { ctx: OwnServerCtx; ports: StartupSiteDirPorts }, _optional = {}): Promise<string[]> {
   const explicit = explicitStartupSiteDirs({ env: ports.env });
   if (explicit) {
@@ -61,17 +41,10 @@ export async function resolveStartupSiteDirs({ ctx, ports }: { ctx: OwnServerCtx
   }
 
   const pinnedPort = ports.env.TOVU_DESKTOP_PORT?.trim();
-  const siteDir = await ports.resolveSiteDir({
-    envDir: ports.env.TOVU_DESKTOP_SITE_DIR,
-    onMissingSite: ENV_SITE_DIR_ON_MISSING,
-    statePath: ctx.statePath,
-    // Correct for a developer, absent in a packaged app — one tier of a precedence chain rather
-    // than a hardcoded default.
-    devFallbackDir: ports.devFallbackDir,
-    repoRoot: ports.repoRoot,
-    cliMode: ctx.cliMode,
-    // No `name`: `initSite` defaults it to the chosen folder's basename (BR-03).
-    pickDir: ports.pickDir,
+  const dir = ports.env.TOVU_DESKTOP_SITE_DIR?.trim();
+  if (!dir) throw new Error("Own-server boot requires a pinned site directory.");
+  const siteDir = await ports.resolveOrInitSiteDir({
+    dir, onMissingSite: ENV_SITE_DIR_ON_MISSING, repoRoot: ports.repoRoot, cliMode: ctx.cliMode,
   });
   // Only the FIRST/only site honors a pinned port; every other open site still self-allocates so two
   // sites opened in the same launch never collide.

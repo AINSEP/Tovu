@@ -93,7 +93,7 @@ test("the spawn plan uses only the shipped binary, entry and assets and preserve
     siteDir: "/scratch/site", port: 43123, serveEnv });
   assert.equal(plan.command, "/shipped/Tovu");
   assert.deepEqual(plan.args, [path.join("/shipped/tovu", "dist/src/cli/main.js"), "serve", "/scratch/site", "--port", "43123", "--emit-boot-token"]);
-  assert.equal(plan.payloadRoot, "/shipped/tovu");
+  assert.equal(plan.env.TOVU_REPO_ROOT, "/shipped/tovu");
   assert.equal(plan.env.ELECTRON_RUN_AS_NODE, "1");
   assert.equal(plan.env.TOVU_SITE_DIR, "/scratch/site");
   assert.equal(plan.env.TOVU_AGENT_CWD, "/scratch/site");

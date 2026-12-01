@@ -49,6 +49,7 @@
  * callable from `node --test`. The reveal effect arrives as `context.revealPath` precisely so a test
  * never opens a real Finder window.
  */
+import { ToolInputError } from "@jini-ai/core";
 import path from "node:path";
 import type { McpToolDef } from "@jini-ai/mcp";
 import { appendSerialTask } from "@jini-ai/core/primitives";
@@ -66,12 +67,8 @@ type ToolArgs = Record<string, unknown> | undefined;
  *  annotation. */
 type ClassifySiteDirFn = typeof classifySiteDirSafely;
 
-/** The dependency bag every handler in {@link SITES_MCP_TOOLS} receives. Built once per bridge
- *  main process (`main/index.ts`) and threaded through unchanged. `userDataDir` rides along on
- *  the real bridge's context (it is what `projectsPath` was derived from) but no handler here reads
- *  it back, so it stays optional rather than forcing every test fake to supply it. */
+/** Dependencies used by the desktop site tools. */
 interface ToolContext {
-  userDataDir?: string;
   projectsPath: string;
   /** The tracked-list writer's required effect (`tracked-sites.ts` `BeforeAddedRows`). */
   beforeAddedRows: BeforeAddedRows;
@@ -125,16 +122,6 @@ function requireStringArg({ args, name }: { args: ToolArgs; name: string }, _opt
     throw new ToolInputError({ message: `'${name}' is required and must be a non-empty string.` });
   }
   return value;
-}
-
-/** A refusal caused by the CALLER's arguments, as opposed to a bug in this bridge. Separated so
- *  {@link runSitesMcpTool} can answer the model with a correctable message and still let a
- *  genuine internal fault surface as one. */
-class ToolInputError extends Error {
-  constructor({ message }: { message: string }) {
-    super(message);
-    this.name = "ToolInputError";
-  }
 }
 
 /** The JSON-Schema every site-addressing tool shares. One constant so a second such tool cannot
@@ -391,5 +378,5 @@ export function createSitesMcpToolHost({ context }: { context: ToolContext }, _o
   return { tools, drain: (_required, _optional = {}) => pending };
 }
 
-export { SITES_MCP_TOOLS, ToolInputError, describeSitesMcpTools, runSitesMcpTool };
-export type { ToolArgs, ToolContext, ToolHandlerResult, McpToolResult };
+export { describeSitesMcpTools, runSitesMcpTool };
+export type { ToolContext };

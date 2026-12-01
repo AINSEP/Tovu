@@ -7,16 +7,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildSelftestTracker, reportBootFailure, type BootFailurePorts } from "./boot-failure.ts";
 
-class Cancelled extends Error {}
 
 function harness(overrides: Partial<BootFailurePorts> = {}) {
   const effects: string[] = [];
-  const infos: unknown[] = [];
   const ports: BootFailurePorts = {
-    isSelectionCancelled: ({ error }) => error instanceof Cancelled,
     selftest: false,
     isUnattended: () => false,
-    showInfo: async (options) => { effects.push("info"); infos.push(options); },
     showError: ({ title, content }) => { effects.push(`errorBox:${title}:${content}`); },
     logError: ({ message }) => { effects.push(`log:${message}`); },
     setExitCode: ({ code }) => { effects.push(`exitCode:${code}`); },
@@ -25,33 +21,8 @@ function harness(overrides: Partial<BootFailurePorts> = {}) {
     exit: ({ code }) => { effects.push(`exit:${code}`); },
     ...overrides,
   };
-  return { ports, effects, infos };
+  return { ports, effects };
 }
-
-test("a cancelled picker is a decline: an info dialog, then a plain quit with no error exit code", async () => {
-  const h = harness();
-  await reportBootFailure({ error: new Cancelled("cancelled"), ports: h.ports });
-  assert.deepEqual(h.effects, ["info", "quit"]);
-  assert.deepEqual(h.infos, [{ type: "info", title: "Tovu", message: "No site folder was chosen.",
-    detail: "Tovu needs a folder to store your site before it can start. Launch again to choose one." }]);
-});
-
-test("a cancelled picker in a self-test quits without a dialog nobody could dismiss", async () => {
-  const h = harness({ selftest: true });
-  await reportBootFailure({ error: new Cancelled("cancelled"), ports: h.ports });
-  assert.deepEqual(h.effects, ["quit"]);
-});
-
-test("the quit after a decline waits for the dialog to close", async () => {
-  let release!: () => void;
-  const h = harness({ showInfo: () => new Promise<void>((resolve) => { release = resolve; }) });
-  const pending = reportBootFailure({ error: new Cancelled("c"), ports: h.ports });
-  await Promise.resolve();
-  assert.deepEqual(h.effects, []);
-  release();
-  await pending;
-  assert.deepEqual(h.effects, ["quit"]);
-});
 
 test("a real failure with nothing open: logged, exit code 1, error box, then a hard exit(1)", async () => {
   const h = harness();

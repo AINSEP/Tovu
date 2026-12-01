@@ -15,7 +15,7 @@ import type { PackagedEvidence } from "@jini-ai/desktop-host/electron/partitions
 import { sitePartition } from "./desktop-auth.ts";
 
 /** The two cache-only members of Electron's `Session` this module may call. */
-export interface CacheOnlySession {
+interface CacheOnlySession {
   clearCache(): Promise<void>;
   clearCodeCaches(options: { urls?: string[] }): Promise<void>;
 }

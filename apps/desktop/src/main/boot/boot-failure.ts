@@ -7,14 +7,10 @@ import { createSelftestTracker, type SelftestTracker } from "@jini-ai/desktop-ho
 
 /** The process and dialog effects a boot failure may apply. */
 export interface BootFailurePorts {
-  /** `error instanceof SiteDirSelectionCancelled` (`site-dir-store.ts`). */
-  isSelectionCancelled: (required: { error: Error }) => boolean;
   /** `TOVU_DESKTOP_SELFTEST === "1"` for this launch. */
   selftest: boolean;
   /** `startup-env.ts`'s `isUnattendedSiteLaunch` over this launch's env; read only when needed. */
   isUnattended: () => boolean;
-  /** `dialog.showMessageBox` (no parent window exists yet). */
-  showInfo: (options: { type: "info"; title: string; message: string; detail: string }) => Promise<unknown>;
   /** `dialog.showErrorBox`. */
   showError: (required: { title: string; content: string }) => void;
   logError: (required: { message: string }) => void;
@@ -25,41 +21,13 @@ export interface BootFailurePorts {
   exit: (required: { code: number }) => void;
 }
 
-/** Cancelling the folder picker is the user declining to start: say so (unless headless), exit 0. */
-async function reportDeclinedStart(ports: BootFailurePorts): Promise<void> {
-  if (!ports.selftest) {
-    await ports.showInfo({
-      type: "info",
-      title: "Tovu",
-      message: "No site folder was chosen.",
-      detail: "Tovu needs a folder to store your site before it can start. Launch again to choose one.",
-    });
-  }
-  ports.quit();
-}
-
 /** An unattended or self-test launch must never block on a modal nobody can dismiss. */
 function shouldShowErrorBox(ports: BootFailurePorts): boolean {
   return !ports.selftest && !ports.isUnattended();
 }
 
-/**
- * Report a boot failure where the user can actually see it.
- *
- * A packaged `.app` launched from Finder has no terminal attached, so `console.error` alone means
- * the app vanishes with no explanation. Cancelling the folder picker is still not a failure — it is
- * the user declining to start, so this still exits 0 — but it no longer says NOTHING: the picker
- * itself has no window behind it (see `promptForSiteDir`), so a silent quit after it is
- * indistinguishable from the app being broken. A short info dialog closes that gap without turning a
- * legitimate decline into an error.
- *
- * @complexity O(1).
- */
+/** Report a boot failure, preserving nonblocking exits for unattended launches. @complexity O(1). */
 export async function reportBootFailure({ error, ports }: { error: Error; ports: BootFailurePorts }, _optional = {}): Promise<void> {
-  if (ports.isSelectionCancelled({ error })) {
-    await reportDeclinedStart(ports);
-    return;
-  }
   ports.logError({ message: `tovu desktop: ${error.message}` });
   ports.setExitCode({ code: 1 });
   if (shouldShowErrorBox(ports)) ports.showError({ title: "Tovu could not start", content: error.message });
