@@ -10,7 +10,8 @@ import { PublishCredentialSecretStoreUnconfiguredError } from "@jini-ai/devops/d
 import { InMemoryVendorCredentialSetRepo } from "#src/features/vendor-credentials/repo.memory";
 import type { PublishCredentialSource } from "@jini-ai/devops/deploy/site/static-publish/types";
 import { canYieldAccountLabel, InMemoryPublishCredentialVerificationCache, type PublishCredentialVerificationCache } from "@jini-ai/devops/deploy/site/static-publish/verify";
-import { verifyPublishCredential, verifyPublishCredentialById, verifySubmittedPublishCredential } from "../verify.js";
+import { verifyPublishCredential, verifyPublishCredentialById } from '../verify.js';
+import { verifySubmittedPublishCredential } from '#src/features/deployments/static-publish/__tests__/verify-submitted.support';
 import { loadBundledDeployTargets } from "#src/features/deployments/deploy-targets/__tests__/bundled-deploy-targets.fixture";
 import type { DeployCredentialCheck, DeployTargetCredentialSpec, DeployTargetModule, DeployTargetRegistry, LoadedDeployTarget } from "@jini-ai/devops/deploy/site/deploy-targets/types";
 

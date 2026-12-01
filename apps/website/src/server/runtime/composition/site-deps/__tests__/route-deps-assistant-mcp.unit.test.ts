@@ -1,3 +1,5 @@
+import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from "@jini-ai/db/secrets-vault";
+import type { KyselyKernel } from "@jini-ai/db/kernel";
 import assert from "node:assert/strict";
 import { basename, dirname } from "node:path";
 import test, { mock } from "node:test";
@@ -39,9 +41,11 @@ function kernelWithWorkspace() {
 test("preferences.saveAuto writes through the route deps' own set, read at call time", async () => {
   const writes: Array<{ input: unknown; optional: unknown; via: string }> = [];
   let via = "early";
+  const kernel = kernelWithWorkspace();
   const deps = routeDepsAssistantSettings({
     agentPluginLayout: { forWorkspace: () => ({ root: "/roots/site-7" }) },
-    kernel: kernelWithWorkspace(),
+    kernel,
+    siteReferenceRepo: new SqlSecretsVaultRepo({ kernel: kernel as unknown as KyselyKernel<SecretsVaultDatabase> }),
     workspaceId: "site-7",
     clock: { nowMs: () => Date.parse("2031-02-03T04:05:06.000Z"), nowIso: () => "2031-02-03T04:05:06.000Z" },
     idGen: { newId: () => "id-1" },
@@ -93,9 +97,11 @@ type SettingsRequired = Parameters<typeof routeDepsAssistantSettings>[0];
 
 /** The assistant settings slice over fakes for the theme roster, presentation and credential repos. */
 function assistantSettings(overrides: Partial<Record<keyof SettingsRequired, unknown>>) {
+  const kernel = kernelWithWorkspace();
   return routeDepsAssistantSettings({
     agentPluginLayout: { forWorkspace: () => ({ root: "/roots/site-7" }) },
-    kernel: kernelWithWorkspace(),
+    kernel,
+    siteReferenceRepo: new SqlSecretsVaultRepo({ kernel: kernel as unknown as KyselyKernel<SecretsVaultDatabase> }),
     workspaceId: "site-7",
     clock: { nowMs: () => Date.parse("2031-02-03T04:05:06.000Z"), nowIso: () => "2031-02-03T04:05:06.000Z" },
     idGen: { newId: () => "id-1" },

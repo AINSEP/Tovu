@@ -53,7 +53,8 @@ import { trashToolEntityTypes } from "../../features/trash/tool-kinds.js";
 import { trashThemeAgentToolCatalog } from "../../features/theme/trash-theme-tool.js";
 import { getTrashItemAgentToolCatalog } from "../../features/trash/trash-item-tool.js";
 import { getHostFsFilesAgentToolCatalog } from "../../features/fs-files/tool-registrations.js";
-import { externalMcpAgentToolCatalog, externalMcpOperationsToolCatalog } from "../../features/external-mcp/external-mcp-host-copy.js";
+import { createExternalMcpOperationsToolCatalog } from '@jini-ai/mcp/external/operations-tools';
+import { externalMcpAgentToolCatalog, EXTERNAL_MCP_HOST_COPY } from "../../features/external-mcp/external-mcp-host-copy.js";
 import { askAgentPluginChoice, askChoiceAgentToolCatalog } from "../ask-choice-tool.js";
 import { componentCatalogAgentToolCatalog } from "../component-catalog-tool.js";
 import { demoA2uiAgentToolCatalog } from "../demo-a2ui-tool.js";
@@ -80,7 +81,7 @@ import { emailTemplatesAgentToolCatalog } from "../../features/email-templates/t
 import { domainDnsAgentToolCatalog } from "@jini-ai/devops/dns/site/tools";
 import { dnsChangeAgentToolCatalog } from "@jini-ai/devops/dns/site/dns-tools";
 import { mailDnsAgentToolCatalog } from "@jini-ai/devops/dns/site/mail-dns-tools";
-import { deployOpsAgentToolCatalog } from "../../features/deployments/deploy-ops/agent-tools.js";
+import { getDeployOpsAgentToolCatalog } from "../../features/deployments/deploy-ops/agent-tools.js";
 import { deploymentsAgentToolCatalog } from "@jini-ai/devops/deploy/site/agent-tools";
 import { staticPublishAgentToolCatalog } from "../../features/deployments/publish-agent-tools.js";
 import { entriesAgentToolCatalog } from "@jini-ai/cms/entries";
@@ -322,7 +323,7 @@ const CATALOGS_BY_DOMAIN: Record<string, AgentToolDefinition[]> = {
   "files-copy": filesCopyAgentToolCatalog as unknown as AgentToolDefinition[],
   "image-transform": imageTransformAgentToolCatalog as unknown as AgentToolDefinition[],
   "change-sets": getChangeSetsAgentToolCatalog() as unknown as AgentToolDefinition[],
-  "deploy-ops": deployOpsAgentToolCatalog as unknown as AgentToolDefinition[],
+  "deploy-ops": getDeployOpsAgentToolCatalog() as unknown as AgentToolDefinition[],
   deployments: deploymentsAgentToolCatalog as unknown as AgentToolDefinition[],
   pages: pagesAgentToolCatalog as unknown as AgentToolDefinition[],
   "static-publish": staticPublishAgentToolCatalog as unknown as AgentToolDefinition[],
@@ -371,7 +372,7 @@ const CATALOGS_BY_DOMAIN: Record<string, AgentToolDefinition[]> = {
   "content-duplication": contentDuplicationAgentToolCatalog as unknown as AgentToolDefinition[],
   // external-mcp differs from the single re-auth notice in external-mcp-reauth.
   "external-mcp": externalMcpAgentToolCatalog as unknown as AgentToolDefinition[],
-  "external-mcp-operations": externalMcpOperationsToolCatalog as unknown as AgentToolDefinition[],
+  "external-mcp-operations": createExternalMcpOperationsToolCatalog({ copy: EXTERNAL_MCP_HOST_COPY }) as unknown as AgentToolDefinition[],
   "fs-files": getHostFsFilesAgentToolCatalog() as unknown as AgentToolDefinition[],
   "publish-content": publishContentAgentToolCatalog as unknown as AgentToolDefinition[],
   // Permanent deletes have their own confirmed-call contributor; trash owns list/restore.

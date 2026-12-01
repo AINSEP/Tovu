@@ -7,7 +7,7 @@ import {
   type ObservabilityPort,
 } from "@jini-ai/core/contracts/observability";
 
-import { publishStaticSite } from "../adapter.js";
+import { publishStaticSite } from '#src/features/deployments/static-publish/__tests__/adapter.support';
 
 /** @file The publish/deploy chokepoint: every `publishStaticSite` run is one `site.publish` operation (fake port; no network). */
 

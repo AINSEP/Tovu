@@ -9,7 +9,7 @@ import { PAGES_EDIT_HTML_PERMISSION } from '../pages/index.js';
 
 /** The email-template tool catalog, bound once with this host's Pages HTML edit permission. */
 export const emailTemplatesAgentToolCatalog = createEmailTemplatesAgentToolCatalog({ copy: { editHtmlPermission: PAGES_EDIT_HTML_PERMISSION } });
-export interface EmailTemplatesToolDeps extends Omit<EmailTemplateDeps, 'EmailTemplateNotFoundError' | 'PageConcurrentEditError'> { authorize: AuthorizeFn }
+interface EmailTemplatesToolDeps extends Omit<EmailTemplateDeps, 'EmailTemplateNotFoundError' | 'PageConcurrentEditError'> { authorize: AuthorizeFn }
 
 export function buildEmailTemplatesRegistrations(deps: EmailTemplatesToolDeps) {
   return buildWithPorts({ workspaceId: deps.workspaceId, editHtmlPermission: PAGES_EDIT_HTML_PERMISSION,

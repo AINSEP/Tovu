@@ -15,7 +15,7 @@ import { SURFACE_DISMISSED_PARAM, SURFACE_EXCHANGE_ID_PARAM } from "@jini-ai/dae
 export const SET_DESTINATION_TOOL_ID = "database_transfer_set_destination";
 export const DESTINATION_ADDRESS_FIELD = "address";
 
-export function destinationSurfaceUri({ exchangeId }: { exchangeId: string }, _options = {}): UIResourceUri {
+function destinationSurfaceUri({ exchangeId }: { exchangeId: string }, _options = {}): UIResourceUri {
   return `ui://tovu/database-transfer-destination/${exchangeId}` as UIResourceUri;
 }
 

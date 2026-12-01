@@ -15,7 +15,7 @@ import type { DeployTargetModule, DeployTargetRegistry } from "@jini-ai/devops/d
 import { assertSpanOmits, createInMemoryOtel } from "#src/platform/observability/__tests__/fixtures/in-memory-otel";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 
-import { publishStaticSite } from "../adapter.js";
+import { publishStaticSite } from '#src/features/deployments/static-publish/__tests__/adapter.support';
 import type { PublishCredentialSource } from "@jini-ai/devops/deploy/site/static-publish/types";
 import { InMemoryPublishCredentialVerificationCache } from "@jini-ai/devops/deploy/site/static-publish/verify";
 import { verifyPublishCredential } from "../verify.js";

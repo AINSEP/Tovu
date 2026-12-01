@@ -15,7 +15,7 @@ import type { StaticPublishInput } from "@jini-ai/devops/deploy/site/static-publ
 import { InMemoryPublishHistoryStore, listStaticPublishDestinations } from "@jini-ai/devops/deploy/site/static-publish/publish-history";
 import { getPublishRunSnapshot, startPublishRun } from "../publish-run.js";
 import type { PublishCredentialSource } from "@jini-ai/devops/deploy/site/static-publish/types";
-import { createDbPublishCredentialSource } from "../credentials.js";
+import { createDbPublishCredentialSource } from '#src/features/deployments/static-publish/__tests__/credential-bindings.support';
 import { createPublishCredential } from "../../publish-credentials/store.js";
 import { deletePublishCredential } from "@jini-ai/devops/deploy/site/publish-credentials/store";
 import { InMemoryVendorCredentialSetRepo } from "#src/features/vendor-credentials/repo.memory";

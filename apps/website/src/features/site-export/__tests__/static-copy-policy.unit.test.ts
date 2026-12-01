@@ -15,7 +15,7 @@ import { createShareArchiveReader } from "../../site-backup/import-archive-reade
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import { exportSite } from "../site-exporter.js";
 import { captureStaticSite } from "../../site-backup/static-download-host.js";
-import { publishStaticSite } from "../../deployments/static-publish/adapter.js";
+import { publishStaticSite } from '#src/features/deployments/static-publish/__tests__/adapter.support';
 import type { DeployFile } from "@jini-ai/devops/deploy";
 import type { LoadedDeployTarget } from "@jini-ai/devops/deploy/site/deploy-targets/types";
 import { exportPublicOrigin, rewriteRenderOrigins } from "@jini-ai/devops/static-export/site/public-origin-policy";
