@@ -155,25 +155,21 @@ export async function applyActiveTheme(
   return { previousThemeId, activeThemeId };
 }
 
-function buildSetActiveThemeHandlers(routeDeps: SetActiveThemeToolDeps): Record<string, ToolHandler> {
-  return {
-    theme_set_active: async (ctx) => {
-      const input = requireInputRecord({ input: ctx.input });
-      const themeId = requireString({ input: input, key: "themeId" });
-
-      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "theme.set" }, { entityType: "presentation" });
-
-      return applyActiveTheme({ routeDeps, themeId, actorId: ctx.principal.id });
-    },
-  };
-}
-
-export function buildSetActiveThemeRegistrations(routeDeps: SetActiveThemeToolDeps): ToolRegistration[] {
+export function buildSetActiveThemeRegistrations(routeDeps: SetActiveThemeToolDeps, _optional: Record<string, never> = {}): ToolRegistration[] {
   return buildDomainRegistrations({ metadata: toolMetadata,
     domain: "theme-set-active",
     catalogModule: "features/theme/set-active-theme-tool.ts",
     catalog: CATALOG_BY_ID,
-    handlers: buildSetActiveThemeHandlers(routeDeps),
+    handlers: {
+      theme_set_active: async (ctx) => {
+        const input = requireInputRecord({ input: ctx.input });
+        const themeId = requireString({ input: input, key: "themeId" });
+
+        await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: "theme.set" }, { entityType: "presentation" });
+
+        return applyActiveTheme({ routeDeps, themeId, actorId: ctx.principal.id });
+      },
+    } satisfies Record<string, ToolHandler>,
     derivedRisk: setActiveThemeDerivedRisk,
   });
 }

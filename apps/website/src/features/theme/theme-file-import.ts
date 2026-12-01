@@ -86,7 +86,7 @@ export const THEME_IMPORT_POLICY = {
 };
 
 /** What one import wrote. `path` is theme-relative; `sourceUrl` is the final hop the bytes came from. */
-export interface ImportedThemeFile {
+interface ImportedThemeFile {
   path: string;
   contentType: string;
   bytes: number;

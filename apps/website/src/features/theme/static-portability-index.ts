@@ -1,3 +1,5 @@
+import { formatTokenCss, injectColorMode } from "./static-asset-contract.js";
+import { STATIC_PORTABILITY_INDEX_FILENAME } from "./theme-file-policy.js";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -53,11 +55,6 @@ import { resolveThemeLayout } from "@jini-ai/cms/themes/layout";
  * this slot is not real content, not mistake it for the live site's actual menu/post/content. */
 const LIVE_CONTENT_PLACEHOLDER = "<!-- live content when connected to Tovu -->";
 
-/** The generated file's name, at the theme's own root — exported so `theme-files.ts`'s generated-path
- * recognition and `structure.ts`'s approved-roots list both name this file from the one place that
- * decides what it's called, rather than each hardcoding the literal string independently. */
-export const STATIC_PORTABILITY_INDEX_FILENAME = "index.html";
-
 /** `nav.html` -> `nav`; the key {@link DiscoveredTheme.partials} stores root partials under
  * (mirrors `static-render.ts`'s own private `partialIdFromSource`, not itself exported). */
 function partialIdFromSource({ source }: { source: string }, _optional = {}): string {
@@ -94,27 +91,7 @@ function rewriteRootRelativeAssetPaths({ html, apiVersion }: { html: string; api
   );
 }
 
-/** The same `:root`/`:root[data-theme="light"]` CSS custom-property block `static-render.ts`'s own
- * (private) `tokensToRootCss` emits at request time — duplicated rather than imported so this module
- * stays independent of that file's export surface; both are pure, four-line, and derived from the
- * identical `ThemeTokens` shape, so drift risk is low relative to widening a shared render-path file's
- * public API for one caller. One deliberate difference: no `token-aliases.ts` aliases — those exist
- * for assistant-written page content, and this standalone theme index carries none. */
-function tokensToRootCss(theme: DiscoveredTheme): string {
-  const darkLines = Object.entries(theme.tokens).map(([key, value]) => `  ${key}: ${value};`);
-  const lightLines = Object.entries(theme.tokensLight).map(([key, value]) => `  ${key}: ${value};`);
-  return `:root {\n${darkLines.join("\n")}\n}\n:root[data-theme="light"] {\n${lightLines.join("\n")}\n}`;
-}
-
-/** Stamps `defaultMode` onto `<html>` as `data-theme`, the selector {@link tokensToRootCss}'s light
- * block keys off — mirrors `static-render.ts`'s `injectColorMode`. No-ops when the manifest declares
- * no `defaultMode`, or when the raw page already carries its own `data-theme`. */
-function injectDefaultColorMode({ html, defaultMode }: { html: string; defaultMode: string | undefined }, _optional = {}): string {
-  if (defaultMode === undefined) return html;
-  return html.replace(/<html(?![^>]*\sdata-theme=)([^>]*)>/i, (_match, attributes: string) => `<html${attributes} data-theme="${defaultMode}">`);
-}
-
-/** Inlines {@link tokensToRootCss}'s `<style>` block immediately before the (already root-relative)
+/** Inlines {@link formatTokenCss}'s `<style>` block immediately before the (already root-relative)
  * stylesheet `<link>` — this theme's own stylesheet itself defines no custom properties, so without
  * this the page renders with every `var(--*)` reference undefined. No-ops (returns `html` unchanged)
  * if the stylesheet link is missing, matching the live render path's own warn-and-continue posture for
@@ -131,8 +108,7 @@ function injectTokenStyleBlock({ html, theme }: { html: string; theme: Discovere
    *  `stylesheetPath` values (`css/theme.css`, `css/styles.css`) both contain a `.`, which is
    *  otherwise a "match any character" wildcard rather than a literal dot. */
   const linkPattern = new RegExp(`<link rel="stylesheet" href="${RegExp.escape(stylesheetPath)}" />`);
-  if (!linkPattern.test(html)) return html;
-  return html.replace(linkPattern, (match) => `<style>\n${tokensToRootCss(theme)}\n</style>\n${match}`);
+  return html.replace(linkPattern, (match) => `<style>\n${formatTokenCss({ darkEntries: Object.entries(theme.tokens), lightEntries: Object.entries(theme.tokensLight) })}\n</style>\n${match}`);
 }
 
 /**
@@ -192,7 +168,7 @@ export function buildStaticPortabilityIndex(theme: DiscoveredTheme): string | un
   if (source === undefined) return undefined;
 
   let html = rewriteRootRelativeAssetPaths({ html: source, apiVersion: theme.manifest.apiVersion });
-  html = injectDefaultColorMode({ html, defaultMode: theme.manifest.defaultMode });
+  html = injectColorMode({ html, defaultMode: theme.manifest.defaultMode });
   html = injectTokenStyleBlock({ html, theme });
   html = spliceRootPartials({ html, theme });
   html = placeholderRemainingMarkers({ html });

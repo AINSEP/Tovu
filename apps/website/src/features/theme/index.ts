@@ -1,6 +1,6 @@
 export { discoverThemes, discoverAllBuiltInThemes, findTheme, findStoredTheme, validThemeIds, rescanThemes, duplicateThemeIds, nextAvailableThemeId } from "./theme-discovery.js";
 export { loadTheme, type ThemeTokens, type DiscoveredTheme } from "./theme.js";
-export { resolveTemplateId, resolveLiquidTemplateId, resolveHandlebarsTemplateId, type ThemeManifest, type ThemeBuildInfo, type ThemeTier, type TemplateNode } from "./render-contract.js";
+export { resolveTemplateId, type ThemeManifest, type ThemeBuildInfo, type ThemeTier, type TemplateNode } from "./render-contract.js";
 export { isStandaloneThemePage, isPublishableThemePageCandidate } from "./theme-page-eligibility.js";
 
 // 2026-10-08 — the one "make a new theme" service: the admin Themes screen's Duplicate route and the
@@ -45,7 +45,6 @@ export {
 export {
   buildStaticPortabilityIndex,
   generateStaticPortabilityIndex,
-  STATIC_PORTABILITY_INDEX_FILENAME,
   type GenerateStaticPortabilityIndexResult,
 } from "./static-portability-index.js";
 
@@ -67,7 +66,7 @@ export { injectCurrentEntityContentId, injectPageTitle, injectPostAuthor, postAu
 export { resolveTemplate, type PostTemplateResolution } from "./static-template-resolution.js";
 export { isEligibleForTemplateBranch, isBarePageChoice, resolveTemplateBranchChoice, type TemplateBranchChoice } from "./static-template-choice.js";
 export { resolveStaticTierPageShellFallback } from "./static-page-shell.js";
-export { scanMenuEmbedIds, type StaticMenuItem, type StaticHtmlMenu, type StaticMenuContent } from "./static-render-menus.js";
+export { scanMenuEmbedIds, type StaticMenuItem, type StaticMenuContent } from "./static-render-menus.js";
 export { postPreviewsBatchSize, isPagedPostPreviewsMarker, type StaticPostPreviewsPage, type StaticPostPreview, type StaticListingBatch } from "./static-render-previews.js";
 
 
@@ -150,8 +149,6 @@ export {
 export {
   syncThemeOriginals,
   writeGeneratedThemeOriginal,
-  diffThemeFolders,
-  relativeFilePaths,
   type SyncThemeOriginalsResult,
   type SyncThemeOriginalsThemeResult,
 } from "./sync-originals.js";

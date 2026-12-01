@@ -51,21 +51,24 @@ function makeTheme(overrides: { templates?: string[]; tier?: DiscoveredTheme["ma
 
 test("a doc-format Post with templateChoice null is eligible — the fallback Posts rely on", () => {
   const theme = makeTheme({ templates: ["blog-post.html"] });
+  const post = { kind: "post", bodyFormat: "doc", templateChoice: null } as const;
   assert.equal(
-    isEligibleForTemplateBranch({ theme, post: { kind: "post", bodyFormat: "doc", templateChoice: null } }),
+    isEligibleForTemplateBranch({ theme, post: post }),
     true
   );
 });
 
 test("a doc-format Post with templateChoice undefined is eligible", () => {
   const theme = makeTheme({ templates: ["blog-post.html"] });
-  assert.equal(isEligibleForTemplateBranch({ theme, post: { kind: "post", bodyFormat: "doc" } }), true);
+  const post = { kind: "post", bodyFormat: "doc" } as const;
+  assert.equal(isEligibleForTemplateBranch({ theme, post: post }), true);
 });
 
 test("an html-format Post is eligible too — Posts have no bodyFormat restriction (though CIC-3 means this never happens in practice)", () => {
   const theme = makeTheme({ templates: ["blog-post.html"] });
+  const post = { kind: "post", bodyFormat: "html", templateChoice: null } as const;
   assert.equal(
-    isEligibleForTemplateBranch({ theme, post: { kind: "post", bodyFormat: "html", templateChoice: null } }),
+    isEligibleForTemplateBranch({ theme, post: post }),
     true
   );
 });
@@ -75,25 +78,28 @@ test("REGRESSION GUARD: a doc-format Page with templateChoice null is NOT eligib
   // kind=page, bodyFormat=doc, template_choice=NULL. They must fall through to the generic render
   // path, never into a template's first-listed entry.
   const theme = makeTheme({ templates: ["blog-post.html"] });
+  const post = { kind: "page", bodyFormat: "doc", templateChoice: null } as const;
   assert.equal(
-    isEligibleForTemplateBranch({ theme, post: { kind: "page", bodyFormat: "doc", templateChoice: null } }),
+    isEligibleForTemplateBranch({ theme, post: post }),
     false
   );
 });
 
 test("REGRESSION GUARD: a doc-format Page with templateChoice undefined is NOT eligible", () => {
   const theme = makeTheme({ templates: ["blog-post.html"] });
-  assert.equal(isEligibleForTemplateBranch({ theme, post: { kind: "page", bodyFormat: "doc" } }), false);
+  const post = { kind: "page", bodyFormat: "doc" } as const;
+  assert.equal(isEligibleForTemplateBranch({ theme, post: post }), false);
 });
 
 test("DEMO GUARD: our-story — a doc-format Page with an explicit templateChoice IS eligible", () => {
   // our-story: kind=page, bodyFormat=doc, template_choice="page-shell.html". The working
   // proof-of-concept for the whole template model, and must keep rendering through this branch.
   const theme = makeTheme({ templates: ["page-shell.html"] });
+  const post = { kind: "page", bodyFormat: "doc", templateChoice: "page-shell.html" } as const;
   assert.equal(
     isEligibleForTemplateBranch({
       theme,
-      post: { kind: "page", bodyFormat: "doc", templateChoice: "page-shell.html" },
+      post: post,
     }),
     true
   );
@@ -120,10 +126,11 @@ test("a Post with templateChoice \"\" stays eligible — isBarePageChoice is Pag
 
 test("an html-format Page with an explicit templateChoice IS eligible", () => {
   const theme = makeTheme({ templates: ["legal-page.html"] });
+  const post = { kind: "page", bodyFormat: "html", templateChoice: "legal-page.html" } as const;
   assert.equal(
     isEligibleForTemplateBranch({
       theme,
-      post: { kind: "page", bodyFormat: "html", templateChoice: "legal-page.html" },
+      post: post,
     }),
     true
   );
@@ -142,37 +149,42 @@ test("BARE PAGE: an html-format Page with templateChoice \"\" is NOT eligible ei
 
 test("REGRESSION GUARD: an html-format Page with templateChoice null is NOT eligible — no fallback arm for Pages", () => {
   const theme = makeTheme({ templates: ["legal-page.html"] });
+  const post = { kind: "page", bodyFormat: "html", templateChoice: null } as const;
   assert.equal(
-    isEligibleForTemplateBranch({ theme, post: { kind: "page", bodyFormat: "html", templateChoice: null } }),
+    isEligibleForTemplateBranch({ theme, post: post }),
     false
   );
 });
 
 test("REGRESSION GUARD: an html-format Page with templateChoice undefined is NOT eligible", () => {
   const theme = makeTheme({ templates: ["legal-page.html"] });
-  assert.equal(isEligibleForTemplateBranch({ theme, post: { kind: "page", bodyFormat: "html" } }), false);
+  const post = { kind: "page", bodyFormat: "html" } as const;
+  assert.equal(isEligibleForTemplateBranch({ theme, post: post }), false);
 });
 
 test("a non-static theme is NOT eligible even for a Post with a matching templates array", () => {
   const theme = makeTheme({ templates: ["blog-post.html"], tier: "templated" });
+  const post = { kind: "post", bodyFormat: "doc", templateChoice: null } as const;
   assert.equal(
-    isEligibleForTemplateBranch({ theme, post: { kind: "post", bodyFormat: "doc", templateChoice: null } }),
+    isEligibleForTemplateBranch({ theme, post: post }),
     false
   );
 });
 
 test("a theme with no templates array is NOT eligible", () => {
   const theme = makeTheme({});
+  const post = { kind: "post", bodyFormat: "doc", templateChoice: null } as const;
   assert.equal(
-    isEligibleForTemplateBranch({ theme, post: { kind: "post", bodyFormat: "doc", templateChoice: null } }),
+    isEligibleForTemplateBranch({ theme, post: post }),
     false
   );
 });
 
 test("a theme with an empty templates array is NOT eligible", () => {
   const theme = makeTheme({ templates: [] });
+  const post = { kind: "post", bodyFormat: "doc", templateChoice: null } as const;
   assert.equal(
-    isEligibleForTemplateBranch({ theme, post: { kind: "post", bodyFormat: "doc", templateChoice: null } }),
+    isEligibleForTemplateBranch({ theme, post: post }),
     false
   );
 });

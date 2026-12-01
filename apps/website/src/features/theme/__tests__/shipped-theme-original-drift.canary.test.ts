@@ -4,7 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { diffThemeFolders, writeGeneratedThemeOriginal } from "../sync-originals.js";
+import { writeGeneratedThemeOriginal } from "../sync-originals.js";
+import { diffThemeFolders } from "./theme-folder-comparison.js";
 import { ENGINE_SUBFOLDERS, THEME_CATALOG_DIR } from "@jini-ai/cms/themes/layout";
 
 /**

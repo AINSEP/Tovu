@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import type { ThemeManifest } from "./render-contract.js";
 
 
@@ -37,13 +36,13 @@ export const GENERATED_THEME_DIRS: readonly string[] = ["preview"];
  * it directly is exactly as pointless as editing `preview/`'s output, for the same reason (the next
  * regeneration silently overwrites it).
  */
-export const GENERATED_THEME_ROOT_FILES: readonly string[] = ["index.html"];
+export const STATIC_PORTABILITY_INDEX_FILENAME = "index.html";
 
 /**
  * Whether a theme-relative path is inside one of {@link GENERATED_THEME_DIRS} — the bare directory
  * itself (`"preview"`, the shape `cpSync`'s filter callback sees for the directory entry before
- * recursing) or anything under it (`"preview/dark/index.html"`) — or is itself one of
- * {@link GENERATED_THEME_ROOT_FILES} exactly.
+ * recursing) or anything under it (`"preview/dark/index.html"`) — or is exactly
+ * {@link STATIC_PORTABILITY_INDEX_FILENAME}.
  *
  * Deliberately NOT a prefix match on the raw string (`startsWith("preview")`): that would also exclude
  * a merely similarly-named sibling like `preview-notes/`, which is a real author asset with nothing to
@@ -64,17 +63,16 @@ export const GENERATED_THEME_ROOT_FILES: readonly string[] = ["index.html"];
  * @param relativePath - A path relative to the theme's own root. Backslash-separated input (a raw
  * `path.relative` result on Windows) is normalized to `/` first, so callers on either platform can pass
  * their native separator through unchanged.
- * @returns `true` iff `relativePath`, once normalized, exactly matches a {@link GENERATED_THEME_ROOT_FILES}
- * entry, or is a {@link GENERATED_THEME_DIRS} entry itself or under it.
+ * @returns `true` iff `relativePath`, once normalized, exactly matches {@link STATIC_PORTABILITY_INDEX_FILENAME}, or is a {@link GENERATED_THEME_DIRS} entry itself or under it.
  * @throws Never. Pure: no filesystem access, no side effects.
- * @complexity Time: O((d+r)·k), d = `GENERATED_THEME_DIRS.length`, r = `GENERATED_THEME_ROOT_FILES.length`
- * (both fixed, tiny constants), k = path length.
+ * @complexity Time: O(d·k), d = `GENERATED_THEME_DIRS.length`
+ * (a fixed, tiny constant), k = path length.
  * @complexity Space: O(k) for the normalized copy.
  * @overallScore 100/100
  */
 export function isGeneratedThemePath({ relativePath }: { relativePath: string }, _optional = {}): boolean {
   const normalized = normalizeThemeRelativePath({ relativePath });
-  if (GENERATED_THEME_ROOT_FILES.includes(normalized)) return true;
+  if (normalized === STATIC_PORTABILITY_INDEX_FILENAME) return true;
   return GENERATED_THEME_DIRS.some((dir) => normalized === dir || normalized.startsWith(`${dir}/`));
 }
 
@@ -132,7 +130,7 @@ export function isSourceDirGeneratedConflict({ sourceDir }: { sourceDir: string 
  * on today, which would make the split a no-op for a `\`-separated string instead of normalizing it,
  * silently defeating the cross-platform guarantee these functions' doc comments make.
  */
-function normalizeThemeRelativePath({ relativePath }: { relativePath: string }, _optional = {}): string {
+export function normalizeThemeRelativePath({ relativePath }: { relativePath: string }, _optional = {}): string {
   const segments: string[] = [];
   for (const segment of relativePath.split(/[\\/]/)) {
     if (segment === "" || segment === ".") continue;

@@ -63,5 +63,5 @@ export function restoreBuiltThemeGeneratedTree(
     copyFileSync(join(catalogDir, relativePath), dest);
   }
 
-  return { restoredFiles: catalogGenerated.sort() };
+  return { restoredFiles: catalogGenerated };
 }

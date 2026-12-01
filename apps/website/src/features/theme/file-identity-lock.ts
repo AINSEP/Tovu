@@ -1,3 +1,4 @@
+import { normalizeThemeRelativePath } from "./theme-file-policy.js";
 import { resolveThemeLayout } from "@jini-ai/cms/themes/layout";
 /**
  * The top-level folder `theme_trash_file` moves a soft-deleted file into (2026-08-30, owner
@@ -144,28 +145,9 @@ export function requiredThemeFiles({ apiVersion }: { apiVersion: 2 | undefined }
 }
 
 
-/** Collapse a theme-relative path to comparable segments — `/` separators, no `.`, no `..`, no empty
- *  segments. A small local copy of the same normalization `theme-files.ts`'s own (private, exported
- *  by nothing) `normalizeThemeRelativePath` performs for `isGeneratedThemePath`, for the identical
- *  reason that function's own doc cites a real historical bypass for: comparing a path AS SPELLED
- *  would let `pages/../.trash/x` look like an ordinary `pages/` path to a caller that never resolves
- *  `..` before asking "is this in the trash folder". */
-function normalizedPathSegments({ relativePath }: { relativePath: string }, _optional = {}): string[] {
-  const segments: string[] = [];
-  for (const segment of relativePath.split(/[\\/]/)) {
-    if (segment === "" || segment === ".") continue;
-    if (segment === "..") {
-      segments.pop();
-    } else {
-      segments.push(segment);
-    }
-  }
-  return segments;
-}
-
 /** Whether `relativePath` (once `.`/`..`-collapsed) is `.trash` itself or sits inside it. */
 export function isTrashedThemePath({ relativePath }: { relativePath: string }, _optional = {}): boolean {
-  return normalizedPathSegments({ relativePath })[0] === TRASH_DIR_NAME;
+  return normalizeThemeRelativePath({ relativePath }).split("/")[0] === TRASH_DIR_NAME;
 }
 
 /**
@@ -184,7 +166,7 @@ export function isTrashedThemePath({ relativePath }: { relativePath: string }, _
  */
 export function trashDestinationFor({ relativePath }: { relativePath: string }, { existingPaths = new Set() }: { existingPaths?: ReadonlySet<string> } = {}): string {
   const usedFolders = new Set(
-    [...existingPaths].filter((existing) => isTrashedThemePath({ relativePath: existing })).map((existing) => normalizedPathSegments({ relativePath: existing })[1]),
+    [...existingPaths].filter((existing) => isTrashedThemePath({ relativePath: existing })).map((existing) => normalizeThemeRelativePath({ relativePath: existing }).split("/")[1]),
   );
   let timestamp = Date.now();
   while (usedFolders.has(String(timestamp))) timestamp += 1;
@@ -201,7 +183,7 @@ export function trashDestinationFor({ relativePath }: { relativePath: string }, 
  * function should guess at.
  */
 export function originalPathFromTrashedPath({ trashedPath }: { trashedPath: string }, _optional = {}): string | null {
-  const segments = normalizedPathSegments({ relativePath: trashedPath });
+  const segments = normalizeThemeRelativePath({ relativePath: trashedPath }).split("/");
   if (segments.length < 3 || segments[0] !== TRASH_DIR_NAME) return null;
   if (segments[1] === 'revisions') return segments.length >= 4 && /^\d+$/.test(segments[2]!) ? segments.slice(3).join('/') : null;
   return segments.slice(2).join("/");

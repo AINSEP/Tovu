@@ -1,3 +1,4 @@
+import { isObject } from "@jini-ai/cms/public-http/http/site/render/value-readers";
 import { DEFAULT_THEME_SLOTS } from "@jini-ai/cms/themes/theme-slots";
 import type { ThemeSlotDescriptor } from "@jini-ai/core/contracts/site/core-theme-slots";
 import { type ThemeManifest, type ThemeTier } from "./render-contract.js";
@@ -6,7 +7,7 @@ import { join } from "node:path";
 import { markersOfType } from "@jini-ai/cms/widgets/markers";
 import { resolveThemeLayout } from "@jini-ai/cms/themes/layout";
 import { type ThemeTokens, type DiscoveredTheme } from "./theme.js";
-import { readJson, isObject } from "./theme-manifest-fields.js";
+import { readJson } from "./theme-manifest-fields.js";
 
 
 /** Everything only a static theme ships. Returned by {@link loadStaticTierAssets}. */

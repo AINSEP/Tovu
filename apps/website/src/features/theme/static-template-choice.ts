@@ -72,11 +72,10 @@ import { resolveStaticTierPageShellFallback } from "./static-page-shell.js";
  *
  * Format-independent since the owner's 2026-09-23 bare-page ruling: `""` is ineligible in BOTH
  * `bodyFormat`s now (a bare Page, see {@link isBarePageChoice}), which retires the doc/html
- * divergence this function used to preserve verbatim — `bodyFormat` is accepted only because callers
- * pass whole records, and is no longer read. See the caller's own doc for the full history.
+ * divergence this function used to preserve verbatim — only the saved choice is read. See the caller's own doc for the full history.
  */
-function isPageTemplateChoiceEligible(post: { bodyFormat: "doc" | "html"; templateChoice?: string | null }): boolean {
-  return post.templateChoice !== null && post.templateChoice !== undefined && post.templateChoice !== "";
+function isPageTemplateChoiceEligible({ templateChoice }: { templateChoice: string | null | undefined }, _optional = {}): boolean {
+  return templateChoice !== null && templateChoice !== undefined && templateChoice !== "";
 }
 
 /**
@@ -106,7 +105,7 @@ export function isBarePageChoice(post: { kind: "post" | "page"; templateChoice?:
 export function isEligibleForTemplateBranch(
   required: {
     theme: DiscoveredTheme;
-    post: { kind: "post" | "page"; bodyFormat: "doc" | "html"; templateChoice?: string | null };
+    post: { kind: "post" | "page"; templateChoice?: string | null };
   },
   _optional: Record<string, never> = {}
 ): boolean {
@@ -119,7 +118,7 @@ export function isEligibleForTemplateBranch(
   if (post.kind === "post") return true;
 
   // kind === "page" — no "never chosen" fallback arm, ever (see this function's own doc for why).
-  return isPageTemplateChoiceEligible(post);
+  return isPageTemplateChoiceEligible({ templateChoice: post.templateChoice });
 }
 
 /**
@@ -165,7 +164,7 @@ export type TemplateBranchChoice =
  *
  * @param required.theme - The active theme, already resolved (never `null` here; a caller with no
  *   theme has nothing to render through and must short-circuit before calling).
- * @param required.post - The record being rendered. Only `kind`, `bodyFormat` and `templateChoice`
+ * @param required.post - The record being rendered. Only `kind` and `templateChoice`
  *   are read; a shallow clone carrying a PENDING `templateChoice` (the admin preview's override) is
  *   an intended input, not a misuse.
  * @returns Which template branch applies, per {@link TemplateBranchChoice}.
@@ -175,7 +174,7 @@ export type TemplateBranchChoice =
 export function resolveTemplateBranchChoice(
   required: {
     theme: DiscoveredTheme;
-    post: { kind: "post" | "page"; bodyFormat: "doc" | "html"; templateChoice?: string | null };
+    post: { kind: "post" | "page"; templateChoice?: string | null };
   },
   _optional: Record<string, never> = {}
 ): TemplateBranchChoice {

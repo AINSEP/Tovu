@@ -5,8 +5,8 @@ import { injectMenuDropdownScript } from "@jini-ai/cms/navigation/dropdown";
 import { escapeHtml } from "@jini-ai/core/text";
 import { withEntryListStyleOnce } from "@jini-ai/cms/listing";
 import { ENTRY_LIST_ATTRIBUTE, ENTRY_LIST_DEFAULT_STYLE } from "./entry-list-markup.js";
-import { findUnrewrittenAssetPaths, rewriteAssetPaths, tokenStylesheetSentinel } from "./static-asset-contract.js";
-import type { DiscoveredTheme, ThemeTokens } from "./theme.js";
+import { findUnrewrittenAssetPaths, formatTokenCss, injectColorMode, rewriteAssetPaths, tokenStylesheetSentinel } from "./static-asset-contract.js";
+import type { DiscoveredTheme } from "./theme.js";
 import { themeTokenAliasDeclarations } from "./token-aliases.js";
 import { type StaticMenuContent, injectMenuEmbeds } from "./static-render-menus.js";
 import { type StaticPostPreview, type StaticListingBatch, type StaticPostPreviewsPage, injectPostPreviewsEmbeds } from "./static-render-previews.js";
@@ -28,18 +28,6 @@ import { injectCollectionEmbeds } from "@jini-ai/cms/listing";
 
 
 
-
-/** Theme aliases ({@link themeTokenAliasDeclarations}) ride on the dark `:root` rule so they
- *  resolve against whichever mode's tokens are active — see `token-aliases.ts`. */
-function tokensToRootCss(tokens: ThemeTokens, tokensLight: ThemeTokens): string {
-  const darkEntries = [...Object.entries(tokens), ...themeTokenAliasDeclarations({ tokens, tokensLight })];
-  const darkLines = darkEntries.map(([k, v]) => `  ${k}: ${v};`);
-  const lightLines = Object.entries(tokensLight).map(([k, v]) => `  ${k}: ${v};`);
-  return (
-    `:root {\n${darkLines.join("\n")}\n}\n` +
-    `:root[data-theme="light"] {\n${lightLines.join("\n")}\n}`
-  );
-}
 
 /**
  * `tokenStylesheetSentinel` (formerly a bare `TOKEN_STYLESHEET_SENTINEL` import), `rewriteAssetPaths`,
@@ -65,28 +53,12 @@ function rewritePageLinks({ html }: { html: string }, _optional = {}): string {
 }
 
 /**
- * Stamp the theme's declared `defaultMode` onto the page's `<html>` element as `data-theme`, which is
- * the selector `tokensToRootCss` emits the `tokens.light.json` override block under. Without this the
- * light token set was authored, loaded, and emitted into the page — but unreachable, because nothing
- * ever set the attribute its block keys off.
- *
- * No-ops when the manifest declares no `defaultMode`, and leaves an `<html>` that already carries a
- * `data-theme` alone, so a theme hand-authoring its own value keeps it. A theme wanting the mode to be
- * user-switchable ships its own toggle script against `document.documentElement.dataset.theme`; this
- * only establishes the server-rendered starting value.
- */
-function injectColorMode({ html, defaultMode }: { html: string; defaultMode: string | undefined }, _optional = {}): string {
-  if (defaultMode === undefined) return html;
-  return html.replace(/<html(?![^>]*\sdata-theme=)([^>]*)>/i, (_match, attributes: string) => `<html${attributes} data-theme="${escapeHtml({ text: defaultMode })}">`);
-}
-
-/**
  * {@link renderStaticPage}'s token step: insert the theme's design tokens as a `<style>` block just
  * before the exact sentinel {@link tokenStylesheetSentinel} picks for the theme's `apiVersion`. A page
  * without that sentinel is returned unchanged with a warning naming it — tokens are never guessed in.
  * @complexity O(n) in the page length.
  */
-function injectTokenStylesheet(required: { html: string; theme: DiscoveredTheme; pageId: string }): string {
+function injectTokenStylesheet(required: { html: string; theme: DiscoveredTheme; pageId: string }, _optional: Record<string, never> = {}): string {
   const { html, theme, pageId } = required;
   const sentinel = tokenStylesheetSentinel({}, { apiVersion: theme.manifest.apiVersion });
   if (!html.includes(sentinel)) {
@@ -95,10 +67,13 @@ function injectTokenStylesheet(required: { html: string; theme: DiscoveredTheme;
     );
     return html;
   }
-  return html.replace(
-    sentinel,
-    () => `<style>\n${tokensToRootCss(theme.tokens, theme.tokensLight)}\n</style>\n${sentinel}`
-  );
+  return html.replace(sentinel, () => {
+    const css = formatTokenCss({
+      darkEntries: [...Object.entries(theme.tokens), ...themeTokenAliasDeclarations({ tokens: theme.tokens, tokensLight: theme.tokensLight })],
+      lightEntries: Object.entries(theme.tokensLight),
+    });
+    return `<style>\n${css}\n</style>\n${sentinel}`;
+  });
 }
 
 /**
@@ -159,7 +134,7 @@ export function renderStaticPage(
     menus?: Readonly<Record<string, StaticMenuContent>>;
     postPreviews?: readonly StaticPostPreview[];
     /** See-more post-previews listings by listing key; a keyed marker absent here renders from `postPreviews`. */
-    postPreviewBatches?: ReadonlyMap<number, StaticListingBatch<StaticPostPreview>>;
+    postPreviewBatches?: ReadonlyMap<number, StaticListingBatch>;
     /** The requested page of every `paged` post-previews marker; absent ⇒ those markers render as plain ones. */
     postPreviewsPage?: StaticPostPreviewsPage;
     collectionLists?: ReadonlyMap<string, string | undefined>;
@@ -177,7 +152,7 @@ export function renderStaticPage(
   let html = injectTokenStylesheet({ html: source, theme, pageId });
   html = rewriteAssetPaths({ html, themeId: theme.manifest.id }, { apiVersion: theme.manifest.apiVersion });
   warnUnrewrittenAssetPaths({ html, theme, pageId });
-  html = injectColorMode({ html, defaultMode: theme.manifest.defaultMode });
+  html = injectColorMode({ html, defaultMode: theme.manifest.defaultMode === undefined ? undefined : escapeHtml({ text: theme.manifest.defaultMode }) });
   html = expandPartials({ defaultSlots: DEFAULT_THEME_SLOTS, html: html, theme: theme });
   html = injectMenuEmbeds({ html, menus: menus ?? {} });
   html = injectPostPreviewsEmbeds({ html, previews: postPreviews ?? [], batches: postPreviewBatches ?? new Map() }, { page: postPreviewsPage });
@@ -193,7 +168,7 @@ export function renderStaticPage(
  * The minimal host document a partial renders inside when previewed standalone. Carries whichever
  * sentinel {@link tokenStylesheetSentinel} picks for `apiVersion` — the exact one
  * {@link renderStaticPage}'s own token-injection step matches against (see its call to
- * {@link tokensToRootCss} above) — so a partial preview picks up the theme's design tokens and
+ * {@link formatTokenCss}) — so a partial preview picks up the theme's design tokens and
  * stylesheet through the SAME code path a real page uses, for either schema version, no second
  * "inject styles into a fragment" mechanism to keep in sync with the first.
  */

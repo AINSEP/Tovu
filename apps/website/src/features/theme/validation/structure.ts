@@ -1,7 +1,7 @@
 import { lstatSync, readdirSync, realpathSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
-import { GENERATED_THEME_DIRS, isSourceDirGeneratedConflict } from "../theme-file-policy.js";
+import { GENERATED_THEME_DIRS, STATIC_PORTABILITY_INDEX_FILENAME, isSourceDirGeneratedConflict } from "../theme-file-policy.js";
 import { TRASH_DIR_NAME } from "@jini-ai/cms/themes/layout";
 import type { ThemeBuildInfo } from "../render-contract.js";
 import type { ThemeValidationIssue } from "@jini-ai/cms/themes/manifest-v2";
@@ -36,7 +36,7 @@ const MAX_FILE_BYTES = 16 * 1024 * 1024;
  * for why it's already treated as first-class content elsewhere in this codebase; every real theme on
  * disk ships one. `index.html` (Milestone 5, 2026-08-18) is `static-portability-index.ts`'s generated
  * root output for a `static`-tier theme — same "approved but generated, never hand-authored" framing
- * as `preview/` (also in `theme-files.ts`'s `GENERATED_THEME_ROOT_FILES`, this list's own sibling
+ * as `preview/` (named by `theme-file-policy.ts`'s `STATIC_PORTABILITY_INDEX_FILENAME`, this list's sibling
  * concept for a single file rather than a whole directory), optional (a theme need not have one yet),
  * and not itself tier-gated here — a non-`static` theme simply never produces one, matching
  * `screenshots`/`templates`' own precedent of an approved root that's semantically tier-specific
@@ -56,7 +56,7 @@ const V2_APPROVED_ROOTS: ReadonlySet<string> = new Set([
   "locales",
   "tests",
   "package.json",
-  "index.html",
+  STATIC_PORTABILITY_INDEX_FILENAME,
 ]);
 
 /** Install-local metadata files a strict v2 structure check must NOT flag as unrecognized — they are

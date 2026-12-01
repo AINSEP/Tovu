@@ -1,3 +1,4 @@
+import { validateRenameTargetName } from "@jini-ai/cms/admin-http/routes/themes/explore-file-rename";
 import { assertThemeFileWritable, findThemeOrThrow, reloadThemeInPlace, isShapeRejection, ThemeFileReadOnlyError, ThemeFileIdentityLockedError, type ThemeToolDeps } from "./asset-operations.js";
 import { adaptLegacyAuthorize } from "@jini-ai/cms/core";
 import { requireInputRecord, requireString, withSchemaOnRejection, type ToolHandler } from "@jini-ai/core";
@@ -18,18 +19,6 @@ import { fileExtension, isTrashedThemePath, validateFileIdentityChange } from ".
 import { CATALOG_BY_ID } from "./theme-tool-catalog.js";
 import { toThemeToolView } from "./theme-tool-view.js";
 
-
-/** `name` is a bare filename, not a path — mirrors `explore.ts`'s `validateRenameTargetName` (the
- *  HTTP rename route's identical check on the identical input shape); kept as its own small
- *  duplicate here rather than a third shared module, since it is a 3-line, dependency-free input
- *  check with nothing else to drift out of sync. `null` means `name` is valid. An empty `name`
- *  never reaches this: the handler's `requireString` already refuses it. */
-function invalidRenameTargetNameReason({ name }: { name: string }, _optional = {}): string | null {
-  if (name.includes("/") || name.includes("\\") || name === "." || name === "..") {
-    return `name '${name}' must be a plain filename in the same folder, not a path`;
-  }
-  return null;
-}
 
 /**
  * Perform `theme_rename_file`'s actual rename once every refusal check has passed, mirroring
@@ -86,7 +75,7 @@ export function performThemeFileRename(
       const name = requireString({ input: input, key: "name" });
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: THEME_WRITE_PERMISSION }, { entityType: "theme", entityId: themeId });
 
-      return withSchemaOnRejection({ toolId: "theme_rename_file", catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isShapeRejection({ error }), fn: async () => {
+      return withSchemaOnRejection({ toolId: "theme_rename_file", catalog: CATALOG_BY_ID, isShapeRejection, fn: async () => {
         const theme = findThemeOrThrow({ routeDeps, themeId });
 
         // A trashed file is restored (theme_restore_trashed_file), never renamed in place — renaming
@@ -96,7 +85,7 @@ export function performThemeFileRename(
           throw new ThemePathError({ message: `'${relativePath}' is inside the trash — restore it first with theme_restore_trashed_file` });
         }
 
-        const nameError = invalidRenameTargetNameReason({ name });
+        const nameError = validateRenameTargetName({ name });
         if (nameError) throw new ThemePathError({ message: nameError });
 
         // The ONE shared gate `explore.ts`'s HTTP rename route also calls — see
@@ -145,7 +134,7 @@ export function performThemeFileRename(
       const sourcePath = requireString({ input: input, key: "path" });
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: THEME_WRITE_PERMISSION }, { entityType: "theme", entityId: themeId });
 
-      return withSchemaOnRejection({ toolId: "theme_copy_file", catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isShapeRejection({ error }), fn: async () => {
+      return withSchemaOnRejection({ toolId: "theme_copy_file", catalog: CATALOG_BY_ID, isShapeRejection, fn: async () => {
         const theme = findThemeOrThrow({ routeDeps, themeId });
 
         // Same refusal every other write-shaped tool in this domain checks — duplicating INTO a

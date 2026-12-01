@@ -1,3 +1,4 @@
+import { MAX_THEME_READ_CONTEXT, MAX_THEME_READ_LINES } from "./theme-read-limits.js";
 /**
  * @file The `theme_read_file` tool's input normalisation, window/find selection and UTF-8-safe paging.
  * A verbatim move out of `tool-registrations.ts` (its size ratchet), no behavior change.
@@ -16,9 +17,9 @@ export function normalizeThemeReadInput(
   _options: Record<string, never> = {},
 ) {
   const context = input.context;
-  if (typeof context !== 'number' || !Number.isInteger(context) || context <= 20) return { input, notes: [] };
+  if (typeof context !== 'number' || !Number.isInteger(context) || context <= MAX_THEME_READ_CONTEXT) return { input, notes: [] };
   // MOVE: a generous context request should still read the file within the published item budget.
-  return { input: { ...input, context: 20 }, notes: ['context clamped to 20 (maximum)'] };
+  return { input: { ...input, context: MAX_THEME_READ_CONTEXT }, notes: [`context clamped to ${MAX_THEME_READ_CONTEXT} (maximum)`] };
 }
 
 /**
@@ -57,9 +58,9 @@ export function themeReadSelection(input: Record<string, unknown>): ThemeReadSel
     throw new ToolInputError({ message: "theme_read_file: find must be a string of at most 200 characters." });
   }
   const startLine = optionalThemeReadInteger({ input, key: "startLine", minimum: 1, maximum: Infinity }) ?? 1;
-  const lineCount = optionalThemeReadInteger({ input, key: "lineCount", minimum: 1, maximum: 2000 });
-  const context = optionalThemeReadInteger({ input, key: "context", minimum: 0, maximum: 20 }) ?? 3;
+  const lineCount = optionalThemeReadInteger({ input, key: "lineCount", minimum: 1, maximum: MAX_THEME_READ_LINES });
+  const context = optionalThemeReadInteger({ input, key: "context", minimum: 0, maximum: MAX_THEME_READ_CONTEXT }) ?? 3;
   if (typeof input.find === "string") return { mode: "find", find: input.find, context, startLine, lineCount };
-  if (hasWindow) return { mode: "window", startLine, lineCount: lineCount ?? 2000 };
+  if (hasWindow) return { mode: "window", startLine, lineCount: lineCount ?? MAX_THEME_READ_LINES };
   return { mode: "full" };
 }

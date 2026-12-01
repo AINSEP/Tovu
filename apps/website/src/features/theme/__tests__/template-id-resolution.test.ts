@@ -2,21 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { duplicateThemeIds, findStoredTheme, findTheme, validThemeIds } from "../theme-discovery.js";
-import { resolveHandlebarsTemplateId, resolveLiquidTemplateId, resolveTemplateId } from "../render-contract.js";
+import { resolveTemplateId } from "../render-contract.js";
 import { type DiscoveredTheme } from "../theme.js";
 
-/**
- * @file Characterization tests for `resolveTemplateId`/`resolveLiquidTemplateId`/
- * `resolveHandlebarsTemplateId` (theme.ts) — the REQ-03 route→template-id fallthrough, one
- * per source-map shape (declarative block trees, raw `.liquid` source, raw `.hbs` source).
- *
- * Written ahead of a complexity-reduction refactor (all three sat at cyclomatic 10 / cognitive
- * 11) that collapses their near-identical bodies onto one shared resolver. None of the three had
- * any direct test in this suite before this file — `template-resolution.test.ts` covers a
- * same-named-sounding but unrelated function (`resolveTemplate` in `static-render.ts`, the static
- * `templateChoice` picker). These pin the pre-refactor behavior for every route × presence
- * combination so the shared-core extraction can be verified behavior-preserving.
- */
+/** Characterize the shared route matrix with declarative, Liquid and Handlebars source values. */
 
 test("resolveTemplateId: route 'home' resolves to 'home' when templates.home exists", () => {
   assert.equal(resolveTemplateId({ route: "home", templates: { home: {} } }), "home");
@@ -71,71 +60,71 @@ test("resolveTemplateId: route 'post' resolves to null when neither post nor ent
   assert.equal(resolveTemplateId({ route: "post", templates: {} }), null);
 });
 
-test("resolveLiquidTemplateId: route 'home' resolves to 'home' when liquidTemplates.home exists", () => {
-  assert.equal(resolveLiquidTemplateId({ route: "home", liquidTemplates: { home: "{{x}}" } }), "home");
+test("resolveTemplateId (Liquid): route 'home' resolves to 'home' when liquidTemplates.home exists", () => {
+  assert.equal(resolveTemplateId({ route: "home", templates: { home: "{{x}}" } }), "home");
 });
 
-test("resolveLiquidTemplateId: route 'home' resolves to null when absent", () => {
-  assert.equal(resolveLiquidTemplateId({ route: "home", liquidTemplates: { post: "{{x}}" } }), null);
+test("resolveTemplateId (Liquid): route 'home' resolves to null when absent", () => {
+  assert.equal(resolveTemplateId({ route: "home", templates: { post: "{{x}}" } }), null);
 });
 
-test("resolveLiquidTemplateId: route 'products' own-named only, no fallthrough", () => {
-  assert.equal(resolveLiquidTemplateId({ route: "products", liquidTemplates: { entry: "{{x}}" } }), null);
-  assert.equal(resolveLiquidTemplateId({ route: "products", liquidTemplates: { products: "{{x}}" } }), "products");
+test("resolveTemplateId (Liquid): route 'products' own-named only, no fallthrough", () => {
+  assert.equal(resolveTemplateId({ route: "products", templates: { entry: "{{x}}" } }), null);
+  assert.equal(resolveTemplateId({ route: "products", templates: { products: "{{x}}" } }), "products");
 });
 
-test("resolveLiquidTemplateId: route 'product' own-named only, no fallthrough", () => {
-  assert.equal(resolveLiquidTemplateId({ route: "product", liquidTemplates: { entry: "{{x}}" } }), null);
-  assert.equal(resolveLiquidTemplateId({ route: "product", liquidTemplates: { product: "{{x}}" } }), "product");
+test("resolveTemplateId (Liquid): route 'product' own-named only, no fallthrough", () => {
+  assert.equal(resolveTemplateId({ route: "product", templates: { entry: "{{x}}" } }), null);
+  assert.equal(resolveTemplateId({ route: "product", templates: { product: "{{x}}" } }), "product");
 });
 
-test("resolveLiquidTemplateId: route 'post' resolves to 'post' when present", () => {
-  assert.equal(resolveLiquidTemplateId({ route: "post", liquidTemplates: { post: "{{x}}", entry: "{{y}}" } }), "post");
+test("resolveTemplateId (Liquid): route 'post' resolves to 'post' when present", () => {
+  assert.equal(resolveTemplateId({ route: "post", templates: { post: "{{x}}", entry: "{{y}}" } }), "post");
 });
 
-test("resolveLiquidTemplateId: route 'post' falls through to 'entry' when post is absent", () => {
-  assert.equal(resolveLiquidTemplateId({ route: "post", liquidTemplates: { entry: "{{y}}" } }), "entry");
+test("resolveTemplateId (Liquid): route 'post' falls through to 'entry' when post is absent", () => {
+  assert.equal(resolveTemplateId({ route: "post", templates: { entry: "{{y}}" } }), "entry");
 });
 
-test("resolveLiquidTemplateId: route 'post' resolves to null when neither post nor entry exists", () => {
-  assert.equal(resolveLiquidTemplateId({ route: "post", liquidTemplates: {} }), null);
+test("resolveTemplateId (Liquid): route 'post' resolves to null when neither post nor entry exists", () => {
+  assert.equal(resolveTemplateId({ route: "post", templates: {} }), null);
 });
 
-test("resolveHandlebarsTemplateId: route 'home' resolves to 'home' when handlebarsTemplates.home exists", () => {
-  assert.equal(resolveHandlebarsTemplateId({ route: "home", handlebarsTemplates: { home: "{{x}}" } }), "home");
+test("resolveTemplateId (Handlebars): route 'home' resolves to 'home' when handlebarsTemplates.home exists", () => {
+  assert.equal(resolveTemplateId({ route: "home", templates: { home: "{{x}}" } }), "home");
 });
 
-test("resolveHandlebarsTemplateId: route 'home' resolves to null when absent", () => {
-  assert.equal(resolveHandlebarsTemplateId({ route: "home", handlebarsTemplates: { post: "{{x}}" } }), null);
+test("resolveTemplateId (Handlebars): route 'home' resolves to null when absent", () => {
+  assert.equal(resolveTemplateId({ route: "home", templates: { post: "{{x}}" } }), null);
 });
 
-test("resolveHandlebarsTemplateId: route 'products' own-named only, no fallthrough", () => {
-  assert.equal(resolveHandlebarsTemplateId({ route: "products", handlebarsTemplates: { entry: "{{x}}" } }), null);
+test("resolveTemplateId (Handlebars): route 'products' own-named only, no fallthrough", () => {
+  assert.equal(resolveTemplateId({ route: "products", templates: { entry: "{{x}}" } }), null);
   assert.equal(
-    resolveHandlebarsTemplateId({ route: "products", handlebarsTemplates: { products: "{{x}}" } }),
+    resolveTemplateId({ route: "products", templates: { products: "{{x}}" } }),
     "products"
   );
 });
 
-test("resolveHandlebarsTemplateId: route 'product' own-named only, no fallthrough", () => {
-  assert.equal(resolveHandlebarsTemplateId({ route: "product", handlebarsTemplates: { entry: "{{x}}" } }), null);
+test("resolveTemplateId (Handlebars): route 'product' own-named only, no fallthrough", () => {
+  assert.equal(resolveTemplateId({ route: "product", templates: { entry: "{{x}}" } }), null);
   assert.equal(
-    resolveHandlebarsTemplateId({ route: "product", handlebarsTemplates: { product: "{{x}}" } }),
+    resolveTemplateId({ route: "product", templates: { product: "{{x}}" } }),
     "product"
   );
 });
 
-test("resolveHandlebarsTemplateId: route 'post' resolves to 'post' when present", () => {
+test("resolveTemplateId (Handlebars): route 'post' resolves to 'post' when present", () => {
   assert.equal(
-    resolveHandlebarsTemplateId({ route: "post", handlebarsTemplates: { post: "{{x}}", entry: "{{y}}" } }),
+    resolveTemplateId({ route: "post", templates: { post: "{{x}}", entry: "{{y}}" } }),
     "post"
   );
 });
 
-test("resolveHandlebarsTemplateId: route 'post' falls through to 'entry' when post is absent", () => {
-  assert.equal(resolveHandlebarsTemplateId({ route: "post", handlebarsTemplates: { entry: "{{y}}" } }), "entry");
+test("resolveTemplateId (Handlebars): route 'post' falls through to 'entry' when post is absent", () => {
+  assert.equal(resolveTemplateId({ route: "post", templates: { entry: "{{y}}" } }), "entry");
 });
 
-test("resolveHandlebarsTemplateId: route 'post' resolves to null when neither post nor entry exists", () => {
-  assert.equal(resolveHandlebarsTemplateId({ route: "post", handlebarsTemplates: {} }), null);
+test("resolveTemplateId (Handlebars): route 'post' resolves to null when neither post nor entry exists", () => {
+  assert.equal(resolveTemplateId({ route: "post", templates: {} }), null);
 });
