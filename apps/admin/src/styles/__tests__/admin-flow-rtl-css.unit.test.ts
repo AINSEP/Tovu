@@ -25,8 +25,10 @@ function declarationsFor({ source = styles, selector, context = "" }: {
     const ruleContext = parent?.type === "atrule" ? `${parent.name} ${parent.params}` : "";
     if (rule.selectors.includes(selector) && ruleContext === context) matches.push(rule.toString());
   });
-  expect(matches, `${selector} in ${context || "base rules"}`).toHaveLength(1);
-  return effectiveDeclarationsFor(matches[0]!, selector);
+  expect(matches.length, `${selector} in ${context || "base rules"}`).toBeGreaterThan(0);
+  // Typography and layout can share a selector in separate rules. Read their cascade within
+  // this breakpoint, preserving later declarations and !important through the shared helper.
+  return effectiveDeclarationsFor(matches.join("\n"), selector);
 }
 
 describe("navigation follows the control's inherited direction", () => {

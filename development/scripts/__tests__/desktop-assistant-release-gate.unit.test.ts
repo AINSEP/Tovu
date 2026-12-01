@@ -86,7 +86,7 @@ test('the release guide publishes a non-Latest prerelease before smoke evidence 
   assert.ok(guide.indexOf(smoke) < guide.indexOf(promotion));
   assert.match(guide, /owner[^\n]*sign-off/i);
   assert.match(guide, /Missing, failed or stale evidence blocks promotion/);
-  assert.match(guide, /Changed artifact bytes require[^\n]*new[^\n]*checks/);
+  assert.match(guide, /Changed artifact bytes require\s+new artifact\s+verification and new smoke checks/);
   assert.match(guide, /existing packaged journey runner supports macOS only/);
   assert.match(guide, /Windows[^\n]*manual or instrumented[^\n]*evidence/);
   assert.doesNotMatch(guide, /5\. Publish the draft\.|Smoke-test the draft's installers first\./);
@@ -107,7 +107,7 @@ test('the release evidence template records every target and owner check for the
   ]) assert.ok(template.includes(label), `evidence must record ${label}`);
   assert.match(template, /PENDING/);
   assert.match(template, /Missing, failed or stale evidence blocks promotion/);
-  assert.match(template, /Changed artifact bytes require[^\n]*new[^\n]*checks/);
+  assert.match(template, /Changed artifact bytes require\s+new artifact\s+verification and new smoke checks/);
   assert.doesNotMatch(template, /\/(?:Users|home)\/[^/\s]+\//, 'the evidence form must be portable');
 });
 

@@ -88,7 +88,7 @@ test("negotiated AG-UI with ids uses the real segment writer and ends the identi
     { type: "TEXT_MESSAGE_START", messageId, role: "assistant" },
     { type: "TEXT_MESSAGE_CONTENT", messageId, delta: "Hello" },
     { type: "TEXT_MESSAGE_END", messageId },
-    { type: "RUN_FINISHED", ...wireIds },
+    { type: "RUN_FINISHED", ...wireIds, result: { reason: "stop" } },
   ]);
 });
 

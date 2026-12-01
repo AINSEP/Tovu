@@ -247,7 +247,9 @@ test("Electron notices are checked in every bundle including an explicit archive
 });
 
 test("missing or stale Tovu notices refuse packaging without printing success", () => {
-  const { ports, out, err } = harness(fakeFs({}), {
+  const { ports, out, err } = harness(fakeFs({
+    files: noticeFiles({ resourcesDirs: ["/probe/Resources"] }),
+  }), {
     tovuNoticeFailures: () => ["/probe/Resources/licenses/NOTICE.tovu.txt (differs from current Tovu source notice)"],
   });
   assert.equal(runVerifyPackage({ argv: ["--asar", "/probe/Resources/app.asar"], desktopRoot: ROOT }, ports), 1);

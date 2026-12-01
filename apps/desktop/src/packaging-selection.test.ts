@@ -27,7 +27,7 @@ test("package and every release staging path check shell and payload inputs befo
   assert.equal(scripts.prepackage, "npm run release:inputs");
   assert.equal(scripts.prestage, "npm run release:inputs");
   assert.equal(scripts["release:inputs"],
-    "node ../../development/scripts/check-no-linked-jini.mjs && cd ../.. && node development/scripts/check-no-linked-jini.mjs");
+    "npm --prefix ../.. run check:moved-specifiers && node ../../development/scripts/check-no-linked-jini.mjs && cd ../.. && node development/scripts/check-no-linked-jini.mjs");
   const release = fs.readFileSync(path.resolve(DESKTOP_ROOT, "../../.github/workflows/desktop-release.yml"), "utf8");
   const stagingCommands = release.split("\n").filter((line) => line.includes("npm run stage"));
   assert.equal(stagingCommands.length, 3, "the assistant gate, desktop matrix and Store build use the guarded stage entry");
