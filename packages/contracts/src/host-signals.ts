@@ -1,17 +1,11 @@
-/** Shipped platform declarations are hints. Core consumers retain the final security policy. */
-export interface HostSignal {
-  readonly env: string;
-  readonly facts: {
-    readonly hosted?: boolean;
-    readonly trustProxyHops?: number;
-    readonly nativeToolsRestricted?: boolean;
-  };
-  readonly label?: string;
-}
+import type { AgentPluginHostSignal } from "@jini-ai/agent-plugins/manifest";
+import type { BundledHostSignalDeclaration } from "@jini-ai/agent-plugins/site/host-signals";
 
-export interface HostSignalDeclaration {
+/** Shipped platform declarations are hints. Core consumers retain the final security policy. */
+export interface HostSignal extends AgentPluginHostSignal {}
+
+export interface HostSignalDeclaration extends BundledHostSignalDeclaration {
   readonly signals: readonly HostSignal[];
-  readonly deploymentAdvice?: string;
 }
 
 export interface HostSignals {
