@@ -28,10 +28,10 @@ import { COMMON_I18N } from "../../lib/i18n-common";
  * that never happened.
  */
 
-import { withLayoutStrings } from "./ai-assistant-layout-i18n";
-import { withVisitorToolsStrings } from "./visitor-tools-i18n";
+import { AI_ASSISTANT_LAYOUT_DICT } from "./ai-assistant-layout-i18n";
+import { VISITOR_TOOLS_DICT } from "./visitor-tools-i18n";
 
-import { createDictionaryTranslator } from '@jini-ai/core/text';
+import { createDictionaryTranslator, type LocaleDictionary } from '@jini-ai/core/text';
 export const AI_ASSISTANT_DICT: Record<string, Record<string, string>> = {
   es: {
     // Owner-only permanent-delete grant and checklist.
@@ -2079,8 +2079,16 @@ for (const [locale, entries] of Object.entries(AI_ASSISTANT_DICT)) {
   for (const key of EXECUTION_KEYS) entries[key] = translateExecution({ locale, key });
 }
 
+/** Compose the screen's locale union once; layout wins over base, and base over tools. */
+export function composeAiAssistantDictionary({ base }: { base: LocaleDictionary }, _options: Record<string, never> = {}) {
+  const layout = AI_ASSISTANT_LAYOUT_DICT;
+  const tools = VISITOR_TOOLS_DICT;
+  const locales = new Set([...Object.keys(base), ...Object.keys(layout), ...Object.keys(tools)]);
+  return Object.fromEntries([...locales].map(locale => [locale, { ...tools[locale], ...base[locale], ...layout[locale] }]));
+}
+
 /** `AI_ASSISTANT_DICT[locale]?.[key] ?? COMMON_I18N[locale]?.[key] ?? key` via
  *  `createDictionaryTranslator` (same fallback `trash-i18n.ts` uses) — a shared word this dict
  *  doesn't carry for a locale still renders translated instead of falling straight to English.
  *  Exported so `AiAssistant.tsx` can call it directly instead of duplicating the lookup. */
-export const t = createDictionaryTranslator({ featureDictionary: withVisitorToolsStrings({ base: withLayoutStrings({ base: AI_ASSISTANT_DICT }) }) }, { commonDictionary: COMMON_I18N });
+export const t = createDictionaryTranslator({ featureDictionary: composeAiAssistantDictionary({ base: AI_ASSISTANT_DICT }) }, { commonDictionary: COMMON_I18N });
