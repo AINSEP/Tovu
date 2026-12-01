@@ -1,3 +1,4 @@
+import type { CliMode } from "./startup-env.ts";
 import { shareSiteDirectories, rememberSharedSiteOpen, type SitesWorkspace } from "./shared-sites.ts";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 /**
@@ -66,9 +67,6 @@ class SiteDirSelectionCancelled extends Error {}
 
 /** `classifySiteDir`'s four possible verdicts. See that function's own doc. */
 type SiteClassification = "site" | "incomplete" | "empty" | "occupied";
-
-/** `"source"` or `"compiled"` — see `tovu-server.ts`'s `buildCliSpawnPlan`. */
-type CliMode = "source" | "compiled";
 
 /**
  * The subset of Node's `ChildProcess` surface {@link initSiteDir} touches — narrower than

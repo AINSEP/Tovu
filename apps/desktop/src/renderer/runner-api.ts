@@ -157,7 +157,6 @@ export interface RunnerInventoryBridge {
   getPathForFile: (file: File) => string;
   /** Native folder dialog. Resolves `null` when the operator cancels. Also records the pick as recent. */
   pickWorkingDirectory: (required: Record<string, never>, options?: { currentDirectory?: string }) => Promise<string | null>;
-  recentWorkingDirectories: () => Promise<readonly string[]>;
   workingDirectoryExists: (required: { directory: string }, options?: {}) => Promise<boolean>;
   normalizeWorkingDirectory: (required: { directory: string }, options?: {}) => Promise<string | null>;
 }

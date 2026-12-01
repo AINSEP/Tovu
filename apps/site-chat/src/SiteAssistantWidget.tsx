@@ -35,9 +35,9 @@ import { SiteAssistantHeader } from "./SiteAssistantHeader";
  *
  * `initialMessages` (mount-time only) and `onMessagesChange` (fired on every change) are the two
  * halves of `ChatPane`'s own seam for exactly this, and no fork was needed to use them: transcript +
- * pane open/closed state are read once via `loadSiteAssistantState` before the first render, fed into
+ * pane open/closed state are read once via `siteAssistantSessionStore.load` before the first render, fed into
  * `ChatPane` as `initialMessages`, and written back to the browser session store via
- * `saveSiteAssistantState` whenever either changes. Because `initialMessages` is consumed once per
+ * `siteAssistantSessionStore.save` whenever either changes. Because `initialMessages` is consumed once per
  * `ChatPane` MOUNT (verified against `useConversation.ts`'s `useState(options.initialMessages ?? [])`
  * — a `useState` initializer
  * argument, read only on the instance's first render), the same `key={paneKey}` remount this file

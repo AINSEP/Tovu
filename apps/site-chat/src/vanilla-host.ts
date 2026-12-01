@@ -3,7 +3,7 @@ import { micromark } from 'micromark';
 import { gfm, gfmHtml } from 'micromark-extension-gfm';
 import { createSiteAssistantTransport } from './site-assistant-transport';
 import type { SiteAssistantTransport } from './site-assistant-transport';
-import { clearSiteAssistantState, loadSiteAssistantState, saveSiteAssistantState } from './session-store';
+import { siteAssistantSessionStore } from './session-store';
 import { installEmbedSendBridge } from '@jini-ai/chat/browser/embed-send-bridge';
 import { isSiteChatComparisonRoot, SITE_CHAT_COMPARISON_COPY, SITE_CHAT_COMPARISON_NAMES } from './site-chat-comparison';
 import { createSiteChatI18n } from './site-chat-i18n';
@@ -19,7 +19,7 @@ export function createSiteVanillaArgs({ element }: { element: HTMLElement }, opt
   const assign = options.assign ?? (({ path }: { path: string }) => window.location.assign(path));
   const { t } = createSiteChatI18n({ document });
   element.setAttribute('data-agent-private', '');
-  const frontend = createVisitorPageControl({ document, beforeNavigate: ({ messages }) => { const state = loadSiteAssistantState(); saveSiteAssistantState({ ...state, messages: messages ?? state.messages }); } }, { assign });
+  const frontend = createVisitorPageControl({ document, beforeNavigate: ({ messages }) => { const state = siteAssistantSessionStore.load({}); siteAssistantSessionStore.save({ state: { ...state, messages: messages ?? state.messages } }); } }, { assign });
   // The card and the transport reference each other: the transport shows the card, and the card's
   // buttons answer through that same transport's live approval (never the retired confirm route).
   let transport!: SiteAssistantTransport;
@@ -29,11 +29,8 @@ export function createSiteVanillaArgs({ element }: { element: HTMLElement }, opt
   transport = createSiteAssistantTransport({}, { onToolConfirmation: showConfirmation, frontend });
   return { element, document, transport, agentId: 'site-assistant',
     suggestions: [t('What can I find on this site?'), t('Show me the latest posts')],
-    directiveEventName: 'client_directive', ids: () => crypto.randomUUID(), createAbortController: () => new AbortController(),
-    session: {
-      load: () => loadSiteAssistantState(), save: ({ state }: { state: ReturnType<typeof loadSiteAssistantState> }) => saveSiteAssistantState(state),
-      clear: () => clearSiteAssistantState(),
-    },
+    ids: () => crypto.randomUUID(), createAbortController: () => new AbortController(),
+    session: siteAssistantSessionStore,
     scheduleFrame: ({ callback }: { callback: () => void }) => {
       const handle = requestAnimationFrame(callback); return () => cancelAnimationFrame(handle);
     },
@@ -64,12 +61,12 @@ export function createSiteVanillaArgs({ element }: { element: HTMLElement }, opt
 }
 
 /** Called by the build-only entry after Jini has been built; no unbuilt export enters the dev graph. */
-export function mountSiteVanillaChat({ mount }: { mount: (args: ReturnType<typeof createSiteVanillaArgs>, options: { initialOpen: boolean }) => {
+export function mountSiteVanillaChat({ mount }: { mount: (args: ReturnType<typeof createSiteVanillaArgs>, options: { initialOpen?: boolean }) => {
   controller: { send: (input: { text: string }) => Promise<unknown>; getState: (input: Record<string, never>) => { busy: boolean; error: string | null } };
 } }, _options = {}): void {
   const element = document.getElementById('tovu-site-assistant-root');
   if (!element) return;
-  const widget = mount(createSiteVanillaArgs({ element }), { initialOpen: element.dataset.chatOpen === 'true' || loadSiteAssistantState().open });
+  const widget = mount(createSiteVanillaArgs({ element }), element.dataset.chatOpen === 'true' ? { initialOpen: true } : {});
   const { requestEventName, readyMessageType } = SITE_CHAT_COMPARISON_NAMES;
   installEmbedSendBridge({ root: element, enabled: isSiteChatComparisonRoot({ root: element }), requestEventName, readyMessageType, send: async ({ text }) => {
     if (widget.controller.getState({}).busy) throw new Error(SITE_CHAT_COMPARISON_COPY.busyMessage);

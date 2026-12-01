@@ -346,7 +346,7 @@ test.describe("SPEC-046 REQ-1 — the transcript survives a page load", () => {
 
     // Rehydrated into a genuinely new document, not restored from an in-memory React state that
     // happened to survive — `page.reload()` tears the whole page down, so anything visible here came
-    // back through `loadSiteAssistantState` and `ChatPane`'s mount-time `initialMessages`.
+    // back through `siteAssistantSessionStore.load` and `ChatPane`'s mount-time `initialMessages`.
     await expect(page.locator(".tovu-site-assistant__panel")).toBeVisible();
     await expect(page.locator(".tovu-site-assistant .jini-message-list").getByText(reply)).toBeVisible();
   });

@@ -83,7 +83,7 @@ function releaseTree({ macMtime, winMtime }: { macMtime: number; winMtime: numbe
 
 test("an explicit --asar wins over release/ and a clean comparison with npm present exits 0", () => {
   const { ports, out, err, verified, npmChecked } = harness(releaseTree({ macMtime: 5, winMtime: 9 }));
-  assert.equal(runVerifyPackage({ argv: ["--asar", "/probe/Resources/app.asar"], desktopRoot: ROOT }, ports), 0);
+  assert.deepEqual(runVerifyPackage({ argv: ["--asar", "/probe/Resources/app.asar"], desktopRoot: ROOT }, ports), { exitCode: 0, asarPath: "/probe/Resources/app.asar" });
   assert.deepEqual(verified, [`/probe/Resources/app.asar|${ROOT}|src,dist`]);
   // The explicit asar's own resources dir plus EVERY packaged layout under release/ is npm-checked.
   assert.deepEqual(npmChecked, [["/probe/Resources", `${macApp}/Contents/Resources`, winResources]]);
@@ -99,7 +99,7 @@ test("an explicit --asar wins over release/ and a clean comparison with npm pres
 test("without --asar the newest app.asar across the mac and win-unpacked layouts is verified", () => {
   for (const [macMtime, winMtime, expected] of [[9, 5, macAsar], [5, 9, winAsar]] as const) {
     const { ports, verified, npmChecked } = harness(releaseTree({ macMtime, winMtime }));
-    assert.equal(runVerifyPackage({ argv: [], desktopRoot: ROOT }, ports), 0);
+    assert.deepEqual(runVerifyPackage({ argv: [], desktopRoot: ROOT }, ports), { exitCode: 0, asarPath: expected });
     assert.equal(verified[0]!.split("|")[0], expected);
     // The chosen asar's resources dir is not listed twice.
     assert.equal(npmChecked[0]!.length, 2);
@@ -108,14 +108,14 @@ test("without --asar the newest app.asar across the mac and win-unpacked layouts
 
 test("a bare --asar with no path falls back to searching release/", () => {
   const { ports, verified } = harness(releaseTree({ macMtime: 9, winMtime: 5 }));
-  assert.equal(runVerifyPackage({ argv: ["--asar"], desktopRoot: ROOT }, ports), 0);
+  assert.deepEqual(runVerifyPackage({ argv: ["--asar"], desktopRoot: ROOT }, ports), { exitCode: 0, asarPath: macAsar });
   assert.equal(verified[0]!.split("|")[0], macAsar);
 });
 
 test("no app.asar anywhere (or no release/ at all) is a failure, not a pass", () => {
   for (const fs of [fakeFs({}), fakeFs({ dirs: { [`${ROOT}/release`]: [] } })]) {
     const { ports, out, err, verified } = harness(fs);
-    assert.equal(runVerifyPackage({ argv: [], desktopRoot: ROOT }, ports), 1);
+    assert.deepEqual(runVerifyPackage({ argv: [], desktopRoot: ROOT }, ports), { exitCode: 1 });
     assert.deepEqual(verified, []);
     assert.deepEqual(out, []);
     assert.deepEqual(err, [`verify-package: no app.asar found under ${ROOT}/release (checked *.app bundles and win-unpacked) — did electron-builder run?\n`]);
@@ -124,7 +124,7 @@ test("no app.asar anywhere (or no release/ at all) is a failure, not a pass", ()
 
 test("verifying zero files exits 1 and never reaches the npm check", () => {
   const { ports, err, npmChecked } = harness(fakeFs({}), { verify: () => ({ checkedCount: 0, mismatches: [] }) });
-  assert.equal(runVerifyPackage({ argv: ["--asar", "/a/app.asar"], desktopRoot: ROOT }, ports), 1);
+  assert.deepEqual(runVerifyPackage({ argv: ["--asar", "/a/app.asar"], desktopRoot: ROOT }, ports), { exitCode: 1 });
   assert.match(err.join(""), /^verify-package: verified nothing — path-separator or prefix bug .*this is a failure, not a clean pass\n$/);
   assert.deepEqual(npmChecked, []);
 });
@@ -132,7 +132,7 @@ test("verifying zero files exits 1 and never reaches the npm check", () => {
 test("a byte mismatch exits 1 with the formatted report and never reaches the npm check", () => {
   const mismatches = [{ relPath: "src/a.ts", reason: "content differs" }, { relPath: "dist/b.js", reason: "missing" }];
   const { ports, err, npmChecked } = harness(fakeFs({}), { verify: () => ({ checkedCount: 2, mismatches }) });
-  assert.equal(runVerifyPackage({ argv: ["--asar", "/a/app.asar"], desktopRoot: ROOT }, ports), 1);
+  assert.deepEqual(runVerifyPackage({ argv: ["--asar", "/a/app.asar"], desktopRoot: ROOT }, ports), { exitCode: 1 });
   assert.deepEqual(err, ["verify-package: REPORT(src/a.ts,dist/b.js)\n"]);
   assert.deepEqual(npmChecked, []);
 });
@@ -141,7 +141,7 @@ test("a missing bundled npm exits 1 and lists every missing file", () => {
   const { ports, out, err } = harness(fakeFs({}), {
     bundledNpmFailures: ({ resourcesDirs }, _options = {}) => resourcesDirs.map((dir) => `npm/bin/npx-cli.js (under ${dir})`),
   });
-  assert.equal(runVerifyPackage({ argv: ["--asar", "/a/Resources/app.asar"], desktopRoot: ROOT }, ports), 1);
+  assert.deepEqual(runVerifyPackage({ argv: ["--asar", "/a/Resources/app.asar"], desktopRoot: ROOT }, ports), { exitCode: 1 });
   assert.equal(err.length, 1);
   assert.ok(err[0]!.startsWith("verify-package: bundled npm is missing from the packaged app:\n  npm/bin/npx-cli.js (under /a/Resources)\n"));
   assert.match(err[0]!, /electron-builder\.yml's two npm extraResources entries/);
@@ -154,7 +154,7 @@ test("a non-executable or missing node-pty spawn-helper exits 1 and names every 
   const { ports, out, err, ptyChecked } = harness(fakeFs({}), {
     ptyHelperFailures: ({ resourcesDirs }, _options = {}) => resourcesDirs.map((dir) => `${dir}/app.asar.unpacked/node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper (mode 644)`),
   });
-  assert.equal(runVerifyPackage({ argv: ["--asar", "/a/Resources/app.asar"], desktopRoot: ROOT }, ports), 1);
+  assert.deepEqual(runVerifyPackage({ argv: ["--asar", "/a/Resources/app.asar"], desktopRoot: ROOT }, ports), { exitCode: 1 });
   assert.deepEqual(ptyChecked, []);
   assert.equal(err.length, 1);
   assert.ok(err[0]!.startsWith("verify-package: node-pty spawn-helper is missing or not executable in the packaged app:\n  /a/Resources/app.asar.unpacked/node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper (mode 644)\n"));
@@ -164,7 +164,7 @@ test("a non-executable or missing node-pty spawn-helper exits 1 and names every 
 
 test("the spawn-helper check reads the same resources dirs as the npm check", () => {
   const { ports, npmChecked, ptyChecked } = harness(releaseTree({ macMtime: 5, winMtime: 9 }));
-  assert.equal(runVerifyPackage({ argv: [], desktopRoot: ROOT }, ports), 0);
+  assert.deepEqual(runVerifyPackage({ argv: [], desktopRoot: ROOT }, ports), { exitCode: 0, asarPath: winAsar });
   assert.deepEqual(ptyChecked, npmChecked);
 });
 

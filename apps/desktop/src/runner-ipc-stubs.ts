@@ -64,7 +64,6 @@ const RUNNER_STUB_CHANNELS = Object.freeze([
   "workspace:chat:status",
   // contracts/working-directory.ts
   "runner:working-directory:pick",
-  "runner:working-directory:recent",
   "runner:working-directory:exists",
   "runner:working-directory:normalize",
   // contracts/chat-attachments.ts

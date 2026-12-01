@@ -181,7 +181,6 @@ async function assertEveryRunnerMethod({ exposed, invokes, listeners, frameCalls
     ["findInPage", [input], [FIND.find, input]],
     ["stopFindInPage", [], [FIND.stop]],
     ["pickWorkingDirectory", [{}, { currentDirectory: "/cur" }], [WORKDIR.pick, "/cur"]],
-    ["recentWorkingDirectories", [], [WORKDIR.recent]],
     ["workingDirectoryExists", [{ directory: "/d" }], [WORKDIR.exists, "/d"]],
     ["normalizeWorkingDirectory", [{ directory: "/d" }], [WORKDIR.normalize, "/d"]],
     ["saveChatAttachment", [input], [ATTACHMENT.save, input]],

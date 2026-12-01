@@ -11,7 +11,7 @@ import { resolve } from 'node:path';
 import { mountVanillaChat } from '@jini-ai/chat/vanilla';
 import { React, act, createRoot, installDom } from './react-dom-harness';
 import { createSiteVanillaArgs } from '../vanilla-host';
-import { loadSiteAssistantState } from '../session-store';
+import { siteAssistantSessionStore } from '../session-store';
 
 const { SiteAssistantWidget } = await import('../SiteAssistantWidget');
 const { ChatSurfacesProvider } = await import('@jini-ai/chat/react');
@@ -162,7 +162,7 @@ function recordedServer({ dropFrameType }: { dropFrameType?: string } = {}) {
   }) as typeof fetch;
 }
 
-const transcript = () => loadSiteAssistantState().messages.map(({ role, content }) => ({ role, content }));
+const transcript = () => siteAssistantSessionStore.load({}).messages.map(({ role, content }) => ({ role, content }));
 
 async function reactTranscript({ fetch }: { fetch: typeof globalThis.fetch }) {
   const { dom, restore } = installDom({ html: '<div id="tovu-site-assistant-root"></div>' }, { url: 'https://site.test/' });

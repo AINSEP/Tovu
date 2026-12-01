@@ -12,7 +12,7 @@ import { pathToFileURL } from "node:url";
 import { createNativeAgentRuntime } from "@jini-ai/agent-runtime";
 import { createShutdownTracker, decideBeforeQuit } from "@jini-ai/desktop-host/shutdown";
 import { disposeDesktopAgentRuntime } from "./main/boot/boot-sequence.ts";
-import { isSitesHomeMainFrame } from "./main/boot/storage-sheet-binding.ts";
+import { isSitesHomeMainFrame } from "./main/boot/sites-home-sender.ts";
 import { sourceFunction } from "./renderer/source-test-harness.ts";
 import type { DesktopChatMainDeps } from "./desktop-chat-main.ts";
 

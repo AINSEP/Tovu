@@ -20,7 +20,8 @@ import { orFallback } from "@jini-ai/core/errors/idioms";
 import { SITE_SLEEP_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
 import { ROUTINES_RELEASE_ENABLED, type RoutineReconcileMessage } from "@tovu/contracts/routines";
 import { createRoutineReconcileSender } from "./main/boot/routine-wake.ts";
-import net from "node:net";
+import { allocatePort as allocateJiniPort } from "@jini-ai/sidecar";
+import type { CliMode } from "./startup-env.ts";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import fs from "node:fs";
@@ -194,9 +195,6 @@ function resolveDevCliEntry({ repoRoot }: { repoRoot: string }, _options = {}): 
   }
   return entry;
 }
-
-/** `buildCliSpawnPlan`'s two supported invocation modes. See that function's own doc. */
-export type CliMode = "source" | "compiled";
 
 /** Input to {@link buildCliSpawnPlan}. */
 interface CliSpawnPlanInput {
@@ -656,15 +654,8 @@ function applyRepoRootDefaults({ env, repoRoot }: { env: NodeJS.ProcessEnv; repo
  *
  * @complexity O(1); one bind/close round trip.
  */
-function allocatePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as net.AddressInfo;
-      server.close(() => resolve(port));
-    });
-  });
+async function allocatePort(_requiredArgs: Record<string, never> = {}, _optionalArgs = {}): Promise<number> {
+  return (await allocateJiniPort({}, { host: "127.0.0.1" })).port;
 }
 
 /**

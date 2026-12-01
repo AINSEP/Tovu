@@ -1,7 +1,7 @@
 /** P11 ST-7b.T (T4d) — the desktop idle compaction trigger stays inert unless every gate is positive. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { StorageOperation } from "../../storage/storage-report-cli.ts";
+import type { StorageOperation } from "./storage-idle-compaction.ts";
 import { createStorageIdleCompaction, type IdleCompactionRequired } from "./storage-idle-compaction.ts";
 
 function deps(over: Partial<IdleCompactionRequired> = {}, operations: StorageOperation[] = ["report", "move", "clean", "compact"]) {

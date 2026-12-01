@@ -23,7 +23,7 @@ export function createBootOutputSink(
 ): ChildReadinessOutputSink {
   // The framed sink redacts BEFORE either copy is retained or mirrored, even across chunks.
   return createRedactedOutputSink(
-    { sink: mirror[stream], redact: ({ text }, _redactOptional = {}) => redactOutput({ text }) },
+    { sink: mirror[stream], redact: redactOutput },
     { maxLength: MAX_ECHOED_OUTPUT_CHARS, retain: state, tailKeepChars: OUTPUT_TAIL_KEEP_CHARS },
   );
 }

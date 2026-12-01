@@ -12,7 +12,8 @@ import path from "node:path";
 import { classifySiteDirSafely } from "./site-dir-store.ts";
 import { readRelocationId, relocateMovedSites, repointTrackedSite } from "./tracked-site-relocation.ts";
 import { createDirectoryRelocationGate } from "@jini-ai/platform/fs";
-import { sitesFilePath, readTrackedSites, readDismissedSites, writeTrackedSites, trackSite } from "./tracked-sites.ts";
+import { sitesFilePath, readTrackedSites, trackSite, readProjectsFile } from "./tracked-sites.ts";
+import { writeTrackedSites } from "./test-support/tracked-sites.ts";
 
 function tempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "tovu-desktop-site-relocation-"));
@@ -87,7 +88,7 @@ test("relocateMovedSites merges into the new location when it is already tracked
   assert.deepEqual(report, { moved: [], merged: [oldDir] });
   assert.deepEqual(readTrackedSites({ projectsPath: file }).map((row) => row.siteDir), [newDir]);
   // A merge is not a removal the operator made: it records no tombstone.
-  assert.deepEqual(readDismissedSites({ projectsPath: file }), []);
+  assert.deepEqual(readProjectsFile({ projectsPath: file }).dismissed, []);
 });
 
 test("relocateMovedSites also finds a moved site under the extra search roots", () => {
@@ -179,7 +180,7 @@ test("repointTrackedSite (Locate) moves the card to the picked folder and clears
 
   assert.deepEqual(rows, [{ siteDir: picked, createdAt: CREATED, origin: "adopted", relocationId: "key-5" }]);
   assert.deepEqual(readTrackedSites({ projectsPath: file }), rows);
-  assert.deepEqual(readDismissedSites({ projectsPath: file }), []);
+  assert.deepEqual(readProjectsFile({ projectsPath: file }).dismissed, []);
 });
 
 test("repointTrackedSite onto an already-tracked folder drops the stale card instead of duplicating", () => {
@@ -266,7 +267,7 @@ test("stalecard: a themes-only stale card merges into a valid tracked twin outsi
   const options = { report: (message: string) => logs.push(message) };
   assert.deepEqual(relocateMovedSites({ beforeAddedRows: () => {}, projectsPath: file }, options), { moved: [], merged: [stale] });
   assert.deepEqual(readTrackedSites({ projectsPath: file }).map((row) => row.siteDir), [valid]);
-  assert.deepEqual(readDismissedSites({ projectsPath: file }), []);
+  assert.deepEqual(readProjectsFile({ projectsPath: file }).dismissed, []);
   assert.deepEqual(fs.readdirSync(stale), ["themes"], "healing touches registry only");
   assert.deepEqual(relocateMovedSites({ beforeAddedRows: () => {}, projectsPath: file }, options), { moved: [], merged: [] });
   assert.equal(logs.length, 1);

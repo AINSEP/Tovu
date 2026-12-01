@@ -1,3 +1,4 @@
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import { SITE_SLEEP_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
 import { migrateNestedSitesHome } from "../nested-sites-migration.ts";
 import { createSitesWorkspace, rememberSharedSiteOpen, attachRunningSite } from "../shared-sites.ts";
@@ -117,7 +118,7 @@ import { createNativeAgentRuntime } from "@jini-ai/agent-runtime";
 import electronUpdater from "electron-updater";
 import { createElectronUrlCapturePool } from "@jini-ai/desktop-host/electron";
 
-import { startTovuServer, DEFAULT_STOP_GRACE_MS, buildCliEnv, buildCliSpawnPlan } from "../tovu-server.ts";
+import { startTovuServer, DEFAULT_STOP_GRACE_MS } from "../tovu-server.ts";
 import { startDesktopCaptureBridge } from "../desktop-capture.ts";
 import { initializeStartupSecrets } from '../../../website/src/platform/secrets/startup-secrets.ts';
 // The shared boot env schema: a side-effect-free module (it imports no website server entry).
@@ -159,19 +160,15 @@ import { totalmem, hostname as osHostname } from "node:os";
 import { randomBytes } from "node:crypto";
 import { withFileLock } from "@jini-ai/platform/fs";
 import { readBootIdentity } from "@jini-ai/platform/fs/file-lock";
-import { presenceClaimSource, removeAmbiguousPartition, runPartitionPass, type PartitionMaintenance } from "@jini-ai/desktop-host/electron/partitions";
-import { STORAGE_SHEET_ENABLED } from "../contracts/storage-sheet.ts";
-import { registerStorageSheetIpc, type StorageSheetRequired, type StorageTarget } from "../storage/storage-sheet-ipc.ts";
-import { createStorageItemIds } from "../storage/storage-item-ids.ts";
-import { bindStorageSignInRemoval, isSitesHomeMainFrame, mountStorageSheet, storageConfirmDialog } from "./boot/storage-sheet-binding.ts";
-import { bindStorageSheetSources } from "./boot/storage-sheet-sources.ts";
+import { presenceClaimSource, runPartitionPass, type PartitionMaintenance } from "@jini-ai/desktop-host/electron/partitions";
+import { isSitesHomeMainFrame } from "./boot/sites-home-sender.ts";
 import { nodePartitionPassFs, runDesktopPartitionPass, type DesktopPartitionPassRun } from "./boot/desktop-partition-pass.ts";
 import { bindDesktopPartitions, nodePartitionFs } from "../desktop-partition-lock.ts";
 import { bindDesktopCachePolicy, bindDesktopCodeCache, desktopCacheMaintenance, desktopMaintenanceMarker, evidenceForElectron, measureTreeBytes, nodeCacheFs, PACKAGED_CACHE_EVIDENCE } from "./boot/desktop-cache-policy.ts";
 import { createUpdateCheckNow, type UpdateNotice as DesktopNotice } from "@jini-ai/desktop-host/electron/updates";
-import { describeUpdateErrorForLog, registerHostUpdateCheckIpc, updateCheckCopy, updateErrorMessage } from "../update-check-now.ts";
+import { describeUpdateErrorForLog, registerHostUpdateCheckIpc, updateCheckCopy } from "../update-check-now.ts";
 import { armDesktopOwnerSignIn, redeemBootSession, sitePartition, ensureSiteSession, endSiteSession } from "../desktop-auth.ts";
-import { sitesFilePath, seedDevFallbackSite, retireDevFallbackSite, migrateLegacyDismissals, readTrackedSites, readProjectsFile } from "../tracked-sites.ts";
+import { sitesFilePath, seedDevFallbackSite, retireDevFallbackSite, migrateLegacyDismissals, readTrackedSites } from "../tracked-sites.ts";
 import { writeSiteName } from "../site-config.ts";
 import { readPreviewVersion, readPreviewDataUrl, writePreview, deletePreview, sweepOrphanedPreviews } from "../site-preview-store.ts";
 import { trimRetiredSiteCacheIn } from "../site-cache-trim.ts";
@@ -895,7 +892,7 @@ const updateCheck = createUpdateCheckNow({
   showReadyPrompt: desktopUpdater.showReadyPrompt,
   notify: showDesktopNotice,
   log: ({ message }) => console.log(`[tovu-desktop] ${message}`),
-  copy: updateCheckCopy, describeErrorForLog: describeUpdateErrorForLog, describeErrorMessage: updateErrorMessage,
+  copy: updateCheckCopy, describeErrorForLog: describeUpdateErrorForLog, describeErrorMessage: errorMessageOf,
 });
 
 /** One native message box: the update check's notices and the legacy shared-key import notice. */
@@ -966,40 +963,6 @@ function registerAppWideIpc(): void {
   registerSiteThemePreviewIpc({ ipcMain, subscriptions: siteThemePreviews,
     allowed: ({ sender }) => !sender.isDestroyed() && sender.getURL() === pathToFileURL(SITES_RENDERER_PATH).href,
   });
-  // P11 ST-18a.T desktop Storage sheet — DARK: STORAGE_SHEET_ENABLED is false, so nothing is built or registered.
-  mountStorageSheet({ enabled: STORAGE_SHEET_ENABLED, buildDeps: desktopStorageSheetDeps, register: registerStorageSheetIpc });
-}
-
-/**
- * The Storage sheet's main-process ports. Bound for real: the exact sites-home sender, the owner
- * confirm dialog, main-held IDs, sign-in removal through the boot pass's own interlock, ledger and fs,
- * and (`storage-sheet-sources.ts`) the strict tracked/dismissed list, the J3 inventory over the boot
- * pass's claim sources, the capped CLI report, tree measuring, labels and dismissed-folder OS Trash
- * under the per-folder add/open serializer. NOT YET BOUND, failing closed: T7 tidy capabilities.
- */
-function desktopStorageSheetDeps(): StorageSheetRequired {
-  const shellUrl = pathToFileURL(SITES_RENDERER_PATH).href;
-  return {
-    ipcMain,
-    allowedSender: ({ sender }) => isSitesHomeMainFrame({ sender: sender as unknown as WebContents, shellUrl }),
-    removePartition: bindStorageSignInRemoval({ removeAmbiguousPartition, interlock: desktopPartitions, ledger: desktopRetirement.ledger,
-      fs: nodePartitionPassFs({ fs }), root: { isManaged: desktopPartitions.isManaged }, newToken: () => randomBytes(16).toString("hex") }),
-    confirmDialog: async (input) => (await dialog.showMessageBox(storageConfirmDialog(input))).response === 1,
-    itemIds: createStorageItemIds<StorageTarget>({ randomId: () => randomBytes(16).toString("hex"), now: () => Date.now() }),
-    reportError: ({ where, error }) => console.error(`[storage-sheet] ${where}: ${error instanceof Error ? error.message : String(error)}`),
-    now: () => new Date(),
-    ...bindStorageSheetSources({
-      projectsPath: sitesFilePath({ userDataDir: app.getPath("userData") }), readProjects: readProjectsFile, ledger: desktopRetirement.ledger, measure: cacheMeasure,
-      partitions: { sessionDataDir: app.getPath("sessionData"), fs: nodePartitionPassFs({ fs }), isManaged: desktopPartitions.isManaged, readClaims: desktopPartitions.readClaims },
-      cli: { planFor: ({ cliArgs }) => buildCliSpawnPlan({ repoRoot: PAYLOAD_ROOT, cliMode: resolveCliMode(), cliArgs: [...cliArgs] }),
-        spawn: ({ command, args }) => spawn(command, [...args], { env: buildCliEnv({}, { warn: () => {} }), stdio: ["ignore", "pipe", "ignore"] }) },
-      trash: { protectedRoots: [PAYLOAD_ROOT, app.getAppPath(), app.getPath("userData"), app.getPath("sessionData")],
-        fs: { lstat: (target) => fs.promises.lstat(target), realpath: (target) => fs.promises.realpath(target) },
-        siteActivity: ({ dir }) => (openSites.get(dir) ? "live" : siteTransitions.get({ key: dir }) ?? "idle"),
-        withAddOpenFence: ({ dir, run }) => serializer.run({ key: dir, fn: run }), trashItem: (target) => shell.trashItem(target) },
-    }),
-    tidyActions: async () => [],
-  };
 }
 
 /** The open sites home windows, matched by page the way the other sites-home-only channels are. */

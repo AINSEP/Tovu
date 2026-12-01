@@ -1,9 +1,10 @@
+import type { CliMode } from "./startup-env.ts";
 /** S3 transport only: project.db, any legacy owner.db and all native dependencies stay in the Tovu CLI payload. */
 import { spawn, type ChildProcessWithoutNullStreams, type SpawnOptions } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { buildCliEnv, buildCliSpawnPlan, type CliMode } from './tovu-server.ts';
+import { buildCliEnv, buildCliSpawnPlan } from './tovu-server.ts';
 import { OWNER_STORE_CHANNELS, type OwnerStoreAction, type OwnerStoreCliFields,
   type OwnerStoreData, type OwnerStoreReply } from './contracts/owner-store.ts';
 

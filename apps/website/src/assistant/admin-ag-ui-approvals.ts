@@ -25,7 +25,7 @@ export type AnswerAdminExchange = (
 
 /** Where a resumed segment continues: the original thread, the interrupted AG-UI run, the daemon
  *  run behind it and the stream cursor at the interrupt (so nothing already shown repeats). */
-export interface AdminApprovalCheckpoint {
+interface AdminApprovalCheckpoint {
   readonly owner: string;
   readonly threadId: string;
   readonly parentRunId: string;

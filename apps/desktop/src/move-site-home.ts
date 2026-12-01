@@ -1,6 +1,7 @@
+import type { CliMode } from "./startup-env.ts";
 /** Thin CLI adapter: the website process owns stopped SQLite admission and verified relocation. */
 import { execFileBuffered } from "@jini-ai/platform/shell";
-import { buildCliEnv, buildCliSpawnPlan, type CliMode } from "./tovu-server.ts";
+import { buildCliEnv, buildCliSpawnPlan } from "./tovu-server.ts";
 
 /** Invoke the same move owner in source and installed payloads; never load SQLite into Electron.
  * @returns Destination from the CLI's JSON contract; propagates its refusal without stopping a site.

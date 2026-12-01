@@ -1,7 +1,7 @@
 import { EmbedChatHeader } from '@jini-ai/chat/react/embed';
 import { useSiteAssistantHeader } from './SiteAssistantHeader.hooks';
 
-export interface SiteAssistantHeaderProps {
+interface SiteAssistantHeaderProps {
   readonly title: string;
   readonly hasMessages: boolean;
   readonly onReset: () => void;

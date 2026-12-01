@@ -12,7 +12,8 @@
  * idle, no open or transitioning window for the site, size ≤ 2 GiB, one child at a time, and a
  * 24-hour per-site cooldown.
  */
-import type { StorageCapabilities } from "../../storage/storage-report-cli.ts";
+export type StorageOperation = "report" | "move" | "clean" | "compact";
+export type StorageCapabilities = { readonly state: "ok"; readonly operations: ReadonlySet<StorageOperation> } | { readonly state: "unknown" };
 
 export type Tri = boolean | "unknown";
 export interface IdleCompactionRequired {

@@ -32,23 +32,24 @@ import { fileURLToPath } from "node:url";
 
 import { VERIFIED_PREFIXES, bundledNpmFailures, formatMismatchReport, isEmptyVerification, verifyAsarAgainstSource } from "../src/asar-verify.ts";
 import { packagedPtyHelperFailures } from "@jini-ai/desktop-host/shell/pty-helpers";
-import { runVerifyPackage, resolveAsarPath } from "../src/verify-package-cli.ts";
+import { runVerifyPackage } from "../src/verify-package-cli.ts";
 import { closureCheckExitCode } from "../src/closure-check-result.ts";
 
 const DESKTOP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-process.exitCode = runVerifyPackage({ argv: process.argv.slice(2), desktopRoot: DESKTOP_ROOT }, {
+const verification = runVerifyPackage({ argv: process.argv.slice(2), desktopRoot: DESKTOP_ROOT }, {
   fs: { existsSync, readdirSync, statSync },
   verify: verifyAsarAgainstSource, isEmptyVerification, formatMismatchReport, bundledNpmFailures,
   ptyHelperFailures: packagedPtyHelperFailures,
   prefixes: VERIFIED_PREFIXES, stdout: process.stdout, stderr: process.stderr,
 });
 
+process.exitCode = verification.exitCode;
+
 // Verify the actual archive after electron-builder filtering, not just its pre-package mirror.
-if (process.exitCode === 0) {
-  const archive = resolveAsarPath({ fs: { existsSync, readdirSync, statSync }, argv: process.argv.slice(2), desktopRoot: DESKTOP_ROOT });
+if (verification.exitCode === 0) {
   // 10 minutes: the audit walks ~11k files, and 120 s ran out on the slow Intel runner (0.1.34).
   const timeoutMs = 600_000;
-  const result = spawnSync(process.execPath, ['--experimental-import-meta-resolve', path.join(DESKTOP_ROOT, 'scripts/verify-staged-closure.ts'), '--asar', archive!], { stdio: 'inherit', timeout: timeoutMs });
+  const result = spawnSync(process.execPath, ['--experimental-import-meta-resolve', path.join(DESKTOP_ROOT, 'scripts/verify-staged-closure.ts'), '--asar', verification.asarPath], { stdio: 'inherit', timeout: timeoutMs });
   process.exitCode = closureCheckExitCode({ result, timeoutMs });
 }

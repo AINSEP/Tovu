@@ -10,7 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { ZOOM_COMMAND_CHANNEL, sendZoomCommand, zoomMenuItems } from "./zoom-menu.ts";
+import { ZOOM_COMMAND_CHANNEL, zoomMenuItems } from "./zoom-menu.ts";
 import { viewMenu } from "@jini-ai/desktop-host/electron/usability";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -56,12 +56,13 @@ test("each item sends its own direction to the focused window's renderer", () =>
 });
 
 test("with no focused window, a destroyed one, or one without webContents, nothing is sent", () => {
-  assert.equal(sendZoomCommand({ window: undefined, direction: "in" }), false);
   const destroyed = fakeWindow({ destroyed: true });
-  assert.equal(sendZoomCommand({ window: destroyed, direction: "in" }), false);
+  for (const item of zoomMenuItems({})) {
+    item.click(undefined, undefined);
+    item.click(undefined, destroyed);
+    item.click(undefined, { isDestroyed: () => false });
+  }
   assert.deepEqual(destroyed.sent, []);
-  assert.equal(sendZoomCommand({ window: { isDestroyed: () => false }, direction: "in" }), false);
-  assert.equal(sendZoomCommand({ window: fakeWindow(), direction: "in" }), true);
 });
 
 test("the View menu is Reload, Force Reload, Toggle Dev Tools, a separator, the four Zoom items, a separator, then Toggle Full Screen", () => {

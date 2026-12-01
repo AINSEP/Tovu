@@ -52,7 +52,6 @@ const CONVERSATION_IPC = Object.freeze({
 
 const WORKING_DIRECTORY_IPC = Object.freeze({
   pick: "runner:working-directory:pick",
-  recent: "runner:working-directory:recent",
   exists: "runner:working-directory:exists",
   normalize: "runner:working-directory:normalize",
 });
@@ -255,7 +254,6 @@ function registerAuxiliaryHandlers(
   ipcMain.handle(CONVERSATION_IPC.loadMessages, (_event, { conversationId }: { conversationId: string }) => conversations.loadMessages({ conversationId }));
   ipcMain.handle(CONVERSATION_IPC.saveMessage, (_event, input: SaveConversationMessageInput) => conversations.saveMessage(input));
   ipcMain.handle(WORKING_DIRECTORY_IPC.pick, (_event, currentDirectory?: string) => pickDirectory({}, { currentDirectory }));
-  ipcMain.handle(WORKING_DIRECTORY_IPC.recent, () => []);
   ipcMain.handle(WORKING_DIRECTORY_IPC.exists, (_event, directory: unknown) => existingDirectory({ directory }) !== null);
   ipcMain.handle(WORKING_DIRECTORY_IPC.normalize, (_event, directory: unknown) => {
     const existing = existingDirectory({ directory });
@@ -286,4 +284,4 @@ function registerWorkspaceChatIpc(deps: WorkspaceChatIpcDeps, _optional: Record<
 }
 
 export { registerWorkspaceChatIpc, addresseeForStart, DESKTOP_CHAT_INVOKE_CHANNELS, WORKSPACE_CHAT_IPC, AGENT_INVENTORY_IPC, CONVERSATION_IPC, WORKING_DIRECTORY_IPC };
-export type { WorkspaceChatIpcDeps, DesktopChatStartInput, EventSink, ChatIpcMain };
+export type { WorkspaceChatIpcDeps, EventSink, ChatIpcMain };

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { mountVanillaChat } from '@jini-ai/chat/vanilla';
 import { installDom } from './react-dom-harness';
 import { createSiteVanillaArgs } from '../vanilla-host';
-import { loadSiteAssistantState } from '../session-store';
+import { siteAssistantSessionStore } from '../session-store';
 
 const directive = { kind: 'tool_confirmation', challengeId: 'a'.repeat(22), title: 'Allow search?', summary: 'Search published posts.' };
 /** Test frames named as the legacy events, written as the AG-UI wire the transport now reads;
@@ -58,7 +58,7 @@ for (const allow of [true, false]) test(`real Jini vanilla widget holds the turn
   assert.equal(dom.window.document.activeElement?.textContent, 'Cancel');
   assert.deepEqual(decisions, []);
   assert.deepEqual(navigations, []);
-  assert.doesNotMatch(JSON.stringify(loadSiteAssistantState()), /challengeId|aaaaaaaaaaaaaaaaaaaaaa/);
+  assert.doesNotMatch(JSON.stringify(siteAssistantSessionStore.load({})), /challengeId|aaaaaaaaaaaaaaaaaaaaaa/);
   // Native close/open chrome cannot silently discard or approve the held prompt.
   element.querySelector<HTMLButtonElement>('button[aria-label="Close chat"]')!.click();
   element.querySelector<HTMLButtonElement>('button[aria-label="Chat with this site"]')!.click();
@@ -84,5 +84,5 @@ for (const allow of [true, false]) test(`real Jini vanilla widget holds the turn
   assert.deepEqual(navigations, [], 'only the explicit page-tool execution path may navigate');
   assert.equal(widget.controller.getState({}).busy, false);
   assert.equal(strip.hidden, true);
-  assert.doesNotMatch(JSON.stringify(loadSiteAssistantState()), /challengeId|aaaaaaaaaaaaaaaaaaaaaa/);
+  assert.doesNotMatch(JSON.stringify(siteAssistantSessionStore.load({})), /challengeId|aaaaaaaaaaaaaaaaaaaaaa/);
 });

@@ -1,33 +1,9 @@
-import type { ChatMessage } from "@jini-ai/chat/core";
 import { createBrowserSessionStore } from "@jini-ai/chat/browser/session-store";
+import type { BrowserSessionStore, SessionStoragePort } from "@jini-ai/chat/browser/session-store";
 import { readSiteChatComparisonVariant } from "./site-chat-comparison";
 
-/**
- * @file SPEC-046 v3 — the single storage module for the visitor transcript and pane-open state.
- * Per-tab session storage dies with the tab, so an unrelated later visitor on a shared machine
- * cannot inherit this conversation. One envelope keeps fail-soft rehydration atomic.
- * Navigation is terminal; no queued effects or credentials are persisted here.
- *
- * ## Narrow storage seam, not the DOM `Storage` type
- *
- * Every exported function takes a `SessionStore`, a 3-method interface (`getItem`/`setItem`/
- * `removeItem`), instead of the full DOM `Storage` type. `Storage` also requires `length`, `key()`,
- * and `clear()`, none of which this module ever calls — a test double for the full type has to
- * implement three methods nobody exercises. `SessionStore` documents exactly what is touched and
- * keeps fakes trivial. This is dependency injection for testability only: there is exactly one real
- * backend (`sessionStorage`) and no swappable-adapter goal, so there is no port/adapter abstraction
- * here beyond this one interface.
- */
-
-/** The narrow seam every function in this module depends on, instead of the full DOM `Storage`
- *  type (`length`, `key()`, `clear()` — unused here). A real `Storage` instance (including
- *  `sessionStorage` itself) satisfies this structurally with no adapter needed. */
-export interface SessionStore {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-}
-
+/** Per-tab visitor transcript and pane state. Jini owns envelope validation and caps;
+ * this host keeps its key, message allowlist, comparison isolation and failure policy. */
 export const TRANSCRIPT_STORAGE_KEY = "tovu.site-assistant.transcript.v1";
 
 /** Oldest-dropped-first message cap. Generous enough for a real visitor conversation; small enough
@@ -38,11 +14,6 @@ const MAX_MESSAGES = 50;
  *  long messages could otherwise blow the budget well under `MAX_MESSAGES`. An unbounded transcript
  *  is a quota-exceeded exception mid-conversation, which is the failure this cap exists to prevent. */
 const MAX_BYTES = 200_000;
-
-export interface PersistedSiteAssistantState {
-  readonly open: boolean;
-  readonly messages: ChatMessage[];
-}
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -67,7 +38,10 @@ function isValidMessage({ value }: { value: unknown }): boolean {
  * clear failures stay silent, as they always were here. A serialization failure (circular data)
  * was never caught here, so it still throws to the caller.
  */
-function transcriptStore(storage: SessionStore) {
+export function createSiteSessionStore(
+  { storage }: { storage: SessionStoragePort },
+  _optional: Record<string, never> = {},
+): BrowserSessionStore {
   return createBrowserSessionStore({
     storage, transcriptKey: TRANSCRIPT_STORAGE_KEY, maxMessages: MAX_MESSAGES, maxBytes: MAX_BYTES,
     validateMessage: isValidMessage, overCapReads: "read",
@@ -75,74 +49,16 @@ function transcriptStore(storage: SessionStore) {
   });
 }
 
-/**
- * Fail-soft rehydrate (REQ-1): malformed JSON, a non-object envelope, a wrong-shaped `open`/`messages`
- * field, or a single wrong-shaped message ANYWHERE in the array all take the same path — the key is
- * cleared and mount proceeds with the empty default. A corrupt entry must never throw during mount,
- * and it never partially recovers (no "keep the valid messages, drop the bad one"): the whole point is
- * that one bad entry costs at most this session's transcript, never a broken widget.
- *
- * Storage access itself is also guarded: a browser that throws on `sessionStorage` access at all
- * (private-mode Safari historically, a sandboxed iframe without the `allow-storage-access-by-user-
- * activation` permission) degrades to the same empty default rather than crashing the widget on load.
- *
- * @complexity O(n) in message count for the shape check; O(1) storage calls.
- * @overallScore 100
- */
-export function loadPersistedState(storage: SessionStore): PersistedSiteAssistantState {
-  return transcriptStore(storage).load({});
-}
-
-/**
- * Persists transcript + pane-open state, dropping the OLDEST messages first until both the count cap
- * (`MAX_MESSAGES`) and the serialized byte cap (`MAX_BYTES`) are satisfied (REQ-1). Never throws: a
- * `setItem` failure (quota still exceeded despite capping, storage disabled mid-session) degrades to
- * "this turn is not persisted," never a broken send path — the visitor's live conversation must not
- * depend on a background write succeeding.
- *
- * @complexity O(n) in message count (repeated re-serialization while trimming); n is bounded by
- *   `MAX_MESSAGES` on entry in the caller's normal usage, so this is not unbounded in practice.
- * @overallScore 100
- */
-export function savePersistedState({ storage, state }: { storage: SessionStore; state: PersistedSiteAssistantState }, _optional: Record<string, never> = {}): void {
-  // Quota exceeded (even after trimming) or storage disabled — the conversation continues in
-  // memory for this tab; nothing here may throw into a message-send path.
-  transcriptStore(storage).save({ state });
-}
-
-/** "New thread" must clear the persisted copy, not just in-memory state (REQ-1) — otherwise a reload
- *  right after resetting would rehydrate the discarded conversation straight back. */
-export function clearPersistedState(storage: SessionStore): void {
-  // Storage inaccessible — there is nothing to clear, and nothing here may throw.
-  transcriptStore(storage).clear({});
-}
-
-/**
- * Caller-facing wrappers, bound to the real `sessionStorage`. `SiteAssistantWidget.tsx` and
- * `main.tsx` call these, never `sessionStorage` itself — this is what makes the guard test in
- * `__tests__/session-store.test.ts` ("no other file in `src` names `sessionStorage`") meaningful
- * rather than accidental. The injectable forms above stay exported for tests, which supply a fake
- * `SessionStore` instead.
- */
-export function loadSiteAssistantState(): PersistedSiteAssistantState {
-  return loadPersistedState(browserStorage);
-}
-
-export function saveSiteAssistantState(state: PersistedSiteAssistantState): void {
-  savePersistedState({ storage: browserStorage, state });
-}
-
-export function clearSiteAssistantState(): void {
-  clearPersistedState(browserStorage);
-}
-
-// Access the browser getter inside the injectable helpers' existing try blocks: private browsing
+// Access the browser getter inside Jini's existing storage failure handling: private browsing
 // may throw even when reading sessionStorage itself, before getItem can run.
-const browserStorage: SessionStore = {
+const browserStorage: SessionStoragePort = {
   getItem: (key) => sessionStorage.getItem(siteStorageKey({ key })),
   setItem: (key, value) => sessionStorage.setItem(siteStorageKey({ key }), value),
   removeItem: (key) => sessionStorage.removeItem(siteStorageKey({ key })),
 };
+
+/** One bound store for the loader and both widgets; comparison keys are resolved on every operation. */
+export const siteAssistantSessionStore = createSiteSessionStore({ storage: browserStorage });
 
 /** Same-origin frames share session storage. Keep each comparison transcript apart from
  * both its sibling and the visitor's real thread, while retaining this module's caps and guards. */

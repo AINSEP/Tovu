@@ -71,10 +71,12 @@ function visitorPage({ log = [] as string[], html = PAGE_HTML } = {}) {
   const constructors = ['Element', 'Text', 'HTMLElement', 'HTMLButtonElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'HTMLSelectElement', 'HTMLDetailsElement'] as const;
   const previous = constructors.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
   for (const name of constructors) Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
+  const requests: string[] = [];
   const begins: { body: Record<string, unknown>; headers: Headers }[] = [];
   const responses: Record<string, unknown>[] = [];
   const settled = new EventTarget();
   const send: typeof fetch = async (url, init) => {
+    requests.push(String(url));
     if (String(url).endsWith('/credentials')) return Response.json({ tabCredential: 'tab' });
     if (String(url).includes('/stream?')) return new Response(new ReadableStream<Uint8Array>({ start(controller) {
       controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ type: 'attached', sessionId: 's1', bindToken: 'live-token' })}\n\n`));
@@ -105,7 +107,7 @@ function visitorPage({ log = [] as string[], html = PAGE_HTML } = {}) {
       else delete (globalThis as Record<string, unknown>)[name];
     });
   };
-  return { control, document: dom.window.document, begins, responses, settled, assigned, persisted, log, clicks: () => clicks, restore };
+  return { control, requests, document: dom.window.document, begins, responses, settled, assigned, persisted, log, clicks: () => clicks, restore };
 }
 
 const sseFrame = (event: Record<string, unknown>) => `data: ${JSON.stringify(event)}\n\n`;
@@ -214,20 +216,26 @@ test('navigation persists before the document is replaced and never replays', as
   } finally { page.restore(); }
 });
 
+test('closing before the first page request never attaches', async t => {
+  const page = visitorPage();
+  t.after(page.restore);
+  page.control.close();
+  assert.deepEqual(await page.control.headers(), {});
+  assert.deepEqual(page.requests, [], "early close leaves no credential or stream requests");
+});
+
 test('closing an attached page drops its live headers and does not reattach on a later read', async t => {
   const page = visitorPage();
   t.after(page.restore);
-  assert.deepEqual(page.control.currentHeaders(), {});
-  await page.control.ready;
+  assert.deepEqual(page.requests, [], "no attachment before the first turn");
   assert.deepEqual(await page.control.headers(), {
     'x-frontend-tab': 'tab', 'x-visitor-publication': 'reviewed', 'x-frontend-bind-token': 'live-token',
   });
-  assert.deepEqual(page.control.currentHeaders(), {
-    'x-frontend-tab': 'tab', 'x-visitor-publication': 'reviewed', 'x-frontend-bind-token': 'live-token',
-  });
+  assert.equal(page.requests.filter(url => url.includes("/stream?")).length, 1, "first turn attaches once");
   page.control.close();
-  assert.deepEqual(page.control.currentHeaders(), {});
+  const requestsAfterClose = [...page.requests];
   assert.deepEqual(await page.control.headers(), {});
+  assert.deepEqual(page.requests, requestsAfterClose, "closed control never reattaches");
 });
 
 test('an approved form submits once, only after its acknowledgement and terminal transcript', { timeout: 3_000 }, async t => {

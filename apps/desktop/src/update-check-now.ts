@@ -1,3 +1,4 @@
+import { errorMessageOf } from '@jini-ai/core/primitives';
 import { formatErrorForLog, formatUserFacingError } from '@jini-ai/core';
 import { isNetworkUpdateError, registerUpdateCheckIpc } from '@jini-ai/desktop-host/electron/updates';
 import type { UpdateCheckCopy, UpdateCheckOutcome, UpdateNotice, UpdateNoticeArgs } from '@jini-ai/desktop-host/electron/updates';
@@ -8,11 +9,6 @@ import { RUNNER_APP_CHECK_FOR_UPDATES_CHANNEL } from './contracts/app-version.ts
  * (one check per click, join while running, look-only with automatic updates off) is Jini's
  * `createUpdateCheckNow` in `@jini-ai/desktop-host/electron/updates`; main wires it with this copy.
  */
-
-/** An updater error's message, or its string form: the text Jini's manual check hands to the notice copy. */
-export function updateErrorMessage({ error }: { error: unknown }, _optionalArgs = {}): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 /** Operation guidance for electron-updater errors; diagnostic details are redacted separately. */
 export function plainUpdateError({ message }: { message: string }, { operation = 'check' }: { operation?: 'check' | 'download' } = {}): string {
@@ -72,11 +68,11 @@ export function describeUpdateErrorForLog({ error }: { error: unknown }, _option
 export const updateCheckCopy: UpdateCheckCopy = {
   notice: args => updateCheckNotice(args),
   downloadFailed: ({ version, error }) => {
-    const failure = formatUserFacingError({ message: `Couldn’t download Tovu ${version}`, action: plainUpdateError({ message: updateErrorMessage({ error }) }, { operation: 'download' }), step: 'Download update', cause: error }, TOVU_ERROR_REDACTION_OPTIONS);
+    const failure = formatUserFacingError({ message: `Couldn’t download Tovu ${version}`, action: plainUpdateError({ message: errorMessageOf({ error }) }, { operation: 'download' }), step: 'Download update', cause: error }, TOVU_ERROR_REDACTION_OPTIONS);
     return { type: 'error', message: `Couldn’t download Tovu ${version}`, detail: `${failure.action}\n\nCopy details:\n${failure.copyText}` };
   },
   checkFailedDetails: ({ error }) => {
-    const failure = formatUserFacingError({ message: 'Couldn’t check for updates', action: plainUpdateError({ message: updateErrorMessage({ error }) }), step: 'Check for updates', cause: error }, TOVU_ERROR_REDACTION_OPTIONS);
+    const failure = formatUserFacingError({ message: 'Couldn’t check for updates', action: plainUpdateError({ message: errorMessageOf({ error }) }), step: 'Check for updates', cause: error }, TOVU_ERROR_REDACTION_OPTIONS);
     return `\n\nCopy details:\n${failure.copyText}`;
   },
 };
