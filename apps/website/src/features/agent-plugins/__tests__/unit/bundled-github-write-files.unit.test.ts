@@ -79,6 +79,39 @@ const OWNER = "octo";
 const REPO = "demo";
 const BRANCH = "main";
 
+// These checks prove the fixture will catch a broken provider request, rather than accepting it.
+test("file-write HTTP fixture rejects extra calls, wrong URLs, and wrong methods independently", async () => {
+  const request: HttpRequest = { method: "GET", url: "https://api.github.com/expected", headers: {}, timeoutMs: 1_234 };
+  const exhausted = new SequentialFakeHttpClient([]);
+  await assert.rejects(exhausted.send(request), {
+    name: "Error", message: "unexpected HttpClientPort.send call (no more mock steps queued): GET https://api.github.com/expected",
+  });
+  const wrongUrl = new SequentialFakeHttpClient([{ match: /\/expected$/, method: "GET", status: 200 }]);
+  await assert.rejects(wrongUrl.send({ ...request, url: "https://api.github.com/wrong" }), {
+    name: "Error", message: "send() call GET https://api.github.com/wrong did not match expected pattern /\\/expected$/ — step order mismatch",
+  });
+  const wrongMethod = new SequentialFakeHttpClient([{ match: /\/expected$/, method: "POST", status: 200 }]);
+  await assert.rejects(wrongMethod.send(request), {
+    name: "Error", message: "send() call to https://api.github.com/expected expected method 'POST', got 'GET'",
+  });
+  assert.deepEqual(exhausted.calls, [request]);
+  assert.equal(wrongUrl.remainingCount(), 0);
+  assert.equal(wrongMethod.remainingCount(), 0);
+});
+
+test("file-write HTTP fixture preserves response order, copies its queue, and defaults an omitted JSON body", async () => {
+  const steps: MockStep[] = [{ match: /\/expected$/, status: 202 }, { match: /\/expected$/, method: "POST", status: 201, json: { sha: "second" } }];
+  const client = new SequentialFakeHttpClient(steps);
+  steps.length = 0;
+  const first: HttpRequest = { method: "GET", url: "https://api.github.com/expected", headers: {}, timeoutMs: 1_234 };
+  const second: HttpRequest = { ...first, method: "POST", body: "new content" };
+  assert.deepEqual(await client.send(first), { status: 202, headers: {}, bodyText: "{}" });
+  assert.equal(client.remainingCount(), 1);
+  assert.deepEqual(await client.send(second), { status: 201, headers: {}, bodyText: '{"sha":"second"}' });
+  assert.deepEqual(client.calls, [first, second]);
+  assert.equal(client.remainingCount(), 0);
+});
+
 function planInput(files: { path: string; content: string }[]) {
   return { baseUrl: BASE_URL, connection: CONNECTION, owner: OWNER, repo: REPO, branch: BRANCH, files };
 }

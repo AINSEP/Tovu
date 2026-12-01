@@ -74,9 +74,49 @@ class SequentialFakeHttpClient implements HttpClientPort {
 const TARGET = { baseUrl: "https://api.github.com", connection: { token: "ghp_fake_never_real" }, owner: "octo", repo: "backups" };
 const PRIVATE_REPO = { private: true, visibility: "private", default_branch: "main", html_url: "https://github.com/octo/backups", permissions: { push: true } };
 
+test("backup HTTP fixture rejects extra calls, wrong URLs, and wrong methods independently", async () => {
+  const request: HttpRequest = { method: "GET", url: "https://api.github.com/expected", headers: {}, timeoutMs: 1_234 };
+  const exhausted = new SequentialFakeHttpClient([]);
+  await assert.rejects(exhausted.send(request), { name: "Error", message: "unexpected send(): GET https://api.github.com/expected" });
+  const wrongUrl = new SequentialFakeHttpClient([{ match: /\/expected$/, method: "GET", status: 200 }]);
+  await assert.rejects(wrongUrl.send({ ...request, url: "https://api.github.com/wrong" }), {
+    name: "Error", message: "send() GET https://api.github.com/wrong did not match /\\/expected$/",
+  });
+  const wrongMethod = new SequentialFakeHttpClient([{ match: /\/expected$/, method: "POST", status: 200 }]);
+  await assert.rejects(wrongMethod.send(request), {
+    name: "Error", message: "send() https://api.github.com/expected expected POST, got GET",
+  });
+  assert.deepEqual(exhausted.calls, [request]);
+  assert.equal(wrongUrl.remainingCount(), 0);
+  assert.equal(wrongMethod.remainingCount(), 0);
+});
+
+test("backup HTTP fixture preserves raw text and headers, copies its queue, and defaults absent JSON", async () => {
+  const steps: Step[] = [
+    { match: /\/expected$/, status: 202, bodyText: "", json: { ignored: true }, headers: { "retry-after": "9" } },
+    { match: /\/expected$/, method: "POST", status: 201 },
+  ];
+  const client = new SequentialFakeHttpClient(steps);
+  steps.length = 0;
+  const first: HttpRequest = { method: "GET", url: "https://api.github.com/expected", headers: {}, timeoutMs: 1_234 };
+  const second: HttpRequest = { ...first, method: "POST", body: "backup content" };
+  assert.deepEqual(await client.send(first), { status: 202, headers: { "retry-after": "9" }, bodyText: "" });
+  assert.equal(client.remainingCount(), 1);
+  assert.deepEqual(await client.send(second), { status: 201, headers: {}, bodyText: "{}" });
+  assert.deepEqual(client.calls, [first, second]);
+  assert.equal(client.remainingCount(), 0);
+});
+
 function bodyOf(request: HttpRequest): Record<string, unknown> {
-  return JSON.parse(Buffer.from(request.body ?? "{}").toString("utf8")) as Record<string, unknown>;
+  assert.ok(request.body !== undefined, "a captured JSON write must include its body");
+  return JSON.parse(Buffer.from(request.body).toString("utf8")) as Record<string, unknown>;
 }
+
+test("backup request decoder refuses a missing write body rather than inventing an empty object", () => {
+  const request: HttpRequest = { method: "POST", url: "https://api.github.com/expected", headers: {}, timeoutMs: 1_234 };
+  assert.throws(() => bodyOf(request), { name: "AssertionError", message: "a captured JSON write must include its body" });
+  assert.deepEqual(bodyOf({ ...request, body: '{"sha":"recorded","force":false}' }), { sha: "recorded", force: false });
+});
 
 // ---------------------------------------------------------------------------
 // inspectBackupRepository
@@ -108,7 +148,6 @@ test("a PUBLIC repo is refused before any branch lookup, and the message says wh
   ]);
   const result = await inspectBackupRepository({ httpClient: client }, { ...TARGET, folder: "demo" });
   assert.equal(result.ok, false);
-  if (result.ok) return;
   assert.equal(result.code, "repo-not-private");
   assert.match(result.message, /public/);
   assert.match(result.message, /members|form submissions/);
@@ -119,21 +158,20 @@ test("an 'internal' (enterprise-wide) repo is refused too — private is the onl
   const client = new SequentialFakeHttpClient([{ match: /\/repos\/octo\/backups$/, status: 200, json: { ...PRIVATE_REPO, visibility: "internal" } }]);
   const result = await inspectBackupRepository({ httpClient: client }, { ...TARGET, folder: "demo" });
   assert.equal(result.ok, false);
-  if (!result.ok) assert.equal(result.code, "repo-not-private");
+  assert.equal(result.code, "repo-not-private");
 });
 
 test("a repo the token cannot push to is refused up front", async () => {
   const client = new SequentialFakeHttpClient([{ match: /\/repos\/octo\/backups$/, status: 200, json: { ...PRIVATE_REPO, permissions: { push: false } } }]);
   const result = await inspectBackupRepository({ httpClient: client }, { ...TARGET, folder: "demo" });
   assert.equal(result.ok, false);
-  if (!result.ok) assert.equal(result.code, "no-push-permission");
+  assert.equal(result.code, "no-push-permission");
 });
 
 test("an unknown repo is 'repo-not-found', naming it", async () => {
   const client = new SequentialFakeHttpClient([{ match: /\/repos\/octo\/backups$/, status: 404, json: { message: "Not Found" } }]);
   const result = await inspectBackupRepository({ httpClient: client }, { ...TARGET, folder: "demo" });
   assert.equal(result.ok, false);
-  if (result.ok) return;
   assert.equal(result.code, "repo-not-found");
   assert.match(result.message, /octo\/backups/);
 });
@@ -145,7 +183,6 @@ test("an empty repository (GitHub answers 409 on the ref) says to add a first co
   ]);
   const result = await inspectBackupRepository({ httpClient: client }, { ...TARGET, folder: "demo" });
   assert.equal(result.ok, false);
-  if (result.ok) return;
   assert.equal(result.code, "repo-empty");
   assert.match(result.message, /README/);
 });
@@ -157,7 +194,7 @@ test("a named branch that does not exist is 'branch-not-found' (never created)",
   ]);
   const result = await inspectBackupRepository({ httpClient: client }, { ...TARGET, branch: "backups", folder: "demo" });
   assert.equal(result.ok, false);
-  if (!result.ok) assert.equal(result.code, "branch-not-found");
+  assert.equal(result.code, "branch-not-found");
 });
 
 test("a backup folder that exists as a FILE on the branch is refused rather than replaced", async () => {
@@ -169,7 +206,7 @@ test("a backup folder that exists as a FILE on the branch is refused rather than
   ]);
   const result = await inspectBackupRepository({ httpClient: client }, { ...TARGET, folder: "demo" });
   assert.equal(result.ok, false);
-  if (!result.ok) assert.equal(result.code, "folder-is-file");
+  assert.equal(result.code, "folder-is-file");
 });
 
 // ---------------------------------------------------------------------------
@@ -181,7 +218,6 @@ test("binary bytes (NUL, 0xFF, invalid UTF-8) are sent base64-encoded byte-for-b
   const client = new SequentialFakeHttpClient([{ match: /\/git\/blobs$/, method: "POST", status: 201, json: { sha: "blob-sha" } }]);
   const result = await uploadBackupBlob({ httpClient: client }, TARGET, { path: "database/content.db", content: bytes });
   assert.equal(result.ok, true);
-  if (!result.ok) return;
   const body = bodyOf(client.calls[0]!);
   assert.equal(body.encoding, "base64");
   assert.deepEqual([...Buffer.from(body.content as string, "base64")], [...bytes]);
@@ -254,7 +290,6 @@ test("a branch that moved since the plan (GitHub 422 on the ref update) is a cle
   const client = new SequentialFakeHttpClient(commitSteps(422));
   const result = await commitBackupTree({ httpClient: client }, COMMIT_INPUT);
   assert.equal(result.ok, false);
-  if (result.ok) return;
   assert.equal(result.code, "diverged");
   assert.match(result.message, /moved/);
   assert.equal(client.calls.filter((c) => c.method === "PATCH").length, 1, "exactly one attempt — no retry with force");
@@ -265,14 +300,13 @@ for (const status of [401, 422]) {
     const client = new SequentialFakeHttpClient([{ match: /\/repos\/octo\/backups\/git\/blobs$/, method: "POST", status, json: { message: "Blob upload refused" } }]);
     const result = await uploadBackupBlob({ httpClient: client }, TARGET, { path: "database/content.db", content: new Uint8Array([1, 2]) });
     assert.equal(result.ok, false);
-    if (result.ok) assert.fail("blob upload must fail");
+    assert.equal(result.ok, false, "blob upload must fail");
     assert.equal(result.code, "provider-error");
     assert.match(result.message, /Blob upload refused/);
     assert.equal(client.calls.length, 1);
     assert.equal(client.remainingCount(), 0);
   });
 }
-
 
 test("blob upload: a non-JSON success response is a provider-error, never a recorded blob", async () => {
   const client = new SequentialFakeHttpClient([{ match: /\/repos\/octo\/backups\/git\/blobs$/, method: "POST", status: 201, bodyText: "<html>upstream failure</html>" }]);
@@ -342,7 +376,6 @@ test("a host asking to wait longer than 10 minutes (an hourly limit) is reported
   const client = new SequentialFakeHttpClient([{ match: BLOB_URL, method: "POST", status: 403, headers: { "retry-after": "3600" }, json: { message: "You have exceeded a secondary rate limit." } }]);
   const result = await uploadBackupBlob({ httpClient: client }, TARGET, { path: "a.bin", content: new Uint8Array([1]) });
   assert.equal(result.ok, false);
-  if (result.ok) return;
   assert.match(result.message, /secondary rate limit/);
   assert.deepEqual(sleeps, []);
 });
@@ -351,7 +384,6 @@ test("a persistently failing host gets 5 attempts in all, then the last failure 
   const client = new SequentialFakeHttpClient(Array.from({ length: 5 }, (): Step => ({ match: BLOB_URL, method: "POST", status: 503, json: { message: "Service Unavailable" } })));
   const result = await uploadBackupBlob({ httpClient: client }, TARGET, { path: "a.bin", content: new Uint8Array([1]) });
   assert.equal(result.ok, false);
-  if (result.ok) return;
   assert.equal(result.code, "provider-error");
   assert.match(result.message, /Service Unavailable/);
   assert.equal(client.remainingCount(), 0);

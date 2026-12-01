@@ -48,15 +48,16 @@ async function readReference(name: string): Promise<string> {
 
 test("plugin.json parses under the Agent Plugins v1.0.0 validator", async () => {
   const parsed = parseAgentPluginManifest({ value: JSON.parse(await readPackageFile("plugin.json")) });
-  assert.equal(parsed.ok, true);
-  assert.equal(parsed.ok && parsed.manifest.name, "github");
-  assert.deepEqual(parsed.ok ? parsed.warnings : ["unreachable"], []);
+  assert.equal(parsed.ok, true, "the bundled manifest/config must parse");
+  assert.equal(parsed.manifest.name, "github");
+  assert.deepEqual(parsed.warnings, []);
 });
 
 test("plugin.json's keywords carry the vocabulary that moved off the fly deploy procedure", async () => {
   const parsed = parseAgentPluginManifest({ value: JSON.parse(await readPackageFile("plugin.json")) });
-  assert.equal(parsed.ok, true);
-  const keywords = new Set(parsed.ok ? (parsed.manifest.keywords ?? []) : []);
+  assert.equal(parsed.ok, true, "the bundled manifest/config must parse");
+  assert.ok(parsed.manifest.keywords, "discovery keywords must be declared");
+  const keywords = new Set(parsed.manifest.keywords);
   for (const expected of ["github", "commit", "actions", "github-actions", "workflow-dispatch", "ci", "secrets", "branch"]) {
     assert.ok(keywords.has(expected), `plugin.json keywords must include '${expected}' — it is a primary discovery term`);
   }
@@ -64,9 +65,9 @@ test("plugin.json's keywords carry the vocabulary that moved off the fly deploy 
 
 test("mcp.json declares ZERO servers — this plugin ships no server, it drives existing native tools", async () => {
   const parsed = parseAgentPluginMcpConfig({ value: JSON.parse(await readPackageFile("mcp.json")) });
-  assert.equal(parsed.ok, true);
+  assert.equal(parsed.ok, true, "the bundled manifest/config must parse");
   assert.deepEqual(
-    parsed.ok ? parsed.config.serverIds : ["unreachable"],
+    parsed.config.serverIds,
     [],
     "adding a server here would declare a capability nothing in this repo can run — every step goes " +
       "through custom_credential_make_request / custom_credential_write_files, both NATIVE tools " +

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { getEventListeners } from "node:events";
 import path from "node:path";
 import test from "node:test";
 
@@ -72,7 +73,7 @@ function installMockFetch(steps: MockStep[]): { restore: () => void; callLog: Fe
           reject(signal.reason);
           return;
         }
-        signal.addEventListener("abort", () => reject(signal.reason));
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
       });
     }
     if (step.text !== undefined) return new Response(step.text, { status: step.status });
@@ -84,6 +85,75 @@ function installMockFetch(steps: MockStep[]): { restore: () => void; callLog: Fe
 
 const TOKEN = "ghp_fake_token_never_real";
 const ONE_FILE: CommitFile[] = [{ path: "index.html", data: "<html></html>" }];
+
+test("commit fetch fixture rejects extra calls, wrong URLs, and wrong methods independently", async (t) => {
+  const original = globalThis.fetch;
+  const mock = installMockFetch([
+    { match: /\/expected$/, method: "GET", status: 200 },
+    { match: /\/expected$/, method: "POST", status: 200 },
+  ]);
+  t.after(() => mock.restore());
+  await assert.rejects(globalThis.fetch("https://api.github.com/wrong"), {
+    name: "Error", message: "fetch call GET https://api.github.com/wrong did not match expected pattern /\\/expected$/ — step order mismatch",
+  });
+  await assert.rejects(globalThis.fetch("https://api.github.com/expected"), {
+    name: "Error", message: "fetch call to https://api.github.com/expected expected method 'POST', got 'GET'",
+  });
+  await assert.rejects(globalThis.fetch("https://api.github.com/expected"), {
+    name: "Error", message: "unexpected fetch call (no more mock steps queued): GET https://api.github.com/expected",
+  });
+  assert.deepEqual(mock.callLog.map(call => [call.method, call.url, call.body]), [
+    ["GET", "https://api.github.com/wrong", undefined],
+    ["GET", "https://api.github.com/expected", undefined],
+    ["GET", "https://api.github.com/expected", undefined],
+  ]);
+  assert.equal(mock.remaining(), 0);
+  mock.restore();
+  assert.equal(globalThis.fetch, original);
+});
+
+test("commit fetch fixture defaults GET and empty JSON, and records explicit headers and bodies", async (t) => {
+  const steps: MockStep[] = [
+    { match: /\/expected$/, status: 202 },
+    { match: /\/expected$/, method: "POST", status: 201, text: "raw response" },
+  ];
+  const mock = installMockFetch(steps);
+  t.after(() => mock.restore());
+  steps.length = 0;
+  const first = await globalThis.fetch("https://api.github.com/expected");
+  assert.equal(first.status, 202);
+  assert.equal(first.headers.get("content-type"), "application/json");
+  assert.equal(await first.text(), "{}");
+  const second = await globalThis.fetch("https://api.github.com/expected", { method: "POST", headers: { "X-Fixture": "sent" }, body: "payload" });
+  assert.equal(second.status, 201);
+  assert.equal(await second.text(), "raw response");
+  assert.equal(mock.callLog[1]!.headers.get("X-Fixture"), "sent");
+  assert.equal(mock.callLog[1]!.body, "payload");
+  assert.equal(mock.remaining(), 0);
+});
+
+test("commit fetch fixture rejects a hung request with the exact pre-abort or mid-flight abort reason", { timeout: 1_000 }, async (t) => {
+  const mock = installMockFetch([
+    { match: /\/expected$/, hang: true },
+    { match: /\/expected$/, hang: true },
+  ]);
+  t.after(() => mock.restore());
+  const before = new AbortController();
+  const beforeReason = new Error("cancelled before send");
+  before.abort(beforeReason);
+  await assert.rejects(globalThis.fetch("https://api.github.com/expected", { signal: before.signal }), beforeReason);
+  assert.equal(getEventListeners(before.signal, "abort").length, 0);
+  const during = new AbortController();
+  const duringReason = new Error("cancelled during send");
+  const pending = globalThis.fetch("https://api.github.com/expected", { signal: during.signal });
+  assert.equal(getEventListeners(during.signal, "abort").length, 1);
+  const rejection = assert.rejects(pending, duringReason);
+  during.abort(duringReason);
+  await rejection;
+  assert.equal(getEventListeners(during.signal, "abort").length, 0);
+  assert.equal(mock.remaining(), 0);
+  assert.equal(mock.callLog.length, 2);
+});
 
 test('folder commit reads only its local manifest and confines every mutation while preserving edited files', async () => {
   const sha = 'a'.repeat(40);
@@ -103,7 +173,7 @@ test('folder commit reads only its local manifest and confines every mutation wh
   ]);
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: 'octo', repo: 'demo', folder: 'static_sites//', commitMessage: 'update', files: ONE_FILE });
-    if (!result.ok) assert.fail(result.message);
+    assert.equal(result.ok, true, JSON.stringify(result));
     assert.equal(result.filesDeleted, 1);
     assert.deepEqual(result.divergedPaths, ['static_sites/edited.html']);
     const tree = JSON.parse(mock.callLog.find(call => call.url.endsWith('/git/trees'))!.body!);
@@ -217,7 +287,7 @@ test("commit: branch omitted — resolves the repo's own default branch, never i
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, true);
-    if (result.ok) assert.equal(result.branch, "trunk");
+    assert.equal(result.branch, "trunk");
   } finally {
     mock.restore();
   }
@@ -236,11 +306,9 @@ test("commit: branch does not exist yet — CREATEs the ref, reports branchCreat
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "feature-x", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, true);
-    if (result.ok) {
-      assert.equal(result.branchCreated, true);
-      assert.equal(result.branch, "feature-x");
-      assert.equal(result.filesDeleted, 0, "a brand-new branch has no prior Tovu manifest to diff against, so nothing is ever deleted");
-    }
+    assert.equal(result.branchCreated, true);
+    assert.equal(result.branch, "feature-x");
+    assert.equal(result.filesDeleted, 0, "a brand-new branch has no prior Tovu manifest to diff against, so nothing is ever deleted");
     // No parent-commit lookup AND no managed-manifest lookup were made — proven by the mock: only 7
     // steps were queued (repo, ref-404, content blob, manifest blob, tree, commit, ref-create) and all
     // were consumed in order (no "/git/commits/<sha>" GET or "/contents/..." GET step exists in this
@@ -273,7 +341,7 @@ test("commit: a 2xx ref-write response whose body fails to parse as JSON is STIL
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, true, `expected success despite the unparseable ref-write body, got: ${JSON.stringify(result)}`);
-    if (result.ok) assert.equal(result.commitSha, "new-commit-sha");
+    assert.equal(result.commitSha, "new-commit-sha");
   } finally {
     mock.restore();
   }
@@ -300,7 +368,7 @@ test("commit: two files with IDENTICAL content dedupe to ONE blob call", async (
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files });
     assert.equal(result.ok, true);
-    if (result.ok) assert.equal(result.filesChanged, 2, "both files are still reported, even though they shared one blob");
+    assert.equal(result.filesChanged, 2, "both files are still reported, even though they shared one blob");
     // 2 blob calls total: 1 shared content blob (deduped across both files) + 1 manifest blob (always
     // separate — its content is never identical to an export file's).
     assert.equal(mock.callLog.filter((c) => c.url.endsWith("/git/blobs")).length, 2);
@@ -318,7 +386,7 @@ test("REPOSITORY_NOT_FOUND: repo lookup 404s, no dialog-adjacent call happens af
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) assert.equal(result.code, "repository-not-found");
+    assert.equal(result.code, "repository-not-found");
     assert.equal(mock.remaining(), 0, "nothing beyond the repo lookup should ever be called");
   } finally {
     mock.restore();
@@ -340,7 +408,7 @@ test("DIVERGED_BRANCH: a non-fast-forward ref update (422) is refused, never ove
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) assert.equal(result.code, "diverged");
+    assert.equal(result.code, "diverged");
 
     // The request body sent for the ref write must never carry `force`.
     const patchCall = mock.callLog.find((c) => c.method === "PATCH");
@@ -387,10 +455,8 @@ test("NETWORK_UNREACHABLE: a thrown fetch error on the FIRST call maps distinctl
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "network-unreachable");
-      assert.match(result.message, /ENOTFOUND/);
-    }
+    assert.equal(result.code, "network-unreachable");
+    assert.match(result.message, /ENOTFOUND/);
   } finally {
     mock.restore();
   }
@@ -412,10 +478,8 @@ test("NETWORK_UNREACHABLE: a request that never gets a response times out (rathe
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "network-unreachable");
-      assert.match(result.message, /timed out after 30000ms/, "a timeout must name itself distinctly, not read like a random connection failure");
-    }
+    assert.equal(result.code, "network-unreachable");
+    assert.match(result.message, /timed out after 30000ms/, "a timeout must name itself distinctly, not read like a random connection failure");
     assert.equal(capturedMs, 30_000, "githubFetch must wire the real, generous production timeout — only its own firing was sped up for this test");
   } finally {
     AbortSignal.timeout = originalAbortTimeout;
@@ -438,10 +502,8 @@ test("NETWORK_UNREACHABLE on the irreversible ref-write call itself is STILL rep
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "network-unreachable");
-      assert.match(result.message, /socket hang up/);
-    }
+    assert.equal(result.code, "network-unreachable");
+    assert.match(result.message, /socket hang up/);
     assert.equal(mock.callLog.at(-1)!.method, "PATCH");
     assert.equal(mock.remaining(), 0);
   } finally {
@@ -460,10 +522,8 @@ test("PROVIDER_ERROR: a rejected (401) blob creation is reported with GitHub's o
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.equal(result.message, "Bad credentials");
-    }
+    assert.equal(result.code, "provider-error");
+    assert.equal(result.message, "Bad credentials");
   } finally {
     mock.restore();
   }
@@ -477,10 +537,8 @@ test("a redirect refusal (DeployError thrown by the shared redirect guard) maps 
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.match(result.message, /redirect/i);
-    }
+    assert.equal(result.code, "provider-error");
+    assert.match(result.message, /redirect/i);
   } finally {
     mock.restore();
   }
@@ -504,7 +562,7 @@ test("NO_CHANGES: the new tree matches the parent's tree — no commit, no ref w
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) assert.equal(result.code, "no-changes");
+    assert.equal(result.code, "no-changes");
     // Only 7 steps were queued (through tree creation) — no commit-object POST, no ref write.
     assert.equal(mock.remaining(), 0);
     assert.equal(mock.callLog.some((c) => c.url.endsWith("/git/commits") && c.method === "POST"), false, "no commit object may be created when nothing changed");
@@ -533,7 +591,7 @@ test("a failed parent-tree lookup on an EXISTING branch BLOCKS the commit — ne
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false, `a failed parent-tree lookup on an existing branch must block the commit, got: ${JSON.stringify(result)}`);
-    if (!result.ok) assert.equal(result.code, "network-unreachable");
+    assert.equal(result.code, "network-unreachable");
     // Nothing past the parent-tree lookup may ever be attempted — no blob, no tree, no commit, no ref
     // write may be created from a state where this file could not confirm what already exists.
     assert.equal(mock.remaining(), 0);
@@ -572,7 +630,7 @@ test("CRITICAL (read-failure defect): a manifest lookup that fails for a reason 
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false, `a failed (non-404) manifest lookup must now block the commit, got: ${JSON.stringify(result)}`);
-    if (!result.ok) assert.equal(result.code, "network-unreachable");
+    assert.equal(result.code, "network-unreachable");
     // Nothing past the manifest lookup may ever be attempted.
     assert.equal(mock.remaining(), 0);
     assert.equal(mock.callLog.some((c) => c.url.endsWith("/git/blobs")), false, "no blob may be created when the previous manifest could not be confirmed");
@@ -593,7 +651,7 @@ test("a manifest read that returns 200 with a body that is not valid JSON blocks
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false, `an unparseable manifest response must block the commit, got: ${JSON.stringify(result)}`);
-    if (!result.ok) assert.equal(result.code, "provider-error");
+    assert.equal(result.code, "provider-error");
     assert.equal(mock.callLog.some((c) => c.url.endsWith("/git/blobs")), false);
   } finally {
     mock.restore();
@@ -610,10 +668,8 @@ test("a manifest read rejected with a non-404 HTTP error (e.g. 500) blocks the c
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false, `a 500 manifest lookup must block the commit, got: ${JSON.stringify(result)}`);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.equal(result.message, "Internal error");
-    }
+    assert.equal(result.code, "provider-error");
+    assert.equal(result.message, "Internal error");
   } finally {
     mock.restore();
   }
@@ -668,10 +724,8 @@ test("CRITICAL (ownership-trust defect): a LEGACY (pre-provenance) manifest entr
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, true, `expected a successful commit, got: ${JSON.stringify(result)}`);
-    if (result.ok) {
-      assert.equal(result.filesDeleted, 0, "a legacy manifest entry with no recorded sha must never be auto-deleted");
-      assert.deepEqual(result.divergedPaths, ["old-page.html"], "the unverifiable legacy entry must be reported, not silently dropped");
-    }
+    assert.equal(result.filesDeleted, 0, "a legacy manifest entry with no recorded sha must never be auto-deleted");
+    assert.deepEqual(result.divergedPaths, ["old-page.html"], "the unverifiable legacy entry must be reported, not silently dropped");
     assert.ok(resultingWorld, "the simulated merge must have run");
     assert.equal(resultingWorld!.has("old-page.html"), true, "content with no verifiable provenance must survive the publish untouched");
   } finally {
@@ -725,10 +779,8 @@ test("CRITICAL (ownership-trust defect): a v2 manifest entry whose recorded sha 
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, true, `expected a successful commit, got: ${JSON.stringify(result)}`);
-    if (result.ok) {
-      assert.equal(result.filesDeleted, 0, "diverged content (a hash mismatch) must never be auto-deleted");
-      assert.deepEqual(result.divergedPaths, ["about.html"], "the diverged path must be reported");
-    }
+    assert.equal(result.filesDeleted, 0, "diverged content (a hash mismatch) must never be auto-deleted");
+    assert.deepEqual(result.divergedPaths, ["about.html"], "the diverged path must be reported");
     assert.ok(resultingWorld, "the simulated merge must have run");
     assert.equal(resultingWorld!.get("about.html"), HUMAN_EDITED_SHA, "a human's edit must survive the publish, byte-for-byte");
   } finally {
@@ -776,10 +828,8 @@ test("a candidate deletion whose LIVE-verification read itself fails is skipped 
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, true, `a per-path verification failure must not block the whole commit, got: ${JSON.stringify(result)}`);
-    if (result.ok) {
-      assert.equal(result.filesDeleted, 0, "an unverifiable candidate must not be deleted");
-      assert.deepEqual(result.divergedPaths, ["flaky-check.html"], "a per-path network failure must be reported, not silently dropped from the manifest");
-    }
+    assert.equal(result.filesDeleted, 0, "an unverifiable candidate must not be deleted");
+    assert.deepEqual(result.divergedPaths, ["flaky-check.html"], "a per-path network failure must be reported, not silently dropped from the manifest");
     assert.ok(resultingWorld, "the simulated merge must have run — the commit itself must still succeed");
     assert.equal(resultingWorld!.has("flaky-check.html"), true, "content this pass could not verify must survive, not be guessed-deleted");
   } finally {
@@ -963,10 +1013,8 @@ function managedPageDeletionWriteResponse({ url, method }: { url: string; method
 
 function assertManagedPageDeletion({ result, resultingWorld, manifestBlobContent, INDEX_SHA, MANIFEST_SHA }: { result: Awaited<ReturnType<SourceControlProvider["commitSite"]>>; resultingWorld: Map<string, string> | undefined; manifestBlobContent: string | undefined; INDEX_SHA: string; MANIFEST_SHA: string }) {
     assert.equal(result.ok, true, `expected a successful commit, got: ${JSON.stringify(result)}`);
-    if (result.ok) {
-      assert.equal(result.filesDeleted, 1, "the one removed, previously-Tovu-managed, hash-VERIFIED page must be reported as deleted");
-      assert.deepEqual(result.divergedPaths, [], "a verified deletion is not a divergence");
-    }
+    assert.equal(result.filesDeleted, 1, "the one removed, previously-Tovu-managed, hash-VERIFIED page must be reported as deleted");
+    assert.deepEqual(result.divergedPaths, [], "a verified deletion is not a divergence");
 
     assert.ok(resultingWorld, "the simulated merge must have run");
     assert.equal(resultingWorld!.has("old-page.html"), false, "a page Tovu itself previously wrote, verified unmodified, now absent from the export, must be explicitly deleted");
@@ -1016,7 +1064,7 @@ test("CRITICAL: a page removed from the export is explicitly deleted (via the pr
     PREVIOUS_MANIFEST = newManifest;
     PRE_EXISTING_WORLD = new Map(resultingWorld!);
     const next = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "remove index", files: [] });
-    assert.ok(next.ok);
+    assert.equal(next.ok, true);
     assert.equal(next.filesDeleted, 1);
     assert.deepEqual(next.divergedPaths, []);
     assert.equal(resultingWorld!.has("index.html"), false);
@@ -1042,10 +1090,8 @@ test("PROVIDER_ERROR: fetchRepo itself rejected (403) surfaces GitHub's own mess
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.equal(result.message, "Resource not accessible by integration");
-    }
+    assert.equal(result.code, "provider-error");
+    assert.equal(result.message, "Resource not accessible by integration");
   } finally {
     mock.restore();
   }
@@ -1060,10 +1106,8 @@ test("PROVIDER_ERROR: a rejected response with NO message field at all falls bac
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.equal(result.message, "GitHub repository lookup failed (500).");
-    }
+    assert.equal(result.code, "provider-error");
+    assert.equal(result.message, "GitHub repository lookup failed (500).");
   } finally {
     mock.restore();
   }
@@ -1074,10 +1118,8 @@ test("PROVIDER_ERROR: fetchRepo's own 2xx response failing to parse as JSON is r
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.equal(result.message, "GitHub returned a non-JSON response.");
-    }
+    assert.equal(result.code, "provider-error");
+    assert.equal(result.message, "GitHub returned a non-JSON response.");
     assert.equal(mock.remaining(), 0, "nothing past an unparseable repo lookup may ever be attempted");
   } finally {
     mock.restore();
@@ -1092,10 +1134,8 @@ test("PROVIDER_ERROR: fetchBranchTip itself rejected (500), distinctly from its 
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.equal(result.message, "Internal server error");
-    }
+    assert.equal(result.code, "provider-error");
+    assert.equal(result.message, "Internal server error");
     assert.equal(mock.remaining(), 0, "nothing past a failed branch-tip lookup may ever be attempted");
   } finally {
     mock.restore();
@@ -1111,10 +1151,8 @@ test("PROVIDER_ERROR: fetchParentTree itself rejected (e.g. 404 — the parent c
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.equal(result.message, "No commit found for SHA: parent-sha");
-    }
+    assert.equal(result.code, "provider-error");
+    assert.equal(result.message, "No commit found for SHA: parent-sha");
   } finally {
     mock.restore();
   }
@@ -1131,10 +1169,8 @@ test("PROVIDER_ERROR: fetchParentTree's response parses as JSON but is missing i
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.equal(result.message, "GitHub parent-commit response did not include a tree sha");
-    }
+    assert.equal(result.code, "provider-error");
+    assert.equal(result.message, "GitHub parent-commit response did not include a tree sha");
   } finally {
     mock.restore();
   }
@@ -1150,10 +1186,8 @@ test("PROVIDER_ERROR: a managed-manifest 200 response whose JSON body has no 'co
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.match(result.message, /did not include file content/);
-    }
+    assert.equal(result.code, "provider-error");
+    assert.match(result.message, /did not include file content/);
   } finally {
     mock.restore();
   }
@@ -1174,10 +1208,8 @@ test("PROVIDER_ERROR: a managed-manifest's base64 content decodes to bytes that 
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.match(result.message, /is not valid JSON/);
-    }
+    assert.equal(result.code, "provider-error");
+    assert.match(result.message, /is not valid JSON/);
   } finally {
     mock.restore();
   }
@@ -1200,10 +1232,8 @@ test("PROVIDER_ERROR: a managed-manifest that parses as JSON but matches NEITHER
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.match(result.message, /did not match a recognized shape/);
-    }
+    assert.equal(result.code, "provider-error");
+    assert.match(result.message, /did not match a recognized shape/);
   } finally {
     mock.restore();
   }
@@ -1222,10 +1252,8 @@ test("PROVIDER_ERROR: tree creation itself rejected by GitHub (e.g. 422 — an i
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.equal(result.message, "Tree SHA does not exist");
-    }
+    assert.equal(result.code, "provider-error");
+    assert.equal(result.message, "Tree SHA does not exist");
     assert.equal(mock.remaining(), 0, "no commit object may be created from a tree that failed to create");
   } finally {
     mock.restore();
@@ -1246,10 +1274,8 @@ test("PROVIDER_ERROR: commit-object creation itself rejected by GitHub", async (
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.equal(result.message, "Tree sha is not valid");
-    }
+    assert.equal(result.code, "provider-error");
+    assert.equal(result.message, "Tree sha is not valid");
     assert.equal(mock.remaining(), 0, "no ref write may be attempted from a commit object that failed to create");
   } finally {
     mock.restore();
@@ -1273,10 +1299,8 @@ test("PROVIDER_ERROR: a brand-new branch's ref CREATE is itself rejected by GitH
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "feature-x", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error", "a create-mode rejection must never be mapped to 'diverged' — that mapping is gated on mode === 'update'");
-      assert.equal(result.message, "Reference already exists");
-    }
+    assert.equal(result.code, "provider-error", "a create-mode rejection must never be mapped to 'diverged' — that mapping is gated on mode === 'update'");
+    assert.equal(result.message, "Reference already exists");
   } finally {
     mock.restore();
   }
@@ -1317,10 +1341,8 @@ test("a candidate deletion's live-verification GET receiving a real non-ok, non-
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, true, `expected a successful commit, got: ${JSON.stringify(result)}`);
-    if (result.ok) {
-      assert.equal(result.filesDeleted, 0, "an unverifiable (non-ok, non-thrown, non-404) candidate must never be deleted");
-      assert.deepEqual(result.divergedPaths, ["gone.html"], "an unverifiable candidate must be reported, not silently dropped from the manifest");
-    }
+    assert.equal(result.filesDeleted, 0, "an unverifiable (non-ok, non-thrown, non-404) candidate must never be deleted");
+    assert.deepEqual(result.divergedPaths, ["gone.html"], "an unverifiable candidate must be reported, not silently dropped from the manifest");
   } finally {
     mock.restore();
   }
@@ -1351,10 +1373,8 @@ test("a candidate deletion's live-verification GET receiving a VERIFIED 404 is c
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, true, `expected a successful commit, got: ${JSON.stringify(result)}`);
-    if (result.ok) {
-      assert.equal(result.filesDeleted, 0, "a confirmed-absent path was never live to delete");
-      assert.deepEqual(result.divergedPaths, [], "a verified 404 is not a divergence — there is nothing left to report");
-    }
+    assert.equal(result.filesDeleted, 0, "a confirmed-absent path was never live to delete");
+    assert.deepEqual(result.divergedPaths, [], "a verified 404 is not a divergence — there is nothing left to report");
   } finally {
     mock.restore();
   }
@@ -1371,10 +1391,8 @@ test("PROVIDER_ERROR: createBlob's 2xx response is missing its own sha field", a
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.equal(result.message, "GitHub blob creation response did not include a sha");
-    }
+    assert.equal(result.code, "provider-error");
+    assert.equal(result.message, "GitHub blob creation response did not include a sha");
   } finally {
     mock.restore();
   }
@@ -1394,10 +1412,8 @@ test("PROVIDER_ERROR: fetchBranchTip's 2xx response fails to parse as JSON", asy
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.equal(result.message, "GitHub returned a non-JSON response.");
-    }
+    assert.equal(result.code, "provider-error");
+    assert.equal(result.message, "GitHub returned a non-JSON response.");
   } finally {
     mock.restore();
   }
@@ -1412,10 +1428,8 @@ test("PROVIDER_ERROR: fetchParentTree's 2xx response fails to parse as JSON", as
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.equal(result.message, "GitHub returned a non-JSON response.");
-    }
+    assert.equal(result.code, "provider-error");
+    assert.equal(result.message, "GitHub returned a non-JSON response.");
   } finally {
     mock.restore();
   }
@@ -1432,10 +1446,8 @@ test("PROVIDER_ERROR: createBlob's 2xx response fails to parse as JSON", async (
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.equal(result.message, "GitHub returned a non-JSON response.");
-    }
+    assert.equal(result.code, "provider-error");
+    assert.equal(result.message, "GitHub returned a non-JSON response.");
   } finally {
     mock.restore();
   }
@@ -1454,10 +1466,8 @@ test("PROVIDER_ERROR: createTreeObject's 2xx response fails to parse as JSON", a
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.equal(result.message, "GitHub returned a non-JSON response.");
-    }
+    assert.equal(result.code, "provider-error");
+    assert.equal(result.message, "GitHub returned a non-JSON response.");
   } finally {
     mock.restore();
   }
@@ -1476,10 +1486,8 @@ test("PROVIDER_ERROR: createTreeObject's 2xx response is missing its own sha fie
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.equal(result.message, "GitHub tree creation response did not include a sha");
-    }
+    assert.equal(result.code, "provider-error");
+    assert.equal(result.message, "GitHub tree creation response did not include a sha");
   } finally {
     mock.restore();
   }
@@ -1499,10 +1507,8 @@ test("PROVIDER_ERROR: createCommitObject's 2xx response fails to parse as JSON",
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.equal(result.message, "GitHub returned a non-JSON response.");
-    }
+    assert.equal(result.code, "provider-error");
+    assert.equal(result.message, "GitHub returned a non-JSON response.");
   } finally {
     mock.restore();
   }
@@ -1522,10 +1528,8 @@ test("PROVIDER_ERROR: createCommitObject's 2xx response is missing its own sha f
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.equal(result.message, "GitHub commit creation response did not include a sha");
-    }
+    assert.equal(result.code, "provider-error");
+    assert.equal(result.message, "GitHub commit creation response did not include a sha");
   } finally {
     mock.restore();
   }
@@ -1539,10 +1543,8 @@ test("PROVIDER_ERROR: a rejected response whose message field is present but BLA
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.equal(result.message, "GitHub repository lookup failed (502).");
-    }
+    assert.equal(result.code, "provider-error");
+    assert.equal(result.message, "GitHub repository lookup failed (502).");
   } finally {
     mock.restore();
   }
@@ -1566,10 +1568,8 @@ test("NETWORK_UNREACHABLE: a thrown AbortError (not merely a TimeoutError) is bu
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "network-unreachable");
-      assert.match(result.message, /timed out after 30000ms/);
-    }
+    assert.equal(result.code, "network-unreachable");
+    assert.match(result.message, /timed out after 30000ms/);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -1591,10 +1591,8 @@ test("PROVIDER_ERROR: a branch-tip lookup's 200 response is missing its own obje
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.code, "provider-error");
-      assert.equal(result.message, "GitHub branch lookup response did not include a sha");
-    }
+    assert.equal(result.code, "provider-error");
+    assert.equal(result.message, "GitHub branch lookup response did not include a sha");
     assert.equal(mock.remaining(), 0, "no blob/tree/commit creation may be attempted once the branch tip can't be read");
   } finally {
     mock.restore();
@@ -1654,10 +1652,8 @@ test("a candidate deletion's live-verification GET receiving a 2xx response that
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, true, `expected a successful commit, got: ${JSON.stringify(result)}`);
-    if (result.ok) {
-      assert.equal(result.filesDeleted, 0, "an unparseable live-verification body must never authorize a delete");
-      assert.deepEqual(result.divergedPaths, ["weird.html"], "an unparseable live-verification body must not silently drop the path from the manifest");
-    }
+    assert.equal(result.filesDeleted, 0, "an unparseable live-verification body must never authorize a delete");
+    assert.deepEqual(result.divergedPaths, ["weird.html"], "an unparseable live-verification body must not silently drop the path from the manifest");
   } finally {
     mock.restore();
   }
@@ -1686,10 +1682,8 @@ test("CRITICAL (ownership-trust defect): a v2 manifest entry whose recorded sha 
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, true, `expected a successful commit, got: ${JSON.stringify(result)}`);
-    if (result.ok) {
-      assert.equal(result.filesDeleted, 0, "a non-sha-shaped recorded value must never authorize a delete");
-      assert.deepEqual(result.divergedPaths, ["odd-sha.html"]);
-    }
+    assert.equal(result.filesDeleted, 0, "a non-sha-shaped recorded value must never authorize a delete");
+    assert.deepEqual(result.divergedPaths, ["odd-sha.html"]);
     assert.equal(mock.remaining(), 0, "no live-verification GET may be made for an entry with no parseable recorded sha");
   } finally {
     mock.restore();
@@ -1711,7 +1705,7 @@ test("PROVIDER_ERROR: a v2-shaped manifest with ONE malformed entry (missing pat
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false, `a partially-malformed v2 manifest must block the commit entirely, got: ${JSON.stringify(result)}`);
-    if (!result.ok) assert.match(result.message, /did not match a recognized shape/);
+    assert.match(result.message, /did not match a recognized shape/);
   } finally {
     mock.restore();
   }
@@ -1730,7 +1724,7 @@ test("PROVIDER_ERROR: a v1-shaped manifest with a non-string path entry is unrec
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", branch: "main", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, false, `a malformed v1 manifest must block the commit entirely, got: ${JSON.stringify(result)}`);
-    if (!result.ok) assert.match(result.message, /did not match a recognized shape/);
+    assert.match(result.message, /did not match a recognized shape/);
   } finally {
     mock.restore();
   }
@@ -1749,7 +1743,7 @@ test("commit: a repo lookup response missing default_branch falls back to 'main'
   try {
     const result = await createGitHubCommitAdapter().commit({ token: TOKEN, owner: "octo", repo: "demo", commitMessage: "x", files: ONE_FILE });
     assert.equal(result.ok, true, `expected success, got: ${JSON.stringify(result)}`);
-    if (result.ok) assert.equal(result.branch, "main");
+    assert.equal(result.branch, "main");
   } finally {
     mock.restore();
   }

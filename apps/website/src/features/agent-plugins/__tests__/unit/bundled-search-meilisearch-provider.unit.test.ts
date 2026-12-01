@@ -77,7 +77,18 @@ function expectError(result: ProviderResult<unknown>, status: "rejected" | "unkn
   return result.error.message;
 }
 
-const bodyOf = (request: HttpRequest | undefined): unknown => JSON.parse(String(request?.body));
+function bodyOf(request: HttpRequest | undefined): unknown {
+  assert.ok(request, "a captured JSON request must exist");
+  assert.ok(request.body !== undefined, "a captured JSON request must include its body");
+  return JSON.parse(String(request.body));
+}
+
+test("search request decoder rejects absent requests and bodies, and preserves captured JSON values", () => {
+  const request: HttpRequest = { method: "POST", url: `${HOST}/indexes/${INDEX}/search`, headers: {}, timeoutMs: 1_234 };
+  assert.throws(() => bodyOf(undefined), { name: "AssertionError", message: "a captured JSON request must exist" });
+  assert.throws(() => bodyOf(request), { name: "AssertionError", message: "a captured JSON request must include its body" });
+  assert.deepEqual(bodyOf({ ...request, body: '{"q":"exact","offset":0,"fields":[]}' }), { q: "exact", offset: 0, fields: [] });
+});
 const emptyFetch = json(200, { results: [], offset: 0, limit: 1, total: 0 });
 /** `GET /tasks` with nothing queued for the index: the write may decide right away. */
 const noTasks = json(200, { results: [], limit: 1, total: 0 });
@@ -275,7 +286,8 @@ test("the stale check: an equal or lower revision than the stored one (document 
   const stored = json(200, { results: [{ id: idOf(kept), revision: 5, deleted: false }, { id: idOf(gone), revision: 4, deleted: true }] });
   const client = scripted(noTasks, stored, accepted(2));
   const result = safe(await provider.upsert(ctxWith(client), { documents: [docOf("kept", 5), docOf("gone", 3), docOf("fresh", 2), docOf("fresh", 2), docOf("kept", 6), docOf("fresh", 4)] }));
-  assert.deepEqual(result.status === "ok" && result.value.outcomes.map((outcome) => [outcome.key.documentId, outcome.revision, outcome.status]), [
+  assert.ok(result.status === "ok", JSON.stringify(result));
+  assert.deepEqual(result.value.outcomes.map((outcome) => [outcome.key.documentId, outcome.revision, outcome.status]), [
     ["kept", 5, "stale"], ["gone", 3, "stale"], ["fresh", 2, "pending"], ["fresh", 2, "stale"], ["kept", 6, "pending"], ["fresh", 4, "pending"],
   ]);
   const sent = bodyOf(client.requests[2]) as { id: string; revision: number }[];
@@ -294,7 +306,8 @@ test("restricted documents, bad revisions and over-long keys are refused per key
   const longKey = { ...keyOf("x".repeat(400)) };
   const client = scripted();
   const result = safe(await provider.upsert(ctxWith(client), { documents: [restricted, docOf("neg", -1), docOf("frac", 1.5), { ...docOf("long", 1), key: longKey }] }));
-  assert.deepEqual(result.status === "ok" && result.value.outcomes.map((outcome) => [outcome.status, outcome.message]), [
+  assert.ok(result.status === "ok", JSON.stringify(result));
+  assert.deepEqual(result.value.outcomes.map((outcome) => [outcome.status, outcome.message]), [
     ["rejected", "restricted documents are never sent to Meilisearch (public content only)"],
     ["rejected", "revision must be a non-negative safe integer"],
     ["rejected", "revision must be a non-negative safe integer"],
@@ -306,7 +319,9 @@ test("restricted documents, bad revisions and over-long keys are refused per key
   await provider.upsert(ctxWith(mixed), { documents: [restricted, docOf("open", 1)] });
   const bodies = mixed.requests.map((request) => String(request.body));
   assert.ok(bodies.some((body) => body.includes("Body of open")));
-  assert.ok(!bodies.some((body) => body.includes("classified") || body.includes("Members-only") || body.includes(idOf(restricted.key))));
+  assert.equal(bodies.join("\n").includes("classified"), false);
+  assert.equal(bodies.join("\n").includes("Members-only"), false);
+  assert.equal(bodies.join("\n").includes(idOf(restricted.key)), false);
 });
 
 test("remove writes tombstones that carry no content, through the same stale check", async () => {
@@ -336,7 +351,8 @@ test("writes refuse more than maxBatch items, and surface revision-fetch and doc
 test("a write to an index that does not exist yet treats every key as never written", async () => {
   const client = scripted(noTasks, meiliError(404, "index_not_found"), accepted(1));
   const result = safe(await provider.upsert(ctxWith(client), { documents: [docOf("a", 1)] }));
-  assert.equal(result.status === "ok" && result.value.outcomes[0]?.status, "pending");
+  assert.ok(result.status === "ok", JSON.stringify(result));
+  assert.equal(result.value.outcomes[0]?.status, "pending");
   expectError(await provider.upsert(ctxWith(scripted(noTasks, meiliError(404, "not_found"))), { documents: [docOf("a", 1)] }), "rejected", "not_found");
 });
 
@@ -352,7 +368,8 @@ test("a write first waits for the index's newest queued task, so its revision re
   ]);
   // A failed earlier task has settled too: the write goes ahead.
   const afterFailure = safe(await provider.upsert(ctxWith(scripted(queuedTask(7), task("failed"), emptyFetch, accepted(8))), { documents: [docOf("a", 3)] }));
-  assert.equal(afterFailure.status === "ok" && afterFailure.value.taskId, "8");
+  assert.ok(afterFailure.status === "ok", JSON.stringify(afterFailure));
+  assert.equal(afterFailure.value.taskId, "8");
 });
 
 test("a write whose queue wait is indeterminate is not attempted and answers unknown", async () => {
@@ -430,8 +447,9 @@ test("query sends one scoped search (deleted, site, workspace, collections, loca
 test("an extra hit beyond the limit becomes nextCursor = offset + limit, and is not returned", async () => {
   const hits = [hit({ document_id: "a" }), hit({ document_id: "b" }), hit({ document_id: "c" })];
   const result = safe(await provider.query(ctxWith(scripted(json(200, { hits }))), { query: { text: "x", limit: 2 } }));
-  assert.equal(result.status === "ok" && result.value.nextCursor, "2");
-  assert.deepEqual(result.status === "ok" && result.value.hits.map((entry) => entry.key.documentId), ["a", "b"]);
+  assert.ok(result.status === "ok", JSON.stringify(result));
+  assert.equal(result.value.nextCursor, "2");
+  assert.deepEqual(result.value.hits.map((entry) => entry.key.documentId), ["a", "b"]);
   const client = scripted(json(200, { hits: [] }));
   assert.deepEqual(safe(await provider.query(ctxWith(client), { query: { text: "x" } })), { status: "ok", value: { hits: [] } });
   assert.deepEqual([(bodyOf(client.requests[0]) as { limit: number }).limit, (bodyOf(client.requests[0]) as { offset: number }).offset], [11, 0], "defaults: limit 10, offset 0");
@@ -440,15 +458,18 @@ test("an extra hit beyond the limit becomes nextCursor = offset + limit, and is 
 test("snippets are plain text: markup and stray angle brackets are removed, control characters become spaces, offsets stay exact", async () => {
   const formatted = "<b>bold</b> a\u0001<i>hi</i>\u0002 x<y\u0003z\u0001<br/>\u0002 \u0001end\u0002";
   const result = safe(await provider.query(ctxWith(scripted(json(200, { hits: [hit({ _formatted: { body: formatted } })] }))), { query: { text: "x" } }));
-  const [first] = result.status === "ok" ? result.value.hits : [];
-  assert.equal(first?.snippet, "bold ahi xy z end");
-  assert.deepEqual(first?.highlights, [{ start: 6, end: 8 }, { start: 14, end: 17 }], "an emptied highlighted segment yields no range");
-  for (const range of first?.highlights ?? []) assert.ok(range.end <= (first?.snippet.length ?? 0));
+  assert.ok(result.status === "ok", JSON.stringify(result));
+  const [first] = result.value.hits;
+  assert.ok(first, "the requested hit must be returned");
+  assert.equal(first.snippet, "bold ahi xy z end");
+  assert.deepEqual(first.highlights, [{ start: 6, end: 8 }, { start: 14, end: 17 }], "an emptied highlighted segment yields no range");
+  for (const range of first.highlights) assert.ok(range.end <= first.snippet.length);
 });
 
 test("a hit without _formatted falls back to its body, and without _rankingScore scores 0", async () => {
   const result = safe(await provider.query(ctxWith(scripted(json(200, { hits: [hit({ _formatted: undefined, _rankingScore: undefined })] }))), { query: { text: "x" } }));
-  assert.deepEqual(result.status === "ok" && [result.value.hits[0]?.snippet, result.value.hits[0]?.highlights, result.value.hits[0]?.score], ["full body", [], 0]);
+  assert.ok(result.status === "ok", JSON.stringify(result));
+  assert.deepEqual([result.value.hits[0]?.snippet, result.value.hits[0]?.highlights, result.value.hits[0]?.score], ["full body", [], 0]);
 });
 
 test("query refuses empty text, a bad limit or cursor, without a request; an empty collections list is empty without a request", async () => {
@@ -481,9 +502,11 @@ test("against the emulator, a removal leaves a content-free tombstone and the st
   const document = docOf("ünïcode/ id", 1, { fields: { color: "red" } });
   const written = await provider.upsert(ctx, { documents: [document] });
   assert.equal(written.status, "ok");
-  await awaitTask.call(provider, ctx, { taskId: written.status === "ok" ? String(written.value.taskId) : "" });
+  assert.ok(written.status === "ok", JSON.stringify(written));
+  await awaitTask.call(provider, ctx, { taskId: String(written.value.taskId) });
   const removed = await provider.remove(ctx, { tombstones: [{ key: document.key, revision: 2 }] });
-  await awaitTask.call(provider, ctx, { taskId: removed.status === "ok" ? String(removed.value.taskId) : "" });
+  assert.ok(removed.status === "ok", JSON.stringify(removed));
+  await awaitTask.call(provider, ctx, { taskId: String(removed.value.taskId) });
   assert.deepEqual(emulator.documents(INDEX), [{
     id: idOf(document.key), site_id: "site_1", workspace_id: "ws_1", collection: "post", document_id: "ünïcode/ id", revision: 2, deleted: true,
     url: "", title: "", body: "", locale: null, f_fields: [],
@@ -497,12 +520,14 @@ test("against the emulator, exact-match field filters are typed: the string '3' 
   const ctx = ctxWith(createFakeHttpClient({ handle: emulator.handle }), { now: () => Date.now() });
   assert.equal((await provider.ensureIndex(ctx)).status, "ok", "ensureIndex waits through a processing poll");
   const written = await provider.upsert(ctx, { documents: [docOf("num", 1, { fields: { size: 3, tags: ["x", "y"] } }), docOf("str", 1, { fields: { size: "3" } })] });
-  const taskId = written.status === "ok" ? String(written.value.taskId) : "";
+  assert.ok(written.status === "ok", JSON.stringify(written));
+  const taskId = String(written.value.taskId);
   assert.deepEqual(await awaitTask.call(provider, ctx, { taskId }), { status: "ok", value: "pending" });
   assert.deepEqual(await awaitTask.call(provider, ctx, { taskId }), { status: "ok", value: "succeeded" });
   const ids = async (filters: Record<string, string | number>) => {
     const page = await provider.query(ctx, { query: { text: "Body", filters } });
-    return page.status === "ok" ? page.value.hits.map((entry) => entry.key.documentId).sort() : [];
+    assert.ok(page.status === "ok", JSON.stringify(page));
+    return page.value.hits.map((entry) => entry.key.documentId).sort();
   };
   assert.deepEqual(await ids({ size: 3 }), ["num"]);
   assert.deepEqual(await ids({ size: "3" }), ["str"]);

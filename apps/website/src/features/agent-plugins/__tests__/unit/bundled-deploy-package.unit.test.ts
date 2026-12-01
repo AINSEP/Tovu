@@ -1,11 +1,10 @@
-import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import { createTovuAgentPluginLifecycle } from "#src/features/agent-plugins/lifecycle";
 
 // activation.ts was deleted; Jini owns the lifecycle, this host binding owns its effects.
 import { agentPluginActivations } from "../../activation-effects.js";
 const { readAgentPluginActivations, recordBundledAgentPluginIfAbsent, setAgentPluginActivation } = agentPluginActivations;
 import assert from "node:assert/strict";
-import { cp, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
@@ -48,7 +47,8 @@ const TARGETS: readonly { readonly id: string; readonly pluginId: string; readon
   { id: "cloudflare-pages", pluginId: "cloudflare", label: "Cloudflare Pages" },
   { id: "s3-compatible", pluginId: "s3-compatible", label: "S3-compatible storage" },
 ];
-const HOST_PLUGINS = TARGETS.filter((target) => target.pluginId !== "deploy");
+// Every declared target now belongs to a split hosting plugin; deploy is retired.
+const HOST_PLUGINS = TARGETS;
 
 async function readPackageJson(relativePath: string, packageRoot: string): Promise<unknown> {
   return JSON.parse(await readFile(path.join(packageRoot, relativePath), "utf8"));
@@ -76,13 +76,15 @@ for (const host of HOST_PLUGINS) {
     const packageRoot = agentPluginSourceDir({ pluginId: host.pluginId });
     const manifest = await readPackageJson("plugin.json", packageRoot);
     const parsed = parseAgentPluginManifest({ value: manifest });
-    assert.equal(parsed.ok && parsed.manifest.name, host.pluginId);
-    assert.deepEqual(parsed.ok ? parsed.warnings : ["unreachable"], []);
+    assert.equal(parsed.ok, true, "the hosting manifest must parse");
+    assert.equal(parsed.manifest.name, host.pluginId);
+    assert.deepEqual(parsed.warnings, []);
     const metadata = (manifest as { extensions: { jini: { id: string; displayName: string; provides: string[] } } }).extensions.jini;
     // The hosting packages now ship from Jini's packages/agent-plugins, under the neutral `jini/` namespace.
     assert.deepEqual([metadata.id, metadata.provides], [`jini/${host.pluginId}`, [...TARGETS.filter(target => target.pluginId === host.pluginId).map(target => `deploy-target:${target.id}`), ...(EXTRA_PROVIDES[host.pluginId] ?? [])]]);
     const mcp = parseAgentPluginMcpConfig({ value: await readPackageJson("mcp.json", packageRoot) });
-    assert.deepEqual(mcp.ok ? mcp.config.serverIds : ["unreachable"], []);
+    assert.equal(mcp.ok, true, "the hosting MCP declaration must parse");
+    assert.deepEqual(mcp.config.serverIds, []);
     assert.match(await readFile(path.join(packageRoot, "skills", host.pluginId, "SKILL.md"), "utf8"), new RegExp(`^---\nname: ${host.pluginId}\n`));
     const packed = await packAgentPluginDirectory({ sourceDir: packageRoot });
     for (const file of ["plugin.json", "mcp.json", DEPLOY_TARGETS_FILENAME, `targets/${host.id}.mjs`, `skills/${host.pluginId}/SKILL.md`]) {
@@ -97,7 +99,7 @@ async function withAgentPluginsDir<T>(fn: (layout: ReturnType<typeof resolveAgen
   const previous = process.env.TOVU_AGENT_PLUGINS_DIR;
   process.env.TOVU_AGENT_PLUGINS_DIR = dir;
   try {
-    return await fn(resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }));
+    return await fn(resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR! }));
   } finally {
     if (previous === undefined) delete process.env.TOVU_AGENT_PLUGINS_DIR;
     else process.env.TOVU_AGENT_PLUGINS_DIR = previous;
@@ -116,7 +118,7 @@ test("existing site: an earlier explicitly ENABLED deploy record is retired at t
     const { plugins } = await readAgentPluginActivations({ workspaceRoot: workspaceRoot });
     assert.equal(Object.hasOwn(plugins, "deploy"), false);
     for (const host of HOST_PLUGINS) assert.equal(plugins[host.pluginId]?.enabled, true, host.pluginId);
-    const registry = await loadDeployTargetRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }) }, { bundledSourceRoot: bundle.root }).loadPluginContributions });
+    const registry = await loadDeployTargetRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR! }) }, { bundledSourceRoot: bundle.root }).loadPluginContributions });
     for (const target of TARGETS) assert.equal(registry.get(target.id)?.pluginId, target.pluginId, target.id);
   });
 });
@@ -170,7 +172,8 @@ test("seeded by the real seeder, hosts start disabled, explicit enable loads tar
     assert.equal(activations.plugins.fly?.enabled, false, "server hosting requires explicit enable");
     for (const host of HOST_PLUGINS) assert.equal(activations.plugins[host.pluginId]?.enabled, false, `${host.pluginId}: hosting requires explicit enable`);
     // Any plugin, not a named one: named plugins leave this folder for Jini packages wave by wave.
-    for (const outcome of seeded.outcomes.filter((item) => item.status === "seeded" && !BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED.has(item.pluginId))) {
+    for (const outcome of seeded.outcomes) assert.equal(outcome.status, "seeded", `${outcome.pluginId}: the complete shipped bundle must install`);
+    for (const outcome of seeded.outcomes.filter((item) => !BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED.has(item.pluginId))) {
       assert.equal(activations.plugins[outcome.pluginId]?.enabled, false, `${outcome.pluginId}: every other bundled plugin still seeds disabled`);
     }
     const inactive = await loadDeployTargetRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout }, { bundledSourceRoot: bundle.root }).loadPluginContributions });
@@ -179,10 +182,10 @@ test("seeded by the real seeder, hosts start disabled, explicit enable loads tar
       await setAgentPluginActivation({ workspaceRoot: layout.forWorkspace({ workspaceId: WORKSPACE_ID }).root, pluginId: host.pluginId, enabled: true, actor: "test:operator" }, { origin: "bundled" });
     }
 
-    const registry = await loadDeployTargetRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }) }, { bundledSourceRoot: bundle.root }).loadPluginContributions });
+    const registry = await loadDeployTargetRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR! }) }, { bundledSourceRoot: bundle.root }).loadPluginContributions });
     assert.deepEqual(registry.refusals, []);
     // Plugin-id order (`orderByPluginId`), the order the Static site tab lists hosts in.
-    assert.deepEqual(registry.list().map((target) => target.pluginId), [...TARGETS].sort((a, b) => (a.pluginId < b.pluginId ? -1 : a.pluginId > b.pluginId ? 1 : 0)).map((target) => target.pluginId));
+    assert.deepEqual(registry.list().map((target) => target.pluginId), ["cloudflare", "cloudflare", "github-pages", "netlify", "s3-compatible", "vercel"]);
     for (const target of TARGETS) {
       const loaded = registry.get(target.id);
       assert.equal(loaded?.pluginId, target.pluginId, target.id);
@@ -213,11 +216,38 @@ test("upgrade: a site holding an OLDER bundled host digest serves the new one af
       const packages = await readdir(layout.forWorkspace({ workspaceId: WORKSPACE_ID }).pluginPackagesDir({ pluginId: owner }));
       assert.equal(packages.length, 2, "bundled seeding retains the superseded digest");
 
-      const registry = await loadDeployTargetRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }) }, { bundledSourceRoot: bundle.root }).loadPluginContributions });
+      const registry = await loadDeployTargetRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR! }) }, { bundledSourceRoot: bundle.root }).loadPluginContributions });
       assert.deepEqual(registry.refusals, []);
       assert.equal(registry.get("netlify")?.descriptor.label, "Netlify (next build)");
     });
   } finally {
     await forceRemove(sourceRoot);
   }
+});
+
+test("deploy-package workspace fixture restores absent and existing overrides and removes trees after callback failure", async (t) => {
+  const originalEnv = process.env;
+  process.env = { ...originalEnv };
+  t.after(() => { process.env = originalEnv; });
+  delete process.env.TOVU_AGENT_PLUGINS_DIR;
+  let completedRoot = "";
+  const result = await withAgentPluginsDir(async (layout) => {
+    completedRoot = layout.root;
+    assert.equal(process.env.TOVU_AGENT_PLUGINS_DIR, completedRoot);
+    return "callback-result";
+  });
+  assert.equal(result, "callback-result");
+  assert.equal(Object.hasOwn(process.env, "TOVU_AGENT_PLUGINS_DIR"), false);
+  await assert.rejects(stat(completedRoot), { code: "ENOENT" });
+
+  process.env.TOVU_AGENT_PLUGINS_DIR = "/previous-agent-plugins-root";
+  let failedRoot = "";
+  const failure = new Error("fixture callback failed");
+  await assert.rejects(withAgentPluginsDir(async (layout) => {
+    failedRoot = layout.root;
+    assert.equal(process.env.TOVU_AGENT_PLUGINS_DIR, failedRoot);
+    throw failure;
+  }), failure);
+  assert.equal(process.env.TOVU_AGENT_PLUGINS_DIR, "/previous-agent-plugins-root");
+  await assert.rejects(stat(failedRoot), { code: "ENOENT" });
 });

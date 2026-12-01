@@ -65,15 +65,16 @@ async function readReference(name: string): Promise<string> {
 
 test("plugin.json parses under the Agent Plugins v1.0.0 validator", async () => {
   const parsed = parseAgentPluginManifest({ value: JSON.parse(await readPackageFile("plugin.json")) });
-  assert.equal(parsed.ok, true);
-  assert.equal(parsed.ok && parsed.manifest.name, "higgsfield-media");
-  assert.deepEqual(parsed.ok ? parsed.warnings : ["unreachable"], []);
+  assert.equal(parsed.ok, true, "the bundled manifest/config must parse");
+  assert.equal(parsed.manifest.name, "higgsfield-media");
+  assert.deepEqual(parsed.warnings, []);
 });
 
 test("plugin.json's keywords carry the vocabulary an operator would actually search for", async () => {
   const parsed = parseAgentPluginManifest({ value: JSON.parse(await readPackageFile("plugin.json")) });
-  assert.equal(parsed.ok, true);
-  const keywords = new Set(parsed.ok ? (parsed.manifest.keywords ?? []) : []);
+  assert.equal(parsed.ok, true, "the bundled manifest/config must parse");
+  assert.ok(parsed.manifest.keywords, "discovery keywords must be declared");
+  const keywords = new Set(parsed.manifest.keywords);
   for (const expected of ["higgsfield", "image", "image-generation", "media", "media-library", "external-mcp"]) {
     assert.ok(keywords.has(expected), `plugin.json keywords must include '${expected}' — it is a primary discovery term`);
   }
@@ -93,8 +94,7 @@ test("plugin.json's keywords carry the vocabulary an operator would actually sea
  */
 test("mcp.json declares the real higgsfield connection, auto-admitted per classifyAgentPluginMcpServerTrust", async () => {
   const parsed = parseAgentPluginMcpConfig({ value: JSON.parse(await readPackageFile("mcp.json")) }, { pluginManifest: JSON.parse(await readPackageFile("plugin.json")) });
-  assert.equal(parsed.ok, true);
-  if (!parsed.ok) return;
+  assert.equal(parsed.ok, true, "the bundled manifest/config must parse");
 
   assert.deepEqual(parsed.config.serverIds, ["higgsfield"]);
   const server = parsed.config.servers.higgsfield;
@@ -112,7 +112,7 @@ test("mcp.json declares the real higgsfield connection, auto-admitted per classi
   // Remote + oauth carries no secret and no local execution, so it auto-admits — never requires the
   // stdio confirmation gate. This is the one classification `federate-mcp.ts`'s wiring depends on.
   assert.ok(server, "expected the server to have parsed");
-  if (server) assert.equal(mcpServerTrustClassifier(server), "auto-admit");
+  assert.equal(mcpServerTrustClassifier(server), "auto-admit");
 });
 
 test("the eponymous skill folder exists — run-start injection resolves skills/<pluginId>/SKILL.md by that exact name", async () => {
@@ -154,7 +154,8 @@ test("SKILL.md says EARLY and plainly that generate_image returns a job id, not 
   // "Early" is part of the rule: an assistant that reads the pipeline before the warning will have
   // already decided the call succeeded. Same discipline as the deploy plugin's fly code-not-content rule.
   const position = skill.search(/does not return an image/i);
-  assert.ok(position >= 0 && position < skill.length / 4, "the async warning must appear in the first quarter of SKILL.md");
+  assert.ok(position >= 0, "the async warning must exist");
+  assert.ok(position < skill.length / 4, "the async warning must appear in the first quarter of SKILL.md");
 });
 
 test("SKILL.md forbids sync:true AND carries the two numbers that make it unarguable", async () => {
@@ -273,8 +274,9 @@ test("SKILL.md is honest that the cold start leaves chat — the enable step, an
 
 test("plugin.json's keywords also reach an operator who says 'photo' or 'illustration'", async () => {
   const parsed = parseAgentPluginManifest({ value: JSON.parse(await readPackageFile("plugin.json")) });
-  assert.equal(parsed.ok, true);
-  const keywords = (parsed.ok ? (parsed.manifest.keywords ?? []) : []).map((keyword) => keyword.toLowerCase());
+  assert.equal(parsed.ok, true, "the bundled manifest/config must parse");
+  assert.ok(parsed.manifest.keywords, "discovery keywords must be declared");
+  const keywords = parsed.manifest.keywords.map((keyword) => keyword.toLowerCase());
 
   // Measured, not guessed: against the real installed catalog on 2026-09-09, "photo" and
   // "illustration" scored ZERO — `rankInstalledAgentPlugins` drops a zero-scoring candidate, so this

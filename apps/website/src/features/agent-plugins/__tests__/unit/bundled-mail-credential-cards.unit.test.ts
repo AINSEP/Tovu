@@ -17,6 +17,47 @@ const sourceRoot = bundle.root;
 const filename = "jini-mail-adapters.json";
 const sources = bundledContributionSources({ sourceRoot, filename });
 
+function findDomainCredentialCard(
+  { cards, saveKind, targetId }: { cards: readonly PluginCredentialCard[]; saveKind: "publish-host" | "source-control"; targetId: string },
+  _optional: Record<string, never> = {},
+): PluginCredentialCard | undefined {
+  return cards.find(card => card.saveKind === saveKind && (card.saveTarget ?? card.providerId) === targetId);
+}
+
+function assertDomainCredentialFields(
+  { card, fieldCount, at }: { card: PluginCredentialCard; fieldCount: number; at: string },
+  _optional: Record<string, never> = {},
+): void {
+  assert.deepEqual(card.fields ?? [], []);
+  assert.ok(fieldCount > 0, `${at}: domain form needs credential fields`);
+}
+
+test("domain card check uses the save kind and explicit target before falling back to the provider id", () => {
+  const copy = { category: "source-control", label: "Git host", title: "Connect", intro: "Save a key", keyHint: "Token", baseUrl: "https://git.example.test" };
+  const parsed = parsePluginCredentialCards({ raw: JSON.stringify({ extensions: { jini: { credentialCards: [
+    { ...copy, target: "default-route", saveKind: "source-control" },
+    { ...copy, target: "aliased-card", saveKind: "source-control", saveTarget: "explicit-route", fields: [] },
+    { ...copy, target: "hosting-card", saveKind: "publish-host", saveTarget: "default-route" },
+  ] } } }) });
+  assert.equal(parsed.ok, true, JSON.stringify(parsed));
+  assert.equal(parsed.descriptors.length, 3);
+  assert.equal(findDomainCredentialCard({ cards: parsed.descriptors, saveKind: "source-control", targetId: "default-route" }), parsed.descriptors[0]);
+  assert.equal(findDomainCredentialCard({ cards: parsed.descriptors, saveKind: "source-control", targetId: "explicit-route" }), parsed.descriptors[1]);
+  assert.equal(findDomainCredentialCard({ cards: parsed.descriptors, saveKind: "publish-host", targetId: "default-route" }), parsed.descriptors[2]);
+  assert.equal(findDomainCredentialCard({ cards: parsed.descriptors, saveKind: "source-control", targetId: "aliased-card" }), undefined);
+  assert.equal(findDomainCredentialCard({ cards: parsed.descriptors, saveKind: "source-control", targetId: "hosting-card" }), undefined);
+  assert.equal(findDomainCredentialCard({ cards: parsed.descriptors, saveKind: "publish-host", targetId: "explicit-route" }), undefined);
+  assert.equal(findDomainCredentialCard({ cards: [], saveKind: "source-control", targetId: "default-route" }), undefined);
+  const [implicit, explicit] = parsed.descriptors;
+  assert.ok(implicit);
+  assert.ok(explicit);
+  assertDomainCredentialFields({ card: implicit, fieldCount: 1, at: "default-route" });
+  assertDomainCredentialFields({ card: explicit, fieldCount: 2, at: "explicit-route" });
+  assert.throws(() => assertDomainCredentialFields({ card: implicit, fieldCount: 0, at: "default-route" }), {
+    name: "AssertionError", message: "default-route: domain form needs credential fields",
+  });
+});
+
 test("bundled mail credential card check discovers contribution packages", () => {
   assert.ok(sources.length > 0, "a missing content root must not turn this check into a silent pass");
 });
@@ -24,7 +65,7 @@ test("bundled mail credential card check discovers contribution packages", () =>
 for (const { pluginId, packageRoot } of sources) {
   test(`${pluginId}: every labelled mail adapter supplies its own usable credential card`, () => {
     const parsed = parseMailAdaptersFile({ raw: readFileSync(path.join(packageRoot, filename), "utf8") });
-    assert.ok(parsed.ok, `${pluginId}/${filename} must parse`);
+    assert.equal(parsed.ok, true, `${pluginId}/${filename} must parse`);
     assert.ok(parsed.descriptors.length > 0, `${pluginId} must declare its mail adapters`);
     for (const descriptor of parsed.descriptors) {
       // The parser supplies a default credentialLabel too: omitting the label must not evade the rule.
@@ -44,7 +85,7 @@ for (const { pluginId, packageRoot } of packages) {
   test(`${pluginId}: declared key and sign-in cards have usable copy and contribution fields`, async () => {
     const raw = readFileSync(path.join(packageRoot, 'plugin.json'), 'utf8');
     const parsed = parsePluginCredentialCards({ raw });
-    assert.ok(parsed.ok, parsed.ok ? '' : parsed.reason);
+    assert.equal(parsed.ok, true, JSON.stringify(parsed));
     for (const card of parsed.descriptors) {
       for (const field of ['providerId', 'label', 'category', 'title', 'intro', 'keyHint'] as const) assert.ok(card[field]?.trim(), `${pluginId}: missing ${field}`);
       // A provider settings card's destinations are its provider plugin's declared settings; the parser forbids a baseUrl.
@@ -58,19 +99,18 @@ for (const { pluginId, packageRoot } of packages) {
       if (!existsSync(file)) continue;
       for (const descriptor of JSON.parse(readFileSync(file, 'utf8'))[key]) {
         if (!descriptor.credential) continue;
-        const card: PluginCredentialCard | undefined = parsed.descriptors.find(c => c.saveKind === saveKind && (c.saveTarget ?? c.providerId) === descriptor.id);
+        const card = findDomainCredentialCard({ cards: parsed.descriptors, saveKind, targetId: descriptor.id });
         assert.ok(card, `${pluginId}/${descriptor.id}: credential contribution requires its own card`);
         // Publish-host and source-control forms read their fields from the domain descriptor.
         // The manifest parser forbids parallel field declarations on these routing cards.
-        assert.deepEqual(card.fields ?? [], []);
-        assert.ok(descriptor.credential.fields.length > 0, `${pluginId}/${descriptor.id}: domain form needs credential fields`);
+        assertDomainCredentialFields({ card, fieldCount: descriptor.credential.fields.length, at: `${pluginId}/${descriptor.id}` });
       }
     }
     if (existsSync(path.join(packageRoot, 'jini-search-providers.json'))) {
       const providers = await loadSearchProviderContributionsFromSource({ pluginId, packageRoot });
       assert.deepEqual(providers.refusals, []);
       // Published Jini shape: each item carries its definition ({ id, provider }), not module/descriptor.
-      for (const { definition } of providers.items) if ((definition.provider.credentialKeys ?? []).length > 0) {
+      for (const { definition } of providers.items) if (definition.provider.credentialKeys.length > 0) {
         assert.ok(parsed.descriptors.some(card => card.providerId === definition.id && card.saveKind === 'api'), `${pluginId}: keyed search provider needs a card`);
       }
     }

@@ -35,15 +35,15 @@ test("kuinetic is a bundled plugin with a valid manifest on the seeded-enabled l
   assert.equal(SELECTED_AGENT_PLUGIN_PACKAGES.get(PLUGIN_ID), "@jini-ai/agent-plugins/kuinetic");
   assert.equal(BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED.has(PLUGIN_ID), true);
   const parsed = parseAgentPluginManifest({ value: JSON.parse(await readFile(path.join(PACKAGE_ROOT, "plugin.json"), "utf8")) });
-  assert.equal(parsed.ok, true);
-  assert.equal(parsed.ok && parsed.manifest.name, PLUGIN_ID);
-  assert.deepEqual(parsed.ok ? parsed.warnings : ["unreachable"], []);
+  assert.equal(parsed.ok, true, "the bundled manifest/config must parse");
+  assert.equal(parsed.manifest.name, PLUGIN_ID);
+  assert.deepEqual(parsed.warnings, []);
 });
 
 test("shipped kuinetic 0.1.1 declares ui-ux-design as a companion", async () => {
   const manifest = JSON.parse(await readFile(path.join(PACKAGE_ROOT, "plugin.json"), "utf8"));
   const parsed = parseAgentPluginManifest({ value: manifest });
-  assert.equal(parsed.ok, true);
+  assert.equal(parsed.ok, true, "the bundled manifest/config must parse");
   assert.equal(manifest.version, "0.1.1");
   assert.deepEqual(manifest.extensions.jini.companions, ["ui-ux-design"]);
 });
@@ -54,17 +54,21 @@ test("kuinetic seeds on, registers agent_plugin_kuinetic, and its guidance fits 
   const layout = resolveAgentPluginLayout({ siteDir }, { env: {} });
   const lifecycle = createTovuAgentPluginLifecycle({ layout }, { bundledSourceRoot: source.root, hostOverlaysDir: path.join(REPO_ROOT, "content/agent-plugin-overlays") });
   const seeded = await lifecycle.seedBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID, sourceRoot: source.root });
-  assert.equal(seeded.outcomes.find((item) => item.pluginId === PLUGIN_ID)?.status, "seeded");
+  const outcome = seeded.outcomes.find((item) => item.pluginId === PLUGIN_ID);
+  assert.ok(outcome, "kuinetic must have a seed outcome");
+  assert.equal(outcome.status, "seeded");
   const workspace = layout.forWorkspace({ workspaceId: WORKSPACE_ID });
-  assert.equal((await lifecycle.readAgentPluginActivations({ workspaceRoot: workspace.root })).plugins[PLUGIN_ID]?.enabled, true);
+  const activation = (await lifecycle.readAgentPluginActivations({ workspaceRoot: workspace.root })).plugins[PLUGIN_ID];
+  assert.ok(activation, "kuinetic must have an activation record");
+  assert.equal(activation.enabled, true);
 
   const sources = (await loadInstalledAgentPluginToolSources({ workspaceId: WORKSPACE_ID, agentPluginLayout: layout }))
     .filter((item) => item.pluginId === PLUGIN_ID);
   assert.deepEqual(sources.map((item) => [item.id, item.defaultSkillName]), [["agent_plugin_kuinetic", PLUGIN_ID]]);
 
   const resolved = await lifecycle.resolveAgentPluginGuidance({ pluginRefIds: [PLUGIN_ID], workspaceLayout: workspace }, { deliveryMode: "inject", allowInactiveGuidance: true });
-  assert.equal(resolved.ok, true);
-  const guidance = resolved.ok ? resolved.promptPrefix : "";
+  assert.equal(resolved.ok, true, "automatic guidance must resolve");
+  const guidance = resolved.promptPrefix;
   assert.ok(Buffer.byteLength(guidance) < AUTOMATIC_GUIDANCE_LIMIT_BYTES, `${Buffer.byteLength(guidance)} bytes`);
   assert.ok(guidance.includes(await readFile(path.join(PACKAGE_ROOT, "skills", PLUGIN_ID, "SKILL.md"), "utf8")), "the automatic guidance includes the complete kuinetic skill");
 });
