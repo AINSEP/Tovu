@@ -155,7 +155,7 @@ test("an in-memory database publishes on the :memory: lane and writes no copy", 
   const db = openContentDb({ filePath: ":memory:" });
   t.after(() => db.$client.close());
   const lanes: string[] = [];
-  const copies = { withCopyPublication: <T>({ opsDir, work }: { opsDir: string; work: () => Promise<T> }) => { lanes.push(opsDir); return work(); }, held: () => new Set<string>() };
+  const copies = { runExclusive: <T>({ opsDir, work }: { opsDir: string; work: () => Promise<T> }) => { lanes.push(opsDir); return work(); }, held: () => new Set<string>() };
   const report = await migrateSqliteContentFile({ db, filePath: ":memory:", copies, verify: async () => true, listProtected: async () => [] });
   assert.deepEqual([lanes, report.applied], [[":memory:"], []]);
 });
