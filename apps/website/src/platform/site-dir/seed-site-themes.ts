@@ -1,3 +1,4 @@
+import { THEME_CATALOG_DIR } from "@jini-ai/cms/themes/layout";
 import { cpSync, existsSync, mkdirSync, statSync, renameSync, rmSync } from "node:fs";
 import path, { dirname, join, relative, sep } from "node:path";
 import { seedStarterTitle } from "./seed-starter-title.js";
@@ -39,7 +40,7 @@ import { seedStarterTitle } from "./seed-starter-title.js";
  */
 
 /** What a seed attempt did. Every outcome is a normal, non-exceptional boot state. */
-export type SeedSiteThemesStatus =
+type SeedSiteThemesStatus =
   /** `<site>/themes/` was absent and now holds the seeded stock themes ({@link SEEDED_STOCK_THEME_IDS}). */
   | "seeded"
   /** `<site>/themes/` already existed and was left exactly as it was. */
@@ -47,13 +48,11 @@ export type SeedSiteThemesStatus =
   /** No stock tree to copy from; nothing was written. */
   | "no-stock-source";
 
-export interface SeedSiteThemesResult {
+interface SeedSiteThemesResult {
   readonly status: SeedSiteThemesStatus;
-  /** Echoed back so a caller logging the outcome does not have to re-derive the path. */
-  readonly siteThemesDir: string;
 }
 
-export interface SeedSiteThemesRequired {
+interface SeedSiteThemesRequired {
   /** The read-only stock tree shipped with the package (`builtInThemesDir()`). */
   readonly stockDir: string;
   /** Where this site's own themes live (`siteThemesDir()`). Created only when seeding happens. */
@@ -70,9 +69,6 @@ export interface SeedSiteThemesRequired {
  */
 export const SEEDED_STOCK_THEME_IDS: readonly string[] = ["tovu-starter"];
 
-/** `@jini-ai/cms/themes/layout`'s `THEME_CATALOG_DIR`, the "reset to original" copies — same cycle reason. */
-const CATALOG_DIR_NAME = "__original-themes__";
-
 /**
  * Whether one path of the stock tree belongs in a new site: root files, tier folders, and anything
  * inside a seeded theme's folder (live or catalog). A top-level folder holding a `theme.json` is a
@@ -85,11 +81,11 @@ function isSeededStockPath(required: { stockDir: string; path: string }): boolea
   const rel = relative(required.stockDir, required.path);
   if (rel === "") return true;
   const parts = rel.split(sep);
-  const inCatalog = parts[0] === CATALOG_DIR_NAME;
+  const inCatalog = parts[0] === THEME_CATALOG_DIR;
   const scoped = inCatalog ? parts.slice(1) : parts;
   const first = scoped[0];
   if (first === undefined) return true;
-  const topLevelTheme = existsSync(join(required.stockDir, ...(inCatalog ? [CATALOG_DIR_NAME] : []), first, "theme.json"));
+  const topLevelTheme = existsSync(join(required.stockDir, ...(inCatalog ? [THEME_CATALOG_DIR] : []), first, "theme.json"));
   const themeId = topLevelTheme ? scoped[0] : scoped[1];
   // A tier folder itself, or a file at the root/catalog root.
   if (themeId === undefined) return true;
@@ -119,7 +115,7 @@ const STAGING_DIR_NAME = ".themes-seed-staging";
  *
  * @param required.stockDir - The package's read-only stock themes tree.
  * @param required.siteThemesDir - The site's themes root.
- * @returns Which of the three boot states occurred, plus the site themes path.
+ * @returns Which of the three boot states occurred.
  * @throws Whatever `node:fs` throws on an unwritable site directory or a failed copy — a site whose
  *   themes cannot be written has no working Theme Studio, so this is a real boot failure, not
  *   something to swallow. An absent stock tree is NOT such a case and returns `no-stock-source`.
@@ -129,8 +125,8 @@ const STAGING_DIR_NAME = ".themes-seed-staging";
 export function seedSiteThemes(required: SeedSiteThemesRequired, optional: { siteName?: string } = {}): SeedSiteThemesResult {
   const { stockDir, siteThemesDir } = required;
 
-  if (existsSync(siteThemesDir)) return { status: "already-present", siteThemesDir };
-  if (!existsSync(stockDir)) return { status: "no-stock-source", siteThemesDir };
+  if (existsSync(siteThemesDir)) return { status: "already-present" };
+  if (!existsSync(stockDir)) return { status: "no-stock-source" };
 
   const themesParent = dirname(siteThemesDir);
   const siteRoot = required.siteRoot ?? themesParent;
@@ -149,7 +145,7 @@ export function seedSiteThemes(required: SeedSiteThemesRequired, optional: { sit
   // the site's themes root is complete or was never there at all.
   renameSync(stagingDir, siteThemesDir);
 
-  return { status: "seeded", siteThemesDir };
+  return { status: "seeded" };
 }
 
 /**

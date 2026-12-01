@@ -1,3 +1,4 @@
+import { readAuthorizationCredential } from "./authorization-header.js";
 import type { NextFunction, Request, Response } from "express";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 
@@ -80,7 +81,7 @@ export interface PublishTrustContext {
  *  precedence rule and every parse and this file owns only the gate. A resolution in any state but
  *  `configured` carries no grants, so a fresh install that has never provisioned — the ordinary
  *  empty state — closes this gate completely rather than erroring. */
-export type PublishTrustGrantSource = () => Promise<PublishTrustResolution>;
+type PublishTrustGrantSource = () => Promise<PublishTrustResolution>;
 
 /** Where the destination's DISCONNECTED computers come from.
  *
@@ -102,21 +103,9 @@ export interface PublishTrustAuthDeps {
   readonly revocations: PublishTrustRevocationSource;
 }
 
-/** `Bearer <token>` / `ApiKey <token>`, matching `dev-auth.ts`'s own spelling so the two gates read
- *  the same header the same way. The captured group is a live credential and is never logged. */
-const AUTHORIZATION_PATTERN = /^(?:Bearer|ApiKey)[ \t]+(\S+)$/i;
-
 /** The flat 401 this gate sends. Identical in every rejection case on purpose: "expired token",
  *  "wrong audience" and "revoked grant" must not be distinguishable to a caller. */
 const UNAUTHENTICATED_BODY = { error: "unauthenticated", code: "UNAUTHENTICATED" } as const;
-
-/** @complexity O(1). */
-function readBearer(req: Request): string | null {
-  const header = req.headers.authorization;
-  if (!header) return null;
-  const match = AUTHORIZATION_PATTERN.exec(header.trim());
-  return match ? match[1] : null;
-}
 
 /**
  * Read the publishing context `requirePublishTrust` attached, or `null` on any other request.
@@ -134,7 +123,7 @@ export function getPublishTrustContext(res: Response): PublishTrustContext | nul
 /** The narrowest shape both authorization sinks share: `authorize-guard.ts`'s `authorizeOrRespond`
  *  and `gated-mutations`' `AuthorizeFn`. Declared by what it READS (a permission name), so it
  *  substitutes for either without this file depending on both. */
-export type PublishTrustAuthorize = (params: {
+type PublishTrustAuthorize = (params: {
   permission: string;
 }) => Promise<{ allowed: boolean; reason: string }>;
 
@@ -331,7 +320,7 @@ export function requirePublishTrust(deps: PublishTrustAuthDeps) {
     res: Response,
     next: NextFunction
   ): Promise<void> {
-    const token = readBearer(req);
+    const token = readAuthorizationCredential({ header: req.headers.authorization });
     // No site key means no installation id, so no token can be verified here: pass it on like any
     // other unverifiable token. Express 4 would otherwise leave the request hanging on the rejection.
     const installationId = token ? await targetInstallationId : null;
@@ -382,13 +371,6 @@ export function requirePublishTrust(deps: PublishTrustAuthDeps) {
  *
  * @complexity O(1) — one object spread.
  */
-export function withPublishTrustAuthorize({ res, deps }: { res: Response; deps: GatewayDeps }, _optional: Record<string, never> = {}): GatewayDeps {
-  return withGrantAuthorize({ grant: getPublishTrustContext(res), deps });
-}
-
-/** {@link withPublishTrustAuthorize} for a caller that already holds the request's grant (a Jini
- *  route spec's host binding reads it through `adminPublishTrustFor`, never `res`).
- *  @complexity O(1) — one object spread. */
 export function withGrantAuthorize({ grant: context, deps }: { grant: PublishTrustContext | null; deps: GatewayDeps }, _optional: Record<string, never> = {}): GatewayDeps {
   if (!context) return deps;
   return { ...deps, authorize: publishTrustAuthorizeFor(context) };
@@ -432,15 +414,6 @@ export function withGrantAuthorize({ grant: context, deps }: { grant: PublishTru
  * @returns The ORIGINAL bag untouched when this request carries no publishing credential.
  * @complexity O(p) per authorize call — one map lookup and a scan of that type's few permissions.
  */
-export function withPublishTrustContentAuthorize<
-  TAuthorize extends (params: never) => Promise<{ allowed: boolean; reason: string }>,
-  T extends { authorize?: TAuthorize },
->({ res, deps, typePermissions }: { res: Response; deps: T; typePermissions: ReadonlyMap<string, readonly string[]> }, _optional = {}): T {
-  return withGrantContentAuthorize<TAuthorize, T>({ grant: getPublishTrustContext(res), deps, typePermissions });
-}
-
-/** {@link withPublishTrustContentAuthorize} for a caller that already holds the request's grant.
- *  @complexity O(1) to build; each answer O(granted types). */
 export function withGrantContentAuthorize<
   TAuthorize extends (params: never) => Promise<{ allowed: boolean; reason: string }>,
   T extends { authorize?: TAuthorize },

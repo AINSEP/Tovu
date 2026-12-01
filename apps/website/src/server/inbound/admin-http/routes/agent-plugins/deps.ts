@@ -27,12 +27,8 @@ import type { UUID } from "@jini-ai/core/primitives";
  * instead of being wrapped in `executeCommand`. That route's header states the trade and its
  * consequence for change-set history.
  *
- * `clock`/`externalMcpServerRepo`/`siteAssistantSecretSealer`/`siteAssistantSecretKeyring` were
- * added 2026-09-10, the same four-field slice `routes/external-mcp/deps.ts`'s `ExternalMcpRouteDeps`
- * already carries: `set-enabled.ts` now also calls `features/agent-plugins/federate-mcp.ts`'s
- * `applyAgentPluginMcpFederation`, which needs an `ExternalMcpStoreDeps` to write into the SAME
- * external-MCP store those routes read from. `createAgentPluginsModule` already receives the full
- * `RouteDeps` and passes it straight through, so this widening needs no composition-root change.
+ * MCP federation uses the scoped `mcp` ports and roster notifier. Enable/disable tracking
+ * belongs to the lifecycle owner rather than this route-only dependency slice.
  */
 export interface AgentPluginsRouteDeps {
   readonly loadPluginCredentialCards?: RouteDeps["loadPluginCredentialCards"];
@@ -45,8 +41,6 @@ export interface AgentPluginsRouteDeps {
   clock: RouteDeps["clock"];
   mcp: RouteDeps["mcp"];
   externalMcpServerRepo: RouteDeps["externalMcpServerRepo"];
-  siteAssistantSecretSealer: RouteDeps["siteAssistantSecretSealer"];
-  siteAssistantSecretKeyring: RouteDeps["siteAssistantSecretKeyring"];
   /** The roster-reload port an update announces through (`RouteDeps.notifyExternalMcpRosterChanged`). */
   readonly notifyExternalMcpRosterChanged?: RouteDeps["notifyExternalMcpRosterChanged"];
   /** The shared lifecycle owner, optionally bound to host effects for this surface. */
@@ -57,8 +51,6 @@ export interface AgentPluginsRouteDeps {
   agentPluginLifecycle: Pick<RouteDeps["agentPluginLifecycle"], "loadPluginContributions" | "readTrustedPluginFile">;
   readonly adminSurfaceSource?: import("#src/features/agent-plugins/admin-surfaces/surfaces").AdminSurfaceSource;
   readonly adminSurfaceHost?: import("#src/features/agent-plugins/admin-surfaces/surfaces").AdminSurfaceHost;
-  /** `agent_plugin_enabled` (consent-gated port; the plugin id only). */
-  readonly tracker: RouteDeps["tracker"];
 }
 
 export type AgentPluginsRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: AgentPluginsRouteDeps }, optional?: Record<string, never>) => void;

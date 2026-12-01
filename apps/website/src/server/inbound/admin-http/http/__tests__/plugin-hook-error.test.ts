@@ -5,7 +5,7 @@ import test from "node:test";
 
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import { PluginHookFailedError } from "@jini-ai/plugins/host";
-import { sendPluginHookFailedError } from "../plugin-hook-error.js";
+import { pluginHookFailedBody, rejectPluginHookFailure } from "../plugin-hook-error.js";
 import { widgetErrorToResponse } from "../widgets.js";
 import { bootAuthenticated } from "#src/server/__tests__/helpers/http-test-server";
 
@@ -16,49 +16,15 @@ import { bootAuthenticated } from "#src/server/__tests__/helpers/http-test-serve
  * `{error:"internal error"}` 500 with no `code`, indistinguishable from any other server bug.
  */
 
-/** Records `status().json()` calls; structurally a `PluginHookErrorResponse`, so no Express cast. */
-interface CapturingRes {
-  status(code: number): CapturingRes;
-  json(body: unknown): CapturingRes;
-}
-
-function capturingResponse(): { res: CapturingRes; statusCode: () => number | undefined; jsonBody: () => unknown } {
-  let statusCode: number | undefined;
-  let jsonBody: unknown;
-  const res: CapturingRes = {
-    status(code: number) {
-      statusCode = code;
-      return res;
-    },
-    json(body: unknown) {
-      jsonBody = body;
-      return res;
-    },
-  };
-  return { res, statusCode: () => statusCode, jsonBody: () => jsonBody };
-}
-
-test("sendPluginHookFailedError: a PluginHookFailedError is mapped to 500 with code PLUGIN_HOOK_FAILED and the plugin id", () => {
-  const { res, statusCode, jsonBody } = capturingResponse();
-  const handled = sendPluginHookFailedError({ res, err: new PluginHookFailedError("word-count", "provider request failed; token=sk-live-123") });
-
-  assert.equal(handled, true);
-  assert.equal(statusCode(), 500);
-  // The registry's message quotes the plugin's own thrown error; only fixed text leaves the server.
-  assert.deepEqual(jsonBody(), {
+test("pluginHookFailedBody keeps the plugin id and fixed refusal copy", () => {
+  assert.deepEqual(pluginHookFailedBody(new PluginHookFailedError("word-count", "provider request failed; token=sk-live-123")), {
     error: "a site plugin (word-count) refused this save; the content was not saved",
-    code: "PLUGIN_HOOK_FAILED",
-    pluginId: "word-count",
+    code: "PLUGIN_HOOK_FAILED", pluginId: "word-count",
   });
 });
 
-test("sendPluginHookFailedError: any other error is left unhandled (writes nothing, returns false)", () => {
-  const { res, statusCode, jsonBody } = capturingResponse();
-  const handled = sendPluginHookFailedError({ res, err: new Error("not a plugin hook error") });
-
-  assert.equal(handled, false);
-  assert.equal(statusCode(), undefined);
-  assert.equal(jsonBody(), undefined);
+test("rejectPluginHookFailure leaves an unrelated error unhandled", () => {
+  assert.equal(rejectPluginHookFailure({ err: new Error("not a plugin hook error") }), undefined);
 });
 
 test("HTTP: creating a post through a throwing beforeSave filter returns 500 PLUGIN_HOOK_FAILED, not a bare 'internal error'", async (t) => {

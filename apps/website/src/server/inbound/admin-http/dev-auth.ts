@@ -1,10 +1,11 @@
+import { readAuthorizationCredential } from "./authorization-header.js";
 import { registerOwnerPasskeyRoutes } from './owner-passkey-routes.js';
 import { ownerMfaDepsFrom } from "#src/server/runtime/composition/modules/owner-auth";
 import { registerOwnerMfaRoutes } from "./owner-mfa-routes.js";
 import { registerOwnerRecoveryRoutes } from "./owner-recovery-routes.js";
 import { readRequestCookie } from "#src/server/http/request-cookie";
 import type { Express, NextFunction, Request, Response } from "express";
-import { getAuthedCredentialKind } from "./admin-request-auth.js";
+import { credentialKindForbiddenBody, getAuthedCredentialKind } from "./admin-request-auth.js";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { mountJsonRoute } from "@jini-ai/http-kit";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
@@ -100,13 +101,6 @@ const sessionTokens = new NodeSessionTokens({});
 // Tovu's absolute 30-day lifetime is product policy, passed explicitly to both minting paths.
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-/**
- * `Bearer <raw-key>` or `ApiKey <raw-key>`, case-insensitive on the scheme. The captured group is
- * a live credential: it is passed straight to `authenticateApiKey` and is never logged, echoed in
- * an error body, or attached to `res.locals`.
- */
-const API_KEY_AUTHORIZATION_PATTERN = /^(?:Bearer|ApiKey)[ \t]+(\S+)$/i;
-
 /** How the current request authenticated. Route families that must not be reachable by a machine
  *  credential (see `routes/admin/api-keys/*`) branch on this.
  *
@@ -157,7 +151,7 @@ function isOperatorPrincipal(principal: PrincipalRecord): principal is OperatorP
 }
 
 /** A resolved credential: who is calling, and which of the two credential types proved it. */
-export interface AuthenticatedCredential {
+interface AuthenticatedCredential {
   principal: OperatorPrincipalRecord;
   kind: AuthCredentialKind;
 }
@@ -246,14 +240,6 @@ function clearSessionCookie(res: Response): void {
   }
 }
 
-/** Pull the raw key out of an `Authorization` header, or `null` when there is no key-shaped one. */
-function readApiKeyCredential(req: Request): string | null {
-  const header = req.headers.authorization;
-  if (!header) return null;
-  const match = API_KEY_AUTHORIZATION_PATTERN.exec(header.trim());
-  return match ? match[1] : null;
-}
-
 /**
  * Resolve whichever credential this request carries to its principal, applying every fail-closed
  * check for that credential type. Awaits `deps.identityReady` first so this never races first-boot
@@ -284,7 +270,7 @@ export async function currentCredential({ deps, req }: { deps: SessionAuthDeps; 
     if (resolved?.principal && isOperatorPrincipal(resolved.principal)) return { principal: resolved.principal, kind: "session" };
   }
 
-  const rawKey = readApiKeyCredential(req);
+  const rawKey = readAuthorizationCredential({ header: req.headers.authorization });
   if (!rawKey) return null;
 
   await deps.identityReady;
@@ -305,17 +291,8 @@ export async function currentCredential({ deps, req }: { deps: SessionAuthDeps; 
  * @complexity O(1) — see `currentCredential`.
  * @overallScore 100
  */
-export async function currentPrincipal({ deps, req }: { deps: SessionAuthDeps; req: Request }, options: { localOwnerSignIn?: LocalOwnerSignInPolicy } = {}): Promise<OperatorPrincipalRecord | null> {
+async function currentPrincipal({ deps, req }: { deps: SessionAuthDeps; req: Request }, options: { localOwnerSignIn?: LocalOwnerSignInPolicy } = {}): Promise<OperatorPrincipalRecord | null> {
   return (await currentCredential({ deps, req }, options))?.principal ?? null;
-}
-
-/** What every route family that refuses a machine credential sends — identical shape whether the
- *  refusal came from `routes/api-keys/*` or `routes/system/site-key.ts`, so a caller can branch
- *  on `code`/`details.reason` without knowing which family answered. */
-export interface CredentialKindForbiddenBody {
-  error: string;
-  code: "FORBIDDEN";
-  details: { permission: string; reason: "credential_kind_not_permitted" };
 }
 
 /**
@@ -339,12 +316,7 @@ export function rejectUnlessSessionCredential(
 ): boolean {
   if (getAuthedCredentialKind(res) === "session") return true;
 
-  const body: CredentialKindForbiddenBody = {
-    error: message,
-    code: "FORBIDDEN",
-    details: { permission, reason: "credential_kind_not_permitted" },
-  };
-  res.status(403).json(body);
+  res.status(403).json(credentialKindForbiddenBody({ message, permission }));
   return false;
 }
 
@@ -484,7 +456,7 @@ type OwnerBootRedemption = Exclude<BootRedemption, { kind: "session" }> | { kind
  * Rejections come back as a `BootRedemption` for the K1 boot routes to answer. Repository failures propagate.
  * @complexity O(1): a bounded number of principal/session lookups and one session write.
  */
-async function ownerBootRedemption(
+export async function ownerBootRedemption(
   { deps, res, token }: { deps: SessionAuthDeps; res: Response; token: unknown },
   { redeem = redeemBootSessionToken, cookieName = SESSION_COOKIE }: BootRedeemOptions = {},
 ): Promise<OwnerBootRedemption> {
@@ -507,18 +479,6 @@ async function ownerBootRedemption(
   if (cookieName === SESSION_COOKIE) await revokeRequestSessions({ deps, req: res.req });
   setSessionCookie({ res, rawToken, expiresAtIso: expiresAt }, { name: cookieName });
   return { kind: "session", principal, setCookies: setCookieValues(res) };
-}
-
-/** The exchange answered directly on `res`: resolves null after sending the rejection body. */
-export async function redeemOwnerBootSession(
-  { deps, res, token }: { deps: SessionAuthDeps; res: Response; token: unknown }, options: BootRedeemOptions = {},
-): Promise<OperatorPrincipalRecord | null> {
-  const redemption = await ownerBootRedemption({ deps, res, token }, options);
-  if (redemption.kind === "session") return redemption.principal;
-  if (redemption.kind === "refused") res.status(401).json({ error: "invalid or spent boot token", code: "UNAUTHENTICATED" });
-  else if (redemption.kind === "mfa") { res.setHeader("Cache-Control", "no-store"); res.json(redemption.body); }
-  else sendAuthFailure({ res, error: redemption.error, operation: "boot-session" });
-  return null;
 }
 
 /** The `Set-Cookie` values written so far, in order. */

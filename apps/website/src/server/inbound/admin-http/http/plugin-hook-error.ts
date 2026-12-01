@@ -4,8 +4,6 @@ import { pluginHookRefusalText } from "@jini-ai/plugins/host/hook-refusals";
 import { PluginHookFailedError } from "@jini-ai/plugins/host";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 
-export type { PluginHookErrorResponse, PluginHookFailedBody } from "@jini-ai/cms/admin-http/http/plugin-hook-error";
-
 const consoleLogger = createConsoleLogger({ prefix: "" });
 
 /**
@@ -27,7 +25,5 @@ const envelope = createPluginHookErrorEnvelope<PluginHookFailedError>({
 
 /** The 500 `PLUGIN_HOOK_FAILED` body with Tovu's refusal copy; logs the redacted cause. */
 export const pluginHookFailedBody = envelope.pluginHookFailedBody;
-/** Writes the envelope for a `PluginHookFailedError` and returns `true`; `false` (writes nothing) otherwise. */
-export const sendPluginHookFailedError = envelope.sendPluginHookFailedError;
 /** For Jini route specs: throws the flat 500 refusal for a hook failure; returns for anything else. */
 export const rejectPluginHookFailure = envelope.rejectPluginHookFailure;

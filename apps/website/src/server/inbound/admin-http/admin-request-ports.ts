@@ -6,7 +6,7 @@ import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { wasAdmittedInRequest } from "#src/server/inbound/shared/request-admissions";
 import type { RouteDeps } from "#src/server/routes/types";
 import { failureReporterOf, adminFailureResponse, sendAdminFailure, type FailureOptions } from "#src/server/inbound/shared/admin-failure";
-import { getAuthedPrincipal } from "./admin-request-auth.js";
+import { getAuthedPrincipal, permissionForbiddenBody } from "./admin-request-auth.js";
 import type { OperatorPrincipalRecord } from "./dev-auth.js";
 import { recordAdminRequestFacts, refuseUnlessSessionCredential, type SessionCredentialGate } from "./admin-request-facts.js";
 import { routeRequestFactsFor, writeRefusal, writeReturnedFailure } from "../shared/route-mount-support.js";
@@ -143,7 +143,7 @@ function createAuthorizationPhaseTracker(): AuthorizationPhaseTracker {
 
 /** What a {@link AdminMountPreflight.check} is given: its declared headers (lower-cased keys, an absent
  *  header has no key) and the mount's port deps. */
-export interface AdminPreflightArgs { headers: Readonly<Record<string, string>>; deps: AdminJsonRoutePortDeps }
+interface AdminPreflightArgs { headers: Readonly<Record<string, string>>; deps: AdminJsonRoutePortDeps }
 
 /** Per-request host deps for one mount (http-kit `RouteMountOptions.requestDeps`): the host binds the
  *  facts only a request holds (socket addresses, a consent cookie, the failure tracker on `res.locals`)
@@ -176,10 +176,10 @@ function runPreflight(
 }
 
 /** What a {@link AdminJsonRouteMountOptions.workspaceRefusal} override is given. */
-export interface AdminWorkspaceRefusalArgs { workspaceId: string; requested: string }
+interface AdminWorkspaceRefusalArgs { workspaceId: string; requested: string }
 
 /** A legacy workspace refusal: no `body` is `sendStatus`'s text reply, a `body` is written as JSON. */
-export interface AdminWorkspaceRefusalReply { status: number; body?: unknown }
+interface AdminWorkspaceRefusalReply { status: number; body?: unknown }
 
 /** Thrown by the workspace check when the mount overrides the refusal; written by `onError` as-is. */
 class AdminWorkspaceRefusal extends Error {
@@ -206,7 +206,7 @@ function writeWorkspaceRefusal({ res, reply }: { res: Response; reply: AdminWork
 }
 
 /** The denied decision a {@link AdminJsonRouteMountOptions.forbidden} override answers. */
-export interface AdminForbiddenArgs { principalId: string; permission: string; entityType?: string; entityId?: string; reason: string }
+interface AdminForbiddenArgs { principalId: string; permission: string; entityType?: string; entityId?: string; reason: string }
 
 /** The mode one permission is answered by: its override, else the mount default (`"guarded"`).
  * @complexity O(1). */
@@ -248,10 +248,7 @@ async function authorizeWithPorts(
   if (result.allowed) return;
   if (options.forbidden) throw new RouteRefusalError(options.forbidden({ principalId: context.id, permission, ...entity, reason: result.reason }));
   // Same 403 body `authorizeOrRespond` writes (authorize-guard.ts `writeForbidden`).
-  rejectRoute({
-    status: 403, error: `principal '${context.id}' is not authorized for '${permission}' (${result.reason})`,
-    code: "FORBIDDEN", details: { permission, reason: result.reason },
-  });
+  throw new RouteRefusalError({ status: 403, body: permissionForbiddenBody({ principalId: context.id, permission, reason: result.reason }) });
 }
 
 /** Per-error copy takes precedence over the authorize phase and the mount default. */

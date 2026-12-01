@@ -26,10 +26,15 @@ import { SiteNewerThanRuntimeError } from "./errors.js";
 const JOURNAL_PATH = path.resolve(import.meta.dirname, "../db/drizzle/meta/_journal.json");
 
 interface DrizzleJournal {
-  entries: Array<{ idx: number; tag: string }>;
+  entries: Array<{ idx: number; when: number; tag: string }>;
 }
 
-export interface RuntimeSchemaVersion {
+/** Read the bundled journal afresh so stamp, archive and applied-identity checks share one source. */
+export function readBundledSchemaJournal(_required: Record<string, never>, _optional: Record<string, never> = {}): DrizzleJournal {
+  return JSON.parse(fs.readFileSync(JOURNAL_PATH, "utf8")) as DrizzleJournal;
+}
+
+interface RuntimeSchemaVersion {
   /** The latest bundled migration's integer index (ordering) — REQ-05/state.spec.md §7. */
   index: number;
   /** The latest bundled migration's tag/hash (identity) — divergence detection, RT-005. */
@@ -46,7 +51,7 @@ export interface RuntimeSchemaVersion {
  * @overallScore 100
  */
 export function runtimeSchemaVersion(): RuntimeSchemaVersion {
-  const journal = JSON.parse(fs.readFileSync(JOURNAL_PATH, "utf8")) as DrizzleJournal;
+  const journal = readBundledSchemaJournal({});
   const latest = journal.entries.at(-1);
   if (latest === undefined) throw new Error(`the Drizzle journal at ${JOURNAL_PATH} has no entries`);
   return { index: latest.idx, tag: latest.tag };
@@ -59,11 +64,11 @@ export function runtimeSchemaVersion(): RuntimeSchemaVersion {
  * @example isBundledSchemaIdentity({ schema: { index: 0, tag: "0000_yellow_ravenous" } });
  */
 export function isBundledSchemaIdentity(required: { schema: RuntimeSchemaVersion }, _options = {}): boolean {
-  const journal = JSON.parse(fs.readFileSync(JOURNAL_PATH, "utf8")) as DrizzleJournal;
+  const journal = readBundledSchemaJournal({});
   return journal.entries.some(entry => entry.idx === required.schema.index && entry.tag === required.schema.tag);
 }
 
-export interface CompareSchemaVersionRequired {
+interface CompareSchemaVersionRequired {
   schemaVersion: number;
   schemaTag: string;
 }

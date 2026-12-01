@@ -1,5 +1,6 @@
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import fs from "node:fs";
+import { createdAtFromStat } from "./key-only-site-meta.js";
 import { withFileLock, type DirectoryRecord, type DirectoryRunningRecord } from "@jini-ai/platform/fs";
 import path from "node:path";
 
@@ -172,7 +173,7 @@ export interface CreateSiteRequired {
   displayName?: string;
 }
 
-export type CreateSiteOptions = ListSitesOptional & { initSite?: InitSitePort; workspace?: SitesWorkspace; verifiedRestore?: InitSiteRestorePort; collisionSafe?: boolean; onAllocated?: (required: SiteCreationAllocation, optional?: Record<string, never>) => void; beforeRegister?: (required: CreateSiteResult) => void };
+export type CreateSiteOptions = ListSitesOptional & { workspace?: SitesWorkspace; verifiedRestore?: InitSiteRestorePort; collisionSafe?: boolean; onAllocated?: (required: SiteCreationAllocation, optional?: Record<string, never>) => void; beforeRegister?: (required: CreateSiteResult) => void };
 export type CreateSitePort = (required: CreateSiteRequired, optional?: CreateSiteOptions) => Promise<CreateSiteResult>;
 
 /**
@@ -200,7 +201,7 @@ export async function createSite(required: CreateSiteRequired & { deps: { initSi
     const dir = path.join(home, picked);
     return withFileLock({ lockPath: `${dir}.creation.lock`, run: async () => {
       if (optional.collisionSafe && fs.existsSync(dir)) throw new InitDirNotEmptyError({ message: "Import target was occupied while waiting for its creation lock." });
-      const result = await (optional.initSite ?? required.deps.initSite)({ dir, name: required.displayName ?? picked, adminPassword: required.adminPassword }, { workspace, onAllocated: (allocation, _optional = {}) => optional.onAllocated?.({ ...allocation, name: picked }), ...(optional.verifiedRestore ? { verifiedRestore: optional.verifiedRestore } : {}) });
+      const result = await required.deps.initSite({ dir, name: required.displayName ?? picked, adminPassword: required.adminPassword }, { workspace, onAllocated: (allocation, _optional = {}) => optional.onAllocated?.({ ...allocation, name: picked }), ...(optional.verifiedRestore ? { verifiedRestore: optional.verifiedRestore } : {}) });
       try {
         optional.beforeRegister?.({ ...result, name: picked });
         workspace.registry({}).merge({ entries: [{ id: result.siteId, name: picked, path: result.dir, createdBy: "Web", lastOpened: null }] });
@@ -285,12 +286,12 @@ export interface ServingSiteListEntry extends SiteListEntry {
   registration: SiteRegistration;
 }
 
-export interface IncludeServingSiteOptional {
+interface IncludeServingSiteOptional {
   /** Directory stat port; node:fs by default. */
   stat?: (dir: string) => fs.Stats;
 }
 
-export interface IncludeServingSiteRequired {
+interface IncludeServingSiteRequired {
   /** {@link listSites}'s own output — unmodified, and every entry becomes `registered`. */
   sites: readonly SiteListEntry[];
   /** {@link describeSiteBinding}'s output for the SAME `cwd`/`env`, so the two agree about which
@@ -326,12 +327,11 @@ function readServingDirStat({ dir, stat: statDir }: { dir: string; stat: (dir: s
  * @complexity O(1).
  */
 function describeUnregisteredServingSite(binding: SiteBinding, stat: fs.Stats): ServingSiteListEntry {
-  const born = stat.birthtimeMs > 0 ? stat.birthtime : stat.mtime;
   return {
     name: binding.name,
     dir: binding.dir,
     displayName: binding.name,
-    createdAt: born.toISOString(),
+    createdAt: createdAtFromStat(stat),
     active: true,
     registration: "unregistered",
   };
@@ -502,11 +502,11 @@ function listServedSiteOnly(binding: SiteBinding): SiteListEntry[] {
   }
 }
 
-export interface ListSitesForBindingRequired {
+interface ListSitesForBindingRequired {
   binding: SiteBinding;
 }
 
-export interface ListSitesForBindingOptional {
+interface ListSitesForBindingOptional {
   /** Defaults to {@link listSites}. Called with the binding's own base, never left to default. */
   listSites?: (optional?: ListSitesOptional) => readonly SiteListEntry[];
 }

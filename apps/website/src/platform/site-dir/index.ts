@@ -66,9 +66,6 @@ export {
   type SiteListEntry,
   type ServingSiteListEntry,
   type SiteRegistration,
-  type IncludeServingSiteRequired,
-  type ListSitesForBindingRequired,
-  type ListSitesForBindingOptional,
   type ListSitesOptional,
   type CreateSiteRequired,
   type CreateSitePort,
@@ -92,7 +89,7 @@ export { isSiteSwitcherEnabled } from "./site-switcher-enabled.js";
  * itself (`compareSchemaVersion`) stays boot-only, off this barrel (`no-deep-imports:platform/site-dir`
  * is `error`-severity).
  */
-export { runtimeSchemaVersion, isBundledSchemaIdentity, type RuntimeSchemaVersion } from "./schema-guard.js";
+export { runtimeSchemaVersion, isBundledSchemaIdentity } from "./schema-guard.js";
 /**
  * `findSiteKeyDependentData` joined 2026-09-29: the admin site key route (`server/inbound/**`)
  * reads it to report `"missing-with-data"` on every storage kind, and the boot callers inject it

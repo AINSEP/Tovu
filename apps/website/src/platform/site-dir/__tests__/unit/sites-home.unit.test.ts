@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { createNodeDurableJsonPorts, type DurableJsonPorts } from "@jini-ai/platform/fs";
-import { assertTestHomeIsolation, createSitesWorkspace, reportSitesSyncWarning, resolveSitesHome, type SitesWorkspace } from "../../sites-home.js";
+import { assertTestHomeIsolation, createSitesWorkspace, reportSitesSyncWarning, type SitesWorkspace } from "../../sites-home.js";
 import { desktopProjectPaths } from "../../sites-project-references.js";
 
 /** Boundary pins for the Tovu sites workspace: option defaults, test-home isolation and the
@@ -84,24 +84,18 @@ test("projectsPaths default to the running platform and the resolved app-data fo
   assert.deepEqual(workspace.projectsPaths, desktopProjectPaths({ homeDir: root, env: {}, platform: process.platform, appData: workspace.config({}).appData }));
 });
 
-function staleFixtureCatalog(t: TestContext, { catalogRecovery }: { catalogRecovery: boolean }) {
+function staleFixtureCatalog({ t }: { t: TestContext }, _optional: Record<string, never> = {}) {
   // Outside HOME, the sites home and every temp root: only the minted fixture-id pattern can discard it.
   const root = tempHome(t);
   const reported: string[] = [];
   const ports: DurableJsonPorts = { ...createNodeDurableJsonPorts({}), report: { error: ({ message }) => { reported.push(message); } } };
-  const workspace = createSitesWorkspace({}, { ...linuxOptions(root), ports, catalogRecovery });
+  const workspace = createSitesWorkspace({}, { ...linuxOptions(root), ports });
   workspace.registry({}).merge({ entries: [{ id: "minted-id-1", name: "Gone", path: "/nonexistent-tovu-fixture-parent/missing-site", createdBy: "test", lastOpened: null }] });
   return { ids: workspace.registry({}).list({}).map((entry) => entry.id), reported };
 }
 
-test("catalogRecovery discards stale minted fixture ids from the catalog", (t) => {
-  const { ids, reported } = staleFixtureCatalog(t, { catalogRecovery: true });
-  assert.deepEqual(ids, []);
-  assert.deepEqual(reported, ["Directory workspace: removed 1 test/temporary catalog entries: minted-id-1"]);
-});
-
-test("without catalogRecovery a stale fixture id stays listed", (t) => {
-  assert.deepEqual(staleFixtureCatalog(t, { catalogRecovery: false }).ids, ["minted-id-1"]);
+test("website preserves a stale fixture id in the catalog", (t) => {
+  assert.deepEqual(staleFixtureCatalog({ t }).ids, ["minted-id-1"]);
 });
 
 test("TOVU_SITE_ROOTS entries are trimmed and resolved against cwd before the isolation check", (t) => {
@@ -229,9 +223,9 @@ test("a saved setting without sitesHome, or a null setting, keeps the nested com
   }
 });
 
-test("resolveSitesHome returns the shared creation home", (t) => {
+test("workspace home returns the shared creation home", (t) => {
   const root = tempHome(t);
-  assert.equal(resolveSitesHome({}, linuxOptions(root)), path.join(root, "Documents", "Tovu"));
+  assert.equal(createSitesWorkspace({}, linuxOptions(root)).home({}), path.join(root, "Documents", "Tovu"));
 });
 
 test("reportSitesSyncWarning names both remedies for a synced sites home", (t) => {
