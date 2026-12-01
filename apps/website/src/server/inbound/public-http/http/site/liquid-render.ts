@@ -5,9 +5,8 @@ import { DEFAULT_SITE_TIME_ZONE, normalizeTimeZone } from "@jini-ai/cms/widgets/
 import { lintLiquidTemplate } from "#src/features/theme/liquid-allowlist";
 import type { SiteRenderContext } from "@jini-ai/cms/public-http/http/site/render-context";
 import { renderBlockSeam } from "./render/blocks.js";
-import { buildTemplateRenderData } from "./render/template-render-data.js";
+import { buildTemplateRenderData, readSandboxRenderInput } from "./render/template-render-data.js";
 import type { SandboxRenderResult } from "@jini-ai/sandbox/node-worker";
-import { readSandboxRenderInput } from "./sandbox-render-input.js";
 
 /**
  * @file The Liquid engine and the render logic `liquid-worker.ts` runs (ADR-020 Tier 2). Split out

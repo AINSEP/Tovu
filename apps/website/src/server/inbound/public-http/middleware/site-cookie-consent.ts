@@ -42,7 +42,7 @@ const documentOwner = createSiteConsentDocumentOwner({
 
 /** Adapters of the analytics plugins attached to this site, mounted under one path each.
  * A plugin that throws or is not configured contributes nothing. @complexity O(plugins). */
-export const siteConsentPlugins = ({ deps }: { deps: RouteDeps }, _optional = {}): readonly ConsentPluginContribution[] =>
+export const siteConsentPlugins = ({ deps }: { deps: Pick<RouteDeps, 'consentAdapters'> }, _optional = {}): readonly ConsentPluginContribution[] =>
   deps.consentAdapters?.({ base: PLUGIN_BASE }) ?? [];
 
 /** The site's receipt files: the same directory the old engine and readiness's storage check use. */
@@ -86,7 +86,7 @@ export const siteConsentDocumentAssets = ({ deps, request, scripts, static: stat
   documentAssets({ readPolicy: () => documentOwner.documentPolicy({ consent: deps.cookieConsent }), readDeclarations: () => documentOwner.documentDeclarations({ consent: deps.cookieConsent }),
     hasConsent: Boolean(deps.cookieConsent), preview: () => hasRequestRenderTheme({ response: request.res }),
     exporting: () => isStaticExportRequest(request), plugins: ({ live }) => documentPlugins({ live,
-      adapters: () => deps.consentAdapters?.({ base: PLUGIN_BASE }).map(item => item.adapter) ?? [],
+      adapters: () => siteConsentPlugins({ deps }).map(item => item.adapter),
       browserPlugins: () => deps.cookieConsent?.browserPlugins?.() ?? Promise.resolve([]),
       diagnosticsEnabled: () => browserDiagnosticsEnabled({ observability: deps.observability, consentSetting: TELEMETRY_CONSENT }, deps),
       diagnostics: () => ({ id: siteBrowserDiagnosticsBridge.id, kind: siteBrowserDiagnosticsBridge.kind, src: siteBrowserDiagnosticsBridge.src }),

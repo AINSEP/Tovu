@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { renderHandlebarsInSandbox } from "../handlebars-sandbox.js";
-import { renderLiquidInSandbox } from "../liquid-sandbox.js";
+import { renderHandlebarsInSandbox, renderLiquidInSandbox } from "../worker-sandbox.js";
 import type { SiteRenderContext } from "@jini-ai/cms/public-http/http/site/render-context";
 import { resolveDefaultTimeoutMs } from "../worker-sandbox.js";
 

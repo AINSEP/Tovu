@@ -17,14 +17,8 @@ import {
   resolveDefaultTimeoutMs as resolveWorkerTimeout,
   type WorkerFactory,
 } from "@jini-ai/sandbox/node-worker";
-import type { SiteRenderContext } from "@jini-ai/cms/public-http/http/site/render-context";
 import { resolveProductRoot } from "#src/platform/site-dir/product-root";
-
-/** Plain structured-cloneable payload shared by the Liquid and Handlebars workers. */
-export interface SandboxRenderInput {
-  source: string;
-  ctx: SiteRenderContext;
-}
+import type { SandboxRenderInput } from "./render/template-render-data.js";
 
 export interface SandboxOptions {
   timeoutMs?: number;
@@ -34,6 +28,8 @@ export interface SandboxOptions {
   /** Product installation root for a relocated compiled host; otherwise resolved in the parent. */
   productRoot?: string;
 }
+
+const THEME_WORKER_BASENAMES = ["handlebars-worker", "liquid-worker"];
 
 // Share the in-flight build as well as its result: concurrent cold renders must not
 // each spawn esbuild. A failed build remains rejected until this source process restarts.
@@ -67,7 +63,7 @@ async function compileSourceWorkers({ productRoot }: { productRoot: string }): P
     const esbuildSpecifier = "esbuild";
     const { build }: typeof import("esbuild") = await import(esbuildSpecifier);
     await build({
-      entryPoints: ["handlebars-worker.ts", "liquid-worker.ts"].map((file) => path.join(import.meta.dirname, file)),
+      entryPoints: THEME_WORKER_BASENAMES.map((basename) => path.join(import.meta.dirname, `${basename}.ts`)),
       outdir, bundle: true, platform: "node", format: "esm", packages: "external",
       plugins: [{ name: "tovu-source-imports", setup(build) {
         build.onResolve({ filter: /^#src\// }, (args) => ({ path: path.join(productRoot, "apps/website/src", `${args.path.slice(5)}.ts`) }));
@@ -136,7 +132,7 @@ export function resolveDefaultTimeoutMs(): number {
 export async function renderInWorkerSandbox({ workerBasename, errorLabel, input }: { workerBasename: string; errorLabel: string; input: SandboxRenderInput }, options: SandboxOptions = {}): Promise<string> {
   const isTsSource = import.meta.filename.endsWith(".ts");
   const productRoot = options.productRoot ?? resolveProductRoot({});
-  const isThemeWorker = workerBasename === "handlebars-worker" || workerBasename === "liquid-worker";
+  const isThemeWorker = THEME_WORKER_BASENAMES.includes(workerBasename);
   let workerDir = import.meta.dirname;
   if (isTsSource && isThemeWorker) {
     sourceWorkers ??= compileSourceWorkers({ productRoot });
@@ -157,4 +153,14 @@ export async function renderInWorkerSandbox({ workerBasename, errorLabel, input 
     scheduler: createNodeWorkerScheduler({}),
     capacity: themeWorkerCapacity,
   }, options);
+}
+
+/** The templated tier's lazy entry point. Liquid's compiler runs only in its worker. */
+export function renderLiquidInSandbox(input: SandboxRenderInput, options: SandboxOptions = {}): Promise<string> {
+  return renderInWorkerSandbox({ workerBasename: "liquid-worker", errorLabel: "Liquid", input }, options);
+}
+
+/** The Handlebars tier uses the same worker bounds for its compiler and template execution. */
+export function renderHandlebarsInSandbox(input: SandboxRenderInput, options: SandboxOptions = {}): Promise<string> {
+  return renderInWorkerSandbox({ workerBasename: "handlebars-worker", errorLabel: "Handlebars", input }, options);
 }
