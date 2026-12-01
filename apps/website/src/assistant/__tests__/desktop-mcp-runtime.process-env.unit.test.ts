@@ -8,7 +8,14 @@ const NAMES = ["TOVU_DESKTOP_MCP_URL", "TOVU_DESKTOP_MCP_TOKEN", "TOVU_DESKTOP_M
 const cap = { url: "http://127.0.0.1:4100/mcp", token: "a".repeat(64) };
 const handoff = "b".repeat(64);
 
-test("after startup-secret capture and first use of the process runtime, process.env holds none of the three names", async () => {
+test("after startup-secret capture and first use of the process runtime, process.env holds none of the three names", async t => {
+  const previous = NAMES.map(name => [name, process.env[name]] as const);
+  t.after(() => {
+    for (const [name, value] of previous) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
   Object.assign(process.env, { TOVU_DESKTOP_MCP_URL: cap.url, TOVU_DESKTOP_MCP_TOKEN: cap.token, TOVU_DESKTOP_MCP_HANDOFF_TOKEN: handoff });
   const { initializeStartupSecrets } = await import("#src/platform/secrets/startup-secrets");
   await initializeStartupSecrets();
@@ -21,4 +28,10 @@ test("after startup-secret capture and first use of the process runtime, process
   assert.equal(desktopMcpRuntime.handoffToken, handoff);
   assert.equal(await desktopMcpRuntime.bearerToken({ url: cap.url }), cap.token);
   assert.deepEqual(desktopMcpRuntime.connection({})?.launch, { url: cap.url, headers: {} });
+  // An authenticated repeat may confirm the pin, but must not replace its endpoint or token.
+  assert.equal(desktopMcpRuntime.accept(cap), true);
+  assert.equal(desktopMcpRuntime.accept({ url: "http://127.0.0.1:4999/mcp", token: "c".repeat(64) }), false);
+  assert.deepEqual(desktopMcpRuntime.connection({})?.launch, { url: cap.url, headers: {} });
+  assert.equal(await desktopMcpRuntime.bearerToken({ url: cap.url }), cap.token);
+  assert.equal(await desktopMcpRuntime.bearerToken({ url: "http://127.0.0.1:4999/mcp" }), undefined);
 });

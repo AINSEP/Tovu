@@ -224,6 +224,22 @@ test("tools outside the CMS target families, or without a target key, are return
   }
 });
 
+test("CMS tools without a schema or properties keep their original handler and perform no target lookup", async () => {
+  const { deps, log } = recordingDeps();
+  for (const inputSchema of [undefined, { type: "object" }]) {
+    const input = { id: "hello", slug: "new-slug" };
+    const original: ToolRegistration = {
+      descriptor: { id: "content_post_read", ...(inputSchema === undefined ? {} : { inputSchema }) },
+      policy: { authorize: () => "allow" }, handler: async ctx => ctx.input,
+    };
+    const [adapted] = applyContentTargetInputs({ registrations: [original], deps });
+    assert.equal(adapted, original);
+    assert.deepEqual(await adapted!.handler({ executionId: "schema-less", principal: { id: "reader" },
+      run: { id: "run" }, input, signal: new AbortController().signal }), { id: "hello", slug: "new-slug" });
+  }
+  assert.deepEqual(log, []);
+});
+
 test("a CMS-family tool the composed catalogs do not list is refused before any target lookup, never authorized under a guessed permission", async () => {
   const { deps, repo } = bareDeps();
   const authorized: unknown[] = [];

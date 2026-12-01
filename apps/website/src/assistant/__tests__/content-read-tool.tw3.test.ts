@@ -54,6 +54,15 @@ test('TW3 a list-lookup member that returns a non-object is a shape drift, not a
     /content-read-tool\.ts: 'backup_list_restore_points' returned a non-object result/);
 });
 
+test('a list lookup refuses an array result even when it carries the declared items property', async () => {
+  const result = Object.assign([], { items: [{ id: 'one' }] });
+  const [card] = deriveContentReadRegistrations({ sourceRegistrations: [source({ id: 'backup_list_restore_points', result })] });
+  assert.ok(card);
+  await assert.rejects(() => card.handler(context({ input: { id: 'one' } })) as Promise<unknown>, {
+    name: 'Error', message: "content-read-tool.ts: 'backup_list_restore_points' returned a non-object result",
+  });
+});
+
 test('TW3 a list-lookup skips non-record items rather than matching through them', async () => {
   const [card] = deriveContentReadRegistrations({ sourceRegistrations: [source({ id: 'taxonomy_list', result: { items: ['loose', { taxonomy: 'flat' }, { taxonomy: { id: 'tags' } }] } })] });
   assert.ok(card);

@@ -178,6 +178,32 @@ function fakeRes() {
     status(code: number) { res.statusCode = code; return res; }, json(body: unknown) { res.body = body; return res; } };
   return res;
 }
+
+test("the process daemon token survives env scrubbing while explicit env scopes stay independent", async t => {
+  const access = await freshDaemonAccess("process-daemon-holder-gap");
+  const previous = process.env[AGENT_DAEMON_TOKEN_ENV_VAR];
+  t.after(() => {
+    if (previous === undefined) delete process.env[AGENT_DAEMON_TOKEN_ENV_VAR];
+    else process.env[AGENT_DAEMON_TOKEN_ENV_VAR] = previous;
+  });
+  process.env[AGENT_DAEMON_TOKEN_ENV_VAR] = "operator-daemon-gap-token";
+  assert.equal(access.currentAgentDaemonToken({}), "operator-daemon-gap-token");
+  const token = access.ensureAgentDaemonToken({});
+  assert.equal(token, "operator-daemon-gap-token");
+  assert.equal(process.env[AGENT_DAEMON_TOKEN_ENV_VAR], undefined);
+  assert.equal(access.currentAgentDaemonToken({}), token);
+  assert.equal(access.ensureAgentDaemonToken({ env: process.env }), token);
+  assert.equal(access.currentAgentDaemonToken({ env: {} }), undefined);
+  assert.equal(access.currentAgentDaemonToken({ env: { [AGENT_DAEMON_TOKEN_ENV_VAR]: "other-scope" } }), "other-scope");
+  assert.equal(access.currentAgentDaemonToken({ env: { [AGENT_DAEMON_TOKEN_ENV_VAR]: "" } }), "");
+  const accepted = await run(access.requireAgentDaemonToken({}), fakeReq({ path: "/api/settings", headers: { authorization: `Bearer ${token}` } }));
+  assert.equal(accepted.nextCalls, 1);
+  assert.equal(accepted.nextError, undefined);
+  const refused = await run(access.requireAgentDaemonToken({ env: {} }), fakeReq({ path: "/api/settings", headers: { authorization: `Bearer ${token}` } }));
+  assert.equal(refused.res.statusCode, 503);
+  assert.equal(refused.nextCalls, 0);
+  assert.equal((refused.res.body as { code: string }).code, "AGENT_DAEMON_UNCONFIGURED");
+});
 async function run(handler: (req: never, res: never, next: (err?: unknown) => void) => unknown, req: never) {
   const res = fakeRes();
   let nextCalls = 0; let nextError: unknown;

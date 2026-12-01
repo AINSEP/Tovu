@@ -602,3 +602,20 @@ test("G3 remembered: a chat store failing with a non-Error value still runs the 
   assert.equal(warnings.length, 1);
   assert.match(warnings[0]!, /could not remember the "chat" approval for mcp__supabase__assistant_set_instructions; this call runs, the next one asks again — disk full$/);
 });
+
+test("G3 remembered: a failed grant reports the Error message, runs once and asks again", async t => {
+  const warnings = t.mock.method(console, "warn", () => {});
+  const chat: ConversationToolApprovalStore = {
+    has: async () => false,
+    grant: async () => { throw new Error("approval storage offline"); },
+  };
+  const h = harness({ always: new InMemoryExternalMcpToolApprovalRepo(), chat },
+    { approvals: { now: () => new Date("2026-11-30T00:00:00.000Z") } });
+  await callAndAnswer(h, "assistant_set_instructions", { decision: "confirm", choice: "chat" });
+  assert.deepEqual(h.sent, [{ name: "assistant_set_instructions", args: { name: "one" } }]);
+  assert.deepEqual(warnings.mock.calls.map(call => call.arguments), [[
+    '[external-mcp] could not remember the "chat" approval for mcp__supabase__assistant_set_instructions; this call runs, the next one asks again — approval storage offline',
+  ]]);
+  assert.equal(await runsWithoutCard(h, "assistant_set_instructions"), false);
+  assert.equal(h.sent.length, 1, "the next call must wait for a new approval");
+});

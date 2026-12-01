@@ -10,6 +10,7 @@ import {
 } from "../external-mcp-connection-source.js";
 import type { ExternalMcpServerRecord, ExternalMcpServerRepoPort } from "@jini-ai/core/contracts/hosted-mcp";
 import { InMemoryExternalMcpServerRepo } from "../../features/external-mcp/external-mcp-store.memory.js";
+import { saveExternalMcpServer } from "../../features/external-mcp/external-mcp-store.js";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
@@ -156,4 +157,50 @@ test("legacy desktop cleanup keeps suppression and emits redacted cause", async 
   assert.deepEqual(await source.resolve(), []);
   assert.match(warnings.join(" "), /legacy desktop MCP cleanup.*legacy lookup context/);
   assert.doesNotMatch(warnings.join(" "), /MCP_CLEANUP_CANARY/);
+});
+
+test("an owned desktop preserves a hosted connection with the legacy id", async () => {
+  const repo = new InMemoryExternalMcpServerRepo();
+  const keyring = new InMemoryKeyring();
+  const sealer = new AesGcmSecretSealer({ keyring });
+  const clock = { nowMs: () => Date.parse("2026-11-30T00:00:00.000Z") };
+  await saveExternalMcpServer({ repo, keyring, sealer, clock }, {
+    workspaceId: WORKSPACE, principalId: "owner", serverId: "tovu-desktop", label: "Hosted desktop",
+    enabled: true, transport: "streamable_http", authMode: "none", url: "https://desktop.example/mcp",
+    command: "", args: "", allowedToolNames: "inspect", writeAllowedToolNames: "",
+  });
+  const before = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: "tovu-desktop" });
+  assert.ok(before);
+  const source = createStoredExternalMcpConnectionSource(testSiteLayoutContext({ repo, sealer,
+    workspaceId: WORKSPACE, log: "[hosted-desktop]", desktopOwned: true,
+  }));
+  const result = await source.resolve();
+  assert.deepEqual(result.map(connection => ({ id: connection.config.connectionId, launch: connection.launch })),
+    [{ id: "tovu-desktop", launch: { url: "https://desktop.example/mcp", headers: {} } }]);
+  assert.deepEqual(await repo.findByServerId({ workspaceId: WORKSPACE, serverId: "tovu-desktop" }), before);
+  assert.deepEqual(source.failures(), []);
+});
+
+test("failed legacy deletion suppresses stdio admission while preserving unrelated connections", async t => {
+  const repo = new InMemoryExternalMcpServerRepo();
+  const keyring = new InMemoryKeyring();
+  const sealer = new AesGcmSecretSealer({ keyring });
+  const clock = { nowMs: () => Date.parse("2026-11-30T00:00:00.000Z") };
+  for (const serverId of ["tovu-desktop", "unrelated"]) {
+    await saveExternalMcpServer({ repo, keyring, sealer, clock }, {
+      workspaceId: WORKSPACE, principalId: "owner", serverId, enabled: true, transport: "stdio",
+      authMode: "none", command: "node", args: "", allowedToolNames: "inspect", writeAllowedToolNames: "",
+    });
+  }
+  const deletion = t.mock.method(repo, "deleteByServerId", async () => { throw new Error("cleanup database unavailable"); });
+  const warnings = t.mock.method(console, "warn", () => {});
+  const source = createStoredExternalMcpConnectionSource(testSiteLayoutContext({ repo, sealer,
+    workspaceId: WORKSPACE, log: "[delete-failure]", desktopOwned: true,
+  }));
+  assert.deepEqual((await source.resolve()).map(connection => connection.config.connectionId), ["unrelated"]);
+  assert.deepEqual(deletion.mock.calls.map(call => call.arguments), [[{ workspaceId: WORKSPACE, serverId: "tovu-desktop" }]]);
+  assert.equal((await repo.findByServerId({ workspaceId: WORKSPACE, serverId: "tovu-desktop" }))?.transport, "stdio");
+  assert.equal(warnings.mock.calls.length, 1);
+  assert.match(String(warnings.mock.calls[0]!.arguments[0]), /legacy desktop MCP cleanup unavailable; stdio admission suppressed .*cleanup database unavailable/);
+  assert.deepEqual(source.failures(), []);
 });

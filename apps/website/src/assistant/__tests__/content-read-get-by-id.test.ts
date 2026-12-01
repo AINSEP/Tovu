@@ -88,6 +88,15 @@ test("an id: the list member runs WITHOUT the id, and only the matching item com
   assert.deepEqual(list.inputs, [{}], "a list reader that refuses any input must not be handed the id");
 });
 
+test("a theme lookup retains active-theme context while removing unrelated rows and list counts", async () => {
+  const list = recordingList({ themes: THEMES, activeThemeId: "plain", total: 2, nextCursor: "next" });
+  const theme = card([fakeRegistration("theme_list", list.handler)], "content_read.theme");
+  assert.deepEqual(await theme.handler(executionContext({ id: "hb" })), {
+    activeThemeId: "plain", themes: [{ id: "hb", name: "HB", tier: "handlebars" }],
+  });
+  assert.deepEqual(list.inputs, [{}]);
+});
+
 test("the other list filters still pass through alongside the id", async () => {
   const list = recordingList({ themes: THEMES });
   const theme = card([fakeRegistration("theme_list", list.handler)], "content_read.theme");
@@ -128,6 +137,24 @@ test("a truncated list makes a miss inconclusive, and the message says so", asyn
     );
     return true;
   });
+});
+
+test("an empty next cursor makes a full-list miss conclusive", async () => {
+  const list = recordingList({ themes: THEMES, nextCursor: "" });
+  const theme = card([fakeRegistration("theme_list", list.handler)], "content_read.theme");
+  await assert.rejects(() => theme.handler(executionContext({ id: "missing" })) as Promise<unknown>, {
+    name: "ToolInputError", message: "theme 'missing' was not found — call content_read.theme without id to list valid ids",
+  });
+  assert.deepEqual(list.inputs, [{}]);
+});
+
+test("a miss on the final requested page stays inconclusive even without a next cursor", async () => {
+  const list = recordingList({ themes: THEMES, nextCursor: null });
+  const theme = card([fakeRegistration("theme_list", list.handler)], "content_read.theme");
+  await assert.rejects(() => theme.handler(executionContext({ id: "missing", cursor: "page-2" })) as Promise<unknown>, {
+    name: "ToolInputError", message: "theme 'missing' was not found on this page, so it may still exist. Call content_read.theme without id and cursor, keep the same filters, and follow nextCursor until null; retry the id with the matching page's cursor.",
+  });
+  assert.deepEqual(list.inputs, [{ cursor: "page-2" }]);
 });
 
 test("a list with two item families searches both, each by its own id field", async () => {
