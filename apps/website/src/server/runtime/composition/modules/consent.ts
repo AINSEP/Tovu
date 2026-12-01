@@ -31,8 +31,8 @@ export function registerAdminConsentRoutes({ errors, app, deps, service }: { err
     // Read per request, as the hand-written routes read `deps.authorize`.
     authorize: (params) => deps.authorize(params),
     consent: service,
-    readConsentRequest: ({ body, fields }) => readConsentRequest({ body, fields }),
-    consentRevisionToken: ({ input, key }) => consentRevisionToken({ input, key }),
+    readConsentRequest,
+    consentRevisionToken,
     isConsentConflict: (error) => error instanceof SiteConsentConflict,
   };
   // Registration order is the hand-written order (route-table pin). All "guarded" (`authorizeOrRespond`).

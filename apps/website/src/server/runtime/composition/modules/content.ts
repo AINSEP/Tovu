@@ -1,3 +1,4 @@
+import { adminRoutePortsWithoutEntityType } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { postListRoute } from "@jini-ai/cms/admin-http/routes/posts/list";
 import { postGetRoute } from "@jini-ai/cms/admin-http/routes/posts/get-by-id";
@@ -5,7 +6,6 @@ import { getAdminPostByIdOrSlug, listAdminPosts } from "#src/features/post/index
 import { hasPostBeenPublished } from "@jini-ai/cms/posts/post-slugs";
 import { PostNotFoundError } from "@jini-ai/cms/posts/post";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { toAdminPostResponse } from "@jini-ai/cms/admin-http/http/posts";
 import { registerAdminPostTemplatePreviewRoute, renderAuthorizedTemplatePreview } from "#src/server/inbound/admin-http/routes/posts/template-preview";
 import { TemplatePreviewRenderError } from "@jini-ai/cms/admin-http/routes/posts/template-preview-render";
@@ -206,19 +206,11 @@ export type ContentRouteDeps = Pick<
 
 export type ContentRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: ContentRouteDeps }, optional?: Record<string, never>) => void;
 
-/** The two port fields every posts read mount passes. `authorize` is read per request, as the
- *  hand-written routes read `deps.authorize`, so a test's later reassignment of it is still honoured.
- *  It drops the spec's `entityType`: these two routes never named one, and forwarding it would let a
- *  resource-scoped `content.read` grant match — an authorization change for the owner, not part of a move. */
-function postReadPortDeps({ deps }: { deps: ContentRouteDeps }, _options: Record<string, never> = {}): AdminJsonRoutePortDeps {
-  return { workspaceId: deps.workspaceId, authorize: ({ entityType: _entityType, ...params }) => deps.authorize(params) };
-}
-
 /** GET the workspace's posts (Jini spec `postListRoute`), behind `authorizeOrRespond` as before.
  *  `deps.postRepo` is read per request, so a test's later reassignment of it is still honoured. */
 export const registerAdminPostListRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute({ errors, app, spec: postListRoute, deps: {
-    ...postReadPortDeps({ deps }),
+    ...adminRoutePortsWithoutEntityType({ deps }),
     listPostResponses: async (input) => (await listAdminPosts({ deps: { repo: deps.postRepo }, input })).posts.map(toAdminPostResponse),
   } }, { failure: { operation: "routes/posts/list", code: "INTERNAL_ERROR" } });
 };
@@ -226,7 +218,7 @@ export const registerAdminPostListRoute: ContentRouteRegistrar = ({ errors, app,
 /** GET one post by id or slug (Jini spec `postGetRoute`), behind `authorizeOrRespond` as before. */
 export const registerAdminPostGetRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute({ errors, app, spec: postGetRoute, deps: {
-    ...postReadPortDeps({ deps }),
+    ...adminRoutePortsWithoutEntityType({ deps }),
     readPost: (input) => readAdminPost({ deps, input }),
     isPostNotFound: ({ err }) => err instanceof PostNotFoundError,
     // The host passes the classified not-found message through (the spec's required outward-copy port).

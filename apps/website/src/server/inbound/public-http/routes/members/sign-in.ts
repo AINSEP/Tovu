@@ -1,3 +1,4 @@
+import { MEMBER_SENDER_NOT_CONFIGURED_MESSAGE } from "#src/features/members/sign-in-copy";
 import { reportServerFailure } from "#src/server/inbound/shared/admin-failure";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import { SenderIdentityNotConfiguredError } from "#src/platform/mail/index";
@@ -28,6 +29,6 @@ export function memberSignInRefusal({ error }: { error: unknown }, _options = {}
   return memberSignInRefusalFor({
     error,
     isSenderNotConfigured: ({ error: candidate }) => candidate instanceof SenderIdentityNotConfiguredError,
-    senderNotConfiguredMessage: "Member sign-in is unavailable: email is not set up for this site.",
+    senderNotConfiguredMessage: MEMBER_SENDER_NOT_CONFIGURED_MESSAGE,
   });
 }

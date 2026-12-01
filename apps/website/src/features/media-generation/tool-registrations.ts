@@ -1,3 +1,4 @@
+import { MEDIA_CREDENTIAL_BINDINGS as mediaCredentialBindings } from "#src/features/media/provider-credential-bindings";
 import { UPLOAD_CAPS } from "@tovu/contracts/upload-limits";
 import { bindMediaGenerationTools } from "@jini-ai/cms/media/site-generation/tool-registrations";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
@@ -15,14 +16,11 @@ import { resolveProviderCredentialsFromEnv, type MediaGenerationRequest, type Me
 import { IMAGE_MODEL_IDS, imageModelIdsFrom } from "@jini-ai/integrations/media-providers/catalog";
 import { MEDIA_PROVIDER_ALIASES, MEDIA_PROVIDER_ENV_VARS, defaultGenerateMedia, buildNoCredentialError } from "./host-media-providers.js";
 import { issueCredentialSetup } from "#src/contracts/core/tool-failure-diagnostics";
-import { parseTovuStoreMeta, createTovuStoreVault } from "#src/platform/secrets/vault-kinds";
-import { CREDENTIAL_MESSAGES } from "@jini-ai/platform/secrets/credential-token";
 
-const MEDIA_CREDENTIAL_POLICY = { ownerKey: "tovu", legacyIds: { grok: ["xai-grok-imagine"] },
-  parseMeta: ({ meta }: { meta: unknown }) => parseTovuStoreMeta({ kind: "media-provider", meta }) as { baseUrl: string | null; model: string | null } };
-const MEDIA_CREDENTIAL_BINDINGS = { vaultPolicy: MEDIA_CREDENTIAL_POLICY,
-  storageMessage: CREDENTIAL_MESSAGES.storage,
-  createVault: (required: Omit<Parameters<typeof createTovuStoreVault>[0], "kind">) => createTovuStoreVault({ ...required, kind: "media-provider" }),
+const MEDIA_CREDENTIAL_BINDINGS = {
+  vaultPolicy: mediaCredentialBindings.vaultPolicy,
+  storageMessage: mediaCredentialBindings.storageMessage,
+  createVault: mediaCredentialBindings.createVault,
 };
 
 type ResolvePublicUrls = (

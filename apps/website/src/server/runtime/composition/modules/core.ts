@@ -61,7 +61,7 @@ export function createCoreModule({ deps, errors }: { deps: RouteDeps; errors: Ro
     name: "core",
     registerRoutes: ({ app }, _options = {}) => {
       registerHealthRoute({ errors, app });
-      registerHealthzRoute({ errors, app });
+      mountPublicJsonRoute({ errors, app, spec: healthzRoute, deps: {}, failure: { operation: "ops:healthz", visitorError: "The server couldn’t answer the health check." } });
       registerReadyzRoute({ app });
 
       // Unauthenticated by design and deliberately NOT under `/api/admin`: a source that has not
@@ -109,10 +109,4 @@ export function createCoreModule({ deps, errors }: { deps: RouteDeps; errors: Ro
  */
 export const registerHealthRoute: (required: RouteRegistration, optional?: Record<string, never>) => void = ({ errors, app }, _options = {}) => {
   mountPublicJsonRoute({ errors, app, spec: healthRoute, deps: {}, failure: { operation: "ops:health", visitorError: "The server couldn’t answer the health check." } });
-};
-
-/** `GET /healthz` — ADR-046 Phase 2 (SPEC-030 REQ-08): the same liveness answer as `/health` (the
- * Jini `healthzRoute` spec, which keeps that requirement's why-comment); see above. */
-export const registerHealthzRoute: (required: RouteRegistration, optional?: Record<string, never>) => void = ({ errors, app }, _options = {}) => {
-  mountPublicJsonRoute({ errors, app, spec: healthzRoute, deps: {}, failure: { operation: "ops:healthz", visitorError: "The server couldn’t answer the health check." } });
 };

@@ -1,6 +1,5 @@
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
-import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -12,7 +11,6 @@ import { startTestServer } from "#src/server/__tests__/helpers/http-test-server"
 import { createAdminNewsletterSendCampaignRoute, registerAdminNewsletterSendCampaignRoute } from "#src/server/runtime/composition/modules/newsletter";
 import { toSendPipelineDeps, type NewsletterRouteDeps } from "../deps.js";
 import type { SendPipelineDeps } from "@jini-ai/user-management/newsletter/send-pipeline";
-import type { RouteRegistrar } from "#src/server/routes/types";
 import type { PositionalMailer as MailerPort } from "@jini-ai/platform/mail";
 import type { CampaignRecord } from "@jini-ai/user-management/newsletter/types";
 
@@ -68,7 +66,7 @@ const smtpMailer = {
   },
 } as unknown as MailerPort;
 
-async function buildApp(register: (required: Parameters<RouteRegistrar>[0] & { errors: RouteErrorPorts }, optional?: Record<string, never>) => void = registerAdminNewsletterSendCampaignRoute) {
+async function buildApp(register: typeof registerAdminNewsletterSendCampaignRoute = registerAdminNewsletterSendCampaignRoute) {
   const routeErrors = createRouteIncidentReporter().errors;
   const base = createRouteDeps();
   const deps = {

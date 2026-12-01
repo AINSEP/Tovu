@@ -1,3 +1,4 @@
+import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
 
@@ -9,7 +10,6 @@ import type { CommentRepoPort, CommentWriteService } from "@jini-ai/cms/comments
 import { getCommentsSettings, setCommentsSettings } from "@jini-ai/cms/comments/site/settings";
 import { createSettingsPrincipalLookup } from "#src/features/settings/index";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 
@@ -73,42 +73,34 @@ export type AdminCommentsModerationQueueDeps = Pick<RouteDeps, "workspaceId" | "
 /** The moderation-actions registrar's deps (ADR-031 §6/§9, SPEC-033). */
 export type AdminCommentsModerateDeps = Pick<RouteDeps, "workspaceId" | "authorize"> & { commentWriteService: CommentWriteService };
 
-/** The two port fields every comments mount passes; `authorize` is read per request. */
-function commentsPortDeps({ deps }: { deps: Pick<RouteDeps, "workspaceId" | "authorize"> }, _options: Record<string, never> = {}): AdminJsonRoutePortDeps {
-  return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
-}
-
-/** These routes never consulted the publishing-credential override (`authorizeDirectOrRespond`). */
-const directMountOptions = (operation: string) => ({ authorization: "direct" as const, failure: { operation, code: "INTERNAL_ERROR" } });
-
 export function registerAdminCommentsModerationQueueRoute({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: AdminCommentsModerationQueueDeps }, _optional: Record<string, never> = {}): void {
   mountAdminJsonRoute({ errors, app, spec: commentsModerationQueueRoute, deps: {
-    ...commentsPortDeps({ deps }),
+    ...adminRoutePortDeps({ deps }),
     commentRepo: deps.commentRepo,
     // The admin surface's outward copy for a classified domain error is that error's own message.
     outwardErrorMessage: ({ error }) => error.message,
-  } }, directMountOptions("routes/comments/moderation-queue"));
+  } }, adminRouteMountOptions({ operation: "routes/comments/moderation-queue", authorization: "direct" }));
 }
 
 /** approve/spam/trash/restore first, then purge — the hand-written registrar's order. */
 export function registerAdminCommentsModerateRoutes({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: AdminCommentsModerateDeps }, _optional: Record<string, never> = {}): void {
-  const routeDeps = { ...commentsPortDeps({ deps }), commentWriteService: deps.commentWriteService };
+  const routeDeps = { ...adminRoutePortDeps({ deps }), commentWriteService: deps.commentWriteService };
   for (const spec of [...commentsModerationActionRoutes, commentsPurgeRoute]) {
-    mountAdminJsonRoute({ errors, app, spec, deps: routeDeps }, directMountOptions("routes/comments/moderate"));
+    mountAdminJsonRoute({ errors, app, spec, deps: routeDeps }, adminRouteMountOptions({ operation: "routes/comments/moderate", authorization: "direct" }));
   }
 }
 
 export const registerAdminCommentsGetSettingsRoute = ({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: CommentsModerationRouteDeps }, _optional: Record<string, never> = {}): void => {
   mountAdminJsonRoute({ errors, app, spec: commentsGetSettingsRoute, deps: {
-    ...commentsPortDeps({ deps }),
+    ...adminRoutePortDeps({ deps }),
     commentsSettingsReady: deps.commentsSettingsReady,
     getCommentsSettings: ({ workspaceId }) => getCommentsSettings({ settingsRepo: deps.settingsRepo }, { workspaceId }),
-  } }, directMountOptions("routes/comments/get-settings"));
+  } }, adminRouteMountOptions({ operation: "routes/comments/get-settings", authorization: "direct" }));
 };
 
 export const registerAdminCommentsPutSettingsRoute = ({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: CommentsModerationRouteDeps }, _optional: Record<string, never> = {}): void => {
   mountAdminJsonRoute({ errors, app, spec: commentsPutSettingsRoute, deps: {
-    ...commentsPortDeps({ deps }),
+    ...adminRoutePortDeps({ deps }),
     commentsSettingsReady: deps.commentsSettingsReady,
     // The admin surface's outward copy for a classified domain error is that error's own message.
     outwardErrorMessage: ({ error }) => error.message,
@@ -116,7 +108,7 @@ export const registerAdminCommentsPutSettingsRoute = ({ errors, app, deps }: { e
       { settingsRepo: deps.settingsRepo, clock: deps.clock, ids: deps.idGen, authorize: deps.authorize, principals: deps.principalRepo, createPrincipalLookup: createSettingsPrincipalLookup },
       input,
     ),
-  } }, directMountOptions("routes/comments/put-settings"));
+  } }, adminRouteMountOptions({ operation: "routes/comments/put-settings", authorization: "direct" }));
 };
 
 export function createCommentsModerationModule(deps: CommentsModerationRouteDeps): ServerModuleHandle<RouteRegistration> {

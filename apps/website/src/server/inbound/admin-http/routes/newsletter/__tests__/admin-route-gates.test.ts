@@ -1,6 +1,5 @@
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { assertAdminResponse } from "#src/server/inbound/admin-http/http/__tests__/assert-admin-response";
-import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -10,7 +9,6 @@ import type { NextFunction, Request, Response } from "express";
 
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { createCapturingResponse, extractRouteHandler, startTestServer } from "#src/server/__tests__/helpers/http-test-server";
-import type { RouteRegistrar } from "#src/server/routes/types";
 import { registerAdminNewsletterArchiveListRoute } from "#src/server/runtime/composition/modules/newsletter";
 import { registerAdminNewsletterCreateCampaignRoute } from "#src/server/runtime/composition/modules/newsletter";
 import { registerAdminNewsletterCreateSubscriptionRoute } from "#src/server/runtime/composition/modules/newsletter";
@@ -49,7 +47,7 @@ const VALID_CAMPAIGN_BODY = {
 
 interface RouteCase {
   name: string;
-  register: (required: Parameters<RouteRegistrar>[0] & { errors: RouteErrorPorts }, optional?: Record<string, never>) => void;
+  register: typeof registerAdminNewsletterSendCampaignRoute;
   method: "GET" | "POST" | "DELETE";
   path: string;
   /** The Express route pattern the registrar mounts, for direct handler extraction. */
@@ -156,7 +154,7 @@ for (const route of ROUTES) {
 }
 
 /** A host that mounts these registrars without a JSON body parser leaves `req.body` undefined. */
-function buildAppWithoutBodyParser(register: (required: Parameters<RouteRegistrar>[0] & { errors: RouteErrorPorts }, optional?: Record<string, never>) => void) {
+function buildAppWithoutBodyParser(register: typeof registerAdminNewsletterSendCampaignRoute) {
   const routeErrors = createRouteIncidentReporter().errors;
   const deps = { ...createRouteDeps(), authorize: async () => ({ allowed: true, reason: "matched" }) } as unknown as NewsletterRouteDeps;
   const app = express();

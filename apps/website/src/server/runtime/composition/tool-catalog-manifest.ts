@@ -1,3 +1,4 @@
+import { composePublishDestination } from "./publish-destination.js";
 import { buildContentDuplicationAgentToolCatalog } from '@jini-ai/cms/content-duplication/agent-tools';
 import { withPluginHookRefusals } from '@jini-ai/plugins/host/hook-refusals';
 import { requireAssetDestination, prepareAssetWrites, writeAssetFiles } from '@jini-ai/cms/asset-transfer/asset-destinations';
@@ -27,12 +28,8 @@ import { SharpImageTransformer } from "@jini-ai/cms/media/node";
 import { buildProjectKeyRegistrations } from "#src/features/project-keys/host-bindings";
 import { projectKeysRisk } from "@jini-ai/user-management/project-keys/tools";
 import { devRestartPortFromEnv } from "#src/platform/dev-supervisor/dev-restart";
-import { deployConfigGenerators } from "#src/features/deployments/index";
 import { findCandidateDestination } from "@jini-ai/devops/deploy/site/publish-candidate";
-import { PUBLISH_CANDIDATE_ORIGIN_KEY } from "#src/features/publish-trust/candidate-policy";
-import { nodeProvisioningFileIo } from "@jini-ai/cms/publish/trust/provisioning.node-io";
-import { COMMITTED_JSON_CODEC, createFileProvisioning, PUBLISH_TRUST_CONFIG_PATH, type PublishTrustProvisioningPort } from "@jini-ai/cms/publish/trust/provisioning";
-import { resolveCommittedConfigRoot } from "#src/features/publish-trust/host-settings";
+import type { PublishTrustProvisioningPort } from "@jini-ai/cms/publish/trust/provisioning";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
 import type { LoadPluginCredentialCards } from "@jini-ai/agent-plugins/connect";
 import path from "node:path";
@@ -464,15 +461,7 @@ export function installFirstPartyToolContributors(
     domain: "credential-copy", risk: credentialCopyDerivedRisk,
     build: (deps, surfaces) => buildCredentialCopyRegistrations({ deps, surfaces, saveNew: buildApiCredentialSaveHandlers({ routeDeps: deps, surfaces }).create }),
   } });
-  const candidatePaths = deployConfigGenerators.readBundledDeployConfigCandidatePaths({ sourceRoot: bundledPluginsRoot });
-  const committedRoot = resolveCommittedConfigRoot();
-  // Scan repo-relative configs against resolveCommittedConfigRoot, as the HTTP route does.
-  // Own-server mode starts wherever Electron was opened; bare process.cwd() would scan the wrong repo.
-  const findPublishCandidate = () => findCandidateDestination({ io: nodeProvisioningFileIo, resolvePath: ({ relative }) => path.join(committedRoot, relative), publicOriginKey: PUBLISH_CANDIDATE_ORIGIN_KEY }, { candidatePaths });
-  // The assembled committed-config port, resolved against the same root as `findPublishCandidate`
-  // and the HTTP route's own provisioning (`modules/publish-content.ts`), so an assistant-tool
-  // connect and a dialog connect never disagree about which file they wrote.
-  const publishTrustProvisioning = createFileProvisioning({ io: nodeProvisioningFileIo, codec: COMMITTED_JSON_CODEC, path: path.join(committedRoot, PUBLISH_TRUST_CONFIG_PATH) });
+  const { findCandidate: findPublishCandidate, provisioning: publishTrustProvisioning } = composePublishDestination({ sourceRoot: () => bundledPluginsRoot, order: "candidates-first" });
   installCredentialSaveTools(contributions);
   installWorkspaceToolContributors(contributions);
   if (routines) contributions.contributors.register({ contribution: contributeRoutineTools({ ...routines, requireHumanConfirm: requireRoutineHumanConfirm }) });
