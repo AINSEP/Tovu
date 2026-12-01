@@ -59,10 +59,6 @@ export interface AssistantAgentInventory {
   dispose(required: Record<string, never>, optional?: Record<string, never>): Promise<void>;
 }
 
-/** Defs the executor cannot drive stay out of the picker. Keep this list aligned with the
- * runtime's compatibility rules; its compatibility predicate is not publicly exported. */
-const UNSUPPORTED_AGENT_IDS = new Set<string>([]);
-
 /**
  * Test port for one available def's model list — `@jini-ai/agent-runtime`'s `probeAgentModels`, which runs
  * the def's own `fetchModels`/`listModels` (e.g. `claude`'s credential-free `initialize` probe,
@@ -98,7 +94,7 @@ async function probeAssistantAgents({ force = false }: { force?: boolean } = {},
   // this result instead of launching a separate model-only sweep for the chat picker.
   if (!modelProber) return runtime.detectAgents({}, { force });
   const results: DetectedAgent[] = [];
-  for (const def of defs.filter((candidate) => !UNSUPPORTED_AGENT_IDS.has(candidate.id))) {
+  for (const def of defs) {
     const launch = runtime.resolveAgentLaunch({ def });
     const modelResult = launch.launchPath
       ? await modelProber({ def }, { force, state: runtime.state, env: runtime.hostEnv })
@@ -185,7 +181,7 @@ export function createAssistantDetectionCache(
   const modelProber = agentModelProber;
   const detect: typeof detectAgents = detector ?? ((_input, options = {}) => probeAssistantAgents({ ...(options.force !== undefined ? { force: options.force } : {}) }, { modelProber, runtime, defs }));
   return createCliProbeCache({
-    initial: (): DetectedAgent[] => defs.filter((def) => !UNSUPPORTED_AGENT_IDS.has(def.id)).map((def) => {
+    initial: (): DetectedAgent[] => defs.map((def) => {
       const launch = runtime.resolveAgentLaunch({ def });
       return { ...def, available: Boolean(launch.launchPath), models: def.fallbackModels.filter(model => model.id !== "default"),
         modelsSource: "fallback", ...(launch.selectedPath ? { path: launch.selectedPath } : {}) };

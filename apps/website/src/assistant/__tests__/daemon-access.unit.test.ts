@@ -3,19 +3,19 @@ import test from "node:test";
 
 import {
   AGENT_DAEMON_TOKEN_ENV_VAR, createOwnedRunListHandler, createRunOwnerRegistry, createRunScopedCredentials,
-  DELEGATED_TOOL_CALLS_PATH, ensureAgentDaemonToken, isRunScopedRoute, requireAgentDaemonToken, requireRunOwnership,
+  DELEGATED_TOOL_CALLS_PATH, ensureAgentDaemonToken, requireAgentDaemonToken, requireRunOwnership,
   RUN_PRINCIPAL_HEADER,
 } from "../daemon-access.js";
 import { daemonRouteHost, mountJiniRoutes } from "#src/platform/express/jini-routes";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 
 /**
- * @file `isRunScopedRoute` — which daemon routes a run-scoped credential (as opposed to the host's
+ * @file `requireAgentDaemonToken` — which daemon routes a run-scoped credential (as opposed to the host's
  * full daemon token) may reach. The allow-list is method + exact path shape, so a matching path
  * under the wrong method, a deeper path, or an unlisted route must all be refused.
  */
 
-test("each allow-listed run-scoped route is accepted for its own method", () => {
+test("each allow-listed run-scoped route is accepted for its own method", async () => {
   for (const [method, path] of [
     ["GET", "/api/runs/run-1"],
     ["POST", "/api/runs/run-1/cancel"],
@@ -25,11 +25,11 @@ test("each allow-listed run-scoped route is accepted for its own method", () => 
     ["GET", "/api/agents"],
     ["POST", DELEGATED_TOOL_CALLS_PATH],
   ] as const) {
-    assert.equal(isRunScopedRoute({ method, path }), true, `${method} ${path}`);
+    assert.equal(await allowsRunScopedRequest({ method, path }), true, `${method} ${path}`);
   }
 });
 
-test("a listed path under another method, a deeper path, and an unlisted route are refused", () => {
+test("a listed path under another method, a deeper path, and an unlisted route are refused", async () => {
   for (const [method, path] of [
     ["DELETE", "/api/runs/run-1"],
     ["GET", "/api/runs/run-1/cancel"],
@@ -37,9 +37,19 @@ test("a listed path under another method, a deeper path, and an unlisted route a
     ["POST", "/api/runs"],
     ["GET", "/api/settings"],
   ] as const) {
-    assert.equal(isRunScopedRoute({ method, path }), false, `${method} ${path}`);
+    assert.equal(await allowsRunScopedRequest({ method, path }), false, `${method} ${path}`);
   }
 });
+
+/** Exercise the exact host middleware and real credential resolver for the full route matrix. */
+async function allowsRunScopedRequest({ method, path }: { method: string; path: string }, _options = {}): Promise<boolean> {
+  const credentials = createRunScopedCredentials({ principalOfLiveRun: ({ runId }) => runId === "run-1" ? "principal-a" : undefined });
+  const token = credentials.mint({ runId: "run-1" });
+  const gate = requireAgentDaemonToken({ env: { [AGENT_DAEMON_TOKEN_ENV_VAR]: "proxy-token" }, runScopedCallers: credentials });
+  const result = await run(gate, fakeReq({ method, path, body: { runId: "run-1" }, headers: { authorization: `Bearer ${token}` } }));
+  assert.equal(result.nextError, undefined);
+  return result.nextCalls === 1;
+}
 
 /**
  * `TOVU_TOOL_EXEC_TOKEN` (ADR-070): the server-side tool RPC secret lives in module memory, never in
@@ -132,7 +142,7 @@ test("the daemon attachment lookup refuses a run-scoped credential and answers t
 
 // L11 Stryker: dropping `^` or `$` from any allow-list regex survived — pin every anchor with a
 // prefixed, suffixed and extra-segment path per route.
-test("each allow-listed route refuses a prefixed path, a suffixed path and an extra segment", () => {
+test("each allow-listed route refuses a prefixed path, a suffixed path and an extra segment", async () => {
   for (const [method, path] of [
     ["GET", "/x/api/runs/run-1"], ["GET", "/api/runs/run-1/"], ["GET", "/api/runs/run-1/other"],
     ["POST", "/x/api/runs/run-1/cancel"], ["POST", "/api/runs/run-1/cancel/extra"], ["POST", "/api/runs/a/b/cancel"],
@@ -143,16 +153,16 @@ test("each allow-listed route refuses a prefixed path, a suffixed path and an ex
     ["POST", `/x${DELEGATED_TOOL_CALLS_PATH}`], ["POST", `${DELEGATED_TOOL_CALLS_PATH}/extra`], ["POST", `${DELEGATED_TOOL_CALLS_PATH}X`],
     ["GET", "/api/runs/"],
   ] as const) {
-    assert.equal(isRunScopedRoute({ method, path }), false, `${method} ${path}`);
+    assert.equal(await allowsRunScopedRequest({ method, path }), false, `${method} ${path}`);
   }
 });
 
-test("each allow-listed route is refused under the wrong method", () => {
+test("each allow-listed route is refused under the wrong method", async () => {
   for (const [method, path] of [
     ["POST", "/api/runs/run-1"], ["GET", "/api/runs/run-1/cancel"], ["POST", "/api/tools/t"], ["POST", "/api/components/c"],
     ["POST", "/api/active"], ["POST", "/api/agents"], ["GET", DELEGATED_TOOL_CALLS_PATH], ["get", "/api/active"],
   ] as const) {
-    assert.equal(isRunScopedRoute({ method, path }), false, `${method} ${path}`);
+    assert.equal(await allowsRunScopedRequest({ method, path }), false, `${method} ${path}`);
   }
 });
 

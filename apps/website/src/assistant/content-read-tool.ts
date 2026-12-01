@@ -549,11 +549,12 @@ function lookupCardDispatch({ card, list, lookup, byId }: {
   byId: ReadonlyMap<string, ToolRegistration>;
 }, _options = {}) {
   const listReg = sourceRegistration({ byId: byId, toolId: list.toolId });
+  const listSchema = registrationInputSchema({ registration: listReg });
   const get = lookupInList({ resource: card.resource, listToolId: list.toolId, lookup, list: listReg.handler });
   const handler = dispatchByIdPresence({ idProperty: lookup.idProperty, get, list: listReg.handler });
   const inputSchema = unionInputSchema(
-    { getSchema: listLookupIdSchema({ resource: card.resource, lookup, listSchema: registrationInputSchema({ registration: listReg }) }),
-    listSchema: registrationInputSchema({ registration: listReg }),
+    { getSchema: listLookupIdSchema({ resource: card.resource, lookup, listSchema }),
+    listSchema,
     idProperty: lookup.idProperty }, { sharedOnlyKeys: PEER_READ_KEYS },
   );
   return { memberIds: [list.toolId], handler, inputSchema };

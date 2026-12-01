@@ -1,9 +1,10 @@
+import { ASK_CHOICE_ANSWER_TICKET_PARAM } from "@jini-ai/mcp/tools/ask-choice";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import { buildToolIndex, handleToolCall, type McpToolDef } from '@jini-ai/mcp';
 
-import { ASK_CHOICE_ANSWER_TICKET_PARAM, ASK_CHOICE_TOOL_ID, buildAskChoiceRegistrations } from '../ask-choice-tool.js';
+import { ASK_CHOICE_TOOL_ID, buildAskChoiceRegistrations } from '../ask-choice-tool.js';
 import { executeRegisteredTool } from './fixtures/execute-registered-tool.js';
 
 /** Owner-reported chat inputs must reach the real gate through typed MCP validation, render the

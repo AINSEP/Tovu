@@ -109,7 +109,6 @@ export {
 export type {
   AdminExecutionCredentialRepoPort,
   AdminExecutionCredentialRecord,
-  AdminExecutionCredentialView,
 } from "./execution-credential-store.js";
 export { InMemoryAdminExecutionCredentialRepo } from "./execution-credential-store.memory.js";
 
@@ -143,7 +142,6 @@ export { AGENT_DAEMON_TOKEN_ENV_VAR, ensureAgentDaemonToken, ensureToolExecToken
 // Process-spawning daemon lifecycle belongs to server/runtime/lifecycle/daemon-supervisor.ts;
 // re-exporting it here would create an assistant -> server dependency. The pure respawn policy
 // remains public so the supervisor and its tests share crash-loop/backoff decisions.
-export { createRespawnPolicy } from "./daemon-respawn-policy.js";
 export { isMcpUiToolCallAllowed, isMcpUiToolCallPermitted } from "./mcp-ui-tool-calls.js";
 export { MCP_UI_TOOL_CALLS_PATH } from "./mcp-ui-tool-calls-route.js";
 // `UIResource`/`MCP_UI_MIME_TYPE` are the MCP-UI wire-format contract `mcp-ui.ts` declares —

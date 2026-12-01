@@ -1,3 +1,4 @@
+import { EXTERNAL_MCP_MANAGE_PERMISSION } from "@jini-ai/mcp/external/agent-tools";
 import { toolMetadata } from '@jini-ai/core/tool-metadata/external-mcp';
 import { buildConfirmationSurface } from "@jini-ai/ui/mcp-ui/surfaces";
 import type { UIResource, UIResourceUri } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
@@ -79,17 +80,6 @@ import type { ExternalMcpServerRecord, ExternalMcpServerRepoPort } from "@jini-a
 
 export const EXTERNAL_MCP_REAUTH_PROMPT_TOOL_ID = "external_mcp_reauth_prompt";
 
-/**
- * The same permission `features/external-mcp/agent-tools.ts`'s `EXTERNAL_MCP_MANAGE_PERMISSION`
- * declares, and the admin OAuth HTTP routes gate on (`server/inbound/admin-http/routes/external-mcp/
- * guard.ts`). Restated as a literal rather than imported: that module already imports FROM
- * `#src/assistant/index` (its own `deps.ts` header), so this file — which lives in `assistant/` —
- * importing back from it would close a cycle. Reusing the STRING (not the binding) is what keeps the
- * two gates from drifting, the same reasoning that file's own header gives for restating ITS copy
- * rather than importing the HTTP route's.
- */
-const EXTERNAL_MCP_MANAGE_PERMISSION = "admin.integrations.manage";
-
 const INPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -150,10 +140,6 @@ export interface ExternalMcpReauthToolDeps {
   authorize(input: { ctx: Parameters<ToolHandler>[0]; serverId: string }): Promise<void>;
 }
 
-function reauthSurfaceUri({ exchangeId }: { exchangeId: string }, _optional = {}): UIResourceUri {
-  return `ui://tovu/external-mcp-reauth/${exchangeId}` as UIResourceUri;
-}
-
 /**
  * Builds the notice dialog. A single "Got it" button, no `cancel` tool action — matches
  * `confirmation.ts`'s own doc ("cancel... stays optional because a non-destructive confirmation has
@@ -162,7 +148,7 @@ function reauthSurfaceUri({ exchangeId }: { exchangeId: string }, _optional = {}
 function buildReauthSurface(input: { exchangeId: string; expiresAtMs: number; label: string; settingsLink: string }): UIResource {
   const { exchangeId, expiresAtMs, label, settingsLink } = input;
   return buildConfirmationSurface({
-    uri: reauthSurfaceUri({ exchangeId: exchangeId }),
+    uri: `ui://tovu/external-mcp-reauth/${exchangeId}` as UIResourceUri,
     title: `Reconnect ${label}`,
     description:
       `"${label}"'s sign-in has expired. The assistant cannot renew it from chat — open Settings → ` +
@@ -270,14 +256,12 @@ function buildReauthOutcome(input: {
   answer: Awaited<ReturnType<typeof resolveReauthAcknowledgement>>;
 }) {
   const { serverId, label, currentStatus, answer } = input;
+  const notice = { promptShown: true, serverId, label, currentStatus };
   if (!answer.acknowledged) {
     return {
-      promptShown: true,
+      ...notice,
       acknowledged: false,
       reason: answer.reason,
-      serverId,
-      label,
-      currentStatus,
       note:
         answer.reason === "expired"
           ? `The administrator did not respond to the reconnect notice for "${label}" before it expired.`
@@ -285,11 +269,8 @@ function buildReauthOutcome(input: {
     };
   }
   return {
-    promptShown: true,
+    ...notice,
     acknowledged: true,
-    serverId,
-    label,
-    currentStatus,
     note:
       currentStatus === "connected"
         ? `"${label}" is reconnected. Retry the original failed call now.`

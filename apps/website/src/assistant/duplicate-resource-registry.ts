@@ -1,16 +1,10 @@
+import { createContributionRegistry } from "@jini-ai/core/contribution-registry";
 /**
  * @file Resource-owned duplication handlers for content_duplicate. A generic tool dispatches
  * to each resource's own copy implementation instead of requiring a bespoke duplicate tool per resource.
  *
- * Modeled directly on `tool-contribution-registry.ts` — same module-level ordered list, same
- * `register*`/`list*`/`reset*ForTests` trio, same "last registration wins, replacing by key rather
- * than appending" semantics for accidental double-registration, same reasoning (ADR-006/ADR-009 §3:
- * hooks and registries are exempt from the rule-of-two) for why this is a plain module rather than a
- * class or DI container. Deliberately a SEPARATE registry rather than a second field bolted onto
- * `ToolContributor`: a resource's "how do I copy myself" contribution and its "what tools do I
- * expose" contribution are different concerns with different consumers (`content_duplicate` alone
- * reads this one; `buildAssistantToolRegistrations` reads `ToolContributor`s) — conflating them would
- * make a resource that wants only one of the two carry a meaningless field for the other.
+ * Contributions are replaced by resource in registration order using Jini's registry.
+ * Duplication handlers remain separate from the general tool contributions.
  *
  * Why `assistant/` owns this file rather than a `features/` package, mirroring
  * `tool-contribution-registry.ts`'s own identical reasoning: {@link DuplicateResourceHandlerContributor}
@@ -37,7 +31,9 @@ import type { AssistantToolRegistryDeps } from "./tool-registrations.js";
 import type { DuplicateResourceHandlerContributor } from "@jini-ai/core/contracts/site/assistant-tool-contributions";
 
 // The host binds registration, storage and listing to the same deps; no dependency erasure.
-let contributors: DuplicateResourceHandlerContributor<AssistantToolRegistryDeps>[] = [];
+const contributors = createContributionRegistry<DuplicateResourceHandlerContributor<AssistantToolRegistryDeps>, string>({
+  keyOf: ({ contribution }) => contribution.resource,
+});
 
 /**
  * Registers one resource's duplicate contribution, called once by a composition root during the
@@ -48,20 +44,15 @@ let contributors: DuplicateResourceHandlerContributor<AssistantToolRegistryDeps>
  * that legitimately re-registers. Registration order is otherwise preserved.
  */
 export function registerDuplicateResourceHandler(contributor: DuplicateResourceHandlerContributor<AssistantToolRegistryDeps>, _optional = {}): void {
-  const existing = contributors.findIndex((candidate) => candidate.resource === contributor.resource);
-  if (existing >= 0) {
-    contributors[existing] = contributor;
-    return;
-  }
-  contributors.push(contributor);
+  contributors.register({ contribution: contributor });
 }
 
 /** Every resource contributor registered so far, in registration order. */
 export function listDuplicateResourceHandlers(_required = {}, _optional = {}): readonly DuplicateResourceHandlerContributor<AssistantToolRegistryDeps>[] {
-  return contributors;
+  return contributors.list({});
 }
 
 /** Test-only reset of the module-level registry (mirrors `resetToolContributorsForTests`). */
 export function resetDuplicateResourceHandlersForTests(): void {
-  contributors = [];
+  contributors.clear({});
 }

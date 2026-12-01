@@ -46,28 +46,18 @@ import { buildComponentCatalogQuery, chartCatalogManifests } from "./component-c
  * headless manifests (`chartCatalogManifests`) because it cannot import a React chart package.
  */
 
-export const SEARCH_COMPONENTS_TOOL_ID = "search_components";
-export const DESCRIBE_COMPONENT_TOOL_ID = "describe_component";
+export const SEARCH_COMPONENTS_TOOL_ID = searchComponentsTool.name;
+export const DESCRIBE_COMPONENT_TOOL_ID = describeComponentTool.name;
 
-/** Mirrors `@jini-ai/http-kit`'s `component-catalog.ts` (`MAX_SEARCH_LIMIT`/`DEFAULT_SEARCH_LIMIT`)
- *  and `byok-tool-surface.ts`'s identical re-declaration of `search_tools`' own bounds — same
- *  reasoning as that file's comment: the values are the contract this schema states to the model, so
- *  restating them here (rather than importing a private const) keeps the enforced bound and the
- *  documented one from silently drifting apart. */
+// Handler repair keeps the existing host bounds; field definitions come from Jini.
 const SEARCH_LIMIT_MAX = 25;
 const SEARCH_LIMIT_DEFAULT = 10;
 
-/** The model-facing descriptions and schema shapes deliberately match `@jini-ai/mcp`'s
- *  `component-catalog-tools.ts` word for word: a model that has learned either surface's contract
- *  must not have to relearn a second dialect for the other, the same parity `byok-tool-surface.ts`'s
- *  own `META_TOOL_DESCRIPTORS` keeps with `@jini-ai/mcp`'s tool-catalog defs. The description texts
- *  are therefore read from those defs rather than restated; only this registry's extra `clamp`
- *  repair declaration and the limit bounds above are local. */
-function mcpPropertyDescription({ tool, key }: { tool: typeof searchComponentsTool; key: string }, _optional = {}): string {
-  const property = (tool.inputSchema.properties as Record<string, { description: string } | undefined>)[key];
-  // A missing def is a drift between this registry and @jini-ai/mcp; fail at load, not with a blank description.
+/** Read the shared field schema, retaining the host's fail-fast check for descriptor drift. */
+function mcpInputProperty({ tool, key }: { tool: typeof searchComponentsTool; key: string }, _optional = {}): Record<string, unknown> {
+  const property = (tool.inputSchema.properties as Record<string, Record<string, unknown> | undefined>)[key];
   if (!property) throw new Error(`@jini-ai/mcp ${tool.name} has no "${key}" input property to describe.`);
-  return property.description;
+  return property;
 }
 
 export const componentCatalogAgentToolCatalog: AgentToolDefinition[] = [
@@ -77,21 +67,11 @@ export const componentCatalogAgentToolCatalog: AgentToolDefinition[] = [
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },
     inputSchema: {
-      type: "object",
+      ...searchComponentsTool.inputSchema,
       properties: {
-        query: {
-          type: "string",
-          description: mcpPropertyDescription({ tool: searchComponentsTool, key: "query" }),
-        },
-        limit: {
-          type: "integer",
-          minimum: 1,
-          maximum: SEARCH_LIMIT_MAX, clamp: true,
-          description: `Max hits to return (1-${SEARCH_LIMIT_MAX}). Optional, defaults to ${SEARCH_LIMIT_DEFAULT}.`,
-        },
+        query: mcpInputProperty({ tool: searchComponentsTool, key: "query" }),
+        limit: { ...mcpInputProperty({ tool: searchComponentsTool, key: "limit" }), clamp: true },
       },
-      required: ["query"],
-      additionalProperties: false,
     },
   },
   {
@@ -100,12 +80,8 @@ export const componentCatalogAgentToolCatalog: AgentToolDefinition[] = [
     sideEffects: "none",
     authorization: { permission: "admin.assistant.use" },
     inputSchema: {
-      type: "object",
-      properties: {
-        id: { type: "string", description: mcpPropertyDescription({ tool: describeComponentTool, key: "id" }) },
-      },
-      required: ["id"],
-      additionalProperties: false,
+      ...describeComponentTool.inputSchema,
+      properties: { id: mcpInputProperty({ tool: describeComponentTool, key: "id" }) },
     },
   },
 ];
