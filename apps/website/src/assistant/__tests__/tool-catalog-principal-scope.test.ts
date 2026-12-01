@@ -39,7 +39,7 @@ function mount() {
     const headers: Record<string, string> = { host: "localhost:7456" };
     if (token) headers.authorization = `Bearer ${token}`;
     const response = await route.handler({ request: new Request(url, { headers }), params, locals: {} });
-    return { status: response.status, body: await response.json() as { hits?: { id: string }[] } };
+    return { status: response.status, body: await response.json() as { hits?: { id: string }[]; error?: { code: string } } };
   };
 }
 
@@ -86,4 +86,17 @@ test("a bearer whose tracked run ended no longer has a discovery principal", () 
   assert.throws(() => resolvePrincipal({ request }), {
     message: "tool discovery needs a live run; no principal could be resolved for this request",
   });
+});
+
+test("describing an absent tool stays missing for both principals without hiding a registered reader", async () => {
+  const call = mount();
+  for (const token of ["tok-full", "tok-reader"]) {
+    assert.equal((await call(token, "/api/tools/:id", { id: "site_read" })).status, 200);
+    const missing = await call(token, "/api/tools/:id", { id: "site_missing" });
+    assert.equal(missing.status, 404, token);
+    assert.ok(missing.body.error);
+    assert.equal(missing.body.error.code, "NOT_FOUND");
+    assert.equal(missing.body.hits, undefined);
+    assert.equal((await call(token, "/api/tools/:id", { id: "site_read" })).status, 200);
+  }
 });

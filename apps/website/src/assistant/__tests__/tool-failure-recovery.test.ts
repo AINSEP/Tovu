@@ -616,3 +616,16 @@ test('credential diagnostics refuse secret-shaped prefills before model output',
   assert.throws(() => issueCredentialSetup({ setupToolId: SET_TOKEN_TOOL_ID, prefill: { token: 'value' } }, {}), { message: 'Credential setup accepts only non-secret metadata.' });
   assert.throws(() => issueCredentialSetup({ setupToolId: SET_TOKEN_TOOL_ID, prefill: { label: 'sk-' + 'A1b2C3d4E5f6G7h8I9j0' } }, {}));
 });
+
+test("an unknown original tool propagates its executor error without opening a recovery exchange", async () => {
+  const inner = routedExecutor({});
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const executor = withToolFailureRecovery({ inner, surfaceExchanges, registry: fakeRegistry([]) }, {});
+
+  await assert.rejects(
+    executor.execute({ principal: PRINCIPAL, run: RUN, toolId: ORIGINAL_TOOL_ID, input: ORIGINAL_INPUT }),
+    { name: "Error", message: 'unknown tool "fake_make_request"' },
+  );
+  assert.deepEqual(inner.calls, [{ toolId: ORIGINAL_TOOL_ID, input: ORIGINAL_INPUT }]);
+  assert.equal(surfaceExchanges.size(), 0);
+});

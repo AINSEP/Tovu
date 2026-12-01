@@ -59,13 +59,14 @@ function build() {
     const url = new URL(path.replace(/:(\w+)/g, (_m, name: string) => params[name] ?? ""), "http://localhost:7456");
     if (!params.id) url.searchParams.set("q", "notes");
     const response = await route.handler({ request: new Request(url, { headers: { host: "localhost:7456", authorization: `Bearer ${token}` } }), params, locals: {} });
-    return { status: response.status, body: await response.json() as { hits?: { id: string }[] } };
+    return { status: response.status, body: await response.json() as { hits?: { id: string }[]; error?: { code: string } } };
   };
-  return { writes, discover, executor };
+  return { writes, discover, executor, dispose: catalog.dispose };
 }
 
-test("a read-only principal cannot see write tools and cannot invoke them (the full principal can do both)", async () => {
-  const { writes, discover, executor } = build();
+test("a read-only principal cannot see write tools and cannot invoke them (the full principal can do both)", async t => {
+  const { writes, discover, executor, dispose } = build();
+  t.after(dispose);
 
   // Premise: the tool genuinely exists and the full principal can see and run it, so a pass below
   // is the read-only gate working and not an empty catalog or a broken handler.
@@ -90,4 +91,24 @@ test("a read-only principal cannot see write tools and cannot invoke them (the f
   const allowed = await executor.execute({ principal: FULL, run: RUN, toolId: "notes_wipe", input: {} });
   assert.equal(allowed.status, "completed");
   assert.equal(writes.length, 1, "the full principal's write really ran, so the refusal above was the gate");
+});
+
+test("an unknown bearer cannot discover tools or poison the next authenticated request", async t => {
+  const { writes, discover, dispose } = build();
+  t.after(dispose);
+  const rejected = await discover("tok-stranger", "/api/tools/search");
+  assert.equal(rejected.status, 500);
+  assert.ok(rejected.body.error);
+  assert.equal(rejected.body.error.code, "INTERNAL_ERROR");
+  assert.equal(rejected.body.hits, undefined);
+
+  const reader = await discover("tok-reader", "/api/tools/search");
+  assert.equal(reader.status, 200);
+  assert.ok(reader.body.hits);
+  assert.deepEqual(reader.body.hits.map(hit => hit.id), ["notes_list"]);
+  const full = await discover("tok-full", "/api/tools/search");
+  assert.equal(full.status, 200);
+  assert.ok(full.body.hits);
+  assert.deepEqual(full.body.hits.map(hit => hit.id).sort(), ["notes_list", "notes_wipe"]);
+  assert.deepEqual(writes, []);
 });

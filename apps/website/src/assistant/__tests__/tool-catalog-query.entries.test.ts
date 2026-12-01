@@ -67,8 +67,9 @@ for (const [id, currentId, purpose] of [
     assert.equal(catalog.describe({ id: "content_read.unknown" }), null);
   });
 
-  test(`describe_tool HTTP path: ${id} describes the sub-read or points to ${currentId}`, async () => {
+  test(`describe_tool HTTP path: ${id} returns guidance to ${currentId} without a callable schema`, async t => {
     const { catalog } = await realToolCatalog();
+    t.after(catalog.dispose);
     const current = catalog.describe({ id: currentId });
     assert.ok(current?.inputSchema, `${currentId} must be registered in the real catalog`);
 
@@ -85,13 +86,14 @@ for (const [id, currentId, purpose] of [
     const result = await toolCatalogDescribeRoute.handle({ input: parsed.value, deps, context });
 
     assert.ok(result.ok, `describe_tool(${id}) must return actionable guidance, got ${JSON.stringify(result)}`);
-    if (result.value.inputSchema != null) {
-      assert.deepEqual(result.value.inputSchema, current.inputSchema);
-      assert.match(result.value.description, purpose);
-    } else {
-      // 238f6ba46 made content_read a namespace: the pointer must name the exact card.
-      assert.ok(result.value.description.includes(currentId), `guidance must name ${currentId}`);
-    }
+    // Retired ids are guidance only; accepting a schema would permit an unregistered alias call.
+    assert.deepEqual(result.value, {
+      id, source: "content",
+      description: `${id} was renamed to ${currentId}. Describe ${currentId} for its inputs, then call that exact id.`,
+      targetToolIds: [currentId],
+    });
+    assert.equal(result.value.inputSchema, undefined);
+    assert.match(current.description, purpose);
   });
 }
 
