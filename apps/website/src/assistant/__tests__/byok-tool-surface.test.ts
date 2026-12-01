@@ -396,6 +396,10 @@ test("READ-ONLY PARITY: a read-only-constrained principal cannot see or dispatch
   assert.equal(result.isError, true, "BYOK's dispatch must refuse a write tool for a read-only-constrained principal, same as the daemon stack");
   assert.match(textOf(result), /was denied for this caller/);
   assert.equal(writeCalls, 0, "the gate must refuse BEFORE the handler runs, not merely report failure after a real write");
+  // The same registration must work when only the caller's constraint changes.
+  const allowed = await s.executeMetaTool({ principal: PRINCIPAL, run: RUN, call: call("execute_delegated_tool", { toolId: "fake_write_tool_readonly_probe", input: {} }) });
+  assert.deepEqual(allowed, { content: '{"wrote":true}' });
+  assert.equal(writeCalls, 1, "a constrained call must not disable this tool for ordinary callers");
 });
 
 test("READ-ONLY PARITY: the identical dispatch from an UNCONSTRAINED principal is unaffected — byte-identical to before this gate existed", async () => {
@@ -1253,33 +1257,51 @@ test("with no federation, an mcp__ id the registry does not know is reported as 
   assert.equal(textOf(result), 'ToolExecutor: unknown tool "mcp__ghost__tool". Use search_tools to find a valid tool id.');
 });
 
-test("an installed-skills refresh that reports a change makes a tool it registered searchable on the next call", async () => {
+test("an installed-skills refresh that reports a change makes its tool searchable and executable on repeated calls", async () => {
+  const executions: unknown[] = [];
   const s = createByokToolSurface(Object.assign(fakeRouteDeps(), { reporter: testToolReporter() }), { contributions, registerInstalledExtensions: async ({ registry }, _optional = {}) => {
     Object.assign(registry, { refreshInstalledSkills: async () => {
       if (!s.registry.has({ toolId: "branch_pin_refreshed_skill" })) {
-        s.registry.register({ descriptor: { id: "branch_pin_refreshed_skill", description: "Zyxwv refreshed skill probe", readOnly: true, inputSchema: { type: "object" } }, policy: { authorize: () => "allow" }, handler: async () => ({}) });
+        s.registry.register({ descriptor: { id: "branch_pin_refreshed_skill", description: "Zyxwv refreshed skill probe", readOnly: true,
+          inputSchema: { type: "object", properties: { value: { type: "string" } }, required: ["value"] } },
+          policy: { authorize: () => "allow" }, handler: async ctx => { executions.push(ctx.input); return { refreshed: ctx.input }; } });
       }
       return true;
     } });
   } });
   const result = await s.executeMetaTool({ principal: PRINCIPAL, run: RUN, call: call("search_tools", { query: "Zyxwv refreshed skill probe" }) });
   assert.equal((JSON.parse(textOf(result)) as { hits: Array<{ id: string }> }).hits[0]?.id, "branch_pin_refreshed_skill");
+  const executed = await s.executeMetaTool({ principal: PRINCIPAL, run: RUN, call: call("execute_delegated_tool", { toolId: "branch_pin_refreshed_skill", input: { value: "first" } }) });
+  assert.deepEqual(executed, { content: '{"refreshed":{"value":"first"}}' });
+  const repeated = await s.executeMetaTool({ principal: PRINCIPAL, run: RUN, call: call("search_tools", { query: "Zyxwv refreshed skill probe" }) });
+  assert.deepEqual(JSON.parse(textOf(repeated)), JSON.parse(textOf(result)));
+  assert.equal(s.registry.list({}).filter(tool => tool.id === "branch_pin_refreshed_skill").length, 1);
+  assert.deepEqual(executions, [{ value: "first" }]);
 });
 
 // The catalog re-seeds itself whenever the registry revision moves (`buildToolCatalogQuery`), so a
 // refresh that registers a tool yet reports `false` still surfaces it — the explicit rebuild in
 // `executeMetaTool` is belt-and-braces, not the only path.
-test("an installed-skills refresh that reports no change still leaves a tool it registered searchable", async () => {
+test("an installed-skills refresh that reports no change still leaves its tool searchable and executable on repeated calls", async () => {
+  const executions: unknown[] = [];
   const s = createByokToolSurface(Object.assign(fakeRouteDeps(), { reporter: testToolReporter() }), { contributions, registerInstalledExtensions: async ({ registry }, _optional = {}) => {
     Object.assign(registry, { refreshInstalledSkills: async () => {
       if (!s.registry.has({ toolId: "branch_pin_unrefreshed_skill" })) {
-        s.registry.register({ descriptor: { id: "branch_pin_unrefreshed_skill", description: "Qxjvb unrefreshed skill probe", readOnly: true, inputSchema: { type: "object" } }, policy: { authorize: () => "allow" }, handler: async () => ({}) });
+        s.registry.register({ descriptor: { id: "branch_pin_unrefreshed_skill", description: "Qxjvb unrefreshed skill probe", readOnly: true,
+          inputSchema: { type: "object", properties: { value: { type: "string" } }, required: ["value"] } },
+          policy: { authorize: () => "allow" }, handler: async ctx => { executions.push(ctx.input); return { refreshed: ctx.input }; } });
       }
       return false;
     } });
   } });
   const result = await s.executeMetaTool({ principal: PRINCIPAL, run: RUN, call: call("search_tools", { query: "Qxjvb unrefreshed skill probe" }) });
   assert.equal((JSON.parse(textOf(result)) as { hits: Array<{ id: string }> }).hits[0]?.id, "branch_pin_unrefreshed_skill");
+  const executed = await s.executeMetaTool({ principal: PRINCIPAL, run: RUN, call: call("execute_delegated_tool", { toolId: "branch_pin_unrefreshed_skill", input: { value: "second" } }) });
+  assert.deepEqual(executed, { content: '{"refreshed":{"value":"second"}}' });
+  const repeated = await s.executeMetaTool({ principal: PRINCIPAL, run: RUN, call: call("search_tools", { query: "Qxjvb unrefreshed skill probe" }) });
+  assert.deepEqual(JSON.parse(textOf(repeated)), JSON.parse(textOf(result)));
+  assert.equal(s.registry.list({}).filter(tool => tool.id === "branch_pin_unrefreshed_skill").length, 1);
+  assert.deepEqual(executions, [{ value: "second" }]);
 });
 
 /** A typed OAuth service double: only `tokenResolver` is reachable from federation's roster read;
@@ -1460,6 +1482,9 @@ test("T2 typed dispatch rechecks authorization and cannot promote a hidden write
   assert.equal((await constrained.executeTool(call("describe_tool", { id: "t2_revocable" }))).isError, true);
   assert.equal(constrained.getToolSnapshot().length, 3);
   assert.equal((await constrained.executeTool(call("describe_tool", { id: "trash_empty" }))).isError, true);
+  permitted = true;
+  assert.deepEqual(await turn.executeTool(call("t2_revocable", { id: "restored" })), { content: "wrote" });
+  assert.equal(executions, 1, "a denial must not remain cached after the same policy grants access again");
 });
 
 test("T2 typed reads attenuate nested writes through the existing executor", async () => {
@@ -1478,6 +1503,9 @@ test("T2 typed reads attenuate nested writes through the existing executor", asy
   const result = await turn.executeTool(call("t2_nested_read", {}));
   assert.equal(JSON.parse(textOf(result)).status, "denied");
   assert.equal(writes, 0);
+  const direct = await s.executeMetaTool({ principal: PRINCIPAL, run: RUN, call: call("execute_delegated_tool", { toolId: "t2_nested_write", input: {} }) });
+  assert.deepEqual(direct, { content: "unsafe" });
+  assert.equal(writes, 1, "attenuation belongs to the typed read, not to the nested tool's registration");
 });
 
 test("T2 typed calls preserve images, batches, failures and cancellation through the shared mapper", async () => {

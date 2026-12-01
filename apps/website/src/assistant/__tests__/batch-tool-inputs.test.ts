@@ -140,12 +140,22 @@ test("a tool that already takes an 'items' field is refused at composition time"
   assert.throws(() => batchDescriptorFor({ descriptor: fakeRegistration("tool_x", async () => ({}), schema).descriptor, tool: { toolId: "tool_x" } }), /already has an 'items' input/);
 });
 
-test("applyBatchInputs wraps only the listed tools and returns every other registration as the same object", () => {
-  const listed = fakeRegistration("tool_x", async () => ({}));
-  const other = fakeRegistration("tool_y", async () => ({}));
+test("applyBatchInputs wraps only the listed tools and returns every other registration as the same object", async () => {
+  const listed = fakeRegistration("tool_x", async ctx => ({ listed: ctx.input }));
+  const other = fakeRegistration("tool_y", async ctx => ({ other: ctx.input }));
   const [wrappedListed, sameOther] = applyBatchInputs({ registrations: [listed, other] }, { tools: [{ toolId: "tool_x" }, { toolId: "absent_tool" }] });
   assert.notEqual(wrappedListed, listed);
   assert.equal(sameOther, other);
+  assert.deepEqual(await invokeRegistration(wrappedListed!, executionContext({ themeId: "t", items: [{ path: "a.css" }, { path: "b.css" }] })), {
+    batch: true, outcome: "completed", total: 2, succeeded: 2, failed: 0,
+    results: [
+      { index: 0, ok: true, result: { listed: { themeId: "t", path: "a.css" } } },
+      { index: 1, ok: true, result: { listed: { themeId: "t", path: "b.css" } } },
+    ],
+  });
+  assert.deepEqual(await invokeRegistration(sameOther!, executionContext({ themeId: "t", path: "untouched.css" })), {
+    other: { themeId: "t", path: "untouched.css" },
+  });
 });
 
 function productionContributions() {

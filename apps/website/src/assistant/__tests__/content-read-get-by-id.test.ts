@@ -193,6 +193,9 @@ test("a card with a hand-written get keeps dispatching to it; the list is never 
   assert.deepEqual(await redirect.handler(executionContext({ id: "r-1" })), { redirect: { id: "r-1" } });
   assert.deepEqual(getInputs, [{ id: "r-1" }]);
   assert.deepEqual(list.inputs, []);
+  assert.deepEqual(await redirect.handler(executionContext({})), { redirects: [] });
+  assert.deepEqual(list.inputs, [{}], "a get must not pin later selector-free calls to the get member");
+  assert.deepEqual(getInputs, [{ id: "r-1" }], "listing after a get must not invoke the get member again");
 });
 
 // ---------------------------------------------------------------------------
