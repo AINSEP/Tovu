@@ -31,9 +31,9 @@ type ActiveThemeBag = { readonly "active-theme": ActiveThemePublishPorts };
  * counter.
  */
 
-export const ACTIVE_THEME_ID = "site";
+const ACTIVE_THEME_ID = "site";
 
-export interface ActiveThemeRow {
+interface ActiveThemeRow {
   readonly id: string;
   readonly label: string;
   readonly themeId: string;
@@ -45,11 +45,6 @@ export interface ActiveThemeRow {
 }
 
 type Ports = ActiveThemeBag["active-theme"];
-
-/** @complexity O(themes). */
-function installedTheme({ ports, themeId }: { ports: Ports; themeId: string }, _optional = {}): DiscoveredThemeView | undefined {
-  return ports.themes.find((t) => t.status === "valid" && themeIdCandidates({ id: themeId }).includes(t.manifest.id));
-}
 
 /** @complexity O(1). */
 function nameOf({ theme }: { theme: DiscoveredThemeView | undefined }, _optional = {}): string | null {
@@ -63,7 +58,8 @@ async function findActiveTheme({ ports, workspaceId, id }: { ports: Ports; works
   const record = await ports.presentation.findByWorkspaceId({ workspaceId });
   if (!record) return null;
   const themeId = RENAMED_THEME_IDS[record.activeThemeId] ?? record.activeThemeId;
-  const theme = installedTheme({ ports, themeId });
+  const candidates = themeIdCandidates({ id: themeId });
+  const theme = ports.themes.find((entry) => entry.status === "valid" && candidates.includes(entry.manifest.id));
   return { id, label: themeId, themeId, tree: theme ? `${path.basename(path.dirname(theme.dir))}/${path.basename(theme.dir)}` : null, themeName: nameOf({ theme }), version: Date.parse(record.updatedAt) || 0 };
 }
 

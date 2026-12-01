@@ -154,7 +154,6 @@ function buildImportThemeFileHandler(
 
 export function buildImportThemeFileRegistrations(
   routeDeps: ImportThemeFileToolDeps,
-  _surfaces?: AssistantSurfaceDeps,
 ): ToolRegistration[] {
   return protectThemeFileTools({ deps: routeDeps, catalog: CATALOG_BY_ID, registrations: buildDomainRegistrations({ metadata: toolMetadata,
     domain: "theme-import-file",

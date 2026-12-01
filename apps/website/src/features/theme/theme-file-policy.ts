@@ -171,6 +171,12 @@ export type ThemeFileWriteScope =
   | { readonly kind: "editable" }
   | { readonly kind: "generated-readonly"; readonly reason: string };
 
+/** Match the path spelling chosen by the caller. Writes normalize first, while inventory uses literal disk names. */
+export function isCompiledThemeEditablePath({ relativePath, sourceDir }: { relativePath: string; sourceDir: string | undefined }, _optional = {}): boolean {
+  return relativePath === "theme.json" ||
+    (sourceDir !== undefined && (relativePath === sourceDir || relativePath.startsWith(`${sourceDir}/`)));
+}
+
 export function resolveThemeFileWriteScope(
   required: { manifest: Pick<ThemeManifest, "build">; relativePath: string },
   _optional: Record<string, never> = {}
@@ -183,10 +189,7 @@ export function resolveThemeFileWriteScope(
   // handing back write permission on a built theme's GENERATED tree, which is the ADR-020 §5 refusal
   // this function exists to make.
   const normalized = normalizedPathSegments({ relativePath }).join("/");
-  if (normalized === "theme.json") return { kind: "editable" };
-
-  const sourceDir = manifest.build.sourceDir;
-  if (sourceDir !== undefined && (normalized === sourceDir || normalized.startsWith(`${sourceDir}/`))) {
+  if (isCompiledThemeEditablePath({ relativePath: normalized, sourceDir: manifest.build.sourceDir })) {
     return { kind: "editable" };
   }
 

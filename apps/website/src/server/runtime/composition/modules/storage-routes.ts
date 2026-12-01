@@ -9,7 +9,7 @@ import type { CleanupPreviewStore } from "@jini-ai/core/contracts/storage";
 import type { RetentionPassResult, RetentionPolicyOutcome } from "@jini-ai/platform/retention";
 import { createStorageRoutes } from "@jini-ai/platform/retention/routes";
 
-import { createStorageCleanupGate, type StorageCleanupGate } from "#src/features/storage/cleanup-gate";
+import { createStorageCleanupGate, PROTECTED_STORAGE_CLASSES, type StorageCleanupGate } from "#src/features/storage/cleanup-gate";
 import type { SiteStoragePath, SiteStorageReport } from "#src/features/storage/measure";
 import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
 import type { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
@@ -47,8 +47,6 @@ interface MountStorageRoutesRequired {
   adminPorts: { errors: RouteErrorPorts; mount: typeof mountAdminJsonRoute; deps: AdminJsonRoutePortDeps; origin: OriginContext };
 }
 
-/** Everything the owner keeps by hand; no request may name one of these for cleanup. */
-const PROTECTED_CLASSES: ReadonlySet<string> = new Set(["chats", "chat", "revisions", "screenshots", "media", "uploads", "content", "yours"]);
 export const PROTECTED_CONTENT_MESSAGE = "Tovu never cleans up your chats, revisions, screenshots or media automatically. Remove them yourself from their own screens.";
 const INVALID_CLASS_MESSAGE = "Storage cleanup only covers caches, derived files and old copies.";
 
@@ -81,7 +79,7 @@ function parseCleanupDryRun({ value }: { value: unknown }): boolean {
 
 function parseCleanupClasses({ classes }: { classes: unknown }): string[] {
   if (!Array.isArray(classes) || classes.some(kind => typeof kind !== "string")) invalid("List the kinds of storage to clean up as words.");
-  if ((classes as string[]).some(kind => PROTECTED_CLASSES.has(kind))) rejectRoute({ status: 400, code: "PROTECTED_CONTENT", error: PROTECTED_CONTENT_MESSAGE });
+  if ((classes as string[]).some(kind => PROTECTED_STORAGE_CLASSES.has(kind))) rejectRoute({ status: 400, code: "PROTECTED_CONTENT", error: PROTECTED_CONTENT_MESSAGE });
   return classes as string[];
 }
 

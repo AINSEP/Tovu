@@ -87,7 +87,7 @@ export interface DuplicateThemeResult {
 }
 
 /** Omitted mode preserves the full-copy API used by the admin Duplicate action. */
-export interface DuplicateThemeOptions {
+interface DuplicateThemeOptions {
   newId?: string;
   stagingSuffix?: () => string;
   mode?: "full" | "structure-only";

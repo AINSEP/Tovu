@@ -8,12 +8,19 @@ import { buildSourceControlProvider } from "./provider-registry.js";
 
 export const SOURCE_CONTROL_CREDENTIAL_DEPS = { CREDENTIAL_MESSAGES, CredentialInputError, normalizeCredentialToken, credentialScopes, credentialCreateTarget, abortGuardedCredentialRepo };
 
-export type SourceControlCredentialWriteDeps = Omit<Deps, "deps" | "assertCredentialFreeField" | "isProjectKeyCreateConflictError" | "buildSourceControlProvider">;
+export const sourceControlCredentialWritePolicy = {
+  deps: SOURCE_CONTROL_CREDENTIAL_DEPS,
+  assertCredentialFreeField,
+  buildSourceControlProvider,
+  isProjectKeyCreateConflictError: (error: unknown): error is ProjectKeyCreateConflictError => error instanceof ProjectKeyCreateConflictError,
+};
+
+export type SourceControlCredentialWriteDeps = Omit<Deps, keyof typeof sourceControlCredentialWritePolicy>;
 
 export function createSourceControlCredential({ deps, input }: { deps: SourceControlCredentialWriteDeps; input: Parameters<typeof create>[0]["input"] }, _options = {}) {
-  return create({ deps: { ...deps, deps: SOURCE_CONTROL_CREDENTIAL_DEPS, assertCredentialFreeField, buildSourceControlProvider, isProjectKeyCreateConflictError: (error): error is ProjectKeyCreateConflictError => error instanceof ProjectKeyCreateConflictError }, input });
+  return create({ deps: { ...deps, ...sourceControlCredentialWritePolicy }, input });
 }
 
 export function updateSourceControlCredential({ deps, input }: { deps: SourceControlCredentialWriteDeps; input: Parameters<typeof update>[0]["input"] }, _options = {}) {
-  return update({ deps: { ...deps, deps: SOURCE_CONTROL_CREDENTIAL_DEPS, assertCredentialFreeField, buildSourceControlProvider, isProjectKeyCreateConflictError: (error): error is ProjectKeyCreateConflictError => error instanceof ProjectKeyCreateConflictError }, input });
+  return update({ deps: { ...deps, ...sourceControlCredentialWritePolicy }, input });
 }

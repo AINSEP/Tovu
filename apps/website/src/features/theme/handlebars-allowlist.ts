@@ -261,8 +261,7 @@ function handleBlockStatement({ node, depth, violations }: { node: HbsNode; dept
     violations.push(`disallowed block helper "${name}"`);
   }
   walkParamsAndHash({ node, depth, violations });
-  walkHandlebarsNodes({ nodes: node.program?.body ?? [], depth: depth + 1, violations });
-  walkHandlebarsNodes({ nodes: node.inverse?.body ?? [], depth: depth + 1, violations });
+  walkChildBodies({ node, depth, violations });
 }
 
 /** `MustacheStatement` (`{{expr}}`/`{{{expr}}}`): refuse raw output outside the allowlisted
@@ -307,14 +306,13 @@ function handleDecoratorStatement({ node, violations }: { node: HbsNode; depth: 
   violations.push(`disallowed decorator "${pathText({ path: node.path })}"`);
 }
 
-// Unknown statement kind: contribute no usage, but never let a nested body escape review because
-// the wrapper was unrecognized.
-function handleUnknownStatement({ node, depth, violations }: { node: HbsNode; depth: number; violations: string[] }, _optional = {}): void {
+/** Review both branches of a block, including when the surrounding statement kind is unrecognized. */
+function walkChildBodies({ node, depth, violations }: { node: HbsNode; depth: number; violations: string[] }, _optional = {}): void {
   walkHandlebarsNodes({ nodes: node.program?.body ?? [], depth: depth + 1, violations });
   walkHandlebarsNodes({ nodes: node.inverse?.body ?? [], depth: depth + 1, violations });
 }
 
-/** Every node kind is dispatched explicitly here, and {@link handleUnknownStatement} (the
+/** Every known node kind is dispatched explicitly here, and {@link walkChildBodies} (the
  * fallback for any type absent from this table) descends into `program`/`inverse` rather than
  * ignoring the node — so a construct this walker does not recognize can still never hide an
  * unreviewed block body beneath it. A lookup table rather than a `switch` because the branch
@@ -341,7 +339,7 @@ function walkHandlebarsNodes({ nodes, depth, violations }: { nodes: HbsNode[]; d
 
   for (const node of nodes) {
     const handler = node.type !== undefined ? STATEMENT_HANDLERS[node.type] : undefined;
-    (handler ?? handleUnknownStatement)({ node, depth, violations });
+    (handler ?? walkChildBodies)({ node, depth, violations });
   }
 }
 
