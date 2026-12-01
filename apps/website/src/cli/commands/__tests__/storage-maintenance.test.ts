@@ -211,6 +211,7 @@ test("storage-clean error log carries the incident id and no raw error message",
   assert.ok(!text.includes("sk-ant-api03") && !text.includes("/home/owner"), text);
 });
 
+// The retired compactor stays absent from both the command tree and capabilities.
 function storageProgram() {
   const out = capture();
   const exits: number[] = [];

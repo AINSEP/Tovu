@@ -52,11 +52,6 @@ function installedTheme({ ports, themeId }: { ports: Ports; themeId: string }, _
 }
 
 /** @complexity O(1). */
-function treeOf({ theme }: { theme: DiscoveredThemeView | undefined }, _optional = {}): string | null {
-  return theme ? `${path.basename(path.dirname(theme.dir))}/${path.basename(theme.dir)}` : null;
-}
-
-/** @complexity O(1). */
 function nameOf({ theme }: { theme: DiscoveredThemeView | undefined }, _optional = {}): string | null {
   const name: unknown = theme?.manifest.name;
   return typeof name === "string" && name.trim().length > 0 ? name.trim() : null;
@@ -69,7 +64,7 @@ async function findActiveTheme({ ports, workspaceId, id }: { ports: Ports; works
   if (!record) return null;
   const themeId = RENAMED_THEME_IDS[record.activeThemeId] ?? record.activeThemeId;
   const theme = installedTheme({ ports, themeId });
-  return { id, label: themeId, themeId, tree: treeOf({ theme }), themeName: nameOf({ theme }), version: Date.parse(record.updatedAt) || 0 };
+  return { id, label: themeId, themeId, tree: theme ? `${path.basename(path.dirname(theme.dir))}/${path.basename(theme.dir)}` : null, themeName: nameOf({ theme }), version: Date.parse(record.updatedAt) || 0 };
 }
 
 /** Plain refusal, rewritten for the owner by `ui/report-rows.ts`. */
@@ -98,7 +93,7 @@ export const contributeActiveThemePublish = (): PublishContentContributor<Active
       if (!auth.allowed) {
         throw new PublishContentApplyRowError({ rowOutcome: "blocked", message: `principal '${principalId}' is not authorized for 'theme.set' (${auth.reason})` });
       }
-      const available = writableThemeIds({ themes: [...ports.themes] });
+      const available = writableThemeIds({ themes: ports.themes });
       const activeThemeId = themeIdCandidates({ id: themeId }).find((candidate) => available.includes(candidate));
       if (!activeThemeId) throw new PublishContentApplyRowError({ rowOutcome: "blocked", message: notInstalled({ themeId }) });
       const { settings } = await setActiveTheme({

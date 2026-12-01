@@ -26,7 +26,6 @@ import {
 } from "../../contracts/core/gated-mutations/gateway.js";
 import { humanConfirmedToolHandler } from "#src/contracts/core/human-confirm";
 import { refuseUnexpectedKeysPort } from "@jini-ai/core";
-import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { toSlug } from "@jini-ai/cms/html/site/slug";
 import type { PostRepoPort } from "@jini-ai/cms/posts/post";
@@ -38,8 +37,6 @@ import {
   type EntryRecordLookupPort,
 } from "@jini-ai/cms/taxonomy";
 import type { TaxonomyListPort, TermListPort, EntryTermRepoPort, TaxonomyRepoPort, TaxonomyRevisionRepoPort, TermRepoPort, ImportableTermRepoPort, UnassignableEntryTermRepoPort } from "@jini-ai/cms/taxonomy";
-import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
-import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 
 /**
  * The exact slice of the route-deps bag Taxonomy's tool handlers read. Declared structurally
@@ -160,8 +157,8 @@ function toPackageDeps({ routeDeps }: { routeDeps: TaxonomyToolDeps }, { mutatio
 }
 
 export function buildTaxonomyRegistrations(
-  { routeDeps }: { routeDeps: TaxonomyToolDeps },
-  { surfaces = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) }, mutationActor }: TaxonomyToolChannel & { surfaces?: AssistantSurfaceDeps } = {},
+  { routeDeps, surfaces }: { routeDeps: TaxonomyToolDeps; surfaces: AssistantSurfaceDeps },
+  { mutationActor }: TaxonomyToolChannel = {},
 ): ToolRegistration[] {
   return withToolMetadata({ registrations: buildTaxonomyToolRegistrations({ deps: toPackageDeps({ routeDeps }, { mutationActor }), surfaces, catalog: taxonomyAgentToolCatalog }, { hostReads: contentReadVocabulary }), metadata: toolMetadata });
 }
@@ -175,5 +172,5 @@ export function buildTaxonomyRegistrations(
  * one-directional `taxonomy -> assistant` call closes no new cycle).
  */
 export function contributeTaxonomyTools(_required: Record<string, never> = {}, channel: TaxonomyToolChannel = {}): ToolContributor<TaxonomyToolDeps, AssistantSurfaceDeps> {
-  return { domain: "taxonomy", build: (routeDeps, surfaces) => buildTaxonomyRegistrations({ routeDeps }, { surfaces, mutationActor: channel.mutationActor }), risk: taxonomyDerivedRisk };
+  return { domain: "taxonomy", build: (routeDeps, surfaces) => buildTaxonomyRegistrations({ routeDeps, surfaces }, { mutationActor: channel.mutationActor }), risk: taxonomyDerivedRisk };
 }

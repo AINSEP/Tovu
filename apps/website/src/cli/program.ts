@@ -115,8 +115,7 @@ function registerStorageCommands(program: Command): void {
       await runTokenSignInPluginsCommand({});
     });
 
-  // ST-7b.T: `compaction` is deliberately not bound. Until G1–G3 clear, the CLI has no `compact` command and
-  // `storage capabilities` does not advertise it, so neither the desktop app nor normal boot can start one.
+  // Compaction was never bound; the storage group exposes only its shipped operations.
   registerStorageGroup({ program, stdout: process.stdout, env: process.env, setExitCode: code => { process.exitCode = code; } }, {});
 
   // Registered next to `init` deliberately: the two are the only ways a directory becomes servable,

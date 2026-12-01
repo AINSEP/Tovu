@@ -141,6 +141,7 @@ export function runStorageCapabilitiesCommand(
   { stdout }: { stdout: Stdout },
   { json = false }: { json?: boolean } = {},
 ): readonly string[] {
+  // Compaction was never bound and has been retired.
   const operations = ["report", "move", "clean"];
   stdout.write(json ? `${JSON.stringify({ operations })}\n` : `Storage operations: ${operations.join(", ")}\n`);
   return operations;

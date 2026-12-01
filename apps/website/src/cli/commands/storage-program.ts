@@ -1,9 +1,9 @@
 import type { Command } from "commander";
 import { runStorageMoveCommand } from "./storage-move.js";
 import { runStorageReportCli } from "./storage-report.js";
-import {
-  runStorageCapabilitiesCommand, runStorageCleanCli,
-} from "./storage-maintenance.js";
+import { runStorageCapabilitiesCommand, runStorageCleanCli } from "./storage-maintenance.js";
+
+/** The storage report, move, clean and capabilities commands. */
 
 type Stdout = { write(chunk: string): unknown };
 

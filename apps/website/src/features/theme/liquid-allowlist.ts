@@ -196,11 +196,6 @@ interface WalkableNode {
   collection?: { lhs?: { content?: unknown }; rhs?: { content?: unknown } };
 }
 
-/** Records `node`'s own tag name, if it has one. */
-function collectNodeTag({ node, tags }: { node: WalkableNode; tags: Set<string> }, _optional = {}): void {
-  if (typeof node.name === "string") tags.add(node.name);
-}
-
 /** Records the filters applied directly to `node.value` (an `Output` node's own `{{ x | filter }}` chain). */
 function collectNodeValueFilters({ node, filters }: { node: WalkableNode; filters: Set<string> }, _optional = {}): void {
   for (const filter of node.value?.filters ?? []) filters.add(filter.name);
@@ -252,7 +247,7 @@ function drainChildren(node: WalkableNode): WalkableNode[] | undefined {
  */
 function collectLiquidUsage({ nodes, tags, filters, rangeViolations }: { nodes: WalkableNode[]; tags: Set<string>; filters: Set<string>; rangeViolations: string[] }, _optional = {}): void {
   for (const node of nodes) {
-    collectNodeTag({ node, tags });
+    if (typeof node.name === "string") tags.add(node.name);
     collectNodeValueFilters({ node, filters });
     collectNodeArgumentFilters({ node, filters });
     collectForRangeViolation({ node, rangeViolations });

@@ -1,75 +1,36 @@
-export { discoverThemes, discoverAllBuiltInThemes, findTheme, findStoredTheme, validThemeIds, rescanThemes, duplicateThemeIds, nextAvailableThemeId } from "./theme-discovery.js";
-export { loadTheme, type ThemeTokens, type DiscoveredTheme } from "./theme.js";
-export { resolveTemplateId, resolveLiquidTemplateId, resolveHandlebarsTemplateId, type ThemeManifest, type ThemeBuildInfo, type ThemeTier, type TemplateNode } from "./render-contract.js";
+export { discoverAllBuiltInThemes, findTheme, findStoredTheme, validThemeIds, rescanThemes, duplicateThemeIds } from "./theme-discovery.js";
+export { loadTheme, type DiscoveredTheme } from "./theme.js";
+export { type TemplateNode } from "./render-contract.js";
 export { isStandaloneThemePage, isPublishableThemePageCandidate } from "./theme-page-eligibility.js";
 
 // 2026-10-08 — the one "make a new theme" service: the admin Themes screen's Duplicate route and the
 // `theme_duplicate` agent tool both call `duplicateDiscoveredTheme`, so neither can drift.
-export {
-  duplicateDiscoveredTheme,
-  duplicateTheme,
-  themeIdFromName,
-  DuplicateThemeError,
-  MAX_DUPLICATE_THEME_BYTES,
-  type DuplicateThemeErrorCode,
-  type DuplicateThemeResult,
-} from "./duplicate-theme.js";
-
-// ADR-020 §5 (2026-08-12) — the install-time conformance gate a `build.source: "compiled"` theme must
-// pass. Re-exported so a consumer checking `theme.manifest.build` can also reach the exact gate
-// `loadTheme()` itself runs, without a second import path into `build-conformance.ts` directly.
-export { checkBuiltThemeConformance, type ConformanceIssue } from "./build-conformance.js";
+export { duplicateDiscoveredTheme, DuplicateThemeError } from "./duplicate-theme.js";
 
 // Milestone 2 (2026-08-18) — the theme v2 package validator's public entry point, re-exported so
 // `cli/commands/theme/validate.ts` (and any future caller) reaches it through this barrel rather than
 // a deep import into `features/theme/validation/`'s internals.
-export {
-  validateThemePackage,
-  type ThemeValidationProfile,
-  type ThemeValidationSeverity,
-  type ThemeValidationFinding,
-  type ValidateThemePackageResult,
-} from "./validation/validate-theme-package.js";
+export { validateThemePackage, type ThemeValidationProfile, type ThemeValidationFinding, type ValidateThemePackageResult } from "./validation/validate-theme-package.js";
 
 // Milestone 3 (2026-08-18) — the theme v2 migration orchestrator's public entry point, same
 // deep-import-avoidance reasoning as Milestone 2's validator export just above.
-export {
-  migrateThemeToV2,
-  cleanupMigrationOutput,
-  type MigrationStatus,
-  type MigrateThemeResult,
-} from "./migration/migrate-theme.js";
+export { migrateThemeToV2, type MigrateThemeResult } from "./migration/migrate-theme.js";
 
 // Milestone 5 (2026-08-18) — the generated root `index.html` portability snapshot for a `static`-tier
 // theme, same deep-import-avoidance reasoning as Milestones 2/3's exports just above.
-export {
-  buildStaticPortabilityIndex,
-  generateStaticPortabilityIndex,
-  STATIC_PORTABILITY_INDEX_FILENAME,
-  type GenerateStaticPortabilityIndexResult,
-} from "./static-portability-index.js";
+export { generateStaticPortabilityIndex, type GenerateStaticPortabilityIndexResult } from "./static-portability-index.js";
 
 // Milestone 4 (2026-08-18) — the code-tier build-output normalizer's public entry point (Angular
 // `ng build` → Tovu static-asset-contract shape), same deep-import-avoidance reasoning as Milestones
 // 2/3/5's exports just above.
-export {
-  normalizeBuildOutputDirectory,
-  planAssetRelocation,
-  rewriteBundlerHtml,
-  rewriteCssRelativeUrls,
-  type AssetRelocation,
-  type AssetRelocationPlan,
-  type NormalizeBuildOutputResult,
-} from "./code-tier-asset-normalizer.js";
+export { normalizeBuildOutputDirectory, type NormalizeBuildOutputResult } from "./code-tier-asset-normalizer.js";
 
 export { renderStaticPage, renderStaticPartial } from "./static-render.js";
-export { injectCurrentEntityContentId, injectPageTitle, injectPostAuthor, postAuthorForContentHeader, renderCoverImageTag, type StaticFeaturedImage } from "./static-render-content.js";
-export { resolveTemplate, type PostTemplateResolution } from "./static-template-resolution.js";
-export { isEligibleForTemplateBranch, isBarePageChoice, resolveTemplateBranchChoice, type TemplateBranchChoice } from "./static-template-choice.js";
+export { injectPostAuthor, type StaticFeaturedImage } from "./static-render-content.js";
+export { resolveTemplate } from "./static-template-resolution.js";
+export { isBarePageChoice, resolveTemplateBranchChoice } from "./static-template-choice.js";
 export { resolveStaticTierPageShellFallback } from "./static-page-shell.js";
-export { scanMenuEmbedIds, type StaticMenuItem, type StaticHtmlMenu, type StaticMenuContent } from "./static-render-menus.js";
-export { postPreviewsBatchSize, isPagedPostPreviewsMarker, type StaticPostPreviewsPage, type StaticPostPreview, type StaticListingBatch } from "./static-render-previews.js";
-
+export { type StaticMenuItem } from "./static-render-menus.js";
 
 // 2026-08-16 (export<->server decoupling follow-up) — "given discovered themes + a candidate id,
 // which theme renders" query, moved here from `server/routes/site/pages.ts` so `export/
@@ -81,30 +42,7 @@ export { postPreviewsBatchSize, isPagedPostPreviewsMarker, type StaticPostPrevie
 // `DEFAULT_THEME_ID` (2026-09-12) rides along: it is the one name `seed.ts` and `resolveActiveTheme`
 // must agree on, and the barrel is how `server/runtime/configuration/seed.ts` reaches it without a
 // deep import, same as every other export here.
-export {
-  resolveActiveTheme,
-  writableThemeIds,
-  ThemeStylingRequiredError,
-  DEFAULT_THEME_ID,
-  DEFAULT_THEME_IDS,
-  type ActiveThemeResolution,
-  type ActiveThemeResolutionDeps,
-} from "./active-theme.js";
-
-// ADR-020 §3 (C6) Tier-2 guardrail: re-exported so `apps/website/src/server/inbound/public-http/http/site/liquid-render.ts`
-// can run the same lint defensively at render time that `loadTheme()` runs at publish time.
-export { lintLiquidTemplate, ALLOWED_LIQUID_TAGS, ALLOWED_LIQUID_FILTERS } from "./liquid-allowlist.js";
-
-// Same ADR-020 §3 (C6) pairing for the Handlebars tier: re-exported so
-// `apps/website/src/server/inbound/public-http/http/site/handlebars-render.ts` can run the same lint defensively at render time that
-// `loadTheme()` runs at publish time.
-export {
-  lintHandlebarsTemplate,
-  ALLOWED_HANDLEBARS_BLOCK_HELPERS,
-  ALLOWED_HANDLEBARS_HELPERS,
-  ALLOWED_HANDLEBARS_RAW_PATHS,
-  ALLOWED_HANDLEBARS_DATA_VARS,
-} from "./handlebars-allowlist.js";
+export { resolveActiveTheme, writableThemeIds, ThemeStylingRequiredError, DEFAULT_THEME_ID, type ActiveThemeResolutionDeps } from "./active-theme.js";
 
 // The Explore screen's file read/write surface (`apps/website/src/server/inbound/admin-http/routes/themes/explore.ts`) —
 // genuinely public, backing an admin route, no single-caller boot-sequence caveat like site-dir's.
@@ -112,7 +50,7 @@ export { isGeneratedThemePath, resolveThemeFileWriteScope, type ThemeFileWriteSc
 export { listThemeFiles } from "./theme-file-listing.js";
 export { MAX_THEME_FILE_BYTES, readThemeFile, ThemePathError } from "./theme-files.js";
 export { themeFileMovePorts, themeOriginalFilePorts } from "./theme-file-write-ports.js";
-export { ORIGINAL_LAYOUT_MISMATCH_REFUSAL, type ThemeOriginalResetRefusal } from "./theme-file-errors.js";
+export { ORIGINAL_LAYOUT_MISMATCH_REFUSAL } from "./theme-file-errors.js";
 export { restoreBuiltThemeGeneratedTree } from "./theme-generated-restore.js";
 export { writeThemeFile } from "./theme-file-writing.js";
 
@@ -120,47 +58,24 @@ export { writeThemeFile } from "./theme-file-writing.js";
 // shared by `apps/website/src/server/inbound/admin-http/routes/themes/explore.ts` and the admin SPA,
 // is imported directly from `@jini-ai/cms/themes/layout` so both runtimes use the same path facts.
 
-// 2026-08-19 architecture audit finding 4 — re-exported so `routes/site/pages.ts`'s missing-template
-// diagnostic builder can pick the same apiVersion-correct `<link>` sentinel `renderStaticPage` itself
-// already matches against, instead of a hardcoded v1-only literal.
-export { tokenStylesheetSentinel } from "./static-asset-contract.js";
-
 // 2026-08-30 — the shared "can this file's identity (name/existence) change" gate, extracted from
 // `server/inbound/admin-http/routes/themes/explore.ts` so `tool-registrations.ts`'s
 // `theme_rename_file`/`theme_delete_file` can call the SAME decision `explore.ts`'s own rename/delete
 // routes call, rather than a second copy that could drift — see `file-identity-lock.ts`'s own header
 // for why a deep import from either side was not an option.
-export {
-  fileGroup,
-  fileExtension,
-  isInsideCompiledSourceDir,
-  isSourceDirWritableExtension,
-  isTrashedThemePath,
-  requiredThemeFiles,
-  validateFileIdentityChange,
-  IDENTITY_LOCKED_GROUPS,
-  type ThemeFileGroup,
-  type FileIdentityLockResult,
-} from "./file-identity-lock.js";
+export { fileGroup, fileExtension, isInsideCompiledSourceDir, isSourceDirWritableExtension, isTrashedThemePath, validateFileIdentityChange, IDENTITY_LOCKED_GROUPS, type ThemeFileGroup } from "./file-identity-lock.js";
 
 // 2026-09-16 (w4 lifecycle design "D") — generates `__original-themes__` from the shipped tree it
 // mirrors instead of hand-maintaining it. Re-exported so `cli/commands/theme/sync-originals.ts` and
 // the drift canary (`__tests__/shipped-theme-original-drift.canary.test.ts`) both reach it through
 // this barrel, same reasoning as every export above.
-export {
-  syncThemeOriginals,
-  writeGeneratedThemeOriginal,
-  diffThemeFolders,
-  relativeFilePaths,
-  type SyncThemeOriginalsResult,
-  type SyncThemeOriginalsThemeResult,
-} from "./sync-originals.js";
+export { syncThemeOriginals, type SyncThemeOriginalsResult } from "./sync-originals.js";
 // Explore's "Save as original" (2026-10-08): a theme's current files become its stored original.
-export { saveThemeAsOriginal, type SaveThemeOriginalRefusal } from "./save-theme-original.js";
+export { saveThemeAsOriginal } from "./save-theme-original.js";
 
 // Shared admin and assistant page-publication service.
 export { setThemePagePublished, ThemePagePublicationError } from "./page-publication.js";
-export { catalog as themePagePublishedAgentToolCatalog, buildRegistrations as buildThemePagePublishedRegistrations, contributeThemeSetPagePublishedTools } from "./page-publish-tool.js";
+export { buildRegistrations as buildThemePagePublishedRegistrations, contributeThemeSetPagePublishedTools } from "./page-publish-tool.js";
 
 // 2026-10-08 — a theme another process created, edited or trashed reaches this process's roster.
 export { themeRosterPorts } from "./theme-roster-ports.js";

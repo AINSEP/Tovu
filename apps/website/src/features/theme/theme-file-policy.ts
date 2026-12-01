@@ -73,7 +73,7 @@ export const GENERATED_THEME_ROOT_FILES: readonly string[] = ["index.html"];
  * @overallScore 100/100
  */
 export function isGeneratedThemePath({ relativePath }: { relativePath: string }, _optional = {}): boolean {
-  const normalized = normalizeThemeRelativePath({ relativePath });
+  const normalized = normalizedPathSegments({ relativePath }).join("/");
   if (GENERATED_THEME_ROOT_FILES.includes(normalized)) return true;
   return GENERATED_THEME_DIRS.some((dir) => normalized === dir || normalized.startsWith(`${dir}/`));
 }
@@ -111,7 +111,7 @@ export function isGeneratedThemePath({ relativePath }: { relativePath: string },
  * @complexity Time: O(d·k), d = `GENERATED_THEME_DIRS.length`, k = path length. Space: O(k).
  */
 export function isSourceDirGeneratedConflict({ sourceDir }: { sourceDir: string }, _optional = {}): boolean {
-  const normalizedSource = normalizeThemeRelativePath({ relativePath: sourceDir });
+  const normalizedSource = normalizedPathSegments({ relativePath: sourceDir }).join("/");
   // The root sourceDir case: no per-entry comparison can express "is an ancestor of every entry"
   // via a single startsWith check the way the nested-inside direction can, so it is handled directly.
   if (normalizedSource === "") return true;
@@ -132,7 +132,7 @@ export function isSourceDirGeneratedConflict({ sourceDir }: { sourceDir: string 
  * on today, which would make the split a no-op for a `\`-separated string instead of normalizing it,
  * silently defeating the cross-platform guarantee these functions' doc comments make.
  */
-function normalizeThemeRelativePath({ relativePath }: { relativePath: string }, _optional = {}): string {
+export function normalizedPathSegments({ relativePath }: { relativePath: string }, _optional = {}): string[] {
   const segments: string[] = [];
   for (const segment of relativePath.split(/[\\/]/)) {
     if (segment === "" || segment === ".") continue;
@@ -142,7 +142,7 @@ function normalizeThemeRelativePath({ relativePath }: { relativePath: string }, 
       segments.push(segment);
     }
   }
-  return segments.join("/");
+  return segments;
 }
 
 /**
@@ -184,7 +184,7 @@ export function resolveThemeFileWriteScope(
   // path as spelled let `src/../pages/index.html` match the `sourceDir` prefix and resolve "editable",
   // handing back write permission on a built theme's GENERATED tree, which is the ADR-020 §5 refusal
   // this function exists to make.
-  const normalized = normalizeThemeRelativePath({ relativePath });
+  const normalized = normalizedPathSegments({ relativePath }).join("/");
   if (normalized === "theme.json") return { kind: "editable" };
 
   const sourceDir = manifest.build.sourceDir;
