@@ -7,7 +7,7 @@ import { type Translate } from '@jini-ai/core/text';
 import { createSiteShareActions, createSiteExportActions } from "./site-export-actions";
 import { useSiteExportState as useSiteExportStateHook } from "./use-site-export-state.hooks";
 import { useSiteImportState as useSiteImportStateHook } from "./use-site-import-state.hooks";
-import { createSiteOwnerAction, createSiteImportAction } from "./site-import-actions";
+import { completeSiteOwner, startSiteImport } from "./site-import-actions";
 import { createSiteImportController } from "./site-import-controller";
 import { passwordProblemFor } from "./site-transfer-rules";
 import { useShareExpiryState, type ShareExpiryController } from "./use-share-expiry.hooks";
@@ -147,24 +147,12 @@ export interface SiteImportController {
  * @complexity O(1) round trips per action; O(imports) per render.
  */
 export function useSiteImport({ port, t }: { port: SiteTransferPort; t: Translate }, { useSiteImportState = useSiteImportStateHook }: { useSiteImportState?: typeof useSiteImportStateHook } = {}): SiteImportController {
-  const {
-    list, refresh, link, setLinkState, file, setFile, importing, setImporting, importError, setImportError, current, setCurrent, password, setPassword, confirm,
-    setConfirm, savedKeysPassword, setSavedKeysPassword, settingOwner, setSettingOwner, ownerError, setOwnerError, liveAddress, setLiveAddress, arrivedForImport,
-    unavailable, setLink, chooseFiles, imports, nextCursor, loadingMore, moreError, loadMore,
-  } = useSiteImportState({ port, t });
-  const { startImport } = createSiteImportAction({
-    importing, unavailable, file, link, setImportError, t, setImporting, setSavedKeysPassword, port, setCurrent, setLinkState, setFile, refresh,
-  });
-
-  const passwordProblem = passwordProblemFor({ password, confirm, t });
-  const { completeOwner } = createSiteOwnerAction({
-    password, confirm, current, settingOwner, setSettingOwner, setOwnerError, setCurrent, port, savedKeysPassword, setPassword, setConfirm, t,
-    setSavedKeysPassword, refresh,
-  });
+  const state = useSiteImportState({ port, t });
+  const startImport = () => startSiteImport({ ...state, port, t });
+  const completeOwner = () => completeSiteOwner({ ...state, port, t });
   return createSiteImportController({
-    savedKeysPassword, setSavedKeysPassword, unavailable, list, t, link, setLink, file, chooseFiles, setFile, importing, importError, startImport,
-    current, setPassword, setConfirm, setCurrent, setOwnerError, password, confirm, passwordProblem, settingOwner, ownerError, completeOwner, liveAddress,
-    setLiveAddress, arrivedForImport, imports, nextCursor, loadingMore, moreError, loadMore,
+    ...state, t, startImport, completeOwner,
+    passwordProblem: passwordProblemFor({ password: state.password, confirm: state.confirm, t }),
   });
 }
 

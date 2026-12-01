@@ -25,12 +25,6 @@ function credentialGateWarnings({ refusal, share }: { refusal: ShareDownloadRefu
   return refusal?.credentialWarnings.length ? refusal.credentialWarnings : share.credentialWarnings ?? [];
 }
 
-function withoutKey<T>({ record, key }: { record: Readonly<Record<string, T>>; key: string }, _optional = {}): Record<string, T> {
-  const next = { ...record };
-  delete next[key];
-  return next;
-}
-
 /**
  * Local consent and refusal state per share id. A local "acknowledged" mark enables the row at once
  * instead of waiting for the list refresh; a 403 overrides any row state, since the server decides.
@@ -87,7 +81,11 @@ export function useShareCredentialGate({ port, t, refresh, onDownloadError }: {
       await port.acknowledgeShare({ shareId: share.shareId });
       if (!alive.current) return;
       setAcknowledged(previous => new Set(previous).add(share.shareId));
-      setRefusals(previous => withoutKey({ record: previous, key: share.shareId }));
+      setRefusals(previous => {
+        const next = { ...previous };
+        delete next[share.shareId];
+        return next;
+      });
       if (pendingDownload.current === share.shareId) {
         pendingDownload.current = null;
         await download(share);

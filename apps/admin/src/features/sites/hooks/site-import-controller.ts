@@ -4,7 +4,6 @@ import { liveImportPrompt, validWebsiteAddress } from "./site-transfer-rules";
 import type { passwordProblemFor } from "./site-transfer-rules";
 import type { SiteImportController, useSiteImport } from "./use-site-transfer.hooks";
 import type { useSiteImportState } from "./use-site-import-state.hooks";
-import type { createSiteImportAction, createSiteOwnerAction } from "./site-import-actions";
 
 export function createSiteImportController(
   {
@@ -16,8 +15,7 @@ export function createSiteImportController(
     | "chooseFiles" | "setFile" | "importing" | "importError" | "current" | "setPassword" | "setConfirm" | "setCurrent" | "setOwnerError" | "password" | "confirm"
     | "settingOwner" | "ownerError" | "liveAddress" | "setLiveAddress" | "arrivedForImport" | "imports" | "nextCursor" | "loadingMore" | "moreError" | "loadMore"> &
     Pick<Parameters<typeof useSiteImport>[0], "t"> &
-    Pick<ReturnType<typeof createSiteImportAction>, "startImport"> &
-    Pick<ReturnType<typeof createSiteOwnerAction>, "completeOwner"> &
+    Pick<SiteImportController, "startImport" | "completeOwner"> &
     { passwordProblem: ReturnType<typeof passwordProblemFor> },
   _optional = {},
 ) : SiteImportController {
