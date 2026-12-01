@@ -130,7 +130,8 @@ function findRegistration(deps: AgentPluginUninstallToolDeps, surfaceExchanges: 
 
 function surfaceRecorder() {
   const emitted: unknown[] = [];
-  let resolveFirst: (surface: unknown) => void = (_surface: unknown) => undefined;
+  // Promise executors run synchronously, before emitSurface can be returned to a caller.
+  let resolveFirst!: (surface: unknown) => void;
   const first = new Promise<unknown>((resolve) => {
     resolveFirst = resolve;
   });
@@ -150,7 +151,7 @@ const SURFACE_EXCHANGE_ID_PARAM = "exchangeId";
 function exchangeIdFromSurface(surface: unknown): string {
   const match = surfaceHtml(surface).match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`));
   assert.ok(match, "the surface must carry its exchange id, or the human's answer has nothing to name");
-  return match[1] ?? "";
+  return match[1]!;
 }
 
 async function waitForDialog(first: Promise<unknown>, pending: Promise<unknown>): Promise<unknown> {
@@ -357,5 +358,34 @@ test("a run aborted during the post-confirmation permission re-check removes not
     assert.equal(result.reason, "abandoned");
     assert.equal(uninstallCalls, 0);
     assert.equal((await stat(installed.packageRoot)).isDirectory(), true, "the package must still be installed");
+  });
+});
+
+test("a busy uninstall can be retried after the lock is released and removes the preserved package", async () => {
+  await withAgentPluginsDir(async () => {
+    const installed = await installReal(WORKSPACE_A, "operator-plugin", "archive-busy-retry");
+    const before = await snapshotTree(installed.packageRoot);
+    try {
+      for (const busy of [true, false]) {
+        behavior = busy ? timeoutBehavior(9304) : realFsp.open;
+        const exchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+        const recorder = surfaceRecorder();
+        const pending = findRegistration(fakeDeps().deps, exchanges).handler(fakeCtx({ pluginId: "operator-plugin" }), { emitSurface: recorder.emitSurface });
+        const surface = await waitForDialog(recorder.first, pending);
+        assert.equal(exchanges.deliver({ exchangeId: exchangeIdFromSurface(surface), params: { decision: "confirm" }, principalId: PRINCIPAL_ID }, { toolId: TOOL_ID }).ok, true);
+        const result = await pending;
+        if (busy) {
+          assert.deepEqual(result, busyOutput("operator-plugin"));
+          assert.deepEqual(await snapshotTree(installed.packageRoot), before);
+        } else {
+          const output = result as { uninstalled: boolean; removedDigests: readonly string[] };
+          assert.equal(output.uninstalled, true);
+          assert.deepEqual(output.removedDigests, [installed.archiveDigest]);
+          await assert.rejects(stat(installed.packageRoot), { code: "ENOENT" });
+        }
+      }
+    } finally {
+      behavior = realFsp.open;
+    }
   });
 });

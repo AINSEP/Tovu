@@ -4,8 +4,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
-import { createSurfaceExchangeStore } from '@jini-ai/daemon/surface-exchanges';
-import type { SurfaceAskThenReport } from '@jini-ai/core';
+import { askThenReport, createSurfaceExchangeStore } from '@jini-ai/daemon/surface-exchanges';
+import { SURFACE_DISMISSED_PARAM } from '@jini-ai/core';
 import type { SurfaceCardSecretForm } from '@jini-ai/core/contracts/cards';
 import {
   resolveAgentPluginCardIdentity, buildAgentPluginConnectCardWithPorts, buildAgentPluginAccessTokenFormWithPorts,
@@ -61,16 +61,16 @@ test('destination: host channel and copy are used, with an opaque resource', asy
   const exchanges = createSurfaceExchangeStore({ clock: { nowMs: () => 0 }, idGenerator: { newId: () => 'x1' }, defaultChannel: 'other',
     scheduler: { schedule: () => () => {} } });
   const seen: { channel?: string; resource?: OtherResource } = {};
-  const askThenReport: SurfaceAskThenReport = async ({ confirmationEmission }) => {
-    seen.channel = confirmationEmission.channel;
-    seen.resource = (confirmationEmission.payload as { resource: OtherResource }).resource;
-    return null as never;
-  };
   const ctx = { executionId: 'e', principal: { id: 'owner' }, run: { id: 'r' }, input: {}, signal: new AbortController().signal };
   const chosen = await chooseApiConnectionDestinationWithPorts({ cards: otherCards, askThenReport, uriNamespace: 'acme/sign-in-destination', toolId: 'acme_connect',
     host: { channel: 'other-channel', messages: { description: 'Acme description', sharedOptionLabel: 'Share on Acme' } },
-    surfaces: { surfaceExchanges: exchanges }, ctx, pluginDisplayName: 'Office', available: true }, { emitSurface: async () => {} });
+    surfaces: { surfaceExchanges: exchanges }, ctx, pluginDisplayName: 'Office', available: true }, { emitSurface: async surface => {
+      seen.channel = surface.channel;
+      seen.resource = (surface.payload as { resource: OtherResource }).resource;
+      assert.equal(exchanges.deliver({ exchangeId: 'x1', principalId: 'owner', params: { [SURFACE_DISMISSED_PARAM]: true } }, { toolId: 'acme_connect', channel: 'other-channel' }).ok, true);
+    } });
   assert.equal(chosen, null);
+  assert.equal(exchanges.size(), 0, 'cancelling the destination must close its exchange');
   assert.equal(seen.channel, 'other-channel');
   const spec = seen.resource?.spec as { uri: string; description: string; fields: [{ options: { label: string }[] }] };
   assert.equal(spec.uri, 'ui://acme/sign-in-destination/x1');

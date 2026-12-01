@@ -21,7 +21,8 @@ function harness() {
 test('portable renames: object API, host actor and host plugin listing are used', async () => {
   const h = harness();
   let notified = 0;
-  await applyAgentPluginToolRenames({ log: { info: m => h.logs.push(m), warn: m => h.logs.push(m) }, deps: {
+  const log = { info: (message: string) => h.logs.push(message), warn: (message: string) => h.logs.push(message) };
+  await applyAgentPluginToolRenames({ log, deps: {
     workspaceId: 'w', externalMcpServerRepo: h.repo, clock: { nowMs: () => 0 }, actor: 'acme:renames',
     listPlugins: async () => [{ pluginId: 'acme', servers: h.servers }], notifyRosterChanged: async () => { notified++; },
   } });
@@ -31,6 +32,15 @@ test('portable renames: object API, host actor and host plugin listing are used'
   assert.equal(h.saved[0]?.writeGrantsUpdatedByPrincipalId, 'acme:renames');
   assert.equal(notified, 1);
   assert.deepEqual(renameToolNames({ names: ['a', 'b'], renames: { a: 'b' } }), ['b']);
+  await applyAgentPluginToolRenames({ log, deps: {
+    workspaceId: 'w', externalMcpServerRepo: h.repo, clock: { nowMs: () => 0 }, actor: 'acme:renames',
+    listPlugins: async () => { throw new Error('installed plugin catalog unavailable'); },
+    notifyRosterChanged: async () => { notified++; },
+  } });
+  assert.equal(h.saved.length, 1, 'an unreadable catalog must not write any grants');
+  assert.equal(notified, 1, 'an unreadable catalog must not announce changed grants');
+  assert.equal(h.logs.length, 2);
+  assert.match(h.logs[1]!, /could not list plugins to apply tool renames:.*installed plugin catalog unavailable/);
 });
 
 test('Tovu shim keeps the positional entry and the saved system:tool-renames actor bytes', async () => {

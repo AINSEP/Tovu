@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { createToolRegistry, type SurfaceEmitter, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
+import { createToolRegistry, ToolPermissionDeniedError, type SurfaceEmitter, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
 import { createInMemoryEventLog, createRunLifecycle, createToolExecutor } from "@jini-ai/daemon";
 import { delegatedToolExecuteRoute } from "@jini-ai/daemon/http";
 
@@ -129,7 +129,8 @@ function findRegistration(deps: AgentPluginUninstallToolDeps, surfaceExchanges: 
  *  the disk before raising its dialog, so waiting one tick is not enough. */
 function surfaceRecorder() {
   const emitted: unknown[] = [];
-  let resolveFirst: (surface: unknown) => void = (_surface: unknown) => undefined;
+  // Promise executors run synchronously, before emitSurface can be returned to a caller.
+  let resolveFirst!: (surface: unknown) => void;
   const first = new Promise<unknown>((resolve) => {
     resolveFirst = resolve;
   });
@@ -147,7 +148,7 @@ function surfaceHtml(surface: unknown): string {
 function exchangeIdFromSurface(surface: unknown): string {
   const match = surfaceHtml(surface).match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`));
   assert.ok(match, "the surface must carry its exchange id, or the human's answer has nothing to name");
-  return match[1] ?? "";
+  return match[1]!;
 }
 
 /** Waits for the dialog, or fails naming what the call did instead. Never rejects on its own, so a
@@ -548,5 +549,30 @@ test("an unreadable update recovery record refuses the uninstall with a manual-r
     assert.doesNotMatch(output.note, /restart Tovu \(recovery runs at start\)/);
     assert.equal(JSON.stringify(output).includes(dir), false);
     assert.equal((await stat(installed.packageRoot)).isDirectory(), true);
+  });
+});
+
+test("permission revoked while the uninstall dialog is open refuses confirm and preserves the package and activation", async () => {
+  await withAgentPluginsDir(async () => {
+    const installed = await installReal(WORKSPACE_A, "operator-plugin", "archive-revoked-permission");
+    const workspaceLayout = resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }).forWorkspace({ workspaceId: WORKSPACE_A });
+    await setAgentPluginActivation({ workspaceRoot: workspaceLayout.root, pluginId: "operator-plugin", enabled: true, actor: "operator-1" });
+    const before = await readAgentPluginActivations({ workspaceRoot: workspaceLayout.root });
+    let allowed = true;
+    const deps = { ...fakeDeps().deps, authorize: async () => ({ allowed, reason: allowed ? "matched" : "insufficient_permission" }) };
+    const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+    const recorder = surfaceRecorder();
+    const pending = findRegistration(deps, surfaceExchanges).handler(fakeCtx({ pluginId: "operator-plugin" }), { emitSurface: recorder.emitSurface });
+    const surface = await waitForDialog(recorder.first, pending);
+    allowed = false;
+    // Attach the rejection assertion before delivering, so refusal cannot become an unhandled rejection.
+    const refused = assert.rejects(pending, {
+      constructor: ToolPermissionDeniedError, permission: "admin.plugins.enable", reason: "insufficient_permission",
+      message: "principal 'principal-1' is not authorized for 'admin.plugins.enable' (insufficient_permission)",
+    });
+    assert.equal(surfaceExchanges.deliver({ exchangeId: exchangeIdFromSurface(surface), params: { decision: "confirm" }, principalId: PRINCIPAL_ID }, { toolId: TOOL_ID }).ok, true);
+    await refused;
+    assert.equal((await stat(installed.packageRoot)).isDirectory(), true);
+    assert.deepEqual(await readAgentPluginActivations({ workspaceRoot: workspaceLayout.root }), before);
   });
 });

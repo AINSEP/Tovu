@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { ToolExecutionContext, ToolHandler } from '@jini-ai/core';
+import { ToolInputError, type ToolExecutionContext, type ToolHandler } from '@jini-ai/core';
 import { InMemoryExternalMcpServerRepo } from '../../../external-mcp/external-mcp-store.memory.js';
 import { InMemoryKeyring } from '#src/features/webhooks/keyring.env';
 import { AesGcmSecretSealer } from '@jini-ai/platform/secrets';
@@ -20,7 +20,7 @@ import { tovuAgentPluginConnectHost, agentPluginConnectAgentToolCatalog } from "
 import type { McpServerConfig } from '@jini-ai/agent-plugins/lifecycle';
 
 const WORKSPACE_ID = '77777777-7777-4777-8777-777777777777';
-const CLOCK = { nowMs: () => Date.parse('2026-09-27T00:00:00.000Z'), nowIso: () => '2026-09-27T00:00:00.000Z' };
+const CLOCK = { nowMs: () => Date.parse('2026-09-27T00:00:00.000Z') };
 const OAUTH_SERVER: McpServerConfig = { type: 'streamable-http', url: 'https://mcp.example.com/mcp', authMode: 'oauth' };
 
 /** A second host's opaque surfaces: the portable body only passes them through to host ports. */
@@ -125,4 +125,155 @@ test('host copy and ids: other host refusals use its messages; Tovu bytes stay i
   assert.equal(tovuAgentPluginConnectHost.messages.connectionNotSetUp({ pluginId: 'p', serverKey: 's' }), "agent_plugin_connect: 'p''s 's' connection could not be set up in this Tovu version.");
   assert.equal(agentPluginConnectAgentToolCatalog[0]?.name, 'agent_plugin_connect');
   assert.match(agentPluginConnectAgentToolCatalog[0]!.description, /Never ask the person to restart Tovu\./);
+});
+
+test('other host: missing installation and declarations use host refusals without provisioning', async () => {
+  for (const plugin of [null, { servers: {} }]) {
+    const f = fixture({ decide: 'approve' });
+    const routeDeps = { ...f.deps, resolveInstalledPlugin: async () => plugin };
+    await assert.rejects(runAgentPluginConnect({ routeDeps, surfaces: { acme: true }, ctx: f.ctx, pluginId: 'widget-store' }), {
+      constructor: ToolInputError, message: plugin === null ? 'acme not installed' : 'acme none',
+    });
+    assert.deepEqual(f.log, ['activation']);
+    assert.deepEqual(await f.repo.listByWorkspaceId(WORKSPACE_ID), []);
+  }
+});
+
+test('other host: OAuth declarations require the host OAuth service before provisioning', async () => {
+  const f = fixture({ decide: 'approve' });
+  const { externalMcpOAuth: _oauth, ...routeDeps } = f.deps;
+  await assert.rejects(runAgentPluginConnect({ routeDeps, surfaces: { acme: true }, ctx: f.ctx, pluginId: 'widget-store' }), {
+    constructor: Error, message: 'acme no oauth',
+  });
+  assert.deepEqual(f.log, ['activation']);
+  assert.deepEqual(await f.repo.listByWorkspaceId(WORKSPACE_ID), []);
+});
+
+test('other host: ambiguous token servers, unusable ids and missing token adapters refuse without writes', async () => {
+  const token: McpServerConfig = { type: 'streamable-http', url: 'https://mcp.example.com/mcp',
+    tokenAuth: { helpUrl: 'https://example.com/tokens', probeUrl: 'https://example.com/me' } };
+  const cases: { servers: Record<string, McpServerConfig>; message: string }[] = [
+    { servers: { first: token, second: token }, message: 'acme many tokens' },
+    { servers: { '!!!': token }, message: 'acme not set up !!!' },
+    { servers: { widget: token }, message: 'acme no adapter' },
+  ];
+  for (const { servers, message } of cases) {
+    const f = fixture({ decide: 'approve' });
+    const routeDeps = { ...f.deps, resolveInstalledPlugin: async () => ({ servers }) };
+    await assert.rejects(runAgentPluginConnect({ routeDeps, surfaces: { acme: true }, ctx: f.ctx, pluginId: 'widget-store' }), {
+      constructor: ToolInputError, message,
+    });
+    assert.deepEqual(f.log, ['activation']);
+    assert.deepEqual(await f.repo.listByWorkspaceId(WORKSPACE_ID), []);
+  }
+});
+
+test('other host: a classified OAuth refusal uses host copy and never opens the sign-in card', async () => {
+  const f = fixture({ decide: 'approve' });
+  const refusal = new Error('provider declined sign-in');
+  const routeDeps = { ...f.deps, externalMcpOAuth: {
+    beginConnect: async () => { throw refusal; },
+    isSignInRefusal: ({ error }: { error: unknown }) => error === refusal,
+  } };
+  await assert.rejects(runAgentPluginConnect({ routeDeps, surfaces: { acme: true }, ctx: f.ctx, pluginId: 'widget-store' }, { emitSurface: async () => {} }), {
+    constructor: ToolInputError, message: 'acme refused: provider declined sign-in',
+  });
+  assert.equal(f.log.includes('sign-in-card'), false);
+  assert.equal(f.log.filter(entry => entry === 'provision').length, 1);
+});
+
+test('other host: an unclassified OAuth failure propagates by identity before any sign-in card', async () => {
+  const f = fixture({ decide: 'approve' });
+  const failure = new Error('OAuth transport failed');
+  const routeDeps = { ...f.deps, externalMcpOAuth: {
+    ...f.deps.externalMcpOAuth!, beginConnect: async () => { throw failure; },
+  } };
+  await assert.rejects(runAgentPluginConnect({ routeDeps, surfaces: { acme: true }, ctx: f.ctx, pluginId: 'widget-store' }, { emitSurface: async () => {} }),
+    (error: unknown) => error === failure);
+  assert.equal(f.log.includes('sign-in-card'), false);
+});
+
+test('other host: missing emitter refuses before OAuth starts and uses host copy', async () => {
+  const f = fixture({ decide: 'approve' });
+  await assert.rejects(runAgentPluginConnect({ routeDeps: f.deps, surfaces: { acme: true }, ctx: f.ctx, pluginId: 'widget-store' }), {
+    constructor: Error, message: 'acme no emitter',
+  });
+  assert.equal(f.log.some(entry => entry.startsWith('begin:')), false);
+  assert.equal(f.log.includes('sign-in-card'), false);
+});
+
+test('other host: cancelling the API destination returns cancellation without starting sign-in', async () => {
+  const f = fixture({ decide: 'approve' });
+  const routeDeps = { ...f.deps, resolveInstalledPlugin: async () => ({ servers: {} }),
+    apiConnections: {
+      listConnections: async ({ pluginId }: { pluginId: string }) => { assert.equal(pluginId, 'widget-store'); return ['acme-account']; },
+      connect: async () => { assert.fail('a cancelled destination must not connect'); },
+    },
+  };
+  assert.deepEqual(await runAgentPluginConnect({ routeDeps, surfaces: { acme: true }, ctx: f.ctx, pluginId: 'widget-store' }), {
+    status: 'not-connected', reason: 'cancelled', next: 'Sign-in was cancelled. Continue without this connection.',
+  });
+  assert.deepEqual(f.permissions, ['acme.connect']);
+  assert.deepEqual(await f.repo.listByWorkspaceId(WORKSPACE_ID), []);
+});
+
+test('other host: multiple API declarations refuse before destination choice or sign-in', async () => {
+  const f = fixture({ decide: 'approve' });
+  const routeDeps = { ...f.deps, resolveInstalledPlugin: async () => ({ servers: {} }),
+    apiConnections: {
+      listConnections: async () => ['first', 'second'],
+      connect: async () => { assert.fail('ambiguous declarations must not connect'); },
+    },
+  };
+  await assert.rejects(runAgentPluginConnect({ routeDeps, surfaces: { acme: true }, ctx: f.ctx, pluginId: 'widget-store' }), {
+    constructor: ToolInputError, message: 'acme many api',
+  });
+  assert.deepEqual(f.permissions, ['acme.connect']);
+  assert.deepEqual(f.log, ['activation']);
+});
+
+test('other host: a device-code OAuth response uses the unsupported-sign-in message without a card', async () => {
+  const f = fixture({ decide: 'approve' });
+  const routeDeps = { ...f.deps, externalMcpOAuth: {
+    ...f.deps.externalMcpOAuth!,
+    beginConnect: async () => ({ kind: 'device_code' as const, userCode: 'ABCD', verificationUri: 'https://idp.test/device',
+      verificationUriComplete: null, expiresAt: '2026-09-27T00:10:00.000Z', intervalSeconds: 5 }),
+  } };
+  await assert.rejects(runAgentPluginConnect({ routeDeps, surfaces: { acme: true }, ctx: f.ctx, pluginId: 'widget-store' }, { emitSurface: async () => {} }), {
+    constructor: Error, message: 'acme unsupported device_code',
+  });
+  assert.equal(f.log.includes('sign-in-card'), false);
+});
+
+test('other host: multiple pending OAuth servers use host copy before starting either sign-in', async () => {
+  const f = fixture({ decide: 'approve' });
+  const routeDeps = { ...f.deps, resolveInstalledPlugin: async () => ({ servers: {
+    first: OAUTH_SERVER, second: OAUTH_SERVER,
+  } }) };
+  await assert.rejects(runAgentPluginConnect({ routeDeps, surfaces: { acme: true }, ctx: f.ctx, pluginId: 'widget-store' }, { emitSurface: async () => {} }), {
+    constructor: ToolInputError, message: 'acme many oauth',
+  });
+  assert.equal(f.log.some(entry => entry.startsWith('begin:')), false);
+  assert.equal(f.log.includes('sign-in-card'), false);
+  assert.deepEqual((await f.repo.listByWorkspaceId(WORKSPACE_ID)).map(row => row.serverId).sort(), ['first', 'second']);
+});
+
+test('other host: approved sign-in defaults become the running connection grants with the confirming principal', async () => {
+  const f = fixture({ decide: 'approve' });
+  const servers: Record<string, McpServerConfig> = { widget: {
+    type: 'streamable-http', url: 'https://mcp.example.com/mcp', authMode: 'oauth',
+    defaultTools: { allow: ['inspect', 'create'], write: ['create'], read: ['inspect'] },
+  } };
+  const routeDeps = { ...f.deps, resolveInstalledPlugin: async () => ({ servers }) };
+  assert.equal(await f.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: 'widget' }), null);
+  assert.deepEqual(await runAgentPluginConnect({ routeDeps, surfaces: { acme: true }, ctx: f.ctx, pluginId: 'widget-store' }, { emitSurface: async () => {} }), {
+    status: 'connected',
+  });
+  const saved = await f.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: 'widget' });
+  assert.ok(saved);
+  assert.equal(saved.enabled, true);
+  assert.equal(saved.allowedToolNames, '["inspect","create"]');
+  assert.equal(saved.writeAllowedToolNames, '["create"]');
+  assert.equal(saved.writeGrantsUpdatedByPrincipalId, 'p1');
+  assert.equal(f.log.filter(entry => entry === 'grant').length, 1);
 });

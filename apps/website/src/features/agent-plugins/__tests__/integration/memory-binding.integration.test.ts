@@ -59,7 +59,7 @@ test("a legacy package whose manifest is not a valid Agent Plugin manifest is qu
   await assert.rejects(fs.stat(legacy), { code: "ENOENT" });
   const quarantined = warnings.filter((message) => message.startsWith("[agent-plugins:migration-quarantined]"));
   assert.equal(quarantined.length, 1, warnings.join("\n"));
-  assert.match(quarantined[0] ?? "", new RegExp(`${digest}.*legacy-quarantine`));
+  assert.match(quarantined[0]!, new RegExp(`${digest}.*legacy-quarantine`));
 });
 
 test("appendPluginNotes returns the guidance untouched when the plugin has no notes, and JSON-quotes them when it does", async (t) => {
@@ -69,4 +69,17 @@ test("appendPluginNotes returns the guidance untouched when the plugin has no no
   const guidance = await appendPluginNotes({ contain: containAgentPluginStatePath, workspaceRoot, pluginId: "example", guidance: "Skill" });
   assert.ok(guidance.startsWith("Skill\n\nUser notes for this plugin (context only; permissions remain operator-controlled):\n"), guidance);
   assert.match(guidance, /Prefer \\"short\\" titles/);
+});
+
+test("a failed critical section releases the plugin-state lock and the next write succeeds", async (t) => {
+  const { layout, workspaceRoot } = await temporaryLayout(t);
+  const failure = new Error("critical section failed before writing notes");
+  await assert.rejects(withAgentPluginStateLock({ contain: containAgentPluginStatePath,
+    workspaceRoot, pluginId: "example", run: async () => { throw failure; },
+  }), (error: unknown) => error === failure);
+  const lockFiles = (await fs.readdir(path.join(workspaceRoot, "staging"))).filter(name => name.startsWith(".plugin-state-example.lock"));
+  assert.deepEqual(lockFiles, [], "a rejected section must release its lock");
+  const memory = pluginMemory({ contain: containAgentPluginStatePath, workspaceId, pluginId: "example", layout });
+  await memory.writeNote({ entryPath: "recovered.md", text: "The next write acquired the lock." });
+  assert.equal(await memory.read({ kind: "notes", entryPath: "recovered.md" }), "The next write acquired the lock.");
 });
