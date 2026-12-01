@@ -5,7 +5,8 @@ import { lintHandlebarsTemplate } from "#src/features/theme/handlebars-allowlist
 import type { SiteRenderContext } from "@jini-ai/cms/public-http/http/site/render-context";
 import { renderBlockSeam } from "./render/blocks.js";
 import { buildTemplateRenderData } from "./render/template-render-data.js";
-import type { HandlebarsWorkerInput, HandlebarsWorkerResult } from "./handlebars-sandbox.js";
+import type { SandboxRenderResult } from "@jini-ai/sandbox/node-worker";
+import { readSandboxRenderInput } from "./sandbox-render-input.js";
 
 /**
  * @file The Handlebars environment and the render logic `handlebars-worker.ts` runs (ADR-020
@@ -123,15 +124,6 @@ const RUNTIME_OPTIONS = {
   allowProtoMethodsByDefault: false,
 } as const;
 
-function isHandlebarsWorkerInput(value: unknown): value is HandlebarsWorkerInput {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    typeof (value as { source?: unknown }).source === "string" &&
-    typeof (value as { ctx?: unknown }).ctx === "object"
-  );
-}
-
 /**
  * Run one sandboxed Handlebars render from the worker's `workerData`. Never touches `parentPort`,
  * so `handlebars-worker.ts` stays a thin message shim and this logic is importable (and measurable)
@@ -145,11 +137,12 @@ function isHandlebarsWorkerInput(value: unknown): value is HandlebarsWorkerInput
 export function runHandlebarsRender(
   { workerData }: { workerData: unknown },
   { lint = (source: string) => lintHandlebarsTemplate({ source }) }: { lint?: (source: string) => string[] } = {},
-): HandlebarsWorkerResult {
-  if (!isHandlebarsWorkerInput(workerData)) {
+): SandboxRenderResult {
+  const input = readSandboxRenderInput({ workerData });
+  if (!input) {
     return { ok: false, error: "handlebars-worker received malformed workerData" };
   }
-  const { source, ctx } = workerData;
+  const { source, ctx } = input;
 
   // Defensive re-check (belt-and-suspenders): `loadTheme()` already linted this
   // source at discovery time; re-lint here in case the file changed on disk
