@@ -67,13 +67,9 @@ async function startAndWait(
   for (let tries = 0; !hasRunningAdmin({ state }); tries += 1) {
     if (tries >= attempts || state?.status === "crashed") return null;
     await wait({ ms: 1000 });
-    state = findLocalImportSite(await port.listSites(), name);
+    state = (await port.listSites()).localSites?.find((site) => site.name === name);
   }
   return state?.adminUrl ?? null;
-}
-
-function findLocalImportSite(snapshot: Awaited<ReturnType<SitesPort["listSites"]>>, name: string) {
-  return snapshot.localSites?.find((site) => site.name === name);
 }
 
 function liveImportFailureReason(failure: unknown, t: Translate): string {
