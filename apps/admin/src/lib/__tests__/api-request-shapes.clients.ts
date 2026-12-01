@@ -1,5 +1,5 @@
 import { aiAssistantApi } from "../../features/ai-assistant/api/ai-assistant-api";
-import { analyticsApi } from "../../features/analytics/api/analytics-api";
+import { analyticsApi } from "../../integrations/jini-admin/analytics-module.hooks";
 import { authApi } from "../../features/auth/api/auth-api";
 import { collectionsApi } from "../../features/collections/collections-host-ports";
 import { commentsHostPorts } from "@/integrations/jini-admin/comments-ports";
@@ -30,10 +30,10 @@ import { themesApi } from "../../features/themes/api/themes-api";
 import { trashApi } from "../../features/trash/api/trash-api";
 import { usersApi } from "../../features/users/api/users-api";
 import { widgetsApi } from "../../features/widgets/widgets-host-ports";
-import { workspaceApi } from "../../features/workspace/api/workspace-api";
+import { workspaceHostPort } from "../../features/workspace/hooks/workspace-dependencies.hooks";
 
 // This table characterized the Dashboard queue read; moderation and settings have their own suites.
 const commentsApi = { listCommentsQueue: commentsHostPorts.commentsApi.listCommentsQueue };
 
 /** Every admin API client object the request-shape table calls; a member must belong to exactly one. */
-export const API_CLIENTS: Record<string, object> = { aiAssistantApi, analyticsApi, authApi, collectionsApi, commentsApi, databaseApi, deploymentApi, formsApi, fsFilesApi, importExportApi, integrationsApi, mailStatusApi, mediaApi, membersApi, menusApi, observabilityApi, pagesApi, pluginsApi, postsApi, providersApi, publishContentApi, recoveryApi, rolesApi, securityApi, settingsApi, sitesApi, sourceControlApi, taxonomyApi, themesApi, trashApi, usersApi, widgetsApi, workspaceApi };
+export const API_CLIENTS: Record<string, object> = { aiAssistantApi, analyticsApi, authApi, collectionsApi, commentsApi, databaseApi, deploymentApi, formsApi, fsFilesApi, importExportApi, integrationsApi, mailStatusApi, mediaApi, membersApi, menusApi, observabilityApi, pagesApi, pluginsApi, postsApi, providersApi, publishContentApi, recoveryApi, rolesApi, securityApi, settingsApi, sitesApi, sourceControlApi, taxonomyApi, themesApi, trashApi, usersApi, widgetsApi, workspaceHostPort };

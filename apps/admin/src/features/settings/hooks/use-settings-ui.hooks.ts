@@ -1,3 +1,4 @@
+import { settingsRefreshPort } from "@/lib/shell-collaborators";
 import { useState } from "react";
 import { type MemoryTopTab, type NotificationsPreferences, type PrivacyConsentState } from "@jini-ai/ui";
 import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
@@ -26,7 +27,7 @@ import {
   savePrivacy,
   type InterfaceConfig,
 } from "@/lib/settings-tabs";
-import { mergeSaveStates, useSettingsSlice, type SaveState, type SettingsSlice } from "@/hooks/use-settings-slice.hooks";
+import { mergeSaveStates, useSettingsSlice, type SaveState, type SettingsSlice } from "@jini-ai/ui/panel-kit";
 import { areAnySlicesLoading, firstLoadError } from "@jini-ai/admin/screens/settings/rules";
 
 /** Settings keeps six independent ledger slices. The execution slice and credential-aware port
@@ -59,38 +60,43 @@ export function useSettingsUi(_required = {}, { useAdminExecutionModeHook = useA
   const { port, execution } = useAdminExecutionModeHook();
   const [memoryTopTab, setMemoryTopTab] = useState<MemoryTopTab>("memories");
   const instructions = useSettingsSlice<string>({
+    refreshPort: settingsRefreshPort,
     load: loadInstructions,
-    save: (next, previous) => saveInstructions({ next, previous }),
+    save: saveInstructions,
     defaultValue: DEFAULT_INSTRUCTIONS,
     namespaces: [INSTRUCTIONS_NAMESPACE],
   });
   const notifications = useSettingsSlice<NotificationsPreferences>({
+    refreshPort: settingsRefreshPort,
     load: loadNotifications,
-    save: saveNotifications,
+    save: ({ next, previous }, _optional = {}) => saveNotifications(next, previous),
     defaultValue: DEFAULT_NOTIFICATIONS,
     namespaces: [NOTIFICATIONS_NAMESPACE],
   });
   const privacy = useSettingsSlice<PrivacyConsentState>({
+    refreshPort: settingsRefreshPort,
     load: loadPrivacy,
-    save: savePrivacy,
+    save: ({ next, previous }, _optional = {}) => savePrivacy(next, previous),
     defaultValue: DEFAULT_PRIVACY,
     namespaces: [PRIVACY_NAMESPACE],
   });
   const language = useSettingsSlice<string>({
+    refreshPort: settingsRefreshPort,
     load: loadLanguage,
-    save: (next, previous) => saveLanguage({ next, previous }),
+    save: saveLanguage,
     defaultValue: DEFAULT_LOCALE,
     namespaces: [LANGUAGE_NAMESPACE],
   });
   const interfacePrefs = useSettingsSlice<InterfaceConfig>({
+    refreshPort: settingsRefreshPort,
     load: loadInterface,
-    save: saveInterface,
+    save: ({ next, previous }, _optional = {}) => saveInterface(next, previous),
     defaultValue: DEFAULT_INTERFACE,
     namespaces: [INTERFACE_NAMESPACE],
   });
 
   const slices = [execution, instructions, notifications, privacy, language, interfacePrefs];
-  const save = mergeSaveStates(slices.map(slice => slice.saveState));
+  const save = mergeSaveStates({ states: slices.map(slice => slice.saveState) });
   return {
     memoryTopTab, setMemoryTopTab, port: port.current,
     execution, instructions, notifications, privacy, language,

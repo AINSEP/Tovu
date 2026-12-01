@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   useStandingDraftAutosave,
   type StandingDraftAutosaveInput,
-  type StandingDraftAutosavePort,
   type StandingDraftAutosaveSnapshot,
 } from "../use-standing-draft-autosave.hooks";
+import type { StandingDraftAutosavePort } from "@jini-ai/ui/panel-kit";
 import { defaultPageEditorPort } from "../../features/pages/hooks/page-editor-dependencies.hooks";
 import { defaultPostEditorPort } from "../../features/posts/hooks/post-editor-dependencies.hooks";
 import { standingDraftLocalBackup } from "../../lib/shell-collaborators";
@@ -151,7 +151,7 @@ describe("useStandingDraftAutosave", () => {
     await act(async () => vi.advanceTimersByTimeAsync(0));
     expect(result.current.recoverableDraft).toEqual(fakeSnapshot());
     expect(port.getAutosave).toHaveBeenCalledTimes(1);
-    expect(port.getAutosave).toHaveBeenCalledWith({ id: "post-1" });
+    expect(port.getAutosave).toHaveBeenCalledWith({ id: "post-1" }, {});
     // Nothing calls putAutosave/discardAutosave just from a recoverable draft existing — recovery
     // is inert until the caller explicitly acts on it.
     expect(port.putAutosave).not.toHaveBeenCalled();

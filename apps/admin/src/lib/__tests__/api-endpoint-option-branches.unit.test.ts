@@ -14,7 +14,7 @@ import { membersApi } from "../../features/members/api/members-api";
 import { widgetsApi } from "../../features/widgets/widgets-host-ports";
 import { settingsApi } from "../admin-http/settings-api";
 import { commentsHostPorts } from "@/integrations/jini-admin/comments-ports";
-import { analyticsApi } from "../../features/analytics/api/analytics-api";
+import { analyticsApi } from "../../integrations/jini-admin/analytics-module.hooks";
 import { ApiError } from "../admin-http/request";
 
 /**

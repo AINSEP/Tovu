@@ -1,7 +1,8 @@
+import { settingsRefreshPort } from "@/lib/shell-collaborators";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { useSettingsSlice, SAVE_DEBOUNCE_MS } from "../use-settings-slice.hooks";
+import { useSettingsSlice, SAVE_DEBOUNCE_MS } from "@jini-ai/ui/panel-kit";
 import { publishSettingsRefresh, subscribeToSettingsRefresh, resetSettingsRefreshBus } from "@jini-ai/admin/shell/lib/settings-refresh-bus";
 
 /**
@@ -49,6 +50,7 @@ describe("useSettingsSlice external refresh", () => {
     let stored = "en";
     const { result } = renderHook(() =>
       useSettingsSlice<string>({
+        refreshPort: settingsRefreshPort,
         load: async () => stored,
         save: async () => [],
         defaultValue: "en",
@@ -83,6 +85,7 @@ describe("useSettingsSlice external refresh", () => {
 
     const { result } = renderHook(() =>
       useSettingsSlice<string>({
+        refreshPort: settingsRefreshPort,
         load: async () => {
           loadCount += 1;
           if (loadCount > 1) await new Promise<void>((resolve) => (releaseLoad = resolve));
@@ -121,13 +124,14 @@ describe("useSettingsSlice external refresh", () => {
     let stored = "en";
     let releaseLoad: (() => void) | null = null;
     let loadCount = 0;
-    const save = vi.fn(async (next: string) => {
+    const save = vi.fn(async ({ next }: { next: string }, _optional = {}) => {
       stored = next;
       return ["locale"];
     });
 
     const { result } = renderHook(() =>
       useSettingsSlice<string>({
+        refreshPort: settingsRefreshPort,
         load: async () => {
           loadCount += 1;
           if (loadCount === 1) return stored;
@@ -174,13 +178,13 @@ describe("useSettingsSlice external refresh", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS + 10);
     });
-    expect(save).toHaveBeenLastCalledWith("de", "fr");
+    expect(save).toHaveBeenLastCalledWith({ next: "de", previous: "fr" }, {});
   });
 
   it("ignores a refresh naming only namespaces this slice does not read", async () => {
     const load = vi.fn(async () => "en");
     renderHook(() =>
-      useSettingsSlice<string>({ load, save: async () => [], defaultValue: "en", namespaces: ["core.language"] }),
+      useSettingsSlice<string>({ refreshPort: settingsRefreshPort, load, save: async () => [], defaultValue: "en", namespaces: ["core.language"] }),
     );
 
     await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
@@ -197,7 +201,7 @@ describe("useSettingsSlice external refresh", () => {
     // always sends this. A slice must not filter it out.
     const load = vi.fn(async () => "en");
     renderHook(() =>
-      useSettingsSlice<string>({ load, save: async () => [], defaultValue: "en", namespaces: ["core.language"] }),
+      useSettingsSlice<string>({ refreshPort: settingsRefreshPort, load, save: async () => [], defaultValue: "en", namespaces: ["core.language"] }),
     );
 
     await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
@@ -212,7 +216,7 @@ describe("useSettingsSlice external refresh", () => {
   it("reloads on everything when the slice declares no namespaces", async () => {
     // The safe default: a slice that forgot to declare stays correct, just chattier.
     const load = vi.fn(async () => "en");
-    renderHook(() => useSettingsSlice<string>({ load, save: async () => [], defaultValue: "en" }));
+    renderHook(() => useSettingsSlice<string>({ refreshPort: settingsRefreshPort, load, save: async () => [], defaultValue: "en" }));
 
     await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
 
@@ -227,6 +231,7 @@ describe("useSettingsSlice external refresh", () => {
     let fail = false;
     const { result } = renderHook(() =>
       useSettingsSlice<string>({
+        refreshPort: settingsRefreshPort,
         load: async () => {
           if (fail) throw new Error("network blip");
           return "en";
@@ -251,7 +256,7 @@ describe("useSettingsSlice external refresh", () => {
   it("stops refreshing once unmounted", async () => {
     const load = vi.fn(async () => "en");
     const { unmount } = renderHook(() =>
-      useSettingsSlice<string>({ load, save: async () => [], defaultValue: "en" }),
+      useSettingsSlice<string>({ refreshPort: settingsRefreshPort, load, save: async () => [], defaultValue: "en" }),
     );
 
     await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
@@ -279,7 +284,7 @@ describe("useSettingsSlice external refresh", () => {
     });
 
     const { result } = renderHook(() =>
-      useSettingsSlice<string>({ load, save: async () => [], defaultValue: "en" }),
+      useSettingsSlice<string>({ refreshPort: settingsRefreshPort, load, save: async () => [], defaultValue: "en" }),
     );
     await waitFor(() => expect(result.current.value).toBe("en"));
 
@@ -316,8 +321,9 @@ describe("useSettingsSlice external refresh", () => {
     let stored = "en";
     const { result } = renderHook(() =>
       useSettingsSlice<string>({
+        refreshPort: settingsRefreshPort,
         load: async () => stored,
-        save: async (next) => {
+        save: async ({ next }, _optional = {}) => {
           stored = next;
           return ["locale"];
         },

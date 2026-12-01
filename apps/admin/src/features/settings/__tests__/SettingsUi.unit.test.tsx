@@ -20,7 +20,7 @@ function SettingsUi(props: Partial<SettingsUiProps["hooks"]> & Pick<SettingsUiPr
   return <RealSettingsUi useExecutionPolicy={(input) => useTovuExecutionPolicy(input, { desktop: true })} {...props} />;
 }
 import type { SettingsUiController } from "../hooks/use-settings-ui.hooks";
-import type { SettingsSlice } from "@/hooks/use-settings-slice.hooks";
+import type { SettingsSlice } from "@jini-ai/ui/panel-kit";
 import { createFakeAdminExecutionCredentialPort } from "@jini-ai/admin/shell/hooks/admin-execution-credential-port.hooks";
 import {
   useAdminExecutionCredential,

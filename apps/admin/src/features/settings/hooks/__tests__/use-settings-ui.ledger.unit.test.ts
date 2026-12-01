@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from "@/__tests__/fetch-query-render";
 import { afterEach, expect, it, vi } from "vitest";
-import { SAVE_DEBOUNCE_MS } from "@/hooks/use-settings-slice.hooks";
+import { SAVE_DEBOUNCE_MS } from "@jini-ai/ui/panel-kit";
 import { useAdminExecutionMode } from "@/features/ai-assistant/hooks/use-admin-execution-mode.hooks";
 import { useSettingsUi } from "../use-settings-ui.hooks";
 

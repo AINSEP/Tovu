@@ -1,5 +1,6 @@
 import type { AdminWorkspaceResponse as AdminWorkspace } from "@jini-ai/core/contracts/site/cms-workspace";
-import { workspaceApi } from "@/features/workspace/api/workspace-api";
+import { authenticatedAdminRequest } from "@/lib/admin-http/request";
+import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
 import type { WorkspacePort } from "@jini-ai/admin/screens/workspace/hooks/workspace-port.hooks";
 import type { WorkspaceController } from "@jini-ai/admin/screens/workspace/Workspace";
 import { useWorkspace } from "@jini-ai/admin/screens/workspace/hooks/use-workspace.hooks";
@@ -13,13 +14,15 @@ import { t } from "../workspace-i18n";
  */
 
 /** The live implementation, as a module-level singleton — matches `integrations/jini-admin/redirects-ports.ts`'s `redirectsHostPorts`. */
-export const defaultWorkspacePort: WorkspacePort = {
-  getWorkspace: () => workspaceApi.getWorkspace(),
-  updateWorkspace: ({ patch }, _options = {}) => workspaceApi.updateWorkspace(patch),
-};
+export const workspaceHostPort = {
+  getWorkspace: (_required = {}, _optional = {}) =>
+    authenticatedAdminRequest<{ workspace: AdminWorkspace }>({ method: "GET", path: `/workspaces/${WORKSPACE_ID}` }),
+  updateWorkspace: ({ patch }: Parameters<WorkspacePort["updateWorkspace"]>[0] = { patch: {} }, _optional = {}) =>
+    authenticatedAdminRequest<{ workspace: AdminWorkspace }>({ method: "PATCH", path: `/workspaces/${WORKSPACE_ID}`, body: patch }),
+} satisfies WorkspacePort;
 
 /** Seed state for {@link createFakeWorkspacePort}. */
-export interface FakeWorkspacePortOptions {
+interface FakeWorkspacePortOptions {
   workspace?: AdminWorkspace;
 }
 
@@ -59,7 +62,7 @@ export function createFakeWorkspacePort(options: FakeWorkspacePortOptions = {}):
 }
 
 /**
- * Binds the real `/api/.../workspaces/{id}` client — see {@link defaultWorkspacePort} above.
+ * Binds the real `/api/.../workspaces/{id}` client — see {@link workspaceHostPort} above.
  *
  * The zero-argument-dependencies half of the `useX(dependencies)` / `useWiredX()` pair, so
  * `Workspace.tsx` composes this and a test composes `useWorkspace` (now
@@ -69,5 +72,5 @@ export function createFakeWorkspacePort(options: FakeWorkspacePortOptions = {}):
  */
 export function useWiredWorkspace(): WorkspaceController {
   const locale = useAdminLocale();
-  return useWorkspace({ port: defaultWorkspacePort, locale, translate: t, describeError: describeApiError });
+  return useWorkspace({ port: workspaceHostPort, locale, translate: t, describeError: describeApiError });
 }
