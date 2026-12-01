@@ -1,3 +1,4 @@
+import { sealExternalMcpVaultPayload } from "@jini-ai/mcp/federation/hosted";
 // openid-client validates token_type; successful provider fixtures include the required wire field.
 import { createTovuOAuthGuard } from "../../../platform/oauth/endpoint-safety.js";
 import assert from "node:assert/strict";
@@ -12,7 +13,7 @@ import { type OAuthProviderDescriptor } from "@jini-ai/oauth";
 import { InMemoryExternalMcpServerRepo } from "../external-mcp-store.memory.js";
 import { openExternalMcpOAuthPayload, saveExternalMcpServer } from "../external-mcp-store.js";
 import { EXTERNAL_MCP_VAULT_VERSION } from "@jini-ai/mcp/federation/hosted";
-import { sealExternalMcpVaultPayload } from "../external-mcp-vault.js";
+import { externalMcpVaultPorts } from "../external-mcp-vault.js";
 import type { VaultMeta } from "@jini-ai/core/contracts/vault";
 
 /**
@@ -93,7 +94,7 @@ async function seedVaultPayload(
 ): Promise<void> {
   const row = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: SERVER });
   assert.ok(row);
-  const sealedOAuth = await sealExternalMcpVaultPayload({ deps: { sealer, keyring }, identity: row, kind: "mcp-auth", payload });
+  const sealedOAuth = await sealExternalMcpVaultPayload({ deps: { ...externalMcpVaultPorts, sealer, keyring }, identity: row, kind: "mcp-auth", payload });
   await repo.upsert({ ...row, sealedOAuth, oauthAadVersion: 1 });
 }
 

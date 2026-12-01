@@ -33,7 +33,7 @@ const DEFAULT_MAX_HISTORY_MESSAGES = 12;
  *  no more prompt budget than the live message it once was. */
 const DEFAULT_MAX_HISTORY_MESSAGE_CHARS = 2000;
 
-export interface ResolveBoundedHistoryOptions {
+interface ResolveBoundedHistoryOptions {
   readonly maxMessages?: number;
   readonly maxMessageChars?: number;
 }
@@ -50,9 +50,7 @@ export interface SiteAssistantHistoryTurn {
  *  non-string) makes the caller skip that one turn — see the module doc for why a bad entry costs
  *  only itself, not the whole history. */
 function toHistoryRole({ role }: { role: unknown }, _options = {}): SiteAssistantHistoryTurn["role"] | null {
-  if (role === "user") return "user";
-  if (role === "assistant") return "assistant";
-  return null;
+  return role === "user" || role === "assistant" ? role : null;
 }
 
 /**

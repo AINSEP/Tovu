@@ -4,7 +4,7 @@ import path from "node:path";
 import { formatErrorForLog } from "@jini-ai/core";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { moveSiteHome } from "./move-site-home.ts";
-import type { CliMode } from "./tovu-server.ts";
+import type { CliMode } from "./startup-env.ts";
 
 /** The slice of `shared-sites.ts`'s `SitesWorkspace` the migration reads; the real workspace satisfies it structurally. */
 type MigrationWorkspace = {

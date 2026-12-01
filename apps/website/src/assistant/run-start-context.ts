@@ -53,7 +53,7 @@ function readRecoveryContext(
 /** The trusted routine marker, validated strictly: an absent marker is a normal chat turn, a present but
  * malformed one (or one that disagrees with its own `routine-<runId>` conversation) fails the run, because
  * recovery and tool access treat a marked turn as unattended and must never act on a half-trusted marker. */
-export function readRoutineContext(
+function readRoutineContext(
   { parsed }: { parsed: { routine?: unknown; conversationId?: unknown } }, _optional = {},
 ): { routine?: RoutineRunMarker } {
   if (parsed.routine === undefined) return {};

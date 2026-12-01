@@ -18,12 +18,12 @@ import { sourceControlDerivedRisk } from '@jini-ai/devops/source-control/site/to
 import { buildSourceControlCredentialHandler, buildSourceControlRegistrations, sourceControlAgentToolCatalog } from '../tool-registrations.js';
 import { githubFromSource } from './fixtures/github-from-source.js';
 import { exampleRegistry } from './fixtures/example-provider.js';
-import { isMcpUiToolCallAllowed, isMcpUiToolCallPermitted } from '../../../assistant/mcp-ui-tool-calls.js';
+import { MCP_UI_REDEEMABLE_TOOL_IDS, isMcpUiToolCallPermitted } from '../../../assistant/mcp-ui-tool-calls.js';
 import { startMcpUiToolCallsServer } from "../../../assistant/__tests__/support/mcp-ui-tool-calls-server.js";
 import { SURFACE_EXCHANGE_ID_PARAM } from "@jini-ai/daemon/surface-exchanges";
 import type { ToolExecutor } from '@jini-ai/daemon';
 import { PROPOSE_CREDENTIAL_ABORTED, PROPOSE_CREDENTIAL_CANCELLED, PROPOSE_CREDENTIAL_CLOSED, PROPOSE_CREDENTIAL_SAVE_FAILED } from '@jini-ai/devops/source-control/site/credential-setup';
-import { proposeSourceControlCredential, type SourceControlCredentialSetupDeps } from '../credential-setup.js';
+import type { SourceControlToolDeps } from '../tool-registrations.js';
 import type { LoadedSourceControlProvider, LoadSourceControlProviders, SourceControlProviderDescriptor } from '../provider-registry.js';
 import type { SourceControlProviderModule } from '@jini-ai/devops/source-control/site/provider-module';
 import { createSystemClock } from "@jini-ai/platform/system";
@@ -34,10 +34,10 @@ import { nodeIntervalScheduler } from "#src/platform/express/jini-routes";
 const ID = 'credential_save';
 const SECRET = 't10-source-secret-unique-982';
 test('t10 source credential form submit and cancel pass both MCP-UI callback gates', () => {
-  assert.equal(isMcpUiToolCallAllowed({ toolName: ID }), true);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has(ID), true);
   assert.equal(isMcpUiToolCallPermitted({ toolName: ID, answersAnExchange: true }), true);
   assert.equal(isMcpUiToolCallPermitted({ toolName: ID, answersAnExchange: false }), false, 'secrets must only answer a parked exchange, never enter a fresh audited tool call');
-  assert.equal(isMcpUiToolCallAllowed({ toolName: 'source_control_get_capabilities' }), false);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has('source_control_get_capabilities'), false);
 });
 
 test('t10 source callback delivers a human token only to its parked call, rejects wrong principals and replay', async (t) => {
@@ -266,12 +266,12 @@ function bitbucketRegistry(onLoad: () => void = () => {}): LoadSourceControlProv
   const loaded: LoadedSourceControlProvider = { descriptor, pluginId: 'bitbucket-plugin', module };
   return async () => { onLoad(); return { list: () => [loaded], get: ({ providerId: id }) => (id === 'bitbucket' ? loaded : undefined), refusals: [] }; };
 }
-function directDeps(f: ReturnType<typeof fixture>, load: LoadSourceControlProviders): SourceControlCredentialSetupDeps {
+function directDeps(f: ReturnType<typeof fixture>, load: LoadSourceControlProviders): SourceControlToolDeps {
   const { customCredentialsHttpClient: _unused, ...rest } = f.deps;
   return { ...rest, loadSourceControlProviders: load };
 }
-function directCall(f: ReturnType<typeof fixture>, deps: SourceControlCredentialSetupDeps, input: unknown, extra: Partial<ToolExecutionContext> = {}, emitSurface?: (s: SurfaceEmission) => Promise<void>) {
-  return proposeSourceControlCredential({ ctx: { executionId: 'exec', principal: { id: 'person' }, run: { id: 'run' }, input, signal: new AbortController().signal, ...extra }, deps, surfaces: { surfaceExchanges: f.surfaces } }, emitSurface ? { emitSurface } : {});
+function directCall(f: ReturnType<typeof fixture>, deps: SourceControlToolDeps, input: unknown, extra: Partial<ToolExecutionContext> = {}, emitSurface?: (s: SurfaceEmission) => Promise<void>) {
+  return buildSourceControlCredentialHandler({ deps, surfaces: { surfaceExchanges: f.surfaces } })({ executionId: 'exec', principal: { id: 'person' }, run: { id: 'run' }, input, signal: new AbortController().signal, ...extra }, emitSurface ? { emitSurface } : {});
 }
 
 test('a non-default token name stays on the human form and saves as canonical connection.token', async () => {

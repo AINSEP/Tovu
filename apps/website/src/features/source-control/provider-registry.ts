@@ -187,37 +187,10 @@ export function parseSourceControlProvidersFile({ raw }: { raw: string }, _optio
   }) as ParseResult;
 }
 
-/**
- * The reserved path (`SourceControlHostFacts.reservedPaths`) that `folder` is, or sits under, if any.
- * Case-insensitive, so `.GitHub` is refused as well as `.github`.
- *
- * @complexity O(r) reserved paths.
- */
-export function findReservedPath({ folder, reservedPaths }: { folder: string; reservedPaths: readonly string[] | undefined }, _optional = {}): string | undefined {
-  return sourceControl.findReservedPath({ folder }, { reservedPaths });
-}
-
-/**
- * True when `filePath` (normalized, repository-relative) sits under one of the host's
- * `SourceControlHostFacts.workflowPaths`. Exact and case-sensitive, from the repository root: the
- * host runs only files at that exact path, so this never over- or under-matches what controls CI.
- *
- * @complexity O(w) workflow paths.
- */
-export function isUnderWorkflowPath({ filePath, workflowPaths }: { filePath: string; workflowPaths: readonly string[] | undefined }, _optional = {}): boolean {
-  return sourceControl.isUnderWorkflowPath({ filePath }, { workflowPaths });
-}
-
-/** A loaded provider built over `kit`, carrying its plugin's declared host facts and its module's
- *  `validateTarget`. @complexity O(1). */
-export function buildLoadedSourceControlProvider({ loaded, kit }: { loaded: LoadedSourceControlProvider; kit: SourceControlProviderKit }, _optional: Record<string, never> = {}): SourceControlProvider {
-  return sourceControl.buildLoadedSourceControlProvider<SourceControlProviderKit, import("@jini-ai/devops/source-control/site/provider-module").SourceControlProviderOperations>({ loaded, kit });
-}
-
 /** Loads a workspace's provider registry; injected so a test can read the plugin from source. */
 export type LoadSourceControlProviders = ({ workspaceId }: { workspaceId: string }, optional?: Record<string, never>) => Promise<SourceControlProviderRegistry>;
 
-export type BuildSourceControlProviderResult =
+type BuildSourceControlProviderResult =
   | { readonly ok: true; readonly provider: SourceControlProvider }
   | { readonly ok: false; readonly message: string; readonly refusals: readonly string[] };
 
@@ -237,9 +210,8 @@ export async function buildSourceControlProvider(
     readonly observability?: ObservabilityPort;
   },
 ): Promise<BuildSourceControlProviderResult> {
-  return sourceControl.buildSourceControlProvider<SourceControlProviderKit, import("@jini-ai/devops/source-control/site/provider-module").SourceControlProviderOperations, ReturnType<typeof sharedRegistry>>({
+  return sourceControl.buildSourceControlProvider<SourceControlProviderKit, import("@jini-ai/devops/source-control/site/provider-module").SourceControlProviderOperations, SourceControlProviderRegistry>({
     ...input, kit: createSourceControlProviderKit({ host: sourceControlKitHost(input) }, input),
-    load: async ({ workspaceId }) => sharedRegistry(await input.load({ workspaceId })),
     noProviderMessage: ({ registry, providerId }) => noSourceControlProviderMessage({ registry }, { providerId }),
   });
 }
@@ -257,9 +229,8 @@ export async function buildSourceControlProviders(input: {
   /** Replaces the providers' retry timer (tests). */
   readonly sleep?: (ms: number) => Promise<void>;
 }): Promise<{ readonly providers: readonly SourceControlProvider[]; readonly refusals: readonly string[]; readonly noProviderMessage: string }> {
-  return sourceControl.buildSourceControlProviders<SourceControlProviderKit, import("@jini-ai/devops/source-control/site/provider-module").SourceControlProviderOperations, ReturnType<typeof sharedRegistry>>({
+  return sourceControl.buildSourceControlProviders<SourceControlProviderKit, import("@jini-ai/devops/source-control/site/provider-module").SourceControlProviderOperations, SourceControlProviderRegistry>({
     ...input, kit: createSourceControlProviderKit({ host: sourceControlKitHost(input) }, input),
-    load: async ({ workspaceId }) => sharedRegistry(await input.load({ workspaceId })),
     noProviderMessage: ({ registry }) => noSourceControlProviderMessage({ registry }),
   });
 }
@@ -311,14 +282,8 @@ export async function buildSourceControlProviderForApi(input: {
   readonly httpClient: HttpClientPort;
   readonly observability?: ObservabilityPort;
 }): Promise<BuildSourceControlProviderResult> {
-  return sourceControl.buildSourceControlProviderForApi<SourceControlProviderKit, import("@jini-ai/devops/source-control/site/provider-module").SourceControlProviderOperations, ReturnType<typeof sharedRegistry>>({
+  return sourceControl.buildSourceControlProviderForApi<SourceControlProviderKit, import("@jini-ai/devops/source-control/site/provider-module").SourceControlProviderOperations, SourceControlProviderRegistry>({
     ...input, kit: createSourceControlProviderKit({ host: sourceControlKitHost(input) }, input),
-    load: async ({ workspaceId }) => sharedRegistry(await input.load({ workspaceId })),
     noProviderMessage: ({ registry }) => noSourceControlProviderMessage({ registry }),
   }, { missingProviderMessage: ({ origin, baseUrl }) => `No enabled Agent Plugin provides source control for ${origin ?? baseUrl}.` });
-}
-
-/** Adapt the installed-plugin ABI without changing provider operation signatures. */
-function sharedRegistry(registry: SourceControlProviderRegistry) {
-  return { ...registry, list: (_required: Record<string, never>) => registry.list(), get: ({ providerId }: { providerId: string }) => registry.get({ providerId }) };
 }

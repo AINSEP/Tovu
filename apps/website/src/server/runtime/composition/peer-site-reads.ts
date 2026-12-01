@@ -1,3 +1,9 @@
+import { memberSqlDeps } from "#src/features/members/repo.sqlite";
+import { SqlMemberRepo, SqlMemberTierRepo, SqlMemberSubscriptionRepo } from "@jini-ai/user-management/members/repo";
+import { newsletterSqlDeps } from "#src/features/newsletter/repo.sqlite";
+import { SqlNewsletterCampaignRepo } from "@jini-ai/user-management/newsletter/repo";
+import { SqlNewsletterAudienceSnapshotRepo, SqlNewsletterSendRepo } from "@jini-ai/user-management/newsletter/repo-sends";
+import { SqlNewsletterListRepo, SqlNewsletterSubscriptionRepo } from "@jini-ai/user-management/newsletter/repo-subscribers";
 import { SqlMenuRepo, SqlNavLocationBindingRepo } from "@jini-ai/cms/navigation/sql";
 import { POST_SEARCH_HOST } from "#src/features/post/search-host-config";
 import { SqlTaxonomyRepo, SqlTermRepo, SqlEntryTermRepo, SqlTaxonomyRevisionRepo } from "@jini-ai/cms/taxonomy/sql";
@@ -45,14 +51,13 @@ import { postSearchIndexFor } from "@jini-ai/cms/posts/sql";
 import { PagesHtmlDocumentStore } from "#src/features/pages/html-document-store.sqlite";
 import { SqlitePresentationSettingsRepo } from "#src/features/presentation/index";
 import { resolveActiveThemeId } from "@jini-ai/cms/presentation/site/active-theme-id";
-import { LocalFsBlobStore } from "#src/features/media/index";
+import { LocalFsBlobStore } from "@jini-ai/cms/media/node";
 import { createSqliteIdentityRouteDeps, DEFAULT_OWNER_CREDENTIALS } from "#src/features/identity/wiring";
 import { SqliteSettingsRepo } from "#src/features/settings/repo.sqlite";
 import { SqliteWorkspaceRepo } from "@jini-ai/cms/workspace/site/repo.sqlite";
 import { createSiteFormDeliveryRepo } from "#src/platform/db/repos/form-delivery-binding";
 import { discoverAllBuiltInThemes } from "#src/features/theme/index";
-import { SqliteMemberRepo, SqliteMemberTierRepo, SqliteMemberSubscriptionRepo } from "#src/features/members/repo.sqlite";
-import { SqliteNewsletterCampaignRepo, SqliteNewsletterListRepo, SqliteNewsletterSubscriptionRepo, SqliteNewsletterAudienceSnapshotRepo, SqliteNewsletterSendRepo } from "#src/features/newsletter/repo.sqlite";
+
 import { SqliteRedirectRepo } from "#src/features/redirects/repo.sqlite";
 import { createSeoDeps } from "#src/features/seo/index";
 import { SqliteTrashRepo } from "#src/features/trash/index";
@@ -228,6 +233,8 @@ function buildPeerDependencyBag({ source, kernel, chat, journal, introspection, 
   themesDir: string; uploadsDir: string; themes: ReturnType<typeof discoverAllBuiltInThemes>; blobs: LocalFsBlobStore; dbOps: SqliteDbOpsAdapter; trashRepo: SqliteTrashRepo;
   formDeliveryRepo: ReturnType<typeof createSiteFormDeliveryRepo>; seoDeps: ReturnType<typeof createSeoDeps>;
 }) {
+  const memberSql = memberSqlDeps({ store: kernel });
+  const newsletterSql = newsletterSqlDeps({ store: kernel });
   const bag = {
     ...identity, contentKernel: kernel, workspaceId, clock, idGen, settingsRepo, getEffective,
     // Optional build-time settings are explicit so builders don't iterate a poison value.
@@ -262,9 +269,9 @@ function buildPeerDependencyBag({ source, kernel, chat, journal, introspection, 
     // Use the renderer's resolver over the peer's read-only settings, never the active site's closure.
     resolveActiveThemeId: () => resolveActiveThemeId({ presentationRepo, workspaceId }),
     commentRepo: commentRepoFor({ kernel: schemaErasedKernel({ store: kernel }), tables: COMMENTS_TABLES }), commentsReady: Promise.resolve(), commentsSettingsReady: Promise.resolve(),
-    memberRepo: new SqliteMemberRepo({ store: kernel }), memberTierRepo: new SqliteMemberTierRepo({ store: kernel }), memberSubscriptionRepo: new SqliteMemberSubscriptionRepo({ store: kernel }),
-    newsletterReady: Promise.resolve(), newsletterCampaignRepo: new SqliteNewsletterCampaignRepo({ store: kernel }), newsletterListRepo: new SqliteNewsletterListRepo({ store: kernel }),
-    newsletterSubscriptionRepo: new SqliteNewsletterSubscriptionRepo({ store: kernel }), newsletterAudienceSnapshotRepo: new SqliteNewsletterAudienceSnapshotRepo({ store: kernel }), newsletterSendRepo: new SqliteNewsletterSendRepo({ store: kernel }),
+    memberRepo: new SqlMemberRepo(memberSql), memberTierRepo: new SqlMemberTierRepo(memberSql), memberSubscriptionRepo: new SqlMemberSubscriptionRepo(memberSql),
+    newsletterReady: Promise.resolve(), newsletterCampaignRepo: new SqlNewsletterCampaignRepo(newsletterSql), newsletterListRepo: new SqlNewsletterListRepo(newsletterSql),
+    newsletterSubscriptionRepo: new SqlNewsletterSubscriptionRepo(newsletterSql), newsletterAudienceSnapshotRepo: new SqlNewsletterAudienceSnapshotRepo(newsletterSql), newsletterSendRepo: new SqlNewsletterSendRepo(newsletterSql),
     redirectRepo: SqliteRedirectRepo({ store: kernel }, {}), originRegistry, seoDeps, seoReady: Promise.resolve(),
     // redirects_list hides Trashed rules (03fb27a27) by reading the PEER's Trash rows; every write stays poisoned.
     redirectsWriteDeps: readsOnly({ field: 'redirectsWriteDeps', reads: { isInTrash: async ({ workspaceId: id, id: entityId }: { workspaceId: string; id: string }) =>

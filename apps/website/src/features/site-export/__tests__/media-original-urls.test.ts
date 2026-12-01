@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import express from "express";
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
-import { uploadMedia } from "#src/features/media/index";
+import { uploadMedia } from "@jini-ai/cms/media";
 import { exportSite } from "../site-exporter.js";
 import { rewriteMediaOriginalUrls as rewriteWithDeps, rewriteExportMediaResponse as rewriteResponseWithDeps } from "@jini-ai/devops/static-export/site/media-original-urls";
 import { bindExportMediaUrls, type ExportMediaUrlHostDeps } from "../media-url-bindings.js";

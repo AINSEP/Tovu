@@ -14,7 +14,7 @@ import { syncThemeRoster } from "@jini-ai/cms/themes/preview/roster";
 import { themeRosterPorts } from "./theme-roster-ports.js";
 
 /** The host settings write this tool calls (`:57`), with the revision guard as its second argument. */
-export type PreviewSwitcherSetSetting = (
+type PreviewSwitcherSetSetting = (
   required: SetValueRequired,
   optional: Pick<SettingsValueWriteOptions, "expectedRevisionSeq">,
 ) => Promise<{ value: JsonValue; revisionSeq: number }>;

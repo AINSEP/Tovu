@@ -6,7 +6,7 @@ import type { AssistantSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-s
 import { agentPluginCardHost } from './card-host-bindings.js';
 import { chooseApiConnectionDestinationWithPorts, type AgentPluginDestinationCardHost } from '@jini-ai/agent-plugins/connect';
 
-export const tovuDestinationCardHost: AgentPluginDestinationCardHost = {
+const tovuDestinationCardHost: AgentPluginDestinationCardHost = {
   channel: 'mcp-ui',
   messages: {
     description: 'Keep this sign-in on this site, or save a shared connection on this Mac. Other sites need your separate approval to use it. Existing local connections stay independent.',

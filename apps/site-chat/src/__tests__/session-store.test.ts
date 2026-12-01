@@ -8,15 +8,7 @@ import ts from "typescript";
 import { installLazyChatLoader } from '@jini-ai/chat/browser/lazy-loader';
 import { startSiteChatLoader } from '../loader-host';
 
-import {
-  clearPersistedState,
-  clearSiteAssistantState,
-  loadPersistedState,
-  loadSiteAssistantState,
-  saveSiteAssistantState,
-  savePersistedState,
-  TRANSCRIPT_STORAGE_KEY,
-} from "../session-store";
+import { createSiteSessionStore, siteAssistantSessionStore, TRANSCRIPT_STORAGE_KEY } from "../session-store";
 
 /**
  * SPEC-046 REQ-1/REQ-2. Merged from the former `transcript-storage.test.ts` + `action-queue.test.ts`
@@ -54,37 +46,37 @@ function message(id: string, role: "user" | "assistant", content: string) {
 }
 
 describe("transcript-storage", () => {
-  describe("loadPersistedState — fail-soft rehydrate", () => {
+  describe("createSiteSessionStore().load — fail-soft rehydrate", () => {
     it("returns the empty default when nothing is stored", () => {
       const storage = new FakeStorage();
-      assert.deepEqual(loadPersistedState(storage), { open: false, messages: [] });
+      assert.deepEqual(createSiteSessionStore({ storage: storage }).load({}), { open: false, messages: [] });
     });
 
     it("rehydrates a validly-shaped entry", () => {
       const storage = new FakeStorage();
       const state = { open: true, messages: [message("1", "user", "hi")] };
       storage.setItem(TRANSCRIPT_STORAGE_KEY, JSON.stringify(state));
-      assert.deepEqual(loadPersistedState(storage), state);
+      assert.deepEqual(createSiteSessionStore({ storage: storage }).load({}), state);
     });
 
     it("clears the key and starts empty on malformed JSON", () => {
       const storage = new FakeStorage();
       storage.setItem(TRANSCRIPT_STORAGE_KEY, "{not valid json");
-      assert.deepEqual(loadPersistedState(storage), { open: false, messages: [] });
+      assert.deepEqual(createSiteSessionStore({ storage: storage }).load({}), { open: false, messages: [] });
       assert.equal(storage.getItem(TRANSCRIPT_STORAGE_KEY), null, "the corrupt entry must be cleared, not left behind");
     });
 
     it("clears the key and starts empty when the envelope is not an object", () => {
       const storage = new FakeStorage();
       storage.setItem(TRANSCRIPT_STORAGE_KEY, JSON.stringify(["not", "an", "object"]));
-      assert.deepEqual(loadPersistedState(storage), { open: false, messages: [] });
+      assert.deepEqual(createSiteSessionStore({ storage: storage }).load({}), { open: false, messages: [] });
       assert.equal(storage.getItem(TRANSCRIPT_STORAGE_KEY), null);
     });
 
     it("clears the key and starts empty when open is the wrong type", () => {
       const storage = new FakeStorage();
       storage.setItem(TRANSCRIPT_STORAGE_KEY, JSON.stringify({ open: "yes", messages: [] }));
-      assert.deepEqual(loadPersistedState(storage), { open: false, messages: [] });
+      assert.deepEqual(createSiteSessionStore({ storage: storage }).load({}), { open: false, messages: [] });
       assert.equal(storage.getItem(TRANSCRIPT_STORAGE_KEY), null);
     });
 
@@ -92,7 +84,7 @@ describe("transcript-storage", () => {
       const storage = new FakeStorage();
       const poisoned = { open: true, messages: [{ id: 42, role: "user", content: "fine" }] };
       storage.setItem(TRANSCRIPT_STORAGE_KEY, JSON.stringify(poisoned));
-      assert.deepEqual(loadPersistedState(storage), { open: false, messages: [] });
+      assert.deepEqual(createSiteSessionStore({ storage: storage }).load({}), { open: false, messages: [] });
       assert.equal(storage.getItem(TRANSCRIPT_STORAGE_KEY), null);
     });
 
@@ -100,7 +92,7 @@ describe("transcript-storage", () => {
       const storage = new FakeStorage();
       const poisoned = { open: true, messages: [{ id: "1", role: "user", content: 42 }] };
       storage.setItem(TRANSCRIPT_STORAGE_KEY, JSON.stringify(poisoned));
-      assert.deepEqual(loadPersistedState(storage), { open: false, messages: [] });
+      assert.deepEqual(createSiteSessionStore({ storage: storage }).load({}), { open: false, messages: [] });
       assert.equal(storage.getItem(TRANSCRIPT_STORAGE_KEY), null);
     });
 
@@ -108,7 +100,7 @@ describe("transcript-storage", () => {
       const storage = new FakeStorage();
       const poisoned = { open: true, messages: [message("1", "user", "fine"), "not an object"] };
       storage.setItem(TRANSCRIPT_STORAGE_KEY, JSON.stringify(poisoned));
-      assert.deepEqual(loadPersistedState(storage), { open: false, messages: [] });
+      assert.deepEqual(createSiteSessionStore({ storage: storage }).load({}), { open: false, messages: [] });
       assert.equal(storage.getItem(TRANSCRIPT_STORAGE_KEY), null);
     });
 
@@ -120,7 +112,7 @@ describe("transcript-storage", () => {
       };
       storage.setItem(TRANSCRIPT_STORAGE_KEY, JSON.stringify(poisoned));
       assert.deepEqual(
-        loadPersistedState(storage),
+        createSiteSessionStore({ storage: storage }).load({}),
         { open: false, messages: [] },
         "no partial recovery — one bad message clears the entire stored entry, not just itself",
       );
@@ -138,24 +130,24 @@ describe("transcript-storage", () => {
         removeItem: () => {},
         setItem: () => {},
       };
-      assert.doesNotThrow(() => loadPersistedState(throwing));
-      assert.deepEqual(loadPersistedState(throwing), { open: false, messages: [] });
+      assert.doesNotThrow(() => createSiteSessionStore({ storage: throwing }).load({}));
+      assert.deepEqual(createSiteSessionStore({ storage: throwing }).load({}), { open: false, messages: [] });
     });
   });
 
-  describe("savePersistedState — bounded, oldest-dropped-first", () => {
-    it("round-trips through loadPersistedState", () => {
+  describe("createSiteSessionStore().save — bounded, oldest-dropped-first", () => {
+    it("round-trips through createSiteSessionStore().load", () => {
       const storage = new FakeStorage();
       const state = { open: true, messages: [message("1", "user", "hello"), message("2", "assistant", "hi there")] };
-      savePersistedState({ storage, state });
-      assert.deepEqual(loadPersistedState(storage), state);
+      createSiteSessionStore({ storage }).save({ state });
+      assert.deepEqual(createSiteSessionStore({ storage: storage }).load({}), state);
     });
 
     it("drops the oldest messages first once the count cap is exceeded", () => {
       const storage = new FakeStorage();
       const messages = Array.from({ length: 60 }, (_, i) => message(`${i}`, "user", `turn ${i}`));
-      savePersistedState({ storage, state: { open: false, messages } });
-      const reloaded = loadPersistedState(storage);
+      createSiteSessionStore({ storage }).save({ state: { open: false, messages } });
+      const reloaded = createSiteSessionStore({ storage: storage }).load({});
       assert.equal(reloaded.messages.length, 50, "capped at MAX_MESSAGES");
       assert.equal(reloaded.messages[0]?.id, "10", "the 10 oldest were dropped, not the newest");
       assert.equal(reloaded.messages.at(-1)?.id, "59");
@@ -165,8 +157,8 @@ describe("transcript-storage", () => {
       const storage = new FakeStorage();
       const big = "x".repeat(20_000);
       const messages = Array.from({ length: 15 }, (_, i) => message(`${i}`, "assistant", big));
-      savePersistedState({ storage, state: { open: false, messages } });
-      const reloaded = loadPersistedState(storage);
+      createSiteSessionStore({ storage }).save({ state: { open: false, messages } });
+      const reloaded = createSiteSessionStore({ storage: storage }).load({});
       assert.ok(reloaded.messages.length < 15, "byte cap must trim before the 50-message count cap would ever trigger");
       assert.equal(reloaded.messages.at(-1)?.id, "14", "the newest survives; oldest are dropped first");
       assert.deepEqual(reloaded.messages, messages.slice(6));
@@ -175,17 +167,17 @@ describe("transcript-storage", () => {
 
     it("drops a single message larger than the byte cap while retaining pane state", () => {
       const storage = new FakeStorage();
-      savePersistedState({ storage, state: { open: true, messages: [message("huge", "assistant", "x".repeat(200_001))] } });
+      createSiteSessionStore({ storage }).save({ state: { open: true, messages: [message("huge", "assistant", "x".repeat(200_001))] } });
       assert.deepEqual(JSON.parse(storage.getItem(TRANSCRIPT_STORAGE_KEY)!), { open: true, messages: [] });
-      assert.deepEqual(loadPersistedState(storage), { open: true, messages: [] });
+      assert.deepEqual(createSiteSessionStore({ storage: storage }).load({}), { open: true, messages: [] });
     });
 
     for (const [character, retained] of [["界", 3], ["🙂", 2]] as const) {
       it(`enforces the UTF-8 byte cap for ${character} transcripts`, () => {
         const storage = new FakeStorage();
         const messages = Array.from({ length: 5 }, (_, i) => message(`${i}`, "assistant", character.repeat(20_000)));
-        savePersistedState({ storage, state: { open: true, messages } });
-        assert.deepEqual(loadPersistedState(storage), { open: true, messages: messages.slice(5 - retained) });
+        createSiteSessionStore({ storage }).save({ state: { open: true, messages } });
+        assert.deepEqual(createSiteSessionStore({ storage: storage }).load({}), { open: true, messages: messages.slice(5 - retained) });
         assert.ok(Buffer.byteLength(storage.getItem(TRANSCRIPT_STORAGE_KEY)!, "utf8") <= 200_000);
       });
     }
@@ -201,17 +193,17 @@ describe("transcript-storage", () => {
           throw new DOMException("quota exceeded", "QuotaExceededError");
         },
       };
-      assert.doesNotThrow(() => savePersistedState({ storage: throwing, state: { open: true, messages: [message("1", "user", "x")] } }));
+      assert.doesNotThrow(() => createSiteSessionStore({ storage: throwing }).save({ state: { open: true, messages: [message("1", "user", "x")] } }));
     });
   });
 
-  describe("clearPersistedState", () => {
+  describe("createSiteSessionStore().clear", () => {
     it("removes the stored key", () => {
       const storage = new FakeStorage();
-      savePersistedState({ storage, state: { open: true, messages: [message("1", "user", "x")] } });
-      clearPersistedState(storage);
+      createSiteSessionStore({ storage }).save({ state: { open: true, messages: [message("1", "user", "x")] } });
+      createSiteSessionStore({ storage: storage }).clear({});
       assert.equal(storage.getItem(TRANSCRIPT_STORAGE_KEY), null);
-      assert.deepEqual(loadPersistedState(storage), { open: false, messages: [] });
+      assert.deepEqual(createSiteSessionStore({ storage: storage }).load({}), { open: false, messages: [] });
     });
 
     it("never throws when the underlying removeItem throws", () => {
@@ -225,22 +217,14 @@ describe("transcript-storage", () => {
         },
         setItem: () => {},
       };
-      assert.doesNotThrow(() => clearPersistedState(throwing));
+      assert.doesNotThrow(() => createSiteSessionStore({ storage: throwing }).clear({}));
     });
   });
 });
 
-/**
- * The five `*SiteAssistantState`/`*PageAction` exports are one-line binders bound to the REAL
- * `sessionStorage` global (see this file's own "storage encapsulation guard" below and the source
- * file's own header on why they exist at all: `SiteAssistantWidget.tsx`/`main.tsx` call these, never
- * `sessionStorage` itself). Every test above exercises the injectable `*PersistedState`/`*Action`
- * forms through `FakeStorage`, which never touches these five lines. A fresh `JSDOM` per test installs
- * a real `sessionStorage` onto `globalThis` (matching `highlight.test.ts`'s own "fresh JSDOM per
- * scenario" pattern) so each wrapper is proven to reach the actual global, not just its own
- * injectable counterpart under a fake.
- */
-describe("real-sessionStorage-bound wrappers", () => {
+/** The bound store must reach the real browser getter on each operation. A fresh DOM per test
+ * exercises that host binding independently of the injected FakeStorage tests above. */
+describe("real-sessionStorage-bound store methods", () => {
   let dom: JSDOM;
   let savedSessionStorage: unknown;
 
@@ -284,15 +268,15 @@ describe("real-sessionStorage-bound wrappers", () => {
     } finally { dispose(); }
   });
 
-  it("loadSiteAssistantState reads through to the real sessionStorage, not a private store", () => {
+  it("siteAssistantSessionStore.load reads through to the real sessionStorage, not a private store", () => {
     const state = { open: true, messages: [message("1", "user", "hi")] };
     sessionStorage.setItem(TRANSCRIPT_STORAGE_KEY, JSON.stringify(state));
-    assert.deepEqual(loadSiteAssistantState(), state);
+    assert.deepEqual(siteAssistantSessionStore.load({}), state);
   });
 
-  it("saveSiteAssistantState writes through to the real sessionStorage, not a private store", () => {
+  it("siteAssistantSessionStore.save writes through to the real sessionStorage, not a private store", () => {
     const state = { open: false, messages: [message("1", "assistant", "hello")] };
-    saveSiteAssistantState(state);
+    siteAssistantSessionStore.save({ state: state });
     assert.deepEqual(JSON.parse(sessionStorage.getItem(TRANSCRIPT_STORAGE_KEY) as string), state);
   });
 
@@ -304,10 +288,10 @@ describe("real-sessionStorage-bound wrappers", () => {
       const visitor = { open: true, messages: [message("v", "user", "real visitor thread")] };
       const pane = { open: false, messages: [message("c", "assistant", "comparison reply")] };
       sessionStorage.setItem(TRANSCRIPT_STORAGE_KEY, JSON.stringify(visitor));
-      saveSiteAssistantState(pane);
+      siteAssistantSessionStore.save({ state: pane });
       assert.deepEqual(JSON.parse(sessionStorage.getItem(`${TRANSCRIPT_STORAGE_KEY}.compare.react`) as string), pane);
-      assert.deepEqual(loadSiteAssistantState(), pane);
-      clearSiteAssistantState();
+      assert.deepEqual(siteAssistantSessionStore.load({}), pane);
+      siteAssistantSessionStore.clear({});
       assert.equal(sessionStorage.getItem(`${TRANSCRIPT_STORAGE_KEY}.compare.react`), null);
       assert.deepEqual(JSON.parse(sessionStorage.getItem(TRANSCRIPT_STORAGE_KEY) as string), visitor, "the visitor's real thread is untouched");
     } finally { (globalThis as { document?: unknown }).document = savedDocument; }
@@ -318,12 +302,12 @@ describe("real-sessionStorage-bound wrappers", () => {
     const state = { open: true, messages };
     sessionStorage.setItem(TRANSCRIPT_STORAGE_KEY, JSON.stringify(state));
     assert.ok(new TextEncoder().encode(JSON.stringify(state)).length <= 200_000);
-    assert.deepEqual(loadSiteAssistantState(), state);
+    assert.deepEqual(siteAssistantSessionStore.load({}), state);
   });
 
-  it("clearSiteAssistantState removes the real sessionStorage entry", () => {
+  it("siteAssistantSessionStore.clear removes the real sessionStorage entry", () => {
     sessionStorage.setItem(TRANSCRIPT_STORAGE_KEY, JSON.stringify({ open: true, messages: [] }));
-    clearSiteAssistantState();
+    siteAssistantSessionStore.clear({});
     assert.equal(sessionStorage.getItem(TRANSCRIPT_STORAGE_KEY), null);
   });
 });
@@ -333,8 +317,8 @@ describe("real-sessionStorage-bound wrappers", () => {
  * under `apps/site-chat/src` — `session-store.ts` — plus this test file's own literal below (needed
  * to describe the rule). This is not pedantry: the whole point of collapsing two storage files into
  * one was the owner's explicit preference for a single place that touches `sessionStorage`, with
- * every other caller going through the bound wrappers (`loadSiteAssistantState`,
- * `saveSiteAssistantState`, `clearSiteAssistantState`).
+ * every other caller going through the bound store methods (`siteAssistantSessionStore.load`,
+ * `siteAssistantSessionStore.save`, `siteAssistantSessionStore.clear`).
  * A future author adding a second `sessionStorage` reference — even one that "just needs a quick
  * read" — silently recreates the two-key-schemes-that-can-drift problem this consolidation fixed.
  * Do not delete this as pedantic; it is the only thing enforcing that the encapsulation holds.

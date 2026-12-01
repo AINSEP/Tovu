@@ -65,7 +65,6 @@ const SITE_IDENTITY_MARKER = { markerFile: SITE_META_FILE, identityField: "siteI
 /** `classifySiteDir`'s four possible verdicts. See that function's own doc. */
 type SiteClassification = "site" | "incomplete" | "empty" | "occupied";
 
-
 /**
  * The subset of Node's `ChildProcess` surface {@link initSiteDir} touches — narrower than
  * `tovu-server.ts`'s own `SpawnedChild`, since this caller never kills or polls the child, only

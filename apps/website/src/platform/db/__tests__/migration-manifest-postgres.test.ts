@@ -23,7 +23,7 @@ import { spawn } from "node:child_process";
 import test from "node:test";
 
 import { classifyAllCoreColumns, collectCoreTables, computeCoreTableCopyOrder, DERIVED_OBJECTS, IDENTITY_COLUMN_INSERT_OVERRIDE, reseedSequenceSql } from "../migration/manifest.js";
-import { collectTransferTables } from "#src/features/database-transfer/table-catalog";
+import { collectTransferTables } from '#src/features/database-transfer/__tests__/table-catalog.support';
 import { createPgFixture } from "@jini-ai/db/testing/pg-fixture";
 
 const { dropDatabase, psql, recreateDatabase } = createPgFixture({

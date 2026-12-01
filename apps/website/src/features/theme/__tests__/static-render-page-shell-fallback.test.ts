@@ -65,8 +65,9 @@ function makeTheme(options: ThemeOptions = {}): DiscoveredTheme {
 }
 
 test("a static-tier html Page resolves the theme's own page-shell.html (legacy name, no pages-default.html present)", () => {
+  const post = { kind: "page", bodyFormat: "html" } as const;
   assert.equal(
-    resolveStaticTierPageShellFallback({ theme: makeTheme(), post: { kind: "page", bodyFormat: "html" } }),
+    resolveStaticTierPageShellFallback({ theme: makeTheme(), post: post }),
     "page-shell.html"
   );
 });
@@ -80,24 +81,27 @@ test("prefers the new pages-default.html over the legacy page-shell.html when a 
       "page-shell": "<html><body><main>legacy copy, must not be picked when the new one exists</main></body></html>",
     },
   });
+  const post = { kind: "page", bodyFormat: "html" } as const;
   assert.equal(
-    resolveStaticTierPageShellFallback({ theme, post: { kind: "page", bodyFormat: "html" } }),
+    resolveStaticTierPageShellFallback({ theme, post: post }),
     "pages-default.html"
   );
 });
 
 test("a theme shipping only the renamed pages-default.html (the live basic theme's shape) resolves it", () => {
   const theme = makeTheme({ pages: { "pages-default": PAGE_SHELL_HTML } });
+  const post = { kind: "page", bodyFormat: "html" } as const;
   assert.equal(
-    resolveStaticTierPageShellFallback({ theme, post: { kind: "page", bodyFormat: "html" } }),
+    resolveStaticTierPageShellFallback({ theme, post: post }),
     "pages-default.html"
   );
 });
 
 test("falls back to the legacy page-shell.html when the new pages-default.html is absent (an installed legacy theme)", () => {
   const theme = makeTheme({ pages: { "page-shell": PAGE_SHELL_HTML } });
+  const post = { kind: "page", bodyFormat: "html" } as const;
   assert.equal(
-    resolveStaticTierPageShellFallback({ theme, post: { kind: "page", bodyFormat: "html" } }),
+    resolveStaticTierPageShellFallback({ theme, post: post }),
     "page-shell.html"
   );
 });
@@ -109,8 +113,9 @@ test("a slotless pages-default.html loses to a usable legacy page-shell.html lat
       "page-shell": PAGE_SHELL_HTML,
     },
   });
+  const post = { kind: "page", bodyFormat: "html" } as const;
   assert.equal(
-    resolveStaticTierPageShellFallback({ theme, post: { kind: "page", bodyFormat: "html" } }),
+    resolveStaticTierPageShellFallback({ theme, post: post }),
     "page-shell.html"
   );
 });
@@ -119,8 +124,9 @@ test("a static theme that does not ship page-shell.html resolves nothing", () =>
   // The live majority case: only 2 of the 5 static themes installed under `sites/tovu-com/themes/
   // static/` ship this file, so this arm — not the one above — is what a tailark theme hits.
   const theme = makeTheme({ pages: { index: PAGE_SHELL_HTML, about: PAGE_SHELL_HTML } });
+  const post = { kind: "page", bodyFormat: "html" } as const;
   assert.equal(
-    resolveStaticTierPageShellFallback({ theme, post: { kind: "page", bodyFormat: "html" } }),
+    resolveStaticTierPageShellFallback({ theme, post: post }),
     undefined
   );
 });
@@ -129,8 +135,9 @@ test("a page-shell.html carrying no content slot resolves nothing", () => {
   // Same contract `resolveTemplate`'s own `resolveAgainstTheme` enforces: a shell with nowhere to
   // put the body is not a usable shell, and is indistinguishable from not having one.
   const theme = makeTheme({ pages: { "page-shell": "<html><body><main>no slot here</main></body></html>" } });
+  const post = { kind: "page", bodyFormat: "html" } as const;
   assert.equal(
-    resolveStaticTierPageShellFallback({ theme, post: { kind: "page", bodyFormat: "html" } }),
+    resolveStaticTierPageShellFallback({ theme, post: post }),
     undefined
   );
 });
@@ -138,30 +145,33 @@ test("a page-shell.html carrying no content slot resolves nothing", () => {
 test("BARE PAGE: an html-format Page with templateChoice \"\" resolves nothing — never hand a bare Page the shell", () => {
   // Owner ruling 2026-09-23: "" means a bare page (no theme chrome at all), and a page shell IS theme
   // chrome. Only "" is bare — null keeps resolving the shell (see the tests below).
+  const post = { kind: "page", bodyFormat: "html", templateChoice: "" } as const;
   assert.equal(
     resolveStaticTierPageShellFallback({
       theme: makeTheme(),
-      post: { kind: "page", bodyFormat: "html", templateChoice: "" },
+      post: post,
     }),
     undefined
   );
 });
 
 test("BARE PAGE: a doc-format Page with templateChoice \"\" also resolves nothing", () => {
+  const post = { kind: "page", bodyFormat: "doc", templateChoice: "" } as const;
   assert.equal(
     resolveStaticTierPageShellFallback({
       theme: makeTheme(),
-      post: { kind: "page", bodyFormat: "doc", templateChoice: "" },
+      post: post,
     }),
     undefined
   );
 });
 
 test("a Page with templateChoice null still resolves the shell — only \"\" is bare", () => {
+  const post = { kind: "page", bodyFormat: "html", templateChoice: null } as const;
   assert.equal(
     resolveStaticTierPageShellFallback({
       theme: makeTheme(),
-      post: { kind: "page", bodyFormat: "html", templateChoice: null },
+      post: post,
     }),
     "page-shell.html"
   );
@@ -172,8 +182,9 @@ test("resolveTemplateBranchChoice: a bare Page (templateChoice \"\") is ineligib
   // bare Page, this proves the caller-facing composition (`renderTemplateBranchIfEligible`'s own
   // dependency) agrees — a bare Page must reach "ineligible", not "page-shell".
   const theme = makeTheme();
+  const post = { kind: "page", bodyFormat: "html", templateChoice: "" } as const;
   assert.deepEqual(
-    resolveTemplateBranchChoice({ theme, post: { kind: "page", bodyFormat: "html", templateChoice: "" } }),
+    resolveTemplateBranchChoice({ theme, post: post }),
     { kind: "ineligible" }
   );
 });
@@ -181,13 +192,15 @@ test("resolveTemplateBranchChoice: a bare Page (templateChoice \"\") is ineligib
 test("resolveTemplateBranchChoice preserves shell fallback and explicit template choices", () => {
   const theme = makeTheme();
   for (const bodyFormat of ["doc", "html"] as const) {
+    const post = { kind: "page", bodyFormat, templateChoice: null } as const;
     assert.deepEqual(
-      resolveTemplateBranchChoice({ theme, post: { kind: "page", bodyFormat, templateChoice: null } }),
+      resolveTemplateBranchChoice({ theme, post: post }),
       { kind: "page-shell", templateChoice: "page-shell.html" }
     );
     for (const kind of ["page", "post"] as const) {
+      const post = { kind, bodyFormat, templateChoice: "blog-post.html" } as const;
       assert.deepEqual(
-        resolveTemplateBranchChoice({ theme, post: { kind, bodyFormat, templateChoice: "blog-post.html" } }),
+        resolveTemplateBranchChoice({ theme, post: post }),
         { kind: "as-chosen" }
       );
     }
@@ -205,16 +218,18 @@ test("a doc-format Page resolves the shell too — a Page is BORN doc-format and
   // with no choice is not an exotic legacy shape, it is how EVERY Page begins, and the old scoping
   // silently required a save before a Page could render in its own theme. Measured before the change:
   // such a Page served a 1231-byte Tovu-generic shell with no `data-theme` and no `/theme-assets/`.
+  const post = { kind: "page", bodyFormat: "doc" } as const;
   assert.equal(
-    resolveStaticTierPageShellFallback({ theme: makeTheme(), post: { kind: "page", bodyFormat: "doc" } }),
+    resolveStaticTierPageShellFallback({ theme: makeTheme(), post: post }),
     "page-shell.html"
   );
 });
 
 test("a Post resolves nothing, in BOTH body formats — the asymmetry that keeps terms-of-service fixed", () => {
   for (const bodyFormat of ["doc", "html"] as const) {
+    const post = { kind: "post", bodyFormat } as const;
     assert.equal(
-      resolveStaticTierPageShellFallback({ theme: makeTheme(), post: { kind: "post", bodyFormat } }),
+      resolveStaticTierPageShellFallback({ theme: makeTheme(), post: post }),
       undefined,
       `a ${bodyFormat}-format Post must never be handed the page shell`
     );
@@ -225,8 +240,9 @@ test("a non-static tier resolves nothing even when a page keyed 'page-shell' exi
   // `pageShell()` IS the only shell the declarative/templated/handlebars tiers have, so the generic
   // path is genuinely correct for them and must stay untouched.
   for (const tier of ["declarative", "templated", "handlebars", "code"] as const) {
+    const post = { kind: "page", bodyFormat: "html" } as const;
     assert.equal(
-      resolveStaticTierPageShellFallback({ theme: makeTheme({ tier }), post: { kind: "page", bodyFormat: "html" } }),
+      resolveStaticTierPageShellFallback({ theme: makeTheme({ tier }), post: post }),
       undefined,
       `tier '${tier}' must not resolve a static-tier page shell`
     );
@@ -254,7 +270,8 @@ test("a static theme with no page-shell.html warns, so the silent no-op is obser
   const theme = makeTheme({ id: "warn-no-shell", pages: { index: PAGE_SHELL_HTML } });
 
   const warnings = capturingWarnings(() => {
-    resolveStaticTierPageShellFallback({ theme, post: { kind: "page", bodyFormat: "html" } });
+    const post = { kind: "page", bodyFormat: "html" } as const;
+    resolveStaticTierPageShellFallback({ theme, post: post });
   });
 
   assert.deepEqual(warnings, [
@@ -268,7 +285,8 @@ test("a page-shell.html with no content slot warns with its own distinct reason"
   const theme = makeTheme({ id: "warn-no-slot", pages: { "page-shell": "<html><body>no slot</body></html>" } });
 
   const warnings = capturingWarnings(() => {
-    resolveStaticTierPageShellFallback({ theme, post: { kind: "page", bodyFormat: "html" } });
+    const post = { kind: "page", bodyFormat: "html" } as const;
+    resolveStaticTierPageShellFallback({ theme, post: post });
   });
 
   assert.deepEqual(warnings, [
@@ -285,7 +303,8 @@ test("the miss warning fires ONCE per theme, not once per request", () => {
 
   const warnings = capturingWarnings(() => {
     for (let i = 0; i < 3; i += 1) {
-      resolveStaticTierPageShellFallback({ theme, post: { kind: "page", bodyFormat: "html" } });
+      const post = { kind: "page", bodyFormat: "html" } as const;
+      resolveStaticTierPageShellFallback({ theme, post: post });
     }
   });
 
@@ -294,12 +313,16 @@ test("the miss warning fires ONCE per theme, not once per request", () => {
 
 test("a resolvable page shell, and every arm that never consults the shell at all, warn nothing", () => {
   const warnings = capturingWarnings(() => {
-    resolveStaticTierPageShellFallback({ theme: makeTheme({ id: "warn-none-ok" }), post: { kind: "page", bodyFormat: "html" } });
-    resolveStaticTierPageShellFallback({ theme: makeTheme({ id: "warn-none-post" }), post: { kind: "post", bodyFormat: "doc" } });
-    resolveStaticTierPageShellFallback({ theme: makeTheme({ id: "warn-none-doc" }), post: { kind: "page", bodyFormat: "doc" } });
+    const htmlPage = { kind: "page", bodyFormat: "html" } as const;
+    resolveStaticTierPageShellFallback({ theme: makeTheme({ id: "warn-none-ok" }), post: htmlPage });
+    const post = { kind: "post", bodyFormat: "doc" } as const;
+    resolveStaticTierPageShellFallback({ theme: makeTheme({ id: "warn-none-post" }), post: post });
+    const docPage = { kind: "page", bodyFormat: "doc" } as const;
+    resolveStaticTierPageShellFallback({ theme: makeTheme({ id: "warn-none-doc" }), post: docPage });
+    const nonStaticPage = { kind: "page", bodyFormat: "html" } as const;
     resolveStaticTierPageShellFallback({
       theme: makeTheme({ id: "warn-none-tier", tier: "declarative", pages: {} }),
-      post: { kind: "page", bodyFormat: "html" },
+      post: nonStaticPage,
     });
   });
 

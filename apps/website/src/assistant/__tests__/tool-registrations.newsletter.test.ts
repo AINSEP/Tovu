@@ -29,10 +29,8 @@ import {
   InMemoryNewsletterSubscriptionRepo,
 } from "@jini-ai/user-management/newsletter/repo.memory";
 import type { CampaignRecord, NewsletterListRow, SubscriptionRow } from "@jini-ai/user-management/newsletter/types";
-import {
-  assertRiskMetadataIsWirable,
-  buildAssistantToolRegistrations,
-} from "../tool-registrations.js";
+import { buildAssistantToolRegistrations } from "../tool-registrations.js";
+import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
 import { contributeNewsletterTools } from "../../features/newsletter/tool-registrations.js";

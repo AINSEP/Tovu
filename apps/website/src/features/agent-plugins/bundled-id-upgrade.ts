@@ -23,7 +23,7 @@
  * package index never reads it as a plugin) and is put back when the replacement does not seed.
  */
 import { RENAMED_TO_JINI } from "../../contracts/core/renamed-bundled-plugin-ids.js";
-import { seedWithBundledIdUpgrade, upgradeRenamedBundledPlugins, type BundledIdUpgradeOutcome, type BundledIdUpgradePort, type BundledPluginRenames } from "@jini-ai/agent-plugins/site/bundled-id-upgrade";
+import { seedWithBundledIdUpgrade, type BundledPluginRenames } from "@jini-ai/agent-plugins/site/bundled-id-upgrade";
 
 /** Local id -> the pre-rename and canonical publisher-qualified ids. The exact map stays in Tovu. */
 export const RENAMED_BUNDLED_PLUGIN_IDS: BundledPluginRenames =
@@ -31,14 +31,6 @@ export const RENAMED_BUNDLED_PLUGIN_IDS: BundledPluginRenames =
 
 /** Held-reason wording for a copy the bundled-digest ledger does not name (not one Tovu's own build installed). */
 const LEDGER_MISMATCH_REASON = "its installed copy is not the one Tovu installed from its own build";
-
-/** Runs Jini's publisher-ID upgrade with Tovu's rename map and wording. @complexity as `upgradeRenamedBundledPlugins`. */
-export function upgradeTovuRenamedBundledPlugins(
-  required: { readonly workspaceRoot: string; readonly port: BundledIdUpgradePort },
-  _optional: Record<string, never> = {},
-): Promise<BundledIdUpgradeOutcome[]> {
-  return upgradeRenamedBundledPlugins({ ...required, renamed: RENAMED_BUNDLED_PLUGIN_IDS, ledgerMismatchReason: LEDGER_MISMATCH_REASON });
-}
 
 /** Jini's locked move/seed/put-back window with Tovu's rename map and wording; the host injects the
  * lock effect and the seed. If the installed-package listing fails, nothing is moved and seeding still

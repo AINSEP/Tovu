@@ -1,3 +1,4 @@
+import { EXTERNAL_MCP_OAUTH_CALLBACK_PATH } from "@jini-ai/cms/public-http/routes/external-mcp/oauth-callback-url";
 import type { AgentPluginMcpPort, AgentPluginOAuthPort, AgentPluginApiConnectionsPort, PluginCredentialsPort, AgentPluginMcpContext, AgentPluginSignInPort } from "@jini-ai/agent-plugins/site/service-ports";
 import type { AgentToolDefinition, DerivedRiskByToolId } from "@jini-ai/core";
 import { approvalToolHandler } from "../../contracts/core/human-confirm.js";
@@ -26,12 +27,7 @@ export const AGENT_PLUGIN_CONNECT_TOOL_ID = "agent_plugin_connect";
  *  Restated rather than imported, per this codebase's "duplicate the tiny constant" convention
  *  (see e.g. `features/external-mcp/tool-registrations.ts`'s own header) — connecting a plugin's
  *  account is, mechanically, exactly the external-MCP write that permission already gates. */
-const AGENT_PLUGIN_CONNECT_PERMISSION = "admin.integrations.manage";
-
-/** Mirrors `features/external-mcp/tool-registrations.ts`'s identical private constant — restated,
- *  not imported, for the same "no live HTTP request" reason that file's own header gives: both must
- *  keep naming the SAME public callback path, but neither owns the other. */
-const EXTERNAL_MCP_OAUTH_CALLBACK_PATH = "/api/mcp-servers/oauth/callback";
+export const AGENT_PLUGIN_CONNECT_PERMISSION = "admin.integrations.manage";
 
 /** Consumer-owned services; composition binds persistence, secret custody and sign-in providers.
  * OAuth remains optional so token-only declarations work without an OAuth service. */
@@ -80,7 +76,7 @@ export const agentPluginConnectAgentToolCatalog: AgentToolDefinition[] = agentPl
 export const agentPluginConnectDerivedRisk: DerivedRiskByToolId = agentPluginConnectDerivedRiskFor({ toolId: AGENT_PLUGIN_CONNECT_TOOL_ID });
 
 /** Tovu's refusal copy (tool names, "this Tovu version", "restart Tovu"). Bytes unchanged. */
-export const tovuAgentPluginConnectMessages: AgentPluginConnectMessages = {
+const tovuAgentPluginConnectMessages: AgentPluginConnectMessages = {
   signInRefused: ({ detail }) => `${detail}. Sign-in could not start; no sign-in card was opened. Use the plugin's secure key card with credential_save if it offers one. Do not ask the person to restart Tovu.`,
   unsupportedSignIn: ({ kind }) => `agent_plugin_connect: '${kind}' sign-in is not supported by the connect card yet.`,
   connectionNotSetUp: ({ pluginId, serverKey }) => `agent_plugin_connect: '${pluginId}''s '${serverKey}' connection could not be set up in this Tovu version.`,
@@ -104,7 +100,7 @@ export const tovuAgentPluginConnectHost: AgentPluginConnectHost<AssistantSurface
   entityType: 'agent-plugin',
   approvalErrorCode: 'AGENT_PLUGIN',
   approvals: {
-    accessApprovalHandler: (required, optional) => approvalToolHandler(required, optional),
+    accessApprovalHandler: approvalToolHandler,
     notConfirmedResult: ({ reason }) => notConfirmedResult({ confirmed: false, reason }),
   },
   messages: tovuAgentPluginConnectMessages,
@@ -119,8 +115,8 @@ export const tovuAgentPluginConnectHost: AgentPluginConnectHost<AssistantSurface
   publicUrl: { redirectUri: ({ serverId, derivedPublicOrigin }) => resolveAgentPluginConnectRedirectUri({ configuredOrigin: process.env.TOVU_PUBLIC_URL, derivedOrigin: derivedPublicOrigin, serverId, callbackPath: EXTERNAL_MCP_OAUTH_CALLBACK_PATH }) },
   federation: { classifyTrust: mcpServerTrustClassifier, messages: tovuEnableAccessMessages },
   actors: { connectDeclined: CONNECT_DECLINED_ACTOR },
-  waitAtSignInCard: (required, optional) => waitAtAgentPluginSignInCard(required, optional),
-  chooseDestination: (required, optional) => chooseApiConnectionDestination(required, optional),
+  waitAtSignInCard: waitAtAgentPluginSignInCard,
+  chooseDestination: chooseApiConnectionDestination,
 };
 
 export const installedPluginDeps = {

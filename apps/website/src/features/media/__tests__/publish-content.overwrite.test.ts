@@ -7,7 +7,7 @@ import { createFakeClock } from "#src/__tests__/support/fake-clock";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { SqliteMediaRepo, SqliteAssetBlobRepo, SqliteAssetRenditionRepo, SqliteMediaContentTypeStore } from "#src/platform/db/sqlite/media-repo.sqlite";
 import { InMemoryVersionedMediaRepo } from "@jini-ai/cms/media";
-import { InMemoryBlobStore, replaceMediaFile, type MediaRecord } from "../index.js";
+import { InMemoryBlobStore, replaceMediaFile, type MediaRecord } from "@jini-ai/cms/media";
 import { mediaPublicPath } from "@jini-ai/cms/media/site/public-path";
 import { contributeMediaPublish } from "../publish-content.js";
 import { MediaApplyBlockedError, MediaApplyConflictError } from "@jini-ai/cms/media/site/publish-content";

@@ -14,7 +14,7 @@ import { buildTrashRegistry } from "#src/features/trash/registry";
 import { createMediaTrashAdapter } from "@jini-ai/cms/trash/site/adapters/media";
 import { createContentDbTransactionRunner, SqliteTrashRepo } from "#src/features/trash/repo.sqlite";
 import { createTrashService } from "@jini-ai/cms/trash";
-import { MediaStillReferencedError } from "#src/features/media/index";
+import { MediaStillReferencedError } from "@jini-ai/cms/media";
 import { registerAdminTrashListRoute } from "#src/server/runtime/composition/modules/trash";
 import { toAdminTrashResponse } from "@jini-ai/cms/admin-http/http/trash";
 import { registerAdminTrashMoveToTrashRoute } from "#src/server/runtime/composition/modules/trash";

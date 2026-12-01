@@ -12,7 +12,7 @@ import { getPublishContentRunStatus, InMemoryPublishContentRunRepo, type Publish
  * (`ADS-memory/reports/2026-09-20-mutation-sweep-changed-files.md` §6b): a tenancy boundary with
  * no test proving it holds. Without it, a run record saved under one workspace would be readable
  * by any caller who guesses its id and claims a different `workspaceId` — the same shape of leak
- * `publish-content-peer-repo.sqlite.ts`'s own (separately, pre-existing red) suite exists to catch
+ * `publish-content-peer-repo.sqlite.integration.test.ts`'s own (separately, pre-existing red) suite exists to catch
  * for baselines.
  */
 

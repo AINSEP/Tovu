@@ -7,7 +7,8 @@ import test from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ADDS_NO_ROWS, readProjectsFile, trackSite, writeTrackedSites, SITE_ORIGIN } from './tracked-sites.ts';
+import { ADDS_NO_ROWS, readProjectsFile, trackSite, SITE_ORIGIN } from './tracked-sites.ts';
+import { writeTrackedSites } from "./test-support/tracked-sites.ts";
 
 function projectsFile(t: { after: (fn: () => void) => void }, contents?: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tovu-tracked-'));

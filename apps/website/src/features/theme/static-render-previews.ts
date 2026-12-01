@@ -1,7 +1,8 @@
+import type { PostPreviewsResult } from "@jini-ai/cms/public-http/routes/site/pages/render-context/post-previews";
 import { POST_PREVIEWS_MARKER_TYPE, substituteMarkers, withInnerContent, type EmbedMarker } from "@jini-ai/cms/widgets/markers";
 import { extractListingCardTemplate, listingKeyOfAttributes, parseListingBatchSize, renderListingMore, wrapListingItems } from "@jini-ai/cms/listing";
 import { escapeHtml } from "@jini-ai/core/text";
-import { type StaticFeaturedImage, renderCoverImageTag } from "./static-render-content.js";
+import { renderCoverImageTag } from "./static-render-content.js";
 
 
 /**
@@ -18,25 +19,8 @@ import { type StaticFeaturedImage, renderCoverImageTag } from "./static-render-c
  *  same REQ-25 bound `recent-entries.ts` applies), so no config can turn the listing into a scan. */
 const LEGACY_POST_PREVIEWS_LIMIT = 6;
 
-/**
- * Minimal render-time shape for one post shown by a `{"type":"post-previews"}` marker — the
- * post-listing counterpart to {@link StaticMenuItem}: the route layer resolves the real, bounded,
- * visibility-filtered `PostRecord[]` (query, ADR-030 §4 gate, public path) and hands this file only
- * what it renders, keeping this module I/O- and domain-free per the file's own header.
- */
-export interface StaticPostPreview {
-  readonly title: string;
-  readonly href: string;
-  /** ISO 8601, for `<time datetime>` — `PostRecord` has no `publishedAt` (the unified-content-marker
-   *  design doc's own note on why), so this is the go-live time (`publishAt`) when the post has one,
-   *  else `updatedAt`, the same field the bounded query orders by (`postDisplayDateIso`). */
-  readonly dateIso: string;
-  /** Pre-formatted for display (e.g. "Sep 3, 2026") — no date-formatting/locale logic belongs in
-   *  this pure render layer, mirroring every other pre-resolved field on this shape. */
-  readonly dateLabel: string;
-  /** Library cover from the shared public policy; an absent image emits no tag. */
-  readonly featuredImage?: StaticFeaturedImage | null;
-}
+/** The query and renderer use the same readonly preview fields. */
+export type StaticPostPreview = PostPreviewsResult["previews"][number];
 
 /** One marker's batch size — what the route fetches, what {@link injectPostPreviewsEmbeds} shows,
  *  and a see-more listing's batch size, so they never disagree.
@@ -54,19 +38,8 @@ export function isPagedPostPreviewsMarker(marker: Pick<EmbedMarker, "config">): 
   return marker.config.paged === true;
 }
 
-/** A paged post-previews listing's current page, resolved by the route: its posts and its
- *  already-rendered nav (`''` when there is only one page). */
-export interface StaticPostPreviewsPage {
-  readonly items: readonly StaticPostPreview[];
-  readonly nav: string;
-}
-
-/** One see-more listing's rendered batch (`data-jini-see-more`, keyed by `data-jini-listing`): the
- *  items at the requested cursor, plus the next batch URL when more exist. */
-export interface StaticListingBatch<T> {
-  readonly items: readonly T[];
-  readonly nextHref?: string;
-}
+export type StaticPostPreviewsPage = NonNullable<PostPreviewsResult["page"]>;
+export type StaticListingBatch = NonNullable<ReturnType<PostPreviewsResult["batches"]["get"]>>;
 
 /** One preview's markup — optional cover, title link and display date, already resolved by the route. */
 function renderPostPreviewCard(preview: StaticPostPreview): string {
@@ -97,7 +70,7 @@ function renderPostPreviewCard(preview: StaticPostPreview): string {
  * @complexity O(n) over `html`'s length for the marker scan/splice, plus O(m) over the small, fixed
  * number of post-previews markers a real page carries.
  */
-export function injectPostPreviewsEmbeds({ html, previews, batches }: { html: string; previews: readonly StaticPostPreview[]; batches: ReadonlyMap<number, StaticListingBatch<StaticPostPreview>> }, { page }: { page?: StaticPostPreviewsPage } = {}): string {
+export function injectPostPreviewsEmbeds({ html, previews, batches }: { html: string; previews: readonly StaticPostPreview[]; batches: ReadonlyMap<number, StaticListingBatch> }, { page }: { page?: StaticPostPreviewsPage } = {}): string {
   return substituteMarkers({ html: html, resolve: (marker) => {
     if (marker.type !== POST_PREVIEWS_MARKER_TYPE) return undefined;
     if (page !== undefined && isPagedPostPreviewsMarker(marker)) return renderPagedPostPreviews({ marker, page });
@@ -111,7 +84,7 @@ export function injectPostPreviewsEmbeds({ html, previews, batches }: { html: st
 
 /** A see-more listing's batch, or `undefined` (authored fallback) when it is empty. */
 function renderKeyedPostPreviews(
-  { marker, key, batch }: { marker: EmbedMarker; key: number; batch: StaticListingBatch<StaticPostPreview> },
+  { marker, key, batch }: { marker: EmbedMarker; key: number; batch: StaticListingBatch },
   _optional: Record<string, never> = {}
 ): string | undefined {
   if (batch.items.length === 0) return undefined;

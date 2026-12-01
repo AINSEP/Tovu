@@ -31,7 +31,7 @@ export interface HeldVisitorApproval<Segment> {
 }
 
 /** The existing bound confirmation op: settles the exact challenge for the exact owner, once. */
-export type ConfirmVisitorApproval = (
+type ConfirmVisitorApproval = (
   required: { challengeId: string; allow: boolean; owner: FrontendSessionOwner }, optional?: Record<string, never>,
 ) => Promise<boolean>;
 
@@ -52,7 +52,6 @@ export interface VisitorAgUiResume<Segment> {
   resumeVisitorApproval(required: {
     input: unknown; owner: FrontendSessionOwner | null; attachResponse: (required: SegmentIds) => Segment;
   }, optional?: Empty): Promise<"resumed" | "stopped" | "expired">;
-  abandonVisitorApproval(required: { interruptId: string; reason: VisitorApprovalEnd }, optional?: Empty): void;
   shutdownVisitorApprovals(required?: Empty, optional?: Empty): void;
 }
 
@@ -117,7 +116,6 @@ export function createVisitorAgUiResume<Segment>(
       return "expired";
     },
 
-    abandonVisitorApproval(required, _optional = {}): void { registry.abandon(required); },
     shutdownVisitorApprovals(_required = {}, _optional = {}): void { registry.shutdown({}); },
   };
 }

@@ -70,7 +70,7 @@ import type { LoadSourceControlProviders } from "../../features/source-control/p
 import type { LoadPluginCredentialCards } from "@jini-ai/agent-plugins/connect";
 import type { CredentialSchemeRule } from "@jini-ai/core/contracts/site/integrations-credentialed-http";
 import type { HttpClientPort } from "../../platform/http/index.js";
-import type { AssetBlobRepoPort, AssetRenditionRepoPort, BlobStorePort, ImageTransformerPort, TransformDefinitionRepoPort } from "../../features/media/index.js";
+import type { AssetBlobRepoPort, AssetRenditionRepoPort, BlobStorePort, ImageTransformerPort, TransformDefinitionRepoPort } from "@jini-ai/cms/media";
 import type { MediaContentTypeStorePort } from "@jini-ai/cms/media/site/content-type-store";
 // Composition-root-only boot effect, deliberately imported straight from its own file rather than
 // through the `features/media` barrel — same precedent `deps.ts` already follows for
@@ -94,7 +94,6 @@ import type { ContentTypeRepoPort, IndexProvisionerPort } from "@jini-ai/cms/con
 import type { TeardownIndexProvisionerPort } from "@jini-ai/cms/content-types";
 import type { ContentTypeListPort } from "@jini-ai/cms/content-types";
 
-
 import type { EntryDisplayListPort, EntryListExcludingTypesPort } from "@jini-ai/cms/entries/site/public-list";
 import type { AssignmentCountEntryTermRepoPort, DeletableTaxonomyRepoPort, DeletableTermRepoPort } from "@jini-ai/cms/taxonomy";
 import type { EntryTermRepoPort, TaxonomyListPort, TaxonomyRepoPort, TaxonomyRevisionRepoPort, TermListPort, TermRepoPort, UnassignableEntryTermRepoPort, ImportableTaxonomyRepoPort, ImportableTermRepoPort, MergeableEntryTermRepoPort, EntryTermReadPort, TaxonomyPublishReadPort, TermPublishReadPort } from "@jini-ai/cms/taxonomy";
@@ -102,7 +101,6 @@ import type { DisclosureWatermarkSourcePort } from "@jini-ai/db/recovery/disclos
 import type { DeepLinkRestorePointLookupPort } from "@jini-ai/db/recovery/deep-link";
 import type { GatewayDeps } from "../../contracts/core/gated-mutations/gateway.js";
 import type { LedgerAppendPort } from "@jini-ai/db/recovery/migrate-forward-hooks";
-
 
 import type { RemoveTermFn, RemoveTaxonomyFn, TermTrashReadPort, TaxonomyTrashReadPort } from "@jini-ai/cms/taxonomy";
 import type { WidgetRegionBindingRepoPort, RemoveWidgetFn, SiteTimeZonePort } from "@jini-ai/cms/widgets";
@@ -1235,7 +1233,7 @@ export type RouteDeps = ClockDeps & IdentityDeps & MediaDeps & CredentialsDeps &
    * 2026-09-18-publish-feature-implementation-plan.md` §4 task 10) — named remote Tovus this
    * workspace can push to or pull from (`publish_content_peers`), with their API keys sealed at
    * rest under the same shared ADR-058 sealer/keyring every other credential table here uses.
-   * Real `SqlitePublishContentPeerRepo` in `server/runtime/composition/deps.ts`'s
+   * Real `SqlPublishContentPeerRepo` in `server/runtime/composition/deps.ts`'s
    * `createSiteRouteDeps()`; `InMemoryPublishContentPeerRepo` in `server/runtime/composition/
    * app.ts`'s hermetic `createRouteDeps()` — same rule-of-two every other repo here follows.
    */
@@ -1484,7 +1482,7 @@ export type RouteDeps = ClockDeps & IdentityDeps & MediaDeps & CredentialsDeps &
    * the same on-disk output — see `features/source-control/commit-site.ts`'s header), read ONCE at
    * boot by `apps/website/src/server/runtime/composition/app.ts`'s `createRouteDeps()`/`apps/website/src/server/runtime/composition/deps.ts`'s
    * `resolveSourceControlExportRootDir()` (via `createSiteRouteDeps()`). `commit-site.ts`'s
-   * `commitExportDir` joins this with the provider subdirectory (`"github"`) — never re-reads
+   * The commit exporter joins this with the provider subdirectory (`"github"`) — never re-reads
    * `process.env` itself.
    */
   sourceControlExportRootDir: string;

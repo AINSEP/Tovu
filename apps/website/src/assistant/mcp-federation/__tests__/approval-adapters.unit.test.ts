@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { InMemoryExternalMcpToolApprovalRepo, createInMemoryConversationToolApprovalStore,
-  toJiniToolApprovalRepo, toJiniConversationApprovalStore } from "../../external-mcp-tool-approval-adapters.js";
+  toJiniToolApprovalRepo } from "../../external-mcp-tool-approval-adapters.js";
 
 // PARITY: identical remote keys in separate workspaces must never share an approval.
 test("workspace adapters keep partitions and host record shape exact", async () => {
@@ -19,10 +19,10 @@ test("workspace adapters keep partitions and host record shape exact", async () 
   assert.equal((await repo.find({ workspaceId: "workspace-b", serverId: "service", toolName: "send" }))?.fingerprint, "b");
 });
 
-// PARITY: adapting the SQL grant ABI preserves principal/conversation/fingerprint isolation.
-test("conversation adapters keep grants bound to the person and chat", async () => {
+// PARITY: the store passed directly to Jini preserves principal/conversation/fingerprint isolation.
+test("conversation stores keep grants bound to the person and chat", async () => {
   const host = createInMemoryConversationToolApprovalStore();
-  const store = toJiniConversationApprovalStore({ store: host });
+  const store = host;
   const key = { conversationId: "chat-a", principalId: "person", connectionId: "service", toolName: "send", fingerprint: "v2" };
   await store.grant({ key, grantedAt: "2026-01-01T00:00:00.000Z" });
   assert.equal(await host.has(key), true);
@@ -40,18 +40,18 @@ test("the workspace adapter's upsert and listByScope stay inside the bound works
   assert.deepEqual(await scoped.listByScope({}), [{ ...shared, workspaceId: "workspace-a" }]);
 });
 
-test("the conversation adapter forwards identity grants only when the host store supports them", async () => {
+test("conversation stores expose identity grants only when supported", async () => {
   const host = createInMemoryConversationToolApprovalStore();
-  const withIdentity = toJiniConversationApprovalStore({ store: host });
+  const withIdentity = host;
   const key = { conversationId: "chat-a", principalId: "person", connectionId: "service", toolName: "send", fingerprint: "v1" };
   const { conversationId: _chat, ...identity } = key;
   assert.equal(typeof withIdentity.hasIdentity, "function");
   assert.equal(await withIdentity.hasIdentity!(identity), false);
   await withIdentity.grant({ key, grantedAt: "2026-01-01T00:00:00.000Z" });
-  assert.equal(await withIdentity.hasIdentity!(identity), await host.hasIdentity!(identity));
+  assert.equal(await withIdentity.hasIdentity!(identity), true);
 
-  // A host store with no identity grants yields an adapter with no hasIdentity at all, not a stub.
-  const withoutIdentity = toJiniConversationApprovalStore({ store: { has: host.has, grant: host.grant } });
+  // A host store without identity grants keeps that optional capability absent.
+  const withoutIdentity = { has: host.has, grant: host.grant };
   assert.equal(Object.hasOwn(withoutIdentity, "hasIdentity"), false);
   assert.equal(await withoutIdentity.has(key), true);
 });

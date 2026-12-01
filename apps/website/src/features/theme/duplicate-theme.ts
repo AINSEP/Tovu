@@ -1,3 +1,4 @@
+import { isNonArrayRecord } from "@jini-ai/core";
 import { isUtf8 } from "node:buffer";
 import { randomBytes } from "node:crypto";
 import { constants as fsConstants, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -249,10 +250,11 @@ function rewriteCopiedManifest({ stagingDir, identity }: { stagingDir: string; i
   } catch {
     throw new DuplicateThemeError({ code: "BAD_MANIFEST", message: `source theme '${identity.source.manifest.id}' has no readable theme.json` });
   }
-  if (typeof manifest !== "object" || manifest === null || Array.isArray(manifest)) {
+  const parsed = { value: manifest };
+  if (!isNonArrayRecord(parsed)) {
     throw new DuplicateThemeError({ code: "BAD_MANIFEST", message: `source theme '${identity.source.manifest.id}' has a theme.json that is not a JSON object` });
   }
-  const record = manifest as Record<string, unknown>;
+  const record = parsed.value;
   const sourceVersion = String(record.version ?? identity.source.manifest.version);
   record.id = identity.id;
   record.name = identity.name;

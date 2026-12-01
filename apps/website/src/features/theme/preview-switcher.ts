@@ -7,7 +7,7 @@ export const PREVIEW_SWITCHER_NAMESPACE = "core.theme";
 export const PREVIEW_SWITCHER_KEY = "previewSwitcher";
 export interface PreviewTheme { themeId: string; label: string }
 export interface PreviewSwitcher { enabled: boolean; themes: PreviewTheme[]; position: "top" }
-export interface PreviewThemeRoster { themes: readonly DiscoveredTheme[]; activeThemeId: string }
+interface PreviewThemeRoster { themes: readonly DiscoveredTheme[]; activeThemeId: string }
 const DISABLED: PreviewSwitcher = { enabled: false, themes: [], position: "top" };
 
 /** Register on the existing ledger; preserves owner values and needs no migration. */

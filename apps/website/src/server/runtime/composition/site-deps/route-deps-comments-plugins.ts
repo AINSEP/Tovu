@@ -50,7 +50,7 @@ import { withToolUseEvents } from "../tool-use-events.js";
 // copy of that module and its whole graph, so the site app built here read empty copies of the
 // routing, page-head and event-subscription registries — exports and site inspection served no
 // redirects. `src/__tests__/no-first-party-require.boundary.test.ts` now forbids that pattern.
-import { exportSite } from "#src/features/site-export/index";
+import { exportSite } from "#src/features/site-export/site-exporter";
 import { createApp } from "../app.js";
 
 interface RouteDepsTaxonomyCommentsRequired {

@@ -4,7 +4,7 @@ import type { BackupRepositoryState } from "@jini-ai/devops/source-control";
 import type { PlannedDiskFile, SiteBackupInclude, SiteBackupScope, SkippedSiteBackupFile } from "@jini-ai/devops/backup/site/sources";
 
 /** Everything `site_backup_push` needs from the plan, so it never re-derives what the human saw. */
-export interface SiteBackupCommonContent {
+interface SiteBackupCommonContent {
   readonly credentialWarnings?: readonly import("@jini-ai/devops/backup/site/credential-warnings").CredentialWarning[];
   readonly include: SiteBackupInclude;
   /** `null` when the database scope is off. */
@@ -49,7 +49,6 @@ export interface SiteSharePlanContent extends SiteBackupCommonContent {
 }
 
 export type SiteBackupPlan = JiniSiteBackupPlan<SiteBackupPlanContent>;
-export type TovuBackupPlanStore = SiteBackupPlanStore<SiteBackupPlanContent>;
 
 /** The process-wide store the tools use unless a test injects its own. */
 export const siteBackupPlanStore = new SiteBackupPlanStore<SiteBackupPlanContent>({});

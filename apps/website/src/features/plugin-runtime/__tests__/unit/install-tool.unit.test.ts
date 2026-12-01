@@ -1,3 +1,8 @@
+import { createContributionRegistry, type ToolContributor, type DerivedToolContributor } from "@jini-ai/core";
+import type { AssistantToolRegistryDeps } from "#src/assistant/tool-registrations";
+import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
+import { installFirstPartyToolContributors } from "#src/server/runtime/composition/tool-catalog-manifest";
+import type { InstallAttachmentReader } from "@jini-ai/core/contracts/headless/plugin-install-source";
 import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -8,8 +13,19 @@ import test from "node:test";
 import { ToolInputError, ToolPermissionDeniedError, type SurfaceEmitter, type ToolRegistration } from "@jini-ai/core";
 
 import { PluginInstallError, type PluginInstallInput, type PluginInstallerPort, type PluginInstallPreview } from "@jini-ai/plugins/host/node";
-import { buildRegistrations, contributePluginsInstallTools, derivedRisk, type PluginsInstallToolDeps } from "../../install-tool.js";
+import { buildRegistrations, derivedRisk, type PluginsInstallToolDeps } from "../../install-tool.js";
 import { pluginsInstallCatalog as catalog } from "../../plugin-host-copy.js";
+
+function installContribution({ readInstallAttachment }: { readInstallAttachment?: InstallAttachmentReader }, _optional: Record<string, never> = {}) {
+  const contributions = {
+    contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: ToolContributor<AssistantToolRegistryDeps, AssistantSurfaceDeps> }) => contribution.domain }),
+    derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: DerivedToolContributor<AssistantToolRegistryDeps, AssistantSurfaceDeps> }) => contribution.domain }),
+  };
+  installFirstPartyToolContributors({ contributions }, { readInstallAttachment });
+  const contributor = contributions.contributors.list({}).find(entry => entry.domain === "plugins-install");
+  assert.ok(contributor);
+  return contributor;
+}
 
 const PRINCIPAL = "principal-1";
 const PREVIEW: PluginInstallPreview = {
@@ -251,7 +267,7 @@ test("empty content types do not produce an empty warning clause", async () => {
 });
 
 test("the contributor registers plugins_install in its own domain with its risk map", () => {
-  const contributor = contributePluginsInstallTools();
+  const contributor = installContribution({});
   assert.equal(contributor.domain, "plugins-install");
   assert.equal(contributor.risk, derivedRisk);
 });
@@ -272,13 +288,13 @@ test("the contributor supplies the owner-scoped attachment reader to its registe
   const installer = fakeInstaller();
   const archive = Buffer.from("reviewed attachment bytes");
   const calls: unknown[] = [];
-  const contributor = contributePluginsInstallTools({
+  const contributor = installContribution({
     readInstallAttachment: async (input, options) => {
       calls.push({ input, options });
       return { ok: true, bytes: archive };
     },
   });
-  const registrations = contributor.build(deps({ pluginInstaller: installer.port }), {});
+  const registrations = contributor.build(deps({ pluginInstaller: installer.port }) as never, {} as never);
   const registration = registrations.find(entry => entry.descriptor.id === "plugins_install");
   assert.ok(registration);
 
@@ -291,18 +307,22 @@ test("the contributor supplies the owner-scoped attachment reader to its registe
   assert.equal((result as { installed: boolean }).installed, true);
 });
 
-test("when no environment port is supplied, a hosted install reads the process opt-in for each call", async t => {
+test("the catalog installer reads process opt-in and host facts at each call", async t => {
   const key = "TOVU_PLUGIN_LOCAL_INSTALL";
   const previous = process.env[key];
+  const previousHost = process.env.FLY_APP_NAME;
   t.after(() => {
     if (previous === undefined) delete process.env[key];
     else process.env[key] = previous;
+    if (previousHost === undefined) delete process.env.FLY_APP_NAME;
+    else process.env.FLY_APP_NAME = previousHost;
   });
   const installer = fakeInstaller();
-  const registration = tool(deps({
+  const registration = installContribution({}).build(deps({
     pluginInstaller: installer.port, env: undefined,
-    hostSignals: { ...resolveHostSignals({ env: {} }), hosted: true },
-  }));
+  }) as never, {} as never).find(entry => entry.descriptor.id === "plugins_install")!;
+  // The catalog and registration already exist when deployment facts change.
+  process.env.FLY_APP_NAME = "hosted-after-build";
   delete process.env[key];
   assert.deepEqual(await registration.handler(ctx(FOLDER)), {
     installed: false, reason: "PLUGIN_LOCAL_INSTALL_DISABLED",

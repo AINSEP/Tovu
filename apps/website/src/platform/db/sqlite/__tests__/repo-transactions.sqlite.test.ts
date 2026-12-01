@@ -1,10 +1,10 @@
+import { mintToken } from "#src/__tests__/support/confirmation-token";
 import { contentKernel, schemaErasedKernel } from "#src/platform/db/content-kernel";
 import { outboxEventValues } from "@jini-ai/db/events";
 import assert from "node:assert/strict";
 import test from "node:test";
 
 import { workspaces } from "../../schema.sqlite.js";
-import { mintToken } from "#src/contracts/core/gated-mutations/token";
 import { KernelUserPurge } from "@jini-ai/user-management/identity/sql/kernel-user-purge";
 
 import { SqliteChangeSetRepo } from "../change-set-repo.sqlite.js";
@@ -13,7 +13,7 @@ import { SqliteTokenStore } from "../gated-mutation-token-repo.sqlite.js";
 import { SqlMediaProviderCredentialRepo } from "../../../../features/media/media-provider-credential-repo.js";
 import { SqliteMediaRepo } from "../media-repo.sqlite.js";
 import { SqliteOutboxAdapter } from "../outbox-repo.sqlite.js";
-import { SqliteVendorCredentialSetRepo } from "../../../../features/vendor-credentials/vendor-credential-repo.sqlite.js";
+import { SqlVendorCredentialSetRepo } from "../../../../features/vendor-credentials/vendor-credential-repo.js";
 import { writeDuringOthersRollback } from "./concurrent-rollback.js";
 
 /**
@@ -35,7 +35,7 @@ function openSeededDb() {
 
 test("publish credentials: insert survives another caller's rollback", async () => {
   const db = openSeededDb();
-  const repo = new SqliteVendorCredentialSetRepo(contentKernel({ store: db }));
+  const repo = new SqlVendorCredentialSetRepo(contentKernel({ store: db }));
   const record = {
     workspaceId: WORKSPACE,
     id: "cred-1",

@@ -15,7 +15,8 @@ import { InMemoryKeyring } from "../../webhooks/keyring.env.js";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { SealedDatabaseDestinationStore } from "../destination-store-host.js";
 import { DestinationUnreadableError, type SavedDatabaseDestination } from "@jini-ai/db/transfer/destination-store";
-import { DatabaseDestinationRepo } from "../destination-repo.js";
+import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from "@jini-ai/db/secrets-vault";
+import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { CredentialInputError } from "@jini-ai/platform/secrets/credential-token";
 
 /**
@@ -48,7 +49,7 @@ async function fixture(t: test.TestContext): Promise<{ db: ContentDb; keyring: I
     db.$client.close();
     db = openContentDb({ filePath: path.join(dir, "content.db") });
   };
-  const open = () => new SealedDatabaseDestinationStore({ repo: new DatabaseDestinationRepo(contentKernel({ store: db })), sealer: new AesGcmSecretSealer({ keyring }), keyring });
+  const open = () => new SealedDatabaseDestinationStore({ repo: new SqlSecretsVaultRepo({ kernel: contentKernel({ store: db }) as unknown as KyselyKernel<SecretsVaultDatabase> }), sealer: new AesGcmSecretSealer({ keyring }), keyring });
   return { get db() { return db; }, keyring, open, reopen };
 }
 
@@ -94,7 +95,7 @@ test("saving again replaces the destination, and a new destination forgets the o
 test("a sealed address copied onto another workspace's row does not open, and says to save it again", async (t) => {
   const { db, open } = await fixture(t);
   await open().save("ws-1", DESTINATION);
-  const repo = new DatabaseDestinationRepo(contentKernel({ store: db }));
+  const repo = new SqlSecretsVaultRepo({ kernel: contentKernel({ store: db }) as unknown as KyselyKernel<SecretsVaultDatabase> });
   const record = (await repo.findDefault({ workspaceId: "ws-1", kind: "database-destination", ownerKey: "tovu", principalId: null, provider: null }))!;
   await repo.put({ record: { ...record, workspaceId: "ws-2", revision: 1 }, expectedRevision: null });
   await assert.rejects(open().get("ws-2"), (err: unknown) => {
@@ -107,7 +108,7 @@ test("a sealed address copied onto another workspace's row does not open, and sa
 test("a destination sealed under another site key does not open", async (t) => {
   const { db } = await fixture(t);
   const other = new InMemoryKeyring({}, { keyId: "v1" });
-  const repo = new DatabaseDestinationRepo(contentKernel({ store: db }));
+  const repo = new SqlSecretsVaultRepo({ kernel: contentKernel({ store: db }) as unknown as KyselyKernel<SecretsVaultDatabase> });
   await new SealedDatabaseDestinationStore({ repo, sealer: new AesGcmSecretSealer({ keyring: other }), keyring: other }).save("ws-1", DESTINATION);
   const mine = new InMemoryKeyring({}, { keyId: "v1" });
   await assert.rejects(new SealedDatabaseDestinationStore({ repo, sealer: new AesGcmSecretSealer({ keyring: mine }), keyring: mine }).get("ws-1"), DestinationUnreadableError);
@@ -119,7 +120,7 @@ test("an unnormalized legacy vault row is refused before attempting decryption",
   db.$client.prepare("UPDATE secrets_vault SET meta = json_set(meta, '$.legacyAad', json('{}')) WHERE workspace_id = 'ws-1'").run();
   const realSealer = new AesGcmSecretSealer({ keyring });
   let opens = 0;
-  const store = new SealedDatabaseDestinationStore({ repo: new DatabaseDestinationRepo(contentKernel({ store: db })), keyring, sealer: {
+  const store = new SealedDatabaseDestinationStore({ repo: new SqlSecretsVaultRepo({ kernel: contentKernel({ store: db }) as unknown as KyselyKernel<SecretsVaultDatabase> }), keyring, sealer: {
     seal: input => realSealer.seal(input),
     open: (input, optional) => { opens += 1; return realSealer.open(input, optional); },
   } });
@@ -186,7 +187,7 @@ test("lastRun remains readable without opening the destination envelope", async 
   const run = { copied: true as const, snapshotAt: DESTINATION.savedAt, tableCount: 1, rowCount: 2 };
   await open().save("ws-1", DESTINATION);
   await open().recordRun("ws-1", run);
-  const store = new SealedDatabaseDestinationStore({ repo: new DatabaseDestinationRepo(contentKernel({ store: db })), keyring,
+  const store = new SealedDatabaseDestinationStore({ repo: new SqlSecretsVaultRepo({ kernel: contentKernel({ store: db }) as unknown as KyselyKernel<SecretsVaultDatabase> }), keyring,
     sealer: { seal: async () => { throw new Error("no key"); }, open: async () => { throw new Error("no key"); } } });
   assert.deepEqual(await store.lastRun("ws-1"), run);
   await store.recordRun("missing", run);

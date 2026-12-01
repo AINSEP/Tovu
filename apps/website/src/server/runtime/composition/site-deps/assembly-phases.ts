@@ -40,8 +40,6 @@ import { bindCredentialsHostPorts } from "../credentials-host-ports.js";
 import { bindStaticSiteContext } from "../static-site-context.js";
 import { wireFormsAndSearch } from "./after-assembly-forms-search.js";
 import { bindSiteUpdateRuntime, createHttpJsonGetter } from "./site-update-binding.js";
-import { createOperationUpdateLock } from "#src/features/site-update/operation-update-lock";
-import { acquireOperationLock, releaseOperationLock } from "#src/contracts/core/operation-lock";
 import { compositionCommerce } from "./shared-oauth-commerce.js";
 import { createTovuPluginHost } from "../plugin-host.js";
 import { composePublishCredentialSource } from "#src/features/deployments/static-publish/credentials";
@@ -66,7 +64,7 @@ import { bindCookieConsentAnalyticsGate } from "../site-cookie-consent.js";
 // copy of that module and its whole graph, so the site app built here read empty copies of the
 // routing, page-head and event-subscription registries — exports and site inspection served no
 // redirects. `src/__tests__/no-first-party-require.boundary.test.ts` now forbids that pattern.
-import { exportSite } from "#src/features/site-export/index";
+import { exportSite } from "#src/features/site-export/site-exporter";
 import { siteAppBootWorkByDeps } from "../site-app-boot-work.js";
 
 interface AssembleRouteDepsPhaseRequired {
@@ -217,7 +215,7 @@ export function assembleRouteDepsPhase(required: AssembleRouteDepsPhaseRequired,
     ...routeDepsContentTrash({ assistantAgentInventory, resolvedSiteBinding, kernel, workspaceId, postSearchBackfillReady, trashRegistry, sqliteTrashDb, trashRepo, trashAdapters, trashTransaction, trash, postRepo, mediaAccessEvidence, pluginExports }),
     ...routeDepsChatAgents({ kernel, chat, clock, outbox, entryRefsRepo, entryRepo, tracker, postRepo, pluginExports }),
     ...compositionApprovalOverrides({ overrides }),
-    ...routeDepsAssistantSettings({ agentPluginLayout, kernel, workspaceId, chat, clock, idGen, identity, settingsPrincipals, presentationRepo, settingsRepo, settingsReady, assistantSettingsReady, seoReady, siteAssistantSecretKeyring, siteAssistantSecretSealer, siteAssistantCredentialRepo, externalMcpServerRepo, siteThemes, seoDeps, sitemapService, agentPluginMcp, routeDeps: () => routeDeps }),
+    ...routeDepsAssistantSettings({ agentPluginLayout, kernel, workspaceId, chat, clock, idGen, identity, settingsPrincipals, presentationRepo, settingsRepo, settingsReady, assistantSettingsReady, seoReady, siteAssistantSecretKeyring, siteAssistantSecretSealer, siteAssistantCredentialRepo, externalMcpServerRepo, siteReferenceRepo, siteThemes, seoDeps, sitemapService, agentPluginMcp, routeDeps: () => routeDeps }),
     ...routeDepsExternalMcpOAuth({ resolvedSiteBinding, agentPluginLayout, workspaceId, clock, identity, siteAssistantSecretKeyring, siteAssistantSecretSealer, externalMcpServerRepo, externalMcpOAuthDevices, siteReferenceRepo, projectSiteId, projectStore, externalMcpOAuthHttpPorts, derivedPublicOrigin, agentPluginMcp, routeDeps: () => routeDeps }),
     ...agentPluginConnections,
     ...routeDepsExecutionPlugins({ kernel, workspaceId, analyticsSettingsReady, executionSettingsReady, settingsUiTabsReady, siteTitleReady, formCollectionProviders, siteConsentReady, pluginExports }),
@@ -253,9 +251,7 @@ export function assembleRouteDepsPhase(required: AssembleRouteDepsPhaseRequired,
 
   // Self-hosted update tools: bound only when the operator opted in by environment (see site-update-binding.ts).
   routeDeps.siteUpdateRuntime = bindSiteUpdateRuntime({
-    // Fence writes before capture so rollback cannot discard later acknowledged writes: in-process that is the shared
-    // operation lock; across processes it is the update supervisor's durable lease, which this tree does not have yet.
-    env: process.env, dbOps, ids: idGen, lock: createOperationUpdateLock({ lock: { acquireOperationLock, releaseOperationLock }, siteId: workspaceId, clock }), getJson: createHttpJsonGetter({ client: guardedOutboundHttpClient }),
+    env: process.env, ids: idGen, getJson: createHttpJsonGetter({ client: guardedOutboundHttpClient }),
   });
 
   const commerceBinding = compositionCommerce({ dbPath, overrides, resolvedSiteBinding, agentPluginLayout, kernel, workspaceId, clock, idGen, settingsRepo, siteSettingsReady, projectSiteId, providerConfigSource, providerPlugins, observability });

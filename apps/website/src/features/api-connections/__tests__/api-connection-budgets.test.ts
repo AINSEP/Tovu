@@ -20,7 +20,7 @@ import type { OAuthHttpPorts } from "@jini-ai/oauth";
 import { loadPluginContributionsFromSource, type LoadPluginContributions } from "../../agent-plugins/lifecycle.js";
 import { createConnectionBudgets, type ConnectionBudget, type CreateConnectionBudgetLimiter } from "@jini-ai/integrations/api-connections";
 import { createRateLimiter } from "../../../contracts/core/rate-limit/rate-limit.js";
-import { parseApiConnectionsFile } from "../contribution.js";
+import { parseApiConnectionsFile } from "./declarations.support.js";
 import { createApiConnectionHost } from "../host.js";
 
 /** The host's http-kit limiter, injected exactly as `host-bindings.ts` binds it. */

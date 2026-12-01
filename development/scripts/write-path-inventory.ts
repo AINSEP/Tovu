@@ -118,7 +118,7 @@ function isFunctionLike(n: Node): boolean {
 const NON_PRODUCTION_FILE = /(__tests__|\.test\.ts$)/;
 
 /**
- * A repo/port adapter method (e.g. `SqliteMemberSubscriptionRepo.save()`) is a
+ * A repo/port adapter method (e.g. `SqlMemberSubscriptionRepo.save()`) is a
  * dumb persistence method — it never itself calls `executeCommand`/
  * `outbox.enqueue`/`appendRevision`; that orchestration lives one or more
  * layers up, in whatever service function/method actually calls `.save(...)`

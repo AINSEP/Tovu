@@ -3,7 +3,7 @@ import { resolveSiteAssistantApiKey, type ResolvedSiteAssistantCredential } from
 import type { SiteAssistantCredentialRepoPort } from "./site-credential-store.js";
 import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 
-export type PublicAssistantAvailability =
+type PublicAssistantAvailability =
   | { ready: true; credential: ResolvedSiteAssistantCredential }
   | { ready: false; code: string; error: string };
 

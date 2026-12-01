@@ -460,11 +460,6 @@
     "value": 2
   },
   {
-    "file": "apps/website/src/features/deployments/static-publish/domain-publish-tool.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 4
-  },
-  {
     "file": "apps/website/src/features/deployments/static-publish/inspection.ts",
     "rule": "failure-text-from-catalog",
     "value": 1

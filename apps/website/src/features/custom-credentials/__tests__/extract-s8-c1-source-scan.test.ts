@@ -9,7 +9,8 @@ import { VaultError } from "@jini-ai/core/contracts/vault";
 import * as generic from "@jini-ai/integrations/credentialed-http/sets";
 import * as store from "../store.js";
 import { CredentialSetVaultRepo } from "@jini-ai/integrations/credentialed-http/sets";
-import { CustomCredentialVaultRepo, customVaultRecord, customVaultScope } from "../vault-repo.js";
+import { CustomCredentialVaultRepo } from "../vault-repo.js";
+import { customVaultRecord, customVaultScope } from "#src/features/custom-credentials/__tests__/vault-repo.support";
 import { InMemoryCustomCredentialSetRepo } from "../repo.memory.js";
 
 /**

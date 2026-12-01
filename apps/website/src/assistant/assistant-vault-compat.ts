@@ -4,7 +4,7 @@ import type { SealedSecret } from "@jini-ai/platform/secrets";
 import { assistantVaultId, type AssistantVaultRepo } from "./assistant-vault.js";
 
 /** The feature-owned columns a compatibility row write supplies; everything else comes from the stored singleton. */
-export interface AssistantVaultRowWrite {
+interface AssistantVaultRowWrite {
   provider: string | null; meta: VaultMeta; sealed: SealedSecret | null; createdAt: string; updatedAt: string;
 }
 

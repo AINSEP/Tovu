@@ -6,7 +6,7 @@ import type { FrontendInvocationDelivery } from "@jini-ai/daemon";
 import { requestHookInput } from "#src/platform/express/request-facts";
 import type { CommittedToolAttemptAuditSink } from "../tool-use-events.js";
 import { visitorAnalyticsProvenance } from "@jini-ai/analytics/site/visitor-analytics";
-import { VISITOR_TOOL_REFUSAL } from "#src/assistant/site/visitor-executor";
+import { VISITOR_TOOL_REFUSAL } from "#src/assistant/site/visitor-confirmation-gate";
 import type { ToolDescriptor } from "@jini-ai/core";
 import { DefaultMemberAccessResolver, resolvePostMemberAccess } from "@jini-ai/user-management/members/access-resolver";
 import { runPublicSiteGuide } from "../public-site-guide.js";

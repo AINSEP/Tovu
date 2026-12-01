@@ -16,7 +16,8 @@ import { createRawFileSitePort } from '@jini-ai/cms/publish/content/publish-back
 import { BACKSTOP_RAW_FILE_POLICY } from '#src/features/publish-content/backstop-policy';
 import { contentHash } from '@jini-ai/cms/publish/content/content-hash';
 import { MAX_SECRET_SCAN_BYTES } from '@jini-ai/cms/publish/content/file-tree-policy';
-import type { PackedEntity, PublishContentDeps } from '#src/features/publish-content/type-registry';
+import type { PublishContentDeps } from '#src/features/publish-content/type-registry';
+import type { PackedEntity } from "@jini-ai/cms/publish/transfer";
 
 /** An apply run's handler deps carry the ceremony's trusted actor (production: `features/publish-content/apply-port.ts`
  * -> Jini `applyPublishContentReport`); a handler called directly refuses a write without one (`applyRunActor`). */

@@ -1,3 +1,4 @@
+import { createInMemoryAgentSessionStore } from "@jini-ai/daemon/store/agent-sessions";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -5,7 +6,7 @@ import assert from "node:assert/strict";
 
 import Database from "better-sqlite3";
 
-import { createInMemoryAgentSessionStore, createSqliteAgentSessionStore } from "../agent-session-store.js";
+import { createSqliteAgentSessionStore } from "../agent-session-store.js";
 import type { Clock } from "@jini-ai/core/primitives";
 
 // A test supplies its own clock port; the system clock lives in the platform package.
@@ -130,19 +131,19 @@ describe("createSqliteAgentSessionStore", () => {
 
 describe("createInMemoryAgentSessionStore", () => {
   it("returns null for a pair with no stored session", async () => {
-    const store = createInMemoryAgentSessionStore();
+    const store = createInMemoryAgentSessionStore({});
     assert.equal(await store.getSessionId({ conversationId: "c1", agentId: "claude" }), null);
   });
 
   it("round-trips a stored session id", async () => {
-    const store = createInMemoryAgentSessionStore();
+    const store = createInMemoryAgentSessionStore({});
     await store.setSessionId({ conversationId: "c1", agentId: "claude", sessionId: "sess-abc" });
     assert.equal(await store.getSessionId({ conversationId: "c1", agentId: "claude" }), "sess-abc");
   });
 
   it("does not let a concatenation-ambiguous id pair collide with a different pair", async () => {
     // ("a", "bc") and ("ab", "c") would collide under a naive `${a}${b}` join key.
-    const store = createInMemoryAgentSessionStore();
+    const store = createInMemoryAgentSessionStore({});
     await store.setSessionId({ conversationId: "a", agentId: "bc", sessionId: "sess-first" });
     await store.setSessionId({ conversationId: "ab", agentId: "c", sessionId: "sess-second" });
 
@@ -151,15 +152,15 @@ describe("createInMemoryAgentSessionStore", () => {
   });
 
   it("gives two independent store instances two independent maps", async () => {
-    const storeA = createInMemoryAgentSessionStore();
-    const storeB = createInMemoryAgentSessionStore();
+    const storeA = createInMemoryAgentSessionStore({});
+    const storeB = createInMemoryAgentSessionStore({});
 
     await storeA.setSessionId({ conversationId: "c1", agentId: "claude", sessionId: "sess-abc" });
     assert.equal(await storeB.getSessionId({ conversationId: "c1", agentId: "claude" }), null);
   });
 
   it("H1 regression: clearSessionId removes a stored id so the next getSessionId returns null", async () => {
-    const store = createInMemoryAgentSessionStore();
+    const store = createInMemoryAgentSessionStore({});
     await store.setSessionId({ conversationId: "c1", agentId: "claude", sessionId: "sess-dead" });
 
     await store.clearSessionId({ conversationId: "c1", agentId: "claude" });
@@ -168,7 +169,7 @@ describe("createInMemoryAgentSessionStore", () => {
   });
 
   it("clearSessionId is a silent no-op when nothing is stored for the pair", async () => {
-    const store = createInMemoryAgentSessionStore();
+    const store = createInMemoryAgentSessionStore({});
     await assert.doesNotReject(store.clearSessionId({ conversationId: "c1", agentId: "claude" }));
     assert.equal(await store.getSessionId({ conversationId: "c1", agentId: "claude" }), null);
   });

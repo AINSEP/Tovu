@@ -1,5 +1,5 @@
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { listMedia } from "#src/features/media/index";
+import { listMedia } from "@jini-ai/cms/media";
 import { resolveMediaPublicUrls } from "#src/features/media/public-urls";
 import { mediaListRoute } from "@jini-ai/cms/admin-http/routes/media/list";
 import { resolveContentTypes } from "@jini-ai/cms/media/site/content-type-resolution";

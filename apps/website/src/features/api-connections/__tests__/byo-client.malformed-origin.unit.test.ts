@@ -1,3 +1,5 @@
+import { resolveByoClient } from "@jini-ai/integrations/api-connections";
+import { createByoCredentials } from "#src/features/api-connections/byo-client";
 /**
  * @file EXTRACT-S4 Main F3 (Tovu host): a saved BYO client whose stored base URL is malformed
  * rejects with the raw URL parse error, exactly as before S3, instead of being reported as a
@@ -14,7 +16,7 @@ import { createCustomCredential, InMemoryCustomCredentialSetRepo } from "../../c
 import { InMemoryKeyring } from "../../webhooks/keyring.env.js";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { byoClientLabel } from "@jini-ai/integrations/api-connections";
-import { resolveByoClient } from "../byo-client.js";
+
 import { loadDeclaredApiConnections } from "../contribution.js";
 
 const packageRoot = path.join(import.meta.dirname, "fixtures", "acme-office");
@@ -46,19 +48,19 @@ test("a malformed saved base URL rejects with the raw URL error, not an unreadab
   const row = await repo.vault.find({ workspaceId: "ws-1", id });
   assert.ok(row);
   await repo.vault.patchMeta({ workspaceId: "ws-1", id, expectedRevision: row.revision, patch: { baseUrl: "not a url" }, updatedAt: new Date().toISOString() });
-  await assert.rejects(resolveByoClient({ credentials: { repo, sealer, keyring }, workspaceId: "ws-1", connection: await fixtureConnection() }),
+  await assert.rejects(resolveByoClient({ workspaceId: "ws-1", connection: await fixtureConnection(), byoCredentials: createByoCredentials({ credentials: { repo, sealer, keyring } }) }),
     (error: unknown) => error instanceof TypeError && (error as { code?: string }).code === "ERR_INVALID_URL");
 });
 
 test("a saved client this site cannot open keeps the exact unreadable refusal", async () => {
   const { repo } = await savedClient();
   const otherKeyring = new InMemoryKeyring({}, { keyId: "v1" });
-  const resolved = await resolveByoClient({ credentials: { repo, sealer: new AesGcmSecretSealer({ keyring: otherKeyring }), keyring: otherKeyring }, workspaceId: "ws-1", connection: await fixtureConnection() });
+  const resolved = await resolveByoClient({ workspaceId: "ws-1", connection: await fixtureConnection(), byoCredentials: createByoCredentials({ credentials: { repo, sealer: new AesGcmSecretSealer({ keyring: otherKeyring }), keyring: otherKeyring } }) });
   assert.ok(resolved instanceof ApiConnectionError);
   assert.equal(resolved.message, 'Acme Office cannot use your own OAuth client: the saved credential "acme-office/account OAuth client" could not be read on this site. Edit it under Admin > Access Tokens, then retry.');
 });
 
 test("a usable saved client on the token origin still resolves", async () => {
   const { repo, keyring, sealer } = await savedClient();
-  assert.deepEqual(await resolveByoClient({ credentials: { repo, sealer, keyring }, workspaceId: "ws-1", connection: await fixtureConnection() }), { clientId: "byo-client-id", clientSecret: secret });
+  assert.deepEqual(await resolveByoClient({ workspaceId: "ws-1", connection: await fixtureConnection(), byoCredentials: createByoCredentials({ credentials: { repo, sealer, keyring } }) }), { clientId: "byo-client-id", clientSecret: secret });
 });

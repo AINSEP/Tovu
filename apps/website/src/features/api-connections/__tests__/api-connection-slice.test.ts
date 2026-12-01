@@ -31,7 +31,7 @@ import { AesGcmSecretSealer as TovuAesGcmSecretSealer } from "@jini-ai/platform/
 import { runApiConnectionConnect } from "../connect.js";
 import { createApiConnectionHost } from "../host.js";
 import { trackStartingBrowser, type StartingBrowser } from "./support/starting-browser.js";
-import { parseApiConnectionsFile } from "../contribution.js";
+import { parseApiConnectionsFile } from "./declarations.support.js";
 import { registerApiConnectionOAuthCallbackRoute } from "#src/server/runtime/composition/public-oauth-callbacks";
 
 const fixtureRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "acme-office");

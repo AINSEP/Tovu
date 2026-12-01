@@ -9,9 +9,9 @@ import test from 'node:test';
 import type { ToolExecutionContext } from '@jini-ai/core';
 import type { SurfaceCardSecretSpec, SurfaceCardSecretOptions, SurfaceCardSecretDeps, SurfaceCardsPort } from '@jini-ai/core/contracts/cards';
 import {
-  saveAgentPluginToken, type AgentPluginAccessTokenToolDeps, type SetAccessTokenResult, type TokenAuthTarget,
+  probeToken, saveAgentPluginToken, type AgentPluginAccessTokenToolDeps, type SetAccessTokenResult, type TokenAuthTarget,
 } from '@jini-ai/agent-plugins/connect';
-import { probeToken, tovuAgentPluginAccessTokenHost, tovuTokenValidator } from '../../access-token-tool.js';
+import { tovuTokenValidator } from '../../access-token-tool.js';
 import { CredentialInputError } from '@jini-ai/platform/secrets/credential-token';
 import { listTokenSignInPlugins, checkAgentPluginAccessToken } from '@jini-ai/agent-plugins/connect';
 
@@ -120,17 +120,13 @@ test('other host: cancel / blank results, refusal copy, prepare refusals use hos
   assert.deepEqual(f.log.filter((l) => l.startsWith('perm:')), ['perm:acme.tokens']);
 });
 
-test('Tovu shim: same validator error identity/rule, probe classification and host bytes', async () => {
+test('Tovu shim: same validator error identity/rule, probe classification', async () => {
   let thrown: unknown;
   try { tovuTokenValidator.assertToken({ value: '', field: 'token' }); } catch (err) { thrown = err; }
   assert.ok(thrown instanceof CredentialInputError);
   assert.equal(tovuTokenValidator.inputErrorRule({ error: thrown }), (thrown as CredentialInputError).rule);
   assert.equal(tovuTokenValidator.inputErrorRule({ error: new Error('x') }), null);
-  assert.equal(await probeToken({ probeUrl: 'https://x.test', token: '', credentials: { probe: async () => 'ok' } }), 'invalid');
-  assert.equal(tovuAgentPluginAccessTokenHost.toolId, 'credential_save');
-  assert.equal(tovuAgentPluginAccessTokenHost.cardIdentity.uriNamespace, 'tovu');
-  assert.equal(tovuAgentPluginAccessTokenHost.permission, 'admin.integrations.manage');
-  assert.equal(tovuAgentPluginAccessTokenHost.entityType, 'agent-plugin');
+  assert.equal(await probeToken({ probeUrl: 'https://x.test', token: '', credentials: { probe: async () => 'ok' }, tokenValidator: tovuTokenValidator }), 'invalid');
 });
 
 test('token sign-in: object API uses the host token rule and installed reads', async () => {

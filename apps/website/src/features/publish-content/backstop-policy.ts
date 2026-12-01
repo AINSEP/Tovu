@@ -4,7 +4,7 @@ import { scanTextForSecrets } from "@jini-ai/diagnostics/redaction/secrets-only"
 
 /** CMS-specific, immutable boundaries, run on BOTH peers. Neither a grant nor a confirmation
  * can relax these. Plugin tables are allowed (owner B3, 2026-10-04), subject to the same rules. */
-export const BACKSTOP_DENIED_TABLE_PATTERNS: readonly RegExp[] = [
+const BACKSTOP_DENIED_TABLE_PATTERNS: readonly RegExp[] = [
   /(?:^|_)(?:members?|identity|principals?|sessions?|roles?|polic(?:y|ies))(?:_|$)/i,
   /^api_keys(?:_|$)/i, /credential/i, /^composio_/i,
   /^(?:origin_settings|deployment|publish_content|publish_trust|publish_backstop|webhook|form_submissions|analytics|redirect_hits|change_sets|outbox|trashed_items)(?:_|$)/i,
@@ -15,7 +15,7 @@ export const BACKSTOP_DENIED_TABLE_PATTERNS: readonly RegExp[] = [
  * their column names, so a renamed column can never make them sendable. Classified from the migrated
  * schema; backstop-policy.private-tables.unit.test.ts fails when a new core table is left
  * unclassified. Plugin tables keep the generic rules. */
-export const BACKSTOP_DENIED_CORE_TABLES: ReadonlySet<string> = new Set([
+const BACKSTOP_DENIED_CORE_TABLES: ReadonlySet<string> = new Set([
   "secrets_vault",
   "mail_suppression", "mail_suppression_removals", "mail_feedback_inbox",
   "site_consent_heads", "site_consent_revisions",
@@ -26,8 +26,8 @@ export const BACKSTOP_DENIED_CORE_TABLES: ReadonlySet<string> = new Set([
   "search_index_retired", "search_index_targets", "search_index_watermarks",
   "post_search_document", "post_search_fts", "post_search_fts_config", "post_search_fts_data", "post_search_fts_docsize", "post_search_fts_idx",
 ]);
-export const BACKSTOP_DENIED_COLUMN_PATTERN = /secret|token|password|_hash$|key/i;
-export const BACKSTOP_DENIED_FILE_ROOTS = [
+const BACKSTOP_DENIED_COLUMN_PATTERN = /secret|token|password|_hash$|key/i;
+const BACKSTOP_DENIED_FILE_ROOTS = [
   "agent-plugins", "plugins", "skills", "uploads", "ops", "out", ".git", "node_modules", ".publish-staging", ".publish-previous",
 ] as const;
 export const BACKSTOP_LIMITS = { rows: 200, files: 50, bytes: 50 * 1024 * 1024, scanBytes: 1024 * 1024 } as const;

@@ -10,5 +10,5 @@ import type { TovuPublishPorts } from "./tovu-publish-ports.js";
 export const { contributeRawRowPublish, undoRawRow } = createRawRowContributor<TovuPublishPorts>({
   policy: BACKSTOP_RAW_POLICY,
   limits: BACKSTOP_LIMITS,
-  copy: { tooManyRows: "Choose at most 200 rows per send." },
+  copy: { tooManyRows: `Choose at most ${BACKSTOP_LIMITS.rows} rows per send.` },
 });

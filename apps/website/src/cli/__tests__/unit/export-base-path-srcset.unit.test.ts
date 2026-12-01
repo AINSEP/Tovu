@@ -9,7 +9,7 @@ import test from "node:test";
 import express from "express";
 
 import { createRouteDeps } from "#src/server/runtime/composition/app";
-import { exportSite } from "#src/features/site-export/index";
+import { exportSite } from "#src/features/site-export/site-exporter";
 
 // Exercise the real crawl/write/rewrite path without binding a listener. The response contains
 // the shipped theme's retina-logo pattern plus relative, external and data-URL candidates.

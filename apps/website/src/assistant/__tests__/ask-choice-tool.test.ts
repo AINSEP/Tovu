@@ -1,3 +1,4 @@
+import { ASK_CHOICE_ANSWER_TICKET_PARAM } from "@jini-ai/mcp/tools/ask-choice";
 import assert from "node:assert/strict";
 import test from "node:test";
 import Ajv from "ajv";
@@ -5,7 +6,7 @@ import Ajv from "ajv";
 import type { SurfaceEmitter } from "@jini-ai/core";
 import type { ToolRegistration } from "@jini-ai/core";
 
-import { ASK_CHOICE_ANSWER_TICKET_PARAM, ASK_CHOICE_TOOL_ID, askChoiceAgentToolCatalog, buildAskChoiceRegistrations } from "../ask-choice-tool.js";
+import { ASK_CHOICE_TOOL_ID, askChoiceAgentToolCatalog, buildAskChoiceRegistrations } from "../ask-choice-tool.js";
 import {
   SURFACE_DISMISSED_PARAM,
   SURFACE_EXCHANGE_ID_PARAM,

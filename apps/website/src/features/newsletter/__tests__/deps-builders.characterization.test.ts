@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { toSendPipelineDeps, toUnsubscribeDeps, type NewsletterRouteDeps } from "../../../server/inbound/admin-http/routes/newsletter/deps.js";
-import { toNewsletterSendPipelineDeps, type NewsletterToolDeps } from "../tool-registrations.js";
+import type { NewsletterToolDeps } from "../tool-registrations.js";
+import { toNewsletterSendPipelineDeps } from "@jini-ai/user-management/newsletter/tool-registrations.deps";
+import { newsletterAgentToolCatalog } from "@jini-ai/user-management/newsletter/agent-tools";
+import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content-read";
+import { buildConfirmationDeps, buildSubscriptionsDeps, buildSendPipelineDeps } from "../deps-builders.js";
 
 /**
  * @file T33 characterization (dedupe design, `development/refactor-patterns/dedupe/dedupe-03.terra-prompt.md`).
@@ -73,19 +77,19 @@ async function flushMicrotasks(): Promise<void> {
 }
 
 test("tool toNewsletterSendPipelineDeps: no unsubscribe, no sleep, launch gate follows newsletterSendingEnabled", async () => {
-  const withToggle = toNewsletterSendPipelineDeps(sentinels({ newsletterSendingEnabled: sendingOn }) as unknown as NewsletterToolDeps);
+  const withToggle = toNewsletterSendPipelineDeps({ ...(sentinels({ newsletterSendingEnabled: sendingOn }) as unknown as NewsletterToolDeps), catalog: newsletterAgentToolCatalog, hostReads: contentReadVocabulary, buildConfirmationDeps, buildSubscriptionsDeps, buildSendPipelineDeps });
   assert.equal("unsubscribe" in withToggle, false);
   assert.equal("sleep" in withToggle, false);
   assert.equal(await withToggle.launchGateDeps.isSendingEnabled("ws"), true);
 
-  const withoutToggle = toNewsletterSendPipelineDeps(sentinels() as unknown as NewsletterToolDeps);
+  const withoutToggle = toNewsletterSendPipelineDeps({ ...(sentinels() as unknown as NewsletterToolDeps), catalog: newsletterAgentToolCatalog, hostReads: contentReadVocabulary, buildConfirmationDeps, buildSubscriptionsDeps, buildSendPipelineDeps });
   assert.equal(await withoutToggle.launchGateDeps.isSendingEnabled("ws"), false);
 });
 
 test("both bindings forward the same repos and ports by identity", () => {
   const raw = sentinels();
   const admin = toSendPipelineDeps(raw as unknown as NewsletterRouteDeps);
-  const tool = toNewsletterSendPipelineDeps(raw as unknown as NewsletterToolDeps);
+  const tool = toNewsletterSendPipelineDeps({ ...(raw as unknown as NewsletterToolDeps), catalog: newsletterAgentToolCatalog, hostReads: contentReadVocabulary, buildConfirmationDeps, buildSubscriptionsDeps, buildSendPipelineDeps });
   for (const key of ["campaignRepo", "subscriptionRepo", "audienceSnapshotRepo", "sendRepo", "subscriberDirectory", "hooks", "mailer", "outbox", "bus", "clock", "ids"] as const) {
     assert.equal(admin[key], tool[key], key);
   }

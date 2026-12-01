@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { ToolConfirmationRequest } from "@jini-ai/daemon";
 import { createVisitorConfirmationGate, VisitorPlanRefused } from "../visitor-confirmation-gate.js";
-import type { VisitorExecutionPorts } from "../visitor-executor.js";
+import type { VisitorExecutionPorts } from "../visitor-execution-ports.js";
 import { parseVisitorToolPolicy } from "../../../contracts/site-assistant/visitor-tools.js";
 import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
 import { CanonicalJsonError } from "@jini-ai/core/records";

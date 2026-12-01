@@ -8,7 +8,7 @@ import { createRouteDeps } from "../../app.js";
 import { createSiteAssistantModule } from "../site-assistant.js";
 import { VISITOR_AG_UI_ACCEPT } from "../site-assistant-ag-ui.js";
 import { VISITOR_APPROVAL_EXPIRED } from "#src/assistant/site/visitor-ag-ui-resume";
-import { VISITOR_TOOL_REFUSAL } from "#src/assistant/site/visitor-executor";
+import { VISITOR_TOOL_REFUSAL } from "#src/assistant/site/visitor-confirmation-gate";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import type { RouteDeps } from "#src/server/routes/types";

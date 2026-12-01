@@ -2,7 +2,6 @@ import type { TransformParams } from "@jini-ai/core/contracts/site/cms-media";
 
 import { archiveRefusalName, SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
 import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
-export { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 
 /** A version mismatch needs a new export from the source, never an update to the recipient. */
 export const SHARE_VERSION_MISMATCH_MESSAGE = "This ZIP was made by a different Tovu version. Export the site again from an updated Tovu, then import the new ZIP.";
@@ -42,22 +41,6 @@ export function checkShareLimits(required: { files: readonly { path: string; byt
   if (large) throw new SiteShareRefusal({ code: "LIMIT_EXCEEDED", message: `Share file '${archiveRefusalName({ name: large.path })}' exceeds the 64 MiB ordinary-file cap.` });
 }
 
-/** Snapshot-owned metadata, never a read from mutable live media repositories. */
-export interface ArchiveMediaSource {
-  readonly id: string; readonly workspaceId: string; readonly slug: string;
-  readonly originalFilename: string | null; readonly kind: string;
-  readonly storageKey: string; readonly sha256: string;
-  readonly documentOwned?: boolean;
-  readonly public?: { readonly storageKey?: string; readonly sha256?: string; readonly version: number; readonly params: TransformParams };
-}
-
-export interface ShareDatabaseProjection {
-  readonly credentialWarnings?: readonly import("@jini-ai/devops/backup/site/credential-warnings").CredentialWarning[];
-  readonly notices?: readonly string[];
-  readonly archiveMedia?: readonly ArchiveMediaSource[];
-  readonly bytes: Buffer;
-  readonly media: readonly { storageKey: string; sha256?: string; destinationStorageKey?: string }[];
-  /** Original document policies travel separately from deduplicated blob references. */
-  readonly documents?: readonly { storageKey: string; sha256: string; originalFilename: string }[];
-}
-export type ShareDatabaseSanitizer = (required: { snapshot: Buffer; omittedMediaIds?: readonly string[] }, optional?: { signal?: AbortSignal }) => Promise<ShareDatabaseProjection>;
+export type ArchiveMediaSource = import("@jini-ai/devops/backup/site/archive-media").ArchiveMediaSource<TransformParams>;
+export type ShareDatabaseProjection = import("@jini-ai/devops/backup/site/share-database/projection").ShareDatabaseProjection<TransformParams>;
+export type ShareDatabaseSanitizer = import("@jini-ai/devops/backup/site/share-preparation-steps").ShareDatabaseSanitizer<ShareDatabaseProjection>;

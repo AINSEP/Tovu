@@ -1,11 +1,10 @@
 import { requireToolPermission } from '@jini-ai/core';
-import type { ToolExecutionContext, ToolRegistration, ToolRegistry } from '@jini-ai/core';
-import type { SurfaceCardDetail as SurfaceDetail } from '@jini-ai/core/contracts/cards';
+import type { ToolRegistry } from '@jini-ai/core';
 import type { HttpClientPort } from '@jini-ai/core/primitives';
 import { buildPluginContributionToolRegistrations, createPluginContributionRegistry, pluginToolIdFor } from '@jini-ai/plugins/host';
 import { defineAgentPluginToolContribution, type IssuedTokenMemories, type LoadedAgentPluginTool } from '@jini-ai/agent-plugins/lifecycle/tools';
 import { buildAdminSurfaceActionTools } from '@jini-ai/agent-plugins/admin-surfaces';
-import type { AgentPluginExecutableRuntimeHost, AgentPluginArtifactWriter, AgentPluginConnectionAccess, FrozenConnectionAccounts, AgentPluginRateLimiter, AgentPluginStateReaderFor, AgentPluginApiOriginsFor } from '@jini-ai/agent-plugins/connect/executable';
+import type { ApplyAgentPluginApproval, AgentPluginExecutableRuntimeHost, AgentPluginArtifactWriter, AgentPluginConnectionAccess, FrozenConnectionAccounts, AgentPluginRateLimiter, AgentPluginStateReaderFor, AgentPluginApiOriginsFor } from '@jini-ai/agent-plugins/connect/executable';
 import { deriveApiConnectionKey } from '@jini-ai/integrations/api-connections';
 import { ADMIN_SURFACE_ACTION_PERMISSION, withAdminSurfaceSignIns, type AdminSurfaceSource } from '../admin-surfaces/surfaces.js';
 import type { AgentPluginAdminSurfaceHandlers } from '@jini-ai/agent-plugins/site/admin-surfaces/handlers';
@@ -43,12 +42,6 @@ export interface AgentPluginExecutableToolHost {
    *  action run as a tool is pinned like a tool call. Omitted, the registrar keeps its own. */
   readonly frozen?: FrozenConnectionAccounts;
 }
-
-/** Wraps one registration in the approval owner (`applyToolApprovalPolicy`, injected by the composition root). */
-export type ApplyAgentPluginApproval = (
-  required: { readonly registration: ToolRegistration },
-  optional: { readonly disclose: (required: { readonly ctx: ToolExecutionContext }) => Promise<readonly SurfaceDetail[]> },
-) => ToolRegistration;
 
 export interface AgentPluginExecutableRegistrationHostInput {
   readonly registry: ToolRegistry; readonly workspaceId: string; readonly host: AgentPluginExecutableToolHost;

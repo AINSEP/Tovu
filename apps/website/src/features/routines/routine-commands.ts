@@ -22,7 +22,7 @@ import type { RoutineActor, RoutineAvailability, RoutineTarget } from "@tovu/con
 
 export type RoutineAccess = (required: { actor: RoutineActor }, optional?: Record<string, never>) => Promise<boolean>;
 
-export type RoutineCommandKind = "create" | "update" | "setEnabled" | "delete";
+type RoutineCommandKind = "create" | "update" | "setEnabled" | "delete";
 
 /** A plain refusal the route turns into a JSON error; `message` is shown to the owner as-is. */
 export type RoutineRefusal = Readonly<{ ok: false; status: number; reason: string; message: string; availability?: RoutineAvailability }>;
@@ -49,10 +49,10 @@ const SUMMARY_FIELDS = ["runId", "trigger", "status", "startedAt", "completedAt"
 
 const ABSENT_WHEN_NULL = ["completedAt", "summary", "error", "errorCode"] as const;
 
-export type RoutineDraft = Readonly<Partial<Record<(typeof DRAFT_FIELDS)[number], unknown>>>;
-export type RoutinePatch = Readonly<Partial<Record<(typeof PATCH_FIELDS)[number], unknown>>>;
+type RoutineDraft = Readonly<Partial<Record<(typeof DRAFT_FIELDS)[number], unknown>>>;
+type RoutinePatch = Readonly<Partial<Record<(typeof PATCH_FIELDS)[number], unknown>>>;
 
-export interface RoutineCommandsRequired {
+interface RoutineCommandsRequired {
   store: Pick<RoutineStore, "list" | "get" | "create" | "update" | "setEnabled" | "delete" | "listRuns">;
   service: Pick<RoutineService, "rescheduleOne" | "unschedule" | "runNow">;
   access: RoutineAccess;
@@ -64,7 +64,7 @@ export interface RoutineCommandsRequired {
   target: RoutineTarget;
 }
 
-export interface RoutineCommandsOptional {
+interface RoutineCommandsOptional {
   log?: (entry: { event: string; error: unknown; routineId?: string }) => void;
 }
 
@@ -85,7 +85,7 @@ export function toRunSummary({ run }: { run: RoutineRun | Readonly<Record<string
 }
 
 /** Public routine row: context selection (skills/plugins/MCP/connectors) is never exposed. */
-export function toRoutineRow(routine: Routine): RoutineRow {
+function toRoutineRow(routine: Routine): RoutineRow {
   const { context: _context, lastRun, ...rest } = routine;
   const row = pick(rest, ["id", "name", "prompt", "schedule", "target", "skillId", "agentId", "model", "creatorId", "enabled",
     "nextRunAt", "revision", "createdAt", "updatedAt"]);

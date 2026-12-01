@@ -31,14 +31,7 @@ import type { JsonObject } from "@jini-ai/core/primitives";
 import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
 import { InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
 import { InMemoryVersionedMediaRepo, type VersionedMediaRepoPort } from "@jini-ai/cms/media";
-import {
-  computeBlobStorageKey,
-  InMemoryAssetBlobRepo,
-  InMemoryBlobStore,
-  type AssetBlobRecord,
-  type BlobStorePort,
-  type MediaRecord,
-} from "#src/features/media/index";
+import { computeBlobStorageKey, InMemoryAssetBlobRepo, InMemoryBlobStore, type AssetBlobRecord, type BlobStorePort, type MediaRecord } from "@jini-ai/cms/media";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { SqliteMediaRepo } from "#src/platform/db/sqlite/media-repo.sqlite";

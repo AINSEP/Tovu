@@ -1,5 +1,4 @@
-import { readQuietLine } from "@jini-ai/cli";
-import { readStdinOrRefuse } from "./stdin-input.js";
+import { readQuietLine, parseRequestObject, readStreamText } from "@jini-ai/cli";
 
 import { ValidationError } from "../../platform/site-dir/errors.js";
 import { initSite } from "#src/server/runtime/composition/site-dir";
@@ -10,6 +9,7 @@ import {
   assertNewSiteAgentPluginTokensAccepted,
   defaultNewSiteAgentPluginTokenCheck,
   readNewSiteAgentPluginTokensFromStdin,
+  validateNewSiteAgentPluginTokens,
   storeNewSiteAgentPluginTokens,
   type NewSiteAgentPluginTokenCheck,
   type SealNewSiteAgentPluginTokens,
@@ -121,17 +121,11 @@ async function readCreateInput(input: RunInitCommandInput, _options: Record<stri
     throw new ValidationError({ message: "init: --create-input-stdin cannot be combined with --admin-password or --agent-plugin-tokens-stdin" });
   }
   // The real stdin reader is wired here, at the command edge; tests inject their own.
-  const { readCreateInput: readInput = () => readStdinOrRefuse({}, { flag: "--create-input-stdin" }) } = input;
-  let raw: unknown;
-  try {
-    raw = JSON.parse(await readInput());
-  } catch {
-    throw new ValidationError({ message: "init: --create-input-stdin expects a JSON object on stdin" });
-  }
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
-    throw new ValidationError({ message: "init: --create-input-stdin expects a JSON object on stdin" });
-  }
-  const value = raw as Record<string, unknown>;
+  const { readCreateInput: readInput = () => readStreamText({ input: process.stdin }) } = input;
+  const invalid = () => new ValidationError({ message: "init: --create-input-stdin expects a JSON object on stdin" });
+  let text: string;
+  try { text = await readInput(); } catch { throw invalid(); }
+  const value = parseRequestObject({ text }, { invalid });
   return { adminPassword: value.adminPassword, agentPluginTokens: value.agentPluginTokens };
 }
 
@@ -148,7 +142,7 @@ async function readAndCheckInitTokens({ input, createInput }: {
 }, _options: Record<string, never> = {}): Promise<Record<string, string>> {
   // Read and checked BEFORE the site is made: a rejected token creates nothing.
   let tokens: Record<string, string>;
-  if (input.createInputStdin) tokens = await readNewSiteAgentPluginTokensFromStdin({}, { read: async () => JSON.stringify(createInput.agentPluginTokens ?? {}) });
+  if (input.createInputStdin) tokens = validateNewSiteAgentPluginTokens({ raw: createInput.agentPluginTokens ?? {} });
   else if (input.agentPluginTokensStdin) tokens = await readNewSiteAgentPluginTokensFromStdin({}, { read: input.readAgentPluginTokens });
   else tokens = {};
   if (Object.keys(tokens).length > 0) await assertNewSiteAgentPluginTokensAccepted({ tokens, check: input.checkAgentPluginToken ?? defaultNewSiteAgentPluginTokenCheck({}) });

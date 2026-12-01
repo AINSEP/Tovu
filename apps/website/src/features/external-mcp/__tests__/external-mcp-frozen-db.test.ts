@@ -1,3 +1,4 @@
+import { openExternalMcpVaultPayload, sealExternalMcpVaultPayload } from "@jini-ai/mcp/federation/hosted";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -10,7 +11,7 @@ import type { ContentDb } from "../../../platform/db/sqlite/content-db.js";
 import { createExternalMcpConnectionGate, ExternalMcpReauthRequiredError } from "../external-mcp-oauth.js";
 import { listExternalMcpServerViews, openExternalMcpOAuthPayload, readEnabledExternalMcpConfigs, saveExternalMcpServer } from "../external-mcp-store.js";
 import { ExternalMcpSecretStoreUnconfiguredError, externalMcpAdmissionRevision } from "@jini-ai/mcp/federation/hosted";
-import { openExternalMcpVaultPayload, sealExternalMcpVaultPayload } from "../external-mcp-vault.js";
+import { externalMcpVaultPorts } from "../external-mcp-vault.js";
 import { FROZEN_PLAINTEXT, FROZEN_SERVERS, FROZEN_WORKSPACE, type FakeTokenReply, closeFrozenDb, loadFrozenSql, openFrozenDb, readFrozenSql,
   snapshotFrozenRows } from "./fixtures/mcp-credentials-frozen.fixture.js";
 import { AFTER_RESTART_AT, EXPIRED_AT, NEW_ENV_KEY, REFRESHED, type Row, VALID_AT, assertOpensAllThree, changedColumns, nonZero, requireRecord,
@@ -153,7 +154,7 @@ test("frozen fixture: leased refresh, static re-save and env update survive a re
   }
 
   // Rewritten payloads keep the original serialization (same key order, schema version 1).
-  const rawPayload = async (h2: ReturnType<typeof wire>, serverId: string) => openExternalMcpVaultPayload({ sealer: h2.sealer,
+  const rawPayload = async (h2: ReturnType<typeof wire>, serverId: string) => openExternalMcpVaultPayload({ ports: externalMcpVaultPorts, sealer: h2.sealer,
     sealed: (await requireRecord(h2.repo, serverId)).sealedOAuth!, identity: { workspaceId: FROZEN_WORKSPACE, serverId }, kind: "mcp-auth" });
   const oauthPayload = await rawPayload(r, FROZEN_SERVERS.oauth);
   assert.deepEqual(Object.keys(oauthPayload), ["clientSecret", "tokens", "schemaVersion"]);
@@ -186,7 +187,7 @@ test("frozen fixture: tampered context or owner is refused before any crypto, an
     assert.deepEqual(nonZero(h.io.keyring), {});
     db.$client.prepare(`UPDATE secrets_vault SET "${column}" = ? WHERE id = ?`).run(original, envId);
     const restored = await requireRecord(h.repo, FROZEN_SERVERS.env);
-    assert.equal((await openExternalMcpVaultPayload({ sealer: h.sealer, sealed: restored.sealedEnv!, identity: { workspaceId: FROZEN_WORKSPACE,
+    assert.equal((await openExternalMcpVaultPayload({ ports: externalMcpVaultPorts, sealer: h.sealer, sealed: restored.sealedEnv!, identity: { workspaceId: FROZEN_WORKSPACE,
       serverId: FROZEN_SERVERS.env }, kind: "mcp-env" })).FAKE_API_KEY, FROZEN_PLAINTEXT.envBlock.FAKE_API_KEY);
   }
   closeFrozenDb(db);
@@ -198,13 +199,13 @@ test("frozen fixture: a foreign kind is refused before the parser; invalid AAD a
   const envRecord = await requireRecord(h.repo, FROZEN_SERVERS.env);
   resetCounts(h.io.sealer);
   for (const kind of ["mcp-auth", "api-connection"] as const) {
-    await assert.rejects(openExternalMcpVaultPayload({ sealer: h.sealer, sealed: envRecord.sealedEnv!, identity: envRecord, kind: kind as "mcp-auth" }),
+    await assert.rejects(openExternalMcpVaultPayload({ ports: externalMcpVaultPorts, sealer: h.sealer, sealed: envRecord.sealedEnv!, identity: envRecord, kind: kind as "mcp-auth" }),
       (error: unknown) => error instanceof VaultError && error.code === "context");
   }
   assert.deepEqual(nonZero(h.io.sealer), {}, "foreign kinds never reach the parser or the sealer");
   // The seal path refuses a foreign kind before its metadata parser, the keyring or the sealer runs.
   resetCounts(h.io.sealer, h.io.keyring);
-  await assert.rejects(sealExternalMcpVaultPayload({ deps: { sealer: h.sealer, keyring: h.keyring }, identity: envRecord,
+  await assert.rejects(sealExternalMcpVaultPayload({ deps: { ...externalMcpVaultPorts, sealer: h.sealer, keyring: h.keyring }, identity: envRecord,
     kind: "api-connection" as "mcp-env", payload: { FAKE_API_KEY: "fake-foreign" } }), (error: unknown) => error instanceof VaultError && error.code === "context");
   assert.deepEqual(nonZero(h.io.sealer), {});
   assert.deepEqual(nonZero(h.io.keyring), {});
@@ -223,7 +224,7 @@ test("frozen fixture: a foreign kind is refused before the parser; invalid AAD a
   // Invalid payload version: a newer schema sealed through the real seal path is refused, not misread.
   const record = await requireRecord(h.repo, FROZEN_SERVERS.oauth);
   const identity = { workspaceId: FROZEN_WORKSPACE, serverId: FROZEN_SERVERS.oauth };
-  const newer = await sealExternalMcpVaultPayload({ deps: { sealer: h.sealer, keyring: h.keyring }, identity, kind: "mcp-auth",
+  const newer = await sealExternalMcpVaultPayload({ deps: { ...externalMcpVaultPorts, sealer: h.sealer, keyring: h.keyring }, identity, kind: "mcp-auth",
     payload: { schemaVersion: 2, clientSecret: FROZEN_PLAINTEXT.clientSecret } });
   await h.repo.upsert({ ...record, sealedOAuth: newer });
   const versioned = openExternalMcpOAuthPayload(h.sealer, await requireRecord(h.repo, FROZEN_SERVERS.oauth));

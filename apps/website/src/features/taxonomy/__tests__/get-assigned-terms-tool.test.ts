@@ -1,5 +1,6 @@
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
+import { fixtureTaxonomySurfaces } from "./helpers/surfaces.js";
 import test from "node:test";
 import { isReadOnlyTool, ToolInputError, type ToolExecutionContext } from "@jini-ai/core";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
@@ -13,7 +14,7 @@ async function harness() {
   await deps.settingsReady;
   deps.authorize = async () => ({ allowed: true, reason: "fixture grant" });
   const call = (id: string, input: unknown) => {
-    const tool = buildTaxonomyRegistrations({ routeDeps: deps }).find((r) => r.descriptor.id === id);
+    const tool = buildTaxonomyRegistrations({ routeDeps: deps, surfaces: fixtureTaxonomySurfaces({}) }).find((r) => r.descriptor.id === id);
     assert.ok(tool, `expected '${id}' to be wired`);
     return tool.handler(ctx(input));
   };
@@ -61,7 +62,7 @@ test("input strings match assign validation and the descriptor remains readOnly"
   const { deps, call } = await harness();
   await assert.rejects(() => call("taxonomy_get_assigned_terms", { contentType: "post" }), { name: "ToolInputError", message: "'contentId' (non-empty string) is required; received: contentType" });
   await assert.rejects(() => call("taxonomy_assign_terms", { contentType: "post", termIds: [] }), { name: "ToolInputError", message: "'contentId' (non-empty string) is required; received: contentType, termIds" });
-  const tool = buildTaxonomyRegistrations({ routeDeps: deps }).find((r) => r.descriptor.id === "taxonomy_get_assigned_terms");
+  const tool = buildTaxonomyRegistrations({ routeDeps: deps, surfaces: fixtureTaxonomySurfaces({}) }).find((r) => r.descriptor.id === "taxonomy_get_assigned_terms");
   assert.ok(tool, "expected 'taxonomy_get_assigned_terms' to be wired");
   assert.equal(isReadOnlyTool({ descriptor: tool.descriptor }), true);
   assert.equal(taxonomyDerivedRisk.get("taxonomy_get_assigned_terms"), "none");
@@ -71,7 +72,7 @@ test("a live collection key uses the same open contentType schema as assignment"
   const { deps, call } = await harness();
   await deps.contentTypeRepo.save({ workspaceId: deps.workspaceId, key: "recipe", label: "Recipes", fields: [], status: "active", version: 1 });
   assert.deepEqual(await call("taxonomy_get_assigned_terms", { contentType: "recipe", contentId: "untagged" }), { contentType: "recipe", contentId: "untagged", terms: [] });
-  const tools = buildTaxonomyRegistrations({ routeDeps: deps });
+  const tools = buildTaxonomyRegistrations({ routeDeps: deps, surfaces: fixtureTaxonomySurfaces({}) });
   const read = tools.find((r) => r.descriptor.id === "taxonomy_get_assigned_terms")!.descriptor.inputSchema as any;
   const assign = tools.find((r) => r.descriptor.id === "taxonomy_assign_terms")!.descriptor.inputSchema as any;
   assert.deepEqual(read.properties.contentType, assign.properties.contentType);

@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { mock, test } from 'node:test';
 import type { ToolExecutionContext } from '@jini-ai/core';
 import type { SecretCardSpec } from '@jini-ai/ui/mcp-ui/secret-card';
-import type { SourceControlCredentialSetupDeps, proposeSourceControlCredential } from '../credential-setup.js';
+import type { SourceControlToolDeps } from '../tool-registrations.js';
+import type { proposeSourceControlCredential } from '@jini-ai/devops/source-control/site/credential-setup';
 import type { SourceControlProviderDescriptor } from '../provider-registry.js';
 import type { createSourceControlCredential } from '../store.js';
 import { InMemorySourceControlCredentialSetRepo } from '../repo.memory.js';
@@ -23,21 +24,24 @@ mock.module('@jini-ai/ui/mcp-ui/secret-card', { namedExports: {
     return { handler: () => async () => ({ saved: false }) };
   },
 } });
-const setup = await import('../credential-setup.js');
+const setup = await import('../tool-registrations.js');
 
 async function capture({ input = { provider: 'github' }, onAuthorize = () => {} }: { input?: unknown; onAuthorize?: () => void }, _options = {}) {
   const keyring = new InMemoryKeyring();
-  const deps: SourceControlCredentialSetupDeps = {
+  const deps: SourceControlToolDeps = {
     workspaceId: 'ws', authorize: async () => { onAuthorize(); return { allowed: true, reason: 'matched' }; },
     sourceControlCredentialSetRepo: new InMemorySourceControlCredentialSetRepo(),
     siteAssistantSecretKeyring: keyring, siteAssistantSecretSealer: new AesGcmSecretSealer({ keyring }),
     clock: { nowMs: () => 0 }, idGen: { newId: () => 'credential' },
     loadSourceControlProviders: githubFromSource,
+    sourceControlExportRootDir: '/unused', exportSiteBound: async () => assert.fail('credential projection must not export'),
+    staticSiteContext: async () => assert.fail('credential projection must not read export context'),
+    staticSitePackager: { entryFile: 'index.html', packageSite: () => assert.fail('credential projection must not package') },
   };
   const ctx: ToolExecutionContext = { executionId: 'exec', principal: { id: 'person' },
     run: { id: 'run' }, input, signal: new AbortController().signal };
   // The captured card spec is the seam; no exchange or persistence is exercised here.
-  await setup.proposeSourceControlCredential({ ctx, deps, surfaces: { surfaceExchanges: { open: () => assert.fail('unused'), deliver: () => assert.fail('unused'), findTypedAnswerTarget: () => undefined, size: () => 0 } } });
+  await setup.buildSourceControlCredentialHandler({ deps, surfaces: { surfaceExchanges: { open: () => assert.fail('unused'), deliver: () => assert.fail('unused'), findTypedAnswerTarget: () => undefined, size: () => 0 } } })(ctx);
   return captured;
 }
 
@@ -114,7 +118,7 @@ test('an ended run cannot update, delete or relabel a credential, and a live run
   const calls: string[] = [];
   const write = (name: string) => async () => { calls.push(name); return undefined; };
   const store = { insert: write('insert'), update: write('update'), delete: write('delete'), updateAccountLabel: write('updateAccountLabel'),
-    findById: write('findById'), findDefaultByProvider: write('findDefault'), listByProvider: write('listByProvider'), listByWorkspace: write('listByWorkspace') } as never as SourceControlCredentialSetupDeps['sourceControlCredentialSetRepo'];
+    findById: write('findById'), findDefaultByProvider: write('findDefault'), listByProvider: write('listByProvider'), listByWorkspace: write('listByWorkspace') } as never as SourceControlToolDeps['sourceControlCredentialSetRepo'];
   const controller = new AbortController();
   const repo = abortGuardedSourceControlRepo({ store, signal: controller.signal, deps: SOURCE_CONTROL_CREDENTIAL_DEPS });
   const writes = [() => repo.update({} as never), () => repo.delete({} as never), () => repo.updateAccountLabel!({} as never)];

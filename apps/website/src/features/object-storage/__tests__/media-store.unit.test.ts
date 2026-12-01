@@ -1,3 +1,4 @@
+import { readMediaStoreEnvChoice } from "@jini-ai/cms/media";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
@@ -10,7 +11,7 @@ import { LocalFsBlobStore } from "@jini-ai/cms/media/node";
 import { createObjectStoreRegistry, type ObjectStore, type ObjectStoreCreateInput } from "@jini-ai/core/object-store";
 import { providerOk, providerRejected } from "@jini-ai/core/provider-registry";
 
-import { createMediaBlobStore as createMediaBlobStoreFromDeclarations, MEDIA_OBJECT_STORE_ENV, readMediaStoreEnv as readMediaStoreEnvFromDeclarations, type MediaObjectStorePorts } from "../media-store.js";
+import { createMediaBlobStore as createMediaBlobStoreFromDeclarations, MEDIA_OBJECT_STORE_ENV, type MediaObjectStorePorts } from "../media-store.js";
 import type { LoadedObjectStoreRegistry } from "@jini-ai/platform/object-store/site/registry";
 import type { ObjectStoreHost, TovuObjectStoreProvider } from "../media-store.js";
 
@@ -30,7 +31,7 @@ const declaration = {
   secret: "TOVU_EXAMPLE_SECRET_ACCESS_KEY",
   required: ["TOVU_EXAMPLE_BUCKET", "TOVU_EXAMPLE_REGION", "TOVU_EXAMPLE_ACCESS_KEY_ID", "TOVU_EXAMPLE_SECRET_ACCESS_KEY"],
 };
-const readMediaStoreEnv = (input: Parameters<typeof readMediaStoreEnvFromDeclarations>[0]) => readMediaStoreEnvFromDeclarations(input, { envDeclarations: [declaration] });
+const readMediaStoreEnv = (input: { readonly env: Readonly<Record<string, string | undefined>> }) => readMediaStoreEnvChoice({ ...input, envName: MEDIA_OBJECT_STORE_ENV }, { envDeclarations: [declaration] });
 const createMediaBlobStore = (input: Parameters<typeof createMediaBlobStoreFromDeclarations>[0]) => createMediaBlobStoreFromDeclarations(input, { envDeclarations: [declaration] });
 
 const WORKSPACE_ID = "11111111-2222-4333-8444-555555555555";
@@ -440,19 +441,19 @@ test("createMediaBlobStore: isMediaRemote is the EFFECTIVE provider — env over
 
 test("neutral env declarations use their own provider id and preserve declared missing-variable order", () => {
   const envDeclarations = [{ ...declaration, providerId: "example-other", selector: "other", required: ["EXAMPLE_Z", "EXAMPLE_A"] }];
-  assert.throws(() => readMediaStoreEnvFromDeclarations({ env: { [MEDIA_OBJECT_STORE_ENV]: "other", EXAMPLE_A: "" } }, { envDeclarations }), {
+  assert.throws(() => readMediaStoreEnvChoice({ envName: MEDIA_OBJECT_STORE_ENV, env: { [MEDIA_OBJECT_STORE_ENV]: "other", EXAMPLE_A: "" } }, { envDeclarations }), {
     message: "TOVU_MEDIA_BLOB_STORE=other requires EXAMPLE_Z, EXAMPLE_A — missing: EXAMPLE_Z, EXAMPLE_A.",
   });
-  assert.equal(readMediaStoreEnvFromDeclarations({ env: { [MEDIA_OBJECT_STORE_ENV]: "other", EXAMPLE_Z: "z", EXAMPLE_A: "a" } }, { envDeclarations }).kind, "remote");
+  assert.equal(readMediaStoreEnvChoice({ envName: MEDIA_OBJECT_STORE_ENV, env: { [MEDIA_OBJECT_STORE_ENV]: "other", EXAMPLE_Z: "z", EXAMPLE_A: "a" } }, { envDeclarations }).kind, "remote");
 });
 
 test("a missing env declaration refuses an opt-in rather than selecting local storage", () => {
-  assert.throws(() => readMediaStoreEnvFromDeclarations({ env: { [MEDIA_OBJECT_STORE_ENV]: "example" } }, { envDeclarations: [] }), {
+  assert.throws(() => readMediaStoreEnvChoice({ envName: MEDIA_OBJECT_STORE_ENV, env: { [MEDIA_OBJECT_STORE_ENV]: "example" } }, { envDeclarations: [] }), {
     message: "Unknown TOVU_MEDIA_BLOB_STORE 'example' — expected 'local'.",
   });
 });
 
 test('without injected declarations an unknown env selector is refused without reading product sources', () => {
-  assert.throws(() => readMediaStoreEnvFromDeclarations({ env: FULL_ENV }), /expected 'local'/);
-  assert.equal(readMediaStoreEnvFromDeclarations({ env: { TOVU_MEDIA_BLOB_STORE: 'local' } }).kind, 'local');
+  assert.throws(() => readMediaStoreEnvChoice({ envName: MEDIA_OBJECT_STORE_ENV, env: FULL_ENV }), /expected 'local'/);
+  assert.equal(readMediaStoreEnvChoice({ envName: MEDIA_OBJECT_STORE_ENV, env: { TOVU_MEDIA_BLOB_STORE: 'local' } }).kind, 'local');
 });

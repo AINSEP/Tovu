@@ -1,3 +1,5 @@
+import { loadInstalledAgentPluginToolSources } from "@jini-ai/agent-plugins/lifecycle/host-tools";
+import { hostToolContext } from "#src/features/agent-plugins/__tests__/fixtures/host-tool-context";
 import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
 
@@ -10,12 +12,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
 
-
 import { resolveAgentPluginLayout } from "../../layout.js";
 import { listInstalledPlugins, resolveAgentPluginRefs } from "../../lifecycle.js";
 import { resolveAgentPluginMcpServers } from "../../federate-mcp.js";
 import { seedBundledAgentPlugins } from "../../lifecycle.js";
-import { loadAgentPluginSearchCandidates, loadInstalledAgentPluginToolSources } from "../../tool-registrations.js";
+import { loadAgentPluginSearchCandidates } from "../../tool-registrations.js";
 import { selectedPluginSourceRoot, type DisposableSourceRoot } from "../fixtures/bundled-source-root.js";
 
 /**
@@ -129,7 +130,7 @@ test("a bundled upgrade of an ENABLED plugin keeps its tool registered, on the N
     const firstDigest = await seedFrom(shipped.root);
     await setAgentPluginActivation({ workspaceRoot, pluginId: PLUGIN_ID, enabled: true, actor: "operator:test" });
 
-    const beforeUpgrade = await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_ID }));
+    const beforeUpgrade = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_ID })));
     assert.equal(
       beforeUpgrade.find((source) => source.pluginId === PLUGIN_ID)?.archiveDigest,
       firstDigest,
@@ -139,7 +140,7 @@ test("a bundled upgrade of an ENABLED plugin keeps its tool registered, on the N
     const secondDigest = await seedFrom(upgradedSourceRoot);
     assert.notEqual(secondDigest, firstDigest, "the upgraded bundle must genuinely change the content digest");
 
-    const afterUpgrade = await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_ID }));
+    const afterUpgrade = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_ID })));
     const source = afterUpgrade.find((candidate) => candidate.pluginId === PLUGIN_ID);
     assert.ok(source, `'${PLUGIN_ID}' must still be wired as a tool after a bundled upgrade`);
     assert.equal(source.archiveDigest, secondDigest, "the tool must be wired to the digest this build ships, not the retired one");
@@ -247,7 +248,6 @@ test("MCP federation reads the RUNNING build's package, in EITHER seeding order"
   assert.ok(!(await serverKeysAfter(["upgraded", "shipped"])).includes(UPGRADED_MCP_SERVER_KEY), "after a rollback, federation must read the package this build ships again");
 });
 
-
 test("a bundled upgrade preserves an operator's disabled decision and keeps both gates closed", async () => {
   await withUpgradeScenario(async ({ workspaceRoot, upgradedSourceRoot, seedFrom }) => {
     const original = await seedFrom(shipped.root);
@@ -256,7 +256,7 @@ test("a bundled upgrade preserves an operator's disabled decision and keeps both
     const upgraded = await seedFrom(upgradedSourceRoot);
     assert.notEqual(upgraded, original);
     assert.deepEqual((await readAgentPluginActivations({ workspaceRoot })).plugins[PLUGIN_ID], before);
-    assert.deepEqual((await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_ID }))).filter(source => source.pluginId === PLUGIN_ID), []);
+    assert.deepEqual((await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_ID })))).filter(source => source.pluginId === PLUGIN_ID), []);
     const injected = await resolveAgentPluginRefs({ pluginRefIds: [PLUGIN_ID], workspaceLayout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }).forWorkspace({ workspaceId: WORKSPACE_ID }) });
     assert.ok(!injected.ok && injected.reason.includes("is not enabled"));
   });

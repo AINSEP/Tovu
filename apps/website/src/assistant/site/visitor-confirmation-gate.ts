@@ -6,9 +6,12 @@ import { createBoundConfirmationGate } from "@jini-ai/daemon/surface-exchanges";
 import { resolveVisitorToolChoice } from "../../contracts/site-assistant/visitor-tools.js";
 import type { VisitorExecutionPorts } from "./visitor-execution-ports.js";
 
+/** Uniform visitor-safe refusal keeps denied and unknown capabilities indistinguishable. */
+export const VISITOR_TOOL_REFUSAL = "I can't help with that request here.";
+
 /** A cancelled/revised held plan is refused without reporting an operational handler error. */
 export class VisitorPlanRefused extends Error {
-  constructor() { super("I can't help with that request here."); }
+  constructor() { super(VISITOR_TOOL_REFUSAL); }
 }
 
 const CONFIRMATION_COPY: Readonly<Record<string, { title: string; summary: string; field?: string }>> = {

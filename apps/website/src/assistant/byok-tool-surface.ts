@@ -462,16 +462,10 @@ export interface ByokToolSurfaceOptions {
    */
   readonly registerInstalledExtensions?: InstalledExtensionRegistrar;
   /**
-   * Registers first-party federated MCP presets before this surface is built — injected by the
-   * composition root for the same module-cycle reason as `registerInstalledExtensions`. No root
-   * passes one; vendors arrive as Agent Plugin rows in the stored roster. Omitted, nothing is registered.
-   */
-  readonly registerFederationPresets?: () => void;
-  /**
    * Test seam, threaded straight into `CreateFederationRuntimeParams.connect` (see that field's
    * own doc): overrides the session factory federation's boot pass uses for EVERY connection in
    * the roster, so a test can hand it a fake `McpSessionPort` (e.g.
-   * `mcp-federation/adapter.memory.ts`'s `InMemoryMcpSession`) instead of actually spawning a
+   * `@jini-ai/mcp/federation/testing`'s `InMemoryMcpSession`) instead of actually spawning a
    * child process or dialing a hosted URL. Omitted, the real transport connects, exactly as
    * `assistant-byok.ts` (the only production caller) wants.
    */
@@ -497,7 +491,7 @@ export async function routineIdsHiddenFrom({ discovery, principalId }: { discove
 }
 
 /** The catalog with `hidden` ids removed from search and describe, so they cannot be found or promoted. */
-export function withoutHiddenTools<C extends ToolCatalogQuery>({ catalog, hidden }: { catalog: C; hidden: ReadonlySet<string> }, _optional = {}): C {
+export function withoutHiddenTools({ catalog, hidden }: { catalog: ToolCatalogQuery; hidden: ReadonlySet<string> }, _optional = {}): ToolCatalogQuery {
   if (hidden.size === 0) return catalog;
   return {
     ...catalog,
@@ -828,18 +822,13 @@ export function createByokToolSurface(routeDeps: ByokToolSurfaceRequired, option
 
   registerSurfaceTools({ registry, deps, surfaceExchanges }, options);
 
-  // Injected (see the option's doc); a registrar must be idempotent and spawn nothing unless an
-  // operator has opted in.
-  options.registerFederationPresets?.();
-
   const desktop = options.desktopMcpRuntime ?? desktopMcpRuntime;
   const presetRegistry = routeDeps.federatedMcpPresetRegistry ?? createFederatedMcpPresetRegistry({});
   registerDesktopMcpPreset({ registry: presetRegistry, runtime: desktop }, {});
   const connectionSource = createSurfaceConnectionSource({ routeDeps, desktop });
+  const rebuildCatalog = () => { catalog = buildToolCatalogQuery(registry); };
   const extensions = attachSurfaceExtensions(
-    { registry, deps, routeDeps: { ...routeDeps, federatedMcpPresetRegistry: presetRegistry }, surfaceExchanges, connectionSource, onAdmitted: () => {
-      catalog = buildToolCatalogQuery(registry);
-    } },
+    { registry, deps, routeDeps: { ...routeDeps, federatedMcpPresetRegistry: presetRegistry }, surfaceExchanges, connectionSource, onAdmitted: rebuildCatalog },
     { ...options, federationConnect: options.federationConnect ?? createDefaultConnect({ resolver: {
       resolve: ({ spec }) => tovuStdioLaunchResolverFromEnv(process.env).resolve({ spec }),
     } }, { bearerToken: desktop.bearerToken }) },
@@ -861,12 +850,10 @@ export function createByokToolSurface(routeDeps: ByokToolSurfaceRequired, option
   // this `.then()` is reached unconditionally and `ready` never rejects. Deliberately NOT chained
   // onto `federation.start()` too — federation stays lazy, per this module's own header.
   const ready: Promise<void> = extensions
-    ? extensions.installed.then(() => {
-        catalog = buildToolCatalogQuery(registry);
-      })
+    ? extensions.installed.then(rebuildCatalog)
     : Promise.resolve();
-  const { readFederationAdmissions, awaitFederation } = createSurfaceFederationLifecycle({ federation, connectionSource, rebuildCatalog: () => { catalog = buildToolCatalogQuery(registry); } });
-  const { syncInstalled, executeMetaTool } = createSurfaceMetaDispatcher({ registry, visibleRegistry, deleteScope, executor, ready, readCatalog: () => catalog, rebuildCatalog: () => { catalog = buildToolCatalogQuery(registry); } }, options);
+  const { readFederationAdmissions, awaitFederation } = createSurfaceFederationLifecycle({ federation, connectionSource, rebuildCatalog });
+  const { syncInstalled, executeMetaTool } = createSurfaceMetaDispatcher({ registry, visibleRegistry, deleteScope, executor, ready, readCatalog: () => catalog, rebuildCatalog }, options);
   const { createRun } = createSurfaceRunFactory(visibleRegistry, executeMetaTool);
 
   return {

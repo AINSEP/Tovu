@@ -13,7 +13,7 @@ import { THEME_READ_PERMISSION } from "./agent-tools.js";
 import { listThemeFiles } from "./theme-file-listing.js";
 import { readThemeFile, resolveThemeFilePath } from "./theme-files.js";
 import { findStoredTheme, rescanThemes } from "./theme-discovery.js";
-import { isPublishableThemePageCandidate, isStandaloneThemePage } from "./theme-page-eligibility.js";
+import { isPublishableThemePageCandidate, isThemePagePublished } from "./theme-page-eligibility.js";
 import { loadTheme } from "./theme.js";
 // The shared "can this file's identity (name/existence) change" gate — same-module sibling import
 // (this file lives inside `features/theme`, so a direct import is the module's own internal wiring,
@@ -77,7 +77,7 @@ import { CATALOG_BY_ID } from "./theme-tool-catalog.js";
       const theme = loadTheme({ themeDir: known.dir, id: themeId, source: known.source });
       if (theme.manifest.tier !== "static") throw new ToolInputError({ message: `theme '${themeId}' is tier '${theme.manifest.tier}' — publish state only applies to static-tier themes` });
       return { pages: Object.keys(theme.pages).sort().filter(page => isPublishableThemePageCandidate({ theme, pageId: page }))
-        .map(page => ({ themeId, page, published: isStandaloneThemePage({ theme, pageId: page }) })) };
+        .map(page => ({ themeId, page, published: isThemePagePublished({ theme, pageId: page }) })) };
     }
     export async function theme_list_files(routeDeps: ThemeToolDeps, ctx: Parameters<ToolHandler>[0]) {
       const input = requireInputRecord({ input: ctx.input });
@@ -85,7 +85,7 @@ import { CATALOG_BY_ID } from "./theme-tool-catalog.js";
       const includeTrash = input.includeTrash === true;
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: THEME_READ_PERMISSION }, { entityType: "theme", entityId: themeId });
 
-      return withSchemaOnRejection({ toolId: "theme_list_files", catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isShapeRejection({ error }), fn: async () => {
+      return withSchemaOnRejection({ toolId: "theme_list_files", catalog: CATALOG_BY_ID, isShapeRejection, fn: async () => {
         const theme = findThemeOrThrow({ routeDeps, themeId });
         const files = listThemeFiles({ themeDir: theme.dir, themesRoot: routeDeps.themesDir });
         // Trashed files are hidden by default (2026-08-30 soft-delete requirement: a trashed file
@@ -107,18 +107,19 @@ import { CATALOG_BY_ID } from "./theme-tool-catalog.js";
       const relativePath = requireString({ input: input, key: "path" });
       await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: THEME_READ_PERMISSION }, { entityType: "theme", entityId: themeId });
 
-      return withSchemaOnRejection({ toolId: "theme_read_file", catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isShapeRejection({ error }), fn: async () => {
+      return withSchemaOnRejection({ toolId: "theme_read_file", catalog: CATALOG_BY_ID, isShapeRejection, fn: async () => {
         const selection = themeReadSelection(input);
         const offset = optionalThemeReadInteger({ input, key: "offset", minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
         if (selection.mode === "find" && offset !== undefined) throw new ToolInputError({ message: "theme_read_file: offset cannot be combined with find. Use a narrower find or a paged file read." });
         const theme = findThemeOrThrow({ routeDeps, themeId });
         const file = { themeDir: theme.dir, themesRoot: routeDeps.themesDir, relativePath };
         const content = readThemeFile(file);
-        if (selection.mode === "full") return { themeId, path: relativePath, ...pageThemeReadContent({ content, offset, invalidOffsetError: () => new ToolInputError({ message: "theme_read_file: offset must be a UTF-8 boundary within the selected text. Use the preceding nextOffset and keep the line selection unchanged." }) }) };
+        const invalidOffsetError = () => new ToolInputError({ message: "theme_read_file: offset must be a UTF-8 boundary within the selected text. Use the preceding nextOffset and keep the line selection unchanged." });
+        if (selection.mode === "full") return { themeId, path: relativePath, ...pageThemeReadContent({ content, offset, invalidOffsetError }) };
         // Use the file's byte size, rather than decoded UTF-8 length (which differs for binary text).
         const totalBytes = statSync(resolveThemeFilePath(file)).size;
         const selected = selectThemeReadContent({ content, selection, truncationHint: "Search results were truncated; narrow the find pattern and reduce context." });
-        const page = selection.mode === "window" ? pageThemeReadContent({ content: selected.content, offset, invalidOffsetError: () => new ToolInputError({ message: "theme_read_file: offset must be a UTF-8 boundary within the selected text. Use the preceding nextOffset and keep the line selection unchanged." }) }) : {};
+        const page = selection.mode === "window" ? pageThemeReadContent({ content: selected.content, offset, invalidOffsetError }) : {};
         return { themeId, path: relativePath, ...selected, ...page, totalBytes };
       } });
     }

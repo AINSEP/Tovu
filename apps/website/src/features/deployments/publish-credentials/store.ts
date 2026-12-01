@@ -6,15 +6,14 @@ import { matchingCredentialProviderIds, selectCredentialForProvider, normalizeCr
 import { credentialCreateTarget, credentialScopes } from '@jini-ai/integrations/vendor-credentials/project-scope';
 import { listPublishCredentials as listWithPorts, describeCredential as describeWithPorts,
   createPublishCredential as createWithPorts, updatePublishCredential as updateWithPorts,
-  publishHostsForCredential as hostsWithPorts, invalidatePublishCredentialCompatibility as invalidateWithPorts,
+  invalidatePublishCredentialCompatibility as invalidateWithPorts,
   type PublishCredentialReadDeps as JiniReadDeps, type PublishCredentialWriteDeps as JiniWriteDeps,
   type CreatePublishCredentialInput, type UpdatePublishCredentialInput } from '@jini-ai/devops/deploy/site/publish-credentials/store';
 import { hasDefaultForPublish as hasDefaultWithPorts, resolveForPublish as resolveWithPorts,
   resolveDefaultForPublish as defaultWithPorts } from '@jini-ai/devops/deploy/site/publish-credentials/store-resolution';
 
 export type PublishCredentialReadDeps = Pick<JiniReadDeps, 'repo' | 'sealer' | 'loadDeployTargets'>;
-export type PublishCredentialWriteDeps = PublishCredentialReadDeps & Pick<JiniWriteDeps, 'sealer' | 'keyring' | 'clock' | 'idGen' | 'allowSharedKeyReplacement'>;
-export type PublishCredentialResolveDeps = PublishCredentialReadDeps & Pick<JiniWriteDeps, 'sealer'>;
+export type PublishCredentialWriteDeps = PublishCredentialReadDeps & Pick<JiniWriteDeps, 'keyring' | 'clock' | 'idGen' | 'allowSharedKeyReplacement'>;
 
 export const credentialStorePorts = {
   ownerKey: 'tovu', projectWorkspaceId: 'project', storageMessage: CREDENTIAL_MESSAGES.storage,
@@ -38,14 +37,11 @@ export function updatePublishCredential(deps: PublishCredentialWriteDeps, input:
 export function hasDefaultForPublish(deps: PublishCredentialReadDeps, input: Parameters<typeof hasDefaultWithPorts>[1]) {
   return hasDefaultWithPorts({ ...deps, ...credentialStorePorts }, input);
 }
-export function resolveForPublish(deps: PublishCredentialResolveDeps, input: Parameters<typeof resolveWithPorts>[1]) {
+export function resolveForPublish(deps: PublishCredentialReadDeps, input: Parameters<typeof resolveWithPorts>[1]) {
   return resolveWithPorts({ ...deps, ...credentialStorePorts }, input);
 }
-export function resolveDefaultForPublish(deps: PublishCredentialResolveDeps, input: Parameters<typeof defaultWithPorts>[1]) {
+export function resolveDefaultForPublish(deps: PublishCredentialReadDeps, input: Parameters<typeof defaultWithPorts>[1]) {
   return defaultWithPorts({ ...deps, ...credentialStorePorts }, input);
-}
-export function publishHostsForCredential(required: Omit<Parameters<typeof hostsWithPorts>[0], 'deps'>, _optional = {}) {
-  return hostsWithPorts({ ...required, deps: { matchingCredentialProviderIds } });
 }
 export function invalidatePublishCredentialCompatibility(required: Omit<Parameters<typeof invalidateWithPorts>[0], 'deps'>, _optional = {}) {
   return invalidateWithPorts({ ...required, deps: { matchingCredentialProviderIds } });

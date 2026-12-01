@@ -12,9 +12,10 @@ import type { ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
 import { describeSiteBinding, duplicateSite, listSites, type ListSitesOptional } from "#src/platform/site-dir/index";
 import type { SiteBinding } from "@jini-ai/core/contracts/site/platform-site-dir";
 
-import { buildRegistrations as buildSitesListRegistrations } from "../list-tool.js";
+import { buildSitesReadRegistrations as buildSitesListRegistrations } from "../tool-registrations.js";
 import { buildSitesRegistrations } from "../tool-registrations.js";
 import { resolveSitesDeps, type SitesToolDeps } from "../deps.js";
+import { resolveSiteSwitchBase } from "../site-admin.js";
 
 /**
  * @file `sites_duplicate_site` and `sites_list` act on the site this process SERVES
@@ -116,8 +117,7 @@ test("site dependency resolution defaults to the shared site-dir implementations
 
   assert.equal(resolved.listSites, listSites);
   assert.equal(resolved.duplicateSite, duplicateSite);
-  assert.equal(resolved.switcherBase, fixture.served);
-  assert.equal(resolved.switcherCompatible, true);
+  assert.deepEqual(resolveSiteSwitchBase({ binding: fixture.binding, switchingEnabled: true }), { ok: true, switcherBase: fixture.served });
 });
 
 test("sites_duplicate_site: the source is found and the copy is made under the served tree's sites/", async (t) => {

@@ -5,7 +5,7 @@ import type { KyselyKernel } from "@jini-ai/db/kernel";
 import type { SecretsVaultDatabase } from "@jini-ai/db/secrets-vault";
 import { SqlSecretsVaultRepo } from "@jini-ai/db/secrets-vault";
 import { SqliteExternalMcpServerRepo } from "../../../../features/external-mcp/external-mcp-repo.sqlite.js";
-import { SqliteSiteAssistantCredentialRepo } from "#src/assistant/site-credential-repo.sqlite";
+import { SqlSiteAssistantCredentialRepo } from "#src/assistant/site-credential-repo";
 import { createApiConnectionVault } from "#src/features/api-connections/vault-store-binding";
 import { createSiteKeyReferences } from "#src/features/project-keys/host-bindings";
 import { createSqliteDeviceAuthorizationStore } from "#src/platform/db/sqlite/oauth-pending-store.sqlite";
@@ -20,7 +20,7 @@ interface ComposeAssistantCredentialsRequired {
 
 export function composeAssistantCredentials(required: ComposeAssistantCredentialsRequired, _optional = {}) {
   const { kernel, workspaceId, clock, siteAssistantSecretSealer, siteAssistantSecretKeyring } = required;
-  const siteAssistantCredentialRepo = new SqliteSiteAssistantCredentialRepo({ store: kernel });
+  const siteAssistantCredentialRepo = new SqlSiteAssistantCredentialRepo(kernel);
   // Held as a local rather than constructed inline, because the OAuth service below must be given
   // the SAME repo instance the routes read through — two instances would refresh a token into one
   // and read it back from the other.

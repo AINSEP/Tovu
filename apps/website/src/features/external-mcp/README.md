@@ -30,7 +30,7 @@ ports and the host-record readers over the hosted module; `externalMcpVaultEnvel
 `content_read.external_mcp`), the probe budget (`OUTBOUND_CALL_PER_IP` via `createRateLimiter`) and the
 redacting log formatter (`describeErrorForLog`) into `@jini-ai/mcp/external/*` and
 `@jini-ai/mcp/federation/external-mcp-admissions` once. It exports the
-bound `externalMcpAgentToolCatalog`, `externalMcpOperationsToolCatalog`, `readServerAdmissions` and
+bound `externalMcpAgentToolCatalog`, `readServerAdmissions` and
 `externalMcpOperationsHost`, which every `contributeExternalMcpOperationsTools` caller spreads into its
 services (`tool-catalog-manifest.ts`). `EXTERNAL_MCP_MANAGE_PERMISSION`, `ExternalMcpOperations` and
 the operations builders are imported from `@jini-ai/mcp/external/*` directly.

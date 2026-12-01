@@ -1,3 +1,6 @@
+import { newsletterAgentToolCatalog } from "@jini-ai/user-management/newsletter/agent-tools";
+import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content-read";
+import { buildConfirmationDeps, buildSubscriptionsDeps, buildSendPipelineDeps } from "../deps-builders.js";
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -112,16 +115,19 @@ for (const email of [undefined, "   "]) {
   });
 }
 
-test("the delivery contributor builds working owner-test tools with its default surface store", async () => {
+test("the delivery contributor builds working owner-test tools with the injected surface store", async () => {
   const h = await fixture();
   const contributor = contributeNewsletterDeliveryTools();
   assert.equal(contributor.domain, "newsletter-delivery");
   assert.equal(contributor.risk, newsletterDeliveryDerivedRisk);
-  const tool = buildNewsletterDeliveryRegistrations(h.deps).find(entry => entry.descriptor.id === "newsletter_send_test")!;
+  const tool = buildNewsletterDeliveryRegistrations(h.deps, { surfaceExchanges: h.store }).find(entry => entry.descriptor.id === "newsletter_send_test")!;
   assert.equal(contributor.build, buildNewsletterDeliveryRegistrations);
-  assert.deepEqual(await tool.handler({ executionId: "exec", principal: { id: "operator" }, run: { id: "run" }, input: { campaignId: "campaign" }, signal: new AbortController().signal }), {
+  let emissions = 0;
+  assert.deepEqual(await tool.handler({ executionId: "exec", principal: { id: "operator" }, run: { id: "run" }, input: { campaignId: "campaign" }, signal: new AbortController().signal }, { emitSurface: async () => { emissions++; } }), {
     delivered: true, mailDeliveryAvailable: true,
   });
+  assert.equal(emissions, 0);
+  assert.equal(h.store.size(), 0);
   assert.deepEqual(h.messages, [{ workspaceId: "ws", to: { email: "owner@example.com" }, from: { email: "sender@example.com", name: "Editor" }, replyTo: { email: "reply@example.com" }, subject: "[TEST] October news", text: "Preview" }]);
 });
 
@@ -264,8 +270,8 @@ test("confirmed send freezes an audience and uses the existing outbox pipeline o
   h.deps.membersConsentCapability = { request: async () => ({ requested: true }), confirm: async () => ({ status: "granted", consentRevisionId: "consent" }), revoke: async () => ({ status: "revoked" }) };
   await h.deps.newsletterSubscriptionRepo.save({ id: "subscription", workspaceId: "ws", listId: "list", subscriberId: "subscriber", status: "subscribed", source: "admin", subscribedAt: NOW, unsubscribedAt: null, consentRevisionIdAtSubscribe: "consent", createdAt: NOW, updatedAt: NOW });
   h.deps.newsletterSubscriberDirectory.getContacts = async () => [{ workspaceId: "ws", subscriberId: "subscriber", email: "reader@example.com", emailDeliverable: true }];
-  const { toNewsletterSendPipelineDeps } = await import("../tool-registrations.js");
-  await h.deps.bus.subscribe({ eventName: SEND_BATCH_CLAIMED_EVENT, handler: async (event) => handleSendBatchClaimed({ deps: toNewsletterSendPipelineDeps(h.deps), job: event.payload as SendBatchJob }) });
+  const { toNewsletterSendPipelineDeps } = await import("@jini-ai/user-management/newsletter/tool-registrations.deps");
+  await h.deps.bus.subscribe({ eventName: SEND_BATCH_CLAIMED_EVENT, handler: async (event) => handleSendBatchClaimed({ deps: toNewsletterSendPipelineDeps({ ...h.deps, catalog: newsletterAgentToolCatalog, hostReads: contentReadVocabulary, buildConfirmationDeps, buildSubscriptionsDeps, buildSendPipelineDeps }), job: event.payload as SendBatchJob }) });
   const raised = await h.raise("newsletter_send_campaign");
   assert.deepEqual(h.messages, []);
   raised.answer({ decision: "confirm" });
@@ -309,8 +315,8 @@ test("confirmed resume dispatches only pending rows from the frozen audience", a
   const pending = { id: "send", workspaceId: "ws", campaignId: "campaign", audienceSnapshotId: "snapshot", subscriberId: "subscriber", recipientEmail: "reader@example.com", status: "pending" as const, attempts: 0, idempotencyKey: "pending-key", providerMessageId: null, lastError: null, nextAttemptAt: null, createdAt: NOW, updatedAt: NOW };
   await h.deps.newsletterSendRepo.save(pending);
   await h.deps.newsletterSendRepo.save({ ...pending, id: "already-delivered", status: "delivered", idempotencyKey: "done-key", providerMessageId: "original-provider" });
-  const { toNewsletterSendPipelineDeps } = await import("../tool-registrations.js");
-  await h.deps.bus.subscribe({ eventName: SEND_BATCH_CLAIMED_EVENT, handler: async (event) => handleSendBatchClaimed({ deps: toNewsletterSendPipelineDeps(h.deps), job: event.payload as SendBatchJob }) });
+  const { toNewsletterSendPipelineDeps } = await import("@jini-ai/user-management/newsletter/tool-registrations.deps");
+  await h.deps.bus.subscribe({ eventName: SEND_BATCH_CLAIMED_EVENT, handler: async (event) => handleSendBatchClaimed({ deps: toNewsletterSendPipelineDeps({ ...h.deps, catalog: newsletterAgentToolCatalog, hostReads: contentReadVocabulary, buildConfirmationDeps, buildSubscriptionsDeps, buildSendPipelineDeps }), job: event.payload as SendBatchJob }) });
   const raised = await h.raise("newsletter_resume_campaign");
   assert.deepEqual(h.messages, []);
   raised.answer({ decision: "confirm" });

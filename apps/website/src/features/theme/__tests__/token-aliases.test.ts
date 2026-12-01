@@ -5,7 +5,7 @@ import { renderSite } from "#src/server/inbound/public-http/http/site/render-sit
 
 import { renderStaticPage } from "../static-render.js";
 import type { DiscoveredTheme, ThemeTokens } from "../theme.js";
-import { themeTokenAliasDeclarations } from "../token-aliases.js";
+import { themeTokenAliasDeclarations } from "@jini-ai/cms/themes/token-aliases";
 
 /**
  * Regression (demo video V1, 2026-10-05): an assistant-written HTML page styled its heading with

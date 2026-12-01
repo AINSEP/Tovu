@@ -1,7 +1,7 @@
 import { createCoreTableCatalog } from "#src/server/runtime/composition/database-transfer-adapters";
 import type { PGlite, Transaction } from "@electric-sql/pglite";
 
-import { collectSchemaTables } from "../../../features/database-transfer/table-catalog.js";
+import { collectSchemaTables } from '#src/features/database-transfer/__tests__/table-catalog.support';
 import { constraintSql, createTableSql, indexSql } from "@jini-ai/db/transfer";
 
 /**

@@ -42,7 +42,7 @@ export const projectKeysCatalog = createProjectKeysCatalog({ readPermission: "cu
   restart: "Offer a confirmation card before restarting this site when live provider apply reports restart. Unsaved work and running chats will be lost. Without a dev supervisor returns instructions for the Sites list.",
 } });
 
-export const projectKeyToolHost: Parameters<typeof buildRegistrations>[0]["host"] = {
+const projectKeyToolHost: Parameters<typeof buildRegistrations>[0]["host"] = {
   metadata: toolMetadata, catalogModule: "features/project-keys/host-bindings.ts", catalog: projectKeysCatalog,
   readPermission: "custom-credentials.read", restartPermission: "admin.plugins.enable", restartReason: "provider-settings-live-apply",
   copy: { unavailable: "This site has no project key store; keys saved here are used by this site at once.", noArguments: "This tool takes no arguments.",

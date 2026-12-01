@@ -72,7 +72,7 @@ test("HTTP and tool selected exports deliver inactive HTML and shared public med
   const { createSiteShareBackend } = await import("#src/features/site-backup/share-backend");
   const { buildSiteBackupRegistrations } = await import("#src/features/site-backup/tool-registrations");
   const { createShareArchiveReader } = await import("#src/features/site-backup/import-archive-reader");
-  const { uploadMedia } = await import("#src/features/media/index");
+  const { uploadMedia } = await import("@jini-ai/cms/media");
   const yauzl = await import("yauzl");
   const directory = await mkdtemp(path.join(tmpdir(), "selected-export-composition-"));
   t.after(() => rm(directory, { recursive: true, force: true }));

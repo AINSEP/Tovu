@@ -152,7 +152,7 @@ export interface CredentialsDeps {
   /**
    * 2026-08-15 — the `source_control_credential_sets` repo backing the admin Source Control page's
    * connect/replace form (`apps/website/src/server/inbound/admin-http/routes/system/source-control-credentials.ts`). Real
-   * `SqliteSourceControlCredentialSetRepo` in `apps/website/src/server/runtime/composition/deps.ts`; `InMemorySourceControlCredentialSetRepo`
+   * `SqlSourceControlCredentialSetRepo` in `apps/website/src/server/runtime/composition/deps.ts`; `InMemorySourceControlCredentialSetRepo`
    * in `apps/website/src/server/runtime/composition/app.ts`'s hermetic composition, same rule-of-two every other repo here follows. Sealed
    * via the SAME shared `siteAssistantSecretSealer`/`siteAssistantSecretKeyring` instances above — one
    * sealing capability app-wide. A deliberately SEPARATE table from the publish credentials in
@@ -163,8 +163,8 @@ export interface CredentialsDeps {
   /**
    * 2026-08-16 (Phase 3) — the `vendor_credential_sets` repo backing the unified vendor-scoped
    * credential redesign (`features/vendor-credentials/`; `db/schema.sqlite.ts`'s `vendorCredentialSets`
-   * doc has the full "destination vs. vendor" reasoning). Real `SqliteVendorCredentialSetRepo`
-   * (`apps/website/src/features/vendor-credentials/vendor-credential-repo.sqlite.ts`) in `apps/website/src/server/runtime/composition/deps.ts`;
+   * doc has the full "destination vs. vendor" reasoning). Real `SqlVendorCredentialSetRepo`
+   * (`apps/website/src/features/vendor-credentials/vendor-credential-repo.ts`) in `apps/website/src/server/runtime/composition/deps.ts`;
    * `InMemoryVendorCredentialSetRepo` in `apps/website/src/server/runtime/composition/app.ts`'s hermetic composition, same rule-of-two
    * every other repo here follows. Sealed via the SAME shared `siteAssistantSecretSealer`/
    * `siteAssistantSecretKeyring` instances above — one sealing capability app-wide, same reasoning

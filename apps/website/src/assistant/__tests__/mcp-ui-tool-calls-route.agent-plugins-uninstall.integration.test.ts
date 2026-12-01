@@ -35,7 +35,7 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
 /**
  * @file Route-level allowlist proof for `plugins_uninstall`'s Agent Plugin branch's confirmation
  * dialog, modeled on `mcp-ui-tool-calls-route.media-trash-asset.integration.test.ts`. Only the real
- * `MCP_UI_TOOL_CALLS_PATH` route consults `isMcpUiToolCallAllowed`, so a tool can register, render a
+ * `MCP_UI_TOOL_CALLS_PATH` route consults `isMcpUiToolCallPermitted`, so a tool can register, render a
  * correct dialog and pass every handler-level test while every real Confirm/Cancel click 403s — the
  * way `media_trash_asset` and `external_mcp_save` both shipped once. One named test per decision, so
  * a broken allowlist entry fails by name.

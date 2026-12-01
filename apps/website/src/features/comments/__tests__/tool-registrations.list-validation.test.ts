@@ -1,3 +1,4 @@
+import { createCommentsTestSurfaces } from "./surfaces.support.js";
 /**
  * @file REGRESSION (fix-plan C6b) for `comments_list_moderation_queue`'s input reads. `status` was cast
  * straight to `CommentStatus`, so an off-enum value like "bogus" queried a status no comment has and
@@ -31,7 +32,7 @@ function harness() {
       },
     },
   } as unknown as CommentsToolDeps;
-  const registration = buildCommentsRegistrations(deps).find((r) => r.descriptor.id === "comments_list_moderation_queue");
+  const registration = buildCommentsRegistrations(deps, createCommentsTestSurfaces({})).find((r) => r.descriptor.id === "comments_list_moderation_queue");
   assert.ok(registration);
   return { queries, list: (input: unknown) => registration.handler(ctxWithInput(input)) };
 }

@@ -16,7 +16,7 @@ import * as sections from "../sections.js";
 const OWNERS: ReadonlyArray<readonly [Record<string, unknown>, readonly string[]]> = [
   [binding, ["applyPublishCriteria", "decodePublishCriteriaFromQuery", "parsePublishContentToolInput", "preparePublishConfirmation", "toPublishReportRows"]],
   [policy, ["PUBLISH_CONTENT_CAPABILITY", "PUBLISH_CRITERIA_QUERY_PARAM"]],
-  [sections, ["PUBLISH_SECTIONS", "publishEntityTypeLabel", "publishEntityTypePluralLabel", "publishSectionById", "publishSectionForEntityTypes"]],
+  [sections, ["publishEntityTypePluralLabel", "publishSectionById", "publishSectionForEntityTypes"]],
 ];
 
 test("the ui barrel exports exactly its owning modules' runtime bindings", () => {

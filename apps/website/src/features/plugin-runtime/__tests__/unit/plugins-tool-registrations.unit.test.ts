@@ -11,7 +11,9 @@ import type { AgentPluginLayout } from "@jini-ai/core/contracts/headless/plugin-
 import type { AssistantToolRegistryDeps } from "../../../../assistant/tool-registrations.js";
 import { toAssistantRegistryDeps } from "../../../../assistant/__tests__/fixtures/registry-deps.js";
 import { createRouteDeps } from "../../../../server/runtime/composition/app.js";
-import { contributePluginsTools, pluginApprovalIdentity, pluginsDerivedRisk, type PluginsToolDeps } from "../../tool-registrations.js";
+import { contributePluginsTools, pluginsDerivedRisk, type PluginsToolDeps } from "../../tool-registrations.js";
+import { pluginApprovalIdentity } from "@jini-ai/plugins/host/tools";
+import { bindPluginApprovalIdentity } from "../../host-tool-binding.js";
 import { ABANDONED_NOTE, PLUGIN_ID, WORKSPACE_ID, answerCard, approveEnable, context, harness, installedAgentPlugin, noDialog, siteRecord } from "../fixtures/plugins-tool-harness.js";
 
 /**
@@ -48,7 +50,7 @@ test("an Agent Plugin's approval identity covers every installed digest, indepen
   const newer = installedAgentPlugin({ version: "2.0.0", archiveDigest: "c".repeat(64) });
   const unrelated = installedAgentPlugin({ pluginId: "other", version: "9.0.0" });
   const identity = async (installed: readonly ReturnType<typeof installedAgentPlugin>[]) =>
-    pluginApprovalIdentity({ deps: harness({ agentHost: { listInstalled: async () => installed } }).deps, request: { family: "agent-plugin", pluginId: "higgsfield" } });
+    pluginApprovalIdentity({ deps: bindPluginApprovalIdentity({ deps: harness({ agentHost: { listInstalled: async () => installed } }).deps }), request: { family: "agent-plugin", pluginId: "higgsfield" } });
   const forward = await identity([older, unrelated, newer]);
   const reversed = await identity([newer, older]);
   const onlyOlder = await identity([older]);
@@ -61,16 +63,16 @@ test("an unversioned Agent Plugin digest still changes the identity but is left 
   const versioned = installedAgentPlugin({ version: "1.0.0", archiveDigest: "b".repeat(64) });
   const unversioned = installedAgentPlugin({ version: undefined, archiveDigest: "d".repeat(64) });
   const identity = async (installed: readonly ReturnType<typeof installedAgentPlugin>[]) =>
-    pluginApprovalIdentity({ deps: harness({ agentHost: { listInstalled: async () => installed } }).deps, request: { family: "agent-plugin", pluginId: "higgsfield" } });
+    pluginApprovalIdentity({ deps: bindPluginApprovalIdentity({ deps: harness({ agentHost: { listInstalled: async () => installed } }).deps }), request: { family: "agent-plugin", pluginId: "higgsfield" } });
   const both = await identity([versioned, unversioned]);
   assert.notEqual(both.key, (await identity([versioned])).key);
   assert.equal(both.version, "1.0.0");
 });
 
 test("approval identity refuses an Agent Plugin that is not installed and a site plugin missing from discovery, by name", async () => {
-  const agent = pluginApprovalIdentity({ deps: harness({ agentHost: { listInstalled: async () => [installedAgentPlugin({ pluginId: "other" })] } }).deps, request: { family: "agent-plugin", pluginId: "higgsfield" } });
+  const agent = pluginApprovalIdentity({ deps: bindPluginApprovalIdentity({ deps: harness({ agentHost: { listInstalled: async () => [installedAgentPlugin({ pluginId: "other" })] } }).deps }), request: { family: "agent-plugin", pluginId: "higgsfield" } });
   await assert.rejects(agent, (error: unknown) => error instanceof ToolInputError && error.message === "Agent Plugin 'higgsfield' is not installed");
-  const site = pluginApprovalIdentity({ deps: harness({ discovery: () => [siteRecord({ id: "quiet", name: "Quiet" })] }).deps, request: { family: "site-runtime", pluginId: "ghost-plugin" } });
+  const site = pluginApprovalIdentity({ deps: bindPluginApprovalIdentity({ deps: harness({ discovery: () => [siteRecord({ id: "quiet", name: "Quiet" })] }).deps }), request: { family: "site-runtime", pluginId: "ghost-plugin" } });
   await assert.rejects(site, (error: unknown) => error instanceof ToolInputError && error.message === "plugin 'ghost-plugin' was not found in the current discovery snapshot");
 });
 
@@ -82,22 +84,22 @@ function registryDepsWithoutHost(deps: PluginsToolDeps): Omit<AssistantToolRegis
   return composed;
 }
 
-test("the contributor builds through the injected host factory only when the deps carry no host", () => {
-  const { deps, surfaceExchanges } = harness();
+test("the contributor uses the plugin host supplied through its dependency bag", async () => {
+  let listings = 0;
+  const { deps, surfaceExchanges } = harness({ agentHost: { listInstalled: async () => { listings++; return []; } } });
   const host = deps.pluginHost;
   assert.ok(host, "the harness binds a plugin host");
-  const created: PluginsToolDeps[] = [];
-  const contributor = contributePluginsTools({ createPluginHost: ({ deps: received }) => { created.push(received); return host; } });
+  const contributor = contributePluginsTools();
   assert.deepEqual([contributor.domain, contributor.risk], ["plugins", pluginsDerivedRisk]);
-  const withoutHost = registryDepsWithoutHost(deps);
-  const ids = contributor.build(withoutHost, { surfaceExchanges }).map((registration) => registration.descriptor.id);
-  assert.deepEqual(ids.sort(), ["plugins_list", "plugins_set_enabled", "plugins_uninstall"]);
-  assert.deepEqual(created, [withoutHost]);
-  contributor.build({ ...withoutHost, pluginHost: host }, { surfaceExchanges });
-  assert.equal(created.length, 1, "a bound host is used as-is");
+  const registrations = contributor.build({ ...registryDepsWithoutHost(deps), pluginHost: host }, { surfaceExchanges });
+  assert.deepEqual(registrations.map(registration => registration.descriptor.id).sort(), ["plugins_list", "plugins_set_enabled", "plugins_uninstall"]);
+  const list = registrations.find(registration => registration.descriptor.id === "plugins_list");
+  assert.ok(list);
+  await list.handler(context({}), {});
+  assert.equal(listings, 1, "the supplied host owns Agent Plugin discovery");
 });
 
-test("with no host bound and no factory, an Agent Plugin operation is an explicit refusal", async () => {
+test("with no host bound, an Agent Plugin operation is an explicit refusal", async () => {
   const { deps, surfaceExchanges } = harness();
   const uninstall = contributePluginsTools().build(registryDepsWithoutHost(deps), { surfaceExchanges }).find((registration) => registration.descriptor.id === "plugins_uninstall");
   assert.ok(uninstall, "plugins_uninstall is registered without a bound host");

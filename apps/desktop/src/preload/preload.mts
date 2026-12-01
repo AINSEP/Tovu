@@ -188,7 +188,6 @@ contextBridge.exposeInMainWorld(
     getPathForFile: (file: File) => webUtils.getPathForFile(file),
     pickWorkingDirectory: (_required: Record<string, never>, { currentDirectory }: { currentDirectory?: string } = {}) =>
       ipcRenderer.invoke(RUNNER_WORKING_DIRECTORY_CHANNELS.pick, currentDirectory),
-    recentWorkingDirectories: () => ipcRenderer.invoke(RUNNER_WORKING_DIRECTORY_CHANNELS.recent),
     workingDirectoryExists: ({ directory }: { directory: string }, _options = {}) =>
       ipcRenderer.invoke(RUNNER_WORKING_DIRECTORY_CHANNELS.exists, directory),
     normalizeWorkingDirectory: ({ directory }: { directory: string }, _options = {}) =>

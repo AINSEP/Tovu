@@ -1,16 +1,15 @@
+import { join } from "node:path";
+import { isObject } from "@jini-ai/cms/public-http/http/site/render/value-readers";
+import { withoutUndefined } from "@jini-ai/core/records";
 import type { DeclaredScript } from "@jini-ai/core/contracts/site/cookie-consent";
 import { type ThemeManifest, type ThemeBuildInfo, type ThemeTier } from "./render-contract.js";
 import { readFileSync } from "node:fs";
-import type { JsonObject, JsonValue } from "@jini-ai/core/primitives";
+import type { JsonValue } from "@jini-ai/core/primitives";
 
 
 
 
 const THEME_TIERS: readonly ThemeTier[] = ["declarative", "templated", "handlebars", "static", "code"];
-
-export function isObject(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 export function readJson({ path }: { path: string }, _optional = {}): JsonValue {
   return JSON.parse(readFileSync(path, "utf8")) as JsonValue;
@@ -36,15 +35,6 @@ export function parseOptionalString({ value }: { value: JsonValue | undefined },
  * string-array `theme.json` field shares (`fonts`, `regions`, `templates`, `modes`). */
 export function parseOptionalStringArray({ value }: { value: JsonValue | undefined }, _optional = {}): string[] | undefined {
   return Array.isArray(value) ? value.map(String) : undefined;
-}
-
-/**
- * `{ ...obj }` minus every key whose value is falsy. Centralizes the "include this optional field
- * only when it has a real value" rule {@link parseThemeBuildInfo}'s return object used to apply as
- * five separate `...(x ? {x} : {})` spreads — one per optional {@link ThemeBuildInfo} field.
- */
-function pickTruthy<T extends Record<string, unknown>>(obj: T): Partial<T> {
-  return Object.fromEntries(Object.entries(obj).filter(([, v]) => Boolean(v))) as Partial<T>;
 }
 
 /** `build.framework` — one of the three known values, or `undefined` for anything else
@@ -84,13 +74,14 @@ export function parseThemeBuildInfo({ value }: { value: JsonValue | undefined },
   const source = value.source === "compiled" ? "compiled" : "authored";
   const framework = parseBuildFramework({ value: value.framework });
   const sourceDir = parseBuildSourceDir({ value: value.sourceDir });
-  const builderVersion = parseOptionalString({ value: value.builderVersion });
-  const lockfileHash = parseOptionalString({ value: value.lockfileHash });
+  // Keep empty provenance strings omitted when shaping only defined fields.
+  const builderVersion = parseOptionalString({ value: value.builderVersion }) || undefined;
+  const lockfileHash = parseOptionalString({ value: value.lockfileHash }) || undefined;
   const artifactHashes = parseBuildArtifactHashes({ value: value.artifactHashes });
 
   return {
     source,
-    ...pickTruthy({ framework, sourceDir, builderVersion, lockfileHash, artifactHashes }),
+    ...withoutUndefined({ source: { framework, sourceDir, builderVersion, lockfileHash, artifactHashes } }),
   };
 }
 
@@ -106,4 +97,18 @@ export function resolveThemeScripts({ manifest }: { manifest: Pick<ThemeManifest
     if (!url.pathname.startsWith(prefix)) throw new Error('Theme script must stay inside its asset directory.');
     return { ...script, src: url.pathname + url.search + url.hash };
   });
+}
+
+/** A failed token read invalidates the theme; callers decide whether a token file is optional. */
+export function loadThemeTokens(
+  { themeDir, filename }: { themeDir: string; filename: "tokens.json" | "tokens.light.json" },
+  _optional: Record<string, never> = {}
+): { tokens: Record<string, string>; errors: string[] } {
+  try {
+    const raw = readJson({ path: join(themeDir, filename) });
+    if (!isObject(raw)) throw new Error(`${filename} is not an object`);
+    return { tokens: Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, String(v)])), errors: [] };
+  } catch (err) {
+    return { tokens: {}, errors: [`${filename}: ${(err as Error).message}`] };
+  }
 }

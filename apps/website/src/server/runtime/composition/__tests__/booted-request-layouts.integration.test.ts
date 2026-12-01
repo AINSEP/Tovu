@@ -1,3 +1,5 @@
+import { createAgentPluginToolGate } from "@jini-ai/agent-plugins/lifecycle/host-tools";
+import { hostToolContext } from "#src/features/agent-plugins/__tests__/fixtures/host-tool-context";
 import { installedPluginDeps } from "#src/features/agent-plugins/connect-bindings";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { containAgentPluginStatePath } from "#src/features/agent-plugins/lifecycle";
@@ -13,7 +15,7 @@ import { resolveAgentPluginLayout } from "#src/features/agent-plugins/layout";
 import { resolveSkillLayout } from "@jini-ai/agentic/skills/site/layout";
 import { SKILL_SITE_HOST } from "#src/features/skills/site-host";
 import { installAgentPlugin, removeFrozenPackageTree } from "#src/features/agent-plugins/lifecycle";
-import { loadAgentPluginSearchCandidates, createAgentPluginToolGate } from "#src/features/agent-plugins/tool-registrations";
+import { loadAgentPluginSearchCandidates } from "#src/features/agent-plugins/tool-registrations";
 import { listInstalledAgentPluginServers } from "#src/features/agent-plugins/import-access-token";
 import { resolveInstalledAgentPlugin as defaultResolveInstalledAgentPlugin } from "@jini-ai/agent-plugins/connect/installed-plugin";
 import { resolveAgentPluginMcpServers } from "#src/features/agent-plugins/federate-mcp";
@@ -75,7 +77,7 @@ test("plugin discovery, MCP, activation and memory stay on A after env selects B
   assert.deepEqual((await listInstalledAgentPluginServers(input)).map(p => p.pluginId), ["bound-plugin"]);
   assert.ok((await defaultResolveInstalledAgentPlugin({ ...input, ...installedPluginDeps }))?.servers.bound);
   assert.ok((await resolveAgentPluginMcpServers(input)).bound);
-  const gate = createAgentPluginToolGate(input);
+  const gate = createAgentPluginToolGate(hostToolContext(input));
   assert.equal(await gate.isCallable({ pluginId: "bound-plugin", archiveDigest: plugin.archiveDigest }), true);
   const memory = pluginMemory({ ...input, contain: containAgentPluginStatePath , layout: binding.agentPluginLayout });
   await memory.writeNote({ entryPath: "project.txt", text: "Site A only" });

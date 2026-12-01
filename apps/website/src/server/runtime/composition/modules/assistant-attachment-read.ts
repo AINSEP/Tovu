@@ -7,7 +7,7 @@ import {
 import { parseRangeHeader } from "@jini-ai/http-kit/range";
 import type { Express, Response as ExpressResponse } from "express";
 
-import { sniffContentType } from "#src/features/media/index";
+import { sniffContentType } from "@jini-ai/cms/media";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { DISALLOWED_INLINE_CONTENT_TYPES, SVG_CONTENT_SECURITY_POLICY } from "@jini-ai/cms/media";
 import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/admin-failure";

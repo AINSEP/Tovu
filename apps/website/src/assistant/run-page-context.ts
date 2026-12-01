@@ -31,7 +31,7 @@ export interface RunPageContextEntry {
  * routing call, so without this the model said "the chart in the chat above" while it sat on the
  * canvas.
  */
-export type RunDrawingSurface = "canvas" | "chat";
+type RunDrawingSurface = "canvas" | "chat";
 
 const DRAWING_SURFACE_LINES: Readonly<Record<RunDrawingSurface, string>> = {
   canvas: "- Where drawings appear: on this screen's canvas, not in the chat (assistant_render_ui output is shown on the canvas)",

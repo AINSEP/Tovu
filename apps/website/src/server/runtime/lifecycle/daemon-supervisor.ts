@@ -43,7 +43,7 @@ import { clearAssistantDaemonFailure, recordAssistantDaemonFailure } from "./rea
 import { getAgentDaemonPortForSpawnEnv, refreshAgentDaemonPort } from "./agent-daemon-port.js";
 import { createAssistantDaemonRegistry, readPreviousAssistantDaemon } from "./assistant-daemon-registry.js";
 import { AGENT_DAEMON_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
-import { createRespawnPolicy } from "#src/assistant/index";
+import { createRespawnPolicy } from "@jini-ai/sidecar/respawn-policy";
 import type { RespawnDecision, RespawnPolicy } from "@jini-ai/sidecar/respawn-policy";
 
 /** Platform's process functions behind core's port (node-adapters takes them injected). */

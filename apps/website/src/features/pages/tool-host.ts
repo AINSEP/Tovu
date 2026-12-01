@@ -1,7 +1,7 @@
-import type { AuthorizeFn, ChangeSetRepoPort, ExecuteCommandFn, OutboxPort } from "@jini-ai/core/contracts/events";
+import type { PagesToolDeps as JiniPagesToolDeps } from "@jini-ai/cms/pages/tool-registrations";
+import type { ChangeSetRepoPort, ExecuteCommandFn, OutboxPort } from "@jini-ai/core/contracts/events";
 import type { Clock, IdGenerator } from "@jini-ai/core/primitives";
-import type { PostRepoPort } from "@jini-ai/cms/posts/post";
-import type { PagesHtmlDocumentStoreFactory, RecordedHtmlWrites, RecordPageHtmlWritePort } from "@jini-ai/core/contracts/site/page-html-store";
+import type { RecordedHtmlWrites, RecordPageHtmlWritePort } from "@jini-ai/core/contracts/site/page-html-store";
 import { createPagesAgentToolCatalog } from "@jini-ai/cms/pages/agent-tools";
 import { PAGES_EDIT_HTML_PERMISSION } from "./permissions.js";
 import { ASSISTANT_CONTENT_EDIT_GUIDANCE } from "@tovu/contracts/assistant-content-guidance";
@@ -14,17 +14,11 @@ import { syncThemeRoster } from "@jini-ai/cms/themes/preview/roster";
 import { scanHtmlRegions } from "@jini-ai/vibecoding/html/node";
 import { handlesMadeAmbiguous, locateRegion, moveRegion, regionHandlesIn, replaceRegionInner, untaggedTopLevelSections } from "@jini-ai/vibecoding/html";
 
-export interface PagesToolDeps {
-  workspaceId: string;
-  authorize: AuthorizeFn;
-  pagesHtmlStore: PagesHtmlDocumentStoreFactory;
-  postRepo: PostRepoPort;
+export interface PagesToolDeps extends JiniPagesToolDeps {
   /** The host's render-time theme inputs; absent only in standalone page-store consumers. */
   themes?: DiscoveredTheme[];
   themesDir?: string;
   resolveActiveThemeId?: () => Promise<string>;
-  /** Renders a doc body as Page HTML. Absent only in standalone page-store consumers. */
-  docBodyAsPageHtml?: (required: { bodyJson: unknown }, optional?: Record<string, never>) => string;
   /** The command gateway every real assistant HTML change is recorded through (one scoped change set each). */
   executeCommand: ExecuteCommandFn;
   clock: Clock;
@@ -63,13 +57,10 @@ const SUMMARY: Readonly<Record<PageHtmlOperation, string>> = {
   pages_move_region: "Assistant moved a page section",
 };
 
-
-export function bindPagesToolHost(_required: Record<string, never> = {}, _optional: Record<string, never> = {}) {
-  return {
-    catalog: pagesAgentToolCatalog,
-    editHtmlPermission: PAGES_EDIT_HTML_PERMISSION,
-    regions: { scanHtmlRegions, handlesMadeAmbiguous, locateRegion, moveRegion, regionHandlesIn, replaceRegionInner, untaggedTopLevelSections },
-    readTheme: readPageTheme,
-    recordWrite: ({ deps }: { deps: PagesToolDeps }): RecordPageHtmlWritePort => (required, optional) => recordAssistantPageHtmlWrite({ deps: { ...deps, editPermission: PAGES_EDIT_HTML_PERMISSION, summary: SUMMARY }, ...required }, optional),
-  };
-}
+export const pagesToolHost = {
+  catalog: pagesAgentToolCatalog,
+  editHtmlPermission: PAGES_EDIT_HTML_PERMISSION,
+  regions: { scanHtmlRegions, handlesMadeAmbiguous, locateRegion, moveRegion, regionHandlesIn, replaceRegionInner, untaggedTopLevelSections },
+  readTheme: readPageTheme,
+  recordWrite: ({ deps }: { deps: PagesToolDeps }): RecordPageHtmlWritePort => (required, optional) => recordAssistantPageHtmlWrite({ deps: { ...deps, editPermission: PAGES_EDIT_HTML_PERMISSION, summary: SUMMARY }, ...required }, optional),
+};

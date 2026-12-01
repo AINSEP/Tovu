@@ -1,3 +1,5 @@
+import { createAgentPluginDisclosure } from "@jini-ai/agent-plugins/connect/executable";
+import { agentPluginDisclosureMessages } from "#src/features/agent-plugins/executable-tools/approval-bindings";
 /**
  * @file Unit tests for `approval.ts`: the effect → approval-family map and the disclosure step that
  * builds the card's extra rows and freezes the call's accounts. Typed fakes for the projection's
@@ -13,7 +15,6 @@ import type { ToolExecutionContext } from '@jini-ai/core';
 import type { AgentPluginToolDisclosure } from '@jini-ai/agent-plugins/lifecycle/tools';
 import type { AgentPluginDisclosureSource } from '@jini-ai/agent-plugins/connect/executable';
 
-import { createAgentPluginDisclosure } from '../../approval.js';
 import { APPROVAL_FAMILY_BY_EFFECT, UNAPPROVED_CONNECTION_MESSAGE, createAgentPluginToolCapabilities, createFrozenConnectionAccounts, type AgentPluginConnectionAccess, type AgentPluginConnectionTarget, type FrozenConnectionAccounts } from '@jini-ai/agent-plugins/connect/executable';
 import { NOT_CONNECTED_MESSAGE, TOOL_WITHDRAWN_MESSAGE } from '../../approval-bindings.js';
 
@@ -35,7 +36,7 @@ function harness(options: { readonly disclosure?: AgentPluginToolDisclosure | nu
     async getAccessToken() { throw new Error('the disclosure step must never request a token'); },
   };
   const frozen: FrozenConnectionAccounts = { bind: (required) => { binds.push(required); }, lookup: () => undefined };
-  return { disclose: createAgentPluginDisclosure({ source, connections, frozen }), asked, accountReads, binds };
+  return { disclose: createAgentPluginDisclosure({ source, connections, frozen, messages: agentPluginDisclosureMessages }), asked, accountReads, binds };
 }
 
 test('each declared effect maps to its own reviewed approval family', () => {
@@ -103,7 +104,7 @@ function enforcingHarness(disclosed: readonly string[]) {
     state: () => ({ get: async () => null }), apiOrigins: async () => [],
   });
   const capabilitiesFor = (signal: AbortSignal) => port({ pluginId: TARGET.pluginId, workspaceId: TARGET.workspaceId, signal });
-  return { disclose: createAgentPluginDisclosure({ source, connections, frozen }), capabilitiesFor, tokenCalls };
+  return { disclose: createAgentPluginDisclosure({ source, connections, frozen, messages: agentPluginDisclosureMessages }), capabilitiesFor, tokenCalls };
 }
 
 test('T13: an approval for connection A is refused when the call asks for connection B', async () => {
@@ -134,8 +135,7 @@ test('T13: one unconnected connection among several refuses the call and freezes
   };
   const disclose = createAgentPluginDisclosure({
     source: { async describeAffectedResources() { return { effect: 'write', resources: [], connections: ['conn-1', 'conn-2'] }; } }, connections,
-    frozen: { bind: ({ accounts }) => { binds.push(accounts); }, lookup: () => undefined },
-  });
+    frozen: { bind: ({ accounts }) => { binds.push(accounts); }, lookup: () => undefined }, messages: agentPluginDisclosureMessages });
   await assert.rejects(disclose({ ctx: contextFor({}), ...TARGET }), { message: NOT_CONNECTED_MESSAGE });
   assert.deepEqual(binds, []);
 });

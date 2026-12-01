@@ -70,15 +70,6 @@ export interface ConformanceIssue {
 }
 
 /**
- * How many times `needle` occurs in `haystack`, non-overlapping. `String.split(needle).length - 1` is
- * the plain-string-count idiom this codebase already reaches for over a regex when the needle has no
- * pattern metacharacters worth escaping (the sentinel is a fixed literal).
- */
-function countOccurrences({ haystack, needle }: { haystack: string; needle: string }, _optional = {}): number {
-  return haystack.split(needle).length - 1;
-}
-
-/**
  * A built page must carry its `apiVersion`-matched sentinel ({@link tokenStylesheetSentinel})
  * EXACTLY ONCE — zero means token injection silently no-ops (`static-render.ts`'s own runtime warning
  * for this same condition), more than one means the runtime's single `.replace()` only tokens the
@@ -86,7 +77,7 @@ function countOccurrences({ haystack, needle }: { haystack: string; needle: stri
  */
 function checkStylesheetSentinel({ pageId, html }: { pageId: string; html: string }, { apiVersion }: { apiVersion?: 2 } = {}): ConformanceIssue[] {
   const sentinel = tokenStylesheetSentinel({}, { apiVersion });
-  const count = countOccurrences({ haystack: html, needle: sentinel });
+  const count = html.split(sentinel).length - 1;
   if (count === 1) return [];
   return [
     {
@@ -456,11 +447,10 @@ function findUndeclaredGeneratedFiles(
   const issues: ConformanceIssue[] = [];
   for (const relativePath of discovered.keys()) {
     if (!declared.has(relativePath)) {
-      issues.push({
-        page: relativePath,
-        rule: ARTIFACT_HASH_RULE,
+      issues.push(artifactHashIssue({
+        relativePath,
         message: `'${relativePath}' exists in this build's generated tree but has no entry in build.artifactHashes — every generated file must be accounted for now that a built theme can originate from an untrusted publisher`,
-      });
+      }));
     }
   }
   return issues;

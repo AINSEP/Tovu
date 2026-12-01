@@ -6,7 +6,7 @@ import { accessApprovalDetails, buildConfirmationSurface, buildFormSurface, type
 import type { UIResourceUri } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
 // The core catalog contract avoids a dependency on another feature’s declarations.
 import { ToolInputError, createApprovalHandler, buildDomainRegistrations, decorateWithSchema, type AccessApprovalDescription, type AgentToolDefinition, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
-import { addCustomAnswerFields, customAnswerExchanges, mergeCustomAnswer, type CustomAnswerCall, ASK_CHOICE_INPUT_SCHEMA, askChoice, createAskChoiceTool, createAskChoiceAnswerTicketStore, type AskChoiceForm, type AskChoiceQuestion, type AskChoiceExchangeStore, type AskChoiceMessages, type AskChoicePresentation } from "@jini-ai/mcp/tools/ask-choice";
+import { ASK_CHOICE_ANSWER_TICKET_PARAM, addCustomAnswerFields, customAnswerExchanges, mergeCustomAnswer, type CustomAnswerCall, ASK_CHOICE_INPUT_SCHEMA, askChoice, createAskChoiceTool, createAskChoiceAnswerTicketStore, type AskChoiceForm, type AskChoiceQuestion, type AskChoiceExchangeStore, type AskChoiceMessages, type AskChoicePresentation } from "@jini-ai/mcp/tools/ask-choice";
 
 import { askChoiceToolResult } from "./ask-choice-ui-resource.js";
 import { ASK_CHOICE_CUSTOM_ANSWER_COPY, withCustomAnswerReveal } from "./ask-choice-custom-answer.js";
@@ -69,19 +69,6 @@ import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-s
 
 /** The tool id, shared by the catalog, the handler, and the surface's own callback target. */
 export const ASK_CHOICE_TOOL_ID = "assistant_ask_choice";
-
-/**
- * Carries the fallback path's answer ticket in the rendered form's callback params.
- *
- * Deliberately NOT {@link SURFACE_EXCHANGE_ID_PARAM}: that name is `mcp-ui-tool-calls-route.ts`'s
- * OWN shape discriminator — a callback carrying it is routed to a Shape-1 exchange delivery
- * (`surfaceExchanges.deliver`), which would look for a live `SurfaceExchange` that was never
- * opened (the fallback exists precisely because there was no `emitSurface` to open one with) and
- * reject with 409 before this handler's second call ever ran. This ticket needs the OTHER shape —
- * an ordinary second tool call (ADR-053 Decision 3) — so it rides under a name that route does not
- * recognize.
- */
-export const ASK_CHOICE_ANSWER_TICKET_PARAM = "__askChoiceAnswerTicket";
 
 /** How long a fallback-path ticket may sit unredeemed. Mirrors `@jini-ai/daemon/surface-exchanges`'s own
  *  `DEFAULT_SURFACE_IDLE_TTL_MS` — long enough for a human to read a dialog and decide, short
@@ -418,7 +405,7 @@ export function buildAskChoiceRegistrations(
     [ASK_CHOICE_TOOL_ID]: async (ctx, { emitSurface } = {}) => {
       const allowCustom = (ctx.input as { allowCustom?: unknown } | null)?.allowCustom !== false;
       const call: CustomAnswerCall | undefined = allowCustom ? { split: {} } : undefined;
-      const result = await toolFor({ call }).handler({ ctx: {
+      const result = await (call ? toolFor({ call }) : tool).handler({ ctx: {
         principalId: ctx.principal.id,
         input: ctx.input,
         signal: ctx.signal,

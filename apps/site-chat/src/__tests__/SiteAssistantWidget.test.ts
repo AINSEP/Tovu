@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { React, act, createRoot, installDom } from './react-dom-harness';
-import { loadSiteAssistantState, saveSiteAssistantState } from '../session-store';
+import { siteAssistantSessionStore } from '../session-store';
 
 const { SiteAssistantWidget } = await import('../SiteAssistantWidget');
 const { ChatSurfacesProvider } = await import('@jini-ai/chat/react');
@@ -11,7 +11,7 @@ for (const restored of [false, true]) test(`public widget dialog: ${restored ? '
   const { dom, restore } = installDom({ html: '<input id="page"><div id="tovu-site-assistant-root"></div>' },
     { url: 'https://example.test/' });
   const container = dom.window.document.getElementById('tovu-site-assistant-root')!;
-  if (restored) saveSiteAssistantState({ open: false, messages: [{ id: 'old', role: 'assistant', content: 'Saved reply', runStatus: 'succeeded' }] });
+  if (restored) siteAssistantSessionStore.save({ state: { open: false, messages: [{ id: 'old', role: 'assistant', content: 'Saved reply', runStatus: 'succeeded' }] } });
   const root = createRoot(container);
   const findButton = (name: string) => Array.from(container.querySelectorAll('button'))
     .find(node => (node.getAttribute('aria-label') ?? node.textContent) === name);
@@ -59,7 +59,7 @@ for (const restored of [false, true]) test(`public widget dialog: ${restored ? '
         assert.equal(dom.window.document.activeElement, textarea, 'suggestion returns focus to the composer');
         assert.equal(button('Send').disabled, false);
         assert.equal(prompts.previousElementSibling?.textContent, 'Ask about posts, pages or docs on this site.', 'suggestion fills a draft without sending');
-        assert.deepEqual(loadSiteAssistantState().messages, [], 'suggestion must not create a transcript');
+        assert.deepEqual(siteAssistantSessionStore.load({}).messages, [], 'suggestion must not create a transcript');
       }
     }
     const first = button('New thread');
@@ -69,7 +69,7 @@ for (const restored of [false, true]) test(`public widget dialog: ${restored ? '
     assert.equal(dom.window.document.activeElement, first);
     press(first, 'Tab', true);
     assert.equal(dom.window.document.activeElement, last);
-    const messagesBeforeReset = loadSiteAssistantState().messages;
+    const messagesBeforeReset = siteAssistantSessionStore.load({}).messages;
     const discardAction = restored ? 'Discard chat' : 'Discard draft';
     for (const cancel of [() => press(button('Cancel'), 'Escape'), () => act(() => button('Cancel').click())]) {
       act(() => button('New thread').click());
@@ -78,13 +78,13 @@ for (const restored of [false, true]) test(`public widget dialog: ${restored ? '
       assert.equal(findButton(restored ? 'Discard draft' : 'Discard chat'), undefined, 'confirmation names what will be discarded');
       assert.equal(container.querySelectorAll('[role="dialog"]').length, 1);
       assert.equal(findButton('New thread'), undefined, 'confirmation replaces the reset action');
-      assert.deepEqual(loadSiteAssistantState().messages, messagesBeforeReset, 'requesting reset must not discard messages');
+      assert.deepEqual(siteAssistantSessionStore.load({}).messages, messagesBeforeReset, 'requesting reset must not discard messages');
       cancel();
       assert.equal(panel.hidden, false, 'cancelling discard keeps the chat open');
       assert.equal(dom.window.document.activeElement, button('New thread'));
       assert.equal(findButton('Cancel'), undefined);
       assert.equal(findButton(discardAction), undefined);
-      assert.deepEqual(loadSiteAssistantState().messages, messagesBeforeReset);
+      assert.deepEqual(siteAssistantSessionStore.load({}).messages, messagesBeforeReset);
       if (!restored) assert.equal(textarea.value, 'Show me the latest posts', 'Cancel and Escape preserve the draft');
     }
     act(() => button('New thread').click());
@@ -92,7 +92,7 @@ for (const restored of [false, true]) test(`public widget dialog: ${restored ? '
     const freshComposer = container.querySelector('textarea')!;
     assert.equal(freshComposer.value, '');
     assert.equal(dom.window.document.activeElement, freshComposer, 'focus stays inside after reset');
-    assert.deepEqual(loadSiteAssistantState().messages, []);
+    assert.deepEqual(siteAssistantSessionStore.load({}).messages, []);
     assert.equal(panel.textContent?.includes('Saved reply'), false, 'discard removes the old transcript');
     assert.equal(panel.querySelector('[aria-label="Example prompts"]')?.previousElementSibling?.textContent,
       'Ask about posts, pages or docs on this site.', 'reset restores the greeting and its suggestions');

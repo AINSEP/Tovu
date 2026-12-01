@@ -49,7 +49,7 @@ function render(t: TestContext, required: Omit<Parameters<typeof renderStaticPag
   return renderStaticPage({ theme: THEME, pageId: "listing", ...required });
 }
 
-function batches(batch: StaticListingBatch<StaticPostPreview>): ReadonlyMap<number, StaticListingBatch<StaticPostPreview>> {
+function batches(batch: StaticListingBatch): ReadonlyMap<number, StaticListingBatch> {
   return new Map([[1, batch]]);
 }
 

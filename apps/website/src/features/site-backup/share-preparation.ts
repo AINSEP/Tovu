@@ -1,5 +1,5 @@
 import { prepareShareContent as prepare } from "@jini-ai/devops/backup/site/share-preparation";
-import type { BlobStorePort, ImageTransformerPort } from "#src/features/media/index";
+import type { BlobStorePort, ImageTransformerPort } from "@jini-ai/cms/media";
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
 import { runtimeSchemaVersion } from "#src/platform/site-dir/index";
 import type { SiteSavedKeysPort } from "@jini-ai/devops/backup/site/saved-keys-port";
@@ -25,6 +25,5 @@ const SHARE_INCLUDE: SiteBackupInclude = { database: true, media: true, themes: 
  */
 export async function prepareShareContent(required: { dbOps: DbOpsPort; snapshotRoot: string; sources: SiteBackupSources; sanitize: ShareDatabaseSanitizer; blobStore: Pick<BlobStorePort, "get" | "sizeOf">; imageTransformer: ImageTransformerPort; rewriteMedia: ArchiveMediaRewriter; savedKeys?: Pick<SiteSavedKeysPort, "capture">; shareId?: string; workspaceId?: string; includeSavedKeys?: boolean }, optional: { signal?: AbortSignal; packageThemesRoot?: string } = {}): Promise<SiteSharePlanContent> {
   const deps = { include: SHARE_INCLUDE, steps: shareSteps, checkShareLimits, prepareExtensions: prepareArchiveExtensions, bufferArchiveMedia, runtimeSchema: runtimeSchemaVersion };
-  const { createdAt, ...content } = await prepare({ ...required, deps }, optional);
-  return { ...content, tovuVersion: required.sources.tovuVersion, createdAt };
+  return { ...await prepare({ ...required, deps }, optional), tovuVersion: required.sources.tovuVersion };
 }

@@ -20,7 +20,7 @@ import { requireHumanConfirm as daemonRequireHumanConfirm, HUMAN_CONFIRM_CHOICE_
 import type { ChatDeleteSurfaceDeps, HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { requireChatDeleteGrant } from "./chat-delete-grant.js";
 import { nativeToolMetadata } from './tool-metadata/index.js';
-import { type HumanConfirmer, type RememberedApprovalPort } from "@jini-ai/core";
+import { type HumanConfirmer } from "@jini-ai/core";
 import { type ToolExecutionContext, type ToolExecutionOptions, type ToolHandler } from "@jini-ai/core";
 import { accessApprovalDetails, buildConfirmationSurface } from "@jini-ai/ui/mcp-ui/surfaces";
 import type { SurfaceDetail } from "@jini-ai/core/contracts/cards";
@@ -88,22 +88,10 @@ export function humanConfirmedToolHandler<TPrepared>(
  * @example approvalToolHandler({ surfaces, prepare, describe, run }, { flag: 'removed' });
  */
 export function approvalToolHandler<TPrepared>(
-  { surfaces, prepare, describe, run }: {
-    surfaces: HumanConfirmSurfaceDeps;
-    prepare: (required: { ctx: ToolExecutionContext }, optional: ToolExecutionOptions) => Promise<TPrepared>;
-    describe: (required: { ctx: ToolExecutionContext; prepared: TPrepared }) => HumanConfirmSpec | Promise<HumanConfirmSpec>;
-    run: (required: { ctx: ToolExecutionContext; prepared: TPrepared; confirmer: HumanConfirmer; choice?: string }, optional: ToolExecutionOptions) => Promise<unknown>;
-  },
-  { flag = 'executed', ask = () => true, rememberKey, remembered, declined, batch = false }: {
-    flag?: string;
-    ask?: (required: { prepared: TPrepared }) => boolean;
-    rememberKey?: (required: { prepared: TPrepared }) => string | undefined;
-    remembered?: RememberedApprovalPort;
-    declined?: (required: { reason: 'declined' | 'expired' | 'abandoned'; prepared?: TPrepared }) => unknown;
-    batch?: boolean;
-  } = {},
+  { surfaces, prepare, describe, run }: Omit<Parameters<typeof daemonApprovalToolHandler<TPrepared>>[0], "confirm" | "combineDescriptions">,
+  optional: Parameters<typeof daemonApprovalToolHandler<TPrepared>>[1] = {},
 ): ToolHandler {
-  return daemonApprovalToolHandler({ surfaces, prepare, describe, run, confirm: requireHumanConfirm,
+  return daemonApprovalToolHandler<TPrepared>({ surfaces, prepare, describe, run, confirm: requireHumanConfirm,
     combineDescriptions: ({ descriptions }) => ({
     ...descriptions[0]!,
     title: `Permanently delete ${descriptions.length} selections?`,
@@ -112,7 +100,7 @@ export function approvalToolHandler<TPrepared>(
       { label: `Selection ${index + 1}`, value: description.title }, ...description.details,
     ]),
     warning: [...new Set(descriptions.map(description => description.warning).filter(Boolean))].join("\n"),
-  }) }, { flag, ask, rememberKey, remembered, declined, batch });
+  }) }, optional);
 }
 
 function renderHumanConfirmation(

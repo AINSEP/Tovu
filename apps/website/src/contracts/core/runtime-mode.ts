@@ -13,7 +13,7 @@
 
 import type { RuntimeMode } from "@jini-ai/core/contracts/site/core-runtime-mode";
 
-export interface ResolveRuntimeModeOptions {
+interface ResolveRuntimeModeOptions {
   /** Defaults to the real `process.env` when this whole options object is omitted. */
   env?: Record<string, string | undefined>;
 }

@@ -7,5 +7,3 @@ export const CREDENTIAL_SAVE_TOOL_ID = 'credential_save';
  * from the very definitions the forms render. Never import handlers into the session proxy's gate.
  */
 export const SECRET_FORM_CARD_DEFINITIONS = nativeToolMetadata.secretForms;
-
-export const SECRET_FORM_TOOL_IDS = nativeToolMetadata.secretFormIds;

@@ -77,7 +77,7 @@ export async function loadParityModules(root: string): Promise<ParityModules> {
       // The archived peer store is positional (deps, input); adapt it to the current { deps, input } shape.
       [name, typeof fn === "function" ? ({ deps, input }: Loose) => fn(deps, input) : fn])),
     destination: await load(root === CURRENT_SRC ? "features/database-transfer/destination-store-host.ts" : "features/database-transfer/destination-store.ts"),
-    destinationRepo: await load("features/database-transfer/destination-repo.ts"),
+    destinationRepo: root === CURRENT_SRC ? await import("@jini-ai/db/secrets-vault") : await load("features/database-transfer/destination-repo.ts"),
     source: await load("features/source-control/store.ts"),
     publish: await load("features/deployments/publish-credentials/store.ts"),
     mcp: await load("features/external-mcp/external-mcp-store.ts"),
@@ -173,7 +173,7 @@ export function parityDeps(mods: ParityModules, ctx: ParityContext) {
     source: { ...base, loadSourceControlProviders: async () => exampleRegistry({ probe: false, ids: ["github"] }), repo: new mods.sourceRepo.SqlSourceControlCredentialSetRepo(kernel) },
     peer: { ...base, repo: new mods.peerRepo.SqlPublishContentPeerRepo(kernel) },
     mcp: { ...base, repo: new mods.mcpRepo.SqlExternalMcpServerRepo(kernel) },
-    destination: new mods.destination.SealedDatabaseDestinationStore({ ...base, repo: new mods.destinationRepo.DatabaseDestinationRepo(kernel) }),
+    destination: new mods.destination.SealedDatabaseDestinationStore({ ...base, repo: mods.current ? new mods.destinationRepo.SqlSecretsVaultRepo({ kernel }) : new mods.destinationRepo.DatabaseDestinationRepo(kernel) }),
   };
 }
 

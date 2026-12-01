@@ -132,7 +132,7 @@ test("upload admission rejects a concurrent body and releases the lane when the 
 test("raw parser refuses compressed uploads, clears admission and reports the real byte cap", { timeout: 30000 }, async t => {
   const routeErrors = createRouteIncidentReporter().errors;
   const { request } = await import("node:http");
-  const { SHARE_LIMITS } = await import("#src/features/site-backup/share-policy");
+  const { SHARE_LIMITS } = await import("@tovu/contracts/site-share-limits");
   let uploads = 0;
   const app = express(); app.use((_req, res, next) => { res.locals.principal = { id: "owner" }; next(); });
   registerAdminSiteImportRoutes({ errors: routeErrors, app, deps: { workspaceId: "ws", tracker: createNoopTracker({}), authorize: async () => ({ allowed: true, reason: "test" }), siteImportBackend: { ...unexpectedBackend, upload: async () => { uploads++; return { uploadId: "uploaded" }; } } } });

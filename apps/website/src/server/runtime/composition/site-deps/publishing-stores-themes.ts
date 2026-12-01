@@ -7,7 +7,7 @@ import type { composeTrashService } from "./trash-service.js";
 import { SqliteMediaContentTypeStore } from "#src/platform/db/sqlite/media-repo.sqlite";
 import { SqlitePublishContentBaselineRepo } from "#src/platform/db/sqlite/publish-content-baseline-repo.sqlite";
 import { SqlitePublishContentBundleRepo } from "#src/platform/db/sqlite/publish-content-bundle-repo.sqlite";
-import { SqlitePublishContentPeerRepo } from "#src/features/publish-content/publish-content-peer-repo.sqlite";
+import { SqlPublishContentPeerRepo } from "#src/features/publish-content/publish-content-peer-repo";
 import { THEME_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/theme";
 import { bindRemoveEntity } from "@jini-ai/cms/trash";
 import { builtInContentSeedDbPath } from "../site-paths.js";
@@ -43,7 +43,7 @@ export function composePublishingStoresThemes(required: ComposePublishingStoresT
   const publishContentFileBlobIndex = createFileBlobIndex();
   // Task 10 — named remote Tovus, with their API keys sealed at rest under the shared ADR-058
   // sealer/keyring below. See `routes/types.ts`'s `publishContentPeerRepo` doc.
-  const publishContentPeerRepo = new SqlitePublishContentPeerRepo(kernel);
+  const publishContentPeerRepo = new SqlPublishContentPeerRepo(kernel);
   // D1 — ONE seed lookup for both the import route's planner and the apply loop's re-verification
   // (`RouteDeps.publishContentSeedHash`), so the two can never disagree on "untouched since seed".
   const publishContentSeedHash = createSqlitePublishContentSeedHash({

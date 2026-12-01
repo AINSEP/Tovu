@@ -11,7 +11,7 @@ import { startTestServer } from "#src/server/__tests__/helpers/http-test-server"
 import type { RouteDeps } from "#src/server/routes/types";
 import { SiteShareRegistry } from "#src/features/site-backup/share-registry";
 import { createSiteShare } from "#src/features/site-backup/share-service";
-import { SHARE_LIMITS } from "#src/features/site-backup/share-policy";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
 import { recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 

@@ -4,7 +4,8 @@
  * `tovu serve` runs, which site dirs were pinned, and whether a failure can show a dialog.
  * Every function takes the environment as an argument; `main.ts` passes `process.env` once.
  */
-import type { CliMode } from "./tovu-server.ts";
+/** Supported CLI invocation modes, shared by launch decisions and spawn plans. */
+export type CliMode = "source" | "compiled";
 /** The environment slice these decisions read. */
 export type StartupEnv = Readonly<Record<string, string | undefined>>;
 

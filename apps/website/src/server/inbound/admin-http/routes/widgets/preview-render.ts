@@ -3,7 +3,7 @@ import type { resolveWidgetType } from '@jini-ai/cms/widgets/resolvers';
 import { resolveActiveThemeId } from '@jini-ai/cms/presentation/site/active-theme-id';
 import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
 import { resolveActiveTheme } from '#src/features/theme/index';
-import { renderStaticFragment } from '#src/features/theme/rendering';
+import { renderStaticFragment } from '#src/features/theme/static-render';
 import { renderWidgetIr } from '../../../public-http/http/site/render/content-html.js';
 import { pageShell } from '../../../public-http/http/site/render/document-shell.js';
 import type { RouteDeps } from '#src/server/routes/types';

@@ -1,4 +1,18 @@
 /**
+ * BLIND doc2query output — 5 synthetic questions per tool, generated 2026-08-05 by a fresh
+ * subagent (Claude Sonnet 5, general-purpose) given ONLY the 131-tool id+description catalog. It
+ * never saw `tool-search-quality.eval.ts`'s `HELD_OUT_CASES` or any eval file, and was explicitly
+ * instructed not to search for one.
+ *
+ * This replaces an earlier same-day attempt where the dispatching agent (having already read the
+ * held-out set to build other canaries) wrote the questions itself and produced several
+ * near-verbatim lifts of held-out query text — see the "Canary 1" section of
+ * `ADS-memory/reports/analysis/2026-08-05-tool-search-canaries.md` for the full contamination
+ * writeup. This file is the honest redo. Scored by `tool-search-doc2query-canary.eval.ts`.
+ * Phase 16 retains every question with its owning registration contract and projects this view.
+ */
+
+/**
  * @file The deciding paired test for doc2query adoption, which had never been run.
  *
  * WHY THIS EXISTS: `tool-search-all-approaches-v2.eval.ts` pairs every arm against the SHIPPED
@@ -32,7 +46,7 @@ import { buildToolCatalogQuery } from "../../apps/website/src/assistant/tool-cat
 import { currentToolIdFor } from "../../apps/website/src/assistant/content-read-tool.js";
 import { HELD_OUT_V2 } from "./tool-search-heldout-v2.js";
 import { HYDE_PROMPT_EXPANSIONS_V2 } from "./tool-search-hyde-prompt-expansions-v2.js";
-import { DOC2QUERY } from "../../apps/website/src/assistant/tool-search-doc2query.js";
+import { nativeToolMetadata } from "../../apps/website/src/contracts/core/tool-metadata/index.js";
 import Database from "better-sqlite3";
 import { ensureToolCatalogTables, reseedToolCatalog, searchToolCatalog } from "@jini-ai/registry/tool-catalog/sqlite";
 
@@ -149,7 +163,7 @@ function run(): void {
   const doc2Raw = hitVectors((c) => searchToolCatalog({ db: doc2Db, query: c.query }, { limit: 10 }).map((h) => h.id));
 
   console.log(`\ndoc2query ADOPTION DECISION — paired against what actually ships, n=${n} blind set`);
-  console.log(`Catalog: ${descriptors.length} tools. doc2query covers ${Object.keys(DOC2QUERY).length} of them.\n`);
+  console.log(`Catalog: ${descriptors.length} tools. doc2query covers ${Object.keys(nativeToolMetadata.queries).length} of them.\n`);
 
   console.log(`  ${"configuration".padEnd(30)}${["top-1", "top-3", "top-5", "found@10"].map((s) => s.padEnd(14)).join("")}`);
   rateRow("A-ref  HyDE alone (pre-adopt)", hydeAlone, n);
@@ -183,7 +197,7 @@ function buildAdoptionDoc2queryCatalog(descriptors: ReturnType<ReturnType<typeof
   reseedToolCatalog({
     db: doc2Db,
     entries: descriptors.map((d) => {
-      const qs = DOC2QUERY[d.id];
+      const qs = nativeToolMetadata.queries[d.id];
       return {
         id: d.id,
         description: qs ? `${d.description ?? ""} — ${qs.join(" ")}` : (d.description ?? ""),

@@ -11,7 +11,6 @@ const seen: Record<string, Record<string, unknown>> = {};
 const rescans: unknown[] = [];
 const applyPort = await import("../../../../../features/publish-content/apply-port.js");
 mock.module(new URL("../../../../../features/publish-content/apply-port.js", import.meta.url).href, { namedExports: { ...applyPort,
-  toPublishContentApplyDeps: (input: Record<string, unknown>) => { seen.deps = input; return { deps: "converted" }; },
   createPublishContentApplyPort: (input: Record<string, unknown>) => { seen.port = input; return { port: "apply" }; } } });
 const theme = await import("../../../../../features/theme/index.js");
 mock.module(new URL("../../../../../features/theme/index.js", import.meta.url).href, { namedExports: { ...theme, rescanThemes: (input: unknown) => { rescans.push(input); } } });
@@ -32,8 +31,8 @@ function compose() {
   const seedHash = async () => "seed";
   const result = composePublishContentApplyPort({ workspaceId: "ws-1", siteThemes, resolvedThemesDir: "/site/themes", publishContentSeedHash: seedHash,
     identity: { authorize: () => true }, trashRepo: {}, trash: {} } as unknown as Required);
-  assert.ok(seen.deps !== undefined && seen.port !== undefined, "the apply-port factories were not called");
-  const ports = seen.deps.ports as { "theme-files": { themesDir: string; onReplaced: () => void }; post: { reportRollbackError: (message: string, diagnostic: string) => void } };
+  assert.ok(seen.port !== undefined, "the apply-port constructor was not called");
+  const ports = (seen.port.publishContentDeps as Record<string, unknown>).ports as { "content-type": { built: boolean }; "theme-files": { themesDir: string; onReplaced: () => void }; post: { reportRollbackError: (message: string, diagnostic: string) => void } };
   return { result, ports, siteThemes, seedHash };
 }
 
@@ -45,7 +44,9 @@ test("a replaced theme tree is rescanned from the site's own themes root into th
   assert.deepEqual(rescans, [{ themes: siteThemes, dir: "/site/themes" }]);
   assert.equal((rescans[0] as { themes: unknown }).themes, siteThemes);
   assert.deepEqual(result.publishContentApplyPort, { port: "apply" });
-  assert.deepEqual([seen.port.publishContentDeps, seen.port.getSeedHash === seedHash], [{ deps: "converted" }, true]);
+  assert.equal((seen.port.publishContentDeps as Record<string, unknown>).ports, ports);
+  assert.deepEqual(ports["content-type"], { built: true });
+  assert.equal(seen.port.getSeedHash, seedHash);
 });
 
 test("a post rollback failure is reported to the console with its message and diagnostic", t => {

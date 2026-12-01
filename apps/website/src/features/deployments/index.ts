@@ -19,10 +19,8 @@ export {
   buildDeploymentDescriptor,
   createDeployConfigKit,
   HOST_DEPLOY_ENV,
-  type HostDeployNotesPorts,
 } from "./deploy-config.js";
 export {
-  DEPLOY_CONFIGS_FILENAME,
   loadDeployWorkflowFiles,
   deployConfigGenerators,
 } from "./deploy-config-registry.js";
@@ -32,14 +30,7 @@ export {
 // TOOL_REGISTRATION_SEAM_TO admit its registration contract tests directly.
 
 export type {
-  DeployConfigGeneratorDescriptor,
-  DeployConfigGeneratorModule,
   DeployConfigGeneratorRegistry,
-  DeployConfigKit,
-  DeploymentDescriptor,
-  DeploymentSecret,
   DeployOpsRegistry,
-  LoadedDeployConfigGenerator,
   RenderDeployConfigOptions,
-  RenderedDeployConfig,
 } from "@jini-ai/devops/deploy";

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { VaultError, type VaultRecord, type VaultRepoPort } from "@jini-ai/core/contracts/vault";
-import { CustomCredentialVaultRepo, customVaultRecord } from "../vault-repo.js";
+import { CustomCredentialVaultRepo } from "../vault-repo.js";
+import { customVaultRecord } from "#src/features/custom-credentials/__tests__/vault-repo.support";
 import type { CustomCredentialSetRecord } from "../types.js";
 
 function row(overrides: Partial<VaultRecord> = {}, _options = {}): VaultRecord {

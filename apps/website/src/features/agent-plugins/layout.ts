@@ -2,7 +2,7 @@ import { createAgentPluginSiteLayout } from '@jini-ai/agent-plugins/lifecycle';
 import type { AgentPluginPathsPort } from '@jini-ai/agent-plugins/site/service-ports';
 import type { AgentPluginLayout } from '@jini-ai/core/contracts/headless/plugin-host';
 
-export interface ResolveAgentPluginLayoutOptional {
+interface ResolveAgentPluginLayoutOptional {
   /** Defaults to `process.env`. */
   readonly env?: NodeJS.ProcessEnv;
 }

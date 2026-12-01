@@ -1,19 +1,20 @@
+import { nativeToolMetadata } from "#src/contracts/core/tool-metadata/index";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import ts from "typescript";
 
-import { SECRET_FORM_CARD_DEFINITIONS, SECRET_FORM_TOOL_IDS } from "../../contracts/headless/index.js";
-import { isMcpUiToolCallAllowed, isMcpUiToolCallPermitted } from "../mcp-ui-tool-calls.js";
+import { SECRET_FORM_CARD_DEFINITIONS } from "../../contracts/headless/index.js";
+import { MCP_UI_REDEEMABLE_TOOL_IDS, isMcpUiToolCallPermitted } from "../mcp-ui-tool-calls.js";
 
 test("every secret card requires an exchange, including cards added to the field definitions", () => {
   const expected = Object.entries(SECRET_FORM_CARD_DEFINITIONS)
     .filter(([, card]) => card.secretField.secret)
     .map(([toolId]) => toolId);
-  assert.deepEqual([...SECRET_FORM_TOOL_IDS].sort(), expected.sort());
+  assert.deepEqual([...nativeToolMetadata.secretFormIds].sort(), expected.sort());
   for (const toolId of expected) {
-    assert.equal(isMcpUiToolCallAllowed({ toolName: toolId }), true, toolId);
+    assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has(toolId), true, toolId);
     assert.equal(isMcpUiToolCallPermitted({ toolName: toolId, answersAnExchange: false }), false, toolId);
     assert.equal(isMcpUiToolCallPermitted({ toolName: toolId, answersAnExchange: true }), true, toolId);
   }
@@ -103,10 +104,10 @@ test("all production secret forms use the card definitions that drive the exchan
     violations.push(...scan.violations);
     for (const toolId of scan.used) {
       used.add(toolId);
-      assert.equal(SECRET_FORM_TOOL_IDS.has(toolId), true, `${file}: unregistered secret card ${toolId}`);
+      assert.equal(nativeToolMetadata.secretFormIds.has(toolId), true, `${file}: unregistered secret card ${toolId}`);
       assert.equal(isMcpUiToolCallPermitted({ toolName: toolId, answersAnExchange: false }), false, toolId);
     }
   }
   assert.deepEqual(violations, []);
-  assert.deepEqual([...used].sort(), [...SECRET_FORM_TOOL_IDS].sort(), "every registered secret marker must belong to a rendered card");
+  assert.deepEqual([...used].sort(), [...nativeToolMetadata.secretFormIds].sort(), "every registered secret marker must belong to a rendered card");
 });

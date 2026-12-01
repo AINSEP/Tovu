@@ -1,7 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { createNodeReachabilityPorts } from "@jini-ai/devops/deploy/node";
 import { assertSafePublicUrl, createValidatingLookup } from "@jini-ai/platform";
-import type { lookup } from "node:dns";
 import { AwsClient } from "aws4fetch";
 
 import { createDeployHostKit as createJiniDeployHostKit } from "@jini-ai/devops/deploy/site/deploy-targets/host-kit";
@@ -30,13 +29,13 @@ function tracedSigV4Client(client: SigV4Client, { observability }: { readonly ob
  *   client) as one outbound span; host/status only. Omitted or no-op: nothing is wrapped.
  * @complexity O(1).
  */
-export function createDeployHostKit(options: { readonly fetchFn?: typeof fetch; readonly timeouts?: DeployFetchTimeouts; readonly lookupImpl?: typeof lookup; readonly observability?: ObservabilityPort } = {}): DeployHostKit {
+export function createDeployHostKit(options: { readonly fetchFn?: typeof fetch; readonly timeouts?: DeployFetchTimeouts; readonly observability?: ObservabilityPort } = {}): DeployHostKit {
   // The global is read per call, not captured here, so a test that swaps `globalThis.fetch` after
   // building a kit is still the one called.
   const fetchFn: typeof fetch = traced(options.fetchFn ?? ((input, init) => fetch(input, init)), options);
   return createJiniDeployHostKit({
     fetchFn,
-    createReachability: () => createNodeReachabilityPorts({ assertSafeUrl: assertSafePublicUrl, createValidatingLookup }, { fetch: fetchFn, lookupImpl: options.lookupImpl }),
+    createReachability: () => createNodeReachabilityPorts({ assertSafeUrl: assertSafePublicUrl, createValidatingLookup }, { fetch: fetchFn }),
     now: () => Date.now(),
     sleep: ({ ms }) => sleep(ms),
     createSigV4Client: ({ options: clientOptions }) => tracedSigV4Client(new AwsClient(clientOptions), options),

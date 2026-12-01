@@ -1,5 +1,5 @@
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
-import { bindPagesToolHost } from "#src/features/pages/tool-host";
+import { pagesToolHost } from "#src/features/pages/tool-host";
 import { restoredEntryRefs } from "@jini-ai/cms/pages/html-inverse";
 import { warnUnindexedEntryRef } from "#src/contracts/core/entry-refs/unindexed-ref-warning";
 import { pageHtmlChangeTestDeps } from "./page-html-change-test-deps.js";
@@ -31,7 +31,7 @@ function harness() {
     postRepo: repo,
     ...pageHtmlChangeTestDeps(),
     pagesHtmlStore: (scope) => new InMemoryPagesHtmlDocumentStore({ scope, deps: { repo, clock, reportUnindexedRef: warnUnindexedEntryRef, restoredEntryRefs: (required: Omit<Parameters<typeof restoredEntryRefs>[0], "report">) => restoredEntryRefs({ ...required, report: warnUnindexedEntryRef })} }),
-  }, host: bindPagesToolHost({}) });
+  }, host: pagesToolHost });
   const byName = new Map(registrations.map((entry) => [entry.descriptor.id, entry]));
   const ctx = { principal: { id: "admin-1", kind: "user" }, signal: new AbortController().signal };
   async function call(name: string, input: Record<string, unknown>) {

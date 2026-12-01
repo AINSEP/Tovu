@@ -100,26 +100,6 @@ export interface TrashItemToolDeps {
   clock: { nowIso(): string };
 }
 
-/**
- * One kind `trash_item` accepts, and the delete tool it routes to.
- *
- * `permission` is that tool's declared gate, checked HERE before any read, so a principal who could
- * not call the delegate learns nothing about whether the row exists and never has a dialog raised
- * for them. The delegate checks again itself (the same redundant-but-harmless pre-check
- * `media_trash_asset`'s wrapper makes). `assistant/__tests__/tool-registrations.trash-item.test.ts`
- * pins every entry to its delegate's own catalog declaration.
- */
-export interface TrashItemDelegate {
-  readonly entityType: TrashEntityType;
-  readonly toolId: string;
-  readonly permission: string;
-  /**
-   * Builds the delegate's own input from the entity id, reading that kind's OWN table where the
-   * delegate needs a field the model does not hold. `null` = no such row of this kind.
-   */
-  toDelegateInput(required: { deps: TrashItemToolDeps; entityId: string }): Promise<Record<string, unknown> | null>;
-}
-
 const TRASH_ITEM_PRESENTATION = {
     description:
       "Waits for human approval, then moves one item to Trash with {entityType, entityId}. The entityType enum lists supported kinds. Runs the kind's existing permission and version checks through its own delete tool, moveToTrash, or (for a user) the Users screen's own delete. Returns {entityType, entityId, via, outcome}, where via names the delegate, 'moveToTrash' or 'trashUser' and outcome reports the reversible removal. A trashed user is disabled and signed out; only the owner or an admin may trash one, never themselves or the owner. Refuses unsupported kinds, missing items, denied permissions, and version conflicts. Recover with trash_restore_item. For permanent deletion use trash_purge_item or trash_empty if available to you; otherwise link /admin/trash. Secrets, credentials and MCP connections have no Trash screen. The 30-day retention backstop still removes expired items.",

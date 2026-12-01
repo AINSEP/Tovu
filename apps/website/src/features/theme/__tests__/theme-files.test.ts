@@ -395,7 +395,7 @@ test("an ordinary theme file is NOT matched", () => {
 });
 
 /**
- * `GENERATED_THEME_ROOT_FILES` (Milestone 5, 2026-08-18) — the single-file sibling of
+ * `STATIC_PORTABILITY_INDEX_FILENAME` (Milestone 5, 2026-08-18) — the single-file sibling of
  * `GENERATED_THEME_DIRS`: `index.html`, `static-portability-index.ts`'s generated portability
  * snapshot. Same exact-segment matching discipline as the directory case above, pinned separately
  * since it is a NEW branch in `isGeneratedThemePath`, not a data-only addition to the existing one.

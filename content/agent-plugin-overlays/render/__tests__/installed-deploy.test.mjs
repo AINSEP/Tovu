@@ -11,7 +11,7 @@ import { resolveAgentPluginLayout } from "../../../../apps/website/src/features/
 import { createTovuAgentPluginLifecycle, seedBundledAgentPlugins } from "../../../../apps/website/src/features/agent-plugins/lifecycle.ts";
 import { agentPluginActivations } from "../../../../apps/website/src/features/agent-plugins/activation-effects.ts";
 import { loadDeployOpsRegistry } from "../../../../apps/website/src/features/deployments/deploy-ops/registry.ts";
-import { runDeploy, runDeployOps } from "../../../../apps/website/src/features/deployments/deploy-ops/run-ops.ts";
+import { runDeploy, runDeployOps } from "../../../../apps/website/src/features/deployments/deploy-ops/__tests__/ops-bindings.support.ts";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { InMemoryKeyring } from "../../../../apps/website/src/features/webhooks/keyring.env.ts";
 import { InMemoryCustomCredentialSetRepo } from "../../../../apps/website/src/features/custom-credentials/repo.memory.ts";

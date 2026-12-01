@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { diffThemeFolders, relativeFilePaths, syncThemeOriginals, writeGeneratedThemeOriginal } from "../sync-originals.js";
+import { syncThemeOriginals, writeGeneratedThemeOriginal } from "../sync-originals.js";
+import { diffThemeFolders, relativeFilePaths } from "./theme-folder-comparison.js";
 import { THEME_CATALOG_DIR } from "@jini-ai/cms/themes/layout";
 
 /**
@@ -34,7 +35,7 @@ function makeThemesRoot(): string {
 
 /** A minimal, valid `static`-tier theme: a manifest whose declared `tier` matches its own folder,
  * plus one real file, one `preview/` generated dir, and one generated root `index.html` — so a
- * single fixture exercises tier routing and both {@link GENERATED_THEME_ROOT_FILES}/{@link
+ * single fixture exercises tier routing and both {@link STATIC_PORTABILITY_INDEX_FILENAME}/{@link
  * GENERATED_THEME_DIRS} exclusions at once. */
 function makeStaticThemeFixture(themesRoot: string, id: string): string {
   const themeDir = join(themesRoot, "static", id);

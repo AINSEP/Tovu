@@ -10,7 +10,8 @@ import { createShareArchiveReader } from "../import-archive-reader.js";
 import { checkArchiveMatchesInventory } from "@jini-ai/devops/backup/site/import-verifier-inventory";
 import { buildManifestInventory, parseShareManifest, readListedFiles, scanArchiveMetadata, verifySiteImport } from "../import-verifier.js";
 import { listBundledAgentPluginServers } from "../../agent-plugins/new-site-agent-plugin-tokens.js";
-import { readBundledImportPluginIds } from "../package-file-inventory.js";
+import { readBundledImportPluginIds } from "@jini-ai/devops/backup/site/package-file-inventory";
+import { bundledAgentPluginsDir } from "#src/platform/site-dir/index";
 import { requireShareSecretFree } from "../share-file-policy.js";
 
 const timeout = 20_000;
@@ -132,6 +133,6 @@ test("a supplied local repro ZIP passes inventory and secret scanning", { timeou
   const manifest = parseShareManifest({ manifestBytes: scan.manifestBytes, schema: JSON.parse(scan.manifestBytes.toString()).schema });
   const inventory = buildManifestInventory({ files: manifest.files });
   checkArchiveMatchesInventory({ inventory, fileAliases: scan.fileAliases, directories: scan.directories });
-  const files = await readListedFiles({ archive, reader, inventory, manifestBytes: scan.manifestBytes, wrapper: scan.wrapper, manifest, modified: new Set() }, { packageFiles: new Map(), bundledImportPluginIds: await readBundledImportPluginIds({ listBundledAgentPluginServers }) });
+  const files = await readListedFiles({ archive, reader, inventory, manifestBytes: scan.manifestBytes, wrapper: scan.wrapper, manifest, modified: new Set() }, { packageFiles: new Map(), bundledImportPluginIds: await readBundledImportPluginIds({ listBundledAgentPluginServers, sourceRoot: bundledAgentPluginsDir() }) });
   assert.equal(files.size, inventory.size);
 });

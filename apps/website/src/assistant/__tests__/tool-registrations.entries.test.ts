@@ -11,7 +11,7 @@ import { registerContentType } from "../../features/content-types/write-service.
 import { entriesAgentToolCatalog } from "@jini-ai/cms/entries";
 import type { AgentToolDefinition as EntriesAgentToolDefinition } from "@jini-ai/core";
 import { InMemoryEntryRepo } from "@jini-ai/cms/entries";
-import { assertRiskMetadataIsWirable } from "../tool-registrations.js";
+import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
 import { contributeEntriesTools } from "@jini-ai/cms/entries/site/tool-registrations";

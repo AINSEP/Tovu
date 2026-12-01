@@ -1,7 +1,3 @@
-import { COMMENT_ENTITY_TYPE } from "./adapters/comment.js";
-import { MEDIA_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/media";
-import { POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
-import { REDIRECT_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/redirect";
 import { TRASH_PERMISSION_BY_ENTITY_TYPE } from "./permissions.js";
 import type { TrashEntityType, TrashRegistry } from "@jini-ai/cms/trash";
 
@@ -10,18 +6,6 @@ import type { TrashEntityType, TrashRegistry } from "@jini-ai/cms/trash";
  * kinds' own constants and permission map live in this app, so the kind list is read here and handed
  * to the tool catalog as an argument.
  */
-
-/** The four phase-1 domains, originally kept as a zero-argument fallback for importers without
- *  a registry. The constant remains available to the existing schema tests. Nothing that can
- *  resolve a real {@link TrashRegistry} should read this constant directly — call
- *  {@link trashToolEntityTypes} instead.
- */
-export const TRASH_TOOL_ENTITY_TYPES = [
-  POST_ENTITY_TYPE,
-  COMMENT_ENTITY_TYPE,
-  MEDIA_ENTITY_TYPE,
-  REDIRECT_ENTITY_TYPE,
-] as const;
 
 /**
  * Every kind the Trash can currently list or restore: the bespoke phase-1 kinds

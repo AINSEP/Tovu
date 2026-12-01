@@ -69,11 +69,8 @@ const MAX_HISTORY_MESSAGE_CHARS = 2000;
  * caller's `history` does not end in the user turn.
  */
 function latestUserTurnIndex({ history }: { history: ChatMessage[] }, _options = {}): number {
-  // Precondition: `history` holds a user turn. `startRun` calls `latestUserPromptFromHistory` first,
-  // which throws when there is none and scans for the same condition (last `role === "user"`, from
-  // the end) over the same unmutated array — so this scan always stops at an index >= 0. The former
-  // "no user turn" fallback (`return history`) was unreachable through the public API and was
-  // removed; a caller breaking the precondition now fails fast instead of sending everything.
+  // startRun rejects an empty redacted prompt before this scan, so a user turn must exist.
+  // Both lookups inspect the same unmutated history; fail fast if that precondition is broken.
   let i = history.length - 1;
   while (history[i]!.role !== "user") i -= 1;
   return i;
@@ -98,17 +95,15 @@ function boundHistoryForRequest({ prior }: { prior: ChatMessage[] }, _options = 
  * turn dedupe (`visitor-turn-dedupe.ts`).
  * @complexity O(n) in the history length.
  */
-export function buildVisitorRunInput(
-  { input, threadId, runId, turnId }: { input: StartRunInput; threadId: string; runId: string; turnId: string },
+function buildVisitorRunInput(
+  { history, latest, message, threadId, runId, turnId }: { history: ChatMessage[]; latest: number; message: string; threadId: string; runId: string; turnId: string },
   _optional: Record<string, never> = {},
 ): RunAgentInput {
-  const history = input.history as ChatMessage[];
-  const latest = latestUserTurnIndex({ history });
   return {
     threadId, runId, state: null, tools: [], context: [], forwardedProps: { turnId },
     messages: [
       ...boundHistoryForRequest({ prior: history.slice(0, latest) }),
-      { id: history[latest]!.id, role: "user", content: latestUserPromptFromHistory({ history }) },
+      { id: history[latest]!.id, role: "user", content: message },
     ],
   };
 }
@@ -117,8 +112,8 @@ export function buildVisitorRunInput(
  *  "New thread" cleared the transcript) starts a new thread; every later turn reuses it. */
 function createVisitorThreadIds({ newId }: { newId: () => string }, _optional = {}) {
   let current: string | null = null;
-  return ({ input }: { input: StartRunInput }): string => {
-    if (current === null || latestUserTurnIndex({ history: input.history as ChatMessage[] }) === 0) current = newId();
+  return ({ latest }: { latest: number }, _options = {}): string => {
+    if (current === null || latest === 0) current = newId();
     return current;
   };
 }
@@ -142,7 +137,7 @@ const MAX_PAGE_ACTION_ARGS_CHARS = 96_000;
  * or rebind (the page control already closed and forgot that binding) sends this turn without any
  * page header, and a Stop during the attach resolves at once so the caller can recheck its signal.
  */
-export async function resolvePageHeadersForTurn(
+async function resolvePageHeadersForTurn(
   { frontend, signal }: { frontend: VisitorFrontend | undefined; signal: AbortSignal },
   _optional = {},
 ): Promise<Record<string, string>> {
@@ -550,14 +545,16 @@ export function createSiteAssistantTransport(_required: Record<string, never> = 
     },
 
     async startRun(input: StartRunInput, handlers: RunHandlers): Promise<{ runId: string }> {
-      const message = latestUserPromptFromHistory({ history: input.history as ChatMessage[] });
+      const history = input.history as ChatMessage[];
+      const message = latestUserPromptFromHistory({ history });
       if (!message) throw new Error("no user message to send");
+      const latest = latestUserTurnIndex({ history });
 
       const runId = mintId();
       const controller = new AbortController();
       activeRuns.set(runId, controller);
       const args: RunArgs = { input, handlers, options, runId, controller, idleTimeoutMs, fetchChat, mintId, activeRuns, approvals, pageRun: { runId: undefined } };
-      const runInput = buildVisitorRunInput({ input, threadId: threadIdFor({ input }), runId, turnId: newTurnId() });
+      const runInput = buildVisitorRunInput({ history, latest, message, threadId: threadIdFor({ latest }), runId, turnId: newTurnId() });
       void performRun({ args, life: createRunLifecycle(args), runInput });
       return { runId };
     },

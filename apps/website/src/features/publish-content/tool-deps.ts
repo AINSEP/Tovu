@@ -71,9 +71,9 @@ export interface PublishContentToolDeps extends PublishContentPullDeps, PublishC
   workspaceRepo: { findById(required: { id: string }, optional?: {}): Promise<{ name?: string } | null> };
   publishContentPeerRepo: PublishContentPeerRepoPort;
   publishHistoryStore?: PublishHistoryRecorder;
-  publishContentPeerHttpClient: Parameters<typeof resolvePublishDestinationCredential>[0]["deps"]["httpClient"];
-  siteAssistantSecretSealer: Parameters<typeof resolvePublishDestinationCredential>[0]["deps"]["sealer"];
-  siteAssistantSecretKeyring: Parameters<typeof resolvePublishDestinationCredential>[0]["deps"]["keyring"];
+  publishContentPeerHttpClient: Parameters<typeof resolvePublishDestinationCredential>[0]["deps"]["publishContentPeerHttpClient"];
+  siteAssistantSecretSealer: Parameters<typeof resolvePublishDestinationCredential>[0]["deps"]["siteAssistantSecretSealer"];
+  siteAssistantSecretKeyring: Parameters<typeof resolvePublishDestinationCredential>[0]["deps"]["siteAssistantSecretKeyring"];
   /** The assembled committed-config provisioning port, bound once at the tool composition root
    *  (`server/runtime/composition/tool-catalog-manifest.ts`) so the assistant's connect and the
    *  HTTP dialog's connect write the same file. Tests pass a fake. Optional only because the shared

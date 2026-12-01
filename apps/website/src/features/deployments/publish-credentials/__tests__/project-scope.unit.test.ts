@@ -22,7 +22,7 @@ import type { VendorCredentialProjectScope } from "@jini-ai/core/contracts/site/
 import { createCustomCredential } from "#src/features/custom-credentials/store";
 import { CustomCredentialVaultRepo } from "#src/features/custom-credentials/vault-repo";
 import { loadBundledDeployTargets } from "../../deploy-targets/__tests__/bundled-deploy-targets.fixture.js";
-import { createDbPublishCredentialSource } from "../../static-publish/credentials.js";
+import { createDbPublishCredentialSource } from '#src/features/deployments/static-publish/__tests__/credential-bindings.support';
 import { attachedVaultPolicy, createVaultPolicy } from "#src/features/project-keys/vault-policy";
 import { createPublishCredential, listPublishCredentials, resolveDefaultForPublish, updatePublishCredential, type PublishCredentialWriteDeps } from "../store.js";
 import { deletePublishCredential, healAccountLabel, PublishCredentialDuplicateLabelError } from "@jini-ai/devops/deploy/site/publish-credentials/store";

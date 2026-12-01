@@ -1,7 +1,7 @@
 import { readOwnerChatAttachment as readChatAttachmentForOwner } from "#src/features/media/chat-attachment-reader-host";
 import { isNativeMessageImage, prepareMessageAttachments } from "@jini-ai/daemon";
 import type { ChatAttachmentReadResult } from "@jini-ai/core/contracts/headless/chat-attachment";
-import { sniffContentType } from "#src/features/media/index";
+import { sniffContentType } from "@jini-ai/cms/media";
 import { MAX_UPLOAD_BYTES } from "@tovu/contracts/upload-limits";
 
 export class AttachmentUnavailableError extends Error {}

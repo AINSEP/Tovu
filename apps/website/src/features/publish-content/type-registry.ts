@@ -25,11 +25,6 @@ import type { TovuPublishPorts } from "./tovu-publish-ports.js";
 export type PublishContentDeps = EnginePublishContentDeps<TovuPublishPorts>;
 /** A Tovu content-type contribution, built from {@link PublishContentDeps}. */
 export type PublishContentContributor = EnginePublishContentContributor<TovuPublishPorts>;
-// `features/theme/**` imports these three bag-independent types from this path; every other user
-// imports them from their engine owners directly.
-export type { PackedEntity } from "@jini-ai/cms/publish/transfer";
-export type { PublishContentHandler, SkippedPackEntity } from "@jini-ai/cms/publish/content/type-registry";
-
 const registry = createPublishContentTypeRegistry<TovuPublishPorts>();
 
 /** Registers one content type's contribution — composition roots only (engine header, rule 1). */

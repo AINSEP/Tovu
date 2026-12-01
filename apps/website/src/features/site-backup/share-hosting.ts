@@ -1,8 +1,9 @@
 import { createShareHosting } from "@jini-ai/devops/backup/site/share-hosting";
 import { peerUrl } from "@jini-ai/cms/publish/content/peer-url";
 import { callPeer } from "../publish-content/peer-transport-binding.js";
-import { type SiteShareRegistry } from "./share-registry.js";
+import { SHARE_ARTIFACT_FILE_PATTERN, type SiteShareRegistry } from "./share-registry.js";
 import { SHARE_TOKEN_PATTERN } from "@jini-ai/devops/backup/site/share-registry";
+import { SHARE_OWN_FOLDER_PROVIDER } from "./share-expiry.js";
 import { receiveSiteShareArtifact } from "./share-service.js";
 
 /** @file Binds Jini's share hosting to this host's peer transport, share-file naming and provider id. */
@@ -14,7 +15,7 @@ export const { createRuntimeShareDelivery, createPeerShareDelivery, resolveShare
   peerUrl,
   receiveArtifact: receiveSiteShareArtifact,
   tokenPattern: SHARE_TOKEN_PATTERN,
-  artifactFilePattern: "[a-z0-9][a-z0-9-]{0,79}\\.tovu\\.zip",
-  serverProvider: "tovu-server",
+  artifactFilePattern: SHARE_ARTIFACT_FILE_PATTERN,
+  serverProvider: SHARE_OWN_FOLDER_PROVIDER,
   publicOriginSetting: "TOVU_SHARE_PUBLIC_ORIGIN",
 });

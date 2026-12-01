@@ -1,3 +1,5 @@
+import { loadInstalledAgentPluginToolSources } from "@jini-ai/agent-plugins/lifecycle/host-tools";
+import { hostToolContext } from "#src/features/agent-plugins/__tests__/fixtures/host-tool-context";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -11,7 +13,7 @@ import { agentPluginSourceDir } from "../../../../../../../development/test-supp
 import { BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED } from "../../bundled-catalog.js";
 import { resolveAgentPluginLayout } from "../../layout.js";
 import { createTovuAgentPluginLifecycle } from "../../lifecycle.js";
-import { registerInstalledAgentPluginTools, loadInstalledAgentPluginToolSources } from "../../tool-registrations.js";
+import { registerInstalledAgentPluginTools } from "../../tool-registrations.js";
 import { selectedPluginSourceRoot } from "../fixtures/bundled-source-root.js";
 import { forceRemove } from "../fixtures/force-remove.js";
 
@@ -39,11 +41,11 @@ test("software-engineering seeds OFF, explicit enablement delivers its skill/ove
   assert.equal(seeded.ledgerFailure, undefined);
   assert.equal(seeded.outcomes.find(item => item.pluginId === PLUGIN_ID)?.status, "seeded");
   assert.equal((await lifecycle.readAgentPluginActivations({ workspaceRoot: workspace.root })).plugins[PLUGIN_ID]?.enabled, false);
-  assert.deepEqual(await loadInstalledAgentPluginToolSources({ workspaceId: WORKSPACE, agentPluginLayout: layout }), []);
+  assert.deepEqual(await loadInstalledAgentPluginToolSources(hostToolContext({ workspaceId: WORKSPACE, agentPluginLayout: layout })), []);
   assert.equal((await lifecycle.resolveAgentPluginRefs({ pluginRefIds: [PLUGIN_ID], workspaceLayout: workspace }, { deliveryMode: "inject" })).ok, false);
 
   await lifecycle.setAgentPluginActivation({ workspaceRoot: workspace.root, pluginId: PLUGIN_ID, enabled: true, actor: "test:operator" });
-  const sources = await loadInstalledAgentPluginToolSources({ workspaceId: WORKSPACE, agentPluginLayout: layout });
+  const sources = await loadInstalledAgentPluginToolSources(hostToolContext({ workspaceId: WORKSPACE, agentPluginLayout: layout }));
   assert.deepEqual(sources.map(item => item.id), ["agent_plugin_software_engineering"]);
   const registry = createToolRegistry({});
   await registerInstalledAgentPluginTools({ registry,
@@ -74,7 +76,7 @@ test("software-engineering seeds OFF, explicit enablement delivers its skill/ove
   await lifecycle.setAgentPluginActivation({ workspaceRoot: workspace.root, pluginId: PLUGIN_ID, enabled: false, actor: "test:operator" });
   await lifecycle.seedBundledAgentPlugins(input);
   assert.equal((await lifecycle.readAgentPluginActivations({ workspaceRoot: workspace.root })).plugins[PLUGIN_ID]?.enabled, false);
-  assert.deepEqual(await loadInstalledAgentPluginToolSources({ workspaceId: WORKSPACE, agentPluginLayout: layout }), []);
+  assert.deepEqual(await loadInstalledAgentPluginToolSources(hostToolContext({ workspaceId: WORKSPACE, agentPluginLayout: layout })), []);
   assert.equal((await lifecycle.resolveAgentPluginRefs({ pluginRefIds: [PLUGIN_ID], workspaceLayout: workspace }, { deliveryMode: "inject" })).ok, false);
   const denied = await executor.execute(request);
   assert.equal(denied.status, "denied");

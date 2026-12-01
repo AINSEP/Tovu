@@ -11,6 +11,7 @@ import {
   type GuardedListingOptions,
   type GuardedListingResult,
   type GuardedReaderFilesystem,
+  type DescriptorReadPolicy,
 } from "@jini-ai/platform/fs/guarded-reader";
 
 // The owner widened repo/site/custom roots to default-allow; credential-bearing files are now
@@ -43,7 +44,7 @@ const EXCLUDED_LISTING_DIR_NAMES = new Set(["node_modules", ".git", "dist"]);
  * `.env`-shaped files specifically. This is the one place meant for editing it — add to it here, not
  * by scattering a new check elsewhere in this file.
  */
-export const FS_FILES_DENYLIST = {
+const FS_FILES_DENYLIST = {
   /**
    * Exact path SEGMENT names refused at any depth, matched case-insensitively against each segment
    * of the caller-supplied path (never a substring — a directory named `not-secrets-actually` is not
@@ -151,15 +152,14 @@ export const FS_FILES_DENYLIST = {
   ] as readonly RegExp[],
 } as const;
 
-
 /** Supplies host policy and an explicit filesystem port to the package reader. */
 function createReader(
   { rootPath }: { rootPath: string },
-  { filesystem = createNodeGuardedReaderFilesystem({}) }: { filesystem?: GuardedReaderFilesystem } = {}
+  { filesystem = createNodeGuardedReaderFilesystem({}), descriptorRead }: { filesystem?: GuardedReaderFilesystem; descriptorRead?: DescriptorReadPolicy } = {}
 ): PagedGuardedFileReader {
   return createGuardedFileReader({
     rootPath, denyRules: FS_FILES_DENYLIST, limits: READER_LIMITS, filesystem,
-  }, { excludedListingDirs: EXCLUDED_LISTING_DIR_NAMES });
+  }, { excludedListingDirs: EXCLUDED_LISTING_DIR_NAMES, descriptorRead });
 }
 
 /** Checks a filename using Jini's host-filesystem folding and Tovu's deny rules. */
@@ -182,8 +182,6 @@ export function resolveFsFilePath(
   return createReader({ rootPath }, optional).resolve({ relativePath });
 }
 
-export type ListFsFilesResult = GuardedListingResult;
-
 /** Lists sorted paths relative to the requested directory, skipping symlinks and secrets.
  * Page controls opt into an 8KB output budget; omitted controls preserve internal recursive callers.
  * @complexity Bounded by 20,000 probes and depth 12; filesystem reads are synchronous.
@@ -191,14 +189,9 @@ export type ListFsFilesResult = GuardedListingResult;
 export function listFsFiles(
   { rootPath, ...listing }: { rootPath: string } & GuardedListingOptions,
   optional: { filesystem?: GuardedReaderFilesystem } = {}
-): ListFsFilesResult {
+): GuardedListingResult {
   // Any page control opts into the reader's default 8KB output budget.
   return createReader({ rootPath }, optional).list({}, listing);
-}
-
-export interface ReadFsFileResult {
-  readonly content: string;
-  readonly bytes: number;
 }
 
 /** Reads bounded UTF-8 text; refuses denied, binary, missing, nonregular, or oversized files.
@@ -208,7 +201,7 @@ export interface ReadFsFileResult {
 export function readFsFile(
   { rootPath, relativePath }: { rootPath: string; relativePath: string },
   optional: { filesystem?: GuardedReaderFilesystem } = {}
-): ReadFsFileResult {
+): ReturnType<PagedGuardedFileReader["read"]> {
   return createReader({ rootPath }, optional).read({ relativePath });
 }
 
@@ -226,9 +219,7 @@ export function openFsFileForRead(
 export function withLocalStream<T>(
   { rootPath, ...required }: { rootPath: string; relativePath: string; maxBytes: number;
     consume: (source: { length: number; chunks: AsyncIterable<Uint8Array> }) => Promise<T> },
-  { filesystem = createNodeGuardedReaderFilesystem({}), ...optional }: { filesystem?: GuardedReaderFilesystem; signal?: AbortSignal } = {},
+  { filesystem, ...optional }: { filesystem?: GuardedReaderFilesystem; signal?: AbortSignal } = {},
 ): Promise<T> {
-  return createGuardedFileReader({ rootPath, denyRules: FS_FILES_DENYLIST, limits: READER_LIMITS, filesystem },
-    { excludedListingDirs: EXCLUDED_LISTING_DIR_NAMES, descriptorRead: { rejectGrowth: true } },
-  ).withGuardedBinaryStream(required, optional);
+  return createReader({ rootPath }, { filesystem, descriptorRead: { rejectGrowth: true } }).withGuardedBinaryStream(required, optional);
 }

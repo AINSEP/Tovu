@@ -10,7 +10,7 @@ and the hint the desktop app reads. The feature is dark: `ROUTINES_RELEASE_ENABL
 |---|---|
 | `routines-paths.ts` | `routinesPaths({ contentDbPath })` → `{ dir, db, beacon }` under `<dirname(contentDbPath)>/ops/` |
 | `routine-commands.ts` | `createRoutineCommands(...)`: the owner command gate |
-| `routine-host.ts` | `openRoutineSidecar`, `closeRoutineHost`, `writeRoutineBeacon` |
+| `routine-host.ts` | `openRoutineSidecar`, `closeRoutineHost` |
 | `W/platform/db/sqlite/routines-db.ts` | `openRoutinesDb`: the tuned sidecar connection |
 | `W/server/runtime/composition/modules/assistant-routines.ts` | `composeAssistantRoutines(...)`: eligibility gate, sidecar, scheduler start/stop with the assistant switch, drain-before-close, admin routes at `/api/admin/assistant/routines` (`/:id`, `/:id/run`, `/:id/runs`) |
 

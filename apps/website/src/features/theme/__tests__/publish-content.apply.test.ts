@@ -19,7 +19,7 @@ import test, { afterEach } from "node:test";
 import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
 import { InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
 import { InMemoryVersionedMediaRepo } from "@jini-ai/cms/media";
-import { InMemoryBlobStore, InMemoryAssetBlobRepo, type AssetBlobRecord } from "#src/features/media/index";
+import { InMemoryBlobStore, InMemoryAssetBlobRepo, type AssetBlobRecord } from "@jini-ai/cms/media";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { PublishContentApplyRowError } from "@jini-ai/cms/publish/transfer";
 import { createFileBlobIndex } from "@jini-ai/cms/publish/transfer";
@@ -27,12 +27,8 @@ import { CONTENT_HASH_VERSION, contentHash } from "@jini-ai/cms/publish/content/
 import { planImport } from "@jini-ai/cms/publish/content/planner";
 import { entityKey } from "@jini-ai/cms/publish/content/plan-rows";
 import { PUBLISH_CONTENT_ARTIFACT_FORMAT_VERSION } from "@jini-ai/cms/publish/transfer";
-import {
-  registerPublishContentContributor,
-  resetPublishContentContributorsForTests,
-  type PackedEntity,
-  type PublishContentDeps,
-} from "#src/features/publish-content/type-registry";
+import { registerPublishContentContributor, resetPublishContentContributorsForTests, type PublishContentDeps } from "#src/features/publish-content/type-registry";
+import type { PackedEntity } from "@jini-ai/cms/publish/transfer";
 
 import { contributeThemeFilesPublish, packThemeFilesEntities } from "../publish-content.js";
 import { discoverAllBuiltInThemes, rescanThemes } from "../theme-discovery.js";
@@ -465,7 +461,7 @@ async function recordReloads(fixture: Fixture): Promise<string[]> {
   assert.match(render(), /<nav>original header<\/nav>/);
   const seen: string[] = [];
   (fixture.deps.ports["theme-files"] as { onReplaced?: () => Promise<void> }).onReplaced = async () => {
-    rescanThemes({ themes, dir: fixture.destThemes, source: "site" });
+    rescanThemes({ themes, dir: fixture.destThemes });
     assert.equal(themes, sharedThemes);
     seen.push(render());
   };

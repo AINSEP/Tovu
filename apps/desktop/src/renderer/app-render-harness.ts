@@ -84,7 +84,7 @@ function installBridge(overrides: Partial<RunnerInventoryBridge> = {}) {
     onFindToggle: ({ listener }: { listener: () => void }, _options = {}) => { listeners.find.add(listener); return () => listeners.find.delete(listener); },
     findInPage: async () => { calls.push('find'); }, stopFindInPage: async () => { calls.push('stop-find'); }, onFindResult: () => () => {},
     onZoomCommand: () => () => {}, getZoomLevel: () => 0, setZoomLevel: () => {},
-    getPathForFile: () => '', pickWorkingDirectory: async () => null, recentWorkingDirectories: async () => [],
+    getPathForFile: () => '', pickWorkingDirectory: async () => null,
     workingDirectoryExists: async () => true, normalizeWorkingDirectory: async ({ directory }: { directory: string }, _options = {}) => directory,
     ...overrides,
   } as RunnerInventoryBridge;

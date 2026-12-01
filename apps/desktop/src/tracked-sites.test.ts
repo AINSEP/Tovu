@@ -8,7 +8,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { SITE_ORIGIN, normalizeOrigin, sitesFilePath, readTrackedSites, writeTrackedSites, trackSite, untrackSite, seedDevFallbackSite, retireDevFallbackSite, readDismissedSites, isSiteDirKnown, migrateLegacyDismissals, discoverSiteDirs, adoptDiscoveredSites, readProjectsFile, updateProjectsFile } from "./tracked-sites.ts";
+import { SITE_ORIGIN, normalizeOrigin, sitesFilePath, readTrackedSites, trackSite, untrackSite, seedDevFallbackSite, retireDevFallbackSite, isSiteDirKnown, migrateLegacyDismissals, discoverSiteDirs, adoptDiscoveredSites, readProjectsFile, updateProjectsFile } from "./tracked-sites.ts";
+import { writeTrackedSites } from "./test-support/tracked-sites.ts";
 import { classifySiteDir } from "./site-dir-store.ts";
 
 function tempDir(): string {
@@ -159,7 +160,7 @@ test("retireDevFallbackSite drops only the seeded fallback row once it is no lon
   assert.equal(retireDevFallbackSite({ projectsPath: file, devFallbackDir: "/repo/sites/tovu-dev", classifySiteDir: () => "site" }), false);
   assert.equal(retireDevFallbackSite({ projectsPath: file, devFallbackDir: "/repo/sites/tovu-dev", classifySiteDir: () => "empty" }), true);
   assert.deepEqual(readTrackedSites({ projectsPath: file }).map((r) => r.siteDir), ["/sites/other"]);
-  assert.deepEqual(readDismissedSites({ projectsPath: file }), []);
+  assert.deepEqual(readProjectsFile({ projectsPath: file }).dismissed, []);
   // A site appearing there again is offered again; a created row is never retired.
   assert.equal(seedDevFallbackSite({ beforeAddedRows: () => {}, projectsPath: file, devFallbackDir: "/repo/sites/tovu-dev", classifySiteDir: () => "site" }), true);
   untrackSite({ projectsPath: file, siteDir: "/repo/sites/tovu-dev" }); trackSite({ beforeAddedRows: () => {}, projectsPath: file, siteDir: "/repo/sites/tovu-dev" }, { origin: SITE_ORIGIN.created });
@@ -228,7 +229,7 @@ test("untrackSite records the removal, so the operator's 'no' outlives the row",
   const file = sitesFilePath({ userDataDir: tempDir() });
   trackSite({ beforeAddedRows: () => {}, projectsPath: file, siteDir: "/sites/a" });
   untrackSite({ projectsPath: file, siteDir: "/sites/a" });
-  assert.deepEqual(readDismissedSites({ projectsPath: file }), ["/sites/a"]);
+  assert.deepEqual(readProjectsFile({ projectsPath: file }).dismissed, ["/sites/a"]);
   assert.deepEqual(readTrackedSites({ projectsPath: file }), []);
 });
 
@@ -237,7 +238,7 @@ test("untrackSite does not duplicate a dismissal when the same dir is removed tw
   trackSite({ beforeAddedRows: () => {}, projectsPath: file, siteDir: "/sites/a" });
   untrackSite({ projectsPath: file, siteDir: "/sites/a" });
   untrackSite({ projectsPath: file, siteDir: "/sites/a" });
-  assert.deepEqual(readDismissedSites({ projectsPath: file }), ["/sites/a"]);
+  assert.deepEqual(readProjectsFile({ projectsPath: file }).dismissed, ["/sites/a"]);
 });
 
 test("trackSite clears a dismissal — explicitly adding a folder back is the operator asking for it", () => {
@@ -245,7 +246,7 @@ test("trackSite clears a dismissal — explicitly adding a folder back is the op
   trackSite({ beforeAddedRows: () => {}, projectsPath: file, siteDir: "/sites/a" });
   untrackSite({ projectsPath: file, siteDir: "/sites/a" });
   trackSite({ beforeAddedRows: () => {}, projectsPath: file, siteDir: "/sites/a" });
-  assert.deepEqual(readDismissedSites({ projectsPath: file }), []);
+  assert.deepEqual(readProjectsFile({ projectsPath: file }).dismissed, []);
   assert.deepEqual(readTrackedSites({ projectsPath: file }).map((r) => r.siteDir), ["/sites/a"]);
 });
 
@@ -254,7 +255,7 @@ test("a plain row write preserves the dismissal list rather than dropping it", (
   trackSite({ beforeAddedRows: () => {}, projectsPath: file, siteDir: "/sites/a" });
   untrackSite({ projectsPath: file, siteDir: "/sites/a" });
   writeTrackedSites({ beforeAddedRows: () => {}, projectsPath: file, rows: [{ siteDir: "/sites/b", createdAt: "2026-01-01", origin: "adopted" }] });
-  assert.deepEqual(readDismissedSites({ projectsPath: file }), ["/sites/a"]);
+  assert.deepEqual(readProjectsFile({ projectsPath: file }).dismissed, ["/sites/a"]);
 });
 
 test("isSiteDirKnown is true for a tracked dir, true for a dismissed one, false otherwise", () => {
@@ -305,7 +306,7 @@ test("migrateLegacyDismissals leaves a legacy file that DOES track the dev fallb
     JSON.stringify({ projects: [{ siteDir: "/repo/sites/tovu-com", createdAt: "2026-01-01", origin: "adopted" }] }),
   );
   assert.deepEqual(migrateLegacyDismissals({ projectsPath: file, devFallbackDir: "/repo/sites/tovu-com" }), []);
-  assert.deepEqual(readDismissedSites({ projectsPath: file }), []);
+  assert.deepEqual(readProjectsFile({ projectsPath: file }).dismissed, []);
 });
 
 test("migrateLegacyDismissals is a no-op with no registry file — a fresh install has removed nothing", () => {
@@ -319,7 +320,7 @@ test("migrateLegacyDismissals does not re-fire on an already-migrated file", () 
   const file = sitesFilePath({ userDataDir: tempDir() });
   fs.writeFileSync(file, JSON.stringify({ projects: [], dismissed: [] }));
   assert.deepEqual(migrateLegacyDismissals({ projectsPath: file, devFallbackDir: "/repo/sites/tovu-com" }), []);
-  assert.deepEqual(readDismissedSites({ projectsPath: file }), []);
+  assert.deepEqual(readProjectsFile({ projectsPath: file }).dismissed, []);
   // A second run must not manufacture a tombstone for a dir the operator has simply never seen.
   assert.equal(seedDevFallbackSite({ beforeAddedRows: () => {}, projectsPath: file, devFallbackDir: "/repo/sites/tovu-com", classifySiteDir: () => "site" }), true);
 });
@@ -333,7 +334,7 @@ test("a file whose projects is not a list is damaged, not empty: no rows, but it
   assert.equal(read.state, "unreadable");
   assert.deepEqual(read.rows, []);
   assert.deepEqual(read.dismissed, ["/sites/gone"]);
-  assert.deepEqual(readDismissedSites({ projectsPath: file }), ["/sites/gone"]);
+  assert.deepEqual(readProjectsFile({ projectsPath: file }).dismissed, ["/sites/gone"]);
 });
 
 test("a torn file's null and scalar rows are dropped and a recovered row loses its provenance", () => {
@@ -450,7 +451,7 @@ test("adoptDiscoveredSites skips a dir the operator removed, and leaves the dism
   untrackSite({ projectsPath: file, siteDir: "/sites/a" });
   assert.deepEqual(adoptDiscoveredSites({ beforeAddedRows: () => {}, projectsPath: file, siteDirs: ["/sites/a"] }), []);
   assert.deepEqual(readTrackedSites({ projectsPath: file }), []);
-  assert.deepEqual(readDismissedSites({ projectsPath: file }), ["/sites/a"]);
+  assert.deepEqual(readProjectsFile({ projectsPath: file }).dismissed, ["/sites/a"]);
 });
 
 test("adoptDiscoveredSites does not duplicate or re-date an already-tracked dir", () => {
@@ -565,7 +566,7 @@ test("a torn projects file is not wiped by the next write: every project still r
 
   const added = rows.find((row) => row.siteDir === "/sites/new")!;
   assert.deepEqual(readTrackedSites({ projectsPath: file }), [...SALVAGED_ROWS, { siteDir: "/sites/new", createdAt: added.createdAt, origin: "adopted" }]);
-  assert.deepEqual(readDismissedSites({ projectsPath: file }), ["/sites/gone"], "a removal recorded before the damage stays recorded");
+  assert.deepEqual(readProjectsFile({ projectsPath: file }).dismissed, ["/sites/gone"], "a removal recorded before the damage stays recorded");
   const aside = asideCopies(file);
   assert.equal(aside.length, 1);
   assert.equal(fs.readFileSync(aside[0]!, "utf8"), torn, "the damaged bytes survive, byte for byte");
@@ -578,7 +579,7 @@ test("before anything is written, readers already show what a torn projects file
   fs.writeFileSync(file, torn);
 
   assert.deepEqual(readTrackedSites({ projectsPath: file }), SALVAGED_ROWS);
-  assert.deepEqual(readDismissedSites({ projectsPath: file }), ["/sites/gone"]);
+  assert.deepEqual(readProjectsFile({ projectsPath: file }).dismissed, ["/sites/gone"]);
   assert.equal(isSiteDirKnown({ projectsPath: file, siteDir: "/sites/gone" }), true);
   assert.equal(fs.readFileSync(file, "utf8"), torn);
   assert.deepEqual(asideCopies(file), []);
@@ -595,7 +596,7 @@ test("a projects file torn inside a row keeps every row that ended before the te
   // `/sites/b` lost its `createdAt` to the tear, so it is not a usable row; the dismissals came after
   // the tear entirely. Both survive only in the moved-aside copy.
   assert.deepEqual(readTrackedSites({ projectsPath: file }).map((row) => row.siteDir), ["/sites/a", "/sites/new"]);
-  assert.deepEqual(readDismissedSites({ projectsPath: file }), []);
+  assert.deepEqual(readProjectsFile({ projectsPath: file }).dismissed, []);
   assert.equal(asideCopies(file).length, 1);
 });
 
@@ -608,7 +609,7 @@ test("valid JSON that is not a projects list is moved aside too, not overwritten
   trackSite({ beforeAddedRows: () => {}, projectsPath: file, siteDir: "/sites/new" });
 
   assert.deepEqual(readTrackedSites({ projectsPath: file }).map((row) => row.siteDir), ["/sites/new"]);
-  assert.deepEqual(readDismissedSites({ projectsPath: file }), ["/sites/gone"]);
+  assert.deepEqual(readProjectsFile({ projectsPath: file }).dismissed, ["/sites/gone"]);
   assert.deepEqual(asideCopies(file).map((aside) => fs.readFileSync(aside, "utf8")), [wrongShape]);
 });
 
@@ -693,5 +694,5 @@ test("adoptDiscoveredSites checks and adds every discovery inside ONE write, so 
   assert.deepEqual(adopted, ["/sites/one", "/sites/two"]);
   assert.equal(renames.mock.callCount(), 1);
   assert.deepEqual(readTrackedSites({ projectsPath: file }).map((row) => row.siteDir), ["/sites/one", "/sites/two"]);
-  assert.deepEqual(readDismissedSites({ projectsPath: file }), ["/sites/dismissed"]);
+  assert.deepEqual(readProjectsFile({ projectsPath: file }).dismissed, ["/sites/dismissed"]);
 });

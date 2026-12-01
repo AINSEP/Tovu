@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ToolExecutionContext } from "@jini-ai/core";
-import { InMemoryMcpSession } from "../adapter.memory.js";
-import { federateSession } from "../registrations.js";
+import { InMemoryMcpSession } from "@jini-ai/mcp/federation/testing";
+import { federateSession } from "./support/federate-session.js";
 import type { FederatedMcpConnectionConfig, RemoteToolDescriptor } from "@jini-ai/mcp/federation";
 
 const config: FederatedMcpConnectionConfig = {

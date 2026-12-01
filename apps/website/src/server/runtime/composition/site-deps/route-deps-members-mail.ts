@@ -1,3 +1,10 @@
+import { memberSqlDeps } from "#src/features/members/repo.sqlite";
+import { SqlMemberTierRepo, SqlMemberSubscriptionRepo } from "@jini-ai/user-management/members/repo";
+import { SqlMemberSessionRepo, SqlMagicLinkTokenRepo } from "@jini-ai/user-management/members/repo.sessions";
+import { newsletterSqlDeps } from "#src/features/newsletter/repo.sqlite";
+import { SqlNewsletterCampaignRepo } from "@jini-ai/user-management/newsletter/repo";
+import { SqlNewsletterAudienceSnapshotRepo, SqlNewsletterSendRepo } from "@jini-ai/user-management/newsletter/repo-sends";
+import { SqlNewsletterSubscriptionRepo, SqlNewsletterConfirmationTokenRepo } from "@jini-ai/user-management/newsletter/repo-subscribers";
 import { executeCommand } from "@jini-ai/cms/core";
 import { evaluateLaunchGate } from "@jini-ai/user-management/newsletter/launch-gate";
 import { listCustomCredentials } from "#src/features/custom-credentials/index";
@@ -19,16 +26,7 @@ import type { composeContentResolversComments } from "./content-resolvers-commen
 import type { composeContentStores } from "./content-stores.js";
 import type { composePublishingStoresThemes } from "./publishing-stores-themes.js";
 import { FORMS_SUBMIT_PROFILE } from "@jini-ai/cms/forms/site/rate-limit-profile";
-import { SharpImageTransformer } from "#src/features/media/index";
-import { SqliteMagicLinkTokenRepo } from "#src/features/members/repo.sqlite";
-import { SqliteMemberSessionRepo } from "#src/features/members/repo.sqlite";
-import { SqliteMemberSubscriptionRepo } from "#src/features/members/repo.sqlite";
-import { SqliteMemberTierRepo } from "#src/features/members/repo.sqlite";
-import { SqliteNewsletterAudienceSnapshotRepo } from "#src/features/newsletter/repo.sqlite";
-import { SqliteNewsletterCampaignRepo } from "#src/features/newsletter/repo.sqlite";
-import { SqliteNewsletterConfirmationTokenRepo } from "#src/features/newsletter/repo.sqlite";
-import { SqliteNewsletterSendRepo } from "#src/features/newsletter/repo.sqlite";
-import { SqliteNewsletterSubscriptionRepo } from "#src/features/newsletter/repo.sqlite";
+import { SharpImageTransformer } from "@jini-ai/cms/media/node";
 import { SqliteWebhookDeliveryRepo } from "#src/platform/db/sqlite/webhook-repo.sqlite";
 import { SqliteWebhookSubscriptionRepo } from "#src/platform/db/sqlite/webhook-repo.sqlite";
 import { bindRemoveEntity } from "@jini-ai/cms/trash";
@@ -88,6 +86,7 @@ interface RouteDepsMailFormsNewsletterRequired {
 
 export function routeDepsMembersMail(required: RouteDepsMembersMailRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "principalRepo" | "removeUser" | "isInTrash" | "redirectRepo" | "redirectHitSink" | "originRegistry" | "redirectsWriteDeps" | "memberRepo" | "removeMember" | "memberTierRepo" | "memberSubscriptionRepo" | "memberSessionRepo" | "magicLinkRepo" | "membersMailTransport" | "mailer" | "settleMailer" | "mailStatus" | "setAgentPluginEnabled" | "mailProviderControl" | "mailDomainRequirements"> {
   const { kernel, settingsPrincipals, originRegistry, redirectRepo, redirectHitSink, trash, removeUser, isInTrash, redirectsWriteDeps, runtimeMode, memberRepo, resolvedMailer, mailDurableOutboxReady } = required;
+  const memberSql = memberSqlDeps({ store: kernel });
   return {
     principalRepo: settingsPrincipals,
     // Overrides `identity`'s placeholder default (`undefined`/`async () => false`) — see
@@ -102,10 +101,10 @@ export function routeDepsMembersMail(required: RouteDepsMembersMailRequired, _op
     // contract-tested, wired into a real composition root for the first time.
     memberRepo,
     removeMember: bindRemoveEntity({ trash, entityType: "member" }),
-    memberTierRepo: new SqliteMemberTierRepo({ store: kernel }),
-    memberSubscriptionRepo: new SqliteMemberSubscriptionRepo({ store: kernel }),
-    memberSessionRepo: new SqliteMemberSessionRepo({ store: kernel }),
-    magicLinkRepo: new SqliteMagicLinkTokenRepo({ store: kernel }),
+    memberTierRepo: new SqlMemberTierRepo(memberSql),
+    memberSubscriptionRepo: new SqlMemberSubscriptionRepo(memberSql),
+    memberSessionRepo: new SqlMemberSessionRepo(memberSql),
+    magicLinkRepo: new SqlMagicLinkTokenRepo(memberSql),
     membersMailTransport,
     // SPEC-022 REQ-09/REQ-10: every send routes through the purpose-scoped seam. No capability
     // had a durable outbox path in Phase 1 (see capability-inventory.ts's "outbox" entry). Forms
@@ -206,6 +205,7 @@ export function routeDepsMailFormsNewsletter(required: RouteDepsMailFormsNewslet
 function newsletterRouteDeps({ kernel, newsletterReady, newsletterListRepo, newsletterSubscriberDirectory, newsletterKeyring, newsletterHooks }: Pick<RouteDepsMailFormsNewsletterRequired,
   "kernel" | "newsletterReady" | "newsletterListRepo" | "newsletterSubscriberDirectory" | "newsletterKeyring" | "newsletterHooks"
 >) {
+  const newsletterSql = newsletterSqlDeps({ store: kernel });
   return {
     // SPEC-011 (Newsletter): real SQLite adapters for all 6 repo ports (the campaign pair is
     // Drizzle-backed; the 5 `p_newsletter__*` tables are raw-SQL, `declareDataModule()`-created —
@@ -213,12 +213,12 @@ function newsletterRouteDeps({ kernel, newsletterReady, newsletterListRepo, news
     // not shipped a real capability this pass (ADR-PIPE-011 Risks item 3); Newsletter must not
     // substitute a local stand-in that returns success by default.
     newsletterReady,
-    newsletterCampaignRepo: new SqliteNewsletterCampaignRepo({ store: kernel }),
+    newsletterCampaignRepo: new SqlNewsletterCampaignRepo(newsletterSql),
     newsletterListRepo,
-    newsletterSubscriptionRepo: new SqliteNewsletterSubscriptionRepo({ store: kernel }),
-    newsletterAudienceSnapshotRepo: new SqliteNewsletterAudienceSnapshotRepo({ store: kernel }),
-    newsletterSendRepo: new SqliteNewsletterSendRepo({ store: kernel }),
-    newsletterConfirmationTokenRepo: new SqliteNewsletterConfirmationTokenRepo({ store: kernel }),
+    newsletterSubscriptionRepo: new SqlNewsletterSubscriptionRepo(newsletterSql),
+    newsletterAudienceSnapshotRepo: new SqlNewsletterAudienceSnapshotRepo(newsletterSql),
+    newsletterSendRepo: new SqlNewsletterSendRepo(newsletterSql),
+    newsletterConfirmationTokenRepo: new SqlNewsletterConfirmationTokenRepo(newsletterSql),
     membersConsentCapability: null,
     // Stage 5 (routes) wiring — see the hoisted-vars comment above `commentsModule`/return.
     newsletterSubscriberDirectory,

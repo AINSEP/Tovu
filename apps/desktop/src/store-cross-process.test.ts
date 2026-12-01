@@ -21,7 +21,7 @@ import type { ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
 
-import { sitesFilePath, readTrackedSites, readDismissedSites, trackSite } from "./tracked-sites.ts";
+import { sitesFilePath, readTrackedSites, trackSite, readProjectsFile } from "./tracked-sites.ts";
 import { stateFilePath, rememberSiteDir } from "./site-dir-store.ts";
 
 const SRC_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -128,7 +128,7 @@ test("desktop-projects.json: a project another process adds while this one is wr
       { siteDir: "/sites/parent", origin: "adopted" },
     ],
   );
-  assert.deepEqual(readDismissedSites({ projectsPath }), []);
+  assert.deepEqual(readProjectsFile({ projectsPath }).dismissed, []);
 });
 
 test("desktop-state.json: a recent site another process remembers while this one is writing is not lost", async () => {

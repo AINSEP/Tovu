@@ -69,7 +69,7 @@ export type InstalledExtensionRegistrar = (
 /** The federation half of {@link attachAssistantToolExtensions}'s deps — everything
  *  `createFederationRuntime` needs beyond the registry and the log prefix it already receives from
  *  its caller. See `external-mcp-federation-runtime.ts` for what each field does. */
-export interface AttachAssistantToolExtensionsFederationDeps {
+interface AttachAssistantToolExtensionsFederationDeps {
   readonly deps: FederationDeps;
   readonly presetRegistry?: import("@jini-ai/mcp/federation").FederatedMcpPresetRegistry;
   readonly resolveConnections: () => Promise<readonly ResolvedFederatedConnection[]>;

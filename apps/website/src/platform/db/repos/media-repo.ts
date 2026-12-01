@@ -24,7 +24,7 @@ import { listGridTrashDeadlines, readMediaGridItem, readMediaGridPage, type Medi
  * `RouteDeps` has no `blobGcJournalRepo` field and no composition root wires one; the real
  * journaled-GC protocol (ADR-027 §5) itself is still a disclosed, deferred build, not just its
  * persistence. Wiring an adapter nothing calls is out of scope (mirrors SPEC-025's identical
- * `SqliteMemberConsentRepo` scope decision).
+ * member consent repository scope decision).
  *
  * JSON: `transform_registry.params_json` is compact JSON text (a Postgres `jsonb`), always parsed
  * on read, so jsonb's key order changes nothing a caller sees.

@@ -1,3 +1,4 @@
+import { errorMessageOf } from "@jini-ai/core/primitives";
 import { formatErrorForLog } from "@jini-ai/core";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import type { UUID } from "@jini-ai/core/primitives";
@@ -102,7 +103,7 @@ export function createStoredExternalMcpConnectionSource(
         return toResolvedFederatedConnections({ configs }, { readOnlyRemoteNamesByServer: await pluginReadOnlyNames({ deps, configs, resolvePluginReads }) });
       } catch (error) {
         console.warn(
-          `${deps.log} mcp-federation: the stored external-MCP roster could not be read, continuing without it — ${errorDetail({ error: error })}`,
+          `${deps.log} mcp-federation: the stored external-MCP roster could not be read, continuing without it — ${errorMessageOf({ error: error })}`,
         );
         configFailures = [];
         return [];
@@ -182,15 +183,10 @@ async function pluginReadOnlyNames({ deps, configs, resolvePluginReads }: {
       }));
     } catch (error) {
       // Classification fails closed without dropping unrelated, otherwise usable connections.
-      console.warn(`${deps.log} mcp-federation: plugin read declarations for '${config.serverId}' unavailable — ${errorDetail({ error: error })}`);
+      console.warn(`${deps.log} mcp-federation: plugin read declarations for '${config.serverId}' unavailable — ${errorMessageOf({ error: error })}`);
     }
   }
   return readOnlyNames;
-}
-
-/** A thrown value's message for a diagnostic line. */
-function errorDetail({ error }: { error: unknown }, _optional = {}): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /**

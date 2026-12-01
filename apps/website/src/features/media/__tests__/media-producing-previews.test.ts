@@ -11,12 +11,10 @@ import sharp from "sharp";
 import type { BatchResult, ToolExecutionContext } from "@jini-ai/core";
 import { applyBatchInputs } from "#src/assistant/batch-tool-inputs";
 import { executeRegisteredTool } from "#src/assistant/__tests__/fixtures/execute-registered-tool";
-import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
-import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { SharpImageTransformer } from "@jini-ai/cms/media/node";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { SqliteAssetBlobRepo, SqliteAssetRenditionRepo, SqliteMediaRepo, SqliteMediaContentTypeStore } from "#src/platform/db/sqlite/media-repo.sqlite";
-import { InMemoryBlobStore, InMemoryTransformDefinitionRepo, registerTransform, uploadMedia } from "../index.js";
+import { InMemoryBlobStore, InMemoryTransformDefinitionRepo, registerTransform, uploadMedia } from "@jini-ai/cms/media";
 import { buildMediaRegistrationsForTovu } from "../tool-registrations.js";
 import { buildMediaGenerationRegistrations } from "../../media-generation/tool-registrations.js";
 import { buildMediaImportRegistrations } from "../../media-import/tool-registrations.js";
@@ -64,9 +62,7 @@ test("every registered media-producing tool returns the same inline image previe
   const { media } = await uploadMedia({ deps: { ...deps, blobRepo: deps.assetBlobRepo, renditionRepo: deps.assetRenditionRepo },
     input: { workspaceId: deps.workspaceId, filename: "preview.png", contentType: "image/png", bytes, createdByPrincipal: "owner" } });
   const registrations = [
-    ...buildMediaRegistrationsForTovu({ routeDeps: deps, surfaces: { surfaceExchanges: createSurfaceExchangeStore({
-      scheduler: createTimeoutScheduler({}), clock: deps.clock, idGenerator: deps.idGen, defaultChannel: "mcp-ui",
-    }) } }),
+    ...buildMediaRegistrationsForTovu({ routeDeps: deps }),
     ...buildMediaGenerationRegistrations(deps, { resolvePublicUrls: resolveMediaPublicUrls }),
     ...buildMediaImportRegistrations({ deps, resolvePublicUrls: resolveMediaPublicUrls }, {}),
   ];

@@ -27,7 +27,7 @@ const DOMAIN = "routines";
 const PERMISSION = "admin.assistant.use";
 
 /** The English keys double as the copy lookup keys; the host binds them to the operator's locale (`approvalText`). */
-export type RoutineCopyKey = "Create routine" | "Pause routine" | "Resume routine" | "Delete routine" | "Schedule" | "Prompt" | "Agent" | "Model"
+type RoutineCopyKey = "Create routine" | "Pause routine" | "Resume routine" | "Delete routine" | "Schedule" | "Prompt" | "Agent" | "Model"
   | "This routine runs only while Tovu is open and your computer is awake";
 export type RoutineCopy = (required: { key: RoutineCopyKey }, optional?: Record<string, never>) => string;
 /** Default copy: the English keys themselves. */
@@ -61,7 +61,7 @@ const catalog = indexCatalogById({ catalog: [
   { name: ROUTINE_DELETE_TOOL_ID, ...DETAIL, description: "Deletes a routine after the owner confirms a card. Pass the `revision` from routine_list. An already running run is not stopped.",
     inputSchema: { type: "object", additionalProperties: false, required: ["id", "revision"], properties: { id: { type: "string" }, revision: { type: "integer" } } } },
 ] });
-export const routineDerivedRisk: DerivedRiskByToolId = new Map([
+const routineDerivedRisk: DerivedRiskByToolId = new Map([
   [ROUTINE_LIST_TOOL_ID, "none"], [ROUTINE_CREATE_TOOL_ID, "mutates-durable-state"],
   [ROUTINE_SET_ENABLED_TOOL_ID, "mutates-durable-state"], [ROUTINE_DELETE_TOOL_ID, "mutates-durable-state"],
 ]);
@@ -79,10 +79,10 @@ export interface RoutineToolHost {
   availability: () => RoutineAvailability;
   copy: RoutineCopy;
 }
-export interface RoutineToolsRequired extends RoutineToolHost {
+interface RoutineToolsRequired extends RoutineToolHost {
   requireHumanConfirm: typeof RequireHumanConfirm;
 }
-export interface RoutineToolDeps { workspaceId: string; authorize: AuthorizeFn }
+interface RoutineToolDeps { workspaceId: string; authorize: AuthorizeFn }
 
 type Refusal = { error: string };
 type Input = Record<string, unknown>;
@@ -243,7 +243,6 @@ export function createRoutineToolDiscovery({ resolveOwnerActor, availability }: 
       availability() === "ready" && (await resolveOwnerActor({ principalId }, {})) !== null,
   };
 }
-export type RoutineToolDiscovery = ReturnType<typeof createRoutineToolDiscovery>;
 
 /**
  * The `routines` domain contributor. Installed only when the host supplies the bound commands, so a

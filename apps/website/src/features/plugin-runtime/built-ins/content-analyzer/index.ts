@@ -26,7 +26,6 @@ import { realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { BuiltInPluginSource } from "@jini-ai/plugins/host/node";
 import type { PluginManifest } from "@jini-ai/plugins/host";
 
 /** The built-in's in-code manifest-equivalent (ADR Decision item 4). Field descriptions become the
@@ -86,8 +85,6 @@ export const CONTENT_ANALYZER_MANIFEST: PluginManifest = {
   ],
   integrity: {}, // built-in — no packaged files to hash (ADR Decision item 4).
 };
-
-export const CONTENT_ANALYZER_BUILT_IN: BuiltInPluginSource = { manifest: CONTENT_ANALYZER_MANIFEST };
 
 // This folder's own worker entry (`./plugin.ts`): Jini's cms subpath is a factory with no default
 // export, so the host owns the entry. Built from `import.meta.url` alone, not `import.meta.resolve`:

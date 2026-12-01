@@ -1,3 +1,4 @@
+import { receiverKeyLabel } from "@jini-ai/cms/forms/destinations/key-store";
 import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
@@ -9,7 +10,7 @@ import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { InMemoryKeyring } from "#src/features/webhooks/keyring.env";
 import { createCustomCredential, InMemoryCustomCredentialSetRepo, type CustomCredentialWriteDeps } from "#src/features/custom-credentials/index";
 import type { PluginDeployHostKit as DeployHostKit } from "@jini-ai/devops/deploy";
-import { formDestinationKeyLabel } from "#src/features/form-destinations/key-store";
+import { FORM_DESTINATION_KEY_LABEL_PREFIX } from "#src/features/form-destinations/key-store";
 import type { FormDestinationPage, FormDestinationRegistry, FormDestinationKit } from "@jini-ai/cms/forms";
 import { InMemorySettingsRepo, ensureSettingDefinitions, SCOPE_BIT, set } from "@jini-ai/core/settings";
 import { ensureFormDestinationSetting } from "@jini-ai/cms/settings/site/form-destination";
@@ -74,7 +75,7 @@ function setup({ hosts }: { hosts: Record<string, { pages?: FormDestinationPage[
     loadFormDestinations: async () => { registryLoads += 1; return { resolve: ({ scope }: { scope: string }) => modules.get(scope), get: () => undefined, list: () => [], refusals: [] } as unknown as FormDestinationRegistry; },
     settingsRepo: new InMemorySettingsRepo(),
   };
-  const save = async (scope: string, url: string) => createCustomCredential(credentials, { workspaceId: W, label: formDestinationKeyLabel({ scope }), category: "hosting", baseUrl: url, connection: { token: "k".repeat(43) } });
+  const save = async (scope: string, url: string) => createCustomCredential(credentials, { workspaceId: W, label: receiverKeyLabel({ labelPrefix: FORM_DESTINATION_KEY_LABEL_PREFIX, scope }), category: "hosting", baseUrl: url, connection: { token: "k".repeat(43) } });
   return { deps, rows, acks, outboxReads, pulls, clock, save, registryLoads: () => registryLoads };
 }
 

@@ -41,7 +41,7 @@ export interface AdminExecutionCredentialRepoPort {
 
 /** The read model every route in this feature returns — never contains key material, only whether
  *  one is set and what it ends in. */
-export interface AdminExecutionCredentialView {
+interface AdminExecutionCredentialView {
   isSet: boolean;
   masked: string | null;
   tokenHint?: CredentialTokenHint | null;
@@ -65,7 +65,7 @@ function executionMetadata({ input, meta }: { input: Pick<SetExecutionCredential
     maxTokens: input.maxTokens ?? meta.maxTokens as number | null ?? null };
 }
 
-export interface ExecutionCredentialReadDeps { repo: AdminExecutionCredentialRepoPort; sealer?: SecretSealerPort; }
+interface ExecutionCredentialReadDeps { repo: AdminExecutionCredentialRepoPort; sealer?: SecretSealerPort; }
 
 /** Metadata survives an unavailable key; hints open the same snapshot at most once. */
 export async function getExecutionCredential(deps: ExecutionCredentialReadDeps, input: { workspaceId: UUID; principalId: UUID }): Promise<AdminExecutionCredentialView> {
@@ -81,13 +81,13 @@ export class ExecutionCredentialValidationError extends Error {}
  *  SECRET_STORE_UNCONFIGURED` response rather than a `400`. */
 export class ExecutionCredentialSecretStoreUnconfiguredError extends Error {}
 
-export interface ExecutionCredentialWriteDeps extends ExecutionCredentialReadDeps {
+interface ExecutionCredentialWriteDeps extends ExecutionCredentialReadDeps {
   sealer: SecretSealerPort;
   keyring: KeyringPort;
   clock: ClockPort;
 }
 
-export interface SetExecutionCredentialInput {
+interface SetExecutionCredentialInput {
   workspaceId: UUID;
   principalId: UUID;
   /** Omitted = leave the stored key untouched. Empty string is rejected (use DELETE to clear). */
@@ -168,7 +168,7 @@ export async function deleteExecutionCredential({ deps, ...input }: { deps: Exec
   return getExecutionCredential(deps, input);
 }
 
-export interface ResolvedAdminExecutionCredential {
+interface ResolvedAdminExecutionCredential {
   apiKey: string;
   protocol: string;
   providerId: string | null;

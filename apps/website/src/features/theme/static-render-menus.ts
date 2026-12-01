@@ -1,3 +1,4 @@
+import type { StaticMenuHtml } from "@jini-ai/cms/public-http/routes/site/pages/render-context/static-menus";
 // Render workers need only handle identity, not the agent runtime's core barrel.
 import { agentHandleSegment } from '@jini-ai/core/agent-handles';
 import { markersOfType, MENU_MARKER_TYPE, substituteMarkers, withElementKeptIfAttributed, withInnerContent, type EmbedMarker } from "@jini-ai/cms/widgets/markers";
@@ -38,14 +39,8 @@ export interface StaticMenuItem {
   readonly children: readonly StaticMenuItem[];
 }
 
-/** An HTML-mode menu (owner 2026-10-08): the author's own stored markup, placed as-is at the marker.
- *  Trusted, admin/owner-only markup like HTML-mode forms; the save path (Jini `menu-html.ts`) balances it. */
-export interface StaticHtmlMenu {
-  readonly html: string;
-}
-
 /** What the route layer resolved for one menu id: its item tree, or its authored HTML. */
-export type StaticMenuContent = readonly StaticMenuItem[] | StaticHtmlMenu;
+export type StaticMenuContent = readonly StaticMenuItem[] | StaticMenuHtml;
 
 /**
  * Renders one location's resolved menu items as a flat sequence of `<a>` tags. Top-level items
@@ -178,7 +173,6 @@ function renderDropdownBranch(
 function renderMenuItems({ items, depth }: { items: readonly StaticMenuItem[]; depth: number }, { dropdown }: { dropdown?: MenuDropdown } = {}): string {
   return items
     .map((item) => renderMenuItem({ item, depth }, { dropdown }))
-    .filter((li) => li !== "")
     .join("");
 }
 
@@ -212,7 +206,7 @@ export function injectMenuEmbeds({ html, menus }: { html: string; menus: Readonl
     if (marker.type !== MENU_MARKER_TYPE || marker.id === undefined) return undefined;
     const items = menus[marker.id];
     if (items === undefined) return undefined;
-    if (!Array.isArray(items)) return injectAuthoredMenuHtml({ marker, html: (items as StaticHtmlMenu).html });
+    if (!Array.isArray(items)) return injectAuthoredMenuHtml({ marker, html: (items as StaticMenuHtml).html });
     if (marker.config.mode === "html") {
       const plain = renderHtmlMenu({ id: marker.id, items, sanitizeHref: (value) => toAllowedHref({ rawHref: value }) });
       // Match forms: a bare marker disappears; explicitly authored wrapper attributes survive.

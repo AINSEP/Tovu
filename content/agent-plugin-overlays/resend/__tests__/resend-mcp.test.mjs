@@ -5,13 +5,19 @@ import path from "node:path";
 import test from "node:test";
 
 import "../../../../apps/website/src/platform/site-dir/__tests__/helpers/isolated-catalog-home.ts";
+import { planAgentPluginMcpFederation } from "@jini-ai/agent-plugins/connect";
+import { mcpServerTrustClassifier } from "../../../../apps/website/src/features/agent-plugins/lifecycle.ts";
+import { tovuFederationMessages } from "../../../../apps/website/src/features/agent-plugins/federate-mcp.ts";
+import { buildAgentPluginAccessTokenFormWithPorts } from "@jini-ai/agent-plugins/connect";
+import { agentPluginCardHost } from "../../../../apps/website/src/features/agent-plugins/card-host-bindings.ts";
+import { tovuAccessTokenFormMessages } from "../../../../apps/website/src/features/agent-plugins/connect-card-ui.ts";
 import { federatedCallConfirmationForAction } from "@jini-ai/mcp/federation";
 
 import { mcpServerTrustClassifier as classifyAgentPluginMcpServerTrust } from "../../../../apps/website/src/features/agent-plugins/lifecycle.ts";
-import { planAgentPluginMcpFederation, provisionAgentPluginMcpServers } from "../../../../apps/website/src/features/agent-plugins/federate-mcp.ts";
+import { provisionAgentPluginMcpServers } from "../../../../apps/website/src/features/agent-plugins/federate-mcp.ts";
 import { parseAgentPluginMcpConfig } from "@jini-ai/agent-plugins/lifecycle";
 import { parsePluginCredentialCards } from "@jini-ai/agent-plugins/connect";
-import { buildAgentPluginAccessTokenForm } from "../../../../apps/website/src/features/agent-plugins/connect-card-ui.ts";
+
 import { buildAgentPluginConnectRegistrations } from "../../../../apps/website/src/features/agent-plugins/tool-registrations.ts";
 import { saveAgentPluginToken } from "../../../../apps/website/src/features/agent-plugins/access-token-tool.ts";
 import { buildCredentialSaveRegistrations } from "../../../../apps/website/src/features/custom-credentials/credential-save-tool.ts";
@@ -62,7 +68,7 @@ test("mcp.json declares Resend's hosted token-authenticated server, auto-provisi
   assert.deepEqual({ type: server.type, url: server.url, tovuAuthMode: server.authMode }, { type: "streamable-http", url: MCP_URL, tovuAuthMode: "none" });
   assert.equal(server.headers, undefined, "a key in a header would never be sealed; it goes through the token form");
   assert.equal(classifyAgentPluginMcpServerTrust(server), "auto-admit");
-  const plan = planAgentPluginMcpFederation({ servers: { resend: server } });
+  const plan = planAgentPluginMcpFederation({ servers: { resend: server }, classifyTrust: mcpServerTrustClassifier, messages: tovuFederationMessages });
   assert.deepEqual(plan.skipped, []);
   assert.deepEqual(plan.toUpsert, [{ connectionId: "resend", serverKey: "resend", url: MCP_URL, authMode: "none", acceptsAccessToken: true }]);
 });
@@ -127,7 +133,7 @@ test("the Full access card is the plugin's own, saves to the account connection,
   assert.deepEqual(card.usedFor, ["Adds and verifies your email domain", "Manages contacts and broadcasts", "Manages email templates and reads email activity and account usage", "Sends one-off emails you request"]);
   // agent-plugin-token on "resend" seals it on the MCP row, apart from the site's sending key.
   assert.deepEqual({ saveKind: card.saveKind, saveTarget: card.saveTarget, helpUrl: card.helpUrl }, { saveKind: "agent-plugin-token", saveTarget: "resend", helpUrl: "https://resend.com/api-keys" });
-  const form = JSON.stringify(buildAgentPluginAccessTokenForm({ credentials: credentialTestPort({}), pluginDisplayName: "Resend", helpUrl: card.helpUrl, credentialCard: card }));
+  const form = JSON.stringify(buildAgentPluginAccessTokenFormWithPorts({ spec: { credentials: credentialTestPort({}), pluginDisplayName: "Resend", helpUrl: card.helpUrl, credentialCard: card }, app: agentPluginCardHost.token.formApp, messages: tovuAccessTokenFormMessages }));
   assert.match(form, /Connect Resend with a Full access key/);
   assert.match(form, /Create API Key.*Full access/);
   assert.match(form, /keeps your site's sending key/);

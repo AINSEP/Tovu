@@ -9,17 +9,14 @@
  * This adapter preserves the environment name, boot clock and explicit runtime-mode policy.
  */
 import {
-  resolveConfiguredOrigin as resolveJiniConfiguredOrigin,
   planOriginBoot as planJiniOriginBoot,
-  type VerifiedOrigin,
   type OriginBootPlan,
 } from "@jini-ai/core/contracts/server/verified-origin";
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import type { RuntimeMode } from "@jini-ai/core/contracts/site/core-runtime-mode";
 import type { ISODateTime } from "@jini-ai/core/primitives";
 
-export type { OriginBootPlan } from "@jini-ai/core/contracts/server/verified-origin";
-export interface ConfiguredOriginOptions {
+interface ConfiguredOriginOptions {
   /** Defaults to the real `process.env`. Injectable so the refusal pipeline is unit-testable
    *  without mutating the process. */
   env?: Record<string, string | undefined>;
@@ -34,29 +31,6 @@ const NO_CONFIG_IN_PRODUCTION_WARNING =
   "refused, and the localhost dev-capability seed is never written in production runtime mode. " +
   "Public URLs (sitemap.xml, canonical, og:url, newsletter and magic links) stay relative or " +
   "unavailable until TOVU_PUBLIC_URL names this deployment's origin.";
-
-/**
- * Resolves TOVU_PUBLIC_URL with the composition root's boot timestamp.
- * Jini owns URL parsing, loopback refusal and origin construction; its owner file above explains
- * why raw ambiguous characters are checked before normalization, private intranet hosts remain
- * allowed and omitted optional port/basePath fields differ from explicit undefined.
- * Refuses malformed/non-HTTPS/userinfo/query/fragment/loopback values with one warning; unset or
- * blank values stay quiet. Returns undefined without throwing so malformed config cannot break boot.
- * @param required.now - ISO boot timestamp used as verifiedAt.
- * @returns Workspace-setting evidence or undefined (ADR-040's fail-closed absence).
- * @complexity O(configured URL length); warnings only, no request headers or storage effects.
- */
-export function resolveConfiguredOrigin(
-  required: { now: ISODateTime },
-  optional: ConfiguredOriginOptions = {},
-): VerifiedOrigin | undefined {
-  return resolveJiniConfiguredOrigin({
-    env: optional.env ?? process.env,
-    envVarName: "TOVU_PUBLIC_URL",
-    clock: { nowIso: () => required.now },
-    warn: optional.warn ?? ((message) => console.warn(message)),
-  });
-}
 
 /**
  * Pure boot decision; the composition root owns registration effects.

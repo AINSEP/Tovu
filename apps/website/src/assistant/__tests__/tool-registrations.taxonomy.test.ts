@@ -22,7 +22,8 @@ import {
   InMemoryTermRepo,
   noopStampWatermark,
 } from "@jini-ai/cms/taxonomy";
-import { assertRiskMetadataIsWirable, buildAssistantToolRegistrations } from "../tool-registrations.js";
+import { buildAssistantToolRegistrations } from "../tool-registrations.js";
+import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
 import { contributeTaxonomyTools } from "../../features/taxonomy/tool-registrations.js";

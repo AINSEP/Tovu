@@ -1,3 +1,4 @@
+import type { FeaturedImageView } from "@jini-ai/cms/public-http/http/site/render/template-render-data";
 import { FEATURED_IMAGE_MARKER_TYPE, markersOfType, substituteMarkers, withAddedId, withInnerContent, withInnerContentFinal, type EmbedMarker } from "@jini-ai/cms/widgets/markers";
 import { postAuthorForDisplay } from "@jini-ai/core/contracts/site/post-author";
 import { escapeHtml } from "@jini-ai/core/text";
@@ -87,12 +88,7 @@ export function injectPageTitle({ html, title }: { html: string; title: string }
  * `{ url, alt, width, height }` the Liquid/Handlebars tiers read as `post.featuredImage`
  * (`render.ts`'s `featuredImageView`), so both tiers show the identical image and alt text.
  */
-export interface StaticFeaturedImage {
-  readonly url: string;
-  readonly alt: string;
-  readonly width: number | null;
-  readonly height: number | null;
-}
+export type StaticFeaturedImage = Readonly<FeaturedImageView>;
 
 /** The `<img>` for a public cover. `width`/`height` reserve the box before the bytes arrive (no
  *  layout shift; the theme's CSS scales it with `height: auto`). Eager with high fetch priority, not

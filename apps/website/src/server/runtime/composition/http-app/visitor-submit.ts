@@ -10,7 +10,7 @@ import { createFormMediaCleanup } from '#src/features/forms/form-file-purge';
 import { analyticsProviderRouteDeps } from "../analytics-providers.js";
 import { analyticsSaltContext } from "#src/features/analytics/salt-context";
 import { reportAnalyticsForwardFailure } from "#src/features/analytics/warn";
-import { DEFAULT_GC_GRACE_MS } from "#src/features/media/index";
+import { DEFAULT_GC_GRACE_MS } from "@jini-ai/cms/media";
 import { createCommentsHostPorts } from "#src/features/comments/index";
 import { resolveCommentsIpHashSalt } from "@jini-ai/cms/comments/site/ip-hash-salt";
 import { registerCommentsSubmitRoute } from "../../../inbound/public-http/routes/site/comments-submit.js";

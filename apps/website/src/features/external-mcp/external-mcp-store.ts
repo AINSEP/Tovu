@@ -9,7 +9,6 @@ import * as hosted from "@jini-ai/mcp/federation/hosted";
 import type { HostedMcpStorePorts } from "@jini-ai/mcp/federation/hosted";
 import { externalMcpVaultPorts } from "./external-mcp-vault.js";
 
-
 // The operator-editable MCP roster store moved to `@jini-ai/mcp/federation/hosted` (EXTRACT-S5 H1b, source
 // blob 23042de1). This path binds Tovu's credential policy, vault ports and settings path ONCE and keeps
 // the existing export names.
@@ -48,12 +47,6 @@ export async function sealExternalMcpOAuthPayload(
   { deps, identity, payload }: { deps: Pick<ExternalMcpStoreDeps, "sealer" | "keyring">; identity: { workspaceId: string; serverId: string }; payload: ExternalMcpSealedOAuthPayload }, _optional = {},
 ): Promise<SealedExternalMcpOAuth> {
   return hosted.sealExternalMcpOAuthPayload({ deps: { sealer: deps.sealer, keyring: deps.keyring, ...externalMcpStorePorts }, identity, payload });
-}
-
-export function normalizeExternalMcpAccessToken(
-  { value, transport }: { value: unknown; transport: string }, _optional = {},
-): string {
-  return hosted.normalizeExternalMcpAccessToken({ value, transport, credential: externalMcpStorePorts.credential }, _optional);
 }
 
 export async function saveExternalMcpServer(

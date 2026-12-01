@@ -90,7 +90,7 @@ export const FS_ROOT_IDS = ["repo", "site", "custom"] as const;
 
 export type FsRootId = (typeof FS_ROOT_IDS)[number];
 
-export interface FsRootDescriptor {
+interface FsRootDescriptor {
   readonly id: FsRootId;
   /** Model-facing explanation of what lives here — folded into the tool schema's enum description. */
   readonly description: string;
@@ -116,7 +116,7 @@ export const FS_ROOT_DESCRIPTORS: readonly FsRootDescriptor[] = [
   },
 ];
 
-export interface ResolveFsRootsOptional {
+interface ResolveFsRootsOptional {
   /** Booted site directory — never derived from process cwd or env in a request. */
   readonly siteDir: string;
   /** Which workspace's persisted `custom` root to resolve (`custom-root-store.ts` keys its map by

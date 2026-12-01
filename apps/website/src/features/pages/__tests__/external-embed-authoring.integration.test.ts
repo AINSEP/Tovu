@@ -1,4 +1,4 @@
-import { bindPagesToolHost } from "#src/features/pages/tool-host";
+import { pagesToolHost } from "#src/features/pages/tool-host";
 import { createPageHtmlStatements } from "#src/features/pages/html-document-store.sqlite";
 import { restoredEntryRefs } from "@jini-ai/cms/pages/html-inverse";
 import { warnUnindexedEntryRef } from "#src/contracts/core/entry-refs/unindexed-ref-warning";
@@ -18,7 +18,7 @@ test('H2: guidance points to plugin embeds, and owner-authorized page HTML is st
   const clock = { nowMs: () => Date.parse('2026-10-31T00:00:00Z') };
   await kernel.run(q => q.insertInto('posts').values({ id: 'booking', workspace_id: 'site', title: 'Book', slug: 'book', kind: 'page', body_format: 'html', body_html: '<section data-agent-element="booking"></section>', body_json: null, status: 'draft', updated_at: '2026-10-31T00:00:00Z', version: 1, ext: '{}' }).execute());
   const deps = { workspaceId: 'site', authorize: async () => ({ allowed: true as const, reason: 'matched' as const }), postRepo: postRepoFor({ kernel, mediaAccessEvidence: createMediaAccessEvidence() }, {}), ...pageHtmlChangeTestDeps(), pagesHtmlStore: (scope: { workspaceId: string; postId: string }) => new SqlPagesHtmlDocumentStore({ scope, deps: { statements: createPageHtmlStatements({ kernel }), clock, reportUnindexedRef: warnUnindexedEntryRef, restoredEntryRefs: (required: Omit<Parameters<typeof restoredEntryRefs>[0], "report">) => restoredEntryRefs({ ...required, report: warnUnindexedEntryRef })} }) };
-  const tools = buildPagesRegistrations({ deps: deps, host: bindPagesToolHost({}) });
+  const tools = buildPagesRegistrations({ deps: deps, host: pagesToolHost });
   const embed = '<div class="vendor-inline-widget" data-url="https://book.vendor.test/owner/meeting"></div><script async src="https://assets.vendor.test/widget.js"></script>';
   const context = (input: unknown) => ({ executionId: crypto.randomUUID(), principal: { id: 'owner' }, run: { id: 'chat' }, input, signal: new AbortController().signal });
   for (const name of ['pages_write_html', 'pages_write_region']) {
@@ -32,7 +32,7 @@ test('H2: guidance points to plugin embeds, and owner-authorized page HTML is st
     assert.equal(saved.body_format, 'html');
     assert.equal(saved.body_html, `<section data-agent-element="booking">${embed}</section>`);
   }
-  const denied = buildPagesRegistrations({ deps: { ...deps, authorize: async () => ({ allowed: false, reason: 'insufficient_permission' }) }, host: bindPagesToolHost({}) });
+  const denied = buildPagesRegistrations({ deps: { ...deps, authorize: async () => ({ allowed: false, reason: 'insufficient_permission' }) }, host: pagesToolHost });
   for (const name of ['pages_write_html', 'pages_write_region']) {
     await assert.rejects(denied.find(tool => tool.descriptor.id === name)!.handler(context({ id: 'booking', regionId: 'booking', html: '<p>unauthorized</p>' }), {}));
   }

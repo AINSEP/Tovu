@@ -1,17 +1,15 @@
-import { dirname } from "node:path";
 import { mkdirSync } from "node:fs";
-import * as fsPromises from "node:fs/promises";
 
 import { createSqliteRoutineStore } from "@jini-ai/daemon/routines/sqlite";
 import type { RoutineDurablePersistence, RoutineService, RoutineStore } from "@jini-ai/daemon";
 import type { RoutineAvailability } from "@tovu/contracts/routines";
 import { closeSqliteConnection, sqliteKernel, type NativeSqliteDatabase } from "#src/platform/db/kernel/drivers/sqlite";
 import { openRoutinesDb, type OpenRoutinesSqlite } from "#src/platform/db/sqlite/routines-db";
-import { routinesPaths, type RoutinesPaths } from "./routines-paths.js";
+import { routinesPaths } from "./routines-paths.js";
 
 /**
- * @file The routine host's lifecycle edges: open the sidecar, close it in the safe order, and write
- * the desktop beacon. Composition (`assistant-routines.ts`) wires these; nothing here reads env or
+ * @file The routine host's lifecycle edges: open the sidecar and close it in the safe order.
+ * Composition (`assistant-routines.ts`) wires these; nothing here reads env or
  * a singleton, so every boot shape can be tested with fakes.
  */
 
@@ -22,7 +20,7 @@ type SqliteKernelOf = (required: { source: NativeSqliteDatabase }) => unknown;
 type CreateStore = (required: { db: NativeSqliteDatabase; scope: string }, optional: { now: () => number; newId: () => string; holderId: string })
   => { store: RoutineStore; persistence: RoutineDurablePersistence };
 
-export interface OpenRoutineSidecarRequired {
+interface OpenRoutineSidecarRequired {
   contentDbPath: string;
   openSqlite: OpenRoutinesSqlite;
   /** `@jini-ai/db/migrate`'s runner, injected into Jini's `migrateJiniRoutines` (the `migrate` port). */
@@ -36,9 +34,9 @@ export interface OpenRoutineSidecarRequired {
   newId: () => string;
 }
 
-export type OpenRoutineSidecarResult =
-  | { ok: true; handle: NativeSqliteDatabase; store: RoutineStore; persistence: RoutineDurablePersistence; paths: RoutinesPaths; close: () => void }
-  | { ok: false; availability: Extract<RoutineAvailability, "error">; paths: RoutinesPaths };
+type OpenRoutineSidecarResult =
+  | { ok: true; handle: NativeSqliteDatabase; store: RoutineStore; persistence: RoutineDurablePersistence; close: () => void }
+  | { ok: false; availability: Extract<RoutineAvailability, "error"> };
 
 /**
  * Opens `<dirname(contentDbPath)>/ops/routines.db` on its own connection and migrates it BEFORE the
@@ -61,17 +59,17 @@ export async function openRoutineSidecar(
     await migrate({ kernel: kernelOf({ source: handle }), runMigrations }, {});
     const { store, persistence } = createStore({ db: handle, scope }, { now, newId, holderId });
     const owned = handle;
-    return { ok: true, handle: owned, store, persistence, paths, close: () => closeConnection(owned) };
+    return { ok: true, handle: owned, store, persistence, close: () => closeConnection(owned) };
   } catch (error) {
     log({ event: "routine-sidecar-open-failed", error });
     if (handle) {
       try { handle.close(); } catch (closeError) { log({ event: "routine-sidecar-close-failed", error: closeError }); }
     }
-    return { ok: false, availability: "error", paths };
+    return { ok: false, availability: "error" };
   }
 }
 
-export interface CloseRoutineHostRequired {
+interface CloseRoutineHostRequired {
   service: Pick<RoutineService, "quiesce" | "drainActive" | "stop">;
   persistence: Pick<RoutineDurablePersistence, "listInFlight" | "markInterrupted">;
   holderId: string;
@@ -119,41 +117,5 @@ export async function closeRoutineHost(
     await step("routine-stop-failed", () => service.stop({}, { releaseLease: true }));
   } finally {
     close();
-  }
-}
-
-export interface BeaconFs {
-  mkdir: (dir: string, options: { recursive: true }) => Promise<unknown>;
-  writeFile: (file: string, text: string) => Promise<unknown>;
-  rename: (from: string, to: string) => Promise<unknown>;
-  rm: (file: string) => Promise<unknown>;
-}
-
-const nodeBeaconFs: BeaconFs = {
-  mkdir: (dir, options) => fsPromises.mkdir(dir, options),
-  writeFile: (file, text) => fsPromises.writeFile(file, text, "utf8"),
-  rename: (from, to) => fsPromises.rename(from, to),
-  rm: (file) => fsPromises.rm(file, { force: true }),
-};
-
-/**
- * Writes `{ v:1, enabled, updatedAt }` via temp file + rename so the desktop reader never sees a torn
- * file. The beacon is a hint written after a commit: a failure is a diagnostic only, because throwing
- * here would misreport a write the store already committed.
- */
-export async function writeRoutineBeacon(
-  { path, enabled, now, fs = nodeBeaconFs }: { path: string; enabled: number; now: () => number; fs?: BeaconFs },
-  { log = defaultLog }: { log?: Log } = {},
-): Promise<{ ok: boolean }> {
-  const temp = `${path}.tmp`;
-  try {
-    await fs.mkdir(dirname(path), { recursive: true });
-    await fs.writeFile(temp, JSON.stringify({ v: 1, enabled, updatedAt: now() }));
-    await fs.rename(temp, path);
-    return { ok: true };
-  } catch (error) {
-    log({ event: "routine-beacon-write-failed", error });
-    await fs.rm(temp).catch(() => undefined);
-    return { ok: false };
   }
 }

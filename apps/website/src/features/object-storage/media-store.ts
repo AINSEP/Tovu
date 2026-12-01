@@ -1,4 +1,4 @@
-import { readMediaStoreEnvChoice, selectMediaBlobStore, type BlobStorePort, type MediaObjectStorePorts as JiniMediaObjectStorePorts, type MediaStoreEnvChoice } from "@jini-ai/cms/media";
+import { selectMediaBlobStore, type BlobStorePort, type MediaObjectStorePorts as JiniMediaObjectStorePorts } from "@jini-ai/cms/media";
 import type { PluginDeployHostKit as DeployHostKit } from "@jini-ai/devops/deploy";
 import { createLocalFsObjectStore, type ObjectStoreEnvDeclaration } from "@jini-ai/platform/object-store";
 import type { SiteObjectStoreProvider } from "@jini-ai/platform/object-store/site/registry";
@@ -31,16 +31,8 @@ export type TovuObjectStoreProvider = SiteObjectStoreProvider<ObjectStoreHost>;
 export type MediaObjectStorePorts = JiniMediaObjectStorePorts<ObjectStoreHost>;
 
 /**
- * Reads and validates `TOVU_MEDIA_BLOB_STORE`; messages are the ones operators already know.
- * @throws {Error} Unknown backend, or a declared selector without every required variable.
- */
-export function readMediaStoreEnv(required: { readonly env: Readonly<Record<string, string | undefined>> }, optional: { readonly envDeclarations?: readonly ObjectStoreEnvDeclaration[] } = {}): MediaStoreEnvChoice {
-  return readMediaStoreEnvChoice({ env: required.env, envName: MEDIA_OBJECT_STORE_ENV }, optional);
-}
-
-/**
  * Builds the media blob store rooted at `uploadsDir` for the local choice.
- * @throws {Error} See {@link readMediaStoreEnv}.
+ * @throws {Error} Invalid storage choices or missing declared variables are refused by Jini selection.
  */
 export function createMediaBlobStore(
   required: { readonly uploadsDir: string; readonly env: Readonly<Record<string, string | undefined>>; readonly ports: () => MediaObjectStorePorts },

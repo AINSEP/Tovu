@@ -38,7 +38,7 @@ import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { asyncRoute } from "../../../platform/express/async-route.js";
 import { allowsLocalOwnerSignInRequest, bootLocalOwnerSignIn, type LocalOwnerSignInPolicy } from "../../runtime/boot/local-owner-signin.js";
-import { DEFAULT_OWNER_PASSWORD } from "#src/features/identity/wiring";
+import { DEFAULT_OWNER_PASSWORD } from "#src/platform/site-dir/index";
 import { callerMayManageUserTrash, principalHoldsBuiltinAdminRole, principalHoldsOwnerWildcard } from "@jini-ai/user-management/identity/delete-user-service";
 import { canPublishToLive } from "@jini-ai/cms/publish/content/live-site-policy";
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";

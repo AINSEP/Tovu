@@ -8,7 +8,7 @@ import test from 'node:test';
 // Test the changed Jini source without a build or a change to the published package map.
 import { handleList } from './project-ipc.catalog.ts';
 import { handleStart } from './project-ipc.server.ts';
-import { writeTrackedSites } from './tracked-sites.ts';
+import { writeTrackedSites } from "./test-support/tracked-sites.ts";
 import { createSitesWorkspace } from './shared-sites.ts';
 import { createKeyedSerializer } from '@jini-ai/sidecar/supervisor';
 import { buildServeEnv } from './tovu-server.ts';

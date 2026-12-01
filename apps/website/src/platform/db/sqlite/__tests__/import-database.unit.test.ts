@@ -1,3 +1,5 @@
+import { importWorkerLaunch } from "@jini-ai/devops/backup/site/import-database";
+import { IMPORT_DATABASE_HELPER_STEM } from "#src/features/site-backup/import-database";
 import fsPromises from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import assert from "node:assert/strict";
@@ -9,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
-import { importWorkerLaunch, rebuildImportDatabase, type RebuildImportDatabaseOptions } from "#src/server/runtime/composition/site-portability";
+import { rebuildImportDatabase, type RebuildImportDatabaseOptions } from "#src/server/runtime/composition/site-portability";
 
 /**
  * @file The parent side of the hostile-SQLite import helper, with the space probe, limits and the
@@ -74,9 +76,9 @@ function writeOutputs(root: string, { bytes = Buffer.from("rebuilt") }: { bytes?
 }
 
 test("the helper launch runs the TypeScript source through tsx and a build's JavaScript directly, both with a heap ceiling", () => {
-  const source = importWorkerLaunch({ moduleUrl: "file:///app/src/features/site-backup/import-database.ts" });
+  const source = importWorkerLaunch({ helperStem: IMPORT_DATABASE_HELPER_STEM, moduleUrl: "file:///app/src/features/site-backup/import-database.ts" });
   assert.deepEqual(source, { helper: fileURLToPath("file:///app/src/features/site-backup/import-database/repo.sqlite.ts"), execArgv: ["--import", "tsx", "--max-old-space-size=512"] });
-  const built = importWorkerLaunch({ moduleUrl: "file:///app/dist/features/site-backup/import-database.js" });
+  const built = importWorkerLaunch({ helperStem: IMPORT_DATABASE_HELPER_STEM, moduleUrl: "file:///app/dist/features/site-backup/import-database.js" });
   assert.deepEqual(built, { helper: fileURLToPath("file:///app/dist/features/site-backup/import-database/repo.sqlite.js"), execArgv: ["--max-old-space-size=512"] });
 });
 

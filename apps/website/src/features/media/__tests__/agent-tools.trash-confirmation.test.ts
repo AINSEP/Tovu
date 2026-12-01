@@ -1,3 +1,4 @@
+import type { MediaToolDeps } from "@jini-ai/cms/media";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
@@ -6,11 +7,10 @@ import type { SurfaceEmitter, ToolExecutionContext, ToolRegistration } from "@ji
 import { ForbiddenError } from "@jini-ai/cms/core";
 
 import { createSurfaceExchangeStore, type SurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
-import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, InMemoryMediaRepo } from "../index.js";
+import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, InMemoryMediaRepo } from "@jini-ai/cms/media";
 import { makeRemoveMediaDouble, type RecordedMediaRemoval } from "./remove-media-double.js";
 import {
   buildMediaRegistrationsForTovu,
-  type MediaToolDeps,
   type MediaTrashToolDeps,
 } from "../tool-registrations.js";
 import type { MediaPublicUrlDeps } from "@jini-ai/cms/media/site/contracts";
@@ -53,8 +53,8 @@ function makeDeps(options: { allow?: boolean; allowedPermissions?: string[]; med
   };
 }
 
-function buildRegistrations(deps: MediaToolDeps & MediaPublicUrlDeps & MediaTrashToolDeps, surfaceExchanges: SurfaceExchangeStore): Map<string, ToolRegistration> {
-  return new Map(buildMediaRegistrationsForTovu({ routeDeps: deps, surfaces: { surfaceExchanges } }).map((r) => [r.descriptor.id, r]));
+function buildRegistrations(deps: MediaToolDeps & MediaPublicUrlDeps & MediaTrashToolDeps, _surfaceExchanges: SurfaceExchangeStore): Map<string, ToolRegistration> {
+  return new Map(buildMediaRegistrationsForTovu({ routeDeps: deps }).map((r) => [r.descriptor.id, r]));
 }
 
 function tool(registrations: Map<string, ToolRegistration>, id: string): ToolRegistration {

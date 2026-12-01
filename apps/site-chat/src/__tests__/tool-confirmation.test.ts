@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { confirmSiteAssistantTool, parseToolConfirmation } from '../tool-confirmation';
+import { parseToolConfirmation } from '../tool-confirmation';
 import type { ToolConfirmationDirective } from '@jini-ai/core/contracts/site/client-directives';
 import { createSiteAssistantTransport } from '../site-assistant-transport';
 
@@ -26,40 +26,6 @@ test('only a bounded typed server directive narrows; text, malformed data and ex
     { ...directive, challengeId: 5 }, { ...directive, title: null }, { ...directive, title: 'a'.repeat(201) },
     { ...directive, summary: null }, { ...directive, summary: 'a'.repeat(241) }]) assert.equal(parseToolConfirmation({ value }), null);
   assert.ok(parseToolConfirmation({ value: { ...directive, summary: 'a'.repeat(240) } }));
-});
-
-test('a click posts only ID and literal allow, relative with same-origin mode, no redirect or retry', async () => {
-  for (const allow of [true, false]) {
-    let calls = 0;
-    const send = (async (url, options) => {
-      calls++;
-      assert.equal(url, '/api/site-assistant/confirm');
-      assert.equal(options?.method, 'POST');
-      assert.equal(options?.mode, 'same-origin');
-      assert.equal(options?.redirect, 'error');
-      assert.deepEqual(JSON.parse(options?.body as string), { challengeId: directive.challengeId, allow });
-      assert.ok(options?.signal);
-      return new Response('{}', { status: allow ? 200 : 400 });
-    }) as typeof fetch;
-    assert.equal(await confirmSiteAssistantTool({ challengeId: directive.challengeId, allow }, { fetch: send }), allow);
-    assert.equal(calls, 1);
-  }
-  assert.equal(await confirmSiteAssistantTool({ challengeId: directive.challengeId, allow: true }, { fetch: async () => { throw new Error('offline'); } }), false);
-});
-
-test('two widget instances supply their own live confirmation credentials', async () => {
-  const seen: string[] = [];
-  const send: typeof fetch = async (_url, options) => {
-    seen.push(new Headers(options?.headers).get('x-frontend-tab')!);
-    return new Response('{}');
-  };
-  let first = 'first';
-  const decide = { challengeId: directive.challengeId, allow: true };
-  await confirmSiteAssistantTool(decide, { fetch: send, headers: () => ({ 'x-frontend-tab': first }) });
-  await confirmSiteAssistantTool(decide, { fetch: send, headers: () => ({ 'x-frontend-tab': 'second' }) });
-  first = 'rotated';
-  await confirmSiteAssistantTool(decide, { fetch: send, headers: () => ({ 'x-frontend-tab': first }) });
-  assert.deepEqual(seen, ['first', 'second', 'rotated']);
 });
 
 test('live challenges stay out of events, completed transcripts and the next provider history', async () => {
@@ -97,20 +63,4 @@ test('without a renderer a challenge remains non-persistent, and late challenges
     await finished;
     assert.equal(prompts.length, onToolConfirmation ? 2 : 0);
   }
-});
-
-test('confirmation defaults to the browser fetch and sends only same-origin JSON credentials', async t => {
-  const send = t.mock.method(globalThis, 'fetch', async (_url: Parameters<typeof fetch>[0], _init?: RequestInit) =>
-    new Response(null, { status: 204 }));
-  const timeout = t.mock.method(AbortSignal, 'timeout');
-  assert.equal(await confirmSiteAssistantTool({ challengeId: directive.challengeId, allow: false }), true);
-  assert.deepEqual(timeout.mock.calls.map(call => call.arguments), [[10_000]]);
-  assert.deepEqual(send.mock.calls.map(call => call.arguments), [[
-    '/api/site-assistant/confirm', {
-      method: 'POST', mode: 'same-origin', redirect: 'error', credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ challengeId: directive.challengeId, allow: false }),
-      signal: timeout.mock.calls[0]!.result,
-    },
-  ]]);
 });

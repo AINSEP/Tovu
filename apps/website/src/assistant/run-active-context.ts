@@ -1,22 +1,7 @@
 /**
- * @file The agent daemon's `GET /api/active` — the route `@jini-ai/mcp`'s `get_active_context` tool
- * and its active-resource read call, answered from the admin screen each live run was started from.
- *
- * Run-start screen context is already known; use it instead of requiring a separate client POST
- * to populate the generic active-context pointer.
- *
- * Which run: `GET /api/active` carries no run id, so the route cannot tell which run is asking. It therefore answers only
- * when every live run's screen agrees, and `{active: false}` when two live runs were sent from
- * different screens: an ambiguous answer is reported as none, never as another conversation's
- * screen. The run's own prompt carries its exact screen either way (`buildPageContextPromptBlock`).
- *
- * Age: a recording older than http-kit's `ACTIVE_CONTEXT_TTL_MS` is ignored, matching the 5-minute
- * contract `get_active_context`'s own description states.
- *
- * Trust: every value comes from the browser via `readRunPageContext`, already validated and capped.
- *
- * The per-run store itself is `@jini-ai/daemon/http`'s `createRunActiveContextStore`; this file is the
- * Express mount only.
+ * @file Authenticated daemon mount for the browser screen validated by readRunPageContext.
+ * The composition root supplies Jini's createRunActiveContextStore; its multi-run agreement
+ * and expiry rules live in packages/daemon/src/http/run-active-context.ts.
  */
 import type { Express } from "express";
 import type { RunActiveContextStore } from "@jini-ai/daemon/http";

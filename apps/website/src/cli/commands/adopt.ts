@@ -53,7 +53,7 @@ import { resolveDirectoryTarget } from "@jini-ai/platform/fs";
  * reason-to-exit-code mapping lives.
  */
 
-export interface RunAdoptCommandInput {
+interface RunAdoptCommandInput {
   dir: string;
   name?: string;
   dryRun?: boolean;

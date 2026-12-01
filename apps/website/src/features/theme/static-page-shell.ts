@@ -143,15 +143,14 @@ function pageShellMissMessage({ themeId, candidate }: { themeId: string; candida
 export function resolveStaticTierPageShellFallback(
   required: {
     theme: DiscoveredTheme;
-    post: { kind: "post" | "page"; bodyFormat: "doc" | "html"; templateChoice?: string | null };
+    post: { kind: "post" | "page"; templateChoice?: string | null };
   },
   _optional: Record<string, never> = {}
 ): string | undefined {
   const { theme, post } = required;
   if (theme.manifest.tier !== "static") return undefined;
   // `kind` only — the `bodyFormat === "html"` half of this gate was removed 2026-09-16, see the
-  // WIDENED note on this function's own doc. `bodyFormat` is not read at all now, and the parameter
-  // keeps it only because callers pass whole records.
+  // WIDENED note on this function's own doc. Both body formats follow this same gate.
   if (post.kind !== "page") return undefined;
   // 2026-09-23: a bare Page (`isBarePageChoice`) never gets a theme's page shell either — the owner's
   // ruling is NO theme chrome for `""`, and a page shell IS theme chrome. `renderTemplateBranchIfEligible`

@@ -25,7 +25,8 @@ import { toolMetadata } from '@jini-ai/core/tool-metadata/custom-credentials';
 import { customCredentialsAgentToolCatalog } from '../agent-tools.js';
 import type { CustomCredentialSecretCards, CustomCredentialToolHost, CustomCredentialToolPorts } from '@jini-ai/integrations/credentialed-http/tools';
 import { createCustomCredential, resolveCustomCredentialByLabel } from '../store.js';
-import { createApiCredentialSaveToolHandlers, createCustomCredentialsToolRegistrations, type CustomCredentialsToolDeps } from '../tool-registrations.js';
+import { createCredentialSaveHandlers, createCredentialToolRegistrations } from '@jini-ai/integrations/credentialed-http/tools';
+import { bindTovuCredentialToolOperations, type CustomCredentialsToolDeps } from '../tool-registrations.js';
 import { credentialToolDeps, ctx, fixedExchanges, oldEntryHashes } from './extract-s8-c2p2-pins.support.js';
 
 /** Recorded on the unmodified code (Tovu 3aa67be7) by the C2 part 2 builder; still required.
@@ -134,7 +135,7 @@ async function acmeDeps({ log, authorizeCalls }: { log: string[]; authorizeCalls
 
 function registrations(deps: CustomCredentialsToolDeps, ports: CustomCredentialToolPorts, exchangesPrefix = 'acme'): Map<string, ToolRegistration> {
   const exchanges = fixedExchanges(exchangesPrefix);
-  return new Map(createCustomCredentialsToolRegistrations({ routeDeps: deps, surfaces: { surfaceExchanges: exchanges }, host: ACME_HOST, ports })
+  return new Map(createCredentialToolRegistrations({ routeDeps: deps, operations: bindTovuCredentialToolOperations({ routeDeps: deps, surfaces: { surfaceExchanges: exchanges } }), host: ACME_HOST, ports })
     .map(registration => [registration.descriptor.id, registration]));
 }
 
@@ -191,7 +192,7 @@ const registrationsExchanges = new Map<string, ReturnType<typeof fixedExchanges>
 function deleteTools(deps: CustomCredentialsToolDeps, ports: CustomCredentialToolPorts, prefix: string): Map<string, ToolRegistration> {
   const exchanges = fixedExchanges(prefix);
   registrationsExchanges.set(prefix, exchanges);
-  return new Map(createCustomCredentialsToolRegistrations({ routeDeps: deps, surfaces: { surfaceExchanges: exchanges }, host: ACME_HOST, ports })
+  return new Map(createCredentialToolRegistrations({ routeDeps: deps, operations: bindTovuCredentialToolOperations({ routeDeps: deps, surfaces: { surfaceExchanges: exchanges } }), host: ACME_HOST, ports })
     .map(registration => [registration.descriptor.id, registration]));
 }
 
@@ -294,7 +295,7 @@ async function rotateWithProbe({ status, seen = { stores: [], reporters: [], rep
     { workspaceId: deps.workspaceId, label: ACME_CARD.label, category: 'ops', baseUrl: ACME_CARD.baseUrl, connection: { token: 'acme-old-key' } });
   const port = acmeRequestPort({ log });
   const exchanges = fixedExchanges('acme-rot');
-  const { rotate } = createApiCredentialSaveToolHandlers({ routeDeps: deps, surfaces: { surfaceExchanges: exchanges }, host: ACME_HOST,
+  const { rotate } = createCredentialSaveHandlers({ routeDeps: deps, operations: bindTovuCredentialToolOperations({ routeDeps: deps, surfaces: { surfaceExchanges: exchanges } }), surfaces: { surfaceExchanges: exchanges }, host: ACME_HOST,
     ports: { credentialedRequest: { ...port, probe: async (input) => { probes.push(input); return status; } } }, cards: recordingCards(seen) });
   let emitted = '';
   const tokensAtEmission: (string | undefined)[] = [];

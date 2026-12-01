@@ -1,3 +1,5 @@
+import { isObject } from "@jini-ai/cms/public-http/http/site/render/value-readers";
+import type { DeclaredScript } from "@jini-ai/core/contracts/site/cookie-consent";
 import { validateScripts } from "@jini-ai/cookie-consent/policy";
 import type { ThemeSlotDescriptor } from "@jini-ai/core/contracts/site/core-theme-slots";
 import { type ThemeManifest, type ThemeBuildInfo, type ThemeTier } from "./render-contract.js";
@@ -7,7 +9,7 @@ import type { JsonObject, JsonValue } from "@jini-ai/core/primitives";
 import { GENERATED_THEME_DIRS, isSourceDirGeneratedConflict } from "./theme-file-policy.js";
 import { parseTemplateFor } from "@jini-ai/cms/themes/template-applicability";
 import { rejectTemplateFor } from "@jini-ai/cms/themes/template-applicability";
-import { isObject, parseOptionalStringArray, parseTier, parseOptionalString, parseThemeBuildInfo, resolveThemeScripts, readJson } from "./theme-manifest-fields.js";
+import { parseOptionalStringArray, parseTier, parseOptionalString, parseThemeBuildInfo, resolveThemeScripts, readJson } from "./theme-manifest-fields.js";
 
 
 /**
@@ -24,7 +26,7 @@ function parseSlotHonorsCurrentPage(raw: Readonly<Record<string, unknown>>): boo
 function parseSlotVariants(raw: Readonly<Record<string, unknown>>): Record<string, string> | undefined {
   if (!isObject(raw.variants)) return undefined;
   const variants = Object.fromEntries(
-    Object.entries(raw.variants).filter(([, v]) => typeof v === "string").map(([k, v]) => [k, String(v)])
+    Object.entries(raw.variants).filter((entry): entry is [string, string] => typeof entry[1] === "string")
   );
   return Object.keys(variants).length > 0 ? variants : undefined;
 }
@@ -61,7 +63,7 @@ function parseSlots({ value }: { value: JsonValue | undefined }, _optional = {})
  * for the checks that read more than one field at a time, and {@link parseThemeManifest} for the
  * try/catch this sits inside).
  */
-function parseRawManifestFields({ raw, id }: { raw: Readonly<JsonObject>; id: string }, _optional = {}): ThemeManifest {
+function parseRawManifestFields({ raw, id, scripts }: { raw: Readonly<JsonObject>; id: string; scripts: DeclaredScript[] }, _optional = {}): ThemeManifest {
   const resolvedId = String(raw.id ?? id);
   const templates = parseOptionalStringArray({ value: raw.templates });
   return {
@@ -76,7 +78,7 @@ function parseRawManifestFields({ raw, id }: { raw: Readonly<JsonObject>; id: st
     description: parseOptionalString({ value: raw.description }),
     fonts: parseOptionalStringArray({ value: raw.fonts }),
     fontStylesheets: parseOptionalStringArray({ value: raw.fontStylesheets }),
-    scripts: resolveThemeScripts({ manifest: { id: resolvedId, scripts: validateScripts({ scripts: raw.scripts }).scripts } }),
+    scripts: resolveThemeScripts({ manifest: { id: resolvedId, scripts } }),
     regions: parseOptionalStringArray({ value: raw.regions }),
     // Publisher-authored flags must never disable template lint: the allowlist is the boundary
     // between authored templates and the worker. Liquid and Handlebars both enforce it;
@@ -119,8 +121,6 @@ function validateCompiledBuildManifest(build: ThemeBuildInfo, tier: ThemeTier): 
     errors.push(
       `theme.json build.sourceDir '${build.sourceDir}' must not name or contain a generated theme directory (${GENERATED_THEME_DIRS.join(", ")})`
     );
-  } else {
-    // The source directory has no generated-directory conflict.
   }
   if (!build.artifactHashes || Object.keys(build.artifactHashes).length === 0) {
     errors.push("theme.json build.artifactHashes is required when build.source is 'compiled'");
@@ -166,8 +166,9 @@ export function parseThemeManifest({ themeDir, id }: { themeDir: string; id: str
   try {
     const raw = readJson({ path: join(themeDir, "theme.json") });
     if (!isObject(raw)) throw new Error("theme.json is not an object");
-    const manifest = parseRawManifestFields({ raw, id });
-    return { manifest, errors: [...validateManifestCrossFields({ manifest, id }), ...validateScripts({ scripts: raw.scripts }).problems] };
+    const scripts = validateScripts({ scripts: raw.scripts });
+    const manifest = parseRawManifestFields({ raw, id, scripts: scripts.scripts });
+    return { manifest, errors: [...validateManifestCrossFields({ manifest, id }), ...scripts.problems] };
   } catch (err) {
     return { manifest: emptyThemeManifest({ id }), errors: [`theme.json: ${(err as Error).message}`] };
   }

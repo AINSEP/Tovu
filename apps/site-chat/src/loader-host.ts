@@ -1,9 +1,9 @@
-import { loadSiteAssistantState } from './session-store';
+import { siteAssistantSessionStore } from './session-store';
 import { readSiteChatComparisonVariant } from './site-chat-comparison';
 
 type SiteChatLoaderOptions = {
   document?: Document; location?: Pick<Location, 'hash' | 'search'>; events?: Pick<Window, 'addEventListener'>;
-  loadState?: typeof loadSiteAssistantState;
+  loadState?: typeof siteAssistantSessionStore.load;
 };
 
 /** Product bindings only. The build entry supplies Jini after its additive entries are built.
@@ -53,7 +53,7 @@ function prepareSiteChatLoadIntent({ document, root, button, location }: {
 }, options: Pick<SiteChatLoaderOptions, 'loadState'> = {}) {
   const comparisonVariant = readSiteChatComparisonVariant({ document });
   const vanilla = (comparisonVariant ?? button.dataset.widget) === 'vanilla';
-  const resume = (options.loadState ?? loadSiteAssistantState)().open;
+  const resume = (options.loadState ?? siteAssistantSessionStore.load)({}).open;
   const deepLink = location.hash === '#open-chat' || new URLSearchParams(location.search).get('open-chat') === '1';
   if (resume || deepLink) root.dataset.chatOpen = 'true';
   const widget = vanilla ? 'site-assistant-vanilla' : 'site-assistant';

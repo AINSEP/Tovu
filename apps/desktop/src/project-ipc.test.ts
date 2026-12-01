@@ -25,7 +25,8 @@ import { handleOpenExternal, handleStart, handleStop } from "./project-ipc.serve
 import { handleRename } from "./project-ipc.rename.ts";
 import { createChildTransitions } from "@jini-ai/sidecar/supervisor";
 import type { ProjectIpcDeps } from "./project-ipc.types.ts";
-import { SITE_ORIGIN, sitesFilePath, trackSite, readTrackedSites, writeTrackedSites } from "./tracked-sites.ts";
+import { SITE_ORIGIN, sitesFilePath, trackSite, readTrackedSites } from "./tracked-sites.ts";
+import { writeTrackedSites } from "./test-support/tracked-sites.ts";
 import { classifySiteDir, classifySiteDirSafely } from "./site-dir-store.ts";
 import { createSitesWorkspace } from "./shared-sites.ts";
 import { createSiteFolders } from "./site-folders.ts";

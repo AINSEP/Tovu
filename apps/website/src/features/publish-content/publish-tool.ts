@@ -17,10 +17,7 @@ import { applyPublishCriteria, parsePublishContentToolInput, preparePublishConfi
 export const publishContentFromTool = createPublishContentFromTool<PublishContentToolDeps, TovuPublishPorts>({
   host: {
     resolveRuntimeMode,
-    resolveCredential: ({ deps, input }) => resolvePublishDestinationCredential({ deps: {
-      repo: deps.publishContentPeerRepo,
-      sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, httpClient: deps.publishContentPeerHttpClient,
-    }, input }),
+    resolveCredential: resolvePublishDestinationCredential,
     planPublishToPeer,
     peerTransport: { confirmPeerImport, executePeerImport },
     ui: { applyPublishCriteria, parsePublishContentToolInput, preparePublishConfirmation, toPublishReportRows },

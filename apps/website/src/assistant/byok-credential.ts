@@ -11,7 +11,7 @@ import { createStoredExecutionCredentialPort as createJiniStoredExecutionCredent
 import { resolveExecutionCredential, type AdminExecutionCredentialRepoPort } from "./execution-credential-store.js";
 import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 
-export interface StoredExecutionCredentialPortDeps {
+interface StoredExecutionCredentialPortDeps {
   repo: AdminExecutionCredentialRepoPort;
   sealer: SecretSealerPort;
 }

@@ -22,7 +22,7 @@ import { TOVU_AGENT_PLUGIN_IDENTITY_READ } from "./identity-read-policy.js";
 export const AGENT_PLUGIN_HOST_TOOL_PERMISSIONS = { use: "admin.assistant.use", enable: "admin.plugins.enable" } as const;
 
 /** Ends each `agent_plugin_<id>` description: how the assistant reaches the plugin's admin screen. */
-export const AGENT_PLUGIN_TOOL_NAVIGATION =
+const AGENT_PLUGIN_TOOL_NAVIGATION =
   "For viewing this plugin's admin screen, use page.navigate with its entity target, then discover and click its details handle.";
 
 /** This product's host text for the moved tools: plugin-tool navigation and the search tool's host tool names. */
@@ -35,17 +35,17 @@ export const AGENT_PLUGIN_HOST_TOOL_MESSAGES = {
   },
 } as const satisfies HostToolMessages;
 
-/** Today's positional lifecycle functions, called with the object arguments the port names. */
+/** The lifecycle owner's object-shaped reads, shared by the host-tools port table. */
 const lifecycle: HostToolsLifecyclePort = {
-  listInstalledPlugins: ({ workspaceRoot }) => listInstalledPlugins({ workspaceRoot }),
-  readBundledAgentPluginDigests: ({ workspaceRoot }) => readBundledAgentPluginDigests({ workspaceRoot }),
+  listInstalledPlugins,
+  readBundledAgentPluginDigests,
   preferBundledAgentPluginDigests: ({ installed, bundled }) => preferBundledAgentPluginDigests(installed, bundled),
-  isInstalledDigestPresent: ({ packagesDir, archiveDigest }) => isInstalledDigestPresent({ packagesDir, archiveDigest }),
-  readInstalledSkillMarkdown: ({ packageRoot, skillPath }) => readInstalledSkillMarkdown({ packageRoot, skillPath }),
-  readInstalledSkillFile: (input, options) => readInstalledSkillFile(input, options),
-  readInstalledMcpServerIds: ({ packageRoot }) => readInstalledMcpServerIds({ packageRoot }),
-  rankInstalledAgentPlugins: ({ query, candidates, limit }) => rankInstalledAgentPlugins({ query, candidates, limit }),
-  normalizePackageEntryPath: ({ rawEntryPath }) => normalizePackageEntryPath({ rawEntryPath }),
+  isInstalledDigestPresent,
+  readInstalledSkillMarkdown,
+  readInstalledSkillFile,
+  readInstalledMcpServerIds,
+  rankInstalledAgentPlugins,
+  normalizePackageEntryPath,
 };
 
 /**

@@ -4,29 +4,24 @@ import test from "node:test";
 
 import { ContentTypeAlreadyExistsError, type ContentTypeRecord } from "@jini-ai/cms/content-types";
 
-import {
-  applyDeclaredContentTypes,
-  parseDeclaredContentTypes,
-  planDeclaredContentTypes,
-  validateDeclarativeManifest,
-  type DeclaredContentTypePorts,
-} from "../../declarative-content-types.js";
+import { declarativeContentTypes } from "../../declarative-content-types.js";
+import type { DeclaredContentTypeWritePorts } from "@jini-ai/plugins/host";
 import { MAX_DECLARED_CONTENT_TYPES, MAX_DECLARED_FIELDS, MAX_DECLARED_QUERYABLE_FIELDS, PluginInvalidError } from "@jini-ai/plugins/host";
 import type { PluginManifest } from "@jini-ai/plugins/host";
 
 const FAQ = { key: "faq", label: "FAQ", fields: [{ name: "answer", kind: "text", required: true }, { name: "order", kind: "integer" }] };
 
 function messages(value: unknown): string[] {
-  return parseDeclaredContentTypes({ value }).errors.map((error) => error.message);
+  return declarativeContentTypes.parse({ value }).errors.map((error) => error.message);
 }
 
 test("absent or null contentTypes declare nothing", () => {
-  assert.deepEqual(parseDeclaredContentTypes({ value: undefined }), { decls: [], errors: [] });
-  assert.deepEqual(parseDeclaredContentTypes({ value: null }), { decls: [], errors: [] });
+  assert.deepEqual(declarativeContentTypes.parse({ value: undefined }), { decls: [], errors: [] });
+  assert.deepEqual(declarativeContentTypes.parse({ value: null }), { decls: [], errors: [] });
 });
 
 test("a valid declaration fills required/queryable defaults", () => {
-  const result = parseDeclaredContentTypes({ value: [FAQ] });
+  const result = declarativeContentTypes.parse({ value: [FAQ] });
   assert.deepEqual(result.errors, []);
   assert.deepEqual(result.decls, [
     {
@@ -41,7 +36,7 @@ test("a valid declaration fills required/queryable defaults", () => {
 });
 
 test("every error carries the CONTENT_TYPE_DECL_INVALID code and no file", () => {
-  const [error] = parseDeclaredContentTypes({ value: "nope" }).errors;
+  const [error] = declarativeContentTypes.parse({ value: "nope" }).errors;
   assert.deepEqual(error, { code: "CONTENT_TYPE_DECL_INVALID", file: null, message: "'contentTypes' must be an array" });
 });
 
@@ -116,7 +111,7 @@ test("duplicate keys and duplicate field names are refused", () => {
 });
 
 test("an indexable queryable field is accepted", () => {
-  const result = parseDeclaredContentTypes({ value: [{ ...FAQ, fields: [{ name: "order", kind: "integer", queryable: true }] }] });
+  const result = declarativeContentTypes.parse({ value: [{ ...FAQ, fields: [{ name: "order", kind: "integer", queryable: true }] }] });
   assert.deepEqual(result.errors, []);
   assert.equal(result.decls[0]?.fields[0]?.queryable, true);
 });
@@ -139,13 +134,13 @@ function manifest(overrides: Partial<PluginManifest> = {}): PluginManifest {
 }
 
 test("validateDeclarativeManifest: a tier-1 manifest with content types only is valid", () => {
-  const result = validateDeclarativeManifest({ manifest: manifest() });
+  const result = declarativeContentTypes.validateManifest({ manifest: manifest() });
   assert.deepEqual(result.errors, []);
   assert.equal(result.decls.length, 1);
 });
 
 test("validateDeclarativeManifest: tier-1 cannot declare code surfaces (capabilities, hooks, fields)", () => {
-  const result = validateDeclarativeManifest({
+  const result = declarativeContentTypes.validateManifest({
     manifest: manifest({
       capabilities: ["content.read"],
       hooks: ["content.entry.beforeSave"],
@@ -163,14 +158,14 @@ test("validateDeclarativeManifest: tier-1 cannot declare code surfaces (capabili
 });
 
 test("validateDeclarativeManifest: a tier-3 manifest may combine code surfaces and content types", () => {
-  const result = validateDeclarativeManifest({ manifest: manifest({ tier: "tier-3", hooks: ["content.entry.beforeSave"], contentTypes: null }) });
+  const result = declarativeContentTypes.validateManifest({ manifest: manifest({ tier: "tier-3", hooks: ["content.entry.beforeSave"], contentTypes: null }) });
   assert.deepEqual(result, { decls: [], errors: [] });
 });
 
 /** A small in-memory fake for the two ports, recording every register call. */
 function fakePorts(existing: ContentTypeRecord[] = [], registerResult?: (key: string) => { ok: true } | { ok: false; error: Error }) {
   const registered: Array<{ key: string; actorId: string; fields: unknown }> = [];
-  const ports: DeclaredContentTypePorts = {
+  const ports: DeclaredContentTypeWritePorts = {
     async findByKey({ key }) {
       return existing.find((record) => record.key === key) ?? null;
     },
@@ -186,11 +181,11 @@ function record(key: string, fields: ContentTypeRecord["fields"], status: Conten
   return { workspaceId: "ws", key, label: key, fields, status, version: 1 };
 }
 
-const FAQ_DECL = parseDeclaredContentTypes({ value: [FAQ] }).decls;
+const FAQ_DECL = declarativeContentTypes.parse({ value: [FAQ] }).decls;
 
 test("plan: a missing type is created", async () => {
   const { ports } = fakePorts();
-  const plan = await planDeclaredContentTypes({ ports, workspaceId: "ws", decls: FAQ_DECL });
+  const plan = await declarativeContentTypes.plan({ ports, workspaceId: "ws", decls: FAQ_DECL });
   assert.deepEqual(plan.conflicts, []);
   assert.deepEqual(plan.items.map((item) => [item.decl.key, item.outcome]), [["faq", "create"]]);
 });
@@ -203,20 +198,20 @@ test("plan: an existing type holding every declared field with the same kind is 
       { name: "owner_added", kind: "text", required: false, queryable: false },
     ]),
   ]);
-  const plan = await planDeclaredContentTypes({ ports, workspaceId: "ws", decls: FAQ_DECL });
+  const plan = await declarativeContentTypes.plan({ ports, workspaceId: "ws", decls: FAQ_DECL });
   assert.deepEqual(plan.items.map((item) => item.outcome), ["keep"]);
   assert.deepEqual(plan.conflicts, []);
 });
 
 test("plan: a tombstoned type is skipped — the owner deleted it and its key cannot be reused", async () => {
   const { ports } = fakePorts([record("faq", [], "tombstone")]);
-  const plan = await planDeclaredContentTypes({ ports, workspaceId: "ws", decls: FAQ_DECL });
+  const plan = await declarativeContentTypes.plan({ ports, workspaceId: "ws", decls: FAQ_DECL });
   assert.deepEqual(plan.items.map((item) => item.outcome), ["skip-tombstoned"]);
 });
 
 test("plan: an existing type that lacks a field or types it differently is a conflict", async () => {
   const { ports } = fakePorts([record("faq", [{ name: "answer", kind: "integer", required: false, queryable: false }])]);
-  const plan = await planDeclaredContentTypes({ ports, workspaceId: "ws", decls: FAQ_DECL });
+  const plan = await declarativeContentTypes.plan({ ports, workspaceId: "ws", decls: FAQ_DECL });
   assert.deepEqual(plan.items, []);
   assert.deepEqual(plan.conflicts, [
     "content type 'faq' already exists with field 'answer' as 'integer', not 'text'",
@@ -226,11 +221,11 @@ test("plan: an existing type that lacks a field or types it differently is a con
 
 test("apply: creates planned types as the plugin's system actor and reports each outcome", async () => {
   const { ports, registered } = fakePorts([record("kept", [{ name: "a", kind: "text", required: false, queryable: false }]), record("gone", [], "tombstone")]);
-  const decls = parseDeclaredContentTypes({
+  const decls = declarativeContentTypes.parse({
     value: [FAQ, { key: "kept", label: "Kept", fields: [{ name: "a", kind: "text" }] }, { key: "gone", label: "Gone", fields: [{ name: "a", kind: "text" }] }],
   }).decls;
-  const plan = await planDeclaredContentTypes({ ports, workspaceId: "ws", decls });
-  const result = await applyDeclaredContentTypes({ ports, workspaceId: "ws", pluginId: "testimonials-faq", plan });
+  const plan = await declarativeContentTypes.plan({ ports, workspaceId: "ws", decls });
+  const result = await declarativeContentTypes.apply({ ports, workspaceId: "ws", pluginId: "testimonials-faq", plan });
   assert.deepEqual(result, { created: ["faq"], kept: ["kept"], skipped: ["gone"] });
   assert.deepEqual(registered.map((call) => [call.key, call.actorId]), [["faq", "plugin:testimonials-faq"]]);
 });
@@ -239,9 +234,9 @@ test("apply: creates planned types as the plugin's system actor and reports each
 async function raceAgainst(winner: ContentTypeRecord) {
   const existing: ContentTypeRecord[] = [];
   const { ports } = fakePorts(existing, (key) => ({ ok: false, error: new ContentTypeAlreadyExistsError({ key, tombstoned: winner.status === "tombstone" }) }));
-  const plan = await planDeclaredContentTypes({ ports, workspaceId: "ws", decls: FAQ_DECL });
+  const plan = await declarativeContentTypes.plan({ ports, workspaceId: "ws", decls: FAQ_DECL });
   existing.push(winner);
-  return applyDeclaredContentTypes({ ports, workspaceId: "ws", pluginId: "p", plan });
+  return declarativeContentTypes.apply({ ports, workspaceId: "ws", pluginId: "p", plan });
 }
 
 test("apply: losing a concurrent create race to a compatible type counts as kept", async () => {
@@ -265,13 +260,13 @@ test("apply: losing the race to a type that was then tombstoned counts as skippe
 test("apply: any other register failure is thrown unchanged", async () => {
   const boom = new Error("disk full");
   const { ports } = fakePorts([], () => ({ ok: false, error: boom }));
-  const plan = await planDeclaredContentTypes({ ports, workspaceId: "ws", decls: FAQ_DECL });
-  await assert.rejects(applyDeclaredContentTypes({ ports, workspaceId: "ws", pluginId: "p", plan }), (error) => error === boom);
+  const plan = await declarativeContentTypes.plan({ ports, workspaceId: "ws", decls: FAQ_DECL });
+  await assert.rejects(declarativeContentTypes.apply({ ports, workspaceId: "ws", pluginId: "p", plan }), (error) => error === boom);
 });
 
 test("apply: a race whose winner cannot be read back rethrows the original duplicate error", async () => {
   const lost = new ContentTypeAlreadyExistsError({ key: "faq", tombstoned: false });
   const { ports } = fakePorts([], () => ({ ok: false, error: lost }));
-  const plan = await planDeclaredContentTypes({ ports, workspaceId: "ws", decls: FAQ_DECL });
-  await assert.rejects(applyDeclaredContentTypes({ ports, workspaceId: "ws", pluginId: "p", plan }), (error) => error === lost);
+  const plan = await declarativeContentTypes.plan({ ports, workspaceId: "ws", decls: FAQ_DECL });
+  await assert.rejects(declarativeContentTypes.apply({ ports, workspaceId: "ws", pluginId: "p", plan }), (error) => error === lost);
 });

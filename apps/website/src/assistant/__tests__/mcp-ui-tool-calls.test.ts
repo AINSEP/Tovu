@@ -1,49 +1,49 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { MCP_UI_REDEEMABLE_TOOL_IDS, isMcpUiToolCallAllowed, isMcpUiToolCallPermitted } from "../mcp-ui-tool-calls.js";
+import { MCP_UI_REDEEMABLE_TOOL_IDS, isMcpUiToolCallPermitted } from "../mcp-ui-tool-calls.js";
 
 test("content_post_delete allows an answer to its parked policy card", () => {
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "content_post_delete" }), true);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("content_post_delete"), true);
   assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("content_post_delete"), true);
   assert.equal(isMcpUiToolCallPermitted({ toolName: "content_post_delete", answersAnExchange: false }), false, "an untrusted callback cannot start a fresh execution");
   assert.equal(isMcpUiToolCallPermitted({ toolName: "content_post_delete", answersAnExchange: true }), true);
 });
 
 test("content_post_search is on the allowlist — the real execution path behind the /search composer capability", () => {
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "content_post_search" }), true);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("content_post_search"), true);
   assert.ok(MCP_UI_REDEEMABLE_TOOL_IDS.has("content_post_search"));
 });
 
 test("deployment_execute_static_publish allows an answer to its parked policy card", () => {
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "deployment_execute_static_publish" }), true);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("deployment_execute_static_publish"), true);
   assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("deployment_execute_static_publish"), true);
   assert.equal(isMcpUiToolCallPermitted({ toolName: "deployment_execute_static_publish", answersAnExchange: false }), false, "an untrusted callback cannot start a fresh execution");
   assert.equal(isMcpUiToolCallPermitted({ toolName: "deployment_execute_static_publish", answersAnExchange: true }), true);
 });
 
 test("the two read-only static-publish tools are NOT on the allowlist — neither opens an exchange, so admitting them here would only widen this endpoint's reach for no reason", () => {
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "deployment_get_static_publish_capabilities" }), false);
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "deployment_preview_static_publish" }), false);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("deployment_get_static_publish_capabilities"), false);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("deployment_preview_static_publish"), false);
 });
 
 test("credential_save redeems the publish-host card; the retired save id cannot redeem", () => {
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "credential_save" }), true);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("credential_save"), true);
   assert.equal(isMcpUiToolCallPermitted({ toolName: "credential_save", answersAnExchange: false }), false);
   assert.equal(isMcpUiToolCallPermitted({ toolName: "credential_save", answersAnExchange: true }), true);
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "deployment_propose_custom_provider_credential" }), false);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("deployment_propose_custom_provider_credential"), false);
   assert.equal(isMcpUiToolCallPermitted({ toolName: "deployment_propose_custom_provider_credential", answersAnExchange: true }), false);
 });
 
 test("deployment_generate_bucket_hosting_setup is NOT on the allowlist — it is a plain read tool that never opens an exchange (spec §3a)", () => {
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "deployment_generate_bucket_hosting_setup" }), false);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("deployment_generate_bucket_hosting_setup"), false);
 });
 
 test("SECURITY-CRITICAL: an arbitrary tool id is refused, including ones with their own destructive gate", () => {
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "collections_execute_cleanup" }), false);
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "source_control_execute_push" }), false);
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "" }), false);
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "content_post_delete " }), false, "no fuzzy/trimmed matching");
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("collections_execute_cleanup"), false);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("source_control_execute_push"), false);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has(""), false);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("content_post_delete "), false, "no fuzzy/trimmed matching");
 });
 
 // Moved here from the former `mcp-ui-tool-calls.demo-enabled.test.ts` when the
@@ -53,12 +53,12 @@ test("SECURITY-CRITICAL: an arbitrary tool id is refused, including ones with th
 // and the coverage belongs in the file that already owns this area. The assertion is inverted from
 // what it used to be: membership is now unconditional.
 test("assistant_demo_choices is on the allowlist unconditionally — it performs no token redemption because it has nothing to redeem", () => {
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "assistant_demo_choices" }), true);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("assistant_demo_choices"), true);
   assert.ok(MCP_UI_REDEEMABLE_TOOL_IDS.has("assistant_demo_choices"));
 });
 
 test("assistant_ask_choice is on the allowlist — it holds up the same held-open-exchange shape content_post_delete does, not assistant_demo_choices's carve-out", () => {
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "assistant_ask_choice" }), true);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("assistant_ask_choice"), true);
   assert.ok(MCP_UI_REDEEMABLE_TOOL_IDS.has("assistant_ask_choice"));
 });
 
@@ -66,28 +66,28 @@ test("assistant_ask_choice is on the allowlist — it holds up the same held-ope
 // separate entry for (2026-09-14) was deleted — its Agent Plugin branch now redeems through this SAME
 // `plugins_uninstall` entry, covering BOTH plugin families with the one id.
 test("plugins_uninstall is on the allowlist — it parks on the human's confirm/cancel click the same way media_trash_asset does, for either plugin family (2026-09-16)", () => {
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "plugins_uninstall" }), true);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("plugins_uninstall"), true);
   assert.ok(MCP_UI_REDEEMABLE_TOOL_IDS.has("plugins_uninstall"));
 });
 
 test("agent_plugins_update can answer its parked policy card but cannot start from a surface callback", () => {
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "agent_plugins_update" }), true);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("agent_plugins_update"), true);
   assert.equal(isMcpUiToolCallPermitted({ toolName: "agent_plugins_update", answersAnExchange: false }), false);
   assert.equal(isMcpUiToolCallPermitted({ toolName: "agent_plugins_update", answersAnExchange: true }), true);
 });
 
 test("custom_credential_make_request is on the allowlist — its DELETE method holds up the same held-open-exchange shape content_post_delete does (2026-08-31)", () => {
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "custom_credential_make_request" }), true);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("custom_credential_make_request"), true);
   assert.ok(MCP_UI_REDEEMABLE_TOOL_IDS.has("custom_credential_make_request"));
 });
 
 test("custom_credential_create is on the allowlist — it holds up the same held-open-exchange shape custom_credential_set_token does (2026-09-03)", () => {
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "credential_save" }), true);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("credential_save"), true);
   assert.ok(MCP_UI_REDEEMABLE_TOOL_IDS.has("credential_save"));
 });
 
 test("external_mcp_reauth_prompt is on the allowlist — it holds up the same held-open-exchange shape content_post_delete does (2026-09-02)", () => {
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "external_mcp_reauth_prompt" }), true);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("external_mcp_reauth_prompt"), true);
   assert.ok(MCP_UI_REDEEMABLE_TOOL_IDS.has("external_mcp_reauth_prompt"));
 });
 
@@ -100,20 +100,20 @@ test("external_mcp_reauth_prompt is on the allowlist — it holds up the same he
 // gap `media_trash_asset` shipped with for one commit, this time on the tool the report calls "the
 // one path available through the audited tools".
 test("external_mcp_save is on the allowlist — it holds up the same held-open-exchange shape content_post_delete does (2026-09-08 dock-recovery product test)", () => {
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "external_mcp_save" }), true);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("external_mcp_save"), true);
   assert.ok(MCP_UI_REDEEMABLE_TOOL_IDS.has("external_mcp_save"));
 });
 
 test("credential_copy_from_project and plugin_source_delete only answer their parked cards — a surface callback cannot start either", () => {
   for (const id of ["credential_copy_from_project", "plugin_source_delete"]) {
-    assert.equal(isMcpUiToolCallAllowed({ toolName: id }), true);
+    assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has(id), true);
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: false }), false, `${id}: an untrusted callback cannot start a fresh execution`);
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: true }), true);
   }
 });
 
 test("custom_credential_write_files runs normally and cannot be executed by a surface callback", () => {
-  assert.equal(isMcpUiToolCallAllowed({ toolName: "custom_credential_write_files" }), false);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("custom_credential_write_files"), false);
   assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has("custom_credential_write_files"), false);
 });
 
@@ -121,12 +121,7 @@ test("custom_credential_write_files runs normally and cannot be executed by a su
 // The closed-set property
 // ---------------------------------------------------------------------------
 //
-// Everything above names one id at a time, which proves the CURRENT answers but not the property
-// that matters: that this endpoint refuses everything it was not explicitly told to allow. A
-// per-id test suite stays green under a `isMcpUiToolCallAllowed` rewritten to `return true`, to
-// substring-match, or to prefix-match on a domain — each of which turns this endpoint into general
-// remote execution reachable by any HTML an agent's tool result can render (see this module's own
-// header). The two tests below are the ones that fail in those cases.
+// The exact expected set below makes every callback admission change a deliberate review.
 
 /**
  * Exactly what this endpoint will forward to. Adding an entry must be a deliberate edit HERE too.
@@ -269,7 +264,7 @@ test('revoking a saved-key grant opens no exchange and cannot execute from a car
 
 test("file-batch callbacks can only answer parked exchanges, never start fresh writes", () => {
   for (const id of ["fs_write_files", "files_copy", "image_transform", "theme_duplicate"]) {
-    assert.equal(isMcpUiToolCallAllowed({ toolName: id }), true);
+    assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has(id), true);
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: false }), false, id);
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: true }), true, id);
   }
@@ -278,67 +273,6 @@ test("file-batch callbacks can only answer parked exchanges, never start fresh w
 test("a verified payment outcome can only answer its parked card, never run from a fresh callback", () => {
   assert.equal(isMcpUiToolCallPermitted({ toolName: "commerce_resolve_unknown", answersAnExchange: false }), false);
   assert.equal(isMcpUiToolCallPermitted({ toolName: "commerce_resolve_unknown", answersAnExchange: true }), true);
-});
-
-test("SECURITY-CRITICAL: isMcpUiToolCallAllowed admits a tool id if and ONLY if it is on that set", () => {
-  const probes = [
-    // Real production tool ids that are not allowlisted, several of them destructive.
-    "plugins_install",
-    "agent_plugin_write_note",
-    "newsletter_resend_confirmation",
-    "skills_install",
-    "collections_execute_cleanup",
-    "deployment_get_static_publish_capabilities",
-    "deployment_get_static_publish_status",
-    "deployment_generate_bucket_hosting_setup",
-    "deployment_preview_static_publish",
-    "source_control_execute_push",
-    "identity_execute_delete_user",
-    "assistant_demo_a2ui",
-    "assistant_demo_image",
-    "assistant_render_ui",
-    // Near-misses of allowlisted ids. A prefix, suffix, substring, case-insensitive or
-    // separator-normalizing match would admit at least one of these; exact `Set.has` admits none.
-    "content_post_deleted",
-    "content_post_delet",
-    "not_content_post_delete",
-    "CONTENT_POST_DELETE",
-    "content-post-delete",
-    "content_post_delete\n",
-    "deployment_execute_static_publish_all",
-    "source_control_execute_commit2",
-    "assistant_demo_choices_admin",
-    "external_mcp_reauth_prompts",
-    "not_external_mcp_reauth_prompt",
-    "EXTERNAL_MCP_REAUTH_PROMPT",
-    "external_mcp_saved",
-    "external_mcp_sav",
-    "not_external_mcp_save",
-    "EXTERNAL_MCP_SAVE",
-    "external-mcp-save",
-    // Shapes a caller controls that must never be treated as a match.
-    "",
-    " ",
-    "*",
-    "__proto__",
-    "constructor",
-    "toString",
-  ];
-
-  for (const probe of probes) {
-    assert.equal(
-      isMcpUiToolCallAllowed({ toolName: probe }),
-      MCP_UI_REDEEMABLE_TOOL_IDS.has(probe),
-      `isMcpUiToolCallAllowed disagreed with the allowlist for ${JSON.stringify(probe)}`,
-    );
-    assert.equal(isMcpUiToolCallAllowed({ toolName: probe }), false, `${JSON.stringify(probe)} must be refused`);
-  }
-
-  // And every id that IS on the list is still admitted — a check tightened to refuse everything
-  // would break the feature just as surely as one widened to admit everything.
-  for (const allowed of EXPECTED_ALLOWLIST) {
-    assert.equal(isMcpUiToolCallAllowed({ toolName: allowed }), true, `${allowed} must be admitted`);
-  }
 });
 
 test("security: only an exact plugin-tool id shape may answer a parked exchange; look-alikes are refused", () => {
@@ -350,7 +284,7 @@ test("security: only an exact plugin-tool id shape may answer a parked exchange;
 
 test("direct theme replacements cannot execute through surface callbacks", () => {
   for (const id of ["theme_write_file", "theme_reset_file", "theme_edit_file", "theme_import_file_from_url", "theme_import_local_file"]) {
-    assert.equal(isMcpUiToolCallAllowed({ toolName: id }), false, id);
+    assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has(id), false, id);
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: false }), false, id);
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: true }), false, id);
   }

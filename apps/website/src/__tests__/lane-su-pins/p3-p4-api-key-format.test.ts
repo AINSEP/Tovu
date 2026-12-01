@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { ScryptApiKeySecretHasher } from "@jini-ai/user-management/identity/api-key-secret";
-import { mintApiKey, parseApiKey } from "#src/features/identity/api-key-binding";
+import { createApiKeySecret, ScryptApiKeySecretHasher } from "@jini-ai/user-management/identity/api-key-secret";
+const { parseApiKey } = createApiKeySecret({ prefix: "tovu_ak_" });
 
 /**
  * @file P3 + P4 (S0): the API key wire format and the stored-hash format, N-1. Installed sites hold
@@ -21,14 +21,6 @@ const OVER_CEILING_STORED_HASH = "scrypt$131072$8$1$bGFuZS1zdS1zYWx0LTE2YiE$h_ZI
 const [FROZEN_SCHEME, , , , FROZEN_SALT, FROZEN_DIGEST] = FROZEN_STORED_HASH.split("$");
 
 describe("P3 API key wire format", () => {
-  test("mintApiKey produces tovu_ak_<12 hex>.<43 base64url chars> with prefix and secret split", () => {
-    const minted = mintApiKey();
-    assert.match(minted.prefix, /^tovu_ak_[0-9a-f]{12}$/);
-    assert.match(minted.secret, /^[A-Za-z0-9_-]{43}$/);
-    assert.equal(minted.rawKey, `${minted.prefix}.${minted.secret}`);
-    assert.match(minted.rawKey, /^tovu_ak_[0-9a-f]{12}\.[A-Za-z0-9_-]{43}$/);
-  });
-
   test("parseApiKey accepts a frozen literal and splits it at the first separator", () => {
     assert.deepEqual(parseApiKey({ rawKey: "tovu_ak_0123456789ab.AbCdEf_-0123" }), { prefix: "tovu_ak_0123456789ab", secret: "AbCdEf_-0123" });
   });

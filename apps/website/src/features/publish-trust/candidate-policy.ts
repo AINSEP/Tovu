@@ -10,10 +10,9 @@
  *
  *  Matched against the COMMITTED deploy config, deliberately never `process.env.TOVU_PUBLIC_URL`: on
  *  the machine doing the connecting that names THIS install (usually `localhost`), not the site
- *  being published to. */
-const PUBLIC_URL_KEY = "TOVU_PUBLIC_URL";
-
-/** The key handed to the neutral candidate scan as `publicOriginKey`. The scan matches
+ *  being published to.
+ *
+ *  The key handed to the neutral candidate scan as `publicOriginKey`. The scan matches
  *  `TOVU_PUBLIC_URL = "https://…"` / `TOVU_PUBLIC_URL: https://…` / `TOVU_PUBLIC_URL=https://…`
  *  across TOML, YAML and JSON alike, which is why one expression covers every deploy-config file. */
-export const PUBLISH_CANDIDATE_ORIGIN_KEY = PUBLIC_URL_KEY;
+export const PUBLISH_CANDIDATE_ORIGIN_KEY = "TOVU_PUBLIC_URL";

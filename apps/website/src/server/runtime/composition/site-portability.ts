@@ -49,7 +49,6 @@ async function readActiveThemeId(required: { filePath: string }): Promise<string
 }
 
 export { rewriteArchiveMedia } from "#src/features/site-backup/share-database/repo.sqlite";
-export { importWorkerLaunch } from "#src/features/site-backup/import-database";
 export type RebuildImportDatabaseOptions = WorkerOptions & {
   /** This module's own URL: a `.ts` source run starts the helper through tsx, a build runs its `.js`. */
   moduleUrl?: string;

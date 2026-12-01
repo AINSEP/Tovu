@@ -1,4 +1,5 @@
-import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
+import { MAX_THEME_READ_CONTEXT, MAX_THEME_READ_LINES } from "./theme-read-limits.js";
+import type { AgentToolDefinition } from "@jini-ai/core";
 import { MAX_THEME_FILE_BYTES } from "./theme-files.js";
 
 const MUTATES_DURABLE_STATE = "mutates-durable-state";
@@ -93,16 +94,6 @@ const MUTATES_DURABLE_STATE = "mutates-durable-state";
  * cannot drift from the validators — same discipline `redirects/agent-tools.ts` uses.
  */
 
-export type AgentToolSideEffect = "none" | "mutates-durable-state" | "mints-token";
-
-/**
- * JSON Schema for this tool's `input`, published via `ToolDescriptor.inputSchema`
- * (`Jini packages/core/src/registration-kit.ts`'s `buildDomainRegistrations`, which refuses to wire any
- * tool lacking one). Optional to match the shared structural type; every entry in THIS catalog
- * carries one, because every entry in this catalog is wired.
- */
-export type AgentToolDefinition = SharedAgentToolDefinition & { sideEffects: AgentToolSideEffect };
-
 /**
  * The permission gating reads in this domain. Reused rather than invented: `theme.set` is what
  * already gates the presentation/theme surface a human operator reaches
@@ -159,13 +150,6 @@ const LIST_SCHEMA = {
   },
 } as const;
 
-const THEME_ID_ONLY_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  required: ["themeId"],
-  properties: { themeId: THEME_ID_PROPERTY },
-} as const;
-
 const LIST_FILES_SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -196,7 +180,7 @@ const READ_FILE_SCHEMA = {
       description: "First line to return (1-based). Defaults to 1 when lineCount is given.",
     },
     lineCount: {
-      type: "integer", minimum: 1, maximum: 2000, default: 2000,
+      type: "integer", minimum: 1, maximum: MAX_THEME_READ_LINES, default: MAX_THEME_READ_LINES,
       description: "Maximum lines in a window, or search range when find is given. Read windows default to 2000; search ranges extend to EOF when omitted.",
     },
     find: {
@@ -204,7 +188,7 @@ const READ_FILE_SCHEMA = {
       description: "Search text inside theme files with this case-sensitive plain substring. Optional startLine/lineCount limit the search and context to that range; omitted lineCount searches through EOF. Returns up to 50 matching lines with context, merging overlapping windows. Each window is capped at 2000 characters and all windows at 4000 characters per item; returned.truncated and returned.hint explain omitted text.",
     },
     context: {
-      type: "integer", minimum: 0, maximum: 20, default: 3,
+      type: "integer", minimum: 0, maximum: MAX_THEME_READ_CONTEXT, default: 3,
       description: "Lines before and after each matching line when find is given. Defaults to 3; maximum 20. Larger integers are clamped to 20 with a result note; negatives and non-integers are refused.",
     },
   },
@@ -284,30 +268,8 @@ const RENAME_FILE_SCHEMA = {
   },
 } as const;
 
-/** Same `{themeId, path}` shape as {@link READ_FILE_SCHEMA} — kept as its own named constant
- *  rather than reused directly so `theme_trash_file`'s schema reads as its own contract in the
- *  catalog, not a borrowed one that would look coincidental. */
-const TRASH_FILE_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  required: ["themeId", "path"],
-  properties: { themeId: THEME_ID_PROPERTY, path: RELATIVE_PATH_PROPERTY },
-} as const;
-
-/** Same `{themeId, path}` shape as {@link READ_FILE_SCHEMA} — kept as its own named constant for the
- *  same reason {@link TRASH_FILE_SCHEMA} is: so `theme_reset_file`'s schema reads as its own
- *  contract in the catalog, not a borrowed one that would look coincidental. */
-const RESET_FILE_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  required: ["themeId", "path"],
-  properties: { themeId: THEME_ID_PROPERTY, path: RELATIVE_PATH_PROPERTY },
-} as const;
-
-/** Same `{themeId, path}` shape again, for `theme_copy_file` — the destination name is always
- *  server-computed (the next available `name-1`, `name-2`, … suffix), never operator input, so
- *  unlike {@link RENAME_FILE_SCHEMA} there is no second field to add. */
-const COPY_FILE_SCHEMA = {
+/** Trash, reset and copy validate the same theme and source path. */
+const THEME_PATH_SCHEMA = {
   type: "object",
   additionalProperties: false,
   required: ["themeId", "path"],
@@ -414,7 +376,7 @@ function themeFileEditingCatalog(): AgentToolDefinition[] {
         "Resets one file inside a theme's folder back to its pristine original — the exact bytes captured when this theme was installed or downloaded — discarding whatever is there now, whether it was changed by theme_write_file, theme_edit_file, or a human editing it directly. This returns to the installed original; to recover a recent replacement instead, read its retained revision in .trash/revisions. Refused if this theme has no stored original at all (a hand-authored theme with nothing to reset to), or if this particular file has no original of its own — for example a file created after the theme was installed, or landed here via theme_copy_file. If the live file already matches its original byte-for-byte, nothing is written: the call succeeds with wasModified: false and bytesWritten: 0. Otherwise the original's exact bytes are copied back, binary files and files over the 1 MB read limit included, and wasModified is true. The result's content is the restored file as text, or null for a file over that limit. The comparison is exact bytes, so a line-ending-only difference (CRLF vs LF) counts as modified and is reset." + THEME_FILE_REPLACEMENT_GUIDANCE,
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: THEME_WRITE_PERMISSION },
-      inputSchema: RESET_FILE_SCHEMA,
+      inputSchema: THEME_PATH_SCHEMA,
     }
   ];
 }
@@ -435,7 +397,7 @@ function themeFileManagementCatalog(): AgentToolDefinition[] {
         "Duplicates one file inside a theme's folder, byte-for-byte, landing the copy in the SAME folder under the next available name (e.g. copying 'templates/home.liquid' produces 'templates/home-1.liquid', then '-2', … if earlier suffixes are already taken). The destination name is always computed for you, not chosen — pass only the source path. Use this to branch off a variant before experimenting (copy a template, then edit the copy with theme_write_file/theme_edit_file, leaving the original untouched as a fallback) or simply to duplicate any file, including a script or another read-only-to-edit file: copying changes nothing about the original and nothing that already references it by name. Refused if the source path does not exist in this theme, or falls inside a built theme's generated tree (that tree is restored as one release, never edited or copied file-by-file).",
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: THEME_WRITE_PERMISSION },
-      inputSchema: COPY_FILE_SCHEMA,
+      inputSchema: THEME_PATH_SCHEMA,
     },
     {
       name: "theme_trash_file",
@@ -443,7 +405,7 @@ function themeFileManagementCatalog(): AgentToolDefinition[] {
         "Soft-deletes one file inside a theme's folder: moves it into that theme's own trash (a '.trash/...' path), out of the way of pages/partials/file listings, WITHOUT deleting its bytes. Fully reversible with theme_restore_trashed_file, which is why this exists instead of a hard delete — there is no agent-callable hard delete in this domain at all; permanent removal is a human-only action in the Explore screen. Refused for the same reasons a rename would be refused: a theme's own required files (its index page, theme.json, tokens.json), a script (.js/.mjs/.cjs) or any other not-a-page/partial/style/config/asset file, and anything inside a built theme's generated tree.",
       sideEffects: MUTATES_DURABLE_STATE,
       authorization: { permission: THEME_WRITE_PERMISSION },
-      inputSchema: TRASH_FILE_SCHEMA,
+      inputSchema: THEME_PATH_SCHEMA,
     },
     {
       name: "theme_restore_trashed_file",

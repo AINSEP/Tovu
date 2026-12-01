@@ -21,7 +21,7 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
  * @file The real, non-mocked round trip through the MCP-UI callback route's Shape 1 (exchange
  * delivery) for `assistant_ask_choice` — the regression coverage for the bug the owner hit live: the
  * form rendered and the administrator answered it, but redemption failed with a 403
- * `TOOL_NOT_ALLOWLISTED` because `assistant_ask_choice` was never added to `MCP_UI_REDEEMABLE_TOOL_IDS`
+ * `TOOL_NOT_ALLOWLISTED` because `assistant_ask_choice` was never added to `isMcpUiToolCallPermitted`
  * when the tool landed (`ask-choice-tool.ts`).
  *
  * Mirrors `mcp-ui-tool-calls-route.integration.test.ts`'s own Shape-1 discipline exactly (real
@@ -33,7 +33,7 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
  * (`buildAskChoiceRegistrations`'s first parameter is unused), so this file is a straight simplification
  * of that one's setup, not a divergent shape.
  *
- * Written and run against the pre-change code first (`MCP_UI_REDEEMABLE_TOOL_IDS` without
+ * Written and run against the pre-change code first (`isMcpUiToolCallPermitted` without
  * `assistant_ask_choice`), where the first test below fails with the exact 403 the owner saw rather
  * than the 202 it asserts — the required RED evidence for this dispatch's allowlist addition.
  */
@@ -105,7 +105,7 @@ test("real round trip: an mcp-ui submission of assistant_ask_choice's form is re
   });
 
   // This is the exact failure the owner hit live, before the allowlist fix: a 403 with this exact
-  // body, raised by `mcp-ui-tool-calls-route.ts`'s own `isMcpUiToolCallAllowed` gate before the
+  // body, raised by `mcp-ui-tool-calls-route.ts`'s own `isMcpUiToolCallPermitted` gate before the
   // exchange delivery below is ever reached.
   const body = (await res.json()) as { delivered?: boolean; error?: string; code?: string };
   assert.equal(res.status, 202, `expected the delivery to be accepted, not refused as unallowlisted: ${JSON.stringify(body)}`);

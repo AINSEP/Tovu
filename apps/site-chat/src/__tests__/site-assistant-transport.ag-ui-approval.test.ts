@@ -7,7 +7,7 @@ import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
 
 import { createSiteAssistantTransport } from "../site-assistant-transport";
-import { savePersistedState } from "../session-store";
+import { createSiteSessionStore } from "../session-store";
 
 /**
  * P6-T2.T browser half: an AG-UI visitor approval is a standard interrupt on the chat route, and
@@ -96,7 +96,7 @@ it("the live approval posts a resume to chat and keeps its nonce out of storage"
   // real storage globals out of every file but session-store.ts, and the persisted bytes are the same.
   const saved = new Map<string, string>();
   const store = { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => { saved.set(key, value); }, removeItem: (key: string) => { saved.delete(key); } };
-  savePersistedState({ storage: store, state: { open: true, messages: finished.at(-1)?.messages ?? [] } });
+  createSiteSessionStore({ storage: store }).save({ state: { open: true, messages: finished.at(-1)?.messages ?? [] } });
   const persisted = JSON.stringify({ events, doneEvents, finished, session: [...saved] });
   assert.ok(persisted.includes("Opened it."), "the probe actually captured the transcript");
   assert.ok(!persisted.includes(CHALLENGE), "the challenge never enters events, history or storage");

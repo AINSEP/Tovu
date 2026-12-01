@@ -4,7 +4,7 @@ import { InMemoryOutbox, InMemoryEventBus } from "@jini-ai/infra/events/memory-b
 import { InMemoryRestorePointsRepo } from "@jini-ai/db/site/repo.memory";
 import { InMemoryCommentRepo } from "@jini-ai/cms/comments";
 import { InMemoryVersionedMediaRepo } from "@jini-ai/cms/media";
-import { InMemoryAssetRenditionRepo } from "#src/features/media/index";
+import { InMemoryAssetRenditionRepo } from "@jini-ai/cms/media";
 import { InMemoryFormSubmissionRepo } from "@jini-ai/cms/forms";
 import { TrashAwareInMemoryEntryRepo } from "@jini-ai/cms/entries";
 import type { MediaAccessEvidence } from "@jini-ai/cms/media/site/access-evidence";

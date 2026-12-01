@@ -22,11 +22,7 @@ import { InMemoryPostRepo } from "../../features/post/index.js";
 import type { PostRecord } from "@jini-ai/cms/posts/post";
 import { InMemorySettingsRepo } from "../../features/settings/index.js";
 import { InMemoryPrincipalRepo } from "@jini-ai/user-management/server";
-import {
-  InMemoryAssetRenditionRepo,
-  InMemoryMediaRepo,
-  InMemoryTransformDefinitionRepo,
-} from "../../features/media/index.js";
+import { InMemoryAssetRenditionRepo, InMemoryMediaRepo, InMemoryTransformDefinitionRepo } from "@jini-ai/cms/media";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { type AgentToolDefinition } from "@jini-ai/core";
 import { ensureSeoSettingDefinitions, getSeoSettings } from "@jini-ai/cms/seo/site/settings";
@@ -36,10 +32,8 @@ import { toolMetadata as seoToolMetadata } from "@jini-ai/core/tool-metadata/seo
 import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content-read";
 import { contributeSeoTools } from "@jini-ai/cms/seo/site/tool-registrations";
 
-import {
-  assertRiskMetadataIsWirable,
-  buildAssistantToolRegistrations,
-} from "../tool-registrations.js";
+import { buildAssistantToolRegistrations } from "../tool-registrations.js";
+import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 import { buildPostRecord } from "#src/features/post/__tests__/post-record.fixture";
 import { InMemoryEventBus, InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";

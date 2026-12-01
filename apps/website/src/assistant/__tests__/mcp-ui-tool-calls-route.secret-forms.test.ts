@@ -1,9 +1,9 @@
+import { nativeToolMetadata } from "#src/contracts/core/tool-metadata/index";
 import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
 import type { ToolExecutor } from "@jini-ai/daemon";
 
-import { SECRET_FORM_TOOL_IDS } from "../../contracts/headless/index.js";
 import { createSurfaceExchangeStore, SURFACE_EXCHANGE_ID_PARAM, SURFACE_TYPED_ANSWER_PARAM } from "@jini-ai/daemon/surface-exchanges";
 import { startTestServer } from "../../server/__tests__/helpers/http-test-server.js";
 import { RUN_PRINCIPAL_HEADER } from "../daemon-access.js";
@@ -32,7 +32,7 @@ test("secret-card POSTs only answer a principal-bound open exchange and never ex
     body: JSON.stringify({ toolName, params }),
   });
   // Synthetic field values only; assertions and executor instrumentation never report submitted values.
-  for (const toolId of SECRET_FORM_TOOL_IDS) {
+  for (const toolId of nativeToolMetadata.secretFormIds) {
     const params = { token: "fixture-value", accessToken: "fixture-value", password: "fixture-value", value: "fixture-value" };
     for (const exchangeId of [undefined, "", 7]) {
       const response = await post(toolId, { ...params, ...(exchangeId === undefined ? {} : { [SURFACE_EXCHANGE_ID_PARAM]: exchangeId }) });

@@ -22,7 +22,7 @@ import { createHash } from "node:crypto";
 import type { ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
 import { ForbiddenError } from "@jini-ai/cms/core";
 
-import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryMediaRepo, InMemoryBlobStore, InMemoryTransformDefinitionRepo, registerTransform } from "../../media/index.js";
+import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryMediaRepo, InMemoryBlobStore, InMemoryTransformDefinitionRepo, registerTransform } from "@jini-ai/cms/media";
 import { MediaProviderCredentialSecretStoreUnconfiguredError, saveMediaProviderCredentials } from "@jini-ai/cms/media/site/provider-credential-store";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { TurnLock } from "@jini-ai/db/kernel";
@@ -31,7 +31,8 @@ import { InMemoryMediaProviderCredentialRepo } from "@jini-ai/cms/media/site/pro
 import { InMemoryKeyring } from "../../webhooks/keyring.env.js";
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
-import { assertRiskMetadataIsWirable, buildAssistantToolRegistrations } from "../../../assistant/tool-registrations.js";
+import { buildAssistantToolRegistrations } from "../../../assistant/tool-registrations.js";
+import { assertRiskMetadataIsWirable } from "../../../assistant/__tests__/fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
 import { persistImportedMedia } from "../../media-import/tool-registrations.js";

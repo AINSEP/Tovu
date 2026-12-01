@@ -21,12 +21,7 @@ import { listReceiverKeys, resolveReceiverKey, type ReceiverKeyVault } from "@ji
  * `@jini-ai/cms/forms/destinations/key-store`; this binding maps it onto the credential vault and
  * keeps the persisted label, site scope and category.
  */
-const LABEL_PREFIX = "Form submissions key: ";
-
-/** The vault label for one scope's key. @complexity O(1). */
-export function formDestinationKeyLabel({ scope }: { scope: string }, _optional = {}): string {
-  return `${LABEL_PREFIX}${scope}`;
-}
+export const FORM_DESTINATION_KEY_LABEL_PREFIX = "Form submissions key: ";
 
 /** The credential vault as the receiver-key lifecycle sees it: every key is a site-scoped hosting credential. */
 function receiverKeyVault({ credentials }: { credentials: CustomCredentialWriteDeps }, _optional = {}): ReceiverKeyVault {
@@ -55,7 +50,7 @@ export function formReceiverKey(
 ): Promise<{ readonly secret: string; readonly save: (required: { readonly url: string }) => Promise<void> }> {
   const { credentials, workspaceId, scope } = required;
   return resolveReceiverKey({
-    vault: receiverKeyVault({ credentials }), workspaceId, scope, labelPrefix: LABEL_PREFIX,
+    vault: receiverKeyVault({ credentials }), workspaceId, scope, labelPrefix: FORM_DESTINATION_KEY_LABEL_PREFIX,
     newSecret: optional.newSecret ?? (() => randomBytes(32).toString("base64url")),
   });
 }
@@ -66,5 +61,5 @@ export function listFormDestinations(
   required: { credentials: CustomCredentialWriteDeps; workspaceId: string },
   optional: { scope?: string } = {},
 ): Promise<{ scope: string; destination: FormDestinationAddress }[]> {
-  return listReceiverKeys({ vault: receiverKeyVault({ credentials: required.credentials }), workspaceId: required.workspaceId, labelPrefix: LABEL_PREFIX }, optional);
+  return listReceiverKeys({ vault: receiverKeyVault({ credentials: required.credentials }), workspaceId: required.workspaceId, labelPrefix: FORM_DESTINATION_KEY_LABEL_PREFIX }, optional);
 }

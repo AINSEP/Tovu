@@ -12,7 +12,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { createHash } from "node:crypto";
-import type { PackedEntity } from "#src/features/publish-content/type-registry";
+import type { PackedEntity } from "@jini-ai/cms/publish/transfer";
 import { contentHash } from "@jini-ai/cms/publish/content/content-hash";
 import { createFileBlobIndex } from "@jini-ai/cms/publish/transfer";
 import { contributeThemeFilesPublish, packThemeFilesEntities } from "../publish-content.js";

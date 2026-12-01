@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, open, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { prepareMessageAttachments } from "@jini-ai/daemon";
-import { sniffContentType } from "#src/features/media/index";
+import { sniffContentType } from "@jini-ai/cms/media";
 import { agentReceivesImageAttachments } from "@jini-ai/daemon/run-start-decisions";
 import { captureDaemonRun } from "./helpers/daemon-source.js";
 

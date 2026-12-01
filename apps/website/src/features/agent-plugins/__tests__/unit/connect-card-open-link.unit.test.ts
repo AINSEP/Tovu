@@ -1,5 +1,8 @@
+import { buildAgentPluginAccessTokenFormWithPorts } from "@jini-ai/agent-plugins/connect";
+import { agentPluginCardHost } from "#src/features/agent-plugins/card-host-bindings";
+import { tovuAccessTokenFormMessages } from "#src/features/agent-plugins/connect-card-ui";
 import { applyPluginCredentialCard } from "../../../../contracts/core/plugin-credential-card.js";
-import { buildAgentPluginAccessTokenForm } from "../../connect-card-ui.js";
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
@@ -80,8 +83,8 @@ test('the sign-in card uses the plugin declaration to explain the connection and
 test('plugin token decoration preserves the token app, cancel action and submission fields', () => {
   const applications: Parameters<typeof applyPluginCredentialCard>[0][] = [];
   const credentials = { apply: (input: Parameters<typeof applyPluginCredentialCard>[0]) => { applications.push(input); return applyPluginCredentialCard(input); } };
-  const original = buildAgentPluginAccessTokenForm({ credentials, pluginDisplayName: 'Example', helpUrl: 'https://example.com/tokens' });
-  const decorated = buildAgentPluginAccessTokenForm({ credentials, pluginDisplayName: 'Example', helpUrl: 'https://example.com/tokens', credentialCard: { pluginId: 'example', providerId: 'example', label: 'Account', category: 'ops', baseUrl: 'https://example.com', title: 'Plugin account', keyHint: 'Scoped key only', saveKind: 'agent-plugin-token' } });
+  const original = buildAgentPluginAccessTokenFormWithPorts({ spec: { credentials, pluginDisplayName: 'Example', helpUrl: 'https://example.com/tokens' }, app: agentPluginCardHost.token.formApp, messages: tovuAccessTokenFormMessages });
+  const decorated = buildAgentPluginAccessTokenFormWithPorts({ spec: { credentials, pluginDisplayName: 'Example', helpUrl: 'https://example.com/tokens', credentialCard: { pluginId: 'example', providerId: 'example', label: 'Account', category: 'ops', baseUrl: 'https://example.com', title: 'Plugin account', keyHint: 'Scoped key only', saveKind: 'agent-plugin-token' } }, app: agentPluginCardHost.token.formApp, messages: tovuAccessTokenFormMessages });
   assert.equal(applications.length, 2);
   assert.equal(applications[0]?.card, undefined);
   assert.equal(applications[1]?.card?.title, "Plugin account");

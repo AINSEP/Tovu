@@ -1,3 +1,7 @@
+import { newsletterSqlDeps } from "#src/features/newsletter/repo.sqlite";
+import { SqlNewsletterCampaignRepo } from "@jini-ai/user-management/newsletter/repo";
+import { SqlNewsletterAudienceSnapshotRepo, SqlNewsletterSendRepo } from "@jini-ai/user-management/newsletter/repo-sends";
+import { SqlNewsletterListRepo, SqlNewsletterSubscriptionRepo, SqlNewsletterConfirmationTokenRepo } from "@jini-ai/user-management/newsletter/repo-subscribers";
 import { contentKernel } from "#src/platform/db/content-kernel";
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 /**
@@ -24,14 +28,7 @@ import {
   InMemoryNewsletterSendRepo,
   InMemoryNewsletterSubscriptionRepo,
 } from "@jini-ai/user-management/newsletter/repo.memory";
-import {
-  SqliteNewsletterAudienceSnapshotRepo,
-  SqliteNewsletterCampaignRepo,
-  SqliteNewsletterConfirmationTokenRepo,
-  SqliteNewsletterListRepo,
-  SqliteNewsletterSendRepo,
-  SqliteNewsletterSubscriptionRepo,
-} from "../repo.sqlite.js";
+
 import type {
   NewsletterAudienceSnapshotRepoPort,
   NewsletterCampaignRepoPort,
@@ -89,7 +86,7 @@ async function makeSqliteDb(): Promise<ContentDb> {
 
 const campaignAdapters: Array<[string, () => Promise<NewsletterCampaignRepoPort>]> = [
   ["memory", async () => new InMemoryNewsletterCampaignRepo()],
-  ["sqlite", async () => new SqliteNewsletterCampaignRepo({ store: await makeSqliteDb() })],
+  ["sqlite", async () => new SqlNewsletterCampaignRepo(newsletterSqlDeps({ store: await makeSqliteDb() }))],
 ];
 
 for (const [name, makeRepo] of campaignAdapters) {
@@ -211,7 +208,7 @@ for (const [name, makeRepo] of campaignAdapters) {
 
 const listAdapters: Array<[string, () => Promise<NewsletterListRepoPort>]> = [
   ["memory", async () => new InMemoryNewsletterListRepo()],
-  ["sqlite", async () => new SqliteNewsletterListRepo({ store: await makeSqliteDb() })],
+  ["sqlite", async () => new SqlNewsletterListRepo(newsletterSqlDeps({ store: await makeSqliteDb() }))],
 ];
 
 for (const [name, makeRepo] of listAdapters) {
@@ -241,7 +238,7 @@ for (const [name, makeRepo] of listAdapters) {
 
 const subscriptionAdapters: Array<[string, () => Promise<NewsletterSubscriptionRepoPort>]> = [
   ["memory", async () => new InMemoryNewsletterSubscriptionRepo()],
-  ["sqlite", async () => new SqliteNewsletterSubscriptionRepo({ store: await makeSqliteDb() })],
+  ["sqlite", async () => new SqlNewsletterSubscriptionRepo(newsletterSqlDeps({ store: await makeSqliteDb() }))],
 ];
 
 for (const [name, makeRepo] of subscriptionAdapters) {
@@ -283,7 +280,7 @@ for (const [name, makeRepo] of subscriptionAdapters) {
 
 const snapshotAdapters: Array<[string, () => Promise<NewsletterAudienceSnapshotRepoPort>]> = [
   ["memory", async () => new InMemoryNewsletterAudienceSnapshotRepo()],
-  ["sqlite", async () => new SqliteNewsletterAudienceSnapshotRepo({ store: await makeSqliteDb() })],
+  ["sqlite", async () => new SqlNewsletterAudienceSnapshotRepo(newsletterSqlDeps({ store: await makeSqliteDb() }))],
 ];
 
 for (const [name, makeRepo] of snapshotAdapters) {
@@ -306,7 +303,7 @@ for (const [name, makeRepo] of snapshotAdapters) {
 
 const sendAdapters: Array<[string, () => Promise<NewsletterSendRepoPort>]> = [
   ["memory", async () => new InMemoryNewsletterSendRepo()],
-  ["sqlite", async () => new SqliteNewsletterSendRepo({ store: await makeSqliteDb() })],
+  ["sqlite", async () => new SqlNewsletterSendRepo(newsletterSqlDeps({ store: await makeSqliteDb() }))],
 ];
 
 function makePendingSendRow(overrides: Partial<SendRow> = {}): SendRow {
@@ -452,7 +449,7 @@ for (const [name, makeRepo] of sendAdapters) {
 
 const tokenAdapters: Array<[string, () => Promise<NewsletterConfirmationTokenRepoPort>]> = [
   ["memory", async () => new InMemoryNewsletterConfirmationTokenRepo()],
-  ["sqlite", async () => new SqliteNewsletterConfirmationTokenRepo({ store: await makeSqliteDb() })],
+  ["sqlite", async () => new SqlNewsletterConfirmationTokenRepo(newsletterSqlDeps({ store: await makeSqliteDb() }))],
 ];
 
 for (const [name, makeRepo] of tokenAdapters) {

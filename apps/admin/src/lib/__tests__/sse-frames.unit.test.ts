@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
 
-import { parseFrame, readSseFrames } from "@tovu/assistant-run-events";
+import { parseFrame, readSseFrames } from "@jini-ai/chat/core/run-events";
 
 /**
- * @file Direct unit coverage for `@tovu/assistant-run-events`' SSE frame reader (formerly re-exported by `sse-frames.ts`) — extracted (2026-08-18, ADR-059) so both the BYOK
+ * @file Direct unit coverage for `@jini-ai/chat/core/run-events`' SSE frame reader (formerly re-exported by `sse-frames.ts`) — extracted (2026-08-18, ADR-059) so both the BYOK
  * and AG-UI transports share one SSE parser. `assistant-transport.ag-ui.unit.test.ts` exercises this
  * module only through frames shaped like the AG-UI wire format (`data: <json>\n\n`, no `event:`
  * field), which never reaches `parseFrame`'s `event:`-line branch or its no-`data:` `null` return —
@@ -49,21 +49,21 @@ describe("readSseFrames", () => {
   test("yields frames carrying an explicit event: field", async () => {
     const stream = chunkStream(["event: custom\ndata: {\"a\":1}\n\n"]);
     const frames = [];
-    for await (const frame of readSseFrames(stream)) frames.push(frame);
+    for await (const frame of readSseFrames({ body: stream })) frames.push(frame);
     expect(frames).toEqual([{ event: "custom", data: '{"a":1}' }]);
   });
 
   test("a keepalive frame with no data: lines is silently skipped, not yielded", async () => {
     const stream = chunkStream(["id: 1\n\n", "data: real\n\n"]);
     const frames = [];
-    for await (const frame of readSseFrames(stream)) frames.push(frame);
+    for await (const frame of readSseFrames({ body: stream })) frames.push(frame);
     expect(frames).toEqual([{ event: "message", data: "real" }]);
   });
 
   test("a frame split across multiple stream chunks is reassembled before parsing", async () => {
     const stream = chunkStream(["data: pa", "rt1\n\n"]);
     const frames = [];
-    for await (const frame of readSseFrames(stream)) frames.push(frame);
+    for await (const frame of readSseFrames({ body: stream })) frames.push(frame);
     expect(frames).toEqual([{ event: "message", data: "part1" }]);
   });
 });
@@ -82,7 +82,7 @@ test.each(["é", "中", "😀"])("preserves %s when its UTF-8 bytes cross stream
       },
     });
     const frames = [];
-    for await (const frame of readSseFrames(stream)) frames.push(frame);
+    for await (const frame of readSseFrames({ body: stream })) frames.push(frame);
     expect(frames).toEqual([{ event: "message", data: character }]);
   }
 });

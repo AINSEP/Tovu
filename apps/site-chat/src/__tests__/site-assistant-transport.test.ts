@@ -708,7 +708,7 @@ describe("createSiteAssistantTransport", () => {
           await second.donePromise;
           assert.equal(posts.length, 2);
           assert.deepEqual(pageHeaderNames(posts[1]!), [], "the dropped binding's token must not travel");
-          assert.deepEqual(frontend.currentHeaders(), {});
+          assert.equal(streamOpens, 2, "the failed rebind was attempted exactly once");
           assert.deepEqual(second.errors, []);
           assert.equal(answeredText(second.events), "We open at nine.");
           const third = makeHandlers();

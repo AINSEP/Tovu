@@ -173,7 +173,7 @@ export function createVisitorPageControl({ document, beforeNavigate }: { documen
       if (attachAbort.signal.aborted) { attached?.close(); return undefined; }
       binding = attached; return attached;
     }, (error: unknown) => { invalidate(); throw error; });
-  return { get ready() { return ensureAttached().then(() => undefined); },
+  return {
     async headers(_required: { signal?: AbortSignal } = {}, _options = {}): Promise<Record<string, string>> {
       turnBound = false;
       resetTurn({ state });
@@ -184,7 +184,6 @@ export function createVisitorPageControl({ document, beforeNavigate }: { documen
       turnBound = true;
       return binding?.headers() ?? {};
     },
-    currentHeaders(_required = {}, _options = {}) { return binding?.headers() ?? {}; },
     /**
      * The model can request an effect but cannot deliver one: only an action delivered while this
      * document holds a live turn binding reaches the bridge, and the bridge claims it (begin, against

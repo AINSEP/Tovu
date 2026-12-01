@@ -23,7 +23,7 @@ const identityPolicyPermissionsCatalog: AgentToolDefinition[] = [{
   inputSchema: { type: "object", additionalProperties: false, required: ["policyId"], properties: { policyId: { type: "string", minLength: 1 } } },
 }];
 
-import { catalog as sitesListCatalog } from "../../features/sites/list-tool.js";
+import { sitesReadAgentToolCatalog as sitesListCatalog } from "../../features/sites/agent-tools.js";
 import { catalog as publishDisconnectCatalog } from "@jini-ai/cms/publish/content/disconnect-tool";
 import { catalog as themePagePublishedCatalog } from "../../features/theme/page-publish-tool.js";
 import assert from "node:assert/strict";
@@ -41,7 +41,11 @@ import { resolveBatchableTools, applyBatchInputs } from "../batch-tool-inputs.js
 import { permanentDeleteAgentToolCatalog } from "../../features/permanent-delete/tool-registrations.js";
 import { agentPluginConnectDomainCatalog } from "../../features/agent-plugins/tool-registrations.js";
 import { databaseTransferAgentToolCatalog } from "../../features/database-transfer/tool-registrations.js";
-import { agentPluginSearchAgentToolCatalog } from "../../features/agent-plugins/tool-registrations.js";
+import { agentPluginSearchToolCatalog } from "@jini-ai/agent-plugins/lifecycle/host-tools";
+import { AGENT_PLUGIN_HOST_TOOL_PERMISSIONS, AGENT_PLUGIN_HOST_TOOL_MESSAGES } from "../../features/agent-plugins/host-tool-ports.js";
+// Keep the expected host suffix independent of the live descriptor so wording drift still fails.
+const agentPluginSearchAgentToolCatalog = agentPluginSearchToolCatalog({ permission: AGENT_PLUGIN_HOST_TOOL_PERMISSIONS.use }, { messages: AGENT_PLUGIN_HOST_TOOL_MESSAGES })
+  .map(entry => ({ ...entry, description: `${entry.description ?? ""} A result with maturity 'soon' isn't ready and can't be turned on: never offer to enable, connect or use it; you may say it's coming soon.`.trim() }));
 import { buildContentDuplicationAgentToolCatalog } from '@jini-ai/cms/content-duplication/agent-tools';
 const contentDuplicationAgentToolCatalog = buildContentDuplicationAgentToolCatalog({ readToolName: 'content_read' });
 import { publishContentAgentToolCatalog } from "@jini-ai/cms/publish/content/agent-tools";
@@ -49,7 +53,8 @@ import { trashToolEntityTypes } from "../../features/trash/tool-kinds.js";
 import { trashThemeAgentToolCatalog } from "../../features/theme/trash-theme-tool.js";
 import { getTrashItemAgentToolCatalog } from "../../features/trash/trash-item-tool.js";
 import { getHostFsFilesAgentToolCatalog } from "../../features/fs-files/tool-registrations.js";
-import { externalMcpAgentToolCatalog, externalMcpOperationsToolCatalog } from "../../features/external-mcp/external-mcp-host-copy.js";
+import { createExternalMcpOperationsToolCatalog } from '@jini-ai/mcp/external/operations-tools';
+import { externalMcpAgentToolCatalog, EXTERNAL_MCP_HOST_COPY } from "../../features/external-mcp/external-mcp-host-copy.js";
 import { askAgentPluginChoice, askChoiceAgentToolCatalog } from "../ask-choice-tool.js";
 import { componentCatalogAgentToolCatalog } from "../component-catalog-tool.js";
 import { demoA2uiAgentToolCatalog } from "../demo-a2ui-tool.js";
@@ -76,7 +81,7 @@ import { emailTemplatesAgentToolCatalog } from "../../features/email-templates/t
 import { domainDnsAgentToolCatalog } from "@jini-ai/devops/dns/site/tools";
 import { dnsChangeAgentToolCatalog } from "@jini-ai/devops/dns/site/dns-tools";
 import { mailDnsAgentToolCatalog } from "@jini-ai/devops/dns/site/mail-dns-tools";
-import { deployOpsAgentToolCatalog } from "../../features/deployments/deploy-ops/agent-tools.js";
+import { getDeployOpsAgentToolCatalog } from "../../features/deployments/deploy-ops/agent-tools.js";
 import { deploymentsAgentToolCatalog } from "@jini-ai/devops/deploy/site/agent-tools";
 import { staticPublishAgentToolCatalog } from "../../features/deployments/publish-agent-tools.js";
 import { entriesAgentToolCatalog } from "@jini-ai/cms/entries";
@@ -112,7 +117,7 @@ const filesCopyAgentToolCatalog = buildFilesCopyAgentToolCatalog({ sourceSchema:
 import { buildImageTransformAgentToolCatalog } from '@jini-ai/cms/media/site-transform/tool';
 const imageTransformAgentToolCatalog = buildImageTransformAgentToolCatalog({ sourceSchema: ASSET_SOURCE_SCHEMA, fsReadPermission: FS_FILES_READ_PERMISSION });
 import { getChangeSetsAgentToolCatalog } from "@jini-ai/cms/change-sets/agent-tools";
-import { mediaAgentToolCatalog } from "../../features/media/index.js";
+import { mediaAgentToolCatalog } from "@jini-ai/cms/media";
 import { buildMediaGenerationAgentToolCatalog } from "@jini-ai/cms/media/site-generation/agent-tools";
 import { IMAGE_MODEL_IDS, imageModelIdsFrom } from "@jini-ai/integrations/media-providers/catalog";
 // The published model enum is derived from the deps' live provider registry (`toAssistantRegistryDeps`
@@ -146,9 +151,7 @@ import { widgetsAgentToolCatalog } from "@jini-ai/cms/widgets";
 import type { ContentTypeRecord } from "@jini-ai/cms/content-types";
 import { createRouteDeps } from "../../server/runtime/composition/app.js";
 import { buildToolCatalogQuery } from "../tool-catalog-query.js";
-import {
-  assertRiskMetadataIsWirable,
-} from "../tool-registrations.js";
+import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
 import { installFirstPartyToolContributors } from "../../server/runtime/composition/tool-catalog-manifest.js";
@@ -320,7 +323,7 @@ const CATALOGS_BY_DOMAIN: Record<string, AgentToolDefinition[]> = {
   "files-copy": filesCopyAgentToolCatalog as unknown as AgentToolDefinition[],
   "image-transform": imageTransformAgentToolCatalog as unknown as AgentToolDefinition[],
   "change-sets": getChangeSetsAgentToolCatalog() as unknown as AgentToolDefinition[],
-  "deploy-ops": deployOpsAgentToolCatalog as unknown as AgentToolDefinition[],
+  "deploy-ops": getDeployOpsAgentToolCatalog() as unknown as AgentToolDefinition[],
   deployments: deploymentsAgentToolCatalog as unknown as AgentToolDefinition[],
   pages: pagesAgentToolCatalog as unknown as AgentToolDefinition[],
   "static-publish": staticPublishAgentToolCatalog as unknown as AgentToolDefinition[],
@@ -369,7 +372,7 @@ const CATALOGS_BY_DOMAIN: Record<string, AgentToolDefinition[]> = {
   "content-duplication": contentDuplicationAgentToolCatalog as unknown as AgentToolDefinition[],
   // external-mcp differs from the single re-auth notice in external-mcp-reauth.
   "external-mcp": externalMcpAgentToolCatalog as unknown as AgentToolDefinition[],
-  "external-mcp-operations": externalMcpOperationsToolCatalog as unknown as AgentToolDefinition[],
+  "external-mcp-operations": createExternalMcpOperationsToolCatalog({ copy: EXTERNAL_MCP_HOST_COPY }) as unknown as AgentToolDefinition[],
   "fs-files": getHostFsFilesAgentToolCatalog() as unknown as AgentToolDefinition[],
   "publish-content": publishContentAgentToolCatalog as unknown as AgentToolDefinition[],
   // Permanent deletes have their own confirmed-call contributor; trash owns list/restore.

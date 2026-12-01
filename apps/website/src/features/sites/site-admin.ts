@@ -117,7 +117,7 @@ export function resolveSiteSwitchBase(required: {
   return switcherBase === null ? BINDING_NOT_SWITCHABLE : { ok: true, switcherBase };
 }
 
-export interface CreateSiteForOwnerRequired {
+interface CreateSiteForOwnerRequired {
   actorId?: string;
   source?: "admin" | "assistant" | "service";
   adminPassword?: unknown;
@@ -143,7 +143,7 @@ export interface CreateSiteForOwnerPorts {
   sealPendingAgentPluginTokens?: (required: { siteDir: string; siteKeyId: string; tokens: Readonly<Record<string, string>> }) => Promise<void>;
 }
 
-export interface CreateSiteForOwnerResult {
+interface CreateSiteForOwnerResult {
   ok: true;
   site: { name: string; dir: string; siteId: string };
   agentPluginTokens: { status: "none" | "saved" | "failed"; pluginIds: string[] };
@@ -266,16 +266,6 @@ export interface ActivateSiteResult {
   restarting?: boolean;
 }
 
-/** Whether to fire the restart, and if not, why (so the person is told the real reason). Only
- *  called once `activateSite` has seen `restartNow`, so no "not asked to restart" case lives here. */
-function restartDecision({ required, devRestart }: { required: ActivateSiteRequired; devRestart: DevRestartPort | null | undefined }, _optional = {}): { restart: boolean; note?: string } {
-  if (devRestart?.canSwitchSite === false) return { restart: false };
-  if (required.dirOverridden) {
-    return { restart: false, note: " Not restarting: TOVU_SITE_DIR is set, so a restart would come back on the same site — unset it first." };
-  }
-  return devRestart ? { restart: true } : { restart: false };
-}
-
 /** Observe the boot lease before changing selection; unreadable records propagate fail closed.
  * @returns A plain refusal with the owner's URL, or null for an idle target.
  * @complexity O(1) lease I/O and liveness check.
@@ -328,9 +318,10 @@ function siteActivationRestartResult(required: ActivateSiteRequired, ports: Pick
   const { name } = required;
   const base = { ok: true as const, activeSiteName: name, restartRequired: true as const };
   if (!required.restartNow) return { ...base, restartInstructions: SITE_SWITCH_RESTART_INSTRUCTIONS };
-  const decision = restartDecision({ required, devRestart: ports.devRestart });
-  if (!decision.restart) return { ...base, restartInstructions: SITE_SWITCH_RESTART_INSTRUCTIONS + (decision.note ?? ""), restarting: false };
-  if (!ports.devRestart) throw new Error("Site activation has no restart service");
-  ports.devRestart.requestRestart({ reason: `switch site to '${name}'` });
+  const devRestart = ports.devRestart;
+  if (devRestart?.canSwitchSite === false) return { ...base, restartInstructions: SITE_SWITCH_RESTART_INSTRUCTIONS, restarting: false };
+  if (required.dirOverridden) return { ...base, restartInstructions: SITE_SWITCH_RESTART_INSTRUCTIONS + " Not restarting: TOVU_SITE_DIR is set, so a restart would come back on the same site — unset it first.", restarting: false };
+  if (!devRestart) return { ...base, restartInstructions: SITE_SWITCH_RESTART_INSTRUCTIONS, restarting: false };
+  devRestart.requestRestart({ reason: `switch site to '${name}'` });
   return { ...base, restartInstructions: SITE_SWITCH_RESTARTING_NOTICE, restarting: true };
 }

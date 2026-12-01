@@ -20,7 +20,7 @@ import { resolveThemeLayout } from "@jini-ai/cms/themes/layout";
  */
 import { TRASH_DIR_NAME } from "@jini-ai/cms/themes/layout";
 import { isPageFilePath, isPartialFilePath } from "@jini-ai/cms/themes/layout";
-import { isGeneratedThemePath, type ThemeFileWriteScope } from "./theme-file-policy.js";
+import { normalizedPathSegments, isGeneratedThemePath, type ThemeFileWriteScope } from "./theme-file-policy.js";
 import type { ThemeManifest } from "./render-contract.js";
 
 /**
@@ -73,11 +73,6 @@ const ASSET_EXTENSIONS = new Set([
   ".woff", ".woff2", ".ttf", ".otf", ".eot",
 ]);
 
-function isAssetExtension({ relativePath }: { relativePath: string }, _optional = {}): boolean {
-  const dot = relativePath.lastIndexOf(".");
-  return dot === -1 ? false : ASSET_EXTENSIONS.has(relativePath.slice(dot).toLowerCase());
-}
-
 /** A path's own extension, lowercased (`""` if none) — the dot must fall after the last slash to
  *  count, matching {@link import("@jini-ai/cms/themes/layout")}'s layout paths using the same rule. */
 export function fileExtension({ relativePath }: { relativePath: string }, _optional = {}): string {
@@ -97,7 +92,7 @@ export function fileGroup({ relativePath, apiVersion }: { relativePath: string; 
   if (/\.[mc]?js$/.test(relativePath)) return "script";
   if (/^(theme|tokens|tokens\.light)\.json$/.test(relativePath)) return "config";
   if (isPartialFilePath({ relativePath }, { apiVersion })) return "partial";
-  if (isAssetExtension({ relativePath })) return "asset";
+  if (ASSET_EXTENSIONS.has(fileExtension({ relativePath }))) return "asset";
   return "other";
 }
 
@@ -143,25 +138,6 @@ export function requiredThemeFiles({ apiVersion }: { apiVersion: 2 | undefined }
   return resolveThemeLayout({}, { apiVersion }).requiredFiles;
 }
 
-
-/** Collapse a theme-relative path to comparable segments — `/` separators, no `.`, no `..`, no empty
- *  segments. A small local copy of the same normalization `theme-files.ts`'s own (private, exported
- *  by nothing) `normalizeThemeRelativePath` performs for `isGeneratedThemePath`, for the identical
- *  reason that function's own doc cites a real historical bypass for: comparing a path AS SPELLED
- *  would let `pages/../.trash/x` look like an ordinary `pages/` path to a caller that never resolves
- *  `..` before asking "is this in the trash folder". */
-function normalizedPathSegments({ relativePath }: { relativePath: string }, _optional = {}): string[] {
-  const segments: string[] = [];
-  for (const segment of relativePath.split(/[\\/]/)) {
-    if (segment === "" || segment === ".") continue;
-    if (segment === "..") {
-      segments.pop();
-    } else {
-      segments.push(segment);
-    }
-  }
-  return segments;
-}
 
 /** Whether `relativePath` (once `.`/`..`-collapsed) is `.trash` itself or sits inside it. */
 export function isTrashedThemePath({ relativePath }: { relativePath: string }, _optional = {}): boolean {

@@ -3,9 +3,10 @@ import { test, type TestContext } from "node:test";
 
 import type { ChatOwnerScope } from "@jini-ai/chat/core";
 
-import type { ChatKernel } from "#src/platform/db/chat-kernel";
+import { chatKernel, type ChatKernel } from "#src/platform/db/chat-kernel";
 import { createChatHistoryStore } from "../chat-history-store.js";
-import { startChatExpirySweep, sweepExpiredChats } from "../chat-expiry-sweep.js";
+import { startChatExpirySweep } from "../chat-expiry-sweep.js";
+import { createChatMaintenanceForKernel, sweepExpiredChats } from "@jini-ai/chat/store/runtime";
 import { heldUntil } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 import { describeEachChatDialect } from "./chat-dialect-matrix.js";
 
@@ -69,11 +70,11 @@ describeEachChatDialect("chat expiry sweep", stores, (make) => {
       if (result !== null && typeof result === "object" && "numDeletedRows" in result) batches.push(Number(result.numDeletedRows));
       return result;
     } };
-    assert.equal(await sweepExpiredChats({ store: counted }, { now: T0 }), 501);
+    assert.equal(await sweepExpiredChats({ maintenance: createChatMaintenanceForKernel({ kernel: chatKernel({ store: counted }) }) }, { now: T0 }), 501);
     assert.deepEqual(batches, [500, 1], "each real package DELETE must remain bounded");
     assert.deepEqual((await admin.list()).map(c => c.id), ["retained"]);
     assert.deepEqual(await kernel.run(db => db.selectFrom("ai_chats").select("id").execute()), [{ id: "retained" }]);
-    assert.equal(await sweepExpiredChats({ store: kernel }, { now: T0 }), 0);
+    assert.equal(await sweepExpiredChats({ maintenance: createChatMaintenanceForKernel({ kernel: chatKernel({ store: kernel }) }) }, { now: T0 }), 0);
   });
 
   test("deletes an expired guest chat and its messages; keeps unexpired and never-expiring chats", async () => {
@@ -93,7 +94,7 @@ describeEachChatDialect("chat expiry sweep", stores, (make) => {
     await guest.create({ id: "fresh", expiresAt: T0 + 60_000 });
     await admin.create({ id: "forever" });
 
-    assert.equal(await sweepExpiredChats({ store: kernel }, { now: T0 }), 2);
+    assert.equal(await sweepExpiredChats({ maintenance: createChatMaintenanceForKernel({ kernel: chatKernel({ store: kernel }) }) }, { now: T0 }), 2);
 
     assert.equal(await guest.get({ id: "expired" }), null);
     assert.equal(await messageCount(kernel, "expired"), 0);
@@ -111,8 +112,8 @@ describeEachChatDialect("chat expiry sweep", stores, (make) => {
   test("a chat expiring exactly now is swept; a second pass deletes nothing", async () => {
     const { kernel, guest } = make();
     await guest.create({ id: "edge", expiresAt: T0 });
-    assert.equal(await sweepExpiredChats({ store: kernel }, { now: T0 }), 1);
-    assert.equal(await sweepExpiredChats({ store: kernel }, { now: T0 }), 0);
+    assert.equal(await sweepExpiredChats({ maintenance: createChatMaintenanceForKernel({ kernel: chatKernel({ store: kernel }) }) }, { now: T0 }), 1);
+    assert.equal(await sweepExpiredChats({ maintenance: createChatMaintenanceForKernel({ kernel: chatKernel({ store: kernel }) }) }, { now: T0 }), 0);
   });
 
   test("startChatExpirySweep sweeps at start and stops cleanly", async () => {

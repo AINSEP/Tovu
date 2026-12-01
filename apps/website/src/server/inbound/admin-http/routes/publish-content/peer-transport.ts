@@ -93,9 +93,7 @@ export const registerPublishContentPeerPushRoutes: PublishContentRouteRegistrar 
   }) }),
   openPeer: createPeerCallResolver({
     workspaceId: deps.workspaceId,
-    resolveCredential: input => resolvePublishDestinationCredential({
-      deps: { repo: deps.publishContentPeerRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, httpClient: deps.publishContentPeerHttpClient }, input,
-    }),
+    resolveCredential: input => resolvePublishDestinationCredential({ deps, input }),
     httpClient: deps.publishContentPeerHttpClient,
     publishHistory: { store: deps.publishHistoryStore, clock: deps.clock },
   }),

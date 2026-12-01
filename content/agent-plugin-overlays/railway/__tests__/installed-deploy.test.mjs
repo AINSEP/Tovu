@@ -15,7 +15,7 @@ import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { InMemoryKeyring } from "../../../../apps/website/src/features/webhooks/keyring.env.ts";
 import { InMemoryCustomCredentialSetRepo } from "../../../../apps/website/src/features/custom-credentials/repo.memory.ts";
 import { createCustomCredential } from "../../../../apps/website/src/features/custom-credentials/store.ts";
-import { runDeploy, runDeployOps } from "../../../../apps/website/src/features/deployments/deploy-ops/run-ops.ts";
+import { runDeploy, runDeployOps } from "../../../../apps/website/src/features/deployments/deploy-ops/__tests__/ops-bindings.support.ts";
 import { AT, API, RUN, OTHER, TARGET, discovery, deployed, request } from "./fixtures.mjs";
 
 // railway ships from @jini-ai/agent-plugins/railway: seed the bundle the build composes.

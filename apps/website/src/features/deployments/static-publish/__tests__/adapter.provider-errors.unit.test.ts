@@ -6,7 +6,7 @@ import test from "node:test";
 
 import { DeployError } from "@jini-ai/devops/deploy";
 import type { LoadedDeployTarget } from "@jini-ai/devops/deploy/site/deploy-targets/types";
-import { publishStaticSite } from "../adapter.js";
+import { publishStaticSite } from '#src/features/deployments/static-publish/__tests__/adapter.support';
 
 for (const errorKind of ["Error", "DeployError"] as const) {
   test(`provider ${errorKind} messages redact the resolved token before crossing the publish boundary`, async (t) => {
