@@ -98,3 +98,43 @@ test('import feedback pluralises several keys, and an unrecognised failure code 
   assert.equal(hook.current().error, 'Shared Keys could not finish the request. Refresh the key list and submit the secure form again. Details: OWNER_STORE_OPERATION_FAILED; secret values omitted.');
   assert.equal(JSON.stringify(hook.current()).includes('tok-a'), false);
 });
+
+test('an applied import with only previously imported keys reports nothing new and refreshes metadata', async t => {
+  const f = fixture();
+  const hook = renderHook({ t, useHook: () => useSharedKeys({ bridge: f.bridge }) });
+  await settle();
+  f.setList(async () => ({ version: 1, ok: true, action: 'list', data: { entries: [] } }));
+  const reply: OwnerStoreReply<'import'> = { version: 1, ok: true, action: 'import', data: {
+    applied: true,
+    items: [{ id: entry.id, label: entry.label, kind: entry.kind, provider: entry.provider, status: 'already-imported' }],
+    pending: [{ entryId: entry.id, site: '/sites/blog', reason: 'keeps-copy' }],
+  } };
+  await act(async () => { await hook.current().run({ action: async () => reply }); });
+  assert.equal(hook.current().message, 'Nothing new to import.');
+  assert.deepEqual(hook.current().entries, []);
+  assert.equal(hook.current().loaded, true);
+  assert.equal(hook.current().busy, false);
+  assert.equal(hook.current().error, '');
+  assert.equal(f.reads(), 2);
+});
+
+test('disconnect feedback claims provider revocation only when the provider confirmed it', async t => {
+  const f = fixture();
+  const hook = renderHook({ t, useHook: () => useSharedKeys({ bridge: f.bridge }) });
+  await settle();
+  for (const [remoteRevocation, message] of [
+    ['pending', 'Stopped on every site on this Mac. Provider revocation has not been confirmed. Independent local connections remain connected.'],
+    ['confirmed', 'Stopped on every site on this Mac. The provider confirmed revocation.'],
+    ['not-needed', 'Stopped on every site on this Mac. Provider revocation has not been confirmed. Independent local connections remain connected.'],
+  ] as const) {
+    const reply: OwnerStoreReply<'disconnect'> = { version: 1, ok: true, action: 'disconnect', data: {
+      id: entry.id, label: entry.label, sites: ['Blog'], revision: 4, applied: true,
+      status: 'disconnected', remoteRevocation,
+    } };
+    await act(async () => { await hook.current().run({ action: async () => reply }); });
+    assert.equal(hook.current().message, message);
+    assert.equal(hook.current().error, '');
+    assert.equal(hook.current().busy, false);
+  }
+  assert.equal(f.reads(), 4);
+});

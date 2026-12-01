@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 
 import type { ChatMessage } from "@jini-ai/chat/core";
 import type { RunHandlers } from "@jini-ai/chat/react";
+import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 import { createSiteAssistantTransport } from "../site-assistant-transport";
 
@@ -18,7 +19,9 @@ function endedStream({ threadId, runId }: { threadId: unknown; runId: unknown })
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
       controller.enqueue(new TextEncoder().encode(frame({ type: "RUN_STARTED", threadId, runId })
+        + frame({ type: "TEXT_MESSAGE_START", messageId: "m1", role: "assistant" })
         + frame({ type: "TEXT_MESSAGE_CONTENT", messageId: "m1", delta: "hi" })
+        + frame({ type: "TEXT_MESSAGE_END", messageId: "m1" })
         + frame({ type: "RUN_FINISHED", threadId, runId, result: { reason: "stop" } })));
       controller.close();
     },
@@ -36,11 +39,13 @@ function recordingFetch() {
   return { bodies, fetchChat };
 }
 
-function runToCompletion(transport: ReturnType<typeof createSiteAssistantTransport>, history: ChatMessage[]): Promise<void> {
-  return new Promise((resolve) => {
-    const handlers: RunHandlers = { onEvent: () => {}, onError: () => {}, onDone: () => resolve() } as unknown as RunHandlers;
-    void transport.startRun({ history, signal: new AbortController().signal }, handlers);
+async function runToCompletion(transport: ReturnType<typeof createSiteAssistantTransport>, history: ChatMessage[]): Promise<void> {
+  const events: AgentEvent[] = [];
+  await new Promise<void>((resolve, reject) => {
+    const handlers: RunHandlers = { onEvent: event => { events.push(event); }, onError: reject, onDone: () => resolve() };
+    void transport.startRun({ history, signal: new AbortController().signal }, handlers).catch(reject);
   });
+  assert.deepEqual(events, [{ kind: "text", text: "hi" }]);
 }
 
 /** The AG-UI request carries the turn id as `forwardedProps.turnId`. */

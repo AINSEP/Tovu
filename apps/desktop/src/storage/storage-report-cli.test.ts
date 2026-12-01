@@ -145,6 +145,35 @@ test("a CLI without stdout still returns its exit code and clears the default ti
   assert.deepEqual(signals, []);
 });
 
+test("a hung CLI is killed at its configured deadline and late close cannot turn failure into success", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const child = new ChildProcess();
+  child.stdout = new PassThrough();
+  const signals: unknown[] = [];
+  child.kill = (signal) => { signals.push(signal); return true; };
+  const launches: unknown[] = [];
+  const runCli = bindRunCli({
+    planFor: ({ cliArgs }) => ({ command: "/bundled/cli", args: cliArgs }),
+    spawn: (input) => { launches.push(input); return child; },
+  });
+  let settled = false;
+  const pending = runCli({ cliArgs: ["storage", "report", "/sites/shop", "--json"] }, { timeoutMs: 37 });
+  void pending.then(() => { settled = true; });
+  child.stdout.emit("data", Buffer.from(JSON.stringify(REPORT)));
+  t.mock.timers.tick(36);
+  await Promise.resolve();
+  assert.equal(settled, false);
+  assert.deepEqual(signals, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(await pending, { state: "failed" });
+  assert.deepEqual(signals, ["SIGKILL"]);
+  child.emit("close", 0, null);
+  t.mock.timers.tick(100);
+  assert.deepEqual(await pending, { state: "failed" });
+  assert.deepEqual(signals, ["SIGKILL"]);
+  assert.deepEqual(launches, [{ command: "/bundled/cli", args: ["storage", "report", "/sites/shop", "--json"] }]);
+});
+
 test("the stdout cap accepts its exact byte limit and kills at the first excess byte", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   for (const size of [63, 64, 65]) {

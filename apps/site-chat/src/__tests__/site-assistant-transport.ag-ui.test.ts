@@ -141,7 +141,8 @@ describe("visitor AG-UI transport", () => {
 
   it("EOF without a terminal does not mark a partial reply successful", async () => {
     const finishes: unknown[] = [];
-    const frontend = { headers: async () => ({}), acceptBrowserInvocation: () => {}, finish: (args: unknown) => { finishes.push(args); } };
+    // No page-action tool was sent: any delivered invocation must fail this scenario.
+    const frontend = { headers: async () => ({}), acceptBrowserInvocation: assert.ifError, finish: (args: unknown) => { finishes.push(args); } };
 
     // Interrupted: partial text, split across chunks, then the body just ends.
     const cut = controlledServer();
@@ -198,7 +199,7 @@ describe("visitor AG-UI transport", () => {
 
   it("page navigation still navigates after saving the reply", async () => {
     const finishes: Array<{ navigation: boolean; messages?: ChatMessage[] }> = [];
-    const frontend = { headers: async () => ({ "X-Visitor-Tab": "tab-1" }), acceptBrowserInvocation: () => {}, finish: (args: { navigation: boolean; messages?: ChatMessage[] }) => { finishes.push(args); } };
+    const frontend = { headers: async () => ({ "X-Visitor-Tab": "tab-1" }), acceptBrowserInvocation: assert.ifError, finish: (args: { navigation: boolean; messages?: ChatMessage[] }) => { finishes.push(args); } };
     const server = controlledServer();
     const run = makeHandlers();
     const history = [userMessage("take me to about")];
@@ -268,8 +269,9 @@ describe("visitor AG-UI transport", () => {
 
   it("rejects malformed page deliveries without poisoning the next valid invocation", { timeout: 3_000 }, async () => {
     const delivered: unknown[] = [];
+    const finishes: unknown[] = [];
     const frontend = {
-      headers: async () => ({}), finish: () => {},
+      headers: async () => ({}), finish: (value: unknown) => { finishes.push(value); },
       acceptBrowserInvocation: (value: unknown) => { delivered.push(value); },
     };
     const server = controlledServer();
@@ -298,6 +300,11 @@ describe("visitor AG-UI transport", () => {
     assert.deepEqual(run.events, [{ kind: "text", text: "Here are the docs." }]);
     assert.deepEqual(run.errors, []);
     assert.equal(run.doneCount(), 1);
+    assert.equal(finishes.length, 1);
+    assert.deepEqual(finishes[0], { navigation: false, messages: [userMessage("open docs"), {
+      id: server.sent().runId, role: "assistant", content: "Here are the docs.",
+      events: [{ kind: "text", text: "Here are the docs." }], runStatus: "succeeded",
+    }] });
   });
 
   // Sheet C refusal witness, rerun against the AG-UI request: refusal behavior is unchanged.
@@ -346,7 +353,7 @@ it("page header resolution bypasses unavailable or already-aborted frontends", {
   const reads: unknown[] = [];
   const frontend = {
     headers: async (input: unknown) => { reads.push(input); return { "x-frontend-tab": "stale" }; },
-    finish: () => {}, acceptBrowserInvocation: () => {},
+    finish: assert.ifError, acceptBrowserInvocation: assert.ifError,
   };
   assert.deepEqual(await resolvePageHeadersForTurn({ frontend: undefined, signal: new AbortController().signal }), {});
   assert.deepEqual(await resolvePageHeadersForTurn({ frontend, signal: abort.signal }), {});
@@ -361,7 +368,7 @@ it("page header resolution removes its abort listener after success or a failed 
     const headers = { "x-frontend-tab": "live", "x-frontend-bind-token": "bound" };
     const frontend = {
       headers: async (input: unknown) => { reads.push(input); if (failure !== undefined) throw failure; return headers; },
-      finish: () => {}, acceptBrowserInvocation: () => {},
+      finish: assert.ifError, acceptBrowserInvocation: assert.ifError,
     };
     const result = await resolvePageHeadersForTurn({ frontend, signal });
     assert.deepEqual(reads, [{ signal }]);
@@ -377,7 +384,7 @@ it("Stop releases a pending page-header lookup and discards its late credentials
   const reads: unknown[] = [];
   const frontend = {
     headers: (input: unknown) => { reads.push(input); return pending; },
-    finish: () => {}, acceptBrowserInvocation: () => {},
+    finish: assert.ifError, acceptBrowserInvocation: assert.ifError,
   };
   const resolved = resolvePageHeadersForTurn({ frontend, signal: controller.signal });
   assert.equal(getEventListeners(controller.signal, "abort").length, 1);

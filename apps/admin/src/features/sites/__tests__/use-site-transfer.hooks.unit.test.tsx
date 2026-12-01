@@ -1,4 +1,4 @@
-import { unavailableReason, prefilledLiveAddress } from "../hooks/site-transfer-rules";
+import { unavailableReason, prefilledLiveAddress, uploadOrExplain } from "../hooks/site-transfer-rules";
 import { useImportHistoryPages } from "../hooks/use-site-import-state.hooks";
 import { useSiteExportState } from "../hooks/use-site-export-state.hooks";
 import { useInvalidate } from "@jini-ai/ui/fetch-query";
@@ -33,6 +33,45 @@ function wrapper({ children }: { children: React.ReactNode }) {
 }
 
 const t = (key: string): string => key;
+
+it("upload failures probe import availability only for the canonical unreachable API error", async () => {
+  const file = new File(["PK"], "site.tovu.zip");
+  const failures = [
+    new Error("File read failed"),
+    new ApiError({ status: 413, message: "Archive is too large" }, { code: "PAYLOAD_TOO_LARGE" }),
+    // The code alone does not authorize a probe: it must be our transport's ApiError.
+    Object.assign(new Error("Other transport failed"), { code: API_UNREACHABLE_CODE }),
+    "Upload cancelled",
+  ];
+  for (const failure of failures) {
+    const uploadImportZip = vi.fn(async (_input: { file: Blob }) => { throw failure; });
+    const listImports = vi.fn(async () => ({ imports: [] }));
+    const port = createFakeSiteTransferPort({ uploadImportZip, listImports });
+    await expect(uploadOrExplain({ port, file })).rejects.toBe(failure);
+    expect(uploadImportZip).toHaveBeenCalledExactlyOnceWith({ file });
+    expect(listImports).not.toHaveBeenCalled();
+  }
+});
+
+it("an unreachable upload awaits the diagnostic probe and preserves the original failure when the probe succeeds", async () => {
+  const file = new File(["PK"], "site.tovu.zip");
+  const failure = new ApiError({ status: 0, message: "API connection lost" }, { code: API_UNREACHABLE_CODE });
+  let complete!: (reply: { imports: SiteImport[] }) => void;
+  const probe = new Promise<{ imports: SiteImport[] }>(resolve => { complete = resolve; });
+  const uploadImportZip = vi.fn(async (_input: { file: Blob }) => { throw failure; });
+  const listImports = vi.fn(() => probe);
+  const port = createFakeSiteTransferPort({ uploadImportZip, listImports });
+  let settled = false;
+  const result = uploadOrExplain({ port, file }).catch(error => { settled = true; return error; });
+  await Promise.resolve();
+  // Drain the rejection continuation too: dropping the probe's await must settle too early.
+  await Promise.resolve();
+  expect(uploadImportZip).toHaveBeenCalledExactlyOnceWith({ file });
+  expect(listImports).toHaveBeenCalledExactlyOnceWith({});
+  expect(settled).toBe(false);
+  complete({ imports: [] });
+  expect(await result).toBe(failure);
+});
 
 it("discards a late password response when its export is revoked", async () => {
   let reveal!: (value: { password: string }) => void;

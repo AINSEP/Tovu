@@ -7,6 +7,29 @@ import test from 'node:test';
 import { act } from 'react';
 import { renderHookWithView as renderHook, settle } from './app-hooks.test-support.js';
 import { useProjectTabs } from './use-project-tabs.hooks.js';
+import type { BridgeLookup } from './runner-api.js';
+
+for (const preload of ['absent', 'without presence reporting'] as const) {
+  test(`useProjectTabs: a preload ${preload} still opens and closes tabs with their admin landings`, (t) => {
+    const getBridge: BridgeLookup<'reportOpenSiteTabs'> = () => preload === 'absent' ? undefined : {};
+    const hook = renderHook(t, () => useProjectTabs({}, { getBridge }));
+    act(() => hook.current().openProjectTab({ id: 'catalog' }, {
+      adminPage: { page: 'import', liveAddress: 'https://catalog.example/' },
+    }));
+    act(() => hook.current().openProjectTab({ id: 'orders' }));
+    assert.deepEqual(hook.current().openTabs, ['catalog', 'orders']);
+    assert.equal(hook.current().activeTab, 'orders');
+    assert.deepEqual(hook.current().adminPages, {
+      catalog: { page: 'import', liveAddress: 'https://catalog.example/' },
+    });
+    act(() => hook.current().closeProjectTab({ id: 'orders' }));
+    assert.equal(hook.current().activeTab, 'catalog');
+    act(() => hook.current().closeProjectTab({ id: 'catalog' }));
+    assert.deepEqual(hook.current().openTabs, []);
+    assert.equal(hook.current().activeTab, null);
+    assert.deepEqual(hook.current().adminPages, {});
+  });
+}
 
 test('useProjectTabs: opening adds once and selects, remembers an admin page, and closing picks a neighbour', (t) => {
   const hook = renderHook(t, () => useProjectTabs());

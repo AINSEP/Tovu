@@ -104,16 +104,13 @@ test('every payload path a jini-*.json contribution names must exist inside that
     { entry: 'ui/panel.html', handlerModule: 'ui/panel.handler.mjs', files: ['ui/panel.mjs', '../fly/deploy-configs/fly.mjs'] },
   ], href: 'development/docs/guide.md' }));
   for (const file of ['ui/panel.html', 'ui/panel.handler.mjs', 'ui/panel.mjs']) f.write(`content/agent-plugins/how-tovu-works/${file}`, '');
-  const error = (() => {
-    try { composeBundledAgentPluginRoot({ repoRoot: f.repoRoot, outputRoot: f.outputRoot }, f.options); }
-    catch (caught) { return caught as Error; }
-    assert.fail('composition should refuse missing payload files');
-  })();
-  assert.equal(error.message, [
-    'Agent plugin contribution files name payload files that are missing:',
-    'fly/jini-deploy-ops.json: deploy-ops/fly.mjs',
-    'how-tovu-works/jini-admin-surfaces.json: ../fly/deploy-configs/fly.mjs',
-  ].join('\n'));
+  assert.throws(() => composeBundledAgentPluginRoot({ repoRoot: f.repoRoot, outputRoot: f.outputRoot }, f.options), {
+    name: 'Error', message: [
+      'Agent plugin contribution files name payload files that are missing:',
+      'fly/jini-deploy-ops.json: deploy-ops/fly.mjs',
+      'how-tovu-works/jini-admin-surfaces.json: ../fly/deploy-configs/fly.mjs',
+    ].join('\n'),
+  });
   assert.equal(fs.existsSync(f.outputRoot), false);
 });
 
