@@ -9,6 +9,7 @@ import { isTrashed } from "@jini-ai/core/contracts/site/soft-delete";
 import type { OutboxPort, ChangeSetItemRecord } from "@jini-ai/core/contracts/events";
 import { removeVia } from "#src/features/post/__tests__/remove-post-double";
 import { buildPostRecord } from "#src/features/post/__tests__/post-record.fixture";
+import { InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
 
 /**
  * @file Certification of the post `delete` reverter (`features/post/reverters.ts`) — the restore
@@ -32,17 +33,13 @@ interface CapturedEvent {
 
 function recordingOutbox(): { outbox: OutboxPort; events: CapturedEvent[] } {
   const events: CapturedEvent[] = [];
-  return {
-    events,
-    outbox: {
-      enqueue: async (event: { id: string; name: string }) => {
-        events.push({ id: event.id, name: event.name });
-      },
-      claimPending: async () => [],
-      markDelivered: async () => {},
-      markFailed: async () => {},
-    } as unknown as OutboxPort,
+  const outbox = new InMemoryOutbox();
+  const enqueue = outbox.enqueue.bind(outbox);
+  outbox.enqueue = async (event) => {
+    await enqueue(event);
+    events.push({ id: event.id, name: event.name });
   };
+  return { events, outbox };
 }
 
 function seed(overrides: Partial<PostRecord> = {}): PostRecord {

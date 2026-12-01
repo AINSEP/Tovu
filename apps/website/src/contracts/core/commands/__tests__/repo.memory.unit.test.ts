@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
+import { InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
 import type {
   ChangeSetItemRecord,
   NewChangeSetRecord,
   AttributedDomainEvent,
-  DomainEvent,
-  OutboxPort,
 } from "@jini-ai/core/contracts/events";
 
 function makeRecord(overrides: Partial<NewChangeSetRecord> = {}): NewChangeSetRecord {
@@ -49,15 +48,7 @@ test("InMemoryChangeSetRepo: constructor initializes with default and custom ini
 });
 
 test("InMemoryChangeSetRepo: insert forwards event to outbox when outbox is provided", async () => {
-  const enqueued: DomainEvent[] = [];
-  const outbox: OutboxPort = {
-    enqueue: async (evt) => {
-      enqueued.push(evt);
-    },
-    claimPending: async () => [],
-    markDelivered: async () => {},
-    markFailed: async () => {},
-  };
+  const outbox = new InMemoryOutbox();
 
   const repo = new InMemoryChangeSetRepo([], [], outbox);
   const event: AttributedDomainEvent = {
@@ -71,8 +62,28 @@ test("InMemoryChangeSetRepo: insert forwards event to outbox when outbox is prov
   };
 
   await repo.insert({ record: makeRecord({ id: "cs-evt" }), items: [] }, { event: event });
+  const enqueued = (await outbox.claimPending({ batchSize: 10, nowIso: "2099-01-01T00:00:00.000Z" })).map(row => row.event);
   assert.equal(enqueued.length, 1);
   assert.equal(enqueued[0].id, "evt-1");
+  assert.deepEqual(enqueued, [event]);
+});
+
+test("InMemoryChangeSetRepo: item identities survive insertion without leaking another change set's items", async () => {
+  const repo = new InMemoryChangeSetRepo();
+  const first = makeRecord({ id: "cs-items" });
+  const defaultId = makeItem("cs-items");
+  const customId = makeItem("cs-items", { id: "custom-item", entityId: "post-2", position: 1 });
+  const other = makeRecord({ id: "cs-other" });
+  await repo.insert({ record: first, items: [defaultId, customId] });
+  await repo.insert({ record: other, items: [makeItem("cs-other")] });
+  assert.deepEqual(await repo.findById({ workspaceId: "workspace-1", id: "cs-items" }), {
+    changeSet: first,
+    items: [
+      { id: "cs-items-item-1", changeSetId: "cs-items", entityType: "post", entityId: "post-1", operation: "update", position: 0 },
+      { id: "custom-item", changeSetId: "cs-items", entityType: "post", entityId: "post-2", operation: "update", position: 1 },
+    ],
+  });
+  assert.equal(await repo.findById({ workspaceId: "different-workspace", id: "cs-items" }), null);
 });
 
 test("InMemoryChangeSetRepo: insert handles event when outbox is omitted without error", async () => {

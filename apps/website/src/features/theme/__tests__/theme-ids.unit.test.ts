@@ -14,3 +14,14 @@ test("a renamed theme resolves current-first from either name; other ids stand a
   assert.deepEqual(themeIdCandidates({ id: "tovu-theme" }), ["tovu-theme", "basic"]);
   assert.deepEqual(themeIdCandidates({ id: "other" }), ["other"]);
 });
+
+test("mutating one lookup result cannot change later theme resolution or the off sentinel", () => {
+  const candidates = themeIdCandidates({ id: "basic" }, {});
+  candidates.splice(0, candidates.length, "custom");
+  assert.deepEqual(themeIdCandidates({ id: "basic" }), ["tovu-theme", "basic"]);
+  assert.deepEqual(themeIdCandidates({ id: "tovu-theme" }), ["tovu-theme", "basic"]);
+  assert.deepEqual(themeIdCandidates({ id: "none" }), ["none"]);
+  assert.deepEqual(themeIdCandidates({ id: "" }), [""]);
+  assert.deepEqual(RENAMED_THEME_IDS, { basic: "tovu-theme" });
+  assert.equal(NO_THEME_ID, "none");
+});

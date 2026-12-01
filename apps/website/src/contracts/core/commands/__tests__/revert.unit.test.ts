@@ -13,13 +13,11 @@ import {
 import { createRevertRegistry } from "@jini-ai/cms/core/commands";
 import type { EntityReverter } from "@jini-ai/core/contracts/site/core-commands";
 import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
+import { InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
 import type {
   ChangeSetItemRecord,
   ChangeSetRecord,
   ChangeSetRepoPort,
-  ChangeSetWithItems,
-  DomainEvent,
-  OutboxPort,
 } from "@jini-ai/core/contracts/events";
 
 /**
@@ -63,8 +61,9 @@ function fakeReverter(opts: {
   // returning `null` from it) is what proves `revert.ts` treats "no currentActor method at all"
   // (the two pre-existing tests' fakes, and every real fake in this file before Task 14b) exactly
   // like "resolves null", per `EntityReverter.currentActor`'s own optional/additive doc comment.
-  if (opts.currentActor !== undefined) {
-    reverter.currentActor = async () => opts.currentActor ?? null;
+  const currentActor = opts.currentActor;
+  if (currentActor !== undefined) {
+    reverter.currentActor = async () => currentActor;
   }
   return reverter;
 }
@@ -245,23 +244,20 @@ test("throws ChangeSetInvalidStatusError ('already reverted concurrently') when 
   const changeSet = baseChangeSet();
   const item = baseItem();
   let findCalls = 0;
+  const stored = new InMemoryChangeSetRepo([changeSet], [item]);
   const changeSets: ChangeSetRepoPort = {
-    async insert() {},
-    async findById(required): Promise<ChangeSetWithItems | null> {
+    insert: stored.insert.bind(stored),
+    async findById(required) {
       findCalls += 1;
-      if (required.id !== "cs-1") return null;
+      assert.deepEqual(required, { workspaceId: WS, id: "cs-1" });
       // First call (precondition read): still applied. Second call (CAS re-check):
       // simulate a concurrent revert that already flipped the status.
       const status = findCalls === 1 ? "applied" : "reverted";
       return { changeSet: { ...changeSet, status }, items: [item] };
     },
-    async findByIdempotencyKey() {
-      return null;
-    },
-    async listByWorkspace() {
-      return [];
-    },
-    async save() {},
+    findByIdempotencyKey: stored.findByIdempotencyKey.bind(stored),
+    listByWorkspace: stored.listByWorkspace.bind(stored),
+    save: stored.save.bind(stored),
   };
   const registry = createRevertRegistry({}, {});
   registry.register("widget", "update", fakeReverter({ currentVersion: 1 }));
@@ -287,15 +283,7 @@ test("enqueues a change-set.reverted event on the outbox when one is provided", 
   const changeSets = new InMemoryChangeSetRepo([changeSet], [item]);
   const registry = createRevertRegistry({}, {});
   registry.register("widget", "update", fakeReverter({ currentVersion: 1 }));
-  const enqueued: DomainEvent[] = [];
-  const outbox: OutboxPort = {
-    enqueue: async (event) => {
-      enqueued.push(event);
-    },
-    claimPending: async () => [],
-    markDelivered: async () => {},
-    markFailed: async () => {},
-  };
+  const outbox = new InMemoryOutbox();
   const deps: RevertChangeSetDeps = { transaction, changeSets, registry, clock, idGen, outbox };
 
   const reverted = await revertChangeSet({ deps, input: { workspaceId: WS, changeSetId: "cs-1", actor: { id: "reverting-user", kind: "user" } } });
@@ -308,6 +296,7 @@ test("enqueues a change-set.reverted event on the outbox when one is provided", 
     ChangeSetInvalidStatusError,
   );
 
+  const enqueued = (await outbox.claimPending({ batchSize: 10, nowIso: "2099-01-01T00:00:00.000Z" })).map(row => row.event);
   assert.equal(enqueued.length, 1);
   assert.deepEqual(enqueued[0], {
     id: "id-1",
@@ -419,17 +408,14 @@ test("force:true past a stale-version conflict resolves without throwing and app
   assert.equal(applyInverseCalled, true, "force must actually apply the inverse, not just swallow the conflict");
 });
 
-test("force:true does NOT bypass a missing entity — still throws RevertConflictError", async () => {
+test("force:true does NOT bypass a missing entity — still throws RevertConflictError", async (t) => {
   const changeSet = baseChangeSet();
   const item = baseItem({ entityType: "widget", entityId: "entity-1", entityVersionAtApply: 3 });
   const changeSets = new InMemoryChangeSetRepo([changeSet], [item]);
   const registry = createRevertRegistry({}, {});
-  let applyInverseCalled = false;
-  registry.register(
-    "widget",
-    "update",
-    fakeReverter({ currentVersion: null, onApplyInverse: () => { applyInverseCalled = true; } })
-  );
+  const reverter = fakeReverter({ currentVersion: null });
+  const applyInverse = t.mock.method(reverter, "applyInverse");
+  registry.register("widget", "update", reverter);
   const deps: RevertChangeSetDeps = { transaction, changeSets, registry, clock, idGen };
 
   await assert.rejects(
@@ -444,7 +430,7 @@ test("force:true does NOT bypass a missing entity — still throws RevertConflic
       return true;
     }
   );
-  assert.equal(applyInverseCalled, false, "a missing entity must never have an inverse applied onto it");
+  assert.equal(applyInverse.mock.callCount(), 0, "a missing entity must never have an inverse applied onto it");
 });
 
 test("force omitted/false with a real mismatch is unchanged — the default path still refuses", async () => {
@@ -468,22 +454,9 @@ test("force omitted/false with a real mismatch is unchanged — the default path
   );
 });
 
-test("force:true with an agent principal throws RevertForbiddenError before any repo read", async () => {
-  let findByIdCalled = false;
-  const changeSets: RevertChangeSetDeps["changeSets"] = {
-    async insert() {},
-    async findById() {
-      findByIdCalled = true;
-      return null;
-    },
-    async findByIdempotencyKey() {
-      return null;
-    },
-    async listByWorkspace() {
-      return [];
-    },
-    async save() {},
-  };
+test("force:true with an agent principal throws RevertForbiddenError before any repo read", async (t) => {
+  const changeSets = new InMemoryChangeSetRepo();
+  const findById = t.mock.method(changeSets, "findById");
   const registry = createRevertRegistry({}, {});
   const deps: RevertChangeSetDeps = { transaction, changeSets, registry, clock, idGen };
 
@@ -500,7 +473,7 @@ test("force:true with an agent principal throws RevertForbiddenError before any 
       return true;
     }
   );
-  assert.equal(findByIdCalled, false, "the agent-cannot-force check must fire before any repo read");
+  assert.equal(findById.mock.callCount(), 0, "the agent-cannot-force check must fire before any repo read");
 });
 
 test("an agent principal WITHOUT force reverts normally — the restriction is force-specific, not agent-specific", async () => {
@@ -519,7 +492,7 @@ test("an agent principal WITHOUT force reverts normally — the restriction is f
   assert.equal(reverted.status, "reverted");
 });
 
-test("checks every item's version before applying any inverse or emitting/saving a reverted record", async () => {
+test("checks every item's version before applying any inverse or emitting/saving a reverted record", async (t) => {
   const changeSet = baseChangeSet();
   // Descending order visits the valid item first, then encounters the stale item.
   const items = [
@@ -527,20 +500,13 @@ test("checks every item's version before applying any inverse or emitting/saving
     baseItem({ id: "stale", entityId: "stale", position: 0 }),
   ];
   const changeSets = new InMemoryChangeSetRepo([changeSet], items);
-  const saves: ChangeSetRecord[] = [];
-  const originalSave = changeSets.save.bind(changeSets);
-  changeSets.save = async (record) => { saves.push(record); await originalSave(record); };
-  const applied: string[] = [];
-  const enqueued: DomainEvent[] = [];
+  const saves = t.mock.method(changeSets, "save");
+  const outbox = new InMemoryOutbox();
   const registry = createRevertRegistry({}, {});
-  registry.register("widget", "update", {
-    currentVersion: async ({ entityId }) => entityId === "valid" ? 1 : 2,
-    applyInverse: async ({ item }) => { applied.push(item.entityId); },
-  });
-  const outbox: OutboxPort = {
-    enqueue: async (event) => { enqueued.push(event); },
-    claimPending: async () => [], markDelivered: async () => {}, markFailed: async () => {},
-  };
+  const reverter = fakeReverter({ currentVersion: 1 });
+  reverter.currentVersion = async ({ entityId }) => entityId === "valid" ? 1 : 2;
+  const applied = t.mock.method(reverter, "applyInverse");
+  registry.register("widget", "update", reverter);
   await assert.rejects(() => revertChangeSet({
     deps: { transaction, changeSets, registry, clock, idGen, outbox },
     input: { workspaceId: WS, changeSetId: changeSet.id, actor: { id: "reverting-user", kind: "user" } },
@@ -549,23 +515,24 @@ test("checks every item's version before applying any inverse or emitting/saving
     assert.equal(error.entityId, "stale");
     return true;
   });
-  assert.deepEqual(applied, []);
-  assert.deepEqual(saves, []);
+  assert.deepEqual(applied.mock.calls, []);
+  assert.deepEqual(saves.mock.calls, []);
+  const enqueued = await outbox.claimPending({ batchSize: 10, nowIso: "2099-01-01T00:00:00.000Z" });
   assert.deepEqual(enqueued, []);
   const persisted = await changeSets.findById({ workspaceId: WS, id: changeSet.id });
   assert.deepEqual(persisted?.changeSet, changeSet);
 });
 
-test("a change set deleted during inverse application cannot be saved back as reverted", async () => {
+test("a change set deleted during inverse application cannot be saved back as reverted", async (t) => {
   const stored = new InMemoryChangeSetRepo([baseChangeSet()], [baseItem()]);
   let deleted = false;
-  let saved = false;
+  const save = t.mock.method(stored, "save");
   const changeSets: ChangeSetRepoPort = {
     insert: stored.insert.bind(stored),
     findById: async (input) => deleted ? null : stored.findById(input),
     findByIdempotencyKey: stored.findByIdempotencyKey.bind(stored),
     listByWorkspace: stored.listByWorkspace.bind(stored),
-    save: async () => { saved = true; },
+    save: stored.save.bind(stored),
   };
   const registry = createRevertRegistry({}, {});
   registry.register("widget", "update", fakeReverter({ currentVersion: 1, onApplyInverse: () => { deleted = true; } }));
@@ -574,41 +541,42 @@ test("a change set deleted during inverse application cannot be saved back as re
     name: "Error", message: "change set 'cs-1' was already reverted concurrently",
   });
   assert.equal(deleted, true);
-  assert.equal(saved, false);
+  assert.equal(save.mock.callCount(), 0);
 });
 
-test("L079: inverse availability is checked before any version read, including under force", async () => {
-  const reads: string[] = [];
+test("L079: inverse availability is checked before any version read, including under force", async (t) => {
   const registry = createRevertRegistry({}, {});
-  registry.register("widget", "update", {
-    currentVersion: async ({ entityId }) => { reads.push(entityId); return null; },
-    applyInverse: async () => { assert.fail("preconditions must prevent writes"); },
-  });
+  const reverter = fakeReverter({ currentVersion: null });
+  const reads = t.mock.method(reverter, "currentVersion");
+  const writes = t.mock.method(reverter, "applyInverse");
+  registry.register("widget", "update", reverter);
   const changeSets = new InMemoryChangeSetRepo([baseChangeSet()], [
     baseItem({ id: "valid", position: 2 }), baseItem({ id: "missing-inverse", inversePayload: undefined }),
   ]);
   await assert.rejects(revertChangeSet({ deps: { transaction, changeSets, registry, clock, idGen },
     input: { workspaceId: WS, changeSetId: "cs-1", force: true, principalKind: "user", actor: { id: "reverting-user", kind: "user" } } }),
     { message: "change-set item 'missing-inverse' has no inverse payload and cannot be reverted" });
-  assert.deepEqual(reads, []);
+  assert.deepEqual(reads.mock.calls, []);
+  assert.equal(writes.mock.callCount(), 0);
 });
 
-test("L079: force without principal kind is refused before any write", async () => {
+test("L079: force without principal kind is refused before any write", async (t) => {
   const changeSets = new InMemoryChangeSetRepo([baseChangeSet()], [baseItem()]);
   const registry = createRevertRegistry({}, {});
-  const applied: string[] = [];
-  registry.register('widget', 'update', fakeReverter({ currentVersion: 2, onApplyInverse: item => { applied.push(item.id); } }));
+  const reverter = fakeReverter({ currentVersion: 2 });
+  const applied = t.mock.method(reverter, "applyInverse");
+  registry.register('widget', 'update', reverter);
   await assert.rejects(revertChangeSet({ deps: { transaction, changeSets, registry, clock, idGen },
     input: { workspaceId: WS, changeSetId: 'cs-1', force: true, actor: { id: "reverting-user", kind: "user" } } }), (err: unknown) => {
     assert.ok(err instanceof RevertForbiddenError);
     assert.equal((err as RevertForbiddenError).reasonCode, 'FORCE_NEEDS_PRINCIPAL_KIND');
     return true;
   });
-  assert.deepEqual(applied, []);
+  assert.deepEqual(applied.mock.calls, []);
 });
 
 
-test("L079: a later inverse failure rolls back earlier writes.", async () => {
+test("L079: a later inverse failure rolls back earlier writes.", async (t) => {
   const changeSet = baseChangeSet();
   const changeSets = new InMemoryChangeSetRepo([changeSet], [
     baseItem({ id: "first", entityId: "first", position: 1 }),
@@ -638,19 +606,14 @@ test("L079: a later inverse failure rolls back earlier writes.", async () => {
       values.set(item.entityId, "old-first");
     },
   });
-  const saves: ChangeSetRecord[] = [];
-  const save = changeSets.save.bind(changeSets);
-  changeSets.save = async record => { saves.push(record); await save(record); };
-  const enqueued: DomainEvent[] = [];
-  const outbox: OutboxPort = {
-    enqueue: async event => { enqueued.push(event); },
-    claimPending: async () => [], markDelivered: async () => {}, markFailed: async () => {},
-  };
+  const saves = t.mock.method(changeSets, "save");
+  const outbox = new InMemoryOutbox();
   await assert.rejects(revertChangeSet({ deps: { transaction, changeSets, registry, clock, idGen, outbox },
     input: { workspaceId: WS, changeSetId: changeSet.id, actor: { id: "reverting-user", kind: "user" } } }), error => error === failure);
   assert.deepEqual(attempted, ["first", "later"]);
   assert.deepEqual([...values], [["first", "new-first"], ["later", "new-later"]]);
-  assert.deepEqual(saves, []);
+  assert.deepEqual(saves.mock.calls, []);
+  const enqueued = await outbox.claimPending({ batchSize: 10, nowIso: "2099-01-01T00:00:00.000Z" });
   assert.deepEqual(enqueued, []);
   const persisted = await changeSets.findById({ workspaceId: WS, id: changeSet.id });
   assert.deepEqual(persisted?.changeSet, changeSet);

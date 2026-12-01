@@ -57,7 +57,7 @@ const EXPECTED_SCANNED: readonly (readonly string[])[] = [
  * recover the type for comparison — nothing in the product parses `fieldPath`. */
 function fieldPathType(fieldPath: string): string {
   const match = fieldPath.match(/embed:([a-z0-9-]+)#/);
-  if (!match) throw new Error(`unparseable fieldPath: ${fieldPath}`);
+  assert.ok(match, `unparseable fieldPath: ${fieldPath}`);
   return match[1];
 }
 
@@ -125,12 +125,6 @@ test("html-entry-refs consistency: a marker neither side can parse is dropped by
   // a page could render an embed that the where-used index has no row for — the precise state
   // safe-delete must never be in. One parser makes that unreachable; this pins it.
   const html = `<div data-embed-config='{"type":"widget","id":}'></div>`;
-  const original = console.warn;
-  console.warn = () => {};
-  try {
-    assert.deepEqual(scanHtmlEmbeds({ html: html }), []);
-    assert.deepEqual(extractHtmlEntryRefs({ workspaceId: "ws-1", sourceEntryId: "page-1", html }), []);
-  } finally {
-    console.warn = original;
-  }
+  assert.deepEqual(scanHtmlEmbeds({ html: html }), []);
+  assert.deepEqual(extractHtmlEntryRefs({ workspaceId: "ws-1", sourceEntryId: "page-1", html }), []);
 });

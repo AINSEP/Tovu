@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
@@ -21,12 +22,26 @@ const THEMES = path.resolve(import.meta.dirname, "../../../../../../../content/t
 const read = (rel: string): string => readFileSync(path.join(THEMES, rel), "utf8");
 
 /** Include every HTML file so new templates participate in both migration checks. */
-function themeHtmlFiles(dir = THEMES): string[] {
+function themeHtmlFiles({ dir }: { dir: string }, { root = dir }: { root?: string } = {}): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const file = path.join(dir, entry.name);
-    if (entry.isDirectory()) return themeHtmlFiles(file);
-    return entry.isFile() && entry.name.endsWith(".html") ? [path.relative(THEMES, file)] : [];
+    if (entry.isDirectory()) return themeHtmlFiles({ dir: file }, { root });
+    return entry.isFile() && entry.name.endsWith(".html") ? [path.relative(root, file)] : [];
   }).sort();
+}
+
+/** Keep the sweep's diagnostics testable without changing any bundled theme. */
+function inspectThemeMarkers({ themesDir }: { themesDir: string }, _optional: Record<string, never> = {}) {
+  const files = themeHtmlFiles({ dir: themesDir });
+  const problems: string[] = [];
+  let total = 0;
+  for (const file of files) {
+    const html = readFileSync(path.join(themesDir, file), "utf8");
+    const { markers, rejected } = scanEmbedMarkers({ html });
+    total += markers.length;
+    for (const rejection of rejected) problems.push(`${file} — ${describeRejection({ rejection })}`);
+  }
+  return { files, problems, total };
 }
 
 /**
@@ -37,30 +52,23 @@ function themeHtmlFiles(dir = THEMES): string[] {
  * declares — today that is all 7 static themes on v2, but the canary should not silently start
  * lying the day a v1 theme (built-in or site-installed) exists again.
  */
-function apiVersionOf(themeId: string): number | undefined {
-  const manifest = JSON.parse(readFileSync(path.join(THEMES, themeId, "theme.json"), "utf8")) as { apiVersion?: number };
+function apiVersionOf({ themeId, themesDir }: { themeId: string; themesDir: string }, _optional: Record<string, never> = {}): number | undefined {
+  const manifest = JSON.parse(readFileSync(path.join(themesDir, themeId, "theme.json"), "utf8")) as { apiVersion?: number };
   return manifest.apiVersion;
 }
 
 /** A theme page's real on-disk path, relative to `THEMES`, e.g. `basic/render/pages/index.html`
  * (v2) or `basic/pages/index.html` (v1). `page` is the filename stem, no `.html`. */
-function pagePath(themeId: string, page: string): string {
-  const pagesDir = apiVersionOf(themeId) === 2 ? "render/pages" : "pages";
+function pagePath({ themeId, page }: { themeId: string; page: string }, { themesDir = THEMES }: { themesDir?: string } = {}): string {
+  const pagesDir = apiVersionOf({ themeId, themesDir }) === 2 ? "render/pages" : "pages";
   return `${themeId}/${pagesDir}/${page}.html`;
 }
 
 test("canary: every marker in every migrated theme file parses, with zero rejections", () => {
   // The whole point of the sweep. One unparseable marker anywhere means a broken page in production
   // AND a reference silently missing from the entry_refs index that safe-delete trusts.
-  const files = themeHtmlFiles();
+  const { files, problems, total } = inspectThemeMarkers({ themesDir: THEMES });
   assert.ok(files.length > 10, "the sweep must include more than the old ten canaries");
-  const problems: string[] = [];
-  let total = 0;
-  for (const file of files) {
-    const { markers, rejected } = scanEmbedMarkers({ html: read(file) });
-    total += markers.length;
-    for (const r of rejected) problems.push(`${file} — ${describeRejection({ rejection: r })}`);
-  }
   assert.deepEqual(problems, [], `unparseable markers found:\n${problems.join("\n")}`);
   assert.ok(total > 20, `expected the real themes to contain many markers, found ${total}`);
 });
@@ -76,7 +84,7 @@ test("canary: no theme still carries an attribute from the retired vocabularies"
     "data-slot-variant=",
     "data-nav-current=",
   ];
-  const files = themeHtmlFiles();
+  const files = themeHtmlFiles({ dir: THEMES });
   for (const file of files) {
     // Comments legitimately mention the old names; only live markup matters, so strip comments first.
     const live = read(file).replace(/<!--[\s\S]*?-->/g, "");
@@ -88,14 +96,14 @@ test("canary: no theme still carries an attribute from the retired vocabularies"
 });
 
 test("canary: the nav partial marker carries type, id, and its current-page key", () => {
-  const { markers } = scanEmbedMarkers({ html: read(pagePath("tovu-theme", "index")) });
+  const { markers } = scanEmbedMarkers({ html: read(pagePath({ themeId: "tovu-theme", page: "index" })) });
   const nav = markers.find((m) => m.type === "partial" && m.id === "nav");
   assert.ok(nav, "basic/index.html must reference the nav partial");
   assert.equal(nav.config.current, "index", "the current-page hint must survive the migration into config");
 });
 
 test("canary: the footer variant survived as a config key, not a lost attribute", () => {
-  const { markers } = scanEmbedMarkers({ html: read(pagePath("tovu-theme", "signin")) });
+  const { markers } = scanEmbedMarkers({ html: read(pagePath({ themeId: "tovu-theme", page: "signin" })) });
   const footer = markers.find((m) => m.type === "partial" && m.id === "footer");
   assert.ok(footer, "signin.html must reference the footer partial");
   assert.equal(footer.config.variant, "minimal", "signin uses the minimal footer — losing this is a silent visual regression");
@@ -104,7 +112,7 @@ test("canary: the footer variant survived as a config key, not a lost attribute"
 test("canary: the docs sidebar keeps its tree variant AND its authored fallback content", () => {
   // The docs sidebar template is `posts-sidebar.html` (it was `blog-sidebar-template.html` before the
   // posts-*/pages-* template rename).
-  const html = read(pagePath("tovu-theme", "posts-sidebar"));
+  const html = read(pagePath({ themeId: "tovu-theme", page: "posts-sidebar" }));
   const menu = markersOfType({ html: html, type: "menu" })[0];
   assert.ok(menu, "the docs template must reference a menu");
   // `docs-section` — the reserved id the route layer resolves to the current page's docs section
@@ -122,7 +130,7 @@ test("canary: the docs sidebar keeps its tree variant AND its authored fallback 
 test("canary: the real theme's content-slot marker carries no id, and a real id can be added without breaking the JSON", () => {
   // The real posts-default.html content marker has no id until render-time injection. Adding
   // the current entity id must produce legal, re-parseable JSON while preserving authored config.
-  const html = read(pagePath("tovu-theme", "posts-default"));
+  const html = read(pagePath({ themeId: "tovu-theme", page: "posts-default" }));
   const { markers, rejected } = scanEmbedMarkers({ html: html });
   assert.deepEqual(rejected, []);
   const content = markers.find((m) => m.type === "content");
@@ -139,7 +147,7 @@ test("canary: the real theme's content-slot marker carries no id, and a real id 
 test("canary: other authored attributes on a marker element are preserved verbatim", () => {
   // The docs nav carries class and aria-label. A substitution that rebuilds the tag from config
   // alone would drop them — losing styling and the accessible name with no test failing elsewhere.
-  const html = read(pagePath("tovu-theme", "posts-sidebar"));
+  const html = read(pagePath({ themeId: "tovu-theme", page: "posts-sidebar" }));
   const menu = markersOfType({ html: html, type: "menu" })[0];
   assert.ok(menu.attrs.includes('class="docs-nav"'), menu.attrs);
   assert.ok(menu.attrs.includes('aria-label="Documentation"'), menu.attrs);
@@ -173,4 +181,39 @@ test("canary: occurrence numbering is stable and 1-based, for entry_refs locator
   const { markers } = scanEmbedMarkers({ html: html });
   assert.deepEqual(markers.map((m) => m.occurrence), [1, 2]);
   assert.deepEqual(markers.map((m) => m.id), ["a", "b"]);
+});
+
+// F5.6: a sweep cannot certify templates it silently omits. Check its traversal
+// against an owned filesystem, including a symlink cycle it must not follow.
+test("the canary sweep reports malformed nested HTML and ignores non-HTML files and symlinks", t => {
+  const root = mkdtempSync(path.join(tmpdir(), "tovu-marker-sweep-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(path.join(root, "nested"));
+  writeFileSync(path.join(root, "z.html"), `<div data-embed-config='{"type":"menu","id":"root"}'></div>`);
+  const malformed = `<div data-embed-config='{"type":"menu",}'></div>`;
+  writeFileSync(path.join(root, "nested", "a.html"), malformed);
+  writeFileSync(path.join(root, "nested", "readme.txt"), malformed);
+  symlinkSync(root, path.join(root, "cycle.html"), "dir");
+  assert.deepEqual(themeHtmlFiles({ dir: root }), [path.join("nested", "a.html"), "z.html"]);
+  const result = inspectThemeMarkers({ themesDir: root });
+  assert.equal(result.total, 1);
+  assert.equal(result.problems.length, 1);
+  assert.equal(result.problems[0].startsWith(`${path.join("nested", "a.html")} — `), true);
+  assert.match(result.problems[0], /not valid JSON/);
+  assert.equal(result.problems[0].includes('{"type":"menu",}'), true);
+});
+
+test("the canary reads each manifest to locate both legacy and v2 theme pages", t => {
+  const themesDir = mkdtempSync(path.join(tmpdir(), "tovu-marker-layout-"));
+  t.after(() => rmSync(themesDir, { recursive: true, force: true }));
+  for (const [themeId, manifest] of [["legacy", { apiVersion: 1 }], ["modern", { apiVersion: 2 }], ["unversioned", {}]] as const) {
+    mkdirSync(path.join(themesDir, themeId));
+    writeFileSync(path.join(themesDir, themeId, "theme.json"), JSON.stringify(manifest));
+  }
+  assert.equal(apiVersionOf({ themeId: "legacy", themesDir }), 1);
+  assert.equal(apiVersionOf({ themeId: "modern", themesDir }), 2);
+  assert.equal(apiVersionOf({ themeId: "unversioned", themesDir }), undefined);
+  assert.equal(pagePath({ themeId: "legacy", page: "index" }, { themesDir }), "legacy/pages/index.html");
+  assert.equal(pagePath({ themeId: "modern", page: "signin" }, { themesDir }), "modern/render/pages/signin.html");
+  assert.equal(pagePath({ themeId: "unversioned", page: "index" }, { themesDir }), "unversioned/pages/index.html");
 });

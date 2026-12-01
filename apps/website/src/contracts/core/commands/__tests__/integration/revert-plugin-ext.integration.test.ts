@@ -91,17 +91,19 @@ test("CIC U-005-B1 (Binding): reverting a post-update change set must NOT call p
 
   const { changeSet, item } = buildAppliedChangeSet();
   const changeSets = new InMemoryChangeSetRepo([changeSet], [item]);
+  const outbox = new InMemoryOutbox();
 
   const reverterDeps: PostReverterDeps = {
     postRepo,
     clock: { nowMs: () => Date.parse("2026-07-28T03:00:00.000Z") },
-    outbox: new InMemoryOutbox(),
+    outbox,
     forgetRemoved: forgetNothing,
   };
 
   await revertChangeSet({
     deps: {
       changeSets,
+      outbox,
       transaction: ({ work }, _optional = {}) => postRepo.transaction({ fn: work }),
       registry: createPostRevertRegistry(reverterDeps),
       clock: { nowMs: () => Date.parse("2026-07-28T03:00:00.000Z") },
@@ -111,6 +113,12 @@ test("CIC U-005-B1 (Binding): reverting a post-update change set must NOT call p
   });
 
   assert.deepEqual(otherReadCalls, [], "restoring an update must not perform any other save-path read");
+  const events = await outbox.claimPending({ batchSize: 10, nowIso: "2099-01-01T00:00:00.000Z" });
+  assert.deepEqual(events.map(row => row.event), [{
+    id: "id-1", name: "change-set.reverted", occurredAt: "2026-07-28T03:00:00.000Z",
+    aggregateId: "cs-1", workspaceId: WORKSPACE, actorId: "reverting-user",
+    actor: { id: "reverting-user", kind: "user" }, changeSetId: "cs-1", payload: { changeSetId: "cs-1" },
+  }]);
   assert.equal(
     findBySlugCalls.length,
     0,
@@ -139,17 +147,19 @@ for (const inverseExt of [undefined, { "word-count": { words: 17, computedAt: "h
     const { changeSet, item } = buildAppliedChangeSet();
     if (inverseExt !== undefined) item.inversePayload = { ...item.inversePayload as Record<string, unknown>, ext: inverseExt };
     const changeSets = new InMemoryChangeSetRepo([changeSet], [item]);
+    const outbox = new InMemoryOutbox();
 
     const reverterDeps: PostReverterDeps = {
       postRepo,
       clock: { nowMs: () => Date.parse("2026-07-28T03:00:00.000Z") },
-      outbox: new InMemoryOutbox(),
+      outbox,
       forgetRemoved: forgetNothing,
     };
 
     await revertChangeSet({
       deps: {
         changeSets,
+        outbox,
         transaction: ({ work }, _optional = {}) => postRepo.transaction({ fn: work }),
         registry: createPostRevertRegistry(reverterDeps),
         clock: { nowMs: () => Date.parse("2026-07-28T03:00:00.000Z") },
@@ -166,5 +176,24 @@ for (const inverseExt of [undefined, { "word-count": { words: 17, computedAt: "h
     assert.deepEqual(restored?.ext, inverseExt);
     if (inverseExt === undefined) assert.equal(Object.hasOwn(restored!, "ext"), false, "newly introduced extension data must be removed");
     assert.equal(restored?.version, 3, "AC-17: version increments by exactly 1 on revert, even though the write is a restore");
+    const events = await outbox.claimPending({ batchSize: 10, nowIso: "2099-01-01T00:00:00.000Z" });
+    assert.deepEqual(events.filter(row => row.event.name === "change-set.reverted").map(row => row.event.payload), [{ changeSetId: "cs-1" }]);
   });
 }
+
+// F2.6/F5.2: prove the negative observer actually sees forbidden reads and
+// forwards their arguments to the real adapter; a disconnected spy is no guard.
+test("the save-path observer detects slug and list reads while preserving repository results", async () => {
+  const post = buildPostRecord({ id: "observer-post", workspaceId: WORKSPACE, slug: "observer-slug", title: "Observer fixture" });
+  const inner = new InMemoryPostRepo({}, { initialRows: [post] });
+  const { repo, findBySlugCalls, otherReadCalls } = findBySlugSpy(inner);
+  assert.deepEqual(findBySlugCalls, []);
+  assert.deepEqual(otherReadCalls, []);
+  assert.deepEqual(await repo.findBySlug({ workspaceId: WORKSPACE, slug: "observer-slug" }), post);
+  assert.deepEqual(await repo.list({ workspaceId: WORKSPACE }), await inner.list({ workspaceId: WORKSPACE }));
+  assert.deepEqual(await repo.findById({ workspaceId: WORKSPACE, id: "observer-post" }), post);
+  assert.equal(await repo.findBySlug({ workspaceId: "other-workspace", slug: "observer-slug" }), null);
+  assert.equal(Reflect.get(repo, "missing-observer-field"), undefined);
+  assert.deepEqual(findBySlugCalls, [1, 1]);
+  assert.deepEqual(otherReadCalls, ["list"]);
+});

@@ -8,16 +8,11 @@ import { updatePost } from "@jini-ai/cms/posts/post-update";
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
 import { postPublicPath } from "#src/platform/routing/index";
 import { InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
-import { type PostRecord } from "@jini-ai/cms/posts/post";
+import { PostNotFoundError, type PostRecord } from "@jini-ai/cms/posts/post";
 import {
   executeCommand,
 } from "@jini-ai/cms/core";
 import {
-  type ChangeSetItemRecord,
-  type ChangeSetRecord,
-  type NewChangeSetRecord,
-  type ChangeSetRepoPort,
-  type ChangeSetWithItems,
   type CommandMutation,
 } from "@jini-ai/core/contracts/events";
 import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
@@ -85,26 +80,11 @@ function postUpdateMutation(
       }),
     captureEntityVersion: ({ result }) => result.post.version,
     rollback: async () => {
-      if (priorPost) await repo.save(priorPost);
+      // Compensation follows a successful update, which requires an existing row.
+      assert.ok(priorPost, "a successful update must capture its pre-image before compensation");
+      await repo.save(priorPost);
     },
   };
-}
-
-/** A change-set repo whose record persistence always fails (injected EC-08 fault). */
-class FailingChangeSetRepo implements ChangeSetRepoPort {
-  async insert(_required: { record: NewChangeSetRecord; items: ChangeSetItemRecord[] }): Promise<void> {
-    throw new Error("injected change-set persist failure");
-  }
-  async findById(): Promise<ChangeSetWithItems | null> {
-    return null;
-  }
-  async findByIdempotencyKey(): Promise<ChangeSetRecord | null> {
-    return null;
-  }
-  async listByWorkspace(): Promise<ChangeSetRecord[]> {
-    return [];
-  }
-  async save(): Promise<void> {}
 }
 
 test("AC-17: injected change-set persist failure rolls back the post, no change set, no event", async () => {
@@ -112,10 +92,12 @@ test("AC-17: injected change-set persist failure rolls back the post, no change 
   const before = await repo.findById({ workspaceId: WORKSPACE, id: POST_ID });
 
   const outbox = new InMemoryOutbox();
+  const changeSets = new InMemoryChangeSetRepo([], [], outbox);
+  changeSets.insert = async () => { throw new Error("injected change-set persist failure"); };
 
   await assert.rejects(
     executeCommand({
-      deps: { clock: fixedClock, idGen: counterIdGen(), changeSets: new FailingChangeSetRepo(), outbox },
+      deps: { clock: fixedClock, idGen: counterIdGen(), changeSets, outbox },
       command: { workspaceId: WORKSPACE, actor: { id: "user-local", kind: "user" }, summary: "Update post" },
       mutation: postUpdateMutation(repo, {
         title: "Changed title",
@@ -134,6 +116,27 @@ test("AC-17: injected change-set persist failure rolls back the post, no change 
   assert.equal(after?.title, "Original title");
 
   // No outbox event (enqueue sits after the record commit, which never happened).
+  assert.deepEqual(await outbox.claimPending({ batchSize: 10, nowIso: "2099-01-01T00:00:00.000Z" }), []);
+  assert.deepEqual(await changeSets.listByWorkspace({ workspaceId: WORKSPACE }), []);
+});
+
+test("a missing post cannot create a change set or an outbox event", async () => {
+  const repo = new InMemoryPostRepo({});
+  const outbox = new InMemoryOutbox();
+  const changeSets = new InMemoryChangeSetRepo([], [], outbox);
+  await assert.rejects(executeCommand({
+    deps: { clock: fixedClock, idGen: counterIdGen(), changeSets, outbox },
+    command: { workspaceId: WORKSPACE, actor: { id: "user-local", kind: "user" }, summary: "Update missing post" },
+    mutation: postUpdateMutation(repo, {
+      title: "New title", slug: "new-slug", bodyJson: { type: "doc", text: "after" }, status: "draft",
+    }),
+  }), (error: unknown) => {
+    assert.ok(error instanceof PostNotFoundError);
+    assert.equal(error.message, "post 'post-1' was not found");
+    return true;
+  });
+  assert.equal(await repo.findById({ workspaceId: WORKSPACE, id: POST_ID }), null);
+  assert.deepEqual(await changeSets.listByWorkspace({ workspaceId: WORKSPACE }), []);
   assert.deepEqual(await outbox.claimPending({ batchSize: 10, nowIso: "2099-01-01T00:00:00.000Z" }), []);
 });
 

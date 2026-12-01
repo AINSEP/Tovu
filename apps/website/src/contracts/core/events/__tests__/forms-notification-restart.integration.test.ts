@@ -69,7 +69,7 @@ async function boot(db: ContentKernel, send: MailerPort["send"], ledger = create
   const mailer = createMailPolicyWrapper({ ledger, suppression: createMailSuppressionRepo({ db }), readTestMode: async () => ({ mode: "off" }) })({
     providerId: "fixture", provider, mailer: { capabilities, send, sendBatch: async () => { throw new Error("unused"); } },
   });
-  const stop = await registerFormNotifySubscriber({ bus, outbox, sender, logger: { warn() {} },
+  const stop = await registerFormNotifySubscriber({ bus, outbox, sender, logger: console,
     formDefinitionRepo: formDefinitionRepoFor({ kernel: schemaErasedKernel({ store: db }), tables: FORMS_TABLES }), formSubmissionRepo: formSubmissionRepoFor({ kernel: schemaErasedKernel({ store: db }), tables: FORMS_TABLES }),
     mailer: { send: ({ message, options }) => mailer.send(message, options) } });
   return { bus, outbox, mailer, stop, drain: (at: number) => processOutbox({ bus, outbox, clock: { nowMs: () => at } }, { random: () => 0 }) };
