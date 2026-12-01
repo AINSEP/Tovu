@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
+import type { ThemePreviewRefresh } from "@jini-ai/cms/themes/preview/refresh";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { t } from "../themes-i18n";
 import {
   freshPreviewUrl,
   reloadThemePreviews,
   subscribeThemePreviewRefresh,
-  type ThemePreviewRefresh,
 } from "../theme-preview-refresh";
 
 /** Preview state is independent of source-buffer adoption: CSS-only saves must reload dirty editors too. */

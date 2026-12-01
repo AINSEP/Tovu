@@ -22,7 +22,8 @@
  * streaming. Explicit ownership handoff preserves the last received id via `afterRevision`;
  * ordinary network retries still belong to the same native EventSource.
  */
-import { publishThemePreviewRefresh, type ThemePreviewRefresh } from "@/features/themes/theme-preview-refresh";
+import { publishThemePreviewRefresh } from "@/features/themes/theme-preview-refresh";
+import type { ThemePreviewRefresh } from "@jini-ai/cms/themes/preview/refresh";
 import { publishSettingsRefresh } from "@jini-ai/admin/shell/lib/settings-refresh-bus";
 import type { BrowserStreamPorts } from "@jini-ai/admin/shell/lib/browser-stream";
 import { subscribeToSettingsChanges as subscribe } from "@jini-ai/admin/browser/settings-events";

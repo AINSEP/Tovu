@@ -1,10 +1,6 @@
 import { authenticatedAdminRequest } from "@/lib/admin-http/request";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
-/** Theme-only notification seam. Each admin document belongs to one site; SSE is workspace-scoped. */
-export interface ThemePreviewRefresh {
-  revision: string;
-  path?: string;
-}
+import type { ThemePreviewRefresh } from "@jini-ai/cms/themes/preview/refresh";
 // POST responses and the ordered SSE feed may interleave; remember recent revisions, not just the last.
 const recentRevisions = new Set<string>();
 const listeners = new Set<(frame: ThemePreviewRefresh) => void>();

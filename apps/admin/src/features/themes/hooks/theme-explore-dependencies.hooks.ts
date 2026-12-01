@@ -1,5 +1,5 @@
 import { themesApi } from "@/features/themes/api/themes-api";
-import type { ThemeExploreFileEntry, ThemeExplorePort } from "./theme-explore-port.hooks";
+import type { ThemeExploreDetailResponse, ThemeExploreFileEntry, ThemeExplorePort } from "./theme-explore-port.hooks";
 
 /**
  * @file The only place under `features/themes` that reaches `lib/api` for the six
@@ -22,15 +22,7 @@ export const defaultThemeExplorePort: ThemeExplorePort = {
 
 /** Seed state for {@link createFakeThemeExplorePort}. */
 interface FakeThemeExplorePortOptions {
-  detail?: {
-    id: string;
-    name: string;
-    tier: string;
-    apiVersion?: 2;
-    status: string;
-    errors: string[];
-    hasOriginal: boolean;
-  };
+  detail?: Omit<ThemeExploreDetailResponse, "files">;
   files?: ThemeExploreFileEntry[];
   /** File contents keyed by path — what `getThemeFile`/successful saves/resets resolve to. */
   contents?: Record<string, string>;

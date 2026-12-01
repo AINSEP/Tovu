@@ -6,6 +6,7 @@ import { resolveThemeLayout } from "@jini-ai/cms/themes/layout";
 
 import { ApiError } from "@/lib/admin-http/request";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
+import type { ThemeFileGroup } from "../api/themes-api.types";
 import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
 import { useDirtyGuard, type DirtyGuard, useSettlementGeneration } from "@jini-ai/ui/panel-kit";
 import { homeFallbackPublishReason, lockedPublishReason, type ThemePagePublishState } from "../../pages/lib/theme-page-publish-state";
@@ -14,9 +15,9 @@ import { subscribeThemePreviewRefresh } from "../theme-preview-refresh";
 import { t as translateThemes } from "../themes-i18n";
 import { defaultThemeExplorePort } from "./theme-explore-dependencies.hooks";
 import type {
+  ThemeExploreDetailResponse,
   ThemeExploreFileEntry,
   ThemeExplorePort,
-  ThemeFileGroup,
 } from "./theme-explore-port.hooks";
 import { isOpenFileLoaded, keepsOpenFileSelected } from "./theme-explore-open-file.hooks";
 import {
@@ -48,8 +49,6 @@ import { type Translate } from '@jini-ai/core/text';
  */
 
 export type ThemeExploreView = "preview" | "html";
-
-export type { ThemeFileGroup };
 
 /** One entry in the Explore file list. */
 export interface ThemeExploreFile {
@@ -115,36 +114,9 @@ export const THEME_FILE_GROUPS: ReadonlyArray<{ key: ThemeFileGroup; label: stri
   { key: "other", label: "Other" },
 ];
 
-export interface ThemeExploreDetail {
-  id: string;
-  name: string;
-  tier: string;
-  /** Manifest schema version (`2`, or `undefined` for v1) — feeds {@link lockedRenamePaths} below,
-   *  so the rename-lock pre-check resolves the same layout the server used to classify `files`. */
+export type ThemeExploreDetail = Omit<ThemeExploreDetailResponse, "files" | "tier" | "apiVersion"> & {
   apiVersion: 2 | undefined;
-  status: string;
-  errors: string[];
-  hasOriginal: boolean;
-}
-
-/**
- * Mirrors the server's `requiredThemeFiles` (`explore.ts`) — `loadTheme` fails without any of
- * these (a missing index page, or a `theme.json`/`tokens.json` that no longer parses), so renaming
- * one away reproduces that same breakage. The SERVER is the actual enforcement point (it refuses the
- * rename with `code: "REQUIRED_FILE_LOCKED"` regardless of what the client does); this client-side
- * copy only avoids a pointless round trip for the common case of double-clicking one of these files
- * directly.
- *
- * 2026-08-19 architecture audit findings 1 & 2: this used to be a fixed `Set` naming v1's
- * `pages/index.html` unconditionally, so a v2 theme's `render/pages/index.html` (every real static
- * theme on disk today) was never actually locked client-side — the operator's rename would start
- * inline, then fail with a round trip instead of an immediate inline refusal. Derived from
- * `resolveThemeLayout` (`@jini-ai/cms/themes/layout` — the SAME resolver `explore.ts`'s server route uses)
- * so the two cannot drift apart again.
- */
-function lockedIdentityPaths({ apiVersion }: { apiVersion: 2 | undefined }, _options = {}): readonly string[] {
-  return resolveThemeLayout({}, { apiVersion }).requiredFiles;
-}
+};
 
 /**
  * Groups whose files' NAME or EXISTENCE can never change — mirrors the server's own
@@ -186,17 +158,20 @@ const LOCKED_IDENTITY_COPY = {
   },
 } as const;
 
-/** `action`-qualified refusal reason shared by {@link startRename} and `openDeleteConfirm` — same
- *  three checks {@link lockedIdentityPaths}/{@link IDENTITY_LOCKED_GROUPS} answer server-side via
- *  `explore.ts`'s `validateFileIdentityChange`. Translated through `t`. */
+/** Use the server's v1/v2 layout resolver to explain required-file and group refusals inline.
+ *  The server still enforces file identity, including restrictions the client cannot see. */
 function lockedIdentityChangeReason(
-  { path, apiVersion, action, t }: { path: string; apiVersion: 2 | undefined; action: "renamed" | "deleted"; t: Translate },
+  { path, kind, apiVersion, action, t }: {
+    path: string; kind: ThemeFileGroup | undefined; apiVersion: 2 | undefined; action: "renamed" | "deleted"; t: Translate;
+  },
   _options = {},
-): string {
+): string | null {
+  const layout = resolveThemeLayout({}, { apiVersion });
+  const required = layout.requiredFiles.includes(path);
+  if (!required && (kind === undefined || !IDENTITY_LOCKED_GROUPS.has(kind))) return null;
   const copy = LOCKED_IDENTITY_COPY[action];
-  if (path === resolveThemeLayout({}, { apiVersion }).indexPagePath) return translateWith({ t, key: copy.page, token: "file", value: path });
-  if (lockedIdentityPaths({ apiVersion }).includes(path)) return translateWith({ t, key: copy.file, token: "file", value: path });
-  return translateWith({ t, key: copy.group, token: "file", value: path });
+  const key = path === layout.indexPagePath ? copy.page : required ? copy.file : copy.group;
+  return translateWith({ t, key, token: "file", value: path });
 }
 
 export interface ThemeExploreController {
@@ -686,7 +661,6 @@ async function fetchThemeExploreState(
     detail: {
       id: r.id,
       name: r.name,
-      tier: r.tier,
       apiVersion: r.apiVersion,
       status: r.status,
       errors: r.errors,
@@ -1315,8 +1289,9 @@ export function useThemeExplore(
     (path: string) => {
       const kind = files.find((f) => f.path === path)?.kind;
       const apiVersion = detail?.apiVersion;
-      if (lockedIdentityPaths({ apiVersion }).includes(path) || (kind !== undefined && IDENTITY_LOCKED_GROUPS.has(kind))) {
-        setError(lockedIdentityChangeReason({ path, apiVersion, action: "renamed", t: tRef.current }));
+      const refusal = lockedIdentityChangeReason({ path, kind, apiVersion, action: "renamed", t: tRef.current });
+      if (refusal !== null) {
+        setError(refusal);
         return;
       }
       setError(null);
@@ -1434,8 +1409,9 @@ export function useThemeExplore(
     (path: string) => {
       const kind = files.find((f) => f.path === path)?.kind;
       const apiVersion = detail?.apiVersion;
-      if (lockedIdentityPaths({ apiVersion }).includes(path) || (kind !== undefined && IDENTITY_LOCKED_GROUPS.has(kind))) {
-        setError(lockedIdentityChangeReason({ path, apiVersion, action: "deleted", t: tRef.current }));
+      const refusal = lockedIdentityChangeReason({ path, kind, apiVersion, action: "deleted", t: tRef.current });
+      if (refusal !== null) {
+        setError(refusal);
         return;
       }
       setError(null);

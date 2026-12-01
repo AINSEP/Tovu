@@ -1,4 +1,4 @@
-import type { ThemeFileGroup } from "./theme-explore-port.hooks";
+import type { ThemeFileGroup } from "../api/themes-api.types";
 
 /**
  * @file One resolver for Explore's two read-side URL params (`?file=`, `?page=`) plus the one

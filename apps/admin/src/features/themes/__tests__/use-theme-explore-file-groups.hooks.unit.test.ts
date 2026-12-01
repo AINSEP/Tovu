@@ -8,7 +8,8 @@ import {
   themeExploreVisibleGroupFiles,
   useThemeExploreFileGroups,
 } from "../hooks/use-theme-explore-file-groups.hooks";
-import type { ThemeExploreFile, ThemeFileGroup } from "../hooks/use-theme-explore.hooks";
+import type { ThemeFileGroup } from "../api/themes-api.types";
+import type { ThemeExploreFile } from "../hooks/use-theme-explore.hooks";
 
 /**
  * @file The Explore file picker's group tabs and "Show all" collapse (owner, 2026-10-11: the sidebar
@@ -36,7 +37,7 @@ function assets(count: number): ThemeExploreFile[] {
 describe("themeExploreFileGroupTabs", () => {
   it("lists only non-empty groups, in the fixed group order, with counts", () => {
     const shuffled = [FILES[4]!, FILES[3]!, FILES[0]!, FILES[2]!, FILES[1]!];
-    expect(themeExploreFileGroupTabs({ files: shuffled }).map(({ key, count }) => [key, count])).toEqual([
+    expect(themeExploreFileGroupTabs({ files: shuffled }).map(({ id, count }) => [id, count])).toEqual([
       ["page", 2],
       ["partial", 1],
       ["style", 1],
@@ -46,12 +47,12 @@ describe("themeExploreFileGroupTabs", () => {
 
   it("flags a group when any one of its files is modified, and only that group", () => {
     const tabs = themeExploreFileGroupTabs({ files: FILES });
-    expect(tabs.filter((tab) => tab.modified).map((tab) => tab.key)).toEqual(["page"]);
+    expect(tabs.filter((tab) => tab.modified).map((tab) => tab.id)).toEqual(["page"]);
   });
 
-  it("carries the untranslated label and an id equal to the key for the tab keyboard helpers", () => {
+  it("carries the untranslated label and the id used by the tab keyboard helpers", () => {
     const [pages] = themeExploreFileGroupTabs({ files: FILES });
-    expect(pages).toMatchObject({ id: "page", key: "page", label: "Pages" });
+    expect(pages).toMatchObject({ id: "page", label: "Pages" });
   });
 
   it("returns no tabs for a theme with no files", () => {
@@ -140,7 +141,7 @@ describe("useThemeExploreFileGroups", () => {
     expect(result.current.activeGroup).toBe("page");
     expect(result.current.visibleFiles.map((f) => f.path)).toEqual(["pages/index.html", "pages/about.html"]);
     expect(result.current.groupCount).toBe(2);
-    expect(result.current.tabs.map((tab) => tab.key)).toEqual(["page", "partial", "style", "asset"]);
+    expect(result.current.tabs.map((tab) => tab.id)).toEqual(["page", "partial", "style", "asset"]);
   });
 
   it("switches group on chooseGroup without changing the selection", () => {

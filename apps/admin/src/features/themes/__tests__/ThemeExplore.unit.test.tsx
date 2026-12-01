@@ -69,7 +69,6 @@ function controller(overrides: Partial<ThemeExploreController> = {}): ThemeExplo
     detail: {
       id: "novice",
       name: "Novice",
-      tier: "static",
       apiVersion: undefined,
       status: "valid",
       errors: [],
@@ -1268,8 +1267,8 @@ describe("publish toggle — the selected page's publish state", () => {
       renderExplore({ selected: "pages/404.html" });
       expect(screen.queryByLabelText(PUBLISH_INFO_LABEL)).not.toBeInTheDocument();
       const row = screen.getByText("Publish").closest(".theme-explore-publish-toggle") as HTMLElement;
-      expect(row.querySelectorAll(".info-tip-icon")).toHaveLength(1);
-      expect(within(row).getByLabelText("Always published — error page")).toBeInTheDocument();
+      expect(within(row).getAllByRole("button")).toHaveLength(1);
+      expect(within(row).getByRole("button", { name: "Always published — error page" })).toBeInTheDocument();
     });
 
     it("is reachable and openable by keyboard alone, not hover-only", () => {
@@ -1354,7 +1353,6 @@ describe("ThemeExploreDirectionsNotice — no stored original", () => {
   const noOriginal: ThemeExploreDetail = {
     id: "novice",
     name: "Novice",
-    tier: "static",
     apiVersion: undefined,
     status: "valid",
     errors: [],
@@ -1397,7 +1395,6 @@ describe("ThemeExploreStatusNotice — theme failing to load", () => {
       detail: {
         id: "novice",
         name: "Novice",
-        tier: "static",
         apiVersion: undefined,
         status: "error",
         errors: ["theme.json is not valid JSON", "missing pages/index.html"],

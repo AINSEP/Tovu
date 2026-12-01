@@ -1,5 +1,5 @@
 import type { AdminPresentation } from "@jini-ai/core/contracts/headless/contracts";
-import type { ThemeExploreFileEntry } from "../hooks/theme-explore-port.hooks";
+import type { ThemeExploreDetailResponse } from "../hooks/theme-explore-port.hooks";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
 import { request } from "../../../lib/admin-http/request";
 import { querySuffix } from "@jini-ai/core/admin-runtime";
@@ -19,27 +19,7 @@ export const themesApi = {
    * copied from. Drives the Explore screen's file list and its "you are editing a copy" banner.
    */
   getThemeDetail: ({ themeId }: { themeId: string }, _optional: Record<string, never> = {}) =>
-    request<{
-      id: string;
-      name: string;
-      tier: string;
-      /** Manifest schema version (`2`, or `undefined` for v1) — see `ThemeExplorePort.getThemeDetail`'s
-       *  own doc for why the Explore screen needs this (2026-08-19 architecture audit findings 1 & 2). */
-      apiVersion?: 2;
-      status: string;
-      errors: string[];
-      pages: string[];
-      partials: string[];
-      /**
-       * Every file in the theme folder, not just the ones the renderer knows about. `editable` is
-       * false for binaries (images, fonts) — those are viewable via `/theme-assets/` but must never
-       * be round-tripped through a textarea. `resettable` is false for files the author added
-       * themselves, which have no original to go back to.
-       */
-      files: ThemeExploreFileEntry[];
-      /** True when an untouched original of this theme exists in the catalog to reset back to. */
-      hasOriginal: boolean;
-    }>({ path: themePath({ themeId }) }),
+    request<ThemeExploreDetailResponse & { pages: string[]; partials: string[] }>({ path: themePath({ themeId }) }),
   /**
    * Restore one file to the pristine copy in the originals catalog, byte for byte. DESTRUCTIVE —
    * overwrites the working copy with no backup, so the caller must confirm with the operator first.

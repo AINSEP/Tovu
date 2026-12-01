@@ -24,9 +24,9 @@ import {
   useWiredThemeExplore,
   type ThemeExploreDetail,
   type ThemeExploreFile,
-  type ThemeFileGroup,
   type ThemeExploreView,
 } from "./hooks/use-theme-explore.hooks";
+import type { ThemeFileGroup } from "./api/themes-api.types";
 import { useThemeExploreFullscreen } from "./ThemeExplore.hooks";
 import { useWiredThemeExploreTheme } from "./hooks/use-theme-explore-theme.hooks";
 import { useThemeExploreFileGroups, type ThemeExploreFileGroupsController } from "./hooks/use-theme-explore-file-groups.hooks";
@@ -376,16 +376,16 @@ function ThemeExploreFileGroupTabs({ groups, t, useTabBarKeyboardHook = useTabBa
     <div className="theme-explore-groups" role="tablist" aria-label={t("File groups")} onKeyDown={onKeyDown}>
       {tabs.map((tab) => (
         <button
-          key={tab.key}
+          key={tab.id}
           type="button"
           role="tab"
-          id={`theme-explore-group-${tab.key}`}
-          aria-selected={tab.key === activeGroup}
+          id={`theme-explore-group-${tab.id}`}
+          aria-selected={tab.id === activeGroup}
           aria-controls="theme-explore-files-panel"
-          className={tab.key === activeGroup ? "theme-explore-group is-active" : "theme-explore-group"}
+          className={tab.id === activeGroup ? "theme-explore-group is-active" : "theme-explore-group"}
           tabIndex={resolveTabBarTabIndex({ tabs, activeId, tab })}
-          onClick={() => chooseGroup({ group: tab.key })}
-          {...agentHandle({ handle: `theme-explore-group-${tab.key}` }, { role: "button", label: `Show this theme's ${tab.label} files` })}
+          onClick={() => chooseGroup({ group: tab.id })}
+          {...agentHandle({ handle: `theme-explore-group-${tab.id}` }, { role: "button", label: `Show this theme's ${tab.label} files` })}
         >
           {t(tab.label)}
           <span className="theme-explore-group-count">{tab.count}</span>
