@@ -15,7 +15,7 @@ import { withAgentPluginMcpPorts, withOverrides } from './mcp-host-bindings.js';
 import type { AgentPluginLayout } from '@jini-ai/core/contracts/headless/plugin-host';
 import type { AgentPluginMcpContext, AgentPluginMcpPort } from '@jini-ai/agent-plugins/site/service-ports';
 
-export type GrantSignedInDefaultsDeps = AgentPluginMcpContext & {
+type GrantSignedInDefaultsDeps = AgentPluginMcpContext & {
   readonly workspaceId: string;
   readonly agentPluginLayout: AgentPluginLayout;
   readonly repo: AgentPluginMcpPort['repo'];

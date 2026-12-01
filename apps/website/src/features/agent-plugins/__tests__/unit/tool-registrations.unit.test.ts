@@ -1,4 +1,13 @@
 import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
+import { previewAgentPluginEnableAccess } from "@jini-ai/agent-plugins/connect";
+import { enableAccessContext } from "#src/features/agent-plugins/__tests__/fixtures/host-tool-context";
+import { agentPluginToolDerivedRisk } from "@jini-ai/agent-plugins/lifecycle/host-tools";
+import { buildAgentPluginToolRegistrations } from "@jini-ai/agent-plugins/lifecycle/host-tools";
+import { AGENT_PLUGIN_HOST_TOOL_PERMISSIONS } from "#src/features/agent-plugins/host-tool-ports";
+import { agentPluginsToolMetadata } from "#src/contracts/core/tool-metadata/index";
+import { createAgentPluginToolGate } from "@jini-ai/agent-plugins/lifecycle/host-tools";
+import { hostToolContext } from "#src/features/agent-plugins/__tests__/fixtures/host-tool-context";
+import { loadInstalledAgentPluginToolSources } from "@jini-ai/agent-plugins/lifecycle/host-tools";
 import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import { withExtensionApprovalPolicy } from "../../../../assistant/assistant-tool-approval-policy.js";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
@@ -27,7 +36,7 @@ import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { seedBundledAgentPlugins } from "../../lifecycle.js";
 import { provisionAgentPluginMcpServers } from "../../federate-mcp.js";
 import { grantDeclaredToolsToSignedInRows } from "../../grant-signed-in-defaults.js";
-import { previewAgentPluginEnableAccess } from "../../enable-access.js";
+
 import { installedPluginDeps } from "#src/features/agent-plugins/connect-bindings";
 import { resolveInstalledAgentPlugin as defaultResolveInstalledAgentPlugin } from "@jini-ai/agent-plugins/connect/installed-plugin";
 import { createToolExecutor } from "@jini-ai/daemon";
@@ -37,14 +46,7 @@ import { forceRemove } from "../fixtures/force-remove.js";
 import { installLegacyRevision } from "../fixtures/install-legacy-revision.js";
 import { resolveAgentPluginLayout } from "../../layout.js";
 import { installAgentPlugin, type AgentPluginArchiveEntry, type AgentPluginArchiveReaderPort } from "../../lifecycle.js";
-import {
-  agentPluginToolDerivedRisk,
-  buildAgentPluginToolRegistrations,
-  buildAgentPluginConnectRegistrations,
-  createAgentPluginToolGate,
-  loadInstalledAgentPluginToolSources,
-  registerInstalledAgentPluginTools,
-} from "../../tool-registrations.js";
+import { buildAgentPluginConnectRegistrations, registerInstalledAgentPluginTools } from "../../tool-registrations.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { UNTESTED_PLUGIN_GUIDANCE } from "@jini-ai/agent-plugins/lifecycle/host-tools";
@@ -54,7 +56,6 @@ import { composedBundledSourceRoot, selectedPluginSourceRoot } from "../fixtures
 // `@jini-ai/agent-plugins/supabase` since D-W6), composed once for this file.
 const bundledSource = await composedBundledSourceRoot();
 after(() => bundledSource.dispose());
-
 
 /**
  * @file The tool-registration path for Agent Plugins — registers each installed PLUGIN as one real
@@ -87,7 +88,7 @@ const WORKSPACE_A = "55555555-5555-4555-8555-555555555555";
  *  plugin, so the gate admits throughout; revocation itself — by disable AND by uninstall — is
  *  proved in `__tests__/integration/agent-plugin-tool-revocation.integration.test.ts`. */
 function gate() {
-  return createAgentPluginToolGate(testSiteLayoutContext({ workspaceId: WORKSPACE_A }));
+  return createAgentPluginToolGate(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_A })));
 }
 
 function reader(entries: readonly AgentPluginArchiveEntry[]): AgentPluginArchiveReaderPort {
@@ -195,7 +196,7 @@ function fakeCtx(input: unknown = {}): ToolExecutionContext {
 test("opening an installed plugin discovers navigation ahead of guidance loaders; applying it retains guidance", async () => {
   await withAgentPluginsDir(async () => {
     await installRealPackage(WORKSPACE_A, "ui-ux-design", { "ui-ux-design": UI_UX_DESIGN_SKILL_MD }, "archive-navigation");
-    const sources = await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_A }));
+    const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_A })));
     const loaders = [
       ...sources.map(source => ({ id: source.id, description: source.description })),
       ...agentPluginGuidanceCatalog.map(tool => ({ id: tool.name, description: tool.description })),
@@ -233,7 +234,7 @@ test("each installed plugin produces exactly one stable, collision-free tool id 
       "archive-basic",
     );
 
-    const sources = await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_A }));
+    const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_A })));
     assert.equal(sources.length, 1, "one plugin must produce exactly one tool source, not one per skill");
     const [source] = sources;
     assert.ok(source);
@@ -241,7 +242,7 @@ test("each installed plugin produces exactly one stable, collision-free tool id 
     assert.equal(source.skills.length, 3);
 
     const registry = createToolRegistry({});
-    for (const registration of buildAgentPluginToolRegistrations({ sources: sources, gate: gate(), withExtensionApprovalPolicy })) registry.register(registration);
+    for (const registration of buildAgentPluginToolRegistrations({ sources: sources, gate: gate(), withExtensionApprovalPolicy, ports: { permissions: AGENT_PLUGIN_HOST_TOOL_PERMISSIONS, metadata: agentPluginsToolMetadata } })) registry.register(registration);
 
     const ids = registry.list({}).map((d) => d.id);
     assert.deepEqual(ids, ["agent_plugin_ui_ux_design"]);
@@ -291,8 +292,8 @@ test("the input schema documents an optional 'skill' property whose enum names e
       "archive-schema",
     );
 
-    const sources = await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_A }));
-    const [registration] = buildAgentPluginToolRegistrations({ sources: sources, gate: gate(), withExtensionApprovalPolicy });
+    const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_A })));
+    const [registration] = buildAgentPluginToolRegistrations({ sources: sources, gate: gate(), withExtensionApprovalPolicy, ports: { permissions: AGENT_PLUGIN_HOST_TOOL_PERMISSIONS, metadata: agentPluginsToolMetadata } });
     assert.ok(registration);
 
     const schema = registration.descriptor.inputSchema as {
@@ -313,8 +314,8 @@ test("calling with no 'skill' argument returns the plugin's own eponymous skill 
       "archive-default-eponymous",
     );
 
-    const sources = await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_A }));
-    const [registration] = buildAgentPluginToolRegistrations({ sources: sources, gate: gate(), withExtensionApprovalPolicy });
+    const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_A })));
+    const [registration] = buildAgentPluginToolRegistrations({ sources: sources, gate: gate(), withExtensionApprovalPolicy, ports: { permissions: AGENT_PLUGIN_HOST_TOOL_PERMISSIONS, metadata: agentPluginsToolMetadata } });
     assert.ok(registration);
 
     const result = (await invokeFixtureHandler(registration, fakeCtx(undefined))) as {
@@ -339,12 +340,12 @@ test("when a plugin has no eponymous skill folder, the default falls back to its
       "archive-no-eponymous",
     );
 
-    const [source] = await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_A }));
+    const [source] = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_A })));
     assert.ok(source);
     assert.equal(source.defaultSkillName, "frontend-accessibility", "alphabetically first of the two installed skills");
     assert.match(source.description, /no eponymous skill folder/);
 
-    const [registration] = buildAgentPluginToolRegistrations({ sources: [source], gate: gate(), withExtensionApprovalPolicy });
+    const [registration] = buildAgentPluginToolRegistrations({ sources: [source], gate: gate(), withExtensionApprovalPolicy, ports: { permissions: AGENT_PLUGIN_HOST_TOOL_PERMISSIONS, metadata: agentPluginsToolMetadata } });
     assert.ok(registration);
     const result = (await invokeFixtureHandler(registration, fakeCtx(undefined))) as { skillName: string };
     assert.equal(result.skillName, "frontend-accessibility");
@@ -360,8 +361,8 @@ test("an explicit, recognized 'skill' argument returns that skill's own guidance
       "archive-explicit-skill",
     );
 
-    const sources = await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_A }));
-    const [registration] = buildAgentPluginToolRegistrations({ sources: sources, gate: gate(), withExtensionApprovalPolicy });
+    const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_A })));
+    const [registration] = buildAgentPluginToolRegistrations({ sources: sources, gate: gate(), withExtensionApprovalPolicy, ports: { permissions: AGENT_PLUGIN_HOST_TOOL_PERMISSIONS, metadata: agentPluginsToolMetadata } });
     assert.ok(registration);
 
     const result = (await invokeFixtureHandler(registration, fakeCtx({ skill: "frontend-accessibility" }))) as {
@@ -385,8 +386,8 @@ test("an unrecognized 'skill' argument falls back to the default skill gracefull
       "archive-unrecognized-skill",
     );
 
-    const sources = await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_A }));
-    const [registration] = buildAgentPluginToolRegistrations({ sources: sources, gate: gate(), withExtensionApprovalPolicy });
+    const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_A })));
+    const [registration] = buildAgentPluginToolRegistrations({ sources: sources, gate: gate(), withExtensionApprovalPolicy, ports: { permissions: AGENT_PLUGIN_HOST_TOOL_PERMISSIONS, metadata: agentPluginsToolMetadata } });
     assert.ok(registration);
 
     const result = (await invokeFixtureHandler(registration, fakeCtx({ skill: "does-not-exist" }))) as {
@@ -404,8 +405,8 @@ test("a malformed 'skill' argument (wrong type) or an unexpected extra field sti
   await withAgentPluginsDir(async () => {
     await installRealPackage(WORKSPACE_A, "coffee-roastery", { "coffee-roastery": "# Coffee Roastery\n" }, "archive-shape");
 
-    const sources = await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_A }));
-    const [registration] = buildAgentPluginToolRegistrations({ sources: sources, gate: gate(), withExtensionApprovalPolicy });
+    const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_A })));
+    const [registration] = buildAgentPluginToolRegistrations({ sources: sources, gate: gate(), withExtensionApprovalPolicy, ports: { permissions: AGENT_PLUGIN_HOST_TOOL_PERMISSIONS, metadata: agentPluginsToolMetadata } });
     assert.ok(registration);
 
     await assert.rejects(() => invokeFixtureHandler(registration, fakeCtx({ skill: 123 })), error => { assert.ok(error instanceof ToolInputError); assert.equal(error.message, "'skill' must be a string"); return true; });
@@ -417,11 +418,11 @@ test("the handler returns the exact same guidance markdown readInstalledSkillMar
   await withAgentPluginsDir(async () => {
     await installRealPackage(WORKSPACE_A, "coffee-roastery", { "roast-profiles": "# Roast Profiles\n\nLight, medium, dark.\n" }, "archive-handler");
 
-    const sources = await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_A }));
+    const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_A })));
     const [source] = sources;
     assert.ok(source);
 
-    const [registration] = buildAgentPluginToolRegistrations({ sources: sources, gate: gate(), withExtensionApprovalPolicy });
+    const [registration] = buildAgentPluginToolRegistrations({ sources: sources, gate: gate(), withExtensionApprovalPolicy, ports: { permissions: AGENT_PLUGIN_HOST_TOOL_PERMISSIONS, metadata: agentPluginsToolMetadata } });
     assert.ok(registration);
     const result = (await invokeFixtureHandler(registration, fakeCtx(undefined))) as { pluginId: string; skillName: string; guidance: string };
 
@@ -449,8 +450,8 @@ test("SECURITY: no absolute host path appears in any registered tool's id, descr
     assert.ok(path.isAbsolute(agentPluginsDir));
     assert.ok(installed.packageRoot.startsWith(canonicalDir));
 
-    const sources = await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_A }));
-    const registrations = buildAgentPluginToolRegistrations({ sources: sources, gate: gate(), withExtensionApprovalPolicy });
+    const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_A })));
+    const registrations = buildAgentPluginToolRegistrations({ sources: sources, gate: gate(), withExtensionApprovalPolicy, ports: { permissions: AGENT_PLUGIN_HOST_TOOL_PERMISSIONS, metadata: agentPluginsToolMetadata } });
     assert.ok(registrations.length > 0);
 
     for (const registration of registrations) {
@@ -485,7 +486,7 @@ test("two installed digests of the same plugin id refuse that plugin loudly, wit
     // The ambiguous plugin itself is excluded, loudly (a console.warn naming it), but the call as a
     // whole no longer throws — see the isolation test below for why one bad plugin must not take
     // down every other installed plugin's tool.
-    const sources = await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_A }));
+    const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_A })));
     assert.deepEqual(sources, []);
   });
 });
@@ -500,7 +501,7 @@ test("a per-plugin resolution failure (digest ambiguity) is isolated to that plu
     });
     await installRealPackage(WORKSPACE_A, "healthy-after", { "healthy-after": "# Healthy After\n" }, "archive-isolation-after");
 
-    const sources = await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_A }));
+    const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_A })));
     const pluginIds = sources.map((source) => source.pluginId);
 
     assert.ok(pluginIds.includes("healthy-before"), "a healthy plugin installed BEFORE the conflicted one must still get a tool source");
@@ -514,7 +515,7 @@ test("a current upgrade exposes only the accepted replacement's guidance", async
   await withAgentPluginsDir(async () => {
     await installRealPackage(WORKSPACE_A, "upgraded-plugin", { "upgraded-plugin": "# Earlier revision\n" }, "archive-upgrade-a");
     const replacement = await installRealPackage(WORKSPACE_A, "upgraded-plugin", { "upgraded-plugin": "# Accepted replacement\n" }, "archive-upgrade-b");
-    const sources = await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_A }));
+    const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_A })));
     assert.equal(sources.length, 1);
     assert.equal(sources[0]!.pluginId, "upgraded-plugin");
     assert.equal(sources[0]!.archiveDigest, replacement.archiveDigest);
@@ -527,23 +528,22 @@ test("workspace isolation: a load for workspace A sees nothing installed only un
     const WORKSPACE_OTHER = "66666666-6666-4666-8666-666666666666";
     await installRealPackage(WORKSPACE_OTHER, "only-in-other", { "only-in-other": "# Only\n" }, "archive-tenancy");
 
-    const sources = await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_A }));
+    const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_A })));
     assert.deepEqual(sources, []);
   });
 });
 
 test("an empty (never-installed) workspace produces zero sources and an empty registration list, no throw", async () => {
   await withAgentPluginsDir(async () => {
-    const sources = await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_A }));
+    const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_A })));
     assert.deepEqual(sources, []);
-    assert.deepEqual(buildAgentPluginToolRegistrations({ sources: sources, gate: gate(), withExtensionApprovalPolicy }), []);
+    assert.deepEqual(buildAgentPluginToolRegistrations({ sources: sources, gate: gate(), withExtensionApprovalPolicy, ports: { permissions: AGENT_PLUGIN_HOST_TOOL_PERMISSIONS, metadata: agentPluginsToolMetadata } }), []);
   });
 });
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
-
 
 for (const revocation of ["disable", "uninstall", "unreadable-activation"] as const) {
   test(`the executor denies cached guidance after ${revocation}`, async () => {
@@ -564,7 +564,6 @@ for (const revocation of ["disable", "uninstall", "unreadable-activation"] as co
     });
   });
 }
-
 
 /** Tovu's overlay for `coffee-roastery` (plan 2026-11-02 §6, seam 1) under the test's own temp dir. */
 async function roasteryOverlay(dir: string): Promise<string> {
@@ -670,7 +669,7 @@ test("the registered connect handler resolves a real installed plugin and reuses
     await repo.upsert({ ...row, oauthStatus: "connected" });
     // A retained sign-in is not consent to grant new tools. Seed the prior, explicitly approved
     // access through the existing grant owner so this case really is a no-new-access reconnect.
-    const access = await previewAgentPluginEnableAccess({ workspaceId: WORKSPACE_A, pluginId: "supabase", servers: plugin.servers, repo });
+    const access = await previewAgentPluginEnableAccess(enableAccessContext({ workspaceId: WORKSPACE_A, pluginId: "supabase", servers: plugin.servers, repo }));
     assert.deepEqual(await grantDeclaredToolsToSignedInRows({ deps: {
       workspaceId: WORKSPACE_A, agentPluginLayout: layout, repo, applyAccess: mcp.applyAccess, clock, notifyRosterChanged: async () => {},
     }, pluginId: "supabase", servers: plugin.servers }, { approvedEnable: { principalId: "principal-1", accessKey: access.key } }), ["supabase"]);
@@ -709,7 +708,7 @@ test("plugin guidance carries maturity and warns before keys/actions for every m
     const [registration] = buildAgentPluginToolRegistrations({ sources: [{
       id: 'agent_plugin_fixture', pluginId: 'fixture', archiveDigest: 'a'.repeat(64), description: 'Fixture',
       defaultSkillName: 'fixture', maturity, skills: [{ name: 'fixture', summary: 'Fixture', markdown: 'GUIDANCE' }],
-    }], gate: { isCallable: async () => true }, withExtensionApprovalPolicy });
+    }], gate: { isCallable: async () => true }, withExtensionApprovalPolicy, ports: { permissions: AGENT_PLUGIN_HOST_TOOL_PERMISSIONS, metadata: agentPluginsToolMetadata } });
     const result = await registration!.handler(fakeCtx(), {}) as { maturity?: string; guidance: string };
     assert.equal(result.maturity, maturity);
     assert.equal(Object.hasOwn(result, 'maturity'), maturity !== undefined);
@@ -737,7 +736,7 @@ test("L025b guidance pins selection guards, reader recovery and sanitized unknow
   };
   const allow = { isCallable: async () => true };
   for (const skill of [undefined, "pinned", "missing", "/private/operator/path"]) {
-    const [registration] = buildAgentPluginToolRegistrations({ sources: [source], gate: allow, withExtensionApprovalPolicy });
+    const [registration] = buildAgentPluginToolRegistrations({ sources: [source], gate: allow, withExtensionApprovalPolicy, ports: { permissions: AGENT_PLUGIN_HOST_TOOL_PERMISSIONS, metadata: agentPluginsToolMetadata } });
     const result = await registration!.handler(fakeCtx({ ...(skill === undefined ? {} : { skill }), file: "reference.md" }), {}) as { guidance: string; note: string; files: string[]; availableSkills: { description: string }[] };
     assert.equal(result.guidance, "DEFAULT");
     assert.deepEqual(result.files, []);
@@ -747,12 +746,12 @@ test("L025b guidance pins selection guards, reader recovery and sanitized unknow
     assert.equal(result.availableSkills[0]!.description.length, 320);
   }
   for (const content of [{ text: "", files: ["reference.md"], note: "refused" }, { text: "FILE", files: ["reference.md"], note: "context" }, { text: "", files: [] }]) {
-    const [registration] = buildAgentPluginToolRegistrations({ sources: [{ ...source, skills: [{ ...source.skills[0]!, readFile: async () => content }] }], gate: allow, withExtensionApprovalPolicy });
+    const [registration] = buildAgentPluginToolRegistrations({ sources: [{ ...source, skills: [{ ...source.skills[0]!, readFile: async () => content }] }], gate: allow, withExtensionApprovalPolicy, ports: { permissions: AGENT_PLUGIN_HOST_TOOL_PERMISSIONS, metadata: agentPluginsToolMetadata } });
     const result = await registration!.handler(fakeCtx(), {}) as { guidance: string; files: string[]; note?: string };
     assert.equal(result.guidance, content.note && !content.text ? "DEFAULT" : content.text);
     assert.deepEqual(result.files, content.files);
     assert.equal(result.note, content.note);
   }
-  const [broken] = buildAgentPluginToolRegistrations({ sources: [{ ...source, defaultSkillName: "absent" }], gate: allow, withExtensionApprovalPolicy });
+  const [broken] = buildAgentPluginToolRegistrations({ sources: [{ ...source, defaultSkillName: "absent" }], gate: allow, withExtensionApprovalPolicy, ports: { permissions: AGENT_PLUGIN_HOST_TOOL_PERMISSIONS, metadata: agentPluginsToolMetadata } });
   await assert.rejects(() => broken!.handler(fakeCtx(), {}), /default skill 'absent' missing/);
 });

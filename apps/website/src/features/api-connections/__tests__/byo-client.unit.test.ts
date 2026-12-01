@@ -1,3 +1,5 @@
+import { resolveByoClient } from "@jini-ai/integrations/api-connections";
+import { createByoCredentials } from "#src/features/api-connections/byo-client";
 /**
  * @file Phase-C unit tests for `byo-client.ts`: a saved bring-your-own client that this site
  * cannot open (sealed under another site key) is an actionable refusal that never carries the
@@ -15,7 +17,7 @@ import { createCustomCredential, InMemoryCustomCredentialSetRepo } from "../../c
 import { InMemoryKeyring } from "../../webhooks/keyring.env.js";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { byoClientLabel } from "@jini-ai/integrations/api-connections";
-import { resolveByoClient } from "../byo-client.js";
+
 import { loadDeclaredApiConnections } from "../contribution.js";
 
 const packageRoot = path.join(import.meta.dirname, "fixtures", "acme-office");
@@ -42,7 +44,7 @@ test("a saved client this site cannot open is refused with a next step and witho
   });
   // Another site key: the sealed row exists but cannot be opened here.
   const otherKeyring = new InMemoryKeyring({}, { keyId: "v1" });
-  const resolved = await resolveByoClient({ credentials: { repo, sealer: new AesGcmSecretSealer({ keyring: otherKeyring }), keyring: otherKeyring }, workspaceId: "ws-1", connection: await fixtureConnection() });
+  const resolved = await resolveByoClient({ workspaceId: "ws-1", connection: await fixtureConnection(), byoCredentials: createByoCredentials({ credentials: { repo, sealer: new AesGcmSecretSealer({ keyring: otherKeyring }), keyring: otherKeyring } }) });
   assert.ok(resolved instanceof ApiConnectionError);
   assert.equal(resolved.code, "descriptor-invalid");
   assert.equal(resolved.message, 'Acme Office cannot use your own OAuth client: the saved credential "acme-office/account OAuth client" could not be read on this site. Edit it under Admin > Access Tokens, then retry.');
@@ -59,7 +61,7 @@ test("a saved BYO secret without a username names the missing client ID", async 
     workspaceId: "ws-1", label: "acme-office/account OAuth client", category: "general",
     baseUrl: "https://auth.acme.test/token", connection: { token: secret },
   });
-  const result = await resolveByoClient({ credentials: { repo, keyring, sealer }, workspaceId: "ws-1", connection: await fixtureConnection() });
+  const result = await resolveByoClient({ workspaceId: "ws-1", connection: await fixtureConnection(), byoCredentials: createByoCredentials({ credentials: { repo, keyring, sealer } }) });
   assert.ok(result instanceof ApiConnectionError);
   assert.equal(result.code, "descriptor-invalid");
   assert.equal(result.message, 'Acme Office cannot use your own OAuth client: the saved credential "acme-office/account OAuth client" has no client ID: save the OAuth client ID as its username. Edit it under Admin > Access Tokens, then retry.');

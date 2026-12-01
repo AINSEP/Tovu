@@ -253,7 +253,7 @@
       "note": "package-file viewer; the files sit under the site root fs_list_files/fs_read_file read"
     },
     "GET /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId/memory": {
-      "chatless": "intentional:each installed Agent Plugin contributes its own memory read tool at runtime (features/agent-plugins/memory-tools.ts); no static tool id"
+      "chatless": "intentional:each installed Agent Plugin contributes its own memory read tool at runtime (features/agent-plugins/tool-registrations.ts); no static tool id"
     },
     "PUT /api/admin/v1/workspaces/:workspaceId/agent-plugins/:pluginId/memory": {
       "tools": [

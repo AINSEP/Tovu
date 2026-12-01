@@ -1,3 +1,5 @@
+import { validatedAgentPluginToolGrant } from "@jini-ai/agent-plugins/connect";
+import { tovuEnableAccessMessages } from "#src/features/agent-plugins/enable-access";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ToolInputError, type SurfaceEmission, type ToolExecutionContext } from '@jini-ai/core';
@@ -10,7 +12,7 @@ import { AesGcmSecretSealer } from '@jini-ai/platform/secrets';
 import { composeAgentPluginMcp } from '../../../../server/runtime/composition/agent-plugin-service-ports.js';
 import { tovuConnectDeps } from "#src/features/agent-plugins/connect-bindings";
 import { runAgentPluginConnect } from "@jini-ai/agent-plugins/connect";
-import { validatedAgentPluginToolGrant } from '../../enable-access.js';
+
 import { agentPluginMcpProjections } from '../../mcp-host-bindings.js';
 import { resolveAgentPluginLayout } from '../../layout.js';
 
@@ -71,7 +73,7 @@ test('an unclassified non-Error object propagates with identity and is never rew
 test('the grant repair reason is redacted too; wording and repair action are unchanged', () => {
   const failure = new Error(`tool list rejected near ${TOKEN}`);
   const ports = { projections: { ...agentPluginMcpProjections, validateToolNames: () => { throw failure; } }, classifyError: () => 'validation' as const };
-  assert.throws(() => validatedAgentPluginToolGrant({ current: { enabled: false, allow: [], write: [] }, declared: { allow: ['read'], write: [] } }, { ports }), (error: unknown) => {
+  assert.throws(() => validatedAgentPluginToolGrant({ current: { enabled: false, allow: [], write: [] }, declared: { allow: ['read'], write: [] }, ports, messages: tovuEnableAccessMessages }, {}), (error: unknown) => {
     assert.ok(error instanceof ToolInputError);
     assert.doesNotMatch(error.message, /A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8/);
     assert.ok(error.message.startsWith("The plugin's combined tool grant cannot be saved: tool list rejected near "), error.message);

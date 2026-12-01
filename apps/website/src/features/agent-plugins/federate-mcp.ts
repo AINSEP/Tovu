@@ -5,9 +5,9 @@
  * caller that already carries projections keeps its own pair (same function and error identity). */
 import { withAgentPluginMcpPorts, withOverrides } from "./mcp-host-bindings.js";
 import {
-  planAgentPluginMcpFederation as planWithTrust, provisionAgentPluginMcpServers as provisionWithPorts,
+  provisionAgentPluginMcpServers as provisionWithPorts,
   resolveAgentPluginMcpServers as resolveWithReads, resolveAgentPluginReadOnlyRemoteNames as readOnlyNamesWithReads,
-  type AgentPluginInstalledMcpReads, type AgentPluginMcpFederationMessages, type AgentPluginMcpFederationPlan, type AgentPluginMcpTrustClassifier,
+  type AgentPluginInstalledMcpReads, type AgentPluginMcpFederationMessages, type AgentPluginMcpTrustClassifier,
   type ProvisionAgentPluginMcpServersInput as PortableProvisionInput, type ProvisionAgentPluginMcpServersResult,
 } from "@jini-ai/agent-plugins/connect";
 import { mcpServerTrustClassifier, readInstalledMcpServers } from "./lifecycle.js";
@@ -17,10 +17,10 @@ import type { AgentPluginMcpContext, AgentPluginMcpPort } from "@jini-ai/agent-p
 
 /** Tovu's lifecycle owner, adapted to the portable object-argument reads (same functions, same order). */
 export const tovuInstalledMcpReads: AgentPluginInstalledMcpReads = {
-  listInstalledPlugins: ({ workspaceRoot }) => listInstalledPlugins({ workspaceRoot }),
-  readBundledAgentPluginDigests: ({ workspaceRoot }) => readBundledAgentPluginDigests({ workspaceRoot }),
+  listInstalledPlugins,
+  readBundledAgentPluginDigests,
   preferBundledAgentPluginDigests: ({ installed, bundled }) => preferBundledAgentPluginDigests(installed, bundled),
-  readInstalledMcpServers: ({ packageRoot }) => readInstalledMcpServers({ packageRoot }),
+  readInstalledMcpServers,
 };
 
 /** Tovu's skip-reason copy (names Tovu's store). Bytes unchanged from the pre-move body. */
@@ -29,11 +29,7 @@ export const tovuFederationMessages: AgentPluginMcpFederationMessages = {
   headersUnsupported: () => "declares HTTP headers, which this Tovu version's external-MCP store does not persist — refusing to provision a row that silently drops them",
 };
 
-export type ProvisionAgentPluginMcpServersInput = Omit<PortableProvisionInput, "classifyTrust" | "messages"> & { readonly classifyTrust?: AgentPluginMcpTrustClassifier };
-
-export function planAgentPluginMcpFederation(input: { readonly servers: Readonly<Record<string, McpServerConfig>> }, options: { readonly classifyTrust?: AgentPluginMcpTrustClassifier } = {}): AgentPluginMcpFederationPlan {
-  return planWithTrust({ ...input, classifyTrust: options.classifyTrust ?? mcpServerTrustClassifier, messages: tovuFederationMessages });
-}
+type ProvisionAgentPluginMcpServersInput = Omit<PortableProvisionInput, "classifyTrust" | "messages"> & { readonly classifyTrust?: AgentPluginMcpTrustClassifier };
 
 export function resolveAgentPluginMcpServers(input: Omit<Parameters<typeof resolveWithReads>[0], "lifecycle">, _optional = {}): Promise<Readonly<Record<string, McpServerConfig>>> {
   // Descriptor-preserving: a fixture's lazy layout getter is read only where the body reads it.

@@ -1,7 +1,9 @@
+import { createSignInHandoffs } from "@jini-ai/integrations/api-connections";
+import { apiConnectionOAuthCapabilities } from "#src/features/api-connections/oauth-bindings";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
-import { API_CONNECTION_BINDING_COOKIE, browserBindingCookie, clearedBrowserBindingCookie, createSignInHandoffs, hostedSignInLink, readBrowserBinding } from "../browser-binding.js";
+import { API_CONNECTION_BINDING_COOKIE, browserBindingCookie, clearedBrowserBindingCookie, hostedSignInLink, readBrowserBinding } from "../browser-binding.js";
 import { isHostedSignInLinkPath } from "@tovu/contracts/hosted-sign-in-links";
 
 test("MCP reuses browser cookies with an isolated name and callback scope", () => {
@@ -21,7 +23,7 @@ const draft = { actorId: "admin-1", authorizationUrl: "https://auth.acme.test/au
 
 test("F1: handoffs expire, consume before actor checks, and refuse replays", () => {
   let now = Date.parse("2030-01-01T00:00:00.000Z");
-  const handoffs = createSignInHandoffs({ clock: { nowMs: () => now }, randomBytesFn: ({ byteLength }) => randomBytes(byteLength) });
+  const handoffs = createSignInHandoffs({ clock: { nowMs: () => now }, randomBytesFn: ({ byteLength }) => randomBytes(byteLength), oauth: apiConnectionOAuthCapabilities });
   const id = handoffs.issue(draft);
   assert.match(id, /^[A-Za-z0-9_-]{43}$/);
   assert.equal(handoffs.take({ handoffId: id, actorId: "other" }), null);
@@ -35,7 +37,7 @@ test("F1: handoffs expire, consume before actor checks, and refuse replays", () 
 });
 
 test("F1: handoffs use Jini's bounded cache and evict the oldest at capacity", () => {
-  const handoffs = createSignInHandoffs({ clock: { nowMs: () => Date.parse("2030-01-01T00:00:00.000Z") }, randomBytesFn: ({ byteLength }) => randomBytes(byteLength) });
+  const handoffs = createSignInHandoffs({ clock: { nowMs: () => Date.parse("2030-01-01T00:00:00.000Z") }, randomBytesFn: ({ byteLength }) => randomBytes(byteLength), oauth: apiConnectionOAuthCapabilities });
   const first = handoffs.issue(draft);
   for (let i = 0; i < 256; i += 1) handoffs.issue(draft);
   assert.equal(handoffs.take({ handoffId: first, actorId: draft.actorId }), null);

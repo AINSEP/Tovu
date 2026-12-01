@@ -41,7 +41,11 @@ import { resolveBatchableTools, applyBatchInputs } from "../batch-tool-inputs.js
 import { permanentDeleteAgentToolCatalog } from "../../features/permanent-delete/tool-registrations.js";
 import { agentPluginConnectDomainCatalog } from "../../features/agent-plugins/tool-registrations.js";
 import { databaseTransferAgentToolCatalog } from "../../features/database-transfer/tool-registrations.js";
-import { agentPluginSearchAgentToolCatalog } from "../../features/agent-plugins/tool-registrations.js";
+import { agentPluginSearchToolCatalog } from "@jini-ai/agent-plugins/lifecycle/host-tools";
+import { AGENT_PLUGIN_HOST_TOOL_PERMISSIONS, AGENT_PLUGIN_HOST_TOOL_MESSAGES } from "../../features/agent-plugins/host-tool-ports.js";
+// Keep the expected host suffix independent of the live descriptor so wording drift still fails.
+const agentPluginSearchAgentToolCatalog = agentPluginSearchToolCatalog({ permission: AGENT_PLUGIN_HOST_TOOL_PERMISSIONS.use }, { messages: AGENT_PLUGIN_HOST_TOOL_MESSAGES })
+  .map(entry => ({ ...entry, description: `${entry.description ?? ""} A result with maturity 'soon' isn't ready and can't be turned on: never offer to enable, connect or use it; you may say it's coming soon.`.trim() }));
 import { buildContentDuplicationAgentToolCatalog } from '@jini-ai/cms/content-duplication/agent-tools';
 const contentDuplicationAgentToolCatalog = buildContentDuplicationAgentToolCatalog({ readToolName: 'content_read' });
 import { publishContentAgentToolCatalog } from "@jini-ai/cms/publish/content/agent-tools";

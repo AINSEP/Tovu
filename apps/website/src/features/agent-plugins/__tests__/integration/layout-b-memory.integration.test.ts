@@ -1,4 +1,6 @@
 import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
+import { buildPluginMemoryRegistrations } from "@jini-ai/agent-plugins/lifecycle/host-tools";
+import { hostToolContext } from "#src/features/agent-plugins/__tests__/fixtures/host-tool-context";
 import { withExtensionApprovalPolicy } from "../../../../assistant/assistant-tool-approval-policy.js";
 import { containAgentPluginStatePath } from "#src/features/agent-plugins/lifecycle";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
@@ -16,7 +18,7 @@ import { pluginMemory, appendPluginNotes, migrateAgentPluginLayout, migrateSibli
 import { listInstalledPlugins, resolveAgentPluginRefs } from "../../lifecycle.js";
 import { previewAgentPluginUninstall, uninstallAgentPlugin } from "../../lifecycle.js";
 import { assertContainedOnDisk } from "../../lifecycle.js";
-import { buildPluginMemoryRegistrations } from "../../memory-tools.js";
+
 import { forceRemove } from "../fixtures/force-remove.js";
 import { seedBundledAgentPlugins } from "../../lifecycle.js";
 import { parseAgentPluginManifest } from "@jini-ai/agent-plugins/lifecycle";
@@ -167,10 +169,10 @@ test("learned capability refuses traversal, sibling plugin aliases, notes writes
 
 test("memory tools cannot select a different plugin/kind and obey the per-call revocation gate", async () => {
   let active = true;
-  const registrations = buildPluginMemoryRegistrations({ ...testSiteLayoutContext({ workspaceId,
+  const registrations = buildPluginMemoryRegistrations(hostToolContext({ ...testSiteLayoutContext({ workspaceId,
     sources: [{ id: "agent_plugin_example", pluginId: "example", archiveDigest: "a".repeat(64) }],
     gate: { isCallable: async () => active },
-  }), withExtensionApprovalPolicy });
+  }), withExtensionApprovalPolicy }));
   assert.equal(registrations.length, 2);
   for (const registration of registrations) {
     const authorization = {} as Parameters<typeof registration.policy.authorize>[0];

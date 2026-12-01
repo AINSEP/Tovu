@@ -1,3 +1,7 @@
+import { buildAgentPluginAccessTokenFormWithPorts } from "@jini-ai/agent-plugins/connect";
+import { agentPluginCardHost } from "#src/features/agent-plugins/card-host-bindings";
+import { tovuAccessTokenFormMessages } from "#src/features/agent-plugins/connect-card-ui";
+import { buildAgentPluginAccessTokenOutcomeWithPorts } from "@jini-ai/agent-plugins/connect";
 /**
  * @file Behavior golden for every tool, card and approval path the portable-fin plan moves into Jini
  * (P1b). Written before any move, from unmoved code: each later batch must keep this green.
@@ -24,7 +28,7 @@ import { nativeToolMetadata } from '../../contracts/core/tool-metadata/index.js'
 import { TOOL_APPROVAL_POLICY, EXTENSION_TOOL_APPROVAL_POLICY } from '../../contracts/headless/index.js';
 import { applyPluginCredentialCard, buildPluginCredentialForm } from '../../contracts/core/plugin-credential-card.js';
 import { type PluginCredentialCard } from '@jini-ai/core/contracts/credentials';
-import { buildAgentPluginAccessTokenForm, buildAgentPluginAccessTokenOutcome, buildAgentPluginConnectCard } from '../../features/agent-plugins/connect-card-ui.js';
+import { buildAgentPluginConnectCard } from '../../features/agent-plugins/connect-card-ui.js';
 import { chooseApiConnectionDestination } from '../../features/agent-plugins/connect-destination.js';
 import { APPROVAL_FAMILY_BY_EFFECT } from '@jini-ai/agent-plugins/connect/executable';
 import { bootFixture, startConfirmingCall } from '../../features/agent-plugins/executable-tools/__tests__/fixtures.js';
@@ -95,9 +99,9 @@ async function cards() {
     signInConnected: card(buildAgentPluginConnectCard({ ...base, state: 'connected' }) as unknown as Resource),
     signInSkipped: card(buildAgentPluginConnectCard({ ...base, state: 'skipped' }) as unknown as Resource),
     credential: secretForm(buildPluginCredentialForm({ card: ACME_CARD }), 'credential_save'),
-    accessToken: secretForm(buildAgentPluginAccessTokenForm({ credentials, pluginDisplayName: 'Acme Office', helpUrl: 'https://acme.test/tokens' }), 'credential_save'),
-    accessTokenWithCredentialCard: secretForm(buildAgentPluginAccessTokenForm({ credentials, pluginDisplayName: 'Acme Office', helpUrl: 'https://acme.test/tokens', credentialCard: ACME_CARD }), 'credential_save'),
-    accessTokenOutcome: buildAgentPluginAccessTokenOutcome({ pluginDisplayName: 'Acme Office', state: 'success', title: 'Acme Office connected', message: 'The token was saved.' }),
+    accessToken: secretForm(buildAgentPluginAccessTokenFormWithPorts({ spec: { credentials, pluginDisplayName: 'Acme Office', helpUrl: 'https://acme.test/tokens' }, app: agentPluginCardHost.token.formApp, messages: tovuAccessTokenFormMessages }), 'credential_save'),
+    accessTokenWithCredentialCard: secretForm(buildAgentPluginAccessTokenFormWithPorts({ spec: { credentials, pluginDisplayName: 'Acme Office', helpUrl: 'https://acme.test/tokens', credentialCard: ACME_CARD }, app: agentPluginCardHost.token.formApp, messages: tovuAccessTokenFormMessages }), 'credential_save'),
+    accessTokenOutcome: buildAgentPluginAccessTokenOutcomeWithPorts({ spec: { pluginDisplayName: 'Acme Office', state: 'success', title: 'Acme Office connected', message: 'The token was saved.' }, app: agentPluginCardHost.token.outcomeApp }),
   };
 }
 

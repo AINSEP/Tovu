@@ -1,3 +1,4 @@
+import { listTokenSignInPlugins } from "@jini-ai/agent-plugins/connect";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -5,7 +6,6 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 
 import {
-  describeNewSiteAgentPluginTokenRefusal,
   firstNewSiteAgentPluginTokenRefusal,
   listBundledAgentPluginServers,
   listNewSiteAgentPluginTokenSignInPlugins,
@@ -13,7 +13,6 @@ import {
   parseNewSiteAgentPluginTokens,
   resolveBundledAgentPlugin,
 } from "../../new-site-agent-plugin-tokens.js";
-import { listTokenSignInPlugins } from "../../token-sign-in.js";
 
 /**
  * @file `new-site-agent-plugin-tokens.ts`: the create-time token rules the admin route and `tovu init` share —
@@ -69,14 +68,14 @@ test("parse: a non-object, a bad plugin id, a non-string, an over-long token, or
   assert.deepEqual(parseNewSiteAgentPluginTokens({ raw: nine }), refused);
 });
 
-test("refusals: invalid and unsupported stop the create with the plugin's name; ok and unavailable do not", () => {
-  assert.deepEqual(describeNewSiteAgentPluginTokenRefusal({ pluginId: "supabase", outcome: "invalid" }), {
-    code: "AGENT_PLUGIN_TOKEN_INVALID",
+test("refusals: invalid and unsupported stop the create with the plugin's name; ok and unavailable do not", async () => {
+  assert.deepEqual((await firstNewSiteAgentPluginTokenRefusal({ tokens: { supabase: "fixture-token" }, check: async () => "invalid" })), {
+    pluginId: "supabase", code: "AGENT_PLUGIN_TOKEN_INVALID",
     error: "That Supabase access token didn't work. Check it, or leave it empty and connect Supabase later from chat. No site was created.",
   });
-  assert.equal(describeNewSiteAgentPluginTokenRefusal({ pluginId: "supabase", outcome: "unsupported" })?.code, "AGENT_PLUGIN_TOKEN_UNSUPPORTED");
-  assert.equal(describeNewSiteAgentPluginTokenRefusal({ pluginId: "supabase", outcome: "ok" }), null);
-  assert.equal(describeNewSiteAgentPluginTokenRefusal({ pluginId: "supabase", outcome: "unavailable" }), null);
+  assert.equal((await firstNewSiteAgentPluginTokenRefusal({ tokens: { supabase: "fixture-token" }, check: async () => "unsupported" }))?.code, "AGENT_PLUGIN_TOKEN_UNSUPPORTED");
+  assert.equal((await firstNewSiteAgentPluginTokenRefusal({ tokens: { supabase: "fixture-token" }, check: async () => "ok" })), null);
+  assert.equal((await firstNewSiteAgentPluginTokenRefusal({ tokens: { supabase: "fixture-token" }, check: async () => "unavailable" })), null);
 });
 
 test("firstNewSiteAgentPluginTokenRefusal names the first refused plugin and never carries a token", async () => {

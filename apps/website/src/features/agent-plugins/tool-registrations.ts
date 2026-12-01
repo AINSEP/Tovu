@@ -7,11 +7,11 @@ import { tovuConnectDeps } from "#src/features/agent-plugins/connect-bindings";
  * (`@jini-ai/agent-plugins/site/host-plugin-guidance`), and wires the static connect domain.
  */
 import {
-  agentPluginSearchDerivedRisk, agentPluginSearchToolCatalog, agentPluginToolDerivedRisk as hostAgentPluginToolDerivedRisk,
-  buildAgentPluginSearchRegistrations as buildHostAgentPluginSearchRegistrations, buildAgentPluginToolRegistrations as buildHostAgentPluginToolRegistrations,
-  createAgentPluginToolGate as createHostAgentPluginToolGate, loadAgentPluginSearchCandidates as loadHostAgentPluginSearchCandidates,
-  loadInstalledAgentPluginToolSources as loadHostAgentPluginToolSources, registerInstalledAgentPluginTools as registerHostAgentPluginTools,
-  type AgentPluginToolGate, type AgentPluginToolSource, type IdentifiedAgentPluginSearchCandidate, WRITE_PLUGIN_NOTE, pluginNoteRisk,
+  agentPluginSearchDerivedRisk,
+  buildAgentPluginSearchRegistrations as buildHostAgentPluginSearchRegistrations,
+  loadAgentPluginSearchCandidates as loadHostAgentPluginSearchCandidates,
+  registerInstalledAgentPluginTools as registerHostAgentPluginTools,
+  type IdentifiedAgentPluginSearchCandidate, WRITE_PLUGIN_NOTE, pluginNoteRisk,
 } from "@jini-ai/agent-plugins/lifecycle/host-tools";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
 import { agentPluginsToolMetadata as toolMetadata } from '../../contracts/core/tool-metadata/index.js';
@@ -20,7 +20,7 @@ import { pluginNoteCatalog, pluginNoteHandler } from "./write-note-tool.js";
 import type { OperatorLocaleDeps, AgentPluginLayout } from "@jini-ai/core/contracts/headless/plugin-host";
 import { deliverHostPluginGuidance, isHostPluginFileRequest } from "@jini-ai/agent-plugins/site/host-plugin-guidance";
 import { agentPluginOverlaysDir } from "./host-overlays-dir.js";
-import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, type AgentToolDefinition, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
+import { buildDomainRegistrations, indexCatalogById, requireInputRecord, requireString, type DerivedRiskByToolId, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { AGENT_PLUGIN_CONNECT_TOOL_ID, agentPluginConnectAgentToolCatalog, agentPluginConnectDerivedRisk } from "#src/features/agent-plugins/connect-bindings";
 import { runAgentPluginConnect } from "@jini-ai/agent-plugins/connect";
@@ -29,35 +29,7 @@ import {
   type AgentPluginAccessTokenToolDeps,
 } from "./access-token-tool.js";
 import type { ToolContributor } from "@jini-ai/core";
-import { AGENT_PLUGIN_HOST_TOOL_MESSAGES, AGENT_PLUGIN_HOST_TOOL_PERMISSIONS, agentPluginHostToolPorts } from "./host-tool-ports.js";
-import { HOST_SOON_AGENT_PLUGINS } from "./bundled-catalog.js";
-
-/** Loads every installed, active Agent Plugin of one workspace as one tool-ready source. */
-export async function loadInstalledAgentPluginToolSources(ctx: {
-  readonly workspaceId: string;
-  readonly agentPluginLayout: AgentPluginLayout;
-}, _optional = {}): Promise<readonly AgentPluginToolSource[]> {
-  return loadHostAgentPluginToolSources({ workspaceId: ctx.workspaceId, ports: agentPluginHostToolPorts(ctx) });
-}
-
-/** Every plugin tool is a pure read of already-installed content. */
-export function agentPluginToolDerivedRisk({ sources }: { sources: readonly AgentPluginToolSource[] }, _optional: Record<string, never> = {}): DerivedRiskByToolId {
-  return hostAgentPluginToolDerivedRisk({ sources });
-}
-
-/** The per-call revocation gate: activation first, then installation, fresh on every call. */
-export function createAgentPluginToolGate(ctx: { readonly workspaceId: string; readonly agentPluginLayout: AgentPluginLayout }, _optional = {}): AgentPluginToolGate {
-  return createHostAgentPluginToolGate({ workspaceId: ctx.workspaceId, ports: agentPluginHostToolPorts(ctx) });
-}
-
-/** Plugin sources as gated `ToolRegistration`s, with this product's metadata and permission names. */
-export function buildAgentPluginToolRegistrations(
-  { sources, gate, withExtensionApprovalPolicy }: { sources: readonly AgentPluginToolSource[]; gate: AgentPluginToolGate; withExtensionApprovalPolicy: ApplyExtensionApprovalPolicy },
-  _optional: Record<string, never> = {},
-): ToolRegistration[] {
-  return buildHostAgentPluginToolRegistrations({ sources, gate, withExtensionApprovalPolicy,
-    ports: { permissions: AGENT_PLUGIN_HOST_TOOL_PERMISSIONS, metadata: toolMetadata } });
-}
+import { agentPluginHostToolPorts } from "./host-tool-ports.js";
 
 /**
  * Registers every installed plugin of one workspace on `registry`, with the real gate. Each guidance
@@ -86,21 +58,17 @@ export interface AgentPluginSearchToolDeps {
 type AgentPluginSearchRegistrationDeps = AgentPluginSearchToolDeps & { authorize: Parameters<typeof adaptLegacyAuthorize>[0]["authorize"] };
 
 /** "Soon" plugins are locked off (`soon-lock.ts`, owner 2026-11-10). Jini builds the search tool's
- *  description and has no hook for this, so Tovu appends it to both the catalog and the registration. */
-export const SOON_PLUGIN_SEARCH_NOTE = "A result with maturity 'soon' isn't ready and can't be turned on: never offer to enable, connect or use it; you may say it's coming soon.";
+ *  description and has no hook for this, so Tovu appends it to the registration. */
+const SOON_PLUGIN_SEARCH_NOTE = "A result with maturity 'soon' isn't ready and can't be turned on: never offer to enable, connect or use it; you may say it's coming soon.";
 function withSoonNote<T extends { readonly description?: string }>(entry: T): T {
   return { ...entry, description: `${entry.description ?? ""} ${SOON_PLUGIN_SEARCH_NOTE}`.trim() };
 }
-
-/** `search_agent_plugin_local`'s one-entry catalog, for the contracts test and the static seam. */
-export const agentPluginSearchAgentToolCatalog: AgentToolDefinition[] = agentPluginSearchToolCatalog({ permission: AGENT_PLUGIN_HOST_TOOL_PERMISSIONS.use }, { messages: AGENT_PLUGIN_HOST_TOOL_MESSAGES }).map(withSoonNote);
 
 /** Every installed plugin of one workspace, enabled or not, as a search candidate. Also read by the
  *  admin installed-plugin listing, so an unflagged plugin on Tovu's host Soon list
  *  (`HOST_SOON_AGENT_PLUGINS`) shows as Soon there; a manifest flag still wins. */
 export async function loadAgentPluginSearchCandidates(ctx: { readonly workspaceId: string; readonly agentPluginLayout: AgentPluginLayout }, _optional = {}): Promise<readonly IdentifiedAgentPluginSearchCandidate[]> {
-  const candidates = await loadHostAgentPluginSearchCandidates({ workspaceId: ctx.workspaceId, ports: agentPluginHostToolPorts(ctx) });
-  return candidates.map(candidate => candidate.maturity === undefined && HOST_SOON_AGENT_PLUGINS.has(candidate.pluginId) ? { ...candidate, maturity: "soon" as const } : candidate);
+  return loadHostAgentPluginSearchCandidates({ workspaceId: ctx.workspaceId, ports: agentPluginHostToolPorts(ctx) });
 }
 
 /** The `search_agent_plugin_local` registration; its handler reads the installed plugins per call.
@@ -122,7 +90,6 @@ export function contributeAgentPluginSearchTools(): ToolContributor<AgentPluginS
   return { domain: "agent-plugin-search", build: buildAgentPluginSearchRegistrations, risk: agentPluginSearchDerivedRisk };
 }
 
-
 /**
  * Builds the `agent_plugin_connect` registration (`connect-tool.ts`, S-G1 of the 2026-09-27
  * Supabase-agent-plugin v2 plan) — pure catalog/schema construction plus one handler closure that
@@ -133,7 +100,7 @@ export function contributeAgentPluginSearchTools(): ToolContributor<AgentPluginS
  */
 export function buildAgentPluginConnectRegistrations(routeDeps: AgentPluginAccessTokenToolDeps & OperatorLocaleDeps, surfaces: AssistantSurfaceDeps): ToolRegistration[] {
   const handlers: Record<string, ToolHandler> = {
-    [WRITE_PLUGIN_NOTE]: pluginNoteHandler({ deps: routeDeps, surfaces }, { layout: routeDeps.agentPluginLayout }),
+    [WRITE_PLUGIN_NOTE]: pluginNoteHandler({ deps: routeDeps }, { layout: routeDeps.agentPluginLayout }),
     // Both handlers forward `optional`: it carries `emitSurface`, the only channel their card can use.
     [AGENT_PLUGIN_CONNECT_TOOL_ID]: async (ctx, optional) => {
       const input = requireInputRecord({ input: ctx.input });

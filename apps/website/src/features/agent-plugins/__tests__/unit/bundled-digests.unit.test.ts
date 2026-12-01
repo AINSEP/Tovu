@@ -1,3 +1,5 @@
+import { loadInstalledAgentPluginToolSources } from "@jini-ai/agent-plugins/lifecycle/host-tools";
+import { hostToolContext } from "#src/features/agent-plugins/__tests__/fixtures/host-tool-context";
 import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import { installLegacyRevision } from '../fixtures/install-legacy-revision.js';
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
@@ -24,7 +26,6 @@ import {
 import { installAgentPlugin, type AgentPluginArchiveEntry, type AgentPluginArchiveReaderPort } from "../../lifecycle.js";
 import { resolveAgentPluginLayout } from "../../layout.js";
 import { resolveAgentPluginRefs } from "../../lifecycle.js";
-import { loadInstalledAgentPluginToolSources } from "../../tool-registrations.js";
 
 /**
  * @file `bundled-digests.ts` — the ledger that lets a bundled plugin's UPGRADE resolve to the digest
@@ -201,7 +202,7 @@ test("an OPERATOR-installed plugin under two digests is still refused — the le
       reason: `Agent Plugin 'ui-ux-design' matches 2 installed packages (digests: ${sorted.join(", ")}) — refusing to guess which one to use`,
     });
     assert.deepEqual(
-      (await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_ID }))).filter((source) => source.pluginId === "ui-ux-design"),
+      (await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_ID })))).filter((source) => source.pluginId === "ui-ux-design"),
       [],
       "an ambiguous operator install must still be excluded from tool registration",
     );
@@ -250,7 +251,7 @@ test("a DISABLED plugin under two digests stays harmless — the activation gate
     const layout = resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }).forWorkspace({ workspaceId: WORKSPACE_ID });
     const injected = await resolveAgentPluginRefs({ pluginRefIds: ["ui-ux-design"], workspaceLayout: layout });
     assert.ok(injected.ok === false && injected.reason.includes("is installed in this workspace but is not enabled"));
-    assert.deepEqual(await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_ID })), []);
+    assert.deepEqual(await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_ID }))), []);
   });
 });
 
@@ -282,7 +283,7 @@ test("the bundled ledger selects one upgrade's content on both real resolution s
     assert.ok(resolved.promptPrefix.includes(newMarkdown));
     assert.equal(resolved.promptPrefix.includes(oldMarkdown), false);
 
-    const sources = (await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_ID }))).filter((source) => source.pluginId === "ui-ux-design");
+    const sources = (await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_ID })))).filter((source) => source.pluginId === "ui-ux-design");
     assert.equal(sources.length, 1);
     assert.equal(sources[0]?.archiveDigest, published.archiveDigest);
     assert.deepEqual(sources[0]?.skills.map((skill) => skill.markdown), [newMarkdown]);

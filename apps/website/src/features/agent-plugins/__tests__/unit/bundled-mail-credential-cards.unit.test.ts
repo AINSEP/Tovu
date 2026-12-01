@@ -1,10 +1,10 @@
+import { loadSourceSearchProviders } from "../fixtures/source-search-providers.js";
 import type { PluginCredentialCard } from "@jini-ai/core/contracts/credentials";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test, { after } from "node:test";
 
-import { loadSearchProviderContributionsFromSource } from "../../search-provider-registry.js";
 import { parsePluginCredentialCards } from "@jini-ai/agent-plugins/connect";
 import { bundledContributionSources } from "../../bundled-contribution-sources.js";
 import { parseMailAdaptersFile } from "../../mail-adapter-registry.js";
@@ -67,7 +67,7 @@ for (const { pluginId, packageRoot } of packages) {
       }
     }
     if (existsSync(path.join(packageRoot, 'jini-search-providers.json'))) {
-      const providers = await loadSearchProviderContributionsFromSource({ pluginId, packageRoot });
+      const providers = await loadSourceSearchProviders({ plugin: { pluginId, packageRoot } });
       assert.deepEqual(providers.refusals, []);
       // Published Jini shape: each item carries its definition ({ id, provider }), not module/descriptor.
       for (const { definition } of providers.items) if ((definition.provider.credentialKeys ?? []).length > 0) {
