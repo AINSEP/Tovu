@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { confirm, execute, plan } from "../../gateway.js";
+import { InMemoryTokenStore } from "../../token.js";
 
 import {
   buildConfirmOnlyHooks,
@@ -8,6 +10,18 @@ import {
   planHashOf,
   resolveActorClassIdentity,
 } from "../../composition.js";
+
+/** Shared stateless ports; every build still creates its own token store. */
+const dependencyPorts = {
+  clock: { nowMs: () => Date.parse("2026-08-21T00:00:00.000Z") },
+  idGen: { newId: () => "id-1" },
+  authorize: async ({ principalId, workspaceId, permission }: { principalId: string; workspaceId: string; permission: string }) => {
+    assert.equal(principalId, "user-1");
+    assert.equal(workspaceId, "ws-1");
+    assert.equal(["database.read", "database.migrate"].includes(permission), true);
+    return { allowed: true, reason: "ok" };
+  },
+};
 
 /**
  * @file Direct/isolated unit coverage for `composition.ts`'s composition-root primitives —
@@ -48,7 +62,7 @@ test("is agnostic to the requested permission string — the owner is granted, a
 });
 
 test("resolves ownerPrincipalId fresh on every call, matching identity.ownerPrincipalId's fire-and-forget promise shape", async () => {
-  let resolveOwner: (id: string) => void = () => {};
+  let resolveOwner!: (id: string) => void;
   const ownerPrincipalId = new Promise<string>((resolve) => {
     resolveOwner = resolve;
   });
@@ -61,9 +75,7 @@ test("resolves ownerPrincipalId fresh on every call, matching identity.ownerPrin
 });
 
 test("buildGatewayDeps passes clock/idGen/authorize through unchanged and attaches a fresh, empty token store", async () => {
-  const clock = { nowMs: () => Date.parse("2026-08-21T00:00:00.000Z") };
-  const idGen = { newId: () => "id-1" };
-  const authorize = async () => ({ allowed: true, reason: "ok" });
+  const { clock, idGen, authorize } = dependencyPorts;
 
   const deps = buildGatewayDeps({ clock, idGen, authorize });
 
@@ -75,20 +87,42 @@ test("buildGatewayDeps passes clock/idGen/authorize through unchanged and attach
 });
 
 test("buildGatewayDeps passes authorizeInstance through when supplied", () => {
-  const clock = { nowMs: () => Date.parse("2026-08-21T00:00:00.000Z") };
-  const idGen = { newId: () => "id-1" };
-  const authorize = async () => ({ allowed: true, reason: "ok" });
-  const authorizeInstance = async () => ({ allowed: true, reason: "owner_wildcard" });
+  const { clock, idGen, authorize } = dependencyPorts;
+  const authorizeInstance = buildOwnerOnlyInstanceAuthorize({ ownerPrincipalId: Promise.resolve("owner-1") });
 
   const deps = buildGatewayDeps({ clock, idGen, authorize, authorizeInstance });
 
   assert.equal(deps.authorizeInstance, authorizeInstance);
 });
 
+test("composed gateway uses the injected token store, clock and ID generator through a complete ceremony", async () => {
+  const tokens = new InMemoryTokenStore();
+  const deps = buildGatewayDeps({ ...dependencyPorts, tokens });
+  const mutations: unknown[] = [];
+  const hooks = {
+    domain: "database.migrate", readPermission: "database.read", mutatePermission: "database.migrate", scopeId: "ws-1",
+    resolveActorClassIdentity,
+    computePlan: async () => ({ planHash: "schema-v7", details: { migration: 7 } }),
+    executeMutation: async (verified: unknown) => { mutations.push(verified); return { applied: 7 }; },
+  };
+  const actor = { principalId: "user-1", principalKind: "user" as const, hooks, deps };
+  const preview = await plan(actor);
+  assert.deepEqual(preview, { domain: "database.migrate", planId: "id-1", planHash: "schema-v7", details: { migration: 7 } });
+  const token = await confirm({ ...actor, planId: preview.planId, planHash: preview.planHash });
+  assert.equal(token.createdAt, "2026-08-21T00:00:00.000Z");
+  assert.equal(token.expiresAt, "2026-08-21T00:10:00.000Z");
+  assert.deepEqual(await tokens.findByToken({ token: token.confirmationToken }), token);
+  assert.deepEqual(mutations, [], "planning and confirmation must not apply a migration");
+  assert.deepEqual(await execute({ ...actor, confirmationToken: token.confirmationToken }), { applied: 7 });
+  assert.deepEqual(mutations, [{ planHash: "schema-v7", details: { migration: 7 } }]);
+  const redeemed = await tokens.findByToken({ token: token.confirmationToken });
+  assert.ok(redeemed);
+  assert.equal(redeemed.status, "redeemed");
+  assert.equal(await tokens.count(), 1);
+});
+
 test("buildGatewayDeps builds an independent token store per call", async () => {
-  const clock = { nowMs: () => Date.parse("2026-08-21T00:00:00.000Z") };
-  const idGen = { newId: () => "id-1" };
-  const authorize = async () => ({ allowed: true, reason: "ok" });
+  const { clock, idGen, authorize } = dependencyPorts;
 
   const first = buildGatewayDeps({ clock, idGen, authorize });
   const second = buildGatewayDeps({ clock, idGen, authorize });

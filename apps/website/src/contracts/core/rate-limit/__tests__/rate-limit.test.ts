@@ -13,6 +13,7 @@ import {
   EXTERNAL_MCP_OAUTH_PER_IP,
   EXTERNAL_MCP_OAUTH_CALLBACK_PER_IP,
   ADMIN_SURFACE_FILES_PER_IP,
+  ADMIN_BROWSER_TELEMETRY_PER_PRINCIPAL,
 } from "../rate-limit.js";
 import type { RateLimitProfile } from "@jini-ai/core/contracts/site/http-kit-rate-limit";
 import { createMemoryCounterStore } from "@jini-ai/http-kit/rate-limit";
@@ -57,7 +58,7 @@ test("createRateLimiter: the (max+1)th request in the window is rejected with a 
 
   const eleventh = await limiter.check({ key: "1.2.3.4" });
   assert.equal(eleventh.allowed, false);
-  if (eleventh.allowed) throw new Error("unreachable");
+  assert.ok("retryAfterSeconds" in eleventh);
   assert.ok(Number.isInteger(eleventh.retryAfterSeconds), "retryAfterSeconds must be an integer");
   assert.ok(eleventh.retryAfterSeconds > 0, "retryAfterSeconds must be positive");
   assert.ok(
@@ -179,7 +180,7 @@ test("T010: MAGIC_LINK_PER_EMAIL — the 6th request within the window for the s
 
   const sixth = await limiter.check({ key: "jane@example.com" });
   assert.equal(sixth.allowed, false);
-  if (sixth.allowed) throw new Error("unreachable");
+  assert.ok("retryAfterSeconds" in sixth);
   assert.ok(Number.isInteger(sixth.retryAfterSeconds));
   assert.ok(sixth.retryAfterSeconds > 0);
 });
@@ -250,7 +251,7 @@ test("SPEC-046 REQ-7: SITE_ASSISTANT_PER_IP — the 11th request within the wind
 
   const eleventh = await limiter.check({ key: "203.0.113.9" });
   assert.equal(eleventh.allowed, false);
-  if (eleventh.allowed) throw new Error("unreachable");
+  assert.ok("retryAfterSeconds" in eleventh);
   assert.ok(Number.isInteger(eleventh.retryAfterSeconds));
   assert.ok(eleventh.retryAfterSeconds > 0);
   assert.ok(eleventh.retryAfterSeconds <= SITE_ASSISTANT_PER_IP.windowSeconds);
@@ -292,7 +293,7 @@ test("SPEC-046 REQ-7: SITE_ASSISTANT_PER_IP — different IPs have independent c
 test("SPEC-046 REQ-8: expired windows are evicted once the sweep interval elapses, shrinking the store", async () => {
   const { clock, advanceMs } = fakeClock("2026-01-01T00:00:00.000Z");
   const limiter = createRateLimiter({ profile: SITE_ASSISTANT_PER_IP, clock });
-  if (!limiter.size) throw new Error("expected the real createRateLimiter() to implement size()");
+  assert.equal(typeof limiter.size, "function", "the real limiter implements storage-size observation");
 
   // 50 distinct attacker-controlled IPs, all seen inside the same window.
   for (let i = 0; i < 50; i++) {
@@ -338,7 +339,7 @@ test("SPEC-046 REQ-8: eviction does not change the outcome for a key whose own w
 // value so loosening a security limit is a deliberate edit here too.
 test("every rate-limit profile is pinned by value", () => {
   assert.deepEqual({ LOGIN_STRICT, MAGIC_LINK_PER_EMAIL, MAGIC_LINK_PER_IP, MAGIC_LINK_COMPLETE_ATTEMPT, SITE_ASSISTANT_PER_IP,
-    OUTBOUND_CALL_PER_IP, EXTERNAL_MCP_OAUTH_PER_IP, EXTERNAL_MCP_OAUTH_CALLBACK_PER_IP, ADMIN_SURFACE_FILES_PER_IP }, {
+    OUTBOUND_CALL_PER_IP, EXTERNAL_MCP_OAUTH_PER_IP, EXTERNAL_MCP_OAUTH_CALLBACK_PER_IP, ADMIN_SURFACE_FILES_PER_IP, ADMIN_BROWSER_TELEMETRY_PER_PRINCIPAL }, {
     LOGIN_STRICT: { windowSeconds: 60, max: 10, burst: 0 },
     MAGIC_LINK_PER_EMAIL: { windowSeconds: 3600, max: 5, burst: 0 },
     MAGIC_LINK_PER_IP: { windowSeconds: 3600, max: 20, burst: 0 },
@@ -348,20 +349,37 @@ test("every rate-limit profile is pinned by value", () => {
     EXTERNAL_MCP_OAUTH_PER_IP: { windowSeconds: 60, max: 40, burst: 10 },
     EXTERNAL_MCP_OAUTH_CALLBACK_PER_IP: { windowSeconds: 60, max: 20, burst: 5 },
     ADMIN_SURFACE_FILES_PER_IP: { windowSeconds: 60, max: 240, burst: 60 },
+    ADMIN_BROWSER_TELEMETRY_PER_PRINCIPAL: { windowSeconds: 60, max: 60, burst: 0 },
   });
 });
 
 for (const [name, profile] of [["OUTBOUND_CALL_PER_IP", OUTBOUND_CALL_PER_IP], ["EXTERNAL_MCP_OAUTH_PER_IP", EXTERNAL_MCP_OAUTH_PER_IP],
-  ["EXTERNAL_MCP_OAUTH_CALLBACK_PER_IP", EXTERNAL_MCP_OAUTH_CALLBACK_PER_IP], ["ADMIN_SURFACE_FILES_PER_IP", ADMIN_SURFACE_FILES_PER_IP]] as const) {
+  ["EXTERNAL_MCP_OAUTH_CALLBACK_PER_IP", EXTERNAL_MCP_OAUTH_CALLBACK_PER_IP], ["ADMIN_SURFACE_FILES_PER_IP", ADMIN_SURFACE_FILES_PER_IP],
+  ["ADMIN_BROWSER_TELEMETRY_PER_PRINCIPAL", ADMIN_BROWSER_TELEMETRY_PER_PRINCIPAL]] as const) {
   test(`${name}: max+burst requests pass and the next one is refused`, async () => {
     const { clock } = fakeClock("2026-10-25T00:00:00.000Z");
     const limiter = createRateLimiter({ profile, clock });
     for (let i = 0; i < profile.max + profile.burst; i++) assert.equal((await limiter.check({ key: "ip-1" })).allowed, true, `request ${i + 1}`);
     const refused = await limiter.check({ key: "ip-1" });
     assert.equal(refused.allowed, false);
+    assert.deepEqual(refused, { allowed: false, retryAfterSeconds: 60 });
     assert.equal((await limiter.check({ key: "ip-2" })).allowed, true, "another IP has its own budget");
   });
 }
+
+test("default counter stores isolate two limiter instances even for the same principal", async () => {
+  const { clock } = fakeClock("2026-11-30T00:00:00.000Z");
+  const profile: RateLimitProfile = { windowSeconds: 17, max: 1, burst: 0 };
+  const first = createRateLimiter({ profile, clock });
+  const second = createRateLimiter({ profile, clock }, {});
+  assert.deepEqual(await first.check({ key: "same-principal" }), { allowed: true });
+  assert.deepEqual(await first.check({ key: "same-principal" }), { allowed: false, retryAfterSeconds: 17 });
+  assert.equal(await second.size({}), 0);
+  assert.deepEqual(await second.check({ key: "same-principal" }), { allowed: true });
+  assert.deepEqual(await second.check({ key: "same-principal" }), { allowed: false, retryAfterSeconds: 17 });
+  assert.equal(await first.size({}), 1);
+  assert.equal(await second.size({}), 1);
+});
 
 test("a live maximum uses the supplied store without resetting already consumed requests", async () => {
   const store = createMemoryCounterStore({});

@@ -77,7 +77,8 @@ function readOutboxRow(db: ReturnType<typeof openContentDb>, eventId: string) {
  * that actually catches that. */
 function readOutboxEventName(db: ReturnType<typeof openContentDb>, eventId: string): unknown {
   const row = readOutboxRow(db, eventId);
-  return row ? (JSON.parse(row.eventJson) as { name?: unknown }).name : undefined;
+  assert.ok(row, `expected persisted event ${eventId}`);
+  return (JSON.parse(row.eventJson) as { name?: unknown }).name;
 }
 
 const CLOCK = {
@@ -140,17 +141,16 @@ test("content-types chokepoint: deprecateContentType through toContentTypeOutbox
 
   // registerContentType itself never calls deps.outbox.enqueue (confirmed by reading
   // content-types/write-service.ts — outbox is a declared dep but genuinely unused on this path;
-  // only lifecycle.ts's deprecate/tombstone transitions enqueue). A no-op stand-in here is
-  // therefore correct, not a shortcut around what this test is meant to prove: registration is
-  // just setup so there is a row to deprecate.
+  // only lifecycle.ts's deprecate/tombstone transitions enqueue). Bind the same real bridge for
+  // setup, so an accidental registration event cannot silently disappear into a no-op fake.
   const registered = await registerContentType({
     deps: {
       repo,
       clock: CLOCK,
-      ids: { newId: () => "ct-1" },
+      ids,
       authorize: async () => ({ allowed: true, reason: "test: always allow" }),
       indexProvisioner: new NoopContentTypeIndexProvisioner(),
-      outbox: { enqueue: async () => undefined },
+      outbox: toContentTypeOutbox({ outbox, clock: CLOCK, idGen: ids, workspaceId }),
     },
     input: { actorId: "user-1", workspaceId, key: "article", label: "Article", fields: [] },
   });
@@ -272,7 +272,7 @@ test("taxonomy chokepoint: renameTerm through toTaxonomyOutbox persists workspac
     transaction: async <T>({ fn }: { fn: () => Promise<T> }): Promise<T> => fn(),
     authorize: ALWAYS_ALLOW,
     clock: CLOCK,
-    idGen: { newId: () => "unused" },
+    idGen: ids,
     taxonomies: new InMemoryTaxonomyRepo(),
     terms,
     entryTerms: new InMemoryEntryTermRepo(),
@@ -314,7 +314,7 @@ test("taxonomy chokepoint: assignTerms through toTaxonomyOutbox persists workspa
   const deps: TaxonomyWriteServiceDeps = {
     authorize: ALWAYS_ALLOW,
     clock: CLOCK,
-    idGen: { newId: () => "unused" },
+    idGen: ids,
     taxonomies: new InMemoryTaxonomyRepo(),
     terms,
     entryTerms: new InMemoryEntryTermRepo(),

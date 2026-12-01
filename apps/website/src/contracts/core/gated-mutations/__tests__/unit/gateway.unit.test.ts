@@ -267,11 +267,8 @@ test("U-001-ORD2: the token expiry/redemption-state check completes before the a
   // Pre-redeem the token so the token-state check must fail first.
   await tokens.tryRedeem({ token: record.confirmationToken, now: NOW });
 
-  const hooks = makeHooks({
-    async resolveActorClassIdentity() {
-      return "someone-else"; // would ALSO fail the actor-class rule if reached
-    },
-  });
+  // The default resolver returns u-2, independently mismatching the token's u-1 confirmer.
+  const hooks = makeHooks();
   const deps = makeDeps({ tokens });
 
   await assert.rejects(
@@ -362,6 +359,8 @@ test("AC-38 / U-001-B2 / U-001-ORD3: actor-class mismatch AND a stale plan toget
   });
   const deps = makeDeps({ tokens });
 
+  const drifted = await plan({ deps, principalId: "u-1", principalKind: "user", hooks });
+  assert.equal(drifted.planHash, "sha256:" + "9".repeat(64), "the competing stale-plan condition is independently established");
   await assert.rejects(
     // u-2 never confirmed this token (actor-class mismatch) AND the plan has independently drifted
     execute({ deps, principalId: "u-2", principalKind: "user", hooks, confirmationToken: record.confirmationToken }),
@@ -392,11 +391,7 @@ test("REQ-11 / AC-35: execute() with a confirmationToken string never minted by 
 test("AC-22 / REQ-15: execute() re-evaluates authorize() fresh, reflecting a delegator permission change since confirm()-time, never a cached confirm-time result", async () => {
   const { tokens, record } = await mintValidToken({ confirmerPrincipalId: "u-1" });
   let authorizeCallCount = 0;
-  const hooks = makeHooks({
-    async resolveActorClassIdentity() {
-      return "u-1";
-    },
-  });
+  const hooks = makeHooks();
   const deps = makeDeps({
     tokens,
     authorize: (async () => {
@@ -476,7 +471,7 @@ function makeInstanceHooks(overrides: Partial<Record<string, unknown>> = {}) {
   return makeHooks({ scopeKind: "instance", scopeId: "instance", ...overrides });
 }
 
-test("instance scope: full plan()->confirm()->execute() ceremony succeeds for a principal authorizeInstance grants, and the workspace-scoped evaluator is never consulted", async () => {
+test("instance scope: full ceremony uses only authorizeInstance, while workspace plans use the workspace evaluator", async () => {
   const hooks = makeInstanceHooks();
   let workspaceAuthorizeCalls = 0;
   const deps = makeDeps({
@@ -501,6 +496,17 @@ test("instance scope: full plan()->confirm()->execute() ceremony succeeds for a 
 
   assert.deepEqual(result, { migrated: true });
   assert.equal(workspaceAuthorizeCalls, 0, "an instance-scoped check must never fall through to the workspace-scoped evaluator");
+  await assert.rejects(plan({ deps, principalId: "workspace-admin-1", principalKind: "user", hooks }),
+    (error: unknown) => {
+      assert.ok(error instanceof ForbiddenError);
+      assert.equal(error.reasonCode, "NOT_AUTHORIZED");
+      assert.equal(error.message, "principal 'workspace-admin-1' is not authorized for 'database.read' (not_instance_owner)");
+      return true;
+    });
+  assert.equal(workspaceAuthorizeCalls, 0, "a denied instance check must not fall back to workspace authorization");
+  const workspacePlan = await plan({ deps, principalId: "owner-1", principalKind: "user", hooks: makeHooks() });
+  assert.equal(workspacePlan.domain, "database.migrate");
+  assert.equal(workspaceAuthorizeCalls, 1);
 });
 
 test("instance scope: a workspace-scoped admin (deps.authorize always allows) is REFUSED at plan(), even though it holds the workspace permission", async () => {
@@ -544,11 +550,7 @@ test("instance scope: a workspace-scoped admin is REFUSED at confirm() too, and 
 
 test("instance scope: execute() re-checks the instance evaluator fresh and refuses a workspace-scoped admin even for an otherwise-valid token", async () => {
   const { tokens, record } = await mintValidToken({ scopeId: "instance", confirmerPrincipalId: "workspace-admin-1" });
-  const hooks = makeInstanceHooks({
-    async resolveActorClassIdentity() {
-      return "workspace-admin-1";
-    },
-  });
+  const hooks = makeInstanceHooks();
   const deps = makeDeps({
     tokens,
     authorize: alwaysAllow(),

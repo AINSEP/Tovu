@@ -11,7 +11,7 @@ import { createOutboxHostServices, processOutbox } from "../outbox-worker.js";
  */
 
 function captureConsole() {
-  const calls = { info: mock.method(console, "info", () => {}), warn: mock.method(console, "warn", () => {}), error: mock.method(console, "error", () => {}), log: mock.method(console, "log", () => {}) };
+  const calls = { info: mock.method(console, "info", mock.fn()), warn: mock.method(console, "warn", mock.fn()), error: mock.method(console, "error", mock.fn()), log: mock.method(console, "log", mock.fn()) };
   return { calls, restore: () => mock.restoreAll() };
 }
 
@@ -47,12 +47,20 @@ test("the drain-failure line is written verbatim at error level with the failure
   } finally { restore(); }
 });
 
-test("the host scheduler defers a zero-delay callback and cancels it without running it", async () => {
+test("the host scheduler defers a zero-delay callback, cancels it, and still runs a later schedule", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const { scheduler } = createOutboxHostServices({});
   let ran = 0;
-  const handle = scheduler.schedule({ delayMs: 0, callback: () => { ran += 1; } });
+  const callback = () => { ran += 1; };
+  const handle = scheduler.schedule({ delayMs: 0, callback });
   assert.equal(ran, 0, "never synchronous");
   handle.cancel();
-  await new Promise((resolve) => setTimeout(resolve, 5));
+  t.mock.timers.tick(1);
   assert.equal(ran, 0, "a cancelled timer never fires");
+  const later = scheduler.schedule({ delayMs: 7, callback });
+  t.after(() => later.cancel());
+  t.mock.timers.tick(6);
+  assert.equal(ran, 0, "the next callback respects its own deadline");
+  t.mock.timers.tick(1);
+  assert.equal(ran, 1, "cancelling one handle must not disable subsequent schedules");
 });

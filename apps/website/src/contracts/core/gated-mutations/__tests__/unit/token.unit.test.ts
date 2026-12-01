@@ -10,6 +10,7 @@ import {
 } from "@jini-ai/core/gated-mutations";
 import {
   InMemoryTokenStore,
+  adaptTokenStore,
   expireToken,
   mintToken,
   redeemToken,
@@ -235,4 +236,24 @@ test("an explicit token TTL overrides the host default and retains the ctok UUID
   assert.equal(record.expiresAt, "2026-07-15T00:00:37.000Z");
   assert.equal(record.status, "minted");
   assert.match(record.confirmationToken, /^ctok_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+
+test("adaptTokenStore preserves lookup identity and the atomic redemption and expiry transitions", async () => {
+  const store = new InMemoryTokenStore();
+  const adapted = adaptTokenStore({ store });
+  const record = mintToken(baseMintParams());
+  await adapted.save({ record });
+  assert.deepEqual(await adapted.findByToken({ token: record.confirmationToken }), record);
+  assert.equal(await adapted.findByToken({ token: 'another-token' }), null);
+  const redeemed = await adapted.tryRedeem({ token: record.confirmationToken, now: NOW });
+  assert.equal(redeemed.redeemed, true);
+  assert.deepEqual(await store.findByToken({ token: record.confirmationToken }), { ...record, status: 'redeemed' });
+  assert.equal((await adapted.tryRedeem({ token: record.confirmationToken, now: NOW })).redeemed, false);
+  await adapted.expire({ token: record.confirmationToken });
+  assert.deepEqual(await adapted.findByToken({ token: record.confirmationToken }), { ...record, status: 'redeemed' });
+  const expiring = mintToken(baseMintParams({ planId: 'expire-plan' }));
+  await adapted.save({ record: expiring });
+  await adapted.expire({ token: expiring.confirmationToken });
+  assert.deepEqual(await store.findByToken({ token: expiring.confirmationToken }), { ...expiring, status: 'expired' });
+  assert.equal(await store.count(), 2);
 });

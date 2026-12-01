@@ -36,7 +36,7 @@ async function waitFor(predicate: () => boolean, timeoutMs = 1_000): Promise<boo
 }
 
 function deferred(): { promise: Promise<void>; resolve: () => void } {
-  let resolve = () => {};
+  let resolve!: () => void;
   const promise = new Promise<void>((r) => {
     resolve = r;
   });
@@ -286,7 +286,7 @@ function recordingPort(): { port: ObservabilityPort; log: string[] } {
   const noop = createNoopObservabilityPort({});
   return { log, port: { ...noop,
     trackOperation: ({ name, attributes }) => {
-      log.push(`start:${name}:${JSON.stringify(attributes ?? {})}`);
+      log.push(`start:${name}:${JSON.stringify(attributes)}`);
       return { ...noop.trackOperation({ name, attributes }), end: ({ outcome, failed }) => { log.push(`end:${name}:${outcome}:${failed}`); } };
     },
     reportError: ({ context }) => { log.push(`error:${context.operation}`); },
@@ -294,6 +294,7 @@ function recordingPort(): { port: ObservabilityPort; log: string[] } {
 }
 
 test("observability: each background delivery is one outbox.deliver operation named by the event only; a failure is reported and retried as before", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: new Date("2026-11-30T00:00:00.000Z") });
   const outbox = new InMemoryOutbox();
   const bus = new InMemoryEventBus();
   let fail = true;
@@ -302,9 +303,24 @@ test("observability: each background delivery is one outbox.deliver operation na
   const drainer = startOutboxDrainer({ outbox, bus, clock }, { intervalMs: 10, tracker: createTracker({ observability: port }) });
   t.after(() => drainer.stop());
   await outbox.enqueue({ ...makeEvent("traced-1"), payload: { secret: "never-a-label" } });
-  assert.ok(await waitFor(() => log.includes("end:outbox.deliver:error:true")), log.join("\n"));
+  t.mock.timers.tick(0);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.ok(log.includes("end:outbox.deliver:error:true"), log.join("\n"));
   assert.deepEqual(log.slice(0, 3), ['start:outbox.deliver:{"event.name":"entry.updated"}', "error:outbox.deliver", "end:outbox.deliver:error:true"]);
   assert.ok(!log.join("\n").includes("never-a-label"));
+  // First-attempt jitter is at most 30s; moving past that bound proves a real retry without
+  // choosing a random value or waiting on wall time. The first idle tick sees the advanced clock.
+  t.mock.timers.tick(30_001);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.deepEqual(log, [
+    'start:outbox.deliver:{"event.name":"entry.updated"}',
+    "error:outbox.deliver",
+    "end:outbox.deliver:error:true",
+    'start:outbox.deliver:{"event.name":"entry.updated"}',
+    "end:outbox.deliver:delivered:false",
+  ]);
+  await drainer.stop();
+  assert.deepEqual(await outbox.claimPending({ batchSize: 10, nowIso: "2099-01-01T00:00:00.000Z" }), []);
 });
 
 test("observability: the noop port leaves delivery untraced and unchanged", async (t) => {
@@ -342,7 +358,8 @@ test("the subscriber envelope excludes the trace parent while its delivery span 
   const drainer = startOutboxDrainer({ outbox, bus, clock }, { intervalMs: 10, tracker: {
     // The drainer opens operation spans only, so the spy implements that overload.
     ...tracker, trace: ((required: Parameters<typeof tracker.trace>[0], optional?: Parameters<typeof tracker.trace>[1]) => {
-      parents.push(optional?.traceparent); return tracker.trace(required, optional);
+      assert.ok(optional, "delivery must explicitly pass its persisted trace parent");
+      parents.push(optional.traceparent); return tracker.trace(required, optional);
     }) as typeof tracker.trace,
   } });
   t.after(() => drainer.stop());

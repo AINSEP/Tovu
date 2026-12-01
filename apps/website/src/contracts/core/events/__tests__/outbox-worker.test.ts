@@ -20,7 +20,7 @@ async function waitFor(predicate: () => boolean, timeoutMs = 1_000): Promise<boo
 }
 
 function deferred(): { promise: Promise<void>; resolve: () => void } {
-  let resolve = () => {};
+  let resolve!: () => void;
   const promise = new Promise<void>((r) => {
     resolve = r;
   });
@@ -120,12 +120,8 @@ test("processOutbox catches Error during publish and marks row failed", async ()
 
 test("processOutbox catches non-Error during publish and marks row failed with fallback message", async () => {
   const outbox = new InMemoryOutbox();
-  const bus = {
-    publish: async () => {
-      throw "literal string error";
-    },
-    subscribe: async () => {},
-  } as unknown as InMemoryEventBus;
+  const bus = new InMemoryEventBus();
+  await bus.subscribe({ eventName: "str.event", handler: async () => { throw "literal string error"; } });
   const clock = { nowMs: () => Date.parse("2026-02-21T12:00:00.000Z") };
 
   await outbox.enqueue({
@@ -304,7 +300,7 @@ test("processOutbox schedules the retry from the failure instant — a slow batc
 // MAX_OUTBOX_ATTEMPTS claims it is sealed as "failed" without running its handlers again.
 // ---------------------------------------------------------------------------
 
-test("processOutbox seals a row claimed past MAX_OUTBOX_ATTEMPTS with no recorded outcome, without publishing it", async () => {
+test("processOutbox seals a row claimed past MAX_OUTBOX_ATTEMPTS without publishing it and still delivers a fresh row", async () => {
   const leaseMs = 60_000;
   const outbox = new InMemoryOutbox({ claimLeaseMs: leaseMs });
   const startIso = "2026-02-21T00:00:00.000Z";
@@ -314,7 +310,8 @@ test("processOutbox seals a row claimed past MAX_OUTBOX_ATTEMPTS with no recorde
   let nowMs = Date.parse(startIso);
   for (let claim = 1; claim <= MAX_OUTBOX_ATTEMPTS; claim++) {
     const [row] = await outbox.claimPending({ batchSize: 10, nowIso: new Date(nowMs).toISOString() });
-    assert.equal(row?.attempts, claim, `claim #${claim} must reclaim the stranded row`);
+    assert.ok(row, `claim #${claim} must return the stranded row`);
+    assert.equal(row.attempts, claim, `claim #${claim} must reclaim the stranded row`);
     nowMs += leaseMs;
   }
 
@@ -343,6 +340,11 @@ test("processOutbox seals a row claimed past MAX_OUTBOX_ATTEMPTS with no recorde
     ["evt-crasher", `claimed ${MAX_OUTBOX_ATTEMPTS + 1} times; the last claim expired with no recorded outcome (its claimer likely died mid-delivery)`, sealIso, "failed"],
   ]);
   assert.equal((await outbox.claimPending({ batchSize: 10, nowIso: "2099-01-01T00:00:00.000Z" })).length, 0);
+  await outbox.enqueue({ id: "evt-fresh", name: "crash.event", occurredAt: sealIso, workspaceId: "workspace-1", payload: {} });
+  assert.equal(await processOutbox({ outbox: recordingOutbox, bus, clock: { nowMs: () => Date.parse(sealIso) } }), 1);
+  assert.equal(published, 1, "sealing one exhausted row must not disable delivery of fresh rows");
+  assert.equal(failures.length, 1, "the fresh row must succeed rather than inherit the exhausted row's failure");
+  assert.deepEqual(await outbox.claimPending({ batchSize: 10, nowIso: "2099-01-01T00:00:00.000Z" }), []);
 });
 
 // ---------------------------------------------------------------------------
@@ -354,7 +356,7 @@ test("processOutbox seals a row claimed past MAX_OUTBOX_ATTEMPTS with no recorde
 test("processOutbox gives up on a delivery whose handler never settles, records the timeout and defers its retry to the claim-lease horizon, and delivers the row behind it", async (t) => {
   const outbox = new InMemoryOutbox();
   const bus = new InMemoryEventBus();
-  let releaseStuckHandler = () => {};
+  let releaseStuckHandler!: () => void;
   const stuck = new Promise<void>((resolve) => {
     releaseStuckHandler = resolve;
   });
@@ -383,12 +385,12 @@ test("processOutbox gives up on a delivery whose handler never settles, records 
   };
   let stallTimer: ReturnType<typeof setTimeout> | undefined;
   const stalled = new Promise<"stalled">((resolve) => {
-    stallTimer = setTimeout(() => resolve("stalled"), 2_000);
+    stallTimer = setTimeout(resolve, 2_000, "stalled");
   });
   t.after(() => clearTimeout(stallTimer));
 
   const outcome = await Promise.race([
-    processOutbox({ outbox: recordingOutbox, bus, clock: { nowMs: () => Date.parse(nowIso) } }, { deliveryTimeoutMs: 20, random: () => 0 }),
+    processOutbox({ outbox: recordingOutbox, bus, clock: { nowMs: () => Date.parse(nowIso) } }, { deliveryTimeoutMs: 20 }),
     stalled,
   ]);
 
@@ -429,7 +431,7 @@ test("an overrunning delivery is not published again while its handler still run
     markFailed: outbox.markFailed.bind(outbox),
   };
 
-  const first = await processOutbox({ outbox: wrapped, bus, clock: { nowMs: () => Date.parse(startIso) } }, { deliveryTimeoutMs: 20, random: () => 0 });
+  const first = await processOutbox({ outbox: wrapped, bus, clock: { nowMs: () => Date.parse(startIso) } }, { deliveryTimeoutMs: 20 });
   assert.equal(first, 1);
 
   // 31s later: comfortably past the old ~15-30s backoff retry window, comfortably inside the new
@@ -545,9 +547,7 @@ async function lateRecorderFailure({ t }: { t: TestContext }, _optional = {}) {
 
 test("a late outcome that cannot be recorded is reported, not thrown as an unhandled rejection", async (t) => {
   const unhandled: unknown[] = [];
-  const onUnhandled = (reason: unknown) => {
-    unhandled.push(reason);
-  };
+  const onUnhandled = unhandled.push.bind(unhandled);
   process.on("unhandledRejection", onUnhandled);
   t.after(() => {
     process.off("unhandledRejection", onUnhandled);
@@ -574,9 +574,7 @@ test("a late outcome that cannot be recorded is reported, not thrown as an unhan
 
 test("a handler that rejects after its delivery timed out surfaces no unhandled rejection", async (t) => {
   const unhandled: unknown[] = [];
-  const onUnhandled = (reason: unknown) => {
-    unhandled.push(reason);
-  };
+  const onUnhandled = unhandled.push.bind(unhandled);
   process.on("unhandledRejection", onUnhandled);
   t.after(() => {
     process.off("unhandledRejection", onUnhandled);
