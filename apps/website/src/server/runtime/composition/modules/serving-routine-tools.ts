@@ -20,7 +20,7 @@ type ReceiptsFor = NonNullable<HumanConfirmSurfaceDeps["approvalReceiptsFor"]>;
 type LocaleFor = (required: { principalId: string }) => Promise<string>;
 type SettingsRepo = Parameters<typeof getEffectiveSetting>[0]["deps"]["repo"];
 
-export interface ServingRoutineToolsRequired {
+interface ServingRoutineToolsRequired {
   /** Desktop-eligible AND release on: only then do the routines run at all. */
   canRun: boolean;
   /** The host-root `ROUTINES_RELEASE_ENABLED`. */

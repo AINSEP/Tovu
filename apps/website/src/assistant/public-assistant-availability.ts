@@ -1,10 +1,10 @@
-import { resolveProviderProtocol } from "@jini-ai/agent-runtime/providers/tool-turn";
+import { resolveProviderProtocol, type ProviderProtocol } from "@jini-ai/agent-runtime/providers/tool-turn";
 import { resolveSiteAssistantApiKey, type ResolvedSiteAssistantCredential } from "./site-credential-store.js";
 import type { SiteAssistantCredentialRepoPort } from "./site-credential-store.js";
 import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 
 export type PublicAssistantAvailability =
-  | { ready: true; credential: ResolvedSiteAssistantCredential }
+  | { ready: true; credential: ResolvedSiteAssistantCredential; protocol: ProviderProtocol; model: string }
   | { ready: false; code: string; error: string };
 
 /** Saved site credentials govern the visitor surface, independently of admin BYOK and env keys.
@@ -20,11 +20,13 @@ export async function resolvePublicAssistantAvailability(required: {
   if (!credential?.apiKey.trim()) {
     return { ready: false, code: "NOT_CONFIGURED", error: "site assistant is not configured — save a usable provider key and a model in AI Assistant before enabling the public assistant." };
   }
-  if (!resolveProviderProtocol({ provider: credential.provider })) {
+  const protocol = resolveProviderProtocol({ provider: credential.provider });
+  if (!protocol) {
     return { ready: false, code: "PROVIDER_UNSUPPORTED", error: `site assistant is configured for an unsupported provider "${credential.provider}" — supported providers are anthropic, openai, azure, google.` };
   }
-  if (!credential.model?.trim()) {
+  const model = credential.model?.trim();
+  if (!model) {
     return { ready: false, code: "MODEL_NOT_CONFIGURED", error: "site assistant has no saved model — choose one in AI Assistant before enabling the public assistant." };
   }
-  return { ready: true, credential };
+  return { ready: true, credential, protocol, model };
 }

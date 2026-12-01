@@ -42,7 +42,7 @@ export function selectVisitorChatWire({ accept }: { accept: string | undefined }
   return accept.split(",").some((range) => selectsAgUi({ range })) ? "ag-ui" : "legacy";
 }
 
-export type VisitorChatInput =
+type VisitorChatInput =
   | { ok: true; message: string; rawHistory: unknown; turnId: string | null; wireIds?: { threadId: string; runId: string } }
   | { ok: false; status: 400 | 413; code: "VALIDATION" | "TOO_LARGE"; diagnostic: string };
 
@@ -50,7 +50,7 @@ function boundedId(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 && value.length <= MAX_WIRE_ID_CHARS ? value : null;
 }
 
-function readMessage({ raw, maxMessageChars }: { raw: unknown; maxMessageChars: number }): VisitorChatInput | { ok: true; message: string } {
+function readMessage({ raw, maxMessageChars }: { raw: unknown; maxMessageChars: number }, _optional = {}): Extract<VisitorChatInput, { ok: false }> | { ok: true; message: string } {
   const message = typeof raw === "string" ? raw.trim() : "";
   if (message.length === 0) return { ok: false, status: 400, code: "VALIDATION", diagnostic: "message must be a non-empty string" };
   if (message.length > maxMessageChars) return { ok: false, status: 413, code: "TOO_LARGE", diagnostic: `message exceeds ${maxMessageChars} characters` };
@@ -70,7 +70,7 @@ function readAgUiInput({ body, readTurnId, maxMessageChars }: { body: Record<str
   // and applies the count/character limits, exactly as it does for the legacy `history` field.
   // `forwardedProps.turnId` is the only forwarded field read; client tools/context/state are not authority.
   const forwarded = body.forwardedProps && typeof body.forwardedProps === "object" ? body.forwardedProps : {};
-  return { ok: true, message: (live as { message: string }).message, rawHistory: messages.slice(0, -1), turnId: readTurnId({ body: forwarded }), wireIds: { threadId, runId } };
+  return { ok: true, message: live.message, rawHistory: messages.slice(0, -1), turnId: readTurnId({ body: forwarded }), wireIds: { threadId, runId } };
 }
 
 /**
@@ -85,10 +85,10 @@ export function readVisitorChatInput(
   if (wire === "ag-ui") return readAgUiInput({ body: record, readTurnId, maxMessageChars });
   const live = readMessage({ raw: record.message, maxMessageChars });
   if (!live.ok) return live;
-  return { ok: true, message: (live as { message: string }).message, rawHistory: record.history, turnId: readTurnId({ body: record }) };
+  return { ok: true, message: live.message, rawHistory: record.history, turnId: readTurnId({ body: record }) };
 }
 
-export type VisitorTurnOutcome = { kind: "ok"; reason: string } | { kind: "error"; message: string; code?: string; errorId?: string };
+type VisitorTurnOutcome = { kind: "ok"; reason: string } | { kind: "error"; message: string; code?: string; errorId?: string };
 
 /** One visitor turn's wire, whichever format was negotiated. */
 export interface VisitorTurnWriter {

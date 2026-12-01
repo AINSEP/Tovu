@@ -79,7 +79,7 @@ export function searchCredentialLabel(required: { readonly providerLabel: string
 }
 
 /** A saved credential as the vault returns it (`resolveCustomCredentialByLabel`'s relevant half). */
-export interface SearchVaultCredential {
+interface SearchVaultCredential {
   readonly baseUrl: string;
   readonly token: string;
 }
@@ -109,7 +109,7 @@ export interface SiteSearchPorts {
   now(): number;
 }
 
-export interface SiteSearchRuntimeOptional {
+interface SiteSearchRuntimeOptional {
   /** The owner's in-process provider, registered as the core `builtin`. EMPTY today. */
   readonly builtinProvider?: SearchProvider;
   /** Opaque storage handle for in-process providers (`ctx.storage`); vendors ignore it. */
@@ -265,7 +265,7 @@ export function createSiteSearchRuntime(required: SiteSearchPorts, optional: Sit
 }
 
 /** The slice of the site event bus the indexer subscribes on. */
-export interface SiteSearchBus {
+interface SiteSearchBus {
   subscribe(required: { eventName: string; handler: (event: SearchSourceEvent) => Promise<void> }): Promise<unknown>;
 }
 
@@ -311,7 +311,7 @@ export interface SiteSearchMaintenance {
   stop(): Promise<void>;
 }
 
-export interface SiteSearchMaintenanceOptional {
+interface SiteSearchMaintenanceOptional {
   /** Idle wait between passes (default 30 s). */
   readonly intervalMs?: number;
   /** Rows settled per pass (default 50). */
@@ -390,7 +390,7 @@ export function startSiteSearchMaintenance(required: { readonly runtime?: SiteSe
 }
 
 /** The site's concrete pieces {@link bindSiteSearchPorts} turns into ports. */
-export interface SiteSearchBindings {
+interface SiteSearchBindings {
   readonly workspaceId: string;
   readonly kernel: ContentKernel;
   readonly now: () => number;

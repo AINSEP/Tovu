@@ -14,10 +14,10 @@ import type { RouteDeps } from "#src/server/routes/types";
  * (`ADMIN_BROWSER_TELEMETRY_PER_PRINCIPAL`), its tracker and the session layer's credential kind.
  */
 
-export type AdminBrowserTelemetryDeps = Pick<RouteDeps, "clock" | "tracker">;
+type AdminBrowserTelemetryDeps = Pick<RouteDeps, "clock" | "tracker">;
 
 /** This route's own per-principal budget (a browser with a render loop must not flood a vendor). */
-export function createBrowserTelemetryLimiter(deps: Pick<RouteDeps, "clock">): RateLimiter {
+function createBrowserTelemetryLimiter(deps: Pick<RouteDeps, "clock">): RateLimiter {
   return createRateLimiter({ profile: ADMIN_BROWSER_TELEMETRY_PER_PRINCIPAL, clock: deps.clock });
 }
 

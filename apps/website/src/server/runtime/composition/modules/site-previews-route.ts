@@ -14,7 +14,7 @@ import type { RouteDeps } from "#src/server/routes/types";
  * answer keeps `res.send`'s `Content-Length`, weak ETag and 304 (pinned in `site-previews.wire.test.ts`).
  */
 
-export interface SitePreviewRouteDeps extends Pick<RouteDeps, "workspaceId" | "authorize"> {
+interface SitePreviewRouteDeps extends Pick<RouteDeps, "workspaceId" | "authorize"> {
   sitePreviews?: SitePreviewService;
 }
 

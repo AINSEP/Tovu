@@ -4,14 +4,8 @@ import test from "node:test";
 import type { ProviderProtocol } from "@jini-ai/agent-runtime/providers/tool-turn";
 import { siteAssistantEnvFallbacks } from "../runtime/composition/modules/site-assistant-preflight.js";
 
-/**
- * @file `siteAssistantEnvFallbacks` (t91 F3.1) is the single gate every env-sourced value for a
- * site-assistant provider turn passes through. Its whole job is restricting `GEMINI_API_KEY`,
- * `TOVU_SITE_ASSISTANT_BASE_URL`, and `TOVU_SITE_ASSISTANT_MODEL` to the `google` protocol — this
- * is the only coverage for the Anthropic/OpenAI endpoint gate, since a route-level test can't
- * reach it without either storing a baseUrl (masking the env fallback entirely) or letting a RED
- * run dial the real public Anthropic/OpenAI endpoint.
- */
+/** The remaining env fallback only supplies endpoints for saved Google credentials.
+ * Non-Google keys must never be sent to that deployment endpoint. */
 
 const ALL_ENV_SET: NodeJS.ProcessEnv = {
   GEMINI_API_KEY: "gemini-key",
@@ -20,16 +14,14 @@ const ALL_ENV_SET: NodeJS.ProcessEnv = {
 };
 
 for (const protocol of ["anthropic", "openai", "azure"] as const satisfies readonly ProviderProtocol[]) {
-  test(`site assistant env fallbacks: ${protocol} gets none of the three env values, even when all are set`, () => {
+  test(`site assistant env fallbacks: ${protocol} ignores the Google endpoint, even when all env values are set`, () => {
     assert.deepEqual(siteAssistantEnvFallbacks({ env: ALL_ENV_SET, protocol }), {
-      apiKey: undefined,
       baseUrl: undefined,
-      model: undefined,
     });
   });
 }
 
-test("site assistant env fallbacks: google reads and trims all three", () => {
+test("site assistant env fallbacks: google reads and trims the endpoint", () => {
   const result = siteAssistantEnvFallbacks(
     { env: {
       GEMINI_API_KEY: "  k  ",
@@ -38,10 +30,10 @@ test("site assistant env fallbacks: google reads and trims all three", () => {
     },
     protocol: "google" },
   );
-  assert.deepEqual(result, { apiKey: "k", baseUrl: "https://proxy.example", model: "gemini-x" });
+  assert.deepEqual(result, { baseUrl: "https://proxy.example" });
 });
 
-test("site assistant env fallbacks: google with whitespace-only env values gets undefined for each", () => {
+test("site assistant env fallbacks: google with a whitespace-only endpoint gets undefined", () => {
   const result = siteAssistantEnvFallbacks(
     { env: {
       GEMINI_API_KEY: "   ",
@@ -50,5 +42,5 @@ test("site assistant env fallbacks: google with whitespace-only env values gets 
     },
     protocol: "google" },
   );
-  assert.deepEqual(result, { apiKey: undefined, baseUrl: undefined, model: undefined });
+  assert.deepEqual(result, { baseUrl: undefined });
 });
