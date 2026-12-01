@@ -1,3 +1,4 @@
+import { createCommentsTestSurfaces } from "./surfaces.support.js";
 /**
  * @file RED->GREEN for wm S16: Comments' tool handlers threw bare `Error`s for not-found and version
  * conflicts, and never wrapped their handlers with `withModelFacingErrors` — so every refusal
@@ -29,7 +30,7 @@ function makeDeps(options: { allow?: boolean; moderation?: { ok: false; reason: 
 }
 
 function handlerFor(deps: CommentsToolDeps, toolId: string) {
-  const registration = buildCommentsRegistrations(deps).find((r) => r.descriptor.id === toolId);
+  const registration = buildCommentsRegistrations(deps, createCommentsTestSurfaces({})).find((r) => r.descriptor.id === toolId);
   assert.ok(registration, `expected ${toolId} to be wired`);
   return registration.handler;
 }

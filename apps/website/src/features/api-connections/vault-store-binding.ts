@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createVaultMetaParsers, type VaultArchiveEntry, SecretsVaultService } from "@jini-ai/platform/secrets/credential-sets";
+import { createVaultMetaParsers, SecretsVaultService } from "@jini-ai/platform/secrets/credential-sets";
 import { VaultError, type VaultRepoPort, type KeyringPort, type SecretSealerPort } from "@jini-ai/core/contracts/vault";
 import { authorizeScopedVaultContext } from "@jini-ai/core/contracts/site/vault-context";
 import type { Clock } from "@jini-ai/core/primitives";
@@ -7,7 +7,6 @@ import type { ApiConnectionRecordStore, ApiConnectionTokenStore } from "@jini-ai
 import {
   createApiConnectionVaultRecordStore as createRecordStore,
   createApiConnectionVaultTokenStore as createTokenStore,
-  rebindApiConnectionArchive as rebindArchive,
   type ApiConnectionVaultPolicy,
   type ApiConnectionVaultRecordStore,
 } from "@jini-ai/integrations/api-connections/vault-stores";
@@ -32,7 +31,7 @@ export const API_CONNECTION_VAULT_POLICY: ApiConnectionVaultPolicy = {
    */
   recordLabel: ({ key }) => `API connection ${key}`,
   attemptLabel: ({ attempt }) =>
-    `API connection sign-in ${attempt.key} ${createHash("sha256").update(attempt.state).digest("hex").slice(0, 16)}`,
+    `API connection sign-in ${attempt.key} ${API_CONNECTION_VAULT_POLICY.hashState({ state: attempt.state }).slice(0, 16)}`,
   /** Owner references are site authority, never portable plugin preferences. */
   isOwnerReference: ({ id }) => id.startsWith("plugin-state:tovu-key-references:") || id.startsWith("plugin-state:tovu-shared-oauth-binding:")
     || id.startsWith("plugin-state:tovu-shared-oauth:"),
@@ -78,8 +77,4 @@ export function createApiConnectionVaultTokenStore(
   _optional: Record<string, never> = {},
 ): ApiConnectionTokenStore {
   return createTokenStore({ ...required, policy: API_CONNECTION_VAULT_POLICY });
-}
-
-export function rebindApiConnectionArchive(required: { entries: readonly VaultArchiveEntry[]; workspaceId: string }, _optional: Record<string, never> = {}): { entries: VaultArchiveEntry[]; notices: string[] } {
-  return rebindArchive({ ...required, policy: API_CONNECTION_VAULT_POLICY }) as { entries: VaultArchiveEntry[]; notices: string[] };
 }

@@ -1,10 +1,10 @@
-import type { Clock as ClockPort, UUID } from "@jini-ai/core/primitives";
-import type { KeyringPort } from "@jini-ai/core/contracts/vault";
-import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
+import type { CreateCredentialSetInput, UpdateCredentialSetInput, CredentialSetInventoryDeps,
+  CredentialSetReadDeps, CredentialSetWriteDeps, CredentialSetResolveDeps } from "@jini-ai/integrations/credentialed-http/sets";
+import type { UUID } from "@jini-ai/core/primitives";
 import { createCredentialSet, deleteCredentialSet, describeCredentialSet, describeCredentialSetByLabel, listCredentialSetInventory,
   listCredentialSets, resolveCredentialSetByLabel, updateCredentialSet } from "@jini-ai/integrations/credentialed-http/sets";
 import { tovuCredentialSetHost as host } from "./tovu-credential-sets.js";
-import type { CustomCredentialSetRepoPort, CustomCredentialSummary, CustomProviderConnectionInput } from "./types.js";
+import type { CustomCredentialSummary, CustomProviderConnectionInput } from "./types.js";
 import type { CustomCredentialCategoryId } from "@jini-ai/core/contracts/site/core-custom-credential-categories";
 
 /**
@@ -18,14 +18,9 @@ export { CustomCredentialValidationError, CustomCredentialDuplicateLabelError, C
   CustomCredentialSecretStoreUnconfiguredError, CustomCredentialNotFoundError } from "@jini-ai/integrations/credentialed-http/sets";
 
 /** Presence inventory never needs a sealer or write ports. */
-export interface CustomCredentialInventoryDeps {
-  repo: Pick<CustomCredentialSetRepoPort, "listByWorkspace" | "project">;
-}
+type CustomCredentialInventoryDeps = CredentialSetInventoryDeps<CustomCredentialCategoryId>;
 
-export interface CustomCredentialReadDeps {
-  repo: CustomCredentialSetRepoPort;
-  sealer?: SecretSealerPort;
-}
+export type CustomCredentialReadDeps = CredentialSetReadDeps<CustomCredentialCategoryId>;
 
 /** The read model for ONE credential set; never opens an envelope. See `describeCredentialSet`. */
 export function describeCredential(deps: CustomCredentialReadDeps, input: { workspaceId: UUID; id: UUID }): Promise<CustomCredentialSummary | null> {
@@ -51,67 +46,16 @@ export function listCustomCredentialInventory({ deps, workspaceId }: {
   return listCredentialSetInventory({ host, deps, workspaceId });
 }
 
-export interface CustomCredentialWriteDeps extends CustomCredentialReadDeps {
-  /** Trusted owner session after human submission; never populated from tool/request input. */
-  allowSharedKeyReplacement?: boolean;
-  sealer: SecretSealerPort;
-  keyring: KeyringPort;
-  clock: ClockPort;
-  idGen: { newId(): string };
-}
+export type CustomCredentialWriteDeps = CredentialSetWriteDeps<CustomCredentialCategoryId>;
 
-export interface CreateCustomCredentialInput {
-  workspaceId: UUID;
-  label: unknown;
-  category: unknown;
-  baseUrl: unknown;
-  connection: unknown;
-  /** Omitted = no extra hosts beyond `baseUrl`. See `validateAdditionalHosts`'s own doc. */
-  additionalHosts?: unknown;
-  worksFor?: unknown;
-  /** `"site"` = a site-owned key. Omitted (or `"project"`) = the project store when one is
-   *  attached, visible to attached sites only; this site's vault otherwise. */
-  scope?: unknown;
-}
+export type CreateCustomCredentialInput = CreateCredentialSetInput;
 
 /** Validates, seals, and inserts a new credential set. See `createCredentialSet`. */
 export function createCustomCredential(deps: CustomCredentialWriteDeps, input: CreateCustomCredentialInput): Promise<CustomCredentialSummary> {
   return createCredentialSet({ host, deps, input });
 }
 
-export interface UpdateCustomCredentialInput {
-  workspaceId: UUID;
-  id: UUID;
-  /** Omitted = leave the label unchanged. */
-  label?: unknown;
-  /** Omitted = leave the category unchanged. */
-  category?: unknown;
-  /** Omitted = leave the base URL unchanged. */
-  baseUrl?: unknown;
-  /** Omitted = leave the additional hosts unchanged. Supplying a value REPLACES the whole list
-   *  (never merges) — same "full replace, not append" contract this store's other array-ish writes
-   *  don't have to disclaim only because none existed before this field. */
-  additionalHosts?: unknown;
-  worksFor?: unknown;
-  /** Omitted = leave the stored connection untouched — same "omitting `connection` keeps the
-   *  secret" contract every sibling credential route documents. */
-  connection?: unknown;
-  /**
-   * Independent, top-level control over the plaintext `username` column — added 2026-09-01 so an
-   * operator can fix a saved credential's username (the name.com incident this field exists for: the
-   * saved row had no username, so every request 401'd, and the only correct value was already known —
-   * re-pasting the token to say so was pure friction) WITHOUT retyping the token. Before this field
-   * existed, `username` only ever changed as a side effect of a full `connection` replacement (see
-   * {@link connection}'s own doc) — correct when username lived inside the sealed blob, no longer
-   * necessary now that it is its own column (`db/schema.sqlite.ts`'s `customCredentialSets.username` doc).
-   *
-   * Three states, validated by {@link validateUsernamePatch}: omitted (`undefined`) leaves the column
-   * exactly as `connection` (if supplied) would otherwise have set it; `null` explicitly clears it;
-   * any other value must be a non-empty string. See `updateCustomCredential`'s own doc for the
-   * precedence rule when this field AND `connection` are both supplied in the same call.
-   */
-  username?: unknown;
-}
+export type UpdateCustomCredentialInput = UpdateCredentialSetInput;
 
 /** Partial update with CAS. See `updateCredentialSet`. */
 export function updateCustomCredential(deps: CustomCredentialWriteDeps, input: UpdateCustomCredentialInput): Promise<CustomCredentialSummary> {
@@ -123,10 +67,7 @@ export function deleteCustomCredential(deps: CustomCredentialReadDeps, input: { 
   return deleteCredentialSet({ host, deps, input });
 }
 
-export interface CustomCredentialResolveDeps {
-  repo: CustomCredentialSetRepoPort;
-  sealer: SecretSealerPort;
-}
+export type CustomCredentialResolveDeps = CredentialSetResolveDeps<CustomCredentialCategoryId>;
 
 /** Select by saved label without opening, then open only that row. See `resolveCredentialSetByLabel`. */
 export function resolveCustomCredentialByLabel(

@@ -15,7 +15,7 @@ import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { EgressRefusedError, type HttpClientPort, type HttpRequest, type HttpResponse } from "../../platform/http/index.js";
 import { createHttpClient } from "../../platform/http/client.js";
 import type { HttpTransportAdapter } from "../../platform/http/ports.js";
-import { InMemoryCredentialedRequestAuditLog } from "../../features/custom-credentials/credentialed-request.js";
+import { InMemoryCredentialedRequestAuditLog } from "#src/features/custom-credentials/__tests__/credentialed-request-audit.support";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { unusedSourceControlWrite } from "#src/features/source-control/__tests__/write-port.support";

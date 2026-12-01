@@ -10,7 +10,7 @@ import type { SecretSealerPort } from '@jini-ai/integrations/secrets';
 import { HKDF_EXTRACTION_SALT } from '../../../webhooks/keyring.env.js';
 import { InMemoryCustomCredentialSetRepo } from '../../../custom-credentials/repo.memory.js';
 import { createCustomCredential } from '../../../custom-credentials/store.js';
-import { InMemoryCredentialedRequestAuditLog } from '../../../custom-credentials/credentialed-request.js';
+import { InMemoryCredentialedRequestAuditLog } from "#src/features/custom-credentials/__tests__/credentialed-request-audit.support";
 import { InMemoryPublishHistoryStore, type PublishHistoryEntry } from '@jini-ai/devops/deploy/site/static-publish/publish-history';
 import { loadDeployOpsRegistryFromSource } from '../registry.js';
 import { buildDeployOpsRegistrations } from '../tool-registrations.js';

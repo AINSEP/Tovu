@@ -4,17 +4,14 @@ import { toolMetadata } from '@jini-ai/core/tool-metadata/comments';
  * catalog, the ten handlers, the authored risk map and the typed-error mapping live in
  * `@jini-ai/cms/comments` (`buildCommentsToolRegistrations`). This file supplies what is Tovu's: the
  * settings ledger operations and its refusal class, the approval wrapper and the unexpected-key
- * refusal, the search vocabulary and approval policy (`toolMetadata`), and the default surface store.
+ * refusal, the search vocabulary and approval policy (`toolMetadata`), and the injected surface store.
  */
 import { withToolMetadata, type ToolContributor, type ToolRegistration } from "@jini-ai/core";
 import { type AuthorizeFn } from "@jini-ai/core/contracts/events";
 import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content-read";
 import { buildCommentsToolRegistrations, commentsDerivedRisk, type CommentRepoPort, type CommentsPackageToolDeps, type CommentWriteService } from "@jini-ai/cms/comments";
 import type { CommentsProviderRegistry } from "@jini-ai/core/contracts/site/comments-providers";
-import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
-import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
-import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
 import type { PrincipalRepoPort } from "@jini-ai/core/contracts/site/user-management";
 import { approvalToolHandler } from '#src/contracts/core/human-confirm';
 import { refuseUnexpectedKeysPort } from "@jini-ai/core";
@@ -77,7 +74,7 @@ function toPackageDeps({ routeDeps }: { routeDeps: CommentsToolDeps }, _optional
 
 export function buildCommentsRegistrations(
   routeDeps: CommentsToolDeps,
-  surfaces: AssistantSurfaceDeps = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) },
+  surfaces: AssistantSurfaceDeps,
 ): ToolRegistration[] {
   return withToolMetadata({ registrations: buildCommentsToolRegistrations({ deps: toPackageDeps({ routeDeps }), surfaces }, { hostReads: contentReadVocabulary }), metadata: toolMetadata });
 }

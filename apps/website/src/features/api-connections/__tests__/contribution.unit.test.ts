@@ -10,7 +10,8 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { loadPluginContributionsFromSource, type LoadPluginContributions } from "../../agent-plugins/lifecycle.js";
-import { loadDeclaredApiConnections, parseApiConnectionsFile } from "../contribution.js";
+import { loadDeclaredApiConnections } from "../contribution.js";
+import { parseApiConnectionsFile } from "./declarations.support.js";
 import { API_CONNECTIONS_FILENAME } from "@jini-ai/integrations/api-connections/contribution";
 import { ACME_PLUGIN, acmeFixtureCopy } from "./support/acme-harness.js";
 
