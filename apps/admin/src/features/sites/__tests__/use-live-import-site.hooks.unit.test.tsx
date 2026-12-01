@@ -35,6 +35,10 @@ function port(overrides: Partial<SitesPort> = {}): SitesPort & { opened: string[
 }
 
 describe("live import site rules", () => {
+  it("uses a valid fallback folder when a URL host has no folder characters", () => {
+    expect(liveImportSiteName({ address: "https://---/", taken: [] })).toBe("imported-site");
+    expect(liveImportSiteName({ address: "https://---/", taken: ["imported-site", "imported-site-2"] })).toBe("imported-site-3");
+  });
   it("names the new site after the address's host, free of the names already taken", () => {
     expect(liveImportSiteName({ address: " https://www.Example.com/about ", taken: [] })).toBe("example-com");
     expect(liveImportSiteName({ address: "https://shop.example.co.uk", taken: [] })).toBe("shop-example-co-uk");
@@ -48,6 +52,24 @@ describe("live import site rules", () => {
     expect(liveImportAdminUrl({ adminUrl: "https://localhost:3005/admin", address: "https://example.com" }))
       .toBe("https://localhost:3005/admin/import-export?tab=import&liveImport=https%3A%2F%2Fexample.com");
   });
+});
+
+it("uses fallback copy for an ordinary create error and allows a second attempt without an opener", async () => {
+  const createSite = vi.fn<SitesPort["createSite"]>()
+    .mockRejectedValueOnce(new Error("Folder is read-only"))
+    .mockResolvedValueOnce({ site: { name: "example-com", dir: "/sites/example-com", siteId: "s-1" } });
+  const sites = port({ createSite, openSite: undefined });
+  const view = renderHook(() => useLiveImportSite({ port: sites, t }));
+  try {
+    await act(() => view.result.current.start("https://example.com"));
+    expect(view.result.current.error).toBe("Couldn't make the new site.");
+    expect(view.result.current.creating).toBe(false);
+    await act(() => view.result.current.start("https://example.com"));
+    expect(createSite.mock.calls).toEqual([[{ name: "example-com" }], [{ name: "example-com" }]]);
+    expect(view.result.current.error).toBeNull();
+    expect(view.result.current.creating).toBe(false);
+    expect(sites.opened).toEqual([]);
+  } finally { view.unmount(); }
 });
 
 describe("useLiveImportSite", () => {

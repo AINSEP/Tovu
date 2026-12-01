@@ -190,12 +190,9 @@ describe("createSiteAssistantTransport", () => {
   });
 
   describe("startRun", () => {
-    it("throws without calling fetch when history has no user turn", async () => {
-      let fetchCalled = false;
-      globalThis.fetch = (async () => {
-        fetchCalled = true;
-        return streamResponse([]);
-      }) as typeof fetch;
+    it("throws without calling fetch when history has no user turn", async (t) => {
+      const fetchProbe = t.mock.fn<typeof fetch>();
+      globalThis.fetch = fetchProbe;
 
       const { handlers } = makeHandlers();
       await assert.rejects(
@@ -205,7 +202,7 @@ describe("createSiteAssistantTransport", () => {
           return true;
         },
       );
-      assert.equal(fetchCalled, false, "fetch must not fire when there is nothing to send");
+      assert.equal(fetchProbe.mock.callCount(), 0, "fetch must not fire when there is nothing to send");
     });
 
     it("posts the latest message with same-origin credentials and no provider auth header", async () => {
@@ -640,7 +637,7 @@ describe("createSiteAssistantTransport", () => {
       const pageHeaderNames = (headers: Headers) => ["x-frontend-tab", "x-frontend-bind-token", "x-visitor-publication"].filter((name) => headers.has(name));
       const answeredText = (events: AgentEvent[]) => events.map((ev) => (ev.kind === "text" ? ev.text : "")).join("");
 
-      it("attach failure still answers the question", async () => {
+      it("attach failure still answers the question", async (t) => {
         const dom = new JSDOM(PAGE_HTML, { url: "https://example.test/" });
         let credentialCalls = 0;
         const send = (async (url: string) => {
@@ -652,7 +649,8 @@ describe("createSiteAssistantTransport", () => {
           if (String(url).includes("/stream?")) return attachedStream("fresh-token");
           throw new Error(`unexpected page request ${String(url)}`);
         }) as typeof fetch;
-        const frontend = createVisitorPageControl({ document: dom.window.document, beforeNavigate() {} }, { fetch: send, assign() {} });
+        const beforeNavigate = t.mock.fn(), assign = t.mock.fn();
+        const frontend = createVisitorPageControl({ document: dom.window.document, beforeNavigate }, { fetch: send, assign });
         const posts: Headers[] = [];
         const injected = createSiteAssistantTransport({}, { fetch: recordingChat(posts), frontend });
         try {
@@ -670,10 +668,12 @@ describe("createSiteAssistantTransport", () => {
           assert.equal(credentialCalls, 2);
           assert.equal(posts[1]!.get("x-frontend-bind-token"), "fresh-token");
           assert.deepEqual(second.errors, []);
+          assert.deepEqual(beforeNavigate.mock.calls, []);
+          assert.deepEqual(assign.mock.calls, []);
         } finally { frontend.close(); dom.window.close(); }
       });
 
-      it("a failed rebind drops the stale page binding and still answers", async () => {
+      it("a failed rebind drops the stale page binding and still answers", async (t) => {
         const dom = new JSDOM(PAGE_HTML, { url: "https://example.test/" });
         const streams: ReadableStreamDefaultController<Uint8Array>[] = [];
         let streamOpens = 0;
@@ -689,7 +689,8 @@ describe("createSiteAssistantTransport", () => {
           }
           throw new Error(`unexpected page request ${String(url)}`);
         }) as typeof fetch;
-        const frontend = createVisitorPageControl({ document: dom.window.document, beforeNavigate() {} }, { fetch: send, assign() {} });
+        const beforeNavigate = t.mock.fn(), assign = t.mock.fn();
+        const frontend = createVisitorPageControl({ document: dom.window.document, beforeNavigate }, { fetch: send, assign });
         const posts: Headers[] = [];
         const injected = createSiteAssistantTransport({}, { fetch: recordingChat(posts), frontend });
         // This file's React harness installs jsdom's `Event` globally, but the bridge dispatches it on
@@ -715,17 +716,20 @@ describe("createSiteAssistantTransport", () => {
           await injected.startRun(baseInput([userMessage("thanks")]), third.handlers);
           await third.donePromise;
           assert.equal(posts[2]!.get("x-frontend-bind-token"), "token-3");
+          assert.deepEqual(beforeNavigate.mock.calls, []);
+          assert.deepEqual(assign.mock.calls, []);
         } finally { frontend.close(); dom.window.close(); Object.defineProperty(globalThis, "Event", harnessEvent); }
       });
 
-      it("Stop racing attach prevents the POST", async () => {
+      it("Stop racing attach prevents the POST", async (t) => {
         const dom = new JSDOM(PAGE_HTML, { url: "https://example.test/" });
         let failCredentials!: (error: Error) => void;
         const send = (async (url: string) => {
           if (String(url).endsWith("/credentials")) return new Promise<Response>((_resolve, reject) => { failCredentials = reject; });
           throw new Error(`unexpected page request ${String(url)}`);
         }) as typeof fetch;
-        const frontend = createVisitorPageControl({ document: dom.window.document, beforeNavigate() {} }, { fetch: send, assign() {} });
+        const beforeNavigate = t.mock.fn(), assign = t.mock.fn();
+        const frontend = createVisitorPageControl({ document: dom.window.document, beforeNavigate }, { fetch: send, assign });
         const posts: Headers[] = [];
         const injected = createSiteAssistantTransport({}, { fetch: recordingChat(posts), frontend });
         try {
@@ -741,6 +745,8 @@ describe("createSiteAssistantTransport", () => {
           assert.equal(posts.length, 0, "a stopped turn never falls back to a page-less chat POST");
           assert.deepEqual(errors, []);
           assert.equal(doneCount(), 1);
+          assert.deepEqual(beforeNavigate.mock.calls, []);
+          assert.deepEqual(assign.mock.calls, []);
         } finally { frontend.close(); dom.window.close(); }
       });
     });
@@ -800,9 +806,10 @@ describe("createSiteAssistantTransport", () => {
         const stream = controlledStreamResponse();
         const frontendFinish = t.mock.fn();
         const confirmation = t.mock.fn();
+        const invocation = t.mock.fn();
         const injected = createSiteAssistantTransport({}, {
           fetch: stream.fetch,
-          frontend: { headers: async () => ({}), finish: frontendFinish, acceptBrowserInvocation: () => {} },
+          frontend: { headers: async () => ({}), finish: frontendFinish, acceptBrowserInvocation: invocation },
           onToolConfirmation: confirmation,
         });
         const { handlers, events, errors, doneCount, doneEvents, donePromise } = makeHandlers();
@@ -825,6 +832,7 @@ describe("createSiteAssistantTransport", () => {
           assert.equal(frontendFinish.mock.callCount(), 1);
           assert.equal(frontendFinish.mock.calls[0]!.arguments[0].navigation, false);
           assert.deepEqual(confirmation.mock.calls.map(call => call.arguments[0]), [{ directive: null }]);
+          assert.deepEqual(invocation.mock.calls, []);
         } finally {
           stream.close();
           await flushStream();
@@ -874,19 +882,16 @@ describe("createSiteAssistantTransport", () => {
   });
 
   describe("reattachRun", () => {
-    it("resolves immediately by calling onDone with an empty event log, without calling fetch", async () => {
-      let fetchCalled = false;
-      globalThis.fetch = (async () => {
-        fetchCalled = true;
-        return streamResponse([]);
-      }) as typeof fetch;
+    it("resolves immediately by calling onDone with an empty event log, without calling fetch", async (t) => {
+      const fetchProbe = t.mock.fn<typeof fetch>();
+      globalThis.fetch = fetchProbe;
 
       const { handlers, doneCount, doneEvents } = makeHandlers();
       await transport.reattachRun("some-run-id", handlers);
 
       assert.equal(doneCount(), 1);
       assert.deepEqual(doneEvents(), []);
-      assert.equal(fetchCalled, false);
+      assert.equal(fetchProbe.mock.callCount(), 0);
     });
   });
 
@@ -902,6 +907,17 @@ describe("createSiteAssistantTransport", () => {
       await assert.doesNotReject(() => transport.stopRun("never-started"));
     });
   });
+});
+
+it("abort-aware fetch fixture rejects an already-aborted signal without retaining a listener", async () => {
+  const pending = abortableFetchStub();
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(pending.fetch(CHAT_URL, { signal: controller.signal }), {
+    name: "AbortError", message: "Aborted",
+  });
+  assert.equal(pending.signal(), controller.signal);
+  assert.equal(getEventListeners(controller.signal, "abort").length, 0);
 });
 
 describe("history scanning when the latest user turn is not the last entry", () => {

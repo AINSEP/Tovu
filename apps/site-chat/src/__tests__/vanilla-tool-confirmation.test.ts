@@ -22,6 +22,19 @@ function fixture(confirm: (input: { challengeId: string; allow: boolean }) => Pr
   return { dom, document, element, strip, previous, show, decisions, clicks, navigations: () => navigations, submits: () => submits };
 }
 
+test('confirmation fixture detects unsuppressed host clicks and native form submission', t => {
+  const f = fixture();
+  t.after(() => f.dom.window.close());
+  // Positive controls prove the negative interaction assertions can detect the host actions.
+  f.element.querySelector('button')!.click();
+  f.document.querySelector('form')!.requestSubmit();
+  assert.equal(f.navigations(), 2, 'the button and its bubbling host handler both observe the click');
+  assert.equal(f.submits(), 1);
+  assert.equal(f.clicks.length, 1);
+  assert.equal(f.clicks[0]!.defaultPrevented, false);
+  assert.deepEqual(f.decisions, []);
+});
+
 for (const allow of [true, false]) test(`vanilla confirmation strip click allow=${allow} cannot activate navigation or submit`, async t => {
   const f = fixture(); t.after(() => f.dom.window.close());
   f.show({ directive });

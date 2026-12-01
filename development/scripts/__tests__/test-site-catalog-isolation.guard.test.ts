@@ -1,6 +1,6 @@
 import { assertIsolatedCatalogPath, isolatedCatalogHome } from "../../../apps/website/src/platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -62,6 +62,38 @@ function testFiles(directory: string): string[] {
   });
 }
 
+function catalogViolations({ relative, source }: { relative: string; source: string }, _optional = {}): string[] {
+  if (realSiteReaders.has(relative) || source.includes("isolated-catalog-home")) return [];
+  return unboundResolverCalls({ source }).map(call => `${relative}: ${call}`);
+}
+
+test("guard diagnoses indirect arguments and unnamed declarations without mistaking them for safe wrappers", () => {
+  assert.deepEqual(unboundResolverCalls({ source: "resolveSiteRoot(options);\nresolveSkillLayout({ env });\nresolveSiteRoot({ env: process.env });" }), [
+    "resolveSiteRoot:1", "resolveSkillLayout:2", "resolveSiteRoot:3",
+  ]);
+  assert.deepEqual(unboundResolverCalls({ source: "export default function() {};\nconst { root } = fixture;\nresolveSiteRoot();" }), ["resolveSiteRoot:3"]);
+  assert.deepEqual(unboundResolverCalls({ source: "function resolveSiteRoot(options) { return real({ ...options, homeDir }); }\nresolveSiteRoot();" }), []);
+});
+
+test("catalog diagnostics retain the violating file and line while honoring isolated and opt-in readers", () => {
+  assert.deepEqual(catalogViolations({ relative: "feature/unsafe.test.ts", source: "resolveSiteRoot();\nresolveSkillLayout({ env: {} });" }), [
+    "feature/unsafe.test.ts: resolveSiteRoot:1", "feature/unsafe.test.ts: resolveSkillLayout:2",
+  ]);
+  assert.deepEqual(catalogViolations({ relative: "feature/safe.test.ts", source: 'import "./isolated-catalog-home.js"; resolveSiteRoot();' }), []);
+  assert.deepEqual(catalogViolations({ relative: "features/agent-plugins/__tests__/unit/resolve-agent-plugin-refs.real-install.unit.test.ts", source: "resolveSiteRoot();" }), []);
+});
+
+test("catalog test discovery recurses, accepts TSX tests and excludes dependency directories", t => {
+  const directory = mkdtempSync(path.join(tmpdir(), "tovu-catalog-discovery-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  for (const name of ["root.test.ts", "nested/view.test.tsx", "nested/fixture.ts", "node_modules/foreign.test.ts"]) {
+    const file = path.join(directory, name);
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, "// fixture only\n");
+  }
+  assert.deepEqual(testFiles(directory).map(file => path.relative(directory, file)).sort(), [path.join("nested", "view.test.tsx"), "root.test.ts"]);
+});
+
 test("guard flags temp-cwd-only and env-less resolver calls, and accepts explicit roots", () => {
   assert.deepEqual(unboundResolverCalls({ source: "resolveAgentPluginLayout({ cwd, env: {} });\nresolveSkillLayout();" }), ["resolveAgentPluginLayout:1", "resolveSkillLayout:2"]);
   assert.deepEqual(unboundResolverCalls({ source: 'resolveAgentPluginLayout({ cwd, env: { TOVU_SITE: "x" } }); process.env.TOVU_AGENT_PLUGINS_DIR = dir;' }), ["resolveAgentPluginLayout:1"]);
@@ -74,8 +106,7 @@ test("every test that resolves a site layout without an explicit root isolates t
   const violations = testFiles(sourceRoot).flatMap((file) => {
     const relative = path.relative(sourceRoot, file);
     const source = readFileSync(file, "utf8");
-    if (realSiteReaders.has(relative) || source.includes("isolated-catalog-home")) return [];
-    return unboundResolverCalls({ source }).map((call) => `${relative}: ${call}`);
+    return catalogViolations({ relative, source });
   });
   assert.deepEqual(violations, [], 'Import "platform/site-dir/__tests__/helpers/isolated-catalog-home.js" or pass an explicit siteDir/TOVU_*_DIR');
 });

@@ -5,7 +5,8 @@ import { ApiError } from "@/lib/admin-http/request";
 import { integrationsApi } from "@/features/integrations/integrations-host-ports";
 import { authApi } from "@/features/auth/api/auth-api";
 import { emailApi } from "../email-api";
-import { newRequestId, useWiredEmailActivity, useWiredEmailOverview, useWiredEmailProvider, useWiredEmailSender, useWiredEmailTemplateEditor, useWiredEmailTemplates } from "../email-hooks-host";
+import { defaultEmailPort, newRequestId, useWiredEmailActivity, useWiredEmailOverview, useWiredEmailProvider, useWiredEmailSender, useWiredEmailTemplateEditor, useWiredEmailTemplates } from "../email-hooks-host";
+import { mailStatusApi } from "../api/mail-status-api";
 import { TEMPLATE } from "./email.test-helpers";
 
 vi.mock("@jini-ai/admin/shell/lib/router", () => ({ navigate: vi.fn() }));
@@ -17,6 +18,18 @@ vi.mock("@jini-ai/admin/shell/lib/router", () => ({ navigate: vi.fn() }));
  */
 describe("email hooks host bindings", () => {
   beforeEach(() => { vi.restoreAllMocks(); vi.mocked(navigate).mockClear(); });
+
+  it("the default mail-status port returns the client's status and preserves a refusal", async () => {
+    const status = { mailDeliveryAvailable: false, state: "unconfigured" as const };
+    const refusal = new ApiError({ message: "Mail status is forbidden", status: 403 });
+    const read = vi.spyOn(mailStatusApi, "getMailStatus")
+      .mockResolvedValueOnce(status).mockRejectedValueOnce(refusal);
+    try {
+      expect(await defaultEmailPort.getMailStatus()).toEqual(status);
+      await expect(defaultEmailPort.getMailStatus()).rejects.toBe(refusal);
+      expect(read.mock.calls).toEqual([[], []]);
+    } finally { read.mockRestore(); }
+  });
 
   it("binds this app's ApiError: a 403 from the client reads as forbidden", async () => {
     vi.spyOn(emailApi, "listTemplates").mockRejectedValue(new ApiError({ message: "Forbidden", status: 403 }));

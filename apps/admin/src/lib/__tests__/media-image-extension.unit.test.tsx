@@ -240,3 +240,12 @@ it("preserves the old URL if only a transform name survived in imported HTML", (
     editor.destroy();
   }
 });
+
+it.each([
+  { parent: undefined, message: "media image extension has no parent HTML parser" },
+  { parent: () => undefined, message: "media image parent HTML parser returned no rules" },
+])("rejects an unusable inherited HTML parser: $message", ({ parent, message }) => {
+  const parse = MediaImage.config.parseHTML!;
+  const context = { parent } as unknown as ThisParameterType<typeof parse>;
+  expect(() => parse.call(context)).toThrowError(new Error(message));
+});

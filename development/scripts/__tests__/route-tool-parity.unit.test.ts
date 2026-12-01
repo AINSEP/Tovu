@@ -7,9 +7,12 @@ import {
   hasProblems,
   isValidChatlessReason,
   routeTokens,
+  scoreTool,
   seedParity,
+  stem,
   suggestChatless,
   suggestTools,
+  toolTokens,
   type ParityFile,
   type ParityTool,
 } from "../lib/route-tool-parity.js";
@@ -103,6 +106,55 @@ test("routeTokens drops noise and params, splits kebab segments, stems plurals",
   assert.deepEqual(routeTokens(`${WS}/change-sets/:changeSetId/revert`), ["change", "set", "revert"]);
   assert.deepEqual(routeTokens("/api/admin/v1/taxonomy/:taxonomyId/terms"), ["taxonomy", "term"]);
   assert.deepEqual(routeTokens(`${WS}/entries`), ["entry"]);
+});
+
+test("token normalization preserves short words and double-s endings while reducing plural forms", () => {
+  for (const [word, expected] of [["CATEGORIES", "category"], ["aliases", "alias"], ["forms", "form"], ["class", "class"], ["bus", "bus"], ["ties", "tie"], ["ses", "ses"]]) {
+    assert.equal(stem(word!), expected, word);
+  }
+  assert.deepEqual([...toolTokens("_forms..set_definition_")], ["form", "set", "definition"]);
+  assert.deepEqual(routeTokens("/api/admin/v1/forms/--schema..v2__/:id"), ["form", "schema", "v2"]);
+});
+
+test("scoring distinguishes read, create, update and delete tools even on parameter-only routes", () => {
+  for (const [method, id, readOnly, expected] of [
+    ["GET", "forms_list", true, 3], ["GET", "forms_create", false, -1],
+    ["PUT", "forms_update", false, 2], ["PATCH", "forms_set", false, 2],
+    ["PATCH", "forms_create", false, 1], ["POST", "forms_create", false, 2],
+    ["POST", "forms_update", false, 1], ["POST", "forms_list", true, -1],
+    ["DELETE", "forms_remove", false, 3], ["DELETE", "forms_create", false, -1],
+  ] as const) {
+    assert.equal(scoreTool({ method, path: `${WS}/forms/:id` }, { id, readOnly }), expected, `${method} ${id}`);
+  }
+  assert.equal(scoreTool({ method: "GET", path: "/api/admin/v1/:id" }, { id: "forms_list", readOnly: true }), 0);
+  assert.equal(scoreTool({ method: "GET", path: `${WS}/forms/schema` }, { id: "forms_list", readOnly: true }), 0);
+});
+
+test("suggestions sort by score then id before applying the requested limit", () => {
+  const tools = [
+    { id: "forms_z_list", readOnly: true },
+    { id: "forms_create", readOnly: false },
+    { id: "forms_a_list", readOnly: true },
+    { id: "forms_m_list", readOnly: true },
+  ];
+  const route = { method: "GET", path: `${WS}/forms` };
+  assert.deepEqual(suggestTools(route, tools), ["forms_a_list", "forms_m_list", "forms_z_list"]);
+  assert.deepEqual(suggestTools(route, tools, 2), ["forms_a_list", "forms_m_list"]);
+  assert.deepEqual(suggestTools(route, tools, 0), []);
+  assert.deepEqual(tools.map(tool => tool.id), ["forms_z_list", "forms_create", "forms_a_list", "forms_m_list"]);
+  assert.deepEqual(suggestTools({ method: "POST", path: "/forms/schema/update" }, [
+    { id: "forms_schema_create", readOnly: false },
+    { id: "forms_schema_update", readOnly: false },
+    { id: "forms_update_patch", readOnly: false },
+  ]), ["forms_schema_update", "forms_update_patch", "forms_schema_create"]);
+});
+
+test("seeding keeps same-path verbs ordered and does not invent optional metadata", () => {
+  const file: ParityFile = { routes: { "POST /forms": { tools: [], note: "" } } };
+  const seeded = seedParity({ routes: [{ method: "POST", path: "/forms" }, { method: "GET", path: "/forms" }], tools: [], file });
+  assert.deepEqual(seeded, { routes: { "GET /forms": { tools: [] }, "POST /forms": { tools: [] } } });
+  assert.deepEqual(Object.keys(seeded.routes), ["GET /forms", "POST /forms"]);
+  assert.deepEqual(file, { routes: { "POST /forms": { tools: [], note: "" } } });
 });
 
 test("suggestTools stays inside the route's feature and prefers the verb-matching tool", () => {

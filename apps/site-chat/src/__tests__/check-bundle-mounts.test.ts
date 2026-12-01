@@ -32,6 +32,25 @@ function memoryStorage(seed: Record<string, string> = {}): Storage {
   } as unknown as Storage;
 }
 
+test('storage fixture distinguishes missing, replaced and removed entries for transcript checks', () => {
+  const storage = memoryStorage({ other: 'kept', [TRANSCRIPT_STORAGE_KEY]: '{bad json' });
+  assert.equal(storage.getItem('missing'), null);
+  assert.equal(storage.getItem(TRANSCRIPT_STORAGE_KEY), '{bad json');
+  storage.setItem(TRANSCRIPT_STORAGE_KEY, '{"open":false,"messages":[]}');
+  assert.equal(storage.getItem(TRANSCRIPT_STORAGE_KEY), '{"open":false,"messages":[]}');
+  storage.removeItem(TRANSCRIPT_STORAGE_KEY);
+  assert.equal(storage.getItem(TRANSCRIPT_STORAGE_KEY), null);
+  assert.equal(storage.getItem('other'), 'kept');
+});
+
+test('a quiet scenario verifies the rendered mount after bundle execution', async () => {
+  const seen: string[] = [];
+  await runScenario({ scenario: { name: 'quiet rendered reply', verify: ({ document }) => {
+    seen.push(document.getElementById(MOUNT_ID)!.textContent!);
+  } }, bundleSource: `${MOUNT} document.getElementById(${JSON.stringify(MOUNT_ID)}).firstChild.textContent = 'Rendered reply';` }, quiet);
+  assert.deepEqual(seen, ['Rendered reply']);
+});
+
 /** A page whose `.entry-title` heading has the given class/scroll-call state, or no heading at all. */
 function page({ heading = true, highlighted = false, scrolls }: { heading?: boolean; highlighted?: boolean; scrolls?: number } = {}) {
   const document = new JSDOM('<!doctype html><body></body>').window.document;
@@ -50,6 +69,22 @@ const scenario = (prefix: string): BundleScenario => {
 };
 const verify = (prefix: string, storage: Storage, document = page(), navigations: string[] = []) => scenario(prefix).verify!({ storage, document, navigationAttempts: navigations });
 const rejects = (fn: () => void, pattern: RegExp) => assert.throws(fn, (error: unknown) => error instanceof BundleCheckError && pattern.test(error.message));
+
+test('the check-failure matcher rejects a wrong error class or message', () => {
+  for (const failure of [new TypeError('expected refusal'), new BundleCheckError('different refusal')]) {
+    assert.throws(() => rejects(() => { throw failure; }, /^expected refusal$/), {
+      name: 'AssertionError', code: 'ERR_ASSERTION',
+    });
+  }
+});
+
+test('a retired queue navigation is still refused on a page with no entry heading', () => {
+  const document = page({ heading: false });
+  try {
+    assert.equal(document.querySelector('.entry-title'), null);
+    rejects(() => verify('retired action queue', memoryStorage(), document, ['unexpected navigation']), /^retired queue navigated$/);
+  } finally { document.defaultView?.close(); }
+});
 
 test('fail throws a BundleCheckError carrying the message', () => {
   rejects(() => fail({ message: 'nope' }), /^nope$/);
