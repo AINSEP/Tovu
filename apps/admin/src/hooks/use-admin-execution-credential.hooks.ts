@@ -20,7 +20,7 @@ import { useAdminLocale } from "./use-admin-locale.hooks";
  * The key field's placeholder: the server's mask for a key stored for the form's endpoint, otherwise
  * `undefined`. Under another provider the mask would read as a key saved for that provider — the owner's
  * report showed the Google key's `••••mw4w` in OpenAI's field. Same rule as the visitor screen's
- * `visitorCredentialApiKeyPlaceholder`.
+ * `storedCredentialHint`.
  *
  * @param stored - The server's view, or `null` before it loads.
  * @param storedKeyIsForOtherEndpoint - The controller's flag of the same name.

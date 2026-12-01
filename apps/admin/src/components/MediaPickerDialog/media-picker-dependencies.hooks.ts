@@ -57,8 +57,8 @@ export function useWiredMediaPickerItems({ port = defaultMediaPickerPort }: { po
 
 /**
  * Binds the real `/api/.../media` client and resolves `locale` via `useAdminLocale()` — see
- * `media-picker-dependencies.hooks.ts` and `WidgetPickerDialog.hooks.tsx`'s
- * `useWiredWidgetPickerDialog` for the identical wired/unwired reasoning.
+ * `media-picker-dependencies.hooks.ts`. The widget picker likewise supplies its port and
+ * operator locale through the shared CMS hook.
  *
  * The zero-argument-dependencies half of the `useX(dependencies)` / `useWiredX()` pair, so
  * `MediaPickerDialog.tsx` composes this and a test composes {@link useMediaPickerDialog} with

@@ -1,16 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 
-import { navigateToAiAssistantTab, resolveAiAssistantRequestedTabId, resolveAiAssistantTabSubtitle, useAiAssistantTab } from "../hooks/use-ai-assistant.hooks";
+import { navigateToAiAssistantTab, resolveAiAssistantTabSubtitle, useAiAssistantTab } from "../hooks/use-ai-assistant.hooks";
 
-/**
- * @file `resolveAiAssistantRequestedTabId`/`navigateToAiAssistantTab` — the `?tab=` deep-linking
- * derivation and URL-sync handler `AiAssistant.tsx` used to define inline in its own component body.
- * Moved here (2026-09-03 relocation pass, moving derived-logic computations out of `.tsx` files and
- * into their hooks). Before this file, both were reachable only through a full `<AiAssistant />`
- * render (`AiAssistant.unit.test.tsx`'s "?tab= deep linking" describe block) — that suite still
- * covers the end-to-end wiring; this file adds direct coverage of the two units themselves.
- */
+/** Tab selection and URL synchronization through the real host hook. */
 
 afterEach(() => {
   // `navigateToAiAssistantTab` drives real `history.replaceState` — reset between tests so one
@@ -19,27 +12,15 @@ afterEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-describe("resolveAiAssistantRequestedTabId", () => {
-  it("passes through a tabId that names a real tab", () => {
-    expect(resolveAiAssistantRequestedTabId({ tabId: "admin" })).toBe("admin");
-    expect(resolveAiAssistantRequestedTabId({ tabId: "visitor" })).toBe("visitor");
-    expect(resolveAiAssistantRequestedTabId({ tabId: "roadmap" })).toBe("roadmap");
+describe("useAiAssistantTab", () => {
+  it.each(["admin", "visitor", "roadmap"])("opens the valid %s tab", tabId => {
+    const { result } = renderHook(() => useAiAssistantTab({ tabId }));
+    expect(result.current.activeTabId).toBe(tabId);
   });
 
-  it("falls back to undefined for null (no ?tab= at all)", () => {
-    expect(resolveAiAssistantRequestedTabId({ tabId: null })).toBeUndefined();
-  });
-
-  it("falls back to undefined for undefined", () => {
-    expect(resolveAiAssistantRequestedTabId({ tabId: undefined })).toBeUndefined();
-  });
-
-  it("falls back to undefined for an id naming no real tab (typo, stale link)", () => {
-    expect(resolveAiAssistantRequestedTabId({ tabId: "not-a-real-tab" })).toBeUndefined();
-  });
-
-  it("falls back to undefined for an empty string", () => {
-    expect(resolveAiAssistantRequestedTabId({ tabId: "" })).toBeUndefined();
+  it.each([null, undefined, "not-a-real-tab", ""])("opens the visitor tab for %s", tabId => {
+    const { result } = renderHook(() => useAiAssistantTab({ tabId }));
+    expect(result.current.activeTabId).toBe("visitor");
   });
 });
 

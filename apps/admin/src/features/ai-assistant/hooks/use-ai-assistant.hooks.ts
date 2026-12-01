@@ -1,3 +1,4 @@
+import { resolveActiveTabId } from "@jini-ai/core/text";
 import { useEffect, useState } from "react";
 
 import { useAiAssistant, type AiAssistantController } from "@jini-ai/admin/screens/assistant-settings/use-ai-assistant.hooks";
@@ -22,29 +23,18 @@ export function useWiredAiAssistant(): AiAssistantController {
   return useAiAssistant({ port: defaultAiAssistantPort, describeError: describeApiError });
 }
 
-/** The three tab ids `AiAssistant.tsx`'s own `tabs` array declares — kept here as the single source
- *  {@link resolveAiAssistantRequestedTabId} checks a `?tab=` value against, so a stray typo in a
+/** The three tab ids `AiAssistant.tsx`'s own `tabs` array declares — kept here as the list
+ *  the shared resolver checks a `?tab=` value against, so a stray typo in a
  *  link can never look like a valid tab. */
-export const AI_ASSISTANT_TAB_IDS = ["visitor", "admin", "roadmap"] as const;
-
-/**
- * The tab the inline shell should actually open on, or `undefined` to leave it uncontrolled — same
- * computation, and same reason, as `SettingsUi.tsx`'s own `requestedTabId`: `tabId` can be `null` (no
- * `?tab=` at all, the common case) or an id that matches none of the three tabs (typo, stale link),
- * and either one must fall back to the shell's own default rather than being passed straight through
- * as `activeTabId`, whose controlled/uncontrolled switch is `!== undefined`, not truthiness.
- */
-export function resolveAiAssistantRequestedTabId({ tabId }: { tabId: string | null | undefined }, _options: Record<string, never> = {}): string | undefined {
-  return tabId && (AI_ASSISTANT_TAB_IDS as readonly string[]).includes(tabId) ? tabId : undefined;
-}
+const AI_ASSISTANT_TAB_IDS = ["visitor", "admin", "roadmap"] as const;
 
 /** Keeps the page subtitle and shell on the same tab, including standalone mounts.
  * URL changes remain owned by the existing navigation function. No I/O beyond navigation.
  * @complexity Time/space: O(1), with a fixed three-tab set.
  */
 export function useAiAssistantTab({ tabId }: { tabId: string | null | undefined }, _options = {}) {
-  const [activeTabId, setActiveTabId] = useState(() => resolveAiAssistantRequestedTabId({ tabId }) ?? "visitor");
-  useEffect(() => { setActiveTabId(resolveAiAssistantRequestedTabId({ tabId }) ?? "visitor"); }, [tabId]);
+  const [activeTabId, setActiveTabId] = useState<string>(() => resolveActiveTabId({ tabId, validIds: AI_ASSISTANT_TAB_IDS, defaultId: "visitor" }));
+  useEffect(() => { setActiveTabId(resolveActiveTabId({ tabId, validIds: AI_ASSISTANT_TAB_IDS, defaultId: "visitor" })); }, [tabId]);
   const onTabChange = (nextTabId: string) => {
     setActiveTabId(nextTabId);
     navigateToAiAssistantTab({ nextTabId });

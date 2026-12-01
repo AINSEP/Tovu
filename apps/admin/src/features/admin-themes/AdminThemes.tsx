@@ -23,7 +23,7 @@ const SCHEME_OPTIONS: readonly { value: SettingsThemeChoice; label: string }[] =
 ];
 
 /** "system" needs both schemes; an explicit scheme needs that one. */
-export function schemeOptionAvailable({ theme, value }: { theme: AdminThemeManifest; value: SettingsThemeChoice }, _optional: object): boolean {
+function schemeOptionAvailable({ theme, value }: { theme: AdminThemeManifest; value: SettingsThemeChoice }, _optional: object): boolean {
   return value === "system" ? theme.schemes.includes("light") && theme.schemes.includes("dark") : theme.schemes.includes(value);
 }
 

@@ -35,7 +35,7 @@ export async function renderWidgetPreviewDocument(
 }
 
 /** Seed state for {@link createFakeWidgetConfigFieldsPort}. */
-export interface FakeWidgetConfigFieldsPortOptions {
+interface FakeWidgetConfigFieldsPortOptions {
   menus?: AdminMenu[];
   forms?: AdminFormDefinition[];
   contentTypes?: AdminContentType[];

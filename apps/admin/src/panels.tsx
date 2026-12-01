@@ -22,7 +22,7 @@ import { useTovuSettingsExecution } from "@/hooks/use-tovu-execution-adapters.ho
 import { useTovuExecutionPolicy } from "@/hooks/use-tovu-execution-policy.hooks";
 import { useWiredAiAssistant, useAiAssistantTab } from "@/features/ai-assistant/hooks/use-ai-assistant.hooks";
 import { useAdminThemeBoundary } from "@/admin-themes/use-admin-theme.hooks";
-import { useWiredAiAssistantLocaleSync } from "@/features/ai-assistant/hooks/use-ai-assistant-locale-sync.hooks";
+import { useWiredSettingsLocaleSync } from "@/integrations/jini-admin/settings-locale-sync.hooks";
 import { Suspense, type ReactNode } from "react";
 import { IntegrationsRedirect } from "@jini-ai/admin/screens/integrations/IntegrationsRedirect";
 import { useAddonsRedirect } from "./lib/use-addons-redirect.hooks";
@@ -234,7 +234,7 @@ const PANELS: readonly TovuAdminPanel[] = [
     // `?tab=<id>` picks the initially-active tab and stays in sync as the operator switches tabs
     // (see `AiAssistant`'s `tabId` prop) — same `?tab=` deep-linking convention as `settings`'s and
     // `deployment`'s own entries elsewhere in this file.
-    render: (ctx, _options = {}) => <AiAssistant useAdminExecutionModeHook={useAdminExecutionMode} useAdminExecutionCredentialHook={useWiredAdminExecutionCredential} useAdminLocaleHook={useAdminLocale} useTovuSettingsExecutionHook={useTovuSettingsExecution} useExecutionPolicy={useTovuExecutionPolicy} useAiAssistantHook={useWiredAiAssistant} useAdminThemeBoundaryHook={useAdminThemeBoundary} useAiAssistantTabHook={useAiAssistantTab} useWiredAdminLocaleHook={useWiredAdminLocale} useAiAssistantLocaleSyncHook={useWiredAiAssistantLocaleSync} tabId={ctx.query.get("tab")} />,
+    render: (ctx, _options = {}) => <AiAssistant useAdminExecutionModeHook={useAdminExecutionMode} useAdminExecutionCredentialHook={useWiredAdminExecutionCredential} useAdminLocaleHook={useAdminLocale} useTovuSettingsExecutionHook={useTovuSettingsExecution} useExecutionPolicy={useTovuExecutionPolicy} useAiAssistantHook={useWiredAiAssistant} useAdminThemeBoundaryHook={useAdminThemeBoundary} useAiAssistantTabHook={useAiAssistantTab} useWiredAdminLocaleHook={useWiredAdminLocale} useAiAssistantLocaleSyncHook={useWiredSettingsLocaleSync} tabId={ctx.query.get("tab")} />,
     nav: {
       // Fourth in the ungrouped top row (third on desktop, which hides Sites), below Overview,
       // Sites, and Import & Export (owner moved Sites above this entry 2026-09-05 — see Sites' own

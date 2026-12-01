@@ -15,7 +15,7 @@ export const defaultAiAssistantPort: AiAssistantPort = {
 };
 
 /** Seed state for {@link createFakeAiAssistantPort}. */
-export interface FakeAiAssistantPortOptions {
+interface FakeAiAssistantPortOptions {
   settings?: PublicAssistantSettings;
 }
 

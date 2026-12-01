@@ -10,7 +10,7 @@ import { t as translateWidgets } from "../../features/widgets/widgets-i18n";
 import { WidgetConfigFields } from "../WidgetConfigFields/WidgetConfigFields";
 import { WIDGET_TYPE_OPTIONS } from "../WidgetConfigFields/widget-config-host-policy";
 import { Select } from "../Select/Select";
-import { useWiredWidgetAddControl, useWiredWidgetPickerDialog } from "./WidgetPickerDialog.hooks";
+import { useWiredWidgetAddControl, useWidgetPickerDialog } from "./WidgetPickerDialog.hooks";
 import "../../styles/native-domain-dialogs.css";
 
 const kit = { Dialog, Select, WidgetConfigFields };
@@ -20,7 +20,7 @@ export type WidgetPickerDialogProps = Omit<ComponentProps<typeof JiniWidgetPicke
   useDialog?: ComponentProps<typeof JiniWidgetPickerDialog>["useDialog"];
 };
 
-export function WidgetPickerDialog({ useDialog = useWiredWidgetPickerDialog, ...props }: WidgetPickerDialogProps, _optional = {}) {
+export function WidgetPickerDialog({ useDialog = useWidgetPickerDialog, ...props }: WidgetPickerDialogProps, _optional = {}) {
   return <JiniWidgetPickerDialog {...props} useDialog={useDialog} kit={kit} deps={deps} />;
 }
 
@@ -29,10 +29,10 @@ export type WidgetAddControlProps = Omit<ComponentProps<typeof JiniWidgetAddCont
 };
 
 export function WidgetAddControl({ useAddControl = useWiredWidgetAddControl, ...props }: WidgetAddControlProps, _optional = {}) {
-  return <JiniWidgetAddControl {...props} useAddControl={useAddControl} useDialog={useWiredWidgetPickerDialog} kit={kit} deps={deps} />;
+  return <JiniWidgetAddControl {...props} useAddControl={useAddControl} useDialog={useWidgetPickerDialog} kit={kit} deps={deps} />;
 }
 
-export function WidgetSelectionDialog({ useAddControl = useWiredWidgetAddControl, useDialog = useWiredWidgetPickerDialog, ...props }: {
+export function WidgetSelectionDialog({ useAddControl = useWiredWidgetAddControl, useDialog = useWidgetPickerDialog, ...props }: {
   onResolved: WidgetAddControlProps["onResolved"];
   onCancel: () => void;
   agentHandle?: string;

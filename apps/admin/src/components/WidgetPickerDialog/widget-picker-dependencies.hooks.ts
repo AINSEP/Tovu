@@ -14,7 +14,7 @@ export const defaultWidgetPickerPort: WidgetPickerPort = {
 };
 
 /** Seed state for {@link createFakeWidgetPickerPort}. */
-export interface FakeWidgetPickerPortOptions {
+interface FakeWidgetPickerPortOptions {
   widgets?: AdminWidget[];
   /** When set, `createWidget()` rejects with this instead of resolving — for create-failure
    *  tests. */
