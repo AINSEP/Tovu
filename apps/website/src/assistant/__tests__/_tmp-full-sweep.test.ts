@@ -116,3 +116,46 @@ test("TEMP: full wired-tool catalog sanitizes cleanly for Gemini across all 5 cl
   console.log("Total issues found:", issues);
   assert.equal(issues, 0, `expected zero issues across the full catalog, found ${issues}`);
 });
+
+test('schema sweep reports union type arrays and missing array item schemas at the failing path', () => {
+  const reports: string[] = [];
+  walk({ type: ['string', 'null'] }, 'union', message => reports.push(message));
+  walk({ type: 'array' }, 'missing', message => reports.push(message));
+  walk({ type: 'array', items: [] }, 'tuple', message => reports.push(message));
+  assert.deepEqual(reports, [
+    'union: type is still an array',
+    'missing: array has no item schema',
+    'tuple: array has no item schema',
+  ]);
+});
+
+test('schema sweep identifies every non-string enum member without rejecting valid string members', () => {
+  const reports: string[] = [];
+  walk({ type: 'string', enum: [7, 'allowed', null, false] }, 'choice', message => reports.push(message));
+  assert.deepEqual(reports, [
+    'choice: enum member 7 not a string',
+    'choice: enum member null not a string',
+    'choice: enum member false not a string',
+  ]);
+});
+
+test('schema sweep reports missing types inside properties, items and anyOf with exact nested paths', () => {
+  const reports: string[] = [];
+  walk({ type: 'object', properties: {
+    absent: {}, list: { type: 'array', items: {} }, choice: { anyOf: [{}, { type: 'string' }] },
+  } }, 'tool', message => reports.push(message));
+  assert.deepEqual(reports, [
+    'tool.properties.absent: no type and no anyOf',
+    'tool.properties.list.items: no type and no anyOf',
+    'tool.properties.choice.anyOf[0]: no type and no anyOf',
+  ]);
+});
+
+test('schema sweep accepts typed nested schemas and safely ignores non-record leaves', () => {
+  const reports: string[] = [];
+  walk([null, 'leaf', 4, { type: 'object', properties: {
+    list: { type: 'array', items: { type: 'string', enum: ['a', 'b'] } },
+    choice: { anyOf: [{ type: 'number' }, { type: 'boolean' }] },
+  } }], 'valid', reports.push.bind(reports));
+  assert.deepEqual(reports, []);
+});

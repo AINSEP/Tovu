@@ -34,13 +34,26 @@ async function seededKernel() {
   return kernel;
 }
 
-test("the staff session store finds a stored row by its digest and by no other", async () => {
+test("the staff session store finds a stored row by its digest and by no other", async t => {
   const kernel = await seededKernel();
   await kernel.execute(sql`INSERT INTO sessions (id, workspace_id, principal_id, token_hash, created_at, expires_at)
     VALUES ('session-1', ${WS}, ${PRINCIPAL}, ${SESSION_DIGEST}, ${NOW}, '2026-11-18T00:00:00.000Z')`);
   const sessions = new SqlSessionRepo({ kernel: schemaErasedKernel({ store: kernel }), table: 'sessions', keepStoredRevocation: () => keepStoredRevocation({ table: "sessions" }) });
   assert.equal((await sessions.findByTokenHash({ workspaceId: WS, tokenHash: SESSION_DIGEST }))?.id, "session-1");
   assert.equal(await sessions.findByTokenHash({ workspaceId: WS, tokenHash: OTHER_SESSION_DIGEST }), null);
+
+  await t.test('a stale staff session save retains its digest and cannot clear a stored revocation', async () => {
+    const stale = await sessions.findByTokenHash({ workspaceId: WS, tokenHash: SESSION_DIGEST });
+    assert.ok(stale);
+    const revokedAt = '2026-11-17T01:00:00.000Z';
+    await kernel.execute(sql`UPDATE sessions SET revoked_at = ${revokedAt} WHERE workspace_id = ${WS} AND id = 'session-1'`);
+    await sessions.save({ ...stale, ip: '203.0.113.7' });
+    const persisted = await sessions.findByTokenHash({ workspaceId: WS, tokenHash: SESSION_DIGEST });
+    assert.equal(persisted?.revokedAt, revokedAt);
+    assert.equal(persisted?.ip, '203.0.113.7');
+    assert.equal(persisted?.id, 'session-1');
+    assert.equal(await sessions.findByTokenHash({ workspaceId: WS, tokenHash: OTHER_SESSION_DIGEST }), null);
+  });
 });
 
 test("the pending-proof store finds a stored row by its digest and by no other", async () => {
