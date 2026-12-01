@@ -35,7 +35,9 @@ test('Skip on an OAuth sign-in card lets the assistant continue without stopping
       const html = (emission.payload.resource as { resource: { text: string } }).resource.text;
       if (emissions.length !== 1) return;
       assert.match(html, />Skip<\/button>/);
-      const exchangeId = /"__exchangeId":"([^"]+)"/.exec(html)?.[1];
+      const exchange = /"__exchangeId":"([^"]+)"/.exec(html);
+      assert.ok(exchange);
+      const exchangeId = exchange[1];
       assert.ok(exchangeId, 'Skip must answer the existing exchange');
       assert.deepEqual(surfaces.surfaceExchanges.deliver({ exchangeId, principalId: 'other', params: { __dismissed: true } }, { toolId: 'agent_plugin_connect' }), { ok: false, reason: 'binding-mismatch' });
       assert.deepEqual(surfaces.surfaceExchanges.deliver({ exchangeId, principalId: 'owner', params: { __dismissed: true } }, { toolId: 'agent_plugin_connect' }), { ok: true });
@@ -59,7 +61,7 @@ test('Skip also releases a plugin API-connection wait and aborts only that wait'
     connect: async ({ signal, showSignIn }) => {
       waitSignal = signal;
       await showSignIn({ signInUrl: 'https://example.test/sign-in' });
-      if (!signal.aborted) await new Promise<void>(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
+      assert.equal(signal.aborted, true, 'Skip during emission must cancel before showSignIn returns');
       return { status: 'waiting-for-sign-in', connectionRef: 'opaque-ref' };
     },
   };
@@ -77,13 +79,16 @@ test('Skip also releases a plugin API-connection wait and aborts only that wait'
       if (shown) return;
       shown = true;
       assert.match(html, />Skip<\/button>/);
-      const exchangeId = /"__exchangeId":"([^"]+)"/.exec(html)?.[1];
+      const exchange = /"__exchangeId":"([^"]+)"/.exec(html);
+      assert.ok(exchange);
+      const exchangeId = exchange[1];
       assert.ok(exchangeId);
       surfaces.surfaceExchanges.deliver({ exchangeId, principalId: 'owner', params: { __dismissed: true } }, { toolId: 'agent_plugin_connect' });
     },
   });
   assert.equal(result.status, 'not-connected');
   assert.equal(result.reason, 'cancelled');
-  assert.equal(waitSignal?.aborted, true);
+  assert.ok(waitSignal);
+  assert.equal(waitSignal.aborted, true);
   assert.equal(signal.aborted, false);
 });

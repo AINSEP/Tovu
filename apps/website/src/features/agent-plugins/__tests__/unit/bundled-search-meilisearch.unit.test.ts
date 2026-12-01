@@ -1,4 +1,3 @@
-import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import { createTovuAgentPluginLifecycle } from "#src/features/agent-plugins/lifecycle";
 
 // activation.ts was deleted; Jini owns the lifecycle, this host binding owns its effects.
@@ -43,9 +42,9 @@ async function readPackageJson(relativePath: string): Promise<unknown> {
 test("plugin.json parses under the Agent Plugins v1.0.0 validator with no warnings, provides site-search and says vendors get public content only", async () => {
   const value = await readPackageJson("plugin.json");
   const parsed = parseAgentPluginManifest({ value });
-  assert.equal(parsed.ok, true);
-  assert.equal(parsed.ok && parsed.manifest.name, "meilisearch");
-  assert.deepEqual(parsed.ok ? parsed.warnings : ["unreachable"], []);
+  assert.ok(parsed.ok);
+  assert.equal(parsed.manifest.name, "meilisearch");
+  assert.deepEqual(parsed.warnings, []);
   const manifest = value as { description: string; extensions: { jini: { provides: string[] } } };
   assert.deepEqual(manifest.extensions.jini.provides, ["site-search"]);
   assert.match(manifest.description, /PUBLIC content only/);
@@ -53,8 +52,8 @@ test("plugin.json parses under the Agent Plugins v1.0.0 validator with no warnin
 
 test("mcp.json declares ZERO servers — the provider runs in-process through the search-provider registry", async () => {
   const parsed = parseAgentPluginMcpConfig({ value: await readPackageJson("mcp.json") });
-  assert.equal(parsed.ok, true);
-  assert.deepEqual(parsed.ok ? parsed.config.serverIds : ["unreachable"], []);
+  assert.ok(parsed.ok);
+  assert.deepEqual(parsed.config.serverIds, []);
 });
 
 test("the package packs through the real packer with its manifest, provider module and skill", async () => {
@@ -71,18 +70,16 @@ test("from source, the manifest yields exactly the meilisearch provider, which t
 
   const registry = createSearchProviderRegistry();
   assert.deepEqual(contributeProviders({ registry, loaded }), { accepted: ["meilisearch"], refusals: [] });
-  assert.deepEqual([registry.get({ id: "meilisearch" })?.origin, registry.get({ id: "meilisearch" })?.pluginId], ["plugin", "meilisearch"]);
+  const provider = registry.get({ id: "meilisearch" });
+  assert.ok(provider);
+  assert.deepEqual([provider.origin, provider.pluginId], ["plugin", "meilisearch"]);
 });
 
 async function withAgentPluginsDir<T>(fn: (layout: ReturnType<typeof resolveAgentPluginLayout>) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(path.join(tmpdir(), "tovu-meilisearch-plugin-"));
-  const previous = process.env.TOVU_AGENT_PLUGINS_DIR;
-  process.env.TOVU_AGENT_PLUGINS_DIR = dir;
   try {
-    return await fn(resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }));
+    return await fn(resolveAgentPluginLayout({ siteDir: dir }, { env: {} }));
   } finally {
-    if (previous === undefined) delete process.env.TOVU_AGENT_PLUGINS_DIR;
-    else process.env.TOVU_AGENT_PLUGINS_DIR = previous;
     await forceRemove(dir);
   }
 }
@@ -90,11 +87,15 @@ async function withAgentPluginsDir<T>(fn: (layout: ReturnType<typeof resolveAgen
 test("seeded by the real seeder, meilisearch is SWITCHED OFF and contributes nothing; switched on, the installed digest contributes its provider", async () => {
   await withAgentPluginsDir(async (layout) => {
     const seeded = await seedBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID, sourceRoot: BUNDLED_SOURCE.root });
-    assert.equal(seeded.outcomes.find((outcome) => outcome.pluginId === "meilisearch")?.status, "seeded");
+    const outcome = seeded.outcomes.find((outcome) => outcome.pluginId === "meilisearch");
+    assert.ok(outcome);
+    assert.equal(outcome.status, "seeded");
     const workspaceRoot = layout.forWorkspace({ workspaceId: WORKSPACE_ID }).root;
-    assert.equal((await readAgentPluginActivations({ workspaceRoot })).plugins.meilisearch?.enabled, false, "no site content goes to a vendor before the owner opts in");
+    const activation = (await readAgentPluginActivations({ workspaceRoot })).plugins.meilisearch;
+    assert.ok(activation);
+    assert.equal(activation.enabled, false, "no site content goes to a vendor before the owner opts in");
 
-    const loadContributions = createTovuAgentPluginLifecycle({ layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }) }, { bundledSourceRoot: BUNDLED_SOURCE.root }).loadPluginContributions;
+    const loadContributions = createTovuAgentPluginLifecycle({ layout }, { bundledSourceRoot: BUNDLED_SOURCE.root }).loadPluginContributions;
     const off = await loadSearchProviderContributions({ workspaceId: WORKSPACE_ID }, { loadContributions });
     assert.deepEqual(off.items, []);
 
@@ -102,6 +103,7 @@ test("seeded by the real seeder, meilisearch is SWITCHED OFF and contributes not
     const on = await loadSearchProviderContributions({ workspaceId: WORKSPACE_ID }, { loadContributions });
     assert.deepEqual(on.refusals, []);
     assert.deepEqual(on.items.map((item) => [item.pluginId, item.definition.id]), [["meilisearch", "meilisearch"]]);
-    assert.equal(typeof on.items[0]?.definition.provider.query, "function");
+    assert.ok(on.items[0]);
+    assert.equal(typeof on.items[0].definition.provider.query, "function");
   });
 });

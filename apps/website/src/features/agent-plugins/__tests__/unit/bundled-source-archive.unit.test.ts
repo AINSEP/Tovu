@@ -28,8 +28,7 @@ async function fixtureDir(files: Readonly<Record<string, string>>): Promise<stri
 async function readBack(bytes: Uint8Array): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   for await (const entry of createBundledSourceArchiveReader().entries({ archive: bytes })) {
-    assert.equal(entry.kind, "file");
-    if (entry.kind !== "file") continue;
+    assert.ok(entry.kind === "file", "the archive must contain only regular files");
     const chunks: Uint8Array[] = [];
     for await (const chunk of entry.openReadStream()) chunks.push(chunk);
     out[entry.entryPath] = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString("utf8");
@@ -65,8 +64,7 @@ test("binary assets round-trip without UTF-8 decoding", async () => {
     const packed = await packAgentPluginDirectory({ sourceDir: dir });
     const returned = new Map<string, Buffer>();
     for await (const entry of createBundledSourceArchiveReader().entries({ archive: packed.bytes })) {
-      assert.equal(entry.kind, "file");
-      if (entry.kind !== "file") assert.fail("expected regular file");
+      assert.ok(entry.kind === "file", "the archive must contain only regular files");
       const chunks: Buffer[] = [];
       for await (const chunk of entry.openReadStream()) chunks.push(Buffer.from(chunk));
       returned.set(entry.entryPath, Buffer.concat(chunks));
@@ -166,10 +164,7 @@ test("a symlink is skipped rather than followed — the installer would reject o
 });
 
 test("the reader refuses bytes that are not this format", async () => {
-  const reader = createBundledSourceArchiveReader();
-  await assert.rejects(async () => {
-    for await (const _entry of reader.entries({ archive: new TextEncoder().encode("PK a real zip") })) void _entry;
-  }, /bad magic/);
+  await assert.rejects(() => readBack(new TextEncoder().encode("PK\u0003\u0004 a real zip")), /bad magic/);
 });
 
 test("the reader refuses a truncated archive rather than yielding a partial file", async () => {
@@ -177,9 +172,7 @@ test("the reader refuses a truncated archive rather than yielding a partial file
   try {
     const packed = await packAgentPluginDirectory({ sourceDir: dir });
     const truncated = packed.bytes.slice(0, packed.bytes.byteLength - 10);
-    await assert.rejects(async () => {
-      for await (const _entry of createBundledSourceArchiveReader().entries({ archive: truncated })) void _entry;
-    }, /truncated entry body/);
+    await assert.rejects(() => readBack(truncated), /truncated entry body/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

@@ -42,7 +42,8 @@ test("Skip returns Tovu's complete continuation guidance and cancels only the co
   } });
   assert.deepEqual(result, { status: "not-connected", reason: "cancelled",
     next: "The person skipped this sign-in. Continue without this plugin; do not ask them to sign in again unless they request it." });
-  assert.equal(watcher?.aborted, true);
+  assert.ok(watcher);
+  assert.equal(watcher.aborted, true);
   assert.equal(cancelledBeforeConnectReturned, true);
   assert.equal(f.controller.signal.aborted, false);
   assert.equal(emissions.length, 2);
@@ -102,6 +103,23 @@ test("a pre-aborted run never starts a connection or emits a sign-in card", asyn
   assert.equal(getEventListeners(f.controller.signal, "abort").length, 0);
 });
 
+test("a connection failure after showing sign-in preserves the error and releases the card exchange", async () => {
+  const f = signInFixture({});
+  const failure = new Error("office provider disconnected");
+  const cards: string[] = [];
+  await assert.rejects(waitAtAgentPluginSignInCard({ ...f.required, connect: async ({ showSignIn }) => {
+    await showSignIn({ signInUrl: "https://office.example/sign-in" });
+    throw failure;
+  } }, { emitSurface: async emission => {
+    cards.push((emission.payload.resource as { resource: { text: string } }).resource.text);
+  } }), error => error === failure);
+  assert.equal(cards.length, 1);
+  assert.match(cards[0]!, /Sign in to Office/);
+  assert.equal(f.surfaceExchanges.size(), 0);
+  assert.equal(f.timers.size, 0);
+  assert.equal(getEventListeners(f.controller.signal, "abort").length, 0);
+});
+
 test("aborting an open sign-in cancels its watcher, preserves the abort reason and releases the exchange", async () => {
   const f = signInFixture({});
   const stopped = new Error("run cancelled while sign-in was open");
@@ -116,9 +134,11 @@ test("aborting an open sign-in cancels its watcher, preserves the abort reason a
   } }, { emitSurface: async () => {
     emissions += 1;
     f.controller.abort(stopped);
-    abortedWhileCardOpen = watcher?.aborted === true;
+    assert.ok(watcher);
+    abortedWhileCardOpen = watcher.aborted;
   } }), error => error === stopped);
-  assert.equal(watcher?.aborted, true);
+  assert.ok(watcher);
+  assert.equal(watcher.aborted, true);
   assert.equal(abortedWhileCardOpen, true);
   assert.equal(emissions, 1);
   assert.equal(f.surfaceExchanges.size(), 0);

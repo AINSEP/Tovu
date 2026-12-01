@@ -32,9 +32,9 @@ async function readSkill(): Promise<string> {
 
 test("AC-01: plugin.json parses under the Agent Plugins v1.0.0 validator with no warnings", async () => {
   const parsed = parseAgentPluginManifest({ value: await readPackageJson("plugin.json") });
-  assert.equal(parsed.ok, true);
-  assert.equal(parsed.ok && parsed.manifest.name, "supabase");
-  assert.deepEqual(parsed.ok ? parsed.warnings : ["unreachable"], []);
+  assert.ok(parsed.ok);
+  assert.equal(parsed.manifest.name, "supabase");
+  assert.deepEqual(parsed.warnings, []);
 });
 
 const FEATURES_URL = "https://mcp.supabase.com/mcp?features=account,database,development,docs,debugging";
@@ -50,13 +50,13 @@ async function readFailureModes(): Promise<string> {
 
 test("mcp.json declares exactly one streamable-http OAuth server at Supabase's account-wide endpoint, auto-admitted", async () => {
   const parsed = parseAgentPluginMcpConfig({ value: await readPackageJson("mcp.json") });
-  assert.equal(parsed.ok, true);
-  if (!parsed.ok) return;
+  assert.ok(parsed.ok);
 
   assert.deepEqual(parsed.config.serverIds, ["supabase"]);
   const server = parsed.config.servers.supabase;
-  // `assert.ok` is an assertion function, so this line alone narrows `server` to a remote config.
-  assert.ok(server && server.type !== "stdio");
+  // Assert presence and transport separately so each failed contract has a direct diagnostic.
+  assert.ok(server);
+  assert.ok(server.type !== "stdio");
   assert.deepEqual(
     { type: server.type, url: server.url, authMode: server.authMode },
     { type: "streamable-http", url: FEATURES_URL, authMode: "oauth" },
@@ -86,7 +86,8 @@ test("mcp.json offers the access-token fallback: Supabase's tokens page, probed 
   const parsed = parseAgentPluginMcpConfig({ value: await readPackageJson("mcp.json") });
   assert.ok(parsed.ok);
   const server = parsed.config.servers.supabase;
-  assert.ok(server && server.type !== "stdio");
+  assert.ok(server);
+  assert.ok(server.type !== "stdio");
   assert.deepEqual(server.tokenAuth, {
     helpUrl: "https://supabase.com/dashboard/account/tokens",
     probeUrl: "https://api.supabase.com/v1/projects",
@@ -99,15 +100,20 @@ test("mcp.json carries saved selections across Supabase's get_logs -> query_logs
   const parsed = parseAgentPluginMcpConfig({ value: await readPackageJson("mcp.json") });
   assert.ok(parsed.ok);
   const server = parsed.config.servers.supabase;
-  assert.ok(server && server.type !== "stdio");
+  assert.ok(server);
+  assert.ok(server.type !== "stdio");
   assert.deepEqual(server.renamedTools, { get_logs: "query_logs" });
-  assert.ok(server.defaultTools?.allow?.includes("query_logs"));
-  assert.equal(server.defaultTools?.allow?.includes("get_logs"), false);
+  assert.ok(server.defaultTools);
+  assert.ok(server.defaultTools.allow);
+  assert.ok(server.defaultTools.allow.includes("query_logs"));
+  assert.equal(server.defaultTools.allow.includes("get_logs"), false);
 });
 
 test("plugin.json's keywords reach someone who just says they need a database", async () => {
   const parsed = parseAgentPluginManifest({ value: await readPackageJson("plugin.json") });
-  const keywords = new Set(parsed.ok ? (parsed.manifest.keywords ?? []) : []);
+  assert.ok(parsed.ok);
+  assert.ok(parsed.manifest.keywords);
+  const keywords = new Set(parsed.manifest.keywords);
   for (const expected of ["supabase", "database", "store-data", "signups", "forms", "backend", "postgres"]) {
     assert.ok(keywords.has(expected), `plugin.json keywords must include '${expected}'`);
   }
@@ -116,7 +122,8 @@ test("plugin.json's keywords reach someone who just says they need a database", 
 test("plugin.json's description tells the model to start by connecting the Supabase account", async () => {
   const parsed = parseAgentPluginManifest({ value: await readPackageJson("plugin.json") });
   assert.ok(parsed.ok);
-  assert.match(parsed.manifest.description ?? "", /Always start by connecting the Supabase account/);
+  assert.ok(parsed.manifest.description);
+  assert.match(parsed.manifest.description, /Always start by connecting the Supabase account/);
 });
 
 test("the package packs through the real installer's packer, the eponymous skill and its reference included", async () => {
@@ -144,7 +151,9 @@ test("SKILL.md connects the account before any Supabase tool", async () => {
 
 test("SKILL.md drops the old setup: no Settings trip, no restart, no chat-pasted token, no project scoping", async () => {
   const skill = await readSkill();
-  const connectStep = skill.split("## Step 1. Connect (always first)\n")[1]?.split("## Step 2.")[0];
+  const connectSection = skill.split("## Step 1. Connect (always first)\n")[1];
+  assert.ok(connectSection, "the actual first step must exist");
+  const connectStep = connectSection.split("## Step 2.")[0];
   assert.ok(connectStep, "the actual first step must exist");
   assert.ok(connectStep.includes('Connect the account before any Supabase tool, every time'));
   assert.ok(connectStep.includes("It shows the person a card with a sign-in button."));
@@ -166,7 +175,10 @@ test("nothing the user reads mentions tokens, OAuth, MCP or other setup words, a
   const banned = /\b(token|oauth|mcp|plugin|allowlist|scope|read-only|region|org|organization id|project ref|api key|service_role)\b/i;
   for (const line of lines) {
     assert.doesNotMatch(line.replace(/\]\([^)]*\)/g, "]"), banned, `user-facing line uses a setup word: ${line}`);
-    for (const [, url] of line.matchAll(/\]\(([^)]+)\)/g)) assert.match(url ?? "", /^https:\/\//, `link must be https: ${line}`);
+    for (const [, url] of line.matchAll(/\]\(([^)]+)\)/g)) {
+      assert.ok(url);
+      assert.match(url, /^https:\/\//, `link must be https: ${line}`);
+    }
   }
   assert.match(await readSkill(), /Never say/);
 });
@@ -175,7 +187,8 @@ test("the free limit: count active databases first, treat Supabase's limit error
   const skill = await readSkill();
   const listProjects = skill.indexOf("mcp__supabase__list_projects");
   const create = skill.indexOf("mcp__supabase__create_project");
-  assert.ok(listProjects >= 0 && listProjects < create, "active databases are counted before create_project");
+  assert.ok(listProjects >= 0, "active databases must be listed");
+  assert.ok(listProjects < create, "active databases are counted before create_project");
   assert.match(skill, /maximum limits for the number of active free plan projects/);
   assert.match(skill, /get_cost.*(can't|cannot)\s+see\s+the\s+free\s+limit/is);
   for (const option of [/Use "<name>"/, /Pause "<name>"/, /paid/i]) assert.match(skill, option);

@@ -38,10 +38,10 @@ after(() => source.dispose());
 
 test("bundled ui-ux-design has a valid manifest and is on the seeded-enabled list", async () => {
   const parsed = parseAgentPluginManifest({ value: JSON.parse(await readFile(path.join(PACKAGE_ROOT, "plugin.json"), "utf8")) });
-  assert.equal(parsed.ok, true);
-  assert.equal(parsed.ok && parsed.manifest.name, PLUGIN_ID);
-  assert.equal(parsed.ok && parsed.manifest.version, "0.7.1");
-  assert.deepEqual(parsed.ok ? parsed.warnings : ["unreachable"], []);
+  assert.ok(parsed.ok);
+  assert.equal(parsed.manifest.name, PLUGIN_ID);
+  assert.equal(parsed.manifest.version, "0.7.1");
+  assert.deepEqual(parsed.warnings, []);
   assert.equal(BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED.has(PLUGIN_ID), true);
 });
 
@@ -55,8 +55,8 @@ test("ui-ux-design guidance reaches the automatic path whole: overlay and core u
   await lifecycle.seedBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID, sourceRoot: source.root });
   const workspace = layout.forWorkspace({ workspaceId: WORKSPACE_ID });
   const resolved = await lifecycle.resolveAgentPluginGuidance({ pluginRefIds: [PLUGIN_ID], workspaceLayout: workspace }, { deliveryMode: "inject", allowInactiveGuidance: true });
-  assert.equal(resolved.ok, true);
-  const guidance = resolved.ok ? resolved.promptPrefix : "";
+  assert.ok(resolved.ok);
+  const guidance = resolved.promptPrefix;
   assert.ok(Buffer.byteLength(guidance) < AUTOMATIC_GUIDANCE_LIMIT_BYTES, `${Buffer.byteLength(guidance)} bytes`);
   assert.ok(guidance.includes(await readFile(path.join(OVERLAY_ROOT, PLUGIN_ID, "GUIDANCE.md"), "utf8")), "the automatic guidance includes the complete Tovu overlay");
   assert.ok(guidance.includes(await readFile(path.join(PACKAGE_ROOT, "skills", PLUGIN_ID, "SKILL.md"), "utf8")), "the automatic guidance includes the complete design skill");
@@ -78,7 +78,9 @@ for (const initial of ["new site", "untouched disabled seed", "operator disabled
     const workspaceRoot = layout.forWorkspace({ workspaceId: WORKSPACE_ID }).root;
     if (initial === "untouched disabled seed") {
       await lifecycle.recordBundledAgentPluginIfAbsent({ workspaceRoot, pluginId: PLUGIN_ID });
-      assert.equal((await lifecycle.readAgentPluginActivations({ workspaceRoot })).plugins[PLUGIN_ID]?.enabled, false);
+      const untouched = (await lifecycle.readAgentPluginActivations({ workspaceRoot })).plugins[PLUGIN_ID];
+      assert.ok(untouched);
+      assert.equal(untouched.enabled, false);
     }
     if (initial === "operator disabled") {
       await lifecycle.setAgentPluginActivation({ workspaceRoot, pluginId: PLUGIN_ID, enabled: false, actor: "test:operator" });
@@ -86,14 +88,16 @@ for (const initial of ["new site", "untouched disabled seed", "operator disabled
 
     const seeded = await lifecycle.seedBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID, sourceRoot: source.root });
     const outcome = seeded.outcomes.find((item) => item.pluginId === PLUGIN_ID);
-    assert.ok(outcome && outcome.status === "seeded");
+    assert.ok(outcome);
+    assert.ok(outcome.status === "seeded");
     assert.equal(seeded.ledgerFailure, undefined);
     const installed = (await lifecycle.listInstalledPlugins({ workspaceRoot })).filter((plugin) => plugin.pluginId === PLUGIN_ID);
     assert.deepEqual(installed.map((plugin) => plugin.version), ["0.7.1"]);
     const enabled = initial !== "operator disabled";
     const record = (await lifecycle.readAgentPluginActivations({ workspaceRoot })).plugins[PLUGIN_ID];
-    assert.equal(record?.enabled, enabled);
-    assert.equal(record?.updatedBy, enabled ? "system:seed" : "test:operator");
+    assert.ok(record);
+    assert.equal(record.enabled, enabled);
+    assert.equal(record.updatedBy, enabled ? "system:seed" : "test:operator");
 
     // Prove the prose's exact loader id and skill against the real registration path.
     const sources = (await loadInstalledAgentPluginToolSources({ workspaceId: WORKSPACE_ID, agentPluginLayout: layout }))
@@ -133,7 +137,8 @@ test("ui-ux-design seeding selects its bundled revision over a manual install, k
   for (let boot = 0; boot < 2; boot += 1) {
     const seeded = await lifecycle.seedBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID, sourceRoot: source.root });
     const outcome = seeded.outcomes.find((item) => item.pluginId === PLUGIN_ID);
-    assert.ok(outcome && outcome.status === "seeded");
+    assert.ok(outcome);
+    assert.ok(outcome.status === "seeded");
     assert.equal(seeded.ledgerFailure, undefined);
     assert.notEqual(outcome.archiveDigest, manual.archiveDigest);
     const installed = (await lifecycle.listInstalledPlugins({ workspaceRoot })).filter((plugin) => plugin.pluginId === PLUGIN_ID);
@@ -143,10 +148,12 @@ test("ui-ux-design seeding selects its bundled revision over a manual install, k
     assert.equal(sources.length, 1);
     assert.equal(sources[0]!.id, "agent_plugin_ui_ux_design");
     assert.equal(sources[0]!.archiveDigest, outcome.archiveDigest);
-    assert.equal(sources[0]!.skills.find((skill) => skill.name === PLUGIN_ID)?.markdown,
-      await readFile(path.join(PACKAGE_ROOT, "skills", PLUGIN_ID, "SKILL.md"), "utf8"));
+    const coreSkill = sources[0]!.skills.find((skill) => skill.name === PLUGIN_ID);
+    assert.ok(coreSkill);
+    assert.equal(coreSkill.markdown, await readFile(path.join(PACKAGE_ROOT, "skills", PLUGIN_ID, "SKILL.md"), "utf8"));
     const record = (await lifecycle.readAgentPluginActivations({ workspaceRoot })).plugins[PLUGIN_ID];
-    assert.equal(record?.enabled, true);
-    assert.equal(record?.updatedBy, "test:operator");
+    assert.ok(record);
+    assert.equal(record.enabled, true);
+    assert.equal(record.updatedBy, "test:operator");
   }
 });

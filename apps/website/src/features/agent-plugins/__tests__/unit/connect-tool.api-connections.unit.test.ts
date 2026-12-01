@@ -39,28 +39,30 @@ function ctxFor(signal: AbortSignal = new AbortController().signal): ToolExecuti
   return { executionId: "exec-1", principal: { id: "admin-1" }, run: { id: "run-1" }, input: { pluginId: PLUGIN }, signal };
 }
 
-/** Route deps for a plugin with no MCP servers, connecting through `apiConnections` when given (`null` wait: the tool's built-in defaults). The
+/** Route deps for a plugin with no MCP servers, connecting through the required `apiConnections` fixture (`null` wait: the tool's built-in defaults). The
  *  external-MCP store is real but stays empty: this branch never provisions an MCP row. */
-function depsFor(apiConnections: ApiConnectionConnectDeps | undefined, waitTimeoutMs: number | null = 5_000): AgentPluginConnectToolDeps {
+function depsFor(apiConnections: ApiConnectionConnectDeps, waitTimeoutMs: number | null = 5_000): AgentPluginConnectToolDeps {
   const keyring = new InMemoryKeyring();
-  const apiPort: AgentPluginApiConnectionsPort<import('@jini-ai/integrations/api-connections').DeclaredApiConnection> | undefined = apiConnections && {
-    listConnections: (input, _options = {}) => apiConnections.host.listConnections(input),
-    connect: (input, _options = {}) => runApiConnectionConnect({ ...input, deps: apiConnections }),
+  const apiPort: AgentPluginApiConnectionsPort<import('@jini-ai/integrations/api-connections').DeclaredApiConnection> = {
+    listConnections: (input) => apiConnections.host.listConnections(input),
+    connect: (input) => runApiConnectionConnect({ ...input, deps: apiConnections }),
   };
   return testSiteLayoutContext({
-    workspaceId: WORKSPACE, clock: { nowMs: () => Date.now(), nowIso: () => new Date().toISOString() },
+    workspaceId: WORKSPACE,
     mcp: mcpTestPort({ repo: new InMemoryExternalMcpServerRepo(), keyring, sealer: new AesGcmSecretSealer({ keyring }), clock: createSystemClock() }), credentials: credentialTestPort({}), authorize: async () => ({ allowed: true, reason: "test" }), ...(waitTimeoutMs === null ? {} : { pollIntervalMs: 5, waitTimeoutMs }),
     // These API-flow fixtures resolve only these installed declarations; activation is explicit
     // so the real connection host is reached without consulting an ambient plugin workspace.
-    isPluginEnabled: async (pluginId: string) => pluginId === PLUGIN || pluginId === "other-plugin",
-    resolveInstalledPlugin: async () => ({ servers: {} }), ...(apiPort ? { apiConnections: apiPort } : {}),
+    isPluginEnabled: async (pluginId: string) => [PLUGIN, "other-plugin"].includes(pluginId),
+    resolveInstalledPlugin: async () => ({ servers: {} }), apiConnections: apiPort,
   });
 }
 
 const htmlOf = (emission: SurfaceEmission) => (emission.payload.resource as { resource: { text: string } }).resource.text;
 /** The card's sign-in link, as the card's script hands it to the host page's link opener. */
 function signInUrlOf(html: string): string {
-  const literal = /var OPEN_URL = ("(?:[^"\\]|\\.)*");/.exec(html)?.[1];
+  const match = /var OPEN_URL = ("(?:[^"\\]|\\.)*");/.exec(html);
+  assert.ok(match, "the waiting card carries a sign-in link");
+  const literal = match[1];
   assert.ok(literal, "the waiting card carries a sign-in link");
   return JSON.parse(literal) as string;
 }
@@ -90,7 +92,8 @@ test("a declared API connection connects through the real host: waiting card, th
   assert.match(providerUrlOf(signInUrlOf(cards[0]!)).hostname, /^auth\.acme\.test$/);
   assert.doesNotMatch(cards[1]!, /var OPEN_URL/, "the connected card carries no sign-in link");
   const everything = JSON.stringify([result, cards]);
-  assert.ok(!everything.includes(accessToken) && !everything.includes(refreshToken), "no token in the result or any card");
+  assert.equal(everything.includes(accessToken), false, "no access token in the result or any card");
+  assert.equal(everything.includes(refreshToken), false, "no refresh token in the result or any card");
 });
 
 test('API sign-in displays only the declaring plugin oauth card copy', async () => {

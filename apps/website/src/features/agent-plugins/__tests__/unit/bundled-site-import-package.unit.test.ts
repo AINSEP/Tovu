@@ -1,4 +1,3 @@
-import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -44,23 +43,21 @@ let source: DisposableSourceRoot;
 before(async () => { source = await selectedPluginSourceRoot({ pluginIds: [PLUGIN_ID] }); });
 after(() => source.dispose());
 
-/** Runs `fn` against a throwaway agent-plugins root (the layout resolves it from env at call time). */
+/** Runs `fn` against an explicit throwaway layout without changing process state. */
 async function withAgentPluginsDir<T>(fn: (layout: ReturnType<typeof resolveAgentPluginLayout>) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(path.join(tmpdir(), "tovu-site-import-plugin-"));
-  const previous = process.env.TOVU_AGENT_PLUGINS_DIR;
-  process.env.TOVU_AGENT_PLUGINS_DIR = dir;
   try {
-    return await fn(resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }));
+    return await fn(resolveAgentPluginLayout({ siteDir: dir }, { env: {} }));
   } finally {
-    if (previous === undefined) delete process.env.TOVU_AGENT_PLUGINS_DIR;
-    else process.env.TOVU_AGENT_PLUGINS_DIR = previous;
     await forceRemove(dir);
   }
 }
 
-async function siteImportEnabled(layout: ReturnType<typeof resolveAgentPluginLayout>): Promise<boolean | undefined> {
+async function siteImportEnabled(layout: ReturnType<typeof resolveAgentPluginLayout>): Promise<boolean> {
   const activations = await readAgentPluginActivations({ workspaceRoot: layout.forWorkspace({ workspaceId: WORKSPACE_ID }).root });
-  return activations.plugins[PLUGIN_ID]?.enabled;
+  const record = activations.plugins[PLUGIN_ID];
+  assert.ok(record, "seeding must leave an activation record");
+  return record.enabled;
 }
 
 async function readPackageFile(relativePath: string): Promise<string> {
@@ -74,7 +71,9 @@ test("site-import is on the seeded-enabled list", () => {
 test("a fresh site seeds site-import ENABLED with no owner action", async () => {
   await withAgentPluginsDir(async (layout) => {
     const seeded = await seedBundledAgentPlugins({ layout, workspaceId: WORKSPACE_ID, sourceRoot: source.root });
-    assert.equal(seeded.outcomes.find((outcome) => outcome.pluginId === PLUGIN_ID)?.status, "seeded");
+    const outcome = seeded.outcomes.find((outcome) => outcome.pluginId === PLUGIN_ID);
+    assert.ok(outcome);
+    assert.equal(outcome.status, "seeded");
     assert.equal(await siteImportEnabled(layout), true);
   });
 });
@@ -100,15 +99,16 @@ test("an owner who switched site-import off stays off across boots", async () =>
 
 test("plugin.json parses under the Agent Plugins v1.0.0 validator with no warnings", async () => {
   const parsed = parseAgentPluginManifest({ value: JSON.parse(await readPackageFile("plugin.json")) });
-  assert.equal(parsed.ok, true);
-  assert.equal(parsed.ok && parsed.manifest.name, "site-import");
-  assert.deepEqual(parsed.ok ? parsed.warnings : ["unreachable"], []);
+  assert.ok(parsed.ok);
+  assert.equal(parsed.manifest.name, "site-import");
+  assert.deepEqual(parsed.warnings, []);
 });
 
 test("plugin.json's keywords carry the words an owner uses when asking to move a site", async () => {
   const parsed = parseAgentPluginManifest({ value: JSON.parse(await readPackageFile("plugin.json")) });
-  assert.equal(parsed.ok, true);
-  const keywords = new Set(parsed.ok ? (parsed.manifest.keywords ?? []) : []);
+  assert.ok(parsed.ok);
+  assert.ok(parsed.manifest.keywords);
+  const keywords = new Set(parsed.manifest.keywords);
   for (const expected of ["import", "migrate", "website", "sitemap", "wordpress", "posts", "redirects"]) {
     assert.ok(keywords.has(expected), `plugin.json keywords must include '${expected}' — it is a primary discovery term`);
   }
@@ -116,8 +116,8 @@ test("plugin.json's keywords carry the words an owner uses when asking to move a
 
 test("mcp.json declares ZERO servers — the plugin runs entirely on native tools", async () => {
   const parsed = parseAgentPluginMcpConfig({ value: JSON.parse(await readPackageFile("mcp.json")) });
-  assert.equal(parsed.ok, true);
-  assert.deepEqual(parsed.ok ? parsed.config.serverIds : ["unreachable"], []);
+  assert.ok(parsed.ok);
+  assert.deepEqual(parsed.config.serverIds, []);
 });
 
 test("the eponymous skill exists and its frontmatter names it", async () => {

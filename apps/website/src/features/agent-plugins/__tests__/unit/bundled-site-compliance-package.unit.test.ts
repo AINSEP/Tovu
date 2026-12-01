@@ -37,15 +37,16 @@ async function readPackageFile(relativePath: string): Promise<string> {
 
 test("plugin.json parses under the Agent Plugins v1.0.0 validator", async () => {
   const parsed = parseAgentPluginManifest({ value: JSON.parse(await readPackageFile("plugin.json")) });
-  assert.equal(parsed.ok, true);
-  assert.equal(parsed.ok && parsed.manifest.name, "site-compliance");
-  assert.deepEqual(parsed.ok ? parsed.warnings : ["unreachable"], []);
+  assert.ok(parsed.ok);
+  assert.equal(parsed.manifest.name, "site-compliance");
+  assert.deepEqual(parsed.warnings, []);
 });
 
 test("plugin.json's keywords carry the vocabulary an operator would actually search for", async () => {
   const parsed = parseAgentPluginManifest({ value: JSON.parse(await readPackageFile("plugin.json")) });
-  assert.equal(parsed.ok, true);
-  const keywords = new Set(parsed.ok ? (parsed.manifest.keywords ?? []) : []);
+  assert.ok(parsed.ok);
+  assert.ok(parsed.manifest.keywords);
+  const keywords = new Set(parsed.manifest.keywords);
   for (const expected of ["gdpr", "ccpa", "cookie", "consent", "accessibility", "wcag", "privacy"]) {
     assert.ok(keywords.has(expected), `plugin.json keywords must include '${expected}' — it is a primary discovery term`);
   }
@@ -53,9 +54,9 @@ test("plugin.json's keywords carry the vocabulary an operator would actually sea
 
 test("mcp.json declares ZERO servers — plugin-declared MCP servers cannot execute in this codebase", async () => {
   const parsed = parseAgentPluginMcpConfig({ value: JSON.parse(await readPackageFile("mcp.json")) });
-  assert.equal(parsed.ok, true);
+  assert.ok(parsed.ok);
   assert.deepEqual(
-    parsed.ok ? parsed.config.serverIds : ["unreachable"],
+    parsed.config.serverIds,
     [],
     "adding a server here would declare a capability nothing in this repo can run — the browser-backed " +
       "evidence tool is a NATIVE tool (features/site-evidence), deliberately not bundled in this plugin",
@@ -89,7 +90,9 @@ test("the rulepacks are separate files, not inlined into SKILL.md", async () => 
 
 test("SKILL.md's output contract requires citations, forbids verdicts, and mandates 'cannot determine'", async () => {
   const markdown = await readFile(path.join(SKILL_DIR, "SKILL.md"), "utf8");
-  const contract = markdown.split("## Output Contract (non-negotiable)\n")[1]?.split("\n## ")[0];
+  const outputSection = markdown.split("## Output Contract (non-negotiable)\n")[1];
+  assert.ok(outputSection, "the authoritative output contract must exist");
+  const contract = outputSection.split("\n## ")[0];
   assert.ok(contract, "the authoritative output contract must exist");
   assert.ok(contract.includes("A finding without a citation is not a finding — it is a guess, and you must delete it rather\nthan ship it. Every single finding must name **where you observed it**."));
   assert.ok(contract.includes("Write the citation inline with the finding."));
@@ -100,13 +103,13 @@ test("SKILL.md's output contract requires citations, forbids verdicts, and manda
   assert.ok(contract.includes("- A score, a grade, a percentage, or a pass/fail count that reads as a verdict."));
   const skill = markdown.toLowerCase();
 
-  assert.ok(skill.includes("cannot-determine") || skill.includes("cannot determine"));
+  assert.match(skill, /cannot-determine|cannot determine/);
   assert.ok(skill.includes("output contract"));
   assert.ok(skill.includes("citation"));
   // The banned-output list must still be present and must still name the specific phrasings.
   assert.ok(skill.includes("banned outputs"));
   assert.ok(skill.includes("gdpr compliant"));
-  assert.ok(skill.includes("risk screening, not legal advice") || skill.includes("not legal advice"));
+  assert.ok(skill.includes("not legal advice"));
 });
 
 test("SKILL.md never instructs the model to state a compliance verdict", async () => {

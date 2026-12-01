@@ -69,20 +69,48 @@ function unknownToolIds(name: string, ids: Iterable<string>, declared: ReadonlyS
 
 const themeSkill = () => readFile(path.join(THEME_SKILL_DIR, "SKILL.md"), "utf8");
 
+test("the tool citation scanner sees inline calls, fenced calls and dotted read cards", () => {
+  const markdown = [
+    "Call `theme_duplicate` then `web_fetch_page { url: source }`.",
+    "Read `content_read.theme` and load `agent_plugin_ui_ux_design`.",
+    "```json", '  menus_create_menu { title: "Footer" }', "```",
+    "Repeat `theme_duplicate`. Plain prose and `singleword` are not tool citations.",
+  ].join("\n");
+  assert.deepEqual([...citedToolIds(markdown)].sort(), [
+    "agent_plugin_ui_ux_design", "content_read.theme", "menus_create_menu", "theme_duplicate", "web_fetch_page",
+  ]);
+});
+
+test("the tool drift guard rejects retired reads even when the old registry still declares them", () => {
+  assert.deepEqual(unknownToolIds("reference.md", ["content_post_list"], new Set(["content_post_list"])), [
+    "reference.md: content_post_list (retired — use content_read.content_post)",
+  ]);
+});
+
+test("the tool drift guard reports unknown tools and accepts declared and well-formed plugin tools", () => {
+  const ids = ["missing_first", "theme_duplicate", "agent_plugin_ui_ux_design", "agent_plugin_", "agent_plugin_BAD", "missing_last"];
+  assert.deepEqual(unknownToolIds("SKILL.md", ids, new Set(["theme_duplicate"])), [
+    "SKILL.md: missing_first", "SKILL.md: agent_plugin_", "SKILL.md: agent_plugin_BAD", "SKILL.md: missing_last",
+  ]);
+});
+
 test("tovu-theme and site-import load ui-ux-design before designing themes or writing page layouts", async () => {
   const skill = await themeSkill();
   const instruction = '**Load design first.** Before designing a theme or writing page layouts, call `agent_plugin_ui_ux_design({"skill":"ui-ux-design"})`';
   const position = skill.indexOf(instruction);
-  assert.ok(position >= 0 && position < skill.indexOf("\n## "), "tovu-theme: load design before the procedure");
+  assert.ok(position >= 0, "tovu-theme must name the design instruction");
+  assert.ok(position < skill.indexOf("\n## "), "tovu-theme: load design before the procedure");
   // site-import's skill says "the plugin that provides `ui-design`"; Tovu's overlay names it.
   const guidance = await importGuidance();
   const designCall = guidance.indexOf('`load_agent_plugin` and `pluginId`');
-  assert.ok(designCall >= 0 && designCall < guidance.indexOf("\n## "), "site-import's Tovu guidance: load design before the procedure");
+  assert.ok(designCall >= 0, "site-import must name the design loader");
+  assert.ok(designCall < guidance.indexOf("\n## "), "site-import's Tovu guidance: load design before the procedure");
   const guide = await readFile(path.join(PLUGINS_ROOT, "how-tovu-works", "skills", "how-tovu-works", "SKILL.md"), "utf8");
   assert.ok(guide.includes('Load Tovu plugin guidance with `load_agent_plugin` and `pluginId`, plus `skill` or `file` as needed.'), "the guide uses the portable Tovu loader");
   const topics = JSON.parse(await readFile(path.join(PLUGINS_ROOT, "how-tovu-works", "tovu-site-guide.json"), "utf8"));
-  assert.ok(topics.topics.find((topic: { id: string }) => topic.id === "how-tovu-works-themes")?.explanation
-    .includes('Load Tovu plugin guidance with load_agent_plugin and pluginId, plus skill or file as needed.'), "the packaged themes topic names the shared loader");
+  const themeTopic = topics.topics.find((topic: { id: string }) => topic.id === "how-tovu-works-themes");
+  assert.ok(themeTopic);
+  assert.ok(themeTopic.explanation.includes('Load Tovu plugin guidance with load_agent_plugin and pluginId, plus skill or file as needed.'), "the packaged themes topic names the shared loader");
 });
 
 test("Part C discovers the active theme through the site profile, rather than treating the theme list as an active id", async () => {
@@ -135,7 +163,9 @@ test("a picture or URL match rebuilds the design system: no layered override sty
   const extract = skill.slice(skill.indexOf("## C2"), skill.indexOf("## C3")).replace(/\s+/g, " ");
   assert.match(extract, /\*\*A picture or screenshot as the source\.\*\*[^]*`theme_import_file_from_url`/);
   const topics = JSON.parse(await readFile(path.join(PLUGINS_ROOT, "how-tovu-works", "tovu-site-guide.json"), "utf8"));
-  const themes: string = topics.topics.find((topic: { id: string }) => topic.id === "how-tovu-works-themes")?.explanation ?? "";
+  const themeTopic = topics.topics.find((topic: { id: string }) => topic.id === "how-tovu-works-themes");
+  assert.ok(themeTopic);
+  const themes: string = themeTopic.explanation;
   for (const rule of ["a URL, screenshot or picture", "load_agent_plugin with pluginId tovu-theme", "Part C", "rebuild the design system",
     "instead of layering an override stylesheet", "replace the starter's fonts", "images already in Media"]) {
     assert.ok(themes.includes(rule), `the site guide's themes topic must say: ${rule}`);
@@ -239,7 +269,8 @@ test("copying a site is modular: every header and footer link list is a menu ren
   const skill = await themeSkill();
   const partC = skill.slice(skill.indexOf("# Part C"));
   const rule = partC.indexOf("**Modular, not a flat copy.**");
-  assert.ok(rule >= 0 && rule < partC.indexOf("## C1"), "the modular rule must sit above C1");
+  assert.ok(rule >= 0, "the modular rule must exist");
+  assert.ok(rule < partC.indexOf("## C1"), "the modular rule must sit above C1");
   const ruleText = partC.slice(rule, partC.indexOf("\n\n", rule));
   for (const part of ["render/partials/nav.html", "render/partials/footer.html", "header nav", "footer column", "legal"]) {
     assert.ok(ruleText.includes(part), `the modular rule must name ${part}`);
@@ -281,14 +312,17 @@ test("Tovuize asks exactly one unchecked static opt-out before either conversion
   assert.equal(card.singleSelect, undefined);
   assert.equal(card.selections, undefined, "the assistant cannot supply the owner's answer");
   assert.equal(card.multiSelect.options[0].checked, undefined);
-  assert.equal((partB.match(/`assistant_ask_choice`/g) ?? []).length, 1);
+  const choices = partB.match(/`assistant_ask_choice`/g);
+  assert.ok(choices);
+  assert.equal(choices.length, 1);
   assert.match(question, /only on `submitted: true`/);
   assert.match(question, /`selections: \[\]` selects\s+B2/);
   assert.match(question, /`selections: \["static"\]` selects B3/);
   assert.match(question, /Cancellation, expiry, no answer or ambiguous\s+free text stops conversion/);
   const surveyAt = partB.indexOf("## Survey");
   const choiceAt = partB.indexOf("## B1");
-  assert.ok(surveyAt >= 0 && choiceAt >= 0, "Part B keeps both the survey and the one choice");
+  assert.ok(surveyAt >= 0, "Part B keeps the survey");
+  assert.ok(choiceAt >= 0, "Part B keeps the one choice");
   assert.ok(surveyAt < choiceAt, "the read-only survey now precedes the single choice card");
   assert.match(partB, /ask no plugin-enabling question, second scope question or second activation approval/);
 });

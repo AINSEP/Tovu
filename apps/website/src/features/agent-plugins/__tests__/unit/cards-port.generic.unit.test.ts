@@ -14,6 +14,7 @@ interface TestResource { readonly kind: 'test-resource'; readonly identity: symb
 test('a concrete non-UI resource flows through the generic card builder and wait callback unchanged', async () => {
   const resource: TestResource = { kind: 'test-resource', identity: Symbol('host card') };
   const rendered: TestResource[] = [];
+  const signIns: Array<{ signInUrl: string }> = [];
   const specs: (SurfaceCardSignInSpec & SurfaceCardSignInState)[] = [];
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: 'mcp-ui' });
   const cards: AgentPluginCardsPort<TestResource> = {
@@ -25,7 +26,7 @@ test('a concrete non-UI resource flows through the generic card builder and wait
       assert.equal(required.toolId, 'other_connect');
       const built: TestResource = required.card({ state: 'waiting', signInUrl: 'https://example.test/sign-in', exchangeId: 'exchange' });
       rendered.push(built);
-      return required.connect({ signal: required.ctx.signal, showSignIn: async () => {} });
+      return required.connect({ signal: required.ctx.signal, showSignIn: async input => { signIns.push(input); } });
     },
   };
   const result = await waitAtAgentPluginSignInCardWithPorts({ cards, surfaceExchanges,
@@ -33,12 +34,18 @@ test('a concrete non-UI resource flows through the generic card builder and wait
     pluginId: 'other-plugin', pluginDisplayName: 'Other Plugin', toolId: 'other_connect',
     buildCard: spec => buildAgentPluginConnectCardWithPorts({ spec, cards, identity: { uriNamespace: 'other-host/connect', toolId: 'other_connect', app: { appName: 'other-host-app', appVersion: '2' } } }),
     missingEmitterMessage: 'Other host has no channel.', skippedResult: () => ({ status: 'not-connected', reason: 'cancelled' }),
-    connect: async () => ({ status: 'connected' }),
+    connect: async ({ showSignIn }) => {
+      await showSignIn({ signInUrl: 'https://example.test/sign-in' });
+      return { status: 'connected' };
+    },
   });
   assert.deepEqual(result, { status: 'connected' });
   assert.equal(rendered.length, 1);
   assert.equal(rendered[0], resource);
-  assert.equal(specs[0]?.uri, 'ui://other-host/connect/other-plugin');
-  assert.deepEqual(specs[0]?.app, { appName: 'other-host-app', appVersion: '2' });
-  assert.equal(specs[0]?.toolId, 'other_connect');
+  assert.deepEqual(signIns, [{ signInUrl: 'https://example.test/sign-in' }]);
+  assert.equal(specs.length, 1);
+  assert.ok(specs[0]);
+  assert.equal(specs[0].uri, 'ui://other-host/connect/other-plugin');
+  assert.deepEqual(specs[0].app, { appName: 'other-host-app', appVersion: '2' });
+  assert.equal(specs[0].toolId, 'other_connect');
 });

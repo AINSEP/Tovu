@@ -1,5 +1,4 @@
 import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
-import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import { mcpTestPort, credentialTestPort } from "../fixtures/connection-service-ports.js";
 import type { AgentPluginOAuthPort } from "@jini-ai/agent-plugins/site/service-ports";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
@@ -67,7 +66,8 @@ function fakeOAuth(repo: InMemoryExternalMcpServerRepo, authorizationUrl: string
   return {
     async beginConnect({ serverId }) {
       const existing = await repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId });
-      if (existing) await repo.upsert({ ...existing, oauthStatus: "pending" });
+      assert.ok(existing, "the host must provision this server before starting OAuth");
+      await repo.upsert({ ...existing, oauthStatus: "pending" });
       return { kind: "redirect_required", authorizationUrl, expiresAt: "2026-09-27T00:10:00.000Z" };
     },
     isSignInRefusal: ({ error }) => error instanceof ExternalMcpValidationError || error instanceof OAuthError,
@@ -96,13 +96,38 @@ function htmlOf(emission: SurfaceEmission): string {
   return (emission.payload.resource as { resource: { text: string } }).resource.text;
 }
 
+/** Preserve the caller's environment so URL fixtures cannot affect the next connection test. */
+function overridePublicUrl({ env, value }: { env: NodeJS.ProcessEnv; value: string | undefined }, _options = {}) {
+  const previous = env.TOVU_PUBLIC_URL;
+  if (value === undefined) delete env.TOVU_PUBLIC_URL;
+  else env.TOVU_PUBLIC_URL = value;
+  return () => {
+    if (previous === undefined) delete env.TOVU_PUBLIC_URL;
+    else env.TOVU_PUBLIC_URL = previous;
+  };
+}
+
+for (const previous of [undefined, "https://original.example"] as const) {
+  test(`public URL fixtures restore ${previous === undefined ? "an absent variable" : "the original origin"} after overrides`, () => {
+    const env: NodeJS.ProcessEnv = { UNRELATED: "preserved" };
+    if (previous !== undefined) env.TOVU_PUBLIC_URL = previous;
+    const original = { ...env };
+    const restore = overridePublicUrl({ env, value: "https://temporary.example" });
+    assert.deepEqual(env, { UNRELATED: "preserved", TOVU_PUBLIC_URL: "https://temporary.example" });
+    restore();
+    assert.deepEqual(env, original);
+    const restoreDeleted = overridePublicUrl({ env, value: undefined });
+    assert.deepEqual(env, { UNRELATED: "preserved" });
+    restoreDeleted();
+    assert.deepEqual(env, original);
+  });
+}
+
 test("agent_plugin_connect: an HTTP listener with no public URL emits only the hosted hop path and keeps an absolute redirect URI", async (t) => {
   const store = makeStoreDeps();
-  const previousOrigin = process.env.TOVU_PUBLIC_URL;
-  delete process.env.TOVU_PUBLIC_URL;
+  t.after(overridePublicUrl({ env: process.env, value: undefined }));
   const origin = "http://127.0.0.1:4567";
   const hopPath = `/api/admin/v1/workspaces/${WORKSPACE_ID}/mcp-servers/widget/oauth/sign-in`;
-  t.after(() => { if (previousOrigin === undefined) delete process.env.TOVU_PUBLIC_URL; else process.env.TOVU_PUBLIC_URL = previousOrigin; });
   const originalOAuth = fakeOAuth(store.repo, origin + hopPath);
   const beginInputs: unknown[] = [];
   const oauth: AgentPluginOAuthPort = { ...originalOAuth, beginConnect: async input => { beginInputs.push(input); return originalOAuth.beginConnect(input); } };
@@ -220,7 +245,8 @@ test("connect_token_only_uses_plugin_card_without_oauth", async () => {
       cards += 1;
       assert.equal(input.pluginId, "widget-store");
       assert.deepEqual(input.ctx, ctx, "the credential flow receives the frozen execution context");
-      assert.equal(options?.emitSurface, emitSurface);
+      assert.ok(options);
+      assert.equal(options.emitSurface, emitSurface);
       return { saved: true, next: "The account is connected." };
     },
   });
@@ -274,7 +300,8 @@ for (const decision of ['confirm', 'cancel'] as const) {
       cards++; const html = htmlOf(emission);
       assert.match(html, /list_items/); assert.match(html, /write_item/);
       assert.equal((await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: 'widget' }))!.enabled, false);
-      const exchangeId = html.match(/__exchangeId"\s*:\s*"([^"]+)"/)?.[1]; assert.ok(exchangeId);
+      const exchange = html.match(/__exchangeId"\s*:\s*"([^"]+)"/); assert.ok(exchange);
+      const exchangeId = exchange[1]; assert.ok(exchangeId);
       exchanges.deliver({ exchangeId, principalId: PRINCIPAL_ID, params: { decision } }, { toolId: 'agent_plugin_connect' });
     } });
     assert.equal(cards, 1); assert.equal(result.status, decision === 'confirm' ? 'connected' : 'not-connected');
@@ -375,7 +402,9 @@ test("agent_plugin_connect: a skipped stdio helper does not block its OAuth serv
   assert.deepEqual(starts, ["widget"]);
   assert.equal(emissions.length, 1);
   assert.equal(await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: "helper" }), null);
-  assert.equal((await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: "widget" }))?.provisionedByPluginId, "widget-store");
+  const provisioned = await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: "widget" });
+  assert.ok(provisioned);
+  assert.equal(provisioned.provisionedByPluginId, "widget-store");
   assert.equal(surfaces.surfaceExchanges.size(), 0);
 });
 
@@ -564,7 +593,9 @@ test("agent_plugin_connect: an already signed-in OAuth row gets the plugin's dec
     const before = (await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: 'widget' }))!;
     assert.equal(before.enabled, false, 'retained sign-in never grants before the click');
     const html = htmlOf(emission);
-    const exchangeId = html.match(/__exchangeId"\s*:\s*"([^"]+)"/)?.[1];
+    const exchange = html.match(/__exchangeId"\s*:\s*"([^"]+)"/);
+    assert.ok(exchange);
+    const exchangeId = exchange[1];
     assert.ok(exchangeId); assert.match(html, /list_things/); assert.match(html, /make_thing/);
     exchanges.deliver({ exchangeId, principalId: PRINCIPAL_ID, params: { decision: 'confirm' } }, { toolId: 'agent_plugin_connect' });
   } });
@@ -574,36 +605,37 @@ test("agent_plugin_connect: an already signed-in OAuth row gets the plugin's dec
   assert.equal(emissions.length, 1, "exactly one fixed access approval card");
   const row = (await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: "widget" }))!;
   assert.equal(row.enabled, true);
-  assert.deepEqual(JSON.parse(row.allowedToolNames ?? "[]"), ["list_things", "make_thing"]);
-  assert.deepEqual(JSON.parse(row.writeAllowedToolNames ?? "[]"), ["make_thing"]);
+  assert.ok(row.allowedToolNames);
+  assert.ok(row.writeAllowedToolNames);
+  assert.deepEqual(JSON.parse(row.allowedToolNames), ["list_things", "make_thing"]);
+  assert.deepEqual(JSON.parse(row.writeAllowedToolNames), ["make_thing"]);
   assert.equal(rosterNotifications, 2, "the approved grant and the existing provisioning refresh each notify the assistant's tool list");
 });
 
 test("agent_plugin_connect resolves the installed package without an injected resolver", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "connect-installed-"));
-  const previous = process.env.TOVU_AGENT_PLUGINS_DIR;
-  process.env.TOVU_AGENT_PLUGINS_DIR = dir;
   try {
-    await seedBundledAgentPlugins({ layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }), workspaceId: WORKSPACE_ID, sourceRoot: bundledSource.root });
+    await seedBundledAgentPlugins({ layout: resolveAgentPluginLayout({ siteDir: dir }, { env: {} }), workspaceId: WORKSPACE_ID, sourceRoot: bundledSource.root });
     // Bundled plugins seed disabled; this resolver test starts after the operator enables Supabase.
     await agentPluginActivations.setAgentPluginActivation({
-      workspaceRoot: resolveAgentPluginLayout({ siteDir: dir }).forWorkspace({ workspaceId: WORKSPACE_ID }).root,
+      workspaceRoot: resolveAgentPluginLayout({ siteDir: dir }, { env: {} }).forWorkspace({ workspaceId: WORKSPACE_ID }).root,
       pluginId: "supabase", enabled: true, actor: PRINCIPAL_ID,
     });
     const store = makeStoreDeps();
     const emissions: SurfaceEmission[] = [];
     const result = await runAgentPluginConnect(baseDeps(store, {
+      agentPluginLayout: resolveAgentPluginLayout({ siteDir: dir }, { env: {} }),
       externalMcpOAuth: fakeOAuth(store.repo, "https://mcp.supabase.com/authorize"),
     }), { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) }, fakeCtx(emissions), "supabase");
     assert.deepEqual(result, { status: "waiting-for-sign-in" });
     const row = await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: "supabase" });
     assert.ok(row);
     assert.equal(row.provisionedByPluginId, "supabase");
-    assert.match(row.url ?? "", /^https:\/\/mcp\.supabase\.com\/mcp/);
+    assert.ok(row.url);
+    assert.match(row.url, /^https:\/\/mcp\.supabase\.com\/mcp/);
     assert.equal(row.oauthStatus, "pending");
     assert.equal(emissions.length, 1);
   } finally {
-    if (previous === undefined) delete process.env.TOVU_AGENT_PLUGINS_DIR; else process.env.TOVU_AGENT_PLUGINS_DIR = previous;
     await forceRemove(dir);
   }
 });
@@ -631,7 +663,8 @@ test("agent_plugin_connect: signed-in servers recover their tools while another 
     if (!html.includes('Allow access for')) { cardSent(); return; }
     accessCards++;
     assert.equal((await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: 'widget' }))!.enabled, false);
-    const exchangeId = html.match(/__exchangeId"\s*:\s*"([^"]+)"/)?.[1]; assert.ok(exchangeId);
+    const exchange = html.match(/__exchangeId"\s*:\s*"([^"]+)"/); assert.ok(exchange);
+    const exchangeId = exchange[1]; assert.ok(exchangeId);
     exchanges.deliver({ exchangeId, principalId: PRINCIPAL_ID, params: { decision: 'confirm' } }, { toolId: 'agent_plugin_connect' });
   } });
   try {
@@ -745,7 +778,8 @@ for (const mode of ["provisioning-refused", "ownership-changed"] as const) {
       let reads = 0;
       store.repo.findByServerId = async input => {
         const row = await find(input);
-        return row && ++reads > 1 ? { ...row, url: otherUrl, provisionedByPluginId: "other-plugin" } : row;
+        assert.ok(row, "the fixture starts from an installed row");
+        return ++reads > 1 ? { ...row, url: otherUrl, provisionedByPluginId: "other-plugin" } : row;
       };
     }
     const starts: string[] = [];
@@ -762,8 +796,9 @@ for (const mode of ["provisioning-refused", "ownership-changed"] as const) {
     assert.deepEqual(starts, []);
     assert.deepEqual(emissions, []);
     const row = await store.repo.findByServerId({ workspaceId: WORKSPACE_ID, serverId: "widget" });
-    assert.equal(row?.url, otherUrl);
-    assert.equal(row?.provisionedByPluginId, "other-plugin");
+    assert.ok(row);
+    assert.equal(row.url, otherUrl);
+    assert.equal(row.provisionedByPluginId, "other-plugin");
     assert.equal(surfaces.surfaceExchanges.size(), 0);
   });
 }
@@ -777,9 +812,7 @@ for (const [label, configured, expected] of [
   ["a malformed TOVU_PUBLIC_URL is treated as absent", "not a url", "https://derived.example/api/mcp-servers/oauth/callback/widget"],
 ] as const) {
   test(`agent_plugin_connect: ${label}`, async (t) => {
-    const previous = process.env.TOVU_PUBLIC_URL;
-    process.env.TOVU_PUBLIC_URL = configured;
-    t.after(() => { if (previous === undefined) delete process.env.TOVU_PUBLIC_URL; else process.env.TOVU_PUBLIC_URL = previous; });
+    t.after(overridePublicUrl({ env: process.env, value: configured }));
     const store = makeStoreDeps();
     const original = fakeOAuth(store.repo, "https://mcp.example.com/authorize");
     const redirects: Array<string | undefined> = [];
@@ -795,9 +828,7 @@ for (const [label, configured, expected] of [
 }
 
 test("agent_plugin_connect: no configured or derived origin leaves the redirect to the OAuth service", async (t) => {
-  const previous = process.env.TOVU_PUBLIC_URL;
-  process.env.TOVU_PUBLIC_URL = "mailto:ops@example.com";
-  t.after(() => { if (previous === undefined) delete process.env.TOVU_PUBLIC_URL; else process.env.TOVU_PUBLIC_URL = previous; });
+  t.after(overridePublicUrl({ env: process.env, value: "mailto:ops@example.com" }));
   const store = makeStoreDeps();
   const original = fakeOAuth(store.repo, "https://mcp.example.com/authorize");
   const inputs: unknown[] = [];
@@ -812,7 +843,7 @@ test("agent_plugin_connect: no configured or derived origin leaves the redirect 
 test("agent_plugin_connect: an OAuth validation refusal becomes a ToolInputError; any other failure propagates unchanged", async () => {
   const boom = new Error("network down");
   for (const [thrown, expected] of [
-    [new ExternalMcpValidationError("redirect URI is not allowed", "redirectUri"), (err: unknown) => err instanceof ToolInputError && /redirect URI is not allowed/.test((err as Error).message)],
+    [new ExternalMcpValidationError("redirect URI is not allowed", "redirectUri"), (err: unknown) => { assert.ok(err instanceof ToolInputError); assert.match(err.message, /redirect URI is not allowed/); return true; }],
     [boom, (err: unknown) => err === boom],
   ] as const) {
     const store = makeStoreDeps();
@@ -832,7 +863,7 @@ test("agent_plugin_connect: a server key with no usable connection id is refused
   await assert.rejects(runAgentPluginConnect(baseDeps(store, {
     externalMcpOAuth: { ...oauth, beginConnect: async (input) => { beginCalls += 1; return oauth.beginConnect(input); } },
     resolveInstalledPlugin: async () => ({ servers: { "!!!": OAUTH_SERVER } }),
-  }), freshSurfaces(), fakeCtx([]), "widget-store"), (err: unknown) => err instanceof ToolInputError && /'!!!' connection could not be set up/.test((err as Error).message));
+  }), freshSurfaces(), fakeCtx([]), "widget-store"), (err: unknown) => { assert.ok(err instanceof ToolInputError); assert.match(err.message, /'!!!' connection could not be set up/); return true; });
   assert.equal(beginCalls, 0);
 });
 
@@ -870,12 +901,9 @@ test("agent_plugin_connect: default poll timing still reports a connection obser
 
 test("defaultResolveInstalledAgentPlugin returns null for a plugin this workspace never installed", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "connect-not-installed-"));
-  const previous = process.env.TOVU_AGENT_PLUGINS_DIR;
-  process.env.TOVU_AGENT_PLUGINS_DIR = dir;
   try {
-    assert.equal(await defaultResolveInstalledAgentPlugin({ workspaceId: WORKSPACE_ID, pluginId: "never-installed", agentPluginLayout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }), ...installedPluginDeps }), null);
+    assert.equal(await defaultResolveInstalledAgentPlugin({ workspaceId: WORKSPACE_ID, pluginId: "never-installed", agentPluginLayout: resolveAgentPluginLayout({ siteDir: dir }, { env: {} }), ...installedPluginDeps }), null);
   } finally {
-    if (previous === undefined) delete process.env.TOVU_AGENT_PLUGINS_DIR; else process.env.TOVU_AGENT_PLUGINS_DIR = previous;
     await forceRemove(dir);
   }
 });
@@ -924,14 +952,18 @@ test("OAuth validation classification is supplied by the port before any card op
     const oauth: AgentPluginOAuthPort = {
       ...fakeOAuth(store.repo, "unused"),
       beginConnect: async () => { throw failure; },
-      isSignInRefusal: ({ error }) => { classifiedErrors.push(error); return classified || error instanceof OAuthError; },
+      isSignInRefusal: ({ error }) => { classifiedErrors.push(error); return classified; },
     };
     await assert.rejects(runAgentPluginConnect(baseDeps(store, {
       externalMcpOAuth: oauth,
       resolveInstalledPlugin: async () => ({ servers: { widget: OAUTH_SERVER } }),
-    }), freshSurfaces(), fakeCtx(emissions), "widget-store"), (error: unknown) => classified
-      ? error instanceof ToolInputError && error.message === `${failure.message}. Sign-in could not start; no sign-in card was opened. Use the plugin's secure key card with credential_save if it offers one. Do not ask the person to restart Tovu.`
-      : error === failure);
+    }), freshSurfaces(), fakeCtx(emissions), "widget-store"), (error: unknown) => {
+      if (classified) {
+        assert.ok(error instanceof ToolInputError);
+        assert.equal(error.message, `${failure.message}. Sign-in could not start; no sign-in card was opened. Use the plugin's secure key card with credential_save if it offers one. Do not ask the person to restart Tovu.`);
+      } else assert.equal(error, failure);
+      return true;
+    });
     assert.deepEqual(classifiedErrors, [failure]);
     assert.deepEqual(emissions, []);
   }
