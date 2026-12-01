@@ -711,7 +711,7 @@ async function openSiteWindow({ siteDir, ctx }: { siteDir: string; ctx: SiteOpen
   siteLifecycle?.manualStart({ siteDir }, {});
   return openSiteWindowWith({ siteDir, ctx, ports: {
     openSites,
-    startSiteBackend: ({ siteDir: dir, ctx: openCtx }, openOptions = {}) => siteBackend.startSiteBackend({ siteDir: dir, ctx: openCtx }, openOptions),
+    startSiteBackend: siteBackend.startSiteBackend,
     sitePartition, readSiteName, acquirePartition: ({ siteDir: dir }) => desktopPartitions.acquireSiteWindow({ siteDir: dir }),
     createWindow: ({ url, title, partition }) => createWindow({ url }, { title, partition }),
     recordSiteClosed: ({ registryPath, siteDir: dir, pid }) => siteChildRegistry.recordClosed({ registryDir: registryPath, key: dir }, { pid }),
