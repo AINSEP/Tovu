@@ -5,7 +5,7 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { OverviewTab } from "@jini-ai/devops/deploy/react/OverviewTab";
-import type { DeploymentOverviewController } from "../hooks/use-deployment-overview.hooks";
+import type { DeploymentOverviewController } from "@jini-ai/devops/deploy/react";
 import type { AdminDeploymentOverview } from "@jini-ai/admin/deployment/api/deployment-api.types";
 
 /**
@@ -37,7 +37,7 @@ function snapshotFixture(overrides: Partial<AdminDeploymentOverview> = {}): Admi
   };
 }
 
-function controllerFixture(overrides: Partial<DeploymentOverviewController> = {}): DeploymentOverviewController {
+function controllerFixture(overrides: Partial<DeploymentOverviewController<AdminDeploymentOverview>> = {}): DeploymentOverviewController<AdminDeploymentOverview> {
   return { snapshot: snapshotFixture(), error: null, t: fakeT, ...overrides };
 }
 

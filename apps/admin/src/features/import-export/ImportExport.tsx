@@ -14,7 +14,7 @@ import { type Translate } from '@jini-ai/core/text';
  * backup card, whose flow lives here because it has no other screen (`GitBackupCard.tsx`).
  */
 
-export interface ImportExportProps {
+interface ImportExportProps {
   /** Injected in tests; the panel uses the locale-bound translator otherwise. */
   useTranslate?: () => Translate;
   /** Injected in tests; the live Git backup controller otherwise. */
@@ -23,7 +23,7 @@ export interface ImportExportProps {
   useTransferTranslate?: () => Translate;
   /** Injected in tests; whether this deployment has a Sites section, otherwise. */
   useSitesAvailable?: () => boolean;
-  /** The `?tab=` query value from `panels.tsx` (`null` when absent). See `resolveImportExportTabId`. */
+  /** The `?tab=` query value from `panels.tsx` (`null` when absent). The Jini screen falls back to Export. */
   tabId?: string | null;
 }
 
@@ -34,6 +34,6 @@ export function ImportExport({
   useSitesAvailable = useWiredSitesSectionAvailable,
   tabId,
 }: ImportExportProps = {}) {
-  return <ImportExportScreen {...(tabId === undefined ? {} : { tabId })} useTranslate={useTranslate} useGitBackup={useGitBackup} useTransferTranslate={useTransferTranslate} useSitesAvailable={useSitesAvailable} SiteExportTab={SiteExportTab} SiteImportTab={SiteImportTab} agentHandle={agentHandle} navigate={navigate}
+  return <ImportExportScreen tabId={tabId ?? null} useTranslate={useTranslate} useGitBackup={useGitBackup} useTransferTranslate={useTransferTranslate} useSitesAvailable={useSitesAvailable} SiteExportTab={SiteExportTab} SiteImportTab={SiteImportTab} agentHandle={agentHandle} navigate={navigate}
     handleLabels={{ export: "Switch to the Export tab — make a .tovu.zip of this site and manage its share links", import: "Switch to the Import tab — import a share link, a .tovu.zip or a live website" }} />;
 }

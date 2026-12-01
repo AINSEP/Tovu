@@ -12,14 +12,8 @@ import type { IntegrationDeliveriesPort } from "@jini-ai/integrations/react/webh
  * delivery log — see `integration-deliveries-port.hooks.ts` for why the split exists.
  */
 
-/** The live implementation, as a module-level singleton — matches `integrations/jini-admin/redirects-ports.ts`'s
- *  `redirectsHostPorts`. */
-export const defaultIntegrationDeliveriesPort: IntegrationDeliveriesPort = {
-  listIntegrationDeliveries: ({ subscriptionId }, _optional = {}) => integrationsApi.listIntegrationDeliveries({ subscriptionId }),
-};
-
 /** Seed state for {@link createFakeIntegrationDeliveriesPort}. */
-export interface FakeIntegrationDeliveriesPortOptions {
+interface FakeIntegrationDeliveriesPortOptions {
   deliveries?: AdminWebhookDeliveryResponse[];
 }
 
@@ -53,5 +47,5 @@ export function createFakeIntegrationDeliveriesPort(
 export function useWiredIntegrationDeliveries({ subscriptionId }: { subscriptionId: string }, _optional = {}): IntegrationDeliveriesController {
   const locale = useAdminLocale();
   const t = ({ key }: { key: string }, _optional = {}): string => defaultT({ locale, key });
-  return useIntegrationDeliveries({ subscriptionId: subscriptionId, port: defaultIntegrationDeliveriesPort, t: t, queryHooks: { useFetchQuery }, describeApiError });
+  return useIntegrationDeliveries({ subscriptionId: subscriptionId, port: integrationsApi, t: t, queryHooks: { useFetchQuery }, describeApiError });
 }

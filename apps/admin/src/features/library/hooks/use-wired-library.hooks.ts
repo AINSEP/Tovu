@@ -24,7 +24,7 @@ const renderMarkdownToSafeHtml = (markdown: string): string => renderMarkdown({ 
  *
  * @complexity O(rows).
  */
-export function translateLibrarySizeRefusals(
+function translateLibrarySizeRefusals(
   { uploads, t, maxBytes }: { uploads: LibraryController["uploads"]; t: (key: string) => string; maxBytes: number },
   _optional: Record<string, never> = {},
 ): LibraryController["uploads"] {

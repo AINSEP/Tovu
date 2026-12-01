@@ -13,11 +13,11 @@ const refresh: IdentityRefreshPort = {
     if (contentRefreshApplies({ scope, resource: MEMBERS_RESOURCE })) onRefresh();
   } }),
 };
-export type MembersController = Omit<JiniController, "stateFor"> & {
+type MembersController = Omit<JiniController, "stateFor"> & {
   locale: string;
   stateFor: (required: { id: string }, optional?: Record<string, never>) => ReturnType<JiniController["stateFor"]>;
 };
-export interface MembersDependencies { port: MembersPort }
+interface MembersDependencies { port: MembersPort }
 
 /** Bind Tovu transport, translated copy and agent refresh to the shared controller. */
 export function useMembers({ port }: MembersDependencies, _optional: Record<string, never> = {}): MembersController {
