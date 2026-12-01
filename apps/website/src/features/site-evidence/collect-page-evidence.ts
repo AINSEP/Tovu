@@ -13,7 +13,6 @@ import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 /** Required Tovu origin and browser ports, plus the requested site-relative paths. */
 export type CollectPageEvidenceDeps = Omit<Parameters<typeof collectDiagnosticEvidence>[0], "originRegistry" | "observationPolicy"> & {
   readonly originRegistry: OriginRegistryPort;
-  readonly paths: readonly string[];
 };
 
 /** Redacts one evidence string with Tovu's secret-only policy; never logs the raw value. */
