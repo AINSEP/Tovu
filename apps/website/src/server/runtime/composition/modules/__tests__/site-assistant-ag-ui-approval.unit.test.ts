@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import test from "node:test";
 import express, { type Response } from "express";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
-import { VISITOR_TOOL_REFUSAL } from "#src/assistant/site/visitor-executor";
+import { VISITOR_TOOL_REFUSAL } from "#src/assistant/site/visitor-confirmation-gate";
 
 import { createVisitorAgUiResume, type HeldVisitorApproval } from "#src/assistant/site/visitor-ag-ui-resume";
 import type { VisitorConfirmations } from "#src/assistant/site/visitor-confirmations";

@@ -20,7 +20,7 @@ import { createVisitorPageCapabilities, VISITOR_PAGE_CAPABILITIES, type VisitorP
  * ## Default deny, preserved exactly
  *
  * ADR-054 chose the closed switch deliberately: "an unknown tool name cannot resolve to anything."
- * `capabilities` below is a `Map` built from a fixed, literal array and the named guide port. T1
+ * `capabilities` below is a fixed, literal array plus the named guide port. T1
  * registers only these reviewed contracts in a private Jini registry: no dynamic loading or
  * config-driven capability list (explicit REQ-0 non-goal). Site policy selects eligible contracts;
  * it cannot make another tool eligible. No admin registry, plugin loader, credentials, invoker or
@@ -51,15 +51,14 @@ import { createVisitorPageCapabilities, VISITOR_PAGE_CAPABILITIES, type VisitorP
  * a translator that calls `invoke()` with the right `caller` value — it requires no change to the
  * capability list at all, which is REQ-0's success test.
  */
-import type { ClientDirective } from "@jini-ai/core/contracts/site/client-directives";
 import { createSiteAssistantTools, SITE_ASSISTANT_TOOL_SCHEMAS, type SiteAssistantToolDeps } from "./tools.js";
-import { createVisitorExecutor, type VisitorCapabilityContract, type VisitorExecutionPorts, type VisitorExecutor } from "./visitor-executor.js";
-import { VISITOR_TOOL_PRESENTATION } from "./visitor-tool-presentation.js";
+import { createVisitorExecutor, type VisitorCapabilityContract, type VisitorToolOutcome, type VisitorExecutor } from "./visitor-executor.js";
+import type { VisitorExecutionPorts } from "./visitor-execution-ports.js";
 
 /** Owner's site-guide brief adds one explicitly named read-only seam. This does not accept a
  * plugin catalog or arbitrary capability names; the host supplies an anonymous-safe guide only.
  * Effective names contain only reviewed visitor capabilities. */
-export interface PublicSiteGuidePort {
+interface PublicSiteGuidePort {
   readonly inputSchema: Readonly<Record<string, unknown>>;
   readonly run: (input: { input: unknown; availableTools?: readonly string[] }, options?: Record<string, never>) => Promise<unknown>;
 }
@@ -78,22 +77,7 @@ export type SiteAssistantCallerClass = "anonymous-visitor";
 export interface SiteCapabilityInvocation {
   readonly name: string; readonly input: unknown; readonly caller: SiteAssistantCallerClass;
 }
-export type SiteCapabilityOutcome =
-  | {
-      readonly kind: "ok";
-      readonly result: unknown;
-      /** Human confirmation uses a separate channel from model-facing results. Machine page
-       * invocations travel only through the frontend session, never the transcript: adapters
-       * must not conflate what the model was told with what the visitor may authorize. */
-      readonly directive?: ClientDirective;
-    }
-  /** Unknown capability OR a known capability not granted to `caller` — both share one outcome
-   * kind and uniform text so probing cannot distinguish them (see file header). */
-  | { readonly kind: "refused"; readonly reason: string }
-  /** Jini returns a handler error message or terminal status, rather than the original exception.
-   * The execution wrapper reports original handler errors server-side before Jini normalizes them;
-   * the route presents a safe error id. Cancelled calls instead become silent refusals. */
-  | { readonly kind: "error"; readonly error: unknown };
+export type SiteCapabilityOutcome = VisitorToolOutcome;
 /** Eligibility is explicit on every reviewed contract. T1 replaces the shared PUBLIC_READ_ONLY
  * caller set with `visitorOfferable: true` and one anonymous-only check in the executor, keeping
  * "which callers can reach this surface" a single visible fact instead of copies that can drift. */
@@ -106,12 +90,11 @@ type SiteCapability = VisitorCapabilityContract;
  * `createSiteAssistantTools`'s own existing per-request lifetime, so no capability here is shared
  * across workspaces or requests.
  */
-function buildCapabilities({ tools }: { tools: ReturnType<typeof createSiteAssistantTools> }, _options = {}): ReadonlyMap<string, SiteCapability> {
-  const entries: readonly SiteCapability[] = [
+function buildCapabilities({ tools }: { tools: ReturnType<typeof createSiteAssistantTools> }, _options = {}): SiteCapability[] {
+  return [
     {
       name: "search_published_entries",
       visitorOfferable: true,
-      ...VISITOR_TOOL_PRESENTATION.search_published_entries,
       // Content owners return model-facing values; the registry envelope keeps those separate
       // from human-only confirmation directives and delegated machine page calls.
       execute: async ({ input }, _options = {}) => ({ result: await tools.search_published_entries(input as { query?: unknown }) }),
@@ -119,18 +102,15 @@ function buildCapabilities({ tools }: { tools: ReturnType<typeof createSiteAssis
     {
       name: "get_published_entry",
       visitorOfferable: true,
-      ...VISITOR_TOOL_PRESENTATION.get_published_entry,
       execute: async ({ input }, _options = {}) => ({ result: await tools.get_published_entry(input as { slug?: unknown }) }),
     },
     {
       name: "list_categories",
       visitorOfferable: true,
-      ...VISITOR_TOOL_PRESENTATION.list_categories,
       execute: async (_required, _options = {}) => ({ result: await tools.list_categories({}) }),
     },
 
   ];
-  return new Map(entries.map((capability) => [capability.name, capability]));
 }
 
 export interface SiteCapabilityRegistry {
@@ -154,20 +134,19 @@ export function createSiteCapabilityRegistry(deps: SiteAssistantToolDeps, option
   siteGuide?: PublicSiteGuidePort; visitorExecution?: VisitorExecutionPorts; page?: VisitorPageTools;
 } = {}): SiteCapabilityRegistry {
   const tools = createSiteAssistantTools(deps);
-  const capabilities = new Map(buildCapabilities({ tools }));
+  const capabilities = buildCapabilities({ tools });
   let schemas: SiteCapabilityRegistry['schemas'] = SITE_ASSISTANT_TOOL_SCHEMAS;
   if (options.page && options.visitorExecution) {
-    for (const capability of createVisitorPageCapabilities({ deps, page: options.page })) capabilities.set(capability.name, capability);
+    capabilities.push(...createVisitorPageCapabilities({ deps, page: options.page }));
     schemas = [...schemas, ...VISITOR_PAGE_CAPABILITIES.map(capability => ({ name: capability.id, description: capability.description, parameters: { ...capability.inputSchema } }))];
   }
   if (options.siteGuide) {
     const guide = options.siteGuide;
-    capabilities.set("site_guide", { name: "site_guide", visitorOfferable: true,
-      ...VISITOR_TOOL_PRESENTATION.site_guide,
+    capabilities.push({ name: "site_guide", visitorOfferable: true,
       execute: async ({ input }, _options = {}) => ({ result: await guide.run({ input, availableTools: await executor.availableToolNames({}) }) }) });
     schemas = [...schemas, { name: "site_guide", description: "Read-only overview or explain(topic) of the capabilities granted to this visitor. Administrator topics and private site facts are unavailable.", parameters: guide.inputSchema }];
   }
-  const executor = createVisitorExecutor({ capabilities: [...capabilities.values()] }, { ports: options.visitorExecution });
+  const executor = createVisitorExecutor({ capabilities }, { ports: options.visitorExecution });
   if (options.visitorExecution) schemas = schemas.filter(schema => executor.isAdvertised({ toolId: schema.name }));
-  return { schemas, invoke: (invocation, optional = {}) => executor.invoke(invocation, optional) };
+  return { schemas, invoke: executor.invoke };
 }

@@ -190,7 +190,7 @@ test("createSiteRouteDeps prelude: store open, then the awaited workspace, deny 
   indexOfAnchor(functionBody(readCode("server/runtime/composition/site-deps/site-keys-members.ts"), "export function composeSiteKeysMembers("), "const siteAssistantSecretKeyring = new EnvOrFileKeyring(");
   const normalize = indexOfAnchor(body, "await normalizeSiteVaultAtBoot(");
   const credentials = indexOfAnchor(body, "composeAssistantCredentials(");
-  indexOfAnchor(functionBody(readCode("server/runtime/composition/site-deps/assistant-credentials.ts"), "export function composeAssistantCredentials("), "const siteAssistantCredentialRepo = new SqliteSiteAssistantCredentialRepo(");
+  indexOfAnchor(functionBody(readCode("server/runtime/composition/site-deps/assistant-credentials.ts"), "export function composeAssistantCredentials("), "const siteAssistantCredentialRepo = new SqlSiteAssistantCredentialRepo(");
   assert.ok(keyring < normalize && normalize < credentials, "vault normalization must finish before credential consumers are constructed");
 });
 

@@ -72,8 +72,6 @@ const EXPECTED_SOURCES: Readonly<Record<string, Readonly<Record<string, unknown>
   chartCatalogManifests: componentCatalogQuery,
   buildToolCatalogQuery: toolCatalogQuery,
   listToolCatalogEntries: toolCatalogQuery,
-  withToolAttemptAudit: toolAuditPreset,
-  withToolFailureRecovery: toolRecoveryPreset,
   constrainPrincipalToReadOnlyTools: readOnlyConstraint,
   withReadOnlyToolConstraint: readOnlyConstraint,
   createAssistantToolExecutor: toolRecoveryPreset,

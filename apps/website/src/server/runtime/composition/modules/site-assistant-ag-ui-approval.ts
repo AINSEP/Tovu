@@ -4,7 +4,7 @@ import type { FrontendHookInput } from "@jini-ai/core/contracts/site/daemon-http
 import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
 import { VISITOR_APPROVAL_EXPIRED, type HeldVisitorApproval, type VisitorAgUiResume } from "#src/assistant/site/visitor-ag-ui-resume";
 import type { VisitorConfirmations } from "#src/assistant/site/visitor-confirmations";
-import { VISITOR_TOOL_REFUSAL } from "#src/assistant/site/visitor-executor";
+import { VISITOR_TOOL_REFUSAL } from "#src/assistant/site/visitor-confirmation-gate";
 import { allowsVisitorRequestOrigin } from "#src/assistant/site/visitor-request-origin";
 import type { RateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
 import { resolveClientIp } from "#src/contracts/core/rate-limit/rate-limit";

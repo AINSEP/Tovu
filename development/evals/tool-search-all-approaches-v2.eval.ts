@@ -20,7 +20,7 @@ import { buildToolCatalogQuery } from "../../apps/website/src/assistant/tool-cat
 import { currentToolIdFor } from "../../apps/website/src/assistant/content-read-tool.js";
 import { HELD_OUT_V2 } from "./tool-search-heldout-v2.js";
 import { HYDE_PROMPT_EXPANSIONS_V2 } from "./tool-search-hyde-prompt-expansions-v2.js";
-import { DOC2QUERY } from "../../apps/website/src/assistant/tool-search-doc2query.js";
+import { nativeToolMetadata } from "../../apps/website/src/contracts/core/tool-metadata/index.js";
 import Database from "better-sqlite3";
 import { ensureToolCatalogTables, reseedToolCatalog, searchToolCatalog } from "@jini-ai/registry/tool-catalog/sqlite";
 
@@ -127,7 +127,7 @@ function buildDoc2queryCatalog(descriptors: ReturnType<ReturnType<typeof buildEv
   reseedToolCatalog({
     db: doc2Db,
     entries: descriptors.map((d) => {
-      const qs = DOC2QUERY[d.id];
+      const qs = nativeToolMetadata.queries[d.id];
       return {
         id: d.id,
         description: qs ? `${d.description ?? ""} — ${qs.join(" ")}` : (d.description ?? ""),

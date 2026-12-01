@@ -31,7 +31,8 @@ import { InMemoryMediaProviderCredentialRepo } from "@jini-ai/cms/media/site/pro
 import { InMemoryKeyring } from "../../webhooks/keyring.env.js";
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
-import { assertRiskMetadataIsWirable, buildAssistantToolRegistrations } from "../../../assistant/tool-registrations.js";
+import { buildAssistantToolRegistrations } from "../../../assistant/tool-registrations.js";
+import { assertRiskMetadataIsWirable } from "../../../assistant/__tests__/fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
 import { persistImportedMedia } from "../../media-import/tool-registrations.js";

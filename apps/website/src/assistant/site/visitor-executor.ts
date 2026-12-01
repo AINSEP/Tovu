@@ -1,24 +1,17 @@
-export type { VisitorExecutionPorts } from "./visitor-execution-ports.js";
 import type { VisitorExecutionPorts } from "./visitor-execution-ports.js";
 /** Tovu's anonymous execution adapter. No admin registry, catalog, invoker or plugin port exists. */
 import type { ToolRegistration } from "@jini-ai/core";
 import { createToolRegistry } from "@jini-ai/core";
 import { createToolExecutor, type ToolExecutionResult } from "@jini-ai/daemon";
 import { withToolAttemptAudit } from "@jini-ai/daemon/tool-audit";
-import type { ToolAttemptAuditSink } from "@jini-ai/core/contracts/site/daemon-tool-audit";
 import { EMPTY_VISITOR_TOOL_POLICY, resolveVisitorToolChoice, VISITOR_TOOL_CALLS_PER_TURN } from "../../contracts/site-assistant/visitor-tools.js";
-import type { VisitorToolPolicy, VisitorToolPresentation } from "@jini-ai/core/contracts/site/site-assistant-visitor-tools-management";
-import type { VisitorToolBudgets } from "./visitor-tool-budgets.js";
-import type { VisitorConfirmations } from "./visitor-confirmations.js";
-import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
-
+import type { VisitorToolPolicy } from "@jini-ai/core/contracts/site/site-assistant-visitor-tools-management";
 
 import type { ClientDirective } from "@jini-ai/core/contracts/site/client-directives";
 
+import { createVisitorConfirmationGate, VisitorPlanRefused, VISITOR_TOOL_REFUSAL } from "./visitor-confirmation-gate.js";
 
-import { createVisitorConfirmationGate, VisitorPlanRefused } from "./visitor-confirmation-gate.js";
-
-export interface VisitorCapabilityContract extends VisitorToolPresentation {
+export interface VisitorCapabilityContract {
   readonly name: string;
   /** A site grant never adds eligibility: the reviewed contract must explicitly opt in. */
   readonly visitorOfferable: true;
@@ -27,9 +20,6 @@ export interface VisitorCapabilityContract extends VisitorToolPresentation {
   readonly requiresConfirmation?: (required: { input: unknown }) => boolean;
   readonly execute: (required: { input: unknown; context?: Parameters<ToolRegistration['handler']>[0] }, optional?: Record<string, never>) => Promise<{ readonly result: unknown; readonly directive?: ClientDirective }>;
 }
-
-/** Uniform visitor-safe refusal keeps denied and unknown capabilities indistinguishable. */
-export const VISITOR_TOOL_REFUSAL = "I can't help with that request here.";
 
 export type VisitorToolOutcome =
   | { readonly kind: "ok"; readonly result: unknown; readonly directive?: ClientDirective }

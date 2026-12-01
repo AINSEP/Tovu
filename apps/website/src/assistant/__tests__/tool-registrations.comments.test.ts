@@ -29,9 +29,7 @@ import { createCommentWriteService } from "@jini-ai/cms/comments";
 import { ensureCommentsSettingDefinitions } from "@jini-ai/cms/comments/site/settings";
 import type { CommentRecord } from "@jini-ai/cms/comments";
 import { InMemoryPrincipalRepo } from "@jini-ai/user-management/server";
-import {
-  assertRiskMetadataIsWirable,
-} from "../tool-registrations.js";
+import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
 import { contributeCommentsTools } from "../../features/comments/tool-registrations.js";

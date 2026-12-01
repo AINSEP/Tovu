@@ -26,7 +26,8 @@ import {
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { EgressRefusedError, type HttpClientPort, type HttpRequest, type HttpResponse } from "../../../platform/http/index.js";
 import { invokeRegisteredTool } from "../../../assistant/__tests__/fixtures/execute-registered-tool.js";
-import { assertRiskMetadataIsWirable, buildAssistantToolRegistrations } from "../../../assistant/tool-registrations.js";
+import { buildAssistantToolRegistrations } from "../../../assistant/tool-registrations.js";
+import { assertRiskMetadataIsWirable } from "../../../assistant/__tests__/fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
 import { contributeMediaImportTools, mediaImportAgentToolCatalog, withCallerSafeEgressRefusal } from "../tool-registrations.js";

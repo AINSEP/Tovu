@@ -46,7 +46,6 @@ export { resolveBoundedHistory } from "./site/history.js";
 export type { SiteAssistantHistoryTurn } from "./site/history.js";
 
 export { resolveSiteAssistantMode } from "./site/mode.js";
-export type { SiteAssistantMode, SiteAssistantModeResolution } from "./site/mode.js";
 
 // ---------------------------------------------------------------------------------------------
 // B — Assistant Settings & Credentials (admin CRUD + shared public-runtime read)
@@ -83,7 +82,7 @@ export type {
 // ADR-006 rule-of-two in-memory adapter — `apps/website/src/server/runtime/composition/app.ts`'s hermetic composition root.
 export { InMemorySiteAssistantCredentialRepo } from "./site-credential-store.memory.js";
 
-// `db/sqlite/site-credential-repo.sqlite.ts` picks up `SiteAssistantCredentialRepoPort`/
+// `assistant/site-credential-repo.ts` picks up `SiteAssistantCredentialRepoPort`/
 // `SiteAssistantCredentialRecord` from here too — the port type genuinely belongs to this domain
 // (sealed keys, masked views), not to `db`; see the trace report §3.2 for why that direction is
 // correct hexagonal shape, not a defect to fix.

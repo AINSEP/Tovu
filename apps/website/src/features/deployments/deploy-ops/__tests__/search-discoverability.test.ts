@@ -14,7 +14,7 @@ import { installFirstPartyToolContributors } from "../../../../server/runtime/co
 import { buildAssistantToolRegistrations } from "../../../../assistant/tool-registrations.js";
 import { toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 import { buildToolCatalogQuery } from "../../../../assistant/tool-catalog-query.js";
-import { DOC2QUERY } from "../../../../assistant/tool-search-doc2query.js";
+import { nativeToolMetadata } from "../../../../contracts/core/tool-metadata/index.js";
 import { KNOWN_GAPS } from "#src/assistant/__tests__/fixtures/tool-search-known-gaps";
 
 const contributions = {
@@ -37,8 +37,8 @@ test("deploy ops owner phrasings rank in the top three of the real full catalog"
   for (const id of ALL_CHAT_DELETE_TOOLS.allowedToolIds) assert.equal(offCatalog.describe({ id }), null, `${id} must be hidden by default`);
 
   for (const id of ["deployment_ops_status", "deployment_ops_logs", "deployment_ops_wait", "deployment_ops_list_targets", "deployment_ops_deploy", "deployment_ops_list_secrets", "deployment_ops_set_secret", "deployment_ops_unset_secret"]) {
-    assert.equal((DOC2QUERY[id] ?? []).length >= 4, true, `missing questions for ${id}`);
-    for (const query of DOC2QUERY[id]!) assert.equal(catalog.search({ query }, { limit: 3 }).some(hit => hit.id === id), true, `${id}: ${query}: ${JSON.stringify(catalog.search({ query }, { limit: 3 }).map(h => h.id))}`);
+    assert.equal((nativeToolMetadata.queries[id] ?? []).length >= 4, true, `missing questions for ${id}`);
+    for (const query of nativeToolMetadata.queries[id]!) assert.equal(catalog.search({ query }, { limit: 3 }).some(hit => hit.id === id), true, `${id}: ${query}: ${JSON.stringify(catalog.search({ query }, { limit: 3 }).map(h => h.id))}`);
   }
   const hits = catalog.search({ query: "is my hosted app up" }, { limit: 100 }).map(h => h.id);
   assert.equal(hits.includes("deployment_ops_status"), true);

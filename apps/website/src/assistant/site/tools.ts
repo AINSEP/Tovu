@@ -23,7 +23,7 @@
  * anonymous traffic and every draft/trashed row in the workspace. There is no query-level fallback
  * to lean on here.
  *
- * That predicate is not reimplemented in this file. `readPublished()` below calls
+ * That predicate is not reimplemented in this file. `readAnonymousPublishedPosts()` calls
  * `deps.listPublishedPosts` — INJECTED (see `SiteAssistantToolDeps.listPublishedPosts`'s own doc),
  * not statically imported from `features/post` — but wired at the one production composition root
  * (`apps/website/src/server/runtime/composition/modules/site-assistant.ts`) to the real `features/post`'s own `listPublishedPosts`, the
@@ -40,9 +40,8 @@
  * `SiteAssistantToolDeps.listPublishedPosts`'s doc); it does not weaken this guarantee, because the
  * composition root still passes the real function, never a reimplementation. Note what this file
  * still deliberately does NOT do: call `deps.postRepo.list()` directly and filter (or trust a caller
- * to have filtered) — every post/page read goes through `readPublished()`, so there is exactly one call site in
- * this file that decides what "public" means, and it defers that decision to the one place in the
- * codebase that already owns it. Category enumeration instead uses the site's live taxonomy catalog,
+ * to have filtered) — every post/page read goes through `readAnonymousPublishedPosts()`, which
+ * delegates visibility to its shared owner. Category enumeration uses the site’s live taxonomy catalog,
  * because categories exist independently of whether any post/page has been published or tagged.
  */
 
@@ -70,7 +69,7 @@ import { readAnonymousPublishedPosts, type AnonymousPublishedPostDeps, type List
  *  (only `status` and `updatedAt`). Calling this field `publishedAt` would tell the model something
  *  the database does not actually know — a post's `updatedAt` can move on any later edit, published
  *  or not, so this is honestly "last changed," not "went live." */
-export interface PublicEntrySummary {
+interface PublicEntrySummary {
   readonly slug: string;
   readonly title: string;
   readonly updatedAt: string;
@@ -78,7 +77,7 @@ export interface PublicEntrySummary {
   readonly type: string;
 }
 
-export interface PublicEntryDetail extends PublicEntrySummary {
+interface PublicEntryDetail extends PublicEntrySummary {
   /** Plain text, never the raw Tiptap JSON — the model gets prose, not a document tree. */
   readonly text: string;
 }
@@ -172,27 +171,6 @@ function entryText(post: PostRecord): string {
 export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options = {}) {
   const limit = deps.maxResults ?? DEFAULT_MAX_RESULTS;
 
-  /**
-   * One place that decides what "public" means for post/page reads, so those tools cannot disagree
-   * — and so this file agrees with the public site itself, not just with its own idea of "public".
-   *
-   * `PostRepoPort.list()` returns every row in the workspace regardless of status or trash state
-   * (see this file's header) — there is no query-level filter to push down here, unlike the
-   * `entries`/`EntryListPort` model this file used before. `listPublishedPosts` applies
-   * `status === "published" && !isTrashed(row)` (a positive match on the one allowed status, never
-   * `!== "draft"`, which would admit every status added to the union tomorrow; `isTrashed` is
-   * independent of `status`, since trashing only stamps `deletedAt`) — that predicate is therefore
-   * the publish-state enforcement standing between anonymous traffic and hidden content, not a second pass
-   * on top of a query-level one. It just now lives in `features/post/post.ts`, reused rather than
-   * copied — see this file's header for why that reuse is load-bearing, not tidiness.
-   *
-   * Proven by test: a fake `PostRepoPort` that returns drafts and trashed rows alongside published
-   * ones is still withheld here. The shared read also applies the members owner’s anonymous decision.
-   */
-  async function readPublished(): Promise<PostRecord[]> {
-    return readAnonymousPublishedPosts({ deps });
-  }
-
   return {
     /**
      * Substring match over title and slug. Not a ranked search engine — it is the honest primitive
@@ -202,7 +180,7 @@ export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options =
      */
     async search_published_entries(input: { query?: unknown }, _optional = {}): Promise<{ entries: readonly PublicEntrySummary[]; truncated: boolean; more?: string }> {
       const query = typeof input?.query === "string" ? input.query.trim().toLowerCase() : "";
-      const entries = await readPublished();
+      const entries = await readAnonymousPublishedPosts({ deps });
       const matched = query.length === 0
         ? entries
         : entries.filter(
@@ -228,7 +206,7 @@ export function createSiteAssistantTools(deps: SiteAssistantToolDeps, _options =
       const slug = typeof input?.slug === "string" ? input.slug.trim() : "";
       if (slug.length === 0) return { error: "slug is required" };
 
-      const entries = await readPublished();
+      const entries = await readAnonymousPublishedPosts({ deps });
       const found = entries.find((e) => e.slug === slug);
       // Same response for "does not exist" and "exists but is not published/is trashed" —
       // distinguishing them would confirm the existence of hidden content to anyone who can guess a

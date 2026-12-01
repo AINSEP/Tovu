@@ -136,9 +136,7 @@ export function buildToolCatalogQuery(
   return {
     /** Release the owned FTS connection when its principal's last live run ends. O(1). */
     dispose() { if (db.open) db.close(); },
-    search({ query }, { limit = 10 } = {}) {
-      return catalog.search({ query }, { limit });
-    },
+    search: catalog.search,
     describe({ id }, { visibleToolIds } = {}) {
       const snapshot = catalog.current();
       const entry = snapshot.query.describe({ id });
@@ -157,11 +155,7 @@ export function buildToolCatalogQuery(
 /** One registered tool as the catalog presents it: its id, the `source` domain `search_tools`
  *  reports, and the authored description with folded search vocabulary stripped — what
  *  `describe_tool` returns for the id, minus the input schema. */
-export interface ToolCatalogEntry {
-  readonly id: string;
-  readonly source: string;
-  readonly description: string;
-}
+export type ToolCatalogEntry = Pick<DescribedEntry, "id" | "source" | "description">;
 
 /**
  * Reads `registry.list({})` NOW and returns every tool as a {@link ToolCatalogEntry} — the reader each

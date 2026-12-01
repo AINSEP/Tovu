@@ -17,7 +17,7 @@ import { buildEvalToolRegistry, fakeEvalRouteDeps } from "./tool-search-eval-reg
 import { currentToolIdFor } from "../../apps/website/src/assistant/content-read-tool.js";
 import { HELD_OUT_V2 } from "./tool-search-heldout-v2.js";
 import { HYDE_PROMPT_EXPANSIONS_V2 } from "./tool-search-hyde-prompt-expansions-v2.js";
-import { DOC2QUERY } from "../../apps/website/src/assistant/tool-search-doc2query.js";
+import { nativeToolMetadata } from "../../apps/website/src/contracts/core/tool-metadata/index.js";
 import { indexedDescriptionFor } from "../../apps/website/src/assistant/tool-search-keywords.js";
 import { writeFileSync } from "node:fs";
 
@@ -29,7 +29,7 @@ const registry = buildEvalToolRegistry(fakeEvalRouteDeps());
 
 const tools = registry.list({}).map((d) => {
   const base = d.description ?? "";
-  const d2q = DOC2QUERY[d.id];
+  const d2q = nativeToolMetadata.queries[d.id];
   return {
     id: d.id,
     // Three document variants, matching the three index configurations the BM25 evals score.

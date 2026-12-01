@@ -55,8 +55,6 @@ export { parseRunStartContextRef } from "./run-start-context.js";
 export { buildPageContextPromptBlock } from "./run-page-context.js";
 export { buildComponentCatalogQuery, chartCatalogManifests } from "./component-catalog-query.js";
 export { buildToolCatalogQuery, listToolCatalogEntries } from "./tool-catalog-query.js";
-export { withToolAttemptAudit } from "./tool-audit-preset.js";
-export { withToolFailureRecovery } from "./tool-recovery-preset.js";
 export { constrainPrincipalToReadOnlyTools, withReadOnlyToolConstraint } from "./read-only-tool-constraint.js";
 export { createAssistantToolExecutor } from "./tool-recovery-preset.js";
 export {

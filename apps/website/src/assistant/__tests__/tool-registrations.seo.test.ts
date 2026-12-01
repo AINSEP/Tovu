@@ -36,10 +36,8 @@ import { toolMetadata as seoToolMetadata } from "@jini-ai/core/tool-metadata/seo
 import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content-read";
 import { contributeSeoTools } from "@jini-ai/cms/seo/site/tool-registrations";
 
-import {
-  assertRiskMetadataIsWirable,
-  buildAssistantToolRegistrations,
-} from "../tool-registrations.js";
+import { buildAssistantToolRegistrations } from "../tool-registrations.js";
+import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 import { buildPostRecord } from "#src/features/post/__tests__/post-record.fixture";
 import { InMemoryEventBus, InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";

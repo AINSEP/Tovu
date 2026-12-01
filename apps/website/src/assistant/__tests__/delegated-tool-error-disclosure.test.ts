@@ -7,11 +7,8 @@ import { delegatedToolExecuteRoute, type DelegatedToolsHttpDeps } from "@jini-ai
 
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createAssistantToolExecutor } from "../tool-recovery-preset.js";
-import {
-  delegatedToolErrorDisclosure,
-  describeDelegatedInternalError,
-  type DelegatedInternalErrorContext,
-} from "../tool-recovery-preset.js";
+import { delegatedToolErrorDisclosure, type DelegatedInternalErrorContext } from "../tool-recovery-preset.js";
+import { describeDelegatedInternalError } from "./fixtures/tool-recovery.js";
 import { createRecordingReporter } from "@jini-ai/core/errors/testing";
 import type { LogDiagnosticRecord } from "@jini-ai/core/primitives";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";

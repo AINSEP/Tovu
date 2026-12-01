@@ -146,9 +146,7 @@ import { widgetsAgentToolCatalog } from "@jini-ai/cms/widgets";
 import type { ContentTypeRecord } from "@jini-ai/cms/content-types";
 import { createRouteDeps } from "../../server/runtime/composition/app.js";
 import { buildToolCatalogQuery } from "../tool-catalog-query.js";
-import {
-  assertRiskMetadataIsWirable,
-} from "../tool-registrations.js";
+import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
 import { installFirstPartyToolContributors } from "../../server/runtime/composition/tool-catalog-manifest.js";
