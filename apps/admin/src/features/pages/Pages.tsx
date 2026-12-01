@@ -39,23 +39,12 @@ const PAGES_SORTING: PagesListSorting<AdminPost> = {
 
 const PAGES_PATHS: PagesListPaths = { pageAdminPath, pagePublicPath, siteUrl };
 
-/** Hands the Theme Pages controller's own fields to this app's `ThemePagesTab` — the same
- *  field-by-field mapping the screen used to do inline before it moved to `@jini-ai/admin`. */
-function BoundThemePagesTab({ controller, t }: { controller: ThemePagesController; t: Translate }) {
-  return (
-    <ThemePagesTab
-      pages={controller.pages}
-      activeThemeId={controller.activeThemeId}
-      error={controller.error}
-      savingPageId={controller.savingPageId}
-      setPagePublished={controller.setPagePublished}
-      t={t}
-    />
-  );
+/** Passes the shared controller into the host's Theme Pages tab. */
+function BoundThemePagesTab({ controller, t }: { controller: ThemePagesController; t: Translate }, _options = {}) {
+  return <ThemePagesTab {...controller} t={t} />;
 }
 
-export interface PagesProps {
-  hooks?: { usePagesHook: typeof useWiredPages; useThemePagesHook: typeof useWiredThemePages };
+interface PagesProps {
   /**
    * Dependency injection seam for tests — the same convention `@jini-ai/ui`'s `CustomSelect` uses
    * for `useCustomSelect`, and `features/posts/Posts.tsx`'s `usePostsHook`.
@@ -63,36 +52,18 @@ export interface PagesProps {
    * Defaulted to the real hook, so production callers (`panels.tsx`) pass nothing and behave
    * exactly as before. A test supplies a stub and drives this component through any state —
    * mid-delete, load failure, empty list — without module mocking, a fake `fetch`, or waiting on a
-   * real request. That matters here specifically: this screen has no unit test today.
+   * real request.
    */
   usePagesHook?: typeof useWiredPages;
   /** Same DI seam as `usePagesHook`, for the Theme Pages tab's own data source. */
   useThemePagesHook?: typeof useWiredThemePages;
 }
 
-/**
- * Resolves `Pages`'s two injectable-seam props to their real implementations when a caller passes
- * none — same `??`-avoidance idiom `MenuEditor.tsx`'s `orEmpty`/`AssistantDock.tsx`'s/`App.tsx`'s
- * resolver groups use (2026-08-14, DI migration sweep's complexity follow-up): ESLint's
- * cyclomatic-complexity rule counts a default parameter value inside a function's OWN body as one
- * of that function's own branches — a call out to a separately-scoped resolver does not. Only
- * these two data-fetching seams are touched; `Pages`'s local `activeTab` chrome state (owner
- * ruling, see that declaration's own comment in `@jini-ai/admin/pages/Pages`) is untouched by this
- * pass.
- */
-function resolvePagesHook({ override }: { override: typeof useWiredPages | undefined }, _options = {}): typeof useWiredPages {
-  return override ?? useWiredPages;
-}
-function resolveThemePagesHook({ override }: { override: typeof useWiredThemePages | undefined }, _options = {}): typeof useWiredThemePages {
-  return override ?? useWiredThemePages;
-}
-
-export function Pages(props: PagesProps) {
-  const { hooks = { usePagesHook: resolvePagesHook({ override: props.usePagesHook }), useThemePagesHook: resolveThemePagesHook({ override: props.useThemePagesHook }) } } = props;
+export function Pages({ usePagesHook = useWiredPages, useThemePagesHook = useWiredThemePages }: PagesProps, _options = {}) {
   return (
     <JiniPages
-      usePagesHook={hooks.usePagesHook}
-      useThemePagesHook={hooks.useThemePagesHook}
+      usePagesHook={usePagesHook}
+      useThemePagesHook={useThemePagesHook}
       ThemePagesTab={BoundThemePagesTab}
       PublishSectionButton={PublishSectionButton}
       ServerLabel={ServerLabel}

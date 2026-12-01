@@ -14,7 +14,7 @@ import type { AdminPost } from "@jini-ai/admin/posts/api/posts-api.types";
  * (2026-10-21); `fakePage` now requires `id`.
  */
 
-const { createFakePagesPort } = await import("../pages-dependencies.hooks");
+const { createFakePagesPort } = await import("@/features/pages/__tests__/support/pages-fake-port");
 
 const PAGE: AdminPost = {
   id: "page-1",

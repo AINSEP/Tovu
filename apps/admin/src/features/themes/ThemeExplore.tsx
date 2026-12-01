@@ -1,3 +1,4 @@
+import type { ThemePagePublishState } from "../pages/lib/theme-page-publish-state";
 import { createThemePublishClick } from "./ThemeExplore.hooks";
 import { themeExplorePreviewMode, useThemeExplorePreview, type ThemeExplorePreviewMode } from "./hooks/use-theme-explore-preview.hooks";
 import { WiredThemePreviewReloadButton } from "./ThemePreviewReloadButton";
@@ -27,7 +28,6 @@ import {
   type ThemeExploreDetail,
   type ThemeExploreFile,
   type ThemeFileGroup,
-  type ThemeExplorePublishState,
   type ThemeExploreView,
 } from "./hooks/use-theme-explore.hooks";
 import { useThemeExploreFullscreen } from "./ThemeExplore.hooks";
@@ -987,7 +987,7 @@ function ThemeExplorePublishToggle({
   fileLabel,
   t,
 }: {
-  state: ThemeExplorePublishState;
+  state: ThemePagePublishState;
   publishing: boolean;
   setPagePublished: (published: boolean) => Promise<void>;
   fileLabel: string;

@@ -5,7 +5,6 @@ import {
   homeFallbackPublishReason,
   lockedPublishReason,
   themePageCollisionMessage,
-  themePagePath,
   themePagePublicLinkState,
   themePagePublishState,
 } from "../lib/theme-page-publish-state";
@@ -72,20 +71,6 @@ describe("themePagePublicLinkState", () => {
       kind: "live",
       path: "/pricing",
     });
-  });
-});
-
-describe("themePagePath", () => {
-  // Exercised directly, not only through `themePagePublicLinkState` — that caller's own `index`
-  // check short-circuits before this function is ever reached with `"index"` (see this function's
-  // own doc: the id `theme.pages` uses internally is not the id the site actually routes it at), so
-  // its `"index"` branch has no path through the one production call site at all.
-  it("maps 'index' to the root path, not '/index'", () => {
-    expect(themePagePath({ pageId: "index" })).toBe("/");
-  });
-
-  it("maps any other page id to its own leading-slash path", () => {
-    expect(themePagePath({ pageId: "about" })).toBe("/about");
   });
 });
 

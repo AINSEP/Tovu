@@ -12,7 +12,7 @@ import { useMenuPageLinkFields, useMenuTargetEditor } from "@jini-ai/admin/scree
  *
  * STAYS-HOST (host composition): binds the host's wired hook, `@jini-ai/ui` tab strip and routes.
  */
-export interface MenuEditorProps {
+interface MenuEditorProps {
   menuId: string | null;
   /** The host must inject the controller hook that owns this editor's leave guard. */
   useMenuEditorHook: (required: { menuId: string | null }) => MenuEditorController;

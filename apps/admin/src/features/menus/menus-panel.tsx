@@ -7,7 +7,7 @@ import { PublishSectionButton } from "../publish-content/publish-section-button-
  * @file The Menus list panel: `@jini-ai/admin`'s `Menus` screen bound to this host's wired list
  * hook, its section publish control and its `/admin/menus` routes.
  */
-export interface MenusPanelProps {
+interface MenusPanelProps {
   /** Test seam — defaults to the wired hook, so `panels.tsx` passes nothing. */
   useMenusHook?: () => MenusController;
 }

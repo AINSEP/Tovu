@@ -1,3 +1,4 @@
+import { lockedPublishReason } from "../../pages/lib/theme-page-publish-state";
 import { act, renderHook, waitFor } from "@/__tests__/fetch-query-render";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -14,7 +15,6 @@ import {
   dispatchPublishToggle,
   isThemeFileModified,
   loadedFileAfterRename,
-  lockedPublishReason,
   publishToggleTipLabel,
   readOnlyReason,
   requestedSelectionMove,
@@ -2857,15 +2857,15 @@ describe("readOnlyReason", () => {
 
 describe("lockedPublishReason", () => {
   it("reports index as the ON home fallback", () => {
-    expect(lockedPublishReason({ pageLabel: "index", t })).toEqual({ on: true, reason: "Home page fallback — shown at / until one of your pages is set as the home page" });
+    expect(lockedPublishReason({ pageId: "index", t })).toEqual({ on: true, reason: "Home page fallback — shown at / until one of your pages is set as the home page" });
   });
 
   it("reports 404 as always-on", () => {
-    expect(lockedPublishReason({ pageLabel: "404", t })).toEqual({ on: true, reason: "Always published — error page" });
+    expect(lockedPublishReason({ pageId: "404", t })).toEqual({ on: true, reason: "Always published — error page" });
   });
 
   it("reports any other page label as a locked-off template shell", () => {
-    expect(lockedPublishReason({ pageLabel: "blog-post", t })).toEqual({
+    expect(lockedPublishReason({ pageId: "blog-post", t })).toEqual({
       on: false,
       reason: "Not a standalone page — used as a content template",
     });

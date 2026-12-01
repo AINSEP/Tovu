@@ -1,7 +1,8 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { createFakeThemeCanvasPort, ThemeServerResponseError } from "../hooks/theme-canvas-dependencies.hooks";
+import { ThemeServerResponseError } from "../hooks/theme-canvas-dependencies.hooks";
+import { createFakeThemeCanvasPort } from "@/features/pages/__tests__/support/theme-canvas-fake-port";
 import {
   resolveCanvasTemplateChoice,
   templateMarkupUrl,

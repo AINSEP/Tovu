@@ -7,7 +7,7 @@ import { ApiError } from "@/lib/admin-http/request";
 import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-content-refresh-subscription.hooks";
 import { useDirtyGuard, type DirtyGuard, useSettlementGeneration } from "@jini-ai/ui/panel-kit";
-import { homeFallbackPublishReason } from "../../pages/lib/theme-page-publish-state";
+import { homeFallbackPublishReason, lockedPublishReason, type ThemePagePublishState } from "../../pages/lib/theme-page-publish-state";
 import { THEME_FILES_RESOURCE } from "../rules";
 import { subscribeThemePreviewRefresh } from "../theme-preview-refresh";
 import { t as translateThemes } from "../themes-i18n";
@@ -355,14 +355,6 @@ export function readOnlyReason(): string {
 }
 
 /**
- * One of the two states `ThemeExplorePublishToggle` (`ThemeExplore.tsx`) can render — see that
- * component's own doc for what each one looks like.
- */
-export type ThemeExplorePublishState =
-  | { kind: "toggle"; published: boolean }
-  | { kind: "locked"; on: boolean; reason: string };
-
-/**
  * What a click on the publish switch does: a live toggle asks for the opposite of its published
  * state; a locked switch dispatches nothing. Checked on `state.kind` rather than trusting the DOM's
  * "a disabled button doesn't fire click", so no wrapper or simulated click can publish a locked page.
@@ -370,36 +362,10 @@ export type ThemeExplorePublishState =
  * @complexity O(1).
  */
 export function dispatchPublishToggle(
-  { state, setPagePublished }: { state: ThemeExplorePublishState; setPagePublished: (published: boolean) => Promise<void> },
+  { state, setPagePublished }: { state: ThemePagePublishState; setPagePublished: (published: boolean) => Promise<void> },
   _options = {},
 ): void {
   if (state.kind === "toggle") void setPagePublished(!state.published);
-}
-
-/**
- * The reason — and the fixed switch position that goes with it — for a page that EXISTS but can
- * never be independently toggled. `theme.ts`'s `isPublishableThemePageCandidate` returns false for
- * exactly three shapes: `index`/`404` (`NON_ROUTABLE_THEME_PAGE_IDS`) or a declared Post/Page
- * template shell (`ThemeManifest.templates`) — keyed here off the page's own `label` (its id) rather
- * than a server-sent reason string, so this can never drift from that set without both files
- * changing together; `index`/`404` are the only two ids that constant names, so any OTHER label
- * reaching this function is, by construction, the remaining case.
- *
- * `index`/`404` show ON: both are genuinely live and rendered whenever a visitor reaches them (via
- * `/` and the 404 document respectively) regardless of any publish decision — except `index` once a
- * content Page is the home page, which {@link selectedFilePublishState} shows OFF (see
- * `homeFallbackPublishReason`, `features/pages/lib/theme-page-publish-state.ts`) — the switch's fixed
- * position reflects a true fact, same as everywhere else it appears. A declared template shell shows
- * OFF instead, for the opposite reason: it has NO independent public route of its own at all (nobody
- * ever reaches `/blog-post` directly), so showing it "on" would claim a reachability it never has —
- * see `theme.ts`'s own `isStandaloneThemePage` doc for the full three-way split this mirrors.
- *
- * @complexity O(1).
- */
-export function lockedPublishReason({ pageLabel, t }: { pageLabel: string; t: Translate }, _options = {}): { on: boolean; reason: string } {
-  if (pageLabel === "index") return homeFallbackPublishReason({ homePage: null, t });
-  if (pageLabel === "404") return { on: true, reason: t("Always published — error page") };
-  return { on: false, reason: t("Not a standalone page — used as a content template") };
 }
 
 /**
@@ -421,14 +387,14 @@ export function lockedPublishReason({ pageLabel, t }: { pageLabel: string; t: Tr
 export function selectedFilePublishState(
   { file, t }: { file: ThemeExploreFile | undefined; t: Translate },
   _options = {},
-): ThemeExplorePublishState | null {
+): ThemePagePublishState | null {
   if (!file) return null;
   if (file.published !== null) return { kind: "toggle", published: file.published };
   if (file.kind !== "page") return null;
   // `index` is the home fallback: OFF once a content Page is the home page — see
   // `homeFallbackPublishReason` (`features/pages/lib/theme-page-publish-state.ts`).
   if (file.label === "index") return { kind: "locked", ...homeFallbackPublishReason({ homePage: file.collidingContent, t }) };
-  return { kind: "locked", ...lockedPublishReason({ pageLabel: file.label, t }) };
+  return { kind: "locked", ...lockedPublishReason({ pageId: file.label, t }) };
 }
 
 /**
@@ -441,7 +407,7 @@ export function selectedFilePublishState(
  *
  * @complexity O(1).
  */
-export function publishToggleTipLabel({ state, t }: { state: ThemeExplorePublishState; t: Translate }, _optional: Record<string, never> = {}): string {
+export function publishToggleTipLabel({ state, t }: { state: ThemePagePublishState; t: Translate }, _optional: Record<string, never> = {}): string {
   if (state.kind === "locked") return state.reason;
   return t(
     "Whether this page has its own live URL on your site. Theme pages start off, because a theme ships generic placeholder content rather than yours. Turn one on once you've made it your own."

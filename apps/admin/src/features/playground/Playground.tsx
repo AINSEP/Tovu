@@ -1,4 +1,4 @@
-import { createPlaygroundTranslator } from "./Playground.hooks";
+import { t as translateForPlayground } from "./playground-i18n";
 import "../../styles/playground.css";
 import { useAdminLocale } from "../../hooks/use-admin-locale.hooks";
 import { usePlaygroundCanvas } from "./hooks/use-playground-canvas.hooks";
@@ -33,7 +33,7 @@ import { usePlaygroundCanvas } from "./hooks/use-playground-canvas.hooks";
  * appended into it by `RoutedA2uiSurfaceCard`'s portal would be commingled with content this
  * component thinks it owns.
  */
-export interface PlaygroundProps {
+interface PlaygroundProps {
   /** Injectable seam for the canvas render-target-bus registration hook. Defaults to the real
    *  {@link usePlaygroundCanvas}; a test can pass a fake here to exercise `Playground`'s rendering
    *  without driving the real `playground-render-target-bus` module state. */
@@ -44,7 +44,7 @@ export interface PlaygroundProps {
 export function Playground({ usePlaygroundCanvasHook = usePlaygroundCanvas, useAdminLocaleHook = useAdminLocale }: PlaygroundProps = {}) {
   const { registerCanvas } = usePlaygroundCanvasHook();
   const locale = useAdminLocaleHook();
-  const t = createPlaygroundTranslator({ locale });
+  const t = ({ key }: { key: string }, _options = {}): string => translateForPlayground({ locale, key });
 
   return (
     <div className="page">

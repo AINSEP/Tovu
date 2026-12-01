@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useWiredPageEditor, usePageEditor } from "../hooks/use-page-editor.hooks";
 import type { PageEditorController } from "@jini-ai/admin/pages/hooks/use-page-editor.hooks";
-import { createFakePageEditorPort } from "../hooks/page-editor-dependencies.hooks";
-import { createFakeThemeCanvasPort } from "../hooks/theme-canvas-dependencies.hooks";
+import { createFakePageEditorPort } from "@/features/pages/__tests__/support/page-editor-fake-port";
+import { createFakeThemeCanvasPort } from "@/features/pages/__tests__/support/theme-canvas-fake-port";
 import { publishContentRefresh, resetContentRefreshBus } from "@jini-ai/admin/shell/lib/content-refresh-bus";
 import { standingDraftLocalBackup } from "@/lib/shell-collaborators";
 import { PAGES_RESOURCE } from "../rules";
