@@ -9,6 +9,6 @@ import type { AdminExecutionCredentialPort } from "@jini-ai/admin/shell/hooks/ad
 
 /** The live implementation, as a module-level singleton — matches `integrations/jini-admin/redirects-ports.ts`'s `redirectsHostPorts`. */
 export const defaultAdminExecutionCredentialPort: AdminExecutionCredentialPort = {
-  loadAdminExecutionCredential: () => loadAdminExecutionCredential(),
+  loadAdminExecutionCredential,
   saveAdminExecutionCredential: ({ patch }, _options = {}) => saveAdminExecutionCredential(patch),
 };

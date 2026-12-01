@@ -51,11 +51,11 @@ import { DOCK_CHAT_CLEANUP_KIT } from "@/components/AssistantDock/chat-cleanup-k
  */
 export const defaultAssistantChatsPort: AssistantChatsPort = {
   listConversations,
-  createConversation: (_required, { firstMessage } = {}) => createConversation({}, { firstMessage }),
-  renameConversation: ({ id, title }, _options = {}) => renameConversation({ id, title }),
-  deleteConversation: ({ id }, _options = {}) => deleteConversation({ id }),
-  loadMessages: ({ conversationId }, _options = {}) => loadMessages({ conversationId }),
-  saveMessage: ({ conversationId, message }, _options = {}) => saveMessage({ conversationId, message }),
+  createConversation,
+  renameConversation,
+  deleteConversation,
+  loadMessages,
+  saveMessage,
 };
 
 /**
@@ -260,10 +260,10 @@ export function createFakeAssistantChatsPort(options: FakeAssistantChatsPortOpti
 
 /** The live cleanup client (`PATCH /:id`, `cleanup/preview`, `cleanup/apply`, `delete-selected`). */
 export const defaultChatCleanupClient: ChatCleanupClient = {
-  setPinned: ({ id, pinned }) => setConversationPinned({ id, pinned }),
-  preview: ({ before }) => previewChatCleanup({ before }),
-  apply: ({ previewToken }) => applyChatCleanup({ previewToken }),
-  deleteSelected: ({ ids, confirm }) => deleteSelectedConversations({ ids, confirm }),
+  setPinned: setConversationPinned,
+  preview: previewChatCleanup,
+  apply: applyChatCleanup,
+  deleteSelected: deleteSelectedConversations,
 };
 
 /**

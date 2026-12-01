@@ -17,7 +17,7 @@ import { ApiError, authenticatedAdminRequest, describeApiError } from '@/lib/adm
 /** The page's port onto this workspace's consent revisions routes
  * (`apps/website/src/server/inbound/admin-http/routes/consent/routes.ts`, contract in
  * `apps/website/src/features/consent/README.md`). */
-export const defaultConsentRevisionsPort = createConsentRevisionsPort({ request: (required, _optional = {}) => authenticatedAdminRequest(required), workspaceId: WORKSPACE_ID });
+export const defaultConsentRevisionsPort = createConsentRevisionsPort({ request: authenticatedAdminRequest, workspaceId: WORKSPACE_ID });
 
 export const consentErrors: ConsentErrors = {
   /** A stale draft/published revision (HTTP 409): reload and review, never retry over it. */
