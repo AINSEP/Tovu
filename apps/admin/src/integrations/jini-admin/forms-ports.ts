@@ -29,7 +29,7 @@ export function createFormsHostPorts({ transport }: { transport: FormsTransportP
     formsCatalog,
     formsTrash: createHttpFormsTrash({ transport, basePath: `/workspaces/${workspaceId}/trash/items` }),
     formsEvents,
-    formsNavigation: { navigate({ routePath }, options = {}) { navigate({ routePath }, options); } },
+    formsNavigation: { navigate },
   };
 }
 export const formsHostPorts = createFormsHostPorts({ transport: mediaTransport });

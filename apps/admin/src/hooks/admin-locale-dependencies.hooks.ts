@@ -1,5 +1,5 @@
 import { loadLanguage, DEFAULT_LOCALE, LANGUAGE_NAMESPACE } from "../lib/settings-tabs";
-import { subscribeToSettingsRefresh, type SettingsRefreshScope } from "@jini-ai/admin/shell/lib/settings-refresh-bus";
+import { subscribeToSettingsRefresh } from "@jini-ai/admin/shell/lib/settings-refresh-bus";
 import type { AdminLocalePort } from "@jini-ai/admin/shell/hooks/admin-locale-port.hooks";
 import { useAdminLocale } from "@jini-ai/admin/shell/hooks/use-admin-locale.hooks";
 import { useAdminBootScope } from "@jini-ai/admin/shell/lib/admin-boot-scope";
@@ -10,36 +10,21 @@ import { useFetchQuery, useInvalidate } from "@jini-ai/ui/fetch-query";
  * `lib/settings-refresh-bus` — see `admin-locale-port.hooks.ts` for why the split exists.
  */
 
-/** True when a refresh notification names the language namespace, or names no namespace at all
- *  (the bus's "unknown, refresh everything" case — see `settings-refresh-bus.ts`). Lives here, not
- *  in `use-admin-locale.hooks.ts`, because deciding "is this refresh about ME" is exactly the kind
- *  of real-binding-only rule `AdminLocalePort`'s narrowed `subscribeToSettingsRefresh({ listener })`
- *  signature exists to hide from the hook.
- *
- * @complexity O(n) in the refresh's own namespace list (typically 0-1 entries) — not caller-facing.
- */
-function refreshApplies(scope: SettingsRefreshScope): boolean {
-  return scope === null || scope.includes(LANGUAGE_NAMESPACE);
-}
-
 /** Shared fallback for the locale binding and its fake-port tests. */
 export { DEFAULT_LOCALE };
 
 /** The live implementation, as a module-level singleton — matches `theme-pages-dependencies
  *  .hooks.ts`'s `defaultThemePagesPort`. */
 export const defaultAdminLocalePort: AdminLocalePort = {
-  loadLanguage: () => loadLanguage(),
+  loadLanguage,
   subscribeToSettingsRefresh: ({ listener }, _options = {}) =>
     subscribeToSettingsRefresh((scope) => {
-      if (!refreshApplies(scope)) return;
-      listener();
+      if (scope === null || scope.includes(LANGUAGE_NAMESPACE)) listener();
     }),
 };
 
-/** Everything the shared Jini hook needs, bound once: the live port, the one boot-scope provider,
- *  the host's fetch-query hooks, the language key prefix and the English fallback. */
+/** Shared boot scope, cache hooks, language key and fallback; the selected port is supplied below. */
 const hostAdminLocaleArgs = {
-  port: defaultAdminLocalePort,
   useBootScope: useAdminBootScope,
   useFetchQuery,
   useInvalidate,
