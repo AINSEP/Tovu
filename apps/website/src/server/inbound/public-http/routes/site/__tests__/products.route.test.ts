@@ -1,7 +1,8 @@
+import type { RouteDeps } from "#src/server/routes/types";
 import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { resolveStorefrontProducts } from "@jini-ai/cms/public-http/routes/site/products";
 import { createCommerceSiteTestApp as createApp } from "./commerce-site-app.js";
-import { registerProductRoutes, type CommerceSiteAdapterDeps } from "../products.js";
+import { registerProductRoutes } from "../products.js";
 import type { IRouter } from "express";
 import type { CommerceSiteTestDeps } from "./commerce-site-app.js";
 import assert from "node:assert/strict";
@@ -20,7 +21,7 @@ test("product failures reference the same redacted server incident", async (t) =
   const handlers = new Map<string, (req: unknown, res: unknown) => Promise<void>>();
   const app = { get: (route: string, handler: (req: unknown, res: unknown) => Promise<void>) => { handlers.set(route, handler); } } as unknown as IRouter;
   const fail = async (): Promise<never> => { throw new Error("boom tovu_ak_0123456789ab.SECRETSECRETSECRETSECRET"); };
-  registerProductRoutes({ app, deps: { commerceCatalog: { listProducts: fail, findProduct: fail } } as unknown as CommerceSiteAdapterDeps });
+  registerProductRoutes({ app, deps: { commerceCatalog: { listProducts: fail, findProduct: fail } } as unknown as RouteDeps });
   for (const [route, operation, message] of [
     ["/products", "products:catalog", "The product catalog could not be loaded"],
     ["/products/:id", "products:detail", "This product could not be loaded"],
@@ -435,7 +436,7 @@ test('missing product does one point lookup and no theme render or checkout deco
   registerProductRoutes({ app, deps: { commerceCatalog: catalog,
     get themes() { throw new Error('must not render'); }, get commerce() { throw new Error('must not decorate checkout'); },
     resolveActiveThemeId: async () => { throw new Error('must not resolve theme'); },
-  } as unknown as CommerceSiteAdapterDeps });
+  } as unknown as RouteDeps });
   let status = 0, body = '';
   const res = { locals: {}, status(code: number) { status = code; return res; }, type() { return res; }, send(html: string) { body = html; return res; } };
   await handlers.get('/products/:id')!({ params: { id: 'missing' } }, res);

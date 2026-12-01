@@ -160,12 +160,3 @@ function hasProxyMarkerHeaders(
   }
   return false;
 }
-
-/** Emit only a refusal reason, once at boot. @complexity O(1). */
-export function warnOnLocalOwnerSignIn(
-  { env }: { env: Readonly<Record<string, string | undefined>> },
-  { pathExists, warn = console.warn }: { pathExists?: (path: string) => boolean; warn?: (line: string) => void } = {},
-): void {
-  const policy = resolveLocalOwnerSignIn({ env }, { pathExists });
-  if (policy.warning) warn(policy.warning);
-}

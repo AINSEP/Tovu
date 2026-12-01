@@ -18,7 +18,6 @@ import { resolveTrustProxySetting as resolveOverrideOrPlatformHops, type TrustPr
  * The decision itself lives in `@jini-ai/http-kit` (`resolveTrustProxySetting`); this file binds Tovu's env name, host signals and Express.
  */
 
-export type { TrustProxySetting };
 
 /**
  * Decide `trust proxy` from the environment.

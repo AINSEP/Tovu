@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { rejectOversizedJsonBody as rejectHttpOversizedJsonBody } from "@jini-ai/http-kit/middleware";
+import { rejectOversizedJsonBody as rejectHttpOversizedJsonBody, type BodySizeLimitRequired, type BodySizeLimitOptional } from "@jini-ai/http-kit/middleware";
 
 // Generic enforcement and rationale: Jini/packages/http-kit/src/middleware.ts.
 /**
@@ -25,13 +25,6 @@ import { rejectOversizedJsonBody as rejectHttpOversizedJsonBody } from "@jini-ai
  * this file keeps only the Express enforcement and this host's 413 envelope.
  */
 
-export interface BodySizeLimitRequired {
-  /** Maximum allowed serialized body size, in bytes. */
-  maxBytes: number;
-}
-
-export type BodySizeLimitOptional = Record<string, never>;
-
 /**
  * Express middleware factory: responds `413 PAYLOAD_TOO_LARGE` (errors.spec.md's documented
  * code/message) when the already-parsed JSON body's serialized size exceeds `required.maxBytes`,
@@ -45,7 +38,7 @@ export type BodySizeLimitOptional = Record<string, never>;
  * blanket 15 MiB `express.json()` limit, so this is not an unbounded cost.
  */
 export function rejectOversizedJsonBody(
-  { maxBytes }: BodySizeLimitRequired,
+  { maxBytes }: Pick<BodySizeLimitRequired, "maxBytes">,
   optional: BodySizeLimitOptional = {},
 ): RequestHandler {
   return rejectHttpOversizedJsonBody({

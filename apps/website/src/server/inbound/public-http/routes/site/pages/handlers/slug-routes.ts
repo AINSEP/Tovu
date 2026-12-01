@@ -4,6 +4,7 @@ import { listPublishedPosts } from "@jini-ai/cms/posts/post-read";
 import { createMemberAccessResolver } from "@jini-ai/user-management/members/access-resolver";
 import { resolveRenderThemeId } from "@jini-ai/cms/public-http/middleware/render-theme-override";
 import { resolveActiveThemeId } from "@jini-ai/cms/presentation/site/active-theme-id";
+import type { DiscoveredTheme } from "#src/features/theme/theme";
 import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
 import { resolveActiveTheme } from "#src/features/theme/active-theme";
 import { runPostContentPhase, runPreContentPhase } from "#src/platform/routing/index";
@@ -13,7 +14,7 @@ import { resolveRequestedSlug, redirectLookupPath } from "../request-policy.js";
 import { withListingBatch } from "../listing/listing-batch.js";
 import { resolveMemberContextForRequest, decidePostMemberAccess, filterVisiblePosts } from "../render-context/member-access.js";
 import { resolveSiteAssistantWidgetForRequest } from "../render-context/widgets.js";
-import { resolveStaticMenusForRender } from "../render-context/static-menus.js";
+import { resolveStaticMenusForRender, type StaticMenuMap } from "../render-context/static-menus.js";
 import { tryRedirectPhase } from "@jini-ai/cms/public-http/routes/site/pages/redirect-phase";
 import { resolvePerVisitorResponse, sendPublicPage } from "../response.js";
 import { resolveMarketingPageOrOverride, resolvePostAfterMarketingCheck } from "./marketing.js";
@@ -35,7 +36,14 @@ export const registerNestedPathRoute: RouteRegistrar = ({ app, deps: appDeps }, 
 
 /** `GET /:slug`. */
 export const registerSlugRoute: RouteRegistrar = ({ app, deps: appDeps }, _options = {}) =>
-  void app.get("/:slug", asyncRoute({ handler: (req, res, next) => ((deps) => serveSlugPage({
+  void app.get("/:slug", asyncRoute({ handler: (req, res, next) => ((deps) => {
+  const missing = ({ theme, staticMenus }: { theme: DiscoveredTheme | null; staticMenus: StaticMenuMap | undefined }, _optional = {}) => handlePostNotFoundOnSlugRoute({
+      redirect: () => tryRedirectPhase({ phase: "post_content", path: redirectLookupPath({ req }), workspaceId: deps.workspaceId, res, routing: { runPreContentPhase, runPostContentPhase } }),
+      theme, currentPath: req.path, staticMenus, finishStaticTierDocument: input => finishStaticTierDocument({ deps, input }, {}),
+      recordNotFound: () => void captureVisitorEvent({ deps, request: req, name: "site_not_found", properties: { routeTemplate: "/:slug" } }),
+      fallbackHtml: "<h1>404 — page not found</h1><p><a href='/'>Home</a></p>", send: reply => void res.status(reply.status).type("html").send(reply.html),
+    });
+  return serveSlugPage({
     withListingBatch: () => undefined, resolveRequestedSlug: () => resolveRequestedSlug({ req, next }),
     preRedirect: () => tryRedirectPhase({ phase: "pre_content", path: redirectLookupPath({ req }), workspaceId: deps.workspaceId, res, routing: { runPreContentPhase, runPostContentPhase } }),
     context: {
@@ -49,22 +57,12 @@ export const registerSlugRoute: RouteRegistrar = ({ app, deps: appDeps }, _optio
     resolveStaticMenusForRender: required => resolveStaticMenusForRender({ deps, ...required }), resolvePerVisitorResponse: () => resolvePerVisitorResponse({ req, res }),
     resolveMarketingPageOrOverride: (required, optional) => resolveMarketingPageOrOverride({ deps, ...required }, optional),
     resolvePostAfterMarketingCheck: required => resolvePostAfterMarketingCheck({ deps, ...required }), decidePostMemberAccess,
-    handlePostNotFoundOnSlugRoute: ({ theme, staticMenus }) => handlePostNotFoundOnSlugRoute({
-      redirect: () => tryRedirectPhase({ phase: "post_content", path: redirectLookupPath({ req }), workspaceId: deps.workspaceId, res, routing: { runPreContentPhase, runPostContentPhase } }),
-      theme, currentPath: req.path, staticMenus, finishStaticTierDocument: input => finishStaticTierDocument({ deps, input }, {}),
-      recordNotFound: () => void captureVisitorEvent({ deps, request: req, name: "site_not_found", properties: { routeTemplate: "/:slug" } }),
-      fallbackHtml: "<h1>404 — page not found</h1><p><a href='/'>Home</a></p>", send: reply => void res.status(reply.status).type("html").send(reply.html),
-    }),
+    handlePostNotFoundOnSlugRoute: missing,
     renderTemplateBranchIfEligible: (required, optional) => renderTemplateBranchIfEligible({ deps, ...required }, optional),
     renderGenericPostPage: required => renderGenericPostPage({ deps, ...required }), sendPublicPage: required => sendPublicPage({ req, res, deps, ...required }),
     handleSlugRouteError: ({ err, theme, staticMenus, slug }) => handleSlugRouteError({
       err, listing: () => listingBatchNotFound({ req, res, next, workspaceId: deps.workspaceId }),
-      missing: () => handlePostNotFoundOnSlugRoute({
-        redirect: () => tryRedirectPhase({ phase: "post_content", path: redirectLookupPath({ req }), workspaceId: deps.workspaceId, res, routing: { runPreContentPhase, runPostContentPhase } }),
-        theme, currentPath: req.path, staticMenus, finishStaticTierDocument: input => finishStaticTierDocument({ deps, input }, {}),
-        recordNotFound: () => void captureVisitorEvent({ deps, request: req, name: "site_not_found", properties: { routeTemplate: "/:slug" } }),
-        fallbackHtml: "<h1>404 — page not found</h1><p><a href='/'>Home</a></p>", send: reply => void res.status(reply.status).type("html").send(reply.html),
-      }),
+      missing: () => missing({ theme, staticMenus }),
       report: err => reportSiteRenderFault({ detail: `GET /:slug failed (slug=${slug})`, err }), sendFault: () => void res.status(500).type("html").send("<h1>Site error</h1>"),
     }),
-  }))(withListingBatch({ deps: appDeps, req })) }));
+  }); })(withListingBatch({ deps: appDeps, req })) }));

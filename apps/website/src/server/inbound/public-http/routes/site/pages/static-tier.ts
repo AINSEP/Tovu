@@ -1,10 +1,6 @@
 import type { SiteChatSelection } from "../../../http/site/site-chat-markup.js";
-import { buildWidgetHostPorts, READ_ONLY_WIDGET_POST_WRITES } from "#src/features/widgets/deps";
 import type { Request, Response } from "express";
 import type { PublicPostRecord as PostRecord } from "@jini-ai/cms/posts/post";
-import { createPublicPostReader } from "@jini-ai/cms/posts/post-read";
-import type { MemberContext } from "@jini-ai/user-management/members/types";
-import type { MemberAccessResolver } from "@jini-ai/user-management/members/ports";
 // Keep request rendering separate from theme installation, imports, and agent tools.
 import { renderStaticPage } from "#src/features/theme/static-render";
 import { type StaticFeaturedImage } from "#src/features/theme/index";
@@ -43,16 +39,7 @@ export const finishStaticTierDocument = (
     DEFAULT_THEME_SLOTS,
     expandPartials: ({ defaultSlots, html }) => expandPartials({ defaultSlots, html, theme }),
     resolveHtmlPageEmbeds: ({ html }) => resolveHtmlPageEmbeds({
-      deps: { host: buildWidgetHostPorts({ postRepo: deps.postRepo, postWrites: READ_ONLY_WIDGET_POST_WRITES }, {}),
-        entryRepo: deps.entryRepo,
-        postRepo: createPublicPostReader({ repo: deps.postRepo }),
-        mediaRepo: deps.mediaRepo,
-        transformRepo: deps.transformDefinitionRepo,
-        mediaContentTypeStore: deps.mediaContentTypeStore,
-        taxonomyRepo: deps.taxonomyRepo,
-        termRepo: deps.termRepo,
-        ...htmlEmbedHostDeps(deps),
-      },
+      deps: htmlEmbedHostDeps({ deps }),
       input: { workspaceId: deps.workspaceId, html },
     }),
     renderHtmlPageBody,
@@ -71,7 +58,7 @@ interface StaticTierDocumentInput {
   readonly html: string;
   readonly currentPath: string;
   readonly staticMenus: StaticMenuMap | undefined;
-  readonly postPreviewsAccess?: { resolver: MemberAccessResolver; context: MemberContext };
+  readonly postPreviewsAccess?: PostPreviewsAccess;
   /** The rendered post's featured image for a `{"type":"featured-image"}` marker (2026-10-05);
    *  omitted on every surface that is not a post, which removes the marker. */
   readonly featuredImage?: StaticFeaturedImage | null;

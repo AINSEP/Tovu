@@ -10,7 +10,7 @@ import { createRouteDeps } from "../../runtime/composition/app.js";
 import { FORM_FLASH_COOKIE_NAME } from "../../inbound/public-http/http/site/form-wire-policy.js";
 import { MEMBER_SESSION_COOKIE } from "#src/server/inbound/public-http/http/members";
 import { registerSiteRoutes } from "../../inbound/public-http/routes/site/pages.js";
-import { registerProductRoutes, type CommerceSiteAdapterDeps } from "../../inbound/public-http/routes/site/products.js";
+import { registerProductRoutes } from "../../inbound/public-http/routes/site/products.js";
 import { createSeoModule } from "../../runtime/composition/modules/seo.js";
 import type { RouteDeps } from "../../routes/types.js";
 import { startTestServer } from "../helpers/http-test-server.js";
@@ -35,7 +35,7 @@ import { startTestServer } from "../helpers/http-test-server.js";
  * cookies/headers), not asserted from reading the source.
  */
 
-type CommerceSiteTestDeps = CommerceSiteAdapterDeps;
+type CommerceSiteTestDeps = RouteDeps;
 
 function buildPublicSiteApp(): { app: express.Express; deps: CommerceSiteTestDeps } {
   const deps: CommerceSiteTestDeps = createRouteDeps();
@@ -168,7 +168,7 @@ test("A: does the auto-generated ETag actually short-circuit a conditional GET t
 });
 
 test("A: GET /products/:id (detail)", async (t) => {
-  const deps: CommerceSiteAdapterDeps = createRouteDeps();
+  const deps: RouteDeps = createRouteDeps();
   deps.commerceCatalog = { listProducts: async () => [{ id: "p1", slug: "test-widget", title: "Test Widget", price: 500, stock: 3, version: 1 }], findProduct: async () => ({ id: "p1", slug: "test-widget", title: "Test Widget", price: 500, stock: 3, version: 1 }) };
   const app = express();
   registerProductRoutes({ app, deps });
@@ -398,7 +398,7 @@ test("B: a member-session response must not be publicly cacheable — anonymous 
   );
 });
 
-async function seedMemberCookie(deps: CommerceSiteAdapterDeps): Promise<string> {
+async function seedMemberCookie(deps: RouteDeps): Promise<string> {
   const token = "cacheability-valid-member-token";
   await deps.memberRepo.save({ id: "cache-member", workspaceId: deps.workspaceId, email: "cache@example.com", status: "active", createdAt: deps.clock.nowIso(), updatedAt: deps.clock.nowIso(), version: 1 });
   await deps.memberSessionRepo.save({ id: "cache-session", workspaceId: deps.workspaceId, memberId: "cache-member", tokenHash: createHash("sha256").update(token).digest("hex"), createdAt: deps.clock.nowIso(), expiresAt: "2099-01-01T00:00:00.000Z" });

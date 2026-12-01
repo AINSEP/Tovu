@@ -29,7 +29,7 @@ export interface SiteMailerRequired {
   settings: { repo: SettingsRepoPort; deps: Omit<SetValueRequired["deps"], "authorize" | "repo">; systemPrincipalId: string; authorize: AuthorizeFn };
   /** Resolves once `core.mail.*` definitions are registered; reads wait for it. */
   settingsReady: Promise<unknown>;
-  delivery: { ledger: MailSendLedgerPort; suppression: MailSuppressionRepoPort; capture?: MailCapturePort; observe?: import("../boot/mail-delivery-policy.js").MailPolicyWrapperDeps["observe"] };
+  delivery: { ledger: MailSendLedgerPort; suppression: MailSuppressionRepoPort; capture?: MailCapturePort; observe?: import("@jini-ai/platform/mail").MailPolicyWrapperDeps["observe"] };
   readSenderEmail: () => Promise<string | undefined>;
   readConfiguredSender?: import("#src/platform/mail/sender-identity").CreateMailSenderIdentityResolverOptional["readConfiguredSender"];
 }
