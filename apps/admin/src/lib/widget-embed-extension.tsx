@@ -16,7 +16,7 @@ import "../styles/media-content-editor.css";
 import { HtmlAttributeRows } from "../components/WidgetConfigFields/HtmlAttributeRows";
 import { t as sharedComponentsT } from "@jini-ai/admin/shell/components/shared-components-i18n";
 import { useWiredAdminLocale } from "../hooks/use-admin-locale.hooks";
-import { uniqueId } from "@jini-ai/admin/shell/lib/unique-id";
+import { newPlacementId } from "../components/EmbedInsertControl/EmbedInsertControl.hooks";
 
 /**
  * @file The shared TipTap `widgetEmbed` node extension (SPEC-043 REQ-18, `ui.spec.md` §3.10/§4.9) —
@@ -39,10 +39,6 @@ declare module "@tiptap/core" {
       insertWidgetEmbed: (attrs: { placementId: string; widgetEntryId: string; content?: Record<string, unknown> }, optional?: Record<string, never>) => ReturnType;
     };
   }
-}
-
-function newPlacementId(): string {
-  return globalThis.crypto?.randomUUID?.() ?? `placement-${uniqueId()}`;
 }
 
 /** The type-option label for a resolved widget's `widgetType`, falling back to the raw type string

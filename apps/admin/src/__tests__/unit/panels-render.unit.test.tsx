@@ -7,7 +7,8 @@ import { membersScreenProps } from "../../features/members";
 import { IntegrationsRedirect } from "@jini-ai/admin/screens/integrations/IntegrationsRedirect";
 
 import { useHostAdminLocale } from "@/hooks/admin-locale-dependencies.hooks";
-import { ADMIN_PANELS, type PanelRenderContext as PanelRouteContext } from "../../panels";
+import { ADMIN_PANELS } from "../../panels";
+import type { PanelRenderContext as PanelRouteContext } from "../../panel-contracts";
 import { agentPageId, parseRoute } from "../../App";
 import {
   Themes,

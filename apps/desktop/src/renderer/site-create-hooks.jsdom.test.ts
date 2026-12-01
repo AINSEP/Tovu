@@ -7,13 +7,14 @@
  * shows while pending, after a refusal and after a duplicate; and which pasted tokens ride along
  * with a create.
  */
+import type { TokenSignInPlugin } from "@jini-ai/agent-plugins/connect";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { act, createElement } from 'react';
 
-import type { CreateSiteInput, SiteRecord, TokenSignInPlugin } from '../contracts/project.js';
+import type { CreateSiteInput, SiteRecord } from '../contracts/project.js';
 import { NO_BRIDGE_MESSAGE, CANCELLED_MESSAGE, useAddSite } from './use-add-site.hooks.js';
 import { useCreateSitePluginTokens } from './use-create-site-plugin-tokens.hooks.js';
 

@@ -14,7 +14,7 @@
 import path from "node:path";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 
-import type { AsarVerification } from "./asar-verify.ts";
+import type { AsarVerification } from "@jini-ai/core/contracts/site/packaging-electron";
 
 /** The one `fs.Dirent` surface the bundle walk reads. */
 interface VerifyPackageDirent {

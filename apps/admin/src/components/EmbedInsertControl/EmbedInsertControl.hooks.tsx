@@ -15,9 +15,9 @@ import { uniqueId } from "@jini-ai/admin/shell/lib/unique-id";
 
 export type { EmbedEditor };
 
-/** Same placement-id minting `widget-embed-extension.tsx` uses: a bare UUID, or a `placement-`
+/** Shared with the widget node extension: a bare UUID, or a `placement-`
  *  prefixed fallback id where the browser has no `crypto.randomUUID`. */
-function newPlacementId(): string {
+export function newPlacementId(_required = {}, _options = {}): string {
   return globalThis.crypto?.randomUUID?.() ?? `placement-${uniqueId()}`;
 }
 

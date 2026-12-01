@@ -154,4 +154,3 @@ async function resolveAdminDevProxyUrl(input: ResolveAdminDevProxyInput): Promis
 }
 
 export { adminDevProxyCandidates, resolveAdminDevProxyUrl, PROBE_TIMEOUT_MS, DEFAULT_VITE_PORT };
-export type { AdminDevProxyInput, ProbeRequestFn, ResolveAdminDevProxyInput };

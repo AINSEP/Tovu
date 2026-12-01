@@ -1,3 +1,4 @@
+import { SITE_IPC_CHANNELS } from "./contracts/project.ts";
 import { isolatedCatalogHome } from "../../website/src/platform/site-dir/__tests__/helpers/isolated-catalog-home.ts";
 /** Drive the registered callbacks with renderer payloads, observing disk and host effects. */
 import assert from "node:assert/strict";
@@ -9,7 +10,7 @@ import type { TestContext } from "node:test";
 
 import { createSitesWorkspace, attachRunningSite, shareSiteDirectories } from "./shared-sites.ts";
 import { createSiteFolders } from "./site-folders.ts";
-import { SITE_IPC_CHANNELS, registerSiteIpcHandlers } from "./project-ipc.ts";
+import { registerSiteIpcHandlers } from "./project-ipc.ts";
 import type { ProjectIpcDeps } from "./project-ipc.types.ts";
 import { sitesFilePath, trackSite, readTrackedSites, readProjectsFile } from "./tracked-sites.ts";
 import { classifySiteDirSafely, SITE_IDENTITY_MARKER } from "./site-dir-store.ts";

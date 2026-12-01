@@ -44,7 +44,8 @@ vi.mock("../admin-http/request", async (importOriginal) => ({
   ApiError: FakeApiError,
 }));
 
-import { loadNamespaceValues, readBoolean, readNumber, readString, saveChangedEntries, type LedgerCandidate } from "../ledger-slice";
+import { loadNamespaceValues, saveChangedEntries } from "../ledger-slice";
+import { readBoolean, readNumber, readString, type LedgerCandidate } from "@jini-ai/admin/core";
 
 beforeEach(() => {
   setSetting.mockClear();

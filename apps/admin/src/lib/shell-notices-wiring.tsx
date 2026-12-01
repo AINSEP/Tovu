@@ -16,7 +16,7 @@ import type { ServerReconnect } from "@jini-ai/admin/browser/server-reconnect";
  */
 
 /** What the banner shows for each status; `null` = nothing (the server is answering). */
-export const SERVER_BANNER_TEXT: ServerRestartingBannerProps["text"] = {
+const SERVER_BANNER_TEXT: ServerRestartingBannerProps["text"] = {
   online: null,
   reconnecting: "Server restarting… reconnecting. Nothing you typed is lost.",
   unreachable: "Can't reach the Tovu server. It will retry when you try again.",

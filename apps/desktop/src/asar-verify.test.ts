@@ -6,6 +6,7 @@
  * racing a real build — and asserts `verifyAsarAgainstSource` fails non-zero-equivalent and names
  * exactly the corrupted file, no others.
  */
+import { filesUnderPrefixes, isEmptyVerification, toArchiveEntryPath } from "@jini-ai/devops/packaging/electron";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, statSync } from "node:fs";
@@ -15,11 +16,8 @@ import { createPackageWithOptions, getRawHeader } from "@electron/asar";
 
 import {
   VERIFIED_PREFIXES,
-  filesUnderPrefixes,
   formatMismatchReport,
   bundledNpmFailures,
-  isEmptyVerification,
-  toArchiveEntryPath,
   verifyAsarAgainstSource,
 } from "./asar-verify.ts";
 
@@ -384,18 +382,17 @@ test("isEmptyVerification is true only when checkedCount is exactly 0", () => {
 // fix, and it is injectable-separator so the win32 branch is provable on any host OS.
 
 test("toArchiveEntryPath is a no-op for POSIX separators (the default on this host)", () => {
-  assert.equal(toArchiveEntryPath({ relPath: "src/sub/b.js" }, { sep: "/" }), "src/sub/b.js");
+  assert.equal(toArchiveEntryPath({ relPath: "src/sub/b.js", separator: "/" }), "src/sub/b.js");
 });
 
 test("toArchiveEntryPath converts every POSIX segment separator to the given separator (win32 simulation)", () => {
-  assert.equal(toArchiveEntryPath({ relPath: "src/sub/b.js" }, { sep: "\\" }), "src\\sub\\b.js");
-  assert.equal(toArchiveEntryPath({ relPath: "package.json" }, { sep: "\\" }), "package.json", "a path with no separator is unchanged either way");
+  assert.equal(toArchiveEntryPath({ relPath: "src/sub/b.js", separator: "\\" }), "src\\sub\\b.js");
+  assert.equal(toArchiveEntryPath({ relPath: "package.json", separator: "\\" }), "package.json", "a path with no separator is unchanged either way");
 });
 
-test("toArchiveEntryPath defaults to the real host path.sep when none is passed", () => {
-  // On this test's host (macOS/Linux CI), path.sep is "/", so the default call must equal the
-  // explicit POSIX case above — pins the default without hard-coding which OS the suite runs on.
-  assert.equal(toArchiveEntryPath({ relPath: "src/a.js" }), path.sep === "/" ? "src/a.js" : "src\\a.js");
+test("toArchiveEntryPath accepts the real host path.sep", () => {
+  // Retain the host-separator assertion without hard-coding the CI operating system.
+  assert.equal(toArchiveEntryPath({ relPath: "src/a.js", separator: path.sep }), path.sep === "/" ? "src/a.js" : "src\\a.js");
 });
 
 // --- bundledNpmFailures: the bundled npm must be present in every resources dir -----------------

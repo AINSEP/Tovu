@@ -20,7 +20,7 @@ export interface ResourceMetrics {
 }
 
 /** A running site uses SiteRecord.id; null identifies the remaining “Tovu app” bucket. */
-export interface ResourceGroup extends ResourceMetrics {
+interface ResourceGroup extends ResourceMetrics {
   siteId: string | null;
   processes: readonly ResourceProcess[];
 }

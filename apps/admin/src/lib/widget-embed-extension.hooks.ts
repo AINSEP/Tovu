@@ -26,7 +26,7 @@ type WidgetPickerDialogProps = ComponentProps<typeof WidgetPickerDialog>;
 
 /** The Change dialog's props, present only while it is open AND a widget has resolved to scope it
  *  to (the dialog is typed to the current widget's own `widgetType`). */
-export interface WidgetEmbedChangeDialog {
+interface WidgetEmbedChangeDialog {
   widgetType: WidgetPickerDialogProps["widgetType"];
   /** Points the node at an existing widget and closes the dialog. */
   onUseExisting: (required: { id: string }, optional?: Record<string, never>) => void;
@@ -37,14 +37,14 @@ export interface WidgetEmbedChangeDialog {
 }
 
 /** The Style dialog's "Content for this spot" draft — only for media/gallery widgets. */
-export interface WidgetEmbedPlacementContent extends PlacementContentDraft {
+interface WidgetEmbedPlacementContent extends PlacementContentDraft {
   widgetType: string;
   setCustom: (required: { custom: boolean }, optional?: Record<string, never>) => void;
   setContent: (required: { content: Record<string, unknown> }, optional?: Record<string, never>) => void;
 }
 
 /** Everything `WidgetEmbedNodeView` renders from. */
-export interface WidgetEmbedNodeViewController {
+interface WidgetEmbedNodeViewController {
   /** The node's `placementId`, `""` when unset (never the literal `"undefined"`). */
   placementId: string;
   /** `undefined` while loading, `null` when unresolvable (no id, or the fetch failed). */
@@ -156,11 +156,9 @@ function widgetEmbedAttrs(attrs: NodeViewProps["node"]["attrs"]) {
  */
 function useResolvedWidget({ widgetEntryId }: { widgetEntryId: string }, _options = {}): { widget: AdminWidget | null | undefined; isBroken: boolean } {
   const [widget, setWidget] = useState<AdminWidget | null | undefined>(undefined);
-  const [isBroken, setIsBroken] = useState(false);
 
   useEffect(() => {
     if (!widgetEntryId) {
-      setIsBroken(true);
       setWidget(null);
       return undefined;
     }
@@ -171,20 +169,19 @@ function useResolvedWidget({ widgetEntryId }: { widgetEntryId: string }, _option
       .getWidget({ id: widgetEntryId })
       .then((r) => {
         if (!current) return;
-        setWidget(r.widget);
-        setIsBroken(r.widget.status !== "active");
+        // A malformed missing widget must settle as broken, as the failed status read did.
+        setWidget(r.widget ?? null);
       })
       .catch(() => {
         if (!current) return;
         setWidget(null);
-        setIsBroken(true);
       });
     return () => {
       current = false;
     };
   }, [widgetEntryId]);
 
-  return { widget, isBroken };
+  return { widget, isBroken: widget !== undefined && (widget === null || widget.status !== "active") };
 }
 
 /** The Style dialog's per-placement content override for a media/gallery widget. */
