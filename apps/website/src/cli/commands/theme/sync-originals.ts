@@ -14,11 +14,6 @@ export interface RunThemeSyncOriginalsCommandInput {
   json?: boolean;
 }
 
-/** Default output port, wired at this composition edge; tests inject their own. */
-const writeStdout = ({ message }: { message: string }, _optional = {}): void => {
-  process.stdout.write(message);
-};
-
 function formatSummary({ themesRoot, result }: { themesRoot: string; result: SyncThemeOriginalsResult }, _options = {}): string {
   if (result.themes.length === 0) {
     return `no shipped themes found under ${themesRoot}\n`;
@@ -36,7 +31,7 @@ export async function runThemeSyncOriginalsCommand(
   input: RunThemeSyncOriginalsCommandInput,
   optional: { output?: (required: { message: string }, optional?: Record<string, never>) => void } = {}
 ): Promise<void> {
-  const output = optional.output ?? writeStdout;
+  const output = optional.output ?? (({ message }: { message: string }, _optional = {}) => { process.stdout.write(message); });
   const themesRoot = path.resolve(input.themesRoot);
   const result = syncThemeOriginals({ themesRoot });
 

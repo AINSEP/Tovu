@@ -56,10 +56,6 @@ export interface DeployConfigCommandPorts {
   stderr?: (required: { message: string }, optional?: Record<string, never>) => void;
 }
 
-function writeStdout({ message }: { message: string }, _optional = {}): void {
-  process.stdout.write(message);
-}
-
 function writeStderr({ message }: { message: string }, _optional = {}): void {
   process.stderr.write(message);
 }
@@ -141,7 +137,7 @@ function siteIdentityEnv({ env, stderr }: { env: NodeJS.ProcessEnv; stderr: (req
  */
 export async function runDeployConfigCommand(input: RunDeployConfigCommandInput, optional: DeployConfigCommandPorts = {}): Promise<void> {
   // Default ports are wired here, at the command edge; tests inject their own.
-  const { env = process.env, stdout = writeStdout, stderr = writeStderr } = optional;
+  const { env = process.env, stdout = ({ message }: { message: string }, _optional = {}) => { process.stdout.write(message); }, stderr = writeStderr } = optional;
   const targetRaw = input.target ?? "";
   const generators = await loadGenerators({ env: env, stderr: stderr });
   const generator = generators.get(targetRaw);

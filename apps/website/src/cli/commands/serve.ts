@@ -236,7 +236,7 @@ export async function runServeCommand(input: RunServeCommandInput, optional: Run
   try {
     await serveBootedSite({ input: input, target: target, owned: owned, optional: optional, bootEnv });
   } catch (err) {
-    await releaseServeOwnership(owned);
+    await releaseServeOwnership({ owned });
     runningLease.release();
     throw err;
   }
@@ -255,15 +255,9 @@ export interface ServeOwnership {
   readonly bootWork: Array<Promise<unknown>>;
 }
 
-/** Stops every started worker, then closes the store (the composition's, or `bootSiteDir`'s). */
-async function releaseServeOwnership(owned: ServeOwnership): Promise<void> {
+/** Stops workers, waits for boot readers within their bound, then closes the owned store. */
+async function releaseServeOwnership({ owned }: { owned: ServeOwnership }, _optional = {}): Promise<void> {
   await Promise.allSettled(owned.workers.map((worker) => worker.stop()));
-  await closeOwnedStore(owned);
-}
-
-/** Closes the store once the boot work still reading it has settled (bounded, see
- *  `awaitBootWorkWithinBound`), so a site stopped seconds after boot does not close under it. */
-async function closeOwnedStore(owned: ServeOwnership): Promise<void> {
   await awaitBootWorkWithinBound({ work: owned.bootWork, logger: consoleLogger });
   await closeSiteDirBoot(owned.bootResult, { composed: owned.composedStore });
 }

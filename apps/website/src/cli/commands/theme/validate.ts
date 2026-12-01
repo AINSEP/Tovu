@@ -36,14 +36,6 @@ export interface RunThemeValidateCommandPorts {
   setExitCode?: (required: { code: number }, optional?: Record<string, never>) => void;
 }
 
-function writeStdout({ message }: { message: string }, _optional = {}): void {
-  process.stdout.write(message);
-}
-
-function setProcessExitCode({ code }: { code: number }, _optional = {}): void {
-  process.exitCode = code;
-}
-
 function formatFinding(finding: ThemeValidationFinding): string {
   const location = finding.path ? ` (${finding.path})` : "";
   return `  [${finding.ruleId}]${location} ${finding.message}`;
@@ -73,7 +65,7 @@ export async function runThemeValidateCommand(
   optional: RunThemeValidateCommandPorts = {}
 ): Promise<void> {
   // Default ports are wired here, at the command edge; tests inject their own.
-  const { validate = validateThemePackage, output = writeStdout, setExitCode = setProcessExitCode } = optional;
+  const { validate = validateThemePackage, output = ({ message }: { message: string }, _optional = {}) => { process.stdout.write(message); }, setExitCode = ({ code }: { code: number }, _optional = {}) => { process.exitCode = code; } } = optional;
   const profile = input.profile ?? "author";
   if (!VALID_PROFILES.has(profile)) {
     throw new ValidationError({ message: `--profile must be one of: author, publish, install (got "${profile}")` });

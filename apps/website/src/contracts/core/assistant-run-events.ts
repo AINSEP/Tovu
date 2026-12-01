@@ -3,12 +3,7 @@
 import * as owner from "@jini-ai/chat/core/run-events";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
-import type { RunAgentPayload, RunFrameOutcome, RunFrameCarry } from "@jini-ai/core/contracts/site/core-run-events";
-
-/** Compatibility exports for existing admin transport consumers. */
-export function parseUsageEvent(payload: RunAgentPayload): AgentEvent { return owner.parseUsageEvent({ payload }, {}); }
-export function translateRunAgentPayload(payload: RunAgentPayload): AgentEvent | null { return owner.translateRunAgentPayload({ payload }, {}); }
-export function terminalFailureError({ raw }: { raw: string | undefined }, _options = {}): Error | null { return owner.terminalFailureError({ raw }, {}); }
+import type { RunFrameOutcome, RunFrameCarry } from "@jini-ai/core/contracts/site/core-run-events";
 
 export function terminalReasonNotice({ reason }: { reason: string }, _options = {}): AgentEvent | null { return owner.terminalReasonNotice({ reason, notice: RUN_NOTICES.toolStepLimit }, {}); }
 

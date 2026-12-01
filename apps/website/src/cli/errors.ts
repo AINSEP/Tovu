@@ -125,40 +125,6 @@ const COMMANDER_VALIDATION_CODES = new Set([
 const COMMANDER_SUCCESS_CODES = new Set(["commander.helpDisplayed", "commander.help", "commander.version"]);
 
 /**
- * The `site-dir` domain's own typed errors, mapped 1:1 by CLASS (never by `.name`, so a foreign
- * object merely carrying the same `name` string can never claim a domain exit code). Split out of
- * {@link mapErrorToCliOutcome} 2026-09-06 when `SiteRepairRefusedError` was added: the single
- * `instanceof` chain had already reached the cognitive-complexity ceiling, and one more branch
- * would have pushed it over. Behavior is unchanged — same classes, same codes, and the classes are
- * mutually exclusive (none extends another), so the split cannot reorder any outcome.
- *
- * @returns the outcome, or `undefined` when `err` is not one of these — never a partial match.
- * @complexity O(1) — a fixed sequence of `instanceof` checks.
- */
-function mapSiteDirError({ err }: { err: unknown }, _options = {}): CliOutcome | undefined {
-  if (err instanceof ValidationError) {
-    return { exitCode: EXIT_CODE_BY_ERROR_CODE.VALIDATION, stderrLine: stderrLine({ code: "VALIDATION", message: err.message }) };
-  }
-  if (err instanceof InitDirNotEmptyError) {
-    return { exitCode: EXIT_CODE_BY_ERROR_CODE.INIT_DIR_NOT_EMPTY, stderrLine: stderrLine({ code: "INIT_DIR_NOT_EMPTY", message: err.message }) };
-  }
-  if (err instanceof SiteDirInvalidError) {
-    return { exitCode: EXIT_CODE_BY_ERROR_CODE.SITE_DIR_INVALID, stderrLine: stderrLine({ code: "SITE_DIR_INVALID", message: err.message }) };
-  }
-  if (err instanceof SiteNewerThanRuntimeError) {
-    return { exitCode: EXIT_CODE_BY_ERROR_CODE.SITE_NEWER_THAN_RUNTIME, stderrLine: stderrLine({ code: "SITE_NEWER_THAN_RUNTIME", message: err.message }) };
-  }
-  if (err instanceof SiteCorruptError) {
-    return { exitCode: EXIT_CODE_BY_ERROR_CODE.SITE_CORRUPT, stderrLine: stderrLine({ code: "SITE_CORRUPT", message: err.message }) };
-  }
-  if (err instanceof SiteRepairRefusedError) {
-    const code = OUTCOME_BY_REPAIR_REFUSAL[err.reason];
-    return { exitCode: EXIT_CODE_BY_ERROR_CODE[code], stderrLine: stderrLine({ code: code, message: err.message }) };
-  }
-  return undefined;
-}
-
-/**
  * Map any error `cli/main.ts` catches to `{ exitCode, stderrLine?, printUsage? }`.
  *
  * @param required.err - whatever `program.parseAsync()` (commander) or an action handler (`site-dir`
@@ -172,8 +138,10 @@ export function mapErrorToCliOutcome({ err }: { err: unknown }, _options = {}): 
   if (err instanceof PluginInstallError) return { exitCode: 2, stderrLine: stderrLine({ code: err.code, message: err.message }) };
   if (err instanceof CommanderError) return mapCommanderError({ err });
 
-  const siteDirOutcome = mapSiteDirError({ err: err });
-  if (siteDirOutcome) return siteDirOutcome;
+  if (err instanceof SiteRepairRefusedError) {
+    const code = OUTCOME_BY_REPAIR_REFUSAL[err.reason];
+    return { exitCode: EXIT_CODE_BY_ERROR_CODE[code], stderrLine: stderrLine({ code, message: err.message }) };
+  }
 
   const coded = mapCodedError({ err });
   if (coded) return coded;
@@ -185,6 +153,11 @@ export function mapErrorToCliOutcome({ err }: { err: unknown }, _options = {}): 
 
 /** The error classes that carry their own stable code, in the order `mapErrorToCliOutcome` checks them. */
 const CODED_ERRORS: ReadonlyArray<{ type: abstract new (...args: never[]) => Error; code: string }> = [
+  { type: ValidationError, code: "VALIDATION" },
+  { type: InitDirNotEmptyError, code: "INIT_DIR_NOT_EMPTY" },
+  { type: SiteDirInvalidError, code: "SITE_DIR_INVALID" },
+  { type: SiteNewerThanRuntimeError, code: "SITE_NEWER_THAN_RUNTIME" },
+  { type: SiteCorruptError, code: "SITE_CORRUPT" },
   { type: PortInUseError, code: "PORT_IN_USE" },
   { type: ExportOutputNotEmptyError, code: "EXPORT_OUTPUT_NOT_EMPTY" },
   { type: ExportIncompleteError, code: "EXPORT_INCOMPLETE" },
