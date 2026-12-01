@@ -41,11 +41,11 @@ export function composeAgentPluginBootstrap(required: ComposeAgentPluginBootstra
   const agentPluginLayout = resolveAgentPluginLayout({ siteDir: resolvedSiteBinding.dir });
   const agentPluginLifecycle = createTovuAgentPluginLifecycle({ layout: agentPluginLayout }, {
     bundledSourceRoot: bundledAgentPluginsDir(),
-    productTracker: () => lifecycleTracker(),
+    productTracker: lifecycleTracker,
     identityAdmission: agentPluginIdentityAdmission({ pluginHost: () => routeDeps().pluginHost }),
     // Boot recovery re-provisions a restored revision's MCP servers through the same store; read
     // lazily because that store is composed below.
-    mcpProvisioning: createDeferredAgentPluginUpdateEffects({ resolveDeps: () => routeDeps() }),
+    mcpProvisioning: createDeferredAgentPluginUpdateEffects({ resolveDeps: routeDeps }),
   });
   const federatedMcpPresetRegistry = createFederatedMcpPresetRegistry({});
   const skillLayout = resolveSkillLayout({ siteDir: resolvedSiteBinding.dir, host: SKILL_SITE_HOST });

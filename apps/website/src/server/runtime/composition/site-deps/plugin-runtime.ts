@@ -28,7 +28,7 @@ interface ComposeSitePluginRuntimeRequired {
 export function composeSitePluginRuntime(required: ComposeSitePluginRuntimeRequired, _optional = {}) {
   const { lifecycleTracker, routeDepsBuiltForPluginHost, workspaceId, clock, pluginActivationRepo, resolvedSiteBinding, contentTypeRepo, idGen, outbox, overrides } = required;
   const pluginRuntime = composePluginRuntime({
-    productTracker: () => lifecycleTracker(),
+    productTracker: lifecycleTracker,
     getPluginHost: () => routeDepsBuiltForPluginHost()?.pluginHost,
     workspaceId,
     clock,

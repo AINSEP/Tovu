@@ -239,11 +239,8 @@ export function routeDepsPluginsSiteApp(required: RouteDepsPluginsSiteAppRequire
     // `routes/types.ts`'s `publishContentPeerRepo`/`publishContentPeerHttpClient` docs.
     publishContentPeerRepo,
     publishContentPeerHttpClient,
-    // 2026-08-15 — the real export engine, bound here rather than imported inside
-    // `features/deployments/export-run.ts`/`export-site.ts` — see `routes/types.ts`'s
-    // `runExportSite` doc for why that indirection exists (a real circular-load crash it began as a
-    // fix for, now history; it stays to keep `features/deployments` off the export engine's graph).
-    runExportSite: (options, _optional = {}) => exportSite(options),
+    // Keep deployment consumers behind the export engine's injected host boundary.
+    runExportSite: exportSite,
     // Read ONCE here rather than deep in `export-run.ts`/`cli/commands/export.ts` — see
     // `resolveExportOutputRootDir`'s own doc immediately above and `routes/types.ts`'s
     // `exportOutputRootDir` doc.
@@ -260,7 +257,10 @@ export function routeDepsPluginsSiteApp(required: RouteDepsPluginsSiteAppRequire
     siteAppBootWork,
     // 2026-08-20 (RouteDeps-narrowing pass 2) — same nullary-closure conversion, same reasoning, same
     // TEST GOTCHA.
-    resolveStorefrontProducts: () => ((deps) => resolveStorefrontProducts({ list: deps.commerceCatalog?.listProducts.bind(deps.commerceCatalog) }))(routeDeps()),
+    resolveStorefrontProducts: () => {
+      const deps = routeDeps();
+      return resolveStorefrontProducts({ list: deps.commerceCatalog?.listProducts.bind(deps.commerceCatalog) });
+    },
     // 2026-09-03 — see `routes/types.ts`'s `resolveActiveThemeId`/`listPublishedPosts` docs and
     // `apps/website/src/server/runtime/composition/app.ts`'s identical binding. Same nullary-closure-over-`routeDeps` shape as
     // `resolveStorefrontProducts` immediately above.

@@ -1022,12 +1022,10 @@ export interface TrashDeps {
   // composition root narrows `bindRemoveEntity`'s wider result to match (`features/trash`'s
   // `removeEntityWithoutBlocker`, used by `deps.ts`/`app.ts`) so this field's promise is actually kept.
   removePost: RemovePostFn;
-  removeComment: RemoveEntity;
   // `RemoveMediaFn`, not the broad `RemoveEntity` — same reasoning as `removePost` above:
   // `media_trash_asset` (`features/media/tool-registrations.ts`) declares its own narrower
   // structural type with no `"blocked"` branch (media has no `TrashBlockerSpec`, T1).
   removeMedia: RemoveMediaFn;
-  removeRedirect: RemoveEntity;
   // `RemoveWidgetFn`, not the broad `RemoveEntity` — same reasoning as `removePost` above:
   // `trashWidgetInstance` (`Jini/packages/cms/src/widgets/ports.ts`) declares its own narrower structural type
   // with no `"blocked"` branch (widget has no `TrashBlockerSpec`, T1).

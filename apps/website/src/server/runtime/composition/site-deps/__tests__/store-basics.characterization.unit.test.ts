@@ -20,7 +20,7 @@ test("B03: the call keeps the moved statements' place in composeSiteServicesPhas
   const at = body.findIndex((s) => ts.isVariableStatement(s) && s.declarationList.declarations.some((d) => d.initializer && ts.isCallExpression(d.initializer) && d.initializer.expression.getText() === "composeStoreBasics"));
   assert.ok(at > 0, "slice call missing");
   assert.equal(firstLine(body[at - 1]), "logMediaProviderRefusals({ refusals: mediaProviders.refusals });");
-  assert.equal(firstLine(body[at + 1]), "const { pluginRuntime } = composeSitePluginRuntime({ lifecycleTracker: () => lifecycleTracker(), routeDepsBuiltForPluginHost: () => routeDepsBuiltForPluginHost(), workspaceId, clock, pluginActivationRepo, resolvedSiteBinding, contentTypeRepo: () => contentTypeRepo, idGen, outbox: () => outbox, overrides });");
+  assert.equal(firstLine(body[at + 1]), "const { pluginRuntime } = composeSitePluginRuntime({ lifecycleTracker: lifecycleTracker, routeDepsBuiltForPluginHost: routeDepsBuiltForPluginHost, workspaceId, clock, pluginActivationRepo, resolvedSiteBinding, contentTypeRepo: () => contentTypeRepo, idGen, outbox: () => outbox, overrides });");
 });
 
 test("B03: the moved statements keep their order", () => {

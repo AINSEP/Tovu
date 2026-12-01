@@ -52,6 +52,7 @@ interface RouteDepsPublishCredentialsRequired {
 
 export function routeDepsPublishCredentials(required: RouteDepsPublishCredentialsRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "listPublishedPosts" | "publishHistoryStore" | "publishExecutionMode" | "publishOutputRootDir" | "loadDeployTargets" | "loadInstalledDeployTargets" | "loadDeployWorkflowFiles" | "loadDeployOps" | "loadSourceControlProviders" | "loadPluginCredentialCards" | "loadAuthSchemes" | "publishCredentialVerificationCache" | "sourceControlCredentialSetRepo" | "sourceControlExportRootDir" | "vendorCredentialSetRepo" | "customCredentialSetRepo" | "customCredentialsHttpClient" | "siteBackupHttpClient" | "deployOpsHttpClient" | "mediaImportHttpClient"> {
   const { resolvedSiteBinding, agentPluginLayout, agentPluginLifecycle, kernel, clock, idGen, siteAssistantSecretKeyring, siteAssistantSecretSealer, projectVault, customCredentialSetRepo, observability, customCredentialsHttpClient, siteBackupHttpClient, mediaImportHttpClient, routeDeps } = required;
+  const loadSourceControlProviders = ({ workspaceId }: { workspaceId: string }, _optional = {}) => loadSourceControlProviderRegistry({ workspaceId }, { loadContributions: agentPluginLifecycle.loadPluginContributions });
   return {
     listPublishedPosts: () =>
       listPublishedPosts({ deps: { repo: routeDeps().postRepo }, input: { workspaceId: routeDeps().workspaceId } }),
@@ -75,7 +76,7 @@ export function routeDepsPublishCredentials(required: RouteDepsPublishCredential
     }),
     loadDeployWorkflowFiles: input => loadDeployWorkflowFiles({ ...input, loadContributions: agentPluginLifecycle.loadPluginContributions }),
     loadDeployOps: (ctx) => loadDeployOpsRegistry(ctx, { loadContributions: agentPluginLifecycle.loadPluginContributions }),
-    loadSourceControlProviders: ({ workspaceId }) => loadSourceControlProviderRegistry({ workspaceId }, { loadContributions: agentPluginLifecycle.loadPluginContributions }),
+    loadSourceControlProviders,
     loadPluginCredentialCards: (workspaceId: string) => loadMailCredentialCards({ loadMailAdapters: () => loadMailAdapterRegistry({ workspaceId }, { loadContributions: agentPluginLifecycle.loadPluginContributions }) }),
     loadAuthSchemes: async (ctx: { workspaceId: string }) => (await loadCredentialSchemeRegistry({ ...ctx, loadContributions: agentPluginLifecycle.loadPluginContributions, parseCredentialSchemesFile })).rules,
     // 2026-08-16 — see `routes/types.ts`'s `publishCredentialVerificationCache` doc. Deliberately
@@ -90,7 +91,7 @@ export function routeDepsPublishCredentials(required: RouteDepsPublishCredential
     sourceControlCredentialSetRepo: new SqliteSourceControlCredentialSetRepo(kernel, {
       ...credentialProject({ projectVault, repo: vault => new SourceControlCredentialSetVaultAdapter({ vault, kind: "source-control" }) }),
       canonical: sourceControlKeyBinding({ credentials: { repo: customCredentialSetRepo, keyring: siteAssistantSecretKeyring, sealer: siteAssistantSecretSealer, clock, idGen },
-        loadProviders: ({ workspaceId }) => loadSourceControlProviderRegistry({ workspaceId }, { loadContributions: agentPluginLifecycle.loadPluginContributions }) }),
+        loadProviders: loadSourceControlProviders }),
     }),
     // Read ONCE here rather than deep in `source-control/commit-site.ts` — see
     // `resolveSourceControlExportRootDir`'s own doc above and `routes/types.ts`'s

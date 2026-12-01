@@ -129,7 +129,10 @@ test("createSiteRouteDeps: storage choice, then hydration, then the store open (
   // why: 3bcc250d7 (complexity workarounds) moved the owner sweeps into startOwnerSweeps(), which the
   // prelude calls on the opened store; the chat sweep line now lives in that helper.
   const sweep = indexOfAnchor(prelude, "startOwnerSweeps({ role, opened }, { overrides })");
-  indexOfAnchor(functionBody(store, "function startOwnerSweeps("), "startOwnerChatExpirySweep({ role, chat: opened.chat }, { timing: overrides.chatExpirySweep })");
+  const ownerSweeps = functionBody(store, "function startOwnerSweeps(");
+  const ownerGate = indexOfAnchor(ownerSweeps, 'if (role !== "owner") return');
+  const chatStart = indexOfAnchor(ownerSweeps, "startChatExpirySweep({ store: opened.chat }, overrides.chatExpirySweep)");
+  assert.ok(ownerGate < chatStart, "clients return before starting the chat sweep");
   assert.ok(storage < hydrate, "the storage choice decides whether a SQLite seed is hydrated");
   assert.ok(hydrate < open, "a hydrated seed must be in place before the database is opened");
   assert.ok(open < sweep, "the sweep runs on the chat kernel the store opened");

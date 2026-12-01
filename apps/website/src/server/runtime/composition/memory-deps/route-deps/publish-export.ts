@@ -144,7 +144,10 @@ export function memoryPublishExportDeps(required: MemoryRootContext, _optional =
     //
     // 2026-08-20 (RouteDeps-narrowing pass 2) — same nullary-closure conversion as `createSiteApp`
     // immediately above, same reasoning, same TEST GOTCHA.
-    resolveStorefrontProducts: () => ((deps) => resolveStorefrontProducts({ list: deps.commerceCatalog?.listProducts.bind(deps.commerceCatalog) }))(routeDeps()),
+    resolveStorefrontProducts: () => {
+      const deps = routeDeps();
+      return resolveStorefrontProducts({ list: deps.commerceCatalog?.listProducts.bind(deps.commerceCatalog) });
+    },
     // 2026-09-03 — see `routes/types.ts`'s `resolveActiveThemeId`/`listPublishedPosts` docs: closes
     // the `platform <-> features/presentation`/`platform <-> features/post` module cycles
     // `check:architecture` flagged (`features/site-export/route-manifest.ts` no longer imports either
