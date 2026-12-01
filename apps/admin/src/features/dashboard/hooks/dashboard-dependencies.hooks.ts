@@ -4,7 +4,7 @@ import { themesApi } from "@/features/themes/api/themes-api";
 import { postsApi } from "@/features/posts/posts-host-ports";
 import { authApi } from "@/features/auth/api/auth-api";
 import { pagesApi } from "@/features/pages/api/pages-api";
-import { commentsApi } from "@/features/comments/comments-host-ports";
+import { commentsHostPorts } from "@/integrations/jini-admin/comments-ports";
 import type { DashboardPort } from "@jini-ai/admin/screens/dashboard/hooks/dashboard-port.hooks";
 
 /**
@@ -22,7 +22,7 @@ export const defaultDashboardPort: DashboardPort = {
   listPosts: () => postsApi.listPosts(),
   listPages: () => pagesApi.listPages(),
   listMedia: () => mediaApi.listMedia(),
-  listCommentsQueue: (options, _optional = {}) => commentsApi.listCommentsQueue(options),
+  listCommentsQueue: (options, _optional = {}) => commentsHostPorts.commentsApi.listCommentsQueue({}, options),
   getPresentation: () => themesApi.getPresentation(),
   getPasswordStatus: async ({ principalId } = {}) => {
     // App already authenticated this principal. Standalone dashboard consumers still resolve it.

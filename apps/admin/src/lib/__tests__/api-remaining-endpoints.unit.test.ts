@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { sitesApi } from "../../features/sites/api/sites-api";
-import { deploymentApi } from "@/features/deployment/deployment-host-ports";
 import { observabilityApi } from "../../features/observability/api/observability-api";
 import { integrationsApi } from "@/features/integrations/integrations-host-ports";
 import { aiAssistantApi } from "../../features/ai-assistant/api/ai-assistant-api";
@@ -167,7 +166,7 @@ describe("endpoints", () => {
     const calls = stubFetch();
     await observabilityApi.getObservabilityStatus();
     await observabilityApi.getToolGaps();
-    await deploymentApi.listPublishDestinations();
+    await authenticatedAdminRequest({ path: "/workspaces/workspace-local/system/publish/destinations", method: "GET" });
     expect(calls.map((call) => call.url)).toEqual([`${W}/system/observability-status`, `${W}/system/tool-gaps`, `${W}/system/publish/destinations`]);
   });
 

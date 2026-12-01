@@ -5694,51 +5694,6 @@ exports[`request-shape table: what every fetching member sends > listPublishCred
 }
 `;
 
-exports[`request-shape table: what every fetching member sends > listPublishDestinations 1`] = `
-{
-  "full": {
-    "calls": [
-      {
-        "body": undefined,
-        "cache": undefined,
-        "credentials": "same-origin",
-        "hasSignal": true,
-        "headers": [
-          [
-            "content-type",
-            "application/json",
-          ],
-        ],
-        "keepalive": undefined,
-        "method": "GET",
-        "url": "/api/admin/v1/workspaces/workspace-local/system/publish/destinations",
-      },
-    ],
-    "outcome": "resolved",
-  },
-  "min": {
-    "calls": [
-      {
-        "body": undefined,
-        "cache": undefined,
-        "credentials": "same-origin",
-        "hasSignal": true,
-        "headers": [
-          [
-            "content-type",
-            "application/json",
-          ],
-        ],
-        "keepalive": undefined,
-        "method": "GET",
-        "url": "/api/admin/v1/workspaces/workspace-local/system/publish/destinations",
-      },
-    ],
-    "outcome": "resolved",
-  },
-}
-`;
-
 exports[`request-shape table: what every fetching member sends > listRecentAnalyticsHits 1`] = `
 {
   "full": {

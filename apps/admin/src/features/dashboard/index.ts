@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import "../../lib/jini-admin-tokens.css";
 import "@jini-ai/admin/screens/dashboard/dashboard.css";
-import { Dashboard as DashboardScreen, type DashboardLinks } from "@jini-ai/admin/screens/dashboard/Dashboard";
+import { Dashboard as DashboardScreen } from "@jini-ai/admin/screens/dashboard/Dashboard";
 import { activityRowHref } from "@jini-ai/admin/screens/dashboard/rules";
 import { adminHref } from "@jini-ai/admin/shell/lib/router";
 
@@ -23,17 +23,6 @@ import { useRecentActivityDisclosure } from "./hooks/use-recent-activity-disclos
  * routes into it, so the lazy panel import keeps one stable path while the package stays host-free.
  */
 
-/** This app's routes for every link the Dashboard renders. Built per render: `siteUrl` and
- *  `adminHref` read the current origin and admin base, same as when they sat inline in the screen. */
-function dashboardLinks(): DashboardLinks {
-  return {
-    posts: "/admin/posts", pages: "/admin/pages", media: "/admin/media", comments: "/admin/comments", themes: "/admin/themes",
-    changePassword: adminHref({ routePath: "/users/change-password" }),
-    viewSite: siteUrl({ path: "/" }),
-    activityRow: activityRowHref,
-  };
-}
-
 /** Publish All opens the App-level publish request with no pre-set criteria. */
 function publishAll(): void {
   void requestPublish({});
@@ -47,6 +36,12 @@ export function Dashboard() {
     usePublishToLiveAvailableHook: usePublishToLiveAvailable,
     useRecentActivityDisclosureHook: useRecentActivityDisclosure,
     onPublishAll: publishAll,
-    links: dashboardLinks(),
+    // Resolve the current origin and admin base on every render.
+    links: {
+      posts: "/admin/posts", pages: "/admin/pages", media: "/admin/media", comments: "/admin/comments", themes: "/admin/themes",
+      changePassword: adminHref({ routePath: "/users/change-password" }),
+      viewSite: siteUrl({ path: "/" }),
+      activityRow: activityRowHref,
+    },
   });
 }

@@ -9,7 +9,7 @@ import { useWiredCollectionEntries } from "./hooks/use-collection-entries.hooks"
  * `ServerLabel` for status pills and its "Publish collections" button.
  */
 
-export interface CollectionEntriesProps {
+interface CollectionEntriesProps {
   contentTypeKey: string;
   /** Dependency injection seam for tests — the same convention `@jini-ai/ui`'s `CustomSelect` uses
    *  for `useCustomSelect`. Defaulted to the real hook, so production callers (`panels.tsx`) pass

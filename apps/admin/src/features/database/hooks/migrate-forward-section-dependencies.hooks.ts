@@ -12,14 +12,14 @@ import { useWiredAdminLocale } from "@/hooks/use-admin-locale.hooks";
  */
 
 /** The live implementation, as a module-level singleton. */
-export const defaultMigrateForwardSectionPort: MigrateForwardSectionPort = {
+const defaultMigrateForwardSectionPort: MigrateForwardSectionPort = {
   planMigrateForward: () => databaseApi.planMigrateForward(),
   confirmMigrateForward: (input, _options = {}) => databaseApi.confirmMigrateForward(input),
   executeMigrateForward: ({ confirmationToken }, _options = {}) => databaseApi.executeMigrateForward({ confirmationToken }),
 };
 
 /** Seed state for {@link createFakeMigrateForwardSectionPort}. */
-export interface FakeMigrateForwardSectionPortOptions {
+interface FakeMigrateForwardSectionPortOptions {
   plan?: GatedPlanResult;
   confirmationToken?: string;
   executeResult?: MigrateForwardResult;

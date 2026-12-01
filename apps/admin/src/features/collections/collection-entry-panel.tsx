@@ -1,5 +1,6 @@
 import { EditorContent, type Editor } from "@tiptap/react";
 import { agentHandle } from "@jini-ai/core/agent-handles";
+import { isRecord } from "@jini-ai/core/records";
 import { CollectionEntryEditor as CmsCollectionEntryEditor } from "@jini-ai/cms/react/collections/CollectionEntryEditor";
 import { WidgetEmbedInsertControl } from "../../lib/widget-embed-extension";
 import { useWiredCollectionEntryEditor } from "./hooks/use-collection-entry-editor.hooks";
@@ -12,17 +13,16 @@ import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
 import { t as translate } from "./collections-i18n";
 import { useJsonFieldControl } from "@jini-ai/admin/screens/collections/hooks/use-json-field-control.hooks";
 
-const EXT_SITE_PATH = ["ext", "site"] as const;
-
 /** Reads `fieldsJson.ext.site.{name}` defensively — the JSON shape is server-validated, not
  * client-typed, so this never assumes a key is present. */
 function readExtSiteField({ fieldsJson, name }: { fieldsJson: unknown; name: string }, _optional = {}): unknown {
-  if (typeof fieldsJson !== "object" || fieldsJson === null) return undefined;
-  const ext = (fieldsJson as Record<string, unknown>)[EXT_SITE_PATH[0]];
-  if (typeof ext !== "object" || ext === null) return undefined;
-  const site = (ext as Record<string, unknown>)[EXT_SITE_PATH[1]];
-  if (typeof site !== "object" || site === null) return undefined;
-  return (site as Record<string, unknown>)[name];
+  const fields = { value: fieldsJson };
+  if (!isRecord(fields)) return undefined;
+  const ext = { value: fields.value.ext };
+  if (!isRecord(ext)) return undefined;
+  const site = { value: ext.value.site };
+  if (!isRecord(site)) return undefined;
+  return site.value[name];
 }
 
 function BodyEditor({ editor }: { editor: Editor | null }) {
