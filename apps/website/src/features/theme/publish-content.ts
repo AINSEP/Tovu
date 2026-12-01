@@ -80,11 +80,6 @@ interface ThemeTreeLocation {
   readonly absDir: string;
 }
 
-/** @complexity O(1). */
-function isMissing({ err }: { err: unknown }, _optional = {}): boolean {
-  return typeof err === "object" && err !== null && (err as { code?: unknown }).code === "ENOENT";
-}
-
 /** Use each caller's absence value only for ENOENT; all other thrown values propagate. */
 async function ifPresent<T, Missing>(
   { pending, missing }: { pending: Promise<T>; missing: Missing },
@@ -93,7 +88,7 @@ async function ifPresent<T, Missing>(
   try {
     return await pending;
   } catch (err) {
-    if (isMissing({ err })) return missing;
+    if (typeof err === "object" && err !== null && (err as { code?: unknown }).code === "ENOENT") return missing;
     throw err;
   }
 }
@@ -102,16 +97,6 @@ async function ifPresent<T, Missing>(
  *  `Array.prototype.sort` dictates the signature. @complexity O(1) per comparison. */
 function compareAscending<T extends string | bigint>(a: T, b: T): number {
   return Number(a > b) - Number(a < b);
-}
-
-/** A tier-folder entry that is a theme tree: a real directory that is not migration scratch output. */
-function isThemeTreeEntry({ entry }: { entry: Dirent }): boolean {
-  return !entry.name.startsWith(MIGRATION_STAGING_DIR_PREFIX) && entry.isDirectory();
-}
-
-/** Tier first, then id, both by locale. */
-function compareTreeLocations(a: ThemeTreeLocation, b: ThemeTreeLocation): number {
-  return a.tier === b.tier ? a.id.localeCompare(b.id) : a.tier.localeCompare(b.tier);
 }
 
 /**
@@ -127,10 +112,10 @@ async function discoverThemeTreeDirs({ themesDir }: { themesDir: string }, _opti
   for (const tier of THEME_FILE_TREE_TIERS) {
     const tierDir = path.join(themesDir, tier);
     for (const entry of await ifPresent({ pending: readdir(tierDir, { withFileTypes: true }), missing: [] })) {
-      if (isThemeTreeEntry({ entry })) found.push({ tier, id: entry.name, absDir: path.join(tierDir, entry.name) });
+      if (!entry.name.startsWith(MIGRATION_STAGING_DIR_PREFIX) && entry.isDirectory()) found.push({ tier, id: entry.name, absDir: path.join(tierDir, entry.name) });
     }
   }
-  return found.sort(compareTreeLocations);
+  return found.sort((a, b) => a.tier === b.tier ? a.id.localeCompare(b.id) : a.tier.localeCompare(b.tier));
 }
 
 /** One real file {@link walkThemeTree} found and read. `textSample` is the whole file decoded as
@@ -145,11 +130,6 @@ interface WalkedThemeFile {
   readonly sha256: string;
   readonly absPath: string;
   readonly textSample?: string;
-}
-
-/** @complexity O(1). */
-function childRelPath({ relDir, name }: { relDir: string; name: string }): string {
-  return relDir.length > 0 ? `${relDir}/${name}` : name;
 }
 
 /** What {@link walkThemeTree} does with one directory entry: skip it, descend into it, or read it. */
@@ -199,7 +179,7 @@ async function walkThemeTree({ absTreeDir }: { absTreeDir: string }, _optional =
   async function recurse({ absDir, relDir }: { absDir: string; relDir: string }, _optional = {}): Promise<void> {
     for (const entry of await ifPresent({ pending: readdir(absDir, { withFileTypes: true }), missing: [] })) {
       const absPath = path.join(absDir, entry.name);
-      const relPath = childRelPath({ relDir, name: entry.name });
+      const relPath = relDir.length > 0 ? `${relDir}/${entry.name}` : entry.name;
       const step = walkStep({ entry, relPath });
       if (step === "descend") await recurse({ absDir: absPath, relDir: relPath });
       if (step !== "read") continue;

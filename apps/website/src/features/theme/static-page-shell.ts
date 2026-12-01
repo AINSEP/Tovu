@@ -33,7 +33,7 @@ const STATIC_TIER_PAGE_SHELL_IDS: readonly string[] = ["pages-default", "page-sh
  * `templateChoice` — the state EVERY Page starts in (neither the agent create tool nor the admin
  * Pages editor sets this column on creation; see this repo's `content_post_create` tool and
  * `PageEditor.tsx`'s picker, both of which persist `null`/`""` until an author makes an explicit
- * choice) — is correctly kept OUT of the template branch by {@link isPageTemplateChoiceEligible}. The
+ * choice) — is correctly kept OUT of the template branch by {@link isEligibleForTemplateBranch}. The
  * doc above that gate claims the generic (non-template) path it falls through to is Pages' "normal,
  * fully-functional, default behavior". That claim is true for the `declarative`/`templated`/
  * `handlebars` tiers, where a theme never has a real standalone document of its own — `pageShell()`
@@ -68,7 +68,7 @@ const STATIC_TIER_PAGE_SHELL_IDS: readonly string[] = ["pages-default", "page-sh
  * inferable only by eyeballing a rendered page.
  *
  * Scoped to `kind: "page"` + `bodyFormat: "html"` only: `kind: "post"` and `bodyFormat: "doc"` Pages
- * already have their own, unaffected "never chosen" handling (`isPageTemplateChoiceEligible` above)
+ * already have their own, unaffected "never chosen" handling (`isEligibleForTemplateBranch` above)
  * and must keep it — this function is never consulted for either, by construction of its own
  * `post.kind`/`post.bodyFormat` check, not by relying on the caller to gate correctly.
  *
