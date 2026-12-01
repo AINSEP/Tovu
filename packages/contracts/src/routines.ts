@@ -5,6 +5,7 @@
  * shapes live here. Row/summary contracts are Jini core's (`@jini-ai/core/contracts/site/routines`);
  * this file holds only Tovu host shapes: the rollout flag, the actor, the beacon and the private IPC.
  */
+import type { RoutineRow, RoutineAvailability as JiniRoutineAvailability } from "@jini-ai/core/contracts/site/routines";
 
 /**
  * The one Tovu rollout switch for routines, shared by the server, desktop and admin builds. Default
@@ -17,11 +18,10 @@ export const ROUTINES_RELEASE_ENABLED = false;
 export type RoutineActor = Readonly<{ principalId: string; workspaceId: string }>;
 
 /** Where each run's conversation goes. Host composition fixes it; a caller body cannot override it. */
-export type RoutineTarget = Readonly<{ mode: "create_each_run" } | { mode: "reuse"; projectId: string }>;
+export type RoutineTarget = Readonly<RoutineRow["target"]>;
 
-/** Why routines are not ready on this boot; each maps to one stable `details.reason` and one plain sentence. */
 /** `starting`: the routines handle is still composing (not ready, and not a failure); `error`: the store really failed to open. */
-export type RoutineAvailability = "ready" | "starting" | "desktop-only" | "assistant-off" | "other-window" | "error";
+export type RoutineAvailability = JiniRoutineAvailability["state"] | "starting";
 
 /**
  * `<dirname(contentDbPath)>/ops/routines-beacon.json`: a hint the desktop main process reads (bounded

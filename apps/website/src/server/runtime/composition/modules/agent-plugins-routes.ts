@@ -21,7 +21,8 @@ import type { AgentPluginsRouteDeps, AgentPluginsRouteRegistrar } from "#src/ser
 import { apiConnectionSignInRoute } from "@jini-ai/cms/admin-http/routes/agent-plugins/connection-sign-in";
 import type { Express } from "express";
 import type { ApiConnectionHost } from "#src/features/api-connections/host";
-import { API_CONNECTION_SIGN_IN_PATH, browserBindingCookie } from "#src/features/api-connections/browser-binding";
+import { browserBindingCookie } from "#src/features/api-connections/browser-binding";
+import { API_CONNECTION_SIGN_IN_PATH } from "@tovu/contracts/hosted-sign-in-links";
 import { getAuthedCredentialKind, getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import { API_CONNECTION_CALLBACK_MESSAGE_TYPE, renderOAuthCallbackPage } from "#src/server/inbound/public-http/routes/oauth/callback-page";
 import { expressSendResponse, mountJiniRouteInPlace, type InPlaceResponseWriter } from "../../../../platform/express/jini-routes.js";
