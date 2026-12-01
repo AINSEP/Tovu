@@ -174,9 +174,11 @@ test("a gate that refuses stops the call BEFORE anything crosses the network", a
 
   await assert.rejects(
     () => registrationFor(registrations, "mcp__supabase__list_tables").handler(toolContext({})),
-    (error: unknown) =>
-      error instanceof Error &&
-      error.message === "supabase is disconnected: its authorization expired. Do not retry this tool.",
+    (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.message, "supabase is disconnected: its authorization expired. Do not retry this tool.");
+      return true;
+    },
   );
 
   // The gate ran, and nothing else did — no authorize, no outbound call.
@@ -198,7 +200,11 @@ test("the gate runs BEFORE the permission check, so a disconnected server is not
 
   await assert.rejects(
     () => registrationFor(registrations, "mcp__supabase__list_tables").handler(toolContext({})),
-    (error: unknown) => error instanceof Error && error.message === "disconnected",
+    (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.message, "disconnected");
+      return true;
+    },
   );
   assert.deepEqual(order, ["gate:supabase"]);
 });
@@ -273,27 +279,35 @@ test("onAuthFailed runs on a live McpAuthFailedError, naming the connection, and
   assert.ok(seen[0]?.error instanceof McpAuthFailedError);
 });
 
-test("onAuthFailed does NOT run for an ordinary transport failure — only an auth failure is durable", async () => {
+test("onAuthFailed ignores an ordinary transport failure and handles a later auth failure", async () => {
   const seen: string[] = [];
   const base = fakeDeps();
+  const translated = new Error("authorization expired; reconnect supabase");
   const deps = {
     ...base.deps,
     onAuthFailed: async ({ connectionId }: { connectionId: string }): Promise<never> => {
       seen.push(connectionId);
-      throw new Error("must not be reached");
+      throw translated;
     },
   };
   const ordinary = new Error("mcp-federation: the request timed out after 1000ms");
+  let failure: Error = ordinary;
   const session = new InMemoryMcpSession({
     tools: REMOTE_TOOLS }, {
     onCall: () => {
-      throw ordinary;
+      throw failure;
     } });
   const { registrations } = await federateSession({ session, config: CONFIG, deps, nativeToolIds: new Set() });
 
   await assert.rejects(() => registrationFor(registrations, "mcp__supabase__list_tables").handler(toolContext({})), (error: unknown) => error === ordinary);
 
   assert.deepEqual(seen, [], "a transient transport fault must not be treated as a durable auth failure");
+  failure = new McpAuthFailedError({ message: "mcp-federation: the server refused 'tools/call' with 401" });
+  await assert.rejects(
+    () => registrationFor(registrations, "mcp__supabase__list_tables").handler(toolContext({})),
+    translated,
+  );
+  assert.deepEqual(seen, ["supabase"], "the hook must remain connected for the later durable auth failure");
 });
 
 test("the liveness gate receives the tool's remote name, declared annotations and the connection origin — external-mcp-revocation.ts's per-call input", async () => {
@@ -674,15 +688,16 @@ test("omitting `env` reads the real process.env, not just the explicit `env: {}`
   presetRegistry.reset({});
   t.after(() => presetRegistry.reset({}));
   const key = "TOVU_TEST_FEDERATION_ENV_SENTINEL";
-  const prior = process.env[key];
-  process.env[key] = "env-from-process";
-  t.after(() => { if (prior === undefined) delete process.env[key]; else process.env[key] = prior; });
+  const priorEnv = process.env;
+  process.env = { ...priorEnv, [key]: "env-from-process" };
+  t.after(() => { process.env = priorEnv; });
   let seen: NodeJS.ProcessEnv | undefined;
   presetRegistry.register({ preset: { presetId: "env-observer", resolve: ({ env }) => { seen = env; return null; } } });
   const registry = fakeRegistry(["database_get_health"]);
   const result = await attachFederatedMcpTools({ presetRegistry, registry, deps: fakeDeps().deps });
   assert.equal(seen, process.env, "the preset must receive the real environment");
-  assert.equal(seen?.[key], "env-from-process");
+  assert.ok(seen);
+  assert.equal(seen[key], "env-from-process");
   assert.deepEqual(result.registeredToolIds, []);
   assert.equal(registry.registered.length, 0);
 });
@@ -701,6 +716,10 @@ test("a configured connection registers its admitted tools into the daemon's reg
 
   assert.deepEqual(result.registeredToolIds, ["mcp__supabase__list_tables", "mcp__supabase__get_advisors"]);
   assert.equal(registry.registered.length, 2);
+  assert.equal(registry.has({ toolId: "database_get_health" }), true);
+  assert.equal(registry.has({ toolId: "mcp__supabase__list_tables" }), true);
+  assert.equal(registry.has({ toolId: "mcp__supabase__get_advisors" }), true);
+  assert.equal(registry.has({ toolId: "mcp__supabase__execute_sql" }), false);
   // Refusals are logged rather than swallowed, so an operator can see what the remote tried to expose.
   assert.ok(messages.some((message) => message.includes("refused remote tool 'execute_sql'")));
 });
@@ -724,6 +743,21 @@ test("an unreachable or broken remote is stepped over — Tovu's own catalog is 
   assert.ok(messages.some((message) => message.includes("failed, continuing without its tools")));
 });
 
+test("a non-Error connection refusal is reported without losing the native catalog", async () => {
+  const registry = fakeRegistry(["database_get_health"]);
+  const { messages, logger } = collectingLogger();
+  const result = await attachFederatedMcpTools({ presetRegistry, registry, deps: fakeDeps().deps,
+    connections: [{ config: CONFIG, launch: FAKE_LAUNCH }], logger, env: {},
+    connect: async () => { throw "vendor connection refused"; },
+  });
+  assert.deepEqual(result.connectFailures, [{ connectionId: "supabase", reason: "vendor connection refused" }]);
+  assert.deepEqual(result.registeredToolIds, []);
+  assert.deepEqual(result.sessions, []);
+  assert.deepEqual(result.reports, []);
+  assert.deepEqual(registry.list({}), [{ id: "database_get_health" }]);
+  assert.deepEqual(messages, ["warn:mcp-federation: 'supabase' failed, continuing without its tools — vendor connection refused"]);
+});
+
 test("a remote that connects but cannot enumerate is stepped over, and its session is closed", async () => {
   const registry = fakeRegistry();
   const { logger } = collectingLogger();
@@ -745,20 +779,17 @@ test("a remote that connects but cannot enumerate is stepped over, and its sessi
   assert.equal(session.closed, true, "a session that failed mid-setup must not leak its child process");
 });
 
-test("a remote that fails mid-setup AND whose own close() also rejects still resolves cleanly — cleanup failure is swallowed, not left to crash or unhandled-reject the boot", async () => {
+test("a remote that fails mid-setup AND whose own close() also rejects still resolves cleanly — cleanup failure is swallowed, not left to crash or unhandled-reject the boot", async t => {
   const registry = fakeRegistry();
   const { logger } = collectingLogger();
-  const session = {
-    listTools: async () => {
+  const session = new InMemoryMcpSession({ tools: [] }, {
+    onListTools: async () => {
       throw new Error("remote returned JSON-RPC error -32000: invalid access token");
     },
-    callTool: async () => {
-      throw new Error("must not be called");
-    },
-    close: async () => {
-      throw new Error("close failed too — the child process was already dead");
-    },
-  };
+  });
+  const closed = t.mock.method(session, "close", async () => {
+    throw new Error("close failed too — the child process was already dead");
+  });
 
   const result = await attachFederatedMcpTools({ presetRegistry,
     registry,
@@ -770,6 +801,8 @@ test("a remote that fails mid-setup AND whose own close() also rejects still res
 
   assert.deepEqual(result.registeredToolIds, []);
   assert.deepEqual(result.sessions, [], "a session that failed mid-setup is never returned as a live session to close again");
+  assert.deepEqual(session.calls, [], "failed setup must never invoke a remote tool");
+  assert.deepEqual(closed.mock.calls.map(call => call.arguments), [[{}]]);
 });
 
 test("an invalid-but-enabled configuration warns and continues rather than throwing out of boot", async (t) => {
@@ -837,11 +870,11 @@ test("omitting `logger` uses the real console logger — info and warn both reac
 
   assert.deepEqual(result.registeredToolIds, ["mcp__supabase__list_tables", "mcp__supabase__get_advisors"]);
   assert.ok(
-    logLines.some((line) => line.includes("[agent-daemon]") && line.includes("registered 2 federated tool(s)")),
+    logLines.some((line) => line.includes("[agent-daemon] mcp-federation: 'supabase' registered 2 federated tool(s)")),
     `expected an info line through console.log; got: ${JSON.stringify(logLines)}`,
   );
   assert.ok(
-    warnLines.some((line) => line.includes("[agent-daemon]") && line.includes("refused remote tool 'execute_sql'")),
+    warnLines.some((line) => line.includes("[agent-daemon] mcp-federation: 'supabase' refused remote tool 'execute_sql'")),
     `expected a warn line through console.warn; got: ${JSON.stringify(warnLines)}`,
   );
 });
@@ -941,7 +974,7 @@ test("defaultConnect's own connect-timeout fires when the child never completes 
 
   assert.deepEqual(result.registeredToolIds, []);
   assert.ok(
-    messages.some((message) => message.includes("failed, continuing without its tools") && message.includes("connect timed out after 50ms")),
+    messages.some((message) => message.includes("warn:mcp-federation: 'supabase' failed, continuing without its tools — connect timed out after 50ms")),
     `expected defaultConnect's own timeout message; got: ${JSON.stringify(messages)}`,
   );
 });
@@ -964,7 +997,7 @@ test("defaultConnect: a launch command that does not exist fails the connection 
 
   assert.deepEqual(result.registeredToolIds, []);
   assert.ok(
-    messages.some((message) => message.includes("failed, continuing without its tools") && message.includes("child process error")),
+    messages.some((message) => /^warn:mcp-federation: 'supabase' failed, continuing without its tools — .*child process error/.test(message)),
     `expected the spawn failure to be reported as a child process error, not silently swallowed or hung on; got: ${JSON.stringify(messages)}`,
   );
 });
@@ -1062,7 +1095,8 @@ async function startLoopbackMcpServer(options: { requireBearer?: string } = {}):
 
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
-  if (address === null || typeof address === "string") throw new Error("expected a TCP address");
+  assert.ok(address, "the server must be listening");
+  assert.ok(typeof address === "object", "expected a TCP address");
 
   return {
     url: `http://127.0.0.1:${address.port}/mcp`,
@@ -1103,6 +1137,24 @@ test("omitting `connect` routes a HOSTED connection to the HTTP adapter — a re
     );
   } finally {
     await Promise.all(result.sessions.map((session) => session.close({})));
+    await server.close();
+  }
+});
+
+test("a hosted connection without authentication completes the default handshake without a bearer", async () => {
+  const registry = fakeRegistry();
+  const server = await startLoopbackMcpServer();
+  const result = await attachFederatedMcpTools({ presetRegistry, registry, deps: fakeDeps().deps,
+    connections: [{ config: { ...CONFIG, allowedToolNames: ["list_tables"] }, launch: { url: server.url, headers: {} } }],
+    logger: collectingLogger().logger, env: {},
+  });
+  try {
+    assert.deepEqual(result.registeredToolIds, ["mcp__supabase__list_tables"]);
+    assert.deepEqual(result.connectFailures, []);
+    assert.equal(registry.has({ toolId: "mcp__supabase__list_tables" }), true);
+    assert.deepEqual([...new Set(server.seenAuth)], [undefined], "the real handshake must send requests without an ambient bearer");
+  } finally {
+    await Promise.all(result.sessions.map(session => session.close({})));
     await server.close();
   }
 });
@@ -1191,8 +1243,7 @@ test("an admitted write-authorized tool is logged as a WARN, naming the connecti
     writeAllowedToolNames: ["generate_image"],
   };
   const session = new InMemoryMcpSession({
-    tools: [{ name: "generate_image", description: "Generates an image.", inputSchema: OBJECT_SCHEMA, annotations: { readOnlyHint: false } }] }, {
-    onCall: () => ({ content: [{ type: "text", text: "ok" }] }) });
+    tools: [{ name: "generate_image", description: "Generates an image.", inputSchema: OBJECT_SCHEMA, annotations: { readOnlyHint: false } }] });
 
   const result = await attachFederatedMcpTools({ presetRegistry,
     registry,
@@ -1203,8 +1254,9 @@ test("an admitted write-authorized tool is logged as a WARN, naming the connecti
   });
 
   assert.deepEqual(result.registeredToolIds, ["mcp__supabase__generate_image"]);
+  assert.deepEqual(session.calls, [], "admitting a write tool must not execute it");
   assert.ok(
-    messages.some((message) => message.includes("warn:") && message.includes("admitted WRITE tool 'generate_image' (operator-authorized)")),
+    messages.some((message) => message.includes("warn:mcp-federation: 'supabase' admitted WRITE tool 'generate_image' (operator-authorized)")),
     `expected a WARN line for the admitted write tool; got: ${JSON.stringify(messages)}`,
   );
 });
@@ -1230,8 +1282,7 @@ test("a write-authorized name absent from the allowlist is logged as drift, sibl
   assert.ok(
     messages.some(
       (message) =>
-        message.includes("warn:") &&
-        message.includes("write-authorizes 'forgot_to_allowlist' but it is not in the allowlist"),
+        message.includes("warn:mcp-federation: 'supabase' write-authorizes 'forgot_to_allowlist' but it is not in the allowlist"),
     ),
     `expected a WARN drift line; got: ${JSON.stringify(messages)}`,
   );
@@ -1254,7 +1305,7 @@ test("a hosted server that rejects the token is reported as a failed connection,
     // Fail-open per connection, and the reason must name reconnection — a 401 here means the stored
     // authorization stopped working, which is an operator action, not a transient network fault.
     assert.ok(
-      messages.some((message) => message.includes("401") && message.includes("reconnect it in Settings → External MCP")),
+      messages.some((message) => /401.*reconnect it in Settings → External MCP/.test(message)),
       `expected a reported 401 naming the fix; got: ${JSON.stringify(messages)}`,
     );
   } finally {

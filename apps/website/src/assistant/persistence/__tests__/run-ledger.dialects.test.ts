@@ -6,6 +6,7 @@ import { createChatRunLedger, type RunRef } from "../run-ledger.js";
 import { createTenantScopedChatStore } from "../tenant-scope.js";
 import { describeEachChatDialect } from "./chat-dialect-matrix.js";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
+import { createNoopTracker } from "@jini-ai/diagnostics/observability";
 
 /**
  * @file The run ledger's one Kysely body on SQLite and PGlite (storage plan §4): every method, a
@@ -88,7 +89,73 @@ const settlement = (content: string, overrides: Partial<RunRef> = {}) => ({
   endedAt: T0 + 5_000,
 });
 
+/** Hold the first real lock so the rival is queued before either writer can commit. */
+function holdFirstRunLock({ kernel }: { kernel: ChatKernel }, _optional = {}) {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let entered!: () => void;
+  const locked = new Promise<void>(resolve => { entered = resolve; });
+  let locks = 0;
+  const held: ChatKernel = { ...kernel, lockKey: async key => {
+    await kernel.lockKey(key);
+    if (++locks === 1) { entered(); await gate; }
+  } };
+  return { held, locked, release: () => { release(); }, get lockCount() { return locks; } };
+}
+
 describeEachChatDialect("ChatRunLedger", (kernel) => ({ kernel, ledger: createChatRunLedger({ store: kernel }) }), (make) => {
+  for (const [label, eventsJson] of [["null", null], ["malformed JSON", "{"], ["a non-array", "{}"]] as const) {
+    test(`settlement repairs ${label} events and replaces a stale terminal timestamp`, async () => {
+      const { kernel, ledger } = make();
+      await seed(kernel, [{ id: "a1", content: "Draft", eventsJson, endedAt: T0 - 9, position: 0 }]);
+      assert.equal(await ledger.settle(settlement("Final answer")), true);
+      assert.deepEqual(await row(kernel, "a1"), {
+        content: "Final answer", events_json: '[{"kind":"text","text":"Final answer"}]',
+        events: [{ kind: "text", text: "Final answer" }], run_status: "succeeded", ended_at: T0 + 5_000,
+      });
+      assert.equal(await chatUpdatedAt(kernel), T0 + 5_000);
+    });
+  }
+
+  test("settlement captures the stored owner and logical message exactly once", async t => {
+    const { kernel } = make();
+    await seed(kernel, [{ id: "a1", content: "Draft", position: 0 }]);
+    const tracker = { ...createNoopTracker({}) };
+    const capture = t.mock.method(tracker, "capture");
+    const errors = t.mock.method(tracker, "error");
+    const ledger = createChatRunLedger({ store: kernel }, { tracker });
+
+    assert.equal(await ledger.settle(settlement("Wrong attempt", { runId: "stale" })), false);
+    assert.equal(capture.mock.callCount(), 0);
+    assert.equal(await ledger.settle(settlement("Final")), true);
+    assert.equal((await row(kernel, "a1")).content, "Final");
+    assert.equal((await row(kernel, "a1")).run_status, "succeeded");
+    assert.deepEqual(capture.mock.calls.map(call => call.arguments), [[
+      { name: "assistant_run_finished", userId: "u" },
+      { properties: { chatSurface: "admin", logicalRunId: "a1", outcome: "succeeded", eventId: "assistant-finish:a1" } },
+    ]]);
+    assert.equal(await ledger.settle({ ...settlement("Late failure"), status: "failed" }), false);
+    assert.equal(capture.mock.callCount(), 1);
+    assert.equal(errors.mock.callCount(), 0);
+    assert.equal((await row(kernel, "a1")).content, "Final");
+  });
+
+  test("a guest settlement commits without attributing an admin product event", async t => {
+    const { kernel } = make();
+    await seed(kernel, [{ id: "a1", content: "Guest draft", position: 0 }]);
+    await kernel.run(db => db.updateTable("ai_chats").set({ owner_kind: "guest", owner_id: "guest-hash" }).where("id", "=", "c1").execute());
+    const tracker = { ...createNoopTracker({}) };
+    const capture = t.mock.method(tracker, "capture");
+    const errors = t.mock.method(tracker, "error");
+    const ledger = createChatRunLedger({ store: kernel }, { tracker });
+
+    assert.equal(await ledger.settle(settlement("Guest final")), true);
+    assert.equal((await row(kernel, "a1")).content, "Guest final");
+    assert.equal((await row(kernel, "a1")).run_status, "succeeded");
+    assert.equal(capture.mock.callCount(), 0);
+    assert.equal(errors.mock.callCount(), 0);
+  });
+
   test("checkpoint persists repeated Claude tool IDs once and retains saved tool progress", async () => {
     const { kernel, ledger } = make();
     const call = { kind: "tool_use", id: "claude-1", name: "search_tools", input: { query: "family" } } as const;
@@ -156,22 +223,26 @@ describeEachChatDialect("ChatRunLedger", (kernel) => ({ kernel, ledger: createCh
   test("unlessSettled runs the write while unsettled and skips it once settled", async () => {
     const { kernel, ledger } = make();
     await seed(kernel, [{ id: "a1", content: "", position: 0 }]);
+    let called = false;
+    let value = "wrote";
+    const write = async () => { called = true; return value; };
 
-    assert.deepEqual(await ledger.unlessSettled({ run: RUN, write: async () => "wrote" }), { written: true, value: "wrote" });
+    assert.deepEqual(await ledger.unlessSettled({ run: RUN, write }), { written: true, value: "wrote" });
+    assert.equal(called, true);
     // An unknown row counts as unsettled (the browser's first save of a turn).
     assert.deepEqual(await ledger.unlessSettled({ run: { ...RUN, messageId: "new" }, write: async () => 1 }), { written: true, value: 1 });
 
     await ledger.settle(settlement("Final"));
-    let called = false;
+    called = false;
     assert.deepEqual(
-      await ledger.unlessSettled({ run: RUN, write: async () => {
-        called = true;
-      } }),
+      await ledger.unlessSettled({ run: RUN, write }),
       { written: false }
     );
     assert.equal(called, false);
     // A retry: the same message under a new run id is a new turn.
-    assert.deepEqual(await ledger.unlessSettled({ run: { ...RUN, runId: "run-2" }, write: async () => "retry" }), { written: true, value: "retry" });
+    value = "retry";
+    assert.deepEqual(await ledger.unlessSettled({ run: { ...RUN, runId: "run-2" }, write }), { written: true, value: "retry" });
+    assert.equal(called, true);
   });
 
   test("a write that throws inside unlessSettled rolls back everything it wrote", async () => {
@@ -312,32 +383,59 @@ describeEachChatDialect("ChatRunLedger", (kernel) => ({ kernel, ledger: createCh
     assert.equal((await row(kernel, "a1")).run_status, "succeeded");
   });
 
-  test("two concurrent settles of one run: exactly one wins, and the row holds the winner", async () => {
-    const { kernel, ledger } = make();
-    await seed(kernel, [{ id: "a1", content: "", position: 0 }]);
-    const results = await Promise.all([ledger.settle(settlement("From finalizer")), ledger.settle(settlement("From browser"))]);
-    assert.equal(results.filter(Boolean).length, 1);
-    const winner = results[0] ? "From finalizer" : "From browser";
-    assert.equal((await row(kernel, "a1")).content, winner);
-  });
+  for (const winnerIndex of [0, 1] as const) {
+    test(`two concurrent settles commit exactly the lock winner (caller ${winnerIndex})`, async t => {
+      const { kernel } = make();
+      await seed(kernel, [{ id: "a1", content: "Draft", position: 0 }]);
+      const gate = holdFirstRunLock({ kernel });
+      t.after(() => { gate.release(); });
+      const ledger = createChatRunLedger({ store: gate.held });
+      const contents = ["From finalizer", "From browser"] as const;
+      const pending: Promise<boolean>[] = [];
+      pending[winnerIndex] = ledger.settle(settlement(contents[winnerIndex]));
+      await Promise.race([gate.locked, pending[winnerIndex]!]);
+      assert.equal(gate.lockCount, 1);
+      const loserIndex = winnerIndex === 0 ? 1 : 0;
+      pending[loserIndex] = ledger.settle(settlement(contents[loserIndex]));
+      gate.release();
+      const results = await Promise.all(pending);
+      assert.equal(results.filter(Boolean).length, 1);
+      assert.deepEqual(results, winnerIndex === 0 ? [true, false] : [false, true]);
+      const winner = results[0] ? "From finalizer" : "From browser";
+      assert.equal((await row(kernel, "a1")).content, winner);
+      assert.equal((await row(kernel, "a1")).run_status, "succeeded");
+    });
+  }
 
-  test("a browser save racing the finalizer's settle never overwrites the settled answer", async () => {
-    const { kernel, ledger } = make();
-    await seed(kernel, [{ id: "a1", content: "", position: 0 }]);
-    // The browser's late save: a terminal "run forgotten" with no events, written only while unsettled.
-    const browserSave = ledger.unlessSettled({ run: RUN, write: async () => {
-      await kernel.run((db) =>
-        db.updateTable("ai_chat_messages").set({ content: "", events_json: "[]", run_status: "failed" }).where("id", "=", "a1").execute()
-      );
-      return "browser";
-    } });
-    const finalizer = ledger.settle(settlement("The answer"));
-    const [browser, settled] = await Promise.all([browserSave, finalizer]);
-    // Whichever took the run's lock first wins; the other must be a no-op.
-    assert.equal(browser.written !== settled, true, "exactly one of the two writes may land");
-    const final = await row(kernel, "a1");
-    assert.equal(final.content, settled ? "The answer" : "");
-  });
+  for (const firstWriter of ["browser", "finalizer"] as const) {
+    test(`a browser save racing the finalizer preserves the first writer (${firstWriter})`, async t => {
+      const { kernel } = make();
+      await seed(kernel, [{ id: "a1", content: "Draft", position: 0 }]);
+      const gate = holdFirstRunLock({ kernel });
+      t.after(() => { gate.release(); });
+      const ledger = createChatRunLedger({ store: gate.held });
+      let browserWrites = 0;
+      const operations = {
+        browser: () => ledger.unlessSettled({ run: RUN, write: async () => {
+          browserWrites++;
+          await kernel.run(db => db.updateTable("ai_chat_messages").set({ content: "", events_json: "[]", run_status: "failed" }).where("id", "=", "a1").execute());
+          return "browser";
+        } }),
+        finalizer: () => ledger.settle(settlement("The answer")),
+      };
+      const first = operations[firstWriter]();
+      await Promise.race([gate.locked, first]);
+      assert.equal(gate.lockCount, 1, "the first writer holds the real run lock before its rival starts");
+      const second = operations[firstWriter === "browser" ? "finalizer" : "browser"]();
+      gate.release();
+      assert.deepEqual(await Promise.all([first, second]), firstWriter === "browser"
+        ? [{ written: true, value: "browser" }, false] : [true, { written: false }]);
+      assert.equal(browserWrites, firstWriter === "browser" ? 1 : 0);
+      const final = await row(kernel, "a1");
+      assert.equal(final.content, firstWriter === "browser" ? "" : "The answer");
+      assert.equal(final.run_status, firstWriter === "browser" ? "failed" : "succeeded");
+    });
+  }
 });
 
 describeEachChatDialect("Run ledger attribution failure", kernel => ({ kernel }), make => {

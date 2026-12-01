@@ -115,18 +115,25 @@ describeEachChatDialect("chat expiry sweep", stores, (make) => {
     assert.equal(await sweepExpiredChats({ store: kernel }, { now: T0 }), 0);
   });
 
-  test("startChatExpirySweep sweeps at start and stops cleanly", async () => {
+  test("startChatExpirySweep drains startup before stopping and reports a later startup failure", async () => {
     const { kernel, guest } = make();
     await guest.create({ id: "expired", expiresAt: T0 - 1 });
     const errors: unknown[] = [];
-    const stop = startChatExpirySweep({ store: kernel }, { now: () => T0, intervalMs: 60_000, onError: (e) => errors.push(e) });
+    const onError = (error: unknown) => { errors.push(error); };
+    const options = { now: () => T0, intervalMs: 60_000, onError };
+    const stop = startChatExpirySweep({ store: kernel }, options);
     try {
-      for (let i = 0; i < 50 && (await guest.get({ id: "expired" })) !== null; i++) await new Promise((r) => setImmediate(r));
+      await stop();
       assert.equal(await guest.get({ id: "expired" }), null);
       assert.deepEqual(errors, []);
     } finally {
       await stop();
     }
+    const failure = new Error("a later startup pass failed");
+    const failed: ChatKernel = { ...kernel, run: async () => { throw failure; } };
+    const stopFailure = startChatExpirySweep({ store: failed }, options);
+    await stopFailure();
+    assert.deepEqual(errors, [failure], "the same error sink stays connected after a successful pass");
   });
 
   test("startup without explicit options expires against the host clock and preserves the next millisecond", async t => {

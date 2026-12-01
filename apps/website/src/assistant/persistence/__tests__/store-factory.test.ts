@@ -116,6 +116,37 @@ it("the lazy ledger forwards checkpoint receipts and expected lengths", async ()
   assert.deepEqual((await store.messages({ conversationId: 'c' }))[0]?.events, second.events);
 });
 
+it("a ledger opened before history rolls back history writes on their shared lazy database", async () => {
+  const { chatHistory, chatRunLedger: ledger } = createInMemoryChatHistory();
+  const principal: AdminChatPrincipal = { kind: "user", workspaceId: "ws", userId: "owner" };
+  const run = { conversationId: "ledger-first", messageId: "answer", runId: "run-first" };
+  const failure = new Error("roll back the lazy database");
+  await assert.rejects(ledger.unlessSettled({ run, write: async () => {
+    const store = chatHistory(principal);
+    await store.create({ id: "ledger-first", title: "Uncommitted" });
+    await store.appendMessage({ conversationId: "ledger-first", message: {
+      id: "answer", role: "assistant", content: "Uncommitted answer", runId: "run-first", runStatus: "running",
+    } });
+    throw failure;
+  } }), failure);
+  const store = chatHistory(principal);
+  assert.equal(await store.get({ id: "ledger-first" }), null);
+  assert.deepEqual(await store.messages({ conversationId: "ledger-first" }), []);
+
+  assert.deepEqual(await ledger.unlessSettled({ run, write: async () => {
+    await store.create({ id: "ledger-first", title: "Committed" });
+    return store.appendMessage({ conversationId: "ledger-first", message: {
+      id: "answer", role: "assistant", content: "Saved", runId: "run-first", runStatus: "running",
+    } }).then(message => message?.content);
+  } }), { written: true, value: "Saved" });
+  assert.equal(await ledger.hasActiveRuns({}, {}), true);
+  assert.equal(await ledger.settle({ ...run, content: "Final", events: [], status: "succeeded", endedAt: 1_790_000_000_001 }), true);
+  assert.deepEqual((await chatHistory(principal).messages({ conversationId: "ledger-first" })).map(message => ({
+    id: message.id, content: message.content, runStatus: message.runStatus,
+  })), [{ id: "answer", content: "Final", runStatus: "succeeded" }]);
+  assert.equal(await ledger.hasActiveRuns({}, {}), false);
+});
+
 
 describe("in-memory idle probe", () => {
   it("is false before lazy open and protects an active row from any principal", async () => {

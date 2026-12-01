@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { ToolDescriptor, ToolRegistration, ToolRegistry } from "@jini-ai/core";
+import { ScriptedMcpStdioChannel } from "../mcp-federation/adapter.memory.js";
 
 import { FEDERATED_CONNECTION_DEFAULTS, type ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
 import { McpLaunchUnavailableError, type McpStdioLaunchResolver, type ResolvedStdioLaunch } from "@jini-ai/mcp/federation/stdio";
@@ -287,5 +288,44 @@ test("the console logger preserves message prefixes and original causes on both 
   ]);
   assert.deepEqual(warned.mock.calls.map(call => call.arguments), [
     ["[host-log] refused"], ["[host-log] offline", failure],
+  ]);
+});
+
+test("createDefaultConnect forwards a resolver warning once across successful stdio sessions", async t => {
+  const { createDefaultConnect, createFederationConsoleLogger } = await import("../mcp-federation/bootstrap.js");
+  const warning = "The configured toolchain is incomplete; using the explicitly permitted PATH fallback.";
+  const resolved: ResolvedStdioLaunch = { command: "vendor-mcp", args: ["--stdio"], env: {}, launchEnv: {}, warning };
+  const warnings: unknown[] = [];
+  t.mock.method(console, "warn", (...args: unknown[]) => { warnings.push(args); });
+  const channels: ScriptedMcpStdioChannel[] = [];
+  const launches: ResolvedStdioLaunch[] = [];
+  const connect = createDefaultConnect({ resolver: { resolve: ({ spec }) => {
+    assert.deepEqual(spec, { command: "raw-vendor", args: [], env: {} });
+    return resolved;
+  } } }, {
+    logger: createFederationConsoleLogger({ prefix: "[resolver-policy]" }),
+    spawnChannel: launch => {
+      launches.push(launch);
+      const channel = new ScriptedMcpStdioChannel({ respond: message => {
+        if (message.method === "initialize") return { jsonrpc: "2.0", id: message.id, result: {
+          protocolVersion: "2025-06-18", capabilities: {}, serverInfo: { name: "fixture", version: "1" },
+        } };
+        assert.equal(message.method, "notifications/initialized");
+        assert.equal(message.id, undefined);
+        return undefined;
+      } });
+      channels.push(channel);
+      return channel;
+    },
+  });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const session = await connect({ config: CONFIG, launch: { command: "raw-vendor", args: [], env: {} } });
+    await session.close({});
+  }
+  assert.deepEqual(warnings, [[`[resolver-policy] ${warning}`]]);
+  assert.deepEqual(launches, [resolved, resolved]);
+  assert.deepEqual(channels.map(channel => channel.closedReason), ["closed by Tovu", "closed by Tovu"]);
+  assert.deepEqual(channels.map(channel => channel.sent[0]?.params?.clientInfo), [
+    { name: "tovu-assistant", version: "0.1.0" }, { name: "tovu-assistant", version: "0.1.0" },
   ]);
 });

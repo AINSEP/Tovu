@@ -387,3 +387,29 @@ test("real reload admission forwards diagnostics and retries the injected connec
     assert.deepEqual(attempts, ["late", "late"]);
   } finally { await session.close({}); }
 });
+
+test("reload's default connector reads launch policy at use and refuses an incomplete bundle before spawning", async t => {
+  const priorEnv = process.env;
+  process.env = { ...priorEnv };
+  delete process.env.TOVU_NODE_TOOLCHAIN_DIR;
+  delete process.env.TOVU_BUNDLED_NPM_ROOT;
+  t.after(() => { process.env = priorEnv; });
+  const registry = fakeRegistry();
+  const base = connection("incomplete-bundle");
+  const candidate: ResolvedFederatedConnection = { ...base, launch: { command: "node", args: [], env: {} } };
+  const coordinator = createFederationReloadCoordinator({ registry, deps: FEDERATION_DEPS,
+    resolveConnections: async () => [candidate],
+  }, []);
+  // Desktop settings can arrive after the coordinator is built; resolution must read them at use.
+  process.env.TOVU_NODE_TOOLCHAIN_DIR = "";
+  process.env.TOVU_BUNDLED_NPM_ROOT = "";
+
+  const result = await coordinator.reload();
+  assert.deepEqual(result, {
+    newlyAdmittedConnectionIds: [], reports: [], connectFailures: [{ connectionId: "incomplete-bundle",
+      reason: "mcp-federation: TOVU_NODE_TOOLCHAIN_DIR and TOVU_BUNDLED_NPM_ROOT must both be set to non-empty paths.",
+    }],
+  });
+  assert.deepEqual(registry.list({}), []);
+  assert.deepEqual([...coordinator.admittedConnectionIds()], []);
+});
