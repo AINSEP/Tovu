@@ -43,7 +43,7 @@ export async function registerInstalledAgentPluginTools(
 ): Promise<void> {
   await registerHostAgentPluginTools({ registry, workspaceId: ctx.workspaceId, ports: agentPluginHostToolPorts(ctx),
     withExtensionApprovalPolicy: ctx.withExtensionApprovalPolicy }, { hostGuidance: {
-    isFileRequest: ({ file }) => isHostPluginFileRequest({ file }),
+    isFileRequest: isHostPluginFileRequest,
     deliver: (required, notice) => deliverHostPluginGuidance({ ...required, overlaysDir: optional.overlaysDir ?? agentPluginOverlaysDir() }, notice),
   } });
 }
