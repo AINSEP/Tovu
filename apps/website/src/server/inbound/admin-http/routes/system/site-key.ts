@@ -1,3 +1,4 @@
+import type { SiteKeySource } from "@jini-ai/platform/secrets/root-key/material";
 import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
@@ -21,7 +22,6 @@ import {
   resolveSiteKeyFingerprint,
   siteKeyFilePathFrom,
   siteKeySourcesForSiteDir,
-  type SiteKeySource,
 } from "#src/features/webhooks/site-key-read-bindings";
 import { hasKeyDependentData } from "#src/platform/db/key-dependent-data";
 import { findSiteKeyDependentData, STORAGE_SECRET_FILENAME } from "#src/platform/site-dir/index";

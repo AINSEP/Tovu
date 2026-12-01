@@ -1,3 +1,4 @@
+import { ensurePrivateDir, pgliteLowMemoryStartParams } from "@jini-ai/db/pglite";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -12,7 +13,7 @@ import { sqliteKernel as jiniSqliteKernel } from "@jini-ai/db/kernel/sqlite";
 import { openMemorySqliteKernel, sqliteKernel, sqliteClientOf, sqliteConnectionOf } from "../drivers/sqlite.js";
 import { openPgliteKernel } from "../drivers/pglite.js";
 import { openPostgresKernel } from "../drivers/postgres.js";
-import { defaultPgliteSocketDir, ensurePrivateDir, acquireOwnerLock, OWNER_LOCK_FILE, PGLITE_LOW_MEMORY_START_PARAMS, PgliteOwnerLockedError } from "../drivers/pglite-owner.js";
+import { defaultPgliteSocketDir, acquireOwnerLock, OWNER_LOCK_FILE, PgliteOwnerLockedError } from "../drivers/pglite-owner.js";
 import { storageOps, StorageOpNotSupportedError } from "../ops.js";
 import { hasLedger, runMigrations } from "../../migrations/runner.js";
 import { type MigrationStep } from "@jini-ai/core/contracts/storage";
@@ -159,7 +160,7 @@ test("owner shims preserve Tovu socket names, low-memory settings and private di
   const key = createHash("sha256").update(path.resolve(dataDir)).digest("hex").slice(0, 8);
   assert.equal(defaultPgliteSocketDir({ dataDir }, { home: "/short" }), path.join("/short", ".tovu", "run", key));
   assert.equal(defaultPgliteSocketDir({ dataDir }, { home: "/" + "deep/".repeat(50) }), path.join("/tmp", `tovu-${process.getuid?.() ?? "user"}`, key));
-  assert.deepEqual(PGLITE_LOW_MEMORY_START_PARAMS, [
+  assert.deepEqual(pgliteLowMemoryStartParams({ pglite: PGlite }), [
     ...PGlite.defaultStartParams,
     "-c", "shared_buffers=16MB",
     "-c", "work_mem=1MB",

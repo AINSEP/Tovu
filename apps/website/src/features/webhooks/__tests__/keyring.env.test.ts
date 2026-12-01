@@ -1,3 +1,4 @@
+import type { SiteKeySource } from "@jini-ai/platform/secrets/root-key/material";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -16,7 +17,6 @@ import {
   SiteKeyFileAlreadyExistsError,
   UnusableSiteKeyError,
 } from "../keyring.env.js";
-import type { SiteKeySource } from "../site-key-read-bindings.js";
 
 const ENV_VAR = "TOVU_TEST_SITE_KEY";
 

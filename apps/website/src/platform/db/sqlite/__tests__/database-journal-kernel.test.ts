@@ -7,7 +7,7 @@ import { test } from "node:test";
 
 import { sql } from "kysely";
 
-import { openSqliteFileKernel } from "../../kernel/index.js";
+import { openSqliteFileKernel } from "../../kernel/drivers/sqlite.js";
 import { journalKernel } from "../database-journal-db.js";
 import { SqliteDatabaseLedgerRepo, SqliteMigrationRunsRepo, SqliteRestorePointsRepo } from "@jini-ai/db/recovery/journal-repo.sql";
 import { warnRestorePointPruneFailed } from "#src/platform/db/sqlite/restore-point-prune-warning";

@@ -60,7 +60,7 @@ const DRIZZLE_MIGRATIONS_TABLE = "__drizzle_migrations";
  * (architecture SCC cut: `features/database → db` concentrated in this concrete class's `ContentDb`
  * import). The PORT (`DatabaseIntrospectionPort` + its summary types) stays domain-owned at
  * `features/database/adapter.sqlite.ts` — `tool-registrations.ts` and `repo.memory.ts` keep
- * importing it from that same path unchanged — mirroring `db/sqlite/vendor-credential-repo.sqlite.ts`'s
+ * importing it from that same path unchanged — mirroring `db/sqlite/vendor-credential-repo.ts`'s
  * split (port in the feature, concrete adapter in the outer persistence layer).
  *
  * `drift.ts` itself relocated here (`db/drift.ts`) in a second, later SCC cut the same day: this

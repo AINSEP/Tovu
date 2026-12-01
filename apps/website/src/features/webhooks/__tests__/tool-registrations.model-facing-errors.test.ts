@@ -1,3 +1,6 @@
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
 /**
  * @file RED regression suite for the Integrations (webhooks) half of the 2026-09-16 "always say the
  * real reason" sweep. Drives the REAL delegated-tool-call transport end to end, the same seam
@@ -43,7 +46,7 @@ function makeRouteDeps(options: { allow?: boolean; allowEgress?: boolean } = {})
 
 async function buildHarness(routeDeps: IntegrationsToolDeps) {
   const registry = createToolRegistry({});
-  for (const registration of buildWebhooksRegistrations(routeDeps)) registry.register(registration);
+  for (const registration of buildWebhooksRegistrations(routeDeps, { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) })) registry.register(registration);
   const toolExecutor = createToolExecutor({ registry });
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const { run } = await lifecycle.start({ contextRef: "ctx-1" });

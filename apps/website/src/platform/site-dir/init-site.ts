@@ -25,7 +25,8 @@ import { createNodeAtomicFilesystem, writeJsonFileAtomic } from "@jini-ai/platfo
 import type { AtomicFilesystemPort } from "@jini-ai/platform/fs";
 
 import { contentKernel } from "../db/content-kernel.js";
-import { closeSqliteConnection, openPostgresKernel, sqliteKernel } from "../db/kernel/index.js";
+import { closeSqliteConnection, sqliteKernel } from "../db/kernel/drivers/sqlite.js";
+import { openPostgresKernel } from "../db/kernel/drivers/postgres.js";
 import { migrateContentDatabase } from "../db/migrations/index.js";
 import { prepareContentStore } from "../db/prepare-content-store.js";
 import { openSqliteContentConnection } from "../db/sqlite/content-db.js";

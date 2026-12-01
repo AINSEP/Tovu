@@ -1,3 +1,4 @@
+import type { SiteKeySource } from "@jini-ai/platform/secrets/root-key/material";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,7 +16,6 @@ import {
   SiteKeyFileAlreadyExistsError,
   UnusableSiteKeyError,
 } from "../keyring.env.js";
-import type { SiteKeySource } from "../site-key-read-bindings.js";
 
 /**
  * @file Boundary pins for `keyring.env.ts` (security-sensitive): the exact refusal wording per

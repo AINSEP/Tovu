@@ -4,7 +4,7 @@
  * Also the content db's {@link createContentDbTransactionRunner}.
  */
 import { type ContentKernel, contentKernel, schemaErasedKernel } from "../../platform/db/content-kernel.js";
-import type { SqliteConnectionSource } from "../../platform/db/kernel/index.js";
+import type { SqliteConnectionSource } from "../../platform/db/kernel/drivers/sqlite.js";
 import { SqlTrashRepo } from "@jini-ai/cms/trash/sql";
 
 /** The one table name the Trash binds: the generated schema's `trashed_items`. Every Jini Trash SQL adapter is handed it. */

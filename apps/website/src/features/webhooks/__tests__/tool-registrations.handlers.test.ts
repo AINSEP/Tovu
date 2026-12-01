@@ -1,3 +1,6 @@
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -53,8 +56,8 @@ function makeHarness() {
     originRegistry: { isAllowedEgressTarget: async () => true } as unknown as IntegrationsToolDeps["originRegistry"],
     authorize: async () => ({ allowed: true, reason: "matched" }),
   };
-  // The default `surfaces` argument is exercised here: no delete exchange is opened in this file.
-  const tools = new Map<string, ToolRegistration>(buildWebhooksRegistrations(deps).map(r => [r.descriptor.id, r]));
+  // Inject the same surface defaults as the registry; these cases never open a delete exchange.
+  const tools = new Map<string, ToolRegistration>(buildWebhooksRegistrations(deps, { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) }).map(r => [r.descriptor.id, r]));
   const call = async (toolId: string, input: unknown): Promise<ToolResult> =>
     (await tools.get(toolId)!.handler({ principal: PRINCIPAL, signal: new AbortController().signal, input } as never)) as ToolResult;
   return { deliveries, call };

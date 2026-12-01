@@ -12,7 +12,8 @@ import { InMemoryPostRepo } from "#src/features/post/index";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { PRE_AUTHORIZED } from "@jini-ai/cms/widgets";
 import { InMemoryWidgetRegionBindingRepo } from "@jini-ai/cms/widgets";
-import { buildWidgetsRegistrations, type WidgetsToolDeps } from "../../tool-registrations.js";
+import { buildWidgetsRegistrations } from "../../tool-registrations.js";
+import type { WidgetsRouteDeps } from "../../deps.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 
@@ -37,14 +38,14 @@ const WORKSPACE_ID = "ws-shape-rejection";
 const PRINCIPAL_ID = "principal-under-test";
 const NOW = "2026-08-20T00:00:00.000Z";
 
-function makeDeps(): WidgetsToolDeps {
+function makeDeps(): WidgetsRouteDeps {
   let counter = 0;
   const widgetTrash = memoryWidgetTrash();
   return {
     workspaceId: WORKSPACE_ID,
     clock: { nowMs: () => Date.parse(NOW) },
     idGen: { newId: () => `id-${++counter}` },
-    outbox: { enqueue: async () => undefined } as unknown as WidgetsToolDeps["outbox"],
+    outbox: { enqueue: async () => undefined } as unknown as WidgetsRouteDeps["outbox"],
     entryRepo: widgetTrash.entryRepo,
     removeWidget: widgetTrash.remove,
     contentTypeRepo: new InMemoryContentTypeRepo(),
@@ -54,7 +55,7 @@ function makeDeps(): WidgetsToolDeps {
     widgetPostWrites: READ_ONLY_WIDGET_POST_WRITES,
     forgetRemovedPost: async () => {},
     changeSets: new InMemoryChangeSetRepo(),
-    pluginBeforeSaveHook: undefined as unknown as WidgetsToolDeps["pluginBeforeSaveHook"],
+    pluginBeforeSaveHook: undefined as unknown as WidgetsRouteDeps["pluginBeforeSaveHook"],
     authorize: PRE_AUTHORIZED,
   };
 }
@@ -63,7 +64,7 @@ function executionContext(input: Record<string, unknown>): ToolExecutionContext 
   return { executionId: "exec-1", principal: { id: PRINCIPAL_ID }, run: { id: "run-1" }, input, signal: new AbortController().signal };
 }
 
-function wired(toolId: string, deps: WidgetsToolDeps): ToolRegistration {
+function wired(toolId: string, deps: WidgetsRouteDeps): ToolRegistration {
   const found = buildWidgetsRegistrations(deps).find((r) => r.descriptor.id === toolId);
   assert.ok(found, `expected '${toolId}' to be wired`);
   return found;
@@ -75,7 +76,7 @@ function wired(toolId: string, deps: WidgetsToolDeps): ToolRegistration {
  * directly, for tests (like this file's own) that only need a trashed instance to exist and are not
  * themselves certifying the trash tool (that is `widgets/__tests__/agent-tools.trash-confirmation.test.ts`'s job).
  */
-async function trashInstance(deps: WidgetsToolDeps, widgetInstanceId: string): Promise<unknown> {
+async function trashInstance(deps: WidgetsRouteDeps, widgetInstanceId: string): Promise<unknown> {
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   const trashTool = buildWidgetsRegistrations(deps, { surfaceExchanges }).find((r) => r.descriptor.id === "widgets_trash_instance");
   assert.ok(trashTool, "expected 'widgets_trash_instance' to be wired");

@@ -33,7 +33,7 @@ import { isTrashed } from "@jini-ai/core/contracts/site/soft-delete";
  * know about call sites it has no business knowing about.
  *
  * Declared structurally (matching the discipline `tool-registrations.ts` already established for its
- * now-retired local `WidgetsToolDeps`) rather than importing `server/routes/types`'s `RouteDeps` —
+ * now-retired tool-deps alias) rather than importing `server/routes/types`'s `RouteDeps` —
  * keeps this module free of a back-edge into the composition root. `RouteDeps` already carries every
  * field this shape needs, so every existing caller passes its own deps object straight through
  * unchanged.

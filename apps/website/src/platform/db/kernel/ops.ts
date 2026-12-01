@@ -7,8 +7,7 @@ import { pgliteOps, copyServedPgliteTo as jiniCopyServedPgliteTo, type PgliteExc
 import { postgresOps } from "@jini-ai/db/kernel/postgres";
 import { OWNER_LOCK_FILE } from "./drivers/pglite-owner.js";
 
-export { StorageOpError, StorageOpNotSupportedError, type StorageOps } from "@jini-ai/db/kernel";
-export type { PgliteExclusive } from "@jini-ai/db/kernel/pglite";
+export { StorageOpError, StorageOpNotSupportedError } from "@jini-ai/db/kernel";
 
 /** Keep Tovu's single ops entry point; database mechanics belong to the shared adapters. */
 export function storageOps<DB>({ kernel }: { kernel: KyselyKernel<DB> }, optional: { pgliteOwner?: PgliteExclusive } = {}): StorageOps {

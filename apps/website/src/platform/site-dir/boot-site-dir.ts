@@ -9,7 +9,7 @@ import { createNodeAtomicFilesystem, writeJsonFileAtomic } from "@jini-ai/platfo
 import type { AtomicFilesystemPort } from "@jini-ai/platform/fs";
 
 import { contentKernel } from "../db/content-kernel.js";
-import { closeSqliteConnection } from "../db/kernel/index.js";
+import { closeSqliteConnection } from "../db/kernel/drivers/sqlite.js";
 import { prepareContentStore } from "../db/prepare-content-store.js";
 import { type ContentDb, migrateSqliteContentFile, openSqliteContentConnection, siteMigrationCopyPorts } from "../db/sqlite/content-db.js";
 import { SiteCorruptError, SiteDirInvalidError } from "./errors.js";

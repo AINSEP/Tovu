@@ -11,7 +11,8 @@ import { InMemoryPostRepo } from "#src/features/post/index";
 import { memoryWidgetTrash } from "../support/memory-widget-trash.js";
 import { PRE_AUTHORIZED } from "@jini-ai/cms/widgets";
 import { InMemoryWidgetRegionBindingRepo } from "@jini-ai/cms/widgets";
-import { buildWidgetsRegistrations, type WidgetsToolDeps } from "../../tool-registrations.js";
+import { buildWidgetsRegistrations } from "../../tool-registrations.js";
+import type { WidgetsRouteDeps } from "../../deps.js";
 
 /**
  * @file Handler arms of `tool-registrations.ts` no other suite reaches: `widgets_list_instances`
@@ -26,14 +27,14 @@ import { buildWidgetsRegistrations, type WidgetsToolDeps } from "../../tool-regi
 const WORKSPACE_ID = "ws-handler-gaps";
 const NOW = "2026-08-20T00:00:00.000Z";
 
-function makeDeps(): WidgetsToolDeps {
+function makeDeps(): WidgetsRouteDeps {
   let counter = 0;
   const widgetTrash = memoryWidgetTrash();
   return {
     workspaceId: WORKSPACE_ID,
     clock: { nowMs: () => Date.parse(NOW) },
     idGen: { newId: () => `id-${++counter}` },
-    outbox: { enqueue: async () => undefined } as unknown as WidgetsToolDeps["outbox"],
+    outbox: { enqueue: async () => undefined } as unknown as WidgetsRouteDeps["outbox"],
     entryRepo: widgetTrash.entryRepo,
     removeWidget: widgetTrash.remove,
     forgetRemovedPost: async () => undefined,
@@ -43,7 +44,7 @@ function makeDeps(): WidgetsToolDeps {
     postRepo: new InMemoryPostRepo({}),
     widgetPostWrites: READ_ONLY_WIDGET_POST_WRITES,
     changeSets: new InMemoryChangeSetRepo(),
-    pluginBeforeSaveHook: undefined as unknown as WidgetsToolDeps["pluginBeforeSaveHook"],
+    pluginBeforeSaveHook: undefined as unknown as WidgetsRouteDeps["pluginBeforeSaveHook"],
     authorize: PRE_AUTHORIZED,
   };
 }
@@ -52,13 +53,13 @@ function executionContext(input: unknown): ToolExecutionContext {
   return { executionId: "exec-1", principal: { id: "principal-1" }, run: { id: "run-1" }, input, signal: new AbortController().signal } as ToolExecutionContext;
 }
 
-function wired(toolId: string, deps: WidgetsToolDeps): ToolRegistration {
+function wired(toolId: string, deps: WidgetsRouteDeps): ToolRegistration {
   const found = buildWidgetsRegistrations(deps).find((r) => r.descriptor.id === toolId);
   assert.ok(found, `expected '${toolId}' to be wired`);
   return found;
 }
 
-async function createInstance(deps: WidgetsToolDeps, input: Record<string, unknown>): Promise<{ id: string; slug: string; version: number; widgetType: string }> {
+async function createInstance(deps: WidgetsRouteDeps, input: Record<string, unknown>): Promise<{ id: string; slug: string; version: number; widgetType: string }> {
   const out = (await wired("widgets_create_instance", deps).handler(executionContext(input))) as {
     instance: { id: string; slug: string; version: number; widgetType: string };
   };
@@ -89,8 +90,8 @@ test("widgets_create_instance: an explicit slug is kept", async () => {
 });
 
 for (const [label, prepare] of [
-  ["missing", async (_deps: WidgetsToolDeps) => "area-that-was-deleted"],
-  ["not an area entry", async (deps: WidgetsToolDeps) => (await createInstance(deps, { widgetType: "text", title: "Not an area", config: { body: "x" } })).id],
+  ["missing", async (_deps: WidgetsRouteDeps) => "area-that-was-deleted"],
+  ["not an area entry", async (deps: WidgetsRouteDeps) => (await createInstance(deps, { widgetType: "text", title: "Not an area", config: { body: "x" } })).id],
 ] as const) {
   test(`widgets_get_region: a bound area entry that is ${label} is WIDGETS_AREA_NOT_FOUND`, async () => {
     const deps = makeDeps();
@@ -119,6 +120,6 @@ test("widgets_trash_instance: when the Trash reports no new version, the reply c
 test("an error the widgets mapper does not know reaches the executor unchanged", async () => {
   const deps = makeDeps();
   const failure = new Error("binding store unavailable");
-  deps.widgetBindingRepo = { ...new InMemoryWidgetRegionBindingRepo(), findByRegion: async () => { throw failure; } } as unknown as WidgetsToolDeps["widgetBindingRepo"];
+  deps.widgetBindingRepo = { ...new InMemoryWidgetRegionBindingRepo(), findByRegion: async () => { throw failure; } } as unknown as WidgetsRouteDeps["widgetBindingRepo"];
   await assert.rejects(wired("widgets_get_region", deps).handler(executionContext({ regionKey: "footer" })), (err: unknown) => err === failure);
 });

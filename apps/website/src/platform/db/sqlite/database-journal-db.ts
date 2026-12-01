@@ -1,7 +1,7 @@
 import { sql } from "kysely";
 
 import { gateJournalKernel, type JournalDatabase, type JournalKernel } from "@jini-ai/db/recovery/journal-kernel";
-import { openSqliteFileKernel } from "../kernel/index.js";
+import { openSqliteFileKernel } from "../kernel/drivers/sqlite.js";
 import { applyDatabaseJournalSchema } from "@jini-ai/db/recovery/journal-schema";
 
 /**

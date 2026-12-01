@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 
 import type { ContentDatabase } from "#src/platform/db/content-database.generated";
 import { type ContentKernel, schemaErasedKernel } from "#src/platform/db/content-kernel";
-import { openPostgresKernel } from "#src/platform/db/kernel/index";
+import { openPostgresKernel } from "#src/platform/db/kernel/drivers/postgres";
 import { type KyselyKernel } from "@jini-ai/db/kernel";
 import { migrateContentDatabase } from "#src/platform/db/migrations/index";
 import { prepareContentStore } from "#src/platform/db/prepare-content-store";

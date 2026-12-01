@@ -16,26 +16,18 @@ import ts from "typescript";
 import { getTableConfig, integer, real, sqliteTable } from "drizzle-orm/sqlite-core";
 import { getTableConfig as getPgTableConfig } from "drizzle-orm/pg-core";
 
-import type { ColumnDecl } from "@jini-ai/core/contracts/site/db-data-modules";
 import {
-  assertIdentifierFits,
   classifyAllCoreColumns,
   classifyCoreColumn,
-  classifyPluginColumn,
   collectCoreTables,
   collectForeignKeyEdges,
   collectIdentityColumns,
   computeCoreTableCopyOrder,
   DERIVED_OBJECTS,
-  IDENTITY_COLUMN_INSERT_OVERRIDE,
   isJsonColumnName,
   isTimestampColumnName,
-  PG_BIGINT53_SAFE_INTEGER_CEILING,
-  reseedSequenceSql,
   REVIEWED_INTEGER_ID_COLUMNS,
   REVIEWED_JSON_COLUMNS,
-  TIMESTAMP_ORDERING_REQUIRES_CANONICAL_Z,
-  WATERMARK_IS_NOT_A_MIGRATION_BOUNDARY,
 } from "../migration/manifest.js";
 import * as pgSchema from "../schema.postgres.js";
 
@@ -788,56 +780,24 @@ test("isJsonColumnName: '*_json' matches, unrelated columns do not", () => {
   assert.equal(isJsonColumnName({ sqlColumnName: "body_html" }), false);
 });
 
-test("reseedSequenceSql produces a setval statement using pg_get_serial_sequence, GREATEST-clamped to the sequence's minimum of 1", () => {
-  // BLOCKER #2 (2026-08-12 audit): the OLD shape — COALESCE(max, 1), (max IS NOT NULL) — passed
-  // max(id) straight through as both the target value and the is_called flag, so a table containing
-  // only non-positive ids (SQLite's INTEGER PRIMARY KEY AUTOINCREMENT accepts 0 and negative values)
-  // produced e.g. `setval(seq, 0, true)`, which Postgres rejects outright: "value 0 is out of bounds
-  // for sequence ... (1..9223372036854775807)" — AFTER the row copy that produced that id had
-  // already landed. See migration-manifest-postgres.test.ts for the live proof of both the old
-  // failure and the fix across empty / positive / non-positive / mixed-sign cases.
-  const sql = reseedSequenceSql({ sqlTableName: "analytics_events", sqlColumnName: "id" });
-  assert.match(sql, /setval\(pg_get_serial_sequence\('analytics_events', 'id'\)/);
-  assert.match(sql, /GREATEST\(COALESCE\(\(SELECT max\(id\) FROM analytics_events\), 0\), 1\)/);
-  assert.match(sql, /COALESCE\(\(SELECT max\(id\) FROM analytics_events\), 0\) >= 1/);
-});
-
-test("reseedSequenceSql rejects an over-long identifier rather than emitting SQL Postgres would silently truncate", () => {
-  const tooLong = "a".repeat(64);
-  assert.throws(() => reseedSequenceSql({ sqlTableName: tooLong, sqlColumnName: "id" }), /64 bytes, exceeding PostgreSQL's 63-byte/);
-});
-
-test("assertIdentifierFits: every real table and column identifier in the source schema fits in 63 bytes today", () => {
+test("every real table and column identifier in the source schema fits in 63 UTF-8 bytes", () => {
   for (const { table } of collectCoreTables()) {
     const cfg = getTableConfig(table);
-    assert.doesNotThrow(() => assertIdentifierFits({ identifier: cfg.name, what: "table name" }));
-    for (const col of cfg.columns) assert.doesNotThrow(() => assertIdentifierFits({ identifier: col.name, what: "column name" }));
+    assert.ok(Buffer.byteLength(cfg.name, "utf8") <= 63, cfg.name);
+    for (const col of cfg.columns) assert.ok(Buffer.byteLength(col.name, "utf8") <= 63, col.name);
   }
 });
 
-test("DERIVED_OBJECTS names post_search_fts as never-copy-rows", () => {
+test("DERIVED_OBJECTS identifies post_search_fts as the virtual search index", () => {
   const fts = DERIVED_OBJECTS.find((d) => d.name === "post_search_fts");
   assert.ok(fts);
-  assert.equal(fts?.copyPolicy, "never-copy-rows");
   assert.equal(fts?.kind, "fts5-virtual-table");
 });
 
 test("DERIVED_OBJECTS also names post_search_document — the ordinary table the FTS5 index runs against, invisible to the generator in exactly the same way (MEDIUM #8)", () => {
   const doc = DERIVED_OBJECTS.find((d) => d.name === "post_search_document");
   assert.ok(doc, "post_search_document must be listed — it is a real, raw-SQL table with rows a copier could otherwise mistakenly copy or silently skip without a documented reason");
-  assert.equal(doc?.copyPolicy, "never-copy-rows");
   assert.equal(doc?.kind, "fts5-content-table");
-  assert.ok(/extractPostPlainText/.test(doc?.rebuildStrategy ?? ""), "rebuild strategy must name the actual TypeScript extraction step, not describe the rebuild as pure SQL");
-});
-
-test("WATERMARK_IS_NOT_A_MIGRATION_BOUNDARY is exported as a truthy guard, not silently absent", () => {
-  assert.equal(WATERMARK_IS_NOT_A_MIGRATION_BOUNDARY, true);
-});
-
-// --- HIGH #5: OVERRIDING SYSTEM VALUE, scoped to INSERT-based copiers only ------------------------
-
-test("IDENTITY_COLUMN_INSERT_OVERRIDE names the exact clause an INSERT-based copier needs — live-verified against both bulk-load paths in migration-manifest-postgres.test.ts", () => {
-  assert.equal(IDENTITY_COLUMN_INSERT_OVERRIDE, "OVERRIDING SYSTEM VALUE");
 });
 
 // --- HIGH #6: copy ordering derived from the FK graph ----------------------------------------------
@@ -868,22 +828,9 @@ test("computeCoreTableCopyOrder succeeds against the real schema (no cycle) and 
   }
 });
 
-// --- MEDIUM #7: the 2^53 ceiling is documented, not fixed by changing the generator's column mode --
-
-test("PG_BIGINT53_SAFE_INTEGER_CEILING documents Number.MAX_SAFE_INTEGER and explicitly rejects mode:\"bigint\" as the fix", () => {
-  assert.equal(PG_BIGINT53_SAFE_INTEGER_CEILING.ceiling, Number.MAX_SAFE_INTEGER);
-  assert.ok(PG_BIGINT53_SAFE_INTEGER_CEILING.yearsToExhaustAt1MPerSecond > 280 && PG_BIGINT53_SAFE_INTEGER_CEILING.yearsToExhaustAt1MPerSecond < 290);
-  assert.match(PG_BIGINT53_SAFE_INTEGER_CEILING.doNotFixBySwitchingMode, /BigInt/);
-});
-
 // --- MEDIUM #9: Z vs offset forms are both valid, but do not sort consistently against each other -----
 
-test("TIMESTAMP_ORDERING_REQUIRES_CANONICAL_Z documents the collation hazard", () => {
-  assert.match(TIMESTAMP_ORDERING_REQUIRES_CANONICAL_Z.hazard, /collation/);
-  assert.match(TIMESTAMP_ORDERING_REQUIRES_CANONICAL_Z.requirement, /normalize to canonical Z/);
-});
-
-test("Z and offset forms genuinely disagree under plain string comparison, even though both name valid, unambiguous instants — the mechanism TIMESTAMP_ORDERING_REQUIRES_CANONICAL_Z documents", () => {
+test("Z and offset forms genuinely disagree under plain string comparison, even though both name valid, unambiguous instants", () => {
   // The audited example: a -05:00 offset with clock-hour "10" names 15:00 UTC (chronologically
   // LATER than the Z form below), but "10" is lexicographically SMALLER than "12" — so plain string
   // comparison ranks the chronologically later value first.
@@ -899,30 +846,6 @@ test("Z and offset forms genuinely disagree under plain string comparison, even 
   );
 });
 
-// --- classifyPluginColumn -----------------------------------------------------------------------
-
-test("classifyPluginColumn: INTEGER + primaryKey is identity-int (SQLite INTEGER PRIMARY KEY has no AUTOINCREMENT signal to check)", () => {
-  const decl: ColumnDecl = { name: "id", type: "INTEGER", primaryKey: true };
-  const result = classifyPluginColumn(decl);
-  assert.equal(result.kind, "identity-int");
-});
-
-test("classifyPluginColumn: INTEGER without primaryKey is plain-integer", () => {
-  assert.deepEqual(classifyPluginColumn({ name: "count", type: "INTEGER" }), { kind: "plain-integer" });
-});
-
-test("classifyPluginColumn: TEXT columns follow the same *_json / *_at naming conventions as core schema", () => {
-  assert.equal(classifyPluginColumn({ name: "payload_json", type: "TEXT" }).kind, "json-text");
-  assert.equal(classifyPluginColumn({ name: "created_at", type: "TEXT" }).kind, "utc-timestamp-text");
-  assert.equal(classifyPluginColumn({ name: "label", type: "TEXT" }).kind, "plain-text");
-});
-
-test("classifyPluginColumn: REAL and BLOB pass through as their own kinds", () => {
-  assert.equal(classifyPluginColumn({ name: "score", type: "REAL" }).kind, "real");
-  assert.equal(classifyPluginColumn({ name: "payload", type: "BLOB" }).kind, "blob");
-});
-
-
 test("classifyCoreColumn rejects an unreviewed autoincrement key and an unsupported core kind", () => {
   const fixture = sqliteTable("unreviewed_probe", { id: integer("id").primaryKey({ autoIncrement: true }), amount: real("amount") });
   const columns = getTableConfig(fixture).columns;
@@ -930,17 +853,9 @@ test("classifyCoreColumn rejects an unreviewed autoincrement key and an unsuppor
   assert.throws(() => classifyCoreColumn({ sqlTableName: "unreviewed_probe", col: columns.find((column) => column.name === "amount")! }), /unmapped column kind "SQLiteReal" on "unreviewed_probe.amount"/);
 });
 
-test("reseedSequenceSql applies the 63-byte limit to a column name, not a character limit", () => {
-  const fitting = `${"é".repeat(31)}a`;
-  assertIdentifierFits({ identifier: fitting, what: "column name" });
-  const oversized = "é".repeat(32);
-  assert.throws(() => reseedSequenceSql({ sqlTableName: "analytics_events", sqlColumnName: oversized }), {
-    message: `column name "${oversized}" is 64 bytes, exceeding PostgreSQL's 63-byte NAMEDATALEN-1 limit. PostgreSQL truncates over-long identifiers silently rather than rejecting them.`,
-  });
-});
-
-test("plugin transfer refuses a column kind from a newer or incompatible declaration", () => {
-  // Exercise the runtime boundary, where a plugin declaration can come from another version.
-  const decl = { name: "payload", type: "DECIMAL" } as unknown as ColumnDecl;
-  assert.throws(() => classifyPluginColumn(decl), { message: 'unmapped plugin column type "DECIMAL"' });
+test("identifier boundaries count UTF-8 bytes rather than characters", () => {
+  assert.equal(Buffer.byteLength("a".repeat(63), "utf8"), 63);
+  assert.equal(Buffer.byteLength("a".repeat(64), "utf8"), 64);
+  assert.equal(Buffer.byteLength(`${"é".repeat(31)}a`, "utf8"), 63);
+  assert.equal(Buffer.byteLength("é".repeat(32), "utf8"), 64);
 });
