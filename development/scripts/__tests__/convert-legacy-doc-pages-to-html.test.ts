@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -73,6 +73,76 @@ test("convert-legacy-doc-pages-to-html: a dry run against a not-yet-migrated con
 
   fs.rmSync(scratch, { recursive: true, force: true });
 });
+
+function legacyFixture({ dbPath, rows }: {
+  dbPath: string; rows: Array<{ slug: string; kind?: string; format?: string; body?: string }>;
+}, _options = {}): void {
+  const db = openContentDb({ filePath: dbPath });
+  const now = "2026-09-30T00:00:00.000Z";
+  try {
+    db.insert(workspaces).values({ id: "ws-test", name: "Test", slug: "test", createdAt: now }).run();
+    // A legacy unsupported format cannot be inserted through today's shape constraint.
+    // Only the fixture connection bypasses it; the script must refuse rather than repair it.
+    db.$client.pragma("ignore_check_constraints = ON");
+    for (const { slug, kind = "page", format = "doc", body = '{"type":"doc","content":[]}' } of rows) {
+      db.insert(posts).values({ id: slug, workspaceId: "ws-test", title: slug, slug, kind, status: "published",
+        bodyFormat: format, bodyJson: format === "html" ? null : body,
+        bodyHtml: format === "html" ? "<p>Owner HTML</p>" : null, updatedAt: now, version: 1 }).run();
+    }
+  } finally { db.$client.close(); }
+}
+
+function legacyRows({ dbPath }: { dbPath: string }, _options = {}) {
+  const db = new Database(dbPath, { readonly: true, fileMustExist: true });
+  try { return db.prepare("SELECT * FROM posts ORDER BY id").all(); }
+  finally { db.close(); }
+}
+
+test("legacy conversion refuses wrong kinds and unsupported formats even when every allowlisted page exists", t => {
+  const scratch = tmpDir("convert-legacy-refusals-");
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  const dbPath = path.join(scratch, "content.db");
+  legacyFixture({ dbPath, rows: [
+    { slug: "contact", kind: "post" }, { slug: "team", format: "markdown" }, { slug: "faq", format: "html" },
+    ...["terms-of-service", "privacy-policy", "untitled", "untitled-2", "untitled-3", "untitled-4"].map(slug => ({ slug, format: "html" })),
+  ] });
+  const before = legacyRows({ dbPath });
+  const result = spawnSync(process.execPath, ["--import", "tsx", SCRIPT, "--db", dbPath, "--apply"], { cwd: REPO_ROOT, encoding: "utf8" });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /SKIPPED \(wrong kind\): 'contact' is kind='post', not 'page'\. Refusing to touch\./);
+  assert.match(result.stderr, /SKIPPED \(unexpected format\): 'team' has bodyFormat='markdown'\./);
+  assert.doesNotMatch(result.stderr, /NOT FOUND:/);
+  assert.match(result.stdout, /ALREADY HTML: 'faq' — no-op/);
+  assert.doesNotMatch(result.stdout, /RESTORE POINT CAPTURED|CONVERTED:/);
+  assert.deepEqual(legacyRows({ dbPath }), before);
+});
+
+test("empty legacy document strings render an empty body during dry run without changing the stored document", t => {
+  const scratch = tmpDir("convert-legacy-empty-");
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  const dbPath = path.join(scratch, "content.db");
+  legacyFixture({ dbPath, rows: [{ slug: "contact", body: "" }] });
+  const before = legacyRows({ dbPath });
+  const result = spawnSync(process.execPath, ["--import", "tsx", SCRIPT, "--db", dbPath], { cwd: REPO_ROOT, encoding: "utf8" });
+  assert.equal(result.status, 1, "missing siblings still make the dry run unsuccessful");
+  assert.match(result.stdout, /DRY RUN: 'contact' would convert\. Rendered body length: 0 chars\./);
+  assert.match(result.stderr, /NOT FOUND: 'team'/);
+  assert.deepEqual(legacyRows({ dbPath }), before);
+});
+
+test("malformed document JSON exits with its parse error and preserves every page before any backup or write", t => {
+  const scratch = tmpDir("convert-legacy-malformed-");
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  const dbPath = path.join(scratch, "content.db");
+  legacyFixture({ dbPath, rows: [{ slug: "terms-of-service", body: "{" }] });
+  const before = legacyRows({ dbPath });
+  const result = spawnSync(process.execPath, ["--import", "tsx", SCRIPT, "--db", dbPath, "--apply"], { cwd: REPO_ROOT, encoding: "utf8" });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /SyntaxError:.*JSON/);
+  assert.doesNotMatch(result.stdout, /RESTORE POINT CAPTURED|CONVERTED:/);
+  assert.deepEqual(legacyRows({ dbPath }), before);
+});
+
 
 test("convert-legacy-doc-pages-to-html: a mistyped --db path fails loudly and creates nothing, instead of silently opening an empty database", () => {
   const scratch = tmpDir("convert-legacy-doc-pages-missingdb-");

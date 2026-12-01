@@ -82,7 +82,8 @@ test("deep-import rules exempt tests and current composition, retaining other pr
     "server/runtime/composition-extra/helper.ts",
     "cli/commands/other.ts",
   ];
-  for (const caller of [...exempt, ...guarded]) {
+  const productionAdapter = "platform/db/sqlite/consumer.ts";
+  for (const caller of [...exempt, ...guarded, productionAdapter]) {
     const callerPath = path.join(src, caller);
     fs.mkdirSync(path.dirname(callerPath), { recursive: true });
     const imports = modules.map((mod) => {
@@ -110,6 +111,14 @@ test("deep-import rules exempt tests and current composition, retaining other pr
       violations.map((violation: { from: string }) => violation.from).sort(),
       guarded.map((caller) => `apps/website/src/${caller}`).sort(),
       `${mod}: only production files outside composition may be flagged`,
+    );
+    assert.deepEqual(
+      report.summary.violations.filter(
+        (violation: { rule: { name: string } }) => violation.rule.name === `no-deep-value-imports-from-db-sqlite:${mod}`,
+      ).map((violation: { from: string; to: string; rule: { severity: string } }) =>
+        [violation.from, violation.to, violation.rule.severity]),
+      [[`apps/website/src/${productionAdapter}`, `apps/website/src/${mod}/internal.ts`, "warn"]],
+      `${mod}: the companion rule must flag a production adapter while exempting its colocated test`,
     );
   }
   assert.equal(report.summary.violations.some(

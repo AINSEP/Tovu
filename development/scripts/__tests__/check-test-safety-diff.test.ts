@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 
 import { changedTestFiles, countUnsafeAsserts, findRegressions, parseNameStatus } from '../check-test-safety-diff.js';
@@ -31,6 +31,83 @@ test('a test change that adds a message-less assert.ok is reported against its m
     ...readers({ [TEST_FILE]: `${HEADER}assert.ok(a, 'a exists');\nassert.ok(b);\n` }, { [TEST_FILE]: `${HEADER}assert.ok(a, 'a exists');\n` }),
   });
   assert.deepEqual(regressions, [{ file: TEST_FILE, before: 0, after: 1 }], 'the new message-less assert.ok must fail the gate');
+});
+
+test('name-status ignores blank records and retains modified paths when no rename destination is present', () => {
+  assert.deepEqual(parseNameStatus('\n  \nM\told.test.ts\nR100\told.test.ts\t\n'), [
+    { path: 'old.test.ts', basePath: 'old.test.ts' }, { path: 'old.test.ts', basePath: 'old.test.ts' },
+  ]);
+  assert.deepEqual(parseNameStatus('M'), [{ path: '', basePath: '' }]);
+});
+
+test('test-safety library APIs remain usable when an embedding host omits its argv filename', async t => {
+  const argv = process.argv;
+  t.after(() => { process.argv = argv; });
+  process.argv = [process.execPath];
+  const url = new URL('../check-test-safety-diff.ts', import.meta.url);
+  url.searchParams.set('host', 'entryless');
+  const api = await import(url.href);
+  assert.deepEqual(api.parseNameStatus(`A\t${TEST_FILE}\n`), [{ path: TEST_FILE }]);
+  assert.equal(api.countUnsafeAsserts({ text: `${HEADER}assert.ok(a);\n`, file: TEST_FILE }), 1);
+});
+
+function safetyCli({ scratch, responses }: {
+  scratch: string; responses: Record<string, { text?: string; error?: string }>;
+}, _options = {}) {
+  const repo = resolve(import.meta.dirname, '../../..');
+  const plan = join(scratch, 'git-plan.json');
+  const trace = join(scratch, 'git-trace.json');
+  writeFileSync(plan, JSON.stringify({ responses, trace, repo: `${repo}/` }));
+  const env: NodeJS.ProcessEnv = { ...process.env, TOVU_TEST_GIT_PLAN: plan };
+  delete env.ROUTE_COVERAGE_DIFF_BASE;
+  const result = spawnSync(process.execPath, ['--import', 'tsx', '--import',
+    join(import.meta.dirname, 'fixtures/test-safety-git-port.mjs'),
+    join(repo, 'development/scripts/check-test-safety-diff.ts'), 'test-base'], {
+    cwd: repo, encoding: 'utf8', env,
+  });
+  return { ...result, calls: JSON.parse(readFileSync(trace, 'utf8')) };
+}
+
+const mergeCommand = ['merge-base', 'test-base', 'HEAD'];
+const diffCommand = ['diff', '--name-status', '-C', '--find-copies-harder', '--diff-filter=ACMR', 'base-sha', 'HEAD', '--', '*.ts'];
+
+test('test-safety CLI resolves the merge base and reads both revisions before accepting an unchanged allowance', t => {
+  const scratch = mkdtempSync(join(tmpdir(), 'safety-cli-held-'));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const showHead = ['show', `HEAD:${TEST_FILE}`], showBase = ['show', `base-sha:${TEST_FILE}`];
+  const unsafe = `${HEADER}assert.ok(a);\n`;
+  const result = safetyCli({ scratch, responses: {
+    [JSON.stringify(mergeCommand)]: { text: 'base-sha\n' },
+    [JSON.stringify(diffCommand)]: { text: `M\t${TEST_FILE}\n` },
+    [JSON.stringify(showHead)]: { text: unsafe }, [JSON.stringify(showBase)]: { text: unsafe },
+  } });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /1 changed \.ts file\(s\) vs test-base: no new message-less assertions\. OK/);
+  assert.deepEqual(result.calls, [mergeCommand, diffCommand, showHead, showBase]);
+});
+
+test('test-safety CLI fails a new unsafe file with its exact path and before/after counts', t => {
+  const scratch = mkdtempSync(join(tmpdir(), 'safety-cli-new-'));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const showHead = ['show', `HEAD:${TEST_FILE}`];
+  const result = safetyCli({ scratch, responses: {
+    [JSON.stringify(mergeCommand)]: { text: 'base-sha\n' },
+    [JSON.stringify(diffCommand)]: { text: `A\t${TEST_FILE}\n` },
+    [JSON.stringify(showHead)]: { text: `${HEADER}assert.ok(a);\nassert(b);\n` },
+  } });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /check:test-safety — FAIL: message-less assertions added/);
+  assert.equal(result.stderr.includes(`  - ${TEST_FILE}: 0 -> 2`), true, result.stderr);
+  assert.deepEqual(result.calls, [mergeCommand, diffCommand, showHead]);
+});
+
+test('test-safety CLI explains an unfetched base and never attempts a diff or revision read', t => {
+  const scratch = mkdtempSync(join(tmpdir(), 'safety-cli-base-'));
+  t.after(() => rmSync(scratch, { recursive: true, force: true }));
+  const result = safetyCli({ scratch, responses: { [JSON.stringify(mergeCommand)]: { error: 'unknown revision test-base' } } });
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /could not compute merge-base against 'test-base' — is it fetched \(needs fetch-depth: 0\)\? \(unknown revision test-base\)/);
+  assert.deepEqual(result.calls, [mergeCommand]);
 });
 
 test('a brand-new test file counts every message-less assertion as new', () => {
