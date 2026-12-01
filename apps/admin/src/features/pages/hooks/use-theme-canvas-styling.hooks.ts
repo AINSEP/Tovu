@@ -138,7 +138,7 @@ function isSafeToken([name, value]: [string, string]): boolean {
 
 /**
  * Builds the `:root` custom-property block the canvas needs, mirroring what
- * `features/theme/static-render.ts`'s `tokensToRootCss` emits into every real rendered page —
+ * `features/theme/static-asset-contract.ts`'s `formatTokenCss` emits into every real rendered page —
  * default-mode tokens on bare `:root`, light-mode tokens behind `[data-theme="light"]`. The canvas
  * document sets no `data-theme`, so it renders in the theme's default mode, exactly as an
  * un-toggled first visit to the live site does.

@@ -16,7 +16,7 @@ import { decidePostMemberAccess } from "./member-access.js";
 import { resolveMediaTransformVersionsForRender, resolveMediaAssetMetadataForRender } from "./media-metadata.js";
 import { resolvePostPreviewsForRender as resolvePostPreviews } from "@jini-ai/cms/public-http/routes/site/pages/render-context/post-previews";
 
-export async function resolvePostPreviewsForRender({ deps, memberAccessResolver, memberContext, pageHtml, pagePath }: { deps: Pick<RouteDeps, "workspaceId" | "postRepo" | "mediaRepo" | "mediaContentTypeStore" | "transformDefinitionRepo" | "entryTermReadRepo"> & Pick<TemplateRenderDeps, "listingBatch" | "listingPage">; memberAccessResolver: MemberAccessResolver; memberContext: MemberContext; pageHtml: string; pagePath: string }, _optional = {}): Promise<{ previews: readonly StaticPostPreview[]; batches: ReadonlyMap<number, StaticListingBatch<StaticPostPreview>>; page?: StaticPostPreviewsPage } | undefined> {
+export async function resolvePostPreviewsForRender({ deps, memberAccessResolver, memberContext, pageHtml, pagePath }: { deps: Pick<RouteDeps, "workspaceId" | "postRepo" | "mediaRepo" | "mediaContentTypeStore" | "transformDefinitionRepo" | "entryTermReadRepo"> & Pick<TemplateRenderDeps, "listingBatch" | "listingPage">; memberAccessResolver: MemberAccessResolver; memberContext: MemberContext; pageHtml: string; pagePath: string }, _optional = {}): Promise<{ previews: readonly StaticPostPreview[]; batches: ReadonlyMap<number, StaticListingBatch>; page?: StaticPostPreviewsPage } | undefined> {
   return resolvePostPreviews({ deps: {
     get workspaceId() { return deps.workspaceId; },
     get listingBatch() { return deps.listingBatch; },

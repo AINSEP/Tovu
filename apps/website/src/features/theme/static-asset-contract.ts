@@ -1,3 +1,5 @@
+import { resolveThemeLayout } from "@jini-ai/cms/themes/layout";
+
 /**
  * @file The literal on-disk contract a `static`-tier page's raw HTML must satisfy for
  * `static-render.ts` to inject design tokens and resolve asset paths at request time.
@@ -23,7 +25,7 @@
  * {@link tokenStylesheetSentinel} for the selector both call sites actually use — this constant stays
  * exported under its original name so nothing already depending on the v1 literal has to change.
  */
-export const TOKEN_STYLESHEET_SENTINEL = '<link rel="stylesheet" href="../css/styles.css" />';
+export const TOKEN_STYLESHEET_SENTINEL = `<link rel="stylesheet" href="../${resolveThemeLayout({}).stylesheetPath}" />`;
 
 /**
  * The v2 counterpart of {@link TOKEN_STYLESHEET_SENTINEL} — schema v2
@@ -31,7 +33,7 @@ export const TOKEN_STYLESHEET_SENTINEL = '<link rel="stylesheet" href="../css/st
  * stylesheet from `css/styles.css` to `css/theme.css`; the folder name (`css/`) is unchanged, only the
  * filename. Selected by {@link tokenStylesheetSentinel}, never matched directly.
  */
-export const TOKEN_STYLESHEET_SENTINEL_V2 = '<link rel="stylesheet" href="../css/theme.css" />';
+const TOKEN_STYLESHEET_SENTINEL_V2 = `<link rel="stylesheet" href="../${resolveThemeLayout({}, { apiVersion: 2 }).stylesheetPath}" />`;
 
 /**
  * Picks the stylesheet sentinel a theme's declared `apiVersion` expects — `2` gets
@@ -72,19 +74,15 @@ export function tokenStylesheetSentinel(_required: Record<string, never> = {}, {
  * leaving a residual case undetectable would just relocate it rather than fix it.
  */
 export function rewriteAssetPaths({ html, themeId }: { html: string; themeId: string }, { apiVersion }: { apiVersion?: 2 } = {}): string {
+  const { cssDir, scriptsDir } = resolveThemeLayout({}, { apiVersion });
   const cssRewritten = html.replace(
-    /href=(["'])\.\.\/css\//g,
-    (_match, quote: string) => `href=${quote}/theme-assets/${themeId}/css/`
+    new RegExp(`href=(["'])\\.\\.\\/${cssDir}\\/`, "g"),
+    (_match, quote: string) => `href=${quote}/theme-assets/${themeId}/${cssDir}/`
   );
-  return apiVersion === 2
-    ? cssRewritten.replace(
-        /src=(["'])\.\.\/scripts\//g,
-        (_match, quote: string) => `src=${quote}/theme-assets/${themeId}/scripts/`
-      )
-    : cssRewritten.replace(
-        /src=(["'])\.\.\/js\//g,
-        (_match, quote: string) => `src=${quote}/theme-assets/${themeId}/js/`
-      );
+  return cssRewritten.replace(
+    new RegExp(`src=(["'])\\.\\.\\/${scriptsDir}\\/`, "g"),
+    (_match, quote: string) => `src=${quote}/theme-assets/${themeId}/${scriptsDir}/`
+  );
 }
 
 /** Matches an unrewritten `../css/`/`../js/` reference — v1's pair, see {@link findUnrewrittenAssetPaths}. */
@@ -112,4 +110,23 @@ const UNREWRITTEN_ASSET_PATTERN_V2 = /(?:href|src)\s*=\s*(['"]?)\.\.\/(?:css|scr
 export function findUnrewrittenAssetPaths({ html }: { html: string }, { apiVersion }: { apiVersion?: 2 } = {}): string[] {
   const pattern = apiVersion === 2 ? UNREWRITTEN_ASSET_PATTERN_V2 : UNREWRITTEN_ASSET_PATTERN_V1;
   return Array.from(html.matchAll(pattern), (m) => m[0]);
+}
+
+/** Stamp a caller-encoded mode once; callers retain their existing escaping policy. */
+export function injectColorMode(
+  { html, defaultMode }: { html: string; defaultMode: string | undefined },
+  _optional: Record<string, never> = {}
+): string {
+  if (defaultMode === undefined) return html;
+  return html.replace(/<html(?![^>]*\sdata-theme=)([^>]*)>/i, (_match, attributes: string) => `<html${attributes} data-theme="${defaultMode}">`);
+}
+
+/** Format theme tokens in caller-supplied order; the live renderer appends its aliases first. */
+export function formatTokenCss(
+  { darkEntries, lightEntries }: { darkEntries: readonly (readonly [string, string])[]; lightEntries: readonly (readonly [string, string])[] },
+  _optional: Record<string, never> = {}
+): string {
+  const darkLines = darkEntries.map(([key, value]) => `  ${key}: ${value};`);
+  const lightLines = lightEntries.map(([key, value]) => `  ${key}: ${value};`);
+  return `:root {\n${darkLines.join("\n")}\n}\n:root[data-theme="light"] {\n${lightLines.join("\n")}\n}`;
 }

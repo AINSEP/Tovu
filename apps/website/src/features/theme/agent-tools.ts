@@ -1,3 +1,4 @@
+import { MAX_THEME_READ_CONTEXT, MAX_THEME_READ_LINES } from "./theme-read-limits.js";
 import type { AgentToolDefinition } from "@jini-ai/core";
 import { MAX_THEME_FILE_BYTES } from "./theme-files.js";
 
@@ -179,7 +180,7 @@ const READ_FILE_SCHEMA = {
       description: "First line to return (1-based). Defaults to 1 when lineCount is given.",
     },
     lineCount: {
-      type: "integer", minimum: 1, maximum: 2000, default: 2000,
+      type: "integer", minimum: 1, maximum: MAX_THEME_READ_LINES, default: MAX_THEME_READ_LINES,
       description: "Maximum lines in a window, or search range when find is given. Read windows default to 2000; search ranges extend to EOF when omitted.",
     },
     find: {
@@ -187,7 +188,7 @@ const READ_FILE_SCHEMA = {
       description: "Search text inside theme files with this case-sensitive plain substring. Optional startLine/lineCount limit the search and context to that range; omitted lineCount searches through EOF. Returns up to 50 matching lines with context, merging overlapping windows. Each window is capped at 2000 characters and all windows at 4000 characters per item; returned.truncated and returned.hint explain omitted text.",
     },
     context: {
-      type: "integer", minimum: 0, maximum: 20, default: 3,
+      type: "integer", minimum: 0, maximum: MAX_THEME_READ_CONTEXT, default: 3,
       description: "Lines before and after each matching line when find is given. Defaults to 3; maximum 20. Larger integers are clamped to 20 with a result note; negatives and non-integers are refused.",
     },
   },

@@ -30,9 +30,7 @@ export function discoverThemes(
   return readdirSync(dir)
     .filter((name) => {
       if (exclude?.includes(name)) return false;
-      if (name.startsWith(MIGRATION_STAGING_DIR_PREFIX)) return false;
       if (name.startsWith(".")) return false;
-      if (name === PUBLISH_STAGING_DIR || name === PUBLISH_PREVIOUS_DIR) return false;
       const full = join(dir, name);
       return statSync(full).isDirectory();
     })
@@ -159,12 +157,12 @@ export function nextAvailableThemeId(
  * indistinguishable from a rescan that didn't run.
  */
 export function rescanThemes(
-  required: { themes: DiscoveredTheme[]; dir: string; source?: "built-in" | "site" },
+  required: { themes: DiscoveredTheme[]; dir: string },
   _optional: Record<string, never> = {}
 ): { added: string[]; removed: string[]; total: number } {
-  const { themes, dir, source = "built-in" } = required;
+  const { themes, dir } = required;
   const before = new Set(themes.map((t) => t.manifest.id));
-  const fresh = discoverAllBuiltInThemes({ dir, source });
+  const fresh = discoverAllBuiltInThemes({ dir, source: "built-in" });
   const after = new Set(fresh.map((t) => t.manifest.id));
 
   themes.length = 0;

@@ -698,7 +698,7 @@ const PUBLIC_ENTRIES = {
   "features/settings": ["site-title"],
   "features/taxonomy": ["contracts", "render-entry", "content-targets", "term-sync"],
   "features/theme": [
-    "catalog", "rendering", "asset-operations", "static-render", "render-contract", "font-links",
+    "catalog", "asset-operations", "static-render", "render-contract", "font-links",
     "token-aliases", "entry-list-markup", "active-theme", "static-asset-contract", "theme", "theme-id-aliases",
     "preview-policy", "theme-roster-ports", "held-back-themes", "held-back-gated-hooks", "held-back-choice",
     "theme-page-eligibility", "visitor-publication",

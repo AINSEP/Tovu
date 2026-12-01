@@ -100,8 +100,6 @@ export interface ThemeManifest {
   apiVersion?: 2;
   /** ADR-020 capability tier (defaults to `declarative` when omitted). */
   tier: ThemeTier;
-  /** Legacy pre-ADR-020 field; retained for back-compat, superseded by `tier`. */
-  class?: "declarative";
   engine: number;
   /**
    * ADR-020 §5 (2026-08-12) — free-text credit for who produced this theme, e.g. "Aurora Themes Co.".
@@ -199,7 +197,7 @@ export interface ThemeManifest {
   /**
    * `static` tier only — the color modes this theme ships token sets for, e.g. `["dark", "light"]`.
    * A mode name is just the value written into the page's root `data-theme` attribute, which is the
-   * selector `tokensToRootCss` (`static-render.ts`) already emits its `tokens.light.json` override
+   * selector `formatTokenCss` (`static-asset-contract.ts`) already emits its `tokens.light.json` override
    * block under (`:root[data-theme="light"]`). Absent/undefined means the theme declares nothing, and
    * {@link renderStaticPage} then emits no `data-theme` at all — the pre-2026-08-10 behavior, where
    * the base `:root` block always won because no attribute existed for an override block to match.
@@ -234,7 +232,7 @@ export type TemplateNode = JsonValue;
  * simply has no such page, REQ-10 spirit); `post` tries `post` first, then falls through to
  * `entry` (built-ins ship `entry`; `post` is an optional override a theme may add to specialize
  * posts — AC-07). One candidate list per route rather than a route-shaped if/else chain, so
- * {@link resolveRouteTemplateId} stays a single loop instead of re-deriving this same shape three
+ * {@link resolveTemplateId} stays a single loop instead of re-deriving this same shape three
  * times (once per source-map type below).
  */
 type TemplateRoute = "home" | "post" | "products" | "product";
@@ -245,56 +243,13 @@ const ROUTE_TEMPLATE_CANDIDATES: Readonly<Record<TemplateRoute, readonly string[
   product: ["product"],
 };
 
-/**
- * Shared REQ-03 resolution core behind `resolveTemplateId`/`resolveLiquidTemplateId`/
- * `resolveHandlebarsTemplateId` — the three differ only in which source-map type they resolve
- * against (declarative block trees, raw `.liquid` source, raw `.hbs` source), never in the
- * fallthrough logic itself, so that logic lives here once. `templates` is read generically
- * (presence/truthiness only, via `Record<string, unknown>`) because none of the three callers'
- * value types matter to this decision — only whether a given template id exists.
- */
-function resolveRouteTemplateId(
-  route: TemplateRoute,
-  templates: Readonly<Record<string, unknown>>
+/** Resolve each route against its ordered candidate ids, independent of template format. */
+export function resolveTemplateId(
+  { route, templates }: { route: TemplateRoute; templates: Readonly<Record<string, unknown>> },
+  _optional: Record<string, never> = {}
 ): string | null {
   for (const candidateId of ROUTE_TEMPLATE_CANDIDATES[route]) {
     if (templates[candidateId]) return candidateId;
   }
   return null;
-}
-
-/**
- * Resolve a page route to a template id — see {@link ROUTE_TEMPLATE_CANDIDATES} for the REQ-03
- * fallthrough chain this applies.
- * @complexity O(1) time and space — at most two candidate lookups.
- */
-export function resolveTemplateId(
-  required: { route: TemplateRoute; templates: Record<string, TemplateNode> },
-  _optional: Record<string, never> = {}
-): string | null {
-  return resolveRouteTemplateId(required.route, required.templates);
-}
-
-/**
- * Templated-tier (LiquidJS) analogue of `resolveTemplateId`: same REQ-03 fallthrough over the raw
- * `.liquid` source map.
- * @complexity O(1) time and space — at most two candidate lookups.
- */
-export function resolveLiquidTemplateId(
-  required: { route: TemplateRoute; liquidTemplates: Record<string, string> },
-  _optional: Record<string, never> = {}
-): string | null {
-  return resolveRouteTemplateId(required.route, required.liquidTemplates);
-}
-
-/**
- * Handlebars-tier analogue of `resolveTemplateId`: same REQ-03 fallthrough over the raw `.hbs`
- * source map.
- * @complexity O(1) time and space — at most two candidate lookups.
- */
-export function resolveHandlebarsTemplateId(
-  required: { route: TemplateRoute; handlebarsTemplates: Record<string, string> },
-  _optional: Record<string, never> = {}
-): string | null {
-  return resolveRouteTemplateId(required.route, required.handlebarsTemplates);
 }

@@ -7,7 +7,7 @@ import test from "node:test";
 
 import { discoverAllBuiltInThemes, rescanThemes, resolveTemplate } from "../index.js";
 import { applicableThemeTemplates } from "@jini-ai/cms/themes/template-applicability";
-import { relativeFilePaths } from "../sync-originals.js";
+import { relativeFilePaths } from "./theme-folder-comparison.js";
 import { bareDeps, barePost } from "#src/server/inbound/admin-http/routes/posts/__tests__/preview-fixtures";
 import { renderPostPreview } from "#src/server/inbound/admin-http/routes/posts/template-preview-render";
 import { buildPostPreviewRegistrations } from "../../post/preview-tool.js";

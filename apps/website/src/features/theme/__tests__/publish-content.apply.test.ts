@@ -461,7 +461,7 @@ async function recordReloads(fixture: Fixture): Promise<string[]> {
   assert.match(render(), /<nav>original header<\/nav>/);
   const seen: string[] = [];
   (fixture.deps.ports["theme-files"] as { onReplaced?: () => Promise<void> }).onReplaced = async () => {
-    rescanThemes({ themes, dir: fixture.destThemes, source: "site" });
+    rescanThemes({ themes, dir: fixture.destThemes });
     assert.equal(themes, sharedThemes);
     seen.push(render());
   };

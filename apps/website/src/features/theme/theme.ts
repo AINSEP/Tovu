@@ -1,3 +1,4 @@
+import { isObject } from "@jini-ai/cms/public-http/http/site/render/value-readers";
 /**
  * @file Declarative theme package format + discovery (SPEC-004, spike slice).
  *
@@ -18,7 +19,7 @@ import { join } from "node:path";
 import { checkBuiltThemeConformance } from "./build-conformance.js";
 import { resolveThemeLayout, THEME_CATALOG_DIR } from "@jini-ai/cms/themes/layout";
 import { stockThemesDir } from "../../platform/site-dir/product-root.js";
-import { readJson, isObject } from "./theme-manifest-fields.js";
+import { readJson } from "./theme-manifest-fields.js";
 import { loadStaticTierAssets, inheritBundledTemplates, validateTemplateDeclarations } from "./theme-static-assets.js";
 import { parseThemeManifest } from "./theme-manifest.js";
 import { loadTemplateSources, validateRequiredTemplates } from "./theme-template-sources.js";

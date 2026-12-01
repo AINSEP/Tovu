@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { relativeFilePaths } from "../sync-originals.js";
+import { relativeFilePaths } from "./theme-folder-comparison.js";
 import { loadTheme } from "../theme.js";
 import { renderStaticPage } from "../static-render.js";
 import { resolveTemplate } from "../static-template-resolution.js";
