@@ -1,3 +1,6 @@
+import type { ContentTypeListPort, ContentTypeRepoPort } from "@jini-ai/cms/content-types";
+import type { EntryPublishPorts } from "@jini-ai/cms/entries/publish-ports";
+import type { WidgetPublishPorts } from "@jini-ai/cms/widgets/publish-ports";
 import type { CmsPublishPorts } from "@jini-ai/cms/publish/content/publish-ports";
 import type { ActiveThemePublishPorts } from "#src/platform/publish-contracts";
 import type { RemovePostFn } from "@jini-ai/cms/posts/post-trash";
@@ -52,3 +55,24 @@ export type TovuPublishPorts = CmsPublishPorts & {
   /** `themes` is the root's live array (`rescanThemes` refills it in place after `theme-files` applies). */
   readonly "active-theme": ActiveThemePublishPorts;
 };
+
+/** The repositories and services shared by HTTP and assistant publishing projections. */
+export interface ContentPublishSources {
+  readonly formDefinitionRepo: TovuPublishPorts["form"]["repo"];
+  readonly contentTypeRepo: ContentTypeRepoPort & ContentTypeListPort;
+  readonly contentTypeIndexProvisioner: TovuPublishPorts["content-type"]["indexProvisioner"];
+  readonly workspaceId: string;
+  readonly postRepo: TovuPublishPorts["post"]["repo"];
+  readonly taxonomyRepo: TovuPublishPorts["taxonomy"]["taxonomies"];
+  readonly termRepo: TovuPublishPorts["taxonomy"]["terms"];
+  readonly entryTermRepo: TovuPublishPorts["taxonomy"]["entryTerms"];
+  readonly taxonomyRevisionRepo: TovuPublishPorts["taxonomy"]["revisions"];
+  readonly stampWatermark: () => Promise<void> | void;
+  readonly entryRepo: EntryPublishPorts["entries"] & WidgetPublishPorts["entries"];
+  readonly entryRefsRepo: WidgetPublishPorts["entryRefs"];
+  readonly widgetBindingRepo: WidgetPublishPorts["bindings"];
+  readonly settingsRepo: TovuPublishPorts["site-setting"]["settings"];
+  readonly principalRepo: TovuPublishPorts["site-setting"]["principals"];
+  readonly presentationRepo: TovuPublishPorts["active-theme"]["presentation"];
+  readonly themes: TovuPublishPorts["active-theme"]["themes"];
+}

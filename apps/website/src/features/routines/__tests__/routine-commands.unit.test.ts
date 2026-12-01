@@ -22,7 +22,7 @@ interface FakeRoutine {
 function makeHarness(options: { allow?: boolean; availability?: RoutineAvailability; target?: RoutineTarget; commitFails?: boolean } = {}) {
   const events: string[] = [];
   const rows = new Map<string, FakeRoutine>();
-  const calls: Record<string, unknown[]> = { create: [], update: [], setEnabled: [], delete: [], listRuns: [], committed: [], logs: [] };
+  const calls: Record<string, unknown[]> = { create: [], update: [], setEnabled: [], delete: [], listRuns: [], logs: [] };
   const commit = async <T>(name: string, value: T): Promise<T> => {
     await Promise.resolve();
     if (options.commitFails) throw new Error("disk full");
@@ -79,7 +79,7 @@ function makeHarness(options: { allow?: boolean; availability?: RoutineAvailabil
     store: store as never,
     service: service as never,
     access: async (required) => { accessCalls.push(required); return options.allow ?? true; },
-    onCommandCommitted: (required) => { calls.committed!.push(required); events.push("committed"); },
+    onCommandCommitted: () => { events.push("committed"); },
     availability: () => options.availability ?? "ready",
     target: options.target ?? { mode: "create_each_run" },
   }, { log: (entry) => { calls.logs!.push(entry); } });

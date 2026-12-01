@@ -29,7 +29,7 @@ const PERMISSION = "admin.assistant.use";
 /** The English keys double as the copy lookup keys; the host binds them to the operator's locale (`approvalText`). */
 type RoutineCopyKey = "Create routine" | "Pause routine" | "Resume routine" | "Delete routine" | "Schedule" | "Prompt" | "Agent" | "Model"
   | "This routine runs only while Tovu is open and your computer is awake";
-export type RoutineCopy = (required: { key: RoutineCopyKey }, optional?: Record<string, never>) => string;
+type RoutineCopy = (required: { key: RoutineCopyKey }, optional?: Record<string, never>) => string;
 /** Default copy: the English keys themselves. */
 export const ROUTINE_TOOL_COPY: RoutineCopy = ({ key }) => key;
 
@@ -128,10 +128,10 @@ function describeSchedule(schedule: unknown): string {
 }
 
 type CardFields = Pick<import("@jini-ai/core/contracts/site/human-confirm").HumanConfirmSpec, "errorCode" | "title" | "description" | "details" | "confirmLabel" | "danger">;
-type Row = { id?: string; name?: string; prompt?: string; schedule?: unknown; agentId?: string | null; model?: string | null; enabled?: boolean; revision?: number };
+type ApprovalCardRow = { name?: string; prompt?: string; schedule?: unknown; agentId?: string | null; model?: string | null };
 
 /** Card body: the facts the owner is approving, in their language through `copy`. */
-function cardFields({ copy, title, row, danger = false }: { copy: RoutineCopy; title: RoutineCopyKey; row: Row; danger?: boolean }): CardFields {
+function cardFields({ copy, title, row, danger = false }: { copy: RoutineCopy; title: RoutineCopyKey; row: ApprovalCardRow; danger?: boolean }): CardFields {
   const label = (key: RoutineCopyKey) => copy({ key }, {});
   return {
     errorCode: "ROUTINES", title: label(title), confirmLabel: label(title), danger,
@@ -144,10 +144,10 @@ function cardFields({ copy, title, row, danger = false }: { copy: RoutineCopy; t
 }
 
 /** Read the exact row the owner will see; a revision that already moved is refused before any card. */
-async function readShownRow({ host, actor, id, revision }: { host: RoutineToolHost; actor: RoutineActor; id: string; revision: number }): Promise<{ row: Row } | Refusal> {
+async function readShownRow({ host, actor, id, revision }: { host: RoutineToolHost; actor: RoutineActor; id: string; revision: number }): Promise<{ row: ApprovalCardRow } | Refusal> {
   const found = await host.commands.get({ actor, id }, {});
   if (!found.ok) return { error: found.message };
-  const row = found.routine as unknown as Row;
+  const row = found.routine;
   return row.revision === revision ? { row } : { error: STALE };
 }
 

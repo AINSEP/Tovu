@@ -22,8 +22,6 @@ import type { RoutineActor, RoutineAvailability, RoutineTarget } from "@tovu/con
 
 export type RoutineAccess = (required: { actor: RoutineActor }, optional?: Record<string, never>) => Promise<boolean>;
 
-type RoutineCommandKind = "create" | "update" | "setEnabled" | "delete";
-
 /** A plain refusal the route turns into a JSON error; `message` is shown to the owner as-is. */
 export type RoutineRefusal = Readonly<{ ok: false; status: number; reason: string; message: string; availability?: RoutineAvailability }>;
 
@@ -57,7 +55,7 @@ interface RoutineCommandsRequired {
   service: Pick<RoutineService, "rescheduleOne" | "unschedule" | "runNow">;
   access: RoutineAccess;
   /** Runs after every committed config write (the beacon writer). Its failure is logged, never surfaced. */
-  onCommandCommitted: (required: { kind: RoutineCommandKind; routineId: string }, optional?: Record<string, never>) => unknown;
+  onCommandCommitted: (required: Record<string, never>, optional?: Record<string, never>) => unknown;
   /** Read live on every command: the lease or the assistant switch can change while the site is up. */
   availability: () => RoutineAvailability;
   /** From host composition only; a request body can never override it. */
@@ -106,12 +104,12 @@ function makeGate({ access, availability }: Pick<RoutineCommandsRequired, "acces
 
 /** Post-commit effects: each isolated, so a timer or beacon failure cannot misreport the committed write. */
 function makeAfterCommit({ service, onCommandCommitted, log }: Pick<RoutineCommandsRequired, "service" | "onCommandCommitted"> & { log: CommandLog }) {
-  return function afterCommit(kind: RoutineCommandKind, routineId: string, schedule: "reschedule" | "unschedule"): void {
+  return function afterCommit({ routineId, enabled }: { routineId: string; enabled: boolean }, _optional = {}): void {
     try {
-      if (schedule === "reschedule") service.rescheduleOne({ routineId }, {}); else service.unschedule({ routineId });
+      if (enabled) service.rescheduleOne({ routineId }, {}); else service.unschedule({ routineId });
     } catch (error) { log({ event: "routine-schedule-after-commit-failed", error, routineId }); }
     try {
-      const result = onCommandCommitted({ kind, routineId }, {});
+      const result = onCommandCommitted({}, {});
       if (result instanceof Promise) result.catch((error: unknown) => log({ event: "routine-commit-hook-failed", error, routineId }));
     } catch (error) { log({ event: "routine-commit-hook-failed", error, routineId }); }
   };
@@ -156,9 +154,9 @@ export function createRoutineCommands(required: RoutineCommandsRequired, optiona
   const gate = makeGate({ access, availability });
   const afterCommit = makeAfterCommit({ service, onCommandCommitted, log });
 
-  const settled = (kind: RoutineCommandKind, routine: Routine | null) => {
+  const settled = ({ routine }: { routine: Routine | null }, _optional = {}) => {
     if (!routine) return NOT_FOUND;
-    afterCommit(kind, routine.id, routine.enabled ? "reschedule" : "unschedule");
+    afterCommit({ routineId: routine.id, enabled: routine.enabled });
     return { ok: true as const, routine: toRoutineRow(routine) };
   };
 
@@ -171,25 +169,25 @@ export function createRoutineCommands(required: RoutineCommandsRequired, optiona
       // Creator is stamped once, here, from the authenticated actor; the body's owner/creator/target are never read.
       const input = { name, prompt, schedule, target } as RoutineCreateInput;
       const routine = await store.create(input, { ...(rest as object), creatorId: actor.principalId });
-      return settled("create", routine);
+      return settled({ routine });
     },
     async update({ actor, id, patch }: { actor: RoutineActor; id: string; patch: RoutinePatch }, { expectedRevision }: { expectedRevision?: number } = {}) {
       const refusal = await gate(actor);
       if (refusal) return refusal;
       const routine = await store.update({ id, patch: pick(patch, PATCH_FIELDS) as RoutineUpdateInput }, { expectedRevision });
-      return settled("update", routine);
+      return settled({ routine });
     },
     async setEnabled({ actor, id, enabled }: { actor: RoutineActor; id: string; enabled: boolean }, { expectedRevision }: { expectedRevision?: number } = {}) {
       const refusal = await gate(actor);
       if (refusal) return refusal;
-      return settled("setEnabled", await store.setEnabled({ id, enabled }, { expectedRevision }));
+      return settled({ routine: await store.setEnabled({ id, enabled }, { expectedRevision }) });
     },
     async delete({ actor, id }: { actor: RoutineActor; id: string }, { expectedRevision }: { expectedRevision?: number } = {}) {
       const refusal = await gate(actor);
       if (refusal) return refusal;
       // Deleting stops future slots only; an already active run finishes on its own.
       if (!(await store.delete({ id }, { expectedRevision }))) return NOT_FOUND;
-      afterCommit("delete", id, "unschedule");
+      afterCommit({ routineId: id, enabled: false });
       return { ok: true as const };
     },
   };

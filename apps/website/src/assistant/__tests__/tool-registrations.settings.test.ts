@@ -3,16 +3,15 @@ import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
+import type { AgentToolDefinition as SettingsAgentToolDefinition, ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
 
 import {
   getSettingsAgentToolCatalog,
-  type AgentToolDefinition as SettingsAgentToolDefinition,
   AGENT_WRITABLE_PREFERENCE_IDS,
   InMemorySettingsRepo,
   type SettingDefinitionRecord,
   type SettingValueRecord,
-} from "../../features/settings/index.js";
+} from "@jini-ai/core/settings";
 import { buildAssistantToolRegistrations } from "../tool-registrations.js";
 import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";

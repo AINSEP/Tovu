@@ -60,7 +60,7 @@ export async function fixture(entities: PackedEntity[] = [packed("new")]) {
     workspaceId: "local", clock, idGen, authorize, pluginBeforeSaveHook: undefined, outbox: undefined,
     publishContentPeerRepo: peerRepo, workspaceRepo: { findById: async () => ({ name: "Local" }) },
     siteAssistantSecretSealer: { open: async () => JSON.stringify({ apiKey: "private-key" }) }, siteAssistantSecretKeyring: {} as never,
-    findPublishCandidate: async () => null, publishTrustProvisioning: {} as never, publishContentPorts: {},
+    findPublishCandidate: async () => null, publishTrustProvisioning: {} as never,
     publishContentBundleRepo: bundleRepo, publishContentRunRepo: runRepo, publishContentBaselineRepo: baselineRepo,
     publishContentPeerHttpClient: { send: async (request: HttpRequest) => {
       requests.push(request);

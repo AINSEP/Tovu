@@ -33,10 +33,14 @@ export function buildPublishContentRegistrations({ routeDeps, surfaces }: { rout
   }, surfaces });
 }
 
-export function contributePublishContentTools<TDeps extends PublishContentToolDeps = PublishContentToolDeps>(options: {
-  buildPublishContentDeps?: (deps: TDeps) => PublishContentDeps;
-} = {}): ToolContributor<TDeps, AssistantSurfaceDeps> {
-  return { domain: "publish-content", risk: publishContentDerivedRisk, build: (deps, surfaces) => buildPublishContentRegistrations({ routeDeps: { ...deps,
-    ...(options.buildPublishContentDeps ? { makePublishContentDeps: () => options.buildPublishContentDeps!(deps) } : {}),
-  }, surfaces }) };
+export function contributePublishContentTools<TDeps extends PublishContentToolDeps>(
+  { buildPublishContentDeps }: { buildPublishContentDeps: (deps: TDeps) => PublishContentDeps },
+  _optional = {},
+): ToolContributor<TDeps, AssistantSurfaceDeps> {
+  return {
+    domain: "publish-content", risk: publishContentDerivedRisk,
+    build: (deps, surfaces) => buildPublishContentRegistrations({
+      routeDeps: { ...deps, makePublishContentDeps: () => buildPublishContentDeps(deps) }, surfaces,
+    }),
+  };
 }

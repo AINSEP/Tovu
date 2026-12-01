@@ -175,7 +175,7 @@ test("publishes pending content without a UI card and returns live slug URLs", a
   assert.equal(result.published[0].publicUrl, "https://live.example/how-tovu-saves-you-time");
   assert.match(result.message, /^Published 2 items/);
   assert.deepEqual(f.counts(), { confirms: 1, executes: 1 });
-  assert.equal(contributePublishContentTools().risk.get(ID), "mutates-durable-state");
+  assert.equal(contributePublishContentTools({ buildPublishContentDeps: () => assert.fail("risk discovery must not build ports") }).risk.get(ID), "mutates-durable-state");
 });
 
 test("an absent input publishes exactly like an empty one", async () => {

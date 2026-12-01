@@ -7,4 +7,3 @@ export type BuildRestoreHooksInput = Omit<JiniHooksInput, "planHashOf" | "resolv
 export function buildRestoreHooks(input: BuildRestoreHooksInput, optional: Record<string, never> = {}): ReturnType<typeof buildHooks> {
   return buildHooks({ ...input, planHashOf, resolveActorClassIdentity }, optional);
 }
-export { toRecoveryResult } from "@jini-ai/db/recovery/restore-hooks";

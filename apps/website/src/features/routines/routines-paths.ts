@@ -12,7 +12,7 @@ import { ROUTINE_BEACON_RELATIVE_PATH } from "@tovu/contracts/routines";
  */
 
 /** The routine files for one site: the `ops/` folder, the sidecar database, and the desktop beacon. */
-export interface RoutinesPaths {
+interface RoutinesPaths {
   readonly dir: string;
   readonly db: string;
   readonly beacon: string;
