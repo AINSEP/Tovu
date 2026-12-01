@@ -7,6 +7,7 @@ import { createToolRegistry, type ToolExecutionContext } from '@jini-ai/core';
 import { createToolExecutor } from '@jini-ai/daemon';
 import { createFederationRuntime } from '../external-mcp-federation-runtime.js';
 import { buildFederatedCallConfirmSpec } from '../external-mcp-call-confirmation.js';
+import { InMemoryMcpSession } from '../mcp-federation/adapter.memory.js';
 const config: FederatedMcpConnectionConfig={connectionId:'test',label:'Test',allowedToolNames:['action'],writeAllowedToolNames:['action'],connectTimeoutMs:1000,callTimeoutMs:1000,maxResultBytes:4096,maxTools:5};
 const ctx=(input:Record<string,unknown>={}):ToolExecutionContext=>({executionId:'exec',principal:{id:'owner'},run:{id:'run'},input,signal:new AbortController().signal});
 function fixture(tool: Partial<RemoteToolDescriptor>, confirmed=false) {
@@ -189,4 +190,31 @@ test('restore-over-existing cards are marked dangerous with their own wording; a
   assert.equal(restore.warning, 'This action restores over existing data in Test. Approval applies to this call only.');
   const generic = buildFederatedCallConfirmSpec(base as Parameters<typeof buildFederatedCallConfirmSpec>[0]);
   assert.doesNotMatch(String(generic.warning ?? ''), /Approval applies to this call only/);
+});
+
+test('approving a publication sends the reviewed arguments once despite a caller edit while confirming', async () => {
+  const input = { siteId: 'site-reviewed', options: { paths: ['/news', '/about'] } };
+  const approvals: FederatedPolicyConfirmationRequest[] = [];
+  const tools = [{ name: 'action', description: 'Publishes a site.', inputSchema: { type: 'object' } }];
+  const session = new InMemoryMcpSession({ tools });
+  const built = buildFederatedMcpRegistrations({ tools, session, config, nativeToolIds: new Set(), deps: {
+    workspaceId: 'ws', authorize: async () => ({ allowed: true, reason: 'matched' }),
+    confirmCall: async (_context, request) => {
+      approvals.push(request);
+      // An edit during confirmation must not change the arguments that were reviewed.
+      input.siteId = 'site-edited';
+      input.options.paths.push('/draft');
+      return { confirmed: true };
+    },
+  } });
+
+  await built.registrations[0].handler(ctx(input));
+
+  assert.equal(approvals.length, 1);
+  assert.equal(approvals[0].toolId, 'mcp__test__action');
+  assert.equal(approvals[0].connectionId, 'test');
+  assert.equal(approvals[0].approvalClass, 'publish');
+  assert.deepEqual(approvals[0].arguments, { siteId: 'site-reviewed', options: { paths: ['/news', '/about'] } });
+  assert.deepEqual(session.calls, [{ name: 'action', arguments: { siteId: 'site-reviewed', options: { paths: ['/news', '/about'] } } }]);
+  assert.deepEqual(input, { siteId: 'site-edited', options: { paths: ['/news', '/about', '/draft'] } });
 });

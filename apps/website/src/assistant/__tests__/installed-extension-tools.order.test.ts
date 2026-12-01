@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 
-import type { ToolDescriptor, ToolRegistration, ToolRegistry } from "@jini-ai/core";
+import type { ToolRegistration } from "@jini-ai/core";
 import { createToolRegistry } from "@jini-ai/core";
+import { createToolExecutor } from "@jini-ai/daemon";
 import { withExtensionApprovalPolicy } from "../assistant-tool-approval-policy.js";
 
 import type { PluginDiscoveryRecord } from "@jini-ai/core/contracts/site/host-node";
@@ -19,17 +20,6 @@ import { attachAssistantToolExtensions, type AttachAssistantToolExtensionsDeps }
  * attaches) while installed-extension registration is still in flight. `external-mcp-federation-runtime.test.ts`
  * proves the runtime honors `after`; this file proves the one registrar actually wires it.
  */
-
-function fakeRegistry(): ToolRegistry {
-  const descriptors: ToolDescriptor[] = [];
-  return {
-    register(registration: ToolRegistration) {
-      descriptors.push(registration.descriptor);
-    },
-    has: ({ toolId }: { toolId: string }) => descriptors.some((descriptor) => descriptor.id === toolId),
-    list: () => descriptors,
-  };
-}
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve!: (value: T) => void;
@@ -68,7 +58,7 @@ test("federation.start() does not read the roster until installed-extension regi
     },
   }) as unknown as AttachAssistantToolExtensionsDeps;
 
-  const extensions = attachAssistantToolExtensions({ registry: fakeRegistry(), deps: deps, log: "[order-test]" });
+  const extensions = attachAssistantToolExtensions({ registry: createToolRegistry({}), deps: deps, log: "[order-test]" });
   const started = extensions.federation.start();
   // The agent-plugin and skill families read disk first, so wait for the capability family to be
   // mid-flight (the last installed-extension step) before asserting federation has not moved.
@@ -112,7 +102,7 @@ test("an injected federation connect is the one the boot pass uses for each reso
     },
   }) as unknown as AttachAssistantToolExtensionsDeps;
 
-  const extensions = attachAssistantToolExtensions({ registry: fakeRegistry(), deps: deps, log: "[connect-test]" });
+  const extensions = attachAssistantToolExtensions({ registry: createToolRegistry({}), deps: deps, log: "[connect-test]" });
   await extensions.installed;
   await extensions.federation.start();
   assert.deepEqual(connected, ["conn-injected"]);
@@ -157,4 +147,28 @@ test("installed plugin replacement removes stale tools, preserves siblings and i
   assert.equal(refreshes, 1);
   assert.equal(invalidations, 1);
   assert.equal(extensions.federation.started, false);
+});
+
+test("the injected installed registrar exposes a callable tool before federation reads the registry", async () => {
+  const registry = createToolRegistry({});
+  const seenAtBoot: string[][] = [];
+  const deps = testSiteLayoutContext({
+    workspaceId: "ws-installed-call", authorize: async () => ({ allowed: true, reason: "matched" }),
+    postRepo: {}, pluginActivationRepo: {}, discoverPlugins: async () => [],
+    registerInstalled: async ({ registry: installed }: Parameters<AttachAssistantToolExtensionsDeps["registerInstalled"]>[0]) => {
+      installed.register(readExtension({ id: "plugin_read_guidance" }));
+    },
+    federation: { deps: { workspaceId: "ws-installed-call", authorize: async () => ({ allowed: true, reason: "matched" }) },
+      resolveConnections: async () => { seenAtBoot.push(registry.list({}).map(tool => tool.id)); return []; } },
+  }) as unknown as AttachAssistantToolExtensionsDeps;
+  const extensions = attachAssistantToolExtensions({ registry, deps, log: "[installed-call]" });
+  await extensions.federation.start();
+  await extensions.installed;
+
+  assert.deepEqual(seenAtBoot, [["plugin_read_guidance"]]);
+  const result = await createToolExecutor({ registry }).execute({
+    principal: { id: "owner" }, run: { id: "run-installed-call" }, toolId: "plugin_read_guidance", input: {},
+  });
+  assert.equal(result.status, "completed");
+  assert.deepEqual(result.output, { tool: "plugin_read_guidance" });
 });

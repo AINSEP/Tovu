@@ -468,3 +468,26 @@ test("unionModels never drops the sonnet/opus/haiku aliases or the default senti
     assert.ok(result.some((model) => model.id === alias), `expected alias/sentinel '${alias}' to survive the union`);
   }
 });
+
+test("one discovery instance keeps delimiter-colliding tenant cache entries separate with identical credentials", async () => {
+  const requests: { apiKey: string; baseUrl: string }[] = [];
+  const catalogs = [[{ id: "tenant-a-model", label: "Tenant A" }], [{ id: "tenant-b-model", label: "Tenant B" }]];
+  const { deps, discovery } = makeDeps({ nowMs: () => 1_000_000, discover: async request => {
+    assert.deepEqual(request, { apiKey: "shared-key", baseUrl: "http://127.0.0.1:9101" });
+    requests.push(request);
+    assert.ok(requests.length <= 2, "each tenant must use its own cached catalog on subsequent calls");
+    return catalogs[requests.length - 1]!;
+  } });
+  // Match every other cache dimension so only structural encoding of the tenant tuple separates it.
+  await setExecutionCredential(deps, { workspaceId: "ws:1", principalId: "2", apiKey: "shared-key", protocol: "anthropic", baseUrl: "http://127.0.0.1:9101" });
+  await setExecutionCredential(deps, { workspaceId: "ws", principalId: "1:2", apiKey: "shared-key", protocol: "anthropic", baseUrl: "http://127.0.0.1:9101" });
+
+  assert.deepEqual(await discovery.getLiveClaudeModels({ workspaceId: "ws:1", principalId: "2" }), [{ id: "tenant-a-model", label: "Tenant A" }]);
+  assert.deepEqual(await discovery.getLiveClaudeModels({ workspaceId: "ws", principalId: "1:2" }), [{ id: "tenant-b-model", label: "Tenant B" }]);
+  assert.deepEqual(await discovery.getLiveClaudeModels({ workspaceId: "ws:1", principalId: "2" }), [{ id: "tenant-a-model", label: "Tenant A" }]);
+  assert.deepEqual(await discovery.getLiveClaudeModels({ workspaceId: "ws", principalId: "1:2" }), [{ id: "tenant-b-model", label: "Tenant B" }]);
+  assert.deepEqual(requests, [
+    { apiKey: "shared-key", baseUrl: "http://127.0.0.1:9101" },
+    { apiKey: "shared-key", baseUrl: "http://127.0.0.1:9101" },
+  ]);
+});

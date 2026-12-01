@@ -502,3 +502,23 @@ test("the registration's own handler refuses an absent input with the domain's i
     signal: new AbortController().signal } as Parameters<typeof registration.handler>[0], {}) as Promise<unknown>,
   (error: unknown) => error instanceof Error && error.message === `${EXTERNAL_MCP_REAUTH_PROMPT_TOOL_ID}: 'id' is required.`);
 });
+
+test("either a provider id or a client id alone is enough to return headless reconnect instructions", async () => {
+  for (const identity of [{ oauthProviderId: "higgsfield", oauthClientId: null }, { oauthProviderId: null, oauthClientId: "tovu-client" }]) {
+    const repo = await makeOAuthServerFixture();
+    const record = await repo.findByServerId({ workspaceId: WORKSPACE, serverId: SERVER_ID });
+    assert.ok(record);
+    await repo.upsert({ ...record, ...identity });
+    const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+    const executor = buildRealReauthToolExecutor(repo, surfaceExchanges);
+
+    const result = await executor.execute({ principal: { id: PRINCIPAL }, run: { id: "run-single-identity" }, toolId: EXTERNAL_MCP_REAUTH_PROMPT_TOOL_ID, input: { id: SERVER_ID } });
+
+    assert.equal(result.status, "completed");
+    assert.deepEqual(result.output, {
+      promptShown: false, serverId: SERVER_ID, label: "Higgsfield (test)",
+      note: 'This execution context cannot show an interactive dialog. Tell the administrator directly: "Higgsfield (test)" needs to be reconnected — open Settings → External MCP and click Reconnect on Higgsfield (test).',
+    });
+    assert.equal(surfaceExchanges.size(), 0);
+  }
+});

@@ -17,6 +17,7 @@
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { EventEmitter } from "node:events";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -34,18 +35,36 @@ const INIT_WATCHDOG_MS = 60_000;
 // Jini's BASELINE_AGENT_ENV_KEYS subset that exists on this machine: what Claude Code itself runs with.
 const CLI_BASELINE_KEYS = ["PATH", "HOME", "TMPDIR", "SHELL", "LANG", "USER"] as const;
 
-function cliBaselineEnv(): Record<string, string> {
+function cliBaselineEnv({ source }: { source: Readonly<Record<string, string | undefined>> }, _options = {}): Record<string, string> {
   const env: Record<string, string> = {};
   for (const key of CLI_BASELINE_KEYS) {
-    const value = process.env[key];
+    const value = source[key];
     if (value !== undefined) env[key] = value;
   }
   return env;
 }
 
+interface BridgeProbeChild {
+  stdout: { on(event: "data", listener: (chunk: Buffer) => void): unknown };
+  stdin: { write(message: string): unknown };
+  on(event: "error", listener: () => void): unknown;
+  once(event: "close", listener: () => void): unknown;
+  kill(signal: "SIGKILL"): unknown;
+}
+
+interface BridgeProbeLaunch { command: string; args: readonly string[]; env: Record<string, string> }
+
+function spawnBridgeProcess({ command, args, env }: BridgeProbeLaunch, _options = {}): BridgeProbeChild {
+  return spawn(command, [...args], { env, stdio: ["pipe", "pipe", "pipe"] });
+}
+
 /** Spawns the bridge as Claude Code would; resolves with its first stdout line, or null on close/error/watchdog. */
-async function initializeReply(command: string, args: readonly string[], entryEnv: Record<string, string>): Promise<string | null> {
-  const child = spawn(command, [...args], { env: { ...cliBaselineEnv(), ...entryEnv }, stdio: ["pipe", "pipe", "pipe"] });
+async function initializeReply(
+  { command, args, entryEnv }: { command: string; args: readonly string[]; entryEnv: Record<string, string> },
+  { spawnBridge = spawnBridgeProcess, baselineEnv = cliBaselineEnv({ source: process.env }) }:
+    { spawnBridge?: (required: BridgeProbeLaunch) => BridgeProbeChild; baselineEnv?: Record<string, string> } = {},
+): Promise<string | null> {
+  const child = spawnBridge({ command, args, env: { ...baselineEnv, ...entryEnv } });
   try {
     return await new Promise<string | null>((resolve) => {
       let out = "";
@@ -116,7 +135,7 @@ test("a packaged desktop app's bridge answers initialize", async () => {
     } });
     const entry = buildMcpJsonServerEntry({ runId: "bridge-smoke", options: injection }, { credential: "smoke-token" });
 
-    assertJiniInitializeReply(await initializeReply(entry.command, entry.args, entry.env));
+    assertJiniInitializeReply(await initializeReply({ command: entry.command, args: entry.args, entryEnv: entry.env }));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -135,5 +154,74 @@ test("the real Electron binary, given the entry's env, runs the bridge as Node a
 
   // Dev Electron can also answer as an app main process; require the entry's Node-mode flag too.
   assert.equal(entry.env.ELECTRON_RUN_AS_NODE, "1");
-  assertJiniInitializeReply(await initializeReply(entry.command, entry.args, entry.env));
+  assertJiniInitializeReply(await initializeReply({ command: entry.command, args: entry.args, entryEnv: entry.env }));
+});
+
+function createBridgeProbeChild(_required: Record<string, never>, _options = {}) {
+  const events = new EventEmitter();
+  const stdout = new EventEmitter();
+  const writes: string[] = [];
+  const signals: string[] = [];
+  const child: BridgeProbeChild = {
+    stdout, stdin: { write: message => writes.push(message) },
+    on: events.on.bind(events), once: events.once.bind(events), kill: signal => signals.push(signal),
+  };
+  return { child, events, stdout, writes, signals };
+}
+
+test("the bridge probe environment copies only present CLI baseline keys", () => {
+  const source = { PATH: "/test/bin", HOME: "/test/home", LANG: "", ELECTRON_RUN_AS_NODE: "1", API_SECRET: "must-not-inherit" };
+  assert.deepEqual(cliBaselineEnv({ source }), { PATH: "/test/bin", HOME: "/test/home", LANG: "" });
+  assert.deepEqual(source, { PATH: "/test/bin", HOME: "/test/home", LANG: "", ELECTRON_RUN_AS_NODE: "1", API_SECRET: "must-not-inherit" });
+});
+
+test("the bridge probe joins fragmented stdout and returns only the first complete line", { timeout: 10_000 }, async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const probe = createBridgeProbeChild({});
+  const launches: BridgeProbeLaunch[] = [];
+  const pending = initializeReply({ command: "test-bridge", args: ["serve.js"], entryEnv: { ELECTRON_RUN_AS_NODE: "1", PATH: "/entry/bin" } }, {
+    baselineEnv: { PATH: "/cli/bin", HOME: "/test/home" },
+    spawnBridge: required => { launches.push(required); return probe.child; },
+  });
+  assert.deepEqual(launches, [{ command: "test-bridge", args: ["serve.js"], env: { PATH: "/entry/bin", HOME: "/test/home", ELECTRON_RUN_AS_NODE: "1" } }]);
+  assert.equal(probe.writes.length, 1);
+  assert.equal(probe.writes[0]!.endsWith("\n"), true);
+  assert.deepEqual(JSON.parse(probe.writes[0]!), {
+    jsonrpc: "2.0", id: 1, method: "initialize",
+    params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "bridge-smoke", version: "0" } },
+  });
+  let settled = false;
+  const observed = pending.then(reply => { settled = true; return reply; });
+  probe.stdout.emit("data", Buffer.from('{"id":'));
+  await Promise.resolve();
+  assert.equal(settled, false, "a partial JSON line must not pass the readiness check");
+  probe.stdout.emit("data", Buffer.from('1}\nignored second line\n'));
+  assert.equal(await observed, '{"id":1}');
+  assert.deepEqual(probe.signals, ["SIGKILL"]);
+});
+
+test("the bridge probe returns null and kills the child on error, early close and watchdog expiry", { timeout: 10_000 }, async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const ending of ["error", "close", "watchdog"] as const) {
+    const probe = createBridgeProbeChild({});
+    const pending = initializeReply({ command: "test-bridge", args: [], entryEnv: {} }, {
+      baselineEnv: {}, spawnBridge: () => probe.child,
+    });
+    if (ending === "watchdog") {
+      t.mock.timers.tick(INIT_WATCHDOG_MS - 1);
+      await Promise.resolve();
+      assert.deepEqual(probe.signals, [], "the watchdog must not kill the child before its deadline");
+      t.mock.timers.tick(1);
+    } else {
+      probe.events.emit(ending);
+    }
+    assert.equal(await pending, null, ending);
+    assert.deepEqual(probe.signals, ["SIGKILL"], ending);
+  }
+});
+
+test("the initialize assertion rejects absent replies and missing or mismatched MCP identity fields", () => {
+  for (const line of [null, '{"result":{"serverInfo":{"name":"jini-mcp"}}}', '{"id":2,"result":{"serverInfo":{"name":"jini-mcp"}}}', '{"id":1}', '{"id":1,"result":{}}', '{"id":1,"result":{"serverInfo":{"name":"gui-noise"}}}']) {
+    assert.throws(() => assertJiniInitializeReply(line), { name: "AssertionError", code: "ERR_ASSERTION" });
+  }
 });

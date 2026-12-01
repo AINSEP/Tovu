@@ -8,7 +8,7 @@ import {
   buildExternalMcpFederationDeps,
   createStoredExternalMcpConnectionSource,
 } from "../external-mcp-connection-source.js";
-import type { ExternalMcpServerRecord, ExternalMcpServerRepoPort } from "@jini-ai/core/contracts/hosted-mcp";
+import type { ExternalMcpServerRecord } from "@jini-ai/core/contracts/hosted-mcp";
 import { InMemoryExternalMcpServerRepo } from "../../features/external-mcp/external-mcp-store.memory.js";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
@@ -23,19 +23,6 @@ import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/
 
 const WORKSPACE = "workspace-1";
 
-function repoWhoseListThrows(error: Error): ExternalMcpServerRepoPort {
-  const inner = new InMemoryExternalMcpServerRepo();
-  return {
-    listByWorkspaceId: () => Promise.reject(error),
-    findByServerId: (input) => inner.findByServerId(input),
-    upsert: (record) => inner.upsert(record), insert: (input) => inner.insert(input), updateIfVersion: (input) => inner.updateIfVersion(input), updateOAuthRuntime: (input) => inner.updateOAuthRuntime(input),
-    deleteByServerId: (input) => inner.deleteByServerId(input),
-    updateAccessIfCurrent: (input) => inner.updateAccessIfCurrent(input),
-    tryClaimOAuthRefreshLease: (input) => inner.tryClaimOAuthRefreshLease(input),
-    releaseOAuthRefreshLease: (input) => inner.releaseOAuthRefreshLease(input),
-  };
-}
-
 async function allow() {
   return { allowed: true as const, reason: "matched" };
 }
@@ -46,9 +33,11 @@ test("a repo whose listByWorkspaceId throws makes resolve() return [] and failur
     warnLines.push(args.join(" "));
   });
 
+  const repo = new InMemoryExternalMcpServerRepo();
+  t.mock.method(repo, "listByWorkspaceId", async () => { throw new Error("database is locked"); });
   const sealer = new AesGcmSecretSealer({ keyring: new InMemoryKeyring() });
   const source = createStoredExternalMcpConnectionSource(testSiteLayoutContext({
-    repo: repoWhoseListThrows(new Error("database is locked")),
+    repo,
     sealer,
     workspaceId: WORKSPACE,
     log: "[assistant-byok]",
@@ -76,10 +65,11 @@ test("failures() is replaced on every resolve(), never appended, and a whole-rea
 
   let listThrows = false;
   const badRow = { workspaceId: WORKSPACE, serverId: "bad-row", enabled: true, transport: "carrier-pigeon" } as ExternalMcpServerRecord;
-  const repo: ExternalMcpServerRepoPort = {
-    ...repoWhoseListThrows(new Error("database is locked")),
-    listByWorkspaceId: () => (listThrows ? Promise.reject(new Error("database is locked")) : Promise.resolve([badRow])),
-  };
+  const repo = new InMemoryExternalMcpServerRepo();
+  t.mock.method(repo, "listByWorkspaceId", async () => {
+    if (listThrows) throw new Error("database is locked");
+    return [badRow];
+  });
   const source = createStoredExternalMcpConnectionSource(testSiteLayoutContext({
     repo,
     sealer: new AesGcmSecretSealer({ keyring: new InMemoryKeyring() }),
@@ -130,8 +120,9 @@ test("buildExternalMcpFederationDeps wires onAuthFailed to oauth.reportAuthFailu
   }));
 
   assert.equal(typeof deps.onAuthFailed, "function");
+  assert.ok(deps.onAuthFailed);
   const authError = new Error("401");
-  await assert.rejects(() => deps.onAuthFailed?.({ connectionId: "server-1", error: authError as never }) ?? Promise.resolve(), authError);
+  await assert.rejects(() => deps.onAuthFailed!({ connectionId: "server-1", error: authError as never }), authError);
   assert.deepEqual(calls, [{ connectionId: "server-1", error: authError }]);
 });
 
@@ -156,4 +147,32 @@ test("legacy desktop cleanup keeps suppression and emits redacted cause", async 
   assert.deepEqual(await source.resolve(), []);
   assert.match(warnings.join(" "), /legacy desktop MCP cleanup.*legacy lookup context/);
   assert.doesNotMatch(warnings.join(" "), /MCP_CLEANUP_CANARY/);
+});
+
+test("a non-Error roster failure is logged and a later resolve retries the same workspace", async t => {
+  const warnings: unknown[][] = [];
+  t.mock.method(console, "warn", (...args: unknown[]) => { warnings.push(args); });
+  const repo = new InMemoryExternalMcpServerRepo();
+  const reads: string[] = [];
+  let unavailable = true;
+  const badRow = { workspaceId: WORKSPACE, serverId: "bad-row", enabled: true, transport: "carrier-pigeon" } as ExternalMcpServerRecord;
+  t.mock.method(repo, "listByWorkspaceId", async (workspaceId: string) => {
+    reads.push(workspaceId);
+    if (unavailable) throw "roster temporarily unavailable";
+    return [badRow];
+  });
+  const source = createStoredExternalMcpConnectionSource(testSiteLayoutContext({
+    repo, workspaceId: WORKSPACE, log: "[roster-retry]",
+    sealer: new AesGcmSecretSealer({ keyring: new InMemoryKeyring() }),
+  }));
+
+  assert.deepEqual(await source.resolve(), []);
+  assert.deepEqual(source.failures(), []);
+  assert.deepEqual(warnings, [["[roster-retry] mcp-federation: the stored external-MCP roster could not be read, continuing without it — roster temporarily unavailable"]]);
+
+  unavailable = false;
+  assert.deepEqual(await source.resolve(), []);
+  assert.deepEqual(source.failures(), [{ connectionId: "bad-row", reason: "unsupported transport 'carrier-pigeon'" }]);
+  assert.deepEqual(reads, [WORKSPACE, WORKSPACE]);
+  assert.equal(warnings.length, 2, "the retry must read the available repo and diagnose its bad row");
 });

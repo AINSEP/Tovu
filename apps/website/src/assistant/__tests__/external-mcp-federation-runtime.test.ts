@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { ToolDescriptor, ToolRegistration, ToolRegistry } from "@jini-ai/core";
+import { createToolRegistry } from "@jini-ai/core";
+import { createToolExecutor } from "@jini-ai/daemon";
 
 import { createFederationRuntime } from "../external-mcp-federation-runtime.js";
 import type { AttachFederatedMcpToolsParams } from "../mcp-federation/bootstrap.js";
@@ -66,23 +67,6 @@ function connection(connectionId: string): ResolvedFederatedConnection {
   return { config, launch };
 }
 
-function fakeRegistry(): ToolRegistry & { registered: ToolRegistration[] } {
-  const registered: ToolRegistration[] = [];
-  const descriptors: ToolDescriptor[] = [];
-  return {
-    registered,
-    register(registration) {
-      if (descriptors.some((d) => d.id === registration.descriptor.id)) {
-        throw new Error(`ToolRegistry: tool "${registration.descriptor.id}" is already registered`);
-      }
-      registered.push(registration);
-      descriptors.push(registration.descriptor);
-    },
-    has: ({ toolId }: { toolId: string }) => descriptors.some((descriptor) => descriptor.id === toolId),
-    list: () => descriptors,
-  };
-}
-
 /** Deterministic pause point, matching `mcp-federation.reload.test.ts`'s own helper — no real timer,
  *  so ordering assertions are about the code under test, not about scheduling luck. */
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
@@ -97,7 +81,9 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
  *  one `allowlistedButAbsent` drift item, so a reload that admits `"x"` is provably the reload that
  *  makes `refusalPrefix()` change. */
 async function admitAllWithDriftOnX(params: AttachFederatedMcpToolsParams): Promise<AttachFederatedToolsResult> {
-  const reports = (params.extraConnections ?? []).map((c) => ({
+  // This runtime always passes its resolved roster, including an explicitly empty one.
+  assert.ok(params.extraConnections, "the runtime must pass its resolved roster to attach");
+  const reports = params.extraConnections.map((c) => ({
     connectionId: c.config.connectionId,
     report: {
       admitted: [],
@@ -113,7 +99,7 @@ async function admitAllWithDriftOnX(params: AttachFederatedMcpToolsParams): Prom
 test("reload() before start() never reads the roster and resolves an empty result", async () => {
   let resolveCalls = 0;
   const runtime = createFederationRuntime({
-    registry: fakeRegistry(),
+    registry: createToolRegistry({}),
     deps: FEDERATION_DEPS,
     resolveConnections: async () => {
       resolveCalls += 1;
@@ -133,7 +119,7 @@ test("start() called twice calls attach exactly once — single-flight and idemp
   const entered = deferred<void>();
   const gate = deferred<void>();
   const runtime = createFederationRuntime({
-    registry: fakeRegistry(),
+    registry: createToolRegistry({}),
     deps: FEDERATION_DEPS,
     resolveConnections: async () => [],
     log: "[test]",
@@ -167,7 +153,7 @@ test("start() awaits `after` before calling attach", async () => {
   const afterGate = deferred<void>();
 
   const runtime = createFederationRuntime({
-    registry: fakeRegistry(),
+    registry: createToolRegistry({}),
     deps: FEDERATION_DEPS,
     resolveConnections: async () => [],
     after: afterGate.promise.then(() => {
@@ -188,7 +174,7 @@ test("start() awaits `after` before calling attach", async () => {
 });
 
 test("a reload that admits a new connection calls onAdmitted once and recomputes refusalPrefix()", async () => {
-  const registry = fakeRegistry();
+  const registry = createToolRegistry({});
   let onAdmittedCalls = 0;
   let lastResult: unknown;
   const roster: ResolvedFederatedConnection[] = [];
@@ -221,7 +207,7 @@ test("a reload that admits a new connection calls onAdmitted once and recomputes
 
 test("a no-op reload (nothing new in the roster) never calls onAdmitted", async () => {
   const runtime = createFederationRuntime({
-    registry: fakeRegistry(),
+    registry: createToolRegistry({}),
     deps: FEDERATION_DEPS,
     resolveConnections: async () => [],
     log: "[test]",
@@ -244,7 +230,7 @@ test("the logger prints the daemon's exact byte-identical line, prefixed with th
   });
 
   const runtime = createFederationRuntime({
-    registry: fakeRegistry(),
+    registry: createToolRegistry({}),
     deps: FEDERATION_DEPS,
     resolveConnections: async () => [connection("x")],
     log: "[assistant-byok]",
@@ -264,7 +250,7 @@ test("the logger prints the daemon's exact byte-identical line, prefixed with th
 test("a reload merges its reports onto the boot pass's and never re-admits a boot connection", async () => {
   const roster: ResolvedFederatedConnection[] = [connection("a")];
   const runtime = createFederationRuntime({
-    registry: fakeRegistry(),
+    registry: createToolRegistry({}),
     deps: FEDERATION_DEPS,
     resolveConnections: async () => [...roster],
     log: "[test]",
@@ -287,7 +273,7 @@ test("reload() called while start() is in flight waits for the boot pass before 
   const order: string[] = [];
   const afterGate = deferred<void>();
   const runtime = createFederationRuntime({
-    registry: fakeRegistry(),
+    registry: createToolRegistry({}),
     deps: FEDERATION_DEPS,
     resolveConnections: async () => [],
     after: afterGate.promise,
@@ -313,7 +299,7 @@ test("the logger prefixes warnings with the caller's own log tag too, and hands 
   failure.stack = "Error: boom\n    at connect fixture";
 
   const runtime = createFederationRuntime({
-    registry: fakeRegistry(),
+    registry: createToolRegistry({}),
     deps: FEDERATION_DEPS,
     resolveConnections: async () => [connection("x")],
     log: "[assistant-byok]",
@@ -342,7 +328,7 @@ test("the logger prefixes warnings with the caller's own log tag too, and hands 
 
 test("a connect failure at boot is reported by connectFailures(), with reports() left untouched", async () => {
   const runtime = createFederationRuntime({
-    registry: fakeRegistry(),
+    registry: createToolRegistry({}),
     deps: FEDERATION_DEPS,
     resolveConnections: async () => [connection("x")],
     log: "[test]",
@@ -365,7 +351,8 @@ function attachFailing(failIds: ReadonlySet<string>) {
   return async (params: AttachFederatedMcpToolsParams): Promise<AttachFederatedToolsResult> => {
     const reports: AttachFederatedToolsResult["reports"][number][] = [];
     const connectFailures: AttachFederatedToolsResult["connectFailures"][number][] = [];
-    for (const c of params.extraConnections ?? []) {
+    assert.ok(params.extraConnections, "the runtime must pass its resolved roster to attach");
+    for (const c of params.extraConnections) {
       if (failIds.has(c.config.connectionId)) {
         connectFailures.push({ connectionId: c.config.connectionId, reason: "boom" });
         continue;
@@ -388,7 +375,7 @@ function attachFailing(failIds: ReadonlySet<string>) {
 test("a reload's own connect failure is merged onto connectFailures() even though nothing was newly admitted", async () => {
   const roster: ResolvedFederatedConnection[] = [];
   const runtime = createFederationRuntime({
-    registry: fakeRegistry(),
+    registry: createToolRegistry({}),
     deps: FEDERATION_DEPS,
     resolveConnections: async () => [...roster],
     log: "[test]",
@@ -409,7 +396,7 @@ test("a reload's own connect failure is merged onto connectFailures() even thoug
 test("a connection that failed at boot and then admits on a reload is no longer listed in connectFailures()", async () => {
   const failIds = new Set(["y"]);
   const runtime = createFederationRuntime({
-    registry: fakeRegistry(),
+    registry: createToolRegistry({}),
     deps: FEDERATION_DEPS,
     resolveConnections: async () => [connection("y")],
     log: "[test]",
@@ -440,7 +427,7 @@ test("a connection that failed at boot and then admits on a reload is no longer 
 
 test("a boot pass whose resolveConnections() rejects still settles: start() resolves and started becomes true, not stuck false forever", async () => {
   const runtime = createFederationRuntime({
-    registry: fakeRegistry(),
+    registry: createToolRegistry({}),
     deps: FEDERATION_DEPS,
     resolveConnections: async () => {
       throw new Error("roster read failed");
@@ -458,7 +445,7 @@ test("a boot pass whose resolveConnections() rejects still settles: start() reso
 
 test("a boot pass whose 'after' rejects also settles rather than leaving started() false forever", async () => {
   const runtime = createFederationRuntime({
-    registry: fakeRegistry(),
+    registry: createToolRegistry({}),
     deps: FEDERATION_DEPS,
     resolveConnections: async () => [],
     after: Promise.reject(new Error("installed-extension registration failed")),
@@ -477,7 +464,7 @@ test("a failed boot pass logs the underlying error instead of swallowing it sile
   });
 
   const runtime = createFederationRuntime({
-    registry: fakeRegistry(),
+    registry: createToolRegistry({}),
     deps: FEDERATION_DEPS,
     resolveConnections: async () => {
       throw new Error("roster read failed");
@@ -495,7 +482,7 @@ test("a failed boot pass logs the underlying error instead of swallowing it sile
 
 test("reload() after a failed boot resolves an empty no-op result rather than hanging or throwing", async () => {
   const runtime = createFederationRuntime({
-    registry: fakeRegistry(),
+    registry: createToolRegistry({}),
     deps: FEDERATION_DEPS,
     resolveConnections: async () => {
       throw new Error("roster read failed");
@@ -519,7 +506,7 @@ test("configuredConnectionIds() is undefined before resolveConnections() resolve
   const rosterGate = deferred<ResolvedFederatedConnection[]>();
   const attachGate = deferred<AttachFederatedToolsResult>();
   const runtime = createFederationRuntime({
-    registry: fakeRegistry(),
+    registry: createToolRegistry({}),
     deps: FEDERATION_DEPS,
     resolveConnections: () => rosterGate.promise,
     log: "[test]",
@@ -545,7 +532,7 @@ test("a connection that fails again on every reload is listed once, with its lat
   let attempts = 0;
   const fail = attachFailing(new Set(["y"]));
   const runtime = createFederationRuntime({
-    registry: fakeRegistry(),
+    registry: createToolRegistry({}),
     deps: FEDERATION_DEPS,
     resolveConnections: async () => [connection("y")],
     log: "[test]",
@@ -569,7 +556,7 @@ test("a boot pass rejecting with a non-Error value logs that raw value and still
     warnLines.push(args.map(String).join(" "));
   });
   const runtime = createFederationRuntime({
-    registry: fakeRegistry(),
+    registry: createToolRegistry({}),
     deps: FEDERATION_DEPS,
     resolveConnections: () => Promise.reject("roster locked"),
     log: "[assistant-byok]",
@@ -589,7 +576,7 @@ test("an installed catalog change invalidates discovery without starting federat
   let changed = true;
   const reports: AttachFederatedToolsResult["reports"][] = [];
   const runtime = createFederationRuntime({
-    registry: fakeRegistry(),
+    registry: createToolRegistry({}),
     deps: FEDERATION_DEPS,
     resolveConnections: async () => { events.push("read-roster"); return []; },
     beforeReload: async () => { events.push("refresh-installed"); return changed; },
@@ -644,4 +631,30 @@ test("a failed roster lowering rejects with the host error and a replacement lis
   onExternalMcpRosterChanged({ key: "daemon", listener: async change => { changes.push(change); } });
   await notifyExternalMcpRosterChanged({ lowered });
   assert.deepEqual(changes, [lowered, lowered]);
+});
+
+test("boot admits an executable tool into the caller's registry without reconnecting on a second start", async () => {
+  const registry = createToolRegistry({});
+  const resolved = connection("callable");
+  const session = new InMemoryMcpSession({ tools: [{ name: "echo", inputSchema: { type: "object" } }] });
+  const connected: ResolvedFederatedConnection[] = [];
+  const runtime = createFederationRuntime({
+    registry, deps: FEDERATION_DEPS, log: "[callable]",
+    resolveConnections: async () => [{ ...resolved, config: {
+      ...resolved.config, allowedToolNames: ["echo"], readOnlyRemoteNames: new Set(["echo"]),
+    } }],
+    connect: async value => { connected.push(value); return session; },
+  });
+
+  await runtime.start();
+  await runtime.start();
+  assert.deepEqual(registry.list({}).map(tool => tool.id), ["mcp__callable__echo"]);
+  assert.equal(connected.length, 1);
+  assert.deepEqual(connected[0]!.launch, { url: "https://example.invalid/callable", headers: {} });
+  const result = await createToolExecutor({ registry }).execute({
+    principal: { id: "owner" }, run: { id: "run-callable" }, toolId: "mcp__callable__echo", input: { message: "hello" },
+  });
+  assert.equal(result.status, "completed");
+  assert.deepEqual(session.calls, [{ name: "echo", arguments: { message: "hello" } }]);
+  assert.deepEqual(runtime.connectFailures(), []);
 });

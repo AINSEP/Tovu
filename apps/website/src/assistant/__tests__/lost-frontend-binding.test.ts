@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
+import { createToolRegistry } from "@jini-ai/core";
+import { createToolExecutor } from "@jini-ai/daemon";
 import { createLostFrontendBindings, FrontendDisconnectedError } from "@jini-ai/daemon/http";
 
 import { ADMIN_TAB_LOST_FRONTEND_MESSAGES, LOST_FRONTEND_BINDING_MESSAGE } from "../lost-frontend-binding.js";
@@ -61,4 +63,22 @@ test("a tab that detaches mid-call says the outcome is unknown", async () => {
     assert.match(err.message, /outcome is unknown/);
     return isDisconnected(err, detached);
   });
+});
+
+test("a successful wrapped admin call preserves its policy and returns the actual handler output", async () => {
+  const lost = createLostFrontendBindings({ messages: ADMIN_TAB_LOST_FRONTEND_MESSAGES });
+  const calls: unknown[] = [];
+  const original = registration(async context => { calls.push(context.input); return { opened: true, target: context.input }; });
+  const wrapped = lost.wrap({ registration: original });
+  const registry = createToolRegistry({});
+  registry.register(wrapped);
+
+  const result = await createToolExecutor({ registry }).execute({
+    principal: { id: "principal-1" }, run: { id: "run-healthy" }, toolId: "admin.publish_content", input: { postId: "post-reviewed" },
+  });
+
+  assert.equal(wrapped.policy, original.policy);
+  assert.equal(result.status, "completed");
+  assert.deepEqual(result.output, { opened: true, target: { postId: "post-reviewed" } });
+  assert.deepEqual(calls, [{ postId: "post-reviewed" }]);
 });
