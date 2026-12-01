@@ -14,7 +14,6 @@ export function MainContent({
   projects,
   activeLabel,
   activeDescription,
-  onCreateWebsite,
   onOpenProject,
   onDeleteProject,
   onSiteUpdated,
@@ -29,7 +28,6 @@ export function MainContent({
   projects: readonly SiteRecord[];
   activeLabel: string;
   activeDescription: string;
-  onCreateWebsite: () => void;
   onOpenProject: (id: string) => void;
   onDeleteProject: (id: string) => Promise<void>;
   onSiteUpdated: (record: SiteRecord, previousId?: string) => void;
