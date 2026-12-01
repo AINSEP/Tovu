@@ -24,7 +24,7 @@ interface EmbedInsertControlProps {
 }
 
 export function EmbedInsertControl({ useEmbed = useEmbedInsertControl, useAdminLocaleHook = useAdminLocale, agentHandle: base, editor }: EmbedInsertControlProps) {
-  return <JiniEmbedInsertControl editor={editor} useEmbed={({ editor: current }) => useEmbed({ editor: current })}
+  return <JiniEmbedInsertControl editor={editor} useEmbed={useEmbed}
     useAdminLocaleHook={useAdminLocaleHook} translate={translateForEmbedInsertControl} agentHandleAttributes={agentHandle}
     MediaPickerDialog={MediaPickerDialog} WidgetPickerDialog={WidgetPickerDialog} WidgetSelectionDialog={WidgetSelectionDialog}
     {...(base === undefined ? {} : { agentHandle: base })} />;
