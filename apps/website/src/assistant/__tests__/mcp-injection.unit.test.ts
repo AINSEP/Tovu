@@ -3,7 +3,7 @@ import { realpathSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { resolveMcpJsonInjection } from "../mcp-injection.js";
+import { resolveMcpJsonInjection, type BridgeRuntime } from "../mcp-injection.js";
 
 // Located independently of the code under test: walk from this file to the repo's own
 // node_modules link rather than going through `require.resolve`.
@@ -62,55 +62,78 @@ test("defaults to this process's own runtime", () => {
 // Bridge credentials must resolve to the run's principal; a boot-wide proxy token cannot bind a run.
 test("hands the bridge the per-run credential minted for that run, never the proxy's boot-wide token", async () => {
   const minted: string[] = [];
-  const injection = resolveMcpJsonInjection({ daemonUrl: DAEMON_URL, mintRunCredential: (runId) => {
-    minted.push(runId);
-    return `run-token-${runId}`;
-  } });
   const bootToken = "b".repeat(64);
-  const saved = process.env.TOVU_AGENT_DAEMON_TOKEN;
-  process.env.TOVU_AGENT_DAEMON_TOKEN = bootToken;
+  const savedEnv = process.env;
+  process.env = { ...savedEnv, TOVU_AGENT_DAEMON_TOKEN: bootToken };
   try {
-    const credential = await injection.credential?.({ runId: "run-42" });
+    const injection = resolveMcpJsonInjection({ daemonUrl: DAEMON_URL, mintRunCredential: (runId) => {
+      minted.push(runId);
+      return `run-token-${runId}`;
+    } });
+    assert.ok(injection.credential, "stdio injection must expose a per-run credential provider");
+    const credential = await injection.credential({ runId: "run-42" });
 
     assert.equal(credential, "run-token-run-42");
     assert.notEqual(credential, bootToken);
     assert.deepEqual(minted, ["run-42"]);
   } finally {
-    if (saved === undefined) delete process.env.TOVU_AGENT_DAEMON_TOKEN;
-    else process.env.TOVU_AGENT_DAEMON_TOKEN = saved;
+    process.env = savedEnv;
   }
 });
 
 
-test("HTTP preparation requires sessions and receives only run-scoped inputs", async t => {
-  const warn = t.mock.method(console, "warn", () => {});
+type HttpModule = Awaited<ReturnType<NonNullable<BridgeRuntime["loadHttpMcp"]>>>;
+
+function httpFixture({ capability }: { capability: boolean | undefined }, _optional: Record<string, never> = {}) {
   const assembled: unknown[] = [];
   const hosted: unknown[] = [];
   const sessionModes: unknown[] = [];
-  const injection = resolveMcpJsonInjection({ daemonUrl: DAEMON_URL, mintRunCredential: mintStub }, { runtime: {
+  const minted: string[] = [];
+  const closed: string[] = [];
+  const module: HttpModule = {
+    ...(capability === undefined ? {} : { MCP_HTTP_SESSION_MODE_SUPPORTED: capability }),
+    assembleRunToolHost: async (input, options) => {
+      assembled.push({ runId: input.runId, url: await input.resolveBaseUrl(), options });
+      return { required: { name: "test", version: "1", tools: [], resolveBaseUrl: input.resolveBaseUrl }, options: {} };
+    },
+    startMcpHttpToolServer: async (input, options) => {
+      const index = hosted.length;
+      hosted.push({ input, options });
+      assert.ok(options, "the listener must receive session and warning options");
+      sessionModes.push(options.sessionMode);
+      assert.ok(options.warn, "the host must wire listener warnings");
+      options.warn("test listener closed");
+      return { url: `http://127.0.0.1:${9000 + index}/mcp`, token: `listener-only-${index}`,
+        close: async () => { closed.push(`listener-${index}`); } };
+    },
+  };
+  return { module, assembled, hosted, sessionModes, minted, closed, mintRunCredential: (runId: string) => {
+    minted.push(runId);
+    return `minted-for-${runId}`;
+  } };
+}
+
+test("HTTP preparation requires sessions and receives only run-scoped inputs", async t => {
+  const warn = t.mock.method(console, "warn", () => {});
+  const fixture = httpFixture({ capability: true });
+  const injection = resolveMcpJsonInjection({ daemonUrl: DAEMON_URL, mintRunCredential: fixture.mintRunCredential }, { runtime: {
     execPath: "/node", electronVersion: undefined, env: { TOVU_AGENT_DAEMON_TOKEN: "boot-secret" },
-    loadHttpMcp: async () => ({ MCP_HTTP_SESSION_MODE_SUPPORTED: true,
-      assembleRunToolHost: async (input, options) => {
-        assembled.push({ runId: input.runId, url: await input.resolveBaseUrl(), options });
-        return { required: { name: 'test', version: '1', tools: [], resolveBaseUrl: input.resolveBaseUrl }, options: {} };
-      },
-      startMcpHttpToolServer: async (input, options) => {
-        hosted.push({ input, options });
-        sessionModes.push(options?.sessionMode);
-        options?.warn?.("test listener closed");
-        return { url: "http://127.0.0.1:9000/mcp", token: "listener-only", close: async () => {} };
-      },
-    }),
+    loadHttpMcp: async () => fixture.module,
   } });
   const endpoint = await injection.prepareHttp!({ runId: "run-42" }, { messageRelayNonce: "a".repeat(48), startupToolIds: ['site_guide'], diagnosticToolIds: ['registered'] });
-  assert.equal(endpoint.token, "listener-only");
-  assert.deepEqual(assembled, [{ runId: "run-42", url: DAEMON_URL, options: {
+  assert.equal(endpoint.token, "listener-only-0");
+  assert.equal(endpoint.url, "http://127.0.0.1:9000/mcp");
+  assert.deepEqual(fixture.assembled, [{ runId: "run-42", url: DAEMON_URL, options: {
     credential: "minted-for-run-42", messageRelayNonce: "a".repeat(48), startupToolIds: ['site_guide'], diagnosticToolIds: ['registered'],
   } }]);
-  assert.deepEqual(sessionModes, [true]);
+  assert.deepEqual(fixture.sessionModes, [true]);
+  assert.deepEqual(fixture.minted, ["run-42"]);
   assert.deepEqual(warn.mock.calls.map(call => call.arguments), [["[assistant-mcp] test listener closed"]]);
-  assert.equal(JSON.stringify(hosted).includes("boot-secret"), false);
+  assert.equal(JSON.stringify(fixture.hosted).includes("boot-secret"), false);
   assert.equal(JSON.stringify(endpoint).includes("minted-for"), false);
+  assert.deepEqual(fixture.closed, []);
+  await endpoint.close({});
+  assert.deepEqual(fixture.closed, ["listener-0"]);
 });
 
 test("unavailable HTTP support preserves stdio delivery", async () => {
@@ -124,30 +147,40 @@ test("unavailable HTTP support preserves stdio delivery", async () => {
   assert.equal(await injection.credential!({ runId: "run-42" }), "minted-for-run-42");
 });
 
-test("stateless HTTP support is refused before minting a callback credential", async () => {
-  const minted: string[] = [];
-  const injection = resolveMcpJsonInjection({ daemonUrl: DAEMON_URL, mintRunCredential: runId => { minted.push(runId); return "callback"; } }, { runtime: {
-    execPath: "/node", electronVersion: undefined, env: {},
-    loadHttpMcp: async () => ({
-      assembleRunToolHost: async () => { throw new Error("must not assemble"); },
-      startMcpHttpToolServer: async () => { throw new Error("must not host"); },
-    }),
-  } });
-  await assert.rejects(injection.prepareHttp!({ runId: "run-42" }), /session support unavailable/);
-  assert.deepEqual(minted, []);
-});
+for (const capability of [undefined, false]) {
+  test(`HTTP session capability ${String(capability)} refuses preparation before minting, assembly or hosting`, async () => {
+    const fixture = httpFixture({ capability });
+    const injection = resolveMcpJsonInjection({ daemonUrl: DAEMON_URL, mintRunCredential: fixture.mintRunCredential }, { runtime: {
+      execPath: "/node", electronVersion: undefined, env: {}, loadHttpMcp: async () => fixture.module,
+    } });
+    await assert.rejects(injection.prepareHttp!({ runId: "run-42" }), { message: "MCP HTTP session support unavailable" });
+    assert.deepEqual(fixture.minted, []);
+    assert.deepEqual(fixture.assembled, []);
+    assert.deepEqual(fixture.hosted, []);
+    assert.equal(injection.command, "/node");
+    assert.deepEqual(injection.args, [SERVE_JS]);
+  });
+}
 
-test("an explicitly false HTTP session capability refuses preparation before minting or assembly", async () => {
-  const minted: string[] = [];
-  const injection = resolveMcpJsonInjection({ daemonUrl: DAEMON_URL, mintRunCredential: runId => { minted.push(runId); return "callback"; } }, { runtime: {
-    execPath: "/node", electronVersion: undefined, env: {},
-    loadHttpMcp: async () => ({ MCP_HTTP_SESSION_MODE_SUPPORTED: false,
-      assembleRunToolHost: async () => assert.fail("unsupported HTTP must not assemble a tool host"),
-      startMcpHttpToolServer: async () => assert.fail("unsupported HTTP must not open a listener"),
-    }),
+test("HTTP preparation without options mints independently for each run and returns each listener's cleanup", async t => {
+  t.mock.method(console, "warn", () => {});
+  const fixture = httpFixture({ capability: true });
+  const injection = resolveMcpJsonInjection({ daemonUrl: DAEMON_URL, mintRunCredential: fixture.mintRunCredential }, { runtime: {
+    execPath: "/node", electronVersion: undefined, env: {}, loadHttpMcp: async () => fixture.module,
   } });
-  await assert.rejects(injection.prepareHttp!({ runId: "run-42" }), { message: "MCP HTTP session support unavailable" });
-  assert.deepEqual(minted, []);
-  assert.equal(injection.command, "/node");
-  assert.deepEqual(injection.args, [SERVE_JS]);
+  const first = await injection.prepareHttp!({ runId: "run-a" });
+  const second = await injection.prepareHttp!({ runId: "run-b" });
+  assert.deepEqual([first.url, second.url], ["http://127.0.0.1:9000/mcp", "http://127.0.0.1:9001/mcp"]);
+  assert.deepEqual([first.token, second.token], ["listener-only-0", "listener-only-1"]);
+  assert.deepEqual(fixture.minted, ["run-a", "run-b"]);
+  assert.deepEqual(fixture.assembled, [
+    { runId: "run-a", url: DAEMON_URL, options: { credential: "minted-for-run-a" } },
+    { runId: "run-b", url: DAEMON_URL, options: { credential: "minted-for-run-b" } },
+  ]);
+  assert.deepEqual(fixture.sessionModes, [true, true]);
+  assert.deepEqual(fixture.closed, []);
+  await first.close({});
+  assert.deepEqual(fixture.closed, ["listener-0"]);
+  await second.close({});
+  assert.deepEqual(fixture.closed, ["listener-0", "listener-1"]);
 });

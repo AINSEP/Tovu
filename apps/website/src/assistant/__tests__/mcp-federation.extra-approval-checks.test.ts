@@ -115,11 +115,12 @@ interface Card {
 }
 
 function readCard(emission: unknown): Card {
-  const html = (emission as { payload: { resource: { resource: { text?: string } } } }).payload.resource.resource.text ?? "";
+  const html = (emission as { payload: { resource: { resource: { text?: string } } } }).payload.resource.resource.text;
+  assert.ok(typeof html === "string", "the card must contain HTML text");
   const match = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`));
   assert.ok(match, "the card must carry its exchange id");
-  const buttonIds = [...html.matchAll(/<button [^>]*data-mcpui-action="([^"]+)"/g)].map((row) => row[1] ?? "");
-  return { exchangeId: match[1] ?? "", html, buttonIds };
+  const buttonIds = [...html.matchAll(/<button [^>]*data-mcpui-action="([^"]+)"/g)].map((row) => row[1]!);
+  return { exchangeId: match[1]!, html, buttonIds };
 }
 
 let executions = 0;

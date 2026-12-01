@@ -39,22 +39,22 @@ const ONE_TOOL = [{ name: "generate_image", description: "d", inputSchema: OBJEC
 
 /** A well-behaved server: answers initialize, the initialized notification, tools/list and
  *  tools/call. Overrides let one test change one thing. */
-function politeServer(options: { tools?: unknown[]; callResult?: unknown; sessionId?: string } = {}) {
+function politeServer(options: { callResult?: unknown; sessionId?: string } = {}) {
   return (request: CapturedHttpRequest): ScriptedHttpReply | undefined => {
     const method = request.message?.method;
     if (method === "initialize") {
-      return { body: { jsonrpc: "2.0", id: request.message?.id, result: INIT_RESULT }, sessionId: options.sessionId ?? "sess-1" };
+      return { body: { jsonrpc: "2.0", id: request.message!.id, result: INIT_RESULT }, sessionId: options.sessionId ?? "sess-1" };
     }
     // A notification has no id and, per the spec, gets an empty 202 rather than a JSON-RPC frame.
     if (method === "notifications/initialized") return { status: 202, contentType: "", body: "" };
     if (method === "tools/list") {
-      return { body: { jsonrpc: "2.0", id: request.message?.id, result: { tools: options.tools ?? ONE_TOOL } } };
+      return { body: { jsonrpc: "2.0", id: request.message!.id, result: { tools: ONE_TOOL } } };
     }
     if (method === "tools/call") {
-      return { body: { jsonrpc: "2.0", id: request.message?.id, result: options.callResult ?? { content: [{ type: "text", text: "ok" }] } } };
+      return { body: { jsonrpc: "2.0", id: request.message!.id, result: options.callResult ?? { content: [{ type: "text", text: "ok" }] } } };
     }
-    if (request.method === "DELETE") return { status: 200, body: "" };
-    return undefined;
+    assert.equal(request.method, "DELETE", "the client sent an unexpected MCP method");
+    return { status: 200, body: "" };
   };
 }
 
@@ -94,14 +94,20 @@ test("every request carries the operator's configured auth header and both accep
   assert.equal(listRequest?.headers.authorization, "Bearer token-abc");
   assert.equal(listRequest?.headers.accept, "application/json, text/event-stream");
   assert.equal(listRequest?.headers["content-type"], "application/json");
+  assert.deepEqual(await session.callTool({ name: "generate_image", arguments: { prompt: "contract" } }),
+    { content: [{ type: "text", text: "ok" }] });
+  const callRequest = exchange.lastRequestFor({ method: "tools/call" });
+  assert.ok(callRequest);
+  assert.deepEqual(callRequest.message?.params, { name: "generate_image", arguments: { prompt: "contract" } });
+  assert.equal(callRequest.headers.authorization, "Bearer token-abc");
+  assert.equal(callRequest.headers.accept, "application/json, text/event-stream");
+  assert.equal(callRequest.headers["content-type"], "application/json");
 });
 
 test("a failed handshake rejects rather than returning a half-built session", async () => {
   const exchange = new ScriptedMcpHttpExchange({
-    respond: (request) =>
-      request.message?.method === "initialize"
-        ? { body: { jsonrpc: "2.0", id: request.message.id, error: { code: -32000, message: "no" } } }
-        : { status: 200, body: "" },
+    respond: (request) => ({ body: { jsonrpc: "2.0", id: request.message!.id,
+      error: { code: -32000, message: "no" } } }),
   });
 
   await assert.rejects(connect(exchange), /remote returned JSON-RPC error -32000: no/);
@@ -484,10 +490,8 @@ test("a failed handshake that already had a session id issued still cleans it up
   const exchange = new ScriptedMcpHttpExchange({
     respond: (request) => {
       if (request.method === "DELETE") throw new Error("network down");
-      if (request.message?.method === "initialize") {
-        return { body: { jsonrpc: "2.0", id: request.message.id, error: { code: -32000, message: "no" } }, sessionId: "sess-doomed" };
-      }
-      return politeServer()(request);
+      assert.equal(request.message?.method, "initialize");
+      return { body: { jsonrpc: "2.0", id: request.message!.id, error: { code: -32000, message: "no" } }, sessionId: "sess-doomed" };
     },
   });
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { InMemoryMcpSession, ScriptedMcpStdioChannel } from "../mcp-federation/adapter.memory.js";
+import { InMemoryMcpSession, ScriptedMcpStdioChannel, type CapturedRpcMessage } from "../mcp-federation/adapter.memory.js";
 
 /**
  * @file Direct tests for the federation test doubles themselves (`adapter.memory.ts`), not through
@@ -13,6 +13,8 @@ import { InMemoryMcpSession, ScriptedMcpStdioChannel } from "../mcp-federation/a
  * documented, not just that some consumer happens to work).
  */
 
+const noReply = (_required: CapturedRpcMessage, _optional: Record<string, never> = {}) => undefined;
+
 test("InMemoryMcpSession: with no onCall supplied, callTool falls back to echoing the call back as text", async () => {
   const session = new InMemoryMcpSession({ tools: [] });
   const result = await session.callTool({ name: "some_tool", arguments: { a: 1 } });
@@ -20,13 +22,13 @@ test("InMemoryMcpSession: with no onCall supplied, callTool falls back to echoin
 });
 
 test("ScriptedMcpStdioChannel: send() after close() throws, rather than silently accepting a message on a dead channel", () => {
-  const channel = new ScriptedMcpStdioChannel({ respond: () => undefined });
+  const channel = new ScriptedMcpStdioChannel({ respond: noReply });
   channel.close({});
   assert.throws(() => channel.send({ message: JSON.stringify({ jsonrpc: "2.0", method: "ping" }) }), /scripted channel is closed/);
 });
 
 test("ScriptedMcpStdioChannel: fail() is idempotent — a second call does not re-notify close listeners or overwrite the first reason", () => {
-  const channel = new ScriptedMcpStdioChannel({ respond: () => undefined });
+  const channel = new ScriptedMcpStdioChannel({ respond: noReply });
   const reasons: string[] = [];
   channel.onClose({ listener: ({ reason }) => reasons.push(reason) });
 
@@ -38,7 +40,7 @@ test("ScriptedMcpStdioChannel: fail() is idempotent — a second call does not r
 });
 
 test("ScriptedMcpStdioChannel: idFor returns undefined for a method the client never sent", () => {
-  const channel = new ScriptedMcpStdioChannel({ respond: () => undefined });
+  const channel = new ScriptedMcpStdioChannel({ respond: noReply });
   channel.send({ message: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }) });
   assert.equal(channel.idFor({ method: "tools/call" }), undefined);
 });

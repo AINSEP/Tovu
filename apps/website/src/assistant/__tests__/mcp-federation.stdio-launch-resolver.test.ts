@@ -97,7 +97,7 @@ test("stdioLaunchResolverFromEnv: an explicitly permitted missing npx-cli.js fal
   assert.deepEqual(resolved.args, ["-y", "pkg"]);
   assert.deepEqual(resolved.launchEnv, {});
   assert.equal(typeof resolved.warning, "string");
-  assert.match(resolved.warning ?? "", /npx-cli\.js is missing/);
+  assert.match(resolved.warning!, /npx-cli\.js is missing/);
 });
 
 test("stdioLaunchResolverFromEnv: both vars set and npx-cli.js present delegates to the bundled resolver", () => {

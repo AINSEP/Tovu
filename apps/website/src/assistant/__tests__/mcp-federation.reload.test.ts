@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { ToolDescriptor, ToolRegistration, ToolRegistry } from "@jini-ai/core";
+import { createToolRegistry, type ToolRegistration, type ToolRegistry } from "@jini-ai/core";
 
 import type { AttachFederatedMcpToolsParams } from "../mcp-federation/bootstrap.js";
 import type { AttachFederatedToolsResult } from "@jini-ai/mcp/federation";
@@ -9,6 +9,7 @@ import * as shared from "@jini-ai/mcp/federation";
 import { FEDERATED_CONNECTION_DEFAULTS, type ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
 import type { FederatedMcpConnectionConfig, McpHttpLaunchSpec } from "@jini-ai/mcp/federation";
 import { createFederationReloadCoordinator as createTovuReloadCoordinator, type FederationReloadCoordinatorDeps } from "../mcp-federation/reload-adapter.js";
+import { buildFederatedMcpRegistrations } from "../mcp-federation/registrations.js";
 import { InMemoryMcpSession } from "../mcp-federation/adapter.memory.js";
 
 // Exercise the daemon's reload-adapter binding with Tovu registration/attach ports.
@@ -45,20 +46,14 @@ function connection(connectionId: string): ResolvedFederatedConnection {
 }
 
 function fakeRegistry(): ToolRegistry & { registered: ToolRegistration[] } {
+  const registry = createToolRegistry({});
   const registered: ToolRegistration[] = [];
-  const descriptors: ToolDescriptor[] = [];
-  return {
-    registered,
-    register(registration) {
-      if (descriptors.some((d) => d.id === registration.descriptor.id)) {
-        throw new Error(`ToolRegistry: tool "${registration.descriptor.id}" is already registered`);
-      }
-      registered.push(registration);
-      descriptors.push(registration.descriptor);
-    },
-    has: ({ toolId }: { toolId: string }) => descriptors.some((descriptor) => descriptor.id === toolId),
-    list: () => descriptors,
-  };
+  const register = registry.register;
+  // Keep the original registry identity: Jini stores registration scopes in a WeakMap.
+  return Object.assign(registry, { registered, register(registration: ToolRegistration) {
+    register(registration);
+    registered.push(registration);
+  } });
 }
 
 /** Deterministic `resolve` for an artificial pause point mid-`resolveConnections`/`attach`, without
@@ -75,12 +70,16 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 /** A minimal `attach` stand-in: admits every connection it's handed, one report each, no refusals —
  *  the coordinator's own diffing is what's under test, not `trust.ts`'s classification. */
 async function admitAllImpl(params: AttachFederatedMcpToolsParams): Promise<AttachFederatedToolsResult> {
-  const reports = (params.extraConnections ?? []).map((c) => {
-    params.registry.register({
-      descriptor: { id: `mcp__${c.config.connectionId}__tool` },
-      handler: async () => "ok",
-      policy: { authorize: async () => "allow" as const },
+  // Reload always supplies both collections, including an empty extraConnections array.
+  assert.ok(params.extraConnections);
+  const reports = params.extraConnections.map((c) => {
+    const tools = [{ name: "tool", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }];
+    const { registrations } = buildFederatedMcpRegistrations({ tools,
+      session: new InMemoryMcpSession({ tools }), deps: params.deps,
+      config: { ...c.config, allowedToolNames: ["tool"], readOnlyRemoteNames: new Set(["tool"]) },
+      nativeToolIds: new Set(params.registry.list({}).map(tool => tool.id)),
     });
+    for (const registration of registrations) params.registry.register(registration);
     return {
       connectionId: c.config.connectionId,
       report: { admitted: [], refused: [], allowlistedButAbsent: [], writeAllowedButNotAllowlisted: [] },
@@ -109,24 +108,21 @@ test("selectUnadmittedConnections returns everything when nothing has been admit
   );
 });
 
-test("reload() is a no-op — attach is never called — when the roster has nothing beyond what was already admitted", async () => {
-  let attachCalls = 0;
+test("reload() is a no-op — attach is never called — when the roster has nothing beyond what was already admitted", async t => {
+  const attach = t.mock.fn(admitAllImpl);
   const coordinator = createFederationReloadCoordinator(
     {
       registry: fakeRegistry(),
       deps: FEDERATION_DEPS,
       resolveConnections: async () => [connection("already-admitted")],
-      attach: async (params) => {
-        attachCalls += 1;
-        return admitAllImpl(params);
-      },
+      attach,
     },
     ["already-admitted"],
   );
 
   const result = await coordinator.reload();
 
-  assert.equal(attachCalls, 0, "attach must not be called when every roster connection is already admitted");
+  assert.equal(attach.mock.callCount(), 0, "attach must not be called when every roster connection is already admitted");
   assert.deepEqual(result, { newlyAdmittedConnectionIds: [], reports: [], connectFailures: [] });
 });
 
@@ -149,8 +145,9 @@ test("reload() admits only the NEW connection — attach's extraConnections excl
 
   const result = await coordinator.reload();
 
+  assert.ok(seenExtra, "reload must supply its late connections to attach");
   assert.deepEqual(
-    seenExtra?.map((c) => c.config.connectionId),
+    seenExtra.map((c) => c.config.connectionId),
     ["higgsfield"],
     "only the connection NOT already admitted should ever reach attach",
   );
@@ -168,7 +165,8 @@ test("a failed connect remains retryable and is admitted by the next successful 
       deps: FEDERATION_DEPS,
       resolveConnections: async () => [connection("higgsfield")],
       attach: async (params) => {
-        attempts.push((params.extraConnections ?? []).map((c) => c.config.connectionId));
+        assert.ok(params.extraConnections);
+        attempts.push(params.extraConnections.map((c) => c.config.connectionId));
         if (attempts.length === 1) {
           return { registeredToolIds: [], sessions: [], reports: [], connectFailures: [failure] };
         }
@@ -332,11 +330,9 @@ test("reload preserves the preset origin of a late connection without reclassify
     resolveConnections: async () => roster,
     connect: async (input) => {
       connected.push(input);
-      return {
-        listTools: async () => [{ name: "ping", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }],
-        callTool: async () => ({ content: [] }),
-        close: async () => {},
-      };
+      return new InMemoryMcpSession({
+        tools: [{ name: "ping", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }],
+      });
     },
   }, []);
 
@@ -385,5 +381,9 @@ test("real reload admission forwards diagnostics and retries the injected connec
     assert.deepEqual(registry.list({}).map(tool => tool.id), ["mcp__late__ping"]);
     assert.equal(messages.some(message => message.startsWith("mcp-federation: 'late' registered 1 federated tool(s): ")), true);
     assert.deepEqual(attempts, ["late", "late"]);
+    assert.equal(registry.registered.length, 1);
+    await registry.registered[0]!.handler({ executionId: "exec-late", principal: { id: "operator" },
+      run: { id: "run-late" }, input: { echo: "after-retry" }, signal: new AbortController().signal });
+    assert.deepEqual(session.calls, [{ name: "ping", arguments: { echo: "after-retry" } }]);
   } finally { await session.close({}); }
 });

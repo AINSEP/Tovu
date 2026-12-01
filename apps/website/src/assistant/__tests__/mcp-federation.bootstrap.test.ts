@@ -1,46 +1,28 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { ToolDescriptor, ToolRegistration, ToolRegistry } from "@jini-ai/core";
+import { createToolRegistry, type ToolRegistration, type ToolRegistry } from "@jini-ai/core";
 
+import type { FederationDeps } from "../mcp-federation/registrations.js";
 import { FEDERATED_CONNECTION_DEFAULTS, type ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
+import { InMemoryMcpSession, ScriptedMcpStdioChannel } from "../mcp-federation/adapter.memory.js";
 import { McpLaunchUnavailableError, type McpStdioLaunchResolver, type ResolvedStdioLaunch } from "@jini-ai/mcp/federation/stdio";
 import type {
   FederatedCallTarget,
   FederatedMcpConnectionConfig,
   McpHttpLaunchSpec,
-  McpSessionPort,
   McpStdioChannel,
   McpStdioLaunchSpec,
 } from "@jini-ai/mcp/federation";
 
 /**
- * @file `bootstrap.ts`'s `defaultConnect` — the production session factory `attachFederatedMcpTools`
- * falls back to when no `connect` override is injected — must give the HOSTED (HTTP) transport
- * `callTimeoutMs` as its per-request bound, the same as the stdio arm 25 lines below it.
- *
- * `adapter.http.ts`'s `requestTimeoutMs` is not a handshake-only bound: `McpHttpSession.send` (via
- * `postWithTimeout`) applies it to EVERY request the session ever makes, `initialize` included but
- * not exclusively — `callTool` uses the exact same field. So whatever `defaultConnect` hands it
- * becomes the ceiling on every hosted federated tool call for the life of the connection, not just
- * the handshake. Handing it `connectTimeoutMs` (60s as of 2026-09-25, owner decision — was 15s)
- * instead of `callTimeoutMs` (30s) would therefore make `callTimeoutMs` dead configuration on this
- * transport regardless of which of the two is numerically larger — concretely, a `sync:true` poll
- * that legitimately takes ~45s would incorrectly succeed under this bug (bounded by 60s) instead of
- * correctly timing out at the configured 30s. The stdio arm gets this right:
- * `connectMcpStdioSession` is handed `callTimeoutMs` as its `requestTimeoutMs`, and
- * `connectTimeoutMs` bounds only the outer `spawn` race that has nothing to do with any one request.
- *
- * `defaultConnect` is private and not injectable (unlike `attachFederatedMcpTools`'s own `connect`
- * parameter, which every OTHER test in this subtree uses instead), so this exercises it the only way
- * available without a live remote: mock `adapter.http.ts`'s exported `connectMcpHttpSession` — the
- * one call `defaultConnect` makes — via `--experimental-test-module-mocks`, and assert what it was
- * constructed with. Same technique, same ordering requirement (the mock must be registered before
- * anything else in this process imports the module), as
- * `server/inbound/admin-http/routes/assistant/__tests__/test-agent-mock-module.test.ts`.
+ * Host bootstrap contracts: preset origin, isolated connection failures, launch resolution before
+ * spawn, and console error identity. Canonical transport timeout policy is tested in Jini.
+ * These tests inject session/channel ports; no module under test is replaced.
  */
 
 const WORKSPACE_ID = "ws-timeouts";
+const authorize: FederationDeps["authorize"] = async () => ({ allowed: true, reason: "matched" });
 
 const CONFIG: FederatedMcpConnectionConfig = {
   connectionId: "hosted-vendor",
@@ -57,26 +39,16 @@ const HTTP_LAUNCH: McpHttpLaunchSpec = { url: "https://example.invalid/mcp", hea
 
 const HTTP_CONNECTION: ResolvedFederatedConnection = { config: CONFIG, launch: HTTP_LAUNCH };
 
-function fakeSession(): McpSessionPort {
-  return {
-    listTools: async () => [],
-    callTool: async () => ({ content: [] }),
-    close: async () => undefined,
-  };
-}
 
 function fakeRegistry(): ToolRegistry & { registered: ToolRegistration[] } {
+  const registry = createToolRegistry({});
   const registered: ToolRegistration[] = [];
-  const descriptors: ToolDescriptor[] = [];
-  return {
-    registered,
-    register(registration) {
-      registered.push(registration);
-      descriptors.push(registration.descriptor);
-    },
-    has: ({ toolId }: { toolId: string }) => descriptors.some((descriptor) => descriptor.id === toolId),
-    list: () => descriptors,
-  };
+  const register = registry.register;
+  // Keep the original registry identity: Jini stores registration scopes in a WeakMap.
+  return Object.assign(registry, { registered, register(registration: ToolRegistration) {
+    register(registration);
+    registered.push(registration);
+  } });
 }
 
 // Transport timeout policy coverage: Jini/packages/mcp/src/federation/__tests__/mcp-federation.bootstrap.test.ts.
@@ -90,23 +62,21 @@ test("attachFederatedMcpTools stamps preset connections with a preset origin, fo
   await attachFederatedMcpTools({
     registry,
     deps: {
-      authorize: async () => ({ allowed: true, reason: "matched" }),
+      authorize,
       workspaceId: WORKSPACE_ID,
       assertConnectionUsable: (_connectionId: string, call: FederatedCallTarget) => {
         seenOrigins.push(call.origin);
       },
     },
     connections: [{ config, launch: HTTP_LAUNCH }],
-    connect: async () => ({
-      // Server-marked read-only, so the call runs without a G3 card — this case is only about origin.
-      listTools: async () => [{ name: "ping", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }],
-      callTool: async () => ({ content: [] }),
-      close: async () => undefined,
+    connect: async () => new InMemoryMcpSession({
+      tools: [{ name: "ping", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }],
     }),
   });
 
   assert.equal(registry.registered.length, 1, "the fixture's one allowlisted tool should have registered");
-  await registry.registered[0]?.handler({
+  const registration = registry.registered[0]!;
+  await registration.handler({
     executionId: "exec-1",
     principal: { id: "p1" },
     run: { id: "run-1" },
@@ -165,18 +135,16 @@ test("createDefaultConnect: a stdioLaunchResolver that throws McpLaunchUnavailab
   };
   const uvxConnect = createDefaultConnect({ resolver: throwingResolver }, { spawnChannel: fakeSpawnChannel });
 
-  const okSession: McpSessionPort = {
-    listTools: async () => [{ name: "ping", inputSchema: { type: "object", properties: {} } }],
-    callTool: async () => ({ content: [] }),
-    close: async () => undefined,
-  };
+  const okSession = new InMemoryMcpSession({
+    tools: [{ name: "ping", inputSchema: { type: "object", properties: {} } }],
+  });
 
   const { messages, errors, logger } = collectingLogger();
   const registry = fakeRegistry();
 
   const result = await attachFederatedMcpTools({
     registry,
-    deps: { authorize: async () => ({ allowed: true, reason: "matched" }), workspaceId: WORKSPACE_ID },
+    deps: { authorize, workspaceId: WORKSPACE_ID },
     connections: [
       { config: UVX_CONFIG, launch: UVX_LAUNCH },
       { config: OK_CONFIG, launch: HTTP_LAUNCH },
@@ -213,7 +181,7 @@ test("a connect timeout produces a human-readable connectFailures entry with no 
 
   const result = await attachFederatedMcpTools({
     registry,
-    deps: { authorize: async () => ({ allowed: true, reason: "matched" }), workspaceId: WORKSPACE_ID },
+    deps: { authorize, workspaceId: WORKSPACE_ID },
     connections: [{ config: { ...CONFIG, connectionId: "namecom" }, launch: HTTP_LAUNCH }],
     connect: async () => {
       throw new Error(timeoutMessage);
@@ -230,17 +198,14 @@ test("createDefaultConnect: a resolved stdio launch is handed to the injected sp
   const spawned: ResolvedStdioLaunch[] = [];
   const closingChannel = (launch: ResolvedStdioLaunch): McpStdioChannel => {
     spawned.push(launch);
-    let onClose: ((required: { reason: string }) => void) | undefined;
-    return {
-      send: () => { onClose?.({ reason: "vendor exited during startup" }); },
-      onMessage: () => undefined,
-      onClose: ({ listener }) => { onClose = listener; },
-      close: () => undefined,
-    };
+    const channel = new ScriptedMcpStdioChannel({ respond: () => {
+      channel.fail({ reason: "vendor exited during startup" });
+    } });
+    return channel;
   };
   const { logger } = collectingLogger();
   const connect = createDefaultConnect({ resolver: { resolve: () => resolved } }, { spawnChannel: closingChannel, logger });
-  await assert.rejects(connect({ config: { ...CONFIG, connectionId: "closing-vendor" }, launch: { command: "vendor-mcp", args: ["--stdio"], env: {} } }));
+  await assert.rejects(connect({ config: { ...CONFIG, connectionId: "closing-vendor" }, launch: { command: "vendor-mcp", args: ["--stdio"], env: {} } }), /vendor exited during startup/);
   assert.deepEqual(spawned, [resolved], "the resolver's launch, not the raw spec, is what gets spawned");
 });
 
@@ -250,14 +215,12 @@ test("attachFederatedMcpTools without a logger reports through the console with 
   const warned: string[] = [];
   t.mock.method(console, "log", (...args: unknown[]) => { logged.push(args.map(String).join(" ")); });
   t.mock.method(console, "warn", (...args: unknown[]) => { warned.push(args.map(String).join(" ")); });
-  const deps = { authorize: async () => ({ allowed: true, reason: "matched" }), workspaceId: WORKSPACE_ID };
+  const deps = { authorize, workspaceId: WORKSPACE_ID };
 
   const ok = await attachFederatedMcpTools({
     registry: fakeRegistry(), deps, connections: [], extraConnections: [{ config: { ...CONFIG, allowedToolNames: ["ping"] }, launch: HTTP_LAUNCH }],
-    connect: async () => ({
-      listTools: async () => [{ name: "ping", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }],
-      callTool: async () => ({ content: [] }),
-      close: async () => undefined,
+    connect: async () => new InMemoryMcpSession({
+      tools: [{ name: "ping", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }],
     }),
   });
   const failed = await attachFederatedMcpTools({

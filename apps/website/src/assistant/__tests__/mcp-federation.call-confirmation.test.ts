@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 import express from "express";
 
-import type { SurfaceEmitter, ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
-import type { ToolExecutor } from "@jini-ai/daemon";
+import { createToolRegistry, type SurfaceEmitter, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
+import { createToolExecutor, type ToolExecutor } from "@jini-ai/daemon";
 
 import { startTestServer } from "../../server/__tests__/helpers/http-test-server.js";
 import {
@@ -176,14 +176,15 @@ function unescapeHtml(text: string): string {
 
 function readCard(emission: unknown): Card {
   const resource = (emission as { payload: { resource: { resource: { text?: string } } } }).payload.resource;
-  const html = resource.resource.text ?? "";
+  const html = resource.resource.text;
+  assert.ok(typeof html === "string", "the card must contain HTML text");
   const match = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`));
   assert.ok(match, "the card must carry its exchange id");
   const details = [...html.matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g)].map((row) => ({
-    label: unescapeHtml(row[1] ?? ""),
-    value: unescapeHtml(row[2] ?? ""),
+    label: unescapeHtml(row[1]!),
+    value: unescapeHtml(row[2]!),
   }));
-  return { exchangeId: match[1] ?? "", html, details };
+  return { exchangeId: match[1]!, html, details };
 }
 
 function call(
@@ -423,24 +424,14 @@ test("G3 route rule: a federated id is permitted only as an answer to an open ca
   assert.equal(isMcpUiToolCallPermitted({ toolName: "settings_set_value", answersAnExchange: true }), true);
 });
 
-function refusingExecutor(): { executor: ToolExecutor; executed: string[] } {
-  const executed: string[] = [];
-  return {
-    executed,
-    executor: {
-      execute: async ({ toolId }) => {
-        executed.push(toolId);
-        return { executionId: "x", status: "completed", output: {} };
-      },
-      resumeConfirmation: () => undefined,
-      cancel: () => undefined,
-      getAuditRecord: () => null,
-    },
-  };
+function observedExecutor({ t }: { t: TestContext }, _optional: Record<string, never> = {}): { executor: ToolExecutor; executionCount: () => number } {
+  const executor = createToolExecutor({ registry: createToolRegistry({}) });
+  const execute = t.mock.method(executor, "execute");
+  return { executor, executionCount: () => execute.mock.callCount() };
 }
 
 test("G3 route: a federated tool call with no exchange is refused 403 and never executed", async (t) => {
-  const { executor, executed } = refusingExecutor();
+  const { executor, executionCount } = observedExecutor({ t });
   const app = express();
   app.use(express.json());
   registerMcpUiToolCallsRoute({ app, deps: { scheduler: nodeIntervalScheduler, toolExecutor: executor, surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) }, errors: createRouteIncidentReporter().errors });
@@ -457,12 +448,12 @@ test("G3 route: a federated tool call with no exchange is refused 403 and never 
     error: "'mcp__supabase__execute_sql' is not an MCP-UI-redeemable tool",
     code: "TOOL_NOT_ALLOWLISTED",
   });
-  assert.deepEqual(executed, []);
+  assert.equal(executionCount(), 0);
 });
 
 test("G3 route: Confirm on an open federated card is delivered (202) and the held call runs once", async (t) => {
   const h = harness();
-  const { executor, executed } = refusingExecutor();
+  const { executor, executionCount } = observedExecutor({ t });
   const app = express();
   app.use(express.json());
   registerMcpUiToolCallsRoute({ app, deps: { scheduler: nodeIntervalScheduler, toolExecutor: executor, surfaceExchanges: h.store }, errors: createRouteIncidentReporter().errors });
@@ -482,6 +473,6 @@ test("G3 route: Confirm on an open federated card is delivered (202) and the hel
   await pending;
 
   assert.equal(res.status, 202);
-  assert.deepEqual(executed, [], "the route delivered the answer; it executed nothing itself");
+  assert.equal(executionCount(), 0, "the route delivered the answer; it executed nothing itself");
   assert.deepEqual(h.sent, [{ name: "execute_sql", args: { query: "drop table g3" } }]);
 });

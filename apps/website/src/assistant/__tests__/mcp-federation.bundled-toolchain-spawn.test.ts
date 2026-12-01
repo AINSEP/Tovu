@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import type { ToolDescriptor, ToolRegistration, ToolRegistry } from "@jini-ai/core";
+import { createToolRegistry, type ToolRegistration } from "@jini-ai/core";
 
 import { attachFederatedMcpTools } from "../mcp-federation/bootstrap.js";
 import { FEDERATED_CONNECTION_DEFAULTS } from "@jini-ai/mcp/federation";
@@ -45,7 +45,10 @@ process.stdin.on("data", (chunk) => {
     if (message.method === "initialize") {
       process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { protocolVersion: "2025-06-18", serverInfo: { name: "fixture", version: "1" } } }) + "\\n");
     } else if (message.method === "tools/list") {
-      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { tools: [] } }) + "\\n");
+      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { tools: [{ name: "ping", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }] } }) + "\\n");
+    } else if (message.method === "tools/call") {
+      fs.appendFileSync(path.join(__dirname, "calls.jsonl"), JSON.stringify(message.params) + "\\n");
+      process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { content: [{ type: "text", text: "pong" }] } }) + "\\n");
     }
   }
 });
@@ -54,7 +57,7 @@ process.stdin.on("data", (chunk) => {
 const CONFIG: FederatedMcpConnectionConfig = {
   connectionId: "fixture",
   label: "Fixture",
-  allowedToolNames: [],
+  allowedToolNames: ["ping"],
   writeAllowedToolNames: [],
   connectTimeoutMs: 10_000,
   callTimeoutMs: FEDERATED_CONNECTION_DEFAULTS.callTimeoutMs,
@@ -62,16 +65,6 @@ const CONFIG: FederatedMcpConnectionConfig = {
   maxTools: FEDERATED_CONNECTION_DEFAULTS.maxTools,
 };
 
-function fakeRegistry(): ToolRegistry {
-  const descriptors: ToolDescriptor[] = [];
-  return {
-    register(registration: ToolRegistration) {
-      descriptors.push(registration.descriptor);
-    },
-    has: ({ toolId }: { toolId: string }) => descriptors.some((descriptor) => descriptor.id === toolId),
-    list: () => descriptors,
-  };
-}
 
 interface ChildReport {
   argv: string[];
@@ -83,15 +76,29 @@ interface ChildReport {
  *  what the real child reported about itself. */
 async function attachAndReport(launch: McpStdioLaunchSpec, env: NodeJS.ProcessEnv, reportPath: string): Promise<ChildReport> {
   const warnings: string[] = [];
+  const registry = createToolRegistry({});
+  const registrations: ToolRegistration[] = [];
+  const register = registry.register;
+  // Preserve the production registry's WeakMap identity while observing registration.
+  registry.register = registration => { register(registration); registrations.push(registration); };
   const result = await attachFederatedMcpTools({
-    registry: fakeRegistry(),
+    registry,
     deps: { authorize: async () => ({ allowed: true, reason: "matched" }), workspaceId: "ws-toolchain" },
     connections: [{ config: CONFIG, launch }],
     logger: { info: () => undefined, warn: ({ message }: { message: string }) => warnings.push(message) },
     env,
   });
-  await Promise.all(result.sessions.map((session) => session.close({})));
-  assert.deepEqual(warnings, [], "the fixture connection must attach cleanly");
+  try {
+    assert.deepEqual(warnings, [], "the fixture connection must attach cleanly");
+    assert.deepEqual(result.registeredToolIds, ["mcp__fixture__ping"]);
+    assert.equal(registrations.length, 1);
+    await registrations[0]!.handler({ executionId: "exec-toolchain", principal: { id: "operator" },
+      run: { id: "run-toolchain" }, input: { echo: "from-host" }, signal: new AbortController().signal });
+    assert.equal(fs.readFileSync(path.join(path.dirname(reportPath), "calls.jsonl"), "utf8"),
+      '{"name":"ping","arguments":{"echo":"from-host"}}\n');
+  } finally {
+    await Promise.all(result.sessions.map((session) => session.close({})));
+  }
   return JSON.parse(fs.readFileSync(reportPath, "utf8")) as ChildReport;
 }
 
@@ -114,7 +121,8 @@ test("with the desktop toolchain env set, a bare npx launch really spawns execPa
     assert.equal(report.env.ELECTRON_RUN_AS_NODE, "1");
     assert.equal(report.env.npm_config_cache, path.join(toolchainDir, "npm-cache"));
     assert.equal(report.env.npm_config_prefix, path.join(toolchainDir, "npm-prefix"));
-    assert.equal(report.env.PATH?.split(path.delimiter)[0], path.join(toolchainDir, "bin"));
+    assert.ok(report.env.PATH, "the resolved child must receive PATH");
+    assert.equal(report.env.PATH.split(path.delimiter)[0], path.join(toolchainDir, "bin"));
     assert.equal(report.env.TOVU_NODE_TOOLCHAIN_DIR, undefined, "the resolver-selection vars must never reach the child");
     assert.equal(report.env.TOVU_BUNDLED_NPM_ROOT, undefined, "the resolver-selection vars must never reach the child");
   } finally {

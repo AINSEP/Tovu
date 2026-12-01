@@ -14,11 +14,16 @@ import { POLICY_CONFIRMATION_TOOL_IDS } from "../../contracts/headless/index.js"
  * opener or a named carve-out.
  */
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import ts from "typescript";
 import { fileURLToPath } from "node:url";
+import type { SurfaceEmission } from "@jini-ai/core";
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 
 import { MCP_UI_REDEEMABLE_TOOL_IDS } from "../mcp-ui-tool-calls.js";
 import { RENDER_UI_TOOL_ID, buildRenderUiRegistrations } from "../render-ui-tool.js";
@@ -147,7 +152,7 @@ function scanExchangeTexts(
     }
     // Moved tool-id constants are imported from Jini; only a value import can name a runtime id.
     const declaration = ts.isImportSpecifier(node) && !node.isTypeOnly ? node.parent.parent.parent : undefined;
-    if (declaration && ts.isImportDeclaration(declaration) && !declaration.importClause?.isTypeOnly
+    if (declaration && ts.isImportDeclaration(declaration) && !declaration.importClause!.isTypeOnly
       && ts.isStringLiteral(declaration.moduleSpecifier) && declaration.moduleSpecifier.text.startsWith("@jini-ai/")) {
       const specifier = node as ts.ImportSpecifier;
       packageImports.set(specifier.name.text, { module: declaration.moduleSpecifier.text, name: (specifier.propertyName ?? specifier.name).text });
@@ -189,7 +194,8 @@ function scanExchangeTexts(
     if (!ts.isIdentifier(parameter)) return body;
     if (!ts.isIdentifier(body) || body.text !== parameter.text) return body;
     const owner = node.parent;
-    if (!ts.isObjectLiteralExpression(owner) || !ts.isCallExpression(owner.parent)) return body;
+    // TypeScript's PropertyAssignment.parent is always an ObjectLiteralExpression.
+    if (!ts.isCallExpression(owner.parent)) return body;
     const callee = owner.parent.expression;
     if (!ts.isIdentifier(callee) || callee.text !== "humanConfirmedToolHandler") return body;
     return preparedConfirmationId(property(owner, "prepare")) ?? body;
@@ -234,7 +240,7 @@ function scanExchangeTexts(
       // approvalToolHandler moved the host dialog facts to `describe`; Jini opens the exchange.
       // Inspect its inline object contract just like the existing plan handler's `dialog` contract.
       const isApprovalDescription = ts.isPropertyAssignment(node) && node.name.getText(source) === "describe"
-        && ts.isObjectLiteralExpression(node.parent) && ts.isCallExpression(node.parent.parent)
+        && ts.isCallExpression(node.parent.parent)
         && ts.isIdentifier(node.parent.parent.expression) && node.parent.parent.expression.text === "approvalToolHandler"
         && ts.isArrowFunction(node.initializer) && !ts.isBlock(node.initializer.body)
         && ts.isObjectLiteralExpression(unparen(node.initializer.body));
@@ -278,6 +284,96 @@ test("a tool id imported from a Jini package resolves only through its real expo
   const loaded = scanExchangeTexts([{ file, text }], { importedConstants: new Map([["MOVED_ID", "moved_tool"]]) });
   assert.deepEqual([...loaded.toolIds], ["moved_tool"]);
   assert.deepEqual(loaded.unresolved, [`fixture.ts:5: TYPE_ID`]);
+});
+
+test("the source inventory includes nested implementation files and excludes declarations, tests and dependencies", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "mcp-ui-inventory-"));
+  try {
+    for (const dir of ["nested", "__tests__", "node_modules"]) mkdirSync(path.join(root, dir));
+    for (const file of ["entry.ts", "nested/tool.ts", "entry.test.ts", "types.d.ts", "notes.md", "__tests__/fixture.ts", "node_modules/vendor.ts"]) {
+      writeFileSync(path.join(root, file), "");
+    }
+    assert.deepEqual(sourceFiles(root).map(file => path.relative(root, file)).sort(), ["entry.ts", path.join("nested", "tool.ts")].sort());
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the opener scan loads real aliased Jini strings and keeps non-string exports unresolved", async () => {
+  const root = mkdtempSync(path.join(tmpdir(), "mcp-ui-imports-"));
+  const file = path.join(root, "fixture.ts");
+  try {
+    writeFileSync(file, 'store.open({ binding: { toolId: "local_tool" } });');
+    assert.deepEqual([...(await scanExchangeOpeners([file])).toolIds], ["local_tool"]);
+    writeFileSync(file, [
+      'import { FEDERATED_ENTITY_TYPE as ID, FEDERATED_CONNECTION_DEFAULTS as NOT_ID } from "@jini-ai/mcp/federation";',
+      'store.open({ binding: { toolId: ID } });',
+      'store.open({ binding: { toolId: NOT_ID } });',
+    ].join("\n"));
+    const result = await scanExchangeOpeners([file]);
+    assert.deepEqual([...result.toolIds], ["federated-mcp-connection"]);
+    assert.deepEqual(result.unresolved, [`${path.relative(SRC_ROOT, file)}:3: NOT_ID`]);
+    assert.deepEqual([...result.packageImports], [["NOT_ID", { module: "@jini-ai/mcp/federation", name: "FEDERATED_CONNECTION_DEFAULTS" }]]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the parser resolves wrapped aliases and fails closed for cycles, methods, computed keys and missing arguments", () => {
+  const fixture = scanExchangeTexts([{ file: path.join(SRC_ROOT, "fixture.ts"), text: [
+    'import { type TYPE_ID, FOREIGN_ID } from "other-package";',
+    'const BASE = `wrapped_tool`; const ALIAS = ((BASE as string) satisfies string);',
+    'const LEFT = RIGHT; const RIGHT = LEFT;',
+    'store.open({ binding: { toolId: ALIAS } });',
+    'store.open({ binding: { toolId: LEFT } });',
+    'store.open({ binding: { toolId() { return "method"; } } });',
+    'store.open({ binding: { ["toolId"]: "computed" } });',
+    'store.open();',
+    'requireHumanConfirm();',
+    'defineSecretCardTool();',
+  ].join("\n") }]);
+  assert.deepEqual([...fixture.toolIds], ["wrapped_tool"]);
+  assert.deepEqual([...fixture.packageImports], []);
+  assert.deepEqual(fixture.unresolved, [
+    'fixture.ts:5: LEFT',
+    'fixture.ts:6: { toolId() { return "method"; } }',
+    'fixture.ts:7: { ["toolId"]: "computed" }',
+    'fixture.ts:8: missing argument', 'fixture.ts:9: missing argument', 'fixture.ts:10: missing argument',
+  ]);
+});
+
+test("only the reviewed confirmation builder can resolve an identity dialog", () => {
+  const fixtures = [
+    'humanConfirmedToolHandler({ dialog: spec => spec });',
+    'humanConfirmedToolHandler({ prepare: function () {}, dialog: spec => spec });',
+    'humanConfirmedToolHandler({ prepare: () => { return "hidden"; }, dialog: spec => spec });',
+    'humanConfirmedToolHandler({ prepare: () => "hidden", dialog: spec => spec });',
+    'humanConfirmedToolHandler({ prepare: () => helpers.toolApprovalConfirmation({ descriptor: { id: "hidden" } }), dialog: spec => spec });',
+    'humanConfirmedToolHandler({ prepare: () => toolApprovalConfirmation(), dialog: spec => spec });',
+    'helpers.humanConfirmedToolHandler({ prepare: () => toolApprovalConfirmation({ descriptor: { id: "wrong_receiver" } }), dialog: spec => spec });',
+    'const handlers = { prepare: () => toolApprovalConfirmation({ descriptor: { id: "not_called" } }), dialog: spec => spec };',
+    'humanConfirmedToolHandler({ dialog: () => unknownSpec });',
+    'humanConfirmedToolHandler({ prepare: () => toolApprovalConfirmation({ descriptor: { id: "two_parameters" } }), dialog: (spec, ctx) => spec });',
+    'humanConfirmedToolHandler({ dialog: ({ spec }) => spec });',
+    'humanConfirmedToolHandler({ dialog: spec => ({ toolId: "direct_tool" }) });',
+  ];
+  const result = scanExchangeTexts([{ file: path.join(SRC_ROOT, "fixture.ts"), text: fixtures.join("\n") }]);
+  assert.deepEqual([...result.toolIds], ["direct_tool"]);
+  assert.deepEqual(result.unresolved, [
+    ...[1, 2, 3, 4, 5, 6, 7, 8].map(line => `fixture.ts:${line}: spec`),
+    'fixture.ts:9: unknownSpec', 'fixture.ts:10: spec', 'fixture.ts:11: spec',
+  ]);
+});
+
+test("block dialogs inspect their return and report absent returns instead of silently disappearing", () => {
+  const result = scanExchangeTexts([{ file: path.join(SRC_ROOT, "fixture.ts"), text: [
+    'handler({ dialog: () => { const local = "unused"; return { toolId: "block_tool" }; } });',
+    'handler({ dialog: () => { const local = "unused"; } });',
+    'handler({ dialog: () => { return; } });',
+    'otherHandler({ describe: () => ({ toolId: "unrelated_description" }) });',
+  ].join("\n") }]);
+  assert.deepEqual([...result.toolIds], ["block_tool"]);
+  assert.deepEqual(result.unresolved, ['fixture.ts:2: missing argument', 'fixture.ts:3: missing argument']);
 });
 
 // F5.6: the scanner must see alternate receivers, literals, shorthand and reordered fields.
@@ -395,17 +491,23 @@ test("the scan finds the known exchange openers (guards against a scan that sile
   }
 });
 
-test("assistant_render_ui's exchange opener, moved into Jini (5b8586fa2), binds its own id on the A2UI channel", async () => {
+test("assistant_render_ui's exchange opener, moved into Jini (5b8586fa2), binds its own id on the A2UI channel", async t => {
   // The source scan cannot see an opener that lives in a package, so drive the real registration and
   // record the binding it opens. The A2UI channel is what justifies A2UI_EXCHANGE_TOOL_IDS' carve-out.
-  const opened: unknown[] = [];
-  const surfaceExchanges = { open: (input: { binding: unknown }) => { opened.push(input.binding); throw new Error("stop after open"); } };
-  const [registration] = buildRenderUiRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } as never }, { rejectionGraceMs: 1 })
-    .filter((candidate) => candidate.descriptor.id === RENDER_UI_TOOL_ID);
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(),
+    idGenerator: createRandomUuidGenerator(), defaultChannel: "a2ui" });
+  const open = t.mock.method(surfaceExchanges, "open");
+  const emitted: SurfaceEmission[] = [];
+  const registration = buildRenderUiRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } }, { rejectionGraceMs: 1 })
+    .find(candidate => candidate.descriptor.id === RENDER_UI_TOOL_ID);
   assert.ok(registration, "the render-ui tool must be wired");
-  await assert.rejects(registration.handler({ executionId: "e", principal: { id: "p" }, run: { id: "r" }, signal: new AbortController().signal,
-    input: { components: [{ id: "root", component: "Text", text: "hi" }] } } as never, { emitSurface: async () => {} }), /stop after open/);
-  assert.deepEqual(opened, [{ toolId: "assistant_render_ui", principalId: "p", channel: "a2ui" }]);
+  const result = await registration.handler({ executionId: "e", principal: { id: "p" }, run: { id: "r" }, signal: new AbortController().signal,
+    input: { components: [{ id: "root", component: "Text", text: "hi" }] } }, { emitSurface: async surface => { emitted.push(surface); } });
+  assert.deepEqual(open.mock.calls.map(call => call.arguments[0].binding), [{ toolId: "assistant_render_ui", principalId: "p", channel: "a2ui" }]);
+  assert.deepEqual(emitted.map(surface => surface.channel), ["a2ui", "a2ui"]);
+  assert.deepEqual(result, { rendered: true, note: "The surface is now visible to the administrator: on this screen's canvas or in the chat, as the Current admin screen " +
+    "block's 'Where drawings appear' line says (in the chat when there is no such line). Briefly describe what it shows and say where it is." });
+  assert.equal(surfaceExchanges.size(), 0, "the completed render releases its exchange");
   assert.ok(A2UI_EXCHANGE_TOOL_IDS.has(RENDER_UI_TOOL_ID));
 });
 

@@ -165,9 +165,9 @@ test("summarizeFederatedRefusals keeps every actionable refusal and drops only t
     items.map((item) => item.remoteName),
     ["generate_image", "wipe_account"],
   );
-  assert.equal(items[0]?.connectionId, "higgsfield");
-  assert.equal(items[0]?.kind, "refused");
-  assert.equal(items[1]?.kind, "refused");
+  assert.equal(items[0]!.connectionId, "higgsfield");
+  assert.equal(items[0]!.kind, "refused");
+  assert.equal(items[1]!.kind, "refused");
 });
 
 test("summarizeFederatedRefusals reports drift entries as their own kinds, not as refusals", () => {
@@ -205,7 +205,7 @@ test("every ToolRefusalReason except the default-deny one carries operator-actio
   for (const reason of reasons) {
     const items = summarizeFederatedRefusals(snapshot("c", { refused: [{ remoteName: "t", reason }] }));
     assert.equal(items.length, 1, `${reason} produced no item`);
-    const explanation = items[0]?.explanation ?? "";
+    const explanation = items[0]!.explanation;
     assert.ok(explanation.length > 20, `${reason} has no real explanation: '${explanation}'`);
     // No reason may fall through to a generic placeholder — that is how a "reported" refusal
     // becomes useless without becoming absent.
@@ -247,11 +247,12 @@ test("safeRemoteName accepts exactly the names the admission gate itself accepts
   ];
 
   for (const name of candidates) {
-    const gateRefusedTheName =
-      admitRemoteTools({
+    const refusal = admitRemoteTools({
         tools: [{ name, inputSchema: { type: "object" } }],
         config,
-      }).refused.find((entry) => entry.remoteName === name)?.reason === "invalid-remote-tool-name";
+      }).refused.find((entry) => entry.remoteName === name);
+    assert.ok(refusal, "an empty allowlist must refuse every candidate");
+    const gateRefusedTheName = refusal.reason === "invalid-remote-tool-name";
 
     const thisFileWouldPrintIt = safeRemoteName(name) === name;
 
@@ -391,7 +392,9 @@ test("explainFederatedToolRefusal matches the boot prefix's own text for every O
   ] as const;
 
   for (const reason of reasons) {
-    const viaBootPrefix = summarizeFederatedRefusals(snapshot("c", { refused: [{ remoteName: "t", reason }] }))[0]?.explanation;
+    const items = summarizeFederatedRefusals(snapshot("c", { refused: [{ remoteName: "t", reason }] }));
+    assert.equal(items.length, 1, `${reason} must produce an actionable refusal`);
+    const viaBootPrefix = items[0]!.explanation;
     assert.equal(explainFederatedToolRefusal(reason), viaBootPrefix, `${reason} disagreed between the two channels`);
   }
 });
