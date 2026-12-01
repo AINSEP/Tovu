@@ -24,3 +24,10 @@ test("a finished closure check passes its own exit status through, silently", ()
   assert.equal(closureCheckExitCode({ result: { status: 1, signal: null }, timeoutMs: 1 }, { writeError: (line) => lines.push(line) }), 1);
   assert.deepEqual(lines, []);
 });
+
+test("a missing child status uses the default stderr writer and names an unknown signal", (t) => {
+  const lines: string[] = [];
+  t.mock.method(process.stderr, "write", (line: unknown) => { lines.push(String(line)); return true; });
+  assert.equal(closureCheckExitCode({ result: { status: null, signal: null }, timeoutMs: 9000 }), 1);
+  assert.deepEqual(lines, ["verify-package: the staged-closure check was killed by an unknown signal.\n"]);
+});

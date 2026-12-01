@@ -61,3 +61,6 @@ apps/website/src/platform/db/sqlite/fresh-content-db.ts:95 | REFACTOR | `if (!op
 apps/website/src/platform/site-dir/duplicate-site.ts:276 | REFACTOR | conditional timezone spread is unobservable (JSON.stringify drops undefined) | `timezone: sourceConfig.timezone`
 apps/admin/src/features/media/hooks/media-dependencies.hooks.ts:66 | EXCEPTION | deterministic sort tie-breaker (id) in the fakeGridPage fake | —
 apps/admin/src/features/sites/SiteImportTab.tsx:371 | REFACTOR | `if (!item) return null` — both callers pass a non-null current | type `item` as SiteImport, pass `current` into OwnerStep
+development/scripts/mutation-lanes.mjs:143 | REFACTOR | Branch: the explicitTests default cannot run; both private callers pass the array created by targetRows | make explicitTests required in testsFor
+development/scripts/mutation-lanes.mjs:181 | REFACTOR | Branch: captureStdout is always true; no launch or command caller passes false | remove the unused captureStdout option and conditional
+development/scripts/mutation-lanes.mjs:298 | REFACTOR | Line/branch: on POSIX lane hosts the escaping-path throw cannot run after targetRows rejects absolute paths and normalized parent escapes | retain the earlier admission check and remove the duplicate POSIX containment branch
