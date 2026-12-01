@@ -58,7 +58,7 @@ function durableRunProps(forwardedProps: unknown): DurableRunProps | undefined {
  * A start without prepared identity, or a server answer that names only the segment, stays
  * delivery-only rather than pretending to be durable.
  * @complexity O(1). */
-export function adminAgUiDurableBinding({ ports }: { ports: AdminAgUiDurablePorts }, _optional: Record<string, never> = {}): AgUiDurableLocalCliBinding {
+function adminAgUiDurableBinding({ ports }: { ports: AdminAgUiDurablePorts }, _optional: Record<string, never> = {}): AgUiDurableLocalCliBinding {
   return {
     prepareRunInput: ({ wire, launch }) => {
       if (!launch.messageId || !launch.conversationId) return wire;

@@ -81,9 +81,7 @@ export function WidgetEmbedStatus({ widget, isBroken, typeLabel,
  * authoring-surface contract: `widgetInstanceId`, resolved `widgetTitle`/`widgetType`, `isBroken`,
  * `onRemove`, `onChangeInstance`).
  */
-/** Exported (a plain React component once given `NodeViewProps`) so this file's own test suite can
- *  drive its loading/broken/success/change/remove states directly, the same reasoning
- *  `assistant-transport.ts`'s `translateRunAgentPayload` export documents for itself. */
+/** Exported so this file's test suite can drive its loading/broken/success/change/remove states directly. */
 export function WidgetEmbedNodeView({
   useWidgetEmbedNodeViewHook = useWidgetEmbedNodeView,
   useWiredAdminLocaleHook = useWiredAdminLocale, ...props }: (NodeViewProps) & {
