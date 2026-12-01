@@ -61,7 +61,7 @@ export function useChatsSeam(
   return override ? override() : useWiredChats({ principalId });
 }
 
-export interface AssistantDockChrome {
+interface AssistantDockChrome {
   /** The resolved locale string — {@link AssistantDockProps.useAdminLocale}'s override, or
    *  `useWiredAdminLocale`'s real fetched value. */
   locale: string;

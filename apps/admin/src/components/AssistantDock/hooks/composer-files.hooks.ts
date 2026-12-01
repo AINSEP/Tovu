@@ -1,12 +1,10 @@
-import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { describeUploadOverLimit } from "@jini-ai/core/text";
 import { MAX_UPLOAD_BATCH_BYTES, MAX_UPLOAD_BYTES, uploadLimitForFile } from "@tovu/contracts/upload-limits";
 import {
   withSizeRefusalCopy as withAdminSizeRefusalCopy,
   useAttachmentUploader as useAdminAttachmentUploader, useAttachmentValidator as useAdminAttachmentValidator,
-  useFolderDropBridge as useAdminFolderDropBridge, useWorkingDirectoryAccess as useAdminWorkingDirectoryAccess,
+  useFolderDropBridge as useAdminFolderDropBridge,
 } from "@jini-ai/admin/shell/components/AssistantDock/hooks/composer-files.hooks";
-import type { ChatPaneWorkingDirectoryAccess } from "@jini-ai/admin/react/kit";
 import { useMemo } from "react";
 import type { UseFolderDrop } from "@jini-ai/admin/screens/fs-files/use-folder-drop.hooks";
 
@@ -53,7 +51,7 @@ type AttachmentUploader = ReturnType<typeof useAdminAttachmentUploader>;
  *
  * @complexity O(files) per call; the wrapped uploader's cost is unchanged.
  */
-export function withSizeRefusalCopy(
+function withSizeRefusalCopy(
   { uploader, t }: { uploader: AttachmentUploader; t: (key: string) => string },
   _optional: Record<string, never> = {},
 ): AttachmentUploader {
@@ -93,30 +91,6 @@ export function useAttachmentValidator(): ReturnType<typeof useAdminAttachmentVa
   return useAdminAttachmentValidator({ input: CHAT_ATTACHMENT_VALIDATOR_INPUT });
 }
 
-/** Where the recent-folder names already live; host-owned and unchanged so existing lists survive. */
-const RECENT_DIRECTORY_NAMES_STORAGE_KEY = "tovu.assistant.recentWorkingDirectoryNames";
-
-/**
- * Builds the composer's native working-directory access — see
- * `@jini-ai/admin/shell/lib/browser-working-directory-access`'s module doc for the File System Access API details
- * and its known folder-NAME-not-path limitation. Injectable per `INFO.md`'s Components rule 3
- * (this is a browser API, `window.showDirectoryPicker`) — defaulted to the real hook on
- * `AssistantDockProps`.
- *
- * Memoized for the same reason `useAttachmentUploader` above is: the returned object's identity
- * feeds `ChatPane`'s own `workingDirectoryAccess`-changed effect
- * (`useChatPaneWorkingDirectory.hooks.ts`), so a new object on every render would re-run that
- * effect's directory validation on every render too.
- *
- * @returns The memoized access object, or `undefined` on a browser with no native picker (Safari,
- * Firefox) — `ChatPane` falls back to its own text-input popover when this is `undefined`.
- * @example
- * const workingDirectoryAccess = useWorkingDirectoryAccess();
- */
-export function useWorkingDirectoryAccess(): ChatPaneWorkingDirectoryAccess | undefined {
-  return useAdminWorkingDirectoryAccess({ recentDirectoryNamesStorageKey: RECENT_DIRECTORY_NAMES_STORAGE_KEY, orFallbackSync });
-}
-
 export function useAttachmentUploaderSeam({ override, t }: { override: typeof useAttachmentUploader | undefined; t: (key: string) => string }, _options: Record<string, never> = {}
 ): ReturnType<typeof useAttachmentUploader> {
   return (override ?? useAttachmentUploader)({ t });
@@ -125,11 +99,6 @@ export function useAttachmentUploaderSeam({ override, t }: { override: typeof us
 export function useAttachmentValidatorSeam({ override }: { override: typeof useAttachmentValidator | undefined }, _options: Record<string, never> = {}
 ): ReturnType<typeof useAttachmentValidator> {
   return (override ?? useAttachmentValidator)();
-}
-
-export function useWorkingDirectoryAccessSeam({ override }: { override: typeof useWorkingDirectoryAccess | undefined }, _options: Record<string, never> = {}
-): ChatPaneWorkingDirectoryAccess | undefined {
-  return (override ?? useWorkingDirectoryAccess)();
 }
 
 /**

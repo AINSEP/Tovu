@@ -18,7 +18,7 @@ const isDroppedAttributeRow = (row: HtmlAttributeRow) => isDroppedRow({ row, pol
  * stylesheet. Sanitization and the allowed-attribute policy stay host-owned.
  */
 
-export interface HtmlAttributeRowsProps {
+interface HtmlAttributeRowsProps {
   value: string;
   onChange: (value: string) => void;
   /** Shared-components dictionary translator; omit for the English source strings. */

@@ -20,9 +20,6 @@ import type { FrontendSessionBridge } from "@jini-ai/chat/react";
 import { matchRoute, resolveAgentPageId, type AdminRoute } from "@jini-ai/admin/core";
 import { isPanelAccessible, withoutInaccessiblePanels } from "@jini-ai/core/admin-runtime";
 import { ConfirmDialog, ConfirmDialogDefaultsProvider, Sidebar, useBrowserTelemetryFeed, useSidebar } from "@jini-ai/admin/react";
-import { Toast } from "@jini-ai/ui";
-import { KitProvider } from "@jini-ai/ui-kit/react";
-import { tovuAgentAttrs, tovuKit } from "./integrations/jini-admin/kit";
 import { ADMIN_BASE, useRouteLocation } from "@jini-ai/admin/shell/lib/router";
 import { useDesktopViewRelease } from "@jini-ai/admin/shell/hooks/use-desktop-view-release.hooks";
 import { resolveAddonsRoute } from "@jini-ai/admin/shell/lib/addons-routes";
@@ -38,7 +35,6 @@ import { ADMIN_PANELS } from "./panels";
 import { translateAdminNavGroups } from "@jini-ai/admin/shell/lib/admin-nav-i18n";
 import { translateAdminNavLabel } from "./lib/admin-nav-i18n";
 import { t as tApp } from "./app-i18n";
-import { ScrollJumpButtons } from "@jini-ai/ui/admin-widgets";
 import type { UseAdminLocaleHook } from "@jini-ai/admin/react/kit";
 import { resolveAdminLayoutClassName } from "@jini-ai/admin/shell/hooks/use-interface-preferences.hooks";
 import { useInterfacePreferences } from "./hooks/use-interface-preferences.hooks";
@@ -46,14 +42,11 @@ import { useDrawerActiveItemCentring } from "@jini-ai/admin/shell/hooks/use-draw
 import { useAgentScreenRoute } from "@jini-ai/admin/shell/hooks/use-agent-screen-context.hooks";
 import { adminTelemetry } from "./lib/browser-telemetry";
 import { useSidebarEmptyClickToggle } from "@jini-ai/admin/shell/hooks/use-sidebar-empty-click-toggle.hooks";
-import { AssistantDock } from "./components/AssistantDock/AssistantDock";
-import { DockHeaderTip } from "@jini-ai/admin/shell/components/AssistantDock/DockHeaderTip";
 import { ChatFab } from "@jini-ai/admin/shell/components/ChatFab/ChatFab";
 import { FAB_POSITION_STORAGE_KEY } from "./lib/chat-fab-storage-key";
 import { useListTableCellLabels } from "@jini-ai/admin/shell/hooks/use-list-table-cell-labels.hooks";
 import { useDockAutoRail } from "@jini-ai/admin/shell/hooks/use-dock-auto-rail.hooks";
-import { PublishContentDialog } from "./features/publish-content/PublishContentDialog";
-import { closePublishRequest, usePublishRequest } from "./features/publish-content/hooks/publish-request.store";
+import { usePublishRequest } from "./features/publish-content/hooks/publish-request.store";
 import { t as translateDashboard } from "./features/dashboard/dashboard-i18n";
 import {
   resolveChatFabClearance,
@@ -63,7 +56,6 @@ import {
   useAgentPageBridge,
   useChatDockLayout,
   useCollapsibleNavGroupLabels,
-  useDefaultSectionRedirect,
   useInternalLinkInterceptor,
   useLogoutConfirm,
   usePublishCriteriaDeepLink,
@@ -214,7 +206,7 @@ function gatedRouteElement({ route, siteSection, access }: { route: Route; siteS
   // stays a pure declaration of what this admin can show, and so "which sections this deployment
   // has" is answered in the one place that already owns routing.
   const gate = resolveSiteSectionRouteGate({ panelId: route.panelId, availability: siteSection });
-  if (gate === "redirect") return <UnavailableSectionRedirect />;
+  if (gate === "redirect") return <IntegrationsRedirect routePath="/" useIntegrationsRedirectHook={useAddonsRedirect} />;
   if (gate === "hold") return null;
   // A panel the operator holds none of the permissions for: say so, rather than mount a screen
   // whose first read the server answers 403. Same "routing owns visibility" placement as the
@@ -264,19 +256,6 @@ function NoAccess(props: { locale: string }) {
       </div>
     </div>
   );
-}
-
-/**
- * The screen for a route whose section this deployment does not have: no markup at all, just the
- * redirect to the default section. Same shape as `features/workspace/WorkspaceRedirect.tsx` — the
- * effect lives in `App.hooks.ts`'s `useDefaultSectionRedirect`, so this component carries no logic
- * of its own.
- */
-function UnavailableSectionRedirect({
-  useDefaultSectionRedirectHook = useDefaultSectionRedirect }: {
-  useDefaultSectionRedirectHook?: typeof useDefaultSectionRedirect; } = {}) {
-  useDefaultSectionRedirectHook();
-  return null;
 }
 
 /**
@@ -435,7 +414,7 @@ function AssistantChrome({
   );
 }
 
-export interface AppProps {
+interface AppProps {
   /**
    * The host's one admin locale hook (`useHostAdminLocale`), required: `main.tsx` passes the same
    * function it puts in `adminKit.hooks.useAdminLocale`. It reaches the shell locale, the early Login
@@ -459,7 +438,7 @@ export interface AppProps {
    *  applies even though this hook has no return value to fake. */
   useLinkInterceptor?: typeof useInternalLinkInterceptor;
   /** Injectable seam for the assistant dock/sheet chrome — defaults to the real
-   *  {@link useChatDockLayout}. Touches `window.matchMedia`, two `ResizeObserver`s, `document`
+   *  {@link useChatDockLayout}. Touches `window.matchMedia`, a `ResizeObserver`, `document`
    *  keydown/focus, and `lib/assistant-dock-bus.ts`'s pub/sub, so rule 3 applies. */
   useChatDock?: typeof useChatDockLayout;
   /** Injectable seam for the agent page-control bridge — defaults to the real
@@ -468,29 +447,17 @@ export interface AppProps {
   useAgentBridge?: typeof useAgentPageBridge;
 }
 
-/**
- * Resolves each of `App`'s five injectable-seam props to its real implementation when a caller
- * passes none. The same `??`-avoidance idiom `MenuEditor.tsx`'s `orEmpty`,
- * `CollectionEntryEditor.tsx`'s `resolveCollectionEntryEditorHook`, and
- * `AssistantDock.tsx`'s own resolver group use (2026-08-14, applied here per the DI migration
- * sweep's own follow-up audit — this file's debt-list entry already attributed +6 cyclomatic to
- * exactly this shape): ESLint's cyclomatic-complexity rule counts a default parameter value inside
- * a function's OWN body as one of that function's own branches — a call out to a separately-scoped
- * resolver does not.
- */
-
-function resolveDrawerHook({ override }: { override: typeof useSidebarDrawer | undefined }, _options: Record<string, never> = {}): typeof useSidebarDrawer {
-  return override ?? useSidebarDrawer;
-}
-function resolveLinkInterceptorHook({ override }: { override: typeof useInternalLinkInterceptor | undefined }, _options: Record<string, never> = {}
-): typeof useInternalLinkInterceptor {
-  return override ?? useInternalLinkInterceptor;
-}
-function resolveChatDockHook({ override }: { override: typeof useChatDockLayout | undefined }, _options: Record<string, never> = {}): typeof useChatDockLayout {
-  return override ?? useChatDockLayout;
-}
-function resolveAgentBridgeHook({ override }: { override: typeof useAgentPageBridge | undefined }, _options: Record<string, never> = {}): typeof useAgentPageBridge {
-  return override ?? useAgentPageBridge;
+/** Choose defaults outside render so its branch count stays bounded. */
+function resolveShellHooks(
+  { useDrawer, useLinkInterceptor, useChatDock, useAgentBridge }: AppProps,
+  _options: Record<string, never> = {},
+) {
+  return {
+    useDrawer: useDrawer ?? useSidebarDrawer,
+    useLinkInterceptor: useLinkInterceptor ?? useInternalLinkInterceptor,
+    useChatDock: useChatDock ?? useChatDockLayout,
+    useAgentBridge: useAgentBridge ?? useAgentPageBridge,
+  };
 }
 
 /** Keep the session owner mounted while every reader observes the same boot/identity boundary. */
@@ -724,10 +691,7 @@ function AdminShell({
   useTableLabels: typeof useListTableCellLabels;
   useShellLocaleHook?: typeof useShellLocale;
   useCollapsibleNavGroupLabelsHook?: typeof useCollapsibleNavGroupLabels; }) {
-  const useDrawer = resolveDrawerHook({ override: props.useDrawer });
-  const useLinkInterceptor = resolveLinkInterceptorHook({ override: props.useLinkInterceptor });
-  const useChatDock = resolveChatDockHook({ override: props.useChatDock });
-  const useAgentBridge = resolveAgentBridgeHook({ override: props.useAgentBridge });
+  const { useDrawer, useLinkInterceptor, useChatDock, useAgentBridge } = resolveShellHooks(props);
 
   // `effectivePermissions` stays `undefined` until known — the nav filter and route gate below read
   // that as "show everything"; `AdminModulesProvider` gets `[]` for it, as before.
@@ -741,7 +705,7 @@ function AdminShell({
   const { dockT, dashboardT } = createAdminShellTranslators({ locale: navLocale, translateDashboard });
 
   // See `useCollapsibleNavGroupLabels`'s own doc for which groups collapse and why.
-  const collapsibleGroups = useCollapsibleNavGroupLabelsHook(navGroups);
+  const collapsibleGroups = useCollapsibleNavGroupLabelsHook({ navGroups });
 
   if (checking) return <div className="boot-screen">{tApp({ locale: navLocale, key: "Loading Tovu…" })}</div>;
   if (!user) return <Login onLogin={handleLogin} useAdminLocaleHook={props.useAdminLocaleHook} />;

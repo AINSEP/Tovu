@@ -21,9 +21,9 @@ import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
 import type { AssistantChatsPort } from "@jini-ai/admin/shell/hooks/assistant-chats-port.hooks";
 import {
   cleanupErrorText, useChatListOverlay, useCleanupPreview, useSelectedDeletion,
-  type ChatCleanupClient, type ChatCleanupKit, type WiredChatCleanup,
+  type ChatCleanupClient, type ChatCleanupKit, type ChatCleanupCopy, type WiredChatCleanup,
 } from "@jini-ai/chat/react/chat-cleanup/chat-cleanup.hooks";
-import { chatCleanupCopy, type ChatCleanupCopy, type DockTranslate } from "@/components/AssistantDock/chat-cleanup-copy";
+import { chatCleanupCopy, type DockTranslate } from "@/components/AssistantDock/chat-cleanup-copy";
 import { DOCK_CHAT_CLEANUP_KIT } from "@/components/AssistantDock/chat-cleanup-kit";
 
 

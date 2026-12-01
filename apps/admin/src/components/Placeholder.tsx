@@ -1,4 +1,4 @@
-import { Placeholder as JiniPlaceholder, ComingSoonNotice as JiniComingSoonNotice } from "@jini-ai/admin/react/shell/Placeholder";
+import { Placeholder as JiniPlaceholder } from "@jini-ai/admin/react/shell/Placeholder";
 import { getNav } from "../nav";
 import type { UseAdminLocaleHook } from "@jini-ai/admin/react/kit";
 import { translateAdminNavLabel } from "../lib/admin-nav-i18n";
@@ -26,21 +26,9 @@ import { interpolate, localeEntry } from '@jini-ai/core/text';
  * reserved for an id that matches nothing in `getNav()` at all — a genuine bogus id, not a
  * known-but-unbuilt section (see `nav.ts`'s own file header: presence in the nav is about sidebar
  * visibility, not reachability, so this only needs `getNav()` to know a section is real).
- *
- * ## Two exported entry points
- *
- * `Placeholder` is the id-lookup case above: it is always handed a real `nav.ts`/`panels.tsx` `id`
- * and resolves the label/group through `getNav()`. `ComingSoonNotice` is the body markup with that
- * lookup stripped out, for a caller whose id `getNav()` would not recognize. Its one other caller,
- * `components/PlaceholderTabs.tsx` (one "coming soon" notice per panel-local tab id), was deleted
- * 2026-09-21 as dead code, so today `Placeholder` is its only caller.
  */
 
-/**
- * The actual "not built yet" body markup — this repo's one idiom for an announced-but-unbuilt
- * section (see the file header). Split out from `Placeholder` for a caller with no `nav.ts` id to
- * look up; that caller, `PlaceholderTabs`, was deleted 2026-09-21 as dead code.
- */
+/** Host wording for the shared Placeholder's coming-soon branch. */
 const COMING_SOON_TEMPLATE: Record<string, string> = {
   en: "{label} is coming soon.",
   es: "{label} estará disponible próximamente.",
@@ -99,10 +87,6 @@ const copy = {
   comingSoonDescription,
   comingSoonLabel: ({ label }: { label: string }) => `"${label}" is not built yet`,
 };
-
-export function ComingSoonNotice(props: Omit<Parameters<typeof JiniComingSoonNotice>[0], "copy">) {
-  return <JiniComingSoonNotice {...props} copy={copy} />;
-}
 
 export function Placeholder(props: {
   sectionId: string;

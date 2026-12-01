@@ -6,8 +6,8 @@ import type { CachedLoader } from "@jini-ai/core/fetch";
 import { useAgentsLoader } from "../hooks/agents-inventory.hooks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createAgentsLoader } from "@jini-ai/admin/shell/components/AssistantDock/hooks/agents-inventory.hooks";
-import { replaceAgents, resetResumeCapableAgentIds } from "../hooks/agents-inventory.hooks";
+import { createAgentsLoader, replaceAgents } from "@jini-ai/admin/shell/components/AssistantDock/hooks/agents-inventory.hooks";
+import { rescanAgentsInto, resetResumeCapableAgentIds } from "../hooks/agents-inventory.hooks";
 import { useTovuAssistantTransport as useAssistantTransport } from "../hooks/assistant-transport.binding";
 
 /**
@@ -54,7 +54,7 @@ function deadlineOf(agents: ChatPaneAgent[]): number | undefined {
 }
 
 describe("replaceAgents", () => {
-  it("keeps the transport factory's captured resume getter live across inventory replacement", () => {
+  it("keeps the transport factory's captured resume getter live across inventory replacement", async () => {
     resetResumeCapableAgentIds();
     const createTransport = vi.fn((_options: CreateTovuAssistantTransportOptions = {}): ChatTransport => ({
       startRun: async () => ({ runId: "unused" }), stopRun: async () => {},
@@ -66,7 +66,8 @@ describe("replaceAgents", () => {
     const getter = createTransport.mock.calls[0]![0]!.getResumeCapableAgentIds!;
     expect([...getter()]).toEqual([]);
     const agents = [{ id: "codex", name: "Codex", carriesOwnMemory: true }];
-    replaceAgents({ loader: fakeLoader(() => agents), agents });
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ agents })));
+    await rescanAgentsInto({ loader: fakeLoader(() => agents) });
     expect([...getter()]).toEqual(["codex"]);
     rerender();
     expect(createTransport.mock.calls.at(-1)![0]!.getResumeCapableAgentIds).toBe(getter);
@@ -76,7 +77,7 @@ describe("replaceAgents", () => {
     const agents = agentsList();
     const loader = fakeLoader(() => undefined);
 
-    expect(replaceAgents({ loader, agents })).toBe(agents);
+    expect(replaceAgents({ loader, agents, clock: Date.now, writeAgentsSnapshot: () => {}, resumeCapableAgentIds: { current: new Set() } })).toBe(agents);
 
     expect(loader.replace).toHaveBeenCalledWith({ value: agents });
     expect(deadlineOf(agents)).toBe(BASE + 15 * 60_000);

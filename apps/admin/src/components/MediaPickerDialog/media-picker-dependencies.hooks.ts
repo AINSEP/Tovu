@@ -20,7 +20,7 @@ export const defaultMediaPickerPort: MediaPickerPort = {
 };
 
 /** Seed state for {@link createFakeMediaPickerPort}. */
-export interface FakeMediaPickerPortOptions {
+interface FakeMediaPickerPortOptions {
   media?: AdminMedia[];
 }
 
