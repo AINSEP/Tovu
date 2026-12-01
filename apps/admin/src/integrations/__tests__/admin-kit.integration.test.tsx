@@ -32,6 +32,31 @@ describe("Tovu's admin kit: Icon, UI translator and values", () => {
   });
 });
 
+describe("Tovu's admin kit: Markdown renderer adapter", () => {
+  it("renders the caller's Markdown with formatting and safe external links through kit values", () => {
+    const { result } = renderHook(() => useAdminKitValues());
+    const html = result.current.renderMarkdownToSafeHtml("# Release notes\n\nRead **carefully**: [guide](https://example.com/guide).");
+
+    expect(html).toBe('<h1>Release notes</h1><p>Read <strong>carefully</strong>: <a href="https://example.com/guide" rel="noreferrer noopener" target="_blank">guide</a>.</p>');
+  });
+
+  it("renders each supplied string independently, including an empty document between nonempty documents", () => {
+    const { result } = renderHook(() => useAdminKitValues());
+    const renderMarkdown = result.current.renderMarkdownToSafeHtml;
+
+    expect(renderMarkdown("**First draft**")).toBe("<p><strong>First draft</strong></p>");
+    expect(renderMarkdown("")).toBe("");
+    expect(renderMarkdown("*Revised draft*")).toBe("<p><em>Revised draft</em></p>");
+  });
+
+  it("escapes raw script markup while preserving the surrounding Markdown content", () => {
+    const { result } = renderHook(() => useAdminKitValues());
+    const html = result.current.renderMarkdownToSafeHtml("Before <script>alert(1)</script> **after**");
+
+    expect(html).toBe("<p>Before &lt;script&gt;alert(1)&lt;/script&gt; <strong>after</strong></p>");
+  });
+});
+
 describe("Tovu's admin kit: the one host locale hook (P12 #6.T, F6.3)", () => {
   it("the kit slot holds the same function App's required useAdminLocaleHook prop receives", () => {
     // main.tsx passes useHostAdminLocale to <App>; a second binding here could disagree on scope or key.
