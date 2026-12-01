@@ -29,23 +29,45 @@ import ts from "typescript";
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../../..");
 const SCAN_ROOT = path.join(REPO_ROOT, "apps/website/src");
 
-const WORKSPACE_PACKAGES = new Set<string>([JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")).name]);
-const workspaceGlobs: string[] = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")).workspaces ?? [];
-for (const glob of workspaceGlobs) {
-  // why: the root `workspaces` list mixes `dir/*` globs with exact package dirs (`apps/desktop`).
-  if (!glob.includes("*")) {
-    const manifest = path.join(REPO_ROOT, glob, "package.json");
-    assert.ok(fs.existsSync(manifest), `workspace entry ${glob} has no package.json`);
-    WORKSPACE_PACKAGES.add(JSON.parse(fs.readFileSync(manifest, "utf8")).name);
-    continue;
+function workspacePackageNames({ root }: { root: string }, _options = {}): Set<string> {
+  const manifest: { name: string; workspaces?: string[] } = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+  const names = new Set<string>([manifest.name]);
+  for (const glob of manifest.workspaces ?? []) {
+    // why: workspaces mixes dir/* globs with exact package directories.
+    if (!glob.includes("*")) {
+      const packageFile = path.join(root, glob, "package.json");
+      assert.ok(fs.existsSync(packageFile), `workspace entry ${glob} has no package.json`);
+      names.add(JSON.parse(fs.readFileSync(packageFile, "utf8")).name);
+      continue;
+    }
+    assert.ok(glob.endsWith("/*"), `unsupported workspace glob: ${glob}`);
+    const parent = path.join(root, glob.slice(0, -2));
+    for (const entry of fs.readdirSync(parent, { withFileTypes: true })) {
+      const packageFile = path.join(parent, entry.name, "package.json");
+      if (entry.isDirectory() && fs.existsSync(packageFile)) names.add(JSON.parse(fs.readFileSync(packageFile, "utf8")).name);
+    }
   }
-  assert.ok(glob.endsWith("/*"), `unsupported workspace glob: ${glob}`);
-  const parent = path.join(REPO_ROOT, glob.slice(0, -2));
-  for (const entry of fs.readdirSync(parent, { withFileTypes: true })) {
-    const manifest = path.join(parent, entry.name, "package.json");
-    if (entry.isDirectory() && fs.existsSync(manifest)) WORKSPACE_PACKAGES.add(JSON.parse(fs.readFileSync(manifest, "utf8")).name);
-  }
+  return names;
 }
+const WORKSPACE_PACKAGES = workspacePackageNames({ root: REPO_ROOT });
+
+test("workspace discovery supports absent workspaces, exact directories and globs, and rejects malformed entries", (t) => {
+  const root = fs.mkdtempSync(path.join(process.env.TMPDIR ?? "/tmp", "tovu-workspace-names-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const manifest = path.join(root, "package.json");
+  fs.writeFileSync(manifest, JSON.stringify({ name: "fixture-root" }));
+  assert.deepEqual([...workspacePackageNames({ root })], ["fixture-root"]);
+  for (const folder of ["packages/kept", "packages/without-manifest", "apps/desktop"]) fs.mkdirSync(path.join(root, folder), { recursive: true });
+  fs.writeFileSync(path.join(root, "packages/note.txt"), "not a package");
+  fs.writeFileSync(path.join(root, "packages/kept/package.json"), JSON.stringify({ name: "@fixture/kept" }));
+  fs.writeFileSync(path.join(root, "apps/desktop/package.json"), JSON.stringify({ name: "@fixture/desktop" }));
+  fs.writeFileSync(manifest, JSON.stringify({ name: "fixture-root", workspaces: ["packages/*", "apps/desktop"] }));
+  assert.deepEqual([...workspacePackageNames({ root })].sort(), ["@fixture/desktop", "@fixture/kept", "fixture-root"]);
+  fs.writeFileSync(manifest, JSON.stringify({ name: "fixture-root", workspaces: ["missing"] }));
+  assert.throws(() => workspacePackageNames({ root }), { name: "AssertionError", message: "workspace entry missing has no package.json" });
+  fs.writeFileSync(manifest, JSON.stringify({ name: "fixture-root", workspaces: ["packages/**"] }));
+  assert.throws(() => workspacePackageNames({ root }), { name: "AssertionError", message: "unsupported workspace glob: packages/**" });
+});
 
 /**
  * One first-party `require()` this guard accepts, with the reason it is safe. Keep this list exact
@@ -241,6 +263,64 @@ test("the source-file scanner includes JavaScript variants and excludes declarat
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("the source-file scanner descends into source folders and skips dependencies, builds and non-code", (t) => {
+  const dir = fs.mkdtempSync(path.join(process.env.TMPDIR ?? "/tmp", "tovu-require-tree-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const folder of ["nested", "node_modules", "dist", "__tests__"]) fs.mkdirSync(path.join(dir, folder));
+  for (const file of ["nested/kept.tsx", "node_modules/ignored.js", "dist/ignored.js", "__tests__/ignored.ts", "notes.md"]) {
+    fs.writeFileSync(path.join(dir, file), "");
+  }
+  assert.deepEqual(listSourceFiles(dir).map(file => path.relative(dir, file)), [path.join("nested", "kept.tsx")]);
+});
+
+test("detector distinguishes module bindings from unrelated imports, destructures and calls", () => {
+  const source = `
+    import "node:module";
+    import { createRequire as unrelated } from "third-party";
+    import { builtinModules, createRequire as mk } from "module";
+    import ordinary from "third-party";
+    const { builtinModules: names, createRequire: loader } = require("module");
+    const [first] = require("module");
+    const { createRequire } = process.getBuiltinModule("module");
+    const { createRequire: { nested } } = require("module");
+    const missing = require(); const numeric = require(1); const external = require("third-party");
+    const mod = process.getBuiltinModule("node:module");
+    const alias = mod;
+    loader(import.meta.url)("./a.js");
+    mod.createRequire(import.meta.url)("../b.js");
+    mk(import.meta.url)("#src/c");
+    alias.createRequire(import.meta.url)("./alias.js");
+    createRequire(import.meta.url)("./shorthand.js");
+    unrelated(import.meta.url)("./ignored.js");
+    ordinary.createRequire(import.meta.url)("./ignored-too.js");
+    require(); require(variable); require("/absolute/d.js");
+    other(123); process.getBuiltinModule();
+  `;
+  assert.deepEqual(findFirstPartyRequires("x.tsx", source), ["<non-literal>", "<non-literal>", "./a.js", "../b.js", "#src/c", "./alias.js", "./shorthand.js", "<non-literal>", "<non-literal>", "/absolute/d.js"]);
+});
+
+test("the leaf scanner retains mixed value imports and exports, but excludes type-only and external edges", () => {
+  const source = `
+    import defaultValue, { type T } from "./default.js";
+    import { type U, value } from "./mixed.js";
+    import * as namespace from "./namespace.js";
+    import "./side-effect.js";
+    import {} from "./empty.js";
+    export { type T, value } from "./re-export.js";
+    export { type U } from "./types.js";
+    export type { T } from "./other-types.js";
+    export * from "./all.js";
+    export * as ns from "./export-namespace.js";
+    export {} from "./empty-export.js";
+    export { value };
+    import external from "typescript";
+    async function load() { await import(variable); await import(); }
+  `;
+  assert.deepEqual(firstPartyRuntimeImports("x.tsx", source), [
+    "./default.js", "./mixed.js", "./namespace.js", "./side-effect.js", "./empty.js", "./re-export.js", "./all.js", "./export-namespace.js", "./empty-export.js", "<non-literal>", "<non-literal>",
+  ]);
+});
+
 test("the leaf scanner includes dynamic imports and first-party require loads", () => {
   assert.deepEqual(firstPartyRuntimeImports("x.ts", `async function load() { return import("./shared-registry.js"); }`), ["./shared-registry.js"]);
   assert.deepEqual(firstPartyRuntimeImports("x.ts", `export { x } from "./state.js"; import type { T } from "./types.js"; import { type U } from "./more-types.js";`), ["./state.js"]);
@@ -271,16 +351,57 @@ test("the only-copy guard resolves static imports, re-exports and dynamic import
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test("no source file under apps/website/src require()s a first-party module except the allowlist", () => {
+test("the only-copy guard ignores unresolved modules and imports of another leaf", (t) => {
+  const dir = fs.mkdtempSync(path.join(process.env.TMPDIR ?? "/tmp", "tovu-other-importers-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const target = path.join(dir, "leaf.ts");
+  const other = path.join(dir, "other.ts");
+  const importer = path.join(dir, "importer.ts");
+  fs.writeFileSync(target, "export const x = 1;");
+  fs.writeFileSync(other, "export const x = 2;");
+  fs.writeFileSync(importer, 'import { x } from "./other.js"; import "./missing.js";');
+  assert.deepEqual(runtimeImportersOf(target, [importer]), []);
+  assert.deepEqual(runtimeImportersOf(other, [importer]), [importer]);
+});
+
+function forbiddenRequires({ file, text, allowed }: { file: string; text: string; allowed: readonly string[] }, _options = {}): string[] {
+  return findFirstPartyRequires(file, text).filter(spec => !allowed.includes(spec));
+}
+
+test("only the exact allowlisted require specifier is accepted", () => {
+  const text = 'require("./leaf.js"); require("./other.js"); require("node:fs");';
+  assert.deepEqual(forbiddenRequires({ file: "x.ts", text, allowed: ["./leaf.js"] }), ["./other.js"]);
+  assert.deepEqual(forbiddenRequires({ file: "x.ts", text, allowed: [] }), ["./leaf.js", "./other.js"]);
+});
+
+function requireViolations({ files, root, allowed }: {
+  files: readonly string[]; root: string; allowed: ReadonlyMap<string, readonly string[]>;
+}, _options = {}): Record<string, string[]> {
   const violations: Record<string, string[]> = {};
-  for (const file of listSourceFiles(SCAN_ROOT)) {
-    const relPath = path.relative(REPO_ROOT, file).split(path.sep).join("/");
+  for (const file of files) {
+    const relPath = path.relative(root, file).split(path.sep).join("/");
     const text = fs.readFileSync(file, "utf8");
-    const hits = findFirstPartyRequires(file, text);
-    const allowedForFile = ALLOWED_FIRST_PARTY_REQUIRES.get(relPath) ?? [];
-    const flagged = hits.filter((spec) => !allowedForFile.includes(spec));
+    const allowedForFile = allowed.get(relPath) ?? [];
+    const flagged = forbiddenRequires({ file, text, allowed: allowedForFile });
     if (flagged.length > 0) violations[relPath] = flagged;
   }
+  return violations;
+}
+
+test("violations identify each importing file and apply allowances only to that file", (t) => {
+  const root = fs.mkdtempSync(path.join(process.env.TMPDIR ?? "/tmp", "tovu-require-violations-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const files = ["allowed.ts", "flagged.ts", "clean.ts"].map(name => path.join(root, name));
+  fs.writeFileSync(files[0]!, 'require("./leaf.js");');
+  fs.writeFileSync(files[1]!, 'require("./leaf.js"); require("#src/state");');
+  fs.writeFileSync(files[2]!, 'require("node:fs");');
+  assert.deepEqual(requireViolations({ files, root, allowed: new Map([["allowed.ts", ["./leaf.js"]]]) }), {
+    "flagged.ts": ["./leaf.js", "#src/state"],
+  });
+});
+
+test("no source file under apps/website/src require()s a first-party module except the allowlist", () => {
+  const violations = requireViolations({ files: listSourceFiles(SCAN_ROOT), root: REPO_ROOT, allowed: ALLOWED_FIRST_PARTY_REQUIRES });
   assert.deepEqual(
     violations,
     {},
@@ -290,9 +411,11 @@ test("no source file under apps/website/src require()s a first-party module exce
   );
 });
 
-test("every allowlist entry is still present and still a first-party-import-free leaf", () => {
-  for (const [relPath, specifiers] of ALLOWED_FIRST_PARTY_REQUIRES) {
-    const absPath = path.join(REPO_ROOT, relPath);
+function assertAllowedLeaves({ entries, root, files }: {
+  entries: ReadonlyMap<string, readonly string[]>; root: string; files: readonly string[];
+}, _options = {}): void {
+  for (const [relPath, specifiers] of entries) {
+    const absPath = path.join(root, relPath);
     const text = fs.readFileSync(absPath, "utf8");
     const hits = findFirstPartyRequires(absPath, text);
     for (const spec of specifiers) {
@@ -303,7 +426,7 @@ test("every allowlist entry is still present and still a first-party-import-free
       const targetPath = path.resolve(path.dirname(absPath), spec).replace(/\.js$/, ".ts");
       const targetText = fs.readFileSync(targetPath, "utf8");
       assert.deepEqual(findFirstPartyRequires(targetPath, targetText), [], `${spec} must not require first-party state`);
-      assert.deepEqual(runtimeImportersOf(targetPath, listSourceFiles(SCAN_ROOT)), [], `${spec} must have no production runtime importers, so its required copy stays the only copy`);
+      assert.deepEqual(runtimeImportersOf(targetPath, files), [], `${spec} must have no production runtime importers, so its required copy stays the only copy`);
       assert.deepEqual(
         firstPartyRuntimeImports(targetPath, targetText),
         [],
@@ -311,4 +434,29 @@ test("every allowlist entry is still present and still a first-party-import-free
       );
     }
   }
+}
+
+test("every allowlist entry is still present and still a first-party-import-free leaf", () => {
+  assertAllowedLeaves({ entries: ALLOWED_FIRST_PARTY_REQUIRES, root: REPO_ROOT, files: listSourceFiles(SCAN_ROOT) });
+});
+
+test("allowlist validation accepts an isolated leaf and rejects stale, transitive and duplicated loads", (t) => {
+  const dir = fs.mkdtempSync(path.join(process.env.TMPDIR ?? "/tmp", "tovu-allowed-leaf-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const importer = path.join(dir, "importer.ts");
+  const leaf = path.join(dir, "leaf.ts");
+  const entries = new Map([["host.ts", ["./leaf.js"]]]);
+  fs.writeFileSync(path.join(dir, "host.ts"), 'require("./leaf.js");');
+  fs.writeFileSync(leaf, "export const value = 1;");
+  assert.equal(assertAllowedLeaves({ entries, root: dir, files: [] }), undefined);
+  assert.throws(() => assertAllowedLeaves({ entries: new Map([["host.ts", ["./stale.js"]]]), root: dir, files: [] }), {
+    name: "AssertionError", message: /stale allowlist entry: host.ts no longer require\(\)s .\/stale.js/,
+  });
+  fs.writeFileSync(leaf, 'require("./dependency.js");');
+  assert.throws(() => assertAllowedLeaves({ entries, root: dir, files: [] }), { name: "AssertionError", message: /must not require first-party state/ });
+  fs.writeFileSync(leaf, 'export { value } from "./dependency.js";');
+  assert.throws(() => assertAllowedLeaves({ entries, root: dir, files: [] }), { name: "AssertionError", message: /must stay first-party-import-free/ });
+  fs.writeFileSync(leaf, "export const value = 1;");
+  fs.writeFileSync(importer, 'import { value } from "./leaf.js";');
+  assert.throws(() => assertAllowedLeaves({ entries, root: dir, files: [importer] }), { name: "AssertionError", message: /must have no production runtime importers/ });
 });

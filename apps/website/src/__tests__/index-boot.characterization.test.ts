@@ -13,6 +13,7 @@ function bootHarness(required: {
   tls?: boolean;
   bindError?: Error;
   schema?: "allow" | "refuse";
+  maintenance?: boolean;
 }, _options: Record<string, never> = {}) {
   const source = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
   const parsed = ts.createSourceFile("index.ts", source, ts.ScriptTarget.Latest, true);
@@ -21,6 +22,7 @@ function bootHarness(required: {
   const env: Record<string, string> = {};
   const messages: string[] = [];
   const exits: number[] = [];
+  let claims = 0;
   const compositionReached = new Error("composition reached");
   const exit = new Error("process exited");
   const server = { on: () => { calls.push("error-listener"); } };
@@ -40,7 +42,7 @@ function bootHarness(required: {
     // `claimServingSite` wait loop (which polls `claim` past a maintenance lease via sleep/mono).
     bootEnv: {},
     claimServingSite,
-    sleep: async () => {},
+    sleep: async (ms: number) => { calls.push(`sleep:${ms}`); },
     performance: { now: () => 0 },
     process: { env, exit: (code: number) => { exits.push(code); throw exit; } },
     console: { error: (message: string) => { messages.push(message); } },
@@ -70,6 +72,7 @@ function bootHarness(required: {
       assert.equal(input.app, "Web");
       assert.equal(input.scheme, required.tls ? "https" : "http");
       calls.push("claim");
+      if (required.maintenance && claims++ === 0) return { attached: { purpose: "maintenance", port: 0 } };
       return { attached: required.attached ? { port: 4320 } : null, ready: (input: { port: number }) => { assert.equal(input.port, 4322); calls.push("ready"); } };
     },
     reportSitesSyncWarning: () => { calls.push("sync-warning"); },
@@ -158,5 +161,16 @@ test("an existing site attachment bypasses schema reads, composition and a secon
   await boot.main();
   assert.equal(boot.calls.at(-1), "claim");
   for (const step of ["schema", "ensure-key", "http", "https", "reserve", "ready"]) assert.equal(boot.calls.includes(step), false);
+  assert.deepEqual(boot.exits, []);
+});
+
+test("boot waits for storage maintenance before reading the schema or reserving its listener", async () => {
+  const boot = bootHarness({ memory: false, maintenance: true });
+  await assert.rejects(boot.main(), (error) => error === boot.compositionReached);
+  assert.deepEqual(boot.calls.slice(9), [
+    "claim", "sleep:500", "claim", "sync-warning", "schema", "ensure-key", "key-notice",
+    "http", "reserve", "origin", "ready", "error-listener",
+  ]);
+  assert.equal(boot.env.PORT, "4322");
   assert.deepEqual(boot.exits, []);
 });

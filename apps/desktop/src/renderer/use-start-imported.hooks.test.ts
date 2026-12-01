@@ -38,6 +38,20 @@ test('a missing desktop connection is a failed start, not a throw', async () => 
   assert.match(toast?.message ?? '', /didn't start/);
 });
 
+test('a null rejection restores the import and uses the start error as copyable details', async () => {
+  const applied: unknown[] = [];
+  const requests: unknown[] = [];
+  const toast = await startImportedSite({ site: imported, applyRecord: applied.push.bind(applied) }, {
+    getBridge: () => ({ startSite: async (input) => { requests.push(input); throw null; } }),
+  });
+  assert.deepEqual(requests, [{ id: 'new' }]);
+  assert.deepEqual(applied, [{ ...imported, status: 'starting' }, imported]);
+  assert.deepEqual(toast, {
+    message: "Shop was added, but it didn't start. Open its tab and press Start site to try again.",
+    note: 'Details: null',
+  });
+});
+
 test('a folder already on the list, or already running, is left as it was', async () => {
   const started: string[] = [];
   const bridge = { startSite: async ({ id }: { id: string }, _options = {}) => { started.push(id); return site(id); } };

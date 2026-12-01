@@ -3,6 +3,42 @@ import test from 'node:test';
 import { subscribeWorkspaceThemePreview } from './site-theme-preview.hooks.js';
 import type { SiteThemePreviewRefresh } from '../contracts/project.js';
 
+test('superseded navigation stays silent while other navigation failures report an error', async (t) => {
+  const errors: unknown[][] = [];
+  t.mock.method(console, 'error', (...args: unknown[]) => errors.push(args));
+  let receive!: (frame: SiteThemePreviewRefresh) => void;
+  let failure: unknown = new Error('net::ERR_ABORTED');
+  const loads: unknown[] = [], actions: unknown[] = [];
+  let disposed = false;
+  const off = subscribeWorkspaceThemePreview({
+    siteDir: '/a', port: 4300, running: true, url: 'http://127.0.0.1:4300/',
+    bridge: { watchSitePreview: ({ siteDir, listener }) => {
+      assert.equal(siteDir, '/a'); receive = listener; return () => { disposed = true; };
+    } },
+    guest: { reloadIgnoringCache: assert.fail, loadURL: async (url, options) => {
+      loads.push([url, options]); throw failure;
+    } },
+    dispatch: actions.push.bind(actions),
+  });
+  t.after(() => off?.());
+  receive({ siteDir: '/a', revision: 'aborted', path: '/about' });
+  await Promise.resolve();
+  assert.deepEqual(errors, []);
+  // A non-Error string containing ERR_ABORTED is not Electron's cancellation error.
+  failure = 'net::ERR_ABORTED';
+  receive({ siteDir: '/a', revision: 'failed', path: '/contact' });
+  await Promise.resolve();
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0]![0], '[theme-preview] Could not refresh the page');
+  assert.match(String(errors[0]![1]), /ERR_ABORTED/);
+  assert.deepEqual(loads, ['/about', '/contact'].map(path => [
+    `http://127.0.0.1:4300${path}`, { extraHeaders: 'pragma: no-cache\n' },
+  ]));
+  assert.deepEqual(actions, [{ type: 'soft-load' }, { type: 'soft-load' }]);
+  off?.();
+  assert.equal(disposed, true);
+});
+
 test('only matching public site guests reload once; local tool paths use the current live port', async () => {
   let receive!: (frame: SiteThemePreviewRefresh) => void;
   let disposed = false;

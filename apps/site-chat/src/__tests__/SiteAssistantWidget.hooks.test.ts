@@ -26,7 +26,8 @@ function installPageConstructors({ window }: { window: JSDOM['window'] }, _optio
 const frame = (event: Record<string, unknown>, _optional = {}) => `data: ${JSON.stringify(event)}\n\n`;
 
 function attachedStream({ signal }: { signal: AbortSignal }, _optional = {}) {
-  let detach: (() => void) | undefined;
+  // ReadableStream invokes start synchronously before a reader can cancel.
+  let detach!: () => void;
   return new Response(new ReadableStream<Uint8Array>({
     start(controller) {
       const abort = () => controller.close();
@@ -34,9 +35,43 @@ function attachedStream({ signal }: { signal: AbortSignal }, _optional = {}) {
       detach = () => signal.removeEventListener('abort', abort);
       controller.enqueue(new TextEncoder().encode(frame({ type: 'attached', sessionId: 'session-7', bindToken: 'bind-7' })));
     },
-    cancel() { detach?.(); },
+    cancel() { detach(); },
   }));
 }
+
+test('the attached page-stream fixture cancels its abort listener when its reader is cancelled', async t => {
+  const controller = new AbortController();
+  const add = t.mock.method(controller.signal, 'addEventListener');
+  const remove = t.mock.method(controller.signal, 'removeEventListener');
+  const response = attachedStream({ signal: controller.signal });
+  const reader = response.body!.getReader();
+  const chunk = await reader.read();
+  assert.equal(chunk.done, false);
+  assert.equal(new TextDecoder().decode(chunk.value), 'data: {"type":"attached","sessionId":"session-7","bindToken":"bind-7"}\n\n');
+  assert.equal(add.mock.callCount(), 1);
+  const [type, listener, options] = add.mock.calls[0]!.arguments;
+  assert.equal(type, 'abort');
+  assert.deepEqual(options, { once: true });
+  await reader.cancel();
+  assert.equal(remove.mock.callCount(), 1);
+  assert.deepEqual(remove.mock.calls[0]!.arguments, ['abort', listener]);
+  assert.deepEqual(await reader.read(), { value: undefined, done: true });
+});
+
+test('page constructors restore both existing descriptors and absent globals', t => {
+  const { dom, restore } = installDom();
+  const restoreOriginal = installPageConstructors({ window: dom.window });
+  t.after(() => { restoreOriginal(); restore(); });
+  const sentinel = { value: 'existing constructor', configurable: true, writable: false, enumerable: true };
+  Object.defineProperty(globalThis, 'Text', sentinel);
+  Reflect.deleteProperty(globalThis, 'HTMLDetailsElement');
+  const undo = installPageConstructors({ window: dom.window });
+  assert.equal(globalThis.Text, dom.window.Text);
+  assert.equal(globalThis.HTMLDetailsElement, dom.window.HTMLDetailsElement);
+  undo();
+  assert.deepEqual(Object.getOwnPropertyDescriptor(globalThis, 'Text'), sentinel);
+  assert.equal(Object.hasOwn(globalThis, 'HTMLDetailsElement'), false);
+});
 
 /** The real frontend protocol: attach, claim the reviewed action, then acknowledge it. */
 function pageAndChatFetch({ acknowledged, streams }: { acknowledged: () => void; streams: AbortSignal[] }, _optional = {}): typeof fetch {
@@ -49,11 +84,13 @@ function pageAndChatFetch({ acknowledged, streams }: { acknowledged: () => void;
       return attachedStream({ signal: init.signal });
     }
     const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-    if (path === '/api/site-assistant/frontend-sessions/session-7/begin' && init?.method === 'POST') {
+    // An absent init has already failed JSON.parse above; only its method may be absent here.
+    const method = init!.method;
+    if (path === '/api/site-assistant/frontend-sessions/session-7/begin' && method === 'POST') {
       assert.deepEqual(body, { sessionId: 'session-7', runId: 'logical-run-7', invocationId: 'submit-7' });
       return Response.json({ begun: true });
     }
-    if (path === '/api/site-assistant/chat' && init?.method === 'POST') {
+    if (path === '/api/site-assistant/chat' && method === 'POST') {
       const ids = { threadId: body.threadId, runId: body.runId };
       const action = { runId: 'logical-run-7', invocationId: 'submit-7', capabilityId: 'page.click',
         input: { handle: 'send', __visitorPage: { revision: 'reviewed', approved: true, pages: [] } } };
@@ -66,14 +103,37 @@ function pageAndChatFetch({ acknowledged, streams }: { acknowledged: () => void;
         frame({ type: 'RUN_FINISHED', ...ids, result: { reason: 'navigation' } }),
       ].join(''), { headers: { 'Content-Type': 'text/event-stream' } });
     }
-    if (path === '/api/site-assistant/frontend-sessions/session-7/responses' && init?.method === 'POST') {
+    if (path === '/api/site-assistant/frontend-sessions/session-7/responses' && method === 'POST') {
       assert.deepEqual(body, { invocationId: 'submit-7', ok: true, output: { accepted: true, terminalSubmission: true } });
       acknowledged();
       return Response.json({ settled: true });
     }
-    throw new Error(`Unexpected widget request: ${init?.method} ${path}`);
+    throw new Error(`Unexpected widget request: ${method} ${path}`);
   };
 }
+
+test('the page protocol fixture rejects wrong methods, missing stream signals and missing request bodies', async () => {
+  const streams: AbortSignal[] = [];
+  const send = pageAndChatFetch({ acknowledged: assert.fail, streams });
+  for (const path of [
+    '/api/site-assistant/frontend-sessions/credentials',
+    '/api/site-assistant/frontend-sessions/session-7/begin',
+    '/api/site-assistant/chat',
+    '/api/site-assistant/frontend-sessions/session-7/responses',
+    '/unknown',
+  ]) {
+    await assert.rejects(send(path, { method: 'GET', body: '{}' }), {
+      name: 'Error', message: `Unexpected widget request: GET ${path}`,
+    });
+  }
+  await assert.rejects(send('/api/site-assistant/frontend-sessions/session-7/stream?tab=7'), {
+    name: 'AssertionError', message: 'the page stream must be cancellable',
+  });
+  await assert.rejects(send('/api/site-assistant/chat'), { name: 'SyntaxError', message: /undefined/ });
+  await assert.rejects(send('/api/site-assistant/frontend-sessions/credentials'), { name: 'SyntaxError', message: /undefined/ });
+  await assert.rejects(send('/unknown', { body: '{}' }), { name: 'Error', message: 'Unexpected widget request: undefined /unknown' });
+  assert.deepEqual(streams, []);
+});
 
 test('the widget saves its live thread before acknowledgement and the final reply before native form submission', { timeout: 4_000 }, async t => {
   const { dom, restore } = installDom({ html: `

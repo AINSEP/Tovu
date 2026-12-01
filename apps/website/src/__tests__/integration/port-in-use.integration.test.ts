@@ -57,6 +57,17 @@ async function occupyAPort(): Promise<{ port: number; release: () => Promise<voi
   };
 }
 
+function bootOutput({ stdout, stderr }: { stdout: string | null; stderr: string | null }, _options = {}): string {
+  return `${stdout ?? ""}${stderr ?? ""}`;
+}
+
+test("boot diagnostics preserve either captured pipe when the other is unavailable", () => {
+  assert.equal(bootOutput({ stdout: "startup\n", stderr: "port 4321 is already in use\n" }), "startup\nport 4321 is already in use\n");
+  assert.equal(bootOutput({ stdout: null, stderr: "spawn failed" }), "spawn failed");
+  assert.equal(bootOutput({ stdout: "startup failed", stderr: null }), "startup failed");
+  assert.equal(bootOutput({ stdout: null, stderr: null }), "");
+});
+
 test("boot: an already-held port exits cleanly and names the port, instead of throwing an unhandled 'error'", async (t) => {
   const { port, release } = await occupyAPort();
   t.after(release);
@@ -79,7 +90,7 @@ test("boot: an already-held port exits cleanly and names the port, instead of th
     },
   });
 
-  const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+  const output = bootOutput({ stdout: result.stdout, stderr: result.stderr });
 
   // The defect: an unhandled 'error' event is re-thrown, which surfaces as a raw stack trace.
   // Before the fix this assertion failed — the output contained exactly this.

@@ -38,6 +38,17 @@ test("the scanner reports each raw bidi control with its position", () => {
   assert.deepEqual(rawBidiControls({ file: path.join(SCAN_ROOT, "x.ts"), text: String.raw`/[\u200e\u202a-\u202e]/` }), []);
 });
 
+test("the file walk skips build dependencies and symbolic links while retaining nested source files", (t) => {
+  const dir = fs.mkdtempSync(path.join(process.env.TMPDIR ?? "/tmp", "tovu-bidi-walk-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const subdir of ["nested", "dist", "node_modules"]) fs.mkdirSync(path.join(dir, subdir));
+  for (const file of ["root.ts", "nested/child.ts", "dist/built.js", "node_modules/vendor.js"]) {
+    fs.writeFileSync(path.join(dir, file), "source");
+  }
+  fs.symlinkSync(path.join(dir, "root.ts"), path.join(dir, "linked.ts"));
+  assert.deepEqual(listFiles({ dir }).map(file => path.relative(dir, file)).sort(), [path.join("nested", "child.ts"), "root.ts"]);
+});
+
 test("no file under apps/website/src contains a raw bidi control character", () => {
   const files = listFiles({ dir: SCAN_ROOT });
   assert.ok(files.length > 1000, `the scan must reach the whole source tree, found ${files.length} files`);
