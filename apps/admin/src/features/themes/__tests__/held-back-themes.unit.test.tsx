@@ -114,6 +114,31 @@ describe("held back on import: section", () => {
 });
 
 describe("held back on import: check", () => {
+  it("held back on import: a check incident stays on its row and clears after a successful re-check", async () => {
+    const port = createFakeHeldBackThemesPort({ themes: [FOO, BAR] });
+    const check = vi.spyOn(port, "check").mockRejectedValueOnce(heldBackApiError({
+      status: 500, code: "INTERNAL", message: "Theme scan failed.", errorId: "ERR-ABC123",
+    }));
+    try {
+      const { user } = await renderReady(port);
+      const row = screen.getByRole("heading", { name: "Foo Theme" }).closest("li")!;
+      const otherRow = screen.getByRole("heading", { name: "Bar Theme" }).closest("li")!;
+
+      await user.click(within(row).getByRole("button", { name: "Check Foo Theme" }));
+      await waitFor(() => expect(row).toHaveTextContent("ERR-ABC123"));
+      expect(row).toHaveTextContent("Theme scan failed.");
+      expect(within(row).queryByText("Show details")).toBeNull();
+      expect(within(otherRow).getByRole("status")).toBeEmptyDOMElement();
+      expect(within(row).queryByRole("button", { name: /^Restore/ })).toBeNull();
+
+      await user.click(within(row).getByRole("button", { name: "Check again Foo Theme" }));
+      expect(await within(row).findByText("Passed the safety checks. You can restore it.")).toBeInTheDocument();
+      expect(within(row).getByRole("status")).not.toHaveTextContent("ERR-ABC123");
+      expect(within(row).getByRole("button", { name: "Restore… Foo Theme" })).toBeEnabled();
+      expect(check.mock.calls).toEqual([[{ themeId: "static/foo" }], [{ themeId: "static/foo" }]]);
+    } finally { check.mockRestore(); }
+  });
+
   it("held back on import: re-check refused on a still-bad manifest shows the problems and no Restore", async () => {
     const port = createFakeHeldBackThemesPort({
       themes: [FOO],

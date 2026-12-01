@@ -45,6 +45,19 @@ afterEach(() => {
  */
 
 describe("registerAdminWebMcpTool", () => {
+  it("refuses a publish call with the missing-executor error when the executor map is empty", async () => {
+    act(() => browserAgentSettingsPort.setEnabled({ enabled: true }));
+    const registerTool = vi.fn();
+    registerAdminWebMcpTool({ executors: {}, signal: new AbortController().signal }, { modelContext: { registerTool } });
+    expect(registerTool).toHaveBeenCalledTimes(1);
+    const [registration] = registerTool.mock.calls[0]!;
+    expect(registration.name).toBe(PUBLISH_CONTENT_CAPABILITY.id);
+
+    const execution = registration.execute({ types: ["page"] });
+    await expect(execution).rejects.toBeInstanceOf(Error);
+    await expect(execution).rejects.toThrow(/^WebMCP admin executor is missing$/);
+  });
+
   it("a disabled browser-agent setting refuses new registrations", () => {
     act(() => browserAgentSettingsPort.setEnabled({ enabled: false }));
     const registerTool = vi.fn();

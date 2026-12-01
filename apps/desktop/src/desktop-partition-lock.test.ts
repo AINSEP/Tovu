@@ -38,8 +38,9 @@ interface Fixture {
 
 type MaintenanceInput = { partition: string; subjectDir: string; session: { name: string } };
 
-function fixture({ catalog, retirement, sessionData, openMaintenance, fromPartition }: {
+function fixture({ catalog, retirement, sessionData, sessionDataSubdirectory, openMaintenance, fromPartition }: {
   catalog?: { listSiteDirs(): readonly string[] } | undefined; retirement?: DesktopRetirementPort; sessionData?: string;
+  sessionDataSubdirectory?: string;
   openMaintenance?: (input: MaintenanceInput) => Promise<void>; fromPartition?: (partition: string) => { name: string };
 } = {}): Fixture {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "st2a-"));
@@ -49,7 +50,7 @@ function fixture({ catalog, retirement, sessionData, openMaintenance, fromPartit
   const logs: string[] = [], invalidated: string[] = [];
   let tokens = 0;
   const binding = bindDesktopPartitions<{ name: string }>({
-    app: { getPath: (name) => name === "sessionData" && sessionData ? sessionData : userData },
+    app: { getPath: (name) => name === "sessionData" ? sessionData ?? (sessionDataSubdirectory ? path.join(userData, sessionDataSubdirectory) : userData) : userData },
     session: { fromPartition: fromPartition ?? ((partition) => ({ name: partition })) },
     fs: nodePartitionFs({ fs }), fileLock: { withFileLock },
     clock: { mono: () => performance.now(), now: () => Date.now() },
@@ -147,6 +148,21 @@ test("a sessionData root outside this profile blocks automatic maintenance", () 
   const shared = fixture({ sessionData: path.join(os.tmpdir(), "shared-session-root") });
   assert.equal(shared.binding.automaticMaintenance, false);
   assert.ok(shared.logs.includes("maintenance-blocked:"));
+});
+
+test("a sessionData subdirectory keeps automatic maintenance on the acquired session", async (t) => {
+  const opened: MaintenanceInput[] = [];
+  const f = fixture({ sessionDataSubdirectory: "Session Data", openMaintenance: async (input) => { opened.push(input); } });
+  t.after(() => { f.binding.unregisterHolder(); fs.rmSync(f.root, { recursive: true, force: true }); });
+  writeProjects(f, []);
+  const siteDir = path.join(f.root, "nested-session-site");
+  const partition = sitePartition({ siteDir });
+
+  assert.equal(f.binding.automaticMaintenance, true);
+  assert.equal((await f.binding.acquireSite({ siteDir })).state, "held");
+  assert.deepEqual(opened, [{ partition: partition.replace(/^persist:/, ""), subjectDir: siteDir, session: { name: partition } }]);
+  assert.deepEqual(f.binding.heldSiteSession({ partition }), { name: partition });
+  assert.equal(f.logs.includes("maintenance-blocked:"), false);
 });
 
 test("a refused window acquire says busy, refused or unknown in plain words", () => {

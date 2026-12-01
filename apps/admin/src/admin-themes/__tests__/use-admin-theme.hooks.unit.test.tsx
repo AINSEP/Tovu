@@ -77,6 +77,37 @@ describe("resolved screen boundary", () => {
 });
 
 describe("useAdminThemeDocument", () => {
+  it("paints the replacement document when the retired media port has lost its cleanup method", async () => {
+    const listeners = new Set<() => void>();
+    const media: {
+      matches: boolean;
+      addEventListener: (type: string, listener: () => void) => void;
+      removeEventListener?: (type: string, listener: () => void) => void;
+    } = {
+      matches: false,
+      addEventListener: vi.fn((_type: string, listener: () => void) => { listeners.add(listener); }),
+      removeEventListener: (_type, listener) => { listeners.delete(listener); },
+    };
+    const previous: AdminThemeDocumentEnv = { root: document.createElement("html"), matchMedia: () => media };
+    const next = fakeEnv({ dark: true });
+    const port = fakePort({ theme: "system" });
+    const { rerender, unmount } = renderHook(({ env }) => useAdminThemeDocument({}, { port, env }), {
+      initialProps: { env: previous },
+    });
+    await waitFor(() => expect(media.addEventListener).toHaveBeenCalledExactlyOnceWith("change", expect.any(Function)));
+    expect(previous.root.getAttribute("data-color-scheme")).toBe("light");
+
+    // Custom hosts may retire their media adapter before the shell replaces its document.
+    listeners.clear();
+    delete media.removeEventListener;
+    rerender({ env: next.env });
+    await waitFor(() => expect(next.env.root.getAttribute("data-color-scheme")).toBe("dark"));
+    expect(next.listenerCount()).toBe(1);
+    expect(previous.root.getAttribute("data-color-scheme")).toBe("light");
+    unmount();
+    expect(next.listenerCount()).toBe(0);
+  });
+
   it.each(["default", "glass", "removed-theme"])("paints stored %s as Classic once both settings load, and remembers it", async (adminTheme) => {
     const consoleError = vi.spyOn(console, "error");
     try {
