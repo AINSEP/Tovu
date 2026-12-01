@@ -12,7 +12,7 @@ import { interpolate, type Translate } from '@jini-ai/core/text';
  * owns one confirmation, and `Themes.tsx` stays markup.
  */
 
-export interface ThemeDeleteRequestController {
+interface ThemeDeleteRequestController {
   /** Props for the screen's one always-mounted `ConfirmDialog`. */
   dialog: ConfirmDialogProps;
   /** The card menu's Delete handler — see {@link useThemeDeleteRequest}. */

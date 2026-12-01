@@ -1,3 +1,4 @@
+import type { ThemePageSlugCollision } from "@jini-ai/admin/pages/hooks/theme-pages-port.hooks";
 /**
  * @file What `use-theme-explore.hooks.ts` needs from the outside world, as an interface rather
  * than a direct `lib/api` import.
@@ -28,18 +29,8 @@
 import type { ThemeFileGroup } from "@/features/themes/api/themes-api.types";
 export type { ThemeFileGroup };
 
-/** The live content record occupying a theme page's own slug — mirrors the server's
- *  `ThemeFileContentCollision` (`explore.ts`'s `describeThemeFile`). See
- *  `use-theme-explore.hooks.ts`'s `ThemeExploreFile.collidingContent` for the full contract. */
-export interface ThemeExploreSlugCollision {
-  id: string;
-  slug: string;
-  title: string;
-  kind: "post" | "page";
-}
-
-/** Mirrors `lib/api.ts`'s inline `getThemeDetail` file-entry shape, narrowed to the fields this
- *  hook's own `mapDetailFiles` reads. */
+/** File-entry wire shape shared by the theme API and injected Explore port.
+ *  Optional legacy fields are normalized by the editor's `mapDetailFiles`. */
 export interface ThemeExploreFileEntry {
   path: string;
   group: ThemeFileGroup;
@@ -61,7 +52,7 @@ export interface ThemeExploreFileEntry {
    *  its own doc) or when no live content record shares this page's slug. See
    *  `use-theme-explore.hooks.ts`'s `ThemeExploreFile.collidingContent` for the full contract.
    *  Optional here for the same "older cached response" reason `published` already documents. */
-  collidingContent?: ThemeExploreSlugCollision | null;
+  collidingContent?: ThemePageSlugCollision | null;
 }
 
 export interface ThemeExplorePort {

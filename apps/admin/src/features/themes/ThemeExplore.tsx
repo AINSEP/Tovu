@@ -1,3 +1,4 @@
+import type { ThemePagePublishState } from "../pages/lib/theme-page-publish-state";
 import { createThemePublishClick } from "./ThemeExplore.hooks";
 import { themeExplorePreviewMode, useThemeExplorePreview, type ThemeExplorePreviewMode } from "./hooks/use-theme-explore-preview.hooks";
 import { WiredThemePreviewReloadButton } from "./ThemePreviewReloadButton";
@@ -19,15 +20,12 @@ import {
   dispatchPublishToggle,
   isThemeFileModified,
   publishToggleTipLabel,
-  readOnlyReason,
-  selectedFileLabel,
   selectedFilePublishState,
   themeExploreHtmlMode,
   useWiredThemeExplore,
   type ThemeExploreDetail,
   type ThemeExploreFile,
   type ThemeFileGroup,
-  type ThemeExplorePublishState,
   type ThemeExploreView,
 } from "./hooks/use-theme-explore.hooks";
 import { useThemeExploreFullscreen } from "./ThemeExplore.hooks";
@@ -210,7 +208,7 @@ function ThemeExploreHtmlPane({
 
   if (mode === "readonly") {
     // Readable but not editable — an `other`-group file (2026-08-29: `script` moved to the editable
-    // branch below, see `readOnlyReason`'s own doc). Shown as source (unlike the binary case above),
+    // branch below). Shown as source (unlike the binary case above),
     // but `readOnly` and paired with a visible reason: an editable-looking textarea next to a Save
     // button that can never fire would be worse than either showing nothing or being honest about
     // why.
@@ -218,7 +216,7 @@ function ThemeExploreHtmlPane({
       <>
         <div className="notice">{t(file?.inherited
           ? "This template is inherited from the bundled theme and is read-only."
-          : readOnlyReason())}</div>
+          : "This file type is read-only in Explore.")}</div>
         <textarea
           className="page-html-source"
           value={source}
@@ -987,7 +985,7 @@ function ThemeExplorePublishToggle({
   fileLabel,
   t,
 }: {
-  state: ThemeExplorePublishState;
+  state: ThemePagePublishState;
   publishing: boolean;
   setPagePublished: (published: boolean) => Promise<void>;
   fileLabel: string;
@@ -1188,7 +1186,6 @@ function ThemeExploreContent({
     reset,
     savingOriginal,
     saveOriginal,
-    previewNonce,
     renamingPath,
     renameDraft,
     setRenameDraft,
@@ -1236,7 +1233,7 @@ function ThemeExploreContent({
   // lint even though this one holds no state of its own.
   const { onKeyDown: onViewTabsKeyDown } = useTabBarKeyboardHook({ tabs: VIEW_TABS, activeId: view, onChange: (id) => setView(id as ThemeExploreView) });
 
-  const previewSrc = useThemeExplorePreviewHook({ themeId, detail, files, selected, previewNonce });
+  const previewSrc = useThemeExplorePreviewHook({ detail, files, selected });
   // Shared by the toolbar's Wrap toggle and the Preview tab's code view; only read for "code" files.
   const { wrap, toggleWrap } = useCodeWrapHook();
 
@@ -1371,12 +1368,12 @@ function ThemeExploreContent({
                   </button>
                 ))}
               </div>
-              {publishState !== null ? (
+              {selectedFile && publishState !== null ? (
                 <ThemeExplorePublishToggle
                   state={publishState}
                   publishing={publishing}
                   setPagePublished={setPagePublished}
-                  fileLabel={selectedFileLabel({ file: selectedFile })}
+                  fileLabel={selectedFile.label}
                   t={t}
                 />
               ) : null}

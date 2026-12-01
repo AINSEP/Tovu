@@ -1,17 +1,5 @@
-/**
- * @file The renderer-side half of the desktop speech feature's seam. `window.tovuVoice` is
- * injected by `apps/desktop/src/speech/preload-speech.cts` via `contextBridge` — it exists ONLY
- * when this admin app is running inside the Electron desktop shell, never in a plain browser tab.
- * That presence check IS the capability gate: `getVoiceInputPort({ targetWindow: undefined })` returns `null` outside
- * Electron. A `null` port is reported as `available: false` carrying the
- * `NO_DESKTOP_SHELL_REASON` code, which `voice-unavailability.ts` turns into the line the disabled
- * mic button shows — the affordance renders and explains itself rather than vanishing, since a
- * control that is simply absent reads as a missing feature rather than an unavailable one.
- *
- * This module knows nothing about recording, keybindings, or UI — see
- * `hooks/push-to-talk-state.hooks.ts` for the state machine and `hooks/use-push-to-talk.hooks.ts`
- * for the hook that drives this port.
- */
+/** The desktop speech bridge also identifies local execution in Settings.
+ * Keep this capability reader while the recording UI is paused. */
 import type { SpeechBridge } from "@jini-ai/core/contracts/speech-transcription";
 
 /** The bridge `preload-speech.cts` exposes via `contextBridge.exposeInMainWorld("tovuVoice", ...)`; its wire shape is Jini's shared `SpeechBridge` contract, the same one the desktop shell implements. */

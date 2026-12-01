@@ -29,7 +29,7 @@ import { interpolate, type Translate } from '@jini-ai/core/text';
  * that same translator; locale resolution stays inside {@link useWiredThemes}.
  */
 
-export interface ThemesDependencies {
+interface ThemesDependencies {
   port: ThemesPort;
   t: Translate;
 }

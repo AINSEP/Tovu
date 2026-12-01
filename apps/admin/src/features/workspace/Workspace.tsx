@@ -18,7 +18,7 @@ const DELETION = {
   unavailableTitle: "Not available — this install has only one workspace",
 };
 
-export interface WorkspaceProps {
+interface WorkspaceProps {
   /** Test seam — defaulted to the real wired hook, so production callers pass nothing. */
   useWorkspaceHook?: typeof useWiredWorkspace;
   /** `false` when mounted as the settings screen's `"workspace"` tab (its shell shows the title). */

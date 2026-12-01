@@ -62,8 +62,7 @@ export function themeStudioHref({ themeId, pageId }: { themeId: string; pageId: 
   return adminHref({ routePath: themeStudioRoutePath({ themeId, pageId }) });
 }
 
-/** One of the two states a row's publish switch can render — mirrors `ThemeExplore.tsx`'s own
- *  `ThemeExplorePublishState`, the type this tab's toggle is built to agree with. */
+/** The two publish-switch states shared by Theme Pages and Explore. */
 export type ThemePagePublishState =
   | { kind: "toggle"; published: boolean }
   | { kind: "locked"; on: boolean; reason: string };
@@ -71,13 +70,8 @@ export type ThemePagePublishState =
 /**
  * The reason — and the fixed switch position that goes with it — for a page that EXISTS but can
  * never be independently toggled: `index`/`404`, or a declared Post/Page template shell. Keyed off
- * `pageId` alone, exactly like `ThemeExplore.tsx`'s own `lockedPublishReason` (that file's own doc
- * explains why the label alone is enough: `index`/`404` are the only two ids `theme.ts`'s
- * `NON_ROUTABLE_THEME_PAGE_IDS` names, so any OTHER id reaching this function — by construction, one
- * `getThemeDetail` already reported as having no publish state — is the remaining template-shell
- * case). Wording matches that function's own strings verbatim: the owner asked for "the same
- * toggle" Theme Studio uses, and a reader flipping between the two screens should see one fact
- * stated the same way twice, not two independently-drifting paraphrases of it.
+ * `pageId` alone: `index`/`404` are the only two special route ids, so any other locked
+ * page is a template shell. Shared with Theme Studio so both screens state the same reachability.
  *
  * @complexity O(1).
  */

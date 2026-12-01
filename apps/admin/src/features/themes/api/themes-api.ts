@@ -1,3 +1,4 @@
+import type { ThemeExploreFileEntry } from "../hooks/theme-explore-port.hooks";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
 import { request } from "../../../lib/admin-http/request";
 import { querySuffix } from "@jini-ai/core/admin-runtime";
@@ -40,32 +41,7 @@ export const themesApi = {
        * be round-tripped through a textarea. `resettable` is false for files the author added
        * themselves, which have no original to go back to.
        */
-      files: Array<{
-        path: string;
-        group: ThemeFileGroup;
-        /** Whether the raw source can be fetched/displayed as text at all — false only for binary
-         *  assets (images, fonts). Independent of `editable`: a script is readable but not editable. */
-        readable: boolean;
-        /** Whether the file can be saved (PUT/reset). False for binaries AND for read-only groups
-         *  (`script`, `other`) even though those stay `readable`. */
-        editable: boolean;
-        inherited?: boolean;
-        resettable: boolean;
-        /** Whether the live file's bytes differ from its catalog original — `null` exactly when
-         *  `resettable` is false (no original to compare against). Optional so an older cached client
-         *  response (before this field existed) still parses. */
-        modified?: boolean | null;
-        /** `null` for every file the publish question does not apply to at all — every non-page
-         *  file, plus a page that is `index`/`404` or a declared Post/Page template shell. Only a
-         *  real standalone page gets `true`/`false`. Optional so an older cached client response
-         *  (before this field existed) still parses. */
-        published?: boolean | null;
-        /** The live content record occupying this page's own slug — `null`/absent for every file
-         *  `published` is also `null`/absent for, plus a real candidate page with no such record.
-         *  See `ThemeExploreFile.collidingContent` (`use-theme-explore.hooks.ts`) for the full
-         *  contract: a page can read `published: true` and still not be what a visitor gets. */
-        collidingContent?: { id: string; slug: string; title: string; kind: "post" | "page" } | null;
-      }>;
+      files: ThemeExploreFileEntry[];
       /** True when an untouched original of this theme exists in the catalog to reset back to. */
       hasOriginal: boolean;
     }>({ path: `/workspaces/${WORKSPACE_ID}/themes/${encodeURIComponent(themeId)}` }),
