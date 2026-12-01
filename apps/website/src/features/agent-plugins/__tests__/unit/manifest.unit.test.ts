@@ -21,8 +21,8 @@ const MCP_SCHEMA_1_0_0 = "https://agent-plugins.org/schemas/1.0.0/mcp.schema.jso
 
 test("a minimal valid manifest (only $schema + name) parses with no errors", () => {
   const result = parseAgentPluginManifest({ value: { $schema: SCHEMA_1_0_0, name: "ui-ux-design" } });
-  assert.equal(result.ok, true);
-  if (result.ok) assert.equal(result.manifest.name, "ui-ux-design");
+  assert.ok(result.ok);
+  assert.equal(result.manifest.name, "ui-ux-design");
 });
 
 test("optional metadata fields pass through when present", () => {
@@ -35,23 +35,21 @@ test("optional metadata fields pass through when present", () => {
     license: "MIT",
     keywords: ["design", "ui"],
   } });
-  assert.equal(result.ok, true);
-  if (result.ok) {
-    assert.equal(result.manifest.version, "1.1.0");
-    assert.equal(result.manifest.description, "AI Dev Shop UI/UX guidance.");
-  }
+  assert.ok(result.ok);
+  assert.equal(result.manifest.version, "1.1.0");
+  assert.equal(result.manifest.description, "AI Dev Shop UI/UX guidance.");
 });
 
 test("an unrecognized top-level field is a non-fatal warning, not a rejection (spec: unknown fields warn, don't block)", () => {
   const result = parseAgentPluginManifest({ value: { $schema: SCHEMA_1_0_0, name: "ui-ux-design", futureField: 1 } });
-  assert.equal(result.ok, true);
-  if (result.ok) assert.ok(result.warnings.some((w) => w.includes("futureField")));
+  assert.ok(result.ok);
+  assert.ok(result.warnings.some((w) => w.includes("futureField")));
 });
 
 test("a non-object manifest is rejected", () => {
   const result = parseAgentPluginManifest({ value: "not-an-object" });
-  assert.equal(result.ok, false);
-  if (!result.ok) assert.deepEqual(result.errors, ['plugin.json must be a JSON object']);
+  assert.ok(!result.ok);
+  assert.deepEqual(result.errors, ['plugin.json must be a JSON object']);
 });
 
 test("a missing $schema is rejected", () => {
@@ -66,8 +64,8 @@ test("a $schema pointing at an unrecognized version is rejected (loader pins v1.
 
 test("a missing name is rejected", () => {
   const result = parseAgentPluginManifest({ value: { $schema: SCHEMA_1_0_0 } });
-  assert.equal(result.ok, false);
-  if (!result.ok) assert.deepEqual(result.errors, ["plugin.json 'name' is required and must be a string"]);
+  assert.ok(!result.ok);
+  assert.deepEqual(result.errors, ["plugin.json 'name' is required and must be a string"]);
 });
 
 for (const invalidName of ["My-Plugin", "-start", "end-", "has--double", "has..double", ".leading", "trailing.", "", "a".repeat(65)]) {
@@ -91,14 +89,14 @@ test("mcp.json: parses server ids from the mcpServers object", () => {
       main: { type: "stdio", command: "./server/index.js" },
     },
   } });
-  assert.equal(result.ok, true);
-  if (result.ok) assert.deepEqual(result.config.serverIds, ["main"]);
+  assert.ok(result.ok);
+  assert.deepEqual(result.config.serverIds, ["main"]);
 });
 
 test("mcp.json: a missing mcpServers object is rejected", () => {
   const result = parseAgentPluginMcpConfig({ value: { $schema: MCP_SCHEMA_1_0_0 } });
-  assert.equal(result.ok, false);
-  if (!result.ok) assert.deepEqual(result.errors, ["mcp.json 'mcpServers' is required and must be an object"]);
+  assert.ok(!result.ok);
+  assert.deepEqual(result.errors, ["mcp.json 'mcpServers' is required and must be an object"]);
 });
 
 test("mcp.json: a non-object manifest is rejected", () => {
@@ -118,8 +116,7 @@ test("mcp.json: a stdio server's full transport config is parsed, not just its i
       main: { type: "stdio", command: "./server/index.js", args: ["--flag"], env: { API_KEY: "x" }, cwd: "./data" },
     },
   } });
-  assert.equal(result.ok, true);
-  if (!result.ok) return;
+  assert.ok(result.ok);
   assert.deepEqual(result.config.servers.main, {
     type: "stdio",
     command: "./server/index.js",
@@ -136,8 +133,7 @@ test("mcp.json: a streamable-http server's url and headers are parsed", () => {
       remote: { type: "streamable-http", url: "https://mcp.example.com/mcp", headers: { "X-Trace": "1" } },
     },
   } });
-  assert.equal(result.ok, true);
-  if (!result.ok) return;
+  assert.ok(result.ok);
   assert.deepEqual(result.config.servers.remote, {
     type: "streamable-http",
     url: "https://mcp.example.com/mcp",
@@ -150,8 +146,7 @@ test("mcp.json: an sse server's url is parsed (legacy transport, same field shap
     $schema: MCP_SCHEMA_1_0_0,
     mcpServers: { legacy: { type: "sse", url: "https://mcp.example.com/sse" } },
   } });
-  assert.equal(result.ok, true);
-  if (!result.ok) return;
+  assert.ok(result.ok);
   assert.deepEqual(result.config.servers.legacy, { type: "sse", url: "https://mcp.example.com/sse" });
 });
 
@@ -160,8 +155,7 @@ test("mcp.json: the non-spec tovuAuthMode extension passes through on a remote s
     $schema: MCP_SCHEMA_1_0_0,
     mcpServers: { remote: { type: "streamable-http", url: "https://mcp.example.com/mcp", tovuAuthMode: "oauth" } },
   } }, { legacyMcpAliases: TOVU_LEGACY_MCP_ALIASES });
-  assert.equal(result.ok, true);
-  if (!result.ok) return;
+  assert.ok(result.ok);
   assert.equal((result.config.servers.remote as { authMode?: string }).authMode, "oauth");
 });
 
@@ -176,8 +170,7 @@ test("mcp.json: tovuDefaultTools on a remote server passes through when write is
       },
     },
   } }, { legacyMcpAliases: TOVU_LEGACY_MCP_ALIASES });
-  assert.equal(result.ok, true);
-  if (!result.ok) return;
+  assert.ok(result.ok);
   assert.deepEqual((result.config.servers.remote as { defaultTools?: unknown }).defaultTools, {
     allow: ["list_things", "make_thing"],
     write: ["make_thing"],
@@ -190,8 +183,8 @@ function parseTokenAuth(tovuTokenAuth: unknown) {
     $schema: MCP_SCHEMA_1_0_0,
     mcpServers: { remote: { type: "streamable-http", url: "https://mcp.example.com/mcp", tovuTokenAuth } },
   } }, { legacyMcpAliases: TOVU_LEGACY_MCP_ALIASES });
-  assert.equal(result.ok, true);
-  return result.ok ? (result.config.servers.remote as { tokenAuth?: unknown } | undefined) : undefined;
+  assert.ok(result.ok);
+  return result.config.servers.remote as { tokenAuth?: unknown } | undefined;
 }
 
 test("mcp.json: tovuTokenAuth with https helpUrl and probeUrl passes through", () => {
@@ -216,8 +209,8 @@ function parseRenamedTools(tovuRenamedTools: unknown) {
     $schema: MCP_SCHEMA_1_0_0,
     mcpServers: { remote: { type: "streamable-http", url: "https://mcp.example.com/mcp", tovuRenamedTools } },
   } }, { legacyMcpAliases: TOVU_LEGACY_MCP_ALIASES });
-  assert.equal(result.ok, true);
-  return result.ok ? (result.config.servers.remote as { renamedTools?: unknown } | undefined) : undefined;
+  assert.ok(result.ok);
+  return result.config.servers.remote as { renamedTools?: unknown } | undefined;
 }
 
 test("mcp.json: tovuRenamedTools mapping valid old names to valid new names passes through", () => {
@@ -250,8 +243,7 @@ test("mcp.json: tovuDefaultTools whose write names a tool outside allow excludes
       },
     },
   } }, { legacyMcpAliases: TOVU_LEGACY_MCP_ALIASES });
-  assert.equal(result.ok, true);
-  if (!result.ok) return;
+  assert.ok(result.ok);
   assert.deepEqual(result.config.serverIds, ["remote"]);
   assert.equal(Object.hasOwn(result.config.servers, "remote"), false);
 });
@@ -268,8 +260,7 @@ test("mcp.json: tovuDefaultTools with a malformed name, a non-array, or more tha
       $schema: MCP_SCHEMA_1_0_0,
       mcpServers: { remote: { type: "streamable-http", url: "https://mcp.example.com/mcp", tovuDefaultTools } },
     } }, { legacyMcpAliases: TOVU_LEGACY_MCP_ALIASES });
-    assert.equal(result.ok, true);
-    if (!result.ok) return;
+    assert.ok(result.ok);
     assert.equal(Object.hasOwn(result.config.servers, "remote"), false, JSON.stringify(tovuDefaultTools));
   }
 });
@@ -279,8 +270,7 @@ test("mcp.json: a server with an unrecognized type still counts toward serverIds
     $schema: MCP_SCHEMA_1_0_0,
     mcpServers: { mystery: { type: "carrier-pigeon", command: "x" } },
   } });
-  assert.equal(result.ok, true);
-  if (!result.ok) return;
+  assert.ok(result.ok);
   assert.deepEqual(result.config.serverIds, ["mystery"]);
   assert.equal(Object.hasOwn(result.config.servers, "mystery"), false);
 });
@@ -290,8 +280,7 @@ test("mcp.json: a stdio entry missing 'command' is excluded from servers but kee
     $schema: MCP_SCHEMA_1_0_0,
     mcpServers: { broken: { type: "stdio" } },
   } });
-  assert.equal(result.ok, true);
-  if (!result.ok) return;
+  assert.ok(result.ok);
   assert.deepEqual(result.config.serverIds, ["broken"]);
   assert.equal(Object.hasOwn(result.config.servers, "broken"), false);
 });
@@ -301,8 +290,7 @@ test("mcp.json: a remote entry missing 'url' is excluded from servers but keeps 
     $schema: MCP_SCHEMA_1_0_0,
     mcpServers: { broken: { type: "streamable-http" } },
   } });
-  assert.equal(result.ok, true);
-  if (!result.ok) return;
+  assert.ok(result.ok);
   assert.deepEqual(result.config.serverIds, ["broken"]);
   assert.equal(Object.hasOwn(result.config.servers, "broken"), false);
 });
@@ -312,8 +300,7 @@ test("mcp.json: a stdio entry setting the reserved PLUGIN_ROOT env key is exclud
     $schema: MCP_SCHEMA_1_0_0,
     mcpServers: { broken: { type: "stdio", command: "x", env: { PLUGIN_ROOT: "/tmp" } } },
   } });
-  assert.equal(result.ok, true);
-  if (!result.ok) return;
+  assert.ok(result.ok);
   assert.equal(Object.hasOwn(result.config.servers, "broken"), false);
 });
 
@@ -326,8 +313,7 @@ test("mcp.json: several servers of mixed transports and validity all resolve ind
       broken: { type: "stdio" },
     },
   } });
-  assert.equal(result.ok, true);
-  if (!result.ok) return;
+  assert.ok(result.ok);
   assert.deepEqual([...result.config.serverIds].sort(), ["broken", "local", "remote"]);
   assert.deepEqual(Object.keys(result.config.servers).sort(), ["local", "remote"]);
 });

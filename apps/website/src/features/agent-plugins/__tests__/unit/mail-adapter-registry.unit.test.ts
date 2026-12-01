@@ -1,5 +1,4 @@
 import { bundledAgentPluginsDir } from "#src/server/runtime/composition/site-paths";
-import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import { createTovuAgentPluginLifecycle } from "#src/features/agent-plugins/lifecycle";
 
 // activation.ts was deleted; Jini owns the lifecycle, this host binding owns its effects.
@@ -61,7 +60,9 @@ const FIXTURE_FILES = {
   "adapters/fixture.mjs": FIXTURE_MODULE,
 };
 
-async function installPackage(pluginId: string, files: Readonly<Record<string, string>>): Promise<string> {
+async function installPackage({ pluginId, files, layout }: {
+  pluginId: string; files: Readonly<Record<string, string>>; layout: ReturnType<typeof resolveAgentPluginLayout>;
+}, _optional: Record<string, never> = {}): Promise<string> {
   const entries = [
     fileEntry("plugin.json", JSON.stringify({ $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", name: pluginId, version: "1.0.0" })),
     ...Object.entries(files).map(([entryPath, content]) => fileEntry(entryPath, content)),
@@ -75,21 +76,20 @@ async function installPackage(pluginId: string, files: Readonly<Record<string, s
         yield* entries;
       },
     },
-    layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }),
+    layout,
     workspaceId: WORKSPACE_ID,
   });
   return installed.archiveDigest;
 }
 
-async function withWorkspace<T>(fn: (workspaceRoot: string) => Promise<T>): Promise<T> {
+async function withWorkspace<T>({ fn }: {
+  fn: (fixture: { workspaceRoot: string; layout: ReturnType<typeof resolveAgentPluginLayout> }) => Promise<T>;
+}, _optional: Record<string, never> = {}): Promise<T> {
   const dir = await mkdtemp(path.join(tmpdir(), "tovu-mail-adapters-"));
-  const previous = process.env.TOVU_AGENT_PLUGINS_DIR;
-  process.env.TOVU_AGENT_PLUGINS_DIR = dir;
+  const layout = resolveAgentPluginLayout({ siteDir: dir }, { env: { TOVU_AGENT_PLUGINS_DIR: dir } });
   try {
-    return await fn(resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }).forWorkspace({ workspaceId: WORKSPACE_ID }).root);
+    return await fn({ layout, workspaceRoot: layout.forWorkspace({ workspaceId: WORKSPACE_ID }).root });
   } finally {
-    if (previous === undefined) delete process.env.TOVU_AGENT_PLUGINS_DIR;
-    else process.env.TOVU_AGENT_PLUGINS_DIR = previous;
     await forceRemove(dir);
   }
 }
@@ -100,11 +100,11 @@ async function markBundled(workspaceRoot: string, pluginId: string, archiveDiges
 }
 
 test("lists an adapter from an enabled, Tovu-bundled plugin and builds a working mailer from its module", async () => {
-  await withWorkspace(async (workspaceRoot) => {
-    const digest = await installPackage("fixture-mail", FIXTURE_FILES);
+  await withWorkspace({ fn: async ({ workspaceRoot, layout }) => {
+    const digest = await installPackage({ pluginId: "fixture-mail", files: FIXTURE_FILES, layout });
     await markBundled(workspaceRoot, "fixture-mail", digest);
 
-    const registry = await loadMailAdapterRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }) }, { bundledSourceRoot: bundledAgentPluginsDir() }).loadPluginContributions });
+    const registry = await loadMailAdapterRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout }, { bundledSourceRoot: bundledAgentPluginsDir() }).loadPluginContributions });
 
     assert.deepEqual(registry.refusals, []);
     assert.deepEqual(
@@ -117,54 +117,54 @@ test("lists an adapter from an enabled, Tovu-bundled plugin and builds a working
       { idempotencyKey: "k", workspaceId: WORKSPACE_ID, sourceContext: { module: "test" } },
     );
     assert.deepEqual(result, { ok: true, providerMessageId: "fixture:tok", acceptedAt: "2026-09-29T00:00:00.000Z" });
-  });
+  } });
 });
 
 test("refuses a plugin whose installed digest is not the one Tovu shipped", async () => {
-  await withWorkspace(async (workspaceRoot) => {
-    const digest = await installPackage("fixture-mail", FIXTURE_FILES);
+  await withWorkspace({ fn: async ({ workspaceRoot, layout }) => {
+    const digest = await installPackage({ pluginId: "fixture-mail", files: FIXTURE_FILES, layout });
     await setAgentPluginActivation({ workspaceRoot, pluginId: "fixture-mail", enabled: true, actor: "test" }, { origin: "operator-installed" });
 
-    const registry = await loadMailAdapterRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }) }, { bundledSourceRoot: bundledAgentPluginsDir() }).loadPluginContributions });
+    const registry = await loadMailAdapterRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout }, { bundledSourceRoot: bundledAgentPluginsDir() }).loadPluginContributions });
 
     assert.deepEqual(registry.list(), []);
     assert.deepEqual(registry.refusals, [
       `mail adapters from 'fixture-mail' were not loaded: only plugins shipped with Tovu may add mail adapters (installed digest ${digest.slice(0, 12)} is not the one this build shipped)`,
     ]);
-  });
+  } });
 });
 
 test("a disabled bundled plugin contributes nothing and is not an error", async () => {
-  await withWorkspace(async (workspaceRoot) => {
-    const digest = await installPackage("fixture-mail", FIXTURE_FILES);
+  await withWorkspace({ fn: async ({ workspaceRoot, layout }) => {
+    const digest = await installPackage({ pluginId: "fixture-mail", files: FIXTURE_FILES, layout });
     await markBundled(workspaceRoot, "fixture-mail", digest, false);
 
-    const registry = await loadMailAdapterRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }) }, { bundledSourceRoot: bundledAgentPluginsDir() }).loadPluginContributions });
+    const registry = await loadMailAdapterRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout }, { bundledSourceRoot: bundledAgentPluginsDir() }).loadPluginContributions });
 
     assert.deepEqual(registry.list(), []);
     assert.deepEqual(registry.refusals, []);
-  });
+  } });
 });
 
 test("a module without create() is refused, and a module path escaping the plugin root is refused", async () => {
-  await withWorkspace(async (workspaceRoot) => {
-    const digest = await installPackage("fixture-mail", {
+  await withWorkspace({ fn: async ({ workspaceRoot, layout }) => {
+    const digest = await installPackage({ pluginId: "fixture-mail", layout, files: {
       [MAIL_ADAPTERS_FILENAME]: descriptorJson([
         { id: "no_create", label: "No Create", module: "adapters/empty.mjs", credentialLabel: "A" },
         { id: "escapes", label: "Escapes", module: "../x.mjs", credentialLabel: "B" },
       ]),
       "adapters/empty.mjs": "export default {};\n",
-    });
+    } });
     await markBundled(workspaceRoot, "fixture-mail", digest);
 
-    const registry = await loadMailAdapterRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }) }, { bundledSourceRoot: bundledAgentPluginsDir() }).loadPluginContributions });
+    const registry = await loadMailAdapterRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout }, { bundledSourceRoot: bundledAgentPluginsDir() }).loadPluginContributions });
 
     assert.deepEqual(registry.list(), []);
     assert.deepEqual(registry.refusals, [
       "mail adapter 'no_create' from 'fixture-mail' was not loaded: its module has no create() function",
       "mail adapter 'escapes' from 'fixture-mail' was not loaded: module path '../x.mjs' escapes the plugin root",
     ]);
-  });
+  } });
 });
 
 test("parseMailAdaptersFile rejects a bad schema version, a non-.mjs module, a missing credential label and a duplicate id", () => {
@@ -177,16 +177,16 @@ test("parseMailAdaptersFile rejects a bad schema version, a non-.mjs module, a m
 });
 
 test("throwing modules and malformed descriptors are refused while healthy mail adapters still load", async () => {
-  await withWorkspace(async (workspaceRoot) => {
+  await withWorkspace({ fn: async ({ workspaceRoot, layout }) => {
     for (const [pluginId, files] of Object.entries({
       "healthy-mail": FIXTURE_FILES,
       "throwing-mail": { ...FIXTURE_FILES, "adapters/fixture.mjs": 'throw new Error("fixture import failed");' },
       "malformed-mail": { [MAIL_ADAPTERS_FILENAME]: "{" },
     })) {
-      const digest = await installPackage(pluginId, files);
+      const digest = await installPackage({ pluginId, files, layout });
       await markBundled(workspaceRoot, pluginId, digest);
     }
-    const registry = await loadMailAdapterRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }) }, { bundledSourceRoot: bundledAgentPluginsDir() }).loadPluginContributions });
+    const registry = await loadMailAdapterRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: createTovuAgentPluginLifecycle({ layout }, { bundledSourceRoot: bundledAgentPluginsDir() }).loadPluginContributions });
     assert.deepEqual(registry.refusals, [
       "mail adapters from 'malformed-mail' were not loaded: jini-mail-adapters.json is invalid: not valid JSON",
       "mail adapter 'fixture_mail' from 'throwing-mail' was not loaded: fixture import failed",
@@ -197,7 +197,7 @@ test("throwing modules and malformed descriptors are refused while healthy mail 
       { workspaceId: WORKSPACE_ID, to: { email: "a@example.com" }, from: { email: "b@example.com" }, subject: "s", text: "t" },
       { idempotencyKey: "k", workspaceId: WORKSPACE_ID, sourceContext: { module: "test" } },
     ), { ok: true, providerMessageId: "fixture:survived", acceptedAt: "2026-09-29T00:00:00.000Z" });
-  });
+  } });
 });
 
 test("parseMailAdaptersFile refuses every malformed top-level shape and descriptor field", () => {

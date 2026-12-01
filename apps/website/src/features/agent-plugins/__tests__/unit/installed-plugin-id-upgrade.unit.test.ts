@@ -26,12 +26,8 @@ const PRE_RENAME_ROOT = path.join(import.meta.dirname, "../fixtures/pre-rename-0
 
 async function boundLifecycle(t: TestContext) {
   const dir = await mkdtemp(path.join(tmpdir(), "tovu-plugin-id-upgrade-"));
-  const previous = process.env.TOVU_AGENT_PLUGINS_DIR;
-  process.env.TOVU_AGENT_PLUGINS_DIR = dir;
-  t.after(async () => {
-    if (previous === undefined) delete process.env.TOVU_AGENT_PLUGINS_DIR; else process.env.TOVU_AGENT_PLUGINS_DIR = previous;
-    await forceRemove(dir);
-  });
+  // The bound lifecycle and activation effects receive explicit roots, so no ambient override is needed.
+  t.after(() => forceRemove(dir));
   const layout = resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: dir } });
   return { layout, lifecycle: createTovuAgentPluginLifecycle({ layout }, { bundledSourceRoot: bundledAgentPluginsDir() }) };
 }

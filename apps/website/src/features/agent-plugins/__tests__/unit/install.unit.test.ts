@@ -2,7 +2,8 @@ import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { chmod, mkdir, mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import * as filesystem from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -12,6 +13,7 @@ import { resolveAgentPluginLayout } from "../../layout.js";
 import type { AgentPluginLayout } from "@jini-ai/core/contracts/headless/plugin-host";
 import {
   AgentPluginInstallError,
+  createTovuAgentPluginLifecycle,
   installAgentPlugin,
   type AgentPluginArchiveEntry,
   type AgentPluginArchiveReaderPort,
@@ -166,10 +168,10 @@ test("a symlink ENTRY is rejected outright, and no package is published", async 
           layout: instanceLayout,
           workspaceId: WORKSPACE_ID,
         }),
-      (error: unknown) => error instanceof AgentPluginInstallError && error.code === "SYMLINK_ENTRY_REJECTED",
+      (error: unknown) => { assert.ok(error instanceof AgentPluginInstallError); assert.equal(error.code, "SYMLINK_ENTRY_REJECTED"); return true; },
     );
 
-    const publishedDirs = await readPublishedDigests(layout).catch(() => []);
+    const publishedDirs = await readPublishedDigests(layout);
     assert.deepEqual(publishedDirs, [], "no digest directory may be published after a rejected install");
     assert.deepEqual(await readPublishedDigests(layout), [], "rejection must not publish a package");
     assert.deepEqual(await readdir(layout.staging), [], "rejection must remove the staging transaction");
@@ -193,10 +195,10 @@ test("a lexical zip-slip path ('../../..') is rejected", async () => {
           layout: instanceLayout,
           workspaceId: WORKSPACE_ID,
         }),
-      (error: unknown) => error instanceof AgentPluginInstallError && error.code === "UNSAFE_ENTRY_PATH",
+      (error: unknown) => { assert.ok(error instanceof AgentPluginInstallError); assert.equal(error.code, "UNSAFE_ENTRY_PATH"); return true; },
     );
 
-    assert.deepEqual(await readPublishedDigests(layout).catch(() => []), []);
+    assert.deepEqual(await readPublishedDigests(layout), []);
     assert.deepEqual(await readPublishedDigests(layout), [], "rejection must not publish a package");
     assert.deepEqual(await readdir(layout.staging), [], "rejection must remove the staging transaction");
   } finally {
@@ -219,7 +221,7 @@ test("a duplicate archive entry path is rejected (never silently overwritten)", 
           layout: instanceLayout,
           workspaceId: WORKSPACE_ID,
         }),
-      (error: unknown) => error instanceof AgentPluginInstallError && error.code === "DUPLICATE_ENTRY",
+      (error: unknown) => { assert.ok(error instanceof AgentPluginInstallError); assert.equal(error.code, "DUPLICATE_ENTRY"); return true; },
     );
     assert.deepEqual(await readPublishedDigests(layout), [], "rejection must not publish a package");
     assert.deepEqual(await readdir(layout.staging), [], "rejection must remove the staging transaction");
@@ -246,7 +248,7 @@ test("a file exceeding the declared per-file size cap is rejected", async () => 
           layout: instanceLayout,
           workspaceId: WORKSPACE_ID,
         }),
-      (error: unknown) => error instanceof AgentPluginInstallError && error.code === "FILE_TOO_LARGE",
+      (error: unknown) => { assert.ok(error instanceof AgentPluginInstallError); assert.equal(error.code, "FILE_TOO_LARGE"); return true; },
     );
     assert.deepEqual(await readPublishedDigests(layout), [], "rejection must not publish a package");
     assert.deepEqual(await readdir(layout.staging), [], "rejection must remove the staging transaction");
@@ -293,7 +295,7 @@ test("a decompression bomb (actual bytes exceed the declared size) is caught whi
           layout: instanceLayout,
           workspaceId: WORKSPACE_ID,
         }),
-      (error: unknown) => error instanceof AgentPluginInstallError && error.code === "DECOMPRESSION_BOMB",
+      (error: unknown) => { assert.ok(error instanceof AgentPluginInstallError); assert.equal(error.code, "DECOMPRESSION_BOMB"); return true; },
     );
     assert.equal(chunksConsumed, 17, "stop at the first chunk crossing the 16 MiB cap");
     assert.equal(streamClosed, true, "the decompressor must be closed on early rejection");
@@ -323,7 +325,7 @@ test("the total-extracted-bytes cap is enforced across many small files (the 'ma
           layout: instanceLayout,
           workspaceId: WORKSPACE_ID,
         }),
-      (error: unknown) => error instanceof AgentPluginInstallError && error.code === "TOTAL_SIZE_EXCEEDED",
+      (error: unknown) => { assert.ok(error instanceof AgentPluginInstallError); assert.equal(error.code, "TOTAL_SIZE_EXCEEDED"); return true; },
     );
     assert.deepEqual(await readPublishedDigests(layout), [], "rejection must not publish a package");
     assert.deepEqual(await readdir(layout.staging), [], "rejection must remove the staging transaction");
@@ -354,7 +356,7 @@ test("the entry-count cap is enforced", async () => {
           layout: instanceLayout,
           workspaceId: WORKSPACE_ID,
         }),
-      (error: unknown) => error instanceof AgentPluginInstallError && error.code === "TOO_MANY_ENTRIES",
+      (error: unknown) => { assert.ok(error instanceof AgentPluginInstallError); assert.equal(error.code, "TOO_MANY_ENTRIES"); return true; },
     );
     assert.equal(streamsOpened, 0, "over-cap archives must be refused before any content is extracted");
     assert.deepEqual(await readPublishedDigests(layout), [], "rejection must not publish a package");
@@ -387,7 +389,7 @@ test("a SHA-256 digest mismatch is rejected before any extraction is attempted",
           layout: instanceLayout,
           workspaceId: WORKSPACE_ID,
         }),
-      (error: unknown) => error instanceof AgentPluginInstallError && error.code === "DIGEST_MISMATCH",
+      (error: unknown) => { assert.ok(error instanceof AgentPluginInstallError); assert.equal(error.code, "DIGEST_MISMATCH"); return true; },
     );
     assert.equal(extractionAttempted, false, "extraction must never run against unverified bytes");
   } finally {
@@ -486,7 +488,7 @@ test("an in-flight install recovers when another install publishes the same dige
     assert.equal((await stat(loser.packageRoot)).mode & 0o777, 0o555);
   } finally {
     release();
-    await losingInstall?.catch(() => undefined);
+    await Promise.allSettled([losingInstall]);
     await forceRemove(cwd);
   }
 });
@@ -506,7 +508,7 @@ test("publication failure preserves an obstructing file and cleans all staging o
         catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
         yield* validPackageEntries();
       } },
-    }), (error: unknown) => error instanceof AgentPluginInstallError && error.code === "PUBLISH_FAILED");
+    }), (error: unknown) => { assert.ok(error instanceof AgentPluginInstallError); assert.equal(error.code, "PUBLISH_FAILED"); return true; });
     assert.equal(await readFile(finalRoot, "utf8"), "existing file");
     assert.deepEqual(await readPublishedDigests(layout), [digest]);
     assert.deepEqual(await readdir(layout.staging), []);
@@ -515,24 +517,26 @@ test("publication failure preserves an obstructing file and cleans all staging o
   }
 });
 
-test("a publication permission failure without a concurrent winner is still rejected", async (t) => {
-  if (process.platform === "win32" || process.getuid?.() === 0) {
-    t.skip("requires Unix write permissions enforced for a non-root user");
-    return;
-  }
+test("a publication permission failure without a concurrent winner is still rejected", async () => {
   const { cwd, instanceLayout, layout } = await freshLayout();
   try {
     const archive = new Uint8Array(Buffer.from("archive-bytes-publication-denied"));
     const digest = createHash("sha256").update(archive).digest("hex");
-    await assert.rejects(installAgentPlugin({
+    const denied = Object.assign(new Error("publication permission denied"), { code: "EACCES" });
+    // Refuse only the lifecycle's publication port; extraction and cleanup stay on the real filesystem.
+    const lifecycle = createTovuAgentPluginLifecycle({ layout: instanceLayout }, {
+      filesystem: { ...filesystem, rename: async () => { throw denied; } },
+    });
+    await assert.rejects(lifecycle.installAgentPlugin({
       archive, expectedSha256: digest, layout: instanceLayout, workspaceId: WORKSPACE_ID,
-      archiveReader: { async *entries() {
-        await mkdir(layout.pluginPackagesDir({ pluginId: "ui-ux-design" }), { recursive: true });
-        await chmod(layout.pluginPackagesDir({ pluginId: "ui-ux-design" }), 0o555);
-        yield* validPackageEntries();
-      } },
-    }), (error: unknown) => error instanceof AgentPluginInstallError && error.code === "PUBLISH_FAILED"
-      && (error.cause as NodeJS.ErrnoException).code === "EACCES");
+      archiveReader: reader(validPackageEntries()),
+    }), (error: unknown) => {
+      assert.ok(error instanceof AgentPluginInstallError);
+      assert.equal(error.code, "PUBLISH_FAILED");
+      assert.equal(error.cause, denied);
+      assert.equal((error.cause as NodeJS.ErrnoException).code, "EACCES");
+      return true;
+    });
     assert.deepEqual(await readPublishedDigests(layout), [], "permission denial must not masquerade as a successful publication");
     assert.deepEqual(await readdir(layout.staging), []);
   } finally {
@@ -555,7 +559,7 @@ test("a missing plugin.json is rejected", async () => {
           layout: instanceLayout,
           workspaceId: WORKSPACE_ID,
         }),
-      (error: unknown) => error instanceof AgentPluginInstallError && error.code === "MANIFEST_MISSING",
+      (error: unknown) => { assert.ok(error instanceof AgentPluginInstallError); assert.equal(error.code, "MANIFEST_MISSING"); return true; },
     );
     assert.deepEqual(await readPublishedDigests(layout), [], "rejection must not publish a package");
     assert.deepEqual(await readdir(layout.staging), [], "rejection must remove the staging transaction");
@@ -579,7 +583,7 @@ test("a manifest that fails Agent Plugins grammar validation is rejected", async
           layout: instanceLayout,
           workspaceId: WORKSPACE_ID,
         }),
-      (error: unknown) => error instanceof AgentPluginInstallError && error.code === "MANIFEST_INVALID",
+      (error: unknown) => { assert.ok(error instanceof AgentPluginInstallError); assert.equal(error.code, "MANIFEST_INVALID"); return true; },
     );
     assert.deepEqual(await readPublishedDigests(layout), [], "rejection must not publish a package");
     assert.deepEqual(await readdir(layout.staging), [], "rejection must remove the staging transaction");
@@ -808,7 +812,20 @@ test("CLOSED: a layout never derived from forWorkspace() at all -- arbitrary str
   }
 });
 
+test("publication checks propagate unreadable package directories instead of reporting an empty install", async () => {
+  const { cwd, layout } = await freshLayout();
+  try {
+    const packagesDir = layout.pluginPackagesDir({ pluginId: "ui-ux-design" });
+    await mkdir(path.dirname(packagesDir), { recursive: true });
+    await writeFile(packagesDir, "a file cannot be listed as a directory");
+    await assert.rejects(() => readPublishedDigests(layout), { code: "ENOTDIR" });
+  } finally {
+    await forceRemove(cwd);
+  }
+});
+
 async function readPublishedDigests(layout: ReturnType<AgentPluginLayout["forWorkspace"]>): Promise<string[]> {
   try { return await readdir(layout.pluginPackagesDir({ pluginId: "ui-ux-design" })); }
-  catch (error) { if (error && typeof error === "object" && "code" in error && error.code === "ENOENT") return []; throw error; }
+  // Native readdir rejects with an errno Error; only a missing directory means no publication.
+  catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return []; throw error; }
 }

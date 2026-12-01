@@ -14,7 +14,16 @@ import { contributeMailProviders, defaultCredentialLabel, parseMailAdaptersFile 
 const TOVU_MAILER = {
   capabilities: () => ({ driver: "fixture", supportsIdempotencyKey: false, supportsWebhookFeedback: false, maxBatchSize: 1, supportsAttachments: false }),
   send: async (_message: unknown, options: { idempotencyKey: string }) => ({ ok: true as const, providerMessageId: `sent:${options.idempotencyKey}`, acceptedAt: "2026-10-21T00:00:00.000Z" }),
-  sendBatch: async () => [],
+  sendBatch: async (messages: readonly unknown[], options: { idempotencyKey: string }) => {
+    assert.deepEqual(messages, [
+      { workspaceId: "ws", to: { email: "a@b.c" }, from: { email: "f@b.c" }, subject: "first" },
+      { workspaceId: "ws", to: { email: "c@b.c" }, from: { email: "f@b.c" }, subject: "second" },
+    ]);
+    assert.deepEqual(options, { idempotencyKey: "two-messages", workspaceId: "ws", sourceContext: { module: "m" }, timeoutMs: 1234 });
+    return messages.map((_message, index) => ({
+      ok: true as const, providerMessageId: `batch:${options.idempotencyKey}:${index}`, acceptedAt: "2026-10-21T00:00:00.000Z",
+    }));
+  },
 };
 
 const PARSER = { verify: () => true, parse: () => [] };
@@ -82,8 +91,19 @@ test("contributeMailProviders registers a v1 adapter as a hosted provider whose 
   assert.deepEqual(entry.provider.capabilities, { hosted: true, feedback: false, domainVerification: false });
   assert.deepEqual(entry.provider.credentialKeys, ["token", "baseUrl"]);
   const mailer = entry.provider.create({ credential: { token: "t" }, kit: { httpClient: { send: async () => { throw new Error("unused"); } } } });
+  assert.deepEqual(mailer.capabilities({}), { driver: "fixture", supportsIdempotencyKey: false, supportsWebhookFeedback: false, maxBatchSize: 1, supportsAttachments: false });
   const sent = await mailer.send({ message: { workspaceId: "ws", to: { email: "a@b.c" }, from: { email: "f@b.c" }, subject: "s" }, idempotencyKey: "k", workspaceId: "ws", sourceContext: { module: "m" } });
   assert.deepEqual(sent, { ok: true, providerMessageId: "sent:k", acceptedAt: "2026-10-21T00:00:00.000Z" });
+  const batch = await mailer.sendBatch({
+    messages: [
+      { workspaceId: "ws", to: { email: "a@b.c" }, from: { email: "f@b.c" }, subject: "first" },
+      { workspaceId: "ws", to: { email: "c@b.c" }, from: { email: "f@b.c" }, subject: "second" },
+    ], idempotencyKey: "two-messages", workspaceId: "ws", sourceContext: { module: "m" },
+  }, { timeoutMs: 1234 });
+  assert.deepEqual(batch, [
+    { ok: true, providerMessageId: "batch:two-messages:0", acceptedAt: "2026-10-21T00:00:00.000Z" },
+    { ok: true, providerMessageId: "batch:two-messages:1", acceptedAt: "2026-10-21T00:00:00.000Z" },
+  ]);
 });
 
 test("contributeMailProviders keeps a v2 module's declared capabilities and feedback parser", () => {

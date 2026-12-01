@@ -1,9 +1,8 @@
 import { AgentPluginUploadError } from "@jini-ai/agent-plugins/site/install-upload";
-import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, readdir, readFile, writeFile, mkdir } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, writeFile, mkdir, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -28,15 +27,10 @@ const manifest = (name: string, version = "1.0.0") =>
 
 async function withLayout<T>(fn: (layout: ReturnType<typeof resolveAgentPluginLayout>) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(path.join(tmpdir(), "tovu-install-upload-test-"));
-  // The activation reader's filesystem effects resolve the plugins root from the process env, so
-  // the env must point at the temp root too, not only the layout passed in.
-  const previous = process.env.TOVU_AGENT_PLUGINS_DIR;
-  process.env.TOVU_AGENT_PLUGINS_DIR = dir;
+  // Activation effects take the explicit workspace root; keep this fixture out of process.env.
   try {
-    return await fn(resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }));
+    return await fn(resolveAgentPluginLayout({ siteDir: dir }, { env: { TOVU_AGENT_PLUGINS_DIR: dir } }));
   } finally {
-    if (previous === undefined) delete process.env.TOVU_AGENT_PLUGINS_DIR;
-    else process.env.TOVU_AGENT_PLUGINS_DIR = previous;
     await forceRemove(dir);
   }
 }
@@ -59,9 +53,10 @@ test("a macOS-style folder zip installs from inside its one folder, switched off
     assert.equal(plugin.pluginId, "notes");
     assert.deepEqual(plugin.files, ["plugin.json", "skills/notes/SKILL.md"]);
     const record = JSON.parse(await readFile(path.join(layout.forWorkspace({ workspaceId: WORKSPACE }).root, "activations.json"), "utf8")).plugins.notes;
-    assert.equal(record?.enabled, false);
-    assert.equal(record?.origin, "operator-installed");
-    assert.equal(record?.updatedBy, "owner");
+    assert.ok(record);
+    assert.equal(record.enabled, false);
+    assert.equal(record.origin, "operator-installed");
+    assert.equal(record.updatedBy, "owner");
 
     const again = await install(layout, archive);
     assert.equal(again.alreadyInstalled, true);
@@ -74,7 +69,7 @@ test("a different package under an installed id is refused, and the first stays 
     await install(layout, await buildZipFixture([{ path: "plugin.json", content: manifest("notes", "1.0.0") }]));
     await assert.rejects(
       install(layout, await buildZipFixture([{ path: "plugin.json", content: manifest("notes", "2.0.0") }])),
-      (error: unknown) => error instanceof AgentPluginUploadError && error.code === "PLUGIN_ID_TAKEN",
+      (error: unknown) => { assert.ok(error instanceof AgentPluginUploadError); assert.equal(error.code, "PLUGIN_ID_TAKEN"); return true; },
     );
     const packagesDir = layout.forWorkspace({ workspaceId: WORKSPACE }).pluginPackagesDir({ pluginId: "notes" });
     assert.equal((await readdir(packagesDir)).length, 1);
@@ -94,13 +89,15 @@ test("refusals: digest, missing or ambiguous manifest, unreadable bytes, symlink
       [await buildZipFixture([{ path: "plugin.json", content: manifest("linky") }, { path: "l", content: "/etc", mode: 0o120777 }]), undefined, "SYMLINK_ENTRY_REJECTED"],
     ];
     for (const [archive, digest, code] of cases) {
-      await assert.rejects(install(layout, archive, digest), (error: unknown) =>
-        (error instanceof AgentPluginInstallError || error instanceof AgentPluginUploadError) && error.code === code, code);
+      await assert.rejects(install(layout, archive, digest), (error: unknown) => {
+        assert.ok(error instanceof AgentPluginInstallError || error instanceof AgentPluginUploadError);
+        assert.equal(error.code, code);
+        return true;
+      }, code);
     }
     // Nothing was published by any refusal.
     const root = layout.forWorkspace({ workspaceId: WORKSPACE }).root;
-    const entries = await readdir(root).catch(() => [] as string[]);
-    assert.equal(entries.includes("linky") ? (await readdir(path.join(root, "linky"))).includes("package") : false, false);
+    await assert.rejects(() => stat(path.join(root, "linky", "package")), { code: "ENOENT" });
   });
 });
 
@@ -143,8 +140,9 @@ test("preview refuses oversized or unverified bytes before opening the archive",
   let opened = 0;
   const archiveReader = { async *entries() { opened++; } };
   const base = { workspaceId: WORKSPACE, actor: "owner", expectedSha256: "f".repeat(64) };
-  await assert.rejects(() => previewUploadedAgentPlugin({ ...base, archive: Buffer.from("bad digest") }, { archiveReader, layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }) }), (e: unknown) => e instanceof AgentPluginInstallError && e.code === "DIGEST_MISMATCH");
-  await assert.rejects(() => previewUploadedAgentPlugin({ ...base, archive: new Uint8Array(32 * 1024 * 1024 + 1) }, { archiveReader, layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }) }), (e: unknown) => e instanceof AgentPluginInstallError && e.code === "ARCHIVE_TOO_LARGE");
+  const layout = resolveAgentPluginLayout({ siteDir: tmpdir() }, { env: {} });
+  await assert.rejects(() => previewUploadedAgentPlugin({ ...base, archive: Buffer.from("bad digest") }, { archiveReader, layout }), (e: unknown) => { assert.ok(e instanceof AgentPluginInstallError); assert.equal(e.code, "DIGEST_MISMATCH"); return true; });
+  await assert.rejects(() => previewUploadedAgentPlugin({ ...base, archive: new Uint8Array(32 * 1024 * 1024 + 1) }, { archiveReader, layout }), (e: unknown) => { assert.ok(e instanceof AgentPluginInstallError); assert.equal(e.code, "ARCHIVE_TOO_LARGE"); return true; });
   assert.equal(opened, 0);
 });
 
@@ -158,7 +156,7 @@ test("replacement refuses enabled, bundled and undetermined activation without t
     for (const [enabled, origin, code] of [[true, "operator-installed", "PLUGIN_ENABLED"], [false, "bundled", "PLUGIN_BUNDLED"]] as const) {
       await agentPluginActivations.setAgentPluginActivation({ workspaceRoot, pluginId: "notes", enabled, actor: "owner" }, { origin });
       const before = await readFile(path.join(workspaceRoot, "activations.json"), "utf8");
-      await assert.rejects(() => installUploadedAgentPlugin(required, { layout }), (e: unknown) => e instanceof AgentPluginUploadError && e.code === code);
+      await assert.rejects(() => installUploadedAgentPlugin(required, { layout }), (e: unknown) => { assert.ok(e instanceof AgentPluginUploadError); assert.equal(e.code, code); return true; });
       assert.equal(await readFile(path.join(workspaceRoot, "activations.json"), "utf8"), before);
     }
     const activationPath = path.join(workspaceRoot, "activations.json");

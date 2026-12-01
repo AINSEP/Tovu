@@ -27,12 +27,8 @@ const WORKSPACE = "workspace-local";
 
 async function boundLifecycle(t: TestContext, optional: { hostOverlaysDir?: string } = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), "tovu-lifecycle-binding-"));
-  const previous = process.env.TOVU_AGENT_PLUGINS_DIR;
-  process.env.TOVU_AGENT_PLUGINS_DIR = dir;
-  t.after(async () => {
-    if (previous === undefined) delete process.env.TOVU_AGENT_PLUGINS_DIR; else process.env.TOVU_AGENT_PLUGINS_DIR = previous;
-    await forceRemove(dir);
-  });
+  // The bound lifecycle and activation effects receive explicit roots, so no ambient override is needed.
+  t.after(() => forceRemove(dir));
   const layout = resolveAgentPluginLayout({ siteDir: process.cwd() }, { env: { TOVU_AGENT_PLUGINS_DIR: dir } });
   return { dir, layout, lifecycle: createTovuAgentPluginLifecycle({ layout }, { bundledSourceRoot: bundledAgentPluginsDir(), ...optional }) };
 }
@@ -107,8 +103,7 @@ for (const maturity of ['untested', 'soon', undefined] as const) {
       const packed = await packedNotes(dir, lifecycle, maturity);
       await lifecycle.installAgentPlugin({ archive: packed.bytes, expectedSha256: packed.sha256, archiveReader: lifecycle.createBundledSourceArchiveReader(), layout, workspaceId: WORKSPACE });
       const result = await lifecycle.resolveAgentPluginRefs({ pluginRefIds: ['notes'], workspaceLayout: layout.forWorkspace({ workspaceId: WORKSPACE }) }, { deliveryMode: deliveryMode });
-      assert.equal(result.ok, true);
-      if (!result.ok) return;
+      assert.ok(result.ok);
       assert.equal(result.promptPrefix.includes("Before saving keys or acting with this plugin"), maturity !== undefined);
       if (deliveryMode === 'inject') assert.match(result.promptPrefix, /Write things down/);
     });
@@ -136,8 +131,7 @@ async function installedNotes(t: TestContext, optional: { maturity?: 'untested';
 test("inject run references put maturity first, then the overlay GUIDANCE, then the plugin's section", async t => {
   const { lifecycle, workspace } = await installedNotes(t, { maturity: 'untested' });
   const result = await lifecycle.resolveAgentPluginRefs({ pluginRefIds: ['notes'], workspaceLayout: workspace }, { deliveryMode: 'inject' });
-  assert.equal(result.ok, true);
-  if (!result.ok) return;
+  assert.ok(result.ok);
   const caution = result.promptPrefix.indexOf("Before saving keys or acting with this plugin");
   const host = result.promptPrefix.indexOf("HOST RULES");
   const skill = result.promptPrefix.indexOf("Write things down");
@@ -147,22 +141,22 @@ test("inject run references put maturity first, then the overlay GUIDANCE, then 
 test("pointer run references add no overlay guidance (the tool call carries it); a selected skill in pointer mode does", async t => {
   const { lifecycle, workspace } = await installedNotes(t);
   const pointer = await lifecycle.resolveAgentPluginRefs({ pluginRefIds: ['notes'], workspaceLayout: workspace }, { deliveryMode: 'pointer' });
-  assert.equal(pointer.ok, true);
-  assert.equal(pointer.ok && pointer.promptPrefix.includes("HOST RULES"), false);
+  assert.ok(pointer.ok);
+  assert.equal(pointer.promptPrefix.includes("HOST RULES"), false);
   const skill = await lifecycle.resolveAgentPluginGuidance({ pluginRefIds: ['notes'], workspaceLayout: workspace }, { deliveryMode: 'pointer', skill: 'notes' });
-  assert.equal(skill.ok && skill.promptPrefix.includes("HOST RULES"), true);
+  assert.ok(skill.ok);
+  assert.equal(skill.promptPrefix.includes("HOST RULES"), true);
 });
 
 test("a host/ file is appended after the owner's default section, and a missing one refuses like a missing plugin file", async t => {
   const { lifecycle, workspace } = await installedNotes(t);
   const result = await lifecycle.resolveAgentPluginGuidance({ pluginRefIds: ['notes'], workspaceLayout: workspace }, { deliveryMode: 'inject', file: 'host/filing.md' });
-  assert.equal(result.ok, true);
-  if (!result.ok) return;
+  assert.ok(result.ok);
   assert.ok(result.promptPrefix.indexOf("Write things down") < result.promptPrefix.indexOf("Host file host/filing.md for Agent Plugin 'notes':\nFILING"), result.promptPrefix);
   for (const file of ['host/missing.md', 'host/../GUIDANCE.md']) {
     const refused = await lifecycle.resolveAgentPluginGuidance({ pluginRefIds: ['notes'], workspaceLayout: workspace }, { deliveryMode: 'inject', file });
-    assert.equal(refused.ok, false, file);
-    assert.equal(!refused.ok && refused.reason.includes('../'), false);
+    assert.ok(!refused.ok, file);
+    assert.equal(refused.reason.includes('../'), false);
   }
 });
 
@@ -181,8 +175,7 @@ test('explicit read-only discovery loads an off plugin and its host guidance whi
   await explicitRootAgentPluginActivations.setAgentPluginActivation({ workspaceRoot: workspace.root, pluginId: 'notes', enabled: false, actor: 'owner' });
   const result = await lifecycle.resolveAgentPluginGuidance({ pluginRefIds: ['notes'], workspaceLayout: workspace },
     { deliveryMode: 'inject', allowInactiveGuidance: true });
-  assert.equal(result.ok, true);
-  if (!result.ok) return;
+  assert.ok(result.ok);
   assert.match(result.promptPrefix, /installed, off/);
   assert.match(result.promptPrefix, /tools are unavailable/);
   assert.match(result.promptPrefix, /HOST RULES/);
@@ -193,8 +186,8 @@ test('explicit read-only discovery loads an off plugin and its host guidance whi
 test("a plugin without an overlay keeps the owner's prefix unchanged", async t => {
   const bare = await installedNotes(t, { overlay: false });
   const result = await bare.lifecycle.resolveAgentPluginRefs({ pluginRefIds: ['notes'], workspaceLayout: bare.workspace }, { deliveryMode: 'inject' });
-  assert.equal(result.ok, true);
-  if (result.ok) assert.match(result.promptPrefix, /^<<AGENT_PLUGIN pluginId="notes">>\n---\nname: notes/);
+  assert.ok(result.ok);
+  assert.match(result.promptPrefix, /^<<AGENT_PLUGIN pluginId="notes">>\n---\nname: notes/);
 });
 
 test("pure helpers delegate unchanged: entry paths, digest ledgers, archive cap and ranking", async t => {
@@ -225,8 +218,8 @@ test("uninstall preview and uninstall go through the caller's layout", async t =
   const packed = await packedNotes(dir, lifecycle);
   await lifecycle.installAgentPlugin({ archive: packed.bytes, expectedSha256: packed.sha256, archiveReader: lifecycle.createBundledSourceArchiveReader(), layout, workspaceId: WORKSPACE });
   const preview = await lifecycle.previewAgentPluginUninstall({ layout, workspaceId: WORKSPACE, pluginId: "notes" });
-  assert.equal(preview.pluginId, "notes");
-  await lifecycle.uninstallAgentPlugin({ layout, workspaceId: WORKSPACE, pluginId: "notes", ...("previewToken" in preview ? { previewToken: preview.previewToken } : {}) } as Parameters<typeof lifecycle.uninstallAgentPlugin>[0]);
+  assert.deepEqual(preview, { pluginId: "notes", versions: ["1.0.0"], archiveDigests: [packed.sha256] });
+  await lifecycle.uninstallAgentPlugin({ layout, workspaceId: WORKSPACE, pluginId: "notes" }, { confirmedPreview: preview });
   assert.deepEqual(await lifecycle.listInstalledPlugins({ workspaceRoot: layout.forWorkspace({ workspaceId: WORKSPACE }).root }), []);
 });
 
@@ -238,7 +231,7 @@ test("trusted-package lookup reports switched-off packages to onInactive", async
   const inactive: string[] = [];
   const verdicts = await lifecycle.findTrustedPluginPackages({ workspaceId: WORKSPACE, filename: "plugin.json", contribution: "test seams", requireActive: true, onInactive: async plugin => { inactive.push(plugin.pluginId); } });
   assert.deepEqual(inactive, ["notes"]);
-  assert.equal(verdicts.some(verdict => "trusted" in verdict), false, "a switched-off package is never trusted");
+  assert.deepEqual(verdicts, [], "a switched-off package contributes no trusted or refused package verdict");
 });
 
 test("a seeded bundled plugin refuses uninstall with Tovu's disable recovery, and retirement with nothing retired is a no-op", async t => {
@@ -293,7 +286,7 @@ test("a trusted bundled package's files and modules are read through the binding
   await writeFile(path.join(pkg, "seam.mjs"), "export default { answer: 42 };\n");
   await lifecycle.seedBundledAgentPlugins({ layout, workspaceId: WORKSPACE, sourceRoot });
   const verdicts = await lifecycle.findTrustedPluginPackages({ workspaceId: WORKSPACE, filename: "seam.json", contribution: "test seams", requireActive: false });
-  const trusted = verdicts.flatMap(verdict => "trusted" in verdict ? [verdict.trusted] : []);
+  const trusted = verdicts.map(verdict => { assert.ok("trusted" in verdict); return verdict.trusted; });
   assert.deepEqual(trusted.map(plugin => plugin.pluginId), ["seam-bundled"], JSON.stringify(verdicts));
   assert.equal(JSON.parse(String(await lifecycle.readTrustedPluginFile({ plugin: trusted[0]!, filename: "seam.json" }))).hello, "world");
   assert.deepEqual(await lifecycle.importContainedModule({ plugin: trusted[0]!, modulePath: "seam.mjs" }), { exported: { answer: 42 } });

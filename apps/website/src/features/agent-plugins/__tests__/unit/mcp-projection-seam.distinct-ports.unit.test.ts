@@ -106,7 +106,9 @@ test('composition preview and the approved provision grant revalidate with the h
   const agentPlugins = pluginHost(f, ports, { resolveServers: false });
   const preview = await agentPlugins.previewEnableAccess!({ pluginId: 'images' });
   assert.deepEqual(Object.keys(JSON.parse(preview.key)[0].expected)[0], 'provisionedByPluginId', 'preview used the host snapshot');
-  assert.ok(calls.includes('validateToolNames') && calls.includes('readToolGrants') && calls.includes('admissionRevision'));
+  assert.ok(calls.includes('validateToolNames'));
+  assert.ok(calls.includes('readToolGrants'));
+  assert.ok(calls.includes('admissionRevision'));
   const before = calls.length;
   // A Tovu snapshot here would differ byte-for-byte and refuse the approval ("declaration or access changed").
   await agentPlugins.provisionMcp({ pluginId: 'images', principalId: 'owner' }, { approvedEnable: true, approvedEnableKey: preview.key });
@@ -121,8 +123,18 @@ test('the composed classifier keeps host validation identity through the preview
   const f = await store(t);
   const failure = new HostValidation('host rejects these tool names');
   const { ports } = hostPorts({ validateToolNames: () => { throw failure; } });
-  await assert.rejects(pluginHost(f, ports).previewEnableAccess!({ pluginId: 'images' }), (error: unknown) =>
-    error instanceof ToolInputError && error.message === `The plugin's combined tool grant cannot be saved: ${failure.message}. Review its tool selection with external_mcp_save before enabling it.`);
+  await assert.rejects(pluginHost(f, ports).previewEnableAccess!({ pluginId: 'images' }), (error: unknown) => {
+    assert.ok(error instanceof ToolInputError);
+    assert.equal(error.message, `The plugin's combined tool grant cannot be saved: ${failure.message}. Review its tool selection with external_mcp_save before enabling it.`);
+    return true;
+  });
+});
+
+test('the composed preview preserves an unexpected host validator error unchanged', async t => {
+  const f = await store(t);
+  const failure = new Error('host storage unavailable');
+  const { ports } = hostPorts({ validateToolNames: () => { throw failure; } });
+  await assert.rejects(pluginHost(f, ports).previewEnableAccess!({ pluginId: 'images' }), error => error === failure);
 });
 
 test('sign-in eligibility uses the host credential projection, not Tovu default', async t => {
@@ -147,6 +159,10 @@ test('status and stored-credential reads use the host pure projections', async (
   assert.equal(statuses.get('images'), 'needs_reauth');
   const control = await loadAgentPluginConnectionStatuses({ workspaceId: 'site', mcp: { listByWorkspaceId: async () => [row] } });
   assert.equal(control.get('images'), 'connected');
+  const delegated = hostPorts();
+  const forwarded = await loadAgentPluginConnectionStatuses({ workspaceId: 'site', mcp: { listByWorkspaceId: async () => [row] }, ...delegated.ports });
+  assert.equal(forwarded.get('images'), 'connected');
+  assert.ok(delegated.calls.includes('oauthStatus'), 'the supplied host projection is invoked even when it delegates canonical meaning');
   const unsigned = { authMode: 'oauth' as const, sealedOAuth: null, oauthStatus: null };
   assert.equal(hasStoredAgentPluginCredential({ row: unsigned, projections: agentPluginMcpPortsOf({}).projections }), false);
   assert.equal(hasStoredAgentPluginCredential({ row: unsigned, projections: agentPluginMcpPortsOf(hostPorts({ hasStaticAccessToken: () => true }).ports).projections }), true);
