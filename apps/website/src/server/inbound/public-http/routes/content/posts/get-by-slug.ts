@@ -5,7 +5,7 @@ import type { Express } from "express";
 import { contentPostGetRoute, type ContentPostGetRouteDeps } from "@jini-ai/cms/public-http/routes/content/posts/get-by-slug";
 import { getPresentationSettings, PresentationSettingsNotFoundError } from "@jini-ai/cms/presentation";
 import { createMemberAccessResolver, resolvePostMemberAccess } from "@jini-ai/user-management/members/access-resolver";
-import type { MemberAccessResolver } from "@jini-ai/user-management/members/ports";
+import type { MemberContext } from "@jini-ai/user-management/members/types";
 import type { RouteRegistrar } from "#src/server/routes/types";
 import { mountPublicJsonRoute } from "../../../../admin-http/admin-json-route-ports.js";
 import { MEMBER_SESSION_COOKIE } from "../../../http/members.js";
@@ -15,9 +15,6 @@ import { MEMBER_SESSION_COOKIE } from "../../../http/members.js";
  * `contentPostGetRoute` (see its file doc for the member gate and the `private, no-store` answer).
  * This file owns the member session cookie, the member access resolver and the visitor copy of the 500.
  */
-
-/** The context `resolveContext` answered, handed back to `decide` unchanged. */
-type MemberContext = Parameters<MemberAccessResolver["decide"]>[0]["context"];
 
 /** Placeholder for a request-bound dep at mount time; `requestDeps` replaces it on every request. */
 const boundPerRequest = (): never => { throw new Error("bound per request by requestDeps"); };

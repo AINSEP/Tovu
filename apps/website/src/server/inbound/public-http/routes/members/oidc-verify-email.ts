@@ -1,6 +1,6 @@
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { captureMemberSignedIn, observeMemberSignInFailure } from "./analytics.js";
-import type { Express, Request, Response, RequestHandler } from "express";
+import type { Express } from "express";
 import { bindMemberOidcVerifyEmailRoute, verifyMemberOidcRouteOutcome, type MemberOidcVerifyEmailRouteDeps } from "@jini-ai/cms/public-http/routes/members/oidc-verify-email";
 import { readOidcEmailProof, verifyMemberOidcEmailProof } from "@jini-ai/user-management/member-login/oidc-request";
 import { resolveClientIp } from "#src/contracts/core/rate-limit/rate-limit";
@@ -10,7 +10,7 @@ import { checkMemberPost, toPublicMembersWriteServiceDeps } from "./deps.js";
 import { MEMBER_AUTH_FAILURE, memberSessionCookie } from "./complete-sign-in.js";
 import { memberLoginCallbackUrl } from "@jini-ai/user-management/member-login/oidc-login";
 import { MEMBER_OIDC_PROOF_COOKIE, memberOidcContext, memberOidcCookieHeader,
-  memberOidcHeaders, memberOidcProviderId, memberOidcRefusal, uniqueMemberCookie, type MemberOidcRouteDeps } from "./oidc-deps.js";
+  memberOidcHeaders, memberOidcPreflightApp, memberOidcProviderId, memberOidcRefusal, uniqueMemberCookie, type MemberOidcHttpRequest, type MemberOidcRouteDeps } from "./oidc-deps.js";
 
 /**
  * @file Tovu's binding of the PUBLIC member OIDC email-proof route. The route itself is the Jini spec
@@ -25,11 +25,11 @@ import { MEMBER_OIDC_PROOF_COOKIE, memberOidcContext, memberOidcCookieHeader,
  */
 export const registerMemberOidcVerifyEmailRoute = ({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: MemberOidcRouteDeps }, _options = {}): void =>
   ((binding) => mountPublicRawRoute<MemberOidcVerifyEmailRouteDeps>({ errors,
-    app: Object.assign(Object.create(app), { post: (path: string, handler: RequestHandler) => app.post(path, (req, res, next) => binding.preflight({ req, res }, () => handler(req, res, next))) }),
+    app: memberOidcPreflightApp({ app, method: binding.spec.method, preflight: binding.preflight }),
     spec: binding.spec, deps: binding.deps, failure: MEMBER_AUTH_FAILURE, workspaceId: deps.members.workspaceId,
-  }, { requestDeps: ({ req, deps: base }) => binding.requestDeps({ request: { req, res: req.res! }, deps: base }) }))(
-    bindMemberOidcVerifyEmailRoute({
-      writeHeaders: ({ res }: { req: Request; res: Response }) => memberOidcHeaders({ res }),
+  }, { requestDeps: ({ req, res, deps: base }) => binding.requestDeps({ request: { req, res }, deps: base }) }))(
+    bindMemberOidcVerifyEmailRoute<MemberOidcHttpRequest>({
+      writeHeaders: memberOidcHeaders,
       observe: ({ req, res }) => observeMemberSignInFailure({ deps: deps.members, request: req, response: res, method: "oidc" }),
       check: ({ req, res }) => checkMemberPost({ req, res, deps: deps.members }),
       deps: {

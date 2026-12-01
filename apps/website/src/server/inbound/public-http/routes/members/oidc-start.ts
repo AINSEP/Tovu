@@ -6,7 +6,9 @@ import { beginOidcLogin, memberLoginCallbackUrl } from "@jini-ai/user-management
 import { MemberLoginError } from "@jini-ai/user-management/server";
 import { mountPublicRawRoute } from "#src/server/inbound/admin-http/admin-raw-route-ports";
 import { MEMBER_AUTH_FAILURE } from "./complete-sign-in.js";
-import { memberOidcContext, memberOidcCookieHeader, memberOidcErrorLocation, memberOidcGetApp,
+import { captureMemberSignInFailure, observeMemberSignInFailure } from "./analytics.js";
+import { checkMemberWorkspace } from "./deps.js";
+import { memberOidcContext, memberOidcCookieHeader, memberOidcErrorLocation, memberOidcHeaders, memberOidcPreflightApp,
   type MemberOidcRouteDeps } from "./oidc-deps.js";
 
 /**
@@ -30,7 +32,11 @@ export function registerMemberOidcStartRoute({ errors, app, deps }: { errors: Ro
     begin: boundPerRequest, onRequested: boundPerRequest, onFailed: boundPerRequest,
   };
   mountPublicRawRoute({ errors,
-    app: memberOidcGetApp({ app, deps: deps.members }),
+    app: memberOidcPreflightApp({ app, method: memberOidcStartRoute.method, preflight: ({ req, res }, run) => {
+      memberOidcHeaders({ res });
+      observeMemberSignInFailure({ deps: deps.members, request: req, response: res, method: "oidc" });
+      if (checkMemberWorkspace({ req, res, deps: deps.members })) return run();
+    } }),
     spec: memberOidcStartRoute,
     deps: mounted,
     failure: MEMBER_AUTH_FAILURE,
@@ -45,7 +51,7 @@ export function registerMemberOidcStartRoute({ errors, app, deps }: { errors: Ro
         return { authorizationUrl: result.authorizationUrl, callbackUrl, browserBinding: result.browserBinding };
       },
       onRequested: () => { void captureVisitorEvent({ deps: deps.members, request: req, name: "member_sign_in_requested", properties: { method: "oidc", realm: "member" } }); },
-      onFailed: () => { void captureVisitorEvent({ deps: deps.members, request: req, name: "member_sign_in_failed", properties: { method: "oidc", realm: "member", reasonClass: "authentication_failed" } }); },
+      onFailed: () => captureMemberSignInFailure({ deps: deps.members, request: req, method: "oidc" }),
     }),
   });
 }

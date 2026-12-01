@@ -30,7 +30,7 @@ import { resolveSiteDatabasePaths } from "#src/platform/site-dir/site-databases"
 import { resolveAgentPluginLayout } from "../../agent-plugins/layout.js";
 import { readTemplate } from "#src/platform/site-dir/read-template";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
-import { registerMediaRenditionRoute, registerMediaOriginalVideoRoute } from "#src/server/inbound/public-http/routes/site/media-rendition";
+import { registerPublicMediaRoutes } from "#src/server/inbound/public-http/routes/site/media-rendition";
 import { registerAdminMediaListRoute } from "#src/server/inbound/admin-http/routes/media/list";
 import type { MediaRenditionRouteDeps } from "#src/server/inbound/admin-http/routes/media/deps";
 import { prepareShareContent } from "../share-preparation.js";
@@ -159,7 +159,7 @@ for (const storage of ["local", "s3"] as const) test(`L3 ${storage}: share/impor
   } satisfies MediaRenditionRouteDeps;
   const app = express(); app.use((_req, res, next) => { res.locals.principal = { id: "recipient" }; next(); });
   registerAdminMediaListRoute({ errors: routeErrors, app, deps });
-  registerMediaRenditionRoute({ app, deps }); registerMediaOriginalVideoRoute({ app, deps });
+  registerPublicMediaRoutes({ app, deps });
   const base = await startTestServer(app, t);
   const listed = await (await fetch(`${base}/api/admin/v1/workspaces/${workspaceId}/media`)).json();
   assert.equal(listed.media.some((item: { kind: string }) => item.kind === "document"), false);
@@ -265,7 +265,7 @@ test("L3 forged ordinary rendition cannot expose a private document through anon
   const workspaceId = readTemplate({ templateId: "starter" }).seed.workspace.id;
   await registerTransform({ deps: { transformRepo: defaults.transformDefinitionRepo, clock: defaults.clock, idGen: defaults.idGen },
     input: { workspaceId, name: "public", params: { format: "png" }, owner: "core" } });
-  registerMediaRenditionRoute({ app, deps: { ...defaults, workspaceId, mediaAccessEvidence, postRepo: new InMemoryPostRepo({}, { mediaAccessEvidence }),
+  registerPublicMediaRoutes({ app, deps: { ...defaults, workspaceId, mediaAccessEvidence, postRepo: new InMemoryPostRepo({}, { mediaAccessEvidence }),
     memberSessionRepo: new InMemoryMemberSessionRepo(), memberSubscriptionRepo: new InMemoryMemberSubscriptionRepo(), memberTierRepo: new InMemoryMemberTierRepo(),
     mediaRepo: new SqliteMediaRepo({ store: imported }), assetBlobRepo: new SqliteAssetBlobRepo({ store: imported }), assetRenditionRepo: new SqliteAssetRenditionRepo({ store: imported }),
     blobStore: new LocalFsBlobStore({ rootDir: path.join(site.path, "uploads") }) } satisfies MediaRenditionRouteDeps });

@@ -1,12 +1,12 @@
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
-import type { Express, Request, Response, RequestHandler } from "express";
+import type { Express } from "express";
 import { nowIso } from "@jini-ai/core/primitives";
 import { bindMemberUnlinkIdentityRoute } from "@jini-ai/cms/public-http/routes/members/unlink-identity";
 import { unlinkMemberIdentity as jiniUnlinkMemberIdentity } from "@jini-ai/user-management/member-login/unlink-identity";
 import { mountPublicRawRoute } from "#src/server/inbound/admin-http/admin-raw-route-ports";
 import { checkMemberPost } from "./deps.js";
 import { MEMBER_AUTH_FAILURE, memberSessionCookie } from "./complete-sign-in.js";
-import { currentOidcMember, memberOidcHeaders, memberOidcProviderId, memberOidcRefusal, type MemberOidcRouteDeps } from "./oidc-deps.js";
+import { currentOidcMember, memberOidcHeaders, memberOidcPreflightApp, memberOidcProviderId, memberOidcRefusal, type MemberOidcHttpRequest, type MemberOidcRouteDeps } from "./oidc-deps.js";
 
 /**
  * @file Tovu's unlink lifecycle for the PUBLIC identity-unlink route (locks, fresh-session window, alternative
@@ -22,10 +22,10 @@ export const registerMemberUnlinkIdentityRoute = ({ errors, app, deps }: { error
   // A raw mount: the reissued member cookie is appended after any cookie an earlier handler set, as `res.append` did.
   ((binding) => mountPublicRawRoute({ errors,
     // The origin policy and the post-parse cap read the whole Express request, which a spec cannot see.
-    app: Object.assign(Object.create(app), { post: (path: string, handler: RequestHandler) => app.post(path, (req, res, next) => binding.preflight({ req, res }, () => handler(req, res, next))) }),
+    app: memberOidcPreflightApp({ app, method: binding.spec.method, preflight: binding.preflight }),
     spec: binding.spec, deps: binding.deps, failure: MEMBER_AUTH_FAILURE, workspaceId: deps.members.workspaceId,
-  }))(bindMemberUnlinkIdentityRoute({
-    writeHeaders: ({ res }: { req: Request; res: Response }) => memberOidcHeaders({ res }), observe: () => undefined,
+  }))(bindMemberUnlinkIdentityRoute<MemberOidcHttpRequest>({
+    writeHeaders: memberOidcHeaders, observe: () => undefined,
     check: ({ req, res }) => checkMemberPost({ req, res, deps: deps.members }),
     deps: {
       ipLimiter: { check: input => deps.members.passwordSignInPerIpLimiter.check(input) }, perMemberLimiter: { check: input => deps.members.passwordSetPerMemberLimiter.check(input) },

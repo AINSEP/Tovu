@@ -9,7 +9,7 @@ import { buildZipFixture } from '#src/features/agent-plugins/__tests__/fixtures/
 import { startTestServer } from '#src/server/__tests__/helpers/http-test-server';
 import { downloadDocuments } from '#src/features/media/__tests__/download-documents.fixture';
 import { libraryFixture } from '#src/features/media/__tests__/library.fixture';
-import { registerMediaRenditionRoute, registerMediaOriginalVideoRoute } from '#src/server/inbound/public-http/routes/site/media-rendition';
+import { registerPublicMediaRoutes } from '#src/server/inbound/public-http/routes/site/media-rendition';
 import type { MediaRenditionRouteDeps } from '../deps.js';
 import { registerAdminMediaUploadRoute } from '#src/server/runtime/composition/modules/media';
 import { registerAdminMediaListRoute } from '../list.js';
@@ -26,8 +26,7 @@ function appFixture() {
   for (const register of [registerAdminMediaUploadRoute, registerAdminMediaListRoute, registerAdminMediaUpdateRoute, registerAdminMediaOriginalRoute, registerAdminMediaTrashRoute]) register({ errors: createRouteIncidentReporter().errors, app, deps });
   registerAdminMediaTextRoute({ errors: createRouteIncidentReporter().errors, app, deps });
   // Private documents must short-circuit before unrelated post/member lookups.
-  registerMediaRenditionRoute({ app, deps: deps as MediaRenditionRouteDeps });
-  registerMediaOriginalVideoRoute({ app, deps: deps as MediaRenditionRouteDeps });
+  registerPublicMediaRoutes({ app, deps: deps as MediaRenditionRouteDeps });
   return { app, deps, deny };
 }
 const root = '/api/admin/v1/workspaces/site-a/media';

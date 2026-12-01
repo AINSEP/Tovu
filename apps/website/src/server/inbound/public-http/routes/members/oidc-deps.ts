@@ -8,8 +8,7 @@ import { MemberLoginError, type MemberLoginOutcomeCode } from "@jini-ai/user-man
 import type { LoginProvider } from "@jini-ai/core/contracts/site/user-management-server";
 import { resolveMemberSession } from "@jini-ai/user-management/members/access-resolver";
 import { type MemberSessionRecord, type MemberRecord } from "@jini-ai/user-management/members/types";
-import { checkMemberWorkspace, type MemberPublicRouteDeps } from "./deps.js";
-import { observeMemberSignInFailure } from "./analytics.js";
+import type { MemberPublicRouteDeps } from "./deps.js";
 import { MEMBER_SESSION_COOKIE } from "#src/server/inbound/public-http/http/members";
 
 export interface MemberOidcRouteDeps {
@@ -48,21 +47,15 @@ export function memberOidcCookieHeader(required: { callbackUrl: string; kind: "c
   return serialize(name, required.binding, { ...COOKIE_OPTIONS, path: scope, expires: new Date(Date.now() + 600000), maxAge: 600 });
 }
 
-/** Start and callback (Jini specs) are GET pages mounted on this app view: the no-store/no-referrer headers, the
- * failed-sign-in observer and the workspace 404 run on the Express request first, in the hand-written order.
- * @returns An `app` whose `get` still makes ONE `app.get(path, handler)` registration (route table unchanged).
- * @complexity O(1) setup; per request O(1).
- */
-export function memberOidcGetApp({ app, deps }: { app: Express; deps: MemberPublicRouteDeps }, _optional: Record<string, never> = {}): Express {
-  const view: Express = Object.create(app);
-  const get = (path: string, handler: RequestHandler) => app.get(path, (req, res, next) => {
-    memberOidcHeaders({ res });
-    observeMemberSignInFailure({ deps, request: req, response: res, method: "oidc" });
-    if (!checkMemberWorkspace({ req, res, deps })) return;
-    return handler(req, res, next);
-  });
-  view.get = get as unknown as Express["get"];
-  return view;
+export type MemberOidcHttpRequest = { req: Request; res: Response };
+
+/** Run the host gates before the raw handler while keeping one Express handler per route. */
+export function memberOidcPreflightApp({ app, method, preflight }: {
+  app: Express; method: "get" | "post"; preflight: (request: MemberOidcHttpRequest, run: () => unknown) => unknown;
+}, _optional = {}): Express {
+  const register = (path: string, handler: RequestHandler) =>
+    app[method](path, (req, res, next) => preflight({ req, res }, () => handler(req, res, next)));
+  return { [method]: register } as unknown as Express;
 }
 
 /** Never cache callbacks, continuations, identity lists or their failures. O(1). */

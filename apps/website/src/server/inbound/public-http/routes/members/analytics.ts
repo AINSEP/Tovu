@@ -17,17 +17,22 @@ export function captureMemberSignedIn(
 
 }
 
+type MemberSignInFailureEvent = { deps: VisitorAnalyticsDeps<Request>; request: Request; method: "password" | "challenge" | "oidc" };
+
+export function captureMemberSignInFailure({ deps, request, method }: MemberSignInFailureEvent, _optional = {}): void {
+  void captureVisitorEvent({ deps, request, name: "member_sign_in_failed", properties: {
+    method, realm: "member", reasonClass: "authentication_failed",
+  } });
+}
+
 /** Observe refused password/challenge responses once, including validation and rate-limit exits.
  * OIDC redirect failures are captured by their fixed redirect error path. @complexity O(1). */
 export function observeMemberSignInFailure(
-  { deps, request, response, method }: { deps: VisitorAnalyticsDeps<Request>; request: Request; response: Response;
-    method: "password" | "challenge" | "oidc" },
+  { response, ...event }: MemberSignInFailureEvent & { response: Response },
   _optional: Record<string, never> = {},
 ): void {
   response.once("finish", () => {
     if (response.statusCode < 400) return;
-    void captureVisitorEvent({ deps, request, name: "member_sign_in_failed", properties: {
-      method, realm: "member", reasonClass: "authentication_failed",
-    } });
+    captureMemberSignInFailure(event);
   });
 }
