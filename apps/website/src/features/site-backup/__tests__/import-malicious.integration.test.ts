@@ -7,7 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
-import { initSite } from "#src/server/runtime/composition/site-dir";
+import { createSite as createComposedSite, initSite } from "#src/server/runtime/composition/site-dir";
 import { createSite } from "../../../platform/site-dir/site-registry.js";
 import { resolveSiteDatabasePaths } from "../../../platform/site-dir/site-databases.js";
 import { createSiteImportBackend } from "../import-backend.js";
@@ -223,7 +223,7 @@ test("B credential-looking filename is retained with a warning after the invento
 
 test("B malicious ZIP matrix: no registered/partial site and no mutation to an existing site", { timeout: 120000 }, async t => {
   const h = await importFixture(t);
-  const existing = await createSite({ name: "existing", adminPassword: OWNER_PASSWORD }, { ...h.backendPorts.creationOptions, workspace: h.workspace });
+  const existing = await createComposedSite({ name: "existing", adminPassword: OWNER_PASSWORD }, { ...h.backendPorts.creationOptions, workspace: h.workspace });
   const beforeCatalog = JSON.stringify(h.workspace.registry({}).list({}));
   const existingDbPath = resolveSiteDatabasePaths({ dir: existing.dir }, { workspace: h.workspace }).contentDbPath;
   const existingDb = fs.readFileSync(existingDbPath);

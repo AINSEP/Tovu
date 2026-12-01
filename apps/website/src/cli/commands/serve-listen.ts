@@ -117,6 +117,8 @@ function installShutdown({ context, server, daemonCallback }: { context: ServeLi
       // within milliseconds, not seconds; a short grace window is more than enough before the
       // shared helper force-closes anything still lingering (BR-07 only promises the current
       // request finishes, not that an idle keep-alive socket outlives shutdown).
+  const stopOutbox = () => outboxDrainer.stop();
+  const stopTrash = () => trashSweeper.stop({});
   closeStoreOnShutdown({
     store: { storage: owned.bootResult.storage, close: () => closeSiteDirBoot(owned.bootResult, { composed: owned.composedStore }) },
     onShutdown: shutdownAssistantDaemon,
@@ -128,7 +130,7 @@ function installShutdown({ context, server, daemonCallback }: { context: ServeLi
     stopServing: async () => {
       await siteRetention?.stop();
       await stopServingWithinGrace({ server, workers: [
-      { stop: async () => serving.releaseOnShutdown() }, routines, { stop: () => daemonCallback.close() }, outboxDrainer, { stop: () => trashSweeper.stop({}) }, themeWatcher, formPullTrigger, postGoLiveSweep, webhookDeliveryWorker, domainBindingSweeper, siteSearchMaintenance,
+      { stop: async () => serving.releaseOnShutdown() }, routines, { stop: () => daemonCallback.close() }, { stop: stopOutbox }, { stop: stopTrash }, themeWatcher, formPullTrigger, postGoLiveSweep, webhookDeliveryWorker, domainBindingSweeper, siteSearchMaintenance,
     ] });
     },
     // Opt-in (the desktop on Windows): an ignored or terminal stdin must never stop the site.

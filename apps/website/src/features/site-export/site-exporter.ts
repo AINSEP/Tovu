@@ -21,7 +21,7 @@ export interface ExportSiteRouteDeps extends RouteManifestDeps, ExportMediaUrlHo
   readonly siteTitleReady?: Promise<void>;
 }
 
-type ExportSiteOptions = Omit<EngineExportSiteOptions, "routeDeps"> & { routeDeps: ExportSiteRouteDeps };
+export type ExportSiteOptions = Omit<EngineExportSiteOptions, "routeDeps"> & { routeDeps: ExportSiteRouteDeps };
 
 export function exportSite({ routeDeps, ...options }: ExportSiteOptions, _options = {}): Promise<ExportReport> {
   return runExport({ ...options, routeDeps: { ...routeDeps, fetch: globalThis.fetch, trackFetch, preflightCopy: EXPORT_PREFLIGHT_COPY,

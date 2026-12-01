@@ -27,6 +27,8 @@ interface SitesMovePlanOptions {
   onRunning?: (required: { dir: string; running: DirectoryRunningRecord }) => void;
   /** Explicit source for a single-site move. It must still match the current nested default. */
   sourceRoot?: string;
+  /** Explicit roots are each validated before discovery, including the historical list option. */
+  sourceRoots?: readonly string[];
   projectsPaths?: readonly string[];
 }
 /** Inspect validated immediate children in the released nested default. Symlinked roots/sites and target collisions
@@ -38,13 +40,14 @@ interface SitesMovePlanOptions {
  * @complexity O(n + s) directory/selection work and O(n) plan storage for n children, s selections,
  * plus the existing per-site metadata/catalog reads.
  */
-export function planSitesMove({ repoRoot }: { repoRoot: string }, { workspace = createSitesWorkspace({}, { cwd: repoRoot }), sites, onSkipped, sourceRoot }: SitesMovePlanOptions = {}): MovePlan[] {
+export function planSitesMove({ repoRoot }: { repoRoot: string }, { workspace = createSitesWorkspace({}, { cwd: repoRoot }), sites, onSkipped, sourceRoot, sourceRoots }: SitesMovePlanOptions = {}): MovePlan[] {
   const home = workspace.home({});
   const nestedRoot = workspace.nestedSitesRoot({});
-  const candidate = sourceRoot ?? nestedRoot;
-  if (candidate === undefined) return [];
-  const root = openSourceRoot({ candidate, nestedRoot, repoRoot, home });
-  return root ? planRootMoves({ root, home, workspace, selectedNames: new Set(sites) }, { onSkipped }) : [];
+  const candidates = sourceRoots ?? (sourceRoot === undefined ? (nestedRoot === undefined ? [] : [nestedRoot]) : [sourceRoot]);
+  return [...new Set(candidates)].flatMap(candidate => {
+    const root = openSourceRoot({ candidate, nestedRoot, repoRoot, home });
+    return root ? planRootMoves({ root, home, workspace, selectedNames: new Set(sites) }, { onSkipped }) : [];
+  });
 }
 
 /** Validate one source root before any of its children are read.
@@ -146,14 +149,14 @@ function assertDatabaseMovable({ db }: { db: { from: string; to: string } }): vo
  * @complexity O(total site bytes + SQLite verification), plus registry I/O.
  */
 export async function moveSitesHome(
-  { repoRoot }: { repoRoot: string }, { apply = false, workspace = createSitesWorkspace({}, { cwd: repoRoot }), verifyDatabase = inspectStoppedDatabase, relocateDirectory = moveDirectoryVerified, sites, onSkipped, onRunning = warnRunning, sourceRoot, projectsPaths }: Partial<SitesMovePorts> & SitesMovePlanOptions & { apply?: boolean } = {},
+  { repoRoot }: { repoRoot: string }, { apply = false, workspace = createSitesWorkspace({}, { cwd: repoRoot }), verifyDatabase = inspectStoppedDatabase, relocateDirectory = moveDirectoryVerified, sites, onSkipped, onRunning = warnRunning, sourceRoot, sourceRoots, projectsPaths }: Partial<SitesMovePorts> & SitesMovePlanOptions & { apply?: boolean } = {},
 ): Promise<MovePlan[]> {
-  const plans = planSitesMove({ repoRoot }, { workspace, sites, onSkipped, sourceRoot });
+  const plans = planSitesMove({ repoRoot }, { workspace, sites, onSkipped, sourceRoot, sourceRoots });
   if (!apply) return plans;
   const home = workspace.home({});
   // Lock parents can create directories too; refuse an absent volume before acquiring any lane.
   if (!workspace.homeAvailable({})) throw new Error(`Sites home volume is unavailable: ${home}. Mount it or choose a local folder in Sites settings.`);
-  const replan = () => planSitesMove({ repoRoot }, { workspace, sites, sourceRoot });
+  const replan = () => planSitesMove({ repoRoot }, { workspace, sites, sourceRoot, sourceRoots });
   const moved: MovePlan[] = [];
   await withFileLock({ lockPath: `${home}.move.lock`, run: async () => {
     // Running sites are refused individually; stopped siblings can move without forcing a stop.
