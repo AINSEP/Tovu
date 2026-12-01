@@ -37,6 +37,11 @@ function fixture(t: TestContext) {
   return { input, options, packageRoot, files, write };
 }
 
+/** Shared outage port: empty selection must avoid it; selected packages must surface its error. */
+function refusePackageListing(_required: { packageRoot: string }, _optional?: Record<string, never>): never {
+  throw new Error('Package file listing unavailable.');
+}
+
 test('T4 stages exactly npm-selected payload bytes, preserves Tovu wording, and repeats identically', t => {
   const f = fixture(t);
   const first = stageSelectedAgentPluginAssets(f.input, f.options);
@@ -54,9 +59,22 @@ test('T4 stages exactly npm-selected payload bytes, preserves Tovu wording, and 
 test('T4 empty selection resolves and installs nothing', t => {
   const f = fixture(t);
   assert.deepEqual(stageSelectedAgentPluginAssets({ ...f.input, packageNames: [] }, {
-    listPackageFiles: () => { throw new Error('must not inspect unselected packages'); },
+    listPackageFiles: refusePackageListing,
   }).pluginIds, []);
   assert.deepEqual(fs.readdirSync(f.input.outputRoot), []);
+});
+
+test('T4 a selected package listing failure preserves the published payload and cleans scratch files', t => {
+  const f = fixture(t);
+  stageSelectedAgentPluginAssets(f.input, f.options);
+  const before = fs.readdirSync(f.input.outputRoot, { recursive: true }).sort();
+  assert.throws(() => stageSelectedAgentPluginAssets(f.input, { listPackageFiles: refusePackageListing }), {
+    name: 'Error', message: 'Package file listing unavailable.',
+  });
+  assert.deepEqual(fs.readdirSync(f.input.outputRoot, { recursive: true }).sort(), before);
+  assert.equal(fs.readFileSync(path.join(f.input.outputRoot, 'ui-ux-design/plugin.json'), 'utf8'), '{"name":"ui-ux-design"}');
+  assert.equal(fs.readFileSync(path.join(f.input.outputRoot, 'ui-ux-design/skills/design/SKILL.md'), 'utf8'), '# Portable design');
+  assert.deepEqual(fs.readdirSync(f.input.repoRoot).filter(name => name.startsWith('.agent-assets-')), []);
 });
 
 for (const [relative, bytes] of [

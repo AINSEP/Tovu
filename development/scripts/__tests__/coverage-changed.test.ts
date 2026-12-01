@@ -298,3 +298,34 @@ test("a gate exit 0 cannot conceal a failed TAP summary", () => {
   assert.equal(result.report.evidence, false);
   assert.deepEqual(result.report.rows[0]!.loadedBy, []);
 });
+
+test("a missing changed source stays MISSING and is never sent to a runner", () => {
+  const h = harness({ missingSource: true });
+  h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n${covering}\n`);
+  const result = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+  assert.deepEqual(result.report.files, []);
+  assert.deepEqual(h.commands, []);
+  assert.equal(result.report.evidence, false);
+  assert.equal(result.report.rows.length, 1);
+  const row = result.report.rows[0]!;
+  assert.equal(row.file, source);
+  assert.equal(row.status, "MISSING");
+  assert.equal(row.line, null);
+  assert.equal(row.triage.label, "not-measured");
+  assert.equal(row.warnings.length, 1);
+  assert.deepEqual(JSON.parse(h.storage.get("/out/report.json")!).files, []);
+});
+
+test("missing versioned owner rules stop measurement and remain visible in the report", () => {
+  const h = harness();
+  h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n${covering}\n`);
+  h.storage.delete(path.join(repo, common));
+  const result = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+  assert.equal(result.exitCode, 2);
+  assert.equal(result.report.evidence, false);
+  assert.deepEqual(result.report.toolErrors, [`ENOENT ${path.join(repo, common)}`]);
+  assert.deepEqual(h.commands, []);
+  assert.equal(result.report.rows[0]!.status, "NOT RUN");
+  assert.deepEqual(JSON.parse(h.storage.get("/out/report.json")!).toolErrors, [`ENOENT ${path.join(repo, common)}`]);
+  assert.match(h.storage.get("/out/report.md")!, /ENOENT \/repo\/development\/scripts\/coverage-changed-rules\.md/);
+});

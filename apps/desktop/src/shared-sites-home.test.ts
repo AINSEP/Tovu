@@ -309,6 +309,44 @@ test("an attached server reports the owner's exit once its lease changes, and St
   assert.deepEqual(later, [], "a stopped observer reports nothing");
 });
 
+for (const outcome of ["stop", "exit"] as const) {
+  test(`an already-queued lease poll cannot report again after ${outcome}`, async (t) => {
+    t.mock.timers.enable({ apis: ["setInterval"] });
+    const schedule = globalThis.setInterval;
+    const pending: Promise<void>[] = [];
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "desktop-queued-lease-")));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const dir = path.join(root, "site"); fs.mkdirSync(dir);
+    const workspace = createSitesWorkspace({}, { homeDir: root, env: {}, appDataDir: path.join(root, "profile"), sourceRoots: [] });
+    const claim = workspace.claim({ path: dir, app: "Web", port: 3456 });
+    const server = attachRunningSite({ workspace, dir })!;
+    t.after(() => server.stop());
+    const exits: unknown[] = [];
+    const interval = t.mock.method(globalThis, "setInterval", (callback: () => void, delay: number) => {
+      assert.equal(delay, 2000);
+      return schedule(() => { pending.push(Promise.resolve().then(callback)); }, delay);
+    });
+    server.onExit({ listener: exit => exits.push(exit) });
+    interval.mock.restore();
+    assert.equal(interval.mock.callCount(), 1);
+    t.mock.timers.tick(1999);
+    assert.equal(pending.length, 0);
+    assert.deepEqual(exits, []);
+    // Model the Node timer race documented by attachRunningSite: this dispatch is queued
+    // before clearInterval; cancellation prevents future scheduling, not this pending delivery.
+    t.mock.timers.tick(1);
+    if (outcome === "exit") t.mock.timers.tick(2000);
+    assert.equal(pending.length, outcome === "stop" ? 1 : 2);
+    workspace.running({ path: dir }).release({ token: claim.record.token });
+    if (outcome === "stop") await server.stop();
+    await Promise.all(pending);
+    assert.deepEqual(exits, outcome === "stop" ? [] : [{ code: null, signal: null }]);
+    t.mock.timers.tick(10_000);
+    assert.deepEqual(exits, outcome === "stop" ? [] : [{ code: null, signal: null }]);
+    assert.equal(workspace.running({ path: dir }).read({})?.token, undefined);
+  });
+}
+
 test("the old nested sites folder is never a compatibility root when settings are unreadable, it is a file, or it is itself a site", () => {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "desktop-nested-guards-")));
   try {

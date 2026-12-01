@@ -414,6 +414,33 @@ test("handleAddSite tracks an existing site as `adopted` and returns its record"
   assert.equal(readTrackedSites({ projectsPath: deps.projectsPath })[0]!.origin, "adopted");
 });
 
+test("handleAddSite refuses success if the tracked row disappears before read-back", async (t) => {
+  const siteDir = siteFixture("removed-before-readback");
+  const configBefore = fs.readFileSync(path.join(siteDir, "config.json"), "utf8");
+  const additions: Parameters<ProjectIpcDeps["addSitePointer"]>[] = [];
+  const { deps, shown } = addSiteDeps(siteDir, {
+    addSitePointer: (required, optional) => {
+      additions.push([required, optional]);
+      const workspace = createSitesWorkspace({}, { homeDir: path.dirname(required.projectsPath), env: {},
+        appDataDir: path.join(path.dirname(required.projectsPath), "catalog"), sourceRoots: [] });
+      const added = addSitePointer(required, { ...optional, workspace });
+      assert.deepEqual(readTrackedSites({ projectsPath: required.projectsPath }).map(row => row.siteDir), [siteDir]);
+      // A sibling app can remove the pointer after the atomic add and before the IPC read-back.
+      writeTrackedSites({ projectsPath: required.projectsPath, rows: [], beforeAddedRows: required.beforeAddedRows });
+      return added;
+    },
+  });
+  t.after(() => fs.rmSync(path.dirname(deps.projectsPath), { recursive: true, force: true }));
+  t.after(() => fs.rmSync(path.dirname(siteDir), { recursive: true, force: true }));
+  await assert.rejects(handleAddSite(deps), {
+    name: "Error", message: `Added site ${siteDir} is missing from tracked projects.`,
+  });
+  assert.deepEqual(additions, [[{ siteDir, projectsPath: deps.projectsPath, beforeAddedRows: deps.beforeAddedRows }, { workspace: undefined }]]);
+  assert.equal(shown.length, 1);
+  assert.deepEqual(readTrackedSites({ projectsPath: deps.projectsPath }), []);
+  assert.equal(fs.readFileSync(path.join(siteDir, "config.json"), "utf8"), configBefore);
+});
+
 test("handleAddSite adds a dropped folder without opening the dialog, and refuses a drop with no local path", async () => {
   const siteDir = siteFixture();
   const { deps, shown } = addSiteDeps(null);
