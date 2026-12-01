@@ -4,7 +4,7 @@ import test from "node:test";
 import { runIntrospectCommand } from "../../commands/introspect.js";
 import { Command } from "commander";
 
-import { introspectProgram, toMcpTools } from "../../introspect.js";
+import { introspectProgram, toMcpTools } from "@jini-ai/cli/introspection";
 
 /**
  * @file `tovu introspect [--format]` — unit tier for the formatter over an already-built manifest.
@@ -13,7 +13,7 @@ import { introspectProgram, toMcpTools } from "../../introspect.js";
 
 const program = new Command("tovu").description("test program");
 program.command("init").description("init a site").argument("<dir>", "target dir").option("--name <name>", "display name").action(() => undefined);
-const manifest = introspectProgram(program);
+const manifest = introspectProgram({ program: program, excludedCommands: ["introspect", "help"] });
 
 test("defaults to the raw commander manifest as pretty JSON plus a newline", async () => {
   const out: string[] = [];
@@ -25,7 +25,7 @@ test("--format mcp reshapes the manifest into MCP tool definitions", async () =>
   const out: string[] = [];
   await runIntrospectCommand({ manifest, format: "mcp" }, { output: ({ message }, _optional = {}) => out.push(message) });
   const tools = JSON.parse(out.join("")) as Array<{ name: string }>;
-  assert.deepEqual(tools, JSON.parse(JSON.stringify(toMcpTools(manifest))));
+  assert.deepEqual(tools, JSON.parse(JSON.stringify(toMcpTools({ manifest, toolNamePrefix: "tovu_" }))));
   assert.ok(tools.some((tool) => tool.name.includes("init")), "the init command becomes a tool");
 });
 

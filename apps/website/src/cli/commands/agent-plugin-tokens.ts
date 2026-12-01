@@ -1,7 +1,7 @@
 import type { TokenCheckOutcome } from "@jini-ai/agent-plugins/connect";
 
-import { readStdinOrRefuse } from "./stdin-input.js";
-import { bundledAgentPluginsDir } from "../../server/runtime/composition/site-paths.js";
+import { readStreamText } from "@jini-ai/cli";
+import { bundledAgentPluginsDir } from "../../platform/site-dir/product-root.js";
 import { composePluginCredentials } from "../../server/runtime/composition/agent-plugin-service-ports.js";
 import { ValidationError } from "../../platform/site-dir/index.js";
 import { createDefaultHttpClient } from "../../platform/http/index.js";
@@ -26,11 +26,6 @@ import { sealPendingAgentPluginTokensForNewSite } from "../../server/runtime/com
  * prints a token.
  */
 
-/** The bundled plugins' source dir (`new-site-agent-plugin-tokens.ts`). @complexity O(1). */
-export function bundledAgentPluginsRoot(): string {
-  return bundledAgentPluginsDir();
-}
-
 function writeStdout({ message }: { message: string }, _optional = {}): void {
   process.stdout.write(message);
 }
@@ -39,13 +34,18 @@ function writeStdout({ message }: { message: string }, _optional = {}): void {
  * The `{ [pluginId]: token }` JSON object read from stdin, validated by the create route's rules.
  * @throws {ValidationError} Not JSON, or not that shape. The message never carries a token.
  */
-export async function readNewSiteAgentPluginTokensFromStdin(_required: Record<string, never>, { read = () => readStdinOrRefuse({}, { flag: "--agent-plugin-tokens-stdin" }) }: { read?: () => Promise<string> } = {}): Promise<Record<string, string>> {
+export async function readNewSiteAgentPluginTokensFromStdin(_required: Record<string, never>, { read = () => readStreamText({ input: process.stdin }) }: { read?: () => Promise<string> } = {}): Promise<Record<string, string>> {
   let raw: unknown;
   try {
     raw = JSON.parse(await read());
   } catch {
     throw new ValidationError({ message: "init: --agent-plugin-tokens-stdin expects a JSON object on stdin" });
   }
+  return validateNewSiteAgentPluginTokens({ raw });
+}
+
+/** Both stdin formats use the create route's validation before creating a site. */
+export function validateNewSiteAgentPluginTokens({ raw }: { raw: unknown }, _optional: Record<string, never> = {}): Record<string, string> {
   const parsed = parseNewSiteAgentPluginTokens({ raw });
   if (!parsed.ok) throw new ValidationError({ message: `init: ${parsed.error}` });
   return parsed.tokens;
@@ -55,7 +55,7 @@ export async function readNewSiteAgentPluginTokensFromStdin(_required: Record<st
 export type NewSiteAgentPluginTokenCheck = (input: { pluginId: string; token: string }) => Promise<TokenCheckOutcome>;
 
 /** The real check: the bundled plugins (the new site has no workspace yet) and the guarded client. */
-export function defaultNewSiteAgentPluginTokenCheck(_required: Record<string, never>, { sourceRoot = bundledAgentPluginsRoot() }: { sourceRoot?: string } = {}): NewSiteAgentPluginTokenCheck {
+export function defaultNewSiteAgentPluginTokenCheck(_required: Record<string, never>, { sourceRoot = bundledAgentPluginsDir({}) }: { sourceRoot?: string } = {}): NewSiteAgentPluginTokenCheck {
   const httpClient = createDefaultHttpClient({ policy: CUSTOM_CREDENTIALS_EGRESS_POLICY });
   const resolveInstalledPlugin = resolveBundledAgentPlugin({ bundledSourceRoot: sourceRoot });
   return (input) => checkAgentPluginAccessToken({ workspaceId: "new-site", credentials: composePluginCredentials({ httpClient }), resolveInstalledPlugin }, input);
@@ -99,7 +99,7 @@ export async function storeNewSiteAgentPluginTokens(
  */
 export async function runTokenSignInPluginsCommand(
   _required: Record<string, never>,
-  { sourceRoot = bundledAgentPluginsRoot(), output = writeStdout }: { sourceRoot?: string; output?: (required: { message: string }, optional?: Record<string, never>) => void } = {},
+  { sourceRoot = bundledAgentPluginsDir({}), output = writeStdout }: { sourceRoot?: string; output?: (required: { message: string }, optional?: Record<string, never>) => void } = {},
 ): Promise<void> {
   const plugins = await listNewSiteAgentPluginTokenSignInPlugins({ bundledSourceRoot: sourceRoot });
   output({ message: `${JSON.stringify({ plugins })}\n` });

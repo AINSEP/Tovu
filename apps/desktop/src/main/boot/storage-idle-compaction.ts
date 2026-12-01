@@ -4,7 +4,7 @@
  * STAGED, NOT BOUND: `main/index.ts` does not construct this yet, and even when it does, the
  * factory returns `undefined` (no timer, no spawn) unless the bundled CLI's strict
  * `storage capabilities --json` lists `compact` (sheets-check T4d rule). Today the website CLI
- * binds `compactStoppedSite: undefined`, so `compact` is never listed and nothing ever runs.
+ * advertises only report, move and clean, so this trigger never runs.
  *
  * It never opens a database or takes a lease itself: it only spawns the SAME bundled CLI
  * (`storage compact <dir> --json`), whose own maintenance lease is the real admission. Every

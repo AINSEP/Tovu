@@ -140,7 +140,7 @@ function installShutdown({ context, server, daemonCallback }: { context: ServeLi
 
 /** Everything that happens once the listener is bound; `resolve` fires after the startup line is printed. */
 async function onListening({ context, server, resolve, reject }: { context: ServeListenContext; server: import("node:http").Server; resolve: () => void; reject: (error: unknown) => void }): Promise<void> {
-  const { input, target, owned, deps, serving, listen } = context;
+  const { input, target, owned, serving, listen } = context;
   const { host, port } = listen;
   const siteApiOrigin = pinSiteListenerOrigin({ scheme: "http", host, port: (server.address() as import("node:net").AddressInfo).port });
   const daemonCallback = await startSiteDaemonListener({ publicOrigin: siteApiOrigin, handler: serving.app });
@@ -151,7 +151,7 @@ async function onListening({ context, server, resolve, reject }: { context: Serv
   serving.siteRetention?.listenerReady();
   announceStartup({ input, target, workspaceId: owned.bootResult.workspaceId, host, port });
   resolve();
-  launchAssistantDaemon({ context: { ...context, deps }, siteApiOrigin, daemonCallback });
+  launchAssistantDaemon({ context, siteApiOrigin, daemonCallback });
   installShutdown({ context, server, daemonCallback });
 }
 
@@ -187,7 +187,7 @@ function listenOnce({ context }: { context: ServeListenContext }): Promise<void>
 
     server.once("error", (err: NodeJS.ErrnoException) => {
       if (err.code === "EADDRINUSE") {
-        reject(new PortInUseError({ message: `Port ${port} is already in use.`, port: port }));
+        reject(new PortInUseError({ message: `Port ${port} is already in use.` }));
       } else {
         reject(err);
       }

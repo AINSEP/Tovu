@@ -3,8 +3,8 @@
  *
  * STAGED, NOT MOUNTED. A button exists only when the bundled CLI's strict `{ operations }` read
  * lists it; an unknown read, version or shape omits it (never a dead button, never inferred from a
- * package version). Compact is therefore hidden today: the website CLI binds `compactStoppedSite:
- * undefined`, so `storage capabilities` does not list `compact` until ST-7b.T is enabled.
+ * package version). Compact is therefore hidden today: the website CLI advertises only
+ * report, move and clean.
  *
  *  - Stopped Clean: `storage clean <dir> --json` dry run at preview; only a matching, unspent
  *    confirmation (plus the main dialog) passes `--apply`. The child's maintenance lease refuses

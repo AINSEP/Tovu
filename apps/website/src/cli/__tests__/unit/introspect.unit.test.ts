@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { Command } from "commander";
 
-import { introspectProgram, toMcpTools } from "../../introspect.js";
+import { introspectProgram, toMcpTools } from "@jini-ai/cli/introspection";
 
 /**
  * @file SPEC-003 (added 2026-07-29, `CLI_INTROSPECT`) — unit tier for the pure introspection
@@ -53,7 +53,7 @@ function buildTestProgramWithNestedGroup(): Command {
 }
 
 test("introspectProgram: reads real commands/arguments/options off the live Command tree", () => {
-  const manifest = introspectProgram(buildTestProgram());
+  const manifest = introspectProgram({ program: buildTestProgram(), excludedCommands: ["introspect", "help"] });
 
   assert.equal(manifest.name, "tovu");
   assert.equal(manifest.commands.length, 2, "meta commands (help, introspect) must be excluded");
@@ -78,8 +78,8 @@ test("introspectProgram: reads real commands/arguments/options off the live Comm
 });
 
 test("toMcpTools: reshapes the manifest into MCP tool definitions, one per command, prefixed tovu_", () => {
-  const manifest = introspectProgram(buildTestProgram());
-  const tools = toMcpTools(manifest);
+  const manifest = introspectProgram({ program: buildTestProgram(), excludedCommands: ["introspect", "help"] });
+  const tools = toMcpTools({ manifest, toolNamePrefix: "tovu_" });
 
   assert.equal(tools.length, 2);
   const initTool = tools.find((t) => t.name === "tovu_init")!;
@@ -95,7 +95,7 @@ test("toMcpTools: reshapes the manifest into MCP tool definitions, one per comma
 });
 
 test("introspectProgram: a nested subcommand group (theme -> validate) is flattened to its full invocation path, and the empty parent group itself is not listed", () => {
-  const manifest = introspectProgram(buildTestProgramWithNestedGroup());
+  const manifest = introspectProgram({ program: buildTestProgramWithNestedGroup(), excludedCommands: ["introspect", "help"] });
 
   assert.equal(manifest.commands.length, 1, "only the invocable leaf, not the non-actionable 'theme' group itself");
   const [validate] = manifest.commands;
@@ -105,16 +105,16 @@ test("introspectProgram: a nested subcommand group (theme -> validate) is flatte
 });
 
 test("toMcpTools: a nested subcommand's tool name replaces spaces with underscores (tovu_theme_validate)", () => {
-  const manifest = introspectProgram(buildTestProgramWithNestedGroup());
-  const tools = toMcpTools(manifest);
+  const manifest = introspectProgram({ program: buildTestProgramWithNestedGroup(), excludedCommands: ["introspect", "help"] });
+  const tools = toMcpTools({ manifest, toolNamePrefix: "tovu_" });
 
   assert.equal(tools.length, 1);
   assert.equal(tools[0].name, "tovu_theme_validate");
 });
 
 test("toMcpTools: a boolean switch (--dry-run) is omitted from inputSchema properties — an agent has nothing to supply for it", () => {
-  const manifest = introspectProgram(buildTestProgram());
-  const tools = toMcpTools(manifest);
+  const manifest = introspectProgram({ program: buildTestProgram(), excludedCommands: ["introspect", "help"] });
+  const tools = toMcpTools({ manifest, toolNamePrefix: "tovu_" });
   const serveTool = tools.find((t) => t.name === "tovu_serve")!;
 
   assert.ok(!("dryRun" in serveTool.inputSchema.properties), "a valueless switch must not appear in the MCP inputSchema");

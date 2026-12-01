@@ -33,7 +33,7 @@ import type { ChatHistoryStore, ChatMessage } from "@jini-ai/chat/core";
 import { requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
 import type { RouteDeps } from "#src/server/routes/types";
-import { runEventsForSave } from "#src/contracts/core/assistant-run-events";
+import { runEventsForSave } from "@jini-ai/chat/core/run-events";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 import { type AssistantRunFinalizer } from "./run-finalizer/entry.js";
 import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
@@ -409,7 +409,7 @@ function parseSavedMessage({ body, messageId }: { body: Record<string, unknown>;
     ...sent,
     id: messageId,
     // Streamed text deltas saved as one event per run, the same shape the server finalizer writes.
-    ...(Array.isArray(sent.events) ? { events: runEventsForSave(sent.events) } : {}),
+    ...(Array.isArray(sent.events) ? { events: runEventsForSave({ events: sent.events }) } : {}),
   } }).message;
   return { message };
 }

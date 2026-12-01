@@ -49,13 +49,6 @@ export interface RunDeployConfigCommandInput {
   site?: string;
 }
 
-/** The bundled hosting plugins' source root: the one owner, `platform/site-dir`'s
- *  `bundledAgentPluginsDir()` (imported from platform, not server composition: that module pulls in
- *  the whole server composition graph for one path), fed this command's injectable env. @complexity O(1). */
-function bundledDeploySourceRoot(env: NodeJS.ProcessEnv): string {
-  return bundledAgentPluginsDir({}, { env });
-}
-
 /** Injectable effects of the deploy-config command; defaults are the process env and stdio. */
 export interface DeployConfigCommandPorts {
   env?: NodeJS.ProcessEnv;
@@ -80,7 +73,7 @@ function writeStderr({ message }: { message: string }, _optional = {}): void {
  */
 export function deployConfigTargetOptionHelp({ env = process.env }: Pick<DeployConfigCommandPorts, "env"> = {}): string {
   return orFallbackSync({
-    work: () => formatTargetOptionHelp({ ids: deployConfigGenerators.readBundledDeployConfigTargetIds({ sourceRoot: bundledDeploySourceRoot(env) }) }),
+    work: () => formatTargetOptionHelp({ ids: deployConfigGenerators.readBundledDeployConfigTargetIds({ sourceRoot: bundledAgentPluginsDir({}, { env }) }) }),
     fallback: undefined, step: 'Read deployment target help',
   }) ?? formatTargetOptionHelp({ ids: [] });
 }
@@ -95,7 +88,7 @@ export function formatTargetOptionHelp({ ids }: { ids: readonly string[] }, _opt
 /** Loads the generators, printing any refused one to stderr so a missing `--target` is explainable.
  *  @complexity O(g) generators, one import each. */
 async function loadGenerators({ env, stderr }: { env: NodeJS.ProcessEnv; stderr: (required: { message: string }, optional?: Record<string, never>) => void }, _options = {}): Promise<DeployConfigGeneratorRegistry> {
-  const registry = await deployConfigGenerators.loadBundledDeployConfigGenerators({ sourceRoot: bundledDeploySourceRoot(env) });
+  const registry = await deployConfigGenerators.loadBundledDeployConfigGenerators({ sourceRoot: bundledAgentPluginsDir({}, { env }) });
   for (const refusal of registry.refusals) stderr({ message: `tovu deploy config: ${refusal}\n` });
   return registry;
 }

@@ -1,3 +1,4 @@
+import { parsePortValue } from "@jini-ai/cli";
 import { reportSitesSyncWarning } from "../../platform/site-dir/sites-home.js";
 import { resolveSiteDatabasePaths } from "../../platform/site-dir/site-databases.js";
 import { claimServingSite, claimSiteRunning } from "../../platform/site-dir/site-running.js";
@@ -90,15 +91,9 @@ const DEFAULT_PORT = 3000;
 
 /** behavior.spec.md §4: `--port` must be an integer in 1..65535 — out-of-range/non-integer is VALIDATION, not a fall-through. */
 function parsePort({ raw }: { raw: string | number }, _options = {}): number {
-  const str = String(raw).trim();
-  if (!/^\d+$/.test(str)) {
-    throw new ValidationError({ message: `--port must be an integer between 1 and 65535 (got "${raw}")` });
-  }
-  const value = Number(str);
-  if (value < 1 || value > 65535) {
-    throw new ValidationError({ message: `--port must be between 1 and 65535 (got ${value})` });
-  }
-  return value;
+  return parsePortValue({ raw }, { invalid: ({ reason, value }) => new ValidationError({ message: reason === "not-integer"
+    ? `--port must be an integer between 1 and 65535 (got "${raw}")`
+    : `--port must be between 1 and 65535 (got ${value})` }) });
 }
 
 /** BR-02: `--port` flag, then `config.json.port`, then `PORT` env, then 3000 — first PRESENT value wins; a present-but-invalid value at any tier is VALIDATION, never a fall-through to the next tier. */
@@ -293,12 +288,11 @@ async function prepareSiteKey({ target }: { target: string }): Promise<void> {
 }
 
 /** Composes the route deps for the booted site, recording the store it opens in `owned`. */
-async function createServeRouteDeps({ target, owned, dbPath }: { target: string; owned: ServeOwnership; dbPath: string }) {
+async function createServeRouteDeps({ target, owned, dbPath, chatDbPath }: { target: string; owned: ServeOwnership; dbPath: string; chatDbPath: string }) {
   const { bootResult } = owned;
-  const paths = resolveSiteDatabasePaths({ dir: target });
   return createSiteRouteDeps({}, { dbPath, overrides: {
     db: bootResult.db,
-    chatDbPath: paths.chatDbPath,
+    chatDbPath,
     store: bootResult.store,
     workspaceId: bootResult.workspaceId,
     onStoreOpened: ({ store }, _optional = {}) => (owned.composedStore = store),
@@ -372,8 +366,8 @@ async function serveBootedSite({ input, target, owned, optional, bootEnv }: { in
 
   await prepareSiteKey({ target });
   reportSitesSyncWarning({});
-  const dbPath = resolveSiteDatabasePaths({ dir: target }).contentDbPath;
-  const deps = await createServeRouteDeps({ target, owned, dbPath });
+  const { contentDbPath: dbPath, chatDbPath } = resolveSiteDatabasePaths({ dir: target });
+  const deps = await createServeRouteDeps({ target, owned, dbPath, chatDbPath });
   if (deps.legacyPublishCredentialsReady) owned.bootWork.push(deps.legacyPublishCredentialsReady);
   // Unhandled rejections/exceptions reach the error tracker too, now that its port exists.
   installProcessErrorReporting({ tracker: deps.tracker, processRole: "server" }, { flush: deps.flushTelemetry });

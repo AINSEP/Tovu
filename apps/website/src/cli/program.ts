@@ -20,7 +20,7 @@ import { runThemeMigrateCommand } from "./commands/theme/migrate.js";
 import { runThemeNormalizeBuildCommand } from "./commands/theme/normalize-build.js";
 import { runThemeSyncOriginalsCommand } from "./commands/theme/sync-originals.js";
 import { runThemeValidateCommand } from "./commands/theme/validate.js";
-import { introspectProgram } from "./introspect.js";
+import { introspectProgram } from "@jini-ai/cli/introspection";
 
 const JSON_SUMMARY_DESCRIPTION = "print the full machine-readable result instead of a human-readable summary";
 function registerSiteCommands(program: Command): void {
@@ -286,7 +286,7 @@ export function createProgram(): Command {
     .description("output a machine-readable JSON description of this CLI's own commands and options (for programmatic/agent callers, e.g. Tovu-Runner)")
     .option("--format <format>", 'output format: "commander" (raw command/option shape) or "mcp" (MCP tool definitions)', "commander")
     .action(async (options: { format?: string }) => {
-      await runIntrospectCommand({ manifest: introspectProgram(program), format: options.format });
+      await runIntrospectCommand({ manifest: introspectProgram({ program, excludedCommands: ["introspect", "help"] }), format: options.format });
     });
 
   return program;

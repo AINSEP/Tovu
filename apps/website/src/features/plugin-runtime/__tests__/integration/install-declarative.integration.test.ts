@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createHash } from "node:crypto";
 
-import { pluginInstallConsent } from "#src/cli/commands/plugin/install";
+import { pluginInstallConsent } from "@jini-ai/plugins/runtime/install-consent";
 
 import { installSitePlugin, previewSitePluginInstall } from "@jini-ai/plugins/host/node";
 import { InMemoryPluginActivationRepo } from "@jini-ai/plugins/host";
