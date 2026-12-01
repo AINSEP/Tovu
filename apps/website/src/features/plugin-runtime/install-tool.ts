@@ -1,4 +1,4 @@
-import type { ToolContributor, ToolRegistration } from '@jini-ai/core';
+import type { ToolRegistration } from '@jini-ai/core';
 import type { PluginsToolDeps } from './tool-registrations.js';
 import type { InstallAttachmentReader } from "@jini-ai/core/contracts/headless/plugin-install-source";
 
@@ -37,8 +37,3 @@ export type PluginsInstallToolDeps = Pick<PluginsToolDeps, "workspaceId" | "auth
 
 export const derivedRisk = pluginInstallDerivedRiskFor({ toolId: PLUGINS_INSTALL_TOOL_ID });
 export function buildRegistrations(deps: PluginsInstallToolDeps, _optional: Record<string, never> = {}): ToolRegistration[] { return buildPluginInstallRegistrations(bindPluginInstallTools(deps)); }
-
-/** Contributes `plugins_install` as its own domain — see this file's header. */
-export function contributePluginsInstallTools(required: { readInstallAttachment?: InstallAttachmentReader } = {}, _optional: Record<string, never> = {}): ToolContributor<PluginsInstallToolDeps, unknown> {
-  return { domain: "plugins-install", build: deps => buildRegistrations({ ...deps, ...required }), risk: derivedRisk };
-}

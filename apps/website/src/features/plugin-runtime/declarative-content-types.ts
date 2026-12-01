@@ -3,9 +3,7 @@
  * binding of the plugin-owned rules in `@jini-ai/plugins/host` (`createDeclarativeContentTypes`) to
  * this site's content-type vocabulary and reserved keys. AW-7 Tier 1, 2026-10-04; split by owner in
  * EXTRACT-S6 L1a. The bounds, grammar, tier rule, plan and apply live in Jini, with their rationale;
- * this module keeps every old export and signature so its callers (`host-binding.ts`, the
- * content-type write binding in `server/runtime/composition/declared-content-types.ts`, tests) are
- * unchanged.
+ * this module exports one bound operation bundle for the host and its tests.
  *
  * Host rules this binding keeps (the provisioner itself names no envelope or vocabulary):
  * - **Owner `site`.** Types are registered under the default `ext.site` envelope, not `ext.<plugin>`:
@@ -22,6 +20,7 @@
  */
 import {
   CONTENT_TYPE_FIELD_KINDS,
+  IDENTIFIER_GRAMMAR_PATTERN,
   ContentTypeAlreadyExistsError,
   isContentTypeFieldKind,
   isIndexableFieldKind,
@@ -29,28 +28,18 @@ import {
 } from "@jini-ai/cms/content-types";
 import {
   createDeclarativeContentTypes,
-  type ApplyDeclaredContentTypesResult,
-  type DeclarativeManifestView,
-  type DeclaredContentTypeDefinition,
-  type DeclaredContentTypeDefinitionPlan,
-  type DeclaredContentTypeWritePorts,
-  type ParseDeclaredContentTypesResult,
 } from "@jini-ai/plugins/host";
 
 import { SYSTEM_CONTENT_TYPES } from "@jini-ai/cms/entries/site/system-content-types";
 
-export type DeclaredContentType = DeclaredContentTypeDefinition;
-export type DeclaredContentTypePorts = DeclaredContentTypeWritePorts;
-export type DeclaredContentTypePlan = DeclaredContentTypeDefinitionPlan;
-
-const declarative = createDeclarativeContentTypes(
+export const declarativeContentTypes = createDeclarativeContentTypes(
   {
     cms: {
       fieldKinds: CONTENT_TYPE_FIELD_KINDS,
       isFieldKind: isContentTypeFieldKind,
       isIndexable: isIndexableFieldKind,
       validateIdentifier: validateIdentifierGrammar,
-      identifierGrammar: "^[a-z][a-z0-9_]{0,63}$",
+      identifierGrammar: IDENTIFIER_GRAMMAR_PATTERN,
       isAlreadyExists: ({ error }) => error instanceof ContentTypeAlreadyExistsError,
     },
     /** Keys core owns: `post`/`page` are permanently reserved by the content-types package, and the
@@ -59,29 +48,3 @@ const declarative = createDeclarativeContentTypes(
   },
   {}
 );
-
-/** Parses a manifest's raw `contentTypes` value. Collect-all, never throws. */
-export function parseDeclaredContentTypes(required: { value: unknown }, _optional: Record<string, never> = {}): ParseDeclaredContentTypesResult {
-  return declarative.parse(required);
-}
-
-/** The declarative half of a manifest's validation (contentTypes + the tier-1 no-code rule). */
-export function validateDeclarativeManifest(required: { manifest: DeclarativeManifestView }, _optional: Record<string, never> = {}): ParseDeclaredContentTypesResult {
-  return declarative.validateManifest(required);
-}
-
-/** Decides, without writing anything, what enabling would do to each declared type. */
-export async function planDeclaredContentTypes(
-  required: { ports: Pick<DeclaredContentTypePorts, "findByKey">; workspaceId: string; decls: readonly DeclaredContentType[] },
-  _optional: Record<string, never> = {}
-): Promise<DeclaredContentTypePlan> {
-  return declarative.plan(required);
-}
-
-/** Carries out a conflict-free plan; a lost create race is judged against the winning type. */
-export async function applyDeclaredContentTypes(
-  required: { ports: DeclaredContentTypePorts; workspaceId: string; pluginId: string; plan: DeclaredContentTypePlan },
-  _optional: Record<string, never> = {}
-): Promise<ApplyDeclaredContentTypesResult> {
-  return declarative.apply(required);
-}

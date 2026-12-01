@@ -1,3 +1,5 @@
+import { newsletterSqlDeps } from "#src/features/newsletter/repo.sqlite";
+import { SqlNewsletterCampaignRepo } from "@jini-ai/user-management/newsletter/repo";
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -14,7 +16,7 @@ import {
   InMemoryNewsletterAudienceSnapshotRepo, InMemoryNewsletterCampaignRepo, InMemoryNewsletterConfirmationTokenRepo,
   InMemoryNewsletterListRepo, InMemoryNewsletterSendRepo, InMemoryNewsletterSubscriptionRepo,
 } from "@jini-ai/user-management/newsletter/repo.memory";
-import { SqliteNewsletterCampaignRepo } from "../repo.sqlite.js";
+
 import { buildNewsletterRegistrations, type NewsletterToolDeps } from "../tool-registrations.js";
 
 /**
@@ -46,7 +48,7 @@ function writeDeps(base: ContentKernel): CampaignWriteServiceDeps {
     { id: "list-1", workspaceId: WS, name: "All", slug: "all", isDefault: true, status: "active" as const, createdAt: NOW, updatedAt: NOW },
   ] });
   let counter = 0;
-  return { campaignRepo: new SqliteNewsletterCampaignRepo({ store: kernel }), listRepo, clock, ids: { newId: () => `id-${++counter}` } };
+  return { campaignRepo: new SqlNewsletterCampaignRepo(newsletterSqlDeps({ store: kernel })), listRepo, clock, ids: { newId: () => `id-${++counter}` } };
 }
 
 describeEachDialect("campaign creator kind", { tables: ["newsletter_campaigns", "newsletter_campaign_revisions"], make: writeDeps }, (makeDeps) => {

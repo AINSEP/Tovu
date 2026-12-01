@@ -58,8 +58,8 @@ import { buildProviderStatusRegistrations, providerStatusDerivedRisk } from "#sr
 import { buildCredentialCopyRegistrations, credentialCopyDerivedRisk } from "#src/features/custom-credentials/credential-copy-tool";
 import { saveAgentPluginToken } from "#src/features/agent-plugins/access-token-tool";
 import { contributeAgentPluginsInstallTools } from "#src/features/agent-plugins/install-tool";
-import { createHostPluginInstallSource } from "#src/features/plugin-runtime/host-install-source";
-import { bindPagesToolHost } from "#src/features/pages/tool-host";
+import { hostPluginInstallSource } from "#src/features/plugin-runtime/host-install-source";
+import { pagesToolHost } from "#src/features/pages/tool-host";
 import { createPluginInstallAttachmentReader } from "./plugin-install-attachment-reader.js";
 import type { InstallAttachmentReader } from "@jini-ai/core/contracts/headless/plugin-install-source";
 import type { AssistantToolContributions, AssistantToolRegistryDeps } from "#src/assistant/tool-registrations";
@@ -136,7 +136,7 @@ import { contributeFsFilesTools } from "#src/features/fs-files/tool-registration
 import { contributePagesTools } from "@jini-ai/cms/pages/tool-registrations";
 import { contributeEmailTemplatesTools } from "#src/features/email-templates/tool-registrations";
 import { contributePluginsTools } from "#src/features/plugin-runtime/tool-registrations";
-import { buildRegistrations as buildPluginsInstallRegistrations, contributePluginsInstallTools } from "#src/features/plugin-runtime/install-tool";
+import { buildRegistrations as buildPluginsInstallRegistrations, derivedRisk as pluginsInstallDerivedRisk } from "#src/features/plugin-runtime/install-tool";
 import { contributePluginSourceTools } from "#src/features/plugin-runtime/source-tools";
 import { contributeSkillsInstallTools } from "@jini-ai/agentic/skills/site/install-tool";
 import { toPublishContentDeps } from "../../inbound/admin-http/routes/publish-content/deps.js";
@@ -613,7 +613,7 @@ function installResourceTools(contributions: AssistantToolContributions, { deplo
   contributions.contributors.register({ contribution: contributeMenusTools() });
   contributions.contributors.register({ contribution: contributeNewsletterTools() });
   contributions.contributors.register({ contribution: contributeNewsletterDeliveryTools() });
-  contributions.contributors.register({ contribution: contributePagesTools({ host: bindPagesToolHost({}) }) });
+  contributions.contributors.register({ contribution: contributePagesTools({ host: pagesToolHost }) });
   contributions.contributors.register({ contribution: contributeEmailTemplatesTools() });
   return bundledPluginsRoot;
 }
@@ -626,13 +626,13 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
       mcp: { ...deps.mcp, notifyRosterChanged: () => deps.notifyRosterChanged() },
     } }),
   }, surfaces) } });
-  contributions.contributors.register({ contribution: { ...contributePluginsInstallTools({ readInstallAttachment }), build: deps => buildPluginsInstallRegistrations({ ...deps, readInstallAttachment,
-    // Bind directly: the contributor's dependency spread would freeze this call-time fact.
+  contributions.contributors.register({ contribution: { domain: "plugins-install", risk: pluginsInstallDerivedRisk, build: deps => buildPluginsInstallRegistrations({ ...deps, readInstallAttachment,
+    // Read deployment facts at invocation time, including changes after catalog construction.
     get hostSignals() { return resolveHostSignals({ env: process.env }); },
   }) } });
   contributions.contributors.register({ contribution: contributePluginSourceTools() });
   const agentPluginsInstall = contributeAgentPluginsInstallTools({ readInstallAttachment,
-    pluginInstallSource: createHostPluginInstallSource({}),
+    pluginInstallSource: hostPluginInstallSource,
   });
   contributions.contributors.register({ contribution: { ...agentPluginsInstall, build: (deps, surfaces) => agentPluginsInstall.build({ ...deps, bundledAgentPluginsSourceRoot: bundledAgentPluginsDir() }, surfaces) } });
   contributions.contributors.register({ contribution: contributeSkillsInstallTools() });

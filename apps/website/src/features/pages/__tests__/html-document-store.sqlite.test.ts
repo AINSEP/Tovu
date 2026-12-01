@@ -1,4 +1,4 @@
-import { bindPagesToolHost } from "#src/features/pages/tool-host";
+import { pagesToolHost } from "#src/features/pages/tool-host";
 import { createPageHtmlStatements } from "#src/features/pages/html-document-store.sqlite";
 import { restoredEntryRefs } from "@jini-ai/cms/pages/html-inverse";
 import { warnUnindexedEntryRef } from "#src/contracts/core/entry-refs/unindexed-ref-warning";
@@ -428,7 +428,7 @@ describeEachDialect("SqlPagesHtmlDocumentStore", { tables: ["posts", "post_revis
       postRepo: postRepoFor({ kernel: db, mediaAccessEvidence: createMediaAccessEvidence() }, {}),
       ...pageHtmlChangeTestDeps(),
       pagesHtmlStore: (scope) => new SqlPagesHtmlDocumentStore({ scope, deps: { statements: createPageHtmlStatements({ kernel: db }), clock, reportUnindexedRef: warnUnindexedEntryRef, restoredEntryRefs: (required: Omit<Parameters<typeof restoredEntryRefs>[0], "report">) => restoredEntryRefs({ ...required, report: warnUnindexedEntryRef })} }),
-    }, host: bindPagesToolHost({}) });
+    }, host: pagesToolHost });
     const call = (name: string, input: Record<string, unknown>) => {
       const entry = registrations.find((entry) => entry.descriptor.id === name)!;
       return entry.handler({ principal: { id: "admin", kind: "user" }, signal: new AbortController().signal, input } as never);

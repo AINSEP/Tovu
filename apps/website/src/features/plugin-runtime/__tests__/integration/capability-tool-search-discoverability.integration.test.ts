@@ -8,7 +8,7 @@ import { InMemoryPluginActivationRepo, type PluginCapabilityToolSource } from "@
 import type { PluginActivationRecord } from "@jini-ai/core/contracts/site/plugins-host";
 import type { PluginDiscoveryRecord } from "@jini-ai/core/contracts/site/host-node";
 import { WORD_COUNT_MANIFEST } from "../../built-ins/word-count/index.js";
-import { buildPluginCapabilityToolRegistrations, loadEnabledPluginCapabilityToolSources } from "../../capability-tool-registrations.js";
+import { pluginCapabilityTools } from "../../capability-tool-registrations.js";
 import { requiredPostReader } from "../fixtures/plugin-post-read.js";
 import { InMemoryPostRepo } from "#src/features/post/repo.memory";
 
@@ -39,17 +39,17 @@ async function buildCatalogDescriptors(withRegistration: boolean, suppliedSource
   const registry = buildEvalToolRegistry(fakeEvalRouteDeps());
   assert.ok(registry.list({}).length >= MIN_EXPECTED_TOOL_COUNT);
   if (withRegistration) {
-    const sources = suppliedSources ?? await loadEnabledPluginCapabilityToolSources({
+    const sources = suppliedSources ?? await pluginCapabilityTools.loadSources({
       workspaceId: WORKSPACE,
       discoverPlugins: async () => [discoveryRecord()],
       pluginActivationRepo: new InMemoryPluginActivationRepo({ initialRows: [enabledActivation()] }),
     });
-    const registrations = buildPluginCapabilityToolRegistrations({ sources: sources, deps: {
+    const registrations = pluginCapabilityTools.buildRegistrations({ sources: sources, deps: {
       authorize: async () => ({ allowed: true }) as never,
       workspaceId: WORKSPACE,
       postRead: requiredPostReader({ repo: new InMemoryPostRepo({}) }),
       pluginActivationRepo: new InMemoryPluginActivationRepo({ initialRows: [enabledActivation()] }),
-    }, withExtensionApprovalPolicy });
+    }, applyApprovalPolicy: withExtensionApprovalPolicy });
     for (const registration of registrations) registry.register(registration);
   }
   return registry.list({});
@@ -88,7 +88,7 @@ test("the registered word-count tool ranks in the top three of the full installe
 });
 
 test("a disabled word-count plugin contributes no capability registration or search hit", async () => {
-  const sources = await loadEnabledPluginCapabilityToolSources({
+  const sources = await pluginCapabilityTools.loadSources({
     workspaceId: WORKSPACE,
     discoverPlugins: async () => [discoveryRecord()],
     pluginActivationRepo: new InMemoryPluginActivationRepo({ initialRows: [{ ...enabledActivation(), enabled: false }] }),

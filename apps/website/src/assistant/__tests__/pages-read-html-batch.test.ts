@@ -1,5 +1,5 @@
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
-import { bindPagesToolHost } from "#src/features/pages/tool-host";
+import { pagesToolHost } from "#src/features/pages/tool-host";
 import { restoredEntryRefs } from "@jini-ai/cms/pages/html-inverse";
 import { warnUnindexedEntryRef } from "#src/contracts/core/entry-refs/unindexed-ref-warning";
 import { invokeRegisteredTool } from "./fixtures/execute-registered-tool.js";
@@ -37,7 +37,7 @@ async function harness({ resolveTargets = false } = {}) {
     contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: ToolContributor }) => contribution.domain }),
     derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: DerivedToolContributor }) => contribution.domain }),
   };
-  contributions.contributors.register({ contribution: contributePagesTools({ host: bindPagesToolHost({}) }) });
+  contributions.contributors.register({ contribution: contributePagesTools({ host: pagesToolHost }) });
   const deps = { workspaceId, clock, postRepo: repo, pagesHtmlStore, authorize: async (input: unknown) => {
     checks.push(input);
     return { allowed: !denyAll && checks.length !== deniedCheck, reason: "batch fixture" };

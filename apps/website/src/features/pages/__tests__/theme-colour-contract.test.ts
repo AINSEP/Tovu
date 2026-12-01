@@ -5,7 +5,8 @@ import { fileURLToPath } from "node:url";
 
 import { pagesAgentToolCatalog } from "#src/features/pages/tool-host";
 import { scanHtmlRegions } from "@jini-ai/vibecoding/html/node";
-import { DEFAULT_PAGE_SKELETON, PAGE_SKELETON_REGIONS } from "../skeleton.js";
+import { DEFAULT_PAGE_SKELETON } from "../skeleton.js";
+import { PAGE_SKELETON_REGIONS } from "../../../contracts/core/page-html.js";
 
 /**
  * Regression (demo video V1, 2026-10-05): the page-writing contract said "style with theme tokens"

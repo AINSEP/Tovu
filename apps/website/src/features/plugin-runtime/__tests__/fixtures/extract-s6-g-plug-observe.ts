@@ -1,3 +1,4 @@
+import { pluginCapabilityToolDerivedRisk } from "@jini-ai/plugins/host";
 /**
  * @file EXTRACT-S6 G-plug observers: drive the CURRENT plugin tool, capability tool, declarative
  * enable and admin DTO code paths through their real registrations, serializers and policies, and
@@ -27,7 +28,7 @@ import { toAdminPluginResponse } from "@jini-ai/plugins/host";
 import { pluginAgentToolCatalog, pluginsInstallCatalog as installCatalog, pluginSourceAgentToolCatalog } from "../../plugin-host-copy.js";
 import { CONTENT_ANALYZER_MANIFEST } from "../../built-ins/content-analyzer/index.js";
 import { WORD_COUNT_MANIFEST } from "../../built-ins/word-count/index.js";
-import { buildPluginCapabilityToolRegistrations, loadEnabledPluginCapabilityToolSources, pluginCapabilityToolDerivedRisk, registerEnabledPluginCapabilityTools, type PluginCapabilityToolDeps } from "../../capability-tool-registrations.js";
+import { pluginCapabilityTools, registerEnabledPluginCapabilityTools, type PluginCapabilityToolDeps } from "../../capability-tool-registrations.js";
 import { derivedRisk as installDerivedRisk } from "../../install-tool.js";
 import { pluginSourceDerivedRisk } from "../../source-tools.js";
 import { pluginsDerivedRisk } from "../../tool-registrations.js";
@@ -179,8 +180,8 @@ async function bootCapabilityRegistry(activations: PluginActivationRecord[] | In
 /** Item 2: real ids/names/descriptions/schemas/risk/permission/entity scope and call results. */
 export async function observeCapabilityTools(): Promise<unknown> {
   const allEnabled = ALL_CAPABILITY_MANIFESTS.map((manifest) => capActivation(manifest.id));
-  const sources = await loadEnabledPluginCapabilityToolSources({ workspaceId: CAP_WORKSPACE, discoverPlugins: async () => ALL_CAPABILITY_MANIFESTS.map(discoveryRecord), pluginActivationRepo: new InMemoryPluginActivationRepo({ initialRows: allEnabled }) });
-  const registrations = buildPluginCapabilityToolRegistrations({ sources, deps: { authorize: async () => ({ allowed: true }) as never, workspaceId: CAP_WORKSPACE, postRead: requiredPostReader({ repo: new InMemoryPostRepo({}) }), pluginActivationRepo: new InMemoryPluginActivationRepo({ initialRows: allEnabled }) }, withExtensionApprovalPolicy });
+  const sources = await pluginCapabilityTools.loadSources({ workspaceId: CAP_WORKSPACE, discoverPlugins: async () => ALL_CAPABILITY_MANIFESTS.map(discoveryRecord), pluginActivationRepo: new InMemoryPluginActivationRepo({ initialRows: allEnabled }) });
+  const registrations = pluginCapabilityTools.buildRegistrations({ sources, deps: { authorize: async () => ({ allowed: true }) as never, workspaceId: CAP_WORKSPACE, postRead: requiredPostReader({ repo: new InMemoryPostRepo({}) }), pluginActivationRepo: new InMemoryPluginActivationRepo({ initialRows: allEnabled }) }, applyApprovalPolicy: withExtensionApprovalPolicy });
   const stored = await bootCapabilityRegistry(allEnabled);
   const fresh = await bootCapabilityRegistry(allEnabled, { previewPluginBeforeSave: async (pluginId, entry) => ({ score: 84, summary: `fresh:${pluginId}:${entry.slug}`, report: "{\"v\":1,\"score\":84}" }) });
   const freshFails = await bootCapabilityRegistry(allEnabled, { previewPluginBeforeSave: async () => { throw new Error("worker exploded"); } });

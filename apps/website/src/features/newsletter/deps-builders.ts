@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { memberSessionTokens } from "@jini-ai/user-management/members/member-credentials";
 import { mailSenderIdentityFor } from "../../platform/mail/index.js";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import type { ConfirmationDeps } from "@jini-ai/user-management/newsletter/confirmation";
@@ -10,9 +10,9 @@ import type { SubscriptionsDeps } from "@jini-ai/user-management/newsletter/subs
 import type { NewsletterToolDeps } from "./tool-registrations.js";
 import type { UnsubscribeDeps } from "@jini-ai/user-management/newsletter/unsubscribe";
 
-export type ConfirmationSourceDeps = Pick<NewsletterToolDeps, "newsletterConfirmationTokenRepo" | "newsletterSubscriptionRepo" | "mailer" | "membersConsentCapability" | "originRegistry" | "clock" | "idGen" | "mailSenderIdentity">;
-export type SubscriptionsSourceDeps = ConfirmationSourceDeps & Pick<NewsletterToolDeps, "newsletterListRepo" | "newsletterSubscriberDirectory">;
-export type SendPipelineSourceDeps = Pick<NewsletterToolDeps, "newsletterCampaignRepo" | "newsletterSubscriptionRepo" | "newsletterAudienceSnapshotRepo" | "newsletterSendRepo" | "newsletterSubscriberDirectory" | "newsletterHooks" | "mailer" | "membersConsentCapability" | "originRegistry" | "outbox" | "bus" | "clock" | "idGen">;
+type ConfirmationSourceDeps = Pick<NewsletterToolDeps, "newsletterConfirmationTokenRepo" | "newsletterSubscriptionRepo" | "mailer" | "membersConsentCapability" | "originRegistry" | "clock" | "idGen" | "mailSenderIdentity">;
+type SubscriptionsSourceDeps = ConfirmationSourceDeps & Pick<NewsletterToolDeps, "newsletterListRepo" | "newsletterSubscriberDirectory">;
+type SendPipelineSourceDeps = Pick<NewsletterToolDeps, "newsletterCampaignRepo" | "newsletterSubscriptionRepo" | "newsletterAudienceSnapshotRepo" | "newsletterSendRepo" | "newsletterSubscriberDirectory" | "newsletterHooks" | "mailer" | "membersConsentCapability" | "originRegistry" | "outbox" | "bus" | "clock" | "idGen">;
 
 /** Placeholder From for a non-delivering mailer; real providers get the site's configured sender. */
 const NEWSLETTER_FALLBACK_SENDER = { email: "no-reply@newsletter.local", name: "Newsletter" } as const;
@@ -32,8 +32,8 @@ export function buildConfirmationDeps(
     ids: deps.idGen,
     resolveFrom: ({ workspaceId }, _optional = {}) => mailSenderIdentityFor({ mailer: deps.mailer }, { senderIdentity: deps.mailSenderIdentity })
       .resolve({ workspaceId, fallback: NEWSLETTER_FALLBACK_SENDER }),
-    mintRawToken: ({}, _optional = {}) => randomBytes(32).toString("hex"),
-    hashToken: ({ raw }, _optional = {}) => createHash("sha256").update(raw).digest("hex"),
+    mintRawToken: memberSessionTokens.newToken,
+    hashToken: ({ raw }, _optional = {}) => memberSessionTokens.hashToken({ rawToken: raw }),
   };
 }
 
@@ -55,8 +55,8 @@ export function buildSubscriptionsDeps(
 /** Host collaborators the engine send pipeline receives: this host's outbox claim loop (with its retry policies),
  *  the shared mail rate-limit code, and the redacting error log. */
 export const newsletterSendHostBindings: Pick<SendPipelineDeps, "processOutbox" | "isMailRateLimited" | "reportError"> = {
-  processOutbox: (required, optional) => processOutbox(required, optional),
-  isMailRateLimited: ({ result }) => isMailRateLimited({ result }),
+  processOutbox,
+  isMailRateLimited,
   reportError: ({ message, error }) => { console.error(message, describeErrorForLog({ err: error })); },
 };
 

@@ -1,3 +1,5 @@
+import { newsletterSqlDeps } from "#src/features/newsletter/repo.sqlite";
+import { SqlNewsletterSubscriptionRepo } from "@jini-ai/user-management/newsletter/repo-subscribers";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
@@ -14,7 +16,7 @@ import type { NewsletterRouteDeps } from "#src/server/inbound/admin-http/routes/
 import { installNewsletterDataModule, NEWSLETTER_TABLE_NAMES } from "@jini-ai/user-management/newsletter/data-module-manifest";
 import { declareDataModule } from "@jini-ai/db/data-modules";
 import { FIRST_PARTY_PUBLISHER } from "#src/server/runtime/composition/data-modules";
-import { SqliteNewsletterSubscriptionRepo } from "../repo.sqlite.js";
+
 import { InMemoryNewsletterSubscriptionRepo } from "@jini-ai/user-management/newsletter/repo.memory";
 import { buildNewsletterRegistrations, type NewsletterToolDeps } from "../tool-registrations.js";
 import type { NewsletterSubscriptionRepoPort } from "@jini-ai/user-management/newsletter/ports";
@@ -45,12 +47,12 @@ function cases(make: () => NewsletterSubscriptionRepoPort): void {
   });
 }
 
-function sqlRepo(base: ContentKernel): SqliteNewsletterSubscriptionRepo {
+function sqlRepo(base: ContentKernel): SqlNewsletterSubscriptionRepo {
   const ready = Object.values(NEWSLETTER_TABLE_NAMES).reduce(
     (chain, table) => chain.then(() => base.execute(sql`DROP TABLE IF EXISTS ${sql.table(table)}`)), Promise.resolve(),
   ).then(() => installNewsletterDataModule({ publisher: FIRST_PARTY_PUBLISHER, declareDataModule, db: base, dbPath: ":memory:" }));
   ready.catch(() => {});
-  return new SqliteNewsletterSubscriptionRepo({ store: heldUntil(base, ready) });
+  return new SqlNewsletterSubscriptionRepo(newsletterSqlDeps({ store: heldUntil(base, ready) }));
 }
 describeEachDialect("newsletter subscription cursor", { tables: [], make: sqlRepo }, make => cases(make));
 describe("newsletter subscription cursor (memory)", () => cases(() => new InMemoryNewsletterSubscriptionRepo()));

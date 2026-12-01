@@ -1,3 +1,6 @@
+import { newsletterSqlDeps } from "#src/features/newsletter/repo.sqlite";
+import { SqlNewsletterCampaignRepo } from "@jini-ai/user-management/newsletter/repo";
+import { SqlNewsletterSendRepo } from "@jini-ai/user-management/newsletter/repo-sends";
 import { contentKernel } from "#src/platform/db/content-kernel";
 /**
  * @file `send-pipeline.ts` — `NewsletterSendPipeline` (ADR-PIPE-011 C-017). This file had zero
@@ -53,7 +56,7 @@ import {
   InMemoryNewsletterSendRepo,
   InMemoryNewsletterSubscriptionRepo,
 } from "@jini-ai/user-management/newsletter/repo.memory";
-import { SqliteNewsletterCampaignRepo, SqliteNewsletterSendRepo } from "../repo.sqlite.js";
+
 import type { CampaignRecord, SendRow, SubscriptionRow } from "@jini-ai/user-management/newsletter/types";
 
 const WS = "ws-1";
@@ -818,7 +821,7 @@ async function makeSqliteRaceRepos(): Promise<RaceRepos> {
     db: contentKernel({ store: (db as unknown as { $client: import("better-sqlite3").Database }).$client }),
     dbPath: ":memory:",
   });
-  return { campaignRepo: new SqliteNewsletterCampaignRepo({ store: db }), sendRepo: new SqliteNewsletterSendRepo({ store: db }) };
+  return { campaignRepo: new SqlNewsletterCampaignRepo(newsletterSqlDeps({ store: db })), sendRepo: new SqlNewsletterSendRepo(newsletterSqlDeps({ store: db })) };
 }
 
 const raceFlavors: Array<[string, () => RaceRepos | Promise<RaceRepos>]> = [

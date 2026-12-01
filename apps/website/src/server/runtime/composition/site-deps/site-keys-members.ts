@@ -1,7 +1,9 @@
+import { memberSqlDeps } from "#src/features/members/repo.sqlite";
+import { SqlMemberRepo } from "@jini-ai/user-management/members/repo";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { EnvOrFileKeyring } from "#src/features/webhooks/keyring.env";
 import { MembersSubscriberDirectory } from "@jini-ai/user-management/members/subscriber-directory";
-import { SqliteMemberRepo } from "#src/features/members/repo.sqlite";
+
 import { createHookRegistry } from "@jini-ai/user-management/newsletter/hooks";
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import { siteKeyEnvOnlySources } from "#src/features/webhooks/site-key-read-bindings";
@@ -95,7 +97,7 @@ export function composeSiteKeysMembers(required: ComposeSiteKeysMembersRequired,
   // derives at boot (resolution is lazy) and no legitimate unsubscribe token can exist before a key
   // does, so no startup or first-run path depended on the mint. This instance still READS an
   // existing file; with no env var and no file, a local unsubscribe request now fails closed.
-  const memberRepo = new SqliteMemberRepo({ store: kernel });
+  const memberRepo = new SqlMemberRepo(memberSqlDeps({ store: kernel }));
   // Production signing must remain env-only: a source list must not accidentally add a volume
   // fallback for newsletter/webhook signing. Locally it uses the site's usual ordered sources.
   // Every keyring is read-only, so an anonymous unsubscribe request can never mint a site key.

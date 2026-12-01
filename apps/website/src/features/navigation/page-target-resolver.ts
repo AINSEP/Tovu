@@ -17,10 +17,8 @@ export function createMenuPageTargetResolver(
       // routing miss is different: exports may carry refs whose ids do not exist at the destination.
       return resolved ? { path: resolved.path, available: true } : { path: "", available: false };
     }
-    // Installed package declarations predate the JSON field; tolerate that release without
-    // changing package versions or copying the generic href allowlist into the host.
-    const lastKnownHref = (target as typeof target & { lastKnownHref?: unknown }).lastKnownHref;
-    return typeof lastKnownHref === "string" && lastKnownHref.trim() && isAllowedHref({ rawHref: lastKnownHref })
+    const lastKnownHref = target.lastKnownHref;
+    return typeof lastKnownHref === "string" && isAllowedHref({ rawHref: lastKnownHref })
       ? { path: lastKnownHref, available: true } : null;
   };
 }

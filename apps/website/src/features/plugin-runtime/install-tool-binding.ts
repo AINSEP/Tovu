@@ -2,8 +2,8 @@
 import { sitePluginLocalInstallEnabled } from './install.js';
 import { MAX_PLUGIN_ARCHIVE_BYTES } from "@jini-ai/plugins/host/node";
 import { pluginInstallRiskSentence } from '@jini-ai/plugins/runtime/install-consent';
-import { createHostPluginInstallSource } from "#src/features/plugin-runtime/host-install-source";
-const { readRequest: readPluginInstallRequest, readArchive: readPluginInstallArchive } = createHostPluginInstallSource({});
+import { hostPluginInstallSource } from "#src/features/plugin-runtime/host-install-source";
+const { readRequest: readPluginInstallRequest, readArchive: readPluginInstallArchive } = hostPluginInstallSource;
 import { PLUGINS_INSTALL_TOOL_ID } from '@jini-ai/plugins/runtime/install-tool-catalog';
 import { pluginsInstallCatalog as catalog, pluginInstallMessages } from './plugin-host-copy.js';
 import type { PluginsInstallToolDeps } from './install-tool.js';

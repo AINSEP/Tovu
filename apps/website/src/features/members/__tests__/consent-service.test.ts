@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
-import { SqliteMemberConsentRepo } from "../repo.sqlite.js";
+import { memberSqlDeps } from "../repo.sqlite.js";
+import { SqlMemberConsentRepo } from "@jini-ai/user-management/members/repo";
 
 import type { IdGenerator as IdGeneratorPort } from "@jini-ai/core/primitives";
 import { InMemoryMemberConsentRepo, InMemoryMemberRepo } from "@jini-ai/user-management/members/repo.memory";
@@ -279,7 +280,7 @@ test("confirmConsent refuses revoked consent without changing the value or ledge
 test("requestConsent rolls back its durable value when revision insertion fails", async () => {
   const db = openContentDb({ filePath: ":memory:" });
   try {
-    const consents = new SqliteMemberConsentRepo({ store: db });
+    const consents = new SqlMemberConsentRepo(memberSqlDeps({ store: db }));
     const deps = makeDeps({ consents });
     const input = { workspaceId: WORKSPACE_ID, memberId: MEMBER_ID, purpose: PURPOSE, evidence: { source: "form" }, originModule: "newsletter" };
     db.$client.exec("CREATE TRIGGER reject_consent_revision BEFORE INSERT ON member_revisions BEGIN SELECT RAISE(ABORT, 'revision rejected'); END");

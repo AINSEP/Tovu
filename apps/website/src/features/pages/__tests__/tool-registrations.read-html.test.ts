@@ -1,5 +1,5 @@
 import { RESERVED_SEGMENTS } from "@jini-ai/cms/routing/site/reserved-paths";
-import { bindPagesToolHost } from "#src/features/pages/tool-host";
+import { pagesToolHost } from "#src/features/pages/tool-host";
 import { restoredEntryRefs } from "@jini-ai/cms/pages/html-inverse";
 import { warnUnindexedEntryRef } from "#src/contracts/core/entry-refs/unindexed-ref-warning";
 import { pageHtmlChangeTestDeps } from "./page-html-change-test-deps.js";
@@ -47,7 +47,7 @@ function readerHarness(_required: Record<string, never>, { authorize, docBodyAsP
     themes: [theme], resolveActiveThemeId: async () => "ink",
     ...(docBodyAsPageHtml ? { docBodyAsPageHtml } : {}),
   };
-  const registrations = withContentTargets({ registrations: buildPagesRegistrations({ deps: deps, host: bindPagesToolHost({}) }), deps });
+  const registrations = withContentTargets({ registrations: buildPagesRegistrations({ deps: deps, host: pagesToolHost }), deps });
   const reader = applyBatchInputs({ registrations }).find(entry => entry.descriptor.id === "pages_read_html")!;
   const call = (input: Record<string, unknown>) => invokeRegisteredTool(reader, {
     executionId: "read", run: { id: "run" }, principal: { id: "owner" }, input, signal: new AbortController().signal,
