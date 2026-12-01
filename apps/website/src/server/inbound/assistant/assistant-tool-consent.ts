@@ -13,7 +13,7 @@ const CAPABILITY_NAMES: Readonly<Record<string, string>> = {
 };
 
 type ConsentDef = Pick<RuntimeAgentDef, 'id' | 'name' | 'externalMcpInjection'>;
-export interface AssistantToolConsentAlternative { readonly agentId: string; readonly name: string }
+interface AssistantToolConsentAlternative { readonly agentId: string; readonly name: string }
 
 /** Product wording for the generic, revision-bound prelaunch consent ceremony. Pure and secret-free.
  * Alternatives have already been qualified by the launch planner; missing alternatives hide them.

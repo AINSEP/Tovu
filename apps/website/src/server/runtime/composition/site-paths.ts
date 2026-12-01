@@ -6,7 +6,7 @@ import { resolveProductRoot } from "#src/platform/site-dir/product-root";
 import { resolveSiteRoot } from "#src/platform/site-dir/site-root";
 import { resolveSiteDatabasePaths, resolveSiteDirForDatabase } from "#src/platform/site-dir/site-databases";
 import type { SiteStoragePaths } from "../../routes/types.js";
-import { resolveChatAttachmentUploadDirectory } from "../../inbound/assistant/chat-attachment-directory.js";
+import { CHAT_ATTACHMENTS_ENTRY_NAME } from "#src/platform/site-dir/layout";
 
 /**
  * The one site folder this process serves — the root every other runtime path below derives from.
@@ -160,8 +160,8 @@ export function assertContentDbFileName({ dbPath }: { dbPath: string }, _optiona
  * re-derives them from `defaultContentDbPath()`/{@link siteDir} — the env/cwd site, which is not
  * necessarily this composition's `siteBinding.dir` (hardwiring audit #19).
  *
- * An in-memory `dbPath` (`:memory:`, tests) has no directory to anchor chat attachments to, so they
- * fall back to `<siteDir>/content.db`'s directory — the served site's own folder, never the cwd.
+ * Chat attachments stay under the served site folder even when its database is in app-data or
+ * memory. The explicit staging override still wins, independently of the media root.
  *
  * @complexity O(1).
  */
@@ -170,11 +170,11 @@ export function resolveSiteStoragePaths(
   optional: SitePathResolverOptional = {}
 ): SiteStoragePaths {
   // Uploads/attachments stay in the site even when the database moves to app-data.
-  const anchor = join(required.siteDir, "content.db");
+  const env = optional.env ?? process.env;
   return {
     contentDbPath: required.contentDbPath,
     mediaUploadsDir: required.uploadsDir,
-    chatAttachmentsDir: resolveChatAttachmentUploadDirectory({ contentDbPath: anchor }, optional),
+    chatAttachmentsDir: env.TOVU_CHAT_ATTACHMENTS_DIR ?? join(required.siteDir, "uploads", CHAT_ATTACHMENTS_ENTRY_NAME),
   };
 }
 

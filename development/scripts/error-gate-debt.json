@@ -900,11 +900,6 @@
     "value": 1
   },
   {
-    "file": "apps/website/src/server/inbound/assistant/federation-reload-route.ts",
-    "rule": "failure-text-from-catalog",
-    "value": 1
-  },
-  {
     "file": "apps/website/src/server/inbound/public-http/http/site/form-feedback-policy.ts",
     "rule": "no-generic-failure-text",
     "value": 1

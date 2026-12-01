@@ -16,7 +16,6 @@ import { composedReporterProbe, secretBearingError } from "./helpers/composed-re
 import { registerProductRoutes, type CommerceSiteAdapterDeps } from "../inbound/public-http/routes/site/products.js";
 import { registerCommerceHttp } from "../runtime/composition/commerce-http.js";
 import { registerThemePagePreview } from "../inbound/public-http/middleware/theme-page-preview.js";
-import { registerFederationReloadRoute, FEDERATION_RELOAD_PATH } from "../inbound/assistant/federation-reload-route.js";
 import { respondToSignInError, reportMemberDeliveryFailure } from "../inbound/public-http/routes/members/sign-in.js";
 import { sendMemberAuthError } from "../inbound/public-http/routes/members/complete-sign-in.js";
 import { createPublicJsonRoutePorts } from "../inbound/shared/route-mount-support.js";
@@ -80,16 +79,6 @@ test("theme page preview: a render failure is one composed incident", async (t) 
   probe.assertOneIncident({ errorId: REF.exec(String(out.body))?.[1], thrown });
 });
 
-test("federation reload: a failed reload is one composed incident", async (t) => {
-  const probe = composedReporterProbe({ t }); const thrown = secretBearingError();
-  const app = express();
-  app.use((_req, res, next) => { res.locals.failureReporter = probe.reporter; next(); });
-  registerFederationReloadRoute({ app, reporter: probe.reporter, deps: { reload: async () => { throw thrown; } } });
-  const base = await startTestServer(app, t);
-  const response = await fetch(`${base}${FEDERATION_RELOAD_PATH}`, { method: "POST" });
-  assert.equal(response.status, 500);
-  probe.assertOneIncident({ errorId: ((await response.json()) as { errorId: string }).errorId, thrown });
-});
 
 for (const send of [respondToSignInError, sendMemberAuthError]) test(`${send.name}: an unexpected member failure is one composed incident`, async (t) => {
   const probe = composedReporterProbe({ t }); const thrown = secretBearingError();

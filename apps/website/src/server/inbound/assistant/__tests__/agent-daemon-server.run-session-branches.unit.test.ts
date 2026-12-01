@@ -19,7 +19,7 @@ function conversationBindings(agentSessions: AgentSessionStore, errors: string[]
   return {
     liveRunTracker: createLiveRunTracker({}, {}), waitForStoppingRuns: async () => {}, STOPPING_RUN_WAIT_MS: 0, CONCURRENT_RUN_REFUSAL_MESSAGE,
     RUN_OWNER_RETENTION_MS: 1,
-    routeDeps: { workspaceId: "ws-session", agentSessions, chatRunLedger: {}, ...extraDeps },
+    routeDeps: { workspaceId: "ws-session", agentSessions, chatRunLedger: { durable: { find: async () => null } }, getSessionForAttempt: async () => null, ...extraDeps },
     console: { error: (...args: unknown[]) => { errors.push(args.map(String).join(" ")); }, log() {}, warn() {} },
   };
 }

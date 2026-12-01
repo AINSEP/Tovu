@@ -217,7 +217,7 @@
     "TOVU_CAPABILITY_MANIFEST_ARM::apps/website/src/server/inbound/assistant/capability-manifest-prefix.ts": {
       "count": 1
     },
-    "TOVU_CHAT_ATTACHMENTS_DIR::apps/website/src/server/inbound/assistant/chat-attachment-directory.ts": {
+    "TOVU_CHAT_ATTACHMENTS_DIR::apps/website/src/server/runtime/composition/site-paths.ts": {
       "count": 1
     },
     "TOVU_CONSENT_INGRESS::apps/website/src/server/runtime/composition/site-cookie-consent.ts": {

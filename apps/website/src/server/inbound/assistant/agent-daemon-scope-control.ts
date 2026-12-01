@@ -9,7 +9,7 @@ export interface ControlledScope {
 }
 
 /** The entry's scope tables: it mounts, drains and park-checks the same maps this control fills. */
-export interface ScopeTables<S extends ControlledScope> {
+interface ScopeTables<S extends ControlledScope> {
   scopes: Map<SiteScopeKey, Promise<S>>;
   scopeEnvironments: Map<SiteScopeKey, string>;
   scopedExchanges: Map<SiteScopeKey, () => boolean>;

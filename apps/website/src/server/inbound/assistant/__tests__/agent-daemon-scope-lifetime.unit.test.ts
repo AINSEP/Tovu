@@ -11,7 +11,7 @@ import { createScopeLifetime } from "../agent-daemon-scope-lifetime.js";
  * for the process idle park, inventory, credentials and daemon store.
  */
 
-function fixture({ ownsIdlePark = true } = {}) {
+function fixture(_required = {}, _optional = {}) {
   const log: string[] = [];
   const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
   const processActivity = {
@@ -19,7 +19,7 @@ function fixture({ ownsIdlePark = true } = {}) {
     stop: () => { log.push("idle park stopped"); },
   };
   const lifetime = createScopeLifetime({
-    processActivity, ownsIdlePark, lifecycle,
+    processActivity, lifecycle,
     assistantInventory: { dispose: async () => { log.push("inventory disposed"); } },
     getRunCredentials: () => ({ revoke: ({ runId }: { runId: string }) => { log.push(`revoked ${runId}`); } }),
     getDaemonStore: () => ({ close: async () => { log.push("store closed"); } }),
@@ -65,11 +65,11 @@ test("dispose fences intake at once, cancels live runs, waits for held work, the
   assert.equal(lifetime.responses.size, 0);
   assert.equal(timerFired, false, "owner retention timers are cleared");
   assert.equal(lifetime.ownerRetentionTimers.size, 0);
-  assert.deepEqual(log, ["process hold", "revoked live-run", "cancel requested", "process release", "idle park stopped", "tracing disposed", "inventory disposed", "store closed"]);
+  assert.deepEqual(log, ["process hold", "revoked live-run", "cancel requested", "process release", "tracing disposed", "inventory disposed", "store closed"]);
 });
 
-test("a scope that does not own the idle park leaves it running on dispose", async () => {
-  const { log, lifetime } = fixture({ ownsIdlePark: false });
+test("a scope leaves its process idle park running on dispose", async () => {
+  const { log, lifetime } = fixture();
   await lifetime.dispose();
   assert.deepEqual(log, ["tracing disposed", "inventory disposed", "store closed"]);
 });

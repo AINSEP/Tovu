@@ -1,4 +1,5 @@
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import { createAgentDaemonIdlePark } from "../agent-daemon-idle-park.js";
 import assert from "node:assert/strict";
 import test, { mock } from "node:test";
 import express from "express";
@@ -199,6 +200,13 @@ mock.module("@jini-ai/daemon", { namedExports: { ...daemon,
 
 const { createSiteScope } = await import("../agent-daemon-scope.js");
 
+/** Direct scopes receive an explicit process activity port; no fixture starts idle timers. */
+function fixtureActivity(_required = {}, _optional = {}) {
+  return createAgentDaemonIdlePark({ isBusy: () => false, exit: () => assert.fail("fixture activity cannot exit") },
+    { env: { TOVU_AGENT_DAEMON_IDLE_MINUTES: "0" } });
+}
+
+
 async function harness({ rehydrateError }: { rehydrateError?: Error } = {}) {
   controls.events = []; controls.handlers = []; controls.launches = []; controls.failures = []; controls.overlays.clear();
   controls.refresh = undefined; controls.write = undefined; controls.execution = undefined; controls.overlay = undefined;
@@ -215,7 +223,7 @@ async function harness({ rehydrateError }: { rehydrateError?: Error } = {}) {
   const address = server.address(); assert.ok(address && typeof address !== "string", "the harness listens on a TCP address");
   const url = `http://127.0.0.1:${address.port}`;
   const token = "scope-behavior-token";
-  const scope = await createSiteScope({ siteId: "behavior", token: "rpc-token", env: {
+  const scope = await createSiteScope({ idlePark: fixtureActivity(), siteId: "behavior", token: "rpc-token", env: {
     PATH: "", HOME: dir, TOVU_SITE_DIR: dir, TOVU_DB: "memory", TOVU_SITE_LISTENER_ORIGIN: url,
     TOVU_AGENT_DAEMON_TOKEN: token, JINI_AGENT_DAEMON_URL: url, TOVU_AGENT_DAEMON_IDLE_MINUTES: "0",
   } }, { probeBridge: async () => {}, coreOptions: { fetch: async (_input, init) => {
@@ -707,7 +715,7 @@ for (const [missing, edit, message] of [
       const token = edit(env);
       const site = bootstrapFor(dir);
       // A scope that wrongly starts is disposed at once, so the failed case cannot leak its resources.
-      const outcome = await createSiteScope({ siteId: "unwind", env, token }, { probeBridge: async () => {}, coreOptions: { fetch: site.fetch } })
+      const outcome = await createSiteScope({ idlePark: fixtureActivity(), siteId: "unwind", env, token }, { probeBridge: async () => {}, coreOptions: { fetch: site.fetch } })
         .then(async scope => { await scope.dispose({}, {}); return "started"; }, (error: unknown) => error instanceof Error ? error.message : String(error));
       assert.equal(outcome, message);
       assert.deepEqual(site.calls, []);
@@ -723,7 +731,7 @@ test("a scope whose site server answers for another workspace releases the agent
   const dir = await mkdtemp(join(tmpdir(), "scope-unwind-"));
   try {
     const site = bootstrapFor(dir, "someone-else");
-    await assert.rejects(createSiteScope({ siteId: "unwind", env: scopeEnv(dir), token: "rpc-a" }, { probeBridge: async () => {}, coreOptions: { fetch: site.fetch } }),
+    await assert.rejects(createSiteScope({ idlePark: fixtureActivity(), siteId: "unwind", env: scopeEnv(dir), token: "rpc-a" }, { probeBridge: async () => {}, coreOptions: { fetch: site.fetch } }),
       (error: unknown) => error instanceof Error && error.message.includes("the daemon workspace does not match its site server"));
     assert.deepEqual(site.calls, ["bootstrap"]);
     assert.equal(controls.inventoryDisposals, 1);
@@ -741,7 +749,7 @@ test("a scope that fails its last startup step reports both failed cleanups and 
   const dir = await mkdtemp(join(tmpdir(), "scope-unwind-"));
   try {
     const site = bootstrapFor(dir);
-    await assert.rejects(createSiteScope({ siteId: "unwind", env: scopeEnv(dir), token: "rpc-a" }, { probeBridge: async () => { throw fault; }, coreOptions: { fetch: site.fetch } }),
+    await assert.rejects(createSiteScope({ idlePark: fixtureActivity(), siteId: "unwind", env: scopeEnv(dir), token: "rpc-a" }, { probeBridge: async () => { throw fault; }, coreOptions: { fetch: site.fetch } }),
       (error: unknown) => error === fault);
     assert.equal(controls.inventoryDisposals, 1);
     assert.deepEqual(errors.mock.calls.filter(call => String(call.arguments[0]).includes("after startup failed")).map(call => call.arguments), [

@@ -12,15 +12,6 @@ import { resolveAssistantRuntimeLaunch, type AssistantRuntimeGuidanceInput } fro
 import { getCustomFsRoot } from "@jini-ai/cms/fs-files/custom-root-store";
 import { pluginPromptSelection } from "./agent-plugin-prompt-variants.js";
 import { claimBrowserForRun, releaseBrowserForRun } from "./assistant-browser-lease.js";
-import { createAtomicWriterPort, createFileLockPort } from "@jini-ai/node-adapters/fs";
-import { backupOriginalOnce, withFileLock, writeFileAtomicAsync, writeJsonFileAtomicAsync } from "@jini-ai/platform/fs";
-/** Platform's file functions under core's port names; node-adapters takes them injected (it imports no platform implementation). */
-const nodeFileLock = createFileLockPort({ withFileLock });
-const nodeAtomicWriter = createAtomicWriterPort({ writeFileAtomicAsync, writeJsonFileAtomicAsync, backupOriginalOnce });
-
-export function createRunLaunch(ports: RunPorts, _optional = {}) {
-  return { launchAgentRun: launchAgentRun.bind(undefined, ports) };
-}
 type LaunchPorts = RunPorts & {
   sessionBinding: RunSessionBinding; attachmentRunFields: AttachmentRunFields; pluginIds: readonly string[];
   policy: Awaited<ReturnType<typeof readAssistantRunToolPolicy>>['policy'];
@@ -31,10 +22,11 @@ type LaunchPorts = RunPorts & {
 /** Resolves this run's native-tool grant from one launch snapshot and dispatches the agent CLI.
  * Declared after the continuation that calls it so the session binding above stays textually
  * ahead of `agentExecutor.run` (the wiring tests read this file's source in order). */
-async function launchAgentRun(ports: RunPorts, 
-  { sessionBinding, attachmentRunFields, pluginIds }: { sessionBinding: RunSessionBinding; attachmentRunFields: AttachmentRunFields; pluginIds: readonly string[] }, _optional = {},
-): Promise<void> {
-  const { getAgentDef, probeAssistantChrome, routeDeps, principal, run, env, readLoginShellEnvironment, getCustomFsRoot, resolvePermissionMode } = ports;
+export async function launchAgentRun(ports: RunPorts & {
+  sessionBinding: RunSessionBinding; attachmentRunFields: AttachmentRunFields; pluginIds: readonly string[];
+}, _optional = {}): Promise<void> {
+  const { sessionBinding, attachmentRunFields, pluginIds } = ports;
+  const { getAgentDef, probeAssistantChrome, routeDeps, principal, run, env, readLoginShellEnvironment, getCustomFsRoot } = ports;
   const { runToolAccessIsLive } = createRunToolLiveness(ports);
 
   ports.runState.startupStage = 'native tool policy';
@@ -190,10 +182,10 @@ async function observeRunToolGaps(ports: RunPorts, { isOwner, agentId }: { isOwn
 /** Verify/repair CLI bridge registration before emitting its access note. A failed recovery
  * terminalizes the run and returns false; lifecycle emission errors propagate. O(config bytes). */
 async function prepareCliLaunch(ports: RunPorts, { def, allowed }: { def: ReturnType<RunPorts['getAgentDef']>; allowed: boolean }, _optional = {}): Promise<boolean> {
-  const { ensureJsonAgentInstall, bridgeInjection, env, homedir, platform, failRunBeforeStart, runLifecycle, run } = ports;
+  const { ensureJsonAgentInstall, bridgeInjection, env, homedir, platform, failRunBeforeStart, runLifecycle, run, files } = ports;
   if (def?.externalMcpInjection === 'env-passthrough') {
     try {
-      await ensureJsonAgentInstall({ agentId: def.id, allowed, files: { fileLock: nodeFileLock, writer: nodeAtomicWriter }, spec: { command: bridgeInjection.command,
+      await ensureJsonAgentInstall({ agentId: def.id, allowed, files, spec: { command: bridgeInjection.command,
         args: [...(bridgeInjection.args ?? [])], env: { ...bridgeInjection.env } },
         ctx: { home: (env.HOME ?? env.USERPROFILE ?? homedir()), platform, serverName: 'jini' } }, {});
     } catch (error) {

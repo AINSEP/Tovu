@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Express, Request, Response, NextFunction } from "express";
 import type { DurableRun, DurableRunStore } from "@jini-ai/chat/server/durable-runs";
-import type { ChatRunLedger } from "#src/assistant/persistence/run-ledger";
 import { registerCredentialRunIntake, registerDurableToolGuard, registerDurableRunStartRoute } from "../durable-run-routes.js";
 import { UNKNOWN_MUTATION_ERROR } from "@jini-ai/chat/server/durable-runs";
 
@@ -26,7 +25,7 @@ test("the delegated route blocks an unknown identical mutation with exact struct
     const h = router(); const out = response(); let executions = 0;
     const run = { message: { runStatus: "running" }, cancelReason: null } as DurableRun;
     const durable = { find: async () => run, guardTool: async () => "unknown" } as unknown as DurableRunStore;
-    registerDurableToolGuard({ app: h.app, ledger: { durable } as ChatRunLedger, isRegistered: () => true, isReadOnly: () => readOnly, messageIdForAttempt: async () => "answer" }, {});
+    registerDurableToolGuard({ app: h.app, ledger: { durable }, isRegistered: () => true, isReadOnly: () => readOnly, messageIdForAttempt: async () => "answer" }, {});
     const req = { body: { runId: "next", toolId: "custom_credential_make_request", input: { method: "POST", path: "/user/repos" } } } as Request;
     h.routes.get("/api/delegated-tool-calls")!(req, out.res, (() => { executions++; out.res.json({ verified: true }); }) as NextFunction);
     await out.done;
@@ -41,7 +40,7 @@ test("a read-only gateway call is never ledgered: the daemon runs it read-only o
   const durable = { find: async () => run,
     guardTool: async () => { ledgered.push("tool_use"); return "allowed"; },
     completeTool: async () => { ledgered.push("tool_result"); } } as unknown as DurableRunStore;
-  registerDurableToolGuard({ app: h.app, ledger: { durable } as ChatRunLedger, isRegistered: () => true, isReadOnly: () => false, messageIdForAttempt: async () => "answer" }, {});
+  registerDurableToolGuard({ app: h.app, ledger: { durable }, isRegistered: () => true, isReadOnly: () => false, messageIdForAttempt: async () => "answer" }, {});
   const req = { body: { runId: "current", toolUseId: "u1", toolId: "content_read", input: { type: "menu" }, requireReadOnly: true } } as Request;
   h.routes.get("/api/delegated-tool-calls")!(req, out.res, (() => { out.res.json({ result: { status: "completed", output: {} } }); }) as NextFunction);
   await out.done;
@@ -58,7 +57,7 @@ test("an unregistered tool id reaches the daemon without a 409 or any durable to
       guardTool: async () => { ledgered.push("tool_use"); return outcome; },
       completeTool: async () => { ledgered.push("tool_result"); },
     } as unknown as DurableRunStore;
-    registerDurableToolGuard({ app: h.app, ledger: { durable } as ChatRunLedger,
+    registerDurableToolGuard({ app: h.app, ledger: { durable },
       isRegistered: ({ toolId }) => { assert.equal(toolId, "content_read"); return false; },
       isReadOnly: () => false, messageIdForAttempt: async () => "answer" }, {});
     h.routes.get("/api/delegated-tool-calls")!({ body: { runId: "current", toolId: "content_read", toolUseId: "missing", input: { type: "menu" } } } as Request,
@@ -73,7 +72,7 @@ test("a stale delegated attempt is fenced even for a read-only tool and even aft
   for (const requireReadOnly of [undefined, true]) {
     const h = router(); const out = response();
     const durable = { find: async () => null } as unknown as DurableRunStore;
-    registerDurableToolGuard({ app: h.app, ledger: { durable } as ChatRunLedger, isRegistered: () => true, isReadOnly: () => true, messageIdForAttempt: async () => "deleted-answer" }, {});
+    registerDurableToolGuard({ app: h.app, ledger: { durable }, isRegistered: () => true, isReadOnly: () => true, messageIdForAttempt: async () => "deleted-answer" }, {});
     h.routes.get("/api/delegated-tool-calls")!({ body: { runId: "old", toolId: "read_state", requireReadOnly } } as Request, out.res, (() => assert.fail("stale attempt executed")) as NextFunction);
     await out.done;
     assert.deepEqual(out.sent, [{ status: 409, body: { error: { code: "STALE_RUN_ATTEMPT", message: "This execution attempt no longer owns the answer." } } }]);
@@ -90,7 +89,7 @@ test("the mutation response is withheld until its completed result is durably re
   const durable = { find: async () => ({ message: { runStatus: "running" }, cancelReason: null }), guardTool: async () => "allowed",
     completeTool: async (value: unknown) => { calls.push(value); recording(); await committed; },
   } as unknown as DurableRunStore;
-  registerDurableToolGuard({ app: h.app, ledger: { durable } as ChatRunLedger, isRegistered: () => true, isReadOnly: () => false, messageIdForAttempt: async () => "answer" }, {});
+  registerDurableToolGuard({ app: h.app, ledger: { durable }, isRegistered: () => true, isReadOnly: () => false, messageIdForAttempt: async () => "answer" }, {});
   h.routes.get("/api/delegated-tool-calls")!({ body: { runId: "old", toolId: "create_repo", toolUseId: "repo", input: {} } } as Request, out.res,
     (() => out.res.json({ result: { status: "completed", output: { status: 201 } } })) as NextFunction);
   // Wait for the persistence port, not an assumed number of async guard microtasks. The
@@ -261,7 +260,7 @@ test("delegated calls pass absent bodies and either non-string id through before
   for (const body of [undefined, null, {}, { runId: 42, toolId: "write" }, { runId: "chosen", toolId: 42 },
     { runId: null, toolId: "write" }, { runId: "chosen", toolId: null }]) {
     const h = router(); const out = response(); const nextCalls: unknown[][] = [];
-    registerDurableToolGuard({ app: h.app, ledger: {} as ChatRunLedger, isRegistered: () => assert.fail("invalid ids reached registration"),
+    registerDurableToolGuard({ app: h.app, ledger: { durable: { find: async () => assert.fail("invalid ids reached store") } as unknown as DurableRunStore }, isRegistered: () => assert.fail("invalid ids reached registration"),
       isReadOnly: () => assert.fail("invalid ids reached classification"), messageIdForAttempt: async () => assert.fail("invalid ids reached binding lookup") }, {});
     h.routes.get("/api/delegated-tool-calls")!({ body } as Request, out.res, ((...args: unknown[]) => nextCalls.push(args)) as NextFunction);
     assert.deepEqual(nextCalls, [[]]);
@@ -269,23 +268,11 @@ test("delegated calls pass absent bodies and either non-string id through before
   }
 });
 
-test("delegated calls without a durable store fall through without read-only or binding lookups", () => {
-  const h = router(); const out = response(); const registrations: unknown[] = []; const nextCalls: unknown[][] = [];
-  registerDurableToolGuard({ app: h.app, ledger: {} as ChatRunLedger,
-    isRegistered: (required, optional) => { registrations.push([required, optional]); return true; },
-    isReadOnly: () => assert.fail("storeless call was classified"), messageIdForAttempt: async () => assert.fail("storeless call looked up a binding") }, {});
-  h.routes.get("/api/delegated-tool-calls")!({ body: { runId: "chosen", toolId: "write" } } as Request, out.res,
-    ((...args: unknown[]) => nextCalls.push(args)) as NextFunction);
-  assert.deepEqual(registrations, [[{ toolId: "write" }, {}]]);
-  assert.deepEqual(nextCalls, [[]]);
-  assert.deepEqual(out.sent, []);
-});
-
 test("only literal requireReadOnly true bypasses mutation guarding", { timeout: 2000 }, async () => {
   for (const requireReadOnly of [true, false, undefined, "true", 1, null]) {
     const h = router(); const out = response(); const classified: unknown[] = []; const nextCalls: unknown[][] = [];
     const durable = { find: async () => ({ cancelReason: null, message: { runStatus: "running" } }), guardTool: async () => "unknown" } as unknown as DurableRunStore;
-    registerDurableToolGuard({ app: h.app, ledger: { durable } as ChatRunLedger, isRegistered: () => true,
+    registerDurableToolGuard({ app: h.app, ledger: { durable }, isRegistered: () => true,
       isReadOnly: (required, optional) => { classified.push([required, optional]); return false; }, messageIdForAttempt: async () => "answer" }, {});
     h.routes.get("/api/delegated-tool-calls")!({ body: { runId: "chosen", toolId: "write", requireReadOnly } } as Request, out.res,
       ((...args: unknown[]) => { nextCalls.push(args); out.res.json({ executed: true }); }) as NextFunction);
@@ -301,7 +288,7 @@ test("registered read-only metadata skips both mutation guarding and completed-r
   const h = router(); const out = response(); const ledgered: string[] = [];
   const durable = { find: async () => ({ cancelReason: null, message: { runStatus: "running" } }),
     guardTool: async () => { ledgered.push("guard"); return "allowed"; }, completeTool: async () => { ledgered.push("complete"); } } as unknown as DurableRunStore;
-  registerDurableToolGuard({ app: h.app, ledger: { durable } as ChatRunLedger, isRegistered: () => true, isReadOnly: () => true,
+  registerDurableToolGuard({ app: h.app, ledger: { durable }, isRegistered: () => true, isReadOnly: () => true,
     messageIdForAttempt: async () => assert.fail("persisted run needs no binding fallback") }, {});
   h.routes.get("/api/delegated-tool-calls")!({ body: { runId: "chosen", toolId: "read", toolUseId: "u1", requireReadOnly: false } } as Request,
     out.res, (() => out.res.json({ result: { status: "completed", output: { verified: true } } })) as NextFunction);
@@ -314,7 +301,7 @@ test("a missing durable run without a chat binding retains the daemon's executio
   const h = router(); const out = response(); const calls: unknown[] = [];
   const durable = { find: async (required: unknown, optional: unknown) => { calls.push([required, optional]); return null; },
     guardTool: async () => assert.fail("headless call was guarded") } as unknown as DurableRunStore;
-  registerDurableToolGuard({ app: h.app, ledger: { durable } as ChatRunLedger, isRegistered: () => true, isReadOnly: () => false,
+  registerDurableToolGuard({ app: h.app, ledger: { durable }, isRegistered: () => true, isReadOnly: () => false,
     messageIdForAttempt: async (required, optional) => { calls.push([required, optional]); return null; } }, {});
   h.routes.get("/api/delegated-tool-calls")!({ body: { runId: "headless", toolId: "write" } } as Request, out.res,
     (() => out.res.json({ executed: true })) as NextFunction);
@@ -329,7 +316,7 @@ test("canceled and inactive delegated attempts are fenced before mutation or rea
     for (const readOnly of [false, true]) {
       const h = router(); const out = response(); const nextCalls: unknown[][] = [];
       const durable = { find: async () => binding, guardTool: async () => "allowed" } as unknown as DurableRunStore;
-      registerDurableToolGuard({ app: h.app, ledger: { durable } as ChatRunLedger, isRegistered: () => true, isReadOnly: () => readOnly,
+      registerDurableToolGuard({ app: h.app, ledger: { durable }, isRegistered: () => true, isReadOnly: () => readOnly,
         messageIdForAttempt: async () => assert.fail("existing run should not use binding fallback") }, {});
       h.routes.get("/api/delegated-tool-calls")!({ body: { runId: "old", toolId: "tool" } } as Request, out.res,
         ((...args: unknown[]) => nextCalls.push(args)) as NextFunction);
@@ -343,7 +330,7 @@ test("canceled and inactive delegated attempts are fenced before mutation or rea
 test("a stale guardTool outcome is reported as stale rather than an unknown mutation", { timeout: 2000 }, async () => {
   const h = router(); const out = response(); const nextCalls: unknown[][] = [];
   const durable = { find: async () => ({ cancelReason: null, message: { runStatus: "running" } }), guardTool: async () => "stale" } as unknown as DurableRunStore;
-  registerDurableToolGuard({ app: h.app, ledger: { durable } as ChatRunLedger, isRegistered: () => true, isReadOnly: () => false, messageIdForAttempt: async () => "answer" }, {});
+  registerDurableToolGuard({ app: h.app, ledger: { durable }, isRegistered: () => true, isReadOnly: () => false, messageIdForAttempt: async () => "answer" }, {});
   h.routes.get("/api/delegated-tool-calls")!({ body: { runId: "chosen", toolId: "write" } } as Request, out.res,
     ((...args: unknown[]) => nextCalls.push(args)) as NextFunction);
   await out.done;
@@ -357,7 +344,7 @@ test("mutations without a toolUseId are guarded but do not capture completed res
     const durable = { find: async () => ({ cancelReason: null, message: { runStatus: "running" } }),
       guardTool: async (required: unknown, optional: unknown) => { guarded.push([required, optional]); return "allowed"; },
       completeTool: async (required: unknown) => { completed.push(required); } } as unknown as DurableRunStore;
-    registerDurableToolGuard({ app: h.app, ledger: { durable } as ChatRunLedger, isRegistered: () => true, isReadOnly: () => false, messageIdForAttempt: async () => "answer" }, {});
+    registerDurableToolGuard({ app: h.app, ledger: { durable }, isRegistered: () => true, isReadOnly: () => false, messageIdForAttempt: async () => "answer" }, {});
     h.routes.get("/api/delegated-tool-calls")!({ body: { runId: "chosen", toolId: "write", toolUseId, input: { title: "hello" } } } as Request,
       out.res, (() => out.res.json({ result: { status: "completed", output: { saved: true } } })) as NextFunction);
     await out.done;
@@ -373,7 +360,7 @@ test("captured responses pass non-completed and absent results through without p
     const h = router(); const out = response(); const completed: unknown[] = [];
     const durable = { find: async () => ({ cancelReason: null, message: { runStatus: "running" } }), guardTool: async () => "allowed",
       completeTool: async (required: unknown) => { completed.push(required); } } as unknown as DurableRunStore;
-    registerDurableToolGuard({ app: h.app, ledger: { durable } as ChatRunLedger, isRegistered: () => true, isReadOnly: () => false, messageIdForAttempt: async () => "answer" }, {});
+    registerDurableToolGuard({ app: h.app, ledger: { durable }, isRegistered: () => true, isReadOnly: () => false, messageIdForAttempt: async () => "answer" }, {});
     h.routes.get("/api/delegated-tool-calls")!({ body: { runId: "chosen", toolId: "write", toolUseId: "u1" } } as Request, out.res,
       (() => out.res.status(202).json(reply)) as NextFunction);
     await out.done;
@@ -389,7 +376,7 @@ test("queued mutations persist completed outputs including the undefined-to-null
     const durable = { find: async () => ({ cancelReason: null, message: { runStatus: "queued" } }),
       guardTool: async (required: unknown, optional: unknown) => { calls.push(["guard", required, optional]); return "allowed"; },
       completeTool: async (required: unknown, optional: unknown) => { calls.push(["complete", required, optional]); } } as unknown as DurableRunStore;
-    registerDurableToolGuard({ app: h.app, ledger: { durable } as ChatRunLedger, isRegistered: () => true, isReadOnly: () => false, messageIdForAttempt: async () => "answer" }, {});
+    registerDurableToolGuard({ app: h.app, ledger: { durable }, isRegistered: () => true, isReadOnly: () => false, messageIdForAttempt: async () => "answer" }, {});
     h.routes.get("/api/delegated-tool-calls")!({ body: { runId: "chosen", toolId: "write", toolUseId: "u1", input: { title: "hello" } } } as Request,
       out.res, (() => out.res.json({ result: { status: "completed", output } })) as NextFunction);
     await out.done;
@@ -403,7 +390,7 @@ test("completed-result persistence rejection returns 503 TOOL_OUTCOME_UNKNOWN wi
   const h = router(); const out = response(); const completed: unknown[] = []; const nextCalls: unknown[][] = [];
   const durable = { find: async () => ({ cancelReason: null, message: { runStatus: "running" } }), guardTool: async () => "allowed",
     completeTool: async (required: unknown, optional: unknown) => { completed.push([required, optional]); throw new Error("store offline"); } } as unknown as DurableRunStore;
-  registerDurableToolGuard({ app: h.app, ledger: { durable } as ChatRunLedger, isRegistered: () => true, isReadOnly: () => false, messageIdForAttempt: async () => "answer" }, {});
+  registerDurableToolGuard({ app: h.app, ledger: { durable }, isRegistered: () => true, isReadOnly: () => false, messageIdForAttempt: async () => "answer" }, {});
   h.routes.get("/api/delegated-tool-calls")!({ body: { runId: "chosen", toolId: "write", toolUseId: "u1" } } as Request, out.res,
     ((...args: unknown[]) => { nextCalls.push(args); out.res.json({ result: { status: "completed", output: { saved: true } } }); }) as NextFunction);
   await out.done;
@@ -419,7 +406,7 @@ test("delegated guard failures reach next(err) without execution or a response",
     const durable = { find: async () => { if (stage === "find") throw failure;
       return stage === "messageIdForAttempt" ? null : { cancelReason: null, message: { runStatus: "running" } }; },
       guardTool: async () => { throw failure; } } as unknown as DurableRunStore;
-    registerDurableToolGuard({ app: h.app, ledger: { durable } as ChatRunLedger, isRegistered: () => true, isReadOnly: () => false,
+    registerDurableToolGuard({ app: h.app, ledger: { durable }, isRegistered: () => true, isReadOnly: () => false,
       messageIdForAttempt: async () => { throw failure; } }, {});
     h.routes.get("/api/delegated-tool-calls")!({ body: { runId: "chosen", toolId: "write", toolUseId: "u1" } } as Request,
       out.res, ((...args: unknown[]) => { nextCalls.push(args); finish(); }) as NextFunction);

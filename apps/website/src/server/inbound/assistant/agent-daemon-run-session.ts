@@ -65,7 +65,7 @@ function clearFailedRunResume({ event, run, resolvedConversationId, console, run
   // dead id forever. See `shouldClearSessionOnFailedResume`'s own doc for the full condition.
   if (attemptedResumeSessionId !== null && shouldClearSessionOnFailedResume({ event: event, attemptedResumeSessionId: attemptedResumeSessionId }, {})) {
   const releaseSessionClear = idlePark.hold({}, {});
-  const cleared = durableMessageId && routeDeps.chatRunLedger.durable
+  const cleared = durableMessageId
     ? routeDeps.chatRunLedger.durable.clearSession({ runId: run.id, sessionId: attemptedResumeSessionId }, {})
     : routeDeps.agentSessions.clearSessionId({ conversationId: resolvedConversationId, agentId: agentId });
   void cleared.catch((error: unknown) => {
@@ -80,7 +80,7 @@ function clearFailedRunResume({ event, run, resolvedConversationId, console, run
 async function readPriorSessionId(ports: RunPorts, _required: Record<string, never>, _options = {}): Promise<string | null> {
   const { durableMessageId, routeDeps, run, conversationId } = ports;
   const { agentId } = ports.runState;
-  if (durableMessageId && routeDeps.getSessionForAttempt) return routeDeps.getSessionForAttempt({ runId: run.id });
+  if (durableMessageId) return routeDeps.getSessionForAttempt({ runId: run.id });
   if (conversationId === undefined) return null;
   return routeDeps.agentSessions.getSessionId({ conversationId, agentId });
 }
@@ -202,7 +202,7 @@ function persistRunSession(ports: RunPorts & { hostMintedSessionId: string | nul
     // durable BEFORE the CLI is spawned. A failure here is logged and the run continues —
     // losing resumability for one conversation is the pre-fix behavior, where failing the
     // run outright would cost the user a turn over a bookkeeping write.
-    const prepared = durableMessageId && routeDeps.chatRunLedger.durable
+    const prepared = durableMessageId
       ? routeDeps.chatRunLedger.durable.captureSession({ runId: run.id, sessionId: hostMintedSessionId, confirmed: false }, {})
       : routeDeps.agentSessions.setSessionId({ conversationId, agentId, sessionId: hostMintedSessionId });
     return prepared.catch((error: unknown) => {

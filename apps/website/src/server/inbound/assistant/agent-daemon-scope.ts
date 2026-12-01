@@ -7,7 +7,7 @@ import { createScopeLifetime } from "./agent-daemon-scope-lifetime.js";
 import type { AgentDaemonCoreDeps } from "../../runtime/composition/agent-daemon-core-deps.js";
 import { type ChatSettingsSnapshot } from "@jini-ai/daemon/chat-settings";
 import { type ToolAccessRun, createInMemoryEventLog, createRunLifecycle, type RunLifecycle } from "@jini-ai/daemon";
-import { createAgentDaemonIdlePark } from "./agent-daemon-idle-park.js";
+import type { createAgentDaemonIdlePark } from "./agent-daemon-idle-park.js";
 import { type AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { AsyncLocalStorage } from "node:async_hooks";
@@ -85,12 +85,11 @@ import type { ExclusiveRunLease } from "@jini-ai/daemon/exclusive-run-lease";
 
 
 type ScopeRunState = RunStartRequired['state'] & {
-  runActiveContexts: ReturnType<typeof createRunActiveContextStore>; RUN_OWNER_RETENTION_MS: number;
+  runActiveContexts: ReturnType<typeof createRunActiveContextStore>;
 };
 
 export interface SiteScopeOptions {
   readonly coreOptions?: AgentDaemonCoreOptions;
-  readonly idlePark?: ReturnType<typeof createAgentDaemonIdlePark>;
   /** The daemon-wide browser integration lease, shared by every site scope it hosts. */
   readonly browserLease?: ExclusiveRunLease;
   readonly probeBridge?: () => Promise<void>;
@@ -134,13 +133,13 @@ function scopeConfiguration({ siteId, env: suppliedEnv, token }: { siteId: strin
 }
 
 /** Instantiate the existing lean composition with private site configuration and authority.
- * @param required Canonical server workspace, copied environment and private site RPC credential.
- * @param optional Retained-client test seams and the process-owned union activity monitor.
+ * @param required Canonical workspace, copied environment, private RPC credential and process activity.
+ * @param optional Retained-client test seams and browser lease.
  * @returns An authenticated app, scoped lifecycle and idempotent site-only drain.
  * @throws On authenticated bootstrap/binding mismatch or retained-resource initialization failure.
  * @complexity One configured leaf client and bounded lifecycle/catalog/attachment owners per site.
  */
-export async function createSiteScope({ siteId, env: suppliedEnv, token }: { siteId: string; env: NodeJS.ProcessEnv; token: string }, optional: SiteScopeOptions = {}): Promise<SiteScope> {
+export async function createSiteScope({ siteId, env: suppliedEnv, token, idlePark: processActivity }: { siteId: string; env: NodeJS.ProcessEnv; token: string; idlePark: ReturnType<typeof createAgentDaemonIdlePark> }, optional: SiteScopeOptions = {}): Promise<SiteScope> {
   const { env, authEnv, daemonUrl, port } = scopeConfiguration({ siteId, env: suppliedEnv, token });
   const toolExecTokenHolder: NodeJS.ProcessEnv = {};
   let daemonStore: AgentDaemonResource | undefined; let disposeAiTracing: () => void = () => {};
@@ -167,25 +166,8 @@ const routeDeps = await createAgentDaemonCoreDeps({ env, token: siteToolToken },
 // diagnostics with their daemon attribution; a fatal drain never disposes the server's providers.
 // Process error handlers belong to the entry; this scope retains its own tracker and trace sink.
 
-/**
- * Root directory the chat composer's staged image/file uploads land in before a run claims them
- * (`@jini-ai/http-kit`'s `createDiskAttachmentStore`) — deliberately NOT `the process working directory`.
- *
- * The resolution itself moved to `chat-attachment-directory.ts` (see that file for the full
- * anchoring rationale and its disclosed residual risk) and is UNCHANGED by the move — same
- * `TOVU_CHAT_ATTACHMENTS_DIR` override, same `dirname(<content.db>)` fallback. It is a
- * shared function rather than this file's private constant for one reason: the API process now
- * reads these same uploads back over HTTP (`modules/assistant.ts`'s
- * `registerAdminChatAttachmentReadRoute`), and two copies of a path expression in two processes is
- * exactly the "one call site drifts" defect this repo keeps finding.
- *
- * Read off `routeDeps` (hardwiring audit #19, 2026-10-08) rather than resolved here: the composition
- * root that built `routeDeps` resolved it ONCE from the `content.db` it actually opened, so this
- * process's uploads and its database can no longer name two different sites. Declared right after
- * `routeDeps` for that reason. The tool contributors below read the same field off `routeDeps`
- * directly, not this const, so their statement slice stays evaluable on its own (see
- * `__tests__/helpers/daemon-tool-surface.ts`).
- */
+/** The authenticated site's storage snapshot pins staging to the same folder used by the API's
+ * read-back route. The composition root resolves its env override once in `site-paths.ts`. */
 const ATTACHMENT_UPLOAD_DIRECTORY = routeDeps.siteStoragePaths.chatAttachmentsDir;
 // Built once, only after the authenticated bootstrap bound this scope to its site's deps: the same
 // instance reaches the tool executor and the HTTP disclosure, so both name one incident by one id.
@@ -208,8 +190,7 @@ await lifecycle.rehydrate({}).catch((error: unknown) => {
  * not fail loudly — every delivery would 409 while the agent sat blocked until its TTL expired.
  */
 const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
-const processActivity = optional.idlePark ?? createAgentDaemonIdlePark({ isBusy: () => surfaceExchanges.size() > 0, exit: () => {} }, { env });
-const lifetime = createScopeLifetime({ processActivity, ownsIdlePark: !optional.idlePark, lifecycle, assistantInventory, getRunCredentials: () => runCredentials, getDaemonStore: () => daemonStore, disposeAiTracing: () => disposeAiTracing() });
+const lifetime = createScopeLifetime({ processActivity, lifecycle, assistantInventory, getRunCredentials: () => runCredentials, getDaemonStore: () => daemonStore, disposeAiTracing: () => disposeAiTracing() });
 const { responses, ownerRetentionTimers, idlePark } = lifetime;
 
 // Site registrations, attachment tools, plugin guidance and federation have one owner: the
@@ -253,13 +234,13 @@ const { agentExecutor, agentRuntime, daemonRuntime } = createScopeAgentExecutor(
  */
 let attachmentStore: AttachmentStore | undefined;
 const state = createScopeRunState({ isDisposed: lifetime.isDisposed, revokedToolRuns, chatSettingsByRunId, toolAccessRuns, noToolsNotices, cleanupFailures, ownerRetentionTimers });
-const { principalByRunId, messageAttachmentRefsByRunId, durableMessageIdsByRunId, runCredentials, stagedAttachmentCleanupByRunId, runOwners, runActiveContexts, RUN_OWNER_RETENTION_MS, liveRunTracker, conversationStartLock } = state;
+const { principalByRunId, messageAttachmentRefsByRunId, durableMessageIdsByRunId, runCredentials, stagedAttachmentCleanupByRunId, runOwners, runActiveContexts, liveRunTracker } = state;
 
 const resolveAttachmentRunFields = createAttachmentRunFieldsResolver({ getAttachmentStore: () => attachmentStore, routeDeps, stagedAttachmentCleanupByRunId, defaultAgentId: DEFAULT_AGENT_ID, getAgentDef });
 
 const captureEarlySession = createEarlySessionCapture({ sessions: routeDeps.agentSessions, durable: routeDeps.chatRunLedger.durable, readStart: readProcessStart }, {});
 
-const onStarted = createRunStartHandler({ state, siteId, env, routeDeps, siteTools, agentExecutor, startupMessage: agentRuntime.failures.startupMessage, customInstructionsCache, idlePark, getAgentDef, resolveAgentLaunch, resolveAssistantAgentId, assistantInventory, visibleRegistry, surfaceExchanges, frontendControl, captureEarlySession, bridgeInjection, resolvePermissionMode, probeAssistantChrome, tracing, runActiveContexts, assistantCliCapabilitiesContext, assistantNativeToolsContext, assistantRuntimeGuidanceContext, getAttachmentStore: () => attachmentStore, isDisposed: lifetime.isDisposed }, { browserLease: optional.browserLease, resolveAttachmentRunFields, ownerRetentionMs: RUN_OWNER_RETENTION_MS });
+const onStarted = createRunStartHandler({ state, env, routeDeps, siteTools, agentExecutor, startupMessage: agentRuntime.failures.startupMessage, customInstructionsCache, idlePark, getAgentDef, resolveAgentLaunch, resolveAssistantAgentId, assistantInventory, visibleRegistry, surfaceExchanges, frontendControl, captureEarlySession, bridgeInjection, resolvePermissionMode, probeAssistantChrome, tracing, runActiveContexts, assistantCliCapabilitiesContext, assistantNativeToolsContext, assistantRuntimeGuidanceContext, getAttachmentStore: () => attachmentStore, isDisposed: lifetime.isDisposed, resolveAttachmentRunFields, files: daemonRuntime }, { browserLease: optional.browserLease });
 
 const deliverRunUserMessage = createRunUserMessageDelivery({ principalByRunId, ATTACHMENT_UPLOAD_DIRECTORY, agentExecutor });
 const { app, routeHost } = createScopeApp({ env, authEnv, port, isDisposed: lifetime.isDisposed, responses, idlePark, lifecycle, principalByRunId, runCredentials, runOwners, agentExecutor, toolAccessRuns, revokedToolRuns, cleanupFailures, siteTools, routeDeps, onStarted, deliverRunUserMessage, assistantInventory, runActiveContexts, toolExecutor, surfaceExchanges, frontendControl, durableMessageIdsByRunId, reporter, logger });
@@ -304,10 +285,6 @@ const runOwners = createRunOwnerRegistry({}, {});
 /** Each live run's admin screen, recorded at run start and forgotten at run end — what `GET /api/active`
  * (`@jini-ai/mcp`'s `get_active_context`) answers from. See `run-active-context.ts`. */
 const runActiveContexts = createRunActiveContextStore();
-/** `@jini-ai/daemon`'s `DEFAULT_TERMINAL_RETENTION_MS` (24 h, not exported), which `lifecycle` (above)
- *  runs with: how long a terminal run stays readable, and so how long its owner must stay known. */
-const RUN_OWNER_RETENTION_MS = 24 * 60 * 60 * 1000;
-
 /** H2 fix — see `Jini packages/daemon/src/session-coordination.ts`'s own doc. One instance for this process's whole
  * lifetime, registered/unregistered per run inside `onStarted` below. */
 const liveRunTracker = createLiveRunTracker({}, {});
@@ -318,7 +295,7 @@ const liveRunTracker = createLiveRunTracker({}, {});
 const conversationStartLock = createConversationStartLock({}, {});
 
   return { principalByRunId, messageAttachmentRefsByRunId, durableMessageIdsByRunId, runCredentials,
-    stagedAttachmentCleanupByRunId, runOwners, runActiveContexts, RUN_OWNER_RETENTION_MS, liveRunTracker, conversationStartLock,
+    stagedAttachmentCleanupByRunId, runOwners, runActiveContexts, liveRunTracker, conversationStartLock,
     revokedToolRuns, chatSettingsByRunId, toolAccessRuns, noToolsNotices, cleanupFailures, ownerRetentionTimers };
 }
 

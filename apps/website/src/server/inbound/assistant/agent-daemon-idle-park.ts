@@ -20,7 +20,7 @@ export function daemonIdleMs({ value }: { value: string | undefined }, { warn = 
 }
 
 /** Only these GET routes are passive: replay/bind transport alone must not keep a process alive. */
-export function isPassiveDaemonStream({ method, path }: { method: string; path: string }, _optional = {}): boolean {
+function isPassiveDaemonStream({ method, path }: { method: string; path: string }, _optional = {}): boolean {
   return method === "GET" && (path === "/api/frontend-sessions/stream" || /^\/api\/runs\/[^/]+\/events$/.test(path));
 }
 

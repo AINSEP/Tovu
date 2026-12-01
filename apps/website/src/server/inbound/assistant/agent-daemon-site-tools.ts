@@ -30,18 +30,21 @@ const commitResponse = z.object({ pluginIds: z.array(z.string()) }).strict();
 type SiteCatalog = { tools: readonly ToolDescriptor[]; query: ReturnType<typeof buildToolCatalogQuery>; revision: number };
 type LiveRun = { principalId: string; revision: number; components?: ReturnType<typeof buildComponentCatalogQuery> };
 
+type SiteToolsRequired = {
+  baseUrl: string; token: string; localRegistry: Pick<ToolRegistry, "list">;
+  contextFor: (required: { runId: string }) => DaemonCallContext;
+  audit?: { sink: ToolAttemptAuditSink; workspaceId: string };
+};
+type SiteToolsOptional = { fetch?: typeof fetch; buildCatalog?: typeof buildToolCatalogQuery };
+
 /** Compose Tovu's principal-scoped discovery over the site's own RPC, with bounded, uncached reads.
  * `start` must finish before CLI launch; `finish` releases the principal after its last run.
  * @throws Transport/schema errors propagate; absent/terminal identities always fail closed.
  * @complexity O(t) catalog storage per live principal (t tools); O(1) run identity lookup.
  * @example const host = createDaemonSiteTools({ baseUrl, token, localRegistry, contextFor });
  */
-export function createDaemonSiteTools({ baseUrl, token, localRegistry, contextFor, audit }: {
-  baseUrl: string; token: string; localRegistry: Pick<ToolRegistry, "list">;
-  contextFor: (required: { runId: string }) => DaemonCallContext;
-  audit?: { sink: ToolAttemptAuditSink; workspaceId: string };
-}, optional: { fetch?: typeof fetch; buildCatalog?: typeof buildToolCatalogQuery } = {}) {
-  const state = createDaemonSiteToolsState({ baseUrl, token, localRegistry, contextFor, audit }, optional);
+export function createDaemonSiteTools(required: SiteToolsRequired, optional: SiteToolsOptional = {}) {
+  const state = createDaemonSiteToolsState(required, optional);
   const registry: Pick<ToolRegistry, "list" | "has"> = { list: (_required = {}, _options = {}) => {
     const entry = live(state);
     const catalog = state.principals.get(entry.principalId);
@@ -65,12 +68,7 @@ export function createDaemonSiteTools({ baseUrl, token, localRegistry, contextFo
   };
 }
 
-function createDaemonSiteToolsState({ baseUrl, token, localRegistry, contextFor, audit }: {
-  baseUrl: string; token: string; localRegistry: Pick<ToolRegistry, "list">;
-  contextFor: (required: { runId: string }) => DaemonCallContext;
-  audit?: { sink: ToolAttemptAuditSink; workspaceId: string };
-}, optional: { fetch?: typeof fetch; buildCatalog?: typeof buildToolCatalogQuery } = {}) {
-
+function createDaemonSiteToolsState({ baseUrl, token, localRegistry, contextFor, audit }: SiteToolsRequired, optional: SiteToolsOptional) {
   const scope = new AsyncLocalStorage<string>();
   const runs = new Map<string, LiveRun>();
   const principals = new Map<string, SiteCatalog>();

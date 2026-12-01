@@ -15,7 +15,7 @@ import { integrationsApi } from "@/features/integrations/integrations-host-ports
  * deliberately treats the daemon's payload as `unknown` and relays it VERBATIM — proven by
  * `admin-external-mcp-admissions-routes.test.ts`'s "a live daemon's real report is relayed
  * verbatim" test, which is certified and stays exactly as it is. What the daemon actually sends
- * (`federation-admissions-route.ts`'s own `FederationAdmissionsRouteDeps.reports` shape) nests
+ * (the server federation admission report shape) nests
  * every admission field one level deeper than the client expects: `{ connectionId, isPreset,
  * report: { admitted, refused, allowlistedButAbsent, writeAllowedButNotAllowlisted } }`, not the
  * flat `AdminFederatedAdmissionEntry` (`lib/api.ts`) every downstream reader — starting with
