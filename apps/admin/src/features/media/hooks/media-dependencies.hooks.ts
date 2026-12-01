@@ -56,8 +56,8 @@ export function fakeGridPage({ items, tab, orderBy, itemId }: { items: AdminMedi
   };
   const matching = items.filter((item) => inTab(item, tab));
   const ordered = orderBy === "alphabetical"
-    ? [...matching].sort((a, b) => a.title.trim().toLocaleLowerCase().localeCompare(b.title.trim().toLocaleLowerCase()) || (a.id < b.id ? -1 : 1))
-    : [...matching].sort((a, b) => (a.createdAt === b.createdAt ? (a.id < b.id ? 1 : -1) : a.createdAt < b.createdAt ? 1 : -1));
+    ? matching.sort((a, b) => a.title.trim().toLocaleLowerCase().localeCompare(b.title.trim().toLocaleLowerCase()) || (a.id < b.id ? -1 : 1))
+    : matching.sort((a, b) => (a.createdAt === b.createdAt ? (a.id < b.id ? 1 : -1) : a.createdAt < b.createdAt ? 1 : -1));
   const count = (wanted: MediaGridView["tab"]): number => items.filter((item) => inTab(item, wanted)).length;
   return {
     media: itemId === undefined ? ordered : ordered.filter((item) => item.id === itemId),
