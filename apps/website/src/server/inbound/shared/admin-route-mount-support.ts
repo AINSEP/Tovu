@@ -58,7 +58,7 @@ export function registeringThroughAsyncRoute(
 
 export function registeringWithOAuthAdmission(
   { app, method, limiter, before }: { app: Express; method: JsonRouteSpec<unknown, unknown, unknown>["method"]; limiter: RateLimiter; before?: Parameters<Parameters<typeof registerExternalMcpOAuthConnectRoutes>[0]["mountRaw"]>[0]["before"] },
-  _optional = {},
+  { rateMessage = "too many OAuth attempts" }: { rateMessage?: string } = {},
 ): Express {
   if (!before) return app;
   const register = (path: string, handler: RequestHandler) => app[method](path, asyncRoute({ handler: async (req, res, next) => {
@@ -67,7 +67,7 @@ export function registeringWithOAuthAdmission(
         check: () => limiter.check({ key: resolveClientIp(req) }),
         retryAfter: value => { res.setHeader("Retry-After", value); },
         json: (body, status) => { res.status(status).json(body); },
-        message: "too many OAuth attempts",
+        message: rateMessage,
       },
       noStore: headers => { res.set(headers); },
       requireSession: required => rejectUnlessSessionCredential({ res, ...required }),

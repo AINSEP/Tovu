@@ -1,8 +1,8 @@
+import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { changeSetGetRoute } from "@jini-ai/cms/admin-http/routes/change-sets/get";
 import { changeSetListRoute } from "@jini-ai/cms/admin-http/routes/change-sets/list";
 import { changeSetRevertRoute } from "@jini-ai/cms/admin-http/routes/change-sets/revert";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { toChangeSetItemResponse } from "@jini-ai/cms/admin-http/http/change-sets";
 import { toChangeSetView } from "@jini-ai/cms/change-sets/tool-registrations";
 import type { ContentRouteDeps, ContentRouteRegistrar } from "./content.js";
@@ -21,32 +21,19 @@ import type { ContentRouteDeps, ContentRouteRegistrar } from "./content.js";
  * Owns all 3 registrations (list, get, revert), same relative order as before.
  */
 
-/** The two port fields every change-sets mount passes. `authorize` is read per request, as the hand-written
- *  routes read `deps.authorize`, so a later reassignment of it is still honoured. */
-function changeSetPortDeps({ deps }: { deps: ContentRouteDeps }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps {
-  return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
-}
-
-/** The unexpected-failure copy key (`sendAdminFailure`'s operation) each route used; it picks the user-facing 500 text. */
-function mountOptions(operation: string) {
-  return { authorization: "direct" as const, failure: { operation, code: "INTERNAL_ERROR" } };
-}
-
-const toChangeSetHeader = ({ changeSet }: { changeSet: Parameters<typeof toChangeSetView>[0]["changeSet"] }) => toChangeSetView({ changeSet });
-
 export const registerAdminChangeSetListRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute(
-    { errors, app, spec: changeSetListRoute, deps: { ...changeSetPortDeps({ deps }), changeSets: deps.changeSets, toChangeSetHeader } },
-    mountOptions("routes/change-sets/list"),
+    { errors, app, spec: changeSetListRoute, deps: { ...adminRoutePortDeps({ deps }), changeSets: deps.changeSets, toChangeSetHeader: toChangeSetView } },
+    adminRouteMountOptions({ operation: "routes/change-sets/list", authorization: "direct" }),
   );
 };
 
 export const registerAdminChangeSetGetRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const getDeps = {
-    ...changeSetPortDeps({ deps }), changeSets: deps.changeSets, toChangeSetHeader,
-    toChangeSetItem: ({ item }: { item: Parameters<typeof toChangeSetItemResponse>[0]["item"] }) => toChangeSetItemResponse({ item }),
+    ...adminRoutePortDeps({ deps }), changeSets: deps.changeSets, toChangeSetHeader: toChangeSetView,
+    toChangeSetItem: toChangeSetItemResponse,
   };
-  mountAdminJsonRoute({ errors, app, spec: changeSetGetRoute, deps: getDeps }, mountOptions("routes/change-sets/get"));
+  mountAdminJsonRoute({ errors, app, spec: changeSetGetRoute, deps: getDeps }, adminRouteMountOptions({ operation: "routes/change-sets/get", authorization: "direct" }));
 };
 
 /** The revert registry as the route sees it: resolved from `deps` per call, as the hand-written route read
@@ -60,8 +47,8 @@ function currentRevertRegistry({ deps }: { deps: ContentRouteDeps }, _optional: 
 
 export const registerAdminChangeSetRevertRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const revertDeps = {
-    ...changeSetPortDeps({ deps }), changeSets: deps.changeSets, revertRegistry: currentRevertRegistry({ deps }),
-    clock: deps.clock, idGen: deps.idGen, outbox: deps.outbox, toChangeSetHeader, transaction: deps.revertTransaction,
+    ...adminRoutePortDeps({ deps }), changeSets: deps.changeSets, revertRegistry: currentRevertRegistry({ deps }),
+    clock: deps.clock, idGen: deps.idGen, outbox: deps.outbox, toChangeSetHeader: toChangeSetView, transaction: deps.revertTransaction,
   };
-  mountAdminJsonRoute({ errors, app, spec: changeSetRevertRoute, deps: revertDeps }, mountOptions("routes/change-sets/revert"));
+  mountAdminJsonRoute({ errors, app, spec: changeSetRevertRoute, deps: revertDeps }, adminRouteMountOptions({ operation: "routes/change-sets/revert", authorization: "direct" }));
 };

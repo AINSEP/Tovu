@@ -1,6 +1,8 @@
 import type { Response } from "express";
 import type { AuthCredentialKind, OperatorPrincipalRecord } from "./dev-auth.js";
 
+export const MISSING_ADMIN_PRINCIPAL = "getAuthedPrincipal: no principal on res.locals — requireAdminSession must run before this route";
+
 /**
  * Read the principal `requireAdminSession` attached to this request. Route
  * handlers under `/api/admin` call this instead of re-parsing the cookie.
@@ -11,7 +13,7 @@ export function getAuthedPrincipal(res: Response): OperatorPrincipalRecord {
   const principal = res.locals.principal as OperatorPrincipalRecord | undefined;
   if (!principal) {
     throw new Error(
-      "getAuthedPrincipal: no principal on res.locals — requireAdminSession must run before this route"
+      MISSING_ADMIN_PRINCIPAL
     );
   }
   return principal;

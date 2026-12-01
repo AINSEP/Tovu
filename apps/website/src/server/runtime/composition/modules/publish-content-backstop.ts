@@ -21,7 +21,7 @@ import type { PackedEntity, PublishContentDeps, SkippedPackEntity } from "#src/f
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { toPublishContentDeps, type PublishContentRouteDeps, type PublishContentRouteRegistrar } from "#src/server/inbound/admin-http/routes/publish-content/deps";
-import { knownPeerActionRefusal } from "@jini-ai/cms/admin-http/routes/publish-content/peer-transport";
+import { createPeerCallResolver, knownPeerActionRefusal } from "@jini-ai/cms/admin-http/routes/publish-content/peer-transport";
 
 /**
  * @file K1 (w3 C3d): send by hand (`backstop/status`, `runs/:runId/backstop`, `backstop`,
@@ -49,10 +49,13 @@ async function readyAudit({ audit }: { audit: BackstopAuditPort | undefined }, _
 
 /** The per-call transport bag for this run's peer, with its backstop-scoped credential. */
 async function openBackstopPeer({ deps, peerId }: { deps: PublishContentRouteDeps; peerId: string }, _options: Record<string, never> = {}): Promise<PeerCallDeps> {
-  return { httpClient: deps.publishContentPeerHttpClient,
-    publishHistory: { store: deps.publishHistoryStore, workspaceId: deps.workspaceId, clock: deps.clock }, credential: await resolvePublishDestinationCredential({ deps: {
-    repo: deps.publishContentPeerRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, httpClient: deps.publishContentPeerHttpClient,
-  }, input: { workspaceId: deps.workspaceId, id: peerId, backstop: true } }) };
+  return createPeerCallResolver({
+    workspaceId: deps.workspaceId, httpClient: deps.publishContentPeerHttpClient,
+    publishHistory: { store: deps.publishHistoryStore, clock: deps.clock },
+    resolveCredential: input => resolvePublishDestinationCredential({ deps: {
+      repo: deps.publishContentPeerRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, httpClient: deps.publishContentPeerHttpClient,
+    }, input: { ...input, backstop: true } }),
+  })({ peerId });
 }
 
 /** `send`: confirms and executes the plan a previous `plan` call recorded. */

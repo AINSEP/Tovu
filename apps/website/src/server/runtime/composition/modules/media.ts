@@ -1,9 +1,6 @@
-import { parseTovuStoreMeta } from "#src/platform/secrets/vault-kinds";
+import { MEDIA_CREDENTIAL_BINDINGS } from "#src/features/media/provider-credential-bindings";
+import { adminRouteMountOptions, type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { createHash } from "node:crypto";
-import { CREDENTIAL_MESSAGES, CredentialInputError, normalizeCredentialToken } from "@jini-ai/platform/secrets/credential-token";
-import { assertCredentialFreeField } from "#src/contracts/core/credential-token";
-import { MEDIA_PROVIDERS } from "@jini-ai/integrations/media-providers/catalog";
-import { createTovuStoreVault } from "#src/platform/secrets/vault-kinds";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 /**
  * Owner policy: 50 MiB for media uploads, including Library documents, and 500 MiB for video
@@ -34,14 +31,12 @@ import { createConvertingUploader, type VideoImportOptions } from "#src/features
 import { toAdminMediaResponse } from "@jini-ai/cms/admin-http/http/media";
 import { readRecordedContentType } from "@jini-ai/cms/media/site/content-type-resolution";
 import { purgeMedia } from "@jini-ai/cms/media/site/purge-media";
-import { uploadMedia } from "#src/features/media/index";
 import { getMediaProviderCredentialsModel, MediaProviderCredentialSecretStoreUnconfiguredError, MediaProviderCredentialStaleError, MediaProviderCredentialValidationError, patchMediaProvider, removeMediaProvider, saveMediaProviderCredentials } from "@jini-ai/cms/media/site/provider-credential-store";
 import { applyMediaProviderChanges } from "@jini-ai/cms/media/site/provider-credential-batch";
 import { fetchImage } from "#src/features/media-import/fetch-image";
 import { EgressRefusedError } from "#src/platform/http/index";
 import { resolveMediaPublicUrls } from "#src/features/media/public-urls";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-request-ports";
 import { resolveMediaByteSizes } from "@jini-ai/cms/admin-http/routes/media/byte-size";
 import { mediaWhereUsedRoute } from "@jini-ai/cms/admin-http/routes/media/where-used";
 import { mediaGridRoute, type MediaGridRouteDeps } from "@jini-ai/cms/admin-http/routes/media/grid";
@@ -52,7 +47,7 @@ import type { RouteDeps } from "#src/server/routes/types";
 import { mediaTextRoute } from "@jini-ai/cms/admin-http/routes/media/text";
 import { mediaReplaceRoute, type MediaReplacement } from "@jini-ai/cms/admin-http/routes/media/replace";
 import { mediaUploadRoute, type MediaUploadInput } from "@jini-ai/cms/admin-http/routes/media/upload";
-import { readDocumentText, replaceMediaFile, type MediaKind, type UploadMediaDeps, type VideoCodecProbePort } from "@jini-ai/cms/media";
+import { readDocumentText, replaceMediaFile, type MediaKind, type VideoCodecProbePort } from "@jini-ai/cms/media";
 import { captureMediaUploaded } from "@jini-ai/cms/media/site/analytics";
 import { createDocumentArchiveReader } from "@jini-ai/cms/media/site/document-archive";
 import * as yauzl from "yauzl";
@@ -68,16 +63,6 @@ import type { MediaProviderRouteDeps, MediaProviderRouteRegistrar, MediaRenditio
 import { registerMediaOriginalVideoRoute, registerMediaRenditionRoute } from "#src/server/inbound/public-http/routes/site/media-rendition";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 import { TRASH_RETENTION_DAYS } from "#src/server/runtime/composition/trash-retention";
-
-const MEDIA_CREDENTIAL_POLICY = { ownerKey: "tovu", legacyIds: { grok: ["xai-grok-imagine"] },
-  parseMeta: ({ meta }: { meta: unknown }) => parseTovuStoreMeta({ kind: "media-provider", meta }) as { baseUrl: string | null; model: string | null } };
-const MEDIA_CREDENTIAL_BINDINGS = { vaultPolicy: MEDIA_CREDENTIAL_POLICY,
-  credentialPolicy: { assertCredentialFreeField, normalizeCredentialToken }, builtInProviderIds: new Set(MEDIA_PROVIDERS.map(provider => provider.id)),
-  credentialInputMessage: ({ error }: { error: unknown }) => error instanceof CredentialInputError ? error.message : undefined,
-  storageMessage: CREDENTIAL_MESSAGES.storage, sha256Hex: ({ text }: { text: string }) => createHash("sha256").update(text).digest("hex"),
-  createVault: (required: Omit<Parameters<typeof createTovuStoreVault>[0], "kind">) => createTovuStoreVault({ ...required, kind: "media-provider" }),
-};
-
 
 /**
  * @file ADR-046 Phase 3 (SPEC-034) — the `media` server module.
@@ -144,19 +129,6 @@ function mediaPortDeps(
   _optional: Record<string, never> = {},
 ): AdminJsonRoutePortDeps & { outwardErrorMessage: typeof outwardErrorMessage } {
   return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params), outwardErrorMessage };
-}
-
-/** The unexpected-failure copy key (`sendAdminFailure`'s operation) and authorization mode each route
- *  had (update mounts with its own operation-only copy instead, see `operationOnlyFailure`): delete
- *  consulted the publishing-credential override (`authorizeOrRespond`, `"guarded"`); the others,
- *  update included, did not (`"direct"`). Switching either is an authorization change, not a move. Each route
- *  made exactly one authorization call, so no mount needs `authorizationByPermission`; and every one
- *  read the session before its params/body, so none opts into `deferMissingPrincipal`. */
-function mountOptions(
-  { operation, authorization }: { operation: string; authorization: AdminRouteAuthorization },
-  optional: Pick<AdminJsonRouteMountOptions, "forbidden"> = {},
-): AdminJsonRouteMountOptions {
-  return { authorization, failure: { operation, code: "INTERNAL_ERROR" }, ...optional };
 }
 
 /** update's hand-written 500 came from `adminFailureResponse` with the operation alone, never the
@@ -230,8 +202,6 @@ function uploadedMediaKind(required: { kind: string; contentType: string }, _opt
   return "other";
 }
 
-export type { VideoImportOptions };
-
 /**
  * `upload`: Jini `mediaUploadRoute` with the host's upload pipeline (50 MiB owner cap, document archive
  * reader), sniff-type store, product event and stored-asset describer bound. Its hand-written route
@@ -279,7 +249,7 @@ export const registerAdminMediaUpdateRoute: MediaRouteRegistrar = ({ errors, app
 
 export const registerAdminMediaTrashRoute: MediaRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const trashDeps = { ...mediaPortDeps({ deps }), ...mediaAssetLookups({ deps }), clock: deps.clock, mediaRepo: deps.mediaRepo, removeMedia: deps.removeMedia };
-  mountAdminJsonRoute({ errors, app, spec: mediaTrashRoute, deps: trashDeps }, mountOptions({ operation: "routes/media/trash", authorization: "direct" }));
+  mountAdminJsonRoute({ errors, app, spec: mediaTrashRoute, deps: trashDeps }, adminRouteMountOptions({ operation: "routes/media/trash", authorization: "direct" }));
 };
 
 export const registerAdminMediaDeleteRoute = ({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: MediaRouteDeps & MediaWhereUsedDeps }, _optional: Record<string, never> = {}): void => {
@@ -292,7 +262,7 @@ export const registerAdminMediaDeleteRoute = ({ errors, app, deps }: { errors: R
     purgeMedia: (input: { workspaceId: string; id: string }) => purgeMedia({ deps: purgeDeps, input }),
     forgetRemovedMedia: (input: { workspaceId: string; id: string }) => deps.forgetRemovedMedia(input),
   };
-  mountAdminJsonRoute({ errors, app, spec: mediaDeleteRoute, deps: deleteDeps }, mountOptions({ operation: "routes/media/delete", authorization: "guarded" }));
+  mountAdminJsonRoute({ errors, app, spec: mediaDeleteRoute, deps: deleteDeps }, adminRouteMountOptions({ operation: "routes/media/delete", authorization: "guarded" }));
 };
 
 /** The provider store's deps, read from `deps` per request so a test's later replacement is honoured. */
@@ -305,14 +275,14 @@ function mediaProviderStoreDeps({ deps }: { deps: MediaProviderRouteDeps }, _opt
 
 export const registerAdminMediaGetProvidersRoute: MediaProviderRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const getProviders = ({ workspaceId }: { workspaceId: string }) => getMediaProviderCredentialsModel({ deps: { ...MEDIA_CREDENTIAL_BINDINGS, repo: deps.mediaProviderCredentialRepo }, workspaceId });
-  mountAdminJsonRoute({ errors, app, spec: mediaGetProvidersRoute, deps: { ...mediaPortDeps({ deps }), getProviders } }, mountOptions({ operation: "routes/media/get-providers", authorization: "direct" }));
+  mountAdminJsonRoute({ errors, app, spec: mediaGetProvidersRoute, deps: { ...mediaPortDeps({ deps }), getProviders } }, adminRouteMountOptions({ operation: "routes/media/get-providers", authorization: "direct" }));
 };
 
 /** GET the admin provider cards, projected per request from the live registry generation uses, so a
  *  plugin vendor mounted after boot is listed exactly when it can generate. */
 export const registerAdminMediaProviderCatalogRoute: MediaProviderRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const listCatalog = () => projectMediaProviderCatalog({ registry: deps.mediaProviderRegistry, aliases: MEDIA_PROVIDER_ALIASES });
-  mountAdminJsonRoute({ errors, app, spec: mediaProviderCatalogRoute, deps: { ...mediaPortDeps({ deps }), listCatalog } }, mountOptions({ operation: "routes/media/provider-catalog", authorization: "direct" }));
+  mountAdminJsonRoute({ errors, app, spec: mediaProviderCatalogRoute, deps: { ...mediaPortDeps({ deps }), listCatalog } }, adminRouteMountOptions({ operation: "routes/media/provider-catalog", authorization: "direct" }));
 };
 
 /** The legacy whole-set PUT: its `If-Match` basis is compared by the store INSIDE the writer boundary
@@ -332,7 +302,7 @@ export const registerAdminMediaPutProvidersRoute: MediaProviderRouteRegistrar = 
   };
   const putDeps = { ...mediaPortDeps({ deps }), saveProviders, saveErrorMappings: MEDIA_PROVIDER_SAVE_ERRORS };
   const spec = { ...mediaPutProvidersRoute, readHeaders: [MEDIA_PROVIDERS_REVISION_REQUEST_HEADER] };
-  mountAdminJsonRoute({ errors, app, spec, deps: putDeps }, mountOptions({ operation: "routes/media/put-providers", authorization: "direct" }));
+  mountAdminJsonRoute({ errors, app, spec, deps: putDeps }, adminRouteMountOptions({ operation: "routes/media/put-providers", authorization: "direct" }));
 };
 
 /** PATCH one provider: only the named provider is written, merged against its current row. */
@@ -340,14 +310,14 @@ export const registerAdminMediaPatchProviderRoute: MediaProviderRouteRegistrar =
   const patchProvider = ({ workspaceId, providerId, fields }: { workspaceId: string; providerId: string; fields: { apiKey?: string; baseUrl?: string; model?: string } }) =>
     patchMediaProvider({ deps: { ...MEDIA_CREDENTIAL_BINDINGS, ...mediaProviderStoreDeps({ deps }) }, workspaceId, providerId, fields });
   const patchDeps = { ...mediaPortDeps({ deps }), patchProvider, saveErrorMappings: MEDIA_PROVIDER_SAVE_ERRORS };
-  mountAdminJsonRoute({ errors, app, spec: mediaPatchProviderRoute, deps: patchDeps }, mountOptions({ operation: "routes/media/patch-provider", authorization: "direct" }));
+  mountAdminJsonRoute({ errors, app, spec: mediaPatchProviderRoute, deps: patchDeps }, adminRouteMountOptions({ operation: "routes/media/patch-provider", authorization: "direct" }));
 };
 
 export const registerAdminMediaBatchProvidersRoute: MediaProviderRouteRegistrar = ({ errors, app, deps }, _optional = {}) => {
   const applyProviderChanges: MediaBatchProvidersRouteDeps["applyProviderChanges"] = (required, _optional = {}) =>
     applyMediaProviderChanges({ deps: { ...MEDIA_CREDENTIAL_BINDINGS, ...mediaProviderStoreDeps({ deps }) }, ...required });
   const batchDeps = { ...mediaPortDeps({ deps }), applyProviderChanges, saveErrorMappings: MEDIA_PROVIDER_SAVE_ERRORS };
-  mountAdminJsonRoute({ errors, app, spec: mediaBatchProvidersRoute, deps: batchDeps }, mountOptions({ operation: "routes/media/batch-providers", authorization: "direct" }));
+  mountAdminJsonRoute({ errors, app, spec: mediaBatchProvidersRoute, deps: batchDeps }, adminRouteMountOptions({ operation: "routes/media/batch-providers", authorization: "direct" }));
 };
 
 /** DELETE one provider: exactly the bound workspace and the named provider, catalog or not. */
@@ -355,7 +325,7 @@ export const registerAdminMediaDeleteProviderRoute: MediaProviderRouteRegistrar 
   const removeProvider = ({ workspaceId, providerId }: { workspaceId: string; providerId: string }) =>
     removeMediaProvider({ deps: { ...MEDIA_CREDENTIAL_BINDINGS, repo: deps.mediaProviderCredentialRepo }, workspaceId, providerId });
   const deleteDeps = { ...mediaPortDeps({ deps }), removeProvider, saveErrorMappings: MEDIA_PROVIDER_SAVE_ERRORS };
-  mountAdminJsonRoute({ errors, app, spec: mediaDeleteProviderRoute, deps: deleteDeps }, mountOptions({ operation: "routes/media/delete-provider", authorization: "direct" }));
+  mountAdminJsonRoute({ errors, app, spec: mediaDeleteProviderRoute, deps: deleteDeps }, adminRouteMountOptions({ operation: "routes/media/delete-provider", authorization: "direct" }));
 };
 
 /** The `RouteDeps` slice the usage route reads (the usage scan's repos plus the port fields). */
@@ -369,7 +339,7 @@ export const registerAdminMediaWhereUsedRoute = ({ errors, app, deps }: { errors
     ...mediaPortDeps({ deps }),
     mediaRepo: { findById: (input) => deps.mediaRepo.findById(input) },
     findWhereUsed: (input) => findMediaWhereUsed({ deps, input }),
-  } }, mountOptions({ operation: "routes/media/where-used", authorization: "direct" }));
+  } }, adminRouteMountOptions({ operation: "routes/media/where-used", authorization: "direct" }));
 };
 
 /** The `RouteDeps` slice the URL import reads: the asset routes' deps plus the dedicated egress client. */
@@ -414,7 +384,7 @@ export const registerAdminMediaGridRoute = ({ errors, app, deps }: { errors: Rou
     readPage: (required, optional) => gridQueries({ repo: deps.mediaRepo }).listGridPage(required, optional),
     findItem: (required) => gridQueries({ repo: deps.mediaRepo }).findGridItem(required),
     enrichMedia: ({ media }) => enrichGridMedia({ deps, media }),
-  } }, mountOptions({ operation: "routes/media/grid", authorization: "direct" }));
+  } }, adminRouteMountOptions({ operation: "routes/media/grid", authorization: "direct" }));
 };
 
 /** POST import-url (Jini spec `mediaImportUrlRoute`). It read `deps.authorize` directly, so it mounts
@@ -441,7 +411,7 @@ export function registerAdminMediaImportUrlRoute(
       const publicUrl = (await resolveMediaPublicUrls({ deps, assets: [media] })).get(media.id) ?? null;
       return toAdminMediaResponse({ media, contentType, publicUrl, byteSize });
     },
-  } }, mountOptions({ operation: "routes/media/import-url", authorization: "direct" }));
+  } }, adminRouteMountOptions({ operation: "routes/media/import-url", authorization: "direct" }));
 }
 
 /** The caller-safe sentence for an egress refusal, or `undefined` for any other failure.

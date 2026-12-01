@@ -1,3 +1,4 @@
+import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
 
@@ -15,7 +16,6 @@ import {
   type WebhookSubscriptionDeps,
 } from "@jini-ai/integrations/webhooks/site/subscriptions";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteDeps, WebhooksDeps } from "#src/server/routes/types";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 
@@ -70,35 +70,22 @@ function toWebhookSubscriptionDeps(deps: IntegrationsRouteDeps, _optional: Recor
   };
 }
 
-/** The two port fields every integrations mount passes. `authorize` is read per request, as the hand-written
- *  routes read `deps.authorize`, so a later reassignment of it is still honoured. */
-function integrationsPortDeps({ deps }: { deps: IntegrationsRouteDeps }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps {
-  return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
-}
-
-/** The unexpected-failure copy key (`sendAdminFailure`'s operation) and authorization mode each route had:
- *  create and pause consulted the publishing-credential override (`"guarded"`); list, delete and deliveries
- *  never did (`"direct"`). Switching either is an authorization change, not a move. */
-function mountOptions(operation: string, authorization: AdminRouteAuthorization) {
-  return { authorization, failure: { operation, code: "INTERNAL_ERROR" } };
-}
-
 /** How the specs recognise the webhook feature's two anticipated failures, without importing its classes. */
 const isValidationError = ({ err }: { err: unknown }, _optional: Record<string, never> = {}): boolean => err instanceof WebhookSubscriptionValidationError;
 const isNotFoundError = ({ err }: { err: unknown }, _optional: Record<string, never> = {}): boolean => err instanceof WebhookSubscriptionNotFoundError;
 
 /** The two repos the read routes use, read at registration like the hand-written routes read them per call. */
 function integrationsReadDeps({ deps }: { deps: IntegrationsRouteDeps }, _optional: Record<string, never> = {}) {
-  return { ...integrationsPortDeps({ deps }), webhookSubscriptionRepo: deps.webhookSubscriptionRepo, webhookDeliveryRepo: deps.webhookDeliveryRepo };
+  return { ...adminRoutePortDeps({ deps }), webhookSubscriptionRepo: deps.webhookSubscriptionRepo, webhookDeliveryRepo: deps.webhookDeliveryRepo };
 }
 
 export const registerAdminIntegrationsListRoute: IntegrationsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
-  mountAdminJsonRoute({ app, errors, spec: integrationsListRoute, deps: integrationsReadDeps({ deps }) }, mountOptions("routes/integrations/list", "direct"));
+  mountAdminJsonRoute({ app, errors, spec: integrationsListRoute, deps: integrationsReadDeps({ deps }) }, adminRouteMountOptions({ operation: "routes/integrations/list", authorization: "direct" }));
 };
 
 export const registerAdminIntegrationsCreateRoute: IntegrationsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
   const createDeps = {
-    ...integrationsPortDeps({ deps }),
+    ...adminRoutePortDeps({ deps }),
     // ADR-PIPE-015 GAP-06: the real core/origin egress oracle (see `toWebhookSubscriptionDeps`); built per request.
     createSubscription: ({ actorPrincipalId, ...input }: { workspaceId: string; actorPrincipalId: string; label: string; targetUrl: string; topics: string[] }) => createSubscription({
       deps: toWebhookSubscriptionDeps(deps),
@@ -112,34 +99,34 @@ export const registerAdminIntegrationsCreateRoute: IntegrationsRouteRegistrar = 
     }),
     isValidationError,
   };
-  mountAdminJsonRoute({ app, errors, spec: integrationsCreateRoute, deps: createDeps }, mountOptions("routes/integrations/create", "guarded"));
+  mountAdminJsonRoute({ app, errors, spec: integrationsCreateRoute, deps: createDeps }, adminRouteMountOptions({ operation: "routes/integrations/create", authorization: "guarded" }));
 };
 
 export const registerAdminIntegrationsPauseRoute: IntegrationsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
   const pauseDeps = {
-    ...integrationsPortDeps({ deps }),
+    ...adminRoutePortDeps({ deps }),
     // The shared egress policy is not exercised here: pause never re-validates targetUrl.
     pauseSubscription: ({ workspaceId, subscriptionId, paused }: { workspaceId: string; subscriptionId: string; paused: boolean }) =>
       pauseSubscription({ deps: toWebhookSubscriptionDeps(deps), input: { workspaceId, id: subscriptionId } }, { paused }),
     isNotFoundError,
     isValidationError,
   };
-  mountAdminJsonRoute({ app, errors, spec: integrationsPauseRoute, deps: pauseDeps }, mountOptions("routes/integrations/pause", "guarded"));
+  mountAdminJsonRoute({ app, errors, spec: integrationsPauseRoute, deps: pauseDeps }, adminRouteMountOptions({ operation: "routes/integrations/pause", authorization: "guarded" }));
 };
 
 export const registerAdminIntegrationsDeleteRoute: IntegrationsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
   const deleteDeps = {
-    ...integrationsPortDeps({ deps }),
+    ...adminRoutePortDeps({ deps }),
     // The shared egress policy is not exercised here: delete never re-validates targetUrl.
     deleteSubscription: ({ workspaceId, subscriptionId }: { workspaceId: string; subscriptionId: string }) =>
       deleteSubscription({ deps: toWebhookSubscriptionDeps(deps), input: { workspaceId, id: subscriptionId } }),
     isNotFoundError,
   };
-  mountAdminJsonRoute({ app, errors, spec: integrationsDeleteRoute, deps: deleteDeps }, mountOptions("routes/integrations/delete", "direct"));
+  mountAdminJsonRoute({ app, errors, spec: integrationsDeleteRoute, deps: deleteDeps }, adminRouteMountOptions({ operation: "routes/integrations/delete", authorization: "direct" }));
 };
 
 export const registerAdminIntegrationsDeliveriesRoute: IntegrationsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
-  mountAdminJsonRoute({ app, errors, spec: integrationsDeliveriesRoute, deps: integrationsReadDeps({ deps }) }, mountOptions("routes/integrations/deliveries", "direct"));
+  mountAdminJsonRoute({ app, errors, spec: integrationsDeliveriesRoute, deps: integrationsReadDeps({ deps }) }, adminRouteMountOptions({ operation: "routes/integrations/deliveries", authorization: "direct" }));
 };
 
 export function createIntegrationsAdminModule(deps: IntegrationsRouteDeps): ServerModuleHandle<RouteRegistration> {

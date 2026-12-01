@@ -1,3 +1,4 @@
+import { adminRouteMountOptions, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { ToolAccessLoweringError } from "@jini-ai/core/tool-access-change";
 import { agentPluginFilesRoute } from "@jini-ai/cms/admin-http/routes/agent-plugins/files";
 import { agentPluginsListRoute } from "@jini-ai/cms/admin-http/routes/agent-plugins/list";
@@ -5,7 +6,6 @@ import { agentPluginSetEnabledRoute } from "@jini-ai/cms/admin-http/routes/agent
 import { loadAgentPluginConnectionStatuses } from "@jini-ai/agent-plugins/connect";
 import { AgentPluginActivationsBusyError, AgentPluginActivationsUnreadableError, AgentPluginHostIncompatibleError, AgentPluginNotInstalledError, AgentPluginUpdateError } from "@jini-ai/agent-plugins/lifecycle";
 import { PLUGIN_PACKAGE_FILE_LIMITS, readPluginPackageFiles } from "@jini-ai/plugins/host/node";
-
 
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { provisionAgentPluginMcpServers, resolveAgentPluginMcpServers } from "#src/features/agent-plugins/federate-mcp";
@@ -17,7 +17,6 @@ import { AgentPluginLinkedError } from "#src/features/agent-plugins/provider-plu
 import { AgentPluginNotReadyError } from "@jini-ai/agent-plugins/site/soon-lock";
 import { loadAgentPluginSearchCandidates } from "#src/features/agent-plugins/tool-registrations";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { AgentPluginsRouteDeps, AgentPluginsRouteRegistrar } from "#src/server/inbound/admin-http/routes/agent-plugins/deps";
 import { apiConnectionSignInRoute } from "@jini-ai/cms/admin-http/routes/agent-plugins/connection-sign-in";
 import type { Express, Response as ExpressResponse } from "express";
@@ -55,14 +54,6 @@ function agentPluginPortDeps({ deps }: { deps: AgentPluginsRouteDeps }, _optiona
  */
 function idFreeAgentPluginPortDeps({ deps }: { deps: AgentPluginsRouteDeps }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps {
   return { workspaceId: deps.workspaceId, authorize: ({ entityType: _placeholder, ...params }) => deps.authorize(params) };
-}
-
-/** The unexpected-failure copy key (`sendAdminFailure`'s operation) and authorization each hand-written route used. */
-function mountOptions(
-  { operation, authorization }: { operation: string; authorization: AdminRouteAuthorization },
-  optional: Pick<AdminJsonRouteMountOptions, "deferMissingPrincipal"> = {},
-): AdminJsonRouteMountOptions {
-  return { authorization, failure: { operation, code: "INTERNAL_ERROR" }, ...optional };
 }
 
 /** The `instanceof` checks set-enabled's refusal ladder asks, bound from the real classes. */
@@ -126,7 +117,7 @@ export const registerAgentPluginsListRoute: AgentPluginsRouteRegistrar = ({ erro
     loadCandidates: () => loadAgentPluginSearchCandidates(deps),
     loadConnectionStatuses: () => loadAgentPluginConnectionStatuses({ workspaceId: deps.workspaceId,
       mcp: deps.externalMcpServerRepo, loadCards: deps.loadPluginCredentialCards, apiConnections: deps.apiConnections?.host, ...agentPluginMcpPortsOf(deps.mcp) }),
-  } }, mountOptions({ operation: "routes/agent-plugins/list", authorization: "guarded" }));
+  } }, adminRouteMountOptions({ operation: "routes/agent-plugins/list", authorization: "guarded" }));
 };
 
 /** `AGENT_PLUGIN_SET_ENABLED`: the shared lifecycle owner (or the test override), enable-only provisioning. */
@@ -140,7 +131,7 @@ export const registerAgentPluginSetEnabledRoute: AgentPluginsRouteRegistrar = ({
     isError: AGENT_PLUGIN_SET_ENABLED_ERRORS,
     copy: AGENT_PLUGIN_SET_ENABLED_COPY,
     diagnose: ({ pluginId, causeMessage }) => { console.warn(`[agent-plugins] '${pluginId}': enable/disable refused — ${causeMessage}`); },
-  } }, mountOptions({ operation: "routes/agent-plugins/set-enabled", authorization: "guarded" }, { deferMissingPrincipal: true }));
+  } }, adminRouteMountOptions({ operation: "routes/agent-plugins/set-enabled", authorization: "guarded" }, { deferMissingPrincipal: true }));
 };
 
 /** `AGENT_PLUGIN_FILES`: the contained Node package-file reader over this workspace's layout. */
@@ -156,7 +147,7 @@ export const registerAgentPluginFilesRoute: AgentPluginsRouteRegistrar = ({ erro
     ),
     readPluginPackageFiles: (required) => readPluginPackageFiles(required),
     packageFileLimits: PLUGIN_PACKAGE_FILE_LIMITS,
-  } }, mountOptions({ operation: "routes/agent-plugins/files", authorization: "guarded" }));
+  } }, adminRouteMountOptions({ operation: "routes/agent-plugins/files", authorization: "guarded" }));
 };
 
 /** The host's admin-session helpers read only `res.locals`; the Jini route hands the same locals. */

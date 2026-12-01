@@ -1,19 +1,19 @@
+import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
+import { mountJsonRoute, type JsonRoutePorts } from "@jini-ai/http-kit";
+import type { FormSubmissionsPullResult } from "@jini-ai/cms/forms/site/import-remote-submissions";
+import { adminRouteMountOptions, adminRoutePortDeps, createAdminJsonRoutePorts, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { formsGetRoute } from "@jini-ai/cms/admin-http/routes/forms/get-by-id";
 import { formsGetSubmissionRoute } from "@jini-ai/cms/admin-http/routes/forms/get-submission";
 import { formsListRoute } from "@jini-ai/cms/admin-http/routes/forms/list";
 import { formsListSubmissionsRoute } from "@jini-ai/cms/admin-http/routes/forms/list-submissions";
 import { FormsPullFailedError, formsPullSubmissionsRoute, type FormsPullSubmissionsInput, type FormsPullSubmissionsRouteDeps } from "@jini-ai/cms/admin-http/routes/forms/pull-submissions";
-import type { FormSubmissionsPullResult } from "@jini-ai/cms/forms/site/import-remote-submissions";
 import { formsProvidersRoute } from "@jini-ai/cms/admin-http/routes/forms/providers";
 import { formsUpdateRoute } from "@jini-ai/cms/admin-http/routes/forms/update";
 import { formsAuthoringRoute } from "@jini-ai/cms/admin-http/routes/forms/authoring";
 import { formsCreateRoute } from "@jini-ai/cms/admin-http/routes/forms/create";
 import { formsDeleteSubmissionRoute } from "@jini-ai/cms/admin-http/routes/forms/delete-submission";
 import { createFormDefinition, setFormDefinitionStatus, updateFormDefinition, type FormWriteServiceDeps } from "#src/features/forms/index";
-import { mountJsonRoute, type JsonRoutePorts } from "@jini-ai/http-kit";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { createAdminJsonRoutePorts, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
-import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev-auth";
 import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import type { FormsRouteDeps, FormsRouteRegistrar } from "#src/server/inbound/admin-http/routes/forms/deps";
 import type { ServerModuleHandle } from "./types.js";
@@ -38,16 +38,6 @@ import type { Express } from "express";
  * `integrations.ts` vs `integrations-admin.ts` already split the identical shape in SPEC-034.
  */
 
-/** The two port fields every forms mount passes. `authorize` is read per request, as the
- *  hand-written routes read `deps.authorize`, so a later reassignment of it is still honoured. */
-function formsPortDeps({ deps }: { deps: FormsRouteDeps }, _options: Record<string, never> = {}): AdminJsonRoutePortDeps {
-  return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
-}
-
-/** These routes never consulted the publishing-credential override (`authorizeDirectOrRespond`,
- *  or `deps.authorize` read directly). */
-const directMountOptions = (operation: string) => ({ authorization: "direct" as const, failure: { operation, code: "INTERNAL_ERROR" } });
-
 /** The one request header the create and authoring specs read (an absent or empty one is no key). */
 const IDEMPOTENCY_HEADERS = ["idempotency-key"];
 
@@ -70,16 +60,16 @@ function formWriteDeps({ deps }: { deps: FormsRouteDeps }, _options: Record<stri
 }
 
 export const registerAdminFormsListRoute: FormsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
-  mountAdminJsonRoute({ app, errors, spec: formsListRoute, deps: { ...formsPortDeps({ deps }), formDefinitionRepo: deps.formDefinitionRepo } }, directMountOptions("routes/forms/list"));
+  mountAdminJsonRoute({ app, errors, spec: formsListRoute, deps: { ...adminRoutePortDeps({ deps }), formDefinitionRepo: deps.formDefinitionRepo } }, adminRouteMountOptions({ operation: "routes/forms/list", authorization: "direct" }));
 };
 
 /** Reads `deps.authorize`'s decision itself (its own 403 copy), never the publishing-credential override. */
 export const registerAdminFormsProvidersRoute: FormsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
-  mountAdminJsonRoute({ app, errors, spec: formsProvidersRoute, deps: { ...formsPortDeps({ deps }), formCollectionProviders: deps.formCollectionProviders } }, directMountOptions("routes/forms/_providers"));
+  mountAdminJsonRoute({ app, errors, spec: formsProvidersRoute, deps: { ...adminRoutePortDeps({ deps }), formCollectionProviders: deps.formCollectionProviders } }, adminRouteMountOptions({ operation: "routes/forms/_providers", authorization: "direct" }));
 };
 
 export const registerAdminFormsGetRoute: FormsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
-  mountAdminJsonRoute({ app, errors, spec: formsGetRoute, deps: { ...formsPortDeps({ deps }), formDefinitionRepo: deps.formDefinitionRepo } }, directMountOptions("routes/forms/get-by-id"));
+  mountAdminJsonRoute({ app, errors, spec: formsGetRoute, deps: { ...adminRoutePortDeps({ deps }), formDefinitionRepo: deps.formDefinitionRepo } }, adminRouteMountOptions({ operation: "routes/forms/get-by-id", authorization: "direct" }));
 };
 
 /** Plain-words copy for the ordinary PUT's versioned refusals. */
@@ -92,7 +82,7 @@ const FORMS_VERSIONED_UPDATE_MESSAGES = {
 /** Guarded (`authorizeOrRespond`): a publishing credential answers from its grant. */
 export const registerAdminFormsUpdateRoute: FormsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
   mountAdminJsonRoute({ app, errors, spec: formsUpdateRoute, deps: {
-    ...formsPortDeps({ deps }),
+    ...adminRoutePortDeps({ deps }),
     formDefinitionRepo: deps.formDefinitionRepo,
     outwardErrorMessage,
     // The options carry `expectedVersion`; the write service and repository compare-and-set is the
@@ -106,7 +96,7 @@ export const registerAdminFormsUpdateRoute: FormsRouteRegistrar = ({ app, deps, 
 /** Authoring write: guarded, like the hand-written route's `authorizeOrRespond`. */
 export const registerAdminFormsAuthoringRoute: FormsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
   mountAdminJsonRoute({ app, errors, spec: { ...formsAuthoringRoute, readHeaders: IDEMPOTENCY_HEADERS }, deps: {
-    ...formsPortDeps({ deps }),
+    ...adminRoutePortDeps({ deps }),
     outwardErrorMessage,
     updateFormDefinition: ({ input }, optional) => updateFormDefinition({ deps: formWriteDeps({ deps }), input }, optional),
   } }, { failure: { operation: "routes/forms/authoring", code: "INTERNAL_ERROR" } });
@@ -115,31 +105,31 @@ export const registerAdminFormsAuthoringRoute: FormsRouteRegistrar = ({ app, dep
 /** The command gateway authorizes `admin.forms.manage` inside the write, so the spec makes no `authorize` call. */
 export const registerAdminFormsCreateRoute: FormsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
   mountAdminJsonRoute({ app, errors, spec: { ...formsCreateRoute, readHeaders: IDEMPOTENCY_HEADERS }, deps: {
-    ...formsPortDeps({ deps }),
+    ...adminRoutePortDeps({ deps }),
     outwardErrorMessage,
     createFormDefinition: ({ input }) => createFormDefinition({ deps: formWriteDeps({ deps }), input }),
   } }, { failure: { operation: "routes/forms/create", code: "INTERNAL_ERROR" } });
 };
 
 export const registerAdminFormsListSubmissionsRoute: FormsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
-  mountAdminJsonRoute({ app, errors, spec: formsListSubmissionsRoute, deps: { ...formsPortDeps({ deps }), formDefinitionRepo: deps.formDefinitionRepo, formSubmissionRepo: deps.formSubmissionRepo } }, directMountOptions("routes/forms/list-submissions"));
+  mountAdminJsonRoute({ app, errors, spec: formsListSubmissionsRoute, deps: { ...adminRoutePortDeps({ deps }), formDefinitionRepo: deps.formDefinitionRepo, formSubmissionRepo: deps.formSubmissionRepo } }, adminRouteMountOptions({ operation: "routes/forms/list-submissions", authorization: "direct" }));
 };
 
 export const registerAdminFormsGetSubmissionRoute: FormsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
   mountAdminJsonRoute({ app, errors, spec: formsGetSubmissionRoute, deps: {
-    ...formsPortDeps({ deps }), formDefinitionRepo: deps.formDefinitionRepo, formSubmissionRepo: deps.formSubmissionRepo, formDeliveryStatus: deps.formDeliveryStatus,
-  } }, directMountOptions("routes/forms/get-submission"));
+    ...adminRoutePortDeps({ deps }), formDefinitionRepo: deps.formDefinitionRepo, formSubmissionRepo: deps.formSubmissionRepo, formDeliveryStatus: deps.formDeliveryStatus,
+  } }, adminRouteMountOptions({ operation: "routes/forms/get-submission", authorization: "direct" }));
 };
 
 /** `authorizeDirectOrRespond`: RBAC only, never the publishing-credential override. */
 export const registerAdminFormsDeleteSubmissionRoute: FormsRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
   mountAdminJsonRoute({ app, errors, spec: formsDeleteSubmissionRoute, deps: {
-    ...formsPortDeps({ deps }),
+    ...adminRoutePortDeps({ deps }),
     formDefinitionRepo: deps.formDefinitionRepo,
     formSubmissionRepo: deps.formSubmissionRepo,
     removeFormSubmission: deps.removeFormSubmission,
     clock: deps.clock,
-  } }, directMountOptions("routes/forms/delete-submission"));
+  } }, adminRouteMountOptions({ operation: "routes/forms/delete-submission", authorization: "direct" }));
 };
 
 /**
@@ -171,7 +161,7 @@ export function registerAdminFormsPullSubmissionsRoute(
   { app, deps, errors }: { app: Express; deps: FormsRouteDeps; errors: RouteErrorPorts },
   _options: Record<string, never> = {},
 ): void {
-  mountJsonRoute<FormsPullSubmissionsInput, FormSubmissionsPullResult, FormsPullSubmissionsRouteDeps & AdminJsonRoutePortDeps, OperatorPrincipalRecord>({ app, spec: { ...formsPullSubmissionsRoute, ports: formsPullPorts() }, deps: { ...formsPortDeps({ deps }), formSubmissionsPull: deps.formSubmissionsPull },
+  mountJsonRoute<FormsPullSubmissionsInput, FormSubmissionsPullResult, FormsPullSubmissionsRouteDeps & AdminJsonRoutePortDeps, OperatorPrincipalRecord>({ app, spec: { ...formsPullSubmissionsRoute, ports: formsPullPorts() }, deps: { ...adminRoutePortDeps({ deps }), formSubmissionsPull: deps.formSubmissionsPull },
     // The pull spec never asks for `requireSameOrigin`, so this policy is never consulted; it exists only
     // because a reporter-mode host context carries one, and it refuses (fails closed) if a later spec asks.
     adapter: { originPolicy: { isSameOrigin: () => false }, errors } });
