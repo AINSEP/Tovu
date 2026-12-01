@@ -10,10 +10,10 @@ import type { SubscriptionsDeps } from "@jini-ai/user-management/newsletter/subs
 import type { NewsletterToolDeps } from "./tool-registrations.js";
 import type { UnsubscribeDeps } from "@jini-ai/user-management/newsletter/unsubscribe";
 
-export type ConfirmationSourceDeps = Pick<NewsletterToolDeps, "newsletterConfirmationTokenRepo" | "newsletterSubscriptionRepo" | "mailer" | "membersConsentCapability" | "originRegistry" | "clock" | "idGen" | "mailSenderIdentity">;
-export type UnsubscribeSourceDeps = Pick<NewsletterToolDeps, "newsletterSubscriptionRepo" | "originRegistry" | "membersConsentCapability" | "clock"> & { newsletterKeyring: UnsubscribeDeps["keyring"] };
-export type SubscriptionsSourceDeps = ConfirmationSourceDeps & Pick<NewsletterToolDeps, "newsletterListRepo" | "newsletterSubscriberDirectory">;
-export type SendPipelineSourceDeps = Pick<NewsletterToolDeps, "newsletterCampaignRepo" | "newsletterSubscriptionRepo" | "newsletterAudienceSnapshotRepo" | "newsletterSendRepo" | "newsletterSubscriberDirectory" | "newsletterHooks" | "mailer" | "membersConsentCapability" | "originRegistry" | "outbox" | "bus" | "clock" | "idGen">;
+type ConfirmationSourceDeps = Pick<NewsletterToolDeps, "newsletterConfirmationTokenRepo" | "newsletterSubscriptionRepo" | "mailer" | "membersConsentCapability" | "originRegistry" | "clock" | "idGen" | "mailSenderIdentity">;
+type UnsubscribeSourceDeps = Pick<NewsletterToolDeps, "newsletterSubscriptionRepo" | "originRegistry" | "membersConsentCapability" | "clock"> & { newsletterKeyring: UnsubscribeDeps["keyring"] };
+type SubscriptionsSourceDeps = ConfirmationSourceDeps & Pick<NewsletterToolDeps, "newsletterListRepo" | "newsletterSubscriberDirectory">;
+type SendPipelineSourceDeps = Pick<NewsletterToolDeps, "newsletterCampaignRepo" | "newsletterSubscriptionRepo" | "newsletterAudienceSnapshotRepo" | "newsletterSendRepo" | "newsletterSubscriberDirectory" | "newsletterHooks" | "mailer" | "membersConsentCapability" | "originRegistry" | "outbox" | "bus" | "clock" | "idGen">;
 
 /** Placeholder From for a non-delivering mailer; real providers get the site's configured sender. */
 const NEWSLETTER_FALLBACK_SENDER = { email: "no-reply@newsletter.local", name: "Newsletter" } as const;

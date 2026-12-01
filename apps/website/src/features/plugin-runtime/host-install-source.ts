@@ -16,5 +16,5 @@ export const hostPluginInstallSource: PluginInstallSourcePort = {
       attachmentUnavailable: "Chat ZIP attachment is unavailable or exceeds the 32 MiB upload limit. Use an attachmentRef listed by chat_list_pending_attachments.",
       tooLarge: "ZIP exceeds the 32 MiB upload limit.",
       noReadableZip: ({ path }) => `No readable ZIP at ${path}.`,
-    } }, optional.readAttachment === undefined ? {} : { readAttachment: optional.readAttachment }),
+    } }, optional),
 };

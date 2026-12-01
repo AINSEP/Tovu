@@ -36,7 +36,7 @@ const pluginSdkBinding: PluginSdkBinding = {
 
 /** Product declaration fields/plans remain opaque in Jini and return to the same Tovu owner. */
 const declarativeContentTypes: DeclarativeContentTypesPort = {
-  validateManifest: ({ manifest }) => declaredTypes.validateManifest({ manifest }),
+  validateManifest: declaredTypes.validateManifest,
   parse: declaredTypes.parse,
   plan: ({ ports, workspaceId, decls }) => declaredTypes.plan({ ports: ports as Pick<DeclaredContentTypeWritePorts, "findByKey">, workspaceId, decls: decls as readonly DeclaredContentTypeDefinition[] }),
   apply: ({ ports, workspaceId, pluginId, plan }) => declaredTypes.apply({ ports: ports as DeclaredContentTypeWritePorts, workspaceId, pluginId, plan: plan as DeclaredContentTypeDefinitionPlan }),

@@ -70,17 +70,6 @@ export interface MediaConversionPorts { transcoder?: MediaTranscoderPort; staged
 
 const MEDIA_TRASH_TOOL_ID = "media_trash_asset";
 
-const toolMetadata = { ...jiniMediaMetadata, ...videoConversionMetadata };
-
-/** Jini's conversion tool ships its own card text; this host re-declares it (with search words) in
- * `contracts/core/tool-metadata`, and the declaration there must be the only one, so the copy that
- * came with the tool is dropped before `withToolMetadata` applies the host's. */
-function withHostDeclaredMetadata(registration: ToolRegistration): ToolRegistration {
-  if (registration.descriptor.id !== CONVERT_VIDEO_TOOL_ID) return registration;
-  const { metadata: _shipped, ...descriptor } = registration.descriptor;
-  return { ...registration, descriptor };
-}
-
 /** See `trash/trash-item-tool.ts`'s identical constant's doc — duplicated here rather than
  *  imported, the same "structurally typed, no `features/trash` import" convention this file's own
  *  {@link RemoveMediaFn} doc already follows. */
@@ -184,7 +173,11 @@ export function buildMediaRegistrationsForTovu(
     ...(transcoder ? { videoConversion: { transcoder, linkDerivedMedia: createDerivedMediaLink({ mediaRepo: routeDeps.mediaRepo, clock: routeDeps.clock, description: ({ title }) => `Web-playable copy of "${title}".`, refusal: "The converted video could not be linked to its original, so it was not kept." }) } } : {}),
   });
 
-  return withToolMetadata({ registrations: registrations.map(withHostDeclaredMetadata), metadata: toolMetadata }).map((registration): ToolRegistration => {
+  return withToolMetadata({ registrations, metadata: jiniMediaMetadata }).map((registration): ToolRegistration => {
+    // Replace the shipped card with the same declaration plus this host's search words.
+    if (registration.descriptor.id === CONVERT_VIDEO_TOOL_ID) {
+      return { ...registration, descriptor: { ...registration.descriptor, metadata: videoConversionMetadata[CONVERT_VIDEO_TOOL_ID] } };
+    }
     if (registration.descriptor.id === "media_upload_asset") {
       return { ...registration, handler: async (ctx, optional = {}) => {
         const result = await registration.handler(ctx, optional) as { media: { title: string; publicUrl: string | null } };
