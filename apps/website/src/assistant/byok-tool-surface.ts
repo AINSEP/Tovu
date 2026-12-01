@@ -136,8 +136,8 @@ export interface ByokToolSurface {
    * remote server. `federation.start()` is single-flight (see that method's own doc): a timeout
    * here does not cancel the boot pass, which keeps running in the background and still becomes
    * searchable once it finishes — only the CALLER stops waiting. `{settled: true}` once the boot
-   * pass has actually completed and this surface's `search_tools`/`describe_tool` catalog has been
-   * rebuilt to include whatever it admitted; `{settled: false}` only on a timeout. `{settled: true}`
+   * pass has actually completed; the next catalog read sees its admitted tools through the registry
+   * revision. `{settled: false}` only on a timeout. `{settled: true}`
    * immediately, with no timer started, when `federation` is `undefined` — nothing is connecting, so
    * the turn route must not append its "still connecting" note.
    */
@@ -545,12 +545,11 @@ function attachSurfaceExtensions(
     readonly routeDeps: ByokToolSurfaceDeps;
     readonly surfaceExchanges: SurfaceExchangeStore;
     readonly connectionSource: StoredExternalMcpConnectionSource;
-    readonly onAdmitted: () => void;
   },
   options: Pick<ByokToolSurfaceOptions, "installExtensions" | "registerInstalledExtensions" | "federationConnect" | "federationApprovals">,
 ): AssistantToolExtensions | undefined {
   if (options.installExtensions === false) return undefined;
-  const { registry, deps, routeDeps, surfaceExchanges, connectionSource, onAdmitted } = required;
+  const { registry, deps, routeDeps, surfaceExchanges, connectionSource } = required;
   return attachAssistantToolExtensions(
     { registry: registry,
     deps: {
@@ -572,10 +571,6 @@ function attachSurfaceExtensions(
           ...(options.federationApprovals ? { approvals: options.federationApprovals } : {}),
         }),
         resolveConnections: () => connectionSource.resolve(),
-        // Only a RELOAD pass reaches this — see `FederationRuntime.reload`'s own doc — so the
-        // boot pass's own newly-searchable tools are rebuilt by `awaitFederation` below, not
-        // here.
-        onAdmitted,
         ...(options.federationConnect ? { connect: options.federationConnect } : {}),
       },
     },
@@ -628,19 +623,17 @@ function registerSurfaceTools(
     registry.register(registration);
   }
 }
-function createSurfaceFederationLifecycle({ federation, connectionSource, rebuildCatalog }: { federation: FederationRuntime | undefined; connectionSource: StoredExternalMcpConnectionSource; rebuildCatalog: () => void }) {
+function createSurfaceFederationLifecycle({ federation, connectionSource }: { federation: FederationRuntime | undefined; connectionSource: StoredExternalMcpConnectionSource }) {
 
   let federationReady: Promise<void> | undefined;
 
 
-  /** One admission/catalog completion shared by bounded BYOK waits and server demand adapters.
+  /** One admission completion shared by bounded BYOK waits and server demand adapters.
    * A timed-out caller leaves startup running; its eventual tools still become discoverable.
-   * @complexity One startup and O(t) catalog rebuild for t registered tools; O(1) on later calls. */
+   * @complexity One startup, then O(1) promise reuse; catalog reads own revision refresh. */
   function startFederation(): Promise<void> {
     if (!federation) return Promise.resolve();
-    federationReady ??= federation.start().then(() => {
-      rebuildCatalog();
-    });
+    federationReady ??= federation.start();
     return federationReady;
   }
 
@@ -658,12 +651,8 @@ function createSurfaceFederationLifecycle({ federation, connectionSource, rebuil
 
   /**
    * Starts (or awaits) `federation.start()`, racing it against `timeoutMs` — see
-   * `ByokToolSurface.awaitFederation`'s own doc for the full contract. `startFederation` rebuilds
-   * `catalog` on completion, mirroring `ready`'s own `.then(rebuildCatalog)`: unlike the daemon
-   * (which starts federation and builds its FIRST catalog snapshot in the same sequential boot,
-   * sequence), BYOK's `catalog` above is already
-   * built and possibly already searched by the time federation's lazy boot pass resolves, so
-   * nothing else would ever pick up what it admitted.
+   * `ByokToolSurface.awaitFederation`'s own doc for the full contract. Admission advances the
+   * core registry revision; the catalog reseeds on its next search or description.
    */
   async function awaitFederation({ timeoutMs }: { timeoutMs: number }, _optional = {}): Promise<{ readonly settled: boolean }> {
     if (!federation) return { settled: true };
@@ -728,7 +717,7 @@ function createSurfaceMetaDispatcher({ registry, visibleRegistry, deleteScope, e
   return { syncInstalled, executeMetaTool };
 }
 
-function createSurfaceRunFactory(visibleRegistry: ToolRegistry, executeMetaTool: ReturnType<typeof createSurfaceMetaDispatcher>['executeMetaTool']) {
+function createSurfaceRunFactory({ visibleRegistry, executeMetaTool }: { visibleRegistry: ToolRegistry; executeMetaTool: ReturnType<typeof createSurfaceMetaDispatcher>['executeMetaTool'] }, _optional = {}): ByokToolSurface['createRun'] {
 
   /** Bind one run without retaining it in a process-wide map. Core owns naming, pinning and caps.
    * Successful descriptions alone promote; searches stay cheap and do not change exposure.
@@ -738,7 +727,7 @@ function createSurfaceRunFactory(visibleRegistry: ToolRegistry, executeMetaTool:
    * @throws ToolExposureError if a publication budget is invalid.
    * @complexity O(1) creation; snapshots O(e) time/space in bounded exposed definitions.
    */
-  function createRun(
+  return function createRun(
     { principal, run }: { principal: Principal; run: RunRef },
     limits: { maxTools?: number; maxSchemaBytes?: number } = {},
   ): ByokToolRun {
@@ -747,8 +736,7 @@ function createSurfaceRunFactory(visibleRegistry: ToolRegistry, executeMetaTool:
       getToolSnapshot: () => [...META_TOOL_DESCRIPTORS, ...exposure.getSnapshot({}).tools.map(({ descriptor, wireName }) => ({ ...descriptor, wireName }))],
       executeTool: (call, { signal, emitSurface } = {}) => executeMetaTool({ principal: principal, run: run, call: call }, { signal: signal, emitSurface: emitSurface, exposure: exposure }),
     };
-  }
-  return { createRun };
+  };
 }
 
 function createSurfaceDaemonCalls({ executor, visibleRegistry, deleteScope, syncInstalled, routineDiscovery }: { executor: ToolExecutor; visibleRegistry: ToolRegistry; deleteScope: ReturnType<typeof createChatDeleteScope>; syncInstalled: () => Promise<void>; routineDiscovery?: RoutineDiscovery }): ByokToolSurface['daemonCalls'] {
@@ -828,7 +816,7 @@ export function createByokToolSurface(routeDeps: ByokToolSurfaceRequired, option
   const connectionSource = createSurfaceConnectionSource({ routeDeps, desktop });
   const rebuildCatalog = () => { catalog = buildToolCatalogQuery(registry); };
   const extensions = attachSurfaceExtensions(
-    { registry, deps, routeDeps: { ...routeDeps, federatedMcpPresetRegistry: presetRegistry }, surfaceExchanges, connectionSource, onAdmitted: rebuildCatalog },
+    { registry, deps, routeDeps: { ...routeDeps, federatedMcpPresetRegistry: presetRegistry }, surfaceExchanges, connectionSource },
     { ...options, federationConnect: options.federationConnect ?? createDefaultConnect({ resolver: {
       resolve: ({ spec }) => tovuStdioLaunchResolverFromEnv(process.env).resolve({ spec }),
     } }, { bearerToken: desktop.bearerToken }) },
@@ -839,10 +827,8 @@ export function createByokToolSurface(routeDeps: ByokToolSurfaceRequired, option
   // Seeded once here, from the same `registry` the executor resolves against, so a tool the model
   // can FIND is by construction a tool it can RUN — `buildToolCatalogQuery`'s own module doc names
   // that non-drift property as the reason it takes the registry rather than a separate catalog.
-  // `let`, not `const`: `ready` below rebuilds it once the installed-extension-tools pass finishes,
-  // and `awaitFederation`/`onAdmitted` above each rebuild it again once federation actually admits
-  // something, so a tool either pass adds is findable, not just executable — see those members'
-  // own docs.
+  // Extension completion and edits to existing skill slots still rebuild explicitly. Federation
+  // registration and plugin scope replacement advance the revision the catalog already watches.
   let catalog = buildToolCatalogQuery(registry);
 
   // See `ByokToolSurface.ready`'s own doc — `installed`, unchanged: `registerInstalledExtensionTools`
@@ -852,9 +838,9 @@ export function createByokToolSurface(routeDeps: ByokToolSurfaceRequired, option
   const ready: Promise<void> = extensions
     ? extensions.installed.then(rebuildCatalog)
     : Promise.resolve();
-  const { readFederationAdmissions, awaitFederation } = createSurfaceFederationLifecycle({ federation, connectionSource, rebuildCatalog });
+  const { readFederationAdmissions, awaitFederation } = createSurfaceFederationLifecycle({ federation, connectionSource });
   const { syncInstalled, executeMetaTool } = createSurfaceMetaDispatcher({ registry, visibleRegistry, deleteScope, executor, ready, readCatalog: () => catalog, rebuildCatalog }, options);
-  const { createRun } = createSurfaceRunFactory(visibleRegistry, executeMetaTool);
+  const createRun = createSurfaceRunFactory({ visibleRegistry, executeMetaTool });
 
   return {
     createRun,
