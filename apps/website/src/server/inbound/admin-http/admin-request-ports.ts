@@ -23,6 +23,11 @@ import { getPublishTrustContext, publishTrustAuthorizeFor } from "./publish-trus
 /** The only `RouteDeps` fields the ports read; a mount passes these plus its route's own deps. */
 export interface AdminJsonRoutePortDeps { workspaceId: string; authorize: RouteDeps["authorize"] }
 
+/** Preserve per-request authorizer lookup when a host bag is reassigned after registration. */
+export function adminRoutePortDeps({ deps }: { deps: AdminJsonRoutePortDeps }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps {
+  return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
+}
+
 // A publishing credential authorizes from its grant's closed capability set, never from RBAC
 // (`authorize-guard.ts`). The authorize port has no `res`, so the decision is resolved when the
 // principal is read and keyed on that request's own principal copy — never shared across requests.
@@ -32,6 +37,14 @@ const publishTrustByContext = new WeakMap<OperatorPrincipalRecord, ReturnType<ty
  * `"direct"` is `authorizeDirectOrRespond`, for routes that never consulted that override —
  * switching them is an authorization change for the owner, not part of a move. */
 export type AdminRouteAuthorization = "guarded" | "direct";
+
+/** Bind the host failure contract while each route chooses its authorization mode explicitly. */
+export function adminRouteMountOptions(
+  { operation, authorization }: { operation: string; authorization: AdminRouteAuthorization },
+  { message, ...options }: Pick<FailureOptions, "message"> & Pick<AdminJsonRouteMountOptions, "deferMissingPrincipal"> = {},
+): AdminJsonRouteMountOptions {
+  return { authorization, failure: { operation, code: "INTERNAL_ERROR", ...(message === undefined ? {} : { message }) }, ...options };
+}
 
 /** Per-mount port choices. Every field defaults to the behaviour the hand-written routes had. */
 export interface AdminJsonRouteMountOptions {

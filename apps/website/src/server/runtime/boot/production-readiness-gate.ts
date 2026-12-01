@@ -8,13 +8,10 @@
  */
 
 import type { CapabilityInventoryEntry } from "../configuration/capability-inventory.js";
-import { findCapabilityEntry } from "../configuration/capability-inventory.js";
 import type { RuntimeMode } from "@jini-ai/core/contracts/site/core-runtime-mode";
 
 export interface EnvSnapshot {
   hasDevSecretPlaceholder: boolean;
-  hasLocalhostEgressAllowance: boolean;
-  hasAlwaysOnAnalyticsStub: boolean;
   /** SPEC-022 §4.2: true when the seeded owner account still has the publicly-documented default password. */
   hasDefaultOwnerPassword: boolean;
   /**
@@ -35,10 +32,9 @@ export interface EnvSnapshot {
   hasMissingSiteKey: boolean;
 }
 
-export type BootRefusalCode =
+type BootRefusalCode =
   | "PRODUCTION_BOOT_UNSAFE_DEFAULT"
-  | "PRODUCTION_CAPABILITY_NOT_DURABLE"
-  | "SHARP_READINESS_FAILED";
+  | "PRODUCTION_CAPABILITY_NOT_DURABLE";
 
 export interface BootRefusalFailure {
   code: BootRefusalCode;
@@ -52,11 +48,9 @@ export interface RunProductionReadinessGateOptions {
   mode: RuntimeMode;
   inventory: readonly CapabilityInventoryEntry[];
   envSnapshot: EnvSnapshot;
-  /** REQ-08: media transform-route readiness. Absent = not checked (no media-transform gate). */
-  sharpReadiness?: () => Promise<boolean>;
 }
 
-export type ProductionReadinessGateResult = { ok: true } | { ok: false; failures: BootRefusalFailure[] };
+type ProductionReadinessGateResult = { ok: true } | { ok: false; failures: BootRefusalFailure[] };
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -93,8 +87,6 @@ function resolveDurability(entry: CapabilityInventoryEntry): boolean {
 function collectUnsafeDefaultFailures(envSnapshot: EnvSnapshot): BootRefusalFailure[] {
   const failures: BootRefusalFailure[] = [];
   if (envSnapshot.hasDevSecretPlaceholder) failures.push(unsafeDefaultFailure({ checkName: "dev-secret-placeholder" }));
-  if (envSnapshot.hasLocalhostEgressAllowance) failures.push(unsafeDefaultFailure({ checkName: "localhost-egress-allowance" }));
-  if (envSnapshot.hasAlwaysOnAnalyticsStub) failures.push(unsafeDefaultFailure({ checkName: "always-enabled-analytics-stub" }));
   if (envSnapshot.hasDefaultOwnerPassword) failures.push(unsafeDefaultFailure({ checkName: "default-owner-password" }));
   if (envSnapshot.hasMissingSiteKey) failures.push(unsafeDefaultFailure({ checkName: "missing-site-key" }));
   return failures;
@@ -116,34 +108,6 @@ function collectDurabilityFailures(inventory: readonly CapabilityInventoryEntry[
   return failures;
 }
 
-/**
- * REQ-08: sharp readiness gates media-transform route registration specifically, not the whole
- * boot — but an unready sharp still contributes to the aggregated failure report. Absent
- * `sharpReadiness` means "not checked", not "ready".
- */
-async function checkSharpReadiness(
-  { sharpReadiness }: { sharpReadiness: (() => Promise<boolean>) | undefined },
-  _optional = {},
-): Promise<BootRefusalFailure | null> {
-  if (!sharpReadiness) return null;
-
-  let ready: boolean;
-  try {
-    ready = await sharpReadiness();
-  } catch {
-    ready = false;
-  }
-  if (ready) return null;
-
-  return {
-    code: "SHARP_READINESS_FAILED",
-    message: "Media transform routes disabled: sharp readiness check failed (native-binary-load).",
-    occurredAt: nowIso(),
-    correlationId: null,
-    details: { checkName: "native-binary-load" },
-  };
-}
-
 export async function runProductionReadinessGate(
   options: RunProductionReadinessGateOptions
 ): Promise<ProductionReadinessGateResult> {
@@ -157,46 +121,5 @@ export async function runProductionReadinessGate(
     ...collectDurabilityFailures(options.inventory),
   ];
 
-  const sharpFailure = await checkSharpReadiness({ sharpReadiness: options.sharpReadiness });
-  if (sharpFailure) failures.push(sharpFailure);
-
   return failures.length === 0 ? { ok: true } : { ok: false, failures };
-}
-
-export interface CapabilityRouteGuardOptions {
-  capabilityName: string;
-  mode: RuntimeMode;
-}
-
-export interface CapabilityRouteGuardDecision {
-  register: boolean;
-  classification?: "local-only" | "experimental";
-}
-
-/**
- * REQ-04/05: per-route registration decision. REQ-07: webhooks are unconditionally contained
- * in production mode regardless of classification/durability, until a Phase-1 spec supersedes
- * this — a special case ahead of the general inventory lookup.
- */
-export function capabilityRouteGuard(options: CapabilityRouteGuardOptions): CapabilityRouteGuardDecision {
-  if (options.mode !== "production") {
-    return { register: true };
-  }
-
-  if (options.capabilityName === "webhooks") {
-    return { register: false };
-  }
-
-  const entry = findCapabilityEntry({ name: options.capabilityName });
-  if (!entry) {
-    // REQ-12/CAPABILITY_INVENTORY_STALE — belt-and-suspenders; no basis to register a capability
-    // with no inventory entry at all.
-    return { register: false };
-  }
-
-  if (entry.classification === "production") {
-    return { register: true };
-  }
-
-  return { register: false, classification: entry.classification };
 }

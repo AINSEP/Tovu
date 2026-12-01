@@ -1,8 +1,7 @@
 /** Provider diagnostics use the existing Jini secret owner, before truncating for activity/UI. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { safeMailProviderText } from "@jini-ai/platform/mail";
-import { createProviderMailer } from "#src/server/runtime/boot/mail-provider-catalog";
+import { createProviderMailer, safeMailProviderText, toPositionalMailer } from "@jini-ai/platform/mail";
 
 const message = { workspaceId: "w", to: { email: "a@example.com" }, from: { email: "b@example.com" }, subject: "Test" };
 const options = { workspaceId: "w", idempotencyKey: "k", purpose: "transactional" as const, sourceContext: { module: "mail" } };
@@ -43,7 +42,7 @@ test("provider send and batch diagnostics redact their actual credential, retain
   const secret = "short-key";
   const failure = { ok: false, retryable: false, errorCode: "validation_error", message: `Verify the sender domain. Key ${secret}` };
   const provider = { create: () => ({ capabilities: () => ({ driver: "hosted" }), send: async () => failure, sendBatch: async () => [failure] }) };
-  const mailer = createProviderMailer({ deps: { httpClient: {} } as never, provider: provider as never, credential: { token: secret } });
+  const mailer = toPositionalMailer({ mailer: createProviderMailer({ httpClient: {} as never, provider: provider as never, credential: { token: secret } }) });
   const sent = await mailer.send(message, options);
   assert.equal(sent.ok, false); assert.match(JSON.stringify(sent), /Verify the sender domain/); assert.ok(!JSON.stringify(sent).includes(secret));
   assert.ok(!JSON.stringify(await mailer.sendBatch([message], options)).includes(secret));
@@ -51,6 +50,6 @@ test("provider send and batch diagnostics redact their actual credential, retain
 
 test("a provider throw is scrubbed while its exact credential is still known", async () => {
   const provider = { create: () => ({ capabilities: () => ({ driver: "hosted" }), send: async () => { throw new Error("Transport failed with short-key"); } }) };
-  const mailer = createProviderMailer({ deps: { httpClient: {} } as never, provider: provider as never, credential: { token: "short-key" } });
+  const mailer = toPositionalMailer({ mailer: createProviderMailer({ httpClient: {} as never, provider: provider as never, credential: { token: "short-key" } }) });
   await assert.rejects(mailer.send(message, options), error => error instanceof Error && error.message.startsWith("Transport failed with ") && !error.message.includes("short-key"));
 });

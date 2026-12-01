@@ -1,6 +1,6 @@
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
-import { ForbiddenError, ValueValidationFailedError as CoreValueValidationFailedError } from "@jini-ai/core/settings";
+import { ForbiddenError, ValueValidationFailedError } from "@jini-ai/core/settings";
 
 import { assistantDeleteExecutionCredentialRoute } from "@jini-ai/cms/admin-http/routes/assistant/delete-execution-credential";
 import { assistantDeleteSiteCredentialRoute } from "@jini-ai/cms/admin-http/routes/assistant/delete-site-credential";
@@ -12,8 +12,8 @@ import { assistantPutSettingsRoute } from "@jini-ai/cms/admin-http/routes/assist
 import { assistantPutSiteCredentialRoute, SITE_CREDENTIAL_VALIDATION_CODE } from "@jini-ai/cms/admin-http/routes/assistant/put-site-credential";
 import type { AssistantErrorMapping } from "@jini-ai/cms/admin-http/routes/assistant/shared";
 import {
-  assistantVisitorToolsConfigureRoute, assistantVisitorToolsListRoute, type VisitorToolsConfigureRouteDeps, type VisitorToolsConfigureRoutePort,
-  type VisitorToolsListRouteDeps, type VisitorToolsListRoutePort,
+  assistantVisitorToolsConfigureRoute, assistantVisitorToolsListRoute, type VisitorToolsConfigureRouteDeps,
+  type VisitorToolsListRouteDeps,
 } from "@jini-ai/cms/admin-http/routes/assistant/visitor-tools";
 import {
   ADMIN_ASSISTANT_PERMISSION, ExecutionCredentialSecretStoreUnconfiguredError, ExecutionCredentialValidationError,
@@ -23,11 +23,9 @@ import {
 } from "#src/assistant/index";
 import { VisitorToolPolicyValidationError } from "#src/contracts/site-assistant/visitor-tools";
 import type { VisitorToolsManagementPort } from "@jini-ai/core/contracts/site/site-assistant-visitor-tools-management";
-import { ValueValidationFailedError } from "@jini-ai/core/settings";
 import { VisitorToolsRevisionConflictError } from "@jini-ai/cms/settings/site/visitor-tools-write";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-request-ports";
-import type { FailureOptions } from "#src/server/inbound/shared/admin-failure";
+import { adminRouteMountOptions, adminRoutePortDeps, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 
@@ -109,23 +107,6 @@ export type AssistantSettingsRouteRegistrar = (required: { errors: RouteErrorPor
 /** The visitor-tools pair's own slice: the service is optional on the host bag (absent ⇒ redacted 500). */
 export interface VisitorToolsRouteDeps { workspaceId: string; visitorToolsManagement?: VisitorToolsManagementPort }
 
-/** The two port fields every mount passes. `authorize` is read per request, as the hand-written
- *  routes read `deps.authorize`, so a later reassignment of it is still honoured. */
-function assistantPortDeps({ deps }: { deps: Pick<AssistantSettingsRouteDeps, "workspaceId" | "authorize"> }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps {
-  return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
-}
-
-/** Each route's `sendAdminFailure` options. Every RBAC-gated route here used `authorizeDirectOrRespond`
- *  (`"direct"`); the self-scoped and service-authorized routes asked nothing, so `"direct"` also keeps
- *  them from consulting the publish-credential override they never read. No mount here opts into
- *  `deferMissingPrincipal`: every hand-written route read the session before any 400. */
-function mountOptions(
-  { operation, authorization }: { operation: string; authorization: AdminRouteAuthorization },
-  { message }: Pick<FailureOptions, "message"> = {},
-): AdminJsonRouteMountOptions {
-  return { authorization, failure: { operation, code: "INTERNAL_ERROR", ...(message === undefined ? {} : { message }) } };
-}
-
 const SETTINGS_ERRORS: readonly AssistantErrorMapping[] = [{
   matches: ({ err }) => err instanceof PublicAssistantSettingsValidationError || err instanceof ValueValidationFailedError,
   status: 400, code: "ASSISTANT_SETTINGS_VALIDATION_ERROR",
@@ -154,15 +135,15 @@ const VISITOR_TOOLS_ERRORS: readonly AssistantErrorMapping[] = [
   { matches: ({ err }) => err instanceof VisitorToolsRevisionConflictError, status: 409, code: "VISITOR_TOOLS_REVISION_CONFLICT", extra: { reload: true } },
   { matches: ({ err }) => err instanceof ForbiddenError, status: 403, code: "FORBIDDEN", error: "visitor-tools.manage is required" },
   {
-    matches: ({ err }) => err instanceof VisitorToolPolicyValidationError || err instanceof CoreValueValidationFailedError,
+    matches: ({ err }) => err instanceof VisitorToolPolicyValidationError || err instanceof ValueValidationFailedError,
     status: 400, code: "VISITOR_TOOLS_VALIDATION_ERROR",
   },
 ];
 
-/** The PUT's readiness gate and permission. The gate is a getter, read per request as the hand-written
+/** The settings routes' readiness gate and permission. The gate is a getter, read per request as the hand-written
  *  route read `deps.assistantSettingsReady` (extend it with `Object.assign`, never a spread, to keep it live). */
 function settingsGate({ deps }: { deps: AssistantSettingsRouteDeps }, _optional: Record<string, never> = {}) {
-  const port = assistantPortDeps({ deps });
+  const port = adminRoutePortDeps({ deps });
   return {
     workspaceId: port.workspaceId, authorize: port.authorize, managePermission: ADMIN_ASSISTANT_PERMISSION,
     get assistantSettingsReady() { return deps.assistantSettingsReady; },
@@ -173,14 +154,13 @@ export const registerAdminAssistantGetSettingsRoute: AssistantSettingsRouteRegis
   const readAssistantSettings = (input: { workspaceId: string }) => getPublicAssistantSettings({ settingsRepo: deps.settingsRepo, getEffective: deps.getEffective }, input);
   // Getters, not copies: the flag is read per request, as before — tests (and `commit-site`'s override
   // technique) mutate the bag after registration, and a spread would freeze the boot-time value.
-  const getDeps = {
-    ...assistantPortDeps({ deps }), managePermission: ADMIN_ASSISTANT_PERMISSION, readAssistantSettings,
-    get assistantSettingsReady() { return deps.assistantSettingsReady; },
+  const getDeps = Object.defineProperties(settingsGate({ deps }), Object.getOwnPropertyDescriptors({
+    readAssistantSettings,
     get adminAssistantEnabled() { return deps.adminAssistantEnabled; },
-  };
+  })) as ReturnType<typeof settingsGate> & { readAssistantSettings: typeof readAssistantSettings; readonly adminAssistantEnabled: boolean };
   mountAdminJsonRoute(
     { errors, app, spec: assistantGetSettingsRoute, deps: getDeps },
-    mountOptions({ operation: "routes/assistant/get-settings", authorization: "direct" }, { message: "Assistant settings could not be loaded." }),
+    adminRouteMountOptions({ operation: "routes/assistant/get-settings", authorization: "direct" }, { message: "Assistant settings could not be loaded." }),
   );
 };
 
@@ -194,16 +174,12 @@ export function registerAdminVisitorToolsRoutes({ errors, app, deps }: { errors:
     workspaceId: deps.workspaceId, authorize: async () => ({ allowed: false, reason: "visitor-tools routes authorize in the service" }),
     errorMappings: VISITOR_TOOLS_ERRORS,
   } satisfies AdminJsonRoutePortDeps & Record<string, unknown>;
-  // Each route sees only the half of the service it calls (GET: `list`; PUT: `prepare` then `apply`,
-  // whose fresh-revision check stays in the service). The service is still read per request.
-  const listDeps = {
-    ...portDeps, visitorToolsManagement: (): VisitorToolsListRoutePort | undefined => deps.visitorToolsManagement,
-  } satisfies VisitorToolsListRouteDeps & AdminJsonRoutePortDeps;
-  const configureDeps = {
-    ...portDeps, visitorToolsManagement: (): VisitorToolsConfigureRoutePort | undefined => deps.visitorToolsManagement,
-  } satisfies VisitorToolsConfigureRouteDeps & AdminJsonRoutePortDeps;
-  mountAdminJsonRoute({ errors, app, spec: assistantVisitorToolsListRoute, deps: listDeps }, mountOptions({ operation: "routes/assistant/visitor-tools", authorization: "direct" }));
-  mountAdminJsonRoute({ errors, app, spec: assistantVisitorToolsConfigureRoute, deps: configureDeps }, mountOptions({ operation: "routes/assistant/visitor-tools", authorization: "direct" }));
+  // Both route specs use the same service, still selected per request; the service owns authorization.
+  const routeDeps = {
+    ...portDeps, visitorToolsManagement: (): VisitorToolsManagementPort | undefined => deps.visitorToolsManagement,
+  } satisfies VisitorToolsListRouteDeps & VisitorToolsConfigureRouteDeps & AdminJsonRoutePortDeps;
+  mountAdminJsonRoute({ errors, app, spec: assistantVisitorToolsListRoute, deps: routeDeps }, adminRouteMountOptions({ operation: "routes/assistant/visitor-tools", authorization: "direct" }));
+  mountAdminJsonRoute({ errors, app, spec: assistantVisitorToolsConfigureRoute, deps: routeDeps }, adminRouteMountOptions({ operation: "routes/assistant/visitor-tools", authorization: "direct" }));
 }
 
 export const registerAdminAssistantPutSettingsRoute: AssistantSettingsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
@@ -216,15 +192,15 @@ export const registerAdminAssistantPutSettingsRoute: AssistantSettingsRouteRegis
   );
   mountAdminJsonRoute(
     { errors, app, spec: assistantPutSettingsRoute, deps: Object.assign(settingsGate({ deps }), { writeAssistantSettings, errorMappings: SETTINGS_ERRORS }) },
-    mountOptions({ operation: "routes/assistant/put-settings", authorization: "direct" }),
+    adminRouteMountOptions({ operation: "routes/assistant/put-settings", authorization: "direct" }),
   );
 };
 
 export const registerAdminAssistantGetSiteCredentialRoute: AssistantSettingsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const readSiteCredential = (input: { workspaceId: string }) => getSiteAssistantCredential({ repo: deps.siteAssistantCredentialRepo, sealer: deps.siteAssistantSecretSealer }, input);
   mountAdminJsonRoute(
-    { errors, app, spec: assistantGetSiteCredentialRoute, deps: { ...assistantPortDeps({ deps }), managePermission: ADMIN_ASSISTANT_PERMISSION, readSiteCredential } },
-    mountOptions({ operation: "routes/assistant/get-site-credential", authorization: "direct" }),
+    { errors, app, spec: assistantGetSiteCredentialRoute, deps: { ...adminRoutePortDeps({ deps }), managePermission: ADMIN_ASSISTANT_PERMISSION, readSiteCredential } },
+    adminRouteMountOptions({ operation: "routes/assistant/get-site-credential", authorization: "direct" }),
   );
 };
 
@@ -233,8 +209,8 @@ export const registerAdminAssistantPutSiteCredentialRoute: AssistantSettingsRout
     { repo: deps.siteAssistantCredentialRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
     input,
   );
-  const putDeps = { ...assistantPortDeps({ deps }), managePermission: ADMIN_ASSISTANT_PERMISSION, writeSiteCredential, errorMappings: SITE_CREDENTIAL_ERRORS };
-  mountAdminJsonRoute({ errors, app, spec: assistantPutSiteCredentialRoute, deps: putDeps }, mountOptions({ operation: "routes/assistant/put-site-credential", authorization: "direct" }));
+  const putDeps = { ...adminRoutePortDeps({ deps }), managePermission: ADMIN_ASSISTANT_PERMISSION, writeSiteCredential, errorMappings: SITE_CREDENTIAL_ERRORS };
+  mountAdminJsonRoute({ errors, app, spec: assistantPutSiteCredentialRoute, deps: putDeps }, adminRouteMountOptions({ operation: "routes/assistant/put-site-credential", authorization: "direct" }));
 };
 
 export const registerAdminAssistantDeleteSiteCredentialRoute: AssistantSettingsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
@@ -242,8 +218,8 @@ export const registerAdminAssistantDeleteSiteCredentialRoute: AssistantSettingsR
     deps: { repo: deps.siteAssistantCredentialRepo, clock: deps.clock }, workspaceId,
   });
   mountAdminJsonRoute(
-    { errors, app, spec: assistantDeleteSiteCredentialRoute, deps: { ...assistantPortDeps({ deps }), managePermission: ADMIN_ASSISTANT_PERMISSION, clearSiteCredential } },
-    mountOptions({ operation: "routes/assistant/delete-site-credential", authorization: "direct" }),
+    { errors, app, spec: assistantDeleteSiteCredentialRoute, deps: { ...adminRoutePortDeps({ deps }), managePermission: ADMIN_ASSISTANT_PERMISSION, clearSiteCredential } },
+    adminRouteMountOptions({ operation: "routes/assistant/delete-site-credential", authorization: "direct" }),
   );
 };
 
@@ -252,8 +228,8 @@ export const registerAdminAssistantGetExecutionCredentialRoute: AssistantSetting
     { repo: deps.adminExecutionCredentialRepo, sealer: deps.siteAssistantSecretSealer }, input,
   );
   mountAdminJsonRoute(
-    { errors, app, spec: assistantGetExecutionCredentialRoute, deps: { ...assistantPortDeps({ deps }), readExecutionCredential } },
-    mountOptions({ operation: "routes/assistant/get-execution-credential", authorization: "direct" }),
+    { errors, app, spec: assistantGetExecutionCredentialRoute, deps: { ...adminRoutePortDeps({ deps }), readExecutionCredential } },
+    adminRouteMountOptions({ operation: "routes/assistant/get-execution-credential", authorization: "direct" }),
   );
 };
 
@@ -262,8 +238,8 @@ export const registerAdminAssistantPutExecutionCredentialRoute: AssistantSetting
     { repo: deps.adminExecutionCredentialRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: deps.clock },
     input,
   );
-  const putDeps = { ...assistantPortDeps({ deps }), writeExecutionCredential, errorMappings: EXECUTION_CREDENTIAL_ERRORS };
-  mountAdminJsonRoute({ errors, app, spec: assistantPutExecutionCredentialRoute, deps: putDeps }, mountOptions({ operation: "routes/assistant/put-execution-credential", authorization: "direct" }));
+  const putDeps = { ...adminRoutePortDeps({ deps }), writeExecutionCredential, errorMappings: EXECUTION_CREDENTIAL_ERRORS };
+  mountAdminJsonRoute({ errors, app, spec: assistantPutExecutionCredentialRoute, deps: putDeps }, adminRouteMountOptions({ operation: "routes/assistant/put-execution-credential", authorization: "direct" }));
 };
 
 export const registerAdminAssistantDeleteExecutionCredentialRoute: AssistantSettingsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
@@ -271,8 +247,8 @@ export const registerAdminAssistantDeleteExecutionCredentialRoute: AssistantSett
     deps: { repo: deps.adminExecutionCredentialRepo, clock: deps.clock }, ...input,
   });
   mountAdminJsonRoute(
-    { errors, app, spec: assistantDeleteExecutionCredentialRoute, deps: { ...assistantPortDeps({ deps }), clearExecutionCredential } },
-    mountOptions({ operation: "routes/assistant/delete-execution-credential", authorization: "direct" }),
+    { errors, app, spec: assistantDeleteExecutionCredentialRoute, deps: { ...adminRoutePortDeps({ deps }), clearExecutionCredential } },
+    adminRouteMountOptions({ operation: "routes/assistant/delete-execution-credential", authorization: "direct" }),
   );
 };
 

@@ -78,7 +78,7 @@ import { MCP_UI_TOOL_CALLS_PATH, RUN_PRINCIPAL_HEADER } from "#src/assistant/ind
 import { ADMIN_APPROVAL_EXPIRED, type AdminAgUiApprovals, type AnswerAdminExchange } from "#src/assistant/admin-ag-ui-approvals";
 import { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
 
-export const AG_UI_RUN_PATH = "/api/admin/v1/assistant/ag-ui-run";
+const AG_UI_RUN_PATH = "/api/admin/v1/assistant/ag-ui-run";
 
 /** Bounds one AG-UI turn's history, mirroring `assistant-byok.ts`'s `MAX_HISTORY_MESSAGES` — same
  *  reasoning: each turn re-sends its whole history, so an unbounded one makes every later message
@@ -284,7 +284,7 @@ export const answerDaemonApprovalExchange: AnswerAdminExchange = async ({ owner,
  * new segment (the resume's own run id, the original thread, `parentRunId` = the interrupted run),
  * reconnecting from the park cursor. Anything else → the one plain refusal, consuming nothing.
  * @complexity O(1) plus the followed segment. */
-export async function handleAdminAgUiResume(
+async function handleAdminAgUiResume(
   { req, res, ports }: { req: Request; res: Response; ports: { approvals: AdminAgUiApprovals; observability: AgUiRouteDeps["observability"] } },
   _optional = {},
 ): Promise<void> {

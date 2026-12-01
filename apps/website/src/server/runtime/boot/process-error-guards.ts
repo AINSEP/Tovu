@@ -47,7 +47,7 @@ import { redactedTovuError } from "@tovu/contracts/diagnostics-redaction";
  * an inline, untestable side effect of importing `index.ts`.
  */
 
-export interface InstallUnhandledRejectionGuardOptions {
+interface InstallUnhandledRejectionGuardOptions {
   /** Test seam: defaults to `console.error`. Every unhandled rejection logs unconditionally,
    *  regardless of this override — logging is the whole point of this guard (a rejection that is
    *  caught here must still read as a real bug in whatever log this process writes to, never a

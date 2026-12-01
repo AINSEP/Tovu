@@ -60,7 +60,6 @@ import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-s
 
 import type { NextFunction, Request, Response } from "express";
 
-
 import {
   createStoredExecutionCredentialPort,
   createByokToolSurface,
@@ -274,20 +273,23 @@ function byokSurfaceOptions(routeDeps: RouteDeps & ByokToolSurfaceDeps, contribu
     };
 }
 
-
 /** Abort is the provider turn's existing Stop path and closes its signal-bound cards/tools.
    * No credentials are minted for provider-direct execution. Await the existing turn finally.
    * @complexity O(live runs), no I/O besides the existing Stop/cleanup paths. */
 async function lowerLocal(change: ToolAccessChange, { liveToolRuns, resolvedToolSurface, automaticPluginRuns }: Pick<ByokTurnContext, "liveToolRuns" | "resolvedToolSurface" | "automaticPluginRuns">): Promise<void> {
     const selected = new Map(liveToolRuns);
+    const selectedRun = ({ runId, action }: { runId: string; action: string }, _optional = {}) => {
+      const entry = selected.get(runId);
+      if (!entry) throw new Error(`tool access change has no selected run to ${action}`);
+      return entry;
+    };
     const current = admittedToolSources({ tools: resolvedToolSurface.registry.list({}) });
     for (const run of selected.values()) rememberByokSources(run, current);
     const result = await stopRunsForToolAccessChange({ runs: [...selected.values()], change,
-      revoke: ({ runId }) => { const entry = selected.get(runId); if (!entry) throw new Error("tool access change has no selected run to revoke"); entry.lowered = true; entry.abort.abort(); },
+      revoke: ({ runId }) => { const entry = selectedRun({ runId, action: "revoke" }); entry.lowered = true; entry.abort.abort(); },
       cancel: async ({ runId }) => { automaticPluginRuns.forget({ runId }); },
-      waitForCleanup: ({ runId }) => { const entry = selected.get(runId); if (!entry) throw new Error("tool access change has no selected run to await"); return awaitByokCleanup({ done: entry.done }); },
-      notice: async ({ runId, message }) => { const entry = selected.get(runId); if (!entry) throw new Error("tool access change has no selected run to notify"); const response = entry.res; sse({ res: response, event: 'agent', data: { type: 'status', label: message } }); sse({ res: response, event: 'agent', data: { type: 'text_delta', delta: `\n\n${message}` } }); },
+      waitForCleanup: ({ runId }) => { const entry = selectedRun({ runId, action: "await" }); return awaitByokCleanup({ done: entry.done }); },
+      notice: async ({ runId, message }) => { const entry = selectedRun({ runId, action: "notify" }); const response = entry.res; sse({ res: response, event: 'agent', data: { type: 'status', label: message } }); sse({ res: response, event: 'agent', data: { type: 'text_delta', delta: `\n\n${message}` } }); },
     }, {});
     if (result.failedRunIds.length) throw new ToolAccessLoweringError();
   }
-

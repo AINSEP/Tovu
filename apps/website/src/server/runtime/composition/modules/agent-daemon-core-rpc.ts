@@ -1,25 +1,25 @@
+import { durableAttemptOwnsAnswer } from "@jini-ai/daemon/run-start-decisions";
 /** Retained daemon state at its site owner. Auth precedes the bounded parser, as with tool RPC. */
 import { json, type RequestHandler } from "express";
 import { requireToolExecutionCallerExpress, type InternalRouteTarget } from "./tool-execution-caller-express.js";
 import { DaemonCoreError, daemonCoreRequest, type DaemonAttemptHead, type DaemonSettingsNamespace } from "#src/assistant/daemon-core-protocol";
 import type { DaemonCoreRequest } from "@jini-ai/core/contracts/site/daemon-core-rpc";
-import { currentToolExecToken, TOOL_EXEC_TOKEN_ENV_VAR } from "#src/assistant/daemon-access";
+import { TOOL_EXEC_TOKEN_ENV_VAR } from "#src/assistant/daemon-access";
 import { getAgentDef } from "@jini-ai/agent-runtime";
 import { readAssistantToolConsentSnapshot, allowAssistantRunTools } from "#src/server/inbound/assistant/assistant-tool-access";
 import type { RouteDeps } from "#src/server/routes/types";
 
 type CoreDeps = Pick<RouteDeps, "workspaceId" | "ownerPrincipalId" | "siteBinding" | "siteStoragePaths" | "chatRunLedger" |
-  "agentSessions" | "settingsRepo" | "getEffective" | "settingsUiTabsReady" | "siteTitleReady" | "instructionsNamespace" | "tracker" | "aiTraceSink" | "authorize" | "clock" | "idGen" | "principalRepo" | "settingsReady">;
+  "agentSessions" | "settingsRepo" | "getEffective" | "settingsUiTabsReady" | "siteTitleReady" | "tracker" | "aiTraceSink" | "clock" | "idGen" | "principalRepo">;
 
 /** Reuse the server's real attempt/settings/provider owners, with no second ledger or boot.
  * Private daemon credentials alone can call it; run/CLI credentials cannot. Calls never retry.
  * @param required The serving router and already composed site ports.
  * @returns No resources; server shutdown retains provider disposal ownership.
  * @complexity O(1) setup; each RPC performs at most one owner operation, bounded to 16 MiB (matching the existing tool RPC).
- * @example registerAgentDaemonCoreRoutes({ router, deps: routeDeps });
+ * @example registerAgentDaemonCoreRoutes({ router, deps: routeDeps, env: tokenEnv });
  */
-export function registerAgentDaemonCoreRoutes({ router, deps }: { router: InternalRouteTarget; deps: CoreDeps }, _options = {}): void {
-  const env: NodeJS.ProcessEnv = { get [TOOL_EXEC_TOKEN_ENV_VAR]() { return currentToolExecToken(); } };
+export function registerAgentDaemonCoreRoutes({ router, deps, env }: { router: InternalRouteTarget; deps: CoreDeps; env: NodeJS.ProcessEnv }, _options = {}): void {
   const handler: RequestHandler = (req, res, next) => {
     const parsed = daemonCoreRequest.safeParse(req.body);
     if (!parsed.success) { res.status(400).json({ error: "invalid retained-state request" }); return; }
@@ -86,8 +86,8 @@ async function cliConsent({ deps, request, run, store }: {
 function isLiveConsentRun({ deps, run }: {
   deps: CoreDeps; run: Awaited<ReturnType<NonNullable<CoreDeps["chatRunLedger"]["durable"]>["find"]>>;
 }): boolean {
-  if (!run || run.workspaceId !== deps.workspaceId || !run.principalId || run.cancelReason) return false;
-  return ["queued", "running"].includes(run.message.runStatus ?? "");
+  if (!run || run.workspaceId !== deps.workspaceId || !run.principalId) return false;
+  return durableAttemptOwnsAnswer({ attempt: run });
 }
 
 /** Dispatch only daemon-retained methods. Acceptance, advance and recovery stay server-only.
@@ -124,7 +124,7 @@ async function telemetry({ deps, request }: { deps: CoreDeps; request: DaemonCor
 /** Resolve a native session only through the site's live accepted attempt, never wire conversation ids.
  * @complexity One indexed lookup; terminal/missing attempts return no locator. */
 async function sessionForAttempt({ deps, run }: { deps: CoreDeps; run: Awaited<ReturnType<NonNullable<CoreDeps["chatRunLedger"]["durable"]>["find"]>> }): Promise<string | null> {
-  if (!run || run.cancelReason || !["queued", "running"].includes(run.message.runStatus ?? "")) return null;
+  if (!run || !durableAttemptOwnsAnswer({ attempt: run })) return null;
   return deps.agentSessions.getSessionId({ conversationId: run.conversationId, agentId: run.request.agentId ?? "claude" });
 }
 

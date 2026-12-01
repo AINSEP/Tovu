@@ -5,7 +5,7 @@ import express from "express";
 import { createRouteDeps } from "../../app.js";
 import { registerAgentDaemonCoreRoutes } from "../agent-daemon-core-rpc.js";
 import { createAgentDaemonCoreDeps } from "../../agent-daemon-core-deps.js";
-import { ensureToolExecToken, RUN_PRINCIPAL_HEADER } from "#src/assistant/daemon-access";
+import { currentToolExecToken, TOOL_EXEC_TOKEN_ENV_VAR, ensureToolExecToken, RUN_PRINCIPAL_HEADER } from "#src/assistant/daemon-access";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 import { registerDurableRunStartRoute } from "#src/server/inbound/assistant/durable-run-routes";
 import { createEarlySessionCapture } from "#src/server/inbound/assistant/early-run-session";
@@ -30,7 +30,7 @@ async function fixture(t: import("node:test").TestContext, overrides: Partial<Pi
   await Promise.all(Object.entries(server).filter(([key]) => key.endsWith("Ready")).map(([, value]) => value));
   const token = ensureToolExecToken({}, {});
   const app = express();
-  registerAgentDaemonCoreRoutes({ router: app, deps: server });
+  registerAgentDaemonCoreRoutes({ router: app, deps: server, env: { get [TOOL_EXEC_TOKEN_ENV_VAR]() { return currentToolExecToken(); } } });
   const baseUrl = await startTestServer(app, t);
   const core = await createAgentDaemonCoreDeps({ env: { TOVU_DB: "memory", TOVU_SITE_LISTENER_ORIGIN: baseUrl }, token });
   t.after(() => core.close().catch(() => {}));
@@ -170,7 +170,7 @@ test("a daemon settings read naming another workspace is refused at the site bef
   const failures: unknown[] = [];
   const app = express();
   app.use(express.json());
-  registerAgentDaemonCoreRoutes({ router: app, deps });
+  registerAgentDaemonCoreRoutes({ router: app, deps, env: { get [TOOL_EXEC_TOKEN_ENV_VAR]() { return currentToolExecToken(); } } });
   app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => { failures.push(error); res.status(503).json({ error: "refused" }); });
   const url = `${await startTestServer(app, t)}/internal/agent-daemon-core`;
   const read = (workspaceId: string) => fetch(url, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },

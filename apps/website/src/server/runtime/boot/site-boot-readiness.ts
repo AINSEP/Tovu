@@ -39,7 +39,7 @@ export const SITE_BOOT_READINESS_KEYS = [
   "siteConsentReady",
 ] as const;
 
-export type SiteBootReadinessDeps = { readonly [K in (typeof SITE_BOOT_READINESS_KEYS)[number]]: Promise<unknown> };
+type SiteBootReadinessDeps = { readonly [K in (typeof SITE_BOOT_READINESS_KEYS)[number]]: Promise<unknown> };
 
 /** Resolves once every listed seeder has settled; rejects with the first rejection (Promise.all). */
 export async function awaitSiteBootReadiness(required: { deps: SiteBootReadinessDeps }): Promise<void> {

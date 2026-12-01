@@ -10,7 +10,7 @@ import { readServerAdmissions } from "#src/features/external-mcp/external-mcp-ho
  * Only the serving app registers the roster listener. The connection source suppresses the legacy
  * desktop stdio identity before admission. No second federation or executor is constructed here.
  */
-export interface AssistantServerFederation {
+interface AssistantServerFederation {
   readonly admissions: () => ReturnType<typeof readServerAdmissions>;
   readonly daemonCalls: ByokToolSurface["daemonCalls"];
   readonly reload: (required: Record<string, never>, optional?: Record<string, never>) => Promise<void>;

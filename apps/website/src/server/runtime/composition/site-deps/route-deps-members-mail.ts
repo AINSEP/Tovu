@@ -147,10 +147,8 @@ export function routeDepsMailFormsNewsletter(required: RouteDepsMailFormsNewslet
       entityType: "menu"
     }) }),
     // ADR-046 Phase 1 (2026-07-16): durable SQLite adapters, wired into a real composition root
-    // for the first time. Delivery-worker activation itself stays gated (REQ-07/SPEC-022's
-    // capabilityRouteGuard unconditionally contains "webhooks" in production mode regardless of
-    // durability) until a Phase-1-follow-on spec supplies the rest of the production gate ADR-046
-    // names for this row (guarded HttpClientPort, egress policy, worker lifecycle).
+    // for the first time. The serving composition now starts delivery through the guarded HTTP
+    // port and owns the worker's shutdown (composition/webhook-delivery-worker.ts).
     webhookSubscriptionRepo: new SqliteWebhookSubscriptionRepo({ store: kernel }),
     webhookDeliveryRepo: new SqliteWebhookDeliveryRepo({ store: kernel }),
     // ADR-PIPE-015 Phase 1: the real KeyringPort-backed signer (GAP-02/GAP-03). Inert until

@@ -103,7 +103,7 @@ export function registerAdminChatAttachmentReadRoute(
   const route = createChatAttachmentReadRoute({ deps: {
     readAttachment: (input) => (deps.readChatAttachmentForOwner ?? readChatAttachmentForOwner)({ uploadDirectory: deps.uploadDirectory, ...input }, {}),
     // `getAuthedPrincipal` reads only `locals`; the bridge hands the Express `res.locals` through.
-    ownerIdOf: ({ locals }) => getAuthedPrincipal({ locals } as Pick<ExpressResponse, "locals"> as ExpressResponse).id,
+    ownerIdOf: ({ locals }) => getAuthedPrincipal({ locals }).id,
     sniffContentType,
     parseRangeHeader,
     disallowedInlineContentTypes: DISALLOWED_INLINE_CONTENT_TYPES,

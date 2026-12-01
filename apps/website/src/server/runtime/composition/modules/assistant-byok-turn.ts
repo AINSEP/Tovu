@@ -1,3 +1,4 @@
+import { beginStream } from "../stream-response.js";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 import type { ToolAccessRun } from "@jini-ai/daemon";
 import { admittedToolSources } from "@jini-ai/daemon";
@@ -14,7 +15,6 @@ import type { createAutomaticPluginRuns } from "#src/features/agent-plugins/auto
 import { createAiTraceRecorder } from "@jini-ai/core/contracts/ai-trace";
 import { readChatAgentPluginState } from "@jini-ai/agent-plugins/lifecycle";
 import { resolveAgentPluginRefs } from "#src/features/agent-plugins/lifecycle";
-import { translateRetiredPluginRefs } from "#src/features/agent-plugins/bundled-catalog";
 import { formatErrorForLog } from "@jini-ai/core";
 import { TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
 import { randomUUID } from "node:crypto";
@@ -37,19 +37,6 @@ const BYOK_MAX_TOOL_TURNS = 24;
  *  cross-module because both are a few lines and neither has a second real caller yet. */
 export function sse({ res, event, data }: { res: Response; event: string; data: unknown }, _optional = {}): void {
   res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-}
-
-function beginStream(req: Request, res: Response): void {
-  res.status(200).set({
-    "content-type": "text/event-stream",
-    "cache-control": "no-cache, no-transform",
-    // Same reasoning as `site-assistant.ts`'s identical guard: HTTP/2 throws
-    // `ERR_HTTP2_INVALID_CONNECTION_HEADER` on a `connection` header, and dropping it changes
-    // nothing observable for an HTTP/1.1 client (keep-alive is already its default there).
-    ...(req.httpVersionMajor < 2 ? { connection: "keep-alive" } : {}),
-    "x-accel-buffering": "no",
-  });
-  res.flushHeaders?.();
 }
 
 /**
@@ -231,7 +218,6 @@ async function preparePluginGuidance({ req, res, run, principal, messages, abort
     return appendAutomaticPluginGuidance({ run, principal, conversationId, pluginBody, messages, pinned, abort, res, system }, automaticPluginRuns);
   }
 
-
 /** Arms this turn's abort before its first await and reports a response that closed before entry,
  * since an already-closed response emits no further `close`. The same controller later reaches the
  * provider and every tool call. `release` detaches the listener.
@@ -274,7 +260,7 @@ async function runWatchedByokTurn({ req, res, context, abort }: {
 
     const run = { id: randomUUID() };
 
-    beginStream(req, res);
+    beginStream({ req, res });
     let finishCleanup!: () => void;
     const done = new Promise<void>(resolve => { finishCleanup = resolve; });
     const liveToolRun = { runId: run.id, agentId: `api:${credential.protocol}`, ...admittedToolSources({ tools: resolvedToolSurface.registry.list({}) }), abort, done, lowered: false, res };
@@ -416,6 +402,3 @@ function byokProviderTurnOptions({ credential, system, messages, toolRun, resolv
             signal: abort.signal,
           }];
 }
-
-
-

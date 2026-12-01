@@ -5,12 +5,11 @@ import { assistantDetectAgentsRoute, type DetectAgentsFn } from "@jini-ai/cms/ad
 import { assistantListModelsRoute, type ListModelsFn } from "@jini-ai/cms/admin-http/routes/assistant/list-models";
 import { assistantTestAgentRoute, type TestAgentFn } from "@jini-ai/cms/admin-http/routes/assistant/test-agent";
 import { assistantTestConnectionRoute, type TestConnectionFn } from "@jini-ai/cms/admin-http/routes/assistant/test-connection";
-import type { ResolveProbeCredentialFn } from "@jini-ai/cms/admin-http/routes/assistant/execution-shared";
 
 import { createAssistantDetectionCache, listDetectedAssistantAgents, assistantAgentDiscoveryPending } from "#src/assistant/agents";
 import { ADMIN_ASSISTANT_PERMISSION } from "#src/assistant/index";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-request-ports";
+import { adminRouteMountOptions, adminRoutePortDeps, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { resolveProbeCredential } from "#src/server/inbound/admin-http/routes/assistant/stored-credential-probe";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
@@ -93,32 +92,18 @@ export type AssistantExecutionRouteDeps = Pick<
   readonly probeRequestInit?: NonNullable<Parameters<typeof testProviderConnection>[1]>["requestInit"];
 };
 
-export type AssistantExecutionRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: AssistantExecutionRouteDeps }, optional?: Record<string, never>) => void;
+type AssistantExecutionRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: AssistantExecutionRouteDeps }, optional?: Record<string, never>) => void;
 
 /**
  * Replaces the runtime's host-neutral empty-key refusal ("No API key saved. Save one to load
  * models.") with one that says where Tovu keeps keys. Also a key in the admin's i18n dictionaries.
  */
-export const NO_SERVER_KEY_MESSAGE = "No API key saved on the server. Save one first.";
+const NO_SERVER_KEY_MESSAGE = "No API key saved on the server. Save one first.";
 
 /** The port fields plus the permission every execution mount passes. `authorize` is read per request,
  *  as the hand-written routes read `deps.authorize`, so a later reassignment of it is still honoured. */
 function executionPortDeps({ deps }: { deps: AssistantExecutionRouteDeps }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps & { manageAssistantPermission: string } {
-  return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params), manageAssistantPermission: ADMIN_ASSISTANT_PERMISSION };
-}
-
-/** Every execution route used `authorizeDirectOrRespond` (`"direct"`) and `sendAdminFailure` with its own operation.
- *  None opts into `deferMissingPrincipal`: each read the session and authorized before any body 400. */
-function mountOptions(
-  { operation, authorization }: { operation: string; authorization: AdminRouteAuthorization },
-  _optional: Record<string, never> = {},
-): AdminJsonRouteMountOptions {
-  return { authorization, failure: { operation, code: "INTERNAL_ERROR" } };
-}
-
-/** The stored-credential chokepoint, bound to this bag (`principalId` arrives from the session via the spec). */
-function probeCredentialFor({ deps }: { deps: AssistantExecutionRouteDeps }, _optional: Record<string, never> = {}): ResolveProbeCredentialFn {
-  return (input) => resolveProbeCredential({ deps, input });
+  return { ...adminRoutePortDeps({ deps }), manageAssistantPermission: ADMIN_ASSISTANT_PERMISSION };
 }
 
 /**
@@ -151,7 +136,7 @@ function detectionSnapshotFor({ deps }: { deps: AssistantExecutionRouteDeps }, _
 export const registerAdminAssistantDetectAgentsRoute: AssistantExecutionRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute(
     { errors, app, spec: assistantDetectAgentsRoute, deps: { ...executionPortDeps({ deps }), detectAgents: detectionSnapshotFor({ deps }) } },
-    mountOptions({ operation: "routes/assistant/detect-agents", authorization: "direct" }),
+    adminRouteMountOptions({ operation: "routes/assistant/detect-agents", authorization: "direct" }),
   );
 };
 
@@ -196,8 +181,8 @@ function connectionProbeFor({ deps }: { deps: AssistantExecutionRouteDeps }, _op
  */
 export const registerAdminAssistantTestConnectionRoute: AssistantExecutionRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute(
-    { errors, app, spec: assistantTestConnectionRoute, deps: { ...executionPortDeps({ deps }), resolveProbeCredential: probeCredentialFor({ deps }), testConnection: connectionProbeFor({ deps }) } },
-    mountOptions({ operation: "routes/assistant/test-connection", authorization: "direct" }),
+    { errors, app, spec: assistantTestConnectionRoute, deps: { ...executionPortDeps({ deps }), resolveProbeCredential: (input: Parameters<typeof resolveProbeCredential>[0]["input"]) => resolveProbeCredential({ deps, input }), testConnection: connectionProbeFor({ deps }) } },
+    adminRouteMountOptions({ operation: "routes/assistant/test-connection", authorization: "direct" }),
   );
 };
 
@@ -228,9 +213,9 @@ export const registerAdminAssistantListModelsRoute: AssistantExecutionRouteRegis
   mountAdminJsonRoute(
     { errors, app, spec: assistantListModelsRoute, deps: {
       ...executionPortDeps({ deps }), noServerKeyMessage: NO_SERVER_KEY_MESSAGE,
-      resolveProbeCredential: probeCredentialFor({ deps }), listModels: modelListProbeFor({ deps }),
+      resolveProbeCredential: (input: Parameters<typeof resolveProbeCredential>[0]["input"]) => resolveProbeCredential({ deps, input }), listModels: modelListProbeFor({ deps }),
     } },
-    mountOptions({ operation: "routes/assistant/list-models", authorization: "direct" }),
+    adminRouteMountOptions({ operation: "routes/assistant/list-models", authorization: "direct" }),
   );
 };
 
@@ -247,7 +232,7 @@ export const registerAdminAssistantTestAgentRoute: AssistantExecutionRouteRegist
     (deps.detectAgents ?? deps.assistantAgentInventory?.runtime.detectAgents ?? detectAgents)({ agentIds: [agentId] }, { force: true });
   mountAdminJsonRoute(
     { errors, app, spec: assistantTestAgentRoute, deps: { ...executionPortDeps({ deps }), testAgent } },
-    mountOptions({ operation: "routes/assistant/test-agent", authorization: "direct" }),
+    adminRouteMountOptions({ operation: "routes/assistant/test-agent", authorization: "direct" }),
   );
 };
 
