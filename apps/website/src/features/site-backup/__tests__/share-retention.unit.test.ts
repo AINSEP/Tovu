@@ -1,4 +1,4 @@
-import { isOwnShareFolder } from "#src/features/site-backup/share-own-folder";
+import { isOwnShareFolder } from "#src/features/site-backup/share-service";
 /**
  * @file P11 ST-12b: the share expiry pass. Only a row with an explicit, valid, past `expiresAt` hosted in
  * this server's own share folder expires: a create-only tombstone first (both downloads refuse it), then

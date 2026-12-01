@@ -4,7 +4,8 @@ import test, { type TestContext } from "node:test";
 import fs from "node:fs";
 import path from "node:path";
 import { prepareShareContent } from "../share-preparation.js";
-import { SHARE_LIMITS, type ShareDatabaseProjection } from "../share-policy.js";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
+import { type ShareDatabaseProjection } from "../share-policy.js";
 import { importFixture } from "./import.fixture.js";
 import { resolveAgentPluginLayout } from "../../agent-plugins/layout.js";
 

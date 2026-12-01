@@ -9,9 +9,9 @@ const appsCreated: unknown[][] = [];
 mock.module(new URL("../../app.js", import.meta.url).href, { namedExports: {
   createApp: (...args: unknown[]) => { appsCreated.push(args); return { app: appsCreated.length }; },
 } });
-const siteExport = await import("#src/features/site-export/index");
+const siteExport = await import("#src/features/site-export/site-exporter");
 const exports: unknown[] = [];
-mock.module("#src/features/site-export/index", { namedExports: { ...siteExport,
+mock.module("#src/features/site-export/site-exporter", { namedExports: { ...siteExport,
   exportSite: (options: unknown) => { exports.push(options); return Promise.resolve({ exported: 3 }); },
 } });
 const { routeDepsPluginsSiteApp, routeDepsTaxonomyComments } = await import("../route-deps-comments-plugins.js");

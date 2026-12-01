@@ -1,4 +1,4 @@
-import { admitProjectedDocuments as admit, applyShareProjection as apply, type DocumentAdmission, type ProjectionDeps } from "@jini-ai/devops/backup/site/import-verifier-projection";
+import { applyShareProjection as apply, type ProjectionDeps } from "@jini-ai/devops/backup/site/import-verifier-projection";
 import { validateDocumentIngress } from "@jini-ai/cms/media";
 import { createDocumentArchiveReader } from "@jini-ai/cms/media/site/document-archive";
 import * as yauzl from "yauzl";
@@ -33,12 +33,4 @@ const HOST_DEPS: ProjectionDeps = {
  */
 export async function applyShareProjection(required: { files: Map<string, Buffer>; projection: ShareDatabaseProjection; manifest: ArchiveManifest }, optional: { signal?: AbortSignal } = {}): Promise<void> {
   return apply({ ...required, deps: HOST_DEPS }, optional);
-}
-
-/** Every projected Library document must have its exact blob and pass the upload policy.
- * @param optional.admitDocument the upload policy port; defaults to `validateDocumentIngress` with a
- *   bounded document archive reader.
- */
-export async function admitProjectedDocuments(required: { files: ReadonlyMap<string, Buffer>; documents: NonNullable<ShareDatabaseProjection["documents"]> }, optional: { signal?: AbortSignal; admitDocument?: DocumentAdmission } = {}): Promise<void> {
-  return admit({ ...required, deps: HOST_DEPS }, optional);
 }

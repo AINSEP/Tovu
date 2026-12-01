@@ -12,7 +12,10 @@ import test, { type TestContext } from "node:test";
 
 import { zipFolderFiles } from "@jini-ai/agent-plugins/folder-zip";
 import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
-import { SHARE_EXPIRY_DAYS, isShareExpired, isShareExpiryChoice, requireOwnFolder, shareExpiresAt, type ShareExpiryCopy } from "../share-expiry.js";
+import { SHARE_EXPIRY_DAYS, SHARE_EXPIRY_COPY, SHARE_EXPIRY_HOST, SHARE_OWN_FOLDER_PROVIDER, isShareExpiryChoice } from "../share-expiry.js";
+import { isShareExpired, requireOwnFolder as requireJiniOwnFolder, shareExpiresAt as jiniShareExpiresAt, type ShareExpiryCopy, type ShareExpiryDestination } from "@jini-ai/devops/backup/site/share-expiry";
+import { isOwnShareFolder } from "../share-service.js";
+
 import { SiteShareRegistry } from "../share-registry.js";
 import { newShareIdentity } from "@jini-ai/devops/backup/site/share-registry";
 import { createSiteShare, receiveSiteShareArtifact } from "../share-service.js";
@@ -20,6 +23,14 @@ import type { ShareDelivery } from "@jini-ai/devops/backup/site/share-hosting";
 import { createSiteShareBackend } from "../share-backend.js";
 import { createBundledExportFilePolicy } from "#src/features/site-backup/bundled-export-file-policy";
 import { SELECTED_AGENT_PLUGIN_PACKAGES } from "#src/features/agent-plugins/bundled-catalog";
+
+// Exercise the same expiry policy and own-folder predicate the production backend receives.
+function requireOwnFolder(required: { destination: ShareExpiryDestination | undefined; copy?: ShareExpiryCopy }, _optional = {}): void {
+  requireJiniOwnFolder({ ...required, copy: required.copy ?? SHARE_EXPIRY_COPY, ownFolderProvider: SHARE_OWN_FOLDER_PROVIDER, isOwnFolder: isOwnShareFolder });
+}
+function shareExpiresAt(required: { days: number | null; now: number; destination: ShareExpiryDestination | undefined }, _optional = {}): string | null {
+  return jiniShareExpiresAt({ ...required, expiry: SHARE_EXPIRY_HOST, ownFolderProvider: SHARE_OWN_FOLDER_PROVIDER, isOwnFolder: isOwnShareFolder });
+}
 
 // The same bundled-file policy production composes (`site-deps/site-sharing.ts`).
 const bundledFilePolicy = () => createBundledExportFilePolicy({ selection: SELECTED_AGENT_PLUGIN_PACKAGES });

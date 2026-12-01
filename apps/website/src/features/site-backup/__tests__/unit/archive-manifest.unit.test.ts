@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildArchiveManifest, parseArchiveManifest } from "../../archive-manifest.js";
-import { SHARE_LIMITS, SHARE_VERSION_MISMATCH_MESSAGE } from "../../share-policy.js";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
+import { SHARE_VERSION_MISMATCH_MESSAGE } from "../../share-policy.js";
 import { runtimeSchemaVersion } from "#src/platform/site-dir/index";
 const schema = { index: 1, tag: "test" };
 const hash = "a".repeat(64);

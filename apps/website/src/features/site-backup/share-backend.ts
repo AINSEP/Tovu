@@ -22,7 +22,7 @@ import { checkShareLimits } from "./share-policy.js";
 import { SHARE_EXPIRY_HOST, SHARE_OWN_FOLDER_PROVIDER } from "./share-expiry.js";
 
 /** Tovu's collaborators, limits, redaction rules and copy for the engine share backend. */
-export const SITE_SHARE_HOST: SiteShareHost = {
+const SITE_SHARE_HOST: Omit<SiteShareHost, "buildShareZip"> = {
   // Applies the engine diagnostics rules plus the host API-key shape (owner decision B258: no host key prefix in Jini).
   redact: redactSecretShapes,
   isClosedFailure: ({ cause }) => cause instanceof DatabaseDiskSpaceError,
@@ -30,7 +30,7 @@ export const SITE_SHARE_HOST: SiteShareHost = {
   zipOnlyMessage: "ZIP ready. Download zip only. Connect a deployed Tovu site or S3-compatible storage to get a link.",
   downloadUrl: ({ site, shareId }) => `/api/admin/v1/workspaces/${encodeURIComponent(site)}/site-shares/${shareId}/download`,
   appVersionOf: ({ content }: { content: SiteSharePlanContent }) => content.tovuVersion,
-  checkShareLimits, newShareIdentity, allocateStaticExportThemes, parseStaticExportInput, captureStaticSite, buildShareZip, isOwnShareFolder,
+  checkShareLimits, newShareIdentity, allocateStaticExportThemes, parseStaticExportInput, captureStaticSite, isOwnShareFolder,
   // The engine treats registry/delivery/zip/themes as opaque values it only hands back; they are always this host's own.
   buildStaticSiteZip: (required, optional) => buildStaticSiteZip(required as Parameters<typeof buildStaticSiteZip>[0], optional),
   createSiteShare: (required, optional) => createSiteShare(required as Parameters<typeof createSiteShare>[0], optional as Parameters<typeof createSiteShare>[1]),

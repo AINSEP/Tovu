@@ -7,7 +7,7 @@ import { parseRequestObject, readStdinRequestLine, type RequestLineStream } from
 import { leaveSavedKeysOut } from "@jini-ai/devops/backup/site/saved-keys";
 import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
 import { ImportHistoryUnavailable } from "@jini-ai/devops/backup/site/import-index/errors";
-import { SHARE_LIMITS } from "#src/features/site-backup/share-policy";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import { type SiteImportBackend } from "@jini-ai/devops/backup/site/import-backend";
 import { createSitesWorkspace, ValidationError, type SitesWorkspace } from "#src/platform/site-dir/index";
 import { composeSiteImportBackend } from "#src/server/runtime/composition/site-import-backend";

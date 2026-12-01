@@ -66,7 +66,7 @@ import { bindCookieConsentAnalyticsGate } from "../site-cookie-consent.js";
 // copy of that module and its whole graph, so the site app built here read empty copies of the
 // routing, page-head and event-subscription registries — exports and site inspection served no
 // redirects. `src/__tests__/no-first-party-require.boundary.test.ts` now forbids that pattern.
-import { exportSite } from "#src/features/site-export/index";
+import { exportSite } from "#src/features/site-export/site-exporter";
 import { siteAppBootWorkByDeps } from "../site-app-boot-work.js";
 
 interface AssembleRouteDepsPhaseRequired {

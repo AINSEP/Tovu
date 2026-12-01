@@ -7,7 +7,8 @@ import {
   buildManifestInventory as buildJiniManifestInventory, checkArchiveMatchesInventory, parseShareManifest as parseJiniShareManifest, readListedFiles as readJiniListedFiles,
   refuseArchive, scanArchiveMetadata as scanJiniArchiveMetadata, sha256Hex, type ImportInventoryHost,
 } from "@jini-ai/devops/backup/site/import-verifier-inventory";
-import { checkShareLimits, SHARE_LIMITS, type ShareDatabaseSanitizer } from "./share-policy.js";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
+import { checkShareLimits, type ShareDatabaseSanitizer } from "./share-policy.js";
 import { archiveCodeUnit, archiveSecretScanPath, archiveToRuntimePath, editedArchiveWarnings } from "./archive-paths.js";
 import { parseArchiveManifest } from "./archive-manifest.js";
 import { claimSharePath, excludedSharePath, requireShareSecretFree, validateSharePath } from "./share-file-policy.js";
@@ -34,7 +35,7 @@ export const buildManifestInventory = withInventoryHost(buildJiniManifestInvento
 export const readListedFiles = withInventoryHost(readJiniListedFiles);
 
 /** Tovu's archive inventory, path mapping, share limits and secret shapes for the engine import verifier. */
-export const IMPORT_VERIFIER_HOST: SiteImportVerifierHost = {
+const IMPORT_VERIFIER_HOST: SiteImportVerifierHost = {
   redactSecretShapes, checkShareLimits, refuseArchive, scanArchiveMetadata, parseShareManifest, buildManifestInventory, checkArchiveMatchesInventory,
   sha256Hex,
   // The inventory/manifest values are this host's own, handed back unchanged by the engine.

@@ -2,177 +2,55 @@ import { randomUUID } from "node:crypto";
 
 import type { UUID } from "@jini-ai/core/primitives";
 
-import type { PostRecord, PostRepoPort } from "@jini-ai/cms/posts/post";
+import type { PostRecord } from "@jini-ai/cms/posts/post";
 import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
 import { resolveActiveTheme, isStandaloneThemePage } from "#src/features/theme/index";
 import { postPublicPath } from "#src/platform/routing/index";
 import type { DiscoveredTheme } from "#src/features/theme/index";
-import type { PresentationSettingsRepoPort } from "#src/features/presentation/index";
 import type { RedirectRepoPort } from "@jini-ai/cms/redirects";
 import type { ManifestRoute, ManifestSkip, RouteManifest } from "@jini-ai/devops/static-export/site/ports";
 import { buildRouteManifest as buildWithSources } from "@jini-ai/devops/static-export/site/route-manifest";
 
-/**
- * @file The public-site route enumerator, shared by the exporter and theme previews.
- *
- * Reuses the SAME selection logic the real public routes render with — rather than re-deriving
- * "which theme is active" or "which products are live" a second time, so a manifest built from
- * independent logic could never silently drift from what the routes it is describing actually do.
- *
- * Every one of `resolveActiveThemeId`/`listPublishedPosts`/`resolveStorefrontProducts` is reached
- * through `RouteManifestDeps` injection (`deps.resolveActiveThemeId()`/`deps.listPublishedPosts()`/
- * `deps.resolveStorefrontProducts()` below), not a direct import, and all three are bound to the
- * real implementation at the composition root (`server/runtime/composition/app.ts`/`deps.ts`) —
- * mirroring `runExportSite`/`createSiteApp`'s existing precedent on the same `RouteDeps` type. This
- * file lives under `platform/` (Tier-2, foundation-layer), while `resolveActiveThemeId` and
- * `listPublishedPosts` are owned by `features/presentation` and `features/post` respectively;
- * calling either directly from here would make `platform` reach back up into a feature that itself
- * depends on `platform` (via `platform/db`, `platform/routing`), closing a runtime module cycle
- * (`check:architecture` flagged `features/post <-> platform` and `features/presentation <->
- * platform`, SCC 0 -> 3). `resolveStorefrontProducts` was already injected for an unrelated reason
- * (its return type is deliberately off-limits to `features/commerce`, see `storefront.ts`'s own
- * file header) — the other two now take the identical shape for the module-boundary reason above,
- * per the established Option-A structural-injection technique (see
- * `ADS-memory/reports/architecture/2026-08-17-post-listpublishedposts-design-options.md` for the
- * same technique applied to a different `features/post` cycle).
- * `resolveActiveTheme`/`isStandaloneThemePage` stay as direct imports from `#src/features/theme/index`.
- * That edge is why this library moved out of `platform/export/` into `features/site-export/`
- * (2026-09-26): once `features/theme` reached `platform` at runtime (through its publish-content
- * adapters), `platform -> features/theme` closed a module cycle. The header text above describes
- * the pre-move layering; the two injected deps stay injected.
- *
- * The one non-obvious piece of domain knowledge this file owns: a static theme's `pages/*.html`
- * folder (`DiscoveredTheme.pages`, `features/theme/theme.ts`) holds BOTH real standalone pages
- * (`about.html`, `pricing.html`, …) and content-embedding template shells a Post/Page picks via
- * `templateChoice` (`page-shell.html`, `blog-post.html`, …, declared in `theme.manifest.templates`).
- * Both live in the identical `Record<string, string>`, keyed the identical way (filename minus
- * `.html`) — nothing in the loaded theme shape distinguishes them by TYPE, only by which OTHER list
- * names them. Enumerating `theme.pages` without excluding `theme.manifest.templates` would offer a
- * template shell as if it were its own page route — it IS technically reachable at that URL today
- * (`pages.ts`'s `theme.pages[slug]` check has no such exclusion), but exporting it produces a
- * broken/incomplete document (a shell meant to have a Post's content substituted in, rendered with
- * none), not a second copy of a real page. Excluded here for that reason.
- */
-
-/**
- * The minimal structural slice {@link buildRouteManifest} actually reads, declared locally rather
- * than importing `server/routes/types.ts`'s `RouteDeps` (2026-08-20 RouteDeps-narrowing fix,
- * mirroring `features/theme/active-theme.ts`'s own `ActiveThemeResolutionDeps` — see that file's own
- * header for why a type-only import of the god type still counts as a real graph edge under
- * `check:architecture`'s `--ts-pre-compilation-deps` resolution, not just a runtime one).
- *
- * `resolveActiveThemeId` (`@jini-ai/cms/presentation/site/active-theme-id`) and `resolveActiveTheme`
- * (`#src/features/theme/index`) each only need their own narrow
- * `ActiveThemeIdResolutionDeps`/`ActiveThemeResolutionDeps` — this interface is a structural
- * superset of both (the same `presentationRepo`/`workspaceId`/`themes` fields, same types), so
- * passing `deps` through to either call works with no cast, exactly as it did against the real
- * `RouteDeps` object before this change.
- *
- * `resolveStorefrontProducts` is now NULLARY (`() => Promise<RouteManifestProduct[]>`), not
- * `(routeDeps: RouteDeps) => ...` — the matching 2026-08-20 field-contract change on `RouteDeps`
- * itself (see that field's own doc in `server/routes/types.ts`) that is what lets this file drop
- * `RouteDeps` entirely: the real implementation (`apps/website/src/server/inbound/public-http/routes/site/products.ts`) is now bound to
- * its own `routeDeps` ONCE, at composition-root construction time, the same way
- * `RouteDeps.exportSiteBound` already binds `exportSite` itself. See {@link RouteManifestProduct}'s
- * own doc for why its return type is a local minimal shape rather than an import of the real
- * `SiteProduct`.
- *
- * A real `RouteDeps` object (what `createApp`/`serve.ts` already build) always satisfies this
- * trivially; only a test needs to assemble one, and every route test in this repo already does via
- * `createRouteDeps()`.
- */
+/** Host ports shared by export and preview; composition binds the live route readers. */
 export interface RouteManifestDeps {
   readonly workspaceId: UUID;
-  readonly postRepo: PostRepoPort;
-  readonly presentationRepo: PresentationSettingsRepoPort;
   readonly themes: DiscoveredTheme[];
   readonly redirectRepo: RedirectRepoPort;
-  /** The same `resolveActiveThemeId` (`@jini-ai/cms/presentation/site/active-theme-id`) the live routes
-   *  resolve the active theme with, injected rather than imported directly — see file header. */
+  /** Use the live route selection through injected readers. */
   readonly resolveActiveThemeId: () => Promise<string>;
-  /** The same `listPublishedPosts` (`features/post/post.ts`) the live routes render posts/pages
-   *  with, injected rather than imported directly — see file header. */
   readonly listPublishedPosts: () => Promise<{ posts: PostRecord[] }>;
   readonly resolveStorefrontProducts: () => Promise<RouteManifestProduct[]>;
 }
 
-/**
- * The exact 2 fields {@link buildRouteManifest} reads off each resolved storefront product — a
- * minimal structural slice of the real `SiteProduct` (`apps/website/src/server/inbound/public-http/http/site/render-context.ts`), not an import
- * of it: importing `SiteProduct` here would relocate this file's `RouteDeps` back-edge rather than
- * remove it (`SiteProduct` itself lives under `src/server/**`, same as `RouteDeps`). Return-type
- * covariance means the real `resolveStorefrontProducts` (which returns full `SiteProduct[]`, a
- * strict superset of these 3 fields) satisfies {@link RouteManifestDeps}'s narrower field with no
- * cast anywhere — every `SiteProduct` already has `id`, `slug`, and `title`.
- */
-export interface RouteManifestProduct {
-  readonly id: string;
-  /** Readable-slugs S7 (2026-09-23): the exported route uses this, not `id` — see
-   *  `buildProductRoutes` below. */
+/** Local structural slice avoids importing the server's render context. */
+interface RouteManifestProduct {
   readonly slug: string;
   readonly title: string;
 }
 
-/** Base slug for the synthetic 404-probe route (`@jini-ai/devops/static-export/site/ports`'s `ManifestRoute.kind: "not-found"`
- *  doc) — a real-looking, `[a-z0-9-]+`-shaped slug chosen specifically to miss every real post,
- *  page, and theme page, so requesting it exercises the SAME "nothing matched" branch a genuinely
- *  broken visitor link would. */
+/** A collision-checked missing-page request exercises the site's real 404 branch. */
 const NOT_FOUND_PROBE_BASE = "tovu-export-404-check";
 
 /**
- * Builds the full {@link RouteManifest} for one workspace: home, the two always-registered
- * convention routes (`/robots.txt`, `/sitemap.xml`), every published post/page, every theme-owned
- * static marketing page not shadowed by a post, the product grid + each product detail page (when
- * any product exists), every statically-enumerable (`exact`-match, `active`) redirect rule, and a
- * collision-checked 404 probe. `prefix`/`wildcard`/`regex` redirect rules — and the fact that Tovu
- * has no favicon/manifest route to enumerate at all — are recorded in `skipped` rather than
- * silently dropped: the redirect rules match a FAMILY of paths, not one enumerable path, so no
- * finite manifest entry can represent them; favicon/manifest are convention-addressed paths with no
- * backing route to find in the first place.
- *
- * Also resolves and returns `activeTheme` (id + on-disk `dir`) when a theme was found — the one
- * piece of theme-resolution state a caller outside this function needs (the exporter's
- * unreferenced-theme-file diff) without re-resolving "which theme is active" a third time.
- *
- * Never throws for "no theme installed" — that is itself a real, reportable state (an export with
- * only `/`, the two convention routes, and a 404 probe, and a `skipped` entry explaining why), not
- * a crash; every other error (a repo failure, for instance) propagates uncaught, same as the live
- * routes it mirrors.
- *
- * @complexity O(P + T + R) — P published posts, T theme pages, R redirect rules — one pass over
- *   each, no nested iteration. Products add O(K) for K storefront products. All four sources are
- *   already loaded in full by their own repos (no pagination exists yet anywhere in this codebase),
- *   so this makes no additional query-shape assumption beyond what those repos already commit to.
+ * Jini enumerates the host sources; missing and deliberately disabled themes remain distinct.
+ * @complexity One pass over published posts, theme pages, products and active redirect rules.
  */
-export async function buildRouteManifest(deps: RouteManifestDeps): Promise<RouteManifest> {
+export async function buildRouteManifest(deps: RouteManifestDeps, _optional: Record<string, never> = {}): Promise<RouteManifest> {
   const routes: ManifestRoute[] = [
     { path: "/", kind: "home", label: "home" },
-    // Convention-addressed files: nothing in any rendered page LINKS to these — browsers and
-    // crawlers request them by name — so a crawl-based asset discovery pass (site-exporter.ts)
-    // structurally cannot find them. All three are always-registered routes regardless of settings
-    // (`registerSeoRobotsRoute`/`registerSeoSitemapRoute`/`registerLlmsTxtRoute`, mounted
-    // unconditionally by `modules/seo.ts`; `sitemapEnabled` only gates whether `robots.txt`
-    // ADVERTISES the sitemap URL, not whether `/sitemap.xml` itself responds), so — unlike
-    // favicon/manifest below — they belong in the manifest proper rather than in `skipped`.
+    // Crawlers request these always-mounted convention routes without following a page link.
     { path: "/robots.txt", kind: "well-known", label: "robots.txt" },
     { path: "/sitemap.xml", kind: "well-known", label: "sitemap.xml" },
     { path: "/llms.txt", kind: "well-known", label: "llms.txt" },
-    // RSS (`registerFeedRoute`, also mounted unconditionally by `modules/seo.ts`). Feed readers find
-    // it through the `<link rel="alternate">` in every page head, but request it by name.
     { path: "/feed.xml", kind: "well-known", label: "feed.xml" },
   ];
   const skipped: ManifestSkip[] = [
-    // Also convention-addressed and also invisible to a crawl — but unlike robots.txt/sitemap.xml,
-    // Tovu registers no `/favicon.ico` or web-app-manifest route at all today (grep-confirmed
-    // against `apps/website/src/server/runtime/composition/app.ts`/`server/routes/site/*`), so there is nothing here to enumerate, not a
-    // route this manifest failed to find. Recorded so the export report names the gap rather than
-    // looking complete — the fix, if wanted, is a product-level route, not an exporter change.
+    // No route backs these convention addresses; retain an explicit gap in the report.
     {
       reason: "no-favicon-or-manifest-route",
       detail: "Tovu has no /favicon.ico or web-app-manifest route today — nothing to export for either convention",
     },
   ];
-
   let theme: DiscoveredTheme;
   return buildWithSources({
     sources: {
@@ -181,15 +59,7 @@ export async function buildRouteManifest(deps: RouteManifestDeps): Promise<Route
         // A stored NULL `overridesThemePage` means "not set", the same as an absent value (post wins).
         const posts = rows.map(({ overridesThemePage, ...row }) => ({ ...row, ...(overridesThemePage == null ? {} : { overridesThemePage }) }));
         const selected = resolveActiveTheme({ deps, activeThemeId });
-        // Slugs claimed by a theme-owned static page THIS pass are tracked inside `resolveThemeAndPostRoutes`
-        // so the post loop can skip a post shadowed at its own slug (pages.ts:765-786: tri-state
-        // `overridesThemePage` — post wins unless the stored value is explicitly `false`; see that
-        // resolver's own doc for the full contract). Mirrored here rather than shared code so the exported
-        // manifest matches exactly what the live site would serve for the same row.
-        // `resolveActiveTheme` returns `null` for "nothing installed"; this helper's parameter is optional
-        // (`| undefined`). Both mean the same absent-theme case, so normalize rather than widening the
-        // helper's signature to accept two spellings of nothing. `NO_THEME_ID` is NOT normalized with
-        // them — it is a third state that reports differently (see the helper's own doc).
+        // Preserve absent/off states. Jini excludes template shells through the host predicate below.
         if (selected === NO_THEME_ID) return { theme: { kind: "deliberately-off" }, posts };
         if (selected === null) return { theme: { kind: "absent" }, posts };
         theme = selected;
@@ -205,6 +75,7 @@ export async function buildRouteManifest(deps: RouteManifestDeps): Promise<Route
       probeSuffix: () => randomUUID().slice(0, 8),
       postPath: postPublicPath,
       productPaths: { list: "/products", detail: ({ slug }) => `/products/${slug}` },
+      // Template shells share the pages directory but cannot render as independent pages.
       isStandaloneThemePage: ({ pageId }) => isStandaloneThemePage({ theme, pageId }),
       skipCopy: {
         absent: "no valid theme discovered for this workspace — only '/' and the 404 probe could be enumerated",

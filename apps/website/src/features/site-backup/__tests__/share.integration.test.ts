@@ -24,7 +24,7 @@ import { SiteShareRegistry } from "../share-registry.js";
 import { createSiteShare, revokeSiteShare } from "../share-service.js";
 import { registerPublicShareRoutes } from "#src/server/inbound/public-http/routes/site-share";
 import { excludedSharePath } from "../share-file-policy.js";
-import { SHARE_LIMITS } from "../share-policy.js";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import { installSitePlugin, jiniSitePlugins } from "./fixtures/site-plugin.fixture.js";
 
 const sentinel = "PRIVATE_SENTINEL_MUST_NEVER_LEAVE_719e2cb3";
