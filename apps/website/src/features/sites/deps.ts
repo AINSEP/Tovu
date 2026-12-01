@@ -81,19 +81,9 @@ export interface SitesToolDeps {
    * The site this process serves. A real `RouteDeps` object already carries this (2026-09-06
    * composition-root fix — see `RouteDeps.siteBinding`'s own doc), so no extra wiring is needed for
    * it to reach here the same way `workspaceId`/`authorize` already do. It is the ONLY source of the
-   * `sites/` root this domain acts on — see {@link ResolvedSitesDeps.switcherBase}.
+   * `sites/` root this domain acts on — see {@link SiteBinding.switcherCompatible}.
    */
   siteBinding: SiteBinding;
-}
-
-/** The two `site-dir`-local implementations, bundled once so `tool-registrations.ts` reads one
- *  small object instead of three separate `??` fallbacks scattered through its handler. Does NOT
- *  cover `isSiteSwitcherEnabled` — see this file's own header for why that one is resolved by
- *  `assistant/tool-registrations.ts` instead. */
-export interface ResolvedSitesDeps {
-  listSites: (optional?: { cwd?: string }) => readonly SiteListEntry[];
-  duplicateSite: (required: { sourceDir: string; targetDir: string; name?: string }) => Promise<DuplicateSiteResult>;
-
 }
 
 /**
@@ -102,7 +92,7 @@ export interface ResolvedSitesDeps {
  *
  * @complexity O(1) — two nullish-coalescing reads, no I/O of its own.
  */
-export function resolveSitesDeps(deps: SitesToolDeps): ResolvedSitesDeps {
+export function resolveSitesDeps(deps: SitesToolDeps) {
   return {
     listSites: deps.listSites ?? listSitesReal,
     duplicateSite: deps.duplicateSite ?? duplicateSiteReal,

@@ -28,20 +28,15 @@ export async function readSiteUpdateStatus(
 ): Promise<SiteUpdateStatusReply> {
   const { runtime } = required;
   if (runtime === null) return { availability: { kind: "unavailable" } };
-  return { availability: await readAvailability({ ...required, runtime }, _optional) };
-}
-
-async function readAvailability(required: ReadSiteUpdateStatusRequired & { runtime: SiteUpdateStatusPorts }, _optional: { signal?: AbortSignal | undefined } = {}): Promise<SiteUpdateStatusReply["availability"]> {
-  const { runtime } = required;
   try {
     const runningVersion = await runtime.runningVersion();
     const update = await checkForUpdateFromFeed({ runningVersion, feed: runtime.feed }, { signal: _optional.signal, ids: runtime.ids });
-    if (update === null) return { kind: "current", runningVersion };
-    return { kind: "available", runningVersion, latest: update.latest, notes: update.notes };
+    if (update === null) return { availability: { kind: "current", runningVersion } };
+    return { availability: { kind: "available", runningVersion, latest: update.latest, notes: update.notes } };
   } catch (error) {
     // A cancelled request is the caller's decision, not a failed check: it is neither reported nor answered.
     if (_optional.signal?.aborted) throw error;
     required.reportFailure({ error });
-    return { kind: "check-failed" };
+    return { availability: { kind: "check-failed" } };
   }
 }
