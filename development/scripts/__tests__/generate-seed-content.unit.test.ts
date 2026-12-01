@@ -2,9 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import os from "node:os";
-import { spawnSync } from "node:child_process";
 import { seededWorkspace } from "../../../apps/website/src/server/runtime/configuration/seed.js";
+import { isolatedScript } from "./helpers/isolated-script.js";
 
 import { assertNoUndefinedProperties, generate } from "../generate-seed-content.js";
 
@@ -91,20 +90,24 @@ test("generate rejects undefined in its seed input before serialization can drop
   }
 });
 
+test("undefined-property validation terminates on cycles and still rejects a later undefined field", () => {
+  const cyclic: { self?: unknown; invalid?: undefined } = {};
+  cyclic.self = cyclic;
+  cyclic.invalid = undefined;
+  assert.throws(() => assertNoUndefinedProperties(cyclic, "cyclic seed"), {
+    name: "Error",
+    message: "cyclic seed: property '$.invalid' is undefined -- JSON.stringify silently drops undefined-valued properties, which would make generated output byte-identical to a version WITHOUT this property and hide real structural drift from `--check`. Remove the property entirely instead of setting it to undefined.",
+  });
+});
+
 test("CLI checks matching and drifting output without writing, then regenerates exact bytes", (t) => {
   const repo = path.resolve(import.meta.dirname, "../../..");
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "seed-generator-")));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const script = path.join(root, "development/scripts/generate-seed-content.ts");
-  fs.mkdirSync(path.dirname(script), { recursive: true });
-  fs.copyFileSync(path.join(repo, "development/scripts/generate-seed-content.ts"), script);
-  for (const name of ["package.json", "tsconfig.json"]) fs.copyFileSync(path.join(repo, name), path.join(root, name));
-  for (const name of ["apps", "node_modules"]) fs.symlinkSync(path.join(repo, name), path.join(root, name), "dir");
-  const output = path.join(root, "content/templates/starter/seed-content.json");
+  const f = isolatedScript({ t, script: "generate-seed-content.ts" });
+  const output = path.join(f.root, "content/templates/starter/seed-content.json");
   fs.mkdirSync(path.dirname(output), { recursive: true });
   const expected = fs.readFileSync(path.join(repo, "content/templates/starter/seed-content.json"), "utf8");
   fs.writeFileSync(output, expected);
-  const run = (...args: string[]) => spawnSync(process.execPath, ["--import", "tsx", script, ...args], { cwd: root, encoding: "utf8" });
+  const run = (...args: string[]) => f.run({ args });
   const matching = run("--check");
   assert.equal(matching.status, 0, matching.stderr);
   assert.equal(fs.readFileSync(output, "utf8"), expected);
@@ -114,6 +117,11 @@ test("CLI checks matching and drifting output without writing, then regenerates 
   assert.equal(mismatching.status, 1, mismatching.stderr);
   assert.match(mismatching.stderr, /DRIFT/);
   assert.equal(fs.readFileSync(output, "utf8"), drift);
+  fs.rmSync(output);
+  const missing = run("--check");
+  assert.equal(missing.status, 1, missing.stderr);
+  assert.match(missing.stderr, /DRIFT: content\/templates\/starter\/seed-content\.json/);
+  assert.equal(fs.existsSync(output), false, "checking an absent seed file must not create it");
   const written = run();
   assert.equal(written.status, 0, written.stderr);
   assert.equal(fs.readFileSync(output, "utf8"), expected);

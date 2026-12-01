@@ -194,3 +194,51 @@ test("resolveRoute tells ok, wrong-method and no-route apart", () => {
   assert.equal(resolveRoute(stack, "POST", "/a"), "wrong-method");
   assert.equal(resolveRoute(stack, "GET", "/b"), "no-route");
 });
+
+test("resolveRoute strips nested mounts, normalizes their remainder and preserves method mismatches", () => {
+  for (const [mount, url, child] of [
+    ["/api", "/api/items", "/items"],
+    ["/api/", "/api/items", "/items"],
+    ["/api", "/api", "/"],
+    [undefined, "/items", "/items"],
+  ] as const) {
+    const nested: RouterLayer = {
+      match: (candidate) => candidate === url, path: mount,
+      handle: { stack: [routeLayer(child, { post: true })] },
+    };
+    assert.equal(resolveRoute([nested], "POST", url), "ok", `${mount}: ${url}`);
+    assert.equal(resolveRoute([nested], "GET", url), "wrong-method", `${mount}: ${url}`);
+    assert.equal(resolveRoute([nested], "POST", "/absent"), "no-route");
+  }
+});
+
+test("resolveRoute continues past middleware and wrong verbs until a matching handler accepts", () => {
+  const middleware: RouterLayer = { match: () => true, handle: {} };
+  const get = routeLayer("/items", { get: true });
+  const all = routeLayer("/items", { _all: true });
+  assert.equal(resolveRoute([middleware], "GET", "/items"), "no-route");
+  assert.equal(resolveRoute([get, middleware], "POST", "/items"), "wrong-method");
+  assert.equal(resolveRoute([get, middleware, all], "PATCH", "/items"), "ok");
+  assert.equal(resolveRoute([{ match: () => true, handle: { stack: [] } }], "GET", "/items"), "no-route");
+});
+
+test("mountPathOf handles absent metadata, numeric keys and exhausted parameter names", () => {
+  const bare: RouterLayer = { match: () => true, handle: {} };
+  assert.equal(mountPathOf(bare), "");
+  const regexp = /^\/api\/(?:([^\/]+?))\/(?:([^\/]+?))\/?(?=\/|$)/i;
+  assert.equal(mountPathOf({ ...bare, regexp, keys: [{ name: 0 }] }), "/api/:0/:param");
+  assert.equal(mountPathOf({ ...bare, regexp }), "/api/:param/:param");
+  assert.equal(mountPathOf({ ...bare, regexp: /^\/literal$/ }), "/literal");
+});
+
+test("listRoutes expands path arrays, stringifies pattern paths and omits disabled methods", () => {
+  const layer: RouterLayer = {
+    match: () => true, handle: {},
+    route: { path: ["/items", /^\/pattern$/, 7], methods: { get: true, post: false, _all: true } },
+  };
+  assert.deepEqual(listRoutes([{ match: () => true, handle: { stack: [layer] } }], "/prefix"), [
+    { method: "GET", path: "/prefix/items" }, { method: "ALL", path: "/prefix/items" },
+    { method: "GET", path: "/prefix/^\\/pattern$/" }, { method: "ALL", path: "/prefix/^\\/pattern$/" },
+    { method: "GET", path: "/prefix7" }, { method: "ALL", path: "/prefix7" },
+  ]);
+});

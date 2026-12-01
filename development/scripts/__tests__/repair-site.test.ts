@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { openContentDb } from "../../../apps/website/src/platform/db/sqlite/content-db.js";
+import * as repairPort from "../../../apps/website/src/platform/site-dir/repair-site.js";
 
 /**
  * @file Subprocess-level proof for `repair-site.ts`'s own argv/exit-code contract — mirrors
@@ -45,6 +46,49 @@ test("repair-site.ts: exits non-zero and explains itself when --dir is missing",
   const { status, output } = run([]);
   assert.notEqual(status, 0);
   assert.match(output, /--dir <site-dir> is required/);
+});
+
+test("repair-site.ts: a trailing --dir or --name flag is rejected before writing markers", () => {
+  const missingDir = run(["--dir"]);
+  assert.equal(missingDir.status, 1);
+  assert.match(missingDir.output, /--dir <site-dir> is required/);
+  const dir = mkSiteDir();
+  try {
+    const missingName = run(["--dir", dir, "--apply", "--name"]);
+    assert.equal(missingName.status, 1);
+    assert.match(missingName.output, /repair-site: --name requires a value/);
+    assert.equal(fs.existsSync(path.join(dir, "config.json")), false);
+    assert.equal(fs.existsSync(path.join(dir, ".site-meta.json")), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("repair-site.ts: a non-Error port rejection is printed and sets exit code 1 without writing", async (t) => {
+  const dir = fs.mkdtempSync(path.join(isolatedCatalogHome, "repair-port-failure-"));
+  const argv = process.argv;
+  const exitCode = process.exitCode;
+  t.after(() => {
+    process.argv = argv;
+    process.exitCode = exitCode;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const plan = t.mock.fn(async (args: repairPort.RepairSiteRequired) => {
+    assert.deepEqual(args, { dir, name: undefined });
+    throw "repair service unavailable";
+  });
+  t.mock.module("../../../apps/website/src/platform/site-dir/repair-site.js", {
+    namedExports: { ...repairPort, planRepairSite: plan },
+  });
+  const errors: string[] = [];
+  t.mock.method(console, "error", (message: string) => { errors.push(message); });
+  process.argv = [argv[0], "repair-site.ts", "--dir", dir];
+  await import("../repair-site.js");
+  assert.equal(plan.mock.callCount(), 1);
+  assert.deepEqual(errors, ["repair service unavailable"]);
+  assert.equal(process.exitCode, 1);
+  assert.equal(fs.existsSync(path.join(dir, "config.json")), false);
+  assert.equal(fs.existsSync(path.join(dir, ".site-meta.json")), false);
 });
 
 test("repair-site.ts: dry run (no --apply) prints the plan and writes NOTHING", () => {

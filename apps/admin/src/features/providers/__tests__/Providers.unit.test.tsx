@@ -11,6 +11,8 @@ import { useRouteLocation } from "@jini-ai/admin/shell/lib/router";
 import { defaultIntegrationsPort } from "../../integrations/hooks/integrations-dependencies.hooks";
 import { defaultAlwaysAllowPort } from "../hooks/always-allow-dependencies.hooks";
 import { defaultAdminLocalePort } from "../../../hooks/admin-locale-dependencies.hooks";
+import { integrationsApi } from "../../integrations/integrations-host-ports";
+import type { AdminExternalMcpServer } from "@jini-ai/core/contracts/site/cms-external-mcp";
 
 /**
  * @file `Providers.tsx` — MCP Server and Webhooks tabs, "Soon" and greyed-inert (owner call,
@@ -185,6 +187,30 @@ describe("Providers — External MCP restart note: translated through this page'
 });
 
 describe("Providers — injected hooks", () => {
+  it("loads a saved External MCP server through the default host hook and opens the add-server form", async () => {
+    const user = userEvent.setup();
+    const server: AdminExternalMcpServer = {
+      serverId: "disk-tools", label: "Disk tools", version: 1, enabled: true,
+      transport: "stdio", authMode: "static_env", command: "npx", url: null,
+      args: ["-y", "server-fs"], envNames: [], allowedToolNames: ["read_file"], writeAllowedToolNames: [],
+      writeGrantsUpdatedByPrincipalId: null, writeGrantsUpdatedAt: null,
+      hasAccessToken: false, accessTokenEnvName: null,
+      oauth: { providerId: null, grant: null, clientId: null, scopes: [], status: "disconnected", expiresAt: null, tokenEnvName: null, hasStoredToken: false },
+    };
+    vi.spyOn(defaultAdminLocalePort, "loadLanguage").mockResolvedValue("en");
+    vi.spyOn(integrationsApi, "listExternalMcpServers").mockResolvedValue({ servers: [server] });
+    try {
+      render(<FetchQueryProvider><Providers tabId="external-mcp" /></FetchQueryProvider>);
+      expect(await screen.findByText("Disk tools")).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: /^External MCP/ })).toHaveAttribute("aria-selected", "true");
+      await user.click(screen.getByRole("button", { name: "Add server" }));
+      expect(await screen.findByLabelText(/Connection type/)).toHaveValue("stdio");
+      expect(screen.getByLabelText(/^Command/)).toBeInTheDocument();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it("renders the theme boundary and locale handed in through the hooks prop", () => {
     const useFakeLocale = vi.fn(() => "en" as const);
     const useFakeBoundary = (() => ({ "data-fake-boundary": "yes" })) as unknown as ProvidersProps["hooks"]["useAdminThemeBoundary"];

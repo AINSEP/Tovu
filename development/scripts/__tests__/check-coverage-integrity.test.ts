@@ -14,6 +14,7 @@ import {
   type LcovBlock,
 } from "@jini-ai/devops/checks/coverage";
 import { isFirstPartySourcePath } from "../check-coverage-integrity.js";
+import { isolatedScript } from "./helpers/isolated-script.js";
 
 const REPO_ROOT = path.join(import.meta.dirname, "..", "..", "..");
 const isFirstParty = ({ file }: { file: string }) => isFirstPartySourcePath(file);
@@ -61,6 +62,65 @@ test("CLI gates severe/new contamination and captures a usable exact baseline", 
     _comment: ["fixture"], knownContaminated: ["src/cli-contamination-fixture.ts"],
   });
   assert.equal(run().status, 0);
+});
+
+test("integrity CLI rejects missing LCOV and an update without a baseline destination", (t) => {
+  const f = isolatedScript({ t, script: "check-coverage-integrity.ts" });
+  const absent = f.run();
+  assert.equal(absent.status, 1, absent.stderr);
+  assert.match(absent.stderr, /development\/coverage\/lcov\.info does not exist/);
+  f.write({ file: "fixture.lcov", text: "SF:src/plain.ts\nFNDA:1,plain\nDA:1,1\nend_of_record\n" });
+  const noDestination = f.run({ args: ["fixture.lcov", "--update-baseline"] });
+  assert.equal(noDestination.status, 1, noDestination.stderr);
+  assert.match(noDestination.stderr, /FAIL: --update-baseline requires --baseline <path> too/);
+  assert.equal(noDestination.stdout, "");
+});
+
+test("integrity CLI reads real source and reports clean, barrel and foreign blocks from default LCOV", (t) => {
+  const f = isolatedScript({ t, script: "check-coverage-integrity.ts" });
+  f.write({ file: "src/plain.ts", text: "export function plain() { return 7; }\n" });
+  f.write({ file: "apps/admin/src/barrel.ts", text: 'export { plain } from "../../../src/plain.js";\n' });
+  f.write({ file: "development/coverage/lcov.info", text: [
+    "SF:src/plain.ts\nFNDA:1,plain\nDA:1,1\nend_of_record",
+    "SF:apps/admin/src/barrel.ts\nFNDA:7,__toCommonJS\nDA:1,7\nend_of_record",
+    "SF:node_modules/vendor.js\nFNDA:7,__toCommonJS\nDA:1,7\nend_of_record\n",
+  ].join("\n") });
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /OK: 1 first-party block\(s\) evaluated \(2 skipped:/);
+  assert.match(result.stdout, /0 dual-instantiation contamination found/);
+  assert.equal(result.stderr, "");
+});
+
+test("integrity CLI treats omitted and nonexistent baselines as empty and preserves contamination diagnostics", (t) => {
+  const f = isolatedScript({ t, script: "check-coverage-integrity.ts" });
+  f.write({ file: "fixture.lcov", text: "SF:src/deleted.ts\nFNDA:7,__toCommonJS\nDA:1,7\nend_of_record\n" });
+  for (const flags of [[], ["--baseline", "missing.json"]]) {
+    const result = f.run({ args: ["fixture.lcov", ...flags] });
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /1 of 1 first-party block\(s\) contaminated: 0 SEVERE.*1 NEW.*0 known/);
+    assert.match(result.stderr, /NEW \(not in baseline -- fails\):\n  - src\/deleted\.ts:/);
+    assert.match(result.stderr, /function coverage numbers for this run are not trustworthy/);
+    assert.equal(result.stderr.includes("no baseline file at missing.json yet"), flags.length > 0);
+    assert.equal(result.stdout, "");
+  }
+});
+
+test("integrity capture creates missing ledgers and supplies default comments to uncommented ledgers", (t) => {
+  const f = isolatedScript({ t, script: "check-coverage-integrity.ts" });
+  f.write({ file: "fixture.lcov", text: "SF:src/deleted.ts\nFNDA:7,__toCommonJS\nDA:1,7\nend_of_record\n" });
+  f.write({ file: "uncommented.json", text: '{"knownContaminated":[]}' });
+  for (const file of ["missing.json", "uncommented.json"]) {
+    const destination = path.join(f.root, file);
+    const result = f.run({ args: [path.join(f.root, "fixture.lcov"), "--baseline", destination, "--update-baseline"] });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /CAPTURED 1 known-contaminated path\(s\) into/);
+    assert.match(result.stdout, /SEVERE findings are never suppressed/);
+    assert.deepEqual(JSON.parse(readFileSync(destination, "utf8")), {
+      _comment: ["Known, reviewed coverage-contamination debt, recorded by path.", "Severe findings always fail regardless of baseline membership."],
+      knownContaminated: ["src/deleted.ts"],
+    });
+  }
 });
 function readRealSource(repoRelativeFile: string): string {
   // 168d8c276 moved the live exporter to features/site-export. Keep the frozen LCOV's

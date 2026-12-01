@@ -5,6 +5,38 @@ import path from "node:path";
 
 import { listServerTestFiles } from "../list-server-test-files.js";
 import { isIntegrationTestFile } from "../route-coverage-lib.js";
+import { isolatedScript } from "./helpers/isolated-script.js";
+
+test("list-server CLI rejects missing and unsupported tiers before enumerating files", (t) => {
+  const f = isolatedScript({ t, script: "list-server-test-files.ts" });
+  for (const args of [[], ["all"], ["UNIT"]]) {
+    const result = f.run({ args });
+    assert.equal(result.status, 1, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr.trim(), "Usage: npx tsx development/scripts/list-server-test-files.ts <unit|integration>");
+  }
+});
+
+test("list-server CLI prints only the requested tier and handles an empty tier", (t) => {
+  const f = isolatedScript({ t, script: "list-server-test-files.ts" });
+  for (const file of ["value.test.ts", "value.integration.test.ts", "__tests__/integration/route.test.ts", "ignored.spec.ts"]) {
+    f.write({ file: `apps/website/src/server/${file}`, text: "" });
+  }
+  const unit = f.run({ args: ["unit"] });
+  assert.equal(unit.status, 0, unit.stderr);
+  assert.equal(unit.stdout, "apps/website/src/server/value.test.ts\n");
+  const integration = f.run({ args: ["integration"] });
+  assert.equal(integration.status, 0, integration.stderr);
+  assert.deepEqual(integration.stdout.trim().split("\n").sort(), [
+    "apps/website/src/server/__tests__/integration/route.test.ts",
+    "apps/website/src/server/value.integration.test.ts",
+  ]);
+  fs.rmSync(path.join(f.root, "apps/website/src/server"), { recursive: true });
+  f.write({ file: "apps/website/src/server/ignored.spec.ts", text: "" });
+  const empty = f.run({ args: ["unit"] });
+  assert.equal(empty.status, 0, empty.stderr);
+  assert.equal(empty.stdout, "");
+});
 
 /**
  * @file Sanity coverage for `listServerTestFiles` — the shared enumeration behind

@@ -441,6 +441,28 @@ describe("users", () => {
 // forms
 // ---------------------------------------------------------------------------
 describe("forms", () => {
+  it("editor navigation forwards both tab paths to the real router", async () => {
+    const FORM: AdminFormDefinition = { id: "f1", workspaceId: "w1", name: "Contact", slug: "contact", status: "active", fields: [], notify: { enabled: false, recipients: [] }, createdAt: "2026-08-01T00:00:00.000Z", updatedAt: "2026-08-01T00:00:00.000Z" };
+    const { fn } = createRecorder([
+      { match: "/forms/_providers", respond: () => jsonResponse({ data: [] }) },
+      { match: "/forms/f1", respond: () => jsonResponse({ data: FORM }) },
+    ]);
+    vi.stubGlobal("fetch", fn);
+    window.history.replaceState(null, "", "/admin/forms/f1");
+    try {
+      const { useWiredFormEditor } = await import("./forms-harness");
+      const { result } = renderHook(() => useWiredFormEditor({ formId: "f1", tab: "fields" }), { wrapper });
+      await waitFor(() => expect(result.current.form).toEqual(FORM));
+      act(() => result.current.onTabChange("submissions"));
+      expect(window.location.pathname).toBe("/admin/forms/f1/submissions");
+      act(() => result.current.onTabChange("fields"));
+      expect(window.location.pathname).toBe("/admin/forms/f1");
+      expect(result.current.form).toEqual(FORM);
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
   it("list initial load", async () => {
     const { fn, calls } = createRecorder([{ match: "/forms", respond: () => jsonResponse({ data: [] }) }]);
     vi.stubGlobal("fetch", fn);

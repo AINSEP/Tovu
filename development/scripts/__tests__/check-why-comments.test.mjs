@@ -1,12 +1,36 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { extractComments } from '../check-why-comments-lexer.mjs';
 import { classifyBlock, normalizeText, parseDebt, parseDiff } from '../check-why-comments-lib.mjs';
-import { runCli } from '../check-why-comments.mjs';
+import { parseArgs, runCli } from '../check-why-comments.mjs';
+
+test('argument parsing preserves ref overrides, explicit debt, environment roots and separators', () => {
+  const root = path.resolve('/fixture/root');
+  const debt = path.resolve('/fixture/allow.json');
+  const others = ['/fixture/env-a', '/fixture/env-b', '/fixture/extra'];
+  assert.deepEqual(parseArgs([
+    '--', '--base', 'release', '--head', 'topic', '--root', root,
+    '--debt', debt, '--other-root', others[2], '--merge-base',
+  ], { WHY_COMMENTS_BASE_REF: 'env-base', WHY_COMMENTS_OTHER_ROOT: others.slice(0, 2).join(path.delimiter) }), {
+    base: 'release', head: 'topic', root, debt, others, mergeBase: true,
+  });
+  assert.deepEqual(parseArgs([], { WHY_COMMENTS_BASE_REF: 'env-base' }), {
+    base: 'env-base', head: 'HEAD', root: undefined, debt: undefined, others: [], mergeBase: false,
+  });
+  assert.equal(parseArgs([]).base, 'origin/refactor/terra');
+});
+
+test('every value-bearing why-comment flag rejects an absent or empty value', () => {
+  for (const flag of ['--base', '--head', '--root', '--debt', '--other-root']) {
+    for (const argv of [[flag], [flag, '']]) {
+      assert.throws(() => parseArgs(argv), { name: 'Error', message: `${flag} needs a value` });
+    }
+  }
+});
 
 const WHY = '// We retry once because the upstream drops the first connection after a deploy.';
 const PROFILE = { corpusExclude: /^cloud-results\//, debt: 'debt.json', siblings: [], command: 'npm run check:why-comments' };
@@ -220,4 +244,125 @@ test('parseDiff reads removed ranges and treats "+++" content lines as content',
 test('parseDebt rejects a malformed file', () => {
   assert.throws(() => parseDebt('{}'), /allow/);
   assert.equal(parseDebt('{"allow":[{"id":"a","reason":"r"}]}').get('a'), 'r');
+});
+
+test('the corpus ignores binary, oversized, missing and lock files instead of laundering lost comments', () => {
+  withFixture({ 'src/a.ts': WITH_WHY }, {
+    'src/a.ts': WITHOUT_WHY,
+    'copy.png': WHY,
+    'binary.txt': `\0${WHY}`,
+    'large.txt': `${WHY}${' '.repeat(2 * 1024 * 1024)}`,
+    'package-lock.json': WHY,
+    'missing.txt': WHY,
+    'eligible.txt': 'no copied comment yet',
+  }, root => {
+    rmSync(path.join(root, 'missing.txt'));
+    const lost = run(root);
+    assert.equal(lost.code, 1, lost.text);
+    assert.match(lost.text, /src\/a\.ts:2-2/);
+    write(root, { 'eligible.txt': WHY });
+    const moved = run(root);
+    assert.equal(moved.code, 0, moved.text);
+    assert.match(moved.text, /0 comment blocks lost/);
+  });
+});
+
+test('profile siblings are resolved, missing siblings are ignored and roots are deduplicated', () => {
+  const other = fixture({ 'moved.txt': WHY }, { 'moved.txt': WHY });
+  try {
+    withFixture({ 'src/a.ts': WITH_WHY }, { 'src/a.ts': WITHOUT_WHY }, root => {
+      const visited = [];
+      const profile = { ...PROFILE, siblings: [path.relative(root, other), 'missing-sibling'] };
+      const result = run(root, ['--other-root', other, '--other-root', root], {
+        profile,
+        readTexts: dir => {
+          visited.push(dir);
+          return dir === other ? [{ path: 'moved.txt', text: WHY }] : [];
+        },
+      });
+      assert.equal(result.code, 0, result.text);
+      assert.match(result.text, /0 comment blocks lost/);
+      assert.deepEqual(visited, [root, other]);
+    });
+  } finally {
+    rmSync(other, { recursive: true, force: true });
+  }
+});
+
+test('an explicit debt path permits its recorded block without reading the default debt file', () => {
+  withFixture({ 'src/a.ts': WITH_WHY }, { 'src/a.ts': WITHOUT_WHY }, root => {
+    write(root, {
+      'custom.json': JSON.stringify({ allow: [{ id: classifyBlock(WHY).id, reason: 'upstream connection defect is fixed' }] }),
+      'debt.json': 'invalid JSON that must not be read',
+    });
+    const result = run(root, ['--debt', path.join(root, 'custom.json')]);
+    assert.equal(result.code, 0, result.text);
+    assert.match(result.text, /1 comment blocks lost \(1 allow-listed\)/);
+    assert.match(result.text, /why-comments: ok/);
+  });
+});
+
+test('lost blocks are sorted by file then line and long explanations are truncated to 140 characters', () => {
+  const long = '// The connection must be retried after a deploy because the upstream closes every first connection while its routing table is still being rebuilt and the next attempt reaches the healthy replacement worker.';
+  withFixture({
+    'src/z.ts': `${long}\nexport const z = 1;\n`,
+    'src/a.ts': '// Preserve the tenant boundary because tokens belong to one account.\nexport const a = 1;\n// Keep the original version because writes must reject stale edits.\nexport const b = 2;\n',
+  }, { 'src/z.ts': 'export const z = 1;\n', 'src/a.ts': 'export const a = 1;\nexport const b = 2;\n' }, root => {
+    const result = run(root);
+    assert.equal(result.code, 1, result.text);
+    const rows = result.text.split('\n').filter(line => /^src\//.test(line));
+    assert.equal(rows.length, 3);
+    assert.match(rows[0], /^src\/a\.ts:1-1 /);
+    assert.match(rows[1], /^src\/a\.ts:3-3 /);
+    assert.match(rows[2], /^src\/z\.ts:1-1 /);
+    const excerpt = rows[2].split(']  ')[1];
+    assert.equal(excerpt.length, 140);
+    assert.match(excerpt, /^the connection must be retried after a deploy because/);
+    assert.equal(excerpt.slice(-3), '...');
+  });
+});
+
+test('default console and profile report errors and direct CLI invocation sets the failing exit code', t => {
+  const out = [];
+  const err = [];
+  t.mock.method(console, 'log', line => out.push(line));
+  t.mock.method(console, 'error', line => err.push(line));
+  withFixture({ 'src/a.ts': WITH_WHY }, { 'src/a.ts': WITHOUT_WHY }, root => {
+    assert.equal(runCli(['--root', root, '--base', 'HEAD~1'], { env: {} }), 1);
+    assert.match(out.join('\n'), /1 comment blocks lost/);
+    assert.match(err.join('\n'), /src\/a\.ts:2-2/);
+  });
+  const result = spawnSync(process.execPath, [path.resolve(import.meta.dirname, '../check-why-comments.mjs'), '--unknown'], { encoding: 'utf8' });
+  assert.equal(result.status, 1, result.stderr);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr.trim(), 'why-comments: unknown argument --unknown; use --base, --head, --merge-base, --root, --other-root, --debt');
+});
+
+test('omitting root uses the script repository and injected range and corpus ports receive it', () => {
+  const root = path.resolve(import.meta.dirname, '../../..');
+  const calls = [];
+  const out = [];
+  const err = [];
+  const code = runCli(['--base', 'base', '--head', 'head'], {
+    env: {}, profile: { ...PROFILE, debt: 'missing-gap-fill-debt.json' },
+    out: line => out.push(line), err: line => err.push(line),
+    git: (args, options) => {
+      calls.push({ args, cwd: options.cwd });
+      return '';
+    },
+    readTexts: directory => { assert.equal(directory, root); return []; },
+  });
+  assert.equal(code, 0, err.join('\n'));
+  assert.deepEqual(calls, [{ args: ['-c', 'core.quotepath=false', 'diff', '-U0', '--no-renames', '--no-color', 'base', 'head', '--', '*.ts', '*.tsx', '*.mjs', '*.js'], cwd: root }]);
+  assert.deepEqual(out, ['why-comments: 0 files with removed lines checked against base..head, 0 comment blocks lost (0 allow-listed)', 'why-comments: ok']);
+  assert.deepEqual(err, []);
+});
+
+test('an eval consumer can parse options without an argv entry point or a CLI side effect', () => {
+  const moduleUrl = new URL('../check-why-comments.mjs', import.meta.url).href;
+  const code = `const { parseArgs } = await import(${JSON.stringify(moduleUrl)}); console.log(JSON.stringify(parseArgs(['--base', 'release'])));`;
+  const result = spawnSync(process.execPath, ['--input-type=module', '--eval', code], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, '');
+  assert.deepEqual(JSON.parse(result.stdout), { base: 'release', head: 'HEAD', mergeBase: false, others: [] });
 });

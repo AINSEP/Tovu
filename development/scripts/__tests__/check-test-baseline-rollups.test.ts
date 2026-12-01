@@ -6,6 +6,53 @@ import path from "node:path";
 import test from "node:test";
 
 import { isFileLevelRollup } from "../check-test-baseline.js";
+import { isolatedScript } from "./helpers/isolated-script.js";
+
+test("baseline CLI rejects missing arguments, missing TAP and missing baseline with specific diagnostics", (t) => {
+  const f = isolatedScript({ t, script: "check-test-baseline.ts" });
+  const usage = f.run();
+  assert.equal(usage.status, 1, usage.stderr);
+  assert.match(usage.stderr, /usage: tsx check-test-baseline\.ts/);
+  const noTap = f.run({ args: ["baseline.json"] });
+  assert.equal(noTap.status, 1, noTap.stderr);
+  assert.match(noTap.stderr, /development\/coverage\/test-results\.tap does not exist/);
+  f.write({ file: "development/coverage/test-results.tap", text: "TAP version 13\n1..0\n" });
+  const noBaseline = f.run({ args: ["baseline.json"] });
+  assert.equal(noBaseline.status, 1, noBaseline.stderr);
+  assert.match(noBaseline.stderr, /baseline file not found:/);
+  assert.match(noBaseline.stderr, /baseline\.json/);
+});
+
+test("baseline capture creates a new file from default TAP, deduplicates names and omits absent comments", (t) => {
+  const f = isolatedScript({ t, script: "check-test-baseline.ts" });
+  f.write({ file: "development/coverage/test-results.tap", text: "not ok 1 - zebra\nnot ok 2 - alpha\n  not ok 3 - alpha\n" });
+  const captured = f.run({ args: ["--capture", "baseline.json"] });
+  assert.equal(captured.status, 0, captured.stderr);
+  assert.match(captured.stdout, /CAPTURED 2 failing test\(s\) into baseline\.json/);
+  assert.doesNotMatch(captured.stdout, /excluded/);
+  assert.deepEqual(JSON.parse(readFileSync(path.join(f.root, "baseline.json"), "utf8")), { knownFailures: ["alpha", "zebra"] });
+  const checked = f.run({ args: ["baseline.json"] });
+  assert.equal(checked.status, 0, checked.stderr);
+  assert.match(checked.stdout, /OK: 2 failing test\(s\), all in the 2-entry baseline/);
+  assert.equal(checked.stderr, "");
+});
+
+test("baseline CLI reports fixed entries and file rollups with singular and plural wording", (t) => {
+  const f = isolatedScript({ t, script: "check-test-baseline.ts" });
+  for (const [knownFailures, rollups, word] of [
+    [["fixed one"], ["src/first.test.ts"], "entry"],
+    [["fixed one", "fixed two"], ["src/first.test.ts", "src/second.spec.ts"], "entries"],
+  ] as const) {
+    f.write({ file: "baseline.json", text: JSON.stringify({ knownFailures }) });
+    f.write({ file: "failures.tap", text: rollups.map((file, i) => `not ok ${i + 1} - ${file}`).join("\n") });
+    const result = f.run({ args: ["baseline.json", "failures.tap"] });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, new RegExp(`${knownFailures.length} baseline ${word} no longer fail`));
+    assert.match(result.stderr, new RegExp(`${rollups.length} file-level roll-up ${word}`));
+    for (const name of [...knownFailures, ...rollups]) assert.equal(result.stderr.includes(`\n  - ${name}\n`), true, name);
+    assert.doesNotMatch(result.stderr, /NEW failing/);
+  }
+});
 
 test("CLI ignores TAP roll-ups, gates genuine new failures, and captures descriptions only", (t) => {
   const scratch = mkdtempSync(path.join(tmpdir(), "test-baseline-cli-"));
