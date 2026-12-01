@@ -95,18 +95,6 @@ export function collectCoreTables(): SourceTable[] {
     .map(([exportName, table]) => ({ exportName, table: table as never }));
 }
 
-/** Maps each column to its TypeScript property name (`bodyJson`, not `body_json`) by identity, the
- * same recovery technique `generate-postgres-schema.ts`'s `tsPropertyNames` uses — see that file's
- * own doc for why identity lookup rather than a naming-convention guess is required. */
-function tsPropertyNames(table: object, columns: readonly SQLiteColumn[]): Map<SQLiteColumn, string> {
-  const byColumn = new Map<SQLiteColumn, string>();
-  for (const [key, value] of Object.entries(table)) {
-    const match = columns.find((c) => c === value);
-    if (match) byColumn.set(match, key);
-  }
-  return byColumn;
-}
-
 /**
  * `getTableConfig(table)` on a `SourceTable`'s `never`-typed `table` (see that interface's doc)
  * returns `.columns` typed as a differently-parameterized `SQLiteColumn` instantiation than this
@@ -487,8 +475,6 @@ export function classifyCoreColumn({ sqlTableName, col }: { sqlTableName: string
 }
 
 export interface ClassifiedColumn {
-  readonly exportName: string;
-  readonly tsName: string;
   readonly sqlTableName: string;
   readonly sqlColumnName: string;
   readonly columnClass: SemanticColumnClass;
@@ -498,14 +484,11 @@ export interface ClassifiedColumn {
  * case this manifest has not been reviewed against yet — see `classifyCoreColumn`'s doc. */
 export function classifyAllCoreColumns(): ClassifiedColumn[] {
   const out: ClassifiedColumn[] = [];
-  for (const { exportName, table } of collectCoreTables()) {
+  for (const { table } of collectCoreTables()) {
     const cfg = getTableConfig(table);
     const columns = coreColumnsOf(cfg);
-    const tsNames = tsPropertyNames(table, columns);
     for (const col of columns) {
       out.push({
-        exportName,
-        tsName: tsNames.get(col) ?? col.name,
         sqlTableName: cfg.name,
         sqlColumnName: col.name,
         columnClass: classifyCoreColumn({ sqlTableName: cfg.name, col }),
@@ -520,7 +503,6 @@ export function classifyAllCoreColumns(): ClassifiedColumn[] {
 // ---------------------------------------------------------------------------
 
 export interface IdentityColumn {
-  readonly exportName: string;
   readonly sqlTableName: string;
   readonly sqlColumnName: string;
 }
@@ -530,11 +512,11 @@ export interface IdentityColumn {
  * original row ids, regardless of its growth-class annotation above or its generated column width). */
 export function collectIdentityColumns(): IdentityColumn[] {
   const out: IdentityColumn[] = [];
-  for (const { exportName, table } of collectCoreTables()) {
+  for (const { table } of collectCoreTables()) {
     const cfg = getTableConfig(table);
     for (const col of coreColumnsOf(cfg)) {
       const isAutoIncrementPk = Boolean(col.primary) && Boolean((col as unknown as { autoIncrement?: boolean }).autoIncrement);
-      if (isAutoIncrementPk) out.push({ exportName, sqlTableName: cfg.name, sqlColumnName: col.name });
+      if (isAutoIncrementPk) out.push({ sqlTableName: cfg.name, sqlColumnName: col.name });
     }
   }
   return out;
