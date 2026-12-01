@@ -136,7 +136,7 @@ export function createDeployConfigKit(): DeployConfigKit {
  *    `REQUIRED_SECRETS` update this comment failed to anticipate.
  * 3. `hasAlwaysOnAnalyticsStub` ("always-enabled-analytics-stub") — `boot-readiness-gate.ts`:
  *    hardcoded `false`, unconditionally (ADR-046 Phase 1's analytics slice wired the durable
- *    `SqliteBufferSink` for every composition root). No env var gates it today either — nothing for
+ *    `SqlBufferSink` for every composition root). No env var gates it today either — nothing for
  *    this list to declare.
  * 4. `hasDefaultOwnerPassword` ("default-owner-password") — `boot-readiness-gate.ts`:
  *    `(process.env.TOVU_ADMIN_PASSWORD ?? DEFAULT_OWNER_PASSWORD) === DEFAULT_OWNER_PASSWORD`. Boot-

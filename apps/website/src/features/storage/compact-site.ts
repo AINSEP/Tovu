@@ -14,7 +14,7 @@ export async function compactStoppedSite(
     open: Parameters<typeof convertToIncrementalVacuum>[0]["open"];
     markerStore: (required: { opsDir: string; lease: { isHeld(): boolean } }) => ReturnType<typeof compactionMarkerStore>;
     fs: SqliteCompactionFs & Pick<typeof files, "lstat" | "realpath">;
-    copyMutex: Pick<CopyCoordinator, "withCopyPublication">;
+    copyMutex: Pick<CopyCoordinator, "runExclusive">;
     convert: typeof convertToIncrementalVacuum;
     now: () => number;
   },
@@ -35,7 +35,7 @@ export async function compactStoppedSite(
         results.push({ name, outcome: { status: "deferred", reason: "needs-attention", message: "The database file is linked or is not a plain file; nothing was changed." } });
         continue;
       }
-      const outcome = await copyMutex.withCopyPublication({ opsDir: path.dirname(filePath), work: () => convert({
+      const outcome = await copyMutex.runExclusive({ opsDir: path.dirname(filePath), work: () => convert({
         filePath, open, marker: markers.forDatabase({ name }, {}), holdsRunningLease: lease.isHeld, fs, now,
       }, {}) });
       results.push({ name, outcome });

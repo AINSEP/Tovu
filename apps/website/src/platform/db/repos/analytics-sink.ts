@@ -10,8 +10,8 @@ import type { AnalyticsEventsTable } from "../content-database.generated.js";
  * @file ADR-046 Phase 1 (final capability slice) — THE durable adapter for `AnalyticsSinkPort`: one
  * Kysely query body for every dialect (storage plan §4, ADR-066); ADR-006 rule-of-two "second
  * adapter" half, Jini's `LocalBufferSink` (via `analytics/jini-adapters.ts`) is the first.
- * `sqlite/analytics-sink.sqlite.ts` is the thin subclass the composition root builds from the
- * content db handle. This durably persists the raw ingest buffer that `LocalBufferSink` only held
+ * The composition root supplies the content kernel. This durably persists the raw ingest buffer
+ * that `LocalBufferSink` only held
  * in a process-local array — the exact gap ADR-046's debate/capability-inventory flagged
  * (the former LocalBufferSink durability misreport is now fixed).
  *

@@ -780,7 +780,7 @@ export interface ObservabilityDeps {
  */
 export interface AnalyticsDeps {
   /** Analytics ingest buffer (ADR-035 ingest-only stage; no rollup yet). ADR-046 Phase 1: durable
-   * in real composition (`SqliteBufferSink`), in-memory in hermetic composition (Jini LocalBufferSink via the host adapter). */
+   * in real composition (`SqlBufferSink`), in-memory in hermetic composition (Jini LocalBufferSink via the host adapter). */
   analyticsSink: AnalyticsSinkPort;
   /**
    * Public beacon configuration (`analytics/config.settings.ts`'s

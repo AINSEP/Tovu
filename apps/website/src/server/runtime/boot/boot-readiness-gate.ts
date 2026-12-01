@@ -57,7 +57,7 @@ export async function runProductionReadinessGateOrExit(): Promise<void> {
       // origin+egress-allowlist unconditionally, with no env-var escape hatch, so this check cannot
       // yet distinguish a real deploy from a dev one. A disclosed gap, not fixed here.
       hasLocalhostEgressAllowance: false,
-      // ADR-046 analytics durability: the real composition wires the durable SqliteBufferSink.
+      // ADR-046 analytics durability: the real composition wires the durable SqlBufferSink.
       hasAlwaysOnAnalyticsStub: false,
       // True when `TOVU_ADMIN_PASSWORD` is unset or still equal to `DEFAULT_OWNER_PASSWORD` — the
       // exact literal `identity/wiring.ts`'s `buildIdentityRouteDeps()` falls back to when seeding

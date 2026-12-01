@@ -18,7 +18,7 @@ import type { compositionProjectKeys } from "./project-keys.js";
 import { POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
 import { TELEMETRY_TEST_ERROR_MESSAGE } from "#src/features/observability/test-error-message";
 import { SINGLE_HOP_HTTPS_EGRESS_POLICY } from "#src/platform/http/egress-policies";
-import { SqliteBufferSink } from "#src/platform/db/sqlite/analytics-sink.sqlite";
+import { SqlBufferSink } from "#src/platform/db/repos/analytics-sink";
 import { SqliteChangeSetRepo } from "#src/platform/db/sqlite/change-set-repo.sqlite";
 import { captureOutboxTraceParent } from "#src/contracts/core/events/outbox-trace-parent";
 import { bindForgetRemovedEntity } from "@jini-ai/cms/trash";
@@ -187,7 +187,7 @@ export function routeDepsProviderAnalytics(required: RouteDepsProviderAnalyticsR
     // ADR-046 Phase 1 (final capability slice): analytics ingest buffer is durable — survives a
     // restart, closing the `LocalBufferSink.capabilities().durable` misreport the capability
     // inventory flagged.
-    analyticsSink: new SqliteBufferSink({ db: kernel, workspaceId: workspaceId }),
+    analyticsSink: new SqlBufferSink({ kernel, workspaceId }),
     analyticsConfig: createSettingsAnalyticsConfig({ settingsRepo }),
     // Vendor forwarders + `beforeIngest` hooks from Agent Plugins (`.cloud-coord/analytics-DESIGN.md`).
     // The durable sink above stays the primary; `core.analytics.sink` = "local" (default) forwards nowhere.

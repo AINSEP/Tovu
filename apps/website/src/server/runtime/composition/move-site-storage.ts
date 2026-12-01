@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { copyPgStore, type CopiedTable, nonEmptyTables } from "#src/platform/db/site-store-copy";
+import type { CopiedTable } from "@jini-ai/db/kernel/store-copy";
+import { copyPgStore, nonEmptyTables } from "#src/platform/db/site-store-copy";
 import { openPgliteKernel } from "#src/platform/db/kernel/drivers/pglite";
 import { acquireOwnerLock, PgliteOwnerLockedError } from "#src/platform/db/kernel/drivers/pglite-owner";
 import { openPostgresKernel, storageOps } from "#src/platform/db/kernel/index";

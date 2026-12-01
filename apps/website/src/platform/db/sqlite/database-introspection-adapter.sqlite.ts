@@ -267,19 +267,17 @@ export class SqliteDatabaseIntrospectionAdapter implements DatabaseIntrospection
     if (this.kernel.dialect === "postgres") return this.readAppliedPostgresSnapshot({ journal });
     if (!(await this.migrationsTableExists())) return null;
 
-    let latest: { hash: string; created_at: number | string } | undefined;
+    let latest: { created_at: number | string } | undefined;
     try {
-      [latest] = await this.kernel.query<{ hash: string; created_at: number | string }>(
-        sql`SELECT hash, created_at FROM ${sql.table(DRIZZLE_MIGRATIONS_TABLE)} ORDER BY created_at DESC LIMIT 1`
+      [latest] = await this.kernel.query<{ created_at: number | string }>(
+        sql`SELECT created_at FROM ${sql.table(DRIZZLE_MIGRATIONS_TABLE)} ORDER BY created_at DESC LIMIT 1`
       );
     } catch {
       return null;
     }
     if (!latest) return null;
 
-    // Postgres returns a bigint column as a string.
-    const createdAt = Number(latest.created_at);
-    const matchingEntry = journal?.entries.find((entry) => entry.when === createdAt);
+    const matchingEntry = journal?.entries.find((entry) => entry.when === Number(latest.created_at));
     return matchingEntry ? { version: matchingEntry.idx, tag: matchingEntry.tag } : null;
   }
 

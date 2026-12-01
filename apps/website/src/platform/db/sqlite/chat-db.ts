@@ -3,6 +3,7 @@ import type { SqliteSyncOpener } from "@jini-ai/core/contracts/storage";
 import { openNativeSqlite } from "../kernel/drivers/sqlite.js";
 
 import { sqliteKernel } from "@jini-ai/db/kernel/sqlite";
+import { openSqliteConnection } from "@jini-ai/db/sqlite";
 import { SQLITE_CHAT_STATEMENTS } from "../migrations/chat/0001_sqlite_chat_tables.js";
 import { chatPinnedStatements } from "../migrations/chat/0004_chat_pinned.js";
 import { activeRunIndexStatement } from "../migrations/chat/0003_active_run_index.js";
@@ -29,15 +30,10 @@ import { migrateChatDatabase } from "../migrations/index.js";
  */
 
 /** Opens (or creates) `chat.db` with the pragmas `content-db.ts` sets — no schema, no write. */
-export interface ChatDbOpenOptions { readonly open?: SqliteSyncOpener<NativeSqliteDatabase> }
+interface ChatDbOpenOptions { readonly open?: SqliteSyncOpener<NativeSqliteDatabase> }
 
 function openChatConnection({ filePath }: { filePath: string }, { open = openNativeSqlite }: ChatDbOpenOptions = {}): NativeSqliteDatabase {
-  const sqlite = open(filePath, {});
-  sqlite.pragma("journal_mode = WAL");
-  // Required for `ai_chat_messages`' and `assistant_agent_sessions`' `ON DELETE CASCADE` to fire.
-  sqlite.pragma("foreign_keys = ON");
-  sqlite.pragma("busy_timeout = 5000");
-  return sqlite;
+  return openSqliteConnection({ filePath, open: ({ filePath }, _options = {}) => open(filePath, {}) });
 }
 
 /**

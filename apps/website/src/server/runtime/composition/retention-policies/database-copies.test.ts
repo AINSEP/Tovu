@@ -54,7 +54,7 @@ test("a pass waits for backup publication", async t => {
   const opsDir = await opsFixture(t, [1, 2, 3, 4, 5, 6, 7]);
   const mutex = createCopyCoordinator({}, {});
   let publish!: () => void;
-  const published = mutex.withCopyPublication({ opsDir, work: () => new Promise<void>(resolve => { publish = resolve; }) }, {});
+  const published = mutex.runExclusive({ opsDir, work: () => new Promise<void>(resolve => { publish = resolve; }) }, {});
   const sweep = policyFor(opsDir, { mutex }).sweep({ now: 0 });
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal((await names(opsDir)).length, 7, "nothing is removed while a copy is being published");
@@ -132,7 +132,7 @@ test("an abort between ops folders stops the pass before the next folder", async
 test("migration callback uses pruneMigrationCopies", () => {
   const contentDb = readFileSync(new URL("../../../../platform/db/sqlite/content-db.ts", import.meta.url), "utf8");
   assert.match(contentDb, /onBackupComplete:[\s\S]*?pruneMigrationCopies\(/);
-  assert.match(contentDb, /withCopyPublication\(\{ opsDir[\s\S]*?migrateContentDatabase/);
+  assert.match(contentDb, /runExclusive\(\{ opsDir[\s\S]*?migrateContentDatabase/);
   assert.doesNotMatch(contentDb, /pruneDatabaseCopies/);
   const policy = readFileSync(new URL("./database-copies.ts", import.meta.url), "utf8");
   assert.match(policy, /runExclusive\([\s\S]*?pruneMigrationCopies\(/);
