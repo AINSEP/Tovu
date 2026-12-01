@@ -147,6 +147,24 @@ describe("registerAdminWebMcpTool", () => {
     expect(result).toBe("planned");
   });
 
+  it("a registered publish tool rejects with an actionable error when its admin executor is missing", async () => {
+    act(() => browserAgentSettingsPort.setEnabled({ enabled: true }));
+    const registerTool = vi.fn<(tool: WebMcpToolRegistration) => void>();
+    const controller = new AbortController();
+
+    registerAdminWebMcpTool(
+      { executors: {}, signal: controller.signal },
+      { modelContext: { registerTool } },
+    );
+
+    expect(registerTool).toHaveBeenCalledTimes(1);
+    const [registration] = registerTool.mock.calls[0]!;
+    expect(registration.name).toBe("admin.publish_content");
+    await expect(registration.execute({ types: ["page"] })).rejects.toStrictEqual(
+      new Error("WebMCP admin executor is missing"),
+    );
+  });
+
   it("forwards the caller's abort signal to the host", () => {
     const registerTool = vi.fn();
     const executors = { "admin.": vi.fn() };
