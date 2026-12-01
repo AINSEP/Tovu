@@ -39,8 +39,10 @@ function harness(overrides: Partial<DurableRun> = {}) {
   const settlements: Parameters<RecoveryPorts["settle"]>[0][] = [];
   const canceled: string[] = [];
   const probes: string[] = [];
+  // These fixture reads share one snapshot; recovery exercises it through load.
+  const load = async (_required: object, _optional?: object) => current;
   const store: DurableRunStore = {
-    async load() { return current; }, async find() { return current; }, async accept() { return current; },
+    load, find: load, accept: load,
     async advance({ run, nextRunId, events, now }) {
       if (!current || current.runId !== run.runId || current.cancelReason) return false;
       current = { ...current, runId: nextRunId, recoveryCount: current.recoveryCount + 1, attemptStartedAt: now,
@@ -49,7 +51,7 @@ function harness(overrides: Partial<DurableRun> = {}) {
       return true;
     },
     async cancel({ reason }) { if (current) current = { ...current, cancelReason: reason }; },
-    async cancelPending() { return current; },
+    cancelPending: load,
     async captureSession() { return true; }, async clearSession() {}, async guardTool() { return "allowed"; }, async completeTool() {},
     async recoveryClock() {},
   };
@@ -334,3 +336,30 @@ test("run acceptance removes pasted credentials before the durable store sees it
   assert.equal(captured.includes(secret), false);
   assert.deepEqual(JSON.parse(captured), { prompt: "Save [token removed] please", conversationId: "chat", secretRedacted: true });
 });
+
+for (const change of ["delete", "cancel"] as const) {
+  test(`${change} during a pending recovery probe prevents a continuation launch`, async () => {
+    const h = harness();
+    let reached!: () => void, release!: (probe: RunProbe) => void;
+    const probing = new Promise<void>(resolve => { reached = resolve; });
+    const gate = new Promise<RunProbe>(resolve => { release = resolve; });
+    const recovery = createDurableRecovery({ ...h.ports, probe: async () => { reached(); return gate; } }, {});
+    const pending = recovery.recover({ messageId: "answer", trigger: "browser" }, {});
+    let decision: Awaited<typeof pending> | undefined;
+    try {
+      await probing;
+      if (change === "delete") h.deleteBinding();
+      else await h.store.cancel({ runId: "old", reason: "user-stop" }, {});
+    } finally { release("dead"); decision = await pending; }
+    assert.equal(decision, change === "delete" ? "gone" : "finalized");
+    assert.deepEqual(h.launches, []);
+    if (change === "delete") assert.equal(h.run(), null);
+    else {
+      assert.equal(h.run()!.cancelReason, "user-stop");
+      assert.equal(h.run()!.runId, "old");
+      assert.equal(h.run()!.recoveryCount, 0);
+      assert.equal(h.run()!.message.content, INCIDENT_PARTIAL);
+      assert.equal(h.run()!.message.runStatus, "canceled");
+    }
+  });
+}

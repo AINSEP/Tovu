@@ -29,6 +29,9 @@ type JiniDeps = ReturnType<typeof toJiniFederationDeps>;
 const DENIED = "principal 'owner' is not authorized for 'admin.integrations.manage' (denied)";
 const schema = { type: "object" };
 
+// Construction-only cases share the same stateless port exercised by the permission-gate test.
+const allowAuthorization: FederationDeps["authorize"] = async (_required, _optional = {}) => ({ allowed: true, reason: "matched" });
+
 function config(names: string[], extra: Partial<FederatedMcpConnectionConfig> = {}): FederatedMcpConnectionConfig {
   return {
     connectionId: "conn", label: "Conn", allowedToolNames: names, writeAllowedToolNames: names,
@@ -84,7 +87,7 @@ const confirming: HostConfirm = async () => ({ confirmed: true });
 // ---- toJiniFederationDeps ---------------------------------------------------------------------
 
 test("toJiniFederationDeps binds Tovu's messages, the EXTERNAL_MCP code and the workspace as Jini scope", () => {
-  const jini = toJiniFederationDeps({ deps: { workspaceId: "ws", authorize: async () => ({ allowed: true, reason: "matched" }) } });
+  const jini = toJiniFederationDeps({ deps: { workspaceId: "ws", authorize: allowAuthorization } });
   assert.equal(jini.messages, tovuFederationMessages);
   assert.equal(jini.errorCode, "EXTERNAL_MCP");
   assert.equal(jini.scope, "ws");
@@ -92,7 +95,7 @@ test("toJiniFederationDeps binds Tovu's messages, the EXTERNAL_MCP code and the 
 
 test("toJiniFederationDeps' permission gate asks the CMS evaluator about the principal, permission and entity", async () => {
   const seen: AuthorizeRequest[] = [];
-  const jini = toJiniFederationDeps({ deps: { workspaceId: "ws", authorize: async (request) => { seen.push(request); return { allowed: true, reason: "matched" }; } } });
+  const jini = toJiniFederationDeps({ deps: { workspaceId: "ws", authorize: async (request) => { seen.push(request); return allowAuthorization(request); } } });
   await jini.permissionGate({ context: context({}), permission: "perm.x", entityType: "kind", entityId: "conn" }, { scope: "ws" });
   assert.deepEqual(seen, [{ principalId: "owner", permission: "perm.x", workspaceId: "ws", entityType: "kind", entityId: "conn" }]);
 });
@@ -106,7 +109,7 @@ test("toJiniFederationDeps' permission gate refuses a denied principal with the 
 });
 
 test("toJiniFederationDeps omits the liveness and confirmation ports the host did not wire", () => {
-  const jini: JiniDeps = toJiniFederationDeps({ deps: { workspaceId: "ws", authorize: async () => ({ allowed: true, reason: "matched" }) } });
+  const jini: JiniDeps = toJiniFederationDeps({ deps: { workspaceId: "ws", authorize: allowAuthorization } });
   assert.equal("assertConnectionUsable" in jini, false);
   assert.equal("confirmCall" in jini, false);
 });
@@ -114,7 +117,7 @@ test("toJiniFederationDeps omits the liveness and confirmation ports the host di
 test("toJiniFederationDeps forwards the liveness gate as (connectionId, call)", async () => {
   const seen: Array<[string, FederatedCallTarget]> = [];
   const call: FederatedCallTarget = { remoteName: "x", declaredAnnotations: undefined, origin: undefined };
-  const jini = toJiniFederationDeps({ deps: { workspaceId: "ws", authorize: async () => ({ allowed: true, reason: "matched" }),
+  const jini = toJiniFederationDeps({ deps: { workspaceId: "ws", authorize: allowAuthorization,
     assertConnectionUsable: (connectionId, target) => { seen.push([connectionId, target]); } } });
   await jini.assertConnectionUsable!({ connectionId: "conn", call });
   assert.deepEqual(seen, [["conn", call]]);
@@ -122,14 +125,14 @@ test("toJiniFederationDeps forwards the liveness gate as (connectionId, call)", 
 
 test("toJiniFederationDeps rethrows a live auth failure unchanged when the host wires no onAuthFailed", async () => {
   const error = new McpAuthFailedError({ message: "401 from remote" });
-  const jini = toJiniFederationDeps({ deps: { workspaceId: "ws", authorize: async () => ({ allowed: true, reason: "matched" }) } });
+  const jini = toJiniFederationDeps({ deps: { workspaceId: "ws", authorize: allowAuthorization } });
   await assert.rejects(jini.onAuthFailed!({ connectionId: "conn", error }), (thrown: unknown) => thrown === error);
 });
 
 test("toJiniFederationDeps hands a live auth failure to onAuthFailed, whose error replaces it", async () => {
   const error = new McpAuthFailedError({ message: "401 from remote" });
   const seen: Array<[string, McpAuthFailedError]> = [];
-  const jini = toJiniFederationDeps({ deps: { workspaceId: "ws", authorize: async () => ({ allowed: true, reason: "matched" }),
+  const jini = toJiniFederationDeps({ deps: { workspaceId: "ws", authorize: allowAuthorization,
     onAuthFailed: async ({ connectionId, error }) => { seen.push([connectionId, error]); throw new Error("reauthorize conn"); } } });
   await assert.rejects(jini.onAuthFailed!({ connectionId: "conn", error }), { message: "reauthorize conn" });
   assert.deepEqual(seen, [["conn", error]]);
@@ -138,7 +141,7 @@ test("toJiniFederationDeps hands a live auth failure to onAuthFailed, whose erro
 test("toJiniFederationDeps forwards confirmation as (context, request) and returns the host's outcome", async () => {
   const seen: Array<[ToolExecutionContext, FederatedCallConfirmationRequest]> = [];
   const outcome: FederatedCallConfirmationOutcome = { confirmed: false, result: { cancelled: true } };
-  const jini = toJiniFederationDeps({ deps: { workspaceId: "ws", authorize: async () => ({ allowed: true, reason: "matched" }),
+  const jini = toJiniFederationDeps({ deps: { workspaceId: "ws", authorize: allowAuthorization,
     confirmCall: async (ctx, request) => { seen.push([ctx, request]); return outcome; } } });
   const ctx = context({});
   const request = jiniRequest();
@@ -304,7 +307,7 @@ test("federateSession enumerates the session once and registers through the host
   let listings = 0;
   const session = new InMemoryMcpSession({ tools: [] }, { onListTools: async () => { listings++; return [publisher]; } });
   const result = await federateSession({ session, config: config(["action"]), nativeToolIds: new Set(),
-    deps: { workspaceId: "ws", authorize: async () => ({ allowed: true, reason: "matched" }) } });
+    deps: { workspaceId: "ws", authorize: allowAuthorization } });
   assert.equal(listings, 1);
   assert.deepEqual(result.registrations.map((registration) => [registration.descriptor.id, registration.descriptor.readOnly]), [["mcp__conn__action", false]]);
   assert.deepEqual(result.report.admitted.map((tool) => tool.remoteName), ["action"]);

@@ -4,6 +4,8 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { resolveMcpJsonInjection } from "../mcp-injection.js";
+import { createFetchMcpHttpExchange, type McpSessionPort } from "@jini-ai/mcp/federation";
+import { connectMcpHttpSession } from "../mcp-federation/adapter.http.js";
 
 // Located independently of the code under test: walk from this file to the repo's own
 // node_modules link rather than going through `require.resolve`.
@@ -150,4 +152,41 @@ test("an explicitly false HTTP session capability refuses preparation before min
   assert.deepEqual(minted, []);
   assert.equal(injection.command, "/node");
   assert.deepEqual(injection.args, [SERVE_JS]);
+});
+
+test("the installed HTTP bridge retains a session and authenticates it with its listener credential", { timeout: 5_000 }, async () => {
+  const minted: string[] = [];
+  const injection = resolveMcpJsonInjection({ daemonUrl: "http://127.0.0.1:9", mintRunCredential: runId => {
+    minted.push(runId);
+    return "run-callback-credential";
+  } });
+  // With no startup tool IDs, assembly needs no daemon I/O; the real listener still serves MCP.
+  const endpoint = await injection.prepareHttp!({ runId: "run-in-process" });
+  let session: McpSessionPort | undefined;
+  try {
+    const refused = await fetch(endpoint.url, { method: "POST", headers: { Authorization: "Bearer run-callback-credential" } });
+    assert.equal(refused.status, 403);
+    await refused.text();
+    const exchange = createFetchMcpHttpExchange({ fetch });
+    const sent: Parameters<typeof exchange.send>[0][] = [];
+    const sessions: string[] = [];
+    session = await connectMcpHttpSession({ spec: { url: endpoint.url, headers: { authorization: `Bearer ${endpoint.token}` } },
+      requestTimeoutMs: 2_000, exchange: { send: async (required, optional) => {
+        sent.push(required);
+        const response = await exchange.send(required, optional);
+        if (response.sessionId) sessions.push(response.sessionId);
+        return response;
+      } },
+    });
+    const tools = await session.listTools();
+    assert.equal(tools.some(tool => tool.name === "execute_delegated_tool"), true);
+    assert.equal(tools.some(tool => tool.name === "execute_readonly_delegated_tool"), true);
+    assert.deepEqual((await session.listTools()).map(tool => tool.name), tools.map(tool => tool.name));
+    assert.match(sessions[0]!, /^[0-9a-f-]{36}$/i);
+    assert.deepEqual(sent.map(request => request.headers["mcp-session-id"]), [undefined, sessions[0], sessions[0], sessions[0]]);
+    assert.deepEqual(minted, ["run-in-process"]);
+  } finally {
+    try { await session?.close({}); }
+    finally { await endpoint.close({}); }
+  }
 });

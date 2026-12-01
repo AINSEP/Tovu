@@ -134,3 +134,35 @@ test("withPageContextBlock puts the screen block in front of the newest user mes
   assert.equal(result[2]!.content, `${buildPageContextPromptBlock({ context: context })}\n\nchart my content`);
   assert.equal(withPageContextBlock({ messages, pageContext: undefined }), messages);
 });
+
+for (const field of ["kind", "id", "title"] as const) {
+  for (const value of [undefined, null, "", 0, false, {}, []]) {
+    test(`an entry with invalid ${field} ${JSON.stringify(value)} is dropped without losing the screen`, () => {
+      const entry = { kind: "page", id: "entry-1", title: "About us", [field]: value };
+      assert.deepEqual(readRunPageContext({ value: { path: "/pages/entry-1", section: "pages", entry } }), {
+        path: "/pages/entry-1", section: "pages",
+      });
+    });
+  }
+}
+
+test("optional entry fields are independently retained or omitted", () => {
+  const entry = { kind: "post", id: "post-1", title: "Release notes" };
+  for (const extra of [{ slug: "/release-notes" }, { status: "draft" }]) {
+    assert.deepEqual(readRunPageContext({ value: { path: "/posts/post-1", section: "posts", entry: { ...entry, ...extra } } }), {
+      path: "/posts/post-1", section: "posts", entry: { ...entry, ...extra },
+    });
+  }
+  assert.deepEqual(readRunPageContext({ value: {
+    path: "/posts/post-1", section: "posts", entry: { ...entry, slug: "", status: 1 },
+  } }), { path: "/posts/post-1", section: "posts", entry });
+});
+
+test("context is not appended to an empty history or an assistant answer even when folders were picked", () => {
+  const pageContext = { path: "/pages", section: "pages" };
+  const empty: { role: string; content: string }[] = [];
+  const answered = [{ role: "user", content: "Earlier" }, { role: "assistant", content: "The answer" }];
+  assert.equal(withPageContextBlock({ messages: empty, pageContext, folders: ["/picked"] }), empty);
+  assert.equal(withPageContextBlock({ messages: answered, pageContext, folders: ["/picked"] }), answered);
+  assert.deepEqual(answered, [{ role: "user", content: "Earlier" }, { role: "assistant", content: "The answer" }]);
+});

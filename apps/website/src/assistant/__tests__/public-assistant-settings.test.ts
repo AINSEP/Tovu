@@ -251,3 +251,20 @@ test("a non-boolean public switch cannot mutate a valid widget selection in the 
     assert.deepEqual(await getPublicAssistantSettings(deps, { workspaceId: WORKSPACE }), { publicEnabled: true, widget: "react" });
   }
 });
+
+test("an unrecognised stored widget falls back to React without turning off a saved public switch", async () => {
+  const { settingsRepo, deps } = await withDefinitions();
+  await setPublicAssistantSettings(deps, { workspaceId: WORKSPACE, patch: { publicEnabled: true, widget: "vanilla" }, callerPrincipalId: "principal-1" });
+  assert.deepEqual(await getPublicAssistantSettings(deps, { workspaceId: WORKSPACE }), { publicEnabled: true, widget: "vanilla" });
+  const definition = (await settingsRepo.listActiveDefinitions({ workspaceId: WORKSPACE }))
+    .find(row => row.namespace === "site.assistant" && row.key === "widget");
+  assert.ok(definition);
+  let seq = 100;
+  for (const valueJson of [null, "Vanilla", "unknown", true, 1, {}]) {
+    // Bypass write validation to model a damaged or newer ledger value at the read boundary.
+    await settingsRepo.saveWorkspaceValue({ settingId: definition.settingId, scope: "workspace", workspaceId: WORKSPACE,
+      principalId: null, originPluginId: null, valueJson, state: "set", defVersion: definition.version,
+      seq: ++seq, updatedBy: "test", updatedAt: clock.nowIso() });
+    assert.deepEqual(await getPublicAssistantSettings(deps, { workspaceId: WORKSPACE }), { publicEnabled: true, widget: "react" });
+  }
+});

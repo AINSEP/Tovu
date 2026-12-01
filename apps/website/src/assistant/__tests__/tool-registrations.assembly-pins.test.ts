@@ -129,3 +129,24 @@ test("assembly without contributed registries retains the static assistant tools
   assert.ok(result.some(tool => tool.descriptor.id === "assistant_demo_choices"));
   assert.ok(result.some(tool => tool.descriptor.id === "tool_gaps_list"));
 });
+
+test("a contributed handler receives the caller's warm-server port through enrichment", async () => {
+  const catalog = contributions({});
+  const original = deps({});
+  const warmed: unknown[] = [];
+  const warmServer: NonNullable<AssistantToolRegistryDeps["warmServer"]> = async input => {
+    warmed.push(input);
+    return "https://warm-site.test/admin/";
+  };
+  original.warmServer = warmServer;
+  catalog.contributors.register({ contribution: { domain: "warm-port", risk: new Map(), build: enriched => [{
+    ...registration({ id: "pin_warm_port" }), handler: async () => enriched.warmServer!({ name: "other-site" }),
+  }] } });
+  const tool = buildAssistantToolRegistrations(original, { options: { contributions: catalog, includeContentReadCollapse: false } })
+    .find(tool => tool.descriptor.id === "pin_warm_port");
+  assert.ok(tool);
+  assert.equal(await tool.handler({ executionId: "warm-exec", principal: { id: "owner" }, run: { id: "warm-run" },
+    input: {}, signal: new AbortController().signal }), "https://warm-site.test/admin/");
+  assert.deepEqual(warmed, [{ name: "other-site" }]);
+  assert.equal(original.warmServer, warmServer);
+});

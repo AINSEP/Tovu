@@ -158,3 +158,45 @@ test("installed plugin replacement removes stale tools, preserves siblings and i
   assert.equal(invalidations, 1);
   assert.equal(extensions.federation.started, false);
 });
+
+test("installed discovery and refresh hooks stay live on the executor registry", async () => {
+  type LiveRegistry = ToolRegistry & { refreshInstalledSkills?: () => Promise<boolean>; refreshInstalledAgentPlugins?: () => Promise<void> };
+  const registry: LiveRegistry = createToolRegistry({});
+  const originalHas = registry.has, originalList = registry.list;
+  const queries: string[] = [];
+  const has: ToolRegistry["has"] = input => { queries.push(input.toolId); return originalHas(input); };
+  const list: ToolRegistry["list"] = input => originalList(input);
+  let pluginRefreshes = 0, invalidations = 0;
+  const refreshSkills = async () => { registry.register(readExtension({ id: "skill_live" })); return true; };
+  const refreshPlugins = async () => { pluginRefreshes++; };
+  const deps = testSiteLayoutContext({
+    workspaceId: "ws-hooks", authorize: async () => ({ allowed: true, reason: "matched" }),
+    postRepo: {}, pluginActivationRepo: {}, discoverPlugins: async () => [],
+    registerInstalled: async ({ registry: installed }: Parameters<AttachAssistantToolExtensionsDeps["registerInstalled"]>[0]) => {
+      const live = installed as typeof installed & Pick<LiveRegistry, "refreshInstalledSkills">;
+      assert.equal(live.refreshInstalledSkills, undefined);
+      assert.equal(installed.refreshInstalledAgentPlugins, undefined);
+      installed.has = has;
+      installed.list = list;
+      live.refreshInstalledSkills = refreshSkills;
+      installed.refreshInstalledAgentPlugins = refreshPlugins;
+      assert.equal(live.refreshInstalledSkills, refreshSkills);
+      assert.equal(installed.refreshInstalledAgentPlugins, refreshPlugins);
+      assert.equal(installed.has, has);
+      assert.equal(installed.list, list);
+    },
+    federation: { deps: { workspaceId: "ws-hooks", authorize: async () => ({ allowed: true, reason: "matched" }) },
+      resolveConnections: async () => [], onAdmitted: () => { invalidations++; } },
+  }) as unknown as AttachAssistantToolExtensionsDeps;
+  const extensions = attachAssistantToolExtensions({ registry, deps, log: "[live-hooks]" });
+  await extensions.installed;
+  assert.equal(await registry.refreshInstalledSkills!(), true);
+  queries.length = 0;
+  assert.equal(registry.has({ toolId: "skill_live" }), true);
+  assert.deepEqual(queries, ["skill_live"]);
+  assert.deepEqual(registry.list({}).map(tool => tool.id), ["skill_live"]);
+  await extensions.federation.reload();
+  assert.equal(pluginRefreshes, 1);
+  assert.equal(invalidations, 0, "a refresh with no registration changes must not invalidate discovery");
+  assert.deepEqual(registry.list({}).map(tool => tool.id), ["skill_live"]);
+});

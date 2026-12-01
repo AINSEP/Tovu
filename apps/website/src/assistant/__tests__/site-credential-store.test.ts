@@ -615,3 +615,28 @@ test("an explicitly supplied vault shares credential writes and clears across re
     apiKey: "other-vault-key-5678", provider: "google", baseUrl: null, model: "other-model",
   });
 });
+
+test("invalid credential patches preserve a configured key and all settings before any vault write", async () => {
+  const { deps, repo } = makeDeps();
+  const scope = { workspaceId: WORKSPACE };
+  await setSiteAssistantCredential(deps, { ...scope, apiKey: "preserved-key-4321", provider: "openai",
+    baseUrl: "https://provider.test/v1", model: "saved-model" });
+  const before = await repo.findByWorkspaceId(WORKSPACE);
+  const cases = [
+    { patch: { apiKey: "" }, message: "apiKey must not be empty — use DELETE to clear it" },
+    { patch: { apiKey: " \t\r\n" }, message: "apiKey must not be empty — use DELETE to clear it" },
+    { patch: { provider: false }, message: "provider must be a string" },
+    { patch: { baseUrl: null }, message: "baseUrl must be a string" },
+    { patch: { model: [] }, message: "model must be a string" },
+  ];
+  for (const { patch, message } of cases) {
+    await assert.rejects(setSiteAssistantCredential(deps, {
+      ...scope, ...patch,
+    } as unknown as Parameters<typeof setSiteAssistantCredential>[1]),
+    (error: unknown) => error instanceof SiteAssistantCredentialValidationError && error.message === message);
+    assert.deepEqual(await repo.findByWorkspaceId(WORKSPACE), before);
+    assert.deepEqual(await resolveSiteAssistantApiKey({ deps, input: scope }), {
+      apiKey: "preserved-key-4321", provider: "openai", baseUrl: "https://provider.test/v1", model: "saved-model",
+    });
+  }
+});
