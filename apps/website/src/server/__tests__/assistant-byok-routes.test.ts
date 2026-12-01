@@ -10,11 +10,13 @@ import { toWriteServiceDeps } from "../inbound/admin-http/routes/settings/shared
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
-import { mkdtemp } from "node:fs/promises";
+import { cp, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { resolveAgentPluginLayout } from "../../features/agent-plugins/layout.js";
-import { installAgentPlugin, recordBundledAgentPluginDigests } from "../../features/agent-plugins/lifecycle.js";
+import { createTovuAgentPluginLifecycle, explicitRootAgentPluginActivations, installAgentPlugin, recordBundledAgentPluginDigests } from "../../features/agent-plugins/lifecycle.js";
+import { bundledAgentPluginsDir } from "../../platform/site-dir/product-root.js";
+import { ASSISTANT_HOUSE_RULES } from "../../assistant/house-rules.js";
 import { forceRemove } from "../../features/agent-plugins/__tests__/fixtures/force-remove.js";
 
 import { createServer } from "node:http";
@@ -323,6 +325,42 @@ const BYOK_BODY = {
   messages: [{ role: "user", content: "What is this workspace called? Use your tool." }],
   byok: { protocol: "anthropic", apiKey: "sk-ant-test-fake-not-real", model: "claude-opus-4-8" },
 };
+
+test("BYOK sends house rules exactly once with how-tovu-works enabled or disabled", async t => {
+  const cwd = await mkdtemp(path.join(tmpdir(), "byok-house-rules-"));
+  t.after(() => forceRemove(cwd));
+  const sourceRoot = path.join(cwd, "bundled");
+  await cp(path.join(bundledAgentPluginsDir(), "how-tovu-works"), path.join(sourceRoot, "how-tovu-works"), { recursive: true });
+  const layout = resolveAgentPluginLayout({ siteDir: resolveSiteRoot({ env: {}, cwd }) }, { env: {} });
+  const deps = createRouteDeps();
+  deps.agentPluginLayout = layout;
+  const lifecycle = createTovuAgentPluginLifecycle({ layout });
+  await lifecycle.seedBundledAgentPlugins({ layout, workspaceId: deps.workspaceId, sourceRoot });
+  const { baseUrl, cookie } = await bootAuthenticated(createApp(deps), t);
+  assert.ok(ASSISTANT_HOUSE_RULES);
+  let calls = 0;
+  const providerUrl = await stubProvider(t, (_count, body) => {
+    calls++;
+    const system = String(body.system);
+    assert.ok(system.startsWith(ASSISTANT_HOUSE_RULES + "\n\n"));
+    assert.equal(system.split(ASSISTANT_HOUSE_RULES).length - 1, 1);
+    return sseBody(messageStart(), textBlock(0, "Done."), messageDelta("end_turn"), messageStop());
+  });
+  for (const enabled of [true, false]) {
+    await explicitRootAgentPluginActivations.setAgentPluginActivation({
+      workspaceRoot: layout.forWorkspace({ workspaceId: deps.workspaceId }).root,
+      pluginId: "how-tovu-works", enabled, actor: "test-owner",
+    });
+    const response = await postByokTurn(baseUrl, cookie, {
+      ...BYOK_BODY, byok: { ...BYOK_BODY.byok, baseUrl: providerUrl }, pluginRefIds: ["how-tovu-works"],
+    });
+    assert.equal(response.status, 200);
+    const frames = parseSseFrames(await response.text());
+    assert.equal(frames.some(frame => frame.event === "error"), false);
+    assert.ok(frames.some(frame => frame.event === "end"));
+  }
+  assert.equal(calls, 2);
+});
 
 for (const missing of [false, true]) {
   test(`${BYOK_TURN_PATH} honours explicit plugin picks${missing ? ' and skips failed picks with one notice' : ' without a relevance match'}`, async t => {

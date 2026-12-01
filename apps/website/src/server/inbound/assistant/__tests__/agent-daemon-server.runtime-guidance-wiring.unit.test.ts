@@ -12,6 +12,7 @@ import { createToolRegistry } from "@jini-ai/core";
 import { agentCapabilities, getAgentDef } from "@jini-ai/agent-runtime";
 import type { AgentExecutorRunInput } from "@jini-ai/daemon";
 import { statementsFor, captureDaemonRun, daemonInitializer, evaluateDaemonExpression } from "./helpers/daemon-source.js";
+import { ASSISTANT_HOUSE_RULES } from "#src/assistant/house-rules";
 
 /**
  * @file Wiring proof for the per-person runtime preferences: evaluates the daemon's real
@@ -21,6 +22,17 @@ import { statementsFor, captureDaemonRun, daemonInitializer, evaluateDaemonExpre
  */
 
 type Overlay = { systemOverlay(input: { agentId: string; turnIndex: number }): string };
+
+test("every CLI launch prepends house rules once without loading how-tovu-works", async () => {
+  assert.ok(ASSISTANT_HOUSE_RULES);
+  for (const agentId of ["claude", "codex", "pi"]) {
+    for (const enabled of [false, true]) {
+      const { overlay } = await launchOverlay({ enabled, agentId, preferSubagents: false });
+      assert.ok(overlay.startsWith(ASSISTANT_HOUSE_RULES + "\n\n"));
+      assert.equal(overlay.split(ASSISTANT_HOUSE_RULES).length - 1, 1);
+    }
+  }
+});
 
 test("custom instructions append to the scope's live runtime guidance and clearing them restores the base overlay", () => {
   const assistantRuntimeGuidanceContext = new AsyncLocalStorage<AssistantRuntimeGuidanceInput>();

@@ -8,6 +8,7 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
 import { createRouteDeps } from "../../app.js";
 import { FEDERATION_TURN_WAIT_MS, SYSTEM_PREAMBLE, prepareByokTurnSetup } from "../assistant-byok-preflight.js";
 import type { ByokTurnContext } from "../assistant-byok-turn.js";
+import { ASSISTANT_HOUSE_RULES } from "#src/assistant/house-rules";
 
 // Direct calls into the turn setup: the abort controller is the turn's own, so each cancellation
 // window is entered deterministically instead of racing a real socket close.
@@ -51,6 +52,16 @@ async function setup({ body, toolSurface, abort = new AbortController() }: { bod
 }
 
 const userTurn = { messages: [{ role: "user", content: "Hello there" }] };
+
+test("BYOK prepends house rules once on every turn without any plugin surface", async () => {
+  assert.ok(ASSISTANT_HOUSE_RULES);
+  const { toolSurface } = surface({});
+  for (let turn = 0; turn < 2; turn++) {
+    const { result } = await setup({ body: userTurn, toolSurface });
+    assert.ok(result?.system.startsWith(ASSISTANT_HOUSE_RULES + "\n\n"));
+    assert.equal(result.system.split(ASSISTANT_HOUSE_RULES).length - 1, 1);
+  }
+});
 
 test("a surface with no ready promise goes straight to the bounded federation wait and the bare prompt", async () => {
   const { toolSurface, federationWaits } = surface({});

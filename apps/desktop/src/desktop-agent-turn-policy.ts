@@ -7,6 +7,8 @@ import {
 import type { AssistantCliPermissions } from "@tovu/contracts/assistant-subagents-policy";
 import type { HostSignals } from "@tovu/contracts/host-signals";
 import type { TurnAddressee } from "./desktop-agent-tools.ts";
+import { loadDesktopHouseRules } from "./desktop-house-rules.ts";
+import { prependAssistantHouseRules } from "../../website/src/platform/assistant-house-rules.ts";
 
 type Pad = Record<string, never>;
 type HostEnv = Readonly<Record<string, string | undefined>>;
@@ -70,9 +72,9 @@ function turnLocation(
 }
 
 function planTurn(
-  { input, scope, signals, workDir, hostEnv, access }: {
+  { input, scope, signals, workDir, hostEnv, access, houseRules }: {
     input: TurnInput; scope: TurnAddressee | null; signals: HostSignals; workDir: string; hostEnv: HostEnv;
-    access: Awaited<ReturnType<typeof resolveDesktopTurnAccess>>;
+    access: Awaited<ReturnType<typeof resolveDesktopTurnAccess>>; houseRules: string;
   },
   _optional: Pad = {},
 ): TurnPlan {
@@ -88,7 +90,7 @@ function planTurn(
       nativeToolAccess, nativeCapabilities, cliParity: nativeToolAccess,
       ...(parityEnv === undefined ? {} : { env: parityEnv }),
       disallowedTools: resolveAssistantDisallowedTools({ nativeToolAccess }, {}),
-      systemPromptOverlay: nativeToolAccess ? DESKTOP_SYSTEM_OVERLAY : RESTRICTED_OVERLAY,
+      systemPromptOverlay: prependAssistantHouseRules({ houseRules, prompt: nativeToolAccess ? DESKTOP_SYSTEM_OVERLAY : RESTRICTED_OVERLAY }),
     },
   };
 }
@@ -96,14 +98,16 @@ function planTurn(
 /** Bind the product's prompts, host facts and permissions to the generic per-turn contract. */
 export function bindDesktopTurnPolicy(
   { hostEnv, resolveSignals, ...readers }: TurnReaders & { hostEnv: HostEnv; resolveSignals: (required: { env: HostEnv }, optional?: Pad) => HostSignals },
-  _optional: Pad = {},
+  { loadHouseRules = loadDesktopHouseRules }: { loadHouseRules?: typeof loadDesktopHouseRules } = {},
 ): TurnPolicy {
+  // owner decision 2026-11-30: read at host boot, then reuse across all turns and CLI selections.
+  const houseRules = loadHouseRules({ env: hostEnv });
   return {
     snapshotScope: ({ scope }, _optional = {}) => scope === null ? null : { ...scope },
     readSignals: (_required, _optional = {}) => resolveSignals({ env: hostEnv }),
     plan: async ({ input, scope, signals, workDir }, _optional = {}) => {
       const access = await resolveDesktopTurnAccess({ ...readers, agentId: input.agentId, addressee: scope, hostEnv, hostSignals: signals });
-      return planTurn({ input, scope, signals, workDir, hostEnv, access });
+      return planTurn({ input, scope, signals, workDir, hostEnv, access, houseRules });
     },
   };
 }

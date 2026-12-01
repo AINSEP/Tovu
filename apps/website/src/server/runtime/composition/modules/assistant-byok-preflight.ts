@@ -10,6 +10,8 @@ import type { RouteDeps } from "#src/server/routes/types";
 import { ASSISTANT_CONTENT_EDIT_GUIDANCE } from "@tovu/contracts/assistant-content-guidance";
 import { PERMANENT_DELETE_GUIDANCE } from "#src/contracts/headless/index";
 import { CREDENTIAL_GUIDANCE } from "#src/assistant/credential-guidance";
+import { ASSISTANT_HOUSE_RULES } from "#src/assistant/house-rules";
+import { prependAssistantHouseRules } from "#src/platform/assistant-house-rules";
 import { SITE_GUIDE_POINTER } from "#src/assistant/site-guide-pointer";
 import { AttachmentUnavailableError, prepareByokMessageAttachments } from "#src/server/inbound/assistant/byok-message-attachments";
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
@@ -19,7 +21,8 @@ import type { ByokTurnContext } from "./assistant-byok-turn.js";
 /** Exported so `assistant-byok-routes.test.ts` can assert the exact composed `system` string against
  *  this same literal rather than duplicating it — see {@link resolveByokSystemPrompt}'s doc for the
  *  composition this constant is the fixed half of. */
-export const SYSTEM_PREAMBLE =
+// owner decision 2026-11-30: provider-direct turns bypass the daemon, so prefix their system too.
+export const SYSTEM_PREAMBLE = prependAssistantHouseRules({ houseRules: ASSISTANT_HOUSE_RULES, prompt:
   SITE_GUIDE_POINTER +
   ASSISTANT_CONTENT_EDIT_GUIDANCE +
   "You are the Tovu admin assistant, running with the operator's own AI provider key (BYOK mode). " +
@@ -27,8 +30,8 @@ export const SYSTEM_PREAMBLE =
   "Keep replies short and direct: lead with the answer, skip preamble and skip restating the " +
   "request. Use headers, lists, or tables only when they carry real structure. Give full detail " +
   "when asked, and never trade correctness for brevity — error text, failing output, and " +
-  "confirmations for destructive actions keep their full content. " +
-  "Only call tools that exist in your tool list; never invent one. " + CREDENTIAL_GUIDANCE + " " + PERMANENT_DELETE_GUIDANCE;
+  "permanent-delete confirmations keep their full content. " +
+  "Only call tools that exist in your tool list; never invent one. " + CREDENTIAL_GUIDANCE + " " + PERMANENT_DELETE_GUIDANCE });
 
 /** How long one BYOK turn waits on `ByokToolSurface.awaitFederation` before giving up and running
  *  with whatever tools are searchable so far — see that method's own doc for why the wait is bounded

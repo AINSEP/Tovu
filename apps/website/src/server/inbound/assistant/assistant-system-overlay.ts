@@ -1,5 +1,7 @@
 import { PERMANENT_DELETE_GUIDANCE } from "#src/contracts/headless/index";
 import { CREDENTIAL_GUIDANCE } from "#src/assistant/credential-guidance";
+import { ASSISTANT_HOUSE_RULES } from "#src/assistant/house-rules";
+import { prependAssistantHouseRules } from "#src/platform/assistant-house-rules";
 import { SITE_GUIDE_POINTER } from "#src/assistant/site-guide-pointer";
 import { TOOLS_FIRST_RULE, ASSISTANT_DISALLOWED_TOOLS } from "@tovu/contracts/assistant-native-fallbacks";
 import { ASSISTANT_CONTENT_EDIT_GUIDANCE } from "@tovu/contracts/assistant-content-guidance";
@@ -202,8 +204,8 @@ function overlayCatalogProtocol(nativeToolAccess: boolean): string {
     "Report only the live URLs the result verified. " +
     "Set overwrite:true only when the user explicitly asked to " +
     "replace live conflicts; report skipped and unverified items honestly. Give full detail when asked, and never trade " +
-    "correctness for brevity — error text, failing output, and confirmations for destructive " +
-    "actions keep their full content. Tovu exposes a purpose-built, " +
+    "correctness for brevity — error text, failing output, and permanent-delete confirmations " +
+    "keep their full content. Tovu exposes a purpose-built, " +
     "audited catalog of tools for every action that touches this site's actual content, users, " +
     "permissions, forms, database state, theme files, configuration, or on-screen rendering (drawing a chart, " +
     "form, or card live in the admin UI) — and equally for any outbound call to an external " +
@@ -308,12 +310,13 @@ function overlayRenderingAndAsking(nativeToolAccess: boolean): string {
  */
 export function buildBaseSystemOverlay({ bashProhibitionEnabled }: { bashProhibitionEnabled: boolean }, optional: { nativeToolAccess?: boolean; messageRelayEnabled?: boolean } = {}): string {
   const nativeToolAccess = optional.nativeToolAccess === true;
-  return (
+  // owner decision 2026-11-30: every CLI gets the boot-cached rules through Jini's prompt augmenter.
+  return prependAssistantHouseRules({ houseRules: ASSISTANT_HOUSE_RULES, prompt:
     SITE_GUIDE_POINTER +
     ASSISTANT_CONTENT_EDIT_GUIDANCE +
     overlayCatalogProtocol(nativeToolAccess) +
     overlayBrowsingAndScope({ messageRelayEnabled: optional.messageRelayEnabled, nativeToolAccess }) +
     overlayFallbackPolicy({ nativeToolAccess, bashProhibitionEnabled }) +
     overlayRenderingAndAsking(nativeToolAccess)
-  );
+  });
 }

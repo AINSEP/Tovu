@@ -5,8 +5,41 @@ import { getAgentDef } from "@jini-ai/agent-runtime";
 import { readLoginShellEnvironment } from "@jini-ai/platform/child-environment";
 import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
 import { bindDesktopTurnPolicy, resolveDesktopTurnAccess } from "./desktop-agent-turn-policy.ts";
+import { loadAssistantHouseRules } from "../../website/src/platform/assistant-house-rules.ts";
 
 const local = { hosted: false, nativeToolsRestricted: false, labels: [] };
+
+test("desktop general chat caches house rules at boot and includes them once in every runtime's turn", async () => {
+  let reads = 0;
+  const policy = bindDesktopTurnPolicy({
+    hostEnv: {}, resolveSignals: () => local, readFullCliAccess: async () => false,
+    readLoginShellEnvironment: async () => assert.fail("disabled"),
+  }, { loadHouseRules: () => { reads++; return "Shared house rules"; } });
+  for (const agentId of ["claude", "codex", "pi"]) {
+    const plan = await policy.plan({ input: { agentId, prompt: "Hello" }, scope: null, signals: local, workDir: "/work" });
+    const overlay = plan.runOptions.systemPromptOverlay!;
+    assert.ok(overlay.startsWith("Shared house rules\n\n"));
+    assert.equal(overlay.split("Shared house rules").length - 1, 1);
+  }
+  assert.equal(reads, 1);
+});
+
+test("a missing house-rules file warns once and desktop general-chat runs still start", async () => {
+  const warnings: string[] = [];
+  const policy = bindDesktopTurnPolicy({
+    hostEnv: {}, resolveSignals: () => local, readFullCliAccess: async () => false,
+    readLoginShellEnvironment: async () => assert.fail("disabled"),
+  }, { loadHouseRules: () => loadAssistantHouseRules({
+    resolveBundledRoot: () => "/missing", readText: () => { throw new Error("ENOENT"); },
+    warn: message => warnings.push(message),
+  }) });
+  for (const agentId of ["claude", "codex"]) {
+    const plan = await policy.plan({ input: { agentId, prompt: "Hello" }, scope: null, signals: local, workDir: "/work" });
+    assert.match(plan.runOptions.systemPromptOverlay!, /Tovu desktop assistant/);
+  }
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0]!, /house rules.*continue/i);
+});
 
 function readAccess(
   input: Pick<Parameters<typeof resolveDesktopTurnAccess>[0], "addressee" | "hostEnv"> &

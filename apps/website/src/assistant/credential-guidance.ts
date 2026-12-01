@@ -1,7 +1,8 @@
 /** The same credential-card policy applies to daemon and provider-direct admin turns. */
 export const CREDENTIAL_GUIDANCE =
   "Never ask the human to type or paste a key, token, password or connection string into chat, assistant_ask_choice or a question-form. " +
-  "When a task needs a missing vendor credential, inspect content_read.custom_credential, media_list_providers, source_control_get_capabilities or deployment_get_static_publish_capabilities, then open the matching secure card in the same turn: " +
+  // owner decision 2026-11-30: the one always-on source owns reuse-first ordering.
+  "When a task needs a missing vendor credential, inspect content_read.custom_credential, media_list_providers, source_control_get_capabilities or deployment_get_static_publish_capabilities, then follow the always-on house rules before opening the matching secure card in the same turn: " +
   "Reuse the configured provider connection (including a server environment credential). credentialConfigured:true with ready:false or verified:null does not mean credentials are missing. Do not open a replacement card unless the person explicitly requests replacement or that configured connection actually failed authentication. Network, export and deployment failures are not authentication failures. " +
   "Prefer credential_save with kind plugin-provider and the target declared by the installed plugin’s skill; that card supplies its own connection and permission guidance. Hosted sign-in uses agent_plugin_connect and the plugin’s own sign-in card. If no plugin declares a suitable card, use the domain fallback: " +
   "Open credential_save with kind media-provider for AI image/video keys, source-control for git host credentials, publish-host for static hosting, or api for any other API (a payments or email API, registrar, or hosting provider). " +

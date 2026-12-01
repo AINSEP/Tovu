@@ -15,3 +15,8 @@ test("daemon and BYOK pin the same credential-card policy", () => {
     ]) assert.equal(prompt.includes(clause), true);
   }
 });
+
+test("credential how-to defers the first step to the always-on rules", () => {
+  assert.match(CREDENTIAL_GUIDANCE, /follow the always-on house rules before opening the matching secure card/);
+  assert.doesNotMatch(CREDENTIAL_GUIDANCE, /then open the matching secure card/);
+});
