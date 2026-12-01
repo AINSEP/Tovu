@@ -60,9 +60,9 @@ test("an AG-UI body is read to one visitor turn, or refused before any spend", (
   assert.deepEqual(read({ ...ids, messages: [{ role: "user", content: "x".repeat(11) }] }), { ok: false, status: 413, code: "TOO_LARGE", diagnostic: "message exceeds 10 characters" });
   const prior = { role: "assistant", content: "earlier" };
   assert.deepEqual(read({ ...ids, messages: [prior, { role: "user", content: "  hello " }] }),
-    { ok: true, message: "hello", rawHistory: [prior], turnId: null, wireIds: ids }, "no forwardedProps: no turn id");
+    { ok: true, message: "hello", rawHistory: [prior], turnId: null, attemptId: null, wireIds: ids }, "no forwardedProps: no turn id");
   assert.deepEqual(read({ ...ids, messages: [{ role: "user", content: "hello" }], forwardedProps: { turnId: "turn-9" } }),
-    { ok: true, message: "hello", rawHistory: [], turnId: "turn-9", wireIds: ids });
+    { ok: true, message: "hello", rawHistory: [], turnId: "turn-9", attemptId: null, wireIds: ids });
   assert.deepEqual(readVisitorChatInput({ body: null, wire: "legacy", readTurnId, maxMessageChars: 10 }),
     { ok: false, status: 400, code: "VALIDATION", diagnostic: "message must be a non-empty string" }, "a non-object legacy body");
 });
@@ -121,4 +121,18 @@ test("optional AG-UI fields are absent, not undefined, on the events handed to t
   assert.equal(Object.hasOwn(start, "parentMessageId"), false, "no open message: no parent key");
   const error = raw.find((event) => event.type === "RUN_ERROR")!;
   assert.equal(Object.hasOwn(error, "code"), false, "an uncoded error carries no code key");
+});
+
+test("attempt identity normalizes from both wires without trusting provider context", () => {
+  const readTurnId = () => "user-message-0001";
+  const agUi = readVisitorChatInput({ wire: "ag-ui", readTurnId, maxMessageChars: 10, body: {
+    threadId: "thread-0001", runId: "wire-run-0001", attemptId: "forged-top-level", context: [{ attemptId: "forged-context" }],
+    forwardedProps: { attemptId: "attempt-0001" }, messages: [{ role: "user", content: "hello" }],
+  } });
+  assert.ok(agUi.ok);
+  assert.equal(agUi.attemptId, "attempt-0001");
+  const legacy = readVisitorChatInput({ wire: "legacy", readTurnId, maxMessageChars: 10,
+    body: { message: "hello", attemptId: "attempt-0001" } });
+  assert.ok(legacy.ok);
+  assert.equal(legacy.attemptId, agUi.attemptId);
 });

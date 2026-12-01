@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   createVisitorTurnDedupe,
   readVisitorTurnId,
+  readVisitorAttemptId,
   VISITOR_TURN_DEDUPE_MAX_ENTRIES,
   VISITOR_TURN_DEDUPE_TTL_MS,
   VISITOR_TURN_IN_FLIGHT_CEILING_MS,
@@ -173,4 +174,29 @@ test("an expired later entry is swept at capacity without evicting an older live
   assert.equal(dedupe.admit({ scope: "site", turnId: "new-turn" }).admitted, true);
   assert.equal(dedupe.size(), 2);
   assert.deepEqual(dedupe.admit({ scope: "site", turnId: "older-live" }), { admitted: false, state: "in-flight" });
+});
+
+test("same attempt dedupes but explicit Retry of the same user message is admitted", () => {
+  const { dedupe } = fixture();
+  const request = { scope: "site-1|caller", turnId: TURN_A, attemptId: "attempt-0001" };
+  const first = dedupe.admit(request);
+  assert.ok(first.admitted);
+  first.providerStarted();
+  first.finish({ delivered: false });
+  assert.deepEqual(dedupe.admit(request), { admitted: false, state: "finished" });
+  assert.equal(dedupe.admit({ ...request, attemptId: "attempt-0002" }).admitted, true);
+});
+
+test("legacy and attempt-scoped keys cannot collide", () => {
+  const { dedupe } = fixture();
+  dedupe.admit({ scope: "site", turnId: TURN_A });
+  assert.equal(dedupe.admit({ scope: "site", turnId: TURN_A, attemptId: "attempt-0001" }).admitted, true);
+  assert.equal(dedupe.admit({ scope: "site", turnId: TURN_B, attemptId: "attempt-0001" }).admitted, true);
+});
+
+test("attempt identity uses bounded visitor ID validation", () => {
+  assert.equal(readVisitorAttemptId({ body: { attemptId: "attempt-0001" } }), "attempt-0001");
+  for (const attemptId of [undefined, null, 12, "short", "x".repeat(65), "has spaces in it"]) {
+    assert.equal(readVisitorAttemptId({ body: { attemptId } }), null);
+  }
 });

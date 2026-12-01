@@ -221,7 +221,7 @@ function handleSiteAssistantRequest({ req, res, context, resumePorts }: {
           });
           return;
         }
-        void handleChat(req, res, { ...context, reportError, secrets, stream }).catch((error: unknown) => {
+        void handleChat({ req, res, context: { ...context, reportError, secrets, stream } }).catch((error: unknown) => {
           // The stream may already be open, in which case status codes are no longer available —
           // report on the stream if we can, and never leave a visitor's connection hanging.
           const publicError = reportError({ code: "unavailable", diagnostic: error });
@@ -236,21 +236,28 @@ function handleSiteAssistantRequest({ req, res, context, resumePorts }: {
         });
 }
 
-async function handleChat(req: Request, res: Response, context: ReturnType<typeof createSiteAssistantContext> & { reportError: SiteAssistantErrorReporter; secrets: string[]; stream: VisitorTurnStream }): Promise<void> {
-        const { deps, env, resolution, frontend, reportError, secrets } = context;
-        const preflight = await runSiteAssistantPreflight({ req, res, deps, env, _resolution: resolution, reportError, wire: context.stream.wire });
-        if (!preflight.ok) return;
-        const { message, priorTurns, provider, turnId, wireIds } = preflight;
-        // Owner decision 2026-11-23: a widget retry carries the SAME turnId, and the server must not
-        // bill a second provider run for it. Admitted here (after the cheap gates, before any spend);
-        // a failure before `providerStarted()` releases the turn so the retry still works.
-        const turn = context.turnDedupe.admit({ scope: `${deps.workspaceId}|${resolveClientIp(req)}`, turnId });
-        if (!turn.admitted) {
-          respondPublicError({ res, status: 409, reportError, code: VISITOR_TURN_DUPLICATE_CODE, diagnostic: `visitor turn already ${turn.state}` });
-          return;
-        }
-        context.stream.writer = createVisitorTurnWriter({ res, deps, stream: context.stream, wireIds });
-        context.stream.wireIds = wireIds;
-        try { await handleAdmittedChat({ req, res, context, preflight: { message, priorTurns, provider }, turn }); }
-        finally { turn.finish({ delivered: res.writableEnded }); }
-      }
+type VisitorChatContext = ReturnType<typeof createSiteAssistantContext> & {
+  reportError: SiteAssistantErrorReporter; secrets: string[]; stream: VisitorTurnStream;
+};
+
+/** Admission is synchronous after preflight and before stream setup or provider work. */
+async function handleChat({ req, res, context }: { req: Request; res: Response; context: VisitorChatContext }, _optional = {}): Promise<void> {
+  const { deps, env, resolution, reportError } = context;
+  const preflight = await runSiteAssistantPreflight({ req, res, deps, env, _resolution: resolution, reportError, wire: context.stream.wire });
+  if (!preflight.ok) return;
+  const { message, priorTurns, provider, turnId, attemptId, wireIds } = preflight;
+  // A resend keeps both IDs. User Retry changes attemptId even when the user message is unchanged.
+  const turn = context.turnDedupe.admit({ scope: `${deps.workspaceId}|${resolveClientIp(req)}`, turnId, attemptId });
+  if (!turn.admitted) {
+    respondPublicError({ res, status: 409, reportError, code: VISITOR_TURN_DUPLICATE_CODE, diagnostic: `visitor attempt already ${turn.state}` });
+    return;
+  }
+  try {
+    // Writer setup can fail before providerStarted(); it must release this admission as well.
+    context.stream.writer = createVisitorTurnWriter({ res, deps, stream: context.stream, wireIds });
+    context.stream.wireIds = wireIds;
+    await handleAdmittedChat({ req, res, context, preflight: { message, priorTurns, provider }, turn });
+  } finally {
+    turn.finish({ delivered: res.writableEnded });
+  }
+}
