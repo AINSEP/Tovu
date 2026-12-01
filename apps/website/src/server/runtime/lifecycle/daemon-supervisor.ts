@@ -65,7 +65,7 @@ export interface SpawnedDaemonProcess {
   kill(signal?: NodeJS.Signals): boolean;
 }
 
-export interface DaemonSupervisorDeps {
+interface DaemonSupervisorDeps {
   /** Caller-owned Node child factory. The production singleton uses Jini's Node adapter instead. */
   spawnDaemonProcess: () => SpawnedDaemonProcess;
   readiness?: DaemonSupervisorRequired["readiness"];
@@ -247,7 +247,7 @@ export function resolveDaemonScriptPath(): string {
 }
 
 /** Host-owned site/workspace identity supplied consistently across daemon respawns. */
-export interface DaemonSpawnEnvInput {
+interface DaemonSpawnEnvInput {
   workspaceId: string;
   /** Actual bound site listener, including TLS and an OS-allocated port. */
   siteApiOrigin?: string;
