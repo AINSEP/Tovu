@@ -9,5 +9,10 @@ export function createSiteOutboxEventValues(
     // Provider selection is late and tracing is optional: a missing reader must not undo a save.
     try { return activeTraceparent(); } catch { return undefined; }
   } });
-  return event => outboxEventValues(prepare({ event }));
+  return event => {
+    // Trace preparation only changes envelope metadata. Keep object payloads opaque to its
+    // record-shaped contract, then serialize the original payload without copying or narrowing it.
+    const prepared = prepare({ event: { ...event, payload: {} } });
+    return outboxEventValues({ ...prepared, payload: event.payload });
+  };
 }

@@ -189,7 +189,7 @@ function executeDeps({ deps }: { deps: PublishContentRouteDeps }, _optional: Rec
     authorizeExecute: ({ context }) => authorizeForHooks({ deps: gatewayDepsFor({ deps, context }), hooks: confirmOnlyHooks({ workspaceId: deps.workspaceId }), required: { principalId: context.id, permission: "publish_content.apply" } }),
     executeImport: async (input) => {
       const result = await observeSiteImport({ deps, ...input });
-      return result as Record<string, unknown> & { runId: string };
+      return { ...result };
     },
     backstopAudit: () => toPublishContentDeps(deps).backstop?.audit,
   };
