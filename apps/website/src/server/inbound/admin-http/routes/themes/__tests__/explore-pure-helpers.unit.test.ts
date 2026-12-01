@@ -4,13 +4,12 @@ import test from "node:test";
 
 import { bodyRecord, bodyStringField } from "@jini-ai/cms/admin-http/routes/themes/explore-shared";
 import {
-  fileExtension,
   reloadTheme,
-  renameThemeFileIfChanged,
+  renameThemeFileOrRefusal,
 } from "../explore.js";
 import type { ContentRouteDeps } from "#src/server/runtime/composition/modules/content";
+import { fileExtension } from "#src/features/theme/index";
 import type { DiscoveredTheme } from "#src/features/theme/index";
-import { createCapturingResponse } from "#src/server/__tests__/helpers/http-test-server";
 
 /**
  * @file Direct-import branch coverage for `explore.ts`'s small, pure (or near-pure) helpers.
@@ -105,7 +104,7 @@ test("reloadTheme: a themeId with no matching entry in deps.themes is a silent n
   assert.equal(deps.themes[0], original, "the unrelated existing entry must be untouched, not replaced");
 });
 
-test("renameThemeFileIfChanged: a destPath that resolves generated-readonly 409s -- provably unreachable through the real rename ROUTE (destPath always shares sourcePath's own already-editable directory, per this function's own comment), exercised directly by deliberately passing a destPath in a DIFFERENT directory than the route itself would ever construct", () => {
+test("renameThemeFileOrRefusal: a destPath that resolves generated-readonly 409s -- provably unreachable through the real rename ROUTE (destPath always shares sourcePath's own already-editable directory, per this function's own comment), exercised directly by deliberately passing a destPath in a DIFFERENT directory than the route itself would ever construct", () => {
   // `registerAdminThemeFileRenameRoute` only ever builds `destPath` from `sourcePath`'s own
   // directory (`name` may never contain '/', enforced by `validateRenameTargetName` before this
   // function runs) -- so through that route, `destPath`'s write-scope is always identical to
@@ -120,40 +119,34 @@ test("renameThemeFileIfChanged: a destPath that resolves generated-readonly 409s
     },
   } as unknown as DiscoveredTheme;
   const deps = {} as unknown as ContentRouteDeps;
-  const { res, capture } = createCapturingResponse();
 
-  const changed = renameThemeFileIfChanged({
+  const changed = renameThemeFileOrRefusal({
     deps,
     theme,
     paths: { sourcePath: "src/config.json", destPath: "generated-output.json", name: "generated-output.json" },
     existingPaths: new Set(["src/config.json"]),
-    res,
   });
 
-  assert.equal(changed, false);
-  assert.equal(capture.statusCode, 409);
-  assert.deepEqual(capture.jsonBody, {
+  assert.equal(changed?.status, 409);
+  assert.deepEqual(changed, {
+    status: 409,
     error:
       "'generated-output.json' is read-only: this file is generated output of a built theme (theme.json build.source: 'compiled'); it is versioned and restored only as one complete release, never edited or reset file-by-file — edit the source under build.sourceDir and rebuild instead",
     code: "GENERATED_READONLY",
   });
 });
 
-test("renameThemeFileIfChanged: renaming a file to the name it already has is a no-op that writes no response", () => {
+test("renameThemeFileOrRefusal: renaming a file to the name it already has is a no-op that writes no response", () => {
   // `existingPaths` holds the file itself, so without the same-name short-circuit this would 409 NAME_TAKEN against itself.
   const theme = { manifest: { id: "plain-theme" } } as unknown as DiscoveredTheme;
   const deps = { themes: [] } as unknown as ContentRouteDeps;
-  const { res, capture } = createCapturingResponse();
 
-  const changed = renameThemeFileIfChanged({
+  const changed = renameThemeFileOrRefusal({
     deps,
     theme,
     paths: { sourcePath: "pages/about.html", destPath: "pages/about.html", name: "about.html" },
     existingPaths: new Set(["pages/about.html"]),
-    res,
   });
 
-  assert.equal(changed, true);
-  assert.equal(capture.statusCode, 200, "the capture's untouched default: no status was written");
-  assert.equal(capture.jsonBody, undefined);
+  assert.equal(changed, null);
 });

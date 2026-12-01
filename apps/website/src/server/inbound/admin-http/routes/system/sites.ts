@@ -111,7 +111,7 @@ import type { AdminSitesDeps } from "#src/server/runtime/composition/modules/sit
  */
 
 /** Resolved route ports reused while assembling the HTTP listing. */
-export type ListingContext = {
+type ListingContext = {
   req: Request;
   deps: AdminSitesDeps;
   listSites: NonNullable<AdminSitesDeps["listSites"]>;
@@ -225,32 +225,18 @@ export function registerDevWarmSiteRoute({ app, warmServer }: { app: Express; wa
 
 export type SitesPorts = Omit<ListingContext, "req"> & { warmServer: ReturnType<typeof warmSiteServerForHost> };
 
-/** Principal + permission check every sites route shares; `authorized` false means the response is already written. */
-async function authorizeSitesRoute({ res, deps, permission }: { res: Response; deps: AdminSitesDeps; permission: string }, _optional: Record<string, never> = {}): Promise<{ principal: ReturnType<typeof getAuthedPrincipal>; authorized: boolean }> {
-  const principal = getAuthedPrincipal(res);
-  const authorized = await authorizeOrRespond({ res, authorize: deps.authorize, params: {
-    principalId: principal.id,
-    permission,
-    workspaceId: deps.workspaceId,
-    entityType: "site-registry",
-  } });
-  return { principal, authorized };
-}
-
-function sendSitesFailure({ res, err }: { res: Response; err: unknown }, _optional: Record<string, never> = {}): void {
-  sendAdminFailure({ res, error: err, reporter: failureReporterOf({ res }) }, { operation: "routes/system/sites", code: "INTERNAL_ERROR" });
-}
-
 export async function handleListSites({ ports, req, res }: { ports: SitesPorts; req: Request; res: Response }, _optional: Record<string, never> = {}): Promise<void> {
   const { deps } = ports;
   if (rejectForeignWorkspace({ req, res, workspaceId: deps.workspaceId })) return;
 
   try {
-    const { authorized } = await authorizeSitesRoute({ res, deps, permission: "system.read" });
-    if (!authorized) return;
+    if (!await authorizeOrRespond({ res, authorize: deps.authorize, params: {
+      principalId: getAuthedPrincipal(res).id, permission: "system.read",
+      workspaceId: deps.workspaceId, entityType: "site-registry",
+    } })) return;
 
     res.status(200).json(siteListing({ req, ...ports }));
   } catch (err) {
-    sendSitesFailure({ res, err });
+    sendAdminFailure({ res, error: err, reporter: failureReporterOf({ res }) }, { operation: "routes/system/sites", code: "INTERNAL_ERROR" });
   }
 }

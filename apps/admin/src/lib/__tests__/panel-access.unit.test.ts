@@ -178,8 +178,8 @@ const SERVER_EVIDENCE: Record<string, string> = {
   redirects: cmsRoute("redirects/list", "shared.js"),
   // The recent-hits route is a Jini spec behind `mountAdminJsonRoute` now; `analytics.read` ships in the package.
   analytics: "@jini-ai/analytics/admin-http/routes/recent-hits",
-  // The landing External MCP tab (and Always allow) go through this guard; Webhooks checks the same id.
-  providers: `${ROUTES}/external-mcp/guard.ts`,
+  // The active OAuth mounts bind the same permission as the landing External MCP specs.
+  providers: `${ROUTES}/external-mcp/oauth.ts`,
   // The routable-only webhook deliveries drill-down (`/admin/integrations/:subscriptionId`).
   integrations: `${CMS_ROUTES}/integrations/shared.js`,
 };

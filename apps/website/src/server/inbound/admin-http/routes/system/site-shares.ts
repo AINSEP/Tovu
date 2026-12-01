@@ -54,6 +54,15 @@ const DOWNLOAD_STEP = "Export download";
 type ShareBackend = NonNullable<RouteDeps["siteShareBackend"]>;
 type ShareFail = (res: Response, error: unknown) => void;
 
+/** Bind the step label while resolving the composed reporter from each response. */
+function shareFailureFor({ step }: { step: string }, _optional = {}): ShareFail {
+  return (res, error) => sendSiteShareFailure({ error, deps: {
+    refusal: SiteShareRefusal, exportFailure: SiteShareExportFailure,
+    json: (body, status) => res.status(status).json(body),
+    failure: (error, options) => sendAdminFailure({ res, error, reporter: failureReporterOf({ res }) }, options),
+  } }, { step });
+}
+
 /** Workspace match, session kind, RBAC and backend availability — resolves the backend or has already responded.
  * The same gate the Jini site-share specs run behind their admin mount; the download and the artifact
  * upload keep it host-side. Only the artifact route admits a connected-computer (publish-trust) session.
@@ -68,7 +77,7 @@ async function shareGate({ req, res, deps, step, artifact }: { req: Request; res
   return deps.siteShareBackend;
 }
 
-function sendShareZip({ req, res, row, registry, fail }: { req: Request; res: Response; row: { shareId: string; file: string }; registry: ShareBackend["registry"]; fail: ShareFail }): void {
+function sendShareZip({ res, row, registry, fail }: { res: Response; row: { shareId: string; file: string }; registry: ShareBackend["registry"]; fail: ShareFail }): void {
   res.set({ ...SHARE_DOWNLOAD_HEADERS, "Content-Disposition": `attachment; filename="${row.file}"` });
   res.sendFile(`${row.shareId}.tovu.zip`, { root: registry.directory, dotfiles: "deny", cacheControl: false, lastModified: false }, error => {
     if (!error) return;
@@ -90,11 +99,7 @@ function sendShareZip({ req, res, row, registry, fail }: { req: Request; res: Re
  */
 export function registerAdminSiteShareDownloadRoute(required: { app: Express; deps: RouteDeps }, _optional: Record<string, never> = {}): void {
   const { app, deps } = required;
-  const fail: ShareFail = (res, error) => sendSiteShareFailure({ error, deps: {
-    refusal: SiteShareRefusal, exportFailure: SiteShareExportFailure,
-    json: (body, status) => res.status(status).json(body),
-    failure: (error, options) => sendAdminFailure({ res, error, reporter: failureReporterOf({ res }) }, options),
-  } }, { step: DOWNLOAD_STEP });
+  const fail = shareFailureFor({ step: DOWNLOAD_STEP });
   app.get("/api/admin/v1/workspaces/:workspaceId/site-shares/:shareId/download", async (req, res) => {
     try {
       const backend = await shareGate({ req, res, deps, step: DOWNLOAD_STEP, artifact: false });
@@ -108,7 +113,7 @@ export function registerAdminSiteShareDownloadRoute(required: { app: Express; de
         res.status(403).json({ code: "ACKNOWLEDGE_CREDENTIALS", message: "This export may contain credentials. Review the warnings and acknowledge that you understand before downloading.", credentialWarnings: row.credentialWarnings ?? [] });
         return;
       }
-      sendShareZip({ req, res, row, registry, fail });
+      sendShareZip({ res, row, registry, fail });
     } catch (error) { fail(res, error); }
   });
 }
@@ -125,11 +130,7 @@ const UPLOAD_STEP = "Share artifact upload";
  */
 export function registerAdminSiteShareArtifactUploadRoute(required: { app: Express; deps: RouteDeps }, _optional: Record<string, never> = {}): void {
   const { app, deps } = required;
-  const fail: ShareFail = (res, error) => sendSiteShareFailure({ error, deps: {
-    refusal: SiteShareRefusal, exportFailure: SiteShareExportFailure,
-    json: (body, status) => res.status(status).json(body),
-    failure: (error, options) => sendAdminFailure({ res, error, reporter: failureReporterOf({ res }) }, options),
-  } }, { step: UPLOAD_STEP });
+  const fail = shareFailureFor({ step: UPLOAD_STEP });
   app.put("/api/admin/v1/workspaces/:workspaceId/site-shares/artifacts/:token/:file", async (req, res, next) => {
     try { if (await shareGate({ req, res, deps, step: UPLOAD_STEP, artifact: true })) next(); }
     catch (error) { fail(res, error); }
