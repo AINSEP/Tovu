@@ -329,6 +329,17 @@ test("an operator's own row (no provisioning plugin) is untouched by a sign-in",
   assert.deepEqual(h.enabledPlugins, []);
 });
 
+test("a connection provisioned by another plugin gets no defaults from this plugin's declaration", async () => {
+  const h = await makeHarness({ provisionedByPluginId: 'other-plugin' });
+  await h.signIn();
+  const row = await h.readRow();
+  assert.equal(row.oauthStatus, 'connected');
+  assert.equal(row.provisionedByPluginId, 'other-plugin');
+  assert.deepEqual([row.enabled, row.allowedToolNames, row.writeAllowedToolNames], [false, '[]', '[]']);
+  assert.deepEqual(h.enabledPlugins, []);
+  assert.equal(h.rosterNotifications(), 0);
+});
+
 test("a provisioned row whose url no longer matches the plugin's declaration is untouched", async () => {
   const h = await makeHarness({ provisionedByPluginId: PLUGIN, url: "https://elsewhere.example.com/mcp" });
   await h.signIn();

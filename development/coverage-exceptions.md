@@ -60,4 +60,26 @@ apps/website/src/platform/db/sqlite/copy-coordinator.ts:32,45 | REFACTOR | `.cat
 apps/website/src/platform/db/sqlite/fresh-content-db.ts:95 | REFACTOR | `if (!operation) throw` — :82-85 already guarantees an operation per step | delete the guard
 apps/website/src/platform/site-dir/duplicate-site.ts:276 | REFACTOR | conditional timezone spread is unobservable (JSON.stringify drops undefined) | `timezone: sourceConfig.timezone`
 apps/admin/src/features/media/hooks/media-dependencies.hooks.ts:66 | EXCEPTION | deterministic sort tie-breaker (id) in the fakeGridPage fake | —
+
+## Serial-T9 test-harness dispositions (2026-11-30)
+
+These rows describe test scaffolding, not product behavior. Locations below refer to the current
+files; the historical coverage coordinates and function IDs are retained in `CODEX-REPORT.md`.
+No coverage exclusion, threshold change, or production exception is introduced. REFACTOR rows
+retain failure sentinels and diagnostics that cannot execute in the named passing scenario.
+Unmapped historical coverage coordinates still require the cloud runner's current branch map;
+these rows do not certify unmeasured coverage or classify source-map artifacts by guesswork.
+
+path:line | kind | reason | proposed change (REFACTOR)
+---|---|---|---
+apps/website/src/features/agent-plugins/__tests__/unit/a10c-connect-lazy-mcp.unit.test.ts:21 | REFACTOR | lines/functions: the throwing MCP getter is a denial tripwire; executing it would contradict the assertion that permission denial never reads MCP | retain the tripwire; do not call it just for function coverage
+apps/website/src/features/agent-plugins/__tests__/unit/a10d-remaining-seams.unit.test.ts:40,124,137,151,193 | REFACTOR | functions/branches: the declined-row callback must stay uncalled; false arms of error-identity predicates represent failing assertions, not additional product outcomes | retain the decline sentinel and exact error assertions
+apps/website/src/features/agent-plugins/__tests__/unit/access-token-tool.unit.test.ts:204-230,348,492 | REFACTOR | functions/branches: emitters on refused calls must stay uncalled; the transport guard's early return is behind an assertion requiring streamable_http | retain refusal probes and remove the redundant post-assertion transport guard with explicit type narrowing
+apps/website/src/features/agent-plugins/__tests__/unit/activation-corrupt-file-writes.unit.test.ts:392,510 | REFACTOR | functions: the rejection diagnostic maps an asserted-empty failure list, and the cleanup rejection handler cannot fire after the writer was successfully awaited | retain failure diagnostics and cleanup; do not introduce a failing writer to execute them
+apps/website/src/features/agent-plugins/__tests__/unit/activation-durable-write.unit.test.ts:73,92 | EXCEPTION | branches: Windows-only skip arms for directory fsync cannot run on the Linux cloud runner (other-OS path); the unsupported-fsync behavior already has its own test | —
+apps/website/src/features/agent-plugins/__tests__/unit/activation-lock-busy.unit.test.ts:66 | REFACTOR | branches: timeout injection throws on the first activation-lock open, so its native-open fallback cannot execute in B1-B4/B6 | keep the targeted failure injection; replace the dead fallback with an explicit expected-path assertion in a fixture refactor
+apps/website/src/features/agent-plugins/__tests__/unit/apply-connect-defaults.unit.test.ts:132,189,222,262 | REFACTOR | branches: the non-redirect arm follows an assertion requiring redirect_required, and the env-path fallbacks immediately follow assignment of that same variable to a string | use explicit type narrowing and immutable local fixture paths; preserve every OAuth and stored-grant assertion
+apps/website/src/features/agent-plugins/__tests__/unit/apply-tool-renames.unit.test.ts:104,116,124,188-190,257,280-282,293-294 | REFACTOR | branches/functions: null-list assertion diagnostics and no-notify/no-log callbacks cannot execute in their named successful or listing-refused scenarios without violating the test's assertions | retain negative probes and replace null-list diagnostics with explicit preconditions in a test-harness refactor
+apps/website/src/features/agent-plugins/__tests__/unit/automatic-agent-plugins.errors.unit.test.ts:14,17,22-24 | REFACTOR | branches/functions: the guidance-failure scenario must not ask, emit a surface, or publish; missing-warning optional-chain arms would fail the exact warning assertion | retain no-prompt probes and exact redaction assertions
+apps/website/src/features/agent-plugins/__tests__/unit/bundled-automatic-relevance.unit.test.ts:52-53 | REFACTOR | functions: automatic mode must not ask for consent or save an opt-in preference; these callback bodies have no passing execution in this auto-only matrix | retain auto-mode sentinels; exercise consent through the existing ask-mode owner suites
 apps/admin/src/features/sites/SiteImportTab.tsx:371 | REFACTOR | `if (!item) return null` — both callers pass a non-null current | type `item` as SiteImport, pass `current` into OwnerStep

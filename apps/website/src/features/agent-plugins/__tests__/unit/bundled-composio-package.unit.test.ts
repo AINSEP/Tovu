@@ -30,10 +30,11 @@ async function readPackageJson(relativePath: string): Promise<unknown> {
 test("plugin.json parses with no warnings and carries the words a user would search with", async () => {
   const parsed = parseAgentPluginManifest({ value: await readPackageJson("plugin.json") });
   assert.equal(parsed.ok, true);
-  if (!parsed.ok) return;
+  assert.ok(parsed.ok);
   assert.equal(parsed.manifest.name, "composio");
   assert.deepEqual(parsed.warnings, []);
-  const keywords = new Set(parsed.manifest.keywords ?? []);
+  assert.ok(parsed.manifest.keywords, 'Composio must declare its search keywords');
+  const keywords = new Set(parsed.manifest.keywords);
   for (const expected of ["composio", "gmail", "slack", "notion", "connect", "apps"]) {
     assert.ok(keywords.has(expected), `plugin.json keywords must include '${expected}'`);
   }
@@ -42,11 +43,12 @@ test("plugin.json parses with no warnings and carries the words a user would sea
 test("mcp.json declares Composio Connect over OAuth, auto-admitted (no secret, no local execution)", async () => {
   const parsed = parseAgentPluginMcpConfig({ value: await readPackageJson("mcp.json") });
   assert.equal(parsed.ok, true);
-  if (!parsed.ok) return;
+  assert.ok(parsed.ok);
   assert.deepEqual(parsed.config.serverIds, ["composio"]);
   const server = parsed.config.servers.composio;
   assert.deepEqual(server, { type: "streamable-http", url: "https://connect.composio.dev/mcp", authMode: "oauth" });
-  if (server) assert.equal(mcpServerTrustClassifier(server), "auto-admit");
+  assert.ok(server);
+  assert.equal(mcpServerTrustClassifier(server), "auto-admit");
 });
 
 test("the package packs through the real installer's packer, and carries no credential material", async () => {
@@ -82,7 +84,9 @@ test("SKILL.md names the meta-tools the flow uses and the connection's real tool
 
 test("SKILL.md never recommends granting Composio's remote code-execution tools", async () => {
   const skill = await readFile(SKILL_PATH, "utf8");
-  const grants = skill.slice(skill.indexOf("## Grants"), skill.indexOf("## Grants") >= 0 ? undefined : 0);
+  const grantsIndex = skill.indexOf("## Grants");
+  assert.notEqual(grantsIndex, -1, "SKILL.md must have a '## Grants' section");
+  const grants = skill.slice(grantsIndex);
   assert.ok(grants.length > 0, "SKILL.md must have a '## Grants' section");
   const recommended = grants.slice(0, grants.search(/do not grant/i));
   assert.doesNotMatch(recommended, /COMPOSIO_REMOTE_WORKBENCH|COMPOSIO_REMOTE_BASH_TOOL/);

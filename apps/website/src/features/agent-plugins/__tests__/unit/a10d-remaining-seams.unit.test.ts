@@ -12,6 +12,7 @@ import { grantDeclaredToolsAtBoot, grantDeclaredToolsToSignedInRows, type GrantS
 import { importAgentPluginAccessToken, importAgentPluginAccessTokensFromEnv, listInstalledAgentPluginServers, type ImportAgentPluginAccessTokensFromEnvDeps } from '@jini-ai/agent-plugins/connect';
 import type { AgentPluginMcpSave } from '@jini-ai/agent-plugins/connect';
 import type { McpServerConfig } from '@jini-ai/agent-plugins/lifecycle';
+import { createApplyConnectDefaults, planAgentPluginMcpFederation, resolveTarget, saveStaticAccessToken } from '@jini-ai/agent-plugins/connect';
 
 const servers: Readonly<Record<string, McpServerConfig>> = { crm: { type: 'streamable-http', url: 'https://crm.acme.test/mcp', authMode: 'oauth', defaultTools: { allow: ['read'], write: ['read'] }, tokenAuth: { helpUrl: 'https://crm.acme.test/token', probeUrl: 'https://crm.acme.test/me', importFromEnv: 'ACME_TOKEN', retiredEnv: ['ACME_OLD'] } } };
 async function fixture() {
@@ -24,7 +25,7 @@ async function fixture() {
   const saved: AgentPluginMcpSave[] = []; const calls: string[] = []; const warnings: string[] = []; const infos: string[] = [];
   const projections = { ...agentPluginMcpProjections, oauthStatus: (input: { oauthStatus: string | null }) => { calls.push('acme:oauth'); return agentPluginMcpProjections.oauthStatus(input); } };
   const grant: GrantSignedInDefaultsDeps = { workspaceId: 'acme', repo, clock, projections, classifyError: () => 'other', applyAccess: input => applyExternalMcpAccess({ ...input, repo, clock }), resolveServers: async () => servers, enablePlugin: async () => { calls.push('activate'); }, isPluginOffByOperator: async () => false, actors: { connectDefaults: 'acme:defaults', connectDeclined: 'acme:declined' }, notifyRosterChanged: async () => { calls.push('roster'); }, warn: message => warnings.push(message), combinedGrantRejected: ({ detail }) => `acme grant: ${detail}`, approvedFailure: ({ connectionId, detail }) => `acme enable ${connectionId}: ${detail}` };
-  const deps: ImportAgentPluginAccessTokensFromEnvDeps = { workspaceId: 'acme', mcp: { repo, projections, classifyError: () => 'other', saveServer: input => { saved.push(input); return saveExternalMcpServer(store, input); } }, resolveInstalledPlugin: async () => ({ servers }), federation: { classifyTrust: () => 'auto-admit', messages: { sseTransportUnsupported: () => 'acme no sse', headersUnsupported: () => 'acme no headers' } }, messages: { connectionNotSetUp: () => 'acme missing', connectionRepointed: () => 'acme repointed', notInstalled: () => 'acme not installed', noTokenSignIn: () => 'acme no token', multipleTokenSignIns: () => 'acme many tokens', serverNotSetUp: () => 'acme no server' }, importActor: 'acme:import', switchOnSavedToken: async () => { calls.push('switch'); return { state: 'on' }; }, listPlugins: async () => [{ pluginId: 'crm-plugin', bundled: true, servers }], importMessages: { pluginsScreen: 'Acme Connections', failed: ({ envName, pluginId }) => `acme could not copy ${envName} to ${pluginId}` } };
+  const deps: ImportAgentPluginAccessTokensFromEnvDeps = { workspaceId: 'acme', mcp: { repo, projections, classifyError: grant.classifyError, saveServer: input => { saved.push(input); return saveExternalMcpServer(store, input); } }, resolveInstalledPlugin: async () => ({ servers }), federation: { classifyTrust: () => 'auto-admit', messages: { sseTransportUnsupported: () => 'acme no sse', headersUnsupported: () => 'acme no headers' } }, messages: { connectionNotSetUp: () => 'acme missing', connectionRepointed: () => 'acme repointed', notInstalled: () => 'acme not installed', noTokenSignIn: () => 'acme no token', multipleTokenSignIns: () => 'acme many tokens', serverNotSetUp: () => 'acme no server' }, importActor: 'acme:import', switchOnSavedToken: async () => { calls.push('switch'); return { state: 'on' }; }, listPlugins: async () => [{ pluginId: 'crm-plugin', bundled: true, servers }], importMessages: { pluginsScreen: 'Acme Connections', failed: ({ envName, pluginId }) => `acme could not copy ${envName} to ${pluginId}` } };
   const log = { info: (message: string) => infos.push(message), warn: (message: string) => warnings.push(message) };
   return { repo, calls, warnings, infos, grant, deps, log, saved };
 }
@@ -101,4 +102,96 @@ test('installed listing uses the one host ledger, preferred selection and fresh 
   const result = await listInstalledAgentPluginServers({ workspaceRoot: '/acme', lifecycle: { readBundledAgentPluginDigests: async () => { order.push('ledger'); return ledger; }, listInstalledPlugins: async () => { order.push('installed'); return [first, duplicate]; }, preferBundledAgentPluginDigests: ({ installed, bundled }) => { assert.equal(bundled, ledger); return installed; }, readInstalledMcpServers: async ({ packageRoot }) => { order.push(packageRoot); return servers; } } });
   assert.deepEqual(order, ['ledger', 'installed', '/acme/one']);
   assert.deepEqual(result, [{ pluginId: 'crm-plugin', servers, bundled: true }]);
+});
+
+const invalidDeclarations: readonly {
+  name: string;
+  installed: Awaited<ReturnType<ImportAgentPluginAccessTokensFromEnvDeps['resolveInstalledPlugin']>>;
+  message: string;
+}[] = [
+  { name: 'missing plugin', installed: null, message: 'acme not installed' },
+  { name: 'no token sign-in', installed: { servers: {} }, message: 'acme no token' },
+  { name: 'ambiguous token sign-in', installed: { servers: { crm: servers.crm!, second: servers.crm! } }, message: 'acme many tokens' },
+  { name: 'invalid connection id', installed: { servers: { '!!!': servers.crm! } }, message: 'acme no server' },
+];
+
+for (const scenario of invalidDeclarations) {
+  test(`other host import refuses ${scenario.name} with host copy before any save or activation`, async () => {
+    const f = await fixture();
+    const before = await f.repo.findByServerId({ workspaceId: 'acme', serverId: 'crm' });
+    const deps = { ...f.deps, resolveInstalledPlugin: async () => scenario.installed };
+    await assert.rejects(importAgentPluginAccessToken({ deps, input: { pluginId: 'crm-plugin', token: 'keep-secret' } }),
+      (error: unknown) => error instanceof ToolInputError && error.message === scenario.message);
+    assert.deepEqual(f.saved, []);
+    assert.deepEqual(f.calls, []);
+    assert.deepEqual(await f.repo.findByServerId({ workspaceId: 'acme', serverId: 'crm' }), before);
+  });
+}
+
+test('other host token save refuses a deleted destination without recreating it or activating the plugin', async () => {
+  const f = await fixture();
+  const target = await resolveTarget({ routeDeps: f.deps, pluginId: 'crm-plugin', principalId: 'owner' });
+  await f.repo.deleteByServerId({ workspaceId: 'acme', serverId: 'crm' });
+  assert.equal(await f.repo.findByServerId({ workspaceId: 'acme', serverId: 'crm' }), null);
+  await assert.rejects(saveStaticAccessToken({ routeDeps: f.deps, target, principalId: 'owner', token: 'keep-secret' }),
+    (error: unknown) => error instanceof ToolInputError && error.message === 'acme missing');
+  assert.equal(await f.repo.findByServerId({ workspaceId: 'acme', serverId: 'crm' }), null);
+  assert.deepEqual(f.saved, []);
+  assert.deepEqual(f.calls, []);
+});
+
+test('other host token save refuses a destination repointed after resolution and preserves the edited row', async () => {
+  const f = await fixture();
+  const target = await resolveTarget({ routeDeps: f.deps, pluginId: 'crm-plugin', principalId: 'owner' });
+  const row = await f.repo.findByServerId({ workspaceId: 'acme', serverId: 'crm' });
+  assert.ok(row);
+  await f.repo.upsert({ ...row, url: 'https://other.acme.test/mcp' });
+  const before = await f.repo.findByServerId({ workspaceId: 'acme', serverId: 'crm' });
+  await assert.rejects(saveStaticAccessToken({ routeDeps: f.deps, target, principalId: 'owner', token: 'keep-secret' }),
+    (error: unknown) => error instanceof ToolInputError && error.message === 'acme repointed');
+  assert.deepEqual(await f.repo.findByServerId({ workspaceId: 'acme', serverId: 'crm' }), before);
+  assert.deepEqual(f.saved, []);
+  assert.deepEqual(f.calls, []);
+});
+
+test('other host federation reports unsupported transports and headers using host copy without exposing header values', async () => {
+  const f = await fixture();
+  const result = planAgentPluginMcpFederation({ ...f.deps.federation, servers: {
+    legacy: { type: 'sse', url: 'https://crm.acme.test/sse' },
+    headered: { type: 'streamable-http', url: 'https://crm.acme.test/mcp', headers: { Authorization: 'Bearer keep-secret' } },
+  } });
+  assert.deepEqual(result, { toUpsert: [], skipped: [
+    { serverKey: 'legacy', reason: 'acme no sse' },
+    { serverKey: 'headered', reason: 'acme no headers' },
+  ] });
+});
+
+test('other host grant propagates an unclassified validation-port failure unchanged and grants nothing', async () => {
+  const f = await fixture();
+  const before = await f.repo.findByServerId({ workspaceId: 'acme', serverId: 'crm' });
+  const fault = new Error('grant validator offline');
+  const validationInputs: Parameters<typeof f.grant.projections.validateToolNames>[0][] = [];
+  const onConnected = createApplyConnectDefaults({ ...f.grant,
+    projections: { ...f.grant.projections, validateToolNames: input => { validationInputs.push(input); throw fault; } },
+  });
+  await assert.rejects(onConnected('crm'), (error: unknown) => error === fault);
+  assert.deepEqual(validationInputs, [{ names: ['read'], field: 'allowedToolNames' }]);
+  assert.deepEqual(await f.repo.findByServerId({ workspaceId: 'acme', serverId: 'crm' }), before);
+  assert.deepEqual(f.calls, []);
+});
+
+test('other host grant uses its repair message for classified validation failures before activation or access writes', async () => {
+  const f = await fixture();
+  const before = await f.repo.findByServerId({ workspaceId: 'acme', serverId: 'crm' });
+  const fault = new Error('tool limit reached');
+  const validationInputs: Parameters<typeof f.grant.projections.validateToolNames>[0][] = [];
+  const onConnected = createApplyConnectDefaults({ ...f.grant,
+    projections: { ...f.grant.projections, validateToolNames: input => { validationInputs.push(input); throw fault; } },
+    classifyError: ({ error }) => { assert.equal(error, fault); return 'validation'; },
+  });
+  await assert.rejects(onConnected('crm'),
+    (error: unknown) => error instanceof ToolInputError && error.message === 'acme grant: tool limit reached');
+  assert.deepEqual(validationInputs, [{ names: ['read'], field: 'allowedToolNames' }]);
+  assert.deepEqual(await f.repo.findByServerId({ workspaceId: 'acme', serverId: 'crm' }), before);
+  assert.deepEqual(f.calls, []);
 });

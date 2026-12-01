@@ -186,6 +186,19 @@ test("a plugin that is not installed is refused before any form or network call"
   assert.equal(env.surfaceExchanges.size(), 0);
 });
 
+test("resolving another plugin id cannot reuse Supabase's token destination", async () => {
+  const env = await setup();
+  const before = await env.readRow();
+  await assert.rejects(resolveTarget({ routeDeps: env.deps, pluginId: 'other-plugin', principalId: PRINCIPAL }), {
+    name: 'ToolInputError',
+    message: "agent_plugin_set_access_token: 'other-plugin' is not an installed Agent Plugin in this workspace.",
+  });
+  assert.deepEqual(await env.readRow(), before);
+  assert.deepEqual(env.connected, []);
+  assert.deepEqual(env.http.requests, []);
+  assert.equal(env.surfaceExchanges.size(), 0);
+});
+
 test("a plugin whose servers declare no tokenAuth is refused: there is no token form for it", async () => {
   const env = await setup({ servers: { supabase: { type: "streamable-http", url: "https://mcp.supabase.com/mcp", authMode: "oauth" } } });
   await assert.rejects(call(env.tools.get(SET_TOKEN), { emitSurface: async () => undefined }), /declares no access-token sign-in/);
