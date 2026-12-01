@@ -5,8 +5,10 @@
  * (Vite emits them as separate assets; nothing in the entries reads them).
  */
 import assert from 'node:assert/strict';
-import { registerHooks } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { createRequire, registerHooks } from 'node:module';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test, { after } from 'node:test';
 import { act, installDom } from './react-dom-harness';
 
@@ -25,6 +27,15 @@ after(() => cssHooks.deregister());
 
 const ROOT = '<div id="tovu-site-assistant-root"></div>';
 const settle = (ms = 50) => new Promise(resolve => setTimeout(resolve, ms));
+
+test('the entry loader preserves real CommonJS dependency exports', t => {
+  const directory = mkdtempSync(join(tmpdir(), 'site-chat-entry-commonjs-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const filename = join(directory, 'dependency.cjs');
+  writeFileSync(filename, 'module.exports = { label: "entry dependency", revision: 17 };');
+  const require = createRequire(import.meta.url);
+  assert.deepEqual(require(filename), { label: 'entry dependency', revision: 17 });
+});
 
 test('loader-entry binds the lazy loader to the page button; activating it loads the React widget assets', async t => {
   const { dom, restore } = installDom({ html: `<!doctype html><body>${ROOT}<button data-jini-chat-loader>Chat</button></body>` }, { url: 'https://example.test/' });

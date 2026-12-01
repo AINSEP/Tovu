@@ -152,12 +152,12 @@ const GOLDEN_PATH = resolve(import.meta.dirname, '../../../website/src/server/__
 const recordedPlainReply = (JSON.parse(readFileSync(GOLDEN_PATH, 'utf8')) as Record<string, { body: string }>)['plain reply']!.body;
 const PROMPT = 'What can I find on this site?';
 
-/** `dropFrameType` is only the mutation seam: it removes one recorded frame kind before delivery. */
-function recordedServer({ dropFrameType }: { dropFrameType?: string } = {}) {
-  return (async (_url: string, init?: RequestInit) => {
-    const { threadId, runId } = JSON.parse(String(init?.body)) as { threadId: string; runId: string };
+/** Replay the full recording; malformed streams belong to the transport's dedicated tests. */
+function recordedServer() {
+  return (async (_url: string, init: RequestInit) => {
+    const { threadId, runId } = JSON.parse(String(init.body)) as { threadId: string; runId: string };
     const body = recordedPlainReply.replaceAll('thread-1', threadId).replaceAll('run-1', runId).replaceAll('msg_<uuid>', 'm1')
-      .split('\n\n').filter(part => part && !(dropFrameType && part.includes(`"type":"${dropFrameType}"`))).map(part => `${part}\n\n`).join('');
+      .split('\n\n').filter(part => part !== '').map(part => `${part}\n\n`).join('');
     return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
   }) as typeof fetch;
 }

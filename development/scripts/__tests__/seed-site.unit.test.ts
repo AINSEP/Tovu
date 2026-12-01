@@ -2,11 +2,11 @@ import assert from "node:assert/strict";
 import Database from "better-sqlite3";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 import { openContentDb } from "../../../apps/website/src/platform/db/sqlite/content-db.js";
 import { findMissingSeedBlobs, resolveSeedSitePaths, seedSite } from "../seed-site.mjs";
@@ -14,6 +14,106 @@ import { createSitesWorkspace } from "../../../apps/website/src/platform/site-di
 import { vaultFixture, vaultStep } from "../../../apps/website/src/platform/db/migrations/__tests__/secrets-vault.fixture.js";
 import { sqliteConnectionOf } from "../../../apps/website/src/platform/db/kernel/drivers/sqlite.js";
 import { sql } from "kysely";
+
+/** Minimal pre-migration SQLite site: the reset explicitly supports absent settings tables. */
+function minimalSeedFixture({ t }: { t: TestContext }, { transientTables = [] }: { transientTables?: string[] } = {}) {
+  const liveDir = mkdtempSync(join(tmpdir(), "seed-failure-paths-"));
+  t.after(() => rmSync(liveDir, { recursive: true, force: true }));
+  const paths = { siteName: "failure-fixture", liveDir,
+    liveDbPath: join(liveDir, "content.db"), seedDbPath: join(liveDir, "content.seed.db") };
+  const db = new Database(paths.liveDbPath);
+  try {
+    db.exec("CREATE TABLE identity_users (last_login_at TEXT); CREATE TABLE asset_blobs (storage_key TEXT, sha256 TEXT)");
+    for (const table of transientTables) db.exec(`CREATE TABLE "${table}" (value TEXT); INSERT INTO "${table}" VALUES ('private sentinel')`);
+  } finally { db.close(); }
+  return paths;
+}
+
+test("seedSite: a missing live database refuses publication and preserves the old seed", async t => {
+  const paths = minimalSeedFixture({ t });
+  rmSync(paths.liveDbPath);
+  writeFileSync(paths.seedDbPath, "previous seed");
+  await assert.rejects(seedSite(paths), { name: "Error",
+    message: `seed-site: no live content.db at ${paths.liveDbPath} — nothing to seed from.` });
+  assert.equal(readFileSync(paths.seedDbPath, "utf8"), "previous seed");
+  assert.equal(existsSync(paths.liveDbPath), false);
+});
+
+test("seedSite: a failed SQLite integrity check preserves both the live bytes and old seed", async t => {
+  const paths = minimalSeedFixture({ t }, { transientTables: ["orphan"] });
+  const db = new Database(paths.liveDbPath);
+  try {
+    // Leave an allocated b-tree page without a schema owner: SQLite opens it, but integrity_check rejects it.
+    db.exec("PRAGMA writable_schema = ON; DELETE FROM sqlite_master WHERE name = 'orphan'; PRAGMA writable_schema = OFF;");
+  } finally { db.close(); }
+  const before = readFileSync(paths.liveDbPath);
+  writeFileSync(paths.seedDbPath, "previous seed");
+  await assert.rejects(seedSite(paths), { name: "Error", message: /^seed-site: scratch copy failed integrity_check:/ });
+  assert.deepEqual(readFileSync(paths.liveDbPath), before);
+  assert.equal(readFileSync(paths.seedDbPath, "utf8"), "previous seed");
+});
+
+for (const change of ["size", "mtime"] as const) {
+  test(`seedSite: detects a concurrent live ${change} change after copying`, async t => {
+    const paths = minimalSeedFixture({ t });
+    const before = readFileSync(paths.liveDbPath);
+    const initialStat = statSync(paths.liveDbPath);
+    const pending = seedSite(paths);
+    // seedSite yields during the title reset after copying; no timer or scheduler race is needed.
+    if (change === "size") writeFileSync(paths.liveDbPath, Buffer.concat([before, Buffer.from("concurrent writer")]));
+    else utimesSync(paths.liveDbPath, initialStat.atime, new Date(initialStat.mtimeMs + 60_000));
+    const changed = statSync(paths.liveDbPath);
+    assert.equal(change === "size" ? changed.size > initialStat.size : changed.mtimeMs > initialStat.mtimeMs, true);
+    await assert.rejects(pending, { name: "Error", message: /^seed-site: LIVE db at .* changed during this run .*This script must never mutate it/ });
+    assert.deepEqual(readFileSync(paths.liveDbPath), change === "size"
+      ? Buffer.concat([before, Buffer.from("concurrent writer")]) : before);
+    assert.equal(statSync(paths.liveDbPath).mtimeMs, changed.mtimeMs);
+  });
+}
+
+test("seedSite: a complete legacy transient schema is pruned without a skipped-table notice", async t => {
+  const tables = ["ai_chat_messages", "assistant_agent_sessions", "ai_chats", "sessions", "agent_tool_attempts",
+    "outbox_events", "change_set_items", "change_sets", "setting_revisions", "entry_revisions", "content_type_revisions",
+    "redirect_revisions", "taxonomy_revisions", "member_revisions", "newsletter_campaign_revisions",
+    "admin_execution_credentials", "site_assistant_credentials", "publish_credential_sets", "external_mcp_servers",
+    "secrets_vault", "database_transfer_destinations", "publish_content_peers", "oauth_pending_authorizations",
+    "oauth_device_authorizations", "composio_config", "composio_connector_credentials", "vendor_credential_sets",
+    "media_provider_credentials", "custom_credential_sets", "source_control_credential_sets", "api_keys", "form_submissions"];
+  const paths = minimalSeedFixture({ t }, { transientTables: tables });
+  const before = readFileSync(paths.liveDbPath);
+  const log = t.mock.method(console, "log", () => {});
+  await seedSite(paths);
+  assert.deepEqual(readFileSync(paths.liveDbPath), before);
+  const seed = new Database(paths.seedDbPath, { readonly: true, fileMustExist: true });
+  try {
+    for (const table of tables) assert.deepEqual(seed.prepare(`SELECT * FROM "${table}"`).all(), [], table);
+  } finally { seed.close(); }
+  const output = log.mock.calls.map(call => call.arguments.join(" ")).join("\n");
+  assert.match(output, /pruned:.*sessions=1/);
+  assert.doesNotMatch(output, /skipped:/);
+});
+
+test("findMissingSeedBlobs: a missing git executable fails closed with its spawn error", t => {
+  const paths = minimalSeedFixture({ t });
+  const source = `
+    import Database from 'better-sqlite3';
+    import { findMissingSeedBlobs } from ${JSON.stringify(new URL('../seed-site.mjs', import.meta.url).href)};
+    const db = new Database(':memory:');
+    db.exec("CREATE TABLE asset_blobs (storage_key TEXT, sha256 TEXT); INSERT INTO asset_blobs VALUES ('ws/missing', 'hash')");
+    try { findMissingSeedBlobs(db, ${JSON.stringify(paths.liveDir)}); }
+    catch (error) { console.error(error.message); process.exitCode = 1; }
+    finally { db.close(); }
+  `;
+  const result = spawnSync(process.execPath, ["--import", import.meta.resolve("tsx"), "--input-type=module", "-e", source], {
+    encoding: "utf8", timeout: 10_000, env: { ...process.env, PATH: "" },
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /seed-site: cannot ask git.*spawnSync git ENOENT/);
+  assert.match(result.stderr, /Run `npm run seed:site` inside a git checkout/);
+  assert.equal(existsSync(paths.seedDbPath), false);
+});
 
 for (const placement of ["legacy", "data.nosync", "appData"] as const) {
   test(`seed CLI resolves a moved home's ${placement} database instead of the checkout copy`, () => {

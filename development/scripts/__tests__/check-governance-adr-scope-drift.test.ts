@@ -119,6 +119,31 @@ test("parseAdrIndexTable: an empty table (only header/separator) parses to zero 
   assert.deepEqual(parseAdrIndexTable(markdown), []);
 });
 
+test("scope parsing drops empty tokens and preserves an unmatched literal backtick", () => {
+  const rows = parseAdrIndexTable([
+    '| GOV-ADR-A | Title | MANDATORY | ; apps/a/**; ; | ACCEPTED | a.md |',
+    '| GOV-ADR-B | Title | MANDATORY | `apps/b/**; apps/c/** | ACCEPTED | b.md |',
+  ].join('\n'));
+  assert.deepEqual(rows.map(({ id, scopeGlobs }) => ({ id, scopeGlobs })), [
+    { id: 'GOV-ADR-A', scopeGlobs: ['apps/a/**'] },
+    { id: 'GOV-ADR-B', scopeGlobs: ['`apps/b/**', 'apps/c/**'] },
+  ]);
+});
+
+test("repository collection prunes generated trees and does not follow symlinks", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'governance-walk-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const dir of ['apps/a/src', 'node_modules', '.git', 'dist', 'build', 'coverage']) {
+    fs.mkdirSync(path.join(root, dir), { recursive: true });
+    fs.writeFileSync(path.join(root, dir, 'witness.ts'), dir);
+  }
+  fs.writeFileSync(path.join(root, 'README.md'), 'root witness');
+  fs.symlinkSync(path.join(root, 'README.md'), path.join(root, 'linked-file'));
+  fs.symlinkSync(path.join(root, 'apps'), path.join(root, 'linked-directory'), 'junction');
+  assert.deepEqual([...collectRepoFiles(root)].sort(), ['README.md', 'apps/a/src/witness.ts']);
+  assert.deepEqual(collectRepoFiles(path.join(root, 'missing')), []);
+});
+
 test("parseAdrIndexTable: a backtick-wrapped Status cell is still stripped, so findEmptyGlobs' ACCEPTED check still matches it", () => {
   // Gemini finding 9 (2026-09-05 re-triage): id/scopeGlobsCell/file were passed through unbacktick(),
   // but status and enforcement were assigned raw. A backtick-wrapped Status cell left row.status as
@@ -352,7 +377,8 @@ test("fixture index CLI checks accepted scopes against real files and fails on a
   const index = path.join(scratch, "ADS-memory/governance/adrs/ADR-INDEX.md");
   fs.mkdirSync(path.dirname(index), { recursive: true });
   const header = "| ID | Title | Enforcement | Scope Globs | Status | File |\n|---|---|---|---|---|---|\n";
-  const matching = "| GOV-ADR-101 | Lock | MANDATORY | `apps/website/src/contracts/core/operation-lock.ts` | ACCEPTED | lock.md |\n";
+  const matching = "| GOV-ADR-101 | Lock | MANDATORY | `apps/website/src/contracts/core/operation-lock.ts` | ACCEPTED | lock.md |\n" +
+    "| GOV-ADR-103 | Future | MANDATORY | `apps/future/**` | PROPOSED | future.md |\n";
   fs.writeFileSync(index, header + matching);
   const good = run();
   assert.equal(good.error, undefined);
@@ -364,6 +390,7 @@ test("fixture index CLI checks accepted scopes against real files and fails on a
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /GOV-ADR-102: 'apps\/website\/src\/missing\/\*\*'/);
   assert.doesNotMatch(bad.stderr, /GOV-ADR-101:/);
+  assert.doesNotMatch(bad.stderr, /GOV-ADR-103:/);
 });
 
 test("glob literals escape a dot rather than matching any character", () => {

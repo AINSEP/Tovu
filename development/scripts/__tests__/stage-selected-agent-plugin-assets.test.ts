@@ -188,3 +188,102 @@ test('T4 a subpath whose package.json is not above its manifest is refused', t =
   assert.throws(() => stageSelectedAgentPluginAssets(f.input, f.options), /No package\.json named @jini-ai\/agent-plugins/);
   assert.equal(fs.existsSync(f.input.outputRoot), false);
 });
+
+for (const badFile of ['ui-ux-design/C:escape', 'ui-ux-design//empty', 'ui-ux-design/./dot', '']) {
+  test(`T4 refuses platform-dependent or ambiguous npm paths: ${JSON.stringify(badFile)}`, t => {
+    const f = fixture(t);
+    assert.throws(() => stageSelectedAgentPluginAssets(f.input, {
+      listPackageFiles: () => [...f.files, badFile],
+    }), { name: 'Error', message: `Unsafe npm payload path: ${badFile}` });
+    assert.equal(fs.existsSync(f.input.outputRoot), false);
+    assert.equal(fs.readdirSync(f.input.repoRoot).some(name => name.startsWith('.agent-assets-')), false);
+  });
+}
+
+for (const name of [17, '', 'Upper', '-leading', 'trailing-', 'two--dashes', '../escape']) {
+  test(`T4 refuses unsafe manifest identities before publishing: ${JSON.stringify(name)}`, t => {
+    const f = fixture(t);
+    f.write('node_modules/@jini-ai/agent-plugins/ui-ux-design/plugin.json', JSON.stringify({ name }));
+    assert.throws(() => stageSelectedAgentPluginAssets(f.input, f.options), {
+      name: 'Error', message: `Unsafe agent plugin identity: ${name}`,
+    });
+    assert.equal(fs.existsSync(f.input.outputRoot), false);
+  });
+}
+
+test('T4 enforces selected identities and allows an explicitly matching identity', t => {
+  const f = fixture(t);
+  const packageName = f.input.packageNames[0]!;
+  assert.throws(() => stageSelectedAgentPluginAssets(f.input, {
+    ...f.options, expectedPluginIds: new Map([[packageName, 'different']]),
+  }), { name: 'Error', message: `Selected agent plugin ids [different] differ from the plugin names their packages declare [ui-ux-design] for ${packageName}.` });
+  assert.equal(fs.existsSync(f.input.outputRoot), false);
+  const staged = stageSelectedAgentPluginAssets(f.input, {
+    ...f.options, expectedPluginIds: new Map([[packageName, 'ui-ux-design']]),
+  });
+  assert.deepEqual(staged.pluginIds, ['ui-ux-design']);
+  assert.equal(fs.readFileSync(path.join(staged.sourceRoot, 'ui-ux-design/skills/design/SKILL.md'), 'utf8'), '# Portable design');
+});
+
+test('T4 supports unscoped packages and refuses manifests at the package root', t => {
+  const f = fixture(t);
+  f.write('node_modules/root-plugin/package.json', JSON.stringify({ name: 'root-plugin', exports: { './plugin.json': './plugin.json' } }));
+  f.write('node_modules/root-plugin/plugin.json', '{"name":"root"}');
+  assert.throws(() => stageSelectedAgentPluginAssets({ ...f.input, packageNames: ['root-plugin'] }, { listPackageFiles: () => ['plugin.json'] }), {
+    name: 'Error', message: 'Agent payload manifest must live beneath its npm package root.',
+  });
+  assert.equal(fs.existsSync(f.input.outputRoot), false);
+  f.write('node_modules/plain-plugin/package.json', JSON.stringify({ name: 'plain-plugin', exports: { './chosen/plugin.json': './payload/plugin.json' } }));
+  f.write('node_modules/plain-plugin/payload/plugin.json', '{"name":"plain"}');
+  const input = { ...f.input, packageNames: ['plain-plugin/chosen'] };
+  assert.deepEqual(stageSelectedAgentPluginAssets(input, { listPackageFiles: () => ['payload/plugin.json'] }), {
+    sourceRoot: input.outputRoot, pluginIds: ['plain'],
+  });
+  assert.equal(fs.readFileSync(path.join(input.outputRoot, 'plain/plugin.json'), 'utf8'), '{"name":"plain"}');
+});
+
+test('T4 refuses a directory in the npm file list without publishing partial output', t => {
+  const f = fixture(t);
+  assert.throws(() => stageSelectedAgentPluginAssets(f.input, {
+    listPackageFiles: () => [...f.files, 'ui-ux-design/skills'],
+  }), { name: 'Error', message: 'Agent payload must be a regular file without symlinks: ui-ux-design/skills' });
+  assert.equal(fs.existsSync(f.input.outputRoot), false);
+  assert.equal(fs.readdirSync(f.input.repoRoot).some(name => name.startsWith('.agent-assets-')), false);
+});
+
+test('T4 refuses payloads reached through a symlinked parent even when lstat sees a file', t => {
+  const f = fixture(t);
+  const skills = path.join(f.packageRoot, 'ui-ux-design/skills');
+  const moved = path.join(f.input.repoRoot, 'moved-skills');
+  fs.renameSync(skills, moved);
+  fs.symlinkSync(moved, skills, 'junction');
+  assert.throws(() => stageSelectedAgentPluginAssets(f.input, f.options), {
+    name: 'Error', message: 'Agent payload must be a regular file without symlinks: ui-ux-design/skills/design/SKILL.md',
+  });
+  assert.equal(fs.existsSync(f.input.outputRoot), false);
+  assert.equal(fs.readFileSync(path.join(moved, 'design/SKILL.md'), 'utf8'), '# Portable design');
+});
+
+test('T4 refuses preserved output that is a file and leaves its bytes untouched', t => {
+  const f = fixture(t);
+  f.write('staged-agent-assets', 'operator-owned bytes');
+  assert.throws(() => stageSelectedAgentPluginAssets(f.input, f.options), {
+    name: 'Error', message: `Preserved staging output is not a regular directory: ${f.input.outputRoot}`,
+  });
+  assert.equal(fs.readFileSync(f.input.outputRoot, 'utf8'), 'operator-owned bytes');
+  assert.equal(fs.readdirSync(f.input.repoRoot).some(name => name.startsWith('.agent-assets-')), false);
+});
+
+test('T4 refuses symlinks in preserved output without following or deleting them', t => {
+  const f = fixture(t);
+  stageSelectedAgentPluginAssets(f.input, f.options);
+  const target = path.join(f.input.repoRoot, 'operator-file');
+  f.write('operator-file', 'preserve me');
+  const link = path.join(f.input.outputRoot, 'uploaded-link');
+  fs.symlinkSync(target, link);
+  assert.throws(() => stageSelectedAgentPluginAssets(f.input, f.options), {
+    name: 'Error', message: `Preserved staging output contains a non-regular entry: ${link}`,
+  });
+  assert.equal(fs.lstatSync(link).isSymbolicLink(), true);
+  assert.equal(fs.readFileSync(target, 'utf8'), 'preserve me');
+});

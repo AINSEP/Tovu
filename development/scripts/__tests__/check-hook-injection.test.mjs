@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { scanSource } from '../check-hook-injection-lib.mjs';
-import { runCli } from '../check-hook-injection.mjs';
+import { buildEntries, compareEntries, summarize, runCli } from '../check-hook-injection.mjs';
 
 const keys = findings => findings.map(f => `${f.component}::${f.hook}`);
 
@@ -156,4 +158,94 @@ test('a missing baseline is a loud error, not a pass', () => {
     assert.equal(code, 1);
     assert.match(text, /debt\.json/);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+for (const args of [['--root'], ['--baseline'], ['--unknown']]) {
+  test(`CLI rejects invalid arguments before scanning: ${args[0]}`, () => {
+    const errors = [];
+    assert.equal(runCli(args, { out: () => assert.fail('invalid arguments must not print success'), err: line => errors.push(line) }), 1);
+    assert.deepEqual(errors, [args[0] === '--unknown'
+      ? 'hook-injection: unknown argument --unknown; use --update, --root <dir>, --baseline <file>'
+      : `hook-injection: ${args[0]} needs a value`]);
+  });
+}
+
+for (const baseline of ['null', '{}', '{"entries":7}']) {
+  test(`CLI rejects a malformed baseline: ${baseline}`, () => {
+    const root = makeRepo({ 'apps/a/src/Bar.tsx': bar(1), 'debt.json': baseline });
+    try {
+      const result = run(root, []);
+      assert.equal(result.code, 1);
+      assert.equal(result.text, `hook-injection: hook-injection baseline malformed: ${path.join(root, 'debt.json')} has no "entries" object`);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
+}
+
+test('entries count repeated calls, sort keys and files, and keep a file only once', () => {
+  const finding = { component: 'Bar', hook: 'useFoo', line: 2 };
+  assert.deepEqual(buildEntries([
+    { ...finding, file: 'apps/z/B.tsx' }, { ...finding, file: 'apps/a/A.tsx' },
+    { ...finding, file: 'apps/z/B.tsx' },
+    { component: 'Alpha', hook: 'useBar', file: 'apps/a/C.tsx', line: 1 },
+  ]), {
+    'Alpha::useBar': { count: 1, files: ['apps/a/C.tsx'] },
+    'Bar::useFoo': { count: 3, files: ['apps/a/A.tsx', 'apps/z/B.tsx'] },
+  });
+  assert.deepEqual(Object.keys(buildEntries([
+    { ...finding, file: 'z' }, { ...finding, component: 'Alpha', file: 'a' },
+  ])), ['Alpha::useFoo', 'Bar::useFoo']);
+});
+
+test('comparison reports vanished debt and treats a new key as zero previous calls', () => {
+  assert.deepEqual(compareEntries({ Gone: { count: 3 }, Same: { count: 2 } }, {
+    New: { count: 1 }, Same: { count: 2 },
+  }), { violations: [{ key: 'New', before: 0, now: 1 }], shrunk: ['Gone'] });
+});
+
+test('summary ranks totals before names and merges repeated hooks and areas', () => {
+  assert.deepEqual(summarize([
+    { file: 'apps/z/A.tsx', component: 'Z', hook: 'useZ' },
+    { file: 'apps/b/C.tsx', component: 'C', hook: 'useB' },
+    { file: 'apps/z/A.tsx', component: 'Z', hook: 'useZ' },
+    { file: 'apps/a/B.tsx', component: 'B', hook: 'useA' },
+  ], 2), ['hook-injection: 3 components, 4 direct custom-hook calls',
+    'top hooks: useZ 2, useA 1, useB 1', 'top folders: apps/z 2, apps/a 1, apps/b 1']);
+});
+
+test('removing every call locks a lower baseline and a new violation prints its exact location', () => {
+  const root = makeRepo({ 'apps/a/src/Bar.tsx': bar(1) });
+  try {
+    assert.equal(run(root, ['--update']).code, 0);
+    writeFileSync(path.join(root, 'apps/a/src/Bar.tsx'), 'export function Bar() { return null; }');
+    const shrunk = run(root, []);
+    assert.equal(shrunk.code, 0);
+    assert.match(shrunk.text, /debt shrank for 1 entries/);
+    assert.equal(run(root, ['--update']).code, 0);
+    writeFileSync(path.join(root, 'apps/a/src/Bar.tsx'), bar(1));
+    const grown = run(root, []);
+    assert.equal(grown.code, 1);
+    assert.match(grown.text, /apps\/a\/src\/Bar\.tsx:2  Bar calls useFoo directly \(new\) \[Bar::useFoo\]/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('standalone and embedded CLIs use their own root, baseline and console defaults', t => {
+  const root = makeRepo({ 'apps/a/src/Bar.tsx': bar(1),
+    'development/hook-injection-debt.json': '{"entries":{"Bar::useFoo":{"count":1}}}' });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const script = path.join(root, 'development/scripts/check-hook-injection.mjs');
+  mkdirSync(path.dirname(script), { recursive: true });
+  for (const name of ['check-hook-injection.mjs', 'check-hook-injection-lib.mjs']) {
+    copyFileSync(fileURLToPath(new URL(`../${name}`, import.meta.url)), path.join(path.dirname(script), name));
+  }
+  // Reuse the runner's TypeScript installation; the copied CLI scans only this tiny fixture.
+  const modules = fileURLToPath(new URL('../../../node_modules', import.meta.url));
+  symlinkSync(modules, path.join(root, 'node_modules'), 'dir');
+  for (const args of [[script], ['--input-type=module', '-e',
+    `const {runCli} = await import(${JSON.stringify(pathToFileURL(script).href)}); process.exitCode = runCli([]);`]]) {
+    const result = spawnSync(process.execPath, args, { cwd: root, encoding: 'utf8', timeout: 10_000 });
+    assert.equal(result.error, undefined);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    assert.equal(result.stdout, 'hook-injection: 1 components, 1 direct custom-hook calls\ntop hooks: useFoo 1\ntop folders: apps/a 1\nhook-injection: ok\n');
+  }
 });

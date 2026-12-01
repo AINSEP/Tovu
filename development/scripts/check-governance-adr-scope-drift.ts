@@ -100,9 +100,10 @@ function unbacktick(cell: string): string {
  */
 function splitScopeGlobs(cell: string): readonly string[] {
   const tokens = cell.split(";").map((g) => unbacktick(g.trim()));
-  const first = tokens[0];
-  const last = tokens[tokens.length - 1];
-  if (first !== undefined && last !== undefined && first.startsWith("`") && last.endsWith("`")) {
+  // String.split always supplies at least one token, including for an empty cell.
+  const first = tokens[0]!;
+  const last = tokens[tokens.length - 1]!;
+  if (first.startsWith("`") && last.endsWith("`")) {
     tokens[0] = first.slice(1);
     tokens[tokens.length - 1] = last.slice(0, -1);
   }
