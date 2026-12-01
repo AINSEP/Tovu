@@ -129,3 +129,54 @@ test('an HTTP-refused resume ends the turn and cannot become an explicit retry',
   assert.equal(await f.transport.answerApproval({ challengeId, allow: true }), false);
   assert.equal(f.requests.length, 2);
 });
+
+for (const failure of ['network', 'body-cancel']) {
+  test(`Stop settles a parked approval once even when its cancellation fails at ${failure}`, { timeout: 3_000 }, async () => {
+    const requests: Array<{ url: unknown; init: RequestInit | undefined; body: Record<string, unknown> }> = [];
+    const cards: Array<ToolConfirmationDirective | null> = [], errors: string[] = [];
+    const events: unknown[] = [];
+    let completed = 0, cancelledBodies = 0;
+    let show!: () => void;
+    const visible = new Promise<void>(resolve => { show = resolve; });
+    const transport = createSiteAssistantTransport({}, {
+      onToolConfirmation: ({ directive }) => { cards.push(directive); if (directive) show(); },
+      fetch: async (url, init) => {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        requests.push({ url, init, body });
+        if (requests.length === 1) return new Response(
+          frame({ type: 'RUN_STARTED', threadId: body.threadId, runId: body.runId })
+          + frame({ type: 'RUN_FINISHED', threadId: body.threadId, runId: body.runId,
+            outcome: { type: 'interrupt', interrupts: [{ id: challengeId, reason: 'confirmation', message: 'Open page: Docs' }] } }));
+        if (failure === 'network') throw new TypeError('cancellation connection closed');
+        return new Response(new ReadableStream<Uint8Array>({ cancel: () => {
+          cancelledBodies++;
+          return Promise.reject(new Error('cancellation body closed'));
+        } }));
+      },
+    });
+    const { runId } = await transport.startRun({ history: [{ id: 'u-stop', role: 'user', content: 'open docs' }], signal: new AbortController().signal }, {
+      onEvent: event => events.push(event),
+      onError: error => errors.push(error.message), onDone: () => { completed++; },
+    });
+    await visible;
+    await transport.stopRun(runId);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(completed, 1);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(events, []);
+    assert.deepEqual(cards, [{ kind: 'tool_confirmation', challengeId, title: 'Open page', summary: 'Docs' }, null]);
+    assert.equal(requests.length, 2);
+    assert.deepEqual(requests.map(request => request.url), ['/api/site-assistant/chat', '/api/site-assistant/chat']);
+    const { init, body } = requests[1]!;
+    assert.deepEqual(body, { threadId: requests[0]!.body.threadId, runId: body.runId, parentRunId: requests[0]!.body.runId,
+      state: null, messages: [], tools: [], context: [], resume: [{ interruptId: challengeId, status: 'cancelled' }] });
+    assert.notEqual(body.runId, body.parentRunId);
+    assert.deepEqual(init, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream; agui=1' },
+      credentials: 'same-origin', mode: 'same-origin', redirect: 'error', keepalive: true, body: JSON.stringify(body) });
+    assert.equal(cancelledBodies, failure === 'network' ? 0 : 1);
+    assert.equal(await transport.answerApproval({ challengeId, allow: true }), false);
+    await transport.stopRun(runId);
+    assert.equal(requests.length, 2);
+    assert.equal(completed, 1);
+  });
+}

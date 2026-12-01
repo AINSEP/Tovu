@@ -11,7 +11,7 @@ import { openContentDb, openContentDbReadOnly } from "../../../apps/website/src/
 import { openChatDb } from "../../../apps/website/src/platform/db/sqlite/chat-db.js";
 import { workspaces } from "../../../apps/website/src/platform/db/schema.sqlite.js";
 import { missingDbPathMessage } from "../backfill-db-path.js";
-import { readChatSplitPlan, reportDryRun, applyChatSplit } from "../split-chat-data-into-chat-db.js";
+import { readChatSplitPlan, reportDryRun, applyChatSplit, resolveChatDbPath } from "../split-chat-data-into-chat-db.js";
 
 /**
  * @file Real-database-state proof for `split-chat-data-into-chat-db.ts`. Every assertion below
@@ -316,6 +316,41 @@ function runCli(args: readonly string[]): { failed: boolean; output: string } {
     return { failed: true, output: `${spawned.stdout ?? ""}${spawned.stderr ?? ""}` };
   }
 }
+
+for (const args of [[], ["--db"]]) {
+  test(`CLI: an absent database argument (${JSON.stringify(args)}) is refused before opening a database`, () => {
+    const result = runCli(args);
+    assert.equal(result.failed, true);
+    assert.match(result.output, /split-chat-data-into-chat-db: --db <path\/to\/content\.db> is required\./);
+    assert.doesNotMatch(result.output, /DRY RUN|BACK UP|Done:/);
+  });
+}
+
+test("resolveChatDbPath preserves a distinct destination whose parent does not exist without creating it", t => {
+  const dir = tmpDir("chat-split-path-");
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const source = path.join(dir, "content.db");
+  fs.writeFileSync(source, "source sentinel");
+  const destination = path.join(dir, "missing", "nested", "chat.db");
+  assert.equal(resolveChatDbPath(source, destination), destination);
+  assert.equal(fs.existsSync(path.join(dir, "missing")), false);
+  assert.equal(fs.readFileSync(source, "utf8"), "source sentinel");
+});
+
+test("resolveChatDbPath detects one missing file reached through a symlinked parent directory", t => {
+  const dir = fs.realpathSync(tmpDir("chat-split-parent-link-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const actual = path.join(dir, "actual"), alias = path.join(dir, "alias");
+  fs.mkdirSync(actual);
+  fs.symlinkSync(actual, alias, "dir");
+  const source = path.join(actual, "content.db");
+  assert.throws(() => resolveChatDbPath(source, path.join(alias, "content.db")), {
+    message: `split-chat-data-into-chat-db: --db and --chat-db resolve to the same file (${source}) — refusing to run. ` +
+      "Copying a database onto itself verifies clean (every row is already \"there\") and then deletes every " +
+      "chat row from the only file holding them. Point --chat-db at a DIFFERENT path.",
+  });
+  assert.deepEqual(fs.readdirSync(actual), []);
+});
 
 /** Asserts the run was refused AND — the load-bearing half — that the chat rows survived it. */
 function assertRefusedWithRowsIntact(contentDbPath: string, result: { failed: boolean; output: string }, label: string): void {

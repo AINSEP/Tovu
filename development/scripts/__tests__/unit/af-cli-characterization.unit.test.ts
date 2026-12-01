@@ -108,7 +108,10 @@ test('registry drift CLI skips projects with no registry Jini dependencies', t =
   f.write('apps/admin/package.json', '{"type":"module"}');
   const result = f.run('check-jini-registry-drift.mjs');
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout.match(/SKIP  no registry-resolved @jini-ai\/\* dependencies/g)?.length, 2);
+  assert.deepEqual(result.stdout.match(/SKIP  no registry-resolved @jini-ai\/\* dependencies/g), [
+    'SKIP  no registry-resolved @jini-ai/* dependencies',
+    'SKIP  no registry-resolved @jini-ai/* dependencies',
+  ]);
   assert.match(result.stdout, /all pinned @jini-ai\/\* packages match/);
 });
 
@@ -171,7 +174,10 @@ test('trash backfill CLI opens dry runs read-only and reports absent domain tabl
   f.write('apps/website/src/platform/db/sqlite/copy-coordinator.js', `export const processCopyCoordinator = {};`);
   const result = f.run('backfill-trashed-items.ts', ['--db', 'fixture.db']);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout.match(/table not present in this database, skipped/g)?.length, 4);
+  assert.deepEqual(result.stdout.match(/table not present in this database, skipped/g), [
+    'table not present in this database, skipped', 'table not present in this database, skipped',
+    'table not present in this database, skipped', 'table not present in this database, skipped',
+  ]);
   assert.match(result.stdout, /DRY RUN: 0 row\(s\) total\. Re-run with --apply to write/);
 });
 

@@ -3,7 +3,7 @@ import test from 'node:test';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { scanSource } from '../check-hook-injection-lib.mjs';
+import { listSourceFiles, scanRoot, scanSource } from '../check-hook-injection-lib.mjs';
 import { runCli } from '../check-hook-injection.mjs';
 
 const keys = findings => findings.map(f => `${f.component}::${f.hook}`);
@@ -75,6 +75,38 @@ test('lowercase functions and custom hook definitions are not components', () =>
   assert.deepEqual(scanSource('h.tsx', src), []);
 });
 
+test('parentheses and type assertions preserve nested React wrapper hook findings', () => {
+  const src = `const Panel = (React.memo((React.forwardRef(((props, ref) => {
+  useRemote(); return null;
+}) as Render))) as Component);`;
+  assert.deepEqual(scanSource('Panel.tsx', src), [
+    { file: 'Panel.tsx', line: 2, component: 'Panel', hook: 'useRemote' },
+  ]);
+});
+
+test('computed factories and empty wrappers do not hide a neighbouring component', () => {
+  const src = `const Computed = wrappers['memo'](() => useFactory());
+const Missing = memo();
+export default function () { useAnonymous(); }
+const Panel = ([useInjected]) => { useInjected(); return null; };`;
+  assert.deepEqual(scanSource('Panel.tsx', src), [
+    { file: 'Panel.tsx', line: 4, component: 'Panel', hook: 'useInjected' },
+  ]);
+});
+
+test('nested component hooks belong only to that component, while ordinary closures belong to their owner', () => {
+  const src = `function Outer() {
+  const Inner = () => useInner();
+  const helper = () => useLocal();
+  return useOuter();
+}`;
+  assert.deepEqual(scanSource('Nested.tsx', src), [
+    { file: 'Nested.tsx', line: 3, component: 'Outer', hook: 'useLocal' },
+    { file: 'Nested.tsx', line: 4, component: 'Outer', hook: 'useOuter' },
+    { file: 'Nested.tsx', line: 2, component: 'Inner', hook: 'useInner' },
+  ]);
+});
+
 function makeRepo(files) {
   const root = mkdtempSync(path.join(tmpdir(), 'hook-gate-'));
   for (const [rel, text] of Object.entries(files)) {
@@ -83,6 +115,25 @@ function makeRepo(files) {
   }
   return root;
 }
+
+test('a repository-root area scans nested production TSX, respecting include filters and excluded files', t => {
+  const root = makeRepo({
+    'Panel.tsx': 'function Panel() { useRoot(); }',
+    'nested/Child.tsx': 'function Child() { useChild(); }',
+    'Other.tsx': 'function Other() { useOther(); }',
+    'Panel.test.tsx': 'function TestPanel() { useTest(); }',
+    'Panel.stories.tsx': 'function StoryPanel() { useStory(); }',
+    'Panel.ts': 'function PlainPanel() { usePlain(); }',
+    '__tests__/Panel.tsx': 'function TestPanel() { useTest(); }',
+  });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const scope = { areas: ['', 'absent'], include: /(?:^Panel|^nested\/)/ };
+  assert.deepEqual(listSourceFiles(root, scope), ['Panel.tsx', 'nested/Child.tsx']);
+  assert.deepEqual(scanRoot(root, scope), [
+    { file: 'Panel.tsx', line: 1, component: 'Panel', hook: 'useRoot' },
+    { file: 'nested/Child.tsx', line: 1, component: 'Child', hook: 'useChild' },
+  ]);
+});
 
 function run(root, args) {
   const out = [];

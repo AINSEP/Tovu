@@ -203,17 +203,15 @@ test("backfill-slug-collision-defaults: a mistyped --db path fails loudly and cr
   fs.mkdirSync(themesRoot, { recursive: true });
   const missing = path.join(scratch, "content.db"); // deliberately never created
 
-  let stderr = "";
-  try {
-    runScript(missing, themesRoot);
-    assert.fail("expected the script to throw");
-  } catch (err) {
-    stderr = `${(err as { stderr?: string }).stderr ?? ""}`;
-  }
-  assert.equal(stderr.includes(missingDbPathMessage(path.resolve(missing))), true, `expected the exact missing-db message. Got:\n${stderr}`);
-  // The defect this guards: a typo'd path used to open (and migrate) a brand-new empty db and report
-  // a false "nothing to reclassify" instead of the real problem — no such database.
-  assert.doesNotMatch(stderr, /Nothing to reclassify/);
+  assert.throws(() => runScript(missing, themesRoot), (error: unknown) => {
+    const failure = error as { status: number; stderr: string };
+    assert.equal(failure.status, 1);
+    assert.equal(failure.stderr.includes(missingDbPathMessage(path.resolve(missing))), true,
+      `expected the exact missing-db message. Got:\n${failure.stderr}`);
+    // A typo must report the missing file, never a false empty-database all-clear.
+    assert.doesNotMatch(failure.stderr, /Nothing to reclassify/);
+    return true;
+  });
   assert.equal(fs.existsSync(missing), false, "the script must not have created a database at the missing path");
 
   fs.rmSync(scratch, { recursive: true, force: true });

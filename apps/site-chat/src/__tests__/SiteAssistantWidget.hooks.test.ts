@@ -12,6 +12,46 @@ function Probe({ capture }: { capture: (view: WidgetView) => void }) {
   return null;
 }
 
+test('a pre-aborted turn started during mount settles before passive card wiring without fetching or persisting a reply', { timeout: 3_000 }, async t => {
+  const { dom, restore } = installDom({ html: '<div id="tovu-site-assistant-root"></div>' });
+  const sent: unknown[] = [], errors: Error[] = [], events: unknown[] = [], completed: unknown[] = [];
+  const send = t.mock.method(globalThis, 'fetch', async (...args: Parameters<typeof fetch>) => {
+    sent.push(args);
+    return new Response(null, { status: 503 });
+  });
+  const abort = new AbortController();
+  abort.abort();
+  const root = createRoot(dom.window.document.getElementById('tovu-site-assistant-root')!);
+  t.after(async () => {
+    try { await act(async () => root.unmount()); }
+    finally { send.mock.restore(); restore(); }
+  });
+  let view!: WidgetView;
+  let settled!: () => void;
+  const done = new Promise<void>(resolve => { settled = resolve; });
+  // Layout effects model a child starting a turn during mount, before the widget's passive
+  // effect replaces the initial receiver. The cancelled run must be safe in that interval.
+  function MountCancelledTurn(_required: Record<string, never>, _optional = {}) {
+    view = useSiteAssistantWidget({});
+    React.useLayoutEffect(() => {
+      void view.transport.startRun({ history: [{ id: 'cancelled-on-mount', role: 'user', content: 'cancel before sending' }], signal: abort.signal }, {
+        onEvent: event => events.push(event), onError: error => errors.push(error),
+        onDone: final => { completed.push(final); settled(); },
+      });
+    }, [view.transport]);
+    return null;
+  }
+  await act(async () => root.render(React.createElement(MountCancelledTurn, {})));
+  await done;
+  assert.deepEqual(completed, [[]]);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(events, []);
+  assert.deepEqual(sent, []);
+  assert.equal(view.toolConfirmation.pending, null);
+  assert.equal(view.hasMessages, false);
+  assert.deepEqual(loadSiteAssistantState(), { open: false, messages: [] });
+});
+
 function installPageConstructors({ window }: { window: JSDOM['window'] }, _optional = {}) {
   const keys = ['Text', 'HTMLButtonElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'HTMLSelectElement', 'HTMLDetailsElement'] as const;
   const saved = keys.map(key => Object.getOwnPropertyDescriptor(globalThis, key));

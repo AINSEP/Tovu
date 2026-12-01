@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { checkIdleMotion, cssDeclarations } from "../check-idle-motion.js";
+import { checkIdleMotion, cssDeclarations, INFINITE_ANIMATION_ALLOWLIST } from "../check-idle-motion.js";
 
 /**
  * @file `check-idle-motion.ts` — the idle-CPU static guard. The live tree must be clean, and each
@@ -83,6 +83,44 @@ test("a bare setInterval in UI code fails; one in a comment does not", () => {
 
 test("a Tailwind infinite animation class fails", () => {
   assert.deepEqual(planted({ "apps/admin/src/S.tsx": 'export const S = () => <span className="animate-spin" />;\n' }).map((v) => v.rule), ["infinite-animation"]);
+});
+
+test("markup reports every active animation and media offender at its original line after comments", () => {
+  assert.deepEqual(planted({ "apps/site-chat/src/preview.html": [
+    '<!-- ordinary markup -->',
+    '/* <video autoplay> animate-pulse */',
+    '<audio loop src="sample.ogg"></audio>',
+    '<span class="animate-spin animate-bounce"></span>',
+  ].join("\n") }), [
+    { rule: "media-autoplay", file: "apps/site-chat/src/preview.html", line: 3, detail: '<audio loop' },
+    { rule: "infinite-animation", file: "apps/site-chat/src/preview.html", line: 4, detail: "animate-spin" },
+    { rule: "infinite-animation", file: "apps/site-chat/src/preview.html", line: 4, detail: "animate-bounce" },
+  ]);
+});
+
+test("generated releases, dependencies, tests and non-source files do not trigger idle-motion findings", () => {
+  const offender = "setInterval(tick, 1); backgroundThrottling: false";
+  assert.deepEqual(planted({
+    "apps/desktop/src/release-next/offender.ts": offender,
+    "apps/admin/src/node_modules/offender.ts": offender,
+    "apps/admin/src/__tests__/offender.ts": offender,
+    "apps/site-chat/src/example.spec.ts": offender,
+    "apps/site-chat/src/notes.txt": offender,
+    "apps/site-chat/src/quiet.ts": "export const idle = true;",
+  }), []);
+});
+
+test("a markup allowlist entry admits only its named animation and is not reported stale", t => {
+  const key = "apps/site-chat/src/Allowed.tsx::animate-spin";
+  assert.equal(Object.hasOwn(INFINITE_ANIMATION_ALLOWLIST, key), false);
+  INFINITE_ANIMATION_ALLOWLIST[key] = "rendered only while the fixture operation is busy";
+  t.after(() => { delete INFINITE_ANIMATION_ALLOWLIST[key]; });
+  const root = plant({ "apps/site-chat/src/Allowed.tsx": '<span className="animate-spin animate-pulse" />' });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const found = checkIdleMotion(root);
+  assert.deepEqual(found.filter(v => v.file === "apps/site-chat/src/Allowed.tsx"), [
+    { rule: "infinite-animation", file: "apps/site-chat/src/Allowed.tsx", line: 1, detail: "animate-pulse" },
+  ]);
 });
 
 test("cssDeclarations keeps the innermost selector across @media blocks", () => {

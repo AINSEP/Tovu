@@ -46,3 +46,44 @@ test('a rejected watch or unwatch claim is swallowed: preview is best-effort and
     process.off('unhandledRejection', onUnhandled);
   }
 });
+
+test('independent preview subscriptions keep unique claims and closing one leaves the other active', async () => {
+  type Frame = { siteDir: string; revision: string };
+  const listeners = new Set<(frame: Frame) => void>();
+  const claims = new Map<string, string | undefined>();
+  const invokes: unknown[] = [], received: unknown[] = [];
+  const watch = createSiteThemePreviewBridge({
+    invoke: async ({ channel, input }) => {
+      invokes.push({ channel, input });
+      if (channel === channels.watch) claims.set(input.subscriptionId, input.siteDir);
+      else {
+        assert.equal(channel, channels.unwatch);
+        assert.equal(claims.delete(input.subscriptionId), true);
+      }
+    },
+    subscribe: ({ channel, listener }) => {
+      assert.equal(channel, channels.event);
+      listeners.add(listener);
+      return () => { assert.equal(listeners.delete(listener), true); };
+    },
+  });
+  const first = watch({ siteDir: '/a', listener: frame => received.push(['a', frame]) });
+  const second = watch({ siteDir: '/b', listener: frame => received.push(['b', frame]) });
+  assert.deepEqual([...claims], [['theme-preview-1', '/a'], ['theme-preview-2', '/b']]);
+  assert.equal(listeners.size, 2);
+  first(); first();
+  assert.deepEqual([...claims], [['theme-preview-2', '/b']]);
+  assert.equal(listeners.size, 1);
+  for (const listener of listeners) listener({ siteDir: '/b', revision: 'changed' });
+  assert.deepEqual(received, [['b', { siteDir: '/b', revision: 'changed' }]]);
+  second(); second();
+  await Promise.resolve();
+  assert.equal(listeners.size, 0);
+  assert.deepEqual([...claims], []);
+  assert.deepEqual(invokes, [
+    { channel: channels.watch, input: { siteDir: '/a', subscriptionId: 'theme-preview-1' } },
+    { channel: channels.watch, input: { siteDir: '/b', subscriptionId: 'theme-preview-2' } },
+    { channel: channels.unwatch, input: { subscriptionId: 'theme-preview-1' } },
+    { channel: channels.unwatch, input: { subscriptionId: 'theme-preview-2' } },
+  ]);
+});

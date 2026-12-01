@@ -863,6 +863,45 @@ test("handleStart refuses an id this shell is not tracking", async () => {
   await assert.rejects(() => handleStart({ id: "/sites/unknown", deps }), /Unknown project/);
 });
 
+test("handleStart rechecks start permission, then publishes a permitted site's shared directory", async t => {
+  const root = fs.realpathSync(tempDir());
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const siteDir = writeSite(path.join(root, "catalog"), "start-catalog");
+  const sharedSites = createSitesWorkspace({}, { homeDir: root, cwd: root, env: {}, sourceRoots: [], platform: "linux" });
+  let allowed = false;
+  const starts: unknown[] = [];
+  const deps = baseDeps({ sharedSites, startAllowed: () => allowed,
+    openSiteServer: async (input: { siteDir: string; ctx: unknown }) => { starts.push(input); },
+  });
+  t.after(() => fs.rmSync(path.dirname(deps.projectsPath), { recursive: true, force: true }));
+  trackSite({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, siteDir }, { origin: SITE_ORIGIN.adopted });
+  const before = fs.readFileSync(path.join(siteDir, ".site-meta.json"), "utf8");
+  const denied = await handleStart({ id: siteDir, deps });
+  assert.equal(denied.status, "stopped");
+  assert.deepEqual(starts, []);
+  assert.equal(fs.readFileSync(path.join(siteDir, ".site-meta.json"), "utf8"), before);
+  assert.deepEqual(sharedSites.registry({}).list({}), []);
+  allowed = true;
+  await handleStart({ id: siteDir, deps });
+  assert.deepEqual(starts, [{ siteDir, ctx: deps.ctx }]);
+  assert.deepEqual(sharedSites.registry({}).list({}).map(row => row.path), [siteDir]);
+});
+
+test("routine background starts reuse an already-open site instead of spawning a second server", async t => {
+  const { startRoutineSiteInBackground } = await import("./project-ipc.server.ts");
+  const starts: unknown[] = [], checked: unknown[] = [];
+  const deps = { ...baseDeps({ openSiteServer: async (input: { siteDir: string; ctx: unknown }) => { starts.push(input); } }),
+    routineWithdrawals: { isWithdrawn: (input: { siteDir: string }) => { checked.push(input); return false; } },
+  };
+  t.after(() => fs.rmSync(path.dirname(deps.projectsPath), { recursive: true, force: true }));
+  const running = { server: { pid: 123, port: 4567 } };
+  deps.openSites.set("/sites/already-open", running);
+  assert.equal(await startRoutineSiteInBackground({ siteDir: "/sites/already-open", deps }), false);
+  assert.deepEqual(checked, [{ siteDir: "/sites/already-open" }]);
+  assert.deepEqual(starts, []);
+  assert.equal(deps.openSites.get("/sites/already-open"), running);
+});
+
 test("handleStart serializes on the site dir, calls openSiteServer with ctx, and returns the fresh record", async () => {
   let openedWith = null;
   const deps = baseDeps({
@@ -1154,6 +1193,24 @@ test("Stop on a site npm run dev serves goes through externalSites, reads stoppi
   assert.equal(record.status, "stopped");
   assert.equal(record.externalLauncher, undefined);
   assert.equal(record.externalUrl, undefined);
+});
+
+test("an external Stop's lease reader observes release instead of retaining the captured lease", async t => {
+  const { site, deps, lease } = externalLeaseFixture(t);
+  const reads: unknown[] = [];
+  deps.externalSites = {
+    launcherOf: () => "npm-run-dev",
+    stop: async ({ lease: seen, readLease }) => {
+      assert.equal(seen.token, lease.record.token);
+      reads.push(readLease()?.token);
+      deps.sharedSites!.running({ path: site }).release({ token: seen.token });
+      reads.push(readLease()?.token);
+    },
+  };
+  const stopped = await handleStop({ id: site, deps });
+  assert.deepEqual(reads, [lease.record.token, undefined]);
+  assert.equal(stopped.status, "stopped");
+  assert.equal(deps.sharedSites!.running({ path: site }).read({})?.token, undefined);
 });
 
 test("Stop withdraws this window's own attachment BEFORE signalling the external owner", async (t) => {
