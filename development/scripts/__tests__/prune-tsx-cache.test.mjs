@@ -102,6 +102,42 @@ test("a known uid limits pruning to that user's cache", async t => {
   assert.deepEqual(await fs.readdir(other), ["old"]);
 });
 
+test("default uid and filesystem ports prune only the fixture cache and use the default warning sink", async t => {
+  const { options } = await fixture({ t });
+  const uid = process.geteuid?.();
+  const directory = path.join(options.tmpDir, `tsx-${uid ?? "fixture-user"}`);
+  await fs.mkdir(directory, { recursive: true });
+  await writeEntry({ directory, name: "old", ageHours: 72 });
+  const warnings = [];
+  t.mock.method(console, "warn", line => warnings.push(line));
+  await pruneTsxCache({ env: {} }, { tmpDir: options.tmpDir, now: () => NOW });
+  assert.deepEqual(await fs.readdir(directory), []);
+  await pruneTsxCache({ env: {} }, { tmpDir: options.tmpDir, now: () => { throw new Error("clock refused"); } });
+  assert.deepEqual(warnings, ["tovu dev: tsx cache pruning failed; continuing."]);
+});
+
+for (const hasUid of [true, false]) {
+  test(`preload entry prunes its isolated default temp directory with uid capability=${hasUid}`, async t => {
+    const { options } = await fixture({ t });
+    const previousEnv = process.env.TOVU_TSX_CACHE_PRUNE;
+    const uidDescriptor = Object.getOwnPropertyDescriptor(process, "geteuid");
+    t.after(() => {
+      if (previousEnv === undefined) delete process.env.TOVU_TSX_CACHE_PRUNE;
+      else process.env.TOVU_TSX_CACHE_PRUNE = previousEnv;
+      if (uidDescriptor) Object.defineProperty(process, "geteuid", uidDescriptor);
+      else Reflect.deleteProperty(process, "geteuid");
+    });
+    delete process.env.TOVU_TSX_CACHE_PRUNE;
+    Object.defineProperty(process, "geteuid", { configurable: true, value: hasUid ? () => 4242 : undefined });
+    const directory = path.join(options.tmpDir, "tsx-4242");
+    await writeEntry({ directory, name: "old", ageHours: 72 });
+    t.mock.method(os, "tmpdir", () => options.tmpDir);
+    t.mock.method(Date, "now", () => NOW);
+    await import(new URL(`../prune-tsx-cache.mjs?prune&uid=${hasUid}`, import.meta.url).href);
+    assert.deepEqual(await fs.readdir(directory), []);
+  });
+}
+
 test("a missing cache is a silent no-op", async t => {
   const { directory, options, warnings } = await fixture({ t });
   await fs.rmdir(directory);
@@ -139,6 +175,91 @@ test("rechecks modification times before deleting a file refreshed during the sc
     return fs.lstat(file);
   } } });
   assert.deepEqual(await fs.readdir(directory), ["refreshed"]);
+});
+
+test("a regular entry replaced before either stat is never deleted", async t => {
+  for (const replacementRead of [1, 2]) {
+    const { directory, options, warnings } = await fixture({ t });
+    const file = await writeEntry({ directory, name: "replaced", ageHours: 72 });
+    let reads = 0;
+    await pruneTsxCache({ env: {} }, { ...options, filesystem: { ...fs, lstat: async candidate => {
+      assert.equal(candidate, file);
+      if (++reads === replacementRead) {
+        await fs.unlink(file);
+        await fs.mkdir(file);
+      }
+      return fs.lstat(candidate);
+    } } });
+    assert.equal((await fs.lstat(file)).isDirectory(), true);
+    assert.deepEqual(warnings, []);
+  }
+});
+
+test("one failed cache directory does not prevent the next directory from being pruned", async t => {
+  const { directory, options, warnings } = await fixture({ t }, { getuid: () => undefined });
+  const next = path.join(options.tmpDir, "tsx-next");
+  await fs.mkdir(next);
+  const old = await writeEntry({ directory: next, name: "old", ageHours: 72 });
+  await pruneTsxCache({ env: {} }, { ...options, filesystem: { ...fs, readdir: async (candidate, config) => {
+    if (candidate === directory) throw Object.assign(new Error("refused cache"), { code: "EACCES" });
+    const entries = await fs.readdir(candidate, config);
+    return candidate === options.tmpDir ? entries.sort((left, right) => left.name.localeCompare(right.name)) : entries;
+  } } });
+  assert.equal(await fs.stat(old).then(() => true, error => {
+    assert.equal(error.code, "ENOENT");
+    return false;
+  }), false);
+  assert.deepEqual(await fs.readdir(next), []);
+  assert.deepEqual(warnings, ["tovu dev: tsx cache pruning failed; continuing."]);
+});
+
+for (const failure of [undefined, null, "storage refused", new Error("storage refused")]) {
+  test(`a stat failure ${String(failure)} warns once and leaves cached contents intact`, async t => {
+    const { directory, options, warnings } = await fixture({ t });
+    const file = await writeEntry({ directory, name: "old", ageHours: 72 });
+    await pruneTsxCache({ env: {} }, { ...options, filesystem: { ...fs,
+      lstat: async candidate => { assert.equal(candidate, file); throw failure; },
+    } });
+    assert.equal(await fs.readFile(file, "utf8"), "cached transpilation");
+    assert.deepEqual(warnings, ["tovu dev: tsx cache pruning failed; continuing."]);
+  });
+}
+
+test("the second stat protects an entry refreshed to exactly the one-hour boundary", async t => {
+  const { directory, options, warnings } = await fixture({ t });
+  const file = await writeEntry({ directory, name: "refreshed", ageHours: 72 });
+  let reads = 0;
+  await pruneTsxCache({ env: {} }, { ...options, filesystem: { ...fs, lstat: async candidate => {
+    assert.equal(candidate, file);
+    if (++reads === 2) await fs.utimes(file, new Date(NOW - HOUR), new Date(NOW - HOUR));
+    return fs.lstat(candidate);
+  } } });
+  assert.equal(await fs.readFile(file, "utf8"), "cached transpilation");
+  assert.equal(reads, 2);
+  assert.deepEqual(warnings, []);
+});
+
+test("the default cap removes only the oldest of 10001 warm cache entries", async () => {
+  const tmpDir = path.resolve("/prune-fixture"), directory = path.join(tmpDir, "tsx-4242");
+  const files = new Map(Array.from({ length: 10_001 }, (_, index) => [
+    path.join(directory, `cache-${index}`), { mtimeMs: NOW - (index === 0 ? 3 : 2) * HOUR, isFile: () => true },
+  ]));
+  const warnings = [];
+  const filesystem = {
+    readdir: async target => {
+      if (target === tmpDir) return [{ name: "tsx-4242", isDirectory: () => true }];
+      assert.equal(target, directory);
+      return [...files.keys()].map(file => ({ name: path.basename(file), isFile: () => true }));
+    },
+    lstat: async target => { assert.equal(files.has(target), true); return files.get(target); },
+    unlink: async target => { assert.equal(files.delete(target), true); },
+  };
+  await pruneTsxCache({ env: {} }, { tmpDir, getuid: () => 4242, now: () => NOW, filesystem, warn: line => warnings.push(line) });
+  assert.equal(files.size, 10_000);
+  assert.equal(files.has(path.join(directory, "cache-0")), false);
+  assert.equal(files.has(path.join(directory, "cache-1")), true);
+  assert.equal(files.has(path.join(directory, "cache-10000")), true);
+  assert.deepEqual(warnings, []);
 });
 
 for (const operation of ["lstat", "unlink"]) {
