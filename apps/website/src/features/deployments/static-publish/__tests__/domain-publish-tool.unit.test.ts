@@ -19,7 +19,8 @@ import { createRouteDeps } from '#src/server/runtime/composition/app';
 import { deploymentRefusal } from '#src/contracts/core/consent-refusal';
 import { bindSiteConsentService } from '#src/server/runtime/composition/site-consent';
 import { buildGatewayDeps } from '#src/contracts/core/gated-mutations/composition';
-import { InMemoryTokenStore, type TokenStorePort } from '#src/contracts/core/gated-mutations/token';
+import { InMemoryTokenStore } from '@jini-ai/core/gated-mutations';
+import type { CountedTokenStore } from '#src/contracts/core/gated-mutations/token';
 import { domainPublishTool } from '#src/features/deployments/static-publish/__tests__/domain-publish-tool.support';
 import { InMemoryPublishHistoryStore } from '@jini-ai/devops/deploy/site/static-publish/publish-history';
 import { getPublishRunSnapshot, startPublishRun } from '../publish-run.js';
@@ -43,8 +44,8 @@ async function setup(options: { tokenState?: 'expired' | 'redeemed' | 'foreign' 
   let publishedHeaders: unknown;
   let allowed = true;
   const authorize = async () => ({ allowed, reason: allowed ? 'test' : 'insufficient_permission' });
-  const tokenOwner = new InMemoryTokenStore();
-  const tokens: TokenStorePort = {
+  const tokenOwner = new InMemoryTokenStore({});
+  const tokens: CountedTokenStore = {
     save: record => tokenOwner.save(record),
     findByToken: async ({ token }) => {
       const record = await tokenOwner.findByToken({ token });
@@ -54,7 +55,7 @@ async function setup(options: { tokenState?: 'expired' | 'redeemed' | 'foreign' 
       if (options.tokenState === 'expired' || options.tokenState === 'redeemed') return { ...record, status: options.tokenState };
       return record;
     },
-    tryRedeem: input => tokenOwner.tryRedeem(input), count: () => tokenOwner.count(), expire: input => tokenOwner.expire(input),
+    tryRedeem: input => tokenOwner.tryRedeem(input), count: () => tokenOwner.count({}), expire: input => tokenOwner.expire(input),
   };
   const credentialSource: PublishCredentialSource = { isConfigured: async () => ({ configured: true, basis: { kind: "env" as const } }), resolve: async () => ({ ok: true, basis: { kind: "env" as const }, token: 'never-disclose', accountId: 'acct', ...(options.anonymous ? {} : { credentialId: 'chosen' }) }) };
   const target: LoadedDeployTarget = {
@@ -407,6 +408,6 @@ test('domain publish rechecks consent before minting approval or starting a job'
     },
   });
   assert.deepEqual(result, { published: false, cancelled: false, ...refusal });
-  assert.equal(await f.tokens.count(), 0, 'stale readiness must refuse before confirm creates a token');
+  assert.equal(await f.tokens.count({}), 0, 'stale readiness must refuse before confirm creates a token');
   assert.deepEqual(f.counts(), { exports: 0, publishes: 0 });
 });

@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { confirm, execute, ForbiddenError, type GatewayDeps } from "#src/contracts/core/gated-mutations/gateway";
-import type { GatedMutationHooks } from "@jini-ai/core/gated-mutations";
-import { InMemoryTokenStore } from "#src/contracts/core/gated-mutations/token";
-import type { ConfirmationTokenRecord } from "@jini-ai/core/gated-mutations";
-import type { TokenStorePort } from "#src/contracts/core/gated-mutations/token";
+import { confirm, execute, type GatewayDeps } from "#src/contracts/core/gated-mutations/gateway";
+import { ForbiddenError, InMemoryTokenStore, type ConfirmationTokenRecord, type GatedMutationHooks } from "@jini-ai/core/gated-mutations";
+import type { CountedTokenStore } from "#src/contracts/core/gated-mutations/token";
 import { buildConfirmOnlyHooks, resolveActorClassIdentity } from "#src/contracts/core/gated-mutations/composition";
 import { gatedPrincipalKindFor, type AuthCredentialKind } from "../dev-auth.js";
 
@@ -27,9 +25,9 @@ const FIXED_NOW = "2026-09-19T12:00:00.000Z";
 
 function makeGatewayDeps(allowed: boolean): { deps: GatewayDeps; saved: ConfirmationTokenRecord[] } {
   const saved: ConfirmationTokenRecord[] = [];
-  const tokens: TokenStorePort = {
-    save: async (token) => {
-      saved.push(token);
+  const tokens: CountedTokenStore = {
+    save: async ({ record }) => {
+      saved.push(record);
     },
     findByToken: async () => null,
     tryRedeem: async () => ({ redeemed: false, record: null }),
@@ -109,7 +107,7 @@ test("a publish_key's actor-class identity is itself, so only the confirming ins
     await resolveActorClassIdentity({ principalId: "pub:install-b", principalKind: "publish_key" }),
     "pub:install-a"
   );
-  const tokens = new InMemoryTokenStore();
+  const tokens = new InMemoryTokenStore({});
   const deps = { ...makeGatewayDeps(true).deps, tokens };
   let applied = 0;
   const ceremony = {

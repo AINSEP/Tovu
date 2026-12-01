@@ -19,7 +19,7 @@ import { getPublishTrustContext, publishTrustAuthorizeFor } from "./publish-trus
  * The subset of `authorize()`'s params every admin route already passes through unchanged.
  *
  * `entityType`/`entityId` are optional, matching `AuthorizeFn`'s own real contract
- * (`contracts/core/gated-mutations/ports.ts`) — a collection-level route (`list`, or a
+ * (`@jini-ai/core/gated-mutations`) — a collection-level route (`list`, or a
  * workspace-scoped action with no single entity to name) legitimately has neither, and forcing
  * them here would just push those call sites back to hand-rolling the 403 block this exists to
  * remove.

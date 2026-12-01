@@ -14,9 +14,8 @@ import path from "node:path";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { SqliteDbOpsAdapter } from "#src/platform/db/sqlite/db-ops";
 
-import { ForbiddenError, PlanStaleError } from "#src/contracts/core/gated-mutations/gateway";
+import { ForbiddenError, PlanStaleError, TokenAlreadyRedeemedError, TokenExpiredError } from "@jini-ai/core/gated-mutations";
 import { PluginHookFailedError } from "@jini-ai/plugins/host";
-import { TokenAlreadyRedeemedError, TokenExpiredError } from "@jini-ai/core/gated-mutations";
 import { RestorePointUnavailableError } from "@jini-ai/cms/publish/content/execute-import";
 import { PublishContentBundleNotFoundError } from "@jini-ai/cms/publish/content/gated-hooks";
 import { dispatchMountedAdminError } from "#src/server/__tests__/helpers/mounted-admin-error";
@@ -81,13 +80,14 @@ test("the real pre-publish SQLite capture reaches HTTP 507 before writing, inclu
   const space = await fsp.statfs(directory);
   const probe = t.mock.method(fsp, "statfs", async () => ({ ...space, bavail: 0 }));
   const adapter = new SqliteDbOpsAdapter({ db, filePath, copies: createCopyCoordinator({}, {}) });
-  await assert.rejects(adapter.captureRestorePoint({ scopeId: "s" }, { directory }), error => {
-    const refusal = await dispatchMountedAdminError({ surface: "import", error: error }, { reporter: NO_INCIDENT_REPORTER });
-    assert.equal(refusal.status, 507);
-    assert.equal(refusal.body.code, "INSUFFICIENT_STORAGE");
-    assert.match(refusal.body.error, /disk is almost full \(0 MB free, needs \d+ MB\)/);
-    return true;
-  });
+  const error = await adapter.captureRestorePoint({ scopeId: "s" }, { directory }).then(
+    () => assert.fail("a nearly full disk must refuse the restore-point capture"),
+    (reason: unknown) => reason,
+  );
+  const refusal = await dispatchMountedAdminError({ surface: "import", error }, { reporter: NO_INCIDENT_REPORTER });
+  assert.equal(refusal.status, 507);
+  assert.equal(refusal.body.code, "INSUFFICIENT_STORAGE");
+  assert.match(refusal.body.error, /disk is almost full \(0 MB free, needs \d+ MB\)/);
   assert.equal(probe.mock.calls[0]?.arguments[0], directory);
   assert.deepEqual(fs.readdirSync(directory), []);
 });

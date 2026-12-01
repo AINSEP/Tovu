@@ -21,7 +21,7 @@ import { createSurfaceExchangeStore, SURFACE_EXCHANGE_ID_PARAM } from "@jini-ai/
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
 
-import { InMemoryTokenStore } from "../../../contracts/core/gated-mutations/token.js";
+import { InMemoryTokenStore } from "@jini-ai/core/gated-mutations";
 import { InMemoryContentTypeRepo } from "@jini-ai/cms/content-types";
 import { InMemoryEntryRepo } from "@jini-ai/cms/entries";
 import { createPost } from "@jini-ai/cms/posts/post-create";
@@ -99,7 +99,7 @@ function makeFixture(options: { allow?: boolean } = {}): Fixture {
     contentTypeRepo: new InMemoryContentTypeRepo(),
     authorize,
     stampWatermark: noopStampWatermark,
-    gatedMutations: { gatewayDeps: { clock, idGen, authorize, tokens: new InMemoryTokenStore() } },
+    gatedMutations: { gatewayDeps: { clock, idGen, authorize, tokens: new InMemoryTokenStore({}) } },
   } as unknown as TaxonomyToolDeps;
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   const tools = contributeTaxonomyTools().build(deps, { surfaceExchanges });

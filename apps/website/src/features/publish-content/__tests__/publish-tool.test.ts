@@ -2,7 +2,8 @@ import { actorForMutation } from "#src/server/runtime/composition/mutation-actor
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ToolInputError, ToolPermissionDeniedError } from "@jini-ai/core";
-import { plan, confirm, execute, PlanStaleError } from "../../../contracts/core/gated-mutations/gateway.js";
+import { plan, confirm, execute } from "../../../contracts/core/gated-mutations/gateway.js";
+import { PlanStaleError } from "@jini-ai/core/gated-mutations";
 import { knownImportErrorResponse } from "../../../server/inbound/admin-http/routes/publish-content/import-errors.js";
 import { stageBundle } from "@jini-ai/cms/publish/transfer";
 import { buildPublishContentImportHooks } from "@jini-ai/cms/publish/content/gated-hooks";

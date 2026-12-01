@@ -71,7 +71,7 @@ test("buildGatewayDeps passes clock/idGen/authorize through unchanged and attach
   assert.equal(deps.idGen, idGen, "idGen must be the same reference, not a copy");
   assert.equal(deps.authorize, authorize, "authorize must be the same reference, not a copy");
   assert.equal(deps.authorizeInstance, undefined, "omitted authorizeInstance stays undefined");
-  assert.equal(await deps.tokens.count(), 0, "a freshly built token store starts empty");
+  assert.equal(await deps.tokens.count({}), 0, "a freshly built token store starts empty");
 });
 
 test("buildGatewayDeps passes authorizeInstance through when supplied", () => {
@@ -92,20 +92,18 @@ test("buildGatewayDeps builds an independent token store per call", async () => 
 
   const first = buildGatewayDeps({ clock, idGen, authorize });
   const second = buildGatewayDeps({ clock, idGen, authorize });
-  await first.tokens.save({
+  await first.tokens.save({ record: {
     confirmationToken: "tok-1",
-    domain: "database.migrate",
-    planId: "plan-1",
     planHash: "hash-1",
-    mintedAt: "2026-08-21T00:00:00.000Z",
+    createdAt: "2026-08-21T00:00:00.000Z",
     expiresAt: "2026-08-21T00:10:00.000Z",
     status: "minted",
-    principalId: "user-1",
+    confirmerPrincipalId: "user-1",
     scopeId: "instance",
-  } as never);
+  } });
 
-  assert.equal(await first.tokens.count(), 1);
-  assert.equal(await second.tokens.count(), 0, "the second call's store must not share state with the first");
+  assert.equal(await first.tokens.count({}), 1);
+  assert.equal(await second.tokens.count({}), 0, "the second call's store must not share state with the first");
 });
 
 test("planHashOf is a deterministic sha256 hex digest of the JSON-stable details object", () => {

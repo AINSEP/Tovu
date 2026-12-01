@@ -9,7 +9,7 @@ import { KernelUserPurge } from "@jini-ai/user-management/identity/sql/kernel-us
 
 import { SqliteChangeSetRepo } from "../change-set-repo.sqlite.js";
 import { openContentDb } from "../content-db.js";
-import { SqliteTokenStore } from "../gated-mutation-token-repo.sqlite.js";
+import { createSqliteTokenStore } from "../gated-mutation-token-repo.sqlite.js";
 import { SqlMediaProviderCredentialRepo } from "../../../../features/media/media-provider-credential-repo.js";
 import { SqliteMediaRepo } from "../media-repo.sqlite.js";
 import { SqliteOutboxAdapter } from "../outbox-repo.sqlite.js";
@@ -102,9 +102,9 @@ test("outbox: a claim survives another caller's rollback", async () => {
 
 test("gated mutation tokens: a redeem survives another caller's rollback (no second redeem)", async () => {
   const db = openSeededDb();
-  const store = new SqliteTokenStore({ store: db });
+  const store = createSqliteTokenStore({ store: db });
   const record = mintToken({ planId: "plan-1", planHash: "hash-1", scopeId: "scope-1", confirmerPrincipalId: "user-1", now: NOW });
-  await store.save(record);
+  await store.save({ record });
   await writeDuringOthersRollback(db, () => store.tryRedeem({ token: record.confirmationToken, now: NOW }));
   assert.equal((await store.tryRedeem({ token: record.confirmationToken, now: NOW })).redeemed, false);
 });

@@ -201,7 +201,7 @@ const REQUIRED_SECRETS: readonly DeploymentSecret[] = [
  * "drizzle migrations stay under `dist/src/db/`" — the build script's literal `cp -R
  * apps/website/src/platform/db/drizzle/. dist/src/platform/db/drizzle/`), and `CMD ["node",
  * "dist/src/index.js"]` boots the exact same `openContentDb()` path. Worth stating explicitly now:
- * the SPEC-022 durability fix (gated-mutations' new durable `SqliteTokenStore`) added a
+ * the SPEC-022 durability fix (gated-mutations' new durable `createSqliteTokenStore`) added a
  * `gated_mutation_tokens` table via migration `0052` — the first deploy after that fix creates it
  * with no manual migration command required, and this note is what tells a deployer that.
  */

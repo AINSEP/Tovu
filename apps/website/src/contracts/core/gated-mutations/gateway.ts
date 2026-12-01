@@ -12,20 +12,19 @@ import {
   type GatewayDeps as ApprovalDeps,
   type GatedMutationHooks,
   type GatewayPlan,
+  type ConfirmationTokenRecord,
+  type InstanceAuthorizeFn,
+  type PrincipalKind,
 } from "@jini-ai/core/gated-mutations";
-import type { InstanceAuthorizeFn, PrincipalKind } from "./ports.js";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
-import { adaptTokenStore, type TokenStorePort } from "./token.js";
-import { type ConfirmationTokenRecord } from "@jini-ai/core/gated-mutations";
-
-export { ForbiddenError, PlanStaleError } from "@jini-ai/core/gated-mutations";
+import { adaptTokenStore, type CountedTokenStore } from "./token.js";
 
 export interface GatewayDeps {
   clock: ClockPort;
   idGen: IdGeneratorPort;
   authorize: AuthorizeFn;
   authorizeInstance?: InstanceAuthorizeFn;
-  tokens: TokenStorePort;
+  tokens: CountedTokenStore;
 }
 
 /** O(1), preserving Tovu's token vocabulary, TTL, authorization and atomic storage. */

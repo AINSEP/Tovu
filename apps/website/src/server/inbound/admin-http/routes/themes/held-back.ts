@@ -13,7 +13,8 @@ import { gatedPrincipalKindFor, type OperatorPrincipalRecord } from "#src/server
 import { adminRequestFactsFor } from "#src/server/inbound/admin-http/admin-request-facts";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import { type AdminJsonRouteMountOptions } from "#src/server/inbound/admin-http/admin-request-ports";
-import { confirm, execute, ForbiddenError, PlanStaleError, plan } from "#src/contracts/core/gated-mutations/gateway";
+import { confirm, execute, plan } from "#src/contracts/core/gated-mutations/gateway";
+import { ForbiddenError, PlanStaleError } from "@jini-ai/core/gated-mutations";
 import type { GatedMutationHooks } from "@jini-ai/core/gated-mutations";
 
 import { buildConfirmOnlyHooks } from "#src/contracts/core/gated-mutations/composition";

@@ -7,7 +7,7 @@ import test from "node:test";
 import type { ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
 import type { UIResource } from "@jini-ai/core/contracts/site/protocol-mcp-ui";
 
-import { InMemoryTokenStore } from "../../contracts/core/gated-mutations/token.js";
+import { InMemoryTokenStore } from "@jini-ai/core/gated-mutations";
 import { InMemoryContentTypeRepo } from "@jini-ai/cms/content-types";
 import { InMemoryEntryRepo } from "@jini-ai/cms/entries";
 import { createSurfaceExchangeStore, SURFACE_EXCHANGE_ID_PARAM, type DeliverResult } from "@jini-ai/daemon/surface-exchanges";
@@ -96,7 +96,7 @@ function fakeRouteDeps(options: { allow?: boolean; deny?: string[] } = {}) {
     contentTypeRepo,
     authorize,
     stampWatermark: noopStampWatermark,
-    gatedMutations: { gatewayDeps: { clock, idGen, authorize, tokens: new InMemoryTokenStore() } },
+    gatedMutations: { gatewayDeps: { clock, idGen, authorize, tokens: new InMemoryTokenStore({}) } },
   };
 
   return { deps: deps as unknown as RegistryDepsWithoutLimiter, taxonomyRepo, termRepo, entryTermRepo, taxonomyRevisionRepo, postRepo, contentTypeRepo, authorizeCalls };
