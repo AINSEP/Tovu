@@ -11,6 +11,15 @@ import { useHostAdminLocale } from "@/hooks/admin-locale-dependencies.hooks";
 /** The host half of A-K2-0a: Tovu supplies the kit's `Icon`, UI translator and plain values. These pin
  *  WHICH implementations it supplies, since `satisfies AdminKit` only checks their shapes. */
 describe("Tovu's admin kit: Icon, UI translator and values", () => {
+  it("renders Markdown through the host kit's string adapter", () => {
+    const container = document.createElement("div");
+    container.innerHTML = adminKit.values.renderMarkdownToSafeHtml("## Saved\n\n**Ready** and [guide](https://example.test/guide)");
+    expect(container.querySelector("h2")?.textContent).toBe("Saved");
+    expect(container.querySelector("strong")?.textContent).toBe("Ready");
+    expect(container.querySelector("a")?.textContent).toBe("guide");
+    expect(container.querySelector("a")?.getAttribute("href")).toBe("https://example.test/guide");
+  });
+
   it("supplies ui's own Icon, and the kit facade renders it", () => {
     expect(adminKit.components.Icon).toBe(UiIcon);
     const { container } = render(<Icon name="settings" aria-label="Settings glyph" />);

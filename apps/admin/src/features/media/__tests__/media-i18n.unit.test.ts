@@ -23,7 +23,8 @@ import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import ts from "typescript";
 import { COMMON_I18N } from "@/lib/i18n-common";
-import { MEDIA_DICT, t } from "../media-i18n";
+import { MEDIA_DICT, t, UPLOAD_SIZE_PRODUCT_ENTRIES, VIDEO_CONVERSION_NOTICE_KEY } from "../media-i18n";
+import { FILE_TOO_LARGE_COPY } from "../upload-size-copy";
 import { MEDIA_ORDER_OPTIONS } from "@jini-ai/admin/screens/media/rules";
 import { Media } from "@jini-ai/admin/screens/media/Media";
 import { MEDIA_PROPS } from "@/media-panel";
@@ -271,4 +272,17 @@ describe("MEDIA_DICT: remote image import copy", () => {
       }
     }
   });
+});
+
+it("shares only the upload refusal with Library and retains all Media product copy", () => {
+  expect(Object.keys(UPLOAD_SIZE_PRODUCT_ENTRIES).sort()).toEqual(Object.keys(COMMON_I18N).sort());
+  for (const [locale, entries] of Object.entries(UPLOAD_SIZE_PRODUCT_ENTRIES)) {
+    expect(Object.keys(entries), locale).toEqual([FILE_TOO_LARGE_COPY]);
+    expect(entries[FILE_TOO_LARGE_COPY]?.trim(), locale).not.toBe("");
+    expect(entries[FILE_TOO_LARGE_COPY], locale).not.toBe(FILE_TOO_LARGE_COPY);
+    expect(t({ locale, key: FILE_TOO_LARGE_COPY }), locale).toBe(entries[FILE_TOO_LARGE_COPY]);
+  }
+  expect(t({ locale: "de", key: FILE_TOO_LARGE_COPY })).toBe("Diese Datei ist größer als 50 MB. Wähle eine kleinere Datei oder bitte den Assistenten, sie umzuwandeln.");
+  expect(t({ locale: "de", key: "Load more" })).toBe("Mehr laden");
+  expect(t({ locale: "de", key: VIDEO_CONVERSION_NOTICE_KEY })).toBe("Das Video wurde wie hochgeladen gespeichert. Eine im Web abspielbare Kopie konnte nicht erstellt werden.");
 });

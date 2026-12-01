@@ -33,6 +33,43 @@ const EXPECTED_RUNTIME_EXPORTS = [
   "HOOK_POINTS",
 ].sort();
 
+function sdkModuleSpecifier({ node }: { node: ts.Node }, _options = {}): ts.Node | undefined {
+  if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return node.moduleSpecifier;
+  if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) return node.argument.literal;
+  if (!ts.isCallExpression(node)) return undefined;
+  if (node.expression.kind === ts.SyntaxKind.ImportKeyword) return node.arguments[0];
+  if (ts.isIdentifier(node.expression) && node.expression.text === "require") return node.arguments[0];
+  return undefined;
+}
+
+function literalSdkModuleSpecifiers({ tree }: { tree: ts.SourceFile }, _options = {}): string[] {
+  const inspected: string[] = [];
+  const check = (node: ts.Node): void => {
+    const specifier = sdkModuleSpecifier({ node });
+    if (specifier && ts.isStringLiteralLike(specifier)) inspected.push(specifier.text);
+    ts.forEachChild(node, check);
+  };
+  check(tree);
+  return inspected;
+}
+
+/** Used by the real package scan and its adversarial fixtures, so a parser blind spot fails here. */
+function assertSdkSourceIsolated(
+  { source, file, fullPath, root }: { source: string; file: string; fullPath: string; root: string },
+  _options = {},
+): string[] {
+  const tree = ts.createSourceFile(fullPath, source, ts.ScriptTarget.Latest, true);
+  const inspected = literalSdkModuleSpecifiers({ tree });
+  for (const name of inspected) {
+    assert.ok(!name.startsWith("@tovu/core"), `${file}: forbidden import ${name}`);
+    if (name.startsWith(".")) {
+      const target = path.resolve(path.dirname(fullPath), name);
+      assert.ok(target.startsWith(root + path.sep), `${file}: import escapes SDK: ${name}`);
+    }
+  }
+  return inspected;
+}
+
 test("REQ-08/AC-10: @tovu/sdk's runtime export surface is exactly the certified set — no more, no less", () => {
   const actual = Object.keys(sdk).sort();
   assert.deepEqual(
@@ -144,14 +181,7 @@ test('SDK external type contracts are declared package dependencies for standalo
   const hostManifest = JSON.parse(fs.readFileSync(path.join(root, '../../package.json'), 'utf8'));
   assert.equal(hostManifest.dependencies['@jini-ai/core'], manifest.dependencies['@jini-ai/core']);
   const tree = ts.createSourceFile('index.ts', fs.readFileSync(path.join(root, 'src/index.ts'), 'utf8'), ts.ScriptTarget.Latest, true);
-  const external = new Set<string>();
-  const visit = (node: ts.Node) => {
-    const literal = (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) ? node.moduleSpecifier
-      : ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) ? node.argument.literal : undefined;
-    if (literal && ts.isStringLiteral(literal) && !literal.text.startsWith('.')) external.add(literal.text);
-    ts.forEachChild(node, visit);
-  };
-  visit(tree);
+  const external = new Set(literalSdkModuleSpecifiers({ tree }).filter(name => !name.startsWith('.')));
   assert.ok(external.has('@jini-ai/core/contracts/plugin-sdk'));
   for (const specifier of external) {
     const packageName = specifier.startsWith('@') ? specifier.split('/').slice(0, 2).join('/') : specifier.split('/')[0]!;
@@ -166,28 +196,49 @@ test("REQ-08/ADR-005 rule 1: @tovu/sdk exports nothing from @tovu/core — no im
   assert.ok(files.includes("index.ts"));
   for (const file of files) {
     const fullPath = path.join(root, file);
-    const tree = ts.createSourceFile(fullPath, fs.readFileSync(fullPath, "utf8"), ts.ScriptTarget.Latest, true);
-    const check = (node: ts.Node): void => {
-      let specifier: ts.Node | undefined;
-      if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) specifier = node.moduleSpecifier;
-      if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-          (ts.isIdentifier(node.expression) && node.expression.text === "require"))) specifier = node.arguments[0];
-      if (specifier && ts.isStringLiteralLike(specifier)) {
-        const name = specifier.text;
-        assert.ok(!name.startsWith("@tovu/core"), `${file}: forbidden import ${name}`);
-        if (name.startsWith(".")) {
-          const target = path.resolve(path.dirname(fullPath), name);
-          assert.ok(target.startsWith(root + path.sep), `${file}: import escapes SDK: ${name}`);
-        }
-      }
-      ts.forEachChild(node, check);
-    };
-    check(tree);
+    assertSdkSourceIsolated({ source: fs.readFileSync(fullPath, "utf8"), file, fullPath, root });
   }
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "../package.json"), "utf8"));
   for (const field of ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"]) {
     assert.ok(!Object.keys(pkg[field] ?? {}).some((name) => name.startsWith("@tovu/core")));
   }
+});
+
+test("SDK boundary scanner inspects literal module syntax without treating ordinary strings as imports", () => {
+  const root = path.resolve("sdk-policy-fixture", "src");
+  const source = 'import type { Port } from "@jini-ai/core"; export { hook } from "./hooks.js"; import("./dynamic.js"); require("./legacy.cjs"); type Lazy = import("@jini-ai/core/contracts/plugin-sdk").PluginSdk; const text = "@tovu/core"; ordinary(text); object.require(text); require(); require(variable); import(variable);';
+  assert.deepEqual(assertSdkSourceIsolated({ source, file: "plugin.ts", fullPath: path.join(root, "plugin.ts"), root }), [
+    "@jini-ai/core", "./hooks.js", "./dynamic.js", "./legacy.cjs", "@jini-ai/core/contracts/plugin-sdk",
+  ]);
+});
+
+test("SDK boundary scanner rejects forbidden core imports in every supported syntax", async t => {
+  const root = path.resolve("sdk-policy-fixture", "src");
+  for (const source of [
+    'import type { Port } from "@tovu/core";',
+    'export { secret } from "@tovu/core/internal";',
+    'export * from "@tovu/core";',
+    'import("@tovu/core");',
+    'require("@tovu/core");',
+    'import(`@tovu/core`);',
+    'type Internal = import("@tovu/core").Internal;',
+  ]) {
+    await t.test(source, () => {
+      assert.throws(() => assertSdkSourceIsolated({ source, file: "plugin.ts", fullPath: path.join(root, "plugin.ts"), root }), {
+        name: "AssertionError", code: "ERR_ASSERTION", message: /plugin\.ts: forbidden import @tovu\/core/,
+      });
+    });
+  }
+});
+
+test("SDK boundary scanner rejects relative escapes and sibling directories sharing the source prefix", () => {
+  const root = path.resolve("sdk-policy-fixture", "src");
+  assert.throws(() => assertSdkSourceIsolated({ source: 'export * from "../outside.js";', file: "plugin.ts", fullPath: path.join(root, "plugin.ts"), root }), {
+    name: "AssertionError", code: "ERR_ASSERTION", message: /plugin\.ts: import escapes SDK: \.\.\/outside\.js/,
+  });
+  assert.throws(() => assertSdkSourceIsolated({ source: 'export * from "../src-evil/outside.js";', file: "plugin.ts", fullPath: path.join(root, "plugin.ts"), root }), {
+    name: "AssertionError", code: "ERR_ASSERTION", message: /plugin\.ts: import escapes SDK: \.\.\/src-evil\/outside\.js/,
+  });
 });
 
 test("REQ-08/AC-10: package.json's exports map blocks deep imports into anything but the package root", async () => {

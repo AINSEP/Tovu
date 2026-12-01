@@ -14,7 +14,7 @@
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
@@ -95,3 +95,26 @@ function recorder(): { write(text: string): void; text(): string } {
   const chunks: string[] = [];
   return { write: (text) => void chunks.push(text), text: () => chunks.join("") };
 }
+
+test("generator --check reports a missing output as drift without creating a file", () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "tovu-missing-postgres-output-"));
+  const fixture = path.join(dir, "schema.postgres.ts");
+  try {
+    const stdout = recorder();
+    const stderr = recorder();
+    assert.equal(existsSync(fixture), false);
+    assert.equal(runGenerator({ check: true }, { outPath: fixture, stdout, stderr }), 1);
+    assert.equal(stdout.text(), "");
+    assert.equal(stderr.text(), "DRIFT: src/platform/db/schema.postgres.ts does not match what schema.sqlite.ts generates.\nRun `npx tsx development/scripts/generate-postgres-schema.ts` and commit the result.\n");
+    assert.equal(existsSync(fixture), false, "check mode must not create the missing output");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the default generator check validates the shipped schema without changing it", () => {
+  const output = path.join(REPO_ROOT, "apps/website/src/platform/db/schema.postgres.ts");
+  const before = readFileSync(output, "utf8");
+  assert.equal(runGenerator({ check: true }), 0);
+  assert.equal(readFileSync(output, "utf8"), before);
+});

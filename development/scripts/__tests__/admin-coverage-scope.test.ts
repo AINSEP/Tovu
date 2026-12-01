@@ -33,6 +33,7 @@ test("scoped admin coverage reports do not apply full-suite policy floors", asyn
     ["--project", "one"],
     ["--dir", "src/lib"],
     ["--coverage.include", "src/lib/format-timestamp.ts"],
+    ["--coverage.exclude", "src/lib/**"],
   ]) {
     await t.test(args.join(" "), async () => assert.equal(await coverageThresholds(args), undefined));
   }

@@ -30,12 +30,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { sql, desc } from "drizzle-orm";
-import { check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { sql, desc, Param } from "drizzle-orm";
+import { blob, check, ForeignKey, ForeignKeyBuilder, foreignKey, Index, index, integer, PrimaryKey, primaryKey, sqliteTable, text, unique, uniqueIndex, type SQLiteTable } from "drizzle-orm/sqlite-core";
 import { getTableConfig as getPgTableConfig, PgDialect } from "drizzle-orm/pg-core";
 import * as pg from "drizzle-orm/pg-core";
 
-import { renderTable } from "../../../../../../development/scripts/generate-postgres-schema.js";
+import { assertKnownShape, columnRef, renderIndexColumnExpr, renderSqlText, renderTable, tsPropertyNames } from "../../../../../../development/scripts/generate-postgres-schema.js";
+import { workspaces } from "../schema.sqlite.js";
 
 /**
  * Round-trips one generated `pgTable(...)` snippet through an actual `Function` constructor call so
@@ -164,4 +165,234 @@ test("unsupported column modifiers and SQL defaults fail closed", () => {
   }
   const fixture = sqliteTable("fx_sql_default", { value: text("value").default(sql.raw("CURRENT_TIMESTAMP")) });
   assert.throws(() => renderTable("fxSqlDefault", fixture as never), /column "value" has a non-literal default/);
+});
+
+test("literal defaults, identity keys and named uniqueness retain their PostgreSQL semantics", () => {
+  const fixture = sqliteTable("fx_literal_defaults", {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    rank: integer("rank").notNull().default(7),
+    enabled: integer("enabled", { mode: "boolean" }).default(false),
+    title: text("title").default('A "quoted" title'),
+    slug: text("slug").unique(),
+    externalId: text("external_id").unique("fx_external_identity"),
+  });
+  const output = renderTable("fxLiteralDefaults", fixture as never);
+  assert.equal(output, `export const fxLiteralDefaults = pgTable("fx_literal_defaults", {
+  id: bigint("id", { mode: "number" }).generatedAlwaysAsIdentity().primaryKey(),
+  rank: bigint("rank", { mode: "number" }).notNull().default(7),
+  enabled: boolean("enabled").default(false),
+  title: text("title").default("A \\"quoted\\" title"),
+  slug: text("slug").unique(),
+  externalId: text("external_id").unique("fx_external_identity"),
+});`);
+  const config = getPgTableConfig(evaluateGeneratedTable(output) as never);
+  assert.deepEqual(config.columns.map(column => [column.name, column.default, column.notNull, column.isUnique]), [
+    ["id", undefined, true, false], ["rank", 7, true, false], ["enabled", false, false, false],
+    ["title", 'A "quoted" title', false, false], ["slug", undefined, false, true], ["external_id", undefined, false, true],
+  ]);
+});
+
+test("unmapped column kinds and multi-column uniqueness fail instead of dropping constraints", () => {
+  const binary = sqliteTable("fx_binary", { value: blob("value", { mode: "buffer" }) });
+  assert.throws(() => renderTable("fxBinary", binary as never), {
+    name: "Error", message: /unmapped column kind "SQLiteBlobBuffer" on column "value"/,
+  });
+  const composite = sqliteTable("fx_unique_pair", { first: text("first"), second: text("second") }, table => [
+    unique("fx_pair_unique").on(table.first, table.second),
+  ]);
+  assert.throws(() => renderTable("fxUniquePair", composite as never), {
+    name: "Error", message: /table "fxUniquePair" declares 1 table-level unique\(\.\.\.\)\.on\(\.\.\.\) constraint\(s\)/,
+  });
+});
+
+test("JSON columns are refused in composite primary keys and foreign keys as well as plain indexes", () => {
+  const parent = sqliteTable("fx_json_parent", { value: text("value").primaryKey() });
+  const composite = sqliteTable("fx_json_composite", { payloadJson: text("payload_json"), owner: text("owner") }, table => [
+    primaryKey({ columns: [table.owner, table.payloadJson] }),
+  ]);
+  const reference = sqliteTable("fx_json_reference", { payloadJson: text("payload_json") }, table => [
+    foreignKey({ columns: [table.payloadJson], foreignColumns: [parent.value] }),
+  ]);
+  for (const fixture of [composite, reference]) {
+    assert.throws(() => renderTable("fxKeyedJson", fixture as never), {
+      name: "Error", message: /table "fxKeyedJson" keys or indexes JSON column "payload_json"/,
+    });
+  }
+});
+
+test("foreign keys cannot silently refer to a table absent from the generated exports", () => {
+  const parent = sqliteTable("fx_unexported_parent", { id: integer("id").primaryKey() });
+  const child = sqliteTable("fx_unexported_child", { parentId: integer("parent_id").references(() => parent.id) });
+  assert.throws(() => renderTable("fxUnexportedChild", child as never), {
+    name: "Error", message: /foreign key targets a table that is not exported from schema.sqlite.ts \(SQL name "fx_unexported_parent"\)/,
+  });
+});
+
+test("named foreign keys preserve both referential actions and resolve the exported target", () => {
+  const table = sqliteTable("fx_fk_actions", { ownerId: text("owner_id"), peerId: text("peer_id") }, columns => [
+    foreignKey({ name: "fx_owner_workspace", columns: [columns.ownerId], foreignColumns: [workspaces.id] }).onDelete("cascade").onUpdate("restrict"),
+    foreignKey({ columns: [columns.peerId], foreignColumns: [workspaces.id] }),
+  ]);
+  const output = renderTable("fxFkActions", table as never);
+  assert.match(output, /foreignKey\(\{ name: "fx_owner_workspace", columns: \[t\.ownerId\], foreignColumns: \[workspaces\.id\] \}\)\.onDelete\("cascade"\)\.onUpdate\("restrict"\)/);
+  assert.match(output, /foreignKey\(\{ columns: \[t\.peerId\], foreignColumns: \[workspaces\.id\] \}\)/);
+});
+
+test("shape gates ignore absent metadata but reject even falsy populated unknown metadata", () => {
+  const known = new Set(["name"]);
+  assertKnownShape({ name: "fixture", absent: undefined, nullable: null, empty: [] }, known, () => "fixture");
+  for (const value of [false, 0, "", [1], { future: true }]) {
+    assert.throws(() => assertKnownShape({ name: "fixture", future: value }, known, () => "fixture"), {
+      name: "Error", message: /^fixture exposes an unrecognised property "future" set to a non-empty value/,
+    });
+  }
+  // Recognised keys may contain data; rejecting all populated metadata is equally wrong.
+  assertKnownShape({ name: "fixture" }, known, () => "fixture");
+});
+
+test("new populated column metadata is refused before an incomplete column can be emitted", () => {
+  const table = sqliteTable("fx_future_column", { value: text("value") });
+  Object.assign(table.value, { futureModifier: "enabled" });
+  assert.throws(() => renderTable("fxFutureColumn", table as never), {
+    name: "Error", message: /^column "value" exposes an unrecognised property "futureModifier" set to a non-empty value \("enabled"\)/,
+  });
+});
+
+// Model an upstream builder adding metadata: keep Drizzle's real table/config traversal, inject
+// only the new field, and require the generator to refuse rather than silently drop semantics.
+test("unknown index metadata reports the affected table and index", () => {
+  const table = sqliteTable("fx_future_index", { value: text("value") }, columns => [
+    Object.assign(index("fx_value_index").on(columns.value), {
+      build: (owner: SQLiteTable) => new Index({
+        ...{ name: "fx_value_index", columns: [columns.value], unique: false, where: undefined, futureModifier: true },
+      }, owner),
+    }),
+  ]);
+  assert.throws(() => renderTable("fxFutureIndex", table as never), {
+    name: "Error", message: /^table "fxFutureIndex"'s index "fx_value_index" exposes an unrecognised property "futureModifier"/,
+  });
+});
+
+test("unknown primary-key metadata is rejected before losing the modifier", () => {
+  const table = sqliteTable("fx_future_pk", { value: text("value") }, columns => [
+    Object.assign(primaryKey({ columns: [columns.value] }), {
+      build: (owner: SQLiteTable) => Object.assign(new PrimaryKey(owner, [columns.value]), { futureModifier: true }),
+    }),
+  ]);
+  assert.throws(() => renderTable("fxFuturePk", table as never), {
+    name: "Error", message: /^table "fxFuturePk"'s primary key exposes an unrecognised property "futureModifier"/,
+  });
+});
+
+test("unknown check metadata identifies the affected constraint", () => {
+  const table = sqliteTable("fx_future_check", { value: text("value") }, columns => {
+    const builder = check("fx_value_check", sql`${columns.value} is not null`);
+    const build = builder.build.bind(builder);
+    builder.build = owner => Object.assign(build(owner), { futureModifier: true });
+    return [builder];
+  });
+  assert.throws(() => renderTable("fxFutureCheck", table as never), {
+    name: "Error", message: /^table "fxFutureCheck"'s check "fx_value_check" exposes an unrecognised property "futureModifier"/,
+  });
+});
+
+test("unknown foreign-key metadata is rejected rather than dropping a referential guarantee", () => {
+  const table = sqliteTable("fx_future_fk", { ownerId: text("owner_id") }, columns => {
+    const builder = foreignKey({ columns: [columns.ownerId], foreignColumns: [workspaces.id] });
+    return [Object.assign(builder, {
+      build: (owner: SQLiteTable) => Object.assign(new ForeignKey(owner, builder), { futureModifier: true }),
+    })];
+  });
+  assert.throws(() => renderTable("fxFutureFk", table as never), {
+    name: "Error", message: /^table "fxFutureFk"'s foreign key exposes an unrecognised property "futureModifier"/,
+  });
+});
+
+test("unknown foreign-key reference metadata is rejected independently of the key object", () => {
+  const table = sqliteTable("fx_future_reference", { ownerId: text("owner_id") }, columns => {
+    const builder = foreignKey({ columns: [columns.ownerId], foreignColumns: [workspaces.id] });
+    return [Object.assign(builder, {
+      build: (owner: SQLiteTable) => {
+        const key = new ForeignKey(owner, builder);
+        const reference = key.reference;
+        return Object.assign(key, { reference: () => ({ ...reference(), futureModifier: true }) });
+      },
+    })];
+  });
+  assert.throws(() => renderTable("fxFutureReference", table as never), {
+    name: "Error", message: /^table "fxFutureReference"'s foreign key reference exposes an unrecognised property "futureModifier"/,
+  });
+});
+
+test("a composite foreign key cannot mix columns from different target tables", () => {
+  const other = sqliteTable("fx_other_parent", { id: text("other_id").primaryKey() });
+  const table = sqliteTable("fx_mixed_reference", { ownerId: text("owner_id"), peerId: text("peer_id") }, columns => [
+    new ForeignKeyBuilder(() => ({ columns: [columns.ownerId, columns.peerId], foreignColumns: [workspaces.id, other.id] })),
+  ]);
+  assert.throws(() => renderTable("fxMixedReference", table as never), {
+    name: "Error", message: /^could not resolve the TypeScript name of foreign column "other_id"/,
+  });
+});
+
+test("property-name recovery uses column identity and refuses a missing property", () => {
+  const table = sqliteTable("fx_property_names", { ownerId: text("owner_id"), title: text("title") });
+  assert.deepEqual([...tsPropertyNames({ metadata: "ignored", renamedOwner: table.ownerId, title: table.title }, [table.ownerId, table.title])], [
+    [table.ownerId, "renamedOwner"], [table.title, "title"],
+  ]);
+  assert.throws(() => tsPropertyNames({ title: table.title }, [table.ownerId, table.title]), {
+    name: "Error", message: /^could not recover TypeScript property names for: owner_id\./,
+  });
+  assert.equal(columnRef(table.ownerId, new Map([[table.ownerId, "renamedOwner"]])), "t.renamedOwner");
+  assert.equal(columnRef(table.ownerId, new Map()), "t.owner_id");
+});
+
+test("SQL rendering accepts authored text and own columns but requires unquoted identifiers", () => {
+  const table = sqliteTable("fx_identifiers", { status: text("status"), quoted: text("Needs Quote") });
+  assert.equal(renderSqlText(sql`${table.status} in ('draft', 'published')`, table, () => "fixture check"), "status in ('draft', 'published')");
+  assert.throws(() => renderSqlText(sql`${table.quoted} is null`, table, () => "fixture check"), {
+    name: "Error", message: /^fixture check references column "Needs Quote", which needs quoting/,
+  });
+  for (const value of [undefined, null, false, 0, "status = 'draft'", {}, []]) {
+    assert.throws(() => renderSqlText(value, table, () => "fixture check"), {
+      name: "Error", message: /^fixture check did not produce a Drizzle SQL value/,
+    });
+  }
+});
+
+test("SQL rendering rejects bound parameters and nested SQL with distinct actionable errors", () => {
+  const table = sqliteTable("fx_unsafe_sql", { status: text("status") });
+  for (const [chunk, kind] of [[new Param("published"), "bound Param"], [sql.raw("published"), "nested SQL"]] as const) {
+    assert.throws(() => renderSqlText(sql`${table.status} = ${chunk}`, table, () => "fixture check"), {
+      name: "Error", message: new RegExp(`^fixture check interpolates a ${kind} value\\. Runtime data`),
+    });
+  }
+});
+
+test("SQL rendering rejects bare runtime values instead of trusting them as authored SQL", () => {
+  const table = sqliteTable("fx_runtime_sql", { status: text("status") });
+  for (const [chunk, kind] of [["draft", "String"], [3, "Number"], [false, "Boolean"], [null, "object"], [undefined, "undefined"], [{}, "Object"], [{ constructor: undefined }, "object"], [{ constructor: {} }, "object"]] as const) {
+    assert.throws(() => renderSqlText(sql`${chunk}`, table, () => "fixture check"), {
+      name: "Error", message: new RegExp(`^fixture check contains an unrecognised chunk \\(${kind}\\)`),
+    });
+  }
+});
+
+test("index expressions reject invalid entries, cross-table columns and unsafe SQL chunks", () => {
+  const table = sqliteTable("fx_index_entry", { email: text("email") });
+  const other = sqliteTable("fx_foreign_entry", { email: text("email") });
+  const names = new Map([[table.email, "email"]]);
+  assert.equal(renderIndexColumnExpr(table.email, table, names, () => "fixture index"), "t.email");
+  for (const entry of [null, undefined, false, 0, "email", {}]) {
+    assert.throws(() => renderIndexColumnExpr(entry, table, names, () => "fixture index"), {
+      name: "Error", message: /^fixture index has a column entry that is neither a column nor a SQL expression/,
+    });
+  }
+  assert.throws(() => renderIndexColumnExpr(sql`lower(${other.email})`, table, names, () => "fixture index"), {
+    name: "Error", message: /^fixture index references a column from a different table inside an expression\/ordered entry/,
+  });
+  for (const entry of [sql`${new Param("x")}`, sql`${sql.raw("lower(email)")}`, sql`${"email"}`]) {
+    assert.throws(() => renderIndexColumnExpr(entry, table, names, () => "fixture index"), {
+      name: "Error", message: /^fixture index has an expression\/ordered column containing an unrecognised chunk/,
+    });
+  }
 });
