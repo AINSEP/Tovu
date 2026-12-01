@@ -88,15 +88,8 @@ type ClassifySiteDirFn = (input: { dir: string }) => SiteClassification | "unrea
 /** One row as {@link readTrackedSites} returns it. `siteId` is set only per {@link buildTrackedRow}'s doc.
  *  `relocationId` is how the row finds its folder again after a move — `tracked-site-relocation.ts` owns it,
  *  and it grants nothing: the delete guard reads `siteId` alone. */
-interface TrackedSiteRow {
-  siteDir: string;
-  createdAt: string;
+interface TrackedSiteRow extends WritableTrackedRow {
   origin: SiteOrigin;
-  siteId?: string;
-  relocationId?: string;
-  displayName?: string;
-  /** Shell-only disambiguation: adopted website contents must stay unchanged. */
-  displayNameAlias?: string;
 }
 
 /** The raw shape parsed off disk, before {@link readProjectsFile} validates it. */
