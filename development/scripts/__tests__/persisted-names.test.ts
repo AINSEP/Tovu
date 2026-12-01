@@ -40,6 +40,17 @@ function findUnrecordedPersistedNameChanges({ baseline, current, newContentMigra
   return failures;
 }
 
+function newlyRegisteredContentMigrationIds({ addedPaths, registeredIds }: {
+  addedPaths: readonly string[];
+  registeredIds: ReadonlySet<string>;
+}): ReadonlySet<string> {
+  const prefix = "apps/website/src/platform/db/migrations/";
+  return new Set(addedPaths
+    .filter(path => /^apps\/website\/src\/platform\/db\/migrations\/[^/]+\.ts$/.test(path))
+    .map(path => path.slice(prefix.length, -3))
+    .filter(id => registeredIds.has(id)));
+}
+
 test("registered persisted names match their production declarations", async () => {
   const require = createRequire(import.meta.url);
   const registry = JSON.parse(readFileSync(new URL("../persisted-names.json", import.meta.url), "utf8"));
@@ -106,8 +117,61 @@ test("a removal needs an approved cutover for the exact old value", () => {
     "a cutover for a different old value cannot authorize this removal");
 });
 
-test("persisted names match the reviewed target", { skip: process.env.SEMGREP_BASE === undefined }, () => {
-  const base = process.env.SEMGREP_BASE!;
+test("historical transition evidence cannot be rewritten even when the name stays unchanged", () => {
+  const baseline: PersistedNameRegistry = { names: { ledger: "old" }, changes: [
+    { key: "ledger", from: "legacy", to: "old", migrationId: "0001_original" },
+  ] };
+  const current: PersistedNameRegistry = { names: { ledger: "old" }, changes: [
+    { key: "ledger", from: "legacy", to: "old", migrationId: "0002_rewritten" },
+  ] };
+  assert.deepEqual(findUnrecordedPersistedNameChanges({ baseline, current, newContentMigrationIds: new Set() }),
+    ["historical persisted-name change records must remain an intact prefix"]);
+});
+
+test("cutover evidence must match the key and destination as well as every nonblank approval field", () => {
+  const baseline: PersistedNameRegistry = { names: { ledger: "old" }, changes: [] };
+  const cutover = { approval: "owner approved", owner: "owner", affected: "site ledger", recovery: "restore backup" };
+  const transition = { key: "ledger", from: "old", to: "new", cutover };
+  const invalid = [
+    { ...transition, key: "other" }, { ...transition, to: "wrong-destination" },
+    ...Object.keys(cutover).map(field => ({ ...transition, cutover: { ...cutover, [field]: "  " } })),
+  ];
+  for (const change of invalid) {
+    assert.deepEqual(findUnrecordedPersistedNameChanges({ baseline,
+      current: { names: { ledger: "new" }, changes: [change] }, newContentMigrationIds: new Set() }),
+    ['ledger: "old" -> "new" has no newly registered migration or approved cutover']);
+  }
+});
+
+test("malformed cutover fields from registry JSON cannot authorize a rename", () => {
+  const baseline: PersistedNameRegistry = { names: { ledger: "old" }, changes: [] };
+  for (const approval of [null, false, 0, [], {}]) {
+    const current: PersistedNameRegistry = JSON.parse(JSON.stringify({ names: { ledger: "new" }, changes: [
+      { key: "ledger", from: "old", to: "new", cutover: { approval, owner: "owner", affected: "ledger", recovery: "restore" } },
+    ] }));
+    assert.deepEqual(findUnrecordedPersistedNameChanges({ baseline, current, newContentMigrationIds: new Set() }),
+      ['ledger: "old" -> "new" has no newly registered migration or approved cutover']);
+  }
+});
+
+test("only newly added direct content migrations can authorize a persisted-name change", () => {
+  const registeredIds = new Set(["0043_added", "0044_existing"]);
+  const addedPaths = [
+    "apps/website/src/platform/db/migrations/nested/0043_added.ts",
+    "apps/website/src/platform/db/migrations/0043_added.ts",
+    "apps/website/src/platform/db/migrations/0045_unregistered.ts",
+    "apps/website/src/platform/db/migrations/0043_added.sql",
+    "apps/website/src/platform/db/other/0043_added.ts",
+    "apps/website/src/platform/db/otherstepX/0044_existing.ts",
+    "",
+  ];
+  assert.deepEqual([...newlyRegisteredContentMigrationIds({ addedPaths, registeredIds })], ["0043_added"]);
+});
+
+test("persisted names match the reviewed target or the current committed baseline", () => {
+  // Local runs compare the working registry with HEAD; CI still supplies the reviewed target.
+  // An unset CI variable must not silently disable this persisted-data safety assertion.
+  const base = process.env.SEMGREP_BASE ?? "HEAD";
   const cwd = new URL("../../../", import.meta.url);
   const baseline: PersistedNameRegistry = JSON.parse(execFileSync("git", [
     "show", `${base}:development/scripts/persisted-names.json`,
@@ -118,10 +182,7 @@ test("persisted names match the reviewed target", { skip: process.env.SEMGREP_BA
     "diff", "--no-renames", "--diff-filter=A", "--name-only", base, "HEAD", "--", prefix,
   ], { cwd, encoding: "utf8" }).trim().split("\n");
   const registeredIds = new Set(CONTENT_MIGRATIONS.map(step => step.id));
-  const newContentMigrationIds = new Set(added
-    .filter(path => /^apps\/website\/src\/platform\/db\/migrations\/[^/]+\.ts$/.test(path))
-    .map(path => path.slice(prefix.length, -3))
-    .filter(id => registeredIds.has(id)));
+  const newContentMigrationIds = newlyRegisteredContentMigrationIds({ addedPaths: added, registeredIds });
   assert.deepEqual(findUnrecordedPersistedNameChanges({ baseline, current, newContentMigrationIds }), [],
     "persisted-name changes from the reviewed target need newly registered migrations or approved cutovers");
 });

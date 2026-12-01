@@ -7,7 +7,7 @@ import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 import type { ToolConfirmationDirective } from "@jini-ai/core/contracts/site/client-directives";
 
 import { createSiteAssistantTransport } from "../site-assistant-transport";
-import { savePersistedState } from "../session-store";
+import { clearPersistedState, loadPersistedState, savePersistedState } from "../session-store";
 
 /**
  * P6-T2.T browser half: an AG-UI visitor approval is a standard interrupt on the chat route, and
@@ -60,7 +60,7 @@ it("the live approval posts a resume to chat and keeps its nonce out of storage"
     onDone: (collected) => { doneCount += 1; doneEvents = collected; resolveDone(); },
   };
   const history: ChatMessage[] = [{ id: "u1", role: "user", content: "open the docs" }];
-  await transport.startRun({ history, signal: new AbortController().signal }, handlers);
+  await transport.startRun({ history, assistantMessageId: "assistant-approval", signal: new AbortController().signal }, handlers);
 
   for (let i = 0; i < 50 && shown.length === 0; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
   assert.deepEqual(shown, [{ kind: "tool_confirmation", challengeId: CHALLENGE, title: "Open the page", summary: "Go to /docs" }]);
@@ -101,6 +101,15 @@ it("the live approval posts a resume to chat and keeps its nonce out of storage"
   assert.ok(persisted.includes("Opened it."), "the probe actually captured the transcript");
   assert.ok(!persisted.includes(CHALLENGE), "the challenge never enters events, history or storage");
   assert.ok(!persisted.includes("Open the page"), "the prompt text stays in the live card only");
+  assert.deepEqual(loadPersistedState(store), { open: true, messages: [
+    { id: "u1", role: "user", content: "open the docs" },
+    { id: "assistant-approval", role: "assistant", content: "Checking. Opened it.", events: [
+      { kind: "text", text: "Checking. " }, { kind: "text", text: "Opened it." },
+    ], runStatus: "succeeded" },
+  ] });
+  clearPersistedState(store);
+  assert.deepEqual([...saved], []);
+  assert.deepEqual(loadPersistedState(store), { open: false, messages: [] });
 });
 
 it("visitor cancel uses a fresh request and wins once against a late click", { timeout: 3_000 }, async () => {

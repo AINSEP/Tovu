@@ -54,3 +54,17 @@ test('preserves success and timeout precedence over output classification', () =
   assert.deepEqual(classifyMutationTestResult({ status: null, error: { code: 'ETIMEDOUT' }, stderr }),
     { pass: false, why: 'timeout' });
 });
+
+test('an unrelated process error does not hide a compile diagnostic', () => {
+  assert.deepEqual(classifyMutationTestResult({ status: 1, error: { code: 'ENOENT' },
+    stderr: 'src/value.ts(2,1): error TS2304: Cannot find name value.' }),
+  { pass: false, why: 'invalid-mutant' });
+  assert.deepEqual(classifyMutationTestResult({ status: 0, error: {} }), { pass: true, why: 'pass' });
+});
+
+test('a nonzero exit without output is a failure and stderr remains visible after empty stdout', () => {
+  assert.deepEqual(classifyMutationTestResult({ status: null }), { pass: false, why: 'fail' });
+  assert.deepEqual(classifyMutationTestResult({ status: 1, stdout: '', stderr: '' }), { pass: false, why: 'fail' });
+  assert.deepEqual(classifyMutationTestResult({ status: 1, stdout: '', stderr: 'SyntaxError: Unexpected token' }),
+    { pass: false, why: 'invalid-mutant' });
+});

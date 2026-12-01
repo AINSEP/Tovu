@@ -8,7 +8,7 @@ import Database from "better-sqlite3";
 
 import { openContentDb } from "../../../apps/website/src/platform/db/sqlite/content-db.js";
 import { sessions } from "../../../apps/website/src/platform/db/schema.sqlite.js";
-import { isClearlyStaleSession, partitionStaleSessions, type SessionRow } from "../cleanup-stale-owner-sessions.js";
+import { isClearlyStaleSession, parseCleanupArgs, partitionStaleSessions, runCleanup, type SessionRow } from "../cleanup-stale-owner-sessions.js";
 
 /**
  * @file Certifies `cleanup-stale-owner-sessions.ts` against a throwaway fixture SQLite database —
@@ -96,6 +96,44 @@ test("partitionStaleSessions: splits a mixed batch into stale/live without reord
   const { stale, live } = partitionStaleSessions(rows, NOW);
   assert.deepEqual(stale.map((r) => r.id), ["expired-1", "revoked-1"]);
   assert.deepEqual(live.map((r) => r.id), ["live-1", "live-2"]);
+});
+
+test("cleanup arguments resolve an explicit database and require the exact apply flag", () => {
+  assert.deepEqual(parseCleanupArgs([]), { dbPath: path.join(REPO_ROOT, "infra", "content.db"), apply: false });
+  assert.deepEqual(parseCleanupArgs(["--db", "fixture/content.db", "--apply"]),
+    { dbPath: path.resolve("fixture/content.db"), apply: true });
+  assert.equal(parseCleanupArgs(["--apply-later"]).apply, false);
+});
+
+test("cleanup helpers remain usable without a CLI argv entry and do not open the default database", () => {
+  const program = [
+    "const { parseCleanupArgs } = await import('./development/scripts/cleanup-stale-owner-sessions.ts');",
+    "process.stdout.write(JSON.stringify(parseCleanupArgs(['--db', 'fixture/content.db'])));",
+  ].join("\n");
+  const output = execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", program],
+    { cwd: REPO_ROOT, encoding: "utf8" });
+  assert.deepEqual(JSON.parse(output), { dbPath: path.join(REPO_ROOT, "fixture/content.db"), apply: false });
+});
+
+test("in-process dry run reports revoked and expired identities to the injected logger and preserves rows", async t => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse(NOW) });
+  const scratch = tmpDir("cleanup-in-process-");
+  const dbPath = path.join(scratch, "content.db");
+  const db = openContentDb({ filePath: dbPath });
+  t.after(() => { db.$client.close(); fs.rmSync(scratch, { recursive: true, force: true }); });
+  db.insert(sessions).values([
+    seedRow({ id: "expired", expiresAt: PAST }), seedRow({ id: "revoked", revokedAt: PAST }), seedRow({ id: "live" }),
+  ]).run();
+  const before = db.select().from(sessions).all();
+  const logs: string[] = [];
+  await runCleanup(db, { dbPath, apply: false, log: message => { logs.push(message); } });
+  assert.deepEqual(logs, [
+    "Found 3 total session row(s): 2 clearly stale (expired or revoked), 1 still live (untouched).",
+    `DRY RUN: would delete id=expired principal=owner-principal expiresAt=${PAST} revokedAt=none`,
+    `DRY RUN: would delete id=revoked principal=owner-principal expiresAt=${FUTURE} revokedAt=${PAST}`,
+    "DRY RUN: 2 row(s) would be deleted. Re-run with --apply to delete.",
+  ]);
+  assert.deepEqual(db.select().from(sessions).all(), before);
 });
 
 // ---------------------------------------------------------------------------
