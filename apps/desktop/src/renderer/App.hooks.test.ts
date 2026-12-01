@@ -47,7 +47,7 @@ const HOMES: Record<string, Record<string, unknown>> = {
   performSiteStart: siteStart, useSiteStart: siteStart, startThenNotify: siteStart,
   useWorkspaceChatTransport: workspaceChatTransport,
   useRunnerConversations: runnerConversations,
-  computeCanCreate: createForm, buildCreateProjectInput: createForm, siteSlug: createForm, useCreateWebsiteForm: createForm,
+  computeCanCreate: createForm, buildCreateProjectInput: createForm, useCreateWebsiteForm: createForm,
 };
 
 test('the post-extraction barrel exports exactly its remaining runtime names, and nothing else', () => {

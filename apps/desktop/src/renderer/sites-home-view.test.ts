@@ -25,7 +25,7 @@ const BASE = {
 
 test("an open tab on Projects shows that site's workspace, in tab order", () => {
   assert.deepEqual(deriveSitesHomeView(BASE), {
-    openSites: [B, A], inSites: true, activeSite: B, showSiteTab: true, showSitesHome: false,
+    openSites: [B, A], inSites: true, showSiteTab: true, showSitesHome: false,
     visibleWorkspaceId: '/b', showCreateForm: false, showImportPage: false,
   });
 });
@@ -33,13 +33,12 @@ test("an open tab on Projects shows that site's workspace, in tab order", () => 
 test('a tab whose project vanished between polls is dropped and strands nothing', () => {
   const view = deriveSitesHomeView({ ...BASE, projects: [A] });
   assert.deepEqual(view.openSites, [A]);
-  assert.equal(view.activeSite, undefined);
   assert.deepEqual([view.showSiteTab, view.showSitesHome, view.visibleWorkspaceId], [false, true, null]);
 });
 
 test('the sites home tab (no active tab) shows the grid, and the create form only while creating', () => {
   const home = deriveSitesHomeView({ ...BASE, activeTab: null });
-  assert.deepEqual([home.activeSite, home.showSiteTab, home.showSitesHome, home.showCreateForm], [undefined, false, true, false]);
+  assert.deepEqual([home.showSiteTab, home.showSitesHome, home.showCreateForm], [false, true, false]);
   assert.equal(deriveSitesHomeView({ ...BASE, activeTab: null, isCreating: true }).showCreateForm, true);
 });
 
@@ -48,7 +47,6 @@ test('outside Projects no workspace or create form is reachable, but the tabs st
   assert.deepEqual([view.inSites, view.showSiteTab, view.showSitesHome, view.visibleWorkspaceId, view.showCreateForm],
     [false, false, true, null, false]);
   assert.deepEqual(view.openSites, [B, A], 'navigating away keeps the same tabs');
-  assert.equal(view.activeSite, B);
 });
 
 test('Appearance hides the visible workspace and the create form without closing either', () => {

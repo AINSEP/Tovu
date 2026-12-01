@@ -62,7 +62,6 @@
  */
 import { useCallback } from 'react';
 import { runnerInventoryBridge } from './runner-api.js';
-import type { FindInPageResult } from '../contracts/find-in-page.js';
 import type { FindBridge, FindableGuest } from '@jini-ai/ui/find';
 import { formatMatchCount } from './find-bar-state.js';
 import { liveFindClock, type FindFocusClock } from '@jini-ai/ui/find';
@@ -74,7 +73,6 @@ import { useFindInputBinding as useFindInputBindingHook } from '@jini-ai/ui/find
 export interface FindInPage {
   open: boolean;
   query: string;
-  result: FindInPageResult | null;
   /** Text for the counter — see {@link formatMatchCount}. */
   countLabel: string;
   inputRef: (node: HTMLInputElement | null) => void;
@@ -88,7 +86,7 @@ export interface FindInPage {
 }
 
 /** Optional ports for {@link useFindInPage}; production passes none. */
-export interface FindInPagePorts {
+interface FindInPagePorts {
   /** Defaults to this window's preload bridge (absent outside a real desktop window). */
   bridge?: FindBridge;
   /** Defaults to {@link liveFindClock}. */
@@ -127,7 +125,6 @@ export function useFindInPage(
   return {
     open: state.open,
     query: state.query,
-    result: state.result,
     countLabel: formatMatchCount({ result: state.result }),
     inputRef,
     setQuery: ({ text }) => dispatch({ type: 'set-query', query: text }),

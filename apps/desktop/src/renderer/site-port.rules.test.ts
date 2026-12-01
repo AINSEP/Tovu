@@ -14,7 +14,7 @@ import { STATUS_LABEL } from './site-status.js';
 test('zero, absent and invalid ports have no address or port number', () => {
   for (const port of [0, undefined, null, -1, NaN, Infinity, 4100.5, 65536]) {
     assert.deepEqual(sitePortPresentation({ port }), {
-      running: false, portLabel: '', origin: '', statusDescription: 'Stopped.',
+      origin: '', statusDescription: 'Stopped.',
     });
   }
 });
@@ -23,7 +23,7 @@ test('zero, absent and invalid ports have no address or port number', () => {
 test('running sites retain their port, origin and lifecycle copy', () => {
   for (const port of [1, 4100, 65535]) {
     assert.deepEqual(sitePortPresentation({ port, status: 'running' }), {
-      running: true, portLabel: String(port), origin: `http://127.0.0.1:${port}`,
+      origin: `http://127.0.0.1:${port}`,
       statusDescription: `Running on port ${port}.`,
     });
   }
@@ -33,8 +33,6 @@ test('running sites retain their port, origin and lifecycle copy', () => {
 test('non-running lifecycle states never advertise a stale port', () => {
   for (const status of ['provisioning', 'starting', 'stopping', 'stopped', 'failed', 'blocked'] as const) {
     const connection = sitePortPresentation({ port: 4100, status });
-    assert.equal(connection.running, false);
-    assert.equal(connection.portLabel, '');
     assert.equal(connection.origin, '');
     assert.equal(connection.statusDescription, `${STATUS_LABEL[status]}.`);
   }

@@ -10,7 +10,6 @@ export interface SitesHomeView {
   // Tabs are a Projects mechanic. Every other section is a single Runner screen, so a strip above
   // one would advertise routes that section cannot take.
   inSites: boolean;
-  activeSite: SiteRecord | undefined;
   showSiteTab: boolean;
   showSitesHome: boolean;
   visibleWorkspaceId: string | null;
@@ -68,7 +67,6 @@ export function deriveSitesHomeView(input: {
   return {
     openSites,
     inSites,
-    activeSite,
     showSiteTab,
     showSitesHome,
     visibleWorkspaceId,

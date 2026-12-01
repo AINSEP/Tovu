@@ -62,9 +62,8 @@ function setup(t: TestContext, { form = {}, plugins = [], supabaseDatabaseAvaila
     setHasSupabaseKey: recorder(calls, 'setHasSupabaseKey') as never,
     customProvider: '', setCustomProvider: recorder(calls, 'setCustomProvider') as never,
     customConnection: '', setCustomConnection: recorder(calls, 'setCustomConnection') as never,
-    setHasCustomCredential: recorder(calls, 'setHasCustomCredential') as never,
     supabaseKeyRef, customCredentialRef,
-    slug: '', canCreate: false, isSubmitting: false, formError: null,
+    canCreate: false, isSubmitting: false, formError: null,
     handleSubmit: recorder(calls, 'handleSubmit') as never,
     ...form,
   };
@@ -91,7 +90,7 @@ const TOKEN = 'Paste an access token';
 const READINESS = /UI onboarding is ready/;
 const supabasePlugin = { pluginId: 'supabase', displayName: 'Supabase', helpUrl: 'https://supabase.com/dashboard/account/tokens' };
 
-test('CreateWebsiteOnboarding: starts on the SQLite default with no slug, a disabled submit and no vendor fields', (t) => {
+test('CreateWebsiteOnboarding: starts on the SQLite default with no name, a disabled submit and no vendor fields', (t) => {
   const { view } = setup(t);
   const radios = view.all({ selector: 'input[type="radio"]' }) as HTMLInputElement[];
   assert.deepEqual(radios.map((r) => [r.value, r.checked, r.disabled]), [
@@ -111,7 +110,7 @@ test('CreateWebsiteOnboarding: starts on the SQLite default with no slug, a disa
 });
 
 test('CreateWebsiteOnboarding: shows the planned sites-home destination and enables submit once the form says it can create', (t) => {
-  const { view, calls } = setup(t, { form: { name: 'Corner Bakery', slug: 'corner-bakery', canCreate: true }, destinationHint: 'Creates ~/Documents/Tovu/sites/corner-bakery-2' });
+  const { view, calls } = setup(t, { form: { name: 'Corner Bakery', canCreate: true }, destinationHint: 'Creates ~/Documents/Tovu/sites/corner-bakery-2' });
   const name = field(view, NAME)!;
   assert.equal(name.value, 'Corner Bakery');
   assert.equal(name.maxLength, 200);
@@ -122,7 +121,7 @@ test('CreateWebsiteOnboarding: shows the planned sites-home destination and enab
 });
 
 test('CreateWebsiteOnboarding: keeps submit disabled and relabelled while a create is in flight', (t) => {
-  const { view } = setup(t, { form: { slug: 'x', canCreate: true, isSubmitting: true } });
+  const { view } = setup(t, { form: { canCreate: true, isSubmitting: true } });
   assert.equal(submit(view).disabled, true);
   assert.equal(submit(view).textContent, 'Creating…');
 });
@@ -180,10 +179,11 @@ test('CreateWebsiteOnboarding: the Custom branch wires provider, connection and 
   await view.type({ input: provider, value: 'Turso' });
   await view.type({ input: connection, value: 'libsql://x' });
   await view.type({ input: credential, value: 'tok' });
+  assert.equal(credential.value, 'tok', 'the typed credential stays in its DOM field');
   await view.type({ input: credential, value: '' });
   assert.deepEqual(calls.setCustomProvider, [['Turso']]);
   assert.deepEqual(calls.setCustomConnection, [['libsql://x']]);
-  assert.deepEqual(calls.setHasCustomCredential, [[true], [false]]);
+  assert.equal(credential.value, '', 'the credential stays uncontrolled');
   assert.equal(field(view, SUPABASE_URL), null);
 });
 

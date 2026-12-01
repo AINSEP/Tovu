@@ -20,12 +20,10 @@ export function sitePortPresentation(
   const validPort = typeof port === 'number' && Number.isInteger(port) && port > 0 && port <= 65535;
   if (status !== 'running' || !validPort) {
     const label = STATUS_LABEL[status === 'running' ? 'stopped' : status];
-    return { running: false, portLabel: '', origin: '', statusDescription: `${label}.` };
+    return { origin: '', statusDescription: `${label}.` };
   }
   const portLabel = String(port);
   return {
-    running: true,
-    portLabel,
     origin: `http://127.0.0.1:${portLabel}`,
     statusDescription: `${STATUS_LABEL.running} on port ${portLabel}.`,
   };

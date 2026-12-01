@@ -152,9 +152,9 @@ test('a synced-folder warning shows beside the trigger and inside the dialog, wi
 test('the dialog without a trigger (the Settings menu entry) renders only when its settings say open', (t) => {
   const settings = { open: false } as Parameters<typeof SitesFoldersDialog>[0]['settings'];
   const fake = fakeFolders(folders);
-  const live = { ...fake.useSettings(), ...settings, warningError: null, chooseHome: async () => {}, show() {}, close() {},
-    home: '', setHome() {}, roots: '', setRoots() {}, databases: 'inSite' as const, setDatabases() {}, save: async () => {},
-    useAppData: async () => {}, useLocalHome: async () => {} };
+  const live = { ...fake.useSettings(), ...settings, warningError: null, chooseHome: async () => {}, setHome: async () => {}, show() {}, close() {},
+    databases: 'inSite' as const, setDatabases() {}, save: async () => {},
+    useAppData: async () => {} };
   const view = render(t, createElement(SitesFoldersDialog, { settings: live, showTrigger: false, Shell }));
   assert.equal(view.host.innerHTML, '', 'no trigger, no outside warning, and closed');
   view.show(createElement(SitesFoldersDialog, { settings: { ...live, open: true }, showTrigger: false, Shell }));

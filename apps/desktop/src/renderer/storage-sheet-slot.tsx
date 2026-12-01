@@ -40,7 +40,7 @@ export function StorageButton({ onClick, className, children }: StorageButtonPro
  * The production hook: lists on mount, asks main for a confirmation, and calls `act` only from
  * `confirm`. Any failed call reads as `relist` — never a raw error string.
  */
-export function useStorageSheetBridge({ bridge }: { bridge: StorageSheetBridge }, _optional = {}): StorageSheetState {
+function useStorageSheetBridge({ bridge }: { bridge: StorageSheetBridge }, _optional = {}): StorageSheetState {
   const [view, setView] = useState<DesktopStorageView | null>(null);
   const [pending, setPending] = useState<ReadyStoragePreview | null>(null);
   const [result, setResult] = useState<DesktopStorageActionResult | null>(null);

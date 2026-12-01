@@ -13,7 +13,7 @@ import { createNativeAgentRuntime } from "@jini-ai/agent-runtime";
 import { createShutdownTracker, decideBeforeQuit } from "@jini-ai/desktop-host/shutdown";
 import { disposeDesktopAgentRuntime } from "./main/boot/boot-sequence.ts";
 import { isSitesHomeMainFrame } from "./main/boot/storage-sheet-binding.ts";
-import { sourceFunction } from "./renderer/source-test-harness.ts";
+import { sourceFunction } from "./renderer/source.test-support.ts";
 import type { DesktopChatMainDeps } from "./desktop-chat-main.ts";
 
 const source = fs.readFileSync(new URL("./main/index.ts", import.meta.url), "utf8");

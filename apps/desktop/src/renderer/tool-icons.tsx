@@ -7,7 +7,7 @@
 import type { JSX } from 'react';
 import { IconFrame } from '@jini-ai/ui';
 
-export type ToolIconKind = 'rescan' | 'keys' | 'import' | 'sliders' | 'memory' | 'power' | 'restart';
+type ToolIconKind = 'rescan' | 'keys' | 'sliders' | 'memory' | 'power' | 'restart';
 
 function toolPath({ kind }: { kind: ToolIconKind }, _options = {}): JSX.Element {
   return {
@@ -26,14 +26,6 @@ function toolPath({ kind }: { kind: ToolIconKind }, _options = {}): JSX.Element 
       <>
         <circle cx="7" cy="7" r="3.5" />
         <path d="M9.5 9.5 17 17M13.5 14l-1.5 1.5M15.5 16l-1.5 1.5" />
-      </>
-    ),
-    // Deploy's upload arrow turned round: into the tray, not out of it.
-    import: (
-      <>
-        <path d="M10 3.5V13" />
-        <path d="M6.5 9.5 10 13l3.5-3.5" />
-        <path d="M3.5 13v3a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-3" />
       </>
     ),
     // The hidden Settings section's sliders, so "Sites settings" is not a second gear beside the app's.

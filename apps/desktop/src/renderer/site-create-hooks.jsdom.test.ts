@@ -110,7 +110,7 @@ test('useAddSite: a duplicate keeps one card, says so for that site, and opens i
   const list = projectList([siteRecord('/sites/a'), siteRecord('/sites/b')]);
   const opened: string[] = [];
   const bridge = { addSite: async () => siteRecord('/sites/a', { alreadyTracked: true }) };
-  const hook = renderHook(t, () => useAddSite({ setProjects: list.setProjects }, { getBridge: reader(bridge), onAlreadyTracked: (id) => opened.push(id) }));
+  const hook = renderHook(t, () => useAddSite({ setProjects: list.setProjects }, { getBridge: reader(bridge), onAdded: ({ added: { id } }) => opened.push(id) }));
   await act(() => hook.current().addSite());
   assert.equal(hook.current().addError, 'a is already in your list.');
   assert.deepEqual(hook.current().addNotice, { siteId: '/sites/a', message: 'a is already in your list.' });

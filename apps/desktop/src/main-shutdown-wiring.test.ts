@@ -25,7 +25,7 @@ import { createShutdownTracker, decideBeforeQuit } from "@jini-ai/desktop-host/s
 import { handleStop } from "./project-ipc.server.ts";
 import { createKeyedSerializer } from "@jini-ai/sidecar/supervisor";
 import { sitesFilePath, trackSite } from "./tracked-sites.ts";
-import { sourceFunction } from "./renderer/source-test-harness.ts";
+import { sourceFunction } from "./renderer/source.test-support.ts";
 import { disposeDesktopAgentRuntime } from "./main/boot/boot-sequence.ts";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));

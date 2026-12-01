@@ -95,16 +95,11 @@ export function useProjectMutations(deps: {
     const { agentPluginTokens: _tokens, ...record } = result;
     deps.setProjects((current) => [...current, record]);
     setLastCreated(result);
-    deps.stopCreating();
-    // A successful create is a deliberate exit exactly like Cancel: bumping the key here is what
-    // remounts the form empty rather than leaving the just-submitted site's name and credential
-    // sitting in fields the operator is about to open again for a second site.
-    setCreateFormKey((key) => key + 1);
+    cancelCreate();
     return record;
   };
 
-  // Distinct from `deps.stopCreating` rather than a second name for it: Cancel is the ONE exit
-  // that must also clear typed state (see `createFormKey`). Every other way the form stops being
+  // Both deliberate exits clear typed state (see `createFormKey`). Every other way the form stops being
   // visible — a project tab, Appearance, a different section — is incidental and must NOT clear
   // it, which is the entire point of keeping the form mounted instead of unmounting it on those.
   const cancelCreate = () => {

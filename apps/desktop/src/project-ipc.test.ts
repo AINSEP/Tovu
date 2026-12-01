@@ -31,7 +31,7 @@ import { createSiteFolders } from "./site-folders.ts";
 import { writeSiteName } from "./site-config.ts";
 import { addSitePointer } from "./add-site-pointer.ts";
 import { createKeyedSerializer } from "@jini-ai/sidecar/supervisor";
-import { sourceFunction } from "./renderer/source-test-harness.ts";
+import { sourceFunction } from "./renderer/source.test-support.ts";
 import { sitePortPresentation } from "./renderer/site-port.rules.ts";
 import { createChildEntries } from "@jini-ai/sidecar/supervisor";
 import type { ObservedServer } from "@jini-ai/sidecar/supervisor";

@@ -12,9 +12,6 @@ import { createWebsiteOnboardingPolicy } from './create-website-onboarding-polic
 import type { CreateSiteInput, DatabaseProviderKind } from '../contracts/project.js';
 import type { RefObject } from 'react';
 
-// Owner 2026-10-06: hidden — only the hidden Instance copy section reads this stale release.
-// const TOVU_VERSION = '0.1.0';
-
 /** The ⓘ beside a heading: the explanation is a tooltip (Jini's TooltipLayer, mounted in main.tsx)
  *  and the button's accessible name, not a loose sentence under the heading (owner 2026-10-11). */
 export function InfoTip({ text }: { text: string }) {
@@ -75,7 +72,6 @@ function DatabasePicker({
   customConnection,
   onCustomConnectionChange,
   customCredentialRef,
-  onCustomCredentialChange,
 }: {
   database: DatabaseProviderKind;
   supabaseDatabaseUnavailable: boolean;
@@ -89,7 +85,6 @@ function DatabasePicker({
   customConnection: string;
   onCustomConnectionChange: (value: string) => void;
   customCredentialRef: RefObject<HTMLInputElement | null>;
-  onCustomCredentialChange: (hasValue: boolean) => void;
 }) {
   return (
     <>
@@ -113,16 +108,16 @@ function DatabasePicker({
       {renderSupabaseFields({ database, supabaseUrl, onSupabaseUrlChange, supabaseKeyRef, onSupabaseKeyChange })}
 
       {renderCustomDatabaseFields({
-        database, customProvider, onCustomProviderChange, customConnection, onCustomConnectionChange, customCredentialRef, onCustomCredentialChange,
+        database, customProvider, onCustomProviderChange, customConnection, onCustomConnectionChange, customCredentialRef,
       })}
     </>
   );
 }
 
 function renderCustomDatabaseFields(
-  { database, customProvider, onCustomProviderChange, customConnection, onCustomConnectionChange, customCredentialRef, onCustomCredentialChange }:
+  { database, customProvider, onCustomProviderChange, customConnection, onCustomConnectionChange, customCredentialRef }:
     Pick<Parameters<typeof DatabasePicker>[0], "database" | "customProvider" | "onCustomProviderChange" | "customConnection" | "onCustomConnectionChange"
-    | "customCredentialRef" | "onCustomCredentialChange">
+    | "customCredentialRef">
 ) {
   return (
     database === 'custom' && (
@@ -142,7 +137,6 @@ function renderCustomDatabaseFields(
           <input
             ref={customCredentialRef}
             defaultValue=""
-            onChange={(event) => onCustomCredentialChange(event.target.value.length > 0)}
             placeholder="Paste a credential if your provider requires one"
             type="password"
             autoComplete="off"
@@ -257,7 +251,7 @@ export function CreateWebsiteOnboarding({
 }) {
   const {
     showConnectServices, supabaseDatabaseUnavailable, pluginTokens, name, setName, database, setDatabase, supabaseUrl, setSupabaseUrl, setHasSupabaseKey,
-    customProvider, setCustomProvider, customConnection, setCustomConnection, setHasCustomCredential, supabaseKeyRef, customCredentialRef, nameError, canCreate,
+    customProvider, setCustomProvider, customConnection, setCustomConnection, supabaseKeyRef, customCredentialRef, nameError, canCreate,
     isSubmitting, formError, handleSubmit, destinationHint, showErrorFooter,
   } = useWebsiteOnboardingStateHook({ supabaseDatabaseAvailable, usePluginTokens, useForm, onCreate, useDestination });
 
@@ -278,26 +272,11 @@ export function CreateWebsiteOnboarding({
 
           {renderWebsiteDatabase({
             database, supabaseDatabaseUnavailable, setDatabase, supabaseUrl, setSupabaseUrl, supabaseKeyRef, setHasSupabaseKey, customProvider,
-            setCustomProvider, customConnection, setCustomConnection, customCredentialRef, setHasCustomCredential,
+            setCustomProvider, customConnection, setCustomConnection, customCredentialRef,
           })}
 
           {/* // Owner 2026-10-06: hidden — service tokens wait for Supabase database availability. */}
           {showConnectServices && <ConnectServicesSection pluginTokens={pluginTokens} />}
-
-          {/* // Owner 2026-10-06: hidden — the owner removed the Instance copy summary from onboarding.
-          <div className="onboarding-section onboarding-section--instance">
-            <div>
-              <h3>Instance copy</h3>
-              <p>Tovu will create a separate workspace from the selected release.</p>
-            </div>
-            <dl className="instance-summary">
-              <div><dt>Template</dt><dd>Starter Site</dd></div>
-              <div><dt>Tovu release</dt><dd>v{TOVU_VERSION}</dd></div>
-              <div><dt>Local port</dt><dd>Assigned automatically</dd></div>
-              <div><dt>Workspace</dt><dd>{slug || 'Set a website name'}</dd></div>
-            </dl>
-          </div>
-          */}
 
           {/* // Owner 2026-10-06: hidden — the owner removed the obsolete supervisor readiness note.
               <p>UI onboarding is ready. Provisioning the copy and securely saving vendor credentials needs the Tovu supervisor connection.</p>
@@ -352,7 +331,6 @@ function useWebsiteOnboardingState(
     setCustomProvider,
     customConnection,
     setCustomConnection,
-    setHasCustomCredential,
     supabaseKeyRef,
     customCredentialRef,
     nameError,
@@ -365,7 +343,7 @@ function useWebsiteOnboardingState(
   const { showErrorFooter } = createWebsiteOnboardingPolicy({ formError });
   return {
     showConnectServices, supabaseDatabaseUnavailable, pluginTokens, name, setName, database, setDatabase, supabaseUrl, setSupabaseUrl, setHasSupabaseKey,
-    customProvider, setCustomProvider, customConnection, setCustomConnection, setHasCustomCredential, supabaseKeyRef, customCredentialRef, nameError, canCreate,
+    customProvider, setCustomProvider, customConnection, setCustomConnection, supabaseKeyRef, customCredentialRef, nameError, canCreate,
     isSubmitting, formError, handleSubmit, destinationHint, showErrorFooter,
   };
 }
@@ -373,10 +351,10 @@ function useWebsiteOnboardingState(
 function renderWebsiteDatabase(
   {
     database, supabaseDatabaseUnavailable, setDatabase, supabaseUrl, setSupabaseUrl, supabaseKeyRef, setHasSupabaseKey, customProvider, setCustomProvider,
-    customConnection, setCustomConnection, customCredentialRef, setHasCustomCredential,
+    customConnection, setCustomConnection, customCredentialRef,
   }:
     Pick<ReturnType<typeof useCreateWebsiteForm>, "database" | "setDatabase" | "supabaseUrl" | "setSupabaseUrl" | "supabaseKeyRef" | "setHasSupabaseKey"
-    | "customProvider" | "setCustomProvider" | "customConnection" | "setCustomConnection" | "customCredentialRef" | "setHasCustomCredential"> &
+    | "customProvider" | "setCustomProvider" | "customConnection" | "setCustomConnection" | "customCredentialRef"> &
     Pick<ReturnType<typeof createWebsiteOnboardingPolicy>, "supabaseDatabaseUnavailable">
 ) {
   return (
@@ -399,7 +377,6 @@ function renderWebsiteDatabase(
         customConnection={customConnection}
         onCustomConnectionChange={setCustomConnection}
         customCredentialRef={customCredentialRef}
-        onCustomCredentialChange={setHasCustomCredential}
       />
     </div>
   );

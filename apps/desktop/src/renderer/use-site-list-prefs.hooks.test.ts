@@ -1,5 +1,5 @@
 /**
- * @file The Websites grid's stored sort, pins and hidden sites: the read and write helpers directly,
+ * @file The Websites grid's stored sort, pins and hidden sites: writes and seeded hook reads,
  * and `useWiredSiteListPrefs` (Jini's `useSiteListPrefs` bound to this store) rendered from its real module with storage injected through its port.
  */
 import assert from 'node:assert/strict';
@@ -9,7 +9,6 @@ import { act } from 'react';
 import { DEFAULT_SITE_LIST_PREFS, type SiteListPrefs } from '@jini-ai/ui/site-card';
 import { renderHook } from './dom-hook-harness.js';
 import {
-  readSiteListPrefs,
   SITE_LIST_STORAGE_KEY,
   siteListPrefsPort,
   useWiredSiteListPrefs,
@@ -34,22 +33,31 @@ const deniedStorage: SiteListStorage = {
   setItem: () => { throw new Error('storage denied'); },
 };
 
-test('nothing stored reads as the defaults', () => {
-  assert.equal(readSiteListPrefs({ storage: memoryStorage().storage }), DEFAULT_SITE_LIST_PREFS);
+test('nothing stored reads as the defaults', (t) => {
+  const { storage } = memoryStorage();
+  const hook = renderHook({ t, useHook: () => useWiredSiteListPrefs({}, { storage }) });
+  assert.equal(hook.current().prefs, DEFAULT_SITE_LIST_PREFS);
 });
 
-test('stored choices read back as saved', () => {
-  assert.deepEqual(readSiteListPrefs({ storage: memoryStorage(JSON.stringify(CHOSEN)).storage }), CHOSEN);
+test('stored choices read back as saved', (t) => {
+  const { storage } = memoryStorage(JSON.stringify(CHOSEN));
+  const hook = renderHook({ t, useHook: () => useWiredSiteListPrefs({}, { storage }) });
+  assert.deepEqual(hook.current().prefs, CHOSEN);
 });
 
-test('damaged JSON and denied storage read as the defaults, so they can never blank the grid', () => {
-  assert.equal(readSiteListPrefs({ storage: memoryStorage('{not json').storage }), DEFAULT_SITE_LIST_PREFS);
-  assert.equal(readSiteListPrefs({ storage: deniedStorage }), DEFAULT_SITE_LIST_PREFS);
+test('damaged JSON and denied storage read as the defaults, so they can never blank the grid', (t) => {
+  const { storage } = memoryStorage('{not json');
+  const damaged = renderHook({ t, useHook: () => useWiredSiteListPrefs({}, { storage }) });
+  assert.equal(damaged.current().prefs, DEFAULT_SITE_LIST_PREFS);
+  const denied = renderHook({ t, useHook: () => useWiredSiteListPrefs({}, { storage: deniedStorage }) });
+  assert.equal(denied.current().prefs, DEFAULT_SITE_LIST_PREFS);
 });
 
-test('valid JSON with bad fields keeps only what is valid', () => {
+test('valid JSON with bad fields keeps only what is valid', (t) => {
   const stored = JSON.stringify({ sort: 'sideways', pinned: ['/sites/a', 7], hidden: 'all' });
-  assert.deepEqual(readSiteListPrefs({ storage: memoryStorage(stored).storage }), { sort: 'recent', pinned: ['/sites/a'], hidden: [] });
+  const { storage } = memoryStorage(stored);
+  const hook = renderHook({ t, useHook: () => useWiredSiteListPrefs({}, { storage }) });
+  assert.deepEqual(hook.current().prefs, { sort: 'recent', pinned: ['/sites/a'], hidden: [] });
 });
 
 test('a write saves JSON under the one key, and denied storage does not throw', () => {

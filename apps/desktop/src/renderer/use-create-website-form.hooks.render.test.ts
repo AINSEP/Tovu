@@ -36,7 +36,7 @@ test('useCreateWebsiteForm: an invalid name explains itself on submit and an emp
   act(() => hook.current().setName('   '));
   assert.equal(hook.current().nameError, SITE_NAME_ERROR);
   act(() => hook.current().setName('!!!'));
-  assert.deepEqual([hook.current().slug, hook.current().canCreate], ['', false]);
+  assert.equal(hook.current().canCreate, false);
   submit();
   await settle();
   assert.deepEqual(created, [], 'a name with no letters or digits cannot be created');
@@ -68,7 +68,7 @@ test('useCreateWebsiteForm: a custom provider needs a label and a connection; a 
   const { hook, submit, field } = formHarness(t, async () => { throw new Error("Error invoking remote method 'site:create': Error: folder exists"); });
   act(() => { hook.current().setName('Shop'); hook.current().setDatabase('custom'); hook.current().setCustomProvider('Neon'); });
   assert.equal(hook.current().canCreate, false);
-  act(() => { hook.current().setCustomConnection('postgres://db'); hook.current().setHasCustomCredential(true); });
+  act(() => { hook.current().setCustomConnection('postgres://db'); });
   assert.equal(hook.current().canCreate, true);
   field('custom-credential').value = 'custom-from-dom';
   submit();
@@ -92,18 +92,18 @@ test('useCreateWebsiteForm: a valid name shows no error, and Create stays off un
   const created: CreateSiteInput[] = [];
   const { hook, submit } = formHarness(t, async (input) => { created.push(input); });
   act(() => { hook.current().setName('Shop'); hook.current().setDatabase('supabase'); });
-  assert.deepEqual([hook.current().nameError, hook.current().slug, hook.current().canCreate], [null, 'shop', false]);
+  assert.deepEqual([hook.current().nameError, hook.current().canCreate], [null, false]);
   assert.equal(submit(), 1);
   await settle();
   assert.deepEqual([created, hook.current().formError, hook.current().isSubmitting], [[], null, false],
     'a submit before the form is ready does nothing and explains nothing');
 });
 
-test('useCreateWebsiteForm: a name over the length limit is refused even though it has a usable slug', async (t) => {
+test('useCreateWebsiteForm: a name over the length limit is refused even though it has usable letters', async (t) => {
   const created: CreateSiteInput[] = [];
   const { hook, submit } = formHarness(t, async (input) => { created.push(input); });
   act(() => hook.current().setName('a'.repeat(201)));
-  assert.equal(hook.current().slug.length, 201);
+  assert.equal(hook.current().name.length, 201);
   assert.deepEqual([hook.current().nameError, hook.current().canCreate], [SITE_NAME_ERROR, false]);
   submit();
   await settle();

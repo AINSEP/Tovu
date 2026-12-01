@@ -32,12 +32,11 @@ function settingsFor(patch: Partial<Settings> = {}): { settings: Settings; calls
   const calls: string[] = [];
   const settings: Settings = {
     folders: warned, busy: false, error: null, warningError: 'Remedy failed',
-    open: false, home: '/sync', roots: '', databases: 'inSite',
-    clearError() {}, show() {}, close() {}, setHome() {}, setRoots() {}, setDatabases() {},
-    addFolder: async () => {}, removeFolder: async () => {}, chooseHome: async () => {},
+    open: false, databases: 'inSite',
+    clearError() {}, show() {}, close() {}, setDatabases() {},
+    addFolder: async () => {}, removeFolder: async () => {}, setHome: async () => {}, chooseHome: async () => { calls.push('local'); },
     saveSettings: async () => {}, save: async () => {},
     useAppData: async () => { calls.push('app-data'); },
-    useLocalHome: async () => { calls.push('local'); },
     ...patch,
   };
   return { settings, calls };

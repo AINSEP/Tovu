@@ -9,7 +9,7 @@
  * in shape.
  *
  * The plain functions mixed in here (`deriveSitesHomeView`, `computeCanCreate`,
- * `buildCreateProjectInput`, `siteSlug`) are deliberately NOT hooks. Each is a rule that used to
+ * `buildCreateProjectInput`) are deliberately NOT hooks. Each is a rule that used to
  * be inlined into a hook body, pulled out to where it can be called with an object and asserted
  * against directly — no React, no component, no hook harness. `countRunningSites`, `navLinkClick`,
  * `settingsControlHandlers` and `startThenNotify` are the same kind of thing pulled out of
@@ -41,7 +41,6 @@ export { useRunnerConversations, type UseRunnerConversations } from './use-runne
 export {
   buildCreateProjectInput,
   computeCanCreate,
-  siteSlug,
   useCreateWebsiteForm,
   type CreateWebsiteFormState,
 } from './use-create-website-form.hooks.js';

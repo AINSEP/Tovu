@@ -8,9 +8,7 @@ import { siteOperationError } from './site-shell-policy.js';
 import { runnerInventoryBridge, type BridgeLookup } from './runner-api.js';
 import type { SiteRecord } from '../contracts/project.js';
 
-/** What one `startSite` call came back with: main's refreshed record, or an operator-facing
- *  reason — {@link useSiteStart}'s own counterpart to `use-site-power.hooks.ts`'s
- *  `SitePowerResult`. */
+/** What one start or stop came back with: main's refreshed record, or an operator-facing reason. */
 export type SiteStartResult = { record: SiteRecord; error?: undefined } | { record?: undefined; error: string };
 
 /**
@@ -101,7 +99,7 @@ export function useSiteStart(
     }
     setStarting(true);
     setError(null);
-    const result = await performSiteStart({ id: project.id, bridge: { startSite: ({ id }) => bridge.startSite({ id }) } });
+    const result = await performSiteStart({ id: project.id, bridge });
     try {
       if (result.error !== undefined) {
         setError(result.error);

@@ -1,4 +1,4 @@
-import { tokensForCreate } from "@jini-ai/agent-plugins/connect";
+import { tokensForCreate, titleCaseFromPluginId } from "@jini-ai/agent-plugins/connect";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CreateSiteInput, CreatedSiteRecord, TokenSignInPlugin } from '../contracts/project.js';
@@ -25,15 +25,6 @@ export interface CreateSitePluginTokens {
   withTokens: (required: { onCreate: (input: CreateSiteInput) => Promise<void> }, options?: {}) => (input: CreateSiteInput) => Promise<void>;
 }
 
-/** `supabase` -> `Supabase`, `my-crm` -> `My Crm` — the same rule Tovu uses for a plugin's name. */
-function titleCase({ pluginId }: { pluginId: string }, _options = {}): string {
-  return pluginId
-    .split(/[-_.]/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ');
-}
-
 /**
  * The line under "is ready" for tokens given with the create, or `null` when none were.
  * @complexity O(n) in the plugin ids.
@@ -41,7 +32,8 @@ function titleCase({ pluginId }: { pluginId: string }, _options = {}): string {
 export function createdTokensNote({ record }: { record: Pick<CreatedSiteRecord, 'agentPluginTokens'> | null }, _options: Record<string, never> = {}): string | null {
   const tokens = record?.agentPluginTokens;
   if (!tokens || tokens.pluginIds.length === 0) return null;
-  const names = tokens.pluginIds.map((pluginId) => titleCase({ pluginId })).join(', ');
+  // Desktop also separates dotted IDs; Jini’s formatter separates dashes and underscores.
+  const names = tokens.pluginIds.map((pluginId) => titleCaseFromPluginId({ pluginId: pluginId.replace(/\./g, '-') })).join(', ');
   return tokens.status === 'saved'
     ? `${names} will connect when this site first starts.`
     : `${names} couldn't be saved. Open the site and ask its assistant to connect it.`;
