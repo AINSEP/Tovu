@@ -648,24 +648,14 @@ const PANELS: readonly TovuAdminPanel[] = [
   // Keep bookmarks/agent links working after the owner-approved Admin UI merge (2026-10-17).
   // These ids have no nav rows; the shared redirect replaces history to avoid Back-button loops.
   // Publish only Admin UI to agents: these aliases no longer have screens of their own.
-  {
-    id: "admin-themes",
-    description: "Open admin interface appearance settings.",
-    agentReachable: false,
-    render: () => <IntegrationsRedirect routePath="/admin-ui?tab=theme" useIntegrationsRedirectHook={useAddonsRedirect} />,
-  },
-  {
-    id: "admin-appearance",
-    description: "Open admin interface appearance settings.",
-    agentReachable: false,
-    render: () => <IntegrationsRedirect routePath="/admin-ui?tab=appearance" useIntegrationsRedirectHook={useAddonsRedirect} />,
-  },
-  {
-    id: "design-system",
-    description: "Open admin interface design settings.",
-    agentReachable: false,
-    render: () => <IntegrationsRedirect routePath="/admin-ui?tab=appearance" useIntegrationsRedirectHook={useAddonsRedirect} />,
-  },
+  ...([
+    ["admin-themes", "Open admin interface appearance settings.", "/admin-ui?tab=theme"],
+    ["admin-appearance", "Open admin interface appearance settings.", "/admin-ui?tab=appearance"],
+    ["design-system", "Open admin interface design settings.", "/admin-ui?tab=appearance"],
+  ] as const).map(([id, description, routePath]) => ({
+    id, description, agentReachable: false,
+    render: () => <IntegrationsRedirect routePath={routePath} useIntegrationsRedirectHook={useAddonsRedirect} />,
+  })),
   {
     id: "playground",
     description: "Explore available components and interface examples.",
