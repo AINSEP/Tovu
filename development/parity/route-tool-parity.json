@@ -1139,7 +1139,9 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/deployment-overview": {
-      "gap": "no tool reads the Deployment Overview snapshot (how this instance runs: runtime, site-key source, default-password warning)"
+      "tools": [
+        "system_get_deployment_overview"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/dockerfile": {
       "tools": [
@@ -1167,10 +1169,14 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/module-status": {
-      "gap": "no tool reads the boot module-status list (each module's lifecycle status)"
+      "tools": [
+        "system_get_module_status"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/observability-status": {
-      "gap": "no tool reports whether OpenTelemetry export is on"
+      "tools": [
+        "system_get_observability_status"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/publish": {
       "chatless": "intentional:run-status poll; deployment_execute_static_publish runs the publish synchronously and returns the result"
@@ -1214,7 +1220,9 @@
       ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/server-logs": {
-      "gap": "in progress: system_read_server_logs"
+      "tools": [
+        "system_read_server_logs"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/site-key": {
       "chatless": "intentional:site key ceremony: secret key material, owner-only, never through the model"
@@ -1240,13 +1248,19 @@
       ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/sites": {
-      "gap": "in progress: sites_create_site"
+      "tools": [
+        "sites_create_site"
+      ]
     },
     "POST /api/admin/v1/workspaces/:workspaceId/system/sites/:name/activate": {
-      "gap": "in progress: sites_switch_site"
+      "tools": [
+        "sites_switch_site"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/sites/token-sign-in-plugins": {
-      "gap": "in progress: sites_create_site (new-site Agent Plugin token sign-in list)"
+      "tools": [
+        "sites_create_site"
+      ]
     },
     "GET /api/admin/v1/workspaces/:workspaceId/system/source-control/credentials": {
       "tools": [

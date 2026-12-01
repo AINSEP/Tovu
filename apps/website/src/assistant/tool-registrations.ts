@@ -129,6 +129,11 @@ export type DuplicateResourceHandlerContributor = import("@jini-ai/core/contract
 export type AssistantToolRegistryDeps = import("@jini-ai/cookie-consent/site/tool-registrations").ConsentToolDeps & ToolGapsToolDeps & import("@jini-ai/agentic/skills/site/install-tool").SkillsInstallToolDeps & import("@jini-ai/analytics/site/tool-registrations").AnalyticsToolDeps &
   { peerSiteReads?: PeerSiteReads; toolAttemptAuditSink: ToolAttemptAuditSink;
     commerce?: import("./host-contracts.js").CommerceToolHost;
+    identityReady: Promise<void>;
+    siteStoragePaths: ReturnType<typeof import("#src/server/runtime/composition/site-paths").resolveSiteStoragePaths>;
+    observability: import("@jini-ai/core/contracts/observability").ObservabilityPort;
+    observabilityEnabled?: () => boolean;
+    telemetryStatus?: import("@jini-ai/cms/system-status/tool-registrations").ObservabilityStatusDeps["telemetryStatus"];
     siteUpdateRuntime?: import("../features/site-update/tools.js").SiteUpdateCheckRuntime | null;
     apiConnections?: { host: import("../features/api-connections/host.js").ApiConnectionHost };
     // Dynamically installed provider/project-key contributors consume these narrow ports too.

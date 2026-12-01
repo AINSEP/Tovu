@@ -31,6 +31,7 @@ import { moduleStatusRoute } from "@jini-ai/cms/admin-http/routes/system/module-
 import { getReadinessSnapshot } from "#src/server/runtime/lifecycle/readiness-state";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import type { RouteDeps } from "#src/server/routes/types";
+import type { ObservabilityStatusDeps } from "@jini-ai/cms/system-status/tool-registrations";
 import { observabilityStatusRoute, observabilityTestErrorRoute } from "@jini-ai/cms/admin-http/routes/system/observability-status";
 import { registerAdminBrowserTelemetryRoute } from "../modules/system-telemetry.js";
 import { serverLogsRoute } from "@jini-ai/cms/admin-http/routes/system/server-logs";
@@ -79,6 +80,15 @@ export function registerAdminModuleStatusRoute({ errors, app, deps }: { errors: 
 /** The `RouteDeps` fields the observability routes read (`tracker` only for the failure report). */
 export type AdminObservabilityStatusDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "observability" | "observabilityEnabled" | "telemetryStatus" | "sendTelemetryTest" | "tracker">;
 
+/** Bind the live telemetry status used by the admin route and chat. */
+export function bindObservabilityStatus({ deps }: { deps: Omit<ObservabilityStatusDeps, "serviceName"> }, _optional = {}) {
+  return {
+    workspaceId: deps.workspaceId, authorize: deps.authorize, sendTelemetryTest: deps.sendTelemetryTest,
+    observability: deps.observability, observabilityEnabled: deps.observabilityEnabled,
+    telemetryStatus: deps.telemetryStatus, serviceName: "tovu",
+  };
+}
+
 /** `GET .../system/observability-status` + `POST .../system/observability/test-error` (Jini specs),
  * reported under this product's service name. Both authorize directly (no publish-credential
  * override), as the hand-written routes did; the POST answers its own 403 copy.
@@ -87,8 +97,7 @@ export type AdminObservabilityStatusDeps = Pick<RouteDeps, "workspaceId" | "auth
 export function registerAdminObservabilityStatusRoute({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: AdminObservabilityStatusDeps }, _optional: Record<string, never> = {}): void {
   const options = { authorization: "direct", failure: { operation: "routes/system/observability-status", code: "INTERNAL_ERROR" } } as const;
   const { workspaceId, authorize, sendTelemetryTest } = deps;
-  mountAdminJsonRoute({ errors, app, spec: observabilityStatusRoute, deps: { workspaceId, authorize, sendTelemetryTest, observability: deps.observability,
-    observabilityEnabled: deps.observabilityEnabled, telemetryStatus: deps.telemetryStatus, serviceName: "tovu" } }, options);
+  mountAdminJsonRoute({ errors, app, spec: observabilityStatusRoute, deps: bindObservabilityStatus({ deps }) }, options);
   mountAdminJsonRoute({ errors, app, spec: observabilityTestErrorRoute, deps: { workspaceId, authorize, sendTelemetryTest } }, options);
 }
 

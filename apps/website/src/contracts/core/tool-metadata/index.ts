@@ -55,7 +55,8 @@ import { toolMetadata as agent_pause } from './agent-pause.js';
 import { toolMetadata as site_inspection } from '@jini-ai/core/tool-metadata/site-inspection';
 import { toolMetadata as site_update } from '@jini-ai/core/tool-metadata/site-update';
 import { toolMetadata as storage } from './storage.js';
-import { toolMetadata as sites } from '@jini-ai/core/tool-metadata/sites';
+import { toolMetadata as sites } from './sites.js';
+import { systemStatusToolMetadata } from '@jini-ai/cms/system-status/tool-registrations';
 import { toolMetadata as skills } from '@jini-ai/core/tool-metadata/skills';
 import { toolMetadata as source_control } from '@jini-ai/core/tool-metadata/source-control';
 import { toolMetadata as taxonomy } from '@jini-ai/cms/taxonomy/site/tool-metadata';
@@ -154,6 +155,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'site-inspection', tools: site_inspection },
   { domain: 'site-update', tools: site_update },
   { domain: 'sites', tools: sites },
+  { domain: 'system-status', tools: systemStatusToolMetadata },
   { domain: 'skills', tools: skills },
   { domain: 'source-control', tools: source_control },
   { domain: 'system-storage', tools: storage },

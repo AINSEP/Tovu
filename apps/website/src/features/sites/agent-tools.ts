@@ -68,8 +68,15 @@ const DUPLICATE_SITE_INPUT_SCHEMA = {
 const CREATE_SITE_INPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["name"],
   properties: {
+    listTokenSignInPlugins: {
+      type: "boolean",
+      description: "Set true by itself to list the bundled plugins that can accept a token when a new site is created. This read requires system.read.",
+    },
+    configureCredentials: {
+      type: "boolean",
+      description: "Set true with name to offer the person a secure form for an optional admin password and plugin access tokens. Do not send the credentials in tool input.",
+    },
     name: {
       type: "string",
       minLength: 1,
@@ -123,7 +130,9 @@ export const sitesAgentToolCatalog: readonly AgentToolDefinition[] = [
     description: [
       "Creates a brand-new, empty site under sites/<name>/ from the starter template — the same thing the admin Sites screen's Create button and `tovu init` do.",
       "Does NOT switch to it: call sites_switch_site afterwards to serve it. To start from a copy of an existing site instead, use sites_duplicate_site.",
-      "Refuses if name already names a site directory. Returns {name, dir, siteId}.",
+      "Pass name to create after human confirmation. Set configureCredentials to show a private form for an optional admin password or plugin access tokens. Never put credentials in the tool input. Returns {name, dir, siteId} and, when using the form, a token-setup status.",
+      "Pass listTokenSignInPlugins: true by itself for a read-only list of supported bundled plugins and their token help pages. Requires system.read and does not require confirmation.",
+      "Refuses if name already names a site directory.",
       "A real, disk-affecting write. Disabled where site switching is off (the desktop app, where each site is its own window, and hosted sites).",
     ].join("\n\n"),
     sideEffects: "mutates-durable-state",

@@ -2,6 +2,7 @@ import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { homedir } from "node:os";
 import type { Express } from "express";
 
+import type { DeploymentOverviewSnapshotDeps } from "@jini-ai/cms/system-status/tool-registrations";
 import { deploymentOverviewRoute } from "@jini-ai/cms/admin-http/routes/system/deployment-overview";
 import type {
   DeploymentEnvVarStatus as SpecDeploymentEnvVarStatus,
@@ -149,28 +150,14 @@ export type AdminDeploymentOverviewDeps = Pick<
   "workspaceId" | "authorize" | "identityReady" | "ownerPrincipalId" | "userRepo" | "passwordHasher" | "siteBinding" | "siteStoragePaths"
 >;
 
-/** `GET .../system/deployment-overview` (Jini spec). Every collaborator is read per request, as the
- *  hand-written route read `deps.*`.
- * @complexity O(1) setup.
- */
-export function registerAdminDeploymentOverviewRoute({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: AdminDeploymentOverviewDeps }, _optional: Record<string, never> = {}): void {
-  mountAdminJsonRoute({ errors, app, spec: deploymentOverviewRoute, deps: {
+/** Share the served site's deployment reader ports between HTTP and chat. */
+export function bindDeploymentOverview({ deps }: { deps: AdminDeploymentOverviewDeps }, _optional = {}): DeploymentOverviewSnapshotDeps & AdminJsonRoutePortDeps {
+  return {
     ...deployPortDeps({ deps }),
     get identityReady() { return deps.identityReady; },
     get ownerPrincipalId() { return deps.ownerPrincipalId; },
     userRepo: { findByPrincipalId: (args) => deps.userRepo.findByPrincipalId(args) },
     passwordHasher: { verify: (args) => deps.passwordHasher.verify(args) },
-    // Whether the seeded owner's stored password still verifies against `DEFAULT_OWNER_PASSWORD`.
-    //
-    // Read from the database because `TOVU_ADMIN_PASSWORD` only says what a FIRST boot would seed:
-    // seeding never rotates an existing owner, so the env var and the stored credential drift apart the
-    // moment either changes. Both directions were wrong in practice — the desktop app now passes a
-    // random `TOVU_ADMIN_PASSWORD` into every spawn (LAN-bind plan, 2026-09-23), so a site it created
-    // before that fix, still on the default, read as "changed"; and an owner who changed their password
-    // in the admin UI with the env var unset read as "still the default" forever.
-    //
-    // @returns `false` when there is no owner user row to check (nothing can sign in with the default).
-    // @complexity O(1) — one user lookup and one argon2id verify (tens of ms, by design of the hash).
     defaultOwnerPassword: DEFAULT_OWNER_PASSWORD,
     // Site-key plan §A3b: resolve THIS site's own source order (the same `resolveSiteKeySources` seam
     // `site-key.ts`'s GET/reveal/generate verbs use) rather than the snapshot builder's bare-default
@@ -182,7 +169,13 @@ export function registerAdminDeploymentOverviewRoute({ errors, app, deps }: { er
       storagePaths: deps.siteStoragePaths,
       siteKey: inspectSiteKeyMaterial({ sources: resolveSiteKeySources(deps).sources }),
     }),
-  } }, mountOptions({ operation: "routes/system/deployment-overview", authorization: "direct" }));
+  };
+}
+
+/** Mount the deployment overview with direct system.read authorization. */
+export function registerAdminDeploymentOverviewRoute({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: AdminDeploymentOverviewDeps }, _optional: Record<string, never> = {}): void {
+  mountAdminJsonRoute({ errors, app, spec: deploymentOverviewRoute, deps: bindDeploymentOverview({ deps }) },
+    mountOptions({ operation: "routes/system/deployment-overview", authorization: "direct" }));
 }
 
 /** The deps `registerAdminExportSiteRoutes` reads (the run starter takes the whole bag as `routeDeps`). */

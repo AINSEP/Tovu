@@ -15,6 +15,7 @@
  * 2's round-2 partial-boot-rollback correction).
  */
 
+import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import type { BootCriticality, BootModuleResult } from "@jini-ai/core/contracts/site/lifecycle-boot-lifecycle";
 
 export interface BootModule {
@@ -44,7 +45,7 @@ function toFailed({ module, err }: { module: BootModule; err: unknown }, _option
     criticality: module.criticality,
     lifecycle: {
       status: "failed",
-      reasonCode: message,
+      reasonCode: redactSecretShapes({ text: message }).text,
       remediationHint: "check the boot log for the underlying error and retry after fixing it",
     },
   };

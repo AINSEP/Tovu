@@ -1,4 +1,6 @@
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
+import type { OperatorLocaleDeps } from "@jini-ai/core/contracts/headless/plugin-host";
+import type { listNewSiteAgentPluginTokenSignInPlugins } from "../agent-plugins/new-site-agent-plugin-tokens.js";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 
 import {
@@ -54,7 +56,7 @@ import type { WarmSiteActivationPorts } from "./warm-switch.js";
  * write its copy in whatever tree the process happened to be standing in (development/todos.md,
  * "The sites route and `sites_duplicate_site` re-derive the site binding from `process.cwd()`").
  */
-export interface SitesToolDeps {
+export interface SitesToolDeps extends OperatorLocaleDeps {
   bundledSourceRoot: string;
   tracker?: Tracker;
   workspaceId: string;
@@ -68,6 +70,9 @@ export interface SitesToolDeps {
   duplicateSite?: (required: { sourceDir: string; targetDir: string; name?: string }) => Promise<DuplicateSiteResult>;
   /** The composition root binds site creation; tests supply a fake. */
   createSite: CreateSiteForOwnerPorts["createSite"];
+  siteCreationPorts?: CreateSiteForOwnerPorts;
+  customCredentialsHttpClient?: CreateSiteForOwnerPorts["customCredentialsHttpClient"];
+  listTokenSignInPlugins?: (required: { workspaceId: string }) => ReturnType<typeof listNewSiteAgentPluginTokenSignInPlugins>;
   /** Defaults to the real `persistActiveSite` (via `site-admin.ts`). Injectable for `sites_switch_site` tests. */
   persistActiveSite?: ActivateSitePorts["persistActiveSite"];
   readSiteRunning?: ActivateSitePorts["readSiteRunning"];

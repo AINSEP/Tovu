@@ -1,5 +1,15 @@
 import { createSitesWorkspace } from "#src/platform/site-dir/index";
-import { toolMetadata } from '@jini-ai/core/tool-metadata/sites';
+import { toolMetadata } from '#src/contracts/core/tool-metadata/sites';
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
+import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { approvalToolHandler } from "#src/contracts/core/human-confirm";
+import { credentialText } from "@tovu/contracts/credential-copy";
+import { resolveOperatorLocale } from "@jini-ai/core/operator-locale";
+import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
+import { listNewSiteAgentPluginTokenSignInPlugins } from "../agent-plugins/new-site-agent-plugin-tokens.js";
+import { collectSiteCredentials } from "./create-site-credentials-card.js";
+import { sitesToolCopy } from "./tool-copy.js";
 import path from "node:path";
 
 import { buildDomainRegistrations, indexCatalogById, optionalBoolean, optionalString, ToolInputError, requireInputRecord, requireString, withSchemaOnRejection, type AgentToolSideEffect, type DerivedRiskByToolId, type ToolExecutionContext, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
@@ -18,7 +28,7 @@ import type { SiteBinding } from "@jini-ai/core/contracts/site/platform-site-dir
 
 import { SITES_WRITE_PERMISSION, sitesAgentToolCatalog, sitesReadAgentToolCatalog } from "./agent-tools.js";
 import { resolveSitesDeps, type SitesToolDeps } from "./deps.js";
-import { createSiteForOwner, resolveSiteSwitchBase, type SiteAdminRefusal, type SiteAdminRefusalCode } from "./site-admin.js";
+import { createSiteForOwner, resolveSiteSwitchBase, type CreateSiteForOwnerPorts, type SiteAdminRefusal, type SiteAdminRefusalCode } from "./site-admin.js";
 import { activateSiteWithWarmServer } from "./warm-switch.js";
 
 /**
@@ -207,47 +217,133 @@ async function duplicateSiteTool(required: { routeDeps: SitesToolDeps; switcherE
   } });
 }
 
-export function buildSitesRegistrations(routeDeps: SitesToolDeps): ToolRegistration[] {
-  // Falls back to `false` (disabled) rather than assuming enabled — matches
-  // `isSiteSwitcherEnabled`'s own documented default-OFF safety posture. See `deps.ts`'s own
-  // header for why this field is read directly off `routeDeps` rather than resolved in `deps.ts`.
-  const switcherEnabled = routeDeps.isSiteSwitcherEnabled?.() ?? false;
+function defaultSiteSurfaces(_required: Record<string, never> = {}, _optional = {}): AssistantSurfaceDeps {
+  return { surfaceExchanges: createSurfaceExchangeStore({
+    scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui",
+  }) };
+}
 
-  const handlers: Record<string, ToolHandler> = {
-    sites_duplicate_site: (ctx) => duplicateSiteTool({ routeDeps, switcherEnabled, ctx }),
-    sites_create_site: async (ctx) => {
-      const name = requireSiteFolderName({ input: requireInputRecord({ input: ctx.input }), field: "name" });
-      const switcherBase = await gateSiteSwitchWrite({ routeDeps, switcherEnabled, principalId: ctx.principal.id });
-      return withSchemaOnRejection({ toolId: "sites_create_site", catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isShapeRejection({ error }), fn: async () => {
-        // No access tokens from chat: a pasted token would sit in the transcript. The admin Create form takes them.
-        ctx.signal.throwIfAborted();
-        const created = orThrowRefusal({ outcome: await createSiteForOwner({ workspaceId: routeDeps.workspaceId, switcherBase, name, actorId: ctx.principal.id, source: "assistant" }, { createSite: routeDeps.createSite, tracker: routeDeps.tracker, bundledSourceRoot: routeDeps.bundledSourceRoot }) });
-        return created.site;
-      } });
+type SiteWriteTools = {
+  deps: SitesToolDeps;
+  surfaces: AssistantSurfaceDeps;
+  bindSiteCreationPorts?: (required: { deps: SitesToolDeps }) => CreateSiteForOwnerPorts;
+};
+
+function authorizeSiteRead({ deps, ctx }: { deps: SitesToolDeps; ctx: ToolExecutionContext }, _optional = {}) {
+  return requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }),
+    workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: "system.read" }, { entityType: "site-registry" });
+}
+
+function listSiteTokenPlugins({ deps }: { deps: SitesToolDeps }, _optional = {}) {
+  return deps.listTokenSignInPlugins?.({ workspaceId: deps.workspaceId })
+    ?? listNewSiteAgentPluginTokenSignInPlugins({ bundledSourceRoot: deps.bundledSourceRoot });
+}
+
+function siteWriteBase({ deps, ctx }: { deps: SitesToolDeps; ctx: ToolExecutionContext }, _optional = {}) {
+  return gateSiteSwitchWrite({ routeDeps: deps, switcherEnabled: deps.isSiteSwitcherEnabled?.() ?? false, principalId: ctx.principal.id });
+}
+
+function siteToolLocale({ deps, ctx }: { deps: SitesToolDeps; ctx: ToolExecutionContext }, _optional = {}) {
+  return resolveOperatorLocale({ deps, workspaceId: deps.workspaceId, principalId: ctx.principal.id });
+}
+
+function createSiteWriteHandler({ deps, surfaces, bindSiteCreationPorts }: SiteWriteTools, _optional = {}): ToolHandler {
+  return approvalToolHandler({ surfaces,
+    prepare: async ({ ctx }) => {
+      const input = requireInputRecord({ input: ctx.input });
+      const name = requireSiteFolderName({ input, field: "name" });
+      await siteWriteBase({ deps, ctx });
+      return { name, credentials: optionalBoolean({ input, key: "configureCredentials" }) === true };
     },
+    describe: async ({ ctx, prepared }) => {
+      const locale = await siteToolLocale({ deps, ctx });
+      const copy = sitesToolCopy({ locale });
+      return { toolId: "sites_create_site", errorCode: "SITES", title: copy.createTitle,
+        details: [{ label: copy.site, value: prepared.name }], confirmLabel: copy.create, cancelLabel: credentialText({ id: "cancel", locale }) };
+    },
+    run: async ({ ctx, prepared: { name, credentials } }, options) => {
+      const create = async ({ adminPassword, agentPluginTokens, signal }: {
+        adminPassword?: unknown; agentPluginTokens?: unknown; signal: AbortSignal;
+      }) => {
+        // The secure form can remain open after confirmation, so recheck at the point of use.
+        const switcherBase = await siteWriteBase({ deps, ctx });
+        signal.throwIfAborted();
+        const ports = deps.siteCreationPorts ?? bindSiteCreationPorts?.({ deps }) ?? deps;
+        return orThrowRefusal({ outcome: await createSiteForOwner({
+          workspaceId: deps.workspaceId, switcherBase, name, actorId: ctx.principal.id,
+          source: "assistant", adminPassword, agentPluginTokens, signal,
+        }, ports) });
+      };
+      if (credentials) return collectSiteCredentials({
+        name, locale: await siteToolLocale({ deps, ctx }), listPlugins: () => listSiteTokenPlugins({ deps }), create, surfaces, ctx,
+      }, options);
+      return withSchemaOnRejection({ toolId: "sites_create_site", catalog: CATALOG_BY_ID, isShapeRejection,
+        fn: async () => (await create({ signal: ctx.signal })).site });
+    },
+  }, { flag: "created" });
+}
 
-    sites_switch_site: async (ctx) => {
+function createSiteHandler(required: SiteWriteTools, _optional = {}): ToolHandler {
+  const { deps } = required;
+  const create = createSiteWriteHandler(required);
+  return async (ctx, options) => {
+    ctx.signal.throwIfAborted();
+    const input = requireInputRecord({ input: ctx.input });
+    // Keep submitted credentials out of the handler and avoid echoing unrecognized field names.
+    const list = optionalBoolean({ input, key: "listTokenSignInPlugins" }) === true;
+    const allowed = list ? ["listTokenSignInPlugins"] : ["name", "configureCredentials", "listTokenSignInPlugins"];
+    if (Object.keys(input).some(key => !allowed.includes(key))) {
+      throw new ToolInputError({ message: sitesToolCopy({ locale: await siteToolLocale({ deps, ctx }) }).invalidInput });
+    }
+    if (!list) return create(ctx, options);
+    await authorizeSiteRead({ deps, ctx });
+    return { plugins: await listSiteTokenPlugins({ deps }) };
+  };
+}
+
+function switchSiteHandler({ deps, surfaces }: SiteWriteTools, _optional = {}): ToolHandler {
+  return approvalToolHandler({ surfaces,
+    prepare: async ({ ctx }) => {
       const input = requireInputRecord({ input: ctx.input });
       const name = requireSiteFolderName({ input, field: "name" });
       const restartNow = optionalBoolean({ input, key: "restartNow" }) ?? true;
-      const switcherBase = await gateSiteSwitchWrite({ routeDeps, switcherEnabled, principalId: ctx.principal.id });
-      return withSchemaOnRejection({ toolId: "sites_switch_site", catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isShapeRejection({ error }), fn: async () => {
+      await siteWriteBase({ deps, ctx });
+      return { name, restartNow };
+    },
+    describe: async ({ ctx, prepared }) => {
+      const locale = await siteToolLocale({ deps, ctx });
+      const copy = sitesToolCopy({ locale });
+      return { toolId: "sites_switch_site", errorCode: "SITES", title: copy.switchTitle,
+        details: [{ label: copy.site, value: prepared.name }, { label: copy.action, value: prepared.restartNow ? copy.openNow : copy.saveChoice }],
+        confirmLabel: copy.switch, cancelLabel: credentialText({ id: "cancel", locale }) };
+    },
+    run: async ({ ctx, prepared: { name, restartNow } }) => {
+      const switcherBase = await siteWriteBase({ deps, ctx });
+      ctx.signal.throwIfAborted();
+      return withSchemaOnRejection({ toolId: "sites_switch_site", catalog: CATALOG_BY_ID, isShapeRejection, fn: async () => {
         const { ok: _ok, ...activated } = orThrowRefusal({ outcome: await activateSiteWithWarmServer(
-          { switcherBase, name, currentSiteName: routeDeps.siteBinding.name, restartNow, dirOverridden: routeDeps.siteBinding.dirOverridden },
-          { listSites: routeDeps.listSites, persistActiveSite: routeDeps.persistActiveSite, devRestart: routeDeps.devRestart, warmServer: routeDeps.warmServer,
-            readSiteRunning: routeDeps.readSiteRunning, workspace: routeDeps.sitesWorkspace },
+          { switcherBase, name, currentSiteName: deps.siteBinding.name, restartNow, dirOverridden: deps.siteBinding.dirOverridden },
+          { listSites: deps.listSites, persistActiveSite: deps.persistActiveSite, devRestart: deps.devRestart, warmServer: deps.warmServer,
+            readSiteRunning: deps.readSiteRunning, workspace: deps.sitesWorkspace },
         ) });
         return activated;
       } });
     },
-  };
+  }, { flag: "switched" });
+}
 
+export function buildSitesRegistrations(
+  routeDeps: SitesToolDeps,
+  { surfaces = defaultSiteSurfaces(), bindSiteCreationPorts }: Partial<Omit<SiteWriteTools, "deps">> = {},
+): ToolRegistration[] {
+  const writes = { deps: routeDeps, surfaces, ...(bindSiteCreationPorts ? { bindSiteCreationPorts } : {}) };
   return buildDomainRegistrations({ metadata: toolMetadata,
-    domain: "sites",
-    catalogModule: "features/sites/agent-tools.ts",
-    catalog: CATALOG_BY_ID,
-    handlers,
-    derivedRisk: sitesDerivedRisk,
+    domain: "sites", catalogModule: "features/sites/agent-tools.ts", catalog: CATALOG_BY_ID, derivedRisk: sitesDerivedRisk,
+    handlers: {
+      sites_duplicate_site: ctx => duplicateSiteTool({ routeDeps, switcherEnabled: routeDeps.isSiteSwitcherEnabled?.() ?? false, ctx }),
+      sites_create_site: createSiteHandler(writes),
+      sites_switch_site: switchSiteHandler(writes),
+    },
   });
 }
 
@@ -257,10 +353,10 @@ export function buildSitesRegistrations(routeDeps: SitesToolDeps): ToolRegistrat
  * module. Same seam every other converted domain uses; this module never imports `server/` (see
  * `deps.ts`'s own header for the one field that would have required it, and how that is avoided).
  */
-export function contributeSitesTools(): ToolContributor<SitesToolDeps, unknown> {
+export function contributeSitesTools({ bindSiteCreationPorts }: Pick<SiteWriteTools, "bindSiteCreationPorts"> = {}): ToolContributor<SitesToolDeps, AssistantSurfaceDeps> {
   return {
     domain: "sites",
-    build: buildSitesRegistrations,
+    build: (deps, surfaces) => buildSitesRegistrations(deps, { surfaces, ...(bindSiteCreationPorts ? { bindSiteCreationPorts } : {}) }),
     risk: sitesDerivedRisk,
   };
 }

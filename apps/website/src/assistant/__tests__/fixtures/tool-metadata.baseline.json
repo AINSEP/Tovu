@@ -206,7 +206,7 @@
     "database_get_restore_guidance": "database restore recover rollback revert snapshot earlier version how do i where do i go recovery guidance link help",
     "database_query_timeline": "database history log timeline events audit trail what happened ledger",
     "sites_duplicate_site": "site sites copy duplicate clone new client starting point template sample landing based on existing existing site spin up stand up set up create from a copy of same content",
-    "sites_create_site": "create a new site create a new website make a new site add another site start a blank site empty client folder init",
+    "sites_create_site": "create a new site create a new website make a new site add another site start a blank site empty client folder init new site bundled agent plugins token sign in setup",
     "sites_switch_site": "switch site change site activate site serve served serving which site use open work on another different client website restart dev server go to",
     "content_post_search": "post posts blog article articles find search title lookup copy duplicate clone",
     "content_post_list": "post posts blog articles list all recent copy duplicate clone",
@@ -373,7 +373,10 @@
     "routine_list": "routines list scheduled recurring ai jobs hourly daily weekly desktop schedule",
     "routine_create": "routine create new schedule recurring ai job hourly daily weekdays weekly timezone prompt agent model",
     "routine_set_enabled": "routine pause resume enable disable turn on off scheduled recurring job",
-    "routine_delete": "routine delete remove cancel scheduled recurring job"
+    "routine_delete": "routine delete remove cancel scheduled recurring job",
+    "system_get_deployment_overview": "deployment overview runtime production local default owner password site key source environment storage readiness",
+    "system_get_module_status": "boot module status startup lifecycle readiness failed degraded ready health critical module list",
+    "system_get_observability_status": "observability status opentelemetry otel export telemetry tracing enabled providers monitoring"
   },
   "queries": {
     "library_save_attachment": [
@@ -3235,7 +3238,8 @@
     },
     "sites_create_site": {
       "class": "edit",
-      "confirmation": "direct"
+      "confirmation": "plan",
+      "input": "human-form"
     },
     "sites_duplicate_site": {
       "class": "edit",
@@ -3247,7 +3251,7 @@
     },
     "sites_switch_site": {
       "class": "edit",
-      "confirmation": "direct"
+      "confirmation": "plan"
     },
     "skills_install": {
       "class": "edit",
@@ -3812,6 +3816,18 @@
     "routine_delete": {
       "class": "edit",
       "confirmation": "direct"
+    },
+    "system_get_deployment_overview": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "system_get_module_status": {
+      "class": "read",
+      "confirmation": "direct"
+    },
+    "system_get_observability_status": {
+      "class": "read",
+      "confirmation": "direct"
     }
   },
   "policyConfirmationIds": [
@@ -3878,7 +3894,9 @@
     "theme_duplicate",
     "commerce_resolve_unknown",
     "site_update_apply",
-    "site_storage_cleanup"
+    "site_storage_cleanup",
+    "sites_create_site",
+    "sites_switch_site"
   ],
   "secretForms": {
     "credential_save": {
@@ -3902,6 +3920,11 @@
       }
     },
     "deployment_ops_set_secret": {
+      "secretField": {
+        "secret": true
+      }
+    },
+    "sites_create_site": {
       "secretField": {
         "secret": true
       }
@@ -3985,7 +4008,9 @@
     "site_storage_cleanup",
     "routine_create",
     "routine_set_enabled",
-    "routine_delete"
+    "routine_delete",
+    "sites_create_site",
+    "sites_switch_site"
   ],
   "exchangeOnlyIds": [
     "members_delete",
@@ -4059,7 +4084,9 @@
     "site_storage_cleanup",
     "routine_create",
     "routine_set_enabled",
-    "routine_delete"
+    "routine_delete",
+    "sites_create_site",
+    "sites_switch_site"
   ],
   "chatPermanentDeletes": {
     "defaultEnabled": false,

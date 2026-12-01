@@ -56,7 +56,7 @@ test('only one save registration and five protected card ids remain; retired ids
   // Phase 11: credential entry stays on the secure card without a separate approval ask.
   for (const c of cases) assert.equal(approvalClassFor({ toolId: 'credential_save', input: c.input }), 'edit');
   assert.equal(applyToolApprovalPolicy({ registration: f.registrations[0]!, surfaces: {} as never }), f.registrations[0], 'the card owns approval without a second confirmation');
-  assert.deepEqual([...SECRET_FORM_TOOL_IDS].sort(), ['credential_save', 'database_transfer_set_destination', 'deployment_ops_set_secret', 'external_mcp_save', 'identity_user_create']);
+  assert.deepEqual([...SECRET_FORM_TOOL_IDS].sort(), ['credential_save', 'database_transfer_set_destination', 'deployment_ops_set_secret', 'external_mcp_save', 'identity_user_create', 'sites_create_site']);
   for (const id of ['custom_credential_create', 'custom_credential_set_token', 'media_propose_provider_credential', 'source_control_propose_credential', 'deployment_propose_custom_provider_credential', 'agent_plugin_set_access_token']) {
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: false }), false);
     assert.equal(isMcpUiToolCallPermitted({ toolName: id, answersAnExchange: true }), false);

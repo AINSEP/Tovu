@@ -1,3 +1,4 @@
+import { redactSecrets } from "@jini-ai/core";
 import type { Tracker } from "@jini-ai/core/contracts/site/diagnostics-observability";
 import {
   type CreateSitePort,
@@ -121,6 +122,7 @@ export interface CreateSiteForOwnerRequired {
   actorId?: string;
   source?: "admin" | "assistant" | "service";
   adminPassword?: unknown;
+  signal?: AbortSignal;
   workspaceId: string;
   /** From {@link resolveSiteSwitchBase}: the new site lands at `<switcherBase>/sites/<name>`. */
   switcherBase: string;
@@ -178,7 +180,8 @@ async function storeTokensForNewSite(
     await ports.sealPendingAgentPluginTokens({ siteDir: site.dir, siteKeyId: site.siteId, tokens });
     return { status: "saved", pluginIds };
   } catch (err) {
-    console.error(`[system/sites] the new site's access tokens could not be stored: ${err instanceof Error ? err.message : String(err)}`);
+    const detail = redactSecrets({ input: err instanceof Error ? err.message : String(err) }, { exactSecrets: Object.values(tokens) });
+    console.error(`[system/sites] the new site's access tokens could not be stored: ${detail}`);
     return { status: "failed", pluginIds };
   }
 }
@@ -212,6 +215,7 @@ export async function createSiteForOwner(
     }
     const refusal = await checkTokensBeforeCreate({ workspaceId: required.workspaceId, ports, tokens: parsedTokens.tokens });
     if (refusal) return refusal;
+    required.signal?.throwIfAborted();
     const result = await ports.createSite({ name: required.name, adminPassword }, { cwd: required.switcherBase });
     trackCreatedSite({ required, site: result }, ports);
     const agentPluginTokens = await storeTokensForNewSite({ ports, site: result, tokens: parsedTokens.tokens });

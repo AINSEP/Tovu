@@ -15,6 +15,7 @@ import { composePluginCredentials } from "#src/server/runtime/composition/agent-
 import { sealPendingAgentPluginTokensForNewSite as sealPendingAgentPluginTokensReal } from "#src/server/runtime/composition/pending-agent-plugin-tokens";
 import { localSiteSupervisorForHost, warmSiteServerForHost } from "#src/server/runtime/lifecycle/local-site-host";
 import { sitePreviewServiceForHost } from "#src/server/runtime/lifecycle/site-preview-host";
+import type { CreateSiteForOwnerPorts } from "#src/features/sites/site-admin";
 import { activateSiteWithWarmServer, createSiteForOwner, resolveSiteSwitchBase, type SitePreviewService } from "#src/features/sites/index";
 import { listNewSiteAgentPluginTokenSignInPlugins } from "#src/features/agent-plugins/new-site-agent-plugin-tokens";
 import type { checkAgentPluginAccessToken as checkAgentPluginAccessTokenReal } from "#src/features/agent-plugins/token-sign-in";
@@ -165,20 +166,23 @@ function registerSitesSupportRoutes({ errors, app, ports }: { errors: RouteError
   } });
 }
 
-/** Forward the create fields to their feature owner; validation and errors stay there.
- * @complexity O(1) adapter overhead; creation/token costs belong to createSiteForOwner. */
-function createSiteCollaborator({ deps }: { deps: AdminSitesDeps }, _options = {}): SiteCreateRouteDeps["createSite"] {
+/** Bind the same credential probe and target-site sealing ports for admin and assistant creation. */
+export function bindSiteCreationPorts({ deps }: { deps: Pick<AdminSitesDeps, "createSite" | "customCredentialsHttpClient" | "tracker" | "checkAgentPluginAccessToken" | "sealPendingAgentPluginTokens"> }, _optional = {}): CreateSiteForOwnerPorts {
+  const { customCredentialsHttpClient } = deps;
+  return {
+    bundledSourceRoot: bundledAgentPluginsDir(),
+    credentials: customCredentialsHttpClient && composePluginCredentials({ httpClient: customCredentialsHttpClient }),
+    tracker: deps.tracker, createSite: deps.createSite, customCredentialsHttpClient,
+    checkAgentPluginAccessToken: deps.checkAgentPluginAccessToken,
+    sealPendingAgentPluginTokens: deps.sealPendingAgentPluginTokens ?? sealPendingAgentPluginTokensReal,
+  };
+}
+
+/** Forward create fields; validation stays with the shared service. */
+function createSiteCollaborator({ deps }: { deps: AdminSitesDeps }, _optional = {}): SiteCreateRouteDeps["createSite"] {
   return ({ switcherBase, name, actorId, adminPassword, agentPluginTokens }) => createSiteForOwner(
     { workspaceId: deps.workspaceId, actorId, source: "admin", switcherBase, name, adminPassword, agentPluginTokens },
-    {
-      bundledSourceRoot: bundledAgentPluginsDir(),
-      credentials: deps.customCredentialsHttpClient && composePluginCredentials({ httpClient: deps.customCredentialsHttpClient }),
-      tracker: deps.tracker,
-      createSite: deps.createSite,
-      customCredentialsHttpClient: deps.customCredentialsHttpClient,
-      checkAgentPluginAccessToken: deps.checkAgentPluginAccessToken,
-      sealPendingAgentPluginTokens: deps.sealPendingAgentPluginTokens ?? sealPendingAgentPluginTokensReal,
-    },
+    bindSiteCreationPorts({ deps }),
   );
 }
 

@@ -21,8 +21,11 @@ test("omitting the source reads the attached process log", async t => {
   const detach = attachServerLogFile({ filePath });
   t.after(detach);
   // Attach first: any boot-buffer flush must precede the controlled persisted fixture.
-  fs.writeFileSync(filePath, `${JSON.stringify(entry)}\n`);
+  const secret = "test-secret-that-must-not-reach-chat";
+  const legacy = { ...entry, message: `${entry.message} password=${secret}` };
+  fs.writeFileSync(filePath, `${JSON.stringify(legacy)}\n`);
   const registration = contributeServerLogsTools({ serverLogs: processServerLogSource }).build({ workspaceId: "ws", authorize: async () => ({ allowed: true, reason: "fixture grant" }) }, undefined)[0]!;
   const result = await registration.handler(ctx({ contains: "process log fallback fixture" }));
-  assert.deepEqual(result, { entries: [entry], matched: 1, buffered: 1, truncated: false, capturing: true });
+  assert.ok(!JSON.stringify(result).includes(secret));
+  assert.deepEqual(result, { entries: [{ ...entry, message: `${entry.message} password=[REDACTED:labeled_secret]` }], matched: 1, buffered: 1, truncated: false, capturing: true });
 });

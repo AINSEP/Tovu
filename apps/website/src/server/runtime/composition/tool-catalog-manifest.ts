@@ -1,3 +1,8 @@
+import { contributeSystemStatusTools } from "@jini-ai/cms/system-status/tool-registrations";
+import { getReadinessSnapshot } from "../lifecycle/readiness-state.js";
+import { bindSiteCreationPorts } from "./modules/sites.js";
+import { bindDeploymentOverview } from "./modules/system-deploy.js";
+import { bindObservabilityStatus } from "./http-app/mount-admin-system.js";
 import { buildContentDuplicationAgentToolCatalog } from '@jini-ai/cms/content-duplication/agent-tools';
 import { withPluginHookRefusals } from '@jini-ai/plugins/host/hook-refusals';
 import { requireAssetDestination, prepareAssetWrites, writeAssetFiles } from '@jini-ai/cms/asset-transfer/asset-destinations';
@@ -519,8 +524,14 @@ function installStatusAndAgentTools(contributions: AssistantToolContributions, g
   contributions.contributors.register({ contribution: contributeMailStatusTools() });
   contributions.contributors.register({ contribution: contributeMailProviderTools() });
   contributions.contributors.register({ contribution: contributeMailDeliveryTools({ planCaptureClear: planMailDeliveryCaptureClear }) });
-  /** Defaults to this process's captured console buffer. */
-  // Now: the server-logs tool's log source is `ServerLogsToolDeps.serverLogs`, bound here to that buffer.
+  contributions.contributors.register({ contribution: contributeSystemStatusTools<AssistantToolRegistryDeps>({
+    bind: deps => ({
+      workspaceId: deps.workspaceId, authorize: deps.authorize, getReadinessSnapshot,
+      get deployment() { return bindDeploymentOverview({ deps }); },
+      get observabilityStatus() { return bindObservabilityStatus({ deps }); },
+    }),
+  }) });
+  // The admin route and tool read the same captured console source.
   contributions.contributors.register({ contribution: contributeServerLogsTools({ serverLogs: processServerLogSource }) });
   contributions.contributors.register({ contribution: contributeObservabilityTools({ testErrorMessage: TELEMETRY_TEST_ERROR_MESSAGE }) });
   // `search_agent_plugin_local` — a STATIC tool (id/schema known at module load); the DYNAMIC
@@ -683,7 +694,7 @@ function installPublishingAndPluginTools(contributions: AssistantToolContributio
     runtime: deps.siteUpdateRuntime ?? null,
   }, surfaces) } });
   contributions.contributors.register({ contribution: contributeAssistantHistoryTools({}, {}) });
-  contributions.contributors.register({ contribution: contributeSitesTools() });
+  contributions.contributors.register({ contribution: contributeSitesTools({ bindSiteCreationPorts }) });
 }
 
 function installWebReadTools(contributions: AssistantToolContributions, { createHttpClient, observability }: { createHttpClient: typeof createDefaultHttpClient; observability?: ObservabilityPort }) {
