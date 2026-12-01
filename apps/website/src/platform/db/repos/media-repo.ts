@@ -98,13 +98,14 @@ async function findSlugClaimant({ db, workspaceId, slug }: { db: ContentQueries;
   return row ?? null;
 }
 
-/** Throws `MediaConflictError` — the same shape a live-row `idx_media_workspace_slug` violation
- *  throws — when `claimant` belongs to a DIFFERENT asset. A `null` claimant, or one that already
- *  belongs to `mediaId` (reclaiming its own old slug), is fine. */
-function assertSlugReclaimable({ claimant, mediaId, slug }: { claimant: Selectable<MediaSlugHistoryTable> | null; mediaId: UUID; slug: string }, _optional: Record<string, never> = {}): void {
+/** Read the retired-slug claim and refuse a different owner inside the caller's locked transaction.
+ * A missing claim, or this asset reclaiming its own retired slug, is allowed. */
+async function readReclaimableSlug({ db, workspaceId, mediaId, slug }: { db: ContentQueries; workspaceId: UUID; mediaId: UUID; slug: string }, _optional: Record<string, never> = {}): Promise<Selectable<MediaSlugHistoryTable> | null> {
+  const claimant = await findSlugClaimant({ db, workspaceId, slug });
   if (claimant && claimant.media_id !== mediaId) {
     throw new MediaConflictError({ message: `slug '${slug}' is already used by another media asset in this workspace` });
   }
+  return claimant;
 }
 
 /** Removes a slug from `media_slug_history` — called once its claimant has actually reclaimed it
@@ -261,7 +262,7 @@ export class SqlMediaRepo implements VersionedMediaRepoPort {
     const values = toMediaRow(record);
     // `updateMediaMetadata`'s own `findBySlug` check (see `@jini-ai/cms/media`'s `media-service.ts`)
     // is a friendly-error courtesy, not the enforcement — `idx_media_workspace_slug` (a LIVE
-    // collision) and `assertSlugReclaimable` (a RETIRED-slug collision) are. A caller that races
+    // collision) and `readReclaimableSlug` (a RETIRED-slug collision) are. A caller that races
     // past those checks (or bypasses the service entirely) hits the real DB constraint here;
     // translated to the SAME `MediaConflictError` type the app-level check throws, so every caller
     // handles one error shape regardless of which layer actually caught the collision.
@@ -280,8 +281,7 @@ export class SqlMediaRepo implements VersionedMediaRepoPort {
           if (existingRow && existingRow.source_sha256 !== record.source.sha256) {
             throw new MediaConflictError({ message: 'media file changed before metadata could be saved' });
           }
-          const claimant = await findSlugClaimant({ db, workspaceId: record.workspaceId, slug: record.slug });
-          assertSlugReclaimable({ claimant, mediaId: record.id, slug: record.slug });
+          const claimant = await readReclaimableSlug({ db, workspaceId: record.workspaceId, mediaId: record.id, slug: record.slug });
           if (existingRow) {
             await db.updateTable("media").set(values).where("workspace_id", "=", record.workspaceId).where("id", "=", record.id).execute();
           } else {
@@ -322,8 +322,7 @@ export class SqlMediaRepo implements VersionedMediaRepoPort {
             .where("version", "=", ifVersion)
             .executeTakeFirst();
           if (!existingRow) return { applied: false };
-          const claimant = await findSlugClaimant({ db, workspaceId: record.workspaceId, slug: record.slug });
-          assertSlugReclaimable({ claimant, mediaId: record.id, slug: record.slug });
+          const claimant = await readReclaimableSlug({ db, workspaceId: record.workspaceId, mediaId: record.id, slug: record.slug });
           const updated = await db
             .updateTable("media")
             .set(toMediaRow(record))
@@ -362,8 +361,7 @@ export class SqlMediaRepo implements VersionedMediaRepoPort {
           if (!currentRow) return { applied: false };
           const current = toMediaRecord(currentRow);
           const updated = mediaFileReplacementRecord({ media: current, input: required });
-          const claimant = await findSlugClaimant({ db, workspaceId: required.workspaceId, slug: updated.slug });
-          assertSlugReclaimable({ claimant, mediaId: required.id, slug: updated.slug });
+          const claimant = await readReclaimableSlug({ db, workspaceId: required.workspaceId, mediaId: required.id, slug: updated.slug });
           const blob = await db.selectFrom('asset_blobs').select('id')
             .where('workspace_id', '=', required.workspaceId).where('sha256', '=', required.sha256)
             .where('storage_key', '=', required.storageKey).where('status', '=', 'active').executeTakeFirst();
@@ -421,8 +419,7 @@ export class SqlMediaRepo implements VersionedMediaRepoPort {
       return await this.kernel.transaction(async () => {
         await this.kernel.lockKey(slugLockKey(record.workspaceId));
         return this.kernel.run(async (db) => {
-          const claimant = await findSlugClaimant({ db, workspaceId: record.workspaceId, slug: record.slug });
-          assertSlugReclaimable({ claimant, mediaId: record.id, slug: record.slug });
+          const claimant = await readReclaimableSlug({ db, workspaceId: record.workspaceId, mediaId: record.id, slug: record.slug });
           const inserted = await db
             .insertInto("media")
             .values(await this.creationValues({ record }))

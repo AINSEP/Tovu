@@ -9,7 +9,7 @@ import { LEGACY_BASELINE_ID, legacyBaselineChecksum } from "../0000_legacy_basel
 import { MIGRATION_CHECKSUMS } from "../checksums.js";
 import { CHAT_MIGRATIONS, COMMERCE_MIGRATIONS, CONTENT_MIGRATIONS, PROJECT_MIGRATIONS } from "../index.js";
 import { FROZEN_CHAIN, LEGACY_DRIZZLE_DIR } from "../legacy-sqlite.js";
-import { MIGRATION_SOURCE_DIGESTS } from "../source-digests.js";
+import { MIGRATION_SOURCE_DIGESTS } from "./source-digests.js";
 
 /**
  * @file Holds the migration history immutable (ADR-066 §3, §7):

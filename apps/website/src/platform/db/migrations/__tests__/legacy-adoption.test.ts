@@ -10,9 +10,10 @@ import { sql } from "kysely";
 import { openMemorySqliteKernel, sqliteKernel } from "../../kernel/drivers/sqlite.js";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { readSchemaShape } from "@jini-ai/db/kernel";
-import { CONTENT_MIGRATIONS, migrateContentDatabase, runMigrations } from "../index.js";
+import { CONTENT_MIGRATIONS, migrateContentDatabase } from "../index.js";
+import { LEDGER_TABLE, runMigrations } from "../runner.js";
 import { applyLegacyEntries, FROZEN_CHAIN, readFrozenChain, LegacyHistoryError } from "../legacy-sqlite.js";
-import { hasLedger } from "../runner.js";
+import { hasLedger } from "@jini-ai/db/migrate";
 import { openLegacyContentDb } from "./legacy-content-db.fixture.js";
 
 /**
@@ -46,7 +47,7 @@ async function drizzleRows(kernel: KyselyKernel<unknown>): Promise<number> {
 }
 
 async function ledgerIds(kernel: KyselyKernel<unknown>): Promise<string[]> {
-  if (!(await hasLedger({ kernel }))) return [];
+  if (!(await hasLedger({ kernel, ledgerTable: LEDGER_TABLE }))) return [];
   return (await kernel.query<{ id: string }>(sql`SELECT id FROM tovu_migrations ORDER BY id`)).map((row) => row.id);
 }
 
@@ -70,7 +71,7 @@ describe("0000_legacy_baseline on SQLite", () => {
     assert.equal(await drizzleRows(kernel), 78);
     const viaDrizzle = sqliteKernel<unknown>({ source: openLegacyContentDb({ filePath: ":memory:" }) });
     opened.push(viaDrizzle);
-    assert.equal(await hasLedger({ kernel: viaDrizzle }), false, "the comparison starts at the frozen chain, before adoption");
+    assert.equal(await hasLedger({ kernel: viaDrizzle, ledgerTable: LEDGER_TABLE }), false, "the comparison starts at the frozen chain, before adoption");
     // Steps 0002 and 0004 drop the empty legacy chat and unused deployment tables
     // drizzle's chain creates; steps 0005/0006 also evolve columns. Bring both paths to head
     // before comparing every remaining schema object, including future steps.
@@ -83,7 +84,7 @@ describe("0000_legacy_baseline on SQLite", () => {
     const db = openLegacyContentDb({ filePath: ":memory:" });
     const kernel = sqliteKernel<unknown>({ source: db });
     opened.push(kernel);
-    assert.equal(await hasLedger({ kernel }), false, "a frozen-chain fixture has no Tovu ledger");
+    assert.equal(await hasLedger({ kernel, ledgerTable: LEDGER_TABLE }), false, "a frozen-chain fixture has no Tovu ledger");
     const before = await readSchemaShape({ kernel }, { exclude: BOOKKEEPING });
     // Baseline adoption is schema-neutral. Later content steps deliberately alter the schema.
     const baseline = CONTENT_MIGRATIONS.slice(0, 1);

@@ -7,7 +7,8 @@ import { eachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 import { SqlMagicLinkTokenRepo } from "@jini-ai/user-management/members/repo.sessions";
 import { memberSqlDeps } from "#src/features/members/repo.sqlite";
 import { memberAuthStatements } from "../0034_member_auth.js";
-import { CONTENT_MIGRATIONS, runMigrations } from "../index.js";
+import { CONTENT_MIGRATIONS } from "../index.js";
+import { runMigrations } from "../runner.js";
 
 for (const adapter of eachDialect({ tables: ["member_magic_tokens"], make: db => db })) {
   test(`[${adapter.name}] 0032 preserves legacy tokens and round-trips new-address tokens without members`, async t => {

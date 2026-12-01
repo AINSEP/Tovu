@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { sql } from "kysely";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { eachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
-import { CONTENT_MIGRATIONS, runMigrations } from "../index.js";
+import { CONTENT_MIGRATIONS } from "../index.js";
+import { runMigrations } from "../runner.js";
 
 for (const adapter of eachDialect({ tables: ["members", "member_magic_tokens"], make: db => db })) {
   test(`[${adapter.name}] 0034 preserves populated tables, defaults legacy attempts and applies once`, async t => {

@@ -4,7 +4,8 @@ import { sql } from "kysely";
 import { eachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 import { listColumns } from "@jini-ai/db/kernel";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
-import { CONTENT_MIGRATIONS, runMigrations } from "../index.js";
+import { CONTENT_MIGRATIONS } from "../index.js";
+import { runMigrations } from "../runner.js";
 import { MIGRATION_CHECKSUMS } from "../checksums.js";
 
 const ID = "0010_members_credentials_revoked_at";
