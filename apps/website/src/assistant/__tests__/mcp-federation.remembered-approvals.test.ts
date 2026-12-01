@@ -12,7 +12,8 @@ import { openChatDb } from "../../platform/db/sqlite/chat-db.js";
 import { buildFederatedCallConfirmSpec, createFederatedCallConfirmer } from "../external-mcp-call-confirmation.js";
 import * as shared from "@jini-ai/mcp/federation";
 import type { FederatedToolIdentity, FederatedMcpConnectionConfig, RemoteToolDescriptor } from "@jini-ai/mcp/federation";
-import { InMemoryExternalMcpToolApprovalRepo, createInMemoryConversationToolApprovalStore } from "../external-mcp-tool-approval-adapters.js";
+import { InMemoryExternalMcpToolApprovalRepo } from "../external-mcp-tool-approval-adapters.js";
+import { createInMemoryConversationToolApprovalStore } from "@jini-ai/mcp/federation/testing";
 import type { ExternalMcpToolApprovalRepoPort } from "../external-mcp-tool-approval-ports.js";
 import type { ConversationToolApprovalStore } from "@jini-ai/core/contracts/site/assistant-mcp-services";
 import { InMemoryMcpSession } from "@jini-ai/mcp/federation/testing";
@@ -217,7 +218,7 @@ async function runsWithoutCard(h: Harness, name: string, options: { conversation
 }
 
 function memoryStores(): Stores {
-  return { always: new InMemoryExternalMcpToolApprovalRepo(), chat: createInMemoryConversationToolApprovalStore() };
+  return { always: new InMemoryExternalMcpToolApprovalRepo(), chat: createInMemoryConversationToolApprovalStore({}) };
 }
 
 // ---------------------------------------------------------------------------
@@ -583,7 +584,7 @@ test("G3 remembered: a host with no approval stores and no conversation lookup o
 
 test("G3 remembered: an Allow for this chat is stamped with the injected approval clock", async () => {
   const granted: string[] = [];
-  const memory = createInMemoryConversationToolApprovalStore();
+  const memory = createInMemoryConversationToolApprovalStore({});
   const chat: ConversationToolApprovalStore = { has: (key) => memory.has(key),
     grant: async ({ key, grantedAt }) => { granted.push(grantedAt); await memory.grant({ key, grantedAt }); } };
   const h = harness({ always: new InMemoryExternalMcpToolApprovalRepo(), chat }, { approvals: { now: () => new Date("2026-03-04T05:06:07.000Z") } });

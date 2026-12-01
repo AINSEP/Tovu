@@ -5,7 +5,7 @@ import { ToolInputError, type ToolExecutionContext, type ToolExecutionOptions } 
 import type { ToolExecutor } from "@jini-ai/daemon";
 import { InMemorySettingsRepo, SettingsRevisionConflictError, type SettingDefinitionRecord } from "@jini-ai/core/settings";
 import { createNativeApprovalMemory } from "@jini-ai/core/native-approval-memory";
-import { createInMemoryConversationToolApprovalStore } from "../../../assistant/external-mcp-tool-approval-adapters.js";
+import { createInMemoryConversationToolApprovalStore } from "@jini-ai/mcp/federation/testing";
 import type { SettingsToolDeps } from "../tool-registrations.js";
 import { contributeSettingsTools } from "../tool-registrations.js";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
@@ -461,7 +461,7 @@ test("execution escalation asks freshly for every write and saved grants do not 
   const f = fixture("core.execution", "mode");
   let identity = "plugin@1/digest1", cards = 0;
   f.deps.approvalIdentityForRun = async () => ({ key: identity, label: "Example Plugin", version: identity });
-  f.deps.nativeApprovalMemory = createNativeApprovalMemory({ store: createInMemoryConversationToolApprovalStore(), workspaceId: "ws-1", clock: { nowMs: () => 0 }, conversationIdForRun: () => "chat-1" });
+  f.deps.nativeApprovalMemory = createNativeApprovalMemory({ store: createInMemoryConversationToolApprovalStore({}), workspaceId: "ws-1", clock: { nowMs: () => 0 }, conversationIdForRun: () => "chat-1" });
   const write = (value: string) => f.call("settings_set_value", { namespace: "core.execution", key: "mode", value }, { emitSurface: async () => {
     cards++; f.surfaceExchanges.deliver({ exchangeId: "exchange-1", principalId: "caller", params: { decision: "confirm" } }, { toolId: "settings_set_value" });
   } });
@@ -489,7 +489,7 @@ test("a plugin identity changed during the human wait cannot change execution se
 
 test("the invoking plugin's saved enable grant never replaces a fresh settings access card", async () => {
   const f = fixture("core.execution", "mode");
-  const memory = createNativeApprovalMemory({ store: createInMemoryConversationToolApprovalStore(), workspaceId: "ws-1", clock: { nowMs: () => 0 }, conversationIdForRun: () => "chat-1" });
+  const memory = createNativeApprovalMemory({ store: createInMemoryConversationToolApprovalStore({}), workspaceId: "ws-1", clock: { nowMs: () => 0 }, conversationIdForRun: () => "chat-1" });
   f.deps.nativeApprovalMemory = memory;
   f.deps.approvalIdentityForRun = async () => ({ key: "canonical-plugin-enable-key", label: "Example", version: "1" });
   await memory.grant({ ctx: { executionId: "exec", principal: { id: "caller" }, run: { id: "run-1" }, input: {}, signal: new AbortController().signal }, key: "canonical-plugin-enable-key", confirmer: { id: "caller", kind: "user" } });

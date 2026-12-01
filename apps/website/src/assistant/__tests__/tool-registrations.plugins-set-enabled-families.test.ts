@@ -35,7 +35,7 @@ import {
   pluginsDerivedRisk,
   type PluginsToolDeps,
 } from "../../__tests__/support/plugin-tool-host.js";
-import { createInMemoryConversationToolApprovalStore } from "../external-mcp-tool-approval-adapters.js";
+import { createInMemoryConversationToolApprovalStore } from "@jini-ai/mcp/federation/testing";
 import { createNativeApprovalMemory } from "@jini-ai/core/native-approval-memory";
 import { createRouteDeps } from "../../server/runtime/composition/app.js";
 import { buildAssistantToolRegistrations } from "../tool-registrations.js";
@@ -649,7 +649,7 @@ function invokeFixtureHandler(
 
 test("enabling always asks for fresh owner approval, including a saved identity; revocation still refuses", async () => {
   const { deps } = fakeRouteDeps();
-  const store = createInMemoryConversationToolApprovalStore();
+  const store = createInMemoryConversationToolApprovalStore({});
   deps.nativeApprovalMemory = createNativeApprovalMemory({ store, workspaceId: WORKSPACE_ID, clock: { nowMs: () => 0 }, conversationIdForRun: () => "chat-1" });
   let version = "1.0.0";
   deps.discoverPlugins = async () => [{ ...SITE_PLUGIN, version }];
@@ -680,7 +680,7 @@ test("a version changed while enabling was approved is refused without an activa
 
 test("server-composed approval memory cannot replace the owner card when enabling the same or a new version", async () => {
   const { deps } = fakeRouteDeps();
-  const store = createInMemoryConversationToolApprovalStore();
+  const store = createInMemoryConversationToolApprovalStore({});
   const nativeApprovalMemory = createNativeApprovalMemory({ store, workspaceId: WORKSPACE_ID,
     clock: deps.clock, conversationIdForRun: ({ runId, principalId }) => runId === "run-1" && principalId === PRINCIPAL_ID ? "chat-1" : undefined });
   const approvalIdentityForRun = async () => ({ key: "trusted-host-identity", label: "Host provenance port" });
