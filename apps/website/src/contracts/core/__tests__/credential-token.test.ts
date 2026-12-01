@@ -34,6 +34,12 @@ for (const value of [
 test('ordinary labels, URLs and arguments remain usable', () => {
   for (const value of ['Customer API', 'https://example.test/mcp?project=alpha', '--project alpha']) assertCredentialFreeField({ value, field: 'metadata' });
 });
+test('plain fields reject a Tovu application secret but preserve its public key id', () => {
+  const publicId = 'tovu_ak_012345abcdef';
+  const secret = `${publicId}.${'example-secret'.repeat(3)}`;
+  assert.throws(() => assertCredentialFreeField({ value: secret, field: 'metadata' }, {}), rejected(CREDENTIAL_MESSAGES.plain));
+  assert.equal(assertCredentialFreeField({ value: publicId, field: 'metadata' }, {}), undefined);
+});
 test('server-derived hints hide every character of a short token', () => {
   assert.deepEqual(credentialTokenHint({ token: 'short' }), { length: 5, last4: null });
   assert.equal(formatCredentialHint({ hint: credentialTokenHint({ token: 'short' }), locale: 'en' }), '5 chars');

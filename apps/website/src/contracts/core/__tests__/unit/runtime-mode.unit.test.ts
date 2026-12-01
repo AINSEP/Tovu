@@ -34,7 +34,8 @@ test("explicit TOVU_RUNTIME_MODE=local resolves local", () => {
 });
 
 test("default (no options argument) reads the real process.env without throwing", () => {
-  const previous = process.env.TOVU_RUNTIME_MODE;
+  const previous = process.env;
+  process.env = { ...previous };
   try {
     process.env.TOVU_RUNTIME_MODE = "production";
     assert.equal(resolveRuntimeMode(), "production");
@@ -43,7 +44,6 @@ test("default (no options argument) reads the real process.env without throwing"
     delete process.env.TOVU_RUNTIME_MODE;
     assert.equal(resolveRuntimeMode(), "local");
   } finally {
-    if (previous === undefined) delete process.env.TOVU_RUNTIME_MODE;
-    else process.env.TOVU_RUNTIME_MODE = previous;
+    process.env = previous;
   }
 });

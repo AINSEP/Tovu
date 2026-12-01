@@ -45,7 +45,8 @@ test("U-001-B1/ORD1 (property): N simultaneous acquireOperationLock attempts for
   assert.equal(winners.length, 1, "exactly one caller must win the lock, regardless of which domain it represents");
   assert.equal(losers.length, attempts.length - 1);
   for (const loser of losers) {
-    if (!loser.ok) assert.equal(loser.error.code, "OPERATION_IN_FLIGHT");
+    assert.ok(!loser.ok);
+    assert.equal(loser.error.code, "OPERATION_IN_FLIGHT");
   }
 });
 
@@ -76,7 +77,7 @@ test("U-001-ORD1: after a winning acquire and a subsequent release, a fresh acqu
 
   const first = await acquireOperationLock({ deps: { clock }, input: { siteId, operationKind: "migration" } });
   assert.equal(first.ok, true);
-  if (!first.ok) return;
+  assert.ok(first.ok);
 
   const contendedWhileHeld = await acquireOperationLock({ deps: { clock }, input: { siteId, operationKind: "restore" } });
   assert.equal(contendedWhileHeld.ok, false);

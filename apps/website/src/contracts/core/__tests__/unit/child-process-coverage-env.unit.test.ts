@@ -15,27 +15,28 @@ test("childProcessCoverageEnv: sets NODE_V8_COVERAGE to exactly the given direct
 });
 
 test("childProcessCoverageEnv: overrides an ambient NODE_V8_COVERAGE rather than inheriting it", () => {
-  const previous = process.env.NODE_V8_COVERAGE;
-  process.env.NODE_V8_COVERAGE = "/tmp/tovu-coverage-probe/ambient-parent-dir";
+  const previous = process.env;
+  process.env = { ...previous, NODE_V8_COVERAGE: "/tmp/tovu-coverage-probe/ambient-parent-dir" };
   try {
     const env = childProcessCoverageEnv("/tmp/tovu-coverage-probe/child-b");
     assert.equal(env.NODE_V8_COVERAGE, "/tmp/tovu-coverage-probe/child-b");
     assert.notEqual(env.NODE_V8_COVERAGE, "/tmp/tovu-coverage-probe/ambient-parent-dir");
+    assert.equal(process.env.NODE_V8_COVERAGE, "/tmp/tovu-coverage-probe/ambient-parent-dir");
   } finally {
-    if (previous === undefined) delete process.env.NODE_V8_COVERAGE;
-    else process.env.NODE_V8_COVERAGE = previous;
+    process.env = previous;
   }
 });
 
 test("childProcessCoverageEnv: carries the rest of process.env through unchanged", () => {
-  const previous = process.env.TOVU_COVERAGE_ENV_PROBE;
-  process.env.TOVU_COVERAGE_ENV_PROBE = "carried-through";
+  const previous = process.env;
+  process.env = { ...previous, TOVU_COVERAGE_ENV_PROBE: "carried-through" };
   try {
     const env = childProcessCoverageEnv("/tmp/tovu-coverage-probe/child-c");
     assert.equal(env.TOVU_COVERAGE_ENV_PROBE, "carried-through");
     assert.equal(env.PATH, process.env.PATH);
+    env.TOVU_COVERAGE_ENV_PROBE = "child-only";
+    assert.equal(process.env.TOVU_COVERAGE_ENV_PROBE, "carried-through");
   } finally {
-    if (previous === undefined) delete process.env.TOVU_COVERAGE_ENV_PROBE;
-    else process.env.TOVU_COVERAGE_ENV_PROBE = previous;
+    process.env = previous;
   }
 });

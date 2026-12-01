@@ -27,15 +27,12 @@ test("U-001-B1: acquireOperationLock succeeds when no operation is in flight for
   });
 
   assert.equal(result.ok, true);
-  if (result.ok) {
+  assert.ok(result.ok);
+  try {
     assert.equal(result.value.siteId, "site-1");
     assert.equal(result.value.operationKind, "restore");
-    // Pre-existing test-isolation bug fixed 2026-07-16 (found while gathering round-2 re-audit
-    // evidence for TM-adr041-043-044-045-audit-001, Finding 3): this file's registry is a
-    // module-singleton (see operation-lock.ts's own header) shared across every test in this
-    // process, so a held-but-never-released "site-1" lock leaked into the next two tests below,
-    // making their own "fresh acquire" assertions fail. Release it here so "site-1" starts clean
-    // for the next test, same as every other test in this file already does for its own siteId.
+  } finally {
+    // The module owns one registry; release even when a handle assertion fails.
     await releaseOperationLock({ deps: { clock }, input: { siteId: "site-1", handle: result.value } });
   }
 });
@@ -43,14 +40,13 @@ test("U-001-B1: acquireOperationLock succeeds when no operation is in flight for
 test("U-001-B1: a second acquireOperationLock for the same site is rejected while the first is held, regardless of operationKind", async () => {
   const first = await acquireOperationLock({ deps: { clock }, input: { siteId: "site-1", operationKind: "restore" } });
   assert.equal(first.ok, true);
-
-  const second = await acquireOperationLock({ deps: { clock }, input: { siteId: "site-1", operationKind: "migration" } });
-  assert.equal(second.ok, false);
-  if (!second.ok) {
+  assert.ok(first.ok);
+  try {
+    const second = await acquireOperationLock({ deps: { clock }, input: { siteId: "site-1", operationKind: "migration" } });
+    assert.equal(second.ok, false);
+    assert.ok(!second.ok);
     assert.equal(second.error.code, "OPERATION_IN_FLIGHT");
-  }
-
-  if (first.ok) {
+  } finally {
     await releaseOperationLock({ deps: { clock }, input: { siteId: "site-1", handle: first.value } });
   }
 });
@@ -60,12 +56,12 @@ test("U-001-B1: acquireOperationLock for a DIFFERENT site succeeds even while si
   assert.equal(siteOne.ok, true);
 
   assert.ok(siteOne.ok);
-  let siteTwo: Awaited<ReturnType<typeof acquireOperationLock>> | undefined;
   try {
-    siteTwo = await acquireOperationLock({ deps: { clock }, input: { siteId: "site-2", operationKind: "migration" } });
+    const siteTwo = await acquireOperationLock({ deps: { clock }, input: { siteId: "site-2", operationKind: "migration" } });
     assert.equal(siteTwo.ok, true);
+    assert.ok(siteTwo.ok);
+    await releaseOperationLock({ deps: { clock }, input: { siteId: "site-2", handle: siteTwo.value } });
   } finally {
-    if (siteTwo?.ok) await releaseOperationLock({ deps: { clock }, input: { siteId: "site-2", handle: siteTwo.value } });
     await releaseOperationLock({ deps: { clock }, input: { siteId: "site-1", handle: siteOne.value } });
   }
 });
@@ -73,13 +69,14 @@ test("U-001-B1: acquireOperationLock for a DIFFERENT site succeeds even while si
 test("releaseOperationLock frees the site so a subsequent acquireOperationLock for the same site succeeds", async () => {
   const first = await acquireOperationLock({ deps: { clock }, input: { siteId: "site-3", operationKind: "restore" } });
   assert.equal(first.ok, true);
-  if (!first.ok) return;
+  assert.ok(first.ok);
 
   await releaseOperationLock({ deps: { clock }, input: { siteId: "site-3", handle: first.value } });
 
   const second = await acquireOperationLock({ deps: { clock }, input: { siteId: "site-3", operationKind: "migration" } });
   assert.equal(second.ok, true);
-  if (second.ok) await releaseOperationLock({ deps: { clock }, input: { siteId: "site-3", handle: second.value } });
+  assert.ok(second.ok);
+  await releaseOperationLock({ deps: { clock }, input: { siteId: "site-3", handle: second.value } });
 });
 
 test("releasing a lock for a site with no held lock is a no-op, not an error (idempotent release)", async () => {
@@ -93,7 +90,7 @@ test("isOperationInFlight (Finding 3 fix, 2026-07-16 re-audit): false for a site
 
   const acquired = await acquireOperationLock({ deps: { clock }, input: { siteId: "site-4", operationKind: "restore" } });
   assert.equal(acquired.ok, true);
-  if (!acquired.ok) return;
+  assert.ok(acquired.ok);
 
   assert.equal(isOperationInFlight({ siteId: "site-4" }, {}), true);
   assert.equal(isOperationInFlight({ siteId: "site-other" }, {}), false, "a peek must never leak state across siteId");

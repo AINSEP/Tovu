@@ -25,13 +25,17 @@ test('origins derive from data, deduplicate stably, and retain all core directiv
   const resources = { scripts: ['https://scripts.example.test/a.js', 'https://scripts.example.test/b.js'], styles: ['https://styles.example.test/a.css'], fonts: ['https://files.example.test/a.woff2'], fontPreconnects: {} };
   const headers = createPublicPageSecurityHeaderSet({ resources });
   const csp = headers['Content-Security-Policy-Report-Only'];
-  assert.ok(csp?.includes(`script-src 'self' 'unsafe-inline' https://scripts.example.test;`));
-  assert.ok(csp?.includes("style-src 'self' 'unsafe-inline' https://styles.example.test;"));
-  assert.ok(csp?.includes("font-src 'self' data: https://files.example.test;"));
-  assert.equal(csp?.match(/https:\/\/scripts\.example\.test/g)?.length, 1);
-  assert.ok(csp?.endsWith("object-src 'none'; base-uri 'self'"));
+  assert.equal(typeof csp, 'string');
+  assert.ok(csp!.includes(`script-src 'self' 'unsafe-inline' https://scripts.example.test;`));
+  assert.ok(csp!.includes("style-src 'self' 'unsafe-inline' https://styles.example.test;"));
+  assert.ok(csp!.includes("font-src 'self' data: https://files.example.test;"));
+  const scriptOrigins = csp!.match(/https:\/\/scripts\.example\.test/g);
+  assert.ok(scriptOrigins);
+  assert.equal(scriptOrigins.length, 1);
+  assert.ok(csp!.endsWith("object-src 'none'; base-uri 'self'"));
   const local = createPublicPageSecurityHeaderSet({ resources: { scripts: [], styles: [], fonts: [], fontPreconnects: {} } });
-  assert.ok(local['Content-Security-Policy-Report-Only']?.includes("font-src 'self' data:;"));
+  assert.equal(typeof local['Content-Security-Policy-Report-Only'], 'string');
+  assert.ok(local['Content-Security-Policy-Report-Only']!.includes("font-src 'self' data:;"));
   assert.throws(() => createPublicPageSecurityHeaderSet({ resources: { ...resources, scripts: ['invalid URL'] } }), TypeError);
 });
 
@@ -54,7 +58,8 @@ test('a page adds its declared hosts to the matching directives only, never twic
 
 test('no vendor name is hard-coded in the core policy', () => {
   const csp = createPublicPageSecurityHeaderSet({ resources: { scripts: [], styles: [], fonts: [], fontPreconnects: {} } })['Content-Security-Policy-Report-Only'];
-  assert.doesNotMatch(csp ?? '', /calendly/i);
+  assert.equal(typeof csp, 'string');
+  assert.doesNotMatch(csp!, /calendly/i);
 });
 
 test('W7 embeds name the exact provider, watch fallback and native form authoring', () => {

@@ -79,11 +79,11 @@ function uncoveredSpawns(source: string): string[] {
   return spawns.filter((spawn) => {
     const options = spawn.arguments[2];
     if (!options || !ts.isObjectLiteralExpression(options)) return true;
-    const env = options.properties.find((property) =>
+    const env = options.properties.find((property): property is ts.PropertyAssignment | ts.ShorthandPropertyAssignment =>
       (ts.isPropertyAssignment(property) || ts.isShorthandPropertyAssignment(property)) && property.name.getText(parsed) === "env");
     // Shorthand { env } must trace the binding, just like an explicit { env: env }.
     if (env && ts.isShorthandPropertyAssignment(env)) return !protectedEnv(env.name);
-    return !env || !ts.isPropertyAssignment(env) || !protectedEnv(env.initializer);
+    return !env || !protectedEnv(env.initializer);
   }).map((spawn) => spawn.getText(parsed));
 }
 
@@ -107,24 +107,123 @@ test("the wiring guard rejects commented or unused helper calls and checks every
     spawnSync(process.execPath, [], { env: process.env });`).length, 1);
 });
 
+test("the wiring guard follows function returns through aliases, casts and parentheses", () => {
+  assert.deepEqual(uncoveredSpawns(`
+    export default function () {}
+    const { unrelated } = settings;
+    function environment() {
+      const port = "4321";
+      return ({ ...childProcessCoverageEnv(dir), PORT: port } as NodeJS.ProcessEnv);
+    }
+    const env = (environment());
+    childProcess.execFile(process.execPath, [], { env });
+  `), []);
+});
+
+test("the wiring guard follows nested wrappers and checks every spread independently", () => {
+  assert.deepEqual(uncoveredSpawns(`
+    function inner() { return childProcessCoverageEnv(dir); }
+    function outer() { return inner(); }
+    const env = { PORT: "4321", ...process.env, ...{ ...outer() } };
+    execFileSync(process.execPath, [], { env });
+  `), []);
+});
+
+for (const { name, setup, spawn } of [
+  { name: "missing options", setup: "", spawn: "spawn(process.execPath, [])" },
+  { name: "opaque options", setup: "const options = {};", spawn: "spawn(process.execPath, [], options)" },
+  { name: "missing env", setup: "", spawn: "spawn(process.execPath, [], { cwd: dir })" },
+  { name: "opaque options spread", setup: "", spawn: "spawn(process.execPath, [], { ...defaults })" },
+  { name: "uninitialised binding", setup: "let env;", spawn: "spawn(process.execPath, [], { env })" },
+  { name: "unknown binding", setup: "", spawn: "spawn(process.execPath, [], { env: unknownEnv })" },
+  { name: "literal env value", setup: "", spawn: "spawn(process.execPath, [], { env: null })" },
+  { name: "ordinary property only", setup: "const env = { PORT: '4321' };", spawn: "spawn(process.execPath, [], { env })" },
+  { name: "unknown factory", setup: "", spawn: "execFile(process.execPath, [], { env: unreviewedEnv() })" },
+  { name: "opaque method call", setup: "", spawn: "execFileSync(process.execPath, [], { env: factory.environment() })" },
+  { name: "empty wrapper", setup: "function environment() {}", spawn: "spawn(process.execPath, [], { env: environment() })" },
+  { name: "bare return", setup: "function environment() { return; }", spawn: "spawn(process.execPath, [], { env: environment() })" },
+  { name: "declaration without implementation", setup: "declare function environment(): NodeJS.ProcessEnv;", spawn: "spawn(process.execPath, [], { env: environment() })" },
+  { name: "recursive wrapper", setup: "function environment() { return environment(); }", spawn: "spawn(process.execPath, [], { env: environment() })" },
+  { name: "cyclic aliases", setup: "const first = second; const second = first;", spawn: "spawnSync(process.execPath, [], { env: first })" },
+  { name: "cast of unprotected env", setup: "", spawn: "spawn(process.execPath, [], { env: (process.env as NodeJS.ProcessEnv) })" },
+]) {
+  test(`the wiring guard reports the exact unprotected spawn: ${name}`, () => {
+    assert.deepEqual(uncoveredSpawns(`${setup}\n${spawn};`), [spawn]);
+  });
+}
+
+test("the wiring guard refuses a file with no actual child-process call", () => {
+  assert.throws(() => uncoveredSpawns("const unused = childProcessCoverageEnv(dir);"), {
+    name: "AssertionError", message: "the guard must find the actual child-process call",
+  });
+});
+
+/** Keep CLI discovery independently exercisable so a new call shape cannot silently evade it. */
+function spawnsNodeProcess({ source, fileName }: { source: string; fileName: string }, _optional = {}): boolean {
+  const parsed = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true);
+  let found = false;
+  function visit(node: ts.Node) {
+    if (ts.isCallExpression(node) &&
+        ["spawn", "spawnSync", "execFile", "execFileSync"].includes(ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : node.expression.getText(parsed)) &&
+        node.arguments[0]?.getText(parsed) === "process.execPath") found = true;
+    ts.forEachChild(node, visit);
+  }
+  visit(parsed);
+  return found;
+}
+
+for (const { name, source, expected } of [
+  { name: "bare spawn", source: "spawn(process.execPath, [], {});", expected: true },
+  { name: "namespaced spawnSync", source: "childProcess.spawnSync(process.execPath, [], {});", expected: true },
+  { name: "bare execFile", source: "execFile(process.execPath, [], {});", expected: true },
+  { name: "nested execFileSync", source: "function run() { childProcess.execFileSync(process.execPath, [], {}); }", expected: true },
+  { name: "different executable", source: "spawn('git', [], {});", expected: false },
+  { name: "missing executable", source: "spawn();", expected: false },
+  { name: "unrelated call", source: "log(process.execPath);", expected: false },
+  { name: "commented and quoted calls", source: "// spawn(process.execPath, [])\nconst example = 'execFile(process.execPath, [])';", expected: false },
+]) {
+  test(`CLI spawner discovery classifies ${name}`, () => {
+    assert.equal(spawnsNodeProcess({ source, fileName: "fixture.test.ts" }), expected);
+    assert.equal(spawnsNodeProcess({ source, fileName: "fixture.test.ts" }, {}), expected);
+  });
+}
+
+/** Inject directory contents and reads so discovery's filtering is independent of the checkout. */
+function discoverCliSpawners({ directory, names, readText }: {
+  directory: string; names: string[]; readText: (file: string) => string;
+}, _optional = {}): string[] {
+  return names.filter(name => name.endsWith(".test.ts"))
+    .map(name => path.join(directory, name))
+    .filter(fileName => spawnsNodeProcess({ source: readText(fileName), fileName }));
+}
+
+test("CLI spawner discovery reads only tests and retains only Node spawners in directory order", () => {
+  const sources = new Map([
+    ["fixtures/z.test.ts", "spawnSync(process.execPath, [], {});"],
+    ["fixtures/git.test.ts", "spawn('git', [], {});"],
+    ["fixtures/a.test.ts", "execFile(process.execPath, [], {});"],
+  ]);
+  const reads: string[] = [];
+  const result = discoverCliSpawners({
+    directory: "fixtures", names: ["z.test.ts", "README.md", "git.test.ts", "a.test.ts"],
+    readText: file => {
+      reads.push(file);
+      const source = sources.get(file);
+      assert.ok(source !== undefined, `unexpected fixture read: ${file}`);
+      return source;
+    },
+  }, {});
+  assert.deepEqual(result, ["fixtures/z.test.ts", "fixtures/a.test.ts"]);
+  assert.deepEqual(reads, ["fixtures/z.test.ts", "fixtures/git.test.ts", "fixtures/a.test.ts"]);
+});
+
 // Discover new CLI integration spawners automatically; retain the explicit non-CLI guards above.
 const cliIntegrationDir = "apps/website/src/cli/__tests__/integration";
-const discoveredCliSpawners = fs.readdirSync(path.join(REPO_ROOT, cliIntegrationDir))
-  .filter((name) => name.endsWith(".test.ts"))
-  .map((name) => path.join(cliIntegrationDir, name))
-  .filter((relativePath) => {
-    const source = fs.readFileSync(path.join(REPO_ROOT, relativePath), "utf8");
-    const parsed = ts.createSourceFile(relativePath, source, ts.ScriptTarget.Latest, true);
-    let found = false;
-    function visit(node: ts.Node) {
-      if (ts.isCallExpression(node) &&
-          ["spawn", "spawnSync", "execFile", "execFileSync"].includes(ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : node.expression.getText(parsed)) &&
-          node.arguments[0]?.getText(parsed) === "process.execPath") found = true;
-      ts.forEachChild(node, visit);
-    }
-    visit(parsed);
-    return found;
-  });
+const discoveredCliSpawners = discoverCliSpawners({
+  directory: cliIntegrationDir,
+  names: fs.readdirSync(path.join(REPO_ROOT, cliIntegrationDir)),
+  readText: file => fs.readFileSync(path.join(REPO_ROOT, file), "utf8"),
+});
 
 test("CLI spawner discovery includes the previously omitted adopt and serve lifecycle entry points", () => {
   assert.ok(discoveredCliSpawners.includes(`${cliIntegrationDir}/adopt-command.integration.test.ts`));
