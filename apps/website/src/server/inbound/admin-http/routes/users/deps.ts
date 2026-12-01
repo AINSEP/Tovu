@@ -14,8 +14,7 @@ import { createUsernameChangePort } from "@jini-ai/user-management/identity/user
  *
  * Purpose:
  * `RouteDeps` (unlike `members`) already declares the identity repo ports as
- * flat fields (`principalRepo`, `userRepo`, ... — see `inbound/admin-http/dev-auth.ts`'s
- * `identityReposFrom`, the same shape this mirrors). The `grant-service.ts`
+ * flat fields (`principalRepo`, `userRepo`, ...). The `grant-service.ts`
  * transitions (`createUser`/`createRole`/`createPolicy`/`assignRole`/
  * `attachPolicy`) want the nested `AuthServiceDeps` bag
  * (`{ repos: IdentityRepos, hasher, clock, idGen }`) that `auth-service.ts`
@@ -24,10 +23,8 @@ import { createUsernameChangePort } from "@jini-ai/user-management/identity/user
  * repeat the field mapping.
  *
  * Architectural role:
- * Composition-boundary glue only — no business logic. `identityReposFrom` in
- * `inbound/admin-http/dev-auth.ts` is not exported, so this is a small, deliberate
- * duplicate rather than a shared import (mirrors why `members/deps.ts` has
- * its own bundle assembler instead of reaching into another route module).
+ * Composition-boundary glue only — no business logic. The repo projection also serves
+ * admin authentication and API-key routes; each keeps its own service/token binding.
  *
  * `UsersRouteDeps` (SPEC-040 addition, additive to the two helpers below, not a replacement):
  * confirmed by reading all 8 registrars directly — every one reads `workspaceId`/`authorize`;
@@ -76,7 +73,10 @@ type IdentityServiceRouteDeps = Pick<UsersRouteDeps,
 > & { principalRepo: IdentityRepos["principals"]; clock: Pick<UsersRouteDeps["clock"], "nowIso"> };
 
 /** Assemble the `IdentityRepos` bag identity functions expect from `RouteDeps`'s flat fields. */
-function identityReposFrom(deps: IdentityServiceRouteDeps): IdentityRepos {
+export function identityReposFrom(
+  { deps }: { deps: Pick<IdentityServiceRouteDeps, "transactions" | "principalRepo" | "userRepo" | "sessionRepo" | "roleRepo" | "policyRepo" | "policyPermissionRepo" | "rolePolicyRepo" | "principalRoleRepo" | "principalPolicyRepo"> },
+  _optional: Record<string, never> = {},
+): IdentityRepos {
   return {
     transactions: deps.transactions,
     principals: deps.principalRepo,
@@ -94,7 +94,7 @@ function identityReposFrom(deps: IdentityServiceRouteDeps): IdentityRepos {
 /** Assemble the `AuthServiceDeps` bag `grant-service.ts`'s transitions expect from `RouteDeps`. */
 export function identityServiceDepsFrom(deps: IdentityServiceRouteDeps & Partial<Pick<UsersRouteDeps, "outbox" | "isInTrash" | "ownerPrincipalId">>): AuthServiceDeps {
   return {
-    repos: identityReposFrom(deps),
+    repos: identityReposFrom({ deps }),
     ...(deps.mfaStore ? { mfaStore: deps.mfaStore } : {}),
     hasher: deps.passwordHasher,
     clock: { nowMs: () => Date.parse(deps.clock.nowIso()) },

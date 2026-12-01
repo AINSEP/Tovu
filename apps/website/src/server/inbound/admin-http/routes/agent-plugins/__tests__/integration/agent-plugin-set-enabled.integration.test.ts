@@ -116,7 +116,7 @@ async function installReal(
  *  federation tests below read `baseDeps.externalMcpServerRepo` directly to assert on what the
  *  route actually wrote, the same way this file's other tests re-read `readAgentPluginActivations`
  *  rather than trusting the response body alone. */
-function buildTestApp(overrides: Partial<Pick<AgentPluginsRouteDeps, "setAgentPluginEnabled" | "tracker">> = {}): { app: express.Express; baseDeps: ReturnType<typeof createRouteDeps> } {
+function buildTestApp(overrides: Partial<Pick<AgentPluginsRouteDeps, "setAgentPluginEnabled">> = {}): { app: express.Express; baseDeps: ReturnType<typeof createRouteDeps> } {
   const routeErrors = createRouteIncidentReporter().errors;
   // ONE `createRouteDeps()` call for both the auth stack and the route's deps — a second call
   // stands up a separate identity/policy store and the owner login would 403 against it. Same

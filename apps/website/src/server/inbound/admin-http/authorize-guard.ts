@@ -50,12 +50,7 @@ interface AuthorizeGuardParams {
 export async function authorizeOrRespond({ res, authorize, params }: { res: Response; authorize: RouteDeps["authorize"]; params: AuthorizeGuardParams }, _optional = {}): Promise<boolean> {
   const publishTrust = getPublishTrustContext(res);
   const effectiveAuthorize = publishTrust ? publishTrustAuthorizeFor(publishTrust) : authorize;
-  const authResult = await effectiveAuthorize(params);
-  if (!authResult.allowed) {
-    writeForbidden({ res, params, reason: authResult.reason });
-    return false;
-  }
-  return true;
+  return authorizeDirectOrRespond({ res, authorize: effectiveAuthorize, params });
 }
 
 /**
@@ -76,11 +71,6 @@ export async function authorizeDirectOrRespond(
 ): Promise<boolean> {
   const authResult = await authorize(params);
   if (authResult.allowed) return true;
-  writeForbidden({ res, params, reason: authResult.reason });
+  res.status(403).json(permissionForbiddenBody({ principalId: params.principalId, permission: params.permission, reason: authResult.reason }));
   return false;
-}
-
-/** The one definition of the admin 403 body both guards above write. @complexity O(1). */
-function writeForbidden({ res, params, reason }: { res: Response; params: AuthorizeGuardParams; reason: string }): void {
-  res.status(403).json(permissionForbiddenBody({ principalId: params.principalId, permission: params.permission, reason }));
 }
