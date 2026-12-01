@@ -21,7 +21,7 @@ export function SeoMediaPickerSlot({ agentHandle, ...props }: SeoMediaPickerSlot
  * @returns Stable Provider/page bindings; locale changes retain drafts and open dialog state.
  * @example createHostSeoModule({});
  */
-export function createHostSeoModule({ useAdminLocaleHook }: { useAdminLocaleHook: UseAdminLocaleHook }, _optional: Record<string, never> = {}): ReturnType<typeof seo<HostModulePage, LazyTabView>> & { react: { loadingContent: ReactElement } } {
+export function createHostSeoModule({ useAdminLocaleHook }: { useAdminLocaleHook: UseAdminLocaleHook }, _optional: Record<string, never> = {}): ReturnType<typeof seo<HostModulePage, LazyTabView>> {
   // One site-URL reader for the factory default and the live options the Provider always passes.
   const hostSiteUrl = () => siteUrl({ path: '' });
   const feature = seo({ ui: reactModuleUi, siteUrl: hostSiteUrl });
@@ -42,7 +42,7 @@ export function createHostSeoModule({ useAdminLocaleHook }: { useAdminLocaleHook
     }), [locale]);
     return createElement(ScopeProvider, { admin, options, children });
   }
-  return { ...feature, react: { ...feature.react, Provider, loadingContent: createElement(SeoModuleLoading, { useAdminLocaleHook }) } };
+  return { ...feature, react: { ...feature.react, Provider } };
 }
 
 /** Preserve the original translated notice before the host scope or lazy page is available. */

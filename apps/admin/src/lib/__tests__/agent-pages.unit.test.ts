@@ -2,8 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildAgentPageMap } from "@jini-ai/admin/core";
 import * as router from "@jini-ai/admin/shell/lib/router";
-import { ADMIN_AGENT_PAGE_PATHS, buildAdminAgentPages, listAdminAgentScreens } from "../agent-pages";
+import { buildAdminAgentPages, listAdminAgentScreens } from "../agent-pages";
 import { resetContentRefreshBus, subscribeToContentRefresh } from "@jini-ai/admin/shell/lib/content-refresh-bus";
+
+const ADMIN_AGENT_PAGE_PATHS: Readonly<Record<string, string>> = Object.fromEntries(listAdminAgentScreens().map(screen => [screen.id, screen.path]));
 
 /**
  * @file `agent-pages.ts` — the allowlist behind `page.navigate` (`buildAdminAgentPages`) and the

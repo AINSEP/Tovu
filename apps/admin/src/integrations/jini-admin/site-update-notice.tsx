@@ -16,7 +16,7 @@ export const readTovuSiteUpdateStatus: ReadSiteUpdateStatus = ({ workspaceId }, 
   requestOnce({
     path: `/workspaces/${encodeURIComponent(workspaceId)}/system/site-update/status`,
     init: { method: "GET", ...(optional.signal ? { signal: optional.signal } : {}) },
-  }, { requireJson: true, ...(optional.signal ? { signal: optional.signal } : {}) });
+  }, { requireJson: true });
 
 const NOTICE_KIT = { components: { Notice: adminKit.components.Notice } };
 

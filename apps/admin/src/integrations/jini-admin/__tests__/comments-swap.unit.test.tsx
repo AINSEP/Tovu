@@ -4,7 +4,8 @@ import { FetchQueryProvider } from '@/__tests__/fetch-query-provider.test-helper
 import type { AdminComment, AdminCommentsPort, AdminCommentsQueuePage } from '@jini-ai/admin/comments';
 import { CommentQueueScopeProvider } from '@jini-ai/admin/comments/react';
 import { Comments } from '@jini-ai/admin/screens/comments';
-import { AdminModulesContext, createHostAdminScope } from '../modules.hooks';
+import { createHostAdminScope } from '../modules.hooks';
+import { AdminModulesContext } from '../module-context';
 import { commentsEvents, createCommentsQueueScope } from '../comments-ports';
 import { commentsMount } from '../panel-mounts';
 import { publishContentRefresh, resetContentRefreshBus } from '@jini-ai/admin/shell/lib/content-refresh-bus';

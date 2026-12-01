@@ -6,10 +6,12 @@ import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { agentPageId, App, parseRoute } from "../../App";
-import { ADMIN_AGENT_PAGE_PATHS } from "../../lib/agent-pages";
+import { listAdminAgentScreens } from "../../lib/agent-pages";
 import { useHostAdminLocale } from "@/hooks/admin-locale-dependencies.hooks";
 
 const useAdminLocaleHook = useHostAdminLocale;
+
+const ADMIN_AGENT_PAGE_PATHS: Readonly<Record<string, string>> = Object.fromEntries(listAdminAgentScreens().map(screen => [screen.id, screen.path]));
 
 /**
  * @file The page id an agent reads back must be the id it navigated to.

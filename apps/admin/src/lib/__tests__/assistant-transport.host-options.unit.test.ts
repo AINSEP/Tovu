@@ -155,6 +155,16 @@ describe("selected-skill guidance projection (BYOK dispatch)", () => {
     ]);
     expect(messages.map((message) => message.content)).toStrictEqual(["first", "answer", "GUIDE second", "later"]);
   });
+
+  test("projects only the last position when the same user message object occurs twice", async () => {
+    const repeated: ChatMessage = { id: "u1", role: "user", content: "same" };
+    const history: ChatMessage[] = [repeated, { id: "a1", role: "assistant", content: "answer" }, repeated];
+    const messages = await postedMessages(history);
+    expect(messages.map(message => message.content)).toStrictEqual(["same", "answer", "GUIDE same"]);
+    expect(history[0]).toBe(repeated);
+    expect(history[2]).toBe(repeated);
+    expect(repeated.content).toBe("same");
+  });
 });
 
 describe("a host that withdraws a callback after transport creation", () => {

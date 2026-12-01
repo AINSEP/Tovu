@@ -19,7 +19,7 @@ import type { AdminNavGroup, AdminNavItem } from "@jini-ai/core/contracts/site/n
  *
  * The id itself is untouched by this gate, deliberately: `ADMIN_PANELS` still declares `sites` in
  * the same position with the same `nav` block, `matchRoute` still resolves `/sites` to it, and
- * `ADMIN_AGENT_PAGE_PATHS` still publishes it. Hiding a section here means "do not show it and do
+ * `listAdminAgentScreens()` still publishes it. Hiding a section here means "do not show it and do
  * not let this route render it on this deployment" — never renaming, renumbering, or removing a
  * panel, which would move every other section's identity with it.
  */

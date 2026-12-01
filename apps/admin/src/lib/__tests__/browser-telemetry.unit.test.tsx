@@ -6,20 +6,22 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useBrowserTelemetryFeed } from "@jini-ai/admin/react";
 import { ADMIN_BASE } from "@jini-ai/admin/shell/lib/router";
-import { createBrowserTelemetry } from "../browser-telemetry";
-import { installBrowserErrorListeners, createReactRootErrorHandlers, toRouteTemplate, type BrowserTelemetryPayload } from "@jini-ai/admin/browser";
+import { installBrowserErrorListeners, createReactRootErrorHandlers, toRouteTemplate } from "@jini-ai/admin/browser";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers(); });
 
-it("binds the collector's initial route to the admin root", () => {
-  const sent: BrowserTelemetryPayload[] = [];
-  const telemetry = createBrowserTelemetry({
-    send: async payload => { sent.push(payload); }, nowMs: () => 0,
-    setTimer: () => 0, clearTimer: () => {},
-  });
-  telemetry.setSignedIn(true);
-  telemetry.reportError({ error: "initial" });
-  expect(sent).toEqual([{ type: "error", message: "initial", stack: "", route: "/admin" }]);
+it("binds the collector's initial route to the admin root", async () => {
+  vi.useFakeTimers();
+  vi.resetModules();
+  vi.stubEnv("MODE", "production");
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({}));
+  vi.stubGlobal("fetch", fetch);
+  const { adminTelemetry } = await import("../browser-telemetry");
+  adminTelemetry.setSignedIn(true);
+  adminTelemetry.reportError({ error: "initial" });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(String(fetch.mock.calls[0]?.[1]?.body))).toEqual({ type: "error", message: "initial", stack: "", route: "/admin" });
 });
 
 describe("route templates", () => {

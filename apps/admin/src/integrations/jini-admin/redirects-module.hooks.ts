@@ -11,7 +11,6 @@ import { createRedirectsTranslator } from './redirects-ports';
 type HostRedirectsModule = Omit<ReturnType<typeof redirects<HostModulePage, LazyTabView>>, 'react'> & {
   react: Omit<ReturnType<typeof redirects<HostModulePage, LazyTabView>>['react'], 'Provider'> & {
     Provider: ComponentType<Parameters<ReturnType<typeof redirects<HostModulePage, LazyTabView>>['react']['Provider']>[0]>;
-    loadingContent: ReactElement;
   };
 };
 
@@ -35,7 +34,7 @@ export function createHostRedirectsModule({ useAdminLocaleHook }: { useAdminLoca
     }), [locale]);
     return createElement(ScopeProvider, { admin, options, children });
   }
-  return { ...feature, react: { ...feature.react, Provider, loadingContent: createElement(RedirectsModuleLoading, { useAdminLocaleHook }) } };
+  return { ...feature, react: { ...feature.react, Provider } };
 }
 
 /** Keep the original translated notice during host-scope and lazy-page loading. */

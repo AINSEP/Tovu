@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MediaPickerPort } from "@jini-ai/admin/contracts/media-picker";
 import { useJiniMediaPicker } from "@jini-ai/admin/shell/components/MediaPickerDialog/JiniMediaPicker.hooks";
 import { useHostMediaPicker } from "../../integrations/jini-admin/module-context";
-import { AdminModulesContext } from "../../integrations/jini-admin/modules.hooks";
+import { AdminModulesContext } from "../../integrations/jini-admin/module-context";
 import type { AdminMedia } from "@jini-ai/core/contracts/site/cms-admin-media";
 import { MediaPickerDialog, type MediaPickerDialogProps, jiniMediaPickerHostArgs } from "../MediaPickerDialog/media-picker-host";
 

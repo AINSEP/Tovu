@@ -4,7 +4,10 @@ import type { RunHandlers } from "@jini-ai/chat/core";
 import { AG_UI_RUN_PATH, agUiRunClient } from "../assistant-transport-ag-ui";
 import { flushMicrotasks, streamFromChunks } from "./assistant-transport.test-helpers";
 
-vi.mock("../durable-run-subscription", () => ({ followDurableRun: vi.fn(), browserDurableSubscriptionPorts: vi.fn() }));
+vi.mock("../durable-run-subscription", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../durable-run-subscription")>(),
+  followDurableRun: vi.fn(), browserDurableSubscriptionPorts: vi.fn(),
+}));
 
 afterEach(() => { vi.unstubAllGlobals(); });
 

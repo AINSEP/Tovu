@@ -2,6 +2,7 @@ import { shouldRetryAfterReconnect } from "@jini-ai/admin/browser/server-reconne
 import { decodeApiError } from "@jini-ai/protocol";
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { createAdminHttp } from "@jini-ai/admin/shell/lib/admin-http/request";
+import { AdminApiError } from "@jini-ai/core/admin-runtime";
 import type { AdminHttpOptions } from "@jini-ai/core/admin-runtime";
 
 import { adminFailureChannel, isPageWideFailure, publishAdminFailure } from "../admin-failure-channel";
@@ -25,6 +26,12 @@ export class ApiError extends Error {
     this.code = code;
     this.body = body;
   }
+}
+
+/** Convert only the host error identity; keep raw details and unrelated throws unchanged. */
+export function toAdminApiError({ error }: { error: unknown }, _optional: Record<string, never> = {}): never {
+  if (error instanceof ApiError) throw new AdminApiError({ message: error.message, status: error.status }, { code: error.code, body: error.body });
+  throw error;
 }
 
 /**
