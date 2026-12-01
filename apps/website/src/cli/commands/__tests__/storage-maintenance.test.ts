@@ -19,8 +19,8 @@ import type { RetentionPolicy } from "@jini-ai/platform/retention";
 import { claimSiteRunning, readSiteRunning } from "#src/platform/site-dir/site-running";
 import { createSitesWorkspace } from "#src/platform/site-dir/sites-home";
 import {
-  runStorageCapabilitiesCommand, runStorageCleanCommand, runStorageCompactCommand, storageCleanPorts,
-  type StorageCleanRequired, type StorageCompactionBinding, type StoppedSiteHandles,
+  runStorageCapabilitiesCommand, runStorageCleanCommand, storageCleanPorts,
+  type StorageCleanRequired, type StoppedSiteHandles,
 } from "../storage-maintenance.js";
 import { registerStorageCommands } from "../storage-program.js";
 
@@ -180,11 +180,8 @@ test("claimSiteRunning takes a maintenance lease with no address only when asked
 
 test("capabilities --json advertises only connected operations", () => {
   const without = capture();
-  runStorageCapabilitiesCommand({ stdout: without.stdout, compactStoppedSite: undefined }, { json: true });
+  runStorageCapabilitiesCommand({ stdout: without.stdout }, { json: true });
   assert.deepEqual(JSON.parse(without.text()), { operations: ["report", "move", "clean"] });
-  const withCompact = capture();
-  runStorageCapabilitiesCommand({ stdout: withCompact.stdout, compactStoppedSite: async () => ({ status: "done" }) }, { json: true });
-  assert.deepEqual(JSON.parse(withCompact.text()).operations, ["report", "move", "clean", "compact"]);
 });
 
 // Codex FIX 6 — mutation `M storage-clean-default-live` (dryRun defaulting to false) must fail this test:
@@ -214,27 +211,14 @@ test("storage-clean error log carries the incident id and no raw error message",
   assert.ok(!text.includes("sk-ant-api03") && !text.includes("/home/owner"), text);
 });
 
-// ST-7b.T (T4c): `compact` exists only when the compaction binding is supplied. The binding is withheld from the
-// real program until G1–G3 clear, so an unbound build must not register, advertise or run compaction.
-// Mutation `M7b-register-compact-unbound` (registering `compact` without a binding) must fail the first test.
-function storageProgram(binding?: StorageCompactionBinding) {
+// The retired compactor stays absent from both the command tree and capabilities.
+function storageProgram() {
   const out = capture();
   const exits: number[] = [];
   const program = new Command("tovu").exitOverride().configureOutput({ writeErr: () => {} });
-  registerStorageCommands({ program, stdout: out.stdout, env: {}, setExitCode: code => { exits.push(code); } }, binding ? { compaction: binding } : {});
+  registerStorageCommands({ program, stdout: out.stdout, env: {}, setExitCode: code => { exits.push(code); } }, {});
   const storage = program.commands.find(command => command.name() === "storage");
   return { program, out, exits, subcommands: () => storage?.commands.map(command => command.name()) ?? [] };
-}
-
-function fakeBinding() {
-  const calls: string[] = [];
-  const confirmations: unknown[] = [];
-  const binding: StorageCompactionBinding = {
-    compact: async ({ siteDir }) => { calls.push(`compact:${siteDir}`); return { status: "done" }; },
-    resolve: async ({ siteDir, confirmation }) => { calls.push(`resolve:${siteDir}`); confirmations.push(confirmation); return { status: "kept-current", message: "Kept." }; },
-    resume: async ({ siteDir }) => { calls.push(`resume:${siteDir}`); return { status: "nothing-pending" }; },
-  };
-  return { binding, calls, confirmations };
 }
 
 test("compact is absent when the binding is unavailable", async () => {
@@ -243,68 +227,6 @@ test("compact is absent when the binding is unavailable", async () => {
   await unbound.program.parseAsync(["storage", "capabilities", "--json"], { from: "user" });
   assert.deepEqual(JSON.parse(unbound.out.text()), { operations: ["report", "move", "clean"] });
   await assert.rejects(unbound.program.parseAsync(["storage", "compact", "/nowhere"], { from: "user" }));
-});
-
-test("compact listed in operations when bound", async t => {
-  const dir = await site(t);
-  const { binding, calls } = fakeBinding();
-  const bound = storageProgram(binding);
-  assert.ok(bound.subcommands().includes("compact"));
-  await bound.program.parseAsync(["storage", "capabilities", "--json"], { from: "user" });
-  assert.deepEqual(JSON.parse(bound.out.text()), { operations: ["report", "move", "clean", "compact"] });
-  await bound.program.parseAsync(["storage", "compact", dir, "--json"], { from: "user" });
-  await bound.program.parseAsync(["storage", "compact", dir, "--resume", "--json"], { from: "user" });
-  assert.deepEqual(calls, [`compact:${dir}`, `resume:${dir}`]);
-  assert.deepEqual(bound.exits, [0, 0]);
-});
-
-test("resolve requires a confirmed action", async t => {
-  const dir = await site(t);
-  const { binding, calls, confirmations } = fakeBinding();
-  const bound = storageProgram(binding);
-  const confirm = JSON.stringify({ markerAt: 17, recoveryCopyPath: "/site/pre-compact-content-17.db", mainIdentity: "dev:ino" });
-  const run = (args: string[]) => bound.program.parseAsync(["storage", "compact", dir, ...args, "--json"], { from: "user" });
-  await run(["--resolve", "restore-copy", "--database", "content"]);
-  await run(["--resolve", "delete-everything", "--database", "content", "--confirm", confirm]);
-  await run(["--resolve", "keep-current", "--database", "content", "--confirm", "{\"markerAt\":17}"]);
-  await run(["--resolve", "keep-current", "--database", "pages", "--confirm", confirm]);
-  assert.deepEqual(calls, [], "no unconfirmed or malformed decision reaches the binding");
-  assert.deepEqual(bound.exits, [1, 1, 1, 1]);
-  await run(["--resolve", "keep-current", "--database", "chat", "--confirm", confirm]);
-  assert.deepEqual(calls, [`resolve:${dir}`]);
-  assert.deepEqual(confirmations, [{ action: "keep-current", database: "chat", markerAt: 17, recoveryCopyPath: "/site/pre-compact-content-17.db", mainIdentity: "dev:ino" }]);
-  assert.equal(bound.exits.at(-1), 0);
-});
-
-test("a compact refusal distinguishes a busy site from an invalid recovery decision", async t => {
-  const dir = await site(t);
-  const calls: unknown[] = [];
-  for (const [reason, code] of [["busy", 3], ["running", 3], ["stale", 1]] as const) {
-    const out = capture();
-    const { binding } = fakeBinding();
-    const message = "No local files were changed.";
-    const exit = await runStorageCompactCommand({ dir, stdout: out.stdout, binding: {
-      ...binding, resume: async input => { calls.push(input); return { status: "refused", reason, message }; },
-    } }, { resume: true, json: true });
-    assert.equal(exit, code, reason);
-    assert.deepEqual(JSON.parse(out.text()), { status: "refused", reason, message });
-  }
-  assert.deepEqual(calls, [{ siteDir: dir }, { siteDir: dir }, { siteDir: dir }]);
-});
-
-test("compact maps a partial result to exit 2 and keeps private failure details out of the output", async t => {
-  const dir = await site(t);
-  const { binding } = fakeBinding();
-  const partial = capture();
-  assert.equal(await runStorageCompactCommand({ dir, stdout: partial.stdout, binding: {
-    ...binding, compact: async input => { assert.deepEqual(input, { siteDir: dir }); return { status: "partial" }; },
-  } }, {}), 2);
-  assert.equal(partial.text(), "Compact partial.\n");
-  const failure = capture();
-  assert.equal(await runStorageCompactCommand({ dir, stdout: failure.stdout, binding: {
-    ...binding, compact: async () => { throw new TypeError("private path"); },
-  } }, {}), 1);
-  assert.equal(failure.text(), "Could not compact this website (TypeError).\n");
 });
 
 test("Commander clean defaults to preview, and --dry-run overrides --apply", async t => {

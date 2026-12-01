@@ -1,8 +1,7 @@
-import { isReservedThemePreviewPath } from "./preview-policy.js";
-import { requestThemePreviewRefresh } from "@jini-ai/cms/themes/preview/refresh";
+import { reloadThemeInPlace } from "./asset-operations.js";
 import { findTheme } from "./theme-discovery.js";
 import { isPublishableThemePageCandidate } from "./theme-page-eligibility.js";
-import { loadTheme, type DiscoveredTheme } from "./theme.js";
+import type { DiscoveredTheme } from "./theme.js";
 import { readThemeFile } from "./theme-files.js";
 import { writeThemeFile } from "./theme-file-writing.js";
 
@@ -57,8 +56,6 @@ export function setThemePagePublished(
   const publishedPages = togglePages({ raw, page, published });
   raw.publishedPages = publishedPages;
   writeThemeFile({ themeDir: theme.dir, themesRoot: deps.themesDir, relativePath: "theme.json", content: `${JSON.stringify(raw, null, 2)}\n` });
-  const index = deps.themes.indexOf(theme);
-  deps.themes[index] = loadTheme({ themeDir: theme.dir, id: theme.manifest.id, source: theme.source });
-  requestThemePreviewRefresh({ themesDir: deps.themesDir, isReservedPath: isReservedThemePreviewPath });
+  reloadThemeInPlace({ routeDeps: deps, theme, themeId: theme.manifest.id });
   return { page, published, publishedPages };
 }

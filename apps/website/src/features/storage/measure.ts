@@ -79,7 +79,7 @@ export async function measureSiteStorage(
   const byCategory = new Map<SiteStorageCategory, StorageTally[]>([["other", [tree.other]]]);
   for (const target of targets) byCategory.set(target.category, [...(byCategory.get(target.category) ?? []), tree.targets[target.id]!]);
   const categories = Object.fromEntries(Object.entries(SITE_STORAGE_CATEGORY_CLASS).map(([category, storageClass]) => (
-    [category, { ...sumAmounts({ amounts: (byCategory.get(category as SiteStorageCategory) ?? []).map(tally => toAmount({ tally })) }), class: storageClass }]
+    [category, { ...sumAmounts({ amounts: (byCategory.get(category as SiteStorageCategory) ?? []) }), class: storageClass }]
   ))) as SiteStorageReport["categories"];
   const classes = Object.fromEntries((["automatic", "yours", "report-only"] as const).map(storageClass => (
     [storageClass, sumAmounts({ amounts: Object.values(categories).filter(amount => amount.class === storageClass) })]
@@ -121,10 +121,6 @@ function databaseSizes(
   return paths.flatMap(({ category, path: location }, index) => (DATABASE_CATEGORIES.has(category)
     ? [{ category, path: location, mainBytes: tallies[`${index}`]!.bytes, walBytes: tallies[`${index}-wal`]!.bytes, shmBytes: tallies[`${index}-shm`]!.bytes }]
     : []));
-}
-
-function toAmount({ tally }: { tally: StorageTally }, _optional: Record<string, never> = {}): SiteStorageAmount {
-  return { bytes: tally.bytes, knownBytes: tally.knownBytes, files: tally.files };
 }
 
 /** Unknown stays unknown when added: one unreadable part makes the sum `null`, never a smaller number. */

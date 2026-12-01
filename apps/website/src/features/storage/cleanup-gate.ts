@@ -50,19 +50,18 @@ export function storageCleanupPlanHash({ pass }: { pass: StoragePassView }, _opt
  * @complexity O(1) to build; preview one dry pass, apply one dry pass plus at most one live pass.
  */
 export function createStorageCleanupGate({ runOnce, previewStore }: StorageCleanupGateRequired, _optional: Record<string, never> = {}): StorageCleanupGate {
-  const kind = STORAGE_CLEANUP_GRANT_KIND;
   return {
     dryRun: () => runOnce({ dryRun: true }, {}),
     preview: async ({ principalId }) => {
       const pass = await runOnce({ dryRun: true }, {});
-      const { token } = previewStore.put({ principal: principalId, kind, scope: storageCleanupPlanHash({ pass }), payload: {} }, {});
+      const { token } = previewStore.put({ principal: principalId, kind: STORAGE_CLEANUP_GRANT_KIND, scope: storageCleanupPlanHash({ pass }), payload: {} }, {});
       return { pass, previewToken: token };
     },
     apply: async ({ principalId, previewToken }) => {
       if (!previewToken) return { status: "refused", reason: "no-grant" };
       const current = await runOnce({ dryRun: true }, {});
       // `take` is synchronous: nothing can interleave between finding the grant and spending it.
-      const grant = previewStore.take({ token: previewToken, principal: principalId, kind, scope: storageCleanupPlanHash({ pass: current }) }, {});
+      const grant = previewStore.take({ token: previewToken, principal: principalId, kind: STORAGE_CLEANUP_GRANT_KIND, scope: storageCleanupPlanHash({ pass: current }) }, {});
       if (grant === null) return { status: "refused", reason: "grant-invalid" };
       return { status: "applied", pass: await runOnce({ dryRun: false }, {}) };
     },
