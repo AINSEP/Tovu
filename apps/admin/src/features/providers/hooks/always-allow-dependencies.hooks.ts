@@ -14,7 +14,7 @@ export const defaultAlwaysAllowPort: AlwaysAllowPort = {
 };
 
 /** Seed state for {@link createFakeAlwaysAllowPort}. */
-export interface FakeAlwaysAllowPortOptions {
+interface FakeAlwaysAllowPortOptions {
   approvals?: ExternalMcpToolApprovalDto[];
   servers?: Pick<AdminExternalMcpServer, "serverId" | "label">[];
   /** When set, every revoke rejects with this error and removes nothing. */

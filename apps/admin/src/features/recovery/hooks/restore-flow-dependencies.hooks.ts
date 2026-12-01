@@ -13,7 +13,7 @@ import { useAdminLocale } from "@/hooks/use-admin-locale.hooks";
  */
 
 /** The live implementation, as a module-level singleton. */
-export const defaultRestoreFlowPort: RestoreFlowPort = {
+const defaultRestoreFlowPort: RestoreFlowPort = {
   computeRecoveryDisclosure: ({ restorePointId }, _options = {}) => recoveryApi.computeRecoveryDisclosure({ restorePointId }),
   planRestore: ({ restorePointId }, _options = {}) => recoveryApi.planRestore({ restorePointId }),
   confirmRestore: (input, _options = {}) => recoveryApi.confirmRestore(input),
@@ -21,7 +21,7 @@ export const defaultRestoreFlowPort: RestoreFlowPort = {
 };
 
 /** Seed state for {@link createFakeRestoreFlowPort}. */
-export interface FakeRestoreFlowPortOptions {
+interface FakeRestoreFlowPortOptions {
   disclosure?: AdminDisclosureResult;
   plan?: GatedPlanResult;
   confirmationToken?: string;

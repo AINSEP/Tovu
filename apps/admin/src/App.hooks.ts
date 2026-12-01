@@ -634,7 +634,7 @@ interface UseAgentPageBridge {
  */
 /**
  * Plan §2's cap on how long `admin.publish_content` waits for the dialog's FIRST plan before
- * answering early with the shared unplanned result. Comfortably under
+ * answering early with {@link unplannedResult}. Comfortably under
  * `DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS` (30s — `@jini-ai/daemon`'s `frontend-capability-tools.ts`,
  * the relay's own per-call timeout), so a slow plan still gets an ANSWER rather than the whole relay
  * call failing with no answer at all. `requestPublishFn`'s own promise is not cancelled when this

@@ -24,9 +24,6 @@ import "@jini-ai/admin/security/host/copy-keys-dialog.css";
 /** "Remove from Tovu," never "Revoke": removal forgets the stored copy, the provider keeps the key. */
 const REMOVE_FROM_TOVU = "Remove from Tovu";
 
-/** Whether the "Use a saved key" entry renders above the list (see its render site). */
-const SHOW_COPY_KEYS_ENTRY = true;
-
 /** The bindings each "Other credentials" row's {@link OtherCredentialEntry} renders with. */
 export const OTHER_CREDENTIAL_ENTRY_DEPS = {
   useAdminLocaleHook: useAdminLocale,
@@ -54,7 +51,7 @@ export const AccessTokensTab = bindAccessTokensTab({
   },
   deps: {
     ACCESS_TOKEN_CATEGORIES, ACCESS_TOKEN_PROVIDER_COPY, asciiSlug,
-    showCopyKeysEntry: SHOW_COPY_KEYS_ENTRY,
+    showCopyKeysEntry: true,
     viewerTimeZone: VIEWER_TIME_ZONE,
     removeLabel: REMOVE_FROM_TOVU,
     customCredentialBaseUrlPlaceholder: "https://api.example.com",

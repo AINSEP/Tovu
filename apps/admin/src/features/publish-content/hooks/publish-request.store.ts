@@ -12,9 +12,9 @@ import { isPublishToLiveAvailable } from "./publish-availability.store";
  * read through a call, not captured, so the live-site check runs on every ask.
  */
 
-/** What a request that never got planned resolves with — a superseded request, or one the operator
- *  closed before anything plans. `opened: true` is accurate either way: the dialog DID mount, however
- *  briefly; it is `planned` that stayed `false`. */
+/** Shared empty result for a closed, superseded or still-planning request. Callers can override the
+ *  closed-dialog reason; each result owns fresh arrays. `opened: true` records that the dialog
+ *  mounted, even if no plan was ready. The live-site result overrides it because no dialog opens. */
 export function unplannedResult(_required: Record<string, never> = {}, {
   nextStep = "The Publish dialog was closed before it could work out what would be published.",
 }: { nextStep?: string } = {}): PublishRequestResult {
@@ -34,10 +34,8 @@ export function unplannedResult(_required: Record<string, never> = {}, {
 /** What any ask to publish resolves with on the live site — the dialog never opens there. */
 function liveSiteResult(): PublishRequestResult {
   return {
-    ...unplannedResult(),
+    ...unplannedResult({}, { nextStep: "This is the live site, so there is nowhere to publish to. Publish from your local copy of the site instead." }),
     opened: false,
-    nextStep:
-      "This is the live site, so there is nowhere to publish to. Publish from your local copy of the site instead.",
   };
 }
 
@@ -45,4 +43,8 @@ export const { requestPublish, closePublishRequest, usePublishRequest } = create
   PublishCriteria,
   PublishScope,
   PublishRequestResult
->({ isPublishToLiveAvailable: () => isPublishToLiveAvailable(), unplannedResult, liveSiteResult });
+>({
+  isPublishToLiveAvailable: () => isPublishToLiveAvailable(),
+  unplannedResult,
+  liveSiteResult,
+});
