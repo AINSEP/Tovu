@@ -105,7 +105,7 @@ export function withDerivedTitle(conversation: AssistantConversation, message: C
 }
 
 /** Seed state for {@link createFakeAssistantChatsPort}. */
-export interface FakeAssistantChatsPortOptions {
+interface FakeAssistantChatsPortOptions {
   conversations?: AssistantConversation[];
   messages?: Record<string, ChatMessage[]>;
   /**
@@ -271,12 +271,11 @@ export const defaultChatCleanupClient: ChatCleanupClient = {
  * server-counted preview. Deletes nothing on its own; see `chat-cleanup.hooks.ts` for why.
  * @param required.client - The cleanup client; {@link defaultChatCleanupClient} in the app, a fake in tests.
  * @param required.clock - Epoch-ms now, for the cut-off sent to the preview.
- * @param options.defaultOlderThanDays - The chooser's starting age (1–365).
  * @complexity O(c) per render in the number of conversations shown.
  */
-export function useWiredChatCleanup({ client, kit, copy, clock }: { client: ChatCleanupClient; kit: ChatCleanupKit; copy: ChatCleanupCopy; clock: () => number }, { defaultOlderThanDays = 90 }: { defaultOlderThanDays?: number } = {}): WiredChatCleanup {
+export function useWiredChatCleanup({ client, kit, copy, clock }: { client: ChatCleanupClient; kit: ChatCleanupKit; copy: ChatCleanupCopy; clock: () => number }, _optional: Record<string, never> = {}): WiredChatCleanup {
   const [open, setOpen] = useState(false);
-  const [olderThanDays, setOlderThanDays] = useState(defaultOlderThanDays);
+  const [olderThanDays, setOlderThanDays] = useState(90);
   const [error, setError] = useState<string | null>(null);
   const onError = useCallback((cause: unknown) => setError(cleanupErrorText({ error: cause, copy })), [copy]);
   const clearError = useCallback(() => setError(null), []);

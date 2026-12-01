@@ -1,32 +1,19 @@
-import { useMemo } from "react";
 import { resolveByokFooterStatusLine, type AdminByokSaveState } from "@jini-ai/integrations/react/admin-credentials/byok-footer-status";
-import { useExecutionCredential, type UseExecutionCredentialInput, type ExecutionCredentialController, type ExecutionCredentialPort, type ExecutionCredentialEffects } from "@jini-ai/ui";
+import { useExecutionCredential, type UseExecutionCredentialInput, type ExecutionCredentialController, type ExecutionCredentialEffects } from "@jini-ai/ui";
 
 import type { AdminExecutionCredential } from "@jini-ai/core/contracts/site/api-ai-assistant-api-types";
 import { ApiError, describeApiError as describeApiErrorDefault } from "../lib/admin-http/request";
 import { clearLegacyLocalCredential, readLegacyLocalCredential } from "../lib/execution-settings";
 import { EXECUTION_NAMESPACE, hasTypedAdminKey } from "@jini-ai/admin/shell/lib/execution-settings-ledger";
 
-import { publishSettingsRefresh, subscribeToSettingsRefresh } from "@jini-ai/admin/shell/lib/settings-refresh-bus";
+import { settingsRefreshPort } from "../lib/shell-collaborators";
 import { STORED_KEY_OTHER_PROVIDER_COPY, hasUsableKey, storedKeyBlocksProbe, storedKeyIsForOtherEndpoint as storedKeyIsForOtherEndpointRule } from "@jini-ai/admin/shell/lib/stored-credential-endpoint";
 import { defaultAdminExecutionCredentialPort } from "./admin-execution-credential-dependencies.hooks";
 import type { AdminExecutionCredentialPort } from "@jini-ai/admin/shell/hooks/admin-execution-credential-port.hooks";
-import { storedCredentialHint } from "../lib/credential-copy";
+import { storedCredentialHint, SECRET_STORE_UNCONFIGURED_COPY } from "../lib/credential-copy";
 import { useAdminLocale } from "./use-admin-locale.hooks";
 
 /** Host adapter for the shared write-only credential controller; footer/error copy remains product-owned. */
-
-/**
- * The key field's placeholder: the server's mask for a key stored for the form's endpoint, otherwise
- * `undefined`. Under another provider the mask would read as a key saved for that provider — the owner's
- * report showed the Google key's `••••mw4w` in OpenAI's field. Same rule as the visitor screen's
- * `visitorCredentialApiKeyPlaceholder`.
- *
- * @param stored - The server's view, or `null` before it loads.
- * @param storedKeyIsForOtherEndpoint - The controller's flag of the same name.
- * @returns The mask, or `undefined` for an empty placeholder.
- * @complexity O(1).
- */
 
 /** Overrides layered on the shared default (`lib/api.ts`'s `describeApiError`), mirroring
  *  `features/ai-assistant/rules.ts`'s identical pattern for the sibling site-credential codes.
@@ -41,19 +28,15 @@ function describeAdminExecutionCredentialError({ e, fallback }: { e: unknown; fa
     // sibling site-credential code — the server has no site key to encrypt under, and that is
     // an operator-actionable server fact, not a problem with the key that was just typed.
     if (e.code === "SECRET_STORE_UNCONFIGURED")
-      return "The server can't store keys yet: it has no site key. Set TOVU_SITE_KEY (hex) and restart. Your key was not saved.";
+      return SECRET_STORE_UNCONFIGURED_COPY;
   }
   return describeApiErrorDefault({ e, fallback });
 }
 
-export type UseAdminExecutionCredentialInput = UseExecutionCredentialInput;
 export type AdminExecutionCredentialController = ExecutionCredentialController<AdminExecutionCredential>;
 const executionCredentialEffects: ExecutionCredentialEffects<AdminExecutionCredential> = {
   namespace: EXECUTION_NAMESPACE,
-  refreshPort: {
-    publish: ({ namespaces }) => publishSettingsRefresh(namespaces),
-    subscribe: ({ listener }) => subscribeToSettingsRefresh(listener),
-  },
+  refreshPort: settingsRefreshPort,
   readLegacyCredential: () => readLegacyLocalCredential(),
   clearLegacyCredential: () => clearLegacyLocalCredential(),
   describeError: ({ error, fallback }) => describeAdminExecutionCredentialError({ e: error, fallback }),
@@ -66,18 +49,13 @@ const executionCredentialEffects: ExecutionCredentialEffects<AdminExecutionCrede
 /** Bind host policy and migration; the package owns save/refresh ordering and draft clearing. */
 export function useAdminExecutionCredential(
   { input, port, useExecutionCredentialHook }: {
-    input: UseAdminExecutionCredentialInput;
+    input: UseExecutionCredentialInput;
     port: AdminExecutionCredentialPort;
     useExecutionCredentialHook: typeof useExecutionCredential<AdminExecutionCredential>;
   },
   _optional: Record<string, never> = {},
 ): AdminExecutionCredentialController {
-  // Stable identity prevents a render from restarting the stored-view GET/subscription effect.
-  const adapted = useMemo<ExecutionCredentialPort<AdminExecutionCredential>>(() => ({
-    loadAdminExecutionCredential: () => port.loadAdminExecutionCredential(),
-    saveAdminExecutionCredential: ({ patch }) => port.saveAdminExecutionCredential({ patch }),
-  }), [port]);
-  return useExecutionCredentialHook({ ...input, port: adapted, effects: executionCredentialEffects }, {});
+  return useExecutionCredentialHook({ ...input, port, effects: executionCredentialEffects }, {});
 }
 
 /**
@@ -89,7 +67,7 @@ export function useAdminExecutionCredential(
  * with `createFakeAdminExecutionCredentialPort`.
  */
 export function useWiredAdminExecutionCredential(
-  input: UseAdminExecutionCredentialInput,
+  input: UseExecutionCredentialInput,
   _optional: Record<string, never> = {},
 ): AdminExecutionCredentialController {
   const locale = useAdminLocale();

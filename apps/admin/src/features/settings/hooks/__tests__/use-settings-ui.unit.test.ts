@@ -28,8 +28,8 @@ vi.mock("@/lib/settings-tabs", async (importOriginal) => ({
   loadLanguage: () => control.loads[4](),
   loadInterface: () => control.loads[5](),
 }));
-vi.mock("@/hooks/use-settings-slice.hooks", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/hooks/use-settings-slice.hooks")>();
+vi.mock("@jini-ai/ui/panel-kit", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@jini-ai/ui/panel-kit")>();
   return {
     ...actual,
     useSettingsSlice: (options: Parameters<typeof actual.useSettingsSlice>[0]) => {

@@ -28,3 +28,6 @@ export function credentialDraftError(
     describeInputError: ({ error }) => error instanceof CredentialInputError ? translateCredentialMessage({ message: error.message, locale }) : undefined,
   }, { required });
 }
+
+/** Operator remediation when the server cannot encrypt a credential. */
+export const SECRET_STORE_UNCONFIGURED_COPY = "The server can't store keys yet: it has no site key. Set TOVU_SITE_KEY (hex) and restart. Your key was not saved.";

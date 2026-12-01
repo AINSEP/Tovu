@@ -14,7 +14,7 @@ import { DEFAULT_INTERFACE, INTERFACE_NAMESPACE, loadInterface, type InterfaceCo
 
 export type InterfacePreferencesPort = SharedInterfacePreferencesPort<InterfaceConfig>;
 
-export const defaultInterfacePreferencesPort: InterfacePreferencesPort = {
+const defaultInterfacePreferencesPort: InterfacePreferencesPort = {
   loadInterface,
   subscribeToSettingsRefresh: ({ listener }, _options = {}) =>
     subscribeToSettingsRefresh((scope) => {

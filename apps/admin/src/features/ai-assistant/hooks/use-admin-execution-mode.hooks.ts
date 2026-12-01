@@ -1,9 +1,10 @@
+import { settingsRefreshPort } from "@/lib/shell-collaborators";
 import { useRef } from "react";
 import type { ExecutionConfig, ExecutionPort } from "@jini-ai/core/contracts/execution";
 
 import { DEFAULT_EXECUTION_CONFIG, createExecutionPort, loadExecutionConfig, saveExecutionConfig } from "@/lib/execution-settings";
 import { EXECUTION_NAMESPACE, reconcileExecutionConfigRefresh } from "@jini-ai/admin/shell/lib/execution-settings-ledger";
-import { useSettingsSlice, type SettingsSlice } from "@/hooks/use-settings-slice.hooks";
+import { useSettingsSlice, type SettingsSlice } from "@jini-ai/ui/panel-kit";
 
 /**
  * @file State for `AdminExecutionMode` — the admin's own Local CLI / BYOK execution settings.
@@ -53,14 +54,15 @@ export function useAdminExecutionMode(): AdminExecutionModeController {
   );
 
   const execution = useSettingsSlice<ExecutionConfig>({
+    refreshPort: settingsRefreshPort,
     load: loadExecutionConfig,
-    save: saveExecutionConfig,
+    save: ({ next, previous }, _optional = {}) => saveExecutionConfig(next, previous),
     namespaces: [EXECUTION_NAMESPACE],
     defaultValue: DEFAULT_EXECUTION_CONFIG,
     // Same hazard, same fix as `use-settings-ui.hooks.ts`'s mount of this slice — see
     // `reconcileExecutionConfigRefresh`'s own doc. This is the SECOND mount over the same ledger
     // namespace (this file's header), so it needs the identical option, not a copy.
-    reconcileRefresh: (current, loaded) => reconcileExecutionConfigRefresh({ current, loaded }, {}),
+    reconcileRefresh: reconcileExecutionConfigRefresh,
   });
 
   return { port, execution };

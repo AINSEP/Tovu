@@ -9,7 +9,6 @@ import { createCommentsTranslator } from './comments-ports';
 type HostCommentsModule = Omit<ReturnType<typeof comments<HostModulePage, LazyTabView>>, 'react'> & {
   react: Omit<ReturnType<typeof comments<HostModulePage, LazyTabView>>['react'], 'Provider'> & {
     Provider: ComponentType<Parameters<ReturnType<typeof comments<HostModulePage, LazyTabView>>['react']['Provider']>[0]>;
-    loadingContent: ReactElement;
   };
 };
 
@@ -27,7 +26,7 @@ export function createHostCommentsModule({ useAdminLocaleHook }: { useAdminLocal
     const t = useMemo(() => createCommentsTranslator({ locale }), [locale]);
     return createElement(ScopeProvider, { admin, t, children });
   }
-  return { ...feature, react: { ...feature.react, Provider, loadingContent: createElement(CommentsModuleLoading, { useAdminLocaleHook }) } };
+  return { ...feature, react: { ...feature.react, Provider } };
 }
 
 /** Preserve the original translated notice while the host scope or lazy page is loading. */

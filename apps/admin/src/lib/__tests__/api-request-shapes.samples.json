@@ -1437,8 +1437,10 @@
   "min": [],
   "full": [
    {
-    "name": "<name>",
-    "slug": "<slug>"
+    "patch": {
+     "name": "<name>",
+     "slug": "<slug>"
+    }
    }
   ]
  },

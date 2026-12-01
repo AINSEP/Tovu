@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { settingsRefreshPort } from "@/lib/shell-collaborators";
 import { commitQueuedSave } from "@jini-ai/ui/panel-kit";
 import { act, renderHook } from "@testing-library/react";
 import { subscribeToSettingsRefresh } from "@jini-ai/admin/shell/lib/settings-refresh-bus";
@@ -10,7 +11,7 @@ import {
   mergeSaveStates,
   useSettingsSlice,
   type SaveState,
-} from "../use-settings-slice.hooks";
+} from "@jini-ai/ui/panel-kit";
 
 /**
  * @file `useSettingsSlice` — the load/debounce/save lifecycle shared by every
@@ -43,7 +44,7 @@ describe("initial load", () => {
   it("starts with value=null, then resolves to the loaded value", async () => {
     let resolveLoad: ((v: string) => void) | undefined;
     const load = vi.fn(() => new Promise<string>((resolve) => (resolveLoad = resolve)));
-    const { result } = renderHook(() => useSettingsSlice({ load, save: vi.fn(), defaultValue: "default" }));
+    const { result } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load, save: vi.fn(), defaultValue: "default" }));
 
     expect(result.current.value).toBeNull();
     expect(result.current.loadError).toBeNull();
@@ -57,7 +58,7 @@ describe("initial load", () => {
 
   it("falls back to defaultValue and sets loadError when load rejects", async () => {
     const load = vi.fn(() => Promise.reject(new Error("network down")));
-    const { result } = renderHook(() => useSettingsSlice({ load, save: vi.fn(), defaultValue: "default" }));
+    const { result } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load, save: vi.fn(), defaultValue: "default" }));
 
     await settle();
     expect(result.current.value).toBe("default");
@@ -66,7 +67,7 @@ describe("initial load", () => {
 
   it("stringifies a non-Error rejection", async () => {
     const load = vi.fn(() => Promise.reject("just a string"));
-    const { result } = renderHook(() => useSettingsSlice({ load, save: vi.fn(), defaultValue: "default" }));
+    const { result } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load, save: vi.fn(), defaultValue: "default" }));
     await settle();
     expect(result.current.loadError).toBe("just a string");
   });
@@ -74,7 +75,7 @@ describe("initial load", () => {
   it("does not touch state after unmount once a slow load finally settles", async () => {
     let resolveLoad: ((v: string) => void) | undefined;
     const load = vi.fn(() => new Promise<string>((resolve) => (resolveLoad = resolve)));
-    const { unmount } = renderHook(() => useSettingsSlice({ load, save: vi.fn(), defaultValue: "default" }));
+    const { unmount } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load, save: vi.fn(), defaultValue: "default" }));
 
     unmount();
     // Resolving after unmount must not throw or trigger a React
@@ -92,7 +93,7 @@ describe("initial load", () => {
     // Same guard, the other branch of the load effect's settle handler.
     let rejectLoad: ((e: unknown) => void) | undefined;
     const load = vi.fn(() => new Promise<string>((_resolve, reject) => (rejectLoad = reject)));
-    const { unmount } = renderHook(() => useSettingsSlice({ load, save: vi.fn(), defaultValue: "default" }));
+    const { unmount } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load, save: vi.fn(), defaultValue: "default" }));
 
     unmount();
     await expect(
@@ -110,7 +111,7 @@ describe("initial load", () => {
     // `load()` call happened to settle.
     let resolveLoad: ((v: string) => void) | undefined;
     const load = vi.fn(() => new Promise<string>((resolve) => (resolveLoad = resolve)));
-    const { result } = renderHook(() => useSettingsSlice({ load, save: vi.fn(), defaultValue: "default" }));
+    const { result } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load, save: vi.fn(), defaultValue: "default" }));
 
     expect(result.current.value).toBeNull();
     act(() => result.current.onChange("typed before load settled"));
@@ -129,7 +130,7 @@ describe("initial load", () => {
     let resolveLoad: ((v: string) => void) | undefined;
     const load = vi.fn(() => new Promise<string>((resolve) => (resolveLoad = resolve)));
     const save = vi.fn(async () => ["k"]);
-    const { result } = renderHook(() => useSettingsSlice({ load, save, defaultValue: "default" }));
+    const { result } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load, save, defaultValue: "default" }));
 
     act(() => result.current.onChange("typed before load settled"));
     await act(async () => {
@@ -144,12 +145,12 @@ describe("initial load", () => {
     // The diff base is the real server value the late-arriving load reported, not the
     // never-actually-persisted `defaultValue` — an accurate diff even though `value`/`latest` were
     // preserved instead of being overwritten.
-    expect(save).toHaveBeenCalledWith("typed before load settled", "server value");
+    expect(save).toHaveBeenCalledWith({ next: "typed before load settled", previous: "server value" }, {});
   });
 
   it("applies a normal (non-racing) load exactly as before when no edit preceded it", async () => {
     const load = vi.fn(async () => "server value");
-    const { result } = renderHook(() => useSettingsSlice({ load, save: vi.fn(), defaultValue: "default" }));
+    const { result } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load, save: vi.fn(), defaultValue: "default" }));
     await settle();
     expect(result.current.value).toBe("server value");
   });
@@ -159,7 +160,7 @@ describe("onChange debouncing", () => {
   it("does not save until SAVE_DEBOUNCE_MS has elapsed", async () => {
     vi.useFakeTimers();
     const save = vi.fn(async () => ["k"]);
-    const { result } = renderHook(() => useSettingsSlice({ load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
+    const { result } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -179,7 +180,7 @@ describe("onChange debouncing", () => {
   it("resets the timer on every edit — rapid edits produce exactly one save, with the LATEST value", async () => {
     vi.useFakeTimers();
     const save = vi.fn(async () => ["k"]);
-    const { result } = renderHook(() => useSettingsSlice({ load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
+    const { result } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -200,13 +201,13 @@ describe("onChange debouncing", () => {
       await vi.advanceTimersByTimeAsync(100);
     });
     expect(save).toHaveBeenCalledTimes(1);
-    expect(save).toHaveBeenCalledWith("v2", "v0");
+    expect(save).toHaveBeenCalledWith({ next: "v2", previous: "v0" }, {});
   });
 
   it("reports idle when save writes nothing", async () => {
     vi.useFakeTimers();
     const save = vi.fn(async () => [] as readonly string[]);
-    const { result } = renderHook(() => useSettingsSlice({ load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
+    const { result } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -222,7 +223,7 @@ describe("onChange debouncing", () => {
   it("reports saved when the save actually wrote something", async () => {
     vi.useFakeTimers();
     const save = vi.fn(async () => ["k"]);
-    const { result } = renderHook(() => useSettingsSlice({ load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
+    const { result } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -239,7 +240,7 @@ describe("onChange debouncing", () => {
     const save = vi.fn(async () => {
       throw new Error("write failed");
     });
-    const { result } = renderHook(() => useSettingsSlice({ load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
+    const { result } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -257,7 +258,7 @@ describe("onChange debouncing", () => {
       // eslint-disable-next-line @typescript-eslint/only-throw-error
       throw "just a string";
     });
-    const { result } = renderHook(() => useSettingsSlice({ load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
+    const { result } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -274,7 +275,7 @@ describe("diff base (persisted) semantics", () => {
   it("advances the diff base only on a SUCCESSFUL save", async () => {
     vi.useFakeTimers();
     const save = vi.fn(async () => ["k"]);
-    const { result } = renderHook(() => useSettingsSlice({ load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
+    const { result } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -283,23 +284,23 @@ describe("diff base (persisted) semantics", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS);
     });
-    expect(save).toHaveBeenLastCalledWith("v1", "v0");
+    expect(save).toHaveBeenLastCalledWith({ next: "v1", previous: "v0" }, {});
 
     act(() => result.current.onChange("v2"));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS);
     });
     // Base moved to v1 because the first save succeeded.
-    expect(save).toHaveBeenLastCalledWith("v2", "v1");
+    expect(save).toHaveBeenLastCalledWith({ next: "v2", previous: "v1" }, {});
   });
 
   it("does NOT advance the diff base after a FAILED save, so the next save re-attempts against the old base", async () => {
     vi.useFakeTimers();
-    const save = vi.fn(async (next: string) => {
+    const save = vi.fn(async ({ next }: { next: string }, _optional = {}) => {
       if (next === "v1") throw new Error("boom");
       return ["k"];
     });
-    const { result } = renderHook(() => useSettingsSlice({ load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
+    const { result } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -315,7 +316,7 @@ describe("diff base (persisted) semantics", () => {
       await vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS);
     });
     // Base is still v0 — v1's failed write never advanced it.
-    expect(save).toHaveBeenLastCalledWith("v2", "v0");
+    expect(save).toHaveBeenLastCalledWith({ next: "v2", previous: "v0" }, {});
   });
 });
 
@@ -327,7 +328,7 @@ describe("saveTicket — a stale save must not paint over a newer save's outcome
     let releaseV2: (() => void) | undefined;
     const gateV2 = new Promise<void>((resolve) => (releaseV2 = resolve));
 
-    const save = vi.fn(async (next: string) => {
+    const save = vi.fn(async ({ next }: { next: string }, _optional = {}) => {
       if (next === "v1") {
         await gateV1;
         return ["k"];
@@ -339,7 +340,7 @@ describe("saveTicket — a stale save must not paint over a newer save's outcome
       return [];
     });
 
-    const { result } = renderHook(() => useSettingsSlice({ load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
+    const { result } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -390,7 +391,7 @@ describe("saveTicket — a stale save must not paint over a newer save's outcome
     let releaseV2: (() => void) | undefined;
     const gateV2 = new Promise<void>((resolve) => (releaseV2 = resolve));
 
-    const save = vi.fn(async (next: string) => {
+    const save = vi.fn(async ({ next }: { next: string }, _optional = {}) => {
       if (next === "v1") {
         await gateV1;
         throw new Error("v1 failed");
@@ -402,7 +403,7 @@ describe("saveTicket — a stale save must not paint over a newer save's outcome
       return [];
     });
 
-    const { result } = renderHook(() => useSettingsSlice({ load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
+    const { result } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -456,7 +457,7 @@ describe("saveTicket — a stale save must not paint over a newer save's outcome
       return ["k"];
     });
 
-    const { result } = renderHook(() => useSettingsSlice({ load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
+    const { result } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -496,7 +497,7 @@ describe("saveTicket — a stale save must not paint over a newer save's outcome
     vi.useFakeTimers();
     let releaseV1: (() => void) | undefined;
     const gateV1 = new Promise<void>((resolve) => (releaseV1 = resolve));
-    const save = vi.fn(async (next: string) => {
+    const save = vi.fn(async ({ next }: { next: string }, _optional = {}) => {
       if (next === "v1") {
         await gateV1;
         return ["k"];
@@ -504,7 +505,7 @@ describe("saveTicket — a stale save must not paint over a newer save's outcome
       return ["k"];
     });
 
-    const { result } = renderHook(() => useSettingsSlice({ load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
+    const { result } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -530,7 +531,7 @@ describe("saveTicket — a stale save must not paint over a newer save's outcome
     await act(async () => {
       await vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS);
     });
-    expect(save).toHaveBeenLastCalledWith("v2", "v1");
+    expect(save).toHaveBeenLastCalledWith({ next: "v2", previous: "v1" }, {});
     expect(result.current.saveState).toEqual({ status: "saved" });
   });
 });
@@ -538,7 +539,7 @@ describe("saveTicket — a stale save must not paint over a newer save's outcome
 describe("hasUnsavedEdits — unmount flushes a pending debounced edit instead of dropping it", () => {
   it("flushes the pending edit on unmount when the debounce timer had not fired yet", async () => {
     const save = vi.fn(async () => ["k"]);
-    const { result, unmount } = renderHook(() => useSettingsSlice({ load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
+    const { result, unmount } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
     await settle();
 
     act(() => result.current.onChange("edited but never saved"));
@@ -551,13 +552,13 @@ describe("hasUnsavedEdits — unmount flushes a pending debounced edit instead o
       await Promise.resolve();
     });
 
-    expect(save).toHaveBeenCalledWith("edited but never saved", "v0");
+    expect(save).toHaveBeenCalledWith({ next: "edited but never saved", previous: "v0" }, {});
   });
 
   it("does not re-flush on unmount once the pending edit has already been saved", async () => {
     vi.useFakeTimers();
     const save = vi.fn(async () => ["k"]);
-    const { result, unmount } = renderHook(() => useSettingsSlice({ load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
+    const { result, unmount } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -586,13 +587,13 @@ describe("hasUnsavedEdits — unmount flushes a pending debounced edit instead o
     // silently drops the revert — the store keeps B forever.
     let releaseFirst: (() => void) | undefined;
     const gate = new Promise<void>((resolve) => (releaseFirst = resolve));
-    const save = vi.fn(async (next: string) => {
+    const save = vi.fn(async ({ next }: { next: string }, _optional = {}) => {
       if (next === "B") await gate;
       return ["k"];
     });
 
     const { result, unmount } = renderHook(() =>
-      useSettingsSlice({ load: () => Promise.resolve("A"), save, defaultValue: "default" }),
+      useSettingsSlice({ refreshPort: settingsRefreshPort, load: () => Promise.resolve("A"), save, defaultValue: "default" }),
     );
     await settle();
 
@@ -602,7 +603,7 @@ describe("hasUnsavedEdits — unmount flushes a pending debounced edit instead o
       await new Promise((resolve) => setTimeout(resolve, SAVE_DEBOUNCE_MS + 10));
     });
     expect(save).toHaveBeenCalledTimes(1);
-    expect(save).toHaveBeenLastCalledWith("B", "A");
+    expect(save).toHaveBeenLastCalledWith({ next: "B", previous: "A" }, {});
 
     // Revert B->A while that save is still in flight, then unmount before the
     // revert's own debounce fires.
@@ -618,12 +619,12 @@ describe("hasUnsavedEdits — unmount flushes a pending debounced edit instead o
     // By the time the flush runs, the first save has committed, so the base is
     // B. Diffing the revert against B is what actually writes A back.
     expect(save).toHaveBeenCalledTimes(2);
-    expect(save).toHaveBeenLastCalledWith("A", "B");
+    expect(save).toHaveBeenLastCalledWith({ next: "A", previous: "B" }, {});
   });
 
   it("does nothing on unmount when no edit was ever made", async () => {
     const save = vi.fn(async () => ["k"]);
-    const { unmount } = renderHook(() => useSettingsSlice({ load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
+    const { unmount } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
     await settle();
     unmount();
     await settle();
@@ -634,7 +635,7 @@ describe("hasUnsavedEdits — unmount flushes a pending debounced edit instead o
     const save = vi.fn(async () => {
       throw new Error("flush failed");
     });
-    const { result, unmount } = renderHook(() => useSettingsSlice({ load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
+    const { result, unmount } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load: () => Promise.resolve("v0"), save, defaultValue: "default" }));
     await settle();
 
     act(() => result.current.onChange("edited"));
@@ -646,7 +647,7 @@ describe("hasUnsavedEdits — unmount flushes a pending debounced edit instead o
         await Promise.resolve();
       }),
     ).resolves.toBeUndefined();
-    expect(save).toHaveBeenCalledWith("edited", "v0");
+    expect(save).toHaveBeenCalledWith({ next: "edited", previous: "v0" }, {});
   });
 });
 
@@ -666,7 +667,7 @@ describe("refresh — external notification re-reads the persisted value", () =>
    */
   it("replaces value with the reload by default when no reconcileRefresh is supplied", async () => {
     const load = vi.fn(async () => "v0");
-    const { result } = renderHook(() => useSettingsSlice({ load, save: vi.fn(), defaultValue: "default" }));
+    const { result } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load, save: vi.fn(), defaultValue: "default" }));
     await settle();
     expect(result.current.value).toBe("v0");
 
@@ -681,7 +682,7 @@ describe("refresh — external notification re-reads the persisted value", () =>
     vi.useFakeTimers();
     const load = vi.fn(async () => "v0");
     const save = vi.fn(async () => ["k"]);
-    const { result } = renderHook(() => useSettingsSlice({ load, save, defaultValue: "default" }));
+    const { result } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load, save, defaultValue: "default" }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -702,7 +703,7 @@ describe("refresh — external notification re-reads the persisted value", () =>
     const load = vi.fn(async (): Promise<Form> => ({ field: "server-field", secret: "" }));
     const save = vi.fn(async () => ["field"]);
 
-    const { result } = renderHook(() => useSettingsSlice<Form>({ load, save, defaultValue: { field: "", secret: "" } }));
+    const { result } = renderHook(() => useSettingsSlice<Form>({ refreshPort: settingsRefreshPort, load, save, defaultValue: { field: "", secret: "" } }));
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -729,10 +730,10 @@ describe("refresh — external notification re-reads the persisted value", () =>
     type Form = { field: string; secret: string };
     const load = vi.fn(async (): Promise<Form> => ({ field: "server-field", secret: "" }));
     const save = vi.fn(async () => ["field"]);
-    const reconcileRefresh = vi.fn((current: Form, loaded: Form): Form => ({ ...loaded, secret: current.secret }));
+    const reconcileRefresh = vi.fn(({ current, loaded }: { current: Form; loaded: Form }, _optional = {}): Form => ({ ...loaded, secret: current.secret }));
 
     const { result } = renderHook(() =>
-      useSettingsSlice<Form>({ load, save, defaultValue: { field: "", secret: "" }, reconcileRefresh }),
+      useSettingsSlice<Form>({ refreshPort: settingsRefreshPort, load, save, defaultValue: { field: "", secret: "" }, reconcileRefresh }),
     );
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
@@ -749,8 +750,8 @@ describe("refresh — external notification re-reads the persisted value", () =>
     });
 
     expect(reconcileRefresh).toHaveBeenCalledWith(
-      { field: "operator-field", secret: "typed-secret" },
-      { field: "server-field", secret: "" },
+      { current: { field: "operator-field", secret: "typed-secret" }, loaded: { field: "server-field", secret: "" } },
+      {},
     );
     // The reload's own field wins (server truth for everything reconcileRefresh doesn't override) —
     // only the never-round-tripped secret survives instead of being wiped to "".
@@ -766,10 +767,10 @@ describe("refresh — external notification re-reads the persisted value", () =>
       .mockResolvedValueOnce({ field: "v0", secret: "" })
       .mockImplementationOnce(() => new Promise<Form>((resolve) => (resolveLoad = resolve)));
     const save = vi.fn(async () => ["field"]);
-    const reconcileRefresh = vi.fn((current: Form, loaded: Form): Form => ({ ...loaded, secret: current.secret }));
+    const reconcileRefresh = vi.fn(({ current, loaded }: { current: Form; loaded: Form }, _optional = {}): Form => ({ ...loaded, secret: current.secret }));
 
     const { result } = renderHook(() =>
-      useSettingsSlice<Form>({ load, save, defaultValue: { field: "", secret: "" }, reconcileRefresh }),
+      useSettingsSlice<Form>({ refreshPort: settingsRefreshPort, load, save, defaultValue: { field: "", secret: "" }, reconcileRefresh }),
     );
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
@@ -955,27 +956,27 @@ describe("mergeSaveStates", () => {
   const errorB: SaveState = { status: "error", message: "B failed" };
 
   it("is idle for an empty list and for all-idle", () => {
-    expect(mergeSaveStates([])).toEqual(idle);
-    expect(mergeSaveStates([idle, idle])).toEqual(idle);
+    expect(mergeSaveStates({ states: [] })).toEqual(idle);
+    expect(mergeSaveStates({ states: [idle, idle] })).toEqual(idle);
   });
 
   it("prefers saved over idle", () => {
-    expect(mergeSaveStates([idle, saved])).toEqual(saved);
+    expect(mergeSaveStates({ states: [idle, saved] })).toEqual(saved);
   });
 
   it("prefers saving over saved and idle", () => {
-    expect(mergeSaveStates([saved, saving, idle])).toEqual(saving);
+    expect(mergeSaveStates({ states: [saved, saving, idle] })).toEqual(saving);
   });
 
   it("prefers error over saving, saved, and idle", () => {
-    expect(mergeSaveStates([saved, saving, idle, errorA])).toEqual(errorA);
-    expect(mergeSaveStates([errorA, saving])).toEqual(errorA);
-    expect(mergeSaveStates([saved, errorA])).toEqual(errorA);
+    expect(mergeSaveStates({ states: [saved, saving, idle, errorA] })).toEqual(errorA);
+    expect(mergeSaveStates({ states: [errorA, saving] })).toEqual(errorA);
+    expect(mergeSaveStates({ states: [saved, errorA] })).toEqual(errorA);
   });
 
   it("returns the FIRST error when multiple are present, not the last", () => {
-    expect(mergeSaveStates([errorA, errorB])).toEqual(errorA);
-    expect(mergeSaveStates([errorB, errorA])).toEqual(errorB);
+    expect(mergeSaveStates({ states: [errorA, errorB] })).toEqual(errorA);
+    expect(mergeSaveStates({ states: [errorB, errorA] })).toEqual(errorB);
   });
 });
 
@@ -990,13 +991,14 @@ describe("same-tab settings refresh after save", () => {
     });
     const namespaces = mode === "omitted" ? undefined : mode === "empty" ? [] : ["core.language"];
     const { result, unmount } = renderHook(() => useSettingsSlice({
+      refreshPort: settingsRefreshPort,
       load: async () => "en", save, defaultValue: "en", namespaces,
     }));
     try {
       await settle();
       act(() => result.current.onChange("de"));
       await act(async () => { await vi.advanceTimersByTimeAsync(SAVE_DEBOUNCE_MS); });
-      expect(save).toHaveBeenCalledWith("de", "en");
+      expect(save).toHaveBeenCalledWith({ next: "de", previous: "en" }, {});
       if (mode === "success") expect(listener).toHaveBeenCalledExactlyOnceWith(["core.language"]);
       else expect(listener).not.toHaveBeenCalled();
     } finally {
@@ -1011,7 +1013,7 @@ it.each(["resolve", "reject"] as const)("ignores an obsolete initial load after 
   let rejectOld!: (error: Error) => void;
   const oldLoad = new Promise<string>((resolve, reject) => { resolveOld = resolve; rejectOld = reject; });
   const load = vi.fn().mockReturnValueOnce(oldLoad).mockResolvedValue("current");
-  const { result } = renderHook(() => useSettingsSlice({ load, save: vi.fn(), defaultValue: "default" }), {
+  const { result } = renderHook(() => useSettingsSlice({ refreshPort: settingsRefreshPort, load, save: vi.fn(), defaultValue: "default" }), {
     reactStrictMode: true,
   });
   await settle();

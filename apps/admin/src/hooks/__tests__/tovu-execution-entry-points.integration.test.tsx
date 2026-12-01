@@ -12,7 +12,7 @@ import type { AdminExecutionCredentialController } from '../use-admin-execution-
 import { AssistantDock } from '@/components/AssistantDock/AssistantDock';
 import { DEFAULT_EXECUTION_CONFIG } from '@/lib/execution-settings';
 import { DEFAULT_APPEARANCE, DEFAULT_INSTRUCTIONS, DEFAULT_INTERFACE, DEFAULT_NOTIFICATIONS, DEFAULT_PRIVACY, ADMIN_LOCALES } from '@/lib/settings-tabs';
-import type { SettingsSlice } from '../use-settings-slice.hooks';
+import type { SettingsSlice } from "@jini-ai/ui/panel-kit";
 import { emptyComposerCapabilityProjection } from '@jini-ai/admin/screens/plugins/composer-capabilities';
 import { useTovuExecutionPolicy } from '../use-tovu-execution-policy.hooks';
 import { DEPLOYED_LOCAL_CLI_NOTE } from '@/lib/tovu-execution-policy';

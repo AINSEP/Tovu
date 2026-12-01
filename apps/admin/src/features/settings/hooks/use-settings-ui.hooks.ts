@@ -1,3 +1,4 @@
+import { settingsRefreshPort } from "@/lib/shell-collaborators";
 import { useMemo, useRef, useState } from "react";
 import { type MemoryTopTab, type NotificationsPreferences, type PrivacyConsentState } from "@jini-ai/ui";
 import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
@@ -26,7 +27,7 @@ import {
   savePrivacy,
   type InterfaceConfig,
 } from "@/lib/settings-tabs";
-import { mergeSaveStates, useSettingsSlice, type SaveState, type SettingsSlice } from "@/hooks/use-settings-slice.hooks";
+import { mergeSaveStates, useSettingsSlice, type SaveState, type SettingsSlice } from "@jini-ai/ui/panel-kit";
 import { areAnySlicesLoading, firstLoadError } from "@jini-ai/admin/screens/settings/rules";
 
 /**
@@ -40,8 +41,7 @@ import { areAnySlicesLoading, firstLoadError } from "@jini-ai/admin/screens/sett
  *
  * Six independent `useSettingsSlice` instances are mounted — one per ledger-backed tab (Execution,
  * Instructions, Notifications, Privacy, Language, User Interface) — each with its
- * own load, debounce, save chain, and diff base (see `use-settings-slice.hooks.ts`'s own header for
- * why that independence matters). Appearance moved with its slice to `AdminAppearance` (Admin UI).
+ * own load, debounce, save chain, and diff base (owned by Jini's panel-kit hook). Appearance moved with its slice to `AdminAppearance` (Admin UI).
  * Memory and About mount no slice. Skills live under Add-Ons.
  * Workspace (folded in 2026-09-10 — see `SettingsUi.tsx`'s own header), mounts no slice either, for
  * a different reason from the other three: it has a REAL Tovu backend, just not this one — its own
@@ -107,49 +107,55 @@ export function useSettingsUi(): SettingsUiController {
   const [memoryTopTab, setMemoryTopTab] = useState<MemoryTopTab>("memories");
 
   const execution = useSettingsSlice<ExecutionConfig>({
+    refreshPort: settingsRefreshPort,
     load: loadExecutionConfig,
-    save: saveExecutionConfig,
+    save: ({ next, previous }, _optional = {}) => saveExecutionConfig(next, previous),
     defaultValue: DEFAULT_EXECUTION_CONFIG,
     namespaces: [EXECUTION_NAMESPACE],
     // Without this, an external refresh (a same-tab echo of this slice's own write over the
     // settings-changed SSE feed, another tab, another operator) wipes a typed-but-unsaved API key
     // out of the form — see `reconcileExecutionConfigRefresh`'s own doc.
-    reconcileRefresh: (current, loaded) => reconcileExecutionConfigRefresh({ current, loaded }, {}),
+    reconcileRefresh: reconcileExecutionConfigRefresh,
   });
   const instructions = useSettingsSlice<string>({
+    refreshPort: settingsRefreshPort,
     load: loadInstructions,
-    save: (next, previous) => saveInstructions({ next, previous }),
+    save: saveInstructions,
     defaultValue: DEFAULT_INSTRUCTIONS,
     namespaces: [INSTRUCTIONS_NAMESPACE],
   });
   const notifications = useSettingsSlice<NotificationsPreferences>({
+    refreshPort: settingsRefreshPort,
     load: loadNotifications,
-    save: saveNotifications,
+    save: ({ next, previous }, _optional = {}) => saveNotifications(next, previous),
     defaultValue: DEFAULT_NOTIFICATIONS,
     namespaces: [NOTIFICATIONS_NAMESPACE],
   });
   const privacy = useSettingsSlice<PrivacyConsentState>({
+    refreshPort: settingsRefreshPort,
     load: loadPrivacy,
-    save: savePrivacy,
+    save: ({ next, previous }, _optional = {}) => savePrivacy(next, previous),
     defaultValue: DEFAULT_PRIVACY,
     namespaces: [PRIVACY_NAMESPACE],
   });
   const language = useSettingsSlice<string>({
+    refreshPort: settingsRefreshPort,
     load: loadLanguage,
-    save: (next, previous) => saveLanguage({ next, previous }),
+    save: saveLanguage,
     defaultValue: DEFAULT_LOCALE,
     namespaces: [LANGUAGE_NAMESPACE],
   });
   const interfacePrefs = useSettingsSlice<InterfaceConfig>({
+    refreshPort: settingsRefreshPort,
     load: loadInterface,
-    save: saveInterface,
+    save: ({ next, previous }, _optional = {}) => saveInterface(next, previous),
     defaultValue: DEFAULT_INTERFACE,
     namespaces: [INTERFACE_NAMESPACE],
   });
 
   const slices = [execution, instructions, notifications, privacy, language, interfacePrefs];
   const save = useMemo(
-    () => mergeSaveStates([execution.saveState, instructions.saveState, notifications.saveState, privacy.saveState, language.saveState, interfacePrefs.saveState]),
+    () => mergeSaveStates({ states: [execution.saveState, instructions.saveState, notifications.saveState, privacy.saveState, language.saveState, interfacePrefs.saveState] }),
     [execution.saveState, instructions.saveState, notifications.saveState, privacy.saveState, language.saveState, interfacePrefs.saveState],
   );
 

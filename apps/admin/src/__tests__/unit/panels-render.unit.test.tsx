@@ -63,7 +63,7 @@ import {
   Skills,
 } from "../../panel-pages";
 import { Placeholder } from "../../components/Placeholder";
-import { ModulePanel } from "../../integrations/jini-admin/ModulePanel";
+import { ModulePanel } from "../../integrations/jini-admin/__tests__/ModulePanel.fixture";
 
 /**
  * @file Coverage for `panels.tsx`'s `ADMIN_PANELS` (4/45 funcs — one `render` thunk per panel).

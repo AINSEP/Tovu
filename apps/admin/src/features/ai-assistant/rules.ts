@@ -3,7 +3,7 @@ import type { SiteAssistantCredential } from "@jini-ai/core/contracts/site/api-a
 import type { VisitorCredentialFormController } from "@jini-ai/admin/screens/assistant-settings/visitor-credential-form-port";
 import { type Translate } from "@jini-ai/core/text";
 import { ApiError, describeApiError as describeApiErrorDefault } from "../../lib/admin-http/request";
-import { storedCredentialHint } from "../../lib/credential-copy";
+import { storedCredentialHint, SECRET_STORE_UNCONFIGURED_COPY } from "../../lib/credential-copy";
 import { STORED_KEY_OTHER_PROVIDER_COPY } from "@jini-ai/admin/shell/lib/stored-credential-endpoint";
 
 /**
@@ -34,7 +34,7 @@ export function describeApiError({ e, fallback }: { e: unknown; fallback: string
     // pasted a key and been told it did not save. The distinction that matters to them is that
     // NOTHING IS WRONG WITH THEIR KEY — the server has no site key to encrypt it under.
     if (e.code === "SECRET_STORE_UNCONFIGURED")
-      return "The server can't store keys yet: it has no site key. Set TOVU_SITE_KEY (hex) and restart. Your key was not saved.";
+      return SECRET_STORE_UNCONFIGURED_COPY;
     if (e.code === "SITE_CREDENTIAL_VALIDATION_ERROR") return e.message || "That value was rejected.";
   }
   return describeApiErrorDefault({ e, fallback });

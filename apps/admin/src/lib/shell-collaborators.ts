@@ -1,3 +1,5 @@
+import type { SettingsSliceRefreshPort } from "@jini-ai/ui/panel-kit";
+import { publishSettingsRefresh, subscribeToSettingsRefresh } from "@jini-ai/admin/shell/lib/settings-refresh-bus";
 /**
  * @file Tovu's bindings for the collaborators the `@jini-ai/admin` shell takes by injection
  * (ex5-fnd-kit review, rv-g FIX 1/3). Jini's shell imports no core implementation and writes no
@@ -119,3 +121,9 @@ export function createA2uiActionPoster({ baseUrl }: { baseUrl: string }, options
     reportFailure: ({ args }) => console.error(...args),
   }, { timeoutMs: options.timeoutMs, headers: options.headers });
 }
+
+/** Shared host connection; each settings consumer filters its own namespaces. */
+export const settingsRefreshPort: SettingsSliceRefreshPort = {
+  publish: ({ namespaces }) => publishSettingsRefresh(namespaces),
+  subscribe: ({ listener }) => subscribeToSettingsRefresh(listener),
+};
