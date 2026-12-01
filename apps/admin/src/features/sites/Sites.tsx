@@ -148,16 +148,7 @@ function SiteDirOverrideNotice({ t }: { t: Translate }) {
   );
 }
 
-/** The "a choice is saved but nothing has happened yet" line — see this file's header, point 2.
- *  Renders nothing when no choice is pending, so the caller has no conditional of its own.
- *
- *  This is the ONLY place a pending choice is reported. An earlier revision also rendered the
- *  activate response as its own separate notice below the card, which put the same sentence on
- *  screen twice the moment an operator clicked Activate; the response's one genuinely unique
- *  contribution is `restartInstructions` (the route's own prose, so the wording lives in one
- *  place), and that is threaded in here as `instructions` instead. It is `null` after a reload —
- *  the response is gone but the pending state is not, which is exactly the split `persistedSiteName`
- *  exists to cover. */
+/** The refreshed list describes the pending default and whether this host will honor it. */
 function PendingActivationNotice({
   outlook,
   currentName,
@@ -165,7 +156,6 @@ function PendingActivationNotice({
 }: {
   outlook: ActivationOutlook;
   currentName: string;
-  instructions: string | null;
   t: Translate;
 }) {
   if (outlook.kind === "none") return null;
@@ -224,14 +214,10 @@ function OutlookBadge({ outlook, t }: { outlook: ActivationOutlook; t: Translate
 function SitesProcessNotices({
   snapshot,
   outlook,
-  instructions,
   t,
 }: {
   snapshot: AdminSitesSnapshot;
   outlook: ActivationOutlook;
-  /** The last activate response's own restart prose, or `null` when there has not been one this
-   *  page load — see {@link PendingActivationNotice}. */
-  instructions: string | null;
   t: Translate;
 }) {
   return (
@@ -244,7 +230,7 @@ function SitesProcessNotices({
     >
       {snapshot.currentSite.dirOverridden ? <SiteDirOverrideNotice t={t} /> : null}
       <OutlookBadge outlook={outlook} t={t} />
-      <PendingActivationNotice outlook={outlook} currentName={snapshot.currentSite.name} instructions={instructions} t={t} />
+      <PendingActivationNotice outlook={outlook} currentName={snapshot.currentSite.name} t={t} />
     </div>
   );
 }
@@ -266,7 +252,7 @@ function SwitchingDisabledNotice({ t }: { t: Translate }) {
   );
 }
 
-export interface SitesProps {
+interface SitesProps {
   /** Dependency injection seam for tests — same convention as every other wired-hook prop in this
    *  app. See `PostsProps.usePostsHook` for the full rationale. */
   useSitesHook?: typeof useWiredSites;
@@ -318,7 +304,6 @@ function sitesTabPanel(
       activatingName={controller.activatingName}
       createdName={controller.createdName}
       createdAdminLogin={controller.createdAdminLogin}
-      createdTokens={controller.createdTokens}
       localSites={controller.localSites}
       onActivate={controller.activate}
       listPrefs={listPrefs}
@@ -332,7 +317,7 @@ function sitesTabPanel(
  *  settings component wraps the row so its sync warning can sit directly below it. */
 function sitesTabsRow({ tabBar, snapshot, t }: { tabBar: ReactNode; snapshot: AdminSitesSnapshot; t: Translate }, _options = {}) {
   if (!snapshot.sitesHome) return tabBar;
-  return <SitesHomeSetting home={snapshot.sitesHome} tabs={tabBar} t={t} />;
+  return <SitesHomeSetting tabs={tabBar} t={t} />;
 }
 
 /** `replace: true` so moving between the two tabs does not grow the back stack one entry per click
@@ -346,7 +331,7 @@ function goToSitesTab(id: string) {
 
 /** Back to the first tab: Cancel's destination, and where a successful create lands. */
 function goToSiteList() {
-  navigate({ routePath: "/sites?tab=all" }, { replace: true });
+  goToSitesTab("all");
 }
 
 /** Lifecycle and list writes retain separate visible failure messages. */
@@ -359,7 +344,7 @@ function SitesWriteNotices({ writeError, localError }: { writeError: string | nu
 
 export function Sites({ useReturnToSiteListOnCreateHook = useReturnToSiteListOnCreate, ...props }: SitesProps & { useReturnToSiteListOnCreateHook?: typeof useReturnToSiteListOnCreate } = {}) {
   const controller = resolveSitesHook({ override: props.useSitesHook })();
-  const { snapshot, listStatus, listError, writeError, switchingEnabled, outlook, restartInstructions, createdName, sites, t } = controller;
+  const { snapshot, listStatus, listError, writeError, switchingEnabled, outlook, createdName, sites, t } = controller;
   const listPrefs = resolveListPrefsHook({ override: props.useListPrefsHook })();
 
   // Before the early returns below, so this screen never changes its hook order between the
@@ -388,7 +373,7 @@ export function Sites({ useReturnToSiteListOnCreateHook = useReturnToSiteListOnC
       <SitesWriteNotices writeError={writeError} localError={controller.localSites?.error} />
       {switchingEnabled ? null : <SwitchingDisabledNotice t={t} />}
 
-      <SitesProcessNotices snapshot={snapshot} outlook={outlook} instructions={restartInstructions} t={t} />
+      <SitesProcessNotices snapshot={snapshot} outlook={outlook} t={t} />
 
       {sitesTabsRow(
         { tabBar: <TabBar

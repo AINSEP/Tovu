@@ -32,7 +32,7 @@ const ROUTE_FEATURES = [
   { modulePath: "../../features/users", moduleId: "users", exports: ["Users"] },
   { modulePath: "../../features/authentication", moduleId: "authentication", exports: ["Authentication"] },
   { modulePath: "../../features/roles", moduleId: "roles", exports: ["Roles"] },
-  { modulePath: "../../features/settings", moduleId: "settings", exports: ["SettingsUi"] },
+  { modulePath: "../../features/settings/SettingsUi", moduleId: "settings", exports: ["SettingsUi"] },
   { modulePath: "@jini-ai/admin/screens/seo", moduleId: "seo", exports: ["Seo"] },
   { modulePath: "@jini-ai/admin/screens/redirects", moduleId: "redirects", exports: ["Redirects"] },
   { modulePath: "../../features/plugins", moduleId: "plugins", exports: ["Plugins", "AgentPlugins"] },

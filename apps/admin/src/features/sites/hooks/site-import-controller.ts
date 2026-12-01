@@ -10,21 +10,23 @@ export function createSiteImportController(
   {
     savedKeysPassword, setSavedKeysPassword, unavailable, list, t, link, setLink, file, chooseFiles, setFile, importing, importError, startImport, current,
     setPassword, setConfirm, setCurrent, setOwnerError, password, confirm, passwordProblem, settingOwner, ownerError, completeOwner, liveAddress, setLiveAddress,
-    arrivedForImport, imports, nextCursor, loadingMore, moreError, loadMore, reset,
+    arrivedForImport, imports, nextCursor, loadingMore, moreError, loadMore,
   }:
     Pick<ReturnType<typeof useSiteImportState>, "savedKeysPassword" | "setSavedKeysPassword" | "unavailable" | "list" | "link" | "setLink" | "file"
     | "chooseFiles" | "setFile" | "importing" | "importError" | "current" | "setPassword" | "setConfirm" | "setCurrent" | "setOwnerError" | "password" | "confirm"
-    | "settingOwner" | "ownerError" | "liveAddress" | "setLiveAddress" | "arrivedForImport" | "imports" | "nextCursor" | "loadingMore" | "moreError" | "loadMore" | "reset"> &
+    | "settingOwner" | "ownerError" | "liveAddress" | "setLiveAddress" | "arrivedForImport" | "imports" | "nextCursor" | "loadingMore" | "moreError" | "loadMore"> &
     Pick<Parameters<typeof useSiteImport>[0], "t"> &
     Pick<ReturnType<typeof createSiteImportAction>, "startImport"> &
     Pick<ReturnType<typeof createSiteOwnerAction>, "completeOwner"> &
-    { passwordProblem: ReturnType<typeof passwordProblemFor> }
+    { passwordProblem: ReturnType<typeof passwordProblemFor> },
+  _optional = {},
 ) : SiteImportController {
+  const liveAddressValid = validWebsiteAddress({ address: liveAddress });
   return {
     savedKeysPassword,
     setSavedKeysPassword,
     imports: unavailable ? [] : imports,
-    nextCursor, loadingMore, moreError, loadMore, reset,
+    nextCursor, loadingMore, moreError, loadMore,
     listError: list.error && !unavailable ? describeApiError({ e: list.error, fallback: t("Couldn't load imports.") }) : null,
     link,
     setLink,
@@ -36,33 +38,25 @@ export function createSiteImportController(
     importError: importError ?? unavailable,
     startImport,
     current,
-    ...createSiteImportOwnerController({ setSavedKeysPassword, setPassword, setConfirm, setCurrent, setOwnerError, password, confirm, passwordProblem, settingOwner, ownerError, completeOwner }),
+    password, setPassword, confirm, setConfirm, passwordProblem, settingOwner, ownerError, completeOwner,
+    resume: ({ item }, _options = {}) => resumeSiteImport({ item, setSavedKeysPassword, setPassword, setConfirm, setCurrent, setOwnerError }),
     liveAddress,
     setLiveAddress,
-    liveAddressValid: validWebsiteAddress({ address: liveAddress }),
+    liveAddressValid,
     startLiveImport: () => {
-      if (validWebsiteAddress({ address: liveAddress })) requestAssistantPrompt({ text: liveImportPrompt({ address: liveAddress }) });
+      if (liveAddressValid) requestAssistantPrompt({ text: liveImportPrompt({ address: liveAddress }) });
     },
     arrivedForImport,
   };
 }
 
-function createSiteImportOwnerController({ setSavedKeysPassword, setPassword, setConfirm, setCurrent, setOwnerError, password, confirm, passwordProblem, settingOwner, ownerError, completeOwner }: { setSavedKeysPassword: Parameters<typeof createSiteImportController>[0]["setSavedKeysPassword"]; setPassword: Parameters<typeof createSiteImportController>[0]["setPassword"]; setConfirm: Parameters<typeof createSiteImportController>[0]["setConfirm"]; setCurrent: Parameters<typeof createSiteImportController>[0]["setCurrent"]; setOwnerError: Parameters<typeof createSiteImportController>[0]["setOwnerError"]; password: Parameters<typeof createSiteImportController>[0]["password"]; confirm: Parameters<typeof createSiteImportController>[0]["confirm"]; passwordProblem: Parameters<typeof createSiteImportController>[0]["passwordProblem"]; settingOwner: Parameters<typeof createSiteImportController>[0]["settingOwner"]; ownerError: Parameters<typeof createSiteImportController>[0]["ownerError"]; completeOwner: Parameters<typeof createSiteImportController>[0]["completeOwner"] }): Pick<SiteImportController, "resume" | "password" | "setPassword" | "confirm" | "setConfirm" | "passwordProblem" | "settingOwner" | "ownerError" | "completeOwner"> {
-  return {
-    resume: ({ item }, _optional = {}) => {
-      setSavedKeysPassword("");
-      setPassword("");
-      setConfirm("");
-      setCurrent(item);
-      setOwnerError(null);
-    },
-    password,
-    setPassword,
-    confirm,
-    setConfirm,
-    passwordProblem,
-    settingOwner,
-    ownerError,
-    completeOwner,
-  };
+/** Resume clears credentials from the previous import before selecting the history row. */
+function resumeSiteImport({ item, setSavedKeysPassword, setPassword, setConfirm, setCurrent, setOwnerError }: {
+  item: SiteImportController["current"];
+} & Pick<ReturnType<typeof useSiteImportState>, "setSavedKeysPassword" | "setPassword" | "setConfirm" | "setCurrent" | "setOwnerError">, _optional = {}) {
+  setSavedKeysPassword("");
+  setPassword("");
+  setConfirm("");
+  setCurrent(item);
+  setOwnerError(null);
 }

@@ -25,7 +25,7 @@ const warnings = [
 
 function share(overrides: Partial<SiteShare> = {}): SiteShare {
   return { shareId: "share-1", file: "mingjie.tovu.zip", bytes: 2048, url: "https://example.com/_share/abc/mingjie.tovu.zip", status: "active",
-    createdAt: "2026-11-03T10:00:00.000Z", downloadUrl: "/x", credentialWarnings: [], needsAcknowledgement: false, ...overrides };
+    createdAt: "2026-11-03T10:00:00.000Z", credentialWarnings: [], needsAcknowledgement: false, ...overrides };
 }
 
 function siteImport(overrides: Partial<SiteImport> = {}): SiteImport {

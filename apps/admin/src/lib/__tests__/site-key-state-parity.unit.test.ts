@@ -1,10 +1,10 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { AdminSiteKeyState as SharedSiteKeyState } from "@jini-ai/core/contracts/site/site-key";
 
-import { ADMIN_SITE_KEY_STATES } from "@/features/sites/api/sites-api.types";
+const ADMIN_SITE_KEY_STATES = ["active", "missing", "missing-with-data", "mismatch", "invalid"] as const;
 
 /**
- * @file Parity tripwire between `ADMIN_SITE_KEY_STATES` (`features/sites/api/sites-api.types.ts`)
+ * @file Parity tripwire between the local `ADMIN_SITE_KEY_STATES` fixture
  * and the shared site-key state union (`@jini-ai/core/contracts/site/site-key`'s
  * `AdminSiteKeyState`) — the one union the server's `GET .../system/site-key` route
  * (`routes/system/site-key.ts`'s `siteKeyState`) now types its `state` field with.

@@ -13,7 +13,7 @@ import { loadNamespaceValues, saveChangedEntries } from "@/lib/ledger-slice";
 import { INTERFACE_NAMESPACE } from "@/lib/settings-tabs";
 
 /** Registered by the server in `@jini-ai/cms/settings/site/admin-interface`. */
-export const SITE_LIST_KEY = "sitesList";
+const SITE_LIST_KEY = "sitesList";
 
 export const defaultSiteListPrefsPort: SiteListPrefsPort = {
   load: async () => (await loadNamespaceValues({ namespace: INTERFACE_NAMESPACE })).get(SITE_LIST_KEY),

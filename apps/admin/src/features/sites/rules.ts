@@ -16,26 +16,7 @@ import type { QueryKey } from "@jini-ai/core/fetch";
 /** One cache identity for this screen's single resource, defined once so a write's `invalidates`
  *  and the read's `key` cannot drift apart (`@jini-ai/ui/fetch-query`'s own `QueryKey` warning). */
 // List refreshes must not invalidate sibling shares, permissions or publish destinations.
-export const KEYS = { list: ["sites", "list"] as QueryKey, tokenSignInPlugins: ["sites-token-sign-in-plugins"] as QueryKey };
-
-/** The create body's `agentPluginTokens`: trimmed, empty fields dropped, `undefined` when nothing
- *  was typed — so a create with no token sends exactly the body it always did.
- *  @complexity O(n) in the offered plugins. */
-export function tokensForCreate(tokens: Readonly<Record<string, string>>): Record<string, string> | undefined {
-  const out: Record<string, string> = {};
-  for (const [pluginId, value] of Object.entries(tokens)) {
-    if (value.trim() !== "") out[pluginId] = value.trim();
-  }
-  return Object.keys(out).length > 0 ? out : undefined;
-}
-
-/** The line under "was created." for tokens given with the create, or `null` when none were.
- *  @complexity O(1). */
-export function createdTokensNoteKey({ status }: { status: "none" | "saved" | "failed" | undefined }, _optional = {}): string | null {
-  if (status === "saved") return "will connect when this site first starts.";
-  if (status === "failed") return "couldn't be saved. Open the site and ask the assistant to connect it.";
-  return null;
-}
+export const KEYS = { list: ["sites", "list"] as QueryKey };
 
 /** This screen's name on `lib/content-refresh-bus.ts` — a plain colocated constant, matching
  *  `REDIRECTS_RESOURCE`/`TAXONOMY_RESOURCE`. `sites/` is filesystem state, so it can change from

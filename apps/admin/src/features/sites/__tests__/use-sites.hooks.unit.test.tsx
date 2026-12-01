@@ -6,7 +6,7 @@ import { ApiError } from "@/lib/admin-http/request";
 import { publishContentRefresh, resetContentRefreshBus } from "@jini-ai/admin/shell/lib/content-refresh-bus";
 import { SITES_RESOURCE } from "../rules";
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
-import { createFakeSitesPort, defaultSitesPort, useSitesNavSnapshot } from "../hooks/sites-dependencies.hooks";
+import { createFakeSitesPort, defaultSitesPort, useHostSitesSnapshot } from "../hooks/sites-dependencies.hooks";
 import { useSites, useWiredSites } from "../hooks/use-sites.hooks";
 
 /**
@@ -252,8 +252,6 @@ describe("useSites — activate does NOT switch anything", () => {
     await waitFor(() => expect(result.current.snapshot).not.toBeUndefined());
     expect(result.current.outlook).toEqual({ kind: "none" });
 
-    expect(result.current.restartInstructions).toBeNull();
-
     await act(async () => {
       result.current.activate("beta");
     });
@@ -261,8 +259,6 @@ describe("useSites — activate does NOT switch anything", () => {
     await waitFor(() => expect(result.current.outlook).toEqual({ kind: "pending", name: "beta" }));
     // The load-bearing assertion: the live binding did not move.
     expect(result.current.snapshot?.currentSite.name).toBe("alpha");
-    expect(result.current.activation?.activeSiteName).toBe("beta");
-    expect(result.current.restartInstructions).toBe("Restart `npm run dev`.");
     expect(result.current.activatingName).toBeNull();
   });
 
@@ -308,7 +304,7 @@ describe("useSites — activate does NOT switch anything", () => {
     });
 
     await waitFor(() => expect(result.current.writeError).toBe("Site switching is turned off on this deployment."));
-    expect(result.current.activation).toBeNull();
+    expect(result.current.activatingName).toBeNull();
     expect(result.current.outlook).toEqual({ kind: "none" });
   });
 });
@@ -324,7 +320,8 @@ describe("useSites — activate race safety", () => {
       deferred[name] = { promise, resolve };
       return promise;
     });
-    const port = createFakeSitesPort({ snapshot: snapshotFixture() }, { activateSite });
+    const openSite = vi.fn();
+    const port = { ...createFakeSitesPort({ snapshot: snapshotFixture() }, { activateSite }), openSite };
 
     const { result } = renderHook(() => useSites(port, fakeT), { wrapper });
     await waitFor(() => expect(result.current.snapshot).not.toBeUndefined());
@@ -341,22 +338,22 @@ describe("useSites — activate race safety", () => {
     // alpha settles while beta is still queued: alpha is stale (beta was clicked after it), so its
     // result must not be shown and must not clear beta's busy state.
     await act(async () => {
-      deferred.alpha.resolve({ ok: true, activeSiteName: "alpha", restartRequired: true, restartInstructions: "Restart alpha." });
+      deferred.alpha.resolve({ ok: true, activeSiteName: "alpha", restartRequired: true, restartInstructions: "Restart alpha.", url: "/alpha/admin/" });
       await deferred.alpha.promise;
     });
     await waitFor(() => expect(activateSite).toHaveBeenCalledTimes(2));
     expect(activateSite).toHaveBeenLastCalledWith({ name: "beta" });
-    expect(result.current.activation).toBeNull();
+    expect(openSite).not.toHaveBeenCalled();
     expect(result.current.activatingName).toBe("beta");
 
     await act(async () => {
-      deferred.beta.resolve({ ok: true, activeSiteName: "beta", restartRequired: true, restartInstructions: "Restart beta." });
+      deferred.beta.resolve({ ok: true, activeSiteName: "beta", restartRequired: true, restartInstructions: "Restart beta.", url: "/beta/admin/" });
       await deferred.beta.promise;
     });
-    await waitFor(() => expect(result.current.activation?.activeSiteName).toBe("beta"));
+    await waitFor(() => expect(openSite).toHaveBeenCalledExactlyOnceWith({ url: "/beta/admin/" }));
 
     // The operator's LAST click (beta) is what is shown, and what the server received last.
-    expect(result.current.activatingName).toBeNull();
+    await waitFor(() => expect(result.current.activatingName).toBeNull());
   });
 });
 
@@ -381,7 +378,8 @@ describe("useSites — write error precedence", () => {
       result.current.activate("beta");
     });
 
-    await waitFor(() => expect(result.current.activation?.activeSiteName).toBe("beta"));
+    await waitFor(() => expect(activateSite).toHaveBeenCalledExactlyOnceWith({ name: "beta" }));
+    await waitFor(() => expect(result.current.activatingName).toBeNull());
     // The earlier Create failure must not still be latched over this later, successful Activate.
     expect(result.current.writeError).toBeNull();
   });
@@ -408,11 +406,12 @@ describe("useSites — two activations back to back persist the one the screen r
           pending.push(() => {
             persisted = name;
             inFlight -= 1;
-            resolve({ ok: true, activeSiteName: name, restartRequired: true, restartInstructions: `Restart ${name}.` });
+            resolve({ ok: true, activeSiteName: name, restartRequired: true, restartInstructions: `Restart ${name}.`, url: `/${name}/admin/` });
           });
         }),
     );
-    const port = createFakeSitesPort({ snapshot: snapshotFixture() }, { activateSite });
+    const openSite = vi.fn();
+    const port = { ...createFakeSitesPort({ snapshot: async () => snapshotFixture({ persistedSiteName: persisted }) }, { activateSite }), openSite };
     const { result } = renderHook(() => useSites(port, fakeT), { wrapper });
     await waitFor(() => expect(result.current.snapshot).not.toBeUndefined());
 
@@ -431,13 +430,13 @@ describe("useSites — two activations back to back persist the one the screen r
     }
     await waitFor(() => expect(result.current.activatingName).toBeNull());
 
-    expect(result.current.activation?.activeSiteName).toBe("beta");
+    expect(openSite).toHaveBeenCalledExactlyOnceWith({ url: "/beta/admin/" });
+    await waitFor(() => expect(result.current.outlook).toEqual({ kind: "pending", name: "beta" }));
     expect(persisted).toBe("beta");
     expect(maxInFlight).toBe(1);
     expect(activateSite.mock.calls.map(([{ name }]) => name)).toEqual(["alpha", "beta"]);
   });
 });
-
 
 describe("useSites — content refresh bus", () => {
   afterEach(() => resetContentRefreshBus());
@@ -459,7 +458,7 @@ describe("useSites — content refresh bus", () => {
 it("does not request the sidebar's site list until it is enabled", async () => {
   const snapshot = snapshotFixture();
   const listSites = vi.fn(async () => snapshot);
-  const { result, rerender } = renderHook(({ enabled }) => useSitesNavSnapshot({ port: { listSites } }, { enabled }), {
+  const { result, rerender } = renderHook(({ enabled }) => useHostSitesSnapshot({ port: { listSites } }, { enabled }), {
     initialProps: { enabled: false }, wrapper,
   });
   await act(async () => {});

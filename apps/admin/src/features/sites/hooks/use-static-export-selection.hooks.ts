@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useFetchQuery } from "@jini-ai/ui/fetch-query";
 
 import { describeApiError } from "@/lib/admin-http/request";
@@ -32,14 +32,14 @@ export function useStaticExportSelection({ port, t }: { port: SiteTransferPort; 
   const [selection, setSelection] = useState<readonly string[] | null>(null);
   const themes = roster.data?.themes;
   const activeThemeId = roster.data?.activeThemeId;
+  // Reuse the effect's roster identity so selection changes do not retrigger pruning.
+  const installed = useMemo(() => new Set(themes?.map(theme => theme.themeId)), [themes]);
   useEffect(() => {
     if (!themes) return;
-    const installed = new Set(themes.map(theme => theme.themeId));
     setSelection(previous => previous === null
       ? themes.filter(theme => theme.themeId === activeThemeId).map(theme => theme.themeId)
       : previous.filter(id => installed.has(id)));
-  }, [themes, roster.data?.activeThemeId]);
-  const installed = new Set(themes?.map(theme => theme.themeId));
+  }, [themes, activeThemeId, installed]);
   const selectedThemeIds = (selection ?? []).filter(id => installed.has(id));
   return {
     staticThemes: themes,

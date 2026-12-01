@@ -16,7 +16,7 @@ afterAll(() => popoverStyle.remove());
 
 const options = { activeThemeId: "zoran-poster", themes: [{ themeId: "zoran-poster", name: "poster" }, { themeId: "zoran-editorial", name: "editorial" }] };
 const t = (text: string) => text;
-const share: SiteShare = { shareId: "static-1", file: "site-static-2026-10-30-1015.zip", bytes: 40, url: null, status: "active", createdAt: "2026-10-30T17:15:00Z", downloadUrl: "/download/static-1" };
+const share: SiteShare = { shareId: "static-1", file: "site-static-2026-10-30-1015.zip", bytes: 40, url: null, status: "active", createdAt: "2026-10-30T17:15:00Z", };
 
 it("retains a polled job failure through transport, controller and ErrorNotice", async () => {
   const failure = formatUserFacingError({ message: "The export stopped while building the ZIP.",

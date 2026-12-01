@@ -4,7 +4,6 @@ import type { AdminSiteListEntry, AdminSitesSnapshot } from "@jini-ai/core/contr
 import { ApiError } from "@/lib/admin-http/request";
 import {
   activationOutlook,
-  createdTokensNoteKey,
   readSnapshot,
   siteNameErrorKey,
   siteRegistration,
@@ -13,7 +12,6 @@ import {
   siteRowStateToneClass,
   siteWriteErrorKey,
   sitesInDisplayOrder,
-  tokensForCreate,
 } from "../rules";
 
 /**
@@ -240,28 +238,5 @@ describe("siteRegistration", () => {
       currentSite: { dir: "/elsewhere/alpha", name: "alpha", dirOverridden: true, listed: false },
     });
     expect(siteRegistration({ site: siteFixture(), snapshot })).toBe("registered");
-  });
-});
-
-describe("tokensForCreate", () => {
-  it("trims each typed token and drops the blank ones", () => {
-    expect(tokensForCreate({ github: "  ghp_x  ", notion: "   " })).toEqual({ github: "ghp_x" });
-  });
-
-  it("returns undefined when nothing was typed, so the create body is unchanged", () => {
-    expect(tokensForCreate({ github: "" })).toBeUndefined();
-  });
-});
-
-describe("createdTokensNoteKey", () => {
-  it.each([
-    ["saved", "will connect when this site first starts."],
-    ["failed", "couldn't be saved. Open the site and ask the assistant to connect it."],
-  ] as const)("explains a %s token outcome", (status, expected) => {
-    expect(createdTokensNoteKey({ status: status })).toBe(expected);
-  });
-
-  it.each(["none", undefined] as const)("says nothing for a %s token outcome", (status) => {
-    expect(createdTokensNoteKey({ status: status })).toBeNull();
   });
 });

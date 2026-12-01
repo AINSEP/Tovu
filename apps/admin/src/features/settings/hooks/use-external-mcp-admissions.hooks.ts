@@ -11,7 +11,7 @@ import { describeAdmissionDrift } from "@jini-ai/admin/screens/settings/external
 import { useExternalMcpDriftCopy } from "../ExternalMcpSettingsPanel.hooks";
 import { EXTERNAL_MCP_DRIFT_COPY } from "@jini-ai/admin/screens/settings/external-mcp-drift-copy";
 
-export const defaultExternalMcpAdmissionsPort: ExternalMcpAdmissionsPort = {
+const defaultExternalMcpAdmissionsPort: ExternalMcpAdmissionsPort = {
   getAdmissions: () => integrationsApi.getExternalMcpAdmissions(),
   me: () => authApi.me(),
   restartAssistantDaemon: () => aiAssistantApi.restartAssistantDaemon(),

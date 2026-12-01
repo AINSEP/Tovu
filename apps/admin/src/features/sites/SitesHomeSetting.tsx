@@ -13,7 +13,7 @@ type SitesSettings = ReturnType<typeof useHostSitesConfig>;
  *  end of the Sites tab row (`tabs` is that row's `TabBar`), not a full-width primary bar. The dialog
  *  is a stacked form — label above, capped control, one hint line or an ⓘ — with the config path as
  *  a muted footer beside Save. Every control and sentence the flat version had is still here. */
-export function SitesHomeSetting({ home: _home, tabs, useSettings = useHostSitesConfig, t = (key) => key }: { home: string; tabs?: ReactNode; useSettings?: typeof useHostSitesConfig; t?: Translate }) {
+export function SitesHomeSetting({ tabs, useSettings = useHostSitesConfig, t = (key) => key }: { tabs?: ReactNode; useSettings?: typeof useHostSitesConfig; t?: Translate }) {
   const settings = useSettings({});
   return <>
     <div className="sites-tabs-row">

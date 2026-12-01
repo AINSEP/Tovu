@@ -11,7 +11,7 @@ import { useExternalMcpDriftCopy } from "../ExternalMcpSettingsPanel.hooks";
 /** The host's request-error vocabulary handed to the generic probe-failure wording. */
 const EXTERNAL_MCP_PROBE_ERRORS: ExternalMcpProbeErrors = { isApiError: (error): error is ApiError => error instanceof ApiError, describeApiError };
 
-export const defaultExternalMcpToolPickerPort: ExternalMcpToolPickerPort = {
+const defaultExternalMcpToolPickerPort: ExternalMcpToolPickerPort = {
   probe: ({ serverId }, _options = {}) => integrationsApi.probeExternalMcpServer({ serverId }),
 };
 
