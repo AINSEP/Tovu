@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import type { DirectoryRunningRecord } from "@jini-ai/platform/fs";
-import { renameSiteFolder, type MovePlan } from "../../move-sites-home.js";
+import { renameSiteFolder, type MovePlan } from "../../moves.js";
 import { createSitesWorkspace, type SitesWorkspace } from "../../sites-home.js";
 
 /** The rename adapter delegates all relocation effects to the existing stopped-site owner.

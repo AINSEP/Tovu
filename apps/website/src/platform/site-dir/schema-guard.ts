@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import type { LegacyJournal } from "../db/migrations/legacy-sqlite.js";
 import { SiteNewerThanRuntimeError } from "./errors.js";
 
 /**
@@ -25,13 +26,9 @@ import { SiteNewerThanRuntimeError } from "./errors.js";
 /** Resolved from this file's own location: `src/platform/db/drizzle/meta/_journal.json`. */
 const JOURNAL_PATH = path.resolve(import.meta.dirname, "../db/drizzle/meta/_journal.json");
 
-interface DrizzleJournal {
-  entries: Array<{ idx: number; when: number; tag: string }>;
-}
-
 /** Read the bundled journal afresh so stamp, archive and applied-identity checks share one source. */
-export function readBundledSchemaJournal(_required: Record<string, never>, _optional: Record<string, never> = {}): DrizzleJournal {
-  return JSON.parse(fs.readFileSync(JOURNAL_PATH, "utf8")) as DrizzleJournal;
+export function readBundledSchemaJournal(_required: Record<string, never>, _optional: Record<string, never> = {}): LegacyJournal {
+  return JSON.parse(fs.readFileSync(JOURNAL_PATH, "utf8")) as LegacyJournal;
 }
 
 interface RuntimeSchemaVersion {

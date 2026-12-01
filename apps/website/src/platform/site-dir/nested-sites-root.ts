@@ -20,8 +20,8 @@ export function nestedSitesCompat(
   { workspace }: { workspace: Pick<DirectoryWorkspace, "config" | "home" | "roots"> },
   { ports = createNodeDurableJsonPorts({}), folders = fs }: { ports?: DurableJsonPorts; folders?: NestedSitesFolders } = {},
 ) {
-  const nestedSitesRoot = (_required: Record<string, never>) => nestedRoot({ workspace }, { ports, folders });
-  return { nestedSitesRoot, roots: (_required: Record<string, never>) => {
+  const nestedSitesRoot = (_required: Record<string, never>, _optional = {}) => nestedRoot({ workspace }, { ports, folders });
+  return { nestedSitesRoot, roots: (_required: Record<string, never>, _optional = {}) => {
     const roots = workspace.roots({}), nested = nestedSitesRoot({});
     return nested && holdsSites({ folder: nested }, { folders }) ? [...new Set([...roots, nested])] : roots;
   } };
@@ -57,8 +57,16 @@ export const SITES_SETTINGS_NOTICES: DurableJsonNotices = Object.freeze({
 
 /** True when the saved setting chooses a home, or cannot be read. */
 function savedHomeOrUnknown({ configPath }: { configPath: string }, { ports }: { ports: DurableJsonPorts }): boolean {
-  const saved = createDurableJsonFile({ ...ports, filePath: configPath, notices: SITES_SETTINGS_NOTICES }).read({});
+  const saved = sitesSettingsFile({ filePath: configPath }, { ports }).read({});
   // An unreadable setting may contain a custom pointer: discovery must not authorize a move.
   if (saved.state === "unreadable") return true;
   return saved.state === "ok" && (saved.value as { sitesHome?: unknown } | null)?.sitesHome !== undefined;
+}
+
+/** Bind settings reads and writes to the same Tovu notices. */
+export function sitesSettingsFile(
+  { filePath }: { filePath: string },
+  { ports = createNodeDurableJsonPorts({}) }: { ports?: DurableJsonPorts } = {},
+) {
+  return createDurableJsonFile({ ...ports, filePath, notices: SITES_SETTINGS_NOTICES });
 }

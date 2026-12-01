@@ -33,7 +33,7 @@ export interface WatchdogTimers {
 }
 export interface WatchdogHandle { unref(): unknown }
 
-export interface LocalSiteChildOptional {
+interface LocalSiteChildOptional {
   proc?: LocalSiteChildProcess;
   /** Stops this process's own tree; resolves once the stop was requested (failures exit 1). */
   reapOwnTree?: () => Promise<void>;
@@ -156,7 +156,7 @@ function failBoot(error: unknown): void {
   process.exit(1);
 }
 
-export interface EntrypointOptional {
+interface EntrypointOptional {
   /** Resolves symlinks the way the ESM loader does for the main module; throws when the path is gone. */
   realpath?: (file: string) => string;
 }

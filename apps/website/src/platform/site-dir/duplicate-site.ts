@@ -95,13 +95,8 @@ import type { ConfigJson, SiteMetaJson, SiteStorage } from "./types.js";
  * `layout.ts`'s {@link CHAT_ATTACHMENTS_ENTRY_NAME} for why the conversation bytes must not follow
  * a duplicate when the conversations themselves already do not.
  *
- * @param required.onBeforeFirstWrite - invoked once, immediately before the FIRST entry is copied, and not
- *   at all when the source has no portable entries. `fs.cpSync` is not atomic: it creates the
- *   destination directory and copies into it incrementally, so from that call onward `target` may
- *   hold a partial tree even if the copy then throws. The caller flips its `wroteAnything` flag
- *   here rather than after the loop so `cleanupAndRethrow` actually removes such a partial — the
- *   contract `init-site.ts` states, and the reason this is a callback rather than a return value
- *   (a failure mid-loop means no return value ever arrives).
+ * `fs.cpSync` can throw after writing a partial tree. Mark the caller's progress before a copy
+ * starts so cleanup removes that tree even if the first copy fails.
  * @throws {InternalError} the source directory cannot be listed (surfaced rather than silently
  *   copying nothing), or whatever `fs.cpSync` throws for a real copy failure (e.g. a permission-
  *   denied entry) — never swallowed, since a duplicate silently missing an upload is worse than
@@ -111,7 +106,10 @@ import type { ConfigJson, SiteMetaJson, SiteStorage } from "./types.js";
  *   request's input; this is a filesystem operation over an operator's existing site, the same
  *   profile `initSite`'s own `seedSiteThemes()` call already has.
  */
-function copyPortableEntries({ source, target, onBeforeFirstWrite }: { source: string; target: string; onBeforeFirstWrite: () => void }, _optional = {}): void {
+function copyPortableEntries(
+  { source, target, progress }: { source: string; target: string; progress: Pick<SiteCreateProgress, "wroteAnything"> },
+  _optional = {},
+): void {
   let entries: fs.Dirent[];
   try {
     entries = fs.readdirSync(source, { withFileTypes: true });
@@ -119,13 +117,9 @@ function copyPortableEntries({ source, target, onBeforeFirstWrite }: { source: s
     throw new InternalError({ message: `duplicateSite: failed to read source directory ${source}: ${(err as Error).message}` });
   }
 
-  let announced = false;
   for (const entry of entries) {
     if (!isPortableSiteEntry({ entryName: entry.name })) continue;
-    if (!announced) {
-      onBeforeFirstWrite();
-      announced = true;
-    }
+    progress.wroteAnything = true;
     const from = path.join(source, entry.name);
     // `uploads/` is the only portable entry with a carve-out inside it — see
     // {@link CHAT_ATTACHMENTS_ENTRY_NAME}. `fs.cpSync`'s `filter` receives absolute SOURCE paths and
@@ -249,26 +243,10 @@ function writeDuplicateFolder({ source, target, resolvedName, sourceConfig, prog
     progress.wroteAnything = true;
   }
 
-  // Only the portable entries the source actually has (see this file's own header). The flag is
-  // raised from inside, before the first `fs.cpSync` — a copy that throws halfway has already
-  // written into `target`, and that partial tree is exactly what cleanup must remove.
-  copyPortableEntries({ source, target, onBeforeFirstWrite: () => {
-    progress.wroteAnything = true;
-  } });
+  copyPortableEntries({ source, target, progress });
 
-  // From here on `target` is written to unconditionally — `config.json`, `content.db`, and the
-  // marker — so the flag is raised here rather than by any of them individually. It was not, and
-  // that was C03 (2026-09-07): the two branches above are both CONDITIONAL (the `mkdirSync` is
-  // skipped for a pre-existing empty target, which `validateInitTarget` accepts; the copy
-  // callback never fires for a source with no portable entries, which `readSiteDir` also
-  // accepts), so a `duplicateContentDb` failure could rethrow with `wroteAnything` still false —
-  // `cleanupAndRethrow` then skipped the removal and left `config.json` behind, and the
-  // operator's retry was refused with `InitDirNotEmptyError` about a directory they had created
-  // empty themselves.
-  //
-  // Raised BEFORE the write, not after, for the same reason `copyPortableEntries` takes an
-  // `onBeforeFirstWrite` callback rather than returning a count: a write that throws part way
-  // through has still written, and that partial is exactly what cleanup exists to remove.
+  // If an existing empty target had no portable entries to copy, this is the first write.
+  // Mark it before the atomic writer so its partial output is still cleaned up on failure.
   progress.wroteAnything = true;
 
   // config.json — new display name, domain/port reset (see this file's own header).

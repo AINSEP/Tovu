@@ -57,6 +57,19 @@ function resolveEnvFilePath(optional: ActiveSiteEnvOptional): string {
   return path.join(optional.cwd ?? process.cwd(), ".env");
 }
 
+/** Treat only ENOENT as absence. A failed read must neither hide a pending choice nor let an
+ * atomic replace overwrite unreadable settings and secrets in an existing file.
+ * @throws Non-ENOENT read failures.
+ */
+function readActiveSiteEnv({ filePath }: { filePath: string }, _optional = {}): string | undefined {
+  try {
+    return fs.readFileSync(filePath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    return undefined;
+  }
+}
+
 interface PersistActiveSiteRequired {
   /** The site's folder name under `sites/` (`SiteListEntry.name` — never the display name or the
    *  absolute `dir`), matching `resolveSiteRoot()`'s own `TOVU_SITE` contract (`site-root.ts`:
@@ -78,20 +91,7 @@ interface PersistActiveSiteRequired {
  */
 export function persistActiveSite(required: PersistActiveSiteRequired, optional: ActiveSiteEnvOptional = {}): void {
   const envFilePath = resolveEnvFilePath(optional);
-  let existing: string;
-  try {
-    existing = fs.readFileSync(envFilePath, "utf8");
-  } catch (err) {
-    // Only ENOENT means "no .env yet" (the common case: nothing has ever needed to override
-    // anything locally) — an empty starting point, not a failure; `upsertEnvLine` appends the one
-    // line either way. Anything else (EACCES, EISDIR, EIO, ...) is a real failure to read an
-    // EXISTING file and must propagate: replacing is gated on the containing DIRECTORY's
-    // permissions, not the file's own, so silently treating "unreadable" as "absent" here would
-    // overwrite a present-but-unreadable `.env` with a file holding only `TOVU_SITE=<name>` —
-    // every other line, secrets included, lost (2026-09-05 site-dir env perms audit, F2).
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-    existing = "";
-  }
+  const existing = readActiveSiteEnv({ filePath: envFilePath }) ?? "";
   // The shared transform removes split's trailing blank artifact and writes one final newline.
   const content = upsertEnvLine({ source: existing, key: "TOVU_SITE", value: required.name });
   writeFileAtomic({ filePath: envFilePath, content, fs: optional.filesystem ?? createNodeAtomicFilesystem({}, {}) }, {});
@@ -116,19 +116,8 @@ export function persistActiveSite(required: PersistActiveSiteRequired, optional:
  * @complexity O(n) in the `.env` file's own line count plus one file read.
  */
 export function readPersistedActiveSite(optional: ActiveSiteEnvOptional = {}): string | null {
-  let existing: string;
-  try {
-    existing = fs.readFileSync(resolveEnvFilePath(optional), "utf8");
-  } catch (err) {
-    // Only ENOENT means "no .env yet — nothing has ever been activated" (same non-failure this
-    // file's writer treats an absent file as). Anything else (EACCES, EISDIR, EIO, ...) is a real
-    // failure to read an EXISTING file: this is read-only so it cannot destroy data the way
-    // `persistActiveSite`'s sibling bug could, but silently returning `null` here would still
-    // misreport "no site ever activated" when the true cause is a permissions/IO error — propagate
-    // instead (2026-09-05 site-dir env perms audit, F2 sibling).
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-    return null;
-  }
+  const existing = readActiveSiteEnv({ filePath: resolveEnvFilePath(optional) });
+  if (existing === undefined) return null;
   const value = readEnvLine({ source: existing, key: "TOVU_SITE" });
   return value === null || value.length === 0 ? null : value;
 }
