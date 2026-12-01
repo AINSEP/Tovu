@@ -1,3 +1,4 @@
+import { createContentRevertRegistry } from "../../content-revert-registry.js";
 import { MEDIA_CREDENTIAL_POLICY } from "#src/features/media/provider-credential-bindings";
 import { InMemoryAdminExecutionCredentialRepo, InMemoryExternalMcpToolApprovalRepo } from "../../../../../assistant/index.js";
 import { TurnLock } from "@jini-ai/db/kernel";
@@ -17,10 +18,6 @@ import { InMemoryVaultRepo } from "@jini-ai/platform/secrets/credential-sets";
 import { createLazyProxy } from "@jini-ai/core/primitives";
 import { createSiteConsentStore } from '@jini-ai/cookie-consent/site/revisions.repo';
 import { contentKernel } from '#src/platform/db/content-kernel';
-import { registerMenuReverters } from "@jini-ai/cms/navigation/site/reverters";
-import { createPostRevertRegistry } from "@jini-ai/cms/posts/reverters";
-import { bindForgetRemovedEntity } from "@jini-ai/cms/trash";
-import { POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
 import { createSite } from "../../site-dir.js";
 import { describeSiteBinding } from "#src/platform/site-dir/index";
 import { createNoopTracker } from "@jini-ai/diagnostics/observability";
@@ -155,26 +152,7 @@ export function memoryReadinessRevertDeps(required: MemoryRootContext, _optional
     changeSets,
     // in-memory store: no rollback boundary (L079-MEM, deferred)
     revertTransaction: ({ work }, _optional = {}) => work(),
-    // Pre-loaded with the post-domain reverters, closed over the SAME postRepo/clock/outbox
-    // instances this root threads through everything else (ADR-018 C-005/C-006; 2026-08-13
-    // features-post-deep-import-trace.md Job 2 — see `features/post/reverters.ts`'s header).
-    // R4 (`plan-publish-repoint-menus-2026-09-24.md` §2.4/§3) wraps the SAME registry with the
-    // menu-domain `menu/update` reverter, closed over this root's own menuRepo, so a repoint change
-    // set is revertible from History exactly like any other publish write.
-    revertRegistry: registerMenuReverters(
-      { registry: createPostRevertRegistry({
-        postRepo,
-        clock,
-        outbox,
-        // `post/delete`'s reverter clears the trash marker; without this the index row it was written
-        // with outlives it and the Trash lists a post that is live again.
-        forgetRemoved: bindForgetRemovedEntity({
-          repo: trashRepo,
-          entityType: POST_ENTITY_TYPE
-        }),
-      }),
-      deps: { menuRepo, clock, idGen, outbox } }
-    ),
+    revertRegistry: createContentRevertRegistry({ postRepo, clock, outbox, menuRepo, idGen, trashRepo }),
   } satisfies Partial<MemoryRouteDeps>;
 }
 

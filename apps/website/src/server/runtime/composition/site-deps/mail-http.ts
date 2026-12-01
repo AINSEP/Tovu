@@ -76,12 +76,8 @@ export function composeMailHttp(required: ComposeMailHttpRequired, _optional = {
     delivery: { observe: createMailAttemptObserver({ db: kernel }), ledger: createMailSendLedgerRepo({ db: kernel }), suppression: createMailSuppressionRepo({ db: kernel }), capture: createMailCaptureRepo({ db: kernel, origin: originRegistry }) },
     readSenderEmail: async () => (await readMailSenderSetting({ settingsRepo, workspaceId, getEffective })).email,
     readConfiguredSender: (required) => readMailSenderSetting({ settingsRepo, workspaceId: required.workspaceId, getEffective }),
-  }, { durableOutboxReady: required => mailDurableOutboxReady(required),
+  }, { durableOutboxReady: formsMailOutboxReady,
     setAgentPluginEnabled: input => setAgentPluginEnabled(input, { lifecycle: agentPluginLifecycle, notifyRosterChanged: notifyExternalMcpRosterChanged }) });
-  // Email page phase 3: the provider's own sender-domain verdict and the test-mode read, each fresh.
-  // SPEC-022's durable-outbox readiness, named once: the live mailer's purpose gate below and the
-  // Email page's use readiness probe (`platform/mail/purpose-gate-probe.ts`) read the same function.
-  const mailDurableOutboxReady = formsMailOutboxReady;
   // `features/custom-credentials`'s two agent tools (`custom_credential_verify`/
   // `custom_credential_make_request`) need a guarded `HttpClientPort` of their own — see
   // `routes/types.ts`'s `customCredentialsHttpClient` doc for why this is a genuinely separate
@@ -95,7 +91,7 @@ export function composeMailHttp(required: ComposeMailHttpRequired, _optional = {
 
   const { outboundTestOrigins, mediaImportHttpClient, publishContentPeerHttpClient } = composeContentHttpClients({ overrides, observability });
 
-  return { resolvedMailer, mailDurableOutboxReady, customCredentialsHttpClient, siteBackupHttpClient, outboundTestOrigins, mediaImportHttpClient, publishContentPeerHttpClient };
+  return { resolvedMailer, mailDurableOutboxReady: formsMailOutboxReady, customCredentialsHttpClient, siteBackupHttpClient, outboundTestOrigins, mediaImportHttpClient, publishContentPeerHttpClient };
 }
 
 function composeContentHttpClients({ overrides, observability }: Pick<ComposeMailHttpRequired, "overrides" | "observability">, _options = {}) {

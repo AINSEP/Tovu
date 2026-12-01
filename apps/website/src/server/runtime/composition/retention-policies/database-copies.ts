@@ -11,13 +11,13 @@ export interface DatabaseCopyPolicyRequired extends Pick<PruneMigrationCopiesReq
 
 /**
  * The `database-copies` retention policy (kind `old-copy`): old pre-migration copies beyond the newest
- * `keep` (default 5), only when the newest copy verifies, never a protected or held copy. Scheduled
+ * five, only when the newest copy verifies, never a protected or held copy. Scheduled
  * passes only `measure()`; `sweep()` runs on an owner-confirmed cleanup, on the same lane as publication.
- * @complexity measure O(n) lstat calls; sweep O(n log n) per folder with at most `limit` removals.
+ * @complexity measure O(n) lstat calls; sweep O(n log n) per folder with at most 20 removals.
  */
 export function createDatabaseCopyPolicy(
   required: DatabaseCopyPolicyRequired,
-  { keep = 5, limit = 20 }: { keep?: number; limit?: number } = {},
+  _optional: Record<string, never> = {},
 ): RetentionPolicy {
   const { opsDirs, verify, listProtected, mutex, fs, selectCopies, signal } = required;
   return {
@@ -40,7 +40,7 @@ export function createDatabaseCopyPolicy(
         if (signal.aborted) break;
         const result = await mutex.runExclusive({ opsDir, work: () => pruneMigrationCopies(
           { opsDir, verify, held: mutex.held, listProtected, fs, selectCopies },
-          { keep, limit: limit - removed, signal },
+          { keep: 5, limit: 20 - removed, signal },
         ) });
         removed += result.removed;
         freedBytes += result.freedBytes;

@@ -37,7 +37,7 @@ import { createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createNoopObservabilityPort } from "@jini-ai/core/contracts/observability";
 import { InMemoryPostRepo } from "#src/features/post/index";
 import { unhideIfRemoveThrows } from "@jini-ai/cms/trash/adapters/directory";
-import { REDIRECT_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/redirect";
+import { redirectTrashPorts } from "./site-deps/redirects.js";
 import { reportDirectoryRollbackFailure } from "#src/features/trash/index";
 import { THEME_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/theme";
 import { removeEntityWithoutBlocker } from "@jini-ai/cms/trash/site/remove-without-blocker";
@@ -272,20 +272,7 @@ function createMemoryRedirects(context: ReturnType<typeof createMemoryRuntime> &
   const { redirectRepo, trash, trashRepo, originRegistry, clock, idGen, outbox, bus, redirectHitSink } = context;
   const redirectsWriteDeps: RedirectsWriteDeps = {
     repo: redirectRepo,
-    remove: removeEntityWithoutBlocker({ remove: bindRemoveEntity({
-      trash: trash,
-      entityType: REDIRECT_ENTITY_TYPE
-    }) }),
-    // S7 (web-high fix plan 2026-09-24) — see `composition/deps.ts`'s identically-documented fields.
-    isInTrash: async (required) =>
-      (await trashRepo.findByEntity({ workspaceId: required.workspaceId, entityType: REDIRECT_ENTITY_TYPE, entityId: required.id })) !== null,
-    restore: (required) =>
-      trash.restore({
-        workspaceId: required.workspaceId,
-        entityType: REDIRECT_ENTITY_TYPE,
-        entityId: required.id,
-        at: required.at      }, {
-        actor: required.actor      }),
+    ...redirectTrashPorts({ trash, trashRepo }),
     db: redirectRepo,
     transaction: async (fn) => fn(),
     reservedSegments: RESERVED_SEGMENTS,

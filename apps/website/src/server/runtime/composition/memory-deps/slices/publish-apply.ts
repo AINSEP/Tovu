@@ -1,8 +1,6 @@
-import { bindForgetRemovedEntity, bindRemoveEntity, type InMemoryTrashRepo, type TrashPort } from "@jini-ai/cms/trash";
-import { POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
-import { removeEntityWithoutBlocker } from "@jini-ai/cms/trash/site/remove-without-blocker";
+import type { InMemoryTrashRepo, TrashPort } from "@jini-ai/cms/trash";
 import { createPublishContentApplyPort, type PublishContentApplyDeps } from "#src/features/publish-content/apply-port";
-import { buildContentPublishPorts } from "../../content-publish-ports.js";
+import { buildContentPublishPorts, buildPostPublishPorts } from "../../content-publish-ports.js";
 import { rescanThemes, type discoverAllBuiltInThemes } from "#src/features/theme/index";
 import type { InMemoryPostRepo } from "#src/features/post/index";
 import type { InMemoryVersionedMediaRepo } from "@jini-ai/cms/media";
@@ -16,7 +14,7 @@ import { stockThemesDir } from "#src/platform/site-dir/product-root";
 // The in-memory composition root's publish-content apply port. Hoisted out of the root's literal for the
 // reason the root documents: the apply loop must read and write the SAME in-memory stores the routes
 // expose, never a second disconnected instance. Both functions only assemble; every store comes in.
-// (The SQLite root builds the same port set over its own repos; sharing one factory waits on design 01.)
+// The post bindings are shared; each root retains its own theme directory and refresh callback.
 
 type ApplyPorts = PublishContentApplyDeps["ports"];
 
@@ -40,19 +38,7 @@ export interface MemoryPublishPortsInput {
 export function memoryPublishContentPorts(required: MemoryPublishPortsInput, _optional = {}): ApplyPorts {
   const { postRepo, trashRepo, trash, mediaRepo, assetBlobRepo, blobStore, mediaContentTypeStore, redirectsWriteDeps, menuRepo, navLocationBindingRepo, siteThemes, content } = required;
   return {
-    post: { reportRollbackError: (message: string, diagnostic: string) => console.error(message, diagnostic),
-      repo: postRepo,
-      forgetRemoved: bindForgetRemovedEntity({
-        repo: trashRepo,
-        entityType: POST_ENTITY_TYPE
-      }),
-      // S4 (publish-overwrite-live-plan-2026-09-24) — same binding `routeDeps.removePost` below
-      // uses; the post handler's `retire()` needs it to wrap `retirePostForReplacement`.
-      remove: removeEntityWithoutBlocker({ remove: bindRemoveEntity({
-        trash: trash,
-        entityType: POST_ENTITY_TYPE
-      }) }),
-    },
+    post: buildPostPublishPorts({ postRepo, trashRepo, trash }),
     media: { repo: mediaRepo, assetBlobRepo, blobStore, contentTypeStore: mediaContentTypeStore },
     redirect: redirectsWriteDeps,
     menu: { repo: menuRepo, bindingRepo: navLocationBindingRepo },
