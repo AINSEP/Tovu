@@ -110,17 +110,16 @@ function groupSample({ usages, sites, desktopPid, previous, at, totalMemoryBytes
 }, _options = {}): { snapshot: ResourcesSnapshot; history: PreviousSample } {
   const tree = usages.map((row) => ({ pid: row.pid, ppid: row.ppid, command: '' }));
   const available = usages.some((row) => row.pid === desktopPid);
-  const rows = usages;
-  const readings = new Map(rows.map((usage) => [usage.pid, cpuReading({ usage, previous, at })]));
+  const readings = new Map(usages.map((usage) => [usage.pid, cpuReading({ usage, previous, at })]));
   const claimed = new Set<number>();
   const groups = sites.map((site): ResourceGroup => {
     const pids = new Set(collectProcessTreePids({ processes: tree, rootPids: [site.pid] }));
-    const members = rows.filter((row) => pids.has(row.pid) && !claimed.has(row.pid));
+    const members = usages.filter((row) => pids.has(row.pid) && !claimed.has(row.pid));
     for (const row of members) claimed.add(row.pid);
     const processes = processRows({ usages: members, rootPid: site.pid, rootRole: 'site-server', readings });
     return { siteId: site.id, processes, ...metrics({ processes, available: members.some((row) => row.pid === site.pid), warningBytes: SITE_WARNING_BYTES }) };
   });
-  const appProcesses = processRows({ usages: rows.filter((row) => !claimed.has(row.pid)), rootPid: desktopPid, rootRole: 'app', readings });
+  const appProcesses = processRows({ usages: usages.filter((row) => !claimed.has(row.pid)), rootPid: desktopPid, rootRole: 'app', readings });
   const allProcesses = [...appProcesses, ...groups.flatMap((group) => group.processes)];
   return {
     snapshot: {
@@ -129,7 +128,7 @@ function groupSample({ usages, sites, desktopPid, previous, at, totalMemoryBytes
       app: { siteId: null, processes: appProcesses, ...metrics({ processes: appProcesses, available, warningBytes: Infinity }) },
       sites: groups,
     },
-    history: { at, processes: new Map(rows.map((row) => {
+    history: { at, processes: new Map(usages.map((row) => {
       const reading = readings.get(row.pid)!;
       return [row.pid, { cpuSeconds: row.cpuSeconds, high: reading.high }];
     })) },

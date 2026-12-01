@@ -184,4 +184,4 @@ const UNBUILT_SITE_TOOL_GATEWAY: SiteToolGateway = Object.freeze({
 });
 
 export { buildDesktopAgentTools, DESKTOP_TOOL_PREFIX, NAVIGABLE_SECTIONS, UNBUILT_SITE_TOOL_GATEWAY };
-export type { DesktopAgentToolDeps, SiteToolGateway, SiteToolSummary, TurnAddressee };
+export type { DesktopAgentToolDeps, SiteToolGateway, TurnAddressee };

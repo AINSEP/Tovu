@@ -20,7 +20,8 @@ import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 
-import { assertLoopbackAdminUrl, sitePartition, redeemBootSession, hasActiveSessionCookie, hasValidSession, ensureSiteSession, endSiteSession } from "./desktop-auth.ts";
+import { hasSessionCookie } from "@jini-ai/desktop-host/electron/session-bootstrap";
+import { assertLoopbackAdminUrl, sitePartition, redeemBootSession, hasValidSession, ensureSiteSession, endSiteSession } from "./desktop-auth.ts";
 import type { SessionRequestOptions as AuthRequestOptions } from "@jini-ai/desktop-host/electron/session-bootstrap";
 
 // --------------------------------------------------------------------------
@@ -163,10 +164,10 @@ test("refuses to put the token on the wire for a non-loopback admin url", async 
 });
 
 // --------------------------------------------------------------------------
-// hasActiveSessionCookie — the reuse-on-launch check
+// Shared cookie lookup — only a presence check; live reuse requires hasValidSession
 // --------------------------------------------------------------------------
 
-/** Minimal Electron `Session` stand-in exposing only what `hasActiveSessionCookie` reads. */
+/** Minimal Electron `Session` stand-in exposing only what `hasSessionCookie` reads. */
 function fakeSession(cookies: unknown[]) {
   const calls: { name: string }[] = [];
   return {
@@ -182,17 +183,17 @@ function fakeSession(cookies: unknown[]) {
 
 test("reports no active session when the partition's cookie jar is empty", async () => {
   const fake = fakeSession([]);
-  assert.equal(await hasActiveSessionCookie({ session: fake }), false);
+  assert.equal(await hasSessionCookie({ session: fake, cookieName: "tovu_session" }), false);
 });
 
 test("reports an active session when the partition already carries a tovu_session cookie", async () => {
   const fake = fakeSession([{ name: "tovu_session", value: "opaque" }]);
-  assert.equal(await hasActiveSessionCookie({ session: fake }), true);
+  assert.equal(await hasSessionCookie({ session: fake, cookieName: "tovu_session" }), true);
 });
 
 test("looks the cookie up by NAME only — a port-scoped filter would never match a reused partition", async () => {
   const fake = fakeSession([]);
-  await hasActiveSessionCookie({ session: fake });
+  await hasSessionCookie({ session: fake, cookieName: "tovu_session" });
   assert.deepEqual(fake.calls, [{ name: "tovu_session" }]);
 });
 

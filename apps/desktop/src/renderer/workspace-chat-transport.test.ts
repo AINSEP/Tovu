@@ -31,10 +31,10 @@ import type {
   WorkspaceChatEventMessage,
   WorkspaceChatReattachInput,
   WorkspaceChatRunSnapshot,
-  WorkspaceChatRunState,
   WorkspaceChatStartInput,
   WorkspaceChatStartResult,
 } from '../contracts/workspace-chat.js';
+import type { RunState } from '@jini-ai/protocol';
 import type { ChatMessage, ReattachRunOptions, RunHandlers, StartRunInput } from '@jini-ai/chat/core';
 import { RUN_PROTOCOL_VERSION } from '@jini-ai/protocol';
 import type { RunAgentPayload, RunEndPayload, RunErrorPayload, RunProtocolEvent } from '@jini-ai/protocol';
@@ -359,7 +359,7 @@ for (const [daemonState, chatStatus] of RUN_STATE_MAP) {
 
 test('fetchRunStatus passes a state outside the protocol vocabulary (a newer main) through as undefined', async () => {
   // IPC is untyped at runtime: a main that grew a new state must not be shown as some other status.
-  const futureState = 'paused' as unknown as WorkspaceChatRunState;
+  const futureState = 'paused' as unknown as RunState;
   const fake = createFakeBridge({ chatStatus: () => Promise.resolve({ runId: 'run-1', state: futureState }) });
   const transport = createWorkspaceChatTransport(fake.bridge);
   assert.equal(await transport.fetchRunStatus('run-1'), undefined);

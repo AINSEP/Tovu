@@ -14,9 +14,6 @@ import {
   parseRoutineBeacon, ROUTINE_BEACON_MAX_BYTES, ROUTINES_RELEASE_ENABLED, type RoutineBeacon,
 } from "@tovu/contracts/routines";
 
-/** Which sites the background boot may start. `none` turns the boot off without touching the flag. */
-export type RoutineBootPolicy = "registered-enabled-except-withdrawn" | "none";
-
 /** One structured log line; the boot never shows a dialog, so these are the only failure surface. */
 export type RoutineBootLogEntry = Readonly<{
   event: "routine-beacon-unreadable" | "routine-site-start-failed"; siteDir: string; error: string;
@@ -34,7 +31,6 @@ export interface RoutineSitesDeps {
   /** True once the operator stopped this site during this session. */
   isWithdrawn: (input: { siteDir: string }) => boolean;
   log: (entry: RoutineBootLogEntry) => void;
-  policy?: RoutineBootPolicy;
 }
 
 /** Why two: a site boot is CPU and disk heavy (migrations, bundle warm-up); two overlaps the I/O
@@ -90,8 +86,7 @@ async function considerSite({ siteDir, deps, started }: { siteDir: string; deps:
 
 /**
  * Starts every registered site with enabled routines, at most {@link START_CONCURRENCY} at a time.
- * Does nothing unless the release flag (default {@link ROUTINES_RELEASE_ENABLED}) is on and the
- * policy is the default `registered-enabled-except-withdrawn`.
+ * Does nothing unless the release flag (default {@link ROUTINES_RELEASE_ENABLED}) is on.
  * @returns the site dirs actually started, in completion order.
  * @complexity O(n) in registered sites; each beacon read is bounded to {@link ROUTINE_BEACON_MAX_BYTES}.
  */
@@ -99,9 +94,8 @@ export async function startRoutineSites(
   deps: RoutineSitesDeps,
   { releaseEnabled = ROUTINES_RELEASE_ENABLED }: { releaseEnabled?: boolean } = {},
 ): Promise<{ started: string[] }> {
-  const policy = deps.policy ?? "registered-enabled-except-withdrawn";
   const started: string[] = [];
-  if (!releaseEnabled || policy !== "registered-enabled-except-withdrawn") return { started };
+  if (!releaseEnabled) return { started };
   const queue = (await deps.listSites()).map((site) => site.siteDir);
   const worker = async (): Promise<void> => {
     for (let siteDir = queue.shift(); siteDir !== undefined; siteDir = queue.shift()) {

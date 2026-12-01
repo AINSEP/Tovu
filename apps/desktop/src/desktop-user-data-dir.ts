@@ -66,4 +66,3 @@ function resolveDesktopUserDataDir(options: ResolveDesktopUserDataDirOptions = {
 }
 
 export { DESKTOP_APP_NAME, resolveDesktopUserDataDir };
-export type { ResolveDesktopUserDataDirOptions };
