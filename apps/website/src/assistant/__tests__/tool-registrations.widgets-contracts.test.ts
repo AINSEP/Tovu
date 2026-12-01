@@ -56,8 +56,7 @@ const PRINCIPAL_ID = "principal-under-test";
 const NOW = "2026-07-29T00:00:00.000Z";
 const HOST_CONTENT_TYPE = "article";
 
-function fakeRouteDeps(options: { allow?: boolean } = {}) {
-  const allow = options.allow ?? true;
+function fakeRouteDeps() {
   const widgetTrash = memoryWidgetTrash();
   const entryRepo = widgetTrash.entryRepo;
   const contentTypeRepo = new InMemoryContentTypeRepo();
@@ -80,7 +79,8 @@ function fakeRouteDeps(options: { allow?: boolean } = {}) {
     removeWidget: widgetTrash.remove,
     authorize: async (params: Record<string, unknown>) => {
       authorizeCalls.push(params);
-      return allow ? { allowed: true, reason: "matched" } : { allowed: false, reason: "insufficient_permission" };
+      // Permission refusals are exercised by the sibling authorization suite.
+      return { allowed: true, reason: "matched" };
     },
   };
 
@@ -433,4 +433,41 @@ test("widgets_reorder_embeds persists the requested order of two distinct widget
   assert.deepEqual(content.map(node => node.attrs.widgetEntryId), [second.id, first.id]);
   assert.equal(new Set(content.map(node => node.attrs.placementId)).size, 2);
   assert.deepEqual((await entryRefsRepo.findBySource({ workspaceId: WORKSPACE_ID, sourceEntryId: host.id })).map(ref => ref.targetId), [second.id, first.id]);
+});
+
+test("removing a shared widget embed from one host preserves the other host and its references", async () => {
+  const { deps, entryRepo, entryRefsRepo } = fakeRouteDeps();
+  const instance = await seedInstance(deps, "Shared note");
+  const first = await makeHostEntry(deps);
+  const second = await makeHostEntry(deps);
+  assert.notEqual(first.id, second.id);
+
+  const insertedFirst = await wired("widgets_insert_embed", deps).handler(executionContext({
+    hostEntryId: first.id, baseVersion: first.version, widgetEntryId: instance.id,
+  })) as { entryVersion: number; placementId: string };
+  const insertedSecond = await wired("widgets_insert_embed", deps).handler(executionContext({
+    hostEntryId: second.id, baseVersion: second.version, widgetEntryId: instance.id,
+  })) as { entryVersion: number; placementId: string };
+  assert.notEqual(insertedFirst.placementId, insertedSecond.placementId);
+  const secondBefore = structuredClone(await entryRepo.findById({ workspaceId: WORKSPACE_ID, id: second.id }));
+  assert.ok(secondBefore);
+  assert.deepEqual(secondBefore.bodyJson, { type: "doc", content: [{ type: "widgetEmbed", attrs: {
+    widgetEntryId: instance.id, placementId: insertedSecond.placementId,
+  } }] });
+  assert.deepEqual((await entryRefsRepo.findBySource({ workspaceId: WORKSPACE_ID, sourceEntryId: first.id })).map(ref => ref.targetId), [instance.id]);
+  assert.deepEqual((await entryRefsRepo.findBySource({ workspaceId: WORKSPACE_ID, sourceEntryId: second.id })).map(ref => ref.targetId), [instance.id]);
+
+  const removed = await wired("widgets_remove_embed", deps).handler(executionContext({
+    hostEntryId: first.id, baseVersion: insertedFirst.entryVersion, placementId: insertedFirst.placementId,
+  })) as { entryId: string; entryVersion: number };
+
+  assert.deepEqual(removed, { entryId: first.id, entryVersion: insertedFirst.entryVersion + 1 });
+  const firstAfter = await entryRepo.findById({ workspaceId: WORKSPACE_ID, id: first.id });
+  assert.ok(firstAfter);
+  assert.deepEqual(firstAfter.bodyJson, { type: "doc", content: [] });
+  assert.deepEqual(await entryRefsRepo.findBySource({ workspaceId: WORKSPACE_ID, sourceEntryId: first.id }), []);
+  assert.deepEqual(await entryRepo.findById({ workspaceId: WORKSPACE_ID, id: second.id }), secondBefore);
+  const secondRefs = await entryRefsRepo.findBySource({ workspaceId: WORKSPACE_ID, sourceEntryId: second.id });
+  assert.deepEqual(secondRefs.map(ref => ({ targetId: ref.targetId, sourceKind: ref.sourceKind })),
+    [{ targetId: instance.id, sourceKind: "widget-embed" }]);
 });

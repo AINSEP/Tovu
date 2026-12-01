@@ -292,3 +292,24 @@ test("every wired widgets tool declares a widgets.* permission — never an unre
     assert.match(catalogEntry(toolId).authorization.permission, /^widgets\./);
   }
 });
+
+test("a denied widget create on an empty workspace cannot seed widget content types or entries", async () => {
+  const { deps, entryRepo, authorizeCalls } = fakeRouteDeps({ allow: false });
+  assert.deepEqual(await deps.contentTypeRepo.listByWorkspace({ workspaceId: WORKSPACE_ID }), []);
+  const beforeEntries = structuredClone(await entryRepo.listByWorkspace({ workspaceId: WORKSPACE_ID }));
+  assert.deepEqual(beforeEntries, []);
+
+  await assert.rejects(
+    () => wired("widgets_create_instance", deps).handler(executionContext({ widgetType: "text", title: "Denied", config: { body: "Must not persist" } })),
+    (error: unknown) => {
+      assert.ok(error instanceof ToolInputError);
+      assert.equal(error.message, `WIDGETS_FORBIDDEN: principal '${PRINCIPAL_ID}' lacks permission 'widgets.create' (insufficient_permission)`);
+      return true;
+    },
+  );
+
+  assert.deepEqual(authorizeCalls.map(({ principalId, workspaceId, permission }) => ({ principalId, workspaceId, permission })),
+    [{ principalId: PRINCIPAL_ID, workspaceId: WORKSPACE_ID, permission: "widgets.create" }]);
+  assert.deepEqual(await entryRepo.listByWorkspace({ workspaceId: WORKSPACE_ID }), beforeEntries);
+  assert.deepEqual(await deps.contentTypeRepo.listByWorkspace({ workspaceId: WORKSPACE_ID }), []);
+});
