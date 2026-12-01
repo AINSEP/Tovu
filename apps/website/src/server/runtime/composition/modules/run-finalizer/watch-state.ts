@@ -1,7 +1,9 @@
 import { checkpointProgress, isTerminalRunStatus, type ChatMessage } from "@jini-ai/chat/core";
 
 import type { ChatRunLedger } from "#src/assistant/index";
-import { isDaemonRunId, runContentFromEvents, type RunFrameCarry } from "#src/contracts/core/assistant-run-events";
+import { isDaemonRunId } from "#src/contracts/core/assistant-run-events";
+import { runContentFromEvents } from "@jini-ai/chat/core/run-events";
+import type { RunFrameCarry } from "@jini-ai/core/contracts/site/core-run-events";
 
 import type { RunDaemonClient } from "../run-daemon-http-client.js";
 import { approximateJsonBytes } from "@jini-ai/chat/core/durable-runs/run-finalizer";
@@ -100,6 +102,6 @@ export function interruptionEvents({ watch }: { watch: Watch }, _optional = {}):
   // Storage coalesces text deltas. Equal event counts can still mean a shorter replay prefix,
   // so both text length and event count must catch up before replacing the retained checkpoint.
   return watch.events.length >= watch.retainedEvents.length &&
-    runContentFromEvents(watch.events).length >= runContentFromEvents(watch.retainedEvents).length
+    runContentFromEvents({ events: watch.events }).length >= runContentFromEvents({ events: watch.retainedEvents }).length
     ? watch.events : watch.retainedEvents;
 }

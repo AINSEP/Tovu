@@ -1,7 +1,7 @@
 import { createRunCheckpointer, type RunCheckpointer, type RunLogPort, type RunTimerPort } from "@jini-ai/chat/core/durable-runs/run-finalizer";
 
 import type { ChatRunLedger } from "#src/assistant/index";
-import { runContentFromEvents, runEventsForSave } from "#src/contracts/core/assistant-run-events";
+import { runContentFromEvents, runEventsForSave } from "@jini-ai/chat/core/run-events";
 
 import type { Watch } from "./watch-state.js";
 
@@ -29,7 +29,7 @@ export type Checkpointer = RunCheckpointer<Watch>;
 /** @complexity O(1) to build; each frame costs what the engine checkpointer documents. */
 export function createCheckpointer(ports: CheckpointerPorts, _optional = {}): Checkpointer {
   return createRunCheckpointer({ ports: {
-    project: ({ events }, _options = {}) => ({ content: runContentFromEvents(events), events: runEventsForSave(events) }),
+    project: ({ events }, _options = {}) => ({ content: runContentFromEvents({ events }), events: runEventsForSave({ events }) }),
     ledger: {
       checkpoint: ({ watch, content, events }, _options = {}) => ports.ledger.checkpoint(
         { conversationId: watch.conversationId, messageId: watch.messageId, runId: watch.runId, content, events },

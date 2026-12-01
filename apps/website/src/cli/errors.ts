@@ -3,7 +3,6 @@ import { PluginInstallError } from "@jini-ai/plugins/host/node";
 
 import {
   InitDirNotEmptyError,
-  InternalError,
   SiteCorruptError,
   SiteDirInvalidError,
   SiteNewerThanRuntimeError,
@@ -30,11 +29,8 @@ import { ExportOutputNotEmptyError } from "@jini-ai/devops/static-export";
 
 /** `PORT_IN_USE` (exit 1) — the HTTP listener's `EADDRINUSE`, the one CLI-layer-native error this file itself declares (errors.spec.md: "Produced By: HTTP listener EADDRINUSE"). */
 export class PortInUseError extends Error {
-  public readonly port: number;
-
-  constructor({ message, port }: { message: string; port: number }) {
+  constructor({ message }: { message: string }) {
     super(message);
-    this.port = port;
     this.name = "PortInUseError";
   }
 }
@@ -136,9 +132,6 @@ const COMMANDER_SUCCESS_CODES = new Set(["commander.helpDisplayed", "commander.h
  * would have pushed it over. Behavior is unchanged — same classes, same codes, and the classes are
  * mutually exclusive (none extends another), so the split cannot reorder any outcome.
  *
- * `InternalError` is deliberately NOT here: it stays in the caller's own final position, immediately
- * before the "any uncaught error" fallback it shares an exit code with.
- *
  * @returns the outcome, or `undefined` when `err` is not one of these — never a partial match.
  * @complexity O(1) — a fixed sequence of `instanceof` checks.
  */
@@ -196,7 +189,6 @@ const CODED_ERRORS: ReadonlyArray<{ type: abstract new (...args: never[]) => Err
   { type: ExportOutputNotEmptyError, code: "EXPORT_OUTPUT_NOT_EMPTY" },
   { type: ExportIncompleteError, code: "EXPORT_INCOMPLETE" },
   { type: ExportBlockedPendingRecoveryError, code: "EXPORT_BLOCKED_PENDING_RECOVERY" },
-  { type: InternalError, code: "INTERNAL" },
 ];
 
 function mapCodedError({ err }: { err: unknown }, _options: Record<string, never> = {}): CliOutcome | undefined {

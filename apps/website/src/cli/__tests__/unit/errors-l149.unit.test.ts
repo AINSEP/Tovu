@@ -22,7 +22,7 @@ for (const [error, code, exitCode] of [
   [new PluginInstallError("PLUGIN_REFUSED", "detail"), "PLUGIN_REFUSED", 2],
   [new ValidationError({ message: "detail" }), "VALIDATION", 2], [new InitDirNotEmptyError({ message: "detail" }), "INIT_DIR_NOT_EMPTY", 3],
   [new SiteDirInvalidError({ message: "detail" }), "SITE_DIR_INVALID", 3], [new SiteNewerThanRuntimeError({ message: "detail" }), "SITE_NEWER_THAN_RUNTIME", 4],
-  [new SiteCorruptError({ message: "detail" }), "SITE_CORRUPT", 5], [new PortInUseError({ message: "detail", port: 3000 }), "PORT_IN_USE", 1],
+  [new SiteCorruptError({ message: "detail" }), "SITE_CORRUPT", 5], [new PortInUseError({ message: "detail" }), "PORT_IN_USE", 1],
   [new ExportOutputNotEmptyError("detail"), "EXPORT_OUTPUT_NOT_EMPTY", 3],
   [new ExportIncompleteError({ message: "detail" }), "EXPORT_INCOMPLETE", 6], [new ExportBlockedPendingRecoveryError({ message: "detail" }), "EXPORT_BLOCKED_PENDING_RECOVERY", 7],
   [new InternalError({ message: "detail" }), "INTERNAL", 1], [new Error("detail"), "INTERNAL", 1], ["detail", "INTERNAL", 1],

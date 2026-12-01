@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  asString, isDaemonRunId, parseFrame, parseUsageEvent, readSseFrames, readTerminalOutcome,
-  readTerminalReason, runContentFromEvents, runEventsForSave, terminalFailureError,
-  terminalOutcomeNotice, terminalReasonNotice, translateRunAgentPayload, translateRunFrame,
-  type RunFrameCarry,
-} from "../../assistant-run-events.js";
+import { isDaemonRunId, terminalOutcomeNotice, terminalReasonNotice, translateRunFrame } from "../../assistant-run-events.js";
+import { asString, parseFrame, parseUsageEvent, readSseFrames, readTerminalOutcome, readTerminalReason, runContentFromEvents, runEventsForSave, terminalFailureError, translateRunAgentPayload } from "@jini-ai/chat/core/run-events";
+import type { RunFrameCarry } from "@jini-ai/core/contracts/site/core-run-events";
 
 /**
  * @file The run stream → chat event translation, for what the live activity line needs and what the
@@ -24,15 +21,15 @@ function stdoutFrame(lines: readonly unknown[]): string {
 }
 
 test("asString preserves text, serializes structured values and renders null as empty text", () => {
-  assert.equal(asString({ v: "hello" }), "hello");
-  assert.equal(asString({ v: { answer: 42 } }), '{"answer":42}');
-  assert.equal(asString({ v: null }), "");
+  assert.equal(asString({ value: "hello" }), "hello");
+  assert.equal(asString({ value: { answer: 42 } }), '{"answer":42}');
+  assert.equal(asString({ value: null }), "");
 });
 
 test("parseUsageEvent preserves numeric usage without coercing missing or malformed fields", () => {
-  assert.deepEqual(parseUsageEvent({ type: "usage", usage: { input_tokens: 7, output_tokens: 11 }, costUsd: 0.25 }),
+  assert.deepEqual(parseUsageEvent({ payload: { type: "usage", usage: { input_tokens: 7, output_tokens: 11 }, costUsd: 0.25 } }),
     { kind: "usage", inputTokens: 7, outputTokens: 11, costUsd: 0.25 });
-  assert.deepEqual(parseUsageEvent({ type: "usage", usage: { input_tokens: "7" } }), { kind: "usage" });
+  assert.deepEqual(parseUsageEvent({ payload: { type: "usage", usage: { input_tokens: "7" } } }), { kind: "usage" });
 });
 
 test("terminal notices use Tovu's actionable copy and keep failures distinct from cancellation", () => {
@@ -65,7 +62,7 @@ test("SSE helpers preserve named frames across chunk boundaries", async () => {
     },
   });
   const frames = [];
-  for await (const frame of readSseFrames(body)) frames.push(frame);
+  for await (const frame of readSseFrames({ body })) frames.push(frame);
   assert.deepEqual(frames, [{ event: "agent", data: "hello" }, { event: "message", data: "done" }]);
   assert.equal(body.locked, false);
 });
@@ -117,16 +114,16 @@ test("translateRunFrame: stream_event echo lines are dropped from raw; other lin
 });
 
 test("translateRunAgentPayload: tool_input_delta is not kept as an event (it duplicates the tool_use input)", () => {
-  assert.equal(translateRunAgentPayload({ type: "tool_input_delta", id: "t", name: "x", delta: "{\"a\"" }), null);
+  assert.equal(translateRunAgentPayload({ payload: { type: "tool_input_delta", id: "t", name: "x", delta: "{\"a\"" } }), null);
 });
 
 test("runContentFromEvents: a working note before a tool call is not glued onto the answer", () => {
-  const content = runContentFromEvents([
+  const content = runContentFromEvents({ events: [
     { kind: "text", text: "Need project id. Find list_projects." },
     { kind: "tool_use", id: "t1", name: "mcp__supabase__list_projects", input: {} },
     { kind: "tool_result", toolUseId: "t1", content: "[]", isError: false },
     { kind: "text", text: "`test_table` now exists." },
-  ]);
+  ] });
   assert.equal(content, "Need project id. Find list_projects.\n\n`test_table` now exists.");
 });
 
@@ -152,7 +149,7 @@ test("runEventsForSave: streamed text deltas are saved as one text event, conten
     { kind: "text", text: " 6 posts." },
     { kind: "usage", outputTokens: 9 },
   ] as const;
-  const saved = runEventsForSave(events);
+  const saved = runEventsForSave({ events });
   assert.deepEqual(saved, [
     { kind: "text", text: "Checking." },
     { kind: "tool_use", id: "t1", name: "search_tools", input: {} },
@@ -160,5 +157,5 @@ test("runEventsForSave: streamed text deltas are saved as one text event, conten
     { kind: "text", text: "Here are your 6 posts." },
     { kind: "usage", outputTokens: 9 },
   ]);
-  assert.equal(runContentFromEvents(saved), runContentFromEvents(events));
+  assert.equal(runContentFromEvents({ events: saved }), runContentFromEvents({ events }));
 });

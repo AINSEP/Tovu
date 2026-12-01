@@ -1,4 +1,4 @@
-import { postJsonToDaemon, readPromptFromFlags } from "@jini-ai/cli";
+import { postJsonToDaemon, readPromptFromFlags, parseRequestObject } from "@jini-ai/cli";
 import { parseSiteImportInput } from "@jini-ai/devops/backup/site/import-backend";
 import { ValidationError } from "#src/platform/site-dir/index";
 import { isLoopbackHost } from "@jini-ai/devops/local-dev";
@@ -17,7 +17,7 @@ export async function runImportSiteCommand(required: { server: string; workspace
   const server = parseImportServer({ value: required.server });
   if (!required.workspaceId) throw new ValidationError({ message: "import: --workspace is required." });
   const text = await readPromptFromFlags({ flags: { "prompt-file": "-" } }, { maxBytes: 16 * 1024, readStdin: optional.readRequest });
-  const raw = parseImportRequest({ text });
+  const raw = parseRequestObject({ text }, { invalid: () => new ValidationError({ message: "import: stdin must contain one JSON request object." }) });
   const { authorization, ...input } = raw;
   if (typeof authorization !== "string" || !/^Bearer [^\r\n]{1,4096}$/.test(authorization)) throw new ValidationError({ message: "import: provide a Bearer API-key authorization in stdin JSON. Never provide an owner password." });
   const parsed = parseSiteImportInput({ input });
@@ -39,15 +39,4 @@ function parseImportServer({ value }: { value: string }, _options: Record<string
 function isImportProtocolAllowed({ server }: { server: URL }, _options: Record<string, never> = {}): boolean {
   const hostname = server.hostname.replace(/^\[|\]$/g, "");
   return server.protocol === "https:" || Boolean(server.protocol === "http:" && isIP(hostname) && isLoopbackHost({ host: hostname }));
-}
-
-function parseImportRequest({ text }: { text: string | null }, _options: Record<string, never> = {}): Record<string, unknown> {
-  let raw: Record<string, unknown>;
-  try {
-    // `readPromptFromFlags` with `prompt-file: "-"` always yields the stdin text; a missing value
-    // would stringify to non-JSON or `null` and fail the shape check below, never parse as a request.
-    raw = JSON.parse(String(text)) as Record<string, unknown>;
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("shape");
-  } catch { throw new ValidationError({ message: "import: stdin must contain one JSON request object." }); }
-  return raw;
 }

@@ -1,7 +1,8 @@
 import type { Page, Request, Route } from "@playwright/test";
 import type { ChatMessage } from "@jini-ai/chat/core";
 import { assistantContentFromEvents } from "@jini-ai/chat/core";
-import { translateRunAgentPayload, type RunAgentPayload } from "../../../apps/website/src/contracts/core/assistant-run-events.js";
+import { translateRunAgentPayload } from "@jini-ai/chat/core/run-events";
+import type { RunAgentPayload } from "@jini-ai/core/contracts/site/core-run-events";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
 const RUN_ID = "journey-run-1";
@@ -44,7 +45,7 @@ export async function stubPendingRun(
     message: undefined as ChatMessage | undefined,
     conversationId: undefined as string | undefined,
   };
-  const events = payloads.map(translateRunAgentPayload).filter((event): event is AgentEvent => event !== null);
+  const events = payloads.map(payload => translateRunAgentPayload({ payload })).filter((event): event is AgentEvent => event !== null);
   await page.route(
     (url) => url.pathname.endsWith("/api/runs"),
     createRunStartHandler(stub, state, events),
@@ -105,7 +106,7 @@ function createMidRunMessageHandler({ stub, state, frames, stream, streamFrames 
     // The daemon checkpoints user_message inside the active answer; a 202 alone never renders it.
     // Keep recovery in sync, using the same translator as the initial run events.
     const payload: Payload = { type: "user_message", id: `journey-mid-run-${stub.midRunMessages.length}`, text: input.text };
-    const event = translateRunAgentPayload(payload);
+    const event = translateRunAgentPayload({ payload });
     if (state.message && event) {
       const nextEvents = [...(state.message.events ?? []), event];
       state.message = { ...state.message, events: nextEvents, content: assistantContentFromEvents({ events: nextEvents }) };

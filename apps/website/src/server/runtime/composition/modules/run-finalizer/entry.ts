@@ -13,7 +13,7 @@ import { createNodeSupervisorScheduler } from "@jini-ai/sidecar/supervisor/node"
 
 import { agentCarriesOwnMemory } from "#src/assistant/agent-session-preset";
 import { type ChatRunLedger, type RunSettlement } from "#src/assistant/index";
-import { runContentFromEvents, runEventsForSave } from "#src/contracts/core/assistant-run-events";
+import { runContentFromEvents, runEventsForSave } from "@jini-ai/chat/core/run-events";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { verifyAttemptChildDead } from "#src/server/inbound/assistant/attempt-process-identity";
 
@@ -169,8 +169,8 @@ async function settle(
     messageId: watch.messageId,
     runId: watch.runId,
     status,
-    content: runContentFromEvents(events),
-    events: runEventsForSave(events),
+    content: runContentFromEvents({ events }),
+    events: runEventsForSave({ events }),
     endedAt: ports.now(),
   });
 }
@@ -178,7 +178,7 @@ async function settle(
 async function recoverWatch({ ports, watch, trigger }: { ports: HandOffPorts; watch: Watch; trigger: RecoveryTrigger }, _optional = {}): Promise<void> {
   const events = interruptionEvents({ watch });
   stopWatch({ watch });
-  await ports.ledger.checkpoint({ ...watch, content: runContentFromEvents(events), events: runEventsForSave(events) });
+  await ports.ledger.checkpoint({ ...watch, content: runContentFromEvents({ events }), events: runEventsForSave({ events }) });
   if (!ports.recovery) {
     // Only a fresh status 404 selects "stream". Reconnect/deadline exhaustion is uncertain;
     // without durable recovery's budget and session quarantine, retain this run's saved row.
