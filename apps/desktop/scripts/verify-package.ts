@@ -30,7 +30,8 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { VERIFIED_PREFIXES, bundledNpmFailures, formatMismatchReport, isEmptyVerification, verifyAsarAgainstSource } from "../src/asar-verify.ts";
+import { isEmptyVerification } from "@jini-ai/devops/packaging/electron";
+import { VERIFIED_PREFIXES, bundledNpmFailures, formatMismatchReport, verifyAsarAgainstSource } from "../src/asar-verify.ts";
 import { packagedPtyHelperFailures } from "@jini-ai/desktop-host/shell/pty-helpers";
 import { runVerifyPackage, resolveAsarPath } from "../src/verify-package-cli.ts";
 import { closureCheckExitCode } from "../src/closure-check-result.ts";

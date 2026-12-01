@@ -29,11 +29,6 @@ import { subscribeToSettingsChanges as subscribe } from "@jini-ai/admin/browser/
 import { adminStreamActivity, type StreamActivity } from "@jini-ai/admin/shell/lib/stream-activity";
 import { adminBrowserStreamPorts } from "./shell-collaborators";
 
-function eventsUrl({ workspaceId }: { workspaceId: string }, _options = {}): string {
-  return `/api/admin/v1/workspaces/${encodeURIComponent(workspaceId)}/settings/events?themePreview=1`;
-}
-
-
 /**
  * Shares the change feed for this workspace/principal across tabs and returns a disposer.
  * Existing hook consumers share this workspace-scoped subscription.
@@ -63,8 +58,7 @@ export function subscribeToSettingsChanges({ workspaceId }: { workspaceId: strin
     urlFor: ({ workspaceId, cursor, supplementalRevision }) => {
       const afterRevision = cursor ? "&afterRevision=" + encodeURIComponent(cursor) : "";
       const themeRevisionParam = supplementalRevision ? "&themeRevision=" + encodeURIComponent(supplementalRevision) : "";
-      const resume = afterRevision + themeRevisionParam;
-      return eventsUrl({ workspaceId }) + resume;
+      return `/api/admin/v1/workspaces/${encodeURIComponent(workspaceId)}/settings/events?themePreview=1${afterRevision}${themeRevisionParam}`;
     },
   }, { supplemental: {
     event: "theme-preview-refresh",

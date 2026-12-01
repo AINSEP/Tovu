@@ -124,9 +124,7 @@ interface Serializer {
   run<T>(required: { key: string; fn: () => T | PromiseLike<T> }, optional?: {}): T | PromiseLike<T>;
 }
 
-/** {@link handleCreate}'s input — mirrors `contracts/project.ts`'s `CreateSiteInput`, kept local for
- *  the same reason {@link SITE_IPC_CHANNELS} is inlined rather than imported: see this file's
- *  header. */
+/** Main validates raw token input; the renderer's create contract already assumes a typed map. */
 export interface CreateSiteInput {
   displayName: string;
   adminPassword?: string;
@@ -139,12 +137,6 @@ export interface CreateSiteInput {
 export interface RenameSiteInput {
   id?: string;
   name?: string;
-}
-
-/** {@link handleOpenExternal}'s input — mirrors `contracts/project.ts`'s `OpenSiteSurfaceInput`. */
-export interface OpenSiteSurfaceInput {
-  siteId: string;
-  view: "site" | "admin";
 }
 
 /** {@link handleCreate}/{@link rescanSites}'s own `adoptSiteDir` shape — loosened from

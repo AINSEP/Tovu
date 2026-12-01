@@ -111,15 +111,6 @@ export interface CreateSiteInput {
   agentPluginTokens?: Record<string, string>;
 }
 
-/** One service "+ Create website" can offer a token field for — a bundled Agent Plugin that takes a
- *  pasted access token. See `SITE_IPC_CHANNELS.tokenSignInPlugins`. */
-export interface TokenSignInPlugin {
-  pluginId: string;
-  displayName: string;
-  /** Where the person creates a token (the plugin's own tokens page). */
-  helpUrl: string;
-}
-
 /** `createSite`'s answer: the new record, plus what happened to any tokens given with it. */
 /** See `SITE_IPC_CHANNELS.importArchive`. */
 export type ImportArchiveInput = { file: string } | { url: string } | { pick: true };
@@ -172,7 +163,7 @@ export interface SiteFolders {
 /** Renderer may choose placement; filesystem paths come only from main-owned native pickers. */
 export type SiteSettingsPatch = { databases: "inSite" | "appData" };
 
-export const SITE_IPC_CHANNELS = {
+export const SITE_IPC_CHANNELS = Object.freeze({
   list: 'runner:sites:list',
   create: 'runner:sites:create',
   /** Read-only destination preview; Create recomputes it before initialization. */
@@ -297,11 +288,11 @@ export const SITE_IPC_CHANNELS = {
   locate: 'runner:sites:locate',
   /**
    * The services "+ Create website" can offer an optional access-token field for
-   * ({@link TokenSignInPlugin}[], from `tovu agent-plugins token-sign-in`). Never rejects: a failure
+   * (`TokenSignInPlugin`[], from `tovu agent-plugins token-sign-in`). Never rejects: a failure
    * is an empty list, and the form then offers no services.
    */
   tokenSignInPlugins: 'runner:sites:token-sign-in-plugins',
-} as const;
+} as const);
 
 /** Replace this shell sender's complete open-tab list, including hidden and unloaded tabs. */
 export const SITE_PRESENCE_CHANNEL = 'runner:sites:presence';

@@ -3,9 +3,9 @@ import { ensureIndependentSiteIdentity } from "./site-directory-identity.ts";
 import { classifySiteDirSafely, SITE_IDENTITY_MARKER } from "./site-dir-store.ts";
 
 import fsp from "node:fs/promises";
-import { PROJECT_NOT_OPEN_MESSAGE } from "./contracts/project.ts";
+import { PROJECT_NOT_OPEN_MESSAGE, type OpenSiteSurfaceInput } from "./contracts/project.ts";
 import { readTrackedSites } from "./tracked-sites.ts";
-import { type OpenSiteSurfaceInput, type ProjectIpcDeps, type SiteTransitionsLike } from "./project-ipc.types.ts";
+import { type ProjectIpcDeps, type SiteTransitionsLike } from "./project-ipc.types.ts";
 import { buildSiteRecord, type SharedRunning } from "./project-ipc.records.ts";
 
 

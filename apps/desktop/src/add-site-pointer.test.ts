@@ -19,7 +19,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { AddSitePointerError, addSitePointer, normalizeSiteDirPath } from "./add-site-pointer.ts";
+import { AddSitePointerError, addSitePointer } from "./add-site-pointer.ts";
 import { SITE_ORIGIN, sitesFilePath, readTrackedSites, trackSite, untrackSite } from "./tracked-sites.ts";
 import { STATE_FILE_NAME, classifySiteDir } from "./site-dir-store.ts";
 
@@ -276,6 +276,10 @@ test("addSitePointer does not touch the recently-opened list", () => {
   assert.equal(fs.existsSync(path.join(userData, STATE_FILE_NAME)), false);
 });
 
-test("normalizeSiteDirPath leaves an absolute path absolute and ignores cwd", () => {
-  assert.equal(normalizeSiteDirPath({ rawSiteDir: "/sites/a", cwd: "/elsewhere" }), path.resolve("/sites/a"));
+test("addSitePointer leaves an absolute path absolute and ignores cwd", () => {
+  const siteDir = siteFixture();
+  const projectsPath = sitesFilePath({ userDataDir: tempDir() });
+  const result = addSitePointer({ beforeAddedRows: () => {}, siteDir, projectsPath, cwd: "/elsewhere" });
+  assert.equal(result.siteDir, path.resolve(siteDir));
+  assert.equal(readTrackedSites({ projectsPath })[0]?.siteDir, path.resolve(siteDir));
 });

@@ -6,6 +6,7 @@ import { useCachedLoader, useFetchMutation, useFetchQuery } from '@jini-ai/ui/fe
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useContext, type ReactNode } from 'react';
 import { FetchQueryProvider } from '../provider';
+import { FetchQueryProvider as TestFetchQueryProvider } from '@/__tests__/fetch-query-provider.test-helper';
 import { AdminFetchQueryAdapterContext } from '@jini-ai/admin/shell/lib/fetch-query/adapter-context';
 
 describe('admin TanStack provider composition', () => {
@@ -14,7 +15,7 @@ describe('admin TanStack provider composition', () => {
 
   it.each(['tanstack', 'builtin'] as const)('allows same-origin reads and writes with navigator offline using %s', async adapter => {
     vi.stubGlobal('navigator', { onLine: false });
-    const selectedWrapper = ({ children }: { children: ReactNode }) => <FetchQueryProvider adapter={adapter}>{children}</FetchQueryProvider>;
+    const selectedWrapper = ({ children }: { children: ReactNode }) => <TestFetchQueryProvider adapter={adapter}>{children}</TestFetchQueryProvider>;
     let reads = 0;
     const { result } = renderHook(() => ({
       query: useFetchQuery({ key: ['offline-local-read'], fetch: async () => { reads++; return 'Local server responded'; } }),
@@ -68,7 +69,7 @@ describe('admin TanStack provider composition', () => {
   });
 
   it.each(['tanstack', 'builtin'] as const)('reports the actual selected %s provider without vendor detection', async adapter => {
-    const selectedWrapper = ({ children }: { children: ReactNode }) => <FetchQueryProvider adapter={adapter}>{children}</FetchQueryProvider>;
+    const selectedWrapper = ({ children }: { children: ReactNode }) => <TestFetchQueryProvider adapter={adapter}>{children}</TestFetchQueryProvider>;
     const { result } = renderHook(() => ({
       adapter: useContext(AdminFetchQueryAdapterContext),
       query: useFetchQuery({ key: ['selected-provider'], fetch: async () => adapter }),

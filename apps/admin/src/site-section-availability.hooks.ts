@@ -5,7 +5,7 @@ import type { AdminUser } from "@jini-ai/core/contracts/site/user-management-rea
 import { useSitesSnapshot } from "@jini-ai/admin/screens/sites/use-sites-snapshot.hooks";
 import { SITES_LISTING } from "./features/sites/hooks/sites-dependencies.hooks";
 import { useEffect, useState } from "react";
-import type { AdminNavGroup, AdminNavItem } from "@jini-ai/core/contracts/site/nav";
+import type { AdminNavGroup } from "@jini-ai/core/contracts/site/nav";
 
 /**
  * @file Whether this admin client has a Sites section at all, and what each surface does about it:
@@ -23,7 +23,7 @@ import type { AdminNavGroup, AdminNavItem } from "@jini-ai/core/contracts/site/n
  * not let this route render it on this deployment" — never renaming, renumbering, or removing a
  * panel, which would move every other section's identity with it.
  */
-export const SITES_PANEL_ID = "sites";
+const SITES_PANEL_ID = "sites";
 
 /**
  * Whether this admin client has a Sites section at all.
@@ -141,12 +141,6 @@ export function useSidebarSiteSection(
   return availability === "unknown" && lastAvailable ? "available" : availability;
 }
 
-/** {@link withoutSiteSection}'s predicate, hoisted out of the `.filter` call so the id comparison is
- *  one named thing rather than an inline arrow repeated per group. */
-function isNotSiteSection(item: AdminNavItem): boolean {
-  return item.id !== SITES_PANEL_ID;
-}
-
 /**
  * The sidebar nav model with the Sites row dropped when this deployment has no Sites section.
  *
@@ -171,12 +165,12 @@ export function withoutSiteSection(
   availability: SiteSectionAvailability,
 ): readonly AdminNavGroup[] {
   if (availability === "available") return groups;
-  return groups.map((group) => ({ ...group, items: group.items.filter(isNotSiteSection) }));
+  return groups.map((group) => ({ ...group, items: group.items.filter((item) => item.id !== SITES_PANEL_ID) }));
 }
 
 /** What `App.tsx`'s `renderRoute` should do with the route it just resolved. `hold` is the
  *  not-yet-known case — render nothing for this one frame rather than guess. */
-export type SiteSectionRouteGate = "render" | "hold" | "redirect";
+type SiteSectionRouteGate = "render" | "hold" | "redirect";
 
 /**
  * Whether this route may render, must wait, or must leave.

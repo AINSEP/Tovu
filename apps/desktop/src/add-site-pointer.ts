@@ -58,7 +58,7 @@ class AddSitePointerError extends Error {
 /** One {@link REFUSALS} entry. */
 interface RefusalEntry {
   code: string;
-  describe: (input: { dir: string }, options?: Record<string, never>) => string;
+  message: string;
 }
 
 /**
@@ -76,28 +76,24 @@ interface RefusalEntry {
 const REFUSALS: Record<string, RefusalEntry> = Object.freeze({
   empty: {
     code: "SITE_DIR_EMPTY",
-    describe: ({ dir }, _options = {}) =>
-      `${dir} does not exist, or is an empty folder — there is no Tovu site here to add. ` +
+    message: `does not exist, or is an empty folder — there is no Tovu site here to add. ` +
       `Adding a website only ever points at a site that already exists; it never creates one. ` +
       `Check the path, or use "Create website" to make a new site in an empty folder.`,
   },
   incomplete: {
     code: "SITE_DIR_INCOMPLETE",
-    describe: ({ dir }, _options = {}) =>
-      `${dir} looks like a half-initialized or damaged Tovu site — it is missing one of the two ` +
+    message: `looks like a half-initialized or damaged Tovu site — it is missing one of the two ` +
       `files every site has (config.json and .site-meta.json). Repairing it is not something ` +
       `adding a website will do. Point at a complete site's folder instead.`,
   },
   occupied: {
     code: "SITE_DIR_OCCUPIED",
-    describe: ({ dir }, _options = {}) =>
-      `${dir} is a folder of unrelated files, not a Tovu site (no config.json and no ` +
+    message: `is a folder of unrelated files, not a Tovu site (no config.json and no ` +
       `.site-meta.json). If your site lives in a subfolder, point at that subfolder instead.`,
   },
   unreadable: {
     code: "SITE_DIR_UNREADABLE",
-    describe: ({ dir }, _options = {}) =>
-      `${dir} cannot be examined — it may be on an unmounted volume, be a broken symlink, or deny ` +
+    message: `cannot be examined — it may be on an unmounted volume, be a broken symlink, or deny ` +
       `this app permission to read it. Nothing was added.`,
   },
 });
@@ -109,27 +105,7 @@ function refusalFor({ kind, dir }: { kind: string; dir: string }, _options = {})
   if (refusal === undefined) {
     return new AddSitePointerError({ code: "SITE_DIR_UNUSABLE", message: `${dir} is not a usable Tovu site (${kind}). Nothing was added.` });
   }
-  return new AddSitePointerError({ code: refusal.code, message: refusal.describe({ dir }) });
-}
-
-/**
- * The absolute, normalized form of an operator-supplied path.
- *
- * Absolute because the registry keys rows by exact string and `discoverSiteDirs` only ever writes
- * absolute paths — a relative row would be a second row for a site that is already tracked, and
- * would resolve against whatever cwd a later reader happened to have. Resolved against `cwd`
- * explicitly rather than implicitly so the CLI's relative argument (`tovu-desktop add-site
- * ./sites/x`) means what a shell user expects.
- *
- * Deliberately NOT `fs.realpathSync`. A symlinked site dir IS a site (`tracked-sites.ts`'s
- * `isDiscoverableSite` says so on purpose), and `discoverSiteDirs` does not resolve links either —
- * resolving here would let the scan and this function record two different strings for one site and
- * show the operator two cards.
- *
- * @complexity O(n) in the path length.
- */
-function normalizeSiteDirPath({ rawSiteDir, cwd }: { rawSiteDir: string; cwd: string }, _options = {}): string {
-  return path.resolve(cwd, rawSiteDir);
+  return new AddSitePointerError({ code: refusal.code, message: `${dir} ${refusal.message}` });
 }
 
 /** Injectable classifier — deliberately a bare `string` return, not the closed verdict union
@@ -184,7 +160,8 @@ interface AddSitePointerResult {
  */
 function addSitePointer(input: AddSitePointerInput, options: SiteIdentityOptions = {}): AddSitePointerResult {
   const classify = input.classifySiteDir ?? classifySiteDirSafely;
-  const siteDir = normalizeSiteDirPath({ rawSiteDir: input.siteDir, cwd: input.cwd ?? process.cwd() });
+  // Resolve against the caller's cwd without realpath: symlink spelling must match discovery.
+  const siteDir = path.resolve(input.cwd ?? process.cwd(), input.siteDir);
 
   const kind = classify({ dir: siteDir });
   if (kind !== "site") throw refusalFor({ kind, dir: siteDir });
@@ -205,4 +182,4 @@ function addSitePointer(input: AddSitePointerInput, options: SiteIdentityOptions
   return { siteDir, alreadyTracked, alreadyDismissed };
 }
 
-export { AddSitePointerError, addSitePointer, normalizeSiteDirPath };
+export { AddSitePointerError, addSitePointer };

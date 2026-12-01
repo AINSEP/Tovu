@@ -11,6 +11,7 @@
  *
  * No token is ever put on argv, in env, in a log line, or in an error message.
  */
+import type { CreatedSiteRecord } from "./contracts/project.ts";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -19,16 +20,10 @@ import type { SpawnOptions } from "node:child_process";
 import type { Readable } from "node:stream";
 
 import { decodeTokenSignInEntries, parsePluginTokenMap } from "@jini-ai/agent-plugins/connect";
-// `TokenSignInPlugin` (the engine's type) is one service the create form can offer a token field for — mirrors `contracts/project.ts`.
+// One engine-defined service the create form can offer a token field for.
 import type { TokenMapLimits, TokenSignInPlugin } from "@jini-ai/agent-plugins/connect";
 
 import { buildCliSpawnPlan, buildCliEnv, parseCliErrorLine } from "./tovu-server.ts";
-
-/** What `tovu init` reported for the tokens it was given — mirrors `contracts/project.ts`. */
-interface CreatedAgentPluginTokens {
-  status: "saved" | "failed";
-  pluginIds: string[];
-}
 
 interface ListChildLike {
   stdout: Readable;
@@ -87,7 +82,7 @@ function initTokenOptions(
 }
 
 /** `record`, plus the token outcome `tovu init` printed when there was one. */
-function withCreatedTokens<T extends object>({ record, initOutput }: { record: T; initOutput: string }, _options = {}): T & { agentPluginTokens?: CreatedAgentPluginTokens } {
+function withCreatedTokens<T extends object>({ record, initOutput }: { record: T; initOutput: string }, _options = {}): T & { agentPluginTokens?: NonNullable<CreatedSiteRecord["agentPluginTokens"]> } {
   const tokens = parseCreatedTokensLine({ output: initOutput });
   return tokens === null ? record : { ...record, agentPluginTokens: tokens };
 }
@@ -97,10 +92,10 @@ function withCreatedTokens<T extends object>({ record, initOutput }: { record: T
  * tokens were given).
  * @complexity O(n) in the output length.
  */
-function parseCreatedTokensLine({ output }: { output: string }, _options = {}): CreatedAgentPluginTokens | null {
+function parseCreatedTokensLine({ output }: { output: string }, _options = {}): NonNullable<CreatedSiteRecord["agentPluginTokens"]> | null {
   const match = /^agent-plugin-tokens: (saved|failed) ([a-z0-9,-]+)$/m.exec(output);
   if (!match || match[2] === undefined) return null;
-  return { status: match[1] as CreatedAgentPluginTokens["status"], pluginIds: match[2].split(",").filter(Boolean) };
+  return { status: match[1] as NonNullable<CreatedSiteRecord["agentPluginTokens"]>["status"], pluginIds: match[2].split(",").filter(Boolean) };
 }
 
 /** Only well-formed entries survive: this list is rendered as links. */
@@ -151,4 +146,4 @@ async function listTokenSignInPlugins(input: {
 }
 
 export { cleanCreateTokens, assertTokensCanReachFolder, initTokenOptions, withCreatedTokens, parseCreatedTokensLine, listTokenSignInPlugins };
-export type { CreatedAgentPluginTokens, ListSpawnFn };
+export type { ListSpawnFn };

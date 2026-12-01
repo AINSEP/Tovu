@@ -5,7 +5,8 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { EventEmitter } from "node:events";
 import { afterEach, expect, test } from "vitest";
-import { destroyClientWhenUpstreamCloses, UPSTREAM_REFUSED_HEADER, UPSTREAM_REFUSED_VALUE } from "../dev-proxy-upstream-close";
+import { destroyClientWhenUpstreamCloses } from "../dev-proxy-upstream-close";
+import { UPSTREAM_REFUSED_HEADER, UPSTREAM_REFUSED_VALUE } from "../dev-proxy-delivery-proof";
 
 /**
  * @file Regression coverage for `dev-proxy-upstream-close.ts`: a real Vite dev server proxying `/api`

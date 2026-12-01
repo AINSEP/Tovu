@@ -1,3 +1,4 @@
+import type { TokenSignInPlugin } from "@jini-ai/agent-plugins/connect";
 import type { ChatMessage } from '@jini-ai/chat/core';
 import type { AgentInventorySummary } from '@jini-ai/core/contracts/agents/inventory';
 import type {
@@ -7,7 +8,6 @@ import type {
   CreatedSiteRecord,
   ImportArchiveInput,
   ImportedSiteRecord,
-  TokenSignInPlugin,
   OpenSiteSurfaceInput,
   RenameSiteInput,
   SiteHistoryCommand,

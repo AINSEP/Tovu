@@ -1,12 +1,8 @@
+import { UPSTREAM_REFUSED_HEADER, UPSTREAM_REFUSED_VALUE } from "./dev-proxy-delivery-proof";
 import { installUpstreamCloseHandling, type ProxyEventsPort } from "@jini-ai/devops/local-dev/dev-proxy-upstream";
 import type { ProxyOptions } from "vite";
 
 type ConfigureProxy = NonNullable<ProxyOptions["configure"]>;
-
-/** Mirrors `src/lib/server-reconnect.ts`'s constants — this leaf module must not import from `src/`
- *  (it is loaded by `vite.config.ts`'s own config loader, not the app bundle). */
-export const UPSTREAM_REFUSED_HEADER = "x-tovu-upstream-status";
-export const UPSTREAM_REFUSED_VALUE = "upstream-refused";
 
 /**
  * @file Dev-proxy `configure` hook for `vite.config.ts`'s `/api` entry: when the upstream response

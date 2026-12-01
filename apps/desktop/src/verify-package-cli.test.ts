@@ -15,7 +15,7 @@ import { createPackageWithOptions, getRawHeader } from "@electron/asar";
 
 import { runVerifyPackage, resolveAsarPath } from "./verify-package-cli.ts";
 import type { VerifyPackageDirent, VerifyPackageFs, VerifyPackagePorts } from "./verify-package-cli.ts";
-import type { AsarVerification } from "./asar-verify.ts";
+import type { AsarVerification } from "@jini-ai/core/contracts/site/packaging-electron";
 
 const ROOT = "/desk";
 const DESKTOP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

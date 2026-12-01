@@ -7,7 +7,8 @@ import type { AdminHttpOptions } from "@jini-ai/core/admin-runtime";
 
 import { adminFailureChannel, isPageWideFailure, publishAdminFailure } from "../admin-failure-channel";
 import { isPageUnloading } from "@jini-ai/admin/shell/lib/page-lifecycle";
-import { serverReconnect, UPSTREAM_REFUSED_HEADER, UPSTREAM_REFUSED_VALUE } from "../server-reconnect";
+import { serverReconnect } from "../server-reconnect";
+import { UPSTREAM_REFUSED_HEADER, UPSTREAM_REFUSED_VALUE } from "../../../dev-proxy-delivery-proof";
 import { BASE } from "@jini-ai/admin/shell/lib/admin-http/config";
 
 

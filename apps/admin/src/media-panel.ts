@@ -78,8 +78,6 @@ export const MEDIA_PROPS = {
   },
 } satisfies MediaProps;
 
-// Keep render dispatch outside the JSX-only panel registry. Both screens use App's host chrome.
-// The parked Jini media page is retained in the media-swap test fixture.
 // Legacy Media owns `/admin/media` in every build until owner visual-parity sign-off.
 // Pass its existing tab prop through so direct links and its tab buttons use the same URL.
 // `?id=` names one item whose detail dialog opens (use-media-item-link.hooks.ts).

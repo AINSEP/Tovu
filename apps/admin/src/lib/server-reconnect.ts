@@ -11,16 +11,11 @@ import type { ServerReconnect, ServerReconnectDeps } from "@jini-ai/admin/browse
  *
  * Which failures may be retried is {@link shouldRetryAfterReconnect}'s call: reads always; a write
  * only when it provably never reached the server (the dev proxy marks a refused upstream with
- * {@link UPSTREAM_REFUSED_HEADER}), or when the caller says repeating it is harmless (login). A
+ * `dev-proxy-delivery-proof.ts`'s header), or when the caller says repeating it is harmless (login). A
  * write that may have half-run on the dying server is never repeated.
  *
  * No React here: a tiny store plus `useSyncExternalStore` in the banner's hook.
  */
-
-/** Set by the admin dev proxy (`apps/admin/dev-proxy-upstream-close.ts`) on the 503 it answers
- *  when the API refused the connection — proof the request never reached the server. */
-export const UPSTREAM_REFUSED_HEADER = "x-tovu-upstream-status";
-export const UPSTREAM_REFUSED_VALUE = "upstream-refused";
 
 /** The browser's real reconnect dependencies: the `/readyz` probe, a `setTimeout` sleep and the wall clock. */
 export function browserServerReconnectDeps(_required = {}, _optional = {}): ServerReconnectDeps {

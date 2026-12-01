@@ -1,7 +1,7 @@
-import { tokensForCreate } from "@jini-ai/agent-plugins/connect";
+import { tokensForCreate, type TokenSignInPlugin } from "@jini-ai/agent-plugins/connect";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CreateSiteInput, CreatedSiteRecord, TokenSignInPlugin } from '../contracts/project.js';
+import type { CreateSiteInput, CreatedSiteRecord } from '../contracts/project.js';
 import { runnerInventoryBridge, type RunnerInventoryBridge } from './runner-api.js';
 
 /**

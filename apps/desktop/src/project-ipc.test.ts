@@ -11,8 +11,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { PROJECT_NOT_OPEN_MESSAGE, SITE_IPC_CHANNELS as CONTRACT_SITE_IPC_CHANNELS } from "./contracts/project.ts";
-import { SITE_IPC_CHANNELS, registerSiteIpcHandlers } from "./project-ipc.ts";
+import { PROJECT_NOT_OPEN_MESSAGE, SITE_IPC_CHANNELS } from "./contracts/project.ts";
+import { registerSiteIpcHandlers } from "./project-ipc.ts";
 import { buildSiteRecord, siteRecordLifecycle } from "./project-ipc.records.ts";
 import { importSharedSiteDiscovery, handleList, handleLocate, rememberSiteAlias, rescanSites } from "./project-ipc.catalog.ts";
 import { handleAddSite, handleImportArchive } from "./project-ipc.import.ts";
@@ -231,10 +231,6 @@ function baseDeps<O extends Partial<ProjectIpcDeps>>(
     ...overrides,
   };
 }
-
-test("every channel literal here matches contracts/project.ts exactly (no drift)", () => {
-  assert.deepEqual(SITE_IPC_CHANNELS, CONTRACT_SITE_IPC_CHANNELS);
-});
 
 test("buildSiteRecord reports a tracked-but-closed project as stopped, port 0", () => {
   const deps = baseDeps();
@@ -1279,13 +1275,13 @@ test("registerSiteIpcHandlers registers exactly the real channels declared in SI
   registerSiteIpcHandlers(deps as ProjectIpcDeps); // only start/stop are invoked below
 
   assert.deepEqual([...registered.keys()].sort(), [...Object.values(SITE_IPC_CHANNELS), SITE_PRESENCE_CHANNEL, ...Object.values(IDLE_SITE_SLEEP_CHANNELS)].sort());
-  const running = await registered.get(CONTRACT_SITE_IPC_CHANNELS.start)({}, siteDir);
+  const running = await registered.get(SITE_IPC_CHANNELS.start)({}, siteDir);
   assert.equal(starts, 1);
   assert.equal(stops, 0);
   assert.equal(running.status, "running");
   assert.equal(running.port, 4321);
   assert.equal(deps.openSites.has(siteDir), true);
-  const stopped = await registered.get(CONTRACT_SITE_IPC_CHANNELS.stop)({}, siteDir);
+  const stopped = await registered.get(SITE_IPC_CHANNELS.stop)({}, siteDir);
   assert.equal(starts, 1);
   assert.equal(stops, 1);
   assert.equal(stopped.status, "stopped");
