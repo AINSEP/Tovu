@@ -99,11 +99,10 @@ import { buildApiCredentialSaveHandlers, contributeCustomCredentialsTools } from
 import { contributeDatabaseTools } from "#src/features/database/tool-registrations";
 import { contributeDatabaseTransferTools } from "#src/features/database-transfer/tool-registrations";
 import { contributeDomainDnsAndChangeTools } from "@jini-ai/devops/dns/site/dns-tools";
-import { createDefaultHttpClient } from "#src/platform/http/index";
+import { createDefaultHttpClient } from "#src/platform/http/client";
 import type { EgressPolicy } from "@jini-ai/core/contracts/runtime";
 import type { ObservabilityPort } from "@jini-ai/core/contracts/observability";
-import { LIVE_PAGE_EGRESS_POLICY, WEB_FETCH_EGRESS_POLICY, WEB_SCREENSHOT_EGRESS_POLICY } from "#src/platform/http/index";
-import { createSiteWebFetchEgressPolicy } from "#src/platform/http/egress-policies";
+import { LIVE_PAGE_EGRESS_POLICY, WEB_FETCH_EGRESS_POLICY, WEB_SCREENSHOT_EGRESS_POLICY, createSiteWebFetchEgressPolicy } from "#src/platform/http/egress-policies";
 import { renderPublicPage, createRenderBrowserPool, openPlaywrightRenderBrowser, PUBLIC_RENDER_LAUNCH_OPTIONS } from "@jini-ai/diagnostics/web-evidence/playwright";
 import { contributeWebTools } from "@jini-ai/platform/web/tool-registrations";
 import type { WebFetchPorts } from "#src/features/web/web-page";

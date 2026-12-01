@@ -4,7 +4,8 @@ import test from "node:test";
 import type { EgressPolicy, HttpRequest, HttpResponse, PinnedPeer } from "../ports.js";
 import type { HttpTransportAdapter } from "../ports.js";
 import { EgressRefusedError } from "../index.js";
-import { classifyAddress, createHttpClient as createHostHttpClient } from "../client.js";
+import { classifyAddress } from "@jini-ai/platform/http/guarded";
+import { createHttpClient as createHostHttpClient } from "../client.js";
 
 const dnsFailure = Object.assign(new Error("fixture DNS lookup failed"), { code: "ENOTFOUND" });
 const dns = {

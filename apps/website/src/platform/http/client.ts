@@ -1,7 +1,6 @@
 // Jini implementation: packages/platform/src/http/guarded/client.ts
 /** Tovu HTTP wiring: Jini owns address checks, deadlines, redirects, and response bounds. */
 import {
-  classifyAddress as classifyGuardedAddress,
   createHttpClient as createGuardedHttpClient,
   createNodeGuardedHttpPorts,
   defaultPlatformMessages,
@@ -12,18 +11,16 @@ import {
   type DnsResolver,
   type EgressPolicy,
 } from "@jini-ai/core/contracts/runtime";
-import { type AddressClass } from "@jini-ai/core/net";
 import type { HttpClientPort as JiniHttpClientPort } from "@jini-ai/core/primitives";
 import { trackHttpClient } from "@jini-ai/diagnostics/observability";
 import { type ObservabilityPort } from "@jini-ai/core/contracts/observability";
 import type { HttpClientPort, HttpTransportAdapter } from "./ports.js";
 
-export type { AddressClass } from "@jini-ai/core/net";
 // GitHub rejects otherwise valid authenticated requests without a User-Agent with a bare 403.
 // Keep an honest product identifier here; a live package-version read adds filesystem/layout
 // coupling to every outbound request for a header that can be bumped with the package version.
 const DEFAULT_USER_AGENT = "Tovu/0.1.0";
-const EGRESS_REFUSED_MESSAGE = "egress to the requested host was refused by this site's outbound network policy";
+export const EGRESS_REFUSED_MESSAGE = "egress to the requested host was refused by this site's outbound network policy";
 
 /** Keeps the existing request ABI and host refusal copy without exposing internal DNS details.
  * Only the neutral fallback is replaced; explicit safe hostname/classification messages survive.
@@ -43,11 +40,6 @@ function toTovuHttpClient({ client }: { client: JiniHttpClientPort }): HttpClien
       }
     },
   };
-}
-
-/** Preserves the host DNS diagnostic contract; malformed addresses fail closed in Jini. */
-export function classifyAddress({ ip }: { ip: string }, _optional = {}): AddressClass {
-  return classifyGuardedAddress({ ip });
 }
 
 /** Optional collaborators every client constructor accepts. `observability` records one outbound

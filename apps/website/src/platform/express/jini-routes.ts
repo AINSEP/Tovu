@@ -154,22 +154,22 @@ const expressJsonResponse: InPlaceResponseWriter = async ({ response, req, res }
  * own route match then decides: its table keeps a POST row per path, a request for another method
  * (OPTIONS included) is answered by Express itself rather than synthesized by a dispatcher, and a
  * route no one matched falls through. The body is the one the JSON parser above this call already
- * parsed; answers go through `optional.writeResponse` ({@link expressJsonResponse} by default, so a
- * JSON answer carries Express's Content-Length and weak ETag). A throw goes to `next(error)`.
+ * parsed; answers go through {@link expressJsonResponse}, so a JSON answer carries Express's
+ * Content-Length and weak ETag. A throw goes to `next(error)`.
  * @param optional.anonymous - Register through an unnamed wrapper, for a route whose hand-written handler was an inline arrow.
  * @throws Error at mount time for a route that is not POST.
  * @complexity O(routes) setup; O(body bytes + headers) per request plus the route.
  */
 export function mountJiniPostRoutesInPlace(
   { app, routes }: { app: Pick<Express, "post">; routes: readonly ServerRoute[] },
-  { anonymous = false, writeResponse = expressJsonResponse }: { anonymous?: boolean; writeResponse?: InPlaceResponseWriter } = {},
+  { anonymous = false }: { anonymous?: boolean } = {},
 ): void {
   for (const route of routes) {
     if (route.method !== "POST") throw new Error(`mountJiniPostRoutesInPlace: ${route.method} ${route.path} is not a POST route`);
     const handler = asyncRoute({ handler: async (req, res) => {
       const client = req.socket.remoteAddress ? { address: req.socket.remoteAddress } : undefined;
       const response = await route.handler({ request: parsedBodyRequest({ req, res }), params: { ...req.params }, ...(client ? { client } : {}), locals: requestFactsLocals({ req }, { base: res.locals }) });
-      await writeResponse({ response, req, res });
+      await expressJsonResponse({ response, req, res });
     } });
     app.post(route.path, anonymous ? (req, res, next) => handler(req, res, next) : handler);
   }

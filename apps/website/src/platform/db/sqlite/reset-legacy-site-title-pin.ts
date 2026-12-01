@@ -38,7 +38,7 @@ const MARKER_TABLE = "site_title_preexisting_workspaces" as const;
 const VALUES_TABLE = "setting_values_workspace" as const;
 const DEFINITIONS_TABLE = "setting_definitions" as const;
 
-export interface ResetLegacySiteTitlePinResult {
+interface ResetLegacySiteTitlePinResult {
   /** `site_title_preexisting_workspaces` rows deleted, pending or resolved. */
   markerRowsDeleted: number;
   /** `core.site/title` workspace-layer rows deleted because the pin's actor wrote them. */

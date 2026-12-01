@@ -3,7 +3,7 @@
 // ADR-038/ADR-040: host allowlists come from origin.isAllowedEgressTarget, never per-consumer settings.
 // Raw transports are composition-only; product consumers must receive createHttpClient's decorator.
 import type { HttpRequest, HttpResponse } from "@jini-ai/core/primitives";
-import type { EgressPolicy, PinnedPeer } from "@jini-ai/core/contracts/runtime";
+import type { PinnedPeer } from "@jini-ai/core/contracts/runtime";
 export type { HttpRequest, HttpResponse } from "@jini-ai/core/primitives";
 export type { EgressPolicy, PinnedPeer } from "@jini-ai/core/contracts/runtime";
 
@@ -16,8 +16,3 @@ export interface HttpClientPort {
 export interface HttpTransportAdapter {
   requestPinned(request: HttpRequest, peer: PinnedPeer): Promise<HttpResponse>;
 }
-
-export type CreateHttpClient = (
-  required: { transport: HttpTransportAdapter; policy: EgressPolicy },
-  optional?: Record<string, never>
-) => HttpClientPort;
