@@ -201,6 +201,7 @@ for (const invalid of [
   { ...bundle, blobManifest: ["../../outside"] },
   { ...bundle, blobManifest: [] },
   { ...bundle, entities: [null] },
+  { ...bundle, entities: [{ ...bundle.entities[0], requiredBlobs: null }] },
 ]) {
   test(`content export refuses unsafe or incomplete manifests before blob I/O: ${JSON.stringify(invalid.blobManifest)}`, async t => {
     const f = await fixture({ t });
@@ -219,4 +220,16 @@ test("content export writes an empty authorized bundle without requesting unrela
   assert.deepEqual(result, { outputDir: f.required.out, entityCount: 0, blobCount: 0 });
   assert.deepEqual(JSON.parse(await readFile(path.join(f.required.out, "bundle.json"), "utf8")), empty);
   assert.equal(f.requests.length, 1);
+});
+
+test("content export preserves a missing-parent filesystem error before reading credentials", async t => {
+  const f = await fixture({ t });
+  const out = path.join(f.root, "missing-parent", "export");
+  let reads = 0;
+  await assert.rejects(runContentExportCommand({ ...f.required, out }, { ...f.optional,
+    readRequest: async () => { reads++; return f.optional.readRequest(); },
+  }), { code: "ENOENT" });
+  assert.equal(reads, 0);
+  assert.deepEqual(f.requests, []);
+  assert.deepEqual(await readdir(f.root), []);
 });

@@ -64,7 +64,9 @@ test("report does not migrate", async t => {
 test("categories add up to the walked total", async t => {
   const dir = await site(t);
   const report = await runStorageReportCommand({ dir, measureSiteStorage, resolvePaths: inSite(dir), stdout: quiet }, { env: {} });
-  const sum = Object.values(report.categories).reduce((total, amount) => total + (amount.bytes ?? Number.NaN), 0);
+  const amounts = Object.values(report.categories).map(amount => amount.bytes);
+  assert.ok(amounts.every((bytes): bytes is number => bytes !== null), "every fixture category has a known size");
+  const sum = amounts.reduce((total, bytes) => total + bytes, 0);
   assert.equal(sum, report.totalBytes);
   assert.equal(report.categories.uploads.bytes, 3000);
   assert.equal(report.categories.logs.bytes, 700);

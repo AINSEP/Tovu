@@ -162,3 +162,29 @@ test("export with only failed assets reports an incomplete export and closes the
   assert.deepEqual(stdout, ["tovu export: wrote 1/1 routes and 0/1 assets to /tmp/export\n"]);
   assert.deepEqual(stderr, ["tovu export: FAILED asset /missing.png: not found\n"]);
 });
+
+test("a completed export without optional reference warnings prints only its summary and closes", async t => {
+  const stdout: string[] = [], stderr: string[] = [];
+  const writeThrough = process.stdout.write.bind(process.stdout) as (chunk: unknown) => boolean;
+  t.mock.method(process.stdout, "write", (chunk: unknown) => {
+    if (typeof chunk !== "string") return writeThrough(chunk);
+    stdout.push(chunk); return true;
+  });
+  t.mock.method(process.stderr, "write", (chunk: unknown) => { stderr.push(String(chunk)); return true; });
+  let closed = 0;
+  await runExportCommand({ dir: "/tmp/portable-site", clean: false }, {
+    registerPluginSdkResolver: () => {},
+    bootSiteDir: async () => ({ workspaceId: "ws" }) as BootSiteDirResult,
+    createSiteRouteDeps: async () => ({ workspaceId: "ws", exportOutputRootDir: "/tmp/default-export" }) as ExportRouteDeps,
+    reconcileInterruptedMigrationOnBoot: async () => ({ blocked: false }),
+    closeSiteDirBoot: async () => { closed++; },
+    exportSite: async input => {
+      assert.equal(input.clean, false);
+      return { outputDir: input.outputDir, routes: { succeeded: [], failed: [] }, assets: { succeeded: [], failed: [] },
+        skippedManifestEntries: [], unreferencedThemeFiles: [] };
+    },
+  });
+  assert.equal(closed, 1);
+  assert.deepEqual(stdout, ["tovu export: wrote 0/0 routes and 0/0 assets to /tmp/default-export\n"]);
+  assert.deepEqual(stderr, []);
+});

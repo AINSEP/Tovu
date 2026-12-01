@@ -1,6 +1,7 @@
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { PassThrough } from "node:stream";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -73,4 +74,54 @@ test("init rejects malformed or non-object credential envelopes before creating 
     assert.equal(reads, 1);
     assert.equal(fs.existsSync(dir), false);
   }
+});
+
+test("init reads its default credential envelope from stdin before checking tokens", async t => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-init-default-stdin-"));
+  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+  const dir = path.join(parent, "site");
+  const input = new PassThrough();
+  const descriptor = Object.getOwnPropertyDescriptor(process, "stdin");
+  assert.ok(descriptor);
+  Object.defineProperty(process, "stdin", { configurable: true, value: input });
+  t.after(() => { Object.defineProperty(process, "stdin", descriptor); input.destroy(); });
+  const checked: unknown[] = [];
+  const running = runInitCommand({ dir, createInputStdin: true,
+    checkAgentPluginToken: async value => { checked.push(value); return "unsupported"; },
+  });
+  input.end('{"adminPassword":"chosen-password","agentPluginTokens":{"fixture":"private-token"}}');
+  await assert.rejects(running, { name: "ValidationError",
+    message: "fixture can't be connected with an access token here. Leave it empty and connect it later from chat. No site was created.",
+  });
+  assert.deepEqual(checked, [{ pluginId: "fixture", token: "private-token" }]);
+  assert.equal(fs.existsSync(dir), false);
+});
+
+test("init uses the default token checker to refuse an unbundled plugin before creation", async t => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-init-default-check-"));
+  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+  const dir = path.join(parent, "site");
+  await assert.rejects(runInitCommand({ dir, agentPluginTokensStdin: true,
+    readAgentPluginTokens: async () => '{"not-a-bundled-plugin-id":"private-token"}',
+  }), { name: "ValidationError",
+    message: "not-a-bundled-plugin-id can't be connected with an access token here. Leave it empty and connect it later from chat. No site was created.",
+  });
+  assert.equal(fs.existsSync(dir), false);
+});
+
+test("init's default Postgres reader refuses an empty stdin connection string before making a site", async t => {
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-init-postgres-stdin-"));
+  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+  const dir = path.join(parent, "site");
+  const input = new PassThrough();
+  const descriptor = Object.getOwnPropertyDescriptor(process, "stdin");
+  assert.ok(descriptor);
+  Object.defineProperty(process, "stdin", { configurable: true, value: input });
+  t.after(() => { Object.defineProperty(process, "stdin", descriptor); input.destroy(); });
+  const running = runInitCommand({ dir, storage: "postgres" });
+  input.end("   \n");
+  await assert.rejects(running, { name: "ValidationError",
+    message: "initSite: a postgres site sealed in its folder needs its connection string",
+  });
+  assert.equal(fs.existsSync(dir), false);
 });

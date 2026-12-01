@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, rm, symlink, truncate, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, open, readFile, realpath, rm, symlink, truncate, writeFile, type FileHandle } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -13,6 +13,7 @@ import { PUBLISH_CONTENT_BLOB_PROBE_MAX_SHAS } from "@jini-ai/cms/publish/transf
 import { MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
 import { runContentExportCommand } from "../../commands/content-export.js";
 import { runContentImportPlanCommand } from "../../commands/content-import-plan.js";
+import { loadContentExportFolder } from "../../commands/content-import-folder.js";
 
 const authorization = "Bearer opaque-content-import-credential";
 const bytes = Buffer.from("portable image bytes");
@@ -123,6 +124,7 @@ for (const [name, contents] of [
   ["unsafe hash", JSON.stringify({ ...bundle, blobManifest: ["../../outside"] })],
   ["omitted required blob", JSON.stringify({ ...bundle, blobManifest: [] })],
   ["invalid required blobs", JSON.stringify({ ...bundle, entities: [{ ...bundle.entities[0], requiredBlobs: null }] })],
+  ["non-string required blob", JSON.stringify({ ...bundle, entities: [{ ...bundle.entities[0], requiredBlobs: [7] }] })],
 ] as const) {
   test(`content import-plan refuses malformed folder before credentials: ${name}`, async t => {
     const f = await fixture({ t });
@@ -286,4 +288,62 @@ test("content import-plan refuses redirects without sending credentials to the r
   const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   await assert.rejects(runContentImportPlanCommand({ ...f.required, server: origin }, { readRequest: f.optional.readRequest }));
   assert.deepEqual(requests, ["/api/admin/v1/workspaces/destination%20workspace/publish-content/capabilities"]);
+});
+
+test("folder sources deduplicate hashes, default the label, and refuse reads outside the manifest", async t => {
+  const f = await fixture({ t });
+  const { sourceLabel: _label, ...unlabelled } = bundle;
+  await writeFile(path.join(f.required.from, "bundle.json"), JSON.stringify(unlabelled));
+  const loaded = await loadContentExportFolder({ from: f.required.from });
+  assert.deepEqual(loaded.bundle, { ...unlabelled, sourceLabel: "Content export", blobManifest: [sha], skipped: [] });
+  const present = { workspaceId: "untrusted-workspace", sha256: sha, storageKey: "untrusted-key" };
+  assert.equal(await loaded.sources.blobSource.exists(present), true);
+  const outside = "f".repeat(64);
+  const absent = { ...present, sha256: outside };
+  assert.equal(await loaded.sources.blobSource.exists(absent), false);
+  assert.equal(loaded.sources.computeStorageKey(present), `ws/content-export/blobs/${sha.slice(0, 2)}/${sha}`);
+  assert.deepEqual(await loaded.sources.blobSource.get(present), bytes);
+  await assert.rejects(loaded.sources.blobSource.get(absent), {
+    name: "ValidationError", message: "content import-plan: requested blob is outside the export manifest.",
+  });
+  assert.deepEqual(f.calls, []);
+});
+
+for (const change of ["grow", "shrink"] as const) {
+  test(`folder refuses metadata that ${change}s between stat and read`, async t => {
+    const f = await fixture({ t });
+    const metadata = path.join(await realpath(f.required.from), "bundle.json");
+    const probe = await open(metadata, "r");
+    // Use real file reads; only schedule the competing writer at the precise read boundary.
+    type ReadPort = { read(buffer: Buffer, offset: number, length: number, position: number): Promise<{ bytesRead: number; buffer: Buffer }> };
+    const prototype = Object.getPrototypeOf(probe) as ReadPort;
+    const originalRead = prototype.read;
+    await probe.close();
+    let changed = false;
+    t.mock.method(prototype, "read", async function (this: FileHandle, buffer: Buffer, offset: number, length: number, position: number) {
+      if (!changed) {
+        changed = true;
+        if (change === "grow") await appendFile(metadata, " ");
+        else await truncate(metadata, 0);
+      }
+      return originalRead.call(this, buffer, offset, length, position);
+    });
+    await assert.rejects(loadContentExportFolder({ from: f.required.from }), {
+      name: "ValidationError",
+      message: "content import-plan: export bundle.json changed while being read. Try again from a completed export.",
+    });
+    assert.equal(changed, true);
+    assert.deepEqual(f.calls, []);
+  });
+}
+
+test("folder refuses a directory used as bundle.json with the regular-file guidance", async t => {
+  const f = await fixture({ t });
+  const metadata = path.join(f.required.from, "bundle.json");
+  await rm(metadata);
+  await mkdir(metadata);
+  await assert.rejects(loadContentExportFolder({ from: f.required.from }), {
+    name: "ValidationError", message: "content import-plan: export bundle.json must be a regular file.",
+  });
+  assert.deepEqual(f.calls, []);
 });

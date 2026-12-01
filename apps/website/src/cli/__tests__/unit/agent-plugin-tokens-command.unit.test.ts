@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { PassThrough } from "node:stream";
 
 import {
   bundledAgentPluginsRoot,
@@ -67,4 +68,31 @@ test("a failed seal reports only plugin IDs and does not report success or retry
   });
   assert.deepEqual(calls, [{ siteDir: "/fixture/created-site", siteKeyId: "site-key-7", tokens }]);
   assert.deepEqual(lines, ["agent-plugin-tokens: failed supabase,resend\n"]);
+});
+
+test("the default token reader consumes process stdin and preserves parsed tokens", async t => {
+  const input = new PassThrough();
+  const descriptor = Object.getOwnPropertyDescriptor(process, "stdin");
+  assert.ok(descriptor);
+  Object.defineProperty(process, "stdin", { configurable: true, value: input });
+  t.after(() => { Object.defineProperty(process, "stdin", descriptor); input.destroy(); });
+  const reading = readNewSiteAgentPluginTokensFromStdin({});
+  input.end('{"supabase":"stdin-private-token"}');
+  assert.deepEqual(await reading, { supabase: "stdin-private-token" });
+});
+
+test("a successful seal writes the saved IDs to the default stdout without token values", async t => {
+  const lines: string[] = [];
+  const writeThrough = process.stdout.write.bind(process.stdout) as (chunk: unknown) => boolean;
+  t.mock.method(process.stdout, "write", (chunk: unknown) => {
+    if (typeof chunk !== "string") return writeThrough(chunk);
+    lines.push(chunk); return true;
+  });
+  const calls: unknown[] = [];
+  await storeNewSiteAgentPluginTokens({ site: { dir: "/fixture/new-site", siteId: "site-stdin" },
+    tokens: { supabase: "private-value" } }, {
+    seal: async input => { calls.push(input); },
+  });
+  assert.deepEqual(calls, [{ siteDir: "/fixture/new-site", siteKeyId: "site-stdin", tokens: { supabase: "private-value" } }]);
+  assert.deepEqual(lines, ["agent-plugin-tokens: saved supabase\n"]);
 });

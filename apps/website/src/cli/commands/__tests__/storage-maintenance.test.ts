@@ -89,13 +89,27 @@ test("a site another clean holds is busy, not running, and is left alone", async
   assert.deepEqual(run.trace, ["claim:true"]);
 });
 
+test("a legacy running record without purpose still refuses cleaning before opening files", async t => {
+  const run = traced(await site(t), { attached: record() });
+  assert.deepEqual(await runStorageCleanCommand(run.required, { dryRun: false }), {
+    exitCode: 3, status: "running", dryRun: false, policies: [],
+    message: "This website is running; clean it from its Storage screen.",
+  });
+  assert.equal(run.text(), "This website is running; clean it from its Storage screen.\n");
+  assert.deepEqual(run.trace, ["claim:true"]);
+});
+
 test("clean takes the lease before any writable handle, then drains, closes and releases in that order", async t => {
   const dir = await site(t);
   const policy: RetentionPolicy = { id: "share-files", kind: "old-copy", measure: async () => ({ bytes: 10 }), sweep: async () => ({ freedBytes: 10, removed: 1 }) };
   const run = traced(dir, { policies: [policy] });
+  const preview = capture();
+  assert.equal((await runStorageCleanCommand({ ...run.required, stdout: preview.stdout })).exitCode, 0);
+  assert.equal(preview.text(), "Nothing was deleted (dry run).\n  share-files: could free 10 B\n");
   const result = await runStorageCleanCommand(run.required, { dryRun: false });
   assert.equal(result.exitCode, 0);
-  assert.deepEqual(run.trace, ["claim:true", "open:writable", "policies:true", "run:false", "drain", "close", "release"]);
+  assert.deepEqual(run.trace, ["claim:true", "open:read-only", "policies:true", "run:true", "drain", "close", "release",
+    "claim:true", "open:writable", "policies:true", "run:false", "drain", "close", "release"]);
   assert.match(run.text(), /share-files: freed 10 B, removed 1/);
 });
 
@@ -117,12 +131,19 @@ test("--dry-run never deletes", async t => {
   assert.ok(run.trace.includes("open:read-only"), "a dry run never opens a writable handle");
   assert.ok(!run.trace.includes("open:writable"));
   assert.match(run.text(), /Nothing was deleted \(dry run\)/);
+  const applied = await runStorageCleanCommand(run.required, { dryRun: false });
+  assert.equal(applied.exitCode, 0);
+  assert.equal(swept, 1);
+  assert.equal(existsSync(victim), false, "the subsequent explicit apply removes the measured file");
 });
 
 test("a policy that keeps its items makes the run partial (exit 2)", async t => {
   const dir = await site(t);
   const policy: RetentionPolicy = { id: "share-files", kind: "old-copy", measure: async () => ({ bytes: null }), sweep: async () => { throw new Error("A share is busy; it was kept."); } };
   const run = traced(dir, { policies: [policy] });
+  const preview = capture();
+  assert.equal((await runStorageCleanCommand({ ...run.required, stdout: preview.stdout })).exitCode, 0);
+  assert.equal(preview.text(), "Nothing was deleted (dry run).\n  share-files: could free an unknown amount\n");
   const result = await runStorageCleanCommand(run.required, { json: true, dryRun: false });
   assert.equal(result.exitCode, 2);
   const printed = JSON.parse(run.text());
@@ -168,12 +189,12 @@ test("claimSiteRunning takes a maintenance lease with no address only when asked
   const dir = await site(t);
   const home = await site(t);
   const workspace = createSitesWorkspace({}, { homeDir: home, env: {} });
-  const maintenance = claimSiteRunning({ dir, app: "Web", purpose: "maintenance" }, { workspace, log: () => {} });
+  const maintenance = claimSiteRunning({ dir, app: "Web", purpose: "maintenance" }, { workspace, log: assert.fail });
   assert.equal(maintenance.attached, null);
   assert.equal(readSiteRunning({ dir }, { workspace })?.purpose, "maintenance");
   assert.equal(readSiteRunning({ dir }, { workspace })?.port, 0);
   maintenance.release();
-  const serve = claimSiteRunning({ dir, app: "Web" }, { workspace, log: () => {} });
+  const serve = claimSiteRunning({ dir, app: "Web" }, { workspace, log: assert.fail });
   assert.notEqual(readSiteRunning({ dir }, { workspace })?.purpose, "maintenance");
   serve.release();
 });
@@ -183,8 +204,10 @@ test("capabilities --json advertises only connected operations", () => {
   runStorageCapabilitiesCommand({ stdout: without.stdout, compactStoppedSite: undefined }, { json: true });
   assert.deepEqual(JSON.parse(without.text()), { operations: ["report", "move", "clean"] });
   const withCompact = capture();
-  runStorageCapabilitiesCommand({ stdout: withCompact.stdout, compactStoppedSite: async () => ({ status: "done" }) }, { json: true });
+  const { binding, calls } = fakeBinding();
+  runStorageCapabilitiesCommand({ stdout: withCompact.stdout, compactStoppedSite: binding.compact }, { json: true });
   assert.deepEqual(JSON.parse(withCompact.text()).operations, ["report", "move", "clean", "compact"]);
+  assert.deepEqual(calls, [], "advertising compaction must not start it");
 });
 
 // Codex FIX 6 — mutation `M storage-clean-default-live` (dryRun defaulting to false) must fail this test:
@@ -199,6 +222,8 @@ test("an unadorned storage clean is a preview: read-only handles, measured only,
   assert.ok(run.trace.includes("open:read-only") && run.trace.includes("run:true"), run.trace.join(","));
   assert.ok(!run.trace.includes("open:writable"));
   assert.match(run.text(), /Nothing was deleted \(dry run\)\./);
+  assert.equal((await runStorageCleanCommand(run.required, { dryRun: false })).exitCode, 0);
+  assert.deepEqual(swept, ["share-files"]);
 });
 
 // Codex FIX 7: the server log keeps the incident id and a redacted diagnostic, never the raw error text.
@@ -223,7 +248,8 @@ function storageProgram(binding?: StorageCompactionBinding) {
   const program = new Command("tovu").exitOverride().configureOutput({ writeErr: () => {} });
   registerStorageCommands({ program, stdout: out.stdout, env: {}, setExitCode: code => { exits.push(code); } }, binding ? { compaction: binding } : {});
   const storage = program.commands.find(command => command.name() === "storage");
-  return { program, out, exits, subcommands: () => storage?.commands.map(command => command.name()) ?? [] };
+  assert.ok(storage, "registerStorageCommands must register the storage command");
+  return { program, out, exits, subcommands: () => storage.commands.map(command => command.name()) };
 }
 
 function fakeBinding() {
@@ -309,7 +335,7 @@ test("compact maps a partial result to exit 2 and keeps private failure details 
 
 test("Commander clean defaults to preview, and --dry-run overrides --apply", async t => {
   const dir = await site(t);
-  const lease = claimSiteRunning({ dir, app: "Web", purpose: "maintenance" }, { log: () => {} });
+  const lease = claimSiteRunning({ dir, app: "Web", purpose: "maintenance" }, { log: assert.fail });
   assert.equal(lease.attached, null);
   try {
     for (const [flags, dryRun] of [
@@ -359,6 +385,10 @@ for (const failedAt of [0, 1, 2]) {
       },
     }));
     const run = traced(await site(t), { policies });
+    const preview = capture();
+    assert.equal((await runStorageCleanCommand({ ...run.required, stdout: preview.stdout })).exitCode, 0);
+    assert.equal(preview.text(), "Nothing was deleted (dry run).\n" +
+      "  copy-0: could free 7 B\n  copy-1: could free 7 B\n  copy-2: could free 7 B\n");
     const result = await runStorageCleanCommand(run.required, { dryRun: false });
     assert.equal(result.status, "partial");
     assert.equal(result.exitCode, 2);
@@ -421,16 +451,18 @@ test("runner errors retain their policy context and the policy signal is aborted
   run.required.policyFactory = required => { signal = required.signal; return []; };
   run.required.createRunner = ({ reportError }) => ({
     runOnce: async ({ dryRun }) => {
-      assert.equal(signal?.aborted, false);
+      assert.ok(signal);
+      assert.equal(signal.aborted, false);
       reportError(failure, {});
       reportError(failure, { policyId: "share-files" });
       return { status: "completed", dryRun, startedAt: 0, finishedAt: 0, policies: [] };
     },
-    stop: async () => { assert.equal(signal?.aborted, false); },
+    stop: async () => { assert.ok(signal); assert.equal(signal.aborted, false); },
   });
   assert.equal((await runStorageCleanCommand(run.required)).exitCode, 0);
   assert.deepEqual(errors, [[{ error: failure }, {}], [{ error: failure, policyId: "share-files" }, {}]]);
-  assert.equal(signal?.aborted, true);
+  assert.ok(signal);
+  assert.equal(signal.aborted, true);
 });
 
 test("a non-Error clean failure is normalized for the reporter without leaking its text", async t => {

@@ -171,3 +171,13 @@ test("a site id that is not a short token (a newline, quotes, a long string) is 
   assert.doesNotMatch(io.out[0]!, /TOVU_SITE_ID|EVIL/);
   assert.ok(io.err.some((line) => /not a valid site id, so TOVU_SITE_ID is not set/.test(line)), io.err.join(""));
 });
+
+test("a non-Error failure from the injected site environment is explained while the config still renders", async () => {
+  const io = captureFixture();
+  Object.defineProperty(io.ports.env, "TOVU_SITE_DIR", { get: () => { throw "resolver-unavailable"; } });
+  await runDeployConfigCommand({ target: "example-host", region: "ams" }, io.ports);
+  assert.equal(io.out.length, 1);
+  assert.match(io.out[0]!, /ams/);
+  assert.doesNotMatch(io.out[0]!, /TOVU_SITE_ID/);
+  assert.equal(io.err[0], "tovu deploy config: the site could not be resolved, so TOVU_SITE_ID is not set: resolver-unavailable\n");
+});

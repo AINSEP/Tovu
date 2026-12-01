@@ -94,6 +94,7 @@ for (const [name, request, message] of [
   ["both sources", { file: "/a.zip", url: "https://example.com/a.tovu.zip" }, /exactly one/],
   ["no source", {}, /exactly one/],
   ["a relative path", { file: "a.zip" }, /absolute/],
+  ["a non-string path", { file: 7 }, /absolute/],
   ["an unknown field", { file: "/a.zip", adminPassword: "x" }, /exactly one/],
 ] as const) test(`refuses ${name}`, async () => {
   await assert.rejects(runImportLocalCommand({}, { readRequest: async () => JSON.stringify(request), writeStdout: () => {} }), { name: "ValidationError", message });
@@ -297,4 +298,43 @@ test("malformed and non-object local requests have a fixed refusal without refle
     }), { name: "ValidationError", message: "import-local: stdin must contain one JSON request object." });
     assert.deepEqual(output, []);
   }
+});
+
+test("default stdin passes the command cancellation signal to the importer and preserves its abort reason", async t => {
+  const h = await importFixture(t);
+  const input = new PassThrough();
+  const descriptor = Object.getOwnPropertyDescriptor(process, "stdin");
+  assert.ok(descriptor);
+  const prior = new Set(process.listeners("SIGTERM"));
+  Object.defineProperty(process, "stdin", { configurable: true, value: input });
+  t.after(() => {
+    Object.defineProperty(process, "stdin", descriptor);
+    input.destroy();
+    for (const handler of process.listeners("SIGTERM")) if (!prior.has(handler)) process.removeListener("SIGTERM", handler);
+  });
+  const output: string[] = [];
+  let importCalls = 0;
+  const backend: SiteImportBackend = { ...h.backend,
+    importBackup: async (required, optional) => {
+      importCalls++;
+      assert.deepEqual(required, { principalId: "local-operator", source: { url: "https://share.fixture.test/site.tovu.zip" } });
+      const signal = optional?.signal;
+      assert.ok(signal);
+      assert.equal(signal.aborted, false);
+      const handlers = process.listeners("SIGTERM").filter(handler => !prior.has(handler));
+      assert.equal(handlers.length, 1);
+      // The sibling child-process test drives the real OS signal; here the registered callback's
+      // abort reason and delivery to the injected importer are the unit contract.
+      handlers[0]!();
+      assert.equal(signal.aborted, true);
+      throw signal.reason;
+    },
+    completeOwner: async () => assert.fail("a refused import must not complete owner setup"),
+  };
+  const running = runImportLocalCommand({}, { workspace: h.workspace, backend, writeStdout: line => { output.push(line); } });
+  input.write('{"url":"https://share.fixture.test/site.tovu.zip"}\n');
+  await assert.rejects(running, { name: "ValidationError", message: "The import was stopped. No website was created." });
+  assert.equal(importCalls, 1);
+  assert.deepEqual(output, []);
+  assert.deepEqual(h.workspace.registry({}).list({}), []);
 });
