@@ -15,7 +15,7 @@ import { InMemoryKeyring } from "#src/features/webhooks/keyring.env";
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 import { InMemoryCustomCredentialSetRepo, listCustomCredentials, resolveCustomCredentialByLabel, type CustomCredentialWriteDeps } from "#src/features/custom-credentials/index";
 import type { DeployTargetRegistry, LoadedDeployTarget } from "@jini-ai/devops/deploy/site/deploy-targets/types";
-import { publishStaticSite } from "#src/features/deployments/static-publish/adapter";
+import { publishStaticSite } from '#src/features/deployments/static-publish/__tests__/adapter.support';
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { listFormDestinations } from "../key-store.js";
 import { loadFormDestinationRegistryFromSource } from "../registry.js";

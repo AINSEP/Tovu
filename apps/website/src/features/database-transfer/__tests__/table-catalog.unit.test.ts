@@ -7,7 +7,8 @@ import { sql } from "drizzle-orm";
 import { boolean, check, ForeignKeyBuilder, index, integer, jsonb, pgTable, primaryKey, text, unique } from "drizzle-orm/pg-core";
 
 import { openSqliteSnapshotSource } from "@jini-ai/db/transfer";
-import { collectSchemaTables, collectTransferTables, planChatSnapshotTables, planSnapshotTables } from "../table-catalog.js";
+import { planChatSnapshotTables, planSnapshotTables } from '../table-catalog.js';
+import { collectSchemaTables, collectTransferTables } from '#src/features/database-transfer/__tests__/table-catalog.support';
 import { indexSql } from "@jini-ai/db/transfer";
 
 test("the host schema retains the submission-IP retention index's partial predicate", () => {

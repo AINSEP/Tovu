@@ -17,7 +17,8 @@ import { getTableConfig as getSqliteTableConfig } from "drizzle-orm/sqlite-core"
 
 import * as pgSchema from "#src/platform/db/schema.postgres";
 import { countSourceRows, createPsqlPostgresTarget, inspectTarget, runCopy, type CopyResult } from "@jini-ai/db/transfer";
-import { collectTransferTables, planSnapshotTables } from "../table-catalog.js";
+import { planSnapshotTables } from '../table-catalog.js';
+import { collectTransferTables } from '#src/features/database-transfer/__tests__/table-catalog.support';
 import { countPartialExclusions, DEFAULT_TRANSFER_SCHEMA, TRANSFER_APPLICATION_NAME, TRANSFER_NAMING } from "../copy-engine.js";
 import { SITE_TRANSFER_MESSAGES } from "@jini-ai/db/tools";
 import { EXCLUDED_CORE_TABLES } from "../exclusions.js";

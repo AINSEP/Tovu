@@ -94,7 +94,7 @@ export function createTovuStoreVault(required: {
 }
 
 // Immutable registration; feature stores validate their inputs, these parsers also validate reads.
-const storeMetaParsers = createHostMetaParsers({ policy: { validateMeta: ({ meta }) => meta } });
+export const storeMetaParsers = createHostMetaParsers({ policy: { validateMeta: ({ meta }) => meta } });
 
 /** Parse complete feature metadata through the same registration used by the vault service. */
 export function parseTovuStoreMeta(input: { kind: "media-provider" | "vendor" | "custom" | "site-assistant" | "personal-execution" | "api-connection"; meta: unknown; provider?: string | null }, _options = {}): VaultMeta {

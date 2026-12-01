@@ -3,8 +3,8 @@ import { getTableConfig, PgDialect, type IndexedColumn, type PgColumn, type PgTa
 
 import { EXCLUDED_CORE_TABLES, PARTIALLY_EXCLUDED_TABLES, SECRET_COLUMN_PATTERN, TRANSFER_EXCLUSION_REASON_TEXT } from "./exclusions.js";
 import {
-  collectCatalogSchemaTables, collectCatalogTransferTables, planCatalogSnapshotTables, planIntrospectedSnapshotTables,
-  type CatalogIntrospection, type CatalogSchemaPorts, type SnapshotTablePlan, type TransferSource, type TransferTable,
+  planCatalogSnapshotTables, planIntrospectedSnapshotTables,
+  type CatalogIntrospection, type CatalogSchemaPorts, type SnapshotTablePlan, type TransferSource,
 } from "@jini-ai/db/transfer";
 
 /**
@@ -75,30 +75,11 @@ const EXCLUDED_TABLE_REASONS: Readonly<Record<string, string>> = Object.fromEntr
   Object.entries(EXCLUDED_CORE_TABLES).map(([name, reason]) => [name, TRANSFER_EXCLUSION_REASON_TEXT[reason]]),
 );
 
-function jiniCatalog({ catalog }: { catalog: CoreTableCatalogPorts }, _optional = {}): CatalogSchemaPorts {
+export function jiniCatalog({ catalog }: { catalog: CoreTableCatalogPorts }, _optional = {}): CatalogSchemaPorts {
   return {
     introspection: drizzleIntrospection, schema: catalog.schema, copyOrder: catalog.copyOrder, derivedNames: catalog.derivedNames,
     schemaLabel: "schema.postgres.ts", partiallyExcluded: PARTIALLY_EXCLUDED_TABLES, excludedTables: EXCLUDED_TABLE_REASONS,
   };
-}
-
-/**
- * The core tables a copy carries, in foreign-key-safe order, logins and saved keys removed.
- *
- * @complexity O(tables + foreign keys).
- */
-export function collectTransferTables({ catalog }: { catalog: CoreTableCatalogPorts }, _optional: Record<string, never> = {}): TransferTable[] {
-  return collectCatalogTransferTables({ catalog: jiniCatalog({ catalog }) });
-}
-
-/**
- * EVERY table `schema.postgres.ts` declares, in the same foreign-key-safe order, nothing left out:
- * the full schema a fresh Postgres database is created with (`platform/db/__tests__/pg-content-schema.ts`, test support).
- *
- * @complexity O(tables + foreign keys).
- */
-export function collectSchemaTables({ catalog }: { catalog: CoreTableCatalogPorts }, _optional: Record<string, never> = {}): TransferTable[] {
-  return collectCatalogSchemaTables({ catalog: jiniCatalog({ catalog }) });
 }
 
 /** Migration ledgers stay behind: the target's runner owns its applied history. */

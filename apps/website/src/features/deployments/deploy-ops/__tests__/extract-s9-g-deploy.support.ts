@@ -14,7 +14,8 @@ import { InMemoryCredentialedRequestAuditLog } from '../../../custom-credentials
 import { InMemoryPublishHistoryStore, type PublishHistoryEntry } from '@jini-ai/devops/deploy/site/static-publish/publish-history';
 import { loadDeployOpsRegistryFromSource } from '../registry.js';
 import { buildDeployOpsRegistrations } from '../tool-registrations.js';
-import { runDeploy, type DeployOpsToolDeps } from '../run-ops.js';
+import type { DeployOpsToolDeps } from '../run-ops.js';
+import { runDeploy } from '#src/features/deployments/deploy-ops/__tests__/ops-bindings.support';
 import type { HttpRequest } from '../../../../platform/http/index.js';
 import type { SurfaceEmission } from '@jini-ai/core';
 

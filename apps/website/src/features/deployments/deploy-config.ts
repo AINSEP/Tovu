@@ -53,7 +53,7 @@ export const HOST_DEPLOY_ENV: Readonly<Record<string, string>> = Object.freeze({
  *  {@link buildDeploymentDescriptor}'s reads). */
 const OVERLAYS_DIR = "content/agent-plugin-overlays";
 
-export interface HostDeployNotesPorts extends HostDeployNotesReadPorts {
+interface HostDeployNotesPorts extends HostDeployNotesReadPorts {
   /** Overlay root; defaults to `content/agent-plugin-overlays` under `process.cwd()`. */
   readonly overlaysDir?: string;
 }
@@ -212,7 +212,7 @@ const REQUIRED_SECRETS: readonly DeploymentSecret[] = [
  * `gated_mutation_tokens` table via migration `0052` — the first deploy after that fix creates it
  * with no manual migration command required, and this note is what tells a deployer that.
  */
-export const MIGRATIONS_NOTE =
+const MIGRATIONS_NOTE =
   "content.db's schema (including new tables — e.g. gated_mutation_tokens, added by the SPEC-022 gated-mutations durability fix, migration 0052) migrates automatically on every boot. No separate migration command is needed before or after this deploy.";
 
 /** The readiness route whose `app.get("<path>")` is the deploy health-check path. */

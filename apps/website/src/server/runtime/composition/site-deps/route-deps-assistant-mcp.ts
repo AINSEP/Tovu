@@ -13,7 +13,6 @@ import type { NewsletterRouteDeps } from "../../../inbound/admin-http/routes/new
 import type { composeProviderConfig } from "./provider-identity.js";
 import type { composeOutboundConnections } from "./outbound-connections.js";
 import type { createFormCollectionRegistry } from "@jini-ai/cms/forms";
-import { DatabaseDestinationRepo } from "#src/features/database-transfer/destination-repo";
 import { INSTRUCTIONS_NAMESPACE } from "#src/features/settings/index";
 import { SealedDatabaseDestinationStore } from "#src/features/database-transfer/destination-store-host";
 import { SqliteAdminExecutionCredentialRepo } from "#src/assistant/execution-credential-repo.sqlite";
@@ -58,6 +57,7 @@ interface RouteDepsAssistantSettingsRequired {
   siteAssistantSecretKeyring: ReturnType<typeof composeSiteKeysMembers>["siteAssistantSecretKeyring"];
   siteAssistantSecretSealer: ReturnType<typeof composeSiteKeysMembers>["siteAssistantSecretSealer"];
   siteAssistantCredentialRepo: ReturnType<typeof composeAssistantCredentials>["siteAssistantCredentialRepo"];
+  siteReferenceRepo: ReturnType<typeof composeAssistantCredentials>["siteReferenceRepo"];
   externalMcpServerRepo: ReturnType<typeof composeAssistantCredentials>["externalMcpServerRepo"];
   siteThemes: ReturnType<typeof composePublishingStoresThemes>["siteThemes"];
   seoDeps: ReturnType<typeof composePreAssembly>["seoDeps"];
@@ -98,7 +98,7 @@ interface RouteDepsExecutionPluginsRequired {
 }
 
 export function routeDepsAssistantSettings(required: RouteDepsAssistantSettingsRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "presentationRepo" | "settingsRepo" | "getEffective" | "set" | "instructionsNamespace" | "seoReady" | "seoDeps" | "sitemapService" | "settingsReady" | "assistantSettingsReady" | "visitorToolsManagement" | "adminAssistantEnabled" | "agentPauseGate" | "siteAssistantCredentialRepo" | "siteAssistantSecretSealer" | "siteAssistantSecretKeyring" | "databaseTransferChatSnapshot" | "databaseTransferDestinationStore" | "adminExecutionCredentialRepo" | "mediaProviderCredentialRepo" | "externalMcpServerRepo" | "bundledSourceRoot" | "mcp" | "preferences" | "providerFaces" | "notifyRosterChanged" | "builtInExternalMcpServerIds" | "externalMcpToolApprovalRepo"> {
-  const { agentPluginLayout, kernel, workspaceId, chat, clock, idGen, identity, settingsPrincipals, presentationRepo, settingsRepo, settingsReady, assistantSettingsReady, seoReady, siteAssistantSecretKeyring, siteAssistantSecretSealer, siteAssistantCredentialRepo, externalMcpServerRepo, siteThemes, seoDeps, sitemapService, agentPluginMcp, routeDeps } = required;
+  const { agentPluginLayout, kernel, workspaceId, chat, clock, idGen, identity, settingsPrincipals, presentationRepo, settingsRepo, settingsReady, assistantSettingsReady, seoReady, siteAssistantSecretKeyring, siteAssistantSecretSealer, siteAssistantCredentialRepo, externalMcpServerRepo, siteReferenceRepo, siteThemes, seoDeps, sitemapService, agentPluginMcp, routeDeps } = required;
   // See `routes/types.ts`'s `adminAssistantEnabled` field doc — read once here, mirroring
   // `apps/website/src/server/runtime/composition/app.ts`'s `createRouteDeps()`.
   const adminAssistantEnabled = isAdminAssistantEnabled();
@@ -135,7 +135,7 @@ export function routeDepsAssistantSettings(required: RouteDepsAssistantSettingsR
     // Transfer uses this composition's exact chat store, including any TOVU_CHAT_DB override.
     // Online backup includes WAL writes; copying the database file alone would silently omit them.
     databaseTransferChatSnapshot: () => captureSqliteBackupBytes({ source: chat, tempDirPrefix: CHAT_SNAPSHOT_TEMP_PREFIX }, { withTempRoot: siteTempRoot({ prefix: SITE_TEMP_PREFIXES.transferChat }) }),
-    databaseTransferDestinationStore: new SealedDatabaseDestinationStore({ repo: new DatabaseDestinationRepo(kernel), sealer: siteAssistantSecretSealer, keyring: siteAssistantSecretKeyring }),
+    databaseTransferDestinationStore: new SealedDatabaseDestinationStore({ repo: siteReferenceRepo, sealer: siteAssistantSecretSealer, keyring: siteAssistantSecretKeyring }),
     // The ADMIN's own BYOK credential store — reuses the SAME sealer/keyring instances just above
     // (see `routes/types.ts`'s `adminExecutionCredentialRepo` doc for why one shared sealing
     // capability is correct here rather than a third `EnvOrFileKeyring` instance).

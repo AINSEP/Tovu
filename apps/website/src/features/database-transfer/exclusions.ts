@@ -9,7 +9,7 @@
  * silently.
  */
 
-export type TransferExclusionReason = "login" | "saved-key" | "temporary" | "secret-setting" | "running-lock";
+type TransferExclusionReason = "login" | "saved-key" | "temporary" | "secret-setting" | "running-lock";
 
 export const TRANSFER_EXCLUSION_REASON_TEXT: Readonly<Record<TransferExclusionReason, string>> = {
   login: "logins (password hashes, sessions and sign-in links) are not copied",

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { runDeployOps } from '../run-ops.js';
+import { runDeployOps } from '#src/features/deployments/deploy-ops/__tests__/ops-bindings.support';
 import { fixture } from './example-ops-fixture.js';
 
 test('an explicit deployment credential ignores malformed origins on unrelated saved rows', async () => {

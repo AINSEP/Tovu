@@ -10,8 +10,7 @@ import { issueCredentialSetup } from '#src/contracts/core/tool-failure-diagnosti
 import { makeCredentialedRequest, resolveRequestTarget, listCustomCredentials, allowedOriginsFor, type CredentialedRequestDeps } from '#src/features/custom-credentials/index';
 import { classifyCredentialedRequestError } from '@jini-ai/integrations/custom-credentials/credential-ports';
 import { EgressRefusedError } from '#src/platform/http/index';
-import type { DeployOpsRegistry, DeployOpsInput, LoadedDeployOps, DeployOpsStatus, DeployOpsLogs, DeployOpsTargets, DeployOpsRuntime, WaitClock } from '@jini-ai/devops/deploy';
-import * as portable from '@jini-ai/devops/deploy';
+import type { DeployOpsRegistry, DeployOpsRuntime, WaitClock } from '@jini-ai/devops/deploy';
 export interface DeployOpsToolDeps extends OperatorLocaleDeps {
   authorize: AuthorizeFn;
   /** Shared site ledger, injected by production; optional for credential-only consumers. */
@@ -48,7 +47,6 @@ function defaultReadSiteKey(deps: DeployOpsToolDeps): string | undefined {
 }
 
 
-export function readDeploySiteKey(deps:DeployOpsToolDeps):string|undefined {return deps.readSiteKey ? deps.readSiteKey() : defaultReadSiteKey(deps);}
 export const bindDeployOpsRuntime = (deps:DeployOpsToolDeps):DeployOpsRuntime =>
   bindRuntimeWithPorts({ deps, makeCredentialedRequest, runtime: {
     workspaceId:deps.workspaceId,clock:deps.clock,loadDeployOps:deps.loadDeployOps,
@@ -60,14 +58,8 @@ export const bindDeployOpsRuntime = (deps:DeployOpsToolDeps):DeployOpsRuntime =>
       classifyError:({error})=>classifyCredentialedRequestError({error,EgressRefusedError}),
 
     },
-    siteKey:{read:()=>readDeploySiteKey(deps),fingerprint:({value})=>secretFingerprint({ value })},
+    siteKey:{read:()=>deps.readSiteKey ? deps.readSiteKey() : defaultReadSiteKey(deps),fingerprint:({value})=>secretFingerprint({ value })},
     recovery:{setupRequired:({label,baseUrl})=>({message:"No matching deployment credential is saved. Call credential_save with kind api to open its secure card, then retry once.",credentialSetup:issueCredentialSetup({ setupToolId: "credential_save", prefill: { kind: "api", label, baseUrl, category: "ops" } }, {})})},
     toolIds:{status:'deployment_ops_status',logs:'deployment_ops_logs',wait:'deployment_ops_wait',listTargets:'deployment_ops_list_targets',deploy:'deployment_ops_deploy',listSecrets:'deployment_ops_list_secrets',setSecret:'deployment_ops_set_secret',unsetSecret:'deployment_ops_unset_secret',credentialVerify:'custom_credential_verify'},
     messages:{noUsableSiteKey:"This site has no usable site key to copy. Check Security > Site key in the admin first.",severalCredentials:({host,labels})=>`Several saved custom credentials match '${host}'. Set credentialLabel to one of: ${labels.join(", ")}.`,noSavedCredential:({label})=>`No saved custom credential labeled '${label}'. Choose another credentialLabel.`},
   } });
-export function boundContext({deps,platform,explicit}:{deps:DeployOpsToolDeps;platform:LoadedDeployOps;explicit:string|undefined},{signal,...options}:{signal?:AbortSignal;allowDelete?:boolean}={}) {return portable.boundContext({deps:bindDeployOpsRuntime(deps),platform,explicit},{signal,...options});}
-export function runDeployOps(required:{deps:DeployOpsToolDeps;input:DeployOpsInput;operation:'status'},optional?:{signal?:AbortSignal}):Promise<DeployOpsStatus>;
-export function runDeployOps(required:{deps:DeployOpsToolDeps;input:DeployOpsInput;operation:'logs'},optional?:{signal?:AbortSignal}):Promise<DeployOpsLogs>;
-export function runDeployOps(required:{deps:DeployOpsToolDeps;input:DeployOpsInput;operation:'listTargets'},optional?:{signal?:AbortSignal}):Promise<DeployOpsTargets>;
-export function runDeployOps({deps,input,operation}:{deps:DeployOpsToolDeps;input:DeployOpsInput;operation:'status'|'logs'|'listTargets'},{signal}:{signal?:AbortSignal}={}) {return portable.runDeployOps({deps:bindDeployOpsRuntime(deps),input,operation},{signal});}
-export function runDeploy(required:{deps:DeployOpsToolDeps;input:portable.DeployRequest},optional:{signal?:AbortSignal}={}) {return portable.runDeploy({...required,deps:bindDeployOpsRuntime(required.deps)},optional);}
