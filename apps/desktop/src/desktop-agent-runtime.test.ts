@@ -10,6 +10,7 @@ import { installOwnedJsonAgent } from "@jini-ai/mcp";
 import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
 import { startDesktopChat, type DesktopChatMainOptions } from "./desktop-chat-main.ts";
 import { AGENT_INVENTORY_IPC, type ChatIpcMain } from "./workspace-chat-ipc.ts";
+import { bindDesktopExecution, bindDesktopShutdown } from "./desktop-agent-runtime.ts";
 
 function setup(t: TestContext, options: DesktopChatMainOptions & {
   env?: NodeJS.ProcessEnv;
@@ -180,4 +181,44 @@ test("the real installer writes the static bridge under HOME, without a run secr
   assert.equal(configs.length, 1);
   assert.match(configs[0]!, /"jini"/);
   assert.doesNotMatch(configs[0]!, /JINI_DAEMON_TOKEN|JINI_RUN_ID|JINI_DAEMON_URL/);
+});
+
+test("desktop MCP uses the injected home only when HOME and USERPROFILE are absent", async (t) => {
+  const runtime = createNativeAgentRuntime({ env: {} });
+  t.after(() => runtime.dispose({}));
+  const installed: Parameters<typeof installOwnedJsonAgent>[0][] = [];
+  let homeReads = 0;
+  const bindings = bindDesktopExecution({
+    agentRuntime: runtime, workDir: "/fixture/work", execPath: "/fixture/electron", platform: "linux",
+    ensureDirectory: async () => {},
+    homeDirectory: () => { homeReads++; return "/fixture/fallback-home"; },
+    installConnector: async input => { installed.push(input); },
+    resolveMcpEntry: () => { throw new Error("an explicit serve script must bypass entry resolution"); },
+  }, { mcpServeScript: "/fixture/serve.js" });
+  await bindings.mcp.prepare({ agentId: "codex", allowed: true });
+  await bindings.mcp.prepare({ agentId: "missing-agent", allowed: false });
+  assert.deepEqual(installed, []);
+  assert.equal(homeReads, 0);
+  await bindings.mcp.prepare({ agentId: "antigravity", allowed: false });
+  assert.equal(homeReads, 1);
+  assert.equal(installed.length, 1);
+  assert.equal(installed[0]!.agentId, "antigravity");
+  assert.equal(installed[0]!.allowed, false);
+  assert.deepEqual(installed[0]!.ctx, { home: "/fixture/fallback-home", platform: "linux", serverName: "jini" });
+  assert.deepEqual(installed[0]!.spec, { command: "/fixture/electron", args: ["/fixture/serve.js"], env: { ELECTRON_RUN_AS_NODE: "1" } });
+});
+
+test("desktop shutdown aborts at five seconds and disposing a deadline cancels only its timer", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const shutdown = bindDesktopShutdown({ setTimer: setTimeout, clearTimer: clearTimeout });
+  const cancelled = shutdown.deadline({});
+  const active = shutdown.deadline({});
+  cancelled.dispose({});
+  t.mock.timers.tick(4999);
+  assert.equal(active.signal.aborted, false);
+  assert.equal(cancelled.signal.aborted, false);
+  t.mock.timers.tick(1);
+  assert.equal(active.signal.aborted, true);
+  assert.equal(cancelled.signal.aborted, false);
+  active.dispose({});
 });

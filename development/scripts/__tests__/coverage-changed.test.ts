@@ -298,3 +298,374 @@ test("a gate exit 0 cannot conceal a failed TAP summary", () => {
   assert.equal(result.report.evidence, false);
   assert.deepEqual(result.report.rows[0]!.loadedBy, []);
 });
+
+test("CLI accepts exact cap limits and rejects fractional, excessive, unknown and option-like values", () => {
+  assert.deepEqual(parseCli({ args: ["HEAD", "--max-tests", "1", "--max-total-tests", "1"] }), { input: "HEAD", cap: 1, totalCap: 1 });
+  assert.deepEqual(parseCli({ args: ["HEAD", "--max-tests", "200", "--max-total-tests", "2000"] }), { input: "HEAD", cap: 200, totalCap: 2000 });
+  for (const value of ["1.5", "201", "NaN"]) {
+    assert.throws(() => parseCli({ args: ["HEAD", "--max-tests", value] }), { name: "Error", message: /invalid test cap$/ });
+  }
+  for (const value of ["1.5", "2001", "NaN"]) {
+    assert.throws(() => parseCli({ args: ["HEAD", "--max-total-tests", value] }), { name: "Error", message: /invalid total test cap$/ });
+  }
+  for (const args of [["HEAD", "--unknown", "out"], ["HEAD", "--out", "--other"]]) {
+    assert.throws(() => parseCli({ args }), { name: "Error", message: /^usage: coverage-changed\.sh/ });
+  }
+});
+
+test("changed-file collection refuses missing reports, option injection and incomplete git records", () => {
+  const h = harness();
+  for (const input of ["missing.md", "--all"]) {
+    assert.throws(() => collectChanged({ repo, input, ports: h.ports }), { name: "Error", message: `Missing report or invalid git ref: ${input}` });
+  }
+  assert.deepEqual(h.gitCalls, []);
+  const original = h.ports.git;
+  for (const output of ["R100\0old.ts\0new.ts\0", "M\0"]) {
+    h.ports.git = required => required.args[0] === "diff" ? output : original(required);
+    assert.throws(() => collectChanged({ repo, input: "HEAD", ports: h.ports }), { name: "Error", message: "Malformed git name-status result" });
+  }
+});
+
+test("exact command validation rejects glob-bearing paths and nonpositive or fractional timeouts", () => {
+  const args = { repo, runner: "node" as const, tests: [covering], changed: [source], directory: "/out", id: "bounded" };
+  for (const file of ["apps/website/src/a[1].test.ts", "-unsafe.test.ts", "apps/website/src/a.ts"]) {
+    assert.throws(() => buildTestCommand({ ...args, tests: [file] }), { name: "Error", message: "Every test command requires exact test file paths" });
+  }
+  assert.throws(() => buildTestCommand({ ...args, changed: ["apps/website/src/[scope].ts"] }), {
+    name: "Error", message: "Source paths containing coverage glob metacharacters are unsupported",
+  });
+  for (const timeoutSeconds of [0, -1, 1.5]) {
+    assert.throws(() => buildTestCommand(args, { timeoutSeconds }), { name: "Error", message: "Invalid gate timeout" });
+  }
+  const admin = buildTestCommand({ ...args, runner: "admin", tests: ["apps/admin/src/a.test.tsx"], changed: [] });
+  assert.match(admin.configText!, /__no_changed_source_files__/);
+});
+
+for (const [label, result, message] of [
+  ["spawn error", { status: null, signal: null, error: "EACCES" }, "EACCES"],
+  ["signal", { status: null, signal: "SIGTERM" }, "SIGTERM"],
+  ["missing status", { status: null, signal: null }, "no process status"],
+] as const) test(`runner ${label} invalidates evidence without reading stale LCOV`, () => {
+  const h = harness();
+  h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n${covering}\n`);
+  h.ports.run = () => result;
+  const output = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+  assert.equal(output.exitCode, 2);
+  assert.equal(output.report.evidence, false);
+  assert.deepEqual(output.report.toolErrors, [`node-aggregate: ${message}`]);
+  assert.equal(output.report.rows[0]!.line, null);
+});
+
+for (const status of [0, 1]) test(`a runner exit ${status} without LCOV cannot become measured coverage`, () => {
+  const h = harness({ red: status === 1 });
+  h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n${covering}\n`);
+  const run = h.ports.run;
+  h.ports.run = required => {
+    const result = run(required);
+    h.storage.delete(required.command.lcov);
+    return result;
+  };
+  const output = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+  assert.equal(output.exitCode, status === 0 ? 2 : 1);
+  assert.equal(output.report.rows[0]!.status, "NOT LOADED");
+  assert.equal(output.report.rows[0]!.line, 0);
+  assert.equal(output.report.evidence, false);
+  assert.deepEqual(output.report.toolErrors, status === 0 ? [
+    `node-aggregate: successful tests produced no fresh LCOV; ${h.commands[0]!.lcov}`,
+  ] : []);
+});
+
+test("a TAP run containing only skipped tests is not execution evidence", () => {
+  const h = harness();
+  h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n${covering}\n`);
+  const run = h.ports.run;
+  h.ports.run = required => {
+    const result = run(required);
+    h.storage.set(required.command.log, "# tests 1\n# pass 0\n# fail 0\n# skipped 1\n");
+    return result;
+  };
+  const output = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+  assert.equal(output.exitCode, 2);
+  assert.deepEqual(output.report.toolErrors, [`node-aggregate: no executed tests (only skipped/todo); ${h.commands[0]!.log}`]);
+  assert.equal(output.report.rows[0]!.status, "NOT RUN");
+});
+
+for (const [label, json, status, expectedExit] of [
+  ["success", { numTotalTests: 3, numPendingTests: 1, numTodoTests: 1, success: true }, 0, 0],
+  ["pending only", { numTotalTests: 2, numPendingTests: 1, numTodoTests: 1, success: true }, 0, 2],
+  ["missing totals", { success: true }, 0, 2],
+  ["missing success", { numTotalTests: 1 }, 0, 2],
+  ["concealed failure", { numTotalTests: 1, success: false }, 0, 1],
+  ["nonzero exit", { numTotalTests: 1, success: false }, 1, 1],
+] as const) test(`admin runner result: ${label}`, () => {
+  const h = harness();
+  h.storage.delete(path.join(repo, covering));
+  const adminTest = "apps/admin/src/client.test.tsx";
+  h.storage.set(path.join(repo, adminTest), "import 'vitest';");
+  h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n${adminTest}\n`);
+  const run = h.ports.run;
+  h.ports.run = required => {
+    run(required);
+    h.storage.set(required.command.resultFile!, JSON.stringify(json));
+    return { status, signal: null };
+  };
+  const output = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+  assert.equal(output.exitCode, expectedExit);
+  assert.equal(output.report.evidence, expectedExit === 0);
+  assert.equal(output.report.runs[0]!.executedTests, label === "success" || label === "concealed failure" || label === "nonzero exit" || label === "missing success" ? 1 : 0);
+  if (expectedExit === 2) assert.deepEqual(output.report.toolErrors, [
+    `admin-aggregate: zero tests or incomplete Vitest result; ${h.commands[0]!.resultFile}`,
+  ]);
+  if (label === "concealed failure") assert.deepEqual(output.report.failures, [
+    `admin-aggregate: Vitest reports failure despite gate exit 0; ${h.commands[0]!.resultFile}. Coverage not evidence.`,
+  ]);
+  if (label === "nonzero exit") assert.deepEqual(output.report.failures, [
+    `admin-aggregate: test command exited 1; ${h.commands[0]!.log}. Coverage not evidence.`,
+  ]);
+});
+
+test("malformed admin aliases stop selection before launch with a reviewable error", () => {
+  const h = harness();
+  h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n${covering}\n`);
+  h.storage.set("/repo/apps/admin/tsconfig.json", "{ invalid");
+  const output = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+  assert.equal(output.exitCode, 2);
+  assert.deepEqual(output.report.toolErrors, ["Cannot parse admin tsconfig aliases"]);
+  assert.deepEqual(h.commands, []);
+});
+
+for (const config of [{}, { compilerOptions: {} }, { compilerOptions: { paths: {} } }]) {
+  test(`admin alias configuration may omit paths: ${JSON.stringify(config)}`, () => {
+    const h = harness();
+    h.storage.set("/repo/apps/admin/tsconfig.json", JSON.stringify(config));
+    h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n${covering}\n`);
+    const output = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+    assert.equal(output.exitCode, 0);
+    assert.deepEqual(output.report.selectedTests, [covering]);
+    assert.deepEqual(output.report.toolErrors, []);
+  });
+}
+
+test("configured aliases discover a distant test and connect it to its measured source", () => {
+  const h = harness();
+  const aliasTest = "apps/admin/src/__tests__/aliased.test.tsx";
+  h.storage.delete(path.join(repo, covering));
+  h.storage.set("/repo/apps/admin/tsconfig.json", JSON.stringify({ compilerOptions: { baseUrl: "../..", paths: { "@rules": [source] } } }));
+  h.storage.set(path.join(repo, aliasTest), "import '@rules'; import 'vitest';");
+  h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n`);
+  const output = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+  assert.equal(output.exitCode, 0);
+  assert.deepEqual(output.report.selectedTests, [aliasTest]);
+  assert.deepEqual(output.report.rows[0]!.loadedBy, [aliasTest]);
+  assert.deepEqual(output.report.rows[0]!.selectedFor, [aliasTest]);
+});
+
+test("selection prints capped omissions and removes generated source from the denominator", () => {
+  const h = harness();
+  const generated = "apps/website/src/catalog.ts";
+  const second = "apps/website/src/__tests__/second.test.ts";
+  h.storage.set(path.join(repo, generated), "/** @generated by schema tooling */\nexport const value = 1;");
+  h.storage.set(path.join(repo, second), "import '../rules.js'; import 'node:test';");
+  h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\n${generated}\nTESTS TO RUN:\n`);
+  const output = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports }, { cap: 1, totalCap: 1 });
+  assert.equal(output.exitCode, 0);
+  assert.deepEqual(output.report.files, [source]);
+  assert.deepEqual(output.report.excluded, [{ file: generated, reason: "generated source header" }]);
+  assert.deepEqual(output.report.omittedTests, [second]);
+  assert.equal(output.report.rows.length, 1);
+  assert.match(h.printed.join("\n"), /OMITTED BY CAP:\napps\/website\/src\/__tests__\/second\.test\.ts/);
+});
+
+test("missing versioned gate or rules fail closed without launching tests", () => {
+  for (const missing of [gate, common]) {
+    const h = harness();
+    h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n${covering}\n`);
+    if (missing === gate) h.storage.delete(path.join(repo, gate));
+    else h.storage.set(path.join(repo, common), "No owner rules heading");
+    const output = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+    assert.equal(output.exitCode, 2);
+    assert.deepEqual(h.commands, []);
+    assert.deepEqual(output.report.toolErrors, [missing === gate ? `Missing test memory/load gate: ${gate}` : `Missing owner rules block in ${common}`]);
+  }
+});
+
+test("a non-Error port failure is reported verbatim instead of escaping orchestration", () => {
+  const h = harness();
+  h.ports.isFile = () => { throw "inventory unavailable"; };
+  const output = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+  assert.equal(output.exitCode, 2);
+  assert.equal(output.report.evidence, false);
+  assert.deepEqual(output.report.toolErrors, ["inventory unavailable"]);
+  assert.deepEqual(h.commands, []);
+  assert.match(h.storage.get("/out/report.md")!, /inventory unavailable/);
+});
+
+for (const [desktopTest, usesTsx] of [
+  ["apps/desktop/src/main.test.ts", false],
+  ["apps/desktop/src/renderer/views.test.ts", true],
+] as const) test(`orchestration dispatches ${desktopTest} through the canonical desktop pass`, () => {
+  const h = harness();
+  h.storage.delete(path.join(repo, covering));
+  h.storage.set(path.join(repo, desktopTest), "import 'node:test';");
+  h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n${desktopTest}\n`);
+  const output = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+  assert.equal(output.exitCode, 0);
+  assert.equal(h.commands.length, 1);
+  assert.equal(h.commands[0]!.cwd, "/repo/apps/desktop");
+  assert.equal(h.commands[0]!.args.includes("tsx"), usesTsx);
+  assert.equal(h.commands[0]!.args.at(-1), path.relative("apps/desktop", desktopTest));
+  assert.equal(output.report.runs[0]!.runner, usesTsx ? "desktop-tsx" : "desktop-node");
+});
+
+test("cancellation despite gate success is a test failure and cannot establish provenance", () => {
+  const h = harness();
+  h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n${covering}\n`);
+  const run = h.ports.run;
+  h.ports.run = required => {
+    const result = run(required);
+    h.storage.set(required.command.log, "not ok 1 - cancelled request\n# tests 2\n# pass 1\n# fail 0\n# cancelled 1\n");
+    return result;
+  };
+  const output = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+  assert.equal(output.exitCode, 1);
+  assert.deepEqual(output.report.rows[0]!.loadedBy, []);
+  assert.equal(output.report.evidence, false);
+  assert.deepEqual(output.report.failures, [`node-aggregate: TAP reports failure/cancellation despite gate exit 0; ${h.commands[0]!.log}. Coverage not evidence.`]);
+});
+
+for (const removed of [source, covering]) test(`removing protected ${removed} during execution invalidates measurement`, () => {
+  const h = harness();
+  h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n${covering}\n`);
+  const run = h.ports.run;
+  h.ports.run = required => {
+    const result = run(required);
+    h.storage.delete(path.join(repo, removed));
+    return result;
+  };
+  const output = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+  assert.equal(output.exitCode, 2);
+  assert.equal(output.report.evidence, false);
+  assert.deepEqual(output.report.toolErrors, [`Source/test changed during measurement: ${removed}; rerun with a stable tree`]);
+  assert.equal(output.report.rows[0]!.triage.label, "needs-run");
+});
+
+test("an admin timeout never treats a Node-shaped log as completed Vitest tests", () => {
+  const h = harness();
+  const adminTest = "apps/admin/src/client.test.tsx";
+  h.storage.delete(path.join(repo, covering));
+  h.storage.set(path.join(repo, adminTest), "import 'vitest';");
+  h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n${adminTest}\n`);
+  const run = h.ports.run;
+  h.ports.run = required => { run(required); return { status: 124, signal: null }; };
+  const output = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+  assert.equal(output.exitCode, 2);
+  assert.equal(output.report.runs[0]!.executedTests, 0);
+  assert.equal(output.report.rows[0]!.status, "NOT RUN");
+  assert.deepEqual(output.report.toolErrors, [`admin-aggregate: gate timeout after 600s; 0 completed test points before abort; TAP/coverage incomplete; ${h.commands[0]!.log}`]);
+});
+
+test("incompatible duplicate LCOV records invalidate the image and withhold provenance", () => {
+  const h = harness();
+  h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n${covering}\n`);
+  const run = h.ports.run;
+  h.ports.run = required => {
+    const result = run(required);
+    const original = h.storage.get(required.command.lcov)!;
+    h.storage.set(required.command.lcov, original + original.replace("DA:1,1", "DA:2,1"));
+    return result;
+  };
+  const output = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+  assert.equal(output.exitCode, 2);
+  assert.equal(output.report.rows[0]!.status, "MEASURED");
+  assert.deepEqual(output.report.rows[0]!.loadedBy, []);
+  assert.equal(output.report.evidence, false);
+  assert.equal(output.report.rows[0]!.warnings.includes("incompatible lines layouts in duplicate SF records; coverage not evidence"), true);
+});
+
+test("unreadable unselected inventory is informational while unreadable changed source or reported tests fail closed", () => {
+  const unrelated = "apps/website/src/elsewhere/unused.ts";
+  for (const unavailable of [unrelated, source, covering]) {
+    const h = harness();
+    h.storage.set(path.join(repo, unrelated), "export const unused = 1;");
+    h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n${covering}\n`);
+    const read = h.ports.readText;
+    let reads = 0;
+    h.ports.readText = required => {
+      if (required.file === path.join(repo, unavailable) && ++reads >= (unavailable === source ? 2 : 1)) throw new Error(`EACCES ${unavailable}`);
+      return read(required);
+    };
+    const output = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+    assert.equal(output.exitCode, unavailable === unrelated ? 0 : 2);
+    assert.deepEqual(output.report.toolErrors, unavailable === unrelated ? [] : [`EACCES ${unavailable}`]);
+    if (unavailable === unrelated) {
+      assert.deepEqual(output.report.warnings, [`Informational: unselected inventory file unavailable during discovery: ${unrelated}`]);
+      assert.deepEqual(output.report.rows[0]!.loadedBy, [covering]);
+    } else assert.deepEqual(h.commands, []);
+  }
+});
+
+test("a selected test disappearing after selection is rejected before launch", () => {
+  const h = harness();
+  h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n${covering}\n`);
+  const read = h.ports.readText;
+  let reads = 0;
+  h.ports.readText = required => {
+    const text = read(required);
+    if (required.file === path.join(repo, covering) && ++reads === 2) h.storage.delete(required.file);
+    return text;
+  };
+  const output = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+  assert.equal(output.exitCode, 2);
+  assert.deepEqual(output.report.toolErrors, [
+    `Selected test file is missing: ${covering}`,
+    `Source/test changed during measurement: ${covering}; rerun with a stable tree`,
+  ]);
+  assert.deepEqual(h.commands, []);
+});
+
+test("a selected test disappearing immediately before launch is rejected by the final file check", () => {
+  const h = harness();
+  h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n${covering}\n`);
+  const print = h.ports.print;
+  h.ports.print = required => {
+    print(required);
+    if (required.text.startsWith("Changed source files:")) h.storage.delete(path.join(repo, covering));
+  };
+  const output = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+  assert.equal(output.exitCode, 2);
+  assert.deepEqual(output.report.toolErrors, [`Test disappeared before launch: ${covering}`]);
+  assert.deepEqual(h.commands, []);
+});
+
+test("a reported browser test requires Playwright and never starts a Node runner", () => {
+  const h = harness();
+  const browserTest = "development/e2e/scoped.test.ts";
+  h.storage.delete(path.join(repo, covering));
+  h.storage.set(path.join(repo, browserTest), "import '@playwright/test';");
+  h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n${browserTest}\n`);
+  const output = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+  assert.equal(output.exitCode, 2);
+  assert.deepEqual(output.report.toolErrors, [`Browser test requires a separate scoped Playwright runner: ${browserTest}`]);
+  assert.deepEqual(h.commands, []);
+});
+
+for (const bestRunner of ["node", "admin"] as const) test(`whole-image selection retains the better ${bestRunner} aggregate without unioning runners`, () => {
+  const h = harness();
+  const adminTest = "apps/admin/src/shared.test.tsx";
+  h.storage.set(path.join(repo, adminTest), "import 'vitest';");
+  h.storage.set("/repo/job.md", `CHANGED FILES:\n${source}\nTESTS TO RUN:\n${covering}\n${adminTest}\n`);
+  const run = h.ports.run;
+  h.ports.run = required => {
+    const result = run(required);
+    const runner = required.command.resultFile ? "admin" : "node";
+    if (runner !== bestRunner) h.storage.set(required.command.lcov, h.storage.get(required.command.lcov)!.replace("LF:1", "DA:2,0\nLF:2"));
+    return result;
+  };
+  const output = runCoverageChanged({ repo, input: "job.md", out: "/out", ports: h.ports });
+  assert.equal(output.exitCode, 0);
+  assert.equal(output.report.runs.length, 2);
+  assert.equal(output.report.rows[0]!.runner, bestRunner);
+  assert.equal(output.report.rows[0]!.line, 100);
+  assert.deepEqual(output.report.rows[0]!.loadedBy, [adminTest, covering].sort());
+  assert.deepEqual(output.report.rows[0]!.counters, { lf: 1, lh: 1, fnf: 1, fnh: 1, brf: 0, brh: 0 });
+});

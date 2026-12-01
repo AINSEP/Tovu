@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@/__tests__/fetch-query-render";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@/__tests__/fetch-query-render";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -117,6 +117,39 @@ it("replaces a menu's UUID bookmark with its slug without adding a history entry
     cleanup();
     replace.mockRestore();
     push.mockRestore();
+    window.history.replaceState(null, "", originalUrl);
+  }
+});
+
+it("creating a menu through the wired hook pushes its slug route and preserves the new-menu history entry", async () => {
+  const originalUrl = window.location.href;
+  window.history.replaceState(null, "", "/admin/menus/new");
+  const push = vi.spyOn(window.history, "pushState");
+  const replace = vi.spyOn(window.history, "replaceState");
+  fetchMock.mockResolvedValueOnce(jsonResponse({ menu: {
+    ...MENU_WITH_NESTED_CHILD.menu, id: "created-menu", title: "Footer links", slug: "footer-links", items: [],
+  } }));
+  const view = renderHook(() => useWiredMenuEditor({ menuId: null }));
+  try {
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    act(() => {
+      view.result.current.setTitle({ next: "Footer links" });
+      view.result.current.setSlug({ next: "footer-links" });
+    });
+    await act(async () => { await view.result.current.save(); });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe("/api/admin/v1/workspaces/workspace-local/menus");
+    expect((init as RequestInit).method).toBe("POST");
+    expect(JSON.parse(String((init as RequestInit).body))).toEqual({ title: "Footer links", slug: "footer-links", items: [] });
+    expect(window.location.pathname).toBe("/admin/menus/footer-links");
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(replace).not.toHaveBeenCalled();
+    expect(view.result.current.error).toBeNull();
+  } finally {
+    view.unmount();
+    push.mockRestore();
+    replace.mockRestore();
     window.history.replaceState(null, "", originalUrl);
   }
 });

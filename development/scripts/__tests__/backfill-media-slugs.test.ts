@@ -76,6 +76,37 @@ function runScript(dbPath: string, extraArgs: string[] = []): string {
   });
 }
 
+test("backfill-media-slugs: legacy null and punctuation titles reserve distinct slugs in deterministic order without writing", t => {
+  const scratch = tmpDir("backfill-media-slugs-legacy-");
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  const dbPath = path.join(scratch, "legacy.db");
+  // A pre-feature schema can contain NULL titles. A strictly read-only run must support it
+  // without first migrating it into today's non-null title schema.
+  const db = new Database(dbPath);
+  try {
+    db.exec("CREATE TABLE media (id TEXT PRIMARY KEY, workspace_id TEXT, title TEXT, slug TEXT, created_at TEXT)");
+    const insert = db.prepare("INSERT INTO media VALUES (?, ?, ?, ?, ?)");
+    for (const row of [
+      ["other-workspace", "ws-2", null, null, "2026-01-01"],
+      ["c-title", "ws-1", "  A/B ### C  ", null, "2026-01-02"],
+      ["b-punctuation", "ws-1", "!!!", null, "2026-01-01"],
+      ["reserved-2", "ws-1", "Already named", "untitled-2", "2025-01-01"],
+      ["a-null", "ws-1", null, null, "2026-01-01"],
+      ["reserved-1", "ws-1", "Already named", "untitled", "2025-01-01"],
+    ]) insert.run(...row);
+  } finally { db.close(); }
+  const before = fs.readFileSync(dbPath);
+  const output = runScript(dbPath);
+  assert.deepEqual(output.split("\n").filter(line => line.startsWith("DRY RUN: id=")), [
+    "DRY RUN: id=a-null workspace=ws-1 title=null would set slug='untitled-3'.",
+    "DRY RUN: id=b-punctuation workspace=ws-1 title=\"!!!\" would set slug='untitled-4'.",
+    "DRY RUN: id=c-title workspace=ws-1 title=\"  A/B ### C  \" would set slug='a-b-c'.",
+    "DRY RUN: id=other-workspace workspace=ws-2 title=null would set slug='untitled'.",
+  ]);
+  assert.match(output, /DRY RUN: 4 row\(s\) would be backfilled\. Re-run with --apply to write\./);
+  assert.deepEqual(fs.readFileSync(dbPath), before, "planning must not write slugs or migrate a legacy schema");
+});
+
 test("backfill-media-slugs: a slug assigned after planning survives and is reported as skipped", (t) => {
   const scratch = tmpDir("backfill-media-slugs-race-");
   t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));

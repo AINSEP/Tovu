@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { checkTheme, findUnconstrainedElements, type ThemeStylesheets } from "../check-theme-replaced-elements.js";
+import { checkTheme, discoverThemeStylesheets, findUnconstrainedElements, type ThemeStylesheets } from "../check-theme-replaced-elements.js";
 
 /**
  * @file Two things, matching `check-embed-marker-drift.test.ts`'s split between parser unit tests
@@ -87,4 +89,67 @@ test("REGRESSION: the shipped tovu-theme stylesheet passes the replaced-element 
     null,
     `expected tovu-theme's theme.css to declare img/video/iframe constraints, got: ${JSON.stringify(finding)}`,
   );
+});
+
+test("theme discovery recurses, ignores loose files, and sorts themes and stylesheets", (t) => {
+  const scanDir = fs.mkdtempSync(path.join(os.tmpdir(), "theme-discovery-"));
+  t.after(() => fs.rmSync(scanDir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(scanDir, "zeta", "nested"), { recursive: true });
+  fs.mkdirSync(path.join(scanDir, "alpha"));
+  fs.writeFileSync(path.join(scanDir, "loose.css"), "video { max-width:100%; }");
+  fs.writeFileSync(path.join(scanDir, "zeta", "z.css"), "iframe { max-width:100%; }");
+  fs.writeFileSync(path.join(scanDir, "zeta", "nested", "a.css"), "img, video { max-width:100%; }");
+  fs.writeFileSync(path.join(scanDir, "zeta", "nested", "notes.txt"), "not a stylesheet");
+  const themes = discoverThemeStylesheets(scanDir);
+  assert.deepEqual(themes, [
+    { themeId: "alpha", themeDir: path.join(scanDir, "alpha"), cssFiles: [] },
+    { themeId: "zeta", themeDir: path.join(scanDir, "zeta"), cssFiles: [
+      path.join(scanDir, "zeta", "nested", "a.css"), path.join(scanDir, "zeta", "z.css"),
+    ] },
+  ]);
+  assert.equal(checkTheme(themes[1]!), null, "constraints combine across stylesheets");
+  assert.deepEqual(checkTheme(themes[0]!), { themeId: "alpha", cssFiles: [], missing: ["img", "video", "iframe"] });
+  assert.deepEqual(discoverThemeStylesheets(path.join(scanDir, "missing")), []);
+});
+
+test("CSS parsing keeps escaped quotes, comments and non-media at-rules from hiding unconditional rules", () => {
+  const css = String.raw`
+    /* video { max-width: 100%; } */
+    @supports (display: grid) {
+      .icon::before { content: 'it\'s }'; }
+      IMG, , iframe { max-width: 100%; }
+    }
+    @media print { video { max-width: 100%; } }
+    }
+  `;
+  assert.deepEqual(findUnconstrainedElements(css), ["video"]);
+});
+
+test("theme CLI succeeds on split stylesheets and reports every deficient theme with its location", (t) => {
+  const scanDir = fs.mkdtempSync(path.join(os.tmpdir(), "theme-cli-"));
+  t.after(() => fs.rmSync(scanDir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(scanDir, "clean"));
+  fs.writeFileSync(path.join(scanDir, "clean", "a.css"), "img, video { max-width:100%; }");
+  fs.writeFileSync(path.join(scanDir, "clean", "b.css"), "iframe { max-width:100%; }");
+  const repo = path.resolve(import.meta.dirname, "../../..");
+  const script = path.join(repo, "development/scripts/check-theme-replaced-elements.ts");
+  const args = ["--import", "tsx", script, "--dir", scanDir];
+  const clean = spawnSync(process.execPath, args, { cwd: repo, encoding: "utf8" });
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.equal(clean.stderr, "");
+  assert.equal(clean.stdout, `check:theme-replaced-elements — OK: 1 theme(s) scanned under ${path.relative(repo, scanDir)}; every theme constrains img, video, and iframe.\n`);
+
+  fs.mkdirSync(path.join(scanDir, "empty"));
+  fs.mkdirSync(path.join(scanDir, "partial"));
+  const partial = path.join(scanDir, "partial", "theme.css");
+  fs.writeFileSync(partial, "img { max-width:100%; }");
+  const broken = spawnSync(process.execPath, args, { cwd: repo, encoding: "utf8" });
+  assert.equal(broken.status, 1);
+  assert.equal(broken.stdout, "");
+  assert.equal(broken.stderr, [
+    `check:theme-replaced-elements — 2 of 3 theme(s) under ${path.relative(repo, scanDir)} have unconstrained replaced element(s):`,
+    "  - empty [(no .css file found)]: missing unconditional max-width:100% for img, video, iframe",
+    `  - partial [${path.relative(repo, partial)}]: missing unconditional max-width:100% for video, iframe`,
+    "",
+  ].join("\n"));
 });
