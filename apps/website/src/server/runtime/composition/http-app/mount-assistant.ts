@@ -28,6 +28,7 @@ export function mountAssistant({ app, routeDeps, errors, internalRouter, bootWor
   options: Pick<CreateAppOptions, "assistantToolSurface" | "activateAssistantFederation" | "recoverAssistantChatRuns" | "assistantRoutineBoot" | "onBootWork" | "onShutdown" | "mountAssistantRoutines"
     | "routines" | "routinesReleaseEnabled" | "routineApprovalReceiptsFor" | "siteStorage"> = {}): void {
   const byokAssistantModule = bootAssistantByok({ routeDeps, internalRouter, bootWorkByDeps, reporter }, options);
+  options.onShutdown?.({ shutdown: () => { void byokAssistantModule.shutdownDesktopSiteTools({}, {}); } });
 
   // `TOVU_ADMIN_ASSISTANT=off` — a real disable: the four admin-assistant route modules below are
   // never mounted, matching ADR-054's visitor-assistant posture (no endpoint, not a hidden widget).
