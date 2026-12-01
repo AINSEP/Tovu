@@ -13,6 +13,7 @@ import { useWiredLibrary } from "../hooks/use-wired-library.hooks";
 import { describeApiError } from "@/lib/admin-http/request";
 import { readFileAsBase64 } from "@jini-ai/admin/screens/media/rules";
 import { LIBRARY_MAX_BYTES } from "@jini-ai/admin/screens/library/rules";
+import { mediaApi } from "@/features/media/api/media-api";
 
 /**
  * @file `useLibrary`'s controller contract beyond the screen-level suite in `Library.unit.test.tsx`:
@@ -316,6 +317,31 @@ describe("useLibrary list, uploaders and refresh", () => {
 });
 
 describe("useWiredLibrary", () => {
+  it("renders a fetched Markdown preview through the host's safe HTML renderer", async () => {
+    const doc = fakeDocument({ filename: "quarterly.md" });
+    const markdown = "# Quarterly plan\n\n**Owner**\n\n<script>alert('secret')</script>";
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("/media?kind=document")) return Response.json({ media: [doc] });
+      if (url.endsWith("/users")) return Response.json({ users: [] });
+      if (url.endsWith("/auth/me")) return Response.json({ effectivePermissions: ["media.read"] });
+      return Response.json({ error: "Unexpected library request" }, { status: 404 });
+    });
+    const readText = vi.spyOn(mediaApi, "readDocumentText").mockResolvedValue({
+      id: doc.id, text: markdown, offset: 0, nextOffset: null, totalBytes: markdown.length, truncated: false,
+    });
+    const { result } = renderHook(() => useWiredLibrary(), { wrapper });
+    await waitFor(() => expect(result.current.documents).toEqual([doc]));
+    act(() => result.current.openPreview(doc));
+    await waitFor(() => expect(result.current.preview).toMatchObject({ kind: "markdown", loading: false, error: null }));
+    const rendered = document.createElement("div");
+    rendered.innerHTML = result.current.preview!.html!;
+    expect(rendered.querySelector("h1")?.textContent).toBe("Quarterly plan");
+    expect(rendered.querySelector("strong")?.textContent).toBe("Owner");
+    expect(rendered.querySelector("script")).toBeNull();
+    expect(readText).toHaveBeenCalledExactlyOnceWith({ id: doc.id });
+  });
+
   it("reads documents through the real admin API and translates with the admin locale", async () => {
     const doc = fakeDocument({ filename: "wired.md" });
     const fetchFake = vi.fn(async (input: RequestInfo | URL) => {

@@ -4,6 +4,7 @@ import test from "node:test";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { pathToFileURL } from "node:url";
 
 import {
   ACCEPTED_HREFS,
@@ -182,4 +183,16 @@ test("CLI refuses --root with no value instead of scanning the default tree", ()
   assert.ifError(result.error);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /--root needs a directory/);
+});
+
+test("an eval consumer without a script argument can compare hrefs without starting the CLI", () => {
+  const program = `process.argv = []; const { compareCheckers } = await import(${JSON.stringify(pathToFileURL(SCRIPT).href)});
+    console.log(JSON.stringify(compareCheckers({ local: href => href === '/ok' }, [
+      { href: '/ok', expectedAccept: true }, { href: '/missing', expectedAccept: true }
+    ])));`;
+  const result = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "--eval", program], { encoding: "utf8", timeout: 30_000 });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.deepEqual(JSON.parse(result.stdout), [{ href: "/missing", expectedAccept: true, results: { local: false } }]);
 });

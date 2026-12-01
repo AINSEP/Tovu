@@ -12,8 +12,9 @@ for (const code of ['assert.ok(result);', 'assert.ok(\n results.some(value => va
   test(`the test-safety lint guard rejects message synthesis: ${code}`, () => {
     const result = messages(`import assert from 'node:assert/strict'; ${code}`);
     assert.equal(result.length, 1);
-    assert.equal(result[0]?.ruleId, 'no-restricted-syntax');
-    assert.match(result[0]?.message ?? '', /explicit assertion message/);
+    // The length assertion above guarantees this diagnostic exists.
+    assert.equal(result[0]!.ruleId, 'no-restricted-syntax');
+    assert.match(result[0]!.message, /explicit assertion message/);
   });
 }
 test('explicit messages and other assertions remain valid', () => {

@@ -169,6 +169,7 @@ function routeLayer(path: string, methods: Record<string, boolean>): RouterLayer
 test("listRoutes flattens routes and nested routers with their mount path", () => {
   const nested: RouterLayer = {
     match: (p) => p.startsWith("/api/x/"),
+    path: "/api/x/workspace",
     regexp: /^\/api\/x\/(?:([^\/]+?))\/?(?=\/|$)/i,
     keys: [{ name: "ws" }],
     handle: { stack: [routeLayer("/items", { get: true, post: true })] },
@@ -185,7 +186,12 @@ test("listRoutes flattens routes and nested routers with their mount path", () =
     { method: "GET", path: "/api/x/:ws/items" },
     { method: "POST", path: "/api/x/:ws/items" },
   ]);
-  assert.equal(mountPathOf({ match: () => true, regexp: /^\/?(?=\/|$)/i, handle: {} }), "");
+  const rootMiddleware: RouterLayer = { match: () => true, regexp: /^\/?(?=\/|$)/i, handle: {} };
+  assert.equal(mountPathOf(rootMiddleware), "");
+  assert.equal(resolveRoute([rootMiddleware], "GET", "/missing"), "no-route");
+  assert.equal(resolveRoute(stack, "POST", "/api/x/workspace/items"), "ok");
+  assert.equal(resolveRoute(stack, "DELETE", "/api/x/workspace/items"), "wrong-method");
+  assert.equal(resolveRoute(stack, "GET", "/missing"), "no-route");
 });
 
 test("resolveRoute tells ok, wrong-method and no-route apart", () => {

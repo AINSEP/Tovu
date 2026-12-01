@@ -105,3 +105,121 @@ test("cov2 own-directory ties prefer the changed basename over unrelated alphabe
   const modules = new Map([changed, nearest, unrelated].map((file) => [file, scanModule({ file, source: "" })]));
   assert.deepEqual(discoverTests({ changed: [changed], modules }, { cap: 1 }).tests, [nearest]);
 });
+
+test("AST distinguishes runtime bindings and exports from erased type-only syntax", () => {
+  const result = scanModule({ file, source: `
+    import './side-effect.js';
+    import Default from './default.js';
+    import * as space from './namespace.js';
+    import {} from './empty.js';
+    import { type A, value } from './mixed.js';
+    import { type B } from './erased.js';
+    import legacy = require('./legacy.cjs');
+    import type erased = require('./erased.cjs');
+    import alias = space.member;
+    export { type A } from './erased-export.js';
+    export { type A, value } from './mixed-export.js';
+    export {} from './empty-export.js';
+    export * as named from './namespace-export.js';
+    export type * from './type-export.js';
+    export { value };
+    require(variable); require(); import(variable);
+  ` });
+  assert.deepEqual(result.imports, ["./side-effect.js", "./default.js", "./namespace.js", "./empty.js",
+    "./mixed.js", "./legacy.cjs", "./mixed-export.js", "./empty-export.js", "./namespace-export.js"]);
+  assert.deepEqual(result.runtimeReasons, []);
+});
+
+test("AST names constructors, accessors, object callbacks and anonymous functions and counts boolean decisions", () => {
+  const result = scanModule({ file, source: `
+    class Counter { constructor() {} get value() { return 1; } set value(n) {} method() {} }
+    const handlers = { change: () => 1 };
+    [1].map(function () { return 2; });
+    export const choose = (a, b) => (a && b) || (a ?? b);
+  ` });
+  assert.deepEqual(result.declaredFunctions, ["constructor", "value", "value", "method", "change", "(anonymous)", "choose"]);
+  assert.equal(result.complexity, 4);
+});
+
+test("configured wildcard aliases enforce both ends and try each target", () => {
+  const resolved = "apps/admin/src/shared/widget.tsx";
+  const files = new Set([resolved]);
+  const aliases = [{ pattern: "@shared/*/view", targets: ["absent/*", "apps/admin/src/shared/*"] }];
+  assert.equal(resolveLocalImport({ file: importer, specifier: "@shared/widget/view", files }, { aliases }), resolved);
+  for (const specifier of ["@other/widget/view", "@shared/widget/model", "different"]) {
+    assert.equal(resolveLocalImport({ file: importer, specifier, files }, { aliases }), undefined);
+  }
+  assert.equal(resolveLocalImport({ file, specifier: "other", files }, { aliases: [{ pattern: "exact", targets: [resolved] }] }), undefined);
+  assert.equal(resolveLocalImport({ file, specifier: "@shared/widget", files }, { aliases: [{ pattern: "@shared/*", targets: ["apps/admin/src/shared/*"] }] }), resolved);
+});
+
+test("reported tests distinguish inventory-only entries and ordinary source from runnable tests", () => {
+  const unscanned = "other/unscanned.test.ts";
+  const fixture = "other/fixtures/ignored.test.ts";
+  const modules = new Map([file, sibling, fixture].map(file => [file, scanModule({ file, source: "" })]));
+  const result = discoverTests({ changed: [], modules, inventory: new Set([...modules.keys(), unscanned]),
+    reported: [unscanned, file, fixture, sibling, sibling] });
+  assert.deepEqual(result.errors, [`Reported test is missing: ${unscanned}`]);
+  assert.deepEqual(result.tests, [sibling]);
+  assert.deepEqual(result.picks, [{ test: sibling, reason: "report TESTS TO RUN" }]);
+});
+
+test("reported related tests respect the source cap and cycles do not duplicate discovery", () => {
+  const a = "apps/website/src/feature/__tests__/a.test.ts";
+  const z = "apps/website/src/feature/__tests__/z.test.ts";
+  const modules = new Map([
+    [file, scanModule({ file, source: "import '../other/handler.js';" })],
+    [importer, scanModule({ file: importer, source: "import '../feature/rules.js';" })],
+    [a, scanModule({ file: a, source: "import '../rules.js';" })],
+    [z, scanModule({ file: z, source: "import '../rules.js';" })],
+  ]);
+  const result = discoverTests({ changed: [file, importer], modules, reported: [a, z] }, { cap: 1 });
+  assert.deepEqual(result.tests, [a]);
+  assert.deepEqual(result.omitted, [z]);
+  assert.deepEqual(result.importingByFile.get(file), [a, z]);
+  assert.deepEqual(result.errors, []);
+});
+
+test("test discovery rejects invalid per-source and total budgets", () => {
+  for (const cap of [0, 201, 1.5]) assert.throws(() => discoverTests({ changed: [], modules: new Map() }, { cap }), /^Error: Test cap must be an integer from 1 to 200$/);
+  for (const totalCap of [0, 2001, 1.5]) assert.throws(() => discoverTests({ changed: [], modules: new Map() }, { totalCap }), /^Error: Total test cap must be an integer from 1 to 2000$/);
+});
+
+test("AST discovery ignores nonliteral external references in incomplete source", () => {
+  const result = scanModule({ file, source: `import external = require(variable); export * from variable; import { value } from variable;` });
+  assert.deepEqual(result.imports, []);
+  assert.deepEqual(result.runtimeReasons, []);
+});
+
+test("admin alias imports and colocated tests are discovered with deterministic alphabetical ties", () => {
+  const source = "apps/admin/src/lib/value.ts";
+  const a = "apps/admin/src/lib/value.a.test.ts";
+  const z = "apps/admin/src/lib/value.z.test.ts";
+  const modules = new Map([
+    [source, scanModule({ file: source, source: "export const value = 1;" })],
+    [z, scanModule({ file: z, source: "import '@local/value';" })],
+    [a, scanModule({ file: a, source: "import '@local/value';" })],
+  ]);
+  const result = discoverTests({ changed: [source], modules }, { aliases: [{ pattern: "@local/*", targets: ["apps/admin/src/lib/*"] }] });
+  assert.deepEqual(result.tests, [a, z]);
+  assert.deepEqual(result.importingByFile.get(source), [a, z]);
+  assert.deepEqual(result.picks.map(pick => pick.reason), ["own directory / feature tests", "own directory / feature tests"]);
+});
+
+test("AST runtime warnings distinguish local arithmetic from remote execution and count supported mock calls", () => {
+  const result = scanModule({ file, source: `
+    import 'node:net';
+    const sum = a + b;
+    globalThis.fetch('/items'); child.spawn('worker'); page.evaluate(() => 1);
+    vi.doMock('a'); jest.mock('b'); jest.doMock('c'); mock.module('d');
+  ` });
+  assert.deepEqual(result.imports, ['node:net']);
+  assert.deepEqual(result.runtimeReasons, [
+    'direct runtime dependency node:net; consider an injected port',
+    'direct runtime call globalThis.fetch; isolate network/real process behavior behind a port',
+    'direct runtime call child.spawn; isolate network/real process behavior behind a port',
+    'possible serialized browser/process execution (page.evaluate); Node coverage cannot prove remote execution',
+  ]);
+  assert.equal(result.mockCount, 4);
+  assert.equal(result.complexity, 1);
+});

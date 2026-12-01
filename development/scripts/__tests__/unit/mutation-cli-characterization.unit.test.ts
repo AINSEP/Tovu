@@ -83,7 +83,10 @@ test('lanes CLI records a sweep and a no-test row, then removes its isolated cop
   const source = 'apps/website/src/guard.ts';
   const noTests = 'apps/website/src/untested.ts';
   const testPath = 'apps/website/src/__tests__/guard.test.ts';
-  const files = new Map([[target, `| 1 | T1 | \`${source}\` | \`${testPath}\` |\n| 2 | T1 | \`${noTests}\` | |`]]);
+  const files = new Map([[target, `| 1 | T1 | \`${source}\` | |\n| 2 | T1 | \`${noTests}\` | |`]]);
+  files.set(path.join(out, 'results.tsv'), '');
+  files.set(path.join(repo, testPath), 'import "../guard.ts";');
+  files.set(path.join(repo, source), 'if (!allowed) return;');
   const dirs = new Set<string>();
   const fds = new Map<number, string>();
   const removed: string[] = [];
@@ -103,8 +106,11 @@ test('lanes CLI records a sweep and a no-test row, then removes its isolated cop
     writeFileSync: (name: string, text: string) => files.set(name, String(text)),
     appendFileSync: (name: string, text: string) => files.set(name, (files.get(name) ?? '') + text),
     openSync(name: string, mode: string) { assert.equal(mode, 'w'); const fd = nextFd; nextFd++; fds.set(fd, name); files.set(name, ''); return fd; },
-    closeSync: (fd: number) => assert.ok(fds.has(fd)),
-    statSync(name: string) { assert.ok(files.has(name)); return { size: files.get(name)!.length }; },
+    closeSync: (fd: number) => assert.ok(fds.has(fd), `unknown descriptor ${fd}`),
+    statSync(name: string) {
+      assert.ok(files.has(name), `missing stat fixture ${name}`);
+      return { size: files.get(name)!.length, isFile: () => true };
+    },
     lstatSync(name: string) { assert.ok(dirs.has(name) || files.has(name)); return { isSymbolicLink: () => false }; },
     statfsSync: () => ({ bavail: 100n, bsize: 1024n ** 3n }),
     rmSync(name: string) {
@@ -128,7 +134,10 @@ test('lanes CLI records a sweep and a no-test row, then removes its isolated cop
       });
       let stdout = '';
       if (cmd === 'git') {
-        if (args[0] === 'ls-files') { assert.deepEqual(args, ['ls-files', '-z', '*.test.ts', '*.test.tsx', '*.test.mjs']); }
+        if (args[0] === 'ls-files') {
+          assert.deepEqual(args, ['ls-files', '-z', '*.test.ts', '*.test.tsx', '*.test.mjs']);
+          stdout = `${testPath}\0`;
+        }
         else if (args[0] === 'rev-parse') { assert.deepEqual(args, ['rev-parse', 'HEAD']); stdout = 'fixture-sha\n'; }
         else if (args[0] === 'archive') { assert.deepEqual(args, ['archive', '--format=tar', '-o', path.join(out, 'lanes/lane-0/copy.tar'), 'fixture-sha']); }
         else { assert.ok([`fixture-sha:${source}`, `fixture-sha:${noTests}`].includes(args[1])); assert.equal(args[0], 'show'); stdout = 'if (!allowed) return;'; }

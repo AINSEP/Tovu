@@ -718,3 +718,40 @@ test('a site change at the same clock instant refreshes ownership without fabric
   assert.equal(next.app.cpuPercent, 40);
   assert.equal(next.sites.find((group) => group.siteId === 'catalog')?.cpuPercent, 10);
 });
+
+test('site daemon attribution skips non-node children and recognizes a Windows node executable', async () => {
+  const f = fixture({ platform: 'win32' });
+  f.sites([{ id: 'catalog', pid: 10 }]);
+  f.rows([usage(1, 0, 100, 0, 'Tovu.exe'), usage(10, 1, 200, 0, 'server.exe'),
+    usage(11, 10, 300, 0, 'worker.exe'), usage(12, 10, 400, 0, 'NODE.EXE')]);
+  const result = await f.monitor.get({ panelOpen: true });
+  assert.deepEqual(result.sites[0]!.processes.map(row => [row.pid, row.role]),
+    [[10, 'site-server'], [11, 'process'], [12, 'daemon']]);
+  assert.equal(result.sites[0]!.rssBytes, 900);
+  assert.equal(result.total.rssBytes, 1000);
+});
+
+test('disappeared footprint readings are evicted before a PID reappears within the native sampling interval', async () => {
+  let at = 0;
+  let rows = [usage(1, 0, 500), usage(2, 1, 300)];
+  const requests: number[][] = [];
+  const monitor = createDesktopResources({ desktopPid: 1, platform: 'darwin', now: () => at,
+    totalMem: () => 10000, openSites: () => [], listUsage: async () => rows,
+    samplePrivateMemory: async ({ pids }) => {
+      requests.push([...pids]);
+      return { metric: 'physical-footprint', readings: pids.map(pid => ({ pid, bytes: 25 })) };
+    },
+  });
+  assert.equal((await monitor.get({ panelOpen: true })).total.rssBytes, 50);
+  at = 5000; rows = [usage(1, 0, 500)];
+  assert.equal((await monitor.get({ panelOpen: true })).total.rssBytes, 25);
+  at = 10000; rows = [usage(1, 0, 500), usage(2, 1, 800)];
+  const reused = await monitor.get({ panelOpen: true });
+  assert.equal(reused.total.rssBytes, 825);
+  assert.equal(reused.app.processes.find(row => row.pid === 2)?.memoryMetric, 'rss');
+  assert.deepEqual(requests, [[1, 2]]);
+  at = 60000;
+  const refreshed = await monitor.get({ panelOpen: true });
+  assert.equal(refreshed.total.rssBytes, 50);
+  assert.deepEqual(requests, [[1, 2], [1, 2]]);
+});

@@ -5,8 +5,20 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import React from 'react';
 
-import { hookHarness } from './source-test-harness.js';
+import { elements, hookHarness } from './source-test-harness.js';
+
+test('elements walks function components and nested arrays while ignoring non-elements', () => {
+  const Child = ({ label }: { label: string }) => React.createElement('button', { id: label }, label);
+  const tree = React.createElement('section', { id: 'root' }, [
+    React.createElement(Child, { key: 'child', label: 'save' }),
+    null, false, 'text', [React.createElement('span', { key: 'nested', id: 'status' }, 'Ready')],
+  ]);
+  assert.deepEqual(elements({ node: tree }).map(element => [element.type, element.props.id]),
+    [['section', 'root'], ['button', 'save'], ['span', 'status']]);
+  assert.deepEqual(elements({ node: 17 }), []);
+});
 
 test('hookHarness.render refuses a hook that never settles', () => {
   const harness = hookHarness();

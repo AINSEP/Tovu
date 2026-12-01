@@ -29,6 +29,17 @@ function fixture(t: TestContext, scripts: string[]) {
   };
 }
 
+test('href CLI without --root checks its own isolated tree', t => {
+  const f = fixture(t, ['check-menu-href-allowlist-sync.ts']);
+  f.write('apps/demo/link.ts', 'const safeHref = () => "#";');
+  const result = f.run('check-menu-href-allowlist-sync.ts');
+  assert.ifError(result.error);
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stderr, /apps\/demo\/link\.ts:1 declares its own safeHref/);
+  assert.match(result.stderr, /a local safeHref is a second href standard/);
+  assert.doesNotMatch(result.stdout, / — ok — /);
+});
+
 // Behavioral CLI fixtures: production parsers and orchestration run unchanged; only effect owners
 // are replaced. Replacing balanced interpolation with a regex or dropping bridge refusal must fail.
 test('admin route CLI resolves nested placeholders and reports the unmatched concrete URL', t => {

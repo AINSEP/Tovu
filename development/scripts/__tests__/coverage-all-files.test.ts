@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { analyzeSource, buildReport, main, runReport, type CoveragePorts } from '../coverage-all-files.js';
 
 const loc = (line: number) => ({ start: { line, column: 0 }, end: { line, column: 20 } });
@@ -82,6 +83,16 @@ test('tracked fixture: type-only exclusion, never-loaded AST denominator, remote
     const logs: string[] = [];
     main({ args: ['--repo', repo, '--coverage', first, '--coverage', second, '--out', path.join(repo, 'cli-report')], ports, log: message => logs.push(message) });
     assert.match(logs[0], /7 files; 6 NEVER-LOADED/);
+    // Exercise the real CLI ports on a disposable inventory, including deleted and untracked files.
+    rmSync(path.join(repo, 'config.ts'));
+    const cliOut = path.join(repo, 'default-ports-report');
+    const output = execFileSync(process.execPath, ['--import', 'tsx', path.resolve(import.meta.dirname, '../coverage-all-files.ts'),
+      '--repo', repo, '--coverage', first, '--out', cliOut], { encoding: 'utf8', timeout: 30_000 });
+    assert.match(output, /All-files: 7 files; 6 NEVER-LOADED/);
+    const cliReport = JSON.parse(readFileSync(path.join(cliOut, 'coverage-all-files.json'), 'utf8'));
+    assert.equal(cliReport.files.some((row: { file: string }) => row.file === 'untracked.ts'), true);
+    assert.equal(cliReport.files.some((row: { file: string }) => row.file === 'config.ts'), false);
+    assert.match(readFileSync(path.join(cliOut, 'coverage-all-files.md'), 'utf8'), /untracked\.ts/);
   } finally { rmSync(repo, { recursive: true, force: true }); }
 });
 
@@ -228,4 +239,105 @@ test('--exclude requires a directory value and remains a report-only CLI error',
   }
   assert.deepEqual(logs, Array(2).fill('Coverage report unavailable: Missing value for --exclude'));
   assert.equal(process.exitCode, before);
+});
+
+test('AST retains runtime default, namespace and equals imports while erasing all named type bindings', () => {
+  for (const text of ['import type A = require("x");', 'export { type A, type B } from "x";']) {
+    assert.equal(analyzeSource({ file: 'contracts.ts', text }).typeOnly, true, text);
+  }
+  for (const text of ['import A from "x";', 'import * as A from "x";', 'import A, { type B } from "x";',
+    'import A = require("x");', 'export * as A from "x";', 'export { type A, B } from "x";']) {
+    const result = analyzeSource({ file: 'contracts.ts', text });
+    assert.equal(result.typeOnly, false, text);
+    assert.deepEqual(result.image.lines, { 1: 0 }, text);
+  }
+});
+
+test('Istanbul fallback locations preserve distinct functions and branches on the same source line', () => {
+  const file = 'src/choose.ts';
+  const record = {
+    statementMap: { a: loc(2), b: loc(2) }, s: { a: 0, b: 3 },
+    fnMap: { a: { loc: loc(9), decl: loc(2) }, b: { loc: loc(2) } }, f: { a: 1, b: 0 },
+    branchMap: { a: { loc: loc(2), locations: [loc(2), loc(2)] }, b: { line: 2, loc: loc(9), locations: [loc(2)] } },
+    b: { a: [0, 2], b: [1] },
+  };
+  const report = buildReport({ sources: new Map([[file, 'export const choose = () => 1;']]),
+    inputs: [{ name: 'fallback.json', text: JSON.stringify({ [file]: record }) }] });
+  assert.equal(report.files.length, 1);
+  assert.deepEqual(report.files[0].hits, { lines: { 2: 3 }, functions: { '2:0': 1, '2:1': 0 }, branches: { '2:0': 0, '2:1': 2, '2:2': 1 } });
+  assert.deepEqual(report.files[0].functions, { covered: 1, total: 2, pct: 50 });
+  assert.deepEqual(report.unmatched, []);
+});
+
+test('invalid Istanbul hit counts fail with their value instead of producing a misleading report', () => {
+  for (const hits of [-1, null]) {
+    const text = JSON.stringify({ 'x.ts': { statementMap: { a: loc(1) }, s: { a: hits }, fnMap: {}, f: {}, branchMap: {}, b: {} } });
+    assert.throws(() => buildReport({ sources: new Map([['x.ts', 'const x = 1;']]), inputs: [{ name: 'bad.json', text }] }),
+      { name: 'TypeError', message: `Invalid hit count: ${hits}` });
+  }
+});
+
+test('CLI preserves a non-Error port failure and never writes a partial report', () => {
+  const logs: string[] = [];
+  main({ args: ['--repo', '/repo', '--coverage', '/cov.info', '--out', '/out'], log: message => logs.push(message), ports: {
+    listFiles: () => { throw 'inventory unavailable'; },
+    readText: () => assert.fail('a failed inventory must stop reads'),
+    writeText: () => assert.fail('a failed inventory must stop writes'),
+  } });
+  assert.deepEqual(logs, ['Coverage report unavailable: inventory unavailable']);
+});
+
+test('AST estimates count switch arms and boolean choices but ignore empty statements and declaration-only members', () => {
+  const { image, typeOnly } = analyzeSource({ file: 'choice.ts', text: `
+    ;
+    abstract class Choice { abstract choose(): number; }
+    function choose(a, b) { switch (a) { case 1: return a && b; default: return a || (b ?? 2); } }
+  ` });
+  assert.equal(typeOnly, false);
+  assert.equal(Object.keys(image.functions).length, 1);
+  assert.equal(Object.keys(image.branches).length, 8);
+  assert.deepEqual(Object.keys(image.lines), ['3', '4']);
+});
+
+test('LCOV retains functions with unknown line locations and repeated functions at one location', () => {
+  const text = 'SF:x.ts\nFN:undefined,unknown\nFN:1,one\nFN:1,two\nFNDA:0,unknown\nFNDA:1,one\nFNDA:2,two\nDA:1,1\nend_of_record\n';
+  const report = buildReport({ sources: new Map([['x.ts', 'export const run = () => 1;']]), inputs: [{ name: 'node.info', text }] });
+  assert.deepEqual(report.files[0].hits.functions, { 'null:0': 0, '1:0': 1, '1:1': 2 });
+  assert.equal(report.files[0].functions.covered, 2);
+  assert.equal(report.files[0].functions.total, 3);
+});
+
+test('an eval consumer with no script argv can build an empty report without triggering the CLI', () => {
+  const url = pathToFileURL(path.resolve(import.meta.dirname, '../coverage-all-files.ts')).href;
+  const program = `process.argv = []; const { buildReport } = await import(${JSON.stringify(url)});
+    const report = buildReport({ sources: new Map(), inputs: [] });
+    console.log(JSON.stringify({ files: report.files, totals: report.totals, neverLoaded: report.neverLoaded }));`;
+  const output = execFileSync(process.execPath, ['--import', 'tsx', '--input-type=module', '--eval', program], { encoding: 'utf8', timeout: 30_000 });
+  assert.deepEqual(JSON.parse(output), { files: [], totals: {
+    lines: { covered: 0, total: 0, pct: 100 }, branches: { covered: 0, total: 0, pct: 100 }, functions: { covered: 0, total: 0, pct: 100 },
+  }, neverLoaded: 0 });
+});
+
+test('never-loaded sources without executable statements retain zero rather than claiming full coverage', () => {
+  const report = buildReport({ sources: new Map([['empty.ts', ';']]), inputs: [] });
+  assert.deepEqual(report.files.map(row => ({ file: row.file, status: row.status, lines: row.lines, branches: row.branches, functions: row.functions })), [{
+    file: 'empty.ts', status: 'NEVER-LOADED', lines: { covered: 0, total: 0, pct: 0 },
+    branches: { covered: 0, total: 0, pct: 0 }, functions: { covered: 0, total: 0, pct: 0 },
+  }]);
+  assert.equal(report.neverLoaded, 1);
+});
+
+test('a source-file root includes that exact file and refuses prefix lookalikes', () => {
+  const written = new Map<string, string>();
+  const report = runReport({ repo: '/repo', coverage: ['/cov.info'], out: '/out', ports: {
+    listFiles: () => ['src/chosen.ts', 'src/chosen.ts-extra.ts'],
+    readText: ({ file }) => {
+      if (file === '/cov.info') return '';
+      assert.equal(file, '/repo/src/chosen.ts');
+      return 'export const chosen = 1;';
+    },
+    writeText: ({ file, text }) => { written.set(file, text); },
+  } }, { roots: ['src/chosen.ts'] });
+  assert.deepEqual(report.files.map(row => row.file), ['src/chosen.ts']);
+  assert.deepEqual(JSON.parse(written.get('/out/coverage-all-files.json')!).files.map((row: { file: string }) => row.file), ['src/chosen.ts']);
 });
