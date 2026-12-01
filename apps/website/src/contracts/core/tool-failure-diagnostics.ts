@@ -3,7 +3,11 @@
 import { issueCredentialSetup as issueDaemonCredentialSetup } from "@jini-ai/daemon/tool-recovery";
 import { redactUserText } from "@jini-ai/chat/core";
 import { assertCredentialFreeField } from "./credential-token.js";
+/** Both issuing and redeeming recovery input must enforce the same host secret policy. */
+export const recoveryCredentialChecks = {
+  containsSecret: ({ text }: { text: string }) => redactUserText({ text }).secretRedacted,
+  assertCredentialFreeField,
+};
 export function issueCredentialSetup(required: { setupToolId: string; prefill: Readonly<Record<string, string | number | boolean | null>> }, optional = {}) {
-  return issueDaemonCredentialSetup({ ...required, assertCredentialFreeField,
-    containsSecret: ({ text }) => redactUserText({ text }).secretRedacted }, optional);
+  return issueDaemonCredentialSetup({ ...required, ...recoveryCredentialChecks }, optional);
 }

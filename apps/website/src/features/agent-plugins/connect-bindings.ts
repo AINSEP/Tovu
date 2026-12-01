@@ -26,7 +26,7 @@ export const AGENT_PLUGIN_CONNECT_TOOL_ID = "agent_plugin_connect";
  *  Restated rather than imported, per this codebase's "duplicate the tiny constant" convention
  *  (see e.g. `features/external-mcp/tool-registrations.ts`'s own header) — connecting a plugin's
  *  account is, mechanically, exactly the external-MCP write that permission already gates. */
-const AGENT_PLUGIN_CONNECT_PERMISSION = "admin.integrations.manage";
+export const AGENT_PLUGIN_CONNECT_PERMISSION = "admin.integrations.manage";
 
 /** Mirrors `features/external-mcp/tool-registrations.ts`'s identical private constant — restated,
  *  not imported, for the same "no live HTTP request" reason that file's own header gives: both must

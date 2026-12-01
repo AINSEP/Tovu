@@ -1,10 +1,10 @@
+import { mintToken } from "#src/__tests__/support/confirmation-token";
 import { contentKernel, schemaErasedKernel } from "#src/platform/db/content-kernel";
 import { outboxEventValues } from "@jini-ai/db/events";
 import assert from "node:assert/strict";
 import test from "node:test";
 
 import { workspaces } from "../../schema.sqlite.js";
-import { mintToken } from "#src/contracts/core/gated-mutations/token";
 import { KernelUserPurge } from "@jini-ai/user-management/identity/sql/kernel-user-purge";
 
 import { SqliteChangeSetRepo } from "../change-set-repo.sqlite.js";

@@ -1,4 +1,4 @@
-import { POLICY_CONFIRMATION_TOOL_IDS } from "../../contracts/headless/index.js";
+import { nativeToolMetadata } from "#src/contracts/core/tool-metadata/index";
 /**
  * @file Structural guard for `MCP_UI_REDEEMABLE_TOOL_IDS` (2026-09-24 unwired-sink sweep).
  *
@@ -36,7 +36,7 @@ const A2UI_EXCHANGE_TOOL_IDS = new Set(["assistant_render_ui", "assistant_demo_a
 /** Permanent-delete handlers iterate a static catalog and pass a parameterised toolId to
  * requireHumanConfirm. Their real exchange/handler tests exercise every id, including bypasses. */
 const PARAMETERISED_EXCHANGE_TOOL_IDS = new Set<string>([
-  ...POLICY_CONFIRMATION_TOOL_IDS,
+  ...nativeToolMetadata.policyConfirmationIds,
   // the host binds this id; Jini opens the exchange
   "credential_copy_from_project",
   // the host binds this id; Jini opens the exchange
@@ -381,7 +381,7 @@ test("the scan finds the known exchange openers (guards against a scan that sile
     // These now open inside Jini, so the source scan cannot see them: external_mcp_save and
     // identity_user_create (see PARAMETERISED_EXCHANGE_TOOL_IDS); deployment_execute_static_publish,
     // database_execute_migrate_forward, backup_execute_restore and publish_content_execute_pull
-    // (POLICY_CONFIRMATION_TOOL_IDS). The imported-constant path publish_content_execute_pull used to
+    // (nativeToolMetadata.policyConfirmationIds). The imported-constant path publish_content_execute_pull used to
     // exercise stays pinned by "a tool id imported from a Jini package resolves only through ...".
     "database_transfer_set_destination",
     // assistant_render_ui is NOT a Tovu-source opener any more: 5b8586fa2 moved its exchange open into

@@ -9,7 +9,7 @@ import { applyAgentPluginToolRenames as applyWithPorts, type InstalledAgentPlugi
 /** Recorded as the row's write-grant attribution when a rename changes its write list. */
 const TOOL_RENAMES_ACTOR = "system:tool-renames";
 
-export interface ApplyAgentPluginToolRenamesDeps {
+interface ApplyAgentPluginToolRenamesDeps {
   readonly workspaceId: string;
   readonly agentPluginLayout: import("@jini-ai/core/contracts/headless/plugin-host").AgentPluginLayout;
   readonly externalMcpServerRepo: AgentPluginMcpPort["repo"];

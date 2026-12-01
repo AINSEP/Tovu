@@ -2,109 +2,45 @@ import type { HostReadVocabulary, ToolMetadataById } from '@jini-ai/core';
 import type { ToolApprovalPolicy } from '@jini-ai/core/contracts/site/tool-metadata-approval-policy';
 
 /** content-read registration declarations; shared placement rationale is in ./index.ts. */
-export const toolMetadata = {
-  "content_read.comment": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.term": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.site": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.theme_page_publication": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-
-  // The collapsed cards dispatch the original, independently classified read handlers.
-  "content_read.backup_restore_point": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.collection_content_type": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.collection_entry": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.comment_moderation_queue": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.content_post": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.custom_credential": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.database_pending_migration": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.database_restore_point": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.external_mcp": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.form_definition": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.identity_policy": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.identity_role": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.identity_user": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.media_asset": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.member": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.menu": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.newsletter_campaign": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.newsletter_list": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.plugin": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.post": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.redirect": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.seo_entry_meta": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.setting_definition": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.taxonomy": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.theme": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.webhook_subscription": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.widget_instance": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.widget_region": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-  "content_read.workspace": {
-    approval: { class: 'read', confirmation: 'direct' },
-  },
-} as const satisfies ToolMetadataById<ToolApprovalPolicy>;
+// Keep this explicit, reviewed list independent of handler availability: new cards need policy review.
+const DIRECT_READ_TOOL_IDS = [
+  "content_read.comment",
+  "content_read.term",
+  "content_read.site",
+  "content_read.theme_page_publication",
+  "content_read.backup_restore_point",
+  "content_read.collection_content_type",
+  "content_read.collection_entry",
+  "content_read.comment_moderation_queue",
+  "content_read.content_post",
+  "content_read.custom_credential",
+  "content_read.database_pending_migration",
+  "content_read.database_restore_point",
+  "content_read.external_mcp",
+  "content_read.form_definition",
+  "content_read.identity_policy",
+  "content_read.identity_role",
+  "content_read.identity_user",
+  "content_read.media_asset",
+  "content_read.member",
+  "content_read.menu",
+  "content_read.newsletter_campaign",
+  "content_read.newsletter_list",
+  "content_read.plugin",
+  "content_read.redirect",
+  "content_read.seo_entry_meta",
+  "content_read.setting_definition",
+  "content_read.taxonomy",
+  "content_read.theme",
+  "content_read.webhook_subscription",
+  "content_read.widget_instance",
+  "content_read.widget_region",
+  "content_read.workspace",
+] as const;
+const READ_APPROVAL = { class: 'read', confirmation: 'direct' } as const;
+export const toolMetadata = Object.fromEntries(
+  DIRECT_READ_TOOL_IDS.map(id => [id, { approval: READ_APPROVAL }]),
+) satisfies ToolMetadataById<ToolApprovalPolicy>;
 
 /**
  * How Tovu's model-facing CMS tool text names the read of an entity: the `content_read.<resource>`

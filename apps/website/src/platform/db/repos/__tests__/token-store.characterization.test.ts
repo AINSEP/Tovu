@@ -1,9 +1,11 @@
+import { mintToken } from "#src/__tests__/support/confirmation-token";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { sql } from "kysely";
 
 import { recordingKernel } from "#src/__tests__/lane-su-pins/support/recording-kernel";
-import { mintToken, redeemToken } from "#src/contracts/core/gated-mutations/token";
+import { adaptTokenStore } from "#src/contracts/core/gated-mutations/token";
+import { redeemToken } from "@jini-ai/core/gated-mutations";
 import { TokenAlreadyRedeemedError, TokenExpiredError } from "@jini-ai/core/gated-mutations";
 import type { ContentKernel } from "../../content-kernel.js";
 import { SqliteTokenStore } from "../../sqlite/gated-mutation-token-repo.sqlite.js";
@@ -104,11 +106,11 @@ test("save then findByToken round-trips the plan, scope, confirmer and expiry th
   assert.deepEqual(found, minted);
 });
 
-test("Tovu's redeemToken over the SQL store: first redeem returns the record, a second says already redeemed, an unknown token says expired", async () => {
+test("Jini redemption over the adapted Tovu SQL store: first redeem returns the record, a second says already redeemed, an unknown token says expired", async () => {
   const store = new SqliteTokenStore({ store: recordingKernel().kernel });
   const minted = record();
   await store.save(minted);
-  assert.deepEqual(await redeemToken({ store, token: minted.confirmationToken, now: LATER }), { ...minted, status: "redeemed" });
-  await assert.rejects(redeemToken({ store, token: minted.confirmationToken, now: LATER }), TokenAlreadyRedeemedError);
-  await assert.rejects(redeemToken({ store, token: "ctok_unknown", now: LATER }), TokenExpiredError);
+  assert.deepEqual(await redeemToken({ store: adaptTokenStore({ store }), token: minted.confirmationToken, now: LATER }), { ...minted, status: "redeemed" });
+  await assert.rejects(redeemToken({ store: adaptTokenStore({ store }), token: minted.confirmationToken, now: LATER }), TokenAlreadyRedeemedError);
+  await assert.rejects(redeemToken({ store: adaptTokenStore({ store }), token: "ctok_unknown", now: LATER }), TokenExpiredError);
 });

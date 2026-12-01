@@ -2231,10 +2231,6 @@
       "class": "read",
       "confirmation": "direct"
     },
-    "content_read.post": {
-      "class": "read",
-      "confirmation": "direct"
-    },
     "content_read.redirect": {
       "class": "read",
       "confirmation": "direct"

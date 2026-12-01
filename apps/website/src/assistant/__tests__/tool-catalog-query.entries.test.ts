@@ -22,7 +22,7 @@ test("listToolCatalogEntries: each entry's source and description equal describe
     { id: "forms_update_definition", description: "Updates an existing form definition." },
     // A registered description that ALREADY carries a folded keyword tail (`content_read.<resource>`
     // cards are built that way) — the entry must strip it exactly as describe_tool does.
-    { id: "content_read.post", description: `Reads one post or lists posts.${KEYWORD_MARKER}blog article entry` },
+    { id: "content_read.content_post", description: `Reads one post or lists posts.${KEYWORD_MARKER}blog article entry` },
   ];
   const registry = { list: () => descriptors };
   const catalog = buildToolCatalogQuery(registry);
@@ -39,7 +39,7 @@ test("listToolCatalogEntries: each entry's source and description equal describe
     assert.equal(entry.source, described.source);
     assert.equal(entry.description, described.description);
   }
-  assert.equal(entries.find((entry) => entry.id === "content_read.post")?.description, "Reads one post or lists posts.");
+  assert.equal(entries.find((entry) => entry.id === "content_read.content_post")?.description, "Reads one post or lists posts.");
 });
 
 test("listToolCatalogEntries: reads the registry on every call, so a tool registered later is included", () => {
@@ -102,7 +102,7 @@ test("describe_tool guidance declares its target tools so a read-only caller see
   const descriptors = [
     { id: "content_read.widget_region", description: "Reads a widget region.", readOnly: true, inputSchema: { type: "object" } },
     { id: "content_read.form_definition", description: "Reads a form definition.", readOnly: false, inputSchema: { type: "object" } },
-    { id: "content_read.post", description: "Reads one post.", readOnly: true, inputSchema: { type: "object" } },
+    { id: "content_read.content_post", description: "Reads one post.", readOnly: true, inputSchema: { type: "object" } },
   ];
   const registry = { list: () => descriptors };
   const catalog = buildToolCatalogQuery(registry);
@@ -120,7 +120,7 @@ test("describe_tool guidance declares its target tools so a read-only caller see
   assert.equal(visible.describe({ id: "content_read.form" }), null, "an alias to a writing card must not reach a read-only caller");
   const overview = visible.describe({ id: "content_read" });
   assert.ok(overview && "targetToolIds" in overview);
-  assert.deepEqual(overview.targetToolIds, ["content_read.widget_region", "content_read.post"]);
+  assert.deepEqual(overview.targetToolIds, ["content_read.widget_region", "content_read.content_post"]);
   assert.ok(!overview?.description.includes("content_read.form_definition"), "the overview must not list a writing card");
 });
 
@@ -134,7 +134,7 @@ test("source is the id's first `_` segment, falling back to tovu for an id with 
 
 test("describe('content_read') synthesizes the card family only when cards exist, naming each card's first sentence", () => {
   const withCards = buildToolCatalogQuery({ list: () => [
-    { id: "content_read.post", description: "Reads one post. Lists posts too." },
+    { id: "content_read.content_post", description: "Reads one post. Lists posts too." },
     { id: "content_read.media_asset", description: "" },
     { id: "forms_update", description: "Updates a form." },
   ] as never });
@@ -143,10 +143,10 @@ test("describe('content_read') synthesizes the card family only when cards exist
     id: "content_read", source: "content",
     description: [
       "content_read is a namespace, not a tool; do not invent ids such as content_read.page. Describe a card id below for its inputs, then call that exact id without a resource argument.",
-      "content_read.post — Reads one post.",
+      "content_read.content_post — Reads one post.",
       "content_read.media_asset — Read media asset.",
     ].join("\n"),
-    targetToolIds: ["content_read.post", "content_read.media_asset"],
+    targetToolIds: ["content_read.content_post", "content_read.media_asset"],
   });
   const withoutCards = buildToolCatalogQuery({ list: () => [{ id: "forms_update", description: "Updates a form." }] as never });
   assert.equal(withoutCards.describe({ id: "content_read" }), null);

@@ -10,15 +10,3 @@
 // publish_key must remain publish_key in the audit trail, rather than masquerade as a human user;
 // composition binds its real identity/authorization evaluator without expanding approval privileges.
 export type { PrincipalKind, InstanceAuthorizeFn } from "@jini-ai/core/gated-mutations";
-
-/**
- * A cheap, possibly-stale read-side mirror of the authoritative watermark value (SPEC-016 U-004).
- * `staleness: "unrefreshable"` is the signal disclosure surfaces must check before rendering any
- * precise count (REQ-05) — it is set whenever `content.db` could not be opened to reconcile from.
- */
-export interface MirrorStorePort {
-  readonly value: number;
-  readonly staleness: "fresh" | "unrefreshable";
-  set(value: number): Promise<void>;
-  markUnrefreshable(): Promise<void>;
-}

@@ -1,3 +1,4 @@
+import type { AdminSurfaceRouteContext } from "@jini-ai/cms/admin-http/routes/agent-plugins/admin-surfaces";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import "../../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 
@@ -10,7 +11,7 @@ import { parseAdminSurfacesFile, type AdminSurfaceActionHandler, type LoadedAdmi
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { registerAuthRoutes, requireAdminSession } from "#src/server/inbound/admin-http/dev-auth";
 import { bootAuthenticated, loginAsBarePrincipal } from "#src/server/__tests__/helpers/http-test-server";
-import type { AdminSurfaceHost, AdminSurfaceRequestContext, AdminSurfaceSource } from "#src/features/agent-plugins/admin-surfaces/surfaces";
+import type { AdminSurfaceHost, AdminSurfaceSource } from "#src/features/agent-plugins/admin-surfaces/surfaces";
 import { registerAdminSurfaceFilesRoute } from "#src/server/runtime/composition/modules/agent-plugin-surface-files-route";
 import type { IssuedSignInCollector } from "@jini-ai/agent-plugins/admin-surfaces/node";
 import { createIssuedSignInCollector } from "#src/features/agent-plugins/admin-surfaces/issued-sign-ins";
@@ -42,18 +43,18 @@ function fakeSurface(): LoadedAdminSurface {
 
 interface Harness {
   readonly reads: string[];
-  readonly bootstraps: AdminSurfaceRequestContext[];
-  readonly calls: Array<{ payload: unknown; context: AdminSurfaceRequestContext }>;
+  readonly bootstraps: AdminSurfaceRouteContext[];
+  readonly calls: Array<{ payload: unknown; context: AdminSurfaceRouteContext }>;
 }
 
-function buildApp(options: { readonly handler?: AdminSurfaceActionHandler<AdminSurfaceRequestContext>; readonly signIns?: IssuedSignInCollector } = {}) {
+function buildApp(options: { readonly handler?: AdminSurfaceActionHandler<AdminSurfaceRouteContext>; readonly signIns?: IssuedSignInCollector } = {}) {
   const routeErrors = createRouteIncidentReporter().errors;
   const harness: Harness = { reads: [], bootstraps: [], calls: [] };
   const source: AdminSurfaceSource = {
     list: async () => [fakeSurface()],
     readFile: async ({ filename }) => { harness.reads.push(filename); return `/* ${filename} */`; },
   };
-  const handler: AdminSurfaceActionHandler<AdminSurfaceRequestContext> = options.handler ?? (async ({ payload, context }) => { harness.calls.push({ payload, context }); return { saved: true }; });
+  const handler: AdminSurfaceActionHandler<AdminSurfaceRouteContext> = options.handler ?? (async ({ payload, context }) => { harness.calls.push({ payload, context }); return { saved: true }; });
   const host: AdminSurfaceHost = {
     handlersFor: () => ({ "save-selection": handler }),
     bootstrapData: async ({ context }) => { harness.bootstraps.push(context); return { publicConfig: "x" }; },

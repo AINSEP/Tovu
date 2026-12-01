@@ -76,11 +76,6 @@ export const siteBackupToolMetadata = createSiteBackupToolMetadata({ archiveLabe
 export const agentPluginsToolMetadata = createAgentPluginsToolMetadata({ bundledThemePluginId: 'tovu-theme' });
 export const pluginRuntimeToolMetadata = createPluginRuntimeToolMetadata({ pluginKeyword: 'tovu-plugin' });
 export const siteGuideToolMetadata = createSiteGuideToolMetadata({ productName: 'Tovu' });
-const deploy_ops = deployOpsToolMetadata;
-const site_backup = siteBackupToolMetadata;
-const agent_plugins = agentPluginsToolMetadata;
-const plugin_runtime = pluginRuntimeToolMetadata;
-const site_guide = siteGuideToolMetadata;
 
 /** Owner policy: classify the action rather than the input's write-shaped fields.
  * ONE reviewed declaration per owning domain. Reversible actions run directly: read, edit (which
@@ -89,7 +84,7 @@ const site_guide = siteGuideToolMetadata;
  * `publish` means the action leaves this site: the live site, a deploy, a git host, an email.
  * Plan entries describe domain facts through Jini; human forms stay on their secret-card engine.
  * New native registrations fail closed until their owner declares an action policy. */
-export type HostToolApprovalRule = 'http-method' | 'page-control' | 'export-commit' | 'plugin-enable' | 'execution-setting' | 'theme-activation';
+type HostToolApprovalRule = 'http-method' | 'page-control' | 'export-commit' | 'plugin-enable' | 'execution-setting' | 'theme-activation';
 /** The core contract leaves `rule` open to any host; this app's catalog and evaluator use its own six rule names. */
 export type HostToolApprovalPolicy = ToolApprovalPolicy<HostToolApprovalRule>;
 
@@ -100,7 +95,7 @@ export type HostToolApprovalPolicy = ToolApprovalPolicy<HostToolApprovalRule>;
  * owners; these declarations do not reclassify either.
  */
 export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ domains: [
-  { domain: 'agent-plugins', tools: agent_plugins },
+  { domain: 'agent-plugins', tools: agentPluginsToolMetadata },
   { domain: 'analytics', tools: analytics },
   { domain: 'assistant', tools: assistant },
   { domain: 'change-sets', tools: change_sets },
@@ -113,7 +108,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'custom-credentials', tools: custom_credentials },
   { domain: 'database', tools: database },
   { domain: 'database-transfer', tools: database_transfer },
-  { domain: 'deploy-ops', tools: deploy_ops },
+  { domain: 'deploy-ops', tools: deployOpsToolMetadata },
   { domain: 'deployments', tools: deployments },
   { domain: 'domain-dns', tools: domain_dns },
   { domain: 'email-templates', tools: email_templates },
@@ -135,7 +130,7 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'newsletter', tools: newsletter },
   { domain: 'pages', tools: pages },
   { domain: 'permanent-delete', tools: permanent_delete },
-  { domain: 'plugin-runtime', tools: plugin_runtime },
+  { domain: 'plugin-runtime', tools: pluginRuntimeToolMetadata },
   { domain: 'post', tools: post },
   { domain: 'publish-content', tools: publish_content },
   { domain: 'recovery', tools: recovery },
@@ -147,9 +142,9 @@ export const nativeToolMetadata = projectToolMetadata<HostToolApprovalPolicy>({ 
   { domain: 'observability', tools: observability },
   { domain: 'settings', tools: settings },
   { domain: 'visitor-tools', tools: visitor_tools },
-  { domain: 'site-backup', tools: site_backup },
+  { domain: 'site-backup', tools: siteBackupToolMetadata },
   { domain: 'site-evidence', tools: site_evidence },
-  { domain: 'site-guide', tools: site_guide },
+  { domain: 'site-guide', tools: siteGuideToolMetadata },
   { domain: 'agent-pause', tools: agent_pause },
   { domain: 'site-inspection', tools: site_inspection },
   { domain: 'site-update', tools: site_update },
