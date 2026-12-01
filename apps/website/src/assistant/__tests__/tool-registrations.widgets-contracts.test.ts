@@ -32,7 +32,7 @@ import { type AgentToolDefinition } from "@jini-ai/core";
 import { widgetsAgentToolCatalog } from "@jini-ai/cms/widgets";
 import { InMemoryWidgetRegionBindingRepo } from "@jini-ai/cms/widgets";
 import { memoryWidgetTrash } from "../../features/widgets/__tests__/support/memory-widget-trash.js";
-import { assertRiskMetadataIsWirable } from "../tool-registrations.js";
+import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
 import { READ_ONLY_WIDGET_POST_WRITES } from "#src/features/widgets/deps";

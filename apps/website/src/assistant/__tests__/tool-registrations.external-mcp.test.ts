@@ -23,7 +23,8 @@ import { EXTERNAL_MCP_MANAGE_PERMISSION } from "@jini-ai/mcp/external/agent-tool
 import { externalMcpAgentToolCatalog } from "../../features/external-mcp/external-mcp-host-copy.js";
 import { buildExternalMcpRegistrations } from "../../features/external-mcp/tool-registrations.js";
 import type { ExternalMcpToolDeps } from "@jini-ai/core/contracts/site/external-mcp-tool-ports";
-import { assertRiskMetadataIsWirable, buildAssistantToolRegistrations } from "../tool-registrations.js";
+import { buildAssistantToolRegistrations } from "../tool-registrations.js";
+import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 
 import { contributeExternalMcpTools } from "../../features/external-mcp/tool-registrations.js";
 import { onExternalMcpRosterChanged, resetExternalMcpRosterChangeListenersForTests } from "../external-mcp-roster-change.js";

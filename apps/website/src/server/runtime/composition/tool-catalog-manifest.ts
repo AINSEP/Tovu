@@ -21,7 +21,7 @@ import { bundledAgentPluginsDir } from "./site-paths.js";
 import { resolveHostSignals } from "#src/server/runtime/composition/host-signals";
 import { composeAgentPluginConnectServices } from "./agent-plugin-service-ports.js";
 import { createDatabaseTransferAdapters } from "./database-transfer-adapters.js";
-import { toolSearchKeywords } from "#src/assistant/tool-registrations";
+import { toolSearchKeywords } from "#src/assistant/tool-search-keywords";
 import { bundledContributionSources } from "#src/features/agent-plugins/bundled-contribution-sources";
 import { SharpImageTransformer } from "@jini-ai/cms/media/node";
 import { buildProjectKeyRegistrations } from "#src/features/project-keys/host-bindings";

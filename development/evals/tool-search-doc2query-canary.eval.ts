@@ -26,7 +26,7 @@
 import Database from "better-sqlite3";
 import { buildEvalToolRegistry, fakeEvalRouteDeps } from "./tool-search-eval-registry.js";
 import { ensureToolCatalogTables, reseedToolCatalog, searchToolCatalog } from "@jini-ai/registry/tool-catalog/sqlite";
-import { DOC2QUERY } from "../../apps/website/src/assistant/tool-search-doc2query.js";
+import { nativeToolMetadata } from "../../apps/website/src/contracts/core/tool-metadata/index.js";
 import { currentToolIdFor } from "../../apps/website/src/assistant/content-read-tool.js";
 
 interface EvalCase {
@@ -94,13 +94,13 @@ function run(): void {
   reseedToolCatalog({
     db,
     entries: descriptors.map((d) => {
-      const questions = DOC2QUERY[d.id];
+      const questions = nativeToolMetadata.queries[d.id];
       const description = questions ? `${d.description ?? ""} — ${questions.join(" ")}` : (d.description ?? "");
       return { id: d.id, description, inputSchema: d.inputSchema, source: sourceForToolId(d.id) };
     }),
   });
 
-  const coverage = descriptors.filter((d) => DOC2QUERY[d.id]).length;
+  const coverage = descriptors.filter((d) => nativeToolMetadata.queries[d.id]).length;
   console.log(`\nCanary 1 — doc2query synthetic questions (BLIND, subagent-generated) vs. hand-written keywords`);
   console.log(`  doc2query coverage: ${coverage}/${descriptors.length} tools (full catalog)\n`);
 

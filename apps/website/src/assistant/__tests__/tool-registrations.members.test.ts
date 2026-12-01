@@ -24,10 +24,8 @@ import { InMemoryMagicLinkTokenRepo, InMemoryMemberRepo, InMemoryMemberSessionRe
 import { type MemberRecord } from "@jini-ai/user-management/members/types";
 import { InMemoryPrincipalRepo } from "@jini-ai/user-management/server";
 import { createRateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
-import {
-  assertRiskMetadataIsWirable,
-  buildAssistantToolRegistrations,
-} from "../tool-registrations.js";
+import { buildAssistantToolRegistrations } from "../tool-registrations.js";
+import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
 import { contributeMembersTools } from "../../features/members/tool-registrations.js";

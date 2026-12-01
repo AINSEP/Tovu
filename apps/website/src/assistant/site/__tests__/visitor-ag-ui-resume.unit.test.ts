@@ -125,15 +125,15 @@ test("stop and a racing resume cannot both claim the parked call", async () => {
   const resumedFirst = harness();
   resumedFirst.park();
   const resuming = resumedFirst.coordinator.resumeVisitorApproval({ input: resumeInput(), owner: OWNER, attachResponse });
-  resumedFirst.coordinator.abandonVisitorApproval({ interruptId: CHALLENGE, reason: "stopped" });
+  assert.equal(await resumedFirst.coordinator.resumeVisitorApproval({ input: resumeInput({ status: "cancelled" }), owner: OWNER, attachResponse }), "expired");
   assert.equal(await resuming, "resumed");
   assert.deepEqual(resumedFirst.events, ["attach:segment:run-2", "settle:true"]);
 
   const stoppedFirst = harness();
   stoppedFirst.park();
-  stoppedFirst.coordinator.abandonVisitorApproval({ interruptId: CHALLENGE, reason: "stopped" });
+  assert.equal(await stoppedFirst.coordinator.resumeVisitorApproval({ input: resumeInput({ status: "cancelled" }), owner: OWNER, attachResponse }), "stopped");
   assert.equal(await stoppedFirst.coordinator.resumeVisitorApproval({ input: resumeInput(), owner: OWNER, attachResponse }), "expired");
-  stoppedFirst.coordinator.abandonVisitorApproval({ interruptId: CHALLENGE, reason: "shutdown" });
+  stoppedFirst.coordinator.shutdownVisitorApprovals();
   assert.deepEqual(stoppedFirst.events, ["settle:false", "cleanup:stopped"]);
 });
 

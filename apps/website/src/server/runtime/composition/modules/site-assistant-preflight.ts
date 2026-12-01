@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import type { RouteDeps } from "#src/server/routes/types";
 import { resolveProviderProtocol, type ProviderProtocol } from "@jini-ai/agent-runtime/providers/tool-turn";
-import { resolveBoundedHistory, isPublicAssistantEnabled, resolvePublicAssistantAvailability, type SiteAssistantErrorReporter, type ResolvedSiteAssistantCredential, type SiteAssistantHistoryTurn, type SiteAssistantModeResolution } from "#src/assistant/index";
+import { resolveBoundedHistory, isPublicAssistantEnabled, resolvePublicAssistantAvailability, type SiteAssistantErrorReporter, type ResolvedSiteAssistantCredential, type SiteAssistantHistoryTurn } from "#src/assistant/index";
 import { resolveClientIp } from "#src/contracts/core/rate-limit/rate-limit";
 import { readVisitorTurnId } from "#src/assistant/site/visitor-turn-dedupe";
 import { readVisitorChatInput, type VisitorChatWire } from "./site-assistant-ag-ui.js";
@@ -393,7 +393,7 @@ export function resolveProviderFromCredential(
  */
 export async function runSiteAssistantPreflight(
   { req, res, deps, env, reportError, wire }: {
-    req: Request; res: Response; deps: RouteDeps; env: NodeJS.ProcessEnv; _resolution: SiteAssistantModeResolution;
+    req: Request; res: Response; deps: RouteDeps; env: NodeJS.ProcessEnv;
     reportError: SiteAssistantErrorReporter; wire: VisitorChatWire;
   },
   _optional: Record<string, never> = {},

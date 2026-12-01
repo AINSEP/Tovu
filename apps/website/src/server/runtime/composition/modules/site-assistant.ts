@@ -100,15 +100,15 @@ export function createSiteAssistantModule(
   { env = process.env }: { env?: NodeJS.ProcessEnv } = {},
 ): ServerModuleHandle & { shutdown: () => void } {
   const context = createSiteAssistantContext(deps, env, reporter);
-  const { resolution } = context;
+  const { modeWarning } = context;
   return {
     name: "site-assistant",
 
     start: () => {
       // Logged once at boot, not per request. A refusal is the operator asking for something they
       // did not get, and a gate that downgrades silently is one they will conclude is broken.
-      if (resolution.refusedReason) {
-        console.warn(`[site-assistant] ${resolution.refusedReason}`);
+      if (modeWarning) {
+        console.warn(`[site-assistant] ${modeWarning}`);
       }
     },
 
@@ -129,7 +129,7 @@ function createSiteAssistantContext(deps: SiteAssistantModuleDeps, env: NodeJS.P
     { idleTtlMs: VISITOR_CONFIRMATION_WAIT_MS, maxLifetimeMs: VISITOR_CONFIRMATION_WAIT_MS }) });
   const pageTargets = createVisitorPageTargets({ deps });
   const confirmLimiter = createRateLimiter({ clock: deps.clock, profile: { max: 60, windowSeconds: 60, burst: 0 } });
-  const resolution = resolveSiteAssistantMode(env);
+  const modeWarning = resolveSiteAssistantMode(env);
   // MOVE: Process-lifetime budgets survive individual chat requests; no timers or workers are started.
   const visitorToolBudgets = createVisitorToolBudgets({ clock: deps.clock, createCounterStore: () => createMemoryCounterStore({}) });
   const log = deps.siteAssistantErrorLog ?? ((entry: SiteAssistantErrorLogEntry) => console.error("[site-assistant]", entry));
@@ -156,7 +156,7 @@ function createSiteAssistantContext(deps: SiteAssistantModuleDeps, env: NodeJS.P
   const approvalResume = createVisitorAgUiResume<VisitorSegment>({ nowMs: () => deps.clock.nowMs(),
     scheduler: deps.siteAssistantConfirmationScheduler ?? createTimeoutScheduler({}), confirm: (required) => confirmations.confirm(required),
     reportError: ({ error }) => { reporter({ code: "visitor_tools_confirm", diagnostic: error }); } });
-  return { approvalResume, deps, env, confirmations, pageTargets, confirmLimiter, resolution, visitorToolBudgets, reporter, routeErrors, frontend, turnDedupe };
+  return { approvalResume, deps, env, confirmations, pageTargets, confirmLimiter, modeWarning, visitorToolBudgets, reporter, routeErrors, frontend, turnDedupe };
 }
 
 export type SiteAssistantTurnContext = Pick<ReturnType<typeof createSiteAssistantContext>,
@@ -237,8 +237,8 @@ function handleSiteAssistantRequest({ req, res, context, resumePorts }: {
 }
 
 async function handleChat(req: Request, res: Response, context: ReturnType<typeof createSiteAssistantContext> & { reportError: SiteAssistantErrorReporter; secrets: string[]; stream: VisitorTurnStream }): Promise<void> {
-        const { deps, env, resolution, frontend, reportError, secrets } = context;
-        const preflight = await runSiteAssistantPreflight({ req, res, deps, env, _resolution: resolution, reportError, wire: context.stream.wire });
+        const { deps, env, frontend, reportError, secrets } = context;
+        const preflight = await runSiteAssistantPreflight({ req, res, deps, env, reportError, wire: context.stream.wire });
         if (!preflight.ok) return;
         const { message, priorTurns, provider, turnId, wireIds } = preflight;
         // Owner decision 2026-11-23: a widget retry carries the SAME turnId, and the server must not

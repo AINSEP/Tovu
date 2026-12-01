@@ -21,7 +21,7 @@ type VisitorControl = ReturnType<typeof createFrontendControl>;
 type VisitorLimiter = ReturnType<typeof createRateLimiter>;
 type ReportVisitorError = (required: { error: unknown }, optional?: Record<string, never>) => void;
 /** What the composition root lends this module so it can put Jini's frontend-session routes on the visitor app without importing the root. */
-export interface VisitorRoutePorts {
+interface VisitorRoutePorts {
   /** Mounts a Jini route list on the app, on the line of the call (the composition's `mountJiniRoutes`). */
   readonly mountRoutes: (required: { app: Express; routes: readonly ServerRoute[] }) => void;
   /** Builds the host the route list is given (the composition's `daemonRouteHost`). */

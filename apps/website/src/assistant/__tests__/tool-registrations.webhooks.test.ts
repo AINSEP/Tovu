@@ -29,7 +29,8 @@ import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import type { WebhookDeliveryRecord } from "@jini-ai/integrations/webhooks";
 import { contributeWebhooksTools } from "../../features/webhooks/tool-registrations.js";
 
-import { assertRiskMetadataIsWirable, buildAssistantToolRegistrations } from "../tool-registrations.js";
+import { buildAssistantToolRegistrations } from "../tool-registrations.js";
+import { assertRiskMetadataIsWirable } from "./fixtures/risk-metadata.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";

@@ -14,7 +14,6 @@ export { resolveBoundedHistory } from "./site/history.js";
 export type { SiteAssistantHistoryTurn } from "./site/history.js";
 
 export { resolveSiteAssistantMode } from "./site/mode.js";
-export type { SiteAssistantModeResolution } from "./site/mode.js";
 
 // ---------------------------------------------------------------------------------------------
 // B — Assistant Settings & Credentials (admin CRUD + shared public-runtime read)

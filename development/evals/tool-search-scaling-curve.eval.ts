@@ -50,7 +50,7 @@ import { buildEvalToolRegistry, fakeEvalRouteDeps } from "./tool-search-eval-reg
 import { currentToolIdFor } from "../../apps/website/src/assistant/content-read-tool.js";
 import { HELD_OUT_V2 } from "./tool-search-heldout-v2.js";
 import { HYDE_PROMPT_EXPANSIONS_V2 } from "./tool-search-hyde-prompt-expansions-v2.js";
-import { DOC2QUERY } from "../../apps/website/src/assistant/tool-search-doc2query.js";
+import { nativeToolMetadata } from "../../apps/website/src/contracts/core/tool-metadata/index.js";
 import { indexedDescriptionFor, stripSearchKeywords } from "../../apps/website/src/assistant/tool-search-keywords.js";
 import { MASTER_DISTRACTOR_DOC2QUERY, distractorsForSize, type DistractorTool } from "./tool-search-distractors.js";
 import { CALIBRATION_DOC2QUERY_250 } from "./tool-search-distractors-doc2query-calibration-250.js";
@@ -161,7 +161,7 @@ function buildDoc2QueryIndex(
   ensureToolCatalogTables({ db });
   reseedToolCatalog({ db, entries: [
     ...real.map((d) => {
-      const qs = DOC2QUERY[d.id];
+      const qs = nativeToolMetadata.queries[d.id];
       return {
         id: d.id,
         description: qs ? `${d.description ?? ""} — ${qs.join(" ")}` : (d.description ?? ""),

@@ -20,7 +20,7 @@
 import { buildEvalToolRegistry, fakeEvalRouteDeps } from "./tool-search-eval-registry.js";
 import { buildToolCatalogQuery } from "../../apps/website/src/assistant/tool-catalog-query.js";
 import { currentToolIdFor } from "../../apps/website/src/assistant/content-read-tool.js";
-import { DOC2QUERY } from "../../apps/website/src/assistant/tool-search-doc2query.js";
+import { nativeToolMetadata } from "../../apps/website/src/contracts/core/tool-metadata/index.js";
 import { HYDE_EXPANSIONS } from "./tool-search-hyde-blind-expansions.js";
 import { HYDE_PROMPT_EXPANSIONS } from "./tool-search-hyde-prompt-expansions.js";
 import Database from "better-sqlite3";
@@ -121,7 +121,7 @@ function run(): void {
   reseedToolCatalog({
     db: doc2Db,
     entries: descriptors.map((d) => {
-      const qs = DOC2QUERY[d.id];
+      const qs = nativeToolMetadata.queries[d.id];
       const description = qs ? `${d.description ?? ""} — ${qs.join(" ")}` : (d.description ?? "");
       return { id: d.id, description, inputSchema: d.inputSchema, source: sourceForToolId(d.id) };
     }),

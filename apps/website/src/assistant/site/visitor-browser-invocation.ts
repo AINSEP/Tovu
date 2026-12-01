@@ -10,13 +10,13 @@
 import { PAGE_CAPABILITIES } from '@jini-ai/agentic';
 
 /** The one AG-UI tool name a visitor page action travels under. Not a model tool name. */
-export const VISITOR_PAGE_ACTION_TOOL_NAME = 'tovu.page_action';
+const VISITOR_PAGE_ACTION_TOOL_NAME = 'tovu.page_action';
 
 /** The reviewed page capabilities; anything else the registry could carry is not a page action. */
 const REVIEWED_PAGE_CAPABILITIES: ReadonlySet<string> = new Set(PAGE_CAPABILITIES.map(capability => capability.id));
 
 /** The segment writer's one tool-call method: TOOL_CALL_START, TOOL_CALL_ARGS, TOOL_CALL_END. */
-export interface VisitorBrowserToolCallWriter {
+interface VisitorBrowserToolCallWriter {
   toolCall(required: { toolCallId: string; toolCallName: string; args: string }, optional?: Record<string, never>): void;
 }
 

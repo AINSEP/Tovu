@@ -209,10 +209,12 @@ function sseTextOf(body: string): string {
     .join("");
 }
 
-test("site assistant: a stored ANTHROPIC credential sends the turn to Anthropic's endpoint, not Google's", async (t) => {
+test("site assistant: a stored ANTHROPIC credential still sends the turn to Anthropic with legacy CLI opt-ins", async (t) => {
   const deps = createRouteDeps();
   await enablePublicAssistant(deps);
-  const stub = await bootProviderStub(t, deps, () => anthropicReply("Hello from Anthropic."));
+  const stub = await bootProviderStub(t, deps, () => anthropicReply("Hello from Anthropic."), {
+    TOVU_SITE_ASSISTANT_MODE: "cli", TOVU_SITE_ASSISTANT_ALLOW_CLI: "1",
+  });
   await storeSiteCredential(deps, { apiKey: FAKE_KEY, provider: "anthropic", baseUrl: stub.baseUrl, model: "claude-x" });
 
   const res = await postChat(stub.siteUrl);

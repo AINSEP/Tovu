@@ -14,7 +14,7 @@ export const SITE_GUIDE_POINTER =
   'list site files with fs_list_files; list/read theme files with theme_list_files and theme_read_file; ' +
   'import assets with media_import_local_file (disk) or media_import_from_url (HTTPS). ' +
   'For an external folder, ask the owner to select it with the chat composer folder button, then use root "custom". ' +
-  'Save requested site work using the site’s tools. Preview a draft by entry ID. ' +
+  'Save requested site work using the site’s tools. ' +
   'Use available browser widths for actual visual checks and report those widths. ' +
   'A public-route screenshot checks only the page served at that address. ' +
   'Use a design attachment as a reference. If the owner wants that image displayed, promote the chat attachment to Media, ' +

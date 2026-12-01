@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { nativeToolMetadata } from '../../contracts/core/tool-metadata/index.js';
 import { toolSearchKeywords } from '../tool-search-keywords.js';
-import { DOC2QUERY } from '../tool-search-doc2query.js';
+
 import { TOOL_APPROVAL_POLICY, POLICY_CONFIRMATION_TOOL_IDS } from '../../contracts/headless/index.js';
 import { SECRET_FORM_CARD_DEFINITIONS, SECRET_FORM_TOOL_IDS } from '../../contracts/headless/index.js';
 import { MCP_UI_REDEEMABLE_TOOL_IDS, isMcpUiToolCallPermitted } from '../mcp-ui-tool-calls.js';
@@ -23,7 +23,7 @@ const baseline = JSON.parse(readFileSync(new URL('./fixtures/tool-metadata.basel
 test('projected search, approval and callback metadata exactly matches the reviewed baseline', () => {
   assert.deepEqual(nativeToolMetadata.keywords, baseline.keywords);
   for (const [id, words] of Object.entries(baseline.keywords)) assert.ok(toolSearchKeywords({})[id]?.startsWith(words), id);
-  assert.deepEqual(DOC2QUERY, baseline.queries);
+  assert.deepEqual(nativeToolMetadata.queries, baseline.queries);
   assert.deepEqual(TOOL_APPROVAL_POLICY, baseline.approvals);
   assert.deepEqual(SECRET_FORM_CARD_DEFINITIONS, baseline.secretForms);
   assert.deepEqual([...POLICY_CONFIRMATION_TOOL_IDS].sort(), [...baseline.policyConfirmationIds].sort());

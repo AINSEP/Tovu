@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createToolRegistry } from "@jini-ai/core";
 import type { ToolAttemptEvent } from "@jini-ai/core/contracts/site/daemon-tool-audit";
-import { createVisitorExecutor, VISITOR_TOOL_REFUSAL, type VisitorCapabilityContract, type VisitorExecutionPorts } from "../visitor-executor.js";
+import { createVisitorExecutor, type VisitorCapabilityContract } from "../visitor-executor.js";
+import { VISITOR_TOOL_REFUSAL } from "../visitor-confirmation-gate.js";
+import type { VisitorExecutionPorts } from "../visitor-execution-ports.js";
 import { VisitorPlanRefused } from "../visitor-confirmation-gate.js";
 import { EMPTY_VISITOR_TOOL_POLICY, parseVisitorToolPolicy } from "../../../contracts/site-assistant/visitor-tools.js";
 import type { VisitorToolPolicy } from "@jini-ai/core/contracts/site/site-assistant-visitor-tools-management";
@@ -21,7 +23,6 @@ function fixture(options: { policy?: VisitorToolPolicy | null; failBudget?: bool
     reportError: ({ error }) => { errors.push(error); },
   };
   const capabilities: VisitorCapabilityContract[] = [{ name: "list_categories", visitorOfferable: true,
-    displayTitle: "List categories", displayDescription: "Lets visitors see your post categories.",
     execute: async ({ input }) => { calls++; if (options.failHandler) throw new Error("private provider failure"); return { result: input }; } }];
   const executor = createVisitorExecutor({ capabilities }, { ports });
   return { executor, ports, capabilities, events, errors, abort, setPolicy: (next: VisitorToolPolicy | null) => { policy = next; }, calls: () => calls, charges: () => charges };
