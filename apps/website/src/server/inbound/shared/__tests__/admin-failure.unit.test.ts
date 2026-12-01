@@ -11,7 +11,7 @@ import { UNAVAILABLE_ERROR_ID, type ErrorReporter, type RecordFailureOptions } f
 import { DatabaseDiskSpaceError } from "@jini-ai/db/sqlite";
 import { createTracker, runWithErrorReportScope } from "@jini-ai/diagnostics/observability/node";
 import { createTovuErrorReporter } from "#src/server/runtime/composition/error-reporter";
-import { adminFailureResponse, reportServerFailure, sendAdminFailure } from "../admin-failure.js";
+import { adminFailureResponse, failureReporterOf, reportServerFailure, sendAdminFailure } from "../admin-failure.js";
 import type { Request, Response } from "express";
 import { captureRouteError } from "../observability-middleware.js";
 import { createRequestReportScope, wasAdmittedInRequest } from "../request-admissions.js";
@@ -127,6 +127,33 @@ test("one request recognizes admissions from distinct trackers without treating 
   assert.equal(wasAdmittedInRequest({ scope: createRequestReportScope({}), error: one }), false);
 });
 
+test("admission lookup falls back to reporting for absent scopes, foreign scopes and primitive throws", () => {
+  const error = new Error("untracked failure");
+  const foreignScope: ReturnType<typeof createRequestReportScope> = { reported: true, errors: new WeakMap() };
+  assert.equal(wasAdmittedInRequest({ scope: undefined, error }), false);
+  assert.equal(wasAdmittedInRequest({ scope: foreignScope, error }), false);
+  const scope = createRequestReportScope();
+  for (const thrown of [undefined, null, "failure", 0, true, Symbol("failure")]) {
+    assert.equal(wasAdmittedInRequest({ scope, error: thrown }), false);
+  }
+});
+
+test("default request scopes keep the same error's admission isolated to its own request", () => {
+  const first = createRequestReportScope();
+  const second = createRequestReportScope();
+  const reports: ErrorReport[] = [];
+  const error = new Error("shared error object");
+  const tracker = createTracker({ observability: { ...createNoopObservabilityPort({}), reportError: report => { reports.push(report); } } });
+  runWithErrorReportScope({ scope: first, work: () => tracker.error({ error }) });
+  assert.equal(wasAdmittedInRequest({ scope: first, error }), true);
+  assert.equal(wasAdmittedInRequest({ scope: second, error }), false);
+  assert.equal(second.reported, false);
+  runWithErrorReportScope({ scope: second, work: () => tracker.error({ error }) });
+  assert.equal(wasAdmittedInRequest({ scope: second, error }), true);
+  assert.equal(second.reported, true);
+  assert.deepEqual(reports.map(report => (report.error as Error).message), ["shared error object", "shared error object"]);
+});
+
 test("a throwing reporter answers with the unavailable id and writes no console line", t => {
   const consoleLines = t.mock.method(console, "error", () => {});
   const reporter: Pick<ErrorReporter, "record"> = { record: () => { throw new Error("reporter breach with PRIVATE_DETAIL"); } };
@@ -184,4 +211,32 @@ test("an unbound admin request returns an unavailable reference and one wiring d
   assert.deepEqual(consoleLines.mock.calls[0]!.arguments, ["[admin-failure] reporter unavailable", { operation: "admin-route.uncaught" }]);
   assert.equal(JSON.stringify({ body: sent.body, diagnostic: consoleLines.mock.calls[0]!.arguments }).includes("PRIVATE_UNBOUND_CANARY"), false);
   assert.equal(calls.length, 0);
+});
+
+test("server failure reporting forwards the original failure, operation and correlation options exactly once", () => {
+  const error = new Error("export write failed");
+  const { calls, reporter } = fakeReporter({ errorId: "ERR-abcd-abcd-abcd-abcd" });
+  assert.deepEqual(reportServerFailure({ error, operation: "export:write" }, {
+    reporter, errorId: "ERR-1234-5678-abcd-efab", trackerAlreadyReported: true,
+  }), { errorId: "ERR-abcd-abcd-abcd-abcd" });
+  assert.deepEqual(calls, [{
+    required: { error, step: "export:write", operation: "export:write" },
+    optional: { errorId: "ERR-1234-5678-abcd-efab", tracker: "skip" },
+  }]);
+  assert.deepEqual(reportServerFailure({ error, operation: "export:retry" }, { reporter }), { errorId: "ERR-abcd-abcd-abcd-abcd" });
+  assert.deepEqual(calls[1], { required: { error, step: "export:retry", operation: "export:retry" }, optional: {} });
+});
+
+test("a response-bound reporter takes precedence over the app reporter; an unbound response uses the app reporter", () => {
+  const local = fakeReporter({ errorId: "ERR-aaaa-aaaa-aaaa-aaaa" });
+  const app = fakeReporter({ errorId: "ERR-bbbb-bbbb-bbbb-bbbb" });
+  const res = {
+    status: () => ({ json: () => assert.fail("selecting a reporter must not send a reply") }),
+    locals: { failureReporter: local.reporter },
+    app: { locals: { failureReporter: app.reporter } },
+  };
+  assert.equal(failureReporterOf({ res }), local.reporter);
+  assert.equal(failureReporterOf({ res: { ...res, locals: {} } }), app.reporter);
+  assert.deepEqual(local.calls, []);
+  assert.deepEqual(app.calls, []);
 });

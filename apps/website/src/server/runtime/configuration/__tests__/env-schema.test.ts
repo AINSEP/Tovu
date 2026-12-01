@@ -74,3 +74,20 @@ it("the boot inventory exposes distinct website, desktop and daemon listener var
     { name: "EnvConfigError", message: "TOVU_DESKTOP_PORT: must be a whole number from 1 to 65535 when set (the first desktop site's port)." });
   assert.deepEqual(messages, []);
 });
+
+for (const scope of ["website", "desktop", "daemon"] as const) {
+  it(`${scope} listener ports accept their exact limits and reject the next value`, () => {
+    const { warn, messages } = collectWarnings();
+    const name = { website: "PORT", desktop: "TOVU_DESKTOP_PORT", daemon: "JINI_AGENT_DAEMON_PORT" }[scope];
+    for (const raw of ["1", "65535", " 65535 "]) {
+      const config = readTovuBootEnv({ env: { [name]: raw }, scope, warn });
+      assert.equal(Reflect.get(config, name), Number(raw));
+    }
+    assert.throws(() => readTovuBootEnv({ env: { [name]: "65536" }, scope, warn }), (error: unknown) => {
+      assert.ok(error instanceof EnvConfigError);
+      assert.equal(error.message, `${name}: must be ${scope === "daemon" ? "0 or a " : "a "}whole number from 1 to 65535 when set (${scope === "website" ? "the website listener port" : scope === "desktop" ? "the first desktop site's port" : "the agent daemon port"}).`);
+      return true;
+    });
+    assert.deepEqual(messages, []);
+  });
+}

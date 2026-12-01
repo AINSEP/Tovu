@@ -1,5 +1,5 @@
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
-import { type ToolExecutionContext, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
+import { ToolInputError, type ToolExecutionContext, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import { bindRemoveEntity, createTrashService, InMemoryTrashRepo, type TrashAdapter, type TrashPort } from "@jini-ai/cms/trash";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -14,7 +14,7 @@ import { InMemoryPresentationSettingsRepo } from "#src/features/presentation/ind
 import { discoverAllBuiltInThemes } from "#src/features/theme/index";
 import { bindThemeTrashAdapter, ThemeTrashLocationError, themeTrashLocationError } from "#src/features/theme/theme-trash-binding";
 import { locateThemeFolder } from "@jini-ai/cms/themes/files/trash";
-import { buildTrashThemeRegistrations, createThemeTrashMover, trashThemeDerivedRisk, type TrashThemeToolDeps } from "#src/features/theme/trash-theme-tool";
+import { buildTrashThemeRegistrations, createThemeTrashMover, trashTheme, trashThemeDerivedRisk, type TrashThemeToolDeps } from "#src/features/theme/trash-theme-tool";
 import { buildTrashRegistry } from "#src/features/trash/registry";
 import { reportDirectoryRollbackFailure } from "#src/features/trash/index";
 import { THEME_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/theme";
@@ -452,6 +452,27 @@ test("theme_trash: a listed theme whose folder vanished is refused with the remo
     name: "ToolInputError",
     message: "theme_trash: could not move 'aurora' to the Trash (not-found). Nothing was changed.",
   });
+});
+
+test("theme removal forwards the exact actor and removal identity and retains the returned version", async (t) => {
+  const { deps } = harness(t);
+  const calls: Parameters<TrashThemeToolDeps["removeTheme"]>[0][] = [];
+  deps.removeTheme = async request => { calls.push(request); return { ok: true, version: 17 }; };
+  const actor = { principalId: "admin-owner", pluginId: "admin-ui" };
+  assert.deepEqual(await trashTheme({ routeDeps: deps, themeId: "aurora", actor }), { ok: true, version: 17, name: "aurora theme" });
+  assert.deepEqual(calls, [{
+    workspaceId: WORKSPACE_ID, id: "aurora", display: { title: "aurora theme", subtitle: "aurora" },
+    at: AT, expectedVersion: null, actor: { principalId: "admin-owner", pluginId: "admin-ui" },
+  }]);
+});
+
+test("theme_trash names an unfamiliar removal code while shared removal preserves its full refusal", async (t) => {
+  const { deps, handler } = harness(t);
+  const refused = { ok: false, reason: "blocked", code: "PENDING_RELEASE", count: 2 } as const;
+  deps.removeTheme = async () => refused;
+  await assert.rejects(handler(ctxFor({ themeId: "aurora" })), (error: unknown) => error instanceof ToolInputError &&
+    error.message === "theme_trash: could not move 'aurora' to the Trash (PENDING_RELEASE). Nothing was changed.");
+  assert.deepEqual(await trashTheme({ routeDeps: deps, themeId: "aurora", actor: { principalId: PRINCIPAL_ID } }), refused);
 });
 
 test("theme_trash: the contributor names its own domain, builder and risk map", async () => {

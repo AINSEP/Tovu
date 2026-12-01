@@ -1112,6 +1112,35 @@ test('form provider stays listed after its first initialization fails and recove
   } finally { await providers.dispose({}); delete SETTINGS['forms-recover']; }
 });
 
+test('a form provider whose metadata starts throwing keeps its last readable label and working plan', async t => {
+  let metadataFails = false;
+  const calls: Calls = { inputs: [], disposed: 0 };
+  const plan = { kind: 'unavailable', code: 'invalid_configuration', message: 'Choose a public form.' };
+  SETTINGS['forms-metadata-fault'] = [];
+  t.after(() => { delete SETTINGS['forms-metadata-fault']; });
+  const { runtime } = fakeRuntime({ installed: ['forms-metadata-fault'], factories: {
+    'forms-metadata-fault': { contract: 'form_collection', id: 'metadata-fault', factory: fakeFactory({ calls, port: {
+      describe: () => {
+        if (metadataFails) throw new Error('metadata unavailable');
+        return { label: 'Readable forms', fields: [], answers: 'Remote inbox', validation: 'Remote checks', frameOrigins: [] };
+      },
+      plan: () => plan,
+    } }) },
+  } });
+  const providers = await bootProviderPlugins({ runtime, config: configOf({}), serviceName: 'tovu', site: SITE, ...consentAlways }, { warn: quiet });
+  try {
+    assert.equal(describeFormCollectionProviders({ providers: providers.formCollectionProviders!() }).find(item => item.id === 'metadata-fault')?.label, 'Readable forms');
+    metadataFails = true;
+    assert.equal(await providers.reapply({ pluginId: 'forms-metadata-fault' }), 'now');
+    assert.deepEqual(providers.formCollectionProviders!().get({ id: 'metadata-fault' })?.provider.plan({ slug: 'contact', config: {} }), plan);
+    assert.equal(calls.inputs.length, 1, 'a metadata failure must not reinitialize an unchanged provider');
+    runtime.providerContributions.detach({ pluginId: 'forms-metadata-fault' });
+    const retired = describeFormCollectionProviders({ providers: providers.formCollectionProviders!() }).find(item => item.id === 'metadata-fault');
+    assert.equal(retired?.label, 'Readable forms');
+    assert.equal(retired?.available, false);
+  } finally { await providers.dispose({}); }
+});
+
 const TRACKER_WARNING = '[tracker] a telemetry provider failed; application work continues';
 const HEALTHY_ANALYTICS = { settings: {}, secrets: { apiKey: 'key-b' } };
 

@@ -137,3 +137,43 @@ test("openSiteContentDb closes its connection when a boot step rejects (a checks
   assert.deepEqual([...opened].map((db) => db.open), [...opened].map(() => false), "no connection is left open");
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test("a reopen failure after crash recovery preserves its cause and leaves the restored database retryable", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-recovery-reopen-fail-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const dbPath = path.join(dir, "content.db");
+  closeSqliteConnection({ source: openLegacyContentDb({ filePath: dbPath }) });
+  const interrupted = new Database(dbPath);
+  t.after(() => { if (interrupted.open) interrupted.close(); });
+  const snapshotPath = await snapshotDb({ db: contentKernel({ store: interrupted }), dbPath, label: "reopen-fixture" });
+  assert.ok(snapshotPath);
+  await ensureMigrationJournal({ store: contentKernel({ store: interrupted }) });
+  await beginJournalEntry({ db: contentKernel({ store: interrupted }), pluginId: "reopen-fixture", snapshotPath });
+  interrupted.prepare('CREATE TABLE "p_reopen_fixture__partial" (id TEXT PRIMARY KEY)').run();
+  interrupted.close();
+
+  const cause = new Error("fixture reopen refused");
+  const opened: Database.Database[] = [];
+  t.after(() => { for (const connection of opened) if (connection.open) connection.close(); });
+  let attempts = 0;
+  await assert.rejects(openSiteContentDb({ dbPath }, { open: (filePath, options) => {
+    assert.equal(filePath, dbPath);
+    attempts++;
+    if (attempts === 2) {
+      assert.equal(opened[0]!.open, false, "recovery closes the interrupted connection before restoring");
+      throw cause;
+    }
+    const connection = new Database(filePath, options);
+    opened.push(connection);
+    return connection;
+  } }), error => error === cause);
+  assert.equal(attempts, 2, "the restored file must be reopened before boot preparation");
+  assert.deepEqual(opened.map(connection => connection.open), [false]);
+  assert.equal(tableNames(dbPath).includes("p_reopen_fixture__partial"), false);
+
+  const retry = await openSiteContentDb({ dbPath });
+  try {
+    assert.deepEqual(retry.$client.prepare('SELECT slug FROM workspaces').all(), [{ slug: "local-tovu" }]);
+    assert.deepEqual(retry.$client.prepare('SELECT id, value FROM database_write_watermark').all(), [{ id: 1, value: 0 }]);
+  } finally { closeSqliteConnection({ source: retry }); }
+});

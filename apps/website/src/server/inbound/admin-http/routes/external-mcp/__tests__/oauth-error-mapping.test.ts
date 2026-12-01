@@ -220,6 +220,52 @@ test("a validation error is a 400 INVALID_MCP_SERVER naming the offending field"
   });
 });
 
+test("an invalid OAuth destination uses the host's actionable destination refusal before connecting", async (t) => {
+  const calls: unknown[] = [];
+  const { app } = buildApp({ service: { beginConnect: async input => {
+    calls.push(input); throw new Error("invalid destination reached provider");
+  } } });
+  const base = await startTestServer(app, t);
+  const response = await fetch(`${base}${BASE}/connect`, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ destination: "elsewhere" }),
+  });
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "Choose local sign-in or save the connection on this Mac.",
+    code: "INVALID_MCP_SERVER", details: { field: "destination" } });
+  assert.deepEqual(calls, []);
+});
+
+for (const credentialId of ["", 7]) {
+  test(`invalid saved MCP credential ${JSON.stringify(credentialId)} uses the host's credential refusal`, async (t) => {
+    const calls: unknown[] = [];
+    const { app } = buildApp({ service: { useSharedConnection: async input => { calls.push(input); } } });
+    const base = await startTestServer(app, t);
+    const response = await fetch(`${base}${BASE}/shared`, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ credentialId }),
+    });
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: "Choose an existing saved connection.",
+      code: "INVALID_MCP_SERVER", details: { field: "credentialId" } });
+    assert.deepEqual(calls, []);
+  });
+}
+
+for (const [method, message] of [
+  ["DELETE", "Shared connections are unavailable in this profile."],
+  ["POST", "Shared connections are available only in this Mac owner profile."],
+] as const) {
+  test(`saved MCP ${method} refuses unavailable profile capabilities with the host's copy`, async (t) => {
+    // The fixture intentionally omits both optional selection capabilities.
+    const { app } = buildApp({});
+    const base = await startTestServer(app, t);
+    const response = await fetch(`${base}${BASE}/shared`, { method, headers: { "content-type": "application/json" },
+      ...(method === "POST" ? { body: JSON.stringify({ credentialId: "saved-connection" }) } : {}),
+    });
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { error: message, code: "INVALID_MCP_SERVER", details: { field: "credentialId" } });
+  });
+}
+
 test("browser sign-in builds the configured callback and preserves provider validation refusals", async t => {
   const original = process.env.TOVU_PUBLIC_URL;
   process.env.TOVU_PUBLIC_URL = "https://work.example:8443/ignored-path";

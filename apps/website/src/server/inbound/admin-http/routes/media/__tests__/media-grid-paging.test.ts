@@ -149,3 +149,19 @@ test("the media grid refuses a store without bounded queries instead of reading 
   });
   assert.equal(fullReads, 0);
 });
+
+test("the media grid requires both bounded query methods before it calls either", async () => {
+  for (const present of ['listGridPage', 'findGridItem'] as const) {
+    const calls: string[] = [];
+    const { app } = fixture(registerAdminMediaGridRoute, {
+      mediaRepo: {
+        [present]: async () => { calls.push(present); throw new Error('a partial grid adapter must not run'); },
+        list: async () => { calls.push('list'); return []; },
+      },
+    });
+    assert.deepEqual(await dispatchJsonRequest(app, 'GET', `${BASE}/media/grid?tab=all&orderBy=created&limit=7`), {
+      status: 501, body: { error: 'this media store cannot answer grid pages' },
+    }, present);
+    assert.deepEqual(calls, [], present);
+  }
+});

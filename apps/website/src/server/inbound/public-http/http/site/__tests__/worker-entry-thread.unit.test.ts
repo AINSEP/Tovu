@@ -28,3 +28,39 @@ test("the Handlebars worker entry posts one controlled reply for malformed worke
     messages: [{ ok: false, error: "handlebars-worker received malformed workerData" }], exitCode: 0,
   });
 });
+
+test("the Handlebars worker removes both real template require hooks while preserving the JSON loader", { timeout: 30_000 }, async t => {
+  // Give the ESM entry a real CommonJS require capability, as a CJS embedding host can.
+  // All globals and loader changes belong to this disposable worker, never the test process.
+  const script = `
+    const assert = require("node:assert/strict");
+    const { parentPort } = require("node:worker_threads");
+    require("handlebars");
+    const extensions = require.extensions;
+    const jsonLoader = extensions[".json"];
+    assert.equal(typeof extensions[".hbs"], "function");
+    assert.equal(typeof extensions[".handlebars"], "function");
+    assert.equal(typeof jsonLoader, "function");
+    globalThis.require = require;
+    import(${JSON.stringify(new URL("../handlebars-worker.ts", import.meta.url).href)}).then(() => {
+      parentPort.postMessage({
+        hbs: Object.hasOwn(extensions, ".hbs"),
+        handlebars: Object.hasOwn(extensions, ".handlebars"),
+        jsonLoaderPreserved: extensions[".json"] === jsonLoader,
+      });
+    });
+  `;
+  const worker = new Worker(script, { eval: true, workerData: { source: 42 }, execArgv: ["--import", "tsx"] });
+  t.after(async () => { await worker.terminate(); });
+  const messages: unknown[] = [];
+  worker.on("message", message => { messages.push(message); });
+  const exitCode = await new Promise<number>((resolve, reject) => {
+    worker.once("exit", resolve);
+    worker.once("error", reject);
+  });
+  assert.equal(exitCode, 0);
+  assert.deepEqual(messages, [
+    { ok: false, error: "handlebars-worker received malformed workerData" },
+    { hbs: false, handlebars: false, jsonLoaderPreserved: true },
+  ]);
+});

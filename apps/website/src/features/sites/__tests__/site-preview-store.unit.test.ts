@@ -59,3 +59,20 @@ test("a failed write removes its temp file and reports null; a failed cleanup is
   assert.equal(store.write({ name: "alpha", bytes: Buffer.from("x") }), null);
   assert.deepEqual(removed, ["/previews/alpha.jpg.42.tmp"]);
 });
+
+test("the 100-character folder limit permits the boundary and refuses 101 characters before I/O", t => {
+  const root = tempRoot();
+  t.after(() => fs.rmSync(path.dirname(root), { recursive: true, force: true }));
+  const store = createSitePreviewStore({ root });
+  const name = 'a'.repeat(100);
+  const bytes = Buffer.from('boundary-preview');
+  const version = store.write({ name, bytes });
+  assert.equal(typeof version, 'number');
+  assert.deepEqual(store.read({ name }), bytes);
+  assert.equal(store.version({ name }), version);
+  const tooLong = 'a'.repeat(101);
+  assert.equal(store.write({ name: tooLong, bytes: Buffer.from('must not appear') }), null);
+  assert.equal(store.read({ name: tooLong }), null);
+  assert.equal(store.version({ name: tooLong }), null);
+  assert.deepEqual(fs.readdirSync(root), [`${name}.jpg`]);
+});

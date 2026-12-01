@@ -11,7 +11,11 @@ import { EgressRefusedError } from "#src/platform/http/index";
  * The site mailer, mail-sender read, outbox readiness and plugin enable are recorders.
  */
 
-type MailerRequired = { readSenderEmail: () => Promise<string>; readConfiguredSender: (required: { workspaceId: string }) => Promise<unknown> };
+type MailerRequired = {
+  readSenderEmail: () => Promise<string>;
+  readConfiguredSender: (required: { workspaceId: string }) => Promise<unknown>;
+  resolve: { loadMailAdapters: () => Promise<{ list: () => readonly unknown[]; refusals: readonly string[] }> };
+};
 type MailerOptional = { durableOutboxReady: (required: unknown) => unknown; setAgentPluginEnabled: (input: unknown) => unknown };
 const handed: { required?: MailerRequired; optional?: MailerOptional } = {};
 const senderReads: Array<{ settingsRepo: unknown; workspaceId: string; getEffective: unknown }> = [];
@@ -39,13 +43,13 @@ type Required = Parameters<typeof composeMailHttp>[0];
 const settingsRepo = { repo: "settings" };
 const lifecycle = { loadPluginContributions: async () => [] };
 
-function compose(overrides: Required["overrides"]) {
+function compose(overrides: Required["overrides"], { agentPluginLifecycle = lifecycle }: { agentPluginLifecycle?: unknown } = {}) {
   // Cleared so an earlier test's recording cannot stand in for this composition's.
   delete handed.required;
   delete handed.optional;
   return composeMailHttp({
     workspaceId: "site-7", customCredentialSetRepo: {}, siteAssistantSecretSealer: {}, observability: undefined,
-    agentPluginLifecycle: lifecycle, externalMcpServerRepo: {}, runtimeMode: "production", settingsRepo,
+    agentPluginLifecycle, externalMcpServerRepo: {}, runtimeMode: "production", settingsRepo,
     clock: { nowMs: () => 7, nowIso: () => "2031-02-03T04:05:06.000Z" }, idGen: { newId: () => "id-1" },
     settingsPrincipals: {}, identity: { authorize: async () => ({ allowed: true }) }, siteTitleReady: new Promise(() => {}),
     kernel: {}, originRegistry: {}, overrides,
@@ -79,4 +83,26 @@ test("an injected publish peer client is used as-is; without one a guarded clien
   // The built client applies the peer egress policy: a private address is refused before any connection.
   await assert.rejects(built.send({ method: "GET", url: "https://10.0.0.1/api/peer", headers: {}, timeoutMs: 1000 }),
     { constructor: EgressRefusedError, message: "egress to '10.0.0.1' (10.0.0.1) rejected: resolved address is private" });
+});
+
+test("the mailer loads fresh mail adapter contributions for its own workspace and preserves refusals", async () => {
+  const loads: unknown[] = [];
+  let refusal = "mail package unavailable";
+  compose({}, { agentPluginLifecycle: {
+    loadPluginContributions: async (input: { workspaceId: string; definition: { contribution: string } }) => {
+      loads.push({ workspaceId: input.workspaceId, contribution: input.definition.contribution });
+      return { items: [], refusals: [refusal] };
+    },
+  } });
+  assert.ok(handed.required, "the mailer received the adapter loader");
+  assert.deepEqual(loads, [], "adapters are loaded when requested, after composition");
+  const first = await handed.required.resolve.loadMailAdapters();
+  assert.deepEqual([first.list(), first.refusals], [[], ["mail package unavailable"]]);
+  refusal = "mail package disabled";
+  const second = await handed.required.resolve.loadMailAdapters();
+  assert.deepEqual([second.list(), second.refusals], [[], ["mail package disabled"]]);
+  assert.deepEqual(loads, [
+    { workspaceId: "site-7", contribution: "mail adapters" },
+    { workspaceId: "site-7", contribution: "mail adapters" },
+  ]);
 });

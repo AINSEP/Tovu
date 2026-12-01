@@ -104,3 +104,14 @@ test("a failed scope boot is forgotten and releases its hold, so the next regist
   assert.equal(tables.scopedExchanges.get("key-a" as SiteScopeKey), hasExchanges);
   assert.equal(releases, 2);
 });
+
+test("withdrawing an absent scope is idempotent and leaves the surviving scope usable", async () => {
+  const h = harness();
+  const survivor = await h.register("survivor");
+  const request = { operation: "withdraw", siteId: "workspace-local", scopeKey: "key-absent" };
+  assert.deepEqual(await h.control(request), { url: "http://127.0.0.1:7700", pid: 42 });
+  assert.deepEqual(await h.control(request), { url: "http://127.0.0.1:7700", pid: 42 });
+  assert.deepEqual(h.disposed, []);
+  assert.deepEqual(await h.register("survivor"), survivor);
+  assert.equal(h.created.length, 1);
+});

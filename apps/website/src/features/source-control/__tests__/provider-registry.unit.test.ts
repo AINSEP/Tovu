@@ -146,6 +146,22 @@ test("a switched-off bundled plugin contributes nothing, is not an error, and is
   });
 });
 
+test("a disabled plugin with damaged provider data contributes no guessed host or executable module", async () => {
+  await withWorkspace(async workspaceRoot => {
+    const digest = await installPackage('fixture-git', {
+      [SOURCE_CONTROL_PROVIDERS_FILENAME]: '{',
+      'source-control/fixture.mjs': 'throw new Error("disabled modules must not execute");',
+    });
+    await markBundled(workspaceRoot, 'fixture-git', digest, false);
+    const lifecycle = createTovuAgentPluginLifecycle({ layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }) }, { bundledSourceRoot: bundledAgentPluginsDir() });
+    const registry = await loadSourceControlProviderRegistry({ workspaceId: WORKSPACE_ID }, { loadContributions: lifecycle.loadPluginContributions });
+    assert.deepEqual(registry.list(), []);
+    assert.deepEqual(registry.refusals, []);
+    assert.deepEqual([...(registry.switchedOff ?? [])], []);
+    assert.equal(registry.get({ providerId: 'fixture-git' }), undefined);
+  });
+});
+
 test("a module without create() is refused, and a module path escaping the plugin root is refused", async () => {
   await withWorkspace(async (workspaceRoot) => {
     const digest = await installPackage("fixture-git", {
@@ -263,6 +279,38 @@ test("pickSourceControlProviderForApi matches by API origin, falls back to a sol
     noSourceControlProviderMessage({ registry: {} }),
     "No enabled Agent Plugin provides source control, and no installed one declares it. Open the admin's Add-Ons > Agent Plugins screen to install or turn on a plugin that provides it.",
   );
+});
+
+test("provider guidance selects only the requested disabled host and deduplicates shared plugin names", () => {
+  const registry = { switchedOff: new Map([
+    ['alpha', 'shared-git'], ['beta', 'shared-git'], ['gamma', 'other-git'],
+  ]) };
+  assert.equal(noSourceControlProviderMessage({ registry }, { providerId: 'missing' }),
+    "No enabled Agent Plugin provides 'missing' source control, and no installed one declares it. Open the admin's Add-Ons > Agent Plugins screen to install or turn on a plugin that provides it.");
+  assert.equal(noSourceControlProviderMessage({ registry }, { providerId: 'beta' }),
+    "No enabled Agent Plugin provides 'beta' source control: the 'shared-git' Agent Plugin is switched off. To switch it back on, open the admin's Add-Ons > Agent Plugins screen and turn on 'shared-git'.");
+  assert.equal(noSourceControlProviderMessage({ registry }),
+    "No enabled Agent Plugin provides source control: the 'shared-git' or 'other-git' Agent Plugin is switched off. To switch it back on, open the admin's Add-Ons > Agent Plugins screen and turn on 'shared-git' or 'other-git'.");
+});
+
+test("provider descriptors preserve credential forms and translations and reject malformed extensions", () => {
+  const entry = { id: 'fixture-git', label: 'Fixture Git', apiOrigin: 'https://git.fixture.test', module: 'fixture.mjs' };
+  const credential = { tokenField: 'token', fields: [{ name: 'token', label: 'Access token', required: true, secret: true }] };
+  const i18n = { fr: { 'Fixture Git': 'Git de test' } };
+  const parsed = parseSourceControlProvidersFile({ raw: descriptorJson([{ ...entry, credential, i18n }]) });
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) assert.fail('valid provider extensions must parse');
+  assert.equal(parsed.descriptors.length, 1);
+  assert.deepEqual(parsed.descriptors[0]?.credential, credential);
+  assert.deepEqual(parsed.descriptors[0]?.i18n, i18n);
+  const badCredential = parseSourceControlProvidersFile({ raw: descriptorJson([{ ...entry, credential: 'not-an-object' }]) });
+  assert.equal(badCredential.ok, false);
+  if (badCredential.ok) assert.fail('malformed credential form must refuse');
+  assert.match(badCredential.reason, /^providers\[0\]\.credential /);
+  const badTranslation = parseSourceControlProvidersFile({ raw: descriptorJson([{ ...entry, i18n: 'not-an-object' }]) });
+  assert.equal(badTranslation.ok, false);
+  if (badTranslation.ok) assert.fail('malformed translations must refuse');
+  assert.equal(badTranslation.reason, 'providers[0].i18n must map locales to translations');
 });
 
 

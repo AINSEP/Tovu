@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
 import { createFakeSiteUpdate } from "@jini-ai/devops/deploy";
-import { buildSiteUpdateRegistrations, type SiteUpdateRuntime, type SiteUpdateToolDeps } from "../tools.js";
+import { buildSiteUpdateRegistrations, contributeSiteUpdateTools, type SiteUpdateRuntime, type SiteUpdateToolDeps } from "../tools.js";
 
 /** @file `site_update_check`: read-only, plain words, feed injected, nothing is ever applied. */
 
@@ -72,4 +72,18 @@ test("a feed that cannot be reached is explained in plain words, not thrown", as
 test("this tool takes no input", async () => {
   const { toolDeps } = deps();
   await assert.rejects(call(find(buildSiteUpdateRegistrations(toolDeps, surfaces), "site_update_check"), { force: true }), /no arguments/);
+});
+
+test("the contributor builds a usable read-only check and reports a release with blank notes", async () => {
+  const { toolDeps, authorized, fake } = deps({ latest: { version: '1.4.0', notes: '  \n ' } });
+  const contributor = contributeSiteUpdateTools();
+  assert.equal(contributor.domain, 'site-update');
+  assert.deepEqual(contributor.risk, new Map([['site_update_check', 'none'], ['site_update_apply', 'mutates-durable-state']]));
+  const registrations = contributor.build(toolDeps, surfaces);
+  assert.deepEqual(registrations.map(tool => tool.descriptor.id), ['site_update_check']);
+  const result = await registrations[0]!.handler({ executionId: 'contributor-check', principal: { id: 'owner-1' },
+    run: { id: 'run-blank-notes' }, input: undefined, signal: new AbortController().signal });
+  assert.deepEqual(result, { checked: true, available: true, runningVersion: '1.2.0', latest: '1.4.0', notes: '', message: 'Version 1.4.0 is available.' });
+  assert.deepEqual(authorized, ['system.read']);
+  assert.deepEqual(fake.calls, []);
 });

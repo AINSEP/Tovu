@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 
-import { renderOAuthCallbackPage } from "../callback-page.js";
+import { API_CONNECTION_CALLBACK_MESSAGE_TYPE, EXTERNAL_MCP_CALLBACK_MESSAGE_TYPE, renderOAuthCallbackPage } from "../callback-page.js";
 
 for (const ok of [true, false]) {
   for (const openerKind of ["present", "absent", "throws"] as const) {
@@ -41,9 +41,11 @@ const EXISTING_FAILURE_COPY = {
   rate_limited: "Too many attempts too quickly. Wait a moment, then try connecting again from Tovu.",
   no_state: "This page wasn’t reached from a connection Tovu started, so there’s nothing to finish here. Close this window and start again from Tovu.",
   state_expired: "This connection attempt is no longer valid — it may have expired, already been used, or been started from another window. Close this window and try again from Tovu in the same browser, with cookies enabled. Details: OAUTH_INVALID_STATE.",
+  browser_mismatch: "This sign-in did not return to the browser that started it, or its cookie is missing. Close this window, return to Tovu in the same browser with cookies enabled, and start connecting again. Details: MCP_OAUTH_BROWSER_BINDING.",
   provider_denied: "The request was declined on the provider’s side. Approve the request on their consent screen, then try again from Tovu.",
   exchange_failed: "Something went wrong finishing the connection. Close this window and try again from Tovu.",
   server_unknown: "This connection could not be found. Close this window and check Settings → External MCP.",
+  account_unchanged: "This account is already connected to Tovu, so there is nothing to switch. Close this window and use Reconnect in Tovu instead.",
 } as const;
 
 for (const [reason, copy] of Object.entries(EXISTING_FAILURE_COPY)) {
@@ -57,3 +59,23 @@ for (const [reason, copy] of Object.entries(EXISTING_FAILURE_COPY)) {
 test("callback page failure without a reason renders the exchange_failed copy", () => {
   assert.ok(renderOAuthCallbackPage({ ok: false, messageType: "tovu:external-mcp-connected" }).includes(EXISTING_FAILURE_COPY.exchange_failed));
 });
+
+for (const [messageType, expectedType] of [
+  [EXTERNAL_MCP_CALLBACK_MESSAGE_TYPE, "tovu:external-mcp-connected"],
+  [API_CONNECTION_CALLBACK_MESSAGE_TYPE, "tovu:api-connection-connected"],
+] as const) {
+  test(`callback success for ${expectedType} posts its own flow message and shows recovery copy`, () => {
+    const html = renderOAuthCallbackPage({ ok: true, messageType });
+    assert.match(html, /<title>Connected<\/title>/);
+    assert.match(html, /You can close this window and return to Tovu\./);
+    const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+    assert.equal(typeof script, "string");
+    const messages: unknown[] = [];
+    const window = {
+      opener: { postMessage(payload: unknown, origin: string) { messages.push([JSON.parse(JSON.stringify(payload)), origin]); } },
+      location: { origin: "https://admin.example" }, close() {},
+    };
+    runInNewContext(script!, { window, setTimeout() {} }, { timeout: 1000 });
+    assert.deepEqual(messages, [[{ type: expectedType }, "https://admin.example"]]);
+  });
+}

@@ -249,3 +249,26 @@ test("a cleanup body read with no body at all is a dry run, and a grant and word
   assert.deepEqual(parseCleanupBody({ body: { dryRun: false, previewToken: "grant-1", classes: ["old-copy"] } }),
     { dryRun: false, classes: ["old-copy"], previewToken: "grant-1" });
 });
+
+test("storage tools project the serving report and share one-use grants across separately bound views", async () => {
+  const storage = fakeStorage();
+  const first = storageToolPorts({ storage, ownerPrincipalId: async () => OWNER });
+  const second = storageToolPorts({ storage, ownerPrincipalId: async () => OWNER });
+  const amount = { bytes: 10, knownBytes: 10, files: 1 };
+  assert.deepEqual(await first.measure(), {
+    totalBytes: 10, knownBytes: 10, categories: { logs: { ...amount, class: "automatic" } },
+    classes: { automatic: amount, yours: amount, "report-only": amount },
+    unknownLocations: 1, skippedLinks: 1, lastPass: null,
+  });
+  const dryPass = { status: "completed", dryRun: true, startedAt: 1, finishedAt: 2,
+    policies: [{ id: "share-files", kind: "old-copy", status: "measured", bytes: 5, items: 1 }] };
+  assert.deepEqual(await first.cleanup.dryRun({}, {}), dryPass);
+  const preview = await first.cleanup.preview({ principalId: OWNER }, {});
+  assert.deepEqual(preview, { pass: dryPass, previewToken: "grant-1" });
+  const livePass = { status: "completed", dryRun: false, startedAt: 1, finishedAt: 2,
+    policies: [{ id: "share-files", kind: "old-copy", status: "swept", freedBytes: 5, removed: 1 }] };
+  assert.deepEqual(await second.cleanup.apply({ principalId: OWNER, previewToken: "grant-1" }, {}), { status: "applied", pass: livePass });
+  assert.deepEqual(await first.cleanup.apply({ principalId: OWNER, previewToken: "grant-1" }, {}), { status: "refused", reason: "grant-invalid" });
+  assert.deepEqual(storage.calls, [true, true, true, false, true]);
+  assert.deepEqual((await second.measure()).lastPass, dryPass);
+});

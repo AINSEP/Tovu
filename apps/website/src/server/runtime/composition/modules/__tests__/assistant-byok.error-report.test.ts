@@ -102,3 +102,38 @@ test("a turn that fails before its stream opens hands the error to the host's er
   assert.deepEqual(received, [boom]);
   assert.deepEqual(logged, [["[assistant-byok] unhandled error", boom]]);
 });
+
+test("a turn whose tracking port fails after headers ends with one private SSE error", async (t) => {
+  const deps = createRouteDeps();
+  const failure = new Error("private trace backend unavailable");
+  const trace = deps.tracker.trace.bind(deps.tracker);
+  const traced: string[] = [];
+  deps.tracker = { ...deps.tracker, trace: (required, optional) => {
+    if (required.name !== "assistant.run") return trace(required, optional);
+    traced.push(required.name);
+    return Promise.reject(failure);
+  } };
+  const logged: unknown[][] = [];
+  t.mock.method(console, "error", (...args: unknown[]) => { logged.push(args); });
+  const app = express();
+  app.use(express.json());
+  registerAuthRoutes({ app, deps, errors: createRouteIncidentReporter().errors });
+  createAssistantByokModule({ reporter: testToolReporter(), routeDeps: deps }, {
+    toolSurface: createByokToolSurface({ ...deps, reporter: testToolReporter() }, { installExtensions: false }),
+  }).registerRoutes?.({ app });
+  const received: unknown[] = [];
+  app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    received.push(error); res.status(599).end();
+  });
+  const { baseUrl, cookie } = await bootAuthenticated(app, t);
+  const response = await fetch(`${baseUrl}${BYOK_TURN_PATH}`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({
+    messages: [{ role: "user", content: "hello" }],
+    byok: { protocol: "anthropic", apiKey: "fake-one", model: "fixture", baseUrl: "http://127.0.0.1:9" },
+  }) });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "text/event-stream; charset=utf-8");
+  assert.equal(await response.text(), 'event: error\ndata: {"message":"assistant failed"}\n\n');
+  assert.deepEqual(traced, ["assistant.run"]);
+  assert.deepEqual(received, []);
+  assert.deepEqual(logged, [["[assistant-byok] unhandled error", failure]]);
+});

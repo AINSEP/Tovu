@@ -428,6 +428,50 @@ test("B229: the database folder is removed through the injected filesystem port"
   assert.equal(fs.existsSync(dbDir), true);
 });
 
+test("B229: another Trash entry's legacy identity protects shared databases even with a broken config", (t) => {
+  const { base, options, databases } = appDataFixture(t);
+  const dir = writeAppDataTrashedSite({ base });
+  const dbDir = writeAppDataDatabases({ databases, siteId: SITE_ID });
+  const second = writeSite({ dir: trashFolder({ base, id: `beta--${OTHER_ID}` }), siteId: OTHER_ID });
+  fs.writeFileSync(path.join(second, ".site-meta.json"), JSON.stringify({ siteKeyId: SITE_ID }));
+  fs.writeFileSync(path.join(second, "config.json"), "{ broken config");
+  permanentlyDeleteTrashedSite({ base, id: `alpha--${SITE_ID}`, checked: true, confirmed: true }, options);
+  assert.equal(fs.existsSync(dir), false);
+  assert.equal(fs.readFileSync(path.join(dbDir, "content.db"), "utf8"), `content of ${SITE_ID}`);
+  assert.equal(fs.readFileSync(path.join(dbDir, "chat.db"), "utf8"), `chat of ${SITE_ID}`);
+  assert.equal(fs.readFileSync(path.join(second, "config.json"), "utf8"), "{ broken config");
+});
+
+test("B229: unreadable metadata in another Trash entry does not claim the deleted site's databases", (t) => {
+  const { base, options, databases } = appDataFixture(t);
+  const dir = writeAppDataTrashedSite({ base });
+  const dbDir = writeAppDataDatabases({ databases, siteId: SITE_ID });
+  const second = writeSite({ dir: trashFolder({ base, id: `beta--${OTHER_ID}` }), siteId: OTHER_ID });
+  fs.writeFileSync(path.join(second, ".site-meta.json"), "{ unreadable metadata");
+  permanentlyDeleteTrashedSite({ base, id: `alpha--${SITE_ID}`, checked: true, confirmed: true }, options);
+  assert.equal(fs.existsSync(dir), false);
+  assert.equal(fs.existsSync(dbDir), false);
+  assert.equal(fs.readFileSync(path.join(second, ".site-meta.json"), "utf8"), "{ unreadable metadata");
+});
+
+test("B229: a database removal failure leaves orphaned data after removing the recoverable Trash folder", (t) => {
+  const { base, options, databases } = appDataFixture(t);
+  const dir = writeAppDataTrashedSite({ base });
+  const dbDir = writeAppDataDatabases({ databases, siteId: SITE_ID });
+  const error = Object.assign(new Error("database directory is busy"), { code: "EBUSY" });
+  const removals: unknown[] = [];
+  const databaseFs = { lstatSync: fs.lstatSync, rmSync: (target: fs.PathLike, removeOptions?: fs.RmOptions) => {
+    removals.push({ target: String(target), options: removeOptions, trashStillPresent: fs.existsSync(dir) });
+    throw error;
+  } };
+  assert.throws(() => permanentlyDeleteTrashedSite({ base, id: `alpha--${SITE_ID}`, checked: true, confirmed: true },
+    { ...options, databaseFs }), error);
+  assert.deepEqual(removals, [{ target: dbDir, options: { recursive: true, force: true }, trashStillPresent: false }]);
+  assert.equal(fs.existsSync(dir), false);
+  assert.equal(fs.readFileSync(path.join(dbDir, "content.db"), "utf8"), `content of ${SITE_ID}`);
+  assert.equal(fs.readFileSync(path.join(dbDir, "chat.db"), "utf8"), `chat of ${SITE_ID}`);
+});
+
 // B229 serialization: permanent delete, restore and boot-time identity reservation all decide who owns
 // a `databases/<siteId>/` folder, so each does its whole check-and-act inside the shared identity lock.
 

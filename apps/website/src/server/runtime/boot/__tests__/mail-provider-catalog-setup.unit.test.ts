@@ -68,6 +68,15 @@ test("credential failures disclose fixed text while preserving detail only in se
   }
 });
 
+test("credential failures use console.error by default and keep its failure out of the caller's reason", t => {
+  const error = new Error("private vault failure");
+  const logged = t.mock.method(console, "error", () => {});
+  assert.equal(credentialFailureReason({ label: "Delivery key", err: error }), 'the "Delivery key" credential could not be read');
+  assert.deepEqual(logged.mock.calls.map(call => call.arguments), [["[mail] credential lookup failed", error]]);
+  logged.mock.mockImplementation(() => { throw new Error("stderr closed"); });
+  assert.equal(credentialFailureReason({ label: "Delivery key", err: error }), 'the "Delivery key" credential could not be read');
+});
+
 test("resolveMailCredential: the first saved label wins; SMTP needs a username, an API provider does not", async () => {
   const workspaceId = "00000000-0000-4000-8000-000000000001" as MailProviderCatalogDeps["workspaceId"];
   const keyring = new InMemoryKeyring();

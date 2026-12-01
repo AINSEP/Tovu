@@ -19,6 +19,7 @@ function harness(options: { polls?: Array<{ cursor: string; messageJson?: string
   const cancels: Array<{ runId: string; reason: string }> = [];
   const recovered: string[] = [];
   const sleeps: number[] = [];
+  const pollCalls: unknown[][] = [];
   const polls = [...(options.polls ?? [])];
   const store = {
     accept: async (input: never) => {
@@ -26,7 +27,7 @@ function harness(options: { polls?: Array<{ cursor: string; messageJson?: string
       accepted.push(i);
       return { runId: i.runId, messageId: i.messageId, conversationId: i.conversationId, request: i.request, message: { runStatus: "queued" }, recoveryCount: 0, cancelReason: null, principalId: i.principalId, workspaceId: "ws" };
     },
-    poll: async () => polls.shift() ?? null,
+    poll: async (...args: unknown[]) => { pollCalls.push(args); return polls.shift() ?? null; },
     head: async () => ({ runId: "run-x", messageId: "m1", conversationId: "c1", principalId: "owner", workspaceId: "ws" }),
     cancel: async (input: { runId: string; reason: string }) => { cancels.push(input); },
     cancelPending: async () => null,
@@ -38,7 +39,7 @@ function harness(options: { polls?: Array<{ cursor: string; messageJson?: string
     recover: async ({ messageId }) => { recovered.push(messageId); },
     sleep: async ({ ms }) => { sleeps.push(ms); },
   }, {});
-  return { acceptance, accepted, launched, attached, cancels, recovered, sleeps };
+  return { acceptance, accepted, launched, attached, cancels, recovered, sleeps, pollCalls };
 }
 
 const base = { principalId: "owner", workspaceId: "ws", conversationId: "c1", messageId: "m1" };
@@ -277,4 +278,55 @@ test("the production owner-chat cancel reads a head-less store by load and recov
   assert.deepEqual(recovered, [[{ messageId: "m1", trigger: "browser" }, {}]]);
   assert.equal(await acceptance.cancelChatRun({ principalId: "owner", workspaceId: "ws", messageId: "m-gone", conversationId: "c1" }), false);
   assert.equal(cancels.length, 1);
+});
+
+test("settlement polls keep the owner scope and advance the cursor only with a saved message", async () => {
+  const h = harness({ polls: [
+    { cursor: "saved-1", messageJson: JSON.stringify({ runStatus: "running", events: [{ id: "partial" }] }) },
+    { cursor: "empty-poll" },
+    { cursor: "saved-2", messageJson: JSON.stringify({ runStatus: "succeeded", content: "Finished", events: [{ id: "final" }] }) },
+  ] });
+  const scope = { principalId: "owner", workspaceId: "ws", messageId: "m1" };
+  const seen: unknown[][] = [];
+  const result = await h.acceptance.watchSettlement(scope, { cursor: "initial", onEvents: events => { seen.push([...events]); } });
+  assert.deepEqual(result, { status: "completed", text: "Finished" });
+  assert.deepEqual(seen, [[{ id: "partial" }], [{ id: "final" }]]);
+  assert.deepEqual(h.pollCalls, [[scope, { cursor: "initial" }], [scope, { cursor: "saved-1" }], [scope, { cursor: "saved-1" }]]);
+  assert.deepEqual(h.sleeps, [1000, 2000]);
+});
+
+test("settlement passes the observer's signal to sleep and stops before another read after abort", async () => {
+  const controller = new AbortController();
+  const reads: unknown[][] = [];
+  const waits: unknown[][] = [];
+  const acceptance = createOwnerChatAcceptance({
+    store: { poll: async (...args: unknown[]) => {
+      reads.push(args);
+      return { cursor: "running", messageJson: JSON.stringify({ runStatus: "running", events: [] }) };
+    } } as unknown as Parameters<typeof createOwnerChatAcceptance>[0]["store"],
+    now: () => 7, mintRunId: () => "unused",
+    launch: async () => assert.fail("watching must not launch"), attach: () => assert.fail("watching must not attach"),
+    recover: async () => assert.fail("watching must not recover"),
+    sleep: async (...args) => { waits.push(args); controller.abort(); },
+  });
+  const scope = { principalId: "owner-7", workspaceId: "workspace-7", messageId: "message-7" };
+  assert.deepEqual(await acceptance.watchSettlement(scope, { signal: controller.signal }), { status: "canceled", text: "" });
+  assert.deepEqual(reads, [[scope, {}]]);
+  assert.deepEqual(waits, [[{ ms: 1000, signal: controller.signal }, {}]]);
+});
+
+test("settlement prefers the head port to load and refuses a missing head without sleeping", async () => {
+  const calls: unknown[][] = [];
+  const scope = { principalId: "owner-7", workspaceId: "workspace-7", messageId: "message-7" };
+  const acceptance = createOwnerChatAcceptance({
+    store: {
+      head: async (...args: unknown[]) => { calls.push(args); return null; },
+      load: async () => assert.fail("head must be preferred"),
+    } as unknown as Parameters<typeof createOwnerChatAcceptance>[0]["store"],
+    now: () => 7, mintRunId: () => "unused",
+    launch: async () => assert.fail("watching must not launch"), attach: () => assert.fail("watching must not attach"),
+    recover: async () => assert.fail("watching must not recover"), sleep: async () => assert.fail("missing runs must not wait"),
+  });
+  assert.deepEqual(await acceptance.watchSettlement(scope), { status: "failed", text: "" });
+  assert.deepEqual(calls, [[{ messageId: "message-7" }, {}]]);
 });

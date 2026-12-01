@@ -9,6 +9,7 @@ import type { Request, Response } from "express";
 
 import {
   cancelDaemonRunBestEffort,
+  awaitDaemonForResponse,
   fetchAgentDaemon as demandFetch,
   fetchAgentDaemonEventStream as demandStream,
   forwardToAgentDaemon as demandForward,
@@ -120,6 +121,26 @@ function fakeRes(): { res: Response; sent: { status?: number; body?: unknown } }
   };
   return { res: res as unknown as Response, sent };
 }
+
+test("an empty readiness error returns recovery guidance without an empty detail field", async (t) => {
+  const logs: unknown[][] = [];
+  t.mock.method(console, "error", (...args: unknown[]) => { logs.push(args); });
+  const { res, sent } = fakeRes();
+  const reason = "The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.";
+  assert.equal(await awaitDaemonForResponse({ res }, { ensureReady: async () => { throw new Error(""); } }), false);
+  assert.deepEqual(sent, { status: 503, body: { error: reason, code: "AGENT_DAEMON_UNAVAILABLE" } });
+  assert.deepEqual(logs, [[`[assistant] the agent daemon is not ready: ${reason}`]]);
+});
+
+test("a non-Error readiness refusal keeps its diagnostic separate from recovery guidance", async (t) => {
+  const logs: unknown[][] = [];
+  t.mock.method(console, "error", (...args: unknown[]) => { logs.push(args); });
+  const { res, sent } = fakeRes();
+  const reason = "The assistant could not connect to its service. Retry your message; if it keeps failing, restart the site.";
+  assert.equal(await awaitDaemonForResponse({ res }, { ensureReady: async () => { throw "service disconnected"; } }), false);
+  assert.deepEqual(sent, { status: 503, body: { error: reason, code: "AGENT_DAEMON_UNAVAILABLE", detail: "service disconnected" } });
+  assert.deepEqual(logs, [[`[assistant] the agent daemon is not ready: ${reason} Details: service disconnected`]]);
+});
 
 test("parked frontend stream returns 503 without demand", () => {
   const { res, sent } = fakeRes();

@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type { PluginDeployHostKit } from "@jini-ai/devops/deploy";
 import { configureSiteSharing } from "../site-sharing.js";
 
 /**
@@ -180,4 +181,42 @@ test("a saved object store whose credential does not resolve is skipped: revoke 
   process.env[tokenVar] = "tok-a";
   assert.equal((await backend.revoke({ shareId }) as { status: string }).status, "revoked");
   assert.deepEqual([opened, deleted], [[{ token: "tok-a" }], [{ key }]], "once resolved, the same provider deletes with its token");
+});
+
+test("the share object-store kit guards anonymous HEAD checks and keeps authenticated DELETE on the deploy transport", async t => {
+  const tokenVar = "TOVU_UNIT_SHARE_KIT_TOKEN", previous = process.env[tokenVar];
+  process.env[tokenVar] = "tok-kit";
+  t.after(() => { if (previous === undefined) delete process.env[tokenVar]; else process.env[tokenVar] = previous; });
+  const guarded: unknown[] = [], sent: unknown[] = [], checks: unknown[] = [];
+  t.mock.method(globalThis, "fetch", async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    sent.push([String(input), init?.method, Object.fromEntries(new Headers(init?.headers).entries())]);
+    return new Response(null, { status: 204 });
+  });
+  const signal = new AbortController().signal;
+  const objectStores = [{ id: "unit_store", provider: { createArtifactStore: ({ kit }: { kit: PluginDeployHostKit & { isShareArtifactKey: (required: { key: string }) => boolean } }) => ({
+    binding: "bucket-kit", verify: async () => true,
+    delete: async ({ key }: { key: string }) => {
+      assert.equal(kit.isShareArtifactKey({ key }), true);
+      assert.equal(kit.isShareArtifactKey({ key: "private/other.zip" }), false);
+      for (const init of [{ method: "HEAD", signal }, { method: "HEAD" }]) {
+        const response = await kit.fetch(`https://bucket.example/${key}`, init, { timeoutMs: 4321 });
+        checks.push([response.status, response.headers.get("x-check"), await response.text()]);
+      }
+      const removed = await kit.fetch(`https://bucket.example/${key}`, { method: "DELETE", headers: { authorization: "Bearer tok-kit" } }, { timeoutMs: 4321 });
+      assert.equal(removed.status, 204);
+    },
+  }) } }];
+  const { backend } = await rig(t, { objectStores,
+    loadDeployTargets: async () => ({ get: (id: string) => id === "unit-store" ? { descriptor: { env: { tokenVars: [tokenVar] } } } : undefined }),
+    guardedSend: async (...args: unknown[]) => { guarded.push(args); return { status: 200, headers: { "x-check": "guarded" } }; },
+  });
+  const shareId = "5b0c4d1e-2f3a-4b5c-8d9e-0f1a2b3c4d5e", key = `_share/${"G".repeat(16)}/site.tovu.zip`;
+  await backend.registry.put({ record: { shareId, token: "G".repeat(16), site: WORKSPACE, file: "site.tovu.zip", bytes: 1, sha256: "0".repeat(64),
+    url: `https://bucket.example/${key}`, status: "active", createdAt: "2026-11-20T00:00:00.000Z", revokedAt: null,
+    storage: { provider: "unit-store", binding: "bucket-kit", key } } });
+  assert.equal((await backend.revoke({ shareId }) as { status: string }).status, "revoked");
+  const request = { method: "HEAD", url: `https://bucket.example/${key}`, headers: {}, idleTimeoutMs: 4321, totalDeadlineMs: 4321, maxResponseBytes: 1024 };
+  assert.deepEqual(guarded, [[{ request: { ...request, signal } }, { redirect: "error" }], [{ request: { ...request, signal: undefined } }, { redirect: "error" }]]);
+  assert.deepEqual(checks, [[200, "guarded", ""], [200, "guarded", ""]]);
+  assert.deepEqual(sent, [[`https://bucket.example/${key}`, "DELETE", { authorization: "Bearer tok-kit" }]]);
 });

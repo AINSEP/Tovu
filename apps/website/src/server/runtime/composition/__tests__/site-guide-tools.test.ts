@@ -192,6 +192,19 @@ test('normalization: site guide overview gives the exact HTTPS/dev or desktop li
   }
 });
 
+test("a guide overview without a listener origin explicitly refuses to guess a URL", async () => {
+  const engine: SiteGuideEngine = {
+    parseGuideTopics: () => ({ ok: true, descriptors: [] }),
+    createSiteGuide: () => ({ run: async () => ({ topics: [{ id: "forms", title: "Forms" }] }) }),
+  };
+  const guide = createTovuSiteGuide({ deps: deps() }, { engine });
+  assert.deepEqual(await guide.run({ caller: { principalId: "editor" }, operation: "overview" }), {
+    topics: [{ id: "forms", title: "Forms" }],
+    siteOrigin: null,
+    navigationHint: "The listener origin is unavailable. Do not guess a localhost URL or its scheme.",
+  });
+});
+
 test('listener pin uses actual dev TLS, desktop host and selected port before guide composition', async () => {
   const { pinSiteListenerOrigin } = await import('../../boot/site-listener-origin.js');
   for (const [scheme, host, port, expected] of [
@@ -245,4 +258,22 @@ test("the manifest contributor builds the same site_guide tool on the engine it 
   const registrations = contributor.build(deps(), {});
   assert.deepEqual(registrations.map(registration => registration.descriptor.id), ["site_guide"]);
   assert.deepEqual(await registrations[0]!.handler(context({ operation: "explain", topic: "forms" })), { via: "contributed", topic: "forms" });
+});
+
+for (const [label, topic] of [["empty", []], ["multiple", ["forms", "seo"]], ["non-string", [42]]] as const) {
+  test(`the site guide normalizer refuses ${label} topic arrays with the one-call-per-topic correction`, async () => {
+    const registration = buildSiteGuideRegistrations({ deps: deps() })[0]!;
+    assert.ok(registration.normalizeInput, "the registered tool provides input normalization");
+    await assert.rejects(async () => registration.normalizeInput!({ input: { operation: "explain", topic } }),
+      (error: unknown) => error instanceof ToolInputError && error.message === 'site_guide accepts one topic per call. To explain several, send a separate site_guide({"operation":"explain","topic":"<topic id>"}) call for each topic; use operation "overview" to list topic ids.');
+  });
+}
+
+test("site guide search accepts 200 characters, trims the selector, and rejects wrong types, blank or oversized selectors", () => {
+  assert.deepEqual(readSiteGuideInput({ input: { operation: "search", topic: "  forms workflow  " } }), { operation: "search", topic: "forms workflow" });
+  assert.deepEqual(readSiteGuideInput({ input: { operation: "search", topic: "a".repeat(200) } }), { operation: "search", topic: "a".repeat(200) });
+  for (const topic of [undefined, null, [], {}, 0, true, "", "  ", "a".repeat(201)]) {
+    assert.throws(() => readSiteGuideInput({ input: { operation: "search", topic } }),
+      (error: unknown) => error instanceof ToolInputError && error.message === "site_guide: search requires topic (or query) with 1..200 characters.");
+  }
 });

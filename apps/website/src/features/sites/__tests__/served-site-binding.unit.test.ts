@@ -31,6 +31,22 @@ import { resolveSitesDeps, type SitesToolDeps } from "../deps.js";
 
 const WORKSPACE_ID = "ws-served-binding";
 
+test("site dependency resolution preserves injected implementations and refuses an install-dir switch base", () => {
+  const list = () => [];
+  const duplicate: NonNullable<SitesToolDeps['duplicateSite']> = async () => assert.fail('resolution performs no copy');
+  const resolved = resolveSitesDeps({
+    bundledSourceRoot: '/bundled', workspaceId: WORKSPACE_ID,
+    authorize: async () => ({ allowed: true, reason: 'test' }),
+    createSite: async () => assert.fail('resolution performs no creation'),
+    siteBinding: { dir: '/srv/standalone', name: 'standalone', dirOverridden: true, switcherCompatible: false },
+    listSites: list, duplicateSite: duplicate,
+  });
+  assert.equal(resolved.listSites, list);
+  assert.equal(resolved.duplicateSite, duplicate);
+  assert.equal(resolved.switcherBase, null);
+  assert.equal(resolved.switcherCompatible, false);
+});
+
 function writeSite(dir: string, displayName: string): void {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ name: displayName }));

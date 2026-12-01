@@ -107,3 +107,20 @@ test("an archive's older schema is trusted only when its index and tag identify 
   assert.equal(isBundledSchemaIdentity({ schema: { index: newer.idx, tag: older.tag } }), false);
   assert.equal(isBundledSchemaIdentity({ schema: { index: -1, tag: older.tag } }), false);
 });
+
+test("an empty bundled journal reports its path instead of inventing a runtime schema", (t) => {
+  const read = fs.readFileSync;
+  // Replace only the filesystem boundary; the journal parser and guard remain real.
+  const journalRead = t.mock.method(fs, "readFileSync", (...args: Parameters<typeof fs.readFileSync>) => {
+    if (args[0] === JOURNAL_PATH) return '{"entries":[]}';
+    return read(...args);
+  });
+  try {
+    assert.throws(() => runtimeSchemaVersion(), {
+      name: "Error",
+      message: `the Drizzle journal at ${JOURNAL_PATH} has no entries`,
+    });
+  } finally {
+    journalRead.mock.restore();
+  }
+});

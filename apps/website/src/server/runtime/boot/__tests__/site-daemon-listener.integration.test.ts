@@ -50,3 +50,33 @@ test('a loopback-bound site reuses its existing callback listener', async () => 
     await listener.close();
   }
 });
+
+test('the callback listener delegates only exact private paths, preserving their query strings', async () => {
+  const handled: string[] = [];
+  const listener = await startSiteDaemonListener({ publicOrigin: 'https://192.168.1.20:4200', handler: (request, response) => {
+    handled.push(request.url ?? '');
+    response.writeHead(202).end('private handler');
+  } });
+  try {
+    const allowed = ['/internal/agent-daemon-core', '/internal/tool-catalog', '/internal/tool-executions',
+      '/internal/component-catalog', '/internal/agent-plugin-preflight'];
+    for (const pathname of allowed) {
+      const reply = await fetch(`${listener.origin}${pathname}?attempt=42`);
+      assert.equal(reply.status, 202);
+      assert.equal(await reply.text(), 'private handler');
+    }
+    assert.deepEqual(handled, allowed.map(pathname => `${pathname}?attempt=42`));
+    for (const pathname of ['/internal/tool-catalog/extra', '/internal/tool-catalog/', '/admin']) {
+      const reply = await fetch(`${listener.origin}${pathname}`);
+      assert.equal(reply.status, 404);
+      assert.equal(await reply.text(), '');
+    }
+    const browser = await fetch(`${listener.origin}/internal/tool-catalog`, { headers: { origin: 'null' } });
+    assert.equal(browser.status, 403);
+    assert.equal(await browser.text(), '');
+    assert.deepEqual(handled, allowed.map(pathname => `${pathname}?attempt=42`));
+    const closing = listener.close();
+    assert.equal(listener.close(), closing, 'concurrent shutdown shares one close operation');
+    await closing;
+  } finally { await listener.close(); }
+});

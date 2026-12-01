@@ -41,3 +41,33 @@ test("throwing audit sinks retain their error and never emit a product event", a
   await assert.rejects(sink.append(attempt), error => error === failure);
   assert.deepEqual(events, []);
 });
+
+test("a successful audit append without insertion evidence never authorizes product analytics", async () => {
+  const events: ProductEvent[] = [];
+  const appended: unknown[] = [];
+  const tracker = createTracker({ productAnalytics: { capture: event => { events.push(event); }, identify: () => {} } });
+  const sink = withToolUseEvents({ tracker, sink: { append: async (required, optional) => { appended.push([required, optional]); } } });
+
+  assert.equal(await sink.appendCommitted(attempt), false);
+  await sink.append({ ...attempt, attemptId: "attempt-2" });
+
+  assert.deepEqual(appended, [[attempt, undefined], [{ ...attempt, attemptId: "attempt-2" }, undefined]]);
+  assert.deepEqual(events, []);
+});
+
+test("a rejected committed append propagates its failure without falling back or capturing an event", async () => {
+  const events: ProductEvent[] = [];
+  const committed: unknown[] = [];
+  const failure = new Error("commit refused");
+  const tracker = createTracker({ productAnalytics: { capture: event => { events.push(event); }, identify: () => {} } });
+  const sink = withToolUseEvents({ tracker, sink: {
+    append: async () => assert.fail("a failed committed append must not be retried as an ordinary append"),
+    appendCommitted: async (required, optional) => { committed.push([required, optional]); throw failure; },
+  } });
+
+  await assert.rejects(sink.appendCommitted(attempt), error => error === failure);
+  await assert.rejects(sink.append(attempt), error => error === failure);
+
+  assert.deepEqual(committed, [[attempt, undefined], [attempt, undefined]]);
+  assert.deepEqual(events, []);
+});

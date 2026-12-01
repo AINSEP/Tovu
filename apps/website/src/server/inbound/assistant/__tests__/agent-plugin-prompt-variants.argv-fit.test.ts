@@ -20,7 +20,7 @@ import type { AgentRuntimePort } from "@jini-ai/daemon/ports/agent-runtime";
 import type { PromptAugmenter, RuntimeAgentDef } from "@jini-ai/core/contracts/agents";
 import type { AgentPluginGuidanceOffer } from "@jini-ai/core/contracts/site/daemon";
 import { createDaemonRuntimePorts } from "../daemon-runtime-ports.js";
-import { AGENT_PLUGIN_DISCOVERY_POINTER, buildPluginPromptVariants, pluginPromptSelection, type PluginPromptVariant } from "../agent-plugin-prompt-variants.js";
+import { AGENT_PLUGIN_DISCOVERY_POINTER, buildPluginPromptVariants, deliveredGuidanceIds, pluginPromptSelection, type PluginPromptVariant } from "../agent-plugin-prompt-variants.js";
 
 /** POSIX argv floor the real budget applies for an argv-bound def on a non-Windows platform. */
 const LIMIT = 100_000;
@@ -32,6 +32,19 @@ const bytes = (text: string) => Buffer.byteLength(text, "utf8");
 const BASE_PROMPT = "User: résumé the holographic layout for the landing page";
 const SECTION = "## Holography\nUse holographic layout discipline.";
 const CATALOG_ROW = "- holography: holographic layout guidance (load_agent_plugin)";
+
+test("un-pinned variants preserve mandatory prompt bytes and only full guidance reports delivered sections", () => {
+  const offer = { offerId: "offer-multiple", fullPrefix: "Full optional guidance", catalogPrefix: "Optional catalog",
+    fullSections: [{ pluginId: "brand", text: "Brand" }, { pluginId: "theme", text: "Theme" }, { pluginId: "deploy", text: "Deploy" }] };
+  assert.deepEqual(buildPluginPromptVariants({ basePrompt: "  User: résumé\n", offer, discoveryPointer: "Find optional plugins" }), [
+    { id: "full", prompt: "Full optional guidance\n\n  User: résumé\n" },
+    { id: "catalog", prompt: "Optional catalog\n\n  User: résumé\n" },
+    { id: "pointer", prompt: "Find optional plugins\n\n  User: résumé\n" },
+    { id: "base", prompt: "  User: résumé\n" },
+  ]);
+  assert.deepEqual(deliveredGuidanceIds({ offer, id: "full" }), ["brand", "theme", "deploy"]);
+  for (const id of ["catalog", "pointer", "base"] as const) assert.deepEqual(deliveredGuidanceIds({ offer, id }), []);
+});
 
 type Commit = { runId: string; offerId: string; deliveredIds: readonly string[] };
 

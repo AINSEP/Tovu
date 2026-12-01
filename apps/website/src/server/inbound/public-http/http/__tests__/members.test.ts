@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { toPublicMemberResponse } from "@jini-ai/user-management/members/public-member-response";
+import { MEMBER_SESSION_COOKIE } from "../members.js";
+
+test("member sessions retain the cookie identity used by existing signed-in visitors", () => {
+  assert.equal(MEMBER_SESSION_COOKIE, "tovu_member_session");
+});
 
 // F1.2/F4.1: removing name or spreading the internal record must fail.
 test("public member preserves name and disabled status while excluding private fields", () => {

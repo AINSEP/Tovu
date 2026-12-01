@@ -235,6 +235,30 @@ test("a JSON body on a ZIP route is refused as a non-zip upload before any parsi
   assert.deepEqual(h.calls, []);
 });
 
+test("a ZIP install conflict returns the installer code and actionable message", async t => {
+  const error = new PluginInstallError("PLUGIN_ID_CONFLICT", "That plugin id is already installed.");
+  const h = await boot(t, { installer: () => { throw error; } });
+  assert.deepEqual(await read(await h.zip(`/zip?expectedDigest=${DIGEST}`)), {
+    status: 409, body: { code: "PLUGIN_ID_CONFLICT", error: "That plugin id is already installed." },
+  });
+  assert.deepEqual(h.calls.map(call => ({ ...call, input: { ...call.input, archive: [...(call.input.archive ?? [])] } })), [
+    { method: "install", input: { archive: [80, 75, 3, 4], replace: false, expectedDigest: DIGEST } },
+  ]);
+});
+
+test("an unexpected ZIP install failure returns a private correlated 500", async t => {
+  const error = new Error("private ZIP staging path");
+  const h = await boot(t, { installer: () => { throw error; } });
+  const response = await read(await h.zip(`/zip?expectedDigest=${DIGEST}`));
+  assertAdminResponse({ actual: response, expected: { status: 500, body: { code: "INTERNAL_ERROR", error: "internal error" } } }, {
+    failure: { message: "The plugin operation could not be completed.", action: "Check the result before repeating this operation. Copy details and report this problem.", step: "plugin operation" },
+  });
+  assert.equal(JSON.stringify(response).includes(error.message), false);
+  assert.deepEqual(h.calls.map(call => ({ ...call, input: { ...call.input, archive: [...(call.input.archive ?? [])] } })), [
+    { method: "install", input: { archive: [80, 75, 3, 4], replace: false, expectedDigest: DIGEST } },
+  ]);
+});
+
 
 test("unauthorized and digest-invalid ZIP requests never consume the archive stream", async t => {
   for (const allowed of [false, true]) {

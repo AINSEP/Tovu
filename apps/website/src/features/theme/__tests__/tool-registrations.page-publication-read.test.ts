@@ -8,6 +8,7 @@ import { deriveContentReadRegistrations } from "#src/assistant/content-read-tool
 import { buildThemesRegistrations } from "../tool-registrations.js";
 import { type ThemeToolDeps } from "../asset-operations.js";
 import { loadTheme } from "../theme.js";
+import { theme_list_page_publications } from "../theme-read-tools.js";
 
 test("theme publication card lists only candidates, reads fresh disk state and defaults unpublished", async t => {
   const themesDir = fs.mkdtempSync(path.join(os.tmpdir(), "gapa-publication-"));
@@ -34,4 +35,33 @@ test("theme publication card lists only candidates, reads fresh disk state and d
   await assert.rejects(card().handler(ctx({ themeId: "missing" })), ToolInputError);
   deps.authorize = async () => ({ allowed: false, reason: "denied" });
   await assert.rejects(card().handler(ctx({ themeId: "plain" })), { message: "principal 'owner' is not authorized for 'theme.set' (denied)" });
+});
+
+test("publication reads reject unknown themes and a theme whose disk tier is no longer static", async t => {
+  const themesDir = fs.mkdtempSync(path.join(os.tmpdir(), "publication-tier-"));
+  t.after(() => fs.rmSync(themesDir, { recursive: true, force: true }));
+  const dir = path.join(themesDir, "changed");
+  fs.mkdirSync(path.join(dir, "pages"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "tokens.json"), "{}");
+  fs.writeFileSync(path.join(dir, "pages/index.html"), "<html>Home</html>");
+  fs.writeFileSync(path.join(dir, "theme.json"), JSON.stringify({ id: "changed", tier: "static" }));
+  const calls: unknown[] = [];
+  const deps: ThemeToolDeps = {
+    themesDir, themes: [loadTheme({ themeDir: dir, id: "changed", source: "site" }, { packageThemesDir: null })],
+    workspaceId: "publication-workspace", resolveActiveThemeId: async () => "",
+    authorize: async request => { calls.push(request); return { allowed: true, reason: "matched" }; },
+  };
+  const ctx: ToolExecutionContext = { executionId: "publication", principal: { id: "reader" }, run: { id: "run" },
+    input: { themeId: "missing" }, signal: new AbortController().signal };
+  await assert.rejects(theme_list_page_publications(deps, ctx), (error: unknown) => error instanceof ToolInputError &&
+    error.message === "theme 'missing' was not found. Use content_read.theme to find a theme id.");
+  fs.writeFileSync(path.join(dir, "theme.json"), JSON.stringify({ id: "changed", tier: "declarative" }));
+  await assert.rejects(theme_list_page_publications(deps, { ...ctx, input: { themeId: "changed" } }),
+    (error: unknown) => error instanceof ToolInputError &&
+      error.message === "theme 'changed' is tier 'declarative' — publish state only applies to static-tier themes");
+  assert.deepEqual(calls, [
+    { principalId: "reader", permission: "theme.set", workspaceId: "publication-workspace", entityType: "theme", entityId: "missing" },
+    { principalId: "reader", permission: "theme.set", workspaceId: "publication-workspace", entityType: "theme", entityId: "changed" },
+  ]);
+  assert.equal(deps.themes[0]?.manifest.tier, "static", "the test must require a fresh disk read to observe the tier change");
 });

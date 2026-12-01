@@ -5,9 +5,12 @@ import test from "node:test";
 import type { PublicPostRecord } from "@jini-ai/cms/posts/post";
 import type { MediaRecord } from "#src/features/media/index";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
-import { resolveMediaAssetMetadataForRender } from "../pages/render-context/media-metadata.js";
+import { InMemoryTransformDefinitionRepo } from "#src/features/media/index";
+import { resolveFeaturedImageForRender, resolveMediaAssetMetadataForRender, resolveMediaTransformVersionsForRender } from "../pages/render-context/media-metadata.js";
 import { resolveHtmlEmbedsForRender } from "../pages/render-context/widgets.js";
-import { resolveSiteTimeZoneForRender } from "../pages/render-context/site-title.js";
+import { htmlEmbedHostDeps, resolveSiteTitleForRender, resolveSiteTimeZoneForRender, siteTimeZoneDep } from "../pages/render-context/site-title.js";
+import type { RouteDeps } from "#src/server/routes/types";
+import { portFake } from "#src/server/__tests__/helpers/port-fake";
 
 /**
  * @file Direct-import characterization for `pages.ts`'s exported `resolve*ForRender` helpers'
@@ -61,6 +64,58 @@ test("the render time zone is read for the requested workspace, and an unwired h
   assert.equal(await resolveSiteTimeZoneForRender({ workspaceId: "west", siteTimeZone }), "America/Los_Angeles");
   assert.equal(await resolveSiteTimeZoneForRender({ workspaceId: "east", siteTimeZone }), "Asia/Tokyo");
   assert.equal(await resolveSiteTimeZoneForRender({ workspaceId: "west" }), "UTC");
+});
+
+test("HTML embeds reuse the request's plugin session and zone without opening a second session", () => {
+  const session = portFake<NonNullable<RouteDeps["pluginExportRender"]>>({});
+  const siteTimeZone = { resolveTimeZone: async () => "Asia/Tokyo" };
+  const pluginExports = portFake<NonNullable<RouteDeps["pluginExports"]>>({
+    forRender: () => assert.fail("a request already owns the plugin session"),
+  });
+  const result = htmlEmbedHostDeps({ workspaceId: "embed-workspace", siteTimeZone, pluginExports, pluginExportRender: session });
+  assert.equal(result.pluginExports, session);
+  assert.equal(result.siteTimeZone, siteTimeZone);
+  assert.deepEqual(siteTimeZoneDep({ workspaceId: "embed-workspace" }), {});
+});
+
+test("HTML embeds open a live plugin session when there is no request session and tolerate an unwired host", () => {
+  const calls: unknown[] = [];
+  const session = portFake<NonNullable<RouteDeps["pluginExportRender"]>>({});
+  const pluginExports = portFake<NonNullable<RouteDeps["pluginExports"]>>({
+    forRender: (required: { mode: string }) => { calls.push(required); return session; },
+  });
+  const result = htmlEmbedHostDeps({ workspaceId: "embed-workspace", pluginExports });
+  assert.deepEqual(result, { pluginExports: session });
+  assert.equal(result.pluginExports, session);
+  assert.deepEqual(calls, [{ mode: "live" }]);
+  assert.deepEqual(htmlEmbedHostDeps({ workspaceId: "embed-workspace" }), { pluginExports: undefined });
+});
+
+test("preserving authored titles reads the preservation marker before the explicit title and retains an unset title", async () => {
+  const calls: unknown[] = [];
+  let title: string | undefined = "Owner's explicit title";
+  const deps = portFake<RouteDeps>({
+    workspaceId: "title-workspace",
+    siteTitlePreservationStore: { isPending: async (required: { workspaceId: string }) => { calls.push(["pending", required]); return false; } },
+    seoDeps: { siteTitle: async (required: { workspaceId: string }) => { calls.push(["title", required]); return title; } },
+  });
+  assert.equal(await resolveSiteTitleForRender(deps, { preserveAuthoredFallback: true }), "Owner's explicit title");
+  title = undefined;
+  assert.equal(await resolveSiteTitleForRender(deps, { preserveAuthoredFallback: true }), undefined);
+  assert.deepEqual(calls, [
+    ["pending", { workspaceId: "title-workspace" }], ["title", { workspaceId: "title-workspace" }],
+    ["pending", { workspaceId: "title-workspace" }], ["title", { workspaceId: "title-workspace" }],
+  ]);
+});
+
+test("an explicit title read failure propagates to the authored-page fallback", async () => {
+  const failure = new Error("explicit title unavailable");
+  const deps = portFake<RouteDeps>({
+    workspaceId: "title-workspace",
+    siteTitlePreservationStore: { isPending: async () => false },
+    seoDeps: { siteTitle: async () => { throw failure; } },
+  });
+  await assert.rejects(resolveSiteTitleForRender(deps, { preserveAuthoredFallback: true }), error => error === failure);
 });
 
 test("resolveHtmlEmbedsForRender: an undefined post short-circuits to undefined, never touching resolveHtmlPageEmbeds", async () => {
@@ -200,4 +255,32 @@ test("resolveMediaAssetMetadataForRender: image AND media ref nodes are collecte
   ] };
   const result = await resolveMediaAssetMetadataForRender({ deps, post: postRecord({ bodyJson }) });
   assert.deepEqual([...result.keys()], ["asset-a", "asset-b", "asset-c"]);
+});
+
+test("featured-image resolution joins the real asset, content type and public transform into versioned theme data", async () => {
+  const deps = {
+    ...createRouteDeps(),
+    transformDefinitionRepo: new InMemoryTransformDefinitionRepo({}, { initialRows: [{
+      id: "public-transform", workspaceId: "workspace-local", name: "public", version: 7,
+      params: { format: "webp" }, owner: "core", createdAt: "2026-08-17T00:00:00.000Z",
+    }] }),
+  };
+  await deps.mediaRepo.save(mediaRecord({ id: "cover", slug: "launch-cover", width: 1200, height: 630, source: { sha256: "0123456789abcdef".repeat(4) } }));
+  await deps.mediaContentTypeStore.set({ workspaceId: "workspace-local", sha256: "0123456789abcdef".repeat(4), contentType: "image/jpeg" });
+  assert.deepEqual(await resolveMediaTransformVersionsForRender(deps), new Map([["public", 7]]));
+  assert.deepEqual(await resolveFeaturedImageForRender({ deps, post: postRecord({ title: "Launch notes", featuredMediaId: "cover" }) }), {
+    url: "/m/launch-cover/public.v7/image.jpg?v=0123456789ab", alt: "Launch notes", width: 1200, height: 630,
+  });
+});
+
+test("featured-image resolution returns null when an image has no public transform", async () => {
+  const deps = { ...createRouteDeps(), transformDefinitionRepo: new InMemoryTransformDefinitionRepo({}, { initialRows: [] }) };
+  await deps.mediaRepo.save(mediaRecord({ id: "cover", width: 1200, height: 630 }));
+  await deps.mediaContentTypeStore.set({ workspaceId: "workspace-local", sha256: "sha-1", contentType: "image/jpeg" });
+  const post = postRecord({ featuredMediaId: "cover" });
+  assert.deepEqual((await resolveMediaAssetMetadataForRender({ deps, post })).get("cover"), {
+    width: 1200, height: 630, cssClass: null, htmlAttributes: null, slug: "asset", sha256: "sha-1", contentType: "image/jpeg",
+  });
+  assert.deepEqual(await resolveMediaTransformVersionsForRender(deps), new Map());
+  assert.equal(await resolveFeaturedImageForRender({ deps, post }), null);
 });

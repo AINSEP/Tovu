@@ -89,3 +89,40 @@ test("withListingBatch: without consent assets on the response there is no docum
   const { deps } = routeDeps();
   assert.equal(withListingBatch({ deps, req: portFake<Request>({ query: {}, header: headerReader(false) }) }).documentAssets, undefined);
 });
+
+test("withListingBatch: declared consent scripts are isolated per request and collected at each asset call", async () => {
+  const { deps } = routeDeps();
+  const calls: { scripts: readonly DeclaredScript[]; static?: true }[] = [];
+  const siteConsentAssets = async (args: { scripts: readonly DeclaredScript[]; static?: true }) => {
+    calls.push(args);
+    return { head: "<meta name=consent>", body: "" };
+  };
+  const request = () => portFake<Request>({ query: {}, header: headerReader(false), res: { locals: { siteConsentAssets } } });
+  const first = withListingBatch({ deps, req: request() });
+  const second = withListingBatch({ deps, req: request() });
+  assert.ok(first.declaredScripts);
+  first.declaredScripts.push({ src: "/first.js", consent: ["analytics"] });
+  const input: { scripts: DeclaredScript[]; static: true } = { scripts: [{ src: "/theme.js" }], static: true };
+  assert.deepEqual(await first.documentAssets?.(input), { head: "<meta name=consent>", body: "" });
+  first.declaredScripts.push({ src: "/later.js", consent: ["marketing"] });
+  await first.documentAssets?.(input);
+  await second.documentAssets?.(input);
+  assert.deepEqual(calls, [
+    { scripts: [{ src: "/theme.js" }, { src: "/first.js", consent: ["analytics"] }], static: true },
+    { scripts: [{ src: "/theme.js" }, { src: "/first.js", consent: ["analytics"] }, { src: "/later.js", consent: ["marketing"] }], static: true },
+    { scripts: [{ src: "/theme.js" }], static: true },
+  ]);
+  assert.deepEqual(input, { scripts: [{ src: "/theme.js" }], static: true });
+  assert.deepEqual(second.declaredScripts, []);
+});
+
+test("withListingBatch: an unwired plugin runtime leaves ordinary live rendering available", () => {
+  const commentsProviders = {};
+  const deps = portFake<RouteDeps>({ seoDeps: {}, commentsProviders });
+  const result = withListingBatch({ deps, req: portFake<Request>({ query: {}, header: headerReader(false) }) });
+  assert.equal(result.pluginExportRender, undefined);
+  assert.equal(result.commentsProviders, commentsProviders);
+  assert.equal(result.listingBatch, undefined);
+  assert.equal(result.listingPage, undefined);
+  assert.deepEqual(result.declaredScripts, []);
+});

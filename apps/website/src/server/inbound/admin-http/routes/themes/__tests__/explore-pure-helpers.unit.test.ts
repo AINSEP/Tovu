@@ -157,3 +157,32 @@ test("renameThemeFileIfChanged: renaming a file to the name it already has is a 
   assert.equal(capture.statusCode, 200, "the capture's untouched default: no status was written");
   assert.equal(capture.jsonBody, undefined);
 });
+
+test("renameThemeFileIfChanged returns NAME_TAKEN for an occupied destination", () => {
+  const { res, capture } = createCapturingResponse();
+  const changed = renameThemeFileIfChanged({
+    deps: {} as ContentRouteDeps,
+    theme: { manifest: { id: "plain-theme" } } as DiscoveredTheme,
+    paths: { sourcePath: "pages/about.html", destPath: "pages/contact.html", name: "contact.html" },
+    existingPaths: new Set(["pages/about.html", "pages/contact.html"]), res,
+  });
+  assert.equal(changed, false);
+  assert.deepEqual(capture, { statusCode: 409, jsonBody: {
+    error: "'pages/contact.html' already exists in this theme", code: "NAME_TAKEN",
+  } });
+});
+
+test("renameThemeFileIfChanged refuses an extension change even when the destination is free", () => {
+  const { res, capture } = createCapturingResponse();
+  const changed = renameThemeFileIfChanged({
+    deps: {} as ContentRouteDeps,
+    theme: { manifest: { id: "plain-theme" } } as DiscoveredTheme,
+    paths: { sourcePath: "pages/about.html", destPath: "pages/about.svg", name: "about.svg" },
+    existingPaths: new Set(["pages/about.html"]), res,
+  });
+  assert.equal(changed, false);
+  assert.deepEqual(capture, { statusCode: 400, jsonBody: {
+    error: "renaming 'pages/about.html' to 'about.svg' would change its extension, which Explore does not allow — a file's extension decides how it is served and must not change via rename",
+    code: "EXTENSION_CHANGE_NOT_ALLOWED",
+  } });
+});

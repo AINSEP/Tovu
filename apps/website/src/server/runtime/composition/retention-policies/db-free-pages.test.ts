@@ -131,6 +131,37 @@ test("shutdown drains before closing SQLite", async (t) => {
   assert.deepEqual(order, ["step-start", "step-end", "drained"]);
 });
 
+test("drain waits for a failed step without hiding the run error, and the next pass can reclaim pages", async t => {
+  const { db } = await servingDatabase(t);
+  let entered!: () => void;
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  let fail!: (error: Error) => void;
+  const pending = new Promise<never>((_resolve, reject) => { fail = reject; });
+  let attempts = 0;
+  const policy = createDbFreePagesPolicy(required(db, {
+    incrementalVacuumStep: async (...args) => {
+      attempts++;
+      if (attempts === 1) { entered(); return pending; }
+      return incrementalVacuumStep(...args);
+    },
+  }), { maxStepsPerPass: 1, maxPages: 1 });
+  const pass = policy.run();
+  const rejected = assert.rejects(pass, { name: "Error", message: "vacuum step fault" });
+  await started;
+  let drained = false;
+  const draining = policy.drain().then(() => { drained = true; });
+  await Promise.resolve();
+  assert.equal(drained, false, "storage must stay open while the step is pending");
+  fail(new Error("vacuum step fault"));
+  await Promise.all([rejected, draining]);
+  assert.equal(drained, true);
+  const retry = await policy.run();
+  assert.equal(attempts, 2);
+  assert.equal(retry.length, 1);
+  assert.equal(retry[0]?.database, "content");
+  assert.equal(retry[0]?.outcome.status, "reclaimed");
+});
+
 test("the policy never opens a second connection", () => {
   const source = readFileSync(new URL("./db-free-pages.ts", import.meta.url), "utf8");
   assert.doesNotMatch(source, /openNativeSqlite|new Database/);

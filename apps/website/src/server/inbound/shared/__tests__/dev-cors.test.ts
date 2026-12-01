@@ -131,3 +131,29 @@ test("applyDevCors uses the trimmed port from the development environment for br
   assert.equal(actual.headers.get("access-control-allow-origin"), origin);
   assert.deepEqual(await actual.json(), { page: "settings" });
 });
+
+test("an explicit dev CORS disable overrides the development environment", () => {
+  assert.equal(mount({ isDev: false, env: { NODE_ENV: "development" } }), undefined);
+});
+
+test("an empty dev allow-list admits no origin and never answers a preflight", () => {
+  const middleware = mount({ isDev: true, allowedOrigins: [], env: { NODE_ENV: "development" } });
+  assert.ok(middleware);
+  assert.deepEqual(run(middleware, { method: "OPTIONS", origin: "http://localhost:5173" }), {
+    headers: {}, sentStatus: undefined, nextCalled: true,
+  });
+});
+
+test("default dev CORS matches whole origins and falls back from a whitespace-only port", () => {
+  const middleware = mount({ env: { NODE_ENV: "development", TOVU_ADMIN_DEV_PORT: "   " } });
+  assert.ok(middleware);
+  assert.deepEqual(run(middleware, { method: "GET", origin: "https://localhost:5173" }), {
+    headers: {
+      "Access-Control-Allow-Origin": "https://localhost:5173", Vary: "Origin",
+      "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Allow-Methods": "GET,PUT,PATCH,OPTIONS",
+    }, sentStatus: undefined, nextCalled: true,
+  });
+  for (const origin of ["https://localhost:5173.evil.test", "https://evil.localhost:5173", "https://localhost:5173/", "http://[::1]:5173"]) {
+    assert.deepEqual(run(middleware, { method: "OPTIONS", origin }), { headers: {}, sentStatus: undefined, nextCalled: true }, origin);
+  }
+});

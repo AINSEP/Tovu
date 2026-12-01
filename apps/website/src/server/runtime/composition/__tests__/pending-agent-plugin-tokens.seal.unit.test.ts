@@ -69,3 +69,19 @@ test("applying a file with no tokens field removes it without importing anything
     log: { info: () => {}, warn: () => {} } });
   assert.equal(fs.existsSync(target), false);
 });
+
+for (const contents of ['null', '{"version":1,"tokens":null}']) {
+  test(`applying ${contents} consumes the empty pending file without opening or importing a token`, async (t) => {
+    const dir = siteDir(t);
+    const target = path.join(dir, PENDING_AGENT_PLUGIN_TOKENS_FILENAME);
+    fs.writeFileSync(target, contents);
+    const calls: string[] = [];
+    const keyring = new InMemoryKeyring();
+    const sealer = new AesGcmSecretSealer({ keyring });
+    t.mock.method(sealer, 'open', async () => { calls.push('open'); throw new Error('no token should be opened'); });
+    const log = { info: (message: string) => { calls.push(message); }, warn: (message: string) => { calls.push(message); } };
+    await applyPendingAgentPluginTokens({ siteDir: dir, sealer, importToken: async () => { calls.push('import'); return 'saved'; }, log });
+    assert.deepEqual(calls, []);
+    assert.equal(fs.existsSync(target), false);
+  });
+}

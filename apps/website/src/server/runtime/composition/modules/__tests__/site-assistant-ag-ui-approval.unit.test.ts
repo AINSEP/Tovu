@@ -4,6 +4,7 @@ import test from "node:test";
 import express, { type Response } from "express";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 import { VISITOR_TOOL_REFUSAL } from "#src/assistant/site/visitor-executor";
+import { confirmationFixture } from "#src/assistant/site/__tests__/visitor-confirmations.fixture";
 
 import { createVisitorAgUiResume, type HeldVisitorApproval } from "#src/assistant/site/visitor-ag-ui-resume";
 import type { VisitorConfirmations } from "#src/assistant/site/visitor-confirmations";
@@ -167,4 +168,103 @@ test("a rate-limited resume is the 429 refusal before the enabled check, the own
 test("a resume while visitor chat is turned off is the 404 refusal before the origin check, the owner lookup or any claim", async (t) => {
   const answer = await resumeRoute(t, { allowed: true, enabled: false });
   assert.deepEqual(answer, { status: 404, cache: "no-store", body: { error: VISITOR_TOOL_REFUSAL }, reached: ["limiter:ip", "enabled"] });
+});
+
+test("the turn writer drops parked output and forwards every operation to the current segment", () => {
+  const first = fakeSegment({ runId: "first" });
+  const second = fakeSegment({ runId: "second" });
+  const calls: unknown[] = [];
+  for (const { segment } of [first, second]) {
+    segment.writer.start = () => { calls.push([segment.runId, "start"]); };
+    segment.writer.text = required => { calls.push([segment.runId, "text", required]); };
+    segment.writer.directive = required => { calls.push([segment.runId, "directive", required]); };
+    segment.writer.finish = required => { calls.push([segment.runId, "finish", required]); };
+    segment.writer.settle = () => { calls.push([segment.runId, "settle"]); };
+  }
+  const segments = createVisitorTurnSegments({ initial: first.segment });
+  const directive = { value: { kind: "display", text: "Approval" } };
+  const finish = { outcome: { kind: "ok" as const, reason: "stop" } };
+  for (const parked of [false, true, false]) {
+    segments.parked = parked;
+    if (parked) segments.current = second.segment;
+    segments.writer.start();
+    segments.writer.text({ delta: "Answer" });
+    segments.writer.directive(directive);
+    segments.writer.finish(finish);
+    segments.writer.settle();
+  }
+  assert.deepEqual(calls, [
+    ["first", "start"], ["first", "text", { delta: "Answer" }], ["first", "directive", directive],
+    ["first", "finish", finish], ["first", "settle"],
+    ["second", "start"], ["second", "text", { delta: "Answer" }], ["second", "directive", directive],
+    ["second", "finish", finish], ["second", "settle"],
+  ]);
+});
+
+test("the approval channel binds requests to the signed owner instead of a supplied owner", { timeout: 5_000 }, async () => {
+  const f = confirmationFixture();
+  const h = harness();
+  const channel = agUiApprovalChannel({ confirmations: f.confirmations, resume: h.resume, segments: h.segments,
+    owner: OWNER, quotaKey: QUOTA_KEY, threadId: "thread-visitor", nowMs: () => 1_000, waitMs: 45_000, abort: h.abort });
+  const foreign = { ...OWNER, tabId: "foreign-tab" };
+  const pending = channel.confirmation!.request({ ...f.request, binding: { ...f.request.binding, owner: foreign } });
+  await f.waitForDirectives();
+  const challengeId = f.directives[0]!.challengeId;
+  assert.equal(await channel.confirmation!.confirm({ challengeId, allow: true, owner: foreign }), false);
+  assert.equal(await channel.confirmation!.confirm({ challengeId, allow: true, owner: OWNER }), true);
+  assert.equal(await pending, true);
+});
+
+test("resuming a parked approval moves output to the new segment and its close aborts the held turn", async () => {
+  const h = harness();
+  const replacement = fakeSegment({ runId: "run-visitor-2" });
+  const text: string[] = [];
+  replacement.segment.writer.text = ({ delta }) => { text.push(delta); };
+  h.channel.confirmation!.emit({ kind: "tool_confirmation", challengeId: "challenge-1", title: "Search", summary: "Published posts" });
+  const attached: unknown[] = [];
+  const result = await h.resume.resumeVisitorApproval({ owner: OWNER, input: {
+    threadId: "thread-visitor", parentRunId: "run-visitor-1", runId: "run-visitor-2",
+    state: {}, messages: [], tools: [], context: [], forwardedProps: {},
+    resume: [{ interruptId: "challenge-1", status: "resolved", payload: "allow" }],
+  }, attachResponse: ids => { attached.push(ids); return replacement.segment; } });
+  assert.equal(result, "resumed");
+  assert.deepEqual(attached, [{ threadId: "thread-visitor", parentRunId: "run-visitor-1", runId: "run-visitor-2" }]);
+  assert.equal(h.segments.current, replacement.segment);
+  assert.equal(h.segments.parked, false);
+  assert.equal(h.abort.signal.aborted, false);
+  h.segments.writer.text({ delta: "Resumed answer" });
+  assert.deepEqual(text, ["Resumed answer"]);
+  (replacement.segment.res as unknown as EventEmitter).emit("close");
+  assert.equal(h.abort.signal.aborted, true);
+});
+
+test("abandoning a parked approval aborts its held turn", () => {
+  const h = harness();
+  h.channel.confirmation!.emit({ kind: "tool_confirmation", challengeId: "challenge-1", title: "Search", summary: "Published posts" });
+  assert.equal(h.abort.signal.aborted, false);
+  h.resume.abandonVisitorApproval({ interruptId: "challenge-1", reason: "expired" });
+  assert.equal(h.abort.signal.aborted, true);
+});
+
+test("resume refuses a non-JSON media type before resolving an owner or claiming an approval", { timeout: 5_000 }, async (t) => {
+  const reached: string[] = [];
+  const app = express();
+  // Parse this media type too, so only the content-type guard can refuse the otherwise valid body.
+  app.use(express.json({ type: () => true }));
+  app.post("/chat", (req, res, next) => { void handleVisitorAgUiResume({ req, res, ports: {
+    limiter: { check: async () => ({ allowed: true }) }, enabled: async () => true, allowsOrigin: async () => true,
+    resolveApprovalOwner: async () => { reached.push("owner"); return OWNER; },
+    resume: { resumeVisitorApproval: async () => { reached.push("claim"); return "expired"; } } as unknown as VisitorResumePorts["resume"],
+    openSegment: () => assert.fail("a refused resume cannot attach"),
+  } }).catch(next); });
+  const origin = await startTestServer(app, t);
+  const body = { threadId: "thread-visitor", parentRunId: "run-visitor-1", runId: "run-visitor-2",
+    state: {}, tools: [], context: [], forwardedProps: {}, messages: [],
+    resume: [{ interruptId: "challenge-1", status: "resolved", payload: "allow" }] };
+  const response = await fetch(`${origin}/chat`, { method: "POST", body: JSON.stringify(body),
+    headers: { "content-type": "text/plain", origin } });
+  assert.equal(response.status, 400);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await response.json(), { error: VISITOR_TOOL_REFUSAL });
+  assert.deepEqual(reached, []);
 });
