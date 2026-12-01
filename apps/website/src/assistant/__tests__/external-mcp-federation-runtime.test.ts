@@ -6,7 +6,7 @@ import type { ToolDescriptor, ToolRegistration, ToolRegistry } from "@jini-ai/co
 import { createFederationRuntime } from "../external-mcp-federation-runtime.js";
 import type { AttachFederatedMcpToolsParams } from "../mcp-federation/bootstrap.js";
 import type { AttachFederatedToolsResult } from "@jini-ai/mcp/federation";
-import { InMemoryMcpSession } from "../mcp-federation/adapter.memory.js";
+import { InMemoryMcpSession } from "@jini-ai/mcp/federation/testing";
 import { FEDERATED_CONNECTION_DEFAULTS, type ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
 import type { FederatedMcpConnectionConfig, McpHttpLaunchSpec } from "@jini-ai/mcp/federation";
 import type { FederationDeps } from "../mcp-federation/registrations.js";

@@ -42,7 +42,7 @@ import { InMemoryKeyring } from "../../features/webhooks/keyring.env.js";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { InMemoryExternalMcpServerRepo } from "../../features/external-mcp/external-mcp-store.memory.js";
 import { saveExternalMcpServer } from "../../features/external-mcp/external-mcp-store.js";
-import { InMemoryMcpSession } from "../mcp-federation/adapter.memory.js";
+import { InMemoryMcpSession } from "@jini-ai/mcp/federation/testing";
 import { createFakeClock } from "#src/__tests__/support/fake-clock";
 import type { ExternalMcpOAuthService } from "@jini-ai/integrations/api-connections/hosted-mcp";
 import type { ResolvedFederatedConnection } from "@jini-ai/mcp/federation";

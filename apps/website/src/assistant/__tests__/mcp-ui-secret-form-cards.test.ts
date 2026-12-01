@@ -5,7 +5,7 @@ import test from "node:test";
 import ts from "typescript";
 
 import { SECRET_FORM_CARD_DEFINITIONS, SECRET_FORM_TOOL_IDS } from "../../contracts/headless/index.js";
-import { isMcpUiToolCallAllowed, isMcpUiToolCallPermitted } from "../mcp-ui-tool-calls.js";
+import { MCP_UI_REDEEMABLE_TOOL_IDS, isMcpUiToolCallPermitted } from "../mcp-ui-tool-calls.js";
 
 test("every secret card requires an exchange, including cards added to the field definitions", () => {
   const expected = Object.entries(SECRET_FORM_CARD_DEFINITIONS)
@@ -13,7 +13,7 @@ test("every secret card requires an exchange, including cards added to the field
     .map(([toolId]) => toolId);
   assert.deepEqual([...SECRET_FORM_TOOL_IDS].sort(), expected.sort());
   for (const toolId of expected) {
-    assert.equal(isMcpUiToolCallAllowed({ toolName: toolId }), true, toolId);
+    assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has(toolId), true, toolId);
     assert.equal(isMcpUiToolCallPermitted({ toolName: toolId, answersAnExchange: false }), false, toolId);
     assert.equal(isMcpUiToolCallPermitted({ toolName: toolId, answersAnExchange: true }), true, toolId);
   }

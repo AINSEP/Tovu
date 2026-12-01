@@ -121,7 +121,7 @@ export function tovuStdioLaunchResolverFromEnv(env: NodeJS.ProcessEnv, options: 
 
 export async function attachFederatedMcpTools(params: AttachFederatedMcpToolsParams): Promise<AttachFederatedToolsResult> {
   const { logger, connect, connections } = resolveFederationAttachInputs(params);
-  const result = await attachJiniTools({
+  return attachJiniTools({
     // Jini owns the boot loop, reports and session cleanup. Bind the same enumerated tools to
     // the host policy before registration, so boot and reload cannot bypass per-call approval.
     // Passing the real registry also keeps Jini's core revocation scopes attached to its executor.
@@ -138,7 +138,6 @@ export async function attachFederatedMcpTools(params: AttachFederatedMcpToolsPar
       error: ({ message }, { error } = {}) => logger.warn({ message }, { error }),
     },
   });
-  return result;
 }
 
 /**

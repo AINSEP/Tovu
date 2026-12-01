@@ -862,7 +862,7 @@ return async function waitForDaemonReady(request: APIRequestContext): Promise<vo
   // Probes A2UI_PATH, NOT MCP_UI_PATH — this was a real bug in an earlier version of this function,
   // caught by a live run that kept failing with `ECONNREFUSED` from the daemon despite this function
   // reporting "ready" instantly every time. Root cause: `proxyMcpUiToolCall` (`server/modules/
-  // assistant.ts`) checks `isMcpUiToolCallAllowed(toolName)` and returns 403 for a non-allowlisted
+  // assistant.ts`) checks `isMcpUiToolCallPermitted(...)` and returns 403 for a non-allowlisted
   // name BEFORE ever calling `forwardToAgentDaemon` — so a bogus-toolName probe against
   // `MCP_UI_PATH` always got a 403 from the PROXY alone, whether or not the daemon behind it was up
   // at all, and this loop's `!== 502` check treated that 403 as "ready" on the very first attempt.

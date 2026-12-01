@@ -14,7 +14,7 @@ import { McpAuthFailedError } from "@jini-ai/mcp/federation";
 import { tovuFederationMessages } from "./presets.js";
 import type { FederatedCallConfirmationOutcome, FederatedCallConfirmationRequest, FederatedCallTarget, FederatedGateVerdict,
   FederatedMcpConnectionConfig, McpSessionPort, RemoteToolDescriptor } from "@jini-ai/mcp/federation";
-import type { AdmittedFederatedTool, FederatedAdmissionReport } from "@jini-ai/mcp/federation";
+import type { AdmittedFederatedTool, FederatedRegistrationResult } from "@jini-ai/mcp/federation";
 // Implementation and security rationale: Jini/packages/mcp/src/federation/{registrations,trust}.ts.
 
 /**
@@ -137,12 +137,6 @@ export interface FederationDeps {
   readonly confirmCall?: (ctx: ToolExecutionContext & ToolExecutionOptions, request: FederatedPolicyConfirmationRequest) => Promise<FederatedCallConfirmationOutcome>;
 }
 
-export interface FederatedRegistrationResult {
-  readonly registrations: ToolRegistration[];
-  /** The full accounting of what was admitted and refused, for the caller to log. */
-  readonly report: FederatedAdmissionReport;
-}
-
 /** Binds Tovu's one CMS permission evaluator and translates workspace metadata to Jini scope.
  * Existing liveness, confirmation and 401 hooks remain host-owned; none becomes a permissive default.
  * @complexity O(1), no I/O at construction.
@@ -154,11 +148,8 @@ export function toJiniFederationDeps({ deps }: { deps: FederationDeps }): JiniFe
       deps, principalId: context.principal.id, permission, entityType, entityId,
     }),
     ...(deps.assertConnectionUsable ? { assertConnectionUsable: ({ connectionId, call }: { connectionId: string; call: FederatedCallTarget }) => deps.assertConnectionUsable!(connectionId, call) } : {}),
-    onAuthFailed: async ({ connectionId, error }) => {
-      // Both transports use the package's auth error identity; the terminal host hook receives it unchanged.
-      if (deps.onAuthFailed) return deps.onAuthFailed({ connectionId, error });
-      throw error;
-    },
+    // Preserve the host receiver; Jini propagates the original auth error when this hook is absent.
+    ...(deps.onAuthFailed ? { onAuthFailed: deps.onAuthFailed.bind(deps) } : {}),
     ...(deps.confirmCall ? { confirmCall: ({ context, request }: Parameters<NonNullable<JiniFederationDeps["confirmCall"]>>[0]) => deps.confirmCall!(context, request) } : {}),
   };
 }
@@ -276,13 +267,4 @@ export function buildFederatedMcpRegistrations(params: FederatedRegistrationPara
   return { ...built, registrations: built.registrations.map((registration, index) => withHostPolicy({
     registration, admitted: built.report.admitted[index]!, config: params.config, deps, hostDeps: params.deps, policy,
   })) };
-}
-
-/** Enumerates once at connect; Jini owns admission and the host supplies permission/policy ports. */
-export async function federateSession(params: {
-  session: McpSessionPort; config: FederatedMcpConnectionConfig; deps: FederationDeps; nativeToolIds: ReadonlySet<string>;
-}): Promise<FederatedRegistrationResult> {
-  // Keep one enumeration; both boot and hot reload must pass through the host policy adapter.
-  const tools = await params.session.listTools();
-  return buildFederatedMcpRegistrations({ ...params, tools });
 }

@@ -1,33 +1,7 @@
-/**
- * @file Public surface (barrel) for `assistant` — ADR-009 §1: "A module's public contract is its
- * `index.ts`; boundary lint forbids deep imports."
- *
- * This is a CURATED door, not a re-export of everything `assistant/**` exports. Every symbol below
- * serves an external consumer or the return-type shape of a function that does. Internal-only helpers (e.g.
- * `resolvePublicTarget`, `resolveExecutionCredential`, the meta-tool descriptor set, the run-owner
- * registry) stay un-re-exported: nothing outside `assistant/` uses them, so exposing them here would
- * widen the surface this file exists to close. Deps/Input parameter types are likewise omitted
- * unless a consumer explicitly type-imports one today — every call site outside this module builds
- * those objects as inline literals, which TypeScript accepts structurally without the exported name.
- *
- * Organized by consumer concern.
- *
- * NOT re-exported here FOR `routes/types.ts`'s USE: `ChatStoreFactory` (`./persistence/tenant-scope`),
- * `AgentSessionStore` (`./persistence/agent-session-store` — same "routes/types.ts deep-imports the type, this barrel exports only the value
- * factories" split as `ChatStoreFactory`), `SiteAssistantCredentialRepoPort`
- * (`./site-credential-store`), `AdminExecutionCredentialRepoPort` (`./execution-credential-store`),
- * `ExternalMcpServerRepoPort` (`./external-mcp-store`), and `ExternalMcpOAuthService`
- * (`./external-mcp-oauth` — exported below for other consumers, but
- * `routes/types.ts` deep-imports it for the reason that follows). All six are otherwise-qualifying
- * type-only symbols that `server/routes/types.ts` imports directly instead — deliberately, not an
- * oversight.
- * `routes/types.ts` defines the widely imported `RouteDeps`. Routing these types through the
- * whole barrel expands every route's reachable graph, because `buildFileGraph` treats type-only
- * imports as edges too. Direct type imports avoid that fan-out. Composition roots have little
- * fan-in and can use the barrel. Splitting the barrel into narrow sections does not solve this
- * while `RouteDeps` spans several sections; re-evaluate if that wide type is split.
+/** Curated assistant entry for composition roots. RouteDeps and credentials-deps.ts use narrow
+ * type ports because type-only barrel imports expand their high-fan-in dependency graph.
+ * Keep leaf contracts with their owners; composition roots can use this entry.
  */
-
 // ---------------------------------------------------------------------------------------------
 // A — Site Assistant (public/visitor-facing runtime)
 //
@@ -35,18 +9,12 @@
 // `apps/website/src/server/runtime/composition/modules/site-assistant.ts`'s SSE route composition.
 // ---------------------------------------------------------------------------------------------
 export { createSiteCapabilityRegistry } from "./site/capability-registry.js";
-export type {
-  SiteCapabilityRegistry,
-  SiteCapabilityInvocation,
-  SiteCapabilityOutcome,
-  SiteAssistantCallerClass,
-} from "./site/capability-registry.js";
 
 export { resolveBoundedHistory } from "./site/history.js";
 export type { SiteAssistantHistoryTurn } from "./site/history.js";
 
 export { resolveSiteAssistantMode } from "./site/mode.js";
-export type { SiteAssistantMode, SiteAssistantModeResolution } from "./site/mode.js";
+export type { SiteAssistantModeResolution } from "./site/mode.js";
 
 // ---------------------------------------------------------------------------------------------
 // B — Assistant Settings & Credentials (admin CRUD + shared public-runtime read)
@@ -63,7 +31,6 @@ export {
   ADMIN_ASSISTANT_PERMISSION,
   PublicAssistantSettingsValidationError,
 } from "./public-assistant-settings.js";
-export type { PublicAssistantSettings, PublicAssistantSettingKey } from "./public-assistant-settings.js";
 export { resolvePublicAssistantAvailability } from "./public-assistant-availability.js";
 
 export {
@@ -75,18 +42,10 @@ export {
   SiteAssistantSecretStoreUnconfiguredError,
 } from "./site-credential-store.js";
 export type {
-  SiteAssistantCredentialRepoPort,
-  SiteAssistantCredentialRecord,
-  SiteAssistantCredentialView,
   ResolvedSiteAssistantCredential,
 } from "./site-credential-store.js";
 // ADR-006 rule-of-two in-memory adapter — `apps/website/src/server/runtime/composition/app.ts`'s hermetic composition root.
 export { InMemorySiteAssistantCredentialRepo } from "./site-credential-store.memory.js";
-
-// `db/sqlite/site-credential-repo.sqlite.ts` picks up `SiteAssistantCredentialRepoPort`/
-// `SiteAssistantCredentialRecord` from here too — the port type genuinely belongs to this domain
-// (sealed keys, masked views), not to `db`; see the trace report §3.2 for why that direction is
-// correct hexagonal shape, not a defect to fix.
 
 // ---------------------------------------------------------------------------------------------
 // C — BYOK In-Process Execution (admin)
@@ -106,11 +65,6 @@ export {
   ExecutionCredentialValidationError,
   ExecutionCredentialSecretStoreUnconfiguredError,
 } from "./execution-credential-store.js";
-export type {
-  AdminExecutionCredentialRepoPort,
-  AdminExecutionCredentialRecord,
-  AdminExecutionCredentialView,
-} from "./execution-credential-store.js";
 export { InMemoryAdminExecutionCredentialRepo } from "./execution-credential-store.memory.js";
 
 export { ensureExecutionSettingDefinitions } from "./execution-mode-settings.js";
@@ -125,11 +79,10 @@ export {
   siteAssistantIncident,
   type SiteAssistantErrorReporter,
   type SiteAssistantErrorLogEntry,
-  type SiteAssistantPublicError,
 } from "./site/public-errors.js";
 
 export { createByokToolSurface } from "./byok-tool-surface.js";
-export type { ByokToolSurface, ByokToolSurfaceDeps, ByokToolSurfaceRequired } from "./byok-tool-surface.js";
+export type { ByokToolSurface, ByokToolSurfaceDeps } from "./byok-tool-surface.js";
 
 // ---------------------------------------------------------------------------------------------
 // D — Admin Daemon Proxy / Process Composition
@@ -139,74 +92,32 @@ export type { ByokToolSurface, ByokToolSurfaceDeps, ByokToolSurfaceRequired } fr
 // point, for daemon-lifecycle concerns).
 // ---------------------------------------------------------------------------------------------
 export { A2UI_ACTIONS_PATH } from "./a2ui-actions-route.js";
-export { AGENT_DAEMON_TOKEN_ENV_VAR, ensureAgentDaemonToken, ensureToolExecToken, currentToolExecToken, TOOL_EXEC_TOKEN_ENV_VAR } from "./daemon-access.js";
+export { AGENT_DAEMON_TOKEN_ENV_VAR, ensureAgentDaemonToken, ensureToolExecToken } from "./daemon-access.js";
 // Process-spawning daemon lifecycle belongs to server/runtime/lifecycle/daemon-supervisor.ts;
 // re-exporting it here would create an assistant -> server dependency. The pure respawn policy
 // remains public so the supervisor and its tests share crash-loop/backoff decisions.
 export { createRespawnPolicy } from "./daemon-respawn-policy.js";
-export { isMcpUiToolCallAllowed, isMcpUiToolCallPermitted } from "./mcp-ui-tool-calls.js";
+export { isMcpUiToolCallPermitted } from "./mcp-ui-tool-calls.js";
 export { MCP_UI_TOOL_CALLS_PATH } from "./mcp-ui-tool-calls-route.js";
-// `UIResource`/`MCP_UI_MIME_TYPE` are the MCP-UI wire-format contract `mcp-ui.ts` declares —
-// `features/post`'s own agent-tools tests build/assert against this exact shape to verify their
-// tool output conforms to it, the same "consumer needs the port's own type" reasoning as any other
-// cross-module port. The rest of `mcp-ui.ts` (`buildUIToolResult`, etc.) stays
-// un-re-exported — no external caller constructs a `UIResource` today, only reads/asserts on one.
 export { RUN_PRINCIPAL_HEADER } from "./daemon-access.js";
 
-// Cross-domain consumers import the Jini exchange owner directly. Keep only the symbol pair
-// the server's assistant module needs here, so the curated barrel does not widen its consumers.
-
-// ---------------------------------------------------------------------------------------------
-// E — External MCP Federation (registry)
-//
-// Settings -> External MCP admin CRUD, plus the deliberate plugin-registration seam
-// `mcp-federation/{config,presets}.ts` (Category 3 in the trace report — a first-party plugin
-// registering itself against a public registry is the designed extension point, not a leak; kept
-// exposed here on purpose rather than chased to 0).
-// ---------------------------------------------------------------------------------------------
-
-
-
+// External MCP stores and the shared HTTP adapter used by the admin probe.
 export { InMemoryExternalMcpToolApprovalRepo, createInMemoryConversationToolApprovalStore } from "./external-mcp-tool-approval-adapters.js";
-export {
-  type ExternalMcpToolApprovalRecord,
-  type ExternalMcpToolApprovalRepoPort,
-} from "./external-mcp-tool-approval-ports.js";
 
-// The OAuth half of the same surface — `authMode: "oauth"` connections. Exposed through this barrel
-// rather than deep-imported so the `no-deep-imports:assistant` boundary rule keeps holding for the
-// server routes and the composition roots that consume it.
-
-
-
-// The admin probe is the other external consumer of the hosted MCP
-// transport besides `mcp-federation/bootstrap.ts` itself — the admin probe route needs to open the
-// exact same kind of short-lived session bootstrap.ts's `defaultConnect` opens for a `streamable_http`
-// launch spec, so it can list a remote's tools on demand instead of waiting for the next daemon boot.
-// `adapter.stdio.ts` stays unexported and unreached from here: D-7 restricts the probe to hosted
-// connections only, so nothing outside `assistant/` needs the stdio transport's spawn path.
+// The probe opens the same hosted transport as federation; stdio stays internal.
 export { connectMcpHttpSession } from "./mcp-federation/adapter.http.js";
 
-// Roster-change fan-out: the seam that lets `put.ts`/`oauth-callback.ts`/
-// `features/external-mcp/tool-registrations.ts` announce a saved or newly connected row without
-// knowing how many federation runtimes exist in this process — see `external-mcp-roster-change.ts`'s
-// own header. `onExternalMcpRosterChanged` is exported for the composition roots
-// (`server/runtime/composition/app.ts`, `server/inbound/assistant/agent-daemon-server.ts`) that
-// register a runtime's reload under a key; `resetExternalMcpRosterChangeListenersForTests` is exported
-// for tests that rebuild those roots more than once in the same process.
+// Roster writers announce changes here; runtime subscriptions use the leaf or daemon port.
 export {
   notifyExternalMcpRosterChanged,
-  onExternalMcpRosterChanged,
-  resetExternalMcpRosterChangeListenersForTests,
 } from "./external-mcp-roster-change.js";
-export type { ExternalMcpRosterChangeListener } from "./external-mcp-roster-change.js";
 
 // ---------------------------------------------------------------------------------------------
 // E2 — AI-Tool Contribution Registry
 //
 // Host contribution contracts: see tool-contribution-registry.ts for ownership and dependency direction.
 // ---------------------------------------------------------------------------------------------
-export type { AssistantToolContributions, DerivedToolContributor, ToolContributor } from "./tool-registrations.js";
+export type { DerivedToolContributor, ToolContributor } from "./tool-registrations.js";
 
 // A SIBLING registry, not a field on `ToolContributor` above: a resource's "how do I copy myself"
 // contribution to `content_duplicate` (`features/content-duplication/`) is a different concern from
@@ -214,8 +125,6 @@ export type { AssistantToolContributions, DerivedToolContributor, ToolContributo
 // the full rationale, including why the actual `registerDuplicateResourceHandler` calls live at the
 // composition root (`tool-catalog-manifest.ts`) rather than inside each resource feature itself.
 export { registerDuplicateResourceHandler, listDuplicateResourceHandlers, resetDuplicateResourceHandlersForTests } from "./duplicate-resource-registry.js";
-export type { DuplicateResourceHandler } from "@jini-ai/core/contracts/site/assistant-tool-contributions";
-export type { DuplicateResourceHandlerContributor } from "./tool-registrations.js";
 
 // ---------------------------------------------------------------------------------------------
 // F — Chat History Persistence (composition-root wiring)
@@ -227,11 +136,5 @@ export type { DuplicateResourceHandlerContributor } from "./tool-registrations.j
 export { createChatBulkDeletionFor, createChatStoreFactory, createInMemoryChatHistory } from "./persistence/store-factory.js";
 export { createChatRunLedger, type ChatRunLedger, type RunSettlement } from "./persistence/run-ledger.js";
 
-// `persistence/agent-session-store.ts`'s SQLite/in-memory pair, same ADR-006 "composition root
-// selects the adapter" shape as the chat-history pair immediately above, for the same two
-// consumers (`apps/website/src/server/runtime/composition/app.ts` and `apps/website/src/server/runtime/composition/deps.ts`) plus `agent-daemon-server.ts`'s `onStarted` —
-// the per-conversation agent-CLI session id lookup that backs `AgentExecutorRunInput.resumeSessionId`/
-// `.newSessionId` (`RunEndPayload.sessionRef`'s round trip, `@jini-ai/protocol`'s doc on that field).
-// `AgentSessionStore` (the type) stays un-re-exported here, same "routes/types.ts deep-imports it
-// instead" treatment as `ChatStoreFactory` above — see this file's own header.
-export { createSqliteAgentSessionStore, createInMemoryAgentSessionStore } from "./persistence/agent-session-store.js";
+// Kernel-backed session-id store; memory-only composition uses the Jini factory directly.
+export { createSqliteAgentSessionStore } from "./persistence/agent-session-store.js";

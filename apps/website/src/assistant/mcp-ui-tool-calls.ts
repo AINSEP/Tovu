@@ -40,16 +40,6 @@ import { nativeToolMetadata } from '../contracts/core/tool-metadata/index.js';
 export const MCP_UI_REDEEMABLE_TOOL_IDS: ReadonlySet<string> = nativeToolMetadata.redeemableIds;
 
 /**
- * Whether `toolName` may be executed through the MCP-UI redemption endpoint.
- *
- * @complexity O(1) — a `Set` lookup.
- * @overallScore 100
- */
-export function isMcpUiToolCallAllowed({ toolName }: { toolName: string }, _optional = {}): boolean {
-  return MCP_UI_REDEEMABLE_TOOL_IDS.has(toolName);
-}
-
-/**
  * The one rule both halves of the redemption path apply (the daemon route and Tovu's proxy):
  * all secret-bearing forms and permanent-delete cards require an exchange;
  * other allowlisted ids pass.

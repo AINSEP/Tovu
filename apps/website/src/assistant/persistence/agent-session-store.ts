@@ -1,7 +1,6 @@
 // Resume-id contracts and adapters: Jini/packages/daemon/src/store/agent-sessions/{ports,index,sql}.ts.
 // H1 recovery: clear an unconfirmed failed resume so subsequent turns can start a fresh session.
 import {
-  createInMemoryAgentSessionStore as createMemorySessions,
   type AgentSessionStore,
 } from "@jini-ai/daemon/store/agent-sessions";
 import { createAgentSessionStoreForKernel } from "@jini-ai/daemon/store/agent-sessions/kernel";
@@ -31,9 +30,4 @@ import type { Clock } from "@jini-ai/core/primitives";
  */
 export function createSqliteAgentSessionStore({ store, clock }: { store: ChatKernel | SqliteConnectionSource; clock: Clock }, _optional = {}): AgentSessionStore {
   return createAgentSessionStoreForKernel({ kernel: chatKernel({ store }), clock });
-}
-
-/** Private lazy-composition/test mapping with daemon's opaque-pair overwrite/clear behavior. */
-export function createInMemoryAgentSessionStore(): AgentSessionStore {
-  return createMemorySessions({});
 }

@@ -28,9 +28,9 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
  * static-publish.integration.test.ts`'s own module doc names as "previously-unproven": neither
  * `tool-registrations.external-mcp.test.ts` (this domain's own handler-level file, which calls
  * `surfaceExchanges.deliver()` directly) nor the catalog/wiring tests ever call this route, and
- * `deliver()` itself never consults `isMcpUiToolCallAllowed` — only `registerMcpUiToolCallsRoute`
+ * `deliver()` itself never consults `isMcpUiToolCallPermitted` — only `registerMcpUiToolCallsRoute`
  * does (`mcp-ui-tool-calls-route.ts:184`). That gap is exactly how `external_mcp_save` shipped
- * missing from `MCP_UI_REDEEMABLE_TOOL_IDS` (`assistant/mcp-ui-tool-calls.ts`) with every
+ * missing from `isMcpUiToolCallPermitted` (`assistant/mcp-ui-tool-calls.ts`) with every
  * handler-level test green — caught only by a live "Add server" click through the real admin dock
  * while attempting to recover a deleted connection (ADS-memory/reports/
  * 2026-09-08-dock-recovery-product-test.md, Part 2's verbatim transcript), which returned
@@ -107,7 +107,7 @@ test("real round trip: a browser confirmation click for external_mcp_save is acc
 
   const body = (await res.json()) as { delivered: boolean };
   // The load-bearing status code: if `external_mcp_save` were missing from
-  // `MCP_UI_REDEEMABLE_TOOL_IDS`, this route refuses BEFORE ever touching the exchange
+  // `isMcpUiToolCallPermitted`, this route refuses BEFORE ever touching the exchange
   // (`mcp-ui-tool-calls-route.ts:184`) and this would be 403 TOOL_NOT_ALLOWLISTED, not 202 — the
   // exact failure a live "Add server" click through the admin dock produced against the unfixed
   // build (ADS-memory/reports/2026-09-08-dock-recovery-product-test.md, Part 2).

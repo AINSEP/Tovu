@@ -34,7 +34,7 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
  * @file Regression coverage for the re-auth surface (`external-mcp-reauth-tool.ts`) — the class of
  * bug the dispatch that built this file warns has shipped twice already (`assistant_ask_choice`,
  * `custom_credential_set_token`): a form/dialog renders correctly, but its submission 403s because
- * the tool id was never added to `MCP_UI_REDEEMABLE_TOOL_IDS`.
+ * the tool id was never added to `isMcpUiToolCallPermitted`.
  *
  * Everything here runs against a SYNTHETIC connection in an in-memory repo — never the real
  * `content.db`, and never the live `higgsfield` row. `saveExternalMcpServer`/
@@ -47,7 +47,7 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
  * `mcp-ui-tool-calls-route.ts` returns 202, not the 403 `TOOL_NOT_ALLOWLISTED` an omitted id produces.
  *
  * Written and run against the pre-change code first (`external_mcp_reauth_prompt` absent from
- * `MCP_UI_REDEEMABLE_TOOL_IDS`), where "the redemption is not refused as unallowlisted" fails with
+ * `isMcpUiToolCallPermitted`), where "the redemption is not refused as unallowlisted" fails with
  * exactly that 403 — the required RED evidence for this dispatch's allowlist addition.
  */
 
@@ -266,9 +266,9 @@ test("real round trip: an mcp-ui acknowledgement of external_mcp_reauth_prompt's
   });
 
   // This is the exact failure class the dispatch warns has shipped twice: a 403 with this body,
-  // raised by `mcp-ui-tool-calls-route.ts`'s own `isMcpUiToolCallAllowed` gate before the exchange
+  // raised by `mcp-ui-tool-calls-route.ts`'s own `isMcpUiToolCallPermitted` gate before the exchange
   // delivery is ever reached — i.e. before `external_mcp_reauth_prompt` was added to
-  // `MCP_UI_REDEEMABLE_TOOL_IDS`.
+  // `isMcpUiToolCallPermitted`.
   const body = (await res.json()) as { delivered?: boolean; error?: string; code?: string };
   assert.equal(res.status, 202, `expected the delivery to be accepted, not refused as unallowlisted: ${JSON.stringify(body)}`);
   assert.equal(body.delivered, true);

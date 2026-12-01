@@ -238,7 +238,7 @@ const DOMAIN_SLICES: readonly ToolContributor[] = [
   { domain: "demo-image", build: (routeDeps) => buildDemoImageRegistrations({}, { _routeDeps: routeDeps }), risk: demoImageDerivedRisk },
   // General-purpose: lets the model draw ANY component the catalog knows about (basic primitives
   // plus every shadcn/recharts registry component), not a scripted fixed shape.
-  { domain: "render-ui", build: (routeDeps, surfaces) => buildRenderUiRegistrations({ _routeDeps: routeDeps, surfaces }), risk: renderUiDerivedRisk },
+  { domain: "render-ui", build: (_routeDeps, surfaces) => buildRenderUiRegistrations({ surfaces }), risk: renderUiDerivedRisk },
   // Also registers the component-catalog tools for BYOK delegated execution; MCP top-level
   // registration alone does not put them in this registry. See `component-catalog-tool.ts`.
   { domain: "component-catalog", build: (routeDeps) => buildComponentCatalogRegistrations({ readChartSnapshot: () => readSiteChartSnapshot({ routeDeps }) }), risk: componentCatalogDerivedRisk },

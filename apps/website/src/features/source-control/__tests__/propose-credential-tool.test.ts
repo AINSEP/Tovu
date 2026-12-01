@@ -18,7 +18,7 @@ import { sourceControlDerivedRisk } from '@jini-ai/devops/source-control/site/to
 import { buildSourceControlCredentialHandler, buildSourceControlRegistrations, sourceControlAgentToolCatalog } from '../tool-registrations.js';
 import { githubFromSource } from './fixtures/github-from-source.js';
 import { exampleRegistry } from './fixtures/example-provider.js';
-import { isMcpUiToolCallAllowed, isMcpUiToolCallPermitted } from '../../../assistant/mcp-ui-tool-calls.js';
+import { MCP_UI_REDEEMABLE_TOOL_IDS, isMcpUiToolCallPermitted } from '../../../assistant/mcp-ui-tool-calls.js';
 import { startMcpUiToolCallsServer } from "../../../assistant/__tests__/support/mcp-ui-tool-calls-server.js";
 import { SURFACE_EXCHANGE_ID_PARAM } from "@jini-ai/daemon/surface-exchanges";
 import type { ToolExecutor } from '@jini-ai/daemon';
@@ -34,10 +34,10 @@ import { nodeIntervalScheduler } from "#src/platform/express/jini-routes";
 const ID = 'credential_save';
 const SECRET = 't10-source-secret-unique-982';
 test('t10 source credential form submit and cancel pass both MCP-UI callback gates', () => {
-  assert.equal(isMcpUiToolCallAllowed({ toolName: ID }), true);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has(ID), true);
   assert.equal(isMcpUiToolCallPermitted({ toolName: ID, answersAnExchange: true }), true);
   assert.equal(isMcpUiToolCallPermitted({ toolName: ID, answersAnExchange: false }), false, 'secrets must only answer a parked exchange, never enter a fresh audited tool call');
-  assert.equal(isMcpUiToolCallAllowed({ toolName: 'source_control_get_capabilities' }), false);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has('source_control_get_capabilities'), false);
 });
 
 test('t10 source callback delivers a human token only to its parked call, rejects wrong principals and replay', async (t) => {

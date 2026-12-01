@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import test from "node:test";
-import { InMemoryMcpSession } from "#src/assistant/mcp-federation/adapter.memory";
+import { InMemoryMcpSession } from "@jini-ai/mcp/federation/testing";
 import { createAssistantServerFederation } from "../assistant-server-federation.js";
 import { notifyExternalMcpRosterChanged, resetExternalMcpRosterChangeListenersForTests } from "#src/assistant/external-mcp-roster-change";
 import { isAssistantDaemonReady, resetAssistantDaemonSingletonForTests } from "#src/server/runtime/lifecycle/daemon-supervisor";
