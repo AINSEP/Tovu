@@ -87,7 +87,7 @@ function bridgeReadyWithin10s({ bridge }: { bridge: { ready: Promise<unknown>; c
 interface PageBinding {
   /** All-or-nothing: the tab credential, publication revision and the bind token live right now. */
   headers(): Record<string, string>;
-  rebind(): Promise<{ sessionId: string }>;
+  rebind(): Promise<void>;
   accept(required: { runId: string; action: ChatPaneAgentToolAction }): void;
   close(): void;
 }
@@ -141,7 +141,6 @@ async function attachPage({ document, send, signal, state, beforeNavigate, navig
     rebind: async () => {
       const live = await bridge.rebind({ signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });
       sessionId = live.sessionId;
-      return live;
     },
     accept: ({ runId, action }) => bridge.acceptRunInvocation?.({ runId, action }),
     close: () => bridge.close(),

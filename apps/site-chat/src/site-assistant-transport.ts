@@ -166,18 +166,6 @@ export interface SiteAssistantTransportOptions {
   readonly idleTimeoutMs?: number;
 }
 
-/** Consume the human-only envelope even when malformed or late. It must never fall through into
- * transcript events, session persistence or a later provider history.
- */
-function consumeToolConfirmation({ data, settled, receive }: {
-  data: unknown; settled: boolean; receive: SiteAssistantTransportOptions['onToolConfirmation'];
-}, _options = {}): boolean {
-  if (!data || typeof data !== 'object' || (data as { kind?: unknown }).kind !== 'tool_confirmation') return false;
-  const directive = parseToolConfirmation({ value: data });
-  if (directive && !settled) receive?.({ directive });
-  return true;
-}
-
 type Options = SiteAssistantTransportOptions;
 type ApprovalDecision = "allow" | "deny" | "cancelled";
 /** A live answer right, kept out of events, persistence, and provider history. */
@@ -381,7 +369,9 @@ function handleCustomEvent({ event, ctx }: { event: Extract<AGUIEvent, { type: E
   // Confirmation directives go to their receiver; retired/unknown machine directives
   // never enter the visitor transcript either way.
   // Any other CUSTOM name is ignored: arbitrary CUSTOM data cannot drive the browser.
-  if (event.name === "client_directive") consumeToolConfirmation({ data: event.value, settled: false, receive: ctx.args.options.onToolConfirmation });
+  if (event.name !== "client_directive") return;
+  const directive = parseToolConfirmation({ value: event.value });
+  if (directive) ctx.args.options.onToolConfirmation?.({ directive });
 }
 
 type EventHandler = (args: { event: never; ctx: EventContext }) => void;
