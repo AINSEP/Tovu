@@ -90,7 +90,7 @@ import { pluginAgentToolCatalog, pluginsInstallCatalog, pluginSourceAgentToolCat
 import { catalog as skillsInstallCatalog } from "@jini-ai/agentic/skills/site/install-tool";
 import { postAgentToolCatalog } from "#src/features/post/post-catalog-host";
 import { recoveryAgentToolCatalog } from "../../features/recovery/tool-registrations.js";
-import { getSettingsAgentToolCatalog } from "../../features/settings/index.js";
+import { getSettingsAgentToolCatalog } from "@jini-ai/core/settings";
 import { uiLocalesAgentToolCatalog } from "@jini-ai/cms/settings/site/ui-locales-tool";
 import { siteInspectionAgentToolCatalog } from "#src/features/site-inspection/catalog-host";
 import { sitesAgentToolCatalog } from "../../features/sites/index.js";

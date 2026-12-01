@@ -1,3 +1,4 @@
+import "../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,6 +10,7 @@ import { migrateJiniRoutines } from "@jini-ai/daemon/routines/sqlite";
 import { runMigrations } from "@jini-ai/db/migrate";
 import { openNativeSqlite, type NativeSqliteDatabase } from "#src/platform/db/kernel/drivers/sqlite";
 import { openRoutineSidecar } from "#src/features/routines/routine-host";
+import { openCompositionStore } from "../../site-deps/open-store.js";
 import { composeAssistantRoutines, ROUTINE_ROUTE_BASE, type ComposeAssistantRoutinesRequired, type MountRoutineAdminRoute } from "../assistant-routines.js";
 
 /**
@@ -193,24 +195,57 @@ test('web-only / standalone has no routines and the API says "Routines run only 
   }
 });
 
-test("close marks open runs interrupted after the drain", async (t) => {
+test("the composed store closes the sidecar after routine and peer drains, even when a shutdown step fails", async (t) => {
   const contentDbPath = tempSite(t);
   const routineId = await seedRoutine(contentDbPath);
-  const h = harness(t, { contentDbPath, runStarter: async () => ({ projectId: "p", conversationId: "c", agentRunId: "a",
-    completion: new Promise(() => {}) }) });
-  await h.compose();
-  await h.clock.advance(2 * 60 * 60_000);
-  const sidecar = h.handles.at(-1)!;
-  let closed = false;
-  const closing = h.close().then(() => { closed = true; });
-  // The stuck run never settles, so only the two-second drain bound lets close finish; step the clock
-  // until it does (the drain timer is armed a few microtasks after close starts).
-  for (let step = 0; step < 20 && !closed; step += 1) await h.clock.advance(500);
-  await closing;
-  assert.equal(sidecar.open, false, "the registration closed the borrowed connection");
-  const runs = await readRuns(contentDbPath, routineId);
-  assert.ok(runs.length >= 1);
-  assert.ok(runs.every((run) => run.status === "interrupted"), `every unresolved run is interrupted, got ${runs.map((run) => run.status).join(",")}`);
+  const lifecycle = await openCompositionStore({ dbPath: ":memory:" }, { overrides: { storeRole: "client" } });
+  const peerDrain = Promise.withResolvers<void>();
+  lifecycle.beforeClose({ drain: () => peerDrain.promise });
+  let routineDrained = false;
+  const events: string[] = [];
+  const h = harness(t, {
+    contentDbPath,
+    runStarter: async () => ({ projectId: "p", conversationId: "c", agentRunId: "a", completion: new Promise(() => {}) }),
+    beforeStoreClose: ({ drain }) => lifecycle.beforeClose({ drain: async () => { await drain(); routineDrained = true; } }),
+    onStoreClose: lifecycle.onClose,
+    log: ({ event }) => { events.push(event); },
+  });
+  let closing: Promise<void> | undefined;
+  try {
+    await composeAssistantRoutines(h.required, {
+      createService: ({ persistence, holderId }) => {
+        const service = new RoutineService({ persistence }, {
+          now: h.clock.now, monotonicNow: h.clock.now, timers: h.clock.timers, holderId, newId: h.required.newId,
+        });
+        const quiesce = service.quiesce.bind(service);
+        return Object.assign(service, { quiesce: () => {
+          quiesce({}, {});
+          throw new Error("quiesce diagnostic");
+        } });
+      },
+    });
+    await h.clock.advance(2 * 60 * 60_000);
+    const sidecar = h.handles.at(-1)!;
+    closing = lifecycle.store.close();
+    for (let step = 0; step < 20 && !routineDrained; step += 1) await h.clock.advance(500);
+    assert.ok(routineDrained, "the stuck run cannot hold the drain open");
+    assert.ok(events.includes("routine-quiesce-failed"));
+    assert.ok(sidecar.open, "the sidecar stays open while another drain is pending");
+    peerDrain.resolve();
+    await closing;
+    assert.equal(sidecar.open, false, "the store's close phase closed the sidecar");
+    const runs = await readRuns(contentDbPath, routineId);
+    assert.ok(runs.length >= 1);
+    assert.ok(runs.every((run) => run.status === "interrupted"));
+  } finally {
+    peerDrain.resolve();
+    if (closing) {
+      await h.clock.advance(2_000);
+      await closing;
+    } else {
+      await lifecycle.release();
+    }
+  }
 });
 
 test("store-open failure leaves the site up with availability error", async (t) => {

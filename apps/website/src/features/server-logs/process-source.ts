@@ -3,5 +3,5 @@ import type { ServerLogSourcePort } from "@jini-ai/diagnostics/server-logs/read-
 
 /** This process's server log (the persisted file when configured, else the buffer) as a `ServerLogSourcePort`. */
 export const processServerLogSource: ServerLogSourcePort = {
-  read: () => readProcessServerLogs(),
+  read: readProcessServerLogs,
 };

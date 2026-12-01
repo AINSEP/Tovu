@@ -85,7 +85,11 @@ async function pullOfThreePosts(beforeSaveHook: BeforeSaveHookPort) {
     ports: { ...ports, hooks: { beforeSave: beforeSaveHook } },
   };
   const deps = {
-    ...f.deps, publishContentPorts: ports,
+    ...f.deps,
+    makePublishContentDeps: () => ({
+      workspaceId: f.deps.workspaceId, clock: f.deps.clock, idGen: f.deps.idGen,
+      ports: { ...ports, hooks: { beforeSave: f.deps.pluginBeforeSaveHook } },
+    }),
     publishContentApplyPort: createPublishContentApplyPort({
       workspaceId: "local", bundleRepo: f.bundleRepo, baselineRepo: f.baselineRepo, runRepo: f.runRepo,
       publishContentDeps, clock: f.deps.clock, idGen: { newId: () => "apply-run" },

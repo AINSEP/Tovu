@@ -1,4 +1,5 @@
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
+import type { RoutineTimers } from "#src/features/routines/routine-host";
 import { randomUUID } from "node:crypto";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -16,7 +17,7 @@ import { ownerChatAcceptanceFor, type AssistantAcceptanceRouteDeps } from "./ass
 import { siteStoreHooksFor, type SiteStoreHooks } from "../site-deps/store-close-hooks.js";
 import {
   composeAssistantRoutines, ROUTINE_ROUTE_BASE,
-  type AssistantRoutinesHandle, type ComposeAssistantRoutinesOptional, type ComposeAssistantRoutinesRequired, type MountRoutineAdminRoute, type RoutineTimers,
+  type AssistantRoutinesHandle, type ComposeAssistantRoutinesOptional, type ComposeAssistantRoutinesRequired, type MountRoutineAdminRoute,
 } from "./assistant-routines.js";
 
 /**

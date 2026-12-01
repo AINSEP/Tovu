@@ -1,7 +1,8 @@
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
 
-import { buildContentPublishPorts, type ContentPublishSources } from "#src/server/runtime/composition/content-publish-ports";
+import { buildContentPublishPorts } from "#src/server/runtime/composition/content-publish-ports";
+import type { ContentPublishSources } from "#src/features/publish-content/tovu-publish-ports";
 import type { PublishContentDeps } from "#src/features/publish-content/type-registry";
 import type { RouteDeps } from "#src/server/routes/types";
 import { buildPublishBackstopPorts } from "#src/server/runtime/composition/publish-backstop-ports";

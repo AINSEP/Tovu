@@ -1,9 +1,5 @@
-import type { ContentTypeListPort, ContentTypeRepoPort, IndexProvisionerPort } from "@jini-ai/cms/content-types";
-import type { FormDefinitionRepoPort } from "@jini-ai/core/contracts/site/cms-forms";
-import type { PostRepoPort } from "@jini-ai/cms/posts/post";
 import { createContentTargetPorts } from "@jini-ai/cms/taxonomy/site/content-targets";
-import type { TovuPublishPorts } from "#src/features/publish-content/tovu-publish-ports";
-import type { EntryPublishPorts } from "@jini-ai/cms/entries/publish-ports";
+import type { ContentPublishSources, TovuPublishPorts } from "#src/features/publish-content/tovu-publish-ports";
 import type { TaxonomyPublishPorts } from "@jini-ai/cms/taxonomy/publish-ports";
 import type { WidgetPublishPorts } from "@jini-ai/cms/widgets/publish-ports";
 
@@ -22,26 +18,6 @@ import type { WidgetPublishPorts } from "@jini-ai/cms/widgets/publish-ports";
  * each root only when it needs a repo no earlier type did — the compiler names every root that
  * forgot.
  */
-export interface ContentPublishSources {
-  readonly formDefinitionRepo: FormDefinitionRepoPort;
-  readonly contentTypeRepo: ContentTypeRepoPort & ContentTypeListPort;
-  readonly contentTypeIndexProvisioner: IndexProvisionerPort;
-  readonly workspaceId: string;
-  readonly postRepo: PostRepoPort;
-  readonly taxonomyRepo: TaxonomyPublishPorts["taxonomies"];
-  readonly termRepo: TaxonomyPublishPorts["terms"];
-  readonly entryTermRepo: TaxonomyPublishPorts["entryTerms"];
-  readonly taxonomyRevisionRepo: TaxonomyPublishPorts["revisions"];
-  readonly stampWatermark: () => Promise<void> | void;
-  readonly entryRepo: EntryPublishPorts["entries"] & WidgetPublishPorts["entries"];
-  readonly entryRefsRepo: WidgetPublishPorts["entryRefs"];
-  readonly widgetBindingRepo: WidgetPublishPorts["bindings"];
-  readonly settingsRepo: TovuPublishPorts["site-setting"]["settings"];
-  readonly principalRepo: TovuPublishPorts["site-setting"]["principals"];
-  readonly presentationRepo: TovuPublishPorts["active-theme"]["presentation"];
-  readonly themes: TovuPublishPorts["active-theme"]["themes"];
-}
-
 /** The ports keys this builder owns. */
 export type ContentPublishPortKey =
   | "form"

@@ -11,7 +11,8 @@ import { confirmRestore, executeRestore, planRestore } from "@jini-ai/db/recover
 import { acquireOperationLock, releaseOperationLock } from "#src/contracts/core/operation-lock";
 import { authorizeForHooks, confirm, execute, plan } from "#src/contracts/core/gated-mutations/gateway";
 import { buildConfirmOnlyHooks } from "#src/contracts/core/gated-mutations/composition";
-import { buildRestoreHooks, toRecoveryResult } from "#src/features/recovery/gated-hooks";
+import { buildRestoreHooks } from "#src/features/recovery/gated-hooks";
+import { toRecoveryResult } from "@jini-ai/db/recovery/restore-hooks";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import type { RouteDeps } from "#src/server/routes/types";
 import { actorForMutation } from "../mutation-actor.js";

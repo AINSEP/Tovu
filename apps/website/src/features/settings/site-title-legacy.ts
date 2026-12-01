@@ -14,7 +14,8 @@ import { createConsoleLogger } from "@jini-ai/core/primitives";
 /** The title every site rendered before this setting existed (formerly `pages.ts`'s `SITE_TITLE`). */
 export const LEGACY_SITE_TITLE = "Tovu Demo Site";
 
-const reportSiteTitleFailure = createSiteTitleFailureReporter({ logger: createConsoleLogger({ prefix: "" }) });
+const logger = createConsoleLogger({ prefix: "" });
+const reportSiteTitleFailure = createSiteTitleFailureReporter({ logger });
 
 /**
  * The host-bound part of `ResolveSiteTitleDeps` every render call site spreads in: the legacy title
@@ -28,5 +29,5 @@ export const siteTitleHostBindings = { legacySiteTitle: LEGACY_SITE_TITLE, getEf
  */
 export const siteTitlePreservationHostBindings = {
   reportSiteTitleFailure,
-  reportPreservationSummary: createSiteTitlePreservationSummaryReporter({ logger: createConsoleLogger({ prefix: "" }) }),
+  reportPreservationSummary: createSiteTitlePreservationSummaryReporter({ logger }),
 };

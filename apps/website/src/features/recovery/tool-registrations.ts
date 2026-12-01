@@ -1,22 +1,16 @@
 import { toolMetadata } from '@jini-ai/core/tool-metadata/recovery';
-import type { Clock } from "@jini-ai/core/primitives";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
 import { refuseUnexpectedKeys } from "@jini-ai/core";
-import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
 import type { GatewayDeps } from "../../contracts/core/gated-mutations/gateway.js";
 import { confirm as gatewayConfirm, execute as gatewayExecute, plan as gatewayPlan } from "../../contracts/core/gated-mutations/gateway.js";
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
 import { acquireOperationLock, isOperationInFlight, releaseOperationLock } from "../../contracts/core/operation-lock.js";
 import { humanConfirmedToolHandler } from "#src/contracts/core/human-confirm";
-import { buildRestoreHooks, toRecoveryResult } from "./gated-hooks.js";
-import type { MigrationRunsRepoPort } from "@jini-ai/db/recovery/reconcile-interrupted-migration";
+import { buildRestoreHooks, type BuildRestoreHooksInput } from "./gated-hooks.js";
+import { toRecoveryResult } from "@jini-ai/db/recovery/restore-hooks";
 import type { SiteStatusPort } from "@jini-ai/core/contracts/site/recovery-reconcile-interrupted-migration";
-import type { LedgerAppendPort } from "@jini-ai/db/recovery/migrate-forward-hooks";
-import type { RestorePointListPort } from "@jini-ai/db/tools";
 import { createRecoveryAgentToolCatalog } from "@jini-ai/db/recovery/agent-tools";
-import type { DeepLinkRestorePointLookupPort } from "@jini-ai/db/recovery/deep-link";
-import type { DisclosureWatermarkSourcePort } from "@jini-ai/db/recovery/disclosure";
-import { bindRecoveryTools } from "@jini-ai/db/recovery/tool-registrations";
+import { bindRecoveryTools, type RecoveryToolDeps as RecoveryReadDeps } from "@jini-ai/db/recovery/tool-registrations";
 
 /** Host binding (K3): the catalog's guidance names this host's own backup tools, its `.tovu.zip`
  * export screen and its restore-point read tools, which the engine catalog cannot know. */
@@ -25,33 +19,14 @@ export const recoveryAgentToolCatalog = createRecoveryAgentToolCatalog({
   restorePointIdSource: "content_read.backup_restore_point or content_read.database_restore_point",
 }, { resolveDeepLinkCitation: "INV-04" });
 
-/**
- * The exact slice of the route-deps bag Recovery's tool handlers read. Declared structurally
- * (rather than importing `server/routes/types`'s `RouteDeps`) so this module carries no back-edge
- * into the composition root for the `RouteDeps` god type. This domain's `buildRestoreHooks`/
- * `toRecoveryResult` now live in this module's own `gated-hooks.ts` (moved out of
- * `server/gated-mutations-composition.ts`, closing the back-edge into `server/` that file's import
- * previously required), so `server/routes/*` satisfies this interface structurally by passing its
- * existing `RouteDeps` object; nothing there changes.
- */
-export interface RecoveryToolDeps {
-  authorize: AuthorizeFn;
-  workspaceId: string;
-  clock: Clock;
-  idGen: { newId(): string };
+/** The shared recovery readers plus the host's full restore operations and gateway. */
+export interface RecoveryToolDeps extends RecoveryReadDeps, Pick<BuildRestoreHooksInput, "idGen" | "databaseLedgerRepo" | "migrationRunsRepo"> {
   dbOps: DbOpsPort;
-  restorePointsRepo: RestorePointListPort;
-  databaseLedgerRepo: LedgerAppendPort;
-  migrationRunsRepo: Pick<MigrationRunsRepoPort, "findNonTerminalForSite" | "markResolved">;
   siteStatusRepo: SiteStatusPort;
-  disclosureWatermarkSource: DisclosureWatermarkSourcePort;
-  deepLinkRestorePointLookup: DeepLinkRestorePointLookupPort;
   gatedMutations: { gatewayDeps: GatewayDeps };
 }
 
-/** Mirrors `apps/website/src/server/inbound/admin-http/routes/recovery/disclosure.ts`'s own `COVERED_CATEGORIES` constant exactly — that
- * route-local const is not exported, so this is a deliberate, disclosed duplication rather than a
- * reach into a route file's private state. Keep the two in sync if either changes. */
+/** Keep in sync with the private list in @jini-ai/cms/admin-http/routes/recovery/disclosure. */
 const RECOVERY_DISCLOSURE_COVERED_CATEGORIES = ["posts_pages", "plugin_table"] as const;
 
 export const { buildRecoveryRegistrations, contributeRecoveryTools } = bindRecoveryTools<RecoveryToolDeps>({

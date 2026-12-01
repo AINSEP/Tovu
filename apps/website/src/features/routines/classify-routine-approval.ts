@@ -24,7 +24,7 @@ export interface TrackedRoutineRun {
 }
 
 /** One receipt as the observer sees it, already bound to the serving site's verified workspace. */
-export interface ApprovalEvent {
+interface ApprovalEvent {
   receipt: ApprovalReceipt;
   runId: string;
   principalId: string;

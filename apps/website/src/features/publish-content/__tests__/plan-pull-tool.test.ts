@@ -73,8 +73,8 @@ test("both pull tools honestly advertise durable writes and execute requires the
   assert.equal(plan.descriptor.readOnly, false);
   assert.equal(execute.descriptor.readOnly, false);
   const { contributePublishContentTools } = await import("../tool-registrations.js");
-  assert.equal(contributePublishContentTools().risk.get(ID), "mutates-durable-state");
-  assert.equal(contributePublishContentTools().risk.get("publish_content_execute_pull"), "mutates-durable-state");
+  assert.equal(contributePublishContentTools({ buildPublishContentDeps: () => assert.fail("risk discovery must not build ports") }).risk.get(ID), "mutates-durable-state");
+  assert.equal(contributePublishContentTools({ buildPublishContentDeps: () => assert.fail("risk discovery must not build ports") }).risk.get("publish_content_execute_pull"), "mutates-durable-state");
   const { publishContentAgentToolCatalog } = await import("@jini-ai/cms/publish/content/agent-tools");
   assert.equal(publishContentAgentToolCatalog.find(t => t.name === "publish_content_execute_pull")?.actorClassRule, "confirmer-must-equal-own-delegatedBy");
 });
