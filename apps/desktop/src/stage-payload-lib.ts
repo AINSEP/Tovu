@@ -13,13 +13,13 @@
  * constant of the same name, so a test can point them at a throwaway `fs.mkdtempSync` directory
  * instead of the real `staging/tovu-payload` tree.
  */
-import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, rmSync, statSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import type { Dirent } from "node:fs";
 import { spawnSync, type StdioOptions } from "node:child_process";
 import path from "node:path";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 
-import { createNodePackagingFilesystem, diskBytes, isBundleInput, missingClosureDependencies, stageTransitiveDependencies as stageClosure, type StalenessShell } from "@jini-ai/devops/packaging/electron";
+import { createNodePackagingFilesystem, diskBytes, hasNativeBinaryMagic, prebuildTarget, strippableReason, isBundleInput, missingClosureDependencies, stageTransitiveDependencies as stageClosure, type PrebuildBuilt, type StalenessShell } from "@jini-ai/devops/packaging/electron";
 
 import { lacksExecuteBits, ptyHelperPaths } from "@jini-ai/desktop-host/shell/pty-helpers";
 
@@ -48,12 +48,6 @@ interface PruneTally {
   prebuilds: number;
   buildInputs: number;
   bytes: number;
-}
-
-/** What {@link prebuildTarget} parses a `prebuilds/` entry name into. */
-interface PrebuildBuilt {
-  platform: string;
-  architectures: string[];
 }
 
 /**
@@ -210,32 +204,6 @@ export function assertClosureComplete({ outDir }: { outDir: string }, _options =
  */
 export const SOURCE_MAP_KEEP_SCOPES = new Set(["@jini-ai"]);
 
-/** `.d.ts`, `.d.mts`, `.d.cts`, and the `.d.ts.map` that only exists to serve one. */
-const DECLARATION_PATTERN = /\.d\.[cm]?ts(\.map)?$/;
-
-/**
- * Why one staged `node_modules` file cannot be executed by the packaged app, or `undefined` to keep
- * it. `relPath` is POSIX-relative to the staged `node_modules` directory.
- *
- * Declarations are unconditional: `tsc` reads them at COMPILE time and no runtime ever opens one.
- * Their `.d.ts.map` siblings go with them by the same argument plus a stronger one — a declaration
- * map whose `.d.ts` is gone can be read by nothing at all.
- *
- * Source maps are conditional on {@link SOURCE_MAP_KEEP_SCOPES}. A `//# sourceMappingURL=` comment
- * pointing at a file that is not there is not an error in Node or Electron: the comment is only
- * consulted when something asks for a source position, and a miss degrades to the generated
- * position. It is how every `--omit=dev`-style install already behaves.
- *
- * @complexity O(1).
- */
-export function strippableReason({ relPath }: { relPath: string }, _optional = {}): "declaration" | "sourceMap" | undefined {
-  const name = path.posix.basename(relPath);
-  if (DECLARATION_PATTERN.test(name)) return "declaration";
-  if (!name.endsWith(".map")) return undefined;
-  // `split` always returns a first segment, even when the path contains no separator.
-  return SOURCE_MAP_KEEP_SCOPES.has(relPath.split("/", 1).join("")) ? undefined : "sourceMap";
-}
-
 /** Deletes every file under `modulesDir` that {@link strippableReason} condemns, tallying by reason.
  *  @complexity O(n) in entries walked. */
 function stripGeneratedFiles({ modulesDir, tally }: { modulesDir: string; tally: StripTally }, _optional = {}): void {
@@ -246,7 +214,7 @@ function stripGeneratedFiles({ modulesDir, tally }: { modulesDir: string; tally:
         walk({ dir: full });
         continue;
       }
-      const reason = strippableReason({ relPath: path.relative(modulesDir, full).split(path.sep).join("/") });
+      const reason = strippableReason({ relPath: path.relative(modulesDir, full).split(path.sep).join("/"), keepScopes: SOURCE_MAP_KEEP_SCOPES });
       if (reason !== undefined) {
         tally.bytes += diskBytes({ absolutePath: full, fs: packagingFs });
         tally[reason] += 1;
@@ -297,42 +265,6 @@ export function stripNonRuntimeFiles({ outDir }: { outDir: string }): StripTally
   stripCoverageReports({ modulesDir, tally });
   stripGeneratedFiles({ modulesDir, tally });
   return tally;
-}
-
-/**
- * The platform half of every prebuildify-style tag seen in the staged tree, plus the other values
- * `process.platform` can take. A `prebuilds/` entry whose prefix is not in here is left ALONE — see
- * {@link prebuildTarget} for why an unrecognized shape must never be read as "wrong architecture".
- */
-const PREBUILD_PLATFORMS = new Set(["aix", "android", "darwin", "freebsd", "linux", "linuxmusl", "openbsd", "sunos", "win32"]);
-
-/**
- * The `{platform, arch}` a `prebuilds/` entry was built for, or `undefined` when its name is not a
- * `<platform>-<arch>` tag this code recognizes.
- *
- * Both layouts in the payload share the tag: `better-sqlite3/prebuilds/darwin-x64.node` (a file,
- * resolved by `lib/binding.js:44` as `` `${target}.node` ``) and `argon2/prebuilds/darwin-x64/`
- * (a directory, resolved by `node-gyp-build`).
- *
- * `architectures` is a LIST because prebuildify writes a multi-architecture binary as one tag joined
- * by `+` — `darwin-x64+arm64` — and `node-gyp-build`'s own `parseTuple` splits it the same way
- * (`arr[1].split('+')`) before asking `architectures.includes(arch)`. Reading that as the single
- * arch `"x64+arm64"` would match no target and DELETE a binary that serves every one of them.
- *
- * `undefined` is the fail-safe answer. A future package naming its prebuilds differently
- * (`node-v127-darwin-x64`, say) must be kept whole rather than misread as a mismatch and deleted —
- * the pruner may only remove what it can positively identify as built for somewhere else.
- *
- * @complexity O(1).
- */
-export function prebuildTarget({ entryName }: { entryName: string }, _optional = {}): PrebuildBuilt | undefined {
-  const tag = entryName.endsWith(".node") ? entryName.slice(0, -".node".length) : entryName;
-  const split = tag.indexOf("-");
-  if (split <= 0) return undefined;
-  const platform = tag.slice(0, split);
-  const architectures = tag.slice(split + 1).split("+");
-  if (!PREBUILD_PLATFORMS.has(platform) || !architectures.every(Boolean)) return undefined;
-  return { platform, architectures };
 }
 
 /**
@@ -445,37 +377,6 @@ interface StageBundledNpmResult {
   bytes: number;
 }
 
-/**
- * Hex prefixes of the first 4 bytes of a Mach-O (32/64-bit, either byte order), ELF, or PE ("MZ")
- * binary — see `plan-desktop-bundled-npx-2026-09-24.md` §5 and §6 S5. npm ships no compiled
- * binaries today (verified: `file` over all ~1,962 files); this is the guard that makes a FUTURE
- * npm version that adds one fail the build loudly instead of shipping unsigned inside
- * `Contents/Resources/` (which carries no per-file code signature of its own).
- */
-export const NATIVE_BINARY_MAGIC_HEX_PREFIXES = ["feedface", "feedfacf", "cafebabe", "cefaedfe", "cffaedfe", "7f454c46", "4d5a"];
-
-/**
- * Whether `filePath`'s first 4 bytes match a known native-binary magic number.
- *
- * A file shorter than 4 bytes cannot carry any of these magics (all are exactly 4 bytes, except
- * PE's 2-byte "MZ", which still needs at least those 2), so it reads as `false` rather than
- * throwing on a short read.
- *
- * @complexity O(1) — reads at most 4 bytes.
- */
-export function hasNativeBinaryMagic({ filePath }: { filePath: string }, _optional = {}): boolean {
-  const fd = openSync(filePath, "r");
-  let hex: string;
-  try {
-    const buf = Buffer.alloc(4);
-    const bytesRead = readSync(fd, buf, 0, 4, 0);
-    hex = buf.subarray(0, bytesRead).toString("hex");
-  } finally {
-    closeSync(fd);
-  }
-  return NATIVE_BINARY_MAGIC_HEX_PREFIXES.some((prefix) => hex.startsWith(prefix));
-}
-
 /** Directory names {@link stageBundledNpm} drops wholesale, at any depth — npm's own `docs/` and
  *  `man/`, neither of which the packaged app ever reads. Checked at every level, not only the npm
  *  root, since some of npm's bundled dependencies ship their own `docs/`/`man/` too. */
@@ -491,7 +392,7 @@ function isNpmStagingDrop({ absPath, isDirectory }: { absPath: string; isDirecto
 }
 
 /** Throws naming the first file under `dir` whose first 4 bytes match a native-binary magic
- *  number, relative to `root` — see {@link hasNativeBinaryMagic}.
+ *  number, relative to `root`. The adapter reads at most four bytes and always closes the file.
  *  @complexity O(n) in files walked. */
 function assertNoNativeBinaries({ root }: { root: string }, { dir = root }: { dir?: string } = {}): void {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -500,7 +401,7 @@ function assertNoNativeBinaries({ root }: { root: string }, { dir = root }: { di
       assertNoNativeBinaries({ root }, { dir: full });
       continue;
     }
-    if (entry.isFile() && hasNativeBinaryMagic({ filePath: full })) {
+    if (entry.isFile() && hasNativeBinaryMagic({ bytes: packagingFs.readPrefix!({ path: full, maxBytes: 4 }) })) {
       throw new Error(
         `stageBundledNpm: ${path.relative(root, full)} starts with native-binary (Mach-O/ELF/PE) magic bytes. npm is ` +
           `expected to ship no compiled binaries — files under Contents/Resources carry no per-file code signature, ` +

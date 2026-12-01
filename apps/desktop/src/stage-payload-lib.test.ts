@@ -13,7 +13,7 @@
  * assertion an EXACT equality — never "greater than 0" or "changed" — without depending on which
  * millisecond values happen to survive the round trip on this filesystem.
  */
-import { createNodePackagingFilesystem, stagePayloadFiles, diskBytes, resolveTargets } from "@jini-ai/devops/packaging/electron";
+import { createNodePackagingFilesystem, stagePayloadFiles, diskBytes, resolveTargets, prebuildTarget, strippableReason, hasNativeBinaryMagic } from "@jini-ai/devops/packaging/electron";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -26,17 +26,15 @@ import {
   assertClosureComplete,
   declaredDependencies,
   STAGED_SHELLS,
+  SOURCE_MAP_KEEP_SCOPES,
   ensurePtyHelpersExecutable,
   findPackageDir,
-  hasNativeBinaryMagic,
   installElectronDist,
   newestMtime,
-  prebuildTarget,
   pruneNativePrebuilds,
   stageBundledNpm,
   stageDir,
   stageTransitiveDependencies,
-  strippableReason,
   stripNonRuntimeFiles,
 } from "./stage-payload-lib.ts";
 
@@ -454,35 +452,35 @@ function writeStagedFiles(outDir: string, files: readonly string[]): string {
   return modulesDir;
 }
 
-const survives = (relative: string) => strippableReason({ relPath: relative }) === undefined;
+const survives = (relative: string) => strippableReason({ keepScopes: SOURCE_MAP_KEEP_SCOPES, relPath: relative }) === undefined;
 
 test("strippableReason: every declaration extension is condemned, in any scope", () => {
-  assert.equal(strippableReason({ relPath: "drizzle-orm/index.d.ts" }), "declaration");
-  assert.equal(strippableReason({ relPath: "drizzle-orm/index.d.mts" }), "declaration");
-  assert.equal(strippableReason({ relPath: "drizzle-orm/index.d.cts" }), "declaration");
+  assert.equal(strippableReason({ keepScopes: SOURCE_MAP_KEEP_SCOPES, relPath: "drizzle-orm/index.d.ts" }), "declaration");
+  assert.equal(strippableReason({ keepScopes: SOURCE_MAP_KEEP_SCOPES, relPath: "drizzle-orm/index.d.mts" }), "declaration");
+  assert.equal(strippableReason({ keepScopes: SOURCE_MAP_KEEP_SCOPES, relPath: "drizzle-orm/index.d.cts" }), "declaration");
   // First-party too: the keep-list is about source maps, not declarations. Nothing reads a .d.ts at runtime.
-  assert.equal(strippableReason({ relPath: "@jini-ai/ui/dist/index.d.ts" }), "declaration");
+  assert.equal(strippableReason({ keepScopes: SOURCE_MAP_KEEP_SCOPES, relPath: "@jini-ai/ui/dist/index.d.ts" }), "declaration");
 });
 
 test("strippableReason: a .d.ts.map goes with the declaration it serves, even under a kept scope", () => {
   // Ordering matters -- the declaration rule has to win over the source-map keep-list, or 10k
   // declaration maps would survive with nothing left for them to map.
-  assert.equal(strippableReason({ relPath: "@jini-ai/ui/dist/index.d.ts.map" }), "declaration");
-  assert.equal(strippableReason({ relPath: "drizzle-orm/index.d.ts.map" }), "declaration");
+  assert.equal(strippableReason({ keepScopes: SOURCE_MAP_KEEP_SCOPES, relPath: "@jini-ai/ui/dist/index.d.ts.map" }), "declaration");
+  assert.equal(strippableReason({ keepScopes: SOURCE_MAP_KEEP_SCOPES, relPath: "drizzle-orm/index.d.ts.map" }), "declaration");
 });
 
 test("strippableReason: third-party source maps go, @jini-ai source maps stay", () => {
-  assert.equal(strippableReason({ relPath: "drizzle-orm/index.js.map" }), "sourceMap");
-  assert.equal(strippableReason({ relPath: "recharts/lib/chart/LineChart.js.map" }), "sourceMap");
-  assert.equal(strippableReason({ relPath: "@jini-ai/ui/dist/index.js.map" }), undefined);
-  assert.equal(strippableReason({ relPath: "@jini-ai/agent-runtime/dist/deep/nested/run.js.map" }), undefined);
+  assert.equal(strippableReason({ keepScopes: SOURCE_MAP_KEEP_SCOPES, relPath: "drizzle-orm/index.js.map" }), "sourceMap");
+  assert.equal(strippableReason({ keepScopes: SOURCE_MAP_KEEP_SCOPES, relPath: "recharts/lib/chart/LineChart.js.map" }), "sourceMap");
+  assert.equal(strippableReason({ keepScopes: SOURCE_MAP_KEEP_SCOPES, relPath: "@jini-ai/ui/dist/index.js.map" }), undefined);
+  assert.equal(strippableReason({ keepScopes: SOURCE_MAP_KEEP_SCOPES, relPath: "@jini-ai/agent-runtime/dist/deep/nested/run.js.map" }), undefined);
 });
 
 test("strippableReason: the keep-list matches the scope, not a prefix of it", () => {
-  assert.equal(strippableReason({ relPath: "@jini-ai-fork/ui/dist/index.js.map" }), "sourceMap");
-  assert.equal(strippableReason({ relPath: "jini-ai/dist/index.js.map" }), "sourceMap");
+  assert.equal(strippableReason({ keepScopes: SOURCE_MAP_KEEP_SCOPES, relPath: "@jini-ai-fork/ui/dist/index.js.map" }), "sourceMap");
+  assert.equal(strippableReason({ keepScopes: SOURCE_MAP_KEEP_SCOPES, relPath: "jini-ai/dist/index.js.map" }), "sourceMap");
   // A kept package's own nested copy of a third-party one is NOT first-party source.
-  assert.equal(strippableReason({ relPath: "es-toolkit/node_modules/@jini-ai/x/index.js.map" }), "sourceMap");
+  assert.equal(strippableReason({ keepScopes: SOURCE_MAP_KEEP_SCOPES, relPath: "es-toolkit/node_modules/@jini-ai/x/index.js.map" }), "sourceMap");
 });
 
 test("strippableReason: executable code and data survive, including near-miss names", () => {
@@ -811,7 +809,7 @@ test("hasNativeBinaryMagic: true for each recognized Mach-O/ELF/PE magic", () =>
   const dir = tempDir();
   for (const hex of ["feedface", "feedfacf", "cafebabe", "cefaedfe", "cffaedfe", "7f454c46", "4d5a90"]) {
     const file = writeMagicFixture(dir, `bin-${hex}`, hex);
-    assert.equal(hasNativeBinaryMagic({ filePath: file }), true, `expected ${hex} to be recognized as a native binary`);
+    assert.equal(hasNativeBinaryMagic({ bytes: packagingFs.readPrefix!({ path: file, maxBytes: 4 }) }), true, `expected ${hex} to be recognized as a native binary`);
   }
 });
 
@@ -819,14 +817,14 @@ test("hasNativeBinaryMagic: false for ordinary JS text", () => {
   const dir = tempDir();
   const file = path.join(dir, "index.js");
   fs.writeFileSync(file, "module.exports = () => 1;\n");
-  assert.equal(hasNativeBinaryMagic({ filePath: file }), false);
+  assert.equal(hasNativeBinaryMagic({ bytes: packagingFs.readPrefix!({ path: file, maxBytes: 4 }) }), false);
 });
 
 test("hasNativeBinaryMagic: false for a file shorter than 4 bytes", () => {
   const dir = tempDir();
   const file = path.join(dir, "tiny");
   fs.writeFileSync(file, Buffer.from("ab", "hex"));
-  assert.equal(hasNativeBinaryMagic({ filePath: file }), false);
+  assert.equal(hasNativeBinaryMagic({ bytes: packagingFs.readPrefix!({ path: file, maxBytes: 4 }) }), false);
 });
 
 // --- stageBundledNpm ---------------------------------------------------------------------------
