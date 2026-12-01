@@ -26,13 +26,11 @@ import { asyncRoute } from "../../../../../platform/express/async-route.js";
  * the lookup (`resolveMediaRendition` never sees them).
  *
  * This file also owns a second, separate public route (2026-08-24, video/embed capability):
- * `GET /m/{assetId}/original` — see {@link registerMediaOriginalVideoRoute}'s own doc for why
- * video needs a route that bypasses the transform pipeline above entirely, rather than a new
- * `TransformFormat`. Two path segments after `/m/`, never three, so it can never collide with the
- * `{transformName}.v{version}/{slug}.{ext}` shape above regardless of registration order.
+ * `GET /m/{assetId}/original` serves the source video directly. Its path has one fewer segment
+ * than the rendition path, so Express can distinguish them regardless of registration order.
  */
 
-const sendMediaRenditionResult = ({ deps }: { deps: MediaRenditionRouteDeps }, _optional = {}) => createPublicMediaHandlers({
+const bindPublicMediaHandlers = ({ deps }: { deps: MediaRenditionRouteDeps }, _optional = {}) => createPublicMediaHandlers({
   deps: {
     get workspaceId() { return deps.workspaceId; },
     rendition: { get mediaRepo() { return deps.mediaRepo; }, get blobRepo() { return deps.assetBlobRepo; }, get renditionRepo() { return deps.assetRenditionRepo; },
@@ -61,12 +59,10 @@ const sendMediaRenditionResult = ({ deps }: { deps: MediaRenditionRouteDeps }, _
   sendMediaOriginalTrashed: ({ response }) => sendMediaOriginalTrashed({ res: response }), writeMediaOriginalReply: ({ response, reply }) => writeMediaOriginalReply({ res: response, reply }),
 });
 
-export const registerMediaRenditionRoute: MediaRenditionRouteRegistrar = ({ app, deps }, _options = {}) =>
-  (({ rendition }) => void app.get(rendition.path, asyncRoute({ handler: (req, res) => rendition.handle({ request: req, response: res, params: req.params,
-    ifNoneMatch: () => req.headers['if-none-match'], range: () => req.get('range') }) })))(sendMediaRenditionResult({ deps }));
-
-// Both URL generations use the same gate, byte sniffing and response headers. The suffix is
-// for static-host MIME inference; it never selects the live response's Content-Type.
-export const registerMediaOriginalVideoRoute: MediaRenditionRouteRegistrar = ({ app, deps }, _options = {}) =>
-  (({ original }) => void app.get(original.path, (req, res) => original.handle({ request: req, response: res, params: req.params,
-    ifNoneMatch: () => req.headers['if-none-match'], range: () => req.get('range') })))(sendMediaRenditionResult({ deps }));
+export const registerPublicMediaRoutes: MediaRenditionRouteRegistrar = ({ app, deps }, _options = {}) => {
+  const { rendition, original } = bindPublicMediaHandlers({ deps });
+  app.get(rendition.path, asyncRoute({ handler: (req, res) => rendition.handle({ request: req, response: res, params: req.params,
+    ifNoneMatch: () => req.headers["if-none-match"], range: () => req.get("range") }) }));
+  app.get(original.path, (req, res) => original.handle({ request: req, response: res, params: req.params,
+    ifNoneMatch: () => req.headers["if-none-match"], range: () => req.get("range") }));
+};

@@ -19,22 +19,24 @@ import { resolveMediaTransformVersionsForRender, resolveMediaAssetMetadataForRen
 import { buildExtraHead } from "../extra-head.js";
 import { renderViaTemplate } from "../template-render.js";
 
-async function renderBarePage(deps: RouteDeps, post: PostRecord): Promise<string> {
-  return renderBarePostPage({ deps: {
+function postRenderPorts({ deps }: { deps: RouteDeps }, _optional = {}) {
+  return {
     resolveSiteTitleForRender: () => resolveSiteTitleForRender(deps),
-    resolveWidgetsForRender: ({ theme }, optional) => resolveWidgetsForRender({ deps, theme }, optional),
-    resolveHtmlEmbedsForRender: ({ post }) => resolveHtmlEmbedsForRender({ deps, post }),
+    resolveHtmlEmbedsForRender: ({ post }: { post: PostRecord }) => resolveHtmlEmbedsForRender({ deps, post }),
     resolveMediaTransformVersionsForRender: () => resolveMediaTransformVersionsForRender(deps),
-    resolveMediaAssetMetadataForRender: ({ post }) => resolveMediaAssetMetadataForRender({ deps, post }),
-    buildExtraHead: (required) => buildExtraHead({ deps, ...required }),
-    get documentAssets() { return deps.documentAssets; },
-    renderBareEntryDocument,
-  }, post });
+    resolveMediaAssetMetadataForRender: ({ post }: { post: PostRecord }, optional: { listed?: readonly PostRecord[] } = {}) => resolveMediaAssetMetadataForRender({ deps, post }, optional),
+    buildExtraHead: (required: { route: "post"; siteTitle: string; post: PostRecord }) => buildExtraHead({ deps, ...required }),
+  };
 }
 
 export async function renderTemplateBranchIfEligible({ deps, theme, post, staticMenus, siteAssistantEnabled }: { deps: RouteDeps; /* `null` when the operator turned the theme off — see the early return at the top of the body. */ theme: DiscoveredTheme | null; post: PostRecord; staticMenus: StaticMenuMap | undefined; siteAssistantEnabled: SiteChatSelection }, { postPreviewsAccess }: { /* Post-previews marker (2026-09-03) — threaded straight through to `renderViaTemplate`'s own identically-shaped parameter; see that function's doc for the full rationale. */ postPreviewsAccess?: { resolver: MemberAccessResolver; context: MemberContext } } = {}): Promise<string | undefined> {
   return renderTemplateBranch({ post, theme, isBarePageChoice,
-    renderBarePostPage: ({ post }) => renderBarePage(deps, post),
+    renderBarePostPage: ({ post }) => renderBarePostPage({ post, deps: {
+      ...postRenderPorts({ deps }),
+      resolveWidgetsForRender: ({ theme }, optional) => resolveWidgetsForRender({ deps, theme }, optional),
+      get documentAssets() { return deps.documentAssets; },
+      renderBareEntryDocument,
+    } }),
     resolveTemplateBranchChoice: ({ post }) => resolveTemplateBranchChoice({ theme: theme!, post }),
     buildExtraHead: async ({ post }) => buildExtraHead({ deps, route: "post", siteTitle: await resolveSiteTitleForRender(deps), post }),
     renderViaTemplate: ({ post }, optional) => renderViaTemplate({ deps, theme: theme!, post, staticMenus }, { ...optional, siteAssistantEnabled, postPreviewsAccess }),
@@ -43,12 +45,8 @@ export async function renderTemplateBranchIfEligible({ deps, theme, post, static
 
 export async function renderGenericPostPage({ deps, theme, post, posts, siteAssistantEnabled }: { deps: RouteDeps; /* `null` when the operator turned the theme off — `renderSite` renders the page unstyled. */ theme: DiscoveredTheme | null; post: PostRecord; posts: PostRecord[]; siteAssistantEnabled: SiteChatSelection }, _optional = {}): Promise<string> {
   return renderGenericPage({ deps: {
-    resolveSiteTitleForRender: () => resolveSiteTitleForRender(deps),
+    ...postRenderPorts({ deps }),
     resolveWidgetsForRender: ({ post }) => resolveWidgetsForRender({ deps, theme }, { post }),
-    resolveHtmlEmbedsForRender: ({ post }) => resolveHtmlEmbedsForRender({ deps, post }),
-    resolveMediaTransformVersionsForRender: () => resolveMediaTransformVersionsForRender(deps),
-    resolveMediaAssetMetadataForRender: ({ post }, optional) => resolveMediaAssetMetadataForRender({ deps, post }, optional),
-    buildExtraHead: (required) => buildExtraHead({ deps, ...required }),
     resolveAssignedTermsForRender: ({ post }) => resolveAssignedTermsForRender({ deps, post }),
     resolveSiteTimeZoneForRender: () => resolveSiteTimeZoneForRender(deps),
     get documentAssets() { return deps.documentAssets; },

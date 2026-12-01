@@ -60,7 +60,7 @@ import type { FailureOptions } from "#src/server/inbound/shared/admin-failure";
 import { registerAdminMediaListRoute } from "#src/server/inbound/admin-http/routes/media/list";
 import { registerAdminMediaOriginalRoute } from "#src/server/inbound/admin-http/routes/media/original";
 import type { MediaProviderRouteDeps, MediaProviderRouteRegistrar, MediaRenditionRouteDeps, MediaRouteDeps, MediaRouteRegistrar } from "#src/server/inbound/admin-http/routes/media/deps";
-import { registerMediaOriginalVideoRoute, registerMediaRenditionRoute } from "#src/server/inbound/public-http/routes/site/media-rendition";
+import { registerPublicMediaRoutes } from "#src/server/inbound/public-http/routes/site/media-rendition";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 import { TRASH_RETENTION_DAYS } from "#src/server/runtime/composition/trash-retention";
 
@@ -88,12 +88,8 @@ import { TRASH_RETENTION_DAYS } from "#src/server/runtime/composition/trash-rete
  * relative to the catch-all, and its fixed `/m/` prefix never overlaps any other route class in
  * this app. See SPEC-034 for the full disclosure.
  *
- * `registerMediaOriginalVideoRoute` (`routes/site/media-rendition.ts`, 2026-08-24) is an 8th route:
- * public and unauthenticated like the rendition route immediately above, but serves a video asset's
- * ORIGINAL bytes directly rather than through the image-transform pipeline — see that function's
- * own doc for why video can't go through `resolveMediaRendition` at all. Registered after the
- * rendition route for readability (both are `/m/` routes); Express disambiguates them by path
- * segment count, not registration order, so this ordering is not load-bearing.
+ * `registerPublicMediaRoutes` mounts the original-video and rendition routes. The original-video
+ * route serves the source bytes and follows the rendition route in the Express stack.
  *
  * `ServerModuleHandle` factories receive already-built ports, per the ADR-046 Phase 3 convention
  * established by `modules/forms.ts`/`modules/integrations.ts` — this module does not construct
@@ -102,7 +98,7 @@ import { TRASH_RETENTION_DAYS } from "#src/server/runtime/composition/trash-rete
  *
  * 2026-09-03 member-gating sweep: the deps parameter widened from `MediaRouteDeps` alone to also
  * include `MediaRenditionRouteDeps`'s `postRepo`/member-repo fields, needed by
- * `registerMediaRenditionRoute`/`registerMediaOriginalVideoRoute` (see that type's own doc). No
+ * `registerPublicMediaRoutes` (see that type's own doc). No
  * new plumbing at the call site: `apps/website/src/server/runtime/composition/app.ts` already passes this factory the full `routeDeps`
  * object, which has carried `postRepo` and the three member repos since ADR-030.
  */
@@ -441,8 +437,7 @@ export function createMediaModule(
       registerAdminMediaDeleteRoute({ errors, app, deps });
       registerAdminMediaOriginalRoute({ errors, app, deps });
       registerAdminMediaTextRoute({ errors, app, deps });
-      registerMediaRenditionRoute({ app, deps });
-      registerMediaOriginalVideoRoute({ app, deps });
+      registerPublicMediaRoutes({ app, deps });
       registerAdminMediaProviderCatalogRoute({ errors, app, deps });
       registerAdminMediaGetProvidersRoute({ errors, app, deps });
       registerAdminMediaPutProvidersRoute({ errors, app, deps });

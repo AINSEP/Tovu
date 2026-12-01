@@ -1,7 +1,6 @@
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
-import { captureMemberSignedIn, observeMemberSignInFailure } from "./analytics.js";
-import { captureVisitorEvent } from "@jini-ai/analytics/site/visitor-analytics";
-import type { Express, Request } from "express";
+import { captureMemberSignInFailure, captureMemberSignedIn, observeMemberSignInFailure } from "./analytics.js";
+import type { Express } from "express";
 import { bindMemberOidcCallbackRoute, completeMemberOidcRouteOutcome, type MemberOidcCallbackRouteDeps } from "@jini-ai/cms/public-http/routes/members/oidc-callback";
 import {
   memberLoginCallbackUrl,
@@ -13,8 +12,8 @@ import { mountPublicRawRoute } from "#src/server/inbound/admin-http/admin-raw-ro
 import { checkMemberWorkspace, toPublicMembersWriteServiceDeps } from "./deps.js";
 import { MEMBER_AUTH_FAILURE, memberSessionCookie } from "./complete-sign-in.js";
 import { MEMBER_OIDC_BINDING_COOKIE, memberOidcContext, memberOidcCookieHeader, memberOidcErrorLocation,
-  memberOidcGetApp, memberOidcHeaders, memberOidcProviderId, MemberOidcCancelled, uniqueMemberCookie,
-  type MemberOidcRouteDeps } from "./oidc-deps.js";
+  memberOidcHeaders, memberOidcPreflightApp, memberOidcProviderId, MemberOidcCancelled, uniqueMemberCookie,
+  type MemberOidcHttpRequest, type MemberOidcRouteDeps } from "./oidc-deps.js";
 
 /**
  * @file Tovu's binding of the PUBLIC member OIDC callback route. The route itself is the Jini spec
@@ -29,17 +28,18 @@ import { MEMBER_OIDC_BINDING_COOKIE, memberOidcContext, memberOidcCookieHeader, 
  */
 export const registerMemberOidcCallbackRoute = ({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: MemberOidcRouteDeps }, _options = {}): void =>
   ((binding) => mountPublicRawRoute<MemberOidcCallbackRouteDeps>({ errors,
-    app: memberOidcGetApp({ app, deps: deps.members }), spec: binding.spec, deps: binding.deps, failure: MEMBER_AUTH_FAILURE, workspaceId: deps.members.workspaceId,
-  }, { requestDeps: ({ req, deps: base }) => binding.requestDeps({ request: req, deps: base }) }))(
-    bindMemberOidcCallbackRoute({
-      writeHeaders: (req: Request) => memberOidcHeaders({ res: req.res! }),
-      observe: req => observeMemberSignInFailure({ deps: deps.members, request: req, response: req.res!, method: "oidc" }),
-      check: req => checkMemberWorkspace({ req, res: req.res!, deps: deps.members }),
+    app: memberOidcPreflightApp({ app, method: binding.spec.method, preflight: binding.preflight }),
+    spec: binding.spec, deps: binding.deps, failure: MEMBER_AUTH_FAILURE, workspaceId: deps.members.workspaceId,
+  }, { requestDeps: ({ req, res, deps: base }) => binding.requestDeps({ request: { req, res }, deps: base }) }))(
+    bindMemberOidcCallbackRoute<MemberOidcHttpRequest>({
+      writeHeaders: memberOidcHeaders,
+      observe: ({ req, res }) => observeMemberSignInFailure({ deps: deps.members, request: req, response: res, method: "oidc" }),
+      check: ({ req, res }) => checkMemberWorkspace({ req, res, deps: deps.members }),
       deps: {
         ipLimiter: { check: input => deps.members.magicLinkCompleteAttemptLimiter.check(input) }, flowCookie: input => memberOidcCookieHeader(input),
         errorLocation: ({ error }) => memberOidcErrorLocation({ error }), signedInLocation: "/account",
       },
-      requestDeps: ({ request: req, deps: base }) => ({ ...base,
+      requestDeps: ({ request: { req }, deps: base }) => ({ ...base,
         callbackUrl: () => memberLoginCallbackUrl({ origin: deps.protocol.origin, workspaceId: deps.members.workspaceId, providerId: memberOidcProviderId({ req }) }),
         complete: () => completeMemberOidcRouteOutcome({
           readContext: () => memberOidcContext({ req, deps: deps.members }), readBrowserBinding: () => uniqueMemberCookie({ req, name: MEMBER_OIDC_BINDING_COOKIE }) ?? "",
@@ -54,7 +54,7 @@ export const registerMemberOidcCallbackRoute = ({ errors, app, deps }: { errors:
           sessionCookie: result => memberSessionCookie({ rawToken: result.rawSessionToken, expiresAtIso: result.session.expiresAt }),
           announce: result => captureMemberSignedIn({ deps: deps.members, request: req, result, method: "oidc", workspaceId: deps.members.workspaceId }),
         }),
-        onFailed: () => void captureVisitorEvent({ deps: deps.members, request: req, name: "member_sign_in_failed", properties: { method: "oidc", realm: "member", reasonClass: "authentication_failed" } }),
+        onFailed: () => captureMemberSignInFailure({ deps: deps.members, request: req, method: "oidc" }),
       }),
     })
   );
