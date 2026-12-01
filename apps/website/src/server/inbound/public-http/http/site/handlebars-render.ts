@@ -6,7 +6,7 @@ import type { SiteRenderContext } from "@jini-ai/cms/public-http/http/site/rende
 import { renderBlockSeam } from "./render/blocks.js";
 import { buildTemplateRenderData } from "./render/template-render-data.js";
 import type { SandboxRenderResult } from "@jini-ai/sandbox/node-worker";
-import { readSandboxRenderInput } from "./sandbox-render-input.js";
+import type { SandboxRenderInput } from "./worker-sandbox.js";
 
 /**
  * @file The Handlebars environment and the render logic `handlebars-worker.ts` runs (ADR-020
@@ -124,6 +124,15 @@ const RUNTIME_OPTIONS = {
   allowProtoMethodsByDefault: false,
 } as const;
 
+function isHandlebarsWorkerInput(value: unknown): value is SandboxRenderInput {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { source?: unknown }).source === "string" &&
+    typeof (value as { ctx?: unknown }).ctx === "object"
+  );
+}
+
 /**
  * Run one sandboxed Handlebars render from the worker's `workerData`. Never touches `parentPort`,
  * so `handlebars-worker.ts` stays a thin message shim and this logic is importable (and measurable)
@@ -138,11 +147,10 @@ export function runHandlebarsRender(
   { workerData }: { workerData: unknown },
   { lint = (source: string) => lintHandlebarsTemplate({ source }) }: { lint?: (source: string) => string[] } = {},
 ): SandboxRenderResult {
-  const input = readSandboxRenderInput({ workerData });
-  if (!input) {
+  if (!isHandlebarsWorkerInput(workerData)) {
     return { ok: false, error: "handlebars-worker received malformed workerData" };
   }
-  const { source, ctx } = input;
+  const { source, ctx } = workerData;
 
   // Defensive re-check (belt-and-suspenders): `loadTheme()` already linted this
   // source at discovery time; re-lint here in case the file changed on disk

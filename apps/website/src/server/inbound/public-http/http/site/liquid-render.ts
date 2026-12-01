@@ -7,7 +7,7 @@ import type { SiteRenderContext } from "@jini-ai/cms/public-http/http/site/rende
 import { renderBlockSeam } from "./render/blocks.js";
 import { buildTemplateRenderData } from "./render/template-render-data.js";
 import type { SandboxRenderResult } from "@jini-ai/sandbox/node-worker";
-import { readSandboxRenderInput } from "./sandbox-render-input.js";
+import type { SandboxRenderInput } from "./worker-sandbox.js";
 
 /**
  * @file The Liquid engine and the render logic `liquid-worker.ts` runs (ADR-020 Tier 2). Split out
@@ -113,6 +113,15 @@ function buildLiquidData(ctx: SiteRenderContext): Record<string, unknown> {
   return { ...buildTemplateRenderData(ctx), [RENDER_CTX_KEY]: ctx };
 }
 
+function isLiquidWorkerInput(value: unknown): value is SandboxRenderInput {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { source?: unknown }).source === "string" &&
+    typeof (value as { ctx?: unknown }).ctx === "object"
+  );
+}
+
 /**
  * Run one sandboxed Liquid render from the worker's `workerData`, with a fresh engine per render.
  * Never touches `parentPort`, so `liquid-worker.ts` stays a thin message shim and this logic is
@@ -122,11 +131,10 @@ function buildLiquidData(ctx: SiteRenderContext): Record<string, unknown> {
  * @complexity O(n) in template size plus the render itself (bounded by the engine's DoS limits).
  */
 export function runLiquidRender({ workerData }: { workerData: unknown }): SandboxRenderResult {
-  const input = readSandboxRenderInput({ workerData });
-  if (!input) {
+  if (!isLiquidWorkerInput(workerData)) {
     return { ok: false, error: "liquid-worker received malformed workerData" };
   }
-  const { source, ctx } = input;
+  const { source, ctx } = workerData;
 
   // Defensive re-check (belt-and-suspenders): `loadTheme()` already linted
   // this source at discovery time; re-lint unconditionally here in case the
