@@ -21,18 +21,38 @@ const READ_LIKE_OPENING = /^(Reads|Lists|Gets|Tests|Checks|Reports)\b/;
 const FULL_GATEWAY_CLAUSE = "(needs the full gateway: it can store data)";
 const WEBSITE_SRC = fileURLToPath(new URL("../../", import.meta.url));
 
-const firstSentence = (text: string): string => text.split(/(?<=\.)\s/)[0] ?? "";
+// String.split always returns a first element, including for an empty string.
+const firstSentence = (text: string): string => text.split(/(?<=\.)\s/)[0]!;
 
 async function listedDescriptors(): Promise<readonly Descriptor[]> {
   const { registry } = await realToolCatalog();
   return registry.list({}) as readonly Descriptor[];
 }
 
+function readWordingOffenders({ descriptors }: { descriptors: readonly Descriptor[] }, _optional = {}): string[] {
+  // Matching a read-like opening guarantees a nonempty description in the later stages.
+  return descriptors
+    .filter(d => d.readOnly !== true && READ_LIKE_OPENING.test(d.description ?? "") && !firstSentence(d.description!).includes(FULL_GATEWAY_CLAUSE))
+    .map(d => `${d.id}: ${d.description!.slice(0, 70)}`);
+}
+
+test("the wording guard detects misleading writes and accepts honest read and write descriptions", () => {
+  const descriptors: Descriptor[] = [
+    { id: "read", readOnly: true, description: "Reads saved entries." },
+    { id: "write", readOnly: false, description: "Publishes entries." },
+    { id: "honest", readOnly: false, description: "Reads entries (needs the full gateway: it can store data). More detail." },
+    { id: "missing", readOnly: false },
+    { id: "misleading", readOnly: false, description: "Reads private entries." },
+    { id: "late-clause", readOnly: false, description: "Checks entries. (needs the full gateway: it can store data)" },
+  ];
+  assert.deepEqual(readWordingOffenders({ descriptors }), [
+    "misleading: Reads private entries.",
+    "late-clause: Checks entries. (needs the full gateway: it can store data)",
+  ]);
+});
+
 test("a write-class tool never opens like a pure read unless its first sentence names the full gateway", async () => {
-  const offenders = (await listedDescriptors())
-    .filter(d => d.readOnly !== true && READ_LIKE_OPENING.test(d.description ?? "") && !firstSentence(d.description ?? "").includes(FULL_GATEWAY_CLAUSE))
-    .map(d => `${d.id}: ${(d.description ?? "").slice(0, 70)}`);
-  assert.deepEqual(offenders, []);
+  assert.deepEqual(readWordingOffenders({ descriptors: await listedDescriptors() }), []);
 });
 
 test("the three external MCP tools that store a refreshed grant carry the clause and stay writes", async () => {
@@ -46,14 +66,35 @@ test("the three external MCP tools that store a refreshed grant carry the clause
   }
 });
 
-test("approval class and the read-only flag agree for every registered tool", async () => {
+function approvalMismatches({ descriptors }: { descriptors: readonly Descriptor[] }, _optional = {}): string[] {
   const mismatches: string[] = [];
-  for (const d of await listedDescriptors()) {
+  for (const d of descriptors) {
     const approvalClass = d.metadata?.approval?.class;
     if (approvalClass === "read" && d.readOnly !== true) mismatches.push(`${d.id}: approval.class is read but readOnly is ${String(d.readOnly)}`);
     if (d.readOnly === true && approvalClass !== undefined && approvalClass !== "read") mismatches.push(`${d.id}: readOnly is true but approval.class is ${approvalClass}`);
   }
-  assert.deepEqual(mismatches, []);
+  return mismatches;
+}
+
+test("the approval guard reports both mismatch directions without flagging consistent declarations", () => {
+  assert.deepEqual(approvalMismatches({ descriptors: [
+    { id: "read", readOnly: true, metadata: { approval: { class: "read" } } },
+    { id: "write", readOnly: false, metadata: { approval: { class: "edit" } } },
+    { id: "legacy", readOnly: true },
+    { id: "no-approval", readOnly: true, metadata: {} },
+    { id: "no-class", readOnly: true, metadata: { approval: {} } },
+    { id: "write-as-read", readOnly: false, metadata: { approval: { class: "read" } } },
+    { id: "missing-flag", metadata: { approval: { class: "read" } } },
+    { id: "read-as-edit", readOnly: true, metadata: { approval: { class: "edit" } } },
+  ] }), [
+    "write-as-read: approval.class is read but readOnly is false",
+    "missing-flag: approval.class is read but readOnly is undefined",
+    "read-as-edit: readOnly is true but approval.class is edit",
+  ]);
+});
+
+test("approval class and the read-only flag agree for every registered tool", async () => {
+  assert.deepEqual(approvalMismatches({ descriptors: await listedDescriptors() }), []);
 });
 
 /**

@@ -29,13 +29,18 @@ test('tool_gaps_list without audit storage fails with a clear error for the owne
   assert.match(String(result.error), /Tool gap audit storage is unavailable\./);
 });
 
-test('the handler re-checks ownership even when reached without the registry policy', async () => {
+test('the handler re-checks ownership and allows an owner read after refusing another admin', async () => {
   let reads = 0;
+  const scopes: unknown[] = [];
   const [registration] = buildToolGapsRegistrations({ workspaceId: 'w', ownerPrincipalId: Promise.resolve('owner'),
-    toolGaps: { list: async () => { reads++; return []; } } });
+    toolGaps: { list: async (required, optional) => { reads++; scopes.push([required, optional]); return []; } } });
   await assert.rejects(registration!.handler({ executionId: 'e', principal: { id: 'admin' }, run: { id: 'r' }, input: {}, signal: new AbortController().signal }),
     { name: 'ToolInputError', message: 'Only the owner can read tool gaps.' });
   assert.equal(reads, 0);
+  const result = await registration!.handler({ executionId: 'owner-e', principal: { id: 'owner' }, run: { id: 'r' }, input: {}, signal: new AbortController().signal });
+  assert.deepEqual(result, { entries: [] });
+  assert.equal(reads, 1, 'a refused caller must not poison subsequent owner reads');
+  assert.deepEqual(scopes, [[{ workspaceId: 'w', principalId: 'owner' }, {}]]);
 });
 
 test('the owner audit read uses the exact workspace and principal scope', async () => {

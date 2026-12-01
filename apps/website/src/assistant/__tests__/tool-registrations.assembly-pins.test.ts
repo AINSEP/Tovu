@@ -9,6 +9,7 @@ import type { DevRestartPort } from "@jini-ai/core/contracts/site/dev-supervisor
 import { devRestartPortFromEnv } from "../../platform/dev-supervisor/index.js";
 import { toAssistantRegistryDeps } from "./fixtures/registry-deps.js";
 import { buildAssistantToolRegistrations, type AssistantToolRegistryDeps } from "../tool-registrations.js";
+import { executeRegisteredTool } from "./fixtures/execute-registered-tool.js";
 import type { AssistantToolContributions, ToolContributor, DerivedToolContributor } from "../tool-registrations.js";
 import type { AssistantPermanentDeletesPolicy } from "@jini-ai/core/contracts/site/headless-assistant-permanent-deletes-policy";
 
@@ -23,7 +24,7 @@ function registration({ id }: { id: string }, _optional = {}): ToolRegistration 
   return {
     descriptor: { id, description: id, inputSchema: { type: "object", properties: {} },
       metadata: { approval: { class: "read", confirmation: "direct" } } },
-    handler: async () => ({ ok: true }), policy: { authorize: () => "allow" },
+    handler: async () => ({ toolId: id }), policy: { authorize: () => "allow" },
   };
 }
 
@@ -82,6 +83,24 @@ test("derived passes see the same domain-only snapshot and preserve registration
   assert.deepEqual(snapshots[0]!.slice(-2), [first, second]);
   assert.ok(!snapshots[0]!.some(tool => tool.descriptor.id.startsWith("pin_derived")));
   assert.deepEqual(result.slice(-4).map(tool => tool.descriptor.id), ["pin_first", "pin_second", "pin_derived_one", "pin_derived_two"]);
+});
+
+test("assembled domain and derived tools execute their own contributed handlers", async () => {
+  const catalog = contributions({});
+  catalog.contributors.register({ contribution: { domain: "execution-domain", risk: new Map(),
+    build: () => [registration({ id: "pin_domain_execution" })] } });
+  catalog.derivedContributors.register({ contribution: { domain: "execution-derived", risk: new Map(),
+    derive: () => [registration({ id: "pin_derived_execution" })] } });
+  const assembled = buildAssistantToolRegistrations(deps({}), { options: {
+    contributions: catalog, includeContentReadCollapse: false,
+  } });
+  for (const id of ["pin_domain_execution", "pin_derived_execution"]) {
+    const tool = assembled.find(candidate => candidate.descriptor.id === id);
+    assert.ok(tool, `${id} must be assembled`);
+    const result = await executeRegisteredTool({ registration: tool, input: {} });
+    assert.equal(result.status, "completed");
+    assert.deepEqual(result.output, { toolId: id });
+  }
 });
 
 const fakeRestart: DevRestartPort = { requestRestart: () => undefined };

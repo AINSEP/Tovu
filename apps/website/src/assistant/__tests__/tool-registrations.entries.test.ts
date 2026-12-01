@@ -135,12 +135,6 @@ test("every wired Entries registration publishes its catalog entry's inputSchema
   const { deps } = fakeRouteDeps();
   // Compare the source catalog before the host read-id projection; contracts.test.ts checks that projection.
   for (const [id, registration] of entriesRegistrations(deps, false)) {
-    // A `content_read.*` card's catalog entry lives in assistant/content-read-tool.ts, not this
-    // domain's own static catalog, so `catalogEntry(id)` has nothing to cross-check it against.
-    // Not a coverage gap: `deriveContentReadRegistrations` runs the IDENTICAL
-    // `buildDomainRegistrations` gate against its OWN catalog at construction time, and this
-    // file could not have built its registrations at all had that thrown.
-    if (id === "content_read.collection_entry") continue;
     assert.ok(registration.descriptor.inputSchema, `${id} must publish an inputSchema`);
     assert.deepEqual(registration.descriptor.inputSchema, publishedCatalogDescriptor({ registration, entry: catalogEntry(id) }).inputSchema, `${id}'s published schema must be its catalog entry's`);
     assert.equal(registration.descriptor.description, publishedCatalogDescriptor({ registration, entry: catalogEntry(id) }).description);

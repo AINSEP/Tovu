@@ -283,6 +283,10 @@ for (const [toolId, spec] of Object.entries(MODERATION_TOOLS)) {
     assert.equal(order[0], 'authorize', `unexpected read order: ${order.join(', ')}`);
     assert.ok(order.includes('moderate'));
     assert.ok(order.every((entry, index) => entry !== 'read' || order.indexOf('authorize') < index));
+    const stored = await commentRepo.findById({ workspaceId: WORKSPACE_ID, id: 'comment-1' });
+    assert.ok(stored, 'the moderated comment must remain readable');
+    assert.equal(stored.status, spec.toStatus);
+    assert.equal(stored.version, 2);
   });
 
   test(`${toolId}: a denied principal is refused with COMMENTS_FORBIDDEN and the comment is left unchanged`, async () => {
