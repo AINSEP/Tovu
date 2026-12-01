@@ -30,11 +30,9 @@ import { type AgentToolDefinition } from "@jini-ai/core";
 import { getRedirectsAgentToolCatalog } from "@jini-ai/cms/redirects";
 import { redirectMatcher } from "@jini-ai/cms/redirects";
 import type { RedirectDbHandle } from "@jini-ai/cms/redirects/sql";
-import { InMemoryRedirectRepo } from "@jini-ai/cms/redirects";
+import { InMemoryRedirectRepo, RedirectHitSinkImpl } from "@jini-ai/cms/redirects";
 import { isNeverInTrash, removeVia, restoreVia } from "../../features/redirects/__tests__/remove-redirect-double.js";
 import type { RedirectsWriteDeps } from "@jini-ai/cms/redirects";
-import type { RedirectHitStats } from "@jini-ai/cms/redirects";
-import type { RedirectHitSink } from "@jini-ai/cms/redirects";
 import { assertRiskMetadataIsWirable } from "../tool-registrations.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 
@@ -43,9 +41,14 @@ import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content
 import { toolMetadata as redirectsToolMetadata } from "@jini-ai/core/tool-metadata/redirects";
 import { publishedCatalogDescriptor } from "./fixtures/published-catalog-descriptor.js";
 
+// Both registries use the same domain identity; an empty derived registry needs no separate selector.
+function contributionDomain({ contribution }: { contribution: { readonly domain: string } }, _optional = {}): string {
+  return contribution.domain;
+}
+
 const contributions = {
-  contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedToolContributor }) => contribution.domain }),
-  derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedDerivedToolContributor }) => contribution.domain }),
+  contributors: createContributionRegistry<OwnedToolContributor, string>({ keyOf: contributionDomain }),
+  derivedContributors: createContributionRegistry<OwnedDerivedToolContributor, string>({ keyOf: contributionDomain }),
 };
 
 
@@ -56,22 +59,6 @@ contributions.contributors.register({ contribution: contributeRedirectsTools({ t
 const WORKSPACE_ID = "ws-redirects-tools";
 const PRINCIPAL_ID = "principal-under-test";
 const NOW = "2026-07-29T00:00:00.000Z";
-
-function fakeHitSink(): RedirectHitSink {
-  const stats = new Map<string, RedirectHitStats>();
-  return {
-    async record(required) {
-      const existing = stats.get(required.redirectId);
-      stats.set(required.redirectId, { redirectId: required.redirectId, workspaceId: required.workspaceId, hitCount: (existing?.hitCount ?? 0) + 1, lastHitAt: required.at });
-    },
-    async getStats(required) {
-      return stats.get(required.redirectId) ?? null;
-    },
-    async listStats(required) {
-      return [...stats.values()].filter((s) => s.workspaceId === required.workspaceId);
-    },
-  };
-}
 
 function fakeRouteDeps(options: { allow?: boolean } = {}) {
   const allow = options.allow ?? true;
@@ -110,7 +97,7 @@ function fakeRouteDeps(options: { allow?: boolean } = {}) {
   const deps = {
     workspaceId: WORKSPACE_ID,
     redirectRepo,
-    redirectHitSink: fakeHitSink(),
+    redirectHitSink: new RedirectHitSinkImpl(),
     redirectsWriteDeps,
     authorize,
   };
@@ -246,7 +233,7 @@ const TOOL_INPUTS: Record<string, Record<string, unknown>> = {
 for (const toolId of Object.keys(TOOL_INPUTS)) {
   test(`${toolId}: calls authorize() with 'admin.redirects.manage' and the run's principal`, async () => {
     const { deps, authorizeCalls } = fakeRouteDeps();
-    if (TOOL_INPUTS[toolId]?.id) {
+    if (TOOL_INPUTS[toolId]!.id) {
       await wired(deps, "redirects_create").handler(executionContext({ matchType: "exact", fromPattern: "/seed", toTarget: "/target", statusCode: 301 }));
     }
     authorizeCalls.length = 0;
@@ -257,7 +244,7 @@ for (const toolId of Object.keys(TOOL_INPUTS)) {
     assert.equal(authorizeCalls[0].principalId, PRINCIPAL_ID);
     assert.equal(authorizeCalls[0].permission, "admin.redirects.manage");
     assert.equal(authorizeCalls[0].workspaceId, WORKSPACE_ID);
-    if (TOOL_INPUTS[toolId]?.id) {
+    if (TOOL_INPUTS[toolId]!.id) {
       assert.equal(authorizeCalls[0].entityType, "redirect");
       assert.equal(authorizeCalls[0].entityId, "redirect-1");
     }
@@ -346,8 +333,8 @@ test("redirects_import: a per-rule failure (duplicate fromPattern) does NOT abor
   assert.equal(result.created.length, 2, "the two valid rows still commit despite two invalid siblings");
   assert.deepEqual(result.created.map((r) => r.fromPattern).sort(), ["/ok-1", "/ok-2"]);
   assert.equal(result.failed.length, 2);
-  assert.equal(result.failed[1]?.code, "REDIRECT_VALIDATION_ERROR");
-  assert.equal(result.failed[1]?.message, "matchType 'regex' is not enabled in v1");
+  assert.equal(result.failed[1]!.code, "REDIRECT_VALIDATION_ERROR");
+  assert.equal(result.failed[1]!.message, "matchType 'regex' is not enabled in v1");
   assert.deepEqual(result.failed.map((f) => f.index), [0, 2], "failure indices point back at the ORIGINAL batch position, not a compacted one");
   for (const failure of result.failed) {
     assert.equal(typeof failure.code, "string");
@@ -363,7 +350,8 @@ test("redirects_import: every created row is source:'import', distinguishable fr
   const result = (await wired(deps, "redirects_import").handler(
     executionContext({ rules: [{ matchType: "exact", fromPattern: "/imported", toTarget: "/target", statusCode: 301 }] }),
   )) as { created: Array<{ source: string }> };
-  assert.equal(result.created[0]?.source, "import");
+  assert.equal(result.created.length, 1);
+  assert.equal(result.created[0]!.source, "import");
 });
 
 test("redirects_import: every row lands under the caller's real workspace and actor, not per-row input — mirrors redirects_create's attribution", async () => {
@@ -450,4 +438,25 @@ test("redirects_get_hits selects the requested redirect's counts", async () => {
     assert.deepEqual(await wired(deps, "redirects_get_hits").handler(executionContext({ id: redirectId })),
       { stats: { workspaceId: WORKSPACE_ID, redirectId, hitCount, lastHitAt: NOW } });
   }
+});
+
+test("redirects_get_hits keeps another workspace's counts out of the current redirect", async () => {
+  const { deps, authorizeCalls } = fakeRouteDeps();
+  const created = await wired(deps, "redirects_create").handler(executionContext({
+    matchType: "exact", fromPattern: "/workspace-hits", toTarget: "/target", statusCode: 301,
+  })) as { rule: { id: string } };
+  const redirectId = created.rule.id;
+  await deps.redirectHitSink.record({ workspaceId: "other-workspace", redirectId, at: NOW });
+  assert.deepEqual(await deps.redirectHitSink.getStats({ workspaceId: "other-workspace", redirectId }), {
+    workspaceId: "other-workspace", redirectId, hitCount: 1, lastHitAt: NOW,
+  });
+  authorizeCalls.length = 0;
+
+  assert.deepEqual(await wired(deps, "redirects_get_hits").handler(executionContext({ id: redirectId })), {
+    stats: { workspaceId: WORKSPACE_ID, redirectId, hitCount: 0, lastHitAt: undefined },
+  });
+  assert.deepEqual(authorizeCalls, [{
+    principalId: PRINCIPAL_ID, permission: "admin.redirects.manage", workspaceId: WORKSPACE_ID,
+    entityType: "redirect", entityId: redirectId,
+  }]);
 });

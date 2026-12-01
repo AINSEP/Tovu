@@ -1,6 +1,6 @@
 import { buildConfirmedThemeImportRegistrations } from './fixtures/confirmed-registrations.js';
 import { createContributionRegistry } from "@jini-ai/core";
-import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "#src/assistant/index";
+import type { ToolContributor as OwnedToolContributor } from "#src/assistant/index";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -29,7 +29,6 @@ import {
 
 const contributions = {
   contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedToolContributor }) => contribution.domain }),
-  derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedDerivedToolContributor }) => contribution.domain }),
 };
 
 const WOFF2 = Uint8Array.from([0x77, 0x4f, 0x46, 0x32, 0x00, 0xff, 0xfe, 0x80, 0x81, 0xc3, 0x28]);
@@ -107,10 +106,12 @@ test("theme_import_file_from_url: wires with its catalog schema, a mutating risk
   const registrations = buildConfirmedThemeImportRegistrations(fakeDeps());
 
   assert.deepEqual(registrations.map((r) => r.descriptor.id), ["theme_import_file_from_url", "theme_import_local_file"]);
-  assert.deepEqual(registrations[0]?.descriptor.inputSchema, importThemeFileAgentToolCatalog[0]?.inputSchema);
+  assert.ok(registrations[0]);
+  assert.ok(importThemeFileAgentToolCatalog[0]);
+  assert.deepEqual(registrations[0].descriptor.inputSchema, importThemeFileAgentToolCatalog[0].inputSchema);
   assert.equal(importThemeFileDerivedRisk.get("theme_import_file_from_url"), "mutates-durable-state");
-  assert.equal(registrations[0]?.descriptor.readOnly, false);
-  assert.match(String(nativeToolMetadata.byId.theme_import_file_from_url?.search?.keywords), /font/);
+  assert.equal(registrations[0].descriptor.readOnly, false);
+  assert.match(String(nativeToolMetadata.byId.theme_import_file_from_url!.search!.keywords), /font/);
 });
 
 test("theme_import_file_from_url: the contributor registers under its own 'theme-import-file' domain key", () => {
@@ -201,17 +202,41 @@ test("theme_import_local_file: uses the same contributor, theme.edit gate, disco
   assert.deepEqual(deps.asked, ["theme.edit", "theme.edit"]);
   assert.equal(deps.client.calls.length, 0);
   assert.equal(importThemeFileDerivedRisk.get("theme_import_local_file"), "mutates-durable-state");
-  assert.match(String(nativeToolMetadata.byId.theme_import_local_file?.search?.keywords), /local.*folder.*font/);
+  assert.match(String(nativeToolMetadata.byId.theme_import_local_file!.search!.keywords), /local.*folder.*font/);
   const registration = buildConfirmedThemeImportRegistrations(deps).find(r => r.descriptor.id === "theme_import_local_file")!;
   assert.equal(registration.descriptor.readOnly, false);
   assert.deepEqual((registration.descriptor.inputSchema as { properties: { root: { enum: string[] } } }).properties.root.enum, ["repo", "site", "custom"]);
 });
 
+test("theme_import_local_file: the configured custom root supplies exact bytes without a network request", async (t) => {
+  const deps = fakeDeps();
+  t.after(() => fs.rmSync(deps.themesDir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(deps.themesDir, "picked-font.woff2"), WOFF2);
+  const destination = path.join(deps.themesDir, "match/assets/picked.woff2");
+  assert.equal(fs.existsSync(destination), false);
+
+  const result = await handlerFor(deps, "theme_import_local_file")(ctxFor({
+    themeId: "match", path: "assets/picked.woff2", root: "custom", sourcePath: "picked-font.woff2",
+  }));
+
+  assert.deepEqual(result, {
+    themeId: "match", path: "assets/picked.woff2", contentType: "font/woff2", bytes: WOFF2.byteLength,
+    sourcePath: "picked-font.woff2", status: "valid", errors: [],
+  });
+  assert.deepEqual(new Uint8Array(fs.readFileSync(destination)), WOFF2);
+  assert.deepEqual(new Uint8Array(fs.readFileSync(path.join(deps.themesDir, "picked-font.woff2"))), WOFF2);
+  assert.deepEqual(deps.client.calls, []);
+  assert.deepEqual(deps.asked, ["theme.edit", "theme.edit"]);
+});
+
 test("theme_import_local_file: permission refusal precedes root resolution and any write", async (t) => {
   const deps = fakeDeps({ deny: ["theme.edit"] });
   t.after(() => fs.rmSync(deps.themesDir, { recursive: true, force: true }));
-  deps.resolveRoots = () => { throw new Error("must not resolve roots before permission"); };
+  assert.ok(deps.resolveRoots);
+  const rootLookup = t.mock.fn(deps.resolveRoots);
+  deps.resolveRoots = rootLookup;
   await assert.rejects(() => handlerFor(deps, "theme_import_local_file")(ctxFor({ themeId: "match", path: "assets/local.woff2", root: "custom", sourcePath: "font.woff2" })), /not authorized/);
+  assert.equal(rootLookup.mock.callCount(), 0, "permission refusal must precede root resolution");
   assert.equal(fs.existsSync(path.join(deps.themesDir, "match/assets")), false);
 });
 

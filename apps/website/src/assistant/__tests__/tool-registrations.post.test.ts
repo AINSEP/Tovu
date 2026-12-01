@@ -10,7 +10,7 @@ import type { ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
 
 import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
 import { InMemoryEventBus, InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
-import { createSurfaceExchangeStore, type SurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { InMemoryPostRepo } from "../../features/post/index.js";
 import { InMemoryPostSearchIndex } from "@jini-ai/cms/posts/search-index.memory";
 import { type AgentToolDefinition as PostAgentToolDefinition } from "@jini-ai/core";
@@ -23,11 +23,17 @@ import { contributePostTools } from "../../features/post/tool-registrations.js";
 import { buildPostRecord } from "#src/features/post/__tests__/post-record.fixture";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
+import { createExpiringSurfaces } from "#src/__tests__/support/expiring-surfaces";
 
+
+// Both registries use the same domain identity; an empty derived registry needs no separate selector.
+function contributionDomain({ contribution }: { contribution: { readonly domain: string } }, _optional = {}): string {
+  return contribution.domain;
+}
 
 const contributions = {
-  contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedToolContributor }) => contribution.domain }),
-  derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedDerivedToolContributor }) => contribution.domain }),
+  contributors: createContributionRegistry<OwnedToolContributor, string>({ keyOf: contributionDomain }),
+  derivedContributors: createContributionRegistry<OwnedDerivedToolContributor, string>({ keyOf: contributionDomain }),
 };
 
 
@@ -116,12 +122,11 @@ function wired(toolId: string, deps: RegistryDepsWithoutLimiter): ToolRegistrati
 /** Publishing on this site is reversible (owner rule 2026-10-08, after a site import asked once
  * per page), so a status change runs directly even when a confirmation channel is available. */
 async function publishCall(deps: RegistryDepsWithoutLimiter, toolId: string, input: Record<string, unknown>) {
-  const surfaceExchanges: SurfaceExchangeStore = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const { surfaceExchanges, emitted, emitSurface } = createExpiringSurfaces({});
   const registration = postRegistrations(deps, surfaceExchanges).get(toolId);
   assert.ok(registration, `expected '${toolId}' to be wired`);
-  let emitted = 0;
-  const result = await registration.handler(executionContext(input), { emitSurface: async () => { emitted += 1; } });
-  assert.equal(emitted, 0, "publishing on this site must not ask");
+  const result = await registration.handler(executionContext(input), { emitSurface });
+  assert.deepEqual(emitted, [], "publishing on this site must not ask");
   assert.equal(surfaceExchanges.size(), 0);
   return result;
 }
@@ -239,7 +244,8 @@ test("every wired Posts/Pages registration publishes its catalog contract except
     )) as PostAgentToolDefinition;
     // A batchable tool publishes that contract plus `items`, via the real `batchDescriptorFor`.
     const [batchable] = resolveBatchableTools({ registrations: [{ ...registration, descriptor: { ...registration.descriptor, inputSchema: rewritten.inputSchema } }] });
-    const expected = batchable ? batchDescriptorFor({ descriptor: { id, description: rewritten.description, inputSchema: rewritten.inputSchema }, tool: batchable }) : rewritten;
+    assert.ok(batchable, `${id} must support batch input`);
+    const expected = batchDescriptorFor({ descriptor: { id, description: rewritten.description, inputSchema: rewritten.inputSchema }, tool: batchable });
     assert.ok(registration.descriptor.inputSchema, `${id} must publish an inputSchema`);
     assert.deepEqual(registration.descriptor.inputSchema, expected.inputSchema, `${id}'s published schema must be its catalog entry's with current read-tool references`);
     assert.equal(registration.descriptor.description, expected.description);
@@ -440,8 +446,9 @@ test("content_post_update: a denied principal is rejected and nothing is written
   );
 
   const untouched = await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "p1" });
-  assert.equal(untouched?.title, "T", "the denied call must not have changed the existing row");
-  assert.equal(untouched?.version, 1);
+  assert.ok(untouched);
+  assert.equal(untouched.title, "T", "the denied call must not have changed the existing row");
+  assert.equal(untouched.version, 1);
 });
 
 // ---------------------------------------------------------------------------
@@ -450,18 +457,16 @@ test("content_post_update: a denied principal is rejected and nothing is written
 
 test("content_post_create rejects a malformed slug, with the schema attached for retry", async () => {
   const { deps } = fakeRouteDeps();
-
-  const error = await wired("content_post_create", deps)
-    .handler(executionContext({ kind: "post", title: "Bad Slug", slug: "Not Valid!" }))
-    .then(
-      () => null,
-      (e: unknown) => e as Error,
-    );
-
-  assert.ok(error, "a malformed slug must reject");
-  assert.match(error.message, /slug must use lowercase letters, numbers, and dashes/);
-  assert.match(error.message, /will not resolve on retry without an input change/);
-  assert.match(error.message, /"required":\["title"\]/, "the published schema must travel with the failure");
+  await assert.rejects(
+    () => wired("content_post_create", deps).handler(executionContext({ kind: "post", title: "Bad Slug", slug: "Not Valid!" })),
+    (error: unknown) => {
+      assert.ok(error instanceof Error, "a malformed slug must reject with an Error");
+      assert.match(error.message, /slug must use lowercase letters, numbers, and dashes/);
+      assert.match(error.message, /will not resolve on retry without an input change/);
+      assert.match(error.message, /"required":\["title"\]/, "the published schema must travel with the failure");
+      return true;
+    },
+  );
 });
 
 test("content_post_update rejects a non-JSON-object bodyJson", async () => {
@@ -576,11 +581,7 @@ test("workflow (page): create a page, give it a real TipTap body, publish it, th
   const posts = (await wired("content_read.content_post", deps).handler(executionContext({ kind: "post" }))) as {
     posts: Array<{ id: string }>;
   };
-  assert.equal(
-    posts.posts.some((p) => p.id === pageId),
-    false,
-    "a page must not surface in the post list",
-  );
+  assert.deepEqual(posts.posts, [], "a page must not surface in the post list");
 
   // Step 5: content_post_get(kind:'page') cross-check — confirms the same row is independently
   // readable by id, not just present in the list projection.
@@ -721,14 +722,12 @@ test("content_post_search: an edit changes what the post is findable by", async 
 
   const byNewTitle = await search(deps, { query: "sponsorship" });
   assert.ok(byNewTitle.hits.some((hit) => hit.id === ids.pricing), "the new title must be findable");
-  assert.equal(byNewTitle.hits.find((hit) => hit.id === ids.pricing)?.status, "published", "a direct content patch must preserve publication status");
+  const editedHit = byNewTitle.hits.find((hit) => hit.id === ids.pricing);
+  assert.ok(editedHit);
+  assert.equal(editedHit.status, "published", "a direct content patch must preserve publication status");
 
   const byOldTitle = await search(deps, { query: "plans" });
-  assert.equal(
-    byOldTitle.hits.some((hit) => hit.id === ids.pricing),
-    false,
-    "the replaced text must be gone from the index, not merely outranked",
-  );
+  assert.deepEqual(byOldTitle.hits, [], "the replaced text must be gone from the index, not merely outranked");
 });
 
 test("content_post_search: calls authorize() with content.read, inline (searchAdminPosts has no authorize of its own)", async () => {
@@ -770,14 +769,8 @@ test("content_post_search: an empty corpus returns no hits rather than failing",
 // not just on the change set — `content.*`/`entry.*` events carry `{ id: principal, kind: "agent" }`.
 test("content_post_create: every content event it enqueues carries the agent actor kind", async () => {
   const { deps, outbox } = fakeRouteDeps();
-  const enqueued: { name: string; actor?: unknown }[] = [];
-  const original = outbox.enqueue.bind(outbox);
-  outbox.enqueue = async (arg: Parameters<typeof outbox.enqueue>[0]) => {
-    const raw = arg as unknown as { event?: { name: string; actor?: unknown } } & { name: string; actor?: unknown };
-    enqueued.push(raw.event ?? raw);
-    return original(arg);
-  };
   await wired("content_post_create", deps).handler(executionContext({ kind: "post", title: "My Post", status: "published" }));
+  const enqueued = (await outbox.claimPending({ batchSize: 100, nowIso: NOW })).map(({ event }) => event);
   const contentEvents = enqueued.filter((event) => /^(content|entry)\./.test(event.name));
   assert.ok(contentEvents.length > 0, `expected content events, saw ${enqueued.map((e) => e.name).join(",")}`);
   for (const event of contentEvents) assert.deepEqual(event.actor, { id: PRINCIPAL_ID, kind: "agent" }, event.name);

@@ -44,10 +44,16 @@ import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/a
 import { buildPostRecord } from "#src/features/post/__tests__/post-record.fixture";
 import { InMemoryEventBus, InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
 import { publishedCatalogDescriptor } from "./fixtures/published-catalog-descriptor.js";
+import { createVerifiedOrigin, InMemoryOriginSettingRepo, OriginRegistry } from "@jini-ai/core/contracts/server/verified-origin";
+
+// Both registries use the same domain identity; an empty derived registry needs no separate selector.
+function contributionDomain({ contribution }: { contribution: { readonly domain: string } }, _optional = {}): string {
+  return contribution.domain;
+}
 
 const contributions = {
-  contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedToolContributor }) => contribution.domain }),
-  derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedDerivedToolContributor }) => contribution.domain }),
+  contributors: createContributionRegistry<OwnedToolContributor, string>({ keyOf: contributionDomain }),
+  derivedContributors: createContributionRegistry<OwnedDerivedToolContributor, string>({ keyOf: contributionDomain }),
 };
 
 
@@ -91,11 +97,11 @@ async function fakeRouteDeps(options: { allow?: boolean; posts?: PostRecord[] } 
     return allow ? { allowed: true, reason: "matched" } : { allowed: false, reason: "insufficient_permission" };
   };
   const principalRepo = new InMemoryPrincipalRepo({}, { initialRows: [] });
-  const originRegistry = {
-    canonicalOrigin: async () => ({ scheme: "https" as const, host: "example.test", verifiedAt: NOW, source: "workspace-setting" as const }),
-    isAllowedRedirectTarget: async () => false,
-    isAllowedEgressTarget: async () => false,
-  };
+  const originRegistry = new OriginRegistry({ repo: new InMemoryOriginSettingRepo({ seeds: [{
+    workspaceId: WORKSPACE_ID,
+    origin: createVerifiedOrigin({ scheme: "https", host: "example.test", verifiedAt: NOW, source: "workspace-setting" }),
+    redirectAllowlist: [],
+  }] }) });
 
   await ensureSeoSettingDefinitions(
     { ...seoSettingsHostBindings, settingsRepo, clock, ids: idGen, principals: principalRepo },
@@ -335,7 +341,9 @@ test("seo_set_entry_overrides and seo_set_settings refuse a video as a share ima
     () => wired(deps, "seo_set_entry_overrides").handler(executionContext({ entryId: "post-1", expectedVersion: 1, ogImage: "m-clip:og" })),
     /ogImage: media asset 'm-clip' is video\/mp4, not an image\. A social share image must be an image\./,
   );
-  assert.equal((await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "post-1" }))?.seoExtJson, null);
+  const unchangedPost = await postRepo.findById({ workspaceId: WORKSPACE_ID, id: "post-1" });
+  assert.ok(unchangedPost, "the rejected image must leave the entry present");
+  assert.equal(unchangedPost.seoExtJson, null);
   const before = await getSeoSettings({ ...seoSettingsHostBindings, settingsRepo }, { workspaceId: WORKSPACE_ID });
   await assert.rejects(
     () => wired(deps, "seo_set_settings").handler(executionContext({ defaultOgImage: "m-clip:og" })),

@@ -1,5 +1,5 @@
 import { createContributionRegistry } from "@jini-ai/core";
-import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "#src/assistant/index";
+import type { ToolContributor as OwnedToolContributor } from "#src/assistant/index";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -33,7 +33,6 @@ import { createFakeClock } from "#src/__tests__/support/fake-clock";
 
 const contributions = {
   contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedToolContributor }) => contribution.domain }),
-  derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedDerivedToolContributor }) => contribution.domain }),
 };
 
 const WORKSPACE_ID = "ws-theme-duplicate";
@@ -130,9 +129,11 @@ test("theme_duplicate: wires with its catalog schema, a mutating risk class, and
   const registrations = buildDuplicateThemeRegistrations(fakeDeps());
 
   assert.deepEqual(registrations.map((r) => r.descriptor.id), ["theme_duplicate"]);
-  assert.deepEqual(registrations[0]?.descriptor.inputSchema, duplicateThemeAgentToolCatalog[0]?.inputSchema);
+  assert.ok(registrations[0]);
+  assert.ok(duplicateThemeAgentToolCatalog[0]);
+  assert.deepEqual(registrations[0].descriptor.inputSchema, duplicateThemeAgentToolCatalog[0].inputSchema);
   assert.equal(duplicateThemeDerivedRisk.get("theme_duplicate"), "mutates-durable-state");
-  assert.equal(registrations[0]?.descriptor.readOnly, false);
+  assert.equal(registrations[0].descriptor.readOnly, false);
   const schema = registrations[0]!.descriptor.inputSchema as { properties: { mode: { enum: string[]; default: string } } };
   assert.deepEqual(schema.properties.mode.enum, ["full", "structure-only"]);
   assert.equal(schema.properties.mode.default, "full");

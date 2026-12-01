@@ -30,11 +30,17 @@ import { taxonomyDerivedRisk } from "@jini-ai/cms/taxonomy";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { publishedCatalogDescriptor } from "./fixtures/published-catalog-descriptor.js";
+import { createExpiringSurfaces } from "#src/__tests__/support/expiring-surfaces";
 
+
+// Both registries use the same domain identity; an empty derived registry needs no separate selector.
+function contributionDomain({ contribution }: { contribution: { readonly domain: string } }, _optional = {}): string {
+  return contribution.domain;
+}
 
 const contributions = {
-  contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedToolContributor }) => contribution.domain }),
-  derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedDerivedToolContributor }) => contribution.domain }),
+  contributors: createContributionRegistry<OwnedToolContributor, string>({ keyOf: contributionDomain }),
+  derivedContributors: createContributionRegistry<OwnedDerivedToolContributor, string>({ keyOf: contributionDomain }),
 };
 
 
@@ -197,12 +203,6 @@ test("every wired taxonomy registration publishes its catalog entry's inputSchem
   const { deps } = fakeRouteDeps();
   // Compare the source catalog before the host read-id projection; contracts.test.ts checks that projection.
   for (const [id, registration] of taxonomyRegistrations(deps, false)) {
-    // A `content_read.*` card's catalog entry lives in assistant/content-read-tool.ts, not this
-    // domain's own static catalog, so `catalogEntry(id)` has nothing to cross-check it against.
-    // Not a coverage gap: `deriveContentReadRegistrations` runs the IDENTICAL
-    // `buildDomainRegistrations` gate against its OWN catalog at construction time, and this
-    // file could not have built its registrations at all had that thrown.
-    if (id.startsWith("content_read.")) continue;
     assert.ok(registration.descriptor.inputSchema, `${id} must publish an inputSchema`);
     assert.deepEqual(registration.descriptor.inputSchema, publishedCatalogDescriptor({ registration, entry: catalogEntry(id) }).inputSchema, `${id}'s published schema must be its catalog entry's`);
     assert.equal(registration.descriptor.description, publishedCatalogDescriptor({ registration, entry: catalogEntry(id) }).description);
@@ -574,7 +574,8 @@ test(`${MERGE_TOOL}: the human confirms in the dialog, then the merge runs — a
   assert.equal(await entryTermRepo.countByTerm({ termId: fromTermId }), 0);
   assert.equal(await entryTermRepo.countByTerm({ termId: intoTermId }), 1);
   const fromTerm = (await termRepo.listByTaxonomy({ taxonomyId })).find((term) => term.id === fromTermId);
-  assert.equal(fromTerm?.status, "deprecated");
+  assert.ok(fromTerm);
+  assert.equal(fromTerm.status, "deprecated");
 });
 
 test(`${MERGE_TOOL}: the human cancels — notConfirmedResult comes back and nothing is merged`, async () => {
@@ -608,16 +609,17 @@ test(`${MERGE_TOOL}: overlapping assignments merge into exactly one survivor ass
 test(`${MERGE_TOOL}: nothing in the model's input can stand in for the click — a confirm/token key is refused before any dialog`, async () => {
   const { deps } = fakeRouteDeps();
   const { fromTermId, intoTermId } = await seedMergeableTerms(deps);
-  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const { surfaceExchanges, emitted, emitSurface } = createExpiringSurfaces({});
   const tool = buildAssistantToolRegistrations(toAssistantRegistryDeps({ routeDeps: deps }), { surfaces: { surfaceExchanges }, options: { contributions } }).find((r) => r.descriptor.id === MERGE_TOOL);
   assert.ok(tool);
 
   for (const key of ["confirm", "confirmationToken"]) {
     await assert.rejects(
-      () => tool.handler(executionContext({ fromTermId, intoTermId, [key]: key === "confirm" ? true : "tok" }), { emitSurface: async () => undefined }),
+      () => tool.handler(executionContext({ fromTermId, intoTermId, [key]: key === "confirm" ? true : "tok" }), { emitSurface }),
       { message: `'${key}' is not an input of this tool. Only a click in the confirm dialog confirms it — nothing in the tool input can.` },
     );
   }
+  assert.deepEqual(emitted, [], "forged confirmation fields must not draw a dialog");
   assert.equal(surfaceExchanges.size(), 0, "no dialog was opened");
 
   // And with no dialog channel at all (a headless run), the merge is refused outright.

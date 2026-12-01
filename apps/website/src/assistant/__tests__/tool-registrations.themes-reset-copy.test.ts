@@ -18,9 +18,14 @@ import { toolSearchKeywords } from "../tool-search-keywords.js";
 
 import { contributeThemesTools } from "../../features/theme/tool-registrations.js";
 
+// Both registries use the same domain identity; an empty derived registry needs no separate selector.
+function contributionDomain({ contribution }: { contribution: { readonly domain: string } }, _optional = {}): string {
+  return contribution.domain;
+}
+
 const contributions = {
-  contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedToolContributor }) => contribution.domain }),
-  derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedDerivedToolContributor }) => contribution.domain }),
+  contributors: createContributionRegistry<OwnedToolContributor, string>({ keyOf: contributionDomain }),
+  derivedContributors: createContributionRegistry<OwnedDerivedToolContributor, string>({ keyOf: contributionDomain }),
 };
 
 
@@ -382,11 +387,12 @@ test("theme_reset_file refuses a ../ escape into a sibling theme's folder, leavi
 
 test("theme_reset_file refreshes the live routeDeps.themes entry, matching theme_write_file's live-state coupling", async () => {
   const { deps } = fakeRouteDeps();
-  assert.equal(deps.themes.find((t) => t.manifest.id === "plain")?.tokens["--ink"], "#111");
+  assert.equal(deps.themes.find((t) => t.manifest.id === "plain")!.tokens["--ink"], "#111");
   await wired(deps, "theme_reset_file").handler(executionContext({ themeId: "plain", path: "tokens.json" }));
   const live = deps.themes.find((t) => t.manifest.id === "plain");
-  assert.equal(live?.status, "valid");
-  assert.equal(live?.tokens["--ink"], "#000", "reset must replace the live token data with the stored original");
+  assert.ok(live);
+  assert.equal(live.status, "valid");
+  assert.equal(live.tokens["--ink"], "#000", "reset must replace the live token data with the stored original");
 });
 
 /**
@@ -519,9 +525,11 @@ test("theme_copy_file refuses a ../ escape into a sibling theme's folder, and cr
 
 test("theme_copy_file refreshes the live routeDeps.themes entry, and the copy shows up in a subsequent listing", async () => {
   const { deps } = fakeRouteDeps();
-  assert.equal(deps.themes.find(t => t.manifest.id === "plain")?.pages["about-2"], undefined);
+  const before = deps.themes.find(t => t.manifest.id === "plain");
+  assert.ok(before);
+  assert.equal(before.pages["about-2"], undefined);
   await wired(deps, "theme_copy_file").handler(executionContext({ themeId: "plain", path: "pages/about.html" }));
-  assert.equal(deps.themes.find(t => t.manifest.id === "plain")?.pages["about-2"], "<html><body>about</body></html>");
+  assert.equal(deps.themes.find(t => t.manifest.id === "plain")!.pages["about-2"], "<html><body>about</body></html>");
   const filesAfter = (await wired(deps, "theme_list_files").handler(executionContext({ themeId: "plain" }))) as { files: string[] };
   assert.ok(filesAfter.files.includes("pages/about-2.html"));
 });

@@ -1,6 +1,6 @@
 import { createContributionRegistry, createToolRegistry } from "@jini-ai/core";
 import { createToolExecutor } from "@jini-ai/daemon";
-import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "#src/assistant/index";
+import type { ToolContributor as OwnedToolContributor } from "#src/assistant/index";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -26,7 +26,6 @@ import { THEME_STYLING_REQUIRED_MESSAGE, UNSTYLED_THEME_MARKER } from "#src/feat
 
 const contributions = {
   contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedToolContributor }) => contribution.domain }),
-  derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedDerivedToolContributor }) => contribution.domain }),
 };
 
 /**
@@ -119,15 +118,17 @@ test("theme_set_active: wires with a published schema and a cross-checked risk c
   const registrations = buildSetActiveThemeRegistrations(routeDeps);
 
   assert.deepEqual(registrations.map((r) => r.descriptor.id), ["theme_set_active"]);
-  assert.ok(registrations[0]?.descriptor.inputSchema, "must publish an input schema");
+  assert.ok(registrations[0]);
+  assert.ok(registrations[0].descriptor.inputSchema, "must publish an input schema");
   assert.ok(setActiveThemeDerivedRisk.has("theme_set_active"));
-  assert.equal(registrations[0]?.descriptor.readOnly, false, "a durable-state write must not be read-only");
+  assert.equal(registrations[0].descriptor.readOnly, false, "a durable-state write must not be read-only");
 });
 
 test("switching a theme advertises themeId as the single canonical argument before the first call", () => {
   const [registration] = buildSetActiveThemeRegistrations(fakeDeps());
   assert.ok(registration);
-  assert.match(registration.descriptor.description ?? "", /Send only.*themeId/);
+  assert.ok(registration.descriptor.description);
+  assert.match(registration.descriptor.description, /Send only.*themeId/);
   const schema = registration.descriptor.inputSchema as { properties: { themeId: { aliases: string[] } } };
   assert.ok(schema.properties.themeId.aliases.includes("activeThemeId"));
 });
@@ -150,7 +151,7 @@ test("theme_set_active: the contributor registers under its own domain key, dist
 
   const contributors = contributions.contributors.list({});
   assert.equal(contributors.length, 1);
-  assert.equal(contributors[0]?.domain, "theme-set-active");
+  assert.equal(contributors[0]!.domain, "theme-set-active");
   contributions.contributors.clear({});
 });
 
@@ -162,6 +163,21 @@ test("theme_set_active: switches from basic to a second valid theme, returning t
 
   assert.deepEqual(result, { previousThemeId: "basic", activeThemeId: "aurora" });
   assert.equal(await resolveActiveThemeId(routeDeps), "aurora");
+});
+
+test("theme_set_active: switching back returns the stored non-default previous theme", async (t) => {
+  const deps = fakeDeps({ seededActiveThemeId: "aurora" });
+  t.after(() => fs.rmSync(path.dirname(deps.themes[0]!.dir), { recursive: true, force: true }));
+  assert.equal(await resolveActiveThemeId(deps), "aurora");
+
+  assert.deepEqual(await handlerFor(deps)(ctxFor({ themeId: "basic" })), {
+    previousThemeId: "aurora", activeThemeId: "basic",
+  });
+  assert.equal(await resolveActiveThemeId(deps), "basic");
+  assert.deepEqual(await handlerFor(deps)(ctxFor({ themeId: "aurora" })), {
+    previousThemeId: "basic", activeThemeId: "aurora",
+  });
+  assert.equal(await resolveActiveThemeId(deps), "aurora");
 });
 
 test("theme_set_active: accepts the no-theme sentinel — the write allowlist `writableThemeIds` shares with the admin PATCH route", async () => {
@@ -179,7 +195,11 @@ test("theme_set_active: an unknown theme id is rejected by name, and settings ar
 
   await assert.rejects(
     () => handler(ctxFor({ themeId: "not-a-real-theme" })),
-    (err: unknown) => err instanceof Error && err.message.includes("not-a-real-theme")
+    (err: unknown) => {
+      assert.ok(err instanceof Error);
+      assert.match(err.message, /not-a-real-theme/);
+      return true;
+    }
   );
   assert.equal(await resolveActiveThemeId(routeDeps), "basic", "a rejected switch must not have written");
 });
@@ -235,11 +255,13 @@ test("theme_set_active: fails loudly — and restores the previous theme — whe
 
   await assert.rejects(
     () => handlerFor(routeDeps)(ctxFor({ themeId: "aurora" })),
-    (err: unknown) =>
-      err instanceof Error &&
-      err.message.includes("'aurora'") &&
-      err.message.includes("fall back") &&
-      err.message.includes("'basic'")
+    (err: unknown) => {
+      assert.ok(err instanceof Error);
+      assert.match(err.message, /'aurora'/);
+      assert.match(err.message, /fall back/);
+      assert.match(err.message, /'basic'/);
+      return true;
+    }
   );
   assert.equal(await resolveActiveThemeId(routeDeps), "basic", "the previous theme must be restored, not left pointing at a fallback");
 });

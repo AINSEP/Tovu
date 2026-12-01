@@ -18,9 +18,14 @@ import { contributeThemesTools } from "../../features/theme/tool-registrations.j
 import { performThemeFileRename } from "../../features/theme/theme-file-identity-tools.js";
 import { type ThemeToolDeps } from "../../features/theme/asset-operations.js";
 
+// Both registries use the same domain identity; an empty derived registry needs no separate selector.
+function contributionDomain({ contribution }: { contribution: { readonly domain: string } }, _optional = {}): string {
+  return contribution.domain;
+}
+
 const contributions = {
-  contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedToolContributor }) => contribution.domain }),
-  derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedDerivedToolContributor }) => contribution.domain }),
+  contributors: createContributionRegistry<OwnedToolContributor, string>({ keyOf: contributionDomain }),
+  derivedContributors: createContributionRegistry<OwnedDerivedToolContributor, string>({ keyOf: contributionDomain }),
 };
 
 
@@ -273,13 +278,15 @@ test("theme_rename_file refuses when authorize() denies, and never touches disk"
 test("theme_rename_file refreshes the live routeDeps.themes entry, matching theme_write_file's live-state coupling", async () => {
   const { deps, themesDir } = fakeRouteDeps();
   const before = deps.themes.find((t) => t.manifest.id === "plain");
-  assert.equal(before?.tokens["--ink"], "#000");
+  assert.ok(before);
+  assert.equal(before.tokens["--ink"], "#000");
   // Another editor changed the package after discovery; rename must refresh the live snapshot.
   fs.writeFileSync(path.join(themesDir, "plain", "tokens.json"), '{"--ink":"#123456"}', "utf8");
   await wired(deps, "theme_rename_file").handler(executionContext({ themeId: "plain", path: "styles.css", name: "main.css" }));
   const live = deps.themes.find((t) => t.manifest.id === "plain");
-  assert.equal(live?.status, "valid");
-  assert.equal(live?.tokens["--ink"], "#123456", "rename must reload the live theme data");
+  assert.ok(live);
+  assert.equal(live.status, "valid");
+  assert.equal(live.tokens["--ink"], "#123456", "rename must reload the live theme data");
 });
 
 test("performThemeFileRename: a destPath that resolves generated-readonly throws -- provably unreachable through the theme_rename_file TOOL (destPath always shares sourcePath's own already-editable directory, per this function's own comment), exercised directly by passing a destPath in a DIFFERENT directory than the tool itself would ever construct", () => {
@@ -334,6 +341,9 @@ test("theme_edit_file: intent 'delete' confirms emptying the whole file", async 
 test("theme_edit_file: the schema documents intent 'delete' and empty-string deletion", async () => {
   const { deps } = fakeRouteDeps();
   const schema = wired(deps, "theme_edit_file").descriptor.inputSchema as { properties: Record<string, { enum?: string[]; description?: string }> };
-  assert.deepEqual(schema.properties.intent?.enum, ["delete"]);
-  assert.match(schema.properties.newString?.description ?? "", /empty string/i);
+  assert.deepEqual(schema.properties.intent!.enum, ["delete"]);
+  const replacement = schema.properties.newString;
+  assert.ok(replacement);
+  assert.ok(replacement.description);
+  assert.match(replacement.description, /empty string/i);
 });

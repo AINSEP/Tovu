@@ -21,9 +21,14 @@ import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 
 
+// Both registries use the same domain identity; an empty derived registry needs no separate selector.
+function contributionDomain({ contribution }: { contribution: { readonly domain: string } }, _optional = {}): string {
+  return contribution.domain;
+}
+
 const contributions = {
-  contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedToolContributor }) => contribution.domain }),
-  derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedDerivedToolContributor }) => contribution.domain }),
+  contributors: createContributionRegistry<OwnedToolContributor, string>({ keyOf: contributionDomain }),
+  derivedContributors: createContributionRegistry<OwnedDerivedToolContributor, string>({ keyOf: contributionDomain }),
 };
 
 
@@ -465,16 +470,17 @@ test("theme_rename_file refuses a path already inside .trash/ — restore it fir
 test("a trash-then-restore round trip refreshes the live routeDeps.themes entry throughout", async () => {
   const { deps, themesDir } = fakeRouteDeps();
   const before = deps.themes.find((t) => t.manifest.id === "plain");
-  assert.equal(before?.tokens["--ink"], "#000");
+  assert.ok(before);
+  assert.equal(before.tokens["--ink"], "#000");
   fs.writeFileSync(path.join(themesDir, "plain", "tokens.json"), '{"--ink":"#123456"}', "utf8");
   const trashed = (await trashFile(deps, { themeId: "plain", path: "styles.css" })) as { trashedPath: string };
-  assert.equal(deps.themes.find((t) => t.manifest.id === "plain")?.status, "valid");
-  assert.equal(deps.themes.find((t) => t.manifest.id === "plain")?.tokens["--ink"], "#123456", "trash must reload the live theme data");
+  assert.equal(deps.themes.find((t) => t.manifest.id === "plain")!.status, "valid");
+  assert.equal(deps.themes.find((t) => t.manifest.id === "plain")!.tokens["--ink"], "#123456", "trash must reload the live theme data");
 
   fs.writeFileSync(path.join(themesDir, "plain", "tokens.json"), '{"--ink":"#abcdef"}', "utf8");
   await wired(deps, "theme_restore_trashed_file").handler(executionContext({ themeId: "plain", trashedPath: trashed.trashedPath }));
-  assert.equal(deps.themes.find((t) => t.manifest.id === "plain")?.status, "valid");
-  assert.equal(deps.themes.find((t) => t.manifest.id === "plain")?.tokens["--ink"], "#abcdef", "restore must reload the live theme data");
+  assert.equal(deps.themes.find((t) => t.manifest.id === "plain")!.status, "valid");
+  assert.equal(deps.themes.find((t) => t.manifest.id === "plain")!.tokens["--ink"], "#abcdef", "restore must reload the live theme data");
 });
 
 // Owner rule 2026-10-08: trash is restorable, so the host policy runs it without a dialog.

@@ -1,5 +1,5 @@
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
-import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
+import { createTempSiteLayoutFixture, testSiteLayoutContext, type TestSiteLayoutFixture } from "#src/__tests__/fixtures/site-layout-context";
 import { createContributionRegistry } from "@jini-ai/core";
 import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "#src/assistant/index";
 import assert from "node:assert/strict";
@@ -26,11 +26,18 @@ import { buildPluginsRegistrations, contributePluginsTools, type PluginsToolDeps
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { publishedCatalogDescriptor } from "./fixtures/published-catalog-descriptor.js";
+import { withConfirmingSurface } from "./fixtures/confirmed-registrations.js";
+import { createExpiringSurfaces } from "#src/__tests__/support/expiring-surfaces";
 
+
+// Both registries use the same domain identity; an empty derived registry needs no separate selector.
+function contributionDomain({ contribution }: { contribution: { readonly domain: string } }, _optional = {}): string {
+  return contribution.domain;
+}
 
 const contributions = {
-  contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedToolContributor }) => contribution.domain }),
-  derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedDerivedToolContributor }) => contribution.domain }),
+  contributors: createContributionRegistry<OwnedToolContributor, string>({ keyOf: contributionDomain }),
+  derivedContributors: createContributionRegistry<OwnedDerivedToolContributor, string>({ keyOf: contributionDomain }),
 };
 
 
@@ -70,11 +77,12 @@ const INVALID_PLUGIN: PluginDiscoveryRecord = {
   errors: [{ code: "MANIFEST_MALFORMED", file: null, message: "manifest did not parse" }],
 };
 
-function fakeRouteDeps(options: { allow?: boolean; discovery?: PluginDiscoveryRecord[] } = {}) {
+function fakeRouteDeps(options: { allow?: boolean; discovery?: PluginDiscoveryRecord[]; layout?: TestSiteLayoutFixture["deps"] } = {}) {
   const allow = options.allow ?? true;
   const discovery = options.discovery ?? [VALID_PLUGIN, INVALID_PLUGIN];
   const authorizeCalls: Array<Record<string, unknown>> = [];
   const order: string[] = [];
+  const removeCalls: Array<Parameters<PluginsToolDeps["removePlugin"]>[0]> = [];
 
   let counter = 0;
   const pluginActivationRepo = new InMemoryPluginActivationRepo();
@@ -82,6 +90,7 @@ function fakeRouteDeps(options: { allow?: boolean; discovery?: PluginDiscoveryRe
   pluginActivationRepo.save = async (record) => { order.push("activation.save"); await saveActivation(record); };
 
   const deps = testSiteLayoutContext({
+    ...options.layout,
     workspaceId: WORKSPACE_ID,
     clock: { nowMs() { return Date.parse(this.nowIso()); }, nowIso: () => NOW },
     idGen: { newId: () => `id-${++counter}` },
@@ -98,13 +107,14 @@ function fakeRouteDeps(options: { allow?: boolean; discovery?: PluginDiscoveryRe
     },
     pluginActivationRepo,
     discoverPlugins: async () => discovery,
-    removePlugin: async (required: { id: string }) => {
+    removePlugin: async (required: Parameters<PluginsToolDeps["removePlugin"]>[0]) => {
+      removeCalls.push(required);
       order.push(`removePlugin:${required.id}`);
       return { ok: true as const, version: null };
     },
   });
 
-  return { deps: deps as unknown as RegistryDepsWithoutLimiter, authorizeCalls, order, pluginActivationRepo };
+  return { deps: deps as unknown as RegistryDepsWithoutLimiter, authorizeCalls, order, removeCalls, pluginActivationRepo };
 }
 
 function executionContext(input: Record<string, unknown> | undefined): ToolExecutionContext {
@@ -308,11 +318,12 @@ async function enableWithDecision(
 
   const resource = (emitted[0] as { payload: { resource: UIResource } }).payload.resource.resource;
   // Like every requireHumanConfirm card: the exchange deadline, so the chat can count it down.
-  assert.ok(Number(resource._meta?.[MCP_UI_EXPIRES_AT_META_KEY]) > Date.now(), "the dialog must carry its countdown deadline");
-  const html = resource.text ?? "";
+  assert.ok(resource._meta, "the dialog must carry metadata");
+  assert.ok(Number(resource._meta[MCP_UI_EXPIRES_AT_META_KEY]) > Date.now(), "the dialog must carry its countdown deadline");
+  const html = resource.text;
   const match = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`));
   assert.ok(match, "the dialog must carry its exchange id");
-  surfaceExchanges.deliver({ exchangeId: match[1] ?? "", params: { decision }, principalId: PRINCIPAL_ID }, { toolId: "plugins_set_enabled" });
+  surfaceExchanges.deliver({ exchangeId: match[1]!, params: { decision }, principalId: PRINCIPAL_ID }, { toolId: "plugins_set_enabled" });
   return pending;
 }
 
@@ -347,11 +358,44 @@ test("plugins_set_enabled: disabling has no validity precondition — a currentl
   const { deps, pluginActivationRepo } = fakeRouteDeps();
   await pluginActivationRepo.save({ pluginId: INVALID_PLUGIN.id, workspaceId: WORKSPACE_ID, version: "0.1.0", enabled: true, updatedAt: NOW });
 
-  const out = (await wired(deps, "plugins_set_enabled").handler(
-    executionContext({ pluginId: INVALID_PLUGIN.id, enabled: false, family: "site-runtime" }),
+  const out = (await enableWithDecision(deps,
+    { pluginId: INVALID_PLUGIN.id, enabled: false, family: "site-runtime" }, "confirm",
   )) as { plugin: { enabled: boolean } };
   assert.equal(out.plugin.enabled, false);
-  assert.equal((await pluginActivationRepo.getActivation({ workspaceId: WORKSPACE_ID, pluginId: INVALID_PLUGIN.id }))?.enabled, false);
+  const disabled = await pluginActivationRepo.getActivation({ workspaceId: WORKSPACE_ID, pluginId: INVALID_PLUGIN.id });
+  assert.ok(disabled);
+  assert.equal(disabled.enabled, false);
+});
+
+test("plugins_uninstall: confirmed removal delegates the selected site plugin once and retains activation history", async (t) => {
+  const siteLayout = createTempSiteLayoutFixture({});
+  t.after(siteLayout.cleanup);
+  const sitePlugin: PluginDiscoveryRecord = { ...VALID_PLUGIN, source: "site" };
+  const { deps, pluginActivationRepo, order, removeCalls } = fakeRouteDeps({ discovery: [sitePlugin], layout: siteLayout.deps });
+  for (const workspaceId of [WORKSPACE_ID, "other-workspace"]) {
+    await pluginActivationRepo.save({ pluginId: sitePlugin.id, workspaceId, version: "1.0.0", enabled: false, updatedAt: NOW });
+  }
+  const before = await pluginActivationRepo.listAll();
+  const { surfaceExchanges } = createExpiringSurfaces({});
+  const surfaces = { surfaceExchanges };
+  const registration = buildPluginsRegistrations(deps as unknown as PluginsToolDeps, surfaces)
+    .find((entry) => entry.descriptor.id === "plugins_uninstall");
+  assert.ok(registration);
+  order.length = 0;
+
+  const result = await withConfirmingSurface({ registration, surfaces }).handler(
+    executionContext({ family: "site-runtime", pluginId: sitePlugin.id }),
+  ) as { pluginId: string; trashed: boolean };
+
+  assert.deepEqual({ pluginId: result.pluginId, trashed: result.trashed }, { pluginId: "word-count", trashed: true });
+  assert.deepEqual(removeCalls, [{
+    workspaceId: WORKSPACE_ID, id: "word-count", display: { title: "Word Count", subtitle: "word-count 1.0.0" },
+    at: NOW, expectedVersion: null, actor: { principalId: PRINCIPAL_ID, pluginId: "assistant" },
+  }]);
+  assert.deepEqual(order.filter((effect) => effect.startsWith("removePlugin:")), ["removePlugin:word-count"]);
+  assert.equal(order[0], "authorize");
+  assert.deepEqual(await pluginActivationRepo.listAll(), before, "activation history remains until permanent purge");
+  assert.equal(surfaces.surfaceExchanges.size(), 0);
 });
 
 // ---------------------------------------------------------------------------
@@ -389,5 +433,6 @@ test("workflow: list plugins, enable one the list returned, list again to confir
 
   // The unrelated invalid plugin must be untouched by the whole sequence.
   const untouched = after.plugins.find((p) => p.id === INVALID_PLUGIN.id);
-  assert.equal(untouched?.enabled, false);
+  assert.ok(untouched);
+  assert.equal(untouched.enabled, false);
 });

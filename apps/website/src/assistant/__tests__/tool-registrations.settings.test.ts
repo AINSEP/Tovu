@@ -18,10 +18,17 @@ import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/a
 
 import { contributeSettingsTools } from "../../features/settings/tool-registrations.js";
 import { publishedCatalogDescriptor } from "./fixtures/published-catalog-descriptor.js";
+import { createFakeClock } from "#src/__tests__/support/fake-clock";
+import { InMemoryPrincipalRepo } from "@jini-ai/user-management/server";
+
+// Both registries use the same domain identity; an empty derived registry needs no separate selector.
+function contributionDomain({ contribution }: { contribution: { readonly domain: string } }, _optional = {}): string {
+  return contribution.domain;
+}
 
 const contributions = {
-  contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedToolContributor }) => contribution.domain }),
-  derivedContributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedDerivedToolContributor }) => contribution.domain }),
+  contributors: createContributionRegistry<OwnedToolContributor, string>({ keyOf: contributionDomain }),
+  derivedContributors: createContributionRegistry<OwnedDerivedToolContributor, string>({ keyOf: contributionDomain }),
 };
 
 
@@ -97,9 +104,9 @@ function fakeRouteDeps(options: { allow?: boolean } = {}) {
     // `settings_set_ui_preference` awaits THIS one, not `settingsReady` — its definitions come
     // from `ensureSettingsUiTabDefinitions()`, not the legacy presentation migration.
     settingsUiTabsReady: Promise.resolve(),
-    clock: { nowMs() { return Date.parse(this.nowIso()); }, nowIso: () => NOW },
+    clock: createFakeClock({ startIso: NOW }),
     idGen: { newId: () => "id-unused" },
-    principalRepo: { findById: async () => null },
+    principalRepo: new InMemoryPrincipalRepo({}, { initialRows: [] }),
     authorize: async (params: Record<string, unknown>) => {
       authorizeCalls.push(params);
       return allow ? { allowed: true, reason: "matched" } : { allowed: false, reason: "insufficient_permission" };
@@ -170,12 +177,6 @@ test("every wired settings registration publishes its catalog entry's inputSchem
   const { deps } = fakeRouteDeps();
   // Compare the source catalog before the host read-id projection; contracts.test.ts checks that projection.
   for (const [id, registration] of settingsRegistrations(deps, false)) {
-    // A `content_read.*` card's catalog entry lives in assistant/content-read-tool.ts, not this
-    // domain's own static catalog, so `catalogEntry(id)` has nothing to cross-check it against.
-    // Not a coverage gap: `deriveContentReadRegistrations` runs the IDENTICAL
-    // `buildDomainRegistrations` gate against its OWN catalog at construction time, and this
-    // file could not have built its registrations at all had that thrown.
-    if (id === "content_read.setting_definition") continue;
     assert.deepEqual(registration.descriptor.inputSchema, publishedCatalogDescriptor({ registration, entry: catalogEntry(id) }).inputSchema, `${id}'s published schema must be its catalog entry's`);
     assert.equal(registration.descriptor.description, publishedCatalogDescriptor({ registration, entry: catalogEntry(id) }).description);
   }
@@ -323,7 +324,8 @@ for (const toolId of ["settings_get_effective", "settings_get_raw"]) {
     };
 
     if (toolId === "settings_get_effective") {
-      const row = result.data?.find((d) => d.key === "locale");
+      assert.ok(result.data);
+      const row = result.data.find((d) => d.key === "locale");
       assert.ok(row, "the language key must be present in the effective read");
       assert.equal(row.value, "es", "the caller's own user-layer value must win over the definition default");
       assert.equal(row.sourceLayer, "user", "and it must be reported as coming from the user layer");
@@ -357,14 +359,9 @@ test("settings_get_effective: reading one's OWN principalId does not trigger the
 for (const toolId of ["settings_get_effective", "settings_get_raw"]) {
   test(`${toolId}: a caller lacking settings.user.read cannot read another principal's layer`, async () => {
     let call = 0;
-    const settingsRepo = new InMemorySettingsRepo({ definitions: [DEFINITION] });
+    const { deps: base } = fakeRouteDeps();
     const deps = {
-      workspaceId: WORKSPACE_ID,
-      settingsRepo,
-      settingsReady: Promise.resolve(),
-      clock: { nowMs() { return Date.parse(this.nowIso()); }, nowIso: () => NOW },
-      idGen: { newId: () => "id-unused" },
-      principalRepo: { findById: async () => null },
+      ...base,
       // First call (the base read permission) is allowed; the second (cross-principal) is denied.
       authorize: async (params: { permission: string }) => {
         call += 1;
@@ -457,7 +454,8 @@ test("settings_set_ui_preference: writes land on the CALLER's own user layer", a
     principalId: PRINCIPAL_ID,
     settingId: LANGUAGE_DEFINITION.settingId,
   });
-  assert.equal(stored?.valueJson, "es", "the value must be readable back from the caller's own user layer");
+  assert.ok(stored);
+  assert.equal(stored.valueJson, "es", "the value must be readable back from the caller's own user layer");
 
   const other = await settingsRepo.getUserValue({
     workspaceId: WORKSPACE_ID,
@@ -489,13 +487,13 @@ test("settings_set_ui_preference: scalar Classic writes preserve Glass and remai
   const read = async () => (await wired(deps, "settings_get_effective").handler(
     executionContext({ namespace: "core.appearance" }),
   )) as { data: Array<{ key: string; value: unknown }> };
-  assert.equal((await read()).data.find(({ key }) => key === "accentColor")?.value, "#d97706");
+  assert.equal((await read()).data.find(({ key }) => key === "accentColor")!.value, "#d97706");
   await wired(deps, "settings_set_ui_preference").handler(executionContext({
     setting: "core.appearance.accentColor", value: "#abcdef",
   }));
   const loaded = await read();
-  assert.equal(loaded.data.find(({ key }) => key === "accentColor")?.value, "#abcdef");
-  assert.deepEqual(loaded.data.find(({ key }) => key === "adminThemeAccents")?.value, themeAccents);
+  assert.equal(loaded.data.find(({ key }) => key === "accentColor")!.value, "#abcdef");
+  assert.deepEqual(loaded.data.find(({ key }) => key === "adminThemeAccents")!.value, themeAccents);
 });
 
 test("settings_set_ui_preference: input naming another principal or a wider scope is ignored, not honored", async () => {
@@ -557,7 +555,8 @@ test("settings_set_ui_preference: `false` is a settable value, not a missing one
   await wired(deps, "settings_set_ui_preference").handler(executionContext({ setting: "core.notifications.soundEnabled", value: false }));
 
   const stored = await settingsRepo.getUserValue({ workspaceId: WORKSPACE_ID, principalId: PRINCIPAL_ID, settingId: booleanDefinition.settingId });
-  assert.equal(stored?.valueJson, false, "a falsy-but-legal value must be stored, not treated as absent");
+  assert.ok(stored);
+  assert.equal(stored.valueJson, false, "a falsy-but-legal value must be stored, not treated as absent");
 });
 
 test("settings_set_ui_preference: the write is recorded in the revision ledger, attributed to the caller", async () => {
