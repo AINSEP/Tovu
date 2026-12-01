@@ -61,3 +61,4 @@ apps/website/src/platform/db/sqlite/fresh-content-db.ts:95 | REFACTOR | `if (!op
 apps/website/src/platform/site-dir/duplicate-site.ts:276 | REFACTOR | conditional timezone spread is unobservable (JSON.stringify drops undefined) | `timezone: sourceConfig.timezone`
 apps/admin/src/features/media/hooks/media-dependencies.hooks.ts:66 | EXCEPTION | deterministic sort tie-breaker (id) in the fakeGridPage fake | —
 apps/admin/src/features/sites/SiteImportTab.tsx:371 | REFACTOR | `if (!item) return null` — both callers pass a non-null current | type `item` as SiteImport, pass `current` into OwnerStep
+apps/admin/src/features/themes/hooks/use-theme-explore.hooks.ts:1088 | REFACTOR | the null-path fetchText branch cannot run: useFetchQuery is disabled for null and the textLoader effect returns before load | remove the redundant guard using a non-null path fetch factory; preserve the public hook API

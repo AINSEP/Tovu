@@ -4315,6 +4315,36 @@ describe("useThemeExplore — external file list changes (todos 323)", () => {
   });
   afterEach(() => { resetContentRefreshBus(); resetThemePreviewRefresh(); });
 
+  it("reports the server refusal when a file disappears while its rename draft is open", async () => {
+    const port = fixture();
+    const rename = vi.spyOn(port, "renameThemeFile").mockImplementation(async ({ themeId, path }) => {
+      const detail = await port.getThemeDetail({ themeId });
+      if (!detail.files.some(file => file.path === path)) throw new Error(`Theme file no longer exists: ${path}`);
+      throw new Error("Unexpected rename of an existing file");
+    });
+    const { result } = renderHook(() => useThemeExplore({ themeId: "basic", dependencies: { port, t: key => key } }));
+    await waitFor(() => expect(result.current.source).toBe("Home"));
+    act(() => result.current.startRename(STYLE));
+    act(() => result.current.setRenameDraft("renamed.css"));
+    expect(result.current.renamingPath).toBe(STYLE);
+    await port.deleteThemeFile({ themeId: "basic", path: STYLE });
+    act(() => publishContentRefresh({ resources: [THEME_FILES_RESOURCE] }));
+    await waitFor(() => expect(result.current.files.map(file => file.path)).toEqual([INDEX, ABOUT]));
+    expect(result.current.renamingPath).toBe(STYLE);
+
+    await act(async () => { result.current.commitRename(); });
+
+    await waitFor(() => expect(result.current.error).toBe(`Theme file no longer exists: ${STYLE}`));
+    expect(rename.mock.calls).toEqual([[{ themeId: "basic", path: STYLE, name: "renamed.css" }]]);
+    expect(result.current.pageRenameWarning).toBeNull();
+    expect(result.current.renamingPath).toBeNull();
+    expect(result.current.renaming).toBe(false);
+    expect(result.current.notice).toBeNull();
+    expect(result.current.selected).toBe(INDEX);
+    expect(result.current.source).toBe("Home");
+    expect((await port.getThemeDetail({ themeId: "basic" })).files.map(file => file.path)).toEqual([INDEX, ABOUT]);
+  });
+
   it("adds and removes externally changed files without moving an existing selection", async () => {
     const port = fixture();
     const { result } = renderHook(() => useThemeExplore({ themeId: "basic", dependencies: { port, t: key => key } }));

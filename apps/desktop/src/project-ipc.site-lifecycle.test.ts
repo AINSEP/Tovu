@@ -126,6 +126,40 @@ test("a second failure cancels the first retry timer and schedules its own backo
   } finally { h.cleanup(); }
 });
 
+test("restart exhaustion without a notification callback still publishes failure and cancels retries", () => {
+  const h = harness();
+  try {
+    delete h.deps.onRestartStopped;
+    for (const reason of ["first", "second", "third", "final boot failed"]) {
+      h.api.onBootFailure({ siteDir: "/sites/a", error: new Error(reason) });
+    }
+    const state = stateFor({ ctx: h.ctx, siteDir: "/sites/a" });
+    assert.equal(state.status, "failed");
+    assert.equal(state.detail, "This site couldn’t stay running after three automatic restarts in five minutes. Automatic restart has stopped. Try starting it again.\n\nRedacted details (copy and paste):\nfinal boot failed\n");
+    assert.equal(state.cancelRetry, undefined);
+    assert.deepEqual(h.timers.map(task => [task.delayMs, task.cancelled]), [[1000, true], [5000, true], [30000, true]]);
+    assert.deepEqual(h.calls, []);
+  } finally { h.cleanup(); }
+});
+
+test("restart exhaustion notifies the host once with the failed site's final details", () => {
+  const h = harness();
+  try {
+    const notifications: { siteDir: string; detail: string }[] = [];
+    h.deps.onRestartStopped = input => { notifications.push(input); };
+    for (const reason of ["first", "second", "third"]) {
+      h.api.onBootFailure({ siteDir: "/sites/a", error: new Error(reason) });
+    }
+    assert.deepEqual(notifications, []);
+    h.api.onBootFailure({ siteDir: "/sites/a", error: new Error("final boot failed") });
+    assert.deepEqual(notifications, [{
+      siteDir: "/sites/a",
+      detail: "This site couldn’t stay running after three automatic restarts in five minutes. Automatic restart has stopped. Try starting it again.\n\nRedacted details (copy and paste):\nfinal boot failed\n",
+    }]);
+    assert.equal(stateFor({ ctx: h.ctx, siteDir: "/sites/a" }).status, "failed");
+  } finally { h.cleanup(); }
+});
+
 test("failures after dispose or cancellation record nothing and schedule nothing", () => {
   const h = harness();
   try {
