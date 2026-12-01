@@ -7,7 +7,7 @@ import Database from "better-sqlite3";
 import { SITE_CONSENT_DEFAULTS } from "@jini-ai/cookie-consent/site/config";
 import { computeBlobStorageKey, MediaValidationError } from "#src/features/media/index";
 import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
-import { SHARE_LIMITS } from "#src/features/site-backup/share-policy";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import { declareDataModule } from "@jini-ai/db/data-modules";
 import type { DataModuleDecl } from "@jini-ai/core/contracts/site/db-data-modules";
 import { createNewsletterDataModule } from "@jini-ai/user-management/newsletter/data-module-manifest";

@@ -10,7 +10,8 @@ import { siteTempRoot, SITE_TEMP_PREFIXES } from "#src/platform/temp/site-temp-r
 import { redactSecretShapes } from "@tovu/contracts/secret-redaction";
 import { PUBLISHABLE_SETTINGS } from "#src/contracts/core/settings-vocabulary";
 import { backfillPostSearchIndex } from "@jini-ai/cms/posts/sql";
-import { SHARE_TABLES, SHARE_LEGACY_PRIVATE_TABLES, SHARE_LIMITS } from "#src/features/site-backup/share-policy";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
+import { SHARE_TABLES, SHARE_LEGACY_PRIVATE_TABLES } from "#src/features/site-backup/share-policy";
 import { computeBlobStorageKey, documentContentType } from "#src/features/media/index";
 import { openSqliteFileKernel } from "../../../platform/db/kernel/drivers/sqlite.js";
 import { CHAT_TABLE_NAMES } from "../../../platform/db/sqlite/chat-orphan-check.js";

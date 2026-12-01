@@ -14,7 +14,7 @@ import { createSiteShare, receiveSiteShareArtifact, revokeSiteShare } from "../s
 import { SHARE_DOWNLOAD_HEADERS } from "@jini-ai/devops/backup/site/share-service";
 import type { ShareDelivery } from "@jini-ai/devops/backup/site/share-hosting";
 import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
-import { SHARE_LIMITS } from "../share-policy.js";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 
 const ARCHIVE = Buffer.from("PK zip bytes");
 const URL = "https://cdn.example/share.zip";

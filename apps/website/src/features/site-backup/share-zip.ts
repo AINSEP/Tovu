@@ -5,7 +5,8 @@ import { buildArchiveManifest } from "./archive-manifest.js";
 import { archiveSecretScanPath, runtimeToArchivePath } from "./archive-paths.js";
 import { claimSharePath, requireShareSecretFree } from "./share-file-policy.js";
 import type { SiteSharePlanContent } from "./plan-content.js";
-import { checkShareLimits, SHARE_LIMITS } from "./share-policy.js";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
+import { checkShareLimits } from "./share-policy.js";
 import { readPlannedFile } from "./sources.js";
 import { staticDownloadLayout } from "./static-download-host.js";
 

@@ -5,7 +5,7 @@ import type { ExportEngine } from "@jini-ai/devops/deploy/site/export-run";
 import type { RouteDeps } from "../../../../routes/types.js";
 // 2026-09-05 (fix-cycle) — used to be a lazy `require()` here; see `runExportSite`'s doc below for
 // why a plain static import is now correct.
-import { exportSite } from "#src/features/site-export/index";
+import { exportSite } from "#src/features/site-export/site-exporter";
 import { createStaticSitePackager } from "#src/features/site-backup/static-site-packager";
 import { bindStaticSiteContext } from "../../static-site-context.js";
 import { bindCredentialsHostPorts } from "../../credentials-host-ports.js";
@@ -42,7 +42,7 @@ import type { MemoryRootContext, MemoryRouteDeps } from "./context.js";
  *
  * THE CYCLE THIS USED TO BREAK, AND WHY IT'S GONE. The original justification (2026-08-15, this
  * doc's own prior text): `features/site-export/site-exporter.ts` imported `createApp` from THIS file, so
- * a static `import { exportSite } from "#src/features/site-export/index"` here would have closed
+ * a static `import { exportSite } from "#src/features/site-export/site-exporter"` here would have closed
  *
  *     server/app.ts -> export/index.ts -> export/site-exporter.ts -> server/app.ts
  *

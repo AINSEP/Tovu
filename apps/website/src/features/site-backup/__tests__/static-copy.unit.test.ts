@@ -1,3 +1,5 @@
+import { prepareStaticReport } from "@jini-ai/devops/backup/site/static-copy";
+import { downloadHtmlSourceEdits } from "../download-html-source-edits.js";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -9,14 +11,14 @@ import { JSDOM } from "jsdom";
 import { zipFolderFiles } from "@jini-ai/agent-plugins/folder-zip";
 import type { ExportReport } from "@tovu/contracts/export-report";
 import { isStaticSitePath } from "@jini-ai/devops/backup/site/static-copy";
-import { captureStaticSite, prepareStaticReport, staticDownloadLayout } from "../static-download-host.js";
+import { captureStaticSite, staticDownloadLayout } from "../static-download-host.js";
 import { buildShareZip, buildStaticSiteZip } from "../share-zip.js";
 import { createShareArchiveReader } from "../import-archive-reader.js";
 import { verifySiteImport } from "../import-verifier.js";
 import { createSiteShareBackend } from "../share-backend.js";
 import { SiteShareRegistry } from "../share-registry.js";
 import type { SiteSharePlanContent } from "../plan-content.js";
-import { SHARE_LIMITS } from "../share-policy.js";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import { renderRedirectStub } from "@jini-ai/devops/static-export";
 import { rewriteExportOriginResponse } from "@jini-ai/devops/static-export/site/public-origin-policy";
 import { createBundledExportFilePolicy } from "#src/features/site-backup/bundled-export-file-policy";
@@ -31,7 +33,7 @@ const context = async () => ({ name: "My Site", slug: "my-site", theme: "Active 
 test('portable layout accepts rendered files and theme context without fabricated backup metadata', () => {
   const exported = report('/unused');
   exported.routes.succeeded[0]!.data = '<form action="/forms/contact/send" method="post"><button>Send</button></form>';
-  const prepared = prepareStaticReport({ report: exported });
+  const prepared = prepareStaticReport({ report: exported, sourceEdits: downloadHtmlSourceEdits });
   const files = staticDownloadLayout({ copy: { files: prepared.files, themeId: 'my-summer', siteSlug: 'my-site' } });
   assert.ok(files.some(file => file.path === 'sites/summer/index.html'));
   assert.match(files.find(file => file.path === 'index.html')!.content.toString(), /href="sites\/summer\/index.html"/);

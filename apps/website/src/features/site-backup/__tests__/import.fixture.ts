@@ -31,7 +31,7 @@ import { fixtureArchivePlan, fixtureManifest } from "./archive.fixture.js";
 import { createSiteImportBackend } from "../import-backend.js";
 import { SiteImportRegistry } from "@jini-ai/devops/backup/site/import-registry";
 import { createShareArchiveReader } from "../import-archive-reader.js";
-import { SHARE_LIMITS } from "../share-policy.js";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import { prepareShareContent } from "../share-preparation.js";
 
 import { resolveAgentPluginLayout } from "../../agent-plugins/layout.js";

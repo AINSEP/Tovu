@@ -6,13 +6,14 @@ import { publicPageSecurityHeaders } from '#src/features/theme/public-page-secur
 import { createDeployHostKit } from '../deploy-targets/host-kit-binding.js';
 import { createNoopTracker } from '@jini-ai/diagnostics/observability';
 import { rewriteFormActions } from '@jini-ai/cms/forms/destinations/rewrite-actions';
-import { firstExportFailure } from '#src/features/site-export/export-failure-summary';
+import { firstExportFailure } from '@jini-ai/devops/static-export/failure-summary';
 import { redactSecretShapes } from '@tovu/contracts/secret-redaction';
 import { publishJobs } from './publish-jobs.js';
 
 export const staticPublishPorts = {
   get publishJobs() { return publishJobs; }, redactSecretShapes, createNoopTracker, createDeployHostKit,
-  defaultPublicPageSecurityHeaders: () => publicPageSecurityHeaders({}), firstExportFailure,
+  defaultPublicPageSecurityHeaders: () => publicPageSecurityHeaders({}),
+  firstExportFailure: (report: Parameters<JiniStaticPublishDeps["firstExportFailure"]>[0]) => firstExportFailure({ report }),
   rmSync, warn: console.warn, rewriteFormActions, issueCredentialSetup,
 };
 export type StaticPublishDeps = Omit<JiniStaticPublishDeps, keyof typeof staticPublishPorts>;

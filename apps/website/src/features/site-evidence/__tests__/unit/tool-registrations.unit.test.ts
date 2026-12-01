@@ -21,7 +21,6 @@ import {
   contributeSiteEvidenceTools,
   readOptionalEvidenceArguments,
   readPathsArgument,
-  siteEvidenceDerivedRisk,
   type SiteEvidenceToolDeps,
 } from "../../tool-registrations.js";
 
@@ -74,7 +73,7 @@ test("the catalog declares exactly one tool, read-only, permission-gated", () =>
   assert.equal(definition?.name, SITE_EVIDENCE_TOOL_ID);
   assert.equal(definition?.sideEffects, "none");
   assert.equal(definition?.authorization.permission, "content.read");
-  assert.equal(siteEvidenceDerivedRisk.get(SITE_EVIDENCE_TOOL_ID), "none");
+  assert.equal(contributeSiteEvidenceTools().risk.get(SITE_EVIDENCE_TOOL_ID), "none");
 });
 
 test("the tool description tells the model the two things it must not get wrong", () => {

@@ -19,7 +19,7 @@ import type { OperatorPrincipalRecord } from "#src/server/inbound/admin-http/dev
 import { readShareInput, readStaticShareInput, registerAdminSiteShareArtifactUploadRoute, registerAdminSiteShareDownloadRoute } from "#src/server/inbound/admin-http/routes/system/site-shares";
 import { createSiteSharePasswordHandler, sendSiteShareFailure, savedKeysSameOrigin } from "@jini-ai/cms/admin-http/routes/system/site-share-password";
 import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
-import { SHARE_LIMITS } from "#src/features/site-backup/share-policy";
+import { SHARE_LIMITS } from "@tovu/contracts/site-share-limits";
 import { SHARE_FILE } from "#src/features/site-backup/share-registry";
 import { SHARE_TOKEN } from "@jini-ai/devops/backup/site/share-registry";
 import { receiveSiteShareArtifact } from "#src/features/site-backup/share-service";

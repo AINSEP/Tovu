@@ -9,7 +9,7 @@ import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
 import { type DiscoveredTheme } from "#src/features/theme/index";
 import { InMemoryRedirectRepo } from "@jini-ai/cms/redirects";
 import type { RedirectRecord } from "@jini-ai/cms/redirects";
-import { buildRouteManifest, type RouteManifestDeps } from "../route-manifest.js";
+import { buildRouteManifest } from "../route-manifest.js";
 import { buildPostRecord } from "#src/features/post/__tests__/post-record.fixture";
 
 /** Minimal hand-built {@link DiscoveredTheme} fixture — every field `buildThemePageRoutes` /
@@ -73,7 +73,7 @@ function withPublishedPages(theme: DiscoveredTheme, pages: string[]): Discovered
  *  have failed any assertion here today — but it would have been silently inert for a future
  *  override that DID matter, which is the exact failure mode worth refusing on principle rather than
  *  by luck. */
-function baseDeps(overrides: Partial<RouteManifestDeps> = {}): ReturnType<typeof createRouteDeps> {
+function baseDeps(overrides: Partial<ReturnType<typeof createRouteDeps>> = {}): ReturnType<typeof createRouteDeps> {
   const deps = createRouteDeps();
   return Object.assign(deps, overrides);
 }
@@ -317,13 +317,7 @@ test("buildRouteManifest: enumerates products only when the storefront actually 
   const store = {
     listProducts: async () => [{ id: "mug-01", slug: "mug-01", title: "Mug", price: 1200, stock: 5, version: 1 }],
   };
-  // `store` is read only by `resolveStorefrontProducts`'s own real implementation
-  // (`server/routes/site/products.ts`), never by `buildRouteManifest` directly — correctly absent
-  // from `RouteManifestDeps` (2026-08-20 RouteDeps-narrowing pass 2), so `baseDeps`'s narrow
-  // `Partial<RouteManifestDeps>` override param can't name it. Goes through `createRouteDeps()`
-  // directly instead, mutated in place for the same closure-identity reason `baseDeps` itself now
-  // mutates rather than spreads (see that function's own doc above) — `deps` here is structurally a
-  // superset of `RouteManifestDeps`, so passing it to `buildRouteManifest` needs no cast.
+  // Mutate the route fixture in place so its product resolver observes the injected catalog.
   const deps = Object.assign(createRouteDeps(), { commerceCatalog: store });
   const withStore = await buildRouteManifest(deps);
   assert.ok(withStore.routes.find((r) => r.path === "/products" && r.kind === "product-list"));

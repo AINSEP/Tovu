@@ -1,4 +1,4 @@
-import { isOwnShareFolder } from "#src/features/site-backup/share-own-folder";
+import { isOwnShareFolder } from "#src/features/site-backup/share-service";
 import { lstat, readdir, unlink } from "node:fs/promises";
 import path from "node:path";
 import type { createRetentionRunner, RetentionPolicy } from "@jini-ai/platform/retention";
