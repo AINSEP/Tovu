@@ -110,10 +110,6 @@ function publishReadFor({ context }: { context: PublishSiteContext }, _optional 
 export type PublishSiteContext = { deps: RouteDeps; credentialSource: PublishCredentialSource };
 type PublishPrincipal = ReturnType<typeof getAuthedPrincipal>;
 
-function captureBlockedPublish({ deps, principal, reasonClass }: { deps: RouteDeps; principal: Pick<PublishPrincipal, "id">; reasonClass: string }): void {
-  void deps.tracker.capture({ name: "site_publish_blocked", userId: principal.id }, { properties: { reasonClass, source: "admin" } });
-}
-
 function startAdminPublish({ context, principal, parsed, config }: { context: PublishSiteContext; principal: Pick<PublishPrincipal, "id">; parsed: { projectName: string; credentialId?: unknown }; config: StaticPublishConfig }) {
   const { deps, credentialSource } = context;
   // Build at the request's start point: host ports and the job store stay current.
@@ -167,7 +163,9 @@ export function registerAdminPublishTriggerRoute({ app, context, errors }: { app
     siteConsent: deps.siteConsent,
     consentUnavailable: () => deploymentRefusal({ problems: [{ code: 'CONSENT_UNAVAILABLE', message: 'Cookie consent readiness is unavailable. No publish was started.' }] }),
     domainConfirmationText: "Review and confirm the exact domain changes through deployment_execute_static_publish in chat. This HTTP request cannot stand in for that human confirmation.",
-    onBlocked: ({ principalId, reasonClass }) => captureBlockedPublish({ deps, principal: { id: principalId }, reasonClass }),
+    onBlocked: ({ principalId, reasonClass }) => {
+      void deps.tracker.capture({ name: "site_publish_blocked", userId: principalId }, { properties: { reasonClass, source: "admin" } });
+    },
     operation: "routes/system/publish-site",
   });
 }

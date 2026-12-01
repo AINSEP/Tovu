@@ -14,7 +14,7 @@
  * that widened annotation becomes provably redundant and can be deleted with no behavior change.
  */
 import { setTimeout as delay } from "node:timers/promises";
-import { buildConfirmationDeps, buildSendPipelineDeps, buildSubscriptionsDeps, buildUnsubscribeDeps } from "#src/features/newsletter/deps-builders";
+import { buildSendPipelineDeps, buildUnsubscribeDeps } from "#src/features/newsletter/deps-builders";
 import type {
   MembersConsentCapability,
   NewsletterCampaignRepoPort,
@@ -26,11 +26,10 @@ import type {
   SubscriberDirectoryPort,
 } from "@jini-ai/user-management/newsletter/ports";
 import type { CampaignWriteServiceDeps } from "@jini-ai/user-management/newsletter/campaign-write-service";
-import type { ConfirmationDeps } from "@jini-ai/user-management/newsletter/confirmation";
 import type { HookRegistry } from "@jini-ai/user-management/newsletter/hooks";
 import type { ListsDeps } from "@jini-ai/user-management/newsletter/lists";
 import type { SendPipelineDeps } from "@jini-ai/user-management/newsletter/send-pipeline";
-import type { SubscriptionsDeps, UnsubscribeSubscriptionDeps } from "@jini-ai/user-management/newsletter/subscriptions";
+import type { UnsubscribeSubscriptionDeps } from "@jini-ai/user-management/newsletter/subscriptions";
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
 import type { RouteDeps } from "#src/server/routes/types";
 
@@ -82,16 +81,6 @@ export function toCampaignWriteServiceDeps(deps: NewsletterRouteDeps): CampaignW
 /** Assemble `lists.ts`'s deps bundle. */
 export function toListsDeps(deps: NewsletterRouteDeps): ListsDeps {
   return { listRepo: deps.newsletterListRepo, clock: deps.clock, ids: deps.idGen };
-}
-
-/** Assemble `confirmation.ts`'s deps bundle. */
-export function toConfirmationDeps(deps: NewsletterRouteDeps): ConfirmationDeps {
-  return buildConfirmationDeps({ deps });
-}
-
-/** Assemble `subscriptions.ts`'s deps bundle (nests `toConfirmationDeps` — `saveSubscription` triggers `issueConfirmationToken`). */
-export function toSubscriptionsDeps(deps: NewsletterRouteDeps): SubscriptionsDeps {
-  return buildSubscriptionsDeps({ deps });
 }
 
 /** Assemble `subscriptions.ts`'s `unsubscribeSubscription` deps bundle (REMOVE_SUBSCRIPTION). */
