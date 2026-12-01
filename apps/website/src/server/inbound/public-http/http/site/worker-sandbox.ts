@@ -77,6 +77,21 @@ async function compileSourceWorkers({ productRoot }: { productRoot: string }): P
   }
 }
 /**
+ * Prepare source-host theme entries before announcing HTTP readiness. Packaged hosts already
+ * ship these JavaScript siblings and need no compiler. The same promise is used by direct
+ * renderer callers, so a prepared serving process never starts esbuild on a visitor request.
+ * @complexity One O(g) source build per process; O(1) for packaged hosts and warm source hosts.
+ */
+export async function prepareThemeRenderWorkers(
+  _required: Record<string, never> = {},
+  { productRoot = resolveProductRoot({}) }: Pick<SandboxOptions, "productRoot"> = {},
+): Promise<void> {
+  if (!import.meta.filename.endsWith(".ts")) return;
+  sourceWorkers ??= compileSourceWorkers({ productRoot });
+  await sourceWorkers;
+}
+
+/**
  * A visitor must not wait beyond 5s for a runaway theme; load-scaled defaults would
  * weaken that guard exactly when the server is busiest. TOVU_THEME_RENDER_TIMEOUT_MS is
  * an explicit opt-in for slow VPS hosts and saturated CI, not a higher shared default.
@@ -135,8 +150,8 @@ export async function renderInWorkerSandbox({ workerBasename, errorLabel, input 
   const isThemeWorker = THEME_WORKER_BASENAMES.includes(workerBasename);
   let workerDir = import.meta.dirname;
   if (isTsSource && isThemeWorker) {
-    sourceWorkers ??= compileSourceWorkers({ productRoot });
-    workerDir = await sourceWorkers;
+    await prepareThemeRenderWorkers({}, { productRoot });
+    workerDir = await sourceWorkers!;
   }
   const env = { ...process.env };
   if (isTsSource) delete env.NODE_V8_COVERAGE;

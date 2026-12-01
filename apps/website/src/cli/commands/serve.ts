@@ -30,6 +30,7 @@ import { runBootLifecycle } from "../../server/runtime/lifecycle/boot-lifecycle.
 import { buildBootModules, logCriticalBootFailures } from "../../server/runtime/boot/bootstrap.js";
 import { resolveBindHost, DEFAULT_LOCAL_BIND_HOST } from "@jini-ai/devops/local-dev";
 import { setReadinessSnapshot } from "../../server/runtime/lifecycle/readiness-state.js";
+import type { prepareSiteHttpServing } from "../../server/runtime/boot/site-http-readiness.js";
 import { serveListening } from "./serve-listen.js";
 import { createConsoleLogger } from "@jini-ai/core/primitives";
 import { EnvConfigError } from "@jini-ai/core/config/env-schema";
@@ -171,6 +172,7 @@ export interface RunServeCommandOptional {
   /** Preserve the real boot while allowing per-command resolver and worker lifecycle witnesses. */
   registerPluginSdkResolver?: typeof registerPluginSdkResolver;
   createServingApp?: typeof createServingApp;
+  prepareSiteHttpServing?: typeof prepareSiteHttpServing;
 }
 
 /**

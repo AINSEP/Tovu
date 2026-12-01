@@ -11,6 +11,7 @@ import { runtimeSchemaVersion } from "../../platform/site-dir/schema-guard.js";
 import { PortInUseError } from "../errors.js";
 import { startAssistantDaemon, shutdownAssistantDaemon } from "../../server/runtime/lifecycle/daemon-supervisor.js";
 import { agentDaemonWanted } from "../../server/runtime/boot/agent-daemon-wanted.js";
+import { prepareSiteHttpServing } from "../../server/runtime/boot/site-http-readiness.js";
 import { awaitSiteBootReadiness } from "../../server/runtime/boot/site-boot-readiness.js";
 import { isLoopbackHost } from "@jini-ai/devops/local-dev";
 import { registerAdminDevProxyUpgrade } from "../../server/inbound/admin-http/admin-dev-proxy.js";
@@ -201,6 +202,7 @@ function listenOnce({ context }: { context: ServeListenContext }): Promise<void>
 
 /** Creates the serving app, binds it and installs the shutdown; resolves once the site is listening. */
 export async function serveListening({ input, target, owned, optional, deps, listen }: { input: RunServeCommandInput; target: string; owned: ServeOwnership; optional: RunServeCommandOptional; deps: ServeDeps; listen: ServeListenContext["listen"] }): Promise<void> {
+  await (optional.prepareSiteHttpServing ?? prepareSiteHttpServing)({ deps }, {});
   const stopRef: StopRef = {};
   const serving = startServing({ optional, deps, owned, stopRef });
   await listenOnce({ context: { input, target, owned, deps, serving, stopRef, listen } });

@@ -75,3 +75,49 @@ test("cold concurrent source renders compile both theme workers once and start p
   assert.match(result.stdout, /precompiled workers: cold race, reuse, root and plain JS verified/);
   assert.equal(existsSync(path.join(cwd, "sites")), false, "rr10a precompile/render leaves cwd site data untouched");
 });
+
+test("HTTP preparation compiles once before the first render, which reuses the prepared entries", () => {
+  // A cold module and an injected compiler make the readiness ordering deterministic. This
+  // subprocess performs no compilation and starts no native worker.
+  const script = `
+    import assert from "node:assert/strict";
+    import { EventEmitter } from "node:events";
+    import { mock } from "node:test";
+    let releaseBuild;
+    const held = new Promise(resolve => { releaseBuild = resolve; });
+    let builds = 0;
+    let signalBuild;
+    const buildStarted = new Promise(resolve => { signalBuild = resolve; });
+    mock.module("esbuild", { namedExports: { build: async () => { builds++; signalBuild(); await held; } } });
+    const { prepareThemeRenderWorkers, renderInWorkerSandbox } = await import(${JSON.stringify(new URL("../worker-sandbox.ts", import.meta.url).href)});
+    let prepared = false;
+    const preparation = prepareThemeRenderWorkers({}, {}).then(() => { prepared = true; });
+    await buildStarted;
+    assert.equal(builds, 1, "boot starts the shared preparation before any render");
+    assert.equal(prepared, false);
+    releaseBuild();
+    await preparation;
+    const entries = [];
+    const workerFactory = { spawn: ({ entry }) => {
+      entries.push(entry);
+      const events = new EventEmitter();
+      setImmediate(() => events.emit("message", { ok: true, html: "ready" }));
+      return {
+        once: ({ event, listener }) => { events.once(event, value => listener(event === "message" ? { message: value } : event === "error" ? { error: value } : { code: value })); },
+        terminate: async () => 0,
+      };
+    } };
+    for (const workerBasename of ["liquid-worker", "handlebars-worker"]) {
+      assert.equal(await renderInWorkerSandbox({ workerBasename, errorLabel: workerBasename, input: { source: "", ctx: {} } }, { workerFactory }), "ready");
+    }
+    assert.equal(builds, 1, "neither first request starts another compiler");
+    assert.equal(path.dirname(entries[0]), path.dirname(entries[1]));
+    console.log("HTTP preparation reused by both theme engines");
+  `;
+  const result = spawnSync(process.execPath, ["--experimental-test-module-mocks", "--import", import.meta.resolve("tsx"), "--input-type=module", "--eval", `import path from "node:path";\n${script}`], {
+    encoding: "utf8", timeout: 30_000,
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /HTTP preparation reused by both theme engines/);
+});

@@ -23,6 +23,7 @@ import { completeKeyOnlySiteMeta } from "./platform/site-dir/key-only-site-meta.
 import { runBootLifecycle } from "./server/runtime/lifecycle/boot-lifecycle.js";
 import { buildBootModules, logCriticalBootFailures } from "./server/runtime/boot/bootstrap.js";
 import { agentDaemonWanted } from "./server/runtime/boot/agent-daemon-wanted.js";
+import { prepareSiteHttpServing } from "./server/runtime/boot/site-http-readiness.js";
 import { awaitSiteBootReadiness } from "./server/runtime/boot/site-boot-readiness.js";
 import { checkContentDbSchema } from "./server/runtime/boot/content-db-schema-guard.js";
 import { setReadinessSnapshot } from "./server/runtime/lifecycle/readiness-state.js";
@@ -320,6 +321,7 @@ async function main(): Promise<void> {
   // `server/runtime/boot/bootstrap.ts` (unit-testable, unlike this file — see the note above on why
   // boot-only enforcement stays here while the composable logic does not).
   await runBootModulesOrExit(deps);
+  await prepareSiteHttpServing({ deps }, {});
 
   // Self-allocation fix (2026-08-28): must resolve — and, when neither `JINI_AGENT_DAEMON_URL` nor
   // `JINI_AGENT_DAEMON_PORT` is set, allocate — the daemon's origin BEFORE `createApp()` wires the
