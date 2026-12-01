@@ -41,7 +41,7 @@ function BodyEditor({ editor }: { editor: Editor | null }) {
           className="editor-body"
           {...agentHandle({ handle: "entry-body" }, { role: "field", label: "This entry's rich-text body content" })}
         >
-          <EditorContent editor={editor as Editor} />
+          <EditorContent editor={editor} />
         </div>
   </>;
 }

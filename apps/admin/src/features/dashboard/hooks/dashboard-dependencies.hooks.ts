@@ -22,7 +22,10 @@ export const defaultDashboardPort: DashboardPort = {
   listPosts: () => postsApi.listPosts(),
   listPages: () => pagesApi.listPages(),
   listMedia: () => mediaApi.listMedia(),
-  listCommentsQueue: (options, _optional = {}) => commentsHostPorts.commentsApi.listCommentsQueue({}, options),
+  listCommentsQueue: async (options, _optional = {}) => {
+    const page = await commentsHostPorts.commentsApi.listCommentsQueue({}, options);
+    return { ...page, items: [...page.items] };
+  },
   getPresentation: () => themesApi.getPresentation(),
   getPasswordStatus: async ({ principalId } = {}) => {
     // App already authenticated this principal. Standalone dashboard consumers still resolve it.

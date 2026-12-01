@@ -1,7 +1,7 @@
 import { ApiError, describeApiError, request } from "@/lib/admin-http/request";
 import { isVersionConflict } from "@/lib/shell-collaborators";
 import type { CollectionsHostKit } from "@jini-ai/admin/screens/collections/collections-host-kit";
-import { bindCollectionsRules, createDraftRowIdCounter } from "@jini-ai/admin/screens/collections/rules";
+import { createDraftRowIdCounter } from "@jini-ai/admin/screens/collections/rules";
 import { embedMarkerSnippet } from "@jini-ai/cms/widgets/markers";
 import { t as translate } from "./collections-i18n";
 import { createCollectionsApi } from "@jini-ai/admin/screens/collections/api/collections-api";
@@ -45,6 +45,3 @@ export const collectionsHostKit: CollectionsHostKit = {
   embedMarkerSnippet,
   nextDraftRowId: createDraftRowIdCounter(),
 };
-
-/** `@jini-ai/admin`'s kit-reading collections rules, bound once to {@link collectionsHostKit}. */
-export const { contentTypeMenuItems } = bindCollectionsRules({ kit: collectionsHostKit });

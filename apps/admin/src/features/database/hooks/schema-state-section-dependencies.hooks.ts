@@ -11,7 +11,7 @@ import { useWiredAdminLocale } from "@/hooks/use-admin-locale.hooks";
 
 /** The live implementation, as a module-level singleton. */
 export const defaultSchemaStateSectionPort: SchemaStateSectionPort = {
-  getDatabaseSchemaState: () => databaseApi.getDatabaseSchemaState(),
+  getDatabaseSchemaState: databaseApi.getDatabaseSchemaState,
 };
 
 /** Seed state for {@link createFakeSchemaStateSectionPort}. Exactly one of `state`/`error` is
@@ -39,7 +39,7 @@ export function createFakeSchemaStateSectionPort(options: FakeSchemaStateSection
 /** This admin's collaborators for the package's drift-warning hook: its locale query. Module-level,
  *  so the hook field keeps its identity. */
 export const SCHEMA_STATE_SECTION_HOST: SchemaStateSectionHost = {
-  useLocale: () => useWiredAdminLocale(),
+  useLocale: useWiredAdminLocale,
 };
 
 /**

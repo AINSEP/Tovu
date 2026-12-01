@@ -42,7 +42,7 @@ const ROUTE_FEATURES = [
   { modulePath: "../../features/taxonomy/TaxonomyScreen", moduleId: "taxonomy", exports: ["Taxonomy"] },
   { modulePath: "../../features/trash/Trash", moduleId: "trash", exports: ["Trash"] },
   { modulePath: "../../features/email", moduleId: "email", exports: ["Email", "EmailTemplateEditor"] },
-  { modulePath: "../../features/database", moduleId: "database", exports: ["Database"] },
+  { modulePath: "../../features/database/Database", moduleId: "database", exports: ["Database"] },
   { modulePath: "../../features/recovery/recovery-panel", moduleId: "recovery", exports: ["Recovery"] },
   { modulePath: "../../features/deployment/deployment-panel", moduleId: "deployment", exports: ["Deployment"] },
   { modulePath: "../../features/source-control/source-control-panel", moduleId: "source-control", exports: ["SourceControl"] },
@@ -66,6 +66,8 @@ const routeProbes = {
     createElement("h1", null, `Media ${tabId} ${itemId}`),
   SettingsUi: ({ tabId }: { tabId: string | null }) => createElement("h1", null, `Settings ${tabId}`),
   Collections: () => createElement("h1", null, "Collections list"),
+  CollectionEntries: ({ contentTypeKey }: { contentTypeKey: string }) =>
+    createElement("h1", null, `Collection ${contentTypeKey} entries`),
   CollectionEntryEditor: ({ contentTypeKey, entryId }: { contentTypeKey: string; entryId: string | null }) =>
     createElement("h1", null, `Collection ${contentTypeKey} ${entryId ?? "new"}`),
 };
@@ -212,6 +214,7 @@ describe("admin routes load only the page being visited", () => {
     ["/pages/about-us", "Page about-us", "pages"],
     ["/media?tab=videos&id=asset-1", "Media videos asset-1", "media"],
     ["/settings?tab=interface", "Settings interface", "settings"],
+    ["/collections/articles", "Collection articles entries", "collections"],
     ["/collections/articles/new", "Collection articles new", "collections"],
   ])("a direct link to %s renders the matching page without loading unrelated routes", async (routePath, heading, moduleId) => {
     const { ADMIN_PANELS } = await import("../../panels");
