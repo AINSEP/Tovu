@@ -112,7 +112,6 @@
     "apps/website/src/features/sites/site-admin.ts -> apps/website/src/features/agent-plugins/new-site-agent-plugin-tokens.ts",
     "apps/website/src/features/sites/site-admin.ts -> apps/website/src/features/agent-plugins/token-sign-in.ts",
     "apps/website/src/features/source-control/commit-site.ts -> apps/website/src/features/site-export/index.ts",
-    "apps/website/src/features/source-control/credential-setup.ts -> apps/website/src/features/custom-credentials/plugin-credential-card.ts",
     "apps/website/src/features/source-control/provider-registry.ts -> apps/website/src/features/agent-plugins/bundled-contribution-sources.ts",
     "apps/website/src/features/source-control/provider-registry.ts -> apps/website/src/features/agent-plugins/lifecycle.ts",
     "apps/website/src/features/source-control/repo.memory.ts -> apps/website/src/features/vendor-credentials/vault-adapter.ts",

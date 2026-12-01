@@ -20,7 +20,7 @@ const clock = { nowMs: () => Date.parse("2026-10-01T00:00:00Z") };
 const idGen = { newId: () => "connected-peer" };
 const modules = {
   identity_policy_list_permissions: async () => ({ buildRegistrations: (deps: never) => buildIdentityPolicyPermissionsRegistrations({ deps, policy: { permission: "role.manage", policyReadToolId: "content_read.identity_policy" } }) }),
-  sites_list: () => import("../../sites/list-tool.js"),
+  sites_list: async () => ({ buildRegistrations: (await import("../../sites/tool-registrations.js")).buildSitesReadRegistrations }),
   publish_content_disconnect: () => import("../../publish-content/disconnect-tool.js"),
   theme_set_page_published: async () => ({ buildRegistrations: (await import("../../theme/index.js")).buildThemePagePublishedRegistrations }),
 };

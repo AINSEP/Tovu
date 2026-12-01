@@ -23,7 +23,7 @@ const identityPolicyPermissionsCatalog: AgentToolDefinition[] = [{
   inputSchema: { type: "object", additionalProperties: false, required: ["policyId"], properties: { policyId: { type: "string", minLength: 1 } } },
 }];
 
-import { catalog as sitesListCatalog } from "../../features/sites/list-tool.js";
+import { sitesReadAgentToolCatalog as sitesListCatalog } from "../../features/sites/agent-tools.js";
 import { catalog as publishDisconnectCatalog } from "@jini-ai/cms/publish/content/disconnect-tool";
 import { catalog as themePagePublishedCatalog } from "../../features/theme/page-publish-tool.js";
 import assert from "node:assert/strict";

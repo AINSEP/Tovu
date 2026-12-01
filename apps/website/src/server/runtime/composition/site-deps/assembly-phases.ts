@@ -40,8 +40,6 @@ import { bindCredentialsHostPorts } from "../credentials-host-ports.js";
 import { bindStaticSiteContext } from "../static-site-context.js";
 import { wireFormsAndSearch } from "./after-assembly-forms-search.js";
 import { bindSiteUpdateRuntime, createHttpJsonGetter } from "./site-update-binding.js";
-import { createOperationUpdateLock } from "#src/features/site-update/operation-update-lock";
-import { acquireOperationLock, releaseOperationLock } from "#src/contracts/core/operation-lock";
 import { compositionCommerce } from "./shared-oauth-commerce.js";
 import { createTovuPluginHost } from "../plugin-host.js";
 import { composePublishCredentialSource } from "#src/features/deployments/static-publish/credentials";
@@ -253,9 +251,7 @@ export function assembleRouteDepsPhase(required: AssembleRouteDepsPhaseRequired,
 
   // Self-hosted update tools: bound only when the operator opted in by environment (see site-update-binding.ts).
   routeDeps.siteUpdateRuntime = bindSiteUpdateRuntime({
-    // Fence writes before capture so rollback cannot discard later acknowledged writes: in-process that is the shared
-    // operation lock; across processes it is the update supervisor's durable lease, which this tree does not have yet.
-    env: process.env, dbOps, ids: idGen, lock: createOperationUpdateLock({ lock: { acquireOperationLock, releaseOperationLock }, siteId: workspaceId, clock }), getJson: createHttpJsonGetter({ client: guardedOutboundHttpClient }),
+    env: process.env, ids: idGen, getJson: createHttpJsonGetter({ client: guardedOutboundHttpClient }),
   });
 
   const commerceBinding = compositionCommerce({ dbPath, overrides, resolvedSiteBinding, agentPluginLayout, kernel, workspaceId, clock, idGen, settingsRepo, siteSettingsReady, projectSiteId, providerConfigSource, providerPlugins, observability });

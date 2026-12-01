@@ -19,7 +19,6 @@ import {
   commitSiteToSourceControl,
   previewCommitExport,
   type CommitSiteInput,
-  commitExportDir,
   type SourceControlCommitAdapter,
   type ExportSiteBoundFn,
 } from "../commit-site.js";
@@ -572,29 +571,6 @@ test("commitSiteToSourceControl: exportSiteBound throwing a non-Error value stil
   assert.equal(result.message, "export failed before committing could start: raw string failure, not an Error instance");
 });
 
-/**
- * MEDIUM audit finding (2026-08-19, Codex sol bug/architecture audit): `commitExportDir` used to
- * return one FIXED directory (`<parent>/example-git`) for every commit, and this feature has no
- * concurrency guard at all — not even the process-local single-flight `static-publish/adapter.ts`
- * gets from `publish-run.ts`. Two overlapping commits could `clean:true` and rewrite the same
- * directory out from under each other. See `adapter.unit.test.ts`'s identical `publishOutputDir`
- * test for why this is a direct proof of the fix mechanism (unique per-run isolation) rather than an
- * attempted same-process corruption reproduction — `ExportedRoute`/`ExportedAsset.data` are captured
- * in memory at write time and never re-read from disk, so a same-process race never actually
- * corrupted the returned `CommitFile[]` payload even before this fix.
- */
-test("commitExportDir: two different run ids produce two DIFFERENT, non-overlapping directories", () => {
-  const a = commitExportDir({ parent: "/source-control-root", providerId: "example-git", runId: "run-a" });
-  const b = commitExportDir({ parent: "/source-control-root", providerId: "example-git", runId: "run-b" });
-  assert.notEqual(a, b);
-  assert.equal(a, path.join("/source-control-root", "example-git", "run-a"));
-  assert.equal(b, path.join("/source-control-root", "example-git", "run-b"));
-  assert.ok(!a.startsWith(b) && !b.startsWith(a), "neither run's directory may be a parent/child of the other's");
-});
-
-/** End-to-end smoke test alongside the direct `commitExportDir` proof above — two concurrent commits
- *  against the identical fixture must both still succeed with a correct, non-empty file set once
- *  `idGen.newId()` is a required part of computing `outputDir`. */
 test("commitSiteToSourceControl: two concurrent commits both still succeed with correct file sets", async () => {
   const deps = await withExampleGitCredential(testRouteDeps());
   const capturedA: { files: readonly CommitFile[] | null; input: unknown } = { files: null, input: null };
@@ -868,7 +844,7 @@ test("commitSiteToSourceControl: overlapping exports use distinct run directorie
     }), idGen: { newId: () => runId } },
   )));
   assert.deepEqual(results.map((result) => result.ok), [true, true]);
-  assert.deepEqual(directories.sort(), [commitExportDir({ parent: exportDir, providerId: "example-git", runId: "run-a" }), commitExportDir({ parent: exportDir, providerId: "example-git", runId: "run-b" })].sort());
+  assert.deepEqual(directories.sort(), [path.join(exportDir, "example-git", "run-a"), path.join(exportDir, "example-git", "run-b")].sort());
   assert.notEqual(directories[0], directories[1]);
   for (const [index, runId] of ["run-a", "run-b"].entries()) {
     const input = captured[index]!.input as { token: string; folder: string; files: readonly CommitFile[] };
@@ -879,24 +855,25 @@ test("commitSiteToSourceControl: overlapping exports use distinct run directorie
   }
 });
 
-test('staging directories isolate providers even when their run ids match', () => {
-  const parent = '/source-control-root';
-  assert.equal(commitExportDir({ parent, providerId: 'example-a', runId: 'same-run' }), path.join(parent, 'example-a', 'same-run'));
-  assert.notEqual(commitExportDir({ parent, providerId: 'example-a', runId: 'same-run' }), commitExportDir({ parent, providerId: 'example-b', runId: 'same-run' }));
-});
-
 test('preview passes its provider id to the same isolated exporter used by a commit', async () => {
-  let captured: string | undefined;
-  const result = await previewCommitExport({
-    workspaceId: 'example-workspace', owner: 'acme', repo: 'site', commitMessage: 'preview',
-    sourceControlExportRootDir: exportDir, staticSiteContext, packager, idGen: { newId: () => 'preview-run' },
-    exportSiteBound: async ({ outputDir }) => {
-      captured = outputDir;
-      return { outputDir, routes: { succeeded: [], failed: [] }, assets: { succeeded: [], failed: [] }, skippedManifestEntries: [], unreferencedThemeFiles: [], droppedReferences: [] };
-    },
-  }, { providerId: 'example-b', validateTarget: () => null });
-  assert.equal(captured, path.join(exportDir, 'example-b', 'preview-run'));
-  if (!result.ok) assert.fail(result.message);
-  assert.equal(result.fileCount, 2);
-  assert.deepEqual(result.paths, ["README.txt", "index.html"]);
+  const directories: string[] = [];
+  for (const [providerId, runId] of [['example-a', 'run-a'], ['example-a', 'run-b'], ['example-b', 'run-a']] as const) {
+    let captured: string | undefined;
+    const result = await previewCommitExport({
+      workspaceId: 'example-workspace', owner: 'acme', repo: 'site', commitMessage: 'preview',
+      sourceControlExportRootDir: exportDir, staticSiteContext, packager, idGen: { newId: () => runId },
+      exportSiteBound: async ({ outputDir }) => {
+        captured = outputDir;
+        return { outputDir, routes: { succeeded: [], failed: [] }, assets: { succeeded: [], failed: [] }, skippedManifestEntries: [], unreferencedThemeFiles: [], droppedReferences: [] };
+      },
+    }, { providerId, validateTarget: () => null });
+    assert.equal(captured, path.join(exportDir, providerId, runId));
+    assert.ok(captured);
+    directories.push(captured);
+    if (!result.ok) assert.fail(result.message);
+    assert.equal(result.fileCount, 2);
+    assert.deepEqual(result.paths, ["README.txt", "index.html"]);
+  }
+  assert.equal(new Set(directories).size, 3, 'different runs and providers have separate directories');
+  assert.ok(!directories[0]!.startsWith(directories[1]!) && !directories[1]!.startsWith(directories[0]!));
 });

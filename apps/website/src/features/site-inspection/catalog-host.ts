@@ -1,4 +1,4 @@
-import { createSiteInspectionAgentToolCatalog, createFetchPublishedPageInputSchema } from "@jini-ai/cms/site-inspection/agent-tools";
+import { createSiteInspectionAgentToolCatalog } from "@jini-ai/cms/site-inspection/agent-tools";
 import { MAX_PATH_LENGTH } from "@jini-ai/diagnostics/web-evidence";
 import { DEFAULT_MAX_BODY_BYTES, MAX_MAX_BODY_BYTES } from "@jini-ai/diagnostics/web-evidence/page-body";
 
@@ -54,10 +54,9 @@ export const SITE_INSPECTION_READ_PERMISSION = "content.read";
 
 /** Visibility floor for `site_describe_capabilities` — not its gate; each section is authorized on
  *  its own. Reused rather than invented: what `assistant_admin_screen_link` already requires. */
-export const SITE_CAPABILITIES_VISIBILITY_PERMISSION = "admin.assistant.use";
+const SITE_CAPABILITIES_VISIBILITY_PERMISSION = "admin.assistant.use";
 
 
-export const FETCH_PUBLISHED_PAGE_INPUT_SCHEMA = createFetchPublishedPageInputSchema({ maxPathLength: MAX_PATH_LENGTH, bodyBytes: { defaultMax: DEFAULT_MAX_BODY_BYTES, hardMax: MAX_MAX_BODY_BYTES } });
 export const siteInspectionAgentToolCatalog = createSiteInspectionAgentToolCatalog({ readPermission: SITE_INSPECTION_READ_PERMISSION, capabilitiesVisibilityPermission: SITE_CAPABILITIES_VISIBILITY_PERMISSION, maxPathLength: MAX_PATH_LENGTH, bodyBytes: { defaultMax: DEFAULT_MAX_BODY_BYTES, hardMax: MAX_MAX_BODY_BYTES }, descriptions: { profile: [
       "Returns one structured snapshot of how this site is currently CONFIGURED: its pages/posts, its active and installed themes, its installed plugins and whether each is enabled, a fixed set of inventory-safe settings, and its content types.",
       "Call this first when you need site-wide context — it replaces having to call pages, theme, plugin, settings and content-type tools separately and reconcile five different response shapes.",

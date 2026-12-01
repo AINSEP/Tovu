@@ -1482,7 +1482,7 @@ export type RouteDeps = ClockDeps & IdentityDeps & MediaDeps & CredentialsDeps &
    * the same on-disk output — see `features/source-control/commit-site.ts`'s header), read ONCE at
    * boot by `apps/website/src/server/runtime/composition/app.ts`'s `createRouteDeps()`/`apps/website/src/server/runtime/composition/deps.ts`'s
    * `resolveSourceControlExportRootDir()` (via `createSiteRouteDeps()`). `commit-site.ts`'s
-   * `commitExportDir` joins this with the provider subdirectory (`"github"`) — never re-reads
+   * The commit exporter joins this with the provider subdirectory (`"github"`) — never re-reads
    * `process.env` itself.
    */
   sourceControlExportRootDir: string;
