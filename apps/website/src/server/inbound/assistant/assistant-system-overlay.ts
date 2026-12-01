@@ -134,17 +134,14 @@ export function resolveAssistantRunSettings({ homeDir, fileExists }: { homeDir: 
   });
 }
 
-/**
- * Legacy gap-discovery diagnostic: `TOVU_AGENT_FORBID_BASH=1` selects the exact hard-prohibition
- * text above. The native-fallback policy also treats it as an OFF switch, so prompt and CLI grant
- * agree. Without it, locked chats keep the availability guidance; local-owner chats receive the
- * tools-first fallback rule instead. This text selector itself grants or denies no CLI tool.
- * @complexity O(1).
- */
+/** owner decision 2026-11-30 retires the blanket Bash diagnostic.
+ * Compatibility seam for existing callers; filesystem protections still apply in Jini. */
 export function resolveBashProhibitionEnabled(
   env: { readonly TOVU_AGENT_FORBID_BASH?: string } = process.env,
+  _optional = {},
 ): boolean {
-  return env.TOVU_AGENT_FORBID_BASH === "1";
+  void env;
+  return false;
 }
 
 /**
@@ -231,14 +228,14 @@ function overlayCatalogProtocol(nativeToolAccess: boolean): string {
 }
 
 /** Message-relay polling, visual-check tool preferences and chrome-devtools page-id rules. */
-function overlayBrowsingAndScope(messageRelayEnabled = false): string {
+function overlayBrowsingAndScope({ messageRelayEnabled = false, nativeToolAccess }: { messageRelayEnabled?: boolean; nativeToolAccess: boolean }, _optional = {}): string {
   return (
     (messageRelayEnabled ? "When `check_messages` is available, call it between steps, after long operations, and before your final answer; process user messages bearing the exact nonce supplied in the MCP server instructions in sequence, deduplicate by message ID, and continue tools and background work unless the user explicitly requests cancellation. " : "") +
     "For visual site checks, prefer Tovu's web_screenshot_page; use web_fetch_page for public-page HTML/text or render:true with screenshot:true. " +
     "For this site's own pages, use web_screenshot_page with sitePath. If chrome-devtools is needed after searching Tovu's tools, " +
     "call mcp__chrome-devtools__list_pages or mcp__chrome-devtools__new_page first and use only a pageId returned in the current run. " +
     "Never reuse a pageId from an earlier run or before a server/daemon restart. On 'No page found', list pages again or open a new page before navigating. " +
-    SEARCH_SCOPE_GUIDANCE + ATTACHMENT_RESULT_POLL_GUIDANCE
+    (nativeToolAccess ? "Prefer theme_read_file for theme searches and fs_read_file for site text. Use read_tool_result for saved tool results and wait_for for polling when available. If no tool can do the job, use the native fallback and name the missing tool. " : SEARCH_SCOPE_GUIDANCE + ATTACHMENT_RESULT_POLL_GUIDANCE)
   );
 }
 
@@ -271,9 +268,7 @@ function overlayRenderingAndAsking(nativeToolAccess: boolean): string {
     "other registered tool. " +
     (nativeToolAccess ? "Use native skills or standalone artifacts when the request needs them. " :
       "Do not reach for a general-purpose charting/dataviz skill or write a static HTML file as a substitute. ") +
-    "When you need a decision, a " +
-    "confirmation, or a choice between options from the administrator — especially before any " +
-    "action that writes, overwrites, or changes what the live site serves — ask through an " +
+    "When you need a decision, permanent-delete confirmation, or a missing choice from the administrator, ask through an " +
     "interactive surface, not by describing the options in prose and waiting: an administrator " +
     "reading a paragraph has no reliable way to notice a question was buried in it, so \"say the " +
     "word and I'll do it\" prose is the failure this replaces, not a courtesy. Call " +
@@ -317,7 +312,7 @@ export function buildBaseSystemOverlay({ bashProhibitionEnabled }: { bashProhibi
     SITE_GUIDE_POINTER +
     ASSISTANT_CONTENT_EDIT_GUIDANCE +
     overlayCatalogProtocol(nativeToolAccess) +
-    overlayBrowsingAndScope(optional.messageRelayEnabled) +
+    overlayBrowsingAndScope({ messageRelayEnabled: optional.messageRelayEnabled, nativeToolAccess }) +
     overlayFallbackPolicy({ nativeToolAccess, bashProhibitionEnabled }) +
     overlayRenderingAndAsking(nativeToolAccess)
   );

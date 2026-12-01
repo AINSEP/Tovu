@@ -134,8 +134,8 @@ test("OFF, a denied Task/Agent, or a runtime without native subagents: no delega
   }
 });
 
-test("Chrome OFF (default) on Claude Code: explicit --no-chrome, no Chrome tools allowed, no Chrome guidance", async () => {
-  const { overlay, launched } = await launchOverlay({ enabled: true, agentId: "claude", preferSubagents: true });
+test("explicit Chrome OFF on Claude Code: explicit --no-chrome, no Chrome tools allowed, no Chrome guidance", async () => {
+  const { overlay, launched } = await launchOverlay({ enabled: true, agentId: "claude", preferSubagents: true, useClaudeInChrome: false });
   assert.equal(launched.chromeIntegration, false);
   assert.equal(launched.allowedTools, undefined);
   assert.equal(overlay.includes(CLAUDE_IN_CHROME_GUIDANCE), false);

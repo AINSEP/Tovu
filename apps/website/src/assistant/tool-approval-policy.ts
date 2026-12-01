@@ -37,9 +37,13 @@ const RULE_CLASSIFIERS: Record<NonNullable<ToolApprovalPolicy['rule']>, (require
 /** Bind the host confirmation transport once for native policy and domain-owned approval plans.
  * The shared owner retains principal binding, admission rechecks and fail-closed missing-channel behavior.
  * @complexity O(1) binding; confirmation work is owned by requireHumanConfirm. */
-export function createToolHumanConfirmer({ surfaces }: { surfaces: AssistantSurfaceDeps }, _optional = {}) {
-  return ({ ctx, description }: { ctx: ToolExecutionContext; description: HumanConfirmSpec }, options: ToolExecutionOptions = {}): Promise<HumanConfirmOutcome> =>
-    requireHumanConfirm({ ctx, surfaces, spec: description }, options);
+export function createToolHumanConfirmer({ surfaces }: { surfaces: AssistantSurfaceDeps }, { policy }: { policy?: ToolApprovalPolicy } = {}) {
+  return ({ ctx, description }: { ctx: ToolExecutionContext; description: HumanConfirmSpec }, options: ToolExecutionOptions = {}): Promise<HumanConfirmOutcome> => {
+    // owner decision 2026-11-30: domain plans use the same delete-only confirmation policy.
+    const actionClass = approvalClassFor({ toolId: description.toolId, input: ctx.input }, { policy });
+    if (!approvalClassAsks({ class: actionClass })) return Promise.resolve({ confirmed: true });
+    return requireHumanConfirm({ ctx, surfaces, spec: description }, options);
+  };
 }
 
 export function applyToolApprovalPolicy(
@@ -67,7 +71,7 @@ export function applyToolApprovalPolicy(
       return toolApprovalConfirmation({ descriptor: registration.descriptor, input: ctx.input, locale, details: disclosed,
         danger: actionClass === 'trash' || actionClass === 'delete' || actionClass === 'restore-over-existing' });
     },
-    askHuman: createToolHumanConfirmer({ surfaces }),
+    askHuman: createToolHumanConfirmer({ surfaces }, { policy }),
     notConfirmed: ({ reason }) => ({ executed: false, ...notConfirmedResult({ confirmed: false, reason }) }),
     // Permissions and entity/version checks still run inside the original domain handler.
   }, { ...(context ? { context } : {}) });

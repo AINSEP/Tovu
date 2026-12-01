@@ -9,7 +9,8 @@ test('local owner defaults ON; other principals and the off switch stay locked',
   assert.equal(resolveAssistantNativeFallbacks({ isOwner: false, env: {} }, {}), false);
   assert.equal(resolveAssistantNativeFallbacks({ isOwner: false, env: { TOVU_AGENT_NATIVE_FALLBACKS: '1' } }, {}), false);
   assert.equal(resolveAssistantNativeFallbacks({ isOwner: true, env: { TOVU_AGENT_NATIVE_FALLBACKS: '0' } }, {}), false);
-  assert.equal(resolveAssistantNativeFallbacks({ isOwner: true, env: { TOVU_AGENT_FORBID_BASH: '1' } }, {}), false);
+  // owner decision 2026-11-30: Bash is available; retire the legacy diagnostic lock.
+  assert.equal(resolveAssistantNativeFallbacks({ isOwner: true, env: { TOVU_AGENT_FORBID_BASH: '1' } }, {}), true);
   assert.equal(isHostedAssistantRuntime({ env: { TOVU_AGENT_NATIVE_FALLBACKS: '0' } }, {}), false);
 });
 

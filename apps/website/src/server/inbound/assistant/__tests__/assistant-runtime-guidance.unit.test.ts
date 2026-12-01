@@ -6,6 +6,7 @@ import { InMemorySettingsRepo, getEffective } from "@jini-ai/core/settings";
 import {
   CLAUDE_IN_CHROME_ALLOWED_TOOLS,
   CLAUDE_IN_CHROME_GUIDANCE,
+  CHROME_RECOVERY_GUIDANCE,
   PREFER_SUBAGENTS_GUIDANCE,
   SHORT_REPLY_GUIDANCE,
   DETAILED_REPLY_GUIDANCE,
@@ -38,16 +39,16 @@ test("guidance text: the exact sentence when effective, empty otherwise", () => 
 });
 
 test("the overlay block appends a trailing space per sentence and is empty when nothing applies", () => {
-  assert.equal(buildAssistantRuntimeGuidance({ input: { preferSubagents: true, claudeInChrome: false, replyLength: "normal" } }), `${PREFER_SUBAGENTS_GUIDANCE} `);
+  assert.equal(buildAssistantRuntimeGuidance({ input: { preferSubagents: true, claudeInChrome: false, replyLength: "normal" } }), `${PREFER_SUBAGENTS_GUIDANCE} ${CHROME_RECOVERY_GUIDANCE} `);
   assert.equal(buildAssistantRuntimeGuidance({ input: { preferSubagents: false, claudeInChrome: true, replyLength: "normal" } }), `${CLAUDE_IN_CHROME_GUIDANCE} `);
   assert.equal(buildAssistantRuntimeGuidance({ input: { preferSubagents: true, claudeInChrome: true, replyLength: "normal" } }), `${PREFER_SUBAGENTS_GUIDANCE} ${CLAUDE_IN_CHROME_GUIDANCE} `);
-  assert.equal(buildAssistantRuntimeGuidance({ input: { preferSubagents: false, claudeInChrome: false, replyLength: "normal" } }), "");
+  assert.equal(buildAssistantRuntimeGuidance({ input: { preferSubagents: false, claudeInChrome: false, replyLength: "normal" } }), `${CHROME_RECOVERY_GUIDANCE} `);
   assert.equal(buildAssistantRuntimeGuidance({ input: undefined }), "");
 });
 
 test("the Claude in Chrome guidance is the owner's exact text", () => {
   assert.equal(CLAUDE_IN_CHROME_GUIDANCE,
-    "Claude in Chrome is available: use web_screenshot_page and page tools first; prefer it for checking pages the owner is logged into; otherwise use the existing screenshot/Playwright tools.");
+    "Claude in Chrome is available: use web_screenshot_page and page tools first; prefer it for checking pages the owner is logged into; otherwise use the existing screenshot/Playwright tools. If Chrome becomes unavailable, check Claude in Chrome in this app’s Chat settings; use the in-app control.");
 });
 
 test("Claude in Chrome is effective only for the owner, with the setting ON, on a supporting runtime", () => {
@@ -77,9 +78,10 @@ const base = { principalId: "p", agentId: "claude", subagentsEnabled: true, isOw
 /** A CLI whose `--help` probe found `--chrome`, so Jini really emits the flag. */
 const probed = { probeChrome: async () => true };
 
-test("launch: defaults on Claude Code for the owner — delegation guidance on, Chrome off (OD-4, 2026-11-17)", async () => {
+// owner decision 2026-11-30 supersedes OD-4; keep owner/probe/browser-busy gates.
+test("launch: defaults on Claude Code for the owner — delegation and Chrome on", async () => {
   assert.deepEqual(await resolveAssistantRuntimeLaunch({ ...base, deps: deps({}) }, probed),
-    { guidance: { preferSubagents: true, claudeInChrome: false, replyLength: "normal" }, runOptions: { chromeIntegration: false } });
+    { guidance: { preferSubagents: true, claudeInChrome: true, replyLength: "normal" }, runOptions: { chromeIntegration: true, allowedTools: CLAUDE_IN_CHROME_ALLOWED_TOOLS } });
 });
 
 test("launch: a refused browser claim launches with --no-chrome, no Chrome tools and the busy guidance", async () => {
@@ -89,7 +91,7 @@ test("launch: a refused browser claim launches with --no-chrome, no Chrome tools
     { guidance: { preferSubagents: true, claudeInChrome: false, browserBusy: true, replyLength: "normal" }, runOptions: { chromeIntegration: false } });
   assert.deepEqual(asked, ["claim"]);
   assert.equal(buildAssistantRuntimeGuidance({ input: { preferSubagents: false, claudeInChrome: false, browserBusy: true, replyLength: "normal" } }),
-    "Another chat is using the browser integration. Use web_screenshot_page and page tools. ");
+    `${CHROME_RECOVERY_GUIDANCE} Another chat is using the browser integration. Use web_screenshot_page and page tools. `);
 });
 
 test("launch: a granted claim is the same launch as no lease, and only a run that would use Chrome claims", async () => {
@@ -215,7 +217,7 @@ test("reply length contributes the exact instruction, or nothing for Normal and 
 
 test("reply guidance appends once alongside the existing guidance without changing Normal's bytes", () => {
   for (const preferSubagents of [true, false]) for (const claudeInChrome of [true, false]) {
-    const existing = [preferSubagents ? PREFER_SUBAGENTS_GUIDANCE : "", claudeInChrome ? CLAUDE_IN_CHROME_GUIDANCE : ""]
+    const existing = [preferSubagents ? PREFER_SUBAGENTS_GUIDANCE : "", claudeInChrome ? CLAUDE_IN_CHROME_GUIDANCE : CHROME_RECOVERY_GUIDANCE]
       .filter(Boolean).map(text => `${text} `).join("");
     assert.equal(buildAssistantRuntimeGuidance({ input: { preferSubagents, claudeInChrome, replyLength: "normal" } }), existing);
     assert.equal(buildAssistantRuntimeGuidance({ input: { preferSubagents, claudeInChrome, replyLength: "short" } }), `${existing}${SHORT_REPLY_GUIDANCE} `);
@@ -234,5 +236,15 @@ test("launch: reply length applies independently of runtime capabilities, with i
 test("run guidance includes the exact bounded chat settings snapshot", () => {
   const chatSettings = { agent: "claude", capabilities: { userMcp: false }, verdict: "RUN" };
   const text = buildAssistantRuntimeGuidance({ input: { preferSubagents: false, claudeInChrome: false, replyLength: "normal", chatSettings } as never });
-  assert.equal(text, `Tools provided here — this run's settings: ${JSON.stringify(chatSettings)} `);
+  assert.equal(text, `${CHROME_RECOVERY_GUIDANCE} Tools provided here — this run's settings: ${JSON.stringify(chatSettings)} `);
+});
+
+// owner decision 2026-11-30: recovery must point to the app setting.
+test("Chrome recovery names the in-app toggle for unavailable and busy runs", () => {
+  for (const browserBusy of [false, true]) {
+    const text = buildAssistantRuntimeGuidance({ input: { preferSubagents: false, claudeInChrome: false, browserBusy, replyLength: "normal" } });
+    assert.match(text, /Chat settings.*Claude in Chrome/);
+    assert.doesNotMatch(text, /Claude Code settings/);
+    assert.match(text, /web_screenshot_page/);
+  }
 });

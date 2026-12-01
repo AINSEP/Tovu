@@ -255,3 +255,8 @@ it("the composed preferences hook loads stored values and persists only the chan
     } finally { unmount(); }
   } finally { vi.unstubAllGlobals(); }
 });
+
+// owner decision 2026-11-30 includes the dock's display switches.
+it("defaults thinking and usage display ON", () => {
+  expect(DEFAULT_CHAT_DISPLAY).toEqual({ toolCalls: "collapsed", showUsageLine: true, showThinking: true });
+});

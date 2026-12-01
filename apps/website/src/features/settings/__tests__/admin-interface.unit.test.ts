@@ -17,6 +17,7 @@ import {
   PREFER_SUBAGENTS_KEY,
   REPLY_LENGTH_KEY,
   USE_CLAUDE_IN_CHROME_KEY,
+  WRAP_TABS_KEY,
 } from "@jini-ai/cms/settings/site/admin-interface";
 
 /**
@@ -67,7 +68,8 @@ test("registers the three Chat settings → Display keys per operator with the o
   const thinking = await definition(settingsRepo, CHAT_SHOW_THINKING_KEY);
   assert.ok(thinking, "core.interface/chatShowThinking must be registered");
   assert.deepEqual(thinking.schema, { type: "boolean" });
-  assert.equal(thinking.defaultValue, false);
+  // owner decision 2026-11-30: display switches also default ON.
+  assert.equal(thinking.defaultValue, true);
   assert.equal(thinking.scopes, PER_OPERATOR);
 });
 
@@ -85,7 +87,7 @@ test("an operator with no stored row reads the defaults from the default layer",
 
   assert.deepEqual(await read(CHAT_TOOL_CALLS_KEY), { value: "collapsed", sourceLayer: "default", defVersion: 1 });
   assert.deepEqual(await read(CHAT_SHOW_USAGE_LINE_KEY), { value: true, sourceLayer: "default", defVersion: 1 });
-  assert.deepEqual(await read(CHAT_SHOW_THINKING_KEY), { value: false, sourceLayer: "default", defVersion: 1 });
+  assert.deepEqual(await read(CHAT_SHOW_THINKING_KEY), { value: true, sourceLayer: "default", defVersion: 1 });
 });
 
 test("registers the Sites list choices per operator, defaulting to nothing chosen", async () => {
@@ -176,17 +178,17 @@ test("assistant runtime preference: preferSubagents is a per-person boolean defa
     { value: true, sourceLayer: "default", defVersion: 1 });
 });
 
-test("assistant runtime preference: useClaudeInChrome is a per-person boolean defaulting OFF (OD-4)", async () => {
+test("assistant runtime preference: useClaudeInChrome is a per-person boolean defaulting ON (owner decision 2026-11-30)", async () => {
   const { settingsRepo } = await registeredLedger();
   assert.equal(USE_CLAUDE_IN_CHROME_KEY, "useClaudeInChrome");
   const def = await definition(settingsRepo, USE_CLAUDE_IN_CHROME_KEY);
   assert.ok(def, "core.interface/useClaudeInChrome must be registered");
   assert.deepEqual(def.schema, { type: "boolean" });
-  assert.equal(def.defaultValue, false);
+  assert.equal(def.defaultValue, true);
   assert.equal(def.scopes, PER_OPERATOR);
   const scopeContext = { workspaceId: "workspace-1", principalId: "operator-1" };
   assert.deepEqual(await getEffective({ deps: { repo: settingsRepo }, namespace: ADMIN_INTERFACE_NAMESPACE, key: USE_CLAUDE_IN_CHROME_KEY, scopeContext }),
-    { value: false, sourceLayer: "default", defVersion: 1 });
+    { value: true, sourceLayer: "default", defVersion: 1 });
 });
 
 test("reply length defaults to Normal, validates its enum and persists independently per person", async () => {
@@ -213,4 +215,12 @@ test("reply length defaults to Normal, validates its enum and persists independe
   await set({ deps, input: { ...input, value: "normal" } });
   assert.equal((await read("alice"))?.value, "normal");
   assert.equal((await read("bob"))?.value, "detailed");
+});
+
+// owner decision 2026-11-30 includes the admin-interface toggle definitions.
+test("tab wrapping defaults ON in the registered interface definition", async () => {
+  const { settingsRepo } = await registeredLedger();
+  const def = await definition(settingsRepo, WRAP_TABS_KEY);
+  assert.ok(def);
+  assert.equal(def.defaultValue, true);
 });

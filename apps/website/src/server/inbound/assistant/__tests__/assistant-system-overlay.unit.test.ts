@@ -37,8 +37,9 @@ test("resolveBashProhibitionEnabled is false for anything other than the exact s
   assert.equal(resolveBashProhibitionEnabled({ TOVU_AGENT_FORBID_BASH: "" }), false);
 });
 
-test("resolveBashProhibitionEnabled reads the '1' sentinel exactly", () => {
-  assert.equal(resolveBashProhibitionEnabled({ TOVU_AGENT_FORBID_BASH: "1" }), true);
+// owner decision 2026-11-30: an obsolete diagnostic cannot turn Bash off.
+test("resolveBashProhibitionEnabled ignores the legacy sentinel", () => {
+  assert.equal(resolveBashProhibitionEnabled({ TOVU_AGENT_FORBID_BASH: "1" }), false);
 });
 
 test("buildBashProhibitionBlock({ enabled: false }) is BASH_GUIDANCE_BLOCK verbatim, unmodified", () => {
@@ -114,7 +115,8 @@ test("native file fallbacks and Tool gap reports require a search and retry with
   assert.match(TOOLS_FIRST_RULE, /Before any shell command or direct file read\/edit\/write of site files \(themes, content, config\), call search_tools describing the job/);
   assert.match(TOOLS_FIRST_RULE, /retry with different phrasing or a higher limit/);
   assert.match(TOOLS_FIRST_RULE, /Only if those searches find no suitable Tovu tool may you use native fallbacks/);
-  assert.match(TOOLS_FIRST_RULE, /Only after those searches, report the fallback/);
+  // owner decision 2026-11-30 requires the explanation before each Bash invocation.
+  assert.match(TOOLS_FIRST_RULE, /before each Bash use report the missing tool in one line/);
   assert.ok(TOOLS_FIRST_RULE.includes("`Tool gap: <what you needed> — no Tovu tool for it.`"));
   assert.match(TOOLS_FIRST_RULE, /Include the queries you searched in <what you needed>/);
   assert.ok(buildBaseSystemOverlay({ bashProhibitionEnabled: false }, { nativeToolAccess: true }).includes(TOOLS_FIRST_RULE));
@@ -136,8 +138,9 @@ test("native fallback guidance stops after one denial and confines genuine shell
   assert.match(overlay, /even with another shell, flags or path spelling/);
   assert.match(overlay, /Switch to the mapped tool; otherwise stop and tell the owner in one line: `Tool gap:/);
   assert.match(overlay, /Native fallback gaps are recorded automatically; tool_gaps_list reads that audit/);
-  assert.match(overlay, /Shell is only for genuine tool gaps: literal paths inside granted roots, no paths computed at run time/);
-  assert.match(overlay, /no CLI spill-file reads/);
+  // owner decision 2026-11-30: keep K3/K4, remove extra shell restrictions.
+  assert.match(overlay, /Never read site keys through shell or write into another site/);
+  assert.match(overlay, /filesystem boundary still applies/);
   assert.match(overlay, /Applies to every agent CLI/);
 });
 
@@ -153,14 +156,19 @@ test("every overlay prefers Tovu visual tools and requires fresh Chrome DevTools
   }
 });
 
-test("every overlay names where file searches may run, so the no-system-search hook and 20 s search timeouts are avoided", () => {
-  for (const prohibited of [false, true]) for (const nativeToolAccess of [false, true]) {
-    const overlay = buildBaseSystemOverlay({ bashProhibitionEnabled: prohibited }, { nativeToolAccess });
-    assert.match(overlay, /File searches \(Grep, Glob, rg, find\) must stay inside your working directory/);
-    for (const folder of ["themes/", "plugins/", "agent-plugins/", "skills/"]) assert.ok(overlay.includes(folder), `names ${folder}`);
-    assert.match(overlay, /Never search \/, ~ or \$HOME/);
-    assert.match(overlay, /uploads\/, out\/ and node_modules/);
+// owner decision 2026-11-30: full access has tools-first search guidance without a global search ban.
+test("file-search guidance keeps the locked policy and permits full-access tool gaps", () => {
+  for (const nativeToolAccess of [false, true]) {
+    const overlay = buildBaseSystemOverlay({ bashProhibitionEnabled: false }, { nativeToolAccess });
     assert.match(overlay, /theme_read_file/);
+    if (nativeToolAccess) {
+      assert.match(overlay, /Use read_tool_result/);
+      assert.doesNotMatch(overlay, /Never search \/, ~ or \$HOME/);
+    } else {
+      assert.match(overlay, /File searches \(Grep, Glob, rg, find\) must stay inside your working directory/);
+      for (const folder of ["themes/", "plugins/", "agent-plugins/", "skills/"]) assert.ok(overlay.includes(folder));
+      assert.match(overlay, /uploads\/, out\/ and node_modules/);
+    }
   }
 });
 
@@ -390,4 +398,14 @@ test("buildBashGuidanceBlock: a grant that leaves Bash available narrows it to r
   assert.ok(text.startsWith("Bash and file access remain available for one narrow purpose: reading Tovu's own source"));
   assert.ok(text.endsWith("you are about to do it the wrong way — search_tools again instead. "));
   assert.notEqual(text, BASH_GUIDANCE_BLOCK);
+});
+
+// owner decision 2026-11-30 removes blanket prompt restrictions from full-access chats.
+test("full access uses tools first and permits Bash for every genuine tool gap", () => {
+  const overlay = buildBaseSystemOverlay({ bashProhibitionEnabled: true }, { nativeToolAccess: true });
+  assert.match(overlay, /Tool gap:/);
+  assert.match(overlay, /before each Bash use/i);
+  assert.doesNotMatch(overlay, /Never use Bash|not doing general development|no CLI spill-file reads|no paths computed at run time|Never search \/, ~ or \$HOME/);
+  assert.match(overlay, /site key|site keys/);
+  assert.match(overlay, /another site/);
 });

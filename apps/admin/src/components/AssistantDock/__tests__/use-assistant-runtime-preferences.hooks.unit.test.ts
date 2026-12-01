@@ -137,3 +137,8 @@ it("refreshes runtime preferences only for their namespace or an unscoped event"
   publishSettingsRefresh(["core.interface"]);
   expect(listener).toHaveBeenCalledTimes(2);
 });
+
+// owner decision 2026-11-30: the shared dock and server must agree before a ledger read.
+it("defaults the dock's runtime toggles ON", () => {
+  expect(DEFAULT_ASSISTANT_RUNTIME_PREFERENCES).toEqual({ preferSubagents: true, useClaudeInChrome: true, replyLength: "normal" });
+});

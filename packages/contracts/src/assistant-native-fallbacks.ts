@@ -16,10 +16,10 @@ export function assistantCliPermissions(required: { enabled: boolean; capabiliti
 }
 
 /** Product policy shared by the site daemon and Electron host. No I/O or framework imports. */
-export const TOOLS_FIRST_RULE = 'Use Tovu tools first. Before any shell command or direct file read/edit/write of site files (themes, content, config), call search_tools describing the job; if no candidate fits, retry with different phrasing or a higher limit. Only if those searches find no suitable Tovu tool may you use native fallbacks. Only after those searches, report the fallback in one line: `Tool gap: <what you needed> — no Tovu tool for it.` Include the queries you searched in <what you needed>. ' +
+export const TOOLS_FIRST_RULE = 'Use Tovu tools first. Before any shell command or direct file read/edit/write of site files (themes, content, config), call search_tools describing the job; if no candidate fits, retry with different phrasing or a higher limit. Only if those searches find no suitable Tovu tool may you use native fallbacks. Only after those searches, before each Bash use report the missing tool in one line: `Tool gap: <what you needed> — no Tovu tool for it.` Include the queries you searched in <what you needed>. ' +
   'Map shell intents: theme list/read/search → theme_list_files / theme_read_file (find, startLine, lineCount); site/handoff/plugin text → fs_list_files / fs_read_file; page HTML/localhost routes → fetch_published_page (site path, never curl); picked-folder copies → files_copy; images → media_view_image; documents → library_list / library_read (text only; PDFs are download-only, so PDF inspection is a Tool gap). ' +
   'After ONE "Operation not permitted" or permission refusal, do not retry the same kind of command, even with another shell, flags or path spelling. Switch to the mapped tool; otherwise stop and tell the owner in one line: `Tool gap: <job and searched queries> — <denial or missing capability>.` Native fallback gaps are recorded automatically; tool_gaps_list reads that audit. ' +
-  'Shell is only for genuine tool gaps: literal paths inside granted roots, no paths computed at run time, no CLI spill-file reads. Applies to every agent CLI.';
+  'Shell is only for genuine tool gaps. Never read site keys through shell or write into another site. The filesystem boundary still applies to every native command. Applies to every agent CLI.';
 
 /** Hosted signals override every owner opt-in, including legacy permission-mode overrides.
  * The host injects validated platform facts; absent facts retain the core baseline without I/O.
@@ -49,7 +49,6 @@ export function fullCliEnvLock(required: {
 }, _optional: Record<string, never> = {}): string | undefined {
   const env = required.env;
   if (env.TOVU_AGENT_PERMISSION_MODE === 'restricted') return 'TOVU_AGENT_PERMISSION_MODE';
-  if (env.TOVU_AGENT_FORBID_BASH === '1') return 'TOVU_AGENT_FORBID_BASH';
   return (['TOVU_AGENT_FULL_CLI_ACCESS', 'TOVU_AGENT_NATIVE_FALLBACKS'] as const)
     .find(key => ['0', 'false'].includes(env[key] ?? ''));
 }

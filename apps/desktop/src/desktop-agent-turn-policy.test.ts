@@ -172,6 +172,8 @@ test("a turn snapshots the tracked site and projects fresh owner grants into Cla
     settings = assistantCliPermissions({ enabled: grant, ...(userMcp === undefined ? {} : { capabilities: { userMcp } }) });
     const turn = await policy.plan({ input, scope: snapshot, signals, workDir: "/work" });
     const opts = turn.runOptions;
+    // owner decision 2026-11-30: Bash remains subject to K3/K4 on desktop too.
+    assert.equal(opts.filesystemRoot, turn.cwd);
     assert.equal(turn.cwd, grant ? "/sites/alpha" : "/work");
     assert.equal(turn.auditLocation, "/sites/alpha");
     assert.match(turn.prompt, /^\[Desktop context\] On screen: the website "Alpha"/);

@@ -99,7 +99,9 @@ test('fresh consent and pre-spawn snapshots control all native tools, configurat
       assert.equal(input.disallowedTools?.includes(tool), !enabled, tool);
     }
     assert.equal(input.settingSources === undefined, enabled);
-    assert.equal(JSON.parse(input.settings!).autoMemoryEnabled, false, "site host settings remain active with personal settings ON");
+    // owner decision 2026-11-30: enabled personal settings must not be overridden.
+    assert.equal(input.settings === undefined, enabled);
+    if (!enabled) assert.equal(JSON.parse(input.settings!).autoMemoryEnabled, false);
     assert.equal(input.env?.PATH, enabled ? '/test/login-shell' : undefined);
   }
 });
@@ -179,7 +181,7 @@ test('Antigravity host restrictions cannot be overridden by stored full-access c
   for (const policy of [
     { ownerPrincipalId: 'another-admin', env: {} },
     { ownerPrincipalId: 'daemon-test-principal', env: { TOVU_RUNTIME_MODE: 'production' } },
-    { ownerPrincipalId: 'daemon-test-principal', env: { TOVU_AGENT_FORBID_BASH: '1' } },
+    // owner decision 2026-11-30 retires the blanket Bash diagnostic lock.
   ]) {
     let bridgeChecked = false;
     let spawned = false;
@@ -223,5 +225,31 @@ test('Claude and Codex retain the owner’s workspace limits rather than receivi
     assert.deepEqual(input.nativeCapabilities, assistantCliPermissions({ enabled: false }).capabilities);
     assert.equal(input.disallowedTools?.includes('Bash'), true);
     assert.equal(input.disallowedTools?.includes('Read(//**/.tovu/**)'), true);
+  }
+});
+
+// owner decision 2026-11-30: every Bash invocation is a redacted tool-gap diagnostic.
+test('Bash audit records distinct calls for non-owner runs as well as owner runs', async () => {
+  for (const owner of ['daemon-test-principal', 'another-person']) {
+    const rows: string[] = [];
+    await captureDaemonRun({ prompt: 'Inspect a tool gap' }, {
+      bindings: { routeDeps: { ownerPrincipalId: Promise.resolve(owner), workspaceId: 'w', siteBinding: { dir: '/site' },
+        toolAttemptAuditSink: { append: async (_event: ToolAttemptEvent, optional: { detail?: string }) => { rows.push(optional.detail ?? ''); } },
+      } },
+      lifecycle: { waitForTerminal: () => new Promise(() => {}), stream: async ({ onEvent }: { onEvent(event: RunProtocolEvent): void }) => {
+        for (const id of ['bash-1', 'bash-2']) onEvent({ runId: 'daemon-test-run', eventId: id, opaqueCursor: id, ts: 1000,
+          protocolVersion: 1, durability: 'durable', kind: 'agent', payload: { type: 'tool_use', id, name: 'Bash', input: { command: 'curl password=never-store-this-secret' } },
+        } as RunProtocolEvent);
+        return { kind: 'ok', unsubscribe() {} };
+      } },
+    });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.equal(rows.length, 2);
+    for (const row of rows) {
+      assert.equal(JSON.parse(row).type, 'tool_gap');
+      assert.equal(JSON.parse(row).toolUsed, 'Bash');
+      assert.match(JSON.parse(row).summary, /REDACTED/);
+      assert.equal(row.includes('never-store-this-secret'), false);
+    }
   }
 });

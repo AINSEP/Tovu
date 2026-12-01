@@ -48,7 +48,7 @@ async function launchAgentRun(ports: RunPorts,
   await emitNoToolsNotice(ports, { agentId: sessionBinding.agentId, snapshot, bridged: plan.bridged });
   const nativeToolAccess = Object.values(nativeCapabilities).some(Boolean);
   ports.runState.startupStage = 'tool-gap audit subscription';
-  await observeRunToolGaps(ports, { isOwner, agentId: sessionBinding.agentId }, {});
+  await observeRunToolGaps({ ports, agentId: sessionBinding.agentId }, {});
   // One launch snapshot supplies every dimension; edits affect only subsequent runs.
   const subagentsEnabled = nativeCapabilities.subagents;
   // Fresh per-person runtime preferences; a failed read falls back to the registered defaults.
@@ -92,12 +92,12 @@ function executeRun(ports: LaunchPorts, _optional = {}) {
     // Explicit capability denies are applied by the runtime after this legacy native grant.
     // Read path denies remain defense in depth for owner-authorized local filesystem access.
     disallowedTools: resolveAssistantDisallowedTools({ agentId: sessionBinding.agentId, subagentsEnabled, nativeToolAccess }, {}),
-    // Site chat excludes personal hooks and permissions even when personal configuration is on.
-    // Keep the locked settings policy when the owner switches personal configuration off.
-    // See ASSISTANT_SETTING_SOURCES for why these layers are excluded in locked runs.
-    ...(nativeCapabilities.userSettings ? {} : { settingSources: ASSISTANT_SETTING_SOURCES }),
-    // Site runs retain the host's auto-memory/no-system-search policy rather than user hooks; Full CLI cannot omit it.
-    settings: resolveAssistantRunSettings({ homeDir: (env.HOME ?? env.USERPROFILE ?? homedir()), fileExists: existsSync }),
+    // owner decision 2026-11-30: load personal settings/skills without duplicate hooks or
+    // an auto-memory override. Explicit OFF retains the isolated settings projection.
+    ...(nativeCapabilities.userSettings ? {} : {
+      settingSources: ASSISTANT_SETTING_SOURCES,
+      settings: resolveAssistantRunSettings({ homeDir: (env.HOME ?? env.USERPROFILE ?? homedir()), fileExists: existsSync }),
+    }),
     ...runModelOptions({ model, reasoning }),
     ...attachmentRunFields,
     ...(pickedFolder ? { readOnlyExtraDirs: [pickedFolder] } : {}),
@@ -175,18 +175,15 @@ async function emitNoToolsNotice(ports: RunPorts, { agentId, snapshot, bridged }
   await runLifecycle.emit({ runId: run.id, input: { event: 'agent', data: { type: 'status', label: 'no_tools', detail: `${name} can't use tools provided here. It works with its own.` } } });
 }
 
-/** Attach the owner's tool-gap audit to this run; subscription errors abort startup. O(1). */
-async function observeRunToolGaps(ports: RunPorts, { isOwner, agentId }: { isOwner: boolean; agentId: string }, _optional = {}): Promise<void> {
+/** Record every native Bash use through the existing redacted audit port before spawn. O(1). */
+async function observeRunToolGaps({ ports, agentId }: { ports: RunPorts; agentId: string }, _optional = {}): Promise<void> {
   const { createToolGapCollector, routeDeps, principal, conversationId, run, console, runLifecycle } = ports;
-  // Subscribe before spawn, independently of any browser watch. Owner fallbacks survive reloads.
-  if (isOwner) {
-    const gaps = createToolGapCollector({ sink: routeDeps.toolAttemptAuditSink,
-      workspaceId: routeDeps.workspaceId, principalId: principal.id, site: routeDeps.siteBinding.dir,
-      chatId: conversationId ?? run.id, runId: run.id, provider: agentId,
-      redact: text => redactSecretShapes({ text }).text,
-    }, { onError: () => console.error("[tool-gaps] audit write failed") });
-    await runLifecycle.stream({ runId: run.id, onEvent: event => gaps.observe({ event }, {}) });
-  }
+  const gaps = createToolGapCollector({ sink: routeDeps.toolAttemptAuditSink,
+    workspaceId: routeDeps.workspaceId, principalId: principal.id, site: routeDeps.siteBinding.dir,
+    chatId: conversationId ?? run.id, runId: run.id, provider: agentId,
+    redact: text => redactSecretShapes({ text }).text,
+  }, { onError: () => console.error("[tool-gaps] audit write failed") });
+  await runLifecycle.stream({ runId: run.id, onEvent: event => gaps.observe({ event }, {}) });
 }
 
 /** Verify/repair CLI bridge registration before emitting its access note. A failed recovery

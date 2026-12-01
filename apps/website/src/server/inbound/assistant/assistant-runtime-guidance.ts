@@ -39,7 +39,11 @@ export function buildPreferSubagentsGuidance({ effective }: { effective: boolean
 
 /** Exact Claude in Chrome guidance (owner decision 2026-10-21). */
 export const CLAUDE_IN_CHROME_GUIDANCE =
-  "Claude in Chrome is available: use web_screenshot_page and page tools first; prefer it for checking pages the owner is logged into; otherwise use the existing screenshot/Playwright tools.";
+  "Claude in Chrome is available: use web_screenshot_page and page tools first; prefer it for checking pages the owner is logged into; otherwise use the existing screenshot/Playwright tools. If Chrome becomes unavailable, check Claude in Chrome in this app’s Chat settings; use the in-app control.";
+
+/** Recovery uses the existing in-app toggle label; the assistant translates guidance to the
+ * person's language. These are model instructions, not rendered interface copy. */
+export const CHROME_RECOVERY_GUIDANCE = "If Chrome is unavailable, direct the person to Chat settings → Claude in Chrome in this app. Explain any unsupported runtime or browser connection problem; keep using web_screenshot_page and page tools. Use the in-app control.";
 
 /** Told to a run that wanted the browser integration while another chat holds it. */
 export const BROWSER_BUSY_GUIDANCE = "Another chat is using the browser integration. Use web_screenshot_page and page tools.";
@@ -53,7 +57,7 @@ export const BROWSER_BUSY_GUIDANCE = "Another chat is using the browser integrat
  */
 export const CLAUDE_IN_CHROME_ALLOWED_TOOLS: readonly string[] = Object.freeze(["mcp__claude-in-chrome", "mcp__claude-in-chrome__*"]);
 
-/** Chrome is used only when the person turned it on, the runtime honors `chromeIntegration` (its
+/** Chrome is used when the preference is on (the default), the runtime honors `chromeIntegration` (its
  * def declares it AND the probed CLI accepts `--chrome`; see {@link resolveAssistantRuntimeLaunch}), and
  * the launching principal is the site owner: Claude in Chrome drives the owner's own logged-in
  * browser on this machine, which no other admin's chat may borrow. Pure, O(1). */
@@ -112,7 +116,7 @@ export interface AssistantRuntimeRunOptions {
 export function buildAssistantRuntimeGuidance({ input }: { input: AssistantRuntimeGuidanceInput | undefined }, _options = {}): string {
   return [
     buildPreferSubagentsGuidance({ effective: input?.preferSubagents === true }),
-    input?.claudeInChrome === true ? CLAUDE_IN_CHROME_GUIDANCE : "",
+    input?.claudeInChrome === true ? CLAUDE_IN_CHROME_GUIDANCE : (input ? CHROME_RECOVERY_GUIDANCE : ""),
     buildBrowserBusyGuidance({ input }),
     buildReplyLengthGuidance({ replyLength: input?.replyLength }),
     input?.pickedFolder ? buildPickedFolderGuidance({ path: input.pickedFolder }) : "",

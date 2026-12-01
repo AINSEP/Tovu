@@ -82,6 +82,8 @@ function planTurn(
     ...turnLocation({ scope, workDir, nativeToolAccess }),
     allowPersonalMcpSetup: nativeCapabilities.userMcp,
     runOptions: {
+      // K3/K4 apply to native tools as well as site.call_tool; the runtime owns enforcement.
+      filesystemRoot: turnLocation({ scope, workDir, nativeToolAccess }).cwd,
       permissionMode: isHostedAssistantRuntime({ env: hostEnv }, { hostSignals: signals }) ? "restricted" : "bypass",
       nativeToolAccess, nativeCapabilities, cliParity: nativeToolAccess,
       ...(parityEnv === undefined ? {} : { env: parityEnv }),

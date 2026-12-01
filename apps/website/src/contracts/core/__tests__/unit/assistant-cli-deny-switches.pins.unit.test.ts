@@ -10,7 +10,7 @@ import { resolveAgentPermissionMode } from '../../agent-permission-mode.js';
  * on purpose: a migration step may not derive it from the code it pins. */
 const DENY_SWITCHES = [
   { name: 'TOVU_AGENT_PERMISSION_MODE', denies: ['restricted'] },
-  { name: 'TOVU_AGENT_FORBID_BASH', denies: ['1'] },
+  // owner decision 2026-11-30 removes the obsolete blanket Bash diagnostic switch.
   { name: 'TOVU_AGENT_FULL_CLI_ACCESS', denies: ['0', 'false'] },
   { name: 'TOVU_AGENT_NATIVE_FALLBACKS', denies: ['0', 'false'] },
 ] as const;
@@ -49,7 +49,7 @@ for (const { name, denies } of DENY_SWITCHES) {
 }
 
 test('deny-switch pin: an install that only ever set a legacy switch stays locked', () => {
-  for (const env of [{ TOVU_AGENT_NATIVE_FALLBACKS: '0' }, { TOVU_AGENT_NATIVE_FALLBACKS: 'false' }, { TOVU_AGENT_FORBID_BASH: '1' }]) {
+  for (const env of [{ TOVU_AGENT_NATIVE_FALLBACKS: '0' }, { TOVU_AGENT_NATIVE_FALLBACKS: 'false' }]) {
     assert.equal(resolveFullCliAccess({ isOwner: true, env, setting: true }), false, JSON.stringify(env));
     assert.deepEqual(resolveAssistantCliPermissions({ isOwner: true, env, settings: everyCapabilityOn }), everyCapabilityOff, JSON.stringify(env));
   }
@@ -75,4 +75,9 @@ test('deny-switch pin: TOVU_AGENT_PERMISSION_MODE=restricted also keeps the agen
   assert.equal(resolveAgentPermissionMode({ env: { TOVU_AGENT_PERMISSION_MODE: 'restricted' } }), 'restricted');
   const restricted = HOSTILE_WORDS.filter(word => resolveAgentPermissionMode({ env: { TOVU_AGENT_PERMISSION_MODE: word } }) === 'restricted');
   assert.deepEqual(restricted, ['restricted']);
+});
+
+test('owner decision 2026-11-30: the old Bash prohibition cannot disable native access', () => {
+  assert.equal(resolveFullCliAccess({ isOwner: true, env: { TOVU_AGENT_FORBID_BASH: '1' } }), true);
+  assert.equal(fullCliEnvLock({ env: { TOVU_AGENT_FORBID_BASH: '1' } }), undefined);
 });

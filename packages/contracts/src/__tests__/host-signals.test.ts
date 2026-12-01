@@ -55,7 +55,8 @@ test("native CLI grants require an owner, a local runtime and no machine lock", 
   }), false);
   for (const [env, key] of [
     [{ TOVU_AGENT_PERMISSION_MODE: "restricted", TOVU_AGENT_FORBID_BASH: "1" }, "TOVU_AGENT_PERMISSION_MODE"],
-    [{ TOVU_AGENT_FORBID_BASH: "1", TOVU_AGENT_FULL_CLI_ACCESS: "0" }, "TOVU_AGENT_FORBID_BASH"],
+    // owner decision 2026-11-30 retires the Bash-only diagnostic lock.
+    [{ TOVU_AGENT_FORBID_BASH: "1", TOVU_AGENT_FULL_CLI_ACCESS: "0" }, "TOVU_AGENT_FULL_CLI_ACCESS"],
     [{ TOVU_AGENT_FULL_CLI_ACCESS: "0", TOVU_AGENT_NATIVE_FALLBACKS: "false" }, "TOVU_AGENT_FULL_CLI_ACCESS"],
     [{ TOVU_AGENT_NATIVE_FALLBACKS: "false" }, "TOVU_AGENT_NATIVE_FALLBACKS"],
   ] as const) {
