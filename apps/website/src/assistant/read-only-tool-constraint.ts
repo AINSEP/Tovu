@@ -33,14 +33,8 @@
  * pass through it to reach a handler, so this is a gate on the class of defect (a decorator
  * dispatching an id the caller did not name) rather than on the one instance the audit found.
  *
- * ## One rule, one edit
- *
- * {@link refuseNonReadOnlyDispatch} is the ONLY place the question "may this dispatch proceed?" is
- * answered, and it answers it by asking `@jini-ai/core`'s `isReadOnlyTool` through `@jini-ai/daemon/read-only-tools` — the single
- * read-only determination the route and `@jini-ai/cms`'s wiring already consult. Its other two
- * consumers (the executor gate below, and `Jini packages/daemon/src/tool-recovery/recovery.ts`'s pre-dispatch check, which
- * exists so a human is never asked to fill in a form whose answer would then be refused) call this
- * function; neither re-implements it. Changing what the constraint means is one edit, here.
+ * Dispatch classification is owned by @jini-ai/daemon/read-only-tools. The executor and recovery
+ * preset supply tovuReadOnlyToolMessages there, keeping all runtime gates on the same rule.
  *
  * Fail-closed in all three directions, deliberately: an unregistered id, a registered id with no
  * read-only classification, and an absent registry are each a refusal. Silence is never read as
@@ -57,7 +51,6 @@ import type { ToolExecutor } from "@jini-ai/daemon";
 import {
   defaultDaemonMessages,
   constrainPrincipalToReadOnlyTools as constrainDaemonPrincipal,
-  refuseNonReadOnlyDispatch as refuseDaemonNonReadOnlyDispatch,
   readOnlyRemedyRefusalMessage as formatDaemonReadOnlyRemedyRefusal,
   withReadOnlyToolConstraint as withDaemonReadOnlyToolConstraint,
   type ReadOnlyToolMessages,
@@ -100,35 +93,13 @@ export const tovuReadOnlyToolMessages: ReadOnlyToolMessages = {
 };
 
 /**
- * THE read-only dispatch decision. Every consumer asks this; none re-implements it.
- *
- * @param required.principal - The principal the dispatch carries. Unconstrained ⇒ always `null`.
- * @param required.toolId - The id actually about to be dispatched, which is NOT necessarily the id
- *   the caller named — that difference is the whole reason this function exists.
- * @param required.registry - Descriptors to resolve `toolId` against; `undefined` ⇒ refuse.
- * Generic classification and its rationale now live in Jini/packages/daemon/src/read-only-tools.ts;
- * this adapter supplies Tovu's wording.
- * @returns `null` when the dispatch may proceed, otherwise the refusal text to report.
- * @complexity O(1) for an unconstrained principal (one property read — every pre-existing call);
- *   O(n) in registered tool count for a constrained one, since `ToolRegistry` exposes enumeration
- *   rather than lookup by id.
- */
-export function refuseNonReadOnlyDispatch(required: {
-  readonly principal: Principal;
-  readonly toolId: string;
-  readonly registry: Pick<ToolRegistry, "list"> | undefined;
-}, optional: Record<string, never> = {}): string | null {
-  return refuseDaemonNonReadOnlyDispatch({ ...required, messages: tovuReadOnlyToolMessages }, optional);
-}
-
-/**
  * What a recovery loop reports when it declines to run a remedy under a read-only execution.
  *
  * The original failure is still returned in full alongside this — the point is that the caller must
  * not be left believing nothing was ever going to be attempted. "Read-only path silently swallows
  * the remedy" is a different lie from "read-only path performs a write", not an improvement on it.
  *
- * @param required.refusal - Whatever {@link refuseNonReadOnlyDispatch} returned, quoted verbatim so the two
+ * @param required.refusal - Whatever Jini's refuseNonReadOnlyDispatch returned, quoted verbatim so the two
  *   surfaces never describe the same refusal two different ways.
  */
 export function readOnlyRemedyRefusalMessage({ refusal }: { refusal: string }, _optional = {}): string {
@@ -139,7 +110,7 @@ export function readOnlyRemedyRefusalMessage({ refusal }: { refusal: string }, _
   });
 }
 
-export interface ReadOnlyToolConstraintDeps {
+interface ReadOnlyToolConstraintDeps {
   /**
    * Same registry as the bare executor; descriptors only, never a handler reference.
    * Required-but-nullable forces wiring to answer what verifies the call: undefined

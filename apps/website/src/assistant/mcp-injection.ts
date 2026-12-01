@@ -32,7 +32,7 @@ type HttpMcpModule = Pick<typeof import("@jini-ai/mcp"), "assembleRunToolHost" |
 };
 
 /** The process facts that decide how the bridge is launched; injectable so both runtimes are testable. */
-export interface BridgeRuntime {
+interface BridgeRuntime {
   /** Injectable library seam; no MCP listener or tool assembly until an eligible run prepares HTTP. */
   readonly loadHttpMcp?: () => Promise<HttpMcpModule>;
   readonly execPath: string;

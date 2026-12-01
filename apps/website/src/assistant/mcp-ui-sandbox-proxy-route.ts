@@ -50,12 +50,12 @@ export const MCP_UI_SANDBOX_PROXY_PATH = "/mcp-ui/sandbox-proxy.html";
  * would buy them nothing while silently breaking any UIResource whose HTML Jini did not build —
  * e.g. one returned by an external MCP server that legitimately loads a remote asset.
  */
-export const MCP_UI_SANDBOX_PROXY_FRAME_ANCESTORS = "frame-ancestors 'self'";
+const MCP_UI_SANDBOX_PROXY_FRAME_ANCESTORS = "frame-ancestors 'self'";
 
 /** Defence in depth for browsers predating `frame-ancestors`. `SAMEORIGIN`, not `DENY`, for the
  *  reason {@link MCP_UI_SANDBOX_PROXY_FRAME_ANCESTORS} spells out — `DENY` would break the intended
  *  same-origin iframe along with the third-party one. */
-export const MCP_UI_SANDBOX_PROXY_LEGACY_FRAME_OPTIONS = "SAMEORIGIN";
+const MCP_UI_SANDBOX_PROXY_LEGACY_FRAME_OPTIONS = "SAMEORIGIN";
 
 /**
  * Registers `GET {@link MCP_UI_SANDBOX_PROXY_PATH}` on the website server's `app`.

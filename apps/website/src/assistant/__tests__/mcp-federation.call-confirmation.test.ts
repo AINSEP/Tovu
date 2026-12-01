@@ -13,7 +13,7 @@ import {
   type SurfaceExchangeStore,
 } from "@jini-ai/daemon/surface-exchanges";
 import { buildFederatedCallConfirmSpec, createFederatedCallConfirmer } from "../external-mcp-call-confirmation.js";
-import { InMemoryMcpSession } from "../mcp-federation/adapter.memory.js";
+import { InMemoryMcpSession } from "@jini-ai/mcp/federation/testing";
 import type { FederatedMcpConnectionConfig, RemoteToolDescriptor } from "@jini-ai/mcp/federation";
 import { buildFederatedMcpRegistrations, type FederationDeps } from "../mcp-federation/registrations.js";
 import * as shared from "@jini-ai/mcp/federation";

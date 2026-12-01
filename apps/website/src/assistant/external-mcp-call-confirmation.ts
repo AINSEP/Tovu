@@ -42,7 +42,7 @@ import type { HumanConfirmSpec } from "@jini-ai/core/contracts/site/human-confir
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import type { ExternalMcpToolApprovalRepoPort } from "./external-mcp-tool-approval-ports.js";
 import type { ConversationToolApprovalStore } from "@jini-ai/core/contracts/site/assistant-mcp-services";
-import { toJiniConversationApprovalStore, toJiniToolApprovalRepo } from "./external-mcp-tool-approval-adapters.js";
+import { toJiniToolApprovalRepo } from "./external-mcp-tool-approval-adapters.js";
 import type { FederatedPolicyConfirmationRequest, FederationDeps } from "./mcp-federation/registrations.js";
 import { tovuFederationMessages, TOVU_MCP_APPROVAL_FINGERPRINT_DOMAIN } from "./mcp-federation/presets.js";
 
@@ -103,7 +103,7 @@ export function createFederatedCallConfirmer(surfaces: AssistantSurfaceDeps,
         principalId, permission: EXTERNAL_MCP_MANAGE_PERMISSION, workspaceId: approvals.workspaceId, entityType: "integration",
       })).allowed,
       ...(approvals.always ? { always: toJiniToolApprovalRepo({ repo: approvals.always, workspaceId: approvals.workspaceId }) } : {}),
-      ...(approvals.chat ? { chat: toJiniConversationApprovalStore({ store: approvals.chat }) } : {}),
+      ...(approvals.chat ? { chat: approvals.chat } : {}),
       ...(approvals.conversationIdForRun ? { conversationIdForRun: ({ runId }: { runId: string }) => approvals.conversationIdForRun!(runId) } : {}),
     } } : {}),
     onPersistenceError: ({ choice, toolId, error }) => console.warn(

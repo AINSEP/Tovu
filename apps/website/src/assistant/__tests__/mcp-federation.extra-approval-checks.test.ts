@@ -11,7 +11,7 @@ import { WRITE_SHAPED_INPUT_WORDS, admitRemoteTools, type FederatedToolIdentity 
 import { InMemoryExternalMcpToolApprovalRepo, createInMemoryConversationToolApprovalStore } from "../external-mcp-tool-approval-adapters.js";
 import type { ExternalMcpToolApprovalRepoPort } from "../external-mcp-tool-approval-ports.js";
 import type { ConversationToolApprovalStore } from "@jini-ai/core/contracts/site/assistant-mcp-services";
-import { InMemoryMcpSession } from "../mcp-federation/adapter.memory.js";
+import { InMemoryMcpSession } from "@jini-ai/mcp/federation/testing";
 import type { FederatedMcpConnectionConfig, RemoteToolDescriptor } from "@jini-ai/mcp/federation";
 import { TOVU_MCP_APPROVAL_FINGERPRINT_DOMAIN } from "../mcp-federation/presets.js";
 import { buildFederatedMcpRegistrations, type FederationDeps } from "../mcp-federation/registrations.js";

@@ -22,6 +22,7 @@ export const PERMANENT_DELETE_TOOLS = [
   { id: "identity_role_delete", group: SETTINGS_DELETES, label: "Delete a custom role", adminPath: "/admin/roles" },
   { id: "identity_policy_delete", group: SETTINGS_DELETES, label: "Delete a custom policy and its permissions", adminPath: "/admin/roles" },
 ] as const satisfies readonly { readonly id: ChatPermanentDeleteToolId; readonly group: string; readonly label: string; readonly adminPath: string | null }[];
+export const PERMANENT_DELETE_TOOL_IDS: readonly ChatPermanentDeleteToolId[] = PERMANENT_DELETE_TOOLS.map(tool => tool.id);
 export const ASSISTANT_PERMANENT_DELETES_NAMESPACE = "core.assistant-permanent-deletes";
 export const ASSISTANT_PERMANENT_DELETES_KEY = "policy";
 export const ASSISTANT_PERMANENT_DELETES_WRITE_REASON = "Only the owner can change permanent delete access through the Admin AI Assistant danger confirmation.";

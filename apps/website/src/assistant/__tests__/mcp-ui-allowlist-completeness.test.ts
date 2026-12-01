@@ -400,7 +400,7 @@ test("assistant_render_ui's exchange opener, moved into Jini (5b8586fa2), binds 
   // record the binding it opens. The A2UI channel is what justifies A2UI_EXCHANGE_TOOL_IDS' carve-out.
   const opened: unknown[] = [];
   const surfaceExchanges = { open: (input: { binding: unknown }) => { opened.push(input.binding); throw new Error("stop after open"); } };
-  const [registration] = buildRenderUiRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } as never }, { rejectionGraceMs: 1 })
+  const [registration] = buildRenderUiRegistrations({ surfaces: { surfaceExchanges } as never }, { rejectionGraceMs: 1 })
     .filter((candidate) => candidate.descriptor.id === RENDER_UI_TOOL_ID);
   assert.ok(registration, "the render-ui tool must be wired");
   await assert.rejects(registration.handler({ executionId: "e", principal: { id: "p" }, run: { id: "r" }, signal: new AbortController().signal,

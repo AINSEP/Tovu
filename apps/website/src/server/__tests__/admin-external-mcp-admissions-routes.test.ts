@@ -12,7 +12,7 @@ import { dispatchHttpRequest } from "./helpers/in-process-http.js";
 import { isAssistantDaemonReady, resetAssistantDaemonSingletonForTests } from "../runtime/lifecycle/daemon-supervisor.js";
 import { createAssistantServerFederation } from "../runtime/composition/modules/assistant-server-federation.js";
 import { serverFederationFixture } from "../runtime/composition/modules/__tests__/helpers/server-federation-fixture.js";
-import { InMemoryMcpSession } from "../../assistant/mcp-federation/adapter.memory.js";
+import { InMemoryMcpSession } from "@jini-ai/mcp/federation/testing";
 import { createApp } from "../runtime/composition/app.js";
 import { notifyExternalMcpRosterChanged, resetExternalMcpRosterChangeListenersForTests } from "../../assistant/external-mcp-roster-change.js";
 import type { ExternalMcpOperations } from "@jini-ai/mcp/external/operations-tools";

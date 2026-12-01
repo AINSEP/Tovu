@@ -1,3 +1,4 @@
+import type { PublicAssistantSettings as PublicAssistantSettingsWire } from "@jini-ai/core/contracts/site/api-ai-assistant-api-types";
 import type { Clock as ClockPort, IdGenerator as IdGeneratorPort, UUID } from "@jini-ai/core/primitives";
 import type { EnsureSettingDefinitionsDeps, SettingsPrincipalLookupPort, SettingDefinitionSpec } from "@jini-ai/core/settings";
 import { type SettingsRepoPort, type AuthorizeFn } from "../features/settings/index.js";
@@ -56,19 +57,10 @@ type SetSettingValue = typeof import("@jini-ai/core/settings").set;
  */
 const ASSISTANT_NAMESPACE = "site.assistant";
 
-export type PublicAssistantWidget = "react" | "vanilla";
-export type PublicAssistantSettingKey = "public_enabled" | "widget" | "visitor_tools";
+type PublicAssistantSettingKey = "public_enabled" | "widget" | "visitor_tools";
 
-/** The read model. An object rather than a bare boolean because this is the shape the admin route
- * returns and the shape the next control (a budget cap, a rate limit — see the admin section's own
- * roadmap accordion) extends, without either becoming a breaking change. */
-export interface PublicAssistantSettings {
-  /** `false` means the public site ships no assistant bundle and exposes no assistant endpoint —
-   * see this file's header for the full contract this word carries. */
-  publicEnabled: boolean;
-  /** React remains the default until the site's owner explicitly selects the beta widget. */
-  widget: PublicAssistantWidget;
-}
+/** The server always supplies widget; the shared wire contract permits older clients to omit it. */
+export type PublicAssistantSettings = Required<PublicAssistantSettingsWire>;
 
 /** Site-owned definitions; the widget choice never changes the master switch. */
 const ASSISTANT_DEFINITIONS: readonly SettingDefinitionSpec<PublicAssistantSettingKey>[] = [
@@ -77,12 +69,12 @@ const ASSISTANT_DEFINITIONS: readonly SettingDefinitionSpec<PublicAssistantSetti
   { key: "visitor_tools", schema: { type: "json" }, defaultValue: { version: 1, tools: {} } },
 ];
 
-export interface EnsurePublicAssistantSettingDefinitionsDeps extends EnsureSettingDefinitionsDeps {
+interface EnsurePublicAssistantSettingDefinitionsDeps extends EnsureSettingDefinitionsDeps {
   /** Injected to avoid the host module cycle described above; wired at composition. */
   ensureSettingDefinitions: EnsureSettingDefinitions;
 }
 
-export interface EnsurePublicAssistantSettingDefinitionsInput {
+interface EnsurePublicAssistantSettingDefinitionsInput {
   workspaceId: UUID;
   /** The trusted boot-time actor these writes are attributed to (mirrors `seo/settings.ts`'s and
    * `comments/settings.ts`'s identical `systemPrincipalId` convention). */
@@ -110,7 +102,7 @@ export async function ensurePublicAssistantSettingDefinitions(
   });
 }
 
-export interface GetPublicAssistantSettingsDeps {
+interface GetPublicAssistantSettingsDeps {
   settingsRepo: SettingsRepoPort;
   /** The real `features/settings`'s own `getEffective` — injected rather than statically imported;
    *  see this file's header. Wired to the real implementation at the composition root. */
@@ -166,7 +158,7 @@ export async function isPublicAssistantEnabled(
 
 export class PublicAssistantSettingsValidationError extends Error {}
 
-export interface PublicAssistantSettingsWriteDeps extends GetPublicAssistantSettingsDeps {
+interface PublicAssistantSettingsWriteDeps extends GetPublicAssistantSettingsDeps {
   clock: ClockPort;
   ids: IdGeneratorPort;
   authorize: AuthorizeFn;
@@ -176,7 +168,7 @@ export interface PublicAssistantSettingsWriteDeps extends GetPublicAssistantSett
   set: SetSettingValue;
 }
 
-export interface SetPublicAssistantSettingsInput {
+interface SetPublicAssistantSettingsInput {
   workspaceId: UUID;
   patch: Partial<PublicAssistantSettings>;
   callerPrincipalId: UUID;
@@ -214,37 +206,17 @@ export async function setPublicAssistantSettings(
     throw new PublicAssistantSettingsValidationError("widget must be react or vanilla");
   }
 
+  const ledgerDeps = { repo: deps.settingsRepo, clock: deps.clock, ids: deps.ids, authorize: deps.authorize, principals: deps.principals };
+  const sharedInput = {
+    namespace: ASSISTANT_NAMESPACE, scope: "workspace" as const,
+    workspaceId: input.workspaceId, authWorkspaceId: input.workspaceId,
+    callerPrincipalId: input.callerPrincipalId, requiredPermissionOverride: ADMIN_ASSISTANT_PERMISSION,
+  };
   if (input.patch.publicEnabled !== undefined) {
-    await deps.set({
-      deps: {
-        repo: deps.settingsRepo,
-        clock: deps.clock,
-        ids: deps.ids,
-        authorize: deps.authorize,
-        principals: deps.principals,
-      },
-      input: {
-        namespace: ASSISTANT_NAMESPACE,
-        key: "public_enabled",
-        scope: "workspace",
-        value: input.patch.publicEnabled,
-        workspaceId: input.workspaceId,
-        authWorkspaceId: input.workspaceId,
-        callerPrincipalId: input.callerPrincipalId,
-        requiredPermissionOverride: ADMIN_ASSISTANT_PERMISSION,
-      },
-    });
+    await deps.set({ deps: ledgerDeps, input: { ...sharedInput, key: "public_enabled", value: input.patch.publicEnabled } });
   }
-
   if (input.patch.widget !== undefined) {
-    await deps.set({
-      deps: { repo: deps.settingsRepo, clock: deps.clock, ids: deps.ids, authorize: deps.authorize, principals: deps.principals },
-      input: {
-        namespace: ASSISTANT_NAMESPACE, key: "widget", scope: "workspace", value: input.patch.widget,
-        workspaceId: input.workspaceId, authWorkspaceId: input.workspaceId, callerPrincipalId: input.callerPrincipalId,
-        requiredPermissionOverride: ADMIN_ASSISTANT_PERMISSION,
-      },
-    });
+    await deps.set({ deps: ledgerDeps, input: { ...sharedInput, key: "widget", value: input.patch.widget } });
   }
 
   return getPublicAssistantSettings(

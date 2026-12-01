@@ -12,11 +12,12 @@ import type {
 } from "@jini-ai/core";
 
 import { ForbiddenError } from "@jini-ai/cms/core";
-import { InMemoryMcpSession } from "../adapter.memory.js";
+import { InMemoryMcpSession } from "@jini-ai/mcp/federation/testing";
 import { attachFederatedMcpTools } from "../bootstrap.js";
 import { FEDERATED_ENTITY_TYPE, FEDERATED_TOOL_PERMISSION, McpAuthFailedError, type ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
 import type { FederatedMcpConnectionConfig, RemoteToolDescriptor, RemoteToolResult } from "@jini-ai/mcp/federation";
-import { buildFederatedMcpRegistrations, federateSession } from "../registrations.js";
+import { buildFederatedMcpRegistrations } from "../registrations.js";
+import { federateSession } from "./support/federate-session.js";
 
 /**
  * @file The federation wiring half: that an admitted remote tool becomes a real `ToolRegistration`,

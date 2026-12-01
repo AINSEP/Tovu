@@ -1,3 +1,4 @@
+import { refuseNonReadOnlyDispatch } from "@jini-ai/daemon/read-only-tools";
 import assert from "node:assert/strict";
 import { getEffective, InMemorySettingsRepo } from "@jini-ai/core/settings";
 import test from "node:test";
@@ -15,7 +16,7 @@ import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-au
 import { forbiddenRule, withModelFacingErrors } from "@jini-ai/core/model-facing-tool-errors";
 import { RUN_PRINCIPAL_HEADER } from "../daemon-access.js";
 import { MCP_UI_TOOL_CALLS_PATH, registerMcpUiToolCallsRoute } from "../mcp-ui-tool-calls-route.js";
-import { constrainPrincipalToReadOnlyTools, readOnlyRemedyRefusalMessage, refuseNonReadOnlyDispatch } from "../read-only-tool-constraint.js";
+import { constrainPrincipalToReadOnlyTools, readOnlyRemedyRefusalMessage, tovuReadOnlyToolMessages } from "../read-only-tool-constraint.js";
 import { createByokToolSurface, type ByokToolSurfaceDeps } from "../byok-tool-surface.js";
 import { createAssistantToolExecutor } from "../tool-recovery-preset.js";
 import { isRedactedToolFailure, readToolErrorId, TOOL_ERROR_ID_PATTERN } from "../tool-recovery-preset.js";
@@ -320,7 +321,7 @@ test("READ-ONLY: the recovery remedy-refusal message on a completed result is by
 
   const result = await executor.execute({ principal: readOnlyPrincipal, run: RUN, toolId: "ro_probe_read", input: {} }, { emitSurface: emitSurface });
 
-  const refusal = refuseNonReadOnlyDispatch({ principal: readOnlyPrincipal, toolId: "ro_probe_write", registry });
+  const refusal = refuseNonReadOnlyDispatch({ principal: readOnlyPrincipal, toolId: "ro_probe_write", registry, messages: tovuReadOnlyToolMessages });
   assert.ok(refusal, "PREMISE: the remedy must actually be refused for a read-only principal");
   assert.equal(result.status, "completed", "the original read still completed — only the remedy is refused");
   assert.equal(result.error, readOnlyRemedyRefusalMessage({ refusal: refusal }), "the refusal message must be the exact, untouched text — never redacted");

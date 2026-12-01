@@ -465,7 +465,7 @@ export interface ByokToolSurfaceOptions {
    * Test seam, threaded straight into `CreateFederationRuntimeParams.connect` (see that field's
    * own doc): overrides the session factory federation's boot pass uses for EVERY connection in
    * the roster, so a test can hand it a fake `McpSessionPort` (e.g.
-   * `mcp-federation/adapter.memory.ts`'s `InMemoryMcpSession`) instead of actually spawning a
+   * `@jini-ai/mcp/federation/testing`'s `InMemoryMcpSession`) instead of actually spawning a
    * child process or dialing a hosted URL. Omitted, the real transport connects, exactly as
    * `assistant-byok.ts` (the only production caller) wants.
    */

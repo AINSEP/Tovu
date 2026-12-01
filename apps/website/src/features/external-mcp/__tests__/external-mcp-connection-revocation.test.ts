@@ -11,7 +11,7 @@ import { readEnabledExternalMcpConfigs, saveExternalMcpServer } from "../externa
 import { deleteExternalMcpServer, toResolvedFederatedConnections } from "@jini-ai/mcp/federation/hosted";
 import type { ExternalMcpServerRepoPort } from "@jini-ai/core/contracts/hosted-mcp";
 import { InMemoryExternalMcpServerRepo } from "../external-mcp-store.memory.js";
-import { InMemoryMcpSession } from "../../../assistant/mcp-federation/adapter.memory.js";
+import { InMemoryMcpSession } from "@jini-ai/mcp/federation/testing";
 import { attachFederatedMcpTools } from "../../../assistant/mcp-federation/bootstrap.js";
 import type { ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
 import type { FederatedMcpConnectionConfig, RemoteToolDescriptor } from "@jini-ai/mcp/federation";

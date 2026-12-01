@@ -28,7 +28,7 @@ import { InMemoryKeyring } from '../../webhooks/keyring.env.js';
 import { buildMediaGenerationRegistrations } from '../tool-registrations.js';
 import { createRouteDeps } from '#src/server/runtime/composition/app';
 import { saveMediaCredential, buildMediaProviderRegistrations, contributeMediaProviderTools, mediaProvidersAgentToolCatalog, mediaProvidersDerivedRisk } from '@jini-ai/cms/media/site-generation/providers-tools';
-import { isMcpUiToolCallAllowed, isMcpUiToolCallPermitted } from '../../../assistant/mcp-ui-tool-calls.js';
+import { MCP_UI_REDEEMABLE_TOOL_IDS, isMcpUiToolCallPermitted } from '../../../assistant/mcp-ui-tool-calls.js';
 import { startMcpUiToolCallsServer } from "../../../assistant/__tests__/support/mcp-ui-tool-calls-server.js";
 import { SURFACE_EXCHANGE_ID_PARAM } from "@jini-ai/daemon/surface-exchanges";
 import type { ToolExecutor } from '@jini-ai/daemon';
@@ -50,10 +50,10 @@ const MEDIA_CREDENTIAL_BINDINGS = { vaultPolicy: MEDIA_CREDENTIAL_POLICY,
 
 const SECRET = 't10-media-secret-unique-731';
 test('t10 media credential form submit and cancel pass both MCP-UI callback gates', () => {
-  assert.equal(isMcpUiToolCallAllowed({ toolName: 'credential_save' }), true);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has('credential_save'), true);
   assert.equal(isMcpUiToolCallPermitted({ toolName: 'credential_save', answersAnExchange: true }), true);
   assert.equal(isMcpUiToolCallPermitted({ toolName: 'credential_save', answersAnExchange: false }), false, 'secrets must only answer a parked exchange, never enter a fresh audited tool call');
-  assert.equal(isMcpUiToolCallAllowed({ toolName: 'media_list_providers' }), false);
+  assert.equal(MCP_UI_REDEEMABLE_TOOL_IDS.has('media_list_providers'), false);
 });
 
 test('t10 media callback delivers a human key only to its parked call, rejects wrong principals and replay', async (t) => {

@@ -3,9 +3,9 @@ import { after, test } from "node:test";
 
 import type { ChatOwnerScope } from "@jini-ai/chat/core";
 
-import type { ChatKernel } from "#src/platform/db/chat-kernel";
+import { chatKernel, type ChatKernel } from "#src/platform/db/chat-kernel";
 import { createChatHistoryStore } from "../chat-history-store.js";
-import { sweepExpiredChats } from "../chat-expiry-sweep.js";
+import { createChatMaintenanceForKernel, sweepExpiredChats } from "@jini-ai/chat/store/runtime";
 import { emptiedPgChatKernel } from "./chat-dialect-matrix.js";
 
 /**
@@ -30,7 +30,7 @@ for (const transport of ["pglite-socket", "node-postgres"] as const) {
     await guest.create({ id: `kept-${transport}` });
     const relabelled = { ...kernel, transport } as ChatKernel;
     assert.equal(relabelled.transport, transport);
-    assert.equal(await sweepExpiredChats({ store: relabelled }, { now: T0 }), 1);
+    assert.equal(await sweepExpiredChats({ maintenance: createChatMaintenanceForKernel({ kernel: chatKernel({ store: relabelled }) }) }, { now: T0 }), 1);
     assert.deepEqual((await guest.list()).map((chat) => chat.id), [`kept-${transport}`]);
   });
 }

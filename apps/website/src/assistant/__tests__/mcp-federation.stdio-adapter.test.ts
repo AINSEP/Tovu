@@ -4,7 +4,8 @@ import test from "node:test";
 import { FEDERATED_CONNECTION_DEFAULTS } from "@jini-ai/mcp/federation";
 import { IDENTITY_STDIO_LAUNCH_RESOLVER, spawnMcpStdioChannel as spawnSharedStdioChannel, type ResolvedStdioLaunch } from "@jini-ai/mcp/federation/stdio";
 
-import { ScriptedMcpStdioChannel, type CapturedRpcMessage } from "../mcp-federation/adapter.memory.js";
+import { type CapturedRpcMessage } from "@jini-ai/mcp/federation/testing";
+import { ScriptedMcpStdioChannel } from "./support/scripted-mcp.js";
 import { createDefaultConnect } from "../mcp-federation/bootstrap.js";
 import type { McpSessionPort, McpStdioChannel } from "@jini-ai/mcp/federation";
 import { tovuFederationMessages } from "../mcp-federation/presets.js";
