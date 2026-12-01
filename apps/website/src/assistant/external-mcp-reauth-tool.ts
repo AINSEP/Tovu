@@ -14,7 +14,7 @@ import { ToolInputError } from "@jini-ai/core";
 import {
   SURFACE_EXCHANGE_ID_PARAM,
   askOnce,
-  type SurfaceExchange,
+  type SurfaceMessage,
 } from "@jini-ai/daemon/surface-exchanges";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { ExternalMcpReauthRequiredError, externalMcpSettingsDeepLink } from "../features/external-mcp/external-mcp-oauth.js";
@@ -166,19 +166,6 @@ function buildReauthSurface(input: { exchangeId: string; expiresAtMs: number; la
   });
 }
 
-/** Waits for the administrator's acknowledgement. There is only one real answer shape here (the
- *  single button posts back with no extra params), so this only needs to distinguish "answered" from
- *  the two ways it might not be — mirrors `content_post_delete`'s `resolveDeleteDecision` and
- *  `ask-choice-tool.ts`'s `awaitAskChoiceSubmission` for the same non-`received` cases. */
-async function resolveReauthAcknowledgement(
-  exchange: SurfaceExchange,
-  ui: UIResource,
-): Promise<{ acknowledged: true } | { acknowledged: false; reason: "expired" | "abandoned" }> {
-  const answer = await askOnce({ exchange, emission: { channel: "mcp-ui", payload: { resource: ui } } });
-  if (answer.status !== "received") return { acknowledged: false, reason: answer.status };
-  return { acknowledged: true };
-}
-
 /** Narrows and validates the tool call's `id` input. Split out purely to keep the handler's
  *  complexity under the shop ceiling.
  *  @throws {ToolInputError} `id` is missing or not a string. */
@@ -253,17 +240,17 @@ function buildReauthOutcome(input: {
   serverId: string;
   label: string;
   currentStatus: ExternalMcpOAuthStatus;
-  answer: Awaited<ReturnType<typeof resolveReauthAcknowledgement>>;
+  answer: SurfaceMessage;
 }) {
   const { serverId, label, currentStatus, answer } = input;
   const notice = { promptShown: true, serverId, label, currentStatus };
-  if (!answer.acknowledged) {
+  if (answer.status !== "received") {
     return {
       ...notice,
       acknowledged: false,
-      reason: answer.reason,
+      reason: answer.status,
       note:
-        answer.reason === "expired"
+        answer.status === "expired"
           ? `The administrator did not respond to the reconnect notice for "${label}" before it expired.`
           : `The reconnect notice for "${label}" was closed because the run ended.`,
     };
@@ -327,7 +314,7 @@ export function buildExternalMcpReauthRegistrations(
       ctx.signal.addEventListener("abort", closeOnAbort, { once: true });
       try {
         const ui = buildReauthSurface({ exchangeId: exchange.id, expiresAtMs: exchange.expiresAtMs(), label, settingsLink: externalMcpSettingsDeepLink({ serverId }) });
-        const answer = await resolveReauthAcknowledgement(exchange, ui);
+        const answer = await askOnce({ exchange, emission: { channel: "mcp-ui", payload: { resource: ui } } });
 
         // Best-effort re-read: the administrator may answer well after the row's own status changed
         // (they may have already reconnected it through Settings while this dialog was open).
