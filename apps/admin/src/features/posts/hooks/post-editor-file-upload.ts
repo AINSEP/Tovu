@@ -72,7 +72,7 @@ export async function uploadDroppedFile(
 }
 
 /** Called once per dropped or pasted file whose upload failed, with the file and the cause. */
-export type UploadFailureHandler = (failure: { file: File; error: unknown }) => void;
+type UploadFailureHandler = (failure: { file: File; error: unknown }) => void;
 
 /**
  * The plain-words editor message for a failed drop/paste upload: names the file and keeps the

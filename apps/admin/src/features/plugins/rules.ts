@@ -27,5 +27,5 @@ const rules = createPluginRules({
 export const pluginRules = rules;
 
 export const {
-  PLUGINS_RESOURCE, AGENT_PLUGINS_RESOURCE, PACKAGE_FILE_TREE_LOCALE, describeApiError, pluginConflictLines, pluginQuarantineHeadline, pluginRowDetailView, pluginRowFacts, pluginInstallPreviewDisplay, pluginToggleControl, pluginToggleAriaLabel, pluginSubline, pluginRemoveBlocker, pluginRemoveAriaLabel, buildPluginRemoveConfirmCopy, humanizeAgentPluginId, agentPluginDisplayName, agentPluginGlyphKind, agentPluginToggleAriaLabel, buildAgentPluginDisableConfirmCopy, agentPluginWarningText, agentPluginCompatibilityLines, updatableAgentPluginDigest, providerSettingRequiredHere, agentPluginRemoveOrEnableAriaLabel, toPackageFileView, packageFilesStatus, packageFilesListNotice, packageFilesRead, selectPackageFile, packageFilesViewState,
+  AGENT_PLUGINS_RESOURCE, describeApiError, pluginConflictLines, pluginQuarantineHeadline, pluginRowDetailView, pluginInstallPreviewDisplay, pluginToggleControl, pluginToggleAriaLabel, pluginRemoveBlocker, pluginRemoveAriaLabel, agentPluginDisplayName, buildAgentPluginDisableConfirmCopy, agentPluginWarningText, agentPluginCompatibilityLines, updatableAgentPluginDigest, providerSettingRequiredHere, toPackageFileView, packageFilesRead, packageFilesViewState,
 } = rules;

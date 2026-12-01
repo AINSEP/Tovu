@@ -105,52 +105,22 @@ export function ToolbarBlockGroup({ editor, state: s, t, overflow }: SlottedGrou
     for the hover tooltip sighted users still get. */
 export function ToolbarAlignGroup({ editor, state: s, t }: ToolbarGroupProps) {
   const chain = createFocusedEditorChain({ editor });
+  const alignments = [
+    { align: "left", label: "Align left", active: s.alignLeft, path: "M2.5 4h13M2.5 7.5h8M2.5 11h13M2.5 14.5h8" },
+    { align: "center", label: "Align center", active: s.alignCenter, path: "M2.5 4h13M5 7.5h8M2.5 11h13M5 14.5h8" },
+    { align: "right", label: "Align right", active: s.alignRight, path: "M2.5 4h13M7.5 7.5h8M2.5 11h13M7.5 14.5h8" },
+    { align: "justify", label: "Justify", active: s.alignJustify, path: "M2.5 4h13M2.5 7.5h13M2.5 11h13M2.5 14.5h13" },
+  ] as const;
   return (
     <div className="grp">
-      <button
-        className={toolbarBtnClass({ active: s.alignLeft })}
-        title={t("Align left")}
-        aria-label={t("Align left")}
-        aria-pressed={s.alignLeft}
-        onClick={() => chain().setTextAlign("left").run()}
-      >
-        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
-          <path d="M2.5 4h13M2.5 7.5h8M2.5 11h13M2.5 14.5h8" strokeLinecap="round" />
-        </svg>
-      </button>
-      <button
-        className={toolbarBtnClass({ active: s.alignCenter })}
-        title={t("Align center")}
-        aria-label={t("Align center")}
-        aria-pressed={s.alignCenter}
-        onClick={() => chain().setTextAlign("center").run()}
-      >
-        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
-          <path d="M2.5 4h13M5 7.5h8M2.5 11h13M5 14.5h8" strokeLinecap="round" />
-        </svg>
-      </button>
-      <button
-        className={toolbarBtnClass({ active: s.alignRight })}
-        title={t("Align right")}
-        aria-label={t("Align right")}
-        aria-pressed={s.alignRight}
-        onClick={() => chain().setTextAlign("right").run()}
-      >
-        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
-          <path d="M2.5 4h13M7.5 7.5h8M2.5 11h13M7.5 14.5h8" strokeLinecap="round" />
-        </svg>
-      </button>
-      <button
-        className={toolbarBtnClass({ active: s.alignJustify })}
-        title={t("Justify")}
-        aria-label={t("Justify")}
-        aria-pressed={s.alignJustify}
-        onClick={() => chain().setTextAlign("justify").run()}
-      >
-        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
-          <path d="M2.5 4h13M2.5 7.5h13M2.5 11h13M2.5 14.5h13" strokeLinecap="round" />
-        </svg>
-      </button>
+      {alignments.map(({ align, label, active, path }) => (
+        <button key={align} className={toolbarBtnClass({ active })} title={t(label)} aria-label={t(label)}
+          aria-pressed={active} onClick={() => chain().setTextAlign(align).run()}>
+          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
+            <path d={path} strokeLinecap="round" />
+          </svg>
+        </button>
+      ))}
     </div>
   );
 }

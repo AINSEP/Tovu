@@ -27,7 +27,7 @@ import { TOOLBAR_DEFAULTS } from "../editor/toolbar/toolbar-state";
  * - Mount lifetime: the URL dialog lives in the body, so switching to Preview and back resets it.
  * - Toolbar overflow with controlled geometry (stubbed widths + a fake `ResizeObserver` the test
  *   triggers), which a snapshot cannot see.
- * - One toolbar snapshot per `TOOLBAR_PROBES` entry made active, pinning probe → control mapping.
+ * - One toolbar snapshot per formatting state field made active, pinning probe → control mapping.
  */
 
 vi.mock("@jini-ai/admin/screens/taxonomy/TermPicker", () => ({
@@ -395,9 +395,9 @@ function stub(overrides: Partial<PostEditorController>): PostEditorController {
     featuredMediaId: null, setFeaturedMediaId: noop, author: "", setAuthor: noop, showAuthor: false, setShowAuthor: noop,
     hideCoverImageInBody: true, setHideCoverImageInBody: noop, hasSlugCollision: false,
     view: "edit", setView: noop, previewExpanded: false, togglePreviewExpanded: noop,
-    message: null, error: null, saving: false, confirmingDelete: false, setConfirmingDelete: noop, deleting: false,
+    message: null, error: null, saving: false, confirmingDelete: false, deleting: false,
     confirmLeave: () => true, dirty: false, contentDirty: false, templatePreviewUrl: "", bodyJson: null,
-    showTemplateModal: false, setShowTemplateModal: noop, previewFormRef: noop, previewFormTarget: "target", save: vi.fn(),
+    showTemplateModal: false, previewFormRef: noop, previewFormTarget: "target", save: vi.fn(),
     recoverableDraft: null, restoreRecoveredDraft: noop, discardRecoveredDraft: vi.fn(), autosaveStaleBasis: null,
     pendingExternalVersion: null, loadExternalChange: vi.fn(), dismissExternalChange: noop,
     saveConflict: null, saveOverwritingConflict: vi.fn(), dismissSaveConflict: noop, remove: vi.fn(), t,
@@ -673,7 +673,7 @@ const PROBE_ACTIVE_VALUES: Record<string, unknown> = {
 };
 
 describe("PostEditor — toolbar with each probe active", () => {
-  // `TOOLBAR_PROBES` is module-private; `TOOLBAR_DEFAULTS` has exactly one key per probe
+  // `TOOLBAR_DEFAULTS` has exactly one key per formatting state field
   // (`PostEditor.toolbar-probes.unit.test.ts` pins that), so it is the loop source.
   const keys = Object.keys(TOOLBAR_DEFAULTS) as Array<keyof typeof TOOLBAR_DEFAULTS>;
 

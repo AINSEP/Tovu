@@ -37,7 +37,6 @@ import { PostSettingsDialog } from "@jini-ai/admin/posts/PostSettingsDialog";
 import { postCoverBindings, useWiredPostFeaturedImage } from "./hooks/post-cover-host.hooks";
 import { overridesThemePageFromSelectValue, overridesThemePageSelectValue } from "@jini-ai/cms/react/posts/post-editor-input.rules";
 import { agentHandle } from "@jini-ai/core/agent-handles";
-import "../../styles/native-domain-dialogs.css";
 
 type ViewTabRow = { readonly key: string; readonly label: string };
 /** The view bar's tabs are keyed by `key`; the shared TabBar roving-index rule reads `id`. */
@@ -77,7 +76,7 @@ const slugCollisionBindings = {
   },
 };
 
-export interface PostEditorProps {
+interface PostEditorProps {
   /** The host composition's route-key store, the same instance `panels.tsx` keys `<PostEditor>` with. */
   routeKeys: PostEditorRouteKeyStore;
   /** Persisted id/slug, or an empty string for the local working copy before first Save. */

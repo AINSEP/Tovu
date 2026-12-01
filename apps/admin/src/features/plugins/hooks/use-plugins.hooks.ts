@@ -13,7 +13,6 @@ import { defaultPluginsPort } from "./plugins-dependencies.hooks";
  *  zipper and refusal keys plus the refusal class it throws, which lives in `core/folder-zip-error`. Built
  *  explicitly so a missing member is a type error, not a runtime `instanceof` TypeError (merge-27). */
 export const folderZipPort: FolderZipPort = { ...folderZipModule, FolderZipError };
-const folderZip = folderZipPort;
 
 /**
  * @file The host binding of Jini's `usePlugins`: this product's `/api/.../plugins` client and install
@@ -30,5 +29,5 @@ const folderZip = folderZipPort;
 export function useWiredPlugins(): PluginsController {
   const locale = useAdminLocale();
   const t = (key: string): string => translate({ locale: locale, key: key });
-  return usePlugins({ port: defaultPluginsPort, installPort: defaultPluginInstallPort, locale, t, translate, isApiError, folderZip, rules: pluginRules });
+  return usePlugins({ port: defaultPluginsPort, installPort: defaultPluginInstallPort, locale, t, translate, isApiError, folderZip: folderZipPort, rules: pluginRules });
 }

@@ -29,7 +29,7 @@ import type { PostEditorController, useWiredPostEditor } from "./use-post-editor
  */
 
 /** What the screen needs: the post to edit and the controller hook (injectable for tests). */
-export interface PostEditorScreenInput {
+interface PostEditorScreenInput {
   postId: string;
   usePostEditorHook: (input: { postId: string }, options?: Record<string, never>) => ReturnType<typeof useWiredPostEditor>;
 }
@@ -55,7 +55,7 @@ export interface PostEditorReadyScreen {
 }
 
 /** The screen's three states: nothing yet, a load failure with no post to show, or the editor. */
-export type PostEditorScreen =
+type PostEditorScreen =
   | { status: "loading"; t: Translate }
   | { status: "error"; error: string }
   | PostEditorReadyScreen;
@@ -256,6 +256,5 @@ export function usePostEditorScreen({ postId, usePostEditorHook }: PostEditorScr
   if (error && !post) return { status: "error", error };
   if (!post) return { status: "loading", t };
 
-  const kindLabel = post.kind === "page" ? "page" : "post";
-  return buildReadyScreen({ ctrl, post, kindLabel, onViewTabsKeyDown, device, settingsDialog });
+  return buildReadyScreen({ ctrl, post, kindLabel: post.kind, onViewTabsKeyDown, device, settingsDialog });
 }

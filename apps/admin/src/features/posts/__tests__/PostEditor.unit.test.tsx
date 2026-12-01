@@ -962,13 +962,10 @@ describe("Template picker", () => {
 function postController(overrides: Partial<PostEditorController> = {}): PostEditorController {
   const post = overrides.post ?? (DRAFT_POST as AdminPost);
   const templateChoice = overrides.templateChoice ?? null;
-  // Computed ahead of the returned object so the derived `onX` handlers below (the UI-subhook
-  // fields, `usePostEditorUi`'s own real wiring — see that hook's file header) forward to
-  // whichever `save`/`setConfirmingDelete`/`setShowTemplateModal` mock a test actually overrode,
-  // same as the real hook composing them from its own live values.
+  // Named UI actions use the same save collaborator as the real controller.
   const save = overrides.save ?? vi.fn();
-  const setConfirmingDelete = overrides.setConfirmingDelete ?? vi.fn();
-  const setShowTemplateModal = overrides.setShowTemplateModal ?? vi.fn();
+  const setConfirmingDelete = vi.fn();
+  const setShowTemplateModal = vi.fn();
   return {
     onPublish: () => save({}, { statusOverride: "published" }),
     onSave: () => save({}),
@@ -1022,7 +1019,6 @@ function postController(overrides: Partial<PostEditorController> = {}): PostEdit
     // overrides it.
     saving: false,
     confirmingDelete: false,
-    setConfirmingDelete,
     deleting: false,
     confirmLeave: () => true,
     dirty: false,
@@ -1036,7 +1032,6 @@ function postController(overrides: Partial<PostEditorController> = {}): PostEdit
     // why a `null` `bodyJson` means the debounced auto-submit effect never fires in this DI harness.
     bodyJson: null,
     showTemplateModal: false,
-    setShowTemplateModal,
     previewFormRef: vi.fn(),
     previewFormTarget: post ? `post-preview-pending-${post.id}` : "",
     save,

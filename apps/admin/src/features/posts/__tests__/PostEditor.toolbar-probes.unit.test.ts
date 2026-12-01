@@ -12,9 +12,8 @@ import { probeToolbar, TOOLBAR_DEFAULTS } from "../editor/toolbar/toolbar-state"
  * their own doc comments there for why one selector/one returned object is still required).
  *
  * Two things a passing `PostEditor.unit.test.tsx` run would NOT catch: a wrong per-field default,
- * or a field silently dropped from the returned object. Both are invisible to `tsc` (the mapped
- * `ToolbarState`/`BubbleMenuState` return types are still satisfied by an object missing one
- * optional-shaped key) and to most rendering assertions (a wrong default usually just changes
+ * or a field silently dropped from the returned object. Static types cannot verify default values,
+ * and most rendering assertions miss these cases (a wrong default usually just changes
  * which of two visually similar states a button starts in). These tests assert the exact returned
  * object instead, covering:
  *   (a) `editor === null` — every field's default, the ONE branch `probeToolbar`/`probeBubbleMenu`
@@ -33,7 +32,7 @@ import { probeToolbar, TOOLBAR_DEFAULTS } from "../editor/toolbar/toolbar-state"
  * unchanged by this refactor, still green, still the DOM-level half of this coverage.
  */
 
-/** A minimal stand-in for `Editor` exposing only what `TOOLBAR_PROBES`/`BUBBLE_MENU_PROBES` call:
+/** A minimal stand-in for `Editor` exposing only what `probeToolbar`/`probeBubbleMenu` call:
  *  `isActive`, `getAttributes`, `can().undo()/.redo()`, and `storage.characterCount.characters()`.
  *  Cast to `Editor` at the boundary — the real class is far larger, and every field this refactor
  *  touches is exercised through this fake's four methods. */
@@ -133,7 +132,7 @@ describe("probeToolbar", () => {
   it("falls back to the codeBlockLanguage/color/fontFamily defaults when getAttributes returns no value for that field", () => {
     // `getAttributes` returning `{}` (cursor not inside that mark/node) is the REAL per-field
     // fallback this refactor keeps — distinct from the null-editor case above, and the reason
-    // `TOOLBAR_PROBES`'s `codeBlockLanguage`/`color`/`fontFamily`/`fontSize`/`lineHeight` entries
+    // the `codeBlockLanguage`/`color`/`fontFamily`/`fontSize`/`lineHeight` fields
     // each still carry their own `?? <default>`.
     const editor = fakeEditor({ isActive: () => false });
 

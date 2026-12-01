@@ -17,13 +17,13 @@ import Youtube from "@tiptap/extension-youtube";
 import Mention from "@tiptap/extension-mention";
 import FileHandler from "@tiptap/extension-file-handler";
 import { Placeholder, CharacterCount } from "@tiptap/extensions";
-import InvisibleCharacters from "@tiptap/extension-invisible-characters";
 import { Table, TableRow, TableCell, TableHeader } from "@tiptap/extension-table";
 import { TaskList, TaskItem } from "@tiptap/extension-list";
 
 import type { ThemeTier } from "@/features/themes/api/themes-api.types";
 import type { AdminPost } from "@jini-ai/admin/posts/api/posts-api.types";
 import { useSettlementGeneration, useDirtyGuard } from "@jini-ai/ui/panel-kit";
+import { useExpandedMode } from "@jini-ai/ui/app-shell";
 
 import { MediaImage } from "@/lib/media-image-extension";
 import { Media } from "@/lib/media-embed-extension";
@@ -218,7 +218,6 @@ export interface PostEditorController extends PostEditorUiController {
    */
   saving: boolean;
   confirmingDelete: boolean;
-  setConfirmingDelete: (open: boolean) => void;
   /** The "Nothing changed. Save anyway?" warning is open. */
   confirmingUnchangedSave: boolean;
   deleting: boolean;
@@ -254,7 +253,6 @@ export interface PostEditorController extends PostEditorUiController {
    *  (leftover `useState` after the `useWiredX` conversion, see `apps/admin/INFO.md`'s Hooks
    *  section). Ephemeral view state; not persisted. */
   showTemplateModal: boolean;
-  setShowTemplateModal: (open: boolean) => void;
   /** DOM ref for the pending-content-preview's hidden `<form>` — owned here, not local to
    *  `PostPreview`, so the debounced auto-submit effect below can reach it. Same "hook owns the ref,
    *  view attaches it" shape `use-page-editor.hooks.ts`'s `frameRef` already uses.
@@ -332,7 +330,8 @@ export interface PostEditorController extends PostEditorUiController {
 }
 
 /** {@link usePostEditor}'s injected second parameter — see this file's header for the conversion this belongs to. */
-export interface PostEditorDependencies {
+interface PostEditorDependencies {
+  useExpandedModeHook?: typeof useExpandedMode;
   port: PostEditorPort;
   /** The host composition's one route-key store; a save-driven slug rename is recorded here so the panel keeps its key. */
   routeKeys: PostEditorRouteKeyStore;
@@ -397,20 +396,8 @@ function schedulePendingContentPreviewSubmit(input: {
   return () => clearTimeout(timer);
 }
 
-/**
- * The loaded post when it is a real, saved row; `null` before the load settles and for a new
- * post's local working copy, whose id is still `""` until its first Save creates the row.
- *
- * @param input.post The editor's loaded post, if any.
- * @returns `post` when it carries a non-empty id, otherwise `null`.
- * @complexity O(1).
- */
-function persistedPost({ post }: { post: AdminPost | null }, _options: Record<string, never> = {}): AdminPost | null {
-  return post?.id ? post : null;
-}
-
 export function usePostEditor({ postId, deps }: { postId: string; deps: PostEditorDependencies }, _options: Record<string, never> = {}): PostEditorController {
-  const { port, navigate, t, routeKeys } = deps;
+  const { port, navigate, t, routeKeys, useExpandedModeHook = useExpandedMode } = deps;
   const [post, setPost] = useState<AdminPost | null>(null);
   const [title, setTitle] = useState("");
   const [storedSlug, setStoredSlug] = useState("");
@@ -427,9 +414,9 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   // View-Template feature (2026-08-10) — same fetch-once-independent-of-postId shape as
   // `availableTemplates` just above: the active theme's id/tier don't change when switching
   // between posts, only when the workspace's presentation settings themselves change.
-  const [activeThemeId, setActiveThemeId] = useState<string | null>(null);
-  const [activeThemeTier, setActiveThemeTier] = useState<ThemeTier | null>(null);
-  const [activeThemeApiVersion, setActiveThemeApiVersion] = useState<2 | undefined>(undefined);
+  const [activeTheme, setActiveTheme] = useState<ReturnType<typeof resolveActivePostTheme>>({
+    activeThemeId: null, activeThemeTier: null, activeThemeApiVersion: undefined,
+  });
   // Tri-state (2026-08-15) — `null` (not `false`) is the correct "nothing loaded yet"/"never
   // decided" initial value; see `PostEditorController.overridesThemePage`'s own doc.
   const [overridesThemePage, setOverridesThemePage] = useState<boolean | null>(null);
@@ -484,7 +471,9 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   // Level 1 of "preview fullscreen" (2026-09-15) — see `PostEditorController.previewExpanded`'s own
   // doc for why this lives here instead of `App.tsx` or a bus. `false` by default: opening a post
   // must never itself land on the expanded surface.
-  const [previewExpanded, setPreviewExpanded] = useState(false);
+  const { expanded: previewExpanded, toggleExpanded: togglePreviewExpanded } = useExpandedModeHook(
+    { showSiteTab: view === "preview" }, { target: document },
+  );
   // View Template (2026-08-10) — moved from `PostEditor.tsx` (leftover `useState` after the
   // `useWiredX` conversion, `apps/admin/INFO.md`'s Hooks section). Whether the "View Template" modal
   // is open.
@@ -508,7 +497,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
   const { entryId, loadedId, scheduled, previewFormTarget } = loadedPostHandles({ post, postId, nowMs: Date.now(), isScheduledPost });
   // The loaded row only once it exists server-side — a new post's local working copy (id `""`)
   // has no row to autosave against, name to the assistant, refresh or preview yet.
-  const savedPost = persistedPost({ post: post });
+  const savedPost = loadedId ? post : null;
   const autosave = useStandingDraftAutosave({ port, entryId: loadedId, enabled: savedPost !== null, serverUpdatedAt: post?.updatedAt });
   // The slug this editor's own save just moved the URL to — the load effect skips that `postId` change:
   // it is the record already on screen, not a new one to fetch (see `runSave`).
@@ -590,18 +579,6 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
       // caret already marks the focused block. Registering it without the CSS would leave a class
       // toggling in the DOM with no effect — the same dead-weight argument that got UniqueID and
       // TableOfContents dropped in that same pass — so the extension goes with the rule.
-      // InvisibleCharacters (2026-08-12, B2 — confirmed MIT) — same editor-only-chrome, no-doc-
-      // vocabulary shape as Focus just above (a DECORATION showing a middle-dot for spaces/a pilcrow
-      // for paragraph breaks, never written to `bodyJson`). `visible: false` overrides the
-      // extension's own default (`true`) deliberately: there is no toolbar button wired up in this
-      // pass to toggle it (out of scope for a "low-priority free extra" — a real toggle control is
-      // its own small UI decision, not an extension-registration one), so defaulting to `true` would
-      // make every space/paragraph mark in the editor permanently visible with no way to turn it back
-      // off — an uninvited, surprising visual change nobody asked for. Registered inert-but-available
-      // (`editor.commands.toggleInvisibleCharacters()` already works from a console or a future
-      // toolbar button) rather than left uninstalled, matching `Mention`'s own precedent above
-      // (registered so the node type/command exist, even before every trigger path is wired).
-      InvisibleCharacters.configure({ visible: false }),
       // Table (2026-08-11) — `resizable: false` (the extension's own default, kept explicit here
       // rather than relied on implicitly) since `render.ts`'s `"table"` case emits a plain
       // `<table>` with no `<colgroup>`; a resizable editor would let an author set column widths
@@ -754,10 +731,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
         const { activeThemeTemplates } = presentation;
         setAvailableTemplates(editorTemplateOptions({ templates: activeThemeTemplates, savedTemplate: post.templateChoice }));
         setStaticPageIds(presentation.activeThemeStaticPageIds);
-        const theme = resolveActivePostTheme({ presentation });
-        setActiveThemeId(theme.activeThemeId);
-        setActiveThemeTier(theme.activeThemeTier);
-        setActiveThemeApiVersion(theme.activeThemeApiVersion);
+        setActiveTheme(resolveActivePostTheme({ presentation }));
         // The template default and the tri-state `overridesThemePage` normalization live in
         // `loadedPostForm` (`post-editor-state.rules.ts`), with their own reasoning.
         loadedTemplates.current = activeThemeTemplates;
@@ -788,34 +762,6 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
       () => {}
     );
   }, []);
-
-  // Preview-expand's "must never outlive the thing it was expanding" rule (2026-09-15) — the same
-  // rule `apps/desktop/src/renderer/App.hooks.ts`'s `useExpandedMode` states for itself. Here the
-  // "thing" is the Preview tab, not the whole editor: switching to Editor (or any future view that
-  // is not `"preview"`) collapses it, so returning to Preview later always starts collapsed rather
-  // than resuming a state the operator did not ask for this time.
-  useEffect(() => {
-    if (view !== "preview") setPreviewExpanded(false);
-  }, [view]);
-
-  // Escape collapses (2026-09-15) — a raw `document.addEventListener`, not a synthetic React
-  // handler: nothing here needs to intercept a keystroke the editor itself is using, and a real
-  // listener is what a test can dispatch a genuine `KeyboardEvent` against. Deliberately no
-  // `preventDefault()`/`stopPropagation()` — nothing on this surface traps focus, and swallowing the
-  // event only risks this repo's own documented jsdom/React-delegation false-RED trap. The collapse
-  // button rendered inside the expanded surface's own header (`PostEditor.tsx`) is the exit that
-  // always works; this is a convenience on top of it, gated on `previewExpanded` so no listener is
-  // registered at all while collapsed.
-  useEffect(() => {
-    if (!previewExpanded) return undefined;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setPreviewExpanded(false);
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [previewExpanded]);
-
-  function togglePreviewExpanded(): void { setPreviewExpanded((on) => !on); }
 
   const hasSlugCollision = staticPageIds.includes(slug);
 
@@ -871,17 +817,21 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     if (pendingExternalVersion !== null) setMessage(formatOutsideChangeMessage({ version: pendingExternalVersion, t: t }));
   }, [pendingExternalVersion, t]);
 
+  /** Follow a saved slug without remounting the editor or reloading the row already shown. */
+  function followSavedRoute({ saved }: { saved: AdminPost }, _options: Record<string, never> = {}): void {
+    if (postId === saved.slug || postId === saved.id) return;
+    savedRouteSlug.current = saved.slug;
+    routeKeys.rememberRename({ from: postId, to: saved.slug });
+    navigate(`/posts/${saved.slug}`, { replace: true });
+  }
+
   /** {@link externalRefresh}'s apply half: the new row, plus the address bar following a slug the
    *  assistant changed (same replace-navigate and remount guard as `runSave`'s rename). */
   function applyExternalPost(fresh: AdminPost): void {
     takeLoadedRow({ post: fresh, activeThemeTemplates: loadedTemplates.current });
     setSaveConflict(null);
     setMessage(formatOutsideChangeMessage({ version: fresh.version, t: t }));
-    if (postId !== fresh.slug && postId !== fresh.id) {
-      savedRouteSlug.current = fresh.slug;
-      routeKeys.rememberRename({ from: postId, to: fresh.slug });
-      navigate(`/posts/${fresh.slug}`, { replace: true });
-    }
+    followSavedRoute({ saved: fresh });
   }
 
   // Standing-draft autosave scheduling — fires a debounced write whenever the working copy actually
@@ -1025,11 +975,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     // The save can move the slug (it follows the title until first publish, `0e8ca8ac7`, or the
     // operator renamed it) — the old slug in the address bar then 404s on reload or in a new tab.
     // An id URL still resolves, so only a stale slug URL is replaced.
-    if (postId !== saved.slug && postId !== saved.id) {
-      savedRouteSlug.current = saved.slug;
-      routeKeys.rememberRename({ from: postId, to: saved.slug });
-      navigate(`/posts/${saved.slug}`, { replace: true });
-    }
+    followSavedRoute({ saved });
     // The real content just landed — any parked standing draft is now obsolete. Not awaited: this
     // is best-effort background bookkeeping (errors are already caught inside the hook), not part
     // of what "Save succeeded" means to the operator.
@@ -1186,9 +1132,7 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     setTemplateChoice,
     availableTemplates,
     mentionablePosts,
-    activeThemeId,
-    activeThemeTier,
-    activeThemeApiVersion,
+    ...activeTheme,
     overridesThemePage,
     setOverridesThemePage,
     publishAtInput,
@@ -1213,7 +1157,6 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     saving,
     confirmingDelete,
     confirmingUnchangedSave,
-    setConfirmingDelete,
     deleting,
     confirmLeave,
     dirty: isDirty,
@@ -1221,7 +1164,6 @@ export function usePostEditor({ postId, deps }: { postId: string; deps: PostEdit
     templatePreviewUrl,
     bodyJson,
     showTemplateModal,
-    setShowTemplateModal,
     previewFormRef,
     previewFormTarget,
     save,

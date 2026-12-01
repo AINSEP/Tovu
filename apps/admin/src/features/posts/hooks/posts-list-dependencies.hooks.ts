@@ -17,7 +17,7 @@ export const defaultPostsListPort: PostsListPort = {
 };
 
 /** Seed state for {@link createFakePostsListPort}. */
-export interface FakePostsListPortOptions {
+interface FakePostsListPortOptions {
   posts?: AdminPost[];
   /** When set, `updatePost()` rejects with this instead of resolving — for disable-failure
    *  tests. */
