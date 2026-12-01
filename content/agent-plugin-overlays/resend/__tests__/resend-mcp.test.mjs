@@ -111,8 +111,11 @@ test("SKILL.md keeps site mail on Tovu's tools and connects before any Resend ac
   assert.ok(skill.indexOf("agent_plugin_connect") < skill.indexOf('credential_save { kind: "plugin-provider", target: "resend-mcp" }'));
 });
 
-test("SKILL.md saves both keys through the secure form, each with the permission it needs", async () => {
+test("SKILL.md offers reuse before saving either key, each with the permission it needs", async () => {
   const skill = await readSkill();
+  assert.match(skill, /first call `credential_copy_from_project`/);
+  assert.match(skill, /Only if nothing fits or they choose \*\*Enter a new key\*\*, open `credential_save`/);
+  assert.ok(skill.indexOf('credential_copy_from_project') < skill.indexOf('credential_save'));
   assert.ok(skill.includes('credential_save { kind: "plugin-provider", target: "resend-mcp" }'), "the Full access key goes through the plugin's own card");
   assert.match(skill, /\*\*Full access\*\*/);
   assert.ok(skill.includes('credential_save { kind: "plugin-provider", target: "resend" }'), "the site-mail key goes through the plugin's own key card");

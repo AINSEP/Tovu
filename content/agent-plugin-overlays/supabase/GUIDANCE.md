@@ -1,5 +1,7 @@
 # Tovu host guidance for supabase
 
+**Credentials: reuse first.** Whenever you need any key, credential or token (hosting, email, payments, OAuth apps, media, MCP auth or custom APIs), first call `credential_copy_from_project` to show the owner one approval picker for Shared Keys and keys saved on their other sites of this install, including **Enter a new key**. Only if nothing fits or they choose **Enter a new key**, open `credential_save` or the plugin’s key card. Never tell them to create a new token before they have seen the picker.
+
 This Tovu guidance comes before the portable `supabase` skill. Where the two differ, this guidance
 is the more specific one.
 
@@ -16,7 +18,7 @@ site turns that step on in Tovu's settings. Say so in plain words; do not retry.
 
 ## Host details for skills/supabase/SKILL.md
 
-`agent_plugin_connect {pluginId:"supabase"}` shows the plugin’s own **Connect Supabase** sign-in card, including what it connects and the permissions involved. Only if browser sign-in cannot start, open `credential_save {kind:"plugin-provider",target:"supabase"}` for the plugin’s access-token fallback. It links to personal access token creation, explains Management API permissions, probes the token and saves it on the MCP connection; it never saves a project anon or service-role key.
+`agent_plugin_connect {pluginId:"supabase"}` shows the plugin’s own **Connect Supabase** sign-in card, including what it connects and the permissions involved. Only if browser sign-in cannot start and an access token is needed, first call `credential_copy_from_project` for the reuse picker. Only if nothing fits or the person chooses **Enter a new key**, open `credential_save {kind:"plugin-provider",target:"supabase"}` for the plugin’s access-token fallback. It links to personal access token creation, explains Management API permissions, probes the token and saves it on the MCP connection; it never saves a project anon or service-role key.
 
 Call `agent_plugin_connect { pluginId: "supabase" }` before any Supabase tool, every time, even if
 you think it is already connected (it returns at once when it is).
@@ -56,8 +58,7 @@ it again on your own.
 
 `agent_plugin_connect` failed with an error instead of showing the sign-in card. Say:
 
-Call `credential_save { kind: "plugin-provider", target: "supabase" }` once. It shows the box and waits. On
-`{ saved: true }` go to Step 2. On `reason: "invalid"`: "That key didn't work. Make a new one and try
-again." Never ask for the key in chat.
+First call `credential_copy_from_project` for the reuse picker. Only if nothing fits or the person chooses **Enter a new key**, call `credential_save { kind: "plugin-provider", target: "supabase" }` once. It shows the box and waits. On
+`{ saved: true }` go to Step 2. On `reason: "invalid"`, explain the failure and return to `credential_copy_from_project` before suggesting a new token. Never ask for the key in chat.
 
 Call `external_mcp_reauth_prompt` for `supabase`, and say:

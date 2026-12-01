@@ -1,5 +1,7 @@
 # Tovu: generating railway.json
 
+**Credentials: reuse first.** Whenever you need any key, credential or token (hosting, email, payments, OAuth apps, media, MCP auth or custom APIs), first call `credential_copy_from_project` to show the owner one approval picker for Shared Keys and keys saved on their other sites of this install, including **Enter a new key**. Only if nothing fits or they choose **Enter a new key**, open `credential_save` or the plugin’s key card. Never tell them to create a new token before they have seen the picker.
+
 For a coding agent or the operator's terminal, use
 `tovu deploy config --target railway --region <region>` to generate `railway.json`. There is no
 chat config-generation tool today: explain the gap and hand the command to the operator or a
@@ -11,8 +13,8 @@ Tovu's state is one SQLite file on the volume.
 
 ## Host details for skills/railway/SKILL.md
 
-First check `content_read.custom_credential {}` for a saved token and reuse it.
-Otherwise open **Connect Railway** with
+First call `credential_copy_from_project` for the reuse picker.
+Only if nothing fits or the person chooses **Enter a new key**, open **Connect Railway** with
 `credential_save { kind: "plugin-provider", target: "railway" }`; it saves as `Railway API`.
 The person creates the token under Account Settings → Tokens and selects the site's workspace.
 A project token from a project's settings will not work here.

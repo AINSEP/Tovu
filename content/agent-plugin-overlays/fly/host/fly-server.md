@@ -132,9 +132,11 @@ sets. Generate either value as 32 random bytes hex:
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
 
+**Credentials: reuse first.** Whenever you need any key, credential or token (hosting, email, payments, OAuth apps, media, MCP auth or custom APIs), first call `credential_copy_from_project` to show the owner one approval picker for Shared Keys and keys saved on their other sites of this install, including **Enter a new key**. Only if nothing fits or they choose **Enter a new key**, open `credential_save` or the plugin’s key card. Never tell them to create a new token before they have seen the picker.
+
 **Never** put a token, key, or password into a `custom_credential_make_request` call, a file you
 write, a commit message, or your reply. If a secret value has to exist, the operator types it —
-into GitHub's secret form, or into `credential_save { kind: "plugin-provider", target: "fly" }`'s masked field for a new credential (rotate an existing row with kind `api` and its exact saved label as target).
+into GitHub's secret form, or, only after the reuse picker finds nothing suitable or they choose **Enter a new key**, into `credential_save { kind: "plugin-provider", target: "fly" }`'s masked field for a new credential (rotate an existing row with kind `api` and its exact saved label as target).
 
 ### Rule 4 — provision `TOVU_SITE_KEY` before the first deploy.
 

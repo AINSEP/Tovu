@@ -5,6 +5,8 @@ description: Build or review a Tovu agent plugin: self-contained vendor contribu
 
 # Build an agent plugin
 
+**Credentials: reuse first.** Whenever you need any key, credential or token (hosting, email, payments, OAuth apps, media, MCP auth or custom APIs), first call `credential_copy_from_project` to show the owner one approval picker for Shared Keys and keys saved on their other sites of this install, including **Enter a new key**. Only if nothing fits or they choose **Enter a new key**, open `credential_save` or the plugin’s key card. Never tell them to create a new token before they have seen the picker.
+
 Use this checklist before changing an agent plugin. Read the existing behavior and its
 owning contribution contract first; extend that owner instead of creating a parallel
 implementation. The working example is `resend/`.
@@ -68,7 +70,8 @@ Where a plugin lives:
   `mcp.json`; put OAuth and tool grants in
   `plugin.json`'s `extensions.tovu.mcpServers[serverId]`. Resend and Supabase show
   OAuth plus token fallback. Start with `agent_plugin_connect {pluginId}`. Only
-  when needed, open the plugin’s declared token card with
+  when a token is needed, first call `credential_copy_from_project`. Only if nothing
+  fits or the person chooses **Enter a new key**, open the plugin’s declared token card with
   `credential_save {kind:"plugin-provider",target:"<token card target>"}`.
   The human enters the key in the secure form; the host probes and seals it, then
   supplies bearer auth to that connection server-side. The assistant never sees
@@ -134,7 +137,8 @@ ID; the same generic renderer applies this card's copy and key hint to that form
 }
 ```
 
-Open it with `credential_save {kind:"plugin-provider",target:"cloudflare-pages"}`.
+First call `credential_copy_from_project`. Only if nothing fits or the person chooses
+**Enter a new key**, open it with `credential_save {kind:"plugin-provider",target:"cloudflare-pages"}`.
 For the full, current permissions copy, read `cloudflare/plugin.json` and its
 `skills/cloudflare/references/permissions.md`. New declarations are checked by
 `bundled-mail-credential-cards.unit.test.ts` across contribution types, despite

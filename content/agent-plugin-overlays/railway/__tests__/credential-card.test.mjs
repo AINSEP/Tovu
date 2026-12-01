@@ -32,9 +32,12 @@ test('Railway declares one owned API card with a fixed destination, accepted by 
   });
 });
 
-test('Railway guidance opens its own card, deploys only through the tools and never offers an unasked replacement', () => {
-  // The skill now names the card by its title (Jini agent-plugins wording).
-  assert.ok(skill.includes('open the secure **Connect Railway** connection card; it saves as `Railway API`.'));
+test('Railway guidance offers reuse before its own card, deploys only through the tools and never offers an unasked replacement', () => {
+  const guidance = readFileSync(new URL('../GUIDANCE.md', import.meta.url), 'utf8');
+  assert.match(guidance, /First call `credential_copy_from_project` for the reuse picker/);
+  assert.match(guidance, /Only if nothing fits or the person chooses \*\*Enter a new key\*\*, open \*\*Connect Railway\*\*/);
+  assert.ok(guidance.includes('credential_save { kind: "plugin-provider", target: "railway" }'));
+  assert.match(guidance, /saves as `Railway API`/);
   assert.ok(skill.includes('Writing `railway.json` needs **no'));
   assert.match(skill, /Use the deployment tools in chat[\s\S]*Start a deployment with `platform: "railway"`/);
   assert.doesNotMatch(skill, /being added|Config generation only/);

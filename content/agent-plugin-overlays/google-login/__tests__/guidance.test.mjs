@@ -13,6 +13,8 @@ test('Tovu members guidance preserves configured base paths, requires first-link
   assert.match(members, /configured canonical address/);
   assert.match(members, /const callback = new URL\(configuredSiteAddress\)/);
   assert.match(members, /encodeURIComponent\(workspaceId\)/);
+  assert.match(members, /First call `credential_copy_from_project` for the reuse picker/);
+  assert.match(members, /Only if nothing fits or the person chooses \*\*Enter a new key\*\*, open the existing secure card/);
   assert.match(members, /target: "google-login-oauth-client"/);
   assert.match(members, /@gmail\.com.*@googlemail\.com/);
   assert.match(members, /Workspace accounts with an `hd` claim/);

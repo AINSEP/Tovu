@@ -35,6 +35,7 @@ test('seeding exposes both skills through the installed plugin guidance tool', a
   // Why: a client's uploaded image became widget instances, leaving the page editor's HTML and
   // Interactive tabs blank; the skill must say designed pages live in page HTML and are pages, not posts.
   const guidance = source.skills.find(skill => skill.name === 'how-tovu-works');
+  assert.match(guidance.markdown, /first call `credential_copy_from_project`/);
   assert.match(guidance.markdown, /put the full layout in the page's HTML/);
   assert.match(guidance.markdown, /never make widgets the page's main content/);
   assert.match(guidance.markdown, /A post is a dated article/);
@@ -68,4 +69,24 @@ test('the site guide says designed pages live in page HTML and complex layouts a
   assert.doesNotMatch(widgets.summary, /compose pages/);
   assert.match(widgets.explanation, /never make widgets the page's main content/);
   assert.match(topic('how-tovu-works-themes').explanation, /put its layout in the page's HTML/);
+});
+
+test('always-loaded guidance and deploy recipes require the reuse picker before any new key', async () => {
+  const skill = await readFile(path.join(packageRoot, 'skills/how-tovu-works/SKILL.md'), 'utf8');
+  const guide = JSON.parse(await readFile(path.join(packageRoot, 'tovu-site-guide.json'), 'utf8'));
+  const deploy = guide.topics.find(topic => topic.id === 'how-tovu-works-deploy');
+  const credentialStep = deploy.workflows[0].steps.find(step => step.includes('credential_copy_from_project'));
+  assert.ok(credentialStep, 'static publishing must offer reuse before requesting a token');
+  for (const text of [skill, deploy.explanation, credentialStep]) {
+    assert.match(text, /first call `?credential_copy_from_project`?/i);
+    assert.match(text, /Shared Keys/);
+    assert.match(text, /other sites of this install/);
+    assert.match(text, /one approval picker/);
+    assert.match(text, /Only if nothing fits or (?:they|the person) choose(?:s)? .*Enter a new key/);
+    assert.match(text, /credential_save/);
+    assert.match(text, /Never tell them to create a new token before they have seen the picker/);
+    assert.ok(text.indexOf('credential_copy_from_project') < text.indexOf('credential_save'));
+  }
+  assert.match(skill, /hosting, email, payments, OAuth apps, media, MCP auth or custom APIs/);
+  assert.ok(skill.indexOf('credential_copy_from_project') < skill.indexOf('Before planning or building'));
 });

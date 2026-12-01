@@ -1,5 +1,7 @@
 # Tovu host guidance for higgsfield-media
 
+**Credentials: reuse first.** Whenever you need any key, credential or token (hosting, email, payments, OAuth apps, media, MCP auth or custom APIs), first call `credential_copy_from_project` to show the owner one approval picker for Shared Keys and keys saved on their other sites of this install, including **Enter a new key**. Only if nothing fits or they choose **Enter a new key**, open `credential_save` or the plugin’s key card. Never tell them to create a new token before they have seen the picker.
+
 This Tovu guidance comes before the portable `higgsfield-media` skill and names Tovu's screens,
 refusal strings and limits for the steps the skill describes. Where the two differ, this guidance
 is the more specific one. Tovu internals for diagnosis: `agent_plugin_higgsfield_media` with

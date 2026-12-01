@@ -1,14 +1,16 @@
 # Tovu host guidance for cloudflare
 
+**Credentials: reuse first.** Whenever you need any key, credential or token (hosting, email, payments, OAuth apps, media, MCP auth or custom APIs), first call `credential_copy_from_project` to show the owner one approval picker for Shared Keys and keys saved on their other sites of this install, including **Enter a new key**. Only if nothing fits or they choose **Enter a new key**, open `credential_save` or the plugin’s key card. Never tell them to create a new token before they have seen the picker.
+
 These rules specialize the portable plugin guidance for Tovu.
 
 
 ## Host details for skills/cloudflare/SKILL.md
 
-Open the plugin’s own card for the selected destination: `credential_save {kind:"plugin-provider",target:"cloudflare-workers"}` or `credential_save {kind:"plugin-provider",target:"cloudflare-pages"}`. Each card explains its permissions and collects the Account ID and optional Zone ID along with the masked token. Read `references/permissions.md` before requesting custom-domain access.
+First call `credential_copy_from_project` for the reuse picker. Only if nothing fits or the person chooses **Enter a new key**, open the plugin’s own card for the selected destination: `credential_save {kind:"plugin-provider",target:"cloudflare-workers"}` or `credential_save {kind:"plugin-provider",target:"cloudflare-pages"}`. Each card explains its permissions and collects the Account ID and optional Zone ID along with the masked token. Read `references/permissions.md` before requesting custom-domain access.
 
 Keep one saved vendor connection: kind `vendor`, vendor `cloudflare`, encrypted
-`{token, accountId, zoneId?}`. Open `credential_save` with kind `plugin-provider` and the selected target;
+`{token, accountId, zoneId?}`. After the reuse picker, only for a new key, open `credential_save` with kind `plugin-provider` and the selected target;
 people enter secrets in its secure form, never chat. Keep existing Pages-only `worksFor` compatibility.
 To add Workers/DNS capabilities, the person must explicitly update permissions/compatibility on that
 same credential. Token active status alone proves no capability's permissions.

@@ -1,5 +1,7 @@
 # Tovu: generating render.yaml
 
+**Credentials: reuse first.** Whenever you need any key, credential or token (hosting, email, payments, OAuth apps, media, MCP auth or custom APIs), first call `credential_copy_from_project` to show the owner one approval picker for Shared Keys and keys saved on their other sites of this install, including **Enter a new key**. Only if nothing fits or they choose **Enter a new key**, open `credential_save` or the plugin’s key card. Never tell them to create a new token before they have seen the picker.
+
 For a coding agent or the operator's terminal, use
 `tovu deploy config --target render --region <region>` to generate `render.yaml`. There is no chat
 config-generation tool today: explain that gap and hand the command to the operator or a coding
@@ -12,8 +14,8 @@ Keep one server instance: Tovu's state is one SQLite file on the persistent disk
 
 Choose the card yourself from its `usedFor` list. Reuse a saved key or working
 sign-in for that task. Never offer a replacement unless the person asks.
-Check `content_read.custom_credential {}` for a saved key first.
-Otherwise open **Connect Render** with
+First call `credential_copy_from_project` for the reuse picker.
+Only if nothing fits or the person chooses **Enter a new key**, open **Connect Render** with
 `credential_save { kind: "plugin-provider", target: "render" }`; it saves as `Render API`.
 The person creates the key under Account Settings → API Keys. A deploy hook URL
 is not a key.

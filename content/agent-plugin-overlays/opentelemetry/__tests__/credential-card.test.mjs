@@ -27,10 +27,13 @@ test('opentelemetry: one provider-settings card that saves the observability-ope
   assert.equal(JSON.parse(raw).extensions.jini.displayName, 'OpenTelemetry');
 });
 
-test('opentelemetry: the skill opens that card, checks provider_status first, and never takes a key in chat', () => {
+test('opentelemetry: the skill checks provider_status and offers reuse before that card, and never takes a key in chat', () => {
   const portableSkill = readFileSync(path.join(root, 'skills/opentelemetry/SKILL.md'), 'utf8');
-  const skill = portableSkill + '\n' + readFileSync(new URL('../GUIDANCE.md', import.meta.url), 'utf8');
+  const guidance = readFileSync(new URL('../GUIDANCE.md', import.meta.url), 'utf8');
+  const skill = portableSkill + '\n' + guidance;
   assert.match(portableSkill, /^---\nname: opentelemetry\ndescription: .+\n---\n/);
+  assert.match(guidance, /If a key is needed, first call `credential_copy_from_project`/);
+  assert.match(guidance, /Only if nothing fits or the person chooses \*\*Enter a new key\*\*/);
   assert.ok(skill.includes('credential_save {kind:"plugin-provider", target:"opentelemetry"}'));
   assert.ok(skill.includes('provider_status {pluginId:"observability-opentelemetry"}'));
   assert.match(skill, /Never ask for (a|the) .+ in chat/);

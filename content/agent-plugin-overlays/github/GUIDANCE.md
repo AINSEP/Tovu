@@ -1,5 +1,7 @@
 # Tovu host guidance for github
 
+**Credentials: reuse first.** Whenever you need any key, credential or token (hosting, email, payments, OAuth apps, media, MCP auth or custom APIs), first call `credential_copy_from_project` to show the owner one approval picker for Shared Keys and keys saved on their other sites of this install, including **Enter a new key**. Only if nothing fits or they choose **Enter a new key**, open `credential_save` or the plugin’s key card. Never tell them to create a new token before they have seen the picker.
+
 This Tovu guidance comes before the portable `github` skill. Where the two differ, this guidance is
 the more specific one.
 
@@ -22,7 +24,7 @@ publishing or `tovu export`, which keep their current output.
 
 ## Host details for skills/github/SKILL.md
 
-Open **Connect GitHub** with `credential_save {kind:"plugin-provider",target:"github"}`; it saves the API credential labelled `github`. For `github-source-control`, use `credential_save {kind:"plugin-provider",target:"github-source-control"}`; it saves through the source-control owner. For Pages hosting use the `github-pages` plugin’s card. These remain distinct save contracts. Each card names the repository permissions and links to fine-grained token creation. Never collect a token in chat.
+First call `credential_copy_from_project` for the reuse picker. Only if nothing fits or the person chooses **Enter a new key**, open **Connect GitHub** with `credential_save {kind:"plugin-provider",target:"github"}`; it saves the API credential labelled `github`. For `github-source-control`, first use the reuse picker; only if nothing fits or the person chooses **Enter a new key**, use `credential_save {kind:"plugin-provider",target:"github-source-control"}`; it saves through the source-control owner. For Pages hosting use the `github-pages` plugin’s card. These remain distinct save contracts. Each card names the repository permissions and links to fine-grained token creation. Never collect a token in chat.
 
 To find the label, call `content_read.custom_credential` with `{}`. It returns each saved
 credential's label, category, base URL and additional hosts — never a token. A workspace with a
@@ -31,12 +33,11 @@ credential labelled `github` is the expected case, but do not assume the label: 
 
 ## Host details for skills/github/references/auth-and-tokens.md
 
-Open `credential_save {kind:"plugin-provider",target:"github"}` for the plugin’s own GitHub card. It saves label `github` and base URL `https://api.github.com`, with the token sealed server-side. Existing rows can still be rotated by their exact saved label.
+First call `credential_copy_from_project` for the reuse picker. Only if nothing fits or the person chooses **Enter a new key**, open `credential_save {kind:"plugin-provider",target:"github"}` for the plugin’s own GitHub card. It saves label `github` and base URL `https://api.github.com`, with the token sealed server-side. Existing rows can still be rotated by their exact saved label.
 
 To discover what is saved, call `content_read.custom_credential` with `{}`. It returns
 each credential's label, category, base URL, and additional hosts — never a token, and never a
-saved username. An empty list is the signal to ask a human to save one, not to look for another
-way in.
+saved username. An empty site-local list does not prove Shared Keys or other sites have no matching key: call `credential_copy_from_project` before asking a human to save one. Never look for another way in.
 
 
 ## Host details for skills/github/references/site-backup.md
@@ -48,7 +49,7 @@ the plugin’s card: `credential_save {kind:"plugin-provider",target:"github"}`.
 
 | Code | What it means | What to tell them |
 |---|---|---|
-| `CREDENTIAL_NOT_FOUND` | No saved credential has that label, or none points at `https://api.github.com` | Open `credential_save {kind:"plugin-provider",target:"github"}`, or name the right label with `credential`. Never have a token typed into the chat. |
+| `CREDENTIAL_NOT_FOUND` | No saved credential has that label, or none points at `https://api.github.com` | Call `credential_copy_from_project` first; only if nothing fits or the person chooses **Enter a new key**, open `credential_save {kind:"plugin-provider",target:"github"}`, or name the right label with `credential`. Never have a token typed into the chat. |
 | `CREDENTIAL_AMBIGUOUS` | More than one saved credential points at GitHub | Ask which one, then plan with `credential` |
 | `CREDENTIAL_UNREADABLE` | The credential **is saved** but this server cannot decrypt it | Not a bad GitHub token, so replacing it is the wrong first move. It starts with the **Site key**, and the message names which case applies. No Site key: start the host with it (the host guidance names how). Malformed: fix it in the host's Site key setting. A different Site key from the one the credential was saved under: check that setting, or save the credential again. |
 | `REPOSITORY_NOT_FOUND` | This credential cannot see that `owner/repo` | Confirm the names, then the token's repository access |
@@ -360,7 +361,7 @@ can use the saved `github` API key; capabilities identify this as `credentialSou
 A connected Source Control provider does not give `custom_credential_make_request` a label to use.
 
 So: call `source_control_get_capabilities` before you promise a human anything about committing an
-export. And never ask a human to paste a token into chat to bridge the gap — open the plugin’s source-control card, which saves it encrypted through that owner.
+export. And never ask a human to paste a token into chat to bridge the gap — first call `credential_copy_from_project`; only if nothing fits or the person chooses **Enter a new key**, open the plugin’s source-control card, which saves it encrypted through that owner.
 
 ## Using `source_control_execute_commit`
 
@@ -383,7 +384,7 @@ failed attempt.
 
 | Code | What it means | The right next move |
 |---|---|---|
-| `no-credential` | No Source Control credential is connected. Returned **without raising a dialog** | Point them at the admin's Source Control page. Call `source_control_get_capabilities` first next time |
+| `no-credential` | No Source Control credential is connected. Returned **without raising a dialog** | First call `credential_copy_from_project`; only if nothing fits or the person chooses **Enter a new key**, use the source-control card or the admin's Source Control page. Call `source_control_get_capabilities` first next time |
 | `REPOSITORY_NOT_FOUND` | The token cannot see that `owner/repo` | Confirm the identifiers, then the token's access. Not necessarily a bad token |
 | `NO_CHANGES` | Nothing changed since the branch's last commit | **Not a failure.** Say nothing needed to commit |
 | `DIVERGED_BRANCH` | Someone else pushed since this call started; the commit was refused rather than overwriting history | The human resolves it, exactly as with any rejected non-fast-forward push |

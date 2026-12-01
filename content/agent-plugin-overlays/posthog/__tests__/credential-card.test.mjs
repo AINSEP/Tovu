@@ -27,10 +27,13 @@ test('posthog: one provider-settings card that saves the analytics-posthog provi
   assert.equal(JSON.parse(raw).extensions.jini.displayName, 'PostHog');
 });
 
-test('posthog: the skill opens that card, checks provider_status first, and never takes a key in chat', () => {
+test('posthog: the skill checks provider_status and offers reuse before that card, and never takes a key in chat', () => {
   const portableSkill = readFileSync(path.join(root, 'skills/posthog/SKILL.md'), 'utf8');
-  const skill = portableSkill + '\n' + readFileSync(new URL('../GUIDANCE.md', import.meta.url), 'utf8');
+  const guidance = readFileSync(new URL('../GUIDANCE.md', import.meta.url), 'utf8');
+  const skill = portableSkill + '\n' + guidance;
   assert.match(portableSkill, /^---\nname: posthog\ndescription: .+\n---\n/);
+  assert.match(guidance, /If a key is needed, first call `credential_copy_from_project`/);
+  assert.match(guidance, /Only if nothing fits or the person chooses \*\*Enter a new key\*\*/);
   assert.ok(skill.includes('credential_save {kind:"plugin-provider", target:"posthog"}'));
   assert.ok(skill.includes('provider_status {pluginId:"analytics-posthog"}'));
   assert.match(skill, /Never ask for (a|the) .+ in chat/);

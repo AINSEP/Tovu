@@ -32,9 +32,12 @@ test('Render declares one owned API card with a fixed destination, accepted by t
   });
 });
 
-test('Render guidance opens its own card, deploys only through the tools and never offers an unasked replacement', () => {
-  // The skill now names the card by its title (Jini agent-plugins wording).
-  assert.ok(skill.includes('open the secure **Connect Render** connection card; it saves as `Render API`.'));
+test('Render guidance offers reuse before its own card, deploys only through the tools and never offers an unasked replacement', () => {
+  const guidance = readFileSync(new URL('../GUIDANCE.md', import.meta.url), 'utf8');
+  assert.match(guidance, /First call `credential_copy_from_project` for the reuse picker/);
+  assert.match(guidance, /Only if nothing fits or the person chooses \*\*Enter a new key\*\*, open \*\*Connect Render\*\*/);
+  assert.ok(guidance.includes('credential_save { kind: "plugin-provider", target: "render" }'));
+  assert.match(guidance, /saves as `Render API`/);
   assert.ok(skill.includes('Writing `render.yaml` needs **no'));
   assert.match(skill, /assistant uses tools[\s\S]*Then start a deployment with that target/);
   assert.doesNotMatch(skill, /being added|Config generation only/);
