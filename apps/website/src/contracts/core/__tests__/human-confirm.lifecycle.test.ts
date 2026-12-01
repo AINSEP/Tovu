@@ -267,7 +267,10 @@ test('custom declined results handle an abort before preparation', async (t) => 
   const handler = approvalToolHandler({ surfaces: { surfaceExchanges: h.store },
     prepare: async () => { throw new Error('aborted work must not prepare'); },
     describe: () => h.spec, run: async () => { throw new Error('aborted work must not run'); },
-  }, { declined: ({ reason, prepared }) => ({ refused: reason, prepared: prepared ?? null }) });
+  }, { declined: ({ reason, prepared }) => {
+    assert.equal(prepared, undefined, 'pre-aborted work has no prepared value');
+    return { refused: reason, prepared: null };
+  } });
   assert.deepEqual(await handler(h.ctx), { refused: 'abandoned', prepared: null });
   assert.equal(h.store.size(), 0);
 });
@@ -318,7 +321,10 @@ test('a permanent-delete confirm reads the grant for exactly this tool and princ
 
 test('a grant refused for this principal rejects before any card is emitted', async (t) => {
   const refusal = new Error('chat deletes not granted to operator-9');
-  const h = grantHarness(t, (call) => { if (call.principalId === 'operator-9') throw refusal; });
+  const h = grantHarness(t, (call) => {
+    assert.deepEqual(call, { toolId: 'trash_empty', principalId: 'operator-9' });
+    throw refusal;
+  });
   await assert.rejects(requireHumanConfirm({ ctx: h.ctx, surfaces: h.surfaces, spec: h.spec }, { emitSurface: h.emitSurface }), (error) => error === refusal);
   assert.deepEqual(h.emitted, []);
   assert.equal(h.store.size(), 0);

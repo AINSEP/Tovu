@@ -19,10 +19,11 @@ import type { RetentionPolicy } from "@jini-ai/platform/retention";
 import { claimSiteRunning, readSiteRunning } from "#src/platform/site-dir/site-running";
 import { createSitesWorkspace } from "#src/platform/site-dir/sites-home";
 import {
-  runStorageCapabilitiesCommand, runStorageCleanCommand, runStorageCompactCommand, storageCleanPorts,
+  runStorageCapabilitiesCommand, runStorageCleanCli, runStorageCleanCommand, runStorageCompactCommand, storageCleanPorts,
   type StorageCleanRequired, type StorageCompactionBinding, type StoppedSiteHandles,
 } from "../storage-maintenance.js";
 import { registerStorageCommands } from "../storage-program.js";
+import { SiteShareRegistry, type SiteShareRecord } from "#src/features/site-backup/share-registry";
 
 async function site(t: TestContext): Promise<string> {
   const dir = await realpath(await mkdtemp(path.join(tmpdir(), "storage-clean-")));
@@ -448,6 +449,61 @@ test("plain capabilities return and print exactly the bound operation list", () 
   const out = capture();
   assert.deepEqual(runStorageCapabilitiesCommand({ stdout: out.stdout, compactStoppedSite: undefined }), ["report", "move", "clean"]);
   assert.equal(out.text(), "Storage operations: report, move, clean\n");
+});
+
+test("the clean CLI refuses an owned maintenance lease without printing the attachment log or releasing it", async t => {
+  const dir = await site(t);
+  const lease = claimSiteRunning({ dir, app: "Web", purpose: "maintenance" }, { log: () => {} });
+  t.after(() => lease.release());
+  const before = readSiteRunning({ dir });
+  assert.equal(before?.purpose, "maintenance");
+  const logged: unknown[][] = [];
+  t.mock.method(console, "log", (...args: unknown[]) => { logged.push(args); });
+  const out = capture();
+  const result = await runStorageCleanCli({ dir, stdout: out.stdout }, { json: true });
+  assert.deepEqual(result, { exitCode: 3, status: "busy", dryRun: true, policies: [],
+    message: "This website's storage is already being cleaned; try again when that finishes." });
+  assert.equal(out.text(), `${JSON.stringify(result)}\n`);
+  assert.deepEqual(logged, []);
+  assert.deepEqual(readSiteRunning({ dir }), before);
+});
+
+test("real clean ports forward a share deletion error with policy context and retain the expired artifact", async t => {
+  const dir = await site(t);
+  const directory = path.join(dir, "ops", "shares");
+  await mkdir(directory, { recursive: true });
+  const now = Date.parse("2026-11-25T12:00:00Z");
+  t.mock.method(Date, "now", () => now);
+  const registry = new SiteShareRegistry({ directory, now: () => now });
+  const row: SiteShareRecord = {
+    shareId: "0b0c4d1e-2f3a-4b5c-8d9e-0f1a2b3c4d5e", token: "AbCdEfGhIjKlMnOp", site: "ws",
+    file: "site.tovu.zip", bytes: 7, sha256: "0".repeat(64), url: null, status: "active",
+    createdAt: "2026-11-24T00:00:00Z", revokedAt: null, expiresAt: "2026-11-25T00:00:00Z",
+    storage: { provider: "tovu-server", key: "_share/AbCdEfGhIjKlMnOp/site.tovu.zip", binding: directory },
+  };
+  await registry.put({ record: row });
+  const artifact = registry.artifactPath({ shareId: row.shareId });
+  // unlink of a directory fails on both Linux and macOS, even when CI runs as root.
+  await mkdir(artifact);
+  const ports = storageCleanPorts({ claim: () => ({ attached: null, release: () => {} }),
+    resolvePaths: () => ({ contentDbPath: path.join(dir, "content.db"), chatDbPath: path.join(dir, "chat.db") }) });
+  const errors: Array<{ error: Error; policyId?: string }> = [];
+  const options: unknown[] = [];
+  const out = capture();
+  const result = await runStorageCleanCommand({ ...ports, dir, stdout: out.stdout,
+    // The share policy owns this fixture; the separate temp-root policy scans process-wide directories.
+    policyFactory: required => ports.policyFactory(required).filter(policy => policy.id === "share-files"),
+    reportError: (required, optional) => { errors.push(required); options.push(optional); return { errorId: "ERR-TEST" }; },
+  }, { dryRun: false });
+  assert.equal(result.exitCode, 0);
+  assert.equal(errors.length, 1);
+  assert.equal(errors[0]!.policyId, "share-files");
+  assert.equal(errors[0]!.error instanceof Error, true);
+  assert.equal(["EISDIR", "EPERM"].includes((errors[0]!.error as NodeJS.ErrnoException).code ?? ""), true);
+  assert.deepEqual(options, [{}]);
+  assert.equal((await registry.get({ shareId: row.shareId }))?.status, "expired");
+  assert.equal(existsSync(artifact), true);
+  assert.match(out.text(), /share-files: freed 0 B, removed 0/);
 });
 
 const validMarker = { markerAt: 17, recoveryCopyPath: "/site/recovery.db", mainIdentity: "dev:ino" };

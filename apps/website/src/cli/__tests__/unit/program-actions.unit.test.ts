@@ -1,11 +1,12 @@
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { after } from "node:test";
 
 import { createProgram } from "../../program.js";
+import { claimSiteRunning, readSiteRunning } from "#src/platform/site-dir/site-running";
 
 /**
  * @file Every `tovu` subcommand's action forwards its parsed arguments to its command module. Each
@@ -49,8 +50,57 @@ test("init forwards --storage to the storage parser", async () => {
   await assert.rejects(parse(["init", path.join(root, "new-site"), "--storage", "floppy"]), { name: "ValidationError" });
 });
 
+test("init forwards --create-input-stdin and refuses a conflicting password before creating the site", async () => {
+  const dir = path.join(root, "conflicting-credentials");
+  await assert.rejects(parse(["init", dir, "--create-input-stdin", "--admin-password", "fixture-password"]), {
+    name: "ValidationError", message: "init: --create-input-stdin cannot be combined with --admin-password or --agent-plugin-tokens-stdin",
+  });
+  assert.equal(existsSync(dir), false);
+});
+
+test("init forwards --agent-plugin-tokens-stdin and refuses sharing stdin with a Postgres secret", async () => {
+  const dir = path.join(root, "conflicting-postgres-stdin");
+  await assert.rejects(parse(["init", dir, "--storage", "postgres", "--agent-plugin-tokens-stdin"]), {
+    name: "ValidationError", message: "init: --agent-plugin-tokens-stdin cannot share stdin with a Postgres connection string; use --storage-env",
+  });
+  assert.equal(existsSync(dir), false);
+});
+
 test("storage move forwards --to and refuses a non-postgres target", async () => {
   await assert.rejects(parse(["storage", "move", missing, "--to", "sqlite"]), { name: "ValidationError", message: /--to must be postgres/ });
+});
+
+test("storage clean forwards its refusal exit code and lets --dry-run override --apply", async t => {
+  const dir = path.join(root, "busy-site");
+  mkdirSync(dir);
+  const lease = claimSiteRunning({ dir, app: "Web", purpose: "maintenance" }, { log: () => {} });
+  const previousExitCode = process.exitCode;
+  t.after(() => { lease.release(); process.exitCode = previousExitCode; });
+  const before = readSiteRunning({ dir });
+  const out = await captureStdout(t, () => parse(["storage", "clean", dir, "--apply", "--dry-run", "--json"]));
+  assert.deepEqual(JSON.parse(out), { exitCode: 3, status: "busy", dryRun: true, policies: [],
+    message: "This website's storage is already being cleaned; try again when that finishes." });
+  assert.equal(process.exitCode, 3);
+  assert.deepEqual(readSiteRunning({ dir }), before);
+});
+
+test("reset-owner dispatches the directory and keeps its private password out of the failure", async t => {
+  const previousPassword = process.env.TOVU_ADMIN_RESET_PASSWORD;
+  const previousUsername = process.env.TOVU_ADMIN_RESET_USERNAME;
+  t.after(() => {
+    if (previousPassword === undefined) delete process.env.TOVU_ADMIN_RESET_PASSWORD;
+    else process.env.TOVU_ADMIN_RESET_PASSWORD = previousPassword;
+    if (previousUsername === undefined) delete process.env.TOVU_ADMIN_RESET_USERNAME;
+    else process.env.TOVU_ADMIN_RESET_USERNAME = previousUsername;
+  });
+  process.env.TOVU_ADMIN_RESET_PASSWORD = "fixture-owner-password-1937";
+  delete process.env.TOVU_ADMIN_RESET_USERNAME;
+  await assert.rejects(parse(["reset-owner", missing]), (error: unknown) => {
+    assert.equal(error instanceof Error, true);
+    assert.match((error as Error).message, /^The owner password could not be reset\. Check the site directory, owner username and database access, then retry\. Details: cli-owner-reset\n/);
+    assert.doesNotMatch((error as Error).message, /fixture-owner-password-1937/);
+    return true;
+  });
 });
 
 test("plugin integrity forwards the package folder", async () => {

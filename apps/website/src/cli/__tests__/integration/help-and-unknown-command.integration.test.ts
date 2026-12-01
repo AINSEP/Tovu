@@ -50,6 +50,7 @@ test("tovu --help exits 0 and prints usage", () => {
   assert.equal(result.status, 0, `stderr: ${result.stderr}`);
   assert.match(result.stdout, /init/i, "usage output should mention the init command");
   assert.match(result.stdout, /serve/i, "usage output should mention the serve command");
+  assert.equal(result.stderr, "");
 });
 
 test("tovu with no arguments at all exits 0 and prints usage", () => {
@@ -62,7 +63,26 @@ test("AC-12: tovu <unknown-command> exits 2 with usage printed", () => {
   const result = runCli(["this-command-does-not-exist"]);
   assert.equal(result.status, 2, `stderr: ${result.stderr}`);
   assert.match(result.stdout + result.stderr, /usage/i, "AC-12: usage must print for an unknown command");
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /^tovu: VALIDATION: unknown command 'this-command-does-not-exist'\n/);
+  assert.match(result.stderr, /Usage: tovu/);
 });
+
+test("a command validation failure prints one coded error without global usage", () => {
+  const result = runCli(["import", "--server", "invalid", "--workspace", "ws"]);
+  assert.deepEqual(result, { status: 2, stdout: "",
+    stderr: "tovu: VALIDATION: import: --server must be an admin server origin.\n" });
+});
+
+for (const action of ["status", "list", "put", "delete", "import", "disconnect"]) {
+  test(`owner-store ${action} dispatches the private request and returns its safe refusal`, () => {
+    const result = runCli(["owner-store", action, "--json"], '{}\n');
+    assert.equal(result.status, 1);
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout, `${JSON.stringify({ version: 1, ok: false, action,
+      error: { code: "invalid-input", message: "Provide a valid owner-store JSON request on stdin." } })}\n`);
+  });
+}
 
 test("import-local dispatches stdin to its own validator and emits no success reply for malformed input", () => {
   const result = runCli(["import-local"], '["not an object"]\n');

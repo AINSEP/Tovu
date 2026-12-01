@@ -103,7 +103,8 @@ test("MULTI-TURN: send/receive can alternate any number of times on one call", a
     for (let turn = 0; turn < 3; turn += 1) {
       await exchange.send({ emission: { channel: "a2ui", payload: { message: { updateComponents: { turn } } } } });
       const message = await exchange.receive({});
-      answers.push(message.status === "received" ? message.params : message.status);
+      assert.deepEqual(message, { status: "received", params: { turn } });
+      answers.push(message);
     }
     exchange.close({});
   })();
@@ -118,7 +119,11 @@ test("MULTI-TURN: send/receive can alternate any number of times on one call", a
   // This is the shape a one-shot park cannot express, and the reason A2UI's `createSurface` ->
   // action -> `updateComponents` loop is reachable from a tool call at all.
   assert.equal(sent.length, 3);
-  assert.deepEqual(answers, [{ turn: 0 }, { turn: 1 }, { turn: 2 }]);
+  assert.deepEqual(answers, [
+    { status: "received", params: { turn: 0 } },
+    { status: "received", params: { turn: 1 } },
+    { status: "received", params: { turn: 2 } },
+  ]);
 });
 
 test("a message for the wrong tool is refused AND leaves the exchange open", async () => {
