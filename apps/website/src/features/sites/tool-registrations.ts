@@ -47,8 +47,6 @@ import { activateSiteWithWarmServer } from "./warm-switch.js";
 
 const CATALOG_BY_ID = indexCatalogById({ catalog: sitesAgentToolCatalog });
 
-export type { SitesToolDeps } from "./deps.js";
-
 /**
  * This wiring layer's OWN risk classification, authored from what the handler below actually does
  * — independent of the catalog's `sideEffects` declaration, which `assertToolIsWirable` refuses to
@@ -143,9 +141,9 @@ function isShapeRejection({ error }: { error: unknown }, _optional = {}): boolea
 
 /** Runs the shared flag + binding gate, then the permission check — the same order the admin
  *  routes use — and returns the served tree's base. Throws the gate's refusal as-is. */
-async function gateSiteSwitchWrite({ routeDeps, switcherEnabled, principalId }: { routeDeps: SitesToolDeps; switcherEnabled: boolean; principalId: string }, _optional = {}): Promise<string> {
+async function gateSiteSwitchWrite({ routeDeps, switcherEnabled, principalId }: { routeDeps: SitesToolDeps; switcherEnabled: boolean; principalId: string }, { refusalError = ({ refusal }) => new SiteAdminRefusalError(refusal) }: { refusalError?: (required: { refusal: SiteAdminRefusal }) => Error } = {}): Promise<string> {
   const gate = resolveSiteSwitchBase({ binding: routeDeps.siteBinding, switchingEnabled: switcherEnabled });
-  if (!gate.ok) throw new SiteAdminRefusalError(gate);
+  if (!gate.ok) throw refusalError({ refusal: gate });
   await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId, permission: SITES_WRITE_PERMISSION }, { entityType: "site-registry" });
   return gate.switcherBase;
 }
@@ -173,21 +171,11 @@ async function duplicateSiteTool(required: { routeDeps: SitesToolDeps; switcherE
   const targetName = requireSiteFolderName({ input, field: "targetName" });
   const displayName = optionalString({ input: input, key: "displayName" });
 
-  if (!switcherEnabled) {
-    throw new SiteSwitchingDisabledError();
-  }
-  // Same "deployment-wide, independent of the caller's own permissions" ordering the flag check
-  // immediately above already follows — checked before spending a requireToolPermission call on
-  // an operation this boot cannot fulfill regardless of who is asking.
-  // Resolved per call, not at build time: `siteBinding` is read only when the tool actually runs,
-  // the same way `list-tool.ts` reads it, so assembling the catalog never depends on it.
+  // Duplicate keeps its established refusal names while sharing flag, binding and permission order.
+  const switcherBase = await gateSiteSwitchWrite({ routeDeps, switcherEnabled, principalId: ctx.principal.id }, {
+    refusalError: ({ refusal }) => refusal.code === "SITE_SWITCHING_DISABLED" ? new SiteSwitchingDisabledError() : new SiteBindingNotSwitchableError(),
+  });
   const resolved = resolveSitesDeps(routeDeps);
-  const switcherBase = resolved.switcherBase;
-  if (switcherBase === null) {
-    throw new SiteBindingNotSwitchableError();
-  }
-
-  await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: routeDeps.authorize }), workspaceId: routeDeps.workspaceId, principalId: ctx.principal.id, permission: SITES_WRITE_PERMISSION }, { entityType: "site-registry" });
 
   return withSchemaOnRejection({ toolId: "sites_duplicate_site", catalog: CATALOG_BY_ID, isShapeRejection: ({ error }) => isShapeRejection({ error }), fn: async () => {
     // The source lookup is rooted at the SERVED tree (`switcherBase`), never `process.cwd()` —
@@ -283,23 +271,22 @@ export const sitesReadDerivedRisk: DerivedRiskByToolId = new Map([
  * @complexity O(1) wiring; handler cost follows the wrapped service.
  */
 export function buildSitesReadRegistrations(deps: SitesReadToolDeps, _optional: Record<string, never> = {}): ToolRegistration[] {
-  const handlers: Record<string, ToolHandler> = { sites_list: async ctx => {
-      await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: "system.read" }, { entityType: "site-registry" });
-      // Rooted at the served binding, never `process.cwd()` — see `switcherBaseForBinding`'s doc.
-      const binding = deps.siteBinding;
-      const switcherBase = switcherBaseForBinding(binding);
-      const sites = includeServingSite({ sites: listSitesForBinding({ binding }, { listSites: deps.listSites }), binding });
-      const serving = sites.find(site => site.dir === binding.dir);
-      return { switchingEnabled: (deps.isSiteSwitcherEnabled ?? isSiteSwitcherEnabled)(), sites,
-        currentSite: { ...binding, listed: serving?.registration === "registered" },
-        persistedSiteName: switcherBase === null ? null : (deps.readPersistedActiveSite ?? readPersistedActiveSite)({ cwd: switcherBase }) };
-    } };
+  const listSites = async (ctx: ToolExecutionContext) => {
+    await requireToolPermission({ authorize: adaptLegacyAuthorize({ authorize: deps.authorize }), workspaceId: deps.workspaceId, principalId: ctx.principal.id, permission: "system.read" }, { entityType: "site-registry" });
+    // Rooted at the served binding, never `process.cwd()` — see `switcherBaseForBinding`'s doc.
+    const binding = deps.siteBinding;
+    const switcherBase = switcherBaseForBinding(binding);
+    const sites = includeServingSite({ sites: listSitesForBinding({ binding }, { listSites: deps.listSites }), binding });
+    const serving = sites.find(site => site.dir === binding.dir);
+    return { switchingEnabled: (deps.isSiteSwitcherEnabled ?? isSiteSwitcherEnabled)(), sites,
+      currentSite: { ...binding, listed: serving?.registration === "registered" },
+      persistedSiteName: switcherBase === null ? null : (deps.readPersistedActiveSite ?? readPersistedActiveSite)({ cwd: switcherBase }) };
+  };
+  const handlers: Record<string, ToolHandler> = { sites_list: listSites };
   /** A list is complete locally, so filtering its card is an authoritative single-site read. */
   handlers.sites_get_site = async ctx => {
     const name = requireString({ input: requireInputRecord({ input: ctx.input }), key: "name" });
-    const listSites = handlers.sites_list;
-    if (!listSites) throw new Error("sites_get_site needs sites_list, which is not registered");
-    const listed = await listSites({ ...ctx, input: {} }) as { sites: readonly SiteListEntry[] };
+    const listed = await listSites({ ...ctx, input: {} });
     const sites = listed.sites.filter(site => site.name === name);
     if (!sites.length) throw new ToolInputError({ message: `site '${name}' was not found — call content_read.site without name to list valid sites` });
     return { ...listed, sites };

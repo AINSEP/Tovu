@@ -1,3 +1,4 @@
+import { buildLoadedSourceControlProvider, findReservedPath, isUnderWorkflowPath } from "@jini-ai/devops/source-control";
 import { bundledAgentPluginsDir } from "#src/server/runtime/composition/site-paths";
 import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import { createTovuAgentPluginLifecycle } from "#src/features/agent-plugins/lifecycle";
@@ -18,8 +19,8 @@ import { recordBundledAgentPluginDigests } from "../../agent-plugins/lifecycle.j
 import { installAgentPlugin, type AgentPluginArchiveEntry } from "../../agent-plugins/lifecycle.js";
 import { resolveAgentPluginLayout } from "#src/features/agent-plugins/layout";
 
-import { buildSourceControlProviders, buildSourceControlProviderForApi, type LoadedSourceControlProvider, type SourceControlProviderRegistry, buildLoadedSourceControlProvider, findReservedPath, isUnderWorkflowPath, loadSourceControlProviderRegistry, noSourceControlProviderMessage, parseSourceControlProvidersFile, pickSourceControlProviderForApi, SOURCE_CONTROL_PROVIDERS_FILENAME } from "../provider-registry.js";
-import type { SourceControlProvider } from "@jini-ai/devops/source-control/site/provider-module";
+import { buildSourceControlProviders, buildSourceControlProviderForApi, type LoadedSourceControlProvider, type SourceControlProviderRegistry, loadSourceControlProviderRegistry, noSourceControlProviderMessage, parseSourceControlProvidersFile, pickSourceControlProviderForApi, SOURCE_CONTROL_PROVIDERS_FILENAME } from "../provider-registry.js";
+import type { SourceControlProvider, SourceControlProviderKit, SourceControlProviderOperations } from "@jini-ai/devops/source-control/site/provider-module";
 
 /**
  * @file `provider-registry.ts` — the seam that lets an Agent Plugin add a git host. Loading a module
@@ -107,7 +108,7 @@ test("lists a provider from an enabled, Tovu-bundled plugin and builds it from i
 
     assert.deepEqual(registry.refusals, []);
     assert.deepEqual(registry.list().map((loaded) => [loaded.descriptor.id, loaded.descriptor.label, loaded.pluginId]), [["fixture-git", "Fixture Git", "fixture-git"]]);
-    const provider = buildLoadedSourceControlProvider({ loaded: registry.get({ providerId: "fixture-git" })!, kit: {} as never });
+    const provider = buildLoadedSourceControlProvider<SourceControlProviderKit, SourceControlProviderOperations>({ loaded: registry.get({ providerId: "fixture-git" })!, kit: {} as never });
     // The host facts come from the plugin's DECLARED descriptor, the operations from its module.
     assert.deepEqual([provider.id, provider.label, provider.apiOrigin, provider.maxFileBytes], ["fixture-git", "Fixture Git", "https://git.fixture.test", 1024]);
     assert.equal(await provider.readAccountLabel("t"), "fixture-account");
@@ -187,7 +188,7 @@ test("reservedPaths: parsed from the descriptor, carried on the built provider, 
   const parsed = parseSourceControlProvidersFile({ raw: descriptorJson([{ ...entry, reservedPaths: [".example-ci", "ci/hooks"] }]) });
   assert.ok(parsed.ok);
   assert.deepEqual(parsed.descriptors[0]?.reservedPaths, [".example-ci", "ci/hooks"]);
-  const provider = buildLoadedSourceControlProvider({ loaded: { descriptor: parsed.descriptors[0]!, pluginId: "a", module: { create: () => ({}) as never } }, kit: {} as never });
+  const provider = buildLoadedSourceControlProvider<SourceControlProviderKit, SourceControlProviderOperations>({ loaded: { descriptor: parsed.descriptors[0]!, module: { create: () => ({}) as never } }, kit: {} as never });
   assert.deepEqual(provider.reservedPaths, [".example-ci", "ci/hooks"]);
 
   const noneDeclared = parseSourceControlProvidersFile({ raw: descriptorJson([entry]) });
@@ -201,11 +202,11 @@ test("reservedPaths: parsed from the descriptor, carried on the built provider, 
 });
 
 test("findReservedPath matches the folder itself or anything under it, case-insensitively, and nothing that merely shares a prefix", () => {
-  assert.equal(findReservedPath({ folder: ".example-ci", reservedPaths: [".example-ci"] }), ".example-ci");
-  assert.equal(findReservedPath({ folder: ".Example-ci/workflows", reservedPaths: [".example-ci"] }), ".example-ci");
-  assert.equal(findReservedPath({ folder: ".example-ci-backup", reservedPaths: [".example-ci"] }), undefined);
-  assert.equal(findReservedPath({ folder: "site/.example-ci", reservedPaths: [".example-ci"] }), undefined);
-  assert.equal(findReservedPath({ folder: ".example-ci", reservedPaths: undefined }), undefined);
+  assert.equal(findReservedPath({ folder: ".example-ci" }, { reservedPaths: [".example-ci"] }), ".example-ci");
+  assert.equal(findReservedPath({ folder: ".Example-ci/workflows" }, { reservedPaths: [".example-ci"] }), ".example-ci");
+  assert.equal(findReservedPath({ folder: ".example-ci-backup" }, { reservedPaths: [".example-ci"] }), undefined);
+  assert.equal(findReservedPath({ folder: "site/.example-ci" }, { reservedPaths: [".example-ci"] }), undefined);
+  assert.equal(findReservedPath({ folder: ".example-ci" }, {}), undefined);
 });
 
 test("workflowPaths: parsed from the descriptor, carried on the built provider, and a malformed list refuses the file", () => {
@@ -213,7 +214,7 @@ test("workflowPaths: parsed from the descriptor, carried on the built provider, 
   const parsed = parseSourceControlProvidersFile({ raw: descriptorJson([{ ...entry, workflowPaths: [".ci/pipelines"] }]) });
   assert.ok(parsed.ok);
   assert.deepEqual(parsed.descriptors[0]?.workflowPaths, [".ci/pipelines"]);
-  const provider = buildLoadedSourceControlProvider({ loaded: { descriptor: parsed.descriptors[0]!, pluginId: "a", module: { create: () => ({}) as never } }, kit: {} as never });
+  const provider = buildLoadedSourceControlProvider<SourceControlProviderKit, SourceControlProviderOperations>({ loaded: { descriptor: parsed.descriptors[0]!, module: { create: () => ({}) as never } }, kit: {} as never });
   assert.deepEqual(provider.workflowPaths, [".ci/pipelines"]);
 
   const noneDeclared = parseSourceControlProvidersFile({ raw: descriptorJson([entry]) });
@@ -229,12 +230,12 @@ test("workflowPaths: parsed from the descriptor, carried on the built provider, 
 
 test("isUnderWorkflowPath matches exactly the declared directory, from the repository root, case-sensitively", () => {
   const exampleProvider = [".example-ci/workflows"];
-  assert.equal(isUnderWorkflowPath({ filePath: ".example-ci/workflows/example-host-deploy.yml", workflowPaths: exampleProvider }), true);
-  assert.equal(isUnderWorkflowPath({ filePath: "example-host.toml", workflowPaths: exampleProvider }), false);
-  assert.equal(isUnderWorkflowPath({ filePath: ".example-ci/workflow/example-host-deploy.yml", workflowPaths: exampleProvider }), false, "singular 'workflow' is not the real directory Example Git reads");
-  assert.equal(isUnderWorkflowPath({ filePath: "sub/.example-ci/workflows/example-host-deploy.yml", workflowPaths: exampleProvider }), false, "a nested .example-ci is not the repo-root one Example Git Actions reads");
-  assert.equal(isUnderWorkflowPath({ filePath: ".Example-ci/workflows/example-host-deploy.yml", workflowPaths: exampleProvider }), false, "Example Git reads only the exact spelling");
-  assert.equal(isUnderWorkflowPath({ filePath: ".example-ci/workflows/example-host-deploy.yml", workflowPaths: undefined }), false, "a host that declares none flags nothing");
+  assert.equal(isUnderWorkflowPath({ filePath: ".example-ci/workflows/example-host-deploy.yml" }, { workflowPaths: exampleProvider }), true);
+  assert.equal(isUnderWorkflowPath({ filePath: "example-host.toml" }, { workflowPaths: exampleProvider }), false);
+  assert.equal(isUnderWorkflowPath({ filePath: ".example-ci/workflow/example-host-deploy.yml" }, { workflowPaths: exampleProvider }), false, "singular 'workflow' is not the real directory Example Git reads");
+  assert.equal(isUnderWorkflowPath({ filePath: "sub/.example-ci/workflows/example-host-deploy.yml" }, { workflowPaths: exampleProvider }), false, "a nested .example-ci is not the repo-root one Example Git Actions reads");
+  assert.equal(isUnderWorkflowPath({ filePath: ".Example-ci/workflows/example-host-deploy.yml" }, { workflowPaths: exampleProvider }), false, "Example Git reads only the exact spelling");
+  assert.equal(isUnderWorkflowPath({ filePath: ".example-ci/workflows/example-host-deploy.yml" }, {}), false, "a host that declares none flags nothing");
 });
 
 test("a module whose validateTarget is not a function is refused", async () => {

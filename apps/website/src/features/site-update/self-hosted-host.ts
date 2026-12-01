@@ -8,7 +8,7 @@ import type { IdGenerator } from "@jini-ai/core/primitives";
 import { createConfiguredReleaseFeed, type ConfiguredSiteUpdateRequired } from "./configured-runtime.js";
 import type { SiteUpdateCheckRuntime } from "./tools.js";
 
-export interface SelfHostedCheckRequired {
+interface SelfHostedCheckRequired {
   /** `TOVU_VERSION`/`TOVU_IMAGE_TAG` describe THIS process for the check only; never evidence a replacement booted. */
   runningVersion: string;
   config: ConfiguredSiteUpdateRequired["config"];

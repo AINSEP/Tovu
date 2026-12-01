@@ -191,7 +191,7 @@ export function memoryDeployRegistryDeps(_required: MemoryRootContext, _optional
     // deliberately never DB-backed) instance.
     publishCredentialVerificationCache: new InMemoryPublishCredentialVerificationCache(),
     // 2026-08-15 — hermetic double for `apps/website/src/server/runtime/composition/deps.ts`'s real
-    // `SqliteSourceControlCredentialSetRepo`; see `routes/types.ts`'s
+    // `SqlSourceControlCredentialSetRepo`; see `routes/types.ts`'s
     // `sourceControlCredentialSetRepo` doc.
     sourceControlCredentialSetRepo: new InMemorySourceControlCredentialSetRepo(),
     // Read ONCE here rather than deep in `source-control/commit-site.ts` — see `apps/website/src/server/runtime/composition/deps.ts`'s

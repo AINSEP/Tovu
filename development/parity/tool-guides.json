@@ -2340,12 +2340,6 @@
         ]
       },
       {
-        "path": "apps/website/src/features/source-control/credential-setup.ts",
-        "ids": [
-          "source_control_get_capabilities"
-        ]
-      },
-      {
         "path": "apps/website/src/features/source-control/tool-registrations.ts",
         "ids": [
           "source_control_execute_commit",

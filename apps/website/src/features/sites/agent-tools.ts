@@ -1,9 +1,8 @@
-import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/core";
+import type { AgentToolDefinition } from "@jini-ai/core";
+import { SITE_NAME_PATTERN } from "#src/platform/site-dir/index";
 /**
  * @file The Sites domain's agent-tool catalog, instantiating SPEC-016 REQ-22's
- * naming/callability convention (the same local `AgentToolDefinition`/`AgentToolSideEffect` shape
- * `features/redirects/agent-tools.ts`, `features/recovery/agent-tools.ts`, and every other domain
- * catalog already declare for itself rather than sharing one from the kit).
+ * naming/callability convention using Jini's shared tool definition contract.
  *
  * Purpose:
  * `sites_create_site` and `sites_switch_site` (2026-10-05) call `site-admin.ts`'s `createSiteForOwner` /
@@ -22,10 +21,6 @@ import type { AgentToolDefinition as SharedAgentToolDefinition } from "@jini-ai/
  * is not part of any other domain's own subject matter.
  */
 
-export type AgentToolSideEffect = "none" | "mutates-durable-state" | "mints-token";
-
-export type AgentToolDefinition = SharedAgentToolDefinition & { sideEffects: AgentToolSideEffect };
-
 /**
  * Reused rather than invented: `system.write` is exactly what the admin Sites HTTP route already
  * gates Create/Activate on (`server/inbound/admin-http/routes/system/sites.ts`'s own header —
@@ -35,24 +30,20 @@ export type AgentToolDefinition = SharedAgentToolDefinition & { sideEffects: Age
  */
 export const SITES_WRITE_PERMISSION = "system.write";
 
+const SITE_FOLDER_NAME_SCHEMA = { type: "string", minLength: 1, maxLength: 100, pattern: SITE_NAME_PATTERN.source } as const;
+
 const DUPLICATE_SITE_INPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
   required: ["sourceName", "targetName"],
   properties: {
     sourceName: {
-      type: "string",
-      minLength: 1,
-      maxLength: 100,
-      pattern: "^[a-z0-9-]+$",
+      ...SITE_FOLDER_NAME_SCHEMA,
       description:
         "The EXISTING site's folder name under sites/ to duplicate (as listed by the admin Sites screen) — never a filesystem path. Lowercase letters, digits, and dashes only.",
     },
     targetName: {
-      type: "string",
-      minLength: 1,
-      maxLength: 100,
-      pattern: "^[a-z0-9-]+$",
+      ...SITE_FOLDER_NAME_SCHEMA,
       description:
         "The NEW site's folder name under sites/. Must not already exist. Lowercase letters, digits, and dashes only — the same rule the admin Sites screen's own Create action (createSite) uses.",
     },
@@ -71,10 +62,7 @@ const CREATE_SITE_INPUT_SCHEMA = {
   required: ["name"],
   properties: {
     name: {
-      type: "string",
-      minLength: 1,
-      maxLength: 100,
-      pattern: "^[a-z0-9-]+$",
+      ...SITE_FOLDER_NAME_SCHEMA,
       description: "The NEW site's folder name under sites/. Must not already exist. Lowercase letters, digits, and dashes only.",
     },
   },
@@ -86,10 +74,7 @@ const SWITCH_SITE_INPUT_SCHEMA = {
   required: ["name"],
   properties: {
     name: {
-      type: "string",
-      minLength: 1,
-      maxLength: 100,
-      pattern: "^[a-z0-9-]+$",
+      ...SITE_FOLDER_NAME_SCHEMA,
       description: "The folder name of an EXISTING registered site under sites/ (as returned by sites_list).",
     },
     restartNow: {

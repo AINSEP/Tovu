@@ -77,12 +77,6 @@ export interface CommitSiteInput {
   readonly commitMessage: string;
 }
 
-/** One run's isolated export directory, `<parent>/providerId/<runId>`. `parent` (`TOVU_SOURCE_CONTROL_EXPORT_DIR`, else `<site>/out/source-control-export`)
- *  is resolved ONCE by the composition root, never read from the process environment here: a test sets the field on its fake input. @complexity O(1). */
-export function commitExportDir({ parent, providerId, runId }: { parent: string; providerId: string; runId: string }, _options = {}): string {
-  return join(parent, providerId, runId);
-}
-
 /** The packager refused because two files claim one destination path; its message is shown to the owner. */
 class StaticSiteCollision extends Error {}
 
@@ -111,7 +105,8 @@ function exportArgs({ input, providerId }: { input: CommitSiteInput; providerId:
       return pinned.report;
     } },
     layout: {
-      outputDirectory: ({ providerId: id, runId }) => commitExportDir({ parent: input.sourceControlExportRootDir, providerId: id, runId }),
+      // Isolate each provider/run so concurrent exports cannot clean each other's files; the root is host-injected.
+      outputDirectory: ({ providerId: id, runId }) => join(input.sourceControlExportRootDir, id, runId),
       cleanup: async ({ outputDir }) => rmSync(outputDir, { recursive: true, force: true }),
       arrangeFiles: () => {
         const packaged = input.packager.packageSite({ report: pinned.report, site: pinned.context });

@@ -23,7 +23,7 @@ import { startMcpUiToolCallsServer } from "../../../assistant/__tests__/support/
 import { SURFACE_EXCHANGE_ID_PARAM } from "@jini-ai/daemon/surface-exchanges";
 import type { ToolExecutor } from '@jini-ai/daemon';
 import { PROPOSE_CREDENTIAL_ABORTED, PROPOSE_CREDENTIAL_CANCELLED, PROPOSE_CREDENTIAL_CLOSED, PROPOSE_CREDENTIAL_SAVE_FAILED } from '@jini-ai/devops/source-control/site/credential-setup';
-import { proposeSourceControlCredential, type SourceControlCredentialSetupDeps } from '../credential-setup.js';
+import type { SourceControlToolDeps } from '../tool-registrations.js';
 import type { LoadedSourceControlProvider, LoadSourceControlProviders, SourceControlProviderDescriptor } from '../provider-registry.js';
 import type { SourceControlProviderModule } from '@jini-ai/devops/source-control/site/provider-module';
 import { createSystemClock } from "@jini-ai/platform/system";
@@ -266,12 +266,12 @@ function bitbucketRegistry(onLoad: () => void = () => {}): LoadSourceControlProv
   const loaded: LoadedSourceControlProvider = { descriptor, pluginId: 'bitbucket-plugin', module };
   return async () => { onLoad(); return { list: () => [loaded], get: ({ providerId: id }) => (id === 'bitbucket' ? loaded : undefined), refusals: [] }; };
 }
-function directDeps(f: ReturnType<typeof fixture>, load: LoadSourceControlProviders): SourceControlCredentialSetupDeps {
+function directDeps(f: ReturnType<typeof fixture>, load: LoadSourceControlProviders): SourceControlToolDeps {
   const { customCredentialsHttpClient: _unused, ...rest } = f.deps;
   return { ...rest, loadSourceControlProviders: load };
 }
-function directCall(f: ReturnType<typeof fixture>, deps: SourceControlCredentialSetupDeps, input: unknown, extra: Partial<ToolExecutionContext> = {}, emitSurface?: (s: SurfaceEmission) => Promise<void>) {
-  return proposeSourceControlCredential({ ctx: { executionId: 'exec', principal: { id: 'person' }, run: { id: 'run' }, input, signal: new AbortController().signal, ...extra }, deps, surfaces: { surfaceExchanges: f.surfaces } }, emitSurface ? { emitSurface } : {});
+function directCall(f: ReturnType<typeof fixture>, deps: SourceControlToolDeps, input: unknown, extra: Partial<ToolExecutionContext> = {}, emitSurface?: (s: SurfaceEmission) => Promise<void>) {
+  return buildSourceControlCredentialHandler({ deps, surfaces: { surfaceExchanges: f.surfaces } })({ executionId: 'exec', principal: { id: 'person' }, run: { id: 'run' }, input, signal: new AbortController().signal, ...extra }, emitSurface ? { emitSurface } : {});
 }
 
 test('a non-default token name stays on the human form and saves as canonical connection.token', async () => {

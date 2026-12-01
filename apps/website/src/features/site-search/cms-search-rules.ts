@@ -21,9 +21,9 @@ export function createCmsSearchRules(
   _optional: Record<string, never> = {},
 ): CmsSearchDocumentRules<ContentDatabase> {
   return {
-    isLiveAt: (required) => isLiveAt(required),
-    postPublicPath: (required) => postPublicPath(required),
+    isLiveAt,
+    postPublicPath,
     toSearchText: ({ row }) => toPostSearchDocument(toPostRecord(row)),
-    resolveMemberAccess: (required) => resolvePostMemberAccess(required),
+    resolveMemberAccess: resolvePostMemberAccess,
   };
 }

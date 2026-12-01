@@ -5,7 +5,6 @@ import {
   duplicateSite as duplicateSiteReal,
   listSites as listSitesReal,
   type DuplicateSiteResult,
-  switcherBaseForBinding,
   type SiteListEntry,
 } from "#src/platform/site-dir/index";
 import type { SiteBinding } from "@jini-ai/core/contracts/site/platform-site-dir";
@@ -87,38 +86,25 @@ export interface SitesToolDeps {
   siteBinding: SiteBinding;
 }
 
-/** The three `site-dir`-local implementations, bundled once so `tool-registrations.ts` reads one
+/** The two `site-dir`-local implementations, bundled once so `tool-registrations.ts` reads one
  *  small object instead of three separate `??` fallbacks scattered through its handler. Does NOT
  *  cover `isSiteSwitcherEnabled` — see this file's own header for why that one is resolved by
  *  `assistant/tool-registrations.ts` instead. */
 export interface ResolvedSitesDeps {
   listSites: (optional?: { cwd?: string }) => readonly SiteListEntry[];
   duplicateSite: (required: { sourceDir: string; targetDir: string; name?: string }) => Promise<DuplicateSiteResult>;
-  /**
-   * The base the served tree's `sites/` lives under (`<switcherBase>/sites/<name>`), read off
-   * `siteBinding` by `switcherBaseForBinding` — never `process.cwd()`. `null` for an install-dir
-   * boot (`tovu serve <dir>`): there is no principled `sites/` root to use at all (`target` bears no
-   * `{cwd, env}`-relative relationship to any `sites/` folder), so `tool-registrations.ts`'s handler
-   * must refuse rather than duplicate under whatever `process.cwd()/sites` happens to be.
-   */
-  switcherBase: string | null;
-  /** `switcherBase !== null` — `siteBinding.switcherCompatible`, kept as its own named fact for the
-   *  callers that only ask "may this boot switch at all?". */
-  switcherCompatible: boolean;
+
 }
 
 /**
  * Resolves `deps`'s `site-dir`-backed optional fields to their real implementations, falling back
  * exactly the way `AdminSitesDeps`'s own `deps.listSites ?? listSitesReal` pattern does.
  *
- * @complexity O(1) — two nullish-coalescing reads and path arithmetic, no I/O of its own.
+ * @complexity O(1) — two nullish-coalescing reads, no I/O of its own.
  */
 export function resolveSitesDeps(deps: SitesToolDeps): ResolvedSitesDeps {
-  const switcherBase = switcherBaseForBinding(deps.siteBinding);
   return {
     listSites: deps.listSites ?? listSitesReal,
     duplicateSite: deps.duplicateSite ?? duplicateSiteReal,
-    switcherBase,
-    switcherCompatible: switcherBase !== null,
   };
 }

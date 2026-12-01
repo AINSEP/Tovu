@@ -152,7 +152,7 @@ export interface CredentialsDeps {
   /**
    * 2026-08-15 — the `source_control_credential_sets` repo backing the admin Source Control page's
    * connect/replace form (`apps/website/src/server/inbound/admin-http/routes/system/source-control-credentials.ts`). Real
-   * `SqliteSourceControlCredentialSetRepo` in `apps/website/src/server/runtime/composition/deps.ts`; `InMemorySourceControlCredentialSetRepo`
+   * `SqlSourceControlCredentialSetRepo` in `apps/website/src/server/runtime/composition/deps.ts`; `InMemorySourceControlCredentialSetRepo`
    * in `apps/website/src/server/runtime/composition/app.ts`'s hermetic composition, same rule-of-two every other repo here follows. Sealed
    * via the SAME shared `siteAssistantSecretSealer`/`siteAssistantSecretKeyring` instances above — one
    * sealing capability app-wide. A deliberately SEPARATE table from the publish credentials in
