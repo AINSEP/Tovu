@@ -21,13 +21,6 @@ export function assertCompiledWriteBoundaryUnchanged(
   }
 }
 
-/** How many times `needle` occurs in `haystack`, as a plain literal substring (never a regex) — the
- *  same counting trick `split(needle).length - 1` uses everywhere else a literal (not regex) count
- *  is wanted, avoiding any need to escape `needle` for a regex engine. */
-export function countOccurrences({ haystack, needle }: { haystack: string; needle: string }, _optional = {}): number {
-  return haystack.split(needle).length - 1;
-}
-
 /**
  * Apply `theme_edit_file`'s old-string/new-string replacement to `currentContent`, enforcing the
  * uniqueness contract described on {@link ThemeFileEditMatchError}: `oldString` must appear exactly
@@ -40,29 +33,23 @@ export function countOccurrences({ haystack, needle }: { haystack: string; needl
 export function applyThemeFileEdit(
   { currentContent, edit, relativePath }: { currentContent: string; edit: { oldString: string; newString: string; replaceAll: boolean; intent?: "delete" }; relativePath: string },
   _optional: Record<string, never> = {},
-): string {
-  const nextContent = replaceThemeFileText({ currentContent, edit, relativePath });
-  // An empty `newString` deletes text (allowed as is); only an edit that leaves NOTHING (empty or
-  // whitespace-only) needs the explicit `intent: "delete"` — the one deletion a too-wide oldString
-  // could do by accident, and a whole-file wipe is never what "remove this line" meant.
-  if (nextContent.trim() === "" && edit.intent !== "delete") {
-    throw new ThemeFileEditMatchError({ message: `this edit would leave '${relativePath}' empty; narrow oldString to the text to remove, or pass intent: 'delete' if emptying the whole file is really intended` });
-  }
-  return nextContent;
-}
-
-function replaceThemeFileText(
-  { currentContent, edit, relativePath }: { currentContent: string; edit: { oldString: string; newString: string; replaceAll: boolean }; relativePath: string },
-  _optional: Record<string, never> = {},
-): string {
-  const occurrences = countOccurrences({ haystack: currentContent, needle: edit.oldString });
+): { nextContent: string; occurrencesReplaced: number } {
+  const parts = currentContent.split(edit.oldString);
+  const occurrences = parts.length - 1;
   if (occurrences === 0) {
     throw new ThemeFileEditMatchError({ message: `oldString was not found in '${relativePath}' — read the file with theme_read_file and copy the exact text to replace, including whitespace` });
   }
   if (occurrences > 1 && !edit.replaceAll) {
     throw new ThemeFileEditMatchError({ message: `oldString matches ${occurrences} times in '${relativePath}'; pass more surrounding context in oldString to make it unique, or replaceAll: true to change every occurrence` });
   }
-  return edit.replaceAll
-    ? currentContent.split(edit.oldString).join(edit.newString)
+  const nextContent = edit.replaceAll
+    ? parts.join(edit.newString)
     : currentContent.replace(edit.oldString, () => edit.newString);
+  // An empty `newString` deletes text (allowed as is); only an edit that leaves NOTHING (empty or
+  // whitespace-only) needs the explicit `intent: "delete"` — the one deletion a too-wide oldString
+  // could do by accident, and a whole-file wipe is never what "remove this line" meant.
+  if (nextContent.trim() === "" && edit.intent !== "delete") {
+    throw new ThemeFileEditMatchError({ message: `this edit would leave '${relativePath}' empty; narrow oldString to the text to remove, or pass intent: 'delete' if emptying the whole file is really intended` });
+  }
+  return { nextContent, occurrencesReplaced: occurrences };
 }

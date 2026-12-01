@@ -39,10 +39,10 @@ import type { ToolGapReadPort } from "@jini-ai/core/contracts/site/assistant-hos
  */
 
 /** This site's audit table name (the Jini adapters have no default). */
-export const TOOL_ATTEMPT_TABLES = { toolAttempts: "agent_tool_attempts" } as const;
+const TOOL_ATTEMPT_TABLES = { toolAttempts: "agent_tool_attempts" } as const;
 
 /** This site's default append-failure log line (the Jini sink has no console default). */
-export const logToolAuditAppendFailure: ToolAuditErrorReporter = ({ error }) => console.error("[tool-audit] append failed", error);
+const logToolAuditAppendFailure: ToolAuditErrorReporter = ({ error }) => console.error("[tool-audit] append failed", error);
 
 /**
  * Content-database-backed audit sink.

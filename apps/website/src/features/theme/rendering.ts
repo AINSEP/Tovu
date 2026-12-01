@@ -6,4 +6,4 @@ export {
   resolveLiquidTemplateId,
   resolveHandlebarsTemplateId,
 } from "./render-contract.js";
-export { themeTokenAliasDeclarations } from "./token-aliases.js";
+export { themeTokenAliasDeclarations } from "@jini-ai/cms/themes/token-aliases";

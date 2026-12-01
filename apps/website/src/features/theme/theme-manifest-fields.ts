@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { isNonArrayRecord } from "@jini-ai/core/records";
 import type { DeclaredScript } from "@jini-ai/core/contracts/site/cookie-consent";
 import { type ThemeManifest, type ThemeBuildInfo, type ThemeTier } from "./render-contract.js";
 import { readFileSync } from "node:fs";
@@ -9,7 +11,7 @@ import type { JsonObject, JsonValue } from "@jini-ai/core/primitives";
 const THEME_TIERS: readonly ThemeTier[] = ["declarative", "templated", "handlebars", "static", "code"];
 
 export function isObject(value: unknown): value is JsonObject {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return isNonArrayRecord({ value });
 }
 
 export function readJson({ path }: { path: string }, _optional = {}): JsonValue {
@@ -106,4 +108,18 @@ export function resolveThemeScripts({ manifest }: { manifest: Pick<ThemeManifest
     if (!url.pathname.startsWith(prefix)) throw new Error('Theme script must stay inside its asset directory.');
     return { ...script, src: url.pathname + url.search + url.hash };
   });
+}
+
+/** A failed token read invalidates the theme; callers decide whether a token file is optional. */
+export function loadThemeTokens(
+  { themeDir, filename }: { themeDir: string; filename: "tokens.json" | "tokens.light.json" },
+  _optional: Record<string, never> = {}
+): { tokens: Record<string, string>; errors: string[] } {
+  try {
+    const raw = readJson({ path: join(themeDir, filename) });
+    if (!isObject(raw)) throw new Error(`${filename} is not an object`);
+    return { tokens: Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, String(v)])), errors: [] };
+  } catch (err) {
+    return { tokens: {}, errors: [`${filename}: ${(err as Error).message}`] };
+  }
 }

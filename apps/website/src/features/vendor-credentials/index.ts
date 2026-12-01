@@ -1,9 +1,0 @@
-/**
- * @file Public surface for the `vendor-credentials` feature (ADR-009 §1): the `vendor_credential_sets`
- * vault adapter's record/repo types and the in-memory repo. The table is read and written through
- * `deployments/publish-credentials/store.ts` (deploy hosts, validated against the deploy plugin's
- * descriptors); legacy publish rows are folded once by migration 0012.
- */
-
-
-export { InMemoryVendorCredentialSetRepo } from "./repo.memory.js";

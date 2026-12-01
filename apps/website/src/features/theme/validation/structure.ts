@@ -84,10 +84,9 @@ function isApprovedV2Root({ name }: { name: string }, _optional = {}): boolean {
 export interface PackageWalkEntry {
   readonly relativePath: string;
   readonly absolutePath: string;
-  readonly sizeBytes: number;
 }
 
-export interface PackageWalkResult {
+interface PackageWalkResult {
   readonly files: readonly PackageWalkEntry[];
   readonly issues: readonly ThemeValidationIssue[];
 }
@@ -142,7 +141,7 @@ function visitPackageEntry(
     if (stat.size > MAX_FILE_BYTES) {
       issues.push({ ruleId: "structure-max-file-size", message: `'${relPath}' is ${stat.size} bytes, exceeding the ${MAX_FILE_BYTES}-byte per-file ceiling`, path: relPath });
     }
-    files.push({ relativePath: relPath, absolutePath: full, sizeBytes: stat.size });
+    files.push({ relativePath: relPath, absolutePath: full });
   }
   return undefined;
 }

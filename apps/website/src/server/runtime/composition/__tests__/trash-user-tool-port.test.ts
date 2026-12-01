@@ -12,7 +12,8 @@ import { DEFAULT_OWNER_CREDENTIALS, createSqliteIdentityRouteDeps } from "#src/f
 import { KernelUserPurge } from "@jini-ai/user-management/identity/sql/kernel-user-purge";
 import { createSettingsPrincipalLookup } from "#src/features/settings/index";
 import { USER_ENTITY_TYPE } from "#src/features/trash/adapters/user";
-import { bindRemoveEntity, createContentDbTransactionRunner, createUserTrashAdapter, SqliteTrashRepo, type TrashAdapter } from "#src/features/trash/index";
+import { createContentDbTransactionRunner, createUserTrashAdapter, SqliteTrashRepo } from "#src/features/trash/index";
+import { bindRemoveEntity, type TrashAdapter } from "@jini-ai/cms/trash";
 import { deriveTrashItemRegistrations, type TrashItemToolDeps } from "#src/features/trash/trash-item-tool";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { createAppPermissionGrants } from "#src/server/runtime/composition/app-permission-grants";

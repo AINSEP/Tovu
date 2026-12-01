@@ -10,7 +10,8 @@ import express from "express";
 import type Database from "better-sqlite3";
 
 import { REDIRECT_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/redirect";
-import { createContentDbTransactionRunner, createRedirectTrashAdapter, createTrashService, SqliteTrashRepo, type TrashAdapter, type TrashPort } from "#src/features/trash/index";
+import { createContentDbTransactionRunner, createRedirectTrashAdapter, SqliteTrashRepo } from "#src/features/trash/index";
+import { createTrashService, type TrashAdapter, type TrashPort } from "@jini-ai/cms/trash";
 import { createPostTrashAdapter, POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
 import { buildTrashRegistry } from "#src/features/trash/registry";
 import { TRASH_TABLES } from "#src/features/trash/repo.sqlite";

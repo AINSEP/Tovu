@@ -1,4 +1,4 @@
-import { themeTokenAliasDeclarations } from "#src/features/theme/token-aliases";
+import { themeTokenAliasDeclarations } from "@jini-ai/cms/themes/token-aliases";
 import type { DocumentAssets } from "@jini-ai/cms/presentation";
 import type { DiscoveredTheme } from "#src/features/theme/index";
 import type { SiteChatSelection } from "../site-chat-markup.js";
@@ -13,7 +13,7 @@ import { renderThemeFontLinks } from "#src/features/theme/font-links";
 // Page shell
 // ---------------------------------------------------------------------------
 
-/** Carries the same guessed-name aliases as the static tier's `:root` block — see `token-aliases.ts`. */
+/** Carries the same guessed-name aliases as the static tier's `:root` block — see `@jini-ai/cms/themes/token-aliases`. */
 function tokensToCss(tokens: Record<string, string>): string {
   const decls = [...Object.entries(tokens), ...themeTokenAliasDeclarations({ tokens })]
     .map(([name, value]) => `${name}: ${value};`)

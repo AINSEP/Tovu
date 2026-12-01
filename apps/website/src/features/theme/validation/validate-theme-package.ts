@@ -1,3 +1,4 @@
+import { isObject } from "../theme-manifest-fields.js";
 import { existsSync, readFileSync } from "node:fs";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import { join } from "node:path";
@@ -15,7 +16,7 @@ import {
   type ThemeValidationSeverity,
 } from "./profiles.js";
 
-export type { ThemeValidationProfile, ThemeValidationSeverity } from "./profiles.js";
+export type { ThemeValidationProfile } from "./profiles.js";
 
 /**
  * @file The one public entry point for theme package validation — orchestrates the sibling check
@@ -69,10 +70,6 @@ export interface ValidateThemePackageResult {
   readonly schemaVersion: 1 | 2;
   readonly errors: readonly ThemeValidationFinding[];
   readonly warnings: readonly ThemeValidationFinding[];
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**

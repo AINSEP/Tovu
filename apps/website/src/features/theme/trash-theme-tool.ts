@@ -85,7 +85,7 @@ function removalRefusal(
 }
 
 /** {@link trashTheme}'s outcome: the Trash removal's own result, or one of its two refusals. */
-export type TrashThemeOutcome =
+type TrashThemeOutcome =
   | (Extract<TrashMarkerResult, { ok: true }> & { name: string })
   | Extract<TrashMarkerResult, { ok: false }>
   | { ok: false; reason: "unknown-theme" }
@@ -100,7 +100,7 @@ export type TrashThemeOutcome =
  *   moved for either refusal).
  * @complexity O(t) in the discovered theme count, plus one folder rename and one rediscovery.
  */
-export async function trashTheme(
+async function trashTheme(
   required: { routeDeps: TrashThemeToolDeps; themeId: string; actor: TrashActor },
   _optional: Record<string, never> = {}
 ): Promise<TrashThemeOutcome> {

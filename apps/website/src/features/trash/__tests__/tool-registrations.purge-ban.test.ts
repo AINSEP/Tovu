@@ -12,7 +12,9 @@ import type { SiteStore } from "#src/server/runtime/composition/open-site-store"
 
 import { buildAssistantToolRegistrations } from "#src/assistant/tool-registrations";
 import { readAssistantPermanentDeletesPolicy } from "#src/assistant/permanent-delete-settings";
-import { NON_TRASH_DELETE_TOOL_IDS } from "../agent-delete-policy.js";
+const NON_TRASH_DELETE_TOOL_IDS: ReadonlySet<string> = new Set([
+  ...PERMANENT_DELETE_TOOLS.map(tool => tool.id), "workspace_delete", "collections_execute_cleanup",
+]);
 import { toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { installFirstPartyToolContributors } from "#src/server/runtime/composition/tool-catalog-manifest";

@@ -1,3 +1,4 @@
+import { isObject } from "../theme-manifest-fields.js";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
@@ -17,10 +18,6 @@ import type { ThemeValidationIssue } from "@jini-ai/cms/themes/manifest-v2";
  * NOT parsed by anything else yet — this module is their only reference check today. Compiled-theme
  * hash-coverage exhaustiveness is `checkBuiltThemeConformance`'s job, not duplicated here either.
  */
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** Every `source`-shaped string this raw value carries, one level deep — covers a `partials` entry's
  * own `source` plus its `variants` map (`{ minimal: "render/partials/footer-minimal.html" }`), and a

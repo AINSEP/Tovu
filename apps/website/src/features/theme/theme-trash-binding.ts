@@ -31,7 +31,7 @@ export function bindThemeTrashAdapter(
 ): TrashAdapter {
   return createThemeTrashAdapter({ themesDir, ports: {
     findTheme: ({ themeId }) => {
-      const theme = findTheme({ themes: [...themes], id: themeId });
+      const theme = findTheme({ themes, id: themeId });
       return theme ? { dir: theme.dir, tier: theme.manifest.tier } : undefined;
     },
     locationError: themeTrashLocationError,

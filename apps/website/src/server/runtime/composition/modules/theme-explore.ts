@@ -1,3 +1,4 @@
+import { originalSourceFor } from "#src/features/theme/theme-file-write-ports";
 import { copyThemeFile, nextAvailableFileName } from "@jini-ai/cms/themes/files/moves";
 import { hasThemeOriginalLayoutMismatch, type ThemeOriginalSource } from "@jini-ai/cms/themes/files/original-source";
 import { resetThemeFileToOriginal } from "@jini-ai/cms/themes/files/originals";
@@ -34,7 +35,7 @@ import {
 } from "#src/features/theme/index";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
-import { describeMovedThemeFile, describeThemeDetailFiles, isPutWritable, originalSourceFor, reloadTheme, renameThemeFileOrRefusal } from "#src/server/inbound/admin-http/routes/themes/explore";
+import { describeMovedThemeFile, describeThemeDetailFiles, isPutWritable, reloadTheme, renameThemeFileOrRefusal } from "#src/server/inbound/admin-http/routes/themes/explore";
 import type { ContentRouteDeps, ContentRouteRegistrar } from "./content.js";
 
 /**
@@ -116,7 +117,7 @@ export const registerAdminThemeFilePutRoute: ContentRouteRegistrar = ({ errors, 
 /** The originals-catalog side of a single-file reset: the resolved original, its layout check and the byte copy. */
 function resetOriginalDeps({ deps }: { deps: ContentRouteDeps }, _optional: Record<string, never> = {}) {
   return {
-    resolveOriginalSource: ({ theme }: { theme: DiscoveredTheme }) => originalSourceFor(deps, theme),
+    resolveOriginalSource: ({ theme }: { theme: DiscoveredTheme }) => originalSourceFor({ deps, theme }),
     originalLayoutMismatch: ({ theme, originalSource }: { theme: DiscoveredTheme; originalSource: ThemeOriginalSource }) =>
       (hasThemeOriginalLayoutMismatch({ themeDir: theme.dir, originalDir: originalSource.originalDir, maxManifestBytes: MAX_THEME_FILE_BYTES }) ? ORIGINAL_LAYOUT_MISMATCH_REFUSAL : null),
     resetFileFromOriginal: ({ theme, originalSource, path }: { theme: DiscoveredTheme; originalSource: ThemeOriginalSource; path: string }) =>

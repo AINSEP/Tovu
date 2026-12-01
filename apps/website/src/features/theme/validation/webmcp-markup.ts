@@ -1,3 +1,5 @@
+import { attr } from "@jini-ai/platform/web";
+import { isValidWebMcpToolName } from "@jini-ai/agentic/core";
 import { parseFragment, type DefaultTreeAdapterMap } from 'parse5';
 import type { ThemeValidationIssue } from "@jini-ai/cms/themes/manifest-v2";
 
@@ -12,7 +14,6 @@ type ElementCheck = {
   issue: (required: { ruleId: string; message: string }, optional?: Record<string, never>) => void;
 };
 
-const NAME = /^[A-Za-z0-9_.-]{1,128}$/;
 const FORM_NAMES = new Set(['toolname', 'tooldescription', 'toolautosubmit']);
 const PARAM_NAMES = new Set(['toolparamtitle', 'toolparamdescription']);
 const ACTION_NAMES = new Set(['data-toolname', 'data-tooldescription']);
@@ -32,10 +33,6 @@ const isLocal = (
 const isTemplated = ({ value }: { value: string }, _optional = {}) => /{{|{%/.test(value);
 /** Template expressions resolve at render time, so only literal targets must be site-relative. */
 const isExposableTarget = ({ value }: { value: string }, _optional = {}) => isTemplated({ value }) || isLocal({ value });
-const attr = (
-  { element, name }: { element: Element; name: string },
-  _optional = {}
-) => element.attrs.find(attribute => attribute.name === name)?.value;
 const inputType = (element: Element) => (attr({ element, name: 'type' }) ?? '').toLowerCase();
 const hasAttrIn = ({ element, names }: { element: Element; names: ReadonlySet<string> }) => element.attrs.some(attribute => names.has(attribute.name));
 
@@ -94,7 +91,7 @@ function checkToolIdentity({ names, issue, name, description }: ElementCheck & {
   // Templates may carry a dynamic name/description; validate the concrete
   // grammar only for literal values, while still requiring both attributes.
   const dynamicName = isTemplated({ value: name });
-  if (!dynamicName && !NAME.test(name)) issue({ ruleId: 'markup-webmcp-name', message: 'tool names require 1..128 ASCII letters, numbers, dot, underscore or hyphen' });
+  if (!dynamicName && !isValidWebMcpToolName({ name })) issue({ ruleId: 'markup-webmcp-name', message: 'tool names require 1..128 ASCII letters, numbers, dot, underscore or hyphen' });
   if (!description.trim()) issue({ ruleId: 'markup-webmcp-description', message: 'each tool requires a nonempty description' });
   if (name && !dynamicName) {
     if (names.has(name)) issue({ ruleId: 'markup-webmcp-duplicate-name', message: `tool name '${name}' is repeated in this file` });

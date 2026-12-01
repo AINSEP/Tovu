@@ -44,7 +44,7 @@ export function themeBatchFixture(t: test.TestContext, { files }: { files: Recor
   const store = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(),
     idGenerator: { newId: () => 'approval' }, defaultChannel: 'mcp-ui' });
   t.after(() => { controller.abort(); fs.rmSync(root, { recursive: true, force: true }); });
-  const unbatched = buildThemesRegistrations(deps, { surfaceExchanges: store })
+  const unbatched = buildThemesRegistrations(deps)
     .map(registration => applyToolApprovalPolicy({ registration, surfaces: { surfaceExchanges: store } }));
   const registrations = applyBatchInputs({ registrations: unbatched });
   const run = (toolId: string, input: unknown) => {

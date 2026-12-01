@@ -7,7 +7,7 @@ import { withEntryListStyleOnce } from "@jini-ai/cms/listing";
 import { ENTRY_LIST_ATTRIBUTE, ENTRY_LIST_DEFAULT_STYLE } from "./entry-list-markup.js";
 import { findUnrewrittenAssetPaths, rewriteAssetPaths, tokenStylesheetSentinel } from "./static-asset-contract.js";
 import type { DiscoveredTheme, ThemeTokens } from "./theme.js";
-import { themeTokenAliasDeclarations } from "./token-aliases.js";
+import { themeTokenAliasDeclarations } from "@jini-ai/cms/themes/token-aliases";
 import { type StaticMenuContent, injectMenuEmbeds } from "./static-render-menus.js";
 import { type StaticPostPreview, type StaticListingBatch, type StaticPostPreviewsPage, injectPostPreviewsEmbeds } from "./static-render-previews.js";
 import { type StaticFeaturedImage, injectFeaturedImage, injectPostAuthor } from "./static-render-content.js";
@@ -30,7 +30,7 @@ import { injectCollectionEmbeds } from "@jini-ai/cms/listing";
 
 
 /** Theme aliases ({@link themeTokenAliasDeclarations}) ride on the dark `:root` rule so they
- *  resolve against whichever mode's tokens are active — see `token-aliases.ts`. */
+ *  resolve against whichever mode's tokens are active — see `@jini-ai/cms/themes/token-aliases`. */
 function tokensToRootCss(tokens: ThemeTokens, tokensLight: ThemeTokens): string {
   const darkEntries = [...Object.entries(tokens), ...themeTokenAliasDeclarations({ tokens, tokensLight })];
   const darkLines = darkEntries.map(([k, v]) => `  ${k}: ${v};`);
