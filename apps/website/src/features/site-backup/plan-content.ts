@@ -1,37 +1,21 @@
 import { SiteBackupPlanStore, type SiteBackupPlan as JiniSiteBackupPlan } from "@jini-ai/devops/backup/plan-store";
 
-import type { BackupRepositoryState } from "@jini-ai/devops/source-control";
-import type { PlannedDiskFile, SiteBackupInclude, SiteBackupScope, SkippedSiteBackupFile } from "@jini-ai/devops/backup/site/sources";
+import type { SiteBackupRepositoryPlanContent } from "@jini-ai/devops/backup/site/backup-service";
 
 /** Everything `site_backup_push` needs from the plan, so it never re-derives what the human saw. */
-interface SiteBackupCommonContent {
-  readonly credentialWarnings?: readonly import("@jini-ai/devops/backup/site/credential-warnings").CredentialWarning[];
-  readonly include: SiteBackupInclude;
+interface SiteBackupCommonContent extends Pick<SiteBackupRepositoryPlanContent,
+  "credentialWarnings" | "include" | "files" | "skipped" | "scopeNotes" | "totalBytes" | "createdAt"> {
   /** `null` when the database scope is off. */
   readonly database: { readonly bytes: Buffer; readonly watermarkAtCapture: number } | null;
-  readonly files: readonly PlannedDiskFile[];
-  readonly skipped: readonly SkippedSiteBackupFile[];
-  readonly scopeNotes: Partial<Record<SiteBackupScope, string>>;
-  /** Database snapshot plus every disk file, in bytes (the manifest is not counted). */
-  readonly totalBytes: number;
   readonly site: { readonly name: string; readonly folderName: string };
   readonly schema: { readonly index: number; readonly tag: string };
   readonly tovuVersion: string;
-  /** When the plan (and its database snapshot) was made — the manifest's `createdAt`. */
-  readonly createdAt: string;
 }
 
-/** Repository fields remain source-compatible; ZIP targets never need a credential or git state. */
-export interface SiteBackupPlanContent extends SiteBackupCommonContent {
+/** Repository plans keep the reviewed branch/tip/tree for the non-force push; ZIPs need no git state. */
+export interface SiteBackupPlanContent extends SiteBackupCommonContent, Pick<SiteBackupRepositoryPlanContent,
+  "credentialLabel" | "owner" | "repo" | "folder" | "commitMessage" | "repository"> {
   readonly target?: { readonly kind: "repository" };
-  readonly credentialLabel: string;
-  readonly owner: string;
-  readonly repo: string;
-  readonly folder: string;
-  readonly commitMessage: string;
-  /** Branch, tip and tree at plan time. The push commits on THIS parent, so a branch that moved in
-   *  between is refused by GitHub's non-force ref update. */
-  readonly repository: BackupRepositoryState;
 }
 
 export interface SiteSharePlanContent extends SiteBackupCommonContent {

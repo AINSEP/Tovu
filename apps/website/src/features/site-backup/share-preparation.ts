@@ -1,12 +1,9 @@
-import { prepareShareContent as prepare } from "@jini-ai/devops/backup/site/share-preparation";
+import { prepareShareContent as prepare, type SharePreparationPorts } from "@jini-ai/devops/backup/site/share-preparation";
 import type { BlobStorePort, ImageTransformerPort } from "@jini-ai/cms/media";
-import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
 import { runtimeSchemaVersion } from "#src/platform/site-dir/index";
-import type { SiteSavedKeysPort } from "@jini-ai/devops/backup/site/saved-keys-port";
-import type { ArchiveMediaRewriter } from "@jini-ai/devops/backup/site/archive-media";
 import type { SiteBackupSources } from "./sources.js";
 import type { SiteBackupInclude } from "@jini-ai/devops/backup/site/sources";
-import { checkShareLimits, type ShareDatabaseSanitizer } from "./share-policy.js";
+import { checkShareLimits, type ShareDatabaseProjection } from "./share-policy.js";
 import { bufferArchiveMedia } from "./archive-media.js";
 import { prepareArchiveExtensions } from "./archive-extensions.js";
 import type { SiteSharePlanContent } from "./plan-content.js";
@@ -23,7 +20,7 @@ const SHARE_INCLUDE: SiteBackupInclude = { database: true, media: true, themes: 
  * Jini assembles the plan; Tovu stamps its own build version on it under the wire field `tovuVersion`.
  * @complexity O(site entries + snapshot + referenced blob bytes), bounded by archive caps.
  */
-export async function prepareShareContent(required: { dbOps: DbOpsPort; snapshotRoot: string; sources: SiteBackupSources; sanitize: ShareDatabaseSanitizer; blobStore: Pick<BlobStorePort, "get" | "sizeOf">; imageTransformer: ImageTransformerPort; rewriteMedia: ArchiveMediaRewriter; savedKeys?: Pick<SiteSavedKeysPort, "capture">; shareId?: string; workspaceId?: string; includeSavedKeys?: boolean }, optional: { signal?: AbortSignal; packageThemesRoot?: string } = {}): Promise<SiteSharePlanContent> {
+export async function prepareShareContent(required: SharePreparationPorts<SiteBackupSources, ShareDatabaseProjection, Pick<BlobStorePort, "get" | "sizeOf">, ImageTransformerPort>, optional: { signal?: AbortSignal; packageThemesRoot?: string } = {}): Promise<SiteSharePlanContent> {
   const deps = { include: SHARE_INCLUDE, steps: shareSteps, checkShareLimits, prepareExtensions: prepareArchiveExtensions, bufferArchiveMedia, runtimeSchema: runtimeSchemaVersion };
   return { ...await prepare({ ...required, deps }, optional), tovuVersion: required.sources.tovuVersion };
 }
