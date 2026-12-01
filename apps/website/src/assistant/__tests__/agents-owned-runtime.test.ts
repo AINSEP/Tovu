@@ -157,3 +157,40 @@ test("site inventory retains per-model effort metadata and suffix ownership for 
     }
   } finally { await inventory.dispose({}); }
 });
+
+test("inventory keeps the first error diagnostic for a broken CLI and projects live version and auth metadata", async () => {
+  const base = AGENT_DEFS[0];
+  assert.ok(base);
+  const defs: AssistantAgentDefs = [
+    { ...base, id: "fixture-broken", name: "Broken fixture" },
+    { ...base, id: "fixture-ready", name: "Ready fixture" },
+    { ...base, id: "fixture-warning", name: "Warning fixture" },
+  ];
+  const runtime = createNativeAgentRuntime({ env: { PATH: "/missing", HOME: "/missing" } });
+  const inventory = createAssistantAgentInventory({ runtime, defs, detector: async (): Promise<DetectedAgent[]> => [
+    { ...defs[0]!, available: false, models: [], modelsSource: "fallback", diagnostics: [
+      { reason: "auth-unknown", severity: "warning", message: "Authentication could not be checked" },
+      { reason: "shim-broken", severity: "error", message: "Installed launcher target is missing" },
+      { reason: "not-executable", severity: "error", message: "Later error" },
+    ] },
+    { ...defs[1]!, available: true, path: "/fixture/ready", models: [{ id: "fixture-model", label: "Fixture model" }],
+      modelsSource: "live", version: "7.2.1", authStatus: "ok" },
+    { ...defs[2]!, available: false, models: [], modelsSource: "fallback", diagnostics: [
+      { reason: "auth-unknown", severity: "warning", message: "Not a blocking error" },
+    ] },
+  ] });
+  try {
+    const agents = await inventory.listAssistantAgents({}, { waitForProbe: true });
+    assert.deepEqual(agents.map(agent => agent.id), ["fixture-broken", "fixture-ready", "fixture-warning"]);
+    assert.equal(agents[0]!.available, false);
+    assert.equal(agents[0]!.diagnostic, "Installed launcher target is missing");
+    assert.equal(agents[2]!.diagnostic, "Warning fixture CLI not found on PATH");
+    assert.equal(agents[1]!.available, true);
+    assert.equal(Object.hasOwn(agents[1]!, "diagnostic"), false);
+    assert.equal(agents[1]!.version, "7.2.1");
+    assert.equal(agents[1]!.authStatus, "ok");
+    assert.deepEqual(agents[1]!.models, [{ id: "fixture-model", label: "Fixture model" }]);
+    assert.equal(agents[1]!.modelsSource, "live");
+    assert.equal(agents[1]!.discoveryPending, false);
+  } finally { await inventory.dispose({}); }
+});

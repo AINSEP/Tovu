@@ -622,3 +622,71 @@ test("a blank option description keeps its original answer value through the rea
   assert.deepEqual(input, { question: "Next step?", options: [{ label: "Publish", description: " \t " }, { label: "Wait", value: "later" }] });
   assert.equal(surfaceExchanges.size(), 0);
 });
+
+test("an explicit option value survives its visible description and is returned by ticket redemption", async () => {
+  const { executeRegisteredTool } = await import("./fixtures/execute-registered-tool.js");
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const registration = buildAskChoiceRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } })[0]!;
+  const input = { title: "Release timing", label: "Choose a window", options: [
+    { value: "after-review", label: "Release later", description: "  Wait for review  " },
+    { value: "now", label: "Release immediately" },
+  ] };
+  const before = structuredClone(input);
+  const pending = await executeRegisteredTool({ registration, input });
+  assert.equal(pending.status, "completed");
+  const content = (pending.output as { content: Array<{ type: string; resource?: { text: string } }> }).content;
+  const resource = content.find(block => block.type === "resource");
+  assert.ok(resource?.resource);
+  assert.match(resource.resource.text, />Release later — Wait for review<\/label>/);
+  assert.match(resource.resource.text, /Choose a window/);
+  const answer = await executeRegisteredTool({ registration, input: {
+    choice: "after-review", [ASK_CHOICE_ANSWER_TICKET_PARAM]: answerTicketFromResult(pending.output),
+  } });
+  assert.equal(answer.status, "completed");
+  assert.deepEqual(answer.output, { submitted: true, choice: "after-review",
+    note: "Tell the administrator what you understood from their answer, in plain language, before proceeding." });
+  assert.deepEqual(input, before);
+});
+
+test("a failed surface transport rejects the choice call and releases its exchange", async () => {
+  const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const handler = buildHandler(surfaceExchanges);
+  let emissions = 0;
+  await assert.rejects(call(handler, { input: MOBILE_CSS_CALL, emitSurface: async () => {
+    emissions++;
+    throw new Error("surface transport failed");
+  } }), { name: "Error", message: "surface transport failed" });
+  assert.equal(emissions, 1);
+  assert.equal(surfaceExchanges.size(), 0);
+});
+
+for (const select of [null, [], "not-a-select", 7, { label: "Pick", options: null }, { label: "Pick", options: {} }]) {
+  test(`malformed nested choice ${JSON.stringify(select)} is a validation refusal before any surface is emitted`, async () => {
+    const { executeRegisteredTool } = await import("./fixtures/execute-registered-tool.js");
+    const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+    const registration = buildAskChoiceRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } })[0]!;
+    const emissions: unknown[] = [];
+    const result = await executeRegisteredTool({ registration, input: { title: "Pick a time", singleSelect: select } },
+      { emitSurface: async emission => { emissions.push(emission); } });
+    assert.equal(result.status, "failed");
+    assert.equal(result.errorKind, "validation");
+    assert.match(result.error!, /singleSelect/);
+    assert.equal(result.output, undefined);
+    assert.deepEqual(emissions, []);
+    assert.equal(surfaceExchanges.size(), 0);
+  });
+}
+
+for (const option of [null, [], "not-an-option", 7, { label: 7, description: "Wait for review" }]) {
+  test(`malformed choice option ${JSON.stringify(option)} is rejected without coercing its label`, async () => {
+    const { executeRegisteredTool } = await import("./fixtures/execute-registered-tool.js");
+    const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+    const registration = buildAskChoiceRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges } })[0]!;
+    const result = await executeRegisteredTool({ registration, input: { question: "Pick a time", options: [option] } });
+    assert.equal(result.status, "failed");
+    assert.equal(result.errorKind, "validation");
+    assert.match(result.error!, /options|label/);
+    assert.equal(result.output, undefined);
+    assert.equal(surfaceExchanges.size(), 0);
+  });
+}

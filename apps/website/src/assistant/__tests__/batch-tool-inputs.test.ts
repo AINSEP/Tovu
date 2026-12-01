@@ -30,7 +30,7 @@ import { buildImportThemeFileRegistrations } from "../../features/theme/import-t
 import { contributeThemesTools } from "../../features/theme/tool-registrations.js";
 import { createRouteDeps } from "../../server/runtime/composition/app.js";
 import { installFirstPartyToolContributors } from "../../server/runtime/composition/tool-catalog-manifest.js";
-import { applyBatchInputs, BATCH_OPT_OUT, resolveBatchableTools } from "../batch-tool-inputs.js";
+import { applyBatchInputs, BATCH_OPT_OUT, BATCH_TOOL_SETTINGS, resolveBatchableTools } from "../batch-tool-inputs.js";
 import { ALL_CHAT_DELETE_TOOLS } from "../permanent-delete-tool-gate.js";
 import { approvalClassAsks, toolApprovalPolicyFor } from "../assistant-tool-approval-policy.js";
 import { buildAssistantToolRegistrations } from "../tool-registrations.js";
@@ -306,6 +306,41 @@ test("web fetch batches refuse screenshots from shared or item fields before ren
   assert.ok(!JSON.stringify(result).includes('"type":"image"'));
   await invokeRegistration(wrapped, executionContext({ url: "https://single.example/", screenshot: true }));
   assert.equal(inputs.length, 2, "single calls still reach the image-producing handler");
+});
+
+test("web fetch batches without screenshot requests preserve URLs and apply the bounded text default", async () => {
+  const inputs: unknown[] = [];
+  const registration = fakeRegistration("web_fetch_page", async ctx => {
+    inputs.push(ctx.input);
+    return { text: `Read ${(ctx.input as { url: string }).url}` };
+  }, { type: "object", required: ["url"], properties: { url: { type: "string" }, maxChars: { type: "integer" } } });
+  const wrapped = applyBatchInputs({ registrations: [registration] })[0]!;
+  const result = await invokeRegistration(wrapped, executionContext({ items: [
+    { url: "https://one.example/" }, { url: "https://two.example/", maxChars: 123 }, { url: "https://three.example/" },
+  ] })) as BatchResult;
+  assert.deepEqual(inputs, [
+    { url: "https://one.example/", maxChars: 8000 }, { url: "https://two.example/", maxChars: 123 }, { url: "https://three.example/", maxChars: 8000 },
+  ]);
+  assert.deepEqual(result, { batch: true, outcome: "completed", total: 3, succeeded: 3, failed: 0, results: [
+    { index: 0, ok: true, result: { text: "Read https://one.example/" } },
+    { index: 1, ok: true, result: { text: "Read https://two.example/" } },
+    { index: 2, ok: true, result: { text: "Read https://three.example/" } },
+  ] });
+});
+
+test("the web fetch item constraint rejects only boolean screenshot requests and never mutates input", () => {
+  const validateItem = BATCH_TOOL_SETTINGS.find(tool => tool.toolId === "web_fetch_page")?.validateItem;
+  assert.ok(validateItem, "web fetch must declare its screenshot constraint");
+  const denied = { url: "https://page.example/", screenshot: true };
+  assert.throws(() => validateItem({ input: denied }), { name: "ToolInputError",
+    message: "web_fetch_page: screenshot is unavailable in batch items; use a single render call with screenshot: true." });
+  assert.deepEqual(denied, { url: "https://page.example/", screenshot: true });
+  // This constraint owns screenshots only; the execution gate owns malformed item shapes.
+  for (const input of [undefined, null, [], {}, 0, NaN, Infinity, "", true, { screenshot: false }, { screenshot: "true" }]) {
+    const before = structuredClone(input);
+    assert.equal(validateItem({ input }), undefined);
+    assert.deepEqual(input, before);
+  }
 });
 
 test("local theme asset plans report a refused item in its own result, keep the other items' effects and accept a valid retry", async (t) => {

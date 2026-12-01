@@ -175,3 +175,19 @@ test("daemon launch settings descriptions do not leak into another request or re
   assert.equal(settings!.data!.total, baseline.data!.total + 1);
   assert.deepEqual(await describeCapabilitiesTools(surface), baseline);
 });
+
+test("an unknown daemon-local capability is described once without granting BYOK execution", async () => {
+  const surface = createByokToolSurface(Object.assign(fakeRouteDeps(), { reporter: testToolReporter() }), { contributions, installExtensions: false });
+  const tools = await runWithDaemonCallContext({ context: { localToolIds: ["fixture_future_action", "fixture_future_action"] },
+    fn: () => describeCapabilitiesTools(surface) });
+  assert.equal(tools.status, "ok");
+  assert.deepEqual(tools.data!.domains.flatMap(domain => domain.tools).filter(tool => tool.id === "fixture_future_action"),
+    [{ id: "fixture_future_action", summary: "" }]);
+  assert.equal(surface.registry.has({ toolId: "fixture_future_action" }), false);
+  const direct = await surface.executeMetaTool({ principal: PRINCIPAL, run: RUN,
+    call: { name: "execute_delegated_tool", input: { toolId: "fixture_future_action" } } });
+  assert.equal(direct.isError, true);
+  assert.match(String(direct.content), /unknown tool/);
+  const later = await describeCapabilitiesTools(surface);
+  assert.deepEqual(later.data!.domains.flatMap(domain => domain.tools).filter(tool => tool.id === "fixture_future_action"), []);
+});

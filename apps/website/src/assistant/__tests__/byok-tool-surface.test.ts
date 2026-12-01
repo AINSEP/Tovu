@@ -30,7 +30,8 @@ import { SURFACE_EXCHANGE_ID_PARAM, createSurfaceExchangeStore } from "@jini-ai/
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
 import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-audit/repo.memory";
-import { META_TOOL_DESCRIPTORS, createByokToolSurface, type ByokToolSurfaceDeps } from "../byok-tool-surface.js";
+import { META_TOOL_DESCRIPTORS, createByokToolSurface, routineIdsHiddenFrom, withoutHiddenTools, type ByokToolSurfaceDeps } from "../byok-tool-surface.js";
+import type { ToolCatalogQuery } from "@jini-ai/daemon/http";
 import type { ToolResultContentBlock } from "@jini-ai/core/contracts/tool-result-block";
 import { TOOL_FAILURE_RECOVERY_TOOL_ID } from "../tool-recovery-preset.js";
 import { constrainPrincipalToReadOnlyTools } from "../read-only-tool-constraint.js";
@@ -47,6 +48,7 @@ import { createFakeClock } from "#src/__tests__/support/fake-clock";
 import type { ExternalMcpOAuthService } from "@jini-ai/integrations/api-connections/hosted-mcp";
 import type { ResolvedFederatedConnection } from "@jini-ai/mcp/federation";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
+import { createDesktopMcpRuntime } from "../desktop-mcp-runtime.js";
 
 const contributions = {
   contributors: createContributionRegistry({ keyOf: ({ contribution }: { contribution: OwnedToolContributor }) => contribution.domain }),
@@ -1683,3 +1685,119 @@ test("a tool removed from the live registry cannot run under its previously publ
   assert.deepEqual(revoked, { isError: true, content: 'Tool "fixture.removable" is no longer available to this caller.' });
   assert.deepEqual(reads, [{ id: "before-removal" }]);
 });
+
+test("hidden discovery tools cannot consume the visible search budget or be described", () => {
+  const hits = ["hidden-first", "visible-a", "hidden-middle", "visible-b", "visible-c", "hidden-last"].map(id => ({
+    id, description: `Read ${id}`, source: "fixture", score: 1,
+  }));
+  const requests: unknown[] = [];
+  const descriptions: unknown[] = [];
+  const catalog: ToolCatalogQuery & { marker: string } = {
+    marker: "retained",
+    search: (input, options = {}) => {
+      assert.deepEqual(input, { query: "fixture" });
+      requests.push(options);
+      return hits.slice(0, options.limit ?? 10);
+    },
+    describe: (input, options) => {
+      assert.equal(input.id, "visible-b");
+      descriptions.push({ input, options });
+      return { id: input.id, description: "Visible detail", source: "fixture" };
+    },
+  };
+  assert.equal(withoutHiddenTools({ catalog, hidden: new Set() }), catalog);
+  const filtered = withoutHiddenTools({ catalog, hidden: new Set(["hidden-first", "hidden-middle", "hidden-last"]) });
+  assert.equal(filtered.marker, "retained");
+  assert.deepEqual(filtered.search({ query: "fixture" }, { limit: 2 }).map(hit => hit.id), ["visible-a", "visible-b"]);
+  assert.deepEqual(filtered.search({ query: "fixture" }).map(hit => hit.id), ["visible-a", "visible-b", "visible-c"]);
+  assert.deepEqual(requests, [{ limit: 5 }, { limit: 13 }]);
+  assert.equal(filtered.describe({ id: "hidden-middle" }), null);
+  assert.deepEqual(descriptions, [], "a hidden id must never be sent to the underlying catalog");
+  assert.deepEqual(filtered.describe({ id: "visible-b" }, {}), { id: "visible-b", description: "Visible detail", source: "fixture" });
+  assert.deepEqual(descriptions, [{ input: { id: "visible-b" }, options: {} }]);
+});
+
+test("routine discovery defaults closed and rechecks the exact principal on each request", async () => {
+  const denied = ["routine_create", "routine_delete", "routine_list", "routine_set_enabled"];
+  assert.deepEqual([...(await routineIdsHiddenFrom({ principalId: "owner", discovery: undefined }))].sort(), denied);
+  const requests: unknown[] = [];
+  const discovery = { isVisible: async (input: { principalId: string }, optional = {}) => {
+    requests.push({ input, optional });
+    return input.principalId === "owner";
+  } };
+  assert.deepEqual([...(await routineIdsHiddenFrom({ principalId: "visitor", discovery }))].sort(), denied);
+  assert.deepEqual([...(await routineIdsHiddenFrom({ principalId: "owner", discovery }))], []);
+  assert.deepEqual(requests, [
+    { input: { principalId: "visitor" }, optional: {} }, { input: { principalId: "owner" }, optional: {} },
+  ]);
+});
+
+test("daemon calls discover and execute against the same live registry using the caller's identity", async () => {
+  const s = surface();
+  const requests: unknown[] = [];
+  s.registry.register({ descriptor: { id: "fixture_daemon_read", description: "Read the daemon fixture", readOnly: true, inputSchema: T2_SCHEMA },
+    policy: { authorize: () => "allow" }, handler: async ctx => {
+      requests.push({ principal: ctx.principal, run: ctx.run, input: ctx.input });
+      return { read: (ctx.input as { id: string }).id };
+    } });
+  const descriptors = await s.daemonCalls.listToolsFor({ principalId: "daemon-owner" });
+  assert.deepEqual(descriptors.find(tool => tool.id === "fixture_daemon_read"), {
+    id: "fixture_daemon_read", description: "Read the daemon fixture", readOnly: true, inputSchema: T2_SCHEMA,
+  });
+  assert.deepEqual(descriptors.filter(tool => ["routine_create", "routine_delete", "routine_list", "routine_set_enabled"].includes(tool.id)), []);
+  const result = await s.daemonCalls.executor.execute({ principal: { id: "daemon-owner" }, run: { id: "daemon-run" },
+    toolId: "fixture_daemon_read", input: { id: "record-3" } });
+  assert.equal(result.status, "completed");
+  assert.deepEqual(result.output, { read: "record-3" });
+  assert.deepEqual(requests, [{ principal: { id: "daemon-owner" }, run: { id: "daemon-run" }, input: { id: "record-3" } }]);
+});
+
+test("the default federation connector refuses an incomplete bundled toolchain before launching a stored command", async () => {
+  const repo = new InMemoryExternalMcpServerRepo();
+  const keyring = new InMemoryKeyring();
+  const sealer = new AesGcmSecretSealer({ keyring });
+  await saveExternalMcpServer({ repo, sealer, keyring, clock: createFakeClock({ startIso: "2026-09-24T00:00:00.000Z" }) }, {
+    workspaceId: FEDERATION_WORKSPACE, serverId: "broken-launch", label: "Broken launch", transport: "stdio", enabled: true,
+    command: "__tovu_cov_missing_executable__", args: "", allowedToolNames: "echo", writeAllowedToolNames: "",
+    principalId: "principal-federation-surface", env: "",
+  });
+  const toolchain = process.env.TOVU_NODE_TOOLCHAIN_DIR;
+  const npmRoot = process.env.TOVU_BUNDLED_NPM_ROOT;
+  process.env.TOVU_NODE_TOOLCHAIN_DIR = "/fixture/incomplete-toolchain";
+  delete process.env.TOVU_BUNDLED_NPM_ROOT;
+  try {
+    const s = createByokToolSurface(Object.assign(federationRouteDeps(repo, sealer), { reporter: testToolReporter() }), {
+      contributions, desktopMcpRuntime: createDesktopMcpRuntime({ env: {} }),
+    });
+    const reason = "mcp-federation: TOVU_NODE_TOOLCHAIN_DIR and TOVU_BUNDLED_NPM_ROOT must both be set to non-empty paths.";
+    assert.deepEqual(await s.readFederationAdmissions({}), { connections: [], configFailures: [{ connectionId: "broken-launch", reason }] });
+    assert.equal(s.registry.has({ toolId: "mcp__broken-launch__echo" }), false);
+    const result = await s.executeMetaTool({ principal: PRINCIPAL, run: RUN,
+      call: call("execute_delegated_tool", { toolId: "mcp__broken-launch__echo" }) });
+    assert.deepEqual(result, { isError: true, content: `External MCP server 'broken-launch' failed to connect: ${reason}` });
+  } finally {
+    if (toolchain === undefined) delete process.env.TOVU_NODE_TOOLCHAIN_DIR;
+    else process.env.TOVU_NODE_TOOLCHAIN_DIR = toolchain;
+    if (npmRoot === undefined) delete process.env.TOVU_BUNDLED_NPM_ROOT;
+    else process.env.TOVU_BUNDLED_NPM_ROOT = npmRoot;
+  }
+});
+
+for (const failure of [new Error("executor transport unavailable"), "executor transport unavailable"]) {
+  test(`delegated dispatch returns a readable ${typeof failure} executor exception instead of rejecting the turn`, async t => {
+    const s = surface();
+    const requests: unknown[] = [];
+    // Replace the execution port only; input resolution, dispatch and recovery remain real.
+    t.mock.method(s.executor, "execute", async (input, optional) => {
+      requests.push({ input, optional });
+      throw failure;
+    });
+    const controller = new AbortController();
+    const emitSurface: SurfaceEmitter = async () => { assert.fail("an executor failure cannot emit a surface"); };
+    const result = await s.executeMetaTool({ principal: PRINCIPAL, run: RUN,
+      call: call("execute_delegated_tool", { toolId: " content_read.post ", input: { limit: 3 } }) }, { signal: controller.signal, emitSurface });
+    assert.deepEqual(result, { content: "executor transport unavailable. Use search_tools to find a valid tool id.", isError: true });
+    assert.deepEqual(requests, [{ input: { principal: PRINCIPAL, run: RUN, toolId: "content_read.post", input: { limit: 3 } },
+      optional: { signal: controller.signal, emitSurface } }]);
+  });
+}
