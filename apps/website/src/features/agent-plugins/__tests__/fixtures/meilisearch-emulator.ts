@@ -71,7 +71,8 @@ function tokenize(filter: string): string[] | undefined {
     const start = TOKEN.lastIndex;
     const match = TOKEN.exec(filter);
     if (match === null) return filter.slice(start).trim() === "" ? tokens : undefined;
-    tokens.push(match[1] ?? match[2] ?? match[3] ?? "");
+    // Every successful TOKEN alternative captures exactly one of these three groups.
+    tokens.push(match[1] ?? match[2] ?? match[3]!);
   }
   return tokens;
 }
@@ -145,10 +146,11 @@ function editDistance(a: string, b: string): number {
   let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
   for (let i = 1; i <= a.length; i += 1) {
     const current = [i];
-    for (let j = 1; j <= b.length; j += 1) current[j] = Math.min((previous[j] ?? 0) + 1, (current[j - 1] ?? 0) + 1, (previous[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1));
+    // The initial row and each completed row have b.length + 1 cells; current[j - 1] is already filled.
+    for (let j = 1; j <= b.length; j += 1) current[j] = Math.min(previous[j]! + 1, current[j - 1]! + 1, previous[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
     previous = current;
   }
-  return previous[b.length] ?? 0;
+  return previous[b.length]!;
 }
 
 /** Meilisearch's default typo budget: none under 5 characters, 1 from 5, 2 from 9. */

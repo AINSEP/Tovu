@@ -158,7 +158,8 @@ function bindMatchers(actual: unknown, negate: boolean, label?: string): Matcher
 
 /** `.rejects`: awaits the promise, requires a rejection, then applies the matcher to the reason
  *  (`toThrow(x)` matches the reason as a thrown error). */
-function bindRejects(promise: unknown, negate: boolean): AsyncMatchers {
+// The public API exposes .rejects but no .rejects.not; only positive matchers reach here.
+function bindRejects(promise: unknown): AsyncMatchers {
   return new Proxy({} as AsyncMatchers, {
     get(_target, name: string) {
       return async (...args: unknown[]) => {
@@ -169,7 +170,7 @@ function bindRejects(promise: unknown, negate: boolean): AsyncMatchers {
           if (!matcher) throw new TypeError(`vitest-compat: unsupported matcher '${name}'`);
           const [pass, message]: MatcherResult =
             name === "toThrow" ? [throwMatches(error, args[0]), `expected rejection ${show((error as Error)?.message ?? error)} to match ${String(args[0])}`] : matcher(...args);
-          if (pass === negate) assert.fail(negate ? `NOT: ${message}` : message);
+          if (!pass) assert.fail(message);
           return;
         }
         assert.fail("expected a rejection, got a resolution");
@@ -191,7 +192,7 @@ export function expect(actual: unknown, message?: string): Expectation {
   return new Proxy(positive as Expectation, {
     get(target, name: string) {
       if (name === "not") return bindMatchers(actual, true, message);
-      if (name === "rejects") return bindRejects(actual, false);
+      if (name === "rejects") return bindRejects(actual);
       return target[name];
     },
   });

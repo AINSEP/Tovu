@@ -84,6 +84,7 @@ for (const brokenCleanup of [false, true]) test(`caught forbidden fetch still fa
         onTeardown({ t, step: () => writeFileSync(${JSON.stringify(path.join(root, "queued-cleanup"))}, "yes") });
         onTeardown({ t, step: () => { if (${brokenCleanup}) { writeFileSync(${JSON.stringify(path.join(root, "broken-cleanup-attempted"))}, "yes"); throw new Error('cleanup canary'); } } });
         await globalThis.fetch('https://guard.example.test/forbidden').catch(() => {});
+        await globalThis.fetch(new Request('https://guard.example.test/request')).catch(() => {});
       });
       test('clean following test', () => {});
     `);
@@ -97,6 +98,7 @@ for (const brokenCleanup of [false, true]) test(`caught forbidden fetch still fa
     } else {
       assert.match(run.stdout + run.stderr, /no test may reach the real network/);
       assert.match(run.stdout + run.stderr, /https:\/\/guard.example.test\/forbidden/);
+      assert.match(run.stdout + run.stderr, /https:\/\/guard.example.test\/request/);
     }
     // A guard failure must not skip the file's own cleanup (e.g. dialect-matrix's shared PGlite close).
     assert.equal(existsSync(path.join(root, "cleaned")), true, "file-level after hook must still run");
@@ -125,4 +127,88 @@ test("compat value and error matchers accept the right value and reject the wron
     expect(right)[matcher]!(...args);
     assert.throws(() => expect(wrong)[matcher]!(...args), { constructor: AssertionError, name: "AssertionError", message });
   }
+});
+
+test('compat equality distinguishes arrays, plain records, null prototypes and rich values', () => {
+  const cases: ReadonlyArray<{ actual: unknown; expected: unknown; equal: boolean }> = [
+    { actual: [1, { tag: 'yes' }], expected: [1, { tag: 'yes' }], equal: true },
+    { actual: [1], expected: [1, 2], equal: false },
+    { actual: 'array', expected: [], equal: false },
+    { actual: [1, 3], expected: [1, 2], equal: false },
+    { actual: Object.assign(Object.create(null), { id: 4 }), expected: { id: 4 }, equal: true },
+    { actual: { id: 4, absent: undefined }, expected: { id: 4 }, equal: true },
+    { actual: { x: undefined, y: 1 }, expected: { x: 1, y: undefined }, equal: false },
+    { actual: null, expected: {}, equal: false },
+    { actual: { other: 1 }, expected: { toString: Object.prototype.toString }, equal: false },
+    { actual: 2, expected: {}, equal: false },
+    { actual: [], expected: {}, equal: false },
+    { actual: new Date(0), expected: new Date(0), equal: true },
+    { actual: new Date(1), expected: new Date(0), equal: false },
+    { actual: new Set([1, 2]), expected: new Set([1, 2]), equal: true },
+  ];
+  for (const { actual, expected, equal } of cases) {
+    if (equal) expect(actual).toEqual(expected);
+    else assert.throws(() => expect(actual).toEqual(expected), { name: 'AssertionError', code: 'ERR_ASSERTION' });
+  }
+  expect({ nested: { value: 2, extra: 3 } }).toMatchObject({ nested: { value: 2 } });
+  assert.throws(() => expect(7).toEqual(expect.stringContaining('7')), { name: 'AssertionError', code: 'ERR_ASSERTION' });
+});
+
+test('compat string, containment and property matchers refuse wrong types and missing keys', () => {
+  expect('alpha beta').toMatch('beta');
+  expect('alpha beta').toContain('alpha');
+  expect({ key: undefined }).toHaveProperty('key');
+  expect({ key: 2 }).toHaveProperty('key', 2);
+  for (const run of [() => expect(7).toMatch('7'), () => expect('alpha').toMatch('beta'),
+    () => expect(7).toContain(7), () => expect('alpha').toContain('beta'),
+    () => expect(null).toHaveLength(0), () => expect(null).toHaveProperty('key'),
+    () => expect({}).toHaveProperty('key', undefined), () => expect(Object.create({ key: 2 })).toHaveProperty('key'),
+    () => expect(() => undefined).toHaveBeenCalled(), () => expect({ mock: {} }).toHaveBeenCalled()]) {
+    assert.throws(run, { name: 'AssertionError', code: 'ERR_ASSERTION' });
+  }
+});
+
+test('compat thrown values support strings, regexes, constructors and partial error objects', () => {
+  const throwString = () => { throw 'bare refusal'; };
+  const throwError = () => { throw new TypeError('bad input'); };
+  expect(throwString).toThrow('refusal');
+  expect(throwString).toThrow(/bare/);
+  expect(throwString).toThrow();
+  expect(throwError).toThrow({ name: 'TypeError', message: 'bad input' });
+  expect(throwError).toThrow(TypeError);
+  expect(() => { throw null; }).toThrow('null');
+  assert.throws(() => expect(throwString).toThrow(/different/), { name: 'AssertionError', code: 'ERR_ASSERTION' });
+  assert.throws(() => expect(() => 'no error').toThrow(), { name: 'AssertionError', message: 'expected the function to throw' });
+  assert.throws(() => expect(42).toThrow(), { name: 'AssertionError', message: 'toThrow needs a function (or .rejects)' });
+});
+
+test('compat rejection matchers validate the reason and fail unsupported matchers', async () => {
+  await expect(Promise.reject({ status: 403, detail: 'blocked' })).rejects.toMatchObject({ status: 403 });
+  await expect(Promise.reject('bare refusal')).rejects.toThrow(/refusal/);
+  await expect(Promise.reject(new TypeError('bad input'))).rejects.toThrow(TypeError);
+  await assert.rejects(expect(Promise.reject(4)).rejects.toBe(5), { name: 'AssertionError', message: 'expected 4 to be 5' });
+  await assert.rejects(expect(Promise.reject(null)).rejects.toThrow('wrong'), { name: 'AssertionError', message: 'expected rejection null to match wrong' });
+  await assert.rejects(expect(Promise.reject('refusal')).rejects.toUnsupported(), { name: 'TypeError', message: "vitest-compat: unsupported matcher 'toUnsupported'" });
+  await assert.rejects(expect(Promise.resolve('success')).rejects.toBe('success'), { name: 'AssertionError', message: 'expected a rejection, got a resolution' });
+});
+
+test('compat formats labelled failures and values that JSON cannot serialize', () => {
+  expect(1).not.toBe(2);
+  assert.throws(() => expect(1, 'selected item').toBe(2), { name: 'AssertionError', message: 'selected item: expected 1 to be 2' });
+  assert.throws(() => expect(1, 'selected item').not.toBe(1), { name: 'AssertionError', message: 'NOT: selected item: expected 1 to be 1' });
+  assert.throws(() => expect(2n).toBe(3n), { name: 'AssertionError', message: 'expected 2 to be 3' });
+  assert.throws(() => expect(undefined).toBe(null), { name: 'AssertionError', message: 'expected undefined to be null' });
+});
+
+test('compat mocks execute implementations, return undefined by default and preserve calls when cleared', () => {
+  const empty = vi.fn();
+  assert.equal(empty('a'), undefined);
+  assert.deepEqual(empty.mock.calls, [['a']]);
+  const configured = vi.fn(() => 'from implementation');
+  assert.equal(configured(7), 'from implementation');
+  assert.deepEqual(configured.mock.calls, [[7]]);
+  assert.equal(configured.mockClear(), configured);
+  assert.deepEqual(configured.mock.calls, []);
+  assert.equal(configured(8), 'from implementation');
+  assert.deepEqual(configured.mock.calls, [[8]]);
 });

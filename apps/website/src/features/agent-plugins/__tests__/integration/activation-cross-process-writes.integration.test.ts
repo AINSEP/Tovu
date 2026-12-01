@@ -38,7 +38,7 @@ interface ChildResult {
 function spawnChild(args: readonly string[]): { child: ChildProcess; result: Promise<ChildResult> } {
   const child = spawn(process.execPath, ["--import", "tsx", FIXTURE, ...args], { stdio: ["ignore", "ignore", "pipe"] });
   let stderr = "";
-  child.stderr?.on("data", (chunk: Buffer) => {
+  child.stderr!.on("data", (chunk: Buffer) => {
     stderr += chunk.toString("utf8");
   });
   const result = new Promise<ChildResult>((resolve) => {
@@ -54,7 +54,7 @@ async function waitForSignal(filePath: string, result: Promise<ChildResult>, tim
   let exited: ChildResult | undefined;
   result.then((outcome) => {
     exited = outcome;
-  }).catch(() => undefined);
+  });
 
   for (;;) {
     try {
@@ -178,7 +178,7 @@ test("X3: a lock left by a SIGKILLed holder is recovered by liveness, not by wai
     const lockRaw = JSON.parse(await readFile(lockPath, "utf8")) as { pid: number };
     assert.equal(lockRaw.pid, childA.pid);
 
-    const exited = new Promise<void>((resolve) => childA?.on("exit", () => resolve()));
+    const exited = new Promise<void>((resolve) => a.child.on("exit", () => resolve()));
     childA.kill("SIGKILL");
     await exited;
 
@@ -193,6 +193,68 @@ test("X3: a lock left by a SIGKILLed holder is recovered by liveness, not by wai
     await assert.rejects(readFile(lockPath), { code: "ENOENT" });
   } finally {
     if (childA) killIfAlive(childA);
+    await forceRemove(root);
+    await forceRemove(signalDir);
+  }
+});
+
+test('signal waiter reports a child exit with its code, signal and stderr', async () => {
+  const { root, signalDir } = await freshRoots();
+  const signal = path.join(signalDir, 'never-written');
+  try {
+    await assert.rejects(waitForSignal(signal, Promise.resolve({ code: 7, signal: null, stderr: 'fixture failure' }), 30_000), {
+      name: 'Error', message: `activation-writer-child exited (code=7, signal=null) before writing ${signal}\nfixture failure`,
+    });
+  } finally { await forceRemove(root); await forceRemove(signalDir); }
+});
+
+test('signal waiter times out when a live child never creates its signal', async () => {
+  const { root, signalDir } = await freshRoots();
+  const signal = path.join(signalDir, 'never-written');
+  try {
+    // Negative deadline makes the first absent-file check decisive, without a clock race or sleep.
+    await assert.rejects(waitForSignal(signal, new Promise<ChildResult>(() => {}), -1), {
+      name: 'Error', message: `timed out after -1ms waiting for ${signal}`,
+    });
+  } finally { await forceRemove(root); await forceRemove(signalDir); }
+});
+
+test('exit waiter returns the child outcome and distinguishes a deadline expiration', async () => {
+  const outcome: ChildResult = { code: 3, signal: null, stderr: 'refused' };
+  assert.deepEqual(await waitForExit(Promise.resolve(outcome), 0), outcome);
+  assert.equal(await waitForExit(new Promise<ChildResult>(() => {}), 0), 'timeout');
+});
+
+test('child launcher captures stderr and exit status when its signal directory is invalid', async () => {
+  const { root, signalDir } = await freshRoots();
+  try {
+    const notDirectory = path.join(signalDir, 'file');
+    await writeFile(notDirectory, 'not a directory');
+    const launched = spawnChild(['plain', root, notDirectory, 'plugin-a']);
+    try {
+      const outcome = await launched.result;
+      assert.equal(outcome.code, 1);
+      assert.equal(outcome.signal, null);
+      assert.match(outcome.stderr, /EEXIST/);
+      assert.match(outcome.stderr, /mkdir/);
+      assert.match(outcome.stderr, /file/);
+    } finally { killIfAlive(launched.child); }
+  } finally { await forceRemove(root); await forceRemove(signalDir); }
+});
+
+test('cleanup terminates a paused child and leaves its uncommitted activation absent', async () => {
+  const { root, signalDir } = await freshRoots();
+  const launched = spawnChild(['pause-before-rename', root, signalDir, 'cleanup-plugin']);
+  try {
+    await waitForSignal(path.join(signalDir, 'cleanup-plugin.paused'), launched.result, 30_000);
+    killIfAlive(launched.child);
+    const outcome = await launched.result;
+    assert.equal(outcome.code, null);
+    assert.equal(outcome.signal, 'SIGKILL');
+    assert.equal((await resolveAgentPluginActivation({ workspaceRoot: root, pluginId: 'cleanup-plugin' })).verdict, 'active');
+  } finally {
+    killIfAlive(launched.child);
+    await launched.result;
     await forceRemove(root);
     await forceRemove(signalDir);
   }

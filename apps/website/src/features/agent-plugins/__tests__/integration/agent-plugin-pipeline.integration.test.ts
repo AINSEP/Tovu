@@ -83,8 +83,9 @@ test("install -> parse mcp.json -> read installed files through the containment 
     // not only the one path shape its own unit tests exercise.
     const mcpConfigRaw = await readInstalledSkillMarkdown({ packageRoot: installed.packageRoot, skillPath: "mcp.json" });
     const parsedMcp = parseAgentPluginMcpConfig({ value: JSON.parse(mcpConfigRaw) });
-    assert.equal(parsedMcp.ok, true);
-    const mcpServerIds = parsedMcp.ok ? parsedMcp.config.serverIds : [];
+    // A failed parse is already a test failure; no fallback catalog can be observed here.
+    assert.ok(parsedMcp.ok === true);
+    const mcpServerIds = parsedMcp.config.serverIds;
     assert.deepEqual(mcpServerIds, ["main"]);
 
     // The same primitive reads a skill's authored markdown back byte-for-byte, at its real
