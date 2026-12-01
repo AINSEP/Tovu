@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createRunToolChoice } from '../agent-daemon-run-tool-access.js';
+import { prepareRunToolAccess } from '../agent-daemon-run-tool-access.js';
 import type { RunPorts } from '../agent-daemon-run-start.js';
 
 // A CLI that cannot honor individual OFF switches and loads no personal MCP sources, so the
@@ -41,7 +41,7 @@ const cardShown = (events: ReturnType<typeof fakeRun>['events']) => events.some(
 
 test('a run whose missing switches cannot write starts without the consent card and still discloses the access', async () => {
   const fake = fakeRun({ off: ['web', 'subagents'] });
-  const selected = await createRunToolChoice(fake.ports).prepareRunToolAccess({ selectedAgentId: 'cli' });
+  const selected = await prepareRunToolAccess({ ports: fake.ports, selectedAgentId: 'cli' });
   assert.equal(selected, 'cli');
   assert.equal(cardShown(fake.events), false, 'no Settings Set Value card for a no-write run');
   assert.deepEqual(fake.cards, []);
@@ -55,7 +55,7 @@ test('a run whose missing switches cannot write starts without the consent card 
 
 test('a run that needs a write switch still stops at the consent card and grants nothing by itself', async () => {
   const fake = fakeRun({ off: ['fileWrite'] });
-  const selected = await createRunToolChoice(fake.ports).prepareRunToolAccess({ selectedAgentId: 'cli' });
+  const selected = await prepareRunToolAccess({ ports: fake.ports, selectedAgentId: 'cli' });
   assert.equal(selected, null);
   assert.equal(cardShown(fake.events), true);
   assert.deepEqual(fake.cards, [['fileWrite']]);
@@ -66,7 +66,7 @@ test('a run that needs a write switch still stops at the consent card and grants
 
 test('a run mixing read-only and write switches shows the card for all of them and grants nothing silently', async () => {
   const fake = fakeRun({ off: ['web', 'shell'] });
-  const selected = await createRunToolChoice(fake.ports).prepareRunToolAccess({ selectedAgentId: 'cli' });
+  const selected = await prepareRunToolAccess({ ports: fake.ports, selectedAgentId: 'cli' });
   assert.equal(selected, null);
   assert.equal(cardShown(fake.events), true);
   assert.deepEqual(fake.cards, [['web', 'shell']]);
@@ -78,7 +78,7 @@ test('a no-write run whose fresh settings no longer allow the owner falls back t
   const fake = fakeRun({ off: ['web'] });
   const routeDeps = (fake.ports as unknown as { routeDeps: { readToolConsentSnapshot: () => Promise<unknown> } }).routeDeps;
   routeDeps.readToolConsentSnapshot = async () => ({ allowed: false, revisionSeq: 7, permissions: { enabled: true, capabilities: { web: false } } });
-  await createRunToolChoice(fake.ports).prepareRunToolAccess({ selectedAgentId: 'cli' });
+  await prepareRunToolAccess({ ports: fake.ports, selectedAgentId: 'cli' });
   assert.deepEqual(fake.allowed, []);
   assert.equal(cardShown(fake.events), true);
 });

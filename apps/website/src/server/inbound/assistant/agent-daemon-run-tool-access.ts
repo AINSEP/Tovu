@@ -7,19 +7,13 @@ import { resolveAssistantCliPermissions } from "@tovu/contracts/assistant-native
 import { type ToolExecutionContext, type SurfaceEmitter } from "@jini-ai/core";
 import { isTerminalRunState, type RunAgentPayload } from '@jini-ai/protocol';
 
-export function createRunToolLiveness(ports: RunPorts, _optional = {}) {
-  return { resolveRunNativePolicy: resolveRunNativePolicy.bind(undefined, ports), runToolAccessIsLive: runToolAccessIsLive.bind(undefined, ports) };
-}
-export function createRunToolChoice(ports: RunPorts, _optional = {}) {
-  return { prepareRunToolAccess: prepareRunToolAccess.bind(undefined, ports) };
-}
 /** Fresh host-gated selected-agent grants, shared with the owner consent click. */
-async function resolveRunNativePolicy(ports: RunPorts, { agentId }: { agentId: string }, _optional = {}) {
+export async function resolveRunNativePolicy({ ports, agentId }: { ports: RunPorts; agentId: string }, _optional = {}) {
   const { readAssistantRunToolPolicy, routeDeps, principal, env, getAgentDef } = ports;
   return readAssistantRunToolPolicy({ deps: routeDeps, principalId: principal.id, agentId, env, getDef: getAgentDef });
 }
 
-async function runToolAccessIsLive(ports: RunPorts, _optional = {}): Promise<boolean> {
+export async function runToolAccessIsLive(ports: RunPorts, _optional = {}): Promise<boolean> {
   const { runLifecycle, run, pluginAbort } = ports;
   const current = await runLifecycle.get({ runId: run.id });
   if (current && pluginAbort.signal.aborted && !isTerminalRunState({ state: current.state })) {
@@ -30,11 +24,9 @@ async function runToolAccessIsLive(ports: RunPorts, _optional = {}): Promise<boo
 }
 
 /** Consent precedes session binding, persistent repair, per-run tokens and CLI spawn. */
-async function prepareRunToolAccess(ports: RunPorts, { selectedAgentId }: { selectedAgentId: string }): Promise<string | null> {
-  const { runToolAccessIsLive } = createRunToolLiveness(ports);
-  
+export async function prepareRunToolAccess({ ports, selectedAgentId }: { ports: RunPorts; selectedAgentId: string }, _optional = {}): Promise<string | null> {
   let selected = selectedAgentId;
-  while (await runToolAccessIsLive()) {
+  while (await runToolAccessIsLive(ports)) {
     const decision = await prepareAgentToolChoice(ports, { selected });
     if (decision === null || decision === true) return decision === true ? selected : null;
     selected = decision;
@@ -44,9 +36,7 @@ async function prepareRunToolAccess(ports: RunPorts, { selectedAgentId }: { sele
 
 async function prepareAgentToolChoice(ports: RunPorts, { selected }: { selected: string }): Promise<string | true | null> {
   const { assistantInventory, resolveAgentLaunch, runLifecycle, run } = ports;
-  const { resolveRunNativePolicy } = createRunToolLiveness(ports);
-  
-  const snapshot = await resolveRunNativePolicy({ agentId: selected });
+  const snapshot = await resolveRunNativePolicy({ ports, agentId: selected });
   const inventory = await assistantInventory.listAssistantAgents();
   const plan = planForSelectedAgent({ snapshot, selected, inventory, resolveAgentLaunch });
   if (plan.verdict === 'RUN') return true;
@@ -89,14 +79,14 @@ async function prepareUnavailableToolChoice(ports: RunPorts, { selected, snapsho
   inventory: Awaited<ReturnType<RunPorts['assistantInventory']['listAssistantAgents']>>;
 }): Promise<string | null> {
   const { surfaceExchanges, failRunBeforeStart, runLifecycle, run } = ports;
-  const { runToolAccessIsLive } = createRunToolLiveness(ports);
+  const isLive = runToolAccessIsLive.bind(undefined, ports);
   
   const name = snapshot.def?.name ?? selected;
   const message = runToolSetupMessage({ name, plan, snapshot });
   const alternatives = await qualifiedRunAlternatives(ports, { inventory, selectedAgentId: selected, snapshot });
   if (alternatives.length) {
     const alternative = await withRunToolAccessCard(ports, { ask: ({ ctx, emitSurface }) => requestAssistantToolAlternative({ name, message,
-      ctx, surfaces: { surfaceExchanges }, alternatives, isLive: runToolAccessIsLive }, { emitSurface }) });
+      ctx, surfaces: { surfaceExchanges }, alternatives, isLive }, { emitSurface }) });
     if (alternative) return alternative;
   }
   await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message }, {});
@@ -108,21 +98,21 @@ async function askForRunToolAccess(ports: RunPorts, { snapshot, keys, inventory 
   inventory: Awaited<ReturnType<RunPorts['assistantInventory']['listAssistantAgents']>>;
 }) {
   const { principal, routeDeps, run, surfaceExchanges, requestAssistantToolConsent } = ports;
-  const { runToolAccessIsLive } = createRunToolLiveness(ports);
+  const isLive = runToolAccessIsLive.bind(undefined, ports);
 
   const selected = snapshot.def;
   if (!selected) throw new Error('agent tool access has no selected agent definition');
   const alternatives = await qualifiedRunAlternatives(ports, { inventory, selectedAgentId: selected.id, snapshot });
   const assertAccessApprover = async ({ principalId }: { principalId: string }) => {
-    if (principalId !== principal.id || !(await runToolAccessIsLive())) throw new Error('Tool access requires the person in this live chat.');
+    if (principalId !== principal.id || !(await isLive())) throw new Error('Tool access requires the person in this live chat.');
     const fresh = await routeDeps.readToolConsentSnapshot({ runId: run.id, agentId: selected.id });
     if (!fresh.allowed) throw new Error('Tool access requires the active owner of this site.');
   };
   return withRunToolAccessCard(ports, { ask: ({ ctx, emitSurface }) => requestAssistantToolConsent({ def: selected, keys, workspaceId: routeDeps.workspaceId,
     surfaces: { surfaceExchanges, assertAccessApprover }, ctx,
-    isLive: runToolAccessIsLive,
+    isLive,
     readFresh: () => routeDeps.readToolConsentSnapshot({ runId: run.id, agentId: selected.id }),
-    allowSelected: input => runToolAccessIsLive().then(live => live ? routeDeps.allowRunTools({ runId: run.id, ...input }) : false),
+    allowSelected: input => isLive().then(live => live ? routeDeps.allowRunTools({ runId: run.id, ...input }) : false),
   }, { alternatives, emitSurface }) });
 }
 
@@ -132,10 +122,10 @@ async function grantReadOnlyRunTools(ports: RunPorts, { snapshot, keys }: {
   snapshot: Awaited<ReturnType<typeof readAssistantRunToolPolicy>>; keys: readonly string[];
 }): Promise<boolean> {
   const { routeDeps, run, runLifecycle } = ports;
-  const { runToolAccessIsLive } = createRunToolLiveness(ports);
+  const isLive = runToolAccessIsLive.bind(undefined, ports);
   const def = snapshot.def;
   if (!def) return false;
-  return grantReadOnlyRunAccess({ name: def.name, agentId: def.id, keys, isLive: runToolAccessIsLive,
+  return grantReadOnlyRunAccess({ name: def.name, agentId: def.id, keys, isLive,
     readFresh: () => routeDeps.readToolConsentSnapshot({ runId: run.id, agentId: def.id }),
     allow: input => routeDeps.allowRunTools({ runId: run.id, ...input }),
     disclose: async ({ detail }) => { await runLifecycle.emit({ runId: run.id, input: { event: 'agent', data: { type: 'status', label: 'tool_access', detail } } }); },

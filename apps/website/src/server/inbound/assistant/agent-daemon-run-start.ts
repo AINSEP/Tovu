@@ -1,6 +1,6 @@
 import { createRunActiveContextStore } from "@jini-ai/daemon/http";
 import { resolveSessionBinding as bindRunSession, subscribeRunSession, type RunSessionBinding } from "./agent-daemon-run-session.js";
-import { createRunToolChoice } from "./agent-daemon-run-tool-access.js";
+import { prepareRunToolAccess } from "./agent-daemon-run-tool-access.js";
 import { launchAgentRun } from "./agent-daemon-run-launch.js";
 import type { AgentDaemonCoreDeps } from "../../runtime/composition/agent-daemon-core-deps.js";
 import { type createAttachmentRunFieldsResolver, type AttachmentRunFields } from "./agent-daemon-scope-attachments.js";
@@ -296,7 +296,6 @@ async function prepareRun(ports: RunPorts, _optional = {}) {
   const { run, runLifecycle, attachmentIds, pluginAbort, siteTools, principal, pluginRefIds, visibleRegistry, conversationId, resolveAttachmentRunFields, failRunBeforeStart } = ports;
   const { toolAccessRuns, conversationStartLock } = ports.state;
   let { agentId } = ports.runState;
-  const { prepareRunToolAccess } = createRunToolChoice(ports);
   const resolveSessionBinding = bindRunSession.bind(undefined, ports);
   // One generic preparation turns every claimed file into image pixels or a file notice.
   // Runtime wire adapters decide how to carry those pixels; the CMS adapter owns authorization.
@@ -316,7 +315,7 @@ async function prepareRun(ports: RunPorts, _optional = {}) {
 ports.runState.startupStage = 'tool access consent';
 const admitted = siteTools.withRun({ runId: run.id, fn: () => admittedToolSources({ tools: visibleRegistry.list({}) }) });
 toolAccessRuns.set(run.id, { runId: run.id, agentId, ...admitted, pluginIds: [...new Set([...pluginRefIds, ...admitted.pluginIds])] });
-const selectedAgent = await prepareRunToolAccess({ selectedAgentId: agentId });
+const selectedAgent = await prepareRunToolAccess({ ports, selectedAgentId: agentId });
 if (selectedAgent === null) return;
 agentId = selectedAgent; ports.runState.agentId = agentId;
 const toolAccessRun = toolAccessRuns.get(run.id);
