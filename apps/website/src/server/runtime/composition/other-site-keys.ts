@@ -37,7 +37,7 @@ import { PROJECT_WORKSPACE_ID, type ProjectVaultScope } from "./project-store.js
 /** Sharing kinds: single API keys. OAuth, MCP and per-person rows belong to their sign-in or server. */
 const SHARED_KINDS: readonly VaultKind[] = ["vendor", "source-control"];
 const MAX_ROWS_PER_SITE = 50;
-const metaParsers = createTovuVaultKinds({ policy: { validateMeta: ({ meta }) => meta, legacyPublishCredential: () => undefined, tokenField: () => undefined } }).metaParsers;
+const metaParsers = createTovuVaultKinds({ policy: { validateMeta: ({ meta }) => meta } }).metaParsers;
 
 type MetaRow = { id: string; kind: VaultKind; provider: string | null; label: string; meta: string | Record<string, unknown>; sourceCount: number };
 type Target = { siteId: string; name: string; dir: string; file: string | undefined };

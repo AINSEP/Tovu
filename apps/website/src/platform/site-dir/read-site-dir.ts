@@ -22,11 +22,11 @@ import type { ConfigJson, SiteMetaJson } from "./types.js";
 /** behavior.spec.md §4 — a corruption guard: neither file may exceed this size. */
 const MAX_FILE_SIZE_BYTES = 64 * 1024;
 
-export interface ReadSiteDirRequired {
+interface ReadSiteDirRequired {
   dir: string;
 }
 
-export interface ReadSiteDirResult {
+interface ReadSiteDirResult {
   config: ConfigJson;
   meta: SiteMetaJson;
 }
@@ -129,7 +129,7 @@ function validateMetaSchemaVersion(meta: Record<string, unknown>): void {
 }
 
 /** A site directory's display name, read live. See {@link createLiveSiteDisplayName}. */
-export interface LiveSiteDisplayName {
+interface LiveSiteDisplayName {
   read(): string | undefined;
 }
 

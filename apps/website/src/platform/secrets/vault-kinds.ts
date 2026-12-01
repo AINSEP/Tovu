@@ -1,4 +1,4 @@
-import { createStoreKeyring, createVaultMetaParsers, isCopyableKind, protectStorage, SecretsVaultService } from "@jini-ai/platform/secrets/credential-sets";
+import { createStoreKeyring, createVaultMetaParsers, protectStorage, SecretsVaultService } from "@jini-ai/platform/secrets/credential-sets";
 import {
   VAULT_KINDS,
   VaultError,
@@ -29,10 +29,10 @@ export interface TovuVaultPolicy {
  * @complexity O(metadata size); no I/O or module-owned registry state.
  */
 export function createTovuVaultKinds(
-  { policy }: { policy: TovuVaultPolicy },
+  { policy }: { policy: Pick<TovuVaultPolicy, "validateMeta"> },
   _optional: Record<string, never> = {},
-): { metaParsers: VaultMetaParsers; policy: TovuVaultPolicy; isCopyableKind: typeof isCopyableKind } {
-  return { metaParsers: createHostMetaParsers({ policy }), policy, isCopyableKind };
+): { metaParsers: VaultMetaParsers } {
+  return { metaParsers: createHostMetaParsers({ policy }) };
 }
 
 /** Jini's parsers with one host parser per kind; only the policy's metadata decision is consulted.

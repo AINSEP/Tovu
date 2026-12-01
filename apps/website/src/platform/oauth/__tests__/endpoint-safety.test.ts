@@ -1,18 +1,20 @@
-import { defaultOAuthMessages, OAuthError } from "@jini-ai/oauth";
+import { assertSafeUserFacingUrl, defaultOAuthMessages, OAuthError } from "@jini-ai/oauth";
 import type { HttpClientPort, HttpRequest, RequestRedirect } from "@jini-ai/core/primitives";
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createTovuOAuthGuard, createTovuOAuthHttpPorts, withTovuOAuthCopy, assertSafeProviderEndpoint, assertSafeUserFacingUrl, tovuOAuthMessages } from "../endpoint-safety.js";
+import { createTovuOAuthGuard, createTovuOAuthHttpPorts, withTovuOAuthCopy, tovuOAuthMessages } from "../endpoint-safety.js";
+
+const guard = createTovuOAuthGuard({}, { allowLoopbackHttp: true });
 
 test("safe URLs return normalized URLs and permit plaintext only on loopback", () => {
-  assert.equal(assertSafeProviderEndpoint({ raw: "  https://AUTH.example.com/token?q=7  ", label: "token endpoint" }).href,
+  assert.equal(guard.assertSafeUrl({ raw: "  https://AUTH.example.com/token?q=7  ", label: "token endpoint" }).href,
     "https://auth.example.com/token?q=7");
   for (const raw of ["http://localhost:8080/token", "http://127.0.0.1:8080/token", "http://[::1]:8080/token"]) {
-    assert.equal(assertSafeProviderEndpoint({ raw, label: "token endpoint" }).href, raw);
-    assert.equal(assertSafeUserFacingUrl({ raw }).href, raw);
+    assert.equal(guard.assertSafeUrl({ raw, label: "token endpoint" }).href, raw);
+    assert.equal(assertSafeUserFacingUrl({ raw, guard }).href, raw);
   }
-  assert.equal(assertSafeUserFacingUrl({ raw: "https://auth.example.com/activate?code=ABC" }).href,
+  assert.equal(assertSafeUserFacingUrl({ raw: "https://auth.example.com/activate?code=ABC", guard }).href,
     "https://auth.example.com/activate?code=ABC");
 });
 
@@ -26,12 +28,12 @@ for (const [raw, reason, action] of [
   ["https://[fd00::1]/token", "resolves to an internal address, which is not allowed", "Point this provider at a publicly reachable authorization server."],
 ] as const) {
   test(`endpoint and displayed link refuse ${raw} with the correct subject and action`, () => {
-    assert.throws(() => assertSafeProviderEndpoint({ raw, label: "token endpoint" }), {
+    assert.throws(() => guard.assertSafeUrl({ raw, label: "token endpoint" }), {
       name: "OAuthError", code: "OAUTH_UNSAFE_ENDPOINT", message: `token endpoint: provider endpoint ${reason}`,
       operatorAction: action,
     });
-    assert.throws(() => assertSafeUserFacingUrl({ raw }), {
-      name: "OAuthError", code: "OAUTH_UNSAFE_ENDPOINT", message: `provider-supplied link ${reason}`,
+    assert.throws(() => assertSafeUserFacingUrl({ raw, guard }), {
+      name: "OAuthError", code: "OAUTH_UNSAFE_ENDPOINT", message: raw.startsWith("https:") ? `provider-supplied link: provider endpoint ${reason}` : `provider-supplied link ${reason}`,
       operatorAction: action,
     });
   });
@@ -39,8 +41,8 @@ for (const [raw, reason, action] of [
 
 for (const raw of ["https://user@auth.example.com/activate", "https://:password@auth.example.com/activate"]) {
   test(`userinfo is accepted for operator endpoints but refused in displayed links: ${raw}`, () => {
-    assert.equal(assertSafeProviderEndpoint({ raw, label: "token endpoint" }).href, raw);
-    assert.throws(() => assertSafeUserFacingUrl({ raw }), {
+    assert.equal(guard.assertSafeUrl({ raw, label: "token endpoint" }).href, raw);
+    assert.throws(() => assertSafeUserFacingUrl({ raw, guard }), {
       name: "OAuthError", code: "OAUTH_UNSAFE_ENDPOINT", message: "provider-supplied link embeds credentials in the URL",
       operatorAction: "This provider's device-authorization response is malformed — do not open the link.",
     });
@@ -94,41 +96,26 @@ test("guarded clipping retains its malformed-response code through a fetch wrapp
   await assert.rejects(() => withTovuOAuthCopy({ call: async () => { throw wrapped; } }), (error) => error === clipped);
 });
 
-// PIN: the operator endpoint wrapper names its label and keeps the label-free legacy error as its cause.
-test("operator endpoint refusals prefix the label and chain the label-free legacy error as cause", () => {
-  assert.throws(() => assertSafeProviderEndpoint({ raw: "https://10.1.2.3/token", label: "token endpoint" }), (error) => {
-    assert.ok(error instanceof OAuthError);
-    assert.equal(error.message, "token endpoint: provider endpoint resolves to an internal address, which is not allowed");
-    assert.ok(error.cause instanceof OAuthError);
-    assert.equal(error.cause.code, "OAUTH_UNSAFE_ENDPOINT");
-    assert.equal(error.cause.message, "provider endpoint resolves to an internal address, which is not allowed");
-    assert.equal(error.cause.operatorAction, "Point this provider at a publicly reachable authorization server.");
-    assert.equal(error.cause.cause, undefined);
-    return true;
-  });
-});
-
-// PIN: the displayed-link refusal is a fresh label-free error with no cause.
+// PIN: the production host refusal retains its typed error and no artificial cause.
 test("displayed-link refusals carry no cause", () => {
-  assert.throws(() => assertSafeUserFacingUrl({ raw: "https://10.1.2.3/activate" }), (error) => {
+  assert.throws(() => assertSafeUserFacingUrl({ raw: "https://10.1.2.3/activate", guard }), (error) => {
     assert.ok(error instanceof OAuthError);
-    assert.equal(error.message, "provider-supplied link resolves to an internal address, which is not allowed");
+    assert.equal(error.message, "provider-supplied link: provider endpoint resolves to an internal address, which is not allowed");
     assert.equal(error.cause, undefined);
     return true;
   });
 });
 
-// PIN: the duplicate-subject repair happens before the caller's label is prepended, so a label that
-// itself reads "provider endpoint" is preserved verbatim.
-test("a caller label equal to the legacy subject is still prepended once", () => {
-  assert.throws(() => assertSafeProviderEndpoint({ raw: "/relative", label: "provider endpoint" }), {
+// PIN: the production guard preserves a caller label equal to its endpoint subject.
+test("a caller label equal to the endpoint subject is preserved", () => {
+  assert.throws(() => guard.assertSafeUrl({ raw: "/relative", label: "provider endpoint" }), {
     code: "OAUTH_UNSAFE_ENDPOINT", message: "provider endpoint: provider endpoint is not a valid absolute URL",
   });
 });
 
-// PIN: the legacy seam's loopback exception covers only http on loopback, not other private hosts.
-test("the legacy seam refuses plaintext to a private non-loopback host on the scheme gate", () => {
-  assert.throws(() => assertSafeProviderEndpoint({ raw: "http://10.0.0.1/token", label: "token endpoint" }), {
+// PIN: the explicit loopback exception does not permit plaintext to other private hosts.
+test("the guard refuses plaintext to a private non-loopback host on the scheme gate", () => {
+  assert.throws(() => guard.assertSafeUrl({ raw: "http://10.0.0.1/token", label: "token endpoint" }), {
     code: "OAUTH_UNSAFE_ENDPOINT", message: "token endpoint: provider endpoint must use https (http is permitted only for loopback)",
   });
 });

@@ -17,8 +17,6 @@ export interface MovePlan { from: string; to: string; id: string; name: string; 
 }
 export interface SitesMovePorts {
   workspace: SitesWorkspace;
-  /** Kept for source compatibility; running sites are now always refused, never stopped. */
-  stop(required: { dir: string; running: DirectoryRunningRecord }): Promise<void>;
   relocateDirectory: typeof moveDirectoryVerified;
   verifyDatabase(required: { path: string }): string;
 }

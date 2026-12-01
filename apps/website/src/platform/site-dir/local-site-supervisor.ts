@@ -64,7 +64,13 @@ export function createLocalSiteSupervisor(
   { maxConcurrent = 3, excludedPorts = [], readyAttempts = 240, devSession, evictIdle = false, intentPort = { read: () => undefined, write: () => {} } }:
   { maxConcurrent?: number; excludedPorts?: readonly number[]; readyAttempts?: number; devSession?: string; evictIdle?: boolean; intentPort?: LocalSiteIntentPort } = {},
 ): LocalSiteSupervisorPort {
-  const supervisorState = createLocalSupervisorState({ processPort, servingName, scheme }, { maxConcurrent, excludedPorts, readyAttempts, devSession, evictIdle, intentPort });
+  assertSiteLimit({ maxConcurrent });
+  const apiPorts = rememberedApiPorts({ intentPort }, { devSession, evictIdle });
+  const supervisorState: LocalSupervisorState = {
+    processPort, servingName, scheme, maxConcurrent, readyAttempts, devSession, evictIdle, intentPort,
+    entries: new Map(), apiPorts, reserved: new Set([3000, 5173, 4319, ...excludedPorts, ...apiPorts.values()]),
+    closed: false, resumed: false, opened: 0, lane: Promise.resolve(),
+  };
   return createLocalSupervisorOperations(supervisorState);
 }
 
@@ -120,20 +126,12 @@ export async function startLocalSiteWhenRunning(
   return state;
 }
 
-function createLocalSupervisorState({ processPort, servingName, scheme }: { processPort: LocalSiteProcessPort; servingName: string; scheme: "http" | "https" }, { maxConcurrent = 3, excludedPorts = [], readyAttempts = 240, devSession, evictIdle = false, intentPort = { read: () => undefined, write: () => {} } }:
-  { maxConcurrent?: number; excludedPorts?: readonly number[]; readyAttempts?: number; devSession?: string; evictIdle?: boolean; intentPort?: LocalSiteIntentPort } = {}) {
-  assertSiteLimit({ maxConcurrent });
-  const entries = new Map<string, Entry>();
-  const apiPorts = rememberedApiPorts({ intentPort }, { devSession, evictIdle });
-  const reserved = new Set([3000, 5173, 4319, ...excludedPorts, ...apiPorts.values()]);
-  let closed = false;
-  let resumed = false;
-  let opened = 0;
-  let lane: Promise<unknown> = Promise.resolve();
-  return { processPort, servingName, scheme, maxConcurrent, readyAttempts, devSession, evictIdle, intentPort, entries, apiPorts, reserved, closed, resumed, opened, lane };
+interface LocalSupervisorState {
+  processPort: LocalSiteProcessPort; servingName: string; scheme: "http" | "https";
+  maxConcurrent: number; readyAttempts: number; devSession: string | undefined; evictIdle: boolean;
+  intentPort: LocalSiteIntentPort; entries: Map<string, Entry>; apiPorts: Map<string, number>;
+  reserved: Set<number>; closed: boolean; resumed: boolean; opened: number; lane: Promise<unknown>;
 }
-
-type LocalSupervisorState = ReturnType<typeof createLocalSupervisorState>;
 
   function serial<T>(supervisorState: LocalSupervisorState, { task }: { task: () => Promise<T> }, _optional = {}): Promise<T> {
     const next = supervisorState.lane.then(task);
@@ -239,7 +237,7 @@ type LocalSupervisorState = ReturnType<typeof createLocalSupervisorState>;
   async function start(supervisorState: LocalSupervisorState, { name }: { name: string }, { preferred }: { preferred?: number } = {}): Promise<LocalSiteState> {
     checkName(supervisorState, { name });
     const current = currentState(supervisorState, { name });
-    if (current) return touchCurrentSite(supervisorState, name, current);
+    if (current) return current;
     try { await makeRoom(supervisorState); } catch (error) {
       // Admission failures also withdraw a pending request, before there is an Entry to reap.
       updateIntent(supervisorState, { name });
@@ -264,9 +262,13 @@ type LocalSupervisorState = ReturnType<typeof createLocalSupervisorState>;
   function currentState(supervisorState: LocalSupervisorState, { name }: { name: string }, _optional = {}): LocalSiteState | undefined {
     const foreign = supervisorState.processPort.existing?.({ name });
     const previous = supervisorState.entries.get(name);
-    if (foreign && !previous?.child) return foreign;
+    if (foreign && !previous?.child) {
+      if (previous) previous.opened = ++supervisorState.opened;
+      return foreign;
+    }
     if (!previous?.child) return undefined;
     if (previous.state.status === "crashed") throw new LocalSiteError({ code: "SITE_STOP_FAILED" });
+    previous.opened = ++supervisorState.opened;
     return { ...previous.state };
   }
 
@@ -383,10 +385,4 @@ function createLocalSupervisorOperations(supervisorState: LocalSupervisorState):
     },
   };
   return supervisor;
-}
-
-function touchCurrentSite(supervisorState: LocalSupervisorState, name: string, current: LocalSiteState): LocalSiteState {
-  const entry = supervisorState.entries.get(name);
-  if (entry) entry.opened = ++supervisorState.opened;
-  return current;
 }

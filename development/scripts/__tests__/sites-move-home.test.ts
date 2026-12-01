@@ -114,13 +114,13 @@ for (const databases of ["inSite", "appData"] as const) test(`apply verifies bot
     assert.equal(f.workspace.running({ path: target }).peek({}), null); assert.equal(f.workspace.running({ path: f.dir }).peek({}), null);
   } finally { f.cleanup(); }
 });
-test("apply refuses every running site before changing any batch item, and never uses its stop port", async () => {
+test("apply refuses every running site before changing any batch item", async () => {
   const f = fixture();
   try {
     const live = f.workspace.claim({ path: f.dir, app: "Web", port: 3456 });
-    const before = directoryFingerprint({ dir: f.dir }); let stopped = 0;
-    await assert.rejects(moveSitesHome({ repoRoot: f.repoRoot }, { apply: true, workspace: f.workspace, stop: async () => { stopped++; } }), { message: `Site is running in Web: ${f.dir}. Stop it before moving it.` });
-    assert.equal(stopped, 0); assert.equal(directoryFingerprint({ dir: f.dir }), before);
+    const before = directoryFingerprint({ dir: f.dir });
+    await assert.rejects(moveSitesHome({ repoRoot: f.repoRoot }, { apply: true, workspace: f.workspace }), { message: `Site is running in Web: ${f.dir}. Stop it before moving it.` });
+    assert.equal(directoryFingerprint({ dir: f.dir }), before);
     assert.equal(f.workspace.running({ path: f.dir }).peek({})?.token, live.record.token);
     f.workspace.running({ path: f.dir }).release({ token: live.record.token });
   } finally { f.cleanup(); }

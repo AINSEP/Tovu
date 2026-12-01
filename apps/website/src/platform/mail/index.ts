@@ -6,11 +6,9 @@
 export { isMailDeliveryAvailable, MAIL_DELIVERY_UNAVAILABLE_NOTE } from "./delivery-availability.js";
 export {
   createMailSenderIdentityResolver, mailSenderIdentityFor, SenderIdentityNotConfiguredError,
-  type CreateMailSenderIdentityResolverOptional,
 } from "./sender-identity.js";
 export {
   createNodemailerSmtpTransport,
   type CreateNodemailerSmtpTransportConfig,
-  type SmtpTransport,
 } from "./adapters/smtp.nodemailer.js";
 

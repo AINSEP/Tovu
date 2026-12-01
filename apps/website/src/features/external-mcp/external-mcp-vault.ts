@@ -17,7 +17,7 @@ export const externalMcpVaultPorts: HostedMcpVaultPorts = {
   vault: { createService: (deps) => new SecretsVaultService(deps), createMemoryRepo: () => new InMemoryVaultRepo({}) },
   vaultErrors: { create: ({ code }) => new VaultError({ code }) },
   metaParsers: ({ validateMeta }) => createTovuVaultKinds({ policy: {
-    validateMeta, legacyPublishCredential: () => undefined, tokenField: () => undefined,
+    validateMeta,
   } }).metaParsers,
 };
 

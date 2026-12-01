@@ -65,31 +65,6 @@ export function mediaUploadsDir(optional: SitePathResolverOptional & { siteDir?:
   return env.TOVU_MEDIA_UPLOADS_DIR ?? join(optional.siteDir ?? siteDir(), "uploads");
 }
 
-/**
- * The read-only STOCK themes tree that ships with the product: `content/themes/`, copied to
- * `dist/content/themes/` at build time (mirrors `content/templates/` -> `dist/content/templates/`)
- * and resolved package-relative to this file — never `process.cwd()` (CR-R04 fix: `tovu serve` used
- * to read `process.cwd()/themes`, which is wrong whenever the CLI is invoked from outside the repo
- * checkout).
- *
- * Walks up to find the product root rather than counting `../` segments — see `product-root.ts`'s
- * header for why a fixed count can't be correct in both the source and compiled trees after the
- * 2026-08-28 `apps/website/` rename (this file's own source and compiled locations are no longer
- * the same number of levels from `content/`, only the compiled one used to be assumed here).
- *
- * SEED SOURCE ONLY as of 2026-08-27. Nothing serves or writes this tree at runtime any more —
- * `RouteDeps.themesDir` is {@link siteThemesDir}, and `seedSiteThemes()` copies this into a site
- * once, on the first boot where the site has no `themes/` of its own. That split is the whole point
- * of the `infra/` -> `sites/` move: an upgrade replaces `src/` (and therefore this tree), so a
- * site's edited themes and their `__original-themes__/` backups cannot live here.
- *
- * The env var is `TOVU_STOCK_THEMES_DIR`, NOT `TOVU_THEMES_DIR` — the latter moved to
- * {@link siteThemesDir}, where "where MY themes live" is what an operator setting it actually
- * means.
- */
-export function builtInThemesDir(): string {
-  return process.env.TOVU_STOCK_THEMES_DIR ?? join(resolveProductRoot({}), "content", "themes");
-}
 
 /**
  * `TOVU_EXPORT_DIR` env, then `<site>/out/export` — the static-site export engine's default output
@@ -228,7 +203,7 @@ export { agentPluginOverlaysDir } from "#src/features/agent-plugins/host-overlay
  * agent theme tools, `__original-themes__/` resets, and both static-asset
  * mounts in `apps/website/src/server/runtime/composition/app.ts`).
  *
- * Seeded from {@link builtInThemesDir} on a site's first boot — see `seedSiteThemes()`'s own header
+ * Seeded from {@link stockThemesDir} on a site's first boot — see `seedSiteThemes()`'s own header
  * for why that copies the whole ~19MB tree rather than filling in on demand.
  *
  * `optional.siteDir` defaults to {@link siteDir}, same split as {@link mediaUploadsDir}.
@@ -243,10 +218,10 @@ export function siteThemesDir(optional: SitePathResolverOptional & { siteDir?: s
  * `content/seed-sites/<site>/content.seed.db`, copied there — from the tracked
  * `sites/<site>/content.seed.db` (`npm run seed:site`, development/scripts/seed-site.mjs) — by the
  * Dockerfile's OWN build stage only, deliberately never by the shared `npm run build` that
- * {@link builtInThemesDir} above also relies on: that script also produces the npm-publishable CLI
+ * {@link stockThemesDir} above also relies on: that script also produces the npm-publishable CLI
  * package, which must ship blank starter content, not this owner's own pruned site.
  *
- * SEED SOURCE ONLY, same split as {@link builtInThemesDir}/{@link siteThemesDir}:
+ * SEED SOURCE ONLY, same split as {@link stockThemesDir}/{@link siteThemesDir}:
  * `hydrateContentDbFromSeed()` copies this into {@link defaultContentDbPath} once, on a site's first
  * boot where `content.db` does not exist yet, and never again — an existing `content.db` is
  * production data, and overwriting it on a later redeploy is unrecoverable data loss. Living under
@@ -274,7 +249,7 @@ export function builtInContentSeedDbPath({ siteName }: { siteName: string }, _op
  *
  * SOURCE ONLY, consumed by `hydrateBlobStoreFromSeed()` — see that function's own header for why it
  * tops up the live `blobStore` one content-addressed key at a time rather than copying this
- * directory wholesale the way {@link builtInThemesDir}/`seedSiteThemes()` copy `themes/`.
+ * directory wholesale the way {@link stockThemesDir}/`seedSiteThemes()` copy `themes/`.
  */
 export function builtInSeedUploadsDir({ siteName }: { siteName: string }, _optional = {}): string {
   const stockRoot = process.env.TOVU_STOCK_CONTENT_SEED_DIR ?? join(resolveProductRoot({}), "content", "seed-sites");

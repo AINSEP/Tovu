@@ -55,7 +55,7 @@ interface DrizzleJournal {
  * `{idx, tag}` is then the ledger head's position and id in `CONTENT_MIGRATIONS`, and `"diverged"`
  * means the head is an id this runtime does not have.
  */
-export type AppliedSchemaIdentity = "none" | "diverged" | { idx: number; tag: string };
+type AppliedSchemaIdentity = "none" | "diverged" | { idx: number; tag: string };
 
 interface SchemaLedgers {
   __drizzle_migrations: { created_at: number };

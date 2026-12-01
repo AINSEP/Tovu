@@ -19,7 +19,7 @@
  *
  * This script recovers case 2 using the one piece of information a migration cannot see: live theme
  * data. It resolves the SAME theme catalog the production site resolver consults
- * (`server/routes/site/pages.ts:765`, `discoverAllBuiltInThemes({ dir: builtInThemesDir() })` — the
+ * (`server/routes/site/pages.ts:765`, `discoverAllBuiltInThemes({ dir: stockThemesDir() })` — the
  * exact call `server/runtime/composition/app.ts`'s composition root makes, and the exact directory `themes/explore.ts`'s
  * install flow writes into, so this script sees precisely what the live server would have seen at
  * decision time, not an approximation of it) and reclassifies only rows whose slug matches NO page in
@@ -36,8 +36,8 @@
  * ## Not scoped per workspace, deliberately
  *
  * The theme catalog this script resolves is GLOBAL — `discoverAllBuiltInThemes` scans one directory
- * (`builtInThemesDir()`) with no per-workspace theme root anywhere in this codebase (grep-confirmed:
- * `discoverThemes` is only ever called against `builtInThemesDir()` or a site's own themes root, never a
+ * (`stockThemesDir()`) with no per-workspace theme root anywhere in this codebase (grep-confirmed:
+ * `discoverThemes` is only ever called against `stockThemesDir()` or a site's own themes root, never a
  * workspace-scoped path). So "every theme that workspace has" reduces to the same set for every
  * workspace, and this script queries `posts` across every `workspace_id` in one pass rather than
  * looping the `workspaces` table — looping would recompute the identical theme set on every
@@ -76,7 +76,7 @@ import path from "node:path";
 
 import { openContentDb, openContentDbReadOnly, type ContentDb } from "../../apps/website/src/platform/db/sqlite/content-db.js";
 import { SqliteDbOpsAdapter } from "../../apps/website/src/platform/db/sqlite/db-ops.js";
-import { builtInThemesDir } from "../../apps/website/src/server/runtime/composition/site-paths.js";
+import { stockThemesDir } from "../../apps/website/src/platform/site-dir/product-root.js";
 import { discoverAllBuiltInThemes } from "../../apps/website/src/features/theme/index.js";
 import { resolveExistingDbPath } from "./backfill-db-path.js";
 
@@ -154,7 +154,7 @@ async function main(): Promise<void> {
   // `--apply` gets the read-write, migrating open; every dry run opens strictly read-only.
   const db = args.apply ? openContentDb({ filePath: dbPath }) : openContentDbReadOnly({ filePath: dbPath });
 
-  const possiblyCollidingSlugs = collectPossiblyCollidingSlugs(builtInThemesDir());
+  const possiblyCollidingSlugs = collectPossiblyCollidingSlugs(stockThemesDir());
   console.log(
     `Resolved ${possiblyCollidingSlugs.size} possibly-colliding slug(s) across every locally-available static theme: ${[...possiblyCollidingSlugs].sort().join(", ") || "(none)"}`
   );

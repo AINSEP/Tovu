@@ -9,8 +9,8 @@ import type { ServerLogEntry, ServerLogSource } from "@jini-ai/core/contracts/si
 import { createLogBuffer, DEFAULT_MAX_ENTRIES, type ServerLogBuffer } from "./log-buffer.js";
 import { createRotatingLogFileSink, readLogFileTail, type LogFileFsPort } from "./log-file.js";
 
-export { createLogBuffer, DEFAULT_MAX_BYTES, DEFAULT_MAX_ENTRIES, type ServerLogAppendInput, type ServerLogBuffer } from "./log-buffer.js";
-export { createRotatingLogFileSink, readLogFileTail, type LogFileFsPort } from "./log-file.js";
+export { createLogBuffer } from "./log-buffer.js";
+export { createRotatingLogFileSink, readLogFileTail } from "./log-file.js";
 
 /**
  * @file The ONE process-wide server log buffer. Console is process-global, so its capture is too:

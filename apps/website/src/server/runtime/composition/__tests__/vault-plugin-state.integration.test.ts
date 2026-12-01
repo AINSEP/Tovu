@@ -8,7 +8,7 @@ import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from "@jini-ai/db/secr
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { vaultFixture, vaultStep, insertFixture, stamp } from "#src/platform/db/migrations/__tests__/secrets-vault.fixture";
 import { vaultApiConnectionKind } from "#src/platform/db/migrations/0020_vault_api_connection_kind";
-import { createTovuVaultKinds } from "#src/platform/secrets/vault-kinds";
+import { createTovuVaultKinds, type TovuVaultPolicy } from "#src/platform/secrets/vault-kinds";
 // why: `#src/*` maps to a file, not a directory index; app.ts imports the same barrel this way.
 import { InMemoryCustomCredentialSetRepo } from "#src/features/custom-credentials/index";
 import { createApiConnectionHost } from "#src/features/api-connections/host";
@@ -44,9 +44,10 @@ for (const dialect of ["sqlite", "pglite"] as const) {
       await makeHost().pluginState.forPlugin(scope).set({ key: "products", value: ["files"] });
       const before = await kernel.query(sql`SELECT * FROM secrets_vault WHERE workspace_id=${workspaceId} ORDER BY id`);
       assert.equal(before.length, 1, "the fresh workspace has only a plugin-state row and no OAuth credential");
-      const registry = createTovuVaultKinds({ policy: {
+      const policy: TovuVaultPolicy = {
         validateMeta: ({ meta }) => meta, legacyPublishCredential: () => undefined, tokenField: () => undefined,
-      } });
+      };
+      const registry = { ...createTovuVaultKinds({ policy }), policy };
       for (let restart = 0; restart < 2; restart += 1) {
         const report = await normalizeVaultAtBoot({ kernel, workspaceId, siteId: workspaceId, clock, keyring, sealer, registry });
         assert.equal(report.green, true);

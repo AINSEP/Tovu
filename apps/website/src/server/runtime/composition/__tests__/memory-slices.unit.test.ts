@@ -9,7 +9,7 @@ import test from "node:test";
 import { discoverAllBuiltInThemes } from "#src/features/theme/index";
 import { memoryPublishContentPorts, type MemoryPublishPortsInput } from "../memory-deps/slices/publish-apply.js";
 import { composeMemoryTrash, type MemoryTrashInput } from "../memory-deps/slices/memory-trash.js";
-import { builtInThemesDir } from "../site-paths.js";
+import { stockThemesDir } from "#src/platform/site-dir/product-root";
 
 function publishPorts(siteThemes: MemoryPublishPortsInput["siteThemes"]) {
   return memoryPublishContentPorts({ siteThemes, content: {} } as unknown as MemoryPublishPortsInput);
@@ -19,8 +19,8 @@ test("publish apply: a replaced theme folder rescans the served roster in place 
   const siteThemes: MemoryPublishPortsInput["siteThemes"] = [];
   const ports = publishPorts(siteThemes);
   const themeFiles = ports["theme-files"];
-  assert.equal(themeFiles.themesDir, builtInThemesDir());
-  const expectedIds = discoverAllBuiltInThemes({ dir: builtInThemesDir(), source: "built-in" }).map(theme => theme.manifest.id).sort();
+  assert.equal(themeFiles.themesDir, stockThemesDir());
+  const expectedIds = discoverAllBuiltInThemes({ dir: stockThemesDir(), source: "built-in" }).map(theme => theme.manifest.id).sort();
   assert.ok(expectedIds.length > 0, "the built-in themes dir ships at least one theme");
   themeFiles.onReplaced?.();
   assert.deepEqual(siteThemes.map(theme => theme.manifest.id).sort(), expectedIds);

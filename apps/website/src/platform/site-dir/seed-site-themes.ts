@@ -12,7 +12,7 @@ import { seedStarterTitle } from "./seed-starter-title.js";
  * which replace the package's stock tree.
  *
  * A site now owns `<site>/themes/`. The package keeps a read-only STOCK tree
- * (`apps/website/src/server/runtime/composition/deps.ts`'s `builtInThemesDir()`), and this function copies it into the site the first
+ * (`apps/website/src/server/runtime/composition/deps.ts`'s `stockThemesDir()`), and this function copies it into the site the first
  * time that site boots. After that the site's copy is the only one anything reads or writes
  * (`RouteDeps.themesDir`), so an upgrade can replace the package tree freely.
  *
@@ -54,7 +54,7 @@ export interface SeedSiteThemesResult {
 }
 
 export interface SeedSiteThemesRequired {
-  /** The read-only stock tree shipped with the package (`builtInThemesDir()`). */
+  /** The read-only stock tree shipped with the package (`stockThemesDir()`). */
   readonly stockDir: string;
   /** Where this site's own themes live (`siteThemesDir()`). Created only when seeding happens. */
   readonly siteThemesDir: string;

@@ -1,7 +1,7 @@
 import { resolveMediaCaptionsTrack } from "@jini-ai/cms/media/site/public-path";
 import { findPublishedPostBySlug, createPublicPostReader, findPublishedPostById } from "@jini-ai/cms/posts/post-read";
 import { PostVersionConflictError, PostNotFoundError } from "@jini-ai/cms/posts/post";
-import type { ForgetRemovedPostFn } from "#src/platform/publish-contracts";
+import type { ForgetRemovedPostFn } from "@jini-ai/cms/widgets";
 import type { PostRecord, PostRepoPort } from "@jini-ai/cms/posts/post";
 import type { BeforeSaveHookPort } from "@jini-ai/cms/posts/post-before-save";
 import { isTrashed } from "@jini-ai/core/contracts/site/soft-delete";

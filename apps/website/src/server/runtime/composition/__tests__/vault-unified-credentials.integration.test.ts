@@ -6,7 +6,7 @@ import { buildVaultAad, SecretsVaultService } from "@jini-ai/platform/secrets/cr
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { vaultFixture, vaultStep, stamp } from "#src/platform/db/migrations/__tests__/secrets-vault.fixture";
 import { unifyVaultCredentials } from "#src/platform/db/migrations/0013_unify_vault_credentials";
-import { createTovuVaultKinds } from "#src/platform/secrets/vault-kinds";
+import { createTovuVaultKinds, type TovuVaultPolicy } from "#src/platform/secrets/vault-kinds";
 import { CustomCredentialVaultRepo } from "#src/features/custom-credentials/vault-repo";
 import { VendorCredentialSetVaultRepo } from "#src/features/vendor-credentials/vault-adapter";
 import { resolveCustomCredentialByLabel, updateCustomCredential } from "#src/features/custom-credentials/store";
@@ -38,9 +38,10 @@ for (const dialect of ["sqlite", "pglite"] as const) for (const normalized of [f
       assert.equal(before[0]!.meta.credentialType, undefined);
       assert.equal((await repo.find({ workspaceId: "ws", id: "collision" }))!.meta.worksFor, undefined);
       const snapshot = await f.kernel.query(sql`SELECT * FROM secrets_vault ORDER BY id`);
-      const registry = createTovuVaultKinds({ policy: {
+      const policy: TovuVaultPolicy = {
         validateMeta: ({ meta }) => meta, tokenField: () => "token", legacyPublishCredential: () => undefined,
-      } });
+      };
+      const registry = { ...createTovuVaultKinds({ policy }), policy };
       let reseals = 0;
       const report = await normalizeVaultAtBoot({ ...f, sealer: {
         open: (input, options) => f.sealer.open(input, options),
@@ -99,10 +100,11 @@ for (const dialect of ["sqlite", "pglite"] as const) for (const normalized of [f
       assert.equal(before.kind, "vendor");
       assert.equal(before.meta.credentialType, "custom");
       assert.ok(await f.sealer.open({ sealed: before.sealed! }, { aad: recoveryAad({ record: before }) }));
-      const registry = createTovuVaultKinds({ policy: {
+      const policy: TovuVaultPolicy = {
         validateMeta: ({ meta }) => meta, tokenField: () => "token",
         legacyPublishCredential: () => ({ vendorId: "vendor-test", tokenField: "token" }),
-      } });
+      };
+      const registry = { ...createTovuVaultKinds({ policy }), policy };
       const report = await normalizeVaultAtBoot({ ...f, siteId: `unified-${dialect}-${normalized}`, workspaceId: "ws", clock: { nowMs: () => Date.parse(stamp) }, registry });
       assert.equal(report.green, true);
       const after = (await repo.find({ workspaceId: "ws", id: "custom" }))!;

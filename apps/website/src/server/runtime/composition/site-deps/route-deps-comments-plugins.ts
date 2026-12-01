@@ -40,7 +40,7 @@ import { resolveExportOutputRootDir } from "../site-paths.js";
 import { resolveStorefrontProducts } from "@jini-ai/cms/public-http/routes/site/products";
 import { withToolUseEvents } from "../tool-use-events.js";
 // Historical cycle context; shared resolvers now live in site-paths.ts.
-// Kept LAST on purpose. `app.ts` imports this file back (`builtInThemesDir` and the three
+// Kept LAST on purpose. `app.ts` imports this file back (`stockThemesDir` and the three
 // `resolve*RootDir` functions), so `createApp` below closes the `deps.ts` <-> `app.ts` cycle that
 // `.dependency-cruiser.mjs`'s `no-circular` header records. It is safe because neither module's
 // top level uses the other's exports: this file's top level declares only functions. Keeping these

@@ -41,7 +41,7 @@ import type { AtomicFilesystemPort } from "@jini-ai/platform/fs";
  * Architectural role: `site-dir` domain logic (INV-06) — no `express`/`cli` import.
  */
 
-export interface ActiveSiteEnvOptional {
+interface ActiveSiteEnvOptional {
   /** Defaults to `process.cwd()` — the repo root when launched the normal way (`dev.mjs` sets
    *  every child's `cwd` to its own `REPO_ROOT`, and `resolveSiteRoot()`'s own default already
    *  assumes `<cwd>/sites/...`, so this reuses the same assumption rather than a second one).
@@ -57,7 +57,7 @@ function resolveEnvFilePath(optional: ActiveSiteEnvOptional): string {
   return path.join(optional.cwd ?? process.cwd(), ".env");
 }
 
-export interface PersistActiveSiteRequired {
+interface PersistActiveSiteRequired {
   /** The site's folder name under `sites/` (`SiteListEntry.name` — never the display name or the
    *  absolute `dir`), matching `resolveSiteRoot()`'s own `TOVU_SITE` contract (`site-root.ts`:
    *  "just the folder name under `<cwd>/sites/`"). */

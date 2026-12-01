@@ -2,7 +2,6 @@
 export {
   postPublicPath,
   entryPublicPath,
-  registerResolvePhase,
   runPostContentPhase,
   runPreContentPhase,
   urlFor,

@@ -140,7 +140,7 @@ function copyPortableEntries({ source, target, onBeforeFirstWrite }: { source: s
   }
 }
 
-export interface DuplicateSiteRequired {
+interface DuplicateSiteRequired {
   /** Absolute path to an EXISTING, valid site directory (must pass {@link readSiteDir}). */
   sourceDir: string;
   /** Absolute path for the new site directory. Must be absent, or an empty directory. */

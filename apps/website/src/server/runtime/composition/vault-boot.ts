@@ -26,7 +26,7 @@ import { acquireOperationLock, releaseOperationLock } from "#src/contracts/core/
 import { assertCredentialFreeField } from "#src/contracts/core/credential-token";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { legacyTargetProvider, legacyVaultAad, normalizeLegacyVaultPayload, type VaultLegacyContext } from "@jini-ai/platform/secrets/legacy-codecs";
-import { createTovuVaultKinds } from "#src/platform/secrets/vault-kinds";
+import { createTovuVaultKinds, type TovuVaultPolicy } from "#src/platform/secrets/vault-kinds";
 
 /** Tovu's vault owner key: the former custom vault (`secrets_vault_custom_v1`) sealed under it, so its
  * pinned legacy AAD binds it. Injected into Jini's generic legacy codec. */
@@ -48,7 +48,7 @@ export interface VaultBootReport {
 }
 export interface VaultBootInput {
   kernel: KyselyKernel<unknown>; siteId: string; workspaceId: string; clock: Clock;
-  keyring: KeyringPort; sealer: SecretSealerPort; registry: ReturnType<typeof createTovuVaultKinds>;
+  keyring: KeyringPort; sealer: SecretSealerPort; registry: ReturnType<typeof createTovuVaultKinds> & { policy: TovuVaultPolicy };
 }
 class RowBlocked extends Error {
   constructor(readonly reason: BlockReason) { super(`vault normalization: ${reason}`); }
@@ -343,7 +343,7 @@ export async function normalizeSiteVaultAtBoot<Database>(required: {
 /** Shared catalog resolution for boot and key recovery; no second legacy provider owner. */
 export async function loadSiteVaultKinds(input: { workspaceId: string; siteDir?: string },
   { loadContributions: loadContributionsOverride }: { loadContributions?: LoadPluginContributions } = {},
-): Promise<ReturnType<typeof createTovuVaultKinds>> {
+): Promise<VaultBootInput["registry"]> {
   const loadContributions = loadContributionsOverride ?? createTovuAgentPluginLifecycle({
     layout: resolveAgentPluginLayout({ siteDir: input.siteDir ?? siteDir() }),
   }, { bundledSourceRoot: bundledAgentPluginsDir() }).loadPluginContributions;
@@ -353,14 +353,16 @@ export async function loadSiteVaultKinds(input: { workspaceId: string; siteDir?:
     // before the hosting plugin that now owns its target has been seeded and switched on.
     loadBundledDeployTargetRegistry({ sourceRoot: bundledAgentPluginsDir() }),
   ]);
-  return createTovuVaultKinds({ policy: {
+  const policy: TovuVaultPolicy = {
     validateMeta: ({ meta }) => meta,
     legacyPublishCredential: ({ providerId }) => registries.map(registry => registry.get(providerId)?.descriptor.credential).find(spec => spec !== undefined),
     tokenField: ({ kind, provider }) => {
       if (kind === "vendor") return registries.flatMap(registry => registry.list()).find(target => target.descriptor.credential?.vendorId === provider)?.descriptor.credential?.tokenField;
       return kind === "custom" || kind === "source-control" ? "token" : undefined;
     },
-  } });
+  };
+  // Recovery needs catalog callbacks; metadata registration only reads validateMeta.
+  return { ...createTovuVaultKinds({ policy }), policy };
 }
 
 /** Recover through boot's shared normalization: delete moved duplicates, otherwise validate and

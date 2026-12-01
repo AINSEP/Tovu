@@ -143,13 +143,8 @@ export async function journeyAdminBundle(
     // A shared bundle must resolve public links against its serving origin, not the API port of
     // whichever site won the build lock. The static admin proxy forwards these public routes.
     delete env.VITE_TOVU_SITE_URL;
-    try {
-      await build({ repoRoot, output, env });
-      await writeFile(path.join(root, "ready"), "ready");
-    } catch (error) {
-      await writeFile(path.join(root, "failed"), "failed");
-      throw error;
-    }
+    await build({ repoRoot, output, env });
+    await writeFile(path.join(root, "ready"), "ready");
     return output;
   } }, { timeoutMs: Infinity, staleMs: Infinity });
 }
