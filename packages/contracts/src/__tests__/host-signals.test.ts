@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { assistantCliPermissions, fullCliEnvLock, isHostedAssistantRuntime, resolveAssistantCliPermissions, resolveAssistantDisallowedTools, resolveFullCliAccess } from "../assistant-native-fallbacks.js";
-import { ASSISTANT_CLI_CAPABILITIES, ASSISTANT_CLI_PERMISSIONS_KEY, ASSISTANT_SUBAGENTS_KEY, ASSISTANT_SUBAGENTS_NAMESPACE, CLI_CAPABILITY_KEYS } from "../assistant-subagents-policy.js";
+import { ASSISTANT_DISALLOWED_TOOLS, TOOLS_FIRST_RULE, assistantCliPermissions, fullCliEnvLock, isHostedAssistantRuntime, resolveAssistantCliPermissions, resolveAssistantDisallowedTools, resolveAssistantNativeFallbacks, resolveFullCliAccess } from "../assistant-native-fallbacks.js";
+import { ASSISTANT_CLI_CAPABILITIES, ASSISTANT_CLI_PERMISSIONS_KEY, ASSISTANT_SUBAGENTS_KEY, ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_SUBAGENTS_WRITE_REASON, CLI_CAPABILITY_KEYS } from "../assistant-subagents-policy.js";
 import { evaluateHostSignals, selectCoreHostSignalDeclaration, type HostSignalDeclaration } from "../host-signals.js";
 
 const legacy: HostSignalDeclaration = {
@@ -103,4 +103,47 @@ test("the Full CLI settings catalog maps each unique capability to display copy 
     assert.notEqual(label.trim(), "", key);
     assert.notEqual(description.trim(), "", key);
   }
+});
+
+test("locked native policy denies every effectful CLI tool and compatibility fields cannot grant access", () => {
+  const expected = [
+    "Bash", "Edit", "Write", "MultiEdit", "NotebookEdit", "BashOutput", "KillShell", "Task", "Agent",
+    "CronCreate", "CronDelete", "CronList", "EnterWorktree", "ExitWorktree", "RemoteTrigger", "Workflow",
+    "Read(//**/.tovu/**)", "Read(~/.tovu/**)", "Read(//**/*-key*.hex)", "Read(//proc/**)",
+  ];
+  assert.deepEqual(ASSISTANT_DISALLOWED_TOOLS, expected);
+  assert.deepEqual(resolveAssistantDisallowedTools({}), expected);
+  assert.deepEqual(resolveAssistantDisallowedTools({ nativeToolAccess: false, agentId: "owner", subagentsEnabled: true }), expected);
+  assert.equal(resolveAssistantNativeFallbacks, resolveFullCliAccess);
+  assert.equal(ASSISTANT_SUBAGENTS_WRITE_REASON, "Only the owner can change Full CLI access through Admin AI Assistant settings.");
+});
+
+test("hosted URL recognition admits only HTTP Tovu domains with a host boundary", () => {
+  for (const url of ["https://tovu.dev", "http://tovu.dev/", "HTTPS://SITE.TOVU.DEV:8080/docs", "https://a.b.tovu.dev/"]) {
+    assert.equal(isHostedAssistantRuntime({ env: { TOVU_PUBLIC_URL: url } }), true, url);
+  }
+  for (const url of ["", "https://tovu.dev.evil.test", "https://eviltovu.dev", "https://tovu.dev@evil.test", "ftp://tovu.dev", "prefixhttps://tovu.dev", "https://tovu.dev:abc/"]) {
+    assert.equal(isHostedAssistantRuntime({ env: { TOVU_PUBLIC_URL: url } }), false, url);
+  }
+});
+
+test("only explicit machine off values lock CLI access, with the modern switch taking precedence", () => {
+  for (const key of ["TOVU_AGENT_FULL_CLI_ACCESS", "TOVU_AGENT_NATIVE_FALLBACKS"]) {
+    for (const value of ["0", "false"]) assert.equal(fullCliEnvLock({ env: { [key]: value } }), key);
+    for (const value of [undefined, "", "1", "true", "FALSE", " false "]) {
+      assert.equal(fullCliEnvLock({ env: { [key]: value } }), undefined);
+    }
+  }
+  assert.equal(fullCliEnvLock({ env: { TOVU_AGENT_FULL_CLI_ACCESS: "false", TOVU_AGENT_NATIVE_FALLBACKS: "0" } }), "TOVU_AGENT_FULL_CLI_ACCESS");
+});
+
+test("tools-first guidance names mapped tools, preserves denial stop rules and forbids computed shell paths", () => {
+  for (const phrase of [
+    "call search_tools describing the job", "retry with different phrasing or a higher limit",
+    "theme_list_files / theme_read_file (find, startLine, lineCount)", "fs_list_files / fs_read_file",
+    "fetch_published_page (site path, never curl)", "picked-folder copies → files_copy",
+    "images → media_view_image", "documents → library_list / library_read (text only; PDFs are download-only, so PDF inspection is a Tool gap)",
+    'After ONE "Operation not permitted" or permission refusal, do not retry the same kind of command',
+    "Include the queries you searched", "no paths computed at run time, no CLI spill-file reads",
+  ]) assert.equal(TOOLS_FIRST_RULE.includes(phrase), true, phrase);
 });

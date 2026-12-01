@@ -41,6 +41,19 @@ test("index.ts resolves TOVU_HOST via resolveBindHost({ raw: bootEnv.TOVU_HOST, 
   }
   visit(ast);
   assert.equal(bindings.length, 1);
+  // The resolver consumes the validated, once-read environment rather than rereading process.env.
+  const envReads = callsMatching(ast, call => call.expression.getText(ast) === "readTovuBootEnv");
+  assert.equal(envReads.length, 1);
+  const envInput = envReads[0]!.arguments[0];
+  assert.ok(envInput && ts.isObjectLiteralExpression(envInput));
+  const envProperty = envInput.properties.find(property => property.name?.getText(ast) === "env");
+  assert.ok(envProperty && ts.isPropertyAssignment(envProperty));
+  assert.equal(envProperty.initializer.getText(ast), "process.env");
+  const snapshotReads = callsMatching(ast, call => call.expression.getText(ast) === "readWebsiteBootEnv");
+  assert.equal(snapshotReads.length, 1);
+  const snapshotDeclaration = snapshotReads[0]!.parent;
+  assert.ok(ts.isVariableDeclaration(snapshotDeclaration));
+  assert.equal(snapshotDeclaration.name.getText(ast), "bootEnv");
   const initializer = bindings[0].initializer;
   assert.ok(initializer && ts.isCallExpression(initializer));
   assert.equal(initializer.expression.getText(ast), "resolveBindHost");
@@ -159,6 +172,7 @@ test("serve.ts pins the configured origin before composing the site and handing 
   const [handoff] = namedCalls(ast, "serveListening").filter((call) => within(booted, call));
   assert.ok(compose && pins[0]!.pos < compose.pos, "composition must consume the initial listener pin");
   assert.ok(handoff && compose.pos < handoff.pos, "the listener binds only after composition");
+  assert.equal(callsMatching(ast, (call) => ts.isPropertyAccessExpression(call.expression) && call.expression.name.text === "listen").length, 0);
   assert.equal(namedCalls(ast, "createSiteRouteDeps").length, 1);
   assert.ok(within(functionNamed(ast, "createServeRouteDeps"), namedCalls(ast, "createSiteRouteDeps")[0]!));
 });
@@ -181,6 +195,10 @@ test("serve-listen.ts pins the actual listener origin once bound, before the cal
   assert.ok(callback && within(listening, callback) && actual.pos < callback.pos, "callback consumes the actual listener origin");
   const [launch] = namedCalls(ast, "launchAssistantDaemon");
   assert.ok(launch && within(listening, launch) && actual.pos < launch.pos, "daemon must consume the actual listener pin");
+  assert.match(callback.getText(ast), /siteApiOrigin/);
+  assert.match(launch.getText(ast), /siteApiOrigin/);
   assert.equal(namedCalls(ast, "startAssistantDaemon").length, 1);
   assert.ok(within(functionNamed(ast, "launchAssistantDaemon"), namedCalls(ast, "startAssistantDaemon")[0]!));
+  assert.match(namedCalls(ast, "startAssistantDaemon")[0]!.arguments[0]!.getText(ast), /siteApiOrigin/);
+  for (const listen of listens) assert.ok(listen.pos < onListening[0]!.pos);
 });

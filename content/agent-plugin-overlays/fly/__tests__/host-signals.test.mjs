@@ -41,6 +41,13 @@ test("Fly's host declaration is plain manifest data, synchronously readable befo
   assert.equal(extension.deploymentAdvice, undefined);
   assert.equal(declaration.deploymentAdvice, undefined);
   assert.equal(LEGACY_DEPLOYMENT_ADVICE, "Set TOVU_RUNTIME_MODE=production (fly.toml and docker-compose.yml already do).");
+  // The portable manifest supplies facts; the product owns deployment instructions.
+  assert.deepEqual(declaration, { signals: extension.hostSignals });
+  assert.deepEqual(collectBootReadinessWarnings({ env: { FLY_APP_NAME: "fixture" }, mode: "local",
+    deploymentSignals: ["Fly.io (FLY_APP_NAME)"], agentPermissionMode: "restricted",
+  }, { hostSignals: evaluateHostSignals({ env: { FLY_APP_NAME: "fixture" }, declaration }) }), [
+    '[boot-readiness] WARNING: this server looks deployed (Fly.io (FLY_APP_NAME)) but TOVU_RUNTIME_MODE is not "production": production boot checks are off. Set TOVU_RUNTIME_MODE=production (fly.toml and docker-compose.yml already do).',
+  ]);
 });
 
 for (const app of [undefined, "", " ", "0", "app"]) for (const machine of [undefined, "", " ", "0", "machine"]) for (const alloc of [undefined, "", " ", "0", "alloc"]) {
@@ -118,11 +125,11 @@ function assertHeadConsumers({ env, hostSignals, pathExists }, _optional = {}) {
   const permissions = resolveAssistantCliPermissions({ isOwner: true, env, settings: { enabled: true } }, options);
   assert.equal(permissions.enabled, expected.fullCliAccess);
   assert.deepEqual(permissions.capabilities, Object.fromEntries([
-    "shell", "fileWrite", "subagents", "userSettings", "web", "workflows", "loginEnvironment",
-    // Personal MCP defaults on with the master since MCP-DEFAULT (2026-11-10, userMcpDefaultOn),
-    // superseding 4d39ba523's default-off; settings here carry no per-capability choice.
-    "userMcp",
+    // Owner 2026-11-10: personal MCP shares the master default; explicit OFF still wins.
+    "shell", "fileWrite", "subagents", "userSettings", "web", "workflows", "loginEnvironment", "userMcp",
   ].map(key => [key, expected.fullCliAccess])));
+  const explicitlyOff = resolveAssistantCliPermissions({ isOwner: true, env, settings: { enabled: true, capabilities: { userMcp: false } } }, options);
+  assert.equal(explicitlyOff.capabilities.userMcp, false, "an explicit personal MCP denial survives the master default");
   const deploymentSignals = detectDeploymentSignals({ env }, { ...options, pathExists });
   assert.deepEqual(deploymentSignals, expected.labels);
   assert.deepEqual(collectBootReadinessWarnings({ env,

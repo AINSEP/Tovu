@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { ensureSettingDefinitions, getEffective, ForbiddenError, InMemorySettingsRepo, ValueValidationFailedError, type SettingDefinitionRecord } from "@jini-ai/core/settings";
 import { readVisitorToolPolicy } from "../../../assistant/site/visitor-tool-settings.js";
-import { clear, resetNamespace, set, SETTINGS_WRITE_POLICIES, VISITOR_TOOLS_HOST } from "../settings-write-policies.js";
+import { clear, resetNamespace, refuseDedicatedSettingClear, refuseDedicatedSettingReset, set, SETTINGS_WRITE_POLICIES, VISITOR_TOOLS_HOST } from "../settings-write-policies.js";
 import { guardVisitorToolsRevision, readVisitorToolsRevision, readVisitorToolsSnapshot, writeVisitorTools, VisitorToolsRevisionConflictError } from "@jini-ai/cms/settings/site/visitor-tools-write";
 import { VISITOR_TOOLS_PERMISSION, VISITOR_TOOLS_SETTING } from "../../../contracts/site-assistant/visitor-tools.js";
 
@@ -140,6 +140,24 @@ test("aliases cannot bypass set, clear or namespace reset", async () => {
   await assert.rejects(clear({ deps: f.deps, input }), ForbiddenError);
   await assert.rejects(resetNamespace({ deps: f.deps, input, keysInNamespace: [input.key] }), ForbiddenError);
   assert.equal(await f.repo.maxRevisionSeq(), before);
+});
+
+test("the standalone clear and reset guards retain the host visitor-tools policy through aliases", async () => {
+  const f = await visitorSettingsFixture();
+  await f.write();
+  const canonical = (await f.repo.findActiveDefinition({ ...VISITOR_TOOLS_SETTING, workspaceId: ws }))!;
+  await f.repo.saveDefinition({ ...canonical, settingId: "standalone-visitor-alias", namespace: "site.legacy", key: "visitorPolicy",
+    status: "alias", aliasOfNamespace: "site.assistant", aliasOfKey: "visitor_tools" });
+  const before = await f.repo.maxRevisionSeq();
+  for (const coordinates of [VISITOR_TOOLS_SETTING, { namespace: "site.legacy", key: "visitorPolicy" }]) {
+    const input = { ...f.input, ...coordinates };
+    await assert.rejects(refuseDedicatedSettingClear({ repo: f.repo, input }), error => error instanceof ForbiddenError &&
+      error.message.includes("Change visitor tools through the visitor-tools management service."));
+    await assert.rejects(refuseDedicatedSettingReset({ repo: f.repo, input }), error => error instanceof ForbiddenError &&
+      error.message.includes("Change visitor tools through the visitor-tools management service."));
+  }
+  assert.equal(await f.repo.maxRevisionSeq(), before);
+  assert.deepEqual(await f.read(), { version: 1, tools: { list_categories: { mode: "off", limits: { perIpPerHour: 30, perSitePerDay: 1000 } } } });
 });
 
 test("stored JSON corruption, missing definitions, and repo failures all fail closed", async (t) => {

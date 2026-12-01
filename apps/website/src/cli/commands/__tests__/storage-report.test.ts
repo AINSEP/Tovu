@@ -171,3 +171,31 @@ test("an outside database with an unreadable sidecar keeps its size unknown in t
   assert.deepEqual(report.databases.map(db => db.category), ["chat-database"]);
   assert.equal(lines.at(-1), `  content-database kept outside this folder at ${contentDbPath}: unknown\n`);
 });
+
+test("migration copies require both the reserved prefix and database suffix", async t => {
+  const dir = await site(t);
+  for (const name of ["pre-migrations-not-a-database.txt", "unrelated.db", "almost-pre-migrations-copy.db"]) {
+    await writeFile(path.join(dir, "ops", name), "not a migration copy");
+  }
+  const locations = resolveSiteStorageLocations({ siteDir: dir, ...inSite(dir)({ dir }, { reserveIdentity: false }) });
+  assert.deepEqual(locations.paths.filter(location => location.category === "pre-migration-copies"), [
+    { category: "pre-migration-copies", path: path.join(dir, "ops", "pre-migrations-2026-11-01T00-00-00-000Z.db") },
+  ]);
+});
+
+test("the plain report includes every outside database sidecar in its displayed total", async t => {
+  const dir = await site(t);
+  const outside = await realpath(await mkdtemp(path.join(tmpdir(), "storage-report-sidecars-")));
+  t.after(() => rm(outside, { recursive: true, force: true }));
+  const contentDbPath = path.join(outside, "content.db");
+  await writeFile(contentDbPath, Buffer.alloc(1048576));
+  await writeFile(contentDbPath + "-wal", Buffer.alloc(2097152));
+  await writeFile(contentDbPath + "-shm", Buffer.alloc(3145728));
+  const lines: string[] = [];
+  const report = await runStorageReportCommand({
+    dir, measureSiteStorage, resolvePaths: () => ({ contentDbPath, chatDbPath: path.join(dir, "chat.db") }),
+    stdout: { write: chunk => lines.push(chunk) },
+  });
+  assert.deepEqual(report.elsewhere, [{ category: "content-database", path: contentDbPath, mainBytes: 1048576, walBytes: 2097152, shmBytes: 3145728 }]);
+  assert.equal(lines.at(-1), `  content-database kept outside this folder at ${contentDbPath}: 6.0 MB\n`);
+});

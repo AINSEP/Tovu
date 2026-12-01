@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { AdminLocalSiteState, AdminSitesSnapshot } from "@jini-ai/core/contracts/site/admin-sites";
 import { ApiError } from "@/lib/admin-http/request";
-import { liveImportAdminUrl, liveImportSiteName, useLiveImportSite } from "../hooks/use-live-import-site.hooks";
+import { liveImportAdminUrl, liveImportSiteName, useLiveImportSite, useWiredLiveImportSite } from "../hooks/use-live-import-site.hooks";
+import { defaultSitesPort } from "../hooks/sites-dependencies.hooks";
 import type { SitesPort } from "@jini-ai/admin/screens/sites/sites-port.hooks";
 
 /**
@@ -132,4 +133,66 @@ it("uses plain make-site copy when the create rejection has no server diagnostic
   expect(result.current.error).toBe("Couldn't make the new site.");
   expect(result.current.creating).toBe(false);
   expect(sites.opened).toEqual([]);
+});
+
+it("waits one second before re-reading a site started without a local management response", async () => {
+  vi.useFakeTimers();
+  const listSites = vi.fn()
+    .mockResolvedValueOnce(snapshot([]))
+    .mockResolvedValueOnce({ sites: [] })
+    .mockResolvedValueOnce(snapshot([], [local("example-com", { status: "running" })]));
+  const sites = port({ listSites, manageLocalSite: undefined });
+  const view = renderHook(() => useLiveImportSite({ port: sites, t }, { attempts: 2 }));
+  try {
+    let pending!: Promise<void>;
+    await act(async () => { pending = view.result.current.start("https://example.com"); });
+    expect(view.result.current.creating).toBe(true);
+    expect(listSites).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(999); });
+    expect(listSites).toHaveBeenCalledTimes(1);
+    expect(sites.opened).toEqual([]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(listSites).toHaveBeenCalledTimes(2);
+    expect(sites.opened).toEqual([]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); await pending; });
+    expect(sites.opened).toEqual(["https://localhost:3005/admin/import-export?tab=import&liveImport=https%3A%2F%2Fexample.com"]);
+    expect(view.result.current.creating).toBe(false);
+    expect(view.result.current.error).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    view.unmount();
+    vi.useRealTimers();
+  }
+});
+
+it("the wired live importer creates and starts the new site before opening its import tab", async () => {
+  const endpoint = "/api/admin/v1/workspaces/workspace-local/system/sites";
+  const requests: { url: string; method: string; body: unknown }[] = [];
+  const open = vi.spyOn(defaultSitesPort, "openSite").mockImplementation(() => {});
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    const body: unknown = init?.body === undefined ? undefined : JSON.parse(String(init.body));
+    const url = String(input);
+    requests.push({ url, method, body });
+    if (url === endpoint && method === "GET") return Response.json(snapshot(["example-com"]));
+    if (url === endpoint && method === "POST") return Response.json({ site: { name: "example-com-2", dir: "/sites/example-com-2", siteId: "new-2" } });
+    if (url === `${endpoint}/example-com-2/start` && method === "POST") return Response.json(local("example-com-2", { status: "running" }));
+    return Response.json({ error: "Unexpected live import request" }, { status: 404 });
+  });
+  const view = renderHook(() => useWiredLiveImportSite({ t }));
+  try {
+    await act(() => view.result.current.start(" https://example.com/about "));
+    expect(requests).toEqual([
+      { url: endpoint, method: "GET", body: undefined },
+      { url: endpoint, method: "POST", body: { name: "example-com-2" } },
+      { url: `${endpoint}/example-com-2/start`, method: "POST", body: { confirmed: true } },
+    ]);
+    expect(open).toHaveBeenCalledExactlyOnceWith({ url: "https://localhost:3005/admin/import-export?tab=import&liveImport=https%3A%2F%2Fexample.com%2Fabout" });
+    expect(view.result.current.error).toBeNull();
+    expect(view.result.current.creating).toBe(false);
+  } finally {
+    view.unmount();
+    open.mockRestore();
+    vi.unstubAllGlobals();
+  }
 });

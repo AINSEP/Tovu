@@ -362,6 +362,23 @@ test("G3 card: destructive tools get the danger-styled card with the stronger wa
   assert.ok(card.html.includes("Supabase marks this tool as destructive: it can delete or overwrite data, and that may not be undoable."));
 });
 
+for (const [approvalClass, action, danger] of [
+  ["publish", "publishes, unpublishes or deploys content", false],
+  ["trash", "moves data to Trash", true],
+  ["restore-over-existing", "restores over existing data", true],
+] as const) {
+  test(`G3 card: ${approvalClass} describes the actual CMS action and its danger level`, () => {
+    const spec = buildFederatedCallConfirmSpec({
+      toolId: "mcp__cms__action", remoteName: "action", connectionId: "cms", connectionLabel: "Editorial",
+      arguments: { id: "post-7" }, destructive: true, approvalClass, declaredAnnotations: undefined,
+      origin: undefined, description: "", inputSchema: {}, writeShapedInputs: [],
+    }, { offerAlways: true, offerChat: true });
+    assert.equal(spec.title, "Run action on Editorial?");
+    assert.equal(spec.danger, danger);
+    assert.equal(spec.warning, `This action ${action} in Editorial. Approval applies to this call only.`);
+  });
+}
+
 test("G3 card: a server-marked read-only tool runs with no card", async () => {
   const h = harness();
   const { pending, cards } = call(h, "list_tables", {});

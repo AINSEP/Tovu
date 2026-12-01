@@ -67,7 +67,7 @@ export function bindExecutableToolRegistration(required: AgentPluginExecutableRe
       surfaces: surfaces.map(({ plugin, descriptor }) => ({ pluginId: plugin.pluginId, descriptor })),
       handlersFor: (input) => admin.host.handlersFor(input),
       authorize: async ({ context }) => {
-        if (context.workspaceId !== workspaceId || !context.principalId) throw new Error('Admin surface caller is unavailable.');
+        if (context.workspaceId !== workspaceId) throw new Error('Admin surface caller is unavailable.');
         await requireToolPermission({ authorize, workspaceId, principalId: context.principalId, permission: ADMIN_SURFACE_ACTION_PERMISSION });
         // Re-read the trust gate after the human's confirmation, just as the screen action route does.
         const latest = await admin.source.list({ workspaceId });

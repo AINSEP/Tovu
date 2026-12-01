@@ -2778,6 +2778,43 @@ test('tab Keep running rejects untrusted senders and untracked sites', t => {
   assert.equal(h.lifecycle.has({ siteId: h.siteDir }), false);
 });
 
+test('Keep running rejects a destroyed sender even when the shell predicate accepts it', (t) => {
+  const deps = baseDeps();
+  const siteDir = '/sites/destroyed-sender';
+  trackSite({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, siteDir });
+  const handlers = new Map<string, Parameters<ProjectIpcDeps['ipcMain']['handle']>[1]>();
+  const lifecycle = registerSiteIpcHandlers({ ...deps, isPresenceShell: () => true,
+    ipcMain: { handle: (channel, handler) => { handlers.set(channel, handler); } },
+  } as ProjectIpcDeps, { now: () => 0, schedule: () => () => {} });
+  t.after(() => { lifecycle.dispose(); fs.rmSync(path.dirname(deps.projectsPath), { recursive: true, force: true }); });
+  const sender = { isDestroyed: () => true, getURL: () => 'file:///desktop/index.html' };
+  assert.throws(() => handlers.get(SITE_IPC_CHANNELS.keepRunning)!({ sender }, { id: siteDir }), {
+    name: 'Error', message: 'Keep running is only available from the desktop window.',
+  });
+  assert.equal(lifecycle.has({ siteId: siteDir }), false);
+  handlers.get(SITE_IPC_CHANNELS.keepRunning)!({ sender: { ...sender, isDestroyed: () => false } }, { id: siteDir });
+  assert.equal(lifecycle.has({ siteId: siteDir }), true, 'the same trusted sender can keep the site awake while alive');
+});
+
+test('Keep running rejects absent or non-string IDs without granting background presence', (t) => {
+  const deps = baseDeps();
+  const siteDir = '/sites/payload-guard';
+  trackSite({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, siteDir });
+  const handlers = new Map<string, Parameters<ProjectIpcDeps['ipcMain']['handle']>[1]>();
+  const lifecycle = registerSiteIpcHandlers({ ...deps, isPresenceShell: () => true,
+    ipcMain: { handle: (channel, handler) => { handlers.set(channel, handler); } },
+  } as ProjectIpcDeps, { now: () => 0, schedule: () => () => {} });
+  t.after(() => { lifecycle.dispose(); fs.rmSync(path.dirname(deps.projectsPath), { recursive: true, force: true }); });
+  const sender = { isDestroyed: () => false, getURL: () => 'file:///desktop/index.html' };
+  const keepRunning = handlers.get(SITE_IPC_CHANNELS.keepRunning)!;
+  for (const input of [undefined, null, {}, { id: null }, { id: 7 }, { id: [] }, { id: {} }]) {
+    assert.throws(() => keepRunning({ sender }, input), { name: 'Error', message: 'Keep running needs a tracked site.' });
+    assert.equal(lifecycle.has({ siteId: siteDir }), false);
+  }
+  keepRunning({ sender }, { id: siteDir });
+  assert.equal(lifecycle.has({ siteId: siteDir }), true);
+});
+
 
 test('tab Keep running survives automatic RSS restart but manual Start releases it', async t => {
   const h = b2LifecycleHarness(t);

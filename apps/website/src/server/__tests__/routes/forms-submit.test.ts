@@ -303,10 +303,13 @@ test("POST /forms/:slug/submit: AC-13 — a honeypot-tripped request returns the
   assert.equal(limited.status, 429);
   assert.equal(limited.headers.get("retry-after"), "60");
   assert.equal((await limited.json()).code, "FORMS_RATE_LIMIT_EXCEEDED");
-  // Why: the fixture's IPv4 listener supplies this same source-IP key to the route.
+  // Reuse the socket-derived address: a dual-stack listener can record an IPv4-mapped IPv6 IP.
+  const humans = (await submissionRepo.listByDefinition({ workspaceId: WORKSPACE_ID, formDefinitionId: "def-1", limit: 10 })).items;
+  assert.equal(humans.length, 4);
+  assert.ok(humans[0]?.sourceIp);
   // Reach the same domain limiter directly after network admission is exhausted. The bot
   // consumed no per-form allowance: the fifth human succeeds and only the sixth is refused.
-  const input = { workspaceId: WORKSPACE_ID, slug: "contact", sourceIp: "127.0.0.1", body: { name: "Fifth visitor" } };
+  const input = { workspaceId: WORKSPACE_ID, slug: "contact", sourceIp: humans[0].sourceIp, body: { name: "Fifth visitor" } };
   assert.deepEqual(await submitForm({ deps: submitFormDeps, input }), { status: "accepted" });
   await assert.rejects(submitForm({ deps: submitFormDeps, input: { ...input, body: { name: "Sixth visitor" } } }), FormRateLimitExceededError);
   assert.equal((await submissionRepo.listByDefinition({ workspaceId: WORKSPACE_ID, formDefinitionId: "def-1", limit: 10 })).items.length, 5);

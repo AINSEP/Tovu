@@ -77,8 +77,7 @@ export function createLogBuffer(required: CreateLogBufferRequired, optional: Cre
   const listeners = new Set<(entry: ServerLogEntry) => void>();
 
   function dropOldest(): void {
-    const oldest = items[head];
-    if (!oldest) throw new Error("server log buffer has no oldest entry to drop");
+    const oldest = items[head]!;
     bytes -= oldest.message.length;
     head += 1;
     // Compact once the dead prefix outweighs the live part, keeping memory bounded.

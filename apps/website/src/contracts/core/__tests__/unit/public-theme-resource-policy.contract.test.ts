@@ -64,3 +64,16 @@ test('W7 embeds name the exact provider, watch fallback and native form authorin
   assert.doesNotMatch(PAGE_HTML_CONTRACT, /if no suitable form exists yet, say so/, "a requested form can be authored through native tools");
   assert.match(PAGE_HTML_CONTRACT, /no sandbox loosening/, "Preview preserves its sandbox");
 });
+
+test('page authoring guidance states the gallery limits and accessible rendering contract', () => {
+  const gallery = PAGE_HTML_CONTRACT.split('. Legacy Gallery compatibility:')[1];
+  assert.equal(typeof gallery, 'string');
+  assert.match(gallery!, /"type":"gallery","images":\[\{"mediaId":"asset-1","alt":"Description","caption":"Optional caption"\}\],"layout":"grid","columns":3/);
+  assert.match(gallery!, /Use 1-50 images, each with exactly one `mediaId` or HTTP\(S\) `src`/);
+  assert.match(gallery!, /Supply `alt` for every image \(empty string only for decorative images\)/);
+  assert.match(gallery!, /`layout` is `grid\|carousel\|masonry`, `columns` is an integer 2-6/);
+  assert.match(gallery!, /`aspectRatio` may be a positive ratio such as `16\/9`/);
+  assert.match(gallery!, /carousel uses native CSS scroll-snap/);
+  assert.match(gallery!, /`lightbox` is an optional boolean enhancement hint; it requires theme script support/);
+  assert.match(gallery!, /Style the `jini-gallery` and `jini-gallery-item` classes with theme CSS; do not add data-kui animations/);
+});

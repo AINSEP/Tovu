@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { JSDOM } from "jsdom";
+import { getEventListeners } from "node:events";
 
 import type { ChatMessage } from "@jini-ai/chat/core";
 import type { RunHandlers, StartRunInput } from "@jini-ai/chat/react";
 import type { AgentEvent } from "@jini-ai/core/contracts/site/chat-core";
 
-import { createSiteAssistantTransport } from "../site-assistant-transport";
+import { createSiteAssistantTransport, resolvePageHeadersForTurn } from "../site-assistant-transport";
 import { createSiteVanillaArgs } from "../vanilla-host";
 
 /**
@@ -265,6 +266,40 @@ describe("visitor AG-UI transport", () => {
     assert.deepEqual(saved[0]![1]!.events, run.events);
   });
 
+  it("rejects malformed page deliveries without poisoning the next valid invocation", { timeout: 3_000 }, async () => {
+    const delivered: unknown[] = [];
+    const frontend = {
+      headers: async () => ({}), finish: () => {},
+      acceptBrowserInvocation: (value: unknown) => { delivered.push(value); },
+    };
+    const server = controlledServer();
+    const run = makeHandlers();
+    await createSiteAssistantTransport({}, { fetch: server.fetch, frontend }).startRun(baseInput([userMessage("open docs")]), run.handlers);
+    await flush();
+    server.answer();
+    server.send(server.started());
+    const valid = { runId: "logical-run", invocationId: "bad", capabilityId: "page.navigate", input: { page: "docs" } };
+    const invalid: unknown[] = [null, [], 7, { ...valid, invocationId: "other" },
+      { ...valid, runId: 7 }, { ...valid, capabilityId: 7 },
+      { ...valid, input: null }, { ...valid, input: [] }, { ...valid, input: "docs" }];
+    invalid.forEach((value, index) => {
+      const id = `bad-${index}`;
+      const payload = value !== null && typeof value === "object" && !Array.isArray(value)
+        ? { ...value, invocationId: index === 3 ? "other" : id } : value;
+      server.send(toolStart(id) + toolArgs(id, JSON.stringify(payload)) + toolEnd(id));
+    });
+    server.send(toolStart("valid") + toolArgs("valid", actionArgs("valid")) + toolEnd("valid")
+      + text("Here are the docs.") + server.finished());
+    server.close();
+    await run.donePromise;
+    assert.deepEqual(delivered, [{ runId: "logical-run", action: {
+      invocationId: "valid", capabilityId: "open-page", input: { path: "/docs" },
+    } }]);
+    assert.deepEqual(run.events, [{ kind: "text", text: "Here are the docs." }]);
+    assert.deepEqual(run.errors, []);
+    assert.equal(run.doneCount(), 1);
+  });
+
   // Sheet C refusal witness, rerun against the AG-UI request: refusal behavior is unchanged.
   for (const mode of ["React transport", "vanilla host"]) {
     it(`${mode}: malformed envelopes and body I/O settle once with private evidence`, async () => {
@@ -303,4 +338,54 @@ describe("visitor AG-UI transport", () => {
       } finally { dom.window.close(); }
     });
   }
+});
+
+it("page header resolution bypasses unavailable or already-aborted frontends", { timeout: 3_000 }, async () => {
+  const abort = new AbortController();
+  abort.abort();
+  const reads: unknown[] = [];
+  const frontend = {
+    headers: async (input: unknown) => { reads.push(input); return { "x-frontend-tab": "stale" }; },
+    finish: () => {}, acceptBrowserInvocation: () => {},
+  };
+  assert.deepEqual(await resolvePageHeadersForTurn({ frontend: undefined, signal: new AbortController().signal }), {});
+  assert.deepEqual(await resolvePageHeadersForTurn({ frontend, signal: abort.signal }), {});
+  assert.deepEqual(reads, []);
+  assert.deepEqual(getEventListeners(abort.signal, "abort"), []);
+});
+
+it("page header resolution removes its abort listener after success or a failed attachment", { timeout: 3_000 }, async () => {
+  for (const failure of [undefined, new Error("attach failed"), "attach failed"]) {
+    const { signal } = new AbortController();
+    const reads: unknown[] = [];
+    const headers = { "x-frontend-tab": "live", "x-frontend-bind-token": "bound" };
+    const frontend = {
+      headers: async (input: unknown) => { reads.push(input); if (failure !== undefined) throw failure; return headers; },
+      finish: () => {}, acceptBrowserInvocation: () => {},
+    };
+    const result = await resolvePageHeadersForTurn({ frontend, signal });
+    assert.deepEqual(reads, [{ signal }]);
+    assert.deepEqual(result, failure === undefined ? headers : {});
+    assert.deepEqual(getEventListeners(signal, "abort"), []);
+  }
+});
+
+it("Stop releases a pending page-header lookup and discards its late credentials", { timeout: 3_000 }, async () => {
+  const controller = new AbortController();
+  let release!: (headers: Record<string, string>) => void;
+  const pending = new Promise<Record<string, string>>(resolve => { release = resolve; });
+  const reads: unknown[] = [];
+  const frontend = {
+    headers: (input: unknown) => { reads.push(input); return pending; },
+    finish: () => {}, acceptBrowserInvocation: () => {},
+  };
+  const resolved = resolvePageHeadersForTurn({ frontend, signal: controller.signal });
+  assert.equal(getEventListeners(controller.signal, "abort").length, 1);
+  controller.abort();
+  assert.deepEqual(await resolved, {});
+  assert.deepEqual(reads, [{ signal: controller.signal }]);
+  assert.deepEqual(getEventListeners(controller.signal, "abort"), []);
+  release({ "x-frontend-tab": "late" });
+  await pending;
+  assert.deepEqual(await resolved, {});
 });

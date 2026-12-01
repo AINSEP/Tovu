@@ -10,10 +10,15 @@ import type { PinnedPeer } from "@jini-ai/core/contracts/runtime";
 import { createRateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
 import { htmlToMarkdown, readWebFetchInput, UNTRUSTED_NOTICE, type WebFetchEvent } from "@jini-ai/platform/web";
 import { WEB_FETCH_PER_HOST } from "../policy.js";
-import { fetchWebPage, WEB_FETCH_USER_AGENT, type WebFetchPorts } from "../web-page.js";
+import { fetchWebPage, WEB_FETCH_PER_HOST as PUBLIC_WEB_FETCH_PER_HOST, WEB_FETCH_USER_AGENT, type WebFetchPorts } from "../web-page.js";
 
 const NOW = Date.parse("2026-10-08T12:00:00.000Z");
 type Reply = HttpResponse | ((request: HttpRequest) => Promise<HttpResponse>);
+
+test("both fetch entry points preserve a 60-second, 30-request host policy with no burst allowance", () => {
+  assert.deepEqual(WEB_FETCH_PER_HOST, { windowSeconds: 60, max: 30, burst: 0 });
+  assert.deepEqual(PUBLIC_WEB_FETCH_PER_HOST, { windowSeconds: 60, max: 30, burst: 0 });
+});
 
 function harness({ dns = {}, replies = {} }: { dns?: Record<string, string[] | Error>; replies?: Record<string, Reply> } = {}) {
   const sent: Array<{ request: HttpRequest; peer: PinnedPeer }> = [];

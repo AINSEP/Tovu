@@ -151,3 +151,24 @@ test("an empty snapshot is the empty report and touches nothing", async () => {
   assert.equal(Object.isFrozen(EMPTY_IMPORT), true);
   assert.deepEqual(f.events, []);
 });
+
+test("a matching entry with no decrypted payload is already imported without a write", async () => {
+  const entry = legacy({ payload: null });
+  const f = target({ rows: [row(entry)], stored: { deploy: null } });
+  assert.deepEqual(await importLegacyKeys({ snapshot: snapshot([entry]), target: f.target }, { apply: true }), {
+    applied: false, items: [{ id: "deploy", label: "Deployment key", kind: "vendor", provider: "vercel", status: "already-imported" }], pending: [],
+  });
+  assert.deepEqual(f.gets, [{ id: "deploy", kind: "vendor", ownerKey: "tovu", binding: null, workspaceId: "project", principalId: null }]);
+  assert.deepEqual(f.puts, []);
+  assert.deepEqual(f.events, []);
+});
+
+test("destinations for entries absent from the import are excluded from both grants and revocations", async () => {
+  const f = target();
+  const report = await importLegacyKeys({ target: f.target, snapshot: snapshot([legacy()], {
+    grants: [{ entryId: "other", consumerId: "/sites/other" }],
+    revocations: [{ entryId: "other", consumerId: "/sites/other" }, { entryId: "deploy", consumerId: "/sites/kept" }],
+  }) });
+  assert.deepEqual(report.pending, [{ entryId: "deploy", site: "/sites/kept", reason: "revoked-copy" }]);
+  assert.deepEqual(f.puts, []);
+});

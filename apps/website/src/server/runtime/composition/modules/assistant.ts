@@ -82,7 +82,7 @@ import type { ServerModuleHandle } from "./types.js";
 import { randomUUID } from "node:crypto";
 import { ownerChatAcceptanceFor, sanitizeBrowserRunContext } from "./assistant-run-acceptance.js";
 import { assistantRunFinalizerFor } from "./run-finalizer/shared.js";
-import type { DurableRun, DurableRunHead, DurableRunPoll } from "@jini-ai/chat/server/durable-runs";
+import type { DurableRunHead, DurableRunPoll } from "@jini-ai/chat/server/durable-runs";
 import { RunSlotBusyError } from "@jini-ai/chat/store/runtime";
 import type { AdminAgUiApprovals } from "#src/assistant/admin-ag-ui-approvals";
 
@@ -158,9 +158,6 @@ async function proxyRunStart(req: Request, res: Response, daemon: DaemonCallOpti
     return;
   }
 
-  if (!isPlainObject(parsed)) {
-    res.status(400).json({ error: "'contextRef' must be a JSON-encoded object", code: "VALIDATION_ERROR" }); return;
-  }
   // Recovery session choices and the routine marker are server decisions, never client-controlled
   // fields; stripped here so the non-durable proxy fallback below cannot forward them either.
   const decoded = sanitizeBrowserRunContext({ decoded: parsed }, {});
@@ -214,14 +211,18 @@ export async function activateFrontendDaemon({ req, res }: { req: Request; res: 
   res.sendStatus(204);
 }
 
-async function ownedDurableRun({ req, res, deps }: { req: Request; res: Response; deps: AssistantRouteDeps }, _optional = {}): Promise<DurableRunHead | null> {
+/** Keep the store that proved ownership with its run across recovery/cancellation awaits. */
+type OwnedDurableRun = { run: DurableRunHead; store: NonNullable<AssistantRouteDeps["chatRunLedger"]["durable"]> };
+
+async function ownedDurableRun({ req, res, deps }: { req: Request; res: Response; deps: AssistantRouteDeps }, _optional = {}): Promise<OwnedDurableRun | null> {
   const store = deps.chatRunLedger.durable;
   if (!store) return null;
   const principalId = getAuthedPrincipal(res).id;
   const messageId = req.method === "GET" ? req.query.messageId : (req.body as { messageId?: unknown } | undefined)?.messageId;
   const runId = req.params.runId;
   const run = typeof messageId === "string" ? await (store.head ?? store.load)({ messageId }, {}) : runId === undefined ? null : await store.find({ runId, principalId }, {});
-  return ownedRunOrNull({ run, principalId, workspaceId: deps.workspaceId });
+  const owned = ownedRunOrNull({ run, principalId, workspaceId: deps.workspaceId });
+  return owned ? { run: owned, store } : null;
 }
 
 function ownedRunOrNull({ run, principalId, workspaceId }: { run: DurableRunHead | null | undefined; principalId: string; workspaceId: string }, _optional = {}): DurableRunHead | null {
@@ -254,18 +255,18 @@ async function readDurableCheckpoint({ req, res, deps }: { req: Request; res: Re
     sendDurableCheckpoint({ res, result });
     return;
   }
-  const run = await ownedDurableRun({ req, res, deps }, {});
-  if (!run) { res.status(404).json({ error: "not found" }); return; }
+  const owned = await ownedDurableRun({ req, res, deps }, {});
+  if (!owned) { res.status(404).json({ error: "not found" }); return; }
+  const { run } = owned;
   res.json({ message: run.message, conversationId: run.conversationId });
 }
 
 async function recoverDurableRun({ req, res, deps }: { req: Request; res: Response; deps: AssistantRouteDeps }, _optional = {}): Promise<void> {
-  const run = await ownedDurableRun({ req, res, deps }, {});
-  if (!run) { res.status(404).json({ error: "not found" }); return; }
+  const owned = await ownedDurableRun({ req, res, deps }, {});
+  if (!owned) { res.status(404).json({ error: "not found" }); return; }
+  const { run, store } = owned;
   const finalizer = assistantRunFinalizerFor({ ledger: deps.chatRunLedger, tracker: deps.tracker, observability: deps.observability }, {});
   await finalizer.recover({ messageId: run.messageId, trigger: "browser" }, {});
-  const store = deps.chatRunLedger.durable;
-  if (!store) throw new Error("assistant recovery has no durable run store");
   const current = await (store.head ?? store.load)({ messageId: run.messageId }, {});
   if (!current) { res.status(404).json({ error: "not found" }); return; }
   res.json({ message: current.message, conversationId: current.conversationId });
@@ -275,27 +276,29 @@ async function cancelDurableRun(
   { req, res, deps, daemon }: { req: Request; res: Response; deps: AssistantRouteDeps; daemon: DaemonCallOptions },
   { approvals }: { approvals?: StopSettlesApprovals } = {},
 ): Promise<void> {
-  let run = await ownedDurableRun({ req, res, deps }, {});
-  if (!run) run = await cancelBeforeAcceptance({ req, res, deps }, {});
-  if (!run) { await proxyPassthrough(req, res, daemon); return; }
+  let owned = await ownedDurableRun({ req, res, deps }, {});
+  if (!owned) owned = await cancelBeforeAcceptance({ req, res, deps }, {});
+  if (!owned) { await proxyPassthrough(req, res, daemon); return; }
+  const { run, store } = owned;
   // A Stop owns every AG-UI approval this run parked, synchronously, before anything is awaited: a
   // racing resume either claimed first (its answer reaches the daemon, which this cancel then ends)
   // or finds nothing to claim. Never both.
   approvals?.settleAdminApprovalsOnStop({ owner: getAuthedPrincipal(res).id, daemonRunId: run.runId });
-  const store = deps.chatRunLedger.durable;
-  if (!store) throw new Error("assistant cancellation has no durable run store");
   await store.cancel({ runId: run.runId, reason: "user-stop" }, {});
   await assistantRunFinalizerFor({ ledger: deps.chatRunLedger, tracker: deps.tracker, observability: deps.observability }, {})
     .recover({ messageId: run.messageId, trigger: "browser" }, {});
   res.json({ run: { id: run.runId, state: "cancelled" } });
 }
 
-async function cancelBeforeAcceptance({ req, res, deps }: { req: Request; res: Response; deps: AssistantRouteDeps }, _optional = {}): Promise<DurableRun | null> {
+async function cancelBeforeAcceptance({ req, res, deps }: { req: Request; res: Response; deps: AssistantRouteDeps }, _optional = {}): Promise<OwnedDurableRun | null> {
   const body = (req.body ?? {}) as { messageId?: unknown; conversationId?: unknown };
   if (typeof body.messageId !== "string" || typeof body.conversationId !== "string") return null;
-  return deps.chatRunLedger.durable?.cancelPending({ messageId: body.messageId, conversationId: body.conversationId,
+  const store = deps.chatRunLedger.durable;
+  if (!store) return null;
+  const run = await store.cancelPending({ messageId: body.messageId, conversationId: body.conversationId,
     runId: randomUUID(), workspaceId: deps.workspaceId, principalId: getAuthedPrincipal(res).id, now: Date.now(),
-  }, {}) ?? null;
+  }, {});
+  return run ? { run, store } : null;
 }
 
 /**

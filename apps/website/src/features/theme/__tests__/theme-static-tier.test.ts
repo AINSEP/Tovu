@@ -248,3 +248,13 @@ test("a defaultMode listed in modes loads valid — the positive side of the sam
   assert.equal(theme.status, "valid");
   assert.equal(theme.manifest.defaultMode, "light");
 });
+
+test("a defaultMode without any declared modes is invalid and names the empty mode list", t => {
+  const dir = makeStaticThemeDir({ "pages/index.html": "<html></html>" }, "static", { defaultMode: "light" });
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const theme = loadTheme({ themeDir: dir, id: "t", source: "site" });
+  assert.equal(theme.status, "invalid");
+  assert.deepEqual(theme.errors, ["theme.json defaultMode 'light' is not listed in modes []"]);
+  assert.equal(theme.manifest.defaultMode, "light");
+  assert.equal(theme.manifest.modes, undefined);
+});

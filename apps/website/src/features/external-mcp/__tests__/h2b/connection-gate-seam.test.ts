@@ -18,6 +18,7 @@ import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import type { OAuthProviderDescriptor } from "@jini-ai/oauth";
 import { InMemoryExternalMcpServerRepo } from "../../external-mcp-store.memory.js";
 import { saveExternalMcpServer } from "../../external-mcp-store.js";
+import { ExternalMcpConnectionRevokedError } from "../../external-mcp-revocation.js";
 import { hostedMcpSignInLink } from "../../../api-connections/browser-binding.js";
 import {
   createExternalMcpConnectionGate,
@@ -141,6 +142,29 @@ test("row lookup failure: operator log gets the detail, the model gets only the 
   assert.ok(warnings[0]!.startsWith(`[external-mcp] '${SERVER}': federated tool call refused`) && warnings[0]!.includes(CANARY));
 });
 
+test("a non-Error row read failure is operator-logged and refuses the tool without exposing the detail", async t => {
+  const warnings: unknown[][] = [];
+  t.mock.method(console, "warn", (...args: unknown[]) => { warnings.push(args); });
+  const reads: unknown[] = [];
+  const gate = createExternalMcpConnectionGate({
+    workspaceId: WS,
+    repo: { findByServerId: async input => { reads.push(input); throw "connection storage offline"; } },
+    isPluginEnabled: async () => assert.fail("an unreadable row cannot authorize a plugin"),
+  });
+
+  await assert.rejects(gate(SERVER, {
+    remoteName: "search", declaredAnnotations: { readOnlyHint: true }, requiresWriteGrant: false,
+    origin: { kind: "roster", admissionRevision: "unused-on-read-failure" },
+  }), (error: unknown) => {
+    assert.ok(error instanceof ExternalMcpConnectionRevokedError);
+    assert.equal(error.code, "EXTERNAL_MCP_CONNECTION_REVOKED");
+    assert.equal(error.message, 'The assistant could not confirm that "docs" is still allowed, so this call was refused. Try again later.');
+    return true;
+  });
+  assert.deepEqual(reads, [{ workspaceId: WS, serverId: "docs" }]);
+  assert.deepEqual(warnings, [["[external-mcp] 'docs': federated tool call refused — its connection row could not be read (connection storage offline)"]]);
+});
+
 test("an enabled plugin missing an approval gets the Tovu access-review instruction", async () => {
   const f = await fixture({ plugin: "ext-c" });
   await f.repo.upsert({ ...f.row, oauthStatus: "connected" });
@@ -194,6 +218,20 @@ test("onConnected runs exactly once after the durable token write; its failure d
   assert.equal(calls, 1);
   assert.equal(warnings.length, 1);
 });
+
+for (const failure of [new Error("post-connect storage offline"), "post-connect storage offline"]) {
+  test(`a ${failure instanceof Error ? "standard Error" : "non-Error"} post-connect failure logs its message and keeps the saved authorization connected`, async t => {
+    const warnings: unknown[][] = [];
+    t.mock.method(console, "warn", (...args: unknown[]) => { warnings.push(args); });
+    const connected: string[] = [];
+
+    const { f } = await signInService(() => async serverId => { connected.push(serverId); throw failure; });
+
+    assert.deepEqual(connected, ["docs"]);
+    assert.equal((await f.repo.findByServerId({ workspaceId: WS, serverId: SERVER }))?.oauthStatus, "connected");
+    assert.deepEqual(warnings, [["[external-mcp] 'docs': post-connect step failed: post-connect storage offline"]]);
+  });
+}
 
 test("ONE reauth factory: the Tovu gate and the sign-in service throw the same class, code and retryability", async () => {
   assert.equal(tovuConnectionGateVocabulary.reauthRequired({ serverId: "x" }).constructor, ExternalMcpReauthRequiredError);

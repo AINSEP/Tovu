@@ -233,3 +233,68 @@ for (const code of ["ENOENT", "EACCES"]) test(`archive open ${code} keeps a priv
   });
   assert.deepEqual(h.workspace.registry({}).list({}), []);
 });
+
+test("local import formats zero, one and multiple credential warnings and writes one default stdout reply", async t => {
+  const h = await importFixture(t);
+  const principalId = "local-operator";
+  const uploaded = await h.backend.upload({ principalId, archive: h.archive });
+  const staged = await h.backend.importBackup({ principalId, source: { uploadId: uploaded.uploadId } });
+  const output: string[] = [];
+  const writeThrough = process.stdout.write.bind(process.stdout) as (chunk: unknown) => boolean;
+  t.mock.method(process.stdout, "write", (chunk: unknown) => {
+    if (typeof chunk !== "string") return writeThrough(chunk);
+    output.push(chunk);
+    return true;
+  });
+  const source = { url: "https://share.fixture.test/site.tovu.zip" };
+  const signal = new AbortController().signal;
+  for (const count of [0, 1, 2]) {
+    const calls: unknown[] = [];
+    const backend: SiteImportBackend = { ...h.backend,
+      importBackup: async (required, optional) => { calls.push(["import", required, optional]); return staged; },
+      completeOwner: async (required, optional) => {
+        calls.push(["owner", required, optional]);
+        return { ...staged, status: "ready", newSiteName: "recipient", newSiteId: "recipient-id",
+          warnings: count === 1 ? ["Existing policy notice."] : undefined,
+          credentialWarnings: Array.from({ length: count }, () => ({ path: "themes/site/key.js", kind: "provider key shape" })),
+        };
+      },
+    };
+    const result = await runImportLocalCommand({}, { workspace: h.workspace, backend, signal,
+      readRequest: async () => JSON.stringify(source), mintOwnerPassword: () => "private-owner-password",
+    });
+    const expected = { dir: path.join(h.workspace.home({}), "recipient"), name: "recipient", siteId: "recipient-id",
+      warnings: count === 0 ? [] : count === 1 ? ["Existing policy notice.", "1 imported item looks like saved credentials. Check them before publishing."]
+        : ["2 imported items look like saved credentials. Check them before publishing."],
+    };
+    assert.deepEqual(result, expected);
+    assert.equal(output.length, count + 1);
+    assert.equal(output[count], `${JSON.stringify(expected)}\n`);
+    assert.deepEqual(calls, [
+      ["import", { principalId, source }, { signal }],
+      ["owner", { principalId, importId: staged.importId, adminPassword: "private-owner-password" }, { signal }],
+    ]);
+  }
+});
+
+test("tidy propagates unexpected errors unchanged and emits no success reply", async t => {
+  const h = await importFixture(t);
+  for (const failure of [new Error("unexpected importer failure"), "non-error failure"]) {
+    const output: string[] = [];
+    const backend: SiteImportBackend = { ...h.backend, tidy: async () => { throw failure; } };
+    await assert.rejects(runImportLocalCommand({}, { workspace: h.workspace, backend,
+      readRequest: async () => '{"tidy":true}', writeStdout: line => { output.push(line); },
+    }), error => error === failure);
+    assert.deepEqual(output, []);
+  }
+});
+
+test("malformed and non-object local requests have a fixed refusal without reflecting stdin", async () => {
+  for (const text of ['{"file":"private-canary"', "null", "[]", '"private-canary"', "0", "true"]) {
+    const output: string[] = [];
+    await assert.rejects(runImportLocalCommand({}, {
+      readRequest: async () => text, writeStdout: line => { output.push(line); },
+    }), { name: "ValidationError", message: "import-local: stdin must contain one JSON request object." });
+    assert.deepEqual(output, []);
+  }
+});

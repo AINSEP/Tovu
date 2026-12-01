@@ -86,6 +86,7 @@ test("frozen fixture [postgres]: replayed sealed bytes open, refresh under the l
     : { status: 400, json: { error: "invalid_grant" } } });
   assert.equal(await h.service.tokenResolver.resolveAccessToken({ serverId: FROZEN_SERVERS.oauth }), REFRESHED.accessToken);
   assert.equal(h.server.requests.length, 1);
+  // Refresh updates only runtime OAuth state, preserving the operator's roster configuration.
   assert.deepEqual(nonZero(h.io.repo), { findByServerId: 4, releaseOAuthRefreshLease: 1, tryClaimOAuthRefreshLease: 1, updateOAuthRuntime: 1 });
   assert.deepEqual(nonZero(h.io.sealer), { open: 4, seal: 1 });
   const common = { workspaceId: FROZEN_WORKSPACE, enabled: true, writeAllowedToolNames: "", principalId: "principal-frozen" };

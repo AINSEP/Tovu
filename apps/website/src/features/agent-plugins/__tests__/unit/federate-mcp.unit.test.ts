@@ -524,8 +524,8 @@ test("provisionAgentPluginMcpServers: a per-server existence-read rejection is r
   assert.deepEqual(result.provisioned, ["beta"], "a rejected lookup for alpha must not stop beta from being created");
   assert.equal(result.failed.length, 1);
   assert.equal(result.failed[0]?.serverKey, "alpha");
-  // Store exceptions can carry credentials; the outward failure keeps the class, not raw text.
-  assert.equal(result.failed[0]?.reason, "the MCP server row could not be saved (Error)");
+  // Native error text is private; the result exposes the failed operation and error class.
+  assert.deepEqual(result.failed, [{ serverKey: "alpha", reason: "the MCP server row could not be saved (Error)" }]);
   assert.doesNotMatch(JSON.stringify(result), /transient lookup failure/);
 
   const views = await listExternalMcpServerViews({ deps: { repo: deps.repo }, workspaceId: "ws-1" });
@@ -554,7 +554,7 @@ test("provisioning reports created, recognized, adopted, refused, and failed ser
   assert.deepEqual(result.adopted, ["adopted"]);
   assert.deepEqual(result.failed.map(({ serverKey }) => serverKey), ["refused", "broken"]);
   assert.match(result.failed[0]!.reason, /refusing to rebind/);
-  assert.equal(result.failed[1]!.reason, "the MCP server row could not be saved (Error)");
+  assert.deepEqual(result.failed[1], { serverKey: "broken", reason: "the MCP server row could not be saved (Error)" });
   assert.deepEqual(result.skipped.map(({ serverKey }) => serverKey), ["local"]);
 });
 

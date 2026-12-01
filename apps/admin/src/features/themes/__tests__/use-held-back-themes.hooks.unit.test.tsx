@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@/__tests__/fetch-query-render";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { heldBackThemesApi, type HeldBackTheme } from "../api/held-back-themes-api";
+import { heldBackThemesApi, type HeldBackCheckResult, type HeldBackTheme } from "../api/held-back-themes-api";
 import { createFakeHeldBackThemesPort, defaultHeldBackThemesPort, heldBackApiError } from "../hooks/held-back-themes-dependencies.hooks";
 import { heldBackFailure } from "../held-back-themes-failure";
 import { useHeldBackThemes, useWiredHeldBackThemes } from "../hooks/use-held-back-themes.hooks";
@@ -66,6 +66,45 @@ describe("heldBackFailure — code to plain words", () => {
 });
 
 describe("useHeldBackThemes — restore refusals", () => {
+  it.each([
+    { label: "a digest", patch: { digest: null } },
+    { label: "an approval plan", patch: { approval: null } },
+    { label: "a free destination name", patch: { nameTaken: true } },
+  ] satisfies { label: string; patch: Partial<HeldBackCheckResult> }[])("requires $label before asking for restoration approval", async ({ patch }) => {
+    const checked: HeldBackCheckResult = {
+      themeId: "static/foo", passes: true, problems: [], digest: "checked-digest", nameTaken: false,
+      approval: { planId: "checked-plan", planHash: "checked-hash" }, ...patch,
+    };
+    const port = createFakeHeldBackThemesPort({ themes: [FOO], checkResults: { "static/foo": checked } });
+    const approve = vi.spyOn(port, "approveRestore");
+    const restore = vi.spyOn(port, "restore");
+    const view = await loaded(port);
+    await act(() => view.result.current.check({ themeId: "static/foo" }));
+    expect(view.result.current.rows["static/foo"].check).toEqual(checked);
+    let pending!: Promise<void>;
+    act(() => { pending = view.result.current.requestRestore({ themeId: "static/foo" }); });
+    expect(view.result.current.dialog.open).toBe(false);
+    expect(approve).not.toHaveBeenCalled();
+    expect(restore).not.toHaveBeenCalled();
+    await pending;
+    expect(view.result.current.themes).toEqual([FOO]);
+  });
+
+  it("leaves the theme held back when approval supplies no confirmation token", async () => {
+    const port = createFakeHeldBackThemesPort({ themes: [FOO] });
+    vi.spyOn(port, "approveRestore").mockResolvedValue({ approved: false });
+    const restore = vi.spyOn(port, "restore");
+    const view = await loaded(port);
+    await checkAndConfirm(view);
+    expect(restore).toHaveBeenCalledExactlyOnceWith({ themeId: "static/foo", approvedDigest: "digest-static/foo", confirmationToken: "" });
+    expect(view.result.current.rows["static/foo"]).toMatchObject({
+      phase: "idle", check: null, failure: { message: "Restoring needs your approval. Check the theme, then confirm again." },
+    });
+    expect(view.result.current.themes).toEqual([FOO]);
+    expect(view.onRestored).not.toHaveBeenCalled();
+    expect(await port.list()).toEqual({ themes: [FOO], chosenThemeHeldBack: null });
+  });
+
   it("CHANGED_SINCE_CHECK says check again, forgets the stale check, and does not retry", async () => {
     const view = await loaded();
     const restore = vi.spyOn(view.port, "restore").mockRejectedValueOnce(heldBackApiError({ status: 409, code: "CHANGED_SINCE_CHECK", message: "x" }));

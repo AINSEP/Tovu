@@ -6,6 +6,19 @@ import { loadSiteAssistantState, saveSiteAssistantState } from '../session-store
 const { SiteAssistantWidget } = await import('../SiteAssistantWidget');
 const { ChatSurfacesProvider } = await import('@jini-ai/chat/react');
 const { chatSurfaces } = await import('../jini-surfaces');
+const { McpUiHost } = await import('@jini-ai/ui/mcp-ui');
+const { DEFAULT_INTERACTIVE_UI_REGISTRY } = await import('@jini-ai/ui/interactive-ui');
+const { buildA2uiCatalogFromRegistry } = await import('@jini-ai/ui/a2ui');
+const { getAgentModelContext } = await import('@jini-ai/agentic/dom');
+
+test('the visitor chat surface bindings select the shared UI hosts, registry, catalog builder and page probe', () => {
+  assert.deepEqual(chatSurfaces, {
+    mcpUi: { Host: McpUiHost },
+    interactiveUi: { defaultRegistry: DEFAULT_INTERACTIVE_UI_REGISTRY },
+    a2ui: { catalogFromRegistry: buildA2uiCatalogFromRegistry },
+    page: { getModelContext: getAgentModelContext },
+  });
+});
 
 for (const restored of [false, true]) test(`public widget dialog: ${restored ? 'restored thread' : 'empty greeting'}`, async () => {
   const { dom, restore } = installDom({ html: '<input id="page"><div id="tovu-site-assistant-root"></div>' },

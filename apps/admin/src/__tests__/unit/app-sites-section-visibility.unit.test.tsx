@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, waitFor, within } from "@testing-library/react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { render, renderHook } from "@/__tests__/chat-surfaces-render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -435,5 +436,17 @@ it("waits for availability when the browser denies access to window.localStorage
     expect(result.current).toBe("available");
   } finally {
     storage.mockRestore();
+  }
+});
+
+it("renders an unknown Sites row without browser storage during server rendering", () => {
+  function SiteRow(_required: Record<string, never>) {
+    return <p role="status">{useSidebarSiteSection("unknown")}</p>;
+  }
+  vi.stubGlobal("window", undefined);
+  try {
+    expect(renderToStaticMarkup(<SiteRow />)).toBe('<p role="status">unknown</p>');
+  } finally {
+    vi.unstubAllGlobals();
   }
 });

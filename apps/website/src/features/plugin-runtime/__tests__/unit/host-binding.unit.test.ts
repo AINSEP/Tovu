@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm, readdir } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import type { PluginManifest } from "@jini-ai/plugins/host";
+import { PLUGIN_MANIFEST_FILENAME, type PluginManifest } from "@jini-ai/plugins/host";
 import { createPluginModuleImporter, createPluginModuleSnapshotLifecycle, PluginSnapshotIntegrityError } from "@jini-ai/plugins/host/node";
+import { forceRemove } from "../../../agent-plugins/__tests__/fixtures/force-remove.js";
 import { pluginHostBinding } from "../../host-binding.js";
 import { TOVU_SITE_PLUGIN_MANIFEST_READ } from "../../site-plugin-vocabulary.js";
 
@@ -15,31 +16,34 @@ const manifest: PluginManifest = {
   engine: 1, tier: "tier-3", capabilities: [], hooks: [], fields: [], integrity: {},
 };
 
-test("site import retains verified helpers and refuses changed bytes before evaluation", async (t) => {
-  const root = await mkdtemp(path.join(tmpdir(), "tovu-plugin-host-binding-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const packageRoot = path.join(root, "plugins", manifest.id, manifest.version);
-  await mkdir(path.join(packageRoot, "server"), { recursive: true });
-  const modulePath = path.join(packageRoot, "server", "index.mjs");
-  await writeFile(modulePath, 'import { value } from "../helper.mjs"; export default { value };');
-  const helper = path.join(packageRoot, "helper.mjs");
-  await writeFile(helper, 'export const value = "reviewed";');
-  const pinned = { ...manifest, integrity: {
-    "server/index.mjs": await pluginHostBinding.verifyDigest({ absoluteFilePath: modulePath }),
-    "helper.mjs": await pluginHostBinding.verifyDigest({ absoluteFilePath: helper }),
-  } };
-  await writeFile(path.join(packageRoot, "tovu.plugin.json"), JSON.stringify(pinned));
-  // The package carries Tovu's legacy tovu.plugin.json; Jini skips it only when the host names that alias, as runtime activation does.
-  const importer = createPluginModuleImporter({ manifest: pinned, source: "site" }, TOVU_SITE_PLUGIN_MANIFEST_READ);
-  const input = { plugin: { pluginId: manifest.id, packageRoot }, modulePath };
-  assert.deepEqual(await importer(input), { exported: { value: "reviewed" } });
-  await writeFile(helper, 'export const value = "swapped";');
-  await assert.rejects(importer(input), PluginSnapshotIntegrityError);
-});
+for (const filename of [PLUGIN_MANIFEST_FILENAME, "tovu.plugin.json"]) {
+  test(`site import retains verified helpers and refuses changed bytes before evaluation (${filename})`, async (t) => {
+    const root = await mkdtemp(path.join(tmpdir(), "tovu-plugin-host-binding-"));
+    t.after(() => forceRemove(root));
+    const packageRoot = path.join(root, "plugins", manifest.id, manifest.version);
+    await mkdir(path.join(packageRoot, "server"), { recursive: true });
+    const modulePath = path.join(packageRoot, "server", "index.mjs");
+    await writeFile(modulePath, 'import { value } from "../helper.mjs"; export default { value };');
+    const helper = path.join(packageRoot, "helper.mjs");
+    await writeFile(helper, 'export const value = "reviewed";');
+    const pinned = { ...manifest, integrity: {
+      "server/index.mjs": await pluginHostBinding.verifyDigest({ absoluteFilePath: modulePath }),
+      "helper.mjs": await pluginHostBinding.verifyDigest({ absoluteFilePath: helper }),
+    } };
+    await writeFile(path.join(packageRoot, filename), JSON.stringify(pinned));
+    // The default manifest is recognized directly; the legacy spelling needs Tovu's alias policy.
+    const importer = createPluginModuleImporter({ manifest: pinned, source: "site" },
+      filename === "tovu.plugin.json" ? TOVU_SITE_PLUGIN_MANIFEST_READ : {});
+    const input = { plugin: { pluginId: manifest.id, packageRoot }, modulePath };
+    assert.deepEqual(await importer(input), { exported: { value: "reviewed" } });
+    await writeFile(helper, 'export const value = "swapped";');
+    await assert.rejects(importer(input), PluginSnapshotIntegrityError);
+  });
+}
 
 test("the runtime owner retains a site's late dynamic imports until host disposal", async (t) => {
   const root = await mkdtemp(path.join(tmpdir(), "tovu-plugin-snapshot-lifecycle-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => forceRemove(root));
   const packageRoot = path.join(root, "plugins", manifest.id, manifest.version);
   await mkdir(path.join(packageRoot, "server"), { recursive: true });
   const modulePath = path.join(packageRoot, "server", "index.mjs");

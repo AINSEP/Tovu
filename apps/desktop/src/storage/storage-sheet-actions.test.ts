@@ -30,7 +30,7 @@ function harness({ operations = ["report", "move", "clean"] as StorageOperation[
   };
   const actions = bindStorageSheetActions(deps);
   const id = itemIds.issue({ senderId: 1, kind: "site", target: { kind: "site", dir: "/sites/a", label: "Site A" } });
-  return { actions, cli, http, id };
+  return { actions, cli, http, id, itemIds, deps };
 }
 
 test("T-18.7 no capability means no buttons", async () => {
@@ -211,4 +211,144 @@ test("a confirmation acted on while that site's job runs is kept without asking 
   }
   assert.deepEqual(await first, { state: "done" });
   assert.equal(cli.length, 1);
+});
+
+test("preview refuses unknown, foreign-sender and folder IDs before contacting any effect port", async () => {
+  const h = harness();
+  const folderId = h.itemIds.issue({ senderId: 1, kind: "folder", target: { kind: "folder", dir: "/sites/old", label: "Old" } });
+  const probes: string[] = [];
+  const actions = bindStorageSheetActions({ ...h.deps,
+    capabilities: async () => { probes.push("capabilities"); return { state: "unknown" }; },
+    runningLease: async () => { probes.push("lease"); return "stopped"; },
+    confirm: async () => { probes.push("confirm"); return true; },
+  });
+  for (const input of [
+    { senderId: 1, id: "unknown", action: "clean" as const },
+    { senderId: 2, id: h.id, action: "clean" as const },
+    { senderId: 1, id: folderId, action: "clean" as const },
+  ]) assert.deepEqual(await actions.preview(input), { state: "relist" });
+  assert.deepEqual(probes, []);
+  assert.deepEqual([h.cli, h.http], [[], []]);
+});
+
+test("relisting revokes a staged confirmation without a dialog or a Compact job", async () => {
+  const h = harness({ operations: ["compact"] });
+  const prompts: unknown[] = [];
+  const actions = bindStorageSheetActions({ ...h.deps, confirm: async (input) => { prompts.push(input); return true; } });
+  const shown = await actions.preview({ senderId: 1, id: h.id, action: "compact" });
+  assert.equal(shown.state, "ready");
+  assert.ok(shown.state === "ready");
+  h.itemIds.reset({ senderId: 1 });
+  assert.deepEqual(await actions.act({ senderId: 1, confirmationId: shown.confirmationId }), { state: "relist" });
+  assert.deepEqual(prompts, []);
+  assert.deepEqual([h.cli, h.http], [[], []]);
+});
+
+test("a foreign sender cannot approve a staged action and the attempted confirmation cannot be replayed", async () => {
+  const h = harness({ operations: ["compact"] });
+  const prompts: unknown[] = [];
+  const actions = bindStorageSheetActions({ ...h.deps, confirm: async (input) => { prompts.push(input); return true; } });
+  const shown = await actions.preview({ senderId: 1, id: h.id, action: "compact" });
+  assert.ok(shown.state === "ready");
+  assert.deepEqual(await actions.act({ senderId: 2, confirmationId: shown.confirmationId }), { state: "relist" });
+  assert.deepEqual(await actions.act({ senderId: 1, confirmationId: shown.confirmationId }), { state: "relist" });
+  assert.deepEqual(prompts, []);
+  assert.deepEqual([h.cli, h.http], [[], []]);
+});
+
+for (const phase of ["preview", "apply"] as const) {
+  test(`a Clean CLI launch failure at ${phase} never reports success or uses owner HTTP`, async () => {
+    const h = harness();
+    const calls: unknown[] = [];
+    const prompts: unknown[] = [];
+    const actions = bindStorageSheetActions({ ...h.deps,
+      runCli: async (input) => {
+        calls.push(input);
+        return phase === "apply" && calls.length === 1
+          ? { state: "exited", code: 0, stdout: "{}" } : { state: "failed" };
+      },
+      confirm: async (input) => { prompts.push(input); return true; },
+    });
+    const shown = await actions.preview({ senderId: 1, id: h.id, action: "clean" });
+    if (phase === "preview") {
+      assert.deepEqual(shown, { state: "relist" });
+      assert.deepEqual(prompts, []);
+      assert.deepEqual(calls, [{ cliArgs: ["storage", "clean", "/sites/a", "--json"] }]);
+    } else {
+      assert.ok(shown.state === "ready");
+      assert.deepEqual(await actions.act({ senderId: 1, confirmationId: shown.confirmationId }), { state: "kept", reason: "in-use" });
+      assert.deepEqual(prompts, [{ action: "clean", label: "Site A" }]);
+      assert.deepEqual(calls, [
+        { cliArgs: ["storage", "clean", "/sites/a", "--json"] },
+        { cliArgs: ["storage", "clean", "/sites/a", "--apply", "--json"] },
+      ]);
+    }
+    assert.deepEqual(h.http, []);
+  });
+}
+
+test("a rejected Compact job releases its site slot so a fresh confirmation can retry", async () => {
+  const h = harness({ operations: ["compact"] });
+  const failure = new Error("CLI transport disconnected");
+  const calls: unknown[] = [];
+  const prompts: unknown[] = [];
+  const actions = bindStorageSheetActions({ ...h.deps,
+    runCli: async (input) => {
+      calls.push(input);
+      if (calls.length === 1) throw failure;
+      return { state: "exited", code: 0, stdout: "{}" };
+    },
+    confirm: async (input) => { prompts.push(input); return true; },
+  });
+  const first = await actions.preview({ senderId: 1, id: h.id, action: "compact" });
+  assert.ok(first.state === "ready");
+  await assert.rejects(actions.act({ senderId: 1, confirmationId: first.confirmationId }), failure);
+  const retry = await actions.preview({ senderId: 1, id: h.id, action: "compact" });
+  assert.ok(retry.state === "ready");
+  assert.deepEqual(await actions.act({ senderId: 1, confirmationId: retry.confirmationId }), { state: "done" });
+  assert.deepEqual(calls, [
+    { cliArgs: ["storage", "compact", "/sites/a", "--json"] },
+    { cliArgs: ["storage", "compact", "/sites/a", "--json"] },
+  ]);
+  assert.deepEqual(prompts, [{ action: "compact", label: "Site A" }, { action: "compact", label: "Site A" }]);
+  assert.deepEqual(h.http, []);
+});
+
+test("a still-live confirmation cannot authorize Compact after its listed item expires", async () => {
+  const h = harness({ operations: ["compact"] });
+  let sequence = 0;
+  let now = 0;
+  const itemIds = createStorageItemIds<StorageTarget>({ randomId: () => `ttl-${++sequence}`, now: () => now }, { itemTtlMs: 10 });
+  const id = itemIds.issue({ senderId: 1, kind: "site", target: { kind: "site", dir: "/sites/a", label: "Site A" } });
+  const prompts: unknown[] = [];
+  const actions = bindStorageSheetActions({ ...h.deps, itemIds, confirm: async (input) => { prompts.push(input); return true; } });
+  now = 9;
+  const shown = await actions.preview({ senderId: 1, id, action: "compact" });
+  assert.ok(shown.state === "ready");
+  now = 10;
+  assert.deepEqual(await actions.act({ senderId: 1, confirmationId: shown.confirmationId }), { state: "relist" });
+  assert.deepEqual(prompts, []);
+  assert.deepEqual([h.cli, h.http], [[], []]);
+  assert.equal(itemIds.spendConfirmation({ senderId: 1, confirmationId: shown.confirmationId }), undefined, "even this refused confirmation is spent");
+});
+
+test("an inconsistent item kind cannot offer Clean, even when the opaque ID was issued as a site", async () => {
+  const h = harness();
+  const id = h.itemIds.issue({ senderId: 1, kind: "site", target: { kind: "folder", dir: "/sites/dismissed", label: "Dismissed" } });
+  assert.deepEqual(await h.actions.preview({ senderId: 1, id, action: "clean" }), { state: "relist" });
+  assert.deepEqual([h.cli, h.http], [[], []]);
+});
+
+test("a site target repointed after preview cannot authorize Compact on its replacement folder", async () => {
+  const h = harness({ operations: ["compact"] });
+  const target = { kind: "site" as const, dir: "/sites/original", label: "Original" };
+  const id = h.itemIds.issue({ senderId: 1, kind: "site", target });
+  const prompts: unknown[] = [];
+  const actions = bindStorageSheetActions({ ...h.deps, confirm: async (input) => { prompts.push(input); return true; } });
+  const shown = await actions.preview({ senderId: 1, id, action: "compact" });
+  assert.ok(shown.state === "ready");
+  target.dir = "/sites/replacement";
+  assert.deepEqual(await actions.act({ senderId: 1, confirmationId: shown.confirmationId }), { state: "relist" });
+  assert.deepEqual(prompts, []);
+  assert.deepEqual([h.cli, h.http], [[], []]);
 });

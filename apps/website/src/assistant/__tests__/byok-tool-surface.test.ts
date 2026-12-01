@@ -982,6 +982,13 @@ test("BYOK federation: installExtensions: false leaves federation undefined and 
   assert.deepEqual(await s.awaitFederation({ timeoutMs: 1000 }), { settled: true });
 });
 
+test("a surface with extensions disabled reports no federation admissions or failures", async () => {
+  const s = surface();
+  assert.deepEqual(await s.readFederationAdmissions({}), { connections: [], configFailures: [] });
+  assert.deepEqual(await s.readFederationAdmissions({}), { connections: [], configFailures: [] });
+  assert.equal(s.readExternalMcpToolNames({ serverId: "echo-server", admissionRevision: "never-admitted" }), null);
+});
+
 /**
  * @file Regression tests for commit 3e87d71c5 ("still connecting" vs "unknown tool") — see
  * `ADS-memory/.local-artifacts/handoffs/2026-09-24-mcp-connect-ux.md`'s "NOT DONE — regression

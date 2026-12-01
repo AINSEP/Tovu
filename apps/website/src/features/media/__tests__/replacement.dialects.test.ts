@@ -3,6 +3,7 @@ import test from "node:test";
 import { eachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 import { SqlMediaRepo, SqlAssetBlobRepo, SqlAssetRenditionRepo, SqlMediaContentTypeStore } from "#src/platform/db/repos/media-repo";
 import type { MediaFileReplacementInput, MediaRecord } from "@jini-ai/cms/media";
+import { MediaConflictError } from "@jini-ai/cms/media";
 
 const workspaceId = "replacement-workspace";
 const prior: MediaRecord = { id: "photo", workspaceId, kind: "media", originalFilename: "original.jpg", createdBy: "creator",
@@ -16,7 +17,7 @@ const input: MediaFileReplacementInput = { workspaceId, id: "photo", ifVersion: 
     height: 200, cssClass: "new-class", htmlAttributes: 'loading="lazy"', status: "active" } };
 
 for (const dialect of eachDialect({ tables: ["media", "media_slug_history", "asset_blobs", "asset_renditions"], make: kernel => ({
-  repo: new SqlMediaRepo(kernel), blobs: new SqlAssetBlobRepo(kernel), renditions: new SqlAssetRenditionRepo(kernel), types: new SqlMediaContentTypeStore(kernel),
+  kernel, repo: new SqlMediaRepo(kernel), blobs: new SqlAssetBlobRepo(kernel), renditions: new SqlAssetRenditionRepo(kernel), types: new SqlMediaContentTypeStore(kernel),
 }) })) {
   async function fixture() {
     const f = dialect.make();
@@ -46,6 +47,30 @@ for (const dialect of eachDialect({ tables: ["media", "media_slug_history", "ass
     assert.deepEqual(await f.repo.findById({ workspaceId, id: "photo" }), prior);
     assert.equal((await f.types.getMany({ workspaceId, sha256s: [input.sha256] })).size, 0);
     assert.deepEqual((await f.renditions.listByAsset({ workspaceId, assetId: "photo" })).map(row => row.id), ["preview"]);
+  });
+
+  test(`[${dialect.name}] stale metadata cannot restore replaced bytes or alter slug history`, async t => {
+    const f = await fixture();
+    if (dialect.dialect === "sqlite") t.after(() => f.kernel.close());
+    assert.deepEqual(await f.repo.replaceFileIfVersion(input), { applied: true });
+    const expected = { ...prior, ...input.metadata,
+      source: { sha256: input.sha256, contentType: "image/jpeg", provenance: { kind: "upload" } },
+      version: 4, updatedAt: input.updatedAt };
+    assert.deepEqual(await f.repo.findById({ workspaceId, id: "photo" }), expected);
+
+    await assert.rejects(f.repo.save({ ...prior, slug: "late-rename", caption: "Stale draft caption",
+      updatedAt: "2026-11-05T00:00:00.000Z", version: 5 }), (error: unknown) => {
+      assert.ok(error instanceof MediaConflictError);
+      assert.equal(error.message, "media file changed before metadata could be saved");
+      return true;
+    });
+
+    assert.deepEqual(await f.repo.findById({ workspaceId, id: "photo" }), expected);
+    assert.deepEqual(await f.repo.listRetiredSlugs({ workspaceId, mediaId: "photo" }), ["before"]);
+    assert.equal(await f.repo.findBySlug({ workspaceId, slug: "late-rename" }), null);
+    assert.deepEqual((await f.renditions.listByAsset({ workspaceId, assetId: "photo" }))
+      .map(row => [row.transformName, row.storageKey]), [["original", "new-blob"]]);
+    assert.equal((await f.types.getMany({ workspaceId, sha256s: [input.sha256] })).get(input.sha256), "image/jpeg");
   });
 
   test(`[${dialect.name}] failed original insertion rolls back source, metadata, type, slug history and invalidation`, async () => {

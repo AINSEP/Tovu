@@ -63,3 +63,26 @@ test("real keys in the current prompt are still caught and still get the card no
     assert.ok(parseRunStartContextRef({ contextRef: contextRef }).prompt.includes(note));
   }
 });
+
+test("a clean current userPrompt prevents a secret in transcript prompt from becoming a new paste signal", () => {
+  const secret = "sk-" + "A1b2C3d4E5f6G7h8I9j0";
+  const envelope = { prompt: `Earlier: ${secret}`, userPrompt: "Continue the layout", principalId: "owner", secretRedacted: false };
+  const contextRef = JSON.stringify(envelope);
+  const sanitized = redactAdminRunContextRef({ contextRef });
+  assert.deepEqual(JSON.parse(sanitized), {
+    prompt: "Earlier: [token removed]", userPrompt: "Continue the layout", principalId: "owner", secretRedacted: false,
+  });
+  assert.equal(redactAdminRunContextRef({ contextRef: sanitized }), sanitized);
+});
+
+test("a credential in the current userPrompt sets the paste signal and sanitizes every durable text field", () => {
+  const secret = "sk-" + "A1b2C3d4E5f6G7h8I9j0";
+  const sanitized = redactAdminRunContextRef({ contextRef: JSON.stringify({
+    prompt: `Transcript ${secret}`, userPrompt: `Use ${secret}`, coldStartContext: `History ${secret}`, principalId: "owner",
+  }) });
+  assert.deepEqual(JSON.parse(sanitized), {
+    prompt: "Transcript [token removed]", userPrompt: "Use [token removed]", coldStartContext: "History [token removed]",
+    principalId: "owner", secretRedacted: true,
+  });
+  assert.equal(redactAdminRunContextRef({ contextRef: sanitized }), sanitized);
+});

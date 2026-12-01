@@ -179,6 +179,27 @@ test("guarded stream rejects growth after length is advertised, even below the c
   }), refused("file 'clip.mp4' grew beyond its 4-byte descriptor length"));
 });
 
+test("a guarded stream preserves binary bytes at the cap and returns the consumer's result", async t => {
+  const { rootPath } = fixture(t);
+  fs.writeFileSync(path.join(rootPath, "clip.mp4"), Buffer.from([0, 255, 19, 128, 10]));
+  const received: Buffer[] = [];
+  let deliveries = 0;
+
+  const result = await files.withLocalStream({
+    rootPath, relativePath: "clip.mp4", maxBytes: 5,
+    consume: async ({ length, chunks }) => {
+      deliveries++;
+      assert.equal(length, 5);
+      for await (const chunk of chunks) received.push(Buffer.from(chunk));
+      return "stored-upload-23";
+    },
+  });
+
+  assert.equal(deliveries, 1);
+  assert.deepEqual(Buffer.concat(received), Buffer.from([0, 255, 19, 128, 10]));
+  assert.equal(result, "stored-upload-23");
+});
+
 test("an abort during a guarded stream reaches the consumer as the original abort reason", async (t) => {
   const { rootPath } = fixture(t);
   fs.writeFileSync(path.join(rootPath, "clip.mp4"), Buffer.from([0, 255]));

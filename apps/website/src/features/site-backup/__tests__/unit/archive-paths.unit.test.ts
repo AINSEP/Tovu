@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { runtimeToArchivePath, archiveToRuntimePath, archiveCodeUnit, OVERRIDES_UNIT } from "../../archive-paths.js";
+import { runtimeToArchivePath, archiveToRuntimePath, archiveCodeUnit, editedArchiveWarnings, keptOffArchiveWarnings, OVERRIDES_UNIT } from "../../archive-paths.js";
 import { excludedSharePath } from "../../share-file-policy.js";
 test("theme tiers and original tiers round-trip from each staged manifest", () => {
   const files = new Map([["themes/roast/theme.json", Buffer.from('{"tier":"static"}')], ["themes/__originals__/roast/theme.json", Buffer.from('{"tier":"static"}')]]);
@@ -49,4 +49,16 @@ test("a folder name never makes a site plugin version: the mapping and the priva
     assert.equal(runtimeToArchivePath({ path: `plugins/demo/package/${folder}/index.js` }), `plugins/demo/package/${folder}/index.js`, folder);
     assert.equal(excludedSharePath({ path: `plugins/demo/package/${folder}/data/help.md` }), false, folder);
   }
+});
+
+test("edited-unit notices deduplicate, sort and retain a readable fallback for an unknown extension family", () => {
+  assert.deepEqual(editedArchiveWarnings({ units: ["themes/zeta", "widgets/clock", "themes/alpha", "widgets/clock"] }), [
+    "Theme 'alpha' was edited. It was imported and kept switched off.",
+    "Theme 'zeta' was edited. It was imported and kept switched off.",
+    "Extension 'clock' was edited. It was imported and kept switched off.",
+  ]);
+  assert.deepEqual(keptOffArchiveWarnings({ units: ["widgets/clock", "themes/__overrides__", "widgets/clock"] }), [
+    "Theme overrides aren't code this Tovu recognises. They were imported and kept switched off.",
+    "Extension 'clock' isn't code this Tovu recognises. It was imported and kept switched off.",
+  ]);
 });

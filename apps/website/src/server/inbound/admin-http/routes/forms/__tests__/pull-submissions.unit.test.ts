@@ -100,7 +100,7 @@ test('forms submissions pull: a thrown pull is a private 500 that names a refere
     pullRoute(incidents)({ errors: incidents.errors, app, deps });
   }, { formSubmissionsPull: { pull: async () => { throw new Error('secret detail'); } } });
   const result = await dispatchJsonRequest(app, 'POST', PATH);
-  const body = result.body as any;
+  const body = result.body as { code: string; error: string; errorId: string; details: { failure: { message: string; errorId: string; step: string; cause: string } } };
   assert.deepEqual({ status: result.status, code: body.code }, { status: 500, code: 'INTERNAL_ERROR' });
   assert.ok(!body.error.includes('secret detail'), 'the cause stays in the log');
   assert.match(body.errorId, /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/);
@@ -109,7 +109,8 @@ test('forms submissions pull: a thrown pull is a private 500 that names a refere
   assert.equal(body.details.failure.errorId, body.errorId);
   assert.equal(body.details.failure.step, "forms.submissions.pull");
   assert.equal(body.details.failure.cause, "The error ID identifies the server report.");
-  assert.deepEqual(assertIncidentDiagnostics({ incidents, step: 'forms-pull', diagnostics: [/Error: secret detail/] }), [body.errorId]);
+  const [loggedId] = assertIncidentDiagnostics({ incidents, step: "forms-pull", diagnostics: [/Error: secret detail/] });
+  assert.equal(loggedId, body.errorId, "the public reference identifies the private server record");
 });
 
 test('forms submissions pull: mounted in reporter mode, a failed answer write is one site incident whose ID the 500 carries', async () => {

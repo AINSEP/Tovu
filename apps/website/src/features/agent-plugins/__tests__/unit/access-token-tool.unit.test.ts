@@ -1,7 +1,7 @@
 import { mcpTestPort, credentialTestPort } from "../fixtures/connection-service-ports.js";
 import { createTempSiteLayoutFixture, testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
 import { credentialSaveFixtureInput, credentialSaveFixtureRegistrations } from "../../../../__tests__/support/credential-save.js";
-import { requireTargetRow, resolveTarget, saveAgentPluginToken, saveStaticAccessToken } from "../../access-token-tool.js";
+import { requireTargetRow, resolveTarget, saveAgentPluginToken, saveStaticAccessToken, tovuTargetDeps } from "../../access-token-tool.js";
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import type { SurfaceEmitter, ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
@@ -125,6 +125,21 @@ async function setup(
 }
 
 type Env = Awaited<ReturnType<typeof setup>>;
+
+test("target dependencies read the MCP port lazily and retain one bound projection pair", async () => {
+  const f = await setup();
+  let reads = 0;
+  const routeDeps = { ...f.deps, get mcp() { reads += 1; return f.deps.mcp; } };
+  const bound = tovuTargetDeps(routeDeps);
+  assert.equal(reads, 0);
+  const first = bound.mcp;
+  assert.equal(reads, 1);
+  assert.equal(first.repo, f.repo);
+  assert.equal(first.saveServer, f.deps.mcp.saveServer);
+  assert.equal(bound.mcp, first);
+  assert.equal(reads, 1);
+  assert.equal((await first.repo.findByServerId({ workspaceId: WORKSPACE, serverId: "supabase" }))?.url, "https://mcp.supabase.com/mcp");
+});
 
 function call(registration: ToolRegistration | undefined, options: { input?: unknown; emitSurface?: SurfaceEmitter; signal?: AbortSignal } = {}) {
   assert.ok(registration, "tool must be wired");

@@ -102,6 +102,16 @@ test("post-previews see-more: an empty keyed batch leaves the marker's authored 
   assert.equal(html, LISTED_POST_PREVIEWS);
 });
 
+test("post-previews with no matching keyed batch use the plain bounded previews", (t) => {
+  const html = render(t, {
+    htmlOverride: LISTED_POST_PREVIEWS,
+    postPreviews: [PREVIEW, { ...PREVIEW, title: "Beyond limit", href: "/beyond-limit" }],
+    postPreviewBatches: new Map([[2, { items: [{ ...PREVIEW, title: "Other listing", href: "/other" }] }]]),
+  });
+  assert.equal(html,
+    `<body><div data-jini-listing="1" data-embed-config='{"type":"post-previews","limit":1}'>${PREVIEW_CARD}</div></body>`);
+});
+
 test("collection see-more: a built-in-layout listing resolves its listing-scoped key and drops the listing key from the marker element (the layout's own wrapper carries it)", (t) => {
   const html = render(t, {
     htmlOverride: `<div class="grid" data-jini-listing="1" data-embed-config='${COLLECTION_CONFIG}'>fallback</div>`,

@@ -403,9 +403,11 @@ test("update: an unexpected repo failure surfaces as the generic 500 (sendPostUp
   const { baseUrl, cookie } = await bootAuthenticated(app, t);
   const mediaId = await uploadAsOwner(baseUrl, cookie);
 
-  // A metadata edit is a compare-and-set write (Q-TB01-21), so the failing boundary is saveIfVersion.
+  // Metadata edits use the versioned write port, rather than the fixture seeding port.
   const originalSave = deps.mediaRepo.saveIfVersion.bind(deps.mediaRepo);
+  let failedWrites = 0;
   deps.mediaRepo.saveIfVersion = async () => {
+    failedWrites++;
     throw new Error("simulated media repo failure");
   };
   try {
@@ -415,6 +417,7 @@ test("update: an unexpected repo failure surfaces as the generic 500 (sendPostUp
       body: JSON.stringify({ caption: "will not persist" }),
     });
     assert.equal(res.status, 500);
+    assert.equal(failedWrites, 1, "the response must come from the injected versioned-write failure");
     assertAdminResponse({ actual: await res.json(), expected: { error: "internal error" } }, { failure: {"message":"The media item save could not be completed.","action":"Check whether your changes were saved before repeating the save. Copy details and report this problem.","step":"Save media item"} });
   } finally {
     deps.mediaRepo.saveIfVersion = originalSave;

@@ -31,6 +31,19 @@ describe("VisitorAssistantTabs", () => {
 });
 
 describe("visitor tools strings", () => {
+  it("preserves the exact source key set and interpolation placeholders in every locale", () => {
+    expect(VISITOR_TOOLS_KEYS).toContain("Default: {ip} per visitor/hour, {site} per site/day.");
+    expect(Object.keys(VISITOR_TOOLS_DICT).sort()).toEqual(Object.keys(AI_ASSISTANT_DICT).sort());
+    for (const [locale, dictionary] of Object.entries(VISITOR_TOOLS_DICT)) {
+      expect(Object.keys(dictionary).sort(), locale).toEqual([...VISITOR_TOOLS_KEYS].sort());
+      for (const key of VISITOR_TOOLS_KEYS) {
+        expect(dictionary[key].trim().length, `${locale}: ${key}`).toBeGreaterThan(0);
+        expect((dictionary[key].match(/\{[^{}]+\}/g) ?? []).sort(), `${locale}: ${key}`)
+          .toEqual((key.match(/\{[^{}]+\}/g) ?? []).sort());
+      }
+    }
+  });
+
   it("ship every key, non-empty, in all of the screen's locales", () => {
     expect(Object.keys(VISITOR_TOOLS_DICT).sort()).toEqual(Object.keys(AI_ASSISTANT_DICT).sort());
     for (const [locale, dict] of Object.entries(VISITOR_TOOLS_DICT)) {

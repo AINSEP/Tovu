@@ -93,10 +93,26 @@ test('U1: static mode keeps authored fallback and bundles deduplicated CSS and G
   assert.ok(head.includes('/exports/google-g.svg'));
 });
 
-test('U1: every bundled public export template passes the single CMS fragment validator', () => {
+// Runtime admission translates externalHosts into frameHosts and validates props before rendering.
+function bundledExportRuntime({ pluginId, pluginRoot, manifest }, _optional = {}) {
+  const parsedManifest = parseAgentPluginManifest({ value: manifest });
+  assert.equal(parsedManifest.ok, true, pluginId);
+  return createPluginExportRuntime({ workspaceId, source: {
+    list: async () => [{ ...parsedManifest.manifest, enabled: true,
+      plugin: { pluginId, packageRoot: pluginRoot.pathname } }],
+    readFile: async ({ filename }) => readFileSync(new URL(filename, pluginRoot), 'utf8'),
+    readAsset: async ({ filename }) => readFileSync(new URL(filename, pluginRoot), 'utf8'),
+  }, listProviders: async () => [{ id: 'google', pluginId: 'google-login' }] });
+}
+
+test('U1: every bundled public export template passes the single CMS fragment validator', async () => {
   const contentRoot = new URL('../../../agent-plugins/', import.meta.url);
   const contentIds = readdirSync(contentRoot, { withFileTypes: true }).filter(item => item.isDirectory()).map(item => item.name);
   let count = 0;
+  const propsByExport = {
+    'google-login/sign-in-button': { variant: 'light' },
+    'calendly/booking-calendar': { url: 'https://calendly.com/fixture' },
+  };
   // Bundled-only v1: a new export joins this contract check without an install-time CMS dependency.
   // Bundled = Tovu's content plugins plus every selected @jini-ai/agent-plugins/<id>.
   for (const pluginId of new Set([...contentIds, ...SELECTED_AGENT_PLUGIN_PACKAGES.keys()])) {
@@ -104,18 +120,24 @@ test('U1: every bundled public export template passes the single CMS fragment va
     let manifest;
     try { manifest = JSON.parse(readFileSync(new URL('plugin.json', pluginRoot), 'utf8')); }
     catch (error) { if (error.code === 'ENOENT') continue; throw error; }
-    for (const definition of Object.values(manifest.extensions?.jini?.exports ?? {})) {
+    for (const component of Object.keys(manifest.extensions?.jini?.exports ?? {})) {
       count += 1;
-      const host = Object.fromEntries(Object.keys(definition.hostLinks ?? {}).map(key => [key, '/fixture/start']));
-      host.assets = Object.fromEntries(Object.keys(definition.assets ?? {}).map(key => [key, '/fixture/mark.svg']));
-      // The manifest's declared frame hosts and scripts become the validator's allowances exactly as
-      // the export runtime maps them (calendly's booking iframe is admitted only through its frame host).
-      const allowances = { frameHosts: definition.externalHosts?.frame ?? [], scriptData: (definition.scripts?.length ?? 0) > 0 };
-      // Every declared URL prop gets a fixture on the export's own frame host (calendly's `url`).
+      // Validate the declared template with its host allowances as well as the admitted runtime fragment.
+      const declaration = manifest.extensions.jini.exports[component];
+      const host = Object.fromEntries(Object.keys(declaration.hostLinks ?? {}).map(key => [key, '/fixture/start']));
+      host.assets = Object.fromEntries(Object.keys(declaration.assets ?? {}).map(key => [key, '/fixture/mark.svg']));
+      const allowances = { frameHosts: declaration.externalHosts?.frame ?? [], scriptData: (declaration.scripts?.length ?? 0) > 0 };
       const urlFixture = `${allowances.frameHosts[0] ?? 'https://example.test'}/fixture`;
-      const props = { variant: 'light', ...Object.fromEntries((definition.urlProps ?? []).map(key => [key, urlFixture])) };
-      assert.doesNotThrow(() => fillPluginExportTemplate({ definition: { ...definition, ...allowances,
-        template: readFileSync(new URL(definition.template, pluginRoot), 'utf8'), props, host } }));
+      const templateProps = { variant: 'light', ...Object.fromEntries((declaration.urlProps ?? []).map(key => [key, urlFixture])) };
+      assert.doesNotThrow(() => fillPluginExportTemplate({ definition: { ...declaration, ...allowances,
+        template: readFileSync(new URL(declaration.template, pluginRoot), 'utf8'), props: templateProps, host } }));
+      const props = propsByExport[`${pluginId}/${component}`];
+      assert.ok(props, `${pluginId}/${component} needs valid fixture props`);
+      const runtime = bundledExportRuntime({ pluginId, pluginRoot, manifest });
+      const definition = await runtime.forRender({ mode: 'live' }).resolve({ workspaceId,
+        config: { type: 'plugin', plugin: manifest.extensions.jini.id, component, version: 1, props } });
+      assert.ok(definition, `${pluginId}/${component} must be admitted before validating its fragment`);
+      assert.doesNotThrow(() => fillPluginExportTemplate({ definition }), `${pluginId}/${component}`);
     }
   }
   assert.ok(count > 0);

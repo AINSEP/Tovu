@@ -22,6 +22,27 @@ import { closeHost, act, dom, openFirstSite, renderApp, settle, site } from './a
 // jsdom's visual clock keeps the process alive after the last test unless the window is closed.
 after(closeHost);
 
+test('App: confirming removal drops only the selected card and closes its open tab immediately', async (t) => {
+  const previousBridge = window.tovuRunner;
+  const removed: unknown[] = [];
+  const app = await renderApp(t, {
+    listSites: async () => [site({ id: 'a' }), site({ id: 'b' })],
+    deleteSite: async (input) => { removed.push(input); },
+  });
+  t.after(() => { window.tovuRunner = previousBridge; });
+  await openFirstSite(app);
+  assert.equal(app.byLabel({ label: 'Close Site a' })?.getAttribute('aria-label'), 'Close Site a');
+  await app.click({ el: app.byLabel({ label: 'Websites' }) });
+  await app.click({ el: app.byLabel({ label: 'More actions for Site a' }) });
+  await app.click({ el: app.byText({ text: 'Remove from Projects…' }) });
+  assert.equal(app.container.querySelector('.card__confirm')?.getAttribute('aria-label'), 'Remove Site a from Projects?');
+  assert.deepEqual(removed, [], 'asking for confirmation must not remove a site');
+  await app.click({ el: app.byText({ text: 'Remove' }) });
+  assert.deepEqual(removed, [{ id: 'a' }]);
+  assert.deepEqual(app.all({ selector: 'article.card .jini-site-card__name' }).map((node) => node.textContent), ['Site b']);
+  assert.equal(app.byLabel({ label: 'Close Site a' }), null);
+});
+
 test('Phase 3 actual shell screens and Create website button send only catalog IDs', async t => {
   const previous = window.tovuTelemetry;
   const payloads: unknown[] = [];

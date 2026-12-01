@@ -138,6 +138,33 @@ test('the card renders its description, warning, danger styling and custom cance
   assert.deepEqual(await pending, { confirmed: false, reason: 'declined' });
 });
 
+for (const omit of [false, true]) {
+  test(`access confirmation renders fixed grants and ${omit ? 'omits selected rows' : 'includes all rows by default'}`, async t => {
+    const h = harness(t);
+    const spec: HumanConfirmSpec = { ...h.spec,
+      notice: 'Review the fixed access changes.',
+      detailDisclosure: { label: 'More context', details: [{ label: 'Reason', value: 'Requested by the owner' }] },
+      access: { resources: [
+        { id: 'catalog', label: 'Catalog access', scope: { personId: 'operator-9', siteId: 'site-42' }, previous: 'catalog-read', proposed: 'catalog-write', revision: 'rev-1' },
+        { id: 'mail', label: 'Mail access', scope: { personId: 'operator-9' }, previous: 'mail-none', proposed: 'mail-send', revision: 'rev-2' },
+      ] },
+      ...(omit ? { accessRowsStatedInDetails: ['catalog'] } : {}),
+    };
+    const pending = requireHumanConfirm({ ctx: h.ctx, surfaces: { surfaceExchanges: h.store }, spec }, { emitSurface: h.emitSurface });
+    await turn();
+    assert.equal(h.emitted.length, 1);
+    const { resource } = h.emitted[0].payload as { resource: { resource: { text: string } } };
+    const html = resource.resource.text;
+    for (const text of ['Mail access', 'mail-none', 'mail-send', 'notes.txt', 'Review the fixed access changes.', 'More context', 'Requested by the owner']) {
+      assert.equal(html.includes(text), true, text);
+    }
+    for (const text of ['Catalog access', 'catalog-read', 'catalog-write']) assert.equal(html.includes(text), !omit, text);
+    assert.deepEqual(h.answer({ decision: 'confirm' }), { ok: true });
+    assert.deepEqual(await pending, { confirmed: true });
+    assert.equal(h.store.size(), 0);
+  });
+}
+
 for (const [reason, result] of [
   ['declined', { cancelled: true, note: 'The user cancelled. Nothing was changed.' }],
   ['expired', { cancelled: false, reason: 'expired', note: 'The user did not answer the confirmation dialog before it expired. Nothing was changed. Do not retry this action or reopen its confirmation automatically. Tell the user it expired and nothing changed, then wait for a new explicit request.' }],

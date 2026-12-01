@@ -210,6 +210,28 @@ test("real content.db: a .site-meta.json missing schemaVersion/schemaTag is trea
   }
 });
 
+for (const [field, invalid] of [
+  ["schemaVersion", { schemaVersion: "0", schemaTag: "known-first" }],
+  ["schemaTag", { schemaVersion: 0, schemaTag: 7 }],
+] as const) {
+  test(`a wrong-type ${field} alone invalidates the site stamp and uses the bundled identity`, async t => {
+    const entries = [{ idx: 0, when: 1000, tag: "known-first" }];
+    const { dir, dbPath, db } = migrateRealDb(entries);
+    t.after(() => { db.$client.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+    const { migrationsDir, journalPath } = buildSyntheticMigrationsFixture(entries);
+    t.after(() => fs.rmSync(migrationsDir, { recursive: true, force: true }));
+    writeSiteMeta(dir, invalid);
+    const adapter = new SqliteDatabaseIntrospectionAdapter({ db, dbPath, journalPath });
+
+    assert.deepEqual(await adapter.getSchemaState(), {
+      status: "in-sync", siteMeta: null, runtime: { version: 0, tag: "known-first" },
+    });
+    assert.deepEqual(await adapter.getHealth(), { canOpenDb: true, migrationsTableReadable: true, driftStatus: "in-sync" });
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, ".site-meta.json"), "utf8")), invalid,
+      "a diagnostic read must not repair or rewrite an invalid stamp");
+  });
+}
+
 test("real content.db: canOpenDb is false once the connection is closed", async () => {
   const { dir, dbPath, db } = openRealContentDb();
   const adapter = new SqliteDatabaseIntrospectionAdapter({ db, dbPath });

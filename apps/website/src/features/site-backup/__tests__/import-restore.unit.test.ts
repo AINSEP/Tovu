@@ -334,6 +334,22 @@ test("many kept-off pages share a bounded notice", async t => {
   assert.equal(notices.at(-1), "5 more pages hold their own code and were imported as drafts.");
 });
 
+test("page overflow notices distinguish one extra draft from two and preserve every drafted row", async t => {
+  for (const [count, expected] of [
+    [21, "1 more page holds its own code and was imported as a draft."],
+    [22, "2 more pages hold their own code and were imported as drafts."],
+  ] as const) {
+    const pages = Array.from({ length: count }, (_, index): PageRow => ({
+      title: `Overflow ${index}`, body_format: "html", body_html: "<script></script>", status: "published",
+    }));
+    const h = await restore(t, {}, { pages });
+    const notices = stagedImportWarnings({ root: h.root });
+    assert.equal(notices.length, 21);
+    assert.equal(notices.at(-1), expected);
+    assert.deepEqual(pageStatuses(h.dbPath), Object.fromEntries(pages.map(page => [page.title, "draft"])));
+  }
+});
+
 test("restore refuses to overwrite an existing database file", async t => {
   const h = harness(t);
   stageVerifiedImport({ themeChecks: THEME_PLACEMENT_CHECKS, root: h.root, verified: { warnings: [], modified: new Set(), plugins: [], trustedPlugins: [], name: "Copy", database: databaseBytes([]), files: new Map() } });

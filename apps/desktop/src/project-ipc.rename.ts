@@ -1,5 +1,5 @@
 import { duplicateSiteNameError } from "./site-name-policy.ts";
-import { siteNameError } from "./contracts/site-name.ts";
+import { isSiteName, SITE_NAME_ERROR } from "./contracts/site-name.ts";
 import { readTrackedSites } from "./tracked-sites.ts";
 import { readDirectoryIdentity } from "@jini-ai/platform/fs";
 import { type SiteRow, type ProjectIpcDeps, type RenameSiteInput } from "./project-ipc.types.ts";
@@ -37,11 +37,11 @@ function identityHasChanged(row: SiteRow): boolean {
 function acceptedNewSiteName({ requestedName, siteDir, deps }: {
   requestedName: unknown; siteDir: string; deps: Pick<ProjectIpcDeps, "projectsPath" | "readSiteName">;
 }, _options = {}): string {
-  const nameError = siteNameError({ name: requestedName });
-  if (nameError || typeof requestedName !== "string") throw new Error(nameError ?? "A site name is required to rename a website.");
-  const duplicateError = duplicateSiteNameError({ name: requestedName, names: otherSiteNames({ deps, siteDir }) });
+  const candidate = { name: requestedName };
+  if (!isSiteName(candidate)) throw new Error(SITE_NAME_ERROR);
+  const duplicateError = duplicateSiteNameError({ name: candidate.name, names: otherSiteNames({ deps, siteDir }) });
   if (duplicateError) throw new Error(duplicateError);
-  return requestedName;
+  return candidate.name;
 }
 
 /**

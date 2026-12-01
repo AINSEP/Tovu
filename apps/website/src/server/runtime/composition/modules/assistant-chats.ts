@@ -360,8 +360,7 @@ async function cancelUnfinishedRuns({ context, store, id }: { context: ChatsRout
 
 function deleteChatRoute(context: ChatsRouteContext): ChatRoute {
   return (req, res, next) => {
-    const id = req.params.id;
-    if (id === undefined) { res.status(404).json({ error: "not found" }); return; }
+    const id = req.params.id!;
     const store = storeFor({ deps: context.deps, res });
     cancelUnfinishedRuns({ context, store, id })
       .then(() => store.delete({ id }))
@@ -391,8 +390,7 @@ async function sendChatMessages({ store, id, req, res, next }: { store: ReturnTy
 
 function listChatMessagesRoute({ deps }: ChatsRouteContext): ChatRoute {
   return (req, res, next) => {
-    const id = req.params.id;
-    if (id === undefined) { res.status(404).json({ error: "not found" }); return; }
+    const id = req.params.id!;
     const store = storeFor({ deps, res });
     // Resolve the cheap validator before borrowing any raw history strings. Keep the version
     // read before the payload read: a racing write then invalidates the next refresh safely.
@@ -434,8 +432,7 @@ async function afterMessageSaved({ context, res, id, saved, message, store }: { 
 
 function saveChatMessageRoute(context: ChatsRouteContext): ChatRoute {
   return (req, res, next) => {
-    const { id, messageId } = req.params;
-    if (id === undefined || messageId === undefined) { res.status(404).json({ error: "not found" }); return; }
+    const { id, messageId } = req.params as { id: string; messageId: string };
     const parsed = parseSavedMessage({ body: bodyOf(req), messageId });
     if ("error" in parsed) {
       res.status(400).json({ error: parsed.error, code: "VALIDATION_ERROR" });

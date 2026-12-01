@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 
 import { computeDomainOutboxBackoffMs as computeOutboxBackoffMs } from "@jini-ai/infra/events/domain-outbox";
 import { InMemoryEventBus, InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
@@ -513,17 +513,8 @@ test("a publish that settles while the timeout is being recorded is still writte
   assert.equal((await outbox.claimPending({ batchSize: 10, nowIso: "2099-01-01T00:00:00.000Z" })).length, 0);
 });
 
-test("a late outcome that cannot be recorded is reported, not thrown as an unhandled rejection", async (t) => {
-  const unhandled: unknown[] = [];
-  const onUnhandled = (reason: unknown) => {
-    unhandled.push(reason);
-  };
-  process.on("unhandledRejection", onUnhandled);
-  t.after(() => {
-    process.off("unhandledRejection", onUnhandled);
-  });
-  const errors = t.mock.method(console, "error", () => {});
-
+/** A successful timeout record followed by failing late writes, without faulting the publish itself. */
+async function lateRecorderFailure({ t }: { t: TestContext }, _optional = {}) {
   const outbox = new InMemoryOutbox();
   const bus = new InMemoryEventBus();
   const gate = deferred();
@@ -549,15 +540,36 @@ test("a late outcome that cannot be recorded is reported, not thrown as an unhan
     },
   };
 
+  return { wrapped, bus, gate, nowIso };
+}
+
+test("a late outcome that cannot be recorded is reported, not thrown as an unhandled rejection", async (t) => {
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => {
+    unhandled.push(reason);
+  };
+  process.on("unhandledRejection", onUnhandled);
+  t.after(() => {
+    process.off("unhandledRejection", onUnhandled);
+  });
+  const errors = t.mock.method(console, "error", () => {});
+
+  const { wrapped, bus, gate, nowIso } = await lateRecorderFailure({ t });
+
   await processOutbox({ outbox: wrapped, bus, clock: { nowMs: () => Date.parse(nowIso) } }, { deliveryTimeoutMs: 20 });
   gate.resolve();
-  // Two lines: Jini's worker logs the delivery failure BEFORE writing the row (so a storage failure
-  // cannot leave it unlogged), then reports that the late outcome itself could not be recorded.
-  assert.ok(await waitFor(() => errors.mock.callCount() === 2), "the unrecordable late outcome was never reported");
+  const lateLine = '[outbox-worker] could not record the late outcome of outbox event "late.event" (evt-late)';
+  // A failed markDelivered logs its delivery failure before the late recorder also fails.
+  const lateReports = () => errors.mock.calls.filter(call => call.arguments[0] === lateLine);
+  assert.ok(await waitFor(() => lateReports().length === 1), "the unrecordable late outcome was never reported");
 
   assert.deepEqual(unhandled, []);
+  assert.equal(lateReports().length, 1);
+  assert.equal(lateReports()[0].arguments[0], lateLine);
+  assert.equal(lateReports()[0].arguments.at(-1), "Error");
+  assert.equal(errors.mock.callCount(), 2);
   assert.equal(errors.mock.calls[0].arguments[0], '[outbox-worker] delivery of outbox event "late.event" failed');
-  assert.equal(errors.mock.calls[1].arguments[0], '[outbox-worker] could not record the late outcome of outbox event "late.event" (evt-late)');
+  assert.equal(errors.mock.calls[1].arguments[0], lateLine);
 });
 
 test("a handler that rejects after its delivery timed out surfaces no unhandled rejection", async (t) => {

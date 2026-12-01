@@ -3,7 +3,7 @@ import test from "node:test";
 import express from "express";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 import { readRequestFacts, JINI_REQUEST_FACTS } from "@jini-ai/core/contracts/site/request-facts";
-import { captureRequestFacts, requestFactsLocals } from "../request-facts.js";
+import { captureRequestFacts, requestFactsLocals, requestHookInput } from "../request-facts.js";
 
 type Trust = "loopback" | 1 | null;
 const PEER = /(^|:)127\.0\.0\.1$/;
@@ -52,4 +52,35 @@ test("request facts: absent or malformed facts throw, and there is no default ad
   for (const locals of [{}, { [JINI_REQUEST_FACTS]: null }, { [JINI_REQUEST_FACTS]: { clientAddress: "x" } }, { [JINI_REQUEST_FACTS]: { clientAddress: "x", servingProtocol: "http", secure: "yes", query: {} } }]) {
     assert.throws(() => readRequestFacts({ locals }), /request facts are missing/);
   }
+});
+
+test("requestHookInput carries the method, auth-layer headers and query facts of each request", async t => {
+  const app = express();
+  app.set("trust proxy", 1);
+  app.post("/hook", (req, res) => {
+    // The authentication layer can add a header after Node received the request.
+    req.headers["x-principal-id"] = "owner-from-auth";
+    const input = requestHookInput({ req });
+    res.json({
+      method: input.request.method,
+      principal: input.request.headers.get("x-principal-id"),
+      authorization: input.request.headers.get("authorization"),
+      facts: readRequestFacts({ locals: input.locals }),
+    });
+  });
+  const origin = await startTestServer(app, t);
+  const response = await fetch(`${origin}/hook?tabId=tab-b&view=edit`, {
+    method: "POST", headers: { authorization: "Bearer hook-fixture", "x-forwarded-for": "203.0.113.19", "x-forwarded-proto": "HTTPS,http" },
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    method: "POST", principal: "owner-from-auth", authorization: "Bearer hook-fixture",
+    facts: { clientAddress: "203.0.113.19", servingProtocol: "https", secure: false, query: { tabId: "tab-b", view: "edit" } },
+  });
+  const second = await fetch(`${origin}/hook?tabId=tab-c`, { method: "POST", headers: { "x-forwarded-for": "203.0.113.20" } });
+  assert.equal(second.status, 200);
+  assert.deepEqual(await second.json(), {
+    method: "POST", principal: "owner-from-auth", authorization: null,
+    facts: { clientAddress: "203.0.113.20", servingProtocol: "http", secure: false, query: { tabId: "tab-c" } },
+  });
 });

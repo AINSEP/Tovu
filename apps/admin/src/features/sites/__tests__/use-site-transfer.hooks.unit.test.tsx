@@ -1,7 +1,9 @@
 import { unavailableReason, prefilledLiveAddress } from "../hooks/site-transfer-rules";
 import { useImportHistoryPages } from "../hooks/use-site-import-state.hooks";
+import { useSiteExportState } from "../hooks/use-site-export-state.hooks";
 import { useInvalidate } from "@jini-ai/ui/fetch-query";
 import { STATIC_EXPORT_OPTIONS_KEY } from "../hooks/use-static-export-selection.hooks";
+import { useStaticExportSelection } from "../hooks/use-static-export-selection.hooks";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -323,6 +325,14 @@ describe("useSiteExport", () => {
 
 describe("share link and website address rules", () => {
   it.each([
+    "https://user@example.com/s/abc",
+    "https://:password@example.com/s/abc",
+  ])("rejects a share URL with only one user-info field: %s", link => {
+    expect(validShareLink({ link })).toBe(false);
+    expect(validShareLink({ link: "https://example.com/s/abc" })).toBe(true);
+  });
+
+  it.each([
     ["https://example.com/s/abc", true],
     ["  https://example.com/s/abc  ", true],
     ["http://example.com/s/abc", false],
@@ -347,6 +357,55 @@ describe("share link and website address rules", () => {
   it("drafts a request naming the trimmed address and the site-import plugin", () => {
     expect(liveImportPrompt({ address: "  https://example.com " })).toBe("Import the live website at https://example.com into this site with the site-import agent plugin.");
   });
+});
+
+it("copies a credential-gated link only after that export has been acknowledged", async () => {
+  const gated = share({ needsAcknowledgement: true, credentialWarnings: [{ path: "media/private.txt", kind: "API key" }] });
+  const writeText = vi.fn(async (_text: string) => {});
+  const acknowledgeShare = vi.fn(async ({ shareId }: { shareId: string }) => {
+    if (shareId !== "share-1") throw new Error("Unexpected acknowledgement target");
+    return { ...gated, needsAcknowledgement: false };
+  });
+  const port = createFakeSiteTransferPort({ listShares: async () => ({ shares: [gated] }), acknowledgeShare });
+  const { result } = renderHook(() => useSiteExport({ port, t }, { clipboard: { writeText } }), { wrapper });
+  await waitFor(() => expect(result.current.shares).toEqual([gated]));
+
+  await act(async () => result.current.copyLink(gated));
+  expect(writeText).not.toHaveBeenCalled();
+  expect(result.current.copiedId).toBeNull();
+
+  await act(async () => result.current.acknowledge(gated));
+  expect(acknowledgeShare).toHaveBeenCalledExactlyOnceWith({ shareId: "share-1" });
+  expect(result.current.credentialGate(gated)).toBeNull();
+  await act(async () => result.current.copyLink(gated));
+  expect(writeText).toHaveBeenCalledExactlyOnceWith("https://example.com/s/abc");
+  expect(result.current.copiedId).toBe("share-1");
+});
+
+it("refuses a static export with no selected themes and exports after a theme is selected", async () => {
+  const exported = share({ shareId: "static-47", file: "selected-static.zip", url: null });
+  const createStaticShare = vi.fn(async () => exported);
+  const downloadShare = vi.fn();
+  const port = createFakeSiteTransferPort({
+    staticExportOptions: async () => ({ activeThemeId: "poster", themes: [{ themeId: "poster", name: "Poster" }] }),
+    createStaticShare, downloadShare,
+  });
+  const { result } = renderHook(() => useSiteExport({ port, t }), { wrapper });
+  await waitFor(() => expect(result.current.staticExportReady).toBe(true));
+  act(() => result.current.selectAllStaticThemes({ checked: false }));
+  expect(result.current.selectedThemeIds).toEqual([]);
+  expect(result.current.staticExportReady).toBe(false);
+  await act(async () => result.current.exportStaticSite());
+  expect(createStaticShare).not.toHaveBeenCalled();
+  expect(downloadShare).not.toHaveBeenCalled();
+  expect(result.current.exportingStatic).toBe(false);
+
+  act(() => result.current.toggleStaticTheme({ themeId: "poster" }));
+  await act(async () => result.current.exportStaticSite());
+  expect(createStaticShare).toHaveBeenCalledExactlyOnceWith({ themeIds: ["poster"] });
+  expect(downloadShare).toHaveBeenCalledExactlyOnceWith({ share: exported });
+  expect(result.current.exportingStatic).toBe(false);
+  expect(result.current.exportError).toBeNull();
 });
 
 describe("useSiteImport", () => {
@@ -697,6 +756,13 @@ it("does not prefill a non-website URL from the Import hand-off", () => {
   }
 });
 
+it("returns no prefilled live address during server rendering", () => {
+  vi.stubGlobal("window", undefined);
+  try {
+    expect(prefilledLiveAddress()).toBe("");
+  } finally { vi.unstubAllGlobals(); }
+});
+
 it("stops polling an export job whose initial response arrives after the tab has closed", async () => {
   let respond!: (value: { jobId: string; phase: string }) => void;
   const start = new Promise<{ jobId: string; phase: string }>(resolve => { respond = resolve; });
@@ -734,4 +800,75 @@ it("withholds saved-key controls and skips its owner lookup until the authentica
   rerender();
   await waitFor(() => expect(result.current.canManageSavedKeys).toBe(true));
   expect(owner).toHaveBeenCalledExactlyOnceWith({});
+});
+
+it("drops a previous owner's rejected import page without resetting the new owner's pager", async () => {
+  let reject!: (error: Error) => void;
+  const listImports = vi.fn()
+    .mockImplementationOnce(() => new Promise<{ imports: SiteImport[] }>((_resolve, fail) => { reject = fail; }))
+    .mockResolvedValueOnce({ imports: [siteImport({ importId: "new-owner-later" })] });
+  const onReset = vi.fn();
+  const firstPage = { imports: [siteImport({ importId: "old-owner-first" })], nextCursor: "old-cursor" };
+  const { result, rerender } = renderHook(({ scopeKey, firstPage }) => useImportHistoryPages({ scopeKey, firstPage, listImports, onReset, t }), {
+    initialProps: { scopeKey: "old-owner", firstPage },
+  });
+  let pending!: Promise<void>;
+  act(() => { pending = result.current.loadMore({}); });
+  expect(result.current.loadingMore).toBe(true);
+  rerender({ scopeKey: "new-owner", firstPage: { imports: [siteImport({ importId: "new-owner-first" })], nextCursor: "new-cursor" } });
+  await act(async () => { reject(new ApiError({ status: 400, message: "Expired cursor" }, { code: "INVALID_CURSOR" })); await pending; });
+  expect(result.current.imports?.map(row => row.importId)).toEqual(["new-owner-first"]);
+  expect(result.current.moreError).toBeNull();
+  expect(result.current.loadingMore).toBe(false);
+  expect(onReset).not.toHaveBeenCalled();
+  await act(() => result.current.loadMore({}));
+  expect(listImports.mock.calls).toEqual([[{ cursor: "old-cursor" }, {}], [{ cursor: "new-cursor" }, {}]]);
+  expect(result.current.imports?.map(row => row.importId)).toEqual(["new-owner-first", "new-owner-later"]);
+  expect(result.current.nextCursor).toBeUndefined();
+});
+
+it("refuses Select all before the static roster loads and ignores unknown theme ids", async () => {
+  let resolve!: (options: { activeThemeId: string; themes: { themeId: string; name: string }[] }) => void;
+  const staticExportOptions = vi.fn(() => new Promise<{ activeThemeId: string; themes: { themeId: string; name: string }[] }>(finish => { resolve = finish; }));
+  const port = createFakeSiteTransferPort({ staticExportOptions });
+  const { result } = renderHook(() => useStaticExportSelection({ port, t }), { wrapper });
+  expect(result.current.staticOptionsLoading).toBe(true);
+  act(() => result.current.toggleStaticTheme({ themeId: "not-installed" }));
+  expect(result.current.selectedThemeIds).toEqual([]);
+  expect(() => result.current.selectAllStaticThemes({ checked: true })).toThrow(/^static export has no loaded sites to select$/);
+  act(() => result.current.selectAllStaticThemes({ checked: false }));
+  await waitFor(() => expect(staticExportOptions).toHaveBeenCalledExactlyOnceWith({}));
+  await act(async () => { resolve({ activeThemeId: "a", themes: [{ themeId: "a", name: "Alpha" }, { themeId: "b", name: "Beta" }] }); });
+  await waitFor(() => expect(result.current.staticOptionsLoading).toBe(false));
+  // Clearing while loading is deliberate; the arriving active theme must not undo it.
+  expect(result.current.selectedThemeIds).toEqual([]);
+  act(() => result.current.selectAllStaticThemes({ checked: true }));
+  expect(result.current.selectedThemeIds).toEqual(["a", "b"]);
+  act(() => result.current.toggleStaticTheme({ themeId: "not-installed" }));
+  expect(result.current.selectedThemeIds).toEqual(["a", "b"]);
+  expect(result.current.staticExportReady).toBe(true);
+});
+
+it("copies the revealed export password through the browser clipboard when no clipboard port is supplied", async () => {
+  const writeText = vi.fn(async (_text: string) => {});
+  const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  const port = createFakeSiteTransferPort({
+    savedKeysAccess: async () => ({ isOwner: true }),
+    revealSharePassword: async () => ({ password: "private-export-password" }),
+  });
+  const view = renderHook(() => useSiteExportState({ port, t, clipboard: undefined }), { wrapper });
+  try {
+    await waitFor(() => expect(view.result.current.canManageSavedKeys).toBe(true));
+    await act(() => view.result.current.passwordDisplay.revealPassword({ shareId: "share-7" }));
+    expect(view.result.current.passwordDisplay.revealedPassword).toEqual({ shareId: "share-7", password: "private-export-password" });
+    await act(() => view.result.current.passwordDisplay.copyPassword());
+    expect(writeText).toHaveBeenCalledExactlyOnceWith("private-export-password");
+    expect(view.result.current.passwordDisplay.passwordCopied).toBe(true);
+    expect(view.result.current.passwordDisplay.passwordError).toBeNull();
+  } finally {
+    view.unmount();
+    if (original) Object.defineProperty(navigator, "clipboard", original);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  }
 });

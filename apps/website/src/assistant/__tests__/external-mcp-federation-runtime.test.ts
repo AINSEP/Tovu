@@ -13,6 +13,7 @@ import type { FederationDeps } from "../mcp-federation/registrations.js";
 import { createAssistantServerFederation } from "#src/server/runtime/composition/modules/assistant-server-federation";
 import { serverFederationFixture } from "#src/server/runtime/composition/modules/__tests__/helpers/server-federation-fixture";
 import { notifyExternalMcpRosterChanged, onExternalMcpRosterChanged, resetExternalMcpRosterChangeListenersForTests } from "../external-mcp-roster-change.js";
+import { ToolAccessLoweringError } from "@jini-ai/core/tool-access-change";
 
 /**
  * @file `external-mcp-federation-runtime.ts` — the one federation runtime both the daemon (S3) and
@@ -623,4 +624,24 @@ test("reset detaches both roster listeners and allows a fresh listener under the
   onExternalMcpRosterChanged({ key: "byok", listener: async () => { delivered.push("new byok"); } });
   await notifyExternalMcpRosterChanged();
   assert.deepEqual([...delivered].sort(), ["new byok", "old byok", "old daemon"]);
+});
+
+test("a failed roster lowering rejects with the host error and a replacement listener can recover", async t => {
+  resetExternalMcpRosterChangeListenersForTests();
+  t.after(resetExternalMcpRosterChangeListenersForTests);
+  const changes: unknown[] = [];
+  const lowered = { serverIds: ["mail"] };
+  onExternalMcpRosterChanged({ key: "daemon", listener: async change => {
+    changes.push(change);
+    throw new Error("private-transport-failure");
+  } });
+  await assert.rejects(notifyExternalMcpRosterChanged({ lowered }), error => {
+    assert.ok(error instanceof ToolAccessLoweringError);
+    assert.equal(error.message.includes("private-transport-failure"), false);
+    return true;
+  });
+  assert.deepEqual(changes, [lowered]);
+  onExternalMcpRosterChanged({ key: "daemon", listener: async change => { changes.push(change); } });
+  await notifyExternalMcpRosterChanged({ lowered });
+  assert.deepEqual(changes, [lowered, lowered]);
 });

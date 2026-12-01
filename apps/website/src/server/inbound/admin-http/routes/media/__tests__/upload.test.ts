@@ -166,7 +166,7 @@ test("upload: a file one byte over TOVU_MAX_UPLOAD_BYTES (50 MiB) is rejected wi
   const oversized = Buffer.alloc(50 * 1024 * 1024 + 1);
   Buffer.from(ONE_PIXEL_PNG_BASE64, "base64").copy(oversized);
   const { status, json } = await upload(t, app, {
-    filename: "pixel.png",
+    filename: "oversized.png",
     contentType: "image/png",
     dataBase64: oversized.toString("base64"),
   });

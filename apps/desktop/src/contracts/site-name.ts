@@ -1,10 +1,13 @@
 /** The CLI validates after trimming; both forms and IPC must agree before opening a picker. */
 export const SITE_NAME_MAX_LENGTH = 200;
 export const SITE_NAME_ERROR = 'A name must be 1 to 200 characters, not counting spaces at either end.';
-export function siteNameError({ name }: { name: unknown }, _optional = {}): string | null {
-  if (typeof name !== 'string') return SITE_NAME_ERROR;
-  const length = name.trim().length;
-  return length >= 1 && length <= SITE_NAME_MAX_LENGTH ? null : SITE_NAME_ERROR;
+export function isSiteName(input: { name: unknown }, _optional = {}): input is { name: string } {
+  if (typeof input.name !== 'string') return false;
+  const length = input.name.trim().length;
+  return length >= 1 && length <= SITE_NAME_MAX_LENGTH;
+}
+export function siteNameError(input: { name: unknown }, _optional = {}): string | null {
+  return isSiteName(input) ? null : SITE_NAME_ERROR;
 }
 
 /** maxlength silently truncates pasted names in Chromium. Keep the full draft so the inline

@@ -25,15 +25,14 @@ import { createFormsAdminModule } from "../modules/forms-admin.js";
 import { createRedirectsModule } from "../modules/redirects.js";
 import { createDatabaseRecoveryModule } from "../modules/database-recovery.js";
 import { createScreenshotStorageModule } from "../modules/screenshot-storage.js";
-import { createMediaConversionPorts } from "../media-video-ports.js";
-import { operatorLogVideoNote } from "@jini-ai/cms/media/site/import-video-conversion";
 import { mountRoutes } from "./module-handles.js";
 import type { ErrorBoundMountInput } from "./module-handles.js";
+import type { VideoImportOptions } from "#src/features/media/import-video-conversion";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
 
 /** Comment moderation, menus, widgets, plugins, skills, webhooks admin, media, trash, external MCP, identity, settings, forms admin, redirects and database recovery modules, in registration order.
  * @param required.reporter - The site's one reporter (`createApp`'s); the routes these modules mount directly on http-kit record through it. */
-export function mountAdminFeatures({ app, routeDeps, errors, reporter }: ErrorBoundMountInput & { reporter: ErrorReporter }, _optional = {}): void {
+export function mountAdminFeatures({ app, routeDeps, errors, reporter, videoImport }: ErrorBoundMountInput & { reporter: ErrorReporter; videoImport: VideoImportOptions }, _optional = {}): void {
   // ADR-046 Phase 3 (SPEC-040): the `comments-moderation` server module — 4 admin
   // moderation-queue/moderate/settings routes. Distinct from `createCommentsModule` above
   // (the ADR-031 backend composition) and from `registerCommentsSubmitRoute` below (the public,
@@ -66,10 +65,7 @@ export function mountAdminFeatures({ app, routeDeps, errors, reporter }: ErrorBo
   // `modules/media.ts`'s file header for the full disclosure).
   // The owner's video import rule (2026-10-31) gets the same ffmpeg adapter the assistant's convert tool uses; a conversion that
   // cannot be made is logged for the operator and never fails the upload (no owner-facing field exists on the upload response).
-  mountRoutes({ app, errors, mod: createMediaModule(routeDeps, { videoImport: {
-    ports: createMediaConversionPorts({ env: process.env }),
-    reportNote: operatorLogVideoNote({ warn: (line, cause) => console.warn(line, cause) }),
-  } }) });
+  mountRoutes({ app, errors, mod: createMediaModule(routeDeps, { videoImport }) });
   // The local admin Trash screen's 3 routes (design:
   // `ADS-memory/reports/2026-09-20-trash-delete-architecture.md`). Registered next to `media`
   // because Media is one of the four kinds it lists, but it is a platform surface, not a media one:

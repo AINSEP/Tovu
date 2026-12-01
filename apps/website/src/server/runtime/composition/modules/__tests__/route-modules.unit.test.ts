@@ -23,6 +23,8 @@ import { createUsersModule } from "../users.js";
 import { createWorkspaceModule } from "../workspace.js";
 import type { RouteRegistration, ServerModuleHandle } from "../types.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { portFake } from "#src/server/__tests__/helpers/port-fake";
+import type { MemberOidcRouteDeps } from "#src/server/inbound/public-http/routes/members/oidc-deps";
 
 /**
  * @file Route inventory for the route-only server modules.
@@ -38,9 +40,9 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
  * hand rather than derived from the registrars, so a registrar that silently changes its path fails
  * here too. Order is asserted because Express matches in registration order.
  *
- * Registration needs no working dependencies (every registrar only closes over `deps`), so each
- * module is registered against an empty deps object on a bare Express app. A second test checks the
- * same routes are present on the real `createApp()` router, i.e. that `app.ts` mounts every module.
+ * Registration needs no active services. Most registrars only close over `deps`; the members OIDC
+ * mounts also read a workspace ID, supplied below. A second test checks the same routes are present
+ * on the real `createApp()` router, i.e. that `app.ts` mounts every module.
  */
 
 const W = "/api/admin/v1/workspaces/:workspaceId";
@@ -51,7 +53,7 @@ type ModuleCase = {
   readonly routes: readonly string[];
 };
 
-// Registration never reads deps, so an empty object is the honest stand-in.
+// Most registrations only close over deps; cases that read static fields supply those explicitly.
 const noDeps = {} as never;
 
 const CASES: readonly ModuleCase[] = [
@@ -145,10 +147,10 @@ const CASES: readonly ModuleCase[] = [
   },
   {
     name: "members",
-    // The OIDC registrars bind the public workspace id at mount time (`deps.members.workspaceId`,
-    // since w3 C5b moved them onto the Jini public JSON specs), so the OIDC stand-in needs that one
-    // nested object; nothing in it is called during registration.
-    create: () => createMembersModule({ admin: noDeps, public: noDeps, reporter: { record: () => ({ errorId: "ERR-0000-0000-0000-0000" }) } }, { oidc: { members: noDeps } as never }),
+    // Public mounts read the workspace at registration; provide the OIDC bundle's nested member port.
+    create: () => createMembersModule({ admin: noDeps, public: noDeps, reporter: { record: () => ({ errorId: "ERR-0000-0000-0000-0000" }) } }, {
+      oidc: portFake<MemberOidcRouteDeps>({ members: { workspaceId: "ws-inventory" } }),
+    }),
     routes: [
       `GET ${W}/members`,
       `GET ${W}/members/:memberId`,

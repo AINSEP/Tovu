@@ -168,11 +168,15 @@ const LOANWORDS = new Set<string>(["Model", "Agent", "Prompt", "Name", "Routines
 
 describe("routines copy", () => {
   it("has a real translation for every key in every non-English admin locale", () => {
+    expect(ADMIN_LOCALES.some(locale => locale.code !== "en")).toBe(true);
+    expect(ROUTINES_KEYS).toContain("Routines");
     for (const { code } of ADMIN_LOCALES.filter((locale) => locale.code !== "en")) {
       for (const key of ROUTINES_KEYS) {
         const text = t({ locale: code, key });
+        expect(text.trim(), `${code}: ${key} is not blank`).not.toBe("");
         if (!LOANWORDS.has(key)) expect(text, `${code}: ${key}`).not.toBe(key);
         expect(t({ locale: code, key: "This conversation is no longer available." }), `${code}: conversation gone`).not.toBe("This conversation is no longer available.");
+        expect(t({ locale: code, key: "This conversation is no longer available." }).trim(), `${code}: conversation gone is not blank`).not.toBe("");
         expect(text.match(/\{\w+\}/g)?.sort(), `${code}: ${key} placeholders`).toEqual(key.match(/\{\w+\}/g)?.sort());
       }
     }

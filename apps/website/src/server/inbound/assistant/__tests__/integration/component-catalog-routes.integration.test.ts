@@ -213,7 +213,7 @@ test("the real daemon answers component-catalog search, describe, and a 404 over
   const authHeaders = { authorization: `Bearer ${runToken}` };
   const unbound = await fetch(`${baseUrl}/api/components/search?q=table`, { headers: { authorization: `Bearer ${DAEMON_TOKEN}` } });
   assert.equal(unbound.status, 404, "a boot-wide proxy credential must never expose the catalog");
-  await unbound.body?.cancel();
+  assert.deepEqual(await unbound.json(), { error: "a live run is required" });
   const firstHit = await assertCatalogSearch({ baseUrl, authHeaders, output: daemon.output() });
   await assertCatalogDescription({ baseUrl, authHeaders, firstHit });
   await assertToolCatalog({ baseUrl, authHeaders, firstHit });

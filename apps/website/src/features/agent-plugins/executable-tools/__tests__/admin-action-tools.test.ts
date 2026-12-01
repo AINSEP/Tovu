@@ -12,7 +12,7 @@ import { createAdminSurfaceActionDispatcher, type LoadedAdminSurface } from '@ji
 import type { AuthorizeFn } from '@jini-ai/core/contracts/events';
 import { applyToolApprovalPolicy } from '../../../../assistant/tool-approval-policy.js';
 import { registerAgentPluginExecutableTools } from '../register.js';
-import type { AgentPluginExecutableToolHost } from '../host-bindings.js';
+import { bindExecutableToolRegistration, type AgentPluginExecutableToolHost } from '../host-bindings.js';
 import { allowAll, fakeConnections, fakeHttp, PLUGIN, WORKSPACE, startConfirmingCall } from './fixtures.js';
 import { deriveApiConnectionKey } from '@jini-ai/integrations/api-connections';
 import { createSurfaceConnections } from '../../../api-connections/surface-connections.js';
@@ -49,6 +49,27 @@ async function fixture(authorize: AuthorizeFn = allowAll) {
   return { registry, executor: createToolExecutor({ registry }), surfaces, registered, register, handlers, host, calls: () => calls, disable: () => { active = false; }, relist: (next: LoadedAdminSurface) => { listed = next; } };
 }
 const SIGN_IN = 'p_acme_office__account_sign_in';
+
+test('the bound admin action refuses another workspace before invoking its handler', async t => {
+  const f = await fixture();
+  t.after(() => f.registered.dispose());
+  const bound = bindExecutableToolRegistration({ registry: f.registry, workspaceId: WORKSPACE, host: f.host,
+    isActive: async () => true, authorize: allowAll, withExtensionApprovalPolicy,
+    applyApproval: ({ registration }) => registration,
+  });
+  assert.ok(bound.host.adminSurfaces);
+  const tools = await bound.host.adminSurfaces.loadActionTools({ workspaceId: WORKSPACE, authorize: allowAll, connectionKey: deriveApiConnectionKey });
+  const action = tools.find(item => item.tool.name === 'account_sign_in');
+  assert.ok(action);
+  await assert.rejects(async () => action.tool.handler({ pluginId: PLUGIN, auth: { workspaceId: 'another-workspace', principalId: 'owner' }, input: { payload: {} } }), {
+    name: 'Error', message: 'Admin surface caller is unavailable.',
+  });
+  assert.equal(f.calls(), 0);
+  assert.deepEqual(await action.tool.handler({ pluginId: PLUGIN, auth: { workspaceId: WORKSPACE, principalId: 'owner' }, input: { payload: {} } }), {
+    ok: true, result: 'https://auth.example.test/start',
+  });
+  assert.equal(f.calls(), 1);
+});
 
 test('write defaults to the existing confirmation card and returns the screen handler URL only after confirmation', async () => {
   const f = await fixture();

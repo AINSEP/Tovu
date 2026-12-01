@@ -1,9 +1,9 @@
 import { bindAssetDestinationDeps } from '#src/server/runtime/composition/asset-tool-host';
 import { requireAssetDestination, prepareAssetWrites, writeAssetFiles } from '@jini-ai/cms/asset-transfer/asset-destinations';
-import { refuseUnexpectedKeysPort as refuseUnexpectedKeys, ToolInputError, type ToolExecutionContext } from '@jini-ai/core';
+import { refuseUnexpectedKeysPort as refuseUnexpectedKeys, ToolInputError, ToolPermissionDeniedError, type ToolExecutionContext } from '@jini-ai/core';
 import { approvalToolHandler } from '#src/contracts/core/human-confirm';
 import { describeWriteBatch } from '@jini-ai/cms/fs-files/tool-registrations';
-import { ASSET_SOURCE_SCHEMA, readAssetSource, type AssetToolDeps } from '#src/features/asset-transfer/asset-sources';
+import { ASSET_SOURCE_SCHEMA, readAssetSource, resolveAssetSource, type AssetToolDeps } from '#src/features/asset-transfer/asset-sources';
 import { buildImageTransformAgentToolCatalog } from '@jini-ai/cms/media/site-transform/tool';
 import { FsFilePathError } from '@jini-ai/platform/fs/guarded-reader';
 import { FsWriteInputError } from '@jini-ai/cms/fs-files/write-files';
@@ -221,4 +221,85 @@ test('site prepared writer reports a named partial failure after confirmation', 
   assert.deepEqual(result.written, ['a.png']);
   assert.equal(result.failed.path, 'b.png');
   assert.deepEqual(result.notWritten, []);
+});
+
+for (const [type, filename] of [
+  ['image/jpeg', 'identity.jpg'], ['image/svg+xml', 'identity.svg'],
+  ['image/x-icon', 'identity.ico'], ['image/png', 'identity.png'],
+] as const) {
+  test(`a Library source uses ${filename} for the sniffed ${type} and preserves original bytes`, async t => {
+    const h = await harness(t);
+    await h.call({ source: SOURCE, outputs: [{ path: 'identity.png', format: 'png' }], destination: { kind: 'media' } });
+    const stored: Uint8Array[] = [];
+    const get = h.deps.blobStore.get.bind(h.deps.blobStore);
+    t.mock.method(h.deps.blobStore, 'get', async (...args: Parameters<typeof get>) => {
+      const bytes = await get(...args);
+      assert.ok(bytes);
+      stored.push(bytes);
+      return bytes;
+    });
+    const sniffed: Uint8Array[] = [];
+    // The host owns sniffing; this adapter owns the portable display filename and byte delivery.
+    const deps = { ...h.deps, assetHost: { ...h.deps.assetHost,
+      sniffThemeImportType: ({ bytes }: { bytes: Uint8Array }) => { sniffed.push(bytes); return type; },
+    } };
+    const actual = await readAssetSource({ deps, ctx: {
+      executionId: 'suffix', principal: { id: 'owner-1' }, run: { id: 'run-1' },
+      input: {}, signal: new AbortController().signal,
+    }, input: { root: 'media', path: 'identity' }, maxBytes: 10_000 });
+    assert.equal(stored.length, 1);
+    const original = Buffer.from(stored[0]!);
+    assert.equal(original.length > 0, true);
+    assert.deepEqual(sniffed, [original]);
+    assert.deepEqual(actual, { path: filename, bytes: original });
+  });
+}
+
+test('a denied Library source checks media.read before looking up or fetching the original', async t => {
+  const h = await harness(t, { allowed: (permission: string) => permission !== 'media.read' });
+  const imported = await h.call({ source: SOURCE, outputs: [{ path: 'private.png', format: 'png' }], destination: { kind: 'media' } }) as { media: { id: string }[] };
+  const lookup = t.mock.method(h.deps.mediaRepo, 'findById');
+  const get = t.mock.method(h.deps.blobStore, 'get');
+  const requests: unknown[] = [];
+  const authorize = h.deps.authorize;
+  const deps = { ...h.deps, authorize: async (input: Parameters<typeof authorize>[0]) => {
+    requests.push(input); return authorize(input);
+  } };
+  await assert.rejects(readAssetSource({ deps, ctx: {
+    executionId: 'denied', principal: { id: 'owner-1' }, run: { id: 'run-1' },
+    input: {}, signal: new AbortController().signal,
+  }, input: { root: 'media', path: imported.media[0]!.id }, maxBytes: 10_000 }), error =>
+    error instanceof ToolPermissionDeniedError && error.permission === 'media.read' &&
+    error.message === "principal 'owner-1' is not authorized for 'media.read' (matched)");
+  assert.deepEqual(requests, [{ workspaceId: 'ws', principalId: 'owner-1', permission: 'media.read', entityType: 'media' }]);
+  assert.equal(lookup.mock.callCount(), 0);
+  assert.equal(get.mock.callCount(), 0);
+});
+
+test('a theme source outside the bound site is refused even when its file exists', async t => {
+  const h = await harness(t);
+  const theme = h.deps.assetHost.findTheme({ themeId: 'match' });
+  const deps = { ...h.deps, assetHost: { ...h.deps.assetHost,
+    findTheme: () => ({ ...theme, dir: h.picked }),
+  } };
+  assert.deepEqual(fs.readFileSync(path.join(h.picked, 'logo.png')), h.png);
+  await assert.rejects(readAssetSource({ deps, ctx: {
+    executionId: 'outside-theme', principal: { id: 'owner-1' }, run: { id: 'run-1' },
+    input: {}, signal: new AbortController().signal,
+  }, input: { root: 'theme', themeId: 'match', path: 'logo.png' }, maxBytes: 10_000 }), error =>
+    error instanceof FsFilePathError && /resolves outside the allowed root/.test(error.message));
+});
+
+test('an unsupported local source root is refused after the exact fs-root authorization', async t => {
+  const h = await harness(t);
+  const requests: unknown[] = [];
+  const deps = { ...h.deps, authorize: async (input: Parameters<AssetToolDeps['authorize']>[0]) => {
+    requests.push(input); return { allowed: true, reason: 'matched' };
+  } };
+  await assert.rejects(resolveAssetSource({ deps, ctx: {
+    executionId: 'bad-root', principal: { id: 'owner-1' }, run: { id: 'run-1' },
+    input: {}, signal: new AbortController().signal,
+  }, source: { root: 'repo', path: 'logo.png' } }), error =>
+    error instanceof ToolInputError && error.message === 'source.root must be site, picked, theme, media or url');
+  assert.deepEqual(requests, [{ workspaceId: 'ws', principalId: 'owner-1', permission: 'content.read', entityType: 'fs-root', entityId: 'repo' }]);
 });

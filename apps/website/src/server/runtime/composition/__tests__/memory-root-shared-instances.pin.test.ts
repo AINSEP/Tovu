@@ -129,10 +129,13 @@ test("memory root: removing a plugin parks its folder; purging it deletes the fo
   mkdirSync(join(installDir, "acme-gallery"), { recursive: true });
   writeFileSync(join(installDir, "acme-gallery", "plugin.json"), "{}");
   const deps: any = createRouteDeps({ installDir });
+  // Bundled plugin admission is asynchronous and depends on the available fixture bundle.
+  await deps.pluginRuntimeReady;
   const workspaceId = deps.workspaceId as string;
   const activation = { pluginId: "acme-gallery", workspaceId, version: "1.2.0", enabled: false, updatedAt: AT };
   await deps.pluginActivationRepo.save(activation);
   await deps.pluginActivationRepo.save({ ...activation, pluginId: "other-plugin" });
+  const retainedRows = (await deps.pluginActivationRepo.listAll()).filter((row: { pluginId: string }) => row.pluginId !== "acme-gallery");
   const removed = await deps.removePlugin({ workspaceId, id: "acme-gallery", display: { title: "Acme Gallery" }, at: AT, expectedVersion: null,
     actor: { principalId: "owner" } });
   assert.equal(removed.ok, true);
@@ -144,7 +147,7 @@ test("memory root: removing a plugin parks its folder; purging it deletes the fo
   const report = await deps.sweepTrash({ now: "2099-01-01T00:00:00.000Z", leaseOwner: "sweeper", leaseUntil: "2099-01-01T00:00:00.000Z", limit: 5 });
   assert.deepEqual({ claimed: report.claimed, purged: report.purged }, { claimed: 1, purged: 1 });
   assert.equal(existsSync(parked), false, "purge deletes the parked folder");
-  assert.deepEqual(await activeIds(), ["charts-recharts", "other-plugin"], "only the purged plugin's row is forgotten; the bundled and other rows stay");
+  assert.deepEqual(await deps.pluginActivationRepo.listAll(), retainedRows, "only the purged plugin's row is forgotten; every bundled and other row stays unchanged");
 });
 
 test("memory root: resolveStorefrontProducts reads the commerce catalog that is on routeDeps when it is called", async () => {

@@ -226,57 +226,20 @@ test("CONFIRM_SUBSCRIPTION: with MembersConsentCapability unbound, a well-formed
   const { app, deps } = buildPublicApp();
   const baseUrl = await startTestServer(app, t);
   await deps.newsletterReady;
-
+  const { subscriptionId } = await seedConfirmedSubscription(deps);
+  const subscription = await deps.newsletterSubscriptionRepo.findById({ workspaceId: deps.workspaceId, id: subscriptionId });
+  assert.ok(subscription);
+  // A pending subscription is the confirmation precondition; composition leaves consent unbound.
+  await deps.newsletterSubscriptionRepo.save({ ...subscription, status: "pending", subscribedAt: null, consentRevisionIdAtSubscribe: null });
   const now = deps.clock.nowIso();
-  const listId = deps.idGen.newId();
-  await deps.newsletterListRepo.save({
-    id: listId,
-    workspaceId: deps.workspaceId,
-    name: "Confirm test list",
-    slug: `confirm-test-${listId}`,
-    isDefault: false,
-    status: "active",
-    createdAt: now,
-    updatedAt: now,
-  });
-  const subscriberId = deps.idGen.newId();
-  await deps.memberRepo.save({
-    id: subscriberId,
-    workspaceId: deps.workspaceId,
-    email: `confirm-route-${subscriberId}@example.com`,
-    status: "active",
-    createdAt: now,
-    updatedAt: now,
-    version: 1,
-  });
-  const subscriptionId = deps.idGen.newId();
-  await deps.newsletterSubscriptionRepo.save({
-    id: subscriptionId,
-    workspaceId: deps.workspaceId,
-    listId,
-    subscriberId,
-    status: "pending",
-    source: "admin",
-    consentRevisionIdAtSubscribe: null,
-    subscribedAt: null,
-    unsubscribedAt: null,
-    createdAt: now,
-    updatedAt: now,
-  });
-
   const rawToken = randomBytes(32).toString("hex");
   const tokenHash = createHash("sha256").update(rawToken).digest("hex");
+  const tokenId = deps.idGen.newId();
   await deps.newsletterConfirmationTokenRepo.save({
-    id: deps.idGen.newId(),
-    workspaceId: deps.workspaceId,
-    subscriptionId,
-    tokenHash,
-    purpose: "newsletter_subscription_confirm",
-    createdAt: now,
-    expiresAt: new Date(Date.now() + 60_000).toISOString(),
-    consumedAt: null,
+    id: tokenId, workspaceId: deps.workspaceId, subscriptionId, tokenHash,
+    purpose: "newsletter_subscription_confirm", createdAt: now,
+    expiresAt: new Date(Date.parse(now) + 60_000).toISOString(), consumedAt: null,
   });
-
   const res = await fetch(`${baseUrl}/newsletter/confirm?token=${rawToken}`);
   // B176 (@jini-ai/user-management): an unbound capability no longer blocks confirmation — see file header.
   assert.equal(res.status, 200, await res.clone().text());
@@ -286,6 +249,9 @@ test("CONFIRM_SUBSCRIPTION: with MembersConsentCapability unbound, a well-formed
   const confirmed = await deps.newsletterSubscriptionRepo.findById({ workspaceId: deps.workspaceId, id: subscriptionId });
   assert.equal(confirmed?.status, "subscribed");
   assert.equal(confirmed?.consentRevisionIdAtSubscribe, null, "no capability is bound, so no consent revision is recorded");
+  assert.ok(confirmed?.subscribedAt);
+  const consumed = await deps.newsletterConfirmationTokenRepo.findById({ workspaceId: deps.workspaceId, id: tokenId });
+  assert.ok(consumed?.consumedAt, "successful confirmation consumes its token");
 });
 
 test("both public routes are reachable directly at /newsletter/* — never under /api/admin", async (t) => {
@@ -382,9 +348,10 @@ test("UNSUBSCRIBE: an unexpected storage failure behind a validly signed token r
   assert.equal(res.status, 500);
   assert.match(res.headers.get("content-type") ?? "", /html/);
   const body = await res.text();
-  // The visitor page names the failed action and carries a reportable error ID.
-  assert.match(body, /Unsubscription unavailable/);
-  assert.match(body, /The site couldn’t complete unsubscription\..*Error ID: ERR-7E57-0000-0000-0000/);
+  assert.match(body, /<h1>Unsubscription unavailable<\/h1>/);
+  assert.match(body, /The site couldn’t complete unsubscription\./);
+  assert.match(body, /Error ID: ERR-7E57-0000-0000-0000/);
+  assert.equal(res.headers.get("set-cookie"), null);
   assert.doesNotMatch(body, /storage offline/);
 });
 

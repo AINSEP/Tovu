@@ -41,7 +41,7 @@ function harness(options: { agents?: unknown[]; owner?: typeof OWNER | null; all
   };
   const handler = createRoutineRunHandler(deps, {});
   const row = (): RoutineRun => ({ id: "run1", routineId: "r1", trigger: "scheduled", status: "running", projectId: "", conversationId: "", agentRunId: "", startedAt: 0, completedAt: null, summary: null, error: null, errorCode: null });
-  return { handler, calls, row, deps };
+  return { handler, calls, row, deps, store };
 }
 
 const depsOf = (h: { deps: RoutineRunHandlerRequired }): RoutineRunHandlerRequired => h.deps;
@@ -262,4 +262,80 @@ test("a canceled assistant run settles as canceled and retains its partial summa
   await handle.start!();
 
   assert.deepEqual(await handle.completion, { status: "canceled", summary: "Stopped by owner" });
+});
+
+test("discard remains canceled when deleting an unaccepted conversation fails", async () => {
+  const h = harness();
+  const deleted: unknown[] = [];
+  h.store.delete = async input => { deleted.push(input); throw new Error("chat cleanup unavailable"); };
+  const handle = await h.handler(fire());
+  await handle.prepare!(h.row());
+  handle.discard!();
+  assert.deepEqual(await handle.completion, { status: "canceled" });
+  assert.deepEqual(deleted, [{ id: "routine-run1" }]);
+  assert.deepEqual(h.calls.accepted, []);
+  assert.deepEqual(h.calls.stores, [
+    { kind: "user", workspaceId: "ws-1", userId: "owner-1" },
+    { kind: "user", workspaceId: "ws-1", userId: "owner-1" },
+  ]);
+});
+
+test("start before prepare refuses acceptance and a routine without a creator cannot resolve an owner", async () => {
+  const h = harness();
+  const handle = await h.handler(fire({ creatorId: null }));
+  await assert.rejects(() => handle.start!(), { message: "The routine run was not prepared." });
+  await assert.rejects(() => handle.prepare!(h.row()), {
+    message: "This routine's owner no longer manages this site, so it did not run.",
+  });
+  assert.equal(h.calls.owners, 0);
+  assert.deepEqual(h.calls.created, []);
+  assert.deepEqual(h.calls.accepted, []);
+  handle.discardUnstarted!();
+  assert.deepEqual(await handle.completion, { status: "canceled" });
+});
+
+test("either missing chat message independently refuses launch and cleans up the conversation", async () => {
+  for (const missingRole of ["user", "assistant"]) {
+    const h = harness();
+    h.store.appendMessage = async input => {
+      h.calls.appended.push(input);
+      return input.message.role === missingRole ? null : input.message;
+    };
+    const handle = await h.handler(fire());
+    await assert.rejects(() => handle.prepare!(h.row()), {
+      message: "The routine conversation could not be saved, so the run did not start.",
+    });
+    assert.deepEqual(h.calls.appended.map(input => input.message.role), ["user", "assistant"]);
+    assert.deepEqual(h.calls.accepted, []);
+    handle.discard!();
+    assert.deepEqual(await handle.completion, { status: "canceled" });
+    assert.deepEqual(h.calls.deleted, ["routine-run1"]);
+  }
+});
+
+test("catch-up without a consumed slot keeps the original prompt and never formats a fictitious time", async () => {
+  const h = harness();
+  h.deps.localeTime = () => assert.fail("no consumed slot has a local time");
+  const handle = await h.handler(fire({}, { catchUp: true, slotAt: null }));
+  await handle.prepare!(h.row());
+  await handle.start!();
+  assert.equal(h.calls.appended[0]!.message.content, "Summarise the week");
+  assert.deepEqual(h.calls.accepted[0]!.required.context, {
+    prompt: "Summarise the week", conversationId: "routine-run1", assistantMessageId: "id-1",
+  });
+  assert.deepEqual(await handle.completion, { status: "succeeded", summary: "All good" });
+});
+
+test("agent choice refuses unknown explicit ids, accepts supported custom models and bypasses unusable defaults", () => {
+  assert.throws(() => chooseRoutineAgent({ agentId: "missing", model: null, agents: [CLAUDE] as never }), {
+    message: 'The agent "missing" isn\'t available right now. Choose another agent.',
+  });
+  assert.deepEqual(chooseRoutineAgent({ agentId: "claude", model: "custom-model", agents: [{ ...CLAUDE, models: undefined, supportsCustomModel: true }] as never }),
+    { agentId: "claude", model: "custom-model" });
+  assert.throws(() => chooseRoutineAgent({ agentId: "claude", model: "custom-model", agents: [{ ...CLAUDE, models: undefined }] as never }), {
+    message: 'The model "custom-model" isn\'t available for Claude Code. Choose another model.',
+  });
+  assert.deepEqual(chooseRoutineAgent({ agentId: null, model: null, agents: [
+    { ...CLAUDE, id: "signed-out", authStatus: "missing" }, { ...CLAUDE, id: "unavailable", available: false }, CLAUDE,
+  ] as never }, { policy: { defaultAgentId: "signed-out" } }), { agentId: "claude", model: null });
 });

@@ -71,7 +71,7 @@ export const expressSendResponse: InPlaceResponseWriter = async ({ response, res
 /** The web `Request` URL of an in-place mount: a fixed placeholder origin, with the path and query exactly as the client sent them (Express trusts no Host for routing). */
 function inPlaceRequestUrl({ req }: { req: ExpressRequest }, _optional: Record<string, never> = {}): URL {
   const url = new URL("http://localhost");
-  const target = req.originalUrl.split("#")[0] ?? "";
+  const target = req.originalUrl.split("#")[0]!;
   const queryAt = target.indexOf("?");
   url.pathname = queryAt === -1 ? target : target.slice(0, queryAt);
   url.search = queryAt === -1 ? "" : target.slice(queryAt);

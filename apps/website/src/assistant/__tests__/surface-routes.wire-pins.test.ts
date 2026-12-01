@@ -290,3 +290,58 @@ test("leaving while a surface answer is pending aborts the producer", { timeout:
   client.destroy();
   assert.equal(await produced, false);
 });
+
+test("a producer failure removes the disconnect listener and preserves the error for the caller", async t => {
+  const app = express();
+  const failure = new Error("surface production failed");
+  app.get("/failed-surface", async (_req, res, next) => {
+    try {
+      const before = res.listenerCount("close");
+      await assert.rejects(answerSurface({ res, produce: async () => { throw failure; } }), error => error === failure);
+      res.status(503).json({ listenerDelta: res.listenerCount("close") - before });
+    } catch (error) { next(error); }
+  });
+  const base = await startTestServer(app, t);
+  const response = await fetch(base + "/failed-surface");
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { listenerDelta: 0 });
+});
+
+test("a response without a content type still delivers its status and bytes", async t => {
+  const app = express();
+  app.get("/raw-surface", async (_req, res, next) => {
+    try {
+      await answerSurface({ res, produce: async () => new Response(new TextEncoder().encode("raw card bytes"), { status: 206 }) });
+    } catch (error) { next(error); }
+  });
+  const base = await startTestServer(app, t);
+  const response = await fetch(base + "/raw-surface");
+  assert.equal(response.status, 206);
+  assert.equal(await response.text(), "raw card bytes");
+});
+
+test("a normal completed connection does not cancel a surface producer still unwinding", { timeout: 5_000 }, async t => {
+  const app = express();
+  let complete!: (value: { handled: boolean; aborted: boolean; listenerDelta: number }) => void;
+  let fail!: (error: unknown) => void;
+  const completed = new Promise<{ handled: boolean; aborted: boolean; listenerDelta: number }>((resolve, reject) => { complete = resolve; fail = reject; });
+  app.get("/completed-surface", async (_req, res) => {
+    const before = res.listenerCount("close");
+    let aborted = true;
+    try {
+      const handled = await answerSurface({ res, produce: async ({ signal }) => {
+        const closed = new Promise<void>(resolve => res.once("close", resolve));
+        res.status(202).end("already delivered");
+        await closed;
+        aborted = signal.aborted;
+        return undefined;
+      } });
+      complete({ handled, aborted, listenerDelta: res.listenerCount("close") - before });
+    } catch (error) { fail(error); }
+  });
+  const base = await startTestServer(app, t);
+  const response = await fetch(base + "/completed-surface");
+  assert.equal(response.status, 202);
+  assert.equal(await response.text(), "already delivered");
+  assert.deepEqual(await completed, { handled: false, aborted: false, listenerDelta: 0 });
+});

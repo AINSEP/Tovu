@@ -25,6 +25,27 @@ test("a host without a settings store exports the plain manifest as a single the
   assert.ok(!manifest.routes.some(route => route.path.startsWith("/_themes/")));
 });
 
+test("an active theme exports its standalone pages without a settings store", async () => {
+  const deps = createRouteDeps();
+  await deps.siteTitleReady;
+  const { settingsRepo: _settingsRepo, ...withoutSettings } = deps;
+  const theme: DiscoveredTheme = {
+    manifest: { id: "portable-theme", name: "Portable", version: "1.0.0", tier: "static", engine: 1,
+      apiVersion: 2, templates: [], publishedPages: ["index", "about"] },
+    dir: "/fixture/portable-theme", tokens: {}, tokensLight: {}, templates: {}, liquidTemplates: {}, handlebarsTemplates: {},
+    pages: { index: "<h1>Home</h1>", about: "<h1>About</h1>" }, partials: {}, css: "", source: "site", status: "valid", errors: [],
+  };
+  // An absent active theme returns before the optional settings port is read.
+  const { manifest, themeCount } = await buildPreviewExportManifest({ routeDeps: {
+    ...withoutSettings, themes: [theme], resolveActiveThemeId: async () => "portable-theme",
+    listPublishedPosts: async () => ({ posts: [] }), resolveStorefrontProducts: async () => [],
+  } });
+  assert.equal(manifest.activeTheme?.id, "portable-theme");
+  assert.equal(themeCount, 1);
+  assert.deepEqual(manifest.routes.filter(route => route.path === "/" || route.path === "/about").map(route => route.path).sort(), ["/", "/about"]);
+  assert.deepEqual(manifest.routes.filter(route => route.path.startsWith("/_themes/")), []);
+});
+
 test("a site whose preview switcher is off exports no theme variants", async () => {
   const deps = createRouteDeps();
   const { manifest, themeCount } = await buildPreviewExportManifest({ routeDeps: deps });

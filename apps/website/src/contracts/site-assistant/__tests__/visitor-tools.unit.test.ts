@@ -59,3 +59,29 @@ test("an unmigrated policy still honors a legacy grant for its renamed capabilit
     policy: { version: 1, tools: { scroll_to_entry: choice } }, toolId: "page.scroll_to",
   }), choice);
 });
+
+test("stricter legacy navigation choices win migration while both quota minima are preserved", () => {
+  for (const [previous, current] of [["navigate_to_entry", "page.navigate"], ["scroll_to_entry", "page.scroll_to"], ["highlight_entry", "page.highlight"]] as const) {
+    for (const mode of ["ask", "off"] as const) {
+      const value = { version: 1, tools: {
+        [previous]: { mode, limits: { perIpPerHour: 17, perSitePerDay: 8 } },
+        [current]: { mode: "auto", limits: { perIpPerHour: 3, perSitePerDay: 29 } },
+      } };
+      const before = structuredClone(value);
+      const policy = parseVisitorToolPolicy({ value });
+      const expected = { mode, limits: { perIpPerHour: 3, perSitePerDay: 8 } };
+      assert.deepEqual(policy, { version: 1, tools: { [current]: expected } });
+      assert.deepEqual(resolveVisitorToolChoice({ policy, toolId: current }), expected);
+      assert.deepEqual(value, before);
+    }
+  }
+});
+
+test("a lone legacy choice migrates to the current id without losing its mode or custom limits", () => {
+  for (const [previous, current] of [["navigate_to_entry", "page.navigate"], ["scroll_to_entry", "page.scroll_to"], ["highlight_entry", "page.highlight"]] as const) {
+    const choice = { mode: "ask", limits: { perIpPerHour: 2, perSitePerDay: 19 } };
+    assert.deepEqual(parseVisitorToolPolicy({ value: { version: 1, tools: { [previous]: choice } } }), {
+      version: 1, tools: { [current]: choice },
+    });
+  }
+});

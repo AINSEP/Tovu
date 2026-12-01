@@ -32,6 +32,7 @@ const OVERLAY_ROOT = path.resolve(import.meta.dirname, "..");
 async function capture() {
   const out = []; const err = [];
   const env = { TOVU_BUNDLED_AGENT_PLUGINS_DIR: await processComposedBundledSourceRoot() };
+  // CLI effects receive an argument object; assertions below inspect the written text.
   return { out, err, ports: { env, stdout: ({ message }) => { out.push(message); }, stderr: ({ message }) => { err.push(message); } } };
 }
 

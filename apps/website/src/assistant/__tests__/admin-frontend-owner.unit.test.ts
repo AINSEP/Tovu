@@ -107,3 +107,10 @@ test('the tab identifier cap applies to both request carriers and cannot fall ba
     ]) assert.deepEqual(adminFrontendOwner({ ...input, workspaceId: 'site' }), expected);
   }
 });
+
+test('an empty tab header is refused instead of inheriting a valid query tab', () => {
+  const input = hookInput({ headers: { [RUN_PRINCIPAL_HEADER]: 'owner', 'x-frontend-tab-id': '' }, query: { tabId: 'valid-query-tab' } });
+  assert.equal(adminFrontendOwner({ ...input, workspaceId: 'site' }), null);
+  const queryOnly = hookInput({ headers: { [RUN_PRINCIPAL_HEADER]: 'owner' }, query: { tabId: '' } });
+  assert.equal(adminFrontendOwner({ ...queryOnly, workspaceId: 'site' }), null);
+});

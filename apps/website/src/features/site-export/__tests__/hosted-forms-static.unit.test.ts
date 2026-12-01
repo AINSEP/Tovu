@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 import * as yauzl from 'yauzl';
 import type { FormCollectionProvider } from '@jini-ai/core/contracts/forms';
 import type { JsonObject } from '@jini-ai/core/primitives';
+import { TOVU_WIDGET_RENDER_HOST } from '#src/server/runtime/composition/widget-render-host';
 import { renderWidgetIr } from '../../../server/inbound/public-http/http/site/render/content-html.js';
 import { zipFolderFiles } from '@jini-ai/agent-plugins/folder-zip';
 import { exportHtml } from "@jini-ai/cms/html/site/export-html-policy";
@@ -72,6 +73,8 @@ test('the same packaged plan delivers ordinarily in explicit consent-off mode', 
 test('two static form exports agree when time and occurrence identifiers are controlled', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-05T00:00:00Z').getTime() });
   t.mock.method(crypto, 'randomUUID', () => '00000000-0000-4000-8000-000000000001');
+  // The renderer captures this port at module load, before builtin export synchronization.
+  t.mock.method(TOVU_WIDGET_RENDER_HOST.contactForm, 'newOccurrenceId', () => '00000000-0000-4000-8000-000000000001');
   syncBuiltinESMExports();
   t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
   const plan = (await provider()).plan({ slug: 'contact', config: { url: publicUrl } });

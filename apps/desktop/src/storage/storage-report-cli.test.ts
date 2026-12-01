@@ -1,6 +1,7 @@
 /** P11 ST-18a.T / ST-18b.T — the bundled CLI's storage JSON, read strictly and capped. */
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { ChildProcess, spawn } from "node:child_process";
+import { PassThrough } from "node:stream";
 import test from "node:test";
 import {
   bindRunCli, bindStorageReports, parseStorageCapabilities, projectStorageReport, readStorageCapabilities, type RunCli,
@@ -113,4 +114,71 @@ test("a CLI binary that vanished before spawn reports failed from the child's er
     spawn: ({ command, args }) => spawn(command, [...args], { stdio: ["ignore", "pipe", "ignore"] }), // ENOENT arrives as an event, not a throw
   });
   assert.deepEqual(await runCli({ cliArgs: ["storage", "report", "/sites/a", "--json"] }), { state: "failed" });
+});
+
+test("a signalled CLI close is failed, even after it printed a valid report", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const child = new ChildProcess();
+  child.stdout = new PassThrough();
+  const signals: unknown[] = [];
+  child.kill = (signal) => { signals.push(signal); return true; };
+  const runCli = bindRunCli({ planFor: () => ({ command: "/cli", args: [] }), spawn: () => child });
+  const pending = runCli({ cliArgs: [] });
+  child.stdout.emit("data", Buffer.from(JSON.stringify(REPORT)));
+  child.emit("close", null, "SIGTERM");
+  assert.deepEqual(await pending, { state: "failed" });
+  t.mock.timers.tick(20_000);
+  assert.deepEqual(signals, [], "closing clears the timeout rather than killing a finished child");
+});
+
+test("a CLI without stdout still returns its exit code and clears the default timeout", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const child = new ChildProcess();
+  child.stdout = null;
+  const signals: unknown[] = [];
+  child.kill = (signal) => { signals.push(signal); return true; };
+  const runCli = bindRunCli({ planFor: () => ({ command: "/cli", args: [] }), spawn: () => child });
+  const pending = runCli({ cliArgs: [] });
+  child.emit("close", 7, null);
+  assert.deepEqual(await pending, { state: "exited", code: 7, stdout: "" });
+  t.mock.timers.tick(20_000);
+  assert.deepEqual(signals, []);
+});
+
+test("the stdout cap accepts its exact byte limit and kills at the first excess byte", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const size of [63, 64, 65]) {
+    const child = new ChildProcess();
+    child.stdout = new PassThrough();
+    const signals: unknown[] = [];
+    child.kill = (signal) => { signals.push(signal); return true; };
+    const runCli = bindRunCli({ planFor: () => ({ command: "/cli", args: [] }), spawn: () => child }, { maxBytes: 64 });
+    const pending = runCli({ cliArgs: [] });
+    child.stdout.emit("data", Buffer.from("x".repeat(size)));
+    child.emit("close", 0, null);
+    assert.deepEqual(await pending, size <= 64
+      ? { state: "exited", code: 0, stdout: "x".repeat(size) } : { state: "failed" });
+    assert.deepEqual(signals, size <= 64 ? [] : ["SIGKILL"]);
+    t.mock.timers.tick(20_000);
+    assert.deepEqual(signals, size <= 64 ? [] : ["SIGKILL"], "the settled child has no pending kill timer");
+  }
+});
+
+test("report validation rejects each malformed numeric field without hiding behind another bad field", () => {
+  const hostile = [null, [], {}, false, "30", -1, 1.5, Number.MAX_SAFE_INTEGER + 1];
+  for (const value of hostile) {
+    for (const field of ["knownBytes", "files"] as const) {
+      const raw = field === "knownBytes" ? { ...REPORT, knownBytes: value }
+        : { ...REPORT, classes: { automatic: { bytes: 10, files: value } } };
+      assert.deepEqual(projectStorageReport({ stdout: JSON.stringify(raw) }), { state: "unknown" }, `${field}: ${JSON.stringify(value)}`);
+    }
+    if (value === null) continue; // null is the documented unknown-byte estimate.
+    for (const field of ["totalBytes", "bytes"] as const) {
+      const raw = field === "totalBytes" ? { ...REPORT, totalBytes: value }
+        : { ...REPORT, classes: { automatic: { bytes: value, files: 2 } } };
+      assert.deepEqual(projectStorageReport({ stdout: JSON.stringify(raw) }), { state: "unknown" }, `${field}: ${JSON.stringify(value)}`);
+    }
+  }
+  assert.deepEqual(projectStorageReport({ stdout: '{"totalBytes":0,"knownBytes":0,"classes":{"automatic":{"bytes":0,"files":0}}}' }),
+    { state: "ok", report: { totalBytes: 0, knownBytes: 0, classes: { automatic: { bytes: 0, files: 0 } } } });
 });

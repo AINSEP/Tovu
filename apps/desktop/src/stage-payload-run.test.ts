@@ -575,3 +575,18 @@ test("a failed Electron download is a staging refusal", (t) => {
   const h = harness(fx, { steps: { installElectronDist: () => { throw new Error("offline"); } } });
   refusal(h.run, "offline");
 });
+
+test("npm pinned as a regular desktop dependency is checked and staged at that version", (t) => {
+  const fx = fixture();
+  t.after(fx.cleanup);
+  write(path.join(fx.desktop, "package.json"), JSON.stringify({ dependencies: { npm: "11.20.0" } }));
+  const h = harness(fx);
+  h.run();
+  assert.deepEqual(h.calls.npm, [{ npmSrc: path.join(fx.desktop, "node_modules", "npm"), outDir: path.join(fx.desktop, "staging", "npm") }]);
+  assert.equal(readFileSync(path.join(fx.outDir, "dist", "cli.js"), "utf8"), "cli");
+  assert.equal(readFileSync(path.join(fx.desktop, "staging", "licenses", "LICENSE.electron.txt"), "utf8"), "electron license");
+
+  installDesktopPackages({ modules: path.join(fx.desktop, "node_modules") }, { npmVersion: "10.9.0" });
+  refusal(h.run, `the npm staging would bundle is 10.9.0 (${path.join(fx.desktop, "node_modules/npm")}), but apps/desktop/package.json pins 11.20.0. Run \`npm ci\` at the repository root.`);
+  assert.equal(h.calls.npm?.length, 1, "the mismatched version never reaches the bundler");
+});

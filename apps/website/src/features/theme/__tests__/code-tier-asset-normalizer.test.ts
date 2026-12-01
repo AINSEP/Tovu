@@ -354,3 +354,22 @@ test("rewriting a relocated script changes src but preserves data-src on the sam
   assert.equal(rewriteBundlerHtml({ html, plan, primaryStylesheetFile: "styles.css" }),
     TOKEN_STYLESHEET_SENTINEL + '<script type="module" src="../js/main.js" data-src="main.js"></script>');
 });
+
+test("CSS URL rewriting ignores earlier quoted declarations and compensates uppercase url functions", () => {
+  assert.equal(rewriteCssRelativeUrls({ cssContent: "a{content:'label';background:URL(  \"media/hero.png\" )}b{src:url(font.woff2)}" }),
+    "a{content:'label';background:url(\"../media/hero.png\")}b{src:url(../font.woff2)}");
+});
+
+test("malformed or unfinished CSS URLs stay unchanged while a later valid URL is still relocated", () => {
+  const malformed = "a{background:url('mismatched.png\")}b{mask:url(unquoted'quote.png)}" +
+    "e{src:url('missing-quote.png)}f{mask:url('trailing.png' junk)}";
+  assert.equal(rewriteCssRelativeUrls({ cssContent: malformed + "c{background:url(valid.png)}d{src:url(unfinished" }),
+    malformed + "c{background:url(../valid.png)}d{src:url(unfinished");
+});
+
+test("flat relocation rejects Windows separators with the offending filename in the error", () => {
+  assert.throws(() => planAssetRelocation({ fileNames: ["styles.css", "js\\main.js"] }), {
+    name: "RangeError",
+    message: "planAssetRelocation expects a FLAT build-output root, but got 'js\\main.js' — a build whose output already has subdirectories is not the flat-output case this normalizer exists to fix; verify the build config (see this module's file header)",
+  });
+});

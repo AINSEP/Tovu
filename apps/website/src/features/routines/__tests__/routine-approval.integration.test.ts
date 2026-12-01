@@ -287,3 +287,52 @@ test("evicting the oldest tracked run expires its pending approval and ignores a
   assert.equal((await h.row()).approvalState, "expired");
   assert.equal(h.observer.bindingFor({ ctx: { run: { id: "run-2" }, principal: { id: OWNER } } })?.restorable, false);
 });
+
+test("replaying an open waiting receipt writes once and untracking expires exactly that ref once", async () => {
+  const h = harness();
+  const writes: unknown[] = [];
+  const setApproval = h.routines.setApproval.bind(h.routines);
+  h.routines.setApproval = async (required, optional) => {
+    writes.push({ required, optional });
+    await setApproval(required, optional);
+  };
+  const input = { runId: "run-1", messageId: "m-1", principalId: OWNER, workspaceId: "ws-1",
+    events: [{ kind: "open", exchangeId: "waiting-card" }, { kind: "open", exchangeId: "waiting-card" }] };
+  assert.deepEqual(await h.observer.observe(input), { cursor: 2 });
+  assert.equal((await h.row()).approvalRef, "waiting-card");
+  await h.observer.untrack({ agentRunId: "run-1" });
+  await h.observer.untrack({ agentRunId: "run-1" });
+  assert.deepEqual(writes, [
+    { required: { runId: "rr-1", state: "waiting" }, optional: { ref: "waiting-card", since: 1000 } },
+    { required: { runId: "rr-1", state: "expired" }, optional: { expectedRef: "waiting-card" } },
+  ]);
+  assert.equal((await h.row()).approvalState, "expired");
+  assert.equal(h.observer.bindingFor({ ctx: { run: { id: "run-1" }, principal: { id: OWNER } } }), undefined);
+});
+
+test("an untrack without an open exchange writes no approval and bindings refuse the wrong principal", async () => {
+  const h = harness();
+  const writes: unknown[] = [];
+  h.routines.setApproval = async (...args) => { writes.push(args); };
+  assert.equal(h.observer.bindingFor({ ctx: { run: { id: "run-1" }, principal: { id: "other-owner" } } }), undefined);
+  assert.equal(h.observer.bindingFor({ ctx: { run: { id: "run-1" }, principal: { id: OWNER } } })?.restorable, false);
+  await h.observer.untrack({ agentRunId: "run-1" });
+  assert.deepEqual(writes, []);
+  assert.equal((await h.row()).approvalState, "none");
+  assert.equal(h.observer.bindingFor({ ctx: { run: { id: "run-1" }, principal: { id: OWNER } } }), undefined);
+});
+
+test("a failed projection logs its exact error and does not poison the next receipt", async () => {
+  const h = harness();
+  const failure = new Error("approval write unavailable");
+  const setApproval = h.routines.setApproval.bind(h.routines);
+  h.routines.setApproval = async () => { throw failure; };
+  const input = { runId: "run-1", messageId: "m-1", principalId: OWNER, workspaceId: "ws-1" };
+  assert.deepEqual(await h.observer.observe({ ...input, events: [{ kind: "open", exchangeId: "first-card" }] }), { cursor: 1 });
+  assert.deepEqual(h.logged, [{ event: "routine-approval-projection-failed", error: failure }]);
+  assert.equal((await h.row()).approvalState, "none");
+  h.routines.setApproval = setApproval;
+  await h.observer.observe({ ...input, events: [{ kind: "open", exchangeId: "next-card" }] });
+  const row = await h.row();
+  assert.deepEqual([row.approvalState, row.approvalRef, row.approvalSince], ["waiting", "next-card", 1000]);
+});
