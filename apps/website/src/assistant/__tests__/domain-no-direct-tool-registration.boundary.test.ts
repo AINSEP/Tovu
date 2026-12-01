@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import ts from "typescript";
@@ -94,6 +95,14 @@ function collectProductionFiles(dir: string, out: string[]): void {
   }
 }
 
+function collectExistingProductionFiles({ roots }: { roots: readonly string[] }, _options = {}): string[] {
+  const files: string[] = [];
+  for (const dir of roots) {
+    if (fs.existsSync(dir)) collectProductionFiles(dir, files);
+  }
+  return files;
+}
+
 /** True when `child` is `parent` itself or lives beneath it. */
 function isInside(parent: string, child: string): boolean {
   const rel = path.relative(parent, child);
@@ -107,12 +116,32 @@ function resolvesToAssistant(fromFile: string, specifier: string): boolean {
   return isInside(ASSISTANT_ROOT, resolved);
 }
 
-test("no production file under src/{analytics,features,identity,media,navigation,origin,seo,widgets}/ value-imports from src/assistant/ (type-only ToolContributor imports are fine)", () => {
-  const files: string[] = [];
-  for (const dirName of GUARDED_TOP_LEVEL_DIRS) {
-    const dir = path.join(SRC_ROOT, dirName);
-    if (fs.existsSync(dir)) collectProductionFiles(dir, files);
+/** Use the same classifier for real files and deliberately forbidden fixtures: a clean tree alone
+ * cannot prove that the per-file allowlist rejects a newly introduced service dependency. */
+function assistantDependencyOffenders({ file, source }: { file: string; source: string }, _options = {}): string[] {
+  const allowedSymbols = EXEMPT_FILE_SYMBOLS.get(file);
+  const offenders: string[] = [];
+  for (const { specifier, names: valueNames } of runtimeEdges(source)) {
+    if (!resolvesToAssistant(file, specifier)) continue;
+    if (allowedSymbols) {
+      if (valueNames !== null && valueNames.every((name) => allowedSymbols.has(name))) continue;
+      const disallowed = valueNames?.filter((name) => !allowedSymbols.has(name)) ?? null;
+      // A named clause reaching here failed every(), so its disallowed list cannot be empty.
+      offenders.push(
+        `${path.relative(REPO_ROOT, file)} value-imports "${specifier}"` +
+          (disallowed
+            ? ` — symbol(s) not in this file's allowlist: ${disallowed.join(", ")}`
+            : " — clause shape not verifiable per-symbol"),
+      );
+      continue;
+    }
+    offenders.push(`${path.relative(REPO_ROOT, file)} value-imports "${specifier}"`);
   }
+  return offenders;
+}
+
+test("no production file under src/{analytics,features,identity,media,navigation,origin,seo,widgets}/ value-imports from src/assistant/ (type-only ToolContributor imports are fine)", () => {
+  const files = collectExistingProductionFiles({ roots: GUARDED_TOP_LEVEL_DIRS.map(dirName => path.join(SRC_ROOT, dirName)) });
   assert.ok(
     files.length > 200,
     `sanity check: expected hundreds of production files across ${GUARDED_TOP_LEVEL_DIRS.join(", ")}, found ${files.length} — a collector that silently walked nothing would make this test pass by scanning zero files`,
@@ -120,28 +149,7 @@ test("no production file under src/{analytics,features,identity,media,navigation
 
   const offenders: string[] = [];
   for (const file of files) {
-    const allowedSymbols = EXEMPT_FILE_SYMBOLS.get(file);
-    const source = fs.readFileSync(file, "utf8");
-    for (const { specifier, names: valueNames } of runtimeEdges(source)) {
-      if (!resolvesToAssistant(file, specifier)) continue;
-
-      if (allowedSymbols) {
-        // A named `{...}` clause whose every imported symbol is on THIS file's own allowlist is
-        // fine; anything else (an unlisted symbol, or a clause shape the allowlist cannot verify
-        // per-symbol, e.g. a default/namespace import) still counts as an offense below.
-        if (valueNames !== null && valueNames.every((name) => allowedSymbols.has(name))) continue;
-        const disallowed = valueNames?.filter((name) => !allowedSymbols.has(name)) ?? null;
-        offenders.push(
-          `${path.relative(REPO_ROOT, file)} value-imports "${specifier}"` +
-            (disallowed && disallowed.length > 0
-              ? ` — symbol(s) not in this file's allowlist: ${disallowed.join(", ")}`
-              : " — clause shape not verifiable per-symbol"),
-        );
-        continue;
-      }
-
-      offenders.push(`${path.relative(REPO_ROOT, file)} value-imports "${specifier}"`);
-    }
+    offenders.push(...assistantDependencyOffenders({ file, source: fs.readFileSync(file, "utf8") }));
   }
 
   assert.deepEqual(
@@ -151,11 +159,83 @@ test("no production file under src/{analytics,features,identity,media,navigation
   );
 });
 
+test("the assistant allowlist permits only the named symbol in its exact owning file", () => {
+  const file = path.join(SRC_ROOT, "features", "external-mcp", "tool-registrations.ts");
+  assert.deepEqual(assistantDependencyOffenders({ file, source: `
+    import { notifyExternalMcpRosterChanged as notify, type ToolContributor } from "#src/assistant/index";
+    import { service } from "#src/platform/service";
+  ` }), []);
+  assert.deepEqual(assistantDependencyOffenders({ file, source: `
+    import { notifyExternalMcpRosterChanged, registerToolContributor as register } from "#src/assistant/index";
+  ` }), ['apps/website/src/features/external-mcp/tool-registrations.ts value-imports "#src/assistant/index" — symbol(s) not in this file\'s allowlist: registerToolContributor']);
+  assert.deepEqual(assistantDependencyOffenders({
+    file: path.join(SRC_ROOT, "features", "external-mcp", "other.ts"),
+    source: 'import { notifyExternalMcpRosterChanged } from "#src/assistant/index";',
+  }), ['apps/website/src/features/external-mcp/other.ts value-imports "#src/assistant/index"']);
+});
+
+test("an allowed named import cannot hide a default, namespace or side-effect dependency", () => {
+  const file = path.join(SRC_ROOT, "features", "external-mcp", "tool-registrations.ts");
+  for (const source of [
+    'import registry, { notifyExternalMcpRosterChanged } from "#src/assistant/index";',
+    'import * as registry from "#src/assistant/index";',
+    'import "#src/assistant/index";',
+    'import {} from "#src/assistant/index";',
+    'export * as registry from "#src/assistant/index";',
+  ]) {
+    assert.deepEqual(assistantDependencyOffenders({ file, source }),
+      ['apps/website/src/features/external-mcp/tool-registrations.ts value-imports "#src/assistant/index" — clause shape not verifiable per-symbol'], source);
+  }
+});
+
+test("module edges retain original names and separate mixed value and type clauses", () => {
+  assert.deepEqual(moduleEdges(`
+    import { type ToolContributor as Dto, registerToolContributor as register } from "#src/assistant/index";
+    export { type ToolContributor as Dto, notifyExternalMcpRosterChanged as notify } from "#src/assistant/index";
+    type Contract = import("#src/assistant/index").ToolContributor;
+    import type * as Registry from "#src/assistant/index";
+    import registry = Local.Registry;
+    require(variableName);
+    import(variableName);
+  `), [
+    { specifier: "#src/assistant/index", names: ["ToolContributor"], typeOnly: true },
+    { specifier: "#src/assistant/index", names: ["registerToolContributor"], typeOnly: false },
+    { specifier: "#src/assistant/index", names: ["ToolContributor"], typeOnly: true },
+    { specifier: "#src/assistant/index", names: ["notifyExternalMcpRosterChanged"], typeOnly: false },
+    { specifier: "#src/assistant/index", names: null, typeOnly: true },
+    { specifier: "#src/assistant/index", names: null, typeOnly: true },
+  ]);
+});
+
+test("assistant ownership normalizes relative paths without capturing similarly named siblings", () => {
+  const file = path.join(SRC_ROOT, "features", "fixture.ts");
+  for (const specifier of ["#src/assistant", "#src/assistant/index", "../assistant", "../assistant/nested/../index"]) {
+    assert.equal(resolvesToAssistant(file, specifier), true, specifier);
+  }
+  for (const specifier of ["#src/assistant-extra/index", "../assistant-extra/index", "../assistant/../platform/index", "node:fs"]) {
+    assert.equal(resolvesToAssistant(file, specifier), false, specifier);
+  }
+});
+
+test("the production collector includes nested TypeScript and TSX and skips generated, test and absent roots", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-boundary-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const inputs = ["entry.ts", "nested/component.tsx", "nested/README.md",
+    "__tests__/fixture.ts", "node_modules/dependency.ts", "dist/output.ts", "build/output.ts", "coverage/output.ts"];
+  for (const relative of inputs) {
+    const file = path.join(root, relative);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, "export {};");
+  }
+  const files = collectExistingProductionFiles({ roots: [root, path.join(root, "absent")] });
+  assert.deepEqual(files.map(file => path.relative(root, file)).sort(), ["entry.ts", "nested/component.tsx"]);
+});
+
 
 test("plugin sign-in defaults and token persistence receive assistant effects from the host", () => {
   for (const name of ["apply-connect-defaults.ts", "access-token-tool.ts"]) {
     const file = path.join(SRC_ROOT, "features", "agent-plugins", name);
-    assert.deepEqual(runtimeEdges(fs.readFileSync(file, "utf8")).filter(edge => resolvesToAssistant(file, edge.specifier)), [], name);
+    assert.deepEqual(assistantDependencyOffenders({ file, source: fs.readFileSync(file, "utf8") }), [], name);
   }
 });
 
