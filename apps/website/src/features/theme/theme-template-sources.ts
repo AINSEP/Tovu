@@ -7,16 +7,6 @@ import { lintLiquidTemplate } from "./liquid-allowlist.js";
 import { readJson } from "./theme-manifest-fields.js";
 
 
-/** Which of the three template source families a `templates/` (or v2 `render/pages/`) directory
- * entry belongs to, by extension — `"unknown"` for anything {@link loadTemplateSources} ignores
- * (same as the original silent no-op for a non-matching file). */
-function classifyTemplateFile({ file }: { file: string }, _optional = {}): "json" | "liquid" | "handlebars" | "unknown" {
-  if (file.endsWith(".json")) return "json";
-  if (file.endsWith(".liquid")) return "liquid";
-  if (file.endsWith(".hbs") || file.endsWith(".handlebars")) return "handlebars";
-  return "unknown";
-}
-
 /** Declarative tier: one block-tree template per `.json` file. */
 function loadJsonTemplateFile({ templatesDir, templatesDirName, file, target }: { templatesDir: string; templatesDirName: string; file: string; target: { templates: Record<string, TemplateNode>; errors: string[] } }, _optional = {}): void {
   const templateId = file.slice(0, -".json".length);
@@ -72,12 +62,11 @@ export function loadTemplateSources({ themeDir, manifest }: { themeDir: string; 
   }
 
   for (const file of readdirSync(templatesDir)) {
-    const kind = classifyTemplateFile({ file });
-    if (kind === "json") {
+    if (file.endsWith(".json")) {
       loadJsonTemplateFile({ templatesDir, templatesDirName, file, target: { templates, errors } });
-    } else if (kind === "liquid") {
+    } else if (file.endsWith(".liquid")) {
       loadTextTemplateFile({ templatesDir, templatesDirName, file, suffix: ".liquid", target: liquidTemplates, errors, lint: lintLiquidTemplate });
-    } else if (kind === "handlebars") {
+    } else if (file.endsWith(".hbs") || file.endsWith(".handlebars")) {
       loadTextTemplateFile({ templatesDir, templatesDirName, file, suffix: file.endsWith(".hbs") ? ".hbs" : ".handlebars", target: handlebarsTemplates, errors, lint: lintHandlebarsTemplate });
     }
   }
