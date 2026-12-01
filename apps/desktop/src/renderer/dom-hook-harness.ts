@@ -1,6 +1,6 @@
 /**
  * @file Test support: render a renderer hook from its REAL module under one jsdom, so the coverage
- * gate attributes the run to the hook's file. `sourceFunction` (source-test-harness.ts) evaluates a
+ * gate attributes the run to the hook's file. `sourceFunction` (source.test-support.ts) evaluates a
  * hook's source text instead, which lcov cannot attribute to the file at all.
  *
  * Same shape as the local `renderHook` in `imported-hooks.hooks.test.ts`, shared here because the

@@ -7,7 +7,7 @@
 import type { JSX } from 'react';
 import { IconFrame } from '@jini-ai/ui';
 
-export type ToolIconKind = 'rescan' | 'keys' | 'import' | 'sliders' | 'memory' | 'power' | 'restart';
+type ToolIconKind = 'rescan' | 'keys' | 'sliders' | 'memory' | 'power' | 'restart';
 
 function toolPath({ kind }: { kind: ToolIconKind }, _options = {}): JSX.Element {
   if (kind === 'keys' || kind === 'sliders') return sharedToolPath({ kind });
@@ -20,14 +20,6 @@ function toolPath({ kind }: { kind: ToolIconKind }, _options = {}): JSX.Element 
         <path d="M2.3 15.6v-4.2h4.2" />
         <path d="M4.06 7.9a6.3 6.3 0 0 1 10.4-2.35L17.7 8.6" />
         <path d="M2.3 11.4l3.25 3.05A6.3 6.3 0 0 0 15.94 12.1" />
-      </>
-    ),
-    // Deploy's upload arrow turned round: into the tray, not out of it.
-    import: (
-      <>
-        <path d="M10 3.5V13" />
-        <path d="M6.5 9.5 10 13l3.5-3.5" />
-        <path d="M3.5 13v3a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-3" />
       </>
     ),
     // A chip with pins on every side.

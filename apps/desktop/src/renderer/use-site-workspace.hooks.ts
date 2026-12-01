@@ -231,7 +231,7 @@ export function subscribeSiteHistory(input: {
   return input.bridge.onSiteHistory({ listener: (command) => void stepHistory({ guest: input.guest, command }) });
 }
 
-export interface WorkspaceActions {
+interface WorkspaceActions {
   reload: () => void;
   /** The recovery panels' retry: always a remount, because the guest it replaces failed. */
   recover: () => void;
@@ -317,7 +317,7 @@ export async function prepareExternalWorkspace({ project, bridge }: {
   return url;
 }
 
-export interface SiteWorkspace extends WorkspaceActions {
+interface SiteWorkspace extends WorkspaceActions {
   /** Running status with a real port; a port-zero record never mounts a guest. */
   running: boolean;
   attachError: string | null;

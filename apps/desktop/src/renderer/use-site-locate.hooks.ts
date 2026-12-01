@@ -22,7 +22,7 @@ export interface SiteLocate {
 }
 
 /** A settled Locate: the record at its new folder, main's refusal, or neither (the operator cancelled). */
-export type SiteLocateResult = { record?: SiteRecord; error?: string };
+type SiteLocateResult = { record?: SiteRecord; error?: string };
 
 /**
  * One Locate against the bridge, with every failure turned into the sentence the card shows.

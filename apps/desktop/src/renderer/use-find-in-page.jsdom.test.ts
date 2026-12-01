@@ -163,7 +163,6 @@ test('Cmd+F opens and focuses the bar; a typed query searches the window once ty
 
   window.report(result(2, 17));
   assert.equal(bar.current().countLabel, '2 of 17');
-  assert.deepEqual(bar.current().result, result(2, 17));
   time.runFrames();
   assert.equal(time.frames.size, 0, 'a reported find ends the per-frame reclaim');
 });

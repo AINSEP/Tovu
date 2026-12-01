@@ -12,7 +12,7 @@ import { runnerInventoryBridge, type BridgeLookup } from './runner-api.js';
 
 type LoadedSitesBridge = BridgeLookup<'getMaximumLiveSiteViews' | 'setMaximumLiveSiteViews' | 'onMaximumLiveSiteViewsChanged'>;
 
-export const LOADED_SITES_SAVE_ERROR = 'Loaded sites could not be saved.';
+const LOADED_SITES_SAVE_ERROR = 'Loaded sites could not be saved.';
 
 /** Logs a failed save on the desktop's own console prefix; the row shows {@link LOADED_SITES_SAVE_ERROR}. */
 function logSaveFailure({ failure }: { failure: unknown }, _options = {}): void {

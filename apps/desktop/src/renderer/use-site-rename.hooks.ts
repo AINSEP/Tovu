@@ -25,21 +25,12 @@
  */
 import { useEffect, useState } from 'react';
 import { SITE_NAME_ERROR, siteNameError } from '../contracts/site-name.js';
-import { dismissOnEscape, humanSiteError } from './site-shell-policy.js';
+import { humanSiteError } from './site-shell-policy.js';
+import { dismissOnEscape } from '@jini-ai/ui/app-shell';
 
 import { runnerInventoryBridge } from './runner-api.js';
 import type { RunnerInventoryBridge } from './runner-api.js';
 import type { RenameSiteInput, SiteRecord } from '../contracts/project.js';
-
-/**
- * `validateConfig`'s bound (`apps/website/src/platform/site-dir/read-site-dir.ts`), mirrored so the
- * Save button can refuse the same names main refuses.
- *
- * **This is the first line, never the guarantee.** `site-config.ts` re-applies the identical rule
- * on the other side of the wire, because a name that slipped past here would not break the running
- * site — it would stop the NEXT boot, with an error naming a file the operator never edited.
- */
-const NAME_MAX_LENGTH = 200;
 
 /**
  * Whether `draft` is a name Tovu will still accept at the site's next boot.
@@ -50,8 +41,7 @@ const NAME_MAX_LENGTH = 200;
  * @complexity O(n) in the draft length.
  */
 export function isValidSiteName({ draft }: { draft: string }, _options: Record<string, never> = {}): boolean {
-  const trimmed = draft.trim();
-  return trimmed.length > 0 && trimmed.length <= NAME_MAX_LENGTH;
+  return siteNameError({ name: draft }) === null;
 }
 
 /** Whether Save should be enabled — a valid name, and nothing already in flight.
@@ -64,7 +54,7 @@ export function canSubmitRename({ draft, saving }: { draft: string; saving: bool
  *  plain `vite preview`, a test harness). */
 export const NO_BRIDGE_RENAME_MESSAGE = 'The desktop bridge is unavailable, so this site could not be renamed.';
 
-export type RenameSubmission =
+type RenameSubmission =
   | { readonly kind: 'refused'; readonly message: string }
   | { readonly kind: 'submit'; readonly bridge: RunnerInventoryBridge; readonly payload: RenameSiteInput };
 

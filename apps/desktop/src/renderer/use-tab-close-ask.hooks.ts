@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import type { SiteRecord } from '../contracts/project.js';
 import { desktopCopy, runtimeLocale } from '../desktop-i18n.js';
 import { runnerInventoryBridge, type BridgeLookup } from './runner-api.js';
-import { dismissOnEscape } from './site-shell-policy.js';
+import { dismissOnEscape } from '@jini-ai/ui/app-shell';
 import { externalStopConfirm, performPowerAction, powerControl } from './use-site-power.hooks.js';
 
 /**

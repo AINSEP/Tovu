@@ -1,8 +1,9 @@
 import { runFind, type FindableGuest } from '@jini-ai/ui/find';
 import test from 'node:test';
+import { dismissOnEscape } from '@jini-ai/ui/app-shell';
 import assert from 'node:assert/strict';
 import { siteNameError, namePasteHandler } from '../contracts/site-name.js';
-import { humanSiteError, siteOperationError, tabAfterClose, readyNoticeStillTrue, dismissOnEscape } from './site-shell-policy.js';
+import { humanSiteError, siteOperationError, tabAfterClose, readyNoticeStillTrue } from './site-shell-policy.js';
 import { createFindQueryScheduler, FIND_QUERY_SETTLE_MS } from '@jini-ai/ui/core';
 import { revealActiveTab, tabOverflow } from '@jini-ai/ui/tab-strip';
 import { canSubmitRename } from './use-site-rename.hooks.js';

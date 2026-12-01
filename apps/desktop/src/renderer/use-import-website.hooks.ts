@@ -15,7 +15,7 @@ import type { ImportArchiveInput, ImportedSiteRecord, SiteRecord } from '../cont
 import { copyableDetails } from '@jini-ai/ui/app-shell';
 import { isShareLink, siteNameFromAddress, websiteAddress, type SiteAdminPage } from './import-site-entry.js';
 import { runnerInventoryBridge, type BridgeLookup } from './runner-api.js';
-import { humanSiteError } from './site-shell-policy.js';
+import { humanSiteError, SITE_ERROR_HAS_PATH } from './site-shell-policy.js';
 
 export interface ImportFailure { message: string; details: string }
 /** Where an archive import stands. Only a running archive import can be stopped. */
@@ -24,9 +24,6 @@ export type ArchiveRun = 'none' | 'running' | 'cancelling';
 const CREATE_FAILED = "Couldn't create a website for that address.";
 const ARCHIVE_FAILED = "Couldn't import that website. No website was created.";
 const NO_ARCHIVE_BRIDGE: ImportFailure = { message: "This version of the app can't import that. Update Tovu and try again.", details: '' };
-/** A folder path in the message: the person gets the plain sentence, the path stays in the details. */
-const HAS_PATH = /(?:^|[\s'"(])(?:\/[\w.~][^\s]*|[A-Za-z]:\\)/;
-
 const BAD_ADDRESS: ImportFailure = {
   message: 'Type a full website address, like https://example.com.',
   details: '',
@@ -40,7 +37,7 @@ const DAMAGED_FILE = "That file looks damaged or changed since it was exported. 
 function importFailure({ error, fallback }: { error: unknown; fallback: string }): ImportFailure {
   const message = humanSiteError({ error, fallback });
   const shown = CHANGED_FILE.test(message) ? DAMAGED_FILE : message;
-  return { message: HAS_PATH.test(shown) ? fallback : shown, details: copyableDetails({ error }) };
+  return { message: SITE_ERROR_HAS_PATH.test(shown) ? fallback : shown, details: copyableDetails({ error }) };
 }
 
 /**

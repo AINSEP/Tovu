@@ -12,7 +12,7 @@
  * card now carries a labelled Start/Stop button of its own (`use-site-power.hooks.ts`), and a menu
  * entry doing the same thing would be the duplicate affordance that arrangement exists to avoid.
  * That hook needs the `SiteRecord` each call RESOLVES with, which is the other reason it is not
- * built on the error-swallowing `call` below.
+ * built on this error-to-string action.
  *
  * The error is deliberately swallowed to a returned string rather than thrown: this runs from a
  * menu item that has already closed, so there is no surface left to throw at.
@@ -31,25 +31,24 @@ export interface SiteActions {
  *
  * @complexity O(1) — no state, one thin wrapper.
  */
-export function useSiteActions(): SiteActions {
-  const call = async ({ act }: { act: (bridge: NonNullable<ReturnType<typeof runnerInventoryBridge>>) => Promise<unknown> }, _options: Record<string, never> = {}) => {
-    const bridge = runnerInventoryBridge();
-    if (!bridge) return 'The desktop bridge is unavailable.';
-    try {
-      await act(bridge);
-      return null;
-    } catch (err) {
-      return err instanceof Error ? err.message : String(err);
-    }
-  };
-
+export function useSiteActions(_required: Record<string, never> = {}, _options: Record<string, never> = {}): SiteActions {
   return {
     // `view: 'site'` — the PUBLIC site, not the admin. The workspace bar's own "Open in browser"
     // sends whichever surface that tab is showing, which is right there and wrong here: a card has
     // no current surface, and "open in browser" from a card means the website.
     openInBrowser: ({ id }) => {
       reportShellTelemetry({ payload: { kind: 'action', id: 'open_preview' } });
-      return call({ act: (bridge) => bridge.openSiteExternal({ siteId: id, view: 'site' }) });
+      // Keep telemetry synchronous; bridge lookup failures remain promise rejections.
+      return (async () => {
+        const bridge = runnerInventoryBridge();
+        if (!bridge) return 'The desktop bridge is unavailable.';
+        try {
+          await bridge.openSiteExternal({ siteId: id, view: 'site' });
+          return null;
+        } catch (err) {
+          return err instanceof Error ? err.message : String(err);
+        }
+      })();
     },
   };
 }

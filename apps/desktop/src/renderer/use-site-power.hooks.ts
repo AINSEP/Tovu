@@ -25,17 +25,18 @@ import { reportShellTelemetry } from './product-telemetry.js';
 import { runnerInventoryBridge } from './runner-api.js';
 import type { SiteLifecycleStatus, SiteRecord } from '../contracts/project.js';
 import { desktopCopy, runtimeLocale } from '../desktop-i18n.js';
-import { siteOperationError } from './site-shell-policy.js';
+import { omitKeys } from '@jini-ai/core/records';
+import { performSiteStart, type SiteStartResult } from './use-site-start.hooks.js';
 
 /** Which way a click moves a site. */
-export type SitePowerAction = 'start' | 'stop';
+type SitePowerAction = 'start' | 'stop';
 type SitePowerOperation = SitePowerAction | 'restart';
 
 /** Await a graceful stop before starting; never start if stopping failed. */
 export async function performSiteRestart({ id, bridge }: {
   id: string;
   bridge: Parameters<typeof performPowerAction>[0]['bridge'];
-}, { onStopped }: { onStopped?: (record: SiteRecord) => void } = {}): Promise<SitePowerResult> {
+}, { onStopped }: { onStopped?: (record: SiteRecord) => void } = {}): Promise<SiteStartResult> {
   const stopped = await performPowerAction({ action: 'stop', id, bridge });
   if (stopped.error !== undefined) return stopped;
   onStopped?.(stopped.record);
@@ -97,7 +98,7 @@ export function codeSpans({ text }: { text: string }, _options: Record<string, n
 }
 
 /** What the card should render for a site's power control. */
-export interface SitePowerControl {
+interface SitePowerControl {
   /** What a click does — `null` while a transition is in flight, which renders the button disabled
    *  rather than hiding it, so the row does not reflow under the pointer mid-press. */
   action: SitePowerAction | null;
@@ -162,9 +163,6 @@ export const IN_FLIGHT_STATUS: Record<SitePowerAction, SiteLifecycleStatus> = {
   stop: 'stopping',
 };
 
-/** What one start or stop came back with: main's refreshed record, or an operator-facing reason. */
-export type SitePowerResult = { record: SiteRecord; error?: undefined } | { record?: undefined; error: string };
-
 /**
  * Run one start or stop against the desktop bridge and report the outcome.
  *
@@ -182,18 +180,18 @@ export type SitePowerResult = { record: SiteRecord; error?: undefined } | { reco
  */
 export async function performPowerAction(
   { action, id, bridge }: { action: SitePowerAction; id: string; bridge: { startSite: (required: { id: string }, options?: {}) => Promise<SiteRecord>; stopSite: (required: { id: string }, options?: {}) => Promise<SiteRecord> } | undefined }, _options: Record<string, never> = {},
-): Promise<SitePowerResult> {
+): Promise<SiteStartResult> {
   if (bridge === undefined) return { error: 'The desktop bridge is unavailable.' };
+  if (action === 'start') return performSiteStart({ id, bridge });
   try {
-    return { record: action === 'start' ? await bridge.startSite({ id }) : await bridge.stopSite({ id }) };
+    return { record: await bridge.stopSite({ id }) };
   } catch (err) {
-    if (action === 'start') return { error: siteOperationError({ error: err, operation: 'start' }) };
     return { error: err instanceof Error ? err.message : String(err) };
   }
 }
 
 /** What a power press may do once main answers, beyond the card's own state. */
-export interface SitePowerCallbacks {
+interface SitePowerCallbacks {
   /** Applies main's refreshed record — see {@link useSitePower}. */
   onSiteUpdated?: (record: SiteRecord) => void;
   /** Opens the site that was just started. The caller passes the card's own open callback, so a
@@ -294,7 +292,7 @@ export function useSitePower(
       const id = project.id;
       inFlight.add(id);
       setPending((current) => ({ ...current, [id]: intent }));
-      setErrors((current) => withoutKey({ record: current, key: id }));
+      setErrors((current) => omitKeys({ source: current, keys: [id] }));
 
       try {
         const error = await runPowerToggle({ action: intent, id, bridge: getBridge() }, { onSiteUpdated, onStarted });
@@ -304,7 +302,7 @@ export function useSitePower(
         // polled record already says. Holding `starting` after that would be the button remembering
         // its own press — the one thing this control must never do.
         inFlight.delete(id);
-        setPending((current) => withoutKey({ record: current, key: id }));
+        setPending((current) => omitKeys({ source: current, keys: [id] }));
       }
     },
     [onSiteUpdated, onStarted, statusOf, inFlight, getBridge],
@@ -319,14 +317,14 @@ export function useSitePower(
     const id = project.id;
     inFlight.add(id);
     setPending(current => ({ ...current, [id]: 'restart' as const }));
-    setErrors(current => withoutKey({ record: current, key: id }));
+    setErrors(current => omitKeys({ source: current, keys: [id] }));
     try {
       const result = await performSiteRestart({ id, bridge: getBridge() }, { onStopped: onSiteUpdated });
       if (result.error === undefined) onSiteUpdated?.(result.record);
       else setErrors(current => ({ ...current, [id]: result.error }));
     } finally {
       inFlight.delete(id);
-      setPending(current => withoutKey({ record: current, key: id }));
+      setPending(current => omitKeys({ source: current, keys: [id] }));
     }
   }, [inFlight, onSiteUpdated, restartControlOf, getBridge]);
 
@@ -337,15 +335,4 @@ export function useSitePower(
   }, [toggle]);
 
   return { statusOf, errorOf, toggle, restart, restartControlOf, confirmingStopId, confirmStop, cancelStop };
-}
-
-/**
- * `record` without `key`, as a new object — the two maps above are replaced rather than mutated so
- * React sees the change.
- *
- * @complexity O(n) in the map's size, which is the number of sites with an action in flight.
- */
-function withoutKey<T>({ record, key }: { record: Readonly<Record<string, T>>; key: string }, _options: Record<string, never> = {}): Record<string, T> {
-  const { [key]: _removed, ...rest } = record;
-  return rest;
 }

@@ -1,6 +1,9 @@
 import type { CreatedSiteRecord, SiteRecord } from '../contracts/project.js';
 import { desktopCopy } from '../desktop-i18n.js';
 
+/** Site-error summaries omit filesystem paths; Copy details has its own redaction policy. */
+export const SITE_ERROR_HAS_PATH = /(?:^|[\s'"(])(?:\/[\w.~][^\s]*|[A-Za-z]:\\)/;
+
 /** Site-folder refusals need recovery instructions; filesystem paths belong in the site's logs. */
 export function siteOperationError(
   { error, operation }: { error: unknown; operation: 'add' | 'start' },
@@ -12,7 +15,7 @@ export function siteOperationError(
   if (refusal !== undefined) return refusal;
   // Main can reject with paths embedded anywhere (including quoted paths containing spaces).
   // Summarize those failures rather than trying to remove only the first path segment.
-  if (/(?:^|[\s'"(])(?:\/[\w.~][^\s]*|[A-Za-z]:\\)/.test(message)) return copy[operation];
+  if (SITE_ERROR_HAS_PATH.test(message)) return copy[operation];
   return message;
 }
 
@@ -35,11 +38,6 @@ export function readyNoticeStillTrue(
 ): boolean {
   if (!created) return false;
   return projects.some((site) => site.id === created.id && site.displayName === created.displayName && !site.folderMissing && site.status === 'stopped');
-}
-export function dismissOnEscape(
-  { event, dismiss, busy = false }: { event: { key: string; isComposing?: boolean }; dismiss: () => void; busy?: boolean }, _optional = {},
-): void {
-  if (event.key === 'Escape' && !event.isComposing && !busy) dismiss();
 }
 export function addedSiteMessage({ added }: { added: SiteRecord & { alreadyTracked?: boolean } }, _optional = {}): string | null {
   return added.alreadyTracked ? `${added.displayName} is already in your list.` : null;

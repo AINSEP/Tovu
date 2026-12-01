@@ -23,7 +23,7 @@ function useAddWithProjects(initial: readonly SiteRecord[], options: NonNullable
 function addHarness(t: TestContext, { initial, addSite }: { initial: readonly SiteRecord[]; addSite: RunnerInventoryBridge['addSite'] }) {
   const opened: string[] = [];
   const getBridge = () => ({ addSite });
-  const hook = renderHook({ t, useHook: () => useAddWithProjects(initial, { getBridge, onAlreadyTracked: (id) => { opened.push(id); } }) });
+  const hook = renderHook({ t, useHook: () => useAddWithProjects(initial, { getBridge, onAdded: ({ added: { id } }) => { opened.push(id); } }) });
   return { hook, opened };
 }
 

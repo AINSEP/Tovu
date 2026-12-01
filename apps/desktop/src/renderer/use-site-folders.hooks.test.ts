@@ -14,7 +14,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createElement } from 'react';
-import { elements, sourceFunction } from './source-test-harness.js';
+import { elements, sourceFunction } from './source.test-support.js';
 
 test('closing the settings dropdown leaves the sites dialog and its placement draft mounted outside the menu', () => {
   const source = fs.readFileSync(new URL('./app/SettingsControl.tsx', import.meta.url), 'utf8');

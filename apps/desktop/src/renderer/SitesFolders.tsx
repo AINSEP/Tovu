@@ -118,7 +118,7 @@ function SitesFoldersWarning({ settings, view }: {
     <p>{settings.folders.warning.message}</p>
     <div className="sites-settings__warning-actions">
       <button type="button" className="button button--quiet" disabled={settings.busy} onClick={view.onUseAppData}>Store databases in app-data</button>
-      <button type="button" className="button button--quiet" disabled={view.homeDisabled} onClick={view.onUseLocalHome}>Choose a local folder</button>
+      <button type="button" className="button button--quiet" disabled={view.homeDisabled} onClick={view.onChooseHome}>Choose a local folder</button>
     </div>
     {settings.warningError && <p className="sites-settings__error">{settings.warningError}</p>}
   </div>;
