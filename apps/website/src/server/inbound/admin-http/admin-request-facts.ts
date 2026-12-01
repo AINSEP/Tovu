@@ -2,8 +2,8 @@ import type { Request, Response } from "express";
 import { RouteRefusalError } from "@jini-ai/core/errors/route-refusal";
 
 
-import { getAuthedCredentialKind } from "./admin-request-auth.js";
-import type { AuthCredentialKind, CredentialKindForbiddenBody, OperatorPrincipalRecord } from "./dev-auth.js";
+import { credentialKindForbiddenBody, getAuthedCredentialKind } from "./admin-request-auth.js";
+import type { AuthCredentialKind, OperatorPrincipalRecord } from "./dev-auth.js";
 import { getPublishTrustContext, type PublishTrustContext } from "./publish-trust-auth.js";
 import { isLocalAdminRequest } from "./local-admin-request.js";
 
@@ -78,6 +78,5 @@ export function adminPublishTrustFor({ context }: { context: OperatorPrincipalRe
  * @complexity O(1). */
 export function refuseUnlessSessionCredential({ res, gate }: { res: Response; gate: SessionCredentialGate }, _optional: Record<string, never> = {}): void {
   if (getAuthedCredentialKind(res) === "session") return;
-  const body: CredentialKindForbiddenBody = { error: gate.message, code: "FORBIDDEN", details: { permission: gate.permission, reason: "credential_kind_not_permitted" } };
-  throw new RouteRefusalError({ status: 403, body });
+  throw new RouteRefusalError({ status: 403, body: credentialKindForbiddenBody(gate) });
 }

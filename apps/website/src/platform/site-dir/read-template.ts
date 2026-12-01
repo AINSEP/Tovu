@@ -35,7 +35,7 @@ import type { TemplateJson, TemplateSeedContent } from "./types.js";
  */
 const TEMPLATES_ROOT = path.join(resolveProductRoot({}), "content", "templates");
 
-export interface ReadTemplateRequired {
+interface ReadTemplateRequired {
   templateId: string;
 }
 
@@ -44,7 +44,7 @@ export interface ReadTemplateOptional {
   withSampleContent?: boolean;
 }
 
-export interface ReadTemplateResult {
+interface ReadTemplateResult {
   template: TemplateJson;
   seed: ContentDbSeedData;
 }

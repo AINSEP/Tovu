@@ -97,7 +97,7 @@ export class SiteRepairRefusedError extends Error {
   }
 }
 
-export interface RepairSiteRequired {
+interface RepairSiteRequired {
   /** Path to the EXISTING site directory to repair (resolved the same way `initSite`'s `dir`
    *  is — path/symlink containment, {@link resolveDirectoryTarget}). */
   dir: string;
@@ -106,7 +106,7 @@ export interface RepairSiteRequired {
   name?: string;
 }
 
-export interface RepairSiteResult {
+interface RepairSiteResult {
   /** The resolved target path (mirrors `initSite`'s own `InitSiteResult.dir` contract). */
   dir: string;
   siteId: string;
@@ -139,7 +139,7 @@ function isExistingDirectory({ target }: { target: string }, _optional = {}): bo
  * `"complete"` is the shape `listSites`/`tovu serve` accept; `"none"` is the only shape
  * {@link planRepairSite} will write into; `"partial"` is neither — see {@link classifySiteMarkers}.
  */
-export type SiteMarkerState = "none" | "partial" | "complete";
+type SiteMarkerState = "none" | "partial" | "complete";
 
 export interface SiteMarkerClassification {
   state: SiteMarkerState;
@@ -183,12 +183,6 @@ function markerState({ presentCount, totalCount }: { presentCount: number; total
   return "partial";
 }
 
-/** The subset of `["config.json", ".site-meta.json"]` already present at `target` — empty when
- *  neither exists, which is the only case {@link planRepairSite} allows past this check. */
-function existingMarkerFiles({ target }: { target: string }, _optional = {}): string[] {
-  return classifySiteMarkers({ target }).present;
-}
-
 /**
  * Validate `required` and derive the exact `config.json`/`.site-meta.json` content a repair would
  * write, WITHOUT writing anything — every check {@link repairSite} relies on lives here, once, so a
@@ -203,7 +197,7 @@ function existingMarkerFiles({ target }: { target: string }, _optional = {}): st
  *   fixed number of `stat`/`existsSync` checks plus that one call; not a function of any
  *   caller-controlled collection.
  */
-async function planSiteRepair(required: RepairSiteRequired): Promise<SiteRepairPlan> {
+export async function planRepairSite(required: RepairSiteRequired, _optional: Record<string, never> = {}): Promise<SiteRepairPlan> {
   const { dir, name } = required;
   const target = resolveDirectoryTarget({ dirArg: dir });
   const resolvedName = resolveSiteName({ target, name });
@@ -215,7 +209,7 @@ async function planSiteRepair(required: RepairSiteRequired): Promise<SiteRepairP
     );
   }
 
-  const existingMarkers = existingMarkerFiles({ target });
+  const { present: existingMarkers } = classifySiteMarkers({ target });
   if (existingMarkers.length > 0) {
     throw new SiteRepairRefusedError(
       { message: `repairSite: refusing — ${target} already has ${existingMarkers.join(" and ")} — a repair must never overwrite an existing marker file`,
@@ -245,6 +239,14 @@ async function planSiteRepair(required: RepairSiteRequired): Promise<SiteRepairP
     );
   }
 
+  return repairMarkerPayload({ target, resolvedName, identity });
+}
+
+/** Assemble markers only after every repair refusal has passed; carry existing key fields verbatim. */
+function repairMarkerPayload(
+  { target, resolvedName, identity }: { target: string; resolvedName: string; identity: { idx: number; tag: string } },
+  _optional: Record<string, never> = {},
+): SiteRepairPlan {
   const config: ConfigJson = { name: resolvedName, domain: null, port: null };
   const keyOnly = readKeyOnlySiteMeta({ dir: target });
   const meta: SiteMetaJson = {
@@ -261,20 +263,6 @@ async function planSiteRepair(required: RepairSiteRequired): Promise<SiteRepairP
 }
 
 /**
- * Preview what {@link repairSite} would write for `required`, without writing anything — read-only
- * end to end (the only I/O is `fs.stat`/`existsSync` checks plus one read-only db open inside
- * {@link readAppliedSchemaIdentityOfFile}). Exists so an operator-facing dry run can show the real derived
- * `schemaVersion`/`schemaTag` before committing to `--apply`, computed by the exact same checks
- * `repairSite` itself runs — never a second, potentially-drifting implementation.
- *
- * @throws see {@link planSiteRepair}.
- * @complexity see {@link planSiteRepair}.
- */
-export function planRepairSite(required: RepairSiteRequired, _optional: Record<string, never> = {}): Promise<SiteRepairPlan> {
-  return planSiteRepair(required);
-}
-
-/**
  * Write `config.json` + `.site-meta.json` into an existing, marker-less site directory, making it
  * indistinguishable from a directory `initSite` created fresh (same shapes, same field meanings) to
  * both `listSites` and `tovu serve` — see this file's own header for the full refusal contract and
@@ -287,7 +275,7 @@ export function planRepairSite(required: RepairSiteRequired, _optional: Record<s
  *   `.site-meta.json`'s identity fields.
  * @throws {ValidationError} an invalid `name` — nothing written.
  * @throws {SiteRepairRefusedError} any of the refusal cases in {@link SiteRepairRefusalReason} —
- *   nothing written; every check runs before the first write (see {@link planSiteRepair}).
+ *   nothing written; every check runs before the first write (see {@link planRepairSite}).
  * @throws {InternalError} an fs failure while writing (e.g. a permission-denied directory) — the
  *   ONLY case where partial state is possible: if `config.json` was already written when
  *   `.site-meta.json`'s write fails, that lone `config.json` is best-effort removed before
@@ -295,11 +283,11 @@ export function planRepairSite(required: RepairSiteRequired, _optional: Record<s
  *   `cleanupAndRethrow` is deliberately not reused here). If even that removal fails, the original
  *   write error still wins; the stray `config.json` alone is harmless — `listSites` still requires
  *   `.site-meta.json` too, so it keeps rejecting the directory exactly as before this call.
- * @complexity see {@link planSiteRepair}, plus two bounded atomic file writes.
+ * @complexity see {@link planRepairSite}, plus two bounded atomic file writes.
  * @overallScore 100
  */
 export async function repairSite(required: RepairSiteRequired, _optional: Record<string, never> = {}): Promise<RepairSiteResult> {
-  const plan = await planSiteRepair(required);
+  const plan = await planRepairSite(required);
   const configPath = path.join(plan.dir, CONFIG_FILE_NAME);
   const metaPath = path.join(plan.dir, SITE_META_FILE_NAME);
 

@@ -82,7 +82,6 @@ test("seeds tovu-starter into a site that has no themes/ yet", () => {
   const result = seedSiteThemes({ stockDir, siteThemesDir });
 
   assert.equal(result.status, "seeded");
-  assert.equal(result.siteThemesDir, siteThemesDir);
   assert.equal(readFileSync(join(siteThemesDir, "static", "tovu-starter", "css", "theme.css"), "utf8"), "body{color:stock}");
 });
 

@@ -1,7 +1,8 @@
+import type { PublishTrustContext } from "#src/server/inbound/admin-http/publish-trust-auth";
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { withPublishTrustContentAuthorize } from "#src/server/inbound/admin-http/publish-trust-auth";
+import { withGrantContentAuthorize } from "#src/server/inbound/admin-http/publish-trust-auth";
 
 /**
  * @file Regression cover for sol's 2026-09-20 review, Medium finding 6 — "permission-to-entity
@@ -40,22 +41,13 @@ function registeredTypePermissions(): ReadonlyMap<string, readonly string[]> {
   return new Map(REGISTERED.map(([publishType, permission]) => [publishType, [permission]]));
 }
 
-function publishingResponse(entityTypes: readonly string[]) {
-  return {
-    locals: {
-      publishTrust: {
-        sourceInstallationId: "source-install",
-        capabilities: ["publish_content.apply"],
-        entityTypes,
-        generation: 1,
-      },
-    },
-  };
+function publishingGrant({ entityTypes }: { entityTypes: readonly string[] }, _optional: Record<string, never> = {}): PublishTrustContext {
+  return { sourceInstallationId: "source-install", capabilities: ["publish_content.apply"], entityTypes, generation: 1 };
 }
 
 function authorizeFor(grantedTypes: readonly string[]) {
   const ordinaryAuthorize: Authorize = async () => ({ allowed: false, reason: "principal_disabled" });
-  const wrapped = withPublishTrustContentAuthorize({ res: publishingResponse(grantedTypes) as never, deps: { authorize: ordinaryAuthorize }, typePermissions: registeredTypePermissions() }).authorize as unknown as (params: {
+  const wrapped = withGrantContentAuthorize({ grant: publishingGrant({ entityTypes: grantedTypes }), deps: { authorize: ordinaryAuthorize }, typePermissions: registeredTypePermissions() }).authorize as unknown as (params: {
     permission: string;
     publishType?: string;
   }) => Promise<{ allowed: boolean; reason: string }>;
@@ -115,16 +107,9 @@ test("a caller with no publish-type stamp is not answered by the grant — the p
 
 test("a read-only grant authorizes no write for a type it names", async () => {
   const ordinaryAuthorize: Authorize = async () => ({ allowed: false, reason: "principal_disabled" });
-  const wrapped = withPublishTrustContentAuthorize({ res: {
-      locals: {
-        publishTrust: {
-          sourceInstallationId: "source-install",
-          capabilities: ["publish_content.read"],
-          entityTypes: ["post"],
-          generation: 1,
-        },
-      },
-    } as never, deps: { authorize: ordinaryAuthorize }, typePermissions: registeredTypePermissions() }).authorize as unknown as (params: {
+  const wrapped = withGrantContentAuthorize({ grant: {
+    sourceInstallationId: "source-install", capabilities: ["publish_content.read"], entityTypes: ["post"], generation: 1,
+  }, deps: { authorize: ordinaryAuthorize }, typePermissions: registeredTypePermissions() }).authorize as unknown as (params: {
     permission: string;
     publishType?: string;
   }) => Promise<{ allowed: boolean; reason: string }>;

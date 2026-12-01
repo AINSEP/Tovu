@@ -1,3 +1,4 @@
+import type { AdminTrashedSite } from "@jini-ai/core/contracts/site/admin-sites";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -15,21 +16,12 @@ import { assertLocalSiteName, LocalSiteError } from "./local-site-supervisor.js"
  * Folder identity/containment uses real paths; symlinked roots or entries are never managed.
  */
 
-export interface TrashedSite { id: string; name: string; displayName: string }
 type SiteTrashOptions = Pick<ResolveSiteRootOptional, "env" | "homeDir">;
 const TRASH_ID = /^([a-z0-9-]{1,100})--([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
 /** The sites workspace seen from checkout `base`. @complexity O(1) plus the workspace's config read. */
 function sitesWorkspace({ base }: { base: string }, optional: SiteTrashOptions = {}) {
   return createSitesWorkspace({}, { ...optional, cwd: base });
-}
-
-/** `lstat` that reports a missing entry as `undefined` and rethrows every other error. @complexity O(1). */
-function lstatIfPresent({ file }: { file: string }): fs.Stats | undefined {
-  try { return fs.lstatSync(file); } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    throw error;
-  }
 }
 
 /** Refuses anything but a real (non-symlinked) directory at `dir`. @complexity O(1) filesystem checks. */
@@ -72,7 +64,7 @@ export function assertManagedSiteDirectory(
   assertLocalSiteName({ name });
   const managedParents = [sitesWorkspace({ base }, optional).home({}), path.resolve(base, "sites")];
   for (const parent of managedParents) {
-    if (lstatIfPresent({ file: path.join(parent, name) })?.isSymbolicLink()) throw new LocalSiteError({ code: "SITE_PATH_UNSAFE" });
+    if (fs.lstatSync(path.join(parent, name), { throwIfNoEntry: false })?.isSymbolicLink()) throw new LocalSiteError({ code: "SITE_PATH_UNSAFE" });
   }
   const site = list({ ...optional, cwd: base }).find((entry) => entry.name === name);
   if (!site) throw new LocalSiteError({ code: "SITE_NOT_FOUND" });
@@ -105,10 +97,10 @@ function trashEntry({ base, id }: { base: string; id: string }, optional: SiteTr
 }
 
 /** A Trash list exposes only validated site folders. @complexity O(n) in Trash entries. */
-export function listSiteTrash({ base }: { base: string }, optional: SiteTrashOptions = {}): TrashedSite[] {
+export function listSiteTrash({ base }: { base: string }, optional: SiteTrashOptions = {}): AdminTrashedSite[] {
   if (!fs.existsSync(path.join(base, "site-trash"))) return [];
   const root = trashRoot({ base }, optional);
-  const rows: TrashedSite[] = [];
+  const rows: AdminTrashedSite[] = [];
   for (const id of fs.readdirSync(root)) {
     const name = TRASH_ID.exec(id)?.[1];
     if (name === undefined) continue;
@@ -120,7 +112,7 @@ export function listSiteTrash({ base }: { base: string }, optional: SiteTrashOpt
 }
 
 /** Caller holds the supervisor's stopped-site lane. @complexity O(1), atomic same-filesystem move. */
-export function trashSite({ base, name }: { base: string; name: string }, optional: SiteTrashOptions = {}): TrashedSite {
+export function trashSite({ base, name }: { base: string; name: string }, optional: SiteTrashOptions = {}): AdminTrashedSite {
   const dir = assertManagedSiteDirectory({ base, name }, optional);
   const { config } = readSiteDir({ dir });
   const root = trashRoot({ base }, { ...optional, create: true });
@@ -142,7 +134,7 @@ export function restoreSite(
     readSiteDir({ dir });
     const target = path.join(restoreRoot({ base }, optional), name);
     // lstat catches a dangling symlink too; existsSync alone would allow rename over it.
-    if (lstatIfPresent({ file: target })) throw new LocalSiteError({ code: "SITE_ALREADY_EXISTS" });
+    if (fs.lstatSync(target, { throwIfNoEntry: false })) throw new LocalSiteError({ code: "SITE_ALREADY_EXISTS" });
     fs.renameSync(dir, target);
     const { config, meta } = readSiteDir({ dir: target });
     sitesWorkspace({ base }, optional).registry({}).merge({ entries: [{ id: meta.siteId, name: config.name, path: target, createdBy: "restored", lastOpened: null }] });

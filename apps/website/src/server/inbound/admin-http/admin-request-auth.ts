@@ -35,3 +35,19 @@ export function getAuthedCredentialKind(res: Response): AuthCredentialKind {
   }
   return kind;
 }
+
+/** Flat machine-credential refusal shared by direct routes and mounted specs. */
+export function credentialKindForbiddenBody(
+  { message, permission }: { message: string; permission: string },
+  _optional: Record<string, never> = {},
+) {
+  return { error: message, code: "FORBIDDEN" as const, details: { permission, reason: "credential_kind_not_permitted" as const } };
+}
+
+/** Permission denial copy; callers retain their own decision source and response/throw policy. */
+export function permissionForbiddenBody(
+  { principalId, permission, reason }: { principalId: string; permission: string; reason: string },
+  _optional: Record<string, never> = {},
+) {
+  return { error: `principal '${principalId}' is not authorized for '${permission}' (${reason})`, code: "FORBIDDEN" as const, details: { permission, reason } };
+}

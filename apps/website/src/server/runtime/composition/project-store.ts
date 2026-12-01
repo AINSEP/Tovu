@@ -214,7 +214,7 @@ export interface ProjectStore {
 
 /**
  * Opens (creating when absent) and migrates `project.db`, and returns its provider-settings adapter.
- * @param required.sitesHome The shared sites root (`resolveSitesHome`).
+ * @param required.sitesHome The shared sites root (`workspace.home({})`).
  * @param required.home The OS user's home (`os.homedir()`: HOME, or USERPROFILE on Windows), where
  *   the canonical owner profile lives.
  * @throws When the folder can't be created (EACCES, ENOSPC), the key is refused, or the database can't

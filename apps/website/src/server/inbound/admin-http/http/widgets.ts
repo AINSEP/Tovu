@@ -1,10 +1,6 @@
 import { failureReporterOf, adminFailureResponse, type BoundFailurePorts } from "#src/server/inbound/shared/admin-failure";
 import type { Response } from "express";
 
-import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
-import type { PrincipalRecord } from "@jini-ai/core/contracts/site/user-management";
-import { authorizeDirectOrRespond } from "#src/server/inbound/admin-http/authorize-guard";
-import { getAuthedPrincipal } from "../admin-request-auth.js";
 import { PluginHookFailedError } from "@jini-ai/plugins/host";
 import { pluginHookFailedBody } from "./plugin-hook-error.js";
 import { widgetDomainErrorToResponse, type WidgetErrorResponse } from "@jini-ai/cms/admin-http/http/widgets";
@@ -20,23 +16,6 @@ import { widgetDomainErrorToResponse, type WidgetErrorResponse } from "@jini-ai/
  * `widgetBindingRepo`, `clock`, `idGen`, `outbox`, `authorize`) already lives directly on the base
  * `RouteDeps` (added by this same dispatch).
  */
-
-/**
- * REQ-40/41: every widget read/mutation is gated behind its `widgets.*` permission. Most routes
- * get this gate for free from the domain function they call (`createWidgetInstance` et al. call
- * `requireWidgetPermission` as their own first line — the SAME check applies whether the caller is
- * a human route or an AI tool route, per REQ-40's explicit requirement). A handful of routes have
- * no such domain-function wrapper to delegate to (`regions-list.ts`, `region-get.ts` read directly
- * off `widgetBindingRepo`/`entryRepo`, not through a `widgets.read`-checking service function) — this
- * helper is THIS package's own explicit gate for exactly those routes, mirroring
- * `apps/website/src/server/inbound/admin-http/routes/menus/create.ts`'s inline `authorize()`+403 pattern rather than inventing a new one.
- * Returns the authed principal on success, or `null` after already writing the 403 response.
- */
-export async function requireWidgetsPermissionOrRespond({ authorize, workspaceId, permission, res }: { authorize: AuthorizeFn; workspaceId: string; permission: string; res: Response }, _optional = {}): Promise<PrincipalRecord | null> {
-  const principal = getAuthedPrincipal(res);
-  const params = { principalId: principal.id, permission, workspaceId, entityType: "widget" };
-  return (await authorizeDirectOrRespond({ res, authorize, params })) ? principal : null;
-}
 
 // REQ-34 where-used response shaping belongs to Jini/packages/cms/src/widgets/where-used.ts; the
 // response DTOs and the widgets domain's own error table live in `@jini-ai/cms/admin-http/http/widgets`.

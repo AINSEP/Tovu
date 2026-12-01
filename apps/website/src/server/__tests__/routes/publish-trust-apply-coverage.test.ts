@@ -1,3 +1,4 @@
+import type { PublishTrustContext } from "#src/server/inbound/admin-http/publish-trust-auth";
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { buildWidgetHostPorts, READ_ONLY_WIDGET_POST_WRITES } from "#src/features/widgets/deps";
 import assert from "node:assert/strict";
@@ -25,7 +26,7 @@ import { installFirstPartyPublishContentTypes } from "#src/server/runtime/compos
 import { buildPublishBackstopPorts } from "#src/server/runtime/composition/publish-backstop-ports";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { toPublishContentDeps } from "#src/server/inbound/admin-http/routes/publish-content/deps";
-import { withPublishTrustContentAuthorize } from "#src/server/inbound/admin-http/publish-trust-auth";
+import { withGrantContentAuthorize } from "#src/server/inbound/admin-http/publish-trust-auth";
 
 /**
  * @file Every registered publish type, applied through a publishing grant.
@@ -233,15 +234,11 @@ interface Call {
 /** `s`'s apply bag, authorizing as a publishing credential whose grant names `grantTypes`. */
 function asPublisher(s: Site, grantTypes: readonly string[], calls: Call[]): PublishContentDeps {
   const base = publishDeps(s);
-  const res = {
-    locals: {
-      // Like the deploy grant, raw types also require the explicit backstop capability.
-      publishTrust: { sourceInstallationId: "source", capabilities: ["publish_content.read", "publish_content.apply", "publish_content.backstop"], entityTypes: grantTypes, generation: 1 },
-    },
-  };
+  // Like the deploy grant, raw types require the explicit backstop capability.
+  const grant: PublishTrustContext = { sourceInstallationId: "source", capabilities: ["publish_content.read", "publish_content.apply", "publish_content.backstop"], entityTypes: grantTypes, generation: 1 };
   // RBAC knows no `pub:` principal, so anything the attenuation does not answer is refused.
   const rbac = { authorize: async (_params: { permission: string; publishType?: string }) => ({ allowed: false, reason: "principal_disabled" }) };
-  const trusted = withPublishTrustContentAuthorize({ res: res as never, deps: rbac, typePermissions: registeredPublishTypePermissions(base) }).authorize!;
+  const trusted = withGrantContentAuthorize({ grant, deps: rbac, typePermissions: registeredPublishTypePermissions(base) }).authorize!;
   const authorize = (async (params: { permission: string; publishType?: string }) => {
     const out = await trusted(params);
     calls.push({ publishType: params.publishType, permission: params.permission, ...out });

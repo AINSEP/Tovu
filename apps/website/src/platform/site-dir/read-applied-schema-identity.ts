@@ -1,6 +1,4 @@
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { readBundledSchemaJournal } from "./schema-guard.js";
 
 import { tableExists } from "@jini-ai/db/kernel";
 import { openSqliteFileKernel } from "../db/kernel/drivers/sqlite.js";
@@ -29,21 +27,6 @@ import { LEDGER_TABLE } from "../db/migrations/runner.js";
  * caller and a `platform/site-dir/**` caller can depend on it (the allowed dependency-cruiser
  * direction is `server -> site-dir`, never the reverse).
  */
-
-/** Resolved from this file's own location: `src/platform/db/drizzle/meta/_journal.json` — the SAME
- *  file `schema-guard.ts`'s `runtimeSchemaVersion()` reads, but this needs every entry (to match an
- *  arbitrary applied row), not just the last one. */
-const JOURNAL_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../db/drizzle/meta/_journal.json");
-
-interface DrizzleJournalEntry {
-  idx: number;
-  when: number;
-  tag: string;
-}
-
-interface DrizzleJournal {
-  entries: DrizzleJournalEntry[];
-}
 
 /**
  * `"none"` — the db has never had a migration applied (table absent or empty): there is no applied
@@ -100,7 +83,7 @@ export async function readAppliedSchemaIdentity<DB>(
   );
   if (latest === undefined) return "none";
 
-  const journal = JSON.parse(fs.readFileSync(JOURNAL_PATH, "utf8")) as DrizzleJournal;
+  const journal = readBundledSchemaJournal({});
   const matchingEntry = journal.entries.find((entry) => entry.when === Number(latest.created_at));
   return matchingEntry ? { idx: matchingEntry.idx, tag: matchingEntry.tag } : "diverged";
 }

@@ -15,7 +15,7 @@ export function assertTestHomeIsolation({ homeDir }: { homeDir: string }, { path
     const relative = path.relative(root, path.resolve(target));
     return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
   };
-  if (path.resolve(homeDir) === realHome || [homeDir, ...paths].some((target) =>
+  if ([homeDir, ...paths].some((target) =>
     path.resolve(target) === realHome || protectedRoots.some((root) => within({ root, target })))) {
     throw new Error("Test home isolation required: refusing the real user home for Tovu sites or site keys. Use isolated-catalog-home or a temporary HOME and desktop profile.");
   }
