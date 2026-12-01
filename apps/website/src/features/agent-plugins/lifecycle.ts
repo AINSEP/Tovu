@@ -58,14 +58,14 @@ export interface AgentPluginArchiveReaderPort {
   entries(required: { archive: Uint8Array }, optional?: Record<string, never>): AsyncIterable<AgentPluginArchiveEntry>;
 }
 export type InstallAgentPluginRequired = Omit<JiniInstallRequired, "layout" | "archiveReader"> & { readonly layout: AgentPluginLayout; readonly archiveReader: AgentPluginArchiveReaderPort };
-export type UninstallAgentPluginRequired = Omit<JiniUninstallRequired, "layout"> & { readonly layout: AgentPluginLayout };
-export type SeedBundledAgentPluginsRequired = Omit<JiniSeedRequired, "layout"> & { readonly layout: AgentPluginLayout };
-export type RetireBundledAgentPluginsRequired = Omit<JiniRetireRequired, "layout"> & { readonly layout: AgentPluginLayout };
+type UninstallAgentPluginRequired = Omit<JiniUninstallRequired, "layout"> & { readonly layout: AgentPluginLayout };
+type SeedBundledAgentPluginsRequired = Omit<JiniSeedRequired, "layout"> & { readonly layout: AgentPluginLayout };
+type RetireBundledAgentPluginsRequired = Omit<JiniRetireRequired, "layout"> & { readonly layout: AgentPluginLayout };
 /** Jini's seed report plus this host's publisher-ID upgrade outcomes (`bundled-id-upgrade.ts`), when any ran. */
 export type TovuSeedBundledAgentPluginsResult = import("@jini-ai/agent-plugins/lifecycle").SeedBundledAgentPluginsResult & {
   readonly idUpgrades?: readonly BundledIdUpgradeOutcome[] | undefined;
 };
-export type TrustedPluginPackagesQuery = Omit<JiniTrustedQuery, "onInactive"> & { readonly onInactive?: (plugin: TrustedPluginPackage) => Promise<void> };
+type TrustedPluginPackagesQuery = Omit<JiniTrustedQuery, "onInactive"> & { readonly onInactive?: (plugin: TrustedPluginPackage) => Promise<void> };
 
 /** Adapt the host's validated workspace layout to the lifecycle owner's port. */
 function ownerLayout(layout: AgentPluginLayout): AgentPluginLayoutPort {
@@ -192,9 +192,9 @@ async function seedWithIdUpgrade({ owner, filesystem }: { owner: LifecycleOwner;
   const contain = ({ root, entryPath }: { root: string; entryPath: string }) => owner.assertContainedOnDisk({ packageRoot: root, entryPath });
   await migrateSiblingAgentPluginLayouts({ contain, layout: input.layout, workspaceId: input.workspaceId });
   const port: BundledIdUpgradePort = {
-    listInstalledPlugins: ({ workspaceRoot }) => owner.listInstalledPlugins({ workspaceRoot }),
-    readBundledAgentPluginDigests: ({ workspaceRoot }) => owner.readBundledAgentPluginDigests({ workspaceRoot }),
-    packAgentPluginDirectory: ({ sourceDir }) => owner.packAgentPluginDirectory({ sourceDir }),
+    listInstalledPlugins: owner.listInstalledPlugins,
+    readBundledAgentPluginDigests: owner.readBundledAgentPluginDigests,
+    packAgentPluginDirectory: owner.packAgentPluginDirectory,
     readBundledSourceManifest: createBundledSourceManifestReader({ bundledSourceRoot: input.sourceRoot }),
     filesystem,
   };
@@ -220,17 +220,13 @@ function buildLayoutAdaptedMethods({ owner, filesystem }: { owner: LifecycleOwne
 /** Read-side and containment helpers re-exposed with object arguments. */
 function buildPassthroughMethods({ owner }: { owner: LifecycleOwner }) {
   return {
-    indexInstalledRoot: ({ packageRoot, archiveDigest }: { packageRoot: string; archiveDigest: string }, _optional: Record<string, never> = {}) => owner.indexInstalledRoot({ packageRoot, archiveDigest }),
     maxAgentPluginInstallArchiveBytes: () => owner.maxAgentPluginInstallArchiveBytes({}),
     preferBundledAgentPluginDigests: <T extends { readonly pluginId: string; readonly archiveDigest: string }>(installed: readonly T[], bundled: Parameters<typeof owner.preferBundledAgentPluginDigests>[0]['bundled']) => owner.preferBundledAgentPluginDigests({ installed, bundled }),
-    normalizeBundledDigests: ({ value }: { value: unknown }, _optional: Record<string, never> = {}) => owner.normalizeBundledDigests({ value }),
-    recordBundledAgentPluginDigests: (input: Parameters<typeof owner.recordBundledAgentPluginDigests>[0], optional: { readonly now?: () => Date } = {}) => owner.recordBundledAgentPluginDigests(input, optional),
     createBundledSourceArchiveReader: (): AgentPluginArchiveReaderPort => {
       const reader = owner.createBundledSourceArchiveReader({});
       return toZeroArgArchiveReader({ reader });
     },
     findTrustedPluginPackages: ({ onInactive, ...input }: TrustedPluginPackagesQuery) => owner.findTrustedPluginPackages(input, onInactive ? { onInactive: ({ plugin }) => onInactive(plugin) } : {}),
-    importContainedModule: ({ plugin, modulePath }: { plugin: TrustedPluginPackage; modulePath: string }, _optional: Record<string, never> = {}) => owner.importContainedModule({ plugin, modulePath }),
   };
 }
 
@@ -263,7 +259,7 @@ export function createTovuAgentPluginLifecycle(required: { layout: AgentPluginLa
   // Soon plugin off itself (`site-backup/import-plugin-state.ts`); boot's lock catches anything else.
   // Turning OFF is never refused.
   const soonCatalog: SoonCatalogPort<JiniInstalledAgentPlugin> = {
-    list: ({ workspaceRoot }) => owner.listInstalledPlugins({ workspaceRoot }),
+    list: owner.listInstalledPlugins,
     readManifest: ({ plugin }) => owner.readTrustedPluginFile({ plugin, filename: "plugin.json" }),
   };
   return {
