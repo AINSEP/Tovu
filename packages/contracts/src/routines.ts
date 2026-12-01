@@ -30,6 +30,9 @@ export type RoutineAvailability = "ready" | "starting" | "desktop-only" | "assis
  */
 export type RoutineBeacon = Readonly<{ v: 1; enabled: number; updatedAt: number }>;
 
+/** Both Node hosts resolve this beside the actual content database, including relocated storage. */
+export const ROUTINE_BEACON_RELATIVE_PATH = "ops/routines-beacon.json";
+
 /** The desktop reader refuses a beacon larger than this; a real one is about 50 bytes. */
 export const ROUTINE_BEACON_MAX_BYTES = 4096;
 

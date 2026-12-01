@@ -11,7 +11,7 @@
  */
 import path from "node:path";
 import {
-  parseRoutineBeacon, ROUTINE_BEACON_MAX_BYTES, ROUTINES_RELEASE_ENABLED, type RoutineBeacon,
+  parseRoutineBeacon, ROUTINE_BEACON_MAX_BYTES, ROUTINE_BEACON_RELATIVE_PATH, ROUTINES_RELEASE_ENABLED, type RoutineBeacon,
 } from "@tovu/contracts/routines";
 
 /** Which sites the background boot may start. `none` turns the boot off without touching the flag. */
@@ -144,7 +144,7 @@ export function createRoutineBeaconReader(
   _optional = {},
 ) {
   return async ({ siteDir }: { siteDir: string }): Promise<RoutineBeacon | null> => {
-    const beaconPath = path.join(path.dirname(await resolveContentDbPath({ siteDir })), "ops", "routines-beacon.json");
+    const beaconPath = path.join(path.dirname(await resolveContentDbPath({ siteDir })), ROUTINE_BEACON_RELATIVE_PATH);
     let handle: Awaited<ReturnType<BeaconFs["open"]>>;
     try {
       handle = await fs.open(beaconPath, "r");

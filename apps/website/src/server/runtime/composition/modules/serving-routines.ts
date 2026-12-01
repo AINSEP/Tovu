@@ -108,7 +108,7 @@ export const routineCatchUpText = ({ localTime }: { localTime: string }, _option
 
 /**
  * The real owner-chat run handler (P3-T2.T) when the serving deps carry a durable run store; otherwise
- * nothing, so `runStarter` (the not-ready fallback) answers. Codex stays refused (`agentPolicy: {}`).
+ * nothing, so `runStarter` (the not-ready fallback) answers. Codex stays refused for routine runs.
  */
 export function ownerChatRunHandler({ routeDeps, access }: { routeDeps: ServingRoutineDeps; access: RoutineAccess },
   optional: Pick<ServingRoutinesOptional, "runStarter" | "acceptanceDeps"> = {}): Pick<ComposeAssistantRoutinesOptional, "createRunHandler"> {
@@ -123,7 +123,7 @@ export function ownerChatRunHandler({ routeDeps, access }: { routeDeps: ServingR
     } },
     agents: { list: () => listAssistantAgents() }, chatHistory: deps.chatHistory, runStarter, updateRun,
     now: Date.now, newId: randomUUID, localeTime: ({ at }) => new Date(at).toLocaleString(), catchUpText: routineCatchUpText,
-    agentPolicy: {}, approvals,
+    approvals,
   }) };
 }
 

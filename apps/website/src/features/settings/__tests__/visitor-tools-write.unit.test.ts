@@ -1,8 +1,9 @@
+import { resetNamespace } from "@jini-ai/cms/settings/site/site-title-write";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { ensureSettingDefinitions, getEffective, ForbiddenError, InMemorySettingsRepo, ValueValidationFailedError, type SettingDefinitionRecord } from "@jini-ai/core/settings";
 import { readVisitorToolPolicy } from "../../../assistant/site/visitor-tool-settings.js";
-import { clear, resetNamespace, set, SETTINGS_WRITE_POLICIES, VISITOR_TOOLS_HOST } from "../settings-write-policies.js";
+import { clear, set, SETTINGS_WRITE_POLICIES, VISITOR_TOOLS_HOST } from "../settings-write-policies.js";
 import { guardVisitorToolsRevision, readVisitorToolsRevision, readVisitorToolsSnapshot, writeVisitorTools, VisitorToolsRevisionConflictError } from "@jini-ai/cms/settings/site/visitor-tools-write";
 import { VISITOR_TOOLS_PERMISSION, VISITOR_TOOLS_SETTING } from "../../../contracts/site-assistant/visitor-tools.js";
 
@@ -19,14 +20,14 @@ test("registered empty policy preserves defaults; only the dedicated service can
   const before = await f.repo.maxRevisionSeq();
   await assert.rejects(set({ deps: f.deps, input: f.input }), ForbiddenError);
   await assert.rejects(clear({ deps: f.deps, input: f.input }), ForbiddenError);
-  await assert.rejects(resetNamespace({ deps: f.deps, input: f.input, keysInNamespace: [f.input.key] }), ForbiddenError);
+  await assert.rejects(resetNamespace({ writePolicies: SETTINGS_WRITE_POLICIES, deps: f.deps, input: f.input, keysInNamespace: [f.input.key] }), ForbiddenError);
   assert.equal(await f.repo.maxRevisionSeq(), before);
   f.grants.clear();
   await assert.rejects(f.write(), ForbiddenError);
   assert.equal(await f.repo.maxRevisionSeq(), before);
 });
 
-test("the host reset still clears unrelated namespaces through the existing settings owner", async () => {
+test("the settings owner with host policy still clears unrelated namespaces", async () => {
   const f = await visitorSettingsFixture();
   await ensureSettingDefinitions({ settingsRepo: f.repo, clock: f.deps.clock, ids: f.deps.ids, principals: f.deps.principals }, {
     namespace: "site.notes", ownerKind: "site", workspaceId: ws, systemPrincipalId: "boot",
@@ -35,7 +36,7 @@ test("the host reset still clears unrelated namespaces through the existing sett
   for (const permission of ["settings.workspace.write", "settings.reset.workspace"]) f.grants.add(permission);
   const input = { ...f.input, namespace: "site.notes", key: "text", value: "changed" };
   await set({ deps: f.deps, input });
-  await resetNamespace({ deps: f.deps, input, keysInNamespace: [input.key] });
+  await resetNamespace({ writePolicies: SETTINGS_WRITE_POLICIES, deps: f.deps, input, keysInNamespace: [input.key] });
   const resolved = await getEffective({ deps: { repo: f.repo }, namespace: input.namespace, key: input.key, scopeContext: { workspaceId: ws } });
   assert.equal(resolved?.value, "default");
 });
@@ -138,7 +139,7 @@ test("aliases cannot bypass set, clear or namespace reset", async () => {
   const before = await f.repo.maxRevisionSeq();
   await assert.rejects(set({ deps: f.deps, input }), ForbiddenError);
   await assert.rejects(clear({ deps: f.deps, input }), ForbiddenError);
-  await assert.rejects(resetNamespace({ deps: f.deps, input, keysInNamespace: [input.key] }), ForbiddenError);
+  await assert.rejects(resetNamespace({ writePolicies: SETTINGS_WRITE_POLICIES, deps: f.deps, input, keysInNamespace: [input.key] }), ForbiddenError);
   assert.equal(await f.repo.maxRevisionSeq(), before);
 });
 

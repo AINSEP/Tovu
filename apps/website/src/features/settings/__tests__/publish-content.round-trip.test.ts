@@ -7,8 +7,10 @@ import type { JsonValue } from "@jini-ai/core/primitives";
 
 import { PublishContentApplyRowError } from "@jini-ai/cms/publish/transfer";
 import { entityKey } from "@jini-ai/cms/publish/content/plan-rows";
-import { friendlyPublishReason } from "#src/features/publish-content/ui/host-binding";
-import { buildPublishContentCatalog, type PackedEntity } from "#src/features/publish-content/type-registry";
+import { friendlyPublishReason } from "@jini-ai/cms/publish/content/ui";
+import { PUBLISH_REPORT_POLICY } from "#src/features/publish-content/ui/policy";
+import { buildPublishContentCatalog } from "#src/features/publish-content/type-registry";
+import type { PackedEntity } from "@jini-ai/cms/publish/transfer";
 import { contributeActiveThemePublish } from "#src/features/theme/active-theme-publish-content";
 import type { DiscoveredTheme } from "#src/features/theme/theme";
 import { workspaces } from "#src/platform/db/schema.sqlite";
@@ -173,7 +175,7 @@ test("a share image URL on this computer does not pack, and a hand-made one is r
   const report = await plan([crafted], destinationDeps);
   assert.equal(report.rows[0]!.outcome, "blocked");
   assert.equal(report.rows[0]!.reason, "site-setting 'site.seo:default_og_image' points at this computer");
-  assert.equal(friendlyPublishReason({ reason: report.rows[0]!.reason! }), "This image link only works on this computer. Pick an image from Media instead.");
+  assert.equal(friendlyPublishReason({ reason: report.rows[0]!.reason!, policy: PUBLISH_REPORT_POLICY.reasons }), "This image link only works on this computer. Pick an image from Media instead.");
 });
 
 test("the destination refuses a bundle naming a setting outside the allowlist, and never writes it", async () => {
@@ -184,7 +186,7 @@ test("the destination refuses a bundle naming a setting outside the allowlist, a
   const report = await plan([crafted], destinationDeps);
   assert.equal(report.rows[0]!.outcome, "blocked");
   assert.equal(report.rows[0]!.reason, "site-setting 'core.execution:byok.baseUrl' is not one this site publishes");
-  assert.equal(friendlyPublishReason({ reason: report.rows[0]!.reason! }), "Only the site title and SEO basics can be published.");
+  assert.equal(friendlyPublishReason({ reason: report.rows[0]!.reason!, policy: PUBLISH_REPORT_POLICY.reasons }), "Only the site title and SEO basics can be published.");
 
   const handler = buildPublishContentCatalog(destinationDeps).handlerByType.get("site-setting")!;
   await assert.rejects(
@@ -284,7 +286,7 @@ test("active theme: a missing theme folder is refused; once it is there the swit
   await assert.rejects(applyReport(forced, entities, destinationDeps), (err: unknown) => {
     assert.ok(err instanceof PublishContentApplyRowError && err.rowOutcome === "blocked");
     assert.equal(err.message, "active theme 'tovu-theme' is not installed at this destination");
-    assert.equal(friendlyPublishReason({ reason: err.message }), "This theme isn't on the live site yet. Publish the theme too.");
+    assert.equal(friendlyPublishReason({ reason: err.message, policy: PUBLISH_REPORT_POLICY.reasons }), "This theme isn't on the live site yet. Publish the theme too.");
     return true;
   });
   assert.equal((await destination.presentation.findByWorkspaceId({ workspaceId: WORKSPACE_ID }))!.activeThemeId, "paper");

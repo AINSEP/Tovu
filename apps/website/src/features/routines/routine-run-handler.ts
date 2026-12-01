@@ -41,8 +41,6 @@ export interface RoutineRunHandlerRequired {
   /** The consumed slot's time in the owner's locale, for the catch-up explanation. */
   localeTime: (required: { at: number }, optional?: Record<string, never>) => string;
   catchUpText: (required: { localTime: string }, optional?: Record<string, never>) => string;
-  /** `allowCodex` is a test-only override; production leaves it unset so Codex is refused. */
-  agentPolicy: { defaultAgentId?: string; allowCodex?: boolean };
   /** P3-T3.T approval projection: an accepted run is tracked until it settles or is discarded. */
   approvals?: {
     track(run: { routineRunId: string; agentRunId: string; messageId: string; principalId: string; workspaceId: string }): void;
@@ -63,8 +61,8 @@ export function collapseSummary({ text }: { text: string }, _optional = {}): str
 type Choice = Readonly<{ agentId: string; model: string | null }>;
 
 /** An explicit pick must be usable exactly as asked; there is never a substitute for it. */
-function checkExplicit({ agent, id, model, policy }: { agent: AgentSummary | undefined; id: string; model: string | null; policy: RoutineRunHandlerRequired["agentPolicy"] }): Choice {
-  if (id === "codex" && !policy.allowCodex) throw new Error(CODEX_ROUTINE_REFUSAL);
+function checkExplicit({ agent, id, model }: { agent: AgentSummary | undefined; id: string; model: string | null }): Choice {
+  if (id === "codex") throw new Error(CODEX_ROUTINE_REFUSAL);
   if (!agent || agent.available === false) throw new Error(`The agent "${agent?.name ?? id}" isn't available right now. Choose another agent.`);
   if (agent.authStatus === "missing") throw new Error(`The agent "${agent.name}" isn't signed in. Sign in or choose another agent.`);
   if (!acceptsExplicitModel({ agent, model })) throw new Error(`The model "${model}" isn't available for ${agent.name}. Choose another model.`);
@@ -79,14 +77,13 @@ function acceptsExplicitModel({ agent, model }: { agent: AgentSummary; model: st
 /** The routine's pinned agent/model, or the default eligible local CLI when none was pinned. */
 export function chooseRoutineAgent(
   { agentId, model, agents }: { agentId: string | null; model: string | null; agents: readonly AgentSummary[] },
-  optional: { policy?: RoutineRunHandlerRequired["agentPolicy"] } = {},
+  _optional: Record<string, never> = {},
 ): Choice {
-  const policy = optional.policy ?? {};
-  if (agentId) return checkExplicit({ agent: agents.find((entry) => entry.id === agentId), id: agentId, model, policy });
-  const eligible = (agent: AgentSummary) => agent.available !== false && agent.authStatus !== "missing" && (agent.id !== "codex" || policy.allowCodex === true);
-  const pick = (policy.defaultAgentId ? agents.find((entry) => entry.id === policy.defaultAgentId && eligible(entry)) : undefined) ?? agents.find(eligible);
+  if (agentId) return checkExplicit({ agent: agents.find((entry) => entry.id === agentId), id: agentId, model });
+  const eligible = (agent: AgentSummary) => agent.available !== false && agent.authStatus !== "missing" && agent.id !== "codex";
+  const pick = agents.find(eligible);
   if (!pick) throw new Error(NO_AGENT);
-  return checkExplicit({ agent: pick, id: pick.id, model, policy });
+  return checkExplicit({ agent: pick, id: pick.id, model });
 }
 
 type Settle = (completion: RoutineRunCompletion) => void;
@@ -145,7 +142,7 @@ async function prepareRoutineRun({ required, routine, run, ids, catchUp, slotAt,
   const creatorId = routine.creatorId;
   const actor = creatorId ? await required.owners.resolveCurrentOwner({ creatorId }, {}) : null;
   if (!actor) throw new Error("This routine's owner no longer manages this site, so it did not run.");
-  const choice = chooseRoutineAgent({ agentId: routine.agentId, model: routine.model ?? null, agents: await required.agents.list({}, {}) }, { policy: required.agentPolicy });
+  const choice = chooseRoutineAgent({ agentId: routine.agentId, model: routine.model ?? null, agents: await required.agents.list({}, {}) }, {});
   // The actual choice is recorded before launch so a crash after acceptance still shows what ran.
   run.agentId = choice.agentId; run.model = choice.model; run.conversationId = ids.conversationId; run.assistantMessageId = ids.assistantMessageId;
   required.updateRun({ id: run.id, patch: { agentId: choice.agentId, model: choice.model, conversationId: ids.conversationId, assistantMessageId: ids.assistantMessageId } });

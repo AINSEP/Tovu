@@ -1,6 +1,6 @@
 import type { ApprovalReceiptObserver, ToolExecutionContext } from "@jini-ai/core";
 import type { RoutineRun } from "@jini-ai/daemon";
-import { classifyApprovalEvent, type ApprovalEvent, type ApprovalProjection, type TrackedRoutineRun } from "./classify-routine-approval.js";
+import { classifyApprovalEvent, type ApprovalProjection, type TrackedRoutineRun } from "./classify-routine-approval.js";
 
 /**
  * @file Observe-only projection of federated approval onto the routine run row (P3-T3.T).
@@ -14,16 +14,14 @@ import { classifyApprovalEvent, type ApprovalEvent, type ApprovalProjection, typ
  */
 
 type ApprovalState = NonNullable<RoutineRun["approvalState"]>;
-export interface RoutineApprovalPersistence {
+interface RoutineApprovalPersistence {
   setApproval(required: { runId: string; state: ApprovalState }, optional?: { ref?: string; expectedRef?: string; since?: number }): Promise<void>;
 }
-/** In-process the receipts arrive through `onReceipt`, so this is the settlement watcher's read hook (may be a no-op). */
-export type ReadRunEvents = (required: { runId: string; cursor: number }) => Promise<readonly unknown[]>;
-export interface RoutineApprovalPolicy { /** The serving site's verified workspace; receipts are bound to it. */ workspaceId: string }
+interface RoutineApprovalPolicy { /** The serving site's verified workspace; receipts are bound to it. */ workspaceId: string }
 type Log = (entry: { event: string; error: unknown }) => void;
 
 /** What human-confirm receives for a trusted routine run: where receipts go, and "never restore". */
-export interface RoutineApprovalBinding { onApprovalReceipt: ApprovalReceiptObserver; restorable: false }
+interface RoutineApprovalBinding { onApprovalReceipt: ApprovalReceiptObserver; restorable: false }
 
 interface Entry { run: TrackedRoutineRun; ref?: string; settledRefs: Set<string>; chain: Promise<unknown> }
 
@@ -48,11 +46,11 @@ async function apply({ entry, projection, persistence, now }: {
 /**
  * @param required.persistence - The open routine sidecar's `setApproval`.
  * @param optional.maxTracked - Bound on concurrently tracked runs; the oldest is dropped (and expired) first.
- * @returns track/untrack for the run handler, `observe`/`onReceipt` sinks, and `bindingFor` for human-confirm.
- * @complexity O(1) per receipt; O(e) per `observe` for e events.
+ * @returns track/untrack for the run handler, the `onReceipt` sink, and `bindingFor` for human-confirm.
+ * @complexity O(1) per receipt.
  */
 export function createRoutineApprovalObserver(
-  { persistence, now, readRunEvents, policy }: { persistence: RoutineApprovalPersistence; now: () => number; readRunEvents: ReadRunEvents; policy: RoutineApprovalPolicy },
+  { persistence, now, policy }: { persistence: RoutineApprovalPersistence; now: () => number; policy: RoutineApprovalPolicy },
   { log = () => {}, maxTracked = 256 }: { log?: Log; maxTracked?: number } = {},
 ) {
   const entries = new Map<string, Entry>();
@@ -75,34 +73,25 @@ export function createRoutineApprovalObserver(
     if (entries.size >= maxTracked) { const oldest = entries.keys().next().value; if (oldest !== undefined) void untrack({ agentRunId: oldest }); }
     entries.set(run.agentRunId, { run: { ...run }, settledRefs: new Set(), chain: Promise.resolve() });
   }
-  /** Projects `events` (or the watcher's read from `cursor`) in order; returns the cursor after them. */
-  async function observe({ runId, messageId, principalId, workspaceId, events, cursor = 0 }: {
-    runId: string; messageId: string; principalId: string; workspaceId: string; events?: readonly unknown[]; cursor?: number;
-  }, _optional: Record<string, never> = {}): Promise<{ cursor: number }> {
-    const entry = entries.get(runId);
-    if (!entry) return { cursor };
-    const batch = events ?? await readRunEvents({ runId, cursor });
-    for (const receipt of batch) {
-      const event: Partial<ApprovalEvent> = { receipt: receipt as ApprovalEvent["receipt"], runId, principalId, workspaceId, messageId };
-      const projection = classifyApprovalEvent({ event, expectedRun: entry.run });
-      if (projection) await safely(entry, () => apply({ entry, projection, persistence, now }));
-    }
-    return { cursor: cursor + batch.length };
-  }
   /** The T3.J callback: synchronous, never throws, never awaited by the exchange. */
   const onReceipt: ApprovalReceiptObserver = ({ receipt, runId, principalId }) => {
     const entry = entries.get(runId);
     if (!entry) return;
     const { messageId, workspaceId } = entry.run;
-    void observe({ runId, messageId, principalId, workspaceId: workspaceId === policy.workspaceId ? workspaceId : "", events: [receipt] })
-      .catch((error: unknown) => log({ event: "routine-approval-projection-failed", error }));
+    // Classify before queueing; the async envelope keeps even malformed receipt failures off the callback.
+    const project = async () => {
+      const event = { receipt, runId, principalId, messageId, workspaceId: workspaceId === policy.workspaceId ? workspaceId : "" };
+      const projection = classifyApprovalEvent({ event, expectedRun: entry.run });
+      if (projection) await safely(entry, () => apply({ entry, projection, persistence, now }));
+    };
+    void project().catch((error: unknown) => log({ event: "routine-approval-projection-failed", error }));
   };
   /** Trusted routine context for human-confirm: only a tracked run, asked by its own principal. */
   function bindingFor({ ctx }: { ctx: Pick<ToolExecutionContext, "run" | "principal"> }, _optional: Record<string, never> = {}): RoutineApprovalBinding | undefined {
     const entry = entries.get(ctx.run.id);
     return entry && entry.run.principalId === ctx.principal.id ? { onApprovalReceipt: onReceipt, restorable: false } : undefined;
   }
-  return { track, untrack, observe, onReceipt, bindingFor };
+  return { track, untrack, onReceipt, bindingFor };
 }
 
 export type RoutineApprovalObserver = ReturnType<typeof createRoutineApprovalObserver>;

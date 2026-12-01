@@ -61,7 +61,7 @@ const FORM_ROUTING_SETTINGS: readonly AgentSettingWriteRule[] = [
 
 /** Which mail provider sends and whether mail is redirected/captured change where every email goes;
  * only the approval-gated `mail_set_provider` tool (never rememberable) may change the provider. */
-export const MAIL_SETTINGS_WRITE_DENIALS: readonly AgentSettingWriteRule[] = [
+const MAIL_SETTINGS_WRITE_DENIALS: readonly AgentSettingWriteRule[] = [
   { namespace: "core.mail", key: "provider", reason: "The mail provider changes only through mail_set_provider, which needs a human approval every time." },
   { namespace: "core.mail", key: "testMode", reason: "Mail test mode (redirect/capture) is an operator setting the assistant cannot change." },
 ];

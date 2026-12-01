@@ -27,12 +27,8 @@ import { CONTENT_HASH_VERSION, contentHash } from "@jini-ai/cms/publish/content/
 import { planImport } from "@jini-ai/cms/publish/content/planner";
 import { entityKey } from "@jini-ai/cms/publish/content/plan-rows";
 import { PUBLISH_CONTENT_ARTIFACT_FORMAT_VERSION } from "@jini-ai/cms/publish/transfer";
-import {
-  registerPublishContentContributor,
-  resetPublishContentContributorsForTests,
-  type PackedEntity,
-  type PublishContentDeps,
-} from "#src/features/publish-content/type-registry";
+import { registerPublishContentContributor, resetPublishContentContributorsForTests, type PublishContentDeps } from "#src/features/publish-content/type-registry";
+import type { PackedEntity } from "@jini-ai/cms/publish/transfer";
 
 import { contributeThemeFilesPublish, packThemeFilesEntities } from "../publish-content.js";
 import { discoverAllBuiltInThemes, rescanThemes } from "../theme-discovery.js";

@@ -9,6 +9,7 @@
  * fires, and a late timer classifies the catch-up if the message never arrives. No HTTP endpoint or
  * renderer bridge reaches this; the parent channel is the only input.
  */
+import { errorMessageOf } from "@jini-ai/core/primitives";
 import { isRoutineReconcileMessage } from "@tovu/contracts/routines";
 
 /** The `process`-like parent channel (`process.on('message')`/`process.off('message')`). */
@@ -17,9 +18,7 @@ export interface RoutineWakeChannel {
   off: (event: "message", listener: (message: unknown) => void) => unknown;
 }
 
-export type RoutineWakeReceiverLogEntry = Readonly<{ event: "routine-wake-reconcile-failed"; error: string }>;
-
-const errorText = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+type RoutineWakeReceiverLogEntry = Readonly<{ event: "routine-wake-reconcile-failed"; error: string }>;
 
 /**
  * Listens on `channel` for the exact reconcile message and routes it to `reconcile`. A rejection
@@ -42,7 +41,7 @@ export function installRoutineWakeReceiver(
   if (!eligible || channel === undefined) return () => {};
   const onMessage = (message: unknown): void => {
     if (!isRoutineReconcileMessage({ value: message })) return;
-    const fail = (error: unknown): void => { log({ event: "routine-wake-reconcile-failed", error: errorText(error) }); };
+    const fail = (error: unknown): void => { log({ event: "routine-wake-reconcile-failed", error: errorMessageOf({ error }) }); };
     try {
       reconcile({ reason: "wake" }, {}).catch(fail);
     } catch (error) {

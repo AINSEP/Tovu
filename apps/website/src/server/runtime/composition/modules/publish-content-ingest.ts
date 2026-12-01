@@ -2,7 +2,8 @@ import { bundleCreateRoute, type BundleCreateRouteDeps } from "@jini-ai/cms/admi
 import { capabilitiesRoute, type CapabilitiesRouteDeps } from "@jini-ai/cms/admin-http/routes/publish-content/capabilities";
 import { PUBLISH_CONTENT_BUNDLE_MAX_BODY_BYTES } from "@jini-ai/cms/publish/transfer";
 import { readBackstopMetadata } from "#src/features/publish-content/backstop-service";
-import { buildPublishContentCatalog, type PackedEntity } from "#src/features/publish-content/type-registry";
+import { buildPublishContentCatalog } from "#src/features/publish-content/type-registry";
+import type { PackedEntity } from "@jini-ai/cms/publish/transfer";
 import { backstopGrantAllows, isBackstopEntityType } from "@jini-ai/cms/publish/trust/grant";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";

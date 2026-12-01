@@ -6,7 +6,8 @@ import { createInMemoryRoutineStore } from "@jini-ai/daemon";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { requireHumanConfirm } from "#src/contracts/core/human-confirm";
 import { type HumanConfirmSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
-import { createRoutineApprovalObserver, type ReadRunEvents } from "../routine-approval-observer.js";
+import { classifyApprovalEvent } from "../classify-routine-approval.js";
+import { createRoutineApprovalObserver } from "../routine-approval-observer.js";
 
 /**
  * @file P3-T3.T end to end in one process: the REAL Jini surface exchange (leased emitter), the REAL
@@ -19,8 +20,8 @@ const OWNER = "owner";
 const TRACKED = { routineRunId: "rr-1", agentRunId: "run-1", messageId: "m-1", principalId: OWNER, workspaceId: "ws-1" };
 const flush = async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
-function harness({ leased = true, tracked = true, toolId = "routine_delete", readRunEvents = async () => [], maxTracked }: {
-  leased?: boolean; tracked?: boolean; toolId?: string; readRunEvents?: ReadRunEvents; maxTracked?: number;
+function harness({ leased = true, tracked = true, toolId = "routine_delete", maxTracked }: {
+  leased?: boolean; tracked?: boolean; toolId?: string; maxTracked?: number;
 } = {}) {
   let nextId = 0;
   const exchanges = createSurfaceExchangeStore({ scheduler: { schedule: () => () => {} }, clock: { nowMs: () => 0 },
@@ -31,7 +32,7 @@ function harness({ leased = true, tracked = true, toolId = "routine_delete", rea
   const routines = createInMemoryRoutineStore({});
   routines.recordRun({ run: { id: "rr-1", routineId: "r1", status: "running", startedAt: 0, approvalState: "none", approvalRef: null, approvalSince: null } as never });
   const logged: unknown[] = [];
-  const observer = createRoutineApprovalObserver({ persistence: routines, now: () => 1000, readRunEvents, policy: { workspaceId: "ws-1" } },
+  const observer = createRoutineApprovalObserver({ persistence: routines, now: () => 1000, policy: { workspaceId: "ws-1" } },
     { log: (entry) => { logged.push(entry); }, ...(maxTracked === undefined ? {} : { maxTracked }) });
   if (tracked) observer.track(TRACKED);
   const abort = new AbortController();
@@ -117,11 +118,14 @@ test("an unrelated tool result does not clear waiting", async () => {
   const h = harness();
   void h.call();
   await flush();
-  const base = { runId: "run-1", messageId: "m-1", principalId: OWNER, workspaceId: "ws-1" };
-  await h.observer.observe({ ...base, events: [{ type: "tool_result", toolId: "pages_list", result: { confirmed: true } }, "yes, go ahead",
-    { kind: "answered", confirmed: true }, { exchangeId: "card-1", kind: "answered" }] });
-  await h.observer.observe({ ...base, principalId: "intruder", events: [{ exchangeId: "card-1", kind: "answered", confirmed: true }] });
-  await h.observer.observe({ ...base, messageId: "m-other", events: [{ exchangeId: "card-1", kind: "answered", confirmed: true }] });
+  const base = { runId: "run-1", principalId: OWNER };
+  for (const receipt of [{ type: "tool_result", toolId: "pages_list", result: { confirmed: true } }, "yes, go ahead",
+    { kind: "answered", confirmed: true }, { exchangeId: "card-1", kind: "answered" }]) {
+    h.observer.onReceipt({ ...base, receipt: receipt as never }, {});
+  }
+  h.observer.onReceipt({ ...base, principalId: "intruder", receipt: { exchangeId: "card-1", kind: "answered", confirmed: true } }, {});
+  const event = { ...base, messageId: "m-other", workspaceId: "ws-1", receipt: { exchangeId: "card-1", kind: "answered", confirmed: true } };
+  assert.equal(classifyApprovalEvent({ event, expectedRun: TRACKED }), null);
   h.observer.onReceipt({ receipt: { exchangeId: "card-1", kind: "answered", confirmed: true }, runId: "run-2", principalId: OWNER }, {});
   await flush();
   assert.deepEqual([(await h.row()).approvalState, (await h.row()).approvalRef], ["waiting", "card-1"]);
@@ -233,36 +237,26 @@ test("a projection failure is logged on the observer side and never reaches the 
   assert.ok(h.logged.length >= 1);
 });
 
-test("the replay cursor advances over all events but only bound approval receipts update the stored row", async () => {
-  const reads: unknown[] = [];
-  const h = harness({
-    readRunEvents: async input => {
-      reads.push(input);
-      assert.deepEqual(input, { runId: "run-1", cursor: 7 });
-      return [{ kind: "tool-result" }, { kind: "open", exchangeId: "card-replayed" }];
-    },
-  });
-  const run = { runId: "run-1", messageId: "m-1", principalId: OWNER, workspaceId: "ws-1" };
-  assert.equal((await h.row()).approvalState, "none");
-  assert.deepEqual(await h.observer.observe({ ...run, runId: "unknown", cursor: 7 }), { cursor: 7 });
-  assert.deepEqual(reads, []);
-  assert.deepEqual(await h.observer.observe({ ...run, cursor: 7 }), { cursor: 9 });
-  assert.deepEqual(reads, [{ runId: "run-1", cursor: 7 }]);
+test("only receipts bound to the tracked workspace can update its stored row", async () => {
+  const h = harness();
+  const event = { runId: "run-1", messageId: "m-1", principalId: OWNER, workspaceId: "other-site",
+    receipt: { kind: "answered", exchangeId: "card-1", confirmed: true } };
+  h.observer.onReceipt({ ...event, receipt: { kind: "open", exchangeId: "card-1" } }, {});
+  await flush();
   const waiting = await h.row();
-  assert.deepEqual([waiting.approvalState, waiting.approvalRef, waiting.approvalSince], ["waiting", "card-replayed", 1000]);
-
-  const events = [{ kind: "answered", exchangeId: "card-replayed", confirmed: true }];
-  assert.deepEqual(await h.observer.observe({ ...run, workspaceId: "other-site", events, cursor: 9 }), { cursor: 10 });
+  assert.deepEqual([waiting.approvalState, waiting.approvalRef, waiting.approvalSince], ["waiting", "card-1", 1000]);
+  assert.equal(classifyApprovalEvent({ event, expectedRun: TRACKED }), null);
   assert.equal((await h.row()).approvalState, "waiting");
-  assert.deepEqual(await h.observer.observe({ ...run, events, cursor: 9 }), { cursor: 10 });
+  h.observer.onReceipt({ runId: event.runId, principalId: OWNER, receipt: { kind: "answered", exchangeId: "card-1", confirmed: true } }, {});
+  await flush();
   assert.equal((await h.row()).approvalState, "approved");
-  assert.deepEqual(reads, [{ runId: "run-1", cursor: 7 }]);
 });
 
 test("a foreign registration cannot displace the local waiting run from a full observer", async () => {
   const h = harness({ maxTracked: 1 });
-  const run = { runId: "run-1", messageId: "m-1", principalId: OWNER, workspaceId: "ws-1" };
-  await h.observer.observe({ ...run, events: [{ kind: "open", exchangeId: "local-card" }] });
+  const run = { runId: "run-1", principalId: OWNER };
+  h.observer.onReceipt({ ...run, receipt: { kind: "open", exchangeId: "local-card" } }, {});
+  await flush();
   assert.equal((await h.row()).approvalRef, "local-card");
 
   h.observer.track({ ...TRACKED, workspaceId: "other-site", agentRunId: "other-run", messageId: "other-turn" });
@@ -270,19 +264,21 @@ test("a foreign registration cannot displace the local waiting run from a full o
   assert.equal(binding("other-run"), undefined);
   assert.equal(binding("run-1")?.restorable, false);
 
-  await h.observer.observe({ ...run, events: [{ kind: "answered", exchangeId: "local-card", confirmed: false }] });
+  h.observer.onReceipt({ ...run, receipt: { kind: "answered", exchangeId: "local-card", confirmed: false } }, {});
+  await flush();
   assert.equal((await h.row()).approvalState, "declined");
 });
 
 test("evicting the oldest tracked run expires its pending approval and ignores a subsequent open", async () => {
   const h = harness({ maxTracked: 1 });
-  const run = { runId: "run-1", messageId: "m-1", principalId: OWNER, workspaceId: "ws-1" };
-  await h.observer.observe({ ...run, events: [{ kind: "open", exchangeId: "old-card" }] });
+  const run = { runId: "run-1", principalId: OWNER };
+  h.observer.onReceipt({ ...run, receipt: { kind: "open", exchangeId: "old-card" } }, {});
+  await flush();
   const waiting = await h.row();
   assert.deepEqual([waiting.approvalState, waiting.approvalRef], ["waiting", "old-card"]);
   h.observer.track({ ...TRACKED, routineRunId: "rr-2", agentRunId: "run-2", messageId: "m-2" });
 
-  assert.deepEqual(await h.observer.observe({ ...run, events: [{ kind: "open", exchangeId: "late" }] }), { cursor: 0 });
+  h.observer.onReceipt({ ...run, receipt: { kind: "open", exchangeId: "late" } }, {});
   await flush();
   assert.equal((await h.row()).approvalState, "expired");
   assert.equal(h.observer.bindingFor({ ctx: { run: { id: "run-2" }, principal: { id: OWNER } } })?.restorable, false);
