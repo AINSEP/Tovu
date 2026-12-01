@@ -8,6 +8,7 @@ import { createFakeAgentPluginsPort, defaultAgentPluginsPort } from "../hooks/ag
 import { defaultPluginInstallPort } from "../hooks/plugin-install-dependencies.hooks";
 import { createFakePluginsPort, defaultPluginsPort } from "../hooks/plugins-dependencies.hooks";
 import type { PluginInstallPreview } from "@jini-ai/admin/screens/plugins/hooks/plugin-install-port.hooks";
+import { ApiError } from "@/lib/admin-http/request";
 
 /**
  * @file The plugin screens' ports: the live bindings' request shapes (method, path, body) through
@@ -117,6 +118,28 @@ describe("createFakePluginsPort refusals mirror the real routes", () => {
   it("answers 404 for package files it has no listing for", async () => {
     const port = createFakePluginsPort({ plugins: [userPlugin] });
     await expect(port.getPluginFiles({ id: "user" })).rejects.toMatchObject({ status: 404, code: "PLUGIN_NOT_FOUND" });
+  });
+
+  it("lists an empty default store and preserves explicitly declared install sources", async () => {
+    await expect(createFakePluginsPort().listPlugins()).resolves.toEqual({ plugins: [] });
+    await expect(createFakePluginsPort({ installSources: [] }).listPlugins()).resolves.toEqual({ plugins: [], installSources: [] });
+    const port = createFakePluginsPort({ plugins: [userPlugin], installSources: ["zip", "folder"] });
+    await expect(port.listPlugins()).resolves.toEqual({ plugins: [userPlugin], installSources: ["zip", "folder"] });
+  });
+
+  it("enables a legacy row without conflicts metadata and persists the exact route echo", async () => {
+    const port = createFakePluginsPort({ plugins: [userPlugin] });
+    await expect(port.setPluginEnabled({ id: "user", patch: { enabled: true } })).resolves.toEqual({
+      plugin: { id: "user", version: "1", enabled: true, updatedAt: "1970-01-01T00:00:00.000Z" }, changeSetId: "fake-cs-1",
+    });
+    await expect(port.listPlugins()).resolves.toEqual({ plugins: [{ ...userPlugin, enabled: true }] });
+    const refused = port.uninstallPlugin({ id: "user" });
+    await expect(refused).rejects.toBeInstanceOf(ApiError);
+    await expect(refused).rejects.toMatchObject({
+      status: 409, code: "PLUGIN_ENABLED", message: "plugin 'user' is enabled and must be disabled everywhere before it can be uninstalled",
+    });
+    await port.setPluginEnabled({ id: "user", patch: { enabled: false } });
+    await expect(port.listPlugins()).resolves.toEqual({ plugins: [userPlugin] });
   });
 });
 

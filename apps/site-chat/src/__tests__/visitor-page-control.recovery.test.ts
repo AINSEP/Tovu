@@ -7,11 +7,9 @@ import { createSiteAssistantTransport } from '../site-assistant-transport';
 import type { ChatMessage } from '@jini-ai/chat/core';
 import type { RunHandlers, StartRunInput } from '@jini-ai/chat/react';
 
-test('visitor page actions recover after a dropped stream before the next message is sent', async () => {
+test('visitor page actions recover after a dropped stream before the next message is sent and persist navigation', async () => {
   const dom = new JSDOM('<script id="tovu-visitor-publication" type="application/json">{"revision":"reviewed","elements":[{"handle":"menu","action":"menu"}]}</script><main data-visitor-page-root data-agent-publication="reviewed"><button data-agent-element="menu">Menu</button></main>', { url: 'https://example.test/' });
-  const constructors = ['Element', 'Text', 'HTMLElement', 'HTMLButtonElement', 'HTMLInputElement', 'HTMLTextAreaElement', 'HTMLSelectElement', 'HTMLDetailsElement'] as const;
-  const previous = constructors.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
-  for (const name of constructors) Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
+  const restoreGlobals = installPageGlobals({ dom });
   const streams: ReadableStreamDefaultController<Uint8Array>[] = [];
   const responses: Record<string, unknown>[] = [];
   const responsesReady = new EventTarget();
@@ -19,12 +17,17 @@ test('visitor page actions recover after a dropped stream before the next messag
   const send: typeof fetch = async (url, init) => {
     if (String(url).endsWith('/credentials')) return Response.json({ tabCredential: 'tab' });
     if (String(url).includes('/stream?')) return new Response(new ReadableStream<Uint8Array>({ start(controller) { streams.push(controller); } }));
-    responses.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
-    assert.equal(new Headers(init?.headers).get('x-frontend-bind-token'), 'recovered-token');
+    assert.notEqual(init, undefined, 'page responses must include request options');
+    responses.push(JSON.parse(String(init!.body)) as Record<string, unknown>);
+    assert.equal(new Headers(init!.headers).get('x-frontend-bind-token'), 'recovered-token');
     responsesReady.dispatchEvent(new Event("response"));
     return Response.json({ settled: true });
   };
-  const control = createVisitorPageControl({ document: dom.window.document, beforeNavigate() {} }, { fetch: send });
+  const persisted: (ChatMessage[] | undefined)[] = [];
+  const assigned: string[] = [];
+  const control = createVisitorPageControl({ document: dom.window.document, beforeNavigate({ messages }) { persisted.push(messages); } }, {
+    fetch: send, assign({ path }) { assigned.push(path); },
+  });
   const turn = () => new Promise<void>(resolve => setImmediate(resolve));
   try {
     const first = control.headers();
@@ -49,15 +52,23 @@ test('visitor page actions recover after a dropped stream before the next messag
     } });
     // Page writes settle the DOM before responding; one event-loop turn is not that contract.
     await responseSent;
-    assert.equal(responses.at(-1)?.ok, true, JSON.stringify(responses.at(-1)));
+    assert.equal(responses.at(-1)!.ok, true, JSON.stringify(responses.at(-1)));
     assert.equal(clicks, 1);
+    const navigated = once(responsesReady, 'response', { signal: AbortSignal.timeout(2_000) });
+    frame(1, { type: 'invocation', invocationId: 'open-about', capabilityId: 'page.navigate', input: NAVIGATE_INPUT });
+    await navigated;
+    await turn();
+    assert.equal(responses.at(-1)!.invocationId, 'open-about');
+    assert.equal(responses.at(-1)!.ok, true);
+    assert.deepEqual(persisted, [undefined]);
+    assert.deepEqual(assigned, []);
+    const messages: ChatMessage[] = [{ id: 'answer', role: 'assistant', content: 'Opening About.' }];
+    control.finish({ navigation: true, messages });
+    assert.deepEqual(persisted, [undefined, messages]);
+    assert.deepEqual(assigned, ['/about']);
   } finally {
     control.close(); dom.window.close();
-    constructors.forEach((name, index) => {
-      const descriptor = previous[index];
-      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
-      else delete (globalThis as Record<string, unknown>)[name];
-    });
+    restoreGlobals();
   }
 });
 
@@ -91,9 +102,10 @@ function visitorPage({ log = [] as string[], html = PAGE_HTML, begin = async () 
     if (String(url).includes('/stream?')) return new Response(new ReadableStream<Uint8Array>({ start(controller) {
       controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ type: 'attached', sessionId: 's1', bindToken: 'live-token' })}\n\n`));
     } }));
-    const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    assert.notEqual(init, undefined, 'begin and response requests must include request options');
+    const body = JSON.parse(String(init!.body)) as Record<string, unknown>;
     if (String(url).endsWith('/begin')) {
-      begins.push({ body, headers: new Headers(init?.headers) });
+      begins.push({ body, headers: new Headers(init!.headers) });
       log.push(`begin:${String(body.invocationId)}`);
       return Response.json({ begun: await begin() });
     }
@@ -148,6 +160,44 @@ const quietHandlers = () => {
   const finished = new Promise<void>(resolve => { done = resolve; });
   return { errors, finished, handlers: { onEvent() {}, onError: (error: Error) => { errors.push(error); }, onDone: () => done() } satisfies RunHandlers };
 };
+
+test('a refused chat request reports its reason without page effects and a later turn can act', { timeout: 3_000 }, async t => {
+  const page = visitorPage();
+  t.after(page.restore);
+  let refuse = true;
+  const reply = chatAnswering({ middle: pageActionFrames({ toolCallId: 'retry-click', action: {
+    runId: 'retry-run', invocationId: 'retry-click', capabilityId: 'page.click', input: CLICK_INPUT,
+  } }) });
+  const requests: { url: string; token: string | null }[] = [];
+  const transport = createSiteAssistantTransport({}, { frontend: page.control, fetch: async (url, init) => {
+    requests.push({ url: String(url), token: new Headers(init!.headers).get('x-frontend-bind-token') });
+    if (refuse) return Response.json({ error: 'Visitor replies are paused.' }, { status: 503 });
+    return reply(url, init);
+  } });
+  const first = quietHandlers();
+  const { runId } = await transport.startRun(visitorTurn('Open the menu'), first.handlers);
+  t.after(() => transport.stopRun(runId));
+  await first.finished;
+  assert.deepEqual(first.errors.map(error => ({ name: error.name, message: error.message })), [
+    { name: 'Error', message: "Couldn't get an answer: Visitor replies are paused. Try again." },
+  ]);
+  assert.deepEqual(page.begins, []);
+  assert.deepEqual(page.responses, []);
+  assert.equal(page.clicks(), 0);
+  refuse = false;
+  const next = quietHandlers();
+  const responded = once(page.settled, 'response', { signal: AbortSignal.timeout(2_000) });
+  await transport.startRun(visitorTurn('Try the menu again'), next.handlers);
+  await next.finished;
+  await responded;
+  assert.deepEqual(next.errors, []);
+  assert.equal(page.clicks(), 1);
+  assert.deepEqual(page.begins.map(begin => begin.body), [{ sessionId: 's1', runId: 'retry-run', invocationId: 'retry-click' }]);
+  assert.deepEqual(requests, [
+    { url: '/api/site-assistant/chat', token: 'live-token' },
+    { url: '/api/site-assistant/chat', token: 'live-token' },
+  ]);
+});
 
 test('an effect from another run is ignored', async () => {
   const page = visitorPage();
@@ -216,7 +266,7 @@ test('navigation persists before the document is replaced and never replays', as
     // What survives the reload is chat only: the saved reply carries no page action to act on again.
     const saved = page.persisted.at(-1)!.at(-1)!;
     assert.equal(saved.content, 'On it.');
-    assert.ok((saved.events ?? []).every(event => event.kind === 'text'), JSON.stringify(saved.events));
+    assert.ok(saved.events!.every(event => event.kind === 'text'), JSON.stringify(saved.events));
     page.control.finish({ navigation: true, messages: page.persisted.at(-1) });
     assert.deepEqual(page.assigned, ['/about'], 'a terminal alone never repeats the accepted navigation');
   } finally { page.restore(); }
@@ -250,7 +300,7 @@ test('an approved form submits once, only after its acknowledgement and terminal
   form.addEventListener('submit', event => {
     event.preventDefault();
     page.log.push('submit');
-    submitters.push(event.submitter?.textContent ?? null);
+    submitters.push(event.submitter!.textContent);
   });
   const submitted = new Promise<void>(resolve => form.addEventListener('submit', () => resolve(), { once: true }));
 
@@ -263,8 +313,8 @@ test('an approved form submits once, only after its acknowledgement and terminal
   await acknowledged;
 
   assert.deepEqual(page.begins.map(begin => begin.body), [{ sessionId: 's1', runId: 'logical-form-run', invocationId: 'submit-contact' }]);
-  assert.equal(page.responses[0]?.ok, true);
-  assert.deepEqual(page.responses[0]?.output, { accepted: true, terminalSubmission: true });
+  assert.equal(page.responses[0]!.ok, true);
+  assert.deepEqual(page.responses[0]!.output, { accepted: true, terminalSubmission: true });
   assert.deepEqual(page.log, ['begin:submit-contact', 'prepare', 'response:submit-contact']);
   assert.deepEqual(submitters, []);
 
@@ -294,8 +344,8 @@ for (const changed of ['root', 'root revision', 'manifest', 'manifest contents']
       invocationId: 'old-navigation', capabilityId: 'page.navigate', input: NAVIGATE_INPUT,
     } });
     await responded;
-    assert.equal(page.responses[0]?.ok, false, 'an old publication must not authorize the replacement document');
-    assert.match(String(page.responses[0]?.message), /page changed/i);
+    assert.equal(page.responses[0]!.ok, false, 'an old publication must not authorize the replacement document');
+    assert.match(String(page.responses[0]!.message), /page changed/i);
     page.control.finish({ navigation: true, messages: [] });
     assert.deepEqual(page.assigned, []);
     assert.deepEqual(page.persisted, []);
@@ -313,7 +363,7 @@ test('a navigation acknowledged by the old document cannot replace the new docum
   await responded;
   // Let the real bridge consume the acknowledgement before replacing the document's root.
   await new Promise<void>(resolve => setImmediate(resolve));
-  assert.equal(page.responses[0]?.ok, true);
+  assert.equal(page.responses[0]!.ok, true);
   assert.deepEqual(page.log, ['begin:accepted-navigation', 'prepare', 'response:accepted-navigation']);
   const root = page.document.querySelector('[data-visitor-page-root]')!;
   root.replaceWith(root.cloneNode(true));
@@ -337,8 +387,8 @@ function approvalPageChat({ capabilityId, input, reason }: { capabilityId: strin
   let terminal!: Record<string, unknown>;
   let cancelled = false;
   const send: typeof fetch = async (_url, init) => {
-    const body = JSON.parse(String(init?.body)) as { threadId: string; runId: string };
-    posts.push({ body, headers: new Headers(init?.headers) });
+    const body = JSON.parse(String(init!.body)) as { threadId: string; runId: string };
+    posts.push({ body, headers: new Headers(init!.headers) });
     const started = sseFrame({ type: 'RUN_STARTED', threadId: body.threadId, runId: body.runId });
     const reply = sseFrame({ type: 'TEXT_MESSAGE_START', messageId: 'approval-text', role: 'assistant' })
       + sseFrame({ type: 'TEXT_MESSAGE_CONTENT', messageId: 'approval-text', delta: 'Checking the page.' })
@@ -403,13 +453,13 @@ for (const action of RESUMED_ACTIONS) {
     await new Promise<void>(resolve => setImmediate(resolve));
     assert.deepEqual(errors, []);
     assert.equal(chat.posts.length, 2, 'one start and one resume, without restarting the turn');
-    assert.equal(chat.posts[1]?.body.parentRunId, chat.posts[0]?.body.runId);
-    assert.deepEqual(chat.posts[1]?.body.resume, [{ interruptId: APPROVAL_ID, status: 'resolved', payload: 'allow' }]);
+    assert.equal(chat.posts[1]!.body.parentRunId, chat.posts[0]!.body.runId);
+    assert.deepEqual(chat.posts[1]!.body.resume, [{ interruptId: APPROVAL_ID, status: 'resolved', payload: 'allow' }]);
     assert.deepEqual(page.begins.map(begin => begin.body), [{ sessionId: 's1', runId: 'held-logical-run', invocationId: 'approved-effect' }]);
-    assert.equal(chat.posts[1]?.headers.get('x-frontend-bind-token'), 'live-token');
+    assert.equal(chat.posts[1]!.headers.get('x-frontend-bind-token'), 'live-token');
     assert.equal(page.responses.filter(response => response.ok === true).length, 1);
     if (action.name === 'click') assert.equal(page.clicks(), 1);
-    if (action.name === 'fill') assert.equal(page.document.querySelector('input')?.value, 'visitor@example.test');
+    if (action.name === 'fill') assert.equal(page.document.querySelector('input')!.value, 'visitor@example.test');
     assert.equal(inputs, action.name === 'fill' ? 1 : 0);
     assert.deepEqual(page.assigned, action.name === 'navigate' ? ['/about'] : []);
     assert.equal(submissions, action.name === 'submit' ? 1 : 0);
@@ -459,7 +509,7 @@ test('an approved submission cannot outlive its publication after acknowledgemen
   } });
   await responded;
   await new Promise<void>(resolve => setImmediate(resolve));
-  assert.deepEqual(page.responses[0]?.output, { accepted: true, terminalSubmission: true });
+  assert.deepEqual(page.responses[0]!.output, { accepted: true, terminalSubmission: true });
   // The old driver still has the same form node. Revoking the host publication must revoke it too.
   page.document.getElementById('tovu-visitor-publication')!.textContent = JSON.stringify({ revision: 'new-review', elements: [] });
   page.control.finish({ navigation: true, messages: [] });
@@ -620,13 +670,13 @@ for (const [status, body] of [[503, { tabCredential: 'must-not-be-trusted' }], [
   test(`credential refusal or malformed credentials grant no binding: ${status} ${JSON.stringify(body)}`, { timeout: 3_000 }, async t => {
     const dom = new JSDOM(PAGE_HTML, { url: 'https://example.test/' });
     const requests: { url: string; init: RequestInit | undefined }[] = [];
-    const control = createVisitorPageControl({ document: dom.window.document, beforeNavigate() {} }, {
+    const control = createVisitorPageControl({ document: dom.window.document, beforeNavigate: assert.fail.bind(undefined, 'refused credentials cannot prepare navigation') }, {
       fetch: async (url, init) => {
         requests.push({ url: String(url), init });
         if (url !== '/api/site-assistant/frontend-sessions/credentials') throw new Error(`unexpected credential request: ${String(url)}`);
         return Response.json(body, { status });
       },
-      assign: () => assert.fail('refused credentials cannot navigate'),
+      assign: assert.fail.bind(undefined, 'refused credentials cannot navigate'),
     });
     t.after(() => { control.close(); dom.window.close(); });
     assert.deepEqual(await control.headers(), {});
@@ -635,7 +685,7 @@ for (const [status, body] of [[503, { tabCredential: 'must-not-be-trusted' }], [
     assert.equal(requests[0]!.url, '/api/site-assistant/frontend-sessions/credentials');
     const { signal, ...options } = requests[0]!.init!;
     assert.deepEqual(options, { method: 'POST', mode: 'same-origin', redirect: 'error', credentials: 'same-origin' });
-    assert.equal(signal?.aborted, false);
+    assert.equal(signal!.aborted, false);
   });
 }
 
@@ -646,7 +696,7 @@ test('invalid publication JSON fails before credentials and a corrected document
   const original = config.textContent;
   config.textContent = '{';
   const requests: string[] = [];
-  const control = createVisitorPageControl({ document, beforeNavigate() {} }, {
+  const control = createVisitorPageControl({ document, beforeNavigate: assert.fail.bind(undefined, 'an invalid publication cannot navigate') }, {
     fetch: async url => { requests.push(String(url)); return Response.json({ error: 'not available' }, { status: 503 }); },
   });
   t.after(() => { control.close(); dom.window.close(); });
@@ -663,17 +713,17 @@ test('closing during credential acquisition drops the late credential without op
   let release!: (response: Response) => void;
   const response = new Promise<Response>(resolve => { release = resolve; });
   const requests: { url: string; signal: AbortSignal | null | undefined }[] = [];
-  const control = createVisitorPageControl({ document: dom.window.document, beforeNavigate() {} }, {
-    fetch: (url, init) => { requests.push({ url: String(url), signal: init?.signal }); return response; },
+  const control = createVisitorPageControl({ document: dom.window.document, beforeNavigate: assert.fail.bind(undefined, 'a closed page cannot navigate') }, {
+    fetch: (url, init) => { requests.push({ url: String(url), signal: init!.signal }); return response; },
   });
   t.after(() => { control.close(); dom.window.close(); });
   const headers = control.headers();
   assert.equal(requests.length, 1);
-  assert.equal(requests[0]!.signal?.aborted, false);
+  assert.equal(requests[0]!.signal!.aborted, false);
   control.close();
   release(Response.json({ tabCredential: 'too-late' }));
   assert.deepEqual(await headers, {});
   assert.deepEqual(control.currentHeaders(), {});
   assert.deepEqual(requests.map(request => request.url), ['/api/site-assistant/frontend-sessions/credentials']);
-  assert.equal(requests[0]!.signal?.aborted, true);
+  assert.equal(requests[0]!.signal!.aborted, true);
 });

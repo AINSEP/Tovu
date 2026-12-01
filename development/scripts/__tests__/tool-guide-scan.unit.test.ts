@@ -47,6 +47,21 @@ test("a tool-name template is an unknown call", () => {
   assert.deepEqual(scan("Each plugin adds agent_plugin_<id> to the list.").unknownCalls.map(({ token }) => token), ["agent_plugin_<id>"]);
 });
 
+test("unknown calls are deduplicated per source without losing separate templates or source identities", () => {
+  const result = scanToolGuides({ names: NAMES, sources: [
+    { path: "first.ts", kind: "guide", text: 'menus_missing() and `menus_missing` and menus_missing(); agent_plugin_<slug> agent_plugin_<id>' },
+    { path: "second.ts", kind: "mcp-local", text: 'menus_missing() and `old_string` and other_helper()' },
+  ] });
+  assert.deepEqual(result.named, []);
+  assert.deepEqual(result.gatewayForm, []);
+  assert.deepEqual(result.unknownCalls, [
+    { token: "menus_missing", source: "first.ts", kind: "guide" },
+    { token: "agent_plugin_<slug>", source: "first.ts", kind: "guide" },
+    { token: "agent_plugin_<id>", source: "first.ts", kind: "guide" },
+    { token: "menus_missing", source: "second.ts", kind: "mcp-local" },
+  ]);
+});
+
 test("SQL functions in a guide produce no mention and no unknown call", () => {
   const sql = "SELECT json_extract(data, '$.x') FROM t WHERE json_valid(data) AND json_each(data) AND json_quote(x)";
   assert.deepEqual(scan(sql), { named: [], gatewayForm: [], unknownCalls: [] });

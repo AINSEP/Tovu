@@ -76,6 +76,16 @@ test("duplicate SF records union hit identities instead of summing their denomin
   assert.deepEqual(rows[0]!.uncoveredLines, []);
 });
 
+test("a loaded module with an uncalled function retains its function and branch gaps", () => {
+  const coverage = mergeLcov({ text: lcov(0), normalizePath: path => path });
+  const [row] = evaluateFiles({ files: [file], coverage, sources: new Map([[file, source]]) });
+  assert.equal(row!.status, "MEASURED");
+  assert.deepEqual([row!.line, row!.branch, row!.funcs], [100 / 3, 0, 0]);
+  assert.deepEqual(row!.uncoveredLines, ["2-3"]);
+  assert.deepEqual(row!.uncoveredFunctions.map(fn => fn.name), ["choose"]);
+  assert.equal(resultExitCode({ rows: [row!] }), 1);
+});
+
 test("no LCOV record stays 0% NOT LOADED; loaded no-branch/no-function files are 100% on empty axes", () => {
   const rows = evaluateFiles({ files: [file, "development/scripts/missing.ts"], coverage: mergeLcov({ text: lcov(1), normalizePath: (p) => p }), sources: new Map([[file, source], ["development/scripts/missing.ts", "export const x = 1;"]]) });
   assert.equal(rows[0]!.file, "development/scripts/missing.ts");
@@ -111,13 +121,15 @@ test("Vitest zero-hit include records and mocked call sites do not claim actual 
 });
 
 test("incompatible branch images and truncated LCOV cannot manufacture green", () => {
-  const coverage = mergeLcov({ text: lcov(1) + lcov(1, true).replaceAll("BRDA:2,0", "BRDA:9,7"), normalizePath: (p) => p });
+  // Truncation is rejected before normalization; share the port with the valid-record control.
+  const normalizePath = (path: string) => path;
+  const coverage = mergeLcov({ text: lcov(1) + lcov(1, true).replaceAll("BRDA:2,0", "BRDA:9,7"), normalizePath });
   const rows = evaluateFiles({ files: [file], coverage });
   assert.equal(rows[0]!.evidence, false);
   assert.match(rows[0]!.warnings.join(" "), /incompatible.*branch/i);
   assert.equal(resultExitCode({ rows }), 2);
-  assert.throws(() => mergeLcov({ text: lcov(1).replace("end_of_record", ""), normalizePath: (p) => p }), /truncated/);
-  assert.throws(() => mergeLcov({ text: lcov(1).replace("LF:3", "LF:9"), normalizePath: (p) => p }), /LF/);
+  assert.throws(() => mergeLcov({ text: lcov(1).replace("end_of_record", ""), normalizePath }), /truncated/);
+  assert.throws(() => mergeLcov({ text: lcov(1).replace("LF:3", "LF:9"), normalizePath }), /LF/);
 });
 
 test("triage uses explicit evidence and never labels branch positions phantom", () => {

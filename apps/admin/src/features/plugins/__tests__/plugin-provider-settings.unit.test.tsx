@@ -15,6 +15,7 @@ import { usePluginProviderSettings } from "@jini-ai/admin/screens/plugins/hooks/
 import { describeApiError } from "../rules";
 import { PluginRulesProvider } from "@jini-ai/admin/screens/plugins/rules-context";
 import { pluginRules } from "../rules";
+import { ApiError } from "@/lib/admin-http/request";
 
 const requiredPluginProviderSettingsDialogHooks = {
   useProviderSettingsFocusHook: (required: Omit<Parameters<typeof useProviderSettingsFocus>[0], "document">) => useProviderSettingsFocus({ ...required, document }),
@@ -331,6 +332,113 @@ describe("fake port saves like the real route", () => {
     await expect(port.saveProviderSettings({ id: "p", values: { endpoint: " ", headers: "a=b" } })).rejects.toMatchObject({ code: "PROVIDER_SETTINGS_REQUIRED" });
     const saved = await port.saveProviderSettings({ id: "p", values: { endpoint: "https://old.example.test", headers: "a=b" } });
     expect(saved.fields.map((field) => [field.saved, field.value])).toEqual([[true, "https://old.example.test"], [true, undefined]]);
+  });
+
+  it("keeps omitted fields and saved secrets while applying public defaults and trimming new values", async () => {
+    const original = card({ pluginId: "p", fields: [
+      { name: "host", label: "Host", secret: false, required: true, saved: false, default: "https://default.test" },
+      { name: "token", label: "Token", secret: true, required: true, saved: true },
+      { name: "note", label: "Note", secret: false, required: false, saved: false },
+      { name: "optionalSecret", label: "Optional secret", secret: true, required: false, saved: false },
+    ] });
+    const port = createFakePluginsPort({ providerSettings: { p: original } });
+    const saved = await port.saveProviderSettings({ id: "p", values: { host: " https://default.test ", token: " ", note: " ", optionalSecret: " " } });
+    expect(saved.fields).toEqual([
+      { name: "host", label: "Host", secret: false, required: true, saved: true, default: "https://default.test", value: "https://default.test" },
+      { name: "token", label: "Token", secret: true, required: true, saved: true },
+      { name: "note", label: "Note", secret: false, required: false, saved: false, value: "" },
+      { name: "optionalSecret", label: "Optional secret", secret: true, required: false, saved: false },
+    ]);
+    expect(await port.getProviderSettings({ id: "p" })).toEqual(saved);
+    expect(original.fields[0].value).toBeUndefined();
+    const unchanged = await port.saveProviderSettings({ id: "p", values: {} });
+    expect(unchanged.fields).toEqual(saved.fields);
+  });
+
+  it.each([
+    { hint: undefined, message: "Token is required." },
+    { hint: "Copy it from your provider.", message: "Token is required. Copy it from your provider." },
+  ])("refuses an unsaved required secret with the declared hint: $hint", async ({ hint, message }) => {
+    const original = card({ pluginId: "p", fields: [
+      { name: "token", label: "Token", secret: true, required: true, saved: false, hint },
+    ] });
+    const expected = structuredClone(original);
+    const port = createFakePluginsPort({ providerSettings: { p: original } });
+    const refused = port.saveProviderSettings({ id: "p", values: { token: " " } });
+    await expect(refused).rejects.toBeInstanceOf(ApiError);
+    await expect(refused).rejects.toMatchObject({
+      status: 400, code: "PROVIDER_SETTINGS_REQUIRED", message,
+    });
+    expect(await port.getProviderSettings({ id: "p" })).toEqual(expected);
+    const saved = await port.saveProviderSettings({ id: "p", values: { token: " secret " } });
+    expect(saved.fields).toEqual([{ name: "token", label: "Token", secret: true, required: true, saved: true, hint }]);
+    expect(await port.getProviderSettings({ id: "p" })).toEqual(saved);
+  });
+
+  it("requires reentry only for saved secrets when the effective public value changes", async () => {
+    const original = card({ pluginId: "p" });
+    const expected = structuredClone(original);
+    const port = createFakePluginsPort({ providerSettings: { p: original } });
+    const refused = port.saveProviderSettings({ id: "p", values: { endpoint: "https://new.test" } });
+    await expect(refused).rejects.toBeInstanceOf(ApiError);
+    await expect(refused).rejects.toMatchObject({
+      status: 400, code: "PROVIDER_SETTINGS_SECRET_REENTRY", message: "Changing OTLP endpoint needs OTLP headers entered again.",
+    });
+    expect(await port.getProviderSettings({ id: "p" })).toEqual(expected);
+    const saved = await port.saveProviderSettings({ id: "p", values: { endpoint: "https://new.test", headers: " a=b " } });
+    expect(saved.fields).toEqual([
+      { ...expected.fields[0], value: "https://new.test", saved: true },
+      { ...expected.fields[1], saved: true },
+    ]);
+    expect(await port.getProviderSettings({ id: "p" })).toEqual(saved);
+  });
+
+  it("refuses a write without a settings store even when a custom reader supplies a card", async () => {
+    const port = createFakePluginsPort();
+    const original = card();
+    port.getProviderSettings = async () => original;
+    const refused = port.saveProviderSettings({ id: original.pluginId, values: {} });
+    await expect(refused).rejects.toBeInstanceOf(ApiError);
+    await expect(refused).rejects.toMatchObject({
+      status: 404, code: "PLUGIN_NOT_FOUND", message: "this plugin declares no provider settings",
+    });
+    expect(await port.getProviderSettings({ id: original.pluginId })).toEqual(original);
+  });
+
+  it("project key use is reversible and unknown keys fail without changing other cards", async () => {
+    const original = card();
+    const expected = structuredClone(original);
+    const keyId = "plugin-state:observability-opentelemetry:provider.config";
+    const port = createFakePluginsPort({ providerSettings: { p: original } });
+    const refused = port.useProjectKey!({ keyId: "missing", use: true });
+    await expect(refused).rejects.toBeInstanceOf(ApiError);
+    await expect(refused).rejects.toMatchObject({
+      status: 404, code: "KEY_NOT_FOUND", message: "project key not found",
+    });
+    expect(await port.getProviderSettings({ id: "p" })).toEqual(expected);
+    await expect(port.useProjectKey!({ keyId, use: true })).resolves.toEqual({
+      keyId, usedByThisSite: true, usedBy: ["this-site"], appliesAt: "now",
+    });
+    expect(await port.getProviderSettings({ id: "p" })).toEqual({ ...expected, usedByThisSite: true, usedBy: ["this-site"] });
+    await expect(port.useProjectKey!({ keyId, use: false })).resolves.toEqual({
+      keyId, usedByThisSite: false, usedBy: [], appliesAt: "now",
+    });
+    expect(await port.getProviderSettings({ id: "p" })).toEqual({ ...expected, usedByThisSite: false, usedBy: [] });
+  });
+
+  it("missing provider stores and missing cards report the same specific refusal", async () => {
+    for (const port of [createFakePluginsPort(), createFakePluginsPort({ providerSettings: {} })]) {
+      const missingCard = port.getProviderSettings({ id: "missing" });
+      await expect(missingCard).rejects.toBeInstanceOf(ApiError);
+      await expect(missingCard).rejects.toMatchObject({
+        status: 404, code: "PLUGIN_NOT_FOUND", message: "this plugin declares no provider settings",
+      });
+      const missingKey = port.useProjectKey!({ keyId: "missing", use: false });
+      await expect(missingKey).rejects.toBeInstanceOf(ApiError);
+      await expect(missingKey).rejects.toMatchObject({
+        status: 404, code: "KEY_NOT_FOUND", message: "project key not found",
+      });
+    }
   });
 });
 

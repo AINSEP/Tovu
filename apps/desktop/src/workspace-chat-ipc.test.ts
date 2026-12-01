@@ -390,6 +390,72 @@ test("a live stream stops pushing after its sender loses admission", async () =>
   assert.equal(activeSubscriptions(), 0);
 });
 
+test("detaching while the runtime boots starts the turn without attaching a retired subscription", async () => {
+  const ready = deferred<void>();
+  const { invoke, calls, activeSubscriptions } = setup({ ready: ready.promise });
+  const { sender, sent } = fakeSender();
+  const starting = invoke(WORKSPACE_CHAT_IPC.start, sender, { subscriptionId: "booting", prompt: "hello", agentId: "claude" });
+  assert.equal(activeSubscriptions(), 1);
+  await invoke(WORKSPACE_CHAT_IPC.detach, sender, { subscriptionId: "booting" });
+  ready.resolve(undefined);
+  assert.deepEqual(await starting, { runId: "run-1" });
+  assert.deepEqual(calls.startTurn, [{ required: { prompt: "hello", agentId: "claude" }, optional: { scope: null } }]);
+  assert.deepEqual(calls.stream, []);
+  assert.deepEqual(calls.unsubscribe, []);
+  assert.deepEqual(sent, []);
+  assert.equal(activeSubscriptions(), 0);
+});
+
+test("detaching an unknown id from a sender with live subscriptions preserves both streams", async () => {
+  const { invoke, calls, activeSubscriptions } = setup();
+  const { sender } = fakeSender();
+  for (const subscriptionId of ["first", "second"]) {
+    await invoke(WORKSPACE_CHAT_IPC.reattach, sender, { subscriptionId, runId: subscriptionId });
+  }
+  await invoke(WORKSPACE_CHAT_IPC.detach, sender, { subscriptionId: "missing" });
+  assert.equal(activeSubscriptions(), 2);
+  assert.deepEqual(calls.unsubscribe, []);
+  for (const subscriptionId of ["second", "first"]) await invoke(WORKSPACE_CHAT_IPC.detach, sender, { subscriptionId });
+  assert.deepEqual(calls.unsubscribe, ["second", "first"]);
+  assert.equal(activeSubscriptions(), 0);
+});
+
+test("a renderer send failure releases its stream exactly once and ignores queued terminal events", async () => {
+  let push!: (event: RunProtocolEvent) => void;
+  const released: string[] = [];
+  const { invoke, activeSubscriptions } = setup({ stream: async ({ onEvent, runId }) => {
+    push = onEvent;
+    return { kind: "ok", unsubscribe: () => released.push(runId) };
+  } });
+  const attempts: { channel: string; message: WorkspaceChatEventMessage }[] = [];
+  const sender: EventSink = {
+    isDestroyed: () => false,
+    send(channel, message) { attempts.push({ channel, message }); throw new Error("frame was destroyed during send"); },
+  };
+  await invoke(WORKSPACE_CHAT_IPC.reattach, sender, { subscriptionId: "s1", runId: "known" });
+  push(ev("text"));
+  push(ev("end"));
+  assert.deepEqual(attempts, [{ channel: "workspace:chat:event", message: { subscriptionId: "s1", kind: "event", event: ev("text") } }]);
+  assert.deepEqual(released, ["known"]);
+  assert.equal(activeSubscriptions(), 0);
+});
+
+test("a failed runtime stays offline and releases start and reattach reservations", async () => {
+  const { invoke, calls, activeSubscriptions } = setup({ ready: Promise.reject(new Error("bind failed")) });
+  const { sender, sent } = fakeSender();
+  await tick();
+  assert.equal(await invoke(AGENT_INVENTORY_IPC.daemonOnline, sender), false);
+  await assert.rejects(async () => invoke(WORKSPACE_CHAT_IPC.start, sender, {
+    subscriptionId: "retryable", prompt: "hello", agentId: "claude",
+  }), { name: "Error", message: "The desktop assistant is offline." });
+  assert.equal(activeSubscriptions(), 0);
+  await assert.rejects(async () => invoke(WORKSPACE_CHAT_IPC.reattach, sender, {
+    subscriptionId: "retryable", runId: "known",
+  }), { name: "Error", message: "The desktop assistant is offline." });
+  assert.equal(activeSubscriptions(), 0);
+  assert.deepEqual([calls.startTurn, calls.stream, sent], [[], [], []]);
+});
+
 test("a destroyed window stops receiving pushes and its subscription is dropped", async () => {
   let onEvent!: (event: RunProtocolEvent) => void;
   const { invoke, calls, activeSubscriptions } = setup({

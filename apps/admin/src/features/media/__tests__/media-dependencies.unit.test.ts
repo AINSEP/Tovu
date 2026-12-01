@@ -56,3 +56,14 @@ it("limits deep-linked results to the requested item without narrowing the tab c
   });
   expect(fakeGridPage({ items, tab: "images", orderBy: "created", itemId: "video" }).media).toEqual([]);
 });
+
+it("orders equal titles by ascending id and equal creation times by descending id without changing the store", () => {
+  const items = [
+    { id: "c", title: " ALPHA ", status: "active", createdAt: "2026-11-26T00:00:00Z", contentType: "image/png" },
+    { id: "a", title: "alpha", status: "active", createdAt: "2026-11-26T00:00:00Z", contentType: "image/png" },
+    { id: "b", title: "Alpha", status: "active", createdAt: "2026-11-26T00:00:00Z", contentType: "image/png" },
+  ] as AdminMedia[];
+  expect(fakeGridPage({ items, tab: "images", orderBy: "alphabetical" }).media.map(item => item.id)).toEqual(["a", "b", "c"]);
+  expect(fakeGridPage({ items, tab: "images", orderBy: "created" }).media.map(item => item.id)).toEqual(["c", "b", "a"]);
+  expect(items.map(item => item.id)).toEqual(["c", "a", "b"]);
+});

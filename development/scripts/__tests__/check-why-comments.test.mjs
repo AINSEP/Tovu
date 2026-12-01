@@ -203,6 +203,44 @@ test('lexer: an apostrophe in JSX text cannot swallow later comments', () => {
   assert.equal(extractComments(src).length, 1);
 });
 
+test('lexer: escaped quotes and template escapes cannot manufacture comments, and template newlines keep line numbers', () => {
+  const source = [
+    String.raw`const quote = 'it\'s // text'; // quoted tail`,
+    "const template = `escaped \\` // text",
+    'still template /* text */ ${ { nested: { value: 1 } }.nested.value } end`; // template tail',
+  ].join('\n');
+  assert.deepEqual(extractComments(source), [
+    { kind: 'line', startLine: 1, endLine: 1, standalone: false, text: '// quoted tail' },
+    { kind: 'line', startLine: 3, endLine: 3, standalone: false, text: '// template tail' },
+  ]);
+});
+
+test('lexer: nested interpolation braces resume template text only after the outer expression closes', () => {
+  const source = 'const value = `before ${ { a: { b: 1 /* expression */ } }.a.b } // text ${2} after`; // tail';
+  assert.deepEqual(extractComments(source), [
+    { kind: 'block', startLine: 1, endLine: 1, standalone: false, text: '/* expression */' },
+    { kind: 'line', startLine: 1, endLine: 1, standalone: false, text: '// tail' },
+  ]);
+});
+
+test('lexer: regexes at the start and after prefix words hide slash classes while broken regexes recover at newline', () => {
+  const source = ['/[/]+/.test(value); // first', 'return /[/*]+/; // prefix', '/unterminated', '// recovered'].join('\n');
+  assert.deepEqual(extractComments(source), [
+    { kind: 'line', startLine: 1, endLine: 1, standalone: false, text: '// first' },
+    { kind: 'line', startLine: 2, endLine: 2, standalone: false, text: '// prefix' },
+    { kind: 'line', startLine: 4, endLine: 4, standalone: true, text: '// recovered' },
+  ]);
+});
+
+test('lexer: incomplete strings templates regexes and blocks end safely at EOF', () => {
+  for (const source of ["'unterminated", '`unterminated $', '/[unterminated', '"escape\\', '`escape\\']) {
+    assert.deepEqual(extractComments(source), [], source);
+  }
+  assert.deepEqual(extractComments('/* open\nstill open'), [
+    { kind: 'block', startLine: 1, endLine: 2, standalone: true, text: '/* open\nstill open' },
+  ]);
+});
+
 test('normalizeText ignores markers, case and whitespace; classifyBlock gives a stable id', () => {
   assert.equal(normalizeText('/**\n * Hello\n *   World\n */'), 'hello world');
   const a = classifyBlock('// Retry once because upstream drops it');

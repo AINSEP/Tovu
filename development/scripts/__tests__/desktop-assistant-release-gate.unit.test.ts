@@ -51,7 +51,7 @@ test('the autonomous release chain stops at a draft without adding a prerelease 
 // 2026-11-13: a bare `npx vite build` in apps/site-chat runs only the main config and ships no
 // site-assistant-loader.js or vanilla bundle, so packaged sites showed no chat bubble.
 test('every site-chat build in the release workflow runs the full npm build (all three vite configs)', () => {
-  const lines = Object.values(workflow.jobs).flatMap((job: any) => job.steps ?? [])
+  const lines = Object.values(workflow.jobs).flatMap((job: any) => job.steps)
     .flatMap((step: any) => String(step.run ?? '').split('\n'))
     .filter((line: string) => line.includes('apps/site-chat'));
   assert.ok(lines.length >= 3, 'expected the gate, matrix and Windows builds to build site-chat');
@@ -64,7 +64,10 @@ test('build_only runs every job and check but skips only the draft-release step'
   const input = workflow.on.workflow_dispatch.inputs.build_only;
   assert.equal(input.type, 'boolean');
   assert.equal(input.default, false, 'a manual release must still draft by default');
-  for (const job of Object.values(workflow.jobs) as any[]) assert.doesNotMatch(String(job.if ?? ''), /build_only/, 'no job may be skipped by build_only');
+  for (const job of Object.values(workflow.jobs) as any[]) {
+    assert.equal(typeof job.if, 'string', 'every release job must declare its eligibility');
+    assert.doesNotMatch(job.if, /build_only/, 'no job may be skipped by build_only');
+  }
   const steps = workflow.jobs.release.steps;
   const draft = steps.find((step: any) => step.name === 'Draft release');
   assert.equal(draft.if, '${{ !inputs.build_only }}');
@@ -76,9 +79,9 @@ test('build_only runs every job and check but skips only the draft-release step'
 });
 
 test('no release job installs apps/desktop on its own: it is a root workspace with one lockfile', () => {
-  const runs = Object.values(workflow.jobs).flatMap((job: any) => job.steps ?? []).map((step: any) => String(step.run ?? '')).join('\n');
+  const runs = Object.values(workflow.jobs).flatMap((job: any) => job.steps).map((step: any) => String(step.run ?? '')).join('\n');
   assert.doesNotMatch(runs, /--prefix apps\/desktop/);
   assert.doesNotMatch(runs, /npx electron-builder/);
-  const setups = Object.values(workflow.jobs).flatMap((job: any) => job.steps ?? []).map((step: any) => String(step.with?.['cache-dependency-path'] ?? ''));
+  const setups = Object.values(workflow.jobs).flatMap((job: any) => job.steps).map((step: any) => String(step.with?.['cache-dependency-path'] ?? ''));
   for (const paths of setups) assert.doesNotMatch(paths, /apps\/desktop\/package-lock/);
 });
