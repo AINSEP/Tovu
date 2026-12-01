@@ -1,4 +1,4 @@
-import { renderInWorkerSandbox, type SandboxOptions, type SandboxRenderInput, type SandboxRenderResult } from "./worker-sandbox.js";
+import { renderInWorkerSandbox, type SandboxOptions, type SandboxRenderInput } from "./worker-sandbox.js";
 
 /**
  * @file ADR-020 Tier-2 guardrail: render isolation for LiquidJS templates.
@@ -15,16 +15,6 @@ import { renderInWorkerSandbox, type SandboxOptions, type SandboxRenderInput, ty
  * sandbox spawns by file path (not by static import, so the main thread never needs to construct a
  * Liquid engine at all).
  */
-
-export { resolveDefaultTimeoutMs } from "./worker-sandbox.js";
-
-/** What one render needs, sent to the worker as `workerData` (structured-clone only — plain data, no functions/class instances). */
-export type LiquidWorkerInput = SandboxRenderInput;
-
-/** The worker's reply, via `postMessage`. */
-export type LiquidWorkerResult = SandboxRenderResult;
-
-export type LiquidSandboxOptions = SandboxOptions;
 
 /**
  * Render a "templated"-tier (LiquidJS) theme body inside an isolated worker
@@ -48,8 +38,8 @@ export type LiquidSandboxOptions = SandboxOptions;
  * @overallScore 100/100
  */
 export function renderLiquidInSandbox(
-  input: LiquidWorkerInput,
-  options: LiquidSandboxOptions = {}
+  input: SandboxRenderInput,
+  options: SandboxOptions = {}
 ): Promise<string> {
   return renderInWorkerSandbox({ workerBasename: "liquid-worker", errorLabel: "Liquid", input }, options);
 }

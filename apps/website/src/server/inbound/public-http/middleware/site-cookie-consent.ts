@@ -30,10 +30,10 @@ import { asyncRoute } from "../../../../platform/express/async-route.js";
 import { browserDiagnosticsEnabled, siteBrowserDiagnosticsBridge, siteBrowserDiagnosticsModule } from '@jini-ai/diagnostics/browser-diagnostics';
 import { TELEMETRY_CONSENT } from '../../../runtime/composition/telemetry-consent.js';
 
-export const CONSENT_ENDPOINT = '/_consent';
+const CONSENT_ENDPOINT = '/_consent';
 const PLUGIN_BASE = `${CONSENT_ENDPOINT}/p`;
 const EXTENSION_SRC = '/_consent/extensions.min.js';
-export const CONSENT_LOADER_SRC = '/_consent/load.js';
+const CONSENT_LOADER_SRC = '/_consent/load.js';
 const http = createSiteConsentHttp({ endpoint: CONSENT_ENDPOINT, pluginBase: PLUGIN_BASE, regionCookieName: REGION_COOKIE, legacyCookieName: 'jini_consent' });
 const documentOwner = createSiteConsentDocumentOwner({
   schedule: (run, delayMs) => ((timer) => () => clearTimeout(timer))(setTimeout(run, delayMs)),
@@ -96,7 +96,7 @@ export const siteConsentDocumentAssets = ({ deps, request, scripts, static: stat
   });
 
 /** JSON declaration URLs are invisible to an HTML crawler. No live collectors enter an export. */
-export const siteConsentExportAssets = ({ deps }: { deps: Pick<RouteDeps, 'cookieConsent'> }, _optional = {}): Promise<readonly string[]> =>
+const siteConsentExportAssets = ({ deps }: { deps: Pick<RouteDeps, 'cookieConsent'> }, _optional = {}): Promise<readonly string[]> =>
   exportAssets({ readPolicy: () => documentOwner.documentPolicy({ consent: deps.cookieConsent }),
     readDeclarations: () => documentOwner.documentDeclarations({ consent: deps.cookieConsent }), hasConsent: () => Boolean(deps.cookieConsent),
     client: () => documentOwner.client({ consent: deps.cookieConsent }), extensionSrc: EXTENSION_SRC,

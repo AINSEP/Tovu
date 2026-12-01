@@ -51,8 +51,6 @@ export function createPublicPageSecurityHeaders(headers?: SecurityHeaderSet, { r
   };
 }
 
-export const publicPageSecurityHeaders = createPublicPageSecurityHeaders();
-
 export function applyPublicPageSecurityHeaders(app: Express, { readHeaders }: { readHeaders?: () => SecurityHeaderSet } = {}): void {
   app.use(createPublicPageSecurityHeaders(undefined, { readHeaders }));
 }

@@ -14,30 +14,27 @@ export function applyPublishedWebMcp(
     if (!['GET', 'HEAD'].includes(req.method) || /^\/(?:admin|api|theme-assets|theme-preview-assets|assets)(?:\/|$)/.test(req.path)) {
       next(); return;
     }
+    const isStaticExport = req.get('x-tovu-static-export') === '1';
     let enabled = false;
     // The export marker is scoped to the crawl request, just like the visitor-chat opt-out.
     // Disable before injection; the same owner also removes native form-tool annotations.
-    try { enabled = req.get('x-tovu-static-export') !== '1' && await readEnabled(); } catch { /* Policy read failure disables tools, not the page. */ }
+    try { enabled = !isStaticExport && await readEnabled(); } catch { /* Policy read failure disables tools, not the page. */ }
     const send = res.send;
     res.send = function (body: unknown): Response {
+      if (typeof body !== 'string' || res.statusCode >= 400) return send.call(this, body);
       const type = String(res.getHeader('content-type') ?? '');
-      if (typeof body === 'string' && res.statusCode < 400) {
-        const htmlType = type.includes('text/html') || (!type && /^\s*(?:<!doctype html|<html\b)/i.test(body));
-        if (htmlType) {
-          body = injectPublishedWebMcp({ html: body, enabled });
-          // Most HTML (and all assets/API responses) needs no publication lookup. Defer the
-          // authoritative content read until the rendered document actually contains the widget.
-          if (allowsVisitorPublication && req.get('x-tovu-static-export') !== '1' && (body as string).includes('tovu-site-assistant-root')) {
-            const html = body as string;
-            void allowsVisitorPublication({ path: req.path }).catch(() => false).then(allowed => {
-              const published = allowed ? publishVisitorPage({ html, path: req.path, workspaceId }) : html;
-              send.call(this, published);
-            }).catch(next);
-            return this;
-          }
-        }
+      const htmlType = type.includes('text/html') || (!type && /^\s*(?:<!doctype html|<html\b)/i.test(body));
+      if (!htmlType) return send.call(this, body);
+      const html = injectPublishedWebMcp({ html: body, enabled });
+      // Read authoritative content only when the rendered page actually contains the widget.
+      if (allowsVisitorPublication && !isStaticExport && html.includes('tovu-site-assistant-root')) {
+        void allowsVisitorPublication({ path: req.path }).catch(() => false).then(allowed => {
+          const published = allowed ? publishVisitorPage({ html, path: req.path, workspaceId }) : html;
+          send.call(this, published);
+        }).catch(next);
+        return this;
       }
-      return send.call(this, body);
+      return send.call(this, html);
     };
     next();
   });

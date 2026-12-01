@@ -1,5 +1,5 @@
 import type { MemberAuthNames } from "@jini-ai/cms/public-http/http/site/member-auth-script";
-import { formBaselineStyle, formRangeReadoutJs, formRangeReadoutScript, type FormPresentationNames } from "@jini-ai/cms/public-http/http/site/form-presentation-assets";
+import { formBaselineStyle, formRangeReadoutScript, type FormPresentationNames } from "@jini-ai/cms/public-http/http/site/form-presentation-assets";
 
 /** Query param names shared by {@link encodeFormSubmissionResultQuery} (write side, forms-submit.ts
  *  builds a redirect Location with) and {@link decodeFormSubmissionResultFromQuery} (read side,
@@ -74,15 +74,7 @@ export const FORM_PRESENTATION_NAMES: FormPresentationNames = {
   successFallbackProp: "--tovu-form-success-fallback",
 };
 
-/** Class a `<form>` element carries so {@link FORM_BASELINE_STYLE} styles it — a named constant rather
- *  than a literal so a second form-rendering widget's own `<form class="...">` cannot drift from what
- *  the CSS actually selects. */
-export const FORM_CLASS = FORM_PRESENTATION_NAMES.formClass;
-export const FORM_ERROR_CLASS = FORM_PRESENTATION_NAMES.errorClass;
-
 /** Baseline CSS every form-rendering widget carries (see `formBaselineStyle`), built once with Tovu's names. */
 export const FORM_BASELINE_STYLE = formBaselineStyle({ names: FORM_PRESENTATION_NAMES });
-/** Range-slider readout script body, for tests that run it against a fake `document`. */
-export const FORM_RANGE_READOUT_JS = formRangeReadoutJs({ names: FORM_PRESENTATION_NAMES });
-/** {@link FORM_RANGE_READOUT_JS} as the inline `<script>` a rendered form appends after itself. */
+/** Inline range-slider readout script a rendered form appends after itself. */
 export const FORM_RANGE_READOUT_SCRIPT = formRangeReadoutScript({ names: FORM_PRESENTATION_NAMES });

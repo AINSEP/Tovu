@@ -13,7 +13,7 @@ import type { RunConsentKey } from '@jini-ai/core/contracts/agents';
  * - `loginEnvironment`: hands the CLI the owner's shell environment, credentials included.
  * - any key added later: unknown counts as write, so a new switch shows the card until classified here.
  */
-export const RUN_READ_ONLY_CONSENT_KEYS: readonly RunConsentKey[] = Object.freeze(['web', 'subagents']);
+const READ_ONLY_KEYS: ReadonlySet<string> = new Set<RunConsentKey>(['web', 'subagents']);
 
 /** Words the consent card uses for the read-only switches. */
 const READ_ONLY_LABELS: Readonly<Record<string, string>> = { web: 'Web fetch/search', subagents: 'Subagents/Task' };
@@ -21,9 +21,8 @@ const READ_ONLY_LABELS: Readonly<Record<string, string>> = { web: 'Web fetch/sea
 /** True when any requested consent key could let the run write. Pure, O(k).
  * @example runHasWriteAccess({ keys: ['web'] }); // false
  */
-export function runHasWriteAccess(required: { keys: readonly string[] }, optional: { readOnlyKeys?: readonly string[] } = {}): boolean {
-  const readOnly = new Set<string>(optional.readOnlyKeys ?? RUN_READ_ONLY_CONSENT_KEYS);
-  return required.keys.some(key => !readOnly.has(key));
+export function runHasWriteAccess(required: { keys: readonly string[] }, _optional: Record<string, never> = {}): boolean {
+  return required.keys.some(key => !READ_ONLY_KEYS.has(key));
 }
 
 /** The prelaunch access disclosure shown in place of the card. Pure.
@@ -36,7 +35,7 @@ export function readOnlyAccessDisclosure(required: { name: string; keys: readonl
     + 'Tools provided here: Tovu and Jini tools, enabled plugin tools, and connected servers.';
 }
 
-export interface ReadOnlyRunAccessInput {
+interface ReadOnlyRunAccessInput {
   name: string; agentId: string; keys: readonly string[];
   readFresh: () => Promise<{ allowed: boolean; revisionSeq: number }>;
   isLive: () => Promise<boolean>;
@@ -48,9 +47,9 @@ export interface ReadOnlyRunAccessInput {
  * card's Allow uses. Returns false (and grants nothing) whenever the card must be shown instead:
  * a write key, an owner the fresh settings no longer allow, a finished run, or a stale save.
  */
-export async function grantReadOnlyRunAccess(required: ReadOnlyRunAccessInput, optional: { readOnlyKeys?: readonly string[] } = {}): Promise<boolean> {
+export async function grantReadOnlyRunAccess(required: ReadOnlyRunAccessInput, _optional: Record<string, never> = {}): Promise<boolean> {
   const { name, agentId, keys } = required;
-  if (keys.length === 0 || runHasWriteAccess({ keys }, optional)) return false;
+  if (keys.length === 0 || runHasWriteAccess({ keys })) return false;
   const fresh = await required.readFresh();
   if (!fresh.allowed || !(await required.isLive())) return false;
   if (!(await required.allow({ agentId, keys, expectedRevisionSeq: fresh.revisionSeq }))) return false;
