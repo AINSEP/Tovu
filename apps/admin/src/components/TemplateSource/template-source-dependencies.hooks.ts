@@ -20,7 +20,7 @@ export const defaultTemplateSourcePort: TemplateSourcePort = {
 };
 
 /** Seed state for {@link createFakeTemplateSourcePort}. */
-export interface FakeTemplateSourcePortOptions {
+interface FakeTemplateSourcePortOptions {
   html?: string;
   /** When set, `fetchTemplateSource()` rejects with this instead of resolving — for load-failure
    *  tests. */

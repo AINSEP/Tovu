@@ -15,7 +15,9 @@ import { isPublishToLiveAvailable } from "./publish-availability.store";
 /** What a request that never got planned resolves with — a superseded request, or one the operator
  *  closed before anything plans. `opened: true` is accurate either way: the dialog DID mount, however
  *  briefly; it is `planned` that stayed `false`. */
-function unplannedResult(): PublishRequestResult {
+export function unplannedResult(_required: Record<string, never> = {}, {
+  nextStep = "The Publish dialog was closed before it could work out what would be published.",
+}: { nextStep?: string } = {}): PublishRequestResult {
   return {
     opened: true,
     planned: false,
@@ -25,7 +27,7 @@ function unplannedResult(): PublishRequestResult {
     leftAlone: [],
     unmatchedItems: [],
     unknownTypes: [],
-    nextStep: "The Publish dialog was closed before it could work out what would be published.",
+    nextStep,
   };
 }
 

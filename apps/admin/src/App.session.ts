@@ -24,7 +24,7 @@ export type AdminSessionOptions = {
   subscribeSettingsChanges?: typeof subscribeToSettingsChanges;
 };
 export type MeResponse = Awaited<ReturnType<typeof authApi.me>>;
-export type SessionSetters = {
+type SessionSetters = {
   setUser: (user: AdminUser | null) => void;
   setEffectivePermissions: (permissions: readonly string[] | undefined) => void;
   setChecking: (checking: boolean) => void;
@@ -57,7 +57,7 @@ export function ensureInitialSession(
 
 /** A fresh sign-in skipped the boot effect's `/auth/me`, which is what says whether this is the
  * live site (`publish-availability.store.ts`); a failed read leaves the default in place. */
-export function refreshSignedInSession(
+function refreshSignedInSession(
   { sessionApi, sessionEpoch, readEpoch, setEffectivePermissions }: { sessionApi: SessionApi; sessionEpoch: { current: number }; readEpoch: number } & Pick<SessionSetters, "setEffectivePermissions">,
   _options = {},
 ) {
@@ -71,7 +71,7 @@ export function refreshSignedInSession(
     .catch((error: unknown) => console.error("[admin] Could not refresh the signed-in session", describeErrorForLog({ err: error })));
 }
 
-export type SessionRefs = { sessionEpoch: { current: number }; initialReadPending: { current: boolean } };
+type SessionRefs = { sessionEpoch: { current: number }; initialReadPending: { current: boolean } };
 
 export function handleSessionUnauthenticated({ refs, setters }: { refs: SessionRefs; setters: SessionSetters }, _options = {}) {
   // The initial reader handles its own 401. Later 401s must never retry local bootstrap:

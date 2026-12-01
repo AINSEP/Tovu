@@ -28,7 +28,7 @@ export interface AdminThemeChoice {
   preference: SettingsThemeChoice;
 }
 
-export interface AdminThemeDocumentState {
+interface AdminThemeDocumentState {
   themeId: string;
   scheme: AdminThemeScheme;
 }

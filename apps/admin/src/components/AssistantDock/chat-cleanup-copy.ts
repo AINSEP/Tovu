@@ -3,22 +3,10 @@
  * text (the dock dictionary's convention); translations live in `app-i18n.ts`'s dock host dictionary.
  */
 
+import type { ChatCleanupCopy } from "@jini-ai/chat/react/chat-cleanup/chat-cleanup.hooks";
+
 /** The dock translator's shape (`useAssistantDockChrome().t`). */
 export type DockTranslate = (input: { key: string }, options?: Record<string, never>) => string;
-
-/** Every string the cleanup panel and `ChatCleanupDialog` show. */
-export interface ChatCleanupCopy {
-  dialog: { preview: string; confirm: string; expired: string; choose: string; partial: string; count: (required: { count: number; bytes: number }) => string };
-  open: string;
-  /** Leaves row ticking from the chat list's selection actions. */
-  done: string;
-  olderThan: string;
-  deleteSelected: (required: { count: number }) => string;
-  deleteSelectedBody: string;
-  untitled: string;
-  reason: (required: { reason: string }) => string;
-  errors: { notConfigured: string; invalid: string; failed: string };
-}
 
 const REASONS: Record<string, string> = {
   pinned: "Pinned",

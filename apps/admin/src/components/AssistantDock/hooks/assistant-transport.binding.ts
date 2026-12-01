@@ -8,7 +8,7 @@ import { getResumeCapableAgentIds } from "./agents-inventory.hooks";
 
 /** The host collaborators the shell's `useAssistantTransport` requires: Tovu's transport factory, its two
  *  flag reads (the AG-UI canary and the resume-capable agent set) and the saved Local CLI selection readers. */
-export const tovuAssistantTransportOptions: AssistantTransportOptions = {
+const tovuAssistantTransportOptions: AssistantTransportOptions = {
   // Turn 1's run has no conversation id of its own to send — the pane adopts one lazily, from
   // a message delta that does not exist yet when `runContext` is frozen. See
   // `CreateTovuAssistantTransportOptions.ensureConversationId` for the full mechanism and the

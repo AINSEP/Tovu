@@ -1,4 +1,4 @@
-import { getResumeCapableAgentIds as jiniGetResumeCapableAgentIds, resetResumeCapableAgentIds as jiniResetResumeCapableAgentIds, recordAgents as jiniRecordAgents, fetchAgents as jiniFetchAgents, replaceAgents as jiniReplaceAgents, rescanAgentsInto as jiniRescanAgentsInto, useAgentsLoader as jiniUseAgentsLoader, readDaemonOnline as jiniReadDaemonOnline, type AgentsLoader } from "@jini-ai/admin/shell/components/AssistantDock/hooks/agents-inventory.hooks";
+import { getResumeCapableAgentIds as jiniGetResumeCapableAgentIds, resetResumeCapableAgentIds as jiniResetResumeCapableAgentIds, recordAgents as jiniRecordAgents, fetchAgents as jiniFetchAgents, rescanAgentsInto as jiniRescanAgentsInto, useAgentsLoader as jiniUseAgentsLoader, readDaemonOnline as jiniReadDaemonOnline, type AgentsLoader } from "@jini-ai/admin/shell/components/AssistantDock/hooks/agents-inventory.hooks";
 import { type ChatPaneAgent } from "@jini-ai/chat/react";
 
 import { ApiError, authenticatedAdminRequest } from "@/lib/admin-http/request";
@@ -49,11 +49,6 @@ export function recordAgents<T extends readonly ChatPaneAgent[]>(
 
 async function fetchAgents(): Promise<ChatPaneAgent[]> {
   return jiniFetchAgents({ request: authenticatedAdminRequest, agentsUrl: AGENTS_URL, fetchTimeoutMs: AGENTS_FETCH_TIMEOUT_MS, ApiError });
-}
-
-/** Writes a fresh inventory into the cache and everything that reads it. */
-export function replaceAgents({ loader, agents }: { loader: CachedLoader<ChatPaneAgent[]>; agents: ChatPaneAgent[] }, _options: Record<string, never> = {}): ChatPaneAgent[] {
-  return jiniReplaceAgents({ loader, agents, clock: Date.now, writeAgentsSnapshot, resumeCapableAgentIds });
 }
 
 /** A rescan: the POST's answer replaces the cached list; when the POST gives no usable answer, a

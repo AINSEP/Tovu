@@ -1,7 +1,9 @@
 import { act, renderHook } from "@/__tests__/fetch-query-render";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createEmbedInsertControlTranslator, useEmbedInsertControl, type EmbedEditor } from "../EmbedInsertControl/EmbedInsertControl.hooks";
+import { createEmbedInsertControlTranslator } from "@jini-ai/cms/react/widgets/EmbedInsertControl/EmbedInsertControl.hooks";
+import { t as translateForEmbedInsertControl } from "@jini-ai/admin/shell/components/shared-components-i18n";
+import { useEmbedInsertControl, type EmbedEditor } from "../EmbedInsertControl/EmbedInsertControl.hooks";
 
 /**
  * @file `useEmbedInsertControl` — the menu/dialog visibility state and the two pinned
@@ -186,7 +188,7 @@ it("routes widget creation through an injected widgetPort and embeds the created
 });
 
 it("binds embed control copy to the caller's locale and keeps an unknown key readable", () => {
-  const translate = createEmbedInsertControlTranslator({ locale: "es" });
+  const translate = createEmbedInsertControlTranslator({ locale: "es", translate: translateForEmbedInsertControl });
   expect(translate({ key: "Media" })).toBe("Multimedia");
   expect(translate({ key: "Choose sample embed" })).toBe("Choose sample embed");
 });

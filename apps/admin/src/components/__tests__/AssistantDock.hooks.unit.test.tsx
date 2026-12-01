@@ -101,7 +101,9 @@ vi.mock("@jini-ai/admin/screens/fs-files/use-folder-drop.hooks", () => ({
 
 import { shouldPublishContentOnToolProgress, shouldPublishOnMessagesChange, useMessagesChangeHandler } from "@jini-ai/admin/shell/components/AssistantDock/hooks/messages-change.hooks";
 import { useAssistantDockChrome, useChatI18n, useChatsSeam } from "../AssistantDock/hooks/dock-chrome.hooks";
-import { useAttachmentUploader, useWorkingDirectoryAccess, useWorkingDirectoryAccessSeam, useFolderDropBridge } from "../AssistantDock/hooks/composer-files.hooks";
+import { useWorkingDirectoryAccess } from "@jini-ai/admin/shell/components/AssistantDock/hooks/composer-files.hooks";
+import { orFallbackSync } from "@jini-ai/core/errors/idioms";
+import { useAttachmentUploader, useFolderDropBridge } from "../AssistantDock/hooks/composer-files.hooks";
 import { useComposerDiscoverySelect } from "../AssistantDock/hooks/composer-discovery.hooks";
 import { useSelectedAgentPlugins, useSelectedPluginChips } from "@jini-ai/admin/shell/components/AssistantDock/hooks/selected-agent-plugins.hooks";
 import { useLocalCliDaemonPrewarm } from "@jini-ai/admin/shell/components/AssistantDock/hooks/assistant-transport.hooks";
@@ -2100,7 +2102,7 @@ describe("useWorkingDirectoryAccess", () => {
   it("returns memoized usable access when the native picker is supported", async () => {
     const picker = vi.fn().mockResolvedValue({ name: "picked-project" });
     vi.stubGlobal("showDirectoryPicker", picker);
-    const { result, rerender } = renderHook(() => useWorkingDirectoryAccess());
+    const { result, rerender } = renderHook(() => useWorkingDirectoryAccess({ recentDirectoryNamesStorageKey: "tovu.assistant.recentWorkingDirectoryNames", orFallbackSync }));
     const first = result.current;
     expect(first).toBeDefined();
     rerender();
@@ -2113,38 +2115,9 @@ describe("useWorkingDirectoryAccess", () => {
   });
 
   it("returns undefined on a browser with no native directory picker — jsdom never implements showDirectoryPicker", () => {
-    const { result } = renderHook(() => useWorkingDirectoryAccess());
+    const { result } = renderHook(() => useWorkingDirectoryAccess({ recentDirectoryNamesStorageKey: "tovu.assistant.recentWorkingDirectoryNames", orFallbackSync }));
 
     expect(result.current).toBeUndefined();
-  });
-});
-
-describe("useWorkingDirectoryAccessSeam", () => {
-  it("defaults to usable native directory access in a supported browser", async () => {
-    const picker = vi.fn().mockResolvedValue({ name: "seam-project" });
-    vi.stubGlobal("showDirectoryPicker", picker);
-    const { result, rerender } = renderHook(() => useWorkingDirectoryAccessSeam({ override: undefined }));
-    const first = result.current;
-    expect(first).toBeDefined();
-    rerender();
-    expect(result.current).toBe(first);
-    await expect(result.current!.pickWorkingDirectory()).resolves.toBe("seam-project");
-    expect(picker).toHaveBeenCalledTimes(1);
-    localStorage.clear();
-  });
-
-  it("defaults to the real useWorkingDirectoryAccess when no override is given", () => {
-    const { result } = renderHook(() => useWorkingDirectoryAccessSeam({ override: undefined }));
-
-    expect(result.current).toBeUndefined();
-  });
-
-  it("uses the override instead of the real hook when one is given", () => {
-    const fakeAccess = { pickWorkingDirectory: vi.fn() } as never;
-
-    const { result } = renderHook(() => useWorkingDirectoryAccessSeam({ override: () => fakeAccess }));
-
-    expect(result.current).toBe(fakeAccess);
   });
 });
 

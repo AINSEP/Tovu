@@ -1,3 +1,4 @@
+import { uniqueId } from "@jini-ai/admin/shell/lib/unique-id";
 import { t as translateForWidgetEmbed } from "../app-i18n";
 import { useEffect, useState, type ComponentProps } from "react";
 import type { NodeViewProps } from "@tiptap/react";
@@ -21,6 +22,11 @@ import { initialPlacementDraft, placementContentAttr, supportsPlacementContent, 
  * response settled last won, and a node could show — or be marked broken by — a widget it no longer
  * pointed at. The request itself still completes; only its result is discarded.
  */
+
+/** Browser insert buttons share bare UUIDs and the legacy prefixed fallback. */
+export function newPlacementId(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): string {
+  return globalThis.crypto?.randomUUID?.() ?? `placement-${uniqueId()}`;
+}
 
 type WidgetPickerDialogProps = ComponentProps<typeof WidgetPickerDialog>;
 

@@ -7,18 +7,36 @@ import {
   useChatDisplayPreferences as usePreferences, type ChatDisplayPreferencesController, type ChatDisplayPreferencesPort,
 } from "@jini-ai/admin/shell/components/AssistantDock/hooks/use-chat-display-preferences.hooks";
 
-const ledger: ChatDisplayLedgerPort = {
-  load: ({ namespace }) => loadNamespaceValues({ namespace }),
-  save: async ({ namespace, scope, candidates }) => { await saveChangedEntries({ namespace, scope, candidates }); },
-};
+/** These host preferences share a ledger namespace and its refresh filter. */
+export function createChatDisplayLedgerAdapter(
+  { loadValues, saveEntries, subscribe }: {
+    loadValues: typeof loadNamespaceValues;
+    saveEntries: typeof saveChangedEntries;
+    subscribe: typeof subscribeToSettingsRefresh;
+  },
+  _optional: Record<string, never> = {},
+) {
+  const ledger: ChatDisplayLedgerPort = {
+    load: ({ namespace }) => loadValues({ namespace }),
+    save: async ({ namespace, scope, candidates }) => { await saveEntries({ namespace, scope, candidates }); },
+  };
+  return {
+    ledger,
+    subscribe: ({ listener }: { listener: () => void }, _options = {}) => subscribe(scope => {
+      if (scope === null || scope.includes(CHAT_DISPLAY_NAMESPACE)) listener();
+    }),
+  };
+}
+
+export const chatDisplayLedgerAdapter = createChatDisplayLedgerAdapter({
+  loadValues: loadNamespaceValues, saveEntries: saveChangedEntries, subscribe: subscribeToSettingsRefresh,
+});
+const { ledger } = chatDisplayLedgerAdapter;
 
 export const defaultChatDisplayPreferencesPort: ChatDisplayPreferencesPort = {
   load: () => loadChatDisplayPreferences({ port: ledger }, {}),
   save: ({ next, previous }, _options = {}) => saveChatDisplayPreferences({ next, previous, port: ledger }, {}),
-  subscribeToSettingsRefresh: ({ listener }, _options = {}) =>
-    subscribeToSettingsRefresh((scope) => {
-      if (scope === null || scope.includes(CHAT_DISPLAY_NAMESPACE)) listener();
-    }),
+  subscribeToSettingsRefresh: chatDisplayLedgerAdapter.subscribe,
 };
 
 /** Composition hook used by the dock; the controller itself only receives an injected port. */

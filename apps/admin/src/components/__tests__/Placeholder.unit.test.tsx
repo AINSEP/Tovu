@@ -4,7 +4,7 @@ import { render, screen } from "@/__tests__/fetch-query-render";
 import { describe, expect, it } from "vitest";
 import type { UseAdminLocaleHook } from "@jini-ai/admin/react/kit";
 
-import { ComingSoonNotice, Placeholder } from "../Placeholder";
+import { Placeholder } from "../Placeholder";
 
 // Fake locale hooks injected as the required `useAdminLocaleHook` prop (no module mock).
 const useAdminLocaleHook: UseAdminLocaleHook = () => "en";
@@ -91,10 +91,10 @@ describe("findNavGroupLabel", () => {
   });
 });
 
-describe("ComingSoonNotice", () => {
+describe("Placeholder coming-soon copy", () => {
   it("falls back to the English template when locale has no COMING_SOON_TEMPLATE entry", () => {
-    render(<ComingSoonNotice kicker="Overview" label="Widgets" locale="xx-unsupported" />);
+    render(<Placeholder sectionId="newsletter" useAdminLocaleHook={useUnsupportedLocaleHook} />);
 
-    expect(screen.getByText("Widgets is coming soon.")).toBeInTheDocument();
+    expect(screen.getByText("Newsletter is coming soon.")).toBeInTheDocument();
   });
 });

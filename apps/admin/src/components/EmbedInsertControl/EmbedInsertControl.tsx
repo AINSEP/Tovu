@@ -13,7 +13,7 @@ import { useEmbedInsertControl, type EmbedEditor } from "./EmbedInsertControl.ho
  * picker and widget dialogs. See the Jini component for the menu/agent-handle scheme.
  */
 
-export interface EmbedInsertControlProps {
+interface EmbedInsertControlProps {
   editor: EmbedEditor | null;
   /** Injectable seam for the menu/dialog visibility state and the pinned Form/Menu/Gallery
    *  add-control instances. Defaults to the bound {@link useEmbedInsertControl}. */
