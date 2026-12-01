@@ -849,6 +849,26 @@ it("refuses Select all before the static roster loads and ignores unknown theme 
   expect(result.current.staticExportReady).toBe(true);
 });
 
+it("copies the revealed export password through the injected clipboard port", async () => {
+  const writeText = vi.fn(async (_text: string) => {});
+  const revealSharePassword = vi.fn(async (_input: { shareId: string }) => ({ password: "secret-for-share-19" }));
+  const port = createFakeSiteTransferPort({
+    savedKeysAccess: async () => ({ isOwner: true }), revealSharePassword,
+  });
+  const view = renderHook(() => useSiteExportState({ port, t, clipboard: { writeText } }), { wrapper });
+  try {
+    await waitFor(() => expect(view.result.current.canManageSavedKeys).toBe(true));
+    await act(() => view.result.current.passwordDisplay.revealPassword({ shareId: "share-19" }));
+    expect(view.result.current.passwordDisplay.revealedPassword).toEqual({ shareId: "share-19", password: "secret-for-share-19" });
+    expect(writeText).not.toHaveBeenCalled();
+    await act(() => view.result.current.passwordDisplay.copyPassword());
+    expect(revealSharePassword.mock.calls.map(([input]) => input)).toEqual([{ shareId: "share-19" }]);
+    expect(writeText).toHaveBeenCalledExactlyOnceWith("secret-for-share-19");
+    expect(view.result.current.passwordDisplay.passwordCopied).toBe(true);
+    expect(view.result.current.passwordDisplay.passwordError).toBeNull();
+  } finally { view.unmount(); }
+});
+
 it("copies the revealed export password through the browser clipboard when no clipboard port is supplied", async () => {
   const writeText = vi.fn(async (_text: string) => {});
   const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");

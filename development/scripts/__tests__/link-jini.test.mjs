@@ -85,6 +85,24 @@ test("link-jini --dry-run changes nothing and a second run is a no-op", () => {
   } finally { fs.rmSync(fixture.root, { recursive: true, force: true }); }
 });
 
+test("link-jini dry-run preserves an installed package until a real link replaces it", () => {
+  const fixture = buildFixture();
+  try {
+    const installed = path.join(fixture.repo, "apps", "desktop", "node_modules", "@jini-ai", "platform");
+    const manifest = path.join(installed, "package.json");
+    const bytes = '{"name":"@jini-ai/platform","version":"0.7.0","marker":"registry-copy"}\n';
+    fs.writeFileSync(manifest, bytes);
+    assert.equal(linkTarget({ repo: fixture.repo, app: ["apps", "desktop"], name: "platform" }), null);
+    runLink(fixture, ["--dry-run"]);
+    assert.equal(linkTarget({ repo: fixture.repo, app: ["apps", "desktop"], name: "platform" }), null);
+    assert.equal(fs.readFileSync(manifest, "utf8"), bytes);
+    assert.equal(fs.existsSync(path.join(fixture.repo, "development", ".jini-link-state.json")), false);
+    runLink(fixture);
+    assert.equal(linkTarget({ repo: fixture.repo, app: ["apps", "desktop"], name: "platform" }), path.join(fixture.jini, "platform"));
+    assert.deepEqual(fs.readdirSync(path.join(fixture.jini, "platform")), [], "the installed copy must not be moved into the source checkout");
+  } finally { fs.rmSync(fixture.root, { recursive: true, force: true }); }
+});
+
 /*
  * apps/desktop is a root workspace member: its @jini-ai/* deps are hoisted into the ROOT
  * node_modules, so linking them again under apps/desktop/node_modules would recreate the second

@@ -33,6 +33,7 @@ import {
   resolveImportCandidates,
   shouldScanStringsIn,
   stripComments,
+  tokenizeStringLiterals,
   sweepFiles,
   type DeadPathFinding,
   type SkipReason,
@@ -637,6 +638,139 @@ test("stripComments keeps a // sequence that lives inside a string literal", () 
   const stripped = stripComments('const u = "https://example.com/a"; const v = 1;');
   assert.ok(stripped.includes("https://example.com/a"));
   assert.ok(stripped.includes("const v = 1;"));
+});
+
+test("stripComments preserves escaped quotes and template text while blanking complete and truncated comments", () => {
+  const cases: ReadonlyArray<readonly [string, string]> = [
+    ["a/*x\ny*/b", "a   \n   b"],
+    ["a//tail", "a      "],
+    ["a/*tail", "a      "],
+    ["a/**/b", "a    b"],
+    ["const s = 'it\\'s // literal';/*x*/", "const s = 'it\\'s // literal';     "],
+    ['const s = "a\\"/* literal */";//x', 'const s = "a\\"/* literal */";   '],
+    ["const s = `escaped \\` // literal ${name} /* literal */`;/*x*/", "const s = `escaped \\` // literal ${name} /* literal */`;     "],
+    ["const s = `a ${name /*x*/} b`;", "const s = `a ${name      } b`;"],
+    ["const s = 'unterminated\\", "const s = 'unterminated\\"],
+  ];
+  for (const [source, expected] of cases) assert.equal(stripComments(source), expected, source);
+});
+
+test("tokenizeStringLiterals keeps escaped delimiters and template interpolations inside their own token", () => {
+  const source = "'it\\'s'\n\"a\\\"b\"\n`a ${name} $literal } \\` b`";
+  assert.deepEqual(tokenizeStringLiterals(source), [
+    { value: "it\\'s", line: 1, isTemplate: false, precedingCode: "", end: 7 },
+    { value: 'a\\"b', line: 2, isTemplate: false, precedingCode: "", end: 14 },
+    { value: 'a ${name} $literal } \\` b', line: 3, isTemplate: true, precedingCode: "", end: source.length },
+  ]);
+});
+
+test("tokenizeStringLiterals stops broken quoted strings at a newline and retains truncated template text", () => {
+  assert.deepEqual(tokenizeStringLiterals("'open\nnext"), [
+    { value: "open", line: 1, isTemplate: false, precedingCode: "", end: 6 },
+  ]);
+  assert.deepEqual(tokenizeStringLiterals('"open'), [
+    { value: "open", line: 1, isTemplate: false, precedingCode: "", end: 6 },
+  ]);
+  assert.deepEqual(tokenizeStringLiterals("`open ${name"), [
+    { value: "open ${name", line: 1, isTemplate: true, precedingCode: "", end: 13 },
+  ]);
+  assert.deepEqual(tokenizeStringLiterals(""), []);
+});
+
+test("path join extraction ignores incomplete calls and respects nested arguments, escapes and trailing commas", () => {
+  const source = [
+    'path.join();',
+    'path.join(base, "apps", "website",);',
+    'path.resolve(makeBase({ entries: ["x,y", ")"] }), "src", "server");',
+    'path.join(base, "a\\\"b", "tail");',
+    "path.join(base, 'a\\'b', 'tail');",
+    'path.join(base, `computed`, "src");',
+    'path.join(base, "unterminated"',
+  ].join("\n");
+  assert.deepEqual(extractPathJoinSegments(source), [
+    { segments: ["apps", "website"], line: 2 },
+    { segments: ["src", "server"], line: 3 },
+    { segments: ["tail"], line: 4 },
+    { segments: ["tail"], line: 5 },
+    { segments: ["src"], line: 6 },
+  ]);
+});
+
+test("path join extraction does not accept a multiline literal as a fixed directory", () => {
+  assert.deepEqual(extractPathJoinSegments('path.join(base, "src\nserver", fileName);'), []);
+  assert.deepEqual(extractPathJoinSegments("path.join(base, '\"mismatched\", name);"), []);
+});
+
+test("path classifiers reject normalized absolute paths and distinguish literal joins from bare words", () => {
+  const options = { knownRepoSegments: new Set(["src"]) };
+  assert.deepEqual(classifyRepoRelativeString(".//src/file.ts", options), { kind: "skipped", reason: "absolute-or-home-path" });
+  assert.deepEqual(classifyPathJoinSegments([".", "/src/file.ts"], options), { kind: "skipped", reason: "absolute-or-home-path" });
+  assert.deepEqual(classifyPathJoinSegments([], options), { kind: "skipped", reason: "absolute-or-home-path" });
+  assert.deepEqual(classifyPathJoinSegments(["src", "**"], options), { kind: "skipped", reason: "glob-or-regex-metacharacter" });
+  assert.deepEqual(classifyPathJoinSegments(["./src", "server/"], options), { kind: "repo-relative-path", repoRelative: "src/server" });
+  assert.deepEqual(classifyPathJoinSegments(["src/"], options), { kind: "skipped", reason: "trailing-separator" });
+  assert.deepEqual(classifyPathJoinSegments(["unknown"], options), { kind: "skipped", reason: "not-a-known-repo-segment" });
+  assert.deepEqual(classifyRepoRelativeString("src", options), { kind: "skipped", reason: "no-path-separator" });
+  assert.deepEqual(classifyPathJoinSegments(["src"], options), { kind: "repo-relative-path", repoRelative: "src" });
+});
+
+test("repo segment collection bounds depth, ignores files and pruned directories, and tolerates a missing root", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "dead-path-segments-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const dir of ["apps/website/src", ".hidden/secret", "node_modules/vendor", "dist/generated", "build/output", "coverage/report"]) {
+    fs.mkdirSync(path.join(root, dir), { recursive: true });
+  }
+  fs.writeFileSync(path.join(root, "plain-file"), "not a directory");
+  assert.deepEqual([...collectRepoSegments(root, 0)], []);
+  assert.deepEqual([...collectRepoSegments(root, 1)], ["apps"]);
+  assert.deepEqual([...collectRepoSegments(root)].sort(), ["apps", "src", "website"]);
+  assert.deepEqual([...collectRepoSegments(path.join(root, "missing"))], []);
+});
+
+test("sweeps order findings by file and line and distinguish real missing paths from safe join exclusions", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "dead-path-order-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "src/live"), { recursive: true });
+  fs.writeFileSync(path.join(root, "src/live/index.ts"), "export {};\n");
+  fs.writeFileSync(path.join(root, "a.ts"), [
+    'path.join(base, "src", "live", "index.ts");',
+    'path.join(base, "src", "missing.ts");',
+    'path.join(base, "unrecognized", "missing.ts");',
+    'path.join(base, "..", "src", "outside.ts");',
+    'path.join(base, "src", "**");',
+    'read("src/second.ts");',
+  ].join("\n"));
+  fs.writeFileSync(path.join(root, "z.ts"), 'read("src/last.ts");\n');
+  fs.mkdirSync(path.join(root, "nested"));
+  fs.writeFileSync(path.join(root, "nested", "parents.ts"), 'path.resolve(import.meta.dirname, "..");\n');
+  assert.deepEqual(sweepFiles({ repoRoot: root, files: ["z.ts", "a.ts", "nested/parents.ts"], segments: new Set(["src"]), scanStrings: () => true }), [
+    { file: "a.ts", line: 2, kind: "path-join-call", specifier: "src/missing.ts", attempted: ["src/missing.ts"] },
+    { file: "a.ts", line: 6, kind: "repo-relative-string", specifier: "src/second.ts", attempted: ["src/second.ts"] },
+    { file: "z.ts", line: 1, kind: "repo-relative-string", specifier: "src/last.ts", attempted: ["src/last.ts"] },
+  ]);
+});
+
+test("target collection includes nested TypeScript tooling and database configs while pruning hidden and fixture trees", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "dead-path-targets-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const files = [
+    "development/scripts/a.ts", "development/scripts/__tests__/probe.test.ts", "development/scripts/lib/b.ts",
+    "development/scripts/.hidden/no.ts", "development/scripts/fixtures/no.ts", "development/scripts/node_modules/no.ts",
+    "development/scripts/ignored.mjs", "development/evals/compare.ts", "development/evals/.ignored.ts",
+    "apps/website/src/platform/db/drizzle.config.ts", "apps/website/src/platform/db/schema.ts",
+    "apps/website/src/platform/db/ignored.config.mjs", "apps/website/src/platform/db/nested.config.ts/file.ts",
+  ];
+  for (const file of files) {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), "export {};\n");
+  }
+  assert.deepEqual(collectSweepTargets(root), [
+    "apps/website/src/platform/db/drizzle.config.ts",
+    "development/evals/compare.ts",
+    "development/scripts/__tests__/probe.test.ts",
+    "development/scripts/a.ts",
+    "development/scripts/lib/b.ts",
+  ]);
 });
 
 test("extractRelativeImportSpecifiers finds from/side-effect/dynamic/require forms and ignores bare specifiers", () => {

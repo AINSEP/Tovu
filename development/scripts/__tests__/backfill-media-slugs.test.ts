@@ -177,15 +177,14 @@ test("backfill-media-slugs: a mistyped --db path fails loudly and creates nothin
   const scratch = tmpDir("backfill-media-slugs-missingdb-");
   const missing = path.join(scratch, "content.db"); // deliberately never created
 
-  let stderr = "";
-  try {
-    runScript(missing);
-    assert.fail("expected the script to throw");
-  } catch (err) {
-    stderr = `${(err as { stderr?: string }).stderr ?? ""}`;
-  }
-  assert.equal(stderr.includes(missingDbPathMessage(path.resolve(missing))), true, `expected the exact missing-db message. Got:\n${stderr}`);
-  assert.doesNotMatch(stderr, /Nothing to backfill/);
+  assert.throws(() => runScript(missing), (error: unknown) => {
+    assert.ok(error instanceof Error);
+    assert.ok("stderr" in error, "the script must fail as a child process, with its diagnostic attached");
+    const stderr = String(error.stderr);
+    assert.equal(stderr.includes(missingDbPathMessage(path.resolve(missing))), true, `expected the exact missing-db message. Got:\n${stderr}`);
+    assert.doesNotMatch(stderr, /Nothing to backfill/);
+    return true;
+  });
   assert.equal(fs.existsSync(missing), false, "the script must not have created a database at the missing path");
 
   fs.rmSync(scratch, { recursive: true, force: true });

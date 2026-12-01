@@ -641,6 +641,33 @@ test("handleDelete on an untracked id is a no-op — no stop, no fs.rm, no throw
   assert.deepEqual(readTrackedSites({ projectsPath: deps.projectsPath }), []);
 });
 
+test("handleDelete retains the running project and its files when the server cannot be stopped", async (t) => {
+  const base = tempDir();
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const siteDir = writeSite(path.join(base, "unstoppable"), "unstoppable-id", { "content.db": "keep these bytes" });
+  const effects: string[] = [];
+  const deps = baseDeps({
+    recordSiteClosed: () => { effects.push("closed"); },
+    removeSiteTree: async () => { effects.push("erased"); },
+    deletePreview: () => { effects.push("preview-deleted"); },
+    trimRetiredSiteCache: async () => { effects.push("cache-cleared"); },
+  });
+  t.after(() => fs.rmSync(path.dirname(deps.projectsPath), { recursive: true, force: true }));
+  trackSite({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, siteDir }, { origin: SITE_ORIGIN.created, siteId: "unstoppable-id" });
+  const entry = { server: { pid: 713 } };
+  deps.openSites.set(siteDir, entry);
+  const trackedBefore = fs.readFileSync(deps.projectsPath, "utf8");
+
+  await assert.rejects(handleDelete({ id: siteDir, deps }), {
+    name: "Error", message: `Cannot delete ${siteDir}: its running server has no stop method.`,
+  });
+
+  assert.equal(deps.openSites.get(siteDir), entry);
+  assert.equal(fs.readFileSync(deps.projectsPath, "utf8"), trackedBefore);
+  assert.equal(fs.readFileSync(path.join(siteDir, "content.db"), "utf8"), "keep these bytes");
+  assert.deepEqual(effects, []);
+});
+
 test("handleDelete on a running project the app CREATED stops the server before removing the directory", async () => {
   const siteDir = writeSite(path.join(tempDir(), "site-to-delete"), "site-a");
 

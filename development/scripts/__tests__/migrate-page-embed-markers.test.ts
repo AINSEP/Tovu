@@ -80,18 +80,17 @@ test("migrate-page-embed-markers: a mistyped --db path fails loudly and creates 
   const scratch = tmpDir("migrate-page-embed-markers-missingdb-");
   const missing = path.join(scratch, "content.db"); // deliberately never created
 
-  let stderr = "";
-  try {
-    runScript(missing);
-    assert.fail("expected the script to throw");
-  } catch (err) {
-    stderr = `${(err as { stderr?: string }).stderr ?? ""}`;
-  }
-  assert.equal(stderr.includes(missingDbPathMessage(path.resolve(missing))), true, `expected the exact missing-db message. Got:\n${stderr}`);
+  assert.throws(() => runScript(missing), (error: unknown) => {
+    assert.ok(error instanceof Error);
+    assert.ok("stderr" in error, "the script must fail as a child process, with its diagnostic attached");
+    const stderr = String(error.stderr);
+    assert.equal(stderr.includes(missingDbPathMessage(path.resolve(missing))), true, `expected the exact missing-db message. Got:\n${stderr}`);
+    assert.doesNotMatch(stderr, /no stored Page body carries/);
+    return true;
+  });
   // The defect this guards: a typo'd path used to open (and migrate) a brand-new empty db and report
   // a false "no stored Page body carries a retired data-embed-type attribute" instead of the real
   // problem — no such database.
-  assert.doesNotMatch(stderr, /no stored Page body carries/);
   assert.equal(fs.existsSync(missing), false, "the script must not have created a database at the missing path");
 
   fs.rmSync(scratch, { recursive: true, force: true });

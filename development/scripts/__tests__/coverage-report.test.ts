@@ -84,7 +84,7 @@ test('runner injects coverage before existing root test globs and preserves desk
 
 test('report writes both artifacts for failed/missing shards and includes never-loaded desktop area files', () => {
   const repo = mkdtempSync(path.join(os.tmpdir(), 'cloud-coverage-'));
-  const savedSummary = process.env.GITHUB_STEP_SUMMARY;
+  const savedSummary = Object.fromEntries(Object.entries(process.env).filter(([key]) => key === 'GITHUB_STEP_SUMMARY'));
   try {
     const desktop = path.join(repo, 'apps/desktop');
     mkdirSync(path.join(desktop, 'src'), { recursive: true });
@@ -104,8 +104,9 @@ test('report writes both artifacts for failed/missing shards and includes never-
     assert.match(markdown, /apps\/desktop\/src\/unloaded.ts/);
     assert.equal(readFileSync(process.env.GITHUB_STEP_SUMMARY, 'utf8'), readFileSync(path.join(out, 'coverage-summary.md'), 'utf8'));
   } finally {
-    if (savedSummary === undefined) delete process.env.GITHUB_STEP_SUMMARY;
-    else process.env.GITHUB_STEP_SUMMARY = savedSummary;
+    // Preserve an absent variable as absent; assigning undefined would store the string "undefined".
+    delete process.env.GITHUB_STEP_SUMMARY;
+    Object.assign(process.env, savedSummary);
     rmSync(repo, { recursive: true, force: true });
   }
 });

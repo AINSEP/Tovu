@@ -54,3 +54,24 @@ test("generic requests delegate the normalized prompt and dangling CMS introduce
   assert.equal(deriveContentConversationTitle({ prompt: "edit the page", deriveFallback: () => "Page titled earlier\nEdit the page" }), "Page titled earlier\nEdit the page");
   assert.equal(deriveContentConversationTitle({ prompt: "edit the page named", deriveFallback: () => "Page titled earlier\nEdit the page named" }), "Page titled earlier\nEdit the page");
 });
+
+test("dangling CMS names strip surrounding whitespace while retaining earlier-line introducers", () => {
+  const cases: ReadonlyArray<readonly [string, string]> = [
+    ["Write a page   TiTlEd \t ", "Write a page"],
+    ["Write a page\tcalled\t", "Write a page"],
+    [" \t named \t", ""],
+    ["Write a page\r\n  named  ", "Write a page"],
+    ["Earlier titled example\r\nEdit the page", "Earlier titled example\r\nEdit the page"],
+    ["Earlier called example\u2028Edit the page named\t", "Earlier called example\u2028Edit the page"],
+    ["Earlier named example\u2029Edit the page called ", "Earlier named example\u2029Edit the page"],
+    ["Edit page without a name", "Edit page without a name"],
+  ];
+  for (const [fallback, expected] of cases) {
+    const calls: Array<{ prompt: string }> = [];
+    assert.equal(deriveContentConversationTitle({ prompt: "edit the page", deriveFallback: input => {
+      calls.push(input);
+      return fallback;
+    } }), expected);
+    assert.deepEqual(calls, [{ prompt: "edit the page" }]);
+  }
+});
