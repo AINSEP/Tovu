@@ -1,6 +1,6 @@
 import type { RunPorts } from './agent-daemon-run-start.js';
 import type { RunSessionBinding } from './agent-daemon-run-session.js';
-import { createRunToolLiveness } from './agent-daemon-run-tool-access.js';
+import { resolveRunNativePolicy, runToolAccessIsLive } from './agent-daemon-run-tool-access.js';
 import { type AttachmentRunFields } from "./agent-daemon-scope-attachments.js";
 import { assistantRunToolFacts } from './assistant-run-tool-facts.js';
 import { readAssistantRunToolPolicy, assistantRunPlan } from './assistant-run-tool-policy.js';
@@ -27,7 +27,6 @@ export async function launchAgentRun(ports: RunPorts & {
 }, _optional = {}): Promise<void> {
   const { sessionBinding, attachmentRunFields, pluginIds } = ports;
   const { getAgentDef, probeAssistantChrome, routeDeps, principal, run, env, readLoginShellEnvironment, getCustomFsRoot } = ports;
-  const { runToolAccessIsLive } = createRunToolLiveness(ports);
 
   ports.runState.startupStage = 'native tool policy';
   const access = await verifyLaunchToolPolicy(ports, { agentId: sessionBinding.agentId });
@@ -54,7 +53,7 @@ export async function launchAgentRun(ports: RunPorts & {
   const runGuidance = { ...runtimeLaunch.guidance, chatSettings, ...(pickedFolder ? { pickedFolder } : {}) };
   ports.runState.startupStage = 'CLI bridge preparation';
   if (!(await prepareCliLaunch(ports, { def, allowed: nativeCapabilities.userMcp }, {}))) return;
-  if (!(await runToolAccessIsLive())) return;
+  if (!(await runToolAccessIsLive(ports))) return;
   await dispatchRun({ ...ports, sessionBinding, attachmentRunFields, pluginIds, policy, nativeToolAccess, nativeCapabilities, subagentsEnabled, parityEnv, pickedFolder, runtimeLaunch, runGuidance });
 }
 function executeRun(ports: LaunchPorts, _optional = {}) {
@@ -88,7 +87,8 @@ function executeRun(ports: LaunchPorts, _optional = {}) {
     ...(nativeCapabilities.userSettings ? {} : { settingSources: ASSISTANT_SETTING_SOURCES }),
     // Site runs retain the host's auto-memory/no-system-search policy rather than user hooks; Full CLI cannot omit it.
     settings: resolveAssistantRunSettings({ homeDir: (env.HOME ?? env.USERPROFILE ?? homedir()), fileExists: existsSync }),
-    ...runModelOptions({ model, reasoning }),
+    ...(model !== undefined ? { model } : {}),
+    ...(reasoning !== undefined ? { reasoning } : {}),
     ...attachmentRunFields,
     ...(pickedFolder ? { readOnlyExtraDirs: [pickedFolder] } : {}),
     // Both session fields at once — `resolveResumeSessionField(effectiveResumeSessionId)` for a
@@ -102,11 +102,6 @@ function executeRun(ports: LaunchPorts, _optional = {}) {
     // runtime, nothing otherwise. Every deny above still applies; see `assistant-runtime-guidance.ts`.
     ...runtimeLaunch.runOptions,
   });
-}
-
-/** Only explicitly chosen model controls reach the agent's argv builder. */
-function runModelOptions({ model, reasoning }: Pick<LaunchPorts, "model" | "reasoning">) {
-  return { ...(model !== undefined ? { model } : {}), ...(reasoning !== undefined ? { reasoning } : {}) };
 }
 
 async function dispatchRun(ports: LaunchPorts, _optional = {}) {
@@ -132,9 +127,8 @@ function warnRunFilesystemLimit(ports: RunPorts, { agentId, shell }: { agentId: 
 
 async function verifyLaunchToolPolicy(ports: RunPorts, { agentId }: { agentId: string }) {
   const { resolveAgentLaunch, failRunBeforeStart, runLifecycle, run } = ports;
-  const { resolveRunNativePolicy, runToolAccessIsLive } = createRunToolLiveness(ports);
-  const snapshot = await resolveRunNativePolicy({ agentId });
-  if (!(await runToolAccessIsLive())) return null;
+  const snapshot = await resolveRunNativePolicy({ ports, agentId });
+  if (!(await runToolAccessIsLive(ports))) return null;
   const plan = assistantRunPlan({ snapshot, installed: !!snapshot.def && !!resolveAgentLaunch({ def: snapshot.def }).launchPath });
   if (plan.verdict !== 'RUN') {
     await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: 'Tool access changed before this answer started. Send your message again to review it.' }, {}); return null;

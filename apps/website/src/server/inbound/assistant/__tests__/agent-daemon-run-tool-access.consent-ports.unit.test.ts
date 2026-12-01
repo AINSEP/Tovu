@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createRunToolChoice } from '../agent-daemon-run-tool-access.js';
+import { prepareRunToolAccess } from '../agent-daemon-run-tool-access.js';
 import type { RunPorts } from '../agent-daemon-run-start.js';
 
 /**
@@ -52,7 +52,7 @@ function fakeRun() {
 
 /** Opens the card for a write switch and returns the ports it was handed. */
 async function cardPorts(fake: ReturnType<typeof fakeRun>): Promise<CardPorts> {
-  assert.equal(await createRunToolChoice(fake.ports).prepareRunToolAccess({ selectedAgentId: 'cli' }), null);
+  assert.equal(await prepareRunToolAccess({ ports: fake.ports, selectedAgentId: 'cli' }), null);
   assert.equal(fake.cards.length, 1, 'a write switch opens exactly one consent card');
   fake.setState('running');
   return fake.cards[0]!;
