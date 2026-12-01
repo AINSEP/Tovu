@@ -11,7 +11,7 @@ import { BackstopRefusal } from "@jini-ai/cms/publish/content/backstop-refusal";
 import { contributeRawFilePublish, undoRawFile } from "../raw-file-contributor.js";
 import { createFileBlobIndex } from "@jini-ai/cms/publish/transfer";
 import { InMemoryVersionedMediaRepo } from "@jini-ai/cms/media";
-import { InMemoryBlobStore, InMemoryAssetBlobRepo } from "#src/features/media/index";
+import { InMemoryBlobStore, InMemoryAssetBlobRepo } from "@jini-ai/cms/media";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
 import { InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";

@@ -13,7 +13,7 @@ import {
   findSecretInText,
   scanForDefaultCredentialExposure,
 } from "../default-credential-exposure.js";
-import { DEFAULT_OWNER_PASSWORD } from "../wiring.js";
+import { DEFAULT_OWNER_PASSWORD } from "#src/platform/site-dir/index";
 
 test("a line containing the secret is reported with its 1-based line number", () => {
   const src = ["import x from 'y';", `const hint = "use ${DEFAULT_OWNER_PASSWORD}";`, "export {};"].join("\n");

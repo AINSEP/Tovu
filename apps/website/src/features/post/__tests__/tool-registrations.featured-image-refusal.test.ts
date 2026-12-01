@@ -14,7 +14,7 @@ import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
 import { InMemoryEventBus, InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
-import { InMemoryMediaRepo } from "../../media/index.js";
+import { InMemoryMediaRepo } from "@jini-ai/cms/media";
 import type { FeaturedImageResolution } from "@jini-ai/cms/posts/featured-image";
 import { InMemoryPostRepo } from "../repo.memory.js";
 import type { PostToolDeps } from "../tool-registrations.js";

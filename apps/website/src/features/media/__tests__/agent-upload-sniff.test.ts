@@ -7,12 +7,7 @@ import test from "node:test";
 
 import type { ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
 
-import {
-  InMemoryAssetBlobRepo,
-  InMemoryAssetRenditionRepo,
-  InMemoryBlobStore,
-  InMemoryTransformDefinitionRepo,
-} from "../index.js";
+import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, InMemoryTransformDefinitionRepo } from "@jini-ai/cms/media";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { InMemoryVersionedMediaRepo } from "@jini-ai/cms/media";
 import { buildAssistantToolRegistrations } from "../../../assistant/tool-registrations.js";

@@ -1,9 +1,5 @@
-import { parseTovuStoreMeta } from "#src/platform/secrets/vault-kinds";
 import { createHash } from "node:crypto";
-import { CREDENTIAL_MESSAGES, CredentialInputError, normalizeCredentialToken } from "@jini-ai/platform/secrets/credential-token";
-import { assertCredentialFreeField } from "#src/contracts/core/credential-token";
-import { MEDIA_PROVIDERS } from "@jini-ai/integrations/media-providers/catalog";
-import { createTovuStoreVault } from "#src/platform/secrets/vault-kinds";
+import { MEDIA_CREDENTIAL_BINDINGS } from "#src/platform/secrets/media-provider-credentials";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 /**
  * Owner policy: 50 MiB for media uploads, including Library documents, and 500 MiB for video
@@ -16,9 +12,9 @@ import { describeRequestFailure } from "@jini-ai/core";
 import { ADMIN_FAILURE_VOCABULARY } from "@tovu/contracts/admin-failure-copy";
 
 import { mediaDeleteRoute } from "@jini-ai/cms/admin-http/routes/media/delete";
+import { MEDIA_PROVIDERS_REVISION_REQUEST_HEADER } from "@jini-ai/cms/admin-http/routes/media/get-providers";
 import { mediaGetProvidersRoute } from "@jini-ai/cms/admin-http/routes/media/get-providers";
 import { mediaImportUrlRoute } from "@jini-ai/cms/admin-http/routes/media/import-url";
-import { MEDIA_PROVIDERS_REVISION_REQUEST_HEADER } from "@jini-ai/cms/admin-http/routes/media/get-providers";
 import { mediaPutProvidersRoute, type MediaProvidersSaveOutcome } from "@jini-ai/cms/admin-http/routes/media/put-providers";
 import { mediaPatchProviderRoute } from "@jini-ai/cms/admin-http/routes/media/patch-provider";
 import { mediaBatchProvidersRoute, type MediaBatchProvidersRouteDeps } from "@jini-ai/cms/admin-http/routes/media/batch-providers";
@@ -29,12 +25,12 @@ import { MEDIA_PROVIDER_ALIASES } from "#src/features/media-generation/host-medi
 import type { MediaAssetLookups, MediaErrorMapping } from "@jini-ai/cms/admin-http/routes/media/shared";
 import { mediaTrashRoute } from "@jini-ai/cms/admin-http/routes/media/trash";
 import { mediaUpdateRoute } from "@jini-ai/cms/admin-http/routes/media/update";
-import type { MediaRecord } from "#src/features/media/index";
+import type { MediaRecord } from "@jini-ai/cms/media";
 import { createConvertingUploader, type VideoImportOptions } from "#src/features/media/import-video-conversion";
 import { toAdminMediaResponse } from "@jini-ai/cms/admin-http/http/media";
 import { readRecordedContentType } from "@jini-ai/cms/media/site/content-type-resolution";
 import { purgeMedia } from "@jini-ai/cms/media/site/purge-media";
-import { uploadMedia } from "#src/features/media/index";
+import { uploadMedia } from "@jini-ai/cms/media";
 import { getMediaProviderCredentialsModel, MediaProviderCredentialSecretStoreUnconfiguredError, MediaProviderCredentialStaleError, MediaProviderCredentialValidationError, patchMediaProvider, removeMediaProvider, saveMediaProviderCredentials } from "@jini-ai/cms/media/site/provider-credential-store";
 import { applyMediaProviderChanges } from "@jini-ai/cms/media/site/provider-credential-batch";
 import { fetchImage } from "#src/features/media-import/fetch-image";
@@ -68,16 +64,6 @@ import type { MediaProviderRouteDeps, MediaProviderRouteRegistrar, MediaRenditio
 import { registerMediaOriginalVideoRoute, registerMediaRenditionRoute } from "#src/server/inbound/public-http/routes/site/media-rendition";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 import { TRASH_RETENTION_DAYS } from "#src/server/runtime/composition/trash-retention";
-
-const MEDIA_CREDENTIAL_POLICY = { ownerKey: "tovu", legacyIds: { grok: ["xai-grok-imagine"] },
-  parseMeta: ({ meta }: { meta: unknown }) => parseTovuStoreMeta({ kind: "media-provider", meta }) as { baseUrl: string | null; model: string | null } };
-const MEDIA_CREDENTIAL_BINDINGS = { vaultPolicy: MEDIA_CREDENTIAL_POLICY,
-  credentialPolicy: { assertCredentialFreeField, normalizeCredentialToken }, builtInProviderIds: new Set(MEDIA_PROVIDERS.map(provider => provider.id)),
-  credentialInputMessage: ({ error }: { error: unknown }) => error instanceof CredentialInputError ? error.message : undefined,
-  storageMessage: CREDENTIAL_MESSAGES.storage, sha256Hex: ({ text }: { text: string }) => createHash("sha256").update(text).digest("hex"),
-  createVault: (required: Omit<Parameters<typeof createTovuStoreVault>[0], "kind">) => createTovuStoreVault({ ...required, kind: "media-provider" }),
-};
-
 
 /**
  * @file ADR-046 Phase 3 (SPEC-034) — the `media` server module.

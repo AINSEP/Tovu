@@ -5,7 +5,7 @@ import type { BackstopPorts } from "@jini-ai/cms/publish/transfer";
 import { listPublishContentContributors } from "#src/features/publish-content/type-registry";
 import { createRawFileSitePort } from "@jini-ai/cms/publish/content/publish-backstop-file";
 import { BACKSTOP_RAW_FILE_POLICY } from "#src/features/publish-content/backstop-policy";
-import type { BlobStorePort } from "#src/features/media/index";
+import type { BlobStorePort } from "@jini-ai/cms/media";
 import type { FileBlobIndexPort } from "@jini-ai/cms/publish/transfer";
 import { createBackstopAuditSqlPort } from "@jini-ai/cms/publish/transfer/sql/backstop-audit-repo";
 import { PUBLISH_BACKSTOP_TABLES } from "#src/platform/db/publish-backstop-tables";

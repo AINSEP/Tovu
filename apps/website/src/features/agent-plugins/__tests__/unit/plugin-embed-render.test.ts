@@ -6,7 +6,7 @@ import { embedMarkerSnippetFromConfig, markersOfType } from "@jini-ai/cms/widget
 import { InMemoryEntryRepo } from "@jini-ai/cms/entries";
 import { InMemoryVersionedMediaRepo } from "@jini-ai/cms/media";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
-import { InMemoryTransformDefinitionRepo } from "#src/features/media/index";
+import { InMemoryTransformDefinitionRepo } from "@jini-ai/cms/media";
 import { InMemoryPostRepo } from "#src/features/post/index";
 import { buildWidgetHostPorts, READ_ONLY_WIDGET_POST_WRITES } from "#src/features/widgets/deps";
 import { renderHtmlPageBody } from "#src/server/inbound/public-http/http/site/render/page-body";

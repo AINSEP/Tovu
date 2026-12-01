@@ -68,7 +68,7 @@ import {
   type ImageImportPolicy,
 } from "@jini-ai/cms/media/import";
 import type { HttpClientPort } from "#src/platform/http/index";
-import { sniffContentType, type SniffedContentType } from "../media/index.js";
+import { sniffContentType, type SniffedContentType } from "@jini-ai/cms/media";
 import { VIDEO_UPLOAD_LIMIT_BYTES } from "@tovu/contracts/upload-limits";
 
 /**

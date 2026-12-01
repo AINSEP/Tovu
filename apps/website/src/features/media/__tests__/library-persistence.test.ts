@@ -11,7 +11,8 @@ import { SqlMediaRepo, SqlAssetBlobRepo, SqlAssetRenditionRepo } from '#src/plat
 import { openContentDb } from '#src/platform/db/sqlite/content-db';
 import { SqliteMediaRepo, SqliteAssetBlobRepo, SqliteAssetRenditionRepo } from '#src/platform/db/sqlite/media-repo.sqlite';
 import { createMediaTrashAdapter } from "@jini-ai/cms/trash/site/adapters/media";
-import { uploadMedia, updateMediaMetadata, readDocumentText, LocalFsBlobStore } from '../index.js';
+import { uploadMedia, updateMediaMetadata, readDocumentText } from '@jini-ai/cms/media';
+import { LocalFsBlobStore } from '@jini-ai/cms/media/node';
 import { InMemoryBlobGcJournalRepo } from '@jini-ai/cms/media';
 import { libraryFixture } from './library.fixture.js';
 

@@ -4,7 +4,7 @@ import test from "node:test";
 import { InMemoryPostRepo } from "../../post/index.js";
 import { type PostRecord } from "@jini-ai/cms/posts/post";
 import { InMemorySettingsRepo } from "../../settings/index.js";
-import { InMemoryAssetRenditionRepo, InMemoryMediaRepo, InMemoryTransformDefinitionRepo } from "../../media/index.js";
+import { InMemoryAssetRenditionRepo, InMemoryMediaRepo, InMemoryTransformDefinitionRepo } from "@jini-ai/cms/media";
 import { OriginRegistry } from "@jini-ai/core/contracts/server/verified-origin";
 import { resolveConfiguredOrigin } from "../../origin/configured-origin.js";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";

@@ -5,7 +5,7 @@ import { relative } from "node:path";
 import { ToolInputError, requireInputRecord, requireString, type ToolExecutionContext } from "@jini-ai/core";
 import { adaptLegacyAuthorize, requireToolPermission } from "@jini-ai/cms/core";
 import { refuseUnexpectedKeys } from "@jini-ai/core";
-import { findMediaByIdOrSlug } from "../media/index.js";
+import { findMediaByIdOrSlug } from "@jini-ai/cms/media";
 import { readStoredBytes } from "@jini-ai/cms/media/site/original-bytes";
 import { FS_FILES_READ_PERMISSION } from "@jini-ai/cms/fs-files/agent-tools";
 import { inspectWriteTarget } from "@jini-ai/cms/fs-files/write-files";

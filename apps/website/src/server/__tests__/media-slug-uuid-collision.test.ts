@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 import test from "node:test";
 
 import { createApp, createRouteDeps } from "../runtime/composition/app.js";
-import { MediaValidationError, updateMediaMetadata, uploadMedia } from "../../features/media/index.js";
+import { MediaValidationError, updateMediaMetadata, uploadMedia } from "@jini-ai/cms/media";
 
 /**
  * @file A media SLUG that spells another asset's UUID (2026-09-07 audit, claim #3).

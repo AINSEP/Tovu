@@ -37,12 +37,12 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { DEFAULT_OWNER_PASSWORD } from "./wiring.js";
+import { DEFAULT_OWNER_PASSWORD } from "#src/platform/site-dir/index";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..", "..", "..", "..", "..");
 
 /** The shipped admin UI. Its build output is served to anyone who can reach `/admin/`. */
-const SCANNED_ROOTS = ["apps/admin/src"] as const;
+const ADMIN_SOURCE_ROOT = path.join(REPO_ROOT, "apps/admin/src");
 
 const SCANNED_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".css", ".html"]);
 
@@ -65,12 +65,6 @@ function isScannableFile({ entry }: { entry: string }, _options = {}): boolean {
   return SCANNED_EXTENSIONS.has(path.extname(entry)) && !/\.(test|spec)\.[jt]sx?$/.test(entry);
 }
 
-/** Enumeration errors must fail the credential gate: an unreadable or missing source tree
- * cannot establish that the shipped UI is free of the default password. */
-function readDirEntries({ dir }: { dir: string }, _options = {}): string[] {
-  return readdirSync(dir);
-}
-
 /** `true`/`false`/`null` for "is a directory" / "is a file" / "could not stat" (deleted between
  *  listing and stat, a broken symlink, or a permission error) — `null` tells the caller to skip the
  *  entry entirely rather than mis-scan it as either shape. */
@@ -85,7 +79,8 @@ function statIsDirectory({ fullPath }: { fullPath: string }, _options = {}): boo
 /** Recursively lists scannable files under `dir`, skipping build output and dependencies. */
 function listFiles({ dir }: { dir: string }, _options = {}): string[] {
   const out: string[] = [];
-  for (const entry of readDirEntries({ dir })) {
+  // Enumeration errors must fail the gate: an unreadable tree cannot establish safety.
+  for (const entry of readdirSync(dir)) {
     if (SKIPPED_ENTRY_NAMES.has(entry)) continue;
 
     const full = path.join(dir, entry);
@@ -117,18 +112,15 @@ export function findSecretInText({ text, secret }: { text: string; secret: strin
  */
 export function scanForDefaultCredentialExposure(): DefaultCredentialHit[] {
   const hits: DefaultCredentialHit[] = [];
-  for (const root of SCANNED_ROOTS) {
-    const abs = path.join(REPO_ROOT, root);
-    for (const file of listFiles({ dir: abs })) {
-      let text: string;
-      try {
-        text = readFileSync(file, "utf8");
-      } catch {
-        continue;
-      }
-      for (const line of findSecretInText({ text, secret: DEFAULT_OWNER_PASSWORD })) {
-        hits.push({ file: path.relative(REPO_ROOT, file), line });
-      }
+  for (const file of listFiles({ dir: ADMIN_SOURCE_ROOT })) {
+    let text: string;
+    try {
+      text = readFileSync(file, "utf8");
+    } catch {
+      continue;
+    }
+    for (const line of findSecretInText({ text, secret: DEFAULT_OWNER_PASSWORD })) {
+      hits.push({ file: path.relative(REPO_ROOT, file), line });
     }
   }
   return hits;

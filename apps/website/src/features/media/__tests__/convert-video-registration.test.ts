@@ -4,7 +4,7 @@ import test from "node:test";
 import type { ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
 import { VIDEO_CONVERSION_MESSAGES, VIDEO_TRANSCODE_MAX_INPUT_BYTES, VIDEO_TRANSCODE_THRESHOLD_BYTES, sniffContentType, type MediaTranscoderPort } from "@jini-ai/cms/media";
 import { createFfmpegMediaTranscoder } from "@jini-ai/agent-plugins/ffmpeg-transcode/adapter";
-import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, InMemoryMediaRepo, uploadMedia } from "../index.js";
+import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, InMemoryMediaRepo, uploadMedia } from "@jini-ai/cms/media";
 import { contributeMediaTools } from "../tool-registrations.js";
 import { withVideoConversionOnImport } from "@jini-ai/cms/media/site/import-video-conversion";
 import { createMediaConversionPorts } from "#src/server/runtime/composition/media-video-ports";

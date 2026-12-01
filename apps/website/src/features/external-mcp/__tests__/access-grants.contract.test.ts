@@ -1,4 +1,5 @@
-import { externalMcpVaultPorts } from '#src/features/external-mcp/external-mcp-vault';
+import { sealExternalMcpVaultPayload } from "@jini-ai/mcp/federation/hosted";
+
 import type { KyselyKernel } from '@jini-ai/db/kernel';
 import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from '@jini-ai/db/secrets-vault';
 import { schemaErasedKernel } from '#src/platform/db/content-kernel';
@@ -13,7 +14,7 @@ import { ensureVaultRepoFixture } from '../../../platform/db/repos/__tests__/vau
 import type { ContentKernel } from '../../../platform/db/content-kernel.js';
 import { InMemoryKeyring } from '../../webhooks/keyring.env.js';
 import { AesGcmSecretSealer } from '@jini-ai/platform/secrets';
-import { sealExternalMcpVaultPayload } from '../external-mcp-vault.js';
+import { externalMcpVaultPorts } from '../external-mcp-vault.js';
 
 const workspaceId = 'ws-access';
 const serverId = 'source';
@@ -45,7 +46,7 @@ async function sqlRepo(kernel: ContentKernel) {
 async function oauthEnvelope(value: string) {
   const keyring = new InMemoryKeyring();
   const sealer = new AesGcmSecretSealer({ keyring });
-  return sealExternalMcpVaultPayload({ deps: { keyring, sealer }, identity: key, kind: 'mcp-auth', payload: { tokens: { accessToken: value } } });
+  return sealExternalMcpVaultPayload({ deps: { ...externalMcpVaultPorts, keyring, sealer }, identity: key, kind: 'mcp-auth', payload: { tokens: { accessToken: value } } });
 }
 
 function contract(make: () => Promise<ExternalMcpServerRepoPort> | ExternalMcpServerRepoPort) {

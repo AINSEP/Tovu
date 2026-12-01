@@ -17,13 +17,7 @@ import {
   MEDIA_PROMOTE_CHAT_ATTACHMENT_TOOL_ID,
   type ChatAttachmentLookup,
 } from "@jini-ai/cms/media/site/promote-chat-attachment";
-import {
-  InMemoryAssetBlobRepo,
-  InMemoryAssetRenditionRepo,
-  InMemoryMediaRepo,
-  InMemoryBlobStore,
-  InMemoryTransformDefinitionRepo,
-} from "../index.js";
+import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryMediaRepo, InMemoryBlobStore, InMemoryTransformDefinitionRepo } from "@jini-ai/cms/media";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { buildAssistantToolRegistrations } from "../../../assistant/tool-registrations.js";
 import { type RegistryDepsWithoutLimiter, toAssistantRegistryDeps } from "#src/assistant/__tests__/fixtures/registry-deps";

@@ -1,3 +1,4 @@
+import { externalMcpVaultRecord, sealExternalMcpVaultPayload } from "@jini-ai/mcp/federation/hosted";
 import { SITE_KEY_ENV_VAR_NAME } from "../../webhooks/site-key-read-bindings.js";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -9,7 +10,7 @@ import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { EnvOrFileKeyring } from "../../webhooks/keyring.env.js";
 import { buildVaultAad } from "@jini-ai/platform/secrets/credential-sets";
 import { type VaultMeta } from "@jini-ai/core/contracts/vault";
-import { externalMcpVaultRecord, sealExternalMcpVaultPayload } from "../external-mcp-vault.js";
+import { externalMcpVaultPorts } from "../external-mcp-vault.js";
 import { openExternalMcpOAuthPayload, sealExternalMcpOAuthPayload } from "../external-mcp-store.js";
 import { EXTERNAL_MCP_OAUTH_PAYLOAD_VERSION } from "@jini-ai/mcp/federation/hosted";
 
@@ -40,7 +41,7 @@ const TOKENS = {
 
 /** Seals a raw object the way a pre-versioning writer did — no `schemaVersion` in the plaintext. */
 async function sealLegacy(payload: unknown) {
-  return sealExternalMcpVaultPayload({ deps, identity: IDENTITY, kind: "mcp-auth", payload: payload as VaultMeta });
+  return sealExternalMcpVaultPayload({ deps: { ...deps, ...externalMcpVaultPorts }, identity: IDENTITY, kind: "mcp-auth", payload: payload as VaultMeta });
 }
 
 test("the sealed plaintext carries a schemaVersion, not just the secret fields", async () => {
@@ -48,7 +49,7 @@ test("the sealed plaintext carries a schemaVersion, not just the secret fields",
   assert.ok(sealedOAuth);
 
   // Inspect the actual wire bytes, not the returned object.
-  const raw = await sealer.open({ sealed: sealedOAuth }, { aad: buildVaultAad(externalMcpVaultRecord({ sealed: sealedOAuth, identity: IDENTITY, kind: "mcp-auth" })) });
+  const raw = await sealer.open({ sealed: sealedOAuth }, { aad: buildVaultAad(externalMcpVaultRecord({ vaultErrors: externalMcpVaultPorts.vaultErrors, sealed: sealedOAuth, identity: IDENTITY, kind: "mcp-auth" })) });
   const parsed = JSON.parse(raw) as Record<string, unknown>;
 
   assert.equal(parsed.schemaVersion, EXTERNAL_MCP_OAUTH_PAYLOAD_VERSION);

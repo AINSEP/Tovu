@@ -1,3 +1,4 @@
+import { externalMcpOAuthCallbackUrl } from "@jini-ai/cms/public-http/routes/external-mcp/oauth-callback-url";
 import { resolvePublicOrigin } from '@jini-ai/core/contracts/site/public-origin';
 import { buildExternalMcpRegistrations as buildWithPorts, externalMcpDerivedRisk } from '@jini-ai/mcp/external/tool-registrations';
 import type { ExternalMcpToolDeps } from '@jini-ai/core/contracts/site/external-mcp-tool-ports';
@@ -16,12 +17,6 @@ import { askThenReport } from '@jini-ai/daemon/surface-exchanges';
 import { listExternalMcpServerViews, readEnabledExternalMcpConfigs, saveExternalMcpServer } from './external-mcp-store.js';
 import { notifyExternalMcpRosterChanged } from '../../assistant/mcp-services.js';
 import { externalMcpAgentToolCatalog, EXTERNAL_MCP_HOST_COPY } from './external-mcp-host-copy.js';
-
-/** Mirrors `oauth-callback-url.ts`'s own constant — restated, not imported. See this file's header
- *  ("no live HTTP request") for why. Both must keep naming the SAME path: `mcp-federation/registrations.ts`'s
- *  public callback route (`server/inbound/public-http/routes/external-mcp/oauth-callback.ts`) is the
- *  only thing listening on it. */
-const EXTERNAL_MCP_OAUTH_CALLBACK_PATH = "/api/mcp-servers/oauth/callback";
 
 /**
  * Resolves `TOVU_PUBLIC_URL` into an absolute origin, or `undefined` when it is unset or blank — the
@@ -67,9 +62,8 @@ const resolveConfiguredPublicOrigin = (): string | undefined => resolvePublicOri
 function resolveExternalMcpOAuthRedirectUri({ serverId, derivedPublicOrigin }: { serverId: string; derivedPublicOrigin: string | undefined }, _optional = {}): string | undefined {
   const origin = resolveConfiguredPublicOrigin() ?? (derivedPublicOrigin || undefined);
   if (!origin) return undefined;
-  return `${origin}${EXTERNAL_MCP_OAUTH_CALLBACK_PATH}/${encodeURIComponent(serverId)}`;
+  return externalMcpOAuthCallbackUrl({ origin, serverId });
 }
-
 
 const settings = EXTERNAL_MCP_HOST_COPY.settingsLocation;
 /** The access-review collaborators and this host's refusal copy the external MCP save/access tools are bound with. */

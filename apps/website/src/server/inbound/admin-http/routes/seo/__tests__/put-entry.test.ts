@@ -11,7 +11,7 @@ import type { NextFunction, Request, Response } from "express";
 import { InMemoryPostRepo } from "#src/features/post/index";
 import { ROOT_SLUG } from "@jini-ai/cms/posts/post";
 import { buildPostRecord } from "#src/features/post/__tests__/post-record.fixture";
-import type { MediaRecord } from "#src/features/media/index";
+import type { MediaRecord } from "@jini-ai/cms/media";
 import type { VerifiedOrigin } from "@jini-ai/core/contracts/server/verified-origin";
 
 import { createRouteDeps } from "#src/server/runtime/composition/app";

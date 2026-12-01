@@ -4,7 +4,6 @@ import {
   createMediaWire,
   mediaProviderRegistryId,
   PROVIDER_CREDENTIAL_ENV_VARS,
-  type MediaProviderContribution,
   type MediaProviderRegistry,
 } from "@jini-ai/integrations/media-providers";
 import { createXaiMediaContribution, XAI_MEDIA_PROVIDER_ALIASES, XAI_MEDIA_PROVIDER_ID } from "@jini-ai/provider-plugins/xai/media";
@@ -26,14 +25,9 @@ export const MEDIA_PROVIDER_ENV_VARS: Readonly<Record<string, readonly string[]>
   [XAI_MEDIA_PROVIDER_ID]: ["XAI_API_KEY"],
 };
 
-/** Built-in contributions followed by the host-mounted plugin contributions. @complexity O(p + m). */
-export function hostMediaProviderContributions(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): MediaProviderContribution[] {
-  return [...builtinMediaProviderContributions(), createXaiMediaContribution({ mediaWire: createMediaWire() })];
-}
-
-/** A fresh registry over {@link hostMediaProviderContributions}, resolving {@link MEDIA_PROVIDER_ALIASES}. */
+/** A fresh registry of built-in and host-mounted vendors, in that order. */
 export function createHostMediaProviderRegistry(_required: Record<string, never> = {}, _optional: Record<string, never> = {}): MediaProviderRegistry {
-  return createMediaProviderRegistry({}, { contributions: hostMediaProviderContributions(), aliases: MEDIA_PROVIDER_ALIASES });
+  return createMediaProviderRegistry({}, { contributions: [...builtinMediaProviderContributions(), createXaiMediaContribution({ mediaWire: createMediaWire() })], aliases: MEDIA_PROVIDER_ALIASES });
 }
 
 /** The registry key for a public id, legacy aliases included. @complexity O(n) in id length. */
@@ -44,7 +38,6 @@ export function hostMediaProviderRegistryId({ id }: { id: string }, _optional: R
 import type { HttpClientPort } from "@jini-ai/core/primitives";
 import { createMediaDispatchEngine, type MediaGenerationRequest, type MediaGenerationResult, type ProviderCredentials } from "@jini-ai/integrations/media-providers";
 import { nodeMediaGuardedFetch } from "@jini-ai/integrations/media-providers/node";
-
 
 /** {@link MediaGenerationToolDeps.generateMedia}'s real, production implementation — a fresh engine
  *  per call because credentials are resolved fresh per call too (a rotated key must never reuse a
@@ -73,7 +66,6 @@ export async function defaultGenerateMedia(
     { ...optionalRequest, ...(optional.signal ? { signal: optional.signal } : {}) },
   );
 }
-
 
 /**
  * Builds the "no credential configured" rejection for `providerId` — NOT a shape problem (retrying

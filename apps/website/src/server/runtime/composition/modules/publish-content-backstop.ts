@@ -6,7 +6,7 @@ import { CONTENT_HASH_VERSION } from "@jini-ai/cms/publish/content/content-hash"
 import { PUBLISH_CONTENT_ARTIFACT_FORMAT_VERSION } from "@jini-ai/cms/publish/transfer";
 import type { BackstopAuditPort, BackstopAuditRecord, BackstopInverse, BackstopPorts, RawFilePort } from "@jini-ai/cms/publish/transfer";
 import { nowIso } from "@jini-ai/core/primitives";
-import { computeBlobStorageKey } from "#src/features/media/index";
+import { computeBlobStorageKey } from "@jini-ai/cms/media";
 import { BackstopRefusal } from "@jini-ai/cms/publish/content/backstop-refusal";
 import { BACKSTOP_FORBIDDEN, mayUseBackstop } from "@jini-ai/cms/publish/content/backstop-service";
 import { readBackstopMetadata, runAuditedBackstop, validateBackstopRequest } from "#src/features/publish-content/backstop-service";

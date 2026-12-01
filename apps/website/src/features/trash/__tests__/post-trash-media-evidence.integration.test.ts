@@ -15,7 +15,7 @@ import { bootSiteDir, initSite } from "#src/server/runtime/composition/site-dir"
 import { createPost } from "@jini-ai/cms/posts/post-create";
 import { createApp } from "#src/server/runtime/composition/app";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
-import { registerTransform, uploadMedia } from "#src/features/media/index";
+import { registerTransform, uploadMedia } from "@jini-ai/cms/media";
 import { POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
 
 /**

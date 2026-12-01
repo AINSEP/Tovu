@@ -7,7 +7,7 @@ import test from 'node:test';
 import sharp from 'sharp';
 import { createFfmpegVideoFrameExtractor, findVideoBinaries } from '@jini-ai/cms/media/node';
 import { VIDEO_MAX_FRAME_BYTES, VIDEO_MAX_EDGE_PX, VIDEO_MAX_SHEET_BYTES, VIDEO_MAX_OUTPUT_BYTES } from '@jini-ai/cms/media';
-import { InMemoryMediaRepo, InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, uploadMedia } from '../index.js';
+import { InMemoryMediaRepo, InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, uploadMedia } from '@jini-ai/cms/media';
 import { createMediaViewVideoCatalog, buildMediaViewVideoRegistrations } from '@jini-ai/cms/media/site/view-video-tool';
 const catalog = createMediaViewVideoCatalog({ mediaAssetReadToolId: 'content_read.media_asset' });
 

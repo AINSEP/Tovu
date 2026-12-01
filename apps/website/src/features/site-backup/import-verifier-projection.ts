@@ -1,5 +1,5 @@
 import { admitProjectedDocuments as admit, applyShareProjection as apply, type DocumentAdmission, type ProjectionDeps } from "@jini-ai/devops/backup/site/import-verifier-projection";
-import { validateDocumentIngress } from "#src/features/media/index";
+import { validateDocumentIngress } from "@jini-ai/cms/media";
 import { createDocumentArchiveReader } from "@jini-ai/cms/media/site/document-archive";
 import * as yauzl from "yauzl";
 import { createYauzlAgentPluginArchiveReader, type YauzlPort } from "@jini-ai/agent-plugins/lifecycle/yauzl";

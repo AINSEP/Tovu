@@ -8,7 +8,8 @@ import test from "node:test";
 import sharp from "sharp";
 
 import { createApp, createRouteDeps } from "../runtime/composition/app.js";
-import { registerTransform, uploadMedia, trashMedia, updateMediaMetadata, ImageSourceCorruptError, ImageTransformUnavailableError, SharpImageTransformer } from "../../features/media/index.js";
+import { registerTransform, uploadMedia, trashMedia, updateMediaMetadata } from "@jini-ai/cms/media";
+import { ImageSourceCorruptError, ImageTransformUnavailableError, SharpImageTransformer } from "@jini-ai/cms/media/node";
 import type { PostRecord } from "@jini-ai/cms/posts/post";
 import type { MemberSessionRecord } from "@jini-ai/user-management/members/types";
 import { InMemoryMemberSessionRepo } from "@jini-ai/user-management/members/repo.memory";

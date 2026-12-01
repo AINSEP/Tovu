@@ -9,7 +9,7 @@ import test from "node:test";
 import Database from "better-sqlite3";
 
 import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
-import { computeBlobStorageKey } from "#src/features/media/index";
+import { computeBlobStorageKey } from "@jini-ai/cms/media";
 import { rescanThemes } from "#src/features/theme/index";
 import { createRedirect } from "@jini-ai/cms/redirects";
 import { bindWidgetArea, mutateWidgetAreaPlacements } from "@jini-ai/cms/widgets";

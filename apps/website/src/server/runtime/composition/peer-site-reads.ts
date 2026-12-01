@@ -45,7 +45,7 @@ import { postSearchIndexFor } from "@jini-ai/cms/posts/sql";
 import { PagesHtmlDocumentStore } from "#src/features/pages/html-document-store.sqlite";
 import { SqlitePresentationSettingsRepo } from "#src/features/presentation/index";
 import { resolveActiveThemeId } from "@jini-ai/cms/presentation/site/active-theme-id";
-import { LocalFsBlobStore } from "#src/features/media/index";
+import { LocalFsBlobStore } from "@jini-ai/cms/media/node";
 import { createSqliteIdentityRouteDeps, DEFAULT_OWNER_CREDENTIALS } from "#src/features/identity/wiring";
 import { SqliteSettingsRepo } from "#src/features/settings/repo.sqlite";
 import { SqliteWorkspaceRepo } from "@jini-ai/cms/workspace/site/repo.sqlite";

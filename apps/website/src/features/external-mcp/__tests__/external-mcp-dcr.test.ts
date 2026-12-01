@@ -1,4 +1,5 @@
-import { sealExternalMcpVaultPayload } from "../external-mcp-vault.js";
+import { sealExternalMcpVaultPayload } from "@jini-ai/mcp/federation/hosted";
+import { externalMcpVaultPorts } from "../external-mcp-vault.js";
 import { createTovuOAuthGuard } from "../../../platform/oauth/endpoint-safety.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -829,7 +830,7 @@ test("self-registration and disconnect both preserve a normalized vault OAuth pa
     const row = await store.repo.findByServerId({ workspaceId: WORKSPACE, serverId: SERVER });
     assert.ok(row);
     const payload = await openExternalMcpOAuthPayload(store.sealer, row);
-    const sealedOAuth = await sealExternalMcpVaultPayload({ deps: store, identity: row, kind: "mcp-auth", payload: JSON.parse(JSON.stringify(payload)) });
+    const sealedOAuth = await sealExternalMcpVaultPayload({ deps: { ...store, ...externalMcpVaultPorts }, identity: row, kind: "mcp-auth", payload: JSON.parse(JSON.stringify(payload)) });
     await store.repo.upsert({ ...row, sealedOAuth, oauthAadVersion: 1 });
     const legacy = await store.repo.findByServerId({ workspaceId: WORKSPACE, serverId: SERVER });
     assert.ok(legacy);

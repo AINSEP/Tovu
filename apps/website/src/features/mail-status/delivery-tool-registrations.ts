@@ -10,7 +10,7 @@ import { mailUseReadinessDepsFrom, readMailUseReadiness } from "@jini-ai/platfor
 
 export type MailDeliveryToolDeps = Deps & { contentKernel?: ContentKernel };
 export type MailCaptureClearPlanner = (args: { deps: MailDeliveryToolDeps; ctx: import("@jini-ai/core").ToolExecutionContext }, _optional?: Record<string, never>) => Promise<import("@jini-ai/user-management/mail/status/delivery-tool-registrations").CaptureClearPlan>;
-export interface MailDeliveryToolCollaborators { planCaptureClear: MailCaptureClearPlanner }
+interface MailDeliveryToolCollaborators { planCaptureClear: MailCaptureClearPlanner }
 
 export function buildMailDeliveryRegistrations(
   { deps, surfaces, collaborators }: { deps: MailDeliveryToolDeps; surfaces: AssistantSurfaceDeps; collaborators: MailDeliveryToolCollaborators },

@@ -1,5 +1,6 @@
+import { externalMcpVaultRecord } from "@jini-ai/mcp/federation/hosted";
 import { buildVaultAad } from "@jini-ai/platform/secrets/credential-sets";
-import { externalMcpVaultRecord } from "../external-mcp-vault.js";
+import { externalMcpVaultPorts } from "../external-mcp-vault.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -126,7 +127,7 @@ test('external-mcp env ciphertext opens only in its original row and slot', asyn
   assert.equal(result.failures.length, 1);
   assert.equal(result.failures[0]!.serverId, SERVER_B);
   assert.match(result.failures[0]!.reason, /could not be decrypted/);
-  const context = externalMcpVaultRecord({ sealed: row.sealedEnv, identity: row, kind: "mcp-env" });
+  const context = externalMcpVaultRecord({ vaultErrors: externalMcpVaultPorts.vaultErrors, sealed: row.sealedEnv, identity: row, kind: "mcp-env" });
   const plaintext = await sealer.open({ sealed: row.sealedEnv }, { aad: buildVaultAad(context) });
   assert.deepEqual(JSON.parse(plaintext), { API_KEY: 'row-a-secret' });
   await assert.rejects(() => sealer.open({ sealed: row.sealedEnv! }, { aad: buildVaultAad({ ...context, kind: "mcp-auth" }) }));

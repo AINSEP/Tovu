@@ -6,7 +6,7 @@ import path from "node:path";
 
 import { executeCommand } from "@jini-ai/cms/core";
 
-import { computeBlobStorageKey, isDocumentOnlyBlob, MAX_DOCUMENT_BYTES } from "#src/features/media/index";
+import { computeBlobStorageKey, isDocumentOnlyBlob, MAX_DOCUMENT_BYTES } from "@jini-ai/cms/media";
 import { PublishContentApplyRowError } from "@jini-ai/cms/publish/transfer";
 import { contentHash, CONTENT_HASH_VERSION } from "@jini-ai/cms/publish/content/content-hash";
 import { applyRunActor } from "@jini-ai/cms/publish/content/repo-handler";
