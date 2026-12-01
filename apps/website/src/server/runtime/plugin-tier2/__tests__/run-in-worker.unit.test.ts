@@ -5,7 +5,7 @@ import test from "node:test";
 import type { WorkerFactory, WorkerScheduler, WorkerSubscription } from "@jini-ai/sandbox/node-worker";
 
 import type { Tier2Request } from "@jini-ai/plugins/host/worker";
-import { createTier2WorkerRunner, resolveTier2TimeoutMs } from "../run-in-worker.js";
+import { createTier2WorkerRunner } from "../run-in-worker.js";
 
 /**
  * @file `createTier2WorkerRunner()` — Tovu's binding of a Tier-2 call onto
@@ -19,7 +19,7 @@ import { createTier2WorkerRunner, resolveTier2TimeoutMs } from "../run-in-worker
  *   and the env-resolved timeout apply -> the spawn test.
  * - the reply is decoded against the request kind -> the decode tests.
  * - a timeout or crash rejects (hook-registry then fails closed) -> the timeout test.
- * - timeout env parsing is strict -> the resolveTier2TimeoutMs table.
+ * - timeout env parsing is strict -> the runner timeout table.
  * - a compiled build spawns `worker.js` without the TS bootstrap -> the .js test.
  */
 
@@ -109,8 +109,12 @@ const timeoutCases: ReadonlyArray<[string | undefined, number]> = [
   ["abc", 5_000],
 ];
 for (const [raw, expected] of timeoutCases) {
-  test(`TOVU_PLUGIN_TIER2_TIMEOUT_MS=${JSON.stringify(raw)} -> ${expected}ms`, () => {
-    assert.equal(resolveTier2TimeoutMs({ env: raw === undefined ? {} : { TOVU_PLUGIN_TIER2_TIMEOUT_MS: raw } }), expected);
+  test(`TOVU_PLUGIN_TIER2_TIMEOUT_MS=${JSON.stringify(raw)} -> ${expected}ms`, async () => {
+    const ports = fakePorts({ message: { ok: true, kind: "probe", hooks: [] } });
+    const runCall = createTier2WorkerRunner({}, { workerFactory: ports.workerFactory, scheduler: ports.scheduler,
+      env: raw === undefined ? {} : { TOVU_PLUGIN_TIER2_TIMEOUT_MS: raw } });
+    await runCall(request);
+    assert.equal(ports.timers[0]!.delayMs, expected);
   });
 }
 

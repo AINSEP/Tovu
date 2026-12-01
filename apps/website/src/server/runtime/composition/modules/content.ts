@@ -201,7 +201,7 @@ export type ContentRouteDeps = Pick<
   | "tracker"
 > & Partial<Pick<RouteDeps, "taxonomyRepo" | "termRepo" | "pluginExports" | "pluginExportRender"
   /** `presentation/get.ts` + `themes/preview.ts`: whether this served site captures Themes card
-   *  previews (`theme-preview-host.ts`). Optional: an in-memory or test runtime has no site folder. */
+   *  previews (`site-preview-host.ts`). Optional: an in-memory or test runtime has no site folder. */
   | "siteBinding">>;
 
 export type ContentRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: ContentRouteDeps }, optional?: Record<string, never>) => void;

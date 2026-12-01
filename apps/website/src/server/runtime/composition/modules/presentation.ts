@@ -14,7 +14,7 @@ import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-r
 import { toAdminPresentationResponse } from "@jini-ai/cms/admin-http/http/presentation";
 import type { ContentRouteDeps, ContentRouteRegistrar } from "./content.js";
 import { registerAdminThemePreviewRoute } from "#src/server/inbound/admin-http/routes/themes/preview";
-import { themePreviewServiceForHost } from "#src/server/runtime/lifecycle/theme-preview-host";
+import { themePreviewServiceForHost } from "#src/server/runtime/lifecycle/site-preview-host";
 
 /**
  * @file The `presentation` admin registrars (RT-K1-adm-presentation-1).

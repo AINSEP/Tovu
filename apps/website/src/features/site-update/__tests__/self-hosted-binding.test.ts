@@ -24,7 +24,7 @@ function dbOpsFake(calls: string[] = [], artifactRef = "rp-1") {
     restoreFromArtifact: async ({ artifactRef }: { artifactRef: string }) => { calls.push(`restore:${artifactRef}`); return { restartRequired: true }; },
   } as never;
 }
-const base = (env: Record<string, string>, urls: string[] = []) => ({ env, dbOps: dbOpsFake(), ids, lock: { withLock: async <T>({ run }: { run: () => Promise<T> }) => run() }, getJson: async ({ url }: { url: string }) => { urls.push(url); return { tag_name: "v1.3.0", body: "n" }; } });
+const base = (env: Record<string, string>, urls: string[] = []) => ({ env, ids, getJson: async ({ url }: { url: string }) => { urls.push(url); return { tag_name: "v1.3.0", body: "n" }; } });
 
 test("without a feed URL there is no runtime and no URL is tried (M2: a built-in default would make this red)", () => {
   const urls: string[] = [];
@@ -34,6 +34,7 @@ test("without a feed URL there is no runtime and no URL is tried (M2: a built-in
 
 test("not self-hosted, or no known version: no runtime", () => {
   assert.equal(bindSiteUpdateRuntime(base({ ...ENV, TOVU_UPDATE_HOST: "" })), null);
+  assert.equal(bindSiteUpdateRuntime(base({ ...ENV, TOVU_UPDATE_HOST: "desktop" })), null);
   const { TOVU_IMAGE_TAG: _tag, ...noVersion } = ENV;
   assert.equal(bindSiteUpdateRuntime(base(noVersion)), null);
 });

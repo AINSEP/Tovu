@@ -64,7 +64,7 @@ const consoleLogger = createConsoleLogger({ prefix: "" });
 // present-but-invalid PORT stops boot here (naming the variable, never its value) instead of
 // reaching the listener as NaN. Unset values keep this entry's own defaults.
 function readWebsiteBootEnv(): TovuBootConfig<"website"> {
-  try { return readTovuBootEnv({ env: process.env, scope: "website", warn: ({ message }) => { console.warn(message); } }); }
+  try { return readTovuBootEnv({ env: process.env, scope: "website" }); }
   catch (error) { reportFatalBootFailure({ error }); throw error; }
 }
 const bootEnv = readWebsiteBootEnv();

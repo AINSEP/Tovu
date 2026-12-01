@@ -7,7 +7,8 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createWarmSiteRetirement, registerWarmSiteRetirement } from '../warm-site-retirement.js';
+import { registerWarmSiteRetirement } from '../warm-site-retirement.js';
+import { createDevServerRetirement as createWarmSiteRetirement } from '@jini-ai/devops/local-dev';
 import { resetAssistantDaemonConnectionForTests, setAssistantDaemonConnection } from '../assistant-daemon-connection.js';
 import { ensureAssistantDaemonReady, isAssistantDaemonReady, resetAssistantDaemonSingletonForTests, startAssistantDaemon } from '../daemon-supervisor.js';
 

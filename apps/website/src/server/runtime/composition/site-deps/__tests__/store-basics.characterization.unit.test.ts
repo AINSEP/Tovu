@@ -25,7 +25,7 @@ test("B03: the call keeps the moved statements' place in composeSiteServicesPhas
 
 test("B03: the moved statements keep their order", () => {
   const declared = bodyOf(parse(SLICE), "composeStoreBasics").flatMap((s) => ts.isVariableStatement(s) ? s.declarationList.declarations.filter((d) => d.initializer?.getText() !== "required").map((d) => d.name.getText().replace(/\s+/g, " ")) : []);
-  assert.deepEqual(declared, ["postSearchBackfillReady","clock","idGen","reportToolAuditError","pluginActivationRepo"]);
+  assert.deepEqual(declared, ["postSearchBackfillReady","systemClock","clock","idGen","reportToolAuditError","pluginActivationRepo"]);
 });
 
 test("B03: later-built inputs are only read lazily", () => {

@@ -83,45 +83,16 @@ export type TovuBootScope = keyof typeof TOVU_ENV_GROUPS;
 type GroupVars<S extends TovuBootScope> = (typeof TOVU_ENV_GROUPS)[S]["vars"];
 export type TovuBootConfig<S extends TovuBootScope> = Readonly<EnvValues<GroupVars<S>>>;
 
-/** An older name for a canonical variable in the same process scope. */
-export interface TovuEnvAlias { readonly canonical: string; readonly legacy: string }
-export type TovuEnvAliases = Readonly<Partial<Record<TovuBootScope, readonly TovuEnvAlias[]>>>;
-
-/**
- * Verified same-scope old names. Empty today: every look-alike checked so far has a distinct caller
- * or trust scope (see the groups above), and P9's engine renames have not landed yet.
- */
-const TOVU_ENV_ALIASES: TovuEnvAliases = {};
-
-/** Canonical wins; an old name that is set produces one name-only warning per read. */
-function applyAliases(
-  { env, aliases, warn }: { env: HostEnvironment; aliases: readonly TovuEnvAlias[]; warn: (required: { message: string }) => void },
-  _optional = {},
-): HostEnvironment {
-  const resolved: Record<string, string | undefined> = { ...env };
-  for (const { canonical, legacy } of aliases) {
-    if (env[legacy] === undefined) continue;
-    if (env[canonical] === undefined) {
-      resolved[canonical] = env[legacy];
-      warn({ message: `${legacy} is an old name for ${canonical}; rename it to ${canonical}.` });
-    } else {
-      warn({ message: `${legacy} is ignored because ${canonical} is also set; remove ${legacy}.` });
-    }
-  }
-  return resolved;
-}
-
 /**
  * Read and validate one process's boot environment. Throws `EnvConfigError` (variable names and
  * what each must be, never values) when a supplied value is invalid.
  */
 export function readTovuBootEnv<S extends TovuBootScope>(
-  { env, scope, warn }: { env: HostEnvironment; scope: S; warn: (required: { message: string }) => void },
-  { aliases = TOVU_ENV_ALIASES }: { aliases?: TovuEnvAliases } = {},
+  { env, scope }: { env: HostEnvironment; scope: S },
+  _optional = {},
 ): TovuBootConfig<S> {
-  const resolved = applyAliases({ env, aliases: aliases[scope] ?? [], warn });
   const schema: Readonly<{ vars: EnvVars }> = TOVU_ENV_GROUPS[scope];
-  return readEnv({ schema, env: resolved }) as TovuBootConfig<S>;
+  return readEnv({ schema, env }) as TovuBootConfig<S>;
 }
 
 /** Every declared name, per scope — the inventory the env-read check compares source reads against. */

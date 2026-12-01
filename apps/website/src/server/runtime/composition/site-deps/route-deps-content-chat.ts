@@ -46,7 +46,6 @@ interface RouteDepsContentTrashRequired {
   workspaceId: string;
   postSearchBackfillReady: ReturnType<typeof composeStoreBasics>["postSearchBackfillReady"];
   trashRegistry: ReturnType<typeof composeTrashStores>["trashRegistry"];
-  sqliteTrashDb: ReturnType<typeof composeTrashStores>["sqliteTrashDb"];
   trashRepo: ReturnType<typeof composeTrashStores>["trashRepo"];
   trashAdapters: ReturnType<typeof composeTrashAdapters>["trashAdapters"];
   trashTransaction: ReturnType<typeof composeTrashService>["trashTransaction"];
@@ -70,7 +69,7 @@ interface RouteDepsChatAgentsRequired {
 }
 
 export function routeDepsContentTrash(required: RouteDepsContentTrashRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "siteBackupSanitize" | "mediaAccessEvidence" | "pluginExports" | "assistantAgentInventory" | "workspaceId" | "peerSiteReads" | "workspaceRepo" | "trash" | "removePost" | "removeMedia" | "removeWidget" | "forgetRemovedMedia" | "forgetRemovedPost" | "widgetPostWrites" | "sweepTrash" | "isTrashableEntityType" | "registry" | "db" | "postRepo" | "postGoLiveCandidates" | "postSearch"> {
-  const { assistantAgentInventory, resolvedSiteBinding, kernel, workspaceId, postSearchBackfillReady, trashRegistry, sqliteTrashDb, trashRepo, trashAdapters, trashTransaction, trash, postRepo, mediaAccessEvidence, pluginExports } = required;
+  const { assistantAgentInventory, resolvedSiteBinding, kernel, workspaceId, postSearchBackfillReady, trashRegistry, trashRepo, trashAdapters, trashTransaction, trash, postRepo, mediaAccessEvidence, pluginExports } = required;
   return {
     siteBackupSanitize: sanitizeShareDatabase,
     mediaAccessEvidence,
@@ -96,7 +95,7 @@ export function routeDepsContentTrash(required: RouteDepsContentTrashRequired, _
     // `TrashDeps.registry`/`db` — read by `moveToTrash` (`POST .../trash/items`) and by
     // `permissions.ts`'s registry-based permission lookup, both via this same `routeDeps` object.
     registry: trashRegistry,
-    db: sqliteTrashDb,
+    db: kernel,
     postRepo,
     postGoLiveCandidates: postRepo,
     postSearch: postSearchIndexFor({ kernel: schemaErasedKernel({ store: kernel }), config: POST_SEARCH_HOST }, { ready: postSearchBackfillReady }),

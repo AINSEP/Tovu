@@ -29,7 +29,7 @@ import { RUN_PRINCIPAL_HEADER } from "#src/assistant/index";
 import { ensureAssistantDaemonReady, isAssistantDaemonReady } from "../../lifecycle/daemon-supervisor.js";
 import { fetchWithDaemonParkRecovery } from "../../lifecycle/daemon-demand-fetch.js";
 import { getAuthedPrincipal } from "#src/server/inbound/admin-http/admin-request-auth";
-import { getAssistantDaemonFailureReasonCode, isAssistantDaemonKnownFailed } from "../../lifecycle/readiness-state.js";
+import { getAssistantDaemonFailureReasonCode } from "../../lifecycle/readiness-state.js";
 import { getAgentDaemonUrl } from "../../lifecycle/agent-daemon-port.js";
 import { trackFetch } from "@jini-ai/diagnostics/observability";
 import {
@@ -128,7 +128,8 @@ let daemonUnreachableSince: number | null = null;
  * A current readiness refusal supplies its public reason while preserving the latched failure code.
  */
 export function respondIfDaemonKnownFailed(res: Response, { reason, detail }: { reason?: string; detail?: string | undefined } = {}): boolean {
-  if (!isAssistantDaemonKnownFailed()) return false;
+  const reasonCode = getAssistantDaemonFailureReasonCode();
+  if (reasonCode === null) return false;
 
   // "unavailable", not "failed to start" — true for BOTH latch causes (never started this boot, or
   // gave up after crash-looping). `reasonCode` is the exact string `daemon-supervisor.ts` latched
@@ -138,7 +139,7 @@ export function respondIfDaemonKnownFailed(res: Response, { reason, detail }: { 
   res.status(503).json({
     error: reason ?? "the agent daemon is currently unavailable",
     code: "AGENT_DAEMON_KNOWN_FAILED",
-    reasonCode: getAssistantDaemonFailureReasonCode(),
+    reasonCode,
     ...(detail ? { detail } : {}),
   });
   return true;

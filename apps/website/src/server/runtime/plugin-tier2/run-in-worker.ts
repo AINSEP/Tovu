@@ -12,8 +12,7 @@
 import path from "node:path";
 import type { ResourceLimits } from "node:worker_threads";
 
-import type { WorkerFactory, WorkerScheduler } from "@jini-ai/sandbox/node-worker";
-import { createPerCallWorkerRunner, resolvePerCallWorkerTimeoutMs } from "@jini-ai/sandbox/node-worker/per-call-runner";
+import { createPerCallWorkerRunner, type CreatePerCallWorkerRunnerOptional } from "@jini-ai/sandbox/node-worker/per-call-runner";
 
 import { decodeTier2Reply, type Tier2CallRunner } from "@jini-ai/plugins/host/worker";
 
@@ -34,31 +33,16 @@ const TIER2_TIMEOUT_POLICY = {
   maxTimeoutMs: MAX_TIER2_TIMEOUT_MS,
 } as const;
 
-/**
- * Reads `TOVU_PLUGIN_TIER2_TIMEOUT_MS` strictly (no `parseInt`: "5e3" must not become 5ms).
- *
- * @returns The configured positive budget, or 5000ms for a missing, malformed or >60s value.
- * @complexity O(n) for n characters in the configured value.
- */
-export function resolveTier2TimeoutMs(required: { readonly env: NodeJS.ProcessEnv }): number {
-  return resolvePerCallWorkerTimeoutMs({ ...TIER2_TIMEOUT_POLICY, env: required.env });
-}
+type CreateTier2WorkerRunnerRequired = Record<string, never>;
 
-export type CreateTier2WorkerRunnerRequired = Record<string, never>;
-
-export interface CreateTier2WorkerRunnerOptional {
-  /** Per-call wall-clock budget. Omitted ⇒ {@link resolveTier2TimeoutMs} at call time. */
-  readonly timeoutMs?: number;
-  readonly resourceLimits?: ResourceLimits;
-  /** Read for the timeout; only the Jini runtime/tooling allowlist reaches the worker. Omitted ⇒
-   * `process.env`. */
+type CreateTier2WorkerRunnerOptional = Pick<CreatePerCallWorkerRunnerOptional,
+  "timeoutMs" | "resourceLimits" | "workerFactory" | "scheduler"
+> & {
+  /** Read at call time; only Jini's runtime/tooling allowlist reaches the worker. */
   readonly env?: NodeJS.ProcessEnv;
-  /** Test seams over the Jini worker/timer ports. */
-  readonly workerFactory?: WorkerFactory;
-  readonly scheduler?: WorkerScheduler;
-  /** `.ts` under tsx, `.js` in a compiled build. Omitted ⇒ this module's own extension. */
+  /** `.ts` under tsx, `.js` in a compiled build. */
   readonly moduleExtension?: string;
-}
+};
 
 /**
  * Builds the runner `Jini packages/plugins/src/host/worker/import-seam.ts` calls once per probe and once per filter invocation.
