@@ -71,17 +71,7 @@ export interface DeleteActionCopy {
  * @complexity O(1) time, O(1) space.
  */
 export function deleteActionCopy(project: SiteRecord): DeleteActionCopy {
-  if (project.folderMissing) {
-    return {
-      menuItemLabel: 'Remove from Projects…',
-      confirmTitle: `Remove ${project.displayName} from Projects?`,
-      confirmBody: 'Removes this website from your list. Its folder is missing, so there are no files here to delete.',
-      confirmButtonLabel: 'Remove',
-      confirmButtonBusyLabel: 'Removing…',
-      confirmButtonClass: 'button button--primary',
-    };
-  }
-  if (project.deleteErasesFiles) {
+  if (!project.folderMissing && project.deleteErasesFiles) {
     return {
       menuItemLabel: 'Delete…',
       confirmTitle: `Delete ${project.displayName}?`,
@@ -95,8 +85,9 @@ export function deleteActionCopy(project: SiteRecord): DeleteActionCopy {
   return {
     menuItemLabel: 'Remove from Projects…',
     confirmTitle: `Remove ${project.displayName} from Projects?`,
-    confirmBody:
-      'Takes this card off the Projects screen and stops its process. Tovu did not create this folder, so nothing on disk is touched — its content stays exactly where it is.',
+    confirmBody: project.folderMissing
+      ? 'Removes this website from your list. Its folder is missing, so there are no files here to delete.'
+      : 'Takes this card off the Projects screen and stops its process. Tovu did not create this folder, so nothing on disk is touched — its content stays exactly where it is.',
     confirmButtonLabel: 'Remove',
     confirmButtonBusyLabel: 'Removing…',
     // Primary, not danger and not quiet: it is still this dialog's affirmative action, so it must

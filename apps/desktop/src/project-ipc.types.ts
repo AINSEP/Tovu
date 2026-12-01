@@ -1,39 +1,27 @@
+import type { ChildExit, ChildTransitions } from "@jini-ai/sidecar/supervisor";
+import type { SiteProcessRow } from "./site-child-registry.ts";
+import type { addSitePointer } from "./add-site-pointer.ts";
+import type { adoptSiteDir, classifySiteDirSafely } from "./site-dir-store.ts";
 import type { SitesWorkspace } from "./shared-sites.ts";
-import type { SiteIdentityOptions } from "./site-directory-identity.ts";
 import type { ResourcesSnapshot } from "./contracts/resources.ts";
 import type { removeDirectoryTree } from "@jini-ai/platform/fs";
-import type { OpenSiteEntry, ServerExitLike, SiteRuntime } from "./project-ipc.site-lifecycle.ts";
+import type { OpenSiteEntry, SiteRuntime } from "./project-ipc.site-lifecycle.ts";
 import type { SiteFoldersPort } from "./site-folders.ts";
 import type { ExternalSiteStopper } from "./external-site-stop.ts";
 import type { SiteRetirementPort } from "./site-retirement.ts";
 import type { TokenSignInPlugin } from "@jini-ai/agent-plugins/connect";
 import type { SitePresence, PresenceSender } from "@jini-ai/desktop-host/shell/site-presence";
-import type { BeforeAddedRows } from "./tracked-sites.ts";
+import type { TrackedSiteRow, BeforeAddedRows } from "./tracked-sites.ts";
 
 
-/**
- * A tracked-project row as {@link buildSiteRecord} and its siblings need it — loosened from
- * `tracked-sites.ts`'s own `TrackedSiteRow` (not exported) in exactly the two fields a caller here
- * can hand in without one: `origin` and `siteId` are optional, because {@link mayEraseDirectory}
- * already treats an absent `origin` as "not created" (refuse) and {@link identityHasChanged} already
- * treats an absent `siteId` as "nothing recorded" — this type describes that existing tolerance
- * rather than inventing it. Deliberately no index signature, unlike `project-delete-guard.ts`'s own
- * `RowLike`: a real `TrackedSiteRow` (also no index signature) must flow into this type at every
- * real call site, and TypeScript does not consider a plain interface assignable to one that HAS an
- * index signature. See the `as MayEraseRowLike` casts where a `SiteRow` is handed to
- * {@link mayEraseDirectory} instead.
- */
-export interface SiteRow {
-  siteDir: string;
-  createdAt: string;
+/** Legacy IPC rows may omit identity or carry an untagged origin; erase guards still refuse them. */
+export type SiteRow = Pick<TrackedSiteRow, "siteDir" | "createdAt" | "displayName" | "displayNameAlias"> & {
   origin?: string;
   siteId?: string | null;
-  displayName?: string;
-  displayNameAlias?: string;
-}
+};
 
 export interface ProjectSiteLifecycle extends SitePresence<PresenceSender & { getURL(): string }> {
-  onServerExit(input: { siteDir: string; exit: ServerExitLike; server: OpenSiteEntry["server"] }, options?: {}): void;
+  onServerExit(input: { siteDir: string; exit: ChildExit; server: OpenSiteEntry["server"] }, options?: {}): void;
   maintain(input: { snapshot: ResourcesSnapshot }, options?: {}): Promise<void>;
   /** Keep running in background: no idle sleep until this launch ends. Memory restarts still run. */
   keepAwake(): void;
@@ -52,27 +40,7 @@ export interface OpenSites {
   set(siteDir: string, entry: OpenSiteEntry): unknown;
   has(siteDir: string): boolean;
   delete(siteDir: string): boolean;
-  lastExitOf?({ key }: { key: string }, optional?: {}): ServerExitLike | null;
-}
-
-/** `deps.transitions` — `@jini-ai/sidecar/supervisor`'s store, as the two readers here need it. Structural
- *  rather than an import of its own type, for the same reason {@link OpenSites} is a duck type:
- *  this file's handlers stay callable from plain `node --test` against a two-line fake. */
-export interface SiteTransitionsLike {
-  get({ key }: { key: string }, optional?: {}): "starting" | "stopping" | null;
-  during<T>({ key, transition, body }: { key: string; transition: "starting" | "stopping"; body: () => Promise<T> }, optional?: {}): Promise<T>;
-}
-
-/** A crash-safety registry row, as {@link liveForeignServers} needs it — mirrors
- *  `site-child-registry.ts`'s own `SiteProcessRow`, duplicated rather than imported for the same
- *  reason `readRegistry`/`isLiveServeRow` arrive on `deps` rather than as a direct import: every
- *  handler here stays callable from plain `node --test` against fakes. */
-export interface RegistryRow {
-  siteDir: string;
-  port: number;
-  workspaceId: string;
-  pid: number;
-  updatedAt: number;
+  lastExitOf?({ key }: { key: string }, optional?: {}): ChildExit | null;
 }
 
 /** `deps.dialog.showOpenDialog`'s options — the subset of Electron's `OpenDialogOptions` every
@@ -124,7 +92,7 @@ interface Serializer {
   run<T>(required: { key: string; fn: () => T | PromiseLike<T> }, optional?: {}): T | PromiseLike<T>;
 }
 
-/** Main validates raw token input; the renderer's create contract already assumes a typed map. */
+/** Raw create IPC keeps malformed database and token input visible to main's validation. */
 export interface CreateSiteInput {
   displayName: string;
   adminPassword?: string;
@@ -133,31 +101,10 @@ export interface CreateSiteInput {
   agentPluginTokens?: unknown;
 }
 
-/** {@link handleRename}'s input — mirrors `contracts/project.ts`'s `RenameSiteInput`. */
-export interface RenameSiteInput {
-  id?: string;
-  name?: string;
-}
-
-/** {@link handleCreate}/{@link rescanSites}'s own `adoptSiteDir` shape — loosened from
- *  `site-dir-store.ts`'s own `AdoptSiteDirInput` (not exported) since this field arrives on `deps`,
- *  injected rather than imported, for the same testability reason as every other collaborator here. */
-interface AdoptSiteDirInput {
-  dir: string;
-  repoRoot: string;
-  statePath: string;
-  name?: string;
-  adminPassword?: string;
-  cliMode?: "source" | "compiled";
-  agentPluginTokens?: Readonly<Record<string, string>>;
-  onInitOutput?: (input: { output: string }, options?: Record<string, never>) => void;
-}
-
-/** {@link handleAddSite}'s own `addSitePointer` shape — mirrors `add-site-pointer.ts`'s real
- *  `addSitePointer`, duplicated rather than imported for the same reason as {@link AdoptSiteDirInput}. */
-interface AddSitePointerLike {
-  (input: { siteDir: string; projectsPath: string; beforeAddedRows: BeforeAddedRows }, options?: SiteIdentityOptions): { siteDir: string; alreadyTracked: boolean; alreadyDismissed: boolean };
-}
+/** Limit adoption to the fields the host forwards; its repository root remains required. */
+type AdoptSiteDirInput = Pick<Parameters<typeof adoptSiteDir>[0],
+  "dir" | "statePath" | "name" | "adminPassword" | "cliMode" | "agentPluginTokens" | "onInitOutput"
+> & { repoRoot: string };
 
 /**
  * The full `deps` bag {@link registerSiteIpcHandlers} needs — every individual handler above takes
@@ -203,15 +150,13 @@ export interface ProjectIpcDeps<TCtx = unknown> {
   /** Jini's existing shutdown tracker: Quit must also await Stops removed from openSites. */
   pendingTeardowns?: { track(required: { promise: PromiseLike<unknown> }): Promise<void> };
   adoptSiteDir: (input: AdoptSiteDirInput) => Promise<string>;
-  addSitePointer: AddSitePointerLike;
+  addSitePointer: typeof addSitePointer;
   /** `site-archive-import.ts`'s real runner. */
   importSiteArchive: typeof import("./site-archive-import.ts").importSiteArchive;
   stopRunningImports: typeof import("./site-archive-import.ts").stopRunningImports;
   /** Injected for tests; defaults to `agent-plugin-tokens.ts`'s CLI-backed lister. */
   listTokenSignInPlugins?: (input: { repoRoot: string; cliMode?: "source" | "compiled" }) => Promise<TokenSignInPlugin[]>;
-  // `classifySiteDirSafely`'s verdicts, spelled out because `site-dir-store.ts` does not export its
-  // `SiteClassification`. The throwing `classifySiteDir` and the tests' fakes return a subset.
-  classifySiteDir: (input: { dir: string }) => "site" | "incomplete" | "empty" | "occupied" | "unreadable";
+  classifySiteDir: (input: { dir: string }) => ReturnType<typeof classifySiteDirSafely>;
   openSiteServer: (required: { siteDir: string; ctx: TCtx }) => Promise<unknown>;
   /**
    * `@jini-ai/sidecar/supervisor`'s store — which sites are mid-start or mid-stop right now, the fact
@@ -222,10 +167,10 @@ export interface ProjectIpcDeps<TCtx = unknown> {
    * reports the same two-valued `running`/`stopped` it always did, which is exactly right for a
    * test that is not exercising a transition.
    */
-  transitions?: SiteTransitionsLike;
+  transitions?: ChildTransitions;
   recordSiteClosed: (required: { registryDir: string; siteDir: string }, options?: { pid?: number }) => void;
-  readRegistry: (required: { registryDir: string }, optional?: {}) => { sites: RegistryRow[]; unreadable: string[] };
-  isLiveServeRow: (row: RegistryRow) => boolean;
+  readRegistry: (required: { registryDir: string }, optional?: {}) => { sites: SiteProcessRow[]; unreadable: string[] };
+  isLiveServeRow: (row: SiteProcessRow) => boolean;
   siteScanRoots: string[];
   /** Profile-bound, read fresh at boot and Rescan; optional for older hosts and handler fakes. */
   siteFolders?: SiteFoldersPort;

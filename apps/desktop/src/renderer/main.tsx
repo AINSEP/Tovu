@@ -8,8 +8,6 @@ import { TooltipLayer } from '@jini-ai/ui';
 import { mountRenderer } from '@jini-ai/ui/browser';
 import { UiKitProvider } from '@jini-ai/ui/react-kit';
 import { uiKit } from './jini-kits.js';
-import { ChatSurfacesProvider } from '@jini-ai/chat/react';
-import { chatSurfaces } from './jini-surfaces.js';
 import { App } from './App.js';
 import { installShellErrorReporting } from './product-telemetry.js';
 // Before `app.css`, whose `.sites-settings-dialog` rules override it. Imported here rather than in
@@ -26,9 +24,7 @@ mountRenderer({
   app: (
     <StrictMode>
       <UiKitProvider kit={uiKit}>
-        <ChatSurfacesProvider surfaces={chatSurfaces}>
-          <App />
-        </ChatSurfacesProvider>
+        <App />
         <TooltipLayer />
       </UiKitProvider>
     </StrictMode>

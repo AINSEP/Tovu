@@ -1,5 +1,6 @@
+import { renderHook } from './dom-hook-harness.js';
 /**
- * @file The hooks `App.hooks.ts` re-exports, rendered together THROUGH the barrel with no ports
+ * @file The desktop hook families, rendered together from their defining modules with no ports
  * injected, so every bridge lookup falls back to its real default (`runnerInventoryBridge`, i.e.
  * `window.tovuRunner`). Each family's own behaviour — fakes injected through its `getBridge`,
  * interval, timer and document ports — is tested beside it (`use-<thing>.hooks.render.test.ts`);
@@ -12,19 +13,15 @@ import { act } from 'react';
 import type { CreateSiteInput } from '../contracts/project.js';
 import type { WorkspaceChatEventMessage } from '../contracts/workspace-chat.js';
 import type { RunnerInventoryBridge } from './runner-api.js';
-import { renderHookWithView as renderHook, settle, site } from './app-hooks.test-support.js';
+import { settle, site } from './app-hooks.test-support.js';
 import { installDom } from './dom-hook-harness.js';
-import {
-  useProjectMutations,
-  useProjectTabs,
-  useRunnerConversations,
-  useRunnerNavigation,
-  useSectionNav,
-  useSiteRescan,
-  useSiteStart,
-  useSitesPolling,
-  useWorkspaceChatTransport,
-} from './App.hooks.js';
+import { useProjectMutations } from './use-project-mutations.hooks.js';
+import { useProjectTabs } from './use-project-tabs.hooks.js';
+import { useRunnerConversations } from './use-runner-conversations.hooks.js';
+import { useRunnerNavigation, useSectionNav } from './use-section-nav.hooks.js';
+import { useSiteRescan, useSitesPolling } from './use-sites-inventory.hooks.js';
+import { useSiteStart } from './use-site-start.hooks.js';
+import { useWorkspaceChatTransport } from './use-workspace-chat-transport.hooks.js';
 import { useWebviewLoadFailure } from '@jini-ai/ui/live-views';
 
 // Installed up front: the first assertion below reads the jsdom `window` before any render.
@@ -37,7 +34,7 @@ const INPUT: CreateSiteInput = { displayName: 'new', database: { kind: 'sqlite' 
 test('with the default lookup and no preload (`window.tovuRunner` unset) every bridge-reading hook stays inert', async (t) => {
   assert.equal((window as { tovuRunner?: unknown }).tovuRunner, undefined);
   const calls: string[] = [];
-  const hook = renderHook(t, () => {
+  const hook = renderHook({ t, useHook: () => {
     const polling = useSitesPolling();
     const rescan = useSiteRescan({ setProjects: polling.setProjects });
     const tabs = useProjectTabs();
@@ -52,7 +49,7 @@ test('with the default lookup and no preload (`window.tovuRunner` unset) every b
     const transport = useWorkspaceChatTransport();
     const conversations = useRunnerConversations();
     return { polling, rescan, mutations, start, load, transport, conversations };
-  });
+  } });
   await settle();
   const value = hook.current();
   assert.deepEqual([value.polling.projectsLoading, value.polling.projects], [false, []]);
@@ -85,7 +82,7 @@ test('workspace chat uses preload for run commands and file staging, and release
   Object.defineProperty(window, 'tovuRunner', { configurable: true, value: bridge });
   t.after(() => Reflect.deleteProperty(window, 'tovuRunner'));
 
-  const hook = renderHook(t, () => useWorkspaceChatTransport());
+  const hook = renderHook({ t, useHook: () => useWorkspaceChatTransport() });
   const { transport, uploadAttachments } = hook.current();
   assert.equal(listeners.size, 1);
   assert.ok(transport && uploadAttachments, 'the installed preload makes runs and uploads available');

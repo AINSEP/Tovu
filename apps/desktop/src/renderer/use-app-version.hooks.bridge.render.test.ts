@@ -1,3 +1,4 @@
+import { renderHook } from './dom-hook-harness.js';
 /**
  * @file `useAppVersion` rendered from its real module under jsdom, with the bridge injected through
  * its `bridge` option (owner 2026-10-09: version loading belongs in the hook, with DI fakes and no
@@ -8,7 +9,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { AppVersionBridge } from '@jini-ai/desktop-host/app-version';
-import { deferred, renderHookWithView as renderHook, settle } from './app-hooks.test-support.js';
+import { deferred, settle } from './app-hooks.test-support.js';
 import { useAppVersion } from './use-app-version.hooks.js';
 import { installDom } from './dom-hook-harness.js';
 import { ownerStoreBridge } from './runner-api.js';
@@ -16,7 +17,7 @@ import { ownerStoreBridge } from './runner-api.js';
 test('useAppVersion: reads the exact main-process version once and keeps it across re-renders', async (t) => {
   let reads = 0;
   const bridge = { getAppVersion: async () => { reads++; return '4.8.2-beta.5'; } };
-  const hook = renderHook(t, () => useAppVersion({}, { bridge }));
+  const hook = renderHook({ t, useHook: () => useAppVersion({}, { bridge }) });
   assert.deepEqual(hook.current(), { version: null, error: null });
   await settle();
   hook.rerender();
@@ -29,7 +30,7 @@ test('useAppVersion: a replacement bridge drops the old request\'s reply, and on
   const first = deferred<string>();
   const second = deferred<string>();
   let bridge: AppVersionBridge = { getAppVersion: () => first.promise };
-  const hook = renderHook(t, () => useAppVersion({}, { bridge }));
+  const hook = renderHook({ t, useHook: () => useAppVersion({}, { bridge }) });
   bridge = { getAppVersion: () => second.promise };
   hook.rerender();
   first.resolve('2.3.4');
@@ -45,13 +46,13 @@ test('useAppVersion: a replacement bridge drops the old request\'s reply, and on
 
 test('useAppVersion: a bridge that throws before returning a promise keeps its exact text as the error', async (t) => {
   const bridge = { getAppVersion: (): Promise<string> => { throw 'Version bridge disconnected'; } };
-  const hook = renderHook(t, () => useAppVersion({}, { bridge }));
+  const hook = renderHook({ t, useHook: () => useAppVersion({}, { bridge }) });
   await settle();
   assert.deepEqual(hook.current(), { version: null, error: 'Version bridge disconnected' });
 });
 
 test('useAppVersion: with no preload bridge at all the brand stays usable — no version and no error', async (t) => {
-  const hook = renderHook(t, () => useAppVersion({}));
+  const hook = renderHook({ t, useHook: () => useAppVersion({}) });
   await settle();
   assert.equal(window.tovuRunner, undefined, 'no preload in this test process');
   assert.deepEqual(hook.current(), { version: null, error: null });
@@ -74,7 +75,7 @@ test('the default app version lookup uses the runner preload, independently of s
     else Reflect.deleteProperty(window, 'tovuOwnerStore');
   });
   assert.equal(ownerStoreBridge(), owner);
-  const hook = renderHook(t, () => useAppVersion({}));
+  const hook = renderHook({ t, useHook: () => useAppVersion({}) });
   await settle();
   assert.deepEqual(hook.current(), { version: '6.9.1-dev', error: null });
   assert.deepEqual(requests, [[]]);

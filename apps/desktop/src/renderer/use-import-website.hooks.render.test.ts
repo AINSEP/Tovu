@@ -1,3 +1,4 @@
+import { renderHook } from './dom-hook-harness.js';
 import { FetchTimeoutError } from "@jini-ai/platform/fetch-with-timeout";
 /**
  * @file The Import page's live-address source and its helpers, from the real module under jsdom:
@@ -7,7 +8,7 @@ import { FetchTimeoutError } from "@jini-ai/platform/fetch-with-timeout";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { act } from 'react';
-import { renderHookWithView as renderHook, settle } from './app-hooks.test-support.js';
+import { settle } from './app-hooks.test-support.js';
 import { createOpenImported, createOpenImportPage, importPageError, useImportWebsite } from './use-import-website.hooks.js';
 import { copyableDetails } from '@jini-ai/ui/app-shell';
 import { site } from './app-render-harness.js';
@@ -15,7 +16,7 @@ import type { SiteAdminPage } from './import-site-entry.js';
 
 function setup(t: { after: (fn: () => void) => void }, createSite: (input: { displayName: string }) => Promise<ReturnType<typeof site> | undefined>) {
   const opened: Array<{ site: ReturnType<typeof site>; adminPage: SiteAdminPage }> = [];
-  const hook = renderHook(t, () => useImportWebsite({ createSite, openSite: (input) => { opened.push(input); }, onArchiveImported: () => {}, onFailureWhileClosed: () => {} }));
+  const hook = renderHook({ t, useHook: () => useImportWebsite({ createSite, openSite: (input) => { opened.push(input); }, onArchiveImported: () => {}, onFailureWhileClosed: () => {} }) });
   return { hook, opened };
 }
 
@@ -62,10 +63,10 @@ function archiveSetup(t: { after: (fn: () => void) => void }) {
     importSiteArchive: () => new Promise((resolve, reject) => { finish = resolve; fail = reject; }),
     cancelSiteImport: async () => { cancels.push(1); },
   };
-  const hook = renderHook(t, () => useImportWebsite(
+  const hook = renderHook({ t, useHook: () => useImportWebsite(
     { createSite: async () => undefined, openSite: () => {}, onArchiveImported: ({ site: made }, _options = {}) => { opened.push(made.id); }, onFailureWhileClosed: (toast) => { toasts.push(toast); } },
     { getBridge: () => bridge as never },
-  ));
+  ) });
   return { hook, opened, toasts, cancels, finish: (value: unknown) => finish(value), fail: (error: Error) => fail(error) };
 }
 
@@ -99,7 +100,7 @@ test('useImportWebsite: a failure after leaving the page reaches the person as a
 test('useImportWebsite: a live-address failure after leaving the page is also a toast', async (t) => {
   const toasts: Array<{ message: string }> = [];
   let refuse!: (error: Error) => void;
-  const hook = renderHook(t, () => useImportWebsite({ createSite: () => new Promise((_resolve, reject) => { refuse = reject; }), openSite: () => {}, onArchiveImported: () => {}, onFailureWhileClosed: (toast) => { toasts.push(toast); } }));
+  const hook = renderHook({ t, useHook: () => useImportWebsite({ createSite: () => new Promise((_resolve, reject) => { refuse = reject; }), openSite: () => {}, onArchiveImported: () => {}, onFailureWhileClosed: (toast) => { toasts.push(toast); } }) });
   act(() => hook.current().setAddress('example.com'));
   const close = hook.current().pageOpened();
   let run!: Promise<void>;
@@ -111,7 +112,7 @@ test('useImportWebsite: a live-address failure after leaving the page is also a 
 
 test('useImportWebsite: a bad address is said on the page: the person is looking at it', async (t) => {
   const toasts: unknown[] = [];
-  const hook = renderHook(t, () => useImportWebsite({ createSite: async () => undefined, openSite: () => {}, onArchiveImported: () => {}, onFailureWhileClosed: (toast) => { toasts.push(toast); } }));
+  const hook = renderHook({ t, useHook: () => useImportWebsite({ createSite: async () => undefined, openSite: () => {}, onArchiveImported: () => {}, onFailureWhileClosed: (toast) => { toasts.push(toast); } }) });
   act(() => hook.current().setAddress('not an address'));
   await act(async () => { await hook.current().importLive(); });
   assert.match(hook.current().failure?.message ?? '', /full website address/);
@@ -146,8 +147,8 @@ test('useImportWebsite: a site that finished as Cancel arrived still opens: it e
 
 test('useImportWebsite: Cancel against a preload with no stop call leaves the import running', async (t) => {
   let finish!: (value: unknown) => void;
-  const hook = renderHook(t, () => useImportWebsite({ createSite: async () => undefined, openSite: () => {}, onArchiveImported: () => {}, onFailureWhileClosed: () => {} },
-    { getBridge: () => ({ importSiteArchive: () => new Promise((resolve) => { finish = resolve; }) }) as never }));
+  const hook = renderHook({ t, useHook: () => useImportWebsite({ createSite: async () => undefined, openSite: () => {}, onArchiveImported: () => {}, onFailureWhileClosed: () => {} },
+    { getBridge: () => ({ importSiteArchive: () => new Promise((resolve) => { finish = resolve; }) }) as never }) });
   let run!: Promise<void>;
   act(() => { run = hook.current().importArchive({ file: '/a.zip' }); });
   await act(async () => { await hook.current().cancelArchive(); });
@@ -163,10 +164,10 @@ test('importPageError: the address error wins, else the folder error with its de
 });
 
 test('useImportWebsite: a changed .tovu.zip says it looks damaged and offers a fresh export, with the importer\'s own words in the details', async (t) => {
-  const hook = renderHook(t, () => useImportWebsite(
+  const hook = renderHook({ t, useHook: () => useImportWebsite(
     { createSite: async () => undefined, openSite: () => {}, onArchiveImported: () => {}, onFailureWhileClosed: () => {} },
     { getBridge: () => ({ importSiteArchive: async () => { throw new Error("Error invoking remote method 'runner:sites:import-archive': Error: ZIP size or SHA-256 mismatch."); } }) as never },
-  ));
+  ) });
   await act(async () => { await hook.current().importArchive({ file: '/Users/jo/x.tovu.zip' }); });
   const failure = hook.current().failure;
   assert.match(failure?.message ?? '', /damaged or changed/);
@@ -219,8 +220,8 @@ test('useImportWebsite: a failure with nothing to copy after leaving the page to
 });
 
 test('useImportWebsite: Cancel with no preload bridge at all changes nothing', async (t) => {
-  const hook = renderHook(t, () => useImportWebsite({ createSite: async () => undefined, openSite: () => {}, onArchiveImported: () => {}, onFailureWhileClosed: () => {} },
-    { getBridge: () => undefined }));
+  const hook = renderHook({ t, useHook: () => useImportWebsite({ createSite: async () => undefined, openSite: () => {}, onArchiveImported: () => {}, onFailureWhileClosed: () => {} },
+    { getBridge: () => undefined }) });
   await act(async () => { await hook.current().cancelArchive(); });
   assert.equal(hook.current().archiveRun, 'none');
   assert.equal(hook.current().importing, false);
@@ -228,8 +229,8 @@ test('useImportWebsite: Cancel with no preload bridge at all changes nothing', a
 });
 
 test('useImportWebsite: an archive with no import call on the preload says to update, and starts nothing', async (t) => {
-  const hook = renderHook(t, () => useImportWebsite({ createSite: async () => undefined, openSite: () => {}, onArchiveImported: () => {}, onFailureWhileClosed: () => {} },
-    { getBridge: () => ({}) as never }));
+  const hook = renderHook({ t, useHook: () => useImportWebsite({ createSite: async () => undefined, openSite: () => {}, onArchiveImported: () => {}, onFailureWhileClosed: () => {} },
+    { getBridge: () => ({}) as never }) });
   await act(async () => { await hook.current().importArchive({ file: '/a.zip' }); });
   assert.deepEqual(hook.current().failure, { message: "This version of the app can't import that. Update Tovu and try again.", details: '' });
   assert.equal(hook.current().importing, false);
@@ -238,9 +239,9 @@ test('useImportWebsite: an archive with no import call on the preload says to up
 
 test('useImportWebsite: a typed share link (.zip address) is imported as an archive, not made into a new site', async (t) => {
   const sources: unknown[] = [], made: string[] = [], imported: string[] = [];
-  const hook = renderHook(t, () => useImportWebsite(
+  const hook = renderHook({ t, useHook: () => useImportWebsite(
     { createSite: async ({ displayName }) => { made.push(displayName); return undefined; }, openSite: () => {}, onArchiveImported: ({ site: done }) => { imported.push(done.id); }, onFailureWhileClosed: () => {} },
-    { getBridge: () => ({ importSiteArchive: async (source: unknown) => { sources.push(source); return { ...site({ id: 'shared' }), warnings: [] }; } }) as never }));
+    { getBridge: () => ({ importSiteArchive: async (source: unknown) => { sources.push(source); return { ...site({ id: 'shared' }), warnings: [] }; } }) as never }) });
   act(() => hook.current().setAddress('https://share.example.test/s/site.tovu.zip'));
   await act(async () => { await hook.current().importLive(); });
   assert.deepEqual(sources, [{ url: 'https://share.example.test/s/site.tovu.zip' }]);

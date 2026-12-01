@@ -1,3 +1,4 @@
+import { renderHook } from './dom-hook-harness.js';
 /**
  * @file `useSitesPolling`, `useSiteRescan` and `useApplySiteRecord` rendered from their real module
  * under jsdom (`app-hooks.test-support.ts`), with the bridge lookup and the interval starter
@@ -8,14 +9,14 @@ import test from 'node:test';
 import { act, useState, type Dispatch, type SetStateAction } from 'react';
 import type { SiteRecord } from '../contracts/project.js';
 import type { RunnerInventoryBridge } from './runner-api.js';
-import { deferred, renderHookWithView as renderHook, settle, site } from './app-hooks.test-support.js';
+import { deferred, settle, site } from './app-hooks.test-support.js';
 import { useApplySiteRecord, useSiteRescan, useSitesPolling } from './use-sites-inventory.hooks.js';
 
 // ── useSitesPolling ──────────────────────────────────────────────────────────────────────────────
 
 test('useSitesPolling: without a bridge it stops loading and never starts the interval', (t) => {
   let started = 0;
-  const hook = renderHook(t, () => useSitesPolling({}, { getBridge: () => undefined, startInterval: () => { started++; return () => {}; } }));
+  const hook = renderHook({ t, useHook: () => useSitesPolling({}, { getBridge: () => undefined, startInterval: () => { started++; return () => {}; } }) });
   assert.deepEqual({ ...hook.current(), setProjects: undefined }, { projects: [], setProjects: undefined, projectsLoading: false, loadError: null });
   assert.equal(started, 0);
 });
@@ -28,7 +29,7 @@ test('useSitesPolling: loads, re-polls on each tick, reports a failed poll, and 
   const startInterval = ({ tick, periodMs }: { tick: () => void; periodMs: number }) => { assert.equal(periodMs, 4000); ticks.push(tick); return () => { stopped++; }; };
   const getBridge = () => bridge;
   responses.push(Promise.resolve([site('a')]));
-  const hook = renderHook(t, () => useSitesPolling({}, { getBridge, startInterval }));
+  const hook = renderHook({ t, useHook: () => useSitesPolling({}, { getBridge, startInterval }) });
   assert.equal(hook.current().projectsLoading, true);
   assert.equal(ticks.length, 1);
   await settle();
@@ -60,7 +61,7 @@ test('useSitesPolling: a lookup that changes drops every result the previous one
   const stops: number[] = [];
   const startInterval = ({ tick }: { tick: () => void }) => { ticks.push(tick); const index = ticks.length; return () => stops.push(index); };
   let getBridge: () => { listSites: () => Promise<readonly SiteRecord[]> } = () => oldBridge;
-  const hook = renderHook(t, () => useSitesPolling({}, { getBridge, startInterval }));
+  const hook = renderHook({ t, useHook: () => useSitesPolling({}, { getBridge, startInterval }) });
   ticks[0]!();
   getBridge = () => newBridge;
   hook.rerender();
@@ -85,7 +86,7 @@ test('useSitesPolling: a poll that started before a local write is dropped, and 
   const getBridge = () => ({ listSites: () => responses.shift()! });
   let tick!: () => void;
   const startInterval = ({ tick: callback }: { tick: () => void }) => { tick = callback; return () => {}; };
-  const hook = renderHook(t, () => useSitesPolling({}, { getBridge, startInterval }));
+  const hook = renderHook({ t, useHook: () => useSitesPolling({}, { getBridge, startInterval }) });
   await settle();
   act(() => tick());
   act(() => hook.current().setProjects((current) => [...current, site('local')]));
@@ -109,7 +110,7 @@ test('useSiteRescan: applies the returned list at once and shows scanning only w
   // rescan that had already found their site — indistinguishable, to them, from the button not working.
   const pending = deferred<readonly SiteRecord[]>();
   const getBridge = () => ({ rescanSites: () => pending.promise });
-  const hook = renderHook(t, () => useRescanWithList(getBridge));
+  const hook = renderHook({ t, useHook: () => useRescanWithList(getBridge) });
   let done!: Promise<void>;
   act(() => { done = hook.current().rescan(); });
   assert.equal(hook.current().rescanning, true);
@@ -131,7 +132,7 @@ test('useSiteRescan: a failed scan keeps the grid, reports Error and non-Error r
     () => Promise.resolve([site('kept')]),
   ];
   const getBridge = () => ({ rescanSites: () => outcomes.shift()!() });
-  const hook = renderHook(t, () => useRescanWithList(getBridge));
+  const hook = renderHook({ t, useHook: () => useRescanWithList(getBridge) });
   await act(() => hook.current().rescan());
   assert.equal(hook.current().rescanError, 'scan root unreadable');
   assert.deepEqual(hook.current().projects.map((p) => p.id), ['kept']);
@@ -144,7 +145,7 @@ test('useSiteRescan: a failed scan keeps the grid, reports Error and non-Error r
 
 test('useSiteRescan: without a bridge the button does nothing at all', async (t) => {
   const getBridge = () => undefined;
-  const hook = renderHook(t, () => useRescanWithList(getBridge));
+  const hook = renderHook({ t, useHook: () => useRescanWithList(getBridge) });
   await act(() => hook.current().rescan());
   assert.deepEqual({ rescanning: hook.current().rescanning, rescanError: hook.current().rescanError }, { rescanning: false, rescanError: null });
   assert.deepEqual(hook.current().projects.map((p) => p.id), ['kept']);
@@ -161,7 +162,7 @@ function useProjectsWith<T>(initial: readonly SiteRecord[], useRest: (setProject
 // stop those four seconds are the whole problem — the card would go on saying `Running` after the
 // operator watched their stop succeed. The App-level wiring is `App.sites-home.render.test.ts`.
 test('useApplySiteRecord: replaces the matching row, merges a located site into one card, and drops unknown ids', (t) => {
-  const hook = renderHook(t, () => useProjectsWith([site('a'), site('b'), site('c')], (set) => ({ apply: useApplySiteRecord({ setProjects: set }) })));
+  const hook = renderHook({ t, useHook: () => useProjectsWith([site('a'), site('b'), site('c')], (set) => ({ apply: useApplySiteRecord({ setProjects: set }) })) });
   act(() => hook.current().apply(site('b', { status: 'running' })));
   assert.deepEqual(hook.current().projects.map((p) => `${p.id}:${p.status}`), ['a:stopped', 'b:running', 'c:stopped']);
   // A missing-folder card's Locate comes back under its NEW folder id and replaces the card at
@@ -174,7 +175,7 @@ test('useApplySiteRecord: replaces the matching row, merges a located site into 
 });
 
 test('useApplySiteRecord: keeps one stable callback per setter', (t) => {
-  const hook = renderHook(t, () => useProjectsWith([site('a')], (set) => ({ apply: useApplySiteRecord({ setProjects: set }) })));
+  const hook = renderHook({ t, useHook: () => useProjectsWith([site('a')], (set) => ({ apply: useApplySiteRecord({ setProjects: set }) })) });
   const first = hook.current().apply;
   hook.rerender();
   assert.equal(hook.current().apply, first);
@@ -182,7 +183,7 @@ test('useApplySiteRecord: keeps one stable callback per setter', (t) => {
 
 test('a late Locate result cannot remove the existing destination card after the source card disappears', (t) => {
   const destination = site('destination', { status: 'running' });
-  const hook = renderHook(t, () => useProjectsWith([destination, site('kept')], (set) => ({ apply: useApplySiteRecord({ setProjects: set }) })));
+  const hook = renderHook({ t, useHook: () => useProjectsWith([destination, site('kept')], (set) => ({ apply: useApplySiteRecord({ setProjects: set }) })) });
   act(() => hook.current().apply(site('destination', { displayName: 'stale locate' }), 'removed-source'));
   assert.deepEqual(hook.current().projects, [destination, site('kept')]);
 });

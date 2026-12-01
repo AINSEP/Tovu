@@ -2,12 +2,11 @@ import { navAvailability } from '../nav-availability.js';
 import { visibleSections, type RunnerSection, type RunnerSectionId } from '../../contracts/sections.js';
 import { SectionIcon } from '../icons.js';
 import type { ColorSchemePreference as ThemePreference } from '@jini-ai/ui/theme';
-import { navLinkClick } from '../App.hooks.js';
+import { navLinkClick } from '../use-section-nav.hooks.js';
 import { useAppVersion } from '../use-app-version.hooks.js';
 import { ResourcesChip } from '../ResourcesPanel.js';
 import type { useSiteStorageSettings } from '../use-site-storage-settings.hooks.js';
 import { SettingsControl } from './SettingsControl.js';
-import { StorageSheetLauncher, type StorageSheetSlot } from './StorageSheet.js';
 
 /**
  * Runner's own navigation, horizontal across the top.
@@ -27,7 +26,7 @@ export function TopNav({
   onThemeChange,
   onOpenAppearance,
   onSelectSection,
-  useSiteSettings, useAppVersionHook = useAppVersion, storageSheet,
+  useSiteSettings, useAppVersionHook = useAppVersion,
 }: {
   activeId: RunnerSectionId;
   onSitesHome: boolean;
@@ -37,8 +36,6 @@ export function TopNav({
   onOpenAppearance: () => void;
   onSelectSection: (id: RunnerSectionId) => void;
   useSiteSettings?: typeof useSiteStorageSettings; useAppVersionHook?: typeof useAppVersion;
-  /** P11 ST-18a.T Storage entry; absent (the dark default) means no entry is rendered. */
-  storageSheet?: StorageSheetSlot;
 }) {
   const { version, error } = useAppVersionHook({});
   return (
@@ -74,7 +71,6 @@ export function TopNav({
 
       <div className="topnav__tools">
         <ResourcesChip />
-        {storageSheet && <StorageSheetLauncher slot={storageSheet} />}
         <SettingsControl theme={theme} onThemeChange={onThemeChange} onOpenAppearance={onOpenAppearance} useSiteSettings={useSiteSettings} />
       </div>
     </nav>

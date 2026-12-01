@@ -5,7 +5,7 @@
 import { NumberStepper, useNumberStepper, type NumberSetting, type NumberStepperClassNames, type NumberStepperLabels } from '@jini-ai/ui/number-stepper';
 import { LIVE_SITE_VIEWS } from '../../contracts/site-view-preference.js';
 
-export const LOADED_SITES_TIP = 'Each loaded site stays in memory (~300 MB each). Higher = instant switching between sites, more memory. Other open tabs reload when you switch to them.';
+const LOADED_SITES_TIP = 'Each loaded site stays in memory (~300 MB each). Higher = instant switching between sites, more memory. Other open tabs reload when you switch to them.';
 
 const LOADED_SITES_LABELS: NumberStepperLabels = { decrease: 'Fewer loaded sites', increase: 'More loaded sites', field: 'Loaded sites', tip: LOADED_SITES_TIP };
 /** `app.css`'s `.stepper` rules style the control; `visually-hidden` keeps the tip for screen readers only. */

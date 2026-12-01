@@ -1,7 +1,6 @@
 /** Metadata-only Shared Keys state. Secrets are passed through once and never enter React state. */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { LegacyImportReport, OwnerStoreBridge, OwnerStoreEntry, OwnerStoreReply, SharedOAuthDisconnectReport } from '../contracts/owner-store.js';
-import { ownerStoreBridge } from './runner-api.js';
 
 const FAILED = 'Shared Keys could not finish the request. Refresh the key list and submit the secure form again. Details: OWNER_STORE_OPERATION_FAILED; secret values omitted.';
 
@@ -51,7 +50,7 @@ function successText({ reply }: { reply: Extract<OwnerStoreReply, { ok: true }> 
  * @complexity O(e) inventory memory for e entries; one bounded main-process request at a time.
  * @example useSharedKeys({ bridge: ownerStoreBridge({}) }, {})
  */
-export function useSharedKeys({ bridge = ownerStoreBridge({}) }: { bridge?: OwnerStoreBridge } = {}, _options = {}) {
+export function useSharedKeys({ bridge }: { bridge: OwnerStoreBridge | undefined }, _options = {}) {
   const [entries, setEntries] = useState<OwnerStoreEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);

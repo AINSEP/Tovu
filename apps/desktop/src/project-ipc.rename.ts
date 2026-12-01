@@ -2,7 +2,8 @@ import { duplicateSiteNameError } from "./site-name-policy.ts";
 import { siteNameError } from "./contracts/site-name.ts";
 import { readTrackedSites } from "./tracked-sites.ts";
 import { readDirectoryIdentity } from "@jini-ai/platform/fs";
-import { type SiteRow, type ProjectIpcDeps, type RenameSiteInput } from "./project-ipc.types.ts";
+import type { RenameSiteInput } from "./contracts/project.ts";
+import { type SiteRow, type ProjectIpcDeps } from "./project-ipc.types.ts";
 import { otherSiteNames, rememberSiteAlias, rememberSiteName } from "./project-ipc.catalog.ts";
 import { buildSiteRecord } from "./project-ipc.records.ts";
 import { SITE_IDENTITY_MARKER } from "./site-dir-store.ts";
@@ -84,7 +85,7 @@ function acceptedNewSiteName({ requestedName, siteDir, deps }: {
  *   every boot).
  * @complexity O(n) in the tracked-site count, for the row lookup.
  */
-export function handleRename(input: RenameSiteInput, deps: Pick<ProjectIpcDeps, "projectsPath" | "classifySiteDir" | "writeSiteName" | "openSites" | "readSiteName" | "repoRoot" | "readPreviewVersion" | "transitions" | "sharedSites" | "siteRuntime">) {
+export function handleRename(input: Partial<RenameSiteInput>, deps: Pick<ProjectIpcDeps, "projectsPath" | "classifySiteDir" | "writeSiteName" | "openSites" | "readSiteName" | "repoRoot" | "readPreviewVersion" | "transitions" | "sharedSites" | "siteRuntime">) {
   const id = input?.id;
   const row = readTrackedSites({ projectsPath: deps.projectsPath }).find((tracked) => tracked.siteDir === id);
   if (row === undefined) {

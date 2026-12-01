@@ -5,7 +5,8 @@ import { classifySiteDirSafely, SITE_IDENTITY_MARKER } from "./site-dir-store.ts
 import fsp from "node:fs/promises";
 import { PROJECT_NOT_OPEN_MESSAGE, type OpenSiteSurfaceInput } from "./contracts/project.ts";
 import { readTrackedSites } from "./tracked-sites.ts";
-import { type ProjectIpcDeps, type SiteTransitionsLike } from "./project-ipc.types.ts";
+import type { ChildTransitions } from "@jini-ai/sidecar/supervisor";
+import { type ProjectIpcDeps } from "./project-ipc.types.ts";
 import { buildSiteRecord, type SharedRunning } from "./project-ipc.records.ts";
 
 
@@ -204,7 +205,7 @@ async function stopSiteServer({ id, deps }: { id: string; deps: Pick<ProjectIpcD
  *
  * @complexity O(1) beyond `body`'s own cost.
  */
-function markTransition<T>({ transitions, siteDir, transition, body }: { transitions: SiteTransitionsLike | undefined; siteDir: string; transition: "starting" | "stopping"; body: () => Promise<T> }, _options = {}
+function markTransition<T>({ transitions, siteDir, transition, body }: { transitions: ChildTransitions | undefined; siteDir: string; transition: "starting" | "stopping"; body: () => Promise<T> }, _options = {}
 ): Promise<T> {
   return transitions === undefined ? body() : transitions.during({ key: siteDir, transition, body });
 }

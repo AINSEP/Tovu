@@ -13,7 +13,7 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { deriveSitesHomeView } from './App.hooks.js';
+import { deriveSitesHomeView } from './sites-home-view.js';
 import {
   COLLAPSE_KEY,
   chromeVisibility,

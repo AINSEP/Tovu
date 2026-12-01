@@ -7,7 +7,6 @@ import { cancel, createLifecycleApi, createSiteLifecycleCtx, manualStart, notePr
 import { registerIdleSiteSleepIpc } from "./site-view-preference.ts";
 import { readTrackedSites } from "./tracked-sites.ts";
 import { createDirectoryRelocationGate } from "@jini-ai/platform/fs";
-import { classifySiteDirSafely } from "./site-dir-store.ts";
 import { type ProjectIpcDeps, type ProjectSiteLifecycle, type SiteRow } from "./project-ipc.types.ts";
 import { handleStart, handleStop, handleOpenExternal } from "./project-ipc.server.ts";
 import { createSitePresence, type PresenceSender } from "@jini-ai/desktop-host/shell/site-presence";
@@ -124,10 +123,9 @@ export function registerSiteIpcHandlers<TCtx>(deps: ProjectIpcDeps<TCtx>, option
  */
 function registerSiteCrudHandlers<TCtx>({ deps, ctx }: { deps: ProjectIpcDeps<TCtx>; ctx: SiteLifecycleCtx<ProjectIpcDeps<TCtx>> }, _optional = {}): void {
   const states = ctx.states;
-  const classifySiteDir = deps.classifySiteDir ?? classifySiteDirSafely;
   const relocationGate = createDirectoryRelocationGate<SiteRow>({
     directoryOf: ({ row }) => row.siteDir,
-    classifyDirectory: ({ directory }) => classifySiteDir({ dir: directory }),
+    classifyDirectory: ({ directory }) => deps.classifySiteDir({ dir: directory }),
   });
   deps.ipcMain.handle(SITE_IPC_CHANNELS.list, () => handleList({ ...deps, siteRuntime: states, relocationGate }));
   deps.ipcMain.handle(SITE_IPC_CHANNELS.planNewDir, (_event, input) => ({

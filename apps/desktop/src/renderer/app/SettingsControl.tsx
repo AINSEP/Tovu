@@ -1,4 +1,3 @@
-import { navAvailability } from '../nav-availability.js';
 import { reportShellTelemetry } from '../product-telemetry.js';
 import { GearIcon, MenuIcon } from '../icons.js';
 import type { ColorSchemePreference as ThemePreference } from '@jini-ai/ui/theme';
@@ -41,11 +40,6 @@ export function SettingsControl({
   // Read while the menu is closed too, so the row opens on the saved number, never a flash of the default.
   const loadedSites = useLoadedSitesHook();
   const idleSiteSleep = useIdleSiteSleepHook();
-  // The menu used to share NavLink's temporary lock. Local sites settings now has a real
-  // shared-config owner, so Settings can open without unlocking unfinished section links.
-  // That lock is therefore permanently off: the gear passes `disabled: false` below and carries
-  // none of NavLink's `aria-disabled`/`tabIndex`/`--disabled` styling, which a constant `false`
-  // could never switch on.
   const { toggleOpen, chooseTheme, openAppearancePage } = settingsControlHandlers({
     disabled: false,
     setOpen,
@@ -63,7 +57,7 @@ export function SettingsControl({
         onClick={() => { reportShellTelemetry({ payload: { kind: 'action', id: 'open_settings' } }); toggleOpen(); }}
         aria-expanded={open}
         aria-haspopup="true"
-        {...navAvailability({ label: "Settings", disabled: false })}
+        data-tip="Settings"
         aria-label="Settings"
       >
         <GearIcon />

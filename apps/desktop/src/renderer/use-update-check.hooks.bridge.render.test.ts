@@ -1,3 +1,4 @@
+import { renderHook } from './dom-hook-harness.js';
 /**
  * @file `useUpdateCheck` rendered from its real module under jsdom, bridge injected (no module
  * mocks). The controller's own rules (one check at a time, `onDone` on success and failure) are
@@ -8,14 +9,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { act } from 'react';
-import { deferred, renderHookWithView as renderHook, settle } from './app-hooks.test-support.js';
+import { deferred, settle } from './app-hooks.test-support.js';
 import { installDom } from './dom-hook-harness.js';
 import type { RunnerInventoryBridge } from './runner-api.js';
 import { useUpdateCheck } from './use-update-check.hooks.js';
 
 test('useUpdateCheck: a preload without the method leaves the row unavailable and a click does nothing', async (t) => {
   let done = 0;
-  const hook = renderHook(t, () => useUpdateCheck({ onDone: () => { done++; } }, { bridge: {} }));
+  const hook = renderHook({ t, useHook: () => useUpdateCheck({ onDone: () => { done++; } }, { bridge: {} }) });
   assert.equal(hook.current().available, false);
   await act(() => hook.current().checkForUpdates());
   assert.equal(done, 0);
@@ -27,7 +28,7 @@ test('useUpdateCheck: reads Checking… until main answers, survives a re-render
   const bridge = { checkForUpdates: () => { calls++; return reply.promise; } };
   const done: string[] = [];
   let label = 'first';
-  const hook = renderHook(t, () => useUpdateCheck({ onDone: () => { done.push(label); } }, { bridge }));
+  const hook = renderHook({ t, useHook: () => useUpdateCheck({ onDone: () => { done.push(label); } }, { bridge }) });
   assert.deepEqual({ available: hook.current().available, checking: hook.current().checking }, { available: true, checking: false });
   let pending!: Promise<void>;
   act(() => { pending = hook.current().checkForUpdates(); });
@@ -48,7 +49,7 @@ test('useUpdateCheck: a broken IPC channel is logged with the desktop prefix and
   t.mock.method(console, 'error', (...args: unknown[]) => { logged.push(args); });
   let done = 0;
   const bridge = { checkForUpdates: async () => { throw new Error('channel closed'); } };
-  const hook = renderHook(t, () => useUpdateCheck({ onDone: () => { done++; } }, { bridge }));
+  const hook = renderHook({ t, useHook: () => useUpdateCheck({ onDone: () => { done++; } }, { bridge }) });
   await act(() => hook.current().checkForUpdates());
   await settle();
   assert.deepEqual(logged, [['[tovu-desktop] check for updates: channel closed']]);
@@ -66,7 +67,7 @@ test('the default preload binding checks for updates and closes the settings men
   Object.defineProperty(window, 'tovuRunner', { configurable: true, value: bridge });
   t.after(() => Reflect.deleteProperty(window, 'tovuRunner'));
 
-  const hook = renderHook(t, () => useUpdateCheck({ onDone: () => events.push('close') }));
+  const hook = renderHook({ t, useHook: () => useUpdateCheck({ onDone: () => events.push('close') }) });
   assert.equal(hook.current().available, true);
   let pending!: Promise<void>;
   act(() => { pending = hook.current().checkForUpdates(); });

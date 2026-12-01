@@ -6,7 +6,15 @@
  */
 import type { JSX } from 'react';
 import { IconFrame } from '@jini-ai/ui';
+import { sharedToolPath } from './tool-icons.js';
 import type { RunnerSectionId } from '../contracts/sections.js';
+
+const reloadPath = (
+  <>
+    <path d="M16.5 10a6.5 6.5 0 1 1-2-4.7" />
+    <path d="M17 2.5V6h-3.5" />
+  </>
+);
 
 const paths: Record<RunnerSectionId, JSX.Element> = {
   // Roof, walls, and a door. The previous version was a single closed outline with no door,
@@ -58,12 +66,7 @@ const paths: Record<RunnerSectionId, JSX.Element> = {
     </>
   ),
   activity: <path d="M2.5 10h3.2l2-5 3.2 10 2-5h4.6" />,
-  updates: (
-    <>
-      <path d="M16.5 10a6.5 6.5 0 1 1-2-4.7" />
-      <path d="M17 2.5V6h-3.5" />
-    </>
-  ),
+  updates: reloadPath,
   deploy: (
     <>
       <path d="M10 13V3.5" />
@@ -77,20 +80,9 @@ const paths: Record<RunnerSectionId, JSX.Element> = {
       <path d="M6.5 2.5h7" />
     </>
   ),
-  'api-keys': (
-    <>
-      <circle cx="7" cy="7" r="3.5" />
-      <path d="M9.5 9.5 17 17M13.5 14l-1.5 1.5M15.5 16l-1.5 1.5" />
-    </>
-  ),
+  'api-keys': <SharedToolPath kind="keys" />,
   // Sliders, not a gear: settings you set, rather than machinery.
-  settings: (
-    <>
-      <path d="M3 6h14M3 14h14" />
-      <circle cx="8" cy="6" r="2" />
-      <circle cx="13" cy="14" r="2" />
-    </>
-  ),
+  settings: <SharedToolPath kind="sliders" />,
   account: (
     <>
       <circle cx="10" cy="7" r="3.2" />
@@ -157,12 +149,7 @@ const navPaths: Record<NavIconKind, JSX.Element> = {
       <path d="M11 5.5l4.5 4.5-4.5 4.5" />
     </>
   ),
-  reload: (
-    <>
-      <path d="M16.5 10a6.5 6.5 0 1 1-2-4.7" />
-      <path d="M17 2.5V6h-3.5" />
-    </>
-  ),
+  reload: reloadPath,
 };
 
 /** Not keyed by `RunnerSectionId`, for the reason `GearIcon` is not: this is a project tab's
@@ -189,12 +176,7 @@ const menuPaths: Record<MenuIconKind, JSX.Element> = {
     </>
   ),
   // The Updates section's circular arrow, so "Check for updates…" reads as the same thing.
-  update: (
-    <>
-      <path d="M16.5 10a6.5 6.5 0 1 1-2-4.7" />
-      <path d="M17 2.5V6h-3.5" />
-    </>
-  ),
+  update: reloadPath,
   light: (
     <>
       <circle cx="10" cy="10" r="3.2" />
@@ -216,4 +198,8 @@ export function MenuIcon({ kind }: { kind: MenuIconKind }) {
       {menuPaths[kind]}
     </IconFrame>
   );
+}
+
+function SharedToolPath({ kind }: { kind: 'keys' | 'sliders' }, _options = {}) {
+  return sharedToolPath({ kind });
 }

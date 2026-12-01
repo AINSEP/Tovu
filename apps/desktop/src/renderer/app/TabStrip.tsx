@@ -80,30 +80,33 @@ export function TabStrip({
 
         {importTab && <ImportTabItem importTab={importTab} />}
 
-        {projects.map((project) => (
-          <span key={project.id} className={`tab ${project.id === activeTab ? 'is-active' : ''}`}>
-            <button
-              type="button"
-              role="tab"
-              className="tab__select"
-              aria-selected={project.id === activeTab}
-              tabIndex={tabIndex({ tabId: project.id }, {})}
-              onClick={() => onSelectTab(project.id)}
-            >
-              <span className={`tab__dot is-${project.status}`} aria-hidden="true" />
-              <span className="tab__label" title={project.displayName}>{project.displayName}</span>
-            </button>
-            <button
-              type="button"
-              className="tab__close"
-              tabIndex={tabIndex({ tabId: project.id }, {})}
-              onClick={() => onCloseTab(project.id)}
-              aria-label={`Close ${project.displayName}`}
-            >
-              <CloseIcon />
-            </button>
-          </span>
-        ))}
+        {projects.map((project) => {
+          const siteTabIndex = tabIndex({ tabId: project.id }, {});
+          return (
+            <span key={project.id} className={`tab ${project.id === activeTab ? 'is-active' : ''}`}>
+              <button
+                type="button"
+                role="tab"
+                className="tab__select"
+                aria-selected={project.id === activeTab}
+                tabIndex={siteTabIndex}
+                onClick={() => onSelectTab(project.id)}
+              >
+                <span className={`tab__dot is-${project.status}`} aria-hidden="true" />
+                <span className="tab__label" title={project.displayName}>{project.displayName}</span>
+              </button>
+              <button
+                type="button"
+                className="tab__close"
+                tabIndex={siteTabIndex}
+                onClick={() => onCloseTab(project.id)}
+                aria-label={`Close ${project.displayName}`}
+              >
+                <CloseIcon />
+              </button>
+            </span>
+          );
+        })}
       </div>
       {showArrows ? <button type="button" className="tabstrip-arrow" aria-label="Scroll tabs right" disabled={!overflow.right} onClick={scrollRight}>›</button> : null}
     </div>

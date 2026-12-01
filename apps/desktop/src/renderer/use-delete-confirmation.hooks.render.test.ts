@@ -1,3 +1,4 @@
+import { renderHook } from './dom-hook-harness.js';
 /**
  * @file `useDeleteConfirmation` rendered from its real module under jsdom. The first test drives
  * the default port (the jsdom `document`), moved from `App.hooks.render.test.ts`; the second injects
@@ -6,7 +7,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { act } from 'react';
-import { countingTarget, deferred, renderHookWithView as renderHook } from './app-hooks.test-support.js';
+import { countingTarget, deferred } from './app-hooks.test-support.js';
 import { installDom } from './dom-hook-harness.js';
 import { useDeleteConfirmation } from './use-delete-confirmation.hooks.js';
 
@@ -14,7 +15,7 @@ const window = installDom();
 
 test('useDeleteConfirmation: request, Escape cancels unless a delete is in flight, success clears, failure explains', async (t) => {
   const outcomes: Promise<void>[] = [];
-  const hook = renderHook(t, () => useDeleteConfirmation({ onDelete: () => outcomes.shift()! }));
+  const hook = renderHook({ t, useHook: () => useDeleteConfirmation({ onDelete: () => outcomes.shift()! }) });
   const escape = () => act(() => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' })); });
   act(() => hook.current().requestDelete({ id: 'a' }));
   assert.equal(hook.current().pendingId, 'a');
@@ -44,7 +45,7 @@ test('useDeleteConfirmation: request, Escape cancels unless a delete is in fligh
 });
 
 test('useDeleteConfirmation: an empty rejection falls back to the keep-your-card message', async (t) => {
-  const hook = renderHook(t, () => useDeleteConfirmation({ onDelete: () => Promise.reject(new Error('')) }));
+  const hook = renderHook({ t, useHook: () => useDeleteConfirmation({ onDelete: () => Promise.reject(new Error('')) }) });
   act(() => hook.current().requestDelete({ id: 'a' }));
   await act(() => hook.current().confirmDelete({ id: 'a' }));
   assert.equal(hook.current().deleteError, 'Could not delete this website. Its card has been kept so you can try again.');
@@ -52,7 +53,7 @@ test('useDeleteConfirmation: an empty rejection falls back to the keep-your-card
 
 test('useDeleteConfirmation: listens for Escape only while a card is pending, and releases it on cancel and unmount', (t) => {
   const doc = countingTarget<Pick<Document, 'addEventListener' | 'removeEventListener'>>();
-  const hook = renderHook(t, () => useDeleteConfirmation({ onDelete: async () => {} }, { doc: doc.port }));
+  const hook = renderHook({ t, useHook: () => useDeleteConfirmation({ onDelete: async () => {} }, { doc: doc.port }) });
   assert.equal(doc.live(), 0);
   act(() => hook.current().requestDelete({ id: 'a' }));
   assert.equal(doc.live(), 1);
