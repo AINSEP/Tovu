@@ -281,6 +281,8 @@ test("preflight refusal logs neither server secrets nor candidate text", async t
   await deps.chatHistory({ kind: "user", workspaceId: deps.workspaceId, userId: "member" }).create({ id: "canary-chat" });
   await deps.chatRunLedger.durable!.accept({ conversationId: "canary-chat", messageId: "canary-answer", runId: "canary-run", principalId: "member", workspaceId: deps.workspaceId,
     now: Date.now(), request: { contextRef: JSON.stringify({ prompt: "CANDIDATE_PROMPT_CANARY" }) } }, {});
+  // Finish plugin boot before recording warnings from the preflight requests.
+  await deps.pluginRuntimeReady;
   const warnings = t.mock.method(console, "warn", () => undefined);
   const leak = () => Object.assign(new Error("tovu_ak_0123456789ab.SERVER_SECRET_CANARY CANDIDATE_PROMPT_CANARY"), { code: "EIO" });
   const app = express();
