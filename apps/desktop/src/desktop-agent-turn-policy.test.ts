@@ -8,6 +8,20 @@ import { bindDesktopTurnPolicy, resolveDesktopTurnAccess } from "./desktop-agent
 
 const local = { hosted: false, nativeToolsRestricted: false, labels: [] };
 
+test("desktop scope snapshots preserve no-site context and isolate both site fields from later edits", () => {
+  const policy = bindDesktopTurnPolicy({
+    hostEnv: {}, resolveSignals: () => local,
+    readLoginShellEnvironment: async () => assert.fail("snapshotting must not read the login environment"),
+  });
+  assert.equal(policy.snapshotScope({ scope: null }), null);
+  const scope = { siteDir: "/sites/original", name: "Original" };
+  const snapshot = policy.snapshotScope({ scope });
+  assert.notEqual(snapshot, scope);
+  scope.siteDir = "/sites/replacement";
+  scope.name = "Replacement";
+  assert.deepEqual(snapshot, { siteDir: "/sites/original", name: "Original" });
+});
+
 function readAccess(
   input: Pick<Parameters<typeof resolveDesktopTurnAccess>[0], "addressee" | "hostEnv"> &
     Partial<Pick<Parameters<typeof resolveDesktopTurnAccess>[0], "agentId" | "hostSignals">>,

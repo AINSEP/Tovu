@@ -5,6 +5,7 @@ import { useInvalidate } from "@jini-ai/ui/fetch-query";
 import { STATIC_EXPORT_OPTIONS_KEY } from "../hooks/use-static-export-selection.hooks";
 import { useStaticExportSelection } from "../hooks/use-static-export-selection.hooks";
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { useLayoutEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
@@ -33,6 +34,26 @@ function wrapper({ children }: { children: React.ReactNode }) {
 }
 
 const t = (key: string): string => key;
+
+it("preserves a consumer's theme choice made as the roster arrives before default selection", async () => {
+  const port = createFakeSiteTransferPort({ staticExportOptions: async () => ({
+    activeThemeId: "active", themes: [{ themeId: "active", name: "Active" }, { themeId: "chosen", name: "Chosen" }],
+  }) });
+  const { result } = renderHook(() => {
+    const selection = useStaticExportSelection({ port, t });
+    // A consumer can restore its preferred choice on layout, before the hook's passive defaults.
+    useLayoutEffect(() => {
+      if (selection.staticThemes) selection.toggleStaticTheme({ themeId: "chosen" });
+    }, [selection.staticThemes]);
+    return selection;
+  }, { wrapper });
+  await waitFor(() => expect(result.current.selectedThemeIds).toEqual(["chosen"]));
+  expect(result.current.staticExportReady).toBe(true);
+  act(() => result.current.toggleStaticTheme({ themeId: "active" }));
+  expect(result.current.selectedThemeIds).toEqual(["chosen", "active"]);
+  act(() => result.current.toggleStaticTheme({ themeId: "chosen" }));
+  expect(result.current.selectedThemeIds).toEqual(["active"]);
+});
 
 it("discards a late password response when its export is revoked", async () => {
   let reveal!: (value: { password: string }) => void;

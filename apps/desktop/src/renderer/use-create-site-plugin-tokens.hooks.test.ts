@@ -9,6 +9,12 @@ import assert from 'node:assert/strict';
 
 import { createdTokensNote } from './use-create-site-plugin-tokens.hooks.js';
 
+test('createdTokensNote omits the connection notice when init reports no plugin ids', () => {
+  for (const status of ['saved', 'failed'] as const) {
+    assert.equal(createdTokensNote({ record: { agentPluginTokens: { status, pluginIds: [] } } }, {}), null);
+  }
+});
+
 test('createdTokensNote: saved says it connects on first start; failed says to ask the assistant; none is null', () => {
   assert.equal(
     createdTokensNote({ record: { agentPluginTokens: { status: 'saved', pluginIds: ['supabase'] } } }),

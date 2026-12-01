@@ -10,6 +10,7 @@ import type { TestContext } from "node:test";
 import { createSitesWorkspace, attachRunningSite, shareSiteDirectories } from "./shared-sites.ts";
 import { createSiteFolders } from "./site-folders.ts";
 import { SITE_IPC_CHANNELS, registerSiteIpcHandlers } from "./project-ipc.ts";
+import { rescanSites } from "./project-ipc.catalog.ts";
 import type { ProjectIpcDeps } from "./project-ipc.types.ts";
 import { sitesFilePath, trackSite, readTrackedSites, readProjectsFile } from "./tracked-sites.ts";
 import { classifySiteDirSafely, SITE_IDENTITY_MARKER } from "./site-dir-store.ts";
@@ -430,6 +431,51 @@ test("deskfx S3: picker admission scans proposed aggregate roots before saving, 
   f.pickedFolders.push(added);
   const saved = await f.invoke({ channel: SITE_IPC_CHANNELS.addFolder });
   assert.deepEqual(saved.extraRoots, [added]);
+});
+
+test("legacy folder admission validates locally, persists the chosen root and discovers its stopped site", async (t) => {
+  const f = fixture({ t });
+  f.deps.siteFolders = createSiteFolders({ statePath: f.deps.statePath, defaultRoots: f.deps.siteScanRoots });
+  const added = path.join(f.root, "extra", "sites");
+  fs.mkdirSync(added, { recursive: true });
+  const original = f.site({ name: "local-discovery" });
+  const siteDir = path.join(added, "local-discovery");
+  fs.renameSync(original, siteDir);
+  f.pickedFolders.push(added);
+  const saved = await f.invoke({ channel: SITE_IPC_CHANNELS.addFolder });
+  assert.deepEqual(saved.extraRoots, [added]);
+  assert.deepEqual(createSiteFolders({ statePath: f.deps.statePath, defaultRoots: [] }).read({}).extraRoots, [added]);
+  const records = await rescanSites(f.deps);
+  assert.deepEqual(records.map(row => ({ id: row.id, status: row.status })), [{ id: siteDir, status: "stopped" }]);
+  assert.equal(f.openSites.size, 0);
+});
+
+test("local discovery uses the shared workspace home boundary before examining or adopting candidates", async (t) => {
+  const f = sharedFixture({ t });
+  f.site({ name: "must-not-scan" });
+  f.deps.siteFolders = undefined;
+  f.deps.siteScanRoots = [f.workspace.homeDir];
+  const examined: string[] = [];
+  f.deps.classifySiteDir = ({ dir }) => { examined.push(dir); return classifySiteDirSafely({ dir }); };
+  await assert.rejects(rescanSites(f.deps), {
+    name: "Error", message: `Sites folder is too broad: ${f.workspace.homeDir}. Choose a specific folder containing your Tovu websites.`,
+  });
+  assert.deepEqual(examined, []);
+  assert.deepEqual(readTrackedSites({ projectsPath: f.deps.projectsPath }), []);
+});
+
+test("local folder admission uses the shared home boundary before classification or a settings write", async (t) => {
+  const f = sharedFixture({ t });
+  const before = f.workspace.config({});
+  const examined: string[] = [];
+  f.deps.classifySiteDir = ({ dir }) => { examined.push(dir); return classifySiteDirSafely({ dir }); };
+  f.pickedFolders.push(f.workspace.homeDir);
+  await assert.rejects(() => f.invoke({ channel: SITE_IPC_CHANNELS.addFolder }), {
+    name: "Error", message: `Sites folder is too broad: ${f.workspace.homeDir}. Choose a specific folder containing your Tovu websites.`,
+  });
+  assert.deepEqual(examined, [], "the settings adapter's later guard must not mask an unsafe discovery pass");
+  assert.deepEqual(f.workspace.config({}), before);
+  assert.deepEqual(f.deps.siteFolders!.read({}).extraRoots, []);
 });
 
 test("deskfx NIT: consecutive polls preserve createdAt and report each invalid catalog row once", (t) => {

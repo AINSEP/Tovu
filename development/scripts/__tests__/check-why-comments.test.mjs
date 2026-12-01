@@ -5,10 +5,24 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { extractComments } from '../check-why-comments-lexer.mjs';
-import { classifyBlock, normalizeText, parseDebt, parseDiff } from '../check-why-comments-lib.mjs';
+import { classifyBlock, containment, normalizeText, parseDebt, parseDiff } from '../check-why-comments-lib.mjs';
 import { runCli } from '../check-why-comments.mjs';
 
 const WHY = '// We retry once because the upstream drops the first connection after a deploy.';
+
+test('punctuation cannot turn a short comment into a protected explanation', () => {
+  assert.deepEqual(classifyBlock('// Retry once !!! ???'), { skip: 'label' });
+  const explanation = classifyBlock('// Retry once !!! because upstream disconnects');
+  assert.equal(explanation.normalized, 'retry once !!! because upstream disconnects');
+  assert.match(explanation.id, /^[0-9a-f]{12}$/);
+});
+
+test('containment ignores punctuation tokens and has no overlap without a three-word run', () => {
+  const pool = new Set(['retry once because', 'once because upstream']);
+  assert.equal(containment('retry once !!! because upstream disconnects', pool), 2 / 3);
+  assert.equal(containment('retry once', pool), 0);
+  assert.equal(containment('!!! ???', pool), 0);
+});
 const PROFILE = { corpusExclude: /^cloud-results\//, debt: 'debt.json', siblings: [], command: 'npm run check:why-comments' };
 
 function git(cwd, ...args) {

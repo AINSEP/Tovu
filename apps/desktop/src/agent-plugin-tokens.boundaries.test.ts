@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
+import { EventEmitter } from 'node:events';
 import { assertTokensCanReachFolder, cleanCreateTokens, initTokenOptions, listTokenSignInPlugins, parseCreatedTokensLine,
   withCreatedTokens, type ListSpawnFn } from './agent-plugin-tokens.ts';
 
@@ -117,4 +118,37 @@ test('listTokenSignInPlugins: a non-zero exit fails with the trimmed stderr, and
   const { spawnFn } = fakeSpawn({ code: 2, stderr: '  boom  \n' });
   await assert.rejects(listTokenSignInPlugins({ repoRoot: fakeRepoRoot(t), baseEnv: {}, spawnFn }), { message: 'tovu agent-plugins token-sign-in failed: boom' });
   assert.deepEqual(scratchDirs(), []);
+});
+
+test('listTokenSignInPlugins refuses a signal-terminated CLI even when stdout contains a valid roster', async t => {
+  const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough() });
+  let scratch: string | undefined;
+  const spawnFn: ListSpawnFn = (_command, _args, options) => {
+    scratch = options.env?.TOVU_SITE_DIR;
+    setImmediate(() => {
+      child.stdout.end('{"plugins":[{"pluginId":"github","displayName":"GitHub","helpUrl":"https://github.com/tokens"}]}');
+      child.stderr.end('  terminated by signal  \n');
+      child.emit('exit', null, 'SIGTERM');
+    });
+    return child;
+  };
+  await assert.rejects(listTokenSignInPlugins({ repoRoot: fakeRepoRoot(t), baseEnv: {}, spawnFn }), {
+    name: 'Error', message: 'tovu agent-plugins token-sign-in failed: terminated by signal',
+  });
+  assert.ok(scratch);
+  assert.equal(fs.existsSync(scratch), false, 'the failed CLI must not leave its scratch site on disk');
+});
+
+test('listTokenSignInPlugins propagates a child startup error and removes its scratch site', async t => {
+  const failure = new Error('ENOENT: token-sign-in executable missing');
+  const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough() });
+  let scratch: string | undefined;
+  const spawnFn: ListSpawnFn = (_command, _args, options) => {
+    scratch = options.env?.TOVU_SITE_DIR;
+    setImmediate(() => child.emit('error', failure));
+    return child;
+  };
+  await assert.rejects(listTokenSignInPlugins({ repoRoot: fakeRepoRoot(t), baseEnv: {}, spawnFn }), error => error === failure);
+  assert.ok(scratch);
+  assert.equal(fs.existsSync(scratch), false, 'startup failure must clean up the temporary site too');
 });
