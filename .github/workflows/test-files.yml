@@ -1,0 +1,80 @@
+name: Test selected files
+run-name: 'Test ${{ inputs.target_ref }}: ${{ inputs.files }}'
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: Branch or SHA to test
+        required: true
+        type: string
+      files:
+        description: Space-separated test file paths
+        required: true
+        type: string
+
+permissions: { contents: read }
+
+# Each dispatch runs independently, including simultaneous runs against the same ref.
+jobs:
+  root-tests:
+    name: Selected root tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Keep setup in sync with the Root tests job in test-branch.yml.
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: postgres, POSTGRES_PASSWORD: postgres, POSTGRES_DB: postgres }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/site-chat/package-lock.json
+      - name: Install root dependencies (website-only, as nightly)
+        run: node development/scripts/install-without-desktop.mjs ci
+      - name: Build packages/sdk
+        run: npm run build --workspace=packages/sdk
+      - name: Install site-chat dependencies
+        run: npm ci --prefix apps/site-chat
+      - name: Headless Chromium for the layout tests
+        run: npx --no-install playwright install --with-deps --only-shell chromium
+      - name: Commerce test database
+        run: psql postgresql://postgres:postgres@localhost:5432/postgres -c 'CREATE DATABASE commerce_test'
+      - name: Video preview binaries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y coreutils ffmpeg
+      - name: Test selected files
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          TEST_CONCURRENCY: 2
+          COMMERCE_PG_URL: postgresql://postgres:postgres@localhost:5432/commerce_test
+          TSX_TSCONFIG_PATH: apps/site-chat/tsconfig.json
+          TEST_FILES: ${{ inputs.files }}
+        shell: bash
+        run: |
+          read -r -a test_files <<< "$TEST_FILES"
+          if (( ${#test_files[@]} == 0 )); then
+            echo 'Supply at least one test file.' >&2
+            exit 1
+          fi
+          node --import tsx --import ./development/test-support/composed-bundle-env.ts \
+            --test --experimental-test-module-mocks \
+            ${TEST_CONCURRENCY:+--test-concurrency=$TEST_CONCURRENCY} \
+            -- "${test_files[@]}"
