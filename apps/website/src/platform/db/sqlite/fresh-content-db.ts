@@ -78,7 +78,7 @@ export function bootstrapFreshContentDb(
     ...freshBaselineOperations({ client }),
     ...freshSubmissionOperations({ client }),
     ...freshVaultOperations({ client }),
-    ...freshContentOperations({ client }),
+    ...freshContentOperations({}),
     ...freshSiteOperations({ client }),
   };
   if (migrations.length !== Object.keys(operations).length ||
@@ -113,24 +113,20 @@ function freshBaselineOperations({ client }: { client: ReturnType<typeof sqliteC
         record.run(entry.hash, entry.when);
       }
     },
-    "0001_post_search": () => {}, // SQLite FTS is already in the frozen baseline.
+    "0001_post_search": [], // SQLite FTS is already in the frozen baseline.
     "0002_drop_empty_legacy_chat_tables": () => {
       for (const table of ["ai_chats", "ai_chat_messages", "assistant_agent_sessions"]) {
         // The baseline creates no chat rows; any future seed must go through normal site boot.
         client.exec(`DROP TABLE "${table}"`);
       }
     },
-    "0003_coercion_json_as_json": () => {
-      client.exec("UPDATE setting_definitions SET coercion_json = json_quote(coercion_json) WHERE coercion_json IS NOT NULL AND json_valid(coercion_json) = 0");
-    },
+    "0003_coercion_json_as_json": ["UPDATE setting_definitions SET coercion_json = json_quote(coercion_json) WHERE coercion_json IS NOT NULL AND json_valid(coercion_json) = 0"],
     "0004_drop_unused_deployment_tables": () => {
       for (const table of ["deployment_run_events", "deployment_runs", "deployment_targets", "releases", "deployment_environments"]) {
         client.exec(`DROP TABLE IF EXISTS "${table}"`);
       }
     },
-    "0005_media_createdby": () => {
-      client.exec("ALTER TABLE media ADD COLUMN created_by text");
-    }
+    "0005_media_createdby": ["ALTER TABLE media ADD COLUMN created_by text"]
   };
 }
 
@@ -173,18 +169,15 @@ function freshSubmissionOperations({ client }: { client: ReturnType<typeof sqlit
       client.exec(`CREATE INDEX publish_backstop_log_workspace_at ON publish_backstop_log(workspace_id, at)`);
       client.exec(`CREATE INDEX publish_backstop_log_run ON publish_backstop_log(workspace_id, run_id)`);
     },
-    "0008_posts_publish_at_featured_media": () => {
-      client.exec("ALTER TABLE posts ADD COLUMN publish_at text");
-      client.exec("ALTER TABLE posts ADD COLUMN featured_media_id text");
-    },
+    "0008_posts_publish_at_featured_media": ["ALTER TABLE posts ADD COLUMN publish_at text", "ALTER TABLE posts ADD COLUMN featured_media_id text"],
     "0009_posts_author": POSTS_AUTHOR_SQLITE_STATEMENTS
   };
 }
 
 function freshVaultOperations({ client }: { client: ReturnType<typeof sqliteClientOf> }, _optional = {}): Readonly<Record<string, FreshOperation>> {
   return {
-    "0010_members_credentials_revoked_at": () => client.exec(MEMBERS_CREDENTIALS_REVOKED_AT_SQL),
-    "0011_archive_legacy_commerce": () => {}, // Fresh baseline has no commerce rows to preserve.
+    "0010_members_credentials_revoked_at": [MEMBERS_CREDENTIALS_REVOKED_AT_SQL],
+    "0011_archive_legacy_commerce": [], // Fresh baseline has no commerce rows to preserve.
     "0011_drop_empty_core_commerce_tables": () => {
       // Fresh-only: the frozen chain seeds no commerce rows; upgrades use 0011's count guard.
       for (const table of CORE_COMMERCE_TABLES_IN_DROP_ORDER) client.exec(`DROP TABLE IF EXISTS "${table}"`);
@@ -201,27 +194,20 @@ function freshVaultOperations({ client }: { client: ReturnType<typeof sqliteClie
         client.exec(`DROP TABLE "${table}"`);
       }
     },
-    "0013_unify_vault_credentials": () => {
-      // Data-only conversion: the fresh chain seeds no credential rows and needs no new DDL.
-    },
+    "0013_unify_vault_credentials": [], // Data-only conversion; the fresh chain seeds no credentials.
     // Share fixed DDL with the new TS step; this fresh constructor never upgrades a live site.
     "0014_media_library": MEDIA_LIBRARY_STATEMENTS,
     "0015_document_blob_ownership": documentBlobOwnershipStatements({ dialect: "sqlite" }),
-    "0016_publish_destination_history": () => {
-      // Fresh-only copies: the applied migration sources are frozen; parity guards their DDL.
-      client.exec("ALTER TABLE publish_history ADD COLUMN credential_id text");
-      client.exec("ALTER TABLE publish_history ADD COLUMN config_fields_json text");
-    },
-    "0017_publish_history_kind": () => {
-      client.exec("ALTER TABLE publish_history ADD COLUMN kind text DEFAULT 'static'");
-    },
+    // Fresh-only copies: the applied migration sources are frozen; parity guards their DDL.
+    "0016_publish_destination_history": ["ALTER TABLE publish_history ADD COLUMN credential_id text", "ALTER TABLE publish_history ADD COLUMN config_fields_json text"],
+    "0017_publish_history_kind": ["ALTER TABLE publish_history ADD COLUMN kind text DEFAULT 'static'"],
     "0021_site_consent_revisions": SITE_CONSENT_REVISION_STATEMENTS,
-    "0022_workspace_mcp_cascade": () => client.exec(WORKSPACE_MCP_CASCADE_SQLITE),
+    "0022_workspace_mcp_cascade": [WORKSPACE_MCP_CASCADE_SQLITE],
     "0023_mail_ledgers": MAIL_LEDGERS_STATEMENTS
   };
 }
 
-function freshContentOperations({ client }: { client: ReturnType<typeof sqliteClientOf> }, _optional = {}): Readonly<Record<string, FreshOperation>> {
+function freshContentOperations(_required: Record<string, never>, _optional = {}): Readonly<Record<string, FreshOperation>> {
   return {
     "0024_domain_bindings": DOMAIN_BINDINGS_STATEMENTS,
     "0025_mail_feedback_processed": MAIL_FEEDBACK_PROCESSED_STATEMENTS,
@@ -231,14 +217,14 @@ function freshContentOperations({ client }: { client: ReturnType<typeof sqliteCl
     "0029_mail_activity_indexes": MAIL_ACTIVITY_INDEXES_STATEMENTS,
     "0031_mail_activity_retention": MAIL_ACTIVITY_RETENTION_STATEMENTS,
     "0030_mail_suppression_admin": MAIL_SUPPRESSION_ADMIN_STATEMENTS,
-    "0032_member_signup_email": () => client.exec(MEMBER_SIGNUP_EMAIL_SQL),
-    "0033_mail_activity_message": () => client.exec(MAIL_ACTIVITY_MESSAGE_SQL),
+    "0032_member_signup_email": [MEMBER_SIGNUP_EMAIL_SQL],
+    "0033_mail_activity_message": [MAIL_ACTIVITY_MESSAGE_SQL],
     "0034_member_auth": memberAuthStatements({ dialect: "sqlite" }),
     "0035_member_external_identities": MEMBER_EXTERNAL_IDENTITIES_STATEMENTS,
-    "0036_publish_history_config_jsonb": () => {}, // Postgres-only conversion; SQLite retains 0016's text column.
-    "0037_media_source_metadata": () => client.exec("ALTER TABLE media ADD COLUMN \"source_metadata_json\" text"),
-    "0038_newsletter_sending_index": () => client.exec(NEWSLETTER_SENDING_INDEX_SQL),
-    "0039_owner_recovery_codes": () => client.exec(OWNER_RECOVERY_CODES_SQL),
+    "0036_publish_history_config_jsonb": [], // Postgres-only conversion; SQLite retains 0016's text column.
+    "0037_media_source_metadata": ["ALTER TABLE media ADD COLUMN \"source_metadata_json\" text"],
+    "0038_newsletter_sending_index": [NEWSLETTER_SENDING_INDEX_SQL],
+    "0039_owner_recovery_codes": [OWNER_RECOVERY_CODES_SQL],
     "0040_owner_mfa": OWNER_MFA_SQL,
     "0041_owner_passkeys": OWNER_PASSKEYS_SQL
   };
