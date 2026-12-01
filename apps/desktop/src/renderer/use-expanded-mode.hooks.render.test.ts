@@ -1,3 +1,4 @@
+import { renderHook } from './dom-hook-harness.js';
 /**
  * @file `useExpandedMode` rendered from its real module under jsdom. The first test drives the
  * default port (the jsdom `window`), moved from `App.hooks.render.test.ts`; the second injects a
@@ -6,14 +7,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { act } from 'react';
-import { countingTarget, renderHookWithView as renderHook } from './app-hooks.test-support.js';
+import { countingTarget } from './app-hooks.test-support.js';
 import { installDom } from './dom-hook-harness.js';
 import { useExpandedMode, type KeydownTarget } from '@jini-ai/ui/app-shell';
 
 test('useExpandedMode: toggles, collapses on Escape only, and never outlives the workspace it immerses', (t) => {
   const window = installDom();
   let showSiteTab = true;
-  const hook = renderHook(t, () => useExpandedMode({ showSiteTab }));
+  const hook = renderHook({ t, useHook: () => useExpandedMode({ showSiteTab }) });
   const press = (key: string) => act(() => { window.dispatchEvent(new window.KeyboardEvent('keydown', { key })); });
   assert.equal(hook.current().expanded, false);
   act(() => hook.current().toggleExpanded());
@@ -31,7 +32,7 @@ test('useExpandedMode: toggles, collapses on Escape only, and never outlives the
 test('useExpandedMode: listens for Escape only while expanded, and releases the listener on collapse and unmount', (t) => {
   const keys = countingTarget<KeydownTarget>();
   let showSiteTab = true;
-  const hook = renderHook(t, () => useExpandedMode({ showSiteTab }, { target: keys.port }));
+  const hook = renderHook({ t, useHook: () => useExpandedMode({ showSiteTab }, { target: keys.port }) });
   assert.equal(keys.live(), 0, 'nothing to collapse, nothing listening');
   act(() => hook.current().toggleExpanded());
   assert.equal(keys.live(), 1);

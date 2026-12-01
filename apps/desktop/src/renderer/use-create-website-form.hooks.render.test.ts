@@ -1,3 +1,4 @@
+import { renderHook } from './dom-hook-harness.js';
 /**
  * @file `useCreateWebsiteForm` rendered from its real module under jsdom, with the two credential
  * inputs rendered from the hook's own refs so the read-then-wipe of each secret is observed on real
@@ -9,15 +10,15 @@ import test from 'node:test';
 import { act, createElement } from 'react';
 import type { CreateSiteInput } from '../contracts/project.js';
 import { SITE_NAME_ERROR } from '../contracts/site-name.js';
-import { deferred, renderHookWithView as renderHook, settle, type TestContext } from './app-hooks.test-support.js';
+import { deferred, settle, type TestContext } from './app-hooks.test-support.js';
 import type { RunnerInventoryBridge } from './runner-api.js';
 import { useCreateWebsiteForm } from './use-create-website-form.hooks.js';
 import { canSubmitRename, renameSubmission } from './use-site-rename.hooks.js';
 
 function formHarness(t: TestContext, onCreate: (input: CreateSiteInput) => Promise<void>, { withInputs = true } = {}) {
-  const hook = renderHook(t, () => useCreateWebsiteForm({ onCreate }), (form) => (withInputs ? createElement('div', null,
+  const hook = renderHook({ t, useHook: () => useCreateWebsiteForm({ onCreate }), view: (form) => (withInputs ? createElement('div', null,
     createElement('input', { id: 'supabase-key', ref: form.supabaseKeyRef }),
-    createElement('input', { id: 'custom-credential', ref: form.customCredentialRef })) : null));
+    createElement('input', { id: 'custom-credential', ref: form.customCredentialRef })) : null) });
   const submit = () => {
     let prevented = 0;
     act(() => { void hook.current().handleSubmit({ preventDefault: () => { prevented++; } } as never); });

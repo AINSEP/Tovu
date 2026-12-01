@@ -1,3 +1,4 @@
+import { renderHook } from './dom-hook-harness.js';
 /**
  * @file `useProjectMutations` rendered from its real module under jsdom, with the bridge lookup
  * injected and the other hooks' collaborators as spies. Moved from `App.hooks.render.test.ts` with
@@ -8,7 +9,7 @@ import test from 'node:test';
 import { act, useState, type Dispatch, type SetStateAction } from 'react';
 import type { CreatedSiteRecord, CreateSiteInput, SiteRecord } from '../contracts/project.js';
 import type { RunnerInventoryBridge } from './runner-api.js';
-import { deferred, renderHookWithView as renderHook, settle, site, type TestContext } from './app-hooks.test-support.js';
+import { deferred, settle, site, type TestContext } from './app-hooks.test-support.js';
 import { useProjectMutations } from './use-project-mutations.hooks.js';
 import { useSitesPolling } from './use-sites-inventory.hooks.js';
 
@@ -20,12 +21,12 @@ function useProjectsWith<T>(initial: readonly SiteRecord[], useRest: (setProject
 function mutationsHarness(t: TestContext, bridge: Pick<RunnerInventoryBridge, 'createSite' | 'deleteSite'> | undefined) {
   const calls: string[] = [];
   const getBridge = () => bridge;
-  const hook = renderHook(t, () => useProjectsWith([site('a'), site('b')], (setProjects, projects) => useProjectMutations({
+  const hook = renderHook({ t, useHook: () => useProjectsWith([site('a'), site('b')], (setProjects, projects) => useProjectMutations({
     setProjects, projects,
     closeProjectTab: ({ id }) => calls.push(`close:${id}`),
     stopCreating: () => calls.push('stop'),
     startCreating: () => calls.push('start'),
-  }, { getBridge })));
+  }, { getBridge })) });
   return { hook, calls };
 }
 
@@ -45,14 +46,14 @@ test('T18: a poll started before creation cannot erase the new site and its toke
   let tick!: () => void;
   let stopped = 0;
   const startInterval = ({ tick: callback }: { tick: () => void }) => { tick = callback; return () => { stopped++; }; };
-  const hook = renderHook(t, () => {
+  const hook = renderHook({ t, useHook: () => {
     const polling = useSitesPolling({}, { getBridge, startInterval });
     const mutations = useProjectMutations({
       projects: polling.projects, setProjects: polling.setProjects,
       closeProjectTab: () => {}, startCreating: () => {}, stopCreating: () => {},
     }, { getBridge });
     return { ...polling, ...mutations };
-  });
+  } });
   await settle();
   assert.deepEqual(hook.current().projects.map(project => project.id), ['a']);
   act(() => tick()); // The snapshot taken before creation is still in flight.
@@ -139,9 +140,9 @@ test('useProjectMutations: the ready notice is withdrawn once the site it names 
 
 test('useProjectMutations: a caller that passes no project list never has the notice withdrawn under it', async (t) => {
   const getBridge = () => ({ createSite: async () => CREATED, deleteSite: async () => {} });
-  const hook = renderHook(t, () => useProjectsWith([], (setProjects) => useProjectMutations({
+  const hook = renderHook({ t, useHook: () => useProjectsWith([], (setProjects) => useProjectMutations({
     setProjects, closeProjectTab: () => {}, stopCreating: () => {}, startCreating: () => {},
-  }, { getBridge })));
+  }, { getBridge })) });
   await act(() => hook.current().handleCreate(INPUT));
   await act(() => hook.current().handleDelete({ id: 'new' }));
   assert.equal(hook.current().lastCreated, CREATED, 'without `projects` there is nothing to check the notice against');
@@ -150,10 +151,10 @@ test('useProjectMutations: a caller that passes no project list never has the no
 test('useProjectMutations: the ready notice goes for good once its site starts; stopping again does not bring it back', async (t) => {
   const getBridge = () => ({ createSite: async () => CREATED, deleteSite: async () => {} });
   let setProjects!: Dispatch<SetStateAction<readonly SiteRecord[]>>;
-  const hook = renderHook(t, () => useProjectsWith([], (set, projects) => {
+  const hook = renderHook({ t, useHook: () => useProjectsWith([], (set, projects) => {
     setProjects = set;
     return useProjectMutations({ setProjects: set, projects, closeProjectTab: () => {}, stopCreating: () => {}, startCreating: () => {} }, { getBridge });
-  }));
+  }) });
   await act(() => hook.current().handleCreate(INPUT));
   assert.equal(hook.current().lastCreated, CREATED);
   act(() => setProjects([site('new', { status: 'starting' })]));
@@ -165,12 +166,12 @@ test('useProjectMutations: the ready notice goes for good once its site starts; 
 test('starting the newly created site clears its ready notice permanently without dropping its card', async (t) => {
   let setInventory!: Dispatch<SetStateAction<readonly SiteRecord[]>>;
   const getBridge = () => ({ createSite: async () => CREATED, deleteSite: async () => {} });
-  const hook = renderHook(t, () => useProjectsWith([site('other')], (setProjects, projects) => {
+  const hook = renderHook({ t, useHook: () => useProjectsWith([site('other')], (setProjects, projects) => {
     setInventory = setProjects;
     return useProjectMutations({
       setProjects, projects, closeProjectTab: () => {}, startCreating: () => {}, stopCreating: () => {},
     }, { getBridge });
-  }));
+  }) });
   await act(() => hook.current().handleCreate(INPUT));
   assert.equal(hook.current().lastCreated, CREATED);
   act(() => setInventory([site('other'), site('new', { status: 'running', port: 4173 })]));

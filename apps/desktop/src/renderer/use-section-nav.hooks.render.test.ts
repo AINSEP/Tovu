@@ -1,3 +1,4 @@
+import { renderHook } from './dom-hook-harness.js';
 /**
  * @file `useRunnerNavigation` and `useSectionNav` rendered from their real module under jsdom,
  * together with the real `useProjectTabs` whose setter they drive. The bridge lookup is injected.
@@ -8,7 +9,6 @@ import test from 'node:test';
 import { act } from 'react';
 import type { RunnerSectionId } from '../contracts/sections.js';
 import type { RunnerInventoryBridge } from './runner-api.js';
-import { renderHookWithView as renderHook } from './app-hooks.test-support.js';
 import { useProjectTabs } from './use-project-tabs.hooks.js';
 import { useRunnerNavigation, useSectionNav } from './use-section-nav.hooks.js';
 import { deriveSitesHomeView } from './sites-home-view.js';
@@ -23,7 +23,7 @@ function useNavigationShell(getBridge: () => Pick<RunnerInventoryBridge, 'onNavi
 test('useRunnerNavigation: an agent navigate moves the section and returns to the sites home tab, then detaches', (t) => {
   const listeners = new Set<(section: RunnerSectionId) => void>();
   const getBridge = () => ({ onNavigate: ({ listener }: { listener: (section: RunnerSectionId) => void }, _options = {}) => { listeners.add(listener); return () => listeners.delete(listener); } });
-  const hook = renderHook(t, () => useNavigationShell(getBridge));
+  const hook = renderHook({ t, useHook: () => useNavigationShell(getBridge) });
   act(() => hook.current().tabs.openProjectTab({ id: 'a' }));
   act(() => hook.current().nav.startCreating());
   assert.equal(listeners.size, 1);
@@ -38,19 +38,19 @@ test('useRunnerNavigation: an agent navigate moves the section and returns to th
 test('useRunnerNavigation: an agent navigate leaves the Appearance page open over the new section', (t) => {
   const listeners = new Set<(section: RunnerSectionId) => void>();
   const getBridge = () => ({ onNavigate: ({ listener }: { listener: (section: RunnerSectionId) => void }, _options = {}) => { listeners.add(listener); return () => listeners.delete(listener); } });
-  const hook = renderHook(t, () => useNavigationShell(getBridge));
+  const hook = renderHook({ t, useHook: () => useNavigationShell(getBridge) });
   act(() => hook.current().nav.openAppearance());
   act(() => { for (const listener of listeners) listener('agents' as RunnerSectionId); });
   assert.deepEqual([hook.current().nav.activeId, hook.current().nav.appearanceOpen], ['agents', true]);
 });
 
 test('useRunnerNavigation: without a bridge nothing subscribes and the nav stays put', (t) => {
-  const hook = renderHook(t, () => useNavigationShell(() => undefined));
+  const hook = renderHook({ t, useHook: () => useNavigationShell(() => undefined) });
   assert.equal(hook.current().nav.activeId, 'projects');
 });
 
 test('useSectionNav: a section click resets create, Appearance and the open tab; Appearance drops the tab', (t) => {
-  const hook = renderHook(t, () => useNavigationShell(() => undefined));
+  const hook = renderHook({ t, useHook: () => useNavigationShell(() => undefined) });
   act(() => hook.current().tabs.openProjectTab({ id: 'a' }));
   act(() => hook.current().nav.openAppearance());
   assert.equal(hook.current().nav.appearanceOpen, true);
@@ -71,7 +71,7 @@ test('useSectionNav: a section click resets create, Appearance and the open tab;
 });
 
 test('useSectionNav: Import is a tab: it comes forward from a site, hides behind All, and only Cancel, close or a section move closes it', (t) => {
-  const hook = renderHook(t, () => useNavigationShell(() => undefined));
+  const hook = renderHook({ t, useHook: () => useNavigationShell(() => undefined) });
   const state = () => ({ front: hook.current().nav.isImporting, open: hook.current().nav.importTabOpen, tab: hook.current().tabs.activeTab });
   act(() => hook.current().tabs.openProjectTab({ id: 'a' }));
   act(() => hook.current().nav.startImporting());
@@ -89,7 +89,7 @@ test('useSectionNav: Import is a tab: it comes forward from a site, hides behind
 });
 
 test('useSectionNav: Import comes to the front from Appearance or another section (the web admin hand-off lands there)', (t) => {
-  const hook = renderHook(t, () => useNavigationShell(() => undefined));
+  const hook = renderHook({ t, useHook: () => useNavigationShell(() => undefined) });
   const importShown = () => {
     const { nav, tabs } = hook.current();
     return deriveSitesHomeView({ activeId: nav.activeId, appearanceOpen: nav.appearanceOpen, activeTab: tabs.activeTab,

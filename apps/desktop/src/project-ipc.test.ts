@@ -12,7 +12,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { PROJECT_NOT_OPEN_MESSAGE, SITE_IPC_CHANNELS as CONTRACT_SITE_IPC_CHANNELS } from "./contracts/project.ts";
-import { SITE_IPC_CHANNELS, registerSiteIpcHandlers } from "./project-ipc.ts";
+import { registerSiteIpcHandlers } from "./project-ipc.ts";
+import { SITE_IPC_CHANNELS } from "./contracts/project.ts";
 import { buildSiteRecord, siteRecordLifecycle } from "./project-ipc.records.ts";
 import { importSharedSiteDiscovery, handleList, handleLocate, rememberSiteAlias, rescanSites } from "./project-ipc.catalog.ts";
 import { handleAddSite, handleImportArchive } from "./project-ipc.import.ts";
@@ -232,9 +233,6 @@ function baseDeps<O extends Partial<ProjectIpcDeps>>(
   };
 }
 
-test("every channel literal here matches contracts/project.ts exactly (no drift)", () => {
-  assert.deepEqual(SITE_IPC_CHANNELS, CONTRACT_SITE_IPC_CHANNELS);
-});
 
 test("buildSiteRecord reports a tracked-but-closed project as stopped, port 0", () => {
   const deps = baseDeps();

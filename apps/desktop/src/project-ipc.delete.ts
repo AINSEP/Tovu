@@ -6,7 +6,8 @@ import { removeDirectoryTree } from "@jini-ai/platform/fs";
 import { type OpenSiteEntry } from "./project-ipc.site-lifecycle.ts";
 import { SITE_ORIGIN, readTrackedSites, untrackSite } from "./tracked-sites.ts";
 import { mayEraseDirectory } from "@jini-ai/platform/fs";
-import { type ProjectIpcDeps, type RegistryRow } from "./project-ipc.types.ts";
+import type { SiteProcessRow } from "./site-child-registry.ts";
+import { type ProjectIpcDeps } from "./project-ipc.types.ts";
 import { SITE_IDENTITY_MARKER } from "./site-dir-store.ts";
 import { type SiteRetirementPort } from "./site-retirement.ts";
 import { type ErasedRetirementCandidate } from "@jini-ai/desktop-host/electron/partitions";
@@ -58,7 +59,7 @@ export function unreadableRegistryMessage({ unreadable }: { unreadable: string[]
  * @complexity O(n) in registry rows, times one `ps` call per row matching `siteDir` (in practice
  *   zero or one).
  */
-function liveForeignServers({ deps, siteDir, ownPid }: { deps: Pick<ProjectIpcDeps, "readRegistry" | "registryPath" | "isLiveServeRow">; siteDir: string; ownPid: number | undefined }, _options = {}): RegistryRow[] {
+function liveForeignServers({ deps, siteDir, ownPid }: { deps: Pick<ProjectIpcDeps, "readRegistry" | "registryPath" | "isLiveServeRow">; siteDir: string; ownPid: number | undefined }, _options = {}): SiteProcessRow[] {
   const registry = deps.readRegistry({ registryDir: deps.registryPath });
   if (registry.unreadable.length > 0) throw new Error(unreadableRegistryMessage({ unreadable: registry.unreadable }));
   return registry.sites.filter((row) => row.siteDir === siteDir && row.pid !== ownPid && deps.isLiveServeRow(row));

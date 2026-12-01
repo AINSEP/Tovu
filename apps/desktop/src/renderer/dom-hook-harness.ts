@@ -8,7 +8,7 @@
  * its own process, so the one jsdom installed per process never leaks between files.
  */
 import { createRequire } from 'node:module';
-import { act, createElement } from 'react';
+import { act, createElement, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 type JsdomWindow = Window & typeof globalThis;
@@ -39,10 +39,10 @@ export interface RenderedHook<T> {
  * Render `useHook` into its own root; `current()` is the value from the latest render.
  * @param required.t the test context, so the root is unmounted when the test ends.
  */
-export function renderHook<T>({ t, useHook }: { t: { after: (fn: () => void) => void }; useHook: () => T }, _options = {}): RenderedHook<T> {
+export function renderHook<T>({ t, useHook, view = () => null }: { t: { after: (fn: () => void) => void }; useHook: () => T; view?: (value: T) => ReactNode }, _options = {}): RenderedHook<T> {
   const window = installDom();
   let latest!: T;
-  function Probe() { latest = useHook(); return null; }
+  function Probe() { latest = useHook(); return view(latest); }
   const root = createRoot(window.document.body.appendChild(window.document.createElement('div')));
   let mounted = true;
   const unmount = () => { if (mounted) { mounted = false; act(() => root.unmount()); } };
