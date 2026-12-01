@@ -17,7 +17,8 @@ import { customCredentialsAgentToolCatalog } from '../agent-tools.js';
 import { catalog as tovuCopyCatalog, CREDENTIAL_COPY_TOOL_ID } from '../credential-copy-tool.js';
 import { createCredentialCopyRegistrations } from '@jini-ai/integrations/credentialed-http/tools';
 import type { CredentialCardIdentity, CredentialCopyToolHost, CustomCredentialToolHost } from '@jini-ai/integrations/credentialed-http/tools';
-import { createApiCredentialSaveHandlers, createCustomCredentialsRegistrations } from '../tool-registrations.js';
+import { createCredentialSaveHandlers, createCredentialToolRegistrations } from '@jini-ai/integrations/credentialed-http/tools';
+import { credentialToolTestInputs } from './credential-tool-inputs.support.js';
 import { tovuCredentialCardIdentity } from '../tovu-credential-card-identity.js';
 import { captureCard, credentialToolDeps, ctx, fakeProjectKeys, fixedExchanges, oldEntryHashes } from './extract-s8-c2p2-pins.support.js';
 
@@ -168,7 +169,7 @@ test('copy: the host\'s domain and catalog path name a catalog that drifted from
 test('custom credentials: a second host\'s read/write permissions and entity type gate the tools', async () => {
   const authorizeCalls: Record<string, unknown>[] = [];
   const deps = credentialToolDeps({ authorizeCalls });
-  const registrations = new Map(createCustomCredentialsRegistrations({ routeDeps: deps, surfaces: { surfaceExchanges: fixedExchanges('acme') }, host: acmeCredentialHost() })
+  const registrations = new Map(createCredentialToolRegistrations(credentialToolTestInputs({ routeDeps: deps, surfaces: { surfaceExchanges: fixedExchanges('acme') }, host: acmeCredentialHost() }))
     .map(registration => [registration.descriptor.id, registration]));
   await registrations.get('custom_credential_list')!.handler({ ...ctx('list'), input: {} }, {});
   // The unknown label is refused after the permission check, whichever way the refusal is reported.
@@ -179,14 +180,14 @@ test('custom credentials: a second host\'s read/write permissions and entity typ
 
 test('custom credentials: the host\'s domain and catalog path name a catalog that drifted from its handlers', () => {
   const host = acmeCredentialHost();
-  assert.throws(() => createCustomCredentialsRegistrations({ routeDeps: credentialToolDeps({ authorizeCalls: [] }), surfaces: { surfaceExchanges: fixedExchanges('acme') },
-    host: { ...host, vocabulary: { ...host.vocabulary, catalog: new Map() } } }), /acme-creds catalog has no entry named '[a-z_]+' — acme\/creds\/tools\.ts drifted/);
+  assert.throws(() => createCredentialToolRegistrations(credentialToolTestInputs({ routeDeps: credentialToolDeps({ authorizeCalls: [] }), surfaces: { surfaceExchanges: fixedExchanges('acme') },
+    host: { ...host, vocabulary: { ...host.vocabulary, catalog: new Map() } } })), /acme-creds catalog has no entry named '[a-z_]+' — acme\/creds\/tools\.ts drifted/);
 });
 
 test('create card: the second host\'s namespace, app and write permission are used; Tovu\'s are absent', async () => {
   const authorizeCalls: Record<string, unknown>[] = [];
   const exchanges = fixedExchanges('acme');
-  const { create } = createApiCredentialSaveHandlers({ routeDeps: credentialToolDeps({ authorizeCalls }), surfaces: { surfaceExchanges: exchanges }, host: acmeCredentialHost() });
+  const { create } = createCredentialSaveHandlers(credentialToolTestInputs({ routeDeps: credentialToolDeps({ authorizeCalls }), surfaces: { surfaceExchanges: exchanges }, host: acmeCredentialHost() }));
   const { emission, result } = await captureCard({ exchanges, exchangeId: 'acme-1', toolId: 'credential_save', invoke: emitSurface => create(ctx('create'), { emitSurface }) });
   const text = JSON.stringify(emission);
   assert.match(text, /ui:\/\/acme\/secret-card\/credential_save\/acme-1/);

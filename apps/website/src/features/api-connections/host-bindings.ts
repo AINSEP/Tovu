@@ -62,7 +62,6 @@ export interface ApiConnectionHostOptions {
 export function bindApiConnectionHost({ required, optional }: { required: ApiConnectionHostDeps; optional: ApiConnectionHostOptions }, _optional: Record<string, never> = {}) {
   const vault = createApiConnectionVault({ repo: required.vaultRepo, keyring: required.keyring, sealer: required.sealer, clock: required.clock, workspaceId: required.workspaceId });
   const records = createApiConnectionVaultRecordStore({ vault, workspaceId: required.workspaceId, clock: required.clock });
-  const createLimiter: ApiConnectionHostPorts['createLimiter'] = ({ profile, clock }) => createRateLimiter({ profile, clock });
   return {
     required: {
       workspaceId: required.workspaceId, clock: required.clock, oauthHttp: required.oauthHttp, oauth: apiConnectionOAuthCapabilities,
@@ -75,7 +74,7 @@ export function bindApiConnectionHost({ required, optional }: { required: ApiCon
       },
       appIdentity: { clientDisplayName: 'Tovu', softwareId: 'tovu' },
       byoCredentials: createByoCredentials({ credentials: { repo: required.customCredentialRepo, keyring: required.keyring, sealer: required.sealer } }),
-      createLimiter,
+      createLimiter: createRateLimiter,
       pluginState: createAgentPluginStateStore({ vault, workspaceId: required.workspaceId }),
       callbackInbox: createAdminSurfaceCallbackInbox({ now: () => required.clock.nowMs() }),
       callbackPath: API_CONNECTION_OAUTH_CALLBACK_PATH,

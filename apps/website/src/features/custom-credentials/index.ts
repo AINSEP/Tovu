@@ -3,7 +3,6 @@
  * `features/source-control/index.ts`).
  */
 export { allowedOriginsFor, type CustomCredentialProjectScope, type CustomCredentialScope, type CustomCredentialSetRecord, type CustomCredentialSetRepoPort, type CustomCredentialSummary, type CustomProviderConnectionInput } from "./types.js";
-export { CUSTOM_CREDENTIAL_CATEGORIES } from "@jini-ai/core/contracts/site/core-custom-credential-categories";
 
 export {
   createCustomCredential,
@@ -27,12 +26,10 @@ export {
 } from "./store.js";
 
 export { InMemoryCustomCredentialSetRepo } from "./repo.memory.js";
-export { customVaultScope } from "./vault-repo.js";
 export { type CredentialCopyToolDeps } from "./credential-copy-tool.js";
 
 export {
   ConsoleCredentialedRequestAuditLog,
-  InMemoryCredentialedRequestAuditLog,
   makeCredentialedRequest,
   resolveRequestTarget,
   verifyCustomCredential,

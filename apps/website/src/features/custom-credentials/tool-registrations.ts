@@ -54,7 +54,7 @@ import type { LoadSourceControlProviders } from "../source-control/provider-regi
 import { createCustomCredential, describeCredential, describeCredentialByLabel, listCustomCredentials, resolveCustomCredentialByLabel, updateCustomCredential } from "./store.js";
 import type { CustomCredentialSetRepoPort } from "./types.js";
 import { validateWriteFilesInput } from "@jini-ai/integrations/custom-credentials/write-files-validation";
-import type { CustomCredentialSecretCards, CustomCredentialToolHost, CustomCredentialToolPorts, CredentialToolOperations } from "@jini-ai/integrations/credentialed-http/tools";
+import type { CustomCredentialToolHost, CustomCredentialToolPorts, CredentialToolOperations } from "@jini-ai/integrations/credentialed-http/tools";
 import { tovuCredentialCardIdentity } from "./tovu-credential-card-identity.js";
 
 const MAKE_CREDENTIALED_REQUEST_TOOL_ID = "custom_credential_make_request";
@@ -160,18 +160,7 @@ export const customCredentialsDerivedRisk: DerivedRiskByToolId = new Map<string,
   // supports: no token field reachable, no re-seal, no external call at all (see this file's header,
   // "custom_credential_set_username", for the full reasoning this classification is drawn from).
   ["custom_credential_set_username", "mutates-durable-state"],
-  // -> updateCustomCredential's connection-replacing path, via the human's own form submission: a
-  // genuine Tovu-side DURABLE WRITE (a fresh sealed ciphertext) — the model-issued call itself performs
-  // no write at all (it only opens the exchange and waits), but the classification here describes what
-  // THIS TOOL ID can cause to happen, same convention every other entry in this map uses. No external
-  // call, ever — see this file's header, "custom_credential_set_token", for the full reasoning.
-
-  // -> createCustomCredential's insert path, via the human's own form submission: a genuine Tovu-side
-  // DURABLE WRITE (a brand-new row, sealed ciphertext) — the model-issued call itself performs no write
-  // at all (it only opens the exchange and waits, same as custom_credential_set_token above), but this
-  // classification describes what THIS TOOL ID can cause to happen, same convention every other entry
-  // in this map uses. No external call, ever — see this file's header, "custom_credential_create", for
-  // the full reasoning.
+  // Creation and rotation are registered through credential_save (credential-save-tool.ts).
 
   // planFileWrite reconnaissance followed by commitFiles mutates a third-party repository.
   // File creation/editing runs directly; provider plan validation and freshness checks still apply.
@@ -201,46 +190,16 @@ function reportRepositoryWriteFailure({ routeDeps, ...input }: { routeDeps: Cust
   failureLog(routeDeps)(`[custom-credentials] ${WRITE_FILES_TOOL_ID}: ${input.phase} failed code=${input.failure.code} detail=${input.failure.logDetail}`);
 }
 
-/** Bind API creation and rotation to their existing authorization, errors and sealed store.
- * @param required - Workspace dependencies and shared surface exchanges.
- * @returns Two internal adapters; neither is registered under a retired tool id.
- * @example createApiCredentialSaveHandlers({ routeDeps, surfaces, host });
- * @complexity O(1) binding; each adapter performs the existing bounded store operations.
- * @agent-note `host.vocabulary.permissions.write` is checked before any card opens or row resolves;
- *   `host.cardIdentity` names every card URI and app. The outcome replaces the same URI after the save.
- */
-export function createApiCredentialSaveHandlers({ routeDeps, surfaces, host }: { routeDeps: CustomCredentialsToolDeps; surfaces: AssistantSurfaceDeps; host: CustomCredentialToolHost }, _optional = {}): { create: ToolHandler; rotate: ToolHandler; pluginProvider: ToolHandler } {
-  return createApiCredentialSaveToolHandlers({ routeDeps, surfaces, host, ports: { credentialedRequest: bindCredentialedRequestPort({ deps: credentialedRequestDeps(routeDeps), operations: TOVU_CREDENTIALED_REQUEST_OPERATIONS, EgressRefusedError }) }, cards: { defineSecretCardTool, askThenReport } });
-}
-
-/**
- * The API credential save handlers over a host-supplied request port.
- * @agent-note A plugin card's key is probed ONLY through `ports.credentialedRequest.probe`, after the
- *   saved-origin check and before sealing; a refused or unreachable probe saves nothing. The key
- *   reaches the probe only from the human's card (browser → answer route → exchange → seal), never
- *   from model input.
- * @agent-note Key cards open only through `cards` (see `CustomCredentialSecretCards`), over
- *   `surfaces.surfaceExchanges` — the same store the answer route delivers to.
- * @complexity O(1) binding; each adapter performs the existing bounded store operations.
- */
-export function createApiCredentialSaveToolHandlers({ routeDeps, surfaces, host, ports, cards }: { routeDeps: CustomCredentialsToolDeps; surfaces: AssistantSurfaceDeps; host: CustomCredentialToolHost; ports: Pick<CustomCredentialToolPorts, "credentialedRequest">; cards: CustomCredentialSecretCards }, _optional = {}): { create: ToolHandler; rotate: ToolHandler; pluginProvider: ToolHandler } {
-  return createCredentialSaveHandlers({ routeDeps, surfaces, host, ports, cards, operations: bindTovuCredentialToolOperations({ routeDeps, surfaces }) });
-}
-
 /** Tovu's old entry: the same adapters, bound to Tovu's permissions and card identity.
  * @example buildApiCredentialSaveHandlers({ routeDeps, surfaces });
  */
 export function buildApiCredentialSaveHandlers({ routeDeps, surfaces }: { routeDeps: CustomCredentialsToolDeps; surfaces: AssistantSurfaceDeps }, _optional = {}): { create: ToolHandler; rotate: ToolHandler; pluginProvider: ToolHandler } {
-  return createApiCredentialSaveHandlers({ routeDeps, surfaces, host: TOVU_CUSTOM_CREDENTIAL_HOST });
+  return createCredentialSaveHandlers({ routeDeps, surfaces, host: TOVU_CUSTOM_CREDENTIAL_HOST,
+    ports: { credentialedRequest: bindCredentialedRequestPort({ deps: credentialedRequestDeps(routeDeps), operations: TOVU_CREDENTIALED_REQUEST_OPERATIONS, EgressRefusedError }) },
+    cards: { defineSecretCardTool, askThenReport },
+    operations: bindTovuCredentialToolOperations({ routeDeps, surfaces }) });
 }
 
-/**
- * Builds the custom-credential tools for any host.
- * @agent-note Every permission, domain, entity type, catalog path, metadata and card identity comes
- *   from `host`; there is no default. Permissions are checked before any resolve or decrypt; a
- *   request target resolves before any dialog; DELETE is held for the human and decrypts only after
- *   approval; a validated file write commits once, with the read-only plan, and an abort commits nothing.
- */
 /** The request dependencies Tovu's request-port binding closes over: the store's repo and sealer,
  *  the guarded client, the clock, the audit sink and the installed auth-scheme loader. */
 function credentialedRequestDeps(routeDeps: CustomCredentialsToolDeps): CredentialedRequestDeps {
@@ -263,21 +222,6 @@ function tovuCredentialToolPorts(routeDeps: CustomCredentialsToolDeps): CustomCr
   };
 }
 
-/** The registrations over a host's vocabulary and card identity, with Tovu's credential ports. */
-export function createCustomCredentialsRegistrations({ routeDeps, surfaces, host }: { routeDeps: CustomCredentialsToolDeps; surfaces: AssistantSurfaceDeps; host: CustomCredentialToolHost }, _optional = {}): ToolRegistration[] {
-  return createCustomCredentialsToolRegistrations({ routeDeps, surfaces, host, ports: tovuCredentialToolPorts(routeDeps) });
-}
-
-/**
- * The custom-credential tools over host-supplied credential ports.
- * @agent-note Requests, target resolution, verification and file writes go ONLY through
- *   `ports`; see `CustomCredentialToolPorts` for the ordering a binding must keep (target before
- *   decrypt, DELETE held for the human, one plan-bound commit on the same provider, abort → no commit).
- * @complexity O(t) registrations; each handler's cost is its port calls.
- */
-export function createCustomCredentialsToolRegistrations({ routeDeps, surfaces, host, ports }: { routeDeps: CustomCredentialsToolDeps; surfaces: AssistantSurfaceDeps; host: CustomCredentialToolHost; ports: CustomCredentialToolPorts }, _optional = {}): ToolRegistration[] {
-  return createCredentialToolRegistrations({ routeDeps, host, ports, operations: bindTovuCredentialToolOperations({ routeDeps, surfaces }) });
-}
 function bindCredentialSets(routeDeps: CustomCredentialsToolDeps, writeDeps: (input: { repo?: CustomCredentialSetRepoPort }) => { repo: CustomCredentialSetRepoPort; sealer: CustomCredentialsToolDeps["siteAssistantSecretSealer"]; keyring: CustomCredentialsToolDeps["siteAssistantSecretKeyring"]; clock: CustomCredentialsToolDeps["clock"]; idGen: CustomCredentialsToolDeps["idGen"] }): CredentialToolOperations['sets'] {
   return {
       list: () => listCustomCredentials({ repo: routeDeps.customCredentialSetRepo }, { workspaceId: routeDeps.workspaceId }),
@@ -345,7 +289,7 @@ export function bindTovuCredentialToolOperations({ routeDeps, surfaces }: { rout
       normalizeWorksFor: normalizeCredentialWorksFor, defaultCategory: 'general', validateWriteFiles: validateWriteFilesInput,
       isProjectConflict: ({ error }) => error.message.startsWith("Your project already has a key named '"),
     },
-    messages: credentialOperationMessages(),
+    messages: credentialOperationMessages,
     diagnostics: {
       describeError: ({ error }) => describeErrorForLog({ err: error }),
       createFailure: ({ metadata }) => failureLog(routeDeps)(JSON.stringify(metadata)),
@@ -361,7 +305,8 @@ export function bindTovuCredentialToolOperations({ routeDeps, surfaces }: { rout
 
 /** Tovu's old entry: the same registrations, bound to Tovu's vocabulary and card identity. */
 export function buildCustomCredentialsRegistrations(routeDeps: CustomCredentialsToolDeps, surfaces: AssistantSurfaceDeps): ToolRegistration[] {
-  return createCustomCredentialsRegistrations({ routeDeps, surfaces, host: TOVU_CUSTOM_CREDENTIAL_HOST });
+  return createCredentialToolRegistrations({ routeDeps, host: TOVU_CUSTOM_CREDENTIAL_HOST,
+    ports: tovuCredentialToolPorts(routeDeps), operations: bindTovuCredentialToolOperations({ routeDeps, surfaces }) });
 }
 
 /**

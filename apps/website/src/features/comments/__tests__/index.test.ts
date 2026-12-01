@@ -5,7 +5,7 @@ import { InMemoryPrincipalRepo } from "@jini-ai/user-management/server";
 import { InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
 import type { EntryRecord, EntryStatus } from "@jini-ai/cms/entries";
 import { createCommentsModule } from "@jini-ai/cms/comments";
-import { createCommentsHostPorts, DEFAULT_COMMENTS_SETTINGS } from "../index.js";
+import { createCommentsHostPorts, DEFAULT_COMMENTS_SETTINGS } from "./host-ports.support.js";
 import { InMemorySettingsRepo, createSettingsPrincipalLookup } from "../../settings/index.js";
 import { ensureCommentsSettingDefinitions, setCommentsSettings } from "@jini-ai/cms/comments/site/settings";
 import { InMemoryCommentRepo } from "@jini-ai/cms/comments";

@@ -1,3 +1,4 @@
+import { createCommentsTestSurfaces } from "./surfaces.support.js";
 import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -172,7 +173,7 @@ test("a stale expectedVersion still refuses the trash", async () => {
 test("trashing a comment preserves the caller's note in its moderation audit log", async () => {
   const { deps, commentRepo } = await fakeRouteDeps();
   await commentRepo.save(seedComment());
-  const registration = buildCommentsRegistrations(deps).find(r => r.descriptor.id === TRASH_TOOL_ID);
+  const registration = buildCommentsRegistrations(deps, createCommentsTestSurfaces({})).find(r => r.descriptor.id === TRASH_TOOL_ID);
   assert.ok(registration);
   assert.deepEqual(await call(registration, { input: { commentId: "comment-1", expectedVersion: 1, note: "Duplicate submission" } }),
     { trashed: true, cancelled: false, moderated: { commentId: "comment-1", toStatus: "trash" } });
@@ -188,7 +189,7 @@ test("approving a comment records a string note and treats a non-string note as 
   const { deps, commentRepo } = await fakeRouteDeps();
   await commentRepo.save(seedComment());
   await commentRepo.save(seedComment({ id: "comment-2" }));
-  const approve = buildCommentsRegistrations(deps).find(r => r.descriptor.id === "comments_approve_comment");
+  const approve = buildCommentsRegistrations(deps, createCommentsTestSurfaces({})).find(r => r.descriptor.id === "comments_approve_comment");
   assert.ok(approve);
   assert.deepEqual(await call(approve, { input: { commentId: "comment-1", expectedVersion: 1, note: "Looks fine" } }), { moderated: { commentId: "comment-1", toStatus: "approved" } });
   assert.deepEqual(await call(approve, { input: { commentId: "comment-2", expectedVersion: 1, note: 42 } }), { moderated: { commentId: "comment-2", toStatus: "approved" } });

@@ -13,7 +13,7 @@ import { InMemoryKeyring } from "../../webhooks/keyring.env.js";
 import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 import { InMemoryCustomCredentialSetRepo } from "../repo.memory.js";
 import { createCustomCredential, type CustomCredentialWriteDeps } from "../store.js";
-import { InMemoryCredentialedRequestAuditLog } from "../credentialed-request.js";
+import { InMemoryCredentialedRequestAuditLog } from "#src/features/custom-credentials/__tests__/credentialed-request-audit.support";
 import { buildCustomCredentialsRegistrations, type CustomCredentialsToolDeps } from "../tool-registrations.js";
 import type { HttpClientPort, HttpRequest, HttpResponse } from "../../../platform/http/index.js";
 import { loadFixtureAuthSchemes } from "./fixture-auth-schemes.fixture.js";

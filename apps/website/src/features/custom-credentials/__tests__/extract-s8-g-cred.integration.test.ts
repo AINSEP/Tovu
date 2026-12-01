@@ -19,7 +19,8 @@ import type { SecretSealerPort } from "@jini-ai/integrations/secrets";
 import { attachedOnlyVault } from "@jini-ai/user-management/project-keys/attached-vault";
 import { fakeAttachments } from "#src/features/project-keys/__tests__/helpers";
 import { SqlCustomCredentialSetRepo } from "../custom-credential-repo.js";
-import { CustomCredentialVaultRepo, customVaultRecord, customVaultScope } from "../vault-repo.js";
+import { CustomCredentialVaultRepo } from "../vault-repo.js";
+import { customVaultRecord, customVaultScope } from "#src/features/custom-credentials/__tests__/vault-repo.support";
 import {
   createCustomCredential,
   CustomCredentialDuplicateLabelError,

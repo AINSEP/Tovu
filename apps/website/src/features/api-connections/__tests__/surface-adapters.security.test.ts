@@ -35,7 +35,7 @@ import { createAdminSurfacePublicConfig } from "../../agent-plugins/admin-surfac
 import { PUBLIC_CONFIG_REFUSED_MESSAGE } from "@jini-ai/agent-plugins/site/admin-surfaces/public-config";
 import { createAgentPluginToolCapabilities, createFrozenConnectionAccounts } from "@jini-ai/agent-plugins/connect/executable";
 import { createAdminSurfaceCapabilities } from "@jini-ai/agent-plugins/site/admin-surfaces/capabilities";
-import { parseApiConnectionsFile } from "../contribution.js";
+import { parseApiConnectionsFile } from "./declarations.support.js";
 import { createApiConnectionHost } from "../host.js";
 import { trackStartingBrowser, type StartingBrowser } from "./support/starting-browser.js";
 import { PLUGIN_STATE_MAX_KEYS } from "@jini-ai/agent-plugins/admin-surfaces";
