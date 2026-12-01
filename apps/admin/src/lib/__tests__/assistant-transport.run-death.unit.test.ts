@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { terminalOutcomeNotice } from "../assistant-transport";
+import { terminalOutcomeNotice } from "@tovu/assistant-run-events";
 import { durableSubscriptionFixture } from "./durable-subscription.fixture";
 
 /** CLI stderr and terminal diagnoses must stay visible. Daemon end is attempt-level evidence;

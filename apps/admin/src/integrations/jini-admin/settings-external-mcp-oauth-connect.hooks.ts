@@ -10,12 +10,12 @@ import { integrationsApi } from '@/features/integrations/integrations-host-ports
 import { toAdminApiError } from '../../lib/admin-http/request';
 
 /** Must match `EXTERNAL_MCP_CALLBACK_MESSAGE_TYPE` in the website's `routes/oauth/callback-page.ts`. */
-export const EXTERNAL_MCP_CALLBACK_MESSAGE_TYPE = "tovu:external-mcp-connected";
+const EXTERNAL_MCP_CALLBACK_MESSAGE_TYPE = "tovu:external-mcp-connected";
 
 /** The live port. Each method resolves `integrationsApi`'s method at call time, so a suite's
  *  `vi.spyOn(integrationsApi, ...)` still reaches it; a host `ApiError` becomes Jini's `AdminApiError`
  *  so its message still shows. */
-export const externalMcpOAuthConnectPort: ExternalMcpOAuthConnectPort = {
+const externalMcpOAuthConnectPort: ExternalMcpOAuthConnectPort = {
   connectExternalMcpOAuth: ({ serverId }, options) =>
     (options?.destination ? integrationsApi.connectExternalMcpOAuth({ serverId }, options) : integrationsApi.connectExternalMcpOAuth({ serverId })).catch(error => toAdminApiError({ error })),
   pollExternalMcpOAuthDevice: ({ serverId }) => integrationsApi.pollExternalMcpOAuthDevice({ serverId }).catch(error => toAdminApiError({ error })),

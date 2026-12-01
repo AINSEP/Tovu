@@ -100,7 +100,7 @@ const REQUEST_ID_HEADER = "x-request-id";
  * Both name the response's request ID when it has one, since that is what makes a report findable.
  * @complexity O(1).
  */
-export function requestFailedMessage(
+function requestFailedMessage(
   { method, path, status }: { method: string; path: string; status: number },
   { requestId }: { requestId?: string } = {},
 ): string {
