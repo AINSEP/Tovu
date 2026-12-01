@@ -1,4 +1,5 @@
-import type { dispatchPublishToggle as dispatchThemePublishToggle, ThemeExplorePublishState } from "./hooks/use-theme-explore.hooks";
+import type { ThemePagePublishState } from "../pages/lib/theme-page-publish-state";
+import type { dispatchPublishToggle as dispatchThemePublishToggle } from "./hooks/use-theme-explore.hooks";
 import { useEffect, useRef, useState, type MouseEvent, type RefObject, type SyntheticEvent } from "react";
 
 /**
@@ -105,7 +106,7 @@ export function useThemeExploreFullscreen(): ThemeExploreFullscreenController {
 }
 
 export function createThemePublishClick({ state, setPagePublished, dispatchPublishToggle }: {
-  state: ThemeExplorePublishState; setPagePublished: (published: boolean) => Promise<void>;
+  state: ThemePagePublishState; setPagePublished: (published: boolean) => Promise<void>;
   dispatchPublishToggle: typeof dispatchThemePublishToggle;
 }, _options = {}) {
   // Guarded on `state.kind` (inside `dispatchPublishToggle`) rather than relying solely on the DOM's

@@ -13,8 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PageEditor } from "../PageEditor";
 import { usePageEditor } from "../hooks/use-page-editor.hooks";
-import { createFakePageEditorPort } from "../hooks/page-editor-dependencies.hooks";
-import { createFakeThemeCanvasPort } from "../hooks/theme-canvas-dependencies.hooks";
+import { createFakePageEditorPort } from "@/features/pages/__tests__/support/page-editor-fake-port";
+import { createFakeThemeCanvasPort } from "@/features/pages/__tests__/support/theme-canvas-fake-port";
 import { createPreviewEmbedIdsLoader, previewEmbedIdsPath, usePreviewEmbedIds, type LoadPreviewEmbedIds, type PreviewEmbedIdsArgs } from "@jini-ai/cms/react/pages/hooks/use-preview-embed-ids.hooks";
 import type { AdminPost } from "@jini-ai/admin/posts/api/posts-api.types";
 

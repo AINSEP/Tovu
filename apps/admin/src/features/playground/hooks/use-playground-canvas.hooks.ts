@@ -19,7 +19,7 @@ import { setPlaygroundRenderTarget } from "@jini-ai/admin/shell/lib/playground-r
  */
 
 /** What `usePlaygroundCanvas` hands back to `Playground.tsx`. */
-export interface PlaygroundCanvasController {
+interface PlaygroundCanvasController {
   /** Ref callback for the canvas `<div>` — registers it as the active render target on attach,
    *  clears it on detach. Pass directly as the element's `ref`. */
   registerCanvas: (node: HTMLDivElement | null) => void;

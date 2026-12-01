@@ -11,7 +11,6 @@ import { themePageRowMenuItems } from "./rules";
 import { ThemePageDetailsModal } from "./ThemePageDetailsModal";
 import {
   themePagePublishState,
-  themePagePublishTooltip,
   themeStudioHref,
   themeStudioRoutePath,
   themePagePublicLinkState,
@@ -20,59 +19,13 @@ import {
 
 import { type Translate } from '@jini-ai/core/text';
 /**
- * @file The "Theme Pages" tab body — split out of `Pages.tsx` (2026-08-30, deep-link/publish-toggle
- * pass), then reworked three more times on owner review (2026-08-31, all three) once "match My
- * Pages, modal not inline disclosure" became the actual ask:
- *
- * 1. **Column shape now matches `Pages.tsx`'s own "My Pages" tab.** Same `DataTable` `columns` API,
- *    same shared `RowMenu` (`@jini-ai/admin/react`, also used by Users/Roles/Members/
- *    `AccessTokensTab`) in a `More` column — this tab used to be visually its own thing (a bare
- *    Publish cell with no row menu at all); it now reads as My Pages' sibling, not a different
- *    screen. Every row renders the SAME four columns (page id — itself the Theme Studio link, see
- *    PART 5 below — public URL, publish switch, `More`) — the table's shape never depends on which
- *    row it is.
- * 2. **Per-row detail lives in a MODAL, never an inline expander.** The old "see more" button used
- *    to reflow the row in place, dropping loose text into the Publish cell — the owner's own words:
- *    *"this reorganization when you click see more... looks awful."* That disclosure is gone
- *    entirely; the `More` column's `RowMenu` `Details` item opens `ThemePageDetailsModal.tsx`
- *    instead, which shows everything the old panel did (file path, whether there is an original to
- *    reset to) plus the row's own publish reason and any colliding content record — see that file's
- *    own header. Exactly one modal instance is ever mounted (the `detailPageId` state below), never
- *    one per row. The SAME menu's `Edit` item (2026-08-31, moved out of the modal's own footer per
- *    that file's header, PART 3) navigates straight to Theme Studio — `handlers.onEdit` here is the
- *    one place that calls `navigate(themeStudioRoutePath(...))` for it, matching `rules.ts`'s own
- *    `ThemePageRowMenuHandlers` doc on why that module stays free of navigation itself. **Not**
- *    `themeStudioHref` — that helper already carries the `/admin` base for the `Page` cell's own
- *    `<a href>` below, and `navigate()` (`@jini-ai/admin/browser`) applies that same base itself, so
- *    handing it an already-prefixed href doubled it into `/admin/admin/...` (bug, fixed 2026-09-19;
- *    see `theme-page-publish-state.ts`'s `themeStudioRoutePath` doc for the fuller history).
- * 3. **PART 1 — the single "URL" column was a real mislabel, originally split in two, since
- *    collapsed back into one (PART 5 below).** It carried the header `"URL"` but its `<a href>` was
- *    always `themeStudioHref` — the theme studio, not the page's own public address. There are
- *    genuinely two different destinations a row can offer, so there were briefly two columns:
- *    `"URL"` ({@link ThemePagePublicUrlCell}, the actual public-site address, `siteUrl(...)`-based,
- *    external — same `target="_blank" rel="noreferrer"` treatment `Posts.tsx`'s Slug column uses)
- *    and a separate `"Theme Studio"` column (same destination/treatment, cell text `t("Edit")`
- *    rather than the path). The `"URL"` column is unchanged; the Theme Studio destination now lives
- *    on the `Page` cell itself instead of its own column — see PART 5. See {@link ThemePagePublicUrlCell}'s own
- *    doc for the three cases that column has to get right: `index` is genuinely live at `/`; `404`
- *    and a declared template shell have no public address at all (not "a URL that 404s" — no
- *    address); every other row's address exists but 404s until its Publish switch is on, since theme
- *    pages ship unpublished by default (2026-08-30).
- *
- * Still read-only in the sense that matters most: there is no `PostRecord` behind a theme page, so
- * `RowMenu`'s two actions are "show me everything about this row" and "take me to the one place I
- * can actually change it", not edit/disable/delete in the `My Pages` sense — see `Pages.tsx`'s own
- * header for why this tab is deliberately kept separate from My Pages' actual database rows.
- *
- * **PART 5 (2026-09-13, owner screenshot review) — the `Theme Studio` column is gone; its link
- * moved onto the `Page` cell itself.** The previous paragraph here flagged `Edit` appearing twice
- * per row (once in the row menu, once as its own column) for the owner to decide; the decision is
- * the row's OWN name is the Theme Studio link now — same `themeStudioHref(themeId, row.pageId)`
- * destination, same in-app no-`target`/no-`rel` treatment, same `${handle}-edit` agent handle and
- * label the old column's link carried, just anchored to the page id's own text instead of a
- * separate `t("Edit")` cell. The table is four columns now (page/URL/publish/More), and the row
- * menu's own `Edit` item (PART 4 below) is the only place left carrying that exact word.
+ * @file Theme Pages table: page, public URL, publish switch and row actions.
+ * Owner decision: the page name links to Theme Studio; the public URL is a
+ * separate external destination, shown as a link only when that page is live.
+ * Details opens the single always-mounted dialog; Edit lives in the row menu.
+ * Anchors use `themeStudioHref`, which includes the admin base. Router actions
+ * use `themeStudioRoutePath`, since `navigate` adds that base itself.
+ * Theme files have no content record to edit or delete through My Pages.
  */
 
 /** The publish switch for one row — mirrors `ThemeExplore.tsx`'s `ThemeExplorePublishToggle` markup
@@ -194,7 +147,7 @@ function ThemePageLockGlyph(): ReactNode {
  * The whole Publish cell for one row: the switch, plus — on a locked row only — a lock glyph and an
  * `InfoTip` carrying the lock reason. A real candidate row's full detail (file path, reset/collision
  * state) no longer lives beside the switch at all; it moved into `ThemePageDetailsModal.tsx`
- * (2026-08-31 owner review pass — see this file's own header), reachable from the row's `More` menu
+ * (owner decision — see this file's header), reachable from the row's `More` menu
  * instead. That is also why this cell no longer takes an `expanded`/`onToggleExpanded` pair: nothing
  * here toggles in place any more.
  *
@@ -222,7 +175,7 @@ function ThemePagePublishCell({
       {state.kind === "locked" ? (
         <>
           <ThemePageLockGlyph />
-          <InfoTip label={themePagePublishTooltip(state)} />
+          <InfoTip label={state.reason} />
         </>
       ) : null}
     </div>
@@ -232,7 +185,7 @@ function ThemePagePublishCell({
 /**
  * The public-site URL cell for one row — the actual address on the public origin, or the fact that
  * there isn't one, reusing {@link themePagePublicLinkState} rather than re-deriving the
- * index/locked/toggle split inline (PART 1, this file's own header). Three renders, one per state:
+ * index/locked/toggle split inline (see this file's header). Three renders, one per state:
  *
  * - `"live"` — a real external link, `siteUrl(path)`, `target="_blank" rel="noreferrer"` — the same
  *   external-destination treatment `Posts.tsx`'s Slug column already uses (this tab's own file
@@ -253,11 +206,8 @@ function ThemePagePublicUrlCell({ row, handle, t }: { row: ThemePageRow; handle:
   if (link.kind === "none") {
     return <span className="theme-page-no-url">{t("No direct URL")}</span>;
   }
-  if (link.kind === "not-live") {
-    return <span className="theme-page-url-not-live">{link.path}</span>;
-  }
-  if (link.kind === "replaced") {
-    return <span className="theme-page-url-not-live">{link.reason}</span>;
+  if (link.kind === "not-live" || link.kind === "replaced") {
+    return <span className="theme-page-url-not-live">{link.kind === "not-live" ? link.path : link.reason}</span>;
   }
   return (
     <a
@@ -340,7 +290,7 @@ export function ThemePagesTab({
           {
             key: "page",
             header: t("Page"),
-            // The page id IS the Theme Studio link (PART 5, this file's own header) — same
+            // The page id IS the Theme Studio link (see this file's header) — same
             // destination/handle/label the old standalone "Theme Studio" column carried. No
             // `target`/`rel`: this is an in-app admin destination, and
             // `installInternalLinkInterceptor` (`@jini-ai/admin/browser`) deliberately declines to

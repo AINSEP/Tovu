@@ -5,7 +5,7 @@ import type { ThemePageSlugCollision } from "@jini-ai/admin/pages/hooks/theme-pa
 import { type Translate } from '@jini-ai/core/text';
 
 import { pageAdminPath } from "../rules";
-import { themePagePublishState, themePagePublishTooltip } from "../lib/theme-page-publish-state";
+import { themePagePublishState } from "../lib/theme-page-publish-state";
 import { defaultThemePagesPort } from "./theme-pages-dependencies.hooks";
 
 /**
@@ -33,7 +33,7 @@ export function themePageCollisionAdminPath(collision: ThemePageSlugCollision, _
  */
 export function themePagePublishSummary({ row, t }: { row: ThemePageRow; t: Translate }, _optional: Record<string, never> = {}): string {
   const state = themePagePublishState({ row, t });
-  if (state.kind === "locked") return themePagePublishTooltip(state);
+  if (state.kind === "locked") return state.reason;
   return state.published ? t("Live") : t("Not live");
 }
 

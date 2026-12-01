@@ -40,14 +40,14 @@ export const defaultMenusPort = createMenusPort({
  *  and write hooks (`@jini-ai/admin`'s implementations, passed in). */
 export const menusHostKit: MenusHostKit = {
   isApiError: (e): e is ApiError => e instanceof ApiError,
-  isVersionConflict: ({ error }) => isVersionConflict({ error }),
+  isVersionConflict,
   versionConflictMessage: VERSION_CONFLICT_MESSAGE,
-  toSlug: ({ text }) => toSlug({ text }),
-  slugRedirectPath: ({ base, requestedId, item }) => slugRedirectPath({ base, requestedId, item }),
+  toSlug,
+  slugRedirectPath,
   failures: {
-    getGeneration: () => adminFailureChannel.getGeneration(),
-    isClipboardRefusal: ({ error }) => isClipboardRefusal({ error }),
-    publishLocal: (required, optional) => publishLocalAdminFailure(required, optional),
+    getGeneration: adminFailureChannel.getGeneration,
+    isClipboardRefusal,
+    publishLocal: publishLocalAdminFailure,
   },
   useMenuEditorState,
   useMenuFieldActions,

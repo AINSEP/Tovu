@@ -110,15 +110,11 @@ export const STATIC_TIER_PAGE_SHELL_TEMPLATES: readonly string[] = ["pages-defau
  * @param required.bodyFormat - The page's `bodyFormat`. `"doc"` — including "page not loaded yet", the
  *   caller's own conservative default — never triggers the fallback.
  * @returns The `templateChoice` to actually pass to {@link useThemeCanvasStyling}.
- * @complexity O(1) — one truthiness check, no I/O.
+ * @complexity O(1) — fixed null/format checks, no I/O.
  */
 export function resolveCanvasTemplateChoice({ templateChoice, bodyFormat }: { templateChoice: string | null; bodyFormat: "doc" | "html" }, _options = {}): string | null {
-  // `""` (bare page, owner ruling 2026-09-23) is deliberately excluded from the `if (templateChoice)`
-  // falsy check below: unlike `null`, it must NOT resolve to the page-shell fallback any more — it
-  // renders NO theme chrome at all, and `useThemeCanvasStyling`'s own bare short-circuit (above)
-  // reads this exact `""` to mean "no canvas styling, don't fetch". Passed straight through here.
-  if (templateChoice === "") return templateChoice;
-  if (templateChoice) return templateChoice;
+  // An empty string explicitly requests a bare page; only null uses the fallback.
+  if (templateChoice !== null) return templateChoice;
   return bodyFormat === "html" ? STATIC_TIER_PAGE_SHELL_TEMPLATES[0] : templateChoice;
 }
 
@@ -162,7 +158,7 @@ export function tokensToCanvasCss({ tokens, lightTokens }: { tokens: ThemeTokens
  *  would get an unstyled canvas permanently. `ready` covers success AND every failure: on failure
  *  `styling` is `{}`, which reproduces the pre-existing unstyled canvas rather than blocking the
  *  tab on a theme asset the operator cannot do anything about. */
-export type ThemeCanvasStylingState = { status: "pending" } | { status: "ready"; styling: CanvasStyling };
+type ThemeCanvasStylingState = { status: "pending" } | { status: "ready"; styling: CanvasStyling };
 
 /** What a theme with no usable tokens resolves to — the exact behavior every caller had before this
  *  hook existed. */
