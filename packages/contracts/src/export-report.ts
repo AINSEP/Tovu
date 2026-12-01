@@ -1,9 +1,8 @@
 /** @file The static export report as Tovu extends it: the exporter writes it; packagers and publishers read it. */
 import type { ExportReport as BaseExportReport } from "@jini-ai/devops/static-export";
+import type { ExportSiteRouteDeps } from "@jini-ai/devops/static-export/site/site-exporter";
 
-export interface ThemePreviewExportSize {
-  themeCount: number; htmlSizeMultiplier: number; sizeMultiplier: number; additionalPages: number;
-}
+export interface ThemePreviewExportSize extends ReturnType<ExportSiteRouteDeps["themePreviewExportSize"]> {}
 
 export interface ExportReport extends BaseExportReport {
   /** Static pages were rendered before cookie preferences became available. */

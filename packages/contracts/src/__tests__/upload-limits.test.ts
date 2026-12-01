@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MAX_UPLOAD_BATCH_BYTES, MAX_UPLOAD_BYTES, VIDEO_UPLOAD_LIMIT_BYTES, uploadLimitFor, uploadLimitForFile } from "../upload-limits.js";
+import { MAX_UPLOAD_BATCH_BYTES, MAX_UPLOAD_BYTES, VIDEO_UPLOAD_LIMIT_BYTES, uploadLimitForFile } from "../upload-limits.js";
 
 test("the shared upload limit is 50 MiB, and one chat message may carry two such files", () => {
   assert.equal(MAX_UPLOAD_BYTES, 50 * 1024 * 1024);
@@ -19,6 +19,6 @@ test("a file is held to the video limit by its type, or by its extension when th
 });
 
 test("the content-type upload policy matches video MIME case-insensitively and keeps other files at 50 MiB", () => {
-  assert.equal(uploadLimitFor({ contentType: "VIDEO/WEBM" }), 500 * 1024 * 1024);
-  assert.equal(uploadLimitFor({ contentType: "application/video" }), 50 * 1024 * 1024);
+  assert.equal(uploadLimitForFile({ name: "a", type: "VIDEO/WEBM" }), 500 * 1024 * 1024);
+  assert.equal(uploadLimitForFile({ name: "a", type: "application/video" }), 50 * 1024 * 1024);
 });

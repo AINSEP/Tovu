@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
 import { shouldTranscodeOnImport, uploadMedia, type MediaTranscoderPort } from "@jini-ai/cms/media";
-import { MAX_UPLOAD_BYTES, VIDEO_UPLOAD_LIMIT_BYTES, uploadLimitFor } from "@tovu/contracts/upload-limits";
+import { MAX_UPLOAD_BYTES, VIDEO_UPLOAD_LIMIT_BYTES, uploadLimitForFile } from "@tovu/contracts/upload-limits";
 import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, InMemoryMediaRepo } from "@jini-ai/cms/media";
 import { createDerivedMediaLink } from "@jini-ai/cms/media/site/derived-media-link";
 import { withVideoConversionOnImport, type ImportVideoConversion } from "@jini-ai/cms/media/site/import-video-conversion";
@@ -163,9 +163,9 @@ test("the video cap sits above Jini's import threshold, so the conversion is rea
   // the threshold, so a video limit at or below it would silently make the hook dead code again.
   assert.equal(shouldTranscodeOnImport({ sizeBytes: MAX_UPLOAD_BYTES, contentType: "video/quicktime" }), false);
   assert.equal(shouldTranscodeOnImport({ sizeBytes: MAX_UPLOAD_BYTES + 1, contentType: "video/quicktime" }), true);
-  assert.ok(uploadLimitFor({ contentType: "video/quicktime" }) > MAX_UPLOAD_BYTES, "a 60 MB video must pass the limit and reach the conversion");
+  assert.ok(uploadLimitForFile({ name: "a", type: "video/quicktime" }) > MAX_UPLOAD_BYTES, "a 60 MB video must pass the limit and reach the conversion");
   assert.equal(shouldTranscodeOnImport({ sizeBytes: VIDEO_UPLOAD_LIMIT_BYTES, contentType: "video/quicktime" }), true);
-  assert.equal(uploadLimitFor({ contentType: "image/png" }), MAX_UPLOAD_BYTES);
+  assert.equal(uploadLimitForFile({ name: "a", type: "image/png" }), MAX_UPLOAD_BYTES);
 });
 
 // B-VIDEO-NOTE.T: the request that stored the original carries the fixed code; the cause stays in the sink.
