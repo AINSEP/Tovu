@@ -152,7 +152,6 @@ export function themePagePublicLinkState({ row, t }: { row: ThemePageRow; t: Tra
       ? { kind: "replaced", reason: homeFallbackPublishReason({ homePage: row.collidingContent, t }).reason }
       : { kind: "live", path: "/" };
   }
-  const state = themePagePublishState({ row, t });
-  if (state.kind === "locked") return { kind: "none" };
-  return { kind: state.published ? "live" : "not-live", path: `/${row.pageId}` };
+  if (row.published === null) return { kind: "none" };
+  return { kind: row.published ? "live" : "not-live", path: `/${row.pageId}` };
 }

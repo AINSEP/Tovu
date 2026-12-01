@@ -3,35 +3,10 @@ import "../../styles/playground.css";
 import { useAdminLocale } from "../../hooks/use-admin-locale.hooks";
 import { usePlaygroundCanvas } from "./hooks/use-playground-canvas.hooks";
 
-/**
- * @file The Studio "Playground" screen — a whiteboard for the assistant.
- *
- * No manual component picker: the assistant already discovers every component itself
- * (`search_components`/`describe_component` against `DEFAULT_INTERACTIVE_UI_REGISTRY`, real
- * shadcn/recharts components alongside A2UI's basic primitives) and renders whatever it decides
- * to build via the `assistant_render_ui` tool. The workspace chat dock (open it from the "+"
- * button, top right of any admin page) is what you talk to; while THIS page is the active one,
- * whatever it draws lands below, on the canvas, instead of inline in the chat transcript — on any
- * other admin page the exact same ask still renders inline in the chat, unchanged.
- *
- * The routing itself lives entirely on the `AssistantDock` side
- * (`@jini-ai/chat`'s `RoutedA2uiSurfaceCard`, bound in `components/AssistantDock/hooks/use-dock-renderer-registry.hooks.ts`) — this component's only job is to publish
- * its own canvas container to `lib/playground-render-target-bus.ts` while it is mounted, and
- * unpublish it on unmount so navigating away reverts every later ask to inline rendering. That
- * register/unregister ref callback lives in `hooks/use-playground-canvas.hooks.ts`, split out the
- * same way `@jini-ai/chat`'s `RoutedA2uiSurfaceCard` splits its own reading half of this same bus into
- * `hooks/use-routed-a2ui-surface-card.hooks.ts` — this file stays props-and-JSX only and calls
- * {@link usePlaygroundCanvas} through the injectable `usePlaygroundCanvasHook` prop below, the same
- * seam shape this page's now-deleted `usePlaygroundHook` prop used to have.
- *
- * Deliberately no example output rendered here: anything shown on the canvas must come from a real
- * assistant turn, not from JSX written into this file — a static/hardcoded example was tried and
- * explicitly rejected (it defeats the entire point of dynamic, agent-driven rendering). The
- * "nothing drawn yet" placeholder below is CSS only (`playground.css`'s
- * `.playground-render-target:empty ~ .playground-empty-state`) for the same reason: the canvas div
- * itself must stay a pure portal target with no JSX children of its own, or a real surface
- * appended into it by `RoutedA2uiSurfaceCard`'s portal would be commingled with content this
- * component thinks it owns.
+/** Assistant whiteboard: the Dock routes surfaces to this empty portal target while mounted.
+ * The injected canvas hook registers on attach and clears on detach, restoring inline rendering.
+ * Owner decision: no hardcoded examples or manual picker. Keep the target childless;
+ * the empty-state sibling is controlled by CSS so portal content has sole ownership.
  */
 interface PlaygroundProps {
   /** Injectable seam for the canvas render-target-bus registration hook. Defaults to the real

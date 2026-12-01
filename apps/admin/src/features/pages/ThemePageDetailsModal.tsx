@@ -23,13 +23,7 @@ import { type Translate } from '@jini-ai/core/text';
  *  exactly one instance of this component is ever mounted at a time (see this file's own header). */
 const TITLE_ID = "theme-page-details-title";
 
-/**
- * The dialog's opening block — a small-caps `t("Page")` kicker over the page id itself, styled as
- * the actual heading it is (see this file's header) instead of inheriting body-text
- * size. Its own component purely so {@link ThemePageDetailsModal} stays a flat list of blocks.
- *
- * @complexity O(1).
- */
+/** Visible heading supplies the dialog's accessible name. */
 function ThemePageDetailsHeader({ pageId, t }: { pageId: string; t: Translate }): ReactNode {
   return (
     <div className="theme-page-details-header">
@@ -39,14 +33,7 @@ function ThemePageDetailsHeader({ pageId, t }: { pageId: string; t: Translate })
   );
 }
 
-/**
- * `File`/`Publish` as a real label/value grid (a `<dl>`, one `dt`/`dd` pair per fact) rather than
- * the two `"Label: value"` sentences this replaced — the two most scannable facts on the screen,
- * so they get their own row instead of blending into paragraph text (see this file's
- * header). Same `t("File")`/`t("Publish")` strings as before; only the layout changed.
- *
- * @complexity O(1).
- */
+/** File and publish state as label/value pairs. */
 function ThemePageDetailsFacts({ row, t }: { row: ThemePageRow; t: Translate }): ReactNode {
   return (
     <dl className="theme-page-details-facts">
@@ -64,14 +51,7 @@ function ThemePageDetailsFacts({ row, t }: { row: ThemePageRow; t: Translate }):
   );
 }
 
-/**
- * The toggle explainer and "no original to reset to" note — unchanged copy, grouped into one quiet
- * block instead of two full-weight paragraphs sitting in the middle of the dialog like documentation
- * (see this file's header). Returns `null` when neither applies, so
- * {@link ThemePageDetailsModal} never renders an empty wrapper.
- *
- * @complexity O(1).
- */
+/** Optional publish and reset notes; omit the wrapper when neither applies. */
 function ThemePageDetailsNotes({ row, t }: { row: ThemePageRow; t: Translate }): ReactNode {
   const showsToggleHint = row.published !== null;
   const showsNoOriginalHint = !row.resettable;
@@ -94,16 +74,7 @@ function ThemePageDetailsNotes({ row, t }: { row: ThemePageRow; t: Translate }):
   );
 }
 
-/**
- * Purely decorative (`aria-hidden`) triangle marking the collision block as a warning before its
- * text is read — the block's own `.notice.warning` background/border already carry the same signal
- * for a screen reader via nothing (color alone), so this is a sighted-only reinforcement same as
- * {@link ThemePageLockGlyph} in `ThemePagesTab.tsx` is for the lock icon, not a second source of
- * truth. Same hand-rolled `viewBox="0 0 24 24"`/`stroke="currentColor"`/`strokeWidth={2}` idiom that
- * icon uses, so both read as one icon language rather than two.
- *
- * @complexity O(1).
- */
+/** Decorative warning; the adjoining text carries the collision information. */
 function ThemePageCollisionIcon(): ReactNode {
   return (
     <svg
@@ -123,19 +94,8 @@ function ThemePageCollisionIcon(): ReactNode {
   );
 }
 
-/**
- * The slug-collision warning — same copy and same trigger (`row.collidingContent` alone) as before
- * this pass; only the presentation changed (see this file's header). Deliberately NOT gated
- * on `row.published` too: a page can be off and still lose the URL race depending on the colliding
- * record's own override, so hiding this behind a publish check would hide exactly the case that
- * caused the original owner confusion this modal exists to prevent (Theme Studio's Explore screen
- * had a warning card gated the same way for the same reason, until it was removed 2026-10-10).
- *
- * The action was a bare `<a>` with no button styling — the thing that read as a "broken text input"
- * in the owner's report. It is now `.btn-warning`, an existing primitive already used elsewhere for
- * this exact severity (`styles.css`), not a new class invented for this one dialog.
- *
- * @complexity O(1).
+/** Show every collision regardless of publish state: the record's override can
+ * still win the URL. Use the existing warning button style for its editor link.
  */
 function ThemePageDetailsCollisionWarning({
   collision,
