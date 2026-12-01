@@ -71,14 +71,6 @@ import type { AsarMismatch, AsarVerification } from "@jini-ai/core/contracts/sit
  */
 export const VERIFIED_PREFIXES: string[] = ["src", "bin", "src/main/index.ts", "dist"];
 
-/** One mismatch, rendered — every failing path named individually and why. A gate that says
- *  "corrupt" without saying which files sends the next person hunting through a multi-hundred-MB
- *  archive by hand, which is exactly what this incident required the first time.
- *  @complexity O(1). */
-function formatMismatch({ relPath, reason }: AsarMismatch): string {
-  return `  MISMATCH  ${relPath}  — ${reason}`;
-}
-
 /**
  * The full mismatch report for a human. Pure formatting only — no filesystem, no archive access.
  *
@@ -88,7 +80,7 @@ function formatMismatch({ relPath, reason }: AsarMismatch): string {
 export function formatMismatchReport({ mismatches }: { mismatches: AsarMismatch[] }, _options = {}): string {
   return [
     `${mismatches.length} file(s) in app.asar do NOT match source, byte-for-byte:`,
-    ...mismatches.map(formatMismatch),
+    ...mismatches.map(({ relPath, reason }) => `  MISMATCH  ${relPath}  — ${reason}`),
     "This is the length-correct/content-wrong signature of a packaging race (source tree edited " +
       "mid-pack shifts app.asar's internal file offsets) — see this file's header comment and " +
       "ADS-memory/reports/2026-09-12-packaging-asar-corruption.md for the full mechanism.",

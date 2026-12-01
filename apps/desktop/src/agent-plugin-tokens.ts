@@ -35,13 +35,11 @@ interface ListChildLike {
 type ListSpawnFn = (command: string, args: string[], options: SpawnOptions) => ListChildLike;
 
 const PLUGIN_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
-const MAX_TOKENS = 8;
-const MAX_TOKEN_LENGTH = 4096;
 /**
- * What `tovu init` re-checks, handed to the engine's validator: a plain object with at most {@link MAX_TOKENS} entries,
+ * What `tovu init` re-checks, handed to the engine's validator: a plain object with at most eight entries,
  * each a plugin id `tovu init` accepts, mapped to a string it accepts.
  */
-const TOKEN_LIMITS: TokenMapLimits = { pluginIdPattern: PLUGIN_ID_PATTERN, maxTokens: MAX_TOKENS, maxTokenLength: MAX_TOKEN_LENGTH };
+const TOKEN_LIMITS: TokenMapLimits = { pluginIdPattern: PLUGIN_ID_PATTERN, maxTokens: 8, maxTokenLength: 4096 };
 
 /**
  * The create input's `agentPluginTokens`, trimmed, blanks dropped — `{}` when none. The renderer is
