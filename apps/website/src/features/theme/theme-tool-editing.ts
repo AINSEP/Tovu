@@ -28,7 +28,7 @@ export function assertCompiledWriteBoundaryUnchanged(
  * rather than guessed at — silently picking "the first match" on a multiply-occurring string would
  * risk changing the wrong one with no signal to the caller that anything was ambiguous.
  *
- * @complexity O(n) in the file's size, for the split/replace `oldString`/`newString` each perform.
+ * @complexity O(n) in the file's size, for the split and literal join.
  */
 export function applyThemeFileEdit(
   { currentContent, edit, relativePath }: { currentContent: string; edit: { oldString: string; newString: string; replaceAll: boolean; intent?: "delete" }; relativePath: string },
@@ -42,9 +42,8 @@ export function applyThemeFileEdit(
   if (occurrences > 1 && !edit.replaceAll) {
     throw new ThemeFileEditMatchError({ message: `oldString matches ${occurrences} times in '${relativePath}'; pass more surrounding context in oldString to make it unique, or replaceAll: true to change every occurrence` });
   }
-  const nextContent = edit.replaceAll
-    ? parts.join(edit.newString)
-    : currentContent.replace(edit.oldString, () => edit.newString);
+  // The tool rejects empty oldString; after the ambiguity guard, join replaces a single match literally too.
+  const nextContent = parts.join(edit.newString);
   // An empty `newString` deletes text (allowed as is); only an edit that leaves NOTHING (empty or
   // whitespace-only) needs the explicit `intent: "delete"` — the one deletion a too-wide oldString
   // could do by accident, and a whole-file wipe is never what "remove this line" meant.

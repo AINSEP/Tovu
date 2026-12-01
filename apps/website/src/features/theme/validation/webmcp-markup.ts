@@ -153,14 +153,9 @@ function checkSubmitterOverrides({ element, ids, issue }: ElementCheck): void {
   if (attr({ element: form, name: 'toolautosubmit' }) !== undefined && method !== undefined && method.toLowerCase() !== 'get') issue({ ruleId: 'markup-webmcp-autosubmit', message: 'automatic form submitters cannot override GET with a write method' });
 }
 
-const isSupportedAnnotation = (
-  { name }: { name: string },
-  _optional = {}
-) => FORM_NAMES.has(name) || PARAM_NAMES.has(name) || ACTION_NAMES.has(name);
-
 function checkUnknownAttributes({ element, issue }: ElementCheck): void {
   for (const attribute of element.attrs) {
-    if (WEBMCP_LIKE.test(attribute.name) && !isSupportedAnnotation({ name: attribute.name })) issue({ ruleId: 'markup-webmcp-attribute', message: `unsupported WebMCP annotation '${attribute.name}'` });
+    if (WEBMCP_LIKE.test(attribute.name) && !FORM_NAMES.has(attribute.name) && !PARAM_NAMES.has(attribute.name) && !ACTION_NAMES.has(attribute.name)) issue({ ruleId: 'markup-webmcp-attribute', message: `unsupported WebMCP annotation '${attribute.name}'` });
   }
 }
 

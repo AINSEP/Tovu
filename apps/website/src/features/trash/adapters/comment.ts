@@ -15,7 +15,7 @@
 // re-deriving the table name here instead would put the same string in two files.
 import { COMMENTS_PLUGIN_ID } from "@jini-ai/cms/comments";
 import type { TrashAdapter, TrashMarkerResult, TrashPurgeOutcome } from "@jini-ai/cms/trash";
-import { compareAndDelete, flipMarker, lazyKernel } from "@jini-ai/cms/trash/site/adapters/marker-sql";
+import { compareAndDelete, flipMarker } from "@jini-ai/cms/trash/site/adapters/marker-sql";
 import type { TrashDb as MarkerStore } from "../db-port.js";
 
 export const COMMENT_ENTITY_TYPE = "comment";
@@ -27,13 +27,12 @@ const COMMENT_RESTORED_STATUS = "pending";
 
 /** @complexity O(1) to build. */
 export function createCommentTrashAdapter(store: MarkerStore): TrashAdapter {
-  const kernel = lazyKernel({ store });
   return {
     entityType: COMMENT_ENTITY_TYPE,
 
     async hide(required): Promise<TrashMarkerResult> {
       return flipMarker({
-        kernel: kernel(),
+        kernel: store,
         table: COMMENTS_TABLE,
         set: { status: COMMENT_HIDDEN_STATUS, updated_at: required.at },
         from: { column: "status", op: "<>", value: COMMENT_HIDDEN_STATUS },
@@ -45,7 +44,7 @@ export function createCommentTrashAdapter(store: MarkerStore): TrashAdapter {
 
     async unhide(required): Promise<TrashMarkerResult> {
       return flipMarker({
-        kernel: kernel(),
+        kernel: store,
         table: COMMENTS_TABLE,
         set: { status: COMMENT_RESTORED_STATUS, updated_at: required.at },
         from: { column: "status", op: "=", value: COMMENT_HIDDEN_STATUS },
@@ -64,7 +63,7 @@ export function createCommentTrashAdapter(store: MarkerStore): TrashAdapter {
      */
     async purge(required): Promise<TrashPurgeOutcome> {
       return compareAndDelete({
-        kernel: kernel(),
+        kernel: store,
         table: COMMENTS_TABLE,
         workspaceId: required.workspaceId,
         entityId: required.entityId,
