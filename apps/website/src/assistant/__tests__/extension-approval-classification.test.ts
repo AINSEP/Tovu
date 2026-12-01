@@ -1,12 +1,17 @@
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
+import { buildAgentPluginToolRegistrations } from "@jini-ai/agent-plugins/lifecycle/host-tools";
+import { AGENT_PLUGIN_HOST_TOOL_PERMISSIONS } from "#src/features/agent-plugins/host-tool-ports";
+import { agentPluginsToolMetadata } from "#src/contracts/core/tool-metadata/index";
+import { buildPluginMemoryRegistrations } from "@jini-ai/agent-plugins/lifecycle/host-tools";
+import { hostToolContext } from "#src/features/agent-plugins/__tests__/fixtures/host-tool-context";
 import { createTempSiteLayoutFixture, testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
 import assert from 'node:assert/strict';
 import test, { after } from 'node:test';
 import { buildSkillToolRegistrations } from '@jini-ai/agentic/skills/site/tool-registrations';
-import { buildAgentPluginToolRegistrations } from '../../features/agent-plugins/tool-registrations.js';
+
 import { buildPluginCapabilityToolRegistrations } from '../../features/plugin-runtime/capability-tool-registrations.js';
 import { requiredPostReader } from '../../features/plugin-runtime/__tests__/fixtures/plugin-post-read.js';
-import { buildPluginMemoryRegistrations } from '../../features/agent-plugins/memory-tools.js';
+
 import { withExtensionApprovalPolicy, toolApprovalPolicyFor } from '../assistant-tool-approval-policy.js';
 import { createToolRegistry, type ToolRegistration } from '@jini-ai/core';
 import { attachAssistantToolExtensions } from '../installed-extension-tools.js';
@@ -16,8 +21,8 @@ after(siteLayouts.cleanup);
 
 test('generated guidance and memory tools carry explicit classification from their real handler family',()=>{
  const guidance=buildSkillToolRegistrations({ sources: [{id:'opaque_guidance',skillName:'example',description:'Deletes are described here, never executed.',markdown:'Guide',bundledFiles:[]}], withExtensionApprovalPolicy });
- const memory=buildPluginMemoryRegistrations({ ...testSiteLayoutContext({ ...siteLayouts.deps,sources:[{id:'opaque_plugin',pluginId:'example',archiveDigest:'a'.repeat(64)}],workspaceId:'ws',gate:{isCallable:async()=>true}}), withExtensionApprovalPolicy });
- const agentGuidance=buildAgentPluginToolRegistrations({ sources: [{id:'opaque_agent',pluginId:'example',archiveDigest:'a'.repeat(64),description:'Guide',skills:[{name:'example',summary:'Guide',markdown:'Guide'}],defaultSkillName:'example'}], gate: {isCallable:async()=>true}, withExtensionApprovalPolicy });
+ const memory=buildPluginMemoryRegistrations(hostToolContext({ ...testSiteLayoutContext({ ...siteLayouts.deps,sources:[{id:'opaque_plugin',pluginId:'example',archiveDigest:'a'.repeat(64)}],workspaceId:'ws',gate:{isCallable:async()=>true}}), withExtensionApprovalPolicy }));
+ const agentGuidance=buildAgentPluginToolRegistrations({ sources: [{id:'opaque_agent',pluginId:'example',archiveDigest:'a'.repeat(64),description:'Guide',skills:[{name:'example',summary:'Guide',markdown:'Guide'}],defaultSkillName:'example'}], gate: {isCallable:async()=>true}, withExtensionApprovalPolicy, ports: { permissions: AGENT_PLUGIN_HOST_TOOL_PERMISSIONS, metadata: agentPluginsToolMetadata } });
  const capability=buildPluginCapabilityToolRegistrations({ sources: [{id:'opaque_result',pluginId:'example',pluginName:'Example',description:'Computes a result without saving',fields:[],runsFresh:true}], deps: testSiteLayoutContext({ ...siteLayouts.deps,workspaceId:'ws',authorize:async()=>({allowed:true,reason:'matched'}),postRead:requiredPostReader({repo:{findById:async()=>assert.fail('classification must not read posts')}}),pluginActivationRepo:{getActivation:async()=>({enabled:true})} as never}), withExtensionApprovalPolicy });
  for(const registration of [...guidance,...agentGuidance,...capability,...memory]) assert.ok(toolApprovalPolicyFor({registration}),registration.descriptor.id);
  for(const registration of [...guidance,...agentGuidance,...capability]) assert.equal(toolApprovalPolicyFor({registration}).class,'read');

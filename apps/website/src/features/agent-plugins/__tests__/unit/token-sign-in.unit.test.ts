@@ -1,3 +1,4 @@
+import { listTokenSignInPlugins } from "@jini-ai/agent-plugins/connect";
 import { credentialTestPort } from "../fixtures/connection-service-ports.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -6,7 +7,7 @@ import type { HttpClientPort, HttpRequest, HttpResponse } from "#src/platform/ht
 
 import type { InstalledAgentPluginServers } from "@jini-ai/agent-plugins/connect";
 import type { McpServerConfig, RemoteMcpServerConfig } from "@jini-ai/agent-plugins/lifecycle";
-import { checkAgentPluginAccessToken, listTokenSignInPlugins } from "../../token-sign-in.js";
+import { checkAgentPluginAccessToken } from "../../token-sign-in.js";
 
 /**
  * @file `token-sign-in.ts`: which installed plugins take a pasted token, and the one-GET check of a

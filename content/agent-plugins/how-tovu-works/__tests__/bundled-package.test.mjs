@@ -1,3 +1,5 @@
+import { loadInstalledAgentPluginToolSources } from "@jini-ai/agent-plugins/lifecycle/host-tools";
+import { hostToolContext } from "../../../../apps/website/src/features/agent-plugins/__tests__/fixtures/host-tool-context.ts";
 import assert from 'node:assert/strict';
 import { cp, mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -6,7 +8,7 @@ import test from 'node:test';
 
 import { createTovuAgentPluginLifecycle } from '../../../../apps/website/src/features/agent-plugins/lifecycle.ts';
 import { resolveAgentPluginLayout } from '../../../../apps/website/src/features/agent-plugins/layout.ts';
-import { loadInstalledAgentPluginToolSources } from '../../../../apps/website/src/features/agent-plugins/tool-registrations.ts';
+
 import { forceRemove } from '../../../../apps/website/src/features/agent-plugins/__tests__/fixtures/force-remove.ts';
 
 const packageRoot = path.resolve(import.meta.dirname, '..');
@@ -22,7 +24,7 @@ test('seeding exposes both skills through the installed plugin guidance tool', a
   const outcome = seeded.outcomes.find(item => item.pluginId === 'how-tovu-works');
   assert.equal(outcome?.status, 'seeded');
   assert.equal(seeded.ledgerFailure, undefined);
-  const sources = await loadInstalledAgentPluginToolSources({ workspaceId: 'workspace-local', agentPluginLayout: layout });
+  const sources = await loadInstalledAgentPluginToolSources(hostToolContext({ workspaceId: 'workspace-local', agentPluginLayout: layout }));
   const source = sources.find(item => item.pluginId === 'how-tovu-works');
   assert.ok(source);
   assert.equal(source.id, 'agent_plugin_how_tovu_works');

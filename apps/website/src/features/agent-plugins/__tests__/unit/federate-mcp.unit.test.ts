@@ -1,3 +1,6 @@
+import { planAgentPluginMcpFederation } from "@jini-ai/agent-plugins/connect";
+import { mcpServerTrustClassifier } from "#src/features/agent-plugins/lifecycle";
+import { tovuFederationMessages } from "#src/features/agent-plugins/federate-mcp";
 import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import { mcpTestPort } from "../fixtures/connection-service-ports.js";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
@@ -19,7 +22,7 @@ import { InMemoryKeyring } from "#src/features/webhooks/keyring.env";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { openExternalMcpOAuthPayload, sealExternalMcpOAuthPayload } from "../../../external-mcp/external-mcp-store.js";
 
-import { planAgentPluginMcpFederation, provisionAgentPluginMcpServers as provisionWithPort, resolveAgentPluginMcpServers, resolveAgentPluginReadOnlyRemoteNames } from "../../federate-mcp.js";
+import { provisionAgentPluginMcpServers as provisionWithPort, resolveAgentPluginMcpServers, resolveAgentPluginReadOnlyRemoteNames } from "../../federate-mcp.js";
 import { deriveAgentPluginConnectionId, findAgentPluginMcpServerDefaults, isEmptyJsonList } from "@jini-ai/agent-plugins/connect";
 import type { McpServerConfig } from "@jini-ai/agent-plugins/lifecycle";
 
@@ -81,7 +84,6 @@ test("MCP resolution keeps each workspace's bundled declaration despite competin
   }
 });
 
-
 function provisionAgentPluginMcpServers(deps: ExternalMcpStoreDeps, input: Parameters<typeof provisionWithPort>[1]) {
   return provisionWithPort(mcpTestPort(deps), input);
 }
@@ -128,7 +130,7 @@ test("deriveAgentPluginConnectionId truncates to 40 characters and stays a valid
 });
 
 test("planAgentPluginMcpFederation: a stdio server is skipped, never planned for upsert", () => {
-  const plan = planAgentPluginMcpFederation({ servers: { local: STDIO_SERVER } });
+  const plan = planAgentPluginMcpFederation({ servers: { local: STDIO_SERVER }, classifyTrust: mcpServerTrustClassifier, messages: tovuFederationMessages });
   assert.deepEqual(plan.toUpsert, []);
   assert.equal(plan.skipped.length, 1);
   assert.equal(plan.skipped[0]?.serverKey, "local");
@@ -136,7 +138,7 @@ test("planAgentPluginMcpFederation: a stdio server is skipped, never planned for
 });
 
 test("planAgentPluginMcpFederation: a remote streamable-http server is planned, authMode defaults to 'none'", () => {
-  const plan = planAgentPluginMcpFederation({ servers: { remote: REMOTE_SERVER } });
+  const plan = planAgentPluginMcpFederation({ servers: { remote: REMOTE_SERVER }, classifyTrust: mcpServerTrustClassifier, messages: tovuFederationMessages });
   assert.equal(plan.skipped.length, 0);
   assert.equal(plan.toUpsert.length, 1);
   assert.equal(plan.toUpsert[0]?.authMode, "none");
@@ -145,19 +147,19 @@ test("planAgentPluginMcpFederation: a remote streamable-http server is planned, 
 });
 
 test("planAgentPluginMcpFederation: authMode: 'oauth' on the server carries through to authMode", () => {
-  const plan = planAgentPluginMcpFederation({ servers: { higgsfield: OAUTH_SERVER } });
+  const plan = planAgentPluginMcpFederation({ servers: { higgsfield: OAUTH_SERVER }, classifyTrust: mcpServerTrustClassifier, messages: tovuFederationMessages });
   assert.equal(plan.toUpsert[0]?.authMode, "oauth");
 });
 
 test("planAgentPluginMcpFederation: an sse server is skipped as an unsupported transport, not silently dropped", () => {
-  const plan = planAgentPluginMcpFederation({ servers: { legacy: SSE_SERVER } });
+  const plan = planAgentPluginMcpFederation({ servers: { legacy: SSE_SERVER }, classifyTrust: mcpServerTrustClassifier, messages: tovuFederationMessages });
   assert.deepEqual(plan.toUpsert, []);
   assert.equal(plan.skipped.length, 1);
   assert.match(plan.skipped[0]?.reason ?? "", /sse/);
 });
 
 test("planAgentPluginMcpFederation: a remote server declaring headers is skipped as unsupported, never planned with its headers dropped", () => {
-  const plan = planAgentPluginMcpFederation({ servers: { tenant: HEADERED_SERVER } });
+  const plan = planAgentPluginMcpFederation({ servers: { tenant: HEADERED_SERVER }, classifyTrust: mcpServerTrustClassifier, messages: tovuFederationMessages });
   assert.deepEqual(plan.toUpsert, []);
   assert.equal(plan.skipped.length, 1);
   assert.equal(plan.skipped[0]?.serverKey, "tenant");
@@ -183,8 +185,7 @@ test("provisionAgentPluginMcpServers: a remote server declaring headers produces
 
 test("planAgentPluginMcpFederation: a mixed set resolves each server independently", () => {
   const plan = planAgentPluginMcpFederation({
-    servers: { local: STDIO_SERVER, remote: REMOTE_SERVER, legacy: SSE_SERVER },
-  });
+    servers: { local: STDIO_SERVER, remote: REMOTE_SERVER, legacy: SSE_SERVER }, classifyTrust: mcpServerTrustClassifier, messages: tovuFederationMessages });
   assert.deepEqual(plan.toUpsert.map((p) => p.serverKey), ["remote"]);
   assert.deepEqual(plan.skipped.map((s) => s.serverKey).sort(), ["legacy", "local"]);
 });
@@ -608,9 +609,7 @@ async function withPluginsDir(run: () => Promise<void>): Promise<void> {
 
 test("planAgentPluginMcpFederation: a remote server the trust rule does not auto-admit is skipped, never planned", () => {
   const seen: string[] = [];
-  const plan = planAgentPluginMcpFederation({ servers: { main: REMOTE_SERVER, stdio: STDIO_SERVER } }, {
-    classifyTrust: (server) => { seen.push(server.type); return "requires-confirmation"; },
-  });
+  const plan = planAgentPluginMcpFederation({ servers: { main: REMOTE_SERVER, stdio: STDIO_SERVER }, classifyTrust: (server) => { seen.push(server.type); return "requires-confirmation"; }, messages: tovuFederationMessages });
   assert.deepEqual(plan.toUpsert, []);
   assert.deepEqual(plan.skipped.map(s => s.serverKey), ["main", "stdio"]);
   assert.match(plan.skipped[0]?.reason ?? "", /trust classification is not 'auto-admit'/);
@@ -619,7 +618,7 @@ test("planAgentPluginMcpFederation: a remote server the trust rule does not auto
 });
 
 test("planAgentPluginMcpFederation: a server key with no usable characters is skipped with a reason", () => {
-  const plan = planAgentPluginMcpFederation({ servers: { "!!!": REMOTE_SERVER } });
+  const plan = planAgentPluginMcpFederation({ servers: { "!!!": REMOTE_SERVER }, classifyTrust: mcpServerTrustClassifier, messages: tovuFederationMessages });
   assert.deepEqual(plan.toUpsert, []);
   assert.deepEqual(plan.skipped, [{ serverKey: "!!!", reason: "server key '!!!' has no valid characters to derive a connection id from" }]);
 });

@@ -20,7 +20,6 @@ import { operatorLocaleLedger } from "../fixtures/operator-locale-ledger.js";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 
-
 /**
  * @file `agent_plugin_write_note`'s handler against a real temp-dir plugin install, the real
  * shared exchange store and a hand-written authorize fake: direct writes, input refusals,
@@ -60,7 +59,7 @@ async function setup(t: TestContext, options: { allow?: boolean; locale?: string
     process.env.TOVU_AGENT_PLUGINS_DIR = root;
     t.after(() => { if (previous === undefined) delete process.env.TOVU_AGENT_PLUGINS_DIR; else process.env.TOVU_AGENT_PLUGINS_DIR = previous; });
   }
-  const handler = pluginNoteHandler({ deps, surfaces: { surfaceExchanges } }, { layout: options.instanceLayout ? resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }) : layout });
+  const handler = pluginNoteHandler({ deps }, { layout: options.instanceLayout ? resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }) : layout });
   return { layout, surfaceExchanges, handler };
 }
 

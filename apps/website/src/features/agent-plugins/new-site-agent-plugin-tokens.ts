@@ -1,5 +1,5 @@
 import { readdir, readFile } from 'node:fs/promises';
-import { parseNewSiteAgentPluginTokens as parseWithPorts, describeNewSiteAgentPluginTokenRefusal as describeWithPorts,
+import { parseNewSiteAgentPluginTokens as parseWithPorts,
   firstNewSiteAgentPluginTokenRefusal as firstWithPorts, listBundledAgentPluginServers as listWithPorts,
   resolveBundledAgentPlugin as resolveWithPorts, listNewSiteAgentPluginTokenSignInPlugins as signInWithPorts,
 } from '@jini-ai/agent-plugins/connect/new-site-agent-plugin-tokens';
@@ -18,10 +18,6 @@ const sourcePorts = { readdir, readFile, readInstalledMcpServers, retired: RETIR
 
 export function parseNewSiteAgentPluginTokens(required: { raw: unknown }, _optional = {}) {
   return parseWithPorts({ ...required, limits: TOKEN_LIMITS, shapeError: NEW_SITE_AGENT_PLUGIN_TOKENS_SHAPE_ERROR });
-}
-
-export function describeNewSiteAgentPluginTokenRefusal(required: Omit<Parameters<typeof describeWithPorts>[0], 'copy'>, _optional = {}) {
-  return describeWithPorts({ ...required, copy });
 }
 
 export function firstNewSiteAgentPluginTokenRefusal(required: Omit<Parameters<typeof firstWithPorts>[0], 'copy'>, _optional = {}) {

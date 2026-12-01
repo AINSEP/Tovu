@@ -1,3 +1,5 @@
+import { loadInstalledAgentPluginToolSources } from "@jini-ai/agent-plugins/lifecycle/host-tools";
+import { hostToolContext } from "#src/features/agent-plugins/__tests__/fixtures/host-tool-context";
 import assert from "node:assert/strict";
 import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -9,7 +11,7 @@ import { agentPluginSourceDir } from "../../../../../../../development/test-supp
 import { BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED, SELECTED_AGENT_PLUGIN_PACKAGES } from "../../bundled-catalog.js";
 import { resolveAgentPluginLayout } from "../../layout.js";
 import { createTovuAgentPluginLifecycle } from "../../lifecycle.js";
-import { loadInstalledAgentPluginToolSources } from "../../tool-registrations.js";
+
 import { selectedPluginSourceRoot, type DisposableSourceRoot } from "../fixtures/bundled-source-root.js";
 import { forceRemove } from "../fixtures/force-remove.js";
 
@@ -96,7 +98,7 @@ for (const initial of ["new site", "untouched disabled seed", "operator disabled
     assert.equal(record?.updatedBy, enabled ? "system:seed" : "test:operator");
 
     // Prove the prose's exact loader id and skill against the real registration path.
-    const sources = (await loadInstalledAgentPluginToolSources({ workspaceId: WORKSPACE_ID, agentPluginLayout: layout }))
+    const sources = (await loadInstalledAgentPluginToolSources(hostToolContext({ workspaceId: WORKSPACE_ID, agentPluginLayout: layout })))
       .filter((source) => source.pluginId === PLUGIN_ID);
     if (enabled) {
       assert.equal(sources.length, 1);
@@ -138,7 +140,7 @@ test("ui-ux-design seeding selects its bundled revision over a manual install, k
     assert.notEqual(outcome.archiveDigest, manual.archiveDigest);
     const installed = (await lifecycle.listInstalledPlugins({ workspaceRoot })).filter((plugin) => plugin.pluginId === PLUGIN_ID);
     assert.deepEqual(installed.map((plugin) => plugin.archiveDigest).sort(), [outcome.archiveDigest, manual.archiveDigest].sort());
-    const sources = (await loadInstalledAgentPluginToolSources({ workspaceId: WORKSPACE_ID, agentPluginLayout: layout }))
+    const sources = (await loadInstalledAgentPluginToolSources(hostToolContext({ workspaceId: WORKSPACE_ID, agentPluginLayout: layout })))
       .filter((source) => source.pluginId === PLUGIN_ID);
     assert.equal(sources.length, 1);
     assert.equal(sources[0]!.id, "agent_plugin_ui_ux_design");

@@ -1,3 +1,5 @@
+import { loadInstalledAgentPluginToolSources } from "@jini-ai/agent-plugins/lifecycle/host-tools";
+import { hostToolContext } from "#src/features/agent-plugins/__tests__/fixtures/host-tool-context";
 import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import { withExtensionApprovalPolicy } from "#src/assistant/assistant-tool-approval-policy";
 import { anonymousMemberAccess } from "#src/assistant/site/__tests__/member-access.fixture";
@@ -12,7 +14,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { after, before } from "node:test";
 
-
 import { currentToolIdFor } from "#src/assistant/content-read-tool";
 import { realToolCatalog } from "#src/assistant/__tests__/real-tool-catalog.fixture";
 import { TOVU_CAPABILITY_CARDS, resolveSiteGuideEngine } from "#src/server/runtime/composition/site-guide";
@@ -22,7 +23,7 @@ import { publicCapabilityCard } from "#src/assistant/site/capability-card";
 import { resolveAgentPluginLayout } from "#src/features/agent-plugins/layout";
 import { resolveAgentPluginRefs, listInstalledPlugins } from "#src/features/agent-plugins/lifecycle";
 import { BUNDLED_AGENT_PLUGINS_SEEDED_ENABLED, seedBundledAgentPlugins } from "#src/features/agent-plugins/lifecycle";
-import { loadAgentPluginSearchCandidates, loadInstalledAgentPluginToolSources, registerInstalledAgentPluginTools } from "#src/features/agent-plugins/tool-registrations";
+import { loadAgentPluginSearchCandidates, registerInstalledAgentPluginTools } from "#src/features/agent-plugins/tool-registrations";
 import { composedBundledSourceRoot, type DisposableSourceRoot } from "#src/features/agent-plugins/__tests__/fixtures/bundled-source-root";
 
 /**
@@ -125,7 +126,7 @@ test("every bundled plugin not seeded enabled is listed as switched off yet gets
     assert.deepEqual([...bundledIds].sort(), expectedInactive.sort());
 
     const listed = await loadAgentPluginSearchCandidates(testSiteLayoutContext({ workspaceId: WORKSPACE_ID }));
-    const sources = await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_ID }));
+    const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_ID })));
     // tovu-theme (2026-10-08): site-import delegates its theme step to it, so both seed enabled.
     for (const pluginId of SEEDED_ENABLED) {
       assert.equal(listed.find(candidate => candidate.pluginId === pluginId)?.enabled, true, `${pluginId}: seeded enabled`);
@@ -144,7 +145,7 @@ test("every bundled plugin not seeded enabled is listed as switched off yet gets
 
 test("GATE 1 (tool registration): an inactive bundled plugin gets no agent_plugin_* tool", async () => {
   await withSeededWorkspace(async () => {
-    const sources = await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_ID }));
+    const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_ID })));
     assert.deepEqual(sources.filter((source) => source.pluginId === PLUGIN_ID), []);
   });
 });
@@ -167,7 +168,7 @@ test("enabling the plugin opens both gates together", async () => {
   await withSeededWorkspace(async ({ workspaceRoot }) => {
     await setAgentPluginActivation({ workspaceRoot, pluginId: PLUGIN_ID, enabled: true, actor: "test:operator" });
 
-    const sources = await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_ID }));
+    const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_ID })));
     assert.ok(sources.some((source) => source.pluginId === PLUGIN_ID), "GATE 1 must open");
 
     const layout = resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }).forWorkspace({ workspaceId: WORKSPACE_ID });
@@ -186,7 +187,7 @@ test("disabling it again closes them", async () => {
     await setAgentPluginActivation({ workspaceRoot, pluginId: PLUGIN_ID, enabled: true, actor: "test:operator" });
     await setAgentPluginActivation({ workspaceRoot, pluginId: PLUGIN_ID, enabled: false, actor: "test:operator" });
 
-    const sources = await loadInstalledAgentPluginToolSources(testSiteLayoutContext({ workspaceId: WORKSPACE_ID }));
+    const sources = await loadInstalledAgentPluginToolSources(hostToolContext(testSiteLayoutContext({ workspaceId: WORKSPACE_ID })));
     assert.deepEqual(sources.filter((source) => source.pluginId === PLUGIN_ID), []);
   });
 });

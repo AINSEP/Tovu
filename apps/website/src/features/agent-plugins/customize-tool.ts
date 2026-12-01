@@ -3,7 +3,7 @@
  * this host file keeps only the model-facing tool definition, whose copy names product plugins and tools. */
 import type { AgentToolDefinition } from '@jini-ai/core';
 
-export const CUSTOMIZE_AGENT_PLUGIN_TOOL = 'agent_plugins_customize';
+const CUSTOMIZE_AGENT_PLUGIN_TOOL = 'agent_plugins_customize';
 export const customizeAgentPluginCatalog: AgentToolDefinition = {
   name: CUSTOMIZE_AGENT_PLUGIN_TOOL,
   description: 'Changes one exact text match in an installed Agent Plugin by automatically making a site-local copy under a NEW id. ' +

@@ -1,19 +1,10 @@
+import { EXTERNAL_MCP_OAUTH_CALLBACK_PATH } from "@jini-ai/cms/public-http/routes/external-mcp/oauth-callback-url";
 /**
  * Hosted adapter for Jini's browser binding. The admin opens an actor-bound, one-use host link;
  * only that response gives its browser the binding. Forwarding the provider URL gives no cookie.
  * Jini owns expiry, capacity and consumption; this file owns Tovu's routes and cookie policy.
  */
 import { serialize } from "cookie";
-import { createSignInHandoffs as createRuntimeSignInHandoffs, type SignInHandoffs } from "@jini-ai/integrations/api-connections";
-import { apiConnectionOAuthCapabilities } from "./oauth-bindings.js";
-
-/** Old signature; binds Tovu's real OAuth capabilities (pending store, state generator) to Jini's hand-off factory. */
-export function createSignInHandoffs(
-  required: Omit<Parameters<typeof createRuntimeSignInHandoffs>[0], "oauth">, optional: Record<string, never> = {},
-): SignInHandoffs {
-  return createRuntimeSignInHandoffs({ ...required, oauth: apiConnectionOAuthCapabilities }, optional);
-}
-
 export const API_CONNECTION_OAUTH_CALLBACK_PATH = "/api/agent-plugins/connections/oauth/callback";
 export const API_CONNECTION_BINDING_COOKIE = "__Secure-tovu_api_connection_binding";
 export const API_CONNECTION_SIGN_IN_PATH = "/api/admin/v1/workspaces/:workspaceId/agent-plugins/connections/sign-in/:handoffId";
@@ -27,7 +18,7 @@ interface BrowserBindingScope {
 }
 
 export const EXTERNAL_MCP_BROWSER_BINDING = {
-  cookieName: '__Secure-tovu_mcp_binding', callbackPath: '/api/mcp-servers/oauth/callback',
+  cookieName: '__Secure-tovu_mcp_binding', callbackPath: EXTERNAL_MCP_OAUTH_CALLBACK_PATH,
 } as const;
 export const EXTERNAL_MCP_SIGN_IN_PATH = '/api/admin/v1/workspaces/:workspaceId/mcp-servers/:serverId/oauth/sign-in';
 

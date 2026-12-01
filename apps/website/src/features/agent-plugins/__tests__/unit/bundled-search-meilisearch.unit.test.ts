@@ -1,3 +1,4 @@
+import { loadSourceSearchProviders } from "../fixtures/source-search-providers.js";
 import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import { createTovuAgentPluginLifecycle } from "#src/features/agent-plugins/lifecycle";
 
@@ -20,7 +21,7 @@ import { agentPluginSourceDir } from "../../../../../../../development/test-supp
 import { packAgentPluginDirectory, seedBundledAgentPlugins } from "../../lifecycle.js";
 import { resolveAgentPluginLayout } from "../../layout.js";
 import { parseAgentPluginMcpConfig } from "@jini-ai/agent-plugins/lifecycle";
-import { SEARCH_PROVIDERS_FILENAME, loadSearchProviderContributions, loadSearchProviderContributionsFromSource } from "../../search-provider-registry.js";
+import { SEARCH_PROVIDERS_FILENAME, loadSearchProviderContributions } from "../../search-provider-registry.js";
 
 /**
  * @file The bundled `meilisearch` Agent Plugin as a PACKAGE: valid manifest, zero MCP servers (its
@@ -65,7 +66,7 @@ test("the package packs through the real packer with its manifest, provider modu
 });
 
 test("from source, the manifest yields exactly the meilisearch provider, which the site-search registry accepts as a plugin provider", async () => {
-  const loaded = await loadSearchProviderContributionsFromSource({ pluginId: "meilisearch", packageRoot: PACKAGE_ROOT });
+  const loaded = await loadSourceSearchProviders({ plugin: { pluginId: "meilisearch", packageRoot: PACKAGE_ROOT } });
   assert.deepEqual(loaded.refusals, []);
   assert.deepEqual(loaded.items.map((item) => [item.contract, item.pluginId, item.definition.id, item.definition.label]), [["search", "meilisearch", "meilisearch", "Meilisearch"]]);
 

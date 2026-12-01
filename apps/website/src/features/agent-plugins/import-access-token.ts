@@ -16,9 +16,9 @@ import { withOverrides } from './mcp-host-bindings.js';
 import type { AgentPluginLayout } from '@jini-ai/core/contracts/headless/plugin-host';
 
 /** Recorded as `updatedBy`/principal on what an import writes. */
-export const AGENT_PLUGIN_TOKEN_IMPORT_ACTOR = 'system:token-import';
+const AGENT_PLUGIN_TOKEN_IMPORT_ACTOR = 'system:token-import';
 
-export interface ImportAgentPluginAccessTokenDeps
+interface ImportAgentPluginAccessTokenDeps
   extends AgentPluginTokenTargetDeps,
     Pick<SwitchOnSavedTokenDeps, 'onConnected' | 'isPluginOffByOperator' | 'switchPluginOn' | 'notifyRosterChanged'> {}
 
