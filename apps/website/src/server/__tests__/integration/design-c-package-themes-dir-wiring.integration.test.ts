@@ -7,7 +7,7 @@ import test from "node:test";
 
 import { resolveThemeOriginalSource } from "@jini-ai/cms/themes/files/original-source";
 import { createSiteRouteDeps } from "../../runtime/composition/deps.js";
-import { builtInThemesDir } from "../../runtime/composition/site-paths.js";
+import { stockThemesDir } from "#src/platform/site-dir/product-root";
 import { createSiteRouteDepsForWorkspace } from "../../runtime/composition/deps.js";
 
 /**
@@ -22,7 +22,7 @@ import { createSiteRouteDepsForWorkspace } from "../../runtime/composition/deps.
  * composition roots can catch its removal.
  *
  * Production sets it in exactly ONE place: `createSiteRouteDeps` (`deps.ts:~1382`),
- * `packageThemesDir: builtInThemesDir()`. Both real consumers inherit that one line:
+ * `packageThemesDir: stockThemesDir()`. Both real consumers inherit that one line:
  *  - admin HTTP routes (`routes/themes/explore.ts`) via `createSiteRouteDeps` directly.
  *  - remote `theme_reset_file` executes at the site server through the same workspace composition.
  *
@@ -64,7 +64,7 @@ async function settle(deps: { identityReady: Promise<void>; settingsReady: Promi
   ]);
 }
 
-test("admin HTTP routes path: createSiteRouteDeps wires packageThemesDir to the real builtInThemesDir(), not undefined", async () => {
+test("admin HTTP routes path: createSiteRouteDeps wires packageThemesDir to the real stockThemesDir(), not undefined", async () => {
   const dbPath = mkTempDbPath();
   const themesDir = mkTempThemesDir();
   try {
@@ -72,8 +72,8 @@ test("admin HTTP routes path: createSiteRouteDeps wires packageThemesDir to the 
 
     assert.equal(
       deps.packageThemesDir,
-      builtInThemesDir(),
-      "createSiteRouteDeps must wire packageThemesDir to builtInThemesDir() — routes/themes/explore.ts's detail/copy/rename/reset routes read this field directly"
+      stockThemesDir(),
+      "createSiteRouteDeps must wire packageThemesDir to stockThemesDir() — routes/themes/explore.ts's detail/copy/rename/reset routes read this field directly"
     );
     assert.ok(deps.packageThemesDir !== undefined, "packageThemesDir must not be undefined on the real SQLite composition root");
     assert.ok(fs.existsSync(deps.packageThemesDir!), `packageThemesDir must point at a real directory: ${deps.packageThemesDir}`);
@@ -114,8 +114,8 @@ test("site RPC owner path (theme_reset_file's composition): createSiteRouteDepsF
 
     assert.equal(
       deps.packageThemesDir,
-      builtInThemesDir(),
-      "the site's RouteDeps (what remote theme_reset_file actually runs against) must also carry packageThemesDir wired to builtInThemesDir()"
+      stockThemesDir(),
+      "the site's RouteDeps (what remote theme_reset_file actually runs against) must also carry packageThemesDir wired to stockThemesDir()"
     );
     assert.ok(deps.packageThemesDir !== undefined, "packageThemesDir must not be undefined on the site tool owner's composition root");
     assert.ok(fs.existsSync(deps.packageThemesDir!), `packageThemesDir must point at a real directory: ${deps.packageThemesDir}`);

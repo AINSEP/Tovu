@@ -3,15 +3,12 @@
 // Hosted-provider implementations belong to Agent Plugins; this boundary exposes their generic
 // contract. Do not re-export the members feature's concrete ConsoleMailerAdapter here: that would
 // pull a higher-tier feature into the platform barrel (ADR-024). The local SMTP adapter is same-tier.
-export type { MailAdapterCreateContext, MailAdapterKit, MailAdapterModule } from "./adapter-module.js";
 export { isMailDeliveryAvailable, MAIL_DELIVERY_UNAVAILABLE_NOTE } from "./delivery-availability.js";
 export {
   createMailSenderIdentityResolver, mailSenderIdentityFor, SenderIdentityNotConfiguredError,
-  type CreateMailSenderIdentityResolverOptional,
 } from "./sender-identity.js";
 export {
   createNodemailerSmtpTransport,
   type CreateNodemailerSmtpTransportConfig,
-  type SmtpTransport,
 } from "./adapters/smtp.nodemailer.js";
 

@@ -51,7 +51,7 @@ export function mountPublicSite({ app, routeDeps, isAuthenticatedPreviewRevision
     // actually serves live under `sites/<name>/themes/`, and this mount has to follow them or the
     // preview renders the STOCK css while the live site renders the owner's edited copy. Reading it
     // off `routeDeps` rather than calling `siteThemesDir()` here keeps the hermetic in-memory path
-    // (`createRouteDeps()` below, which stays on `builtInThemesDir()`) pointed at the same tree its
+    // (`createRouteDeps()` below, which stays on `stockThemesDir()`) pointed at the same tree its
     // own `deps.themes` was discovered from.
     themesStaticDir: path.join(routeDeps.themesDir, "static"),
   });

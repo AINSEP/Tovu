@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
 import { discoverAllBuiltInThemes } from "#src/features/theme/index";
-import { builtInThemesDir } from "../site-paths.js";
+import { stockThemesDir } from "#src/platform/site-dir/product-root";
 import { bindStaticSiteContext, type StaticSiteContextDeps } from "../static-site-context.js";
 
 /**
@@ -12,7 +12,7 @@ import { bindStaticSiteContext, type StaticSiteContextDeps } from "../static-sit
  * commit or preview runs, not when the root was built.
  */
 
-const themes = discoverAllBuiltInThemes({ dir: builtInThemesDir(), source: "built-in" });
+const themes = discoverAllBuiltInThemes({ dir: stockThemesDir(), source: "built-in" });
 
 function depsWith(overrides: Partial<StaticSiteContextDeps> & { activeThemeId: string }): StaticSiteContextDeps {
   const { activeThemeId, ...rest } = overrides;

@@ -23,7 +23,7 @@ import type { DatabaseDestinationRepoPort, DatabaseDestinationStorePort } from "
 
 const destinationScope = { kind: "database-destination" as const, ownerKey: "tovu", principalId: null, provider: null, binding: null };
 const destinationKinds = createTovuVaultKinds({ policy: {
-  validateMeta: ({ meta }) => meta, legacyPublishCredential: () => undefined, tokenField: () => undefined,
+  validateMeta: ({ meta }) => meta,
 } });
 
 /** The vault's access check: only the site-wide (`principalId: null`) Tovu database-destination

@@ -8,7 +8,7 @@ import { bundledAgentPluginsDir, resolveAppDistDir, resolveCheckoutRoot, resolve
 
 /**
  * @file Regression coverage for the two path-offset bugs found in `read-template.ts`'s
- * `TEMPLATES_ROOT` and `deps.ts`'s `builtInThemesDir`/`bundledAgentPluginsDir`: each hardcoded a
+ * `TEMPLATES_ROOT` and `deps.ts`'s `stockThemesDir`/`bundledAgentPluginsDir`: each hardcoded a
  * `../` count that was only ever correct in ONE of the source/compiled trees at a time after the
  * 2026-08-28 `apps/website/` rename (`tovu init` broke: "template starter is missing or corrupt";
  * built-in theme/agent-plugin seeding would have resolved outside the repo entirely). See

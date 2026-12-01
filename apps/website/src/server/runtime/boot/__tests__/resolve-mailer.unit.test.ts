@@ -10,7 +10,7 @@ import {
   type CustomCredentialWriteDeps,
 } from "#src/features/custom-credentials/index";
 import type { HttpClientPort, HttpRequest, HttpResponse } from "#src/platform/http/index";
-import type { SmtpTransport } from "#src/platform/mail/index";
+import type { SmtpTransport } from "@jini-ai/core/contracts/mail";
 import type { SmtpMailPayload, MailProviderSetting } from "@jini-ai/core/contracts/mail";
 import type { CustomCredentialSetRecord, CustomCredentialSetRepoPort } from "#src/features/custom-credentials/index";
 import type { MailAdapterRegistry } from "@jini-ai/agent-plugins/lifecycle/mail";

@@ -7,8 +7,6 @@ const registry = createTovuVaultKinds({ policy: {
   // registers their plain metadata with the common safe-field policy; subtype filtering
   // keeps custom API keys outside vendor-only DTO assumptions.
   validateMeta: ({ meta }) => meta,
-  legacyPublishCredential: () => undefined,
-  tokenField: () => undefined,
 } });
 const policy: Parameters<typeof createCredentialVaultBinding>[0]["policy"] = { ownerKey: "tovu", acceptedKinds: ["vendor", "custom", "source-control"], metaParsers: registry.metaParsers,
   openService: required => new SecretsVaultService({ ...required, now: () => required.now({}), newId: () => required.newId({}) }) };

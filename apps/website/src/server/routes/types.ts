@@ -31,7 +31,7 @@ import type { PolicyPermissionRepoPort, PolicyRepoPort, PrincipalPolicyRepoPort,
 import type { PasswordHasherPort, PrincipalRepoPort, UserRepoPort } from "@jini-ai/core/contracts/site/user-management";
 import type { ApiKeyRepoPort, ApiKeySecretHasherPort } from "@jini-ai/user-management/identity/api-key-types";
 import type { GoLiveCandidatesPort } from "@jini-ai/cms/entries";
-import type { RemovePostFn } from "../../platform/publish-contracts.js";
+import type { RemovePostFn } from "@jini-ai/cms/posts/post-trash";
 import type { SlugChangeCaptureLookup } from "@jini-ai/cms/posts/post-slugs";
 import type { PostRepoPort, PostRecord } from "@jini-ai/cms/posts/post";
 import type { PostSearchPort } from "@jini-ai/cms/posts/search";
@@ -572,7 +572,7 @@ export interface PresentationDeps {
   /** Themes discovered at boot (built-in + site themes/ dir), SPEC-004 spike. */
   themes: DiscoveredTheme[];
   /**
-   * The themes root those themes were discovered under (`server/runtime/composition/deps.ts`'s `builtInThemesDir()`).
+   * The themes root those themes were discovered under (`server/runtime/composition/deps.ts`'s `stockThemesDir()`).
    *
    * Threaded through as a dependency rather than re-derived where it is needed, because it is the
    * outer half of the `themes` agent-tool domain's containment check: `DiscoveredTheme.dir` says
@@ -584,7 +584,7 @@ export interface PresentationDeps {
   themesDir: string;
   /**
    * Design C (ADS-memory w4-theme-lifecycle-designs.md §5 / w6 dispatch, 2026-09-16) — the package's
-   * own read-only stock themes root (`apps/website/src/server/runtime/composition/deps.ts`'s `builtInThemesDir()`), NOT `themesDir` above
+   * own read-only stock themes root (`apps/website/src/server/runtime/composition/deps.ts`'s `stockThemesDir()`), NOT `themesDir` above
    * (which is the SITE's own themes root in every real boot path except the hermetic one). Threaded
    * through so `@jini-ai/cms/themes/files/original-source`'s `resolveThemeOriginalSource` can fall back to the
    * package's own generated catalog (Design D, `sync-originals.ts`) when an already-seeded site has
@@ -593,7 +593,7 @@ export interface PresentationDeps {
    *
    * Optional and deliberately NOT backfilled onto every existing `RouteDeps` fixture: only the
    * SQLite composition root and the CLI install-dir boot supply it (both already call
-   * `builtInThemesDir()` for `seedSiteThemes()`); every hand-built `RouteDeps`/`ContentRouteDeps`/
+   * `stockThemesDir()` for `seedSiteThemes()`); every hand-built `RouteDeps`/`ContentRouteDeps`/
    * `ThemeToolDeps` test object and the hermetic in-memory composition root predate this field and
    * are unaffected — `resolveThemeOriginalSource` treats `undefined` as "no package fallback
    * configured," never as an error.

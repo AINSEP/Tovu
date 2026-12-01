@@ -1,3 +1,4 @@
+import type { SmtpTransport } from "@jini-ai/core/contracts/mail";
 import { createMailCatalog, type MailProviderCatalog } from "@jini-ai/agent-plugins/lifecycle/mail";
 import { createProviderMailer as createEngineProviderMailer, defaultMailProviderSetup } from "@jini-ai/platform/mail";
 import type { HttpClientPort as EngineHttpClient, UUID } from "@jini-ai/core/primitives";
@@ -17,7 +18,6 @@ import type { HttpClientPort } from "#src/platform/http/index";
 import {
   createNodemailerSmtpTransport,
   type CreateNodemailerSmtpTransportConfig,
-  type SmtpTransport,
 } from "#src/platform/mail/index";
 import { toPositionalMailer as toTovuMailer } from "@jini-ai/platform/mail";
 

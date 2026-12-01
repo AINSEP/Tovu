@@ -157,7 +157,7 @@ for (const each of eachDialect({ tables: ["workspaces"], make: kernel => kernel 
     const device = createSqlDeviceAuthorizationStore({ kernel: fx.kernel, workspaceId: WS, ...previous, clock: { nowMs: () => Date.parse(NOW) } });
     await device.put("server", { deviceCode: "device-secret", userCode: "CODE", verificationUri: "https://auth.example.test",
       verificationUriComplete: null, expiresAt: "2026-10-11T01:00:00.000Z", intervalSeconds: 5 });
-    const registry = createTovuVaultKinds({ policy: { validateMeta: ({ meta }) => meta, legacyPublishCredential: () => undefined, tokenField: () => undefined } });
+    const registry = createTovuVaultKinds({ policy: { validateMeta: ({ meta }) => meta } });
     const result = await resealVaultCredentialsOpeningUnder({ kernel: fx.kernel, sealer: fx.right.sealer, key: await fx.right.keyring.activeKey(), previous: previous.sealer,
       resealRecord: async ({ record, previous }) => {
         const service = new SecretsVaultService({ repo: fx.repo, keyring: fx.right.keyring, metaParsers: registry.metaParsers,

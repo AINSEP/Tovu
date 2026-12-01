@@ -53,7 +53,7 @@ export const nodeLogFileFs: LogFileFsPort = {
   },
 };
 
-export interface LogFileSink {
+interface LogFileSink {
   write(required: { entry: ServerLogEntry }, optional?: Record<string, never>): void;
   /** False once a write has failed; the sink then drops everything. */
   isHealthy(): boolean;

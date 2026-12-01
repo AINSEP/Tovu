@@ -56,7 +56,7 @@ import { resolveClientIp } from "#src/contracts/core/rate-limit/rate-limit";
 import { bindCookieConsentAnalyticsGate } from "../site-cookie-consent.js";
 
 // Historical cycle context; shared resolvers now live in site-paths.ts.
-// Kept LAST on purpose. `app.ts` imports this file back (`builtInThemesDir` and the three
+// Kept LAST on purpose. `app.ts` imports this file back (`stockThemesDir` and the three
 // `resolve*RootDir` functions), so `createApp` below closes the `deps.ts` <-> `app.ts` cycle that
 // `.dependency-cruiser.mjs`'s `no-circular` header records. It is safe because neither module's
 // top level uses the other's exports: this file's top level declares only functions. Keeping these

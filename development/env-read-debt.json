@@ -649,9 +649,6 @@
     "TOVU_STOCK_THEMES_DIR::apps/website/src/platform/site-dir/product-root.ts": {
       "count": 1
     },
-    "TOVU_STOCK_THEMES_DIR::apps/website/src/server/runtime/composition/site-paths.ts": {
-      "count": 1
-    },
     "TOVU_STOP_ON_STDIN_EOF::apps/website/src/cli/commands/serve-listen.ts": {
       "count": 1
     },

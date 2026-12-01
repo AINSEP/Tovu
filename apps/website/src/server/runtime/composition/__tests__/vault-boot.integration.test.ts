@@ -1,3 +1,4 @@
+import { isCopyableKind } from "@jini-ai/platform/secrets/credential-sets";
 import { unifyVaultCredentials } from "#src/platform/db/migrations/0013_unify_vault_credentials";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -24,7 +25,7 @@ const policy: TovuVaultPolicy = {
   legacyPublishCredential: ({ providerId }) => providerId === "legacy-host" ? { vendorId: "vendor-test", tokenField: "token" } : undefined,
   tokenField: ({ kind }) => ["vendor", "source-control", "custom"].includes(kind) ? "token" : undefined,
 };
-const registry = createTovuVaultKinds({ policy });
+const registry = { ...createTovuVaultKinds({ policy }), policy };
 async function prepared(dialect: "sqlite" | "pglite") {
   const fixture = await vaultFixture(dialect);
   await fixture.kernel.transaction(() => vaultStep.up(fixture.kernel, { note: () => {} }));
@@ -370,7 +371,7 @@ for (const dialect of ["sqlite", "pglite"] as const) {
   test(`${dialect}: unknown deploy catalog blocks only its legacy row and retains its identity/default mapping`, async () => {
     const { kernel, input, repo } = await prepared(dialect);
     try {
-      const missing = createTovuVaultKinds({ policy: { ...policy, legacyPublishCredential: () => undefined } });
+      const missing = { ...registry, policy: { ...policy, legacyPublishCredential: () => undefined } };
       const report = await normalizeVaultAtBoot({ ...input, registry: missing });
       assert.equal(report.green, false);
       assert.equal(report.flagged.length, 1);
@@ -561,8 +562,8 @@ for (const dialect of ["sqlite", "pglite"] as const) {
 test("Tovu parsers call injected policy on reads/complete patches, retain provenance, and reject unsafe metadata", () => {
   const calls: VaultKind[] = [];
   const registered = createTovuVaultKinds({ policy: { ...policy, validateMeta: ({ kind, meta }) => { calls.push(kind); return meta; } } });
-  assert.equal(registered.isCopyableKind["personal-execution"], false);
-  assert.equal(registered.isCopyableKind["mcp-auth"], false);
+  assert.equal(isCopyableKind["personal-execution"], false);
+  assert.equal(isCopyableKind["mcp-auth"], false);
   const parse = registered.metaParsers.vendor;
   assert.deepEqual(parse({ meta: { credentialType: "custom", worksFor: [], category: "general", baseUrl: "https://api.example.test", additionalHosts: [], username: null, migration: { mappedId: "id" } } }).migration, { mappedId: "id" });
   assert.deepEqual(calls, ["vendor"]);

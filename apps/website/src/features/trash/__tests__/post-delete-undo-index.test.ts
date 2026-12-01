@@ -13,7 +13,7 @@ import { deletePost, restorePostForward } from "@jini-ai/cms/posts/post-trash";
 import { createPostReverters } from "@jini-ai/cms/posts/reverters";
 import { createPost } from "@jini-ai/cms/posts/post-create";
 import { SqlitePostRepo } from "#src/features/post/index";
-import type { RemovePostFn } from "#src/platform/publish-contracts";
+import type { RemovePostFn } from "@jini-ai/cms/posts/post-trash";
 import { type PostRecord } from "@jini-ai/cms/posts/post";
 
 import { createPostTrashAdapter, POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";

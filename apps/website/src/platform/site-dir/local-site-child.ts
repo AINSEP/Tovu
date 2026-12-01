@@ -118,7 +118,7 @@ export async function runLocalSiteChild(
     importEntry = importModule, timers = NODE_TIMERS }: LocalSiteChildOptional = {},
 ): Promise<void> {
   const ownerPid = ownerPidFrom({ env: proc.env });
-  const reap = localSiteReaper({ proc, reapOwnTree });
+  const reap = reapOwnTree ?? createOwnTreeReaper({ proc });
   // Latched by the watchdog: a tree stop can settle before the OS ends this process, so a bundle
   // build that finishes after the owner is gone must not go on to boot the site.
   let ownerLost = false;
@@ -147,13 +147,6 @@ function requireLocalAdminBuildPaths(proc: LocalSiteChildProcess, timers: Watchd
     throw new Error(runtimeDir === undefined ? "local site child has no admin build root" : "local site child has no repository root");
   }
   return { runtimeDir, repoRoot };
-}
-
-function localSiteReaper(
-  { proc, reapOwnTree }: { proc: LocalSiteChildProcess; reapOwnTree: LocalSiteChildOptional["reapOwnTree"] },
-  _optional = {},
-): () => Promise<void> {
-  return reapOwnTree ?? createOwnTreeReaper({ proc });
 }
 
 /** A failed boot reports and exits 1, as the uncaught rejection it replaces did, while still running

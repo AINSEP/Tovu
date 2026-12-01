@@ -23,7 +23,7 @@ import { SqliteChangeSetRepo } from "#src/platform/db/sqlite/change-set-repo.sql
 import { captureOutboxTraceParent } from "#src/contracts/core/events/outbox-trace-parent";
 import { bindForgetRemovedEntity } from "@jini-ai/cms/trash";
 import { buildAnalyticsProviders } from "../analytics-providers.js";
-import { builtInThemesDir } from "../site-paths.js";
+import { stockThemesDir } from "#src/platform/site-dir/product-root";
 import { createDefaultHttpClient } from "#src/platform/http/client";
 import { createPostRevertRegistry } from "@jini-ai/cms/posts/reverters";
 import { createSettingsAnalyticsConfig } from "@jini-ai/analytics/site/config.settings";
@@ -134,9 +134,9 @@ export function routeDepsSiteThemesTelemetry(required: RouteDepsSiteThemesTeleme
     // Design C (2026-09-16) — the package's own read-only catalog, threaded through separately from
     // `themesDir` above (which is this SITE's own themes root) so `resolveThemeOriginalSource` can
     // fall back to it for a theme this site has no catalog original of its own for. Already resolved
-    // once above (`seedSiteThemes({ stockDir: builtInThemesDir(), ... })`); calling it again here is
+    // once above (`seedSiteThemes({ stockDir: stockThemesDir(), ... })`); calling it again here is
     // the same cheap, side-effect-free env/path lookup, not a second filesystem walk.
-    packageThemesDir: builtInThemesDir(),
+    packageThemesDir: stockThemesDir(),
     siteBinding: resolvedSiteBinding,
     createSite,
     federatedMcpPresetRegistry,
