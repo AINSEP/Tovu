@@ -1147,7 +1147,7 @@ describe("usePostEditor — delete", () => {
     const navigate = fakeNavigate();
     const { result } = renderHook(() => usePostEditor({ postId: "p1", deps: { routeKeys: createPostEditorRouteKeyStore(), port, navigate, t: fakeT } }));
     await waitFor(() => expect(result.current.post).not.toBeNull());
-    act(() => result.current.setConfirmingDelete(true));
+    act(() => result.current.onDeleteClick());
 
     await act(async () => {
       await result.current.remove();

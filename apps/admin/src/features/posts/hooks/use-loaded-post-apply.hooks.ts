@@ -1,7 +1,7 @@
 import { isUnexpectedServerFailure } from "@jini-ai/admin/shell/lib/server-failure";
 import { ApiError } from "@/lib/admin-http/request";
 import { publishLocalAdminFailure } from "@/lib/admin-failure-channel";
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { Editor } from "@tiptap/react";
 import type { Translate } from "@jini-ai/core/text";
 
@@ -69,7 +69,8 @@ export function useLoadedPostApply(
   const inputs = useRef({ applyLoadedPost, setError, t });
   inputs.current = { applyLoadedPost, setError, t };
 
-  function applyRowTo({ row, editor: liveEditor }: AppliedRow, _optional: Record<string, never> = {}): void {
+  // Read current collaborators from the ref so row/instance changes alone trigger application.
+  const applyRowTo = useCallback(({ row, editor: liveEditor }: AppliedRow, _optional: Record<string, never> = {}): void => {
     const current = inputs.current;
     attemptedApply.current = { row, editor: liveEditor };
     try {
@@ -81,20 +82,18 @@ export function useLoadedPostApply(
     } catch (e) {
       current.setError(reportPostLoadFailure({ error: e, t: current.t, isUnexpectedServerFailure, isApiError: (error): error is ApiError => error instanceof ApiError, publishLocalFailure: publishLocalAdminFailure }));
     }
-  }
+  }, []);
   function takeLoadedRow(row: LoadedPostRow): void {
     setLoadedRow(row);
     const latest = { editor: latestEditor.current };
     if (isLiveEditor(latest)) applyRowTo({ row, editor: latest.editor });
   }
-  const applyNow = useRef(applyRowTo);
-  applyNow.current = applyRowTo;
   useEffect(() => {
     const target = { editor };
     if (loadedRow === null || !isLiveEditor(target)) return;
     if (attemptedApply.current?.row === loadedRow && attemptedApply.current.editor === target.editor) return;
-    applyNow.current({ row: loadedRow, editor: target.editor });
-  }, [loadedRow, editor]);
+    applyRowTo({ row: loadedRow, editor: target.editor });
+  }, [loadedRow, editor, applyRowTo]);
 
   return { takeLoadedRow, clearLoadedRow: () => setLoadedRow(null), bodyReady: isLoadedBodyInEditor({ loadedRow, appliedRow, editor }) };
 }

@@ -16,7 +16,7 @@ export const defaultAgentPluginsPort: AgentPluginsPort = {
 };
 
 /** Seed state for {@link createFakeAgentPluginsPort}. */
-export interface FakeAgentPluginsPortOptions {
+interface FakeAgentPluginsPortOptions {
   agentPlugins?: AgentPluginListRow[];
   /** Makes `setAgentPluginEnabled` reject with this instead of writing — for the hook's own
    *  failure-path test. The seeded `enabled` value is left untouched, so a test can then assert the

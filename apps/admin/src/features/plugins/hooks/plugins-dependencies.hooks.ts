@@ -25,7 +25,7 @@ export const defaultPluginsPort: PluginsPort = {
 };
 
 /** Seed state for {@link createFakePluginsPort}. */
-export interface FakePluginsPortOptions {
+interface FakePluginsPortOptions {
   installSources?: string[];
   plugins?: AdminPluginDto[];
   /** `PLUGIN_FILES` responses by plugin id; an id with no entry rejects like the real route's 404. */
