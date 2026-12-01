@@ -11,7 +11,8 @@ import { fileURLToPath } from "node:url";
 import { withFileLock } from "@jini-ai/platform/fs";
 import { PartitionBusyError, PartitionOpenRefusedError } from "@jini-ai/desktop-host/electron/partitions";
 import { sitePartition } from "./desktop-auth.ts";
-import { bindDesktopPartitions, partitionOpenFailure, partitionWriterLock, nodePartitionFs, NO_RETIREMENT, type DesktopRetirementPort } from "./desktop-partition-lock.ts";
+import { NO_RETIREMENT } from "../../../development/test-support/desktop-partition-retirement.ts";
+import { bindDesktopPartitions, partitionOpenFailure, partitionWriterLock, nodePartitionFs, type DesktopRetirementPort } from "./desktop-partition-lock.ts";
 
 const DESKTOP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 

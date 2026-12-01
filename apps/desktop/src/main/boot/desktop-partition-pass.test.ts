@@ -95,7 +95,7 @@ test("a proven-retired partition is removed whole when nothing claims it", async
   assert.equal(report.result, "done");
   assert.deepEqual(report.removed, [path.basename(gone.partitionDir)]);
   assert.equal(fs.existsSync(gone.partitionDir), false);
-  assert.equal(run.lastReport(), report, "the last pass report is retained for desktop Storage");
+  assert.equal(await run.settled, report, "the settled promise retains the completed report");
 });
 
 test("T-2c.2 sibling starting during a sweep keeps its partition", async () => {
@@ -160,7 +160,7 @@ test("T-2c.7 damaged tracked list ⇒ pass skipped", async () => {
   assert.equal(fs.readFileSync(path.join(site.partitionDir, "Cookies"), "utf8"), "session=owner");
   assert.ok(fs.existsSync(path.join(site.partitionDir, "Cache")), "a skipped pass touches nothing");
   assert.deepEqual(f.logs, [{ event: "pass-skipped", detail: "unknown-claims" }], "logged once");
-  assert.equal(run.lastReport(), report);
+  assert.equal(await run.settled, report);
 });
 
 test("a session root outside the profile is never swept, and that is logged once", async () => {
@@ -188,7 +188,10 @@ test("the boot wait ends at bootWaitMs, but the writer keeps the fence until the
   const hook: PartitionMaintenance = () => new Promise<void>((done) => { release = done; });
   const run = await f.run({ maintenance: [hook], bootWaitMs: 30 });
   assert.equal(run.wait, "continuing", "the UI stops waiting at the budget");
-  assert.equal(run.lastReport(), null, "no report until the pass settles");
+  let settled = false;
+  void run.settled.then(() => { settled = true; });
+  await Promise.resolve();
+  assert.equal(settled, false, "the report stays pending until the pass settles");
   let acquired = false;
   const opening = f.binding.acquireSite({ siteDir }).then((result) => { acquired = true; return result; });
   await sleep({ ms: 150 });
@@ -231,12 +234,16 @@ test("a continuing pass that rejects records one failed report and never rejects
       return { state: "continuing", done };
     },
   });
-  assert.deepEqual([run.wait, run.waitedMs, run.lastReport()], ["continuing", 37, null]);
+  assert.deepEqual([run.wait, run.waitedMs], ["continuing", 37]);
+  let settled = false;
+  void run.settled.then(() => { settled = true; });
+  await Promise.resolve();
+  assert.equal(settled, false);
   assert.deepEqual(f.logs, [{ event: "pass-continuing", detail: "after 37 ms" }]);
   fail(Object.assign(new Error("partition storage disappeared"), { code: "EIO" }));
   const result = await run.settled;
   assert.deepEqual(result, { result: "failed", reason: "EIO", removed: [], cacheCleared: [], restored: [], kept: [], skipped: [] });
-  assert.equal(run.lastReport(), result);
+  assert.equal(await run.settled, result);
   assert.deepEqual(f.logs, [{ event: "pass-continuing", detail: "after 37 ms" }, { event: "pass-failed", detail: "EIO" }]);
 });
 
@@ -254,6 +261,6 @@ test("a pass implementation throwing before it returns is reported as finished a
   const run = await f.run({ mono: () => 100, partitionPass: () => { throw new Error("writer unavailable"); } });
   assert.deepEqual([run.wait, run.waitedMs], ["finished", 0]);
   assert.deepEqual(await run.settled, { result: "failed", reason: "writer unavailable", removed: [], cacheCleared: [], restored: [], kept: [], skipped: [] });
-  assert.deepEqual(run.lastReport(), await run.settled);
+  assert.equal((await run.settled).result, "failed");
   assert.deepEqual(f.logs, [{ event: "pass-failed", detail: "writer unavailable" }]);
 });

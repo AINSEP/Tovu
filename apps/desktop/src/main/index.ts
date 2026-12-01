@@ -165,7 +165,7 @@ import { registerStorageSheetIpc, type StorageSheetRequired, type StorageTarget 
 import { createStorageItemIds } from "../storage/storage-item-ids.ts";
 import { bindStorageSignInRemoval, isSitesHomeMainFrame, mountStorageSheet, storageConfirmDialog } from "./boot/storage-sheet-binding.ts";
 import { bindStorageSheetSources } from "./boot/storage-sheet-sources.ts";
-import { nodePartitionPassFs, runDesktopPartitionPass, type DesktopPartitionPassRun } from "./boot/desktop-partition-pass.ts";
+import { nodePartitionPassFs, runDesktopPartitionPass } from "./boot/desktop-partition-pass.ts";
 import { bindDesktopPartitions, nodePartitionFs } from "../desktop-partition-lock.ts";
 import { bindDesktopCachePolicy, bindDesktopCodeCache, desktopCacheMaintenance, desktopMaintenanceMarker, evidenceForElectron, measureTreeBytes, nodeCacheFs, PACKAGED_CACHE_EVIDENCE } from "./boot/desktop-cache-policy.ts";
 import { createUpdateCheckNow, type UpdateNotice as DesktopNotice } from "@jini-ai/desktop-host/electron/updates";
@@ -376,11 +376,9 @@ const desktopCacheHooks = desktopCacheMaintenance({
  * GO record for the bundled Electron every entry is a no-op, so this list never touches login state.
  */
 const bootPartitionMaintenance: readonly PartitionMaintenance[] = [desktopCacheHooks.boot];
-/** This profile boot's partition pass, retained so desktop Storage (ST-18a) can read `lastReport()`. */
-let desktopPartitionPass: DesktopPartitionPassRun | null = null;
 /** The ST-2c next-start pass for this profile — `runDesktopBoot` calls it once. */
 async function runPartitionPassOnBoot(): Promise<void> {
-  desktopPartitionPass = await runDesktopPartitionPass({
+  await runDesktopPartitionPass({
     partitionPass: runPartitionPass, claims: desktopPartitions, ledger: desktopRetirement.ledger,
     fs: nodePartitionPassFs({ fs }), root: { isManaged: desktopPartitions.isManaged }, maintenance: bootPartitionMaintenance,
     log: ({ event, detail }) => console.warn(`[partitions] ${event}${detail ? `: ${detail}` : ""}`),

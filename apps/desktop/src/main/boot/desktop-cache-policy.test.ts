@@ -11,7 +11,8 @@ import { fileURLToPath } from "node:url";
 import { withFileLock } from "@jini-ai/platform/fs";
 import type { PackagedEvidence, PartitionWriterContext } from "@jini-ai/desktop-host/electron/partitions";
 import { sitePartition } from "../../desktop-auth.ts";
-import { bindDesktopPartitions, nodePartitionFs, NO_RETIREMENT } from "../../desktop-partition-lock.ts";
+import { NO_RETIREMENT } from "../../../../../development/test-support/desktop-partition-retirement.ts";
+import { bindDesktopPartitions, nodePartitionFs } from "../../desktop-partition-lock.ts";
 import {
   bindDesktopCachePolicy, bindDesktopCodeCache, desktopCacheMaintenance, desktopMaintenanceMarker, evidenceForElectron,
   measureTreeBytes, nodeCacheFs, PACKAGED_CACHE_EVIDENCE, UNKNOWN_EVIDENCE,

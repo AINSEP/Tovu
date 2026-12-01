@@ -16,10 +16,10 @@ import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
  */
 import { buildTranscript } from '@jini-ai/chat/core';
 import type { ChatRunStatus, ChatTransport, ReattachRunOptions, RunHandlers, StartRunInput } from '@jini-ai/chat/core';
-import type { RunAgentPayload, RunProtocolEvent } from '@jini-ai/protocol';
+import type { RunAgentPayload, RunProtocolEvent, RunState } from '@jini-ai/protocol';
 import { parseUsageEvent } from '@jini-ai/chat/core/run-events';
 import { desktopVerbForAgentToolName } from '../contracts/workspace-chat.js';
-import type { WorkspaceChatEventMessage, WorkspaceChatRunState } from '../contracts/workspace-chat.js';
+import type { WorkspaceChatEventMessage } from '../contracts/workspace-chat.js';
 import type { RunnerInventoryBridge } from './runner-api.js';
 import type { AgentEvent, ToolResultMediaBlock } from "@jini-ai/core/contracts/site/chat-core";
 
@@ -76,7 +76,7 @@ function mintSubscriptionId(): string {
 }
 
 /** `@jini-ai/protocol` spells it `cancelled`; `@jini-ai/chat` spells it `canceled`. One L, one place. */
-function toChatRunStatus({ state }: { state: WorkspaceChatRunState }, _options: Record<string, never> = {}): ChatRunStatus {
+function toChatRunStatus({ state }: { state: RunState }, _options: Record<string, never> = {}): ChatRunStatus {
   switch (state) {
     case 'queued':
     case 'starting':

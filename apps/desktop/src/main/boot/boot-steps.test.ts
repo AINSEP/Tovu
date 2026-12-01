@@ -9,7 +9,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  applyUserDataDir, chooseBootMode, LEGACY_OWNER_STORE_FILES, prepareNodeToolchainEnv,
+  applyUserDataDir, chooseBootMode, prepareNodeToolchainEnv,
   settleDevFallbackRows, settleLegacyOwnerStoreOnStart,
 } from "./boot-steps.ts";
 
@@ -96,13 +96,12 @@ test("dev-fallback rows: migrate dismissals, then seed, then retire — all with
   const calls: unknown[][] = [];
   const classify = (dir: string) => `verdict:${dir}`;
   const beforeAddedRows = () => {};
-  const ran = settleDevFallbackRows({
+  settleDevFallbackRows({
     beforeAddedRows, projectsPath: "/ud/projects.json", devFallbackDir: "/repo/sites/tovu-dev", classifySiteDir: classify,
     migrateLegacyDismissals: (...args) => calls.push(["migrate", ...args]),
     seedDevFallbackSite: (...args) => calls.push(["seed", ...args]),
     retireDevFallbackSite: (...args) => calls.push(["retire", ...args]),
   });
-  assert.equal(ran, true);
   assert.deepEqual(calls, [
     ["migrate", { projectsPath: "/ud/projects.json", devFallbackDir: "/repo/sites/tovu-dev" }],
     ["seed", { projectsPath: "/ud/projects.json", devFallbackDir: "/repo/sites/tovu-dev", classifySiteDir: classify, beforeAddedRows }],
@@ -113,8 +112,8 @@ test("dev-fallback rows: migrate dismissals, then seed, then retire — all with
 // REGRESSION: a packaged app has no dev fallback; migrating `null` recorded a corrupt dismissal row.
 test("dev-fallback rows: a packaged app (no dev fallback) touches nothing", () => {
   const never = () => assert.fail("no dev-fallback call without a dev fallback");
-  assert.equal(settleDevFallbackRows({ beforeAddedRows: () => {}, projectsPath: "/p", devFallbackDir: null, classifySiteDir: never,
-    migrateLegacyDismissals: never, seedDevFallbackSite: never, retireDevFallbackSite: never }), false);
+  settleDevFallbackRows({ beforeAddedRows: () => {}, projectsPath: "/p", devFallbackDir: null, classifySiteDir: never,
+    migrateLegacyDismissals: never, seedDevFallbackSite: never, retireDevFallbackSite: never });
 });
 
 function ownerStore() {
@@ -138,7 +137,6 @@ test("an empty legacy store loses exactly its four files under this launch's use
   assert.deepEqual(o.removed, []);
   o.ports().removeFiles();
   assert.deepEqual(o.removed, ["/ud/owner.db", "/ud/owner.db-wal", "/ud/owner.db-shm", "/ud/owner.key"]);
-  assert.deepEqual([...LEGACY_OWNER_STORE_FILES], ["owner.db", "owner.db-wal", "owner.db-shm", "owner.key"]);
 });
 
 test("a store holding keys gets the native import notice; check failures are logged as warnings", () => {

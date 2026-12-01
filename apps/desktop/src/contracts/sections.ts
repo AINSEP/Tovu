@@ -32,8 +32,6 @@
  * Add, deprecate, alias — but do not rename in place.
  */
 
-export type RunnerSectionGroupId = 'workspace' | 'work' | 'operations' | 'access';
-
 export type RunnerSectionId =
   | 'home'
   | 'projects'
@@ -49,14 +47,8 @@ export type RunnerSectionId =
   | 'settings'
   | 'account';
 
-export interface RunnerSectionGroup {
-  id: RunnerSectionGroupId;
-  label: string;
-}
-
 export interface RunnerSection {
   id: RunnerSectionId;
-  group: RunnerSectionGroupId;
   label: string;
   /**
    * Hidden from the nav, but still registered. Seven sections are parked this way
@@ -84,7 +76,6 @@ export interface RunnerSection {
 export const RUNNER_SECTIONS = [
   {
     id: 'home',
-    group: 'workspace',
     label: 'Home',
     agentDescription:
       'Fleet overview. How many projects exist, which are running, which are unhealthy.',
@@ -99,7 +90,6 @@ export const RUNNER_SECTIONS = [
     // RunnerSectionId values are a public contract in agent tool schemas and URLs (see this file's
     // header), same precedent as `id: 'generation'` keeping its id while only `label` moved to 'Media'.
     id: 'projects',
-    group: 'workspace',
     label: 'Websites',
     agentDescription:
       'The project list and its lifecycle. Each project is one install dir served by one `tovu serve` OS process on one port, serving exactly one workspace for that process lifetime. Creating, starting, stopping, and opening projects all happen here.',
@@ -117,7 +107,6 @@ export const RUNNER_SECTIONS = [
   },
   {
     id: 'templates',
-    group: 'workspace',
     label: 'Templates',
     hidden: true,
     agentDescription:
@@ -131,7 +120,6 @@ export const RUNNER_SECTIONS = [
     // of those three actually ships. An empty `tools` array is this file's documented spelling for
     // "read-only/navigation-only", so this grants the left chat nothing new.
     id: 'marketplace',
-    group: 'workspace',
     label: 'Marketplace',
     agentDescription:
       'Where agent plugins, themes, and regular plugins will be discovered and installed across the fleet. Not built yet — no tools here.',
@@ -139,7 +127,6 @@ export const RUNNER_SECTIONS = [
   },
   {
     id: 'tasks',
-    group: 'work',
     label: 'Tasks',
     hidden: true,
     agentDescription:
@@ -151,7 +138,6 @@ export const RUNNER_SECTIONS = [
     // appears in agent tool schemas and URLs (see this file's header), so the operator-facing
     // label is what changes here, not the identifier.
     id: 'generation',
-    group: 'work',
     label: 'Media',
     agentDescription:
       'Image and video generation across projects, through the multi-provider media gateway.',
@@ -159,7 +145,6 @@ export const RUNNER_SECTIONS = [
   },
   {
     id: 'activity',
-    group: 'operations',
     label: 'Activity',
     agentDescription:
       'Fleet-wide event log and per-project output: spawns, crashes, restarts, health transitions. `tovu serve` only writes to stdout, so if Runner does not capture it nobody can see why a site died.',
@@ -167,7 +152,6 @@ export const RUNNER_SECTIONS = [
   },
   {
     id: 'updates',
-    group: 'operations',
     label: 'Updates',
     agentDescription:
       'Schema-version drift across projects, and staggered upgrades. Each `tovu serve` self-migrates safely on its own; nothing coordinates or reports drift across the fleet, which is Runner-owned by design.',
@@ -175,7 +159,6 @@ export const RUNNER_SECTIONS = [
   },
   {
     id: 'deploy',
-    group: 'operations',
     label: 'Deploy',
     hidden: true,
     agentDescription: 'Publishing a local project somewhere reachable, and its deploy status.',
@@ -183,7 +166,6 @@ export const RUNNER_SECTIONS = [
   },
   {
     id: 'diagnostics',
-    group: 'operations',
     label: 'Diagnostics',
     hidden: true,
     agentDescription:
@@ -192,7 +174,6 @@ export const RUNNER_SECTIONS = [
   },
   {
     id: 'api-keys',
-    group: 'access',
     label: 'Keys & Access',
     hidden: true,
     agentDescription:
@@ -201,7 +182,6 @@ export const RUNNER_SECTIONS = [
   },
   {
     id: 'settings',
-    group: 'access',
     label: 'Settings',
     hidden: true,
     agentDescription:
@@ -210,19 +190,11 @@ export const RUNNER_SECTIONS = [
   },
   {
     id: 'account',
-    group: 'access',
     label: 'Account',
     hidden: true,
     agentDescription: 'Operator identity for Runner itself, distinct from any single site’s users.',
     tools: ['desktop.account.get'],
   },
-  // `as const satisfies` rather than a `: readonly RunnerSection[]` annotation. The annotation
-  // widened every `tools` entry to `string`, which left the type system with no vocabulary for
-  // "a verb this app actually declares" — so a mirror of this list could only be checked at
-  // runtime. Preserving the literals is what lets `RunnerToolName` exist, and
-  // `satisfies` keeps the shape check the annotation was there for, so nothing about this list got
-  // looser.
-  // site-assistant-tools.ts (contracts/site-assistant-tools.ts) was deleted 2026-10-03: unused; see development/DELETED-CODE.md.
 ] as const satisfies readonly RunnerSection[];
 
 /** Navigation is itself a tool — the left chat can move the top nav, not just answer about it. */
@@ -233,8 +205,7 @@ export const RUNNER_NAVIGATE_TOOL = 'desktop.navigate';
  *
  * `as const` (above) narrows each entry to exactly the keys it wrote, so `section.hidden` is a type
  * error on the six sections that never declare it — correct, but useless to a filter that has to
- * ask every section. Widening once here keeps the literals available where they are wanted
- * (`RunnerToolName`) without making every consumer restate the optional key.
+ * ask every section. Widening once here lets filters read the optional key.
  */
 const SECTIONS: readonly RunnerSection[] = RUNNER_SECTIONS;
 
@@ -244,36 +215,10 @@ export function findSection({ id }: { id: string }, _options = {}): RunnerSectio
   return SECTIONS_BY_ID.get(id);
 }
 
-/** Nav-visible sections in `group`. Hidden ones stay registered but unrendered. */
-export function sectionsInGroup({ group }: { group: RunnerSectionGroupId }, _options = {}): readonly RunnerSection[] {
-  return SECTIONS.filter((section) => section.group === group && section.hidden !== true);
-}
-
-/**
- * Every nav-visible section, in declaration order and flattened across groups.
- *
- * The top nav is one horizontal row, so it renders sections in a single sequence rather than
- * under the group headings the old vertical rail used. The groups themselves stay in the
- * registry: they still describe what each section owns, and a future overflow menu is the
- * obvious place for them to matter again.
- */
+/** Every nav-visible section, in declaration order. Hidden sections stay registered. */
 export function visibleSections(): readonly RunnerSection[] {
   return SECTIONS.filter((section) => section.hidden !== true);
 }
-
-/**
- * Every `desktop.*` verb this build declares, as a literal union.
- *
- * Derived from {@link RUNNER_SECTIONS} rather than restated, for the same reason `SECTION_IDS` in
- * `the Runner tool registry` is derived: a second hand-maintained copy drifts. The literal union lets
- * consumers check tool names at compile time, so a mirror cannot name a verb this app does not
- * actually declare. A typo in a hand-maintained mirror would otherwise silently grant a tool
- * name the bridge never advertises.
- * site-assistant-tools.ts (contracts/site-assistant-tools.ts) was deleted 2026-10-03: unused; see development/DELETED-CODE.md.
- */
-export type RunnerToolName =
-  | typeof RUNNER_NAVIGATE_TOOL
-  | (typeof RUNNER_SECTIONS)[number]['tools'][number];
 
 /**
  * Every verb the left chat may call, `desktop.navigate` included. The tool executor

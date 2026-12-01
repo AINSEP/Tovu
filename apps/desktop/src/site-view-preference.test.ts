@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { readMaximumLiveSiteViews, writeMaximumLiveSiteViews, maximumLiveSiteViewsMenu, refreshMaximumLiveSiteViewsMenu, registerSiteViewPreferenceIpc } from './site-view-preference.ts';
-import { LIVE_SITE_VIEWS, SITE_VIEW_PREFERENCE_CHANNELS, clampLiveSiteViews } from './contracts/site-view-preference.ts';
+import { LIVE_SITE_VIEWS, SITE_VIEW_PREFERENCE_CHANNELS } from './contracts/site-view-preference.ts';
 import { readIdleSiteSleepMinutes, writeIdleSiteSleepMinutes, registerIdleSiteSleepIpc } from './site-view-preference.ts';
 import { IDLE_SITE_SLEEP_CHANNELS } from './contracts/site-view-preference.ts';
 
@@ -117,13 +117,12 @@ test('one loaded site by default; a saved choice persists without overwriting ot
 
 test('loaded sites are a whole number from 1 to 5: larger saved or chosen values clamp to 5', () => {
   assert.deepEqual(LIVE_SITE_VIEWS, { min: 1, max: 5, fallback: 1 });
-  assert.deepEqual([0, 1, 3, 5, 6, 99].map(value => clampLiveSiteViews({ value })), [1, 1, 3, 5, 5, 5]);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'site-views-'));
   const preferencePath = path.join(dir, 'preferences.json');
   try {
-    for (const value of [1, 2, 3, 4, 5]) {
-      assert.equal(writeMaximumLiveSiteViews({ preferencePath, maximumLiveSiteViews: value }), value);
-      assert.equal(readMaximumLiveSiteViews({ preferencePath }), value);
+    for (const [value, expected] of [[1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [6, 5], [99, 5]] as const) {
+      assert.equal(writeMaximumLiveSiteViews({ preferencePath, maximumLiveSiteViews: value }), expected);
+      assert.equal(readMaximumLiveSiteViews({ preferencePath }), expected);
     }
     assert.equal(writeMaximumLiveSiteViews({ preferencePath, maximumLiveSiteViews: 9 }), 5);
     assert.deepEqual(JSON.parse(fs.readFileSync(preferencePath, 'utf8')), { maximumLiveSiteViews: 5 });

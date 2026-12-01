@@ -114,7 +114,7 @@ test("unreadable beacons and start failures are logged, never thrown, and do not
   ]);
 });
 
-test("release flag off or a non-default policy does nothing: not even the registry is read", async () => {
+test("release flag off does nothing: not even the registry is read", async () => {
   for (const optional of [{ releaseEnabled: false }, {}]) {
     const h = harness({ sites: ["/a"], beacons: { "/a": beacon(1) } });
     let listed = false;
@@ -123,9 +123,7 @@ test("release flag off or a non-default policy does nothing: not even the regist
     assert.equal(listed, false);
   }
   const h = harness({ sites: ["/a"], beacons: { "/a": beacon(1) } });
-  await startRoutineSites({ ...h.deps, policy: "none" }, ON);
-  assert.deepEqual(h.started, []);
-  await startRoutineSites({ ...h.deps, policy: "registered-enabled-except-withdrawn" }, ON);
+  await startRoutineSites(h.deps, ON);
   assert.deepEqual(h.started, ["/a"]);
 });
 
