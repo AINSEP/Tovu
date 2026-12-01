@@ -279,34 +279,35 @@ export function useSitePower(
 
   const errorOf = useCallback(({ id }: { id: string }, _options = {}) => errors[id] ?? null, [errors]);
 
-  const toggle = useCallback(
-    async (project: SiteRecord, { confirmed = false }: { confirmed?: boolean } = {}) => {
-      const action = powerControl({ status: statusOf(project) }, { external: Boolean(project.externalUrl) && !project.externalLauncher })?.action;
-      const intent = powerToggleIntent({ action, project, inFlight, confirmed });
-      if (intent === null) return;
-      if (intent === 'confirm-stop') {
-        setConfirmingStopId(project.id);
-        return;
+  // Hold the site lock through callbacks; release it with the final pending update.
+  const runOperation = useCallback(async ({ id, operation }: { id: string; operation: SitePowerOperation }, _options = {}) => {
+    inFlight.add(id);
+    setPending(current => ({ ...current, [id]: operation }));
+    setErrors(current => omitKeys({ source: current, keys: [id] }));
+    try {
+      let error: string | null;
+      if (operation === 'restart') {
+        const result = await performSiteRestart({ id, bridge: getBridge() }, { onStopped: onSiteUpdated });
+        if (result.error === undefined) onSiteUpdated?.(result.record);
+        error = result.error ?? null;
+      } else {
+        error = await runPowerToggle({ action: operation, id, bridge: getBridge() }, { onSiteUpdated, onStarted });
       }
+      const message = error;
+      if (message !== null) setErrors(current => ({ ...current, [id]: message }));
+    } finally {
+      inFlight.delete(id);
+      setPending(current => omitKeys({ source: current, keys: [id] }));
+    }
+  }, [inFlight, onSiteUpdated, onStarted, getBridge]);
 
-      const id = project.id;
-      inFlight.add(id);
-      setPending((current) => ({ ...current, [id]: intent }));
-      setErrors((current) => omitKeys({ source: current, keys: [id] }));
-
-      try {
-        const error = await runPowerToggle({ action: intent, id, bridge: getBridge() }, { onSiteUpdated, onStarted });
-        if (error !== null) setErrors((current) => ({ ...current, [id]: error }));
-      } finally {
-        // Cleared on BOTH arms: a start that failed leaves the site stopped, which is what the
-        // polled record already says. Holding `starting` after that would be the button remembering
-        // its own press — the one thing this control must never do.
-        inFlight.delete(id);
-        setPending((current) => omitKeys({ source: current, keys: [id] }));
-      }
-    },
-    [onSiteUpdated, onStarted, statusOf, inFlight, getBridge],
-  );
+  const toggle = useCallback(async (project: SiteRecord, { confirmed = false }: { confirmed?: boolean } = {}) => {
+    const action = powerControl({ status: statusOf(project) }, { external: Boolean(project.externalUrl) && !project.externalLauncher })?.action;
+    const intent = powerToggleIntent({ action, project, inFlight, confirmed });
+    if (intent === null) return;
+    if (intent === 'confirm-stop') { setConfirmingStopId(project.id); return; }
+    await runOperation({ id: project.id, operation: intent });
+  }, [statusOf, inFlight, runOperation]);
 
   const restartControlOf = useCallback((project: SiteRecord) => restartControl({
     project, status: statusOf(project), restarting: pending[project.id] === 'restart',
@@ -314,19 +315,8 @@ export function useSitePower(
 
   const restart = useCallback(async (project: SiteRecord) => {
     if (restartControlOf(project).disabled || inFlight.has(project.id)) return;
-    const id = project.id;
-    inFlight.add(id);
-    setPending(current => ({ ...current, [id]: 'restart' as const }));
-    setErrors(current => omitKeys({ source: current, keys: [id] }));
-    try {
-      const result = await performSiteRestart({ id, bridge: getBridge() }, { onStopped: onSiteUpdated });
-      if (result.error === undefined) onSiteUpdated?.(result.record);
-      else setErrors(current => ({ ...current, [id]: result.error }));
-    } finally {
-      inFlight.delete(id);
-      setPending(current => omitKeys({ source: current, keys: [id] }));
-    }
-  }, [inFlight, onSiteUpdated, restartControlOf, getBridge]);
+    await runOperation({ id: project.id, operation: 'restart' });
+  }, [inFlight, restartControlOf, runOperation]);
 
   const cancelStop = useCallback(() => setConfirmingStopId(null), []);
   const confirmStop = useCallback(async (project: SiteRecord) => {
