@@ -41,25 +41,12 @@ import { type EnsureSettingDefinitionsDeps, type SettingDefinitionSpec } from ".
  * agent/model/effort now additionally allow user overrides, so one person's selection
  * can change without changing the workspace default or another person's picker.
  *
- * WHAT IS DELIBERATELY NOT REGISTERED HERE: `byok.apiKey`. ADR-028 §6 is
- * normative — "until the secret-store ADR lands, `registerDefinitions`
- * REJECTS any `secret:true` definition" — so a `secret:true` key cannot be
- * registered at all, and registering the raw key as a plain (non-secret)
- * string definition would be worse: every ledger write goes through the
- * append-only `setting_revisions` table (ADR-028 §4), which has no
- * redaction path for a non-secret value, so the key would sit in plaintext
- * in the revision history and in any future settings export forever. Per the
- * dispatch brief's explicit instruction, this does NOT invent a new
- * server-side secret store to work around that gate either. The API key
- * instead lives in the admin browser's own localStorage, exactly mirroring
- * Open Design's real BYOK security model (trace §1: `state/config.ts`'s
- * `STORAGE_KEY = 'open-design:config'`, a plaintext `localStorage` blob the
- * daemon never persists server-side) — see `execution-settings.ts` for the
- * client-side half of this split.
+ * The ledger stores non-secret execution settings only.
+ * Personal API keys are stored separately through the server-side vault.
  */
 
 /** SPEC-007 namespace holding the non-secret execution-mode keys. */
-export const EXECUTION_NAMESPACE = "core.execution";
+const EXECUTION_NAMESPACE = "core.execution";
 
 /**
  * Sentinel for `maxTokens: undefined` ("use the model's own default").
@@ -175,7 +162,7 @@ export interface EnsureExecutionSettingDefinitionsDeps extends EnsureSettingDefi
   ensureSettingDefinitions: EnsureSettingDefinitions;
 }
 
-export interface EnsureExecutionSettingDefinitionsInput {
+interface EnsureExecutionSettingDefinitionsInput {
   /** The trusted boot-time actor these writes are attributed to (mirrors
    *  `seo/settings.ts`'s/`comments/settings.ts`'s identical convention). */
   systemPrincipalId: UUID;

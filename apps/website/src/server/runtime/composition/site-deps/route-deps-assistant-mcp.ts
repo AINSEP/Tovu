@@ -16,7 +16,7 @@ import type { createFormCollectionRegistry } from "@jini-ai/cms/forms";
 import { DatabaseDestinationRepo } from "#src/features/database-transfer/destination-repo";
 import { INSTRUCTIONS_NAMESPACE } from "#src/features/settings/index";
 import { SealedDatabaseDestinationStore } from "#src/features/database-transfer/destination-store-host";
-import { SqliteAdminExecutionCredentialRepo } from "#src/assistant/execution-credential-repo.sqlite";
+import { SqlAdminExecutionCredentialRepo } from "#src/assistant/execution-credential-repo";
 import { SqliteExternalMcpToolApprovalRepo } from "#src/platform/db/sqlite/external-mcp-tool-approval-repo.sqlite";
 import { SqlMediaProviderCredentialRepo } from "#src/features/media/media-provider-credential-repo";
 import { bundledAgentPluginsDir } from "../site-paths.js";
@@ -139,7 +139,7 @@ export function routeDepsAssistantSettings(required: RouteDepsAssistantSettingsR
     // The ADMIN's own BYOK credential store — reuses the SAME sealer/keyring instances just above
     // (see `routes/types.ts`'s `adminExecutionCredentialRepo` doc for why one shared sealing
     // capability is correct here rather than a third `EnvOrFileKeyring` instance).
-    adminExecutionCredentialRepo: new SqliteAdminExecutionCredentialRepo({ store: kernel }),
+    adminExecutionCredentialRepo: new SqlAdminExecutionCredentialRepo(kernel),
     // Same shared sealer/keyring again — one sealing capability across all three credential tables.
     mediaProviderCredentialRepo: new SqlMediaProviderCredentialRepo({ kernel, idGen }),
     externalMcpServerRepo,

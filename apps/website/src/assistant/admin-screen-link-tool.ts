@@ -125,11 +125,11 @@ export const adminScreenLinkDerivedRisk: DerivedRiskByToolId = new Map<string, A
 ]);
 
 /** The slice of the process environment this tool reads; injected so tests never touch `process.env`. */
-export type AdminScreenLinkEnv = Readonly<Record<string, string | undefined>>;
+type AdminScreenLinkEnv = Readonly<Record<string, string | undefined>>;
 
 /** This tool's own slice of the assistant tool-deps bag (`AssistantToolRegistryDeps` in
  *  `tool-registrations.ts` — the composition contract every domain builder receives). */
-export interface AdminScreenLinkToolDeps {
+interface AdminScreenLinkToolDeps {
   /** Environment to read `TOVU_PUBLIC_URL` from; unset means the live `process.env`. */
   readonly adminScreenLinkEnv?: AdminScreenLinkEnv;
 }

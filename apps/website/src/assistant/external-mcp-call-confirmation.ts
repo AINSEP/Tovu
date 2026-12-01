@@ -1,3 +1,4 @@
+import { EXTERNAL_MCP_MANAGE_PERMISSION } from "@jini-ai/mcp/external/agent-tools";
 /**
  * @file G3: the per-call Confirm/Cancel card for protected external actions: permanent deletion,
  * delivery to people, and changes to assistant privacy/instructions/access (shared trust R3,
@@ -44,9 +45,6 @@ import type { ConversationToolApprovalStore } from "@jini-ai/core/contracts/site
 import { toJiniConversationApprovalStore, toJiniToolApprovalRepo } from "./external-mcp-tool-approval-adapters.js";
 import type { FederatedPolicyConfirmationRequest, FederationDeps } from "./mcp-federation/registrations.js";
 import { tovuFederationMessages, TOVU_MCP_APPROVAL_FINGERPRINT_DOMAIN } from "./mcp-federation/presets.js";
-
-/** Saving Always allow changes site settings for everyone, requiring the Integrations permission. */
-const ALWAYS_ALLOW_PERMISSION = "admin.integrations.manage";
 
 /** Host storage and permission ports; missing stores remove the corresponding card choice. */
 export interface FederatedApprovalDeps {
@@ -102,7 +100,7 @@ export function createFederatedCallConfirmer(surfaces: AssistantSurfaceDeps,
     ...(approvals ? { scope: approvals.workspaceId, approvals: {
       clock: { nowMs: () => (approvals.now?.() ?? new Date()).getTime() },
       mayAlwaysAllow: async ({ principalId }: { principalId: string }) => (await approvals.authorize({
-        principalId, permission: ALWAYS_ALLOW_PERMISSION, workspaceId: approvals.workspaceId, entityType: "integration",
+        principalId, permission: EXTERNAL_MCP_MANAGE_PERMISSION, workspaceId: approvals.workspaceId, entityType: "integration",
       })).allowed,
       ...(approvals.always ? { always: toJiniToolApprovalRepo({ repo: approvals.always, workspaceId: approvals.workspaceId }) } : {}),
       ...(approvals.chat ? { chat: toJiniConversationApprovalStore({ store: approvals.chat }) } : {}),

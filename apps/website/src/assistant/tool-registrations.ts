@@ -196,7 +196,7 @@ export type AssistantToolRegistryDeps = import("@jini-ai/cookie-consent/site/too
   TrashToolDeps &
   TrashItemToolDeps &
   import("@jini-ai/user-management/identity/delete-user-service").TrashUserToolDeps &
-  import("./admin-screen-link-tool.js").AdminScreenLinkToolDeps &
+  Parameters<typeof import("./admin-screen-link-tool.js").buildAdminScreenLinkRegistrations>[0] &
   import("@jini-ai/diagnostics/observability/tool-registrations").ObservabilityToolDeps;
 
 /** Reads this site's chart providers once plugin and site settings are ready, like the daemon's

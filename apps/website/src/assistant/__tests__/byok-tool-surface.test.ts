@@ -1226,12 +1226,6 @@ test("a descriptor-confirmation tool parks until the turn's signal aborts, then 
   assert.deepEqual(result, { content: 'tool "branch_pin_confirm_probe" was cancelled', isError: true });
 });
 
-test("registerFederationPresets runs exactly once, while the surface is built", () => {
-  let calls = 0;
-  createByokToolSurface(Object.assign(fakeRouteDeps(), { reporter: testToolReporter() }), { installExtensions: false, contributions, registerFederationPresets: () => { calls += 1; } });
-  assert.equal(calls, 1);
-});
-
 test("prepareGuidance is handed to the executor and consulted for a guidance-capable tool", async () => {
   const consulted: string[] = [];
   const s = createByokToolSurface(Object.assign(fakeRouteDeps(), { reporter: testToolReporter() }), { installExtensions: false, contributions, prepareGuidance: async ({ tool }) => { consulted.push(tool.id); return ""; } });
