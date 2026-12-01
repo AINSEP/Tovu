@@ -33,7 +33,8 @@ import { authorizeSend, claimBatch, freezeAudience, pauseCampaign, resumeCampaig
 import { importSubscriptions, saveSubscription, unsubscribeSubscription } from "@jini-ai/user-management/newsletter/subscriptions";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
-import { toCampaignWriteServiceDeps, toConfirmationDeps, toListsDeps, toSendPipelineDeps, toSubscriptionsDeps, toUnsubscribeSubscriptionDeps, type NewsletterRouteDeps } from "#src/server/inbound/admin-http/routes/newsletter/deps";
+import { toCampaignWriteServiceDeps, toListsDeps, toSendPipelineDeps, toUnsubscribeSubscriptionDeps, type NewsletterRouteDeps } from "#src/server/inbound/admin-http/routes/newsletter/deps";
+import { buildConfirmationDeps, buildSubscriptionsDeps } from "#src/features/newsletter/deps-builders";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 type NewsletterRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: NewsletterRouteDeps }, optional?: Record<string, never>) => void;
 
@@ -244,11 +245,11 @@ export const registerAdminNewsletterListSubscriptionsRoute: NewsletterRouteRegis
 };
 
 export const registerAdminNewsletterCreateSubscriptionRoute: NewsletterRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: newsletterCreateSubscriptionRoute, deps: { ...newsletterBaseDeps({ deps }), saveSubscription: (input: Parameters<typeof saveSubscription>[0]["input"]) => saveSubscription({ deps: toSubscriptionsDeps(deps), input }) } }, NEWSLETTER_MOUNT);
+  mountAdminJsonRoute({ errors, app, spec: newsletterCreateSubscriptionRoute, deps: { ...newsletterBaseDeps({ deps }), saveSubscription: (input: Parameters<typeof saveSubscription>[0]["input"]) => saveSubscription({ deps: buildSubscriptionsDeps({ deps }), input }) } }, NEWSLETTER_MOUNT);
 };
 
 export const registerAdminNewsletterImportSubscriptionsRoute: NewsletterRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: newsletterImportSubscriptionsRoute, deps: { ...newsletterBaseDeps({ deps }), importSubscriptions: (input: Parameters<typeof importSubscriptions>[0]["input"]) => importSubscriptions({ deps: toSubscriptionsDeps(deps), input }) } }, NEWSLETTER_MOUNT);
+  mountAdminJsonRoute({ errors, app, spec: newsletterImportSubscriptionsRoute, deps: { ...newsletterBaseDeps({ deps }), importSubscriptions: (input: Parameters<typeof importSubscriptions>[0]["input"]) => importSubscriptions({ deps: buildSubscriptionsDeps({ deps }), input }) } }, NEWSLETTER_MOUNT);
 };
 
 export const registerAdminNewsletterRemoveSubscriptionRoute: NewsletterRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
@@ -261,7 +262,7 @@ export const registerAdminNewsletterResendConfirmationRoute: NewsletterRouteRegi
     ...newsletterBaseDeps({ deps }),
     newsletterSubscriptionRepo: deps.newsletterSubscriptionRepo,
     newsletterSubscriberDirectory: deps.newsletterSubscriberDirectory,
-    issueConfirmationToken: (input: Parameters<typeof issueConfirmationToken>[0]["input"]) => issueConfirmationToken({ deps: toConfirmationDeps(deps), input }),
+    issueConfirmationToken: (input: Parameters<typeof issueConfirmationToken>[0]["input"]) => issueConfirmationToken({ deps: buildConfirmationDeps({ deps }), input }),
   };
   mountAdminJsonRoute({ errors, app, spec: newsletterResendConfirmationRoute, deps: resendDeps }, NEWSLETTER_MOUNT);
 };

@@ -4,7 +4,8 @@ import { agentPluginFilesRoute } from "@jini-ai/cms/admin-http/routes/agent-plug
 import { agentPluginsListRoute } from "@jini-ai/cms/admin-http/routes/agent-plugins/list";
 import { agentPluginSetEnabledRoute } from "@jini-ai/cms/admin-http/routes/agent-plugins/set-enabled";
 import { loadAgentPluginConnectionStatuses } from "@jini-ai/agent-plugins/connect";
-import { AgentPluginActivationsBusyError, AgentPluginActivationsUnreadableError, AgentPluginHostIncompatibleError, AgentPluginNotInstalledError, AgentPluginUpdateError } from "@jini-ai/agent-plugins/lifecycle";
+import { AgentPluginNotInstalledError } from "@jini-ai/agent-plugins/lifecycle";
+import { INSTALL_LIFECYCLE_ERRORS } from "#src/server/inbound/admin-http/routes/agent-plugins/install-response";
 import { PLUGIN_PACKAGE_FILE_LIMITS, readPluginPackageFiles } from "@jini-ai/plugins/host/node";
 
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
@@ -54,14 +55,11 @@ function idFreeAgentPluginPortDeps({ deps }: { deps: AgentPluginsRouteDeps }, _o
 
 /** The `instanceof` checks set-enabled's refusal ladder asks, bound from the real classes. */
 const AGENT_PLUGIN_SET_ENABLED_ERRORS = {
+  ...INSTALL_LIFECYCLE_ERRORS,
   toolAccessLowering: (error: unknown): error is ToolAccessLoweringError => error instanceof ToolAccessLoweringError,
-  hostIncompatible: (error: unknown): error is AgentPluginHostIncompatibleError => error instanceof AgentPluginHostIncompatibleError,
-  update: (error: unknown): error is AgentPluginUpdateError => error instanceof AgentPluginUpdateError,
   notReady: (error: unknown): error is AgentPluginNotReadyError => error instanceof AgentPluginNotReadyError,
   linked: (error: unknown): error is AgentPluginLinkedError => error instanceof AgentPluginLinkedError,
   notInstalled: (error: unknown): error is AgentPluginNotInstalledError => error instanceof AgentPluginNotInstalledError,
-  activationsUnreadable: (error: unknown): error is AgentPluginActivationsUnreadableError => error instanceof AgentPluginActivationsUnreadableError,
-  activationsBusy: (error: unknown): error is AgentPluginActivationsBusyError => error instanceof AgentPluginActivationsBusyError,
 };
 
 /** Tovu's fixed, path-free text for the two activation-record faults (the host path stays in the log). */

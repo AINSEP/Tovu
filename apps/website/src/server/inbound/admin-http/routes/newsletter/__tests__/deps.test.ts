@@ -1,9 +1,9 @@
-import { buildUnsubscribeDeps } from "#src/features/newsletter/deps-builders";
+import { buildConfirmationDeps, buildSubscriptionsDeps, buildUnsubscribeDeps } from "#src/features/newsletter/deps-builders";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMailSenderIdentityResolver } from "#src/platform/mail/index";
 
-import { toConfirmationDeps, toSendPipelineDeps, toSubscriptionsDeps, type NewsletterRouteDeps } from "../deps.js";
+import { toSendPipelineDeps, type NewsletterRouteDeps } from "../deps.js";
 
 /**
  * @file `routes/newsletter/deps.ts`'s bundle assemblers forward the composition root's own instances
@@ -53,12 +53,12 @@ test("confirmation and subscription bundles resolve the composed sender, or the 
     return { email: "sender@example.test", name: "Site Sender" };
   } });
   const deps = routeDeps({ mailer, mailSenderIdentity });
-  const bundle = toConfirmationDeps(deps);
+  const bundle = buildConfirmationDeps({ deps });
   assert.equal(bundle.mailer, mailer);
   assert.deepEqual(await bundle.resolveFrom({ workspaceId: "confirmation-site" }), { email: "sender@example.test", name: "Site Sender" });
-  assert.deepEqual(await toSubscriptionsDeps(deps).confirmationDeps.resolveFrom({ workspaceId: "subscription-site" }), { email: "sender@example.test", name: "Site Sender" });
+  assert.deepEqual(await buildSubscriptionsDeps({ deps }).confirmationDeps.resolveFrom({ workspaceId: "subscription-site" }), { email: "sender@example.test", name: "Site Sender" });
   assert.deepEqual(reads, ["confirmation-site", "subscription-site"]);
-  assert.deepEqual(await toConfirmationDeps(routeDeps({ mailer, mailSenderIdentity: undefined })).resolveFrom({ workspaceId: "unconfigured-site" }),
+  assert.deepEqual(await buildConfirmationDeps({ deps: routeDeps({ mailer, mailSenderIdentity: undefined }) }).resolveFrom({ workspaceId: "unconfigured-site" }),
     { email: "no-reply@newsletter.local", name: "Newsletter" });
 });
 
