@@ -130,13 +130,14 @@ test("by default the rendered config goes to stdout", async (t) => {
   t.mock.method(process.stdout, "write", (chunk: string) => { written.push(chunk); return true; });
   const errors: string[] = [];
   t.mock.method(process.stderr, "write", (chunk: string) => { errors.push(chunk); return true; });
-  const previous = process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR;
-  process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR = FIXTURE_PLUGINS_DIR;
+  const previousEnv = process.env;
+  // Restore the original object so an absent variable stays absent on every host.
+  process.env = { ...previousEnv, TOVU_BUNDLED_AGENT_PLUGINS_DIR: FIXTURE_PLUGINS_DIR };
   try {
     await runDeployConfigCommand({ target: "example-host", region: "ams" });
   } finally {
     t.mock.restoreAll();
-    if (previous === undefined) delete process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR; else process.env.TOVU_BUNDLED_AGENT_PLUGINS_DIR = previous;
+    process.env = previousEnv;
   }
   assert.ok(written.some((chunk) => chunk.includes("ams")));
   assert.deepEqual(errors, ["tovu deploy config: Create the volume before the first deploy: example-host volumes create tovu_sites --region ams\n"]);

@@ -19,6 +19,7 @@ for (const [publicUrl, basePath, expectedPath, ignored] of [
   ["https://export.example/docs/", "", "/docs", true],
   ["https://export.example/docs/", undefined, "/docs", false],
   [undefined, "/requested", "/requested", false],
+  [undefined, undefined, "", false],
 ] as const) {
   test(`export result and CLI explain path precedence (publicUrl=${publicUrl}, basePath=${basePath})`, async t => {
     const outputDir = await mkdtemp(path.join(tmpdir(), "export-path-notice-"));
@@ -62,6 +63,13 @@ for (const [publicUrl, basePath, expectedPath, ignored] of [
     assert.ok(html.includes(`href="${expectedPath}/welcome"`), html);
     assert.equal(report.basePathRewriteWarning?.includes(NOTICE) ?? false, ignored);
     assert.equal(warnings.filter(warning => warning.includes(NOTICE)).length, ignored ? 1 : 0);
-    if (expectedPath) assert.ok(report.basePathRewriteWarning?.includes("JavaScript"), "retain the existing rewrite warning");
+    if (expectedPath) {
+      assert.ok(report.basePathRewriteWarning, "a rewritten path must carry its warning");
+      assert.match(report.basePathRewriteWarning, /JavaScript/, "retain the existing rewrite warning");
+    }
+    if (publicUrl === undefined && basePath === undefined) {
+      assert.equal(report.basePathRewriteWarning, undefined);
+      assert.deepEqual(warnings, [], "an export without URL overrides must not warn about rewrites");
+    }
   });
 }

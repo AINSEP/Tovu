@@ -11,7 +11,8 @@ for (const work of ["none", "legacy", "app", "both"] as const) {
   test(`export waits for ${work} boot work before closing`, async t => {
     t.mock.method(process.stdout, "write", () => true);
     const order: string[] = [];
-    let release: () => void = () => {};
+    // The synchronous Promise executor assigns this before any boot work starts.
+    let release!: () => void;
     const pending = new Promise<void>(resolve => { release = resolve; });
     const boot = { workspaceId: "ws" } as Boot;
     const store = {} as SiteStore;
@@ -52,18 +53,19 @@ test("export closes the boot and partially composed store when composition fails
   assert.equal(closed, true);
 });
 
-test("export composes against the site's own content database with the booted store and site paths", async t => {
+test("export composes against the site's own content database with the booted store and site paths", async () => {
   // The composition must receive this site's dbPath and the boot's overrides; a dropped argument
   // would silently compose against the default database instead of the site being exported.
-  t.mock.method(process.stdout, "write", () => true);
   const boot = { workspaceId: "ws", db: { marker: "db" }, store: { marker: "store" } } as unknown as Boot;
   const seen: { dbPath?: string; overrides?: Record<string, unknown> } = {};
   const failure = new Error("stop after composition");
+  let closed = 0;
   await assert.rejects(runExportCommand({ dir: "/tmp/site" }, {
     registerPluginSdkResolver: () => {}, bootSiteDir: async () => boot,
     createSiteRouteDeps: async (_required, { dbPath, overrides } = {}) => { Object.assign(seen, { dbPath, overrides }); throw failure; },
-    closeSiteDirBoot: async () => {},
+    closeSiteDirBoot: async () => { closed++; },
   }), error => error === failure);
+  assert.equal(closed, 1);
   assert.match(String(seen.dbPath), /^\/tmp\/site\//);
   assert.equal(seen.overrides?.db, (boot as unknown as { db: unknown }).db);
   assert.equal(seen.overrides?.store, (boot as unknown as { store: unknown }).store);

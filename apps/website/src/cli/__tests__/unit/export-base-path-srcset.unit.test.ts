@@ -29,13 +29,14 @@ for (const basePath of ["/my-repo", ""]) {
     t.mock.method(Server.prototype, "address", () => ({ address: "127.0.0.1", family: "IPv4", port: 12345 }));
     t.mock.method(Server.prototype, "close", function (this: Server, done: () => void) { done(); return this; });
     t.mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
-      const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+      const url = new URL(new Request(input).url);
       fetched.push(url.pathname);
       if (url.pathname.startsWith("/theme-assets/")) return new Response("fixture-image-bytes", { headers: { "content-type": "image/png" } });
       return new Response(html, { status: url.pathname.includes("tovu-export-404-check") ? 404 : 200, headers: { "content-type": "text/html" } });
     });
     const deps = createRouteDeps();
-    deps.createSiteApp = () => express().use((_req, res) => { res.end(); });
+    // fetch supplies the response, so no request middleware runs in this transport fixture.
+    deps.createSiteApp = () => express();
     const report = await exportSite({ routeDeps: deps, outputDir, basePath });
     assert.deepEqual(report.routes.failed, []);
     assert.deepEqual(report.assets.failed, []);

@@ -16,7 +16,8 @@ type ExportRouteDeps = Awaited<ReturnType<NonNullable<RunExportCommandOptional["
  */
 
 function deferred(): { promise: Promise<void>; resolve: () => void } {
-  let resolve: () => void = () => {};
+  // Promise executors run synchronously, before this resolver is returned to the test.
+  let resolve!: () => void;
   return { promise: new Promise<void>((res) => (resolve = res)), resolve };
 }
 
