@@ -19,7 +19,7 @@ import { buildContentPublishPorts } from "#src/server/runtime/composition/conten
 import { createPublishContentApplyPort } from "#src/features/publish-content/apply-port";
 import { removeEntityWithoutBlocker } from "@jini-ai/cms/trash/site/remove-without-blocker";
 import { rescanThemes } from "#src/features/theme/index";
-import { toPublishContentApplyDeps } from "#src/features/publish-content/apply-port";
+import type { PublishContentApplyDeps } from "#src/features/publish-content/apply-port";
 
 interface ComposePublishContentApplyPortRequired {
   workspaceId: string;
@@ -75,9 +75,9 @@ export function composePublishContentApplyPort(required: ComposePublishContentAp
   return { publishContentApplyPort };
 }
 
-function publishContentApplyDeps(required: Pick<ComposePublishContentApplyPortRequired, "workspaceId" | "clock" | "idGen" | "outbox" | "changeSets" | "identity" | "postRepo" | "trashRepo" | "trash" | "mediaRepo" | "assetBlobRepo" | "blobStore" | "mediaContentTypeStore" | "redirectsWriteDeps" | "menuRepo" | "navLocationBindingRepo" | "formDefinitionRepo" | "contentTypeRepo" | "contentTypeIndexProvisioner" | "taxonomyRepo" | "termRepo" | "sqliteEntryTermRepo" | "taxonomyRevisionRepo" | "stampWatermark" | "entryRepo" | "entryRefsRepo" | "widgetBindingRepo" | "settingsRepo" | "settingsPrincipals" | "presentationRepo" | "siteThemes" | "resolvedThemesDir">, _optional = {}) {
+function publishContentApplyDeps(required: Pick<ComposePublishContentApplyPortRequired, "workspaceId" | "clock" | "idGen" | "outbox" | "changeSets" | "identity" | "postRepo" | "trashRepo" | "trash" | "mediaRepo" | "assetBlobRepo" | "blobStore" | "mediaContentTypeStore" | "redirectsWriteDeps" | "menuRepo" | "navLocationBindingRepo" | "formDefinitionRepo" | "contentTypeRepo" | "contentTypeIndexProvisioner" | "taxonomyRepo" | "termRepo" | "sqliteEntryTermRepo" | "taxonomyRevisionRepo" | "stampWatermark" | "entryRepo" | "entryRefsRepo" | "widgetBindingRepo" | "settingsRepo" | "settingsPrincipals" | "presentationRepo" | "siteThemes" | "resolvedThemesDir">, _optional = {}): PublishContentApplyDeps {
   const { workspaceId, clock, idGen, outbox, changeSets, identity, postRepo, trashRepo, trash, mediaRepo, assetBlobRepo, blobStore, mediaContentTypeStore, redirectsWriteDeps, menuRepo, navLocationBindingRepo, formDefinitionRepo, contentTypeRepo, contentTypeIndexProvisioner, taxonomyRepo, termRepo, sqliteEntryTermRepo, taxonomyRevisionRepo, stampWatermark, entryRepo, entryRefsRepo, widgetBindingRepo, settingsRepo, settingsPrincipals, presentationRepo, siteThemes, resolvedThemesDir } = required;
-  return toPublishContentApplyDeps({
+  return {
     workspaceId,
     clock,
     idGen,
@@ -119,7 +119,7 @@ function publishContentApplyDeps(required: Pick<ComposePublishContentApplyPortRe
         },
       },
     },
-  });
+  };
 }
 
 function postPublishPorts({ postRepo, trashRepo, trash }: Pick<ComposePublishContentApplyPortRequired, "postRepo" | "trashRepo" | "trash">) {

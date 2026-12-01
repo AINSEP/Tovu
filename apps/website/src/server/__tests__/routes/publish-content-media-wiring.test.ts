@@ -35,7 +35,7 @@ import { createApp, createRouteDeps } from "#src/server/runtime/composition/app"
  *    rather than the export route, so it can be broken while test 1 is green.
  *
  * The real SQLite composition root (`composition/deps.ts`) has no hermetic harness; it is held to the
- * same contract by `toPublishContentApplyDeps`'s REQUIRED media parameters, which make an omission
+ * same contract by `PublishContentApplyDeps`'s REQUIRED media ports, which make an omission
  * there a compile error rather than a silent skip.
  */
 

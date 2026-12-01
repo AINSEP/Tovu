@@ -1235,7 +1235,7 @@ export type RouteDeps = ClockDeps & IdentityDeps & MediaDeps & CredentialsDeps &
    * 2026-09-18-publish-feature-implementation-plan.md` §4 task 10) — named remote Tovus this
    * workspace can push to or pull from (`publish_content_peers`), with their API keys sealed at
    * rest under the same shared ADR-058 sealer/keyring every other credential table here uses.
-   * Real `SqlitePublishContentPeerRepo` in `server/runtime/composition/deps.ts`'s
+   * Real `SqlPublishContentPeerRepo` in `server/runtime/composition/deps.ts`'s
    * `createSiteRouteDeps()`; `InMemoryPublishContentPeerRepo` in `server/runtime/composition/
    * app.ts`'s hermetic `createRouteDeps()` — same rule-of-two every other repo here follows.
    */

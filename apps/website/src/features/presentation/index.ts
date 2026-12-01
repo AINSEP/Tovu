@@ -7,19 +7,13 @@
  * the generic package barrel omits SQLite adapters.
  */
 export {
-  ALLOWED_THEME_IDS,
   getPresentationSettings,
-  PresentationSettingsNotFoundError,
   PresentationSettingsValidationError,
-  type GetPresentationSettingsRequired,
-  type PresentationOptional,
   type PresentationSettingsRecord,
   type PresentationSettingsRepoPort,
-  type SetActiveThemeDeps,
-  type ThemeId,
   InMemoryPresentationSettingsRepo,
 } from "@jini-ai/cms/presentation";
 
 export { SqlitePresentationSettingsRepo } from "./repo.sqlite.js";
 
-export { setActiveTheme, type SetActiveThemeRequired } from "./set-active-theme.js";
+export { setActiveTheme } from "./set-active-theme.js";

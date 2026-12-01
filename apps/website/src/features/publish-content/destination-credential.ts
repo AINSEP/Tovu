@@ -16,11 +16,11 @@ import { resolvePeerCredential, type PublishContentPeerRepoPort, type ResolvedPe
  */
 
 export interface PublishDestinationCredentialDeps {
-  readonly repo: PublishContentPeerRepoPort;
-  readonly sealer: SecretSealerPort;
-  readonly keyring: KeyringPort;
+  readonly publishContentPeerRepo: PublishContentPeerRepoPort;
+  readonly siteAssistantSecretSealer: SecretSealerPort;
+  readonly siteAssistantSecretKeyring: KeyringPort;
   /** The guarded egress client — the same one the push itself uses. */
-  readonly httpClient: HttpClientPort;
+  readonly publishContentPeerHttpClient: HttpClientPort;
 }
 
 /**
@@ -37,7 +37,7 @@ export async function resolvePublishDestinationCredential(
   { openSession = openPublishSession }: { openSession?: typeof openPublishSession } = {}
 ): Promise<ResolvedPeerCredential> {
   return resolveDestinationCredential({
-    deps,
+    deps: { repo: deps.publishContentPeerRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, httpClient: deps.publishContentPeerHttpClient },
     input,
     resolveSealedCredential: ({ deps: d, input: i }) => resolvePeerCredential({ deps: { repo: d.repo, sealer: d.sealer }, input: i }),
     openSession: ({ deps: d, input: i }) => openSession({ deps: { httpClient: d.httpClient, protocol: PUBLISH_TRUST_WIRE, keyring: d.keyring }, input: i }),

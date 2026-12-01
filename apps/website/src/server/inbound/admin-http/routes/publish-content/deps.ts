@@ -136,8 +136,8 @@ export function toPublishContentDeps(deps: PublishContentProjectionDeps): Publis
     backstop: buildPublishBackstopPorts(deps),
     // F2 — one ports bag keyed by entityType, instead of nine flat fields. See
     // `tovu-publish-ports.ts`'s header for why. Apply-only ports (`post.forgetRemoved`/`.remove`,
-    // `theme-files.onReplaced`) are supplied only by the apply bag (`apply-loop.ts`'s
-    // `toPublishContentApplyDeps`), never here — this route bag only ever packs/inspects/prechecks.
+    // `theme-files.onReplaced`) are supplied only by the apply bag (`apply-port.ts`'s
+    // `PublishContentApplyDeps`), never here — this route bag only ever packs/inspects/prechecks.
     ports: {
       post: { reportRollbackError: (message: string, diagnostic: string) => console.error(message, diagnostic), repo: deps.postRepo },
       media: {

@@ -50,9 +50,7 @@ async function readyAudit({ audit }: { audit: BackstopAuditPort | undefined }, _
 /** The per-call transport bag for this run's peer, with its backstop-scoped credential. */
 async function openBackstopPeer({ deps, peerId }: { deps: PublishContentRouteDeps; peerId: string }, _options: Record<string, never> = {}): Promise<PeerCallDeps> {
   return { httpClient: deps.publishContentPeerHttpClient,
-    publishHistory: { store: deps.publishHistoryStore, workspaceId: deps.workspaceId, clock: deps.clock }, credential: await resolvePublishDestinationCredential({ deps: {
-    repo: deps.publishContentPeerRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, httpClient: deps.publishContentPeerHttpClient,
-  }, input: { workspaceId: deps.workspaceId, id: peerId, backstop: true } }) };
+    publishHistory: { store: deps.publishHistoryStore, workspaceId: deps.workspaceId, clock: deps.clock }, credential: await resolvePublishDestinationCredential({ deps, input: { workspaceId: deps.workspaceId, id: peerId, backstop: true } }) };
 }
 
 /** `send`: confirms and executes the plan a previous `plan` call recorded. */

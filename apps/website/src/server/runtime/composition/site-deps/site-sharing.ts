@@ -125,8 +125,8 @@ function shareDeliveryPorts(required: ShareDeliveryPortsRequired, _optional = {}
       const rows = await routeDeps.publishContentPeerRepo.listByWorkspace({ workspaceId });
       const connected = selectConnectedDestination({ rows });
       if (!connected || selection.binding !== undefined && selection.binding !== connected.baseUrl) return undefined;
-      const credential = await resolvePublishDestinationCredential({ deps: { repo: routeDeps.publishContentPeerRepo,
-        sealer: siteAssistantSecretSealer, keyring: siteAssistantSecretKeyring, httpClient: publishContentPeerHttpClient },
+      const credential = await resolvePublishDestinationCredential({ deps: { publishContentPeerRepo: routeDeps.publishContentPeerRepo,
+        siteAssistantSecretSealer, siteAssistantSecretKeyring, publishContentPeerHttpClient },
       input: { workspaceId, id: connected.id } });
       return { credential, httpClient: publishContentPeerHttpClient };
     },
