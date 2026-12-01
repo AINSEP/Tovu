@@ -6,11 +6,7 @@ import { usePublishSectionButton } from "./hooks/use-publish-section-button.hook
 
 import { PublishSectionButton as JiniPublishSectionButton, type PublishSectionButtonProps as JiniPublishSectionButtonProps } from "@jini-ai/cms/react/publish-content/PublishSectionButton";
 
-function useHostPublishSectionButton({ section }: { section: PublishSectionId }, _optional = {}) {
-  return usePublishSectionButton(section);
-}
-
-export interface PublishSectionButtonProps {
+interface PublishSectionButtonProps {
   /** Which publishable section (`PUBLISH_SECTIONS`) this button opens the dialog scoped to. */
   section: PublishSectionId;
   /** Button variant class; `.btn-secondary` unless the host screen says otherwise (Themes uses
@@ -19,7 +15,7 @@ export interface PublishSectionButtonProps {
   usePublishSectionButtonHook?: JiniPublishSectionButtonProps<PublishSectionId>["usePublishSectionButtonHook"];
 }
 
-export function PublishSectionButton({ section, className, usePublishSectionButtonHook = useHostPublishSectionButton }: PublishSectionButtonProps) {
+export function PublishSectionButton({ section, className, usePublishSectionButtonHook = usePublishSectionButton }: PublishSectionButtonProps, _optional: Record<string, never> = {}) {
   return (
     <JiniPublishSectionButton
       section={section}

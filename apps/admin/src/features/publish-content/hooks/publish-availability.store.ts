@@ -1,7 +1,5 @@
 import { createPublishToLiveAvailabilityStore } from "@jini-ai/admin/publish-content/screen/hooks/publish-availability.store";
 
-import { useSyncExternalStore } from "react";
-
 /**
  * @file Whether this admin may publish to a live site at all — the ONE flag every Publish entry
  * point reads: the section buttons (`use-publish-section-button.hooks.ts`), the Dashboard's

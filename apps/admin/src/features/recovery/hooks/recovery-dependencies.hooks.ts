@@ -15,7 +15,7 @@ import { useContentRefreshSubscription } from "@jini-ai/admin/shell/hooks/use-co
  */
 
 /** The live implementation, as a module-level singleton. */
-export const defaultRecoveryPort: RecoveryPort = {
+const defaultRecoveryPort: RecoveryPort = {
   getRecoveryStatus: () => recoveryApi.getRecoveryStatus(),
   listRecoveryRestorePoints: () => recoveryApi.listRecoveryRestorePoints(),
   createRestorePoint: (_input, options = {}) => databaseApi.createRecoveryRestorePoint(options),
@@ -45,19 +45,8 @@ export function useWiredRecovery(): RecoveryController {
   return useRecovery({ port: defaultRecoveryPort, host: RECOVERY_HOST });
 }
 
-/** Every caller names the point's `id` (it is derived from the store size), so it is required. */
-function fakeRestorePointSummary(
-  overrides: Pick<AdminRestorePointSummary, "id"> & Partial<AdminRestorePointSummary>,
-): AdminRestorePointSummary {
-  return {
-    id: overrides.id,
-    costClass: overrides.costClass ?? "cheap",
-    kind: overrides.kind ?? "full",
-  };
-}
-
 /** Seed state for {@link createFakeRecoveryPort}. */
-export interface FakeRecoveryPortOptions {
+interface FakeRecoveryPortOptions {
   status?: AdminRecoveryStatus;
   points?: AdminRestorePoint[];
   deepLinkResult?: AdminRecoveryDeepLinkResult;
@@ -102,7 +91,7 @@ export function createFakeRecoveryPort(options: FakeRecoveryPortOptions = {}): R
     },
     async createRestorePoint(_input, reqOptions = {}) {
       if (options.createError) throw options.createError;
-      const created = fakeRestorePointSummary({ id: `fake-rp-${points.length + 1}` });
+      const created: AdminRestorePointSummary = { id: `fake-rp-${points.length + 1}`, costClass: "cheap", kind: "full" };
       points.push({
         ...created,
         trigger: reqOptions?.trigger ?? "manual",

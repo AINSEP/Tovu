@@ -21,5 +21,3 @@ import { listConversations } from "../../lib/assistant-chats";
 
 /** Production lookup: the current owner-scoped list read. */
 export const lookupOwnedConversation: DeepLinkPorts["lookupConversation"] = async ({ id }) => (await listConversations()).some((conversation) => conversation.id === id);
-
-/** Production URL rewrite: replaceState keeps history clean; the router re-reads the URL on its next navigation. */

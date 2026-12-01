@@ -12,10 +12,10 @@ import { isPublishToLiveAvailable } from "./publish-availability.store";
  * read through a call, not captured, so the live-site check runs on every ask.
  */
 
-/** What a request that never got planned resolves with — a superseded request, or one the operator
- *  closed before anything plans. `opened: true` is accurate either way: the dialog DID mount, however
- *  briefly; it is `planned` that stayed `false`. */
-function unplannedResult(): PublishRequestResult {
+/** Shared empty result for a closed, superseded or still-planning request. The caller supplies the
+ *  reason; each result owns fresh arrays. `opened: true` records that the dialog mounted, even if
+ *  no plan was ready. The live-site result below overrides it because that dialog never opens. */
+export function unplannedResult({ nextStep }: { nextStep: string }, _optional: Record<string, never> = {}): PublishRequestResult {
   return {
     opened: true,
     planned: false,
@@ -25,17 +25,15 @@ function unplannedResult(): PublishRequestResult {
     leftAlone: [],
     unmatchedItems: [],
     unknownTypes: [],
-    nextStep: "The Publish dialog was closed before it could work out what would be published.",
+    nextStep,
   };
 }
 
 /** What any ask to publish resolves with on the live site — the dialog never opens there. */
 function liveSiteResult(): PublishRequestResult {
   return {
-    ...unplannedResult(),
+    ...unplannedResult({ nextStep: "This is the live site, so there is nowhere to publish to. Publish from your local copy of the site instead." }),
     opened: false,
-    nextStep:
-      "This is the live site, so there is nowhere to publish to. Publish from your local copy of the site instead.",
   };
 }
 
@@ -43,4 +41,8 @@ export const { requestPublish, closePublishRequest, usePublishRequest } = create
   PublishCriteria,
   PublishScope,
   PublishRequestResult
->({ isPublishToLiveAvailable: () => isPublishToLiveAvailable(), unplannedResult, liveSiteResult });
+>({
+  isPublishToLiveAvailable: () => isPublishToLiveAvailable(),
+  unplannedResult: () => unplannedResult({ nextStep: "The Publish dialog was closed before it could work out what would be published." }),
+  liveSiteResult,
+});

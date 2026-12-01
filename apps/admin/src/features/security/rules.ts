@@ -59,9 +59,6 @@ export const ACCESS_TOKENS_RESOURCE = "access-tokens";
  *  importing it. */
 export const SITE_KEY_MANAGE_PERMISSION = "admin.security.site-key.manage";
 
-/** The one id shared by the source-control token kind and its category. */
-export const SOURCE_CONTROL = "source-control";
-
 /**
  * The filter row's fixed order — `All` first and default (owner's own list, 2026-08-16 ruling:
  * "All / Source control / Hosting / Media / AI / Ops"). Split from the seven Tier 1 providers'
@@ -78,7 +75,7 @@ export const SOURCE_CONTROL = "source-control";
  */
 export const ACCESS_TOKEN_CATEGORIES: readonly AccessTokenCategoryInfo[] = [
   { id: "all", label: "All" },
-  { id: SOURCE_CONTROL, label: "Source control" },
+  { id: "source-control", label: "Source control" },
   { id: "hosting", label: "Hosting" },
   { id: "media", label: "Media" },
   { id: "ai", label: "AI" },

@@ -1,5 +1,5 @@
 import { navigate } from "@jini-ai/admin/shell/lib/router";
-import { describeApiError as describeRolesApiError, type RolesApiErrorPort } from "@jini-ai/admin/roles/rules";
+import type { RolesApiErrorPort } from "@jini-ai/admin/roles/rules";
 import { ApiError, describeApiError as describeApiErrorDefault } from "../../lib/admin-http/request";
 
 /**
@@ -19,8 +19,3 @@ export const ROLES_API_ERRORS: RolesApiErrorPort = {
   isApiError: (e): e is ApiError => e instanceof ApiError,
   describeDefault: ({ e, fallback }) => describeApiErrorDefault({ e, fallback }),
 };
-
-/** The roles screen's error copy with this host's {@link ROLES_API_ERRORS} bound in. */
-export function describeApiError({ e, fallback, locale }: { e: unknown; fallback: string; locale: string }, _optional: Record<string, never> = {}): string {
-  return describeRolesApiError({ e, fallback, locale, errors: ROLES_API_ERRORS });
-}

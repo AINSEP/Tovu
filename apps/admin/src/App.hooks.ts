@@ -32,7 +32,7 @@ import { onUnauthenticated } from "./lib/admin-http/request";
 import { takeBootToken } from "@jini-ai/admin/shell/lib/boot-token-fragment";
 import { readInitialAdminSession } from "./lib/owner-clients";
 import { takePublishCriteriaFromQuery } from "@jini-ai/cms/react/publish-content/publish-criteria-deep-link";
-import { requestPublish } from "./features/publish-content/hooks/publish-request.store";
+import { requestPublish, unplannedResult } from "./features/publish-content/hooks/publish-request.store";
 import { readPublishToLiveAvailability } from "@jini-ai/admin/publish-content/screen/hooks/publish-availability.store";
 import {
   setPublishToLiveAvailable,
@@ -677,7 +677,7 @@ export interface UseAgentPageBridge {
  */
 /**
  * Plan §2's cap on how long `admin.publish_content` waits for the dialog's FIRST plan before
- * answering early with {@link stillWorkingPublishResult}. Comfortably under
+ * answering early with {@link unplannedResult}. Comfortably under
  * `DEFAULT_FRONTEND_CAPABILITY_TIMEOUT_MS` (30s — `@jini-ai/daemon`'s `frontend-capability-tools.ts`,
  * the relay's own per-call timeout), so a slow plan still gets an ANSWER rather than the whole relay
  * call failing with no answer at all. `requestPublishFn`'s own promise is not cancelled when this
@@ -685,22 +685,6 @@ export interface UseAgentPageBridge {
  * result on screen regardless of which branch answered the model.
  */
 const PUBLISH_CONTENT_FIRST_PLAN_TIMEOUT_MS = 20_000;
-
-/** What `admin.publish_content` answers when {@link PUBLISH_CONTENT_FIRST_PLAN_TIMEOUT_MS} elapses
- *  before the dialog's first plan settles — see this file's own doc above. */
-function stillWorkingPublishResult(): PublishRequestResult {
-  return {
-    opened: true,
-    planned: false,
-    site: null,
-    willPublish: [],
-    willOverwrite: [],
-    leftAlone: [],
-    unmatchedItems: [],
-    unknownTypes: [],
-    nextStep: "Still working out what would change; the dialog will show it.",
-  };
-}
 
 /**
  * Races `requestPublishFn(criteria)` against {@link PUBLISH_CONTENT_FIRST_PLAN_TIMEOUT_MS}. Never
@@ -712,7 +696,7 @@ function stillWorkingPublishResult(): PublishRequestResult {
 function withFirstPlanTimeout({ publishing }: { publishing: Promise<PublishRequestResult> }, _options: Record<string, never> = {}): Promise<PublishRequestResult> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<PublishRequestResult>((resolve) => {
-    timer = setTimeout(() => resolve(stillWorkingPublishResult()), PUBLISH_CONTENT_FIRST_PLAN_TIMEOUT_MS);
+    timer = setTimeout(() => resolve(unplannedResult({ nextStep: "Still working out what would change; the dialog will show it." })), PUBLISH_CONTENT_FIRST_PLAN_TIMEOUT_MS);
   });
   return Promise.race([publishing, timedOut]).finally(() => clearTimeout(timer));
 }

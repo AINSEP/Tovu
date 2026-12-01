@@ -31,6 +31,6 @@ const host: PublishSectionButtonHost = {
  * @param section Which publishable section this button opens the dialog scoped to.
  * @complexity O(sections).
  */
-export function usePublishSectionButton(section: PublishSectionId): PublishSectionButtonController {
+export function usePublishSectionButton({ section }: { section: PublishSectionId }, _optional: Record<string, never> = {}): PublishSectionButtonController {
   return usePublishSectionButtonWithHost({ section, host });
 }
