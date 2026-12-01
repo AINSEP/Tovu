@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ToolRegistration, ToolExecutionContext } from '@jini-ai/core';
 import { deriveContentReadRegistrations } from '../content-read-tool.js';
+import { executeRegisteredTool } from './fixtures/execute-registered-tool.js';
 
 function source({ id, result, schema = { type: 'object', properties: {} } }: { id: string; result: unknown; schema?: Record<string, unknown> }, _options = {}): ToolRegistration {
   return { descriptor: { id, description: id, inputSchema: schema }, policy: { authorize: () => 'allow' }, handler: async () => result };
@@ -30,12 +31,15 @@ test('TW3 content cards preserve single get, single list, list lookup and paired
   assert.equal(registrations.length, 4);
 });
 
-test('TW3 unavailable paired cards leave the original registration and handler intact', () => {
+test('TW3 unavailable paired cards leave the original registration and handler intact', async () => {
   const original = source({ id: 'content_post_get', result: { post: 'one' } });
   const registrations = deriveContentReadRegistrations({ sourceRegistrations: [original] });
   assert.equal(registrations.length, 1);
   assert.equal(registrations[0]?.descriptor.id, 'content_post_get');
   assert.equal(registrations[0]?.handler, original.handler);
+  const execution = await executeRegisteredTool({ registration: registrations[0]!, input: {} });
+  assert.equal(execution.status, 'completed');
+  assert.deepEqual(execution.output, { post: 'one' });
 });
 
 test('TW3 schema-less single readers retain the empty schema fallback', async () => {

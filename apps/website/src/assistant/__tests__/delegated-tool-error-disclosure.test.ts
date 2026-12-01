@@ -73,8 +73,7 @@ async function harness(registry: ToolRegistry = createToolRegistry({})): Promise
 
 /** Asserts a 500 whose message is exactly `Error <FIXED_ID>: <reason>`. */
 function assertDescribed(result: Awaited<ReturnType<Harness["call"]>>, reason: string): void {
-  assert.equal(result.ok, false);
-  if (result.ok) return;
+  assert.ok(result.ok === false);
   assert.equal(result.error.code, "INTERNAL_ERROR");
   assert.equal(result.error.message, `Error ${FIXED_ID}: ${reason}`);
 }
@@ -101,12 +100,18 @@ test("ROUTE: a tool that runs past its timeout says it timed out", async () => {
   assertDescribed(await h.call("slow_tool"), 'tool "slow_tool" timed out before it finished');
 });
 
-test("ROUTE: a call abandoned before it ran says it was cancelled", async () => {
+test("ROUTE: a call abandoned before it ran says it was cancelled while an independent live run succeeds", async () => {
   const registry = createToolRegistry({});
   registry.register({ descriptor: { id: "noop" }, policy: { authorize: () => "allow" }, handler: async () => "ok" });
   const h = await harness(registry);
 
   assertDescribed(await h.call("noop", {}, AbortSignal.abort()), 'tool "noop" was cancelled before it finished (the run ended or the call was abandoned)');
+  const control = await harness(registry);
+  const allowed = await control.call("noop");
+  assert.ok(allowed.ok === true);
+  assert.equal(allowed.value.result.status, "completed");
+  assert.equal(allowed.value.result.output, "ok");
+  assert.deepEqual(control.entries, []);
 });
 
 test("ROUTE: a resolvePrincipal throw carries its reason, with secret-shaped values blanked", async () => {
@@ -118,8 +123,7 @@ test("ROUTE: a resolvePrincipal throw carries its reason, with secret-shaped val
     },
   });
 
-  assert.equal(result.ok, false);
-  if (result.ok) return;
+  assert.ok(result.ok === false);
   assert.equal(result.error.code, "INTERNAL_ERROR");
   assert.match(result.error.message, new RegExp(`^Error ${FIXED_ID}: lookup failed: key=`));
   assert.equal(JSON.stringify(result).includes(STRIPE_KEY), false, `leaked the key: ${result.error.message}`);
@@ -142,8 +146,7 @@ test("ROUTE: a failed result that skipped the redaction layer is redacted here i
   // The BARE executor: no `withRedactedToolFailures`, so no ERR id and `isModelSafeToolFailure` says no.
   const result = await h.call("throws_secret", { toolExecutor: createToolExecutor({ registry }) });
 
-  assert.equal(result.ok, false);
-  if (result.ok) return;
+  assert.ok(result.ok === false);
   assert.equal(result.error.code, "INTERNAL_ERROR");
   assert.match(result.error.message, new RegExp(`^Error ${FIXED_ID}: lookup failed: key=`));
   assert.equal(JSON.stringify(result).includes(STRIPE_KEY), false, `leaked the key: ${result.error.message}`);

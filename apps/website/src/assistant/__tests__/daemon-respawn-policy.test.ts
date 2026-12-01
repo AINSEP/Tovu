@@ -23,8 +23,8 @@ test("backoff escalates 1s,2s,4s,8s,16s,30s and then holds at the 30s cap", () =
   const delays: number[] = [];
   for (let i = 0; i < 7; i += 1) {
     const decision = policy.recordFailure({ isPortConflict: false });
-    assert.equal(decision.action, "retry", `attempt ${i + 1} should still be retrying`);
-    delays.push(decision.action === "retry" ? decision.delayMs : -1);
+    assert.ok(decision.action === "retry", `attempt ${i + 1} should still be retrying`);
+    delays.push(decision.delayMs);
   }
   assert.deepEqual(delays, [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]);
 });

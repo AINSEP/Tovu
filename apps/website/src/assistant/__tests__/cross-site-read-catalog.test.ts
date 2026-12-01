@@ -129,13 +129,19 @@ test('settings reads refuse another site: they would hand back its provider conf
   }
 });
 
-test('mixed-scope card does not advertise a site supported by only one dispatch branch', () => {
+test('mixed-scope card omits the unsupported site input and preserves get and list dispatch', async () => {
   const registration = (id: string, site: boolean): ToolRegistration => ({
     descriptor: { id, readOnly: true, inputSchema: { type: 'object', properties: site ? { site: { type: 'string' } } : {} } },
-    policy: { authorize: () => 'allow' }, handler: async () => ({}),
+    policy: { authorize: () => 'allow' }, handler: async ctx => ({ toolId: id, input: ctx.input }),
   });
   const card = deriveContentReadRegistrations({ sourceRegistrations: [registration('redirects_get', true), registration('redirects_list', false)] }).find(tool => tool.descriptor.id === 'content_read.redirect');
   assert.ok(card); assert.equal(Object.hasOwn(properties(card), 'site'), false);
+  const context = { executionId: 'mixed-scope', principal: { id: 'reader' }, run: { id: 'mixed-scope-run' },
+    signal: new AbortController().signal };
+  assert.deepEqual(await card.handler({ ...context, input: { id: 'redirect-1' } }), {
+    toolId: 'redirects_get', input: { id: 'redirect-1' },
+  });
+  assert.deepEqual(await card.handler({ ...context, input: {} }), { toolId: 'redirects_list', input: {} });
 });
 
 test('reviewed baseline pins registry guidance and scoped schema; hermetic roots have no generic site input', async t => {
@@ -153,7 +159,7 @@ test('reviewed baseline pins registry guidance and scoped schema; hermetic roots
 });
 
 
-test('form provider inventory stays available on the active site without opening a peer', async t => {
+test('form provider inventory stays local and an unavailable provider cannot create a definition', async t => {
   const f = await peerFixture(t);
   const providers = createFormCollectionRegistry({});
   providers.contribute({ pluginId: 'active_provider', definition: { id: 'active_provider', provider: {
@@ -167,5 +173,13 @@ test('form provider inventory stays available on the active site without opening
   assert.equal(f.contentHandles.length, before);
   assert.equal(f.audits.length, 0);
   await assert.rejects(f.call('forms_list_providers', { site: 'B' }), { message: "forms_list_providers can't read another site yet." });
+  assert.equal(f.contentHandles.length, before);
+  const definitionsBefore = await f.a.formDefinitionRepo.list({ workspaceId: f.a.workspaceId });
+  await assert.rejects(f.call('forms_create_definition', {
+    name: 'Unavailable provider', slug: 'unavailable-provider',
+    fields: [{ id: 'message', label: 'Message', type: 'text', required: false }],
+    provider: { id: 'active_provider', config: {} },
+  }), /Fixture only/);
+  assert.deepEqual(await f.a.formDefinitionRepo.list({ workspaceId: f.a.workspaceId }), definitionsBefore);
   assert.equal(f.contentHandles.length, before);
 });

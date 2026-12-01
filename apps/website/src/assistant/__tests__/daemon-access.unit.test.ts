@@ -84,14 +84,15 @@ test("a CLI agent's allow-listed env never carries the tool-exec token", async (
  * `registerDaemonAttachmentLookup`: the daemon's lookup route carries its own full-daemon-token gate
  * ahead of the route (which reads its own 64 KB body), so it is safe whatever the daemon mounts after it (its global parser).
  */
-async function withLookupDaemon<T>(fn: (input: { url: string; parserCalls: () => number; env: NodeJS.ProcessEnv }) => Promise<T>): Promise<T> {
+async function withLookupDaemon<T>(fn: (input: { url: string; parserCalls: () => number; env: NodeJS.ProcessEnv; pendingLookups: { ownerId: string }[] }) => Promise<T>): Promise<T> {
   const express = (await import("express")).default;
   const access = await freshDaemonAccess("lookup");
   const env: NodeJS.ProcessEnv = { [access.AGENT_DAEMON_TOKEN_ENV_VAR]: "daemon-secret" };
   const app = express();
+  const pendingLookups: { ownerId: string }[] = [];
   const store = {
     resolveForRun: async ({ ref, runId }: { ref: string; runId: string }) => ({ ref, runId, path: "/tmp/x" }),
-    listPendingForOwner: async () => [],
+    listPendingForOwner: async (required: { ownerId: string }) => { pendingLookups.push(required); return []; },
   };
   const host = daemonRouteHost({ context: { originPolicy: { isSameOrigin: () => true } }, parserLimitBytes: 6 * 1024 * 1024, errors: createRouteIncidentReporter().errors });
   access.registerDaemonAttachmentLookup({ app, store: store as never, host, mountRoutes: ({ routes }) => mountJiniRoutes({ app, routes }) }, { env });
@@ -101,7 +102,7 @@ async function withLookupDaemon<T>(fn: (input: { url: string; parserCalls: () =>
   await new Promise((resolve) => server.once("listening", resolve));
   const { port } = server.address() as { port: number };
   try {
-    return await fn({ url: `http://127.0.0.1:${port}/internal/attachment-lookup`, parserCalls: () => parsed, env });
+    return await fn({ url: `http://127.0.0.1:${port}/internal/attachment-lookup`, parserCalls: () => parsed, env, pendingLookups });
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -113,6 +114,25 @@ test("the daemon attachment lookup refuses an unauthenticated caller before any 
   await withLookupDaemon(async ({ url, parserCalls }) => {
     const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: lookupBody });
     assert.equal(res.status, 401);
+    assert.equal(parserCalls(), 0);
+  });
+});
+
+test("the daemon pending-attachment lookup authenticates before forwarding the owner to its store", async () => {
+  await withLookupDaemon(async ({ url, parserCalls, pendingLookups }) => {
+    const body = JSON.stringify({ op: "listPendingForOwner", ownerId: "owner-pending" });
+    const refused = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body });
+    assert.equal(refused.status, 401);
+    assert.deepEqual(await refused.json(), {
+      error: "Authorization: Bearer <TOVU_AGENT_DAEMON_TOKEN> is required", code: "UNAUTHENTICATED",
+    });
+    assert.deepEqual(pendingLookups, []);
+    const accepted = await fetch(url, { method: "POST", headers: {
+      "content-type": "application/json", authorization: "Bearer daemon-secret",
+    }, body });
+    assert.equal(accepted.status, 200);
+    assert.deepEqual(await accepted.json(), { value: [] });
+    assert.deepEqual(pendingLookups, [{ ownerId: "owner-pending" }]);
     assert.equal(parserCalls(), 0);
   });
 });
