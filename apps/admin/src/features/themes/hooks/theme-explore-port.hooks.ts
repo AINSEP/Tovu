@@ -1,4 +1,5 @@
 import type { ThemePageSlugCollision } from "@jini-ai/admin/pages/hooks/theme-pages-port.hooks";
+import type { ThemeFileGroup } from "@/features/themes/api/themes-api.types";
 /**
  * @file What `use-theme-explore.hooks.ts` needs from the outside world, as an interface rather
  * than a direct `lib/api` import.
@@ -21,13 +22,6 @@ import type { ThemePageSlugCollision } from "@jini-ai/admin/pages/hooks/theme-pa
  * `ApiError` stays a direct import in the hook — pure error-classification, no I/O, same reasoning
  * as `Jini redirects/SOURCE-RATIONALE.md`'s own exclusion of `describeApiError`.
  */
-
-/** Mirrors the server's file-group taxonomy (`lib/api.ts`'s inline `getThemeDetail` shape).
- *  Declared here (the wire-contract side) rather than in `use-theme-explore.hooks.ts`, which
- *  imports it from this file — the reverse would make the port file import from the hook it's
- *  meant to be injected into. */
-import type { ThemeFileGroup } from "@/features/themes/api/themes-api.types";
-export type { ThemeFileGroup };
 
 /** File-entry wire shape shared by the theme API and injected Explore port.
  *  Optional legacy fields are normalized by the editor's `mapDetailFiles`. */
@@ -55,21 +49,21 @@ export interface ThemeExploreFileEntry {
   collidingContent?: ThemePageSlugCollision | null;
 }
 
+/** Shared wire fields. The HTTP response also includes pages and partials for other editors. */
+export interface ThemeExploreDetailResponse {
+  id: string;
+  name: string;
+  tier: string;
+  /** Omitted by v1; Explore uses it to resolve the same layout as the server. */
+  apiVersion?: 2;
+  status: string;
+  errors: string[];
+  hasOriginal: boolean;
+  files: ThemeExploreFileEntry[];
+}
+
 export interface ThemeExplorePort {
-  getThemeDetail(required: { themeId: string }, optional?: Record<string, never>): Promise<{
-    id: string;
-    name: string;
-    tier: string;
-    /** Manifest schema version (`2`, or `undefined` for v1) — 2026-08-19 architecture audit
-     *  findings 1 & 2: `use-theme-explore.hooks.ts`'s own rename-lock pre-check needs this to
-     *  resolve the same apiVersion-aware layout the server route used to classify `files` below,
-     *  via the shared `@jini-ai/cms/themes/layout` resolver. */
-    apiVersion?: 2;
-    status: string;
-    errors: string[];
-    hasOriginal: boolean;
-    files: ThemeExploreFileEntry[];
-  }>;
+  getThemeDetail(required: { themeId: string }, optional?: Record<string, never>): Promise<ThemeExploreDetailResponse>;
   getThemeFile(required: { themeId: string; path: string }, optional?: Record<string, never>): Promise<{ content: string }>;
   putThemeFile(required: { themeId: string; path: string; content: string }, optional?: Record<string, never>): Promise<{ path: string; bytes: number }>;
   resetThemeFile(required: { themeId: string; path: string }, optional?: Record<string, never>): Promise<{ content: string | null }>;

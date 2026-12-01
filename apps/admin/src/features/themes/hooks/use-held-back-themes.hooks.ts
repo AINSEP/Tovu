@@ -19,11 +19,9 @@ import type { HeldBackThemesPort } from "./held-back-themes-port.hooks";
  * lets the Themes screen rescan so the new card appears.
  */
 
-export type HeldBackRowPhase = "idle" | "checking" | "checked" | "restoring";
-
 /** One row's transient state, kept apart from the (server-owned) theme record. */
 export interface HeldBackRowState {
-  phase: HeldBackRowPhase;
+  phase: "idle" | "checking" | "restoring";
   /** The last passing-or-failing check; cleared whenever a refusal makes it stale. */
   check: HeldBackCheckResult | null;
   /** Why the last check or restore did not go through, or `null`. */
@@ -115,7 +113,7 @@ function useHeldBackRowActions(
   async function check({ themeId }: { themeId: string }) {
     patchRow(themeId, { phase: "checking", failure: null });
     try {
-      patchRow(themeId, { phase: "checked", check: await port.check({ themeId }), failure: null });
+      patchRow(themeId, { phase: "idle", check: await port.check({ themeId }), failure: null });
     } catch (error) {
       refuse({ themeId, error, fallbackKey: "failed to check theme" });
     }

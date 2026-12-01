@@ -1,5 +1,5 @@
 import type { AdminPresentation } from "@jini-ai/core/contracts/headless/contracts";
-import type { ThemeExploreFileEntry, ThemeExplorePort } from "../hooks/theme-explore-port.hooks";
+import type { ThemeExploreDetailResponse, ThemeExploreFileEntry } from "../hooks/theme-explore-port.hooks";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
 import { request } from "../../../lib/admin-http/request";
 import { querySuffix } from "@jini-ai/core/admin-runtime";
@@ -22,10 +22,7 @@ export const themesApi = {
    * copied from. Drives the Explore screen's file list and its "you are editing a copy" banner.
    */
   getThemeDetail: ({ themeId }: { themeId: string }, _optional: Record<string, never> = {}) =>
-    request<Awaited<ReturnType<ThemeExplorePort["getThemeDetail"]>> & {
-      pages: string[];
-      partials: string[];
-    }>({ path: themePath({ themeId }) }),
+    request<ThemeExploreDetailResponse & { pages: string[]; partials: string[] }>({ path: themePath({ themeId }) }),
   /**
    * Restore one file to the pristine copy in the originals catalog, byte for byte. DESTRUCTIVE —
    * overwrites the working copy with no backup, so the caller must confirm with the operator first.
