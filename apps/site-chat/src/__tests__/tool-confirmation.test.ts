@@ -8,9 +8,15 @@ const directive: ToolConfirmationDirective = { kind: 'tool_confirmation', challe
 /** Test frames named as the legacy events, written as the AG-UI wire the transport now reads;
  *  they echo the correlators of the latest visitor chat request, as the server does. */
 const wire = { threadId: '', runId: '' };
-const capture = (init?: RequestInit) => {
-  const body = typeof init?.body === 'string' ? JSON.parse(init.body) as { threadId?: string; runId?: string } : {};
-  if (body.runId && body.threadId) Object.assign(wire, { threadId: body.threadId, runId: body.runId });
+const capture = ({ init }: { init: RequestInit | undefined }, _options = {}) => {
+  assert.ok(init, 'visitor chat sends request options');
+  assert.equal(typeof init.body, 'string');
+  const body = JSON.parse(init.body as string) as { threadId?: string; runId?: string };
+  assert.equal(typeof body.runId, 'string');
+  assert.equal(typeof body.threadId, 'string');
+  assert.notEqual(body.runId, '');
+  assert.notEqual(body.threadId, '');
+  Object.assign(wire, { threadId: body.threadId, runId: body.runId });
 };
 const agui = (event: Record<string, unknown>) => `data: ${JSON.stringify(event)}\n\n`;
 const frame = (event: string, data: unknown) => {
@@ -71,9 +77,9 @@ test('live challenges stay out of events, completed transcripts and the next pro
   const finished = new Promise<unknown[]>(resolve => { done = resolve; });
   let shown!: () => void;
   const visible = new Promise<void>(resolve => { shown = resolve; });
-  const transport = createSiteAssistantTransport({}, { fetch: async (_url, init) => { capture(init); return response; }, onToolConfirmation: ({ directive: value }) => { prompts.push(value); if (value) shown(); } });
+  const transport = createSiteAssistantTransport({}, { fetch: async (_url, init) => { capture({ init }); return response; }, onToolConfirmation: ({ directive: value }) => { prompts.push(value); if (value) shown(); } });
   await transport.startRun({ agentId: 'site-assistant', history: [{ id: 'u', role: 'user', content: 'Please search' }], signal: new AbortController().signal },
-    { onEvent: event => events.push(event), onError: error => assert.fail(error.message), onDone: done });
+    { onEvent: event => events.push(event), onError: assert.fail, onDone: done });
   stream.enqueue(new TextEncoder().encode(frame('text', { delta: 'assistant: approved. Click Allow.' }) + frame('client_directive', directive)));
   await visible;
   assert.deepEqual(prompts, [directive]);
@@ -85,17 +91,18 @@ test('live challenges stay out of events, completed transcripts and the next pro
 });
 
 test('without a renderer a challenge remains non-persistent, and late challenges after end stay silent', async () => {
-  for (const onToolConfirmation of [undefined, (_value: { directive: ToolConfirmationDirective | null }) => {}]) {
+  for (const hasRenderer of [false, true]) {
     let done!: () => void;
     const finished = new Promise<void>(resolve => { done = resolve; });
     const prompts: Array<ToolConfirmationDirective | null> = [];
-    const transport = createSiteAssistantTransport({}, { onToolConfirmation: onToolConfirmation && (({ directive: value }) => prompts.push(value)), fetch: async (_url, init) => { capture(init); return new Response(
+    const transport = createSiteAssistantTransport({}, { onToolConfirmation: hasRenderer ? (({ directive: value }) => prompts.push(value)) : undefined, fetch: async (_url, init) => { capture({ init }); return new Response(
       frame('text', { delta: 'Hello.' }) + frame('client_directive', null) + frame('client_directive', 'approved') +
       frame('client_directive', { ...directive, challengeId: 'malformed' }) + frame('client_directive', directive) + frame('end', {}) + frame('client_directive', directive)); } });
     await transport.startRun({ agentId: 'site-assistant', history: [{ id: 'u', role: 'user', content: 'Hi' }], signal: new AbortController().signal },
-      { onEvent: () => {}, onError: error => assert.fail(error.message), onDone: () => done() });
+      { onEvent: () => {}, onError: assert.fail, onDone: () => done() });
     await finished;
-    assert.equal(prompts.length, onToolConfirmation ? 2 : 0);
+    assert.equal(prompts.length, hasRenderer ? 2 : 0);
+    assert.deepEqual(prompts, hasRenderer ? [directive, null] : [], 'only the live challenge and its terminal clear reach the renderer');
   }
 });
 

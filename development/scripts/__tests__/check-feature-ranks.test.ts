@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { checkFeatureRanks } from '../check-feature-ranks.mjs';
 
 const script = fileURLToPath(new URL('../check-feature-ranks.mjs', import.meta.url));
 
@@ -72,4 +73,47 @@ test('feature rank check reports a rank that is not a non-negative integer', () 
     ],
     summary: '3 feature folders with production code; 2 problem(s)',
   });
+});
+
+test('feature rank CLI explains usage for missing root or table arguments', () => {
+  for (const args of [[], ['/unused/repository']]) {
+    const result = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr, 'usage: node check-feature-ranks.mjs <repoRoot> <feature-ranks.json> [--features <dir>]\n');
+  }
+});
+
+test('feature rank CLI uses the website feature directory when no override is supplied', t => {
+  const root = mkdtempSync(path.join(tmpdir(), 'feature-ranks-default-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const feature = path.join(root, 'apps', 'website', 'src', 'features', 'catalog');
+  mkdirSync(feature, { recursive: true });
+  writeFileSync(path.join(feature, 'index.ts'), 'export const catalog = 1;\n');
+  const table = path.join(root, 'ranks.json');
+  writeFileSync(table, '{"catalog":0}');
+  const result = spawnSync(process.execPath, [script, root, table], { encoding: 'utf8' });
+  assert.equal(result.status, 0);
+  assert.equal(result.stderr, '');
+  assert.equal(result.stdout, '1 feature folders with production code; 0 problem(s)\n');
+});
+
+test('the rank API uses its default table label and ignores declarations and vendored source', t => {
+  const root = mkdtempSync(path.join(tmpdir(), 'feature-ranks-api-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const file of ['leaf/index.ts', 'types/index.d.ts', 'vendored/node_modules/pkg/index.ts', 'empty/nested/readme.md']) {
+    const target = path.join(root, file);
+    mkdirSync(path.dirname(target), { recursive: true });
+    writeFileSync(target, 'export {};\n');
+  }
+  assert.deepEqual(checkFeatureRanks({ featuresDir: root, ranks: {} }), {
+    production: 1, problems: ['unranked feature: leaf (add it to the rank table)'],
+  });
+  const driver = `process.argv = [process.execPath];
+    const { checkFeatureRanks } = await import(${JSON.stringify(new URL('../check-feature-ranks.mjs', import.meta.url).href)});
+    console.log(JSON.stringify(checkFeatureRanks({ featuresDir: ${JSON.stringify(root)}, ranks: {} })));`;
+  const imported = spawnSync(process.execPath, ['--input-type=module', '-e', driver], { encoding: 'utf8' });
+  assert.equal(imported.status, 0, imported.stderr);
+  assert.equal(imported.stderr, '');
+  assert.deepEqual(JSON.parse(imported.stdout), { production: 1, problems: ['unranked feature: leaf (add it to the rank table)'] });
 });

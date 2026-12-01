@@ -17,7 +17,7 @@ import type { TurnOptions } from "@jini-ai/daemon/host";
 import type { TurnAddressee } from "./desktop-agent-tools.ts";
 import type { DesktopChatMainOptions } from "./desktop-chat-main.ts";
 import { SITE_ORIGIN, trackSite } from "./tracked-sites.ts";
-import { AGENT_INVENTORY_IPC, CONVERSATION_IPC, WORKSPACE_CHAT_IPC, type ChatIpcMain } from "./workspace-chat-ipc.ts";
+import { AGENT_INVENTORY_IPC, CONVERSATION_IPC, WORKSPACE_CHAT_IPC, WORKING_DIRECTORY_IPC, type ChatIpcMain } from "./workspace-chat-ipc.ts";
 
 test("a renderer-reported folder resolves only to a tracked site, normalized, with its display name", () => {
   const ports = { readTracked: () => [{ siteDir: "/sites/alpha" }], readSiteName: ({ siteDir: dir }: { siteDir: string }) => `name of ${dir}` };
@@ -190,4 +190,30 @@ test("the desktop reveal tool passes the tracked folder to the native reveal por
   assert.ok(reveal);
   await reveal.handler({ executionId: "reveal", principal: { id: "owner" }, run: { id: "r" }, input: { siteDir }, signal: new AbortController().signal });
   assert.deepEqual(revealed, [siteDir]);
+});
+
+test("working-directory IPC admits a real directory and refuses a file or a missing path", async (t) => {
+  const s = setup(t);
+  await s.runtime;
+  const file = path.join(s.dir, "ordinary-file.txt");
+  fs.writeFileSync(file, "not a directory");
+  const event = { sender: { send: () => {}, isDestroyed: () => false }, senderFrame: { parent: null, url: "file:///sites-home.html" } };
+  const exists = s.handlers.get(WORKING_DIRECTORY_IPC.exists)!;
+  const normalize = s.handlers.get(WORKING_DIRECTORY_IPC.normalize)!;
+  assert.equal(await exists(event, s.dir), true);
+  assert.equal(await normalize(event, path.join(s.dir, ".")), s.dir);
+  for (const directory of [file, path.join(s.dir, "missing")]) {
+    assert.equal(await exists(event, directory), false);
+    assert.equal(await normalize(event, directory), null);
+  }
+});
+
+test("host diagnostics redact a Tovu key while preserving surrounding diagnostic text", async (t) => {
+  const s = setup(t);
+  await s.runtime;
+  const key = `tovu_ak_${["abcdef012345", "Z9y8X7w6V5u4T3s2R1q0P9o8"].join(".")}`;
+  const redact = s.captured().required.diagnostics.redact;
+  assert.equal(redact({ text: "no credentials here" }), "no credentials here");
+  const redacted = redact({ text: `before ${key} after` });
+  assert.equal(redacted, 'before tovu_ak_abcdef012345.[REDACTED:tovu_api_key] after');
 });

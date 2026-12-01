@@ -38,6 +38,14 @@ test('a brand-new test file counts every message-less assertion as new', () => {
   assert.deepEqual(regressions, [{ file: TEST_FILE, before: 0, after: 2 }], 'a new file has no historical allowance');
 });
 
+test('a disappeared head file adds no unsafe assertions and a missing base grants no allowance', () => {
+  const files = parseNameStatus(`M\t${TEST_FILE}\n`);
+  assert.deepEqual(findRegressions({ files, ...readers({}, { [TEST_FILE]: `${HEADER}assert.ok(a);\n` }) }), []);
+  assert.deepEqual(findRegressions({ files, ...readers({ [TEST_FILE]: `${HEADER}assert.ok(b);\n` }, {}) }), [
+    { file: TEST_FILE, before: 0, after: 1 },
+  ]);
+});
+
 test('historical violations in a touched file pass while the count holds or shrinks', () => {
   const base = `${HEADER}assert.ok(a);\nassert.ok(b);\n`;
   const held = findRegressions({ files: parseNameStatus(`M\t${TEST_FILE}\n`), ...readers({ [TEST_FILE]: `${base}assert.equal(c, 1);\n` }, { [TEST_FILE]: base }) });

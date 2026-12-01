@@ -4,7 +4,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { buildContractProbeRequest, seedContractProbeForm, type ContractProbeType } from "../lib/openapi-contract-fixtures.js";
-import { loadOpenApiOperations } from "../lib/openapi-operations.js";
+import { loadOpenApiOperations, type OpenApiOperation } from "../lib/openapi-operations.js";
 import { loginBarePrincipal, loginOwner, startTovuServer } from "../lib/tovu-test-server.js";
 
 type ProbeCase = readonly [string, string, Exclude<ContractProbeType, "RESOURCE_EMPTY_200" | "IDEMPOTENCY_409">, number];
@@ -85,5 +85,75 @@ test("OpenAPI contract form setup refuses failed or inactive fixtures", async ()
     await assert.rejects(seedContractProbeForm({
       request: async () => response, baseUrl: "http://unused.invalid", ownerCookie: "owner", workspaceId: "workspace-local",
     }, { slug: "probe" }), /contract form setup/);
+  }
+});
+
+const probeOperation: OpenApiOperation = {
+  file: 'fixture.yaml', method: 'post', operationId: 'unknown_operation',
+  urlTemplate: '/api/workspaces/{workspaceId}/items/{itemId}', pathParams: ['workspaceId', 'itemId'],
+  tags: [], statusCodes: ['200', '400', '401', '403', '404'], requiresAuth: true,
+  requestBodyRequired: false, successResponse: undefined,
+};
+
+test('bodyless probes preserve caller headers and isolate a missing workspace', () => {
+  const headers = { cookie: 'owner=fixture' };
+  const request = buildContractProbeRequest({ operation: probeOperation, probeType: 'WORKSPACE_404', workspaceId: 'real/workspace', headers });
+  assert.deepEqual(request, {
+    probeType: 'WORKSPACE_404', expectedStatus: '404', url: '/api/workspaces/does-not-exist-workspace/items/placeholder', headers, body: undefined,
+  });
+  assert.equal(request.headers, headers, 'a bodyless probe needs no header copy');
+  assert.deepEqual(headers, { cookie: 'owner=fixture' });
+});
+
+test('required permission probes send the valid body and explicit revision without changing caller headers', () => {
+  const headers = { cookie: 'bare=fixture', 'if-match': 'old-basis' };
+  const request = buildContractProbeRequest({
+    operation: { ...probeOperation, operationId: 'set_plugin_enabled', requestBodyRequired: true },
+    probeType: 'PERM_403', workspaceId: 'real/workspace', headers,
+  }, { ifMatch: 'live-basis' });
+  assert.deepEqual(request, {
+    probeType: 'PERM_403', expectedStatus: '403', url: '/api/workspaces/real%2Fworkspace/items/placeholder',
+    headers: { cookie: 'bare=fixture', 'if-match': 'live-basis', 'content-type': 'application/json' }, body: '{"enabled":false}',
+  });
+  assert.deepEqual(headers, { cookie: 'bare=fixture', 'if-match': 'old-basis' });
+});
+
+test('unknown operations get an empty validation object even when their body is optional', () => {
+  assert.deepEqual(buildContractProbeRequest({ operation: probeOperation, probeType: 'VALIDATION_400', workspaceId: 'local', headers: {} }), {
+    probeType: 'VALIDATION_400', expectedStatus: '400', url: '/api/workspaces/local/items/placeholder',
+    headers: { 'content-type': 'application/json' }, body: '{}',
+  });
+  assert.equal(buildContractProbeRequest({ operation: { ...probeOperation, requestBodyRequired: true }, probeType: 'AUTH_401', workspaceId: 'local', headers: {} }).body, '{}');
+});
+
+test('form validation requires a seeded slug and encodes it into the request', () => {
+  const operation = { ...probeOperation, operationId: 'submit_form', urlTemplate: '/forms/{slug}', pathParams: ['slug'] };
+  const input = { operation, probeType: 'VALIDATION_400' as const, workspaceId: 'local', headers: {} };
+  for (const formSlug of [undefined, '']) {
+    assert.throws(() => buildContractProbeRequest(input, { formSlug }), { name: 'Error', message: 'submit_form validation requires a seeded active form' });
+  }
+  assert.deepEqual(buildContractProbeRequest(input, { formSlug: 'active/form' }), {
+    probeType: 'VALIDATION_400', expectedStatus: '400', url: '/forms/active%2Fform', headers: { 'content-type': 'application/json' }, body: '{}',
+  });
+});
+
+test('form seeding sends the exact setup request and returns its default active slug', async () => {
+  const calls: unknown[] = [];
+  const request: typeof fetch = async (url, init) => {
+    calls.push([url, init]);
+    return Response.json({ data: { slug: 'openapi-contract-validation-form', status: 'active' } }, { status: 201 });
+  };
+  assert.equal(await seedContractProbeForm({ request, baseUrl: 'http://fixture.invalid', ownerCookie: 'owner=fixture', workspaceId: 'space/one' }), 'openapi-contract-validation-form');
+  assert.deepEqual(calls, [['http://fixture.invalid/api/admin/v1/workspaces/space%2Fone/forms', {
+    method: 'POST', headers: { 'content-type': 'application/json', cookie: 'owner=fixture' },
+    body: '{"name":"Contract validation form","slug":"openapi-contract-validation-form","fields":[{"id":"name","label":"Name","type":"text","required":true}]}',
+  }]]);
+});
+
+test('form seeding refuses missing data, slug, or active status despite a created response', async () => {
+  for (const payload of [{}, { data: {} }, { data: { status: 'active' } }, { data: { slug: 'probe' } }]) {
+    await assert.rejects(seedContractProbeForm({
+      request: async () => Response.json(payload, { status: 201 }), baseUrl: 'http://fixture.invalid', ownerCookie: 'owner=fixture', workspaceId: 'local',
+    }, { slug: 'probe' }), { name: 'Error', message: 'contract form setup did not return the requested active form' });
   }
 });

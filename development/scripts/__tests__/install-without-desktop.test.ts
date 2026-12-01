@@ -3,6 +3,8 @@ import test from 'node:test';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 import { DESKTOP_ONLY, desktopLeaks, desktopManifestPaths, installWithoutDesktop } from '../install-without-desktop.mjs';
 
@@ -71,4 +73,46 @@ test('the leak list covers electron, its builder, the updater, node-pty and the 
   const root = checkout(t);
   for (const name of DESKTOP_ONLY) mkdirSync(path.join(root, 'node_modules', name), { recursive: true });
   assert.deepEqual(desktopLeaks({ root }), ['electron', 'electron-builder', 'app-builder-lib', 'electron-updater', 'node-pty', 'tovu-desktop']);
+});
+
+test('import is inert and the CLI defaults to ci or forwards explicit arguments without invoking npm', () => {
+  const script = fileURLToPath(new URL('../install-without-desktop.mjs', import.meta.url));
+  const root = path.resolve(path.dirname(script), '..', '..');
+  const manifest = path.join(root, 'apps', 'desktop', 'package.json');
+  const parked = `${manifest}.parked-for-website-install`;
+  // CLI has no injectable root. Scope the effect fakes to a child so the real entry point runs
+  // without parking this checkout's manifest, installing dependencies, or leaking patched globals.
+  const driver = `
+    import fs from 'node:fs';
+    import child from 'node:child_process';
+    import { syncBuiltinESMExports } from 'node:module';
+    import { pathToFileURL } from 'node:url';
+    const [script, manifest, parked, mode, ...args] = process.argv.slice(1);
+    const files = new Set([manifest]);
+    const renames = [], spawns = [];
+    fs.existsSync = file => files.has(file);
+    fs.renameSync = (from, to) => {
+      if (!files.has(from) || files.has(to)) throw new Error('invalid manifest transition');
+      files.delete(from); files.add(to); renames.push([from, to]);
+    };
+    child.spawnSync = (command, npmArgs, options) => {
+      if (command !== 'npm' || files.has(manifest) || !files.has(parked)) throw new Error('unsafe spawn');
+      spawns.push({ command, args: npmArgs, options });
+      return { status: 0 };
+    };
+    syncBuiltinESMExports();
+    process.argv = mode === 'entry' ? [process.execPath, script, ...args] : [process.execPath];
+    await import(pathToFileURL(script).href);
+    console.log(JSON.stringify({ renames, spawns, files: [...files] }));
+  `;
+  for (const { mode, args } of [{ mode: 'import', args: [] }, { mode: 'entry', args: [] }, { mode: 'entry', args: ['install', '--ignore-scripts'] }]) {
+    const result = spawnSync(process.execPath, ['--input-type=module', '-e', driver, script, manifest, parked, mode, ...args], { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    assert.deepEqual(JSON.parse(result.stdout), {
+      renames: mode === 'entry' ? [[manifest, parked], [parked, manifest]] : [],
+      spawns: mode === 'entry' ? [{ command: 'npm', args: args.length ? args : ['ci'], options: { cwd: root, stdio: 'inherit' } }] : [],
+      files: [manifest],
+    });
+  }
 });

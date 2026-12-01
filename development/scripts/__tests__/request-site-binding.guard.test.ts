@@ -61,6 +61,18 @@ function sources(directory: string): string[] {
   });
 }
 
+/** Share the reporting path with hostile fixtures so a clean tree cannot hide broken diagnostics. */
+function requestViolations({ relative, source }: { relative: string; source: string }, _options = {}): string[] {
+  const definitions = new Set(["features/agent-plugins/layout.ts", "features/skills/layout.ts"]);
+  const resolvers = definitions.has(relative) ? [] : resolverCalls({ source });
+  return [...resolvers, ...unboundLifecycleImports({ source })].map(name => `${relative}: ${name}`);
+}
+
+function lifecycleViolations({ relative, source }: { relative: string; source: string }, _options = {}): string[] {
+  if (relative.startsWith("server/runtime/composition/")) return [];
+  return unboundLifecycleImports({ source }).map(name => `${relative}: ${name}`);
+}
+
 test("guard catches direct, aliased and namespace resolver calls but ignores documentation", () => {
   assert.deepEqual(resolverCalls({ source: 'import { resolveSkillLayout as layout } from "./layout.js"; layout(); site.resolveSiteRoot(); resolveAgentPluginLayout();' }), ["layout", "resolveSiteRoot", "resolveAgentPluginLayout"]);
   assert.deepEqual(resolverCalls({ source: '// resolveSkillLayout()\nconst note = "resolveSiteRoot()";' }), []);
@@ -68,13 +80,11 @@ test("guard catches direct, aliased and namespace resolver calls but ignores doc
 
 test("request surfaces and their feature helpers use the booted site binding", () => {
   const directories = ["server/inbound", "assistant", "features"];
-  const definitions = new Set(["features/agent-plugins/layout.ts", "features/skills/layout.ts"]);
   const files = directories.flatMap(dir => sources(path.join(sourceRoot, dir)));
   const violations = files.flatMap(file => {
     const relative = path.relative(sourceRoot, file);
     const source = readFileSync(file, "utf8");
-    const resolvers = definitions.has(relative) ? [] : resolverCalls({ source });
-    return [...resolvers, ...unboundLifecycleImports({ source })].map(name => `${relative}: ${name}`);
+    return requestViolations({ relative, source });
   });
   assert.deepEqual(violations, [], "Resolve layouts at boot and inject them into request handlers");
 });
@@ -82,8 +92,7 @@ test("request surfaces and their feature helpers use the booted site binding", (
 test("only composition can import site-dependent lifecycle operations", () => {
   const violations = sources(sourceRoot).flatMap(file => {
     const relative = path.relative(sourceRoot, file);
-    if (relative.startsWith("server/runtime/composition/")) return [];
-    return unboundLifecycleImports({ source: readFileSync(file, "utf8") }).map(name => `${relative}: ${name}`);
+    return lifecycleViolations({ relative, source: readFileSync(file, "utf8") });
   });
   assert.deepEqual(violations, [], "Inject the boot-bound lifecycle rather than importing site-dependent module operations");
 });
@@ -93,4 +102,26 @@ test("guard catches unbound lifecycle imports and re-exports, including aliases 
   assert.deepEqual(unboundLifecycleImports({ source: 'import * as lifecycle from "../../agent-plugins/lifecycle.js";' }), ["namespace/default/wildcard lifecycle import"]);
   assert.deepEqual(unboundLifecycleImports({ source: 'export { loadPluginContributions as load } from "./lifecycle.js";' }), ["loadPluginContributions"]);
   assert.deepEqual(unboundLifecycleImports({ source: 'import { createTovuAgentPluginLifecycle, loadPluginContributionsFromSource, type LoadPluginContributions } from "#src/features/agent-plugins/lifecycle"; // loadPluginContributions' }), []);
+});
+
+test("request guard diagnostics name the violating file and each operation", () => {
+  const source = 'import { loadPluginContributions } from "./lifecycle.js"; resolveSkillLayout();';
+  assert.deepEqual(requestViolations({ relative: 'features/example/handler.ts', source }), [
+    'features/example/handler.ts: resolveSkillLayout', 'features/example/handler.ts: loadPluginContributions',
+  ]);
+  assert.deepEqual(requestViolations({ relative: 'features/skills/layout.ts', source }), [
+    'features/skills/layout.ts: loadPluginContributions',
+  ]);
+  assert.deepEqual(requestViolations({ relative: 'features/agent-plugins/layout.ts', source: 'resolveSiteRoot();' }), []);
+});
+
+test("lifecycle guard diagnostics preserve aliases and exempt only composition", () => {
+  const source = 'export { agentPluginLifecycle as lifecycle } from "./lifecycle.js";';
+  assert.deepEqual(lifecycleViolations({ relative: 'features/example/index.ts', source }), [
+    'features/example/index.ts: agentPluginLifecycle',
+  ]);
+  assert.deepEqual(lifecycleViolations({ relative: 'server/runtime/composition/plugins.ts', source }), []);
+  assert.deepEqual(lifecycleViolations({ relative: 'server/runtime/composition-extra/plugins.ts', source }), [
+    'server/runtime/composition-extra/plugins.ts: agentPluginLifecycle',
+  ]);
 });

@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runDesktopDiscovery } from './site-discovery-scan.ts';
+import { createSitesWorkspace } from './shared-sites.ts';
 import { removeDirectoryTree } from '@jini-ai/platform/fs';
 
 function tempRoot(t: { after: (fn: () => void) => void }, prefix: string): string {
@@ -32,6 +33,27 @@ test('the real discovery scan refuses a broad root with the policy message inste
   const home = tempRoot(t, 'tovu-discovery-home-');
   const result = runDesktopDiscovery({ input: { statePath: path.join(home, 'missing-state.json'), scanRoots: ['/'], workspaceOptions: { homeDir: home, env: {} } } });
   assert.deepEqual(result, { error: 'Sites folder is too broad: /. Choose a specific folder containing your Tovu websites.' });
+});
+
+test('omitting scan roots discovers configured sites and catalog sites outside those roots', t => {
+  const home = fs.realpathSync(tempRoot(t, 'tovu-discovery-defaults-'));
+  const sitesHome = path.join(home, 'work', 'sites');
+  const scanned = path.join(sitesHome, 'alpha');
+  const registered = path.join(home, 'elsewhere', 'beta');
+  for (const [dir, name] of [[scanned, 'Alpha'], [registered, 'Beta']]) {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ name }));
+    fs.writeFileSync(path.join(dir, '.site-meta.json'), '{}');
+  }
+  const workspaceOptions = {
+    homeDir: home, cwd: home, sourceRoots: [],
+    env: { TOVU_SITES_HOME: sitesHome, TOVU_DESKTOP_USER_DATA_DIR: path.join(home, 'app-data') },
+  };
+  const workspace = createSitesWorkspace({}, workspaceOptions);
+  workspace.registry({}).merge({ entries: [{ id: 'beta', name: 'Beta', path: registered, createdBy: 'test', lastOpened: null }] });
+  const result = runDesktopDiscovery({ input: { statePath: path.join(home, 'missing-state.json'), workspaceOptions } });
+  assert.deepEqual(result, { found: [registered, scanned].sort() });
+  assert.deepEqual(workspace.registry({}).list({}).map(row => row.path), [registered], 'discovery never registers scanned sites');
 });
 
 // POSIX modes and an unprivileged symlink: not meaningful on Windows.
