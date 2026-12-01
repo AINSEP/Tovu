@@ -11,6 +11,7 @@ import type { NewsletterToolDeps } from "./tool-registrations.js";
 import type { UnsubscribeDeps } from "@jini-ai/user-management/newsletter/unsubscribe";
 
 export type ConfirmationSourceDeps = Pick<NewsletterToolDeps, "newsletterConfirmationTokenRepo" | "newsletterSubscriptionRepo" | "mailer" | "membersConsentCapability" | "originRegistry" | "clock" | "idGen" | "mailSenderIdentity">;
+export type UnsubscribeSourceDeps = Pick<NewsletterToolDeps, "newsletterSubscriptionRepo" | "originRegistry" | "membersConsentCapability" | "clock"> & { newsletterKeyring: UnsubscribeDeps["keyring"] };
 export type SubscriptionsSourceDeps = ConfirmationSourceDeps & Pick<NewsletterToolDeps, "newsletterListRepo" | "newsletterSubscriberDirectory">;
 export type SendPipelineSourceDeps = Pick<NewsletterToolDeps, "newsletterCampaignRepo" | "newsletterSubscriptionRepo" | "newsletterAudienceSnapshotRepo" | "newsletterSendRepo" | "newsletterSubscriberDirectory" | "newsletterHooks" | "mailer" | "membersConsentCapability" | "originRegistry" | "outbox" | "bus" | "clock" | "idGen">;
 
@@ -34,6 +35,17 @@ export function buildConfirmationDeps(
       .resolve({ workspaceId, fallback: NEWSLETTER_FALLBACK_SENDER }),
     mintRawToken: ({}, _optional = {}) => randomBytes(32).toString("hex"),
     hashToken: ({ raw }, _optional = {}) => createHash("sha256").update(raw).digest("hex"),
+  };
+}
+
+/** Unsubscribe and campaign delivery use the same host ports, read at request time. */
+export function buildUnsubscribeDeps({ deps }: { deps: UnsubscribeSourceDeps }, _optional: Record<string, never> = {}): UnsubscribeDeps {
+  return {
+    subscriptionRepo: deps.newsletterSubscriptionRepo,
+    keyring: deps.newsletterKeyring,
+    originRegistry: deps.originRegistry,
+    consentCapability: deps.membersConsentCapability,
+    clock: deps.clock,
   };
 }
 

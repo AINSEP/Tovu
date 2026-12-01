@@ -23,7 +23,7 @@ import { resolveProtocol, resolvePublicOrigin } from "../../../../../platform/ex
  * `COMMENTS_IP_SALT` itself and fall back to a public `"dev-only-insecure-salt"` constant —
  * see that resolver's header for why the fallback is now derived from the site key instead.
  */
-export interface CommentsSubmitDeps extends VisitorAnalyticsDeps<Request> {
+interface CommentsSubmitDeps extends VisitorAnalyticsDeps<Request> {
   ingressPolicy: CommentIngressPolicy;
   workspaceId: string;
   /** A separate HTTP budget; the ingress policy retains its own submission limiter. */

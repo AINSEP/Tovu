@@ -4,7 +4,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { mailWebhookSecretLabels } from '../../../../apps/website/src/features/mail/index.ts';
-import { MAIL_FEEDBACK_PATH } from '../../../../apps/website/src/server/inbound/public-http/routes/mail-feedback.ts';
+import { mailFeedbackRoute } from '@jini-ai/user-management/public-http/routes/mail/feedback';
 
 /**
  * @file Tovu's overlay for the portable `resend` plugin (now `@jini-ai/agent-plugins/resend`). The plugin
@@ -17,7 +17,7 @@ const overlayRoot = path.resolve(import.meta.dirname, '..');
 const guidance = () => readFile(path.join(overlayRoot, 'GUIDANCE.md'), 'utf8');
 
 test('the webhook endpoint the overlay gives the operator is the route Tovu mounts', async () => {
-  const route = MAIL_FEEDBACK_PATH.replace(':providerId', 'resend');
+  const route = mailFeedbackRoute.path.replace(':providerId', 'resend');
   assert.equal(route, '/hooks/mail/resend');
   assert.ok((await guidance()).includes(`https://<the site's public address>${route}\``));
 });

@@ -1,8 +1,9 @@
+import { buildUnsubscribeDeps } from "#src/features/newsletter/deps-builders";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMailSenderIdentityResolver } from "#src/platform/mail/index";
 
-import { toConfirmationDeps, toSendPipelineDeps, toSubscriptionsDeps, toUnsubscribeDeps, type NewsletterRouteDeps } from "../deps.js";
+import { toConfirmationDeps, toSendPipelineDeps, toSubscriptionsDeps, type NewsletterRouteDeps } from "../deps.js";
 
 /**
  * @file `routes/newsletter/deps.ts`'s bundle assemblers forward the composition root's own instances
@@ -29,10 +30,10 @@ function routeDeps(overrides: Partial<NewsletterRouteDeps> = {}): NewsletterRout
   } as unknown as NewsletterRouteDeps;
 }
 
-test("toUnsubscribeDeps forwards the subscription repo, the shared keyring, the origin registry, the consent seam and the clock", () => {
+test("buildUnsubscribeDeps forwards the subscription repo, the shared keyring, the origin registry, the consent seam and the clock", () => {
   const deps = routeDeps();
-  assert.deepEqual(Object.keys(toUnsubscribeDeps(deps)).sort(), ["clock", "consentCapability", "keyring", "originRegistry", "subscriptionRepo"]);
-  const bundle = toUnsubscribeDeps(deps);
+  assert.deepEqual(Object.keys(buildUnsubscribeDeps({ deps })).sort(), ["clock", "consentCapability", "keyring", "originRegistry", "subscriptionRepo"]);
+  const bundle = buildUnsubscribeDeps({ deps });
   assert.equal(bundle.subscriptionRepo, deps.newsletterSubscriptionRepo);
   assert.equal(bundle.keyring, deps.newsletterKeyring);
   assert.equal(bundle.originRegistry, deps.originRegistry);

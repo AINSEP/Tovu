@@ -1,7 +1,8 @@
+import { buildUnsubscribeDeps } from "#src/features/newsletter/deps-builders";
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { toSendPipelineDeps, toUnsubscribeDeps, type NewsletterRouteDeps } from "../../../server/inbound/admin-http/routes/newsletter/deps.js";
+import { toSendPipelineDeps, type NewsletterRouteDeps } from "../../../server/inbound/admin-http/routes/newsletter/deps.js";
 import { toNewsletterSendPipelineDeps, type NewsletterToolDeps } from "../tool-registrations.js";
 
 /**
@@ -40,7 +41,7 @@ const sendingOn = async (_workspaceId: string): Promise<boolean> => true;
 test("admin toSendPipelineDeps: unsubscribe deps present, real sleep, launch gate always false", async () => {
   const routeDeps = sentinels({ newsletterSendingEnabled: sendingOn }) as unknown as NewsletterRouteDeps;
   const bundle = toSendPipelineDeps(routeDeps);
-  assert.deepEqual(bundle.unsubscribe, toUnsubscribeDeps(routeDeps));
+  assert.deepEqual(bundle.unsubscribe, buildUnsubscribeDeps({ deps: routeDeps }));
   assert.equal(typeof bundle.sleep, "function");
   assert.equal(await bundle.launchGateDeps.isSendingEnabled("ws"), false, "the admin binding ignores any sending toggle");
   assert.equal(bundle.campaignRepo, routeDeps.newsletterCampaignRepo);

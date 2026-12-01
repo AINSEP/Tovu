@@ -15,7 +15,7 @@ import { runProductionReadinessGate } from "../../runtime/boot/production-readin
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import { createSiteRouteDeps } from "../../runtime/composition/deps.js";
 import { processUnsubscribe } from "@jini-ai/user-management/newsletter/unsubscribe";
-import { toPublicUnsubscribeDeps } from "../../inbound/public-http/routes/site/newsletter-deps.js";
+import { buildUnsubscribeDeps } from "#src/features/newsletter/deps-builders";
 
 async function withComposedSite(
   t: test.TestContext,
@@ -81,13 +81,13 @@ for (const mode of ["local", "production"] as const) {
       delete process.env[SITE_KEY_ENV_VAR_NAME];
       const localKey = path.join(root, ".tovu", LEGACY_SITE_KEY_FILENAME);
       const productionKey = path.join(root, "sites", ".tovu", "site-key.hex");
-      await assert.rejects(processUnsubscribe({ deps: toPublicUnsubscribeDeps(deps), input: { rawToken: "e30.x" } }), /no site key/);
+      await assert.rejects(processUnsubscribe({ deps: buildUnsubscribeDeps({ deps }), input: { rawToken: "e30.x" } }), /no site key/);
       assert.equal(fs.existsSync(localKey), false);
       assert.equal(fs.existsSync(productionKey), false);
       if (mode === "production") {
         fs.mkdirSync(path.dirname(productionKey), { recursive: true });
         fs.writeFileSync(productionKey, "56".repeat(32));
-        await assert.rejects(processUnsubscribe({ deps: toPublicUnsubscribeDeps(deps), input: { rawToken: "e30.x" } }), /no site key/);
+        await assert.rejects(processUnsubscribe({ deps: buildUnsubscribeDeps({ deps }), input: { rawToken: "e30.x" } }), /no site key/);
         assert.equal(fs.readFileSync(productionKey, "utf8"), "56".repeat(32));
       }
     });

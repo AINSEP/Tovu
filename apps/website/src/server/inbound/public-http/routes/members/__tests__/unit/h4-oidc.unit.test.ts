@@ -11,7 +11,7 @@ import * as memberLogin from '@jini-ai/user-management/member-login/oidc-login';
 import type { MemberRecord, MemberSessionRecord } from '@jini-ai/user-management/members/types';
 import { InMemoryMemberExternalIdentityRepo } from '@jini-ai/user-management/members/repo.memory';
 import type { MemberPublicRouteDeps } from '../../deps.js';
-import { currentOidcMember, memberOidcCookie, MEMBER_OIDC_BINDING_COOKIE, MEMBER_OIDC_PROOF_COOKIE, type MemberOidcRouteDeps } from '../../oidc-deps.js';
+import { currentOidcMember, memberOidcCookieHeader, MEMBER_OIDC_BINDING_COOKIE, MEMBER_OIDC_PROOF_COOKIE, type MemberOidcRouteDeps } from '../../oidc-deps.js';
 import { registerMemberOidcStartRoute } from '../../oidc-start.js';
 import { registerMemberLoginProvidersRoute, registerPublicMemberMeRoute } from '#src/server/runtime/composition/modules/public-members';
 
@@ -55,26 +55,30 @@ test('OIDC credential revocation makes an older session anonymous; pending membe
   assert.deepEqual(await currentOidcMember({ req, deps: memberDeps({ member: pending }) }), { session: SESSION, member: pending });
 });
 
-test('OIDC cookies keep configured base paths and reject malformed binding before setting', () => {
-  const { res } = createCapturingResponse();
-  const calls: unknown[] = [];
-  Object.assign(res, { cookie: (...args: unknown[]) => { calls.push(['set', ...args]); return res; },
-    clearCookie: (...args: unknown[]) => { calls.push(['clear', ...args]); return res; } });
+test('OIDC cookies keep configured base paths and reject malformed binding before serializing', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(NOW) });
   const callbackUrl = 'https://site.example/base/api/members/v1/workspaces/ws/oidc/google/callback';
   const binding = 'b'.repeat(43);
-  memberOidcCookie({ res, callbackUrl, kind: 'callback', binding });
-  memberOidcCookie({ res, callbackUrl, kind: 'proof', binding });
-  memberOidcCookie({ res, callbackUrl, kind: 'proof' });
-  assert.deepEqual(calls, [
-    ['set', MEMBER_OIDC_BINDING_COOKIE, binding, { httpOnly: true, secure: true, sameSite: 'lax', path: '/base/api/members/v1/workspaces/ws/oidc/google/callback', maxAge: 600000 }],
-    ['set', MEMBER_OIDC_PROOF_COOKIE, binding, { httpOnly: true, secure: true, sameSite: 'lax', path: '/base/api/members/v1/workspaces/ws/oidc/google/verify-email', maxAge: 600000 }],
-    ['clear', MEMBER_OIDC_PROOF_COOKIE, { httpOnly: true, secure: true, sameSite: 'lax', path: '/base/api/members/v1/workspaces/ws/oidc/google/verify-email' }],
-  ]);
-  for (const invalid of ['', 'x'.repeat(42), 'x'.repeat(44), '!'.repeat(43)]) {
-    assert.throws(() => memberOidcCookie({ res, callbackUrl, kind: 'callback', binding: invalid }),
-      (error: unknown) => error instanceof MemberLoginError && error.code === 'LOGIN_INVALID');
+  for (const [kind, name, suffix] of [
+    ['callback', MEMBER_OIDC_BINDING_COOKIE, 'callback'], ['proof', MEMBER_OIDC_PROOF_COOKIE, 'verify-email'],
+  ] as const) {
+    const issued = memberOidcCookieHeader({ callbackUrl, kind, binding }).split('; ');
+    assert.equal(issued[0], `${name}=${binding}`);
+    assert.deepEqual(new Set(issued.slice(1)), new Set([
+      `Path=/base/api/members/v1/workspaces/ws/oidc/google/${suffix}`, 'Max-Age=600',
+      'Expires=Wed, 28 Oct 2026 12:10:00 GMT', 'HttpOnly', 'Secure', 'SameSite=Lax',
+    ]));
+    const cleared = memberOidcCookieHeader({ callbackUrl, kind }).split('; ');
+    assert.equal(cleared[0], `${name}=`);
+    assert.deepEqual(new Set(cleared.slice(1)), new Set([
+      `Path=/base/api/members/v1/workspaces/ws/oidc/google/${suffix}`,
+      'Expires=Thu, 01 Jan 1970 00:00:00 GMT', 'HttpOnly', 'Secure', 'SameSite=Lax',
+    ]));
+    for (const invalid of ['', 'x'.repeat(42), 'x'.repeat(44), '!'.repeat(43)]) {
+      assert.throws(() => memberOidcCookieHeader({ callbackUrl, kind, binding: invalid }),
+        (error: unknown) => error instanceof MemberLoginError && error.code === 'LOGIN_INVALID');
+    }
   }
-  assert.equal(calls.length, 3);
 });
 
 /** The names of the cookies a wire answer clears, as Express's `res.clearCookie(name, …)` writes them (an empty

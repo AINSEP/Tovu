@@ -1,20 +1,26 @@
+import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
+import { memberAuthFailureApp } from "#src/server/__tests__/helpers/member-auth-failure";
+import { memberCompleteSignInRoute } from "@jini-ai/cms/public-http/routes/members/complete-sign-in";
+import { memberAuthRefusal } from "@jini-ai/user-management/members/public-member-auth-response";
+import { mountPublicRawRoute } from "#src/server/inbound/admin-http/admin-raw-route-ports";
 import { recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
-import { createCapturingResponse, startTestServer } from "#src/server/__tests__/helpers/http-test-server";
-import { respondToSignInError, reportMemberDeliveryFailure } from "../sign-in.js";
-import { clearedMemberSessionCookie, memberSessionCookie, sendMemberAuthError, setMemberSessionCookie } from "../complete-sign-in.js";
+import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
+import { reportMemberDeliveryFailure } from "../sign-in.js";
+import { clearedMemberSessionCookie, MEMBER_AUTH_FAILURE, memberSessionCookie } from "../complete-sign-in.js";
 import { MemberAuthError } from "@jini-ai/user-management/members/types";
 import { SenderIdentityNotConfiguredError } from "#src/platform/mail/index";
 
-for (const send of [respondToSignInError, sendMemberAuthError]) test(`${send.name} returns safe correlated JSON and keeps credential refusal`, async t => {
+for (const kind of ["sign-in", "complete"] as const) test(`mounted ${kind} returns safe correlated JSON and keeps credential refusal`, async t => {
   const logs = t.mock.method(console, "error", () => {});
   const { reporter, records, reports } = recordingComposedReporter();
-  const app = express();
-  app.get("/failure", (_req, res) => { res.locals.failureReporter = reporter; send({ res, error: new Error("member context password=MEMBER_CANARY") }); });
+  let error: unknown = new Error("member context password=MEMBER_CANARY");
+  const { app, url, body: requestBody } = memberAuthFailureApp({ kind, error: () => error, errors: { ...createRouteIncidentReporter().errors, reporter } });
   const base = await startTestServer(app, t);
-  const res = await fetch(`${base}/failure`);
+  const request = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(requestBody) };
+  const res = await fetch(`${base}${url}`, request);
   const body = await res.json();
   assert.equal(res.status, 500);
   assert.match(res.headers.get("content-type") ?? "", /^application\/json/);
@@ -25,10 +31,10 @@ for (const send of [respondToSignInError, sendMemberAuthError]) test(`${send.nam
   assert.equal(records.length, 1);
   assert.ok(JSON.stringify(reports).includes(body.errorId));
   assert.doesNotMatch(JSON.stringify(body) + JSON.stringify(reports) + JSON.stringify(records), /MEMBER_CANARY/);
-  const { res: refused, capture } = createCapturingResponse();
-  send({ res: refused, error: new MemberAuthError("private credential refusal") });
-  assert.equal(capture.statusCode, 401);
-  assert.deepEqual(capture.jsonBody, { error: "invalid credentials", code: "INVALID_CREDENTIALS" });
+  error = new MemberAuthError("private credential refusal");
+  const refused = await fetch(`${base}${url}`, request);
+  assert.equal(refused.status, 401);
+  assert.deepEqual(await refused.json(), { error: "invalid credentials", code: "INVALID_CREDENTIALS" });
   assert.equal(logs.mock.calls.length, 0);
   assert.equal(records.length, 1);
 });
@@ -43,27 +49,34 @@ test("post-acceptance delivery failure reports privately without changing accept
   assert.match(JSON.stringify(recorded), /public:member-delivery/);
 });
 
-test("site-wide sender setup refusal stays 503 without leaking a provider exception", t => {
+test("site-wide sender setup refusal stays 503 without leaking a provider exception", async t => {
   const logs = t.mock.method(console, "error", () => {});
-  const { res, capture } = createCapturingResponse();
   const failure = new SenderIdentityNotConfiguredError({ workspaceId: "ws-private", driver: "smtp password=PROVIDER_CANARY" });
-  respondToSignInError({ res, error: failure });
-  assert.equal(capture.statusCode, 503);
-  assert.deepEqual(capture.jsonBody, { error: "Member sign-in is unavailable: email is not set up for this site.", code: "MEMBER_SIGN_IN_UNAVAILABLE" });
-  assert.doesNotMatch(JSON.stringify(capture.jsonBody), /PROVIDER_CANARY|ws-private/);
+  const incidents = createRouteIncidentReporter();
+  const { app, url, body: requestBody } = memberAuthFailureApp({ kind: "sign-in", error: () => failure, errors: incidents.errors });
+  const res = await fetch(`${await startTestServer(app, t)}${url}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(requestBody) });
+  const body = await res.json();
+  assert.equal(res.status, 503);
+  assert.deepEqual(body, { error: "Member sign-in is unavailable: email is not set up for this site.", code: "MEMBER_SIGN_IN_UNAVAILABLE" });
+  assert.doesNotMatch(JSON.stringify(body), /PROVIDER_CANARY|ws-private/);
+  assert.equal(incidents.entries.length, 0, "a known refusal is not an incident");
   assert.equal(logs.mock.calls.length, 0, "a known refusal is not an incident");
 });
 
 test("the member cookie writer appends a scoped session without replacing earlier cookies", async t => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-10-24T12:00:00.000Z") });
   const app = express();
-  app.post("/complete", (_req, res) => {
-    res.append("Set-Cookie", "preference=compact; Path=/");
-    setMemberSessionCookie({ res, rawToken: "signed+value", expiresAtIso: "2026-10-24T12:01:30.000Z" });
-    res.status(204).end();
+  app.use(express.json());
+  app.use((_req, res, next) => { res.append("Set-Cookie", "preference=compact; Path=/"); next(); });
+  mountPublicRawRoute({ app, errors: createRouteIncidentReporter().errors, spec: memberCompleteSignInRoute, failure: MEMBER_AUTH_FAILURE,
+    deps: { workspaceId: "ws", attemptLimiter: { check: async () => ({ allowed: true as const }) },
+      completeSignIn: async () => ({ rawSessionToken: "signed+value", session: { expiresAt: "2026-10-24T12:01:30.000Z" }, member: {} }),
+      sessionCookie: memberSessionCookie, signedIn: () => {}, toPublicMember: ({ member }: { member: unknown }) => member, refusalFor: memberAuthRefusal },
   });
-  const result = await fetch(`${await startTestServer(app, t)}/complete`, { method: "POST" });
-  assert.equal(result.status, 204);
+  const result = await fetch(`${await startTestServer(app, t)}/api/members/v1/workspaces/ws/sign-in/complete`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: "token" }),
+  });
+  assert.equal(result.status, 200);
   const cookies = result.headers.getSetCookie();
   assert.equal(cookies.length, 2);
   assert.equal(cookies[0], "preference=compact; Path=/");

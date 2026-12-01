@@ -1,11 +1,9 @@
-import { failureReporterOf, reportServerFailure } from "#src/server/inbound/shared/admin-failure";
-import type { Response } from "express";
 import { serialize } from "cookie";
-import { memberAuthRefusal, memberCookieExpiry, sendMemberAuthError as sendAuthError } from "@jini-ai/user-management/members/public-member-auth-response";
+import { memberCookieExpiry } from "@jini-ai/user-management/members/public-member-auth-response";
 import { MEMBER_SESSION_COOKIE } from "../../http/members.js";
 
 /**
- * @file Tovu's member session cookie (name, attributes, setter, clearer) and credential refusal copy, shared by
+ * @file Tovu's member session cookie (name, attributes, serializer, clearer) and credential refusal copy, shared by
  * the PUBLIC member routes. The complete-sign-in route itself is the Jini spec
  * `@jini-ai/cms/public-http/routes/members/complete-sign-in`, mounted by `registerPublicMemberCompleteSignInRoute`
  * (`runtime/composition/modules/public-members.ts`); it sets ONLY `tovu_member_session`, never `tovu_session`.
@@ -24,13 +22,6 @@ import { MEMBER_SESSION_COOKIE } from "../../http/members.js";
  * hand-copied string that could silently drift from it.
  */
 const MEMBER_COOKIE_OPTIONS = { httpOnly: true, path: "/", sameSite: "lax", secure: true } as const;
-
-/** The sole member cookie setter, shared by password and challenge completion. O(1). */
-export function setMemberSessionCookie({ res, rawToken, expiresAtIso }: {
-  res: Response; rawToken: string; expiresAtIso: string;
-}, _options = {}): void {
-  res.append("Set-Cookie", memberSessionCookie({ rawToken, expiresAtIso }));
-}
 
 /** The member session `Set-Cookie` value, exactly as Express 4's
  *  `res.cookie(MEMBER_SESSION_COOKIE, rawToken, { ...MEMBER_COOKIE_OPTIONS, maxAge })` serialized it: `maxAge` ms
@@ -55,11 +46,3 @@ export const MEMBER_AUTH_FAILURE = {
   operation: "public:member-auth",
   visitorError: "The site couldn’t complete sign-in. Try the original action again and report this error ID if it keeps happening.",
 } as const;
-
-/** Write `memberAuthRefusal`'s answer, or report the failure and answer the redacted 500. */
-export const sendMemberAuthError = ({ res, error }: { res: Response; error: unknown }, options: { reset?: boolean } = {}): void => sendAuthError({ error, deps: {
-  refusal: memberAuthRefusal,
-  report: input => reportServerFailure(input, { reporter: failureReporterOf({ res }) }),
-  json: (body, status) => { res.status(status).json(body); },
-  copy: MEMBER_AUTH_FAILURE,
-} }, options);
