@@ -53,9 +53,9 @@ export function createFakeTimelineSectionPort(options: FakeTimelineSectionPortOp
  *  the fetch-query layer's cursor-pages hook (bound to the same provider the admin kit uses).
  *  Module-level, so the hook fields keep their identity. */
 export const TIMELINE_SECTION_HOST: TimelineSectionHost = {
-  useLocale: () => useWiredAdminLocale(),
-  describeError: (required) => describeApiError(required),
-  useCursorPages: (required) => useCursorPages(required),
+  useLocale: useWiredAdminLocale,
+  describeError: describeApiError,
+  useCursorPages,
 };
 
 /**

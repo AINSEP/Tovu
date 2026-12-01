@@ -2,9 +2,16 @@ import type { AdminPublishRunSnapshot, AdminPublishTargetDescriptor, AdminStatic
 import { deploymentApi } from "@/features/deployment/deployment-host-ports";
 import type { StaticPublishPort } from "@jini-ai/core/contracts/site/deployment-admin";
 
+type DeploymentStaticPublishPort = StaticPublishPort<
+  AdminPublishTargetDescriptor,
+  AdminStaticPublishConfig,
+  AdminStaticPublishPreview,
+  AdminPublishRunSnapshot
+>;
+
 /** The live implementation, as a module-level singleton — matches
  *  `static-export-dependencies.hooks.ts`'s `defaultStaticExportPort`. */
-export const defaultStaticPublishPort: StaticPublishPort<AdminPublishTargetDescriptor, AdminStaticPublishConfig, AdminStaticPublishPreview, AdminPublishRunSnapshot> = {
+export const defaultStaticPublishPort: DeploymentStaticPublishPort = {
   listPublishTargets: () => deploymentApi.getPublishTargets(),
   getPublishPreview: (config, _options = {}) => deploymentApi.getPublishPreview(config),
   triggerPublish: (input, _options = {}) => deploymentApi.triggerPublish(input),
@@ -16,13 +23,8 @@ export const defaultStaticPublishPort: StaticPublishPort<AdminPublishTargetDescr
  *  value that naturally serves all three (a preview and a run snapshot are unrelated shapes), so a
  *  test supplies exactly the ones it exercises. */
 export function createFakeStaticPublishPort(
-  overrides: {
-    listPublishTargets?: StaticPublishPort<AdminPublishTargetDescriptor, AdminStaticPublishConfig, AdminStaticPublishPreview, AdminPublishRunSnapshot>["listPublishTargets"];
-    getPublishPreview?: StaticPublishPort<AdminPublishTargetDescriptor, AdminStaticPublishConfig, AdminStaticPublishPreview, AdminPublishRunSnapshot>["getPublishPreview"];
-    triggerPublish?: StaticPublishPort<AdminPublishTargetDescriptor, AdminStaticPublishConfig, AdminStaticPublishPreview, AdminPublishRunSnapshot>["triggerPublish"];
-    getPublishStatus?: () => Promise<AdminPublishRunSnapshot>;
-  } = {}
-): StaticPublishPort<AdminPublishTargetDescriptor, AdminStaticPublishConfig, AdminStaticPublishPreview, AdminPublishRunSnapshot> {
+  overrides: Partial<DeploymentStaticPublishPort> = {},
+): DeploymentStaticPublishPort {
   const idlePreview: AdminStaticPublishPreview = {
     target: "example-host",
     valid: false,

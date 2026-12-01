@@ -21,13 +21,7 @@ export const defaultPublishCredentialsPort: PublishCredentialsPort = {
 /** An in-memory {@link PublishCredentialsPort} for tests. Each of the five calls defaults to a
  *  neutral, overridable stub — matches `createFakeStaticPublishPort`'s per-call override shape. */
 export function createFakePublishCredentialsPort(
-  overrides: {
-    listCredentials?: PublishCredentialsPort["listCredentials"];
-    createCredential?: PublishCredentialsPort["createCredential"];
-    updateCredential?: PublishCredentialsPort["updateCredential"];
-    deleteCredential?: PublishCredentialsPort["deleteCredential"];
-    verifyCredential?: PublishCredentialsPort["verifyCredential"];
-  } = {}
+  overrides: Partial<PublishCredentialsPort> = {},
 ): PublishCredentialsPort {
   const emptySnapshot: AdminPublishCredentialsSnapshot = { credentials: [], executionMode: "self-hosted-cli" };
   return {

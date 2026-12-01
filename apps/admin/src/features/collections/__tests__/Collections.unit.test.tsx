@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from "@/__tests__/fetch-query-rende
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Collections } from "../CollectionsScreen";
+import { Collections } from "..";
 import type { CollectionsController } from "@jini-ai/admin/screens/collections/hooks/use-collections.hooks";
 import type { NewContentTypeDialogController } from "@jini-ai/admin/screens/collections/hooks/use-new-content-type-dialog.hooks";
 import type { EditFieldsDialogController } from "@jini-ai/admin/screens/collections/hooks/use-edit-fields-dialog.hooks";

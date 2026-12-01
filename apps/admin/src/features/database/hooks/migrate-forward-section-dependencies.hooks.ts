@@ -13,9 +13,9 @@ import { useWiredAdminLocale } from "@/hooks/use-admin-locale.hooks";
 
 /** The live implementation, as a module-level singleton. */
 const defaultMigrateForwardSectionPort: MigrateForwardSectionPort = {
-  planMigrateForward: () => databaseApi.planMigrateForward(),
-  confirmMigrateForward: (input, _options = {}) => databaseApi.confirmMigrateForward(input),
-  executeMigrateForward: ({ confirmationToken }, _options = {}) => databaseApi.executeMigrateForward({ confirmationToken }),
+  planMigrateForward: databaseApi.planMigrateForward,
+  confirmMigrateForward: databaseApi.confirmMigrateForward,
+  executeMigrateForward: databaseApi.executeMigrateForward,
 };
 
 /** Seed state for {@link createFakeMigrateForwardSectionPort}. */
@@ -65,8 +65,8 @@ export function createFakeMigrateForwardSectionPort(
 /** This admin's collaborators for the package's migrate-forward hook: its locale query and API-error
  *  wording. Module-level, so the hook field keeps its identity. */
 export const MIGRATE_FORWARD_SECTION_HOST: MigrateForwardSectionHost = {
-  useLocale: () => useWiredAdminLocale(),
-  describeError: (required) => describeApiError(required),
+  useLocale: useWiredAdminLocale,
+  describeError: describeApiError,
 };
 
 /**

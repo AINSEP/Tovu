@@ -56,7 +56,7 @@ export const Taxonomy = lazy(() => import("./features/taxonomy/TaxonomyScreen").
 export const Trash = lazy(() => import("./features/trash/Trash").then(module => ({ default: module.Trash })));
 export const Email = lazy(() => import("./features/email/email-panel").then(module => ({ default: module.EmailPanel })));
 export const EmailTemplateEditor = lazy(() => import("./features/email/email-panel").then(module => ({ default: module.EmailTemplateEditorPanel })));
-export const Database = lazy(() => import("./features/database").then(module => ({ default: module.Database })));
+export const Database = lazy(() => import("./features/database/Database").then(module => ({ default: module.Database })));
 export const Recovery = lazy(() => import("./features/recovery/recovery-panel").then(module => ({ default: module.Recovery })));
 export const Storage = lazy(() => import("./features/storage/Storage").then(module => ({ default: module.Storage })));
 export const Deployment = lazy(() => import("./features/deployment/deployment-panel").then(module => ({ default: module.Deployment })));

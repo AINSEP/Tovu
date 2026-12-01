@@ -5,8 +5,9 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CollectionEntryEditor } from "../collection-entry-panel";
-import type { CollectionEntryEditorController } from "../hooks/use-collection-entry-editor.hooks";
 import type { AdminContentType, AdminEntry, ContentTypeFieldDef } from "@jini-ai/admin/screens/collections/api/collections-api.types";
+
+type CollectionEntryEditorController = ReturnType<typeof useWiredCollectionEntryEditor>;
 
 const requiredCollectionEntryEditorHooks = {
   useCollectionEntryEditorHook: useWiredCollectionEntryEditor,

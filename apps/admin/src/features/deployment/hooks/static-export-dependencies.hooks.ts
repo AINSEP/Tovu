@@ -16,14 +16,11 @@ export const defaultStaticExportPort: StaticExportPort = {
  *  starts a run whose FIRST poll already reports it finished). */
 export function createFakeStaticExportPort(
   { status }: { status: AdminExportRunSnapshot | (() => Promise<AdminExportRunSnapshot>) },
-  options: {
-    triggerSiteExport?: StaticExportPort["triggerSiteExport"];
-    getSiteExportStatus?: () => Promise<AdminExportRunSnapshot>;
-  } = {},
+  options: Partial<StaticExportPort> = {},
 ): StaticExportPort {
   const resolve = () => (typeof status === "function" ? status() : Promise.resolve(status));
   return {
-    triggerSiteExport: options.triggerSiteExport ?? (() => resolve()),
-    getSiteExportStatus: options.getSiteExportStatus ?? (() => resolve()),
+    triggerSiteExport: options.triggerSiteExport ?? resolve,
+    getSiteExportStatus: options.getSiteExportStatus ?? resolve,
   };
 }

@@ -2,7 +2,7 @@ import { render, screen } from "@/__tests__/fetch-query-render";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FetchQueryProvider } from "@/__tests__/fetch-query-provider.test-helper";
-import { CollectionEntries } from "../CollectionEntriesScreen";
+import { CollectionEntries } from "..";
 import type { CollectionEntriesController } from "@jini-ai/admin/screens/collections/hooks/use-collection-entries.hooks";
 
 /**

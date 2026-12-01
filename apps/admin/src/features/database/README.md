@@ -5,8 +5,7 @@ entry.
 
 | file | what it is |
 |---|---|
-| `Database.tsx` | Host binding: passes the wired section hooks, admin locale hook and `ServerLabel` to Jini's `Database` (`@jini-ai/admin/screens/database/Database`). |
-| `index.ts` | The only surface `panels.tsx` may import. |
+| `Database.tsx` | Lazy route entry. Passes the wired section hooks, admin locale hook and `ServerLabel` to Jini's `Database` (`@jini-ai/admin/screens/database/Database`). |
 
 ## What this feature does not own
 
