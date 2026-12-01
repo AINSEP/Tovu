@@ -1925,6 +1925,38 @@ test("handleList heals a renamed site folder: the card follows the folder to its
   assert.deepEqual(readTrackedSites({ projectsPath: deps.projectsPath }).map((row) => row.siteDir), [newDir]);
 });
 
+test('registered list uses the default classifier to heal a moved site and preserves unrelated cards', (t) => {
+  t.mock.method(Date, 'now', () => Date.UTC(2026, 10, 30));
+  const { classifySiteDir: _classifier, ...deps } = baseDeps();
+  const parent = tempDir();
+  const oldDir = writeSite(path.join(parent, 'old-name'), 'relocated-id');
+  const newDir = path.join(parent, 'new-name');
+  const unchanged = writeSite(path.join(parent, 'unchanged'), 'unchanged-id');
+  const broken = path.join(parent, 'not-a-site');
+  fs.mkdirSync(broken);
+  writeTrackedSites({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, rows: [
+    { siteDir: oldDir, relocationId: 'relocated-id', createdAt: '2026-01-01' },
+    { siteDir: unchanged, relocationId: 'unchanged-id', createdAt: '2026-01-02' },
+    { siteDir: broken, createdAt: '2026-01-03' },
+  ] });
+  const registered = new Map<string, Parameters<ProjectIpcDeps['ipcMain']['handle']>[1]>();
+  const lifecycle = registerSiteIpcHandlers({ ...deps, ipcMain: {
+    handle: (channel, handler) => { registered.set(channel, handler); },
+  } } as ProjectIpcDeps);
+  t.after(() => { lifecycle.dispose(); fs.rmSync(parent, { recursive: true, force: true }); fs.rmSync(path.dirname(deps.projectsPath), { recursive: true, force: true }); });
+  const list = registered.get(SITE_IPC_CHANNELS.list)!;
+  assert.deepEqual(list({}).map((record: { id: string; folderMissing: boolean }) => [record.id, record.folderMissing]),
+    [[oldDir, false], [unchanged, false], [broken, true]]);
+  // The registry is unchanged by the external rename: admission must invalidate the poll gate.
+  fs.renameSync(oldDir, newDir);
+  for (let poll = 0; poll < 2; poll++) {
+    const records = list({});
+    assert.deepEqual(records.map((record: { id: string; folderMissing: boolean }) => [record.id, record.folderMissing]),
+      [[newDir, false], [unchanged, false], [broken, true]]);
+    assert.deepEqual(readTrackedSites({ projectsPath: deps.projectsPath }).map(row => row.siteDir), [newDir, unchanged, broken]);
+  }
+});
+
 test("handleList keeps a folder it cannot find, and says so on the card", () => {
   const deps = baseDeps();
   const gone = path.join(tempDir(), "deleted-site");

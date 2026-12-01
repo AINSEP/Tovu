@@ -207,10 +207,15 @@ test("deskfx S6: readonly WAL inspection leaves no sidecars and preserves existi
   const f = fixture();
   try {
     const file = path.join(f.dir, "content.db");
-    const db = new Database(file); db.pragma("journal_mode = WAL"); db.close();
+    const db = new Database(file); db.pragma("journal_mode = WAL");
+    db.exec('CREATE TABLE aaa_first (id INTEGER); INSERT INTO aaa_first VALUES (9); CREATE TABLE zzz_last (id INTEGER); INSERT INTO zzz_last VALUES (4), (5), (6);');
+    db.close();
     assert.equal(fs.existsSync(file + "-wal"), false); assert.equal(fs.existsSync(file + "-shm"), false);
     const before = fs.readFileSync(file); const counts = inspectStoppedDatabase({ path: file });
     assert.equal(JSON.parse(counts).find((table: { name: string; rowCount: number }) => table.name === 'quoted"name')?.rowCount, 2); assert.deepEqual(fs.readFileSync(file), before);
+    assert.deepEqual(JSON.parse(counts), [
+      { name: "aaa_first", rowCount: 1 }, { name: 'quoted"name', rowCount: 2 }, { name: "zzz_last", rowCount: 3 },
+    ]);
     assert.equal(fs.existsSync(file + "-wal"), false); assert.equal(fs.existsSync(file + "-shm"), false);
     const live = new Database(file); live.pragma("journal_mode = WAL"); live.exec('INSERT INTO "quoted""name" VALUES (3)');
     try {

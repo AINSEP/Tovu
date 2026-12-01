@@ -31,6 +31,17 @@ test('allows read hooks from the shared library boundary', () => {
   assert.deepEqual(messages('import { useFetchQuery } from "@jini-ai/ui/fetch-query";', `${root}/apps/admin/src/features/posts/Posts.tsx`), []);
 });
 
+test('allows local exports and computed imports without treating them as provider imports', () => {
+  assert.deepEqual(messages(`
+    const local = 1;
+    export { local };
+    export const value = 2;
+    const moduleName = "@jini-ai/ui/fetch-query";
+    import(moduleName);
+    import(17);
+  `, `${root}/apps/admin/src/features/posts/Posts.tsx`), []);
+});
+
 test('falls back to context.getFilename() on pre-ESLint-9 hosts without context.filename', () => {
   const legacy = { ...rule, create: (context: Rule.RuleContext) => rule.create(Object.create(context, { filename: { value: undefined }, getFilename: { value: () => context.filename } })) };
   assert.deepEqual(messages('import * as Cache from "../../lib/fetch-query/provider";', `${root}/apps/admin/src/features/posts/Posts.tsx`, legacy).map(m => m.messageId), ['secondProvider']);

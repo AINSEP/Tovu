@@ -236,6 +236,17 @@ const repoRelativePathsIn = (source: string, segments: ReadonlySet<string>): str
 const describe = (f: DeadPathFinding): string =>
   `${f.file}:${f.line} [${f.kind}] "${f.specifier}" -> none of ${f.attempted.join(", ")} exist`;
 
+test("a planted dead path diagnostic names its source location, reference kind and attempted destination", t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "dead-path-diagnostic-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, "apps/website/src"), { recursive: true });
+  fs.writeFileSync(path.join(root, "planted.ts"), 'const SRC_ROOT = path.join(REPO_ROOT, "src");\n');
+  const findings = sweepFiles({ repoRoot: root, files: ["planted.ts"] });
+  assert.deepEqual(findings.map(describe), [
+    'planted.ts:1 [path-join-call] "src" -> none of src exist',
+  ]);
+});
+
 test("dead-path sweep: no path reference outside the known-broken register resolves to nothing", () => {
   const unexpected = sweepTheRepo().filter((f) => !(findingKey(f) in KNOWN_BROKEN_PENDING_OWNER_DECISION));
   assert.deepEqual(

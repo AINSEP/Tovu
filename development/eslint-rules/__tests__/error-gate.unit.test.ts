@@ -40,6 +40,12 @@ function copiedSiteFindings(site: CopiedSite): string[] {
     .map(message => (message.fatal ? `fatal: ${message.message}` : `${message.line - site.imports.length - 1}:${String(message.ruleId).replace('errors/', '')}`));
 }
 
+test('malformed error-gate fixtures report the parser failure instead of a clean rule result', () => {
+  assert.deepEqual(lint('const = 1;'), ['fatal: Parsing error: Variable declaration expected.']);
+  const site = siteAt('apps/website/src/features/consent/request.ts:25');
+  assert.deepEqual(copiedSiteFindings({ ...site, code: 'const = 1;' }), ['fatal: Parsing error: Variable declaration expected.']);
+});
+
 for (const site of copiedSites) {
   test(`copied site ${site.site} (${site.kind}) ${site.expect} rule 1, and the three rules find exactly what is recorded`, () => {
     const found = copiedSiteFindings(site);

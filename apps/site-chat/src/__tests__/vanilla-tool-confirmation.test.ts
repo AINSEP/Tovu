@@ -156,3 +156,29 @@ test('a rejected vanilla decision shows failure and releases the send lock for a
   assert.equal(sends, 2);
   assert.equal(f.strip.hidden, true);
 });
+
+test('a document without a window can answer and restore the host confirmation strip', async t => {
+  const dom = new JSDOM('');
+  const document = dom.window.document.implementation.createHTMLDocument('Detached host');
+  document.body.innerHTML = '<main><div class="jini-chat-vanilla__tool-confirmation" hidden><span>Original prompt</span><button type="button">Continue</button></div></main>';
+  const element = document.querySelector('main')!;
+  const strip = element.querySelector<HTMLElement>('div')!;
+  const decisions: unknown[] = [];
+  const show = createVanillaToolConfirmation({ element, document, confirm: async input => { decisions.push(input); return true; } });
+  t.after(() => { show({ directive: null }); dom.window.close(); });
+  assert.equal(document.defaultView, null, 'this host has no MutationObserver constructor');
+  show({ directive });
+  assert.equal(strip.hidden, false);
+  assert.equal(strip.querySelector('span')!.textContent, `${directive.title} ${directive.summary}`);
+  strip.querySelector('button')!.click();
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.deepEqual(decisions, [{ challengeId: directive.challengeId, allow: true }]);
+  assert.equal(strip.hidden, true);
+  assert.equal(strip.getAttribute('role'), null);
+  assert.equal(strip.getAttribute('aria-label'), null);
+  assert.equal(strip.querySelectorAll('button').length, 1);
+  assert.equal(strip.querySelector('span')!.textContent, 'Original prompt');
+  assert.equal(strip.querySelector('button')!.textContent, 'Continue');
+  show({ directive: null });
+  assert.equal(strip.textContent, 'Original promptContinue');
+});
