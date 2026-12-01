@@ -6,7 +6,7 @@ import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-s
 import { createRouteDeps } from "../../server/runtime/composition/app.js";
 import { isSiteSwitcherEnabled } from "../../platform/site-dir/index.js";
 import type { DevRestartPort } from "@jini-ai/core/contracts/site/dev-supervisor-dev-restart";
-import { devRestartPortFromEnv } from "../../platform/dev-supervisor/index.js";
+import { devRestartPortFromEnv } from "../../platform/dev-supervisor/dev-restart.js";
 import { toAssistantRegistryDeps } from "./fixtures/registry-deps.js";
 import { buildAssistantToolRegistrations, type AssistantToolRegistryDeps } from "../tool-registrations.js";
 import type { AssistantToolContributions, ToolContributor, DerivedToolContributor } from "../tool-registrations.js";

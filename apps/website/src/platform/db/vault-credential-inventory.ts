@@ -16,18 +16,18 @@ import { deviceAad } from "./repos/oauth-pending-store.js";
  * the count guarding a key replacement. Restore copies are artifacts, not live credentials.
  * Only safe identity and enum reasons leave this module; payloads, metadata, hints and errors do not.
  */
-export type OpensUnderActiveKey = true | false | "unknown";
-export type SealedCredentialUnknownReason = "no-descriptor" |
+type OpensUnderActiveKey = true | false | "unknown";
+type SealedCredentialUnknownReason = "no-descriptor" |
   "incomplete-sealed-row" | "unrecognized-aad-version" | "unsupported-alg" | "no-site-key" | "active-key-unavailable";
-export interface SealedCredentialEntry {
+interface SealedCredentialEntry {
   table: string; column: string; workspaceId: string | null; rowId: string | null;
   label: string; sealedKeyId: string | null; opensUnderActiveKey: OpensUnderActiveKey;
   unknownReason: SealedCredentialUnknownReason | null;
 }
-export interface SealedColumnSummary {
+interface SealedColumnSummary {
   table: string; column: string; coverage: "classified" | "no-descriptor"; sealedRows: number;
 }
-export interface SealedCredentialInventory {
+interface SealedCredentialInventory {
   activeKeyId: string | null; columns: readonly SealedColumnSummary[]; entries: readonly SealedCredentialEntry[];
   /** Configurations without envelopes survive discard and do not count as sealed values. */
   metadataOnly: readonly Pick<SealedCredentialEntry, "workspaceId" | "rowId" | "label">[];
@@ -45,7 +45,7 @@ export interface SealedCredentialInventoryDeps extends VaultCredentialKeyDeps {
   /** Prevent a file-generating keyring from minting a key merely to inspect locked data. */
   hasSiteKeySource: () => boolean;
 }
-export interface SealedCredentialInventoryOptions { maxEntries?: number }
+interface SealedCredentialInventoryOptions { maxEntries?: number }
 export class SealedCredentialInventoryLimitError extends Error {
   readonly sealedRows: number; readonly maxEntries: number;
   constructor(input: { sealedRows: number; maxEntries: number }) {
@@ -54,7 +54,7 @@ export class SealedCredentialInventoryLimitError extends Error {
     this.sealedRows = input.sealedRows; this.maxEntries = input.maxEntries;
   }
 }
-export interface DiscoveredSealedColumn {
+interface DiscoveredSealedColumn {
   table: string; column: string; tableColumns: ReadonlySet<string>; notNull: boolean;
 }
 /** Internal snapshot. Never serialize it: envelopes and vault metadata are private. */
@@ -65,7 +65,7 @@ export interface VaultCredentialValue {
   guard?: Record<string, unknown>;
   aad: string | undefined; reason: SealedCredentialUnknownReason | null;
 }
-export interface VaultCredentialSnapshot {
+interface VaultCredentialSnapshot {
   values: VaultCredentialValue[]; metadataOnly: SealedCredentialInventory["metadataOnly"]; columns: SealedColumnSummary[];
 }
 

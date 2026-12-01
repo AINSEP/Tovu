@@ -72,7 +72,7 @@ import type { SitesToolDeps } from "../features/sites/index.js";
 import { isSiteSwitcherEnabled as REAL_IS_SITE_SWITCHER_ENABLED } from "../platform/site-dir/index.js";
 // Same pattern for `SitesToolDeps.devRestart` (OD-S1): the `npm run dev` restart channel,
 // `null` outside `dev.mjs`. Read from the env here so `features/sites` never reads `process.env` itself.
-import { devRestartPortFromEnv } from "../platform/dev-supervisor/index.js";
+import { devRestartPortFromEnv } from "../platform/dev-supervisor/dev-restart.js";
 import { warmSiteServerForAgent } from "../platform/dev-host/warm-site-agent.js";
 import type { TaxonomyToolDeps } from "../features/taxonomy/tool-registrations.js";
 import type { ThemeToolDeps } from "../features/theme/asset-operations.js";

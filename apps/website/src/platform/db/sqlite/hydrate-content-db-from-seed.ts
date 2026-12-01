@@ -44,7 +44,7 @@ import { dirname } from "node:path";
  */
 
 /** What a hydration attempt did. Every outcome is a normal, non-exceptional boot state. */
-export type HydrateContentDbFromSeedStatus =
+type HydrateContentDbFromSeedStatus =
   /** `dbPath` was absent and now holds a copy of the stock seed. */
   | "seeded"
   /** `dbPath` already existed and was left exactly as it was. */
@@ -52,13 +52,13 @@ export type HydrateContentDbFromSeedStatus =
   /** No stock seed to copy from; nothing was written. */
   | "no-seed-source";
 
-export interface HydrateContentDbFromSeedResult {
+interface HydrateContentDbFromSeedResult {
   readonly status: HydrateContentDbFromSeedStatus;
   /** Echoed back so a caller logging the outcome does not have to re-derive the path. */
   readonly dbPath: string;
 }
 
-export interface HydrateContentDbFromSeedRequired {
+interface HydrateContentDbFromSeedRequired {
   /** The read-only stock seed shipped with the image (`builtInContentSeedDbPath()`). */
   readonly seedDbPath: string;
   /** Where this site's own `content.db` lives (`defaultContentDbPath()`). */

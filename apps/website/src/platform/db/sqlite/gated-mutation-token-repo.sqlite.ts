@@ -31,7 +31,7 @@ import type { ContentDb } from "./content-db.js";
  */
 
 /** Tovu owns the persisted name; the token store, backups and the pins use the same wiring. */
-export const GATED_MUTATION_TOKEN_TABLES = { tokens: "gated_mutation_tokens" } as const;
+const GATED_MUTATION_TOKEN_TABLES = { tokens: "gated_mutation_tokens" } as const;
 
 /** The Jini store this binding adapts: core's object-shaped port plus the host's `count()`. */
 export type InnerTokenStore = Pick<SqlTokenStore, "save" | "findByToken" | "tryRedeem" | "expire" | "count">;

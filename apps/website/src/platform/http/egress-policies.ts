@@ -153,13 +153,8 @@ export const MEDIA_IMPORT_EGRESS_POLICY: EgressPolicy = {
  * be followed to reach it.
  */
 export const CUSTOM_CREDENTIALS_EGRESS_POLICY: EgressPolicy = {
-  allowedSchemes: ["https"],
-  denyPrivateAddresses: true,
-  devHostAllowlist: [],
+  ...SINGLE_HOP_HTTPS_EGRESS_POLICY,
   maxRedirects: 3,
-  connectTimeoutMs: 10_000,
-  maxResponseBytes: 1_000_000,
-  maxDecompressedBytes: 1_000_000,
 };
 
 /**

@@ -14,7 +14,7 @@ import {
   type NodeAuthoritativeDnsResolverOptions,
 } from "@jini-ai/devops/dns/node";
 import type { AuthoritativeDnsPort } from "@jini-ai/devops/dns";
-import { classifyAddress } from "#src/platform/http/client";
+import { classifyAddress } from "@jini-ai/platform/http/guarded";
 
 export { AUTHORITATIVE_DNS_TIMEOUT_MS, type DnsResolverLike };
 

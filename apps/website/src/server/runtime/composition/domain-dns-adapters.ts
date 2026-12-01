@@ -6,7 +6,7 @@ import { isIP } from "node:net";
 import { ToolInputError } from "@jini-ai/core";
 import { EgressRefusedError, type HttpClientPort } from "#src/platform/http/index";
 import { type EgressPolicy } from "@jini-ai/core/contracts/runtime";
-import { classifyAddress } from "#src/platform/http/client";
+import { classifyAddress } from "@jini-ai/platform/http/guarded";
 import { toolInputPublicNames, type DomainDnsToolDeps } from "@jini-ai/devops/dns/site/tools";
 import { createDomainDnsChecks, readPublicDomain as readDiagnosticDomain, readPublicDnsName as readDiagnosticDnsName, type PublicDnsResolver, type DnsQuery, type DnsRecordType, type TlsStatus } from "@jini-ai/diagnostics/domain-dns";
 import type { RouteDeps } from "../../routes/types.js";

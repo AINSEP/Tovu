@@ -26,7 +26,7 @@ const SCHEME_OR_AUTHORITY = /^(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i;
 /** Backslashes, C0 controls and space anywhere in the href. */
 const UNSAFE_HREF_CHARACTER = /[\\\u0000- ]/;
 
-function isSiteRelative({ href }: { href: string }, _optional = {}): boolean {
+export function isSiteRelative({ href }: { href: string }, _optional = {}): boolean {
   return href !== "" && !SCHEME_OR_AUTHORITY.test(href) && !UNSAFE_HREF_CHARACTER.test(href);
 }
 
