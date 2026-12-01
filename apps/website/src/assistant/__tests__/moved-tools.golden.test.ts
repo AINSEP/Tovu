@@ -2,6 +2,7 @@ import { buildAgentPluginAccessTokenFormWithPorts } from "@jini-ai/agent-plugins
 import { agentPluginCardHost } from "#src/features/agent-plugins/card-host-bindings";
 import { tovuAccessTokenFormMessages } from "#src/features/agent-plugins/connect-card-ui";
 import { buildAgentPluginAccessTokenOutcomeWithPorts } from "@jini-ai/agent-plugins/connect";
+import { sealExternalMcpVaultPayload } from "@jini-ai/mcp/federation/hosted";
 /**
  * @file Behavior golden for every tool, card and approval path the portable-fin plan moves into Jini
  * (P1b). Written before any move, from unmoved code: each later batch must keep this green.
@@ -35,7 +36,7 @@ import { bootFixture, startConfirmingCall } from '../../features/agent-plugins/e
 import { installSupportingFilesFixture } from '../../features/agent-plugins/__tests__/fixtures/supporting-files.js';
 import { InMemoryExternalMcpServerRepo } from '../../features/external-mcp/external-mcp-store.memory.js';
 import { listExternalMcpServerViews } from '../../features/external-mcp/external-mcp-store.js';
-import { sealExternalMcpVaultPayload } from '../../features/external-mcp/external-mcp-vault.js';
+import { externalMcpVaultPorts } from '../../features/external-mcp/external-mcp-vault.js';
 import { InMemoryKeyring } from '../../features/webhooks/keyring.env.js';
 import { AesGcmSecretSealer } from '@jini-ai/platform/secrets';
 import { createAgentPluginStateStore } from '../../features/api-connections/plugin-state.js';
@@ -140,8 +141,8 @@ async function counters() {
     opens.calls += 1; opens.bytes += Buffer.byteLength(input.sealed.ciphertext); return real.open(input, optional); } };
   const repo = new InMemoryExternalMcpServerRepo();
   const identity = { workspaceId: 'ws-1', serverId: 'both' };
-  const sealedEnv = await sealExternalMcpVaultPayload({ deps: { sealer: real, keyring }, identity, kind: 'mcp-env', payload: { TOKEN: 'golden-env-value' } });
-  const sealedOAuth = await sealExternalMcpVaultPayload({ deps: { sealer: real, keyring }, identity, kind: 'mcp-auth', payload: { staticAccessToken: 'golden-access-value' } });
+  const sealedEnv = await sealExternalMcpVaultPayload({ deps: { ...externalMcpVaultPorts, sealer: real, keyring }, identity, kind: 'mcp-env', payload: { TOKEN: 'golden-env-value' } });
+  const sealedOAuth = await sealExternalMcpVaultPayload({ deps: { ...externalMcpVaultPorts, sealer: real, keyring }, identity, kind: 'mcp-auth', payload: { staticAccessToken: 'golden-access-value' } });
   const blank = { label: null, provisionedByPluginId: null, transport: 'stdio', authMode: 'none', enabled: true, command: 'node', url: null, args: null, allowedToolNames: null,
     writeAllowedToolNames: null, writeGrantsUpdatedByPrincipalId: null, writeGrantsUpdatedAt: null, envNames: null, sealedEnv: null, oauthProviderId: null, oauthGrant: null,
     oauthClientId: null, oauthEndpointsJson: null, oauthScopesJson: null, oauthStatus: null, oauthExpiresAt: null, oauthTokenEnvName: null, oauthRefreshLeaseUntil: null,

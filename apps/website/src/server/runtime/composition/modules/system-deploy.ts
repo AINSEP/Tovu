@@ -14,7 +14,7 @@ import { publishTargetsRoute } from "@jini-ai/cms/admin-http/routes/system/publi
 import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 import { getExportRunSnapshot, startExportRun } from "#src/features/deployments/export-run-binding";
 import { getPublishRunSnapshot } from "#src/features/deployments/static-publish/publish-run";
-import { DEFAULT_OWNER_PASSWORD } from "#src/features/identity/wiring";
+import { DEFAULT_OWNER_PASSWORD } from "#src/platform/site-dir/index";
 import { inspectSiteKeyMaterial, type SiteKeyStatus } from "#src/features/webhooks/keyring.env";
 import { siteKeySources } from "#src/features/webhooks/site-key-read-bindings";
 import { startupSecretEnvironment } from "#src/platform/secrets/startup-secrets";

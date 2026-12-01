@@ -1,5 +1,5 @@
 import { prepareShareContent as prepare } from "@jini-ai/devops/backup/site/share-preparation";
-import type { BlobStorePort, ImageTransformerPort } from "#src/features/media/index";
+import type { BlobStorePort, ImageTransformerPort } from "@jini-ai/cms/media";
 import type { DbOpsPort } from "@jini-ai/core/contracts/site/gated-mutations-ports";
 import { runtimeSchemaVersion } from "#src/platform/site-dir/index";
 import type { SiteSavedKeysPort } from "@jini-ai/devops/backup/site/saved-keys-port";

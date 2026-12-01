@@ -56,10 +56,9 @@ import { createIdentityTransactions } from "@jini-ai/user-management/identity/re
 
 import { DEFAULT_OWNER_PASSWORD } from "#src/platform/site-dir/index";
 import { resolveFirstOwnerPassword } from "./first-owner-password.js";
-export { DEFAULT_OWNER_PASSWORD } from "#src/platform/site-dir/index";
 
 /** The first-boot owner login `seedIdentity` creates when no owner exists yet. */
-export interface OwnerCredentials {
+interface OwnerCredentials {
   readonly username: string;
   readonly password: string;
 }
@@ -101,7 +100,7 @@ function assertOwnerCredentials(value: unknown): asserts value is OwnerCredentia
 }
 
 /** The environment a composition root read its owner credentials from (see `ownerEnv` below). */
-export type OwnerEnv = Readonly<Record<string, string | undefined>>;
+type OwnerEnv = Readonly<Record<string, string | undefined>>;
 
 /**
  * The first owner's password, resolved ONLY when this boot is about to seed a new owner (G7-1).
@@ -232,8 +231,6 @@ function createIdentityAuthorize(repos: IdentityRepos): AuthorizeFn {
         policyPermissions: repos.policyPermissions,
       }, principalId: params.principalId, permission: params.permission, context: { workspaceId: params.workspaceId } }, { entityType: params.entityType, entityId: params.entityId });
 }
-
-
 
 /**
  * Shared build: kick off first-boot seeding over whichever `repos` the caller assembled, bind an

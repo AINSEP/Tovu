@@ -22,7 +22,7 @@ import { createHash } from "node:crypto";
 import type { ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
 import { ForbiddenError } from "@jini-ai/cms/core";
 
-import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryMediaRepo, InMemoryBlobStore, InMemoryTransformDefinitionRepo, registerTransform } from "../../media/index.js";
+import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryMediaRepo, InMemoryBlobStore, InMemoryTransformDefinitionRepo, registerTransform } from "@jini-ai/cms/media";
 import { MediaProviderCredentialSecretStoreUnconfiguredError, saveMediaProviderCredentials } from "@jini-ai/cms/media/site/provider-credential-store";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { TurnLock } from "@jini-ai/db/kernel";

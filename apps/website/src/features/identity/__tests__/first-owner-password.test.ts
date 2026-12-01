@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { FirstOwnerPasswordRequiredError, isServerSite, resolveFirstOwnerPassword } from "../first-owner-password.js";
-import { DEFAULT_OWNER_PASSWORD, resolveOwnerCredentials } from "../wiring.js";
+import { resolveOwnerCredentials } from "../wiring.js";
+import { DEFAULT_OWNER_PASSWORD } from "#src/platform/site-dir/index";
 
 const SERVER = { TOVU_RUNTIME_MODE: "production" } as const;
 const DESKTOP = { ELECTRON_RUN_AS_NODE: "1" } as const;

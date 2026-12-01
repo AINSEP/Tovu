@@ -5,8 +5,7 @@ import { sql } from "kysely";
 import { eachDialect } from "#src/platform/db/kernel/__tests__/dialect-matrix";
 import { SqlMediaRepo, SqlAssetBlobRepo } from "#src/platform/db/repos/media-repo";
 import { listColumns } from "@jini-ai/db/kernel";
-import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo,
-  InMemoryBlobStore, uploadMedia, updateMediaMetadata, type MediaRecord } from "../index.js";
+import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, uploadMedia, updateMediaMetadata, type MediaRecord } from "@jini-ai/cms/media";
 import { toAdminMediaResponse } from "@jini-ai/cms/admin-http/http/media";
 import { duplicateMediaAsset } from "@jini-ai/cms/media/site/duplicate-asset";
 import { deriveDuplicateName } from "#src/features/content-duplication/copy-naming-policy";

@@ -117,7 +117,7 @@ const filesCopyAgentToolCatalog = buildFilesCopyAgentToolCatalog({ sourceSchema:
 import { buildImageTransformAgentToolCatalog } from '@jini-ai/cms/media/site-transform/tool';
 const imageTransformAgentToolCatalog = buildImageTransformAgentToolCatalog({ sourceSchema: ASSET_SOURCE_SCHEMA, fsReadPermission: FS_FILES_READ_PERMISSION });
 import { getChangeSetsAgentToolCatalog } from "@jini-ai/cms/change-sets/agent-tools";
-import { mediaAgentToolCatalog } from "../../features/media/index.js";
+import { mediaAgentToolCatalog } from "@jini-ai/cms/media";
 import { buildMediaGenerationAgentToolCatalog } from "@jini-ai/cms/media/site-generation/agent-tools";
 import { IMAGE_MODEL_IDS, imageModelIdsFrom } from "@jini-ai/integrations/media-providers/catalog";
 // The published model enum is derived from the deps' live provider registry (`toAssistantRegistryDeps`

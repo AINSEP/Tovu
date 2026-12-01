@@ -115,17 +115,17 @@ test("a failed clock is warned and a later tick retries", async t => {
   } finally { await stop(); }
 });
 
-test("an old published package warns once and registers no timer", async t => {
-  const get = Reflect.get;
-  t.mock.method(Reflect, "get", (target: object, key: PropertyKey) => key === "sweepExpiredSubmissionIps" ? undefined : get(target, key));
-  let registrations = 0;
-  t.mock.method(globalThis, "setInterval", () => { registrations++; throw new Error("unexpected timer"); });
+test("the published sweep runs by default and registers one timer", async t => {
+  const timer = interval(t);
   const errors: unknown[] = [];
   const stop = startSubmissionIpExpirySweep({ kernel }, { onError: ({ error }) => { errors.push(error); } });
-  await stop();
-  assert.equal(registrations, 0);
-  assert.equal(errors.length, 1);
-  assert.match(String(errors[0]), /disabled: published @jini-ai\/cms-forms has no sweepExpiredSubmissionIps/);
+  try {
+    await turn();
+    assert.equal(timer.delay, SUBMISSION_IP_SWEEP_INTERVAL_MS);
+    assert.equal(timer.unrefs, 1);
+    assert.equal(errors.length, 1, "the default sweep reaches the deliberately incomplete repo fixture");
+    assert.ok(errors[0] instanceof Error);
+  } finally { await stop(); }
 });
 
 test("without onError, failures are warned with their message (or string form); a non-positive interval is refused", async t => {
@@ -143,25 +143,4 @@ test("without onError, failures are warned with their message (or string form); 
   for (const intervalMs of [0, -1, 1.5]) {
     assert.throws(() => startSubmissionIpExpirySweep({ kernel, sweep: async () => 0 }, { intervalMs }), { name: "RangeError", message: "submission IP sweep interval must be positive" });
   }
-});
-
-test("an unavailable package remains disabled even if reporting the reason throws", async t => {
-  const get = Reflect.get;
-  t.mock.method(Reflect, "get", (target: object, key: PropertyKey) =>
-    key === "sweepExpiredSubmissionIps" ? undefined : get(target, key));
-  t.mock.method(globalThis, "setInterval", () => assert.fail("a disabled sweep must not schedule a timer"));
-  const errors: unknown[] = [];
-
-  const stop = startSubmissionIpExpirySweep({ kernel }, {
-    onError({ error }) {
-      errors.push(error);
-      throw new Error("logger offline");
-    },
-  });
-  await stop();
-  await stop();
-
-  assert.equal(errors.length, 1);
-  assert.ok(errors[0] instanceof Error);
-  assert.equal(errors[0].message, "disabled: published @jini-ai/cms-forms has no sweepExpiredSubmissionIps export; release/install Jini retention support");
 });

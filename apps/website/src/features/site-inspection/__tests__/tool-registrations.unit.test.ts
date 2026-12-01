@@ -1,9 +1,10 @@
+import { sealExternalMcpVaultPayload } from "@jini-ai/mcp/federation/hosted";
 import { MAX_PATH_LENGTH } from "@jini-ai/diagnostics/web-evidence";
 import { DEFAULT_MAX_BODY_BYTES, MAX_MAX_BODY_BYTES } from "@jini-ai/diagnostics/web-evidence/page-body";
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { createContributionRegistry } from "@jini-ai/core";
 import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "#src/assistant/index";
-import { sealExternalMcpVaultPayload } from "../../external-mcp/external-mcp-vault.js";
+import { externalMcpVaultPorts } from "../../external-mcp/external-mcp-vault.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -176,7 +177,7 @@ test("site_get_profile: a canary in a sealed credential store never appears in t
     writeGrantsUpdatedAt: null,
     envNames: JSON.stringify([ENV_NAME_CANARY]),
     sealedEnv: await sealExternalMcpVaultPayload({
-      deps: { keyring: deps.siteAssistantSecretKeyring, sealer: {
+      deps: { ...externalMcpVaultPorts, keyring: deps.siteAssistantSecretKeyring, sealer: {
         seal: async () => ({ keyId: "k", ciphertext: SEALED_CANARY, nonce: "n", alg: "aes-256-gcm" }),
         open: async () => { throw new Error("site inspection must never decrypt the canary"); },
       } },

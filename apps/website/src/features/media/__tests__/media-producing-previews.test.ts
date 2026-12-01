@@ -16,7 +16,7 @@ import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { SharpImageTransformer } from "@jini-ai/cms/media/node";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { SqliteAssetBlobRepo, SqliteAssetRenditionRepo, SqliteMediaRepo, SqliteMediaContentTypeStore } from "#src/platform/db/sqlite/media-repo.sqlite";
-import { InMemoryBlobStore, InMemoryTransformDefinitionRepo, registerTransform, uploadMedia } from "../index.js";
+import { InMemoryBlobStore, InMemoryTransformDefinitionRepo, registerTransform, uploadMedia } from "@jini-ai/cms/media";
 import { buildMediaRegistrationsForTovu } from "../tool-registrations.js";
 import { buildMediaGenerationRegistrations } from "../../media-generation/tool-registrations.js";
 import { buildMediaImportRegistrations } from "../../media-import/tool-registrations.js";

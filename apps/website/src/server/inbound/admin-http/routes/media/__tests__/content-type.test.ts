@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { MediaRecord } from "#src/features/media/index";
+import type { MediaRecord } from "@jini-ai/cms/media";
 import { readRecordedContentType, resolveContentTypes } from "@jini-ai/cms/media/site/content-type-resolution";
 
 /**

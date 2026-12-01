@@ -3,7 +3,7 @@ import type { InMemoryPostRepo } from "#src/features/post/index";
 import type { RedirectRecord, InMemoryRedirectRepo } from "@jini-ai/cms/redirects";
 import type { CommentRecord, InMemoryCommentRepo } from "@jini-ai/cms/comments";
 import type { InMemoryVersionedMediaRepo } from "@jini-ai/cms/media";
-import type { MediaRecord } from "#src/features/media/index";
+import type { MediaRecord } from "@jini-ai/cms/media";
 import { REDIRECT_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/redirect";
 import { COMMENT_ENTITY_TYPE } from "#src/features/trash/index";
 import { MEDIA_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/media";

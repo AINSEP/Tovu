@@ -33,7 +33,7 @@ import { createSettingsPrincipalLookup } from '#src/features/settings/index';
 import { createPost } from '@jini-ai/cms/posts/post-create';
 import { SqlitePostRepo } from '#src/features/post/index';
 import { PagesHtmlDocumentStore } from "#src/features/pages/html-document-store.sqlite";
-import { LocalFsBlobStore } from '#src/features/media/index';
+import { LocalFsBlobStore } from '@jini-ai/cms/media/node';
 import { SqliteToolAttemptAuditSink } from '#src/features/tool-audit/repo.sqlite';
 import { installCommentsDataModule } from '@jini-ai/cms/comments/site/data-module-install';
 import { installNewsletterDataModule } from '@jini-ai/user-management/newsletter/data-module-manifest';

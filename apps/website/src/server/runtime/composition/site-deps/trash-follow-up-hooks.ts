@@ -1,6 +1,6 @@
 import type { SqlMenuRepo } from "@jini-ai/cms/navigation/sql";
 import type { SqlTermRepo, SqlTaxonomyRevisionRepo } from "@jini-ai/cms/taxonomy/sql";
-import { DEFAULT_GC_GRACE_MS } from "#src/features/media/index";
+import { DEFAULT_GC_GRACE_MS } from "@jini-ai/cms/media";
 import type { TrashFollowUpHooks } from "@jini-ai/cms/trash";
 import { buildMenuTrashFollowUpHooks } from "@jini-ai/cms/navigation/site/menu-trash-follow-ups";
 import { buildWidgetsDeps } from "#src/features/widgets/deps";
@@ -10,7 +10,7 @@ import { createTaxonomyPurgeFollowUp } from "@jini-ai/cms/taxonomy";
 import { createTermPurgeFollowUp } from "@jini-ai/cms/taxonomy";
 import { purgeMedia as purgeFormMedia } from "@jini-ai/cms/media/site/purge-media";
 import { restoreWidgetPriorStatus } from "@jini-ai/cms/widgets";
-import { trashMedia as trashFormMedia } from "#src/features/media/index";
+import { trashMedia as trashFormMedia } from "@jini-ai/cms/media";
 import type { SiteStore } from "../open-site-store.js";
 import type { SqliteMediaRepo, SqliteAssetBlobRepo, SqliteAssetRenditionRepo } from "#src/platform/db/sqlite/media-repo.sqlite";
 import type { SqlitePostRepo } from "#src/features/post/index";

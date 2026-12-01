@@ -5,7 +5,7 @@ import { FsFilePathError } from "@jini-ai/platform/fs/guarded-reader";
 import { FS_ROOT_IDS, resolveFsRoots, type FsRootId } from './layout.js';
 import { FS_FOLDER_READ_RECOVERY } from "@tovu/contracts/fs-folder-recovery";
 
-export interface SiteFileRequestDeps {
+interface SiteFileRequestDeps {
   workspaceId: string;
   siteBinding: { readonly dir: string };
   resolveRoots?: () => Record<FsRootId, string | undefined>;

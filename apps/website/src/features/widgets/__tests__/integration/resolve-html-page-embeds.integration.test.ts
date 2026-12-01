@@ -7,10 +7,10 @@ import { InMemoryPostRepo, createPublicPostReader } from "#src/features/post/ind
 import type { PostRecord } from "@jini-ai/cms/posts/post";
 import { InMemoryFormDefinitionRepo } from "@jini-ai/cms/forms";
 import type { HtmlFormDefinitionRecord as FormDefinitionRecord } from "@jini-ai/cms/forms";
-import { InMemoryMediaRepo, InMemoryTransformDefinitionRepo } from "#src/features/media/index";
+import { InMemoryMediaRepo, InMemoryTransformDefinitionRepo } from "@jini-ai/cms/media";
 import { CORE_PUBLIC_TRANSFORM_NAME } from "@jini-ai/cms/media/site/bootstrap";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
-import type { MediaRecord, TransformDefinitionRecord } from "#src/features/media/index";
+import type { MediaRecord, TransformDefinitionRecord } from "@jini-ai/cms/media";
 import { WIDGET_PAYLOAD_FIELD } from "@jini-ai/cms/widgets";
 import { resolveHtmlPageEmbeds } from "@jini-ai/cms/widgets/html";
 import { registerCoreResolver, createContactFormResolver } from "@jini-ai/cms/widgets/resolvers";

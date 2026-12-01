@@ -75,7 +75,7 @@ async function dispatchExportRequest(input: string | URL | Request, init?: Reque
 }
 mock.method(globalThis, "fetch", dispatchExportRequest);
 const { createRouteDeps } = await import("#src/server/runtime/composition/app");
-const { uploadMedia } = await import("#src/features/media/index");
+const { uploadMedia } = await import("@jini-ai/cms/media");
 
 /** Use persisted CMS records and stored media bytes, including two URLs for one physical image. */
 async function contentFixture({ deps }: { deps: ReturnType<typeof createRouteDeps> }, _options = {}): Promise<string> {

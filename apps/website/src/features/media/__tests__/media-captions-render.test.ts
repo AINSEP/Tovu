@@ -14,7 +14,7 @@ import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-t
 import { resolveHtmlPageEmbeds } from "@jini-ai/cms/widgets/html";
 import type { PublicPostRecord } from "@jini-ai/cms/posts/post";
 import { buildWidgetHostPorts, READ_ONLY_WIDGET_POST_WRITES } from "#src/features/widgets/deps";
-import { InMemoryTransformDefinitionRepo, type MediaRecord } from "#src/features/media/index";
+import { InMemoryTransformDefinitionRepo, type MediaRecord } from "@jini-ai/cms/media";
 import { renderHtmlPageBody } from "#src/server/inbound/public-http/http/site/render/page-body";
 import { resolveMediaAssetMetadataForRender } from "#src/server/inbound/public-http/routes/site/pages/render-context/media-metadata";
 

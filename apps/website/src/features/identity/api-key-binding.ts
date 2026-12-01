@@ -11,5 +11,4 @@ import { createApiKeyService } from "@jini-ai/user-management/identity/api-key-s
  */
 const apiKeySecret = createApiKeySecret({ prefix: "tovu_ak_" });
 
-export const { mintApiKey, parseApiKey } = apiKeySecret;
 export const { issueApiKey, authenticateApiKey } = createApiKeyService({ keySecret: apiKeySecret });

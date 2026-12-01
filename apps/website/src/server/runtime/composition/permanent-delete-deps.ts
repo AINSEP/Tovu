@@ -5,7 +5,7 @@ import { assertUserAccountAction, SelfDeleteError, callerMayManageUserTrash } fr
 import { identityServiceDepsFrom } from "#src/server/inbound/admin-http/routes/users/deps";
 import { isDeepStrictEqual } from "node:util";
 import { ToolInputError } from "@jini-ai/core";
-import { MediaNotFoundError, MediaStillReferencedError } from "#src/features/media/index";
+import { MediaNotFoundError, MediaStillReferencedError } from "@jini-ai/cms/media";
 import { purgeMedia } from "@jini-ai/cms/media/site/purge-media";
 import { deleteCustomCredential, describeCredential as describeCustomCredential } from "#src/features/custom-credentials/index";
 import { deletePublishCredential } from "@jini-ai/devops/deploy/site/publish-credentials/store";

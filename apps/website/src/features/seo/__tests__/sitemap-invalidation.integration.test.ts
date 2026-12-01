@@ -12,7 +12,7 @@ import { InMemoryPostRepo } from "../../post/index.js";
 import type { PostRecord } from "@jini-ai/cms/posts/post";
 import { updatePost } from "@jini-ai/cms/posts/post-update";
 import { InMemorySettingsRepo } from "../../settings/index.js";
-import { InMemoryAssetRenditionRepo, InMemoryMediaRepo, InMemoryTransformDefinitionRepo } from "../../media/index.js";
+import { InMemoryAssetRenditionRepo, InMemoryMediaRepo, InMemoryTransformDefinitionRepo } from "@jini-ai/cms/media";
 import {
   OriginNotVerifiedError,
   type OriginRegistryPort,

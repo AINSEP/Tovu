@@ -1,4 +1,5 @@
-import { externalMcpVaultPorts } from '#src/features/external-mcp/external-mcp-vault';
+import { externalMcpVaultRecord } from "@jini-ai/mcp/federation/hosted";
+
 import type { RawBuilder } from 'kysely';
 import type { KyselyKernel } from '@jini-ai/db/kernel';
 import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from '@jini-ai/db/secrets-vault';
@@ -6,7 +7,7 @@ import { schemaErasedKernel } from '#src/platform/db/content-kernel';
 import { randomUUID } from "node:crypto";
 import { heldUntil } from "../../kernel/__tests__/dialect-matrix.js";
 import { ensureVaultRepoFixture } from "#src/platform/db/repos/__tests__/vault-repo.fixture";
-import { externalMcpVaultRecord } from "../../../../features/external-mcp/external-mcp-vault.js";
+import { externalMcpVaultPorts } from "../../../../features/external-mcp/external-mcp-vault.js";
 import { externalMcpVaultEnvelope } from "@jini-ai/mcp/federation/hosted";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -378,7 +379,7 @@ describeEachDialect("ExternalMcpServerRepoPort", { tables: ["workspaces", "exter
     const original = makeOAuthRecord({ sealedEnv: makeRecord().sealedEnv });
     await repo.upsert(original);
     const keys = ["mcp-env", "mcp-auth"] as const;
-    const old = keys.map(kind => externalMcpVaultRecord({ sealed: (kind === "mcp-env" ? original.sealedEnv : original.sealedOAuth)!, identity: original, kind }).id);
+    const old = keys.map(kind => externalMcpVaultRecord({ vaultErrors: externalMcpVaultPorts.vaultErrors, sealed: (kind === "mcp-env" ? original.sealedEnv : original.sealedOAuth)!, identity: original, kind }).id);
     const replacement = makeOAuthRecord({ sealedEnv: makeRecord().sealedEnv, updatedAt: LATER });
     await repo.upsert(replacement);
     for (const id of old) assert.equal(await repo.vaultRepo.find({ workspaceId: WORKSPACE, id }), null);
@@ -483,25 +484,25 @@ test("joined payload: the context check runs before the sealed-parts check", asy
 test("joined payload: a NULL is_default reads as not default", async () => {
   const found = await readTampered({ env_is_default: null });
 
-  assert.equal(externalMcpVaultRecord({ sealed: found!.sealedEnv!, identity: found!, kind: "mcp-env" }).isDefault, false);
+  assert.equal(externalMcpVaultRecord({ vaultErrors: externalMcpVaultPorts.vaultErrors, sealed: found!.sealedEnv!, identity: found!, kind: "mcp-env" }).isDefault, false);
 });
 
 test("joined payload: a stored revision string reads as a number", async () => {
   const found = await readTampered({ env_revision: "7" });
 
-  assert.equal(externalMcpVaultRecord({ sealed: found!.sealedEnv!, identity: found!, kind: "mcp-env" }).revision, 7);
+  assert.equal(externalMcpVaultRecord({ vaultErrors: externalMcpVaultPorts.vaultErrors, sealed: found!.sealedEnv!, identity: found!, kind: "mcp-env" }).revision, 7);
 });
 
 test("joined payload: meta stored as JSON text is parsed", async () => {
   const found = await readTampered({ env_meta: JSON.stringify({ source: "text" }) });
 
-  assert.deepEqual(externalMcpVaultRecord({ sealed: found!.sealedEnv!, identity: found!, kind: "mcp-env" }).meta, { source: "text" });
+  assert.deepEqual(externalMcpVaultRecord({ vaultErrors: externalMcpVaultPorts.vaultErrors, sealed: found!.sealedEnv!, identity: found!, kind: "mcp-env" }).meta, { source: "text" });
 });
 
 test("joined payload: meta already decoded by the driver is kept as-is", async () => {
   const found = await readTampered({ env_meta: { source: "object" } });
 
-  assert.deepEqual(externalMcpVaultRecord({ sealed: found!.sealedEnv!, identity: found!, kind: "mcp-env" }).meta, { source: "object" });
+  assert.deepEqual(externalMcpVaultRecord({ vaultErrors: externalMcpVaultPorts.vaultErrors, sealed: found!.sealedEnv!, identity: found!, kind: "mcp-env" }).meta, { source: "object" });
 });
 
 test("server row: a NULL enabled flag reads as disabled", async () => {

@@ -1,3 +1,4 @@
+import { receiverKeyLabel } from "@jini-ai/cms/forms/destinations/key-store";
 import "#src/platform/site-dir/__tests__/helpers/isolated-catalog-home";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -12,7 +13,7 @@ import { InMemoryPrincipalRepo } from "@jini-ai/user-management/server";
 import { removeFrozenPackageTree } from "#src/features/agent-plugins/lifecycle";
 import { createCustomCredential } from "#src/features/custom-credentials/index";
 import { FORM_DESTINATIONS_FILENAME } from "#src/features/form-destinations/registry";
-import { formDestinationKeyLabel } from "#src/features/form-destinations/key-store";
+import { FORM_DESTINATION_KEY_LABEL_PREFIX } from "#src/features/form-destinations/key-store";
 import type { FormDestinationModule, FormDestinationPage, RemoteFormSubmission } from "@jini-ai/cms/forms";
 import type { FormsAutoPullPort } from "@jini-ai/cms/forms/site/import-remote-submissions";
 import { createSettingsPrincipalLookup } from "#src/features/settings/index";
@@ -217,7 +218,7 @@ export async function seedSite(required: { deps: SiteDeps }): Promise<{ connecti
     fields: [{ id: "email", label: "Email", type: "email", required: true }, { id: "message", label: "Message", type: "textarea", required: false }] });
   const credentials = { repo: deps.customCredentialSetRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: deps.clock, idGen: deps.idGen };
   // Site-owned, as formReceiverKey saves it: a project key attaches to no site until the owner says yes.
-  await createCustomCredential(credentials, { workspaceId: deps.workspaceId, scope: "site", label: formDestinationKeyLabel({ scope: RECEIVER_SCOPE }), category: "hosting",
+  await createCustomCredential(credentials, { workspaceId: deps.workspaceId, scope: "site", label: receiverKeyLabel({ labelPrefix: FORM_DESTINATION_KEY_LABEL_PREFIX, scope: RECEIVER_SCOPE }), category: "hosting",
     baseUrl: RECEIVER_URL, connection: { token: fixtureToken({ name: "receiver" }) } });
   const a = await createCustomCredential(credentials, { workspaceId: deps.workspaceId, scope: "site", label: "Rows A", category: "general", baseUrl: "https://rows-a.example.test", worksFor: [PUSH_A], connection: { token: fixtureToken({ name: "rows-a" }) } });
   const b = await createCustomCredential(credentials, { workspaceId: deps.workspaceId, scope: "site", label: "Rows B", category: "general", baseUrl: "https://rows-b.example.test", worksFor: [PUSH_B], connection: { token: fixtureToken({ name: "rows-b" }) } });

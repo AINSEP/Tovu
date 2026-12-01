@@ -19,7 +19,7 @@ import type { composeContentResolversComments } from "./content-resolvers-commen
 import type { composeContentStores } from "./content-stores.js";
 import type { composePublishingStoresThemes } from "./publishing-stores-themes.js";
 import { FORMS_SUBMIT_PROFILE } from "@jini-ai/cms/forms/site/rate-limit-profile";
-import { SharpImageTransformer } from "#src/features/media/index";
+import { SharpImageTransformer } from "@jini-ai/cms/media/node";
 import { SqliteMagicLinkTokenRepo } from "#src/features/members/repo.sqlite";
 import { SqliteMemberSessionRepo } from "#src/features/members/repo.sqlite";
 import { SqliteMemberSubscriptionRepo } from "#src/features/members/repo.sqlite";

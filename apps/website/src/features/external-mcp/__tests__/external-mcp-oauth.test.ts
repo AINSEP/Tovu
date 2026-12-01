@@ -1,5 +1,6 @@
+import { externalMcpVaultRecord, sealExternalMcpVaultPayload } from "@jini-ai/mcp/federation/hosted";
 // openid-client validates token_type; successful provider fixtures include the required wire field.
-import { externalMcpVaultRecord, sealExternalMcpVaultPayload } from "../external-mcp-vault.js";
+import { externalMcpVaultPorts } from "../external-mcp-vault.js";
 import { createOAuthProviderRegistry, MAX_AUTHORIZATION_STATE_LENGTH, OAuthError } from "@jini-ai/oauth";
 import { formatAad } from "@jini-ai/platform/secrets";
 import { createTovuOAuthGuard } from "../../../platform/oauth/endpoint-safety.js";
@@ -1335,11 +1336,11 @@ test("a nonrotating refresh token stays sealed for the next refresh", async () =
 test("vault-backed memory writes publish both envelopes, status and expiry together", async () => {
   const { repo, sealer, keyring } = await makeHarness();
   const original = await readRow(repo);
-  const env = await sealExternalMcpVaultPayload({ deps: { sealer, keyring }, identity: original, kind: "mcp-env", payload: { API_KEY: "env-before" } });
+  const env = await sealExternalMcpVaultPayload({ deps: { ...externalMcpVaultPorts, sealer, keyring }, identity: original, kind: "mcp-env", payload: { API_KEY: "env-before" } });
   await repo.upsert({ ...original, sealedEnv: env });
   const before = await readRow(repo);
-  const replacementEnv = await sealExternalMcpVaultPayload({ deps: { sealer, keyring }, identity: before, kind: "mcp-env", payload: { API_KEY: "env-after" } });
-  const wrongServerAuth = await sealExternalMcpVaultPayload({ deps: { sealer, keyring }, identity: { ...before, serverId: "other-server" },
+  const replacementEnv = await sealExternalMcpVaultPayload({ deps: { ...externalMcpVaultPorts, sealer, keyring }, identity: before, kind: "mcp-env", payload: { API_KEY: "env-after" } });
+  const wrongServerAuth = await sealExternalMcpVaultPayload({ deps: { ...externalMcpVaultPorts, sealer, keyring }, identity: { ...before, serverId: "other-server" },
     kind: "mcp-auth", payload: { clientSecret: "other-secret" } });
   await assert.rejects(repo.upsert({ ...before, sealedEnv: replacementEnv, sealedOAuth: wrongServerAuth,
     oauthStatus: "connected", oauthExpiresAt: "2099-01-01T00:00:00.000Z" }));
@@ -1350,11 +1351,11 @@ test("vault-backed memory writes publish both envelopes, status and expiry toget
 test("a carried vault pointer deleted by another writer cannot resurrect its old payload", async () => {
   const { repo, sealer, keyring } = await makeHarness();
   const before = await readRow(repo);
-  const replacement = await sealExternalMcpVaultPayload({ deps: { sealer, keyring }, identity: before, kind: "mcp-auth", payload: { clientSecret: "replacement" } });
+  const replacement = await sealExternalMcpVaultPayload({ deps: { ...externalMcpVaultPorts, sealer, keyring }, identity: before, kind: "mcp-auth", payload: { clientSecret: "replacement" } });
   await repo.upsert({ ...before, sealedOAuth: replacement });
   const current = await readRow(repo);
-  assert.notEqual(externalMcpVaultRecord({ sealed: before.sealedOAuth!, identity: before, kind: "mcp-auth" }).id,
-    externalMcpVaultRecord({ sealed: current.sealedOAuth!, identity: current, kind: "mcp-auth" }).id);
+  assert.notEqual(externalMcpVaultRecord({ vaultErrors: externalMcpVaultPorts.vaultErrors, sealed: before.sealedOAuth!, identity: before, kind: "mcp-auth" }).id,
+    externalMcpVaultRecord({ vaultErrors: externalMcpVaultPorts.vaultErrors, sealed: current.sealedOAuth!, identity: current, kind: "mcp-auth" }).id);
   await assert.rejects(repo.upsert(before));
   assert.deepEqual(await readRow(repo), current);
   assert.equal((await openExternalMcpOAuthPayload(sealer, current)).clientSecret, "replacement");

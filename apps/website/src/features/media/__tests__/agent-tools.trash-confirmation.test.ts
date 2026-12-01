@@ -6,7 +6,7 @@ import type { SurfaceEmitter, ToolExecutionContext, ToolRegistration } from "@ji
 import { ForbiddenError } from "@jini-ai/cms/core";
 
 import { createSurfaceExchangeStore, type SurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
-import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, InMemoryMediaRepo } from "../index.js";
+import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, InMemoryMediaRepo } from "@jini-ai/cms/media";
 import { makeRemoveMediaDouble, type RecordedMediaRemoval } from "./remove-media-double.js";
 import {
   buildMediaRegistrationsForTovu,

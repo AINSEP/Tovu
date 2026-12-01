@@ -4,7 +4,7 @@ import test from "node:test";
 import { ensureSettingDefinitions, getEffective, set, type AuthorizeFn } from "@jini-ai/core/settings";
 import { InMemoryPrincipalRepo } from "@jini-ai/user-management/server";
 import { InMemoryEventBus, InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
-import { InMemoryMediaRepo } from "../../media/index.js";
+import { InMemoryMediaRepo } from "@jini-ai/cms/media";
 import { InMemoryPostRepo } from "../../post/repo.memory.js";
 import { createSettingsPrincipalLookup, InMemorySettingsRepo } from "../../settings/index.js";
 import { ensureSiteTitleSettingDefinition, SITE_TITLE_KEY, SITE_TITLE_NAMESPACE } from "@jini-ai/cms/settings/site/site-title";

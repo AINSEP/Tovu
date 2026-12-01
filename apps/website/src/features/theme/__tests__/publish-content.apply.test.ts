@@ -19,7 +19,7 @@ import test, { afterEach } from "node:test";
 import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
 import { InMemoryOutbox } from "@jini-ai/infra/events/memory-bus";
 import { InMemoryVersionedMediaRepo } from "@jini-ai/cms/media";
-import { InMemoryBlobStore, InMemoryAssetBlobRepo, type AssetBlobRecord } from "#src/features/media/index";
+import { InMemoryBlobStore, InMemoryAssetBlobRepo, type AssetBlobRecord } from "@jini-ai/cms/media";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { PublishContentApplyRowError } from "@jini-ai/cms/publish/transfer";
 import { createFileBlobIndex } from "@jini-ai/cms/publish/transfer";

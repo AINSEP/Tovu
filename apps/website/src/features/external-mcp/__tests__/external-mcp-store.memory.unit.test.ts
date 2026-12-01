@@ -1,3 +1,4 @@
+import { externalMcpVaultRecord, sealExternalMcpVaultPayload } from "@jini-ai/mcp/federation/hosted";
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -5,7 +6,7 @@ import { InMemoryKeyring } from "../../webhooks/keyring.env.js";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import type { SealedSecret } from "@jini-ai/platform/secrets";
 import { InMemoryExternalMcpServerRepo } from "../external-mcp-store.memory.js";
-import { externalMcpVaultRecord, sealExternalMcpVaultPayload } from "../external-mcp-vault.js";
+import { externalMcpVaultPorts } from "../external-mcp-vault.js";
 import type { ExternalMcpServerRecord } from "@jini-ai/core/contracts/hosted-mcp";
 
 const keyring = new InMemoryKeyring();
@@ -19,9 +20,9 @@ function serverRecord(overrides: Partial<ExternalMcpServerRecord> = {}): Externa
     oauthScopesJson: null, oauthStatus: null, oauthExpiresAt: null, oauthTokenEnvName: null, oauthRefreshLeaseUntil: null, sealedOAuth: null,
     aadVersion: 1, oauthAadVersion: 1, createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z", version: 1, ...overrides };
 }
-const sealEnv = (value: string): Promise<SealedSecret> => sealExternalMcpVaultPayload({ deps, identity: IDENTITY, kind: "mcp-env", payload: { TOKEN: value } });
-const sealOAuth = (value: string): Promise<SealedSecret> => sealExternalMcpVaultPayload({ deps, identity: IDENTITY, kind: "mcp-auth", payload: { clientSecret: value } });
-const vaultId = (sealed: SealedSecret | null, kind: "mcp-env" | "mcp-auth"): string => externalMcpVaultRecord({ sealed: sealed!, identity: IDENTITY, kind }).id;
+const sealEnv = (value: string): Promise<SealedSecret> => sealExternalMcpVaultPayload({ deps: { ...deps, ...externalMcpVaultPorts }, identity: IDENTITY, kind: "mcp-env", payload: { TOKEN: value } });
+const sealOAuth = (value: string): Promise<SealedSecret> => sealExternalMcpVaultPayload({ deps: { ...deps, ...externalMcpVaultPorts }, identity: IDENTITY, kind: "mcp-auth", payload: { clientSecret: value } });
+const vaultId = (sealed: SealedSecret | null, kind: "mcp-env" | "mcp-auth"): string => externalMcpVaultRecord({ vaultErrors: externalMcpVaultPorts.vaultErrors, sealed: sealed!, identity: IDENTITY, kind }).id;
 
 /** Saves a row holding both envelopes and returns the hydrated read. */
 async function savedWithBoth(repo: InMemoryExternalMcpServerRepo): Promise<ExternalMcpServerRecord> {

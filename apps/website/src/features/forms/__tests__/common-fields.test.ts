@@ -4,7 +4,7 @@ import test from "node:test";
 import { parseFormMultipart } from "@jini-ai/platform/http/multipart";
 import { createFormFileStorage } from "@jini-ai/cms/forms/site/form-file-storage";
 import { InMemoryVersionedMediaRepo } from "@jini-ai/cms/media";
-import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, MediaStillReferencedError } from "../../media/index.js";
+import { InMemoryAssetBlobRepo, InMemoryAssetRenditionRepo, InMemoryBlobStore, MediaStillReferencedError } from "@jini-ai/cms/media";
 import { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/content-type-store";
 import { InMemoryEntryRefsRepo } from "@jini-ai/cms/widgets";
 import { InMemoryPostRepo } from "../../post/repo.memory.js";
