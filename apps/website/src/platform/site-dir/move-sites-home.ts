@@ -17,8 +17,6 @@ export interface MovePlan { from: string; to: string; id: string; name: string; 
 }
 export interface SitesMovePorts {
   workspace: SitesWorkspace;
-  /** Kept for source compatibility; running sites are now always refused, never stopped. */
-  stop(required: { dir: string; running: DirectoryRunningRecord }): Promise<void>;
   relocateDirectory: typeof moveDirectoryVerified;
   verifyDatabase(required: { path: string }): string;
 }
@@ -42,7 +40,7 @@ interface SitesMovePlanOptions {
  * @complexity O(n + s) directory/selection work and O(n) plan storage for n children, s selections,
  * plus the existing per-site metadata/catalog reads.
  */
-export function planSitesMove({ repoRoot }: { repoRoot: string }, { workspace = createSitesWorkspace({}, { cwd: repoRoot, catalogRecovery: false }), sites, onSkipped, sourceRoots }: SitesMovePlanOptions = {}): MovePlan[] {
+export function planSitesMove({ repoRoot }: { repoRoot: string }, { workspace = createSitesWorkspace({}, { cwd: repoRoot }), sites, onSkipped, sourceRoots }: SitesMovePlanOptions = {}): MovePlan[] {
   const home = workspace.home({});
   const nestedRoot = workspace.nestedSitesRoot({});
   const formerRoots = nestedRoot ? [nestedRoot] : [];
@@ -152,7 +150,7 @@ function assertDatabaseMovable({ db }: { db: { from: string; to: string } }): vo
  * @complexity O(total site bytes + SQLite verification), plus registry I/O.
  */
 export async function moveSitesHome(
-  { repoRoot }: { repoRoot: string }, { apply = false, workspace = createSitesWorkspace({}, { cwd: repoRoot, catalogRecovery: false }), verifyDatabase = inspectStoppedDatabase, relocateDirectory = moveDirectoryVerified, sites, onSkipped, onRunning = warnRunning, sourceRoots, projectsPaths }: Partial<SitesMovePorts> & SitesMovePlanOptions & { apply?: boolean } = {},
+  { repoRoot }: { repoRoot: string }, { apply = false, workspace = createSitesWorkspace({}, { cwd: repoRoot }), verifyDatabase = inspectStoppedDatabase, relocateDirectory = moveDirectoryVerified, sites, onSkipped, onRunning = warnRunning, sourceRoots, projectsPaths }: Partial<SitesMovePorts> & SitesMovePlanOptions & { apply?: boolean } = {},
 ): Promise<MovePlan[]> {
   const plans = planSitesMove({ repoRoot }, { workspace, sites, onSkipped, sourceRoots });
   if (!apply) return plans;

@@ -25,7 +25,7 @@ import { attachedVaultPolicy } from "#src/features/project-keys/vault-policy";
 
 const stamp = "2026-11-08T12:00:00.000Z";
 const FAKE_TOKEN = "fake-vercel-token-not-real-1234";
-const metaParsers = createTovuVaultKinds({ policy: { validateMeta: ({ meta }) => meta, legacyPublishCredential: () => undefined, tokenField: () => undefined } }).metaParsers;
+const metaParsers = createTovuVaultKinds({ policy: { validateMeta: ({ meta }) => meta } }).metaParsers;
 const vendorMeta: VaultMeta = { credentialType: "vendor", worksFor: ["vercel"] };
 
 async function fixture() {

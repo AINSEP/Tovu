@@ -1,4 +1,4 @@
-import { MEDIA_CREDENTIAL_BINDINGS } from "#src/platform/secrets/media-provider-credentials";
+import { MEDIA_CREDENTIAL_BINDINGS } from "#src/features/media/provider-credential-bindings";
 import { CREDENTIAL_SAVE_TOOL_ID } from "../../contracts/headless/index.js";
 import { assertCredentialFreeField } from '../../contracts/core/credential-token.js';
 import { CREDENTIAL_MESSAGES } from '@jini-ai/platform/secrets/credential-token';

@@ -4,7 +4,7 @@ import test from "node:test";
 import { FORM_RESULT_QUERY_KEYS } from "../form-wire-policy.js";
 
 import { FORM_SUCCESS_CLASS } from "@jini-ai/cms/public-http/http/site/form-presentation-assets";
-import { FORM_BASELINE_STYLE, FORM_ERROR_CLASS } from "../form-wire-policy.js";
+import { FORM_BASELINE_STYLE, FORM_PRESENTATION_NAMES } from "../form-wire-policy.js";
 import { clearFormSubmissionResultQueryParams, decodeFormSubmissionResultFromQuery, encodeFormSubmissionResultQuery } from "@jini-ai/cms/forms/result-query";
 import { decodeFormFlashCookieValue, encodeFormFlashCookieValue, mergeFormFlashIntoResult } from "@jini-ai/cms/forms/result-flash";
 import { renderFormErrorSlot, renderFormSuccessSlot } from "@jini-ai/cms/forms/form-controls";
@@ -126,14 +126,14 @@ test("slots: a widget's extra classes and attributes are emitted beside the gene
     '<div class="jini-form-success legacy-success" data-form-slug="s" data-legacy="s" hidden>Thanks</div>',
   );
   assert.equal(
-    renderFormErrorSlot({ slug: "s", className: FORM_ERROR_CLASS }, { extraClasses: "legacy-error", extraAttrs: 'data-legacy="s"' }),
+    renderFormErrorSlot({ slug: "s", className: FORM_PRESENTATION_NAMES.errorClass }, { extraClasses: "legacy-error", extraAttrs: 'data-legacy="s"' }),
     '<div class="tovu-form-error legacy-error" data-form-slug="s" data-legacy="s" hidden></div>',
   );
 });
 
 test("slots: without extras only the generic class and slug attribute are emitted", () => {
   assert.equal(renderFormSuccessSlot({ slug: "s", message: "Thanks", className: FORM_SUCCESS_CLASS }), '<div class="jini-form-success" data-form-slug="s" hidden>Thanks</div>');
-  assert.equal(renderFormErrorSlot({ slug: "s", className: FORM_ERROR_CLASS }), '<div class="tovu-form-error" data-form-slug="s" hidden></div>');
+  assert.equal(renderFormErrorSlot({ slug: "s", className: FORM_PRESENTATION_NAMES.errorClass }), '<div class="tovu-form-error" data-form-slug="s" hidden></div>');
 });
 
 test("encode flash: a payload with no values sets no cookie", () => {

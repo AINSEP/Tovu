@@ -129,8 +129,6 @@ test.describe("A2UI actions route — proxy + daemon contract (REQ: proxy hop, r
 });
 }
 
-
-
 function createTransportWaitForDaemonReady({ A2UI_PATH, validAction }: { A2UI_PATH: string; validAction: ReturnType<typeof createTransportValidAction> }) {
 
 /**
@@ -138,7 +136,7 @@ function createTransportWaitForDaemonReady({ A2UI_PATH, validAction }: { A2UI_PA
  * pass) BEFORE its agent daemon child process has finished spawning (`src/index.ts`'s
  * `spawnAgentDaemon` runs from inside `app.listen()`'s own callback, asynchronously, after
  * migrations settle). A test that posts to a proxied route immediately after the suite starts can
- * race that gap and see a spurious `502 {"code":"BAD_GATEWAY"}` from `forwardToAgentDaemon`'s own
+ * race that gap and see a spurious `502 {"code":"BAD_GATEWAY"}` from `fetchAgentDaemon`'s own
  * `ECONNREFUSED` catch — confirmed live, 2026-08-04 (see this dispatch's verification report).
  * Not a product bug: a human clicking through the UI is never that fast. Absorbed here with a short
  * poll rather than a bare `waitForTimeout`, so the suite is not flaky under CI load.
@@ -660,8 +658,6 @@ function registerCurrentConfirmationTests() {
   }
 }
 
-
-
 function createSurfaceAbuseSameSiteSessionTests({ assertBrowserSession }: { assertBrowserSession: ReturnType<typeof createSurfaceAbuseAssertBrowserSession> }) {
 
 return function registerSameSiteSessionTests() {
@@ -862,12 +858,12 @@ return async function waitForDaemonReady(request: APIRequestContext): Promise<vo
   // Probes A2UI_PATH, NOT MCP_UI_PATH — this was a real bug in an earlier version of this function,
   // caught by a live run that kept failing with `ECONNREFUSED` from the daemon despite this function
   // reporting "ready" instantly every time. Root cause: `proxyMcpUiToolCall` (`server/modules/
-  // assistant.ts`) checks `isMcpUiToolCallPermitted(...)` and returns 403 for a non-allowlisted
-  // name BEFORE ever calling `forwardToAgentDaemon` — so a bogus-toolName probe against
+  // assistant.ts`) checks `isMcpUiToolCallAllowed(toolName)` and returns 403 for a non-allowlisted
+  // name BEFORE ever calling `fetchAgentDaemon` — so a bogus-toolName probe against
   // `MCP_UI_PATH` always got a 403 from the PROXY alone, whether or not the daemon behind it was up
   // at all, and this loop's `!== 502` check treated that 403 as "ready" on the very first attempt.
   // `A2UI_PATH` has no such gate (`a2ui-actions-route.ts`'s own doc: "no `toolName` to allowlist") —
-  // every request there genuinely reaches `forwardToAgentDaemon`, so a 502 really does mean "daemon
+  // every request there genuinely reaches `fetchAgentDaemon`, so a 502 really does mean "daemon
   // not up yet" and anything else really does mean it answered. Matches the proven precedent
   // (`a2ui-transport-contract.spec.ts`'s own `waitForDaemonReady`, which probes this same path).
   //
@@ -900,8 +896,6 @@ return function validAction(exchangeId: string) {
   };
 }
 }
-
-
 
 interface CreatedPost {
   id: string;

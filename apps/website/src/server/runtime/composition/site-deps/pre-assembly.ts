@@ -26,7 +26,6 @@ import { createSiteConsentReadiness } from "@jini-ai/cookie-consent/site/setting
 import { reportPrivacyDefaultsFailure } from "#src/features/consent/privacy-defaults-reporter";
 import { createSitemapService } from "@jini-ai/cms/seo";
 import { ensureSiteConsentPrivacy } from "../site-consent.js";
-import { resolve } from "node:path";
 
 interface ComposePreAssemblyRequired {
   /** The content kernel the sitemap's agent-pause hold reader queries (the same `agent_pause_holds` row the gate writes). */

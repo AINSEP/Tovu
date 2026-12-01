@@ -72,6 +72,7 @@ const assistantPromptAugmenter: PromptAugmenter = {
   augmentUserRequest: ({ basePrompt }) => basePrompt,
   systemOverlay: ({ agentId }) => {
     const def = getAgentDef({ id: agentId });
+    const capabilities = assistantCliCapabilitiesContext.getStore() ?? assistantCliPermissions({ enabled: false }).capabilities;
     // Base overlay text lives in `assistant-system-overlay.ts` now — see that file's own doc for
     // why this had to move (direct unit-testability without booting this whole daemon process) and
     // `bashProhibitionEnabled`'s doc above for the one thing about it that is conditional.
@@ -82,9 +83,9 @@ const assistantPromptAugmenter: PromptAugmenter = {
       // never relays. Keep the two aligned or the sentence names a tool the run does not have.
       messageRelayEnabled: def?.externalMcpInjection !== undefined && !(def.promptViaStdin === true && def.promptInputFormat === "stream-json"),
     }) +
-      buildAssistantSubagentsOverlay({ capabilities: assistantCliCapabilitiesContext.getStore() ?? assistantCliPermissions({ enabled: false }).capabilities }, {}) +
+      buildAssistantSubagentsOverlay({ capabilities }, {}) +
       buildAssistantRuntimeGuidance({ input: assistantRuntimeGuidanceContext.getStore() }, {}) +
-      buildAssistantFilesystemNotices({ agentId, capabilities: assistantCliCapabilitiesContext.getStore() ?? assistantCliPermissions({ enabled: false }).capabilities }, { platform: process.platform });
+      buildAssistantFilesystemNotices({ agentId, capabilities }, { platform: process.platform });
     // Appended, not replaced: the tool-catalog protocol above is load-bearing for every run
     // regardless of what an operator writes in the Instructions tab, and an operator's custom text
     // should not be able to silently drop it. `readOverlay()` is `null` for an unset/cleared tab

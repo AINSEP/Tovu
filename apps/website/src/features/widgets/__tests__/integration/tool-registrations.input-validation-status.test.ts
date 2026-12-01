@@ -10,7 +10,8 @@ import { InMemoryChangeSetRepo } from "@jini-ai/cms/core/commands";
 import { InMemoryPostRepo } from "#src/features/post/index";
 import { PRE_AUTHORIZED } from "@jini-ai/cms/widgets";
 import { InMemoryWidgetRegionBindingRepo } from "@jini-ai/cms/widgets";
-import { buildWidgetsRegistrations, type WidgetsToolDeps } from "../../tool-registrations.js";
+import { buildWidgetsRegistrations } from "../../tool-registrations.js";
+import type { WidgetsRouteDeps } from "../../deps.js";
 import { memoryWidgetTrash } from "../support/memory-widget-trash.js";
 
 /**
@@ -33,14 +34,14 @@ const WORKSPACE_ID = "ws-input-validation-status";
 const PRINCIPAL_ID = "principal-under-test";
 const NOW = "2026-09-09T00:00:00.000Z";
 
-function makeDeps(): WidgetsToolDeps {
+function makeDeps(): WidgetsRouteDeps {
   let counter = 0;
   const widgetTrash = memoryWidgetTrash();
   return {
     workspaceId: WORKSPACE_ID,
     clock: { nowMs: () => Date.parse(NOW) },
     idGen: { newId: () => `id-${++counter}` },
-    outbox: { enqueue: async () => undefined } as unknown as WidgetsToolDeps["outbox"],
+    outbox: { enqueue: async () => undefined } as unknown as WidgetsRouteDeps["outbox"],
     entryRepo: widgetTrash.entryRepo,
     removeWidget: widgetTrash.remove,
     contentTypeRepo: new InMemoryContentTypeRepo(),
@@ -50,7 +51,7 @@ function makeDeps(): WidgetsToolDeps {
     widgetPostWrites: READ_ONLY_WIDGET_POST_WRITES,
     forgetRemovedPost: async () => {},
     changeSets: new InMemoryChangeSetRepo(),
-    pluginBeforeSaveHook: undefined as unknown as WidgetsToolDeps["pluginBeforeSaveHook"],
+    pluginBeforeSaveHook: undefined as unknown as WidgetsRouteDeps["pluginBeforeSaveHook"],
     authorize: PRE_AUTHORIZED,
   };
 }
@@ -59,7 +60,7 @@ function executionContext(input: unknown): ToolExecutionContext {
   return { executionId: "exec-1", principal: { id: PRINCIPAL_ID }, run: { id: "run-1" }, input, signal: new AbortController().signal };
 }
 
-function wired(toolId: string, deps: WidgetsToolDeps): ToolRegistration {
+function wired(toolId: string, deps: WidgetsRouteDeps): ToolRegistration {
   const found = buildWidgetsRegistrations(deps).find((r) => r.descriptor.id === toolId);
   assert.ok(found, `expected '${toolId}' to be wired`);
   return found;

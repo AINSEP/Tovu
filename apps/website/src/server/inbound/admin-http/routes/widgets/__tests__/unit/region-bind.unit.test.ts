@@ -108,7 +108,7 @@ test("registerAdminWidgetRegionBindRoute: validation, authorization, binding and
     assert.equal(res3.statusCode, 400);
   }
 
-  // 3. Permission denied (requireWidgetsPermissionOrRespond returns null)
+  // 3. The mounted direct permission gate refuses before any binding write.
   {
     allowed = false;
     const callsBefore = bindCalls;
@@ -119,6 +119,7 @@ test("registerAdminWidgetRegionBindRoute: validation, authorization, binding and
       error: "principal 'principal-1' is not authorized for 'widgets.place' (denied)",
       code: "FORBIDDEN", details: { permission: "widgets.place", reason: "denied" },
     });
+    assert.deepEqual(permissionArgs, { principalId: "principal-1", workspaceId: "ws-1", permission: "widgets.place", entityType: "widget" });
     assert.equal(bindCalls, callsBefore, "denied requests must not call the write service");
   }
 

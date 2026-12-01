@@ -1,3 +1,4 @@
+import { adminRouteMountOptions, adminRoutePortsWithoutEntity, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
 
@@ -15,7 +16,6 @@ import { PLUGIN_PACKAGE_FILE_LIMITS, PluginInstallError, PluginLoadError, Plugin
 import { ToolAccessLoweringError } from "@jini-ai/core/tool-access-change";
 import { lowerPluginToolAccess } from "@jini-ai/plugins/runtime/lower-tool-access";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-request-ports";
 import { pluginHookFailedBody } from "#src/server/inbound/admin-http/http/plugin-hook-error";
 import { registerChartProviderRoutes } from "#src/server/inbound/admin-http/routes/plugins/chart-providers";
 import { registerPluginInstallRoutes } from "#src/server/inbound/admin-http/routes/plugins/install";
@@ -33,7 +33,6 @@ import type { PluginBeforeSavePreview } from "#src/features/plugin-runtime/host-
 import type { PluginConflict } from "@jini-ai/core/contracts/site/plugins-host";
 import type { PluginPackageFiles } from "@jini-ai/plugins/host/node";
 import type { RemovePluginFn } from "@jini-ai/core/contracts/site/plugins-host";
-
 
 /**
  * Narrow `RouteDeps` slice for the `plugins` admin HTTP surface (SPEC-005 REQ-10, C-016), moved from
@@ -87,28 +86,6 @@ export type PluginsListRouteDeps = Pick<PluginsRouteDeps, "workspaceId" | "autho
 type IsTrue<T extends true> = T;
 export type PluginRowMatchesCoreDto = IsTrue<[AdminPluginEnvelope] extends [AdminPluginDto] ? ([AdminPluginDto] extends [AdminPluginEnvelope] ? true : false) : false>;
 
-/**
- * The two port fields every plugins mount passes. `authorize` is read per request (tests reassign
- * it). The hand-written plugin routes asked `authorizeOrRespond` with principal, permission and
- * workspace only — never an entity — so the port's `entityType`/`entityId` are dropped here and the
- * host authorizer sees exactly the params it always did.
- */
-function pluginPortDeps({ deps }: { deps: Pick<PluginsRouteDeps, "workspaceId" | "authorize"> }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps {
-  return { workspaceId: deps.workspaceId, authorize: ({ entityType: _entityType, entityId: _entityId, ...params }) => deps.authorize(params) };
-}
-
-/** The unexpected-failure copy key (`sendAdminFailure`'s operation) and authorization of each mount.
- *  Every converted plugins route but set-enabled used `authorizeOrRespond` (`"guarded"`).
- *  - `deferMissingPrincipal`: only set-enabled refused a malformed `enabled` (400) before
- *    `getAuthedPrincipal(res)`; list, files, uninstall and preview read the session first, so they
- *    keep the principal-first order. */
-function mountOptions(
-  { operation, authorization }: { operation: string; authorization: AdminRouteAuthorization },
-  optional: Pick<AdminJsonRouteMountOptions, "deferMissingPrincipal"> = {},
-): AdminJsonRouteMountOptions {
-  return { authorization, failure: { operation, code: "INTERNAL_ERROR" }, ...optional };
-}
-
 /** Discovery and activation lookups, read per request from the host bag. */
 function pluginReadDeps({ deps }: { deps: Pick<PluginsRouteDeps, "discoverPlugins"> & { pluginActivationRepo: Pick<PluginsRouteDeps["pluginActivationRepo"], "getActivation"> } }, _optional: Record<string, never> = {}) {
   return {
@@ -119,26 +96,26 @@ function pluginReadDeps({ deps }: { deps: Pick<PluginsRouteDeps, "discoverPlugin
 
 export const registerPluginsListRoute = ({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: PluginsListRouteDeps }, _optional: Record<string, never> = {}): void => {
   const listDeps = {
-    ...pluginPortDeps({ deps }), ...pluginReadDeps({ deps }), toAdminPluginResponse,
+    ...adminRoutePortsWithoutEntity({ deps }), ...pluginReadDeps({ deps }), toAdminPluginResponse,
     // A host without conflict tracking has none to show.
     listPluginConflicts: async () => (await deps.listPluginConflicts?.()) ?? new Map(),
     localInstallAvailable: () => Boolean(localPluginInstaller(deps)),
   };
-  mountAdminJsonRoute({ errors, app, spec: pluginListRoute, deps: listDeps }, mountOptions({ operation: "routes/plugins/list", authorization: "guarded" }));
+  mountAdminJsonRoute({ errors, app, spec: pluginListRoute, deps: listDeps }, adminRouteMountOptions({ operation: "routes/plugins/list", authorization: "guarded" }));
 };
 
 export const registerPluginFilesRoute: PluginsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const filesDeps = {
-    ...pluginPortDeps({ deps }), discoverPlugins: () => deps.discoverPlugins(),
+    ...adminRoutePortsWithoutEntity({ deps }), discoverPlugins: () => deps.discoverPlugins(),
     readPluginPackageFiles: (record: PluginDiscoveryRecord) => deps.readPluginPackageFiles(record),
     packageFileLimits: PLUGIN_PACKAGE_FILE_LIMITS, unsafePathError: PluginPackagePathError,
   };
-  mountAdminJsonRoute({ errors, app, spec: pluginFilesRoute, deps: filesDeps }, mountOptions({ operation: "routes/plugins/files", authorization: "guarded" }));
+  mountAdminJsonRoute({ errors, app, spec: pluginFilesRoute, deps: filesDeps }, adminRouteMountOptions({ operation: "routes/plugins/files", authorization: "guarded" }));
 };
 
 export const registerPluginUninstallRoute: PluginsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const uninstallDeps = {
-    ...pluginPortDeps({ deps }), clock: deps.clock, discoverPlugins: () => deps.discoverPlugins(),
+    ...adminRoutePortsWithoutEntity({ deps }), clock: deps.clock, discoverPlugins: () => deps.discoverPlugins(),
     uninstallPlugin: ({ discovery, input }: { discovery: readonly PluginDiscoveryRecord[]; input: PluginUninstallInput }) =>
       uninstallPlugin({ deps: { repo: deps.pluginActivationRepo, discovery, remove: deps.removePlugin }, input }),
     uninstallErrors: {
@@ -146,7 +123,7 @@ export const registerPluginUninstallRoute: PluginsRouteRegistrar = ({ errors, ap
       alreadyInTrash: PluginAlreadyInTrashError, unsafePath: PluginUninstallPathError,
     },
   };
-  mountAdminJsonRoute({ errors, app, spec: pluginUninstallRoute, deps: uninstallDeps }, mountOptions({ operation: "routes/plugins/uninstall", authorization: "guarded" }));
+  mountAdminJsonRoute({ errors, app, spec: pluginUninstallRoute, deps: uninstallDeps }, adminRouteMountOptions({ operation: "routes/plugins/uninstall", authorization: "guarded" }));
 };
 
 /** The owner's enable of a site plugin is its approved capability set; a host without a plugin
@@ -166,7 +143,7 @@ async function recordSiteApproval({ deps, record }: { deps: Pick<PluginsRouteDep
  */
 export const registerPluginSetEnabledRoute: PluginsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const setEnabledDeps = {
-    ...pluginPortDeps({ deps }), clock: deps.clock, idGen: deps.idGen, changeSets: deps.changeSets, outbox: deps.outbox,
+    ...adminRoutePortsWithoutEntity({ deps }), clock: deps.clock, idGen: deps.idGen, changeSets: deps.changeSets, outbox: deps.outbox,
     authorizeCommand: (params: Parameters<PluginsRouteDeps["authorize"]>[0]) => deps.authorize(params),
     pluginActivationRepo: deps.pluginActivationRepo, discoverPlugins: () => deps.discoverPlugins(),
     setPluginEnabled: ({ discovery, input }: { discovery: readonly PluginDiscoveryRecord[]; input: PluginSetEnabledInput }) => setPluginEnabled({
@@ -184,19 +161,19 @@ export const registerPluginSetEnabledRoute: PluginsRouteRegistrar = ({ errors, a
       invalid: PluginInvalidError, conflict: PluginConflictError, load: PluginLoadError,
     },
   };
-  mountAdminJsonRoute({ errors, app, spec: pluginSetEnabledRoute, deps: setEnabledDeps }, mountOptions({ operation: "routes/plugins/set-enabled", authorization: "direct" }, { deferMissingPrincipal: true }));
+  mountAdminJsonRoute({ errors, app, spec: pluginSetEnabledRoute, deps: setEnabledDeps }, adminRouteMountOptions({ operation: "routes/plugins/set-enabled", authorization: "direct" }, { deferMissingPrincipal: true }));
 };
 
 /** `PLUGIN_PREVIEW_STATUS` (GET) then `PLUGIN_PREVIEW` (POST), same order as before. The hook-failure
  *  body stays the host's (`http/plugin-hook-error.ts` logs the plugin's own error, redacted). */
 export const registerPluginPreviewRoute: PluginsRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const previewDeps = {
-    ...pluginPortDeps({ deps }), ...pluginReadDeps({ deps }),
+    ...adminRoutePortsWithoutEntity({ deps }), ...pluginReadDeps({ deps }),
     previewPluginBeforeSave: (...args: Parameters<PluginsRouteDeps["previewPluginBeforeSave"]>) => deps.previewPluginBeforeSave(...args),
     hookFailedError: PluginHookFailedError, pluginHookFailedBody,
   };
-  mountAdminJsonRoute({ errors, app, spec: pluginPreviewStatusRoute, deps: previewDeps }, mountOptions({ operation: "routes/plugins/preview", authorization: "guarded" }));
-  mountAdminJsonRoute({ errors, app, spec: pluginPreviewRunRoute, deps: previewDeps }, mountOptions({ operation: "routes/plugins/preview", authorization: "guarded" }));
+  mountAdminJsonRoute({ errors, app, spec: pluginPreviewStatusRoute, deps: previewDeps }, adminRouteMountOptions({ operation: "routes/plugins/preview", authorization: "guarded" }));
+  mountAdminJsonRoute({ errors, app, spec: pluginPreviewRunRoute, deps: previewDeps }, adminRouteMountOptions({ operation: "routes/plugins/preview", authorization: "guarded" }));
 };
 
 /** The host bag the provider-settings and project-key-use registrar reads (moved from the deleted
@@ -216,7 +193,7 @@ export interface ProviderSettingsRouteDeps extends Pick<PluginsRouteDeps, "works
 /** The provider-settings spec deps, each read per request from the host bag (tests reassign fields). */
 function providerSettingsDeps({ deps }: { deps: ProviderSettingsRouteDeps }, _optional: Record<string, never> = {}): ProviderSettingsSpecDeps & AdminJsonRoutePortDeps {
   return {
-    ...pluginPortDeps({ deps }),
+    ...adminRoutePortsWithoutEntity({ deps }),
     get tracker() { return deps.tracker; },
     get providerConfig() { return deps.providerConfig; },
     get projectKeys() { return deps.projectKeys; },
@@ -241,7 +218,7 @@ export function registerPluginProviderSettingsRoutes({ errors, app, deps }: { er
   mountAdminJsonRoute({ errors, app, spec: pluginProviderSettingsGetRoute, deps: settingsDeps }, { authorization: "guarded" });
   mountAdminJsonRoute({ errors, app, spec: pluginProviderSettingsSaveRoute, deps: settingsDeps }, { authorization: "guarded" });
   const keyUseDeps = {
-    ...pluginPortDeps({ deps }), get projectKeys() { return deps.projectKeys; },
+    ...adminRoutePortsWithoutEntity({ deps }), get projectKeys() { return deps.projectKeys; },
     ownerPrincipalId: async () => deps.ownerPrincipalId, ownerOnlyMessage: "Sign in as the installation owner to change this site's saved key grants.",
   };
   mountAdminJsonRoute({ errors, app, spec: projectKeyUseRoute, deps: keyUseDeps }, {

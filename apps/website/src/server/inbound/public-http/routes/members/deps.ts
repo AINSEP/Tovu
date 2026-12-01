@@ -26,7 +26,6 @@ import type { MailSenderIdentityPort } from "@jini-ai/core/contracts/site/platfo
 import type { PasswordHasherPort, PrincipalRepoPort } from "@jini-ai/core/contracts/site/user-management";
 import type { Request, Response } from "express";
 import { isSameOriginCommentPost } from "../site/comments-submit.js";
-import { resolveClientIp } from "#src/contracts/core/rate-limit/rate-limit";
 import { rejectOversizedJsonBody } from "../../../shared/body-size-limit.js";
 
 /**
@@ -120,58 +119,4 @@ export function checkMemberPost(required: MemberRequest, _options = {}): boolean
   // The upstream parser already ran; reuse Jini's synchronous post-parse byte cap.
   memberBodyLimit(req, res, () => { accepted = true; });
   return accepted;
-}
-
-/** Tovu's public member HTTP bodies; service/domain contracts stay transport-independent. */
-const MEMBER_BODY_SHAPES = {
-  signIn: [["email"], ["redirectPath"]],
-  passwordSignIn: [["email", "password"], []],
-  forgotPassword: [["email"], []],
-  resetPassword: [["token", "password"], []],
-  setPassword: [["password"], ["currentPassword"]],
-  token: [["token"], []],
-  code: [["challengeId", "code"], []],
-} satisfies Record<string, [string[], string[]]>;
-
-/** Validate this API's string-only DTOs before missing identifiers can reach repository queries. O(k) fields. */
-export function memberStringBody(required: {
-  body: unknown; kind: keyof typeof MEMBER_BODY_SHAPES;
-}, _options = {}): Record<string, string> | null {
-  const { body, kind } = required;
-  const [fields, optionalFields] = MEMBER_BODY_SHAPES[kind];
-  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
-  const record = body as Record<string, unknown>;
-  if (!fields.every(field => typeof record[field] === "string")) return null;
-  const allowed = [...fields, ...optionalFields];
-  if (!Object.keys(record).every(field => allowed.includes(field) && typeof record[field] === "string")) return null;
-  return record as Record<string, string>;
-}
-
-/** W-002/W-003 changed by owner 2026-10-26: check the IP limit first. An already rate-limited
- * IP gets 429 without charging email or identity counters, so it cannot exhaust a victim's budget.
- * After IP admission, all applicable counters must pass before any service call. Retry-After and
- * its JSON detail report the longest applicable wait among checked, denied counters.
- * Shared by password/link/reset requests, against shared, app-boot-scoped limiter instances
- * (C-015), never per-request ones. The email key is trimmed and lowercased like the service.
- */
-export async function checkMemberRequestLimits(required: MemberRequest & {
-  email?: string; emailLimiter?: RateLimiter; ipLimiter: RateLimiter;
-  identity?: { key: string; limiter: RateLimiter };
-}, _options = {}): Promise<boolean> {
-  const { req, res, emailLimiter, email, ipLimiter } = required;
-  const ip = await ipLimiter.check({ key: resolveClientIp(req) });
-  if (!ip.allowed) return refuseMemberRequest({ res, retryAfterSeconds: ip.retryAfterSeconds });
-  const checks = await Promise.all([
-    ...(emailLimiter ? [emailLimiter.check({ key: (email ?? "").trim().toLowerCase() || "<empty>" })] : []),
-    ...(required.identity ? [required.identity.limiter.check({ key: required.identity.key })] : []),
-  ]);
-  const waits = checks.flatMap(result => result.allowed ? [] : [result.retryAfterSeconds]);
-  return waits.length === 0 || refuseMemberRequest({ res, retryAfterSeconds: Math.max(...waits) });
-}
-
-function refuseMemberRequest({ res, retryAfterSeconds }: { res: MemberRequest["res"]; retryAfterSeconds: number }, _options = {}): false {
-  res.setHeader("Retry-After", String(retryAfterSeconds));
-  res.status(429).json({ error: "too many member authentication requests", code: "RATE_LIMIT_EXCEEDED",
-    details: { retryAfterSeconds } });
-  return false;
 }

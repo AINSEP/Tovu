@@ -1,11 +1,9 @@
 /** Fail-closed retirement for dev-owned site servers. No listener is added outside warm dev. */
 import type { Express } from 'express';
-import path from 'node:path';
-import { readLiveDaemonRegistryRecord } from '@jini-ai/sidecar';
+import { readPreviousAssistantDaemon } from './assistant-daemon-registry.js';
 import { delegatedAssistantDaemonConnection } from './assistant-daemon-connection.js';
 import { isAssistantDaemonReady } from './daemon-supervisor.js';
 import { createDevServerRetirement as createWarmSiteRetirement } from '@jini-ai/devops/local-dev';
-export { createWarmSiteRetirement };
 
 /** A registered assistant may have work beyond an HTTP response; protect it until its process
  * parks. This covers all CLI types without guessing from conversation IDs or run descriptions.
@@ -18,7 +16,8 @@ async function assistantMayHaveWork({ siteDir }: { siteDir: string }): Promise<b
     try { process.kill(delegated.pid, 0); return true; }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ESRCH') return true; }
   }
-  return (await readLiveDaemonRegistryRecord({ registryPath: path.join(siteDir, 'ops/assistant-daemon.json') })) !== null;
+  // Inspect this site explicitly; the serving host may have a different TOVU_SITE_DIR.
+  return (await readPreviousAssistantDaemon({ siteDir }, { env: {} })) !== null;
 }
 
 /** Mount before routing: retirement uses a parent-only random capability and has no public auth

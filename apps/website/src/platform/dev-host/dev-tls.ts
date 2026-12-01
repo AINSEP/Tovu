@@ -27,18 +27,18 @@ import path from "node:path";
  */
 
 /** Absolute paths to the mkcert-issued cert/key pair, resolved from the repo root. Pure — no I/O. */
-export interface DevTlsCertPaths {
+interface DevTlsCertPaths {
   certPath: string;
   keyPath: string;
 }
 
 /** The PEM material `node:https`'s `createServer` needs. */
-export interface DevTlsCredentials {
+interface DevTlsCredentials {
   cert: Buffer;
   key: Buffer;
 }
 
-export interface DevTlsResolution {
+interface DevTlsResolution {
   /** Whether the API should terminate TLS itself for this boot. */
   active: boolean;
   /** Present only when `active` is true. */
@@ -47,7 +47,7 @@ export interface DevTlsResolution {
 
 /** Injectable seam for `resolveDevTls`, so its gate logic is testable without touching the real
  *  filesystem or process env. */
-export interface DevTlsDeps {
+interface DevTlsDeps {
   existsSync?: (path: string) => boolean;
   readFileSync?: (path: string) => Buffer;
   env?: NodeJS.ProcessEnv;

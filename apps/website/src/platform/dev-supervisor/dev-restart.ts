@@ -28,7 +28,7 @@ export const DEV_RESTART_REQUEST_FILE_ENV = "TOVU_DEV_RESTART_REQUEST_FILE";
  *  reply reach the chat before the server (and the daemon running the turn) goes down. */
 export const DEV_RESTART_DELAY_MS = 3000;
 
-export interface DevRestartPortOptional {
+interface DevRestartPortOptional {
   env?: Readonly<Record<string, string | undefined>>;
   writeFile?: (path: string, data: string) => void;
   readFile?: (path: string) => string | null;

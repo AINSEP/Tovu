@@ -7,13 +7,6 @@ import path from "node:path";
 import { resolveAppDistDir } from "#src/platform/site-dir/product-root";
 
 /**
- * The DOM id `apps/site-chat/src/main.tsx`'s bundle mounts itself into. Kept as a literal string in
- * both files rather than a shared import — `site-chat` is a standalone Vite app outside this
- * server's module graph (see that file's own header for the same tradeoff on this exact constant).
- */
-const SITE_ASSISTANT_MOUNT_ID = "tovu-site-assistant-root";
-
-/**
  * ADR-054 Task 2/3 — the visitor chat's mount node plus its lazy `<script defer>`, injected once here
  * rather than into any of the five theme templates (see this file's own module doc). `defer`, not a
  * blocking `<script>` or a bare module tag with no attribute: the ADR's own "Costs and open risks"
@@ -52,8 +45,9 @@ export function siteAssistantMarkup({ enabled }: { enabled: SiteChatSelection },
   const distDir = process.env.TOVU_SITE_CHAT_DIST ?? resolveAppDistDir({ app: "site-chat" });
   const assetsReady = !process.env.TOVU_SITE_CHAT_DEV_PROXY_URL &&
     siteChatAssetsReady({ directory: distDir, variant });
-  return renderLazySiteChatMarkup({ enabled: true, variant, assetsReady, mountId: SITE_ASSISTANT_MOUNT_ID })
-    ?? { head: "", body: "" };
+  // Incomplete deployments cannot fall back to eagerly fetching the widget.
+  if (!assetsReady) return { head: "", body: "" };
+  return renderLazySiteChatMarkup({ variant });
 }
 
 /**

@@ -314,7 +314,7 @@ function vaultRegistry({ owner }: { owner: boolean }, _options = {}): ReturnType
     validateMeta: ({ kind, meta }) => {
       if (owner && kind === "vendor" && meta.credentialType !== "vendor") throw new VaultError({ code: "invalid-meta" });
       return meta;
-    }, legacyPublishCredential: () => undefined, tokenField: () => undefined,
+    },
   } });
 }
 

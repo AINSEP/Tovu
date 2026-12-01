@@ -5,30 +5,21 @@ import { toolMetadata } from "@jini-ai/core/tool-metadata/widgets";
  * (`buildWidgetsToolRegistrations`). This file supplies what is Tovu's: the route deps' two
  * write-path composers (`./deps.ts`), the plugin-hook refusal wrapper (`withPluginHookRefusals`:
  * the refusal class and its fixed wording are Tovu's), the search vocabulary and approval policy
- * (`toolMetadata`), and the default surface store.
+ * (`toolMetadata`).
  */
 import { withToolMetadata, type ToolContributor, type ToolRegistration } from "@jini-ai/core";
 import { contentReadVocabulary } from "#src/contracts/core/tool-metadata/content-read";
 import { buildWidgetsToolRegistrations, widgetsDerivedRisk, type WidgetsPackageToolDeps } from "@jini-ai/cms/widgets";
-import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
-import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
-import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
 import { withPluginHookRefusals } from "@jini-ai/plugins/host/hook-refusals";
 import { buildWidgetsDeps, buildWidgetsRegionDeps, type WidgetsRouteDeps } from "./deps.js";
-
-/** Re-exported for this file's existing callers/tests, now sourced from the shared composer
- * (`./deps.ts`) instead of being declared locally — see that file's header for why one composer
- * replaces what used to be this interface's own copy plus `server/routes/admin/widgets/
- * agent-tools.ts`'s separately-written, identically-shaped one. */
-export type WidgetsToolDeps = WidgetsRouteDeps;
 
 /**
  * The slice of the host's route deps the handlers read, plus the two composers of the write-path
  * deps bags (`buildWidgetsDeps`/`buildWidgetsRegionDeps`, which stay host code). They stay lazy: a
  * registry built for its descriptors alone is given route deps without the repos those bags read.
  */
-function toPackageDeps({ routeDeps }: { routeDeps: WidgetsToolDeps }, _optional = {}): WidgetsPackageToolDeps {
+function toPackageDeps({ routeDeps }: { routeDeps: WidgetsRouteDeps }, _optional = {}): WidgetsPackageToolDeps {
   return {
     authorize: routeDeps.authorize,
     workspaceId: routeDeps.workspaceId,
@@ -43,8 +34,8 @@ function toPackageDeps({ routeDeps }: { routeDeps: WidgetsToolDeps }, _optional 
 }
 
 export function buildWidgetsRegistrations(
-  routeDeps: WidgetsToolDeps,
-  surfaces: AssistantSurfaceDeps = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) },
+  routeDeps: WidgetsRouteDeps,
+  _surfaces?: AssistantSurfaceDeps,
 ): ToolRegistration[] {
   return withToolMetadata({ registrations: buildWidgetsToolRegistrations({ deps: toPackageDeps({ routeDeps }) }, { hostReads: contentReadVocabulary }), metadata: toolMetadata });
 }
@@ -61,6 +52,6 @@ export function buildWidgetsRegistrations(
  * so a later `content-types -> assistant` or `forms -> assistant` edge cannot round-trip back through
  * `widgets` to close a new cycle the way `themes`/`post` did in the prior batch.
  */
-export function contributeWidgetsTools(): ToolContributor<WidgetsToolDeps, AssistantSurfaceDeps> {
+export function contributeWidgetsTools(): ToolContributor<WidgetsRouteDeps, AssistantSurfaceDeps> {
   return { domain: "widgets", build: buildWidgetsRegistrations, risk: widgetsDerivedRisk };
 }

@@ -1,5 +1,6 @@
 import type { CmsPublishPorts } from "@jini-ai/cms/publish/content/publish-ports";
-import type { ActiveThemePublishPorts, RemovePostFn } from "#src/platform/publish-contracts";
+import type { ActiveThemePublishPorts } from "#src/platform/publish-contracts";
+import type { RemovePostFn } from "@jini-ai/cms/posts/post-trash";
 import type { FileBlobIndexPort } from "@jini-ai/cms/publish/transfer";
 
 /**

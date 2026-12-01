@@ -1,6 +1,7 @@
+import type { BoundFailurePorts } from "#src/server/inbound/shared/admin-failure";
+import { dispatchMountedAdminError } from "#src/server/__tests__/helpers/mounted-admin-error";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import { dispatchJsonRequest } from "#src/server/__tests__/helpers/in-process-http";
-import { createCapturingResponse } from "#src/server/__tests__/helpers/http-test-server";
 import { createTempSiteLayoutFixture } from "#src/__tests__/fixtures/site-layout-context";
 import { registerSkillsListRoute } from "#src/server/runtime/composition/modules/skills";
 import assert from "node:assert/strict";
@@ -14,9 +15,6 @@ import { registerAdminSiteImportRoutes } from "#src/server/runtime/composition/h
 import { registerAdminRecoveryRestoreRoutes } from "#src/server/runtime/composition/modules/recovery-restore";
 import { SiteShareRefusal } from "@jini-ai/devops/backup/site/share-refusal";
 import { widgetErrorToResponse } from "../widgets.js";
-import { importErrorResponse } from "../../routes/publish-content/import-errors.js";
-import { respondWithError } from "../../routes/publish-content/peer-transport.js";
-import { installErrorResponse } from "../../routes/agent-plugins/install-response.js";
 import { recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 import { createTovuErrorReporter } from "#src/server/runtime/composition/error-reporter";
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
@@ -148,30 +146,28 @@ for (const broken of ["logger", "tracker"]) {
 }
 
 for (const [name, map] of Object.entries({
-  widgets: ({ err }: { err: unknown }, options: Parameters<typeof importErrorResponse>[1]) => widgetErrorToResponse({ err }, options),
-  publishing: importErrorResponse,
-  peers: ({ err }: { err: unknown }, { reporter }: Parameters<typeof importErrorResponse>[1]) => {
-    const { res, capture } = createCapturingResponse();
-    res.locals.failureReporter = reporter;
-    respondWithError({ res, err });
-    return { status: capture.statusCode, body: capture.jsonBody };
-  },
-  installation: ({ err }: { err: unknown }, options: Parameters<typeof importErrorResponse>[1]) => installErrorResponse({ error: err }, options),
+  widgets: ({ err }: { err: unknown }, options: BoundFailurePorts) => widgetErrorToResponse({ err }, options),
+  publishing: ({ err }: { err: unknown }, options: BoundFailurePorts) => dispatchMountedAdminError({ surface: "import", error: err }, options),
+  peers: ({ err }: { err: unknown }, options: BoundFailurePorts) => dispatchMountedAdminError({ surface: "peers", error: err }, options),
+  installation: ({ err }: { err: unknown }, options: BoundFailurePorts) => dispatchMountedAdminError({ surface: "installation", error: err }, options),
 })) {
-  test(`${name}: the mapping fallback reports Error and non-Error exceptions without leaking details`, t => {
+  test(`${name}: the mapping fallback reports Error and non-Error exceptions without leaking details`, async t => {
     const secret = "ghp_" + "x".repeat(36);
     const logs: unknown[][] = [];
     const { reporter, records, reports: tracked } = recordingComposedReporter();
     t.mock.method(console, "error", (...args: unknown[]) => logs.push(args));
     for (const error of [new Error(`private ${secret}`), `private ${secret}`, null]) {
-      const failure = map({ err: error }, { reporter });
+      const failure = await map({ err: error }, { reporter });
       const body = failure.body as Record<string, unknown>;
       assert.equal(failure.status, 500);
       assert.equal(body.code, "INTERNAL_ERROR");
       assert.match(String(body.errorId), /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/);
-      assert.equal(body.error, name === "publishing"
-        ? `The content import could not finish. Check import history for content already applied before trying again. Copy details and report this problem. (error ${body.errorId})`
-        : `The ${({ newsletter: "newsletter", widgets: "widget", peers: "publishing", installation: "agent plugin" } as Record<string, string>)[name]} operation could not be completed. Check the result before repeating this operation. Copy details and report this problem. (error ${body.errorId})`);
+      const message = name === "publishing"
+        ? "The content import could not finish. Check import history for content already applied before trying again. Copy details and report this problem."
+        : name === "peers"
+          ? "Publishing preparation could not be completed. Check publishing history before preparing another push. Copy details and report this problem."
+          : `The ${name === "installation" ? "agent plugin" : "widget"} operation could not be completed. Check the result before repeating this operation. Copy details and report this problem.`;
+      assert.equal(body.error, `${message} (error ${body.errorId})`);
       assert.equal((body.details as any).failure.errorId, body.errorId);
       assert.equal((body.details as any).failure.cause, "The error ID identifies the server report.");
       assert.equal(JSON.stringify(body).includes(secret), false);
@@ -235,43 +231,37 @@ test("class guard: admin route error mappings send unexpected 500s through the s
   assert.deepEqual(violations, [], "Unexpected failures must use the shared handler (typed refusals remain local).\n" + violations.join("\n"));
 });
 
-/** A peer action's response for one request to a registered push template, signed in or not. */
-function peerActionResponse({ principal, method = "POST", route = "/api/admin/v1/workspaces/:workspaceId/publish-content/peers/:peerId/push" }: { principal: boolean; method?: string; route?: string }) {
-  const { res, capture } = createCapturingResponse();
-  const { reporter } = recordingComposedReporter();
-  res.locals.failureReporter = reporter;
-  if (principal) res.locals.principal = { id: "owner" };
-  Object.assign(res, { req: { method, route: { path: route } } });
-  return { res, capture };
+for (const signedIn of [false, true]) {
+  test(`peers: the mounted push failure discloses copyable details only with a signed-in person (${signedIn})`, async () => {
+    const { reporter } = recordingComposedReporter();
+    const { status, body } = await dispatchMountedAdminError({ surface: "peers", error: new Error("private peer cause"), signedIn }, { reporter });
+    assert.equal(status, 500);
+    assert.equal("details" in body, signedIn);
+    assert.doesNotMatch(JSON.stringify(body), /private peer cause/);
+    if (signedIn) {
+      assert.equal(body.details.failure.errorId, body.errorId);
+      assert.match(body.error, /Copy details and report this problem\. \(error ERR-/);
+    } else {
+      assert.match(body.error, /Report this error ID\. \(error ERR-/);
+      assert.doesNotMatch(JSON.stringify(body), /Copy details/);
+    }
+  });
 }
 
-// Mutation: `discloseDetails: !res.req || !!res.locals?.principal` to `true` in respondWithError.
-test("peers: an unexpected failure on a request with no signed-in person keeps the details out and asks only for the error ID", () => {
-  const { res, capture } = peerActionResponse({ principal: false });
-  respondWithError({ res, err: new Error("private peer cause") });
-  const body = capture.jsonBody as Record<string, unknown>;
-  assert.equal(capture.statusCode, 500);
-  assert.equal("details" in body, false);
-  assert.match(String(body.error), /Report this error ID\. \(error ERR-/);
-  assert.doesNotMatch(JSON.stringify(body), /Copy details|private peer cause/);
-});
-
-// Mutation: `!!res.locals?.principal` to `false` (a signed-in person would lose the copyable details).
-test("peers: the same failure for a signed-in person carries the copyable failure details with its error ID", () => {
-  const { res, capture } = peerActionResponse({ principal: true });
-  respondWithError({ res, err: new Error("private peer cause") });
-  const body = capture.jsonBody as { errorId: string; error: string; details: { failure: { errorId: string } } };
-  assert.equal(capture.statusCode, 500);
-  assert.equal(body.details.failure.errorId, body.errorId);
-  assert.match(body.error, /Copy details and report this problem\. \(error ERR-/);
+test("peers: the mounted GET failure names the registered method and route", async () => {
+  const { reporter } = recordingComposedReporter();
+  const { status, body } = await dispatchMountedAdminError({ surface: "peers", error: new Error("private peer cause"), method: "GET", path: "publish-content/peers" }, { reporter });
+  assert.equal(status, 500);
+  assert.match(body.error, /^The publishing destinations could not be loaded\. /);
   assert.doesNotMatch(JSON.stringify(body), /private peer cause/);
 });
 
-// Mutations: drop the request method or the registered route template from respondWithError's facts
-// (the copy would then name a generic publishing operation, or the publishing information, instead).
-test("peers: the failure copy names what the registered route reads, from its method and template", () => {
-  const { res, capture } = peerActionResponse({ principal: true, method: "GET", route: "/api/admin/v1/workspaces/:workspaceId/publish-content/peers" });
-  respondWithError({ res, err: new Error("private peer cause") });
-  assert.equal(capture.statusCode, 500);
-  assert.match(String((capture.jsonBody as { error: string }).error), /^The publishing destinations could not be loaded\. /);
+test("peers: pull uses the composed reporter and keeps the backend failure private", async () => {
+  const { reporter, records, reports } = recordingComposedReporter();
+  const { status, body } = await dispatchMountedAdminError({ surface: "peers", error: new Error("private peer cause"), path: "publish-content/peers/peer/pull" }, { reporter });
+  assert.equal(status, 500);
+  assert.equal(body.details.failure.errorId, body.errorId);
+  assert.doesNotMatch(JSON.stringify(body), /private peer cause/);
+  assert.equal(records.length, 1);
+  assert.equal(reports.length, 1);
 });

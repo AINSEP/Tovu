@@ -24,7 +24,7 @@ import type { ProviderPluginPorts } from "./provider-plugins.js";
 export type CommerceServer = ReturnType<typeof createCommerceServer>;
 /** The host keeps scope/configuration private; routes supply only the authenticated member and order. */
 export interface CommerceRuntime {
-  forRequest(): Pick<CommerceRuntime, 'status' | 'activate' | 'checkoutOrigin' | 'createOrder' | 'pay' | 'readOrder'>;
+  forRequest(): Pick<CommerceRuntime, 'activate' | 'checkoutOrigin' | 'createOrder' | 'pay' | 'readOrder'>;
   createOrder: CommerceServer['createOrder'];
   pay: CommerceServer['pay'];
   readOrder: CommerceServer['readOrder'];
@@ -449,7 +449,7 @@ function createCommerceRuntime(required: ComposeCommerceRequired, context: Retur
       const current = () => selected ??= resolve();
       const checkout = () => ready ??= current().then((value) => readyServer({ current: value }));
       return {
-        status: commerce.status, readOrder: commerce.readOrder,
+        readOrder: commerce.readOrder,
         checkoutOrigin: async () => { const value = await current(); return value ? new URL(value.config.publicOrigin).origin : null; },
         activate: async () => (await checkout()).activate(),
         ...bindCheckoutWrites({ checkout, worker }),

@@ -1,3 +1,5 @@
+import { registeringWithOAuthAdmission } from "#src/server/inbound/shared/admin-route-mount-support";
+import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { OAuthError } from "@jini-ai/oauth";
 import { ApiConnectionError } from "@jini-ai/integrations/api-connections";
@@ -20,7 +22,6 @@ import { ExternalMcpReauthRequiredError } from "#src/features/external-mcp/exter
 import { deleteExternalMcpServer, ExternalMcpSecretStoreUnconfiguredError, ExternalMcpValidationError } from "@jini-ai/mcp/federation/hosted";
 import { listExternalMcpServerViews, saveExternalMcpServer } from "#src/features/external-mcp/external-mcp-store";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRouteMountOptions, type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { ExternalMcpRouteDeps, ExternalMcpRouteRegistrar, ExternalMcpOAuthRouteDeps } from "#src/server/inbound/admin-http/routes/external-mcp/deps";
 import {
   registerAdminExternalMcpOAuthConnectRoute,
@@ -30,9 +31,8 @@ import { registerExternalMcpProbeRoute } from "@jini-ai/cms/admin-http/routes/ex
 import { sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import type { ExternalMcpProbeServiceDeps } from "#src/features/external-mcp/external-mcp-host-copy";
 import { probeExternalMcpServer } from "#src/server/runtime/composition/external-mcp-probe";
-import { OUTBOUND_CALL_PER_IP, resolveClientIp, type RateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
-import { asyncRoute } from "#src/platform/express/async-route";
-import type { Express, RequestHandler } from "express";
+import { OUTBOUND_CALL_PER_IP, type RateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
+import type { Express } from "express";
 import { registerExternalMcpOAuthCallbackRoute } from "#src/server/runtime/composition/public-oauth-callbacks";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 
@@ -69,21 +69,6 @@ import type { RouteRegistration, ServerModuleHandle } from "./types.js";
  * roster trigger, ownership list and error classes (as predicates) the specs cannot import.
  */
 
-/** The two port fields every mount passes. `authorize` is read per request, as the hand-written
- *  routes read `deps.authorize`, so a later reassignment of it is still honoured. */
-function externalMcpPortDeps({ deps }: { deps: ExternalMcpRouteDeps }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps {
-  return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
-}
-
-/**
- * Every route in this family authorized `direct` (never the publishing-credential override), with one
- * check each. None opts into `deferMissingPrincipal`: the hand-written `guardExternalMcpRequest` read
- * the session before any route looked at its params or body, so a missing session stays a 500 first.
- */
-function mountOptions({ operation }: { operation: string }, _optional: Record<string, never> = {}): AdminJsonRouteMountOptions {
-  return { authorization: "direct", failure: { operation, code: "INTERNAL_ERROR" } };
-}
-
 /** Tags a row with the runtime's built-in provenance list. */
 function ownershipFor({ deps }: { deps: ExternalMcpRouteDeps }, _optional: Record<string, never> = {}) {
   return <T extends { serverId: string }>({ server }: { server: T }, _o: Record<string, never> = {}) => describeExternalMcpOwnership({ server, ids: deps.builtInExternalMcpServerIds });
@@ -101,40 +86,40 @@ export const registerAdminExternalMcpListRoute: ExternalMcpRouteRegistrar = ({ e
   mountAdminJsonRoute({ errors,
     app, spec: externalMcpListRoute,
     deps: {
-      ...externalMcpPortDeps({ deps }), describeOwnership: ownershipFor({ deps }),
+      ...adminRoutePortDeps({ deps }), describeOwnership: ownershipFor({ deps }),
       listServers: ({ workspaceId }) => listExternalMcpServerViews({ deps: { repo: deps.externalMcpServerRepo, sealer: deps.siteAssistantSecretSealer }, workspaceId }),
     },
-  }, mountOptions({ operation: "routes/external-mcp/list" }));
+  }, adminRouteMountOptions({ operation: "routes/external-mcp/list", authorization: "direct" }));
 };
 
 export const registerAdminExternalMcpPutRoute: ExternalMcpRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute({ errors,
     app, spec: externalMcpPutRoute,
     deps: {
-      ...externalMcpPortDeps({ deps }), describeOwnership: ownershipFor({ deps }),
+      ...adminRoutePortDeps({ deps }), describeOwnership: ownershipFor({ deps }),
       saveServer: (input) => saveExternalMcpServer({ repo: deps.externalMcpServerRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: deps.clock }, input),
-      notifyRosterChanged: (optional) => notifyExternalMcpRosterChanged(optional),
+      notifyRosterChanged: notifyExternalMcpRosterChanged,
       isToolAccessLoweringError: instanceOf({ ErrorClass: ToolAccessLoweringError }),
       isValidationError, isSecretStoreUnconfiguredError,
     },
-  }, mountOptions({ operation: "routes/external-mcp/put" }));
+  }, adminRouteMountOptions({ operation: "routes/external-mcp/put", authorization: "direct" }));
 };
 
 export const registerAdminExternalMcpDeleteRoute: ExternalMcpRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute({ errors,
     app, spec: externalMcpDeleteRoute,
     deps: {
-      ...externalMcpPortDeps({ deps }),
+      ...adminRoutePortDeps({ deps }),
       isBuiltInServer: ({ serverId }) => isBuiltInExternalMcpServer({ serverId, ids: deps.builtInExternalMcpServerIds }),
       deleteServer: (input) => deleteExternalMcpServer({ repo: deps.externalMcpServerRepo }, input),
     },
-  }, mountOptions({ operation: "routes/external-mcp/delete" }));
+  }, adminRouteMountOptions({ operation: "routes/external-mcp/delete", authorization: "direct" }));
 };
 
 export const registerAdminExternalMcpAdmissionsRoute: ExternalMcpRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   // No composed reader reads the server-owned federation directly (its own unavailable 503).
   const readAdmissions = () => deps.externalMcpAdmissions?.() ?? readServerAdmissions({}, {});
-  mountAdminJsonRoute({ errors, app, spec: externalMcpAdmissionsRoute, deps: { ...externalMcpPortDeps({ deps }), readAdmissions } }, mountOptions({ operation: "routes/external-mcp/admissions" }));
+  mountAdminJsonRoute({ errors, app, spec: externalMcpAdmissionsRoute, deps: { ...adminRoutePortDeps({ deps }), readAdmissions } }, adminRouteMountOptions({ operation: "routes/external-mcp/admissions", authorization: "direct" }));
 };
 
 /**
@@ -144,13 +129,13 @@ export const registerAdminExternalMcpAdmissionsRoute: ExternalMcpRouteRegistrar 
  */
 export const registerAdminExternalMcpToolApprovalsRoutes: ExternalMcpRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   mountAdminJsonRoute({ errors, app, spec: externalMcpToolApprovalsListRoute, deps: {
-    ...externalMcpPortDeps({ deps }),
+    ...adminRoutePortDeps({ deps }),
     listApprovals: async ({ workspaceId }) => (await deps.externalMcpToolApprovalRepo?.listByWorkspaceId(workspaceId)) ?? [],
-  } }, mountOptions({ operation: "routes/external-mcp/tool-approvals" }));
+  } }, adminRouteMountOptions({ operation: "routes/external-mcp/tool-approvals", authorization: "direct" }));
   mountAdminJsonRoute({ errors, app, spec: externalMcpToolApprovalRevokeRoute, deps: {
-    ...externalMcpPortDeps({ deps }),
+    ...adminRoutePortDeps({ deps }),
     revokeApproval: async (input) => (await deps.externalMcpToolApprovalRepo?.delete(input)) ?? false,
-  } }, mountOptions({ operation: "routes/external-mcp/tool-approvals" }));
+  } }, adminRouteMountOptions({ operation: "routes/external-mcp/tool-approvals", authorization: "direct" }));
 };
 
 /** `DELETE .../mcp-servers/:serverId/oauth`; registered only when an OAuth service is wired. */
@@ -158,7 +143,7 @@ export function registerAdminExternalMcpOAuthDisconnectRoute({ errors, app, deps
   mountAdminJsonRoute({ errors,
     app, spec: externalMcpOAuthDisconnectRoute,
     deps: {
-      ...externalMcpPortDeps({ deps }),
+      ...adminRoutePortDeps({ deps }),
       disconnect: (input) => deps.externalMcpOAuth.disconnect(input),
       isApiConnectionError: instanceOf({ ErrorClass: ApiConnectionError }),
       isValidationError,
@@ -166,7 +151,7 @@ export function registerAdminExternalMcpOAuthDisconnectRoute({ errors, app, deps
       isSecretStoreUnconfiguredError,
       isOAuthError: instanceOf({ ErrorClass: OAuthError }),
     },
-  }, mountOptions({ operation: "routes/external-mcp/oauth" }));
+  }, adminRouteMountOptions({ operation: "routes/external-mcp/oauth", authorization: "direct" }));
 }
 
 export function createExternalMcpModule(deps: ExternalMcpRouteDeps | ExternalMcpOAuthRouteDeps, _optional: Record<string, never> = {}): ServerModuleHandle<RouteRegistration> {
@@ -247,11 +232,7 @@ export const registerAdminExternalMcpProbeRoute = ({ app, deps, limiter, errors 
   registerExternalMcpProbeRoute({
     probe: ({ serverId }) => probeExternalMcpServer({ deps, serverId }), operation: "routes/external-mcp/probe",
     mount: ({ spec, deps: probe, authorization, before, failure }) => mountAdminJsonRoute({
-      app: { post: (path: string, handler: RequestHandler) => app.post(path, asyncRoute({ handler: (req, res, next) => before({ rate: {
-        check: () => limiter.check({ key: resolveClientIp(req) }),
-        retryAfter: value => { res.setHeader("Retry-After", value); },
-        json: (body, status) => res.status(status).json(body), message: "too many probe attempts",
-      } }, async () => { await handler(req, res, next); }) })) } as unknown as Express,
+      app: registeringWithOAuthAdmission({ app, method: "post", limiter, before }, { rateMessage: "too many probe attempts" }),
       errors, spec, deps: { workspaceId: deps.workspaceId, authorize: deps.authorize, ...probe },
     }, { authorization, failureWriter: ({ res, error }) => failure({ error, incident: (error, options) => sendAdminFailure({ res, error, reporter: errors.reporter }, options) }) }),
   });

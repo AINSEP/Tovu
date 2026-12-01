@@ -1,4 +1,4 @@
-import { MEDIA_CREDENTIAL_BINDINGS } from "#src/platform/secrets/media-provider-credentials";
+import { MEDIA_CREDENTIAL_BINDINGS } from "#src/features/media/provider-credential-bindings";
 import { UPLOAD_CAPS } from "@tovu/contracts/upload-limits";
 import { bindMediaGenerationTools } from "@jini-ai/cms/media/site-generation/tool-registrations";
 import type { TransformDefinitionRepoPort } from "@jini-ai/cms/media";

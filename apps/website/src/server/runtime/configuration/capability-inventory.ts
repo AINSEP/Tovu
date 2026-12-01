@@ -20,12 +20,11 @@ import { COMMENTS_PLUGIN_ID } from "@jini-ai/cms/comments";
 const CONTENT_DB_CONNECTION = "content.db connection";
 const IDENTITY_AUTHORIZE_GATE = "identity authorize() gate";
 
-
 export type CapabilityClassification = "production" | "local-only" | "experimental";
 export type StartupCriticality = "critical" | "optional";
 
 export interface CapabilityInventoryEntry {
-  /** Stable, unique identifier. Referenced by `findCapabilityEntry`/`capabilityRouteGuard`. */
+  /** Stable, unique identifier. Referenced by `findCapabilityEntry`. */
   name: string;
   ownerModule: string;
   classification: CapabilityClassification;
@@ -304,7 +303,7 @@ export const CAPABILITY_INVENTORY: readonly CapabilityInventoryEntry[] = [
     ownerModule: "integrations",
     classification: "production",
     sourceOfTruth: "sqlite (content.db, SqliteWebhookSubscriptionRepo/SqliteWebhookDeliveryRepo — ADR-046 Phase 1, 2026-07-16); processDueDeliveries runs on createServingApp's webhook delivery loop (composition/webhook-delivery-worker.ts, 2026-10-21), stopped at shutdown by both serving boot paths",
-    readinessDependencies: ["webhook admin/public routes, still contained in production per REQ-07 (capabilityRouteGuard) regardless of durability"],
+    readinessDependencies: ["webhook routes registered by the integrations module; the serving composition owns guarded delivery and shutdown"],
     startupCriticality: "optional",
     securityDependencies: ["KeyringPort-backed webhook signer"],
     restartTestOwner: "integrations/__tests__/repo.subscription.contract.test.ts, repo.delivery.contract.test.ts",
@@ -328,7 +327,7 @@ export const CAPABILITY_INVENTORY: readonly CapabilityInventoryEntry[] = [
     ownerModule: "media",
     classification: "production",
     sourceOfTruth: "sqlite (content.db, SqliteMediaRepo/SqliteAssetBlobRepo/SqliteAssetRenditionRepo/SqliteTransformDefinitionRepo — ADR-046 Phase 1, 2026-07-16); blob bytes durable via LocalFsBlobStore",
-    readinessDependencies: ["sharp native binary readiness (REQ-08, checked separately by the boot gate's sharpReadiness param)"],
+    readinessDependencies: ["sharp native binary readiness for media transforms (REQ-08); the boot gate has no media readiness probe"],
     startupCriticality: "optional",
     securityDependencies: ["identity authorize() gate (ADR-027 §7 permission set)"],
     restartTestOwner: "media/__tests__/repo.contract.test.ts",
@@ -339,13 +338,13 @@ export const CAPABILITY_INVENTORY: readonly CapabilityInventoryEntry[] = [
     name: "analytics",
     ownerModule: "analytics",
     classification: "production",
-    sourceOfTruth: "sqlite (content.db, SqliteBufferSink — ADR-046 Phase 1, final capability slice, 2026-07-16); LocalBufferSink's capabilities().durable misreport is fixed too (now reports false)",
+    sourceOfTruth: "sqlite (content.db, SqlBufferSink — ADR-046 Phase 1, final capability slice, 2026-07-16); LocalBufferSink's capabilities().durable misreport is fixed too (now reports false)",
     readinessDependencies: [],
     startupCriticality: "optional",
     securityDependencies: ["identity authorize() gate (analytics.read)"],
     restartTestOwner: "analytics/__tests__/repo.contract.test.ts",
     hasDurableAdapter: true,
-    sourceHints: ["SqliteBufferSink", "analyticsSink"],
+    sourceHints: ["SqlBufferSink", "analyticsSink"],
   },
   {
     name: "comments",

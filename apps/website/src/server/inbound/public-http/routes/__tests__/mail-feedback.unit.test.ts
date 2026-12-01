@@ -5,7 +5,8 @@ import express from "express";
 import type { MailFeedbackRequest, MailFeedbackRoute } from "@jini-ai/platform/mail";
 import { parsePublicJsonBody } from "../../../shared/json-body-parsers.js";
 import { startTestServer } from "../../../../__tests__/helpers/http-test-server.js";
-import { MAIL_FEEDBACK_PATH, registerMailFeedbackRoute } from "../mail-feedback.js";
+import { mailFeedbackRoute } from "@jini-ai/user-management/public-http/routes/mail/feedback";
+import { registerMailFeedbackRoute } from "../mail-feedback.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 
 /**
@@ -27,7 +28,7 @@ async function serve(t: test.TestContext, route: MailFeedbackRoute): Promise<str
 }
 
 test("the route path is the documented webhook path", () => {
-  assert.equal(MAIL_FEEDBACK_PATH, "/hooks/mail/:providerId");
+  assert.equal(mailFeedbackRoute.path, "/hooks/mail/:providerId");
 });
 
 test("the handler gets the raw bytes, provider id and headers, and its status/body are returned", async (t) => {

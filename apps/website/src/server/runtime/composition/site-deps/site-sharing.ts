@@ -55,19 +55,14 @@ interface ConfigureSiteSharingRequired {
   savedKeys: ReturnType<typeof composeSiteSavedKeys>;
 }
 
-interface ShareDeliveryPortsRequired {
+type ShareDeliveryPortsRequired = Pick<ConfigureSiteSharingRequired,
+  "routeDeps" | "workspaceId" | "guardedOutboundHttpClient" | "siteAssistantSecretSealer" |
+  "siteAssistantSecretKeyring" | "publishContentPeerHttpClient" | "settingsRepo" | "mediaStorePorts"
+> & {
   selection: NonNullable<Parameters<typeof resolveShareDelivery>[1]>;
   registry: SiteShareRegistry;
   credentials: ReturnType<typeof composePublishCredentialSource>;
-  routeDeps: NewsletterRouteDeps & ByokToolSurfaceDeps;
-  workspaceId: string;
-  guardedOutboundHttpClient: ReturnType<typeof composeOutboundConnections>["guardedOutboundHttpClient"];
-  siteAssistantSecretSealer: ReturnType<typeof composeSiteKeysMembers>["siteAssistantSecretSealer"];
-  siteAssistantSecretKeyring: ReturnType<typeof composeSiteKeysMembers>["siteAssistantSecretKeyring"];
-  publishContentPeerHttpClient: ReturnType<typeof composeMailHttp>["publishContentPeerHttpClient"];
-  settingsRepo: ReturnType<typeof composeIdentitySettings>["settingsRepo"];
-  mediaStorePorts: ReturnType<typeof composeMediaStorage>["mediaStorePorts"];
-}
+};
 
 export function configureSiteSharing(required: ConfigureSiteSharingRequired, _optional = {}): void {
   const { dbPath, resolvedSiteBinding, agentPluginLayout, skillLayout, resolvedThemesDir, resolvedUploadsDir, mediaStorePorts, blobStore, workspaceId, identity, settingsRepo, siteAssistantSecretKeyring, siteAssistantSecretSealer, publishContentPeerHttpClient, guardedOutboundHttpClient, routeDeps, savedKeys } = required;

@@ -3,7 +3,8 @@ import test from "node:test";
 import { InMemorySettingsRepo, type SettingDefinitionRecord } from "@jini-ai/core/settings";
 import { ASSISTANT_SUBAGENTS_NAMESPACE } from "@tovu/contracts/assistant-subagents-policy";
 import { ASSISTANT_PERMANENT_DELETES_NAMESPACE } from "#src/contracts/headless/index";
-import { touchesAssistantSubagents } from "../shared.js";
+import { SETTINGS_WRITE_FENCE } from "../shared.js";
+import { touchesProtectedNamespaces } from "@jini-ai/cms/admin-http/routes/settings/protected-namespaces";
 
 /**
  * @file Branch pins for the generic-settings fence around the owner-only agent permissions.
@@ -49,7 +50,7 @@ function repoWith(definitions: SettingDefinitionRecord[] = []): RecordingRepo {
 }
 
 const touches = (body: unknown, repo: RecordingRepo, namespaces?: readonly string[]) =>
-  touchesAssistantSubagents({ body, repo, workspaceId: WS, ...(namespaces ? { namespaces } : {}) });
+  touchesProtectedNamespaces({ body, repo, workspaceId: WS, namespaces: namespaces ?? SETTINGS_WRITE_FENCE.protected.namespaces });
 
 test("null and non-object bodies touch nothing and make no lookups", async () => {
   const repo = repoWith();

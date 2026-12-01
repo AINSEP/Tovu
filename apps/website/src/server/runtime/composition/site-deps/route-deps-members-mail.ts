@@ -129,6 +129,8 @@ export function routeDepsMembersMail(required: RouteDepsMembersMailRequired, _op
 
 export function routeDepsMailFormsNewsletter(required: RouteDepsMailFormsNewsletterRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "mailActivity" | "mailSuppressionAdmin" | "listCustomCredentials" | "mailWebhookSecretLabels" | "evaluateNewsletterLaunchGate" | "menuRepo" | "navLocationBindingRepo" | "removeMenu" | "webhookSubscriptionRepo" | "webhookDeliveryRepo" | "webhookSigner" | "mediaRepo" | "assetBlobRepo" | "assetRenditionRepo" | "mediaContentTypeStore" | "blobStore" | "documentTextExtractors" | "blobHydrationReady" | "adminPasswordResetReady" | "transformDefinitionRepo" | "imageTransformer" | "imageCodec" | "newsletterReady" | "newsletterCampaignRepo" | "newsletterListRepo" | "newsletterSubscriptionRepo" | "newsletterAudienceSnapshotRepo" | "newsletterSendRepo" | "newsletterConfirmationTokenRepo" | "membersConsentCapability" | "newsletterSubscriberDirectory" | "newsletterKeyring" | "newsletterHooks" | "formDefinitionRepo" | "formCollectionProviders" | "formSubmissionRepo" | "formSubmissionAttempts" | "removeFormSubmission" | "executeCommand" | "formsRateLimiter"> {
   const { kernel, blobStore, clock, adminPasswordResetReady, menuRepo, navLocationBindingRepo, newsletterListRepo, newsletterReady, transformDefinitionRepo, blobHydrationReady, assetRenditionRepo, trash, formDefinitionRepo, formCollectionProviders, formSubmissionRepo, newsletterKeyring, newsletterSubscriberDirectory, newsletterHooks, mediaRepo, assetBlobRepo, mediaContentTypeStore } = required;
+  // Each operation creates its own pipeline; both ports share only the lazy Sharp loader.
+  const imageTransformer = new SharpImageTransformer();
   return {
     // Email page phase 4: send history over the ledgers, and the live purpose gate asked without sending.
     mailActivity: createMailActivityRepo({ db: kernel }),
@@ -146,10 +148,8 @@ export function routeDepsMailFormsNewsletter(required: RouteDepsMailFormsNewslet
       entityType: "menu"
     }) }),
     // ADR-046 Phase 1 (2026-07-16): durable SQLite adapters, wired into a real composition root
-    // for the first time. Delivery-worker activation itself stays gated (REQ-07/SPEC-022's
-    // capabilityRouteGuard unconditionally contains "webhooks" in production mode regardless of
-    // durability) until a Phase-1-follow-on spec supplies the rest of the production gate ADR-046
-    // names for this row (guarded HttpClientPort, egress policy, worker lifecycle).
+    // for the first time. The serving composition now starts delivery through the guarded HTTP
+    // port and owns the worker's shutdown (composition/webhook-delivery-worker.ts).
     webhookSubscriptionRepo: new SqliteWebhookSubscriptionRepo({ store: kernel }),
     webhookDeliveryRepo: new SqliteWebhookDeliveryRepo({ store: kernel }),
     // ADR-PIPE-015 Phase 1: the real KeyringPort-backed signer (GAP-02/GAP-03). Inert until
@@ -182,8 +182,8 @@ export function routeDepsMailFormsNewsletter(required: RouteDepsMailFormsNewslet
     // and corrected here and in ADR-046 itself. See `src/media/image-transformer.sharp.ts`'s file
     // header for the still-real lazy-require rationale.
     transformDefinitionRepo,
-    imageTransformer: new SharpImageTransformer(),
-    imageCodec: new SharpImageTransformer(),
+    imageTransformer,
+    imageCodec: imageTransformer,
     ...newsletterRouteDeps({ kernel, newsletterReady, newsletterListRepo, newsletterSubscriberDirectory, newsletterKeyring, newsletterHooks }),
     // SPEC-010 (Forms, Tier-1 sample plugin, ADR-PIPE-010): the real SQLite rule-of-two adapters
     // (unlike the several "no SQLite adapter yet" libraries noted above — Forms' C-012 ports both

@@ -1,3 +1,4 @@
+import type { VideoImportOptions } from "#src/features/media/import-video-conversion";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 /** Quick wins A contract: guarded admin URL import uses the real upload repositories. */
 import "../../../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
@@ -7,7 +8,7 @@ import express from "express";
 import { createRouteDeps } from "#src/server/runtime/composition/app";
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 import { EgressRefusedError, type HttpClientPort, type HttpResponse } from "#src/platform/http/index";
-import { registerAdminMediaImportUrlRoute, type VideoImportOptions } from "#src/server/runtime/composition/modules/media";
+import { registerAdminMediaImportUrlRoute } from "#src/server/runtime/composition/modules/media";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64");
 

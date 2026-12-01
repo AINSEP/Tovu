@@ -1,3 +1,4 @@
+import type { SiteKeySource } from "@jini-ai/platform/secrets/root-key/material";
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
@@ -6,7 +7,6 @@ import path from "node:path";
 import test, { mock } from "node:test";
 
 import * as realSources from "../site-key-read-bindings.js";
-import type { SiteKeySource } from "../site-key-read-bindings.js";
 
 /**
  * @file Pins `installSiteKey`'s defence against a source list with no key file to write. Today's

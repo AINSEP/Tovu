@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import type { NativeSqliteDatabase } from "../kernel/drivers/sqlite.js";
 import type { SqliteSyncOpener } from "@jini-ai/core/contracts/storage";
-import { DatabaseDiskSpaceError, selectDatabaseCopiesToPrune } from "@jini-ai/db/sqlite";
+import { DatabaseDiskSpaceError, openSqliteConnection, selectDatabaseCopiesToPrune } from "@jini-ai/db/sqlite";
 import { lstat, readdir, unlink } from "node:fs/promises";
 import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
@@ -77,13 +77,7 @@ export interface ContentDbSeedData {
 export interface ContentDbOpenOptions { readonly open?: SqliteSyncOpener<NativeSqliteDatabase> }
 
 export function openSqliteContentConnection({ filePath }: { filePath: string }, { open = openNativeSqlite }: ContentDbOpenOptions = {}): ContentDb {
-  const sqlite = open(filePath, {});
-  sqlite.pragma("journal_mode = WAL");
-  sqlite.pragma("foreign_keys = ON");
-  // SPEC-033 — defense in depth alongside the store plugin's identical fix: this connection can
-  // itself be the "second" connection relative to a separate one (e.g. the store plugin's own
-  // dedicated handle) transiently holding a lock. Retry internally rather than throwing immediately.
-  sqlite.pragma("busy_timeout = 5000");
+  const sqlite = openSqliteConnection({ filePath, open: ({ filePath }, _options = {}) => open(filePath, {}) });
   return drizzle(sqlite, { schema }) as ContentDb;
 }
 
@@ -109,7 +103,7 @@ export async function migrateSqliteContentFile(
   const opsDir = backupPath ? path.dirname(backupPath) : ":memory:";
   // The whole runner is the publication: the copy is written and pruned inside one lane, so a retention
   // pass or a Recovery hold never sees a half-written copy as the newest one.
-  const report = await copies.withCopyPublication({ opsDir, work: () => migrateContentDatabase({ kernel: sqliteKernel<unknown>({ source: db }) }, { backupPath, onBackupError: ({ error, backupPath: failed }) => {
+  const report = await copies.runExclusive({ opsDir, work: () => migrateContentDatabase({ kernel: sqliteKernel<unknown>({ source: db }) }, { backupPath, onBackupError: ({ error, backupPath: failed }) => {
     if (!isDiskFull({ error })) throw error;
     // A half-written copy only holds the space that ran out; the boot continues without it.
     fs.rmSync(failed, { force: true });
@@ -138,7 +132,7 @@ function migrationBackupPath({ filePath }: { filePath: string }, _optional: Reco
 
 /** The shared copy coordinator plus the checks the migration pruner needs before it removes anything. */
 export interface MigrationCopyPorts {
-  copies: Pick<CopyCoordinator, "withCopyPublication" | "held">;
+  copies: Pick<CopyCoordinator, "runExclusive" | "held">;
   verify: PruneMigrationCopiesRequired["verify"];
   listProtected: PruneMigrationCopiesRequired["listProtected"];
 }

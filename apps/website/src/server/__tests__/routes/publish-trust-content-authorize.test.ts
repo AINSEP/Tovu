@@ -1,8 +1,9 @@
+import type { PublishTrustContext } from "#src/server/inbound/admin-http/publish-trust-auth";
 import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { GatewayDeps } from "#src/contracts/core/gated-mutations/gateway";
-import { withPublishTrustAuthorize, withPublishTrustContentAuthorize } from "#src/server/inbound/admin-http/publish-trust-auth";
+import { withGrantAuthorize, withGrantContentAuthorize } from "#src/server/inbound/admin-http/publish-trust-auth";
 
 /**
  * @file Bounded publish-trust apply authorization.
@@ -15,17 +16,8 @@ import { withPublishTrustAuthorize, withPublishTrustContentAuthorize } from "#sr
 
 type Authorize = (params: { permission: string; entityType?: string; publishType?: string }) => Promise<{ allowed: boolean; reason: string }>;
 
-function publishingResponse(entityTypes: readonly string[]) {
-  return {
-    locals: {
-      publishTrust: {
-        sourceInstallationId: "source-install",
-        capabilities: ["publish_content.apply"],
-        entityTypes,
-        generation: 1,
-      },
-    },
-  };
+function publishingGrant({ entityTypes }: { entityTypes: readonly string[] }, _optional: Record<string, never> = {}): PublishTrustContext {
+  return { sourceInstallationId: "source-install", capabilities: ["publish_content.apply"], entityTypes, generation: 1 };
 }
 
 // Pins publish-trust-auth.ts:352 — human ceremony deps retain identity; publishing deps deny content.write.
@@ -36,7 +28,7 @@ test("ceremony authorization preserves the human deps bag and replaces it only f
   };
   const deps = { authorize: ordinaryAuthorize } as GatewayDeps;
 
-  const human = withPublishTrustAuthorize({ res: { locals: {} } as never, deps });
+  const human = withGrantAuthorize({ grant: null, deps });
 
   assert.equal(human, deps);
   assert.equal(human.authorize, ordinaryAuthorize);
@@ -45,7 +37,7 @@ test("ceremony authorization preserves the human deps bag and replaces it only f
     reason: "ordinary RBAC grant",
   });
 
-  const publishing = withPublishTrustAuthorize({ res: publishingResponse(["post"]) as never, deps });
+  const publishing = withGrantAuthorize({ grant: publishingGrant({ entityTypes: ["post"] }), deps });
 
   assert.notEqual(publishing, deps);
   assert.notEqual(publishing.authorize, ordinaryAuthorize);
@@ -65,7 +57,7 @@ test("content authorization returns the identical human deps bag and original au
   };
   const deps = { authorize: ordinaryAuthorize };
 
-  const result = withPublishTrustContentAuthorize({ res: { locals: {} } as never, deps, typePermissions: new Map([["post", ["content.write"]]]) });
+  const result = withGrantContentAuthorize({ grant: null, deps, typePermissions: new Map([["post", ["content.write"]]]) });
 
   assert.equal(result, deps);
   assert.equal(result.authorize, ordinaryAuthorize);
@@ -81,7 +73,7 @@ test("a publishing grant authorizes only the registered entity types it names", 
     reason: "ordinary RBAC grant",
   });
   const deps = { authorize: ordinaryAuthorize };
-  const authorize = withPublishTrustContentAuthorize({ res: publishingResponse(["post"]) as never, deps, typePermissions: new Map([
+  const authorize = withGrantContentAuthorize({ grant: publishingGrant({ entityTypes: ["post"] }), deps, typePermissions: new Map([
       ["post", ["content.post.write"]],
       ["media", ["content.media.write"]],
     ]) }).authorize;
@@ -105,7 +97,7 @@ test("a publishing grant authorizes only the registered entity types it names", 
 // says `form_definition`, and reading that refused every form on live (2026-09-26).
 test("a publishing grant answers by the publish-type stamp, and refuses what no registered type declares", async () => {
   const deps = { authorize: (async () => ({ allowed: true, reason: "ordinary RBAC grant" })) as Authorize };
-  const authorize = withPublishTrustContentAuthorize({ res: publishingResponse(["form"]) as never, deps, typePermissions: new Map([["form", ["admin.forms.manage"]]]) }).authorize!;
+  const authorize = withGrantContentAuthorize({ grant: publishingGrant({ entityTypes: ["form"] }), deps, typePermissions: new Map([["form", ["admin.forms.manage"]]]) }).authorize!;
 
   assert.deepEqual(await authorize({ permission: "admin.forms.manage", entityType: "form_definition", publishType: "form" }), {
     allowed: true,
@@ -127,16 +119,19 @@ test("a publishing grant answers by the publish-type stamp, and refuses what no 
 
 // F6 fix wave (L12 Stryker top-1, publish-trust-auth.ts:423): a raw backstop type is applied only when
 // the grant opts in with publish_content.backstop. Each case breaks exactly one clause of the allow.
-function grantResponse(capabilities: readonly string[], entityTypes: readonly string[]) {
-  return { locals: { publishTrust: { sourceInstallationId: "source-install", capabilities, entityTypes, generation: 1 } } };
+function publishingGrantWithCapabilities(
+  { capabilities, entityTypes }: Pick<PublishTrustContext, "capabilities" | "entityTypes">,
+  _optional: Record<string, never> = {},
+): PublishTrustContext {
+  return { sourceInstallationId: "source-install", capabilities, entityTypes, generation: 1 };
 }
 const RAW_TYPES = new Map([["raw-row", ["content.write"]], ["raw-file", ["media.write"]], ["post", ["content.write"]]]);
 const humanAuthorize: Authorize = async () => assert.fail("a publishing request must never reach the human authorize");
 
 for (const [entityType, permission] of [["raw-row", "content.write"], ["raw-file", "media.write"]] as const) {
   test(`${entityType}: allowed only with apply + backstop + the type named in the grant`, async () => {
-    const decide = (capabilities: readonly string[], entityTypes: readonly string[]) =>
-      withPublishTrustContentAuthorize({ res: grantResponse(capabilities, entityTypes) as never, deps: { authorize: humanAuthorize }, typePermissions: RAW_TYPES })
+    const decide = (capabilities: PublishTrustContext["capabilities"], entityTypes: readonly string[]) =>
+      withGrantContentAuthorize({ grant: publishingGrantWithCapabilities({ capabilities, entityTypes }), deps: { authorize: humanAuthorize }, typePermissions: RAW_TYPES })
         .authorize({ permission, publishType: entityType });
     assert.deepEqual(await decide(["publish_content.apply", "publish_content.backstop"], [entityType]),
       { allowed: true, reason: `granted by the publishing grant for '${entityType}'` });
@@ -148,8 +143,8 @@ for (const [entityType, permission] of [["raw-row", "content.write"], ["raw-file
 }
 
 test("an ordinary type needs no backstop opt-in, and a backstop opt-in never widens it to unnamed types", async () => {
-  const decide = (capabilities: readonly string[], entityTypes: readonly string[]) =>
-    withPublishTrustContentAuthorize({ res: grantResponse(capabilities, entityTypes) as never, deps: { authorize: humanAuthorize }, typePermissions: RAW_TYPES })
+  const decide = (capabilities: PublishTrustContext["capabilities"], entityTypes: readonly string[]) =>
+    withGrantContentAuthorize({ grant: publishingGrantWithCapabilities({ capabilities, entityTypes }), deps: { authorize: humanAuthorize }, typePermissions: RAW_TYPES })
       .authorize({ permission: "content.write", publishType: "post" });
   assert.deepEqual(await decide(["publish_content.apply"], ["post"]), { allowed: true, reason: "granted by the publishing grant for 'post'" });
   assert.equal((await decide(["publish_content.apply", "publish_content.backstop"], ["raw-row"])).allowed, false);

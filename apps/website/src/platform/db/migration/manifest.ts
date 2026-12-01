@@ -27,10 +27,8 @@
  *
  * Scope this round (per the dispatch brief): build the manifest and its migration-verification
  * consumer (`./verify.ts`, deleted 2026-10-03 with no production caller; see development/DELETED-CODE.md),
- * proven against a real local Postgres fixture (`__tests__/migration-manifest-postgres.test.ts`). `classifyPluginColumn` below is a generic
- * convention seam for a *future* Postgres DDL path for plugin-declared tables (`data-module.ts`
- * only targets SQLite today) — it is written and tested now so that path does not have to invent
- * its own semantic conventions later.
+ * proven against a real local Postgres fixture (`__tests__/migration-manifest-postgres.test.ts`).
+ * Plugin transfers read actual snapshot declarations through Jini's transfer catalogue.
  *
  * IMPORTANT — a decision landed underneath this manifest while it was being built, and this doc is
  * being honest about it rather than pretending the two still agree: `REVIEWED_INTEGER_ID_COLUMNS`
@@ -57,15 +55,14 @@
  * reseeding regardless of growth class or column width.
  *
  * What this manifest deliberately does NOT do:
- * - It is not a migration completeness signal. See `WATERMARK_IS_NOT_A_MIGRATION_BOUNDARY` below —
- *   Trap #1 from the handoff, re-derived here as executable documentation.
+ * - It is not a migration completeness signal: the opt-in write watermark does not stop ordinary
+ *   repository writes. A safe cutover requires write quiescence, not an unchanged watermark.
  * - It does not change the timestamp representation. Timestamps stay `text` ISO-8601 this round —
  *   see the timestamp representation note for why that is reversible only until a deadline, not indefinitely.
  * - It does not touch FTS5/search. See `DERIVED_OBJECTS` — search is rebuilt, never copied.
  */
 import { getTableConfig, type SQLiteColumn } from "drizzle-orm/sqlite-core";
 
-import type { ColumnDecl, ColumnType as PluginColumnType } from "@jini-ai/core/contracts/site/db-data-modules";
 import { topologicalTableCopyOrder, type TableCopyDependency } from "@jini-ai/db/transfer";
 import * as schema from "../schema.sqlite.js";
 
@@ -150,9 +147,9 @@ function coreColumnsOf(cfg: ReturnType<typeof getTableConfig>): readonly SQLiteC
 export type IdGrowthClass = "unbounded" | "bounded";
 
 /**
- * The safe-integer ceiling `PgBigInt53` columns are actually subject to, carried as data for the same
+ * The safe-integer ceiling `PgBigInt53` columns are actually subject to, documented for the same
  * reason the timestamp representation note below is: a fact someone must not have to remember from a handoff
- * document alone.
+ * document alone. The ceiling is Number.MAX_SAFE_INTEGER (2^53 - 1 = 9_007_199_254_740_991).
  *
  * `bigint(..., { mode: "number" })` (what every `SQLiteInteger` column generates as — see this
  * section's own note above and "GATE A" in migration-manifest.test.ts) routes every value through
@@ -171,18 +168,9 @@ export type IdGrowthClass = "unbounded" | "bounded";
  * — a rate this schema's actual write paths (gated mutations, one row per HTTP-triggered save) are
  * nowhere near — `2^53 / (1_000_000 * 86_400 * 365)` ≈ 285.6 years. That is not a proof the ceiling can
  * never matter; a future append-only table fed by a genuinely different growth mechanism (e.g. an
- * import job replaying an external system's own id space) must be re-evaluated against this constant
+ * import job replaying an external system's own id space) must be re-evaluated against this ceiling
  * explicitly, not assumed safe by association with the tables reviewed here.
  */
-export const PG_BIGINT53_SAFE_INTEGER_CEILING = {
-  representation: 'bigint(..., { mode: "number" }) — PgBigInt53, routes every read through Number(value)',
-  ceiling: Number.MAX_SAFE_INTEGER, // 2^53 - 1 = 9_007_199_254_740_991
-  yearsToExhaustAt1MPerSecond: Number.MAX_SAFE_INTEGER / (1_000_000 * 86_400 * 365),
-  doNotFixBySwitchingMode:
-    'mode: "bigint" would make Drizzle return a native BigInt instead of number for every one of these columns — ' +
-    "JSON.stringify throws on an un-replaced BigInt, and JS rejects mixed Number/BigInt arithmetic. Both are " +
-    "real breakage across the API layer, confirmed independently by two auditors, not a hypothetical risk.",
-} as const;
 
 export interface AutoIncrementReview {
   readonly growthClass: IdGrowthClass;
@@ -322,16 +310,6 @@ export const REVIEWED_INTEGER_ID_COLUMNS: Readonly<Record<string, AutoIncrementR
  * canonical `Z` before insert, because passing a validity check proves the value is a valid
  * instant, not that it will sort correctly next to the `Z`-form values already present.
  */
-export const TIMESTAMP_ORDERING_REQUIRES_CANONICAL_Z = {
-  hazard:
-    'a UTC-offset form ("+HH:MM"/"-HH:MM") and the "Z" form are both valid UTC-designated instants, ' +
-    "but they do not sort consistently against each other under the plain string collation this app's " +
-    "ORDER BY / .orderBy() calls use on these text columns.",
-  currentState: "not broken today — the app writes only toISOString() (always Z); zero non-Z values found live.",
-  requirement:
-    "any importer or migration path capable of introducing the offset form must normalize to canonical Z before " +
-    "insert. Accepting the offset form as valid is not a substitute for that normalization.",
-} as const;
 
 /** Matches this schema's timestamp naming convention: `*_at`, or the bare column literally named
  * `at` (`agent_tool_attempts.at`) — deliberately NOT `/_at$/` alone, which would miss the bare case,
@@ -562,61 +540,6 @@ export function collectIdentityColumns(): IdentityColumn[] {
   return out;
 }
 
-/**
- * Generates the `setval` statement that must run once, after a bulk copy that preserved the
- * source's original id values and before ANY ordinary insert happens against the target — otherwise
- * Postgres's identity sequence is still at its default starting position and the first ordinary
- * insert collides with (or silently duplicates ahead of) an id the copy already placed.
- *
- * Three cases, all proven live in migration-manifest-postgres.test.ts:
- * - Empty table: next `nextval()` must return `1`.
- * - `max(id) >= 1`: next `nextval()` must return `max(id) + 1` (the ordinary case).
- * - `max(id) < 1` (SQLite's `INTEGER PRIMARY KEY AUTOINCREMENT` accepts `0` and negative ids, unlike
- *   Postgres's default sequence, whose minimum value is `1`): next `nextval()` must STILL return `1`,
- *   the same as the empty-table case — NOT `max(id) + 1` (which `setval` would reject outright, since
- *   a value below the sequence's minimum is out of bounds) and NOT `2` (a fixed value that would be
- *   wrong for a table that, coincidentally, also has no positive ids yet needs headroom above 1).
- *   Copied rows keep their original non-positive ids untouched either way — only the sequence's
- *   future-allocation position changes, never a stored value.
- *
- * All three cases reduce to one `setval` call: `is_called` is true (allocate strictly above the
- * value passed) only when a real max exists and it is >= 1; otherwise the value passed is `1` and
- * `is_called` is false, so the 3-argument form's `is_called = false` semantics make the NEXT
- * `nextval()` return exactly that `1`, not `2` — the same mechanism the empty-table case already
- * relied on before this function handled non-positive ids too.
- */
-export function reseedSequenceSql({ sqlTableName, sqlColumnName }: { sqlTableName: string; sqlColumnName: string }, _optional: Record<string, never> = {}): string {
-  assertIdentifierFits({ identifier: sqlTableName, what: `table name` });
-  assertIdentifierFits({ identifier: sqlColumnName, what: `column name` });
-  const maxExpr = `(SELECT max(${sqlColumnName}) FROM ${sqlTableName})`;
-  // NULL (empty table) and any non-positive max both collapse to 0 here, so both take the same
-  // "start fresh at 1" path below — the sequence's minimum value is 1, so nothing lower is a legal
-  // setval() target regardless of which of those two cases produced it.
-  const effectiveMaxExpr = `COALESCE(${maxExpr}, 0)`;
-  return (
-    `SELECT setval(pg_get_serial_sequence('${sqlTableName}', '${sqlColumnName}'), ` +
-    `GREATEST(${effectiveMaxExpr}, 1), ${effectiveMaxExpr} >= 1);`
-  );
-}
-
-/**
- * The exact clause an INSERT-based bulk copier must add before any INSERT that names an explicit
- * value for a `generatedAlwaysAsIdentity` column (every column `collectIdentityColumns()` returns) —
- * without it, Postgres rejects the INSERT outright: `cannot insert a non-DEFAULT value into column
- * "id" ... Column "id" is an identity column defined as GENERATED ALWAYS`. Live-verified in
- * migration-manifest-postgres.test.ts.
- *
- * SCOPED TO INSERT-BASED COPIERS ONLY — this is the load-bearing half of this constant, not a
- * footnote. `COPY <table> (id, ...) FROM STDIN` needs NO override syntax at all: `COPY` has no
- * `OVERRIDING SYSTEM VALUE` clause to offer, and none is needed — it writes explicit identity-column
- * values without complaint, live-verified in the same test file. A copier built around `COPY` (the
- * textbook choice for a one-time bulk migration, and the more likely one) that "helpfully" prepends
- * this clause to a COPY statement gets a syntax error, not a safety improvement. Both paths are
- * proven side by side specifically so this asymmetry cannot be rediscovered the hard way by whoever
- * writes the actual copier.
- */
-export const IDENTITY_COLUMN_INSERT_OVERRIDE = "OVERRIDING SYSTEM VALUE" as const;
-
 // ---------------------------------------------------------------------------
 // 4b. Copy ordering — a topological order derived from the FK graph, so a copier does not have to
 // invent one
@@ -677,167 +600,17 @@ export function computeCoreTableCopyOrder(): string[] {
 }
 
 // ---------------------------------------------------------------------------
-// 6. Plugin-declared tables — generic conventions for a future Postgres DDL path
-// ---------------------------------------------------------------------------
-
-export type PluginSemanticColumnClass =
-  | { readonly kind: "identity-int"; readonly note: string }
-  | { readonly kind: "plain-integer" }
-  | { readonly kind: "json-text" }
-  | { readonly kind: "utc-timestamp-text" }
-  | { readonly kind: "plain-text" }
-  | { readonly kind: "real" }
-  | { readonly kind: "blob" };
-
-/**
- * Classifies a plugin-declared column (`data-module.ts`'s `ColumnDecl`) using the same naming
- * conventions as the core schema, so a future Postgres `declareDataModule()` counterpart does not
- * have to invent its own semantic rules from scratch.
- *
- * `ColumnDecl` has no `autoIncrement` field at all (unlike core `schema.sqlite.ts`'s Drizzle columns) —
- * `columnSql()` in data-module.ts never emits the `AUTOINCREMENT` keyword, only bare `PRIMARY KEY`
- * (data-module.ts:420-422). SQLite's `INTEGER PRIMARY KEY` is a rowid alias that behaves as an
- * implicit autoincrementing identity even without the keyword, so every `{type:"INTEGER",
- * primaryKey:true}` plugin column needs the identical reseed-after-copy treatment as a core
- * autoincrement column — it is flagged unconditionally, with no manual per-table review, since
- * `ColumnDecl` exposes no signal this function could review against.
- *
- * Deliberately NOT classified bigint-vs-int4: unlike `REVIEWED_INTEGER_ID_COLUMNS` above, no
- * per-plugin-table volume review has happened, and this manifest has no visibility into what a
- * third-party plugin's table is actually used for. A future Postgres plugin-table DDL path must
- * make that call explicitly (e.g. its own reviewed registry, keyed by `p_{pluginId}__{table}`)
- * before it can claim the coverage this manifest gives the core schema — silently defaulting either
- * way here would misrepresent that review as having happened.
- */
-export function classifyPluginColumn(decl: ColumnDecl, _optional: Record<string, never> = {}): PluginSemanticColumnClass {
-  const type: PluginColumnType = decl.type;
-  switch (type) {
-    case "INTEGER":
-      if (decl.primaryKey) {
-        return {
-          kind: "identity-int",
-          note:
-            "SQLite INTEGER PRIMARY KEY is an implicit rowid-alias identity even without AUTOINCREMENT — needs " +
-            "sequence reseed after a copy that preserves original ids, same as a core autoincrement column. No " +
-            "bigint-vs-int4 policy exists yet for plugin tables; a Postgres DDL path for them must decide this " +
-            "explicitly per table before this manifest's coverage can be said to extend to plugin data.",
-        };
-      }
-      return { kind: "plain-integer" };
-    case "TEXT":
-      if (isJsonColumnName({ sqlColumnName: decl.name })) return { kind: "json-text" };
-      if (isTimestampColumnName({ sqlColumnName: decl.name })) return { kind: "utc-timestamp-text" };
-      return { kind: "plain-text" };
-    case "REAL":
-      return { kind: "real" };
-    case "BLOB":
-      return { kind: "blob" };
-    default: {
-      const exhaustive: never = type;
-      throw new Error(`unmapped plugin column type "${String(exhaustive)}"`);
-    }
-  }
-}
-
-// ---------------------------------------------------------------------------
 // 7. Derived objects needing rebuild (never copied as rows)
 // ---------------------------------------------------------------------------
 
 export interface DerivedObject {
   readonly name: string;
   readonly kind: "fts5-virtual-table" | "fts5-content-table";
-  readonly sourceOfTruth: string;
-  readonly copyPolicy: "never-copy-rows";
-  readonly rebuildStrategy: string;
 }
 
-/**
- * Objects that a row-by-row copier must skip entirely and a migration runner must schedule a
- * rebuild step for afterward — copying their rows across dialects is either meaningless (a
- * different index structure entirely) or actively dangerous (silently perpetuating a stale index
- * that looks present but was never built the Postgres way).
- *
- * TWO objects here, not one, and the split matters — see `src/platform/db/drizzle/0022_posts_fts_search_index.sql`'s
- * own doc for the full account. `post_search_fts` is the FTS5 virtual table itself, but it does not
- * index `posts` directly: `post_search_document` is an intermediate ORDINARY table (real rows:
- * `post_id`, `title`, `slug`, `body_text`) that the FTS5 index runs in external-content mode against.
- * Both are raw-SQL objects with no `sqliteTable` declaration, so both are equally invisible to
- * `generate-postgres-schema.ts` and to this manifest's own classifier — omitting either one from this
- * list would silently understate what a migration runner has to account for.
- */
+// Both are derived from posts: extractPostPlainText builds the ordinary document table, then
+// triggers sync its FTS5 index. Skip both during transfer; rebuild search from canonical posts.
 export const DERIVED_OBJECTS: readonly DerivedObject[] = [
-  {
-    name: "post_search_document",
-    kind: "fts5-content-table",
-    sourceOfTruth: "posts (title, slug, body_json) via features/post/search.ts's extractPostPlainText()",
-    copyPolicy: "never-copy-rows",
-    rebuildStrategy:
-      "An ORDINARY table, not a virtual one — but still fully derived, not authored: every row is a " +
-      "TypeScript-computed projection of the matching posts row (extractPostPlainText() walks body_json's " +
-      "TipTap/ProseMirror node tree; that walk is not expressible in SQL, see " +
-      "apps/website/src/platform/db/drizzle/0022_posts_fts_search_index.sql's own doc). Copying its rows would also carry over a " +
-      "SQLite-specific coupling that has no Postgres equivalent: the FTS5 index syncs via " +
-      "`content_rowid='rowid'`, SQLite's own implicit rowid, which Postgres has no matching concept of. " +
-      "Rebuild by re-running extractPostPlainText() against the already-copied `posts` rows — the same " +
-      "single path that produces this table's contents today — never by copying this table's own rows.",
-  },
-  {
-    name: "post_search_fts",
-    kind: "fts5-virtual-table",
-    sourceOfTruth: "post_search_document (FTS5 external-content index, content='post_search_document')",
-    copyPolicy: "never-copy-rows",
-    rebuildStrategy:
-      "Rebuild via Postgres tsvector + GIN from canonical post data after the row copy completes — NOT a single " +
-      "SQL projection straight off posts: the real chain is posts.body_json -> (TypeScript) " +
-      "extractPostPlainText() -> post_search_document (see that object's own entry above) -> three AFTER " +
-      "INSERT/UPDATE/DELETE triggers (post_search_document_ai/ad/au) keeping this FTS5 index incrementally in " +
-      "sync, none of which have any Drizzle representation. It is a raw-SQL SQLite virtual table " +
-      "(src/platform/db/drizzle/0022_posts_fts_search_index.sql) with three sync triggers, not a `sqliteTable` " +
-      "declaration — invisible to schema generation by construction (see generate-postgres-schema.ts's own doc) " +
-      "and to this manifest's classifier for the same reason. Matches the handoff's endorsed roadmap item #5: " +
-      "'Add Postgres search last, rebuilt from canonical post data, never copied.'",
-  },
+  { name: "post_search_document", kind: "fts5-content-table" },
+  { name: "post_search_fts", kind: "fts5-virtual-table" },
 ];
-
-// ---------------------------------------------------------------------------
-// Boundary guard — Trap #1, re-derived here as executable documentation
-// ---------------------------------------------------------------------------
-
-/**
- * NOT a migration completeness boundary. Exported and named specifically so a future migration
- * runner reaching for "how do I know the copy is caught up" trips over this doc comment instead of
- * silently wiring the watermark in as one.
- *
- * `database_write_watermark` (src/contracts/core/gated-mutations/watermark.ts) is OPT-IN: ordinary post
- * save/delete paths never advance it, and the in-process operation lock (operation-lock.ts) does not
- * stop ordinary repository writes either. A copier that treats "watermark unchanged since bulk copy
- * started" as "nothing written since" WILL silently lose a post edited between bulk copy and
- * cutover. This is Trap #1 from the 2026-08-12 postgres-foundation handoff. Building genuine write
- * quiescence is explicitly ranked step 2 of that handoff, not this manifest's job — this manifest
- * exposes no "am I caught up" signal of any kind, on purpose.
- */
-export const WATERMARK_IS_NOT_A_MIGRATION_BOUNDARY = true as const;
-
-// ---------------------------------------------------------------------------
-// Shared identifier-length guard
-// ---------------------------------------------------------------------------
-
-const MAX_IDENTIFIER_BYTES = 63;
-
-/**
- * PostgreSQL's `NAMEDATALEN - 1` identifier ceiling. `@jini-ai/db/data-modules` already
- * enforces this same measured rule for plugin DDL identifiers (its own `assertIdentifierFits`,
- * module-private, longest live identifier measured at 42 bytes) — that function is not exported, so
- * this manifest carries its own copy of the identical rule rather than reaching across a deliberately
- * private module boundary, so migration/copy tooling gets the same guard data-module.ts's DDL path
- * already relies on. Rejects rather than truncates: PostgreSQL truncates an over-long identifier
- * SILENTLY, which is a worse failure than a loud one at declare/copy time.
- */
-export function assertIdentifierFits({ identifier, what }: { identifier: string; what: string }, _optional: Record<string, never> = {}): void {
-  const bytes = Buffer.byteLength(identifier, "utf8");
-  if (bytes <= MAX_IDENTIFIER_BYTES) return;
-  throw new Error(
-    `${what} "${identifier}" is ${bytes} bytes, exceeding PostgreSQL's ${MAX_IDENTIFIER_BYTES}-byte NAMEDATALEN-1 ` +
-      `limit. PostgreSQL truncates over-long identifiers silently rather than rejecting them.`
-  );
-}

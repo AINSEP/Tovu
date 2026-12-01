@@ -1,11 +1,11 @@
 import { buildAssistantFilesystemNotices } from "../assistant-filesystem-notices.js";
-import { assistantCliPermissions } from "@tovu/contracts/assistant-native-fallbacks";
+import { assistantCliPermissions, ASSISTANT_DISALLOWED_TOOLS } from "@tovu/contracts/assistant-native-fallbacks";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import test, { describe } from "node:test";
 import { getAgentDef } from "@jini-ai/agent-runtime";
-import { ASSISTANT_DISALLOWED_TOOLS, ASSISTANT_SETTING_SOURCES, buildAssistantSubagentsOverlay, buildBaseSystemOverlay } from "../assistant-system-overlay.js";
+import { ASSISTANT_SETTING_SOURCES, buildAssistantSubagentsOverlay, buildBaseSystemOverlay } from "../assistant-system-overlay.js";
 import { captureDaemonRun, statementsFor, evaluateDaemonStatements, daemonInitializer, evaluateDaemonExpression } from "./helpers/daemon-source.js";
 import { AsyncResource, AsyncLocalStorage } from "node:async_hooks";
 import ts from "typescript";
@@ -32,11 +32,11 @@ const DAEMON_ENTRY_SOURCE = readFileSync(path.join(import.meta.dirname, "../agen
 describe("Finding 2 wiring — the spawned assistant's tool grant is actually restricted, not just prompted", () => {
   // The launch reads the resolver from its ports; createRunStartHandler (agent-daemon-run-start.ts)
   // imports the shared one and installs it as the port's default.
-  test("imports the shared tool policy resolver from assistant-system-overlay.ts", () => {
+  test("imports the shared tool policy resolver from the product contract", () => {
     const runStartSource = readFileSync(path.join(import.meta.dirname, "../agent-daemon-run-start.ts"), "utf8");
     assert.match(
       runStartSource,
-      /import\s*\{[^}]*resolveAssistantDisallowedTools[^}]*\}\s*from\s*["'][^"']*assistant-system-overlay(\.js)?["']/,
+      /import\s*\{[^}]*resolveAssistantDisallowedTools[^}]*\}\s*from\s*["'][^"']*@tovu\/contracts\/assistant-native-fallbacks["']/,
       "agent-daemon-run-start.ts must import the shared resolver, not hardcode a second copy of the list",
     );
     const handler = runStartSource.slice(runStartSource.indexOf("export function createRunStartHandler("));

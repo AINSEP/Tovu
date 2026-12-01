@@ -1,3 +1,4 @@
+import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { presentationGetRoute, type PresentationResponseFields } from "@jini-ai/cms/admin-http/routes/presentation/get";
 import { themeRescanRoute } from "@jini-ai/cms/admin-http/routes/presentation/rescan-themes";
 import { presentationPatchRoute, type PresentationPatchResponseFields } from "@jini-ai/cms/admin-http/routes/presentation/patch";
@@ -10,11 +11,10 @@ import type { HeadlessThemeSummary } from "@jini-ai/core/contracts/headless/cont
 import { duplicateThemeIds, findStoredTheme, rescanThemes, ThemeStylingRequiredError, validThemeIds, writableThemeIds } from "#src/features/theme/index";
 import { themeCardPreviewUrl } from "#src/features/theme/theme-preview-image";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { toAdminPresentationResponse } from "@jini-ai/cms/admin-http/http/presentation";
 import type { ContentRouteDeps, ContentRouteRegistrar } from "./content.js";
 import { registerAdminThemePreviewRoute } from "#src/server/inbound/admin-http/routes/themes/preview";
-import { themePreviewServiceForHost } from "#src/server/runtime/lifecycle/theme-preview-host";
+import { themePreviewServiceForHost } from "#src/server/runtime/lifecycle/site-preview-host";
 
 /**
  * @file The `presentation` admin registrars (RT-K1-adm-presentation-1).
@@ -31,18 +31,6 @@ import { themePreviewServiceForHost } from "#src/server/runtime/lifecycle/theme-
  * keeps that with `failureCopy: "operation"`.
  */
 
-/** The two port fields every presentation mount passes. `authorize` is read per request, as the
- *  hand-written routes read `deps.authorize`, so a later reassignment of it is still honoured. */
-function presentationPortDeps({ deps }: { deps: ContentRouteDeps }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps {
-  return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
-}
-
-/** Both routes asked `theme.set` through `authorizeDirectOrRespond` (never the publishing-credential
- *  override), so both mount `"direct"`, each with its own `sendAdminFailure` operation. */
-function mountOptions(operation: string) {
-  return { authorization: "direct" as const, failure: { operation, code: "INTERNAL_ERROR" } };
-}
-
 /** The card list's tier/apiVersion are copied verbatim from `DiscoveredTheme.manifest`, whose
  *  `ThemeTier` the wire's `HeadlessThemeTier` mirrors in lockstep; the spec only sees them as strings. */
 function presentationResponse(fields: PresentationResponseFields) {
@@ -52,7 +40,7 @@ function presentationResponse(fields: PresentationResponseFields) {
 /** The GET's host collaborators, each bound to this request's `deps`. */
 function presentationGetDeps({ deps }: { deps: ContentRouteDeps }, _optional: Record<string, never> = {}) {
   return {
-    ...presentationPortDeps({ deps }),
+    ...adminRoutePortDeps({ deps }),
     presentationRepo: deps.presentationRepo,
     themes: () => deps.themes,
     catalogThemeIds: () => validThemeIds({ themes: deps.themes }),
@@ -74,24 +62,24 @@ function presentationGetDeps({ deps }: { deps: ContentRouteDeps }, _optional: Re
  */
 export const registerAdminPresentationGetRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   registerAdminThemePreviewRoute({ errors, app, deps });
-  mountAdminJsonRoute({ errors, app, spec: presentationGetRoute, deps: presentationGetDeps({ deps }) }, mountOptions("routes/presentation/get"));
+  mountAdminJsonRoute({ errors, app, spec: presentationGetRoute, deps: presentationGetDeps({ deps }) }, adminRouteMountOptions({ operation: "routes/presentation/get", authorization: "direct" }));
 };
 
 /** POST themes/rescan — re-runs discovery against the same themes root the host discovered from. */
 export const registerAdminThemeRescanRoute: ContentRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const rescanDeps = {
-    ...presentationPortDeps({ deps }),
+    ...adminRoutePortDeps({ deps }),
     rescanThemes: () => rescanThemes({ themes: deps.themes, dir: deps.themesDir }),
     catalogThemeIds: () => validThemeIds({ themes: deps.themes }),
     duplicateThemeIds: () => duplicateThemeIds({ themes: deps.themes }),
   };
-  mountAdminJsonRoute({ errors, app, spec: themeRescanRoute, deps: rescanDeps }, mountOptions("routes/presentation/rescan-themes"));
+  mountAdminJsonRoute({ errors, app, spec: themeRescanRoute, deps: rescanDeps }, adminRouteMountOptions({ operation: "routes/presentation/rescan-themes", authorization: "direct" }));
 };
 
 /** The PATCH's host collaborators, each bound to this request's `deps` (tests reassign fields). */
 function presentationPatchDeps({ deps }: { deps: ContentRouteDeps }, _optional: Record<string, never> = {}) {
   return {
-    ...presentationPortDeps({ deps }),
+    ...adminRoutePortDeps({ deps }),
     setActiveTheme: ({ activeThemeId, actorId }: { activeThemeId: string; actorId: string }) => setActiveTheme({
       deps: {
         repo: deps.presentationRepo, tracker: deps.tracker, clock: deps.clock,

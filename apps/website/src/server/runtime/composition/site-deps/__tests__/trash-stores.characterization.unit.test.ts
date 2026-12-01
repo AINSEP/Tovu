@@ -19,12 +19,12 @@ test("B08: the call keeps the moved statements' place in composeSiteServicesPhas
   const body = bodyOf(parse(DEPS), "composeSiteServicesPhase");
   const at = body.findIndex((s) => ts.isVariableStatement(s) && s.declarationList.declarations.some((d) => d.initializer && ts.isCallExpression(d.initializer) && d.initializer.expression.getText() === "composeTrashStores"));
   assert.ok(at > 0, "slice call missing");
-  assert.ok(firstLine(body[at - 1]).startsWith("const { outbox, bus, devCapabilityScheme, originReady, originRegistry, redirectRepo, redirectHitSink, assetRenditionRepo } = composeEventsOrigin("));
+  assert.ok(firstLine(body[at - 1]).startsWith("const { entryRepo, sqliteEntryTermRepo, taxonomyRepo, termRepo, taxonomyRevisionRepo, stampWatermark, widgetBindingRepo, entryRefsRepo, formDefinitionRepo } = composeContentRepos("));
 });
 
 test("B08: the moved statements keep their order", () => {
   const declared = bodyOf(parse(SLICE), "composeTrashStores").flatMap((s) => ts.isVariableStatement(s) ? s.declarationList.declarations.filter((d) => d.initializer?.getText() !== "required").map((d) => d.name.getText().replace(/\s+/g, " ")) : []);
-  assert.deepEqual(declared, ["trashRegistry","sqliteTrashDb","trashRepo","taxonomyFollowUpTermRepo","taxonomyFollowUpRevisions","taxonomyFollowUpOutbox","formDeliveryRepo"]);
+  assert.deepEqual(declared, ["trashRegistry","trashRepo","taxonomyFollowUpOutbox","formDeliveryRepo"]);
 });
 
 test("B08: later-built inputs are only read lazily", () => {

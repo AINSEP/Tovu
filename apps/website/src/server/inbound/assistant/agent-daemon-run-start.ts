@@ -1,14 +1,13 @@
 import { createRunActiveContextStore } from "@jini-ai/daemon/http";
-import type { RoutineRunMarker } from "@tovu/contracts/routines";
 import { resolveSessionBinding as bindRunSession, subscribeRunSession, type RunSessionBinding } from "./agent-daemon-run-session.js";
 import { createRunToolChoice } from "./agent-daemon-run-tool-access.js";
-import { createRunLaunch } from "./agent-daemon-run-launch.js";
+import { launchAgentRun } from "./agent-daemon-run-launch.js";
 import type { AgentDaemonCoreDeps } from "../../runtime/composition/agent-daemon-core-deps.js";
-import { createAttachmentRunFieldsResolver, type AttachmentRunFields } from "./agent-daemon-scope-attachments.js";
+import { type createAttachmentRunFieldsResolver, type AttachmentRunFields } from "./agent-daemon-scope-attachments.js";
 import { readAssistantRunToolPolicy } from "./assistant-run-tool-policy.js";
 import { requestAssistantToolConsent } from "./assistant-tool-consent.js";
 import { type ChatSettingsSnapshot } from "@jini-ai/daemon/chat-settings";
-import { admittedToolSources, type ToolAccessRun, createAgentExecutor } from "@jini-ai/daemon";
+import { DEFAULT_TERMINAL_RETENTION_MS, admittedToolSources, type ToolAccessRun, createAgentExecutor } from "@jini-ai/daemon";
 import { createDaemonSiteTools } from "./agent-daemon-site-tools.js";
 import { createAgentDaemonIdlePark } from "./agent-daemon-idle-park.js";
 import { installOwnedJsonAgent } from "@jini-ai/mcp";
@@ -23,6 +22,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { type Principal } from "@jini-ai/core";
 import { traceRunLifecycle } from "./run-lifecycle-tracing.js";
+import type { AgentExecutorRuntimePorts } from "@jini-ai/daemon/ports/runtime";
 import type { AgentRuntimePort } from "@jini-ai/daemon/ports/agent-runtime";
 import { createAgentSelectionResolver, createNativeAgentRuntime } from "@jini-ai/agent-runtime";
 import { createFrontendControl } from "@jini-ai/daemon/http";
@@ -32,7 +32,8 @@ import { assemblePromptWithPluginPrefix } from "./plugin-prompt-assembly.js";
 import { AGENT_PLUGIN_DISCOVERY_POINTER, buildPluginPromptVariants, type PluginPromptVariant } from "./agent-plugin-prompt-variants.js";
 import type { AgentPluginGuidanceOffer } from "@jini-ai/core/contracts/site/daemon";
 import { buildCapabilityManifestPrefix, resolveCapabilityManifestArm } from "./capability-manifest-prefix.js";
-import { resolveAssistantDisallowedTools, resolveAssistantRunSettings } from "./assistant-system-overlay.js";
+import { resolveAssistantRunSettings } from "./assistant-system-overlay.js";
+import { resolveAssistantDisallowedTools } from "@tovu/contracts/assistant-native-fallbacks";
 import { createAssistantChromeProbe, type AssistantRuntimeGuidanceInput } from "./assistant-runtime-guidance.js";
 import { getCustomFsRoot } from "@jini-ai/cms/fs-files/custom-root-store";
 import { createAssistantAgentInventory } from "#src/assistant/agents";
@@ -42,7 +43,7 @@ import { createCustomInstructionsCache } from "@jini-ai/agent-runtime/custom-ins
 import { createRunOwnerRegistry, createRunScopedCredentials } from "#src/assistant/daemon-access";
 import { resolveMcpJsonInjection } from "#src/assistant/mcp-injection";
 import { parseRunStartContextRef } from "#src/assistant/run-start-context";
-import { buildPageContextPromptBlock, type RunPageContext } from "#src/assistant/run-page-context";
+import { buildPageContextPromptBlock } from "#src/assistant/run-page-context";
 import { subagentDispatchPrefix } from "./subagent-dispatch-marker.js";
 import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import { createEarlySessionCapture } from "./early-run-session.js";
@@ -67,7 +68,7 @@ export type RunStartRequired = {
     runCredentials: ReturnType<typeof createRunScopedCredentials>; conversationStartLock: ReturnType<typeof createConversationStartLock>;
     ownerRetentionTimers: Set<ReturnType<typeof setTimeout>>;
   };
-  siteId: string; env: NodeJS.ProcessEnv; routeDeps: AgentDaemonCoreDeps;
+  env: NodeJS.ProcessEnv; routeDeps: AgentDaemonCoreDeps;
   siteTools: ReturnType<typeof createDaemonSiteTools>; agentExecutor: Pick<ReturnType<typeof createAgentExecutor>, 'run'>;
   /** The bound agent runtime's startup-failure formatter (daemon R8b: `failRunBeforeStart` with a startup exception needs it). */
   startupMessage: AgentRuntimePort['failures']['startupMessage'];
@@ -88,11 +89,12 @@ export type RunStartRequired = {
   assistantNativeToolsContext: AsyncLocalStorage<boolean>;
   assistantRuntimeGuidanceContext: AsyncLocalStorage<AssistantRuntimeGuidanceInput>;
   getAttachmentStore: () => AttachmentStore | undefined; isDisposed: () => boolean;
+  resolveAttachmentRunFields: ReturnType<typeof createAttachmentRunFieldsResolver>;
+  files: Pick<AgentExecutorRuntimePorts, "fileLock" | "writer">;
 };
 export type RunStartOptional = {
   browserLease?: ExclusiveRunLease; platform?: NodeJS.Platform; console?: Pick<Console, 'error' | 'warn' | 'log'>;
   setTimeout?: typeof setTimeout; ownerRetentionMs?: number; stoppingRunWaitMs?: number; concurrentRunRefusalMessage?: string;
-  resolveAttachmentRunFields?: ReturnType<typeof createAttachmentRunFieldsResolver>;
   failRunBeforeStart?: typeof failRunBeforeStart;
   waitForStoppingRuns?: typeof waitForStoppingRuns;
   extractSessionRefFromEndEvent?: typeof extractSessionRefFromEndEvent;
@@ -123,11 +125,8 @@ export type RunPorts = RunStartPorts & NonNullable<ReturnType<typeof decodeRunSt
 export function createRunStartHandler(required: RunStartRequired, optional: RunStartOptional = {}): RunStartHandler {
   const ports: RunStartPorts = { ...required,
     failRunBeforeStart, waitForStoppingRuns, extractSessionRefFromEndEvent, shouldClearSessionOnFailedResume, agentCarriesOwnMemory, createToolGapCollector, resolveHostSignals, readLoginShellEnvironment, requestAssistantToolConsent, ensureJsonAgentInstall: installOwnedJsonAgent, readAssistantRunToolPolicy, randomUUID, homedir, existsSync, getCustomFsRoot, parseRunStartContextRef, buildPageContextPromptBlock, wouldForcedColdStartLoseConversationContext, resolveAssistantDisallowedTools, resolveAssistantRunSettings,
-    resolveAttachmentRunFields: createAttachmentRunFieldsResolver({ getAttachmentStore: required.getAttachmentStore,
-      routeDeps: required.routeDeps, stagedAttachmentCleanupByRunId: required.state.stagedAttachmentCleanupByRunId,
-      defaultAgentId: 'claude', getAgentDef: required.getAgentDef }),
     console: globalThis.console, setTimeout: globalThis.setTimeout, platform: process.platform,
-    ownerRetentionMs: 24 * 60 * 60 * 1000, stoppingRunWaitMs: STOPPING_RUN_WAIT_MS, concurrentRunRefusalMessage: CONCURRENT_RUN_REFUSAL_MESSAGE,
+    ownerRetentionMs: DEFAULT_TERMINAL_RETENTION_MS, stoppingRunWaitMs: STOPPING_RUN_WAIT_MS, concurrentRunRefusalMessage: CONCURRENT_RUN_REFUSAL_MESSAGE,
     ...optional,
   };
   return onStarted.bind(undefined, ports);
@@ -203,54 +202,29 @@ function noteFullRunInput({ routeDeps, tracing, runId, input }: Pick<RunStartReq
 
 function decodeRunStart(ports: RunStartPorts, { request, run, runLifecycle }: { request: OnStartedContext["request"]; run: Pick<OnStartedContext["run"], "id">; runLifecycle: OnStartedContext["lifecycle"] }) {
   const { routeDeps, tracing, parseRunStartContextRef, failRunBeforeStart, console } = ports;
-  let prompt: string;
-  let coldStartContext: string | undefined;
-  let principal: Principal;
-  let attachmentIds: readonly string[] = [];
-  let pluginRefIds: readonly string[] = [];
-  let model: string | undefined;
-  let reasoning: string | undefined;
-  let conversationId: string | undefined;
-  let pageContext: RunPageContext | undefined;
-  let durableMessageId: string | undefined;
-  let recoveryMode: "native" | "reconstruction" | undefined;
-  let recoverySessionId: string | undefined;
-  let routine: RoutineRunMarker | undefined;
   try {
     // `frontendBindToken` also rides in this envelope but is deliberately not read here —
     // `createFrontendControl`'s own `resolveBindToken` above owns that field, so there is exactly
     // one place that decides which tab a run may drive.
-    const decoded = parseRunStartContextRef({ contextRef: request.contextRef });
-    coldStartContext = decoded.coldStartContext;
-    prompt = decoded.prompt;
+    const { prompt, coldStartContext, principalId, attachmentIds, pluginRefIds, model, reasoning,
+      conversationId, pageContext, assistantMessageId: durableMessageId, recoveryMode, recoverySessionId, routine } =
+      parseRunStartContextRef({ contextRef: request.contextRef });
     noteFullRunInput({ routeDeps, tracing, runId: run.id, input: prompt });
-    principal = Object.freeze({ id: decoded.principalId });
-    attachmentIds = decoded.attachmentIds;
-    pluginRefIds = decoded.pluginRefIds;
-    model = decoded.model;
-    reasoning = decoded.reasoning;
-    conversationId = decoded.conversationId;
-    pageContext = decoded.pageContext;
-    durableMessageId = decoded.assistantMessageId;
-    recoveryMode = decoded.recoveryMode;
-    recoverySessionId = decoded.recoverySessionId;
-    routine = decoded.routine;
+    const principal = Object.freeze({ id: principalId });
+    return { prompt, coldStartContext, principal, attachmentIds, pluginRefIds, model, reasoning, conversationId, pageContext, durableMessageId, recoveryMode, recoverySessionId, routine };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     void failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: "The assistant could not start: the request was malformed." }, {});
     console.error(`[agent-daemon] run ${run.id}: malformed contextRef`, message);
     return null;
   }
-
-  return { prompt, coldStartContext, principal, attachmentIds, pluginRefIds, model, reasoning, conversationId, pageContext, durableMessageId, recoveryMode, recoverySessionId, routine };
 }
 
 function registerLiveRun(ports: RunPorts, _optional = {}) {
-  const { siteId, run, runLifecycle, principal, pluginRefIds, attachmentIds, durableMessageId, conversationId, pageContext, routeDeps, runActiveContexts } = ports;
+  const { run, runLifecycle, principal, pluginRefIds, attachmentIds, durableMessageId, conversationId, pageContext, routeDeps, runActiveContexts } = ports;
   const { principalByRunId, toolAccessRuns, messageAttachmentRefsByRunId, durableMessageIdsByRunId, runOwners, liveRunTracker } = ports.state;
   const { agentId } = ports.runState;
-  const identity = Object.freeze({ siteId, runId: run.id, principal });
-  principalByRunId.set(identity.runId, identity.principal);
+  principalByRunId.set(run.id, principal);
   toolAccessRuns.set(run.id, { runId: run.id, agentId, pluginIds: pluginRefIds });
   messageAttachmentRefsByRunId.set(run.id, attachmentIds);
   if (durableMessageId !== undefined) durableMessageIdsByRunId.set(run.id, durableMessageId);
@@ -324,7 +298,6 @@ async function prepareRun(ports: RunPorts, _optional = {}) {
   let { agentId } = ports.runState;
   const { prepareRunToolAccess } = createRunToolChoice(ports);
   const resolveSessionBinding = bindRunSession.bind(undefined, ports);
-  const { launchAgentRun } = createRunLaunch(ports);
   // One generic preparation turns every claimed file into image pixels or a file notice.
   // Runtime wire adapters decide how to carry those pixels; the CMS adapter owns authorization.
   ports.runState.startupStage = 'attachment preparation';
@@ -364,7 +337,7 @@ if (!(await durableAttemptStillOwnsAnswer(ports, {}))) {
   await failRunBeforeStart({ lifecycle: runLifecycle, runId: run.id, message: "This execution attempt no longer owns the answer." }, {}); return;
 }
 ports.runState.startupStage = 'CLI launch';
-await launchAgentRun({ sessionBinding, attachmentRunFields, pluginIds: pluginPreparation.pluginIds }, {});
+await launchAgentRun({ ...ports, sessionBinding, attachmentRunFields, pluginIds: pluginPreparation.pluginIds }, {});
 }
 
 function assembleRunPrompt(ports: RunPorts & { sessionBinding: RunSessionBinding; attachmentRunFields: AttachmentRunFields; pluginPreparation: { refusalPrefix: string; offer?: AgentPluginGuidanceOffer | null }; pluginPromptPrefix: string }, _optional = {}) {
@@ -429,7 +402,7 @@ async function prepareSitePlugins(ports: RunPorts, { agentId }: { agentId: strin
  * newer attempt may have taken over while this run was preparing. A non-durable run always does. */
 async function durableAttemptStillOwnsAnswer(ports: RunPorts, _optional = {}): Promise<boolean> {
   const { durableMessageId, routeDeps, run } = ports;
-  if (!durableMessageId || !routeDeps.chatRunLedger.durable) return true;
+  if (!durableMessageId) return true;
   const attempt = await routeDeps.chatRunLedger.durable.find({ runId: run.id }, {});
   return durableAttemptOwnsAnswer({ attempt }, {});
 }

@@ -15,7 +15,6 @@ import { asyncRoute } from "../../../../../platform/express/async-route.js";
 /** Narrow structural port; no credential, provider or ledger mutation capability crosses HTTP. */
 export interface CommerceHttpPort {
   forRequest?(): CommerceHttpPort;
-  status(): Promise<{ active: boolean; ready: boolean; reason: string | null }>;
   activate(): Promise<{ active: boolean; ready: boolean; reason: string | null }>;
   checkoutOrigin(): Promise<string | null>;
   createOrder(input: { memberId: string; priceId: string; quantity?: number }): Promise<unknown>;

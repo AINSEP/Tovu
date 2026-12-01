@@ -1,3 +1,5 @@
+import { escapeHtml } from "@jini-ai/core/text";
+import { THEME_CATALOG_DIR } from "@jini-ai/cms/themes/layout";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -14,12 +16,8 @@ export function seedStarterTitle(
   { themesDir, siteName }: { themesDir: string; siteName: string },
   _optional: Record<string, never> = {},
 ): void {
-  const escaped = siteName.replace(/[&<>"']/g, (character) => {
-    const replacement = ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character];
-    if (replacement === undefined) throw new Error("starter title has no HTML escape for a matched character");
-    return replacement;
-  });
-  for (const prefix of ["", "__original-themes__"]) {
+  const escaped = escapeHtml({ text: siteName });
+  for (const prefix of ["", THEME_CATALOG_DIR]) {
     const starterDir = join(themesDir, prefix, "static", "tovu-starter");
     for (const relativePath of STARTER_HTML) {
       const file = join(starterDir, relativePath);

@@ -204,6 +204,28 @@ test("trash response preserves the marker port's exact version, including null",
   }
 });
 
+// Retired widget-helper assertions live on the mounted read route, including its direct authorizer.
+test("regions list preserves widget read scope and refuses before reading bindings", async () => {
+  let allowed = true;
+  let reads = 0;
+  const requests: unknown[] = [];
+  const { deps, invoke } = harness({ authorize: async (input: unknown) => {
+    requests.push(input);
+    return { allowed, reason: "no_grant" };
+  } });
+  const list = deps.widgetBindingRepo.listByWorkspace.bind(deps.widgetBindingRepo);
+  deps.widgetBindingRepo.listByWorkspace = async input => { reads++; return list(input); };
+  assert.deepEqual(await invoke("get", "/regions"), { statusCode: 200, jsonBody: { regions: [] } });
+  assert.equal(reads, 1);
+  allowed = false;
+  assert.deepEqual(await invoke("get", "/regions"), { statusCode: 403, jsonBody: {
+    error: "principal 'principal-7' is not authorized for 'widgets.read' (no_grant)", code: "FORBIDDEN",
+    details: { permission: "widgets.read", reason: "no_grant" },
+  } });
+  assert.equal(reads, 1, "a refused request never reaches the repository");
+  assert.deepEqual(requests, Array(2).fill({ principalId: "principal-7", workspaceId: "ws-7", permission: "widgets.read", entityType: "widget" }));
+});
+
 // F1.2/F4.3: dropping binding metadata, counting enabled rows only, or omitting orphan bindings must fail.
 test("regions list retains binding metadata and counts disabled placements while retaining orphan bindings", async () => {
   const { deps, invoke } = harness();

@@ -7,12 +7,13 @@ import { after, before, test } from "node:test";
 
 import { sql } from "kysely";
 
-import { copyPgStore, nonEmptyTables, readCatalog, StoreCopyError } from "#src/platform/db/site-store-copy";
+import { readCatalog, StoreCopyError } from "@jini-ai/db/kernel/store-copy";
+import { copyPgStore, nonEmptyTables, SITE_STORE_COPY_SCOPE } from "#src/platform/db/site-store-copy";
 import { InMemoryKeyring } from "#src/features/webhooks/keyring.env";
 import { AesGcmSecretSealer } from "@jini-ai/platform/secrets";
 import { dropDatabase, freshPostgresDatabase, psql } from "#src/platform/db/__tests__/postgres-database";
 import { openPgliteKernel } from "#src/platform/db/kernel/drivers/pglite";
-import { openPostgresKernel } from "#src/platform/db/kernel/index";
+import { openPostgresKernel } from "#src/platform/db/kernel/drivers/postgres";
 import { type KyselyKernel } from "@jini-ai/db/kernel";
 import { migrateChatDatabase, migrateContentDatabase } from "#src/platform/db/migrations/index";
 import { ValidationError } from "#src/platform/site-dir/errors";
@@ -52,7 +53,7 @@ async function openOwner(storageSite: string, optional: { sealer?: AesGcmSecretS
 
 async function counts(kernel: KyselyKernel<unknown>): Promise<Record<string, number>> {
   const out: Record<string, number> = {};
-  for (const table of await readCatalog({ kernel })) {
+  for (const table of await readCatalog({ kernel, scope: SITE_STORE_COPY_SCOPE })) {
     const [row] = await kernel.query<{ n: number }>(sql`SELECT count(*)::int AS n FROM ${sql.table(`${table.schema}.${table.name}`)}`);
     out[`${table.schema}.${table.name}`] = row.n;
   }

@@ -172,7 +172,7 @@ app.use("/api/runs/:runId", requireRunOwnership({ registry: runOwners, lifecycle
 app.get("/api/runs", createOwnedRunListHandler({ lifecycle, registry: runOwners }, {}));
 
 registerCredentialRunIntake({ app }, {});
-if (routeDeps.chatRunLedger.durable) registerDurableRunStartRoute({ app, lifecycle, onStarted, store: routeDeps.chatRunLedger.durable }, {});
+registerDurableRunStartRoute({ app, lifecycle, onStarted, store: routeDeps.chatRunLedger.durable }, {});
 mountJiniRoutes({ app, routes: runRoutes({ deps: { lifecycle, onStarted,
   deliverUserMessage: (input) => agentExecutor.sendUserMessage(input),
   deliverUserMessageWithAttachments: (input) => deliverRunUserMessage(input, {}),

@@ -5,7 +5,7 @@ import type { SiteUpdateCheckRuntime } from "#src/features/site-update/tools";
 // The running version (`TOVU_VERSION`, else the image tag without a leading `v`) is shared with incident records.
 import { runningVersionFrom } from "../build-constants.js";
 
-export interface SiteUpdateBindingRequired {
+interface SiteUpdateBindingRequired {
   env: Readonly<Record<string, string | undefined>>;
   ids: IdGenerator;
   /** JSON over the guarded outbound HTTP client; throws on a non-2xx answer. Used for the release feed. */

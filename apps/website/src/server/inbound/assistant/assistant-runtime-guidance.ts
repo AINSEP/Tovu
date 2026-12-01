@@ -65,7 +65,7 @@ export function resolveClaudeInChromeEffective(
 }
 
 /** The busy sentence, only for a run that wanted Chrome and was refused it. Pure, O(1). */
-export function buildBrowserBusyGuidance({ input }: { input: Pick<AssistantRuntimeGuidanceInput, "browserBusy"> | undefined }, _options = {}): string {
+function buildBrowserBusyGuidance({ input }: { input: Pick<AssistantRuntimeGuidanceInput, "browserBusy"> | undefined }, _options = {}): string {
   return input?.browserBusy === true ? BROWSER_BUSY_GUIDANCE : "";
 }
 
@@ -101,7 +101,7 @@ export function buildPickedFolderGuidance({ path }: { path: string }, _options =
 }
 
 /** Spread verbatim into `AgentExecutor.run()`'s optional arguments. */
-export interface AssistantRuntimeRunOptions {
+interface AssistantRuntimeRunOptions {
   chromeIntegration?: boolean;
   allowedTools?: readonly string[];
 }
@@ -121,7 +121,7 @@ export function buildAssistantRuntimeGuidance({ input }: { input: AssistantRunti
 }
 
 /** One launch's runtime-preference snapshot: what the guidance says and what the argv carries. */
-export interface AssistantRuntimeLaunch {
+interface AssistantRuntimeLaunch {
   guidance: AssistantRuntimeGuidanceInput;
   runOptions: AssistantRuntimeRunOptions;
 }
@@ -129,11 +129,11 @@ export interface AssistantRuntimeLaunch {
 type RuntimeDefLookup = (input: { id: string }) => Pick<RuntimeAgentDef, "supportsSubagents" | "supportsChromeIntegration"> | null;
 
 /** Whether the CLI this run will spawn really accepts `--chrome`. Resolves false when unknown. */
-export type AssistantChromeProbe = (input: { agentId: string }) => Promise<boolean>;
+type AssistantChromeProbe = (input: { agentId: string }) => Promise<boolean>;
 
 /** The runtime's own registry, launch resolver, `--help` capability probe and capability map: the
  * same ones the executor's `buildArgs` gate reads, so the guidance and the argv agree. */
-export interface AssistantChromeProbeDeps {
+interface AssistantChromeProbeDeps {
   getDef: (input: { id: string }) => RuntimeAgentDef | null;
   resolveAgentLaunch: (input: { def: RuntimeAgentDef }) => { launchPath: string | null };
   ensureAgentCapabilities: (input: { def: RuntimeAgentDef; launchPath: string; env: NodeJS.ProcessEnv }) => Promise<void>;

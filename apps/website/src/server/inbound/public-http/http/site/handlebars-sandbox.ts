@@ -1,4 +1,4 @@
-import { renderInWorkerSandbox, type SandboxOptions, type SandboxRenderInput, type SandboxRenderResult } from "./worker-sandbox.js";
+import { renderInWorkerSandbox, type SandboxOptions, type SandboxRenderInput } from "./worker-sandbox.js";
 
 /**
  * @file ADR-020 Tier-2 guardrail, Handlebars edition: render isolation for
@@ -35,16 +35,6 @@ import { renderInWorkerSandbox, type SandboxOptions, type SandboxRenderInput, ty
  * all.
  */
 
-export { resolveDefaultTimeoutMs } from "./worker-sandbox.js";
-
-/** What one render needs, sent to the worker as `workerData` (structured-clone only — plain data, no functions/class instances). */
-export type HandlebarsWorkerInput = SandboxRenderInput;
-
-/** The worker's reply, via `postMessage`. */
-export type HandlebarsWorkerResult = SandboxRenderResult;
-
-export type HandlebarsSandboxOptions = SandboxOptions;
-
 /**
  * Render a `"handlebars"`-tier theme body inside an isolated worker thread,
  * bounded by a wall-clock timeout and V8 heap limits.
@@ -67,8 +57,8 @@ export type HandlebarsSandboxOptions = SandboxOptions;
  * @overallScore 100/100
  */
 export function renderHandlebarsInSandbox(
-  input: HandlebarsWorkerInput,
-  options: HandlebarsSandboxOptions = {}
+  input: SandboxRenderInput,
+  options: SandboxOptions = {}
 ): Promise<string> {
   return renderInWorkerSandbox({ workerBasename: "handlebars-worker", errorLabel: "Handlebars", input }, options);
 }

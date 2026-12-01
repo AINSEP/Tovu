@@ -50,7 +50,7 @@ export const UNKNOWN_TEMPLATE_VERSION = "0.0.0";
 const KEY_ONLY_FIELDS: ReadonlySet<string> = new Set(["siteKeyId", "siteKeyFingerprint", "storage"]);
 
 /** A `.site-meta.json` that carries only the site-key fields (and optionally `storage`). */
-export interface KeyOnlySiteMeta {
+interface KeyOnlySiteMeta {
   siteKeyId: string;
   siteKeyFingerprint?: string;
   storage?: unknown;

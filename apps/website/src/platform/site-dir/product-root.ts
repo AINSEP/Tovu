@@ -151,7 +151,7 @@ export function stockThemesDir(): string {
 /**
  * Agent Plugins that ship WITH the product live in `content/agent-plugins/<pluginId>/`, copied to
  * `dist/content/agent-plugins/` at build time and resolved package-relative to this file — the exact
- * same shape as `builtInThemesDir` (`composition/site-paths.ts`), including the product-root walk-up
+ * same shape as `stockThemesDir` (`composition/site-paths.ts`), including the product-root walk-up
  * that makes it land correctly in both the source and compiled layouts, and for the same reason
  * (CR-R04: a `process.cwd()`-relative path is wrong the moment the CLI is invoked from outside the
  * checkout).

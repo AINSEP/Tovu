@@ -683,7 +683,7 @@ test("a successful duplicate into a pre-existing empty target still succeeds —
 // `chat.db` (the conversation rows) is deliberately left behind: this file's own header and
 // `layout.ts`'s `PORTABLE_ENTRY_NAMES` doc both call conversation history the thing a duplicate
 // handed to a different client must not carry. But the BYTES those conversations attached live at
-// `<site>/uploads/chat-attachments` (`chat-attachment-directory.ts`), inside the one directory the
+// `<site>/uploads/chat-attachments` (`site-paths.ts`), inside the one directory the
 // copy takes wholesale — so the history was withheld while its attachments were handed over.
 // ---------------------------------------------------------------------------
 

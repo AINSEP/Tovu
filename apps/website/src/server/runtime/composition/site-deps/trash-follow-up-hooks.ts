@@ -38,9 +38,9 @@ interface ComposeTrashFollowUpHooksRequired {
   routeDeps: () => NewsletterRouteDeps & ByokToolSurfaceDeps;
   menuRepo: SqlMenuRepo;
   idGen: { newId: () => string };
-  taxonomyFollowUpTermRepo: SqlTermRepo;
+  termRepo: SqlTermRepo;
   trashRepo: SqliteTrashRepo;
-  taxonomyFollowUpRevisions: SqlTaxonomyRevisionRepo;
+  taxonomyRevisionRepo: SqlTaxonomyRevisionRepo;
   taxonomyFollowUpOutbox: ReturnType<typeof toTaxonomyOutbox>;
 }
 
@@ -85,8 +85,9 @@ function trashFollowUpHookEntriesA(required: Pick<ComposeTrashFollowUpHooksRequi
   ];
 }
 
-function trashFollowUpHookEntriesB(required: Pick<ComposeTrashFollowUpHooksRequired, "clock" | "outbox" | "routeDeps" | "menuRepo" | "idGen" | "taxonomyFollowUpTermRepo" | "trashRepo" | "taxonomyFollowUpRevisions" | "taxonomyFollowUpOutbox">, _optional = {}): Array<[string, TrashFollowUpHooks]> {
-  const { clock, outbox, routeDeps, menuRepo, idGen, taxonomyFollowUpTermRepo, trashRepo, taxonomyFollowUpRevisions, taxonomyFollowUpOutbox } = required;
+function trashFollowUpHookEntriesB(required: Pick<ComposeTrashFollowUpHooksRequired, "clock" | "outbox" | "routeDeps" | "menuRepo" | "idGen" | "termRepo" | "trashRepo" | "taxonomyRevisionRepo" | "taxonomyFollowUpOutbox">, _optional = {}): Array<[string, TrashFollowUpHooks]> {
+  const { clock, outbox, routeDeps, menuRepo, idGen, termRepo, trashRepo, taxonomyRevisionRepo, taxonomyFollowUpOutbox } = required;
+  const taxonomyPorts = { termRepo, trash: trashRepo, revisions: taxonomyRevisionRepo, outbox: taxonomyFollowUpOutbox, clock };
   return [
     [
       "widget",
@@ -101,23 +102,11 @@ function trashFollowUpHookEntriesB(required: Pick<ComposeTrashFollowUpHooksRequi
     ["menu", buildMenuTrashFollowUpHooks({ menuRepo, outbox, idGen, clock })],
     [
       "term",
-      createTermPurgeFollowUp({
-        termRepo: taxonomyFollowUpTermRepo,
-        trash: trashRepo,
-        revisions: taxonomyFollowUpRevisions,
-        outbox: taxonomyFollowUpOutbox,
-        clock,
-      }),
+      createTermPurgeFollowUp(taxonomyPorts),
     ],
     [
       "taxonomy",
-      createTaxonomyPurgeFollowUp({
-        termRepo: taxonomyFollowUpTermRepo,
-        trash: trashRepo,
-        revisions: taxonomyFollowUpRevisions,
-        outbox: taxonomyFollowUpOutbox,
-        clock,
-      }),
+      createTaxonomyPurgeFollowUp(taxonomyPorts),
     ],
   ];
 }

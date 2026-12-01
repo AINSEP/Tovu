@@ -601,7 +601,7 @@ function renamedPath({ path, from, to }: { path: string | null; from: string; to
 /**
  * The loaded-file marker after the file at `from` in `themeId` was renamed to `to`. The server moves a file's bytes
  * unchanged, in the same folder and with the same extension (`theme-files.ts`'s `renameThemeFile`, `explore.ts`'s
- * `renameThemeFileIfChanged`). So a buffer read from `from` IS that file's text under `to`. The marker moves with it,
+ * `renameThemeFileOrRefusal`). So a buffer read from `from` IS that file's text under `to`. The marker moves with it,
  * and the editor stays loaded: no re-read, no unloaded render, and unsaved edits kept. Returned unchanged when the buffer
  * is another file's or nothing's, or when `renamed` (the new listing's entry) is not a readable, editable file. The
  * file-read effect then reads or clears it like any other open file.

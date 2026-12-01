@@ -25,7 +25,7 @@ import { toolGapsRoute } from "@jini-ai/cms/admin-http/routes/system/tool-gaps";
 import type { ToolGapsToolDeps } from "@jini-ai/core/contracts/site/assistant-host-ports";
 import { createDefaultHttpClient } from "#src/platform/http/client";
 import { ensureSiteKeyForSite } from "#src/server/runtime/composition/site-key-write-bindings";
-import { createAnalyticsModule } from "../modules/analytics.js";
+import { registerAdminAnalyticsRecentHitsRoute } from "#src/server/inbound/admin-http/routes/analytics/recent-hits";
 import type { Express } from "express";
 import { moduleStatusRoute } from "@jini-ai/cms/admin-http/routes/system/module-status";
 import { getReadinessSnapshot } from "#src/server/runtime/lifecycle/readiness-state";
@@ -147,7 +147,7 @@ export function mountAdminSystem({ app, routeDeps, errors, reporter }: ErrorBoun
 function mountAnalyticsAndSiteAssistant({ app, routeDeps, errors, reporter }: ErrorBoundMountInput & { reporter: ErrorReporter }, options: Pick<CreateAppOptions, "onShutdown"> = {}): void {
   // ADR-046 Phase 3 (SPEC-041): the `analytics` server module — the single admin "recent hits"
   // read route (ADR-035/ADR-PIPE-014).
-  mountRoutes({ app, errors, mod: createAnalyticsModule(routeDeps) });
+  registerAdminAnalyticsRecentHitsRoute({ app, errors, deps: routeDeps });
   // ADR-054: the PUBLIC visitor assistant. Deliberately NOT behind `requireAdminSession` — it is
   // the one assistant surface anonymous traffic may reach, which is why it runs on its own
   // in-process provider relay with a read-only published-content tool surface rather than the
@@ -295,7 +295,6 @@ function mountCredentialsAndFiles({ app, routeDeps, errors }: ErrorBoundMountInp
  * destroys the request so a stalled client cannot hold the single upload lane. */
 const UPLOAD_DEADLINE_MS = 120_000;
 const UPLOAD_IDLE_MS = 30_000;
-
 
 /** Authenticated uploads/history and principal-bound password setup, shared with tools.
  * GET returns the setup contract for the separately-owned UI; no source markup enters admin.

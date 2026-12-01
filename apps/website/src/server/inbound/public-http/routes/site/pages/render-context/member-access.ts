@@ -1,7 +1,11 @@
+import { listPublishedPosts } from "@jini-ai/cms/posts/post-read";
+import { resolveRenderThemeId } from "@jini-ai/cms/public-http/middleware/render-theme-override";
+import { resolveActiveThemeId } from "@jini-ai/cms/presentation/site/active-theme-id";
+import { resolveSiteAssistantWidgetForRequest } from "./widgets.js";
 import { readRequestCookie } from "#src/server/http/request-cookie";
-import type { Request } from "express";
+import type { Request, Response } from "express";
 import type { PublicPostRecord as PostRecord } from "@jini-ai/cms/posts/post";
-import { resolvePostMemberAccess } from "@jini-ai/user-management/members/access-resolver";
+import { createMemberAccessResolver, resolvePostMemberAccess } from "@jini-ai/user-management/members/access-resolver";
 import type { MemberAccessDecision, MemberContext } from "@jini-ai/user-management/members/types";
 import type { MemberAccessResolver } from "@jini-ai/user-management/members/ports";
 import { MEMBER_SESSION_COOKIE } from "../../../../http/members.js";
@@ -62,4 +66,15 @@ export function decidePostMemberAccess({ resolver, post, context }: { resolver: 
  */
 export function filterVisiblePosts({ resolver, posts, context }: { resolver: MemberAccessResolver; posts: readonly PostRecord[]; context: MemberContext }, _optional = {}): PostRecord[] {
   return posts.filter((post) => decidePostMemberAccess({ resolver, post, context }).allowed);
+}
+
+/** Keep every read lazy: Jini owns the different home/slug execution order and gates. */
+export function bindPageRouteContext({ deps, req, res }: { deps: RouteDeps; req: Request; res: Response }, _optional: Record<string, never> = {}) {
+  return {
+    createMemberAccessResolver: () => createMemberAccessResolver({ deps }),
+    listPublishedPosts: () => listPublishedPosts({ deps: { repo: deps.postRepo }, input: { workspaceId: deps.workspaceId } }),
+    resolveRenderThemeId: () => resolveRenderThemeId({ response: res, resolveStoredThemeId: () => resolveActiveThemeId(deps) }),
+    resolveSiteAssistantWidgetForRequest: () => resolveSiteAssistantWidgetForRequest({ request: req, deps }),
+    resolveMemberContextForRequest: ({ resolver }: { resolver: MemberAccessResolver }) => resolveMemberContextForRequest({ req, deps, resolver }), filterVisiblePosts,
+  };
 }

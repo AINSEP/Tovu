@@ -7,7 +7,8 @@ import { after, before, test } from "node:test";
 
 import { sql } from "kysely";
 
-import { readCatalog } from "#src/platform/db/site-store-copy";
+import { readCatalog } from "@jini-ai/db/kernel/store-copy";
+import { SITE_STORE_COPY_SCOPE } from "#src/platform/db/site-store-copy";
 import { openPgliteKernel } from "#src/platform/db/kernel/drivers/pglite";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { openSiteStore } from "#src/server/runtime/composition/open-site-store";
@@ -28,7 +29,7 @@ import { runStorageMoveCommand } from "../../commands/storage-move.js";
 
 async function counts(kernel: KyselyKernel<unknown>): Promise<Record<string, number>> {
   const result: Record<string, number> = {};
-  for (const table of await readCatalog({ kernel })) {
+  for (const table of await readCatalog({ kernel, scope: SITE_STORE_COPY_SCOPE })) {
     const [row] = await kernel.query<{ n: number }>(sql`SELECT count(*)::int AS n FROM ${sql.table(`${table.schema}.${table.name}`)}`);
     result[`${table.schema}.${table.name}`] = row.n;
   }

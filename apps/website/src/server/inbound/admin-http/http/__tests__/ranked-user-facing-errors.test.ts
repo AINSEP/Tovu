@@ -1,18 +1,15 @@
+import { dispatchMountedAdminError } from "#src/server/__tests__/helpers/mounted-admin-error";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 import assert from "node:assert/strict";
 import test from "node:test";
 import express from "express";
 import { dispatchJsonRequest } from "#src/server/__tests__/helpers/in-process-http";
-import { createCapturingResponse } from "#src/server/__tests__/helpers/http-test-server";
 import { registerAdminAssistantGetSettingsRoute } from "#src/server/runtime/composition/modules/assistant-settings";
 import { registerAdminPageListRoute } from "#src/server/runtime/composition/modules/pages";
 import { registerAdminPageUpdateRoute } from "#src/server/runtime/composition/modules/pages";
 import { registerAdminMediaListRoute } from "../../routes/media/list.js";
 import { registerAdminPostUpdateRoute } from "#src/server/runtime/composition/modules/posts";
-import { respondToSettingsError } from "../../routes/settings/shared.js";
-import { sendValidationOrInternalError } from "../../routes/media/route-guards.js";
-import { importErrorResponse } from "../../routes/publish-content/import-errors.js";
 import { recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 
 const ranked = [
@@ -47,34 +44,24 @@ for (const row of ranked) {
   });
 }
 
-for (const [step, invoke] of [
-  ["settings.change", (error: unknown, res: ReturnType<typeof createCapturingResponse>["res"]) => respondToSettingsError({ res, err: error, mappings: [] })],
-  ["media.upload", (error: unknown, res: ReturnType<typeof createCapturingResponse>["res"]) => sendValidationOrInternalError({ res, error })],
-] as const) {
-  test(`${step}: the unmapped error retains its status, concrete message and error ID`, t => {
-    t.mock.method(console, "error", () => {});
-    const { res, capture } = createCapturingResponse();
-    invoke(new Error("private backend"), res);
-    assert.equal(capture.statusCode, 500);
-    const body = capture.jsonBody as any;
-    const message = step === "settings.change" ? "The settings request could not finish." : "The media upload or change could not finish.";
-    assert.equal(body.error, `${message} (error ${body.errorId})`);
+for (const surface of ["settings", "media", "import", "installation"] as const) {
+  test(`${surface}: the mounted fallback keeps the approved copy, error ID and private cause`, async () => {
+    const recorded = recordingComposedReporter();
+    const response = await dispatchMountedAdminError({ surface, error: new Error("private backend") }, { reporter: recorded.reporter });
+    const messages = { settings: "The settings request could not finish.", media: "The media upload or change could not finish.",
+      import: "The content import could not finish. Check import history for content already applied before trying again. Copy details and report this problem.",
+      installation: "The agent plugin operation could not be completed. Check the result before repeating this operation. Copy details and report this problem." };
+    const body = response.body;
+    assert.equal(response.status, 500);
+    assert.match(body.errorId, /^ERR-(?:[0-9A-F]{4}-){3}[0-9A-F]{4}$/);
+    assert.equal(body.error, `${messages[surface]} (error ${body.errorId})`);
     assert.equal(body.details.failure.errorId, body.errorId);
     assert.match(body.details.failure.copyText, new RegExp(body.errorId));
     assert.equal(body.details.failure.cause, "The error ID identifies the server report.");
     assert.equal(JSON.stringify(body).includes("private backend"), false);
+    assert.deepEqual(Object.keys(body.details), ["failure"]);
+    assert.equal(recorded.records.length, 1);
+    assert.equal(recorded.reports.length, 1);
+    assert.match(JSON.stringify(recorded.records), /private backend/);
   });
 }
-
-test("content.import: unexpected failure retains its concrete message with safe copyable evidence", t => {
-  t.mock.method(console, "error", () => {});
-  const response = importErrorResponse({ err: new Error("private backend") }, { reporter: recordingComposedReporter().reporter });
-  assert.equal(response.status, 500);
-  const body = response.body as any;
-  assert.equal(body.error, `The content import could not finish. Check import history for content already applied before trying again. Copy details and report this problem. (error ${body.errorId})`);
-  assert.deepEqual(Object.keys(body.details), ["failure"]);
-  assert.equal(body.details.failure.errorId, body.errorId);
-    assert.match(body.details.failure.copyText, new RegExp(body.errorId));
-    assert.equal(body.details.failure.cause, "The error ID identifies the server report.");
-  assert.equal(JSON.stringify(body).includes("private backend"), false);
-});

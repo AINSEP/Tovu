@@ -1,3 +1,4 @@
+import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
 
@@ -12,7 +13,6 @@ import { entryUpdateRoute } from "@jini-ai/cms/admin-http/routes/entries/update"
 import { processOutbox } from "#src/contracts/core/events/outbox-worker";
 import { registerContentType, updateContentTypeFields } from "@jini-ai/cms/content-types";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 
@@ -77,20 +77,13 @@ export type ContentTypesRouteDeps = Pick<
 
 export type ContentTypesRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: ContentTypesRouteDeps }, optional?: Record<string, never>) => void;
 
-/** The two port fields every mount passes. `authorize` is read per request, as the hand-written
- *  routes read `deps.authorize`, so a later reassignment of it is still honoured — by the route
- *  gate and by the write services' own permission re-check alike. */
-function collectionsPortDeps({ deps }: { deps: ContentTypesRouteDeps }, _options: Record<string, never> = {}): AdminJsonRoutePortDeps {
-  return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
-}
-
 /** The admin surface's outward copy for a classified domain error is that error's own message. */
 const outwardErrorMessage = ({ error }: { error: Error }): string => error.message;
 
 /** The write-route fields shared by every content-type and entry write. */
 function collectionsWriteDeps({ deps }: { deps: ContentTypesRouteDeps }, _options: Record<string, never> = {}) {
   return {
-    ...collectionsPortDeps({ deps }),
+    ...adminRoutePortDeps({ deps }),
     clock: deps.clock,
     idGen: deps.idGen,
     outbox: deps.outbox,
@@ -130,28 +123,25 @@ function drainOutboxFor({ deps }: { deps: ContentTypesRouteDeps }, _options: Rec
   return () => processOutbox({ outbox: deps.outbox, bus: deps.bus, clock: deps.clock });
 }
 
-/** These routes never consulted the publishing-credential override (`authorizeDirectOrRespond`). */
-const directMountOptions = (operation: string) => ({ authorization: "direct" as const, failure: { operation, code: "INTERNAL_ERROR" } });
-
 export const registerAdminContentTypeListRoute: ContentTypesRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: contentTypeListRoute, deps: { ...collectionsPortDeps({ deps }), contentTypeRepo: deps.contentTypeRepo } }, directMountOptions("routes/content-types/list"));
+  mountAdminJsonRoute({ errors, app, spec: contentTypeListRoute, deps: { ...adminRoutePortDeps({ deps }), contentTypeRepo: deps.contentTypeRepo } }, adminRouteMountOptions({ operation: "routes/content-types/list", authorization: "direct" }));
 };
 
 /** `registerContentType` is the host's registrar (it pins the site's reserved route segments). */
 export const registerAdminContentTypeRegisterRoute: ContentTypesRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: contentTypeRegisterRoute, deps: { ...collectionsWriteDeps({ deps }), registerContentType } }, directMountOptions("routes/content-types/register"));
+  mountAdminJsonRoute({ errors, app, spec: contentTypeRegisterRoute, deps: { ...collectionsWriteDeps({ deps }), registerContentType } }, adminRouteMountOptions({ operation: "routes/content-types/register", authorization: "direct" }));
 };
 
 export const registerAdminContentTypeUpdateFieldsRoute: ContentTypesRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: contentTypeUpdateFieldsRoute, deps: { ...collectionsWriteDeps({ deps }), updateContentTypeFields } }, directMountOptions("routes/content-types/update-fields"));
+  mountAdminJsonRoute({ errors, app, spec: contentTypeUpdateFieldsRoute, deps: { ...collectionsWriteDeps({ deps }), updateContentTypeFields } }, adminRouteMountOptions({ operation: "routes/content-types/update-fields", authorization: "direct" }));
 };
 
 export const registerAdminContentTypeLifecycleRoute: ContentTypesRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: contentTypeLifecycleRoute, deps: { ...collectionsWriteDeps({ deps }), drainOutbox: drainOutboxFor({ deps }) } }, directMountOptions("routes/content-types/lifecycle"));
+  mountAdminJsonRoute({ errors, app, spec: contentTypeLifecycleRoute, deps: { ...collectionsWriteDeps({ deps }), drainOutbox: drainOutboxFor({ deps }) } }, adminRouteMountOptions({ operation: "routes/content-types/lifecycle", authorization: "direct" }));
 };
 
 export const registerAdminEntryListRoute: ContentTypesRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: entryListRoute, deps: { ...collectionsPortDeps({ deps }), entryRepo: deps.entryRepo } }, directMountOptions("routes/entries/list"));
+  mountAdminJsonRoute({ errors, app, spec: entryListRoute, deps: { ...adminRoutePortDeps({ deps }), entryRepo: deps.entryRepo } }, adminRouteMountOptions({ operation: "routes/entries/list", authorization: "direct" }));
 };
 
 /** The write-route deps every entry write reads (`entriesDeps` plus the outbox drain). */
@@ -165,11 +155,11 @@ export const registerAdminEntryCreateRoute: ContentTypesRouteRegistrar = ({ erro
 };
 
 export const registerAdminEntryUpdateRoute: ContentTypesRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: entryUpdateRoute, deps: entryWriteDeps({ deps }) }, directMountOptions("routes/entries/update"));
+  mountAdminJsonRoute({ errors, app, spec: entryUpdateRoute, deps: entryWriteDeps({ deps }) }, adminRouteMountOptions({ operation: "routes/entries/update", authorization: "direct" }));
 };
 
 export const registerAdminEntryLifecycleRoute: ContentTypesRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: entryLifecycleRoute, deps: entryWriteDeps({ deps }) }, directMountOptions("routes/entries/lifecycle"));
+  mountAdminJsonRoute({ errors, app, spec: entryLifecycleRoute, deps: entryWriteDeps({ deps }) }, adminRouteMountOptions({ operation: "routes/entries/lifecycle", authorization: "direct" }));
 };
 
 export function createContentTypesModule(deps: ContentTypesRouteDeps): ServerModuleHandle<RouteRegistration> {

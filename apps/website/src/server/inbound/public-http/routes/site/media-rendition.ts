@@ -2,7 +2,7 @@ import { createRenditionAccess } from "@jini-ai/cms/media/site/rendition-access"
 import { createPublicMediaHandlers } from "@jini-ai/cms/public-http/routes/site/media-rendition";
 import { findMediaByIdOrSlug, resolveMediaRendition, sanitizeOriginalBytes } from "@jini-ai/cms/media";
 import { ImageSourceCorruptError, ImageTransformUnavailableError } from "@jini-ai/cms/media/node";
-import { DefaultMemberAccessResolver, resolvePostMemberAccess } from "@jini-ai/user-management/members/access-resolver";
+import { createMemberAccessResolver, resolvePostMemberAccess } from "@jini-ai/user-management/members/access-resolver";
 import { parseRangeHeader } from "@jini-ai/http-kit/range";
 import { readRequestCookie } from "#src/server/http/request-cookie";
 import { createHash } from "node:crypto";
@@ -51,7 +51,7 @@ const sendMediaRenditionResult = ({ deps }: { deps: MediaRenditionRouteDeps }, _
     isGated: ({ entry }) => resolvePostMemberAccess({ raw: entry.memberAccessJson }).visibility !== "public",
   },
   createRenditionAccess,
-  createMemberAccessResolver: () => new DefaultMemberAccessResolver({ sessions: deps.memberSessionRepo, subscriptions: deps.memberSubscriptionRepo, tiers: deps.memberTierRepo }),
+  createMemberAccessResolver: () => createMemberAccessResolver({ deps }),
   readSessionToken: ({ request }: { request: Request }) => readRequestCookie({ request, name: MEMBER_SESSION_COOKIE }), nowIso: () => new Date().toISOString(), resolvePostMemberAccess,
   writer: {
     status: ({ response, code }: { response: Response; code: number }) => void response.status(code),

@@ -1,3 +1,4 @@
+import { adminRouteMountOptions, adminRoutePortsWithoutEntity } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
 
@@ -19,7 +20,6 @@ import { PUBLISH_TRUST_WIRE } from "#src/contracts/core/publish-trust-wire";
 import { PublishTrustHandshakeError } from "@jini-ai/cms/publish/trust/handshake-error";
 import type { PublishTrustProvisioningPort } from "@jini-ai/cms/publish/trust/provisioning";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { PublishContentRouteDeps, PublishContentRouteRegistrar } from "#src/server/inbound/admin-http/routes/publish-content/deps";
 import { registerPublishContentPeerPushRoutes } from "#src/server/inbound/admin-http/routes/publish-content/peer-transport";
 import { knownPeerActionRefusal } from "@jini-ai/cms/admin-http/routes/publish-content/peer-transport";
@@ -32,18 +32,6 @@ import { knownPeerActionRefusal } from "@jini-ai/cms/admin-http/routes/publish-c
  * grant file and typed errors as collaborators read per request. Both families authorized through
  * `authorizeOrRespond` (`"guarded"`: a publishing credential answers from its grant).
  */
-
-/** The two port fields every mount passes; `authorize` read per request, as the hand-written routes did. */
-function transportPortDeps({ deps }: { deps: PublishContentRouteDeps }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps {
-  // The hand-written routes never named an entity to `deps.authorize`; the spec's `entityType` (core's
-  // port requires one) is dropped so RBAC sees the same params as before (as `modules/plugins.ts` does).
-  return { workspaceId: deps.workspaceId, authorize: ({ entityType: _entityType, entityId: _entityId, ...params }) => deps.authorize(params) };
-}
-
-/** `guarded` + the unexpected-failure copy key the hand-written route used for its redacted 500. */
-function guardedMount({ operation }: { operation: string }, _optional: Record<string, never> = {}) {
-  return { authorization: "guarded" as const, failure: { operation, code: "INTERNAL_ERROR" } };
-}
 
 const PEER_ERRORS: PublishPeerErrorClasses = {
   validation: PublishContentPeerValidationError,
@@ -60,8 +48,8 @@ function peerWriteDeps({ deps }: { deps: PublishContentRouteDeps }, _optional: R
 /** Peer CRUD (list/create/update/delete), same order as before. An unmapped failure keeps the copy
  *  key the shared `mappedErrorResponse` used (`routes/publish-content/route-helpers`). */
 export const registerPublishContentPeerRoutes: PublishContentRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
-  const base = { ...transportPortDeps({ deps }), peerErrors: PEER_ERRORS };
-  const mount = guardedMount({ operation: "routes/publish-content/route-helpers" });
+  const base = { ...adminRoutePortsWithoutEntity({ deps }), peerErrors: PEER_ERRORS };
+  const mount = adminRouteMountOptions({ operation: "routes/publish-content/route-helpers", authorization: "guarded" });
   const listPeers = (input: { workspaceId: string }, _o: Record<string, never> = {}) => listPublishContentPeers({ deps: { repo: deps.publishContentPeerRepo }, input });
   mountAdminJsonRoute({ app, errors, spec: peerListRoute, deps: { ...base, listPeers } }, mount);
   const createPeer = (input: Parameters<typeof createPublishContentPeer>[0]["input"], _o: Record<string, never> = {}) =>
@@ -116,11 +104,11 @@ export function registerPublishContentDestinationRoutes(
   { app, deps, own, errors }: { app: Express; deps: PublishContentRouteDeps; own: PublishDestinationDeps; errors: RouteErrorPorts }, _options: Record<string, never> = {},
 ): void {
   const base = {
-    ...transportPortDeps({ deps }),
+    ...adminRoutePortsWithoutEntity({ deps }),
     destinationErrors: { handshake: PublishTrustHandshakeError, notSaved: PublishTrustConnectError },
     findCandidate: () => own.findCandidate(),
   };
-  const mount = guardedMount({ operation: "routes/publish-content/destination" });
+  const mount = adminRouteMountOptions({ operation: "routes/publish-content/destination", authorization: "guarded" });
   const findConnectedPeer = async ({ workspaceId }: { workspaceId: string }, _o: Record<string, never> = {}) =>
     selectConnectedDestination({ rows: await deps.publishContentPeerRepo.listByWorkspace({ workspaceId }) }) ?? null;
   mountAdminJsonRoute({ app, errors, spec: destinationReadRoute, deps: { ...base, findConnectedPeer } }, mount);
@@ -138,6 +126,6 @@ export function registerPublishContentDestinationRoutes(
 export const registerPublishContentPeerTransportRoutes: PublishContentRouteRegistrar = ({ app, deps, errors }, _options = {}) => {
   registerPublishContentPeerPushRoutes({ app, deps, errors });
   const pullAndStage = ({ peerId, principalId }: { peerId: string; principalId: string }) => pullAndStageFromPeer({ deps, input: { peerId, principalId } });
-  mountAdminJsonRoute({ app, errors, spec: peerPullRoute, deps: { ...transportPortDeps({ deps }), peerActionRefusal: ({ error }) => knownPeerActionRefusal({ err: error }), pullAndStage } },
+  mountAdminJsonRoute({ app, errors, spec: peerPullRoute, deps: { ...adminRoutePortsWithoutEntity({ deps }), peerActionRefusal: ({ error }) => knownPeerActionRefusal({ err: error }), pullAndStage } },
     { authorization: "guarded", failure: { operation: "routes/publish-content/route-helpers" } });
 };

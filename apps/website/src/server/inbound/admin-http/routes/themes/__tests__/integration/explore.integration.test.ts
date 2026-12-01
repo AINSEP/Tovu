@@ -8,14 +8,12 @@ import path from "node:path";
 import test from "node:test";
 import { syncBuiltinESMExports } from "node:module";
 
-import type { Response } from "express";
-
 import { discoverAllBuiltInThemes } from "#src/features/theme/index";
 import { THEME_CATALOG_DIR } from "@jini-ai/cms/themes/layout";
 import { createApp, createRouteDeps } from "#src/server/runtime/composition/app";
 import { bootAuthenticated, loginAsBarePrincipal } from "#src/server/__tests__/helpers/http-test-server";
 import type { RouteDeps } from "#src/server/routes/types";
-import { reloadTheme, renameThemeFileIfChanged } from "../../explore.js";
+import { reloadTheme, renameThemeFileOrRefusal } from "../../explore.js";
 
 /**
  * @file Integration-tier coverage for the theme Explore routes (`explore.ts`) — real composed app
@@ -1222,43 +1220,28 @@ test("nextAvailableFileName: two pre-existing collisions force a second suffix -
   assert.equal(result, "style-2.css");
 });
 
-// --- renameThemeFileIfChanged's destWriteScope generated-readonly branch, exercised via a direct call
+// --- renameThemeFileOrRefusal's destWriteScope generated-readonly branch, exercised via a direct call
 // The route's own `name` validation (no `/`/`\\`) guarantees destPath always shares sourcePath's
 // folder, so destPath's write-scope is provably identical to sourcePath's already-checked one -- this
 // function's own doc calls the check "defense-in-depth, not currently reachable through THIS route".
 // Calling the EXPORTED function directly with a deliberately mismatched destPath (impossible to
 // construct through the real route) is the only way to exercise it.
 
-test("renameThemeFileIfChanged: a destPath resolving into a built theme's generated tree is refused 409 GENERATED_READONLY -- defense-in-depth, only reachable via a direct call", async () => {
+test("renameThemeFileOrRefusal: a destPath resolving into a built theme's generated tree is refused 409 GENERATED_READONLY -- defense-in-depth, only reachable via a direct call", async () => {
   const themesDir = makeCompiledThemesRoot();
   const deps = testDeps(themesDir);
   const theme = deps.themes.find((t) => t.manifest.id === COMPILED_ID);
   assert.ok(theme);
 
-  let statusCode: number | undefined;
-  let jsonBody: unknown;
-  const res = {
-    status(code: number) {
-      statusCode = code;
-      return res;
-    },
-    json(payload: unknown) {
-      jsonBody = payload;
-      return res;
-    },
-  } as unknown as Response;
-
-  const changed = renameThemeFileIfChanged({
+  const changed = renameThemeFileOrRefusal({
     deps,
     theme: theme!,
     paths: { sourcePath: "src/Header.tsx", destPath: "preview/Header.tsx", name: "Header.tsx" },
     existingPaths: new Set(["src/Header.tsx"]),
-    res,
   });
 
-  assert.equal(changed, false);
-  assert.equal(statusCode, 409);
-  assert.equal((jsonBody as { code: string }).code, "GENERATED_READONLY");
+  assert.equal(changed?.status, 409);
+  assert.equal(changed?.code, "GENERATED_READONLY");
 });
 
 // --- reloadTheme's own early return, exercised via a direct call -----------------------------------

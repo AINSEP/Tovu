@@ -1,8 +1,5 @@
 import { ROOT_SLUG } from "@jini-ai/cms/posts/post";
-import { getPublishedPostBySlug, listPublishedPosts } from "@jini-ai/cms/posts/post-read";
-import { createMemberAccessResolver } from "@jini-ai/user-management/members/access-resolver";
-import { resolveRenderThemeId } from "@jini-ai/cms/public-http/middleware/render-theme-override";
-import { resolveActiveThemeId } from "@jini-ai/cms/presentation/site/active-theme-id";
+import { getPublishedPostBySlug } from "@jini-ai/cms/posts/post-read";
 import { NO_THEME_ID } from "#src/contracts/core/theme-ids";
 import { resolveActiveTheme } from "#src/features/theme/active-theme";
 import { renderSite } from "../../../../http/site/render-site.js";
@@ -10,8 +7,8 @@ import type { RouteRegistrar } from "#src/server/routes/types";
 import { resolveSiteTitleForRender, resolveSiteTimeZoneForRender } from "../render-context/site-title.js";
 import { redirectLookupPath } from "../request-policy.js";
 import { withListingBatch } from "../listing/listing-batch.js";
-import { resolveMemberContextForRequest, decidePostMemberAccess, filterVisiblePosts } from "../render-context/member-access.js";
-import { resolveSiteAssistantWidgetForRequest, resolveWidgetsForRender } from "../render-context/widgets.js";
+import { bindPageRouteContext, decidePostMemberAccess } from "../render-context/member-access.js";
+import { resolveWidgetsForRender } from "../render-context/widgets.js";
 import { resolveStaticMenusForRender } from "../render-context/static-menus.js";
 import { resolveMediaTransformVersionsForRender, resolveMediaAssetMetadataForRender } from "../render-context/media-metadata.js";
 import { tryRedirectPhase } from "@jini-ai/cms/public-http/routes/site/pages/redirect-phase";
@@ -28,13 +25,7 @@ import { sendNoThemesInstalled, reportSiteRenderFault } from "./virtual-page.js"
 export const registerHomeRoute: RouteRegistrar = ({ app, deps: appDeps }, _options = {}) =>
   void app.get("/", (req, res, next) => ((deps) => serveHomePage({
     preRedirect: () => tryRedirectPhase({ phase: "pre_content", path: redirectLookupPath({ req }), workspaceId: deps.workspaceId, res, routing: { runPreContentPhase, runPostContentPhase } }), rootPath: "/",
-    context: {
-      createMemberAccessResolver: () => createMemberAccessResolver({ deps }),
-      listPublishedPosts: () => listPublishedPosts({ deps: { repo: deps.postRepo }, input: { workspaceId: deps.workspaceId } }),
-      resolveRenderThemeId: () => resolveRenderThemeId({ response: res, resolveStoredThemeId: () => resolveActiveThemeId(deps) }),
-      resolveSiteAssistantWidgetForRequest: () => resolveSiteAssistantWidgetForRequest({ request: req, deps }),
-      resolveMemberContextForRequest: ({ resolver }) => resolveMemberContextForRequest({ req, deps, resolver }), filterVisiblePosts,
-    },
+    context: bindPageRouteContext({ deps, req, res }),
     noThemeId: NO_THEME_ID, resolveActiveTheme: ({ activeThemeId }) => resolveActiveTheme({ deps, activeThemeId }), sendNoThemesInstalled: () => sendNoThemesInstalled(res),
     readHomePage: () => getPublishedPostBySlug({ deps: { repo: deps.postRepo }, input: { workspaceId: deps.workspaceId, slug: ROOT_SLUG } }), decidePostMemberAccess,
     resolveStaticMenusForRender: required => resolveStaticMenusForRender({ deps, ...required }),

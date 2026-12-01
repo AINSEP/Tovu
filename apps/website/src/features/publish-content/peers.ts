@@ -14,7 +14,7 @@ import { VaultPublishContentPeerRepo as PeerRegistryVaultRepo, type PublishConte
  */
 
 const peerKinds = createTovuVaultKinds({ policy: {
-  validateMeta: ({ meta }) => meta, legacyPublishCredential: () => undefined, tokenField: () => "apiKey",
+  validateMeta: ({ meta }) => meta,
 } });
 
 /**

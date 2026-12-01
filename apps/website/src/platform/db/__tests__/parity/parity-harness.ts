@@ -14,7 +14,7 @@ import { CONTENT_MIGRATIONS } from "../../migrations/index.js";
 import { runMigrations } from "../../migrations/runner.js";
 import { seedParityRows, stamp, vaultFixture } from "../../migrations/__tests__/secrets-vault.fixture.js";
 import { normalizeVaultAtBoot } from "#src/server/runtime/composition/vault-boot";
-import { createTovuVaultKinds } from "#src/platform/secrets/vault-kinds";
+import { createTovuVaultKinds, type TovuVaultPolicy } from "#src/platform/secrets/vault-kinds";
 import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from "@jini-ai/db/secrets-vault";
 import { InMemoryVaultRepo } from "@jini-ai/platform/secrets/credential-sets";
 import { CompiledQuery, sql, type KyselyPlugin, type RootOperationNode } from "kysely";
@@ -122,14 +122,15 @@ export const PARITY_WORKSPACES = ["ws", "ws2", "ws-empty"] as const;
 
 /** The vault kinds as composition registers them, with the parity deploy targets as the legacy
  * publish-credential map (production reads the same map from the deploy-target registry). */
-export const parityVaultKinds = createTovuVaultKinds({ policy: {
+const parityVaultPolicy: TovuVaultPolicy = {
   validateMeta: ({ meta }) => meta,
   legacyPublishCredential: ({ providerId }) => {
     const credential = parityDeployTargets.get(providerId)?.descriptor.credential;
     return credential ? { vendorId: credential.vendorId, tokenField: credential.tokenField } : undefined;
   },
   tokenField: ({ kind }) => ["vendor", "source-control", "custom"].includes(kind) ? "token" : undefined,
-} });
+};
+export const parityVaultKinds = { ...createTovuVaultKinds({ policy: parityVaultPolicy }), policy: parityVaultPolicy };
 
 /** The legacy fixture plus parity rows, upgraded the way a live site is: the REAL pinned 0012 step
  * through the runner, then the boot re-seal for every workspace (clock = the seed stamp, so a

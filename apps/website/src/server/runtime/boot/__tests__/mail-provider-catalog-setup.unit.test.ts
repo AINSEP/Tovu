@@ -44,7 +44,7 @@ test("setupFor: core SMTP form, declared plugin form, defaults from credential k
 });
 
 test("a saved SMTP row without username is incomplete in the configuration DTO", async () => {
-  const { describeMailProviders } = await import("../mail-provider-configuration.js");
+  const { describeMailProviders } = await import("../resolve-mailer.js");
   const { MAIL_SMTP_CREDENTIAL_LABEL } = await import("../mail-provider-catalog.js");
   const catalog = await loadMailProviderCatalog({ workspaceId: "ws", customCredentialRepo: new InMemoryCustomCredentialSetRepo(), sealer: {} as SecretSealerPort, httpClient: {} as HttpClientPort, loadMailAdapters: async () => registry() });
   const report = describeMailProviders({ catalog, records: [{ id: "smtp-key", label: MAIL_SMTP_CREDENTIAL_LABEL, updatedAt: "2026-10-22T00:00:00Z" }] as never, setting: { transactional: "smtp", bulk: "smtp" } });
@@ -55,7 +55,6 @@ test("a saved SMTP row without username is incomplete in the configuration DTO",
   assert.equal(smtp.credential.saved, false); assert.equal(smtp.selectable, false);
   assert.equal(smtp.refusal, `has no complete saved credential "${MAIL_SMTP_CREDENTIAL_LABEL}" under Access Tokens (category "ops")`);
 });
-
 
 test("credential failures disclose fixed text while preserving detail only in server diagnostics", () => {
   for (const err of [new CustomCredentialSecretStoreUnconfiguredError("token=secret-decrypt"), new Error("token=secret-store"), "secret-non-error"]) {

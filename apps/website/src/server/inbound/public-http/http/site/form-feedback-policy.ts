@@ -1,5 +1,5 @@
 import { FORM_SUCCESS_CLASS } from "@jini-ai/cms/public-http/http/site/form-presentation-assets";
-import { FORM_ERROR_CLASS } from "./form-wire-policy.js";
+import { FORM_PRESENTATION_NAMES } from "./form-wire-policy.js";
 import { formValidationMessages as renderValidationMessages, formDocumentLocale } from "@jini-ai/cms/forms/validation-messages";
 import { inspectFormLabels } from "@jini-ai/cms/public-http/http/site/form-label-inspection";
 import { FORM_VALIDATION_COPY, formValidationCopy } from "@jini-ai/cms/public-http/http/site/form-validation-i18n";
@@ -7,9 +7,9 @@ import { FORM_SUBMISSION_TOO_FAST_MESSAGE } from "@jini-ai/cms/forms/html-render
 
 export const FORM_RESULT_MARKUP = {
   successClass: FORM_SUCCESS_CLASS,
-  errorClass: FORM_ERROR_CLASS,
-  fieldErrorClass: "widget-form-field-error",
-  hooks: { form: "data-tovu-form", success: "data-jini-form-success", error: "data-tovu-form-error" },
+  errorClass: FORM_PRESENTATION_NAMES.errorClass,
+  fieldErrorClass: FORM_PRESENTATION_NAMES.fieldErrorClass,
+  hooks: { form: FORM_PRESENTATION_NAMES.formAttr, success: "data-jini-form-success", error: FORM_PRESENTATION_NAMES.errorAttr },
 };
 
 export const FORM_FEEDBACK = {

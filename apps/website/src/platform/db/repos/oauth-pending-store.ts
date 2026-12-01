@@ -38,7 +38,7 @@ function sealedColumnValues(sealed: SealedSecret): SealedColumns {
   return { sealed_key_id: sealed.keyId, sealed_ciphertext: sealed.ciphertext, sealed_nonce: sealed.nonce, sealed_alg: sealed.alg };
 }
 
-export interface SqlDeviceAuthorizationStoreDeps {
+interface SqlDeviceAuthorizationStoreDeps {
   readonly kernel: ContentKernel;
   readonly workspaceId: UUID;
   readonly clock: Clock;

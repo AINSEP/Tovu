@@ -1,4 +1,4 @@
-import { MEDIA_CREDENTIAL_POLICY } from "#src/platform/secrets/media-provider-credentials";
+import { MEDIA_CREDENTIAL_POLICY } from "#src/features/media/provider-credential-bindings";
 import { SqlSecretsVaultRepo, type SecretsVaultDatabase } from "@jini-ai/db/secrets-vault";
 import type { KyselyKernel } from "@jini-ai/db/kernel";
 import { MediaProviderCredentialVaultRepo } from "@jini-ai/cms/media/site/provider-credential-vault";

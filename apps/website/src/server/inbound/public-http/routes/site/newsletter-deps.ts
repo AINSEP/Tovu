@@ -10,20 +10,17 @@ import type { VisitorAnalyticsDeps } from "@jini-ai/analytics/site/contracts";
  *
  * Architectural role:
  * Composition-boundary glue only — no business logic. Mirrors `apps/website/src/server/inbound/admin-http/routes/newsletter/deps.ts`'s
- * `toConfirmationDeps`/`toUnsubscribeDeps` helpers, over this narrower deps shape.
+ * feature dependency builders, over this narrower deps shape.
  */
 import type { UUID } from "@jini-ai/core/primitives";
 import type { KeyringPort } from "@jini-ai/core/contracts/vault";
 import type { PositionalMailer as MailerPort, MailSenderIdentityPort } from "@jini-ai/platform/mail";
 import type { OriginRegistryPort } from "@jini-ai/core/contracts/server/verified-origin";
-import type { ConfirmationDeps } from "@jini-ai/user-management/newsletter/confirmation";
-import { buildConfirmationDeps } from "#src/features/newsletter/deps-builders";
 import type {
   MembersConsentCapability,
   NewsletterConfirmationTokenRepoPort,
   NewsletterSubscriptionRepoPort,
 } from "@jini-ai/user-management/newsletter/ports";
-import type { UnsubscribeDeps } from "@jini-ai/user-management/newsletter/unsubscribe";
 
 export interface NewsletterPublicRouteDeps extends VisitorAnalyticsDeps<Request> {
   workspaceId: UUID;
@@ -36,22 +33,6 @@ export interface NewsletterPublicRouteDeps extends VisitorAnalyticsDeps<Request>
   originRegistry: OriginRegistryPort;
   clock: { nowIso(): string };
   idGen: { newId(): string };
-  /** The site's system-email From resolver — see `ConfirmationDeps.senderIdentity`. */
+  /** The site's system-email From resolver, passed to the confirmation service. */
   mailSenderIdentity?: MailSenderIdentityPort;
-}
-
-/** Assemble `confirmation.ts`'s deps bundle from the narrower public deps shape. */
-export function toPublicConfirmationDeps(deps: NewsletterPublicRouteDeps): ConfirmationDeps {
-  return buildConfirmationDeps({ deps });
-}
-
-/** Assemble `unsubscribe.ts`'s deps bundle from the narrower public deps shape. */
-export function toPublicUnsubscribeDeps(deps: NewsletterPublicRouteDeps): UnsubscribeDeps {
-  return {
-    subscriptionRepo: deps.newsletterSubscriptionRepo,
-    keyring: deps.newsletterKeyring,
-    originRegistry: deps.originRegistry,
-    consentCapability: deps.membersConsentCapability,
-    clock: deps.clock,
-  };
 }

@@ -70,7 +70,7 @@ export function recordAssistantDaemonFailure({ reasonCode }: { reasonCode: strin
 
 /** True once {@link recordAssistantDaemonFailure} has latched for this boot. */
 export function isAssistantDaemonKnownFailed(): boolean {
-  return snapshot.modules.some((m) => m.name === ASSISTANT_DAEMON_MODULE_NAME && m.lifecycle.status === "failed");
+  return getAssistantDaemonFailureReasonCode() !== null;
 }
 
 /**

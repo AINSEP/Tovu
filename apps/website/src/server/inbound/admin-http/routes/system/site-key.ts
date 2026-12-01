@@ -1,3 +1,4 @@
+import type { SiteKeySource } from "@jini-ai/platform/secrets/root-key/material";
 import { failureReporterOf, sendAdminFailure } from "#src/server/inbound/shared/admin-failure";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
@@ -21,7 +22,6 @@ import {
   resolveSiteKeyFingerprint,
   siteKeyFilePathFrom,
   siteKeySourcesForSiteDir,
-  type SiteKeySource,
 } from "#src/features/webhooks/site-key-read-bindings";
 import { hasKeyDependentData } from "#src/platform/db/key-dependent-data";
 import { findSiteKeyDependentData, STORAGE_SECRET_FILENAME } from "#src/platform/site-dir/index";
@@ -158,10 +158,9 @@ export function resolveSiteKeySources(
   return { sources, keyFilePath: siteKeyFilePathFrom({ sources }) };
 }
 
-export interface SiteKeyStateInput {
+interface SiteKeyStateInput {
   readonly active: boolean;
   readonly invalid?: boolean;
-  readonly reason?: string;
   /** The currently-resolved key material's own fingerprint (only meaningful when `active`). */
   readonly fingerprint?: string;
   /** `.site-meta.json`'s stamped `siteKeyFingerprint` ({@link resolveSiteKeyFingerprint}) —
@@ -288,7 +287,6 @@ export function registerAdminSiteKeyRoutes({ app, deps, siteKey }: { app: Expres
     const state = siteKeyState({
       active: status.active,
       invalid: status.invalid,
-      reason: status.reason,
       fingerprint: status.fingerprint,
       metaFingerprint: status.active ? resolveSiteKeyFingerprint({ siteDir: deps.siteBinding.dir }) : undefined,
       hasKeyDependentData:
@@ -389,7 +387,6 @@ interface RouteResult {
   readonly body: Record<string, unknown>;
 }
 
-type GenerateResult = RouteResult;
 
 /** Plain-words refusals — the key the site's data needs is not here, so nothing is written. */
 const REFUSALS = {
@@ -412,7 +409,7 @@ function refusal({ code }: { code: keyof typeof REFUSALS }, { status = 409 }: { 
   return { status, body: { error: code, detail: REFUSALS[code] } };
 }
 
-function success({ outcome, fingerprint, keyFilePath }: { outcome: GenerateOutcome; fingerprint: string; keyFilePath: string }, _optional = {}): GenerateResult {
+function success({ outcome, fingerprint, keyFilePath }: { outcome: GenerateOutcome; fingerprint: string; keyFilePath: string }, _optional = {}): RouteResult {
   return { status: outcome === "created" ? 201 : 200, body: { outcome, fingerprint, keyFilePath } };
 }
 
@@ -431,7 +428,7 @@ function success({ outcome, fingerprint, keyFilePath }: { outcome: GenerateOutco
  * @throws {SiteKeyFileAlreadyExistsError} production only, when the volume file appears mid-request.
  * @complexity O(1) file reads plus at most one key-dependent-data scan.
  */
-async function generateSiteKey(deps: AdminSiteKeyDeps, siteKey: SiteKeyKeyWriter): Promise<GenerateResult> {
+async function generateSiteKey(deps: AdminSiteKeyDeps, siteKey: SiteKeyKeyWriter): Promise<RouteResult> {
   const hasData = (): Promise<boolean> => siteHasKeyDependentData(deps);
   const mode = resolveRuntimeMode();
   // Refuse before the shared writer derives metadata, which re-reads an existing corrupt file.
@@ -444,7 +441,7 @@ async function generateSiteKey(deps: AdminSiteKeyDeps, siteKey: SiteKeyKeyWriter
   return ensuredSiteKeyResult({ ensured: { ...ensured, action: ensured.action } });
 }
 
-function ensuredSiteKeyResult({ ensured }: { ensured: SiteKeyEnsureOutcome & { action: Exclude<SiteKeyEnsureOutcome["action"], "production-noop"> } }, _options = {}): GenerateResult {
+function ensuredSiteKeyResult({ ensured }: { ensured: SiteKeyEnsureOutcome & { action: Exclude<SiteKeyEnsureOutcome["action"], "production-noop"> } }, _options = {}): RouteResult {
   const { action, fingerprint, perSiteFilePath } = ensured;
   switch (action) {
     case "noop":
@@ -465,7 +462,7 @@ function ensuredSiteKeyResult({ ensured }: { ensured: SiteKeyEnsureOutcome & { a
 
 /** {@link generateSiteKey}'s production branch: the env var or the durable-volume file.
  *  @complexity O(1) file reads plus at most one key-dependent-data scan. */
-async function generateProductionSiteKey({ deps, hasData }: { deps: AdminSiteKeyDeps; hasData: () => Promise<boolean> }, _optional = {}): Promise<GenerateResult> {
+async function generateProductionSiteKey({ deps, hasData }: { deps: AdminSiteKeyDeps; hasData: () => Promise<boolean> }, _optional = {}): Promise<RouteResult> {
   const { sources, keyFilePath } = resolveSiteKeySources(deps);
   const status = inspectSiteKeyMaterial({ sources });
   if (status.active && status.fingerprint !== undefined) return success({ outcome: "already-active", fingerprint: status.fingerprint, keyFilePath: status.keyFilePath });

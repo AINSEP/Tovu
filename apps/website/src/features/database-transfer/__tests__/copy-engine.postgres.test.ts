@@ -9,7 +9,7 @@ import test from "node:test";
 import Database from "better-sqlite3";
 
 import { collectCoreTables } from "#src/platform/db/migration/manifest";
-import { closeSqliteConnection } from "#src/platform/db/kernel/index";
+import { closeSqliteConnection } from "#src/platform/db/kernel/drivers/sqlite";
 import { migrateSqliteContentFile, openSqliteContentConnection } from "#src/platform/db/sqlite/content-db";
 import { connectionFor, dropDatabase, recreateDatabase, sql } from "./pg-test-db.js";
 import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";

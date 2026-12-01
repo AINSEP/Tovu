@@ -1,17 +1,16 @@
-import { originalSourceFor } from "#src/features/theme/theme-file-write-ports";
+import { originalSourceFor } from "#src/features/theme/theme-original-source";
+import type { ThemeExploreFileEntry } from "@jini-ai/cms/admin-http/routes/themes/explore-detail";
 // Moved to `theme-files.ts` (2026-09-12) so `tool-registrations.ts`'s `theme_copy_file` agent tool
 // can reuse the identical collision-avoidance the HTTP copy route below already relies on — see
 // that function's own doc for why this had to move rather than be reached by a deep import.
 import { renameThemeFile } from "@jini-ai/cms/themes/files/moves";
 import { themeFileDiffersFromOriginal } from "@jini-ai/cms/themes/files/originals";
 import { hasThemeOriginalLayoutMismatch, type ThemeOriginalSource } from "@jini-ai/cms/themes/files/original-source";
-import { isReservedThemePreviewPath } from "#src/features/theme/preview-policy";
-import { requestThemePreviewRefresh } from "@jini-ai/cms/themes/preview/refresh";
+import { reloadThemeInPlace } from "#src/features/theme/asset-operations";
 import type { Response } from "express";
 import { isPageFilePath, isPartialFilePath } from "@jini-ai/cms/themes/layout";
 
 import {
-  loadTheme,
   type DiscoveredTheme,
   isGeneratedThemePath,
   isPublishableThemePageCandidate,
@@ -35,10 +34,6 @@ import {
   themeFileMovePorts,
 } from "#src/features/theme/index";
 
-// Re-exported so `explore-pure-helpers.unit.test.ts`'s existing direct import (`fileExtension` from
-// `../explore.js`) keeps working unchanged — this file no longer DEFINES `fileExtension`, it only
-// re-publishes the shared one, purely for that test's import path.
-export { fileExtension };
 import { ROOT_SLUG, type PostRecord } from "@jini-ai/cms/posts/post";
 import { type PostKind } from "@jini-ai/core/contracts/site/post-kind";
 import { isTrashed } from "@jini-ai/core/contracts/site/soft-delete";
@@ -102,11 +97,9 @@ export async function authorizeThemeSetPermission(
  * `status: "invalid"` rather than silently rendering stale-but-valid markup.
  */
 export function reloadTheme({ deps, themeId }: { deps: ContentRouteDeps; themeId: string }, _optional = {}): void {
-  const index = deps.themes.findIndex((t) => t.manifest.id === themeId);
-  if (index < 0) return;
-  const current = deps.themes[index];
-  deps.themes[index] = loadTheme({ themeDir: current.dir, id: themeId, source: current.source });
-  requestThemePreviewRefresh({ themesDir: deps.themesDir, isReservedPath: isReservedThemePreviewPath });
+  const theme = deps.themes.find((t) => t.manifest.id === themeId);
+  if (!theme) return;
+  reloadThemeInPlace({ routeDeps: deps, theme, themeId });
 }
 
 /**
@@ -151,15 +144,6 @@ function isTextReadable({ relativePath }: { relativePath: string }, _optional = 
 }
 
 /**
- * Every group {@link fileGroup} can return — re-exported under its original name so the response
- * type and the client's file-list grouping keep sharing one vocabulary. The actual definition moved
- * to `features/theme/file-identity-lock.ts` (2026-08-30, as `ThemeFileGroup`) once
- * `tool-registrations.ts`'s `theme_rename_file`/`theme_delete_file` also needed it — see that
- * module's own header for why.
- */
-export type ThemeExploreFileGroup = ThemeFileGroup;
-
-/**
  * Groups that are never writable (PUT) or resettable-by-content — as opposed to
  * {@link import("#src/features/theme/index").IDENTITY_LOCKED_GROUPS}, which governs whether a
  * file's NAME or EXISTENCE can change (rename/delete) — regardless of whether their extension is
@@ -184,7 +168,7 @@ export type ThemeExploreFileGroup = ThemeFileGroup;
  * {@link import("#src/features/theme/index").IDENTITY_LOCKED_GROUPS} for why `script`'s NAME still
  * cannot change even though its content now can.
  */
-const CONTENT_EDIT_LOCKED_GROUPS: ReadonlySet<ThemeExploreFileGroup> = new Set(["other"]);
+const CONTENT_EDIT_LOCKED_GROUPS: ReadonlySet<ThemeFileGroup> = new Set(["other"]);
 
 /**
  * Whether a file can be saved (PUT) or reset — the narrower of the two questions
@@ -315,6 +299,10 @@ function fileModifiedFromOriginal({ relativePath, options }: { relativePath: str
   }
 }
 
+type PhysicalThemeFile = Omit<ThemeExploreFileEntry, "group" | "collidingContent" | "inherited"> & {
+  group: ThemeFileGroup; collidingContent: ThemeFileContentCollision | null;
+};
+
 /**
  * Build one file-list entry — shared by the detail route's full listing and the copy/rename routes'
  * single-file response, so "what does the client learn about a file" has one definition instead of
@@ -355,17 +343,7 @@ function describeThemeFile({ relativePath, options }: { relativePath: string; op
     apiVersion: 2 | undefined;
     theme: DiscoveredTheme;
     contentBySlug: ReadonlyMap<string, ThemeFileContentCollision>;
-  } }, _optional = {}): {
-  path: string;
-  group: ThemeExploreFileGroup;
-  readable: boolean;
-  editable: boolean;
-  resettable: boolean;
-  modified: boolean | null;
-  published: boolean | null;
-  collidingContent: ThemeFileContentCollision | null;
-  inherited?: boolean;
-} {
+  } }, _optional = {}): PhysicalThemeFile {
   const group = fileGroup({ relativePath, apiVersion: options.apiVersion });
   const pageId = group === "page" ? pageIdForPagePath({ relativePath }) : null;
   const modified = fileModifiedFromOriginal({ relativePath, options });
@@ -505,7 +483,7 @@ export function isPutWritable({ theme, path, writeScope }: { theme: DiscoveredTh
  *
  * Returns the refusal (status + flat body fields) on any of three failures; `null` when the rename
  * succeeded (or was validly skipped as a no-op). Bound into the K1 rename spec by
- * `modules/theme-explore.ts`; {@link renameThemeFileIfChanged} is the `Response`-writing form.
+ * `modules/theme-explore.ts`.
  */
 export function renameThemeFileOrRefusal({ deps, theme, paths, existingPaths }: { deps: ContentRouteDeps; theme: DiscoveredTheme; paths: { sourcePath: string; destPath: string; name: string }; existingPaths: ReadonlySet<string> }, _optional = {}): { status: number; error: string; code: string } | null {
   const { sourcePath, destPath, name } = paths;
@@ -547,15 +525,3 @@ export function renameThemeFileOrRefusal({ deps, theme, paths, existingPaths }: 
   reloadTheme({ deps, themeId: theme.manifest.id });
   return null;
 }
-
-/**
- * {@link renameThemeFileOrRefusal}, writing its refusal to `res`: `false` after writing one, `true`
- * when the caller should build its normal response.
- */
-export function renameThemeFileIfChanged({ deps, theme, paths, existingPaths, res }: { deps: ContentRouteDeps; theme: DiscoveredTheme; paths: { sourcePath: string; destPath: string; name: string }; existingPaths: ReadonlySet<string>; res: Response }, _optional = {}): boolean {
-  const refusal = renameThemeFileOrRefusal({ deps, theme, paths, existingPaths });
-  if (!refusal) return true;
-  res.status(refusal.status).json({ error: refusal.error, code: refusal.code });
-  return false;
-}
-

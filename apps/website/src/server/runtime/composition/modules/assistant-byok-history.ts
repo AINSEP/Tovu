@@ -1,3 +1,4 @@
+import { isRecord } from "@jini-ai/core";
 import { guardUserText } from "@jini-ai/chat/core";
 import type { ProviderChatMessage } from "@jini-ai/agent-runtime/providers/tool-turn";
 import { CREDENTIAL_PASTE_MODEL_NOTE } from "#src/assistant/credential-guidance";
@@ -8,17 +9,15 @@ import { CREDENTIAL_PASTE_MODEL_NOTE } from "#src/assistant/credential-guidance"
  *  expensive than the last. */
 const MAX_HISTORY_MESSAGES = 40;
 
-function isPlainMessage(value: unknown): value is { role: unknown; content: unknown; secretRedacted?: unknown } {
-  return typeof value === "object" && value !== null;
-}
-
 /** Validate the BYOK wire entry before either current-turn selection or redaction. @complexity O(1). */
 function readByokHistoryMessage({ entry }: { entry: unknown }, _options = {}): (ProviderChatMessage & { secretRedacted: unknown }) | null {
-  if (!isPlainMessage(entry)) return null;
-  const role = entry.role === "user" || entry.role === "assistant" ? entry.role : null;
+  const candidate = { value: entry };
+  if (!isRecord(candidate)) return null;
+  const fields = candidate.value;
+  const role = fields.role === "user" || fields.role === "assistant" ? fields.role : null;
   if (role === null) return null;
-  if (typeof entry.content !== "string" || entry.content.length === 0) return null;
-  return { role, content: entry.content, secretRedacted: entry.secretRedacted };
+  if (typeof fields.content !== "string" || fields.content.length === 0) return null;
+  return { role, content: fields.content, secretRedacted: fields.secretRedacted };
 }
 
 /** ES2022-compatible reverse scan; malformed user entries never claim the current turn. @complexity O(n). */

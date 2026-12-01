@@ -5,7 +5,8 @@ import { dirname, join } from "node:path";
 
 import { chatKernel, pgChatKernel } from "#src/platform/db/chat-kernel";
 import { type ContentKernel, contentKernel } from "#src/platform/db/content-kernel";
-import { closeSqliteConnection, openPostgresKernel } from "#src/platform/db/kernel/index";
+import { closeSqliteConnection } from "#src/platform/db/kernel/drivers/sqlite";
+import { openPostgresKernel } from "#src/platform/db/kernel/drivers/postgres";
 import { type KyselyKernel } from "@jini-ai/db/kernel";
 import { defaultPgliteSocketDir, PGLITE_SOCKET_FILE, startPgliteOwner, type PgliteOwner } from "#src/platform/db/kernel/drivers/pglite-owner";
 import { openPgliteSocketKernel } from "#src/platform/db/kernel/drivers/pglite-socket";

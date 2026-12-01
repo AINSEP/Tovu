@@ -1,3 +1,4 @@
+import { permissionForbiddenBody } from "./admin-request-auth.js";
 import type { Response } from "express";
 
 import type { RouteDeps } from "#src/server/routes/types";
@@ -23,7 +24,7 @@ import { getPublishTrustContext, publishTrustAuthorizeFor } from "./publish-trus
  * them here would just push those call sites back to hand-rolling the 403 block this exists to
  * remove.
  */
-export interface AuthorizeGuardParams {
+interface AuthorizeGuardParams {
   principalId: string;
   permission: string;
   workspaceId: string;
@@ -81,9 +82,5 @@ export async function authorizeDirectOrRespond(
 
 /** The one definition of the admin 403 body both guards above write. @complexity O(1). */
 function writeForbidden({ res, params, reason }: { res: Response; params: AuthorizeGuardParams; reason: string }): void {
-  res.status(403).json({
-    error: `principal '${params.principalId}' is not authorized for '${params.permission}' (${reason})`,
-    code: "FORBIDDEN",
-    details: { permission: params.permission, reason },
-  });
+  res.status(403).json(permissionForbiddenBody({ principalId: params.principalId, permission: params.permission, reason }));
 }

@@ -1,3 +1,4 @@
+import type { ProductCheckoutReadiness } from "@jini-ai/cms/public-http/routes/site/product-checkout";
 import type { AgentPauseGate } from "../runtime/composition/agent-pause-gate.js";
 import type { FileBlobIndexPort } from "@jini-ai/cms/publish/transfer";
 import type { AdmittedBrowserProvider, PluginContributionRegistry, PluginProviderApplyResult } from "@jini-ai/plugins/host";
@@ -31,7 +32,7 @@ import type { PolicyPermissionRepoPort, PolicyRepoPort, PrincipalPolicyRepoPort,
 import type { PasswordHasherPort, PrincipalRepoPort, UserRepoPort } from "@jini-ai/core/contracts/site/user-management";
 import type { ApiKeyRepoPort, ApiKeySecretHasherPort } from "@jini-ai/user-management/identity/api-key-types";
 import type { GoLiveCandidatesPort } from "@jini-ai/cms/entries";
-import type { RemovePostFn } from "../../platform/publish-contracts.js";
+import type { RemovePostFn } from "@jini-ai/cms/posts/post-trash";
 import type { SlugChangeCaptureLookup } from "@jini-ai/cms/posts/post-slugs";
 import type { PostRepoPort, PostRecord } from "@jini-ai/cms/posts/post";
 import type { PostSearchPort } from "@jini-ai/cms/posts/search";
@@ -127,8 +128,8 @@ export interface SiteStoragePaths {
   /** The local blob store's root (`TOVU_MEDIA_UPLOADS_DIR`, else `<site>/uploads`); still reported
    *  when media lives in object storage, same as before this field existed. */
   readonly mediaUploadsDir: string;
-  /** `chat-attachment-directory.ts`'s answer for {@link contentDbPath} — the agent daemon writes
-   *  staged chat uploads here and the API reads them back. */
+  /** The served site's staging path resolved by `resolveSiteStoragePaths`; the agent daemon
+   *  writes chat uploads here and the API reads them back. */
   readonly chatAttachmentsDir: string;
 }
 
@@ -275,7 +276,7 @@ export interface MediaDeps {
  * Mixed-domain routes pick only the fields they need. Structural widget dependencies
  * avoid a back-edge into the composition root; importing this group would reopen it.
  */
-export interface ContentTaxonomyDeps {
+interface ContentTaxonomyDeps {
   /**
    * ADR-022/ADR-043 content-type registry write repo plus its listing capability
    * (`Jini packages/cms/src/content-types/list.ts`).
@@ -514,7 +515,7 @@ export interface FormsDeps {
  * Post write chokepoint and its HTML/search side ports. Consumers select the subset
  * they need; shared ownership follows the post domain rather than a whole-group caller.
  */
-export interface PostDeps {
+interface PostDeps {
   pluginExports?: import('@jini-ai/agent-plugins/site/exports/runtime').PluginExportRuntime;
   pluginExportRender?: import('@jini-ai/agent-plugins/site/exports/runtime').PluginExportRenderSession;
   postRepo: PostRepoPort;
@@ -565,12 +566,12 @@ export interface PostDeps {
 /**
  * Presentation settings and the discovered theme roster/root, shared by content routes.
  */
-export interface PresentationDeps {
+interface PresentationDeps {
   presentationRepo: PresentationSettingsRepoPort;
   /** Themes discovered at boot (built-in + site themes/ dir), SPEC-004 spike. */
   themes: DiscoveredTheme[];
   /**
-   * The themes root those themes were discovered under (`server/runtime/composition/deps.ts`'s `builtInThemesDir()`).
+   * The themes root those themes were discovered under (`server/runtime/composition/deps.ts`'s `stockThemesDir()`).
    *
    * Threaded through as a dependency rather than re-derived where it is needed, because it is the
    * outer half of the `themes` agent-tool domain's containment check: `DiscoveredTheme.dir` says
@@ -582,7 +583,7 @@ export interface PresentationDeps {
   themesDir: string;
   /**
    * Design C (ADS-memory w4-theme-lifecycle-designs.md §5 / w6 dispatch, 2026-09-16) — the package's
-   * own read-only stock themes root (`apps/website/src/server/runtime/composition/deps.ts`'s `builtInThemesDir()`), NOT `themesDir` above
+   * own read-only stock themes root (`apps/website/src/server/runtime/composition/deps.ts`'s `stockThemesDir()`), NOT `themesDir` above
    * (which is the SITE's own themes root in every real boot path except the hermetic one). Threaded
    * through so `@jini-ai/cms/themes/files/original-source`'s `resolveThemeOriginalSource` can fall back to the
    * package's own generated catalog (Design D, `sync-originals.ts`) when an already-seeded site has
@@ -591,7 +592,7 @@ export interface PresentationDeps {
    *
    * Optional and deliberately NOT backfilled onto every existing `RouteDeps` fixture: only the
    * SQLite composition root and the CLI install-dir boot supply it (both already call
-   * `builtInThemesDir()` for `seedSiteThemes()`); every hand-built `RouteDeps`/`ContentRouteDeps`/
+   * `stockThemesDir()` for `seedSiteThemes()`); every hand-built `RouteDeps`/`ContentRouteDeps`/
    * `ThemeToolDeps` test object and the hermetic in-memory composition root predate this field and
    * are unaffected — `resolveThemeOriginalSource` treats `undefined` as "no package fallback
    * configured," never as an error.
@@ -603,7 +604,7 @@ export interface PresentationDeps {
  * Settings ledger and its boot-registration chain. Registrations share one SQLite
  * connection and run sequentially; consumers pick their own ledger/readiness subset.
  */
-export interface SettingsDeps {
+interface SettingsDeps {
   /**
    * SPEC-007 settings ledger repo. Command reverters read it through `revert.ts`
    * (ADR-PIPE-007 Migration Safety), and admin settings routes use the same ledger.
@@ -695,7 +696,7 @@ export interface SettingsDeps {
  * Command-gateway change-set store and inverse-applier registry. Reverters are
  * bound by the composition root to the same repo/clock/outbox instances as the gateway.
  */
-export interface ChangeSetDeps {
+interface ChangeSetDeps {
   /** Change-set store for the command gateway (in-memory in v1, ADR-008/018). */
   changeSets: ChangeSetRepoPort;
   revertTransaction<T>(required: { work: () => Promise<T> }, optional?: Record<string, never>): Promise<T>;
@@ -714,7 +715,7 @@ export interface ChangeSetDeps {
 /**
  * Outbox and event bus consumed together by content and workspace outbox drains.
  */
-export interface EventBusDeps {
+interface EventBusDeps {
   outbox: OutboxPort;
   bus: EventBusPort;
 }
@@ -725,7 +726,7 @@ export interface EventBusDeps {
  * The hermetic root supplies the no-op adapter and the real root the provider-plugin selection
  * (`server/runtime/composition/provider-plugins.ts`: installed + enabled + configured, else noop).
  */
-export interface ObservabilityDeps {
+interface ObservabilityDeps {
   /** Enabled analytics plugins supply trusted browser code; core never names the vendor. */
   browserAnalytics?: import('@jini-ai/analytics/site/contracts').BrowserAnalyticsSource;
   /** Existing visitor receipt/GPC decision; absent means public event capture is disabled. */
@@ -778,7 +779,7 @@ export interface ObservabilityDeps {
  */
 export interface AnalyticsDeps {
   /** Analytics ingest buffer (ADR-035 ingest-only stage; no rollup yet). ADR-046 Phase 1: durable
-   * in real composition (`SqliteBufferSink`), in-memory in hermetic composition (Jini LocalBufferSink via the host adapter). */
+   * in real composition (`SqlBufferSink`), in-memory in hermetic composition (Jini LocalBufferSink via the host adapter). */
   analyticsSink: AnalyticsSinkPort;
   /**
    * Public beacon configuration (`analytics/config.settings.ts`'s
@@ -836,7 +837,7 @@ export interface AnalyticsDeps {
  * Navigation-owned menu persistence and its ADR-029 derived binding index.
  * Consumers that only need menus pick `menuRepo` separately.
  */
-export interface NavigationDeps {
+interface NavigationDeps {
   /** Local, navigation-owned menu repo (ADR-029; not a frozen ADR port). */
   menuRepo: MenuRepoPort;
   /** The one real ADR-029 port: the derived nav_location_bindings index. */
@@ -851,7 +852,7 @@ export interface NavigationDeps {
  * ceremonies, boot reconciliation, and introspection. Recovery read/capture ports
  * belong to `DatabaseRecoveryDeps`; consumers select their required subset.
  */
-export interface DatabaseOpsDeps {
+interface DatabaseOpsDeps {
   /**
    * ADR-041/043/044/045 — the `migration_runs` read side required by
    * `reconcileInterruptedMigrationOnBoot`.
@@ -895,7 +896,7 @@ export interface DatabaseOpsDeps {
  * Redirects/origin wiring (SPEC-009/ADR-PIPE-009). Integrations reuse
  * `originRegistry` through a separate pick; it remains owned by this domain.
  */
-export interface RedirectsDeps {
+interface RedirectsDeps {
   /**
    * SPEC-009 / ADR-PIPE-009 — `redirects` + first-time `origin` composition-
    * root wiring. `redirectRepo`/`redirectHitSink` back the admin HTTP surface
@@ -921,7 +922,7 @@ export interface RedirectsDeps {
  * content-model `entryRefsRepo` in `ContentTaxonomyDeps`. Admin region CRUD and
  * public rendering share this projection.
  */
-export interface WidgetsDeps {
+interface WidgetsDeps {
   /**
    * SPEC-043/ADR-047 (widgets) — the `widget_region_bindings` derived-projection repo
    * (`Jini/packages/cms/src/widgets/ports.ts`'s `WidgetRegionBindingRepoPort`, mirroring `NavLocationBindingRepoPort`
@@ -997,7 +998,7 @@ export interface PluginRuntimeDeps {
  * The destination's complete deny-store capability. Only composition code receives this writer;
  * `core.ts` narrows it to `list` before handing anything to the publishing request middleware.
  */
-export interface PublishTrustRevocationDeps {
+interface PublishTrustRevocationDeps {
   publishTrustRevocations: PublishTrustRevocationPort;
 }
 
@@ -1020,12 +1021,10 @@ export interface TrashDeps {
   // composition root narrows `bindRemoveEntity`'s wider result to match (`features/trash`'s
   // `removeEntityWithoutBlocker`, used by `deps.ts`/`app.ts`) so this field's promise is actually kept.
   removePost: RemovePostFn;
-  removeComment: RemoveEntity;
   // `RemoveMediaFn`, not the broad `RemoveEntity` — same reasoning as `removePost` above:
   // `media_trash_asset` (`features/media/tool-registrations.ts`) declares its own narrower
   // structural type with no `"blocked"` branch (media has no `TrashBlockerSpec`, T1).
   removeMedia: RemoveMediaFn;
-  removeRedirect: RemoveEntity;
   // `RemoveWidgetFn`, not the broad `RemoveEntity` — same reasoning as `removePost` above:
   // `trashWidgetInstance` (`Jini/packages/cms/src/widgets/ports.ts`) declares its own narrower structural type
   // with no `"blocked"` branch (widget has no `TrashBlockerSpec`, T1).
@@ -1114,8 +1113,8 @@ export type RouteDeps = ClockDeps & IdentityDeps & MediaDeps & CredentialsDeps &
   commerce?: import("../runtime/composition/commerce.js").CommerceRuntime;
   /** Bounded public catalog projection; absent while commerce is disabled or unavailable. */
   commerceCatalog?: {
-    listProducts(required?: Record<string, never>, optional?: { readiness?: { active: boolean; ready: boolean } }): Promise<SiteProduct[]>;
-    findProduct?(required: { idOrSlug: string }, optional?: { readiness?: { active: boolean; ready: boolean } }): Promise<SiteProduct | null>;
+    listProducts(required?: Record<string, never>, optional?: { readiness?: ProductCheckoutReadiness }): Promise<SiteProduct[]>;
+    findProduct?(required: { idOrSlug: string }, optional?: { readiness?: ProductCheckoutReadiness }): Promise<SiteProduct | null>;
   };
   workspaceRepo: WorkspaceRepoPort;
   /**

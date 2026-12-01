@@ -36,7 +36,7 @@ export type PublicRouteMountOptions<Deps> = RequestDepsMountOption<Deps> & Pick<
  * @complexity O(1) setup.
  */
 export function mountPublicJsonRoute<Input, Output, Deps extends object>(
-  required: { app: Express; spec: Omit<JsonRouteSpec<Input, Output, Deps>, "ports">; deps: Deps; errors: RouteErrorPorts; failure: PublicRouteFailure; workspaceId?: string },
+  required: { app: Express; spec: Omit<JsonRouteSpec<Input, Output, Deps>, "ports">; errors: RouteErrorPorts; failure: PublicRouteFailure; workspaceId?: string } & RouteDepsSource<Deps>,
   optional: PublicRouteMountOptions<Deps> = {},
 ): void {
   // Only a `:workspaceId` path can name a foreign workspace; elsewhere the option is inert.
@@ -44,5 +44,5 @@ export function mountPublicJsonRoute<Input, Output, Deps extends object>(
   const workspaceId = required.spec.path.includes(":workspaceId") ? required.workspaceId : undefined;
   if (required.spec.requireSameOrigin) throw new Error(`public JSON route ${required.spec.path}: requireSameOrigin needs the host's origin context`);
   const adapter = routeAdapterFor({ origin: undefined, errors });
-  mountJsonRoute<Input, Output, Deps>({ app: required.app, spec: { ...required.spec, ports: createPublicJsonRoutePorts({ ...required.failure, workspaceId }, { reporter: errors.reporter }) }, deps: required.deps, ...adapter }, { ...routeMountOptionsFor(optional), preserveHostErrorRouting: true });
+  mountJsonRoute<Input, Output, Deps>({ ...required, spec: { ...required.spec, ports: createPublicJsonRoutePorts({ ...required.failure, workspaceId }, { reporter: errors.reporter }) }, ...adapter }, { ...routeMountOptionsFor(optional), preserveHostErrorRouting: true });
 }

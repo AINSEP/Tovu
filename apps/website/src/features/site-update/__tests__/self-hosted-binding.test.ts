@@ -24,6 +24,7 @@ test("without a feed URL there is no runtime and no URL is tried (M2: a built-in
 
 test("not self-hosted, or no known version: no runtime", () => {
   assert.equal(bindSiteUpdateRuntime(base({ ...ENV, TOVU_UPDATE_HOST: "" })), null);
+  assert.equal(bindSiteUpdateRuntime(base({ ...ENV, TOVU_UPDATE_HOST: "desktop" })), null);
   const { TOVU_IMAGE_TAG: _tag, ...noVersion } = ENV;
   assert.equal(bindSiteUpdateRuntime(base(noVersion)), null);
 });

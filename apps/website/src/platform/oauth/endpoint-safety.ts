@@ -1,75 +1,9 @@
 import type { HttpClientPort, HttpRequest, HttpResponse } from "@jini-ai/core/primitives";
-import { assertSafeUserFacingUrl as assertJiniUserFacingUrl, createOAuthUrlGuard, defaultOAuthMessages, OAuthError as JiniOAuthError, type OAuthDiscoveryPolicy, type OAuthFetch, type OAuthHttpPorts, type OAuthUrlGuard } from "@jini-ai/oauth";
+import { createOAuthUrlGuard, defaultOAuthMessages, OAuthError as JiniOAuthError, type OAuthDiscoveryPolicy, type OAuthFetch, type OAuthHttpPorts, type OAuthUrlGuard } from "@jini-ai/oauth";
 import { isBlockedExternalApiHostname, isLoopbackApiHost } from "@jini-ai/core/net";
 
-import { toLegacyEndpointError } from "./legacy-endpoint-error.js";
-
-/**
- * @file Outbound-URL safety for `src/platform/oauth/`.
- *
- * Two different trust levels meet in this module and they get two different functions, because
- * collapsing them would apply the weaker rule to the more dangerous input:
- *
- * - {@link assertSafeProviderEndpoint} guards an endpoint an OPERATOR configured. That is a
- *   privileged, authenticated act, so the bar is "don't let a mis-typed or hostile provider
- *   descriptor turn Tovu into an SSRF proxy into its own network".
- * - {@link assertSafeUserFacingUrl} guards a URL the PROVIDER sent back — RFC 8628's
- *   `verification_uri` and `verification_uri_complete`. That string is rendered to an operator as
- *   something to click. It is attacker-controlled the moment a provider is compromised or
- *   impersonated, so `javascript:`, `data:` and friends must never survive this function.
- *
- * The block-list itself is not reimplemented. `@jini-ai/platform/net`
- * already owns loopback/RFC1918/link-local/CGNAT/multicast classification and is exercised by its
- * own parity tests; a second copy here would be a second thing to keep correct.
- *
- * The legacy testing/DB seam below checks URL syntax and literal host classification.
- * Jini consumers use createTovuOAuthHttpPorts instead: r01's guarded HTTP port validates and pins
- * DNS at connection time, closing the rebinding gap without hiding transport policy in OAuth.
- */
-
-/** `http` is permitted ONLY for loopback, so an operator can develop against a local authorization
- *  server without the module offering a plaintext-token path to anywhere else.
- * @complexity O(1); no I/O. */
-function createLegacySeamGuard(): OAuthUrlGuard {
-  // The legacy testing/DB seam permits loopback explicitly; production gets the default-closed factory below.
-  return createTovuOAuthGuard({}, { allowLoopbackHttp: true });
-}
-
-/**
- * Validates an operator-configured OAuth endpoint before Tovu sends anything to it.
- *
- * @param required.raw - The configured absolute URL.
- * @param required.label - Which endpoint, for the message (`"token endpoint"`, `"authorization endpoint"`).
- * @returns The parsed URL, so the caller uses the value that was validated rather than re-parsing.
- * @throws {OAuthError} `OAUTH_UNSAFE_ENDPOINT` on a non-absolute, non-https, or internal-address URL.
- * @complexity O(n) in the URL length.
- */
-export function assertSafeProviderEndpoint({ raw, label }: { raw: string; label: string }, _optional = {}): URL {
-  try {
-    return createLegacySeamGuard().assertSafeUrl({ raw, label: "provider endpoint" });
-  } catch (error) {
-    throw toLegacyEndpointError({ error }, { prefix: `${label}: ` });
-  }
-}
-
-/**
- * Validates a URL the PROVIDER supplied that will be shown to an operator as a link.
- *
- * Stricter than {@link assertSafeProviderEndpoint} in one way that matters: credentials embedded in
- * the URL (`https://user:pass@host/...`) are refused. A device-flow verification link is pasted or
- * clicked by a human, and an embedded userinfo component is both a phishing primitive and a way to
- * make a hostile host look like a trusted one in a truncated UI.
- *
- * @throws {OAuthError} `OAUTH_UNSAFE_ENDPOINT`.
- * @complexity O(n) in the URL length.
- */
-export function assertSafeUserFacingUrl({ raw }: { raw: string }, _optional = {}): URL {
-  try {
-    return assertJiniUserFacingUrl({ raw, guard: createLegacySeamGuard() });
-  } catch (error) {
-    throw toLegacyEndpointError({ error });
-  }
-}
+/** Operator-configured endpoints use the host guard; provider-supplied links also pass Jini's
+ * credential-in-link gate. Production HTTP pins DNS at connection time through the guarded port. */
 
 /** Tovu endpoint policy for Jini OAuth. The guard and pinned transport are separate ports because
  * a synchronous hostname check cannot prevent DNS rebinding at connection time.

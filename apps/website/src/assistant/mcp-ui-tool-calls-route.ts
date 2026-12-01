@@ -25,7 +25,7 @@ import { mountJiniPostRoutesInPlace } from "#src/platform/express/jini-routes";
  * run, so a no-exchange dispatch receives a fresh synthetic run id rather than a run-lifetime gate.
  */
 
-/** Mounted at the same path Tovu's proxy exposes to the browser, so `forwardToAgentDaemon`'s
+/** Mounted at the same path Tovu's proxy exposes to the browser, so `fetchAgentDaemon`'s
  * verbatim `req.originalUrl` passthrough (`apps/website/src/server/runtime/composition/modules/assistant.ts`) reaches this route with no
  * separate path-rewrite to keep in sync. */
 export const MCP_UI_TOOL_CALLS_PATH = "/api/admin/v1/mcp-ui/tool-calls";

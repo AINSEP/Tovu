@@ -13,7 +13,7 @@ import type { ContentDb } from "./content-db.js";
  * from the content db handle so the composition root's calls stay as they are.
  */
 
-export interface SqliteDeviceAuthorizationStoreDeps {
+interface SqliteDeviceAuthorizationStoreDeps {
   /** The connection's kernel, or the content db handle it is derived from. */
   readonly db: ContentKernel | ContentDb;
   readonly workspaceId: UUID;

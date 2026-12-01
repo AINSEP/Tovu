@@ -1,3 +1,5 @@
+import { MEMBER_SENDER_NOT_CONFIGURED_MESSAGE } from "#src/features/members/sign-in-copy";
+import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import { createTovuReadyLoginProviderList, loginCredentialPorts } from "#src/features/member-login/bindings";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { ErrorReporter } from "@jini-ai/core/errors/reporter";
@@ -10,11 +12,11 @@ import type { MemberErrorClassifier } from "@jini-ai/cms/admin-http/routes/membe
 import { memberRequestMagicLinkRoute } from "@jini-ai/cms/admin-http/routes/members/request-magic-link";
 import { toMembersWriteServiceDeps, type MembersRouteDeps } from "#src/server/inbound/admin-http/routes/members/deps";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps, type AdminRouteAuthorization } from "#src/server/inbound/admin-http/admin-request-ports";
-import type { RouteRegistrar } from "#src/server/routes/types";
 import { registerMemberLoginProvidersRoute, registerPublicMemberForgotPasswordRoute, registerPublicMemberMeRoute, registerPublicMemberPasswordSignInRoute, registerPublicMemberResetPasswordRoute, registerPublicMemberSetPasswordRoute, registerPublicMemberSignOutRoute, registerPublicMemberSignInRequestRoute, registerPublicMemberCompleteSignInRoute } from "./public-members.js";
 import type { MemberPublicRouteDeps } from "#src/server/inbound/public-http/routes/members/deps";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
+type MembersRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: MembersRouteDeps }, optional?: Record<string, never>) => void;
+
 /**
  * @file Public surface (barrel) for the `members` Tier-2 core library (ADR-030).
  *
@@ -57,19 +59,6 @@ import { beginAuthorizationCode, completeAuthorizationCode, createSealedAuthoriz
 import { formatAad } from "@jini-ai/platform/secrets";
 import type { Express } from "express";
 
-/** The two port fields every admin members mount passes. `authorize` is read per request, as the
- *  hand-written routes read `deps.authorize`, so a later reassignment of it is still honoured. */
-function memberPortDeps({ deps }: { deps: MembersRouteDeps }, _optional: Record<string, never> = {}): AdminJsonRoutePortDeps {
-  return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
-}
-
-/** The unexpected-failure copy key (`sendAdminFailure`'s operation) and authorization mode each route
- *  had: list/get never consulted the publishing-credential override (`"direct"`); disable and delete
- *  did (`"guarded"`). Switching either is an authorization change, not a move. */
-function mountOptions({ operation, authorization }: { operation: string; authorization: AdminRouteAuthorization }, _optional: Record<string, never> = {}) {
-  return { authorization, failure: { operation, code: "INTERNAL_ERROR" } };
-}
-
 /** The members library's error classes live in `features/members` (a Jini spec cannot import them), so the
  *  host names each class for the specs, which own the status each route answers it with. The classes are
  *  plain siblings: the order here is not significant. @complexity O(1). */
@@ -82,14 +71,12 @@ export const classifyMemberError: MemberErrorClassifier = ({ err }, _optional = 
   return undefined;
 };
 
-export const registerAdminMemberListRoute: (required: Parameters<RouteRegistrar>[0] & { errors: RouteErrorPorts }, optional?: Record<string, never>) => void = ({ errors, app, deps: routeDeps }, _options = {}) => {
-  const deps = routeDeps as MembersRouteDeps;
-  mountAdminJsonRoute({ errors, app, spec: memberListRoute, deps: { ...memberPortDeps({ deps }), memberRepo: deps.memberRepo } }, mountOptions({ operation: "routes/members/list", authorization: "direct" }));
+export const registerAdminMemberListRoute: MembersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
+  mountAdminJsonRoute({ errors, app, spec: memberListRoute, deps: { ...adminRoutePortDeps({ deps }), memberRepo: deps.memberRepo } }, adminRouteMountOptions({ operation: "routes/members/list", authorization: "direct" }));
 };
 
-export const registerAdminMemberGetRoute: (required: Parameters<RouteRegistrar>[0] & { errors: RouteErrorPorts }, optional?: Record<string, never>) => void = ({ errors, app, deps: routeDeps }, _options = {}) => {
-  const deps = routeDeps as MembersRouteDeps;
-  mountAdminJsonRoute({ errors, app, spec: memberGetRoute, deps: { ...memberPortDeps({ deps }), memberRepo: deps.memberRepo, classifyMemberError } }, mountOptions({ operation: "routes/members/get-by-id", authorization: "direct" }));
+export const registerAdminMemberGetRoute: MembersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
+  mountAdminJsonRoute({ errors, app, spec: memberGetRoute, deps: { ...adminRoutePortDeps({ deps }), memberRepo: deps.memberRepo, classifyMemberError } }, adminRouteMountOptions({ operation: "routes/members/get-by-id", authorization: "direct" }));
 };
 
 /**
@@ -102,28 +89,23 @@ export const MEMBER_VERSION_CONFLICT_MESSAGE =
 
 /** The write service takes the member bundle built from this request's deps, so it is bound lazily here. The
  *  classifier's `conflict` kind (`MemberConflictError`) is what the spec answers with the reload copy above. */
-export const registerAdminMemberDisableRoute: (required: Parameters<RouteRegistrar>[0] & { errors: RouteErrorPorts }, optional?: Record<string, never>) => void = ({ errors, app, deps: routeDeps }, _options = {}) => {
-  const deps = routeDeps as MembersRouteDeps;
+export const registerAdminMemberDisableRoute: MembersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const disable = {
     disableMember: (input: { workspaceId: string; memberId: string }) => disableMember({ deps: toMembersWriteServiceDeps(deps), input }),
     classifyMemberError, versionConflictMessage: MEMBER_VERSION_CONFLICT_MESSAGE,
   };
-  mountAdminJsonRoute({ errors, app, spec: memberDisableRoute, deps: { ...memberPortDeps({ deps }), ...disable } }, mountOptions({ operation: "routes/members/disable", authorization: "guarded" }));
+  mountAdminJsonRoute({ errors, app, spec: memberDisableRoute, deps: { ...adminRoutePortDeps({ deps }), ...disable } }, adminRouteMountOptions({ operation: "routes/members/disable", authorization: "guarded" }));
 };
 
 /** The trash move is the members library's, bound here to this request's repo, remover and clock. The
  *  shared adapter revokes sessions and links in the same transaction. */
-export const registerAdminMemberDeleteRoute: (required: Parameters<RouteRegistrar>[0] & { errors: RouteErrorPorts }, optional?: Record<string, never>) => void = ({ errors, app, deps: routeDeps }, _options = {}) => {
-  const deps = routeDeps as MembersRouteDeps;
+export const registerAdminMemberDeleteRoute: MembersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const remove = {
     trashMember: (input: Parameters<typeof trashMember>[0]) => trashMember(input, { members: deps.memberRepo, remove: deps.removeMember, clock: deps.clock }),
     classifyMemberError,
   };
-  mountAdminJsonRoute({ errors, app, spec: memberDeleteRoute, deps: { ...memberPortDeps({ deps }), ...remove } }, mountOptions({ operation: "routes/members/delete", authorization: "guarded" }));
+  mountAdminJsonRoute({ errors, app, spec: memberDeleteRoute, deps: { ...adminRoutePortDeps({ deps }), ...remove } }, adminRouteMountOptions({ operation: "routes/members/delete", authorization: "guarded" }));
 };
-
-/** The 503 copy for a site whose mailer has no sender identity: the mailer's own message names internal setup. */
-export const MEMBER_SENDER_NOT_CONFIGURED_MESSAGE = "Member sign-in is unavailable: email is not set up for this site.";
 
 /**
  * POST request-magic-link: an operator-triggered resend of a member's sign-in link. The challenge service
@@ -131,14 +113,13 @@ export const MEMBER_SENDER_NOT_CONFIGURED_MESSAGE = "Member sign-in is unavailab
  * read from the members library at call time. The limiter is the app's shared `MAGIC_LINK_PER_EMAIL`
  * instance (C-015), consulted by the spec only after `authorize()` (INV-NEW-03). Direct RBAC, as before.
  */
-export const registerAdminMemberRequestMagicLinkRoute: (required: Parameters<RouteRegistrar>[0] & { errors: RouteErrorPorts }, optional?: Record<string, never>) => void = ({ errors, app, deps: routeDeps }, _options = {}) => {
-  const deps = routeDeps as MembersRouteDeps;
+export const registerAdminMemberRequestMagicLinkRoute: MembersRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const magicLink = {
     magicLinkPerEmailLimiter: deps.magicLinkPerEmailLimiter,
     requestSignInLink: (input: { workspaceId: string; email: string; redirectPath: string | undefined }) => requestSignInLink({ deps: toMembersWriteServiceDeps(deps), input }),
     classifyMemberError, senderNotConfiguredMessage: MEMBER_SENDER_NOT_CONFIGURED_MESSAGE,
   };
-  mountAdminJsonRoute({ errors, app, spec: memberRequestMagicLinkRoute, deps: { ...memberPortDeps({ deps }), ...magicLink } }, mountOptions({ operation: "routes/members/request-magic-link", authorization: "direct" }));
+  mountAdminJsonRoute({ errors, app, spec: memberRequestMagicLinkRoute, deps: { ...adminRoutePortDeps({ deps }), ...magicLink } }, adminRouteMountOptions({ operation: "routes/members/request-magic-link", authorization: "direct" }));
 };
 
 /** Composition owns the only identity adapter and transaction binding. An in-memory-only boot

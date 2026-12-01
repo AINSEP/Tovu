@@ -292,7 +292,7 @@ export function createAssistantRunFinalizer(options: AssistantRunFinalizerOption
         ...(options.admit ? { admit: options.admit } : {}),
       });
     },
-    watch: createRunWatcher({ active, registry, daemon, now, settings }),
+    watch: createRunWatcher({ registry, daemon, now, settings }),
     async idle() {
       while (active.size > 0) await Promise.all([...active.values()].map((entry) => entry.done));
     },
@@ -301,11 +301,11 @@ export function createAssistantRunFinalizer(options: AssistantRunFinalizerOption
   return finalizer;
 }
 
-function createRunWatcher({ active, registry, daemon, now, settings }: { active: Registry["active"]; registry: Registry; daemon: NonNullable<AssistantRunFinalizerOptions["daemon"]>; now: () => number; settings: ReturnType<typeof recoverySettings> }): AssistantRunFinalizer["watch"] {
+function createRunWatcher({ registry, daemon, now, settings }: { registry: Registry; daemon: NonNullable<AssistantRunFinalizerOptions["daemon"]>; now: () => number; settings: ReturnType<typeof recoverySettings> }, _optional = {}): AssistantRunFinalizer["watch"] {
   return function watch({ principalId, conversationId, message }, optional = {}) {
       const runId = message.runId;
       if (!watchable({ message }) || !runId) return;
-      const existing = active.get(runId);
+      const existing = registry.active.get(runId);
       if (existing && !existing.watch.terminal) return;
       startWatch({ registry, watch: makeWatch({
         principalId, conversationId, message, runId, daemon: optional.daemon ?? daemon, attemptBase: optional.attemptBase ?? [],

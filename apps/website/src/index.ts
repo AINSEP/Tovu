@@ -30,7 +30,7 @@ import { registerPluginSdkResolver } from "./features/plugin-runtime/sdk-resolve
 import { installProcessErrorReporting, installUnhandledRejectionGuard, reportFatalBootFailure } from "./server/runtime/boot/process-error-guards.js";
 import { attachServerLogFile, installServerLogCapture, serverLogFilePaths } from "./platform/server-logs/index.js";
 import { processBuildRelease, telemetryEnvironment } from './server/runtime/composition/build-release.js';
-import { shutdownAssistantDaemon, startAssistantDaemon } from "./server/inbound/assistant/index.js";
+import { shutdownAssistantDaemon, startAssistantDaemon } from "./server/runtime/lifecycle/daemon-supervisor.js";
 import { closeStoreOnShutdown, stopServingWithinGrace } from "@jini-ai/server/shutdown";
 import { ensureAgentDaemonPortResolved } from "./server/runtime/lifecycle/agent-daemon-port.js";
 import { ensureAgentDaemonToken, ensureToolExecToken } from "./assistant/index.js";
@@ -64,7 +64,7 @@ const consoleLogger = createConsoleLogger({ prefix: "" });
 // present-but-invalid PORT stops boot here (naming the variable, never its value) instead of
 // reaching the listener as NaN. Unset values keep this entry's own defaults.
 function readWebsiteBootEnv(): TovuBootConfig<"website"> {
-  try { return readTovuBootEnv({ env: process.env, scope: "website", warn: ({ message }) => { console.warn(message); } }); }
+  try { return readTovuBootEnv({ env: process.env, scope: "website" }); }
   catch (error) { reportFatalBootFailure({ error }); throw error; }
 }
 const bootEnv = readWebsiteBootEnv();

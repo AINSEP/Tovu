@@ -23,7 +23,7 @@
  * `duplicate-site.ts` joined 2026-09-05 for the identical reason: its caller is the new `sites`
  * assistant-tool domain (`features/sites/tool-registrations.ts`), also outside `site-dir`.
  */
-export { DEFAULT_SITE_NAME, resolveSiteRoot, pinDefaultSiteRoot, SITE_SELECTION_PINNED_ENV, type ResolveSiteRootOptional } from "./site-root.js";
+export { resolveSiteRoot, pinDefaultSiteRoot } from "./site-root.js";
 /**
  * `product-root.ts` joined 2026-09-10: `features/fs-files/layout.ts` is the first `features/**`
  * caller of `resolveProductRoot` (every prior caller — `init-site.ts`, `read-template.ts`,
@@ -53,7 +53,6 @@ export type { ConfigJson, SiteStorage } from "./types.js";
 export { SiteRepairRefusedError, type SiteRepairRefusalReason } from "./repair-site.js";
 export {
   listSites,
-  createSite,
   assertPortableSiteName,
   reconcileSiteCreation,
   describeSiteBinding,
@@ -65,21 +64,14 @@ export {
   SITE_NAME_PATTERN,
   type SiteListEntry,
   type ServingSiteListEntry,
-  type SiteRegistration,
-  type IncludeServingSiteRequired,
-  type ListSitesForBindingRequired,
-  type ListSitesForBindingOptional,
   type ListSitesOptional,
-  type CreateSiteRequired,
   type CreateSitePort,
 } from "./site-registry.js";
 export {
   persistActiveSite,
   readPersistedActiveSite,
-  type PersistActiveSiteRequired,
-  type ActiveSiteEnvOptional,
 } from "./active-site.js";
-export { duplicateSite, type DuplicateSiteRequired, type DuplicateSiteResult } from "./duplicate-site.js";
+export { duplicateSite, type DuplicateSiteResult } from "./duplicate-site.js";
 /**
  * `site-switcher-enabled.ts` joined 2026-09-26 from `server/runtime/composition/`: its callers are
  * the admin "Sites" route module and `assistant/tool-registrations.ts`, and the latter importing the
@@ -92,7 +84,7 @@ export { isSiteSwitcherEnabled } from "./site-switcher-enabled.js";
  * itself (`compareSchemaVersion`) stays boot-only, off this barrel (`no-deep-imports:platform/site-dir`
  * is `error`-severity).
  */
-export { runtimeSchemaVersion, isBundledSchemaIdentity, type RuntimeSchemaVersion } from "./schema-guard.js";
+export { runtimeSchemaVersion, isBundledSchemaIdentity } from "./schema-guard.js";
 /**
  * `findSiteKeyDependentData` joined 2026-09-29: the admin site key route (`server/inbound/**`)
  * reads it to report `"missing-with-data"` on every storage kind, and the boot callers inject it

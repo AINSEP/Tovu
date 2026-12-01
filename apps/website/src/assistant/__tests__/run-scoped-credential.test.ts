@@ -1,3 +1,4 @@
+import { registerToolAccessLoweringRoute, TOOL_ACCESS_LOWERING_PATH } from "../../server/inbound/assistant/tool-access-lowering-route.js";
 import { daemonSource, statementsFor } from "../../server/inbound/assistant/__tests__/helpers/daemon-source.js";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -77,7 +78,10 @@ async function bootDaemon(): Promise<Harness> {
   app.use(express.json());
   app.use("/api/runs/:runId", requireRunOwnership({ registry: owners, lifecycle: lifecycle }, {}));
   app.get("/api/runs", createOwnedRunListHandler({ lifecycle, registry: owners }, {}));
-  app.post("/api/federation/reload", (_req, res) => void res.json({ reloaded: true }));
+  registerToolAccessLoweringRoute({ app,
+    lower: async () => assert.fail("a run credential cannot lower tool access"),
+    reporter: { record: () => assert.fail("the bearer gate must deny this request before the route") },
+  });
   const resolvedPortRef = { current: 0 };
   const adapter: RouteHostContext = { originPolicy: createLocalSameOriginPolicy({ port: () => resolvedPortRef.current, env: {},
     // Same origin-config env names `agent-daemon-server.ts` passes; an empty `env` keeps the guard
@@ -242,13 +246,13 @@ test("a run credential reaches only the bridge's own routes, never proxy-only on
   const runId = await startRunAsProxy(harness, ALICE);
   const token = harness.credentials.mint({ runId: runId }, {});
 
-  const reload = await fetch(`${harness.baseUrl}/api/federation/reload`, { method: "POST", headers: asBridge(token) });
+  const lowering = await fetch(`${harness.baseUrl}${TOOL_ACCESS_LOWERING_PATH}`, { method: "POST", headers: asBridge(token) });
   const events = await fetch(`${harness.baseUrl}/api/runs/${runId}/events`, { headers: asBridge(token) });
   const list = await fetch(`${harness.baseUrl}/api/runs`, { headers: asBridge(token) });
 
-  assert.equal(reload.status, 403);
-  assert.deepEqual(await reload.json(), {
-    error: "a run-scoped credential cannot call POST /api/federation/reload",
+  assert.equal(lowering.status, 403);
+  assert.deepEqual(await lowering.json(), {
+    error: `a run-scoped credential cannot call POST ${TOOL_ACCESS_LOWERING_PATH}`,
     code: "FORBIDDEN",
   });
   assert.equal(events.status, 403);

@@ -13,8 +13,7 @@ import { resolveMediaAssetMetadataForRender, resolveMediaTransformVersionsForRen
 import { resolveStaticMenusForRender } from "#src/server/inbound/public-http/routes/site/pages/render-context/static-menus";
 import { resolveHtmlEmbedsForRender, resolveWidgetsForRender } from "#src/server/inbound/public-http/routes/site/pages/render-context/widgets";
 import { renderBareEntryDocument } from "../../../public-http/http/site/bare-page.js";
-import { resolveSiteTitle } from "@jini-ai/cms/settings/site/site-title";
-import { siteTitleHostBindings } from "#src/features/settings/site-title-legacy";
+import { resolveSiteTitleForRender } from "#src/server/inbound/public-http/routes/site/pages/render-context/site-title";
 
 import type { ContentRouteDeps } from "#src/server/runtime/composition/modules/content";
 
@@ -22,13 +21,7 @@ export async function renderPostPreview({ deps, input }: { deps: ContentRouteDep
   return createPostPreviewRenderer({
     getPresentationSettings: () => getPresentationSettings({ deps: { repo: deps.presentationRepo }, input: { workspaceId: deps.workspaceId } }),
     isBarePageChoice,
-    resolveSiteTitle: () => resolveSiteTitle({
-      settingsRepo: deps.settingsRepo,
-      preservationStore: deps.siteTitlePreservationStore,
-      workspaceRepo: deps.workspaceRepo,
-      siteDisplayName: deps.siteDisplayName,
-      ...siteTitleHostBindings,
-    }, { workspaceId: deps.workspaceId }),
+    resolveSiteTitle: () => resolveSiteTitleForRender(deps),
     resolveWidgetsForRender: (required, optional) => resolveWidgetsForRender({ deps, ...required }, optional),
     resolveHtmlEmbedsForRender: required => resolveHtmlEmbedsForRender({ deps, ...required }),
     resolveMediaTransformVersionsForRender: () => resolveMediaTransformVersionsForRender(deps),

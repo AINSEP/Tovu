@@ -66,9 +66,6 @@ export function resolveFullCliAccess(required: {
     fullCliEnvLock({ env }, {}) === undefined;
 }
 
-/** Compatibility alias; there is no second grant resolver. */
-export const resolveAssistantNativeFallbacks = resolveFullCliAccess;
-
 /** Apply the structural owner/host gate before projecting any persisted per-capability choice.
  * The master is a default, not a second veto: individual toggles can be turned back on below it.
  * The host supplies matched facts so the projection shares the launch's host decision.

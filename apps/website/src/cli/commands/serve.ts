@@ -112,7 +112,7 @@ function resolveServePort(input: RunServeCommandInput, config: ConfigJson, envPo
  */
 function readServeBootEnv({ input }: { input: RunServeCommandInput }, _optional = {}): TovuBootConfig<"website"> {
   const env = input.port === undefined ? process.env : { ...process.env, PORT: undefined };
-  try { return readTovuBootEnv({ env, scope: "website", warn: ({ message }) => { process.stderr.write(`tovu: warning: ${message}\n`); } }); }
+  try { return readTovuBootEnv({ env, scope: "website" }); }
   catch (error) { throw error instanceof EnvConfigError ? new ValidationError({ message: error.message }) : error; }
 }
 

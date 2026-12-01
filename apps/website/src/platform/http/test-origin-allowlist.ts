@@ -21,16 +21,15 @@
  *
  * Architectural role: `platform/http` Tier-2 library, composition-root-facing, like `client.ts`.
  */
-import { createNodeGuardedHttpPorts, EgressRefusedError } from "@jini-ai/platform/http/guarded";
+import { classifyAddress, createNodeGuardedHttpPorts, EgressRefusedError } from "@jini-ai/platform/http/guarded";
 import { type DnsResolver, type EgressPolicy } from "@jini-ai/core/contracts/runtime";
-import { classifyAddress, createDefaultHttpClient, createHttpClient, type HttpClientOptions } from "./client.js";
+import { createDefaultHttpClient, createHttpClient, EGRESS_REFUSED_MESSAGE, type HttpClientOptions } from "./client.js";
 import type { HttpClientPort, HttpTransportAdapter } from "./ports.js";
 
 /** Same shape as `createDefaultHttpClient`, so a composition root can take either. */
-export type EgressHttpClientFactory = (required: { policy: EgressPolicy }, options?: HttpClientOptions) => HttpClientPort;
+type EgressHttpClientFactory = (required: { policy: EgressPolicy }, options?: HttpClientOptions) => HttpClientPort;
 
 const LOOPBACK_LITERALS = new Set(["127.0.0.1", "[::1]"]);
-const REFUSED_HOP_MESSAGE = "egress to the requested host was refused by this site's outbound network policy";
 
 /**
  * Validates and normalizes harness-supplied origins. Throws on anything that is not
@@ -69,7 +68,7 @@ function refuseUnlistedHop(
         const schemeRefused = !policy.allowedSchemes.includes(url.protocol.slice(0, -1));
         const addressRefused = policy.denyPrivateAddresses && !policy.devHostAllowlist.includes(host) && classifyAddress({ ip: peer.ip }) !== "public";
         if (schemeRefused || addressRefused) {
-          throw new EgressRefusedError({ message: `egress to '${url.origin}' rejected: not an allowed test origin` }, { callerSafeMessage: REFUSED_HOP_MESSAGE });
+          throw new EgressRefusedError({ message: `egress to '${url.origin}' rejected: not an allowed test origin` }, { callerSafeMessage: EGRESS_REFUSED_MESSAGE });
         }
       }
       return transport.requestPinned(request, peer);

@@ -45,7 +45,7 @@ import type { RouteRegistration, ServerModuleHandle } from "./types.js";
  */
 export type SkillsRouteDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "skillLayout" | "siteBinding">;
 
-export type SkillsRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: SkillsRouteDeps }, optional?: Record<string, never>) => void;
+type SkillsRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: SkillsRouteDeps }, optional?: Record<string, never>) => void;
 
 /** The management registrar also needs the approval policy the guidance preview's tool carries. */
 type SkillsManagementDeps = SkillsRouteDeps & { withExtensionApprovalPolicy: ApplyExtensionApprovalPolicy };

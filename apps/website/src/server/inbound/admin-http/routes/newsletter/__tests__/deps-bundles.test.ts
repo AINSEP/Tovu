@@ -1,11 +1,12 @@
+import { buildUnsubscribeDeps } from "#src/features/newsletter/deps-builders";
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { toSendPipelineDeps, toUnsubscribeDeps, type NewsletterRouteDeps } from "../deps.js";
+import { toSendPipelineDeps, type NewsletterRouteDeps } from "../deps.js";
 
 /**
  * @file The `NewsletterRouteDeps` -> domain-bundle assemblers are pure field mappings; these tests pin
- * the two whose mapping carries a decision rather than a rename: `toUnsubscribeDeps` must hand the
+ * the two whose mapping carries a decision rather than a rename: `buildUnsubscribeDeps` must hand the
  * SAME process keyring/consent seam through (never a stand-in), and `toSendPipelineDeps`'s Launch
  * Gate precondition (a) is hard-wired off (behavior.spec.md §3's documented default).
  */
@@ -33,9 +34,9 @@ function routeDeps(overrides: Partial<NewsletterRouteDeps> = {}): NewsletterRout
   } as unknown as NewsletterRouteDeps;
 }
 
-test("toUnsubscribeDeps: passes the route's own repo, keyring, origin registry, consent seam and clock through by identity", () => {
+test("buildUnsubscribeDeps: passes the route's own repo, keyring, origin registry, consent seam and clock through by identity", () => {
   const deps = routeDeps();
-  const bundle = toUnsubscribeDeps(deps);
+  const bundle = buildUnsubscribeDeps({ deps });
   assert.deepEqual(Object.keys(bundle).sort(), ["clock", "consentCapability", "keyring", "originRegistry", "subscriptionRepo"]);
   assert.equal(bundle.subscriptionRepo, deps.newsletterSubscriptionRepo);
   assert.equal(bundle.keyring, deps.newsletterKeyring);
@@ -44,9 +45,9 @@ test("toUnsubscribeDeps: passes the route's own repo, keyring, origin registry, 
   assert.equal(bundle.clock, deps.clock);
 });
 
-test("toUnsubscribeDeps: a bound consent capability is forwarded as-is", () => {
+test("buildUnsubscribeDeps: a bound consent capability is forwarded as-is", () => {
   const capability = { name: "members-consent" };
-  const bundle = toUnsubscribeDeps(routeDeps({ membersConsentCapability: capability } as unknown as Partial<NewsletterRouteDeps>));
+  const bundle = buildUnsubscribeDeps({ deps: routeDeps({ membersConsentCapability: capability } as unknown as Partial<NewsletterRouteDeps>) });
   assert.equal(bundle.consentCapability, capability);
 });
 

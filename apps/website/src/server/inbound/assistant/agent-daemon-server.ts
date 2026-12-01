@@ -1,3 +1,4 @@
+import { isProcessAlive } from "@jini-ai/platform/process";
 /** One desktop-owned listener, or the same host with one standalone scope (ADR-070). */
 import express from "express";
 import type { SiteScopeKey } from "@tovu/contracts/site-scope-key";
@@ -30,7 +31,7 @@ const scopeEnvironments = new Map<SiteScopeKey, string>();
 const scopedExchanges = new Map<SiteScopeKey, () => boolean>();
 // Read once, before this process listens, publishes its registry record or mounts a scope. A bad
 // JINI_AGENT_DAEMON_PORT stops boot naming only the variable; 0 stays the allocation sentinel.
-const bootEnv = readTovuBootEnv({ env: process.env, scope: "daemon", warn: ({ message }) => { console.warn(message); } });
+const bootEnv = readTovuBootEnv({ env: process.env, scope: "daemon" });
 // Standalone launch also has IPC now, solely for startup credentials. It retains its own
 // fixed listener/root scope; the desktop's shared host still receives scopes through control.
 const sharedHost = Boolean(process.send) && bootEnv.TOVU_AGENT_DAEMON_STANDALONE !== '1';
@@ -140,18 +141,7 @@ function startParentWatchdog(): void {
   // undermine the one thing it exists to do.
   const POLL_INTERVAL_MS = 3_000;
   setInterval(() => {
-    try {
-      // Signal `0` sends nothing; it is the standard Node/POSIX idiom for "does this pid still
-      // exist", with no side effect on the target process either way.
-      process.kill(parentPid, 0);
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code !== "ESRCH") {
-        // Anything other than "no such process" (e.g. a transient EPERM) is inconclusive, not a
-        // confirmed death — skip this poll rather than risk a false-positive self-kill on a parent
-        // that is actually still alive.
-        return;
-      }
+    if (!isProcessAlive(parentPid)) {
       console.error(
         `[agent-daemon] parent process ${parentPid} is gone and reap() never reached this process — self-terminating`,
       );
@@ -213,7 +203,7 @@ app.use("/s/:scopeKey", (req, res, next) => {
 });
 
 const control = createScopeControl({ tables: { scopes, scopeEnvironments, scopedExchanges },
-  createScope: input => createSiteScope(input, { idlePark, browserLease }), hold: () => idlePark.hold({}, {}),
+  createScope: input => createSiteScope({ ...input, idlePark }, { browserLease }), hold: () => idlePark.hold({}, {}),
   listenerUrl: () => listenerUrl, pid: process.pid, isExiting: () => daemonExiting }, {});
 
 function standaloneListenerPort(): number {
@@ -250,7 +240,7 @@ async function mountStandaloneScope({ url }: { url: string }, _optional = {}): P
   // A standalone process has one configured site; validate its directory before starting it.
   const scopeKey = requireScopeKey({ scopeKey: env.TOVU_SITE_DIR });
   const scope = createSiteScope({ siteId, env: { ...env, JINI_AGENT_DAEMON_URL: url,
-    TOVU_SITE_PROCESS_CWD: process.env.TOVU_SITE_PROCESS_CWD ?? process.cwd() }, token }, { idlePark, browserLease });
+    TOVU_SITE_PROCESS_CWD: process.env.TOVU_SITE_PROCESS_CWD ?? process.cwd() }, token, idlePark }, { browserLease });
   scopes.set(scopeKey, scope);
   const ready = await scope;
   scopedExchanges.set(scopeKey, ready.hasExchanges); app.use(ready.app);

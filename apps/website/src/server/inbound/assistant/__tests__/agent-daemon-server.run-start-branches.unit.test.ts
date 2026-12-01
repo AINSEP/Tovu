@@ -42,7 +42,7 @@ function conversationRun(
   const lifecycle = { waitForTerminal: () => new Promise(() => {}), stream: async () => {}, onCancelRequested: () => () => {} };
   const bindings: Record<string, unknown> = {
     liveRunTracker, waitForStoppingRuns: async () => {}, STOPPING_RUN_WAIT_MS: 0, CONCURRENT_RUN_REFUSAL_MESSAGE,
-    routeDeps: { workspaceId: "ws-pinned", agentSessions, chatRunLedger: { durable } },
+    routeDeps: { workspaceId: "ws-pinned", agentSessions, getSessionForAttempt: async () => stored, chatRunLedger: { durable: durable ?? { find: async () => null } } },
     console: { error: (...args: unknown[]) => { calls.errors.push(args.map(String).join(" ")); }, log() {}, warn: (...args: unknown[]) => { calls.warnings.push(args.map(String).join(" ")); } },
   };
   return { calls, lifecycle, bindings };
@@ -213,11 +213,6 @@ describe("onStarted continuation — durable attempt ownership", () => {
     await assert.rejects(start({ prompt: "go", assistantMessageId: "answer-1" }, run), { message: STALE });
   });
 
-  test("a durable message id without a durable ledger skips the ownership check", async () => {
-    const run = conversationRun();
-    const input = await start({ prompt: "go", assistantMessageId: "answer-1" }, run);
-    assert.equal(input.runId, "daemon-test-run");
-  });
 });
 
 describe("onStarted continuation — early stops and prompt assembly", () => {

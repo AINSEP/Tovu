@@ -21,7 +21,6 @@ async function fixture(t: test.TestContext) {
   await memberSessionRepo.save(session);
   const calls: Array<{ action: string; input: unknown }> = [];
   const commerce = {
-    status: async () => ({ active: true, ready: true, reason: null }),
     activate: async () => ({ active: true, ready: true, reason: null }),
     checkoutOrigin: async () => base,
     createOrder: async (input: { memberId: string; priceId: string; quantity?: number }) => {

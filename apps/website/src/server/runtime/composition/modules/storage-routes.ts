@@ -3,7 +3,6 @@ import path from "node:path";
 import type { Express } from "express";
 
 import type { JsonRouteSpec, OriginContext } from "@jini-ai/core/contracts/server";
-import { ok } from "@jini-ai/core/contracts/server";
 import { ToolInputError } from "@jini-ai/core";
 import { rejectRoute } from "@jini-ai/core/errors/route-refusal";
 import type { CleanupPreviewStore } from "@jini-ai/core/contracts/storage";
@@ -37,10 +36,10 @@ export interface SiteStoragePort {
 }
 
 type Context = OperatorPrincipalRecord | undefined;
-export type StorageOwnerCheck = (required: { context: Context }) => Promise<unknown>;
+type StorageOwnerCheck = (required: { context: Context }) => Promise<unknown>;
 
 /** Required collaborators of {@link mountStorageRoutes}. */
-export interface MountStorageRoutesRequired {
+interface MountStorageRoutesRequired {
   app: Express;
   /** Absent outside the process that owns the served site (exporter, attached serve, daemon). */
   storage: SiteStoragePort | undefined;

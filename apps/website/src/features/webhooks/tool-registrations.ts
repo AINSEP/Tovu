@@ -4,7 +4,7 @@
  * (`buildWebhooksToolRegistrations`). This file supplies what is Tovu's: the route deps (read live,
  * clock converted to epoch milliseconds), the delete's confirmation dialog and its wording
  * (`approvalToolHandler`, `notConfirmedResult`), the search vocabulary and approval policy
- * (`toolMetadata`), and the default surface store.
+ * (`toolMetadata`), and the injected confirmation surfaces.
  */
 import { withToolMetadata, type ToolContributor, type ToolHandler, type ToolRegistration } from "@jini-ai/core";
 import type { AuthorizeFn } from "@jini-ai/core/contracts/events";
@@ -16,10 +16,7 @@ import {
   type WebhooksDeleteSteps,
   type WebhooksPackageToolDeps,
 } from "@jini-ai/integrations/webhooks/tools";
-import { createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
 import type { AssistantSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
-import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
-import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
 import type { ChatDeleteSurfaceDeps } from "@jini-ai/core/contracts/site/daemon-surface-exchanges";
 import { approvalToolHandler } from "../../contracts/core/human-confirm.js";
 import { notConfirmedResult } from "@jini-ai/daemon/surface-exchanges/human-confirm";
@@ -92,7 +89,7 @@ function toPackageDeps({ routeDeps }: { routeDeps: IntegrationsToolDeps }, _opti
 
 export function buildWebhooksRegistrations(
   routeDeps: IntegrationsToolDeps,
-  surfaces: ChatDeleteSurfaceDeps = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) },
+  surfaces: ChatDeleteSurfaceDeps,
 ): ToolRegistration[] {
   return withToolMetadata({ registrations: buildWebhooksToolRegistrations({ deps: toPackageDeps({ routeDeps }), surfaces }, { hostReads: contentReadVocabulary }), metadata: toolMetadata });
 }

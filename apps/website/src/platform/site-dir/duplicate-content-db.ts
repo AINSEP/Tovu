@@ -130,7 +130,7 @@ async function purgeStrandedChatTables(kernel: ContentKernel): Promise<void> {
   });
 }
 
-export interface DuplicateContentDbRequired {
+interface DuplicateContentDbRequired {
   /** Absolute path to the SOURCE site's `content.db`. Opened strictly read-only — see this file's
    *  own header for why nothing here can mutate it. */
   sourceDbPath: string;

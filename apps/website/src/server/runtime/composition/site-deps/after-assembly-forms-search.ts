@@ -79,11 +79,12 @@ export function wireFormsAndSearch(required: WireFormsAndSearchRequired, _option
   // Form destinations: a published static site's receiver (a plugin's form destination, selected by
   // the site's `core.forms` setting) stores submissions; publishing hands it the active forms and a
   // receiver key, and the pull imports what it stored (`form-submissions.ts`).
+  const loadFormDestinations = ({ workspaceId }: { workspaceId: string }, _optional = {}) => loadFormDestinationRegistry({ workspaceId }, { loadContributions: agentPluginLifecycle.loadPluginContributions });
   const formSubmissions = composeFormSubmissions({
     formDefinitionRepo: routeDeps.formDefinitionRepo, formSubmissionRepo: routeDeps.formSubmissionRepo,
     receipts: new SqlFormSubmissionReceiptRepo({ kernel: schemaErasedKernel({ store: kernel }), table: "form_submission_remote_receipts" }), pullLeases: new SqlFormPullLeaseRepo({ kernel: schemaErasedKernel({ store: kernel }), table: "form_receiver_pulls" }), outbox, bus, clock, idGen,
     credentials: { repo: customCredentialSetRepo, sealer: siteAssistantSecretSealer, keyring: siteAssistantSecretKeyring, clock, idGen },
-    loadFormDestinations: ({ workspaceId }, _optional = {}) => loadFormDestinationRegistry({ workspaceId }, { loadContributions: agentPluginLifecycle.loadPluginContributions }),
+    loadFormDestinations,
     settingsRepo,
   }, { observability });
   routeDeps.formDestination = formSubmissions.destination;
@@ -100,7 +101,7 @@ export function wireFormsAndSearch(required: WireFormsAndSearchRequired, _option
     formDefinitionRepo: routeDeps.formDefinitionRepo, formSubmissionRepo: routeDeps.formSubmissionRepo,
     deliver: composeFormDeliveryDeliverer({
       apiConnections: agentPluginConnections.apiConnections,
-      loadRegistry: ({ workspaceId }) => loadFormDestinationRegistry({ workspaceId }, { loadContributions: agentPluginLifecycle.loadPluginContributions }),
+      loadRegistry: loadFormDestinations,
       credentials: { repo: customCredentialSetRepo, sealer: siteAssistantSecretSealer },
       kit: createDeployHostKit({ observability }),
     }),

@@ -11,7 +11,7 @@ import type { InMemoryMediaContentTypeStore } from "@jini-ai/cms/media/site/cont
 import type { InMemoryNavLocationBindingRepo } from "@jini-ai/cms/navigation";
 import type { TrashAwareInMemoryMenuRepo } from "@jini-ai/cms/navigation/site/trash-aware-memory-menu-repo";
 import type { RedirectsWriteDeps } from "@jini-ai/cms/redirects";
-import { builtInThemesDir } from "../../site-paths.js";
+import { stockThemesDir } from "#src/platform/site-dir/product-root";
 
 // The in-memory composition root's publish-content apply port. Hoisted out of the root's literal for the
 // reason the root documents: the apply loop must read and write the SAME in-memory stores the routes
@@ -61,9 +61,9 @@ export function memoryPublishContentPorts(required: MemoryPublishPortsInput, _op
       // S19 (S-F4) — same value `routeDeps.themesDir` (below) resolves to. See
       // `routes/types.ts`'s `themesDir` doc and `deps.ts`'s identical addition to this same
       // apply bag.
-      themesDir: builtInThemesDir(),
+      themesDir: stockThemesDir(),
       onReplaced: () => {
-        rescanThemes({ themes: siteThemes, dir: builtInThemesDir() });
+        rescanThemes({ themes: siteThemes, dir: stockThemesDir() });
       },
     },
   };

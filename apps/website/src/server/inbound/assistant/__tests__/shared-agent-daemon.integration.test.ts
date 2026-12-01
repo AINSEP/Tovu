@@ -53,8 +53,8 @@ async function harness() {
       TOVU_WORKSPACE: "workspace-local", TOVU_SITE_LISTENER_ORIGIN: options.prepare ? url : "http://127.0.0.1:1",
       TOVU_AGENT_DAEMON_TOKEN: token, TOVU_AGENT_PERMISSION_MODE: instance ? "restricted" : "bypass",
       JINI_AGENT_DAEMON_URL: `${url}/s/${instance}-${siteLabel}` };
-    const scope = await createSiteScope({ siteId: "workspace-local", env, token: `rpc-${instance}-${siteLabel}` }, {
-      idlePark, probeBridge: options.probeBridge ?? (async () => {}), coreOptions: {
+    const scope = await createSiteScope({ siteId: "workspace-local", env, token: `rpc-${instance}-${siteLabel}`, idlePark }, {
+      probeBridge: options.probeBridge ?? (async () => {}), coreOptions: {
         onStoreOpened: options.onStoreOpened,
         storage: { kind: "sqlite" },
         fetch: async (_input, init) => {

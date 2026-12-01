@@ -10,9 +10,10 @@ import type { SubscriptionsDeps } from "@jini-ai/user-management/newsletter/subs
 import type { NewsletterToolDeps } from "./tool-registrations.js";
 import type { UnsubscribeDeps } from "@jini-ai/user-management/newsletter/unsubscribe";
 
-type ConfirmationSourceDeps = Pick<NewsletterToolDeps, "newsletterConfirmationTokenRepo" | "newsletterSubscriptionRepo" | "mailer" | "membersConsentCapability" | "originRegistry" | "clock" | "idGen" | "mailSenderIdentity">;
-type SubscriptionsSourceDeps = ConfirmationSourceDeps & Pick<NewsletterToolDeps, "newsletterListRepo" | "newsletterSubscriberDirectory">;
-type SendPipelineSourceDeps = Pick<NewsletterToolDeps, "newsletterCampaignRepo" | "newsletterSubscriptionRepo" | "newsletterAudienceSnapshotRepo" | "newsletterSendRepo" | "newsletterSubscriberDirectory" | "newsletterHooks" | "mailer" | "membersConsentCapability" | "originRegistry" | "outbox" | "bus" | "clock" | "idGen">;
+export type ConfirmationSourceDeps = Pick<NewsletterToolDeps, "newsletterConfirmationTokenRepo" | "newsletterSubscriptionRepo" | "mailer" | "membersConsentCapability" | "originRegistry" | "clock" | "idGen" | "mailSenderIdentity">;
+export type UnsubscribeSourceDeps = Pick<NewsletterToolDeps, "newsletterSubscriptionRepo" | "originRegistry" | "membersConsentCapability" | "clock"> & { newsletterKeyring: UnsubscribeDeps["keyring"] };
+export type SubscriptionsSourceDeps = ConfirmationSourceDeps & Pick<NewsletterToolDeps, "newsletterListRepo" | "newsletterSubscriberDirectory">;
+export type SendPipelineSourceDeps = Pick<NewsletterToolDeps, "newsletterCampaignRepo" | "newsletterSubscriptionRepo" | "newsletterAudienceSnapshotRepo" | "newsletterSendRepo" | "newsletterSubscriberDirectory" | "newsletterHooks" | "mailer" | "membersConsentCapability" | "originRegistry" | "outbox" | "bus" | "clock" | "idGen">;
 
 /** Placeholder From for a non-delivering mailer; real providers get the site's configured sender. */
 const NEWSLETTER_FALLBACK_SENDER = { email: "no-reply@newsletter.local", name: "Newsletter" } as const;
@@ -34,6 +35,17 @@ export function buildConfirmationDeps(
       .resolve({ workspaceId, fallback: NEWSLETTER_FALLBACK_SENDER }),
     mintRawToken: memberSessionTokens.newToken,
     hashToken: ({ raw }, _optional = {}) => memberSessionTokens.hashToken({ rawToken: raw }),
+  };
+}
+
+/** Unsubscribe and campaign delivery use the same host ports, read at request time. */
+export function buildUnsubscribeDeps({ deps }: { deps: UnsubscribeSourceDeps }, _optional: Record<string, never> = {}): UnsubscribeDeps {
+  return {
+    subscriptionRepo: deps.newsletterSubscriptionRepo,
+    keyring: deps.newsletterKeyring,
+    originRegistry: deps.originRegistry,
+    consentCapability: deps.membersConsentCapability,
+    clock: deps.clock,
   };
 }
 

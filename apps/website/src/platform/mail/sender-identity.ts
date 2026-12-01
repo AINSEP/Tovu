@@ -22,12 +22,7 @@ export class SenderIdentityNotConfiguredError extends JiniSenderIdentityNotConfi
   }
 }
 
-export interface CreateMailSenderIdentityResolverOptional extends Pick<JiniResolverOptional, "readConfiguredSender"> {
-  /** Waits for the boot-time mailer swap (`server/runtime/boot/resolve-mailer.ts`'s `settle`). Without
-   *  it, a read in the first moments after boot, or right after a key is saved, can still see the
-   *  Console fallback and pick the placeholder for a send that then reaches the real provider. */
-  settle?: () => Promise<void>;
-}
+export type CreateMailSenderIdentityResolverOptional = Pick<JiniResolverOptional, "readConfiguredSender" | "settle">;
 
 /**
  * Builds the resolver over the active mailer (`console`/`memory` keep the placeholder; see Jini).

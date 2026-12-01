@@ -1,8 +1,9 @@
-import { MEDIA_CREDENTIAL_POLICY } from "#src/platform/secrets/media-provider-credentials";
+import { MEDIA_CREDENTIAL_POLICY } from "#src/features/media/provider-credential-bindings";
 import { InMemoryAdminExecutionCredentialRepo, InMemoryExternalMcpToolApprovalRepo } from "../../../../../assistant/index.js";
 import { TurnLock } from "@jini-ai/db/kernel";
 import { InMemoryMediaProviderCredentialRepo } from "@jini-ai/cms/media/site/provider-credential-store.memory";
-import { bundledAgentPluginsDir, builtInThemesDir, resolveSiteStoragePaths, defaultContentDbPath, mediaUploadsDir } from "../../site-paths.js";
+import { bundledAgentPluginsDir, resolveSiteStoragePaths, defaultContentDbPath, mediaUploadsDir } from "../../site-paths.js";
+import { stockThemesDir } from "#src/platform/site-dir/product-root";
 import { composeAgentPluginPreferences, composePluginProviderFaces } from "../../agent-plugin-service-ports.js";
 import { getEffective, set } from "#src/features/settings/index";
 import { seededWorkspace } from "../../../configuration/seed.js";
@@ -196,7 +197,7 @@ export function memorySiteBindingDeps(required: MemoryRootContext, _optional = {
   } = required;
   return {
     themes: siteThemes,
-    themesDir: builtInThemesDir(),
+    themesDir: stockThemesDir(),
     siteBinding,
     createSite,
     federatedMcpPresetRegistry,

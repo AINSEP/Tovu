@@ -81,7 +81,8 @@ test("Claude Local-CLI claiming and delegated discovery share the actual accepte
         liveRunTracker, waitForStoppingRuns, STOPPING_RUN_WAIT_MS,
         extractSessionRefFromEndEvent, shouldClearSessionOnFailedResume,
         runCredentials: { revoke() {} }, runOwners: { record() {}, forget() {} }, RUN_OWNER_RETENTION_MS: 0,
-        routeDeps: { workspaceId: "ws-attachment-regression", siteBinding: { dir: root }, chatRunLedger: {}, agentSessions: {
+        routeDeps: { workspaceId: "ws-attachment-regression", siteBinding: { dir: root }, getSessionForAttempt: async () => null,
+          chatRunLedger: { durable: { find: async () => ({ cancelReason: null, message: { runStatus: "running" } }), captureSession: async () => true } }, agentSessions: {
           getSessionId: async () => null, setSessionId: async () => {}, clearSessionId: async () => {},
         } },
       },

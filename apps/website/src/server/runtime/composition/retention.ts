@@ -42,7 +42,7 @@ import { createSiteTempRootPolicy } from "./retention-policies/temp-roots.js";
 import { createShareMutex, createShareRetention, type ShareRetentionFs } from "@jini-ai/devops/backup/site/share-retention";
 import { createDatabaseCopyPolicy, type DatabaseCopyPolicyRequired } from "./retention-policies/database-copies.js";
 
-/** One bounded free-page pass (`createDbFreePagesPolicy`): `run` steps, `drain` awaits the step in flight. */
+/** One bounded free-page pass: `run` steps, `drain` awaits the step in flight. */
 export interface FreePagesWork { run(): Promise<unknown>; drain(): Promise<void> }
 type RetentionScheduler = {
   setTimeout(callback: () => void, ms: number): unknown;

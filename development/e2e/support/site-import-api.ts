@@ -11,7 +11,7 @@ import { setReadinessSnapshot } from "../../../apps/website/src/server/runtime/l
 import { ensureAgentDaemonPortResolved } from "../../../apps/website/src/server/runtime/lifecycle/agent-daemon-port.js";
 import { registerPluginSdkResolver } from "../../../apps/website/src/features/plugin-runtime/sdk-resolver.js";
 import { ensureAgentDaemonToken } from "../../../apps/website/src/assistant/index.js";
-import { startAssistantDaemon } from "../../../apps/website/src/server/inbound/assistant/index.js";
+import { startAssistantDaemon } from "../../../apps/website/src/server/runtime/lifecycle/daemon-supervisor.js";
 
 /**
  * @file Harness-only API composition for the site-import journey: `index.ts`'s SQLite boot order

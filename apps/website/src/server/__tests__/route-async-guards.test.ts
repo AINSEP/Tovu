@@ -6,7 +6,6 @@ import test from "node:test";
 
 import { createApp, createRouteDeps } from "../runtime/composition/app.js";
 import { bootAuthenticated, startTestServer } from "./helpers/http-test-server.js";
-import type { RouteDeps } from "../routes/types.js";
 import type { VendorCredentialSetRepoPort } from "@jini-ai/core/contracts/site/vendor-credentials";
 import { VendorCredentialSetVaultRepo } from "../../features/vendor-credentials/vault-adapter.js";
 import type { SourceControlCredentialSetRepoPort } from "@jini-ai/core/contracts/site/source-control-credentials";
@@ -14,7 +13,7 @@ import type { CommentIngressPolicy, CommentWriteService } from "@jini-ai/cms/com
 import { registerPaymentsWebhookRoute } from "@jini-ai/commerce/http";
 import type { ResolvedEndpoint, WebhookReceiver } from "@jini-ai/commerce/payments/kernel";
 import { requireAdminSession } from "../inbound/admin-http/dev-auth.js";
-import { registerAdminCommerceStatusRoute } from "#src/server/runtime/composition/modules/commerce";
+import { registerAdminCommerceStatusRoute } from "#src/server/runtime/composition/modules/__tests__/fixtures/commerce";
 import { assertAnalyticsFailure } from "./helpers/assert-analytics-failure.js";
 
 /**

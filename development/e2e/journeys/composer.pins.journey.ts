@@ -25,7 +25,7 @@ test.use({ viewport: { width: 1280, height: 720 } });
  *
  * Split deliberately into two halves that meet in the middle (this dispatch's own design
  * guidance): this file is HALF 1, the browser half. HALF 2
- * (`src/server/agent-daemon/__tests__/plugin-prompt-prefix.unit.test.ts`) proves the SERVER half —
+ * (`apps/website/src/server/runtime/composition/modules/__tests__/assistant-agent-plugin-preflight.integration.test.ts`) proves the SERVER half —
  * that a resolved `pluginRefIds` array really does get turned into the real installed SKILL.md
  * text and prepended onto the prompt. Together they prove the whole chain without a single
  * assertion on generated model output, which would be non-deterministic and worthless as a gate.

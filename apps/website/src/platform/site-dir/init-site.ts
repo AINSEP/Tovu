@@ -25,7 +25,8 @@ import { createNodeAtomicFilesystem, writeJsonFileAtomic } from "@jini-ai/platfo
 import type { AtomicFilesystemPort } from "@jini-ai/platform/fs";
 
 import { contentKernel } from "../db/content-kernel.js";
-import { closeSqliteConnection, openPostgresKernel, sqliteKernel } from "../db/kernel/index.js";
+import { closeSqliteConnection, sqliteKernel } from "../db/kernel/drivers/sqlite.js";
+import { openPostgresKernel } from "../db/kernel/drivers/postgres.js";
 import { migrateContentDatabase } from "../db/migrations/index.js";
 import { prepareContentStore } from "../db/prepare-content-store.js";
 import { openSqliteContentConnection } from "../db/sqlite/content-db.js";
@@ -314,7 +315,8 @@ async function createSiteContents({ site, options, progress }: { site: NewSite; 
   // `timezone` (Bug D): post dates render in the site's zone; until the owner sets one, it is the
   // zone of the machine that created the site.
   const config: ConfigJson = { name: site.resolvedName, domain: null, port: null, timezone: (options.detectTimeZone ?? detectProcessTimeZone)() };
-  writeJsonFileAtomic({ filePath: path.join(target, "config.json"), data: config, fs: siteFilesystem({ options }) }, {});
+  const filesystem = options.filesystem ?? createNodeAtomicFilesystem({}, {});
+  writeJsonFileAtomic({ filePath: path.join(target, "config.json"), data: config, fs: filesystem }, {});
 
   // Steps 6-7: content.db create + migrate, then seed insertion on its kernel (see
   // read-template.ts's Known-Gap disclosure on why these two BR-01 steps are not independently
@@ -330,12 +332,7 @@ async function createSiteContents({ site, options, progress }: { site: NewSite; 
   // Step 8: .site-meta.json write — the commit marker, and the physically LAST write on
   // success (CIC U-003-ORD1), gated on every prior step having already succeeded.
   options.verifiedRestore?.signal?.throwIfAborted();
-  writeJsonFileAtomic({ filePath: path.join(target, ".site-meta.json"), data: siteMeta(site), fs: siteFilesystem({ options }) }, {});
-}
-
-/** The injected atomic filesystem port, else the Node one (see `InitSiteOptions.filesystem`). */
-function siteFilesystem({ options }: { options: Pick<InitSiteOptions, "filesystem"> }, _optional = {}): AtomicFilesystemPort {
-  return options.filesystem ?? createNodeAtomicFilesystem({}, {});
+  writeJsonFileAtomic({ filePath: path.join(target, ".site-meta.json"), data: siteMeta(site), fs: filesystem }, {});
 }
 
 /** Step 4 (target + placeholder subdirectories) and step 4b (seeded themes). */
@@ -371,11 +368,12 @@ async function createSqliteSiteStore(
   const db = openSqliteContentConnection({ filePath: dbPath });
   try {
     await migrateContentDatabase({ kernel: sqliteKernel<unknown>({ source: db }) });
-    if (!verifiedRestore) await prepareContentStore({ kernel: contentKernel({ store: db }) }, { seed });
+    const kernel = contentKernel({ store: db });
+    if (!verifiedRestore) await prepareContentStore({ kernel }, { seed });
     // A freshly initialized site must already carry current repair markers, so its first boot
     // does not mutate content.db merely to record a no-op repair. Older sites still repair on boot.
-    await deps.runBootDataRepairs({ kernel: contentKernel({ store: db }) });
-    await deps.seedNewSiteOwner({ kernel: contentKernel({ store: db }), seed, adminPassword });
+    await deps.runBootDataRepairs({ kernel });
+    await deps.seedNewSiteOwner({ kernel, seed, adminPassword });
     verifiedRestore?.signal?.throwIfAborted();
   } finally {
     closeSqliteConnection({ source: db });

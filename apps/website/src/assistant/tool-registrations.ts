@@ -72,7 +72,7 @@ import type { SitesToolDeps } from "../features/sites/index.js";
 import { isSiteSwitcherEnabled as REAL_IS_SITE_SWITCHER_ENABLED } from "../platform/site-dir/index.js";
 // Same pattern for `SitesToolDeps.devRestart` (OD-S1): the `npm run dev` restart channel,
 // `null` outside `dev.mjs`. Read from the env here so `features/sites` never reads `process.env` itself.
-import { devRestartPortFromEnv } from "../platform/dev-supervisor/index.js";
+import { devRestartPortFromEnv } from "../platform/dev-supervisor/dev-restart.js";
 import { warmSiteServerForAgent } from "../platform/dev-host/warm-site-agent.js";
 import type { TaxonomyToolDeps } from "../features/taxonomy/tool-registrations.js";
 import type { ThemeToolDeps } from "../features/theme/asset-operations.js";
@@ -95,7 +95,7 @@ import type { NewsletterDeliveryToolDeps } from "../features/newsletter/delivery
 import type { RedirectsPackageToolDeps as RedirectsToolDeps } from "@jini-ai/cms/redirects";
 import type { SeoToolDeps } from "@jini-ai/cms/seo/site/tool-registrations";
 import type { SiteEvidenceToolDeps } from "../features/site-evidence/tool-registrations.js";
-import type { WidgetsToolDeps } from "../features/widgets/tool-registrations.js";
+import type { WidgetsRouteDeps } from "../features/widgets/deps.js";
 import { applyTargetScope, isReadOnlyTool, ToolInputError, type ToolRegistration, type ToolExecutionContext, type ToolExecutionOptions } from "@jini-ai/core";
 import type { PeerSiteReads as GenericPeerSiteReads, AssistantHistoryHostDeps } from "./host-contracts.js";
 import type { ProviderConfigSource } from "@jini-ai/core/contracts/site/composition-provider-config-source";
@@ -191,7 +191,7 @@ export type AssistantToolRegistryDeps = import("@jini-ai/cookie-consent/site/too
   RedirectsToolDeps &
   SeoToolDeps &
   SiteEvidenceToolDeps &
-  WidgetsToolDeps &
+  WidgetsRouteDeps &
   Omit<ExternalMcpReauthToolDeps, "authorize"> &
   ExternalMcpToolDeps &
   TrashToolDeps &

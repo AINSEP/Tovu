@@ -1,3 +1,4 @@
+import { adminRouteMountOptions, adminRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
 
@@ -9,7 +10,6 @@ import { redirectListRoute } from "@jini-ai/cms/admin-http/routes/redirects/list
 import { redirectTombstoneRoute } from "@jini-ai/cms/admin-http/routes/redirects/tombstone";
 import { redirectUpdateRoute } from "@jini-ai/cms/admin-http/routes/redirects/update";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
-import { type AdminJsonRoutePortDeps } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteDeps } from "#src/server/routes/types";
 import type { RouteRegistration, ServerModuleHandle } from "./types.js";
 
@@ -38,43 +38,34 @@ export interface RedirectRouteDeps extends RouteDeps {}
 
 export type RedirectRouteRegistrar = (required: { errors: RouteErrorPorts; app: Express; deps: RedirectRouteDeps }, optional?: Record<string, never>) => void;
 
-/** The two port fields every redirects mount passes. `authorize` is read per request, as the
- *  hand-written routes read `deps.authorize`, so a later reassignment of it is still honoured. */
-function redirectPortDeps({ deps }: { deps: RedirectRouteDeps }, _options: Record<string, never> = {}): AdminJsonRoutePortDeps {
-  return { workspaceId: deps.workspaceId, authorize: (params) => deps.authorize(params) };
-}
-
-/** These six routes never consulted the publishing-credential override (`authorizeDirectOrRespond`); `create` did (`authorizeOrRespond`), see its registrar. */
-const directMountOptions = (operation: string) => ({ authorization: "direct" as const, failure: { operation, code: "INTERNAL_ERROR" } });
-
 export const registerAdminRedirectListRoute: RedirectRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: redirectListRoute, deps: { ...redirectPortDeps({ deps }), redirectRepo: deps.redirectRepo, redirectsWriteDeps: deps.redirectsWriteDeps } }, directMountOptions("routes/redirects/list"));
+  mountAdminJsonRoute({ errors, app, spec: redirectListRoute, deps: { ...adminRoutePortDeps({ deps }), redirectRepo: deps.redirectRepo, redirectsWriteDeps: deps.redirectsWriteDeps } }, adminRouteMountOptions({ operation: "routes/redirects/list", authorization: "direct" }));
 };
 
 export const registerAdminRedirectGetRoute: RedirectRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: redirectGetRoute, deps: { ...redirectPortDeps({ deps }), redirectRepo: deps.redirectRepo } }, directMountOptions("routes/redirects/get-by-id"));
+  mountAdminJsonRoute({ errors, app, spec: redirectGetRoute, deps: { ...adminRoutePortDeps({ deps }), redirectRepo: deps.redirectRepo } }, adminRouteMountOptions({ operation: "routes/redirects/get-by-id", authorization: "direct" }));
 };
 
 /** `create` is the one redirects route that called `authorizeOrRespond`, so it mounts `"guarded"`: a publishing credential answers from its grant. Unmapped failures keep the shared write-error helper's operation. */
 export const registerAdminRedirectCreateRoute: RedirectRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: redirectCreateRoute, deps: { ...redirectPortDeps({ deps }), redirectsWriteDeps: deps.redirectsWriteDeps } }, { authorization: "guarded", failure: { operation: "routes/redirects/shared", code: "INTERNAL_ERROR" } });
+  mountAdminJsonRoute({ errors, app, spec: redirectCreateRoute, deps: { ...adminRoutePortDeps({ deps }), redirectsWriteDeps: deps.redirectsWriteDeps } }, { authorization: "guarded", failure: { operation: "routes/redirects/shared", code: "INTERNAL_ERROR" } });
 };
 
 /** Unmapped update failures keep the shared write-error helper's operation (`routes/redirects/shared`). */
 export const registerAdminRedirectUpdateRoute: RedirectRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: redirectUpdateRoute, deps: { ...redirectPortDeps({ deps }), redirectsWriteDeps: deps.redirectsWriteDeps } }, directMountOptions("routes/redirects/shared"));
+  mountAdminJsonRoute({ errors, app, spec: redirectUpdateRoute, deps: { ...adminRoutePortDeps({ deps }), redirectsWriteDeps: deps.redirectsWriteDeps } }, adminRouteMountOptions({ operation: "routes/redirects/shared", authorization: "direct" }));
 };
 
 export const registerAdminRedirectTombstoneRoute: RedirectRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: redirectTombstoneRoute, deps: { ...redirectPortDeps({ deps }), redirectsWriteDeps: deps.redirectsWriteDeps } }, directMountOptions("routes/redirects/tombstone"));
+  mountAdminJsonRoute({ errors, app, spec: redirectTombstoneRoute, deps: { ...adminRoutePortDeps({ deps }), redirectsWriteDeps: deps.redirectsWriteDeps } }, adminRouteMountOptions({ operation: "routes/redirects/tombstone", authorization: "direct" }));
 };
 
 export const registerAdminRedirectImportRoute: RedirectRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: redirectImportRoute, deps: { ...redirectPortDeps({ deps }), redirectsWriteDeps: deps.redirectsWriteDeps } }, directMountOptions("routes/redirects/import"));
+  mountAdminJsonRoute({ errors, app, spec: redirectImportRoute, deps: { ...adminRoutePortDeps({ deps }), redirectsWriteDeps: deps.redirectsWriteDeps } }, adminRouteMountOptions({ operation: "routes/redirects/import", authorization: "direct" }));
 };
 
 export const registerAdminRedirectHitsRoute: RedirectRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
-  mountAdminJsonRoute({ errors, app, spec: redirectHitsRoute, deps: { ...redirectPortDeps({ deps }), redirectRepo: deps.redirectRepo, redirectHitSink: deps.redirectHitSink } }, directMountOptions("routes/redirects/hits"));
+  mountAdminJsonRoute({ errors, app, spec: redirectHitsRoute, deps: { ...adminRoutePortDeps({ deps }), redirectRepo: deps.redirectRepo, redirectHitSink: deps.redirectHitSink } }, adminRouteMountOptions({ operation: "routes/redirects/hits", authorization: "direct" }));
 };
 
 export function createRedirectsModule(deps: RedirectRouteDeps): ServerModuleHandle<RouteRegistration> {

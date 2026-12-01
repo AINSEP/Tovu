@@ -20,8 +20,6 @@ import {
 import type { SiteRenderContext } from "@jini-ai/cms/public-http/http/site/render-context";
 import { resolveProductRoot } from "#src/platform/site-dir/product-root";
 
-export type { SandboxRenderResult } from "@jini-ai/sandbox/node-worker";
-
 /** Plain structured-cloneable payload shared by the Liquid and Handlebars workers. */
 export interface SandboxRenderInput {
   source: string;

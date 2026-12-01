@@ -1,4 +1,4 @@
-import { originalSourceFor } from "#src/features/theme/theme-file-write-ports";
+import { originalSourceFor } from "#src/features/theme/theme-original-source";
 import { copyThemeFile, nextAvailableFileName } from "@jini-ai/cms/themes/files/moves";
 import { hasThemeOriginalLayoutMismatch, type ThemeOriginalSource } from "@jini-ai/cms/themes/files/original-source";
 import { resetThemeFileToOriginal } from "@jini-ai/cms/themes/files/originals";

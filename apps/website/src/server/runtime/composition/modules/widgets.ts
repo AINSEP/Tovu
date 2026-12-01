@@ -44,7 +44,7 @@ import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
  */
 /** A widgets registrar: reads `RouteDeps` at registration and passes each route only its own fields.
  * `errors` are the owning site's route error ports (`createApp`'s one site reporter), bound to every spec it mounts. */
-export type WidgetRouteRegistrar = (required: { app: Express; deps: RouteDeps; errors: RouteErrorPorts }, optional?: Record<string, never>) => void;
+type WidgetRouteRegistrar = (required: { app: Express; deps: RouteDeps; errors: RouteErrorPorts }, optional?: Record<string, never>) => void;
 
 /**
  * The admin ports, with the widgets error port. The widgets routes never consulted the

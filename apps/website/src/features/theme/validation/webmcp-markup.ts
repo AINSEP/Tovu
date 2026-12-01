@@ -2,6 +2,7 @@ import { attr } from "@jini-ai/platform/web";
 import { isValidWebMcpToolName } from "@jini-ai/agentic/core";
 import { parseFragment, type DefaultTreeAdapterMap } from 'parse5';
 import type { ThemeValidationIssue } from "@jini-ai/cms/themes/manifest-v2";
+import { isSiteRelative } from '#src/platform/html/menu-render';
 
 type Node = DefaultTreeAdapterMap['childNode'];
 type Element = DefaultTreeAdapterMap['element'];
@@ -26,13 +27,9 @@ const SUBMITTERS = new Set(['input', 'button']);
 // "tool"/"data-tool" prefix also matched ordinary theme attributes (data-tooltip, data-toolbar)
 // and refused those themes as "unsupported WebMCP annotation".
 const WEBMCP_LIKE = /^(?:data-)?tool(?:name|desc|auto|param)/;
-const isLocal = (
-  { value }: { value: string },
-  _optional = {}
-) => value.length > 0 && !/^(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i.test(value) && !/[\\\u0000- ]/.test(value);
 const isTemplated = ({ value }: { value: string }, _optional = {}) => /{{|{%/.test(value);
 /** Template expressions resolve at render time, so only literal targets must be site-relative. */
-const isExposableTarget = ({ value }: { value: string }, _optional = {}) => isTemplated({ value }) || isLocal({ value });
+const isExposableTarget = ({ value }: { value: string }, _optional = {}) => isTemplated({ value }) || isSiteRelative({ href: value });
 const inputType = (element: Element) => (attr({ element, name: 'type' }) ?? '').toLowerCase();
 const hasAttrIn = ({ element, names }: { element: Element; names: ReadonlySet<string> }) => element.attrs.some(attribute => names.has(attribute.name));
 

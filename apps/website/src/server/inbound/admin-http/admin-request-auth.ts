@@ -1,17 +1,19 @@
 import type { Response } from "express";
 import type { AuthCredentialKind, OperatorPrincipalRecord } from "./dev-auth.js";
 
+export const MISSING_ADMIN_PRINCIPAL = "getAuthedPrincipal: no principal on res.locals — requireAdminSession must run before this route";
+
 /**
  * Read the principal `requireAdminSession` attached to this request. Route
  * handlers under `/api/admin` call this instead of re-parsing the cookie.
  * Throws if called on a request that didn't pass through
  * `requireAdminSession` first — a wiring bug, not a runtime auth outcome.
  */
-export function getAuthedPrincipal(res: Response): OperatorPrincipalRecord {
+export function getAuthedPrincipal(res: Pick<Response, "locals">): OperatorPrincipalRecord {
   const principal = res.locals.principal as OperatorPrincipalRecord | undefined;
   if (!principal) {
     throw new Error(
-      "getAuthedPrincipal: no principal on res.locals — requireAdminSession must run before this route"
+      MISSING_ADMIN_PRINCIPAL
     );
   }
   return principal;
@@ -26,7 +28,7 @@ export function getAuthedPrincipal(res: Response): OperatorPrincipalRecord {
  * Throws if called on a request that didn't pass through `requireAdminSession` first — a wiring
  * bug, not a runtime auth outcome (same contract as `getAuthedPrincipal`).
  */
-export function getAuthedCredentialKind(res: Response): AuthCredentialKind {
+export function getAuthedCredentialKind(res: Pick<Response, "locals">): AuthCredentialKind {
   const kind = res.locals.authCredentialKind as AuthCredentialKind | undefined;
   if (!kind) {
     throw new Error(
@@ -34,4 +36,20 @@ export function getAuthedCredentialKind(res: Response): AuthCredentialKind {
     );
   }
   return kind;
+}
+
+/** Flat machine-credential refusal shared by direct routes and mounted specs. */
+export function credentialKindForbiddenBody(
+  { message, permission }: { message: string; permission: string },
+  _optional: Record<string, never> = {},
+) {
+  return { error: message, code: "FORBIDDEN" as const, details: { permission, reason: "credential_kind_not_permitted" as const } };
+}
+
+/** Permission denial copy; callers retain their own decision source and response/throw policy. */
+export function permissionForbiddenBody(
+  { principalId, permission, reason }: { principalId: string; permission: string; reason: string },
+  _optional: Record<string, never> = {},
+) {
+  return { error: `principal '${principalId}' is not authorized for '${permission}' (${reason})`, code: "FORBIDDEN" as const, details: { permission, reason } };
 }

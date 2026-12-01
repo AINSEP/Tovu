@@ -175,5 +175,5 @@ async function resealRecord(input: {
 
 // Ordinary rotation needs only the established safe metadata registration, not plugin discovery.
 const recoveryKinds = createTovuVaultKinds({ policy: {
-  validateMeta: ({ meta }) => meta, legacyPublishCredential: () => undefined, tokenField: () => undefined,
+  validateMeta: ({ meta }) => meta,
 } });

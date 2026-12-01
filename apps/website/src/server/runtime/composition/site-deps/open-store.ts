@@ -120,20 +120,9 @@ function startOwnerSweeps(
   { role, opened }: { role: SiteStoreRole; opened: SiteStore },
   { overrides = {} }: { overrides?: Partial<CreateSiteRouteDepsOverrides> } = {}
 ): { stopChatSweep: () => Promise<void>; stopSubmissionIpSweep: () => Promise<void>; stopMailRetention: () => Promise<void> } {
-  const stopChatSweep = startOwnerChatExpirySweep({ role, chat: opened.chat }, { timing: overrides.chatExpirySweep });
-  // Owner only, just like chat retention. Stop both passes before closing the supplied/opened
-  // store, including composition-failure cleanup. Jini's export and migration 0006 gate the IP sweep.
-  const stopSubmissionIpSweep = role === "owner"
-    ? startSubmissionIpExpirySweep({ kernel: opened.content })
-    : async () => {};
-  const stopMailRetention = role === "owner" ? startMailRetention({ db: opened.content }, { onError: () => console.warn("[mail-retention] purge failed") }) : async () => {};
+  if (role !== "owner") return { stopChatSweep: async () => {}, stopSubmissionIpSweep: async () => {}, stopMailRetention: async () => {} };
+  const stopChatSweep = startChatExpirySweep({ store: opened.chat }, overrides.chatExpirySweep);
+  const stopSubmissionIpSweep = startSubmissionIpExpirySweep({ kernel: opened.content });
+  const stopMailRetention = startMailRetention({ db: opened.content }, { onError: () => console.warn("[mail-retention] purge failed") });
   return { stopChatSweep, stopSubmissionIpSweep, stopMailRetention };
-}
-
-/** The guest-chat expiry sweep, on the owner only; its stop function (a no-op on a client). */
-function startOwnerChatExpirySweep(
-  { role, chat }: { role: SiteStoreRole; chat: SiteStore["chat"] },
-  { timing = {} }: { timing?: CreateSiteRouteDepsOverrides["chatExpirySweep"] } = {}
-): () => Promise<void> {
-  return role === "owner" ? startChatExpirySweep({ store: chat }, timing) : async () => {};
 }

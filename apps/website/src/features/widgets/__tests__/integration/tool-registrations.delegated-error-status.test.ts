@@ -18,7 +18,8 @@ import { type PostRecord } from "@jini-ai/cms/posts/post";
 import { PRE_AUTHORIZED } from "@jini-ai/cms/widgets";
 import { parseWidgetAreaPayload } from "@jini-ai/cms/widgets";
 import { InMemoryWidgetRegionBindingRepo } from "@jini-ai/cms/widgets";
-import { buildWidgetsRegistrations, type WidgetsToolDeps } from "../../tool-registrations.js";
+import { buildWidgetsRegistrations } from "../../tool-registrations.js";
+import type { WidgetsRouteDeps } from "../../deps.js";
 import { memoryWidgetTrash } from "../support/memory-widget-trash.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 
@@ -43,14 +44,14 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
 const WORKSPACE_ID = "ws-1";
 const NOW = "2026-09-15T00:00:00.000Z";
 
-function makeRouteDeps(): WidgetsToolDeps {
+function makeRouteDeps(): WidgetsRouteDeps {
   let counter = 0;
   const widgetTrash = memoryWidgetTrash();
   return {
     workspaceId: WORKSPACE_ID,
     clock: { nowMs: () => Date.parse(NOW) },
     idGen: { newId: () => `id-${++counter}` },
-    outbox: { enqueue: async () => undefined } as unknown as WidgetsToolDeps["outbox"],
+    outbox: { enqueue: async () => undefined } as unknown as WidgetsRouteDeps["outbox"],
     entryRepo: widgetTrash.entryRepo,
     removeWidget: widgetTrash.remove,
     contentTypeRepo: new InMemoryContentTypeRepo(),
@@ -61,12 +62,12 @@ function makeRouteDeps(): WidgetsToolDeps {
     widgetPostWrites: { updatePost: (required, optional) => updatePost({ ...required, deps: { ...required.deps, reservedSegments: RESERVED_SEGMENTS, postPublicPath, isDeepStrictEqual, } }, optional), restorePostForward },
     forgetRemovedPost: async () => {},
     changeSets: new InMemoryChangeSetRepo(),
-    pluginBeforeSaveHook: undefined as unknown as WidgetsToolDeps["pluginBeforeSaveHook"],
+    pluginBeforeSaveHook: undefined as unknown as WidgetsRouteDeps["pluginBeforeSaveHook"],
     authorize: PRE_AUTHORIZED,
   };
 }
 
-async function seedPost(routeDeps: WidgetsToolDeps, overrides: Partial<PostRecord> = {}): Promise<PostRecord> {
+async function seedPost(routeDeps: WidgetsRouteDeps, overrides: Partial<PostRecord> = {}): Promise<PostRecord> {
   const post = {
     id: "post-1",
     workspaceId: WORKSPACE_ID,
@@ -85,7 +86,7 @@ async function seedPost(routeDeps: WidgetsToolDeps, overrides: Partial<PostRecor
   return post;
 }
 
-async function buildHarness(routeDeps: WidgetsToolDeps) {
+async function buildHarness(routeDeps: WidgetsRouteDeps) {
   const registry = createToolRegistry({});
   for (const registration of buildWidgetsRegistrations(routeDeps)) registry.register(registration);
   const toolExecutor = createToolExecutor({ registry });

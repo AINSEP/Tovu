@@ -25,7 +25,7 @@ The Jini package owns normalization, policy enforcement and the local buffer.
 - Compose workspace resolution, DNT/GPC/exclusion policy checks, PII rejection, and sink hand-off
   into a single ingest entry point (`@jini-ai/analytics#ingestHit`).
 - Provide a minimal in-memory `AnalyticsSinkPort` adapter for tests/dev (`@jini-ai/analytics/site/jini-adapters#createLocalAnalyticsSink`, backed by `@jini-ai/analytics#LocalBufferSink`)
-  and a durable SQLite adapter for real composition (`platform/db/sqlite/analytics-sink.sqlite.ts#SqliteBufferSink`,
+  and a durable SQLite adapter for real composition (`platform/db/repos/analytics-sink.ts#SqlBufferSink`,
   ADR-046 Phase 1, final capability slice — the raw hit buffer now survives a restart).
 
 - Route hits to the built-in sink plus, optionally, ONE vendor forwarder per site

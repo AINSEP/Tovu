@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { closeSqliteConnection } from "#src/platform/db/kernel/index";
+import { closeSqliteConnection } from "#src/platform/db/kernel/drivers/sqlite";
 import { defaultPgliteSocketDir, PGLITE_SOCKET_FILE } from "#src/platform/db/kernel/drivers/pglite-owner";
 import { openNativeSqlite, sqliteClientOf, sqliteConnectionOf } from "#src/platform/db/kernel/drivers/sqlite";
 import { openChatDb } from "#src/platform/db/sqlite/chat-db";

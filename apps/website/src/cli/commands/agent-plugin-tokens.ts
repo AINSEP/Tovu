@@ -4,8 +4,8 @@ import { readStreamText } from "@jini-ai/cli";
 import { bundledAgentPluginsDir } from "../../platform/site-dir/product-root.js";
 import { composePluginCredentials } from "../../server/runtime/composition/agent-plugin-service-ports.js";
 import { ValidationError } from "../../platform/site-dir/index.js";
-import { createDefaultHttpClient } from "../../platform/http/index.js";
-import { CUSTOM_CREDENTIALS_EGRESS_POLICY } from "../../platform/http/index.js";
+import { createDefaultHttpClient } from "../../platform/http/client.js";
+import { CUSTOM_CREDENTIALS_EGRESS_POLICY } from "../../platform/http/egress-policies.js";
 import {
   firstNewSiteAgentPluginTokenRefusal,
   listNewSiteAgentPluginTokenSignInPlugins,

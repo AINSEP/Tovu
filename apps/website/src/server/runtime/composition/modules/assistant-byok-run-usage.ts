@@ -15,8 +15,7 @@ function addNullable(x: number | null, y: number | null): number | null {
 }
 
 function addCounters(a: Counters, b: Counters): Counters {
-  const sum = addNullable;
-  return { inputTokens: sum(a.inputTokens, b.inputTokens), outputTokens: sum(a.outputTokens, b.outputTokens), costUsd: sum(a.costUsd, b.costUsd) };
+  return { inputTokens: addNullable(a.inputTokens, b.inputTokens), outputTokens: addNullable(a.outputTokens, b.outputTokens), costUsd: addNullable(a.costUsd, b.costUsd) };
 }
 
 /** A cost the event reports in USD under its own `costUsd` key; anything else (a bare `cost`, a token count) is not money. */

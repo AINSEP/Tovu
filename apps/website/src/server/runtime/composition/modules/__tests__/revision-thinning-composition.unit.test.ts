@@ -15,7 +15,7 @@ import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route
 import { startTestServer } from "#src/server/__tests__/helpers/http-test-server";
 import { mountAdminJsonRoute } from "#src/server/inbound/admin-http/admin-json-route-ports";
 import { adminSameOriginWrites } from "#src/server/inbound/shared/admin-route-mount-support";
-import { composeRevisionThinning, mountRevisionThinning, refusalForThinningError } from "../revision-thinning-routes.js";
+import { composeRevisionThinning, mountRevisionThinning, refusalForThinningError } from "./fixtures/revision-thinning-routes.js";
 
 /**
  * @file The (uncalled, DISABLED until STOP 6) composition helper for revision thinning: the binding

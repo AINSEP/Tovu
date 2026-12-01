@@ -15,7 +15,7 @@ import type { FormDestinationPage, FormDestinationRegistry, FormDestinationKit }
 import { InMemorySettingsRepo, ensureSettingDefinitions, SCOPE_BIT, set } from "@jini-ai/core/settings";
 import { ensureFormDestinationSetting } from "@jini-ai/cms/settings/site/form-destination";
 import { FORM_PULL_LEASE_MS } from "@jini-ai/cms/forms/destinations/pull";
-import { closeSqliteConnection, sqliteKernel } from "#src/platform/db/kernel/index";
+import { closeSqliteConnection, sqliteKernel } from "#src/platform/db/kernel/drivers/sqlite";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { SqlFormPullLeaseRepo } from "@jini-ai/cms/forms/sql";
 import { schemaErasedKernel } from "#src/platform/db/content-kernel";

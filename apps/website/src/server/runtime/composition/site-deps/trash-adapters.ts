@@ -25,7 +25,6 @@ import { forgetPluginActivations } from "@jini-ai/plugins/host";
 import { identityServiceDepsFrom } from "#src/server/inbound/admin-http/routes/users/deps";
 import { outboxEventValues } from "@jini-ai/db/events";
 import { purgeMedia } from "@jini-ai/cms/media/site/purge-media";
-import { randomUUID } from "node:crypto";
 import { withFollowUps } from "@jini-ai/cms/trash";
 import type { composePluginRuntime } from "../plugin-runtime.js";
 import type { followProviderActivations } from "@jini-ai/agent-plugins/site/provider-plugin-link";
@@ -52,7 +51,6 @@ interface ComposeTrashAdaptersRequired {
   identity: ReturnType<typeof createSqliteIdentityRouteDeps>;
   idGen: { newId: () => string };
   trashRegistry: ReturnType<typeof buildTrashRegistry>;
-  sqliteTrashDb: SiteStore["content"];
   trashFollowUpHooks: Map<string, TrashFollowUpHooks>;
 }
 
@@ -66,7 +64,7 @@ function pluginTrashAdapterFor(required: Pick<ComposeTrashAdaptersRequired, "plu
 }
 
 export function composeTrashAdapters(required: ComposeTrashAdaptersRequired, _optional = {}) {
-  const { pluginRuntime, pluginActivationRepo, kernel, mediaRepo, entryRefsRepo, postRepo, assetBlobRepo, assetRenditionRepo, blobStore, clock, identity, idGen, trashRegistry, sqliteTrashDb, trashFollowUpHooks } = required;
+  const { pluginRuntime, pluginActivationRepo, kernel, mediaRepo, entryRefsRepo, postRepo, assetBlobRepo, assetRenditionRepo, blobStore, clock, identity, idGen, trashRegistry, trashFollowUpHooks } = required;
   const pluginTrashAdapter = pluginTrashAdapterFor({ pluginRuntime, pluginActivationRepo });
   const trashAdapters = new Map<string, TrashAdapter>([
     [POST_ENTITY_TYPE, createPostTrashAdapter({ store: kernel, tableExists: ({ table }, _o = {}) => tableExists({ kernel, table }) })],
@@ -107,7 +105,7 @@ export function composeTrashAdapters(required: ComposeTrashAdaptersRequired, _op
         // `IdentityRouteDepsSlice.removeUser` doc): `purge`'s hard-delete is now reached only
         // through this adapter's own `purge()`, never directly from the route layer.
         purge: new KernelUserPurge({ kernel: schemaErasedKernel({ store: kernel }), eventValues: outboxEventValues }),
-        idGen: { next: () => randomUUID() },
+        idGen: { next: idGen.newId },
         clock,
       }),
     ],
@@ -115,9 +113,9 @@ export function composeTrashAdapters(required: ComposeTrashAdaptersRequired, _op
     // written once and driven entirely by each entry's own registration, so this line never changes
     // as G2-G4 add more entries.
     ...[...trashRegistry.values()].map((entry) => {
-      const tableAdapter = createTableTrashAdapter({ entry, kernel: sqliteTrashDb, tables: TRASH_TABLES });
+      const tableAdapter = createTableTrashAdapter({ entry, kernel, tables: TRASH_TABLES });
       const adapter = entry.entityType === "member"
-        ? createMemberTrashAdapter({ adapter: tableAdapter, db: sqliteTrashDb })
+        ? createMemberTrashAdapter({ adapter: tableAdapter, db: kernel })
         : tableAdapter;
       const hooks = trashFollowUpHooks.get(entry.entityType);
       return [entry.entityType, hooks ? withFollowUps({ adapter }, hooks) : adapter] as const;

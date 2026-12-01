@@ -65,7 +65,7 @@ import { createInMemoryToolAttemptAuditSink } from "@jini-ai/diagnostics/tool-au
  * `features/tool-audit` adapter. Depends only on this package's own `types.ts`.
  */
 // Now: the sink lives in `@jini-ai/diagnostics/tool-audit/repo.memory`; this hermetic composition binds it.
-import { builtInThemesDir } from "./site-paths.js";
+import { stockThemesDir } from "#src/platform/site-dir/product-root";
 import { deriveDevScheme, resolveDevTls, resolveDevTlsCertPaths } from "../../../platform/dev-host/dev-tls.js";
 import { resolveCheckoutRoot } from "#src/platform/site-dir/index";
 import { seededPosts, seededPresentation, seededWorkspace, SETTINGS_MIGRATION_SYSTEM_PRINCIPAL_ID } from "../configuration/seed.js";
@@ -349,11 +349,11 @@ function createMemoryPublishing(context: ReturnType<typeof createMemoryRuntime> 
   const publishContentSeedHash = options.publishContentSeedHash ?? NO_PUBLISH_CONTENT_SEED_HASH;
   // One array shared by `routeDeps.themes` (below) and the theme-files apply's refresh hook, so a
   // published theme's partials/pages re-render without a restart (`rescanThemes` refills IN PLACE).
-  const siteThemes = discoverAllBuiltInThemes({ dir: builtInThemesDir(), source: "built-in" });
+  const siteThemes = discoverAllBuiltInThemes({ dir: stockThemesDir(), source: "built-in" });
   // `theme` joins the Trash here rather than in `trashAdapters`' literal above: its adapter rescans
   // `siteThemes` after every move, and the Trash resolves adapters at call time, so this `set` is seen
   // by every later trash/restore/purge (`theme_trash`, `trash_restore_item`, the admin Trash screen).
-  const themeTrashAdapter = bindThemeTrashAdapter({ themes: siteThemes, themesDir: builtInThemesDir() });
+  const themeTrashAdapter = bindThemeTrashAdapter({ themes: siteThemes, themesDir: stockThemesDir() });
   trashAdapters.set(THEME_ENTITY_TYPE, themeTrashAdapter);
   // Folder moves before the Trash row is written; if that write throws, move the folder back.
   const removeTheme = unhideIfRemoveThrows({ onRollbackError: reportDirectoryRollbackFailure, adapter: themeTrashAdapter, remove: bindRemoveEntity({ trash, entityType: THEME_ENTITY_TYPE }) });

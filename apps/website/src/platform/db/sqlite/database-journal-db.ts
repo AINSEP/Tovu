@@ -1,7 +1,7 @@
 import { sql } from "kysely";
 
 import { gateJournalKernel, type JournalDatabase, type JournalKernel } from "@jini-ai/db/recovery/journal-kernel";
-import { openSqliteFileKernel } from "../kernel/index.js";
+import { openSqliteFileKernel } from "../kernel/drivers/sqlite.js";
 import { applyDatabaseJournalSchema } from "@jini-ai/db/recovery/journal-schema";
 
 /**
@@ -24,8 +24,6 @@ import { applyDatabaseJournalSchema } from "@jini-ai/db/recovery/journal-schema"
  * adapters implement, never on this file directly.
  */
 
-export type DatabaseJournalDb = JournalKernel;
-
 /**
  * The journal file at `filePath` (created if missing) as a kernel over its own connection (5 s busy
  * timeout — the server and a CLI command may both have it open). Returns synchronously, so the
@@ -33,7 +31,7 @@ export type DatabaseJournalDb = JournalKernel;
  * through the kernel right after, and every call on the kernel waits for them (`ready`) and fails
  * with their error if they failed. The parent directory must exist.
  */
-export function journalKernel({ filePath }: { filePath: string }, _optional: Record<string, never> = {}): JournalKernel {
+export function openDatabaseJournalDb({ filePath }: { filePath: string }, _optional: Record<string, never> = {}): JournalKernel {
   const kernel = openSqliteFileKernel<JournalDatabase>({ filePath });
   const ready = (async () => {
     await kernel.query(sql`PRAGMA journal_mode = WAL`);
@@ -41,6 +39,3 @@ export function journalKernel({ filePath }: { filePath: string }, _optional: Rec
   })();
   return gateJournalKernel({ kernel, ready });
 }
-
-/** Open (or create) `ops/database-journal.db` — {@link journalKernel}, under the name its call sites use. */
-export const openDatabaseJournalDb = journalKernel;

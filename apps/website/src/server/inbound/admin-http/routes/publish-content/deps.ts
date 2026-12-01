@@ -95,7 +95,7 @@ export type PublishContentRouteDeps = Pick<
 /** `errors` is the owning site's route error ports, bound to every publish-content mount (T-GATE). */
 export type PublishContentRouteRegistrar = (required: { app: Express; deps: PublishContentRouteDeps; errors: RouteErrorPorts }, optional?: Record<string, never>) => void;
 
-export type PublishContentProjectionDeps = ContentPublishSources & Partial<Pick<PublishContentRouteDeps, "contentKernel" | "siteBinding">> & Pick<PublishContentRouteDeps,
+type PublishContentProjectionDeps = ContentPublishSources & Partial<Pick<PublishContentRouteDeps, "contentKernel" | "siteBinding">> & Pick<PublishContentRouteDeps,
   | "clock" | "idGen" | "outbox" | "pluginBeforeSaveHook" | "blobStore"
   | "mediaRepo" | "assetBlobRepo" | "mediaContentTypeStore" | "redirectsWriteDeps"
   | "menuRepo" | "navLocationBindingRepo" | "themesDir" | "fileBlobIndex"

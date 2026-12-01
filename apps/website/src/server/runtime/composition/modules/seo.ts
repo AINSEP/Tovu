@@ -1,5 +1,4 @@
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
-import { createSettingsPrincipalLookup, getEffective, set } from "#src/features/settings/index";
 import type { Express } from "express";
 import { describeRequestFailure } from "@jini-ai/core";
 import { ADMIN_FAILURE_VOCABULARY } from "@tovu/contracts/admin-failure-copy";
@@ -117,7 +116,6 @@ const PUT_ENTRY_FAILURE = {
 export const registerAdminSeoPutEntryRoute: SeoRouteRegistrar = ({ errors, app, deps }, _options = {}) => {
   const putDeps = {
     ...seoPortDeps({ deps }), seoDeps: deps.seoDeps, clock: deps.clock,
-    outwardErrorMessage: ({ error }: { error: Error }) => error.message,
     entryAuthorize: (params: Parameters<SeoRouteDeps["authorize"]>[0]) => deps.authorize(params),
     invalidateSitemapCache: (input: { workspaceId: string }) => deps.sitemapService.invalidateSitemapCache(input),
   };

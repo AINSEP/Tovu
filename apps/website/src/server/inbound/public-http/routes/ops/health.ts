@@ -9,7 +9,7 @@ import { getReadinessSnapshot, isAssistantDaemonKnownFailed } from "#src/server/
  * mounted by `modules/core.ts`; `/readyz` stays hand-written here because `tovu deploy config`
  * (`features/deployments/deploy-config.ts`) derives the platform health-check path from the path literal in
  * this file's `registerReadyzRoute` `app.get` call. */
-export type NoDepsRouteRegistrar = (required: { app: Express }, optional?: Record<string, never>) => void;
+type NoDepsRouteRegistrar = (required: { app: Express }, optional?: Record<string, never>) => void;
 
 /**
  * ADR-046 Phase 2 (SPEC-030 REQ-09) — 200 when every CRITICAL module in the current readiness

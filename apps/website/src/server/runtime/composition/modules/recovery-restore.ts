@@ -1,3 +1,5 @@
+import { MISSING_ADMIN_PRINCIPAL } from "#src/server/inbound/admin-http/admin-request-auth";
+import { withRequestTimePorts } from "#src/server/inbound/admin-http/admin-request-ports";
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
 
@@ -26,8 +28,6 @@ import { actorForMutation } from "../mutation-actor.js";
  */
 
 const RESTORE_PERMISSION = "backup.restore";
-/** `getAuthedPrincipal`'s own diagnosis, so the redacted incident log still names the miswiring. */
-const MISSING_PRINCIPAL = "getAuthedPrincipal: no principal on res.locals — requireAdminSession must run before this route";
 const RESTORE_MOUNT = { failure: { operation: "routes/recovery/restore", code: "INTERNAL_ERROR" }, authorization: "direct" } as const;
 
 /** `backup.restore`'s instance-scoped confirm-only hooks (shared by confirm and the execute pre-check). */
@@ -92,23 +92,12 @@ function executeStep({ deps }: { deps: RouteDeps }, _optional: Record<string, ne
   };
 }
 
-/** The step's own deps plus the two port fields and the missing-session copy; the port fields are
- * getters so a later swap of `deps.workspaceId`/`deps.authorize` still reaches the mounted route.
- * @complexity O(1).
- */
-function withPorts<T extends object>({ deps, own }: { deps: RouteDeps; own: T }, _optional: Record<string, never> = {}) {
-  return Object.defineProperties({ ...own, missingPrincipalMessage: MISSING_PRINCIPAL }, {
-    workspaceId: { enumerable: true, get: () => deps.workspaceId },
-    authorize: { enumerable: true, get: () => deps.authorize },
-  }) as T & { missingPrincipalMessage: string; workspaceId: string; authorize: RouteDeps["authorize"] };
-}
-
 /** Mounts the three ceremony specs. The gateway authorizes inside each step, so the mounts are
  * `"direct"` (no publishing-credential override was ever consulted) and never call `authorize`. */
 export function registerAdminRecoveryRestoreRoutes({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: RouteDeps }, _optional: Record<string, never> = {}): void {
-  mountAdminJsonRoute({ errors, app, spec: recoveryRestorePlanRoute, deps: withPorts({ deps, own: { planRestore: planStep({ deps }) } }) }, RESTORE_MOUNT);
-  mountAdminJsonRoute({ errors, app, spec: recoveryRestoreConfirmRoute, deps: withPorts({ deps, own: { confirmRestore: confirmStep({ deps }) } }) }, RESTORE_MOUNT);
-  mountAdminJsonRoute({ errors, app, spec: recoveryRestoreExecuteRoute, deps: withPorts({ deps, own: {
+  mountAdminJsonRoute({ errors, app, spec: recoveryRestorePlanRoute, deps: withRequestTimePorts({ deps, own: { missingPrincipalMessage: MISSING_ADMIN_PRINCIPAL, planRestore: planStep({ deps }) } }) }, RESTORE_MOUNT);
+  mountAdminJsonRoute({ errors, app, spec: recoveryRestoreConfirmRoute, deps: withRequestTimePorts({ deps, own: { missingPrincipalMessage: MISSING_ADMIN_PRINCIPAL, confirmRestore: confirmStep({ deps }) } }) }, RESTORE_MOUNT);
+  mountAdminJsonRoute({ errors, app, spec: recoveryRestoreExecuteRoute, deps: withRequestTimePorts({ deps, own: { missingPrincipalMessage: MISSING_ADMIN_PRINCIPAL,
     executeRestore: executeStep({ deps }),
     authorizeRestoreExecution: ({ principalId, permission }: { principalId: string; permission: string }) =>
       authorizeForHooks({ deps: deps.gatedMutations.gatewayDeps, hooks: confirmOnlyRestoreHooks({ deps }), required: { principalId, permission } }),

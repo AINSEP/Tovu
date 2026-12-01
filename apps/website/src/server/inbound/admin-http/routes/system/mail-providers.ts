@@ -1,7 +1,7 @@
 import type { RouteErrorPorts } from "@jini-ai/core/contracts/server";
 import type { Express } from "express";
 
-import { classifyMailProviderError as classifyMailProviderFailure, mailProviderCredentialSaveRoute, type MailProviderFailure } from "@jini-ai/cms/admin-http/routes/system/mail-providers";
+import { classifyMailProviderError as classifyMailProviderFailure, mailProviderCredentialSaveRoute, type MailProviderFailure, type MailProviderCredentialSaveRouteDeps } from "@jini-ai/cms/admin-http/routes/system/mail-providers";
 import {
   CustomCredentialDuplicateLabelError,
   CustomCredentialNotFoundError,
@@ -33,11 +33,6 @@ import type { RouteDeps } from "#src/server/routes/types";
 export type AdminMailProviderDeps = Pick<RouteDeps, "workspaceId" | "authorize" | "clock" | "idGen" | "customCredentialSetRepo" | "siteAssistantSecretSealer" | "siteAssistantSecretKeyring" | "ownerPrincipalId">
   & Partial<Pick<RouteDeps, "mailProviderControl" | "projectKeys">>;
 
-const BASE_PATH = "/api/admin/v1/workspaces/:workspaceId/system/mail-providers";
-
-/** Placeholder for a request-bound dep at mount time; `requestDeps` replaces it on every request. */
-const boundPerRequest = (): never => { throw new Error("bound per request by requestDeps"); };
-
 /** Store errors keep the custom-credentials route's codes. */
 const STORE_ERRORS: readonly [new (...args: never[]) => Error, MailProviderFailure & { kind: "store" }][] = [
   [CustomCredentialValidationError, { kind: "store", code: "VALIDATION" }],
@@ -63,20 +58,21 @@ export function classifyMailProviderError({ error }: { error: unknown }, _option
  * @complexity O(1) setup; per request one authorization, at most one owner read and one save. */
 export function registerAdminMailProviderCredentialSaveRoute({ errors, app, deps }: { errors: RouteErrorPorts; app: Express; deps: AdminMailProviderDeps }, _optional: Record<string, never> = {}): void {
   const credentials = { repo: deps.customCredentialSetRepo, sealer: deps.siteAssistantSecretSealer, keyring: deps.siteAssistantSecretKeyring, clock: deps.clock, idGen: deps.idGen };
-  mountAdminJsonRoute({ errors, app, spec: mailProviderCredentialSaveRoute, deps: {
+  const mounted: Omit<MailProviderCredentialSaveRouteDeps, "requestCredentialKind"> & Pick<AdminMailProviderDeps, "workspaceId" | "authorize"> = {
     workspaceId: deps.workspaceId,
     authorize: (params: Parameters<AdminMailProviderDeps["authorize"]>[0]) => deps.authorize(params),
     classifyMailProviderError,
-    requestCredentialKind: boundPerRequest,
     ownerPrincipalId: async () => deps.ownerPrincipalId,
     saveMailProviderCredential: ({ providerId, input, allowSharedKeyReplacement }) => saveMailProviderCredential({ control: deps.mailProviderControl,
       credentials: { ...credentials, allowSharedKeyReplacement }, workspaceId: deps.workspaceId, providerId, input }, { projectKeys: deps.projectKeys }),
-  } }, {
+  };
+  mountAdminJsonRoute({ errors, app, spec: mailProviderCredentialSaveRoute,
+    depsForRequest: ({ res }) => ({ ...mounted, requestCredentialKind: () => res.locals.authCredentialKind }),
+  }, {
     // Workspace match + the permission (`direct`: `deps.authorize`, no publishing-credential override)
     // are the admin mount's ports; a refusal writes the response before the spec runs.
     authorization: "direct",
     // Maps a refusal to its status; anything else is a logged 500 without the error's text.
     failure: { operation: "routes/system/mail-providers", code: "INTERNAL_ERROR" },
-    requestDeps: ({ res, deps: base }) => ({ ...base, requestCredentialKind: () => res.locals.authCredentialKind }),
   });
 }

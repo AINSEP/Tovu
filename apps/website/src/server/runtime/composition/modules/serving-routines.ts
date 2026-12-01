@@ -72,7 +72,7 @@ export function ownerAccessFor(routeDeps: ServingRoutineDeps): RoutineAccess {
 /** The parent's private channel exists only when the desktop spawned this child with an `ipc` slot. */
 const parentChannel = (): RoutineWakeChannel | undefined => (typeof process.send === "function" ? (process as unknown as RoutineWakeChannel) : undefined);
 
-export interface ServingRoutinesRequired {
+interface ServingRoutinesRequired {
   errors: RouteErrorPorts;
   routeDeps: ServingRoutineDeps;
   /** The slot `mountAssistantRoutines` placed among the admin routes; behind `/api/admin`'s session gate. */
@@ -85,7 +85,7 @@ export interface ServingRoutinesRequired {
   reporter: ComposeAssistantRoutinesRequired["reporter"];
 }
 
-export interface ServingRoutinesOptional {
+interface ServingRoutinesOptional {
   /** Test override for the run handler; production builds the owner-chat handler from `acceptanceDeps`. */
   runStarter?: RoutineRunHandler;
   /** The serving deps owner-chat acceptance needs (P3-T2.T); without a durable run store the not-ready fallback stays. */
@@ -134,6 +134,7 @@ function routineStorePorts({ hooks }: { hooks: ReturnType<typeof siteStoreHooksF
 /** Composes routines for one serving boot. No owning store (in-memory/static) is never eligible. */
 export function startServingRoutines(required: ServingRoutinesRequired, optional: ServingRoutinesOptional = {}): ServingRoutines {
   const { routeDeps, router, releaseEnabled } = required;
+  const access = ownerAccessFor(routeDeps);
   const hooks = optional.storeHooks ?? siteStoreHooksFor({ routeDeps });
   const desktopEligible = required.desktopEligible && hooks !== undefined;
   let stopped = false;
@@ -150,8 +151,8 @@ export function startServingRoutines(required: ServingRoutinesRequired, optional
     assistantEnabled: routeDeps.adminAssistantEnabled, onAssistantToggle: () => () => {},
     runStarter: optional.runStarter ?? createRoutinesNotReadyStarter(),
     mountAdminRoute, now: Date.now, newId: randomUUID, timers: nodeRoutineTimers, log: logRoutineEvent, writeBeacon: writeRoutineBeaconAtomically,
-    policy: { releaseEnabled, access: ownerAccessFor(routeDeps) }, reporter: required.reporter, ...optional.composeOverrides,
-  }, ownerChatRunHandler({ routeDeps, access: ownerAccessFor(routeDeps) }, optional)).then((handle) => {
+    policy: { releaseEnabled, access }, reporter: required.reporter, ...optional.composeOverrides,
+  }, ownerChatRunHandler({ routeDeps, access }, optional)).then((handle) => {
     if (!stopped) removeReceiver = installRoutineWakeReceiver({ channel: optional.channel ?? parentChannel(), reconcile: handle.reconcile,
       eligible: desktopEligible && releaseEnabled, log: ({ event, error }) => logRoutineEvent({ event, error }) });
     return handle;

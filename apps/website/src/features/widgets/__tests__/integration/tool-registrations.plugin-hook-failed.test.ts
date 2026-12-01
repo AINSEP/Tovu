@@ -20,7 +20,8 @@ import { type PostRecord } from "@jini-ai/cms/posts/post";
 import type { BeforeSaveHookPort } from "@jini-ai/cms/posts/post-before-save";
 import { PRE_AUTHORIZED } from "@jini-ai/cms/widgets";
 import { InMemoryWidgetRegionBindingRepo } from "@jini-ai/cms/widgets";
-import { buildWidgetsRegistrations, type WidgetsToolDeps } from "../../tool-registrations.js";
+import { buildWidgetsRegistrations } from "../../tool-registrations.js";
+import type { WidgetsRouteDeps } from "../../deps.js";
 import { memoryWidgetTrash } from "../support/memory-widget-trash.js";
 import { createRouteIncidentReporter } from "#src/server/__tests__/helpers/route-incident-reporter";
 
@@ -63,14 +64,14 @@ function switchableHook() {
   return { state, port: ((entry) => state.current(entry)) as BeforeSaveHookPort };
 }
 
-function makeRouteDeps(hook: BeforeSaveHookPort): WidgetsToolDeps {
+function makeRouteDeps(hook: BeforeSaveHookPort): WidgetsRouteDeps {
   let counter = 0;
   const widgetTrash = memoryWidgetTrash();
   return {
     workspaceId: WORKSPACE_ID,
     clock: { nowMs: () => Date.parse(NOW) },
     idGen: { newId: () => `id-${++counter}` },
-    outbox: { enqueue: async () => undefined } as unknown as WidgetsToolDeps["outbox"],
+    outbox: { enqueue: async () => undefined } as unknown as WidgetsRouteDeps["outbox"],
     entryRepo: widgetTrash.entryRepo,
     removeWidget: widgetTrash.remove,
     contentTypeRepo: new InMemoryContentTypeRepo(),
@@ -86,7 +87,7 @@ function makeRouteDeps(hook: BeforeSaveHookPort): WidgetsToolDeps {
   };
 }
 
-async function buildHarness(routeDeps: WidgetsToolDeps) {
+async function buildHarness(routeDeps: WidgetsRouteDeps) {
   const registry = createToolRegistry({});
   for (const registration of buildWidgetsRegistrations(routeDeps)) registry.register(registration);
   const toolExecutor = createToolExecutor({ registry });

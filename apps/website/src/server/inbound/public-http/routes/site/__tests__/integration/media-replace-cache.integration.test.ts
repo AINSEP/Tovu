@@ -125,7 +125,7 @@ test("current and stale id versions and slugs all revalidate while preserving va
   assert.equal(await conditional.text(), "");
 });
 
-// Guards access.gated precedence and sendMediaNotFound: a validator must not bypass authorization.
+// Guards access.gated precedence and the mounted media 404: a validator must not bypass authorization.
 test("a current version and matching validator never bypass a members-only gate", async t => {
   const { deps, media, url } = await fixture(t);
   const publicResponse = await fetch(url);

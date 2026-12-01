@@ -1,3 +1,4 @@
+import { mintBootSessionToken } from "#src/features/identity/boot-session-token-binding";
 import { recordingComposedReporter } from "#src/server/__tests__/helpers/composed-reporter-probe";
 import { createRouteIncidentReporter } from "../../../__tests__/helpers/route-incident-reporter.js";
 import "../../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
@@ -6,7 +7,7 @@ import test from "node:test";
 import express, { type Request } from "express";
 import { createCapturingResponse, extractRouteHandler } from "../../../__tests__/helpers/http-test-server.js";
 import { createRouteDeps } from "../../../runtime/composition/app.js";
-import { redeemOwnerBootSession, registerAuthRoutes } from "../dev-auth.js";
+import { registerAuthRoutes } from "../dev-auth.js";
 
 const privateFact = "private identity table owner_482 unavailable; password=AUTH_SECRET_CANARY";
 
@@ -63,14 +64,19 @@ test("boot owner and verification refusals disclose equivalent explanations and 
   t.mock.method(deps.principalRepo, "findById", async (input: Parameters<typeof principal>[0]) => missingOwner ? null : principal(input));
   t.mock.method(deps.sessionRepo, "findByTokenHash", async () => null);
   const { reporter, records } = recordingComposedReporter();
+  const app = express();
+  registerAuthRoutes({ app, deps, errors: { ...createRouteIncidentReporter().errors, reporter } });
+  const handler = extractRouteHandler(app, "post", "/api/admin/v1/auth/boot-session");
   const bodies: Array<{ error: string; errorId: string; code: string }> = [];
   for (const missing of [true, false]) {
     missingOwner = missing;
     const { res, capture } = createCapturingResponse();
     res.locals.failureReporter = reporter;
-    res.req = { method: "POST", route: { path: "/api/admin/v1/auth/boot-session" }, headers: {}, socket: { localPort: 408 } } as Request;
     res.cookie = () => { assert.fail("refused boot must not set cookies"); };
-    assert.equal(await redeemOwnerBootSession({ deps, res, token: "BOOT_SECRET_CANARY" }, { redeem: () => true }), null);
+    const req = { method: "POST", route: { path: "/api/admin/v1/auth/boot-session" }, headers: {}, body: { token: mintBootSessionToken() },
+      socket: { remoteAddress: "127.0.0.1", localPort: 408 }, get: () => undefined } as unknown as Request;
+    res.req = req;
+    await handler(req, res);
     assert.equal(capture.statusCode, 500);
     bodies.push(capture.jsonBody as typeof bodies[number]);
   }

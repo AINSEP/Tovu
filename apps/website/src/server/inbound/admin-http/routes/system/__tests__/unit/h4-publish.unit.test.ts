@@ -7,7 +7,8 @@ import type { VaultRepoPort } from '@jini-ai/core/contracts/vault';
 import { createCapturingResponse, extractRouteHandler } from '#src/server/__tests__/helpers/http-test-server';
 import { portFake } from '#src/server/__tests__/helpers/port-fake';
 import type { LoadedDeployTarget, DeployTargetRegistry } from '@jini-ai/devops/deploy/site/deploy-targets/types';
-import { registerAdminPublishSiteRoutes, type AdminPublishSiteDeps } from '#src/server/runtime/composition/modules/system-deploy';
+import { registerAdminPublishSiteRoutes } from '#src/server/runtime/composition/modules/system-deploy';
+import type { RouteDeps } from '#src/server/routes/types';
 
 const ROOT = '/api/admin/v1/workspaces/:workspaceId/system';
 const TARGET: LoadedDeployTarget = { pluginId: 'fixture',
@@ -23,7 +24,7 @@ test('publish preview logs registry refusals and redacts credential metadata rea
   t.mock.method(console, 'error', () => {});
   const app = express();
   let reads = 0;
-  registerAdminPublishSiteRoutes({ errors: routeErrors, app, deps: portFake<AdminPublishSiteDeps>({ workspaceId: 'ws', publishExecutionMode: 'hosted-api-only',
+  registerAdminPublishSiteRoutes({ errors: routeErrors, app, deps: portFake<RouteDeps>({ workspaceId: 'ws', publishExecutionMode: 'hosted-api-only',
     authorize: async () => ({ allowed: true, reason: 'owner' }), loadDeployTargets: async () => registry,
     vendorCredentialSetRepo: { vault: portFake<VaultRepoPort>({ list: async () => { reads++; throw new Error('private credential database'); } }) },
   }) });
@@ -38,7 +39,7 @@ for (const suffix of ['/publish', '/publish/preview', '/publish/destinations', '
   test(`publish read ${suffix} refuses before registry or credential reads`, async () => {
     const app = express();
     const permissions: string[] = [];
-    registerAdminPublishSiteRoutes({ errors: createRouteIncidentReporter().errors, app, deps: portFake<AdminPublishSiteDeps>({ workspaceId: 'ws', publishExecutionMode: 'hosted-api-only',
+    registerAdminPublishSiteRoutes({ errors: createRouteIncidentReporter().errors, app, deps: portFake<RouteDeps>({ workspaceId: 'ws', publishExecutionMode: 'hosted-api-only',
       authorize: async ({ permission }) => { permissions.push(permission); return { allowed: false, reason: 'no_grant' }; },
       loadDeployTargets: async () => assert.fail('denied request must not load providers'),
     }) });

@@ -12,7 +12,8 @@ import { InMemoryPostRepo } from "#src/features/post/index";
 import { PRE_AUTHORIZED } from "@jini-ai/cms/widgets";
 import { areaDocWithPlacements, buildWidgetAreaFieldsJson, buildWidgetInstanceFieldsJson, parseWidgetAreaPayload, parseWidgetInstancePayload } from "@jini-ai/cms/widgets";
 import { InMemoryWidgetRegionBindingRepo } from "@jini-ai/cms/widgets";
-import { buildWidgetsRegistrations, type WidgetsToolDeps } from "../../tool-registrations.js";
+import { buildWidgetsRegistrations } from "../../tool-registrations.js";
+import type { WidgetsRouteDeps } from "../../deps.js";
 import { WIDGET_AREA_CONTENT_TYPE } from "@jini-ai/cms/widgets";
 
 /**
@@ -42,14 +43,14 @@ const WORKSPACE_ID = "ws-region-gaps";
 const PRINCIPAL_ID = "principal-under-test";
 const NOW = "2026-08-20T00:00:00.000Z";
 
-function makeDeps(): WidgetsToolDeps {
+function makeDeps(): WidgetsRouteDeps {
   let counter = 0;
   const widgetTrash = memoryWidgetTrash();
   return {
     workspaceId: WORKSPACE_ID,
     clock: { nowMs: () => Date.parse(NOW) },
     idGen: { newId: () => `id-${++counter}` },
-    outbox: { enqueue: async () => undefined } as unknown as WidgetsToolDeps["outbox"],
+    outbox: { enqueue: async () => undefined } as unknown as WidgetsRouteDeps["outbox"],
     entryRepo: widgetTrash.entryRepo,
     removeWidget: widgetTrash.remove,
     contentTypeRepo: new InMemoryContentTypeRepo(),
@@ -59,7 +60,7 @@ function makeDeps(): WidgetsToolDeps {
     widgetPostWrites: READ_ONLY_WIDGET_POST_WRITES,
     forgetRemovedPost: async () => {},
     changeSets: new InMemoryChangeSetRepo(),
-    pluginBeforeSaveHook: undefined as unknown as WidgetsToolDeps["pluginBeforeSaveHook"],
+    pluginBeforeSaveHook: undefined as unknown as WidgetsRouteDeps["pluginBeforeSaveHook"],
     authorize: PRE_AUTHORIZED,
   };
 }
@@ -68,7 +69,7 @@ function executionContext(input: Record<string, unknown>): ToolExecutionContext 
   return { executionId: "exec-1", principal: { id: PRINCIPAL_ID }, run: { id: "run-1" }, input, signal: new AbortController().signal };
 }
 
-function wired(toolId: string, deps: WidgetsToolDeps): ToolRegistration {
+function wired(toolId: string, deps: WidgetsRouteDeps): ToolRegistration {
   const found = buildWidgetsRegistrations(deps).find((r) => r.descriptor.id === toolId);
   assert.ok(found, `expected '${toolId}' to be wired`);
   return found;
@@ -79,20 +80,20 @@ function wired(toolId: string, deps: WidgetsToolDeps): ToolRegistration {
  * "confirm destructive and protected actions only") a reversible trash runs without a confirmation
  * card, so the call itself must report the trash; the earlier card-and-confirm dance is gone.
  */
-async function trashInstance(deps: WidgetsToolDeps, widgetInstanceId: string): Promise<unknown> {
+async function trashInstance(deps: WidgetsRouteDeps, widgetInstanceId: string): Promise<unknown> {
   const result = await wired("widgets_trash_instance", deps).handler(executionContext({ widgetInstanceId }));
   assert.equal((result as { trashed?: unknown }).trashed, true);
   return result;
 }
 
-async function createInstance(deps: WidgetsToolDeps, title = "Note"): Promise<{ id: string; version: number }> {
+async function createInstance(deps: WidgetsRouteDeps, title = "Note"): Promise<{ id: string; version: number }> {
   const out = (await wired("widgets_create_instance", deps).handler(
     executionContext({ widgetType: "text", title, config: { body: "hi" } })
   )) as { instance: { id: string; version: number } };
   return out.instance;
 }
 
-async function bindRegion(deps: WidgetsToolDeps, regionKey = "footer"): Promise<{ areaEntryId: string; version: number }> {
+async function bindRegion(deps: WidgetsRouteDeps, regionKey = "footer"): Promise<{ areaEntryId: string; version: number }> {
   const out = (await wired("widgets_bind_region", deps).handler(executionContext({ regionKey }))) as {
     area: { id: string; version: number };
   };
@@ -112,7 +113,7 @@ async function bindRegion(deps: WidgetsToolDeps, regionKey = "footer"): Promise<
  * gap the file's own "Fable adversarial-review fix" tests elsewhere in this suite target.
  */
 async function injectPlacementDirectly(
-  deps: WidgetsToolDeps,
+  deps: WidgetsRouteDeps,
   areaEntryId: string,
   placement: { placementId: string; widgetEntryId: string; enabled: boolean }
 ): Promise<void> {

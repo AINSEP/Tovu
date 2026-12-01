@@ -32,7 +32,8 @@ import { InMemoryPostRepo } from "#src/features/post/index";
 import { updatePost } from "@jini-ai/cms/posts/post-update";
 import { restorePostForward } from "@jini-ai/cms/posts/post-trash";
 import type { BeforeSaveHookPort } from "@jini-ai/cms/posts/post-before-save";
-import { contributeWidgetsTools, type WidgetsToolDeps } from "../tool-registrations.js";
+import { contributeWidgetsTools } from "../tool-registrations.js";
+import type { WidgetsRouteDeps } from "../deps.js";
 import { memoryWidgetTrash } from "./support/memory-widget-trash.js";
 
 const WORKSPACE_ID = "ws-widgets-contract";
@@ -91,7 +92,7 @@ const REFUSAL_PERMISSION: Readonly<Record<(typeof TOOL_IDS)[number], string>> = 
 const GOLDEN = JSON.parse(readFileSync(new URL("./tool-contract.characterization.golden.json", import.meta.url), "utf8")) as Record<string, unknown>;
 
 interface Fixture {
-  deps: WidgetsToolDeps;
+  deps: WidgetsRouteDeps;
   /** Flip to `false` to make every authorize() call refuse. */
   allow: { value: boolean };
   hook: { current: BeforeSaveHookPort };
@@ -102,11 +103,11 @@ async function makeFixture(): Promise<Fixture> {
   const widgetTrash = memoryWidgetTrash();
   const allow = { value: true };
   const hook: Fixture["hook"] = { current: async () => ({}) };
-  const deps: WidgetsToolDeps = {
+  const deps: WidgetsRouteDeps = {
     workspaceId: WORKSPACE_ID,
     clock: { nowMs: () => Date.parse(NOW) },
     idGen: { newId: () => `id-${++counter}` },
-    outbox: { enqueue: async () => undefined } as unknown as WidgetsToolDeps["outbox"],
+    outbox: { enqueue: async () => undefined } as unknown as WidgetsRouteDeps["outbox"],
     // A14: the host binds the live editor's post writes (same chokepoints as production composition).
     widgetPostWrites: { updatePost: (required, optional) => updatePost({ ...required, deps: { ...required.deps, reservedSegments: RESERVED_SEGMENTS, postPublicPath, isDeepStrictEqual, } }, optional), restorePostForward },
     entryRepo: widgetTrash.entryRepo,
@@ -128,7 +129,7 @@ async function makeFixture(): Promise<Fixture> {
   return { deps, allow, hook };
 }
 
-function buildThroughContributor(deps: WidgetsToolDeps): ToolRegistration[] {
+function buildThroughContributor(deps: WidgetsRouteDeps): ToolRegistration[] {
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   return contributeWidgetsTools().build(deps, { surfaceExchanges });
 }

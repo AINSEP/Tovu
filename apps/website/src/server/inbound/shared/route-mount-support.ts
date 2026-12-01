@@ -45,7 +45,7 @@ export function preflightReadHeaders(
 }
 
 /** A public route's unexpected-failure copy: `operation` for the incident sink, the visitor-safe sentence. */
-export interface PublicRouteFailure { operation: string; visitorError: string; status?: number }
+export interface PublicRouteFailure { operation: string; visitorError: string }
 
 /** Build the public (visitor) ports: no session or RBAC; an unexpected failure is reported to the
  * incident sink and the visitor sees only the route's own safe copy plus the error ID.
@@ -67,7 +67,7 @@ export function createPublicJsonRoutePorts(
     onError: ({ res, error }) => {
       if (error instanceof RouteRefusalError) { writeRefusal({ res, error }); return; }
       const { errorId } = reportServerFailure({ error, operation: required.operation }, { reporter: reporter ?? failureReporterOf({ res }) });
-      res.status(required.status ?? 500).json({ error: required.visitorError, errorId });
+      res.status(500).json({ error: required.visitorError, errorId });
     },
     onReturnedError: writeReturnedFailure,
     requestFacts: routeRequestFactsFor,
