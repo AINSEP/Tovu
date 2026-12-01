@@ -115,7 +115,7 @@ for (const registration of withPageNavigateErrorRewrap({ registrations: withRead
   registry.register(applyToolApprovalPolicy({ registration: bound, surfaces: { surfaceExchanges } },
     pageApprovalOptions({ toolId: registration.descriptor.id, execute, navigationQuery: "__tovu_navigation_context__" })));
 }
-  return { registry, siteTools, visibleRegistry, lostFrontendBindings, frontendControl };
+  return { registry, siteTools, visibleRegistry, frontendControl };
 }
 
 /** @param required.reporter The authorized site scope's one reporter, shared with its HTTP disclosure:

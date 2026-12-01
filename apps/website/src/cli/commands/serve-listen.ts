@@ -9,7 +9,7 @@ import { closeSiteDirBoot } from "../../platform/site-dir/boot-site-dir.js";
 import { closeStoreOnShutdown, stopServingWithinGrace } from "@jini-ai/server/shutdown";
 import { runtimeSchemaVersion } from "../../platform/site-dir/schema-guard.js";
 import { PortInUseError } from "../errors.js";
-import { startAssistantDaemon, shutdownAssistantDaemon } from "../../server/inbound/assistant/index.js";
+import { startAssistantDaemon, shutdownAssistantDaemon } from "../../server/runtime/lifecycle/daemon-supervisor.js";
 import { agentDaemonWanted } from "../../server/runtime/boot/agent-daemon-wanted.js";
 import { awaitSiteBootReadiness } from "../../server/runtime/boot/site-boot-readiness.js";
 import { isLoopbackHost } from "@jini-ai/devops/local-dev";

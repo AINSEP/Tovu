@@ -20,7 +20,6 @@ import {
   siteDir,
   siteThemesDir,
 } from "../site-paths.js";
-import { resolveChatAttachmentUploadDirectory } from "../../../inbound/assistant/chat-attachment-directory.js";
 
 /**
  * @file The `<site>/...` path resolvers the composition roots call: each roots its default at the
@@ -87,16 +86,16 @@ test("builtInContentSeedDbPath / builtInSeedUploadsDir: keyed by the site name t
 // `defaultContentDbPath()` (`TOVU_CONTENT_DB ?? siteDir()`) inside the resolver itself, so it named
 // the env/cwd site whatever content DB the caller had actually booted. Each case below hands it a
 // booted path no env resolution produces, under an EMPTY env.
-test("resolveChatAttachmentUploadDirectory: anchored to the GIVEN content DB's directory, not siteDir()", () => {
+test("resolveSiteStoragePaths: attachments stay in the given site directory", () => {
   assert.equal(
-    resolveChatAttachmentUploadDirectory({ contentDbPath: path.join(SITE, "content.db") }, { env: NO_ENV }),
+    resolveSiteStoragePaths({ contentDbPath: path.join(SITE, "content.db"), siteDir: SITE, uploadsDir: "/media" }, { env: NO_ENV }).chatAttachmentsDir,
     path.join(SITE, "uploads", "chat-attachments"),
   );
 });
 
-test("resolveChatAttachmentUploadDirectory: TOVU_CHAT_ATTACHMENTS_DIR wins over the content DB anchor", () => {
+test("resolveSiteStoragePaths: TOVU_CHAT_ATTACHMENTS_DIR wins over the site directory", () => {
   assert.equal(
-    resolveChatAttachmentUploadDirectory({ contentDbPath: path.join(SITE, "content.db") }, { env: { TOVU_CHAT_ATTACHMENTS_DIR: "/staging" } }),
+    resolveSiteStoragePaths({ contentDbPath: path.join(SITE, "content.db"), siteDir: SITE, uploadsDir: "/media" }, { env: { TOVU_CHAT_ATTACHMENTS_DIR: "/staging" } }).chatAttachmentsDir,
     "/staging",
   );
 });

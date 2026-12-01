@@ -3,21 +3,18 @@ import test from "node:test";
 import { postAgentToolCatalog } from '#src/features/post/post-catalog-host';
 import { pagesAgentToolCatalog } from "#src/features/pages/tool-host";
 import { SYSTEM_PREAMBLE } from '#src/server/runtime/composition/modules/assistant-byok-preflight';
-import { assistantCliPermissions, TOOLS_FIRST_RULE } from "@tovu/contracts/assistant-native-fallbacks";
+import { assistantCliPermissions, TOOLS_FIRST_RULE, ASSISTANT_DISALLOWED_TOOLS, resolveAssistantDisallowedTools } from "@tovu/contracts/assistant-native-fallbacks";
 
 import {
-  ASSISTANT_DISALLOWED_TOOLS,
   ASSISTANT_SETTING_SOURCES,
   BASH_GUIDANCE_BLOCK,
   BATCH_GUIDANCE,
   BASH_PROHIBITION_BLOCK,
   buildBaseSystemOverlay,
-  buildBashGuidanceBlock,
   buildBashProhibitionBlock,
   resolveAssistantRunSettings,
   resolveBashProhibitionEnabled,
   buildAssistantSubagentsOverlay,
-  resolveAssistantDisallowedTools,
 } from "../assistant-system-overlay.js";
 
 test("relay guidance is included verbatim only when enabled for the run", () => {
@@ -379,15 +376,11 @@ test("every overlay tells the model to batch the same operation on several items
   }
 });
 
-test("buildBashGuidanceBlock: the live grant disallows Bash, so the default block is the 'unavailable' text", () => {
+test("BASH_GUIDANCE_BLOCK: the live grant disallows Bash, so the default block is the 'unavailable' text", () => {
   assert.ok(ASSISTANT_DISALLOWED_TOOLS.includes("Bash"));
-  assert.equal(BASH_GUIDANCE_BLOCK, buildBashGuidanceBlock({ disallowedTools: ASSISTANT_DISALLOWED_TOOLS }));
+  assert.equal(BASH_GUIDANCE_BLOCK,
+    "Bash is unavailable because it is disabled for this assistant. " +
+    "Read remains available for reading Tovu's own source to answer a code-level question, and for supplied attachment or CLI saved-result paths. " +
+    "Never read config files to infer state a registered tool would report directly; use search_tools instead. ");
   assert.ok(BASH_GUIDANCE_BLOCK.startsWith("Bash is unavailable because it is disabled for this assistant. "));
-});
-
-test("buildBashGuidanceBlock: a grant that leaves Bash available narrows it to reading Tovu's own source", () => {
-  const text = buildBashGuidanceBlock({ disallowedTools: ["Write", "Edit"] });
-  assert.ok(text.startsWith("Bash and file access remain available for one narrow purpose: reading Tovu's own source"));
-  assert.ok(text.endsWith("you are about to do it the wrong way — search_tools again instead. "));
-  assert.notEqual(text, BASH_GUIDANCE_BLOCK);
 });

@@ -20,13 +20,13 @@ import { mountAdminRawRoute } from "../../admin-raw-route-ports.js";
  * serving address, bound per request by `requestDeps`.
  */
 
-export interface ThemePreviewRouteDeps extends Pick<RouteDeps, "workspaceId" | "authorize" | "themes"> {
+interface ThemePreviewRouteDeps extends Pick<RouteDeps, "workspaceId" | "authorize" | "themes"> {
   siteBinding?: RouteDeps["siteBinding"];
   /** The capture queue; `undefined` resolves it from `siteBinding`, `null` turns captures off. */
   themePreviews?: SitePreviewService | null;
 }
 
-export interface ThemePreviewRouteOptions {
+interface ThemePreviewRouteOptions {
   /** Longest an image request waits for a due capture before answering with the fallback. */
   waitMs?: number;
   contentVersion?: (required: { dir: string }) => number;

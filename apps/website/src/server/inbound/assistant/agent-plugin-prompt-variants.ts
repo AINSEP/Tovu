@@ -25,7 +25,7 @@ export function buildPluginPromptVariants({ basePrompt, offer, discoveryPointer 
 }
 
 /** Only `full` carries the offered sections; every fallback delivers none of them. O(sections). */
-export function deliveredGuidanceIds({ offer, id }: { offer: AgentPluginGuidanceOffer; id: PluginPromptVariant["id"] }, _optional = {}): string[] {
+function deliveredGuidanceIds({ offer, id }: { offer: AgentPluginGuidanceOffer; id: PluginPromptVariant["id"] }, _optional = {}): string[] {
   return id === "full" ? offer.fullSections.map(section => section.pluginId) : [];
 }
 

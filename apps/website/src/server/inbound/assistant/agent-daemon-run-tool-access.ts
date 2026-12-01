@@ -11,10 +11,7 @@ export function createRunToolLiveness(ports: RunPorts, _optional = {}) {
   return { resolveRunNativePolicy: resolveRunNativePolicy.bind(undefined, ports), runToolAccessIsLive: runToolAccessIsLive.bind(undefined, ports) };
 }
 export function createRunToolChoice(ports: RunPorts, _optional = {}) {
-  return { prepareRunToolAccess: prepareRunToolAccess.bind(undefined, ports), qualifiedRunAlternatives: qualifiedRunAlternatives.bind(undefined, ports) };
-}
-export function createRunToolConsent(ports: RunPorts, _optional = {}) {
-  return { askForRunToolAccess: askForRunToolAccess.bind(undefined, ports), withRunToolAccessCard: withRunToolAccessCard.bind(undefined, ports) };
+  return { prepareRunToolAccess: prepareRunToolAccess.bind(undefined, ports) };
 }
 /** Fresh host-gated selected-agent grants, shared with the owner consent click. */
 async function resolveRunNativePolicy(ports: RunPorts, { agentId }: { agentId: string }, _optional = {}) {
@@ -48,7 +45,6 @@ async function prepareRunToolAccess(ports: RunPorts, { selectedAgentId }: { sele
 async function prepareAgentToolChoice(ports: RunPorts, { selected }: { selected: string }): Promise<string | true | null> {
   const { assistantInventory, resolveAgentLaunch, runLifecycle, run } = ports;
   const { resolveRunNativePolicy } = createRunToolLiveness(ports);
-  const { askForRunToolAccess } = createRunToolConsent(ports);
   
   const snapshot = await resolveRunNativePolicy({ agentId: selected });
   const inventory = await assistantInventory.listAssistantAgents();
@@ -59,7 +55,7 @@ async function prepareAgentToolChoice(ports: RunPorts, { selected }: { selected:
   if (plan.verdict === 'SETUP' || !snapshot.def) return prepareUnavailableToolChoice(ports, { selected, snapshot, plan, inventory });
   // A425: a plan that only asks for read-only switches starts without a card; the access is disclosed instead.
   if (await grantReadOnlyRunTools(ports, { snapshot, keys: plan.keys })) return selected;
-  const result = await askForRunToolAccess({ snapshot, keys: plan.keys, inventory });
+  const result = await askForRunToolAccess(ports, { snapshot, keys: plan.keys, inventory });
   if (result.status === 'alternative') return result.agentId;
   if (result.status === 'allowed') return selected;
   await runLifecycle.finish({ runId: run.id, status: 'cancelled', code: null, signal: null, resumable: false }); return null;

@@ -129,8 +129,8 @@ export interface SiteStoragePaths {
   /** The local blob store's root (`TOVU_MEDIA_UPLOADS_DIR`, else `<site>/uploads`); still reported
    *  when media lives in object storage, same as before this field existed. */
   readonly mediaUploadsDir: string;
-  /** `chat-attachment-directory.ts`'s answer for {@link contentDbPath} — the agent daemon writes
-   *  staged chat uploads here and the API reads them back. */
+  /** The served site's staging path resolved by `resolveSiteStoragePaths`; the agent daemon
+   *  writes chat uploads here and the API reads them back. */
   readonly chatAttachmentsDir: string;
 }
 

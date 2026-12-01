@@ -1,4 +1,4 @@
-import { createAgentDaemonIdlePark } from "./agent-daemon-idle-park.js";
+import type { createAgentDaemonIdlePark } from "./agent-daemon-idle-park.js";
 import express from "express";
 import { isTerminalRunState } from '@jini-ai/protocol';
 import { type RunLifecycle } from "@jini-ai/daemon";
@@ -15,7 +15,7 @@ type ScopeLifetime = {
   activeWork: number; resolveDrained: (() => void) | undefined; ownerRetentionTimers: Set<ReturnType<typeof setTimeout>>;
 };
 type LifetimePorts = {
-  processActivity: ReturnType<typeof createAgentDaemonIdlePark>; ownsIdlePark: boolean; lifecycle: RunLifecycle;
+  processActivity: ReturnType<typeof createAgentDaemonIdlePark>; lifecycle: RunLifecycle;
   assistantInventory: Pick<ReturnType<typeof createAssistantAgentInventory>, 'dispose'>;
   getRunCredentials: () => Pick<ReturnType<typeof createRunScopedCredentials>, 'revoke'>;
   getDaemonStore: () => AgentDaemonResource | undefined; disposeAiTracing: () => void;
@@ -37,7 +37,7 @@ function hold({ state, processActivity }: { state: ScopeLifetime; processActivit
     };
 }
 
-function dispose({ state, processActivity, ownsIdlePark, lifecycle, assistantInventory, getRunCredentials, getDaemonStore, disposeAiTracing }: LifetimePorts & { state: ScopeLifetime }, _optional = {}): Promise<void> {
+function dispose({ state, lifecycle, assistantInventory, getRunCredentials, getDaemonStore, disposeAiTracing }: LifetimePorts & { state: ScopeLifetime }, _optional = {}): Promise<void> {
       if (state.closing) return state.closing;
       state.disposed = true; // Fence intake and live run credentials before the first await.
       state.closing = (async () => {
@@ -57,7 +57,6 @@ function dispose({ state, processActivity, ownsIdlePark, lifecycle, assistantInv
         state.responses.clear();
         for (const timer of state.ownerRetentionTimers) clearTimeout(timer);
         state.ownerRetentionTimers.clear();
-        if (ownsIdlePark) processActivity.stop({}, {});
         disposeAiTracing();
         try { await assistantInventory.dispose({}); }
         finally { await getDaemonStore()?.close(); }

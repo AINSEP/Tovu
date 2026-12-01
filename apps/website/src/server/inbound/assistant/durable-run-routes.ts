@@ -1,3 +1,4 @@
+import { durableAttemptOwnsAnswer } from "@jini-ai/daemon/run-start-decisions";
 import type { DaemonDurableRunStore } from "#src/assistant/daemon-core-protocol";
 import { redactAdminRunContextRef } from "#src/assistant/credential-chat-intake";
 import { UNKNOWN_MUTATION_ERROR } from "@jini-ai/chat/server/durable-runs";
@@ -31,7 +32,7 @@ export function registerDurableRunStartRoute(
     void start({ runId: body.runId }, {}).catch(next);
     async function start({ runId }: { runId: string }, _options = {}) {
       const run = await store.find({ runId, principalId: req.get(RUN_PRINCIPAL_HEADER) ?? "" }, {});
-      if (!run || run.cancelReason || !["queued", "running"].includes(run.message.runStatus ?? "")) {
+      if (!run || !durableAttemptOwnsAnswer({ attempt: run }, {})) {
         res.status(409).json({ error: "This execution attempt no longer owns the answer.", code: "STALE_RUN_ATTEMPT" }); return;
       }
       const request = { contextRef: typeof body.contextRef === "string" ? body.contextRef : run.request.contextRef, agentId: run.request.agentId, idempotencyKey: runId };
@@ -46,7 +47,7 @@ export function registerDurableRunStartRoute(
  * this gateway. Registered tools without read-only metadata fail closed as potentially mutating.
  * Unregistered ids reach the daemon's not-found response without creating mutation orphans. */
 export function registerDurableToolGuard(
-  { app, ledger, isRegistered, isReadOnly, messageIdForAttempt }: { app: Express; ledger: { durable?: DaemonDurableRunStore };
+  { app, ledger, isRegistered, isReadOnly, messageIdForAttempt }: { app: Express; ledger: { durable: DaemonDurableRunStore };
     isRegistered: (required: { toolId: string }, optional: {}) => boolean; isReadOnly: (required: { toolId: string }, optional: {}) => boolean;
     messageIdForAttempt: (required: { runId: string }, optional: {}) => Promise<string | null> }, _optional = {},
 ): void {
@@ -57,8 +58,6 @@ export function registerDurableToolGuard(
     // An absent handler cannot mutate; ledgering it would turn a routing error into an unknown outcome.
     if (!isRegistered({ toolId }, {})) { next(); return; }
     const store = ledger.durable;
-    if (!store) { next(); return; }
-    const activeStore = store;
     // The daemon either verifies a constrained call is read-only or refuses it before execution.
     // Ledgering a refusal would leave an orphan that blocks the advised unrestricted retry.
     const readOnly = body.requireReadOnly === true || isReadOnly({ toolId }, {});
@@ -72,14 +71,12 @@ export function registerDurableToolGuard(
         message: unknown ? UNKNOWN_MUTATION_ERROR : "This execution attempt no longer owns the answer." } });
     }).catch(next);
     async function guard(required: { runId: string; toolId: string; input: unknown; toolUseId?: string }, _options = {}) {
-      const run = await activeStore.find({ runId: required.runId }, {});
+      const run = await store.find({ runId: required.runId }, {});
       // Non-chat clients retain their existing lifecycle-owned execution policy.
-      if (!run) {
-        return await messageIdForAttempt({ runId: required.runId }, {}) ? "stale" : "allowed";
-      }
-      if (run.cancelReason || !["queued", "running"].includes(run.message.runStatus ?? "")) return "stale";
+      if (!run) return await messageIdForAttempt({ runId: required.runId }, {}) ? "stale" : "allowed";
+      if (!durableAttemptOwnsAnswer({ attempt: run }, {})) return "stale";
       if (readOnly) return "allowed";
-      return activeStore.guardTool(required, {});
+      return store.guardTool(required, {});
     }
   });
 }

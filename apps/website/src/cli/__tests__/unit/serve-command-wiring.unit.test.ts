@@ -280,7 +280,7 @@ test("SIGTERM and SIGINT stop routines once before storage closes", async (t) =>
   module("../../../server/runtime/lifecycle/readiness-state.ts", { setReadinessSnapshot: () => {} });
   module("../../../server/runtime/lifecycle/agent-daemon-port.ts", { ensureAgentDaemonPortResolved: async () => {} });
   module("../../../server/runtime/boot/agent-daemon-wanted.ts", { agentDaemonWanted: async () => daemonWanted });
-  module("../../../server/inbound/assistant/index.ts", { startAssistantDaemon: (...args: unknown[]) => { daemonStarts.push(args); }, shutdownAssistantDaemon: () => {} });
+  module("../../../server/runtime/lifecycle/daemon-supervisor.ts", { startAssistantDaemon: (...args: unknown[]) => { daemonStarts.push(args); }, shutdownAssistantDaemon: () => {} });
   module("../../../assistant/index.ts", { ensureAgentDaemonToken: () => {} });
   module("../../../server/inbound/admin-http/admin-dev-proxy.ts", { registerAdminDevProxyUpgrade: () => {} });
   // Preserve other exports used by transitive imports while observing only the command's dependencies.

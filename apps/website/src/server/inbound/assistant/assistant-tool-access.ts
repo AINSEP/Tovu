@@ -1,5 +1,4 @@
 import { readAssistantRunToolPolicy, type AssistantRunToolPolicyInput } from './assistant-run-tool-policy.js';
-export { readAssistantRunToolPolicy, assistantRunPlan, assistantToolSetupMessage } from './assistant-run-tool-policy.js';
 import { readCliPermissionLayer, patchCliPermissionLayer } from '#src/assistant/cli-permission-layer';
 import { set } from '#src/features/settings/index';
 import { ASSISTANT_SUBAGENTS_NAMESPACE, ASSISTANT_CLI_PERMISSIONS_KEY, ASSISTANT_CLI_CAPABILITIES, type AssistantCliCapability } from '@tovu/contracts/assistant-subagents-policy';
