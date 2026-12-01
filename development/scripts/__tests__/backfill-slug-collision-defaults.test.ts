@@ -218,3 +218,79 @@ test("backfill-slug-collision-defaults: a mistyped --db path fails loudly and cr
 
   fs.rmSync(scratch, { recursive: true, force: true });
 });
+
+test("backfill-slug-collision-defaults: an empty catalog reclassifies index but preserves explicit true and NULL", t => {
+  const scratch = tmpDir("backfill-empty-catalog-");
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  const themesRoot = path.join(scratch, "themes");
+  fs.mkdirSync(themesRoot);
+  const dbPath = path.join(scratch, "content.db");
+  seedDb(dbPath, [
+    { id: "home", workspaceId: "ws", slug: "index", overridesThemePage: 0 },
+    { id: "accepted", workspaceId: "ws", slug: "accepted", overridesThemePage: 1 },
+    { id: "undecided", workspaceId: "ws", slug: "undecided", overridesThemePage: null },
+  ]);
+  const dry = runScript(dbPath, themesRoot);
+  assert.match(dry, /Resolved 0 possibly-colliding slug\(s\).*\(none\)/);
+  assert.deepEqual(readOverrides(dbPath), { home: 0, accepted: 1, undecided: null });
+  const applied = runScript(dbPath, themesRoot, ["--apply"]);
+  assert.match(applied, /Done: 1 row\(s\) reclassified false -> NULL\./);
+  assert.deepEqual(readOverrides(dbPath), { home: null, accepted: 1, undecided: null });
+});
+
+test("backfill-slug-collision-defaults: only a static non-index page can preserve a stored false", t => {
+  const scratch = tmpDir("backfill-theme-tiers-");
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  const themesRoot = path.join(scratch, "themes");
+  writeFixtureTheme(themesRoot);
+  const declarative = path.join(themesRoot, "fixture-declarative-theme");
+  fs.mkdirSync(path.join(declarative, "pages"), { recursive: true });
+  fs.writeFileSync(path.join(declarative, "theme.json"), JSON.stringify({ id: "fixture-declarative-theme", name: "Declarative", version: "0.0.1", tier: "declarative" }));
+  fs.writeFileSync(path.join(declarative, "pages", "declarative-only.html"), "<html><body>Not a static page</body></html>");
+  const dbPath = path.join(scratch, "content.db");
+  seedDb(dbPath, [
+    { id: "home", workspaceId: "ws", slug: "index", overridesThemePage: 0 },
+    { id: "static", workspaceId: "ws", slug: "pricing", overridesThemePage: 0 },
+    { id: "declarative", workspaceId: "ws", slug: "declarative-only", overridesThemePage: 0 },
+  ]);
+  const output = runScript(dbPath, themesRoot, ["--apply"]);
+  assert.match(output, /Resolved 1 possibly-colliding slug\(s\).*pricing/);
+  assert.match(output, /Done: 2 row\(s\) reclassified false -> NULL\./);
+  assert.deepEqual(readOverrides(dbPath), { home: null, static: 0, declarative: null });
+});
+
+test("backfill-slug-collision-defaults: no false rows means no restore point or writes even with --apply", t => {
+  const scratch = tmpDir("backfill-no-false-rows-");
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  const themesRoot = path.join(scratch, "themes");
+  fs.mkdirSync(themesRoot);
+  const dbPath = path.join(scratch, "content.db");
+  seedDb(dbPath, [{ id: "kept", workspaceId: "ws", slug: "kept", overridesThemePage: 1 }]);
+  const before = fs.readFileSync(dbPath);
+  const output = runScript(dbPath, themesRoot, ["--apply"]);
+  assert.match(output, /Found 0 row\(s\) currently stored as explicit false/);
+  assert.match(output, /Nothing to reclassify/);
+  assert.doesNotMatch(output, /RESTORE POINT CAPTURED|RECLASSIFIED:/);
+  assert.deepEqual(fs.readFileSync(dbPath), before);
+  assert.deepEqual(readOverrides(dbPath), { kept: 1 });
+});
+
+test("backfill-slug-collision-defaults: an update SQLite declines is skipped rather than counted as a write", t => {
+  const scratch = tmpDir("backfill-declined-update-");
+  t.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+  const themesRoot = path.join(scratch, "themes");
+  fs.mkdirSync(themesRoot);
+  const dbPath = path.join(scratch, "content.db");
+  seedDb(dbPath, [
+    { id: "protected", workspaceId: "ws", slug: "protected", overridesThemePage: 0 },
+    { id: "writable", workspaceId: "ws", slug: "writable", overridesThemePage: 0 },
+  ]);
+  const db = new Database(dbPath);
+  // A real SQLite refusal makes changes=0 deterministic, without a race with a child process.
+  db.exec("CREATE TRIGGER protect_decision BEFORE UPDATE OF overrides_theme_page ON posts WHEN OLD.id = 'protected' BEGIN SELECT RAISE(IGNORE); END");
+  db.close();
+  const output = runScript(dbPath, themesRoot, ["--apply"]);
+  assert.match(output, /SKIPPED \(changed since read\): id=protected/);
+  assert.match(output, /Done: 1 row\(s\) reclassified false -> NULL\./);
+  assert.deepEqual(readOverrides(dbPath), { protected: 0, writable: null });
+});

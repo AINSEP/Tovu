@@ -80,6 +80,7 @@ function installPageGlobals({ dom }: { dom: JSDOM }, _optional = {}) {
 /** One visitor page whose stream attaches at once; every begin and response request is recorded. */
 function visitorPage({ log = [] as string[], html = PAGE_HTML, begin = async () => true,
   credentials = async () => Response.json({ tabCredential: 'tab' }),
+  beginResponse = async () => Response.json({ begun: await begin() }),
 } = {}, _optional = {}) {
   const dom = new JSDOM(html, { url: 'https://example.test/' });
   const restoreGlobals = installPageGlobals({ dom });
@@ -95,7 +96,7 @@ function visitorPage({ log = [] as string[], html = PAGE_HTML, begin = async () 
     if (String(url).endsWith('/begin')) {
       begins.push({ body, headers: new Headers(init?.headers) });
       log.push(`begin:${String(body.invocationId)}`);
-      return Response.json({ begun: await begin() });
+      return beginResponse();
     }
     responses.push(body);
     log.push(`response:${String(body.invocationId)}`);
@@ -676,4 +677,264 @@ test('closing during credential acquisition drops the late credential without op
   assert.deepEqual(control.currentHeaders(), {});
   assert.deepEqual(requests.map(request => request.url), ['/api/site-assistant/frontend-sessions/credentials']);
   assert.equal(requests[0]!.signal?.aborted, true);
+});
+
+for (const [name, input, message] of [
+  ['missing plan', { handle: 'menu' }, 'Page action unavailable'],
+  ['stale revision', { ...CLICK_INPUT, __visitorPage: { ...CLICK_INPUT.__visitorPage, revision: 'old' } }, 'Page action unavailable'],
+  ['unapproved plan', { ...CLICK_INPUT, __visitorPage: { ...CLICK_INPUT.__visitorPage, approved: false } }, 'Page action unavailable'],
+  ['reserved path', { ...NAVIGATE_INPUT, __visitorPage: { ...NAVIGATE_INPUT.__visitorPage, path: '/admin' } }, 'Unpublished navigation path'],
+  ['query path', { ...NAVIGATE_INPUT, __visitorPage: { ...NAVIGATE_INPUT.__visitorPage, path: '/about?draft=1' } }, 'Unpublished navigation path'],
+  ['missing navigation path', { page: 'about', __visitorPage: { revision: 'reviewed', approved: true, pages: [{ id: 'about', label: 'About' }] } }, 'Navigation target changed'],
+] as const) {
+  test(`a ${name} cannot authorize a page effect`, { timeout: 3_000 }, async t => {
+    const page = visitorPage();
+    t.after(page.restore);
+    await page.control.headers();
+    const responded = once(page.settled, 'response', { signal: AbortSignal.timeout(2_000) });
+    page.control.acceptBrowserInvocation({ runId: 'review-run', action: {
+      invocationId: 'invalid-plan', capabilityId: name.includes('path') ? 'page.navigate' : 'page.click', input,
+    } });
+    await responded;
+    assert.equal(page.responses[0]?.ok, false);
+    assert.equal(page.responses[0]?.message, message);
+    assert.equal(page.clicks(), 0);
+    page.control.finish({ navigation: true, messages: [] });
+    assert.deepEqual(page.assigned, []);
+    assert.deepEqual(page.persisted, []);
+  });
+}
+
+test('a later page plan cannot reuse navigation pages from the preceding action', { timeout: 3_000 }, async t => {
+  const page = visitorPage();
+  t.after(page.restore);
+  await page.control.headers();
+  const firstResponse = once(page.settled, 'response', { signal: AbortSignal.timeout(2_000) });
+  page.control.acceptBrowserInvocation({ runId: 'review-run', action: {
+    invocationId: 'first-plan', capabilityId: 'page.navigate', input: NAVIGATE_INPUT,
+  } });
+  await firstResponse;
+  assert.equal(page.responses[0]?.ok, true);
+  assert.deepEqual(page.responses[0]?.output, { path: '/about' });
+  const nextResponse = once(page.settled, 'response', { signal: AbortSignal.timeout(2_000) });
+  page.control.acceptBrowserInvocation({ runId: 'review-run', action: {
+    invocationId: 'replacement-plan', capabilityId: 'page.navigate',
+    input: { ...NAVIGATE_INPUT, __visitorPage: { ...NAVIGATE_INPUT.__visitorPage, path: '/contact', pages: [{ id: 'contact', label: 'Contact' }] } },
+  } });
+  await nextResponse;
+  assert.equal(page.responses[1]?.ok, false);
+  assert.deepEqual(page.log, ['begin:first-plan', 'prepare', 'response:first-plan', 'begin:replacement-plan', 'response:replacement-plan']);
+  page.control.finish({ navigation: true, messages: [] });
+  assert.deepEqual(page.assigned, ['/about'], 'only the first acknowledged navigation retains authority');
+});
+
+for (const [name, response] of [
+  ['HTTP refusal', () => Response.json({ begun: true }, { status: 403 })],
+  ['invalid JSON', () => new Response('{')],
+  ['null body', () => Response.json(null)],
+  ['missing begun', () => Response.json({})],
+  ['false begun', () => Response.json({ begun: false })],
+  ['truthy string', () => Response.json({ begun: 'true' })],
+] as const) {
+  test(`a begin ${name} cannot click, and a later explicit claim still works`, { timeout: 3_000 }, async t => {
+    let claims = 0;
+    const page = visitorPage({ beginResponse: async () => ++claims === 1 ? response() : Response.json({ begun: true }) });
+    t.after(page.restore);
+    await page.control.headers();
+    page.control.acceptBrowserInvocation({ runId: 'review-run', action: {
+      invocationId: 'refused-claim', capabilityId: 'page.click', input: CLICK_INPUT,
+    } });
+    // The fake replies immediately; this drains its fetch/JSON continuation before the next claim.
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(claims, 1);
+    const responded = once(page.settled, 'response', { signal: AbortSignal.timeout(2_000) });
+    page.control.acceptBrowserInvocation({ runId: 'review-run', action: {
+      invocationId: 'accepted-claim', capabilityId: 'page.click', input: CLICK_INPUT,
+    } });
+    await responded;
+    assert.deepEqual(page.begins.map(begin => begin.body), [
+      { sessionId: 's1', runId: 'review-run', invocationId: 'refused-claim' },
+      { sessionId: 's1', runId: 'review-run', invocationId: 'accepted-claim' },
+    ]);
+    assert.deepEqual(page.responses.filter(result => result.ok === true).map(result => result.invocationId), ['accepted-claim']);
+    assert.equal(page.clicks(), 1);
+  });
+}
+
+test('the first attachment expires at ten seconds and the half-open stream is cancelled', { timeout: 3_000 }, async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const dom = new JSDOM(PAGE_HTML, { url: 'https://example.test/' });
+  const restoreGlobals = installPageGlobals({ dom });
+  let opened!: () => void;
+  const streamOpened = new Promise<void>(resolve => { opened = resolve; });
+  let cancelled!: () => void;
+  const streamCancelled = new Promise<void>(resolve => { cancelled = resolve; });
+  const requests: string[] = [];
+  const control = createVisitorPageControl({ document: dom.window.document, beforeNavigate() {} }, {
+    fetch: async url => {
+      requests.push(String(url));
+      if (String(url).endsWith('/credentials')) return Response.json({ tabCredential: 'tab' });
+      assert.match(String(url), /\/stream\?/);
+      return new Response(new ReadableStream<Uint8Array>({ start() { opened(); }, cancel() { cancelled(); } }));
+    },
+  });
+  t.after(() => { control.close(); dom.window.close(); restoreGlobals(); });
+  let settled = false;
+  const headers = control.headers();
+  void headers.then(() => { settled = true; }, () => { settled = true; });
+  const rejected = assert.rejects(headers, { name: 'Error', message: 'Page attachment expired' });
+  await streamOpened;
+  t.mock.timers.tick(9_999);
+  await Promise.resolve();
+  assert.equal(settled, false);
+  t.mock.timers.tick(1);
+  await rejected;
+  await streamCancelled;
+  assert.deepEqual(control.currentHeaders(), {});
+  assert.equal(requests.length, 2);
+});
+
+test('a rejected frontend stream clears its attachment and permits a fresh credential attempt', { timeout: 3_000 }, async t => {
+  const dom = new JSDOM(PAGE_HTML, { url: 'https://example.test/' });
+  const restoreGlobals = installPageGlobals({ dom });
+  const requests: string[] = [];
+  let credentialRequests = 0;
+  const failure = new Error('frontend attachment unavailable');
+  const control = createVisitorPageControl({ document: dom.window.document, beforeNavigate() {} }, {
+    fetch: async url => {
+      requests.push(String(url));
+      if (String(url).endsWith('/credentials')) {
+        credentialRequests++;
+        return credentialRequests === 1 ? Response.json({ tabCredential: 'first-tab' }) : Response.json({}, { status: 403 });
+      }
+      assert.match(String(url), /\/stream\?/);
+      throw failure;
+    },
+  });
+  t.after(() => { control.close(); dom.window.close(); restoreGlobals(); });
+  await assert.rejects(control.headers(), error => error === failure);
+  assert.deepEqual(control.currentHeaders(), {});
+  assert.deepEqual(await control.headers(), {});
+  assert.equal(credentialRequests, 2);
+  assert.equal(requests.length, 3);
+});
+
+test('the default browser ports assign the accepted path after persisting the terminal transcript', { timeout: 3_000 }, async t => {
+  const dom = new JSDOM(PAGE_HTML, { url: 'https://example.test/' });
+  const restoreGlobals = installPageGlobals({ dom });
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const effects: unknown[] = [];
+  const browserWindow = new Proxy(dom.window, { get(target, key) {
+    if (key === 'location') return { assign: (path: string) => effects.push(path) };
+    const value: unknown = Reflect.get(target, key, target);
+    return typeof value === 'function' ? value.bind(target) : value;
+  } });
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: browserWindow });
+  const responded = new EventTarget();
+  t.mock.method(globalThis, 'fetch', async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    if (url === '/api/site-assistant/frontend-sessions/credentials') return Response.json({ tabCredential: 'native-tab' });
+    if (String(url).includes('/stream?')) return new Response(new ReadableStream<Uint8Array>({ start(controller) {
+      controller.enqueue(new TextEncoder().encode(sseFrame({ type: 'attached', sessionId: 'native-session', bindToken: 'native-token' })));
+    } }));
+    if (String(url).endsWith('/begin')) return Response.json({ begun: true });
+    assert.equal(String(url), '/api/site-assistant/frontend-sessions/native-session/responses');
+    assert.equal(JSON.parse(String(init?.body)).invocationId, 'native-navigation');
+    responded.dispatchEvent(new Event('response'));
+    return Response.json({ settled: true });
+  });
+  const control = createVisitorPageControl({ document: dom.window.document, beforeNavigate: value => { effects.push(value); } });
+  t.after(() => {
+    control.close(); dom.window.close(); restoreGlobals();
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else delete (globalThis as { window?: unknown }).window;
+  });
+  await control.ready;
+  assert.deepEqual(await control.headers(), { 'x-frontend-tab': 'native-tab', 'x-visitor-publication': 'reviewed', 'x-frontend-bind-token': 'native-token' });
+  const acknowledgement = once(responded, 'response', { signal: AbortSignal.timeout(2_000) });
+  control.acceptBrowserInvocation({ runId: 'native-run', action: { invocationId: 'native-navigation', capabilityId: 'page.navigate', input: NAVIGATE_INPUT } });
+  await acknowledgement;
+  // The response hook runs after the HTTP promise resolves, ahead of the next event-loop turn.
+  await new Promise(resolve => setImmediate(resolve));
+  const messages: ChatMessage[] = [{ id: 'terminal', role: 'assistant', content: 'Opening About.' }];
+  control.finish({ navigation: true, messages });
+  assert.deepEqual(effects, [{}, { messages }, '/about']);
+});
+
+test('a failed deferred form submission is reported once and cannot replay at the next terminal', { timeout: 3_000 }, async t => {
+  const page = visitorPage({ html: FORM_HTML });
+  t.after(page.restore);
+  const form = page.document.querySelector('form')!;
+  const failure = new Error('native submit fault');
+  const submit = t.mock.method(form, 'requestSubmit', () => { throw failure; });
+  let logged!: () => void;
+  const reported = new Promise<void>(resolve => { logged = resolve; });
+  const log = t.mock.method(console, 'error', (..._args: unknown[]) => { logged(); });
+  await page.control.headers();
+  const acknowledged = once(page.settled, 'response', { signal: AbortSignal.timeout(2_000) });
+  page.control.acceptBrowserInvocation({ runId: 'form-run', action: {
+    invocationId: 'failing-submit', capabilityId: 'page.click',
+    input: { handle: 'send', __visitorPage: { revision: 'reviewed', approved: true, pages: [] } },
+  } });
+  await acknowledged;
+  assert.equal(page.responses[0]?.ok, true);
+  assert.deepEqual(page.responses[0]?.output, { accepted: true, terminalSubmission: true });
+  assert.equal(submit.mock.calls.length, 0);
+  page.control.finish({ navigation: true, messages: [] });
+  await reported;
+  assert.equal(submit.mock.calls.length, 1);
+  assert.equal(log.mock.calls.length, 1);
+  assert.equal(log.mock.calls[0]!.arguments[0], '[site-chat] Could not submit the page form');
+  assert.match(String(log.mock.calls[0]!.arguments[1]), /native submit fault/);
+  page.control.finish({ navigation: true, messages: [] });
+  assert.equal(submit.mock.calls.length, 1);
+  assert.deepEqual(page.assigned, []);
+});
+
+test('closing before attachment prevents credential acquisition even through ready and headers', async t => {
+  const dom = new JSDOM(PAGE_HTML, { url: 'https://example.test/' });
+  const requests: unknown[] = [];
+  const control = createVisitorPageControl({ document: dom.window.document, beforeNavigate() {} }, {
+    fetch: async (...args) => { requests.push(args); return Response.json({ tabCredential: 'unused' }); },
+  });
+  t.after(() => { control.close(); dom.window.close(); });
+  control.close();
+  await control.ready;
+  assert.deepEqual(await control.headers(), {});
+  assert.deepEqual(control.currentHeaders(), {});
+  assert.deepEqual(requests, []);
+});
+
+test('a pre-aborted header request preserves the abort reason and never acquires credentials', async t => {
+  let credentials = 0;
+  const page = visitorPage({ credentials: async () => { credentials++; return Response.json({ tabCredential: 'unused' }); } });
+  t.after(page.restore);
+  const controller = new AbortController();
+  const reason = new Error('visitor stopped before attaching');
+  controller.abort(reason);
+  await assert.rejects(page.control.headers({ signal: controller.signal }), error => error === reason);
+  assert.equal(credentials, 0);
+  assert.deepEqual(page.control.currentHeaders(), {});
+});
+
+test('a retired credential failure cannot invalidate a newer live binding', { timeout: 3_000 }, async t => {
+  let rejectFirst!: (error: Error) => void;
+  const firstCredential = new Promise<Response>((_resolve, reject) => { rejectFirst = reject; });
+  let credentials = 0;
+  const page = visitorPage({ credentials: () => ++credentials === 1 ? firstCredential : Promise.resolve(Response.json({ tabCredential: 'next-tab' })) });
+  t.after(page.restore);
+  const first = page.control.headers();
+  page.control.cancelTurn();
+  const expected = { 'x-frontend-tab': 'next-tab', 'x-visitor-publication': 'reviewed', 'x-frontend-bind-token': 'live-token' };
+  assert.deepEqual(await page.control.headers(), expected);
+  const failure = new Error('retired credential request failed');
+  const rejected = assert.rejects(first, error => error === failure);
+  rejectFirst(failure);
+  await rejected;
+  assert.deepEqual(page.control.currentHeaders(), expected);
+  const responded = once(page.settled, 'response', { signal: AbortSignal.timeout(2_000) });
+  page.control.acceptBrowserInvocation({ runId: 'next-run', action: { invocationId: 'next-click', capabilityId: 'page.click', input: CLICK_INPUT } });
+  await responded;
+  assert.equal(page.clicks(), 1);
+  assert.equal(credentials, 2);
+  assert.equal(page.begins[0]?.headers.get('x-frontend-tab'), 'next-tab');
 });

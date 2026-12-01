@@ -389,6 +389,11 @@ const s = "sessionStorage";`), []);
   assert.deepEqual(storageReferences(`const s = window.sessionStorage; const l = window["localStorage"]; indexedDB.open("chat"); document.cookie = "chat=x";`), ["document.cookie", "indexedDB", "localStorage", "sessionStorage"]);
 });
 
+it("the storage guard recognizes computed document cookies without flagging other receivers or keys", () => {
+  assert.deepEqual(storageReferences('document["cookie"] = "chat=active";'), ["document.cookie"]);
+  assert.deepEqual(storageReferences('request.cookie; request["cookie"]; document["cookies"]; document[42]; document[key]; window["unrelated"];'), []);
+});
+
 describe("storage encapsulation guard", () => {
   it("only session-store.ts (and this guard) names sessionStorage under apps/site-chat/src", () => {
     const testFileUrl = import.meta.url;

@@ -19,7 +19,6 @@ test("the e2e TypeScript program does not pull in admin app source", () => {
   const adminSources = program.getSourceFiles()
     .map(source => path.resolve(source.fileName))
     .filter(filename => filename.startsWith(adminRoot))
-    .map(filename => path.relative(REPO_ROOT, filename))
     .sort();
 
   assert.deepEqual(adminSources, [], "e2e specs must consume fixtures or contracts without importing admin app source");

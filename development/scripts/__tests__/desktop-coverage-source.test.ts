@@ -7,7 +7,7 @@ test('desktop coverage policy can be parsed by the hardwiring gate', () => {
   const fileName = 'coverage-floors.ts';
   const source = readFileSync(new URL('../../../apps/desktop/src/coverage-floors.ts', import.meta.url), 'utf8');
   const { diagnostics = [] } = ts.transpileModule(source, { fileName, reportDiagnostics: true });
-  assert.deepEqual(diagnostics.map(d => ts.flattenDiagnosticMessageText(d.messageText, '\n')), []);
+  assert.deepEqual(diagnostics, []);
 });
 
 test('measured desktop main entry is no longer listed as unmeasured', () => {

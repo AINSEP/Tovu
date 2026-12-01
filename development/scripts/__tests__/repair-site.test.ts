@@ -1,6 +1,6 @@
 import { isolatedCatalogEnv, isolatedCatalogHome } from "../../../apps/website/src/platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -8,10 +8,9 @@ import test from "node:test";
 import { openContentDb } from "../../../apps/website/src/platform/db/sqlite/content-db.js";
 
 /**
- * @file Subprocess-level proof for `repair-site.ts`'s own argv/exit-code contract — mirrors
- * `backfill-db-path.test.ts`'s `execFileSync` approach so the REAL entry point (not just the
- * `repairSite`/`planRepairSite` functions it wraps, already certified by
- * `repair-site.integration.test.ts`) is exercised exactly as an operator would invoke it.
+ * @file Subprocess-level proof for `repair-site.ts`'s own argv/exit-code contract. The real entry
+ * point runs exactly as an operator would invoke it; `repairSite`/`planRepairSite` are already
+ * covered by `repair-site.integration.test.ts`.
  *
  * Every fixture is a throwaway directory inside the isolated temporary HOME — never
  * `apps/website/sites/tovu-com/`.
@@ -27,18 +26,17 @@ function mkSiteDir(): string {
 }
 
 function run(args: string[]): { status: number | null; output: string } {
-  try {
-    const stdout = execFileSync(process.execPath, ["--import", "tsx", path.join("development", "scripts", "repair-site.ts"), ...args], {
-      cwd: REPO_ROOT,
-      env: { ...process.env, ...isolatedCatalogEnv },
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    return { status: 0, output: stdout };
-  } catch (error) {
-    const err = error as { status?: number | null; stdout?: string; stderr?: string };
-    return { status: err.status ?? null, output: `${err.stdout ?? ""}${err.stderr ?? ""}` };
-  }
+  const result = spawnSync(process.execPath, ["--import", "tsx", path.join("development", "scripts", "repair-site.ts"), ...args], {
+    cwd: REPO_ROOT,
+    env: { ...process.env, ...isolatedCatalogEnv },
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  // A failed spawn is broken test infrastructure, not the CLI refusal the caller is asserting.
+  assert.ifError(result.error);
+  assert.equal(typeof result.stdout, "string");
+  assert.equal(typeof result.stderr, "string");
+  return { status: result.status, output: `${result.stdout}${result.stderr}` };
 }
 
 test("repair-site.ts: exits non-zero and explains itself when --dir is missing", () => {
