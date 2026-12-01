@@ -14,11 +14,9 @@ import type { composePreAssembly } from "./pre-assembly.js";
 import type { composeEventsOrigin } from "./events-origin.js";
 import type { composeContentRepos } from "./content-repos.js";
 import type { providerPluginBoot } from "./provider-identity.js";
-import { COMMENT_ENTITY_TYPE } from "#src/features/trash/index";
 import { MEDIA_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/media";
 import { POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
 import { PagesHtmlDocumentStore } from "#src/features/pages/html-document-store.sqlite";
-import { REDIRECT_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/redirect";
 import { SqliteWorkspaceRepo } from "@jini-ai/cms/workspace/site/repo.sqlite";
 import { schemaErasedKernel } from "#src/platform/db/content-kernel";
 import { bindForgetRemovedEntity } from "@jini-ai/cms/trash";
@@ -71,7 +69,7 @@ interface RouteDepsChatAgentsRequired {
   pluginExports: ReturnType<typeof composePreAssembly>["pluginExports"];
 }
 
-export function routeDepsContentTrash(required: RouteDepsContentTrashRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "siteBackupSanitize" | "mediaAccessEvidence" | "pluginExports" | "assistantAgentInventory" | "workspaceId" | "peerSiteReads" | "workspaceRepo" | "trash" | "removePost" | "removeComment" | "removeMedia" | "removeRedirect" | "removeWidget" | "forgetRemovedMedia" | "forgetRemovedPost" | "widgetPostWrites" | "sweepTrash" | "isTrashableEntityType" | "registry" | "db" | "postRepo" | "postGoLiveCandidates" | "postSearch"> {
+export function routeDepsContentTrash(required: RouteDepsContentTrashRequired, _optional = {}): Pick<NewsletterRouteDeps & ByokToolSurfaceDeps, "siteBackupSanitize" | "mediaAccessEvidence" | "pluginExports" | "assistantAgentInventory" | "workspaceId" | "peerSiteReads" | "workspaceRepo" | "trash" | "removePost" | "removeMedia" | "removeWidget" | "forgetRemovedMedia" | "forgetRemovedPost" | "widgetPostWrites" | "sweepTrash" | "isTrashableEntityType" | "registry" | "db" | "postRepo" | "postGoLiveCandidates" | "postSearch"> {
   const { assistantAgentInventory, resolvedSiteBinding, kernel, workspaceId, postSearchBackfillReady, trashRegistry, sqliteTrashDb, trashRepo, trashAdapters, trashTransaction, trash, postRepo, mediaAccessEvidence, pluginExports } = required;
   return {
     siteBackupSanitize: sanitizeShareDatabase,
@@ -113,18 +111,10 @@ function contentTrashRemovalPorts({ trash, trashRepo }: Pick<RouteDepsContentTra
       trash: trash,
       entityType: POST_ENTITY_TYPE
     }) }),
-    removeComment: bindRemoveEntity({
-      trash: trash,
-      entityType: COMMENT_ENTITY_TYPE
-    }),
     removeMedia: removeEntityWithoutBlocker({ remove: bindRemoveEntity({
       trash: trash,
       entityType: MEDIA_ENTITY_TYPE
     }) }),
-    removeRedirect: bindRemoveEntity({
-      trash: trash,
-      entityType: REDIRECT_ENTITY_TYPE
-    }),
     removeWidget: removeEntityWithoutBlocker({ remove: bindWidgetRemoval({ trash }) }),
     forgetRemovedMedia: bindForgetRemovedEntity({
       repo: trashRepo,

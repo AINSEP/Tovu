@@ -1,3 +1,6 @@
+import { buildWidgetHostPorts, READ_ONLY_WIDGET_POST_WRITES } from "#src/features/widgets/deps";
+import { createPublicPostReader } from "@jini-ai/cms/posts/post-read";
+import type { ContentMarkerResolutionDeps } from "./deps.js";
 import { orFallback } from "@jini-ai/core/errors/idioms";
 import { resolveSiteTimeZoneSafely } from "@jini-ai/cms/widgets/date-label";
 import { resolveSiteTitle } from "@jini-ai/cms/settings/site/site-title";
@@ -32,6 +35,14 @@ export async function resolveSiteTitleForRender(
     const pending = await orFallback({ work: () => pendingPromise, fallback: true, step: "Read title preservation marker" });
     if (!pending) return deps.seoDeps!.siteTitle({ workspaceId: deps.workspaceId });
   }
+  return resolveSiteTitleForWorkspace({ deps, workspaceId: deps.workspaceId });
+}
+
+/** Normal title lookup shared by pages and SEO documents; read host fields only when called. */
+export function resolveSiteTitleForWorkspace(
+  { deps, workspaceId }: { deps: Pick<RouteDeps, "settingsRepo" | "siteTitlePreservationStore" | "workspaceRepo" | "siteDisplayName">; workspaceId: string },
+  _optional = {},
+): Promise<string> {
   return resolveSiteTitle(
     {
       settingsRepo: deps.settingsRepo,
@@ -40,7 +51,7 @@ export async function resolveSiteTitleForRender(
       siteDisplayName: deps.siteDisplayName,
       ...siteTitleHostBindings,
     },
-    { workspaceId: deps.workspaceId }
+    { workspaceId }
   );
 }
 
@@ -51,8 +62,19 @@ export function siteTimeZoneDep(deps: Pick<RouteDeps, "workspaceId"> & Partial<P
 
 /** Host ports for every HTML embed pass. The site zone remains optional (Bug D);
  * plugin admission is injected only through the node-only CMS HTML entry. */
-export function htmlEmbedHostDeps(deps: Pick<RouteDeps, "workspaceId"> & Partial<Pick<RouteDeps, "siteTimeZone" | "pluginExports" | "pluginExportRender">>): Pick<RouteDeps, "siteTimeZone"> & Pick<import("@jini-ai/cms/widgets/html").ResolveHtmlPageEmbedsDeps, "pluginExports"> {
-  return { ...siteTimeZoneDep(deps), pluginExports: deps.pluginExportRender ?? deps.pluginExports?.forRender({ mode: "live" }) };
+export function htmlEmbedHostDeps({ deps }: { deps: ContentMarkerResolutionDeps }, _optional = {}): import("@jini-ai/cms/widgets/html").ResolveHtmlPageEmbedsDeps {
+  return {
+    host: buildWidgetHostPorts({ postRepo: deps.postRepo, postWrites: READ_ONLY_WIDGET_POST_WRITES }, {}),
+    entryRepo: deps.entryRepo,
+    postRepo: createPublicPostReader({ repo: deps.postRepo }),
+    mediaRepo: deps.mediaRepo,
+    transformRepo: deps.transformDefinitionRepo,
+    mediaContentTypeStore: deps.mediaContentTypeStore,
+    taxonomyRepo: deps.taxonomyRepo,
+    termRepo: deps.termRepo,
+    ...siteTimeZoneDep(deps),
+    pluginExports: deps.pluginExportRender ?? deps.pluginExports?.forRender({ mode: "live" }),
+  };
 }
 
 /** Bug D follow-up: the site's zone for `renderSite` (`dateShort`, `.entry-meta`, Liquid's `| date:`);

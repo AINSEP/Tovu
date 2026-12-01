@@ -117,6 +117,23 @@ function warnUnrewrittenAssetPaths(required: { html: string; theme: DiscoveredTh
   );
 }
 
+interface StaticPageInput {
+  theme: DiscoveredTheme;
+  pageId: string;
+  htmlOverride?: string;
+  menus?: Readonly<Record<string, StaticMenuContent>>;
+  postPreviews?: readonly StaticPostPreview[];
+  /** See-more post-previews listings by listing key; a keyed marker absent here renders from `postPreviews`. */
+  postPreviewBatches?: ReadonlyMap<number, StaticListingBatch<StaticPostPreview>>;
+  /** The requested page of every `paged` post-previews marker; absent ⇒ those markers render as plain ones. */
+  postPreviewsPage?: StaticPostPreviewsPage;
+  collectionLists?: ReadonlyMap<string, string | undefined>;
+  /** The current post's featured image ({@link injectFeaturedImage}); omitted ⇒ no image. */
+  featuredImage?: StaticFeaturedImage | null;
+  /** Current post metadata; absent on other static surfaces, which removes the byline marker. */
+  postAuthor?: { author?: string | null; showAuthor?: boolean };
+}
+
 /**
  * Render one page of a `static`-tier theme for the live site. Returns `null` if the theme has no
  * page under that id (caller degrades to `fallbackBody()`, same REQ-10 contract every other tier
@@ -151,23 +168,10 @@ function warnUnrewrittenAssetPaths(required: { html: string; theme: DiscoveredTh
  * `{"type":"collection"}` marker's authored fallback untouched, see {@link injectCollectionEmbeds} —
  * same "absent input, absent effect" contract `menus`/`postPreviews` already have.
  */
+export function renderStaticPage(required: StaticPageInput & { htmlOverride: string }, optional?: Record<string, never>): string;
+export function renderStaticPage(required: StaticPageInput, optional?: Record<string, never>): string | null;
 export function renderStaticPage(
-  required: {
-    theme: DiscoveredTheme;
-    pageId: string;
-    htmlOverride?: string;
-    menus?: Readonly<Record<string, StaticMenuContent>>;
-    postPreviews?: readonly StaticPostPreview[];
-    /** See-more post-previews listings by listing key; a keyed marker absent here renders from `postPreviews`. */
-    postPreviewBatches?: ReadonlyMap<number, StaticListingBatch<StaticPostPreview>>;
-    /** The requested page of every `paged` post-previews marker; absent ⇒ those markers render as plain ones. */
-    postPreviewsPage?: StaticPostPreviewsPage;
-    collectionLists?: ReadonlyMap<string, string | undefined>;
-    /** The current post's featured image ({@link injectFeaturedImage}); omitted ⇒ no image. */
-    featuredImage?: StaticFeaturedImage | null;
-    /** Current post metadata; absent on other static surfaces, which removes the byline marker. */
-    postAuthor?: { author?: string | null; showAuthor?: boolean };
-  },
+  required: StaticPageInput,
   _optional: Record<string, never> = {}
 ): string | null {
   const { theme, pageId, htmlOverride, menus, postPreviews, postPreviewBatches, postPreviewsPage, collectionLists, featuredImage, postAuthor } = required;

@@ -3,7 +3,7 @@ import { resolveRuntimeMode } from "#src/contracts/core/runtime-mode";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-export interface DevCorsOptions {
+interface DevCorsOptions {
   /** Overrides the env-derived dev check. */
   readonly isDev?: boolean;
   /** Exact origins that get CORS headers in dev. Defaults to {@link defaultDevCorsOrigins}. */

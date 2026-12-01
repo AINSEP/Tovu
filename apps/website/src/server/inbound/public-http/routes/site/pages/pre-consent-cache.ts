@@ -13,22 +13,18 @@ import { CONFIG_ID, CONSENT_COOKIE } from "@jini-ai/cookie-consent";
 import { parseStored } from "@jini-ai/cookie-consent/policy";
 import { readRequestCookie } from "#src/server/http/request-cookie";
 
-/** Parses the stored consent cookie value; the library's own trust-boundary parser, so anything it
- *  rejects (wrong shape, wrong version, oversize, not JSON) is "no choice". */
-export type ParseConsentCookie = (input: { raw: string }, options?: Record<string, never>) => unknown;
-
 /**
  * True when the request carries a consent cookie that PARSES as a stored choice. A cookie that merely
  * exists under the consent name (empty, truncated, hand-edited) is not a choice: the banner would
  * still be shown, so the page is still a pre-consent page.
  * @complexity O(cookie header).
  */
-export function hasParsedConsentChoice(
+function hasParsedConsentChoice(
   { request }: { request: Pick<Request, "headers"> },
-  { parseConsentCookie = parseStored as ParseConsentCookie }: { parseConsentCookie?: ParseConsentCookie } = {},
+  _optional = {},
 ): boolean {
   const raw = readRequestCookie({ request, name: CONSENT_COOKIE });
-  return raw !== undefined && Boolean(parseConsentCookie({ raw }));
+  return raw !== undefined && Boolean(parseStored({ raw }));
 }
 
 /**
@@ -39,9 +35,9 @@ export function hasParsedConsentChoice(
  */
 export function preConsentCacheControl(
   { html, request, cacheControl }: { html: string; request: Pick<Request, "headers">; cacheControl: string },
-  options: { parseConsentCookie?: ParseConsentCookie } = {},
+  _optional = {},
 ): string {
   return sharedPreConsentCacheControl({ html, cacheControl, configId: CONFIG_ID,
-    hasConsentChoice: () => hasParsedConsentChoice({ request }, options),
+    hasConsentChoice: () => hasParsedConsentChoice({ request }),
   });
 }

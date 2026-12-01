@@ -10,8 +10,6 @@ import { createNativeAgentRuntime } from "@jini-ai/agent-runtime";
 import { seededWorkspace } from "../../../configuration/seed.js";
 import { type TrashKindMover } from "@jini-ai/core/contracts/site/cms-trash";
 import { POST_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/post";
-import { REDIRECT_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/redirect";
-import { COMMENT_ENTITY_TYPE } from "#src/features/trash/index";
 import { MEDIA_ENTITY_TYPE } from "@jini-ai/cms/trash/site/adapters/media";
 import { removeEntityWithoutBlocker } from "@jini-ai/cms/trash/site/remove-without-blocker";
 import { bindWidgetRemoval } from "@jini-ai/cms/trash/site/widget-removal";
@@ -76,18 +74,10 @@ export function memoryTrashRemoverDeps(required: MemoryRootContext, _optional = 
       trash: trash,
       entityType: POST_ENTITY_TYPE
     }) }),
-    removeComment: bindRemoveEntity({
-      trash: trash,
-      entityType: COMMENT_ENTITY_TYPE
-    }),
     removeMedia: removeEntityWithoutBlocker({ remove: bindRemoveEntity({
       trash: trash,
       entityType: MEDIA_ENTITY_TYPE
     }) }),
-    removeRedirect: bindRemoveEntity({
-      trash: trash,
-      entityType: REDIRECT_ENTITY_TYPE
-    }),
     removeWidget: removeEntityWithoutBlocker({ remove: bindWidgetRemoval({ trash }) }),
     removeMenu: removeEntityWithoutBlocker({ remove: bindRemoveEntity({
       trash: trash,

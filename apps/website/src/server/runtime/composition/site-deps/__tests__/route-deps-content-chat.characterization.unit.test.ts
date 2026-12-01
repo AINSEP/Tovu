@@ -44,7 +44,7 @@ test("L1: the run calls sit where their entries sat", () => {
 
 test("L1: each run returns its keys in tip order", () => {
   const file = parse(RUNS);
-  const keys: Record<string, readonly string[]> = {"routeDepsContentTrash":["siteBackupSanitize","mediaAccessEvidence","pluginExports","assistantAgentInventory","workspaceId","peerSiteReads","workspaceRepo","trash","removePost","removeComment","removeMedia","removeRedirect","removeWidget","forgetRemovedMedia","forgetRemovedPost","widgetPostWrites","sweepTrash","isTrashableEntityType","registry","db","postRepo","postGoLiveCandidates","postSearch"],"routeDepsChatAgents":["slugChangeCapture","docBodyAsPageHtml","pagesHtmlStore","recordedHtmlWrites","chatHistory","chatBulkDeletionFor","chatRunLedger","agentSessions","conversationToolApprovals"]};
+  const keys: Record<string, readonly string[]> = {"routeDepsContentTrash":["siteBackupSanitize","mediaAccessEvidence","pluginExports","assistantAgentInventory","workspaceId","peerSiteReads","workspaceRepo","trash","removePost","removeMedia","removeWidget","forgetRemovedMedia","forgetRemovedPost","widgetPostWrites","sweepTrash","isTrashableEntityType","registry","db","postRepo","postGoLiveCandidates","postSearch"],"routeDepsChatAgents":["slugChangeCapture","docBodyAsPageHtml","pagesHtmlStore","recordedHtmlWrites","chatHistory","chatBulkDeletionFor","chatRunLedger","agentSessions","conversationToolApprovals"]};
   for (const [name, expected] of Object.entries(keys)) {
     const ret = bodyOf(file, name).find((s): s is ts.ReturnStatement => ts.isReturnStatement(s));
     assert.ok(ret?.expression && ts.isObjectLiteralExpression(ret.expression), name);

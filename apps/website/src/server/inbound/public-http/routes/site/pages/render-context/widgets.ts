@@ -1,8 +1,6 @@
 import type { SiteChatSelection } from "../../../../http/site/site-chat-markup.js";
-import { buildWidgetHostPorts, READ_ONLY_WIDGET_POST_WRITES } from "#src/features/widgets/deps";
 import type { Request } from "express";
 import type { PublicPostRecord as PostRecord } from "@jini-ai/cms/posts/post";
-import { createPublicPostReader } from "@jini-ai/cms/posts/post-read";
 // Page readiness reads must not load the assistant tool/runtime barrel.
 import { getPublicAssistantSettings } from "#src/assistant/public-assistant-settings";
 import { resolvePublicAssistantAvailability } from "#src/assistant/public-assistant-availability";
@@ -91,16 +89,7 @@ export async function resolveWidgetsForRender({ deps, theme }: { deps: RenderCon
 export async function resolveHtmlEmbedsForRender({ deps, post }: { deps: RenderContextResolutionDeps; post: PostRecord | undefined }, _optional = {}): Promise<ResolveHtmlPageEmbedsResult | undefined> {
   if (!post || post.bodyFormat !== "html") return undefined;
   return resolveHtmlPageEmbeds({
-    deps: { host: buildWidgetHostPorts({ postRepo: deps.postRepo, postWrites: READ_ONLY_WIDGET_POST_WRITES }, {}),
-      entryRepo: deps.entryRepo,
-      mediaRepo: deps.mediaRepo,
-      transformRepo: deps.transformDefinitionRepo,
-      postRepo: createPublicPostReader({ repo: deps.postRepo }),
-      mediaContentTypeStore: deps.mediaContentTypeStore,
-      taxonomyRepo: deps.taxonomyRepo,
-      termRepo: deps.termRepo,
-      ...htmlEmbedHostDeps(deps),
-    },
+    deps: htmlEmbedHostDeps({ deps }),
     // The same unmodified body `render.ts`'s `renderPostBody` renders (trusted page HTML, see there).
     input: { workspaceId: deps.workspaceId, html: post.bodyHtml ?? "" },
   });

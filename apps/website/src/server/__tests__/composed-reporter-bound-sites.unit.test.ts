@@ -13,7 +13,7 @@ import { startTestServer } from "./helpers/http-test-server.js";
 import { dispatchHttpRequest } from "./helpers/in-process-http.js";
 import { portFake } from "./helpers/port-fake.js";
 import { composedReporterProbe, secretBearingError } from "./helpers/composed-reporter-probe.js";
-import { registerProductRoutes, type CommerceSiteAdapterDeps } from "../inbound/public-http/routes/site/products.js";
+import { registerProductRoutes } from "../inbound/public-http/routes/site/products.js";
 import { registerCommerceHttp } from "../runtime/composition/commerce-http.js";
 import { registerThemePagePreview } from "../inbound/public-http/middleware/theme-page-preview.js";
 import { reportMemberDeliveryFailure } from "../inbound/public-http/routes/members/sign-in.js";
@@ -50,7 +50,7 @@ for (const [route, operation] of [["/products", "catalog"], ["/products/:id", "d
   const handlers = new Map<string, (req: unknown, res: unknown) => Promise<void>>();
   const app = { get: (path: string, handler: (req: unknown, res: unknown) => Promise<void>) => { handlers.set(path, handler); } } as unknown as IRouter;
   const fail = async (): Promise<never> => { throw thrown; };
-  registerProductRoutes({ app, deps: { commerceCatalog: { listProducts: fail, findProduct: fail } } as unknown as CommerceSiteAdapterDeps });
+  registerProductRoutes({ app, deps: { commerceCatalog: { listProducts: fail, findProduct: fail } } as unknown as RouteDeps });
   const { res, out } = fakeRes(probe.reporter);
   await handlers.get(route)!({ params: { id: "item" } }, res);
   assert.equal(out.status, 500);

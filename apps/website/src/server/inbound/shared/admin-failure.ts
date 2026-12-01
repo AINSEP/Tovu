@@ -70,16 +70,6 @@ export function reportServerFailure(
   { error, operation }: { error: unknown; operation: string },
   { reporter, errorId, trackerAlreadyReported = false }: BoundFailurePorts & { errorId?: string },
 ): { errorId: string } {
-  return recordWithReporter({ error, operation }, { reporter, errorId, trackerAlreadyReported });
-}
-
-/** The bound arm. Never falls back to the legacy sinks: they would be a second, separately minted record.
- * @complexity The reporter's own cost; O(1) here.
- */
-function recordWithReporter(
-  { error, operation }: { error: unknown; operation: string },
-  { reporter, errorId, trackerAlreadyReported }: { reporter: Pick<ErrorReporter, "record">; errorId: string | undefined; trackerAlreadyReported: boolean },
-): { errorId: string } {
   try {
     // Skip the tracker copy only when this request's tracker already admitted this very error (a tracked
     // operation reported it before passing it on). Any other earlier report in the request is a

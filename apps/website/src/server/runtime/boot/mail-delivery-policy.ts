@@ -1,6 +1,5 @@
-import { createMailPolicyWrapper as createJiniMailPolicyWrapper, type MailProviderModule, type MailResendPolicy } from "@jini-ai/platform/mail";
-import type { MailAttemptObserver } from "@jini-ai/platform/mail/sql";
-import type { MailCapturePort, MailSendLedgerPort, MailSuppressionRepoPort, MailTestModeSetting, PositionalMailer as MailerPort, MailerSendOptions } from "@jini-ai/core/contracts/mail";
+import { createMailPolicyWrapper as createJiniMailPolicyWrapper, type MailProviderModule, type MailResendPolicy, type MailPolicyWrapperDeps, type MailPolicyWrapperOptions } from "@jini-ai/platform/mail";
+import type { PositionalMailer as MailerPort, MailerSendOptions } from "@jini-ai/core/contracts/mail";
 import { fromPositionalMailer as toJiniMailer, toPositionalMailer as toTovuMailer } from "@jini-ai/platform/mail";
 
 /**
@@ -14,23 +13,6 @@ import { fromPositionalMailer as toJiniMailer, toPositionalMailer as toTovuMaile
  * to the next message. The purpose gate (`platform/mail/purpose-scoped-mailer.ts`) still wraps the
  * whole mailer at composition; this sits inside it.
  */
-
-export interface MailPolicyWrapperDeps {
-  ledger: MailSendLedgerPort;
-  suppression: MailSuppressionRepoPort;
-  /** Fresh `core.mail.testMode` read (`features/settings/mail-provider.ts`). */
-  readTestMode: () => Promise<MailTestModeSetting>;
-  observe?: MailAttemptObserver;
-}
-
-export interface MailPolicyWrapperOptions {
-  /** Capture sink for `testMode: capture`; absent, capture mode refuses rather than sending. */
-  capture?: MailCapturePort;
-  /** Limiter clock in ms; defaults to `Date.now`. */
-  now?: () => number;
-  /** Fixed observation-failure diagnostic; faults in the logger never affect delivery. */
-  warn?: (line: string) => void;
-}
 
 /**
  * Sign-in links are never re-sent after an unknown outcome (the member just asks again; two live
@@ -54,7 +36,7 @@ export function resendPolicyFor(required: { options: Pick<MailerSendOptions, "pu
  * @complexity O(1) binding; one fresh test-mode read plus policy round-trips per recipient.
  * @example createMailPolicyWrapper({ ledger, suppression, readTestMode })({ providerId, provider, mailer })
  */
-export function createMailPolicyWrapper(required: MailPolicyWrapperDeps, optional: MailPolicyWrapperOptions = {}) {
+export function createMailPolicyWrapper(required: Omit<MailPolicyWrapperDeps, "resendPolicy">, optional: MailPolicyWrapperOptions = {}) {
   const wrap = createJiniMailPolicyWrapper({ ...required, resendPolicy: resendPolicyFor }, optional);
   return (input: { providerId: string; provider: MailProviderModule; mailer: MailerPort }): MailerPort =>
     toTovuMailer({ mailer: wrap({ ...input, mailer: toJiniMailer({ mailer: input.mailer }) }) });

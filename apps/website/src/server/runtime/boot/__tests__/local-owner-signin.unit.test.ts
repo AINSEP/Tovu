@@ -1,19 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { allowsLocalOwnerSignInRequest, consumeLocalOwnerSignIn, resolveLocalOwnerSignIn, warnOnLocalOwnerSignIn } from "../local-owner-signin.js";
+import { allowsLocalOwnerSignInRequest, consumeLocalOwnerSignIn, resolveLocalOwnerSignIn } from "../local-owner-signin.js";
 
 /** devsignin: production/LAN/deployed configurations never enable browser owner bootstrap. */
 const dev = { NODE_ENV: "development", TOVU_DEV_OWNER_SIGNIN: "1", TOVU_HOST: "127.0.0.1", TOVU_DEV_SUPERVISOR_PID: "42" };
 const noContainer = { pathExists: () => false };
 
-test("owner sign-in warning uses stderr by default and stays silent without an opt-in", (t) => {
-  const warn = t.mock.method(console, "warn", () => {});
-  warnOnLocalOwnerSignIn({ env: { NODE_ENV: "production" } });
-  assert.deepEqual(warn.mock.calls.map(call => call.arguments), []);
-  warnOnLocalOwnerSignIn({ env: { NODE_ENV: "production", TOVU_DEV_OWNER_SIGNIN: "1" } });
-  assert.deepEqual(warn.mock.calls.map(call => call.arguments), [[
-    "[local-owner-signin] WARNING: TOVU_DEV_OWNER_SIGNIN is disabled: production or non-development mode. Local owner sign-in requires a loopback dev launcher; deployed sites keep per-site accounts.",
-  ]]);
+test("owner sign-in policy has no warning without opt-in and exact production refusal copy", () => {
+  assert.equal(resolveLocalOwnerSignIn({ env: { NODE_ENV: "production" } }).warning, undefined);
+  assert.equal(resolveLocalOwnerSignIn({ env: { NODE_ENV: "production", TOVU_DEV_OWNER_SIGNIN: "1" } }).warning,
+    "[local-owner-signin] WARNING: TOVU_DEV_OWNER_SIGNIN is disabled: production or non-development mode. Local owner sign-in requires a loopback dev launcher; deployed sites keep per-site accounts.");
 });
 
 test("devsignin: an explicit local launcher enables sign-in and an absent/disabled flag never does", () => {
@@ -41,11 +37,9 @@ test("devsignin: every production/remote/deployment signal refuses, even when th
 });
 
 test("devsignin: boot warning has an exact reason and no configuration values", () => {
-  const lines: string[] = [];
-  warnOnLocalOwnerSignIn({ env: { ...dev, TOVU_PUBLIC_URL: "https://example.com/private" } }, { ...noContainer, warn: (line) => lines.push(line) });
-  assert.deepEqual(lines, ["[local-owner-signin] WARNING: TOVU_DEV_OWNER_SIGNIN is disabled: public origin is not loopback. Local owner sign-in requires a loopback dev launcher; deployed sites keep per-site accounts."]);
-  warnOnLocalOwnerSignIn({ env: dev }, { ...noContainer, warn: (line) => lines.push(line) });
-  assert.equal(lines.length, 1);
+  const policy = resolveLocalOwnerSignIn({ env: { ...dev, TOVU_PUBLIC_URL: "https://example.com/private" } }, noContainer);
+  assert.equal(policy.warning, "[local-owner-signin] WARNING: TOVU_DEV_OWNER_SIGNIN is disabled: public origin is not loopback. Local owner sign-in requires a loopback dev launcher; deployed sites keep per-site accounts.");
+  assert.equal(resolveLocalOwnerSignIn({ env: dev }, noContainer).warning, undefined);
 });
 
 test("devsignin: local browser origins must match Host exactly; rebinding and cross-site requests refuse", () => {
