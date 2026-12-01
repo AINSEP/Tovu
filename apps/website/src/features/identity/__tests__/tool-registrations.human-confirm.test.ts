@@ -1,3 +1,4 @@
+import { testToolSurfaces } from "#src/__tests__/fixtures/tool-surfaces";
 import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { NodeSessionTokens } from "@jini-ai/user-management/server";
@@ -433,7 +434,7 @@ test("identity disable preserves unexpected transaction failures", async () => {
 test("identity tools adapt an ISO-only host clock when disabling a user", async () => {
   const h = await buildHarness();
   await seedTargets(h);
-  const tools = buildGatedIdentityRegistrations({ ...h.deps, clock: { nowIso: () => "2026-10-17T12:34:56.000Z" } });
+  const tools = buildGatedIdentityRegistrations({ ...h.deps, clock: { nowIso: () => "2026-10-17T12:34:56.000Z" } }, testToolSurfaces());
   const tool = tools.find(tool => tool.descriptor.id === "identity_user_disable")!;
   const result = await tool.handler(ctx(h, { principalId: "p-ada" })) as { user: { status: string } };
   assert.equal(result.user.status, "disabled");

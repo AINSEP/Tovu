@@ -3,9 +3,6 @@ import { buildFsFilesRegistrations as buildWithPorts, resolvePickedFolder as res
 import type { ToolContributor } from '@jini-ai/core';
 import type { AuthorizeFn } from '@jini-ai/core/contracts/events';
 import type { AssistantSurfaceDeps } from '@jini-ai/core/contracts/site/daemon-surface-exchanges';
-import { createRandomUuidGenerator, createSystemClock } from '@jini-ai/platform/system';
-import { createTimeoutScheduler } from '@jini-ai/daemon/scheduler';
-import { createSurfaceExchangeStore } from '@jini-ai/daemon/surface-exchanges';
 import { FsFilePathError } from '@jini-ai/platform/fs/guarded-reader';
 import { writePreparedFiles } from '@jini-ai/cms/fs-files/write-files';
 import { approvalToolHandler } from '#src/contracts/core/human-confirm';
@@ -59,7 +56,7 @@ export const preparePickedFolderBatch = ({ routeDeps, files }: { routeDeps: FsFi
 
 export const buildFsFilesRegistrations = (
   routeDeps: FsFilesToolDeps,
-  surfaces: AssistantSurfaceDeps = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) },
+  surfaces: AssistantSurfaceDeps,
 ) => buildWithPorts({ surfaces, resolveFsRoots, resolveFsFilePath, listFsFiles, readFsFile,
   get authorize() { return routeDeps.authorize; }, get workspaceId() { return routeDeps.workspaceId; },
   get siteBinding() { return routeDeps.siteBinding; }, get resolveRoots() { return routeDeps.resolveRoots; },

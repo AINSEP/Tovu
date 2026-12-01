@@ -9,10 +9,8 @@ import type { OutboxPort } from "@jini-ai/core/contracts/events";
 import { SECRET_FORM_CARD_DEFINITIONS } from "../../contracts/headless/index.js";
 import { approvalToolHandler } from "#src/contracts/core/human-confirm";
 import { notConfirmedResult } from "@jini-ai/daemon/surface-exchanges/human-confirm";
-import { askThenReport, createSurfaceExchangeStore } from "@jini-ai/daemon/surface-exchanges";
+import { askThenReport } from "@jini-ai/daemon/surface-exchanges";
 import { defineSecretCardTool } from "@jini-ai/ui/mcp-ui/secret-card";
-import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
-import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
 
 /** Tovu keeps its ISO clock ABI at this adapter; shared service/rationale live in user-management/server. */
 export type TovuIdentityToolDeps = Omit<IdentityToolDeps, "clock" | "assertUserAccountAction" | "assertCallerHasAnyPermission" | "defineSecretCardTool" | "askThenReport" | "secretCardOptions" | "secretField" | "formApp" | "outcomeApp" | "notConfirmedResult" | "approvalToolHandler" | "buildIdentityRegistrations" | "identityDerivedRisk" | "normalizeUsername" | "parseIdentityToolInput" | "createUsernameChangePort" | "SelfDeleteError"> & {
@@ -23,7 +21,7 @@ export type TovuIdentityToolDeps = Omit<IdentityToolDeps, "clock" | "assertUserA
 
 export function buildGatedIdentityRegistrations(
   routeDeps: TovuIdentityToolDeps,
-  surfaces: ChatDeleteSurfaceDeps = { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) },
+  surfaces: ChatDeleteSurfaceDeps,
 ): ToolRegistration[] {
   return buildJiniGatedIdentityRegistrations({ ...routeDeps,
     assertUserAccountAction, assertCallerHasAnyPermission, defineSecretCardTool, askThenReport,
