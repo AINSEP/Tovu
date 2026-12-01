@@ -10,7 +10,7 @@
 import type { CapabilityInventoryEntry } from "../configuration/capability-inventory.js";
 import type { RuntimeMode } from "@jini-ai/core/contracts/site/core-runtime-mode";
 
-export interface EnvSnapshot {
+interface EnvSnapshot {
   hasDevSecretPlaceholder: boolean;
   /** SPEC-022 §4.2: true when the seeded owner account still has the publicly-documented default password. */
   hasDefaultOwnerPassword: boolean;

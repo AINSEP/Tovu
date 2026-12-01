@@ -140,19 +140,10 @@ export type AssistantAcceptanceRouteDeps = RouteDeps & {
 
 /** Assembles the real acceptance over the site's ledger; undefined when the ledger has no durable store. */
 export function ownerChatAcceptanceFor({ deps }: { deps: AssistantAcceptanceRouteDeps }, optional: { sleep?: OwnerChatAcceptancePorts["sleep"] } = {}): OwnerChatAcceptance | undefined {
-  const store = deps.chatRunLedger.durable;
-  if (!store) return undefined;
-  const finalizer = assistantRunFinalizerFor({ ledger: deps.chatRunLedger, tracker: deps.tracker, observability: deps.observability }, {});
-  const client = createHttpRunDaemonClient({ observability: deps.observability }, { ensureReady: deps.assistantDaemonDemand?.ensureReady });
+  const ports = assistantRunAcceptancePorts({ deps, principalId: undefined }, {});
+  if (!ports) return undefined;
   return createOwnerChatAcceptance({
-    store, now: Date.now, mintRunId: randomUUID,
-    // The principal comes from the accepted run itself, so one acceptance serves any owner (browser send or routine fire).
-    onAccepted: ({ run }) => deps.tracker.capture({ name: "assistant_run_started", userId: run.principalId ?? "" }, { properties: { chatSurface: "admin", logicalRunId: run.messageId, eventId: `assistant-start:${run.messageId}` } }),
-    launch: (required, launchOptional) => {
-      if (!client.launch) throw new Error("assistant daemon has no launch operation");
-      return client.launch(required, launchOptional);
-    },
-    attach: (run) => { if (run.principalId !== null) finalizer.watch({ principalId: run.principalId, conversationId: run.conversationId, message: run.message }); },
+    ...ports, attach: ports.watch,
     sleep: optional.sleep ?? (({ ms, signal }) => new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, ms);
       signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
@@ -199,13 +190,13 @@ export async function acceptOwnedAssistantRun(
   return acceptance.accept({ principalId, workspaceId, conversationId, messageId, request: { ...request, contextRef } }, {});
 }
 
-/** The production ports for one verified principal, or `null` when this root has no durable store
- *  (the caller then keeps its legacy, non-durable start).
+/** The production ports, or `null` without a durable store (the legacy start remains).
+ * AG-UI supplies its verified principal; owner-chat acceptance uses each accepted row's principal.
  * @complexity O(1). */
 export function assistantRunAcceptancePorts(
   { deps, principalId }: {
     deps: Pick<RouteDeps, "chatRunLedger" | "tracker" | "observability"> & { assistantDaemonDemand?: { ensureReady: NonNullable<Parameters<typeof createHttpRunDaemonClient>[1]>["ensureReady"] } | undefined };
-    principalId: string;
+    principalId: string | undefined;
   },
   _optional = {},
 ): AssistantRunAcceptancePorts | null {
@@ -214,11 +205,14 @@ export function assistantRunAcceptancePorts(
   const finalizer = assistantRunFinalizerFor({ ledger: deps.chatRunLedger, tracker: deps.tracker, observability: deps.observability }, {});
   const client = createHttpRunDaemonClient({ observability: deps.observability }, { ensureReady: deps.assistantDaemonDemand?.ensureReady });
   return { store, now: Date.now, mintRunId: randomUUID,
-    onAccepted: ({ run }) => deps.tracker.capture({ name: "assistant_run_started", userId: principalId }, { properties: { chatSurface: "admin", logicalRunId: run.messageId, eventId: `assistant-start:${run.messageId}` } }),
+    onAccepted: ({ run }) => deps.tracker.capture({ name: "assistant_run_started", userId: principalId ?? run.principalId ?? "" }, { properties: { chatSurface: "admin", logicalRunId: run.messageId, eventId: `assistant-start:${run.messageId}` } }),
     launch: (required, optional) => {
       if (!client.launch) throw new Error("assistant daemon has no launch operation");
       return client.launch(required, optional);
     },
-    watch: (run) => finalizer.watch({ principalId, conversationId: run.conversationId, message: run.message }),
+    watch: (run) => {
+      const owner = principalId ?? run.principalId;
+      if (owner !== null) finalizer.watch({ principalId: owner, conversationId: run.conversationId, message: run.message });
+    },
   };
 }

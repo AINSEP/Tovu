@@ -193,9 +193,6 @@ async function prepareAutomaticSitePlugins({ run, context, pinnedPrefix, plugins
 }, _options = {}): Promise<string | null> {
   if (pinnedPrefix === null) return null;
   const runId = run.runId;
-  // Capture both halves before any controller work can outlive this daemon scope. A late plugin
-  // answer must never be re-authorized with the replacement scope's fresh proxy credential.
-  const connection = delegatedAssistantDaemonConnection({}, {});
   const abort = new AbortController();
   // A dropped preparation request releases this attempt. Durable pending answers can still
   // rejoin their logical turn. Normal response completion leaves the controller live for tools.
@@ -203,16 +200,9 @@ async function prepareAutomaticSitePlugins({ run, context, pinnedPrefix, plugins
     abort.abort();
     plugins.controller.forget({ runId }, { preservePending: true });
   }, { once: true });
-  const emit = async (payload: Record<string, unknown>) => {
-    if (await lookup()) await plugins.emit({ runId, principalId: run.principalId, payload }, connection ? { connection } : {});
-  };
   const pluginContext: AutomaticPluginRun = {
-    principal: { id: run.principalId }, conversationId: run.conversationId, state: context.agentPluginState,
-    query: context.userPrompt ?? context.prompt, pinned: context.pluginRefIds, signal: abort.signal,
+    ...sitePluginContext({ run, context, signal: abort.signal, plugins, lookup }),
     maxPromptArgBytes: getAgentDef({ id: run.request.agentId ?? 'claude' })?.maxPromptArgBytes,
-    emitSurface: emission => emit({ ...emission.payload, type: emission.channel,
-      ...(emission.channel === "mcp-ui" ? { toolUseId: `agent-plugins:${runId}` } : {}) }),
-    publish: value => emit({ type: "agent_plugins", ...value }),
   };
   try {
     const automaticPrefix = await plugins.controller.start({ runId, messageId: run.messageId, context: pluginContext });
