@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { ChildProcess, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { PassThrough } from "node:stream";
+import { once } from "node:events";
+import os from "node:os";
 import test from "node:test";
-import { observeServeProcess, redactServeOutput, serveLoadFactor, waitForServeHttp } from "../helpers/serve-readiness.js";
+import { observeServeProcess, redactServeOutput, serveLoadFactor, serveProcessDetails, waitForServeHttp } from "../helpers/serve-readiness.js";
 
 /** Exercise pipe/event handling without starting a process or waiting for a real clock. */
 function outputChild(_required = {}, _optional = {}) {
@@ -84,4 +86,76 @@ test("a spawn error before polling is handled and redacted rather than becoming 
     assert.doesNotMatch(error.message, /opaque capability/);
     return true;
   });
+});
+
+test("load defaults read host ports and clamp negative load and zero cores", t => {
+  t.mock.method(os, "loadavg", () => [3, 2, 1]);
+  t.mock.method(os, "availableParallelism", () => 2);
+  assert.equal(serveLoadFactor(), 2.5);
+  assert.equal(serveLoadFactor({ load: -10, cores: 0 }), 1);
+  assert.equal(serveLoadFactor({ load: 2, cores: 0 }), 3);
+});
+
+test("literal credential redaction ignores missing, short and unrelated environment values", () => {
+  assert.equal(redactServeOutput({
+    env: { EMPTY_TOKEN: "", MISSING_SECRET: undefined, SHORT_TOKEN: "abc", NODE_OPTIONS: "ordinary", TOKEN: "abcd", API_KEY: "abcdefgh" },
+    text: "ordinary abc abcdefgh abcd bootToken=ephemeral-value",
+  }), "ordinary abc [REDACTED] [REDACTED] bootToken=[REDACTED]");
+});
+
+test("diagnostics distinguish uncaptured children, running children and numeric exits", () => {
+  const child = outputChild();
+  assert.equal(serveProcessDetails({ child }), "child output was not captured at spawn");
+  assert.equal(observeServeProcess({ child, env: {} }), child);
+  assert.match(serveProcessDetails({ child }), /^child running, pid=not started, exitCode=none, signal=none, spawn error=none,/);
+  child.exitCode = 0;
+  Object.assign(child, { pid: 4321 });
+  assert.match(serveProcessDetails({ child }), /^child exited, pid=4321, exitCode=0, signal=none, spawn error=none,/);
+  assert.match(serveProcessDetails({ child }), /last stdout lines \(redacted\):\n\(no output\)\nlast stderr lines \(redacted\):\n\(no output\)$/);
+});
+
+test("pipe end flushes incomplete UTF-8 and oversized lines resume without exposing a private key", async () => {
+  const child = outputChild();
+  observeServeProcess({ child, env: {} });
+  child.stdout.write(Buffer.from([0xe2, 0x82]));
+  const ended = once(child.stdout, "end");
+  child.stdout.end();
+  await ended;
+  const begin = ["-----BEGIN", "PRIVATE KEY-----"].join(" ");
+  child.stderr.write(begin + "x".repeat(16_001));
+  child.stderr.write("tail of dropped line\nprivate-key-body");
+  const during = serveProcessDetails({ child });
+  assert.match(during, /last stdout lines \(redacted\):\n�/);
+  assert.match(during, /last stderr lines \(redacted\):\n\[REDACTED:private_key\]/);
+  assert.doesNotMatch(during, /private-key-body|tail of dropped line|x{20}/);
+  child.stderr.write('x'.repeat(16_001));
+  child.stderr.write(`\n${begin.replace("BEGIN", "END")}\nhealthy again`);
+  const after = serveProcessDetails({ child });
+  assert.match(after, /healthy again$/);
+  assert.doesNotMatch(after, /private-key-body|x{20}/);
+});
+
+test("readiness accepts a bodyless HTTP response without awaiting a document", async t => {
+  const child = outputChild();
+  const requests: unknown[] = [];
+  t.mock.method(globalThis, "fetch", async (url: unknown, init?: RequestInit) => {
+    requests.push(url);
+    assert.equal(init?.signal instanceof AbortSignal, true);
+    return new Response(null, { status: 204 });
+  });
+  await waitForServeHttp({ port: 4321, child });
+  assert.deepEqual(requests, ["http://127.0.0.1:4321/"]);
+});
+
+test("readiness cancels an unused HTTP body and tolerates cancellation failure", async t => {
+  const child = outputChild();
+  let cancellations = 0;
+  const body = new ReadableStream({ cancel: () => { cancellations++; throw new Error("connection closed"); } });
+  t.mock.method(globalThis, "fetch", async (url: unknown) => {
+    assert.equal(url, "http://127.0.0.1:4322/");
+    return new Response(body, { status: 200 });
+  });
+  await waitForServeHttp({ port: 4322, child });
+  assert.equal(cancellations, 1);
+  assert.equal(body.locked, false);
 });

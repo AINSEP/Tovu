@@ -1,13 +1,14 @@
 import "../../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { resolveSiteDatabasePaths } from "../../../platform/site-dir/site-databases.js";
 import assert from "node:assert/strict";
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { ChildProcess, spawn, spawnSync, type ChildProcessWithoutNullStreams } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import test, { after } from "node:test";
 
 import Database from "better-sqlite3";
@@ -130,13 +131,9 @@ async function getFreePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
     srv.listen(0, () => {
-      const address = srv.address();
-      if (address && typeof address === "object") {
-        const port = address.port;
-        srv.close(() => resolve(port));
-      } else {
-        srv.close(() => reject(new Error("could not determine a free port")));
-      }
+      // listen(0)'s TCP callback has an AddressInfo; pipe and not-listening states cannot occur here.
+      const { port } = srv.address() as net.AddressInfo;
+      srv.close(() => resolve(port));
     });
     srv.on("error", reject);
   });
@@ -145,7 +142,7 @@ async function getFreePort(): Promise<number> {
 /** See `serve-command.integration.test.ts`'s own `loadFactor` for why a flat deadline misreports
  *  on a contended machine. Same formula, same reason. */
 function loadFactor(): number {
-  const cores = os.availableParallelism?.() ?? os.cpus().length;
+  const cores = os.availableParallelism();
   return Math.min(Math.max(os.loadavg()[0] / Math.max(cores, 1), 1), 6);
 }
 
@@ -169,6 +166,68 @@ async function waitForHttpReady(port: number, child: ChildProcessWithoutNullStre
   }
   throw new Error(`timed out waiting for http://127.0.0.1:${port}/ (1-min load ${os.loadavg()[0].toFixed(2)})`);
 }
+
+/** A boot failure may have already exited; wait only for a child we can still signal. */
+async function stopFixtureServer({ child }: { child?: ChildProcess }, _optional = {}): Promise<void> {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  await new Promise<void>(resolve => {
+    child.once('exit', () => resolve());
+    child.kill('SIGTERM');
+  });
+}
+
+test('adopt teardown ignores missing and already exited children', { timeout: 1_000 }, async t => {
+  await stopFixtureServer({});
+  for (const status of [{ exitCode: 0, signalCode: null }, { exitCode: null, signalCode: 'SIGTERM' }] as const) {
+    const child = Object.assign(new ChildProcess(), status);
+    const kill = t.mock.method(child, 'kill');
+    await stopFixtureServer({ child });
+    assert.equal(kill.mock.callCount(), 0);
+    assert.equal(child.listenerCount('exit'), 0);
+  }
+});
+
+test('adopt teardown sends SIGTERM and releases its listener when the running child exits', async t => {
+  const child = new ChildProcess();
+  const signals: unknown[] = [];
+  t.mock.method(child, 'kill', signal => { signals.push(signal); child.emit('exit', 0); return true; });
+  await stopFixtureServer({ child });
+  assert.deepEqual(signals, ['SIGTERM']);
+  assert.equal(child.listenerCount('exit'), 0);
+});
+
+test('adopt load scaling has a one-times floor and a six-times ceiling', t => {
+  t.mock.method(os, 'availableParallelism', () => 4);
+  for (const [load, factor] of [[0, 1], [4, 1], [20, 5], [100, 6]] as const) {
+    const hostLoad = t.mock.method(os, 'loadavg', () => [load, 0, 0]);
+    assert.equal(loadFactor(), factor);
+    hostLoad.mock.restore();
+  }
+});
+
+test("the adopt readiness helper reports a child exit after a failed HTTP probe", async t => {
+  const stdin = new PassThrough(), stdout = new PassThrough(), stderr = new PassThrough();
+  const stdio: ChildProcessWithoutNullStreams['stdio'] = [stdin, stdout, stderr, null, null];
+  const child = Object.assign(new ChildProcess(), { stdin, stdout, stderr, stdio });
+  t.mock.method(Date, 'now', () => 0);
+  t.mock.method(globalThis, 'fetch', async (url: unknown) => {
+    assert.equal(url, 'http://127.0.0.1:4321/');
+    child.emit('exit', 17);
+    throw new Error('not listening');
+  });
+  await assert.rejects(waitForHttpReady(4321, child), { name: 'Error', message: 'serve exited early (code 17) before becoming ready' });
+});
+
+test("the adopt readiness helper reports an exhausted budget without making an HTTP request", async t => {
+  t.mock.method(Date, 'now', () => 0);
+  t.mock.method(os, 'loadavg', () => [4, 0, 0]);
+  const fetch = t.mock.method(globalThis, 'fetch');
+  const stdin = new PassThrough(), stdout = new PassThrough(), stderr = new PassThrough();
+  const stdio: ChildProcessWithoutNullStreams['stdio'] = [stdin, stdout, stderr, null, null];
+  const child = Object.assign(new ChildProcess(), { stdin, stdout, stderr, stdio });
+  await assert.rejects(waitForHttpReady(4322, child, 0), { name: 'Error', message: 'timed out waiting for http://127.0.0.1:4322/ (1-min load 4.00)' });
+  assert.equal(fetch.mock.callCount(), 0);
+});
 
 test("the whole point: a marker-less but working site directory is REFUSED by serve, and tovu adopt is what makes it servable", async () => {
   const { parent, dir } = await markerlessFixture("Adoptable Site");
@@ -194,14 +253,7 @@ test("the whole point: a marker-less but working site directory is REFUSED by se
     const res = await fetch(`http://127.0.0.1:${port}/`);
     assert.equal(res.status, 200, "the adopted directory must actually serve its public site, not merely pass validation");
   } finally {
-    // A failed boot can exit before teardown starts; waiting for its past exit never resolves.
-    if (child && child.exitCode === null && child.signalCode === null) {
-      const running = child;
-      await new Promise<void>((resolve) => {
-        running.on("exit", () => resolve());
-        running.kill("SIGTERM");
-      });
-    }
+    await stopFixtureServer({ child });
     // The served site's background writers can outlive the child's `exit` — see the helper.
     removeFixtureTree(parent);
   }

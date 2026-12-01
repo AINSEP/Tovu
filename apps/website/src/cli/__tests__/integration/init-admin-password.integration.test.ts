@@ -11,7 +11,12 @@ import { runInitCommand } from "../../commands/init.js";
 const CLI_MAIN = path.resolve(import.meta.dirname, "../../main.ts");
 const INHERITED_PASSWORD = "cli-inherited-password-fixture";
 
-test("CLI init with and without --admin-password ignores the parent env and persists the chosen login", async () => {
+for (const priorPassword of [undefined, 'previous-parent-password']) test(`CLI init with and without --admin-password ignores the parent env and restores ${priorPassword === undefined ? 'an absent' : 'an existing'} password`, async t => {
+  const environment = process.env;
+  process.env = { ...environment };
+  t.after(() => { process.env = environment; });
+  if (priorPassword === undefined) delete process.env.TOVU_ADMIN_PASSWORD;
+  else process.env.TOVU_ADMIN_PASSWORD = priorPassword;
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), "tovu-cli-owner-"));
   const previous = process.env.TOVU_ADMIN_PASSWORD;
   process.env.TOVU_ADMIN_PASSWORD = INHERITED_PASSWORD;
@@ -35,6 +40,7 @@ test("CLI init with and without --admin-password ignores the parent env and pers
     else process.env.TOVU_ADMIN_PASSWORD = previous;
     fs.rmSync(parent, { recursive: true, force: true });
   }
+  assert.equal(process.env.TOVU_ADMIN_PASSWORD, priorPassword);
 });
 
 test("desktop stdin envelope accepts a password and service tokens together without changing either", async () => {
@@ -69,7 +75,7 @@ test("CLI refuses malformed credentials and conflicting stdin options before cre
     await assert.rejects(runInitCommand({ dir, createInputStdin: true, adminPassword: "chosen" }), { message: "init: --create-input-stdin cannot be combined with --admin-password or --agent-plugin-tokens-stdin" });
     await assert.rejects(runInitCommand({ dir, createInputStdin: true, agentPluginTokensStdin: true }), { message: "init: --create-input-stdin cannot be combined with --admin-password or --agent-plugin-tokens-stdin" });
     await assert.rejects(runInitCommand({ dir, adminPassword: "" }), { message: "Password is required." });
-    await assert.rejects(runInitCommand({ dir, storage: "postgres", createInputStdin: true, readCreateInput: async () => assert.fail("a conflicting stdin arm must refuse before reading") }), { message: "init: --create-input-stdin cannot share stdin with a Postgres connection string; use --storage-env" });
+    await assert.rejects(runInitCommand({ dir, storage: "postgres", createInputStdin: true, readCreateInput: assert.fail }), { message: "init: --create-input-stdin cannot share stdin with a Postgres connection string; use --storage-env" });
     assert.equal(fs.existsSync(dir), false);
   } finally {
     fs.rmSync(parent, { recursive: true, force: true });

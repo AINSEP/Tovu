@@ -232,6 +232,5 @@ test("tovu export <dir>: with neither --out nor TOVU_EXPORT_DIR, the export land
   });
   assert.equal(result.status, 0, `stderr: ${result.stderr}`);
   assert.ok(fs.existsSync(path.join(installDir, "out", "export", "index.html")), "export must land under the exported site's own out/export");
-  const strayExports = (fs.readdirSync(elsewhere, { recursive: true }) as string[]).filter((entry) => entry.endsWith(path.join("out", "export")));
-  assert.deepEqual(strayExports, [], "nothing may be exported under the working directory");
+  assert.deepEqual(fs.readdirSync(elsewhere, { recursive: true }), [], "export must leave the unrelated working directory empty");
 });

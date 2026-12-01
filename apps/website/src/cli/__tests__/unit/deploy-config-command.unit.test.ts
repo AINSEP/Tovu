@@ -171,3 +171,24 @@ test("a site id that is not a short token (a newline, quotes, a long string) is 
   assert.doesNotMatch(io.out[0]!, /TOVU_SITE_ID|EVIL/);
   assert.ok(io.err.some((line) => /not a valid site id, so TOVU_SITE_ID is not set/.test(line)), io.err.join(""));
 });
+
+test("the example host renderer omits absent env and escapes explicit env values", async () => {
+  const { default: generator }: { default: { render: (
+    descriptor: { appName: string; healthCheckPath: string; volumeName: string },
+    options: { region: string; env?: Record<string, string> },
+    kit: { validationError: typeof Error },
+  ) => { filename: string; contents: string; notes: string[] } } } = await import(
+    new URL('../fixtures/deploy-config-plugins/example-host/deploy-configs/example-host.mjs', import.meta.url).href
+  );
+  const descriptor = { appName: 'fixture-site', healthCheckPath: '/health', volumeName: 'fixture-data' };
+  const environments: readonly (Record<string, string> | undefined)[] = [undefined, {}, { GREETING: 'hello "visitor"\nnext line' }];
+  for (const env of environments) {
+    const result = generator.render(descriptor, { region: ' ams ', env }, { validationError: Error });
+    assert.deepEqual(result, {
+      filename: 'example-host.conf',
+      contents: 'app = "fixture-site"\nprimary_region = "ams"\npath = "/health"\n'
+        + (env?.GREETING === undefined ? '' : 'env.GREETING = "hello \\"visitor\\"\\nnext line"\n'),
+      notes: ['Create the volume before the first deploy: example-host volumes create fixture-data --region ams'],
+    });
+  }
+});

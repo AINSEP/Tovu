@@ -60,6 +60,16 @@ function readWorkspaceId(dbPath: string): string {
   }
 }
 
+test("the recovery fixture refuses a database with no workspace instead of planting an unscoped migration", t => {
+  const parent = mkTempParent();
+  t.after(() => fs.rmSync(parent, { recursive: true, force: true }));
+  const dbPath = path.join(parent, 'empty.db');
+  const db = new Database(dbPath);
+  db.exec('CREATE TABLE workspaces (id TEXT PRIMARY KEY)');
+  db.close();
+  assert.throws(() => readWorkspaceId(dbPath), { name: 'Error', message: `no workspace row found in ${dbPath}` });
+});
+
 /** Plants a non-terminal `migration_runs` row for `siteId` directly in the sidecar
  *  `ops/database-journal.db` — the same fixture shape a real crash mid-migration leaves behind
  *  (ADR-041 §3). Built via the real opener and repo this feature ships (`openDatabaseJournalDb`,

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
+import type { RouteHostContext } from '@jini-ai/core/contracts/server';
 import { openFetchFrontendStream } from '@jini-ai/chat/browser/frontend-session-bridge';
+import { createInMemoryEventLog, createRunLifecycle } from '@jini-ai/daemon';
 import { createVisitorFrontendControl } from '../visitor-frontend-control.js';
 import { projectVisitorBrowserInvocation } from '../visitor-browser-invocation.js';
 import { allowsVisitorRequestOrigin } from '../visitor-request-origin.js';
@@ -438,4 +440,121 @@ test('browser delivery requires a run ID and an object argument record', () => {
   assert.deepEqual(calls, []);
   assert.equal(projectVisitorBrowserInvocation({ runId: 'run-20', invocation: valid, writer }), true);
   assert.deepEqual(calls, [{ toolCallId: 'inv-20', toolCallName: 'tovu.page_action', args: '{"runId":"run-20","invocationId":"inv-20","capabilityId":"page.click","input":{"handle":"menu"}}' }]);
+});
+
+test('unbound chat requests release safely and a signed tab without a bind token cannot bind a run', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_700_000_000_000 });
+  const { app, frontend } = policyFixture();
+  app.post('/binding-probe', async (req, res) => {
+    const binding = await frontend.bindRequest({ req, signal: new AbortController().signal, runId: 'unbound-run' });
+    binding.release(); binding.release();
+    res.json({ owner: binding.owner, publication: binding.publication });
+  });
+  const baseHeaders = { host: 'public.test', origin: 'https://public.test', 'x-forwarded-proto': 'https', 'sec-fetch-site': 'same-origin' };
+  for (const headers of [baseHeaders, { ...baseHeaders, 'x-visitor-publication': 'unknown-publication' }]) {
+    const response = await dispatchHttpRequest({ app, method: 'POST', url: '/binding-probe', headers });
+    assert.equal(response.status, 200);
+    assert.deepEqual(JSON.parse(response.body), { owner: null, publication: null });
+  }
+  const issued = await dispatchHttpRequest({ app, method: 'POST', url: '/api/site-assistant/frontend-sessions/credentials', headers: baseHeaders });
+  assert.equal(issued.status, 200);
+  const { tabCredential } = JSON.parse(issued.body) as { tabCredential: string };
+  const html = publishVisitorPage({ workspaceId: 'origin-policy-test', html: '<html><body><div id="tovu-site-assistant-root"></div></body></html>' });
+  const revision = JSON.parse(html.match(/id="tovu-visitor-publication">(.*?)<\/script>/s)![1]!).revision as string;
+  const tab = { ...baseHeaders, cookie: String(issued.headers['set-cookie']).split(';')[0]!, 'x-frontend-tab': tabCredential };
+  const missingPublication = await dispatchHttpRequest({ app, method: 'POST', url: '/binding-probe', headers: tab });
+  assert.deepEqual(JSON.parse(missingPublication.body), { owner: null, publication: null });
+  const withPublication = { ...tab, 'x-visitor-publication': revision };
+  for (const headers of [withPublication, { ...withPublication, 'x-frontend-bind-token': 'forged-bind-token' }]) {
+    const response = await dispatchHttpRequest({ app, method: 'POST', url: '/binding-probe', headers });
+    assert.equal(response.status, 200);
+    const binding = JSON.parse(response.body) as { owner: { workspaceId: string; principalId: string; tabId: string }; publication: unknown };
+    assert.equal(binding.publication, null);
+    assert.equal(binding.owner.workspaceId, 'origin-policy-test');
+    assert.match(binding.owner.tabId, new RegExp(`:${revision}$`));
+    assert.equal(typeof binding.owner.principalId, 'string');
+    assert.notEqual(binding.owner.principalId, '');
+  }
+});
+
+test('the mounted origin policy reads web and record headers and requires both origin and same-origin metadata', () => {
+  const contexts: RouteHostContext[] = [];
+  const app = express();
+  const frontend = createVisitorFrontendControl({ workspaceId: 'header-policy-test', enabled: async () => true,
+    ports: { ...TEST_PORTS, routeHost: required => { contexts.push(required.context); return TEST_PORTS.routeHost(required); } },
+    clock: { nowMs: () => 0 }, reportError: ({ error }) => { throw error; },
+    canonicalOrigin: async () => ({ scheme: 'https', host: 'public.test', source: 'workspace-setting', verifiedAt: '2026-10-31' }),
+  });
+  frontend.mount({ app });
+  assert.equal(contexts.length, 1);
+  const policy = contexts[0]!.originPolicy;
+  const cases = [
+    { headers: new Headers({ origin: 'https://public.test', 'sec-fetch-site': 'same-origin' }), allowed: true },
+    { headers: new Headers({ origin: 'https://public.test' }), allowed: false },
+    { headers: new Headers({ 'sec-fetch-site': 'same-origin' }), allowed: false },
+    { headers: { origin: ['https://public.test'], 'sec-fetch-site': ['same-origin', 'cross-site'] }, allowed: true },
+    { headers: { origin: ['https://public.test'], 'sec-fetch-site': ['cross-site', 'same-origin'] }, allowed: false },
+    { headers: { origin: [], 'sec-fetch-site': ['same-origin'] }, allowed: false },
+    { headers: undefined, allowed: false },
+  ];
+  for (const { headers, allowed } of cases) {
+    const req = { headers } as unknown as Parameters<typeof policy.isSameOrigin>[0]['req'];
+    assert.equal(policy.isSameOrigin({ req }), allowed);
+  }
+});
+
+test('disabled page control refuses credential minting without a cookie or an operational error', async () => {
+  const app = express(), errors: unknown[] = [];
+  const frontend = createVisitorFrontendControl({ workspaceId: 'disabled-control', enabled: async () => false,
+    ports: TEST_PORTS, clock: { nowMs: () => 0 }, reportError: ({ error }) => { errors.push(error); },
+    canonicalOrigin: async () => ({ scheme: 'https', host: 'public.test', source: 'workspace-setting', verifiedAt: '2026-10-31' }),
+  });
+  frontend.mount({ app });
+  const response = await dispatchHttpRequest({ app, method: 'POST', url: '/api/site-assistant/frontend-sessions/credentials',
+    headers: { host: 'public.test', origin: 'https://public.test', 'x-forwarded-proto': 'https' } });
+  assert.deepEqual([response.status, response.body, response.headers['set-cookie']], [403, 'Forbidden', undefined]);
+  assert.deepEqual(errors, []);
+});
+
+test('daemon run context cannot opt a visitor into frontend binding', async t => {
+  const { frontend } = policyFixture();
+  const lifecycle = createRunLifecycle({ eventLog: createInMemoryEventLog({}) });
+  const request = { contextRef: 'untrusted-browser-bind-token' };
+  const { run } = await lifecycle.start(request);
+  const errors: unknown[][] = [];
+  t.mock.method(console, 'error', (...args: unknown[]) => { errors.push(args); });
+  const waits = t.mock.method(lifecycle, 'waitForTerminal');
+  await frontend.control.bindOnStarted({ request, run, lifecycle });
+  assert.deepEqual(errors, [], 'a daemon context must not even attempt to use a visitor bind token');
+  assert.equal(waits.mock.callCount(), 0, 'visitor bindings belong to the HTTP request lifetime');
+  assert.deepEqual(await lifecycle.get({ runId: run.id }), run);
+});
+
+test('a publication that expires after owner resolution cannot bind the chat request', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_700_000_000_000 });
+  const { app, frontend } = policyFixture();
+  const binds = t.mock.method(frontend.control, 'bindRequest');
+  app.post('/expiring-bind', async (req, res) => {
+    const get = req.get.bind(req);
+    // The wrapper reads this Express header after resolveOwner has checked the publication.
+    t.mock.method(req, 'get', ((name: string) => {
+      if (name === 'x-visitor-publication') t.mock.timers.tick(30 * 60_000);
+      return get(name);
+    }) as typeof req.get);
+    const binding = await frontend.bindRequest({ req, signal: new AbortController().signal, runId: 'expiring-run' });
+    binding.release();
+    res.json({ ownerResolved: binding.owner !== null, publication: binding.publication });
+  });
+  const headers = { host: 'public.test', origin: 'https://public.test', 'x-forwarded-proto': 'https' };
+  const issued = await dispatchHttpRequest({ app, method: 'POST', url: '/api/site-assistant/frontend-sessions/credentials', headers });
+  assert.equal(issued.status, 200);
+  const { tabCredential } = JSON.parse(issued.body) as { tabCredential: string };
+  const html = publishVisitorPage({ workspaceId: 'origin-policy-test', html: '<html><body><div id="tovu-site-assistant-root"></div></body></html>' });
+  const revision = JSON.parse(html.match(/id="tovu-visitor-publication">(.*?)<\/script>/s)![1]!).revision as string;
+  const response = await dispatchHttpRequest({ app, method: 'POST', url: '/expiring-bind', headers: {
+    ...headers, cookie: String(issued.headers['set-cookie']).split(';')[0]!, 'x-frontend-tab': tabCredential, 'x-visitor-publication': revision,
+  } });
+  assert.equal(response.status, 200);
+  assert.deepEqual(JSON.parse(response.body), { ownerResolved: true, publication: null });
+  assert.equal(binds.mock.callCount(), 0);
 });

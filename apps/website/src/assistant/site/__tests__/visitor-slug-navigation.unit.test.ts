@@ -11,7 +11,7 @@ import { listPublishedPosts } from '#src/features/post/index';
 import { publishVisitorPage, readVisitorPagePublication } from '#src/features/theme/visitor-publication';
 import { anonymousMemberAccess } from './member-access.fixture.js';
 import { createSiteCapabilityRegistry } from '../capability-registry.js';
-import { resolveVisitorPageTarget } from '../visitor-page-tools.js';
+import { createVisitorPageCapabilities, resolveVisitorPageTarget } from '../visitor-page-tools.js';
 import { parseVisitorToolPolicy } from '../../../contracts/site-assistant/visitor-tools.js';
 import type { VisitorExecutionPorts } from '../visitor-executor.js';
 
@@ -50,7 +50,7 @@ function registryWithPage({ listPages }: { listPages?: () => Promise<readonly { 
     ip: 'ip', workspaceId: 'w', runId: 'turn', clock: { nowMs: () => 0, nowIso: () => '1970-01-01T00:00:00.000Z' },
     ids: { newId: () => 'id' }, sink: { append: async () => {} }, reportError: () => {} };
   const registry = createSiteCapabilityRegistry(deps, { visitorExecution: ports, page: { publication, registrations, listPages } });
-  return { registry, wires };
+  return { registry, wires, deps, page: { publication, registrations, listPages } };
 }
 
 test('the visitor navigate tool is offered by slug, in visitor wording, and navigates the tab to the published page', async () => {
@@ -81,4 +81,49 @@ test('a still-resolvable navigation target cannot act from a page removed from t
   pages = [{ id: 'theme:pricing', label: 'Pricing', path: '/pricing' }];
   assert.deepEqual(await registry.invoke(request), { kind: 'error', error: 'Page no longer public' });
   assert.equal(wires.length, 1);
+});
+
+test('a direct page capability without an execution context cannot delegate to the browser', async () => {
+  const f = registryWithPage();
+  const navigate = createVisitorPageCapabilities({ deps: f.deps, page: f.page }).find(capability => capability.name === 'page.navigate');
+  assert.ok(navigate);
+  await assert.rejects(navigate.execute({ input: { slug: 'contact' } }), { name: 'Error', message: 'Page publication expired' });
+  assert.deepEqual(f.wires, []);
+});
+
+test('expired publications and unpublished controls refuse before a browser handler receives input', async () => {
+  const f = registryWithPage();
+  const context: Parameters<ToolRegistration['handler']>[0] = { executionId: 'attempt', principal: { id: 'anonymous-visitor' },
+    run: { id: 'turn' }, input: {}, signal: new AbortController().signal };
+  const expired = createVisitorPageCapabilities({ deps: f.deps, page: { ...f.page, publication: { ...f.page.publication, revision: 'expired' } } })
+    .find(capability => capability.name === 'page.navigate')!;
+  await assert.rejects(expired.execute({ input: { slug: 'contact' }, context }), { name: 'Error', message: 'Page publication expired' });
+  const click = createVisitorPageCapabilities({ deps: f.deps, page: f.page }).find(capability => capability.name === 'page.click')!;
+  assert.equal(click.acceptsInput!({ input: { handle: 'unpublished' } }), false);
+  await assert.rejects(click.execute({ input: { handle: 'unpublished' }, context }), { name: 'Error', message: 'Unpublished page action' });
+  assert.deepEqual(f.wires, []);
+});
+
+test('a publication without a path delegates detached discovery and server-resolved navigation plans', async () => {
+  const pages = [{ id: 'theme:pricing', label: 'Pricing', path: '/pricing' }];
+  let reads = 0;
+  const f = registryWithPage({ listPages: async () => { reads++; return pages; } });
+  const { path: _path, ...publication } = f.page.publication;
+  const capabilities = createVisitorPageCapabilities({ deps: f.deps, page: { ...f.page, publication } });
+  const context: Parameters<ToolRegistration['handler']>[0] = { executionId: 'attempt', principal: { id: 'anonymous-visitor' },
+    run: { id: 'turn' }, input: {}, signal: new AbortController().signal };
+  const discovery = capabilities.find(capability => capability.name === 'page.find_elements')!;
+  const navigate = capabilities.find(capability => capability.name === 'page.navigate')!;
+  assert.equal(discovery.acceptsInput!({ input: { query: 'pricing' } }), true);
+  assert.equal(discovery.requiresConfirmation!({ input: {} }), false);
+  assert.deepEqual(await discovery.execute({ input: { query: 'pricing' }, context }), { result: { ok: true } });
+  const input = { slug: 'pricing', query: {}, entity: { type: 'page', id: 'ignored' } };
+  assert.deepEqual(await navigate.execute({ input, context }), { result: { ok: true } });
+  assert.deepEqual(input, { slug: 'pricing', query: {}, entity: { type: 'page', id: 'ignored' } });
+  const plan = { revision: publication.revision, approved: true, pages: [{ id: 'theme:pricing', label: 'Pricing' }] };
+  assert.deepEqual(f.wires, [
+    { query: 'pricing', __visitorPage: plan },
+    { page: 'theme:pricing', __visitorPage: { ...plan, path: '/pricing' } },
+  ]);
+  assert.equal(reads, 2);
 });

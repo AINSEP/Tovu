@@ -190,3 +190,22 @@ test("a call whose arguments cannot be detached is refused before policy, audit 
   assert.equal((f.errors[0] as Error).name, "DataCloneError");
   assert.deepEqual(await f.executor.invoke(call), { kind: "ok", result: call.input, directive: undefined });
 });
+
+test("invalid capability input is refused before charging a budget, with or without managed ports", async () => {
+  for (const managed of [true, false]) {
+    const f = fixture();
+    const inspected: unknown[] = [];
+    const capabilities: VisitorCapabilityContract[] = [{ ...f.capabilities[0],
+      acceptsInput: ({ input }) => { inspected.push(input); return input === 'valid'; },
+    }];
+    const executor = createVisitorExecutor({ capabilities }, managed ? { ports: f.ports } : {});
+    assert.deepEqual(await executor.invoke({ ...call, input: 'invalid' }), refused);
+    assert.equal(f.calls(), 0);
+    assert.equal(f.charges(), 0);
+    assert.deepEqual(await executor.invoke({ ...call, input: 'valid' }), { kind: 'ok', result: 'valid', directive: undefined });
+    assert.deepEqual(inspected, ['invalid', 'valid']);
+    assert.equal(f.calls(), 1);
+    assert.equal(f.charges(), managed ? 1 : 0);
+    assert.deepEqual(f.events.map(event => event.phase), managed ? ['requested', 'denied', 'requested', 'completed'] : []);
+  }
+});
