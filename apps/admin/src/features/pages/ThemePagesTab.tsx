@@ -28,40 +28,10 @@ import { type Translate } from '@jini-ai/core/text';
  * Theme files have no content record to edit or delete through My Pages.
  */
 
-/** The publish switch for one row — mirrors `ThemeExplore.tsx`'s `ThemeExplorePublishToggle` markup
- *  and accessibility contract exactly (`role="switch"`, `aria-checked`, never colour-only, a locked
- *  switch fixed to its true position), reused here as its own small component rather than imported:
- *  that component lives in a file another pass is actively editing this same session, and it is
- *  scoped to Explore's single SELECTED file, not a list of N simultaneously visible rows. Deliberately
- *  reuses the SAME CSS classnames (`theme-explore-switch`, `theme-explore-switch-knob`) rather than
- *  new ones — those rules are generic (a labelled boolean switch), already ship in `styles.css`, and
- *  this file makes no edits there, so reusing them costs nothing and keeps the two screens visually
- *  identical for free.
- *
- * **`btn-toggle-switch` — the white-on-white fix (2026-08-31, owner-reported bug).** Every row here
- * sits inside a `.list-table td` (`DataTable`'s own markup), which is exactly the context
- * `styles.css`'s row-action reset (`.list-table td button:not([class*="btn-"]):not(.link-button)`)
- * targets — and that selector's specificity, (0,3,2), OUTRANKS `.theme-explore-switch.is-on`'s
- * (0,2,0) at the tie-broken type-tier, silently overriding this switch's on/off/disabled background
- * to the same flat `var(--surface)` regardless of state. This was the root cause of the owner's
- * reported bug: a locked-ON switch (`index`/`404`) rendered with NO colour distinction from a
- * genuinely off, switchable one, because neither one was ever showing its real background at all
- * inside this table. `styles.css`'s own comment on that reset documents the sanctioned escape —
- * "excludes any button that already opted into an explicit variant... via `[class*="btn-"]`" — so
- * this adds that substring-matching class rather than fighting the specificity war with a `.list-
- * table`-scoped override (which would need FOUR chained classes to win outright — an ugly, fragile
- * `.a.a.a.a` shape, and would also have to be reordered relative to nothing since specificity, not
- * source order, is what is losing here). The `btn-toggle-switch` class carries no rules of its own;
- * it exists purely to make the exclusion's `[class*="btn-"]` test match, so `.theme-explore-switch`'s
- * OWN existing rules (unedited) finally apply as intended, inside a table cell exactly as they
- * already do inside Explore's toolbar div. See `styles.css`'s own reset comment for the matching
- * note on this specific collision.
- *
- * Renders no `<span>` label and no inline reason text — both replaced by
- * {@link ThemePagePublishCell}'s own per-row `InfoTip` (locked rows only) and the full reason inside
- * `ThemePageDetailsModal.tsx`.
- *
- * @complexity O(1) — one fixed control, no iteration.
+/** Native publish switch, shared styling with Theme Studio.
+ * `btn-toggle-switch` exempts it from the table's row-action button reset;
+ * without that class, locked-on and off switches lose their distinct backgrounds.
+ * Locked switches retain their actual position and have no click handler.
  */
 function ThemePagePublishToggle({
   row,
@@ -75,7 +45,7 @@ function ThemePagePublishToggle({
   state: ThemePagePublishState;
   saving: boolean;
   onSetPublished: (published: boolean) => void;
-  /** This row's own distinct handle — see {@link ThemePagesTab}'s own `rowHandles` doc. */
+  /** Distinct row handle for agent actions. */
   handle: string;
   t: Translate;
 }): ReactNode {
@@ -109,21 +79,8 @@ function ThemePagePublishToggle({
   );
 }
 
-/**
- * A small padlock glyph — the SHAPE-based signal that a switch's fixed position is LOCKED, not
- * merely a dim copy of the off state. Owner-reported bug (2026-08-31): a locked-ON switch
- * (`index`/`404`) rendered indistinguishable from a genuinely off, switchable one at a glance —
- * `.theme-explore-switch.is-on:disabled`'s green background under the plain `:disabled` rule's
- * `opacity: 0.6` (`styles.css`) reads as "barely-there grey" on an ordinary screen, and the knob's
- * own left/right position — the other, supposedly colour-independent signal — is too small a shift
- * to register at a glance. This glyph's PRESENCE means "this position cannot change", independent of
- * the switch's own on/off colour or knob position, which still carry the actual boolean untouched.
- *
- * `aria-hidden`: the lock state is already accessible via the switch's own `disabled` attribute and
- * the adjoining `InfoTip`'s reason text — this is a sighted-only reinforcement, not a second source
- * of truth a screen reader needs read aloud a third time.
- *
- * @complexity O(1).
+/** Decorative lock: distinguishes a fixed position independently of switch color.
+ * The disabled switch and adjacent InfoTip already expose the lock to assistive technology.
  */
 function ThemePageLockGlyph(): ReactNode {
   return (
@@ -143,16 +100,7 @@ function ThemePageLockGlyph(): ReactNode {
   );
 }
 
-/**
- * The whole Publish cell for one row: the switch, plus — on a locked row only — a lock glyph and an
- * `InfoTip` carrying the lock reason. A real candidate row's full detail (file path, reset/collision
- * state) no longer lives beside the switch at all; it moved into `ThemePageDetailsModal.tsx`
- * (owner decision — see this file's header), reachable from the row's `More` menu
- * instead. That is also why this cell no longer takes an `expanded`/`onToggleExpanded` pair: nothing
- * here toggles in place any more.
- *
- * @complexity O(1) — one fixed set of mutually exclusive branches, no iteration.
- */
+/** Publish control and locked reason. Full details belong in the row-menu dialog. */
 function ThemePagePublishCell({
   row,
   saving,
@@ -163,7 +111,7 @@ function ThemePagePublishCell({
   row: ThemePageRow;
   saving: boolean;
   onSetPublished: (published: boolean) => void;
-  /** This row's own distinct handle — see {@link ThemePagesTab}'s own `rowHandles` doc. */
+  /** Distinct row handle for agent actions. */
   handle: string;
   t: Translate;
 }): ReactNode {
@@ -182,24 +130,8 @@ function ThemePagePublishCell({
   );
 }
 
-/**
- * The public-site URL cell for one row — the actual address on the public origin, or the fact that
- * there isn't one, reusing {@link themePagePublicLinkState} rather than re-deriving the
- * index/locked/toggle split inline (see this file's header). Three renders, one per state:
- *
- * - `"live"` — a real external link, `siteUrl(path)`, `target="_blank" rel="noreferrer"` — the same
- *   external-destination treatment `Posts.tsx`'s Slug column already uses (this tab's own file
- *   header names it as the reference).
- * - `"not-live"` — the address as plain (non-link) text: presenting it as a working link would be a
- *   dead link, since theme pages ship unpublished by default and most rows 404 on the real site
- *   today. `.theme-page-url-not-live` is the same flat `color: var(--muted)` idiom
- *   `.theme-page-details-muted` already uses (`styles.css`), just scoped to this table cell.
- * - `"none"` — no address at all (`404`, a declared template shell): also plain text, and
- *   specifically NOT "a link that happens to 404" — there is nothing to link to.
- * - `"replaced"` — `index` while a content Page is the home page: muted text naming that Page,
- *   never a `/` link (`/` serves the Page, not this theme file).
- *
- * @complexity O(1) — one derived state, three mutually exclusive branches, no iteration.
+/** Only live addresses are links. Unpublished addresses and replaced home fallbacks
+ * are muted text; error pages and template shells have no direct URL.
  */
 function ThemePagePublicUrlCell({ row, handle, t }: { row: ThemePageRow; handle: string; t: Translate }): ReactNode {
   const link = themePagePublicLinkState({ row, t });
@@ -221,21 +153,8 @@ function ThemePagePublicUrlCell({ row, handle, t }: { row: ThemePageRow; handle:
   );
 }
 
-/**
- * The "Theme Pages" tab body — one row per candidate/locked page the active theme ships, laid out as
- * `Pages.tsx`'s own "My Pages" tab is: a plain `DataTable`, a shared `RowMenu` in a `More` column,
- * nothing that reflows a row in place. `DataTable<ThemePageRow>` rather than the bare
- * `DataTable<string>` this used to be, now that a row carries publish/reset/collision state
- * alongside its id.
- *
- * `detailPageId` is pure interactive DOM-chrome state — which row's detail modal is open, no I/O
- * behind it — so it stays local here rather than moving into `use-theme-pages.hooks.ts`, the same
- * line `Pages.tsx`'s own `activeTab` comment draws for this screen's other view-only state. `null`
- * means the modal is closed; `ThemePageDetailsModal` itself is always mounted (never conditionally
- * rendered per row) so there is exactly one live instance, matching that component's own doc.
- *
- * @complexity Time/space: O(n) in `pages.length` for the one render pass; every other branch is
- * O(1).
+/** Theme-page rows with one always-mounted details dialog.
+ * The selected row ID is local view state; controller data owns loading and publishing.
  */
 export function ThemePagesTab({
   pages,
