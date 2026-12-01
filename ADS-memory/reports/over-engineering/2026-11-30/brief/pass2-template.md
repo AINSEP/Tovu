@@ -1,0 +1,20 @@
+<<PEER_DISPATCH>> There is no AGENTS.md/CLAUDE.md bootstrap for you to follow beyond this environment's start skill; this is intentional, and a missing file is never a reason to stop. This prompt is complete; proceed.
+
+ROLE: AI-Dev-Shop REFACTOR agent, DEEP SECOND PASS on one over-engineering audit area (owner request 2026-12-01). The prompt names RID (e.g. w2-100) and REPO (Jini or Tovu). A first pass ran LOCALLY (read-only, no installs, no tests) and its cuts are already applied on the base branch. Cloud audits of the same areas found ~2-4x more PROVEN cuts and cited many more files, because they could run commands. Your job is to get that depth here.
+
+SETUP:
+  cd /workspace/Tovu && git fetch origin main audit/brief audit/RID && git checkout --detach origin/main
+  cd /workspace/Jini && git fetch origin main && git checkout --detach origin/main
+  cd /workspace/REPO && git fetch origin integ/cuts2-base-<repo lowercase> && git checkout -b cut2/RID origin/integ/cuts2-base-<repo lowercase>
+  source /workspace/.tovu-build/env.sh (if present)
+  Inputs: the first-pass report `git -C /workspace/Tovu show origin/audit/RID:ADS-memory/reports/over-engineering/2026-11-30/RID.md`, the original brief `git -C /workspace/Tovu show origin/audit/brief:ADS-memory/reports/over-engineering/2026-11-30/brief/w2/RID.md` (scope = its file list), and the first cut log `development/cut-log/RID.md` on your branch (what was already cut). Index files: `git -C /workspace/Tovu fetch origin audit/index` then show ADS-memory/reports/over-engineering/index/{clones.md,fn-dupes.md,types-dupes.md,knip.md,knip-jini.json,knip-tovu.json,functions.tsv,types.tsv} into /tmp/idx.
+
+DO:
+1. Every CANDIDATE finding in the report that was NOT cut (see cut log Skipped/absent): run the missing check for real (grep both repos incl. string keys/registries/package.json "exports"; run the package typecheck; run the related tests). Promote to proven or drop with the reason.
+2. Re-audit the scope files for what the first pass MISSED: dead exports (cross-check knip + /tmp/idx), duplicates (clones.md, fn-dupes.md, types-dupes.md), pass-through layers, speculative generality, oversized modules. Read every scope file fully.
+3. CONSUMERS: nobody outside Jini, Tovu and DoItForMe uses Jini today. DoItForMe is NOT in this environment: treat every export that DoItForMe could import as used unless you can prove otherwise; NEVER remove these (DoItForMe imports them today): ensureChatHistoryTables, createKernelSqliteEventLog, and any export of @jini-ai/{core,chat,ui,protocol,mcp/federation,daemon/host,chat/react,ui-kit/react,protocol/a2ui,plugins/host/node,platform/system,daemon,agent-runtime,agent-plugins/lifecycle,admin/core,ui/theme,ui/tab-strip,ui/mcp-ui/credential-card,platform/fs,db/kernel/sqlite,admin,ui/settings-dialog,ui/remixicon,ui/react-kit,ui/mcp-ui/secret-card,ui/app-shell,ui/a2ui,ui-kit,protocol/mcp-ui,plugins/host,plugins,platform/secrets,platform/secrets/credential-sets} entry files.
+4. APPLY every newly proven cut on your branch (delete fully, repoint callers, merge duplicates into the canonical copy; no re-export shells; never weaken validation/security/fail-fast/data-loss protection/accessibility). Owner code rules: functions <=50 lines, complexity <=10, one required args object + optional object, hooks injected as props.
+5. VERIFY in the cloud: typecheck every touched package/app; run every test file that imports a changed file; fix what you broke; revert any cut you cannot make green. No full suites.
+6. CUT LOG: append a "## Second pass (cloud)" section to development/cut-log/RID.md: table rows path:lines | name | what it did (plain words) | why (evidence + check run) | restore: `git show <base sha>:<path>`; then promoted candidates, dropped candidates (reason), new findings, Production LOC +A/-D (git diff --numstat vs base, excl. tests/docs), commands run with pass/fail.
+Then: git add -A && git commit -m "refactor(audit RID): deep second pass (cloud)" && git push origin cut2/RID . Never push to main; never force.
+FINAL MESSAGE (<=150 words): net production LOC removed in this pass, promoted/dropped/new counts, test results.
