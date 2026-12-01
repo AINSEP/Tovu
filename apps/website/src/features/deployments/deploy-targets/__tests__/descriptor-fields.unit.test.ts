@@ -243,7 +243,7 @@ test("a source directory's targets load through loadDeployTargetRegistryFromSour
   const { mkdtemp, mkdir, writeFile, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const pathModule = await import("node:path");
-  const { loadDeployTargetRegistryFromSource } = await import("../registry.js");
+  const { loadDeployTargetRegistryFromSource } = await import("./source-registry.support.js");
   const root = await mkdtemp(pathModule.join(tmpdir(), "tovu-targets-source-"));
   try {
     await mkdir(pathModule.join(root, "targets"));

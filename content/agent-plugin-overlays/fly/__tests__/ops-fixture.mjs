@@ -3,7 +3,7 @@ import { InMemoryKeyring } from "../../../../apps/website/src/features/webhooks/
 import { InMemoryCustomCredentialSetRepo } from "../../../../apps/website/src/features/custom-credentials/repo.memory.ts";
 import { createCustomCredential } from "../../../../apps/website/src/features/custom-credentials/store.ts";
 import { InMemoryCredentialedRequestAuditLog } from "../../../../apps/website/src/features/custom-credentials/__tests__/credentialed-request-audit.support.ts";
-import { loadDeployOpsRegistryFromSource } from "../../../../apps/website/src/features/deployments/deploy-ops/registry.ts";
+import { loadDeployOpsRegistryFromSource } from "../../../../apps/website/src/features/deployments/deploy-ops/__tests__/source-registry.support.ts";
 import { agentPluginSourceDir } from "../../../../development/test-support/agent-plugin-source.mjs";
 
 // Moved from core's deploy-ops/__tests__/ops-fixture.ts with the tests that drive the generic runners
