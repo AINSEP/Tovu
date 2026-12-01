@@ -2,8 +2,7 @@
  * @file P11 ST-18a.T — the desktop Storage sheet's main-process side: inventory, confirmed sign-in
  * removal and OS Trash of dismissed site folders, over three NAMED channels.
  *
- * DARK: `main/index.ts` mounts this only through `main/boot/storage-sheet-binding.ts`, and only while
- * `STORAGE_SHEET_ENABLED` (contracts/storage-sheet.ts) is on — it is off, so nothing registers.
+ * Staged registrar with no production mount. The released desktop exposes no Storage channels.
  *
  * Authority rules (why this file looks the way it does):
  *  - Renderer payloads are `unknown`; the only thing a renderer may send is a main-issued opaque ID

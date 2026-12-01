@@ -21,7 +21,7 @@ export interface SiteBackendServer {
 }
 
 /** The per-launch inputs a site open reads (`main.ts`'s `SiteOpenCtx`). */
-export interface SiteBackendCtx {
+interface SiteBackendCtx {
   cliMode: CliMode;
   registryPath: string;
 }
@@ -88,210 +88,187 @@ export interface OpenSitesPort<TServer> {
   set(siteDir: string, entry: { server: TServer; siteDir: string }): unknown;
 }
 
-export interface SiteBackend<TServer extends SiteBackendServer> {
+interface SiteBackend<TServer extends SiteBackendServer> {
   authenticateSiteSession(required: { siteDir: string; server: TServer; partition: string }, optional?: {}): Promise<boolean>;
   startSiteBackend(required: { siteDir: string; ctx: SiteBackendCtx }, optional?: { port?: number }): Promise<{ server: TServer; partition: string }>;
-  openSiteServer(required: { siteDir: string; ctx: SiteBackendCtx }, optional?: { port?: number }): Promise<TServer>;
+  openSiteServer(required: { siteDir: string; ctx: SiteBackendCtx }, optional?: Record<string, never>): Promise<TServer>;
 }
 
-/**
- * Bind the site-open steps to their ports.
- * @returns `{ authenticateSiteSession, startSiteBackend, openSiteServer }`.
- * @complexity O(1).
- */
+/** Bind the live site-open operations to the same injected ports. @complexity O(1). */
 export function createSiteBackend<TServer extends SiteBackendServer>(
   { ports }: { ports: SiteBackendPorts<TServer> }, _optional = {},
 ): SiteBackend<TServer> {
-  /**
-   * Put this child's admin session into `partition`'s cookie jar by redeeming the single-use boot
-   * token it printed.
-   *
-   * Deliberately best-effort and silent-on-success. Every failure path — a child that minted no
-   * token, a token already spent, a route that refused — logs one line and returns, and the caller
-   * loads the admin anyway, where the ordinary login screen is waiting. That fallback is the design,
-   * not a gap: it must never turn "you have to type a password" into "the window is blank", and it
-   * must never fabricate a session.
-   *
-   * @returns whether the session was authenticated.
-   * @complexity O(1) — one loopback request.
-   */
-  const authenticateSiteSession = createSiteSessionAuthenticator(ports);
-
-  /** Spawn this site's child, or attach to a server a concurrent Web start won the race with.
-   *  `spawned: false` means the returned handle is attached: remember the open, but never claim it. */
-  const spawnSiteServer = createSiteServerSpawner(ports);
-
-  /** Record, arm, authenticate and subscribe a freshly spawned child. */
-  const adoptSpawnedServer = createSpawnedServerAdopter(ports, authenticateSiteSession);
-
-  /**
-   * Spawn (or reuse) `siteDir`'s own `tovu serve` and put a valid admin session in its cookie jar —
-   * every step both `openSiteWindow` (own-server mode, one `BrowserWindow` per site) and
-   * {@link openSiteServer} (sites-home mode, one embedded `<webview>` tab per site) need, and NOTHING
-   * either of them does with the result: this never touches `openSites`, a `BrowserWindow`, or a
-   * `<webview>` — callers own that bookkeeping, so a caller whose next step fails (`createWindow`,
-   * say) decides for itself how to unwind the server this just started.
-   *
-   * A site already authenticated from a previous launch keeps its session cookie in this
-   * `persist:`-prefixed partition (see `desktop-auth.ts`'s header, property 2) across app restarts.
-   * Minting and redeeming a fresh boot token here TOO was the defect: a brand-new 30-day session on
-   * every open, one per launch, none of them ever revoked — 713 live rows found in one site's own
-   * database. Skipping the mint when a session cookie is already present is what stops that
-   * accumulation at its source; ending the session on close (both callers' own cleanup) is the other
-   * half.
-   *
-   * @param optional.port pin this site's port (only ever passed for the startup call honoring
-   *   `TOVU_DESKTOP_PORT` — see `resolveStartupSiteDirs`); every other call self-allocates so two
-   *   sites opened in the same launch can never collide.
-   * @returns `{server, partition}` — `partition` is the exact Electron session-partition string the
-   *   caller's own `BrowserWindow`/`<webview>` must use, so the cookie this just seeded is visible to it.
-   * @complexity O(1) beyond `startTovuServer`'s own cost.
-   */
-  const startSiteBackend = createSiteBackendStarter(ports, spawnSiteServer, adoptSpawnedServer);
-
-  /**
-   * The sites home UI's counterpart to `openSiteWindow`: ensure `siteDir`'s own `tovu serve` is
-   * running and return its `server` handle, WITHOUT a `BrowserWindow`. The Projects screen embeds the
-   * result directly in a `<webview>` tab inside its one window instead (`App.tsx`'s
-   * `SiteWorkspace`, reading `port`/`partition` off the `SiteRecord` `project-ipc.ts`'s
-   * `handleStart` returns). Reused, not re-spawned, when already open — same as `openSiteWindow`.
-   *
-   * Nothing here ever closes what it opens. Unlike a `BrowserWindow`, a `<webview>` tab has no
-   * per-tab lifecycle event to hang a stop on: closing a tab is a renderer-only concern
-   * (`App.hooks.ts`'s `closeProjectTab`) and deliberately leaves the site running, the same way
-   * Tovu-Runner leaves a project running when its tab closes. `app.on("before-quit")` still
-   * stops every entry in `openSites` on quit, sites-home-opened or not, and `project-ipc.ts`'s
-   * `handleDelete` still stops one explicitly.
-   *
-   * Callers MUST run this through `serializer.run({ key: siteDir, fn: ... })`, same requirement as
-   * `openSiteWindow` and for the same reason.
-   *
-   * @returns the started (or reused) server handle.
-   * @complexity O(1) beyond `startSiteBackend`'s own cost.
-   */
-  const openSiteServer = createSiteServerOpener(ports, startSiteBackend);
-
-  return { authenticateSiteSession, startSiteBackend, openSiteServer };
-}
-
-function createSiteServerOpener<TServer extends SiteBackendServer>(ports: SiteBackendPorts<TServer>, startSiteBackend: ReturnType<typeof createSiteBackendStarter<TServer>>) {
-  return async function openSiteServer(
-    { siteDir, ctx }: { siteDir: string; ctx: SiteBackendCtx }, { port }: { port?: number } = {},
-  ): Promise<TServer> {
-    const already = ports.openSites.get(siteDir);
-    if (already) return already.server;
-    const { server } = await startSiteBackend({ siteDir, ctx }, { port });
-    ports.openSites.set(siteDir, { server, siteDir });
-    ports.syncThemePreview({ siteDir });
-    return server;
+  return {
+    authenticateSiteSession: (required, optional = {}) => authenticateSiteSession({ ...required, ports }, optional),
+    startSiteBackend: (required, optional = {}) => startSiteBackend({ ...required, ports }, optional),
+    openSiteServer: (required, optional = {}) => openSiteServer({ ...required, ports }, optional),
   };
 }
 
-function createSiteBackendStarter<TServer extends SiteBackendServer>(ports: SiteBackendPorts<TServer>, spawnSiteServer: ReturnType<typeof createSiteServerSpawner<TServer>>, adoptSpawnedServer: ReturnType<typeof createSpawnedServerAdopter<TServer>>) {
-  return async function startSiteBackend(
-    { siteDir, ctx }: { siteDir: string; ctx: SiteBackendCtx }, { port }: { port?: number } = {},
-  ): Promise<{ server: TServer; partition: string }> {
-    const partition = ports.partitionFor({ siteDir });
-    // Before attach or spawn: both paths seed/redeem the admin session in this partition.
-    await ports.acquirePartition({ siteDir });
-    const attached = ports.attachRunning({ siteDir });
-    if (attached) {
-      ports.rememberOpen({ siteDir });
-      return { server: attached, partition };
-    }
-    const { server, spawned } = await spawnSiteServer({ siteDir, ctx, port });
-    if (spawned) await adoptSpawnedServer({ siteDir, ctx, server, partition });
-    else ports.rememberOpen({ siteDir });
-    return { server, partition };
-  };
+/**
+ * The sites home UI's counterpart to `openSiteWindow`: ensure `siteDir`'s own `tovu serve` is
+ * running and return its `server` handle, WITHOUT a `BrowserWindow`. The Projects screen embeds the
+ * result directly in a `<webview>` tab inside its one window instead (`App.tsx`'s
+ * `SiteWorkspace`, reading `port`/`partition` off the `SiteRecord` `project-ipc.ts`'s
+ * `handleStart` returns). Reused, not re-spawned, when already open — same as `openSiteWindow`.
+ *
+ * Nothing here ever closes what it opens. Unlike a `BrowserWindow`, a `<webview>` tab has no
+ * per-tab lifecycle event to hang a stop on: closing a tab is a renderer-only concern
+ * (`App.hooks.ts`'s `closeProjectTab`) and deliberately leaves the site running, the same way
+ * Tovu-Runner leaves a project running when its tab closes. `app.on("before-quit")` still
+ * stops every entry in `openSites` on quit, sites-home-opened or not, and `project-ipc.ts`'s
+ * `handleDelete` still stops one explicitly.
+ *
+ * Callers MUST run this through `serializer.run({ key: siteDir, fn: ... })`, same requirement as
+ * `openSiteWindow` and for the same reason.
+ *
+ * @returns the started (or reused) server handle.
+ * @complexity O(1) beyond `startSiteBackend`'s own cost.
+ */
+async function openSiteServer<TServer extends SiteBackendServer>(
+  { siteDir, ctx, ports }: { siteDir: string; ctx: SiteBackendCtx; ports: SiteBackendPorts<TServer> }, _optional: Record<string, never> = {},
+): Promise<TServer> {
+  const already = ports.openSites.get(siteDir);
+  if (already) return already.server;
+  const { server } = await startSiteBackend({ siteDir, ctx, ports });
+  ports.openSites.set(siteDir, { server, siteDir });
+  ports.syncThemePreview({ siteDir });
+  return server;
 }
 
-function createSpawnedServerAdopter<TServer extends SiteBackendServer>(ports: SiteBackendPorts<TServer>, authenticateSiteSession: ReturnType<typeof createSiteSessionAuthenticator<TServer>>) {
-  return async function adoptSpawnedServer({ siteDir, ctx, server, partition }: { siteDir: string; ctx: SiteBackendCtx; server: TServer; partition: string }, _optional = {}): Promise<void> {
+/**
+ * Spawn (or reuse) `siteDir`'s own `tovu serve` and put a valid admin session in its cookie jar —
+ * every step both `openSiteWindow` (own-server mode, one `BrowserWindow` per site) and
+ * {@link openSiteServer} (sites-home mode, one embedded `<webview>` tab per site) need, and NOTHING
+ * either of them does with the result: this never touches `openSites`, a `BrowserWindow`, or a
+ * `<webview>` — callers own that bookkeeping, so a caller whose next step fails (`createWindow`,
+ * say) decides for itself how to unwind the server this just started.
+ *
+ * A site already authenticated from a previous launch keeps its session cookie in this
+ * `persist:`-prefixed partition (see `desktop-auth.ts`'s header, property 2) across app restarts.
+ * Minting and redeeming a fresh boot token here TOO was the defect: a brand-new 30-day session on
+ * every open, one per launch, none of them ever revoked — 713 live rows found in one site's own
+ * database. Skipping the mint when a session cookie is already present is what stops that
+ * accumulation at its source; ending the session on close (both callers' own cleanup) is the other
+ * half.
+ *
+ * @param optional.port pin this site's port (only ever passed for the startup call honoring
+ *   `TOVU_DESKTOP_PORT` — see `resolveStartupSiteDirs`); every other call self-allocates so two
+ *   sites opened in the same launch can never collide.
+ * @returns `{server, partition}` — `partition` is the exact Electron session-partition string the
+ *   caller's own `BrowserWindow`/`<webview>` must use, so the cookie this just seeded is visible to it.
+ * @complexity O(1) beyond `startTovuServer`'s own cost.
+ */
+async function startSiteBackend<TServer extends SiteBackendServer>(
+  { siteDir, ctx, ports }: { siteDir: string; ctx: SiteBackendCtx; ports: SiteBackendPorts<TServer> }, { port }: { port?: number } = {},
+): Promise<{ server: TServer; partition: string }> {
+  const partition = ports.partitionFor({ siteDir });
+  // Before attach or spawn: both paths seed/redeem the admin session in this partition.
+  await ports.acquirePartition({ siteDir });
+  const attached = ports.attachRunning({ siteDir });
+  if (attached) {
     ports.rememberOpen({ siteDir });
-    ports.recordSiteOpened({ registryPath: ctx.registryPath, row: {
-      siteDir, port: server.port, workspaceId: server.workspaceId, pid: server.pid, updatedAt: ports.now(),
-    } });
-    if (server.ownerSignInCapability) {
-      ports.armOwnerSignIn({ partition, adminUrl: server.adminUrl, capability: server.ownerSignInCapability });
-    }
-    // Awaited before returning, so the cookie is already in the jar when the caller's window/guest
-    // makes its first navigation — a session applied after the page had loaded would still show the
-    // login form until a reload. The decision itself lives in `desktop-auth.ts` so it can be tested
-    // against fakes; this file only supplies the per-site inputs and the redeem it owns.
-    await ports.ensureSession({
-      partition, adminUrl: server.adminUrl,
-      redeem: () => authenticateSiteSession({ siteDir, server, partition }),
+    return { server: attached, partition };
+  }
+  const { server, spawned } = await spawnSiteServer({ siteDir, ctx, port, ports });
+  if (spawned) await adoptSpawnedServer({ siteDir, ctx, server, partition, ports });
+  else ports.rememberOpen({ siteDir });
+  return { server, partition };
+}
+
+async function adoptSpawnedServer<TServer extends SiteBackendServer>({ siteDir, ctx, server, partition, ports }: { siteDir: string; ctx: SiteBackendCtx; server: TServer; partition: string; ports: SiteBackendPorts<TServer> }, _optional = {}): Promise<void> {
+  ports.rememberOpen({ siteDir });
+  ports.recordSiteOpened({ registryPath: ctx.registryPath, row: {
+    siteDir, port: server.port, workspaceId: server.workspaceId, pid: server.pid, updatedAt: ports.now(),
+  } });
+  if (server.ownerSignInCapability) {
+    ports.armOwnerSignIn({ partition, adminUrl: server.adminUrl, capability: server.ownerSignInCapability });
+  }
+  // Awaited before returning, so the cookie is already in the jar when the caller's window/guest
+  // makes its first navigation — a session applied after the page had loaded would still show the
+  // login form until a reload. The decision itself lives in `desktop-auth.ts` so it can be tested
+  // against fakes; this file only supplies the per-site inputs and the redeem it owns.
+  await ports.ensureSession({
+    partition, adminUrl: server.adminUrl,
+    redeem: () => authenticateSiteSession({ siteDir, server, partition, ports }),
+  });
+  ports.connectDesktopMcp?.({ server });
+}
+
+async function spawnSiteServer<TServer extends SiteBackendServer>({ siteDir, ctx, port, ports }: { siteDir: string; ctx: SiteBackendCtx; port: number | undefined; ports: SiteBackendPorts<TServer> }, _optional = {}): Promise<{ server: TServer; spawned: boolean }> {
+  // ALWAYS emitted (DS-01). `emitBootToken` is what makes `server.bootToken` non-null below — see
+  // `desktop-auth.ts`'s header for why this replaced a shell-minted, shell-stored password
+  // entirely. It used to be `!alreadyAuthenticated`, decided from the cookie jar BEFORE this spawn,
+  // and that ordering is the defect: it is a spawn argument, so there is no server to ask yet, and
+  // a wrong guess could never be revised: no token had been minted, so a cookie the server no
+  // longer honoured dropped the operator onto a login form for a password this shell never issued
+  // (it passes no `desktopCredential` — the shell now seeds a random `TOVU_ADMIN_PASSWORD` into
+  // every spawn it makes, LAN-bind plan 2026-09-23 Slice 3, `buildCliEnv` in `tovu-server.ts` — never
+  // shown to the operator anywhere, and never a password they could type in even if they wanted to).
+  // An unnecessary token is inert (single-use, process-scoped, never
+  // written to disk); an unnecessary REDEEM is the 30-day-session pile-up, and that is what
+  // `ensureSiteSession` still keeps conditional.
+
+  // Resolved per site-start rather than once at boot: a developer routinely starts `npm run dev`
+  // after the shell is already open, and a boot-time answer would stay "no Vite" for the rest of
+  // the session. Yields `null` when packaged and when nothing is listening, in which case the child
+  // serves `apps/admin/dist` exactly as before — see `admin-dev-proxy.ts` for why this is probed
+  // rather than set optimistically.
+  const adminDevProxyUrl = await ports.resolveAdminDevProxyUrl();
+  const captureBridge = await ports.startCaptureBridge();
+  let desktopMcpEnv: Record<string, string> | undefined;
+  try { desktopMcpEnv = await ports.desktopMcpEnv?.(); }
+  catch (error) { ports.warn({ message: `tovu-desktop: desktop tools listener unavailable; retrying automatically. Cause: ${describeErrorForLog({ err: error })}` }); }
+  let server: TServer;
+  try {
+    server = await ports.startServer({
+      siteDir, cliMode: ctx.cliMode, port, emitBootToken: true, adminDevProxyUrl,
+      ...(ports.agentService ? { agentService: ports.agentService } : {}),
+      ...(desktopMcpEnv === undefined ? {} : { desktopMcpEnv }),
+      nodeToolchainEnv: { ...ports.baseToolchainEnv, ...captureBridge.env, TOVU_RUNNING_APP: "Desktop" },
     });
-    ports.connectDesktopMcp?.({ server });
-  };
+  } catch (error) {
+    captureBridge.close();
+    // A simultaneous Web start can win between our preflight and the child's database claim.
+    const attached = ports.attachRunning({ siteDir });
+    if (attached) return { server: attached, spawned: false };
+    throw error;
+  }
+  server.onExit({ listener: () => captureBridge.close() });
+  return { server, spawned: true };
 }
 
-function createSiteServerSpawner<TServer extends SiteBackendServer>(ports: SiteBackendPorts<TServer>) {
-  return async function spawnSiteServer({ siteDir, ctx, port }: { siteDir: string; ctx: SiteBackendCtx; port: number | undefined }, _optional = {}): Promise<{ server: TServer; spawned: boolean }> {
-    // ALWAYS emitted (DS-01). `emitBootToken` is what makes `server.bootToken` non-null below — see
-    // `desktop-auth.ts`'s header for why this replaced a shell-minted, shell-stored password
-    // entirely. It used to be `!alreadyAuthenticated`, decided from the cookie jar BEFORE this spawn,
-    // and that ordering is the defect: it is a spawn argument, so there is no server to ask yet, and
-    // a wrong guess could never be revised: no token had been minted, so a cookie the server no
-    // longer honoured dropped the operator onto a login form for a password this shell never issued
-    // (it passes no `desktopCredential` — the shell now seeds a random `TOVU_ADMIN_PASSWORD` into
-    // every spawn it makes, LAN-bind plan 2026-09-23 Slice 3, `buildCliEnv` in `tovu-server.ts` — never
-    // shown to the operator anywhere, and never a password they could type in even if they wanted to).
-    // An unnecessary token is inert (single-use, process-scoped, never
-    // written to disk); an unnecessary REDEEM is the 30-day-session pile-up, and that is what
-    // `ensureSiteSession` still keeps conditional.
-
-    // Resolved per site-start rather than once at boot: a developer routinely starts `npm run dev`
-    // after the shell is already open, and a boot-time answer would stay "no Vite" for the rest of
-    // the session. Yields `null` when packaged and when nothing is listening, in which case the child
-    // serves `apps/admin/dist` exactly as before — see `admin-dev-proxy.ts` for why this is probed
-    // rather than set optimistically.
-    const adminDevProxyUrl = await ports.resolveAdminDevProxyUrl();
-    const captureBridge = await ports.startCaptureBridge();
-    let desktopMcpEnv: Record<string, string> | undefined;
-    try { desktopMcpEnv = await ports.desktopMcpEnv?.(); }
-    catch (error) { ports.warn({ message: `tovu-desktop: desktop tools listener unavailable; retrying automatically. Cause: ${describeErrorForLog({ err: error })}` }); }
-    let server: TServer;
-    try {
-      server = await ports.startServer({
-        siteDir, cliMode: ctx.cliMode, port, emitBootToken: true, adminDevProxyUrl,
-        ...(ports.agentService ? { agentService: ports.agentService } : {}),
-        ...(desktopMcpEnv === undefined ? {} : { desktopMcpEnv }),
-        nodeToolchainEnv: { ...ports.baseToolchainEnv, ...captureBridge.env, TOVU_RUNNING_APP: "Desktop" },
-      });
-    } catch (error) {
-      captureBridge.close();
-      // A simultaneous Web start can win between our preflight and the child's database claim.
-      const attached = ports.attachRunning({ siteDir });
-      if (attached) return { server: attached, spawned: false };
-      throw error;
-    }
-    server.onExit({ listener: () => captureBridge.close() });
-    return { server, spawned: true };
-  };
-}
-
-function createSiteSessionAuthenticator<TServer extends SiteBackendServer>(ports: SiteBackendPorts<TServer>) {
-  return async function authenticateSiteSession(
-    { siteDir, server, partition }: { siteDir: string; server: TServer; partition: string }, _opts = {},
-  ): Promise<boolean> {
-    if (typeof server.bootToken !== "string" || server.bootToken.length === 0) {
-      ports.log({ message: `tovu desktop: ${siteDir} reported no boot token — the admin will ask for a login.` });
-      return false;
-    }
-    let result;
-    try {
-      result = await ports.redeemBootSession({ partition, adminUrl: server.adminUrl, bootToken: server.bootToken });
-    } catch (error) {
-      // `assertLoopbackAdminUrl` throwing is a wiring bug, not an auth outcome — something handed
-      // this a non-loopback origin, which must be loud rather than swallowed.
-      ports.error({ message: `tovu desktop: desktop sign-in refused for ${siteDir}: ${(error as Error).message}` });
-      return false;
-    }
-    if (!result.ok) {
-      ports.log({ message: `tovu desktop: desktop sign-in did not apply to ${siteDir} (${result.reason}) — the admin will ask for a login.` });
-    }
-    return result.ok;
-  };
+/**
+ * Put this child's admin session into `partition`'s cookie jar by redeeming the single-use boot
+ * token it printed.
+ *
+ * Deliberately best-effort and silent-on-success. Every failure path — a child that minted no
+ * token, a token already spent, a route that refused — logs one line and returns, and the caller
+ * loads the admin anyway, where the ordinary login screen is waiting. That fallback is the design,
+ * not a gap: it must never turn "you have to type a password" into "the window is blank", and it
+ * must never fabricate a session.
+ *
+ * @returns whether the session was authenticated.
+ * @complexity O(1) — one loopback request.
+ */
+async function authenticateSiteSession<TServer extends SiteBackendServer>(
+  { siteDir, server, partition, ports }: { siteDir: string; server: TServer; partition: string; ports: SiteBackendPorts<TServer> }, _opts = {},
+): Promise<boolean> {
+  if (typeof server.bootToken !== "string" || server.bootToken.length === 0) {
+    ports.log({ message: `tovu desktop: ${siteDir} reported no boot token — the admin will ask for a login.` });
+    return false;
+  }
+  let result;
+  try {
+    result = await ports.redeemBootSession({ partition, adminUrl: server.adminUrl, bootToken: server.bootToken });
+  } catch (error) {
+    // `assertLoopbackAdminUrl` throwing is a wiring bug, not an auth outcome — something handed
+    // this a non-loopback origin, which must be loud rather than swallowed.
+    ports.error({ message: `tovu desktop: desktop sign-in refused for ${siteDir}: ${(error as Error).message}` });
+    return false;
+  }
+  if (!result.ok) {
+    ports.log({ message: `tovu desktop: desktop sign-in did not apply to ${siteDir} (${result.reason}) — the admin will ask for a login.` });
+  }
+  return result.ok;
 }

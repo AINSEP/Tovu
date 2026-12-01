@@ -20,7 +20,7 @@ interface OwnerStorePorts {
 }
 interface OwnerStoreEvent { senderFrame: { url: string; parent: unknown } | null }
 type Serialize = <T>(required: { work: () => Promise<T> }, options?: {}) => Promise<T>;
-export interface OwnerStoreController {
+interface OwnerStoreController {
   execute: (input: { action: OwnerStoreAction; input: unknown }, options?: {}) => Promise<OwnerStoreReply>;
 }
 

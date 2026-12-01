@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { MenuItemConstructorOptions } from "electron";
+import { writeMaximumLiveSiteViews } from "../../site-view-preference.ts";
 import { desktopCopy } from "../../desktop-i18n.ts";
 import type { ProductTelemetryPreference } from "../../product-telemetry-preference.ts";
 import {
@@ -34,6 +35,7 @@ function menuHarness(options: {
     preferencePath: "/ud/desktop-preferences.json",
     product: { launch, consentChanged: (saved) => calls.push(`changed:${saved.crashes}/${saved.usage}`) },
     setAutomaticUpdates: ({ enabled }) => calls.push(`automatic:${enabled}`),
+    setMaximumLiveSiteViews: () => {},
     showErrorBox: ({ title, content }) => errors.push([title, content]),
   }, {
     readAutomatic: ({ preferencePath }) => { calls.push(`readAutomatic:${preferencePath}`); return automatic; },
@@ -73,6 +75,7 @@ test("a failed update-preference save shows the localized error with the failure
     const menu = desktopSettingsMenu({
       locale: "en-US", preferencePath: "/p", product: { launch: undefined, consentChanged() {} },
       setAutomaticUpdates: () => { throw thrown; },
+      setMaximumLiveSiteViews: () => {},
       showErrorBox: ({ title, content }) => errors.push([title, content]),
     }, { readAutomatic: () => true });
     const item = { checked: false };
@@ -116,7 +119,7 @@ test("the default ports read and write the real preferences file", () => {
     const changed: ProductTelemetryPreference[] = [];
     const menu = desktopSettingsMenu({ locale: "en-US", preferencePath,
       product: { launch: {}, consentChanged: (saved) => changed.push(saved) },
-      setAutomaticUpdates() {}, showErrorBox: () => assert.fail("no error expected") });
+      setAutomaticUpdates() {}, setMaximumLiveSiteViews: input => { writeMaximumLiveSiteViews({ preferencePath, ...input }); }, showErrorBox: () => assert.fail("no error expected") });
     assert.equal(menu.submenu[0]!.checked, false);
     (menu.submenu[1] as Clickable).click({ checked: true });
     assert.equal(changed[0]!.crashes, true);
@@ -212,6 +215,7 @@ test("Loaded sites writes the chosen capacity in the right profile and reports e
   const required = {
     locale: "en-US", preferencePath, product: { launch: null, consentChanged() {} },
     setAutomaticUpdates() {},
+    setMaximumLiveSiteViews: (input: { maximumLiveSiteViews: number }) => { writeMaximumLiveSiteViews({ preferencePath, ...input }); },
     showErrorBox: (input: { title: string; content: string }) => errors.push(input),
   };
   const radios = (menu: ReturnType<typeof desktopSettingsMenu>) => {

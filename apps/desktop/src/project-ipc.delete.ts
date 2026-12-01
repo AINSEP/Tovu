@@ -18,7 +18,7 @@ import { type ErasedRetirementCandidate } from "@jini-ai/desktop-host/electron/p
  *
  * @complexity O(n) in foreign row count.
  */
-export function foreignServerMessage({ siteDir, foreign }: { siteDir: string; foreign: Array<{ pid: number }> }, _options = {}): string {
+function foreignServerMessage({ siteDir, foreign }: { siteDir: string; foreign: Array<{ pid: number }> }, _options = {}): string {
   const pids = foreign.map((row) => row.pid).join(", ");
   return (
     `Another copy of Tovu still has this site open (process ${pids}). Close that window first. ` +
@@ -32,7 +32,7 @@ export function foreignServerMessage({ siteDir, foreign }: { siteDir: string; fo
  *
  * @complexity O(n) in unreadable path count.
  */
-export function unreadableRegistryMessage({ unreadable }: { unreadable: string[] }, _options = {}): string {
+function unreadableRegistryMessage({ unreadable }: { unreadable: string[] }, _options = {}): string {
   return `Could not read ${unreadable.join(", ")}, so Tovu cannot tell whether another copy of Tovu still has this site open. Nothing was deleted. Restart Tovu and try again.`;
 }
 
@@ -154,17 +154,10 @@ async function deleteProject({ id, deps }: { id: string; deps: Pick<ProjectIpcDe
   // card, and a kept card must reopen with its cache (and sign-in) exactly as it was. The untrack arm
   // keeps the folder, which the operator may add straight back (`handleLocate`/`handleAddSite` do not
   // take this serializer key), so a trim there could race the re-added card's own partition.
-  if (erasesFiles) await retireErasedSite({ id, deps });
-}
-
-/** {@link deleteProject}'s erase-arm tail, after untracking: drop the shared-catalog row, then the cache.
- * @complexity O(1) beyond the catalog write and the port's own clear.
- */
-async function retireErasedSite(
-  { id, deps }: { id: string; deps: Pick<ProjectIpcDeps, "sharedSites" | "trimRetiredSiteCache" | "warn"> }, _options = {},
-): Promise<void> {
-  removeFromSharedCatalog({ id, sharedSites: deps.sharedSites });
-  await trimRetiredCache({ id, deps });
+  if (erasesFiles) {
+    removeFromSharedCatalog({ id, sharedSites: deps.sharedSites });
+    await trimRetiredCache({ id, deps });
+  }
 }
 
 /** {@link deleteProject}'s cache retirement. The removal already completed, so a cache failure is a

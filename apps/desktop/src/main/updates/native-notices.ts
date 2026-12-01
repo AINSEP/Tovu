@@ -6,13 +6,11 @@
  */
 import {
   explainOthersOpen as explainOthersOpenWith,
-  othersOpenOptions,
   promptUpdateReady as promptUpdateReadyWith,
   showNativeNotice,
-  updateReadyPromptOptions,
 } from "@jini-ai/desktop-host/electron/updates";
 import type {
-  NativeDialogPort, NativeMessageBoxOptions, OthersOpenCopy, UpdateNotice, UpdateReadyPromptCopy, WindowListPort,
+  NativeDialogPort, OthersOpenCopy, UpdateNotice, UpdateReadyPromptCopy, WindowListPort,
 } from "@jini-ai/desktop-host/electron/updates";
 
 const updateReadyCopy: UpdateReadyPromptCopy = {
@@ -26,16 +24,6 @@ const othersOpenCopy: OthersOpenCopy = {
   message: "Close the other copies of Tovu first",
   detail: ({ count }) => `${count} other ${count === 1 ? "copy is" : "copies are"} open. The update installs when the last one quits.`,
 };
-
-/** "Update ready": Restart is button 0, Escape/close lands on Later. */
-export function updateReadyDialog({ version }: { version: string }, _optionalArgs = {}): NativeMessageBoxOptions {
-  return updateReadyPromptOptions({ copy: updateReadyCopy, version });
-}
-
-/** Restart to update was chosen while other copies of the app are open. */
-export function othersOpenDialog({ count }: { count: number }, _optionalArgs = {}): NativeMessageBoxOptions {
-  return othersOpenOptions({ copy: othersOpenCopy, count });
-}
 
 /** One native message box: the update check's notices and the legacy shared-key import notice. */
 export function showDesktopNotice<W>({ dialog, windows, notice }: {

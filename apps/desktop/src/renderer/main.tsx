@@ -12,8 +12,6 @@ import { ChatSurfacesProvider } from '@jini-ai/chat/react';
 import { chatSurfaces } from './jini-surfaces.js';
 import { App } from './App.js';
 import { installShellErrorReporting } from './product-telemetry.js';
-import { storageSheetSlot } from './storage-sheet-slot.js';
-import { STORAGE_SHEET_ENABLED, type StorageSheetBridge } from '../contracts/storage-sheet.js';
 // Before `app.css`, whose `.sites-settings-dialog` rules override it. Imported here rather than in
 // `SitesFolders.tsx` so that module stays loadable (and testable) outside Vite.
 import '@jini-ai/ui/tabbed-dialog.css';
@@ -22,8 +20,6 @@ import './app.css';
 import './SharedKeys.css';
 
 installShellErrorReporting({ target: window });
-// P11 ST-18a.T: undefined while STORAGE_SHEET_ENABLED is off, so the sites home shows no Storage entry.
-const storageSheet = storageSheetSlot({ enabled: STORAGE_SHEET_ENABLED, bridge: (window as { tovuStorageSheet?: StorageSheetBridge }).tovuStorageSheet });
 mountRenderer({
   document,
   createRoot,
@@ -31,7 +27,7 @@ mountRenderer({
     <StrictMode>
       <UiKitProvider kit={uiKit}>
         <ChatSurfacesProvider surfaces={chatSurfaces}>
-          <App sitesSettings={{ storageSheet }} />
+          <App />
         </ChatSurfacesProvider>
         <TooltipLayer />
       </UiKitProvider>

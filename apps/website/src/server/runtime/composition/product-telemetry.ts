@@ -40,7 +40,7 @@ const INSTALL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 const KEEP_ROOTS = [INSTALL_ROOT, redactTovuLocalText({ text: INSTALL_ROOT })];
 
 /** Parse the existing desktop preference key; malformed values never grant consent. O(1). */
-function consentOf({ value }: { value: unknown }, _options = {}): ProductConsent {
+export function consentOf({ value }: { value: unknown }, _options = {}): ProductConsent {
   const record = (value as { productTelemetry?: Partial<ProductConsent> } | null)?.productTelemetry;
   return { crashes: record?.crashes === true, usage: record?.usage === true,
     installationId: typeof record?.installationId === 'string' ? record.installationId : null };

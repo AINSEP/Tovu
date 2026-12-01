@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { createProductConsentReader, readProductTelemetryPreference, writeProductTelemetryPreference,
+import { createProductConsentReader } from '../../website/src/server/runtime/composition/product-telemetry.ts';
+import { readProductTelemetryPreference, writeProductTelemetryPreference,
   offerProductTelemetryConsent, productTelemetryMenu, PRODUCT_CONSENT_DIALOG } from './product-telemetry-preference.ts';
 
 const OFF = { crashes: false, usage: false, installationId: null, decidedAt: null };

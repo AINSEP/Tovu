@@ -124,7 +124,6 @@ test("quit waits for owned runtime disposal even without sites and disposes once
     lastWindowQuit: { onQuitStarted: () => { quitNotifications++; } },
     stopSiteLifecycle: () => { lifecycleStops++; },
     siteDiscovery: { abortAll: () => {} },
-    disposeDesktopRoutines: () => {},
     quitPhase: "idle", openSites: new Map(),
     pendingTeardowns: createShutdownTracker({}), decideBeforeQuit,
     desktopChatHost: hostBoot.promise, disposeDesktopAgentRuntime,
@@ -135,7 +134,7 @@ test("quit waits for owned runtime disposal even without sites and disposes once
     stopRunningImports: async () => { shutdownOrder.push("imports"); importStops++; },
     desktopAgentService: { shutdown: () => { shutdownOrder.push("agent-service"); agentShutdowns++; return agentShutdown; } },
     siteThemePreviews: { dispose: () => { shutdownOrder.push("previews"); } },
-    finalQuitHeldForUpdate: () => false,
+    desktopUpdater: { finalQuitHeldForUpdate: () => false },
     QUIT_DEADLINE_MS: 30_000,
     setTimeout: () => ({ unref: () => {} }), clearTimeout: () => {},
     app: {

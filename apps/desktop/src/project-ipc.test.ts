@@ -20,7 +20,7 @@ import { handleCreate, planNewSiteDir, handleTokenSignInPlugins } from "./projec
 import { handleDelete } from "./project-ipc.delete.ts";
 import { sitePartition } from "./desktop-auth.ts";
 import { NO_RETIREMENT } from "./site-retirement.ts";
-import { handleOpenExternal, handleStart, handleStop, handleGetPreview } from "./project-ipc.server.ts";
+import { handleOpenExternal, handleStart, handleStop } from "./project-ipc.server.ts";
 import { handleRename } from "./project-ipc.rename.ts";
 import { createChildTransitions } from "@jini-ai/sidecar/supervisor";
 import type { ProjectIpcDeps } from "./project-ipc.types.ts";
@@ -296,10 +296,16 @@ test("buildSiteRecord surfaces whatever version deps.readPreviewVersion reports,
   assert.deepEqual(seen, ["/sites/a", "/sites/b"]);
 });
 
-test("handleGetPreview delegates straight to deps.readPreviewDataUrl, keyed by the id it was given", () => {
+test("preview IPC reads cached bytes on demand, keyed by the id it was given", async () => {
   const deps = baseDeps({ readPreviewDataUrl: ({ id }: { id: string }) => (id === "/sites/a" ? "data:image/png;base64,AA==" : null) });
-  assert.equal(handleGetPreview({ id: "/sites/a", deps }), "data:image/png;base64,AA==");
-  assert.equal(handleGetPreview({ id: "/sites/unknown", deps }), null);
+  const registered = new Map<string, Parameters<ProjectIpcDeps['ipcMain']['handle']>[1]>();
+  const lifecycle = registerSiteIpcHandlers({ ...deps, ipcMain: {
+    handle: (channel, handler) => { registered.set(channel, handler); },
+  } } as ProjectIpcDeps, { schedule: () => () => {} });
+  const preview = registered.get(SITE_IPC_CHANNELS.preview)!;
+  assert.equal(await preview({}, "/sites/a"), "data:image/png;base64,AA==");
+  assert.equal(await preview({}, "/sites/unknown"), null);
+  lifecycle.dispose();
 });
 
 test("a crashed project is reported stopped, with a statusDetail saying why", async () => {
@@ -2882,43 +2888,6 @@ test("handleImportArchive gives a second import with the same name its own displ
     readSiteName: () => "same" };
   const two = await handleImportArchive({ pick: true }, second as never) as { displayName: string };
   assert.notEqual(one.displayName, two.displayName);
-});
-
-test("routines: Stop records the session withdrawal before the asynchronous stop is queued", async () => {
-  const order: string[] = [];
-  const deps = baseDeps({
-    routineWithdrawals: { withdraw: ({ siteDir }: { siteDir: string }) => { order.push(`withdraw ${siteDir}`); } },
-  });
-  const queue = deps.serializer;
-  deps.serializer = { ...queue, run: (input: Parameters<typeof queue.run>[0]) => { order.push("queued"); return queue.run(input); } } as typeof queue;
-  trackSite({ beforeAddedRows: () => {}, projectsPath: deps.projectsPath, siteDir: "/sites/a" });
-  deps.openSites.set("/sites/a", { server: { port: 4321, stop: async () => { order.push("drain"); } } });
-  await handleStop({ id: "/sites/a", deps });
-  assert.deepEqual(order, ["withdraw /sites/a", "queued", "drain"]);
-});
-
-test("withdrawn site stays stopped this session: a routine background start queued behind the Stop re-checks inside the site's key", async () => {
-  const { startRoutineSiteInBackground } = await import("./project-ipc.server.ts");
-  const { createRoutineWithdrawals } = await import("./main/boot/routine-sites.ts");
-  const serializer = createKeyedSerializer({});
-  const routineWithdrawals = createRoutineWithdrawals();
-  const opened: string[] = [];
-  let release!: () => void;
-  // Another operation already holds the site's key (the Stop's own queued work, or an open in flight).
-  const held = serializer.run({ key: "/sites/a", fn: () => new Promise<void>((resolve) => { release = resolve; }) });
-  const deps = { serializer, ctx: {}, openSites: new Map(), routineWithdrawals,
-    openSiteServer: async ({ siteDir }: { siteDir: string }) => { opened.push(siteDir); } };
-  // routine-sites.ts's own pre-checks already passed; the background start is now queued on the key.
-  const start = startRoutineSiteInBackground({ siteDir: "/sites/a", deps: deps as never });
-  routineWithdrawals.withdraw({ siteDir: "/sites/a" });
-  await new Promise((resolve) => setImmediate(resolve));
-  release();
-  await held;
-  assert.equal(await start, false);
-  assert.deepEqual(opened, []);
-  // A site that was never withdrawn starts through the same key.
-  assert.equal(await startRoutineSiteInBackground({ siteDir: "/sites/b", deps: deps as never }), true);
-  assert.deepEqual(opened, ["/sites/b"]);
 });
 
 test("an exit during adoption retries after the in-flight manual start finishes, even if adoption rejects", async (t) => {

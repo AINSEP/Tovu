@@ -8,17 +8,13 @@ import type { MenuItemConstructorOptions } from "electron";
 import { refreshCheckboxesByLabel } from "@jini-ai/desktop-host/electron/preferences";
 import type { ApplicationMenuPort } from "@jini-ai/desktop-host/electron/preferences";
 import { automaticUpdatesMenu, readAutomaticUpdates } from "../../desktop-update-preference.ts";
-import { maximumLiveSiteViewsMenu, readMaximumLiveSiteViews, writeMaximumLiveSiteViews } from "../../site-view-preference.ts";
+import { maximumLiveSiteViewsMenu, readMaximumLiveSiteViews } from "../../site-view-preference.ts";
 import { desktopCopy } from "../../desktop-i18n.ts";
-import { productTelemetryMenu, readProductTelemetryPreference, writeProductTelemetryPreference } from "../../product-telemetry-preference.ts";
+import { CRASHES_LABEL, USAGE_LABEL, productTelemetryMenu, readProductTelemetryPreference, writeProductTelemetryPreference } from "../../product-telemetry-preference.ts";
 import type { ProductTelemetryPreference } from "../../product-telemetry-preference.ts";
 
 /** Shown when a sharing choice cannot be persisted; the same words the first-run dialog uses. */
 export const SHARING_SAVE_ERROR = "Your sharing choice could not be saved. No choice was changed.";
-
-/** The checkbox labels `product-telemetry-preference.ts`'s `productTelemetryMenu` builds. */
-const CRASHES_LABEL = "Send crash reports to Tovu";
-const USAGE_LABEL = "Send usage statistics to Tovu";
 
 /** The durable desktop preferences file (automatic updates, product sharing) in Electron's userData. */
 export function desktopPreferencesPath({ userData }: { userData: string }, _optionalArgs = {}): string {
@@ -26,7 +22,7 @@ export function desktopPreferencesPath({ userData }: { userData: string }, _opti
 }
 
 /** The booted product telemetry's slice the menu reads; `launch` is unset when nothing booted. */
-export interface ProductMenuSource {
+interface ProductMenuSource {
   launch: unknown;
   consentChanged(preference: ProductTelemetryPreference): void;
 }
@@ -41,7 +37,7 @@ export function desktopSettingsMenu({ locale, preferencePath, product, setAutoma
   preferencePath: string;
   product: ProductMenuSource;
   setAutomaticUpdates: (args: { enabled: boolean }) => void;
-  setMaximumLiveSiteViews?: (args: { maximumLiveSiteViews: number }) => void;
+  setMaximumLiveSiteViews: (args: { maximumLiveSiteViews: number }) => void;
   showErrorBox: (required: { title: string; content: string }) => void;
 }, {
   readAutomatic = readAutomaticUpdates,
@@ -70,7 +66,7 @@ export function desktopSettingsMenu({ locale, preferencePath, product, setAutoma
   }));
   submenu.push(maximumLiveSiteViewsMenu({
     maximumLiveSiteViews: readViewMaximum({ preferencePath }),
-    setMaximum: setMaximumLiveSiteViews ?? (input => writeMaximumLiveSiteViews({ preferencePath, ...input })),
+    setMaximum: setMaximumLiveSiteViews,
     onError: ({ error }) => showErrorBox({ title: 'Tovu', content: error instanceof Error ? error.message : String(error) }),
   }));
   return { label: settings.label, submenu };
