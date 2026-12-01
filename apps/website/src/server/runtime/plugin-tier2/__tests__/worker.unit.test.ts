@@ -49,14 +49,26 @@ test("startIfWorker() does nothing on the main thread and runs main() inside a w
   });
 });
 
-test("main() posts the call's reply using the injected importer", async () => {
+test("main() posts the probe and filter replies using the injected importer", async () => {
   const { posted, parentPort } = port();
   const request: Tier2Request = { kind: "probe", plugin: { ...plugin, entryPath: "/x.js" } };
+  const importModule = async () => ({ default: definePlugin({ setup: (sdk) => sdk.addFilter(
+    HOOK_CONTENT_ENTRY_BEFORE_SAVE, (entry) => ({ title: entry.title.toUpperCase() }),
+  ) }) });
   await main(
     { workerData: request, parentPort },
-    { importModule: async () => ({ default: definePlugin({ setup: (sdk) => sdk.addFilter(HOOK_CONTENT_ENTRY_BEFORE_SAVE, () => ({})) }) }) },
+    { importModule },
   );
   assert.deepEqual(posted, [{ ok: true, kind: "probe", hooks: [HOOK_CONTENT_ENTRY_BEFORE_SAVE] }]);
+  await main({ workerData: {
+    kind: "beforeSave", plugin: request.plugin,
+    entry: { id: "e-filter", workspaceId: "ws", title: "Mixed case", slug: "mixed-case", status: "draft", bodyJson: {}, ext: {} },
+    ctx: { pluginId: "t2", workspaceId: "ws" },
+  } satisfies Tier2Request, parentPort }, { importModule });
+  assert.deepEqual(posted, [
+    { ok: true, kind: "probe", hooks: [HOOK_CONTENT_ENTRY_BEFORE_SAVE] },
+    { ok: true, kind: "beforeSave", patch: { title: "MIXED CASE" } },
+  ]);
 });
 
 test("main() without an importer resolves both SDK specifiers to the same module outside the repo and runs its filter", async () => {

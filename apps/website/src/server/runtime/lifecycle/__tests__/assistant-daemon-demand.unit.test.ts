@@ -193,3 +193,32 @@ test("an aborted demand cannot spawn after its asynchronous readiness prerequisi
   assert.equal(spawns, 1);
   child.emit("exit", 88, null);
 });
+
+test("a pre-aborted demand preserves its reason and performs no boot, port refresh or spawn", async t => {
+  t.after(() => shutdownAssistantDaemon());
+  const events: string[] = [];
+  // Above every OS pid limit: shutdown's group signal must fall back to this child port.
+  const pid = 987_654_376;
+  const child = Object.assign(new EventEmitter(), { pid, kill: (signal?: NodeJS.Signals): boolean => {
+    events.push(`kill:${signal}`); child.emit("exit", 0, signal); return true;
+  } });
+  startAssistantDaemon({ workspaceId: "pre-abort-site", siteDir: "/unused" }, {
+    parentIpc: false, registerProcessSignalHandlers: false,
+    beforeStart: async () => { events.push("eligible"); },
+    refreshPort: async () => { events.push("refresh"); },
+    readDiscovery: async () => { events.push("discover"); return { pid, url: "http://127.0.0.1:4513" }; },
+    spawnDaemonProcess: () => { events.push("spawn"); return child; },
+  });
+  const abort = new AbortController();
+  const reason = new Error("caller left before demand");
+  abort.abort(reason);
+  await assert.rejects(ensureAssistantDaemonReady({}, { signal: abort.signal }), error => error === reason);
+  assert.deepEqual(events, []);
+  assert.equal(lifecycle.isAssistantDaemonReady(), false);
+  await ensureAssistantDaemonReady({}, {});
+  assert.deepEqual(events, ["eligible", "refresh", "spawn", "discover"]);
+  assert.equal(lifecycle.isAssistantDaemonReady(), true);
+  await shutdownAssistantDaemon();
+  assert.deepEqual(events, ["eligible", "refresh", "spawn", "discover", "kill:SIGTERM"]);
+  assert.equal(lifecycle.isAssistantDaemonReady(), false);
+});

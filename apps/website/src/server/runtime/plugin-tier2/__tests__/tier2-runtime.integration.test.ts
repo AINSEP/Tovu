@@ -153,6 +153,27 @@ test("built-in tier-2: the worker gets an explicit minimal env, never the server
   }
 });
 
+test("built-in tier-2: a fresh runtime reattaches an enabled plugin from the shared activation repository", async () => {
+  const repo = new InMemoryPluginActivationRepo();
+  const importedInProcess: string[] = [];
+  const source = builtInSource("tier2-echo", importedInProcess);
+  const enabled = await enabledRuntime(source, SUCCESS_TIMEOUT_MS, repo);
+  assert.equal(enabled.repo, repo);
+  const rebooted = composePluginRuntime({
+    workspaceId: WORKSPACE, clock: clock(), activationRepo: repo, sources: [source],
+    tier2CallRunner: createTier2WorkerRunner({}, { timeoutMs: SUCCESS_TIMEOUT_MS }),
+  });
+  assert.deepEqual(await rebooted.beforeSaveHook(draft("Before boot")), {});
+  await rebooted.attachEnabledPluginsAtBoot();
+  assert.deepEqual(await rebooted.beforeSaveHook(draft("After boot")), {
+    "tier2-echo": { seenSlug: "draft-slug", titleLength: 10 },
+  });
+  assert.deepEqual(importedInProcess, [], "boot attachment must also run only in workers");
+  const activation = await repo.getActivation({ workspaceId: WORKSPACE, pluginId: "tier2-echo" });
+  assert.ok(activation);
+  assert.equal(activation.enabled, true);
+});
+
 test("site tier-2: refused at enable and never attached at boot, even integrity-pinned", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "tovu-tier2-site-"));
   try {
