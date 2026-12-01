@@ -5,6 +5,16 @@ import type {
 } from "@jini-ai/core/contracts/site/cms-assistant";
 import type { AdminExecutionCredential, AdminExecutionCredentialPatch, AdminExecutionDetectedAgent, PublicAssistantSettings, SiteAssistantCredential, SiteAssistantCredentialPatch } from "@jini-ai/core/contracts/site/api-ai-assistant-api-types";
 
+/** Shared wire fields for the two probes; only the connection test requires a model. */
+interface ExecutionProbeInput {
+  protocol: string;
+  baseUrl: string;
+  apiKey: string;
+  apiVersion?: string;
+  useStoredCredential?: boolean;
+  useAdminStoredCredential?: boolean;
+}
+
 /** The admin API calls of the ai-assistant feature. */
 export const aiAssistantApi = {
   // "Execution mode" tab (`@jini-ai/ui`'s `ExecutionTab`) — Local CLI detection + BYOK connection
@@ -22,26 +32,11 @@ export const aiAssistantApi = {
   //
   // Two flags, never one. Each is opt-in per request and never implicit, so neither screen can fall
   // through to the other's key — see `stored-credential-probe.ts`'s header on the server.
-  testExecutionConnection: (input: {
-    protocol: string;
-    baseUrl: string;
-    apiKey: string;
-    model: string;
-    apiVersion?: string;
-    useStoredCredential?: boolean;
-    useAdminStoredCredential?: boolean;
-  }) =>
+  testExecutionConnection: (input: ExecutionProbeInput & { model: string }) =>
     authenticatedAdminRequest<AssistantProbeVerdictDto>({ method: "POST", path: `/workspaces/${WORKSPACE_ID}/assistant/execution/test-connection`, body: input }),
   testExecutionAgent: (input: { agentId: string; model?: string }) =>
     authenticatedAdminRequest<AssistantProbeVerdictDto>({ method: "POST", path: `/workspaces/${WORKSPACE_ID}/assistant/execution/test-agent`, body: input }),
-  listExecutionModels: (input: {
-    protocol: string;
-    baseUrl: string;
-    apiKey: string;
-    apiVersion?: string;
-    useStoredCredential?: boolean;
-    useAdminStoredCredential?: boolean;
-  }) =>
+  listExecutionModels: (input: ExecutionProbeInput) =>
     authenticatedAdminRequest<AssistantListModelsResponseDto>({ method: "POST", path: `/workspaces/${WORKSPACE_ID}/assistant/execution/models`, body: input }),
 
   // AI Assistant — the visitor-facing assistant's master switch. Same `{ data }` envelope and same

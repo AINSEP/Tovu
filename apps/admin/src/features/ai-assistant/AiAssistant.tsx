@@ -137,77 +137,25 @@ function RoadmapChecklist({ t }: { t: (key: string) => string }) {
   );
 }
 
-/**
- * Execution mode for the ADMIN's own assistant — the Local CLI / BYOK segmented control and the
- * detected-CLI grid, mounted here directly under {@link AdminAssistantSwitch}.
- *
- * ## Copied, not moved
- *
- * `features/settings/SettingsUi.tsx`'s "Execution mode" tab still exists and still renders the same
- * `ExecutionTab` against the same ledger namespace. This is a second mount of one component over one
- * store, not a fork and not a relocation: both screens read and write `core.execution`, so a change
- * made here is visible there and vice versa. That is the intended behaviour — the setting has one
- * home in the ledger and two places an operator might look for it — but it does mean the two mounts
- * cannot be allowed to drift in their props. If one gains a prop that changes what gets stored, the
- * other needs it too.
- *
- * ## Why this belongs on the Admin tab
- *
- * This is the tab about the assistant in THIS admin, and execution mode is the single setting that
- * decides what actually answers it: a CLI detected on the Tovu server, or a BYOK key held in this
- * browser. The switch above only shows and hides the panel. Everything that determines whether the
- * panel can do anything is here.
- *
- * ## The port, and the one thing it must not do
- *
- * `createExecutionPort({ useAdminStoredCredential: true })` — the same call `SettingsUi.tsx` makes.
- * The `useStoredCredential: true` opt-in that {@link VisitorCredentialForm} passes must never appear
- * here: that flag makes the probe routes fall back to the SITE's server-side visitor credential, and
- * this screen is about the admin's own key. Opting in would silently test a different key than the
- * one this tab configures.
- *
- * `useAdminStoredCredential` is the correct flag for that same key, which is server-side and
- * write-only since 2026-08-05 — so the field this screen renders is legitimately empty and the
- * probes had nothing to send. It is what makes the Model field a live picker here instead of the
- * free-text box it fell back to. See `lib/execution-settings.ts`'s comments on both options for the
- * full reasoning. State lives in `hooks/use-admin-execution-mode.hooks.ts`.
- */
+/** Both admin screens mount the core.execution ledger independently.
+ * Probes opt into the admin's server credential; the visitor credential belongs to a separate port. */
 interface AdminExecutionModeProps {
   useAdminLocaleHook: typeof useAdminLocale;
   useTovuSettingsExecutionHook: typeof useTovuSettingsExecution;
   useExecutionPolicy: typeof useTovuExecutionPolicy;
   useAdminExecutionModeHook: typeof useAdminExecutionMode;
-  /**
-   * Dependency injection seam for tests — same convention as `useAdminExecutionModeHook` above, and
-   * the same seam `SettingsUi.tsx`'s own `useAdminExecutionCredentialHook` prop opens over the SAME
-   * shared hook. Was an inline `useWiredAdminExecutionCredential({...})` call in the body until this
-   * pass; the two mounts must stay consistent (see this component's own "must never disagree" doc
-   * above), so both convert together rather than one seaming ahead of the other.
-   */
   useAdminExecutionCredentialHook: typeof useWiredAdminExecutionCredential;
   /** `AiAssistant`'s own `t` — see {@link AdminAssistantSwitchProps.t}'s doc (`@jini-ai/admin`). */
   t?: (key: string) => string;
 }
 
-/**
- * Resolves `t` to the English-passthrough default when a caller passes none — same
- * `??`-avoidance idiom `MenuEditor.tsx`'s `orEmpty`/`AssistantDock.tsx`'s/`App.tsx`'s resolver
- * groups use (2026-08-14, DI migration sweep's complexity follow-up): ESLint's
- * cyclomatic-complexity rule counts a default parameter value inside a function's OWN body as one
- * of that function's own branches — a call out to a separately-scoped resolver does not. Shared by
- * `AdminExecutionMode` and `VisitorCredentialKeyFooter` below, since both use the identical
- * `(key: string) => key` fallback.
- */
+/** Both credential footers and execution settings allow an English-only direct mount. */
 function resolveT({ override }: { override: ((key: string) => string) | undefined }, _options: Record<string, never> = {}): (key: string) => string {
   return override ?? ((key: string) => key);
 }
 /** Exported (unlike `AdminAssistantSwitch`) so `AdminExecutionMode.unit.test.tsx` can drive its two
  *  DI seams directly, the same way `VisitorCredentialForm` is exported for its own test file. */
 export function AdminExecutionMode(props: AdminExecutionModeProps) {
-  // No `AdminExecutionModeProps = {}` default on the parameter itself (2026-08-14, same reasoning
-  // as `App.tsx`'s own removal): every real call site is JSX, which always constructs an actual
-  // props object — `{}` when no attributes are given, never `undefined` — and every field on
-  // `AdminExecutionModeProps` is optional, so `{}` still satisfies the type.
   const useAdminExecutionModeHook = props.useAdminExecutionModeHook;
   const useAdminExecutionCredentialHook = props.useAdminExecutionCredentialHook;
   const t = resolveT({ override: props.t });
@@ -527,19 +475,7 @@ export function VisitorCredentialForm({
     runTestConnection,
   } = useVisitorCredentialFormHook();
 
-  /**
-   * The provider picker — ONE native `<select>` labelled "Provider", with "Protocols" and
-   * "Gateways" optgroups (owner, 2026-10-09). It replaced a chip row: six chips spread across the
-   * page for a choice made once. A native select is keyboard- and screen-reader-complete for free.
-   *
-   * Picking an option runs the same `selectPreset` the chips ran (via the hook's
-   * `selectPresetById`), so autosave and field population are identical. See
-   * `@jini-ai/admin/screens/assistant-settings/use-visitor-credential-form.hooks`'s `selectPreset` for the
-   * non-obvious snapshotting behaviour behind switching providers, and that package's
-   * `visitor-credential-form.rules`'s `configuredPresetIds` for what an
-   * option's "(configured)" suffix — the chips' filled dot — actually claims. The default (saved
-   * provider, else Anthropic) is decided in the hook and `rules.ts`, not here.
-   */
+  // The native provider select uses the controller's saved/default choice and snapshot rules.
   const providerSelectId = useId();
   const apiKeyPlaceholder = useStoredCredentialHintHook({ stored, storedKeyIsForOtherEndpoint, storedCredentialHint, useAdminLocale: useAdminLocaleHook });
 
@@ -553,7 +489,7 @@ export function VisitorCredentialForm({
       <section className="jini-settings-section jini-settings-byok">
         <div className="visitor-inline-field">
           <label htmlFor={providerSelectId}>{t("Provider")}</label>
-          <select id={providerSelectId} className="jini-input visitor-compact-select" value={visitorPresetId(preset)}
+          <select id={providerSelectId} className="jini-input visitor-compact-select" value={preset?.id ?? ""}
             onChange={(event) => selectPresetById({ presetId: event.target.value })}
             {...agentHandle({ handle: "ai-assistant-visitor-provider" }, { role: "field", label: "Visitor assistant provider" })}>
             {preset ? null : <option value="" disabled>{t("Custom endpoint")}</option>}
@@ -702,32 +638,14 @@ export function AiAssistant(props: AiAssistantProps) {
   const { settings, loadError, saveError, saving, setPublicEnabled, setWidget } = props.useAiAssistantHook();
   const { activeTabId, onTabChange } = props.useAiAssistantTabHook({ tabId });
 
-  /**
-   * The one `useWiredAdminLocale()` call for this whole screen — every subcomponent below (
-   * `AdminAssistantSwitch`, `AdminExecutionMode`, `RoadmapChecklist`, `VisitorCredentialForm`, and
-   * that last one's own `VisitorCredentialKeyFooter`) takes the resulting `t` as a prop rather than
-   * calling the hook itself, so switching the Language setting re-fetches once here, not once per
-   * subcomponent — same "take `t` as a prop" shape `features/settings/SettingsUi.tsx`'s own
-   * `AboutPanel({ t })` uses, for the same reason (a component that isn't a descendant of the
-   * `I18nProvider` mounted below can't call that package's own `useT()`).
-   */
+  // Bind page copy here; the nested provider also translates the shared form and shell.
   const locale = props.useWiredAdminLocaleHook();
   const t = createAiAssistantTranslator({ locale });
 
   if (loadError) return <div className="notice error">{loadError}</div>;
   if (!settings) return <div className="notice">{t("Loading AI assistant settings…")}</div>;
 
-  /**
-   * Two tabs, split by WHOSE assistant each one configures — not by kind of control.
-   *
-   * Grouping by kind (all switches on one tab, all credentials on another) was the obvious
-   * alternative and is wrong here: the whole defect this screen is being restructured to fix is that
-   * an operator could not tell the visitor assistant and the admin assistant apart, so a layout that
-   * interleaves them would preserve exactly the confusion the copy is spending words undoing. The
-   * public on/off switch and the site's key belong together because they are two halves of one
-   * question ("can visitors use this, and with what"), and the roadmap sits with them because every
-   * gap it lists — cost caps, live spend — is about visitor traffic, not about the admin dock.
-   */
+  // Visitor and admin credentials stay on separate tabs; planned controls have their own disclosure.
   const tabs: SettingsDialogTab[] = [
     {
       id: "visitor",
@@ -849,9 +767,4 @@ export function AiAssistant(props: AiAssistantProps) {
       </I18nProvider>
     </div>
   );
-}
-
-/** An unrecognized saved endpoint keeps the select on its custom-endpoint placeholder. */
-function visitorPresetId(preset: VisitorCredentialFormController["preset"]): string {
-  return preset?.id ?? "";
 }
