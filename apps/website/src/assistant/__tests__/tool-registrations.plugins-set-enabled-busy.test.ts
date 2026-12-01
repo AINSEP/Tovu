@@ -1,5 +1,4 @@
 import { bundledAgentPluginsDir } from "#src/server/runtime/composition/site-paths";
-import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { testSiteLayoutContext, deferredTestAgentPluginLayout } from "#src/__tests__/fixtures/site-layout-context";
 import assert from "node:assert/strict";
@@ -102,10 +101,10 @@ async function withInstalledAgentPlugin<T>(fn: (workspaceRoot: string) => Promis
         ),
         fileEntry(`skills/${AGENT_PLUGIN_ID}/SKILL.md`, `---\nname: ${AGENT_PLUGIN_ID}\ndescription: test\n---\n\nguidance\n`),
       ]),
-      layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }),
+      layout: resolveAgentPluginLayout({ siteDir: dir }),
       workspaceId: WORKSPACE_ID,
     });
-    return await fn(resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }).forWorkspace({ workspaceId: WORKSPACE_ID }).root);
+    return await fn(resolveAgentPluginLayout({ siteDir: dir }).forWorkspace({ workspaceId: WORKSPACE_ID }).root);
   } finally {
     behavior = realFsp.open;
     if (previous === undefined) delete process.env.TOVU_AGENT_PLUGINS_DIR;

@@ -192,7 +192,7 @@ test("every wired Forms registration publishes its catalog entry's inputSchema a
     // Not a coverage gap: `deriveContentReadRegistrations` runs the IDENTICAL
     // `buildDomainRegistrations` gate against its OWN catalog at construction time, and this
     // file could not have built its registrations at all had that thrown.
-    if (id === "content_read.form_definition" || id === "content_read.collection_content_type") continue;
+    if (id === "content_read.form_definition") continue;
     assert.ok(registration.descriptor.inputSchema, `${id} must publish an inputSchema`);
     // A batchable tool publishes its catalog entry plus the shared `items` field.
     const catalog = { ...registration.descriptor, inputSchema: catalogEntry(id).inputSchema, description: catalogEntry(id).description };
@@ -212,14 +212,16 @@ test("requiresConfirmation is unset on every wired Forms tool — setting it wit
 
 test("a rejected fields payload returns the tool's own schema plus an explicit non-retryable instruction", async () => {
   const { deps } = fakeRouteDeps();
-  const error = await wired("forms_create_definition", deps)
-    .handler(executionContext({ name: "Contact", slug: "contact", fields: [{ id: "when", label: "When", type: "unsupported-field-type", required: false }] }))
-    .then(() => null, (e: unknown) => e as Error);
-
-  assert.ok(error, "an out-of-vocabulary field type must reject");
-  assert.match(error.message, /will not resolve on retry without an input change/);
-  assert.match(error.message, /"additionalProperties":false/, "the published schema must travel with the failure");
-  assert.match(error.message, /"textarea"/, "the schema in the message must actually list the accepted field types");
+  await assert.rejects(
+    () => wired("forms_create_definition", deps).handler(executionContext({ name: "Contact", slug: "contact", fields: [{ id: "when", label: "When", type: "unsupported-field-type", required: false }] })),
+    (error: unknown) => {
+      assert.ok(error instanceof ToolInputError, "an out-of-vocabulary field type must reject as tool input");
+      assert.match(error.message, /will not resolve on retry without an input change/);
+      assert.match(error.message, /"additionalProperties":false/, "the published schema must travel with the failure");
+      assert.match(error.message, /"textarea"/, "the schema in the message must actually list the accepted field types");
+      return true;
+    },
+  );
 });
 
 test("the immutable slug is not accepted as an update input — the schema forbids it and the domain ignores it", async () => {
@@ -308,7 +310,7 @@ test("the real Forms catalog and tool-registrations' independent classification 
     // Not a coverage gap: `deriveContentReadRegistrations` runs the IDENTICAL
     // `buildDomainRegistrations` gate against its OWN catalog at construction time, and this
     // file could not have built its registrations at all had that thrown.
-    if (id === "content_read.form_definition" || id === "content_read.collection_content_type") continue;
+    if (id === "content_read.form_definition") continue;
     assert.doesNotThrow(() => assertRiskMetadataIsWirable({ toolId: id, catalogEntry: catalogEntry(id) }, { contributions: contributions }));
   }
 });
@@ -328,7 +330,7 @@ test("no wired Forms tool carries a confirmation-requiring actor-class rule", ()
     // Not a coverage gap: `deriveContentReadRegistrations` runs the IDENTICAL
     // `buildDomainRegistrations` gate against its OWN catalog at construction time, and this
     // file could not have built its registrations at all had that thrown.
-    if (id === "content_read.form_definition" || id === "content_read.collection_content_type") continue;
+    if (id === "content_read.form_definition") continue;
     assert.notEqual(catalogEntry(id).actorClassRule, "confirmer-must-equal-own-delegatedBy");
   }
 });

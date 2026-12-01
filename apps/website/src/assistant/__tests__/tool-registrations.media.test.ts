@@ -17,7 +17,7 @@ import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { ToolExecutionContext, ToolRegistration } from "@jini-ai/core";
+import { ToolInputError, type ToolExecutionContext, type ToolRegistration } from "@jini-ai/core";
 
 import { ForbiddenError } from "@jini-ai/cms/core";
 import {
@@ -195,12 +195,6 @@ test("every wired Media registration publishes its catalog entry's inputSchema a
   const { deps } = fakeRouteDeps();
   // Compare the source catalog before the host read-id projection; contracts.test.ts checks that projection.
   for (const [id, registration] of mediaRegistrations(deps, undefined, false)) {
-    // A `content_read.*` card's catalog entry lives in assistant/content-read-tool.ts, not this
-    // domain's own static catalog, so `catalogEntry(id)` has nothing to cross-check it against.
-    // Not a coverage gap: `deriveContentReadRegistrations` runs the IDENTICAL
-    // `buildDomainRegistrations` gate against its OWN catalog at construction time, and this
-    // file could not have built its registrations at all had that thrown.
-    if (id === "content_read.media_asset") continue;
     assert.ok(registration.descriptor.inputSchema, `${id} must publish an inputSchema`);
     // A212: the media build appends the large-upload routing sentence to `media_upload_asset` before
     // the batch pass — applied here with the same real helper and copy, in the same order.
@@ -221,14 +215,16 @@ test("requiresConfirmation is unset on every wired Media tool", () => {
 
 test("an out-of-vocabulary content type is rejected with the schema attached for retry", async () => {
   const { deps } = fakeRouteDeps();
-  const error = await wired("media_upload_asset", deps)
-    .handler(executionContext({ filename: "unsupported.pdf", contentType: "application/pdf", dataBase64: ONE_PIXEL_PNG_BASE64 }))
-    .then(() => null, (e: unknown) => e as Error);
-
-  assert.ok(error, "an out-of-allowlist content type must reject");
-  assert.match(error.message, /not allowed for upload/);
-  assert.match(error.message, /will not resolve on retry without an input change/);
-  assert.ok(error.message.includes(JSON.stringify(catalogEntry("media_upload_asset").inputSchema)), "the upload schema must travel with this rejection too");
+  await assert.rejects(
+    () => wired("media_upload_asset", deps).handler(executionContext({ filename: "unsupported.pdf", contentType: "application/pdf", dataBase64: ONE_PIXEL_PNG_BASE64 })),
+    (error: unknown) => {
+      assert.ok(error instanceof ToolInputError, "an out-of-allowlist content type must reject as tool input");
+      assert.match(error.message, /not allowed for upload/);
+      assert.match(error.message, /will not resolve on retry without an input change/);
+      assert.ok(error.message.includes(JSON.stringify(catalogEntry("media_upload_asset").inputSchema)), "the upload schema must travel with this rejection too");
+      return true;
+    },
+  );
 });
 
 test("base64 that decodes to zero bytes is rejected as an empty upload, with the schema attached for retry", async () => {
@@ -239,14 +235,16 @@ test("base64 that decodes to zero bytes is rejected as an empty upload, with the
   // decode itself, which mirrors `server/routes/admin/media/upload.ts`'s identical shape but is
   // unreachable on this runtime — same as that route, not a gap this task introduced.
   const { deps } = fakeRouteDeps();
-  const error = await wired("media_upload_asset", deps)
-    .handler(executionContext({ filename: "a.png", contentType: "image/png", dataBase64: "!!!!!!!!" }))
-    .then(() => null, (e: unknown) => e as Error);
-
-  assert.ok(error, "zero decoded bytes must reject");
-  assert.match(error.message, /uploaded file is empty/);
-  assert.match(error.message, /will not resolve on retry without an input change/);
-  assert.match(error.message, /"additionalProperties":false/, "the published schema must travel with the failure");
+  await assert.rejects(
+    () => wired("media_upload_asset", deps).handler(executionContext({ filename: "a.png", contentType: "image/png", dataBase64: "!!!!!!!!" })),
+    (error: unknown) => {
+      assert.ok(error instanceof ToolInputError, "zero decoded bytes must reject as tool input");
+      assert.match(error.message, /uploaded file is empty/);
+      assert.match(error.message, /will not resolve on retry without an input change/);
+      assert.match(error.message, /"additionalProperties":false/, "the published schema must travel with the failure");
+      return true;
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -504,25 +502,22 @@ test("every wired Media tool has a known input fixture and expected permission �
 });
 
 for (const toolId of Object.keys(TOOL_INPUTS)) {
-  test(`${toolId}: calls authorize() with the catalog's declared permission and the run's principal`, async (t) => {
-    // `media_trash_asset` is excluded from this "exactly one evaluation" check. The original reason
-    // (2026-09-08: it raised a confirmation dialog and threw with no `emitSurface`) is gone since
-    // 6eac86229 (2026-10-01) removed that dialog. The reason that remains: Tovu's Trash shim
-    // (`features/media/tool-registrations.ts` `buildMediaTrashHandler`) checks `media.delete` and the
-    // package handler it wraps checks again ("Both permission checks ... remain"), so it evaluates
-    // twice by design. The denied-principal case below still covers it.
-    if (toolId === "media_trash_asset") {
-      t.skip("authorized twice by design (Trash shim + package handler) — see comment");
-      return;
-    }
-
-    const { deps, authorizeCalls } = fakeRouteDeps();
+  test(`${toolId}: calls authorize() with the catalog's declared permission and the run's principal`, async () => {
+    const { deps, authorizeCalls, mediaRepo } = fakeRouteDeps();
     const { id } = await seedAsset(deps);
     authorizeCalls.length = 0;
 
     await wired(toolId, deps).handler(executionContext(TOOL_INPUTS[toolId](id)));
 
-    assert.equal(authorizeCalls.length, 1, "exactly one authorization evaluation");
+    // Reversible Trash uses both the host gate and the package gate.
+    const evaluations = toolId === "media_trash_asset" ? 2 : 1;
+    assert.equal(authorizeCalls.length, evaluations);
+    for (const call of authorizeCalls) {
+      assert.equal(call.principalId, PRINCIPAL_ID);
+      assert.equal(call.permission, EXPECTED_PERMISSIONS[toolId]);
+      assert.equal(call.workspaceId, WORKSPACE_ID);
+      assert.equal(call.entityType, "media");
+    }
     assert.equal(authorizeCalls[0].principalId, PRINCIPAL_ID);
     // A `content_read.*` card is catalogued in assistant/content-read-tool.ts, not this
     // domain's own static catalog, so this cross-check has nothing to resolve for it. The
@@ -533,6 +528,9 @@ for (const toolId of Object.keys(TOOL_INPUTS)) {
     assert.equal(authorizeCalls[0].permission, EXPECTED_PERMISSIONS[toolId]);
     assert.equal(authorizeCalls[0].workspaceId, WORKSPACE_ID);
     assert.equal(authorizeCalls[0].entityType, "media");
+    if (toolId === "media_trash_asset") {
+      assert.equal((await mediaRepo.findById({ workspaceId: WORKSPACE_ID, id }))?.status, "trashed");
+    }
   });
 
   test(`${toolId}: a denied principal is rejected and NOTHING is written`, async () => {

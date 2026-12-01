@@ -180,13 +180,15 @@ test("requiresConfirmation is unset on every wired Menus tool", () => {
 
 test("an invalid slug is rejected with the schema attached for retry", async () => {
   const { deps } = fakeRouteDeps();
-  const error = await wired("menus_create_menu", deps)
-    .handler(executionContext({ title: "Bad Slug", slug: "Not A Slug!" }))
-    .then(() => null, (e: unknown) => e as Error);
-
-  assert.ok(error, "an invalid slug must reject");
-  assert.match(error.message, /will not resolve on retry without an input change/);
-  assert.match(error.message, /"pattern":"\^\[a-z0-9-\]\+\$"/, "the published schema must travel with the failure");
+  await assert.rejects(
+    () => wired("menus_create_menu", deps).handler(executionContext({ title: "Bad Slug", slug: "Not A Slug!" })),
+    (error: unknown) => {
+      assert.ok(error instanceof ToolInputError, "an invalid slug must reject as tool input");
+      assert.match(error.message, /will not resolve on retry without an input change/);
+      assert.match(error.message, /"pattern":"\^\[a-z0-9-\]\+\$"/, "the published schema must travel with the failure");
+      return true;
+    },
+  );
 });
 
 test("a duplicate slug on update is refused, distinctly from a validation-shaped error", async () => {

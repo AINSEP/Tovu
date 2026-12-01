@@ -501,6 +501,20 @@ test("newsletter_resend_confirmation: unknown subscription writes no token or ma
   assert.deepEqual(sentMail, []);
 });
 
+test("newsletter_resend_confirmation: a missing subscriber contact is hidden and creates no token or mail", async () => {
+  const { deps, newsletterSubscriptionRepo, newsletterConfirmationTokenRepo, sentMail } = fakeRouteDeps();
+  const subscription = seedSubscription({ id: "orphaned-contact", subscriberId: "missing-contact" });
+  await newsletterSubscriptionRepo.save(subscription);
+
+  assert.deepEqual(await resendDirectly(deps, subscription.id), { delivered: true, mailDeliveryAvailable: true });
+
+  assert.deepEqual(await newsletterConfirmationTokenRepo.findUnconsumedBySubscription({
+    workspaceId: WORKSPACE_ID, subscriptionId: subscription.id,
+  }), []);
+  assert.deepEqual(sentMail, []);
+  assert.deepEqual(await newsletterSubscriptionRepo.findById({ workspaceId: WORKSPACE_ID, id: subscription.id }), subscription);
+});
+
 test("newsletter_resend_confirmation: an already subscribed contact retains its consent and status", async () => {
   const { deps, newsletterSubscriptionRepo } = fakeRouteDeps();
   const before = seedSubscription({ status: "subscribed", subscribedAt: NOW, consentRevisionIdAtSubscribe: "consent-1" });

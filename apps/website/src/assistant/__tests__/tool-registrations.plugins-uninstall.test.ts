@@ -184,7 +184,7 @@ async function uninstallWithDecision(
   assert.match(html, /Move to trash/);
   const match = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`));
   assert.ok(match, "the dialog must carry its exchange id");
-  surfaceExchanges.deliver({ exchangeId: match[1] ?? "", params: { decision }, principalId: PRINCIPAL_ID }, { toolId: "plugins_uninstall" });
+  surfaceExchanges.deliver({ exchangeId: match[1]!, params: { decision }, principalId: PRINCIPAL_ID }, { toolId: "plugins_uninstall" });
   return pending;
 }
 
@@ -420,7 +420,7 @@ test("plugins_uninstall with family:'agent-plugin' opens a dialog whose confirm 
     assert.ok(registration, "expected 'plugins_uninstall' to be wired");
 
     const emitted: unknown[] = [];
-    let resolveEmitted: () => void = () => undefined;
+    let resolveEmitted!: () => void;
     const firstEmitted = new Promise<void>((resolve) => {
       resolveEmitted = resolve;
     });
@@ -455,7 +455,7 @@ test("plugins_uninstall with family:'agent-plugin' opens a dialog whose confirm 
     // opened with (`@jini-ai/daemon/surface-exchanges`'s `toolMismatch` guard) — so a successful delivery here
     // through "plugins_uninstall" IS the proof the dialog's confirm redeems through that one id, not
     // the deleted family-specific `agent_plugins_uninstall`.
-    surfaceExchanges.deliver({ exchangeId: match[1] ?? "", params: { decision: "confirm" }, principalId: PRINCIPAL_ID }, { toolId: "plugins_uninstall" });
+    surfaceExchanges.deliver({ exchangeId: match[1]!, params: { decision: "confirm" }, principalId: PRINCIPAL_ID }, { toolId: "plugins_uninstall" });
 
     const out = (await pending) as { uninstalled: boolean; cancelled: boolean; pluginId: string };
     assert.equal(out.uninstalled, true);

@@ -1,4 +1,3 @@
-import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import "../../platform/site-dir/__tests__/helpers/isolated-catalog-home.js";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
 import { createContributionRegistry } from "@jini-ai/core";
@@ -144,10 +143,10 @@ async function withInstalledAgentPlugin<T>(
         fileEntry(`skills/${AGENT_PLUGIN_ID}/SKILL.md`, `---\nname: ${AGENT_PLUGIN_ID}\ndescription: test\n---\n\nguidance\n`),
         ...extraEntries,
       ]),
-      layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }),
+      layout: resolveAgentPluginLayout({ siteDir: dir }),
       workspaceId: WORKSPACE_ID,
     });
-    return await fn(resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }).forWorkspace({ workspaceId: WORKSPACE_ID }).root);
+    return await fn(resolveAgentPluginLayout({ siteDir: dir }).forWorkspace({ workspaceId: WORKSPACE_ID }).root);
   } finally {
     if (previous === undefined) delete process.env.TOVU_AGENT_PLUGINS_DIR;
     else process.env.TOVU_AGENT_PLUGINS_DIR = previous;
@@ -212,7 +211,7 @@ function exchangeIdFromSurface(surface: unknown): string {
   const html = (surface as { payload: { resource: UIResource } }).payload.resource.resource.text;
   const match = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`));
   assert.ok(match, "the surface must carry its exchange id, or the human's answer has nothing to name");
-  return match[1] ?? "";
+  return match[1]!;
 }
 
 /** Raises the dialog, answers it the way the browser callback endpoint does, and returns the
@@ -225,7 +224,7 @@ async function answerDialog(
   decision: "confirm" | "cancel",
 ): Promise<{ result: unknown; emitted: unknown[] }> {
   const emitted: unknown[] = [];
-  let dialogRaised: () => void = () => undefined;
+  let dialogRaised!: () => void;
   const dialog = new Promise<"dialog">((resolve) => {
     dialogRaised = () => resolve("dialog");
   });
@@ -394,7 +393,7 @@ test("t91 §7.2: ENABLING on a corrupt activations file returns activations-unre
     const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
     const tool = setEnabledTool(deps, surfaceExchanges);
     const emitted: unknown[] = [];
-    let dialogRaised: (surface: unknown) => void = (_surface: unknown) => undefined;
+    let dialogRaised!: (surface: unknown) => void;
     const dialog = new Promise<unknown>((resolve) => {
       dialogRaised = resolve;
     });

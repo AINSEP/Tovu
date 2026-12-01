@@ -1,7 +1,7 @@
 import { assertVersionedWrite } from "@jini-ai/core/optimistic-concurrency";
 import { ALL_CHAT_DELETE_TOOLS } from "../permanent-delete-tool-gate.js";
 import { withChatDeleteGrant } from "./fixtures/chat-delete-grant.js";
-import { createContributionRegistry, batchDescriptorFor } from "@jini-ai/core";
+import { createContributionRegistry, batchDescriptorFor, ToolInputError } from "@jini-ai/core";
 import type { ToolContributor as OwnedToolContributor, DerivedToolContributor as OwnedDerivedToolContributor } from "#src/assistant/index";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -176,11 +176,8 @@ function asOwner(ownerPrincipalId: string, input: Record<string, unknown>): [Too
 test("every wired registration publishes the inputSchema and description from its catalog entry, not a second copy", async () => {
   const { deps } = await buildHarness();
 
-  // The 3 collapsed content_read.identity_* ids excluded — see COLLAPSED_IDENTITY_CONTENT_READ_IDS's
-  // own comment for why identityAgentToolCatalog has nothing to cross-check them against.
-  // Compare the source catalog before the host read-id projection; contracts.test.ts checks that projection.
+  // Disabling collapse compares the source catalog; contracts.test.ts checks the host read-id projection.
   for (const [id, registration] of identityRegistrations(deps, false)) {
-    if (COLLAPSED_IDENTITY_CONTENT_READ_IDS.has(id)) continue;
     assert.ok(registration.descriptor.inputSchema, `${id} must publish an inputSchema`);
     // identity_user_create is the one deliberate exception: Tovu drops `password` from the model's
     // schema (the human types it into the dialog) and says so in the description.
@@ -214,51 +211,59 @@ test("requiresConfirmation is unset on every identity tool — setting it with n
 test("a rejected input returns the tool's own schema plus an explicit non-retryable instruction, so the model can correct in one turn", async () => {
   const { deps, ownerPrincipalId } = await buildHarness();
 
-  const error = await wired(deps, "identity_role_assign")
-    .handler(...asOwner(ownerPrincipalId, { principalId: "p-1" }))
-    .then(() => null, (e: unknown) => e as Error);
-
-  assert.ok(error, "a missing required key must reject");
-  assert.match(error.message, /'roleId' is required/);
-  assert.match(error.message, /will not resolve on retry without an input change/);
-  assert.match(error.message, /"additionalProperties":false/, "the published schema must travel with the failure");
-  assert.match(error.message, /"roleId"/, "the schema in the message must actually describe the key that failed");
+  await assert.rejects(
+    () => wired(deps, "identity_role_assign").handler(...asOwner(ownerPrincipalId, { principalId: "p-1" })),
+    (error: unknown) => {
+      assert.ok(error instanceof ToolInputError, "a missing required key must reject as tool input");
+      assert.match(error.message, /'roleId' is required/);
+      assert.match(error.message, /will not resolve on retry without an input change/);
+      assert.match(error.message, /"additionalProperties":false/, "the published schema must travel with the failure");
+      assert.match(error.message, /"roleId"/, "the schema in the message must actually describe the key that failed");
+      return true;
+    },
+  );
 });
 
 test("the schema-bearing rejection names each tool's OWN schema, not a shared one", async () => {
   const { deps, ownerPrincipalId } = await buildHarness();
 
-  const error = await wired(deps, "identity_user_create")
-    .handler(...asOwner(ownerPrincipalId, {}))
-    .then(() => null, (e: unknown) => e as Error);
-
-  assert.ok(error);
-  assert.match(error.message, /'username' is required/);
-  assert.match(error.message, /"username"/);
-  assert.equal(/roleId/.test(error.message), false, "identity_user_create's schema must not mention another tool's keys");
+  await assert.rejects(
+    () => wired(deps, "identity_user_create").handler(...asOwner(ownerPrincipalId, {})),
+    (error: unknown) => {
+      assert.ok(error instanceof ToolInputError);
+      assert.match(error.message, /'username' is required/);
+      assert.match(error.message, /"username"/);
+      assert.equal(/roleId/.test(error.message), false, "identity_user_create's schema must not mention another tool's keys");
+      return true;
+    },
+  );
 });
 
 test("no rejection message echoes the offending value — a username or email is operator content", async () => {
   const { deps, ownerPrincipalId } = await buildHarness();
   const secret = "s3cret-operator-content";
 
-  const error = await wired(deps, "identity_user_create")
-    .handler(...asOwner(ownerPrincipalId, { username: secret, email: 7 }))
-    .then(() => null, (e: unknown) => e as Error);
-
-  assert.ok(error);
-  assert.equal(error.message.includes(secret), false, `message leaked the value: ${error.message}`);
+  await assert.rejects(
+    () => wired(deps, "identity_user_create").handler(...asOwner(ownerPrincipalId, { username: secret, email: 7 })),
+    (error: unknown) => {
+      assert.ok(error instanceof ToolInputError);
+      assert.equal(error.message.includes(secret), false, `message leaked the value: ${error.message}`);
+      return true;
+    },
+  );
 });
 
 test("an unrecognized key is reported rather than ignored — the published schemas are closed and the parser honors that", async () => {
   const { deps, ownerPrincipalId } = await buildHarness();
 
-  const error = await wired(deps, "identity_role_create")
-    .handler(...asOwner(ownerPrincipalId, { name: "Editors", isBuiltin: true }))
-    .then(() => null, (e: unknown) => e as Error);
-
-  assert.ok(error, "silently dropping 'isBuiltin' would let a model believe it had set it");
-  assert.match(error.message, /'isBuiltin' is not a recognized input key/);
+  await assert.rejects(
+    () => wired(deps, "identity_role_create").handler(...asOwner(ownerPrincipalId, { name: "Editors", isBuiltin: true })),
+    (error: unknown) => {
+      assert.ok(error instanceof ToolInputError, "silently dropping 'isBuiltin' would let a model believe it had set it");
+      assert.match(error.message, /'isBuiltin' is not a recognized input key/);
+      return true;
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------

@@ -20,7 +20,7 @@ import { ToolInputError, type ToolExecutionContext, type ToolRegistration } from
 import { type AgentToolDefinition } from "@jini-ai/core";
 import { decodeListCursor } from "@jini-ai/core/list-page";
 import { membersAgentToolCatalog } from "@jini-ai/user-management/members/agent-tools";
-import { InMemoryMagicLinkTokenRepo, InMemoryMemberRepo, InMemoryMemberSessionRepo } from "@jini-ai/user-management/members/repo.memory";
+import { InMemoryMagicLinkTokenRepo, InMemoryMemberRepo, InMemoryMemberSessionRepo, InMemoryMemberTierRepo, InMemoryMemberSubscriptionRepo } from "@jini-ai/user-management/members/repo.memory";
 import { type MemberRecord } from "@jini-ai/user-management/members/types";
 import { InMemoryPrincipalRepo } from "@jini-ai/user-management/server";
 import { createRateLimiter } from "#src/contracts/core/rate-limit/rate-limit";
@@ -98,8 +98,8 @@ function fakeRouteDeps(options: { allow?: boolean; seed?: MemberRecord[] } = {})
     idGen,
     authorize,
     memberRepo,
-    memberTierRepo: { findById: async () => null, findBySlug: async () => null, list: async () => [], save: async () => {} },
-    memberSubscriptionRepo: { findById: async () => null, listByMember: async () => [], listActiveByMember: async () => [], save: async () => {} },
+    memberTierRepo: new InMemoryMemberTierRepo(),
+    memberSubscriptionRepo: new InMemoryMemberSubscriptionRepo(),
     memberSessionRepo,
     magicLinkRepo,
     principalRepo,
