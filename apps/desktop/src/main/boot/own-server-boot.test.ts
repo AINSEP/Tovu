@@ -15,15 +15,12 @@ const baseCtx = (): OwnServerCtx => ({ cliMode: "source", statePath: "/ud/deskto
 
 function dirPorts(env: Record<string, string | undefined>, overrides: Partial<StartupSiteDirPorts> = {}) {
   const initCalls: unknown[] = [];
-  const resolveCalls: unknown[] = [];
-  const pickDir = async () => "/picked";
   const ports: StartupSiteDirPorts = {
-    env, repoRoot: "/payload", devFallbackDir: "/repo/sites/tovu-dev", pickDir,
+    env, repoRoot: "/payload",
     resolveOrInitSiteDir: async (input) => { initCalls.push(input); return `resolved:${input.dir}`; },
-    resolveSiteDir: async (input) => { resolveCalls.push(input); return "/sites/chosen"; },
     ...overrides,
   };
-  return { ports, initCalls, resolveCalls, pickDir };
+  return { ports, initCalls };
 }
 
 test("TOVU_DESKTOP_SITE_DIRS wins outright: every dir resolves under the fail policy, in order, port left unpinned", async () => {
@@ -34,7 +31,6 @@ test("TOVU_DESKTOP_SITE_DIRS wins outright: every dir resolves under the fail po
     { dir: "/a", onMissingSite: "fail", repoRoot: "/payload", cliMode: "source" },
     { dir: "/b", onMissingSite: "fail", repoRoot: "/payload", cliMode: "source" },
   ]);
-  assert.deepEqual(d.resolveCalls, []);
   assert.equal("firstSitePort" in ctx, false, "the plural arm never touches the pinned port");
 });
 
@@ -45,36 +41,38 @@ test("the plural arm fails as a whole when any one named dir is refused", async 
   await assert.rejects(resolveStartupSiteDirs({ ctx: baseCtx(), ports: d.ports }), /\/missing holds no site/);
 });
 
-test("otherwise one site via the precedence chain, with the env dir, dev fallback, picker and fail policy", async () => {
-  const d = dirPorts({ TOVU_DESKTOP_SITE_DIR: "/env-site" });
+test("the singular pinned folder resolves under the fail policy without any picker port", async () => {
+  const d = dirPorts({ TOVU_DESKTOP_SITE_DIR: " /env-site " });
   const ctx = baseCtx();
-  assert.deepEqual(await resolveStartupSiteDirs({ ctx, ports: d.ports }), ["/sites/chosen"]);
-  assert.deepEqual(d.resolveCalls, [{
-    envDir: "/env-site", onMissingSite: ENV_SITE_DIR_ON_MISSING, statePath: "/ud/desktop-state.json",
-    devFallbackDir: "/repo/sites/tovu-dev", repoRoot: "/payload", cliMode: "source", pickDir: d.pickDir,
-  }]);
+  assert.deepEqual(await resolveStartupSiteDirs({ ctx, ports: d.ports }), ["resolved:/env-site"]);
+  assert.deepEqual(d.initCalls, [{ dir: "/env-site", onMissingSite: ENV_SITE_DIR_ON_MISSING, repoRoot: "/payload", cliMode: "source" }]);
   assert.equal(ctx.firstSitePort, undefined);
 });
 
 test("a pinned TOVU_DESKTOP_PORT is trimmed onto ctx.firstSitePort; a blank one pins nothing", async () => {
   const pinned = baseCtx();
-  await resolveStartupSiteDirs({ ctx: pinned, ports: dirPorts({ TOVU_DESKTOP_PORT: " 4100 " }).ports });
+  await resolveStartupSiteDirs({ ctx: pinned, ports: dirPorts({ TOVU_DESKTOP_SITE_DIR: "/env-site", TOVU_DESKTOP_PORT: " 4100 " }).ports });
   assert.equal(pinned.firstSitePort, 4100);
   const blank = { ...baseCtx(), firstSitePort: 9 };
-  await resolveStartupSiteDirs({ ctx: blank, ports: dirPorts({ TOVU_DESKTOP_PORT: "   " }).ports });
+  await resolveStartupSiteDirs({ ctx: blank, ports: dirPorts({ TOVU_DESKTOP_SITE_DIR: "/env-site", TOVU_DESKTOP_PORT: "   " }).ports });
   assert.equal(blank.firstSitePort, undefined, "an earlier value is cleared, as before");
 });
 
-test("a packaged app (no dev fallback) passes null through to the chain", async () => {
-  const d = dirPorts({}, { devFallbackDir: null });
-  await resolveStartupSiteDirs({ ctx: baseCtx(), ports: d.ports });
-  assert.equal((d.resolveCalls[0] as { devFallbackDir: unknown }).devFallbackDir, null);
+test("a comma-only plural value overrides the singular folder and never validates or picks a folder", async () => {
+  const d = dirPorts({ TOVU_DESKTOP_SITE_DIRS: " , , ", TOVU_DESKTOP_SITE_DIR: "/ignored" });
+  assert.deepEqual(await resolveStartupSiteDirs({ ctx: baseCtx(), ports: d.ports }), []);
+  assert.deepEqual(d.initCalls, []);
 });
 
-test("a picker cancellation surfaces unchanged for the boot-failure reporter", async () => {
-  const cancelled = new Error("cancelled");
-  const d = dirPorts({}, { resolveSiteDir: async () => { throw cancelled; } });
-  await assert.rejects(resolveStartupSiteDirs({ ctx: baseCtx(), ports: d.ports }), (error) => error === cancelled);
+test("singular folder refusal surfaces unchanged for unattended boot failure reporting", async () => {
+  const refusal = new Error("folder has no Tovu site in it yet");
+  const d = dirPorts({ TOVU_DESKTOP_SITE_DIR: "/missing" }, { resolveOrInitSiteDir: async () => { throw refusal; } });
+  await assert.rejects(resolveStartupSiteDirs({ ctx: baseCtx(), ports: d.ports }), (error) => error === refusal);
+});
+
+test("own-server boot fails fast without a pinned destination and cannot ask for a folder", async () => {
+  const d = dirPorts({}, { resolveOrInitSiteDir: async () => assert.fail("no destination to validate") });
+  await assert.rejects(resolveStartupSiteDirs({ ctx: baseCtx(), ports: d.ports }), /requires a pinned site directory/);
 });
 
 test("orphan reconciliation is silent when nothing was reaped and names every reaped site otherwise", async () => {

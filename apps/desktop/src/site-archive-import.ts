@@ -4,6 +4,7 @@
  * archive's bytes (the verifier buffers up to 300 MiB) and the code it runs is the same code the
  * packaged app already ships for `tovu serve`.
  */
+import type { CliMode } from "./tovu-server.ts";
 import { spawn as nodeSpawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -21,9 +22,9 @@ const STOP_GRACE_MS = 5_000;
 const CLOSE_AFTER_EXIT_MS = 2_000;
 
 export type SiteArchiveSource = { file: string } | { url: string };
-export interface ImportedSiteArchive { dir: string; name: string; siteId: string; warnings: readonly string[] }
+interface ImportedSiteArchive { dir: string; name: string; siteId: string; warnings: readonly string[] }
 /** Why an import was stopped. "cancel" is the person's own choice, so it is not an error. */
-export type ImportStopReason = "quit" | "cancel" | "timeout";
+type ImportStopReason = "quit" | "cancel" | "timeout";
 
 interface ImportChild {
   stdin: Writable | null;
@@ -35,7 +36,7 @@ interface ImportChild {
 }
 type ImportSpawn = (command: string, args: string[], options: { env: NodeJS.ProcessEnv; stdio: ["pipe", "pipe", "pipe"] }) => ImportChild;
 interface ChildOptions { spawnFn?: ImportSpawn; baseEnv?: NodeJS.ProcessEnv; timeoutMs?: number; graceMs?: number; closeWaitMs?: number }
-interface ChildPlan { repoRoot: string; cliMode?: "source" | "compiled" }
+interface ChildPlan { repoRoot: string; cliMode?: CliMode }
 
 /** Children running right now, so quitting and Cancel can stop them. At most a few per app. */
 const running = new Map<ImportChild, (input: { reason: ImportStopReason; grace: number }) => Promise<void>>();

@@ -20,40 +20,28 @@ function layout(t: { after: (fn: () => void) => void }, stored?: unknown) {
   return { base, statePath, settings, extra };
 }
 
-test('stored roots: only absolute strings survive, extra roots are listed separately from creation roots', t => {
-  const { statePath, base } = layout(t, { creationRoots: ['/abs/created', 'relative', 5, null], extraRoots: ['/abs/extra', 'rel', {}, '/abs/extra'] });
-  const folders = createSiteFolders({ statePath, defaultRoots: [path.join(base, 'default')] }).read({});
-  assert.deepEqual(folders.extraRoots, ['/abs/extra']);
-  assert.deepEqual(folders.roots, [path.join(base, 'default'), '/abs/created', '/abs/extra']);
+test('legacy roots import accepts only absolute strings, retaining extra and creation roots', t => {
+  const { statePath } = layout(t, { creationRoots: ['/abs/created', 'relative', 5, null], extraRoots: ['/abs/extra', 'rel', {}, '/abs/extra'] });
+  const ws = workspace();
+  createSiteFolders({ statePath, workspace: ws as never });
+  assert.deepEqual(ws.updates, [{ add: ['/abs/extra', '/abs/extra', '/abs/created'] }]);
 });
 
-test('settings with either list missing or not an array are damaged: read ignores them, a write first preserves them', t => {
+test('malformed legacy settings are preserved before migration and a missing file needs no quarantine', t => {
   for (const stored of [{ creationRoots: [], extraRoots: 'x' }, { creationRoots: 'x', extraRoots: [] }, { extraRoots: [] }, null, 'not json']) {
-    const { statePath, extra, settings } = layout(t, stored);
+    const { statePath, settings } = layout(t, stored);
     const quarantined: string[] = [];
-    const refuse = createSiteFolders({ statePath, defaultRoots: [] }, { quarantine: (({ filePath }: { filePath: string }) => { quarantined.push(filePath); return false; }) as never });
-    assert.deepEqual(refuse.read({}).extraRoots, [], JSON.stringify(stored));
-    assert.throws(() => refuse.add({ root: extra }), { message: `Could not preserve damaged sites folders settings at ${settings}. Nothing was saved.` }, JSON.stringify(stored));
+    const ws = workspace();
+    t.mock.method(console, 'warn', () => {});
+    const folders = createSiteFolders({ statePath, workspace: ws as never }, { quarantine: ({ filePath }) => { quarantined.push(filePath); return false; } });
+    assert.deepEqual(folders.read({}).extraRoots, ['/ws/extra']);
     assert.deepEqual(quarantined, [settings]);
+    assert.deepEqual(ws.merges, [], 'unpreserved bytes leave migration pending');
+    assert.equal(fs.readFileSync(settings, 'utf8'), typeof stored === 'string' ? stored : JSON.stringify(stored));
   }
-  const { statePath, extra } = layout(t);
   let asked = 0;
-  createSiteFolders({ statePath, defaultRoots: [] }, { quarantine: (() => { asked++; return true; }) as never }).add({ root: extra });
+  createSiteFolders({ statePath: layout(t).statePath, workspace: workspace() as never }, { quarantine: () => { asked++; return true; } });
   assert.equal(asked, 0, 'a missing settings file is not damaged');
-});
-
-test('add refuses a broad root and a non-directory; remove and rememberCreated update their own lists', t => {
-  const { statePath, extra, base } = layout(t);
-  const folders = createSiteFolders({ statePath, defaultRoots: [] });
-  assert.throws(() => folders.add({ root: '/' }), /Sites folder is too broad: \//);
-  const file = path.join(base, 'work', 'file.txt');
-  fs.writeFileSync(file, 'x');
-  assert.throws(() => folders.add({ root: file }), { message: `Sites folder is not a directory: ${file}` });
-  assert.deepEqual(folders.add({ root: extra }).extraRoots, [extra]);
-  assert.deepEqual(folders.remove({ root: extra }).extraRoots, []);
-  folders.rememberCreated({ siteDir: path.join(base, 'made', 'site-a') });
-  assert.deepEqual(folders.read({}).roots, [path.join(base, 'made')]);
-  assert.deepEqual(folders.read({}).extraRoots, []);
 });
 
 function workspace({ migrated = false, overridden = false, roots = ['/ws/home'], fail = false } = {}) {
@@ -76,37 +64,37 @@ function workspace({ migrated = false, overridden = false, roots = ['/ws/home'],
 test('shared workspace: extra roots exclude the sites home and default roots', t => {
   const { statePath } = layout(t);
   const ws = workspace({ migrated: true });
-  assert.deepEqual(createSiteFolders({ statePath, defaultRoots: [], workspace: ws as never }).read({}).extraRoots, ['/ws/extra']);
+  assert.deepEqual(createSiteFolders({ statePath, workspace: ws as never }).read({}).extraRoots, ['/ws/extra']);
   assert.deepEqual(ws.updates, []);
 });
 
 test('shared workspace: the legacy import runs once, in order, and never over overridden roots', t => {
   const legacy = { creationRoots: ['/legacy/created'], extraRoots: ['/legacy/extra'] };
   const fresh = workspace();
-  createSiteFolders({ statePath: layout(t, legacy).statePath, defaultRoots: [], createdSiteDirs: () => ['/made/site-a'], workspace: fresh as never });
+  createSiteFolders({ statePath: layout(t, legacy).statePath, createdSiteDirs: () => ['/made/site-a'], workspace: fresh as never });
   assert.deepEqual(fresh.updates, [{ add: ['/legacy/extra', '/legacy/created', '/made'] }]);
   assert.deepEqual(fresh.merges, [{ entries: [], migration: 'desktop-roots-config-v1' }]);
   const empty = workspace();
-  createSiteFolders({ statePath: layout(t).statePath, defaultRoots: [], workspace: empty as never });
+  createSiteFolders({ statePath: layout(t).statePath, workspace: empty as never });
   assert.deepEqual([empty.updates, empty.merges.length], [[], 1]);
   const overridden = workspace({ overridden: true });
-  createSiteFolders({ statePath: layout(t, legacy).statePath, defaultRoots: [], workspace: overridden as never });
+  createSiteFolders({ statePath: layout(t, legacy).statePath, workspace: overridden as never });
   assert.deepEqual([overridden.updates, overridden.merges], [[], []]);
   const migrated = workspace({ migrated: true });
-  createSiteFolders({ statePath: layout(t, legacy).statePath, defaultRoots: [], workspace: migrated as never });
+  createSiteFolders({ statePath: layout(t, legacy).statePath, workspace: migrated as never });
   assert.deepEqual([migrated.updates, migrated.merges], [[], []]);
 });
 
 test('shared workspace: rememberCreated adds only an unknown parent; a failing import is survivable', t => {
   const { statePath } = layout(t);
   const ws = workspace({ migrated: true, roots: ['/ws/home', '/known'] });
-  const folders = createSiteFolders({ statePath, defaultRoots: [], workspace: ws as never });
+  const folders = createSiteFolders({ statePath, workspace: ws as never });
   folders.rememberCreated({ siteDir: '/known/site' });
   assert.deepEqual(ws.updates, []);
   folders.rememberCreated({ siteDir: '/new/site' });
   assert.deepEqual(ws.updates, [{ add: ['/new'] }]);
   const warned: unknown[] = [];
   t.mock.method(console, 'warn', (message: unknown) => { warned.push(message); });
-  assert.doesNotThrow(() => createSiteFolders({ statePath, defaultRoots: [], workspace: workspace({ fail: true }) as never }));
+  assert.doesNotThrow(() => createSiteFolders({ statePath, workspace: workspace({ fail: true }) as never }));
   assert.deepEqual(warned, ['tovu desktop: legacy sites folder import could not complete; using shared settings and retrying next boot.']);
 });

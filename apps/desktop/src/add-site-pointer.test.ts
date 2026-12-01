@@ -270,9 +270,7 @@ test("addSitePointer does not touch the recently-opened list", () => {
 
   addSitePointer({ beforeAddedRows: () => {}, siteDir, projectsPath: sitesFilePath({ userDataDir: userData }) });
 
-  // Deliberate, and pinned so it cannot be "fixed" into `adoptSiteDir`'s behaviour: the MRU is what
-  // `resolveSiteDir` step 2 consults to decide which site own-server mode opens at LAUNCH. Adding a
-  // pointer must not hijack the next launch's site.
+  // Adding a pointer is not an open action and must leave the recently-opened list alone.
   assert.equal(fs.existsSync(path.join(userData, STATE_FILE_NAME)), false);
 });
 

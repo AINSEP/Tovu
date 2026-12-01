@@ -68,7 +68,7 @@ function hasPreviewRevision(input: { frame: unknown }, _options = {}): input is 
   return typeof frame.revision === 'string' && /^[\w-]{1,100}$/.test(frame.revision);
 }
 
-export interface SiteThemePreviewPorts {
+interface SiteThemePreviewPorts {
   current: (required: { siteDir: string }, optional: {}) => SiteThemePreviewTarget | undefined;
   open: (required: { siteDir: string; target: SiteThemePreviewTarget; getRevision: () => string | undefined; onFrame: (required: { frame: ThemePreviewFrame }, optional?: {}) => void }, optional: {}) => () => void;
 }

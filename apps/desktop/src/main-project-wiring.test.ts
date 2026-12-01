@@ -13,7 +13,7 @@
  * and the boot scan get the SAME deps object), `src/main/boot/site-backend.test.ts` (the owner
  * sign-in is armed before the session is ensured), `src/main/windows/sites-home-window.test.ts` (the
  * window's minimum size) and `startup-env.test.ts` / `site-folder-prompt.test.ts`
- * (`describeRejectedDefault`'s "unreadable" wording). What stays here is only what the entry itself
+ * (launch precedence and the native menu folder request). What stays here is only what the entry itself
  * binds: which constants and which classifier it hands those modules, and the fields of the
  * sites-home deps literal.
  *

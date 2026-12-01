@@ -29,6 +29,7 @@
  * `tracked-sites.ts`, `site-dir-store.ts` and `site-child-registry.ts`.
  */
 import fs from "node:fs";
+import { SITE_NAME_MAX_LENGTH, siteNameError } from "./contracts/site-name.ts";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
 import path from "node:path";
 
@@ -37,9 +38,6 @@ const CONFIG_FILE_NAME = "config.json";
 /** `read-site-dir.ts`'s own corruption guard, mirrored: a `config.json` larger than this is not a
  *  config file, and parsing it is not worth the memory. */
 const MAX_CONFIG_BYTES = 64 * 1024;
-
-/** `validateConfig`'s bound (`read-site-dir.ts`), after trimming. */
-const NAME_MAX_LENGTH = 200;
 
 /**
  * The trimmed name, or `null` when it is not a name `tovu serve` would accept.
@@ -54,10 +52,7 @@ const NAME_MAX_LENGTH = 200;
  * @complexity O(n) in the input length.
  */
 export function normalizeSiteName({ raw }: { raw: unknown }, _options: Record<string, never> = {}): string | null {
-  if (typeof raw !== "string") return null;
-  const trimmed = raw.trim();
-  if (trimmed.length === 0 || trimmed.length > NAME_MAX_LENGTH) return null;
-  return trimmed;
+  return siteNameError({ name: raw }) === null ? (raw as string).trim() : null;
 }
 
 /**
@@ -104,7 +99,7 @@ export function writeSiteName({ siteDir, rawName }: { siteDir: string; rawName: 
   const name = normalizeSiteName({ raw: rawName });
   if (name === null) {
     throw new Error(
-      `A site name must be 1 to ${NAME_MAX_LENGTH} characters once surrounding spaces are removed. ` +
+      `A site name must be 1 to ${SITE_NAME_MAX_LENGTH} characters once surrounding spaces are removed. ` +
         `Tovu re-checks this every time the site starts, so an empty name would stop it booting.`,
     );
   }

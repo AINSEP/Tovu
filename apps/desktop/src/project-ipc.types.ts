@@ -63,10 +63,7 @@ export interface SiteTransitionsLike {
   during<T>({ key, transition, body }: { key: string; transition: "starting" | "stopping"; body: () => Promise<T> }, optional?: {}): Promise<T>;
 }
 
-/** A crash-safety registry row, as {@link liveForeignServers} needs it — mirrors
- *  `site-child-registry.ts`'s own `SiteProcessRow`, duplicated rather than imported for the same
- *  reason `readRegistry`/`isLiveServeRow` arrive on `deps` rather than as a direct import: every
- *  handler here stays callable from plain `node --test` against fakes. */
+/** Saved process identity shared with the injected crash-safety registry. */
 export interface RegistryRow {
   siteDir: string;
   port: number;

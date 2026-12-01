@@ -1,5 +1,5 @@
-import { isolatedCatalogHome } from "../../website/src/platform/site-dir/__tests__/helpers/isolated-catalog-home.ts";
 /** Drive the registered callbacks with renderer payloads, observing disk and host effects. */
+import { isolatedCatalogHome } from "../../website/src/platform/site-dir/__tests__/helpers/isolated-catalog-home.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -15,7 +15,7 @@ import { sitesFilePath, trackSite, readTrackedSites, readProjectsFile } from "./
 import { classifySiteDirSafely, SITE_IDENTITY_MARKER } from "./site-dir-store.ts";
 import { writeSiteName } from "./site-config.ts";
 import { addSitePointer } from "./add-site-pointer.ts";
-import { NO_RETIREMENT } from "./site-retirement.ts";
+import { NO_RETIREMENT } from "./test-support/site-retirement.ts";
 import { createKeyedSerializer } from "@jini-ai/sidecar/supervisor";
 
 function fixture({ t }: { t: TestContext }) {

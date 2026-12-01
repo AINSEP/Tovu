@@ -177,34 +177,29 @@ function deletePreview({ userDataDir, siteDir }: { userDataDir: string; siteDir:
  * folder removed in Finder).
  *
  * @param required.trackedSiteDirs every currently tracked site directory.
- * @returns how many files were removed.
  * @complexity O(n + m) — one `readdir` against a Set built from the tracked rows.
  */
-function sweepOrphanedPreviews({ userDataDir, trackedSiteDirs }: { userDataDir: string; trackedSiteDirs: string[] }, _optional = {}): number {
+function sweepOrphanedPreviews({ userDataDir, trackedSiteDirs }: { userDataDir: string; trackedSiteDirs: string[] }, _optional = {}): void {
   const keep = new Set(trackedSiteDirs.map((dir) => `${siteDigest({ siteDir: dir })}${PREVIEW_EXTENSION}`));
-  let removed = 0;
   let entries: string[];
   try {
     entries = fs.readdirSync(previewDir({ userDataDir }));
   } catch {
     // No directory yet is the ordinary first-run state, not a failure.
-    return 0;
+    return;
   }
   for (const entry of entries) {
     if (keep.has(entry)) continue;
     try {
       fs.rmSync(path.join(previewDir({ userDataDir }), entry), { force: true });
-      removed += 1;
     } catch {
       // Leave it; the next boot tries again.
     }
   }
-  return removed;
 }
 
 export {
   siteDigest,
-  previewDir,
   previewPath,
   readPreviewVersion,
   readPreviewDataUrl,

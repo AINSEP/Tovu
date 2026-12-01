@@ -6,7 +6,7 @@
  * registry, the shared-sites lease and the clock all arrive as ports. This module does no I/O itself.
  */
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
-import type { CliMode } from "../../startup-env.ts";
+import type { CliMode } from "../../tovu-server.ts";
 import type { DesktopAgentService } from "../../desktop-agent-service.ts";
 
 /** The `startTovuServer` / `attachRunningSite` handle fields a site open reads. */

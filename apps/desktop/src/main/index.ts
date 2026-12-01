@@ -1,6 +1,3 @@
-import { SITE_SLEEP_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
-import { migrateNestedSitesHome } from "../nested-sites-migration.ts";
-import { createSitesWorkspace, rememberSharedSiteOpen, attachRunningSite } from "../shared-sites.ts";
 /**
  * @file `apps/desktop` — an Electron shell around the SAME Tovu that `npm run dev` boots, now
  * multi-site: several sites can be open, each in its own window, each spawning its own `tovu serve`.
@@ -106,6 +103,10 @@ import { createSitesWorkspace, rememberSharedSiteOpen, attachRunningSite } from 
  * - `TOVU_DESKTOP_USER_DATA_DIR` — E2E-only. Overrides `app.getPath("userData")`. Unset in every
  *   real launch — see the constant's own doc for why this exists instead of scoping `HOME`.
  */
+import type { CliMode } from "../tovu-server.ts";
+import { SITE_SLEEP_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
+import { migrateNestedSitesHome } from "../nested-sites-migration.ts";
+import { createSitesWorkspace, rememberSharedSiteOpen, attachRunningSite } from "../shared-sites.ts";
 import fs from "node:fs";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -129,8 +130,8 @@ import { resolveAdminDevProxyUrl } from "../admin-dev-proxy.ts";
 // live in `startup-env.ts`, where they are tested; this file passes `process.env` to them.
 import { isSupervisedSiteUrl } from "@jini-ai/desktop-host/shell/supervised-site-url";
 import { readSiteName as readSiteNameIn } from "../site-name.ts";
-import { isUnattendedSiteLaunch as isUnattendedSiteLaunchIn, resolveCliMode as resolveCliModeIn, type CliMode, type RejectedDefault } from "../startup-env.ts";
-import { resolveSiteDir, resolveOrInitSiteDir, adoptSiteDir, classifySiteDirSafely, stateFilePath, existingRecentSiteDirs, SiteDirSelectionCancelled } from "../site-dir-store.ts";
+import { isUnattendedSiteLaunch as isUnattendedSiteLaunchIn, resolveCliMode as resolveCliModeIn } from "../startup-env.ts";
+import { resolveOrInitSiteDir, adoptSiteDir, classifySiteDirSafely, stateFilePath, existingRecentSiteDirs } from "../site-dir-store.ts";
 import { registryDirPath, siteChildRegistry, readRegistry, isLiveServeRow, agentServiceRegistryPath } from "../site-child-registry.ts";
 import { createExternalSiteStopper } from "../external-site-stop.ts";
 import { createKeyedSerializer, createChildEntries, createChildTransitions } from "@jini-ai/sidecar/supervisor";
@@ -598,8 +599,8 @@ const QUIT_DEADLINE_MS = DEFAULT_STOP_GRACE_MS * 3;
 
 
 /** Ask the user which folder holds their site; cancelling returns `null`. See `site-folder-prompt.ts`. */
-function promptForSiteDir({ rejectedDefault }: { rejectedDefault: RejectedDefault | null }, _optional = {}): Promise<string | null> {
-  return promptForSiteFolder({ rejectedDefault, dialog: { showOpenDialog: (options) => dialog.showOpenDialog(options) }, selftest: SELFTEST });
+function promptForSiteDir(_required: Record<string, never>, _optional = {}): Promise<string | null> {
+  return promptForSiteFolder({ dialog: { showOpenDialog: (options) => dialog.showOpenDialog(options) }, selftest: SELFTEST });
 }
 
 
@@ -800,7 +801,7 @@ function siteOpenPorts(ctx: SiteOpenCtx): SiteOpenActionPorts {
     adoptSiteDir: ({ dir }) => adoptSiteDir({ dir, sharedSites, repoRoot: PAYLOAD_ROOT, statePath: ctx.statePath, cliMode: ctx.cliMode }),
     openSiteWindow: ({ siteDir }) => openSiteWindow({ siteDir, ctx }),
     refreshAppMenu: () => refreshAppMenu(ctx),
-    promptForSiteDir: () => promptForSiteDir({ rejectedDefault: null }),
+    promptForSiteDir: () => promptForSiteDir({}),
     showErrorBox: ({ title, message }) => dialog.showErrorBox(title, message),
   };
 }
@@ -827,8 +828,8 @@ function refreshAppMenu(ctx: SiteOpenCtx): void {
 
 /** Report a boot failure where the user can actually see it — see `boot-failure.ts`. */
 function reportBootFailure({ error }: { error: Error }, _optional = {}): Promise<void> {
-  return reportBootFailureIn({ error, ports: { isSelectionCancelled: ({ error: candidate }) => candidate instanceof SiteDirSelectionCancelled, selftest: SELFTEST,
-    isUnattended: isUnattendedSiteLaunch, showInfo: (options) => dialog.showMessageBox(options),
+  return reportBootFailureIn({ error, ports: { selftest: SELFTEST,
+    isUnattended: isUnattendedSiteLaunch,
     showError: ({ title, content }) => dialog.showErrorBox(title, content), logError: ({ message }) => console.error(message),
     setExitCode: ({ code }) => { process.exitCode = code; }, openSiteCount: () => openSites.size, quit: () => app.quit(), exit: ({ code }) => app.exit(code) } });
 }
@@ -846,8 +847,8 @@ let selftestTracker: SelftestTracker | null = null;
 
 /** The site dir(s) own-server mode opens at launch — see `own-server-boot.ts`'s `resolveStartupSiteDirs`. */
 function resolveStartupSiteDirs(ctx: SiteOpenCtx): Promise<string[]> {
-  return resolveStartupSiteDirsIn({ ctx, ports: { env: process.env, repoRoot: PAYLOAD_ROOT, devFallbackDir: DEV_FALLBACK_SITE_DIR,
-    resolveOrInitSiteDir, resolveSiteDir: (input) => resolveSiteDir({ ...input, sharedSites }), pickDir: promptForSiteDir } });
+  return resolveStartupSiteDirsIn({ ctx, ports: { env: process.env, repoRoot: PAYLOAD_ROOT,
+    resolveOrInitSiteDir } });
 }
 
 /** The Tovu mark on the macOS dock tile — see `dock-icon.ts`. */
@@ -1121,8 +1122,6 @@ function buildProjectDeps(sitesCtx: SitesHomeCtx) {
     discoverSites: siteDiscovery.discoverSites,
     siteFolders: createSiteFolders({
       statePath: sitesCtx.statePath,
-      defaultRoots: SITE_SCAN_ROOTS,
-      home: () => sharedSites.home({}),
       workspace: sharedSites,
       createdSiteDirs: () => readTrackedSites({ projectsPath: sitesCtx.projectsPath })
         .filter((row) => row.origin === "created").map((row) => row.siteDir),

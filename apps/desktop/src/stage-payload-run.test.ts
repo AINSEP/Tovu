@@ -7,6 +7,7 @@
  * disk size) are hand-written fakes that record what they were asked to do, so every refusal path
  * can be driven deliberately. A CLI test also runs the script itself as a child.
  */
+import { copyTestPayload as stagePayloadFiles } from "./test-support/stage-payload.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -17,9 +18,9 @@ import { fileURLToPath } from "node:url";
 import yaml from "js-yaml";
 import { getFileMatchers, copyFiles } from "app-builder-lib/out/fileMatcher.js";
 
-import { STAGED_SHELLS, stageDir, stagePayloadFiles, stageTransitiveDependencies, assertClosureComplete, declaredDependencies, findPackageDir } from "./stage-payload-lib.ts";
+import { STAGED_SHELLS, type ShellEntry, stageDir, stageTransitiveDependencies, assertClosureComplete, declaredDependencies, findPackageDir } from "./stage-payload-lib.ts";
 import { resolveStageRoot, runStagePayload, stagePayloadCli, StagePayloadError } from "./stage-payload-run.ts";
-import type { ShellEntry, StagePorts, StageSteps } from "./stage-payload-run.ts";
+import type { StagePorts, StageSteps } from "./stage-payload-run.ts";
 
 const { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } = realFs;
 const DESKTOP_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -117,7 +118,7 @@ function harness(fx: Fixture, overrides: { steps?: Partial<StageSteps>; ports?: 
     steps,
     shells: STAGED_SHELLS,
     env: { TOVU_TARGET_ARCH: "universal" },
-    host: { execPath: "/bin/node", platform: "darwin", arch: "arm64" },
+    host: { platform: "darwin", arch: "arm64" },
     stdout: { write: (text: string) => out.push(text) },
     ...overrides.ports,
   };
@@ -224,7 +225,7 @@ test("restaging wipes the previous payload and preserves an already staged packa
         stageDir({ src: path.join(fx.repo, "node_modules", "@jini-ai", "platform"), dest: path.join(input.outDir, "node_modules", "@jini-ai", "platform"), dropNestedModules: false });
       },
     },
-    ports: { env: { npm_execpath: "/npm/bin/npm-cli.js" }, host: { execPath: "/bin/node", platform: "linux", arch: "x64" } },
+    ports: { env: { npm_execpath: "/npm/bin/npm-cli.js" }, host: { platform: "linux", arch: "x64" } },
   });
   run();
   assert.deepEqual((calls.imports as { declared: Set<string> }[])[0]!.declared, new Set(["@tovu/sdk"]));

@@ -1,8 +1,8 @@
+/** One cold Jini supervisor per desktop instance. Sites retain tools and durable authority. */
 import { createProcessControlPort, nodeCommandShell } from "@jini-ai/node-adapters/process";
 import { listProcessSnapshots, stopProcesses, waitForProcessExit } from "@jini-ai/platform/process";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { orFallbackSync } from "@jini-ai/core/errors/idioms";
-/** One cold Jini supervisor per desktop instance. Sites retain tools and durable authority. */
 import { spawn as nodeSpawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import type { Writable } from "node:stream";
@@ -21,7 +21,7 @@ import { createNodeDaemonProcessAdapter, createNodeIpcChannel, createNodeSupervi
   type NodeDaemonProcessOptions, type SupervisorRegistry } from "@jini-ai/sidecar/supervisor/node";
 import { daemonControlRequest, daemonEndpoint, siteIdleStopReply, type DaemonSiteRegistration } from "@tovu/contracts/daemon-connection";
 import { AGENT_DAEMON_EXIT_CODE } from "@tovu/contracts/daemon-exit-codes";
-import type { CliMode } from "./startup-env.ts";
+import type { CliMode } from "./tovu-server.ts";
 import { createAtomicWriterPort } from "@jini-ai/node-adapters/fs";
 import { backupOriginalOnce, writeFileAtomicAsync, writeJsonFileAtomicAsync } from "@jini-ai/platform/fs";
 /** Platform's file functions under core's port names; node-adapters takes them injected (it imports no platform implementation). */

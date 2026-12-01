@@ -37,8 +37,7 @@ async function adoptAndOpenSite({ dir, ports }: { dir: string; ports: SiteOpenAc
   ports.refreshAppMenu();
 }
 
-/** The "Open Site…" menu action: ask for a folder with no MRU/dev-fallback precedence (those are
- *  startup-only conveniences — see `resolveSiteDir`), then hand it to {@link adoptAndOpenSite}.
+/** The "Open Site…" menu action: ask for a folder, then hand it to {@link adoptAndOpenSite}.
  *  @complexity O(1) beyond the picker and the open. */
 async function promptAndOpenNewSite({ ports }: { ports: SiteOpenActionPorts }, _optional = {}): Promise<void> {
   let dir;

@@ -305,5 +305,3 @@ export function assertPackagedOwnerStoreStatus({ reply }: { reply: OwnerStoreRep
     throw new Error('smoke-native: packaged owner-store status failed or profile was not empty');
   }
 }
-
-export type { SmokeCheckOutcome, SmokeCheckResult, SmokeNativeTargets };

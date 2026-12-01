@@ -1,4 +1,5 @@
 /** Packaged release gate decisions. Effects enter through ports; no dev runtime is loaded here. */
+import { isNonArrayRecord } from "@jini-ai/core/records";
 import path from "node:path";
 
 export const PACKAGED_CHAT_PROMPT = 'Call the site_guide tool with operation "overview" and then reply with exactly DONE.';
@@ -13,7 +14,7 @@ export function buildPackagedChatServerPlan(
   { executablePath, nodeModulesDir, siteDir, port, serveEnv }: {
     executablePath: string; nodeModulesDir: string; siteDir: string; port: number; serveEnv: NodeJS.ProcessEnv;
   },
-): { command: string; args: string[]; env: NodeJS.ProcessEnv; payloadRoot: string } {
+): { command: string; args: string[]; env: NodeJS.ProcessEnv } {
   const payloadRoot = path.dirname(nodeModulesDir);
   const env: NodeJS.ProcessEnv = { ...serveEnv, ELECTRON_RUN_AS_NODE: "1", TOVU_REPO_ROOT: payloadRoot,
     TOVU_SITE_DIR: siteDir, TOVU_AGENT_CWD: siteDir, TOVU_HOST: "127.0.0.1",
@@ -24,7 +25,7 @@ export function buildPackagedChatServerPlan(
   // A scratch site must own its daemon; an inherited origin can attach to an unrelated live site.
   for (const key of ["JINI_AGENT_DAEMON_URL", "JINI_AGENT_DAEMON_PORT", "TOVU_AGENT_DAEMON_TOKEN"]) delete env[key];
   return { command: executablePath, args: [path.join(payloadRoot, "dist/src/cli/main.js"),
-    "serve", siteDir, "--port", String(port), "--emit-boot-token"], env, payloadRoot };
+    "serve", siteDir, "--port", String(port), "--emit-boot-token"], env };
 }
 
 /** Select the lowest-cost Claude family offered by the actual picker; never silently use Opus.
@@ -88,16 +89,12 @@ export interface PackagedChatEvidence {
   events_json: string;
 }
 
-function record(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
 function eventsFrom({ json }: { json: string }, _optional = {}): Record<string, unknown>[] {
   let value: unknown;
   try { value = JSON.parse(json); }
   catch (error) { throw new PackagedChatSmokeError("chat.db contains invalid event JSON.", { cause: error }); }
-  if (!Array.isArray(value) || !value.every(record)) throw new PackagedChatSmokeError("chat.db contains invalid events.");
-  return value;
+  if (!Array.isArray(value) || !value.every(value => isNonArrayRecord({ value }))) throw new PackagedChatSmokeError("chat.db contains invalid events.");
+  return value as Record<string, unknown>[];
 }
 
 /** The packaged daemon writes daemon.log as JSONL (`{"seq":…,"message":"[agent-daemon] …"}`), so
@@ -105,7 +102,7 @@ function eventsFrom({ json }: { json: string }, _optional = {}): Record<string, 
  *  on exactly that while the preflight had passed. Plain lines are still accepted as they are. */
 function daemonLogMessages({ daemonLog }: { daemonLog: string }, _optional = {}): string[] {
   return daemonLog.split(/\r?\n/).map(line => {
-    try { const entry: unknown = JSON.parse(line); return record(entry) && typeof entry.message === "string" ? entry.message : line; }
+    try { const entry = { value: JSON.parse(line) as unknown }; return isNonArrayRecord(entry) && typeof entry.value.message === "string" ? entry.value.message : line; }
     catch { return line; }
   });
 }
@@ -117,7 +114,7 @@ function rawFrames({ events }: { events: readonly Record<string, unknown>[] }, _
     return lines.flatMap(line => {
       if (typeof line !== "string") return [];
       return line.split(/\r?\n/).flatMap(part => {
-        try { const frame: unknown = JSON.parse(part); return record(frame) ? [frame] : []; }
+        try { const frame = { value: JSON.parse(part) as unknown }; return isNonArrayRecord(frame) ? [frame.value] : []; }
         catch { return []; } // Non-JSON CLI diagnostics are also legitimate raw lines.
       });
     });
@@ -153,14 +150,18 @@ export function assertPackagedChatEvidence(
   const events = [...eventsFrom({ json: row.attempt_base_json }), ...eventsFrom({ json: row.events_json })];
   const frames = rawFrames({ events });
   const connected = frames.some(frame => frame.type === "system" && frame.subtype === "init"
-    && Array.isArray(frame.mcp_servers) && frame.mcp_servers.some(server =>
-      record(server) && server.name === "jini" && server.status === "connected"));
+    && Array.isArray(frame.mcp_servers) && frame.mcp_servers.some(value => {
+      const server = { value };
+      return isNonArrayRecord(server) && server.value.name === "jini" && server.value.status === "connected";
+    }));
   if (!connected) throw new PackagedChatSmokeError("The init frame did not report jini connected.");
   const tools = events.filter(event => event.kind === "tool_use");
   const delegated = tools.find(event => {
     if (!["mcp__jini__execute_readonly_delegated_tool", "mcp__jini__execute_delegated_tool"].includes(String(event.name))) return false;
-    if (!record(event.input) || event.input.toolId !== "site_guide") return false;
-    return record(event.input.input) && event.input.input.operation === "overview";
+    const input = { value: event.input };
+    if (!isNonArrayRecord(input) || input.value.toolId !== "site_guide") return false;
+    const args = { value: input.value.input };
+    return isNonArrayRecord(args) && args.value.operation === "overview";
   });
   assertPackagedSiteGuideResult({ events, delegated });
   if (row.content.trim() !== "DONE") throw new PackagedChatSmokeError("The packaged chat reply was not exactly DONE.");

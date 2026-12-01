@@ -7,6 +7,7 @@
  * about. No real `tovu serve` is ever spawned; every child here is `node -e "setTimeout(...)"`, given
  * fabricated argv that stands in for a site dir and port.
  */
+import { writeJsonFileAtomic } from "./durable-json-file.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -18,7 +19,7 @@ import { syncBuiltinESMExports } from "node:module";
 import type { ChildProcess } from "node:child_process";
 import type { TestContext } from "node:test";
 
-import { agentServiceRegistryPath, registryDirPath, legacyRegistryFilePath, instanceFilePath, readRegistryFile, readRegistry, writeRegistry, siteChildRegistry, siteChildProcess, isLiveServeRow, isServeProcessForSite } from "./site-child-registry.ts";
+import { agentServiceRegistryPath, registryDirPath, legacyRegistryFilePath, instanceFilePath, readRegistryFile, readRegistry, siteChildRegistry, siteChildProcess, isLiveServeRow, isServeProcessForSite } from "./site-child-registry.ts";
 import { tempPathFor } from "./durable-json-file.ts";
 
 const { isProcessAlive, readProcessCommand, readProcessParentPid, isOrphanedProcess } = siteChildProcess;
@@ -113,7 +114,7 @@ test("readRegistryFile: valid JSON that is not a registry is unreadable too, a m
 
 test("readRegistry drops malformed rows (missing siteDir or a non-numeric pid) instead of failing", () => {
   const registryDir = tempRegistryDir();
-  writeRegistry({ filePath: instanceFilePath({ registryDir }), state: { sites: [{ siteDir: "/a", port: 1, pid: 111 }, { port: 2, pid: 222 }, { siteDir: "/b", port: 3, pid: "not-a-number" }] } });
+  writeJsonFileAtomic({ filePath: instanceFilePath({ registryDir }), value: { sites: [{ siteDir: "/a", port: 1, pid: 111 }, { port: 2, pid: 222 }, { siteDir: "/b", port: 3, pid: "not-a-number" }] } });
   assert.deepEqual(readRegistry({ registryDir }).sites, [{ siteDir: "/a", port: 1, pid: 111 }]);
 });
 
@@ -122,9 +123,9 @@ test("readRegistry unions every instance's file and the legacy file, ignoring te
   const own = { siteDir: "/own", port: 1, workspaceId: "w", pid: 1001, updatedAt: 1 };
   const sibling = { siteDir: "/sibling", port: 2, workspaceId: "w", pid: 1002, updatedAt: 2 };
   const legacy = { siteDir: "/legacy", port: 3, workspaceId: "w", pid: 1003, updatedAt: 3 };
-  writeRegistry({ filePath: instanceFilePath({ registryDir }), state: { sites: [own] } });
-  writeRegistry({ filePath: instanceFilePath({ registryDir }, { instanceId: "77777-0badf00d" }), state: { sites: [sibling] } });
-  writeRegistry({ filePath: legacyRegistryFilePath({ registryDir }), state: { sites: [legacy] } });
+  writeJsonFileAtomic({ filePath: instanceFilePath({ registryDir }), value: { sites: [own] } });
+  writeJsonFileAtomic({ filePath: instanceFilePath({ registryDir }, { instanceId: "77777-0badf00d" }), value: { sites: [sibling] } });
+  writeJsonFileAtomic({ filePath: legacyRegistryFilePath({ registryDir }), value: { sites: [legacy] } });
   fs.writeFileSync(tempPathFor({ filePath: instanceFilePath({ registryDir }, { instanceId: "77777-0badf00d" }) }, { pid: 77777 }), "{ half a wri");
   fs.writeFileSync(`${instanceFilePath({ registryDir }, { instanceId: "88888-0badf00d" })}.corrupt-1`, "garbage");
 
@@ -330,7 +331,7 @@ test("reconcileOrphans leaves a LIVE sibling instance's child alone, and its fil
   const row = { siteDir, port, workspaceId: "w1", pid: childPid, updatedAt: 1 };
   // The supervisor stands in for the sibling Electron instance, so its pid owns the file.
   const siblingFile = instanceFilePath({ registryDir }, { instanceId: `${supervisor.pid}-5151abcd` });
-  writeRegistry({ filePath: siblingFile, state: { sites: [row] } });
+  writeJsonFileAtomic({ filePath: siblingFile, value: { sites: [row] } });
   const before = fs.readFileSync(siblingFile, "utf8");
 
   try {
@@ -400,7 +401,7 @@ test("recordSiteClosed narrowed by pid drops only that child's row, not the othe
 
 test("recordSiteClosed with no pid still drops every row for that site — the unchanged old contract", () => {
   const registryDir = tempRegistryDir();
-  writeRegistry({ filePath: instanceFilePath({ registryDir }), state: {
+  writeJsonFileAtomic({ filePath: instanceFilePath({ registryDir }), value: {
     sites: [
       { siteDir: "/site-x", port: 100, workspaceId: "w1", pid: 111, updatedAt: 1 },
       { siteDir: "/site-x", port: 101, workspaceId: "w1", pid: 222, updatedAt: 2 },
@@ -446,7 +447,7 @@ function quarantineMessage(filePath: string, asidePath: string): string {
 test("readRegistry reports a TORN file as unreadable, not as an empty registry", () => {
   const registryDir = tempRegistryDir();
   const filePath = instanceFilePath({ registryDir }, { instanceId: "4242-abcd" });
-  writeRegistry({ filePath, state: { sites: [ROW_A, ROW_B] } });
+  writeJsonFileAtomic({ filePath, value: { sites: [ROW_A, ROW_B] } });
   tearFile(filePath);
   assert.deepEqual(readRegistry({ registryDir }), { sites: [], unreadable: [filePath] });
 });
@@ -455,7 +456,7 @@ test("recordSiteOpened over a torn own file moves the torn bytes aside, then rec
   const errors = t.mock.method(console, "error", () => {});
   const registryDir = tempRegistryDir();
   const filePath = instanceFilePath({ registryDir });
-  writeRegistry({ filePath, state: { sites: [ROW_A, ROW_B] } });
+  writeJsonFileAtomic({ filePath, value: { sites: [ROW_A, ROW_B] } });
   const torn = tearFile(filePath);
 
   siteChildRegistry.recordOpened({ registryDir, row: ROW_C }, { isLiveRow: () => false });
@@ -471,7 +472,7 @@ test("recordSiteClosed over a torn own file moves the torn bytes aside instead o
   t.mock.method(console, "error", () => {});
   const registryDir = tempRegistryDir();
   const filePath = instanceFilePath({ registryDir });
-  writeRegistry({ filePath, state: { sites: [ROW_A, ROW_B] } });
+  writeJsonFileAtomic({ filePath, value: { sites: [ROW_A, ROW_B] } });
   const torn = tearFile(filePath);
 
   siteChildRegistry.recordClosed({ registryDir, key: ROW_A.siteDir }, { pid: ROW_A.pid });
@@ -484,7 +485,7 @@ test("recordSiteClosed over a torn own file moves the torn bytes aside instead o
 test("an unreadable own file that cannot be moved aside is left exactly as it was — nothing is written over it", (t) => {
   const registryDir = tempRegistryDir();
   const filePath = instanceFilePath({ registryDir });
-  writeRegistry({ filePath, state: { sites: [ROW_A] } });
+  writeJsonFileAtomic({ filePath, value: { sites: [ROW_A] } });
   const torn = tearFile(filePath);
   const errors = t.mock.method(console, "error", () => {});
   t.mock.method(fs, "renameSync", () => {
@@ -507,7 +508,7 @@ test("an unreadable own file that cannot be moved aside is left exactly as it wa
 test("a write that dies partway leaves the previous file whole, and readers never see the partial one", (t) => {
   const registryDir = tempRegistryDir();
   const filePath = instanceFilePath({ registryDir });
-  writeRegistry({ filePath, state: { sites: [ROW_A] } });
+  writeJsonFileAtomic({ filePath, value: { sites: [ROW_A] } });
   const before = fs.readFileSync(filePath, "utf8");
   const realWrite = fs.writeFileSync;
   const crash = t.mock.method(fs, "writeFileSync", (target: fs.PathOrFileDescriptor, data: string) => {
@@ -515,7 +516,7 @@ test("a write that dies partway leaves the previous file whole, and readers neve
     throw new Error("simulated crash mid-write");
   });
 
-  assert.throws(() => writeRegistry({ filePath, state: { sites: [ROW_A, ROW_B] } }), /simulated crash mid-write/);
+  assert.throws(() => writeJsonFileAtomic({ filePath, value: { sites: [ROW_A, ROW_B] } }), /simulated crash mid-write/);
   crash.mock.restore();
 
   assert.equal(crash.mock.callCount(), 1);
@@ -526,7 +527,7 @@ test("a write that dies partway leaves the previous file whole, and readers neve
 test("a crash between the temp write and the rename leaves the previous file whole", (t) => {
   const registryDir = tempRegistryDir();
   const filePath = instanceFilePath({ registryDir });
-  writeRegistry({ filePath, state: { sites: [ROW_A] } });
+  writeJsonFileAtomic({ filePath, value: { sites: [ROW_A] } });
   const before = fs.readFileSync(filePath, "utf8");
   let replacement: unknown;
   const crash = t.mock.method(fs, "renameSync", (from: fs.PathLike, to: fs.PathLike) => {
@@ -536,7 +537,7 @@ test("a crash between the temp write and the rename leaves the previous file who
     throw new Error("simulated crash before rename");
   });
 
-  assert.throws(() => writeRegistry({ filePath, state: { sites: [ROW_A, ROW_B] } }), /simulated crash before rename/);
+  assert.throws(() => writeJsonFileAtomic({ filePath, value: { sites: [ROW_A, ROW_B] } }), /simulated crash before rename/);
   crash.mock.restore();
 
   assert.equal(crash.mock.callCount(), 1);
@@ -601,7 +602,7 @@ test("boot-time reconciliation does not drop a row another instance records whil
 test("reconcileOrphans never touches this instance's own file", async () => {
   const registryDir = tempRegistryDir();
   const own = await deadInstanceId(); // even a dead-looking pid: own is decided by id, not liveness
-  writeRegistry({ filePath: instanceFilePath({ registryDir }, { instanceId: own }), state: { sites: [ROW_A] } });
+  writeJsonFileAtomic({ filePath: instanceFilePath({ registryDir }, { instanceId: own }), value: { sites: [ROW_A] } });
   const before = fs.readFileSync(instanceFilePath({ registryDir }, { instanceId: own }), "utf8");
 
   assert.deepEqual(await siteChildRegistry.reconcileOrphans({ registryDir }, { instanceId: own }), []);
@@ -611,7 +612,7 @@ test("reconcileOrphans never touches this instance's own file", async () => {
 test("reconcileOrphans leaves a live owner's file byte-for-byte, even when its rows are dead", async () => {
   const registryDir = tempRegistryDir();
   const liveFile = instanceFilePath({ registryDir }, { instanceId: `${process.pid}-11112222` });
-  writeRegistry({ filePath: liveFile, state: { sites: [ROW_A, ROW_B] } });
+  writeJsonFileAtomic({ filePath: liveFile, value: { sites: [ROW_A, ROW_B] } });
   const before = fs.readFileSync(liveFile, "utf8");
 
   assert.deepEqual(await siteChildRegistry.reconcileOrphans({ registryDir }, { instanceId: `${process.pid}-0000feed` }), []);
@@ -623,8 +624,8 @@ test("reconcileOrphans moves a dead owner's unreadable file aside, and leaves a 
   const registryDir = tempRegistryDir();
   const deadFile = instanceFilePath({ registryDir }, { instanceId: await deadInstanceId() });
   const liveFile = instanceFilePath({ registryDir }, { instanceId: `${process.pid}-11112222` });
-  writeRegistry({ filePath: deadFile, state: { sites: [ROW_A] } });
-  writeRegistry({ filePath: liveFile, state: { sites: [ROW_B] } });
+  writeJsonFileAtomic({ filePath: deadFile, value: { sites: [ROW_A] } });
+  writeJsonFileAtomic({ filePath: liveFile, value: { sites: [ROW_B] } });
   const deadTorn = tearFile(deadFile);
   const liveTorn = tearFile(liveFile);
 
@@ -646,7 +647,7 @@ test("reconcileOrphans reaps an orphan recorded in the LEGACY shared file, and n
   const port = 4011;
   const pid = await spawnOrphanedServeChild(siteDir, port);
   const legacyPath = legacyRegistryFilePath({ registryDir });
-  writeRegistry({ filePath: legacyPath, state: { sites: [{ siteDir, port, workspaceId: "w11", pid, updatedAt: 1 }] } });
+  writeJsonFileAtomic({ filePath: legacyPath, value: { sites: [{ siteDir, port, workspaceId: "w11", pid, updatedAt: 1 }] } });
   const before = fs.readFileSync(legacyPath, "utf8");
 
   const reconciled = await siteChildRegistry.reconcileOrphans({ registryDir });
@@ -660,7 +661,7 @@ test("reconcileOrphans moves an unreadable LEGACY file aside instead of reading 
   const errors = t.mock.method(console, "error", () => {});
   const registryDir = tempRegistryDir();
   const legacyPath = legacyRegistryFilePath({ registryDir });
-  writeRegistry({ filePath: legacyPath, state: { sites: [ROW_A, ROW_B] } });
+  writeJsonFileAtomic({ filePath: legacyPath, value: { sites: [ROW_A, ROW_B] } });
   const torn = tearFile(legacyPath);
 
   assert.deepEqual(await siteChildRegistry.reconcileOrphans({ registryDir }), []);
@@ -679,7 +680,7 @@ test("reconcileOrphans reports a registry directory it cannot list, and still re
   const port = 4052;
   const pid = await spawnOrphanedServeChild(siteDir, port);
   const row = { siteDir, port, workspaceId: 'legacy', pid, updatedAt: 1 };
-  writeRegistry({ filePath: legacyRegistryFilePath({ registryDir }), state: { sites: [row] } });
+  writeJsonFileAtomic({ filePath: legacyRegistryFilePath({ registryDir }), value: { sites: [row] } });
 
   try {
     assert.deepEqual(await siteChildRegistry.reconcileOrphans({ registryDir }), [row]);
@@ -706,7 +707,7 @@ test("a legacy shared file whose rows are all dead is reaped of nothing and left
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const registryDir = path.join(root, "open-sites");
   const exited = childProcess.spawnSync(process.execPath, ["-e", ""]);
-  writeRegistry({ filePath: legacyRegistryFilePath({ registryDir }), state: { sites: [{ siteDir: "/sites/old", port: 4100, workspaceId: "w", pid: exited.pid!, updatedAt: 1 }] } });
+  writeJsonFileAtomic({ filePath: legacyRegistryFilePath({ registryDir }), value: { sites: [{ siteDir: "/sites/old", port: 4100, workspaceId: "w", pid: exited.pid!, updatedAt: 1 }] } });
   const before = fs.readFileSync(legacyRegistryFilePath({ registryDir }), "utf8");
   assert.deepEqual(await siteChildRegistry.reconcileOrphans({ registryDir }), []);
   assert.equal(fs.readFileSync(legacyRegistryFilePath({ registryDir }), "utf8"), before);
@@ -720,7 +721,7 @@ test("reconcileOrphans never touches a live process that is not an orphaned serv
   t.after(async () => { child.kill("SIGKILL"); await waitForExit(child); });
   await new Promise((resolve) => setTimeout(resolve, 100));
   const crashedOwner = await deadInstanceId();
-  writeRegistry({ filePath: instanceFilePath({ registryDir }, { instanceId: crashedOwner }), state: { sites: [
+  writeJsonFileAtomic({ filePath: instanceFilePath({ registryDir }, { instanceId: crashedOwner }), value: { sites: [
     // A recycled pid: alive, but its command line is this test runner, not a serve for that site.
     { siteDir: "/fake/site/recycled", port: 4060, workspaceId: "w", pid: process.pid, updatedAt: 1 },
     // A real serve-shaped child, but its parent (this runner) is alive, so it is not an orphan.
@@ -747,7 +748,7 @@ test("a crashed instance's registry entry that is a dangling link reconciles not
 test("recordSiteClosed over an unreadable own file that cannot be moved aside writes nothing over it", () => {
   const registryDir = tempRegistryDir();
   const filePath = instanceFilePath({ registryDir });
-  writeRegistry({ filePath, state: { sites: [ROW_A] } });
+  writeJsonFileAtomic({ filePath, value: { sites: [ROW_A] } });
   const torn = tearFile(filePath);
   let asked = 0;
   siteChildRegistry.recordClosed({ registryDir, key: ROW_A.siteDir }, { pid: ROW_A.pid, quarantine: () => { asked += 1; return false; } });
@@ -808,7 +809,7 @@ function installFakeProcessTable(t: TestContext, table: Record<number, FakeProce
 test("reconcileOrphans reaps a row whose live, identity-confirmed process the OS reports as reparented to pid 1", async (t) => {
   const registryDir = tempRegistryDir();
   const row = { siteDir: "/fake/site/orphan-linux", port: 4101, workspaceId: "w", pid: 999_801, updatedAt: 1 };
-  writeRegistry({ filePath: legacyRegistryFilePath({ registryDir }), state: { sites: [row] } });
+  writeJsonFileAtomic({ filePath: legacyRegistryFilePath({ registryDir }), value: { sites: [row] } });
   const table = { [row.pid]: { command: `node cli.js serve ${row.siteDir} --port ${row.port}`, ppid: 1, alive: true } };
   const signals = installFakeProcessTable(t, table);
 
@@ -822,7 +823,7 @@ test("reconcileOrphans reaps a row whose live, identity-confirmed process the OS
 test("a pid alive to kill(0) but gone by the time ps reads its argv cannot be identified, so nothing acts on it", async (t) => {
   const registryDir = tempRegistryDir();
   const row = { siteDir: "/fake/site/vanishing", port: 4102, workspaceId: "w", pid: 999_802, updatedAt: 1 };
-  writeRegistry({ filePath: legacyRegistryFilePath({ registryDir }), state: { sites: [row] } });
+  writeJsonFileAtomic({ filePath: legacyRegistryFilePath({ registryDir }), value: { sites: [row] } });
   const signals = installFakeProcessTable(t, { [row.pid]: { command: null, ppid: 1, alive: true } });
 
   assert.equal(isLiveServeRow(row), false, "an unreadable argv is not proof this is still the row's own serve");
