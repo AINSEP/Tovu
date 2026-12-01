@@ -8,12 +8,11 @@ import test from "node:test";
 import type { SiteBinding } from "@jini-ai/core/contracts/site/platform-site-dir";
 import { describeErrorForLog } from "@jini-ai/core/model-facing-tool-errors";
 import { localSiteSupervisorForHost, shutdownLocalSiteHosts } from "../local-site-host.js";
-import { sitePreviewServiceForHost } from "../site-preview-host.js";
-import { themePreviewServiceForHost } from "../theme-preview-host.js";
+import { sitePreviewServiceForHost, themePreviewServiceForHost } from "../site-preview-host.js";
 
 /**
- * @file The three per-binding serving-host singletons (`local-site-host.ts`, `site-preview-host.ts`,
- * `theme-preview-host.ts`) against their REAL dependencies: each is off unless local site
+ * @file The local-site supervisor and the separate site/theme preview singletons against their
+ * REAL dependencies: each is off unless local site
  * management is on AND the binding can host it, each assembles at most one instance per binding
  * directory, and assembly itself launches nothing (no child, no browser) — which is what lets these
  * run in a unit test at all.

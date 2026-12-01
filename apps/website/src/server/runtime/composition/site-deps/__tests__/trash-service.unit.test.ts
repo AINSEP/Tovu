@@ -5,6 +5,7 @@ import { TrashAdapterMissingError } from "@jini-ai/cms/trash";
 import { contentKernel } from "#src/platform/db/content-kernel";
 import { openContentDb } from "#src/platform/db/sqlite/content-db";
 import { SqliteTrashRepo } from "#src/features/trash/index";
+import { createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { composeTrashService } from "../trash-service.js";
 
 /**
@@ -41,6 +42,7 @@ function rig(options: { hide?: TrashAdapter["hide"] } = {}) {
   const hide = options.hide ?? (async () => ({ ok: true as const, version: 4, priorMarker: "published" }));
   const deps = composeTrashService({
     kernel,
+    idGen: createRandomUuidGenerator(),
     trashRepo,
     trashAdapters: new Map([["widget", adapter("widget", hide, unhides)]]),
     postRepo: () => { postRepoReads += 1; return posts; },

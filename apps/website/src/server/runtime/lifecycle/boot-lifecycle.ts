@@ -106,7 +106,7 @@ async function runPrepareStage(
 async function runStartStage(
   { prepared, results }: { prepared: readonly BootModule[]; results: Map<string, BootModuleResult> },
   _optional = {}
-): Promise<{ aborted: boolean }> {
+): Promise<void> {
   const ready: BootModule[] = [];
 
   for (const [index, module] of prepared.entries()) {
@@ -120,12 +120,10 @@ async function runStartStage(
         // The modules after this one finished `prepare()` but never start: they hold prepare
         // resources too, so they stop with the started ones (reverse array order overall).
         await stopInReverse([...ready, ...prepared.slice(index + 1)]);
-        return { aborted: true };
+        return;
       }
     }
   }
-
-  return { aborted: false };
 }
 
 /**
@@ -141,8 +139,7 @@ export async function runBootLifecycle({ modules }: { modules: readonly BootModu
   const prepareOutcome = await runPrepareStage({ modules, results });
   if (prepareOutcome.aborted) return finalize({ modules, results });
 
-  const startOutcome = await runStartStage({ prepared: prepareOutcome.prepared, results });
-  if (startOutcome.aborted) return finalize({ modules, results });
+  await runStartStage({ prepared: prepareOutcome.prepared, results });
 
   return finalize({ modules, results });
 }

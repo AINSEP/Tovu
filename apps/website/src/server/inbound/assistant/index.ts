@@ -13,7 +13,5 @@ export {
   shutdownAssistantDaemon,
 } from "../../runtime/lifecycle/daemon-supervisor.js";
 export type {
-  RestartAssistantDaemonResult,
-  EnsureAssistantDaemonStartedResult,
   StartAssistantDaemonOptions,
 } from "../../runtime/lifecycle/daemon-supervisor.js";

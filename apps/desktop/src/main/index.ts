@@ -315,7 +315,7 @@ const DESKTOP_ROOTS = resolveDesktopRoots({
 // listener: a bad value (e.g. `TOVU_DESKTOP_PORT=70000`) stops boot naming the variable, never its
 // value. Listener identity, child inheritance, and allowed origins are independent policies, so the
 // desktop reads only its own scope of the shared schema; each site child validates its own.
-const DESKTOP_BOOT_ENV = readTovuBootEnv({ env: process.env, scope: "desktop", warn: ({ message }) => console.warn(message) });
+const DESKTOP_BOOT_ENV = readTovuBootEnv({ env: process.env, scope: "desktop" });
 
 // This launch's `userData`, and the E2E-only `TOVU_DESKTOP_USER_DATA_DIR` override that wins over it.
 // Must run before `app.whenReady()`; see `applyUserDataDir`'s doc (src/main/boot/boot-steps.ts) for why.

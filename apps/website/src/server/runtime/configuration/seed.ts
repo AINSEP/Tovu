@@ -43,10 +43,8 @@ type Node = JsonObject;
 function t({ text }: { text: string }, { marks = [] }: { marks?: Array<"bold" | "italic" | "code"> } = {}): Node {
   return marks.length ? { type: "text", text, marks: marks.map((m) => ({ type: m })) } : { type: "text", text };
 }
-/** Exported (with `ol`) so the authoring helpers' full mark/node surface is unit-tested even where the
- * shipped seed copy happens not to use it (a marked link; a pre-built ordered-list item). */
-export function link({ text, href }: { text: string; href: string }, { marks = [] }: { marks?: Array<"bold" | "italic" | "code"> } = {}): Node {
-  return { type: "text", text, marks: [...marks.map((m) => ({ type: m })), { type: "link", attrs: { href } }] };
+function link({ text, href }: { text: string; href: string }, _optional = {}): Node {
+  return { type: "text", text, marks: [{ type: "link", attrs: { href } }] };
 }
 function p({ kids }: { kids: Array<Node | string> }, _optional = {}): Node {
   return { type: "paragraph", content: kids.map((k) => (typeof k === "string" ? t({ text: k }) : k)) };
@@ -60,8 +58,8 @@ function li({ kids }: { kids: Node[] }, _optional = {}): Node {
 function ul({ items }: { items: Array<string | Node> }, _optional = {}): Node {
   return { type: "bulletList", content: items.map((i) => (typeof i === "string" ? li({ kids: [p({ kids: [i] })] }) : i)) };
 }
-export function ol({ items }: { items: Array<string | Node> }, _optional = {}): Node {
-  return { type: "orderedList", content: items.map((i) => (typeof i === "string" ? li({ kids: [p({ kids: [i] })] }) : i)) };
+function ol({ items }: { items: string[] }, _optional = {}): Node {
+  return { type: "orderedList", content: items.map((i) => li({ kids: [p({ kids: [i] })] })) };
 }
 function quote({ lines }: { lines: string[] }, _optional = {}): Node {
   return { type: "blockquote", content: lines.map((l) => p({ kids: [l] })) };

@@ -19,7 +19,7 @@ test("B09: the call keeps the moved statements' place in composeSiteServicesPhas
   const body = bodyOf(parse(DEPS), "composeSiteServicesPhase");
   const at = body.findIndex((s) => ts.isVariableStatement(s) && s.declarationList.declarations.some((d) => d.initializer && ts.isCallExpression(d.initializer) && d.initializer.expression.getText() === "composeTrashFollowUpHooks"));
   assert.ok(at > 0, "slice call missing");
-  assert.ok(firstLine(body[at - 1]).startsWith("const { trashRegistry, sqliteTrashDb, trashRepo, taxonomyFollowUpTermRepo, taxonomyFollowUpRevisions, taxonomyFollowUpOutbox, formDeliveryRepo } = composeTrashStores("));
+  assert.ok(firstLine(body[at - 1]).startsWith("const { trashRegistry, trashRepo, taxonomyFollowUpOutbox, formDeliveryRepo } = composeTrashStores("));
 });
 
 test("B09: the moved statements keep their order", () => {

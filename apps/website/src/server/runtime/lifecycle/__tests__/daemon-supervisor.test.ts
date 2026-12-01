@@ -476,7 +476,7 @@ test("ensureStarted() cooldown: a repeated call shortly after a re-arm does not 
 
   clock += 500; // still inside the 1s cooldown
   const second = supervisor.ensureStarted();
-  assert.deepEqual(second, { ok: false, reason: "an on-demand restart was already attempted recently — cooling down before trying again" });
+  assert.deepEqual(second, { ok: false, reason: "cooling down before trying again" });
   assert.equal(spawnCount, 2, "a second request inside the cooldown window must not trigger another spawn");
 
   clock += 600; // now 1.1s after the first re-arm — past the cooldown

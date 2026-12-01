@@ -14,7 +14,7 @@ import { randomBytes } from "node:crypto";
 import os from "node:os";
 import { redactTovuLocalText } from "@tovu/contracts/diagnostics-redaction";
 import { probeLoopbackHttp, requestLoopbackHttp } from "@jini-ai/platform/net";
-import { allocatePort, readLiveDaemonRegistryRecord } from "@jini-ai/sidecar";
+import { allocatePort } from "@jini-ai/sidecar";
 import { createNodeDaemonProcessAdapter, type NodeDaemonProcessOptions } from "@jini-ai/sidecar/supervisor/node";
 import { listProcessSnapshots, readFlagValue, stopProcesses, waitForProcessExit } from "@jini-ai/platform/process";
 import { omitEnvironmentKeys } from "@jini-ai/core/contracts/runtime";
@@ -27,6 +27,7 @@ import { resolveDevTls, resolveDevTlsCertPaths } from "../../../platform/dev-hos
 import { resolveLocalOwnerSignIn } from "../boot/local-owner-signin.js";
 import { createLogBuffer, createRotatingLogFileSink } from "#src/platform/server-logs/index";
 import { redactSecretShapes, TOVU_ERROR_REDACTION_OPTIONS } from "@tovu/contracts/secret-redaction";
+import { readPreviousAssistantDaemon } from "./assistant-daemon-registry.js";
 import { waitForLocalAdminBuild } from "#src/platform/site-dir/index";
 
 /** Platform's process functions behind core's port (node-adapters takes them injected). */
@@ -241,7 +242,8 @@ function createLocalDaemonDiscovery(context: LocalSiteLaunchContext, { name, dae
   const { switcherBase, env } = context;
   let daemon: SpawnedDaemonProcess | undefined;
   async function discoverDaemon() {
-    const record = await readLiveDaemonRegistryRecord({ registryPath: path.join(siteDir, "ops/assistant-daemon.json") });
+    // Inspect this site explicitly; the serving host may have a different TOVU_SITE_DIR.
+    const record = await readPreviousAssistantDaemon({ siteDir }, { env: {} });
     const pid = record?.port === daemonPort ? record.pid : daemon?.pid;
     if (pid === undefined) return;
     const live = (await listProcessSnapshots()).find((item) => item.pid === pid);
@@ -270,7 +272,7 @@ function observeLocalSiteChild(context: LocalSiteLaunchContext, prepared: Return
     method, headers: { "x-tovu-retire": retireToken } }, { certificate: tls.credentials?.cert });
   return {
     pid: child.pid!,
-    ...createLocalSiteRetirement(retirementRequest, diagnostics),
+    ...createLocalSiteRetirement({ retirementRequest, diagnostics }),
     onExit({ listener }) { listeners.add(listener); if (exited) listener(); },
     ready: createLocalSiteReadiness(context, { child, childEnv, childBuildRoot, diagnostics, port }, { exited: () => exited, discoverDaemon }),
     async terminate() {
@@ -289,23 +291,23 @@ function observeLocalSiteChild(context: LocalSiteLaunchContext, prepared: Return
   };
 }
 
-function createLocalSiteRetirement(retirementRequest: (input: { method: string }) => ReturnType<typeof requestLoopbackHttp>, diagnostics: ReturnType<typeof localSiteProcessLog>) {
+function createLocalSiteRetirement({ retirementRequest, diagnostics }: {
+  retirementRequest: (input: { method: string }) => ReturnType<typeof requestLoopbackHttp>; diagnostics: ReturnType<typeof localSiteProcessLog>;
+}, _optional = {}) {
+  const cancel = ({ formatError }: { formatError: (required: { error: unknown }) => string }, _options = {}) =>
+    retirementRequest({ method: "DELETE" }).then((response) => {
+      if (response.status !== 204) diagnostics.record({ level: "error", message: `Could not cancel site retirement: HTTP ${response.status}` });
+    }).catch((error: unknown) => diagnostics.record({ level: "error", message: `Could not cancel site retirement: ${formatError({ error })}` }));
   return {
     async tryRetire() {
       try { return (await retirementRequest({ method: "POST" })).status === 204; }
       catch {
         // Retirement is an optional probe; undo a partial request before refusing eviction.
-        await retirementRequest({ method: "DELETE" }).then((response) => {
-          if (response.status !== 204) diagnostics.record({ level: "error", message: `Could not cancel site retirement: HTTP ${response.status}` });
-        }).catch((error: unknown) => diagnostics.record({ level: "error", message: `Could not cancel site retirement: ${describeErrorForLog({ err: error })}` }));
+        await cancel({ formatError: ({ error }) => describeErrorForLog({ err: error }) });
         return false;
       }
     },
-    async cancelRetirement() {
-      await retirementRequest({ method: "DELETE" }).then((response) => {
-        if (response.status !== 204) diagnostics.record({ level: "error", message: `Could not cancel site retirement: HTTP ${response.status}` });
-      }).catch((error: unknown) => diagnostics.record({ level: "error", message: `Could not cancel site retirement: ${formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS)}` }));
-    },
+    async cancelRetirement() { await cancel({ formatError: ({ error }) => formatErrorForLog({ error }, TOVU_ERROR_REDACTION_OPTIONS) }); },
   };
 }
 

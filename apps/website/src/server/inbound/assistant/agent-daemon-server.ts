@@ -30,7 +30,7 @@ const scopeEnvironments = new Map<SiteScopeKey, string>();
 const scopedExchanges = new Map<SiteScopeKey, () => boolean>();
 // Read once, before this process listens, publishes its registry record or mounts a scope. A bad
 // JINI_AGENT_DAEMON_PORT stops boot naming only the variable; 0 stays the allocation sentinel.
-const bootEnv = readTovuBootEnv({ env: process.env, scope: "daemon", warn: ({ message }) => { console.warn(message); } });
+const bootEnv = readTovuBootEnv({ env: process.env, scope: "daemon" });
 // Standalone launch also has IPC now, solely for startup credentials. It retains its own
 // fixed listener/root scope; the desktop's shared host still receives scopes through control.
 const sharedHost = Boolean(process.send) && bootEnv.TOVU_AGENT_DAEMON_STANDALONE !== '1';

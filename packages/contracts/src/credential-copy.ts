@@ -570,11 +570,9 @@ export const CREDENTIAL_COPY = {
     "savedTitle": "সংরক্ষিত।"
   }
 } as const;
-const dictionary = Object.fromEntries(Object.entries(CREDENTIAL_COPY).map(([locale, values]) => [locale,
-  Object.fromEntries(Object.entries(values).map(([id, text]) => [CREDENTIAL_MESSAGES[id as CredentialMessageId], text])),
-]));
 export function credentialText({ id, locale = 'en' }: { id: CredentialMessageId; locale?: string }, _optional = {}): string {
-  return dictionary[locale]?.[CREDENTIAL_MESSAGES[id]] ?? CREDENTIAL_MESSAGES[id];
+  const catalog: Readonly<Record<string, Readonly<Partial<Record<CredentialMessageId, string>>>>> = CREDENTIAL_COPY;
+  return (Object.hasOwn(catalog, locale) ? catalog[locale]?.[id] : undefined) ?? CREDENTIAL_MESSAGES[id];
 }
 export function formatCredentialHint({ hint, locale = 'en' }: { hint: CredentialTokenHint | null | undefined; locale?: string }, _optional = {}): string {
   if (!hint) return '';

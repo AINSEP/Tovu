@@ -5,7 +5,8 @@ import { followProviderActivations } from "@jini-ai/agent-plugins/site/provider-
 import { providerFaceLifecycle, warnProviderFace } from "#src/features/agent-plugins/provider-plugin-link";
 import { preparePostSearchIndex } from "@jini-ai/cms/posts/sql";
 import { schemaErasedKernel } from "#src/platform/db/content-kernel";
-import { randomUUID } from "node:crypto";
+import { createRandomUuidGenerator, createSystemClock } from "@jini-ai/platform/system";
+import { toIsoDateTime } from "@jini-ai/core/primitives";
 import { redactSecrets } from "@jini-ai/core";
 import { sqlitePluginActivationRepoFor } from "#src/features/plugin-runtime/repo.sqlite";
 import type { SiteStore } from "../open-site-store.js";
@@ -34,8 +35,9 @@ export function composeStoreBasics(required: ComposeStoreBasicsRequired, _option
     console.error(`preparePostSearchIndex failed at boot: ${(err as Error).message}`);
   });
   // Canonical Jini clocks use milliseconds; existing CMS/DB host ports still read ISO timestamps.
-  const clock = { nowMs: () => Date.now(), nowIso: () => new Date().toISOString() };
-  const idGen = { newId: () => randomUUID() };
+  const systemClock = createSystemClock();
+  const clock = { ...systemClock, nowIso: () => toIsoDateTime({ epochMs: systemClock.nowMs() }) };
+  const idGen = createRandomUuidGenerator();
   const reportToolAuditError = createSiteAssistantErrorReporter({ ids: idGen, redact: redactSecrets,
     log: entry => console.error("[tool-audit]", entry) });
   // One vendor, one switch (owner 2026-10-25): a provider plugin's linked agent plugin face follows
