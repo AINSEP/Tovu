@@ -35,10 +35,13 @@ export interface HookPointDescriptor {
   readonly description: string;
 }
 
+/** SPEC-005's stable v1 hook name, shared by the catalog, signature map and SDK root. */
+export const HOOK_CONTENT_ENTRY_BEFORE_SAVE = "content.entry.beforeSave" as const;
+
 /** SPEC-005's v1 hook, unchanged since 0.1.0 — still the only entry (S1 adds no new wired hook). */
 export const HOOK_POINTS = [
   {
-    name: "content.entry.beforeSave",
+    name: HOOK_CONTENT_ENTRY_BEFORE_SAVE,
     kind: "filter",
     capability: "hooks.attach",
     since: "0.1.0",
@@ -55,7 +58,7 @@ export type HookPointName = (typeof HOOK_POINTS)[number]["name"];
  * per hook, in the same slice that adds that hook's own `HOOK_POINTS` row (never ahead of it).
  */
 export interface HookSignatures {
-  "content.entry.beforeSave": { kind: "filter"; input: ContentEntryDraft; output: ExtPatch };
+  [HOOK_CONTENT_ENTRY_BEFORE_SAVE]: { kind: "filter"; input: ContentEntryDraft; output: ExtPatch };
 }
 
 /** Names of every `HookSignatures` entry whose `kind` is `"filter"`. `never` until a hook of that

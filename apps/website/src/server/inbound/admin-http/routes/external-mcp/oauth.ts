@@ -7,7 +7,8 @@ import { refuseUnlessSessionCredential } from "../../admin-request-facts.js";
 import { registerExternalMcpOAuthConnectRoutes, registerExternalMcpOAuthPollRoute } from "@jini-ai/cms/admin-http/routes/external-mcp/oauth";
 import { randomBytes } from 'node:crypto';
 import { generateOAuthState } from '@jini-ai/oauth';
-import { browserBindingCookie, EXTERNAL_MCP_BROWSER_BINDING, EXTERNAL_MCP_SIGN_IN_PATH } from '#src/features/api-connections/browser-binding';
+import { browserBindingCookie, EXTERNAL_MCP_BROWSER_BINDING } from '#src/features/api-connections/browser-binding';
+import { EXTERNAL_MCP_SIGN_IN_PATH } from '@tovu/contracts/hosted-sign-in-links';
 import { ApiConnectionError } from "@jini-ai/integrations/api-connections";
 
 import { ExternalMcpReauthRequiredError } from "../../../../../features/external-mcp/external-mcp-oauth.js";

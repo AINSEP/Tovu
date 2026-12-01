@@ -6,7 +6,7 @@ import { workspaces } from "#src/platform/db/schema.sqlite";
 
 import { InMemoryPublishHistoryStore, listPublishDestinations, listStaticPublishDestinations, publicPublishConfigFields, type PublishHistoryEntry } from "@jini-ai/devops/deploy/site/static-publish/publish-history";
 import { loadBundledDeployTargets } from "../../deploy-targets/__tests__/bundled-deploy-targets.fixture.js";
-import { MAX_PUBLISH_HISTORY_LIST_LIMIT, resolvePublishHistoryListLimit } from "@tovu/contracts/publish-history-list-limit";
+import { resolvePublishHistoryListLimit } from "@tovu/contracts/publish-history-list-limit";
 
 /**
  * @file Publish-history port and in-memory double: persistent append-only history, not a last-value
@@ -112,7 +112,7 @@ test("resolvePublishHistoryListLimit: defaults when omitted, clamps below 1 and 
   assert.equal(resolvePublishHistoryListLimit({ requested: undefined }), 50);
   assert.equal(resolvePublishHistoryListLimit({ requested: 0 }), 1);
   assert.equal(resolvePublishHistoryListLimit({ requested: -5 }), 1);
-  assert.equal(resolvePublishHistoryListLimit({ requested: 1_000_000 }), MAX_PUBLISH_HISTORY_LIST_LIMIT);
+  assert.equal(resolvePublishHistoryListLimit({ requested: 1_000_000 }), 200);
   assert.equal(resolvePublishHistoryListLimit({ requested: 10 }), 10);
 });
 

@@ -46,17 +46,19 @@ export const RENDER_CONTRIBUTE = "render.contribute" as const;
  * additive-only, per the SDK's semver rule (ADR-005). */
 export type CapabilityToken = typeof CONTENT_READ | typeof CONTENT_EXTEND | typeof HOOKS_ATTACH | typeof HTTP_ROUTE_REGISTER | typeof TOOLS_REGISTER | typeof RENDER_CONTRIBUTE;
 
-/** C-003 — the v1 hook point (REQ-05), kept forever (hooks v2 plan §3.3). Declared points are
- * enumerable via `tovu hooks list` (AC-15) and, as of hooks v2, `HOOK_POINTS` (`./hooks.js`) — this
- * constant is the single source of truth for the point's OWN name string; `HOOK_POINTS`'s entry
- * for it must match. */
-export const HOOK_CONTENT_ENTRY_BEFORE_SAVE = "content.entry.beforeSave" as const;
-
 /** hooks v2 plan §3.1 — the one typed hook catalog (data) plus its companion type map, re-exported
  * here so a plugin author imports everything from `@tovu/sdk`'s package root (ADR-005 rule 1: no
  * other import surface exists). See `./hooks.ts`'s own file doc for why this is a value AND type
  * export while `hooks.ts` imports its payload types from `./content-contracts.js` (no cycle). */
-import {
+import type {
+  HOOK_CONTENT_ENTRY_BEFORE_SAVE,
+  HookSignatures,
+  FilterHookName,
+  ActionHookName,
+  ContributionHookName,
+} from "./hooks.js";
+export {
+  HOOK_CONTENT_ENTRY_BEFORE_SAVE,
   HOOK_POINTS,
   type HookKind,
   type HookPointDescriptor,
@@ -66,35 +68,15 @@ import {
   type ActionHookName,
   type ContributionHookName,
 } from "./hooks.js";
-export {
-  HOOK_POINTS,
-  type HookKind,
-  type HookPointDescriptor,
-  type HookPointName,
-  type HookSignatures,
-  type FilterHookName,
-  type ActionHookName,
-  type ContributionHookName,
-};
 
-import type { ContentEntryDraft, ExtPatch } from "./content-contracts.js";
+import type { ContentEntryDraft } from "./content-contracts.js";
 export type { ContentEntryDraft, ExtPatch } from "./content-contracts.js";
 
 /** Per-invocation context passed alongside the entry draft. */
-export interface HookContext {
-  readonly pluginId: string;
-  readonly workspaceId: string;
-}
+export interface HookContext extends JiniHookContext {}
 
-/** REQ-05's literal filter signature: `(entry, ctx) => ExtPatch`. ADR-024 §3: always treated as
- * awaited by core, so a synchronous filter and an `async` filter are equally valid. Kept as its
- * own named type (rather than inlining `FilterFn<"content.entry.beforeSave">`) because it predates
- * `HookSignatures` and is part of the pinned public surface (ADR-005) — `FilterFn` below is
- * structurally identical for this one hook. */
-export type BeforeSaveFilter = (
-  entry: Readonly<ContentEntryDraft>,
-  ctx: HookContext
-) => ExtPatch | Promise<ExtPatch>;
+/** REQ-05's public name for the before-save filter; shares FilterFn's async contract (ADR-005). */
+export type BeforeSaveFilter = FilterFn<typeof HOOK_CONTENT_ENTRY_BEFORE_SAVE>;
 
 /** hooks v2 plan §3.3 — the generic filter/action/contribution function shapes, one family
  * covering every hook `HookSignatures` declares for that kind, instead of one hand-written
@@ -119,6 +101,14 @@ export interface HookAttachOptions {
   readonly priority?: number;
 }
 
+// Generic contribution contracts stay with Jini's runtime owner. The SDK declares that package
+// as a dependency so a plugin consumer resolves these types without the host application's deps.
+import type {
+  HookContext as JiniHookContext,
+  PluginSdk as JiniPluginSdk,
+  PluginContribution,
+} from '@jini-ai/core/contracts/plugin-sdk';
+
 /**
  * The capability-scoped handle passed to `PluginDefinition.setup`. Built fresh per plugin load
  * (never a shared module-level singleton, ADR Decision item 2) by
@@ -126,25 +116,11 @@ export interface HookAttachOptions {
  * instance** — an ungranted capability's surface is a stub that throws a typed `CAPABILITY_DENIED`
  * error when invoked, never an absent/`undefined` property (CIC U-003; this file declares the
  * TYPE only, the runtime stub-vs-absent behavior lives in `Jini/packages/plugins/src/host/capability-sdk.ts`).
+ * `providers.register` is tier-3 only: registration stores an inert manifest-declared factory.
+ * The host initializes it only when installed, enabled and configured, and disposes it on disable
+ * or shutdown.
  */
-// Generic contribution contracts stay with Jini's runtime owner. The SDK declares that package
-// as a dependency so a plugin consumer resolves these types without the host application's deps.
-import type {
-  PluginRouteContribution,
-  PluginToolContribution,
-  PluginWidgetContribution,
-  PluginContribution,
-  PluginProviderContribution,
-} from '@jini-ai/core/contracts/plugin-sdk';
-
-export interface PluginSdk {
-  readonly routes: { add(required: PluginRouteContribution, optional?: Record<string, never>): void };
-  readonly tools: { add(required: PluginToolContribution, optional?: Record<string, never>): void };
-  readonly widgets: { add(required: PluginWidgetContribution, optional?: Record<string, never>): void };
-  /** Gated by `providers.register` (tier-3 only). Registers an inert provider factory the manifest
-   * declares under `contributes.providers`; the host initializes it only when the plugin is
-   * installed, enabled and configured, and disposes it on disable or shutdown. */
-  readonly providers: { register(required: PluginProviderContribution, optional?: Record<string, never>): void };
+export interface PluginSdk extends Pick<JiniPluginSdk, "routes" | "tools" | "widgets" | "providers"> {
   /** Explicit route/tool/widget record; uses the selected surface capability, not hooks.attach. */
   addContribution(required: PluginContribution, optional?: Record<string, never>): void;
   /** Live metadata lookup supplied by the host, shared with agent plugins. No execution grant. */

@@ -4,6 +4,7 @@
  * Jini owns expiry, capacity and consumption; this file owns Tovu's routes and cookie policy.
  */
 import { serialize } from "cookie";
+import { API_CONNECTION_SIGN_IN_PATH, EXTERNAL_MCP_SIGN_IN_PATH } from "@tovu/contracts/hosted-sign-in-links";
 import { createSignInHandoffs as createRuntimeSignInHandoffs, type SignInHandoffs } from "@jini-ai/integrations/api-connections";
 import { apiConnectionOAuthCapabilities } from "./oauth-bindings.js";
 
@@ -16,7 +17,6 @@ export function createSignInHandoffs(
 
 export const API_CONNECTION_OAUTH_CALLBACK_PATH = "/api/agent-plugins/connections/oauth/callback";
 export const API_CONNECTION_BINDING_COOKIE = "__Secure-tovu_api_connection_binding";
-export const API_CONNECTION_SIGN_IN_PATH = "/api/admin/v1/workspaces/:workspaceId/agent-plugins/connections/sign-in/:handoffId";
 const COOKIE_OPTIONS = { path: API_CONNECTION_OAUTH_CALLBACK_PATH, httpOnly: true, secure: true, sameSite: "lax" as const };
 const BINDING_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -29,7 +29,6 @@ interface BrowserBindingScope {
 export const EXTERNAL_MCP_BROWSER_BINDING = {
   cookieName: '__Secure-tovu_mcp_binding', callbackPath: '/api/mcp-servers/oauth/callback',
 } as const;
-export const EXTERNAL_MCP_SIGN_IN_PATH = '/api/admin/v1/workspaces/:workspaceId/mcp-servers/:serverId/oauth/sign-in';
 
 /** The authenticated host entry point; provider state and browser proof never appear in this link.
  * @returns A same-origin link for one workspace/connection; no I/O.
