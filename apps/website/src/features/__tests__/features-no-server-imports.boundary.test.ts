@@ -128,6 +128,15 @@ test("the shared scanner preserves TSX text and executable import expressions", 
   assert.deepEqual(importSpecifiers({ source }, { fileName: "fixture.tsx" }), ["real-edge"]);
 });
 
+test("the feature boundary distinguishes the server root from sibling directories and look-alike packages", () => {
+  const fromFile = path.join(FEATURES_ROOT, "example", "index.ts");
+  assert.equal(violationReason(fromFile, "../../server"), "imports src/server/ via a relative path");
+  assert.equal(violationReason(fromFile, "../../server/routes/admin.js"), "imports src/server/ via a relative path");
+  for (const specifier of ["../../servers/routes.js", "../../server-extra/routes.js", "./local.js", "expressive", "@vendor/express", "#src/contracts/core"]) {
+    assert.equal(violationReason(fromFile, specifier), null, specifier);
+  }
+});
+
 test("runtime import scanning omits erased types while the feature boundary retains them", () => {
   const source = `
     import type { A } from "type-import";
@@ -154,11 +163,15 @@ test("the collector scans JavaScript and module extensions while excluding test 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "feature-boundary-"));
   try {
     for (const name of ["a.js", "b.mts", "c.cts", "d.mjs", "e.cjs", "f.jsx", "g.ts", "h.tsx", "ignored.json"]) fs.writeFileSync(path.join(root, name), "");
-    fs.mkdirSync(path.join(root, "__tests__"));
-    fs.writeFileSync(path.join(root, "__tests__", "test.ts"), "");
+    for (const name of ["node_modules", "dist", "build", "coverage", "__tests__"]) {
+      fs.mkdirSync(path.join(root, name));
+      fs.writeFileSync(path.join(root, name, "ignored.ts"), "");
+    }
+    fs.mkdirSync(path.join(root, "nested"));
+    fs.writeFileSync(path.join(root, "nested", "child.ts"), "");
     const files: string[] = [];
     collectProductionFiles(root, files);
-    assert.deepEqual(files.map((file) => path.basename(file)).sort(), ["a.js", "b.mts", "c.cts", "d.mjs", "e.cjs", "f.jsx", "g.ts", "h.tsx"]);
+    assert.deepEqual(files.map((file) => path.relative(root, file)).sort(), ["a.js", "b.mts", "c.cts", "d.mjs", "e.cjs", "f.jsx", "g.ts", "h.tsx", path.join("nested", "child.ts")]);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

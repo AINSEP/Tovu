@@ -12,27 +12,58 @@ import { CHAT_ATTACHMENT_REF_PATTERN } from '@jini-ai/core/contracts/headless/ch
 
 /** `plugin-host`, `plugin-export-catalog` and `chat-attachment` moved to `@jini-ai/core/contracts/headless/*`, where the
  * core contract check (XP4) admits only relative type imports inside core, a stricter rule than this one. */
+function contractImportViolations({ file, source }: { file: string; source: string }): string[] {
+  const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  const violations: string[] = [];
+  function visit(node: ts.Node): void {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
+      const specifier = node.moduleSpecifier.text;
+      if (specifier.startsWith('.') || specifier.startsWith('#src/')) {
+        const sourceRoot = path.resolve(path.dirname(file), '../..');
+        const target = specifier.startsWith('.') ? path.relative(sourceRoot, path.resolve(path.dirname(file), specifier)) : specifier.slice('#src/'.length);
+        if (target.split('/').some(segment => ['features', 'server', 'apps', 'admin', 'desktop', 'site-chat'].includes(segment))) violations.push(specifier);
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(ast);
+  return violations;
+}
+
 for (const filename of ['plugin-install-source.ts']) {
   test(`fxpid: ${filename} has no imports or re-exports into feature/server/app layers`, async () => {
     const url = new URL(`../${filename}`, import.meta.url);
-    const file = fileURLToPath(url);
-    const ast = ts.createSourceFile(file, await readFile(url, 'utf8'), ts.ScriptTarget.Latest, true);
-    const violations: string[] = [];
-    function visit(node: ts.Node): void {
-      if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
-        const specifier = node.moduleSpecifier.text;
-        if (specifier.startsWith('.') || specifier.startsWith('#src/')) {
-          const sourceRoot = path.resolve(path.dirname(file), '../..');
-          const target = specifier.startsWith('.') ? path.relative(sourceRoot, path.resolve(path.dirname(file), specifier)) : specifier.slice('#src/'.length);
-          if (target.split('/').some(segment => ['features', 'server', 'apps', 'admin', 'desktop', 'site-chat'].includes(segment))) violations.push(specifier);
-        }
-      }
-      ts.forEachChild(node, visit);
-    }
-    visit(ast);
-    assert.deepEqual(violations, []);
+    assert.deepEqual(contractImportViolations({ file: fileURLToPath(url), source: await readFile(url, 'utf8') }), []);
   });
 }
+
+test('the contract boundary rejects relative and subpath imports and re-exports from every forbidden layer', () => {
+  const file = fileURLToPath(new URL('../fixture.ts', import.meta.url));
+  assert.deepEqual(contractImportViolations({ file, source: `
+    import type { Feature } from '../../features/example.js';
+    export { boot } from '#src/server/boot';
+    export * from '../../apps/example.js';
+    import '../../admin/example.js';
+    import '#src/desktop/example';
+    export type { Chat } from '../../site-chat/example.js';
+  ` }), [
+    '../../features/example.js', '#src/server/boot', '../../apps/example.js',
+    '../../admin/example.js', '#src/desktop/example', '../../site-chat/example.js',
+  ]);
+});
+
+test('the contract boundary permits shared contracts, package imports and names that only resemble forbidden layers', () => {
+  const file = fileURLToPath(new URL('../fixture.ts', import.meta.url));
+  assert.deepEqual(contractImportViolations({ file, source: `
+    import type { Tool } from '@jini-ai/core';
+    export * from '../core/shared.js';
+    import '#src/contracts/core/shared';
+    import '../../features-extra/example.js';
+    export const value = 'features/server/apps';
+    export { value };
+    // import '../../server/comment.js';
+  ` }), []);
+});
 
 test('fxpid: moved attachment vocabulary still validates and reads opaque install refs', async () => {
   const ref = 'attachment:12345678';
