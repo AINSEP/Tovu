@@ -1,7 +1,6 @@
 import { ApiError, authenticatedAdminRequest } from "@/lib/admin-http/request";
 import { WORKSPACE_ID } from "@jini-ai/admin/shell/lib/admin-http/config";
 import type { ComposerCapabilitySource } from "@jini-ai/admin/screens/plugins/composer-capabilities";
-import type { ResolveComposerDiscoveryOutcomeDeps } from "@jini-ai/admin/screens/plugins/resolve-composer-discovery-outcome";
 import { createInstalledSkillsComposerCapabilitySource } from "@jini-ai/agent-plugins/react/installed-skills-composer-source";
 import { SKILLS_CHANGED_EVENT, loadSkillDraft } from "@/features/skills/api";
 import { getAssistantDockOpen, subscribeToAssistantDock } from "@jini-ai/admin/shell/lib/assistant-dock-bus";
@@ -13,7 +12,6 @@ import { useAdminBootScope } from "@jini-ai/admin/shell/lib/admin-boot-scope";
 import { createBundledComposerCapabilitySource, resolveTovuComposerDiscoveryRoute } from "@/features/plugins/composer-capabilities";
 import { useComposerCapabilities as useAdminComposerCapabilities, useComposerDiscoverySelect as useAdminComposerDiscoverySelect } from "@jini-ai/admin/shell/components/AssistantDock/hooks/composer-discovery.hooks";
 import type { UseComposerCapabilities } from "@jini-ai/admin/shell/components/AssistantDock/hooks/composer-discovery.hooks";
-import type { ComposerCapabilityProjection } from "@jini-ai/admin/screens/plugins/composer-capabilities";
 
 function createInstalledSource() {
   // One source per authenticated boot scope and document (same-origin site/API, fixed workspace).
@@ -77,8 +75,8 @@ export function useComposerCapabilities(
  *
  * @param input.composerCapabilities - {@link UseComposerCapabilities.composerCapabilities} — the
  *   live discovery-catalog projection.
- * @param input.callAllowlistedTool - {@link ResolveComposerDiscoveryOutcomeDeps.callAllowlistedTool}.
- * @param input.addPluginRef - {@link ResolveComposerDiscoveryOutcomeDeps.addPluginRef}.
+ * @param input.callAllowlistedTool - The shared hook's confirmed tool caller.
+ * @param input.addPluginRef - The shared hook's plugin pin callback.
  * @returns The memoized `onDiscoverySelect` callback.
  * @example
  * const handleComposerDiscoverySelect = useComposerDiscoverySelect({
@@ -88,21 +86,11 @@ export function useComposerCapabilities(
  * });
  */
 export function useComposerDiscoverySelect(
-  { composerCapabilities, callAllowlistedTool, addPluginRef, skillsAvailable, addSkill, readDraft }: {
-    composerCapabilities: ComposerCapabilityProjection;
-    callAllowlistedTool: ResolveComposerDiscoveryOutcomeDeps["callAllowlistedTool"];
-    addPluginRef?: ResolveComposerDiscoveryOutcomeDeps["addPluginRef"];
-    skillsAvailable?: boolean;
-    addSkill?: ResolveComposerDiscoveryOutcomeDeps["addSkill"];
-    readDraft?: ResolveComposerDiscoveryOutcomeDeps["readDraft"];
-  },
+  input: Omit<Parameters<typeof useAdminComposerDiscoverySelect>[0], "navigate" | "resolveRoute" | "loadSkillDraft">,
+  _optional: Record<string, never> = {},
 ): (selection: ComposerDiscoverySelection) => Promise<ComposerDiscoveryOutcome | void> {
   return useAdminComposerDiscoverySelect({
-    composerCapabilities, callAllowlistedTool,
-    ...(addPluginRef === undefined ? {} : { addPluginRef }),
-    ...(skillsAvailable === undefined ? {} : { skillsAvailable }),
-    ...(addSkill === undefined ? {} : { addSkill }),
-    ...(readDraft === undefined ? {} : { readDraft }),
+    ...input,
     navigate: navigateRoute, resolveRoute: resolveTovuComposerDiscoveryRoute, loadSkillDraft,
   });
 }

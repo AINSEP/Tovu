@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import type { ChatPaneAgentSelection } from "@jini-ai/chat/react";
 import { nextConfigForAgentSelect, nextConfigForAgentModel, nextConfigForAgentReasoning } from "@jini-ai/ui";
 import type { ExecutionConfig } from "@jini-ai/core/contracts/execution";
+import type { ExecutionWrite } from "@jini-ai/admin/shell/components/AssistantDock/hooks/execution-config.hooks";
 
 import { saveExecutionConfig } from "@/lib/execution-settings";
 import { EXECUTION_NAMESPACE, selectedLocalCliModel, selectedLocalCliReasoning } from "@jini-ai/admin/shell/lib/execution-settings-ledger";
@@ -15,12 +16,6 @@ import { isAbortError } from '@jini-ai/core/text';
  * `setting_revisions` rows (2026-09-23).
  */
 
-/** One applied change: the config it replaced and the one it produced. */
-export interface ExecutionConfigWrite {
-  previous: ExecutionConfig;
-  next: ExecutionConfig;
-}
-
 /**
  * Applies `change` through `setExecutionConfig` and reports what it did, or `null` when `change`
  * returned `previous` unchanged (a re-pick of the active value: nothing to save).
@@ -30,8 +25,8 @@ export interface ExecutionConfigWrite {
  * synchronously against the latest config (see its doc).
  */
 export function applyExecutionConfigChange({ setExecutionConfig, change }: { setExecutionConfig: Dispatch<SetStateAction<ExecutionConfig>>; change: (previous: ExecutionConfig) => ExecutionConfig }, _options: Record<string, never> = {}
-): ExecutionConfigWrite | null {
-  let write: ExecutionConfigWrite | null = null;
+): ExecutionWrite | null {
+  let write: ExecutionWrite | null = null;
   setExecutionConfig((previous) => {
     const next = change(previous);
     write = next === previous ? null : { previous, next };
@@ -48,7 +43,7 @@ export function applyExecutionConfigChange({ setExecutionConfig, change }: { set
  *
  * @param input.failureLog - The `console.error` message for a failed save.
  */
-export function persistExecutionConfigWrite({ write, failureLog }: { write: ExecutionConfigWrite; failureLog: string }, _options: Record<string, never> = {}): Promise<boolean> {
+export function persistExecutionConfigWrite({ write, failureLog }: { write: ExecutionWrite; failureLog: string }, _options: Record<string, never> = {}): Promise<boolean> {
   return saveExecutionConfig(write.next, write.previous)
     .then(() => {
       publishSettingsRefresh([EXECUTION_NAMESPACE]);

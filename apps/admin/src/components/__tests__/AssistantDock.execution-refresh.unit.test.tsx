@@ -8,7 +8,7 @@ import { useTovuAssistantTransport as useAssistantTransport } from "../Assistant
 import { EXECUTION_CONFIG_MAX_AGE_MS } from "@jini-ai/admin/shell/components/AssistantDock/hooks/execution-config-ledger.hooks";
 import { useExecutionConfig } from "../AssistantDock/hooks/execution-config.hooks";
 import { useLocalCliSelection } from "../AssistantDock/hooks/local-cli-selection.hooks";
-import type { ExecutionConfigWrite } from "../AssistantDock/execution-config-write";
+import type { ExecutionWrite } from "@jini-ai/admin/shell/components/AssistantDock/hooks/execution-config.hooks";
 import { DEFAULT_EXECUTION_CONFIG } from "../../lib/execution-settings";
 import { EXECUTION_NAMESPACE } from "@jini-ai/admin/shell/lib/execution-settings-ledger";
 import { publishSettingsRefresh, resetSettingsRefreshBus } from "@jini-ai/admin/shell/lib/settings-refresh-bus";
@@ -40,7 +40,7 @@ function harness() {
   let now = 0;
   const loadConfig = vi.fn(async () => saved);
   const port = { loadConfig, loadCredential: async () => ({ isSet: false }), now: () => now };
-  const persistWrite = vi.fn(async ({ write }: { write: ExecutionConfigWrite; failureLog: string }) => {
+  const persistWrite = vi.fn(async ({ write }: { write: ExecutionWrite; failureLog: string }) => {
     saved = write.next;
     publishSettingsRefresh([EXECUTION_NAMESPACE]);
     return true;

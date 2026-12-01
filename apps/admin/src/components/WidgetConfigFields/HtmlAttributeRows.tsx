@@ -29,7 +29,7 @@ interface HtmlAttributeRowsProps {
 }
 
 export function HtmlAttributeRows({ t, useRows = useHtmlAttributeRows, ...props }: HtmlAttributeRowsProps) {
-  return <JiniHtmlAttributeRows {...props} {...(t ? { t: (key: string) => t(key) } : {})} useRows={useRows}
+  return <JiniHtmlAttributeRows {...props} {...(t ? { t } : {})} useRows={useRows}
     htmlAttributesToRows={htmlAttributesToRows} rowsToHtmlAttributes={rowsToHtmlAttributes} isDroppedAttributeRow={isDroppedAttributeRow}
     Icon={Icon} Tip={DockHeaderTip} agentHandleAttributes={agentHandle} />;
 }
