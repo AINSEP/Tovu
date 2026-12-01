@@ -1,6 +1,6 @@
 import { navigate } from "@jini-ai/admin/shell/lib/router";
 import { uniqueId } from "@jini-ai/admin/shell/lib/unique-id";
-import { useEmail, type EmailController, type EmailPort } from "@jini-ai/admin/screens/email/hooks/use-email.hooks";
+import { useEmail, type EmailController } from "@jini-ai/admin/screens/email/hooks/use-email.hooks";
 import { useCaptureClearFlow, useEmailActivity, type EmailActivityController } from "@jini-ai/admin/screens/email/hooks/use-email-activity.hooks";
 import { useEmailOverview, type EmailOverviewController } from "@jini-ai/admin/screens/email/hooks/use-email-overview.hooks";
 import { useEmailProvider, useProviderChoices, type EmailProviderController } from "@jini-ai/admin/screens/email/hooks/use-email-provider.hooks";
@@ -22,8 +22,6 @@ import { emailApi } from "./email-api";
  * mount these; tests mount the unbound hooks with fakes.
  */
 
-export const defaultEmailPort: EmailPort = { getMailStatus: () => mailStatusApi.getMailStatus() };
-
 /** A fresh idempotency key for one click (8-64 of `[A-Za-z0-9_-]`). */
 export function newRequestId(): string {
   return uniqueId().replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64).padEnd(8, "0");
@@ -37,7 +35,7 @@ function openEmailTemplate(routePath: string): void {
 /** Binds the real client and the resolved locale — the zero-argument hook the screen mounts. */
 export function useWiredEmail(): EmailController {
   const locale = useAdminLocale();
-  return useEmail({ port: defaultEmailPort, locale, ApiError });
+  return useEmail({ port: mailStatusApi, locale, ApiError });
 }
 
 /** The real API port. */

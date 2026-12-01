@@ -21,7 +21,7 @@ import { useWiredLibrary } from "./hooks/use-wired-library.hooks";
  * admin locale, Library dictionary).
  */
 
-export interface LibraryProps {
+interface LibraryProps {
   /** The `?tab=` query value; guarded by the screen. */
   tabId?: string | null;
   /** Test seam; production passes nothing. */

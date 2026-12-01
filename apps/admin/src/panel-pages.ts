@@ -17,7 +17,7 @@ export const Themes = lazy(() => import("./features/themes").then(module => ({ d
 export const ThemeExplore = lazy(() => import("./features/themes").then(module => ({ default: module.ThemeExplore })));
 export const AdminUi = lazy(() => import("./features/admin-ui/AdminUi").then(module => ({ default: module.AdminUi })));
 export const Dashboard = lazy(() => import("./features/dashboard").then(module => ({ default: module.Dashboard })));
-export const ImportExport = lazy(() => import("./features/import-export").then(module => ({ default: module.ImportExport })));
+export const ImportExport = lazy(() => import("./features/import-export/ImportExport").then(module => ({ default: module.ImportExport })));
 export const CookieConsent = lazy(() => import("./integrations/jini-admin/consent-screen").then(module => ({ default: module.CookieConsent })));
 export const PostEditor = lazy(() => import("./features/posts").then(module => ({ default: module.PostEditor })));
 export const Posts = lazy(() => import("./features/posts/Posts").then(module => ({ default: module.Posts })));
@@ -25,10 +25,12 @@ export const PageEditor = lazy(() => import("./features/pages/PageEditor").then(
 export const Pages = lazy(() => import("./features/pages").then(module => ({ default: module.Pages })));
 export { Comments } from "@jini-ai/admin/screens/comments";
 export const Analytics = lazy(() => import("./integrations/jini-admin/analytics-page").then(module => ({ default: module.Analytics })));
-export const Library = lazy(() => import("./features/library").then(module => ({ default: module.Library })));
+export const Library = lazy(() => import("./features/library/Library").then(module => ({ default: module.Library })));
 export const Menus = lazy(() => import("./features/menus").then(module => ({ default: module.Menus })));
 export const MenuEditor = lazy(() => import("./features/menus").then(module => ({ default: module.MenuEditor })));
-export { IntegrationDeliveries } from "./features/integrations";
+// App needs the redirect on every route. Keep its sibling detail screen out of that eager path.
+export const IntegrationDeliveries = lazy(() => import("./features/integrations/integration-deliveries-panel")
+  .then(module => ({ default: module.IntegrationDeliveries })));
 export const Providers = lazy(() => import("./features/providers/Providers").then(module => ({ default: module.Providers })));
 export const Users = lazy(() => import("./features/users").then(module => ({ default: module.Users })));
 export const Authentication = lazy(() => import("./features/authentication").then(module => ({ default: module.Authentication })));

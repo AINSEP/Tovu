@@ -15,15 +15,10 @@ import type { IntegrationsPort } from "@jini-ai/integrations/react/webhooks/hook
 
 /** The live implementation, as a module-level singleton — matches `integrations/jini-admin/redirects-ports.ts`'s
  *  `redirectsHostPorts`. */
-export const defaultIntegrationsPort: IntegrationsPort = {
-  listIntegrationSubscriptions: () => integrationsApi.listIntegrationSubscriptions(),
-  createIntegrationSubscription: (input, _optional = {}) => integrationsApi.createIntegrationSubscription(input),
-  pauseIntegrationSubscription: ({ id, paused }) => integrationsApi.pauseIntegrationSubscription({ id, paused }),
-  deleteIntegrationSubscription: ({ id }, _optional = {}) => integrationsApi.deleteIntegrationSubscription({ id }),
-};
+export const defaultIntegrationsPort: IntegrationsPort = integrationsApi;
 
 /** Seed state for {@link createFakeIntegrationsPort}. */
-export interface FakeIntegrationsPortOptions {
+interface FakeIntegrationsPortOptions {
   subscriptions?: AdminWebhookSubscriptionResponse[];
 }
 

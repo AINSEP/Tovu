@@ -173,7 +173,7 @@ export function resolveSitesTabs(
       handleLabel: "Switch to the New site tab — the form that creates a site folder",
     },
     // Export Site / Import Site (owner, 2026-10-18) were tabs here until the owner moved them to
-    // Operations → Import & Export (2026-10-25; `features/import-export/import-export-tabs.tsx`),
+    // Operations → Import & Export (2026-10-25; `@jini-ai/admin/screens/import-export/ImportExport`),
     // so they work on hosts with no Sites section.
     ...(localManagementEnabled ? [{ id: "trash", label: t("Trash"), count: trashCount, handle: "sites-tab-trash", handleLabel: "Switch to the site Trash tab" }] : []),
   ];

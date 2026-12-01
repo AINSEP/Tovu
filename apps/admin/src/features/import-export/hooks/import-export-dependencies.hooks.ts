@@ -21,9 +21,9 @@ import { type Translate } from '@jini-ai/core/text';
  * dictionary the Export and Import tabs read. Module-level host objects, so hook fields keep their identity.
  */
 
-export const IMPORT_EXPORT_TRANSLATE_HOST: ImportExportTranslateHost = { useLocale: () => useAdminLocale() };
+const IMPORT_EXPORT_TRANSLATE_HOST: ImportExportTranslateHost = { useLocale: useAdminLocale };
 
-export const SITES_SECTION_HOST: SitesSectionAvailabilityHost = {
+const SITES_SECTION_HOST: SitesSectionAvailabilityHost = {
   isDesktop: () => isDesktopAdmin({}),
   useSitesSnapshot: ({ enabled }) => useSitesSnapshot({ port: sitesApi, listing: SITES_LISTING }, { enabled }),
 };

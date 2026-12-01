@@ -2,7 +2,6 @@ import { act, fireEvent, render, renderHook, screen, waitFor } from "@/__tests__
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ImportExport } from "../ImportExport";
 import { IMPORT_EXPORT_DICT, t } from "@jini-ai/admin/screens/import-export/import-export-i18n";
-import { resolveImportExportTabId, resolveImportExportTabs } from "../import-export-tabs";
 import { createFakeGitBackupPort } from "@jini-ai/admin/screens/import-export/hooks/git-backup-port.hooks";
 import { useGitBackup } from "@jini-ai/admin/screens/import-export/hooks/use-git-backup.hooks";
 import { GIT_BACKUP_HOST } from "../hooks/git-backup-dependencies.hooks";
@@ -18,7 +17,7 @@ const identity = () => (key: string) => key;
 beforeEach(() => vi.stubGlobal("fetch", vi.fn(async () => Response.json({ shares: [], imports: [] }))));
 afterEach(() => vi.unstubAllGlobals());
 
-function renderPanel(tabId: string | null, { sitesAvailable = false }: { sitesAvailable?: boolean } = {}) {
+function renderPanel({ tabId }: { tabId: string | null | undefined }, { sitesAvailable = false }: { sitesAvailable?: boolean } = {}) {
   return render(
     <ImportExport tabId={tabId} useGitBackup={useFakeGitBackup} useTransferTranslate={identity} useSitesAvailable={() => sitesAvailable} />,
   );
@@ -33,7 +32,7 @@ describe("Import & Export tabs (owner, 2026-10-25, option A)", () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
   it("opens Export by default, with Export Tovu site and no Publish button beside it", async () => {
-    renderPanel(null);
+    renderPanel({ tabId: null });
     expect(screen.getByRole("heading", { level: 1, name: "Import & Export" })).toBeTruthy();
     // No "Operations" kicker above the title (owner, 2026-10-25).
     expect(screen.queryByText("Operations")).toBeNull();
@@ -45,7 +44,7 @@ describe("Import & Export tabs (owner, 2026-10-25, option A)", () => {
   });
 
   it("opens Import from ?tab=import, without Publish", async () => {
-    renderPanel("import");
+    renderPanel({ tabId: "import" });
     expect(screen.getByRole("tab", { name: /Import/ }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("button", { name: "Import as a new site" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
@@ -53,17 +52,17 @@ describe("Import & Export tabs (owner, 2026-10-25, option A)", () => {
   });
 
   it("offers a live website (which makes a new site) only where the Sites section can make one", () => {
-    const view = renderPanel("import");
+    const view = renderPanel({ tabId: "import" });
     expect(screen.queryByLabelText("Website address")).toBeNull();
     expect(screen.getByText("This host can't make new sites, so it can't import a live website here.")).toBeTruthy();
     view.unmount();
-    renderPanel("import", { sitesAvailable: true });
+    renderPanel({ tabId: "import" }, { sitesAvailable: true });
     expect(screen.getByLabelText("Website address")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "New site" })).toBeNull();
   });
 
   it("keeps the Static Site card and Git backup on Other", async () => {
-    renderPanel("other");
+    renderPanel({ tabId: "other" });
     expect(screen.getByRole("tab", { name: /Other/ }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByRole("link", { name: "Open Static Site" }).getAttribute("href")).toBe("/admin/deployment?tab=static-site");
     expect(screen.queryByRole("link", { name: /Open (Export|Import) Site/ })).toBeNull();
@@ -71,19 +70,23 @@ describe("Import & Export tabs (owner, 2026-10-25, option A)", () => {
     expect((await screen.findByRole("link", { name: "Open Source Control" })).getAttribute("href")).toBe("/admin/source-control");
   });
 
-  it("falls back to Export for an unknown or absent ?tab=", () => {
-    expect(resolveImportExportTabId({ tabId: "other" })).toBe("other");
-    expect(resolveImportExportTabId({ tabId: "import" })).toBe("import");
-    expect(resolveImportExportTabId({ tabId: "Import" })).toBe("export");
-    expect(resolveImportExportTabId({ tabId: "static" })).toBe("export");
-    expect(resolveImportExportTabId({ tabId: null })).toBe("export");
-    expect(resolveImportExportTabId({ tabId: undefined })).toBe("export");
-    renderPanel("nope");
-    expect(screen.getByRole("tab", { name: /Export/ }).getAttribute("aria-selected")).toBe("true");
+  it.each([
+    ["export", "Export"],
+    ["other", "Other"],
+    ["import", "Import"],
+    ["Import", "Export"],
+    ["static", "Export"],
+    ["nope", "Export"],
+    [null, "Export"],
+    [undefined, "Export"],
+  ] as const)("opens %s as the %s tab through the shared screen", async (tabId, expected) => {
+    renderPanel({ tabId });
+    expect(screen.getByRole("tab", { name: expected })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(screen.queryByText(/Loading (exports|imports)…/)).toBeNull());
   });
 
   it("shows Export and Import without a Soon tag (both work), and every tab navigates", () => {
-    renderPanel("other");
+    renderPanel({ tabId: "other" });
     expect(document.querySelector(".jini-page.jini-import-export-page")).toBeTruthy();
     for (const [name, search] of [[/Export/, "?tab=export"], [/Import/, "?tab=import"], [/Other/, "?tab=other"]] as const) {
       const tab = screen.getByRole("tab", { name: name });
@@ -92,13 +95,15 @@ describe("Import & Export tabs (owner, 2026-10-25, option A)", () => {
       expect(window.location.pathname.endsWith("/import-export")).toBe(true);
       expect(window.location.search).toBe(search);
     }
-    const tabs = resolveImportExportTabs({ t: (key) => key });
-    expect(tabs.every((tab) => !tab.handleLabel?.includes("coming soon"))).toBe(true);
-    expect(tabs.map((tab) => [tab.id, tab.label, tab.tag, tab.handle])).toEqual([
-      ["export", "Export", undefined, "import-export-tab-export"],
-      ["import", "Import", undefined, "import-export-tab-import"],
-      ["other", "Other", undefined, "import-export-tab-other"],
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.map((tab) => [tab.textContent, tab.getAttribute("data-agent-element"), tab.getAttribute("data-agent-label")])).toEqual([
+      ["Export", "import-export-tab-export", "Switch to the Export tab — make a .tovu.zip of this site and manage its share links"],
+      ["Import", "import-export-tab-import", "Switch to the Import tab — import a share link, a .tovu.zip or a live website"],
+      ["Other", "import-export-tab-other", "Switch to the Other tab — static site export and Git backup"],
     ]);
+    expect(tabs.every((tab) => !tab.getAttribute("data-agent-label")?.includes("coming soon"))).toBe(true);
+    expect(tabs.every((tab) => tab.querySelector(".jini-tab-bar-tag") === null)).toBe(true);
+    expect(screen.queryByText("Soon")).toBeNull();
   });
 });
 
