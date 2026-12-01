@@ -43,12 +43,10 @@ test("permanent deletes rank in the top three for owner vocabulary", async () =>
   const offCatalog = buildToolCatalogQuery(offRegistry);
   for (const id of ALL_CHAT_DELETE_TOOLS.allowedToolIds) assert.equal(offCatalog.describe({ id }), null, `${id} must be hidden by default`);
 
-  const misses: string[] = [];
   for (const [id, queries] of Object.entries(QUERIES)) {
     for (const query of queries) {
       const hits = catalog.search({ query: query }, { limit: 3 }).map(h => h.id);
-      if (!hits.includes(id)) misses.push(`${id}: ${query} -> ${hits.join(", ")}`);
+      assert.ok(hits.includes(id), `${id}: ${query} -> ${hits.join(", ")}`);
     }
   }
-  assert.deepEqual(misses, [], `Permanent-delete discovery misses:\n${misses.join("\n")}`);
 });

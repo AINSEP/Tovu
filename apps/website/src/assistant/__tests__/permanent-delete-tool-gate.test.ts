@@ -39,4 +39,14 @@ test("guidance is judged by the tools it points at, so an alias to an unchecked 
   assert.equal(off.describe({ id: alias.id }), null);
   const on = filterChatDeleteCatalog({ catalog: aliasCatalog, policy: () => ({ enabled: true, allowedToolIds: ["trash_empty"] }) });
   assert.deepEqual(on.describe({ id: alias.id }), alias);
+  assert.deepEqual(on.describe({ id: "trash_list_items" }), {
+    id: "trash_list_items", description: "List Trash", source: "site", score: 0,
+  });
+  assert.equal(on.describe({ id: "missing_tool" }), null);
+});
+
+test("catalog defaults preserve allowed results and missing descriptions stay null", () => {
+  const gated = filterChatDeleteCatalog({ catalog, policy: () => ({ enabled: true, allowedToolIds: ["trash_empty"] }) });
+  assert.deepEqual(gated.search({ query: "delete" }).map(row => row.id), ["trash_empty", "trash_list_items"]);
+  assert.equal(gated.describe({ id: "missing_tool" }), null);
 });

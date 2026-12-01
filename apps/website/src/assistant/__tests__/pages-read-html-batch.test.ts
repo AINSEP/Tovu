@@ -56,14 +56,20 @@ test("pages_read_html resolves slash-prefixed slugs and home after authorization
   const h = await harness({ resolveTargets: true });
   const result = await h.call({ items: [{ slug: "first" }, { slug: " /FIRST " }, { slug: "/" }] }) as BatchResult;
   assert.deepEqual([result.succeeded, result.failed], [3, 0]);
-  assert.deepEqual(result.results.map(item => item.ok && (item.result as { id: string }).id), ["first", "first", "home"]);
+  assert.deepEqual(result.results.map(item => {
+    assert.ok(item.ok);
+    return (item.result as { id: string }).id;
+  }), ["first", "first", "home"]);
   assert.ok(h.checks.length >= 3);
-  const denied = await harness({ resolveTargets: true });
-  denied.denyAll();
   const lookups: string[] = [];
-  const findBySlug = denied.repo.findBySlug.bind(denied.repo);
-  denied.repo.findBySlug = async input => { lookups.push(input.slug); return findBySlug(input); };
-  const blocked = await denied.call({ items: [{ slug: "/first" }, { slug: "/missing" }] }) as BatchResult;
+  const findBySlug = h.repo.findBySlug.bind(h.repo);
+  h.repo.findBySlug = async input => { lookups.push(input.slug); return findBySlug(input); };
+  const allowed = await h.call({ items: [{ slug: "/" }] }) as BatchResult;
+  assert.deepEqual([allowed.succeeded, allowed.failed], [1, 0]);
+  assert.deepEqual(lookups, ["/"], "control: authorized selectors reach the observed repository");
+  h.denyAll();
+  lookups.length = 0;
+  const blocked = await h.call({ items: [{ slug: "/first" }, { slug: "/missing" }] }) as BatchResult;
   assert.deepEqual([blocked.succeeded, blocked.failed], [0, 2]);
   assert.deepEqual(lookups, [], "denied selectors must never reach slug lookup");
 });
@@ -74,7 +80,7 @@ test("pages_read_html returns three stored HTML documents in one batch", async (
   const result = await h.call({ items: [{ id: "first" }, { id: "second" }, { id: "third" }] }) as BatchResult;
   assert.deepEqual([result.batch, result.total, result.succeeded, result.failed], [true, 3, 3, 0]);
   assert.deepEqual(result.results.map(item => {
-    if (!item.ok) return item;
+    assert.ok(item.ok, "every requested page must have been read successfully");
     const { id, html } = item.result as { id: string; html: string };
     return { index: item.index, id, html };
   }), [
@@ -98,7 +104,8 @@ for (const [name, item, error] of [
   assert.deepEqual(result.results.map(item => item.ok), [true, false, true]);
   const failed = result.results[1]!;
   assert.equal(failed.ok, false);
-  if (!failed.ok) assert.match(failed.error, error);
+  assert.ok(!failed.ok);
+  assert.match(failed.error, error);
   assert.deepEqual(result.results.filter(item => item.ok).map(item => (item.result as { html: string }).html), ["<main>first</main>", "<main>third</main>"]);
 });
 
@@ -130,7 +137,8 @@ test("pages_read_html scopes shared and overridden sites per item and continues 
   assert.deepEqual(result.results.filter(item => item.ok).map(item => (item.result as { html: string }).html), ["<main>B page</main>", "<main>B page</main>"]);
   const failed = result.results[1]!;
   assert.equal(failed.ok, false);
-  if (!failed.ok) assert.match(failed.error, /No readable local site has that name/);
+  assert.ok(!failed.ok);
+  assert.match(failed.error, /No readable local site has that name/);
   assert.equal(f.audits.length, 2);
   assert.equal((f.b.db.$client.prepare("SELECT COUNT(*) AS n FROM agent_tool_attempts").get() as { n: number }).n, 0);
 });

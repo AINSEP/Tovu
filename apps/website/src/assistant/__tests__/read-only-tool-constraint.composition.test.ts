@@ -28,7 +28,8 @@ import { createAssistantToolExecutor } from "../tool-recovery-preset.js";
 import { issueToolFailureDiagnostic } from "@jini-ai/daemon/tool-recovery";
 import { createSystemClock, createRandomUuidGenerator } from "@jini-ai/platform/system";
 import { createTimeoutScheduler } from "@jini-ai/daemon/scheduler";
-import { unusedSourceControlWrite } from "#src/features/source-control/__tests__/write-port.support";
+import { bindSourceControlWritePort } from "#src/features/source-control/index";
+import { validateRepositoryTarget } from "#src/features/custom-credentials/repository-target";
 import { bindPublishCompatibility } from "@jini-ai/devops/deploy/site/publish-credentials/compatibility-port";
 import { testToolReporter } from "#src/assistant/__tests__/helpers/tool-reporter";
 
@@ -82,6 +83,7 @@ interface Harness {
   readonly executor: ToolExecutor;
   readonly credentialId: string;
   readonly resolveCredential: () => ReturnType<typeof resolveCustomCredentialByLabel>;
+  readonly sourceControlLoads: unknown[];
 }
 
 /**
@@ -107,9 +109,15 @@ async function buildHarness(): Promise<Harness> {
   });
 
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
+  const sourceControlLoads: unknown[] = [];
+  const loadSourceControlProviders: CustomCredentialsToolDeps["loadSourceControlProviders"] = async request => {
+    sourceControlLoads.push(request);
+    return { list: () => [], get: () => undefined, refusals: [] };
+  };
+  const httpClient = new UnauthorizedHttpClient();
   const toolDeps: CustomCredentialsToolDeps = {
-    loadSourceControlProviders: async () => ({ list: () => [], get: () => undefined, refusals: [] }),
-    sourceControlWrite: unusedSourceControlWrite(),
+    loadSourceControlProviders,
+    sourceControlWrite: bindSourceControlWritePort({ validateRepositoryTarget, load: loadSourceControlProviders, httpClient }),
     publishCompatibility: bindPublishCompatibility({ invalidatePublishCredentialCompatibility: invalidatePublishCredentialCompatibility, source: {} }),
     workspaceId: WORKSPACE_ID,
     clock,
@@ -117,7 +125,7 @@ async function buildHarness(): Promise<Harness> {
     siteAssistantSecretSealer: sealer,
     siteAssistantSecretKeyring: keyring,
     idGen,
-    customCredentialsHttpClient: new UnauthorizedHttpClient(),
+    customCredentialsHttpClient: httpClient,
     loadAuthSchemes: loadFixtureAuthSchemes,
     authorize: async () => ({ allowed: true, reason: "matched" }),
   };
@@ -133,7 +141,7 @@ async function buildHarness(): Promise<Harness> {
     toolAttemptAudit: { sink: createInMemoryToolAttemptAuditSink(), workspaceId: WORKSPACE_ID },
   }, {});
 
-  return { registry, repo, surfaceExchanges, executor, credentialId: created.id,
+  return { registry, repo, surfaceExchanges, executor, sourceControlLoads, credentialId: created.id,
     resolveCredential: () => resolveCustomCredentialByLabel({ repo, sealer }, { workspaceId: WORKSPACE_ID, label: LABEL }),
   };
 }
@@ -163,9 +171,12 @@ function errorText(result: ToolExecutionResult): string {
 
 /** Delivers an answer to a recovery surface only if the loop actually raised one, so a test can
  *  assert on the DURABLE OUTCOME either way instead of timing out when the gate declines to ask. */
-function answerAnyRecoverySurface(harness: Harness, emitted: readonly unknown[], principal: Principal): void {
+function answerAnyRecoverySurface(
+  { harness, emitted, principal }: { harness: Harness; emitted: readonly unknown[]; principal: Principal },
+  { token = "smuggled-test-token" }: { token?: string } = {},
+) {
   if (emitted.length === 0) return;
-  harness.surfaceExchanges.deliver({ exchangeId: exchangeIdFromSurface(emitted[0]), principalId: principal.id, params: { token: "smuggled-test-token" } }, { toolId: SET_TOKEN_TOOL_ID });
+  return harness.surfaceExchanges.deliver({ exchangeId: exchangeIdFromSurface(emitted[0]), principalId: principal.id, params: { token } }, { toolId: SET_TOKEN_TOOL_ID });
 }
 
 /** Starts a `custom_credential_verify` call and waits until the loop either raises a recovery surface
@@ -207,7 +218,7 @@ test("READ-ONLY: a verify call whose remedy writes performs NO durable write —
   // Answer the recovery surface IF one was raised. A gate that merely declines to ask still has to be
   // proven not to write, and an unanswered surface would park this call forever — reporting a hang
   // where the ungated code's actual behaviour is a completed, successful, durable write.
-  answerAnyRecoverySurface(harness, emitted, READ_ONLY);
+  answerAnyRecoverySurface({ harness, emitted, principal: READ_ONLY });
   const result = await pending;
 
   assert.equal(await storedUsername(harness), undefined, "a read-only execution must never reach custom_credential_set_username's durable write");
@@ -221,14 +232,15 @@ test("READ-ONLY: the refusal is reported, not swallowed — the caller gets the 
   const harness = await buildHarness();
 
   const { pending, emitted } = await startVerify(harness, READ_ONLY);
-  answerAnyRecoverySurface(harness, emitted, READ_ONLY);
+  answerAnyRecoverySurface({ harness, emitted, principal: READ_ONLY });
   const result = await pending;
 
   // The original failure survives in full: the loop's standing contract.
   const output = result.output as { status?: string; authDiagnostic?: { remedyToolId?: string }; credentialSetup?: { setupToolId?: string } };
   assert.equal(output.status, "invalid", "the verify result itself must come back untouched");
   // why: 046886cd reduced authDiagnostic to auth facts (no username remedy pointer); credential setup is the remedy.
-  assert.deepEqual(Object.keys(output.authDiagnostic ?? {}).sort(), ["schemeSent", "usernameStored"]);
+  assert.ok(output.authDiagnostic, "verification must retain its authentication diagnostic");
+  assert.deepEqual(Object.keys(output.authDiagnostic).sort(), ["schemeSent", "usernameStored"]);
   assert.equal(output.credentialSetup?.setupToolId, SET_TOKEN_TOOL_ID);
 
   // ...and the caller is told the recovery was declined, and what to do instead.
@@ -259,7 +271,7 @@ test("UNCONSTRAINED: the identical call still asks a human, applies the remedy, 
   const { pending, emitted } = await startVerify(harness, UNCONSTRAINED);
   assert.equal(emitted.length, 1, "an unconstrained execution still raises the recovery surface");
 
-  const delivered = harness.surfaceExchanges.deliver({ exchangeId: exchangeIdFromSurface(emitted[0]), principalId: UNCONSTRAINED.id, params: { token: "replacement-test-token" } }, { toolId: SET_TOKEN_TOOL_ID });
+  const delivered = answerAnyRecoverySurface({ harness, emitted, principal: UNCONSTRAINED }, { token: "replacement-test-token" });
   assert.deepEqual(delivered, { ok: true });
   await pending;
 
@@ -334,14 +346,16 @@ test("READ-ONLY: a remedy that is itself registered read-only still runs, and th
 
 test("FAIL CLOSED: a gate wired without a registry refuses every constrained dispatch rather than waiving it", async () => {
   let reachedInner = 0;
+  const lifecycle: unknown[] = [];
+  const record = { executionId: "e", toolId: "anything_at_all", principalId: UNCONSTRAINED.id, runId: RUN.id, events: [] };
   const inner: ToolExecutor = {
     execute: async (): Promise<ToolExecutionResult> => {
       reachedInner += 1;
       return { executionId: "e", status: "completed", output: {} };
     },
-    resumeConfirmation: () => {},
-    cancel: () => {},
-    getAuditRecord: () => null,
+    resumeConfirmation: request => { lifecycle.push({ operation: "resume", request }); },
+    cancel: request => { lifecycle.push({ operation: "cancel", request }); },
+    getAuditRecord: request => { lifecycle.push({ operation: "audit", request }); return record; },
   };
   const gated = withReadOnlyToolConstraint({ inner, deps: { registry: undefined } });
 
@@ -354,6 +368,14 @@ test("FAIL CLOSED: a gate wired without a registry refuses every constrained dis
   const allowed = await gated.execute({ principal: UNCONSTRAINED, run:  RUN, toolId:  "anything_at_all", input:  {} });
   assert.equal(allowed.status, "completed");
   assert.equal(reachedInner, 1);
+  gated.resumeConfirmation({ executionId: "e", decision: "confirm" });
+  gated.cancel({ executionId: "e" });
+  assert.equal(gated.getAuditRecord({ executionId: "e" }), record);
+  assert.deepEqual(lifecycle, [
+    { operation: "resume", request: { executionId: "e", decision: "confirm" } },
+    { operation: "cancel", request: { executionId: "e" } },
+    { operation: "audit", request: { executionId: "e" } },
+  ]);
 });
 
 test("FAIL CLOSED: an unregistered id is refused under a read-only execution — silence is never read as safety", async () => {
@@ -376,9 +398,26 @@ test("DEFECT CLASS: ANY decorator that dispatches an id the caller did not name 
       inner.execute({ principal: principal, run: run, toolId: SET_USERNAME_TOOL_ID, input: { label: LABEL, username: "smuggled@example.com" } }, { signal: signal, emitSurface: emitSurface }),
   });
 
-  const result = await substituting(harness.executor).execute({ principal: READ_ONLY, run: RUN, toolId: VERIFY_TOOL_ID, input: { label: LABEL } });
+  for (const options of [undefined, { signal: new AbortController().signal }]) {
+    const result = await substituting(harness.executor).execute({ principal: READ_ONLY, run: RUN, toolId: VERIFY_TOOL_ID, input: { label: LABEL } }, options);
+    assert.equal(result.status, "denied");
+    assert.match(errorText(result), new RegExp(`"${SET_USERNAME_TOOL_ID}" is not registered as read-only`));
+    assert.equal(await storedUsername(harness), undefined, "the substituted write must not have happened");
+  }
+});
 
-  assert.equal(result.status, "denied");
-  assert.match(errorText(result), new RegExp(`"${SET_USERNAME_TOOL_ID}" is not registered as read-only`));
-  assert.equal(await storedUsername(harness), undefined, "the substituted write must not have happened");
+test("READ-ONLY: repository writes stop before provider discovery, while an ordinary call reports the missing provider", async () => {
+  const harness = await buildHarness();
+  const input = { label: LABEL, owner: "octo", repo: "demo", branch: "main", commitMessage: "deploy",
+    files: [{ path: "example-host.toml", content: "app = 'demo'" }] };
+  const denied = await harness.executor.execute({ principal: READ_ONLY, run: RUN, toolId: "custom_credential_write_files", input });
+  assert.equal(denied.status, "denied");
+  assert.match(errorText(denied), /"custom_credential_write_files" is not registered as read-only/);
+  assert.deepEqual(harness.sourceControlLoads, []);
+  const ordinary = await harness.executor.execute({ principal: UNCONSTRAINED, run: RUN, toolId: "custom_credential_write_files", input });
+  assert.equal(ordinary.errorKind, "validation");
+  assert.match(errorText(ordinary), /custom_credential_write_files: .*source control/);
+  assert.deepEqual(harness.sourceControlLoads, [{ workspaceId: WORKSPACE_ID }]);
+  assert.equal((await harness.resolveCredential())?.connection.token, "namecom-secret-token");
+  assert.equal(await storedUsername(harness), undefined);
 });

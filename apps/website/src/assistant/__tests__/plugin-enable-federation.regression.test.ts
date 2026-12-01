@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createToolRegistry } from '@jini-ai/core';
 import { createToolExecutor } from '@jini-ai/daemon';
 import type { ResolvedFederatedConnection } from '@jini-ai/mcp/federation';
+import { InMemoryMcpSession } from '@jini-ai/mcp/federation/testing';
 import { createFederationRuntime } from '../external-mcp-federation-runtime.js';
 
 test('approved plugin grants hot-reload through the real host policy; writes run and permanent deletes still ask', async () => {
@@ -20,8 +21,8 @@ test('approved plugin grants hot-reload through the real host policy; writes run
     deps: { workspaceId: 'ws', authorize: async () => ({ allowed: true, reason: 'matched' }),
       confirmCall: async (_ctx, request) => { approvals.push(request.remoteName); return { confirmed: false, result: { cancelled: true } }; },
     },
-    connect: async () => ({
-      listTools: async () => {
+    connect: async () => new InMemoryMcpSession({ tools: [] }, {
+      onListTools: async () => {
         listings++;
         return [
           { name: 'read', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } },
@@ -29,7 +30,12 @@ test('approved plugin grants hot-reload through the real host policy; writes run
           { name: 'delete_image', description: 'Permanently deletes an image.', inputSchema: { type: 'object' }, annotations: { readOnlyHint: false, destructiveHint: true } },
         ];
       },
-      callTool: async request => { calls.push(request.name); return { content: [] }; }, close: async () => {},
+      onCall: async request => {
+        assert.equal(request.name, 'generate');
+        assert.deepEqual(request.args, {});
+        calls.push(request.name);
+        return { content: [] };
+      },
     }),
   });
   await runtime.start();

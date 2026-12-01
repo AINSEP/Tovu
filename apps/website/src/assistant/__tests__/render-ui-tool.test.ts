@@ -41,16 +41,20 @@ function buildHandler(surfaceExchanges: SurfaceExchangeStore, rejectionGraceMs =
 // the builder's own gating branch, so nothing had to change when the gate was found and removed.
 // Asserting registration under a hostile environment is what closes that hole.
 test("registers unconditionally — no environment can switch this tool off", () => {
-  const previous = process.env["TOVU_ENABLE_DEMO_TOOLS"];
-  delete process.env["TOVU_ENABLE_DEMO_TOOLS"];
+  const previous = process.env;
+  const { TOVU_ENABLE_DEMO_TOOLS: _previousDemoSetting, ...base } = previous;
   try {
-    const registrations = buildRenderUiRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) } });
-    assert.ok(
-      registrations.some((r) => r.descriptor.id === RENDER_UI_TOOL_ID),
-      "the tool must register even with TOVU_ENABLE_DEMO_TOOLS absent",
-    );
+    for (const setting of [{}, { TOVU_ENABLE_DEMO_TOOLS: "0" }, { TOVU_ENABLE_DEMO_TOOLS: "1" }]) {
+      // Restore the original environment object in finally, including an absent flag.
+      process.env = { ...base, ...setting };
+      const registrations = buildRenderUiRegistrations({ _routeDeps: undefined, surfaces: { surfaceExchanges: createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" }) } });
+      assert.ok(
+        registrations.some((r) => r.descriptor.id === RENDER_UI_TOOL_ID),
+        `the tool must register with demo settings ${JSON.stringify(setting)}`,
+      );
+    }
   } finally {
-    if (previous !== undefined) process.env["TOVU_ENABLE_DEMO_TOOLS"] = previous;
+    process.env = previous;
   }
 });
 

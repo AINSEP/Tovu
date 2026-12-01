@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { redactUserText } from "@jini-ai/chat/core";
 import { parseRunStartContextRef } from "../run-start-context.js";
+import { readPickedFolders, withPageContextBlock } from "../run-page-context.js";
 
 test("picked folders are JSON-quoted context appended after text redaction, with exact path bytes", () => {
   const root = mkdtempSync(join(tmpdir(), "picked-"));
@@ -28,7 +29,8 @@ test("run start rejects every malformed folder collection and every non-director
       assert.throws(() => parseRunStartContextRef({ contextRef: JSON.stringify({ prompt: "Inspect", principalId: "p", folders }) }));
     }
     const decoded = parseRunStartContextRef({ contextRef: JSON.stringify({ prompt: "Inspect", coldStartContext: "Earlier text", principalId: "p", folders: [root] }) });
-    assert.ok(decoded.coldStartContext?.includes(JSON.stringify(root)));
+    assert.equal(typeof decoded.coldStartContext, "string");
+    assert.ok(decoded.coldStartContext!.includes(JSON.stringify(root)));
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -47,8 +49,37 @@ test("the same quoted folder block reaches BYOK after the text guard, without mu
   try {
     const history = [{ role: 'user', content: 'Inspect this' }];
     const messages = withPageContextBlock({ messages: history, pageContext: undefined, folders: readPickedFolders({ value: [path] }) });
-    assert.ok(messages[0]?.content.includes(JSON.stringify(path)));
-    assert.equal(messages[0]?.content.split('\n').at(-1), JSON.stringify(path));
-    assert.equal(history[0]?.content, 'Inspect this');
+    assert.equal(messages.length, 1);
+    assert.ok(messages[0]!.content.includes(JSON.stringify(path)));
+    assert.equal(messages[0]!.content.split('\n').at(-1), JSON.stringify(path));
+    assert.equal(history[0]!.content, 'Inspect this');
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("picked folder limits accept ten directories and reject eleven without echoing input", () => {
+  const root = mkdtempSync(join(tmpdir(), "picked-limit-"));
+  try {
+    const folders = Array<string>(10).fill(root);
+    assert.deepEqual(readPickedFolders({ value: folders }), folders);
+    assert.deepEqual(readPickedFolders({ value: undefined }), []);
+    assert.deepEqual(readPickedFolders({ value: [] }), []);
+    for (const value of [Array<string>(11).fill(root), null, {}, "private-folder-name"]) {
+      assert.throws(() => readPickedFolders({ value }), {
+        name: "Error", message: "Expected at most 10 picked folders",
+      });
+    }
+    for (const value of [[""], [42]]) {
+      assert.throws(() => readPickedFolders({ value }), {
+        name: "Error", message: "Expected an absolute directory path",
+      });
+    }
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("BYOK preserves history identity when no folders are picked or the last message is not a user", () => {
+  const userHistory = [{ role: "user", content: "Inspect this" }];
+  assert.equal(withPageContextBlock({ messages: userHistory, pageContext: undefined }), userHistory);
+  const assistantHistory = [{ role: "assistant", content: "Keep this answer" }];
+  assert.equal(withPageContextBlock({ messages: assistantHistory, pageContext: undefined, folders: [tmpdir()] }), assistantHistory);
+  assert.deepEqual(assistantHistory, [{ role: "assistant", content: "Keep this answer" }]);
 });
