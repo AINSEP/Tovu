@@ -72,19 +72,9 @@ export interface CustomCredentialsToolDeps extends OperatorLocaleDeps {
   readonly customCredentialSetRepo: CustomCredentialSetRepoPort;
   readonly ownerPrincipalId?: Promise<string>;
   readonly siteAssistantSecretSealer: SecretSealerPort;
-  /** `updateCustomCredential`'s OTHER write dependency (`CustomCredentialWriteDeps.keyring`), needed
-   *  ONLY so `custom_credential_set_username`'s handler can build the full write-deps shape that
-   *  function requires — mirrors `server/inbound/admin-http/routes/system/custom-credentials.ts`'s own
-   *  `writeDeps.keyring: deps.siteAssistantSecretKeyring` line exactly, reusing the same field name a
-   *  caller building `RouteDeps` already has. A username-only update never actually calls
-   *  `keyring.activeKey()` at runtime — `store.ts`'s own `updateCustomCredential` doc: the seal step
-   *  (the only place `keyring` is read) runs only when `connection` is supplied, which this tool never
-   *  does — this field exists purely to satisfy `CustomCredentialWriteDeps`'s required shape, not
-   *  because this tool ever re-seals anything. */
+  /** Creation and rotation seal with this keyring; username-only edits leave ciphertext untouched. */
   readonly siteAssistantSecretKeyring: KeyringPort;
-  /** Same reasoning as `siteAssistantSecretKeyring` above: `CustomCredentialWriteDeps.idGen` mints a
-   *  fresh id only for `createCustomCredential`; an update (this tool only ever updates) never calls
-   *  it. Present only to satisfy the write-deps shape. */
+  /** Creates ids for newly saved credentials. */
   readonly idGen: { newId(): string };
   /** The guarded outbound-HTTP seam (ADR-038) two of this domain's three tools call through
    *  (`custom_credential_list` is a pure repo read and never touches this) — built ONLY by
@@ -238,15 +228,13 @@ function bindCredentialSets(routeDeps: CustomCredentialsToolDeps, writeDeps: (in
     };
 }
 
-function bindCredentialCardForms(): CredentialToolOperations["credentialCardForms"] {
-  return {
-    buildPlugin: buildPluginCredentialForm, applyPlugin: applyPluginCredentialCard,
-    create: required => buildCreateForm({ ...required, app: tovuCredentialCardIdentity.appNames.create, categories: CUSTOM_CREDENTIAL_CATEGORIES, suggestWorksFor: suggestCredentialWorksFor, baseUrlHint: "The provider's API base URL, e.g. 'https://api.example.test'." }),
-    createOutcome: required => buildCreateOutcome({ ...required, app: tovuCredentialCardIdentity.appNames.createOutcome }),
-    rotate: required => setTokenForm({ ...required, app: tovuCredentialCardIdentity.appNames.setToken, secretField: SECRET_FORM_CARD_DEFINITIONS.credential_save?.secretField }),
-    rotateOutcome: required => setTokenOutcome({ ...required, app: tovuCredentialCardIdentity.appNames.setTokenOutcome }),
-  };
-}
+const credentialCardForms: CredentialToolOperations["credentialCardForms"] = {
+  buildPlugin: buildPluginCredentialForm, applyPlugin: applyPluginCredentialCard,
+  create: required => buildCreateForm({ ...required, app: tovuCredentialCardIdentity.appNames.create, categories: CUSTOM_CREDENTIAL_CATEGORIES, suggestWorksFor: suggestCredentialWorksFor, baseUrlHint: "The provider's API base URL, e.g. 'https://api.example.test'." }),
+  createOutcome: required => buildCreateOutcome({ ...required, app: tovuCredentialCardIdentity.appNames.createOutcome }),
+  rotate: required => setTokenForm({ ...required, app: tovuCredentialCardIdentity.appNames.setToken, secretField: SECRET_FORM_CARD_DEFINITIONS.credential_save?.secretField }),
+  rotateOutcome: required => setTokenOutcome({ ...required, app: tovuCredentialCardIdentity.appNames.setTokenOutcome }),
+};
 
 /**
  * Tovu's compatibility binding for the consumer-only operations. No implementation moves in C2.
@@ -274,7 +262,7 @@ export function bindTovuCredentialToolOperations({ routeDeps, surfaces }: { rout
       find: required => findPluginCredentialCard({ ...required, loadCards: routeDeps.loadPluginCredentialCards }),
       readValues: readPluginCredentialValues,
     },
-    credentialCardForms: bindCredentialCardForms(),
+    credentialCardForms,
     recovery: { withSetup: (required, optional) => withCustomCredentialSetup({ ...required, issueCredentialSetup }, optional) },
     publish: {
       loadProviders: () => loadCreateCredentialProviders({ routeDeps }),

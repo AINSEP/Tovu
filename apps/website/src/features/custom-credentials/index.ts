@@ -26,7 +26,6 @@ export {
 } from "./store.js";
 
 export { InMemoryCustomCredentialSetRepo } from "./repo.memory.js";
-export { type CredentialCopyToolDeps } from "./credential-copy-tool.js";
 
 export {
   ConsoleCredentialedRequestAuditLog,
@@ -35,16 +34,12 @@ export {
   verifyCustomCredential,
   type CredentialedRequestAuditPort,
   type CredentialedRequestDeps,
-  type MakeCredentialedRequestInput,
 } from "./credentialed-request.js";
 export {
   CredentialedRequestTransportError,
   CredentialedRequestValidationError,
   type CredentialedRequestAuditEntry,
-  type CredentialedRequestDeclinedResult,
   type CredentialedRequestExecutedResult,
-  type CredentialedRequestOutcome,
-  type CustomCredentialCheckStatus,
   type CustomCredentialVerificationResult,
 } from "@jini-ai/integrations/credentialed-http";
 

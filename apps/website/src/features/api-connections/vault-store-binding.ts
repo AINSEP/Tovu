@@ -38,7 +38,7 @@ export const API_CONNECTION_VAULT_POLICY: ApiConnectionVaultPolicy = {
   omittedNotice: ({ count }) => `${count} unsupported API connection(s) were left out.`,
 };
 
-export interface ApiConnectionVaultDeps {
+interface ApiConnectionVaultDeps {
   readonly repo: VaultRepoPort;
   readonly keyring: KeyringPort;
   readonly sealer: SecretSealerPort;
