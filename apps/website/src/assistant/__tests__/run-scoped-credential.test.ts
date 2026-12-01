@@ -172,6 +172,11 @@ test("another principal's run is denied with the unknown-run body, for both read
   assert.deepEqual(await cancel.json(), { error: { code: "NOT_FOUND", message: `run "${bobRun}" was not found` } });
   assert.equal((await harness.lifecycle.get({ runId: bobRun }))?.state, "running");
   assert.deepEqual(cancelled, []);
+
+  const bobToken = harness.credentials.mint({ runId: bobRun }, {});
+  const admitted = await fetch(`${harness.baseUrl}/api/runs/${bobRun}/cancel`, { method: "POST", headers: asBridge(bobToken) });
+  assert.equal(admitted.status, 200);
+  assert.deepEqual(cancelled, [{ runId: bobRun }], "Bob's own credential reaches the same cancellation observer");
 });
 
 test("no credential is a 401, even with a principal header", async (t) => {
@@ -254,6 +259,12 @@ test("a run credential reaches only the bridge's own routes, never proxy-only on
   assert.equal(events.status, 403);
   await events.body?.cancel();
   assert.equal(list.status, 403);
+
+  const proxyReload = await fetch(`${harness.baseUrl}/api/federation/reload`, {
+    method: "POST", headers: { authorization: `Bearer ${PROXY_TOKEN}`, [RUN_PRINCIPAL_HEADER]: ALICE },
+  });
+  assert.equal(proxyReload.status, 200);
+  assert.deepEqual(await proxyReload.json(), { reloaded: true });
 });
 
 test("a run credential stops working once its run is no longer live", async (t) => {
@@ -510,6 +521,25 @@ test("SCOPE: delegated matching runId executes as the credential's principal", a
   assert.equal(result.truncated, false);
   assert.deepEqual(result.output, { runId: h.own, principalId: ALICE });
   assert.equal(answer.headers[RUN_PRINCIPAL_HEADER], ALICE);
+  assert.deepEqual(h.executions, [{ runId: h.own, principalId: ALICE }]);
+});
+
+test("SCOPE: a bound delegated request validates tool identifiers before execution and permits a corrected retry", async t => {
+  const h = await scopeHarness();
+  t.after(h.close);
+  const valid = { runId: h.own, toolId: "scope_probe", toolUseId: "tu-retry", input: {} };
+  for (const field of ["toolUseId", "toolId"] as const) {
+    const answer = await h.request("POST", DELEGATED_TOOL_CALLS_PATH, { body: { ...valid, [field]: "" } });
+    assert.equal(answer.status, 400);
+    const { error } = answer.body as { error: { code: string; message: string } };
+    assert.equal(error.code, "VALIDATION_ERROR");
+    assert.equal(error.message, `${field} must be a non-empty string`);
+    assert.deepEqual(h.executions, [], "an authenticated validation failure cannot execute a tool");
+  }
+
+  const corrected = await h.request("POST", DELEGATED_TOOL_CALLS_PATH, { body: valid });
+  assert.equal(corrected.status, 200);
+  assert.deepEqual((corrected.body as { result: { output: unknown } }).result.output, { runId: h.own, principalId: ALICE });
   assert.deepEqual(h.executions, [{ runId: h.own, principalId: ALICE }]);
 });
 

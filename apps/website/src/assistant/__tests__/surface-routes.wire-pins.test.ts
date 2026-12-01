@@ -185,13 +185,14 @@ test("MCP callback: a typed answer naming no exchange, with nothing outstanding,
 interface StackLayer { name: string; route?: { path: string; methods: Record<string, boolean>; stack: unknown[] } }
 const stackOf = (app: express.Express): StackLayer[] => (app as unknown as { _router: { stack: StackLayer[] } })._router.stack;
 
-test("registration: each endpoint is ONE method-scoped POST route row, at the position of the register call", () => {
+test("registration: each endpoint is ONE method-scoped POST route row, at the position of the register call", async t => {
   const app = express();
+  const visited: string[] = [];
   app.use(express.json());
-  app.use(function markerBefore(_req, _res, next) { next(); });
+  app.use(function markerBefore(_req, _res, next) { visited.push("before"); next(); });
   registerA2uiActionsRoute({ app, deps: { surfaceExchanges: newStore() }, errors: createRouteIncidentReporter().errors });
   registerMcpUiToolCallsRoute({ app, deps: { scheduler: nodeIntervalScheduler, toolExecutor: executor.instance, surfaceExchanges: newStore() }, errors: createRouteIncidentReporter().errors });
-  app.use(function markerAfter(_req, _res, next) { next(); });
+  app.use(function markerAfter(_req, _res, next) { visited.push("after"); next(); });
 
   const stack = stackOf(app);
   const before = stack.findIndex((layer) => layer.name === "markerBefore");
@@ -200,6 +201,16 @@ test("registration: each endpoint is ONE method-scoped POST route row, at the po
   assert.equal(between.length, 2, `exactly two layers between the markers, got ${between.map((layer) => layer.name).join(",")}`);
   assert.deepEqual(between.map((layer) => layer.route?.path), [A2UI_ACTIONS_PATH, MCP_UI_TOOL_CALLS_PATH]);
   for (const layer of between) assert.deepEqual(layer.route?.methods, { post: true }, "a method-scoped POST row, not a `use` layer");
+
+  const base = await startTestServer(app, t);
+  const fallthrough = await fetch(`${base}${A2UI_ACTIONS_PATH}`);
+  assert.equal(fallthrough.status, 404);
+  assert.deepEqual(visited, ["before", "after"], "a non-POST request passes both route registrations");
+  visited.length = 0;
+  const handled = await post(base, A2UI_ACTIONS_PATH, "{}");
+  assert.equal(handled.status, 401);
+  assert.deepEqual(await handled.json(), { error: `${RUN_PRINCIPAL_HEADER} is required`, code: "UNAUTHENTICATED" });
+  assert.deepEqual(visited, ["before"], "the POST route answers before the later middleware");
 });
 
 test("answers are written by Express: Content-Length matches the body and the ETag is weak, as `res.json` wrote them", async (t) => {

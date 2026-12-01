@@ -48,9 +48,12 @@ test("rewraps the exact 'not a published page' refusal into a disambiguated mess
 // F3.1: get the wording from the installed upstream executor rather than a copied message.
 test("the real page.navigate refusal is rewrapped into CMS guidance", async () => {
   let navigations = 0;
+  let currentPage = "settings";
+  const targets: unknown[] = [];
   const driver = {
     listPages: async () => [{ id: "posts", label: "Posts" }, { id: "settings", label: "Settings" }],
-    navigate: async () => { navigations++; },
+    findElements: async () => [{ handle: "page-menu", role: "button", label: "Page menu", page: currentPage }],
+    navigate: async (required: { page: string }) => { navigations++; targets.push(required); currentPage = required.page; },
   } as unknown as PageDriver;
   await assert.rejects(executePageCapability({ driver, capabilityId: "page.navigate", input: { page: "missing-cms-page" } }), (error: unknown) => {
     assert.ok(error instanceof Error);
@@ -63,4 +66,14 @@ test("the real page.navigate refusal is rewrapped into CMS guidance", async () =
     return true;
   });
   assert.equal(navigations, 0);
+  assert.equal(currentPage, "settings");
+
+  // Prove the refusal did not merely bypass an inert driver or disable all subsequent navigation.
+  const result = await executePageCapability({ driver, capabilityId: "page.navigate", input: { page: "posts" } });
+  assert.equal(navigations, 1);
+  assert.deepEqual(targets, [{ page: "posts" }]);
+  assert.equal(currentPage, "posts");
+  assert.deepEqual(result, {
+    navigatedTo: "posts", before: { page: "settings", elementCount: 1 }, after: { page: "posts", elementCount: 1 },
+  });
 });

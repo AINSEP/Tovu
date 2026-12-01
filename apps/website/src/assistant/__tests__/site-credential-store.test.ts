@@ -230,6 +230,16 @@ test("a non-Error seal failure still fails CLOSED and names the thrown value", a
       error.message === "site assistant secret store is unconfigured: keyring offline",
   );
   assert.equal(await repo.findByWorkspaceId(WORKSPACE), null);
+
+  // Let active-key lookup succeed so this refusal must originate in derivation, not the earlier guard.
+  const workingKeyring = new InMemoryKeyring();
+  stringThrowingKeyring.activeKey = workingKeyring.activeKey.bind(workingKeyring);
+  await assert.rejects(
+    () => setSiteAssistantCredential({ repo, sealer, keyring: stringThrowingKeyring, clock }, { workspaceId: WORKSPACE, apiKey: "would-be-a-real-key" }),
+    (error: unknown) => error instanceof SiteAssistantSecretStoreUnconfiguredError &&
+      error.message === "site assistant secret store is unconfigured: keyring offline",
+  );
+  assert.equal(await repo.findByWorkspaceId(WORKSPACE), null);
 });
 
 // ---------------------------------------------------------------------------
@@ -316,6 +326,28 @@ test("resolveSiteAssistantApiKey returns null (not a throw) when the sealed row 
 
   assert.equal(resolved, null);
   assert.equal(warned, 1);
+});
+
+test("a stored credential survives a derivation outage and resolves again with its original keyring", async () => {
+  const { deps, repo } = makeDeps();
+  const input = { workspaceId: WORKSPACE };
+  await setSiteAssistantCredential(deps, { ...input, apiKey: "recoverable-key-1234", provider: "openai", model: "saved-model" });
+  const before = await repo.findByWorkspaceId(WORKSPACE);
+  const failures: unknown[] = [];
+  const sealer = new AesGcmSecretSealer({ keyring: new BrokenKeyring() });
+
+  assert.equal(await resolveSiteAssistantApiKey({ deps: { repo, sealer }, input }, {
+    onDecryptFailure: ({ error }) => { failures.push(error); },
+  }), null);
+  assert.equal(failures.length, 1);
+  assert.deepEqual(failures.map(error => {
+    assert.ok(error instanceof Error);
+    return error.message;
+  }), ["no site key"]);
+  assert.deepEqual(await repo.findByWorkspaceId(WORKSPACE), before, "failed reads must retain the envelope and settings");
+  assert.deepEqual(await resolveSiteAssistantApiKey({ deps, input }), {
+    apiKey: "recoverable-key-1234", provider: "openai", baseUrl: null, model: "saved-model",
+  });
 });
 
 test("resolveSiteAssistantApiKey's onDecryptFailure defaults to a silent no-op — a decrypt failure with no callback supplied still just resolves null", async () => {
