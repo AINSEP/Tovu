@@ -31,7 +31,7 @@ test("secret-card POSTs only answer a principal-bound open exchange and never ex
     method: "POST", headers: { "content-type": "application/json", [RUN_PRINCIPAL_HEADER]: principalId },
     body: JSON.stringify({ toolName, params }),
   });
-  // Synthetic field values only; assertions and executor instrumentation never report submitted values.
+  // Synthetic field values only; HTTP receipts must not echo them to the caller.
   for (const toolId of SECRET_FORM_TOOL_IDS) {
     const params = { token: "fixture-value", accessToken: "fixture-value", password: "fixture-value", value: "fixture-value" };
     for (const exchangeId of [undefined, "", 7]) {
@@ -63,6 +63,12 @@ test("secret-card POSTs only answer a principal-bound open exchange and never ex
       assert.deepEqual(await response.json(), { delivered: true });
       const received = await answer;
       assert.equal(received.status, "received", toolId);
+      assert.deepEqual(received, { status: "received", params: { ...params, [SURFACE_EXCHANGE_ID_PARAM]: exchange.id } }, toolId);
+      assert.equal(executions, 0, toolId);
+      exchange.close({});
+      const replay = await post(toolId, { ...params, [SURFACE_EXCHANGE_ID_PARAM]: exchange.id });
+      assert.equal(replay.status, 409, toolId);
+      assert.equal((await replay.json()).reason, "unknown-or-closed", toolId);
       assert.equal(executions, 0, toolId);
     } finally { exchange.close({}); }
   }

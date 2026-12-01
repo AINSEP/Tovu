@@ -79,7 +79,8 @@ test("GET returns 200, html content-type, and the exact SANDBOX_PROXY_HTML body"
   const body = await res.text();
 
   assert.equal(res.status, 200);
-  assert.match(res.headers.get("content-type") ?? "", /html/);
+  assert.match(res.headers.get("content-type")!, /html/);
+  assert.equal(res.headers.get("cache-control"), "public, max-age=300");
   assert.equal(body, SANDBOX_PROXY_HTML, "must be byte-identical to the constant, not a hand-copied substring");
 });
 
@@ -137,7 +138,7 @@ test("executing the served sandbox script rejects foreign windows and origins an
     send: (html: string) => { body = html; return response; },
   };
   assert.ok(handler);
-  handler({} as express.Request, response as unknown as express.Response, () => undefined);
+  handler({} as express.Request, response as unknown as express.Response, assert.fail);
   assert.equal(body, SANDBOX_PROXY_HTML);
   const baseUrl = "https://admin.example";
   const scripts = [...body.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];

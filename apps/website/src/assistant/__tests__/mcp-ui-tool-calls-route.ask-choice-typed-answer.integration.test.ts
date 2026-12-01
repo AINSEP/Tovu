@@ -65,7 +65,10 @@ function buildRealAskChoiceToolExecutor(surfaceExchanges: SurfaceExchangeStore) 
 /** Pulls the exchange id out of the emitted mcp-ui surface's HTML — the way the rendered iframe would. */
 function exchangeIdFromEmission(emission: SurfaceEmission): string {
   const resource = (emission.payload as { resource?: { resource?: { text?: string } } }).resource;
-  const html = resource?.resource?.text ?? "";
+  assert.ok(resource, "the emitted surface must contain a resource");
+  assert.ok(resource.resource, "the emitted resource must contain its body");
+  const html = resource.resource.text;
+  assert.ok(typeof html === "string", "the emitted resource must contain HTML text");
   const match = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`));
   assert.ok(match, "the surface must carry its exchange id, or the administrator's answer has nothing to name");
   return match[1]!;

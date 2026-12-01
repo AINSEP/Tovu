@@ -82,7 +82,10 @@ const NOW = "2026-07-29T00:00:00.000Z";
  *  would (same technique the media-trash-asset integration test uses). */
 function exchangeIdFromEmission(emission: SurfaceEmission): string {
   const resource = (emission.payload as { resource?: { resource?: { text?: string } } }).resource;
-  const html = resource?.resource?.text ?? "";
+  assert.ok(resource, "the emitted surface must contain a resource");
+  assert.ok(resource.resource, "the emitted resource must contain its body");
+  const html = resource.resource.text;
+  assert.ok(typeof html === "string", "the emitted resource must contain HTML text");
   const match = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`));
   assert.ok(match, "the surface must carry its exchange id, or the human's answer has nothing to name");
   return match[1]!;
@@ -459,7 +462,7 @@ for (const scenario of TRASH_SCENARIOS) {
 
   test(`SECURITY: a surface callback cannot run ${scenario.toolId} — the route refuses it with 403 and never reaches the executor`, async (t) => {
     const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
-    const { toolExecutor, trashParams } = await scenario.setup(surfaceExchanges);
+    const { toolExecutor, trashParams, assertDone } = await scenario.setup(surfaceExchanges);
 
     let routeExecutions = 0;
     const countingExecutor = {
@@ -485,5 +488,11 @@ for (const scenario of TRASH_SCENARIOS) {
     assert.equal(body.code, "TOOL_NOT_ALLOWLISTED");
     // The route's executor is the only way this callback could have removed anything.
     assert.equal(routeExecutions, 0, `a refused ${scenario.toolId} callback must never reach the tool executor`);
+
+    // Positive control: the same observer and target remain usable through an ordinary tool call.
+    const executed = await countingExecutor.execute({ principal: { id: PRINCIPAL }, run: { id: "allowed-control" }, toolId: scenario.toolId, input: trashParams });
+    assert.equal(routeExecutions, 1);
+    assert.equal(executed.status, "completed");
+    await assertDone(executed.output);
   });
 }

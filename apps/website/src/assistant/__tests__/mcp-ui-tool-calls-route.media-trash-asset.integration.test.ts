@@ -87,7 +87,6 @@ test("media_trash_asset trashes the asset in one call and emits no dialog", asyn
 test("SECURITY: a surface callback cannot run media_trash_asset — the route refuses it with 403 and never reaches the executor", async (t) => {
   const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
   const { toolExecutor } = buildRealMediaToolExecutor(surfaceExchanges);
-  const mediaId = await seedAsset(toolExecutor, "keep-me.png");
 
   let routeExecutions = 0;
   const countingExecutor = {
@@ -97,6 +96,10 @@ test("SECURITY: a surface callback cannot run media_trash_asset — the route re
       return toolExecutor.execute(...args);
     },
   };
+  // A real upload proves the observer is connected before we rely on zero calls for the refusal.
+  const mediaId = await seedAsset(countingExecutor, "keep-me.png");
+  assert.equal(routeExecutions, 1);
+  routeExecutions = 0;
   const app = express();
   app.use(express.json());
   registerMcpUiToolCallsRoute({ app, deps: { scheduler: nodeIntervalScheduler, toolExecutor: countingExecutor, surfaceExchanges }, errors: createRouteIncidentReporter().errors });

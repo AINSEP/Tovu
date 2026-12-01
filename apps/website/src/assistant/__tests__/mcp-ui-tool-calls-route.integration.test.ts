@@ -125,7 +125,10 @@ function buildRealWebhooksToolExecutor(surfaceExchanges: SurfaceExchangeStore) {
 /** Pulls the exchange id out of the emitted mcp-ui surface's HTML — the way the rendered iframe would. */
 function exchangeIdFromEmission(emission: SurfaceEmission): string {
   const resource = (emission.payload as { resource?: { resource?: { text?: string } } }).resource;
-  const html = resource?.resource?.text ?? "";
+  assert.ok(resource, "the emitted surface must contain a resource");
+  assert.ok(resource.resource, "the emitted resource must contain its body");
+  const html = resource.resource.text;
+  assert.ok(typeof html === "string", "the emitted resource must contain HTML text");
   const match = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`));
   assert.ok(match, "the surface must carry its exchange id, or the human's answer has nothing to name");
   return match[1]!;
@@ -220,8 +223,9 @@ test("SECURITY: a delivery from a DIFFERENT principal than the one that opened t
   assert.equal(body.reason, "binding-mismatch", "the delivery must fail on the binding check, not silently succeed");
 
   const row = await webhookSubscriptionRepo.findById({ workspaceId: WORKSPACE_ID, id: subscriptionId });
-  assert.equal(row?.status, "active", "a principal mismatch must not deliver, let alone delete anything");
-  assert.equal(row?.disabledAt ?? null, null);
+  assert.ok(row, "the seeded subscription must still exist");
+  assert.equal(row.status, "active", "a principal mismatch must not deliver, let alone delete anything");
+  assert.equal(row.disabledAt, null);
 
   // Clean up the still-parked call so this test does not leak a pending exchange.
   surfaceExchanges.deliver({ exchangeId, principalId: "principal-who-ran-the-agent", params: { decision: "cancel" } }, { toolId: TOOL_ID });
@@ -264,6 +268,7 @@ test("a delivery cannot be replayed through this route — the exchange's single
   assert.equal(secondBody.reason, "unknown-or-closed", "the exchange must already be gone once its call has resolved");
 
   const row = await webhookSubscriptionRepo.findById({ workspaceId: WORKSPACE_ID, id: subscriptionId });
-  assert.equal(row?.status, "disabled", "still deleted exactly once, not double-processed");
-  assert.equal(row?.disabledAt, NOW);
+  assert.ok(row, "a soft delete keeps the subscription row");
+  assert.equal(row.status, "disabled", "still deleted exactly once, not double-processed");
+  assert.equal(row.disabledAt, NOW);
 });

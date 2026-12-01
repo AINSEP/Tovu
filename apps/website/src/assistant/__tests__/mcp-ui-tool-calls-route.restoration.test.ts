@@ -53,7 +53,7 @@ test('a late credential answer restores the same request and saves once without 
   });
   const body = await response.text();
   assert.equal(response.status, 200);
-  assert.match(response.headers.get('content-type') ?? '', /application\/x-ndjson/);
+  assert.match(response.headers.get('content-type')!, /application\/x-ndjson/);
   assert.match(body, /"type":"surface"/);
   assert.match(body, /"type":"restored","ok":true/);
   assert.doesNotMatch(body, /human-only/);

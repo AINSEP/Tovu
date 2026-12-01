@@ -1,4 +1,3 @@
-import { resolveSiteRoot } from "#src/platform/site-dir/index";
 import { testSiteLayoutContext } from "#src/__tests__/fixtures/site-layout-context";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -86,7 +85,7 @@ async function withInstalledPlugin<T>(fn: (installed: InstalledAgentPlugin) => P
           yield* entries;
         },
       },
-      layout: resolveAgentPluginLayout({ siteDir: process.env.TOVU_AGENT_PLUGINS_DIR ?? resolveSiteRoot() }),
+      layout: resolveAgentPluginLayout({ siteDir: dir }),
       workspaceId: WORKSPACE_ID,
     });
     return await fn(installed);
@@ -131,7 +130,10 @@ function buildToolExecutor(surfaceExchanges: SurfaceExchangeStore) {
 /** Pulls the exchange id out of the emitted mcp-ui surface's HTML — the way the rendered iframe would. */
 function exchangeIdFromEmission(emission: SurfaceEmission): string {
   const resource = (emission.payload as { resource?: { resource?: { text?: string } } }).resource;
-  const html = resource?.resource?.text ?? "";
+  assert.ok(resource, "the emitted surface must contain a resource");
+  assert.ok(resource.resource, "the emitted resource must contain its body");
+  const html = resource.resource.text;
+  assert.ok(typeof html === "string", "the emitted resource must contain HTML text");
   const match = html.match(new RegExp(`${SURFACE_EXCHANGE_ID_PARAM}"\\s*:\\s*"([^"]+)"`));
   assert.ok(match, "the surface must carry its exchange id, or the human's answer has nothing to name");
   return match[1]!;
@@ -142,13 +144,35 @@ const DECISIONS = [
   { decision: "cancel", expectUninstalled: false },
 ] as const;
 
+test("installing the same plugin in two isolated roots preserves the outer installation and restores its environment", async () => {
+  const previous = process.env.TOVU_AGENT_PLUGINS_DIR;
+  let innerPackageRoot = "";
+  let outerPackageRoot = "";
+  await withInstalledPlugin(async (outer) => {
+    outerPackageRoot = outer.packageRoot;
+    const outerDirectory = process.env.TOVU_AGENT_PLUGINS_DIR;
+    await withInstalledPlugin(async (inner) => {
+      innerPackageRoot = inner.packageRoot;
+      assert.notEqual(inner.packageRoot, outer.packageRoot);
+      assert.notEqual(process.env.TOVU_AGENT_PLUGINS_DIR, outerDirectory);
+      assert.equal((await stat(inner.packageRoot)).isDirectory(), true);
+      assert.equal((await stat(outer.packageRoot)).isDirectory(), true);
+    });
+    assert.equal(process.env.TOVU_AGENT_PLUGINS_DIR, outerDirectory);
+    await assert.rejects(stat(innerPackageRoot), { code: "ENOENT" });
+    assert.equal((await stat(outer.packageRoot)).isDirectory(), true);
+  });
+  assert.equal(process.env.TOVU_AGENT_PLUGINS_DIR, previous);
+  await assert.rejects(stat(outerPackageRoot), { code: "ENOENT" });
+});
+
 for (const { decision, expectUninstalled } of DECISIONS) {
   test(`real round trip: a browser '${decision}' click for plugins_uninstall (family: agent-plugin) is admitted by the allowlist (202, not 403) and resolves the parked call`, async (t) => {
     await withInstalledPlugin(async (installed) => {
       const surfaceExchanges = createSurfaceExchangeStore({ scheduler: createTimeoutScheduler({}), clock: createSystemClock(), idGenerator: createRandomUuidGenerator(), defaultChannel: "mcp-ui" });
       const toolExecutor = buildToolExecutor(surfaceExchanges);
 
-      let resolveEmission: (emission: SurfaceEmission) => void = (_emission: SurfaceEmission) => undefined;
+      let resolveEmission!: (emission: SurfaceEmission) => void;
       const firstEmission = new Promise<SurfaceEmission>((resolve) => {
         resolveEmission = resolve;
       });
